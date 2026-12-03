@@ -21,11 +21,12 @@ func Failures(dataDir, logPath, test string, byFile bool, w io.Writer) int {
 	if err != nil {
 		return CantRun(w, err.Error())
 	}
-	toolName := GoTest{}.Name()
+	// A log the index does not list keeps the zero entry, but for its tool.
+	entry := IndexEntry{Tool: GoTest{}.Name()}
 	if logPath == "" {
 		for _, e := range slices.Backward(entries) {
 			if e.Exit != 0 {
-				logPath, toolName = e.Log, e.Tool
+				logPath, entry = e.Log, e
 				break
 			}
 		}
@@ -35,10 +36,11 @@ func Failures(dataDir, logPath, test string, byFile bool, w io.Writer) int {
 	} else {
 		for _, e := range entries {
 			if e.Log == logPath {
-				toolName = e.Tool
+				entry = e
 			}
 		}
 	}
+	toolName := entry.Tool
 	tool, ok := ToolByName(toolName)
 	if !ok {
 		return CantRun(w, fmt.Sprintf("unknown tool %q for %s", toolName, logPath))
@@ -83,7 +85,11 @@ func Failures(dataDir, logPath, test string, byFile bool, w io.Writer) int {
 	fmt.Fprintf(w, "%d failed (%s)\n", len(failures), toolName)
 	renderUnitsText(w, failures, len(failures), nil, fullText)
 	if test != "" {
-		printRerun(w, tool, "", nil, nil, failures)
+		rerun := failures
+		if entry.BaseDir != "" {
+			rerun = relativeTo(entry.BaseDir, rerun)
+		}
+		printRerun(w, tool, entry.CDir, entry.BaseArgs, entry.Args, rerun)
 	}
 	fmt.Fprintln(w, logPath)
 	return ExitFail

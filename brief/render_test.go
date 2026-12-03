@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -232,6 +233,38 @@ func TestFailures_VitestLogKeepsFullDumpsWithoutEscapes(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("failures lack %q:\n%s", want, got)
 		}
+	}
+}
+
+func TestFailures_BaseRunRerunLineOutlivesTheCheckout(t *testing.T) {
+	real := t.TempDir()
+	checkout := filepath.Join(t.TempDir(), "checkout")
+	if err := os.Symlink(real, checkout); err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := filepath.EvalSymlinks(real)
+	if err != nil {
+		t.Fatal(err)
+	}
+	report := filepath.Join(t.TempDir(), "report.json")
+	body := fmt.Sprintf(`{"numTotalTestSuites":1,"numTotalTests":1,"testResults":[{"name":%q,"status":"failed",`+
+		`"assertionResults":[{"fullName":"adds","status":"failed","failureMessages":["boom"]}]}]}`,
+		filepath.Join(resolved, "a.test.ts"))
+	if err := os.WriteFile(report, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	data := t.TempDir()
+	o := Options{Dir: checkout, DataDir: data, Args: []string{"related", "a.ts"}, BaseRef: "main", Out: io.Discard}
+	_, outcome := RunOutcome(loggedVitest{report: report}, o)
+	if err := os.RemoveAll(real); err != nil {
+		t.Fatal(err)
+	}
+
+	var w bytes.Buffer
+	Failures(data, outcome.LogPath, "adds", false, &w)
+	want := "re-run only the failing tests: gx brief vitest --base main a.test.ts -t '^(adds)$'\n"
+	if !strings.Contains(w.String(), want) {
+		t.Errorf("want %q in:\n%s", want, w.String())
 	}
 }
 

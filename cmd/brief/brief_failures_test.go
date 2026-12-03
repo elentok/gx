@@ -75,6 +75,43 @@ func TestBrief_FailuresWithATestNamePrintsOneExcerptAndTheRerunLine(t *testing.T
 	}
 }
 
+func TestBrief_FailuresRerunLineKeepsCDirAndCallerArgs(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	testutil.WriteFile(t, dir, "mod/go.mod", "module example.com/tiny\n\ngo 1.21\n")
+	testutil.WriteFile(t, dir, "mod/a_test.go", "package tiny\n\nimport \"testing\"\n\n"+
+		"func TestOne(t *testing.T) { t.Errorf(\"cause one\") }\n"+
+		"func TestTwo(t *testing.T) { t.Errorf(\"cause two\") }\n")
+	runOut, _ := runBriefCmd(t, dir, "-C", "mod", "go-test", "-count=1", "./...")
+
+	for _, args := range [][]string{{"failures", lastLine(runOut), "TestTwo"}, {"failures", "", "TestTwo"}} {
+		out, code := runBriefCmd(t, dir, args...)
+		_, rerun, found := strings.Cut(out, "re-run only the failing tests: ")
+		rerun, _, _ = strings.Cut(rerun, "\n")
+		if code != 1 || !found || !strings.HasPrefix(rerun, "gx brief -C mod go-test -count=1 ") ||
+			!strings.Contains(rerun, "TestTwo") || strings.Contains(rerun, "TestOne") {
+			t.Errorf("%q: exit = %d, rerun = %q, out:\n%s", args, code, rerun, out)
+		}
+	}
+}
+
+func TestBrief_FailuresRerunLineForAnOldIndexLineHasNoCDir(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	testutil.WriteFile(t, dir, "run.log", `{"Action":"run","Package":"p","Test":"TestOne"}`+"\n"+
+		`{"Action":"fail","Package":"p","Test":"TestOne"}`+"\n"+
+		`{"Action":"fail","Package":"p"}`+"\n")
+	log := filepath.Join(dir, "run.log")
+	data := filepath.Join(cmdtest.EnvValue(cmdtest.EnvFor(t), "XDG_DATA_HOME"), "gx")
+	writeLines(t, filepath.Join(data, "brief", "index.jsonl"),
+		brief.IndexEntry{Tool: "go-test", Args: []string{"-count=1", "./..."}, Dir: dir, Exit: 1, Log: log})
+
+	out, _ := runBriefCmd(t, dir, "failures", log, "TestOne")
+	if !strings.Contains(out, "re-run only the failing tests: gx brief go-test -count=1 ") || strings.Contains(out, "--base") {
+		t.Errorf("want no -C and no base flags:\n%s", out)
+	}
+}
+
 func TestBrief_FailuresWithoutAFailedRunCannotRun(t *testing.T) {
 	t.Parallel()
 	out, code := runBriefCmd(t, t.TempDir(), "failures")

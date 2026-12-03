@@ -161,8 +161,6 @@ type Outcome struct {
 	// that fail a run whose tests all passed: a count line, then the first
 	// message and frame. Empty when there are none.
 	Unhandled string
-	// NoMatch is a passing run whose -run filter matched no test.
-	NoMatch bool
 	// Skipped counts the tests that skipped themselves; Units leaves them out.
 	Skipped int
 	// TimedOut names the packages that hit their time limit, such as
@@ -256,6 +254,12 @@ type indexEntry struct {
 	ProcsStart int     `json:"procs_start"`
 	ProcsEnd   int     `json:"procs_end"`
 	Origin     string  `json:"origin,omitempty"`
+	// CDir, BaseArgs and BaseDir let `gx brief failures` print the run's own
+	// re-run line. BaseDir is the symlink-resolved base checkout, recorded here
+	// because the checkout is gone when it is read. Old lines lack all three.
+	CDir     string   `json:"c_dir,omitempty"`
+	BaseArgs []string `json:"base_args,omitempty"`
+	BaseDir  string   `json:"base_dir,omitempty"`
 	// TestDurations is in milliseconds, keyed like Tests. Old lines lack it.
 	TestDurations map[string]int64 `json:"test_durations,omitempty"`
 	// testRuns is renamed with TestDurations and stays out of the index.
@@ -472,6 +476,8 @@ func RunOutcome(tool Tool, o Options) (int, Outcome) {
 		ProcsStart: before.Procs,
 		ProcsEnd:   after.Procs,
 		Origin:     originOf(o.Env),
+		CDir:       o.CDir,
+		BaseArgs:   o.baseArgs(),
 
 		TestDurations: outcome.TestDurations,
 		testRuns:      outcome.TestRuns,
@@ -485,7 +491,9 @@ func RunOutcome(tool Tool, o Options) (int, Outcome) {
 	entry.nameTests(tool.Name(), runDir)
 	outcome.Tests = slices.Clone(entry.Tests)
 	outcome.TestDurations, outcome.TestRuns = entry.TestDurations, entry.testRuns
-	outcome.NoMatch = exit == 0 && len(outcome.Listing) == 0 && outcome.Units == 0 && outcome.Skipped == 0 && runFilter(tool, o.Args) != ""
+	if o.BaseRef != "" {
+		entry.BaseDir = resolvedDir(o.Dir)
+	}
 	if err := appendIndex(indexPath, entry); err != nil {
 		return fail("cannot write index: " + err.Error())
 	}
@@ -523,12 +531,19 @@ func isGoTool(tool Tool) bool { return strings.HasPrefix(tool.Name(), "go-") }
 // NotOnBaseMessage says that a named test is newer than the --base commit.
 const NotOnBaseMessage = "brief: the test does not exist on the base"
 
-// relativeTo makes the file locations under dir relative to it, for a re-run
-// line that outlives the checkout in dir. Tools print resolved paths.
-func relativeTo(dir string, units []Unit) []Unit {
+// resolvedDir is dir with its symlinks resolved, as tools print paths. A dir
+// that cannot be resolved, such as a removed one, stays as it is.
+func resolvedDir(dir string) string {
 	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
-		dir = resolved
+		return resolved
 	}
+	return dir
+}
+
+// relativeTo makes the file locations under dir relative to it, for a re-run
+// line that outlives the checkout in dir.
+func relativeTo(dir string, units []Unit) []Unit {
+	dir = resolvedDir(dir)
 	out := slices.Clone(units)
 	for i, u := range out {
 		out[i].Location = strings.TrimPrefix(u.Location, dir+string(filepath.Separator))

@@ -192,8 +192,23 @@ func TestStable(t *testing.T) {
 	assertOnlyOwnWorktree(t, repo)
 
 	out, code = runBriefCmd(t, repo, "go-test", "--base", "main", "--repeat", "2", "-run", "^TestNew$", "./sub")
-	if code != 1 || !strings.Contains(out, "the test does not exist on the base") {
+	if code != 1 || strings.Count(out, "the test does not exist on the base") != 1 {
 		t.Errorf("no match: exit = %d, out:\n%s", code, out)
+	}
+}
+
+func TestBrief_FailuresRerunLineKeepsTheBaseRef(t *testing.T) {
+	t.Parallel()
+	repo, _ := baseRepo(t, failingTest)
+	for _, flag := range []string{"--base", "--against"} {
+		runOut, code := runBriefCmd(t, repo, "go-test", flag, "main", "./sub")
+		if code != 1 {
+			t.Fatalf("%s: run exit = %d, out:\n%s", flag, code, runOut)
+		}
+		out, _ := runBriefCmd(t, repo, "failures", lastLine(runOut), "TestStable")
+		if want := "re-run only the failing tests: gx brief go-test " + flag + " main "; !strings.Contains(out, want) {
+			t.Errorf("%s: want %q in:\n%s", flag, want, out)
+		}
 	}
 }
 
