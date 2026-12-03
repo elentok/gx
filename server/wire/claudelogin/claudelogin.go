@@ -15,7 +15,7 @@ const (
 // Refusal reasons of the web sign-in routes, beside ReasonClaudeKeychainLocked.
 const (
 	ReasonSignInChecking = "sign-in-checking"
-	ReasonNoSignIn       = "no-sign-in"
+	ReasonSignInNone     = "no-sign-in"
 )
 
 // ClaudeSignInState is where a Claude sign-in stands.
@@ -78,6 +78,8 @@ type ClaudeLogin struct {
 	Plan      string           `json:"plan"`
 	ExpiresAt *time.Time       `json:"expires_at,omitempty"`
 	Warning   *ClaudeWarning   `json:"warning,omitempty"`
+	// SignInOpen says only that a sign-in runs; the sign-in routes serve the rest.
+	SignInOpen bool `json:"sign_in_open,omitempty"`
 }
 
 // ClaudeCheckOutcome is what "Check again" learned.

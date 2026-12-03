@@ -17,11 +17,11 @@ export const ReasonClaudeKeychainLocked = "claude-keychain-locked";
  */
 export type ReasonClaude = typeof ReasonClaudeLoggedOut | typeof ReasonClaudeKeychainLocked;
 export const ReasonSignInChecking = "sign-in-checking";
-export const ReasonNoSignIn = "no-sign-in";
+export const ReasonSignInNone = "no-sign-in";
 /**
  * Refusal reasons of the web sign-in routes, beside ReasonClaudeKeychainLocked.
  */
-export type Reason = typeof ReasonSignInChecking | typeof ReasonNoSignIn;
+export type ReasonSignIn = typeof ReasonSignInChecking | typeof ReasonSignInNone;
 /**
  * ClaudeSignInState is where a Claude sign-in stands.
  */
@@ -89,6 +89,10 @@ export interface ClaudeLogin {
   plan: string;
   expires_at?: string;
   warning?: ClaudeWarning;
+  /**
+   * SignInOpen says only that a sign-in runs; the sign-in routes serve the rest.
+   */
+  sign_in_open?: boolean;
 }
 /**
  * ClaudeCheckOutcome is what "Check again" learned.

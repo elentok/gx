@@ -4,13 +4,18 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
+	"github.com/elentok/gx/claudeauth"
 	"github.com/elentok/gx/server"
+	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/wire"
 	loginwire "github.com/elentok/gx/server/wire/claudelogin"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/claudefake"
@@ -57,6 +62,99 @@ func snapshotBytes(ctx context.Context, t *testing.T, h *servertest.Harness) []b
 		t.Fatal(err)
 	}
 	return data
+}
+
+func TestClaudeLoginRoutesSayWhetherATicketWaited(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name         string
+		queued, held bool
+		want         bool
+	}{
+		{name: "nothing waiting"},
+		{name: "held queued ticket", queued: true, want: true},
+		{name: "held running agent", held: true, want: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ctx, cancel := context.WithTimeout(context.Background(), wait)
+			defer cancel()
+			fake := claudefake.New(t)
+			w := startSignInWeb(t, fake, "ok")
+			cookie := servertest.Login(t, w.h.StateDir, w.base)
+			fake.Update(func(s *claudefake.State) { s.LoggedIn, s.API = false, claudefake.APILoggedOut })
+			waitBlock(t, w.h, "logged out", inState(loginwire.ClaudeLoginStateLoggedOut))
+			if tc.queued {
+				queueTicket(ctx, t, w.h)
+				servertest.WaitState(t, wait, "the ticket waiting for the login", func() (bool, string) {
+					ex, err := w.h.Client.Reads.Explain(ctx, "proj:e/01")
+					return err == nil && ex.Verdict == wire.VerdictClaudeLoggedOut, fmt.Sprintf("%+v %v", ex, err)
+				})
+			}
+			if tc.held {
+				const address = "proj:e/02"
+				w.h.Server.Registry().Put(runs.TrackedRun{Address: address})
+				if !w.h.Server.Registry().MarkLoginHold(address, &claudeauth.LoginHold{Since: time.Now()}) {
+					t.Fatalf("no Login hold set on %s", address)
+				}
+			}
+
+			w.call(t, cookie, signInPath+"start", "{}")
+			w.waitSignIn(t, cookie, loginwire.ClaudeSignInStateLink)
+			w.call(t, cookie, signInPath+"code", `{"code":"`+signInCode+`"}`)
+			done := w.waitSignIn(t, cookie, loginwire.ClaudeSignInStateSuccess)
+			if done.TicketsWaiting != tc.want {
+				t.Errorf("tickets_waiting = %v, want %v", done.TicketsWaiting, tc.want)
+			}
+		})
+	}
+}
+
+func TestClaudeLoginRoutesShowAnOpenSignInInTheSnapshot(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(context.Background(), wait)
+	defer cancel()
+	fake := claudefake.New(t)
+	// No timed check publishes, so every event is the sign-in's.
+	w := startSignInWeb(t, fake, "ok", func(c *server.Config) {
+		c.ClaudeLogin.CheckInterval, c.ClaudeLogin.BlockedCheckInterval = time.Hour, time.Hour
+	})
+	cookie := servertest.Login(t, w.h.StateDir, w.base)
+	evs := events(ctx, t, w.h)
+
+	snapshot := func(wantOpen bool) {
+		t.Helper()
+		data := snapshotBytes(ctx, t, w.h)
+		noSignInSecrets(t, "a snapshot", data)
+		if b := block(t, w.h); b == nil || b.SignInOpen != wantOpen {
+			t.Fatalf("claude_login = %+v, want sign_in_open %v", b, wantOpen)
+		}
+	}
+	// next waits for the published change that leads to the wanted block.
+	next := func(wantOpen bool) {
+		t.Helper()
+		for {
+			ev := servertest.WaitForEvent(ctx, t, evs, loginwire.EventClaudeLoginChanged, "")
+			data, err := json.Marshal(ev)
+			if err != nil {
+				t.Fatal(err)
+			}
+			noSignInSecrets(t, "an event", data)
+			if b := block(t, w.h); b != nil && b.SignInOpen == wantOpen {
+				break
+			}
+		}
+		snapshot(wantOpen)
+	}
+
+	snapshot(false)
+	w.call(t, cookie, signInPath+"start", "{}")
+	snapshot(true)
+	next(true)
+	w.waitSignIn(t, cookie, loginwire.ClaudeSignInStateLink)
+	snapshot(true)
+	w.call(t, cookie, signInPath+"cancel", "{}")
+	next(false)
 }
 
 func TestClaudeLoginRoutesLeaveNoLinkOrCodeBehind(t *testing.T) {

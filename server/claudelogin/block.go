@@ -23,7 +23,7 @@ func (l *Login) Block() *wire.ClaudeLogin {
 	if !s.Known || !applies {
 		return nil
 	}
-	b := &wire.ClaudeLogin{State: state, Email: s.Email, Plan: s.Plan}
+	b := &wire.ClaudeLogin{State: state, Email: s.Email, Plan: s.Plan, SignInOpen: l.SignInOpen()}
 	if !s.ExpiresAt.IsZero() {
 		b.ExpiresAt = &s.ExpiresAt
 	}

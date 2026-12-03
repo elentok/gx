@@ -58,14 +58,14 @@ func (w signInWeb) twoLogins(t *testing.T) (one, two *http.Cookie) {
 	return one, resp.Cookies()[0]
 }
 
-func startSignInWeb(t *testing.T, fake *claudefake.Fake, mode string) signInWeb {
+func startSignInWeb(t *testing.T, fake *claudefake.Fake, mode string, opts ...func(*server.Config)) signInWeb {
 	t.Helper()
 	fake.Update(func(s *claudefake.State) { s.SignIn = mode })
 	offset := &atomic.Int64{}
-	h := start(t, fake, func(c *server.Config) {
+	h := start(t, fake, append([]func(*server.Config){func(c *server.Config) {
 		c.WebAddr = "127.0.0.1:0"
 		c.Clock = signInWeb{offset: offset}.now
-	})
+	}}, opts...)...)
 	waitBlock(t, h, "logged in", inState(loginwire.ClaudeLoginStateLoggedIn))
 	cancelAtEnd(t, h.Server.ClaudeLogin())
 	hs, err := h.Client.Handshake(context.Background())
@@ -137,8 +137,8 @@ func TestClaudeLoginRoutesRunOneSignIn(t *testing.T) {
 	if got := w.call(t, one, signInPath, ""); got.Refused || got.SignIn != nil {
 		t.Errorf("read before the first sign-in = %+v, want no sign-in", got)
 	}
-	refused(t, w.call(t, one, signInPath+"code", `{"code":"x"}`), loginwire.ReasonNoSignIn)
-	refused(t, w.call(t, one, signInPath+"cancel", "{}"), loginwire.ReasonNoSignIn)
+	refused(t, w.call(t, one, signInPath+"code", `{"code":"x"}`), loginwire.ReasonSignInNone)
+	refused(t, w.call(t, one, signInPath+"cancel", "{}"), loginwire.ReasonSignInNone)
 
 	started := w.call(t, one, signInPath+"start", "{}")
 	if started.Refused || started.SignIn == nil || started.SignIn.ID == "" {
