@@ -1,6 +1,9 @@
 import { Box, Spinner, Text } from "@chakra-ui/react"
 import { useState } from "react"
 import { LuTriangleAlert } from "react-icons/lu"
+import { ClaudeFixButton } from "../claude/ClaudeFixButton"
+import { useProjectClaudeGate } from "../claude/useClaudeGate"
+import { useClaudeRecheck } from "../claude/useClaudeRecheck"
 import { useConnectionContext, useConnectionState } from "../connection"
 import { useDesignWrite } from "../design/SessionControls"
 import { FixAgentDialog } from "../epic/FixAgentDialog"
@@ -25,6 +28,8 @@ function FailureRow({
 }) {
   const [fixing, setFixing] = useState(false)
   const { run, pending } = useDesignWrite()
+  const gate = useProjectClaudeGate(failure.project)
+  const recheck = useClaudeRecheck()
   return (
     <>
       <Strip
@@ -39,6 +44,11 @@ function FailureRow({
             <Box as="code" fontFamily="mono" overflowWrap="anywhere">
               {failure.retry_command}
             </Box>
+            {gate && <Text color="tone.waiting.fg">{gate.title}</Text>}
+            {/* Only beside "Check again": an old result must not outlive the state it was about. */}
+            {gate?.fix === "check" && recheck.message && (
+              <Text role="status">{recheck.message}</Text>
+            )}
           </>
         }
         actions={
@@ -53,9 +63,10 @@ function FailureRow({
               {pending && <Spinner size="sm" />}
               Retry migration
             </Button>
-            <Button size="sm" tone="paused" onClick={() => setFixing(true)}>
+            <Button size="sm" tone="paused" disabled={!!gate} onClick={() => setFixing(true)}>
               Fix agent
             </Button>
+            {gate && <ClaudeFixButton fix={gate.fix} recheck={recheck} size="sm" />}
           </>
         }
       />

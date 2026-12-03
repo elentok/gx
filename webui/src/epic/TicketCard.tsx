@@ -1,6 +1,9 @@
 import { Box, chakra, Link, Text } from "@chakra-ui/react"
 import { useState, type ReactNode } from "react"
 import { useNavigate } from "react-router"
+import { ClaudeGateNote } from "../claude/ClaudeGateNote"
+import { useProjectClaudeGate } from "../claude/useClaudeGate"
+import { projectOf } from "../diff/diffUrl"
 import { ticketHref } from "../hrefs"
 import { useWide } from "../useWide"
 import { VerdictLine } from "../verdict"
@@ -256,6 +259,8 @@ function NoteCard({
   const navigate = useNavigate()
   const [fixing, setFixing] = useState(false)
   const { answerPath } = note
+  const projectGate = useProjectClaudeGate(projectOf(row.address))
+  const gate = note.fix ? projectGate : undefined
   return (
     <Box
       bg="rgba(255,112,102,0.07)"
@@ -299,8 +304,15 @@ function NoteCard({
             Answer
           </Button>
         )}
+        {gate && <ClaudeGateNote gate={gate} />}
         {note.fix && (
-          <Button tone="paused" size="sm" onClick={() => setFixing(true)} {...phoneButton(wide)}>
+          <Button
+            tone="paused"
+            size="sm"
+            disabled={!!gate}
+            onClick={() => setFixing(true)}
+            {...phoneButton(wide)}
+          >
             Fix it with an agent
           </Button>
         )}

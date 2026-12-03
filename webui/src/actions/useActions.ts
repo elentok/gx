@@ -8,7 +8,7 @@ import {
 import { forgetLast } from "../agents/lastAgent"
 import { postRemoveSession, removeSession, type RemoveSession } from "../agents/sessionWrites"
 import type { FetchDefaultHarnesses } from "../agents/newSession"
-import { useProjectClaudeGate } from "../claude/useClaudeGate"
+import { useClaudeGate, useProjectClaudeGate } from "../claude/useClaudeGate"
 import { copyText } from "../clipboard"
 import { projectOf } from "../diff/diffUrl"
 import { isDraftEmpty } from "./draftEmpty"
@@ -179,6 +179,7 @@ export function useActions(entity: Entity | undefined, ctx: ActionContext) {
   // A draft's key is a membership key, not an address: it names no project.
   const project = entity && !isDraftEntity(entity) ? projectOf(entity.key) : ""
   const claudeGate = useProjectClaudeGate(project, ctx.fetchDefaults)
+  const sessionGate = useClaudeGate(entity?.session?.harness ?? "")
   const w: ActionWriters = { ...defaults, ...ctx.writers }
 
   const surfaceOf = () => (typeof ctx.surface === "function" ? ctx.surface() : ctx.surface)
@@ -526,6 +527,7 @@ export function useActions(entity: Entity | undefined, ctx: ActionContext) {
         return "The agent cannot take a prompt now."
     }
     if (decl.id === "start-design-session") return claudeGate?.title
+    if (decl.id === "new-session") return (e.session ? sessionGate : claudeGate)?.title
     return undefined
   }
 

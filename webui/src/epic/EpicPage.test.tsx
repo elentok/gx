@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react"
 import { createMemoryRouter, RouterProvider } from "react-router"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
+import { BLOCKED_LOGINS, OPEN_LOGINS } from "../claude/claudeTestKit"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import type {
   EpicDetail,
@@ -30,6 +31,7 @@ vi.mock("../ui/toaster", async (importOriginal) => ({
 }))
 
 afterEach(unmountAll)
+afterEach(() => void vi.unstubAllGlobals())
 
 // A second render in one test must not paint the first one's page cache: the cache is not an input.
 const cleanup = () => {
@@ -82,10 +84,12 @@ function render(
     pending?: PendingRow[]
     onDetailFetch?: () => void
     onEvent?: Connection["onEvent"]
+    login?: string
   } = {},
 ) {
   const state = {
     snapshot: {
+      claude_login: extra.login ? { state: extra.login } : undefined,
       workspaces: extra.workspaces,
       sessions: extra.sessions ?? [],
       pending: extra.pending ?? [],
@@ -683,6 +687,41 @@ test("a needs-repair card's second row ends with the fix button", async () => {
   live([tk("01", { rendered_status: "needs-repair", reason: "dirty tree" })])
   const row = (await cardOf("01")).querySelector("[data-note-row]")!
   expect(row.lastElementChild?.textContent).toBe("Fix it with an agent")
+})
+
+const repairCard = async (login?: string, harness = "claude") => {
+  // The default-harness read is the one request of this card that has no injected fetcher.
+  vi.stubGlobal("fetch", async () => Response.json({ default: harness, projects: [] }))
+  render("/e/gx:blog-impl", [], "loop", {
+    login,
+    detail: { total: 1, rows: [tk("01", { rendered_status: "needs-repair" })] as never },
+  })
+  const card = await cardOf("01")
+  await act(async () => {})
+  return card
+}
+const fixIt = (card: HTMLElement) =>
+  within(card).getByRole("button", { name: "Fix it with an agent" }) as HTMLButtonElement
+
+test.each(BLOCKED_LOGINS)(
+  "%s disables Fix it with an agent, with the reason and its fix in the note row",
+  async (login, title, fix) => {
+    const card = await repairCard(login)
+    const row = within(card.querySelector<HTMLElement>("[data-note-row]")!)
+    expect(fixIt(card).disabled).toBe(true)
+    expect(row.getByText(title)).toBeTruthy()
+    expect(row.getByRole("button", { name: fix })).toBeTruthy()
+  },
+)
+
+test.each(OPEN_LOGINS)("a %s login leaves Fix it with an agent enabled", async (login) => {
+  expect(fixIt(await repairCard(login)).disabled).toBe(false)
+})
+
+test("a Codex project keeps Fix it with an agent enabled while Claude is logged out", async () => {
+  const card = await repairCard("logged-out", "codex")
+  await waitFor(() => expect(fixIt(card).disabled).toBe(false))
+  expect(within(card).queryByText("Claude is logged out")).toBeNull()
 })
 
 test("a needs-repair card is expanded with its status and reason; an error card is one line", async () => {

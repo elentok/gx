@@ -1,7 +1,8 @@
 import { ChakraProvider } from "@chakra-ui/react"
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
-import { afterEach, expect, test } from "vitest"
+import { afterEach, expect, test, vi } from "vitest"
 import { MemoryRouter, useLocation } from "react-router"
+import { BLOCKED_LOGINS, OPEN_LOGINS } from "../claude/claudeTestKit"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import type { FixAgent } from "../epic/fixAgent"
 import type { MigrationFailure, RetryMigrationResult, SessionInfo } from "../generated/server"
@@ -15,6 +16,7 @@ import { FailedMigrationStrip } from "./FailedMigrationStrip"
 afterEach(() => {
   cleanup()
   toaster.remove()
+  vi.unstubAllGlobals()
 })
 
 const fail = (project: string, error: string): MigrationFailure => ({
@@ -27,9 +29,14 @@ function setup(
   failures: MigrationFailure[],
   ui: (fix?: FixAgent) => React.ReactNode,
   fixAgent?: FixAgent,
+  login?: string,
 ) {
   let state = {
-    snapshot: { migration_failures: failures, seq: 1 },
+    snapshot: {
+      migration_failures: failures,
+      seq: 1,
+      claude_login: login ? { state: login } : undefined,
+    },
     connected: true,
     refresh: () => {},
   } as unknown as ConnectionState
@@ -164,6 +171,35 @@ test("Fix agent opens the dialog; Start posts the project, closes it and opens t
   await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/agents/fix-gx"))
   expect(calls).toEqual([{ project: "gx" }])
   expect(screen.queryByRole("dialog")).toBeNull()
+})
+
+async function gatedStrip(login: string | undefined, harness = "claude") {
+  vi.stubGlobal("fetch", async () => Response.json({ default: harness, projects: [] }))
+  setup([fail("gx", "bad schema")], inRouter, undefined, login)
+  await act(async () => {})
+}
+const button = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement
+
+test.each(BLOCKED_LOGINS)(
+  "%s disables Fix agent, with the reason and its fix, and keeps Retry migration",
+  async (login, title, fix) => {
+    await gatedStrip(login)
+    expect(button("Fix agent").disabled).toBe(true)
+    expect(screen.getByText(title)).toBeTruthy()
+    expect(button(fix)).toBeTruthy()
+    expect(button("Retry migration").disabled).toBe(false)
+  },
+)
+
+test.each(OPEN_LOGINS)("a %s login leaves Fix agent enabled", async (login) => {
+  await gatedStrip(login)
+  expect(button("Fix agent").disabled).toBe(false)
+})
+
+test("a Codex project keeps Fix agent enabled while Claude is logged out", async () => {
+  await gatedStrip("logged-out", "codex")
+  await waitFor(() => expect(button("Fix agent").disabled).toBe(false))
+  expect(screen.queryByText("Claude is logged out")).toBeNull()
 })
 
 test("a name-taken refusal keeps the dialog open with the reason", async () => {

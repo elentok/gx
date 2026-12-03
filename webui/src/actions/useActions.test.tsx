@@ -118,6 +118,42 @@ test("a Codex project keeps start-design-session enabled", async () => {
   expect(await startDesignAction("logged-out", codexDefaults)).toMatchObject({ disabled: false })
 })
 
+async function newSessionAction(
+  login: Parameters<typeof loginConnection>[0],
+  harness?: string,
+  fetchDefaults = claudeDefaults,
+) {
+  const { wrapper } = loginConnection(login)
+  const entity: Entity = harness
+    ? { ...design, session: session("s1", "demo", { harness }) }
+    : design
+  const hook = renderHook(() => useActions(entity, { surface: modal, workspaces, fetchDefaults }), {
+    wrapper,
+  })
+  await act(async () => {})
+  return hook.result.current.get("new-session")!
+}
+
+test.each(BLOCKED_LOGINS)(
+  "%s disables new-session by the session's harness, else the project's default",
+  async (login, title) => {
+    const blocked = { disabled: true, reason: title }
+    expect(await newSessionAction(login, "claude", codexDefaults)).toMatchObject(blocked)
+    expect(await newSessionAction(login)).toMatchObject(blocked)
+  },
+)
+
+test.each(OPEN_LOGINS)("a %s login leaves new-session enabled", async (login) => {
+  expect(await newSessionAction(login, "claude")).toMatchObject({ disabled: false })
+})
+
+test("a Codex session or project default keeps new-session enabled", async () => {
+  expect(await newSessionAction("logged-out", "codex")).toMatchObject({ disabled: false })
+  expect(await newSessionAction("logged-out", undefined, codexDefaults)).toMatchObject({
+    disabled: false,
+  })
+})
+
 test("a Design offers Move and Hold, never Remove, in registry order with Hold or Take off hold one at a time", () => {
   expect(setup(design).labels()).toEqual([
     "Open design epic",

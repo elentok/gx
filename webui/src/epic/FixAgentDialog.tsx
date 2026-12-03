@@ -1,9 +1,12 @@
 import { Box, Spinner } from "@chakra-ui/react"
 import { useRef, useState } from "react"
 import { useNavigate } from "react-router"
+import { ClaudeGateNote } from "../claude/ClaudeGateNote"
+import { useProjectClaudeGate } from "../claude/useClaudeGate"
 import { copyText } from "../clipboard"
 import { useConnectionContext } from "../connection"
 import { Failure } from "../design/SessionControls"
+import { projectOf } from "../diff/diffUrl"
 import { agentPath } from "../hrefs"
 import { refusalText, useWrite } from "../useWrite"
 import { Button } from "../ui/button/Button"
@@ -26,6 +29,7 @@ export function FixAgentDialog({
   const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle")
   const conn = useConnectionContext()
   const navigate = useNavigate()
+  const gate = useProjectClaudeGate(request.project || projectOf(request.address ?? ""))
   // The refusal shows in the dialog, which stays open, so it is not also toasted.
   const { run, pending, refusal } = useWrite({ toastRefusal: false })
   const promptRef = useRef<HTMLElement>(null)
@@ -73,6 +77,7 @@ export function FixAgentDialog({
         </Box>
         {refusal && <Failure>{refusalText(refusal)}</Failure>}
         <Box display="flex" gap="2" justifyContent="flex-end">
+          {gate && <ClaudeGateNote gate={gate} />}
           <Button
             emphasis="secondary"
             onClick={async () =>
@@ -83,7 +88,7 @@ export function FixAgentDialog({
           </Button>
           <Button
             tone="running"
-            disabled={pending}
+            disabled={pending || !!gate}
             onClick={() =>
               run(() => fixAgent(request), {
                 onDone: (res) => {

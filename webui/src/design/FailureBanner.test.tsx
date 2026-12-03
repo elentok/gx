@@ -12,6 +12,7 @@ import {
 import { createMemoryRouter, RouterProvider } from "react-router"
 import { afterEach, expect, test, vi } from "vitest"
 import type { SignInApi } from "../claude/api"
+import { BLOCKED_LOGINS, loginConnection, OPEN_LOGINS } from "../claude/claudeTestKit"
 import { closeClaudeSignIn, useClaudeSignInOpen } from "../claude/signInOpen"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import type { ClaudeCheckResult } from "../generated/claudelogin"
@@ -674,6 +675,53 @@ test("a gx-raised Actionable shows why gx stopped, above the composer", async ()
   const el = await screen.findByRole("region", { name: "gx stopped" })
   expect(within(el).getByText("Continue failed: step 0: prompt never went working")).toBeTruthy()
   expect(composer()).toBeTruthy()
+})
+
+function gatedBanner(
+  login: Parameters<typeof loginConnection>[0],
+  failure: Partial<SessionFailure> = {},
+  harness = "claude",
+) {
+  const { wrapper: Login } = loginConnection(login)
+  const crashed = { kind: "crashed", label: "Crashed", ...failure } as SessionFailure
+  const shown = session("exited", crashed, harness)
+  renderThemed(
+    <Login>
+      <FailureBanner failure={crashed} session={shown} address="gx:a" />
+    </Login>,
+  )
+}
+const bannerButton = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement
+const fixButtons = () => screen.queryAllByRole("button", { name: /Log in to Claude|Check again/ })
+
+test.each(BLOCKED_LOGINS)(
+  "%s disables the box's New session, with the reason and its fix, and keeps Restore",
+  (login, title, fix) => {
+    gatedBanner(login)
+    expect(bannerButton("New session").disabled).toBe(true)
+    expect(screen.getByText(title)).toBeTruthy()
+    expect(bannerButton(fix)).toBeTruthy()
+    expect(bannerButton("Restore").disabled).toBe(false)
+  },
+)
+
+test.each(OPEN_LOGINS)("a %s login leaves the box's New session enabled", (login) => {
+  gatedBanner(login)
+  expect(bannerButton("New session").disabled).toBe(false)
+  expect(fixButtons()).toEqual([])
+})
+
+test("a Codex session's box keeps New session enabled while Claude is logged out", () => {
+  gatedBanner("logged-out", {}, "codex")
+  expect(bannerButton("New session").disabled).toBe(false)
+  expect(fixButtons()).toEqual([])
+})
+
+test("a login failure box shows one fix button and no second note", () => {
+  gatedBanner("logged-out", { login: "logged-out" as FailureLogin })
+  expect(bannerButton("New session").disabled).toBe(true)
+  expect(fixButtons()).toHaveLength(1)
+  expect(screen.queryByText("Claude is logged out")).toBeNull()
 })
 
 test("an agent-raised Actionable shows no gx stopped banner", async () => {

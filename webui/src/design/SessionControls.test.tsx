@@ -78,10 +78,14 @@ function render(
   sessions: SessionInfo[],
   over: Partial<RouteFetchers> = {},
   detail = detailOf(),
-  placed: { card?: object; workspaces?: Workspace[] } = {},
+  placed: { card?: object; workspaces?: Workspace[]; login?: string } = {},
 ) {
   const state = {
-    snapshot: { sessions, workspaces: placed.workspaces },
+    snapshot: {
+      sessions,
+      workspaces: placed.workspaces,
+      claude_login: placed.login ? { state: placed.login } : undefined,
+    },
     connected: true,
     loadedOnce: true,
     tick: 0,
@@ -223,6 +227,32 @@ test("New session opens the shared confirm, then opens new with the state token"
     }),
   )
   expect(confirm).not.toHaveBeenCalled()
+})
+
+const menuNewSession = async (login: string | undefined, harness = "claude") => {
+  render("/d/gx:a", [session("s1", { harness })], {}, detailOf(), { login })
+  await openMenu()
+  return newSession()
+}
+
+test.each(BLOCKED_LOGINS)(
+  "%s disables the menu's New session, with the title as its reason and no fix button",
+  async (login, title, fix) => {
+    const item = await menuNewSession(login)
+    expect(item.getAttribute("aria-disabled")).toBe("true")
+    expect(within(screen.getByRole("menu")).getByText(title)).toBeTruthy()
+    expect(within(screen.getByRole("menu")).queryByText(fix)).toBeNull()
+  },
+)
+
+test("the menu's New session of a Codex session stays enabled while Claude is logged out", async () => {
+  expect((await menuNewSession("logged-out", "codex")).getAttribute("aria-disabled")).not.toBe(
+    "true",
+  )
+})
+
+test.each(OPEN_LOGINS)("a %s login leaves the menu's New session enabled", async (login) => {
+  expect((await menuNewSession(login)).getAttribute("aria-disabled")).not.toBe("true")
 })
 
 test("Cancel, Esc and n send nothing from the New session confirm", async () => {

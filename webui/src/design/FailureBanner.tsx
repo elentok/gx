@@ -2,7 +2,8 @@ import { Box, Spinner, Text } from "@chakra-ui/react"
 import { useState, type ComponentProps } from "react"
 import type { SignInApi } from "../claude/api"
 import { ClaudeFixButton } from "../claude/ClaudeFixButton"
-import type { ClaudeFix } from "../claude/useClaudeGate"
+import { ClaudeGateNote } from "../claude/ClaudeGateNote"
+import { useClaudeGate, type ClaudeFix } from "../claude/useClaudeGate"
 import { useClaudeRecheck } from "../claude/useClaudeRecheck"
 import {
   FailureLoginKeychainLocked,
@@ -163,6 +164,8 @@ function FailureRow({
       (canNewSession || name !== "New session") &&
       !(name === "Restore" && restoreHidden),
   )
+  const claudeGate = useClaudeGate(session.harness)
+  const newGate = buttons.includes("New session") ? claudeGate : undefined
   const screenOnly = isScreenOnly(failure, session)
   // A Queue agent is answered by its queue, so it gets no answers here. A prompt that is only
   // answered on the screen shows the notice with Screen alone.
@@ -199,6 +202,8 @@ function FailureRow({
             {failure.text && <Text fontSize="sm">{failure.text}</Text>}
             {recheck.message && <Text fontSize="sm">{recheck.message}</Text>}
           </Box>
+          {/* A login failure already has its fix button here, so the box takes no second one. */}
+          {newGate && !loginFix && <ClaudeGateNote gate={newGate} check={check} />}
           {(buttons.length > 0 || loginFix) && (
             <Box display="flex" gap="2" flex="none">
               {buttons.map((name) => {
@@ -209,7 +214,11 @@ function FailureRow({
                     type="button"
                     emphasis={onlyWayOn ? "main" : "secondary"}
                     tone={onlyWayOn ? "running" : undefined}
-                    disabled={pending || (name === "Retry" && !!loginFix)}
+                    disabled={
+                      pending ||
+                      (name === "Retry" && !!loginFix) ||
+                      (name === "New session" && !!newGate)
+                    }
                     onClick={() => click(name)}
                   >
                     {pending && clicked === name && <Spinner size="sm" />}
