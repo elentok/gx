@@ -60,9 +60,20 @@ epic's `code-review` ticket.
 
 Start every subagent in one turn, one per picked ticket, then wait for all of them (`general-purpose`, model from `gx agent model worker`;
 a second word is its `reasoning_effort`, see [Skill conventions](../gx-local-tracker.md#skill-conventions)). Each gets the ticket id, its flag row, the digest paths for its sessions, and its own report
-path in `<dir>`. It writes its report there with a file write (Write). The report starts with
+path `evolve-ticket-<id>.md` in `<dir>`. A subagent report file name never starts with `report`,
+`summary`, `findings` or `analysis`; a re-dispatch that needs a new path keeps the prefix and adds a
+suffix. It writes its report there with a file write (Write). The report starts with
 `### <ticket id>` and uses `###` or deeper headings only, so it cannot break the ticket's `##`
-sections. Brief:
+sections.
+
+Each prompt also says: "If the write is refused, do not retry under another name and do not write
+through the shell. Reply with the whole report as text, with its headings and its trailing `Not read:`
+line." When a reply holds the report, save that reply to the assigned path with a file write
+(Write), unchanged: no trimming, rewording, summarizing or reordering. Do not judge its findings
+while saving. Then check that each report file exists and is not empty, and re-dispatch once a
+subagent that left neither a file nor a report in its reply.
+
+Brief:
 "Read these digests. Report what in the tooling or process cost time, tokens or correctness —
 prompts, skills, agent docs, gx/ralph-loop behaviour — each with a quoted line or ticket id as
 evidence. Also list loud or hand-built shell commands: one that printed far more output than the
@@ -152,7 +163,9 @@ Ask it to dedupe, apply the bar below, rate impact, and approve or reject each f
 one-line reason. It only advises: it is read-only except for its own file, at a path in `<dir>`. It
 writes its result there with a file write (Write), under `###` or deeper headings, with each approved
 finding's target, `category` and follow-up match. It replies with that path plus verdict lines (one
-per finding: id, verdict, short title), not the result.
+per finding: id, verdict, short title), not the result. Tell it: "If the write is refused, do not
+retry under another name and do not write through the shell. Reply with the whole result as text."
+Save such a reply unchanged to the consultant path with a file write (Write).
 
 **The bar** — a finding is approved only when it has all of:
 

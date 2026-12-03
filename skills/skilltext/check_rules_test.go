@@ -100,10 +100,21 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"code-review report files", "gx-code-review/SKILL.md", []string{
 			"### Report files", "`###` or deeper", "Reply with the report path", "`Covered:` and `Not read:`",
 			"verdict lines", "report file paths",
+			"`cr-quality-<skill>.md`", "`cr-spec-<range>.md`",
+			"never starts with `report`, `summary`, `findings` or `analysis`",
+			"If the write is refused, do not retry under another name and do not write through the shell",
+			"save that reply to the assigned path with a file write (Write), unchanged",
+			"the one exception to \"Do not read the reviewer reports yourself\"",
+			"Reply with the whole result as text",
 		}},
 		{"evolve report files", "gx-evolve/SKILL.md", []string{
 			"`###` or deeper", "Reply with the report path", "`Not read: <digests, or none>`", "`joined.md`",
 			"verdict lines",
+			"`evolve-ticket-<id>.md`",
+			"never starts with `report`, `summary`, `findings` or `analysis`",
+			"If the write is refused, do not retry under another name and do not write through the shell",
+			"save that reply to the assigned path with a file write (Write), unchanged",
+			"Reply with the whole result as text",
 		}},
 		{"code-review test gaps and verified facts", "gx-code-review/SKILL.md", []string{
 			"Open verify tickets own test gaps", "no open verify ticket covers that story",

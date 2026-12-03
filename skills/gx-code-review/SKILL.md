@@ -128,12 +128,23 @@ Every subagent gets the shared review file's path from above.
 
 ### Report files
 
-Give each subagent its own report file path in your scratchpad directory. The subagent writes its
-report there with a file write (Write). The report's first heading is `### Quality / <skill-name>` or
-`### Spec / <range>`, so the file carries its label. It uses `###` or deeper headings only, so it
-cannot break the ticket's `##` sections. Say all of this in each prompt, and say that the report file
-is the one exception to a reviewer skill's "You only read. Do not edit files" and that writing it
-replaces the skill's "return the findings" step.
+Give each subagent its own report file path in your scratchpad directory: `cr-quality-<skill>.md` for
+a Quality reviewer, `cr-spec-<range>.md` for a Spec reviewer. A subagent report file name never
+starts with `report`, `summary`, `findings` or `analysis`. A re-dispatch that needs a new path keeps
+the prefix and adds a suffix.
+
+The subagent writes its report there with a file write (Write). The report's first heading is
+`### Quality / <skill-name>` or `### Spec / <range>`, so the file carries its label. It uses `###` or
+deeper headings only, so it cannot break the ticket's `##` sections. Say all of this in each prompt,
+and say that the report file is the one exception to a reviewer skill's "You only read. Do not edit
+files" and that a successful write takes the place of the skill's "return the findings" step.
+
+Each prompt also says: "If the write is refused, do not retry under another name and do not write
+through the shell. Reply with the whole report as text, with its headings and its trailing `Not read:`
+line (and `Covered:` line, if your brief asks for one)." When a reply holds the report, save that
+reply to the assigned path with a file write (Write), unchanged: no trimming, rewording, summarizing
+or reordering. Do not judge its findings. This is the one exception to "Do not read the reviewer
+reports yourself".
 
 **Quality subagents** (one per configured skill) also get:
 
@@ -180,8 +191,9 @@ covered, re-dispatch a Spec subagent for the tickets left out, with a new report
 review read as a full one: step 7 records `Spec reviewed N of M code-changing tickets`, with N counted from the
 `Covered:` lines.
 
-Check that each report file exists and is not empty, in one shell call. Re-dispatch the subagent of a
-missing one once. Do not read the reviewer reports yourself.
+After saving any report that came back as a reply, check that each report file exists and is not
+empty, in one shell call. Re-dispatch once a subagent that left neither a file nor a report in its
+reply. Do not read the reviewer reports yourself (exception: [Report files](#report-files)).
 
 ## 4. Triage with a higher-tier consultant
 
@@ -237,8 +249,10 @@ reads as much of the call path as the proof needs. Ask it to:
 
 The consultant only advises: it is read-only except for its own file, at a scratchpad path you give
 it. It writes its result there with a file write (Write), under `###` or deeper headings, and replies
-with that path plus verdict lines (one per finding: id, verdict, short title), not the result. That
-file is the input to steps 5 to 7.
+with that path plus verdict lines (one per finding: id, verdict, short title), not the result. Tell
+it: "If the write is refused, do not retry under another name and do not write through the shell.
+Reply with the whole result as text." Save such a reply unchanged to the consultant path with a file
+write (Write). That file is the input to steps 5 to 7.
 
 ## 5. Turn approved findings into tickets
 
