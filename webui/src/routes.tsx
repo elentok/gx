@@ -139,6 +139,9 @@ const settingsPagesModule = () => import("./settings/SettingsPage")
 const CertificatePage = lazy(() =>
   settingsPagesModule().then(({ CertificatePage }) => ({ default: CertificatePage })),
 )
+const ClaudeSettingsPage = lazy(() =>
+  settingsPagesModule().then(({ ClaudeSettingsPage }) => ({ default: ClaudeSettingsPage })),
+)
 const SettingsPage = lazy(() =>
   settingsPagesModule().then(({ SettingsPage }) => ({ default: SettingsPage })),
 )
@@ -463,6 +466,7 @@ function pageRoutes(fetchers: RouteFetchers): RouteObject[] {
       element: <AuthenticatorPage fetchAuth={fetchers.authState} fetchList={fetchers.logins} />,
     },
     { path: "/settings/certificate", element: <CertificatePage fetchAuth={fetchers.authState} /> },
+    { path: "/settings/claude", element: <ClaudeSettingsPage /> },
     { path: "/settings/agents", element: <Navigate to={sectionPath("agents")} replace /> },
     { path: "/settings/*", element: <UnknownSettingsPage /> },
     { path: "/d/*", element: <DesignRoute fetchers={fetchers} /> },

@@ -183,6 +183,37 @@ test("/settings/agents redirects to the Agents section", async () => {
   await waitFor(() => expect(router.state.location.pathname).toBe("/settings/s/agents"))
 })
 
+const settingsPending: RouteFetchers = {
+  settings: () => pending(),
+  epicList: () => pending(),
+  authState: () => pending(),
+  logins: () => pending(),
+}
+
+test("/settings/claude shows the Claude login group", async () => {
+  const conn = fakeConnection(true, {
+    ...emptySnapshot,
+    claude_login: { state: "logged-out", email: "", plan: "" },
+  })
+  const { router } = renderAt("/settings/claude", okFor, conn, undefined, settingsPending)
+  expect(await screen.findByText("Claude tickets are paused.")).toBeTruthy()
+  expect(router.state.location.pathname).toBe("/settings/claude")
+})
+
+test("/settings/claude redirects to /settings when the live snapshot has no claude_login", async () => {
+  const { router } = renderAt("/settings/claude", okFor, undefined, undefined, settingsPending)
+  await waitFor(() => expect(router.state.location.pathname).toBe("/settings"))
+})
+
+test("/settings/claude waits on a cached snapshot instead of redirecting", async () => {
+  const conn = fakeConnection(false)
+  const state = { ...conn.getState(), liveSnapshot: false }
+  conn.getState = () => state
+  const { router } = renderAt("/settings/claude", okFor, conn, undefined, settingsPending)
+  expect(await screen.findByLabelText("Loading")).toBeTruthy()
+  expect(router.state.location.pathname).toBe("/settings/claude")
+})
+
 test("/settings lands on the first section and a section route shows that section's rows", async () => {
   const entries = [
     {

@@ -2,7 +2,7 @@ import { cleanup, screen, waitFor } from "@testing-library/react"
 import { createMemoryRouter, Outlet, RouterProvider, type RouteObject } from "react-router"
 import { afterEach, beforeAll, expect, test, vi } from "vitest"
 import { ConnectionContext, type Connection, type ConnectionState } from "./connection"
-import type { ScheduleShowResult, SessionInfo } from "./generated/server"
+import type { ScheduleShowResult, SessionInfo, Snapshot } from "./generated/server"
 import { HostedFound } from "./generated/ops"
 import { appRoutes, pageRoutePatterns, type RouteFetchers } from "./routes"
 import { ShellContext } from "./shell/ShellContext"
@@ -85,6 +85,8 @@ interface Row {
   path: string | { pathname: string; state: unknown }
   /** Snapshot sessions; undefined means no snapshot yet. */
   sessions?: SessionInfo[]
+  /** More snapshot fields, used with `sessions`. */
+  snapshot?: Partial<Snapshot>
   fetchers?: RouteFetchers
   /** The text only this state shows. */
   marker?: string
@@ -698,6 +700,20 @@ const rows: Row[] = [
     ...settingsLoading,
   },
   {
+    name: "claude login settings loading",
+    pattern: "/settings/claude",
+    path: "/settings/claude",
+    ...settingsLoading,
+  },
+  {
+    name: "claude login settings",
+    pattern: "/settings/claude",
+    path: "/settings/claude",
+    sessions: [],
+    snapshot: { claude_login: { state: "logged-out", email: "", plan: "" } },
+    marker: "Claude tickets are paused.",
+  },
+  {
     name: "unknown settings page",
     pattern: "/settings/*",
     path: "/settings/zzz",
@@ -717,7 +733,7 @@ test("every page route pattern has a row", () => {
 test.each(rows)("$name claims a shell header and shows one burger", async (row) => {
   if (row.fetch) vi.stubGlobal("fetch", vi.fn(row.fetch))
   const state = {
-    snapshot: row.sessions && { sessions: row.sessions },
+    snapshot: row.sessions && { sessions: row.sessions, ...row.snapshot },
     connected: true,
     loadedOnce: !!row.sessions,
     liveSnapshot: !!row.sessions,

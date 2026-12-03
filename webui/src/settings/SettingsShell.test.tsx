@@ -2,6 +2,7 @@ import { act, fireEvent, waitFor, within } from "@testing-library/react"
 import { useState } from "react"
 import { MemoryRouter, Route, Routes } from "react-router"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { ConnectionContext, type Connection } from "../connection"
 import type { SettingsEntry } from "../generated/server"
 import { renderThemed } from "../ui/render"
 import { DeviceContext } from "../useWide"
@@ -50,26 +51,33 @@ const entries = [
   }),
 ]
 
-const renderShell = (section?: string, onSignOut = () => {}, totpOn = true) =>
+const renderShell = (
+  section?: string,
+  onSignOut = () => {},
+  totpOn = true,
+  conn: Connection | null = null,
+) =>
   renderThemed(
-    <MemoryRouter initialEntries={["/settings"]}>
-      <Routes>
-        <Route
-          path="*"
-          element={
-            <SettingsShellView
-              entries={entries}
-              categories={treeFromEntries(entries)}
-              projects={["gx", "ripple"]}
-              section={section}
-              totpOn={totpOn}
-              onSignOut={onSignOut}
-              onWrite={async () => ({})}
-            />
-          }
-        />
-      </Routes>
-    </MemoryRouter>,
+    <ConnectionContext.Provider value={conn}>
+      <MemoryRouter initialEntries={["/settings"]}>
+        <Routes>
+          <Route
+            path="*"
+            element={
+              <SettingsShellView
+                entries={entries}
+                categories={treeFromEntries(entries)}
+                projects={["gx", "ripple"]}
+                section={section}
+                totpOn={totpOn}
+                onSignOut={onSignOut}
+                onWrite={async () => ({})}
+              />
+            }
+          />
+        </Routes>
+      </MemoryRouter>
+    </ConnectionContext.Provider>,
   )
 
 describe("lagging alias note", () => {
@@ -317,6 +325,22 @@ describe("SettingsShellView", () => {
       expect(getByRole("link", { name: new RegExp(name) }).getAttribute("href")).toBe(href)
     fireEvent.click(getByText("Sign out of this device"))
     expect(onSignOut).toHaveBeenCalledOnce()
+  })
+
+  it("links Claude login in the Account block when the snapshot has claude_login", () => {
+    const state = { snapshot: { claude_login: { state: "logged-in", email: "", plan: "" } } }
+    const conn = { getState: () => state, subscribe: () => () => {} } as unknown as Connection
+    const { getByRole } = renderShell(undefined, undefined, true, conn)
+    fireEvent.click(getByRole("button", { name: /Account/ }))
+    expect(getByRole("link", { name: "Claude login" }).getAttribute("href")).toBe(
+      "#/settings/claude",
+    )
+  })
+
+  it("has no Claude login entry without claude_login", () => {
+    const { getByRole, queryByRole } = renderShell()
+    fireEvent.click(getByRole("button", { name: /Account/ }))
+    expect(queryByRole("link", { name: "Claude login" })).toBeNull()
   })
 
   describe("search", () => {

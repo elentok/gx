@@ -39,7 +39,8 @@ import { Chip } from "../ui/chip/Chip"
 import { StateHeader } from "../page/StateHeader"
 import { TextBox } from "../ui/text-box/TextBox"
 import { useFetched, type FetchedState } from "../useFetched"
-import { useFetchedReady, useReady } from "../useReady"
+import { useFetchedReady, useReady, useReadyWhen } from "../useReady"
+import { useConnectionContext, useConnectionState } from "../connection"
 import { useWrite } from "../useWrite"
 import {
   endsInDays,
@@ -430,6 +431,27 @@ export function CertificatePage({
   return (
     <DetailPage title={{ kind: "Settings", name: "Certificate" }}>
       {auth.data ? <CertificateView cert={auth.data} /> : <LoadingState title="Certificate" />}
+    </DetailPage>
+  )
+}
+
+export function ClaudeSettingsPage() {
+  const { snapshot, liveSnapshot } = useConnectionState(useConnectionContext())
+  const hasLogin = !!snapshot?.claude_login
+  // A cached copy may lack the field, so only the live snapshot can say it is not there.
+  useReadyWhen(hasLogin || liveSnapshot, "ready", liveSnapshot ? "network" : "cache")
+  if (liveSnapshot && !hasLogin) return <Navigate to="/settings" replace />
+  return (
+    <DetailPage title={{ kind: "Settings", name: "Claude login" }}>
+      {hasLogin ? (
+        <Frame>
+          <BackLink />
+          <PageHeader title="Claude login" icon={<PageIcon kind="settings" />} />
+          <ClaudeGroup />
+        </Frame>
+      ) : (
+        <LoadingState title="Claude login" />
+      )}
     </DetailPage>
   )
 }

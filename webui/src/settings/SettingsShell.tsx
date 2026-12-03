@@ -10,6 +10,7 @@ import type {
 import { NotificationsOverview } from "./NotificationsOverview"
 import { aliasNote, useClaudeAliases } from "./aliasNote"
 import { SETTINGS_HREF } from "../hrefs"
+import { useSnapshotField } from "../connection"
 import { PageHeader } from "../page/PageHeader"
 import { PageIcon } from "../page/PageIcon"
 import { EmptyState } from "../ui/empty-state/EmptyState"
@@ -267,6 +268,7 @@ function AccountNav({
   isOpen: boolean
   onToggle: () => void
 }) {
+  const claudeLogin = useSnapshotField((s) => s.claude_login)
   return (
     <>
       <NavHeading name={ACCOUNT} count={0} open={isOpen} showCount={false} onToggle={onToggle} />
@@ -280,6 +282,7 @@ function AccountNav({
             </AccountLink>
           )}
           <AccountLink href={`${SETTINGS_HREF}/certificate`}>Certificate</AccountLink>
+          {claudeLogin && <AccountLink href={`${SETTINGS_HREF}/claude`}>Claude login</AccountLink>}
           <chakra.button type="button" onClick={onSignOut} {...navLink} pl="6" textAlign="left">
             Sign out of this device
           </chakra.button>

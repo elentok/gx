@@ -30,6 +30,7 @@ export const ROUTE_NAMES: Record<string, string> = {
   "/settings/password": SETTINGS,
   "/settings/authenticator": SETTINGS,
   "/settings/certificate": SETTINGS,
+  "/settings/claude": SETTINGS,
   "/settings/agents": SETTINGS,
   "/settings/*": SETTINGS,
   "/d/*": "design",

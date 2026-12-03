@@ -118,6 +118,7 @@ const READY_WIRING: Record<
   "/settings/password": "useFetched",
   "/settings/authenticator": "useFetched",
   "/settings/certificate": "useFetched",
+  "/settings/claude": "useReadyWhen",
   "/settings/agents": "redirect",
   "/settings/*": "useReady",
   "/files/*": "useFetched",
