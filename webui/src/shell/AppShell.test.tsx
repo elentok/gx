@@ -134,6 +134,28 @@ const sidebar = () => document.querySelector<HTMLElement>('aside[aria-label="Sid
 const isOpen = () => sidebar().getAttribute("data-open") === "true"
 const mascot = () => screen.queryByRole("button", { name: "Show sidebar" })
 
+test("the locked keychain row sits after Offline and before Migrating tickets", () => {
+  setup("desktop", 0, {
+    connected: false,
+    snapshot: {
+      needs_you_total: 0,
+      build: "v1.2.3",
+      migrating: true,
+      claude_login: { state: "keychain-locked" },
+    } as ConnectionState["snapshot"],
+  })
+  const rows = [
+    "Offline, reconnecting…",
+    "The keychain on the gx Mac is locked",
+    "Migrating tickets",
+  ]
+  const shown = screen
+    .getAllByRole("status")
+    .map((row) => rows.find((title) => row.textContent?.includes(title)))
+    .filter(Boolean)
+  expect(shown).toEqual(rows)
+})
+
 test("the logged-out row sits after Offline and before Migrating tickets, and opens the dialog", async () => {
   vi.spyOn(globalThis, "fetch").mockImplementation(() => Promise.resolve(Response.json({})))
   setup("desktop", 0, {
