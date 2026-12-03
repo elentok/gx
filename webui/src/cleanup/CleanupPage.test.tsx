@@ -1,11 +1,19 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
-import { createMemoryRouter, RouterProvider } from "react-router"
+import { createMemoryRouter, MemoryRouter, RouterProvider } from "react-router"
 import { afterEach, expect, test, vi } from "vitest"
+import {
+  BLOCKED_LOGINS,
+  claudeDefaults,
+  codexDefaults,
+  loginConnection,
+  OPEN_LOGINS,
+} from "../claude/claudeTestKit"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import type { CleanupReport, CleanupWorktree, EpicList } from "../generated/server"
 import { appRoutes } from "../routes"
 import { renderThemed } from "../ui/render"
 import type { FetchCleanup, PostCleanup } from "./cleanup"
+import { CleanupPage } from "./CleanupPage"
 
 afterEach(() => {
   cleanup()
@@ -305,4 +313,47 @@ test("the agent button posts, and is absent when the group is empty", async () =
   renderCleanup(async (p) => ({ ...reportOf(p), epics: [], worktrees: [] }))
   await screen.findByText("Nothing to clean up")
   expect(screen.queryByRole("button", { name: "Start cleanup agent" })).toBeNull()
+})
+
+async function renderAgentStart(
+  login: Parameters<typeof loginConnection>[0],
+  read = claudeDefaults,
+) {
+  const conn = loginConnection(login)
+  renderThemed(
+    <conn.wrapper>
+      <MemoryRouter>
+        <CleanupPage
+          fetchCleanup={async (p) => reportOf(p)}
+          fetchEpics={epicList}
+          fetchDefaults={read}
+        />
+      </MemoryRouter>
+    </conn.wrapper>,
+  )
+  await screen.findByRole("region", { name: "Needs the cleanup agent" })
+  await act(async () => {})
+  return () => rowButton("Needs the cleanup agent", "Start cleanup agent") as HTMLButtonElement
+}
+
+test.each(BLOCKED_LOGINS)(
+  "%s disables Start cleanup agent, with the reason and fix",
+  async (login, title, fix) => {
+    const button = await renderAgentStart(login)
+    expect(button().disabled).toBe(true)
+    const group = within(screen.getByRole("region", { name: "Needs the cleanup agent" }))
+    expect(group.getByText(title)).toBeTruthy()
+    expect(group.getByRole("button", { name: fix })).toBeTruthy()
+  },
+)
+
+test.each(OPEN_LOGINS)("a %s login leaves Start cleanup agent enabled", async (login) => {
+  const button = await renderAgentStart(login)
+  expect(button().disabled).toBe(false)
+})
+
+test("a Codex project leaves Start cleanup agent enabled", async () => {
+  const button = await renderAgentStart("logged-out", codexDefaults)
+  expect(button().disabled).toBe(false)
+  expect(screen.queryByText("Claude is logged out")).toBeNull()
 })

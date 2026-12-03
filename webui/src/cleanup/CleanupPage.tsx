@@ -1,6 +1,9 @@
 import { Box, chakra, Text } from "@chakra-ui/react"
 import { useState, type ReactNode } from "react"
 import { useSearchParams } from "react-router"
+import type { FetchDefaultHarnesses } from "../agents/newSession"
+import { ClaudeGateNote } from "../claude/ClaudeGateNote"
+import { useProjectClaudeGate } from "../claude/useClaudeGate"
 import { useConnectionContext } from "../connection"
 import { useFetchedReady } from "../useReady"
 import { ticketHref } from "../hrefs"
@@ -89,7 +92,45 @@ function Row({
   )
 }
 
-function Group({ group, acts }: { group: CleanupGroup; acts: Acts }) {
+/** A component, so that only the agent group asks for the gate. */
+function AgentStart({
+  project,
+  fetchDefaults,
+  pending,
+  onStart,
+}: {
+  project: string
+  fetchDefaults?: FetchDefaultHarnesses
+  pending: boolean
+  onStart: () => void
+}) {
+  const gate = useProjectClaudeGate(project, fetchDefaults)
+  return (
+    <Box display="flex" flexWrap="wrap" alignItems="center" gap="3">
+      <Button emphasis="ghost" disabled={pending || !!gate} onClick={onStart}>
+        Start cleanup agent
+      </Button>
+      {/* The wrapper keeps the note beside the button: alone it fills the row and aligns right. */}
+      {gate && (
+        <Box>
+          <ClaudeGateNote gate={gate} />
+        </Box>
+      )}
+    </Box>
+  )
+}
+
+function Group({
+  group,
+  acts,
+  project,
+  fetchDefaults,
+}: {
+  group: CleanupGroup
+  acts: Acts
+  project: string
+  fetchDefaults?: FetchDefaultHarnesses
+}) {
   const id = `cleanup-${group.id}`
   const agent = group.id === "agent"
   const button = (label: string, onClick: () => void) => (
@@ -105,7 +146,14 @@ function Group({ group, acts }: { group: CleanupGroup; acts: Acts }) {
       <Text color="text.muted" fontSize="sm" mb="2">
         {group.hint}
       </Text>
-      {agent && button("Start cleanup agent", () => acts.act("agent", "agent"))}
+      {agent && (
+        <AgentStart
+          project={project}
+          fetchDefaults={fetchDefaults}
+          pending={acts.pending}
+          onStart={() => acts.act("agent", "agent")}
+        />
+      )}
       <Box as="ul" listStyleType="none" p="0" display="flex" flexDirection="column" gap="1">
         {group.worktrees.map((w) => (
           <Row key={w.branch} rowKey={w.branch} name={w.branch} acts={acts}>
@@ -157,10 +205,12 @@ export function CleanupPage({
   fetchCleanup,
   fetchEpics,
   postCleanup = defaultPost,
+  fetchDefaults,
 }: {
   fetchCleanup?: FetchCleanup
   fetchEpics?: FetchEpicList
   postCleanup?: PostCleanup
+  fetchDefaults?: FetchDefaultHarnesses
 }) {
   const conn = useConnectionContext()
   const [params, setParams] = useSearchParams()
@@ -224,7 +274,9 @@ export function CleanupPage({
           Nothing to clean up
         </Text>
       ) : (
-        groups.map((g) => <Group key={g.id} group={g} acts={acts} />)
+        groups.map((g) => (
+          <Group key={g.id} group={g} acts={acts} project={project} fetchDefaults={fetchDefaults} />
+        ))
       )}
       {confirming && (
         <UnmergedDialog

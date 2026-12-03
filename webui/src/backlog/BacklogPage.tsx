@@ -1,6 +1,9 @@
 import { Box, Spinner, Text } from "@chakra-ui/react"
 import { useState, type FormEvent } from "react"
 import { useNavigate } from "react-router"
+import type { FetchDefaultHarnesses } from "../agents/newSession"
+import { ClaudeGateNote } from "../claude/ClaudeGateNote"
+import { useProjectClaudeGate } from "../claude/useClaudeGate"
 import { useConnectionContext } from "../connection"
 import type { BacklogEpic } from "../generated/server"
 import { agentPath } from "../hrefs"
@@ -28,19 +31,24 @@ function StartDialog({
   project,
   backlog,
   start,
+  fetchDefaults,
   onClose,
 }: {
   project: string
   backlog: BacklogEpic
   start: PostStartDesign
+  fetchDefaults?: FetchDefaultHarnesses
   onClose: () => void
 }) {
   const navigate = useNavigate()
+  const gate = useProjectClaudeGate(project, fetchDefaults)
   const [hint, setHint] = useState("")
   // The refusal stays in the dialog, so no toast.
   const { run, pending, refusal, error } = useWrite({ toastRefusal: false })
   const submit = (e: FormEvent) => {
     e.preventDefault()
+    // Enter submits the form without the button, so the button's disabled state is not enough.
+    if (gate) return
     void run(() => start({ project, backlog: backlog.name, hint: hint.trim() || undefined }), {
       onDone: (res) => res.session && navigate(agentPath(res.session.id)),
     })
@@ -67,11 +75,12 @@ function StartDialog({
             {problem}
           </Text>
         )}
-        <Box display="flex" justifyContent="flex-end" gap="2">
+        <Box display="flex" flexWrap="wrap" justifyContent="flex-end" alignItems="center" gap="2">
+          {gate && <ClaudeGateNote gate={gate} />}
           <Button type="button" emphasis="ghost" tone="muted" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" tone="running" disabled={pending}>
+          <Button type="submit" tone="running" disabled={pending || !!gate}>
             {pending && <Spinner size="sm" />}
             Start
           </Button>
@@ -87,9 +96,11 @@ function BacklogRow({
   onStart,
   finish,
   onChanged,
+  blocked,
 }: {
   project: string
   backlog: BacklogEpic
+  blocked: boolean
   onStart: () => void
   finish: PostFinishMove
   onChanged: () => void
@@ -129,9 +140,53 @@ function BacklogRow({
           Finish move
         </Button>
       )}
-      <Button emphasis="main" flexShrink="0" disabled={backlog.open === 0} onClick={onStart}>
+      <Button
+        emphasis="main"
+        flexShrink="0"
+        disabled={backlog.open === 0 || blocked}
+        onClick={onStart}
+      >
         Start Design
       </Button>
+    </Box>
+  )
+}
+
+function ProjectSection({
+  project,
+  epics,
+  finish,
+  fetchDefaults,
+  onChanged,
+  onStart,
+}: {
+  project: string
+  epics: BacklogEpic[]
+  finish: PostFinishMove
+  fetchDefaults?: FetchDefaultHarnesses
+  onChanged: () => void
+  onStart: (backlog: BacklogEpic) => void
+}) {
+  const gate = useProjectClaudeGate(project, fetchDefaults)
+  return (
+    <Box role="region" aria-label={project} mt="6">
+      <Text as="h2" fontFamily="condensed" fontSize="24px" fontWeight="600" mb="2">
+        {project}
+      </Text>
+      {gate && <ClaudeGateNote gate={gate} />}
+      <Box as="ul" listStyleType="none" m="0" p="0">
+        {epics.map((a) => (
+          <BacklogRow
+            key={a.address}
+            project={project}
+            backlog={a}
+            blocked={!!gate}
+            finish={finish}
+            onChanged={onChanged}
+            onStart={() => onStart(a)}
+          />
+        ))}
+      </Box>
     </Box>
   )
 }
@@ -140,10 +195,12 @@ export function BacklogPage({
   fetchList = fetchBacklog,
   start = postStartDesign,
   finish = postFinishMove,
+  fetchDefaults,
 }: {
   fetchList?: FetchBacklog
   start?: PostStartDesign
   finish?: PostFinishMove
+  fetchDefaults?: FetchDefaultHarnesses
 }) {
   const conn = useConnectionContext()
   const { data, failed, source, retry } = useFetched("backlog", fetchList, conn)
@@ -168,23 +225,15 @@ export function BacklogPage({
         <EmptyState title="No epics yet." />
       ) : (
         projects.map((p) => (
-          <Box key={p.project} role="region" aria-label={p.project} mt="6">
-            <Text as="h2" fontFamily="condensed" fontSize="24px" fontWeight="600" mb="2">
-              {p.project}
-            </Text>
-            <Box as="ul" listStyleType="none" m="0" p="0">
-              {p.epics.map((a) => (
-                <BacklogRow
-                  key={a.address}
-                  project={p.project}
-                  backlog={a}
-                  finish={finish}
-                  onChanged={retry}
-                  onStart={() => setStarting({ project: p.project, backlog: a })}
-                />
-              ))}
-            </Box>
-          </Box>
+          <ProjectSection
+            key={p.project}
+            project={p.project}
+            epics={p.epics}
+            finish={finish}
+            fetchDefaults={fetchDefaults}
+            onChanged={retry}
+            onStart={(backlog) => setStarting({ project: p.project, backlog })}
+          />
         ))
       )}
       {starting && (
@@ -192,6 +241,7 @@ export function BacklogPage({
           project={starting.project}
           backlog={starting.backlog}
           start={start}
+          fetchDefaults={fetchDefaults}
           onClose={() => setStarting(undefined)}
         />
       )}
