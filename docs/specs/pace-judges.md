@@ -126,7 +126,8 @@ The stop marks read two sources for the Judge's harness:
   finds for the harness, from its ticket agents, Judges included, and for Codex also from
   interactive sessions. It gets old when no gx agent of the harness runs;
 - the stored timed `/usage` readings (every 30 minutes, or every 15 while a stored window is above
-  85%). They cover the whole account, including use outside gx.
+  85%). A reading that a Person asks for (the web refresh icon, `gx usage refresh`) is stored the
+  same way and counts too. They cover the whole account, including use outside gx.
 
 For each window, the pace uses the source that saw that window most recently. It compares the
 sample's seen time with the reading's received time. A source that lacks the window does not count
