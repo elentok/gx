@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react
 import { createMemoryRouter, RouterProvider } from "react-router"
 import { afterEach, describe, expect, test, vi } from "vitest"
 import { closeConfirm, openConfirm } from "../actions/confirmRequest"
+import { closeClaudeSignIn } from "../claude/signInOpen"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import { PageHeader } from "../page/PageHeader"
 import { PAGE_HEADER_BOTTOM_VAR } from "../page/usePublishHeaderBottom"
@@ -132,6 +133,31 @@ describe("page header bottom", () => {
 const sidebar = () => document.querySelector<HTMLElement>('aside[aria-label="Sidebar"]')!
 const isOpen = () => sidebar().getAttribute("data-open") === "true"
 const mascot = () => screen.queryByRole("button", { name: "Show sidebar" })
+
+test("the logged-out row sits after Offline and before Migrating tickets, and opens the dialog", async () => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(() => Promise.resolve(Response.json({})))
+  setup("desktop", 0, {
+    connected: false,
+    snapshot: {
+      needs_you_total: 0,
+      build: "v1.2.3",
+      migrating: true,
+      claude_login: { state: "logged-out" },
+    } as ConnectionState["snapshot"],
+  })
+  const rows = ["Offline, reconnecting…", "Claude is logged out", "Migrating tickets"]
+  const shown = screen
+    .getAllByRole("status")
+    .map((row) => rows.find((title) => row.textContent?.includes(title)))
+    .filter(Boolean)
+  expect(shown).toEqual(rows)
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Log in to Claude" }))
+  })
+  expect(screen.getByRole("dialog", { name: "Log in to Claude" })).toBeTruthy()
+  act(() => closeClaudeSignIn())
+  vi.restoreAllMocks()
+})
 
 describe("offline empty state", () => {
   const EMPTY = "Can't reach gx. Retrying…"

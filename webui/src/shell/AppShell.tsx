@@ -2,6 +2,8 @@ import { Box, Image, Portal } from "@chakra-ui/react"
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { LuWifiOff } from "react-icons/lu"
 import { Outlet } from "react-router"
+import { ClaudeStrip } from "../claude/ClaudeStrip"
+import { SignInHost } from "../claude/SignInHost"
 import { useConnectionContext, useConnectionState } from "../connection"
 import type { FetchEpicList } from "../epics/list"
 import { DiskStrips } from "../page/DiskStrips"
@@ -112,6 +114,7 @@ function Strips() {
       {!connected && (
         <Strip tone="waiting" icon={<LuWifiOff />} title="Offline, reconnecting…" part="offline" />
       )}
+      <ClaudeStrip />
       <MigratingStrip />
       <DiskStrips />
       <FailedMigrationStrip />
@@ -366,6 +369,7 @@ export function AppShell({
         <ConfirmHost />
         <RenameHost />
         <ModelPickerHost />
+        <SignInHost />
         <WorkspacePickerHost />
         <ChordHost fetchEpicList={fetchEpicList} active={active} />
       </Box>
