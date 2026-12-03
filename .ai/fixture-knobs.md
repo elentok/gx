@@ -71,27 +71,98 @@ Fake-agent actions (`testutil/agentfake/claude.go`, constants `Action*`): `Actio
 `ActionPermission` and more. Per-ticket worker behaviour (finish/ask/fail) is set with `servertest.TicketOpts`
 in the scenario; the worker file is `.agentfake-worker.json`.
 
-| Shape | Defined in |
-| --- | --- |
-| Plain scenarios (`empty`, `web-setup`, `web-login`, `web-logins`, `fork-hooks`) | `catalog/scenarios.go` |
-| Recovery / hang / classifier outage epics (`RootToken` users) | `spec/recovery.go` |
-| Stall and fake-TUI quirks (`StallLeavesI`, `LateRegistry`, `LongVerifyNote`) | `spec/stall.go` |
-| Slash-command output (`CommandStep.Output`) | `spec/commands.go` |
-| Chat progress interval | `spec/progress.go` |
-| TUI redraw delay and other agent knobs | `spec/agents.go` |
-| Model switching (`ModelFakes`) | `spec/modelswitch.go`, `modelswitch_test.go` |
-| Host files, cache gate, launch state, images | `catalog/hostfiles.go`, `cachegate.go`, `launchstate.go`, `imagesscenarios.go` |
-| Context window / usage lines | `spec/contextwindow.go` |
-| `dev-build`: Dev build with a fake `make` and `go` steered through `dev_build_dir` files, plus the restart controls; shapes `ready`, `mismatch`, `no-checkout` (control table in `webui/e2e/CATALOG.md`) | `spec/devbuild.go`, `devbuildseed`, `devbuild.go` |
-| `worktree-diff`: chat, clone, Queue, Design and Fix targets; capped (501 untracked), oversize, clean and paused-ticket worktrees (`GitSetup` + `PostStart`) | `spec/wtd/worktreediff.go`, `spec/wtd/edges.go` |
-| `one-offs-page`: One-offs in every status, old ones for the first age-out sweep, an old Schedule's runs; shapes `full` (default), `empty` | `spec/oneoffspage.go` |
-| `judge`: the Follow-ups page (2 asking, 1 failed, 2 judging, 3 waiting, 5 results), judge One-offs held or queued, a Ready epic of 6 follow-ups; shapes `board` (default), `empty`, `queued` (Ready epic queued behind two running judges, `execution-queue.max-agents=2`); projects `gx` and `dotfiles`; shape `run` plays real judges from their follow-up's `judge:` directive (`judgeplay.TextScripts`), projects `demo`, `side` (repos) and `notes` (`PlainFolders`, no git), `judge_hook` output and `judge-records` dir; shape `batch` plays the `run` shape's judges over projects `demo` and `side` (each its own repo, no `notes`; `demo` has a Backlog, `side` none), and `demo` holds ten finished judged tickets per harness (`history` epic, ratios claude 2 and codex 3, printed as `judge_ratios`) and an unbuilt ticket for the "seen again" note; shape `source` (project `demo`, epics `checkout` and `legacy` unmerged, `shipped` merged, nothing queued) has `Output.Filers` (`epic`, `retro`, `chat`, `merged`: session id and cwd), the `reporter-follow-up` hook file in `Output.ForkHookDir` (`project:epic` lines) and cancels an epic by `status: cancelled` in its ticket.md; shape `upgrade` (project `demo`) is an old store: four follow-ups (1002 claimed), a version 2 Triage record, two stopped Triage sessions (`filers` `triage-old`, `triage-older`, set through `SessionSpec.Flow`), Triage ledger rows (`Scenario.Ledger`), the open epic `triage-ready`, the `follow-up-judge-fields` step pending (`PendingMigrations`) and held judges (`Scenario.Files` writes the hook and the record; remove `hold_file` to release); Codex judges need `--fakecodex`, `home/.codex/auth.json` and `default-harness` in demo's project.json | `spec/judgeseed/`, `seedjudges.go`, `catalog/judgescenario.go`, `spec/judgeseed/run.go`, `spec/judgeseed/batch.go`, `spec/judgeseed/source.go`, `spec/judgeseed/upgrade.go` |
-| `stats-page`: data on every Stats page card (`StoreSeed` writes friction and rest records), projects `demo` and `docs-site`, 4 days ago quiet, restartable (`limit-burn` shape of the same name) | `spec/statspage/`, `limitseed/statspage.go` |
-| `retro-links`: every Retro state on Designs, archived and name-reusing epics, Retros blocking Cleanup Archive, broken Retro links the pending repair step removes (`PendingMigrations`) | `spec/retrolinks.go` |
-| `ticket-writers`: a Design at Create tickets with three running writer subagents and seeded drafts, handed in by real `draft submit` runs (`PostStart` with `Gx`); shapes `writing` (default), `planning`, `question`, `failed`, `waiting`, `codex`, `published`, `main` (no writer subagent: the main session writes 3 tickets); output `subagents` (session id, calls `writer1`..`writer3`) | `catalog/ticketwriters.go`, `bgtx/ticketwriters.go` |
-| `long-question`: a long and a short open agent question (`Questions` knob) | `catalog/questionscenarios.go` |
-| `one-off-question`: a One-off (`one-offs` epic) with an open agent question, for Cancel | `catalog/questionscenarios.go` |
-| `permission`: an open agent question while the live agent is blocked at a Bash prompt (`agentfake.BehaviourAskPermission`, `ask-permission`: asks like `ask-options`, then blocks once the ticket is paused) | `catalog/questionscenarios.go` |
+Each entry says what a shape seeds and where it is defined.
+
+- Plain scenarios (`empty`, `web-setup`, `web-login`, `web-logins`, `fork-hooks`)
+  - Defined in: `catalog/scenarios.go`
+- Recovery / hang / classifier outage epics (`RootToken` users)
+  - Defined in: `spec/recovery.go`
+- Stall and fake-TUI quirks (`StallLeavesI`, `LateRegistry`, `LongVerifyNote`)
+  - Defined in: `spec/stall.go`
+- Slash-command output (`CommandStep.Output`)
+  - Defined in: `spec/commands.go`
+- Chat progress interval
+  - Defined in: `spec/progress.go`
+- TUI redraw delay and other agent knobs
+  - Defined in: `spec/agents.go`
+- Model switching (`ModelFakes`)
+  - Defined in: `spec/modelswitch.go`, `modelswitch_test.go`
+- Host files, cache gate, launch state, images
+  - Defined in: `catalog/hostfiles.go`, `cachegate.go`, `launchstate.go`, `imagesscenarios.go`
+- Context window / usage lines
+  - Defined in: `spec/contextwindow.go`
+- `dev-build`
+  - Seeds: Dev build with a fake `make` and `go` steered through `dev_build_dir` files, plus the restart
+    controls
+  - Shapes: `ready`, `mismatch`, `no-checkout` (control table in `webui/e2e/CATALOG.md`)
+  - Defined in: `spec/devbuild.go`, `devbuildseed`, `devbuild.go`
+- `worktree-diff`
+  - Seeds: chat, clone, Queue, Design and Fix targets; capped (501 untracked), oversize, clean and
+    paused-ticket worktrees (`GitSetup` + `PostStart`)
+  - Defined in: `spec/wtd/worktreediff.go`, `spec/wtd/edges.go`
+- `one-offs-page`
+  - Seeds: One-offs in every status, old ones for the first age-out sweep, an old Schedule's runs
+  - Shapes: `full` (default), `empty`
+  - Defined in: `spec/oneoffspage.go`
+- `judge`
+  - Seeds: the Follow-ups page (2 asking, 1 failed, 2 judging, 3 waiting, 5 results), judge One-offs held
+    or queued, a Ready epic of 6 follow-ups
+  - Shapes: `board` (default), `empty`, `queued`, `run`, `batch`, `source`, `upgrade`, below
+  - Projects: `gx` and `dotfiles`
+  - Codex judges need `--fakecodex`, `home/.codex/auth.json` and `default-harness` in demo's project.json
+  - Defined in: `spec/judgeseed/`, `seedjudges.go`, `catalog/judgescenario.go`, `spec/judgeseed/run.go`,
+    `spec/judgeseed/batch.go`, `spec/judgeseed/source.go`, `spec/judgeseed/upgrade.go`
+- `judge` shape `board`
+  - The default shape
+- `judge` shape `empty`
+- `judge` shape `queued`
+  - Ready epic queued behind two running judges, `execution-queue.max-agents=2`
+- `judge` shape `run`
+  - Plays real judges from their follow-up's `judge:` directive (`judgeplay.TextScripts`)
+  - Projects `demo`, `side` (repos) and `notes` (`PlainFolders`, no git)
+  - `judge_hook` output and `judge-records` dir
+- `judge` shape `batch`
+  - Plays the `run` shape's judges over projects `demo` and `side` (each its own repo, no `notes`; `demo`
+    has a Backlog, `side` none)
+  - `demo` holds ten finished judged tickets per harness (`history` epic, ratios claude 2 and codex 3,
+    printed as `judge_ratios`) and an unbuilt ticket for the "seen again" note
+- `judge` shape `source`
+  - Project `demo`, epics `checkout` and `legacy` unmerged, `shipped` merged, nothing queued
+  - Has `Output.Filers` (`epic`, `retro`, `chat`, `merged`: session id and cwd)
+  - Has the `reporter-follow-up` hook file in `Output.ForkHookDir` (`project:epic` lines)
+  - Cancels an epic by `status: cancelled` in its ticket.md
+- `judge` shape `upgrade`
+  - Project `demo`, an old store: four follow-ups (1002 claimed), a version 2 Triage record
+  - Two stopped Triage sessions (`filers` `triage-old`, `triage-older`, set through `SessionSpec.Flow`)
+  - Triage ledger rows (`Scenario.Ledger`) and the open epic `triage-ready`
+  - The `follow-up-judge-fields` step pending (`PendingMigrations`)
+  - Held judges (`Scenario.Files` writes the hook and the record; remove `hold_file` to release)
+- `stats-page`
+  - Seeds: data on every Stats page card (`StoreSeed` writes friction and rest records), projects `demo`
+    and `docs-site`, 4 days ago quiet, restartable (`limit-burn` shape of the same name)
+  - Defined in: `spec/statspage/`, `limitseed/statspage.go`
+- `retro-links`
+  - Seeds: every Retro state on Designs, archived and name-reusing epics, Retros blocking Cleanup Archive,
+    broken Retro links the pending repair step removes (`PendingMigrations`)
+  - Defined in: `spec/retrolinks.go`
+- `ticket-writers`
+  - Seeds: a Design at Create tickets with three running writer subagents and seeded drafts, handed in by
+    real `draft submit` runs (`PostStart` with `Gx`)
+  - Shapes: `writing` (default), `planning`, `question`, `failed`, `waiting`, `codex`, `published`, `main`
+    (no writer subagent: the main session writes 3 tickets)
+  - Output: `subagents` (session id, calls `writer1`..`writer3`)
+  - Defined in: `catalog/ticketwriters.go`, `bgtx/ticketwriters.go`
+- `long-question`
+  - Seeds: a long and a short open agent question (`Questions` knob)
+  - Defined in: `catalog/questionscenarios.go`
+- `one-off-question`
+  - Seeds: a One-off (`one-offs` epic) with an open agent question, for Cancel
+  - Defined in: `catalog/questionscenarios.go`
+- `permission`
+  - Seeds: an open agent question while the live agent is blocked at a Bash prompt
+    (`agentfake.BehaviourAskPermission`, `ask-permission`: asks like `ask-options`, then blocks once the
+    ticket is paused)
+  - Defined in: `catalog/questionscenarios.go`
 
 ## 7. Check the component before you write a locator
 
@@ -102,8 +173,9 @@ with `[data-arc]`.
 ## 8. Timing knobs
 
 Pick the knob by the code path under test. Most server hooks are read in
-`cmd/serverctl/server.go:runServer`. A value is a Go duration (`3s`) unless the row says otherwise. Set
-it in `Scenario.Env`, or with the field or flag named in the row. Defaults live in the code.
+`cmd/serverctl/server.go:runServer`. A value is a Go duration (`3s`) unless the knob's entry says
+otherwise. Set it in `Scenario.Env`, or with the field or flag named in the entry. Defaults live in the
+code.
 
 **A Go server test (`servertest`) does not run `runServer`**, so the server hooks below do nothing
 there. Set the `server.Config` field instead (`server/servertest/start.go` shows the ones it already
@@ -114,52 +186,184 @@ process env (`t.Setenv`).
 
 The two launch settings reach different code. Neither one shortens the other path.
 
-| Knob | Field or flag | Governs | Does **not** govern | Used by |
-| --- | --- | --- | --- | --- |
-| `GX_LAUNCH_UNKNOWN_GRACE` | none | The **runner's** launch (`Pty.PromptLaunch`, used by Queue iterations) through `ptyOverride`: the retype window is the value, the transcript proof waits three times the value for the user record. | Server-launched sessions (chat, Design, other first prompts). | `launch-rejected`, `hung-pane-twice`, `late-registry` |
-| `GX_LAUNCH_RETYPE_EVERY` | none | The runner's wait between retypes. Read **only when `GX_LAUNCH_UNKNOWN_GRACE` is set**. Keep it below that window. | Server-launched sessions. | `launch-rejected` |
-| `GX_LAUNCH_TIMINGS` | none | The **server's** first prompt (`server.Config.LaunchTimings`, `server/sessions/prompt/firstprompt.go`): both the retype window and the transcript proof's grace are the value. | The runner's launch (Queue iterations). The retype interval keeps its default. | `deliver-launch-rejected`, `rejected-first-prompt` (`spec.RejectedFirstPrompt`) |
-| `GX_SERVERTEST_LAUNCH_GRACE` | `servertest.WithLaunchGrace` | Go server tests only: the runner's launch grace, window and retype interval. | The fixture, and the server's first prompt. | `server/servertest/ptyrunner.go` |
+- `GX_LAUNCH_UNKNOWN_GRACE`
+  - Field or flag: none
+  - Governs: the **runner's** launch (`Pty.PromptLaunch`, used by Queue iterations) through
+    `ptyOverride`: the retype window is the value, the transcript proof waits three times the value for
+    the user record.
+  - Does **not** govern: server-launched sessions (chat, Design, other first prompts).
+  - Used by: `launch-rejected`, `hung-pane-twice`, `late-registry`
+- `GX_LAUNCH_RETYPE_EVERY`
+  - Field or flag: none
+  - Governs: the runner's wait between retypes. Read **only when `GX_LAUNCH_UNKNOWN_GRACE` is set**. Keep
+    it below that window.
+  - Does **not** govern: server-launched sessions.
+  - Used by: `launch-rejected`
+- `GX_LAUNCH_TIMINGS`
+  - Field or flag: none
+  - Governs: the **server's** first prompt (`server.Config.LaunchTimings`,
+    `server/sessions/prompt/firstprompt.go`): both the retype window and the transcript proof's grace are
+    the value.
+  - Does **not** govern: the runner's launch (Queue iterations). The retype interval keeps its default.
+  - Used by: `deliver-launch-rejected`, `rejected-first-prompt` (`spec.RejectedFirstPrompt`)
+- `GX_SERVERTEST_LAUNCH_GRACE`
+  - Field or flag: `servertest.WithLaunchGrace`
+  - Governs: Go server tests only: the runner's launch grace, window and retype interval.
+  - Does **not** govern: the fixture, and the server's first prompt.
+  - Used by: `server/servertest/ptyrunner.go`
 
 ### Server and run loop
 
-| Knob | Field or flag | Governs | Does **not** govern | Used by |
-| --- | --- | --- | --- | --- |
-| `GX_PROMPT_GRACE` | `Scenario.PromptGrace` | The server's wait for a typed key or prompt to take effect (first prompt, send, keys; `server/sessions/prompt`). | The runner's prompt grace (`PtyOverride.PromptGrace` has no env hook), so Queue launches. | `agents-blocked`, `draft-history` |
-| `GX_AUTO_ADVANCE_DELAY` | flag `--auto-advance-delay`; e2e option `autoAdvanceDelay` | The countdown before a run-end Continue and before auto-queue. | Queue ticket claiming. | `design` flows in `webui/e2e/design.e2e.ts` |
-| `GX_STALL_THRESHOLD` | `Scenario.StallThreshold`; flag `--stall-threshold` | How long a Working session's transcript stays untouched before the server shows it as stalled. | The run loop's stall nudge (config `execution-queue.stalled-nudge-delay`). | `agents-failures` |
-| `GX_COMMAND_LIST_AGE` | flag `--command-list-age` | How long the server serves a cached command list. | How slow the command probe is (`Scenario.Commands.Delay`). | `agents-commands-slow` in `designflows/commandsscenarios_test.go` |
-| `GX_GUARD_POLL` | none | The guard tick of a running iteration (`ralphloop/lifecycle.go`) and the wait between probes of an unreachable holder (`server/sched/run.go`). | The other `supervise.SmartZonePollMs` waits in `ralphloop/supervise`. | `slow-holder`, `holder-unreachable` |
-| `GX_BUDGET_POLL_INTERVAL` | set by `Scenario.Spend` | The budget poll. | The usage and token polls. | `spend` |
-| `GX_SPEND_NOW` (`YYYY-MM-DD`, not a duration; `gxfixture` build only) | flag `--now` (`spend` only) | The day of the seeded spend ledger and of the usage summary's spend windows. | The budget (its status and live usage lines stay on the real day). | `spend --shape short` |
-| `GX_BUDGET_KILL_GRACE` | none | The wait between a hard limit's ctrl+c and closing the pane. | How soon the limit is seen (`GX_BUDGET_POLL_INTERVAL`). | `chat-server` |
-| `GX_TOKEN_POLL_INTERVAL` | `Scenario.TokenPoll` | The token ledger poll. | The usage sample scan. | `limit-burn --shape live` |
-| `GX_USAGE_POLL_INTERVAL` | every scenario; `Scenario.LimitBurn` and `RateLimitFromUsage` override it | The usage sample scan. | The token and budget polls. | `rate-limited` |
-| `GX_RATE_LIMIT_BUFFER` | set by `Scenario.RateLimitFromUsage` | The wait past a rate limit's reset. | How soon the reset is seen (`GX_USAGE_POLL_INTERVAL`). | `rate-limited` |
-| `GX_LIMITS_READ_INTERVAL` | `server.Config.LimitsReadInterval`; `servertest.WithLimitsReads`; flag `--limits-read-interval` | The slow interval of the limits reading timer. The fast interval is half of it. A negative value turns the timer off: `isolatedEnv` (`testutil/gxfixture/env.go`) sets `-1s` (a bare `-1` does not parse) and `servertest.Start` sets the field negative. A scenario that wants readings sets the interval again in `f.env`, where the later entry wins. | The usage sample scan (`GX_USAGE_POLL_INTERVAL`). | every scenario (off); `limits-timed` (30m, off in `no-number`) |
-| `GX_LIMITS_READ_TIMEOUT` | `server.Config.LimitsReadTimeout`; `servertest.WithLimitsReads` | How long one limits reading may run. | The usage sample scan (`GX_USAGE_POLL_INTERVAL`). | `limits-timed` (2s) |
-| `GX_DISK_WATCH_INTERVAL` | every scenario (`setupDisk`) | The disk watcher's read of free space. | The health read. | `disk-low` |
-| `GX_HEALTH_INTERVAL` | every scenario (`setupHealth`) | The CPU and memory read. | The disk watcher. | `health` |
-| `GX_CHAT_FLUSH_INTERVAL` | `Scenario.ChatFlush` (with a chat capture) | The notification batch tick. | The Progress interval. | `chat-batch` |
-| `GX_CHAT_PROGRESS_INTERVAL` | none | The interval of Progress messages. | The batch tick. | `running-ticket-tick` |
-| `GX_FAST_PACING` (`1`, not a duration; `gxfixture` build only) | `Scenario.FastPacing` | Caps `ralphloop` pacing sleeps and shortens the index and claim poll (`cmd/serverctl/fixture_hooks_fixture.go`). | Prompt, launch and poll knobs in the other rows. | `answer-queued` |
-| `GX_BACKGROUND_TASK_HOLD_CAP` | none | How long a live background task holds an iteration before it pauses. | The guard tick. | `live-task-gate` |
-| `GX_CLASSIFIER_RESEND_DELAY` | none | Every wait before a "continue" re-send in a classifier outage. | The number of re-sends. | `classifier-outage` |
+- `GX_PROMPT_GRACE`
+  - Field or flag: `Scenario.PromptGrace`
+  - Governs: the server's wait for a typed key or prompt to take effect (first prompt, send, keys;
+    `server/sessions/prompt`).
+  - Does **not** govern: the runner's prompt grace (`PtyOverride.PromptGrace` has no env hook), so Queue
+    launches.
+  - Used by: `agents-blocked`, `draft-history`
+- `GX_AUTO_ADVANCE_DELAY`
+  - Field or flag: flag `--auto-advance-delay`; e2e option `autoAdvanceDelay`
+  - Governs: the countdown before a run-end Continue and before auto-queue.
+  - Does **not** govern: Queue ticket claiming.
+  - Used by: `design` flows in `webui/e2e/design.e2e.ts`
+- `GX_STALL_THRESHOLD`
+  - Field or flag: `Scenario.StallThreshold`; flag `--stall-threshold`
+  - Governs: how long a Working session's transcript stays untouched before the server shows it as
+    stalled.
+  - Does **not** govern: the run loop's stall nudge (config `execution-queue.stalled-nudge-delay`).
+  - Used by: `agents-failures`
+- `GX_COMMAND_LIST_AGE`
+  - Field or flag: flag `--command-list-age`
+  - Governs: how long the server serves a cached command list.
+  - Does **not** govern: how slow the command probe is (`Scenario.Commands.Delay`).
+  - Used by: `agents-commands-slow` in `designflows/commandsscenarios_test.go`
+- `GX_GUARD_POLL`
+  - Field or flag: none
+  - Governs: the guard tick of a running iteration (`ralphloop/lifecycle.go`) and the wait between probes
+    of an unreachable holder (`server/sched/run.go`).
+  - Does **not** govern: the other `supervise.SmartZonePollMs` waits in `ralphloop/supervise`.
+  - Used by: `slow-holder`, `holder-unreachable`
+- `GX_BUDGET_POLL_INTERVAL`
+  - Field or flag: set by `Scenario.Spend`
+  - Governs: the budget poll.
+  - Does **not** govern: the usage and token polls.
+  - Used by: `spend`
+- `GX_SPEND_NOW` (`YYYY-MM-DD`, not a duration; `gxfixture` build only)
+  - Field or flag: flag `--now` (`spend` only)
+  - Governs: the day of the seeded spend ledger and of the usage summary's spend windows.
+  - Does **not** govern: the budget (its status and live usage lines stay on the real day).
+  - Used by: `spend --shape short`
+- `GX_BUDGET_KILL_GRACE`
+  - Field or flag: none
+  - Governs: the wait between a hard limit's ctrl+c and closing the pane.
+  - Does **not** govern: how soon the limit is seen (`GX_BUDGET_POLL_INTERVAL`).
+  - Used by: `chat-server`
+- `GX_TOKEN_POLL_INTERVAL`
+  - Field or flag: `Scenario.TokenPoll`
+  - Governs: the token ledger poll.
+  - Does **not** govern: the usage sample scan.
+  - Used by: `limit-burn --shape live`
+- `GX_USAGE_POLL_INTERVAL`
+  - Field or flag: every scenario; `Scenario.LimitBurn` and `RateLimitFromUsage` override it
+  - Governs: the usage sample scan.
+  - Does **not** govern: the token and budget polls.
+  - Used by: `rate-limited`
+- `GX_RATE_LIMIT_BUFFER`
+  - Field or flag: set by `Scenario.RateLimitFromUsage`
+  - Governs: the wait past a rate limit's reset.
+  - Does **not** govern: how soon the reset is seen (`GX_USAGE_POLL_INTERVAL`).
+  - Used by: `rate-limited`
+- `GX_LIMITS_READ_INTERVAL`
+  - Field or flag: `server.Config.LimitsReadInterval`; `servertest.WithLimitsReads`; flag
+    `--limits-read-interval`
+  - Governs: the slow interval of the limits reading timer. The fast interval is half of it. A negative
+    value turns the timer off: `isolatedEnv` (`testutil/gxfixture/env.go`) sets `-1s` (a bare `-1` does
+    not parse) and `servertest.Start` sets the field negative. A scenario that wants readings sets the
+    interval again in `f.env`, where the later entry wins.
+  - Does **not** govern: the usage sample scan (`GX_USAGE_POLL_INTERVAL`).
+  - Used by: every scenario (off); `limits-timed` (30m, off in `no-number`)
+- `GX_LIMITS_READ_TIMEOUT`
+  - Field or flag: `server.Config.LimitsReadTimeout`; `servertest.WithLimitsReads`
+  - Governs: how long one limits reading may run.
+  - Does **not** govern: the usage sample scan (`GX_USAGE_POLL_INTERVAL`).
+  - Used by: `limits-timed` (2s)
+- `GX_DISK_WATCH_INTERVAL`
+  - Field or flag: every scenario (`setupDisk`)
+  - Governs: the disk watcher's read of free space.
+  - Does **not** govern: the health read.
+  - Used by: `disk-low`
+- `GX_HEALTH_INTERVAL`
+  - Field or flag: every scenario (`setupHealth`)
+  - Governs: the CPU and memory read.
+  - Does **not** govern: the disk watcher.
+  - Used by: `health`
+- `GX_CHAT_FLUSH_INTERVAL`
+  - Field or flag: `Scenario.ChatFlush` (with a chat capture)
+  - Governs: the notification batch tick.
+  - Does **not** govern: the Progress interval.
+  - Used by: `chat-batch`
+- `GX_CHAT_PROGRESS_INTERVAL`
+  - Field or flag: none
+  - Governs: the interval of Progress messages.
+  - Does **not** govern: the batch tick.
+  - Used by: `running-ticket-tick`
+- `GX_FAST_PACING` (`1`, not a duration; `gxfixture` build only)
+  - Field or flag: `Scenario.FastPacing`
+  - Governs: caps `ralphloop` pacing sleeps and shortens the index and claim poll
+    (`cmd/serverctl/fixture_hooks_fixture.go`).
+  - Does **not** govern: prompt, launch and poll knobs in the other entries.
+  - Used by: `answer-queued`
+- `GX_BACKGROUND_TASK_HOLD_CAP`
+  - Field or flag: none
+  - Governs: how long a live background task holds an iteration before it pauses.
+  - Does **not** govern: the guard tick.
+  - Used by: `live-task-gate`
+- `GX_CLASSIFIER_RESEND_DELAY`
+  - Field or flag: none
+  - Governs: every wait before a "continue" re-send in a classifier outage.
+  - Does **not** govern: the number of re-sends.
+  - Used by: `classifier-outage`
 
 ### Fake agents
 
 `TUI` knobs act on the Claude TUI fake. `PROGRAM` knobs act on the program fake
 (`testutil/agentfake/program.go`).
 
-| Knob | Field or flag | Governs | Does **not** govern | Used by |
-| --- | --- | --- | --- | --- |
-| `GX_AGENTFAKE_TUI_REDRAW_DELAY` | none | The redraw after a typed key or clear. | How long the server waits for it. | `agents-failures` |
-| `GX_AGENTFAKE_TUI_REGISTRY_DELAY` | none | How long the skill registry stays empty after start. Pair it with a longer launch window. | The Codex fake. | `late-registry` |
-| `GX_AGENTFAKE_TUI_COMPACT_DURATION` | none | When a running `/compact` ends by itself. | Other slash commands. | `server/sessions/prompt/promptflows/deliver_table_test.go` |
-| `GX_AGENTFAKE_PROGRAM_START_DELAY` | none | The wait before the program enters raw mode. | The Claude TUI fake. | `server/sessions/askflows/sessionscreen_test.go` |
-| `GX_AGENTFAKE_PROGRAM_READY_DELAY` | none | How long the input box takes to appear. | The Claude TUI fake. | `testutil/agentfake/programinput_test.go` |
-| `GX_AGENTFAKE_PROGRAM_FIFO_DELAY` | none | The wait between making the control FIFO and opening it. | The Claude TUI fake. | `testutil/agentfake/harness_test.go` |
-| `GX_FAKE_CODEX_QUESTION_REDRAW_MS` (milliseconds) | none | The Codex question overlay's redraw after each answer. | The Claude fake. | `server/sessions/prompt/answerflows/codexquestion_test.go` |
+- `GX_AGENTFAKE_TUI_REDRAW_DELAY`
+  - Field or flag: none
+  - Governs: the redraw after a typed key or clear.
+  - Does **not** govern: how long the server waits for it.
+  - Used by: `agents-failures`
+- `GX_AGENTFAKE_TUI_REGISTRY_DELAY`
+  - Field or flag: none
+  - Governs: how long the skill registry stays empty after start. Pair it with a longer launch window.
+  - Does **not** govern: the Codex fake.
+  - Used by: `late-registry`
+- `GX_AGENTFAKE_TUI_COMPACT_DURATION`
+  - Field or flag: none
+  - Governs: when a running `/compact` ends by itself.
+  - Does **not** govern: other slash commands.
+  - Used by: `server/sessions/prompt/promptflows/deliver_table_test.go`
+- `GX_AGENTFAKE_PROGRAM_START_DELAY`
+  - Field or flag: none
+  - Governs: the wait before the program enters raw mode.
+  - Does **not** govern: the Claude TUI fake.
+  - Used by: `server/sessions/askflows/sessionscreen_test.go`
+- `GX_AGENTFAKE_PROGRAM_READY_DELAY`
+  - Field or flag: none
+  - Governs: how long the input box takes to appear.
+  - Does **not** govern: the Claude TUI fake.
+  - Used by: `testutil/agentfake/programinput_test.go`
+- `GX_AGENTFAKE_PROGRAM_FIFO_DELAY`
+  - Field or flag: none
+  - Governs: the wait between making the control FIFO and opening it.
+  - Does **not** govern: the Claude TUI fake.
+  - Used by: `testutil/agentfake/harness_test.go`
+- `GX_FAKE_CODEX_QUESTION_REDRAW_MS` (milliseconds)
+  - Field or flag: none
+  - Governs: the Codex question overlay's redraw after each answer.
+  - Does **not** govern: the Claude fake.
+  - Used by: `server/sessions/prompt/answerflows/codexquestion_test.go`
 
 ## 9. Seeding a paused ticket
 

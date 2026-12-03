@@ -39,7 +39,8 @@ Screen packages should compose these:
 
 - Prefer `ui.RenderInlineBindings(...)` for key hints
 - Prefer `ui.JoinStatus(...)` and `ui.StatusWithHints(...)` for status/footer messages
-- Prefer `ui.MessageOpening(...)`, `ui.MessageClosed(...)`, `ui.MessageComplete(...)`, `ui.MessageAborted(...)`, `ui.MessageNoOutput()`
+- Prefer `ui.MessageOpening(...)`, `ui.MessageClosed(...)`, `ui.MessageComplete(...)`,
+  `ui.MessageAborted(...)`, `ui.MessageNoOutput()`
 
 2. Reuse shared modal/panel surfaces
 
@@ -67,17 +68,23 @@ Screen packages should compose these:
 - Start from `ui.Icons(useNerdFont)`
 - Add new icon roles there if needed
 - Do not scatter raw nerd-font/private-use glyphs across screens unless there is no shared role yet
-- **Icon editing**: Never use Write/Edit tools to rewrite `ui/icons.go` entirely — nerd font PUA characters (U+E000–U+F8FF) will be silently dropped. Use a Python script to insert them by Unicode codepoint: `python3 -c "icon = chr(0xF071); ..."`
+- **Icon editing**: Never use Write/Edit tools to rewrite `ui/icons.go` entirely — nerd font PUA
+  characters (U+E000–U+F8FF) will be silently dropped. Use a Python script to insert them by Unicode
+  codepoint: `python3 -c "icon = chr(0xF071); ..."`
 
 5. Use the notification system for transient feedback
 
-- Emit `notify.Info(msg)`, `notify.Success(msg)`, `notify.Warning(msg)`, `notify.Error(msg)`, `notify.Progress(label)` as `tea.Cmd` returns — never set `m.statusMsg` directly
-- `notify.NotifyMsg` is only handled by `app.Model`; screen packages that instantiate themselves (e.g., in tests via `status.New()`) will not see notifications in their rendered output
-- For E2E tests that bypass `app.Model`, verify side-effects via git state or model stability rather than notification text
+- Emit `notify.Info(msg)`, `notify.Success(msg)`, `notify.Warning(msg)`, `notify.Error(msg)`,
+  `notify.Progress(label)` as `tea.Cmd` returns — never set `m.statusMsg` directly
+- `notify.NotifyMsg` is only handled by `app.Model`; screen packages that instantiate themselves (e.g.,
+  in tests via `status.New()`) will not see notifications in their rendered output
+- For E2E tests that bypass `app.Model`, verify side-effects via git state or model stability rather
+  than notification text
 
 6. Keep CLI and TUI conceptually aligned
 
-- If CLI and TUI both expose a menu, confirm, output view, or status message, they should share wording and interaction semantics where practical
+- If CLI and TUI both expose a menu, confirm, output view, or status message, they should share wording
+  and interaction semantics where practical
 - They do not need identical shells, but they should feel like the same product
 
 7. Keep screen-local code for domain rendering only
@@ -97,8 +104,10 @@ Not acceptable by default:
 
 8. Extract repeated Lip Gloss styles into named variables
 
-- If a style is reused or makes a render helper harder to read, extract it to a package-level variable with a semantic name
-- Prefer `activeTabStyle`, `inactiveTabStyle`, `errorTitleStyle`, etc. over rebuilding the same `lipgloss.NewStyle()` chain inline
+- If a style is reused or makes a render helper harder to read, extract it to a package-level variable
+  with a semantic name
+- Prefer `activeTabStyle`, `inactiveTabStyle`, `errorTitleStyle`, etc. over rebuilding the same
+  `lipgloss.NewStyle()` chain inline
 - Keep render helpers focused on structure and state decisions, not long styling chains
 
 ## Preferred Patterns
@@ -112,7 +121,8 @@ Not acceptable by default:
 
 - Good: `return m, notify.Info("pushed")` or `return m, notify.Success(ui.MessageComplete("push"))`
 - Bad: `m.statusMsg = "pushed"` — the `statusMsg` field no longer exists on screen models
-- Note: `notify.*()` commands are only rendered when routed through `app.Model`. Screen-level E2E tests (`status.New()`, `worktrees.New()`) will not display them.
+- Note: `notify.*()` commands are only rendered when routed through `app.Model`. Screen-level E2E tests
+  (`status.New()`, `worktrees.New()`) will not display them.
 
 ### Modals
 
@@ -121,7 +131,9 @@ Not acceptable by default:
 
 ### Text-input overlays
 
-- Good: `ui.OverlayBottomCenter(bg, ui.RenderModalFrame(..., TitleInBorder: true), w, settings.InputModalBottom.ResolveY(h, fgH))`
+- Good:
+  `ui.OverlayBottomCenter(bg, ui.RenderModalFrame(..., TitleInBorder: true), w,
+  settings.InputModalBottom.ResolveY(h, fgH))`
 - Bad: rendering the text input in the status bar or hand-rolling a bordered input box
 
 ### Icons
@@ -132,7 +144,8 @@ Not acceptable by default:
 ### Lip Gloss styles
 
 - Good: define a named style variable once, then call `style.Render(...)`
-- Bad: embedding long `lipgloss.NewStyle().Foreground(...).Background(...).Padding(...)` chains inline inside small render helpers
+- Bad: embedding long `lipgloss.NewStyle().Foreground(...).Background(...).Padding(...)` chains inline
+  inside small render helpers
 
 ## If You Need Something New
 

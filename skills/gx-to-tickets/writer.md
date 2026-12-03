@@ -232,7 +232,7 @@ State no fact nobody ran:
 - **Timing-bound scenarios** (a grace, retry window, countdown, poll interval, fixture start): give
   - the exact knob, checked with `rg` where it is read, on the code path under test, and in the
     scenario catalog (in gx, start at the
-    [timing-knob table](../../.ai/fixture-knobs.md#8-timing-knobs));
+    [timing-knob list](../../.ai/fixture-knobs.md#8-timing-knobs));
   - the estimated duration against the slow-test limit (`.gx/checks.json`, `test.limits.slow`);
   - over the limit (count each fixture start), a planned split saying which steps go in which test.
 

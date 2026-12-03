@@ -1,20 +1,28 @@
 package skilltext
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 	"unicode/utf8"
 )
 
-// maxIndexLineRunes keeps one search hit in the agent index short, and its
+// maxAgentDocLineRunes keeps one search hit in an agent doc short, and its
 // lines easy to edit.
-const maxIndexLineRunes = 120
+const maxAgentDocLineRunes = 120
 
-func TestAgentIndexLineLength(t *testing.T) {
-	for _, rel := range []string{"../.ai/index.md", "../.ai/packages.md"} {
+func TestAgentDocLineLength(t *testing.T) {
+	docs, err := filepath.Glob("../.ai/*.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(docs) == 0 {
+		t.Fatal("no agent docs match ../.ai/*.md")
+	}
+	for _, rel := range docs {
 		for i, line := range strings.Split(readFile(t, rel), "\n") {
-			if n := utf8.RuneCountInString(line); n > maxIndexLineRunes {
-				t.Errorf("%s:%d is %d runes, want at most %d", rel, i+1, n, maxIndexLineRunes)
+			if n := utf8.RuneCountInString(line); n > maxAgentDocLineRunes {
+				t.Errorf("%s:%d is %d runes, want at most %d", rel, i+1, n, maxAgentDocLineRunes)
 			}
 		}
 	}
