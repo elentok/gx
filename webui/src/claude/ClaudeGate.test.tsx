@@ -1,44 +1,18 @@
 import { act, cleanup, fireEvent, renderHook, screen } from "@testing-library/react"
-import type { ReactNode } from "react"
 import { afterEach, expect, test, vi } from "vitest"
 import { useDefaultHarness } from "../agents/useDefaultHarness"
 import type { DefaultHarnesses } from "../agents/newSession"
-import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import type { ClaudeLoginState } from "../generated/claudelogin"
 import { renderThemed } from "../ui/render"
 import { ClaudeGateNote } from "./ClaudeGateNote"
+import { loginConnection as connection } from "./claudeTestKit"
 import { closeClaudeSignIn, useClaudeSignInOpen } from "./signInOpen"
-import { useClaudeGate } from "./useClaudeGate"
+import { useClaudeGate, useProjectClaudeGate } from "./useClaudeGate"
 
 afterEach(() => {
   cleanup()
   closeClaudeSignIn()
 })
-
-function connection(login?: ClaudeLoginState) {
-  const listeners = new Set<() => void>()
-  const snap = (next?: ClaudeLoginState) =>
-    ({ snapshot: next ? { claude_login: { state: next } } : {} }) as ConnectionState
-  let state = snap(login)
-  const refresh = vi.fn()
-  const conn = {
-    refresh,
-    getState: () => state,
-    subscribe: (l: () => void) => {
-      listeners.add(l)
-      return () => listeners.delete(l)
-    },
-  } as unknown as Connection
-  const set = (next?: ClaudeLoginState) =>
-    act(() => {
-      state = snap(next)
-      for (const l of listeners) l()
-    })
-  const wrapper = ({ children }: { children: ReactNode }) => (
-    <ConnectionContext.Provider value={conn}>{children}</ConnectionContext.Provider>
-  )
-  return { wrapper, set, refresh }
-}
 
 const gateFor = (harness: string, login?: ClaudeLoginState) =>
   renderHook(() => useClaudeGate(harness), { wrapper: connection(login).wrapper }).result.current
@@ -115,6 +89,17 @@ test("the default harness is the project override, else the global one", async (
   expect(await harnessOf("gx", read)).toBe("claude")
   expect(await harnessOf("blog", read)).toBe("codex")
   expect(await harnessOf("elsewhere", read)).toBe("codex")
+})
+
+test("the default harness is read only once a login blocks Claude", async () => {
+  const conn = connection("logged-in")
+  const read = vi.fn(async () => defaults)
+  const hook = renderHook(() => useProjectClaudeGate("gx", read), { wrapper: conn.wrapper })
+  expect(read).not.toHaveBeenCalled()
+  conn.set("logged-out")
+  await act(async () => {})
+  expect(read).toHaveBeenCalledTimes(1)
+  expect(hook.result.current?.fix).toBe("login")
 })
 
 test("an unfinished or failed default read means Claude", async () => {

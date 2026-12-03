@@ -1,4 +1,8 @@
 import { Box, Spinner, Text } from "@chakra-ui/react"
+import type { FetchDefaultHarnesses } from "../agents/newSession"
+import { ClaudeGateNote } from "../claude/ClaudeGateNote"
+import { useProjectClaudeGate } from "../claude/useClaudeGate"
+import { projectOf } from "../diff/diffUrl"
 import { useConnectionContext } from "../connection"
 import { CodexRoleDesign, type DesignOpenRequest, type SessionInfo } from "../generated/server"
 import { askForModel, type CodexRefusal } from "../shell/modelPickerOpen"
@@ -37,6 +41,7 @@ export function StartDesignButton({
   onStarted,
   label = "Start design session",
   refused,
+  fetchDefaults,
 }: {
   address: string
   open?: OpenFlow
@@ -44,8 +49,10 @@ export function StartDesignButton({
   label?: string
   /** The v1 refusal of a start already tried. */
   refused?: CodexRefusal
+  fetchDefaults?: FetchDefaultHarnesses
 }) {
   const { run, pending } = useDesignWrite()
+  const gate = useProjectClaudeGate(projectOf(address), fetchDefaults)
   const start = () => {
     // Only the Design's own model can be picked here. A worker model is a Setting the person may
     // have changed since, so that one is just tried again.
@@ -54,7 +61,12 @@ export function StartDesignButton({
   }
   return (
     <Box display="flex" alignItems="center" gap="2">
-      <Button tone="running" disabled={pending} onClick={() => run(start, { onDone: onStarted })}>
+      {gate && <ClaudeGateNote gate={gate} />}
+      <Button
+        tone="running"
+        disabled={pending || !!gate}
+        onClick={() => run(start, { onDone: onStarted })}
+      >
         {pending && <Spinner size="sm" />}
         {label}
       </Button>

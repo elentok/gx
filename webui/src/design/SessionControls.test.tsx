@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { createMemoryRouter, RouterProvider } from "react-router"
 import { afterEach, expect, test, vi } from "vitest"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
@@ -14,6 +14,14 @@ import { appRoutes, type RouteFetchers } from "../routes"
 import { renderThemed } from "../ui/render"
 import { WriteError } from "../useWrite"
 import { rowToken, stateToken } from "./open"
+import {
+  BLOCKED_LOGINS,
+  claudeDefaults,
+  codexDefaults,
+  loginConnection,
+  OPEN_LOGINS,
+} from "../claude/claudeTestKit"
+import { StartDesignButton } from "./SessionControls"
 
 afterEach(() => {
   cleanup()
@@ -506,4 +514,42 @@ test("a send goes to the session on screen", async () => {
   fireEvent.click(await screen.findByRole("button", { name: /Continue/ }))
   await waitFor(() => expect(prompt).toHaveBeenCalled())
   expect(prompt.mock.calls[0][0]).toMatchObject({ id: "old", continue: true })
+})
+
+const renderStart = (login: Parameters<typeof loginConnection>[0], read = claudeDefaults) => {
+  const conn = loginConnection(login)
+  renderThemed(
+    <conn.wrapper>
+      <StartDesignButton address="gx:a" fetchDefaults={read} />
+    </conn.wrapper>,
+  )
+  return conn
+}
+const startButton = () =>
+  screen.getByRole("button", { name: "Start design session" }) as HTMLButtonElement
+
+test.each(BLOCKED_LOGINS)(
+  "%s disables Start design session, with the reason and its fix beside it",
+  async (login, title, fix) => {
+    const conn = renderStart(login)
+    expect(await screen.findByText(title)).toBeTruthy()
+    expect(startButton().disabled).toBe(true)
+    expect(screen.getByRole("button", { name: fix })).toBeTruthy()
+    conn.set("logged-in")
+    expect(startButton().disabled).toBe(false)
+    expect(screen.queryByText(title)).toBeNull()
+  },
+)
+
+test.each(OPEN_LOGINS)("a %s login leaves Start design session enabled", async (login) => {
+  renderStart(login)
+  await act(async () => {})
+  expect(startButton().disabled).toBe(false)
+  expect(screen.queryByRole("button", { name: /Log in to Claude|Check again/ })).toBeNull()
+})
+
+test("a Codex project can start a design while Claude is logged out", async () => {
+  renderStart("logged-out", codexDefaults)
+  await waitFor(() => expect(startButton().disabled).toBe(false))
+  expect(screen.queryByText("Claude is logged out")).toBeNull()
 })

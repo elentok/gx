@@ -13,9 +13,11 @@ import { HARNESSES, type Harness } from "./tierOptions"
 export function useDefaultHarness(
   project: string,
   fetchDefaults: FetchDefaultHarnesses = fetchDefaultHarnesses,
+  enabled = true,
 ): Harness {
   const [defaults, setDefaults] = useState<DefaultHarnesses>()
   useEffect(() => {
+    if (!enabled) return
     let live = true
     fetchDefaults().then(
       (d) => live && setDefaults(d),
@@ -24,7 +26,7 @@ export function useDefaultHarness(
     return () => {
       live = false
     }
-  }, [fetchDefaults])
+  }, [fetchDefaults, enabled])
   const id = defaults?.projects?.find((p) => p.project === project)?.harness || defaults?.default
   return HARNESSES.find((h) => h.id === id)?.id ?? "claude"
 }

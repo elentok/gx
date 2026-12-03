@@ -1,3 +1,5 @@
+import type { FetchDefaultHarnesses } from "../agents/newSession"
+import { useDefaultHarness } from "../agents/useDefaultHarness"
 import { useSnapshotField } from "../connection"
 import { ClaudeLoginStateKeychainLocked, ClaudeLoginStateLoggedOut } from "../generated/claudelogin"
 
@@ -18,4 +20,17 @@ export function useClaudeGate(harness: string): ClaudeGate | undefined {
   if (state === ClaudeLoginStateLoggedOut) return LOGGED_OUT
   if (state === ClaudeLoginStateKeychainLocked) return LOCKED
   return undefined
+}
+
+/**
+ * The gate for a start with the project's default harness. The default is read only while Claude
+ * is blocked, so a page full of start buttons costs no request in the normal state.
+ */
+export function useProjectClaudeGate(
+  project: string,
+  fetchDefaults?: FetchDefaultHarnesses,
+): ClaudeGate | undefined {
+  const claude = useClaudeGate("claude")
+  const harness = useDefaultHarness(project, fetchDefaults, claude !== undefined)
+  return harness === "claude" ? claude : undefined
 }
