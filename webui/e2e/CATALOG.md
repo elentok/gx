@@ -1249,6 +1249,8 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     "Cancel sign-in" closes both and kills it;
   - a bad code keeps the link and the process; a refused code, a failure, 15 minutes and no link each end the
     sign-in with their text and "Start again";
+  - a server restart during a sign-in kills the process and the open dialog shows "Login failed", "gx restarted.
+    Your login did not change.";
   - a good code shows the account and plan, sends one test request and leaves no link or code in browser storage;
   - on `ok`, "Log in again" in Settings succeeds without the paused-tickets line and shows the new account.
 
