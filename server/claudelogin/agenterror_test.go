@@ -78,7 +78,7 @@ func TestClaudeLoginAgentErrorIgnoresOtherErrors(t *testing.T) {
 
 func TestClaudeLoginAgentErrorSaveErrorFindsALockedKeychain(t *testing.T) {
 	fake := claudefake.New(t)
-	h := start(t, fake, onlyReports)
+	h := start(t, fake, onlyReports, onChannels)
 	// Known before the lock, else the first check finds it by itself.
 	waitState(t, h, claudelogin.StateLoggedIn)
 	fake.Update(func(s *claudefake.State) { s.KeychainExit = 36 })
@@ -88,5 +88,8 @@ func TestClaudeLoginAgentErrorSaveErrorFindsALockedKeychain(t *testing.T) {
 	}
 
 	waitState(t, h, claudelogin.StateLocked)
+	// A second check of the same lock must not send it again.
+	checkAgain(t, h.Server.ClaudeLogin())
+	waitNotices(t, h, lockedNotice)
 	assertTests(t, fake, 0)
 }
