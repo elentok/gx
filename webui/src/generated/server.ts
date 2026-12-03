@@ -508,6 +508,11 @@ export interface TicketDetail extends ViewDiff {
   bases?: string[];
   actions: string[];
   /**
+   * Cancellable is set when the web may cancel the ticket. It is not an entry
+   * of Actions, which the recommend verb reads too.
+   */
+  cancellable?: boolean;
+  /**
    * RunFinishing is set when a paused ticket's run is still tracked and its
    * recovery verbs wait for the run to settle.
    */

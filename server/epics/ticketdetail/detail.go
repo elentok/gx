@@ -99,6 +99,7 @@ func (s *Details) TicketDetail(ref queue.TicketRef) (wire.TicketDetail, error) {
 	rounds := ticketlog.Rounds(evs)
 	// An aged-out one-off and a followed address are read-only.
 	if !ref.AgedOut && ref.WriteRefusal == "" {
+		d.Cancellable = cancellable(ref, t)
 		if err := s.fillActions(&d, ref, t, evs, rounds); err != nil {
 			return wire.TicketDetail{}, err
 		}
@@ -124,6 +125,14 @@ func (s *Details) TicketDetail(ref queue.TicketRef) (wire.TicketDetail, error) {
 		d.Bases = s.AmbiguousBlockers(ref.Addr)
 	}
 	return d, nil
+}
+
+// cancellable is whether the web may cancel a writable ticket: a One-off that
+// has not ended. A paused Judge offers Retry only.
+func cancellable(ref queue.TicketRef, t schema.Ticket) bool {
+	return ref.Addr.Epic == queue.OneOffsEpic &&
+		t.Status != schema.StatusDone && t.Status != schema.StatusCancelled &&
+		t.JudgeRefusal("") == ""
 }
 
 // fillActions sets what a person may act on: the cards, the recommendation and

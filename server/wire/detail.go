@@ -197,6 +197,9 @@ type TicketDetail struct {
 	// the resume sends the chosen one back as its base.
 	Bases   []string `json:"bases,omitempty"`
 	Actions []string `json:"actions"`
+	// Cancellable is set when the web may cancel the ticket. It is not an entry
+	// of Actions, which the recommend verb reads too.
+	Cancellable bool `json:"cancellable,omitempty"`
 	// RunFinishing is set when a paused ticket's run is still tracked and its
 	// recovery verbs wait for the run to settle.
 	RunFinishing bool `json:"run_finishing,omitempty"`

@@ -40,6 +40,47 @@ func issueWithBody(id, status, extra, title, body string) string {
 	return rigs.IssueMD(id, status, extra, title) + "\n" + body
 }
 
+func TestTicketDetail_Cancellable(t *testing.T) {
+	t.Parallel()
+	judge := func(id, status, extra string) string {
+		return strings.Replace(rigs.IssueMD(id, status, extra, "Judge"), "type: implement", "type: judge", 1)
+	}
+	h, base := rigs.StartEpicDetail(t, func(store string) {
+		rigs.WriteEpicFiles(t, store, "one-offs", "---\nstatus: open\n---\n", map[string]string{
+			"01-a.md": rigs.IssueMD("01", "open", "", "Open"),
+			"02-b.md": rigs.IssueMD("02", "claimed", "", "Claimed"),
+			"03-c.md": rigs.IssueMD("03", "draft", "", "Draft"),
+			"04-d.md": rigs.IssueMD("04", "paused", "pause_reason: self-reported\n", "Paused"),
+			"05-e.md": rigs.IssueMD("05", "done", "", "Done"),
+			"06-f.md": rigs.IssueMD("06", "cancelled", "", "Cancelled"),
+			"07-g.md": judge("07", "paused", "pause_reason: self-reported\n"),
+			"08-h.md": "---\nid: \"08\"\nstatus: [\n---\n\n# Broken\n",
+			"09-i.md": judge("09", "claimed", ""),
+		})
+		rigs.WriteEpicFiles(t, store, "work", "---\nstatus: open\n---\n", map[string]string{
+			"01-a.md": rigs.IssueMD("01", "open", "", "Epic ticket"),
+		})
+		withRepo(t, store)
+	})
+
+	for address, want := range map[string]bool{
+		"proj:one-offs/01": true,
+		"proj:one-offs/02": true,
+		"proj:one-offs/03": true,
+		"proj:one-offs/04": true,
+		"proj:one-offs/05": false,
+		"proj:one-offs/06": false,
+		"proj:one-offs/07": false,
+		"proj:one-offs/08": false,
+		"proj:one-offs/09": true,
+		"proj:work/01":     false,
+	} {
+		if got := fetchDetail(t, h, base, address).Cancellable; got != want {
+			t.Errorf("%s: cancellable = %v, want %v", address, got, want)
+		}
+	}
+}
+
 func TestTicketDetail_LoopTicketPayload(t *testing.T) {
 	t.Parallel()
 	h, base := rigs.StartEpicDetail(t, func(store string) {
