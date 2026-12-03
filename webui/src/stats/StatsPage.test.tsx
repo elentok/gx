@@ -1179,6 +1179,24 @@ test("pinned charts are drawn once, in pin order, in a first Pinned section", as
   expect(first!.getAttribute("aria-labelledby")).toBe("stats-pinned")
 })
 
+test("the Pinned heading and the moved cards carry their mock parts", async () => {
+  renderStats(async () => statsOf({}, { range: 14 }), "/stats?range=14", undefined, {
+    statsPins: pinsOf("tickets-merged", "pause-endings"),
+  })
+  const part = (name: string) => document.querySelector(`[data-mock-part="${name}"]`)
+  const pinned = await screen.findByRole("region", { name: "Pinned" })
+  const heading = within(pinned).getByRole("heading", { level: 2, name: "Pinned" })
+  expect(part("heading-pinned")).toBe(heading.parentElement)
+  for (const [name, title] of [
+    ["tickets-merged", "Tickets merged"],
+    ["pause-endings", "Pause endings"],
+  ]) {
+    const card = await cardEl(title!)
+    expect(pinned.contains(card), name).toBe(true)
+    expect(part(name!), name).toBe(card)
+  }
+})
+
 test("only unknown pinned ids give no Pinned section", async () => {
   await renderPinned(["no-such-card"])
   expect(button("Pin Tickets merged")).toBeTruthy()
