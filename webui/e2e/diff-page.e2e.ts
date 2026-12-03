@@ -3,7 +3,7 @@ import { createHash } from "node:crypto"
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import type { Page } from "@playwright/test"
-import { expect, test } from "./fixture"
+import { dismissToasts, expect, test } from "./fixture"
 
 // The names are the constants of testutil/gxfixture/spec/epicdiff.go, documented in CATALOG.md.
 const EPIC = "demo:widgets-impl"
@@ -655,11 +655,16 @@ test("Worktree diff from the Show diff action", async ({ page, start }) => {
   const wt = fixture.worktreeDiff!
   const showDiff = async (id: string) => {
     await go(page, `#/agents/${id}`)
-    await page.locator("header").getByRole("button", { name: "More actions", exact: true }).click()
-    await page
-      .getByRole("menu", { name: "More actions" })
-      .getByRole("menuitem", { name: "Show diff" })
-      .click()
+    const trigger = page
+      .locator("header")
+      .getByRole("button", { name: "More actions", exact: true })
+    const menu = page.getByRole("menu", { name: "More actions" })
+    // Toasts cover this menu. Closing one can close it, and a click on an open menu's trigger does too.
+    await expect(async () => {
+      await dismissToasts(page)
+      if (!(await menu.isVisible())) await trigger.click({ timeout: 1_000 })
+      await menu.getByRole("menuitem", { name: "Show diff" }).click({ timeout: 1_000 })
+    }).toPass({ timeout: 20_000 })
     await expect(page.getByTestId("range-chip")).toBeVisible()
   }
 
