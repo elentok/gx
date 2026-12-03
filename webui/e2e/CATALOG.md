@@ -597,9 +597,12 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
 
 - **238. Judge board** (three tests under one number)
   - page and Ready epic button: scenario `judge`, shape `board`, no reload. Groups with counts and the header line
-    "2 questions · 1 failed · 5 in progress", a result's detail; "Ready epic · 6" opens `gx:ready-follow-ups`;
-    `addReadyEpic("dotfiles")` turns it into a total with a menu of gx and dotfiles; `?project=dotfiles` points it at
-    dotfiles; `addResults(60)` shows "Show 50 more" (51 then 65 result buttons, the button gone);
+    "2 questions · 1 failed · 5 in progress", a result's detail; one row's detail in each other group (the question and
+    "Send answer", the failure reason and "Retry", "Open the judge", "Waits for gx:web-perf"), nothing sent;
+    "Ready epic · 6" opens `gx:ready-follow-ups`; `addReadyEpic("dotfiles")` makes it "Ready epic · 12" with a menu of
+    gx 6 and dotfiles 6; picking dotfiles in the "Project" filter leaves its judging row and a "Ready epic · 6" link to
+    its epic, unpicking brings the rest back; `addResults(60)` shows "Show 50 more" (51 then 65 result buttons, the
+    button gone);
   - at 390 px the button sits in the filter row, the list and the detail show one at a time, "‹ All follow-ups" returns;
   - sidebar, Epics and One-offs: shape `board`. The sidebar judge rows in order (questions, failed, judging, the
     waiting row), the footer "Follow-ups · N open" badge is not the amber of the Epics badge and its menu has a gx line

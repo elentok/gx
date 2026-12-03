@@ -34,6 +34,23 @@ test("238. Judge board: page and Ready epic button", async ({ page, start }) => 
     .click()
   await expect(detail(page)).toContainText("Fixed in the toast layout change.")
 
+  // The detail of the other groups. Nothing is sent or retried.
+  const open = (name: string, title: RegExp) =>
+    group(page, name).getByRole("button", { name: title }).click()
+  const openFollowUp = detail(page).getByRole("link", { name: "Open follow-up" })
+  await open("Needs you", /^Stats page counts/)
+  await expect(detail(page)).toContainText("Should the Stats totals count cancelled tickets?")
+  await expect(detail(page).getByRole("button", { name: "Send answer" })).toBeVisible()
+  await open("Failed", /^Archive page loses/)
+  await expect(detail(page)).toContainText("Seeded pause: retry-exhausted")
+  await expect(detail(page).getByRole("button", { name: "Retry" })).toBeVisible()
+  await open("Judging", /^Question card loses/)
+  await expect(detail(page).getByRole("link", { name: "Open the judge" })).toBeVisible()
+  await expect(openFollowUp).toBeVisible()
+  await open("Waiting", /^Retry on a Schedule run/)
+  await expect(detail(page)).toContainText("Waits for gx:web-perf")
+  await expect(openFollowUp).toBeVisible()
+
   // One epic: the button opens it.
   await expect(readyEpic(page)).toHaveText("Ready epic · 6")
   await readyEpic(page).click()
@@ -42,19 +59,36 @@ test("238. Judge board: page and Ready epic button", async ({ page, start }) => 
   // Two projects: the total, and a menu with one line per project.
   await goto(page, "#/follow-ups", /\/follow-ups/, "Follow-ups")
   await fixture.addReadyEpic("dotfiles")
-  await expect(readyEpic(page)).toHaveText(/^Ready epic · \d+$/)
-  await expect(readyEpic(page)).not.toHaveText("Ready epic · 6")
+  await expect(readyEpic(page)).toHaveText("Ready epic · 12")
   await readyEpic(page).click()
-  await expect(page.getByRole("menuitem", { name: /^gx/ })).toBeVisible()
-  await page.getByRole("menuitem", { name: /^dotfiles/ }).click()
+  await expect(page.getByRole("menuitem", { name: /^gx/ })).toHaveText(/^gx\D*6$/)
+  const dotfilesLine = page.getByRole("menuitem", { name: /^dotfiles/ })
+  await expect(dotfilesLine).toHaveText(/^dotfiles\D*6$/)
+  await dotfilesLine.click()
   await landed(page, /\/e\/dotfiles:ready-follow-ups/, "ready-follow-ups")
 
-  // Filtered to one project, the button opens that project's epic.
-  await goto(page, "#/follow-ups?project=dotfiles", /\/follow-ups/, "Follow-ups")
+  // Filtered to one project, the rows follow and the button opens that project's epic.
+  await goto(page, "#/follow-ups", /\/follow-ups/, "Follow-ups")
+  await page.getByRole("button", { name: "Project", exact: true }).click()
+  const dotfilesBox = page
+    .getByRole("dialog", { name: "Projects" })
+    .getByRole("checkbox", { name: "dotfiles" })
+  // Not `check()`: the box is driven by the URL, which the router applies after the click returns.
+  await dotfilesBox.click()
+  await expect(dotfilesBox).toBeChecked()
+  await expect(page).toHaveURL(/project=dotfiles/)
+  await expect(group(page, "Judging").getByRole("button")).toHaveText([/^Backup script skips/])
+  await expect(group(page, "Needs you")).toHaveCount(0)
+  await expect(readyEpic(page)).toHaveText("Ready epic · 6")
   await expect(readyEpic(page)).toHaveAttribute("href", /dotfiles:ready-follow-ups/)
+  await dotfilesBox.click()
+  await expect(dotfilesBox).not.toBeChecked()
+  await expect(page).not.toHaveURL(/project=/)
+  await expect(group(page, "Needs you").getByRole("button")).toHaveCount(2)
+  await expect(readyEpic(page)).toHaveText("Ready epic · 12")
+  await page.keyboard.press("Escape")
 
   // "Show 50 more" appears with more results than the page holds.
-  await goto(page, "#/follow-ups", /\/follow-ups/, "Follow-ups")
   await fixture.addResults(60)
   const more = page.getByRole("button", { name: "Show 50 more" })
   await expect(more).toBeVisible()
