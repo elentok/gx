@@ -11,7 +11,7 @@ import (
 	"github.com/elentok/gx/tickets/schema"
 )
 
-// DraftMarker stands in for the two agent-written parts of a drafted body.
+// DraftMarker stands in for an unwritten agent part of a drafted body.
 // lint-claims and publish refuse a body that still has one.
 const DraftMarker = "<!-- TODO -->"
 
@@ -157,8 +157,12 @@ func writerErrors(plan []DraftTicket) []error {
 	return errs
 }
 
-// detailsHeading starts the writer's own text under a generated section.
-const detailsHeading = "### Details"
+// detailsHeading and stylingFactsHeading start the writer's own text under a
+// generated section.
+const (
+	detailsHeading      = "### Details"
+	stylingFactsHeading = "### Styling facts"
+)
 
 // WriterParts are the parts of a drafted body that its writer owns. A re-run of
 // draft keeps them; it rewrites everything else.
@@ -167,12 +171,30 @@ type WriterParts struct {
 	// SeamDetails and LookDetails stand under "### Details" in Test seams and
 	// Where to look.
 	SeamDetails, LookDetails string
+	// StylingFacts stands under "### Styling facts" at the end of Mock check.
+	StylingFacts string
+}
+
+// subsection returns the text under the line heading in a "## section" of body.
+// Such a line inside a code fence is text, not the heading.
+func subsection(body, section, heading string) string {
+	fenced := false
+	lines := strings.Split(schema.Section(body, section), "\n")
+	for i, line := range lines {
+		switch trimmed := strings.TrimSpace(line); {
+		case strings.HasPrefix(trimmed, "```"):
+			fenced = !fenced
+		case !fenced && trimmed == heading:
+			return strings.TrimSpace(strings.Join(lines[i+1:], "\n"))
+		}
+	}
+	return ""
 }
 
 // RenderDraftBody writes the body of t. The command owns the header, Test
 // seams, Where to look and Mock check, apart from the writer parts; an empty
-// What to build or Acceptance criteria becomes the marker. Plan text has `{{`
-// escaped.
+// What to build, Acceptance criteria or Styling facts (only with a Mock check)
+// becomes the marker. Plan text has `{{` escaped.
 func RenderDraftBody(t DraftTicket, scenario string, parts WriterParts) string {
 	agent := func(s string) string {
 		if s == "" {
@@ -243,6 +265,7 @@ func RenderDraftBody(t DraftTicket, scenario string, parts WriterParts) string {
 		for _, m := range t.MockStates {
 			fmt.Fprintf(&b, "- %s\n", EscapePlaceholders(m))
 		}
+		fmt.Fprintf(&b, "\n%s\n\n%s\n", stylingFactsHeading, agent(parts.StylingFacts))
 	}
 
 	fmt.Fprintf(&b, "\n## Acceptance criteria\n\n%s\n", agent(parts.Acceptance))
@@ -258,25 +281,12 @@ func ParseWriterParts(body string) WriterParts {
 		}
 		return s
 	}
-	// A "### Details" line inside a code fence is text, not the heading.
-	details := func(section string) string {
-		fenced := false
-		lines := strings.Split(schema.Section(body, section), "\n")
-		for i, line := range lines {
-			switch trimmed := strings.TrimSpace(line); {
-			case strings.HasPrefix(trimmed, "```"):
-				fenced = !fenced
-			case !fenced && trimmed == detailsHeading:
-				return strings.TrimSpace(strings.Join(lines[i+1:], "\n"))
-			}
-		}
-		return ""
-	}
 	return WriterParts{
-		WhatToBuild: keep(schema.Section(body, "What to build")),
-		Acceptance:  keep(schema.Section(body, "Acceptance criteria")),
-		SeamDetails: details("Test seams"),
-		LookDetails: details("Where to look"),
+		WhatToBuild:  keep(schema.Section(body, "What to build")),
+		Acceptance:   keep(schema.Section(body, "Acceptance criteria")),
+		SeamDetails:  subsection(body, "Test seams", detailsHeading),
+		LookDetails:  subsection(body, "Where to look", detailsHeading),
+		StylingFacts: keep(subsection(body, "Mock check", stylingFactsHeading)),
 	}
 }
 

@@ -16,6 +16,7 @@
 - The Design and mock skills now name the folder under the tickets root `<map-slug>`, so agents no longer repeat the project folder in the path. Run `gx skills install` to update them.
 - A Design run no longer shows a failed command when the `<epic>-impl` branch does not exist yet. Run `gx skills install` to update `gx-design`.
 - An implement agent that forks a ticket no longer writes its own token count into it. Run `gx skills install` to update `gx-implement`.
+- A drafted ticket with a Mock check now has a `### Styling facts` part that its writer fills in, and hand-in and publish refuse it while it is empty. Run `gx skills install` to update `gx-to-tickets`.
 ## v0.56.0 - 2026-12-03
 
 ### Breaking

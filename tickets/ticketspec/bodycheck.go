@@ -49,7 +49,7 @@ type BodyReport struct {
 }
 
 // MarkerProblem is the text of a body with an unwritten `draft` part.
-const MarkerProblem = "body still has a " + DraftMarker + " marker; write What to build and Acceptance criteria"
+const MarkerProblem = "body still has a " + DraftMarker + " marker; write every part it marks"
 
 // Problems is every refusal, in one list.
 func (r BodyReport) Problems() []string {
@@ -72,6 +72,9 @@ func (c BodyChecker) Check(e ManifestEntry) BodyReport {
 		if schema.Section(e.Body, section) == "" {
 			r.Empty = append(r.Empty, fmt.Sprintf("## %s is empty", section))
 		}
+	}
+	if schema.HasSection(e.Body, "Mock check") && subsection(e.Body, "Mock check", stylingFactsHeading) == "" {
+		r.Empty = append(r.Empty, "## Mock check: "+stylingFactsHeading+" is missing or empty")
 	}
 
 	entry := LintEntry{Name: e.Slug, Type: e.Type, Body: e.Body, BlockedBy: e.BlockedBy}

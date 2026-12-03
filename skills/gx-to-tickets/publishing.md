@@ -14,7 +14,8 @@ printed `manifest:` path as `<file>` in the commands below.
 
 `draft` refuses a plan that breaks the writer rules, writes a body skeleton per ticket, checks the
 paths and symbols the plan names, stamps the caller lists and prints the environment facts. Each
-skeleton has two TODO parts: "What to build" and the acceptance criteria.
+skeleton has TODO parts for its writer: "What to build", the acceptance criteria and, with
+`mock_states`, `### Styling facts` at the end of `## Mock check`.
 
 **No `writer` in the plan**: follow [writer.md](writer.md) for every body, then hand in each one with
 `gx tickets draft submit <project:epic> <slug>` (a run with no Design adds `--manifest <file>`).

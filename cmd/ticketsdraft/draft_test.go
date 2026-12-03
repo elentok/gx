@@ -129,8 +129,51 @@ func TestTicketsDraft_WritesManifestAndBodies(t *testing.T) {
 				t.Errorf("%s body lacks %q:\n%s", slug, want, body)
 			}
 		}
-		if n := strings.Count(body, "<!-- TODO -->"); n != 2 {
-			t.Errorf("%s body has %d markers, want 2", slug, n)
+		if n := strings.Count(body, "<!-- TODO -->"); n != 3 {
+			t.Errorf("%s body has %d markers, want 3", slug, n)
+		}
+		if want := "\n### Styling facts\n\n<!-- TODO -->\n\n## Acceptance criteria\n"; !strings.Contains(body, want) {
+			t.Errorf("%s body lacks %q:\n%s", slug, want, body)
+		}
+	}
+}
+
+func TestTicketsDraft_NoMockStatesNoStylingFacts(t *testing.T) {
+	d, plan, manifest := draftSetup(t, submitPlan)
+	runDraftCmd(t, d, plan, manifest)
+	body := readFile(t, filepath.Join(filepath.Dir(manifest), "draft-body-alpha.md"))
+	for _, banned := range []string{"## Mock check", "### Styling facts"} {
+		if strings.Contains(body, banned) {
+			t.Errorf("body without mock_states has %q:\n%s", banned, body)
+		}
+	}
+}
+
+func TestTicketsDraft_RerunKeepsStylingFacts(t *testing.T) {
+	d, plan, manifest := draftSetup(t, draftPlan)
+	runDraftCmd(t, d, plan, manifest)
+	alpha := filepath.Join(filepath.Dir(manifest), "draft-body-alpha.md")
+	editBody(t, manifest, "alpha", "### Styling facts\n\n<!-- TODO -->", "### Styling facts\n\n- top-bar: grey")
+	rerun := func(old, new string) string {
+		t.Helper()
+		if err := os.WriteFile(plan, []byte(strings.Replace(draftPlan, old, new, 1)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		runDraftCmd(t, d, plan, manifest)
+		return readFile(t, alpha)
+	}
+
+	got := rerun("calm, 1100px", "calm, 900px")
+	for _, want := range []string{"calm, 900px, parts: top-bar\n", "### Styling facts\n\n- top-bar: grey\n\n## Acceptance criteria"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("alpha lacks %q after re-run:\n%s", want, got)
+		}
+	}
+
+	got = rerun(`    mock_states: ["$(gx tickets root)/demo/mocks/01.html, calm, 1100px, parts: top-bar"]`+"\n", "")
+	for _, banned := range []string{"## Mock check", "top-bar: grey"} {
+		if strings.Contains(got, banned) {
+			t.Errorf("alpha without mock_states keeps %q:\n%s", banned, got)
 		}
 	}
 }
@@ -152,7 +195,7 @@ func TestTicketsDraft_RerunKeepsAgentTextAndDeletesRemovedSlug(t *testing.T) {
 	runDraftCmd(t, d, plan, manifest)
 
 	got := readFile(t, alpha)
-	if !strings.Contains(got, "Build the alpha.") || !strings.Contains(got, "runGamma") || strings.Count(got, "<!-- TODO -->") != 1 {
+	if !strings.Contains(got, "Build the alpha.") || !strings.Contains(got, "runGamma") || strings.Count(got, "<!-- TODO -->") != 2 {
 		t.Errorf("alpha after re-run:\n%s", got)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "draft-body-gamma.md")); !os.IsNotExist(err) {

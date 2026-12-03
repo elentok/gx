@@ -291,7 +291,7 @@ func TestSubmit_RefusesAPartThatFailsAPublishOrClaimCheck(t *testing.T) {
 		"## Where to look\n\n- `pkg/a.go`\n\n## Acceptance criteria\n\n- [ ] it works\n"
 	misses := []string{
 		"part 1: no ## Test seams section",
-		"part 1: still has a " + ticketspec.DraftMarker + " marker: write What to build and Acceptance criteria",
+		"part 1: still has a " + ticketspec.DraftMarker + " marker: write every part it marks",
 		"part 1: pkg/gone.go: no such file",
 		"part 1: -run 'TestGone': matches no Test function",
 		"part 1: gx nosuch: no such command \"nosuch\"",

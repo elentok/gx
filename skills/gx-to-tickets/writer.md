@@ -12,7 +12,8 @@ For each of your tickets:
 
 1. Open its body file. Explore only the code that ticket needs. Start from `## Area pointers`, if
    present, and check each pointer against the code before relying on it.
-2. Replace both `<!-- TODO -->` markers: "What to build" and "Acceptance criteria".
+2. Replace each `<!-- TODO -->` marker. Under `### Styling facts`, write one line per part, and add
+   nothing else to `## Mock check`: `draft` rewrites the rest.
 3. Add what the seam and map rules below ask for, under a `### Details` heading at the end of
    `## Test seams` and of `## Where to look`.
 4. Hand it in from the repo checkout: `gx tickets draft submit <project:epic> <slug>` (a run with no
@@ -81,8 +82,12 @@ other server write). Name a fixture server, or leave the step out: tests cover i
 
 - Mock file: `<full path>`
 - States: `<state name>` at `<width>`, ...
-- Parts this ticket builds: ..., each with a line of styling facts: colours, casing, placement, tokens
+- Parts this ticket builds: ...
 - Fixture scenario: `<gxfixture scenario>`
+
+### Styling facts
+
+- `<part>`, or a state with no parts: colours, casing, placement, tokens from the mock HTML
 
 (Only on an implement ticket that builds part of a stored mock. A UI ticket that builds no mock
 part has no `## Mock check`. A fix ticket for a look or layout finding also gets this section.)

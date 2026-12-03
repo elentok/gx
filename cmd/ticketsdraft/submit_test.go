@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/cmd/cmdbase"
+	"github.com/elentok/gx/tickets"
 
 	"github.com/spf13/cobra"
 )
@@ -406,6 +407,51 @@ func TestDraftSubmit_MapAddressChecksTheImplEpicTickets(t *testing.T) {
 			requireState(t, manifest, "alpha", "written")
 		})
 	}
+}
+
+func TestDraftSubmit_RequiresStylingFacts(t *testing.T) {
+	const part = "### Styling facts\n\n<!-- TODO -->"
+	plan := strings.Replace(submitPlan, "title: Alpha thing\n",
+		"title: Alpha thing\n    mock_states: [\"$(gx tickets root)/demo/mocks/01.html, calm, 1100px, parts: top-bar\"]\n", 1)
+	d, planPath, manifest := draftSetup(t, plan)
+	d.CommandTree = func() *cobra.Command { return &cobra.Command{Use: "gx"} }
+	cwd, _ := d.Getwd()
+	projectDir, _, _, err := tickets.ResolveEpicTarget(d.Dirs(), cwd, "mine:demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mocks := filepath.Join(projectDir, "demo", "mocks")
+	if err := os.MkdirAll(mocks, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(mocks, "01.html"), []byte("<p>mock</p>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runDraftCmd(t, d, planPath, manifest)
+	editBody(t, manifest, "alpha", "<!-- TODO -->", "Build the alpha.")
+	editBody(t, manifest, "alpha", "## Acceptance criteria\n\n<!-- TODO -->", "## Acceptance criteria\n\n- [ ] The alpha works.")
+
+	refused := func(name, want string) {
+		t.Helper()
+		out, _, err := submitOut(t, d, manifest, "alpha")
+		requireExit1(t, err, out)
+		for _, w := range []string{"alpha: refused, 1 problem(s)", want} {
+			if !strings.Contains(out, w) {
+				t.Errorf("%s: output lacks %q:\n%s", name, w, out)
+			}
+		}
+	}
+	refused("marked", "<!-- TODO --> marker")
+	editBody(t, manifest, "alpha", part, "### Styling facts\n")
+	refused("emptied", "## Mock check: ### Styling facts is missing or empty")
+	editBody(t, manifest, "alpha", "### Styling facts\n", "")
+	refused("deleted", "## Mock check: ### Styling facts is missing or empty")
+
+	editBody(t, manifest, "alpha", "## Acceptance criteria", "### Styling facts\n\n- top-bar: grey\n\n## Acceptance criteria")
+	if out, _, err := submitOut(t, d, manifest, "alpha"); err != nil {
+		t.Fatalf("submit: %v\n%s", err, out)
+	}
+	requireState(t, manifest, "alpha", "written")
 }
 
 func TestDraftSubmit_UnwrittenBlockerMakesAMissAWarning(t *testing.T) {

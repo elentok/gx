@@ -95,7 +95,7 @@ func (r LintReport) Refused() bool {
 	return false
 }
 
-const draftMarkerMiss = "still has a " + DraftMarker + " marker: write What to build and Acceptance criteria"
+const draftMarkerMiss = "still has a " + DraftMarker + " marker: write every part it marks"
 
 // LintClaims checks the names in the bodies of entries. existing are the epic's
 // tickets that a blocked_by ID can name; entries may repeat some of them.

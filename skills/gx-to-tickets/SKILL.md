@@ -192,7 +192,8 @@ checks the remaining states and fixes what differs.
 **Mock check rules.** No `testutil/gxfixture`: plan no mock units and no 14000 per mock state. Else name the
 gxfixture scenario for every mock state; if none exists, add an implement ticket that creates it and
 block every ticket that checks it. Read "Fixture-unrenderable states" in `webui/e2e/CATALOG.md`: never
-list a fixture-unrenderable state in `## Mock check`. Add one styling facts line per part from the mock HTML.
+list a fixture-unrenderable state in `## Mock check`. The ticket's writer adds `### Styling facts`
+there ([writer.md](writer.md)), not the plan.
 
 Write the plan file (YAML) in the scratchpad:
 
