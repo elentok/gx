@@ -107,9 +107,10 @@ export function DayChart({
         fill={color}
         fillOpacity={dim ? DIM_OPACITY : undefined}
         stroke={dim ? color : undefined}
-        // Half of the stroke is clipped away, which leaves 1px inside the bar.
+        // Half of the stroke is clipped away, which leaves 1px inside the bar. Without
+        // fill-box, an SVG shape is clipped to its stroke box, which cuts nothing off.
         strokeWidth={dim ? 2 : undefined}
-        style={dim ? { clipPath: "inset(0)" } : undefined}
+        style={dim ? { clipPath: "inset(0) fill-box" } : undefined}
       />
     )
   }

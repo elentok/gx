@@ -184,6 +184,9 @@ describe("DayChart", () => {
       [null, null, null],
       [null, null, null],
     ])
+    // On an SVG shape a bare inset() clips to the stroke box, which cuts nothing off.
+    const clip = container.querySelector<SVGRectElement>('[data-bar="0"]')!.style.clipPath
+    expect(clip).toBe("inset(0) fill-box")
   })
 
   it("shows per-day notes and extra rows in the tooltip", () => {
