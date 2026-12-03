@@ -42,7 +42,8 @@ that drives it.
   go through `gx tickets section <project:epic> <heading> -`, which replaces the whole section. A new
   Decisions so far line is appended, as **Close** says.
 - **Child ticket**: `gx tickets add <epic> --slug <slug> --type <type> [--blocked-by <ids>] --body
-  -`, with the question under `## Question`.
+  -`, with the question under `## Question`. `--type` is `research`, `prototype` or `grilling`,
+  the same word as the ticket's `wayfinder:<type>` label.
 - **Blocking**: `blocked_by`, as for any ticket.
 - **Frontier**: the [frontier rule](gx-local-tracker.md#frontier), applied by hand: the lowest-numbered `open` ticket
   whose `blocked_by` tokens have all resolved. The server never computes one for a map epic.

@@ -64,6 +64,7 @@ Every question to the person is a round, not only the occasions listed above. Th
 question that ends a prototype or mock ("Is B the right pick?", "Which look should the Agent build?"): print
 it as a `❓ **Q1**` card with a `gx-question` block, after the link to the mock. Give a mock or spec file the person must open as a `gx files url <path>` link, and never start an HTTP server. Every UI mock follows [MOCK.md](../gx-prototype/MOCK.md). A question in plain
 prose gets no card, so the person sees only the chat and gx never marks the session Actionable.
+The turn that hands over a grilling ticket's checklist also ends with a card, asking whether the work is done.
 
 The `gx-question` block is YAML with a `type` key (`yes-no` or `options`), never JSON and never
 free fields such as `id`, `question` or `recommendation`. The format is in
@@ -174,7 +175,8 @@ the ticket title during `resolve-tickets`.
      claim whose probe this ticket was. Detection then picks the next step.
    - After a map ticket closes, chain to the next frontier ticket while the `--fits` check passes
      with the map-ticket growth (see "After every run").
-   - Grilling, research and AFK task tickets chain. A chain never enters a prototype or HITL task ticket:
+   - Grilling and research tickets chain. A checklist grilling ticket is one whose `## Question`
+     names manual work the person must do. A chain never enters a prototype or checklist grilling ticket:
      end with the run-end line just before it. A run that starts on one ends after it.
    - The last map ticket closing chains into the spec step (step 4) when the budget allows.
 4. **No `docs/specs/<epic>.md`** → first list the unrun behaviours: each behaviour a decision rests

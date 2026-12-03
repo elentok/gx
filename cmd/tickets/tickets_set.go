@@ -46,7 +46,8 @@ Settable fields:
   parent (ticket ID, --parent): the ticket this one was produced from. Must name an
     existing ticket in the same epic, and may not point into this ticket's own fork
     subtree (that would make the fork graph cyclic) — both are rejected.
-  type (enum, --type): task, research, prototype, grilling, code-review
+  type (enum, --type): implement, research, prototype, grilling, code-review, verify,
+    conflict-resolution
   expected_context_window (non-negative int, --expected-context-window)
   model_ran (string, --model-ran): the model the session ran on. Set with model_expected
     by a model-mismatch pause.

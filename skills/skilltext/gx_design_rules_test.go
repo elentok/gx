@@ -202,7 +202,7 @@ func TestGxDesignChainingRules(t *testing.T) {
 		"before printing the run-end line",
 		"`--allow-backward` only for a review finding that becomes a map ticket",
 		"Skip claimed tickets",
-		"never enters a prototype or HITL task ticket",
+		"never enters a prototype or checklist grilling ticket",
 		"A run that starts on one ends after it",
 		"picks only the first ticket",
 		"last map ticket",
@@ -285,6 +285,28 @@ func TestGxDesignProbeTicketType(t *testing.T) {
 	requirePhrases(t, "gx-wayfinder Ticket Types", types,
 		"real-run probe is `research` when the agent can answer it alone",
 		"`prototype` when the person must react to an artifact")
+}
+
+// gx refuses `--type task`, so no skill may teach it as a map ticket type.
+func TestGxWayfinderTicketTypes(t *testing.T) {
+	wayfinder := collapseSpace(readFile(t, "gx-wayfinder/SKILL.md"))
+	labels := sectionAfter(t, wayfinder, "label, one of", "(see [Ticket Types]")
+	if want := "label, one of `research`, `prototype`, `grilling` "; labels != want {
+		t.Errorf("gx-wayfinder label list = %q, want %q", labels, want)
+	}
+
+	types := sectionAfter(t, wayfinder, "## Ticket Types", "## Fog of war")
+	if strings.Contains(types, "**Task**") {
+		t.Error("gx-wayfinder Ticket Types still has a **Task** bullet")
+	}
+	requirePhrases(t, "gx-wayfinder Research", sectionAfter(t, types, "- **Research**", "- **Prototype**"),
+		"manual work the agent can do alone")
+	requirePhrases(t, "gx-wayfinder Grilling", sectionAfter(t, types, "- **Grilling**", "- **Task**"),
+		"manual work the person must do", "checklist", "the person says the work is done")
+
+	maps := collapseSpace(readFile(t, "gx-tracker-maps.md"))
+	requirePhrases(t, "gx-tracker-maps Child ticket", sectionAfter(t, maps, "- **Child ticket**", "- **Blocking**"),
+		"`research`, `prototype` or `grilling`")
 }
 
 func TestGxDesignSecondReview(t *testing.T) {
