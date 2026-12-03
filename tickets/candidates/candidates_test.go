@@ -79,4 +79,50 @@ func TestUnbuilt(t *testing.T) {
 			t.Errorf("%s: Unbuilt() = %v, want %v", tc.name, got, tc.want)
 		}
 	}
+
+	for _, name := range []string{tickets.OneOffsEpic, tickets.ArchivedOneOffsEpic} {
+		for _, tc := range []struct {
+			name     string
+			status   string
+			mergedAt time.Time
+			want     bool
+		}{
+			{"done", "done", time.Time{}, false},
+			{"open", "open", time.Time{}, true},
+			{"open, merged", "open", merged.MergedAt, true},
+			{"cancelled", "cancelled", time.Time{}, false},
+		} {
+			e := tickets.Epic{Name: name, MergedAt: tc.mergedAt}
+			if got := candidates.Unbuilt(e, ticket("01", tc.status), false); got != tc.want {
+				t.Errorf("%s, %s: Unbuilt() = %v, want %v", name, tc.name, got, tc.want)
+			}
+		}
+	}
+}
+
+func TestList_ADoneOneOffIsNotACandidate(t *testing.T) {
+	promoted := func(id string, orig string) tickets.Ticket {
+		f := ticket(id, "cancelled", orig)
+		f.Body = "## Resolution\n\n- reason: promoted\n"
+		return f
+	}
+	live := []tickets.Epic{
+		epic(tickets.ArchivedFollowUpsEpic, promoted("04", "p:follow-ups/04"), promoted("05", "p:follow-ups/05")),
+		epic(tickets.OneOffsEpic,
+			ticket("01", "done", "p:follow-ups/04"),
+			ticket("02", "open", "p:follow-ups/05")),
+	}
+
+	got := rows(candidates.List("p", live, nil, false))
+	if want := []string{"unbuilt p:one-offs/02 T02"}; !slices.Equal(got, want) {
+		t.Errorf("List() = %q, want %q", got, want)
+	}
+
+	var made []string
+	for _, m := range candidates.MadeFrom("p", live, nil, false) {
+		made = append(made, m.Address.String())
+	}
+	if want := []string{"p:one-offs/02"}; !slices.Equal(made, want) {
+		t.Errorf("MadeFrom() = %q, want %q", made, want)
+	}
 }

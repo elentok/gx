@@ -7,6 +7,7 @@ import (
 
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/oneoff"
 	"github.com/elentok/gx/tickets/schema"
 )
 
@@ -35,16 +36,25 @@ type Candidate struct {
 	Origin tickets.Address
 }
 
-// Unbuilt reports whether the code of e's ticket t is still to reach trunk. A
-// project without git has no trunk, so there a done ticket is built.
+// Unbuilt reports whether the work of e's ticket t is still to be done or to
+// reach trunk. A cancelled ticket never is. In a project without git or in a
+// one-offs epic no code waits to land, so only a ticket that is not done is
+// unbuilt. Elsewhere every other ticket is, until e's code is on trunk.
 func Unbuilt(e tickets.Epic, t tickets.Ticket, noGit bool) bool {
 	switch {
 	case t.IsCancelled():
 		return false
-	case noGit:
+	case noGit, oneoff.IsOneOffsEpicName(e.Name):
 		return !t.IsDone()
 	}
-	return e.MergedAt.IsZero()
+	return holdsUnlandedCode(e, noGit)
+}
+
+// holdsUnlandedCode reports whether e holds code that may still have to reach
+// trunk. A project without git has no trunk. One-offs run commitless, so their
+// epics never merge and their merged_at says nothing.
+func holdsUnlandedCode(e tickets.Epic, noGit bool) bool {
+	return !noGit && !oneoff.IsOneOffsEpicName(e.Name) && e.MergedAt.IsZero()
 }
 
 // List is the duplicate candidates of project. live and archived are its loaded
