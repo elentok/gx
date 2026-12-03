@@ -6,6 +6,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/elentok/gx/config"
@@ -13,6 +14,7 @@ import (
 	"github.com/elentok/gx/skills"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/candidates"
+	"github.com/elentok/gx/tickets/schema"
 )
 
 // headingRoom is what each part keeps free of PartLimit for its heading.
@@ -38,7 +40,7 @@ func (j *Judges) build(rec *record) error {
 	if rec.Note != "" {
 		fmt.Fprintf(&b, skills.PersonNoteStartFormat+"\n%s\n"+skills.PersonNoteEndFormat+"\n\n", rec.Key, rec.Note, rec.Key)
 	}
-	fmt.Fprintf(&b, "%s\n## Backlogs\n\n", text)
+	fmt.Fprintf(&b, "%s\n## Backlogs\n\n", asFiled(found.judged.Ticket, string(text)))
 	for _, e := range found.live {
 		if e.IsBacklog {
 			rec.Backlogs = append(rec.Backlogs, e.Name)
@@ -73,6 +75,25 @@ func (j *Judges) build(rec *record) error {
 	}
 	rec.Read = make([]bool, len(chunks))
 	return nil
+}
+
+// asFiled is the follow-up of the raw ticket file as the Judge gets it: its
+// filing date, category, title and body, and none of its other frontmatter.
+func asFiled(t tickets.Ticket, raw string) string {
+	var b strings.Builder
+	if !t.CreatedAt.IsZero() {
+		fmt.Fprintf(&b, "Filed: %s\n", t.CreatedAt.Format(time.RFC3339))
+	}
+	if t.Category != "" {
+		fmt.Fprintf(&b, "Category: %s\n", t.Category)
+	}
+	b.WriteString("\n")
+	body := strings.TrimLeft(schema.ParseBody(raw), "\r\n")
+	if tickets.BodyTitle(body, t.Identifier) == "" {
+		fmt.Fprintf(&b, "# %s\n\n", t.Title)
+	}
+	b.WriteString(body)
+	return b.String()
 }
 
 // survey is what a project holds now for the Judge of one follow-up.

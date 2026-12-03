@@ -17,6 +17,7 @@ import (
 	"github.com/elentok/gx/skills"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketspec"
 )
 
@@ -154,7 +155,7 @@ func TestAssignment_ALargeOneArrivesWholeInParts(t *testing.T) {
 		}
 	}
 	joined := body(t, parts)
-	if !strings.Contains(joined, string(filed)) {
+	if !strings.Contains(joined, strings.TrimLeft(schema.ParseBody(string(filed)), "\n")) {
 		t.Error("the follow-up text did not arrive whole")
 	}
 	for _, title := range titles {
@@ -214,10 +215,49 @@ func TestAssignment_WithoutANoteThereIsNoSection(t *testing.T) {
 	r := start(t, nil)
 	r.create(t, judge, "")
 
-	// The follow-up's frontmatter takes the place of the note.
+	// The follow-up takes the place of the note.
 	text := r.part(t, judge, 1).Text
-	if !strings.HasPrefix(text, "# Assignment, part 1 of 1\n---\n") || strings.Contains(text, "gx person note") {
+	if !strings.HasPrefix(text, "# Assignment, part 1 of 1\nFiled: ") || strings.Contains(text, "gx person note") {
 		t.Errorf("part 1 does not open with the follow-up:\n%s", text)
+	}
+}
+
+func TestAssignment_HoldsTheFollowUpAsFiled(t *testing.T) {
+	r := start(t, func(store string) {
+		write(t, store, "follow-ups", "05", "judged", servertest.TicketOpts{
+			CreatedAt: "2026-03-05T00:00:00Z", Category: "bug",
+			CurrentJudge: judge.String(), JudgeState: "running",
+		})
+	})
+	r.create(t, judge, "")
+
+	text := r.part(t, judge, 1).Text
+
+	want := "# Assignment, part 1 of 1\nFiled: 2026-03-05T00:00:00Z\nCategory: bug\n\n# judged\n"
+	if !strings.HasPrefix(text, want) {
+		t.Errorf("part 1 does not open with %q:\n%s", want, text)
+	}
+	for _, field := range []string{"---", "current_judge", "judge_state", "status:"} {
+		if strings.Contains(text, field) {
+			t.Errorf("part 1 holds %q:\n%s", field, text)
+		}
+	}
+}
+
+func TestAssignment_ABodyWithNoHeadingGetsTheTitle(t *testing.T) {
+	r := start(t, func(store string) {
+		if err := os.WriteFile(judgedPath(store), []byte("---\nid: \"05\"\nstatus: open\ntype: implement\n---\n\n\nIt breaks.\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	})
+	r.create(t, judge, "")
+
+	text := r.part(t, judge, 1).Text
+
+	// No filing time and no category, so neither line.
+	want := "# Assignment, part 1 of 1\n\n# Judged\n\nIt breaks.\n"
+	if !strings.HasPrefix(text, want) {
+		t.Errorf("part 1 does not open with %q:\n%s", want, text)
 	}
 }
 
