@@ -70,7 +70,7 @@ import type {
   LimitWindow,
   UsageSummary,
 } from "../generated/server"
-import { UsageModeLimits, UsageModeSpending } from "../generated/server"
+import { StatsRangeTwoWeeks, UsageModeLimits, UsageModeSpending } from "../generated/server"
 import { LimitsTray } from "../usage/LimitsTray"
 import { KINDS, TONES, type Tone } from "../ui/tone"
 
@@ -446,7 +446,7 @@ function WebPerformanceDemo({
     <WebPerformance
       data={data}
       days={webPerformanceDays}
-      range={7}
+      range={StatsRangeTwoWeeks}
       tab={tab}
       onTab={setTab}
       includeDev={includeDev}

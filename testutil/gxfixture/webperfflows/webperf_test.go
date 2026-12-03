@@ -38,8 +38,15 @@ func TestWebPerformanceFixture_HasTwoBuildsAndBothTabs(t *testing.T) {
 		t.Fatalf("want 5 hard and 3 route cards, got %d and %d", len(p.HardLoads), len(p.RouteChanges))
 	}
 	for _, c := range cards(p) {
-		if c.Count < 20 {
-			t.Errorf("card %s: count %d; want 20 or more samples", c.Metric, c.Count)
+		// 28 days are seeded, so the same days two weeks earlier are stored.
+		if c.Count < 20 || c.ChangePct == nil {
+			t.Errorf("card %s: count %d, change %v; want 20 or more samples and a change", c.Metric, c.Count, c.ChangePct)
+		}
+		if c.Metric == "fcp" && c.ChangePct != nil {
+			// FCP is seeded with one value today and another 21 days ago.
+			if want := (1200.0 - 1500.0) / 1500.0 * 100; *c.ChangePct != want {
+				t.Errorf("fcp change = %v, want %v", *c.ChangePct, want)
+			}
 		}
 	}
 	if len(p.SlowestRoutes) < 5 {
@@ -103,8 +110,8 @@ func TestWebPerformanceFixture_VolumeSpansTheSampleThreshold(t *testing.T) {
 			highDays++
 		}
 	}
-	if days != 14 || lowDays == 0 || highDays == 0 {
-		t.Errorf("lcp trend: want 14 days with some under and some at or above 20 samples, got %d days, %d under, %d at or above", days, lowDays, highDays)
+	if days != 28 || lowDays == 0 || highDays == 0 {
+		t.Errorf("lcp trend: want 28 days with some under and some at or above 20 samples, got %d days, %d under, %d at or above", days, lowDays, highDays)
 	}
 
 	// The server lists only the 5 slowest routes, so it shows the counts on
@@ -136,8 +143,8 @@ func TestWebPerformanceFixture_SeedsDaysRoutesAndDevSamples(t *testing.T) {
 			}
 		}
 	}
-	if len(data) != 14 {
-		t.Errorf("want 14 days, got %d", len(data))
+	if len(data) != 28 {
+		t.Errorf("want 28 days, got %d", len(data))
 	}
 	if len(routes) < 6 {
 		t.Errorf("want route_ready on 6 or more routes, got %d", len(routes))

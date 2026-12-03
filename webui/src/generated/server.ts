@@ -4039,7 +4039,8 @@ export interface StatsWebPerfPoorINP {
  * StatsWebPerfCard is one metric on one tab. Status is good,
  * needs-improvement or poor, and empty with fewer than 20 samples or no
  * standard cutoff. ChangePct is the percent change of p75 against the
- * preceding equal window.
+ * previous window: as many days as the range's, two weeks earlier on the
+ * two-week range and just before it otherwise.
  */
 export interface StatsWebPerfCard {
   metric: string;

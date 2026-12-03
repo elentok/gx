@@ -6,6 +6,7 @@ import { Chip } from "../ui/chip/Chip"
 import type { Tone } from "../ui/tone"
 import { BuildStrip, WhySlow } from "./WebPerformanceBuild"
 import { formatPerf, perfUnit } from "./formatPerf"
+import { rangeOptionLabel } from "./stats"
 import { MIN_SAMPLES, WebPerformanceTrend } from "./WebPerformanceTrend"
 
 export type PerfTab = "hard" | "route"
@@ -41,7 +42,7 @@ function Change({ pct, range }: { pct: number | undefined; range: number }) {
   return (
     <Text color={tone}>
       {rounded > 0 ? "+" : ""}
-      {rounded}% vs previous {range}d
+      {rounded}% vs previous {rangeOptionLabel(range)}
     </Text>
   )
 }

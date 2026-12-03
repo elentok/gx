@@ -1,6 +1,6 @@
 import type { StatsWebPerformance } from "../generated/server"
 
-// Canned web_performance sections of GET /v1/stats?range=7, captured from the
+// Canned web_performance sections of GET /v1/stats, captured from the
 // web-performance and web-performance-low fixture scenarios.
 
 export const webPerformanceFull: StatsWebPerformance = {

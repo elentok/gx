@@ -67,7 +67,7 @@ follow-ups 1001, 1002 (claimed), 1003 and 1004 (distinct `created_at`, no source
 epic `triage-ready` (open, no Ready epic mark) and the `follow-up-judge-fields` migration still pending. Judges start
 held: remove `hold_file` to let them end. Flow 161 (`migration.e2e.ts`) covers the migration step. The
 `web-performance` scenario
-seeds 14 days of web performance samples in two builds, with dev samples, and `web-performance-low` seeds one build with
+seeds 28 days of web performance samples in two builds, with dev samples, and `web-performance-low` seeds one build with
 under 20 samples of every metric and one route with 6. `fork-source` seeds workspace `fork-ws`
 (`spec.WorkspaceFork`) holding a plain Claude chat, a plain Codex chat and a live Design session (map `fork-design`);
 `chat-draft` seeds the same workspace holding three chat drafts with distinct briefs: Claude (`opus`/`max`, folder

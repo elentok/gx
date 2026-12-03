@@ -78,7 +78,7 @@ var Scenarios = map[string]scenario{
 	// limits-timed: limits, with scripted claude and codex that the server reads. In --shape high
 	// the Claude weekly reading is near the limit.
 	"limits-timed": {Projects: []string{project}, LimitsTimed: true},
-	// web-performance: 14 days of web performance samples in two builds, with dev
+	// web-performance: 28 days of web performance samples in two builds, with dev
 	// samples (mock states hard-loads and route-changes).
 	"web-performance": {Projects: []string{project}, WebPerf: perfdata.WebPerfFull},
 	// web-performance-low: one build and under 20 samples of every metric (mock state low-samples).

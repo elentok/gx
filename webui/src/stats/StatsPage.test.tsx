@@ -567,6 +567,28 @@ test("the trend shades low-sample days, skips empty days and ignores the tab", a
   expect(screen.getByRole("img", { name: "daily p75 LCP" })).toBeTruthy()
 })
 
+test("the trend draws the data days only, with no places for coming days", async () => {
+  const s = trendStats()
+  renderStats(async () => ({ ...s, coming_days: ["2026-11-15", "2026-11-16"] }))
+  const svg = await screen.findByRole("img", { name: "daily p75 LCP" })
+  const labels = [...svg.querySelectorAll("text")].map((t) => t.textContent)
+  expect(labels.slice(-2)).toEqual(["Nov 12", "Nov 14"])
+  expect(svg.querySelectorAll("[data-testid=trend-point]").length).toBe(2)
+})
+
+test.each([
+  ["/stats", "vs previous 2 weeks"],
+  ["/stats?range=30", "vs previous 30d"],
+  ["/stats?range=90", "vs previous 90d"],
+])("a Web performance change on %s reads %s", async (url, text) => {
+  renderStats(
+    async () => perfStats({ hard_loads: [perfCard("lcp", 30, { p75: 2000, change_pct: -7 })] }),
+    url,
+  )
+  const lcp = await screen.findByTestId("perf-card-lcp")
+  expect(lcp.textContent).toContain(`-7% ${text}`)
+})
+
 test("the trend picker shows one metric with its own unit and is not in the URL", async () => {
   const router = renderStats(async () => trendStats())
   expect((await screen.findByRole("img", { name: "daily p75 LCP" })).textContent).toContain(" s")

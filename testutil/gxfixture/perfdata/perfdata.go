@@ -114,12 +114,13 @@ func (g *perfGen) cls(b perfBuild, env, tab string, hi float64) {
 	g.add(b, env, "cls", tab, 0, hi, nil)
 }
 
-// WebPerfFull is the web-performance scenario: 14 days ending today, two
+// WebPerfFull is the web-performance scenario: 28 days ending today, two
 // builds that overlap, and a few dev samples a day. The old build is first
-// seen on the oldest day and the new one 7 days later.
+// seen on the oldest day and the new one only in the last 7 days. 28 days cover
+// the two-week range's previous window on every weekday.
 func WebPerfFull() []WebPerfDay {
 	var days []WebPerfDay
-	for ago := 13; ago >= 0; ago-- {
+	for ago := 27; ago >= 0; ago-- {
 		g := &perfGen{n: ago * perfDayStride, daysAgo: ago}
 		// Dev samples come first, so the dev build is never the newest one seen.
 		g.lcp(perfDevBuild, "dev", 3500, 5500)
@@ -127,7 +128,7 @@ func WebPerfFull() []WebPerfDay {
 		g.inp(perfDevBuild, "dev", "hard", 250, 700)
 		g.ready(perfDevBuild, "dev", "route_ready", "route", "epic", 1500, 3000)
 		build := func() perfBuild {
-			// Half of the second week still runs the old build, which keeps
+			// Half of the last week still runs the old build, which keeps
 			// 20 or more samples of it in the last 7 days.
 			if ago <= 6 && (g.n*7919)%1000 < 500 {
 				return perfNewBuild
@@ -137,8 +138,12 @@ func WebPerfFull() []WebPerfDay {
 		for range 10 {
 			g.lcp(build(), "prod", 1400, 4400)
 		}
-		for range 6 {
-			g.add(build(), "prod", "fcp", "hard", 900, 2500, nil)
+		// FCP has one constant value today and another 21 days ago, and no
+		// other samples, so its change on the two-week range is known.
+		if fcp, ok := map[int]float64{0: 1200, 21: 1500}[ago]; ok {
+			for range 20 {
+				g.add(build(), "prod", "fcp", "hard", fcp, fcp, nil)
+			}
 		}
 		for range 6 {
 			g.ready(build(), "prod", "app_ready", "hard", "", 600, 2400)
@@ -155,10 +160,14 @@ func WebPerfFull() []WebPerfDay {
 				g.lcp(build(), "prod", 1400, 4400)
 			}
 		}
-		// The first 5 routes get 2 samples a day and the last 2 get 1, so
-		// over 14 days some routes reach 20 samples and some stay under.
+		// The first 5 routes get 2 samples a day and the last 2 get 1, in the
+		// last 14 days only, so over 30 days some routes reach 20 samples and
+		// some stay under.
 		for i := range 12 {
 			r := i % len(perfRoutes)
+			if ago > 13 && r >= 5 {
+				continue
+			}
 			// Later routes are slower, so the slowest-routes list has an order.
 			g.ready(build(), "prod", "route_ready", "route", perfRoutes[r], 300, 1800+float64(r)*400)
 		}

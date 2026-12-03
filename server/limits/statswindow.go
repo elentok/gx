@@ -43,7 +43,14 @@ func NewStatsWindow(asked int, now time.Time) StatsWindow {
 }
 
 // PrevOffset is how many days before the window its previous window starts.
-func (w StatsWindow) PrevOffset() int { return len(w.Days) }
+// The two-week range shifts by two weeks, so weekdays compare with the same
+// weekdays however far into the week today is.
+func (w StatsWindow) PrevOffset() int {
+	if w.Range == wire.StatsRangeTwoWeeks {
+		return 14
+	}
+	return len(w.Days)
+}
 
 // Labels is each day as StatsDayLayout.
 func (w StatsWindow) Labels() []string { return dayLabels(w.Days) }
