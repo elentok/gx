@@ -86,7 +86,7 @@ func (t TextScripts) textScript(args []string) (Script, error) {
 //
 //	judge: close fixed | obsolete
 //	judge: close duplicate follow-up | unbuilt | backlog   (first listed ticket of that list)
-//	judge: ready [cause=<word>] [files=<a,b>] [estimate=<plain tokens>] [parts=<n>]
+//	judge: ready [cause=<word>] [files=<a,b>] [estimate=<plain tokens>] [parts=<n>] [same=<ticket>]
 //	judge: ready-question [the ready keys]
 //	judge: backlog grilling | research
 //
@@ -199,6 +199,7 @@ const partTokens = 3000
 
 func readyResult(assignment string, args []string) wirejudges.Result {
 	cause, files, estimate, n := "the cause", []string{"main.go"}, partTokens, 1
+	same := ""
 	for _, a := range args {
 		key, val, _ := strings.Cut(a, "=")
 		switch key {
@@ -210,6 +211,8 @@ func readyResult(assignment string, args []string) wirejudges.Result {
 			estimate, _ = strconv.Atoi(val)
 		case "parts":
 			n, _ = strconv.Atoi(val)
+		case "same":
+			same = val
 		}
 	}
 	n = max(n, 1)
@@ -223,6 +226,7 @@ func readyResult(assignment string, args []string) wirejudges.Result {
 	res := wirejudges.Result{
 		Result: wirejudges.ResultReady, Evidence: "Cause: " + cause + ".",
 		Decisions: []string{"The fake judge decided alone."},
+		SameCause: same,
 	}
 	for i := range n {
 		p := wirejudges.Part{

@@ -1,15 +1,20 @@
 package webflows
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/elentok/gx/server/wire/followuplist"
 	"github.com/elentok/gx/testutil"
+	"github.com/elentok/gx/testutil/agentfake/judgeplay"
 	"github.com/elentok/gx/testutil/gxfixture/spec/judgeseed"
+	"github.com/elentok/gx/tickets/schema"
+	"github.com/elentok/gx/tickets/ticketspec"
 )
 
 const judgeWait = 20 * time.Second
@@ -72,6 +77,9 @@ func TestJudgeRun_EachDirectiveSavesItsResult(t *testing.T) {
 		{"echo", "close duplicate backlog", followuplist.FollowUpOutcomeDuplicate},
 		{"foxtrot", "ready estimate=6000 parts=2", followuplist.FollowUpOutcomeReady},
 		{"golf", "backlog grilling", followuplist.FollowUpOutcomeBacklog},
+		{"india", "backlog research", followuplist.FollowUpOutcomeBacklog},
+		// A file of its own, so no other row's ticket blocks these parts.
+		{"juliett", "ready files=big.go estimate=70000 parts=2", followuplist.FollowUpOutcomeReady},
 	}
 	for _, o := range outcomes {
 		r.fileFollowUp(t, judgeseed.Demo, o.tag, o.directive)
@@ -91,6 +99,88 @@ func TestJudgeRun_EachDirectiveSavesItsResult(t *testing.T) {
 		}
 		return false
 	})
+
+	research := r.waitResult(t, "india").Ticket
+	id, ok := strings.CutPrefix(research, judgeseed.Demo+":"+judgeseed.Backlog+"/")
+	moved, _ := filepath.Glob(filepath.Join(r.demoDir(), judgeseed.Backlog, "issues", id+"-*.md"))
+	if !ok || len(moved) != 1 {
+		t.Fatalf("research ticket %q is not in %s: %q", research, judgeseed.Backlog, moved)
+	}
+	if ticket, err := schema.ParseTicket(moved[0]); err != nil || ticket.Type != schema.TicketType("research") {
+		t.Errorf("research ticket type = %q, %v, want research", ticket.Type, err)
+	}
+
+	path, first := r.readyTicket(t, r.waitResult(t, "juliett"))
+	var chained []schema.Ticket
+	files, _ := filepath.Glob(filepath.Join(filepath.Dir(path), "*.md"))
+	for _, file := range files {
+		ticket, err := schema.ParseTicket(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if slices.Contains(ticket.BlockedBy, first.ID) {
+			chained = append(chained, ticket)
+		}
+	}
+	if len(chained) != 1 {
+		t.Fatalf("tickets chained to %s = %d, want 1", first.ID, len(chained))
+	}
+	if total := first.ExpectedContextWindow + chained[0].ExpectedContextWindow; total <= ticketspec.SplitLimitTokens {
+		t.Errorf("the two parts total %d, want over %d", total, ticketspec.SplitLimitTokens)
+	}
+}
+
+func TestJudgeRun_ARefusedSubmitIsFollowedByASavedResult(t *testing.T) {
+	t.Parallel()
+	r := startWith(t, "judge", nil, "--shape", "run")
+	address := r.fileFollowUp(t, judgeseed.Demo, "alpha", "close fixed")
+	r.hookJudge(t, address+" "+judgeplay.HookRefuse)
+
+	if got := r.waitResult(t, "alpha"); got.Outcome != followuplist.FollowUpOutcomeFixed {
+		t.Errorf("outcome = %q, want fixed", got.Outcome)
+	}
+	// The result can show before the judge has recorded the reply to its submit.
+	var refused []bool
+	testutil.WaitFor(t, judgeWait, "the end of the judge's record", func() bool {
+		var ended bool
+		refused, ended = r.submits(t, "alpha")
+		return ended
+	})
+	if want := []bool{true, false}; !slices.Equal(refused, want) {
+		t.Errorf("submits refused = %v, want %v", refused, want)
+	}
+}
+
+// submits reads the record of the judge of the follow-up filed with tag: whether
+// each of its submits was refused, and whether the record has ended.
+func (r *running) submits(t *testing.T, tag string) (refused []bool, ended bool) {
+	t.Helper()
+	files, _ := filepath.Glob(filepath.Join(r.Root(), judgeseed.RecordDirName, "*.jsonl"))
+	var record string
+	for _, file := range files {
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The assignment the judge read holds the follow-up's Problem.
+		if strings.Contains(string(raw), tag+" export misbehaves") {
+			record = string(raw)
+		}
+	}
+	for line := range strings.SplitSeq(record, "\n") {
+		var e judgeplay.Event
+		// The last line may be half written.
+		if json.Unmarshal([]byte(line), &e) != nil {
+			continue
+		}
+		switch e.Name {
+		case "submit_result":
+			refused = append(refused, e.IsError)
+		case judgeplay.EventEnd:
+			ended = true
+		}
+	}
+	return refused, ended
 }
 
 func TestJudgeRun_HookedJudgeHoldsAndAFailureRetries(t *testing.T) {

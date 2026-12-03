@@ -3,6 +3,7 @@ package webflows
 import (
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -16,22 +17,33 @@ func TestJudgeUpgrade_HeldJudgesStartOldestFirstAndTheOldRecordsSurvive(t *testi
 	t.Parallel()
 	r := startWith(t, "judge", nil, "--shape", "upgrade")
 
-	// One judge per unclaimed follow-up, oldest first, none for the claimed one.
-	var titles []string
-	testutil.WaitFor(t, judgeWait, "a judge per unclaimed follow-up", func() bool {
-		titles = nil
-		rows := r.oneOffRows(t)
-		slices.SortFunc(rows, func(a, b oneofflist.OneOffListRow) int { return strings.Compare(a.Address, b.Address) })
-		for _, row := range rows {
-			if row.Type == "judge" {
-				titles = append(titles, row.Title)
+	// One judge per unclaimed follow-up, none for the claimed one. Every judge is
+	// held and only two run at once, so the claimed ones show who started first.
+	var claimed, waiting []string
+	testutil.WaitFor(t, judgeWait, "two claimed judges and one waiting", func() bool {
+		claimed, waiting = nil, nil
+		for _, row := range r.oneOffRows(t) {
+			switch {
+			case row.Type != "judge":
+			case row.Status == oneofflist.OneOffListStatusRunning:
+				claimed = append(claimed, row.Title)
+			case row.Status == oneofflist.OneOffListStatusQueued:
+				waiting = append(waiting, row.Title)
 			}
 		}
-		return len(titles) == 3
+		return len(claimed) == 2 && len(waiting) == 1
 	})
-	want := []string{"Judge: Old follow-up 1001", "Judge: Old follow-up 1003", "Judge: Old follow-up 1004"}
-	if !slices.Equal(titles, want) {
-		t.Errorf("judges = %q, want %q", titles, want)
+	slices.Sort(claimed)
+	if want := []string{"Judge: Old follow-up 1001", "Judge: Old follow-up 1003"}; !slices.Equal(claimed, want) {
+		t.Errorf("claimed judges = %q, want %q", claimed, want)
+	}
+	if want := []string{"Judge: Old follow-up 1004"}; !slices.Equal(waiting, want) {
+		t.Errorf("waiting judges = %q, want %q", waiting, want)
+	}
+
+	record, err := os.ReadFile(filepath.Join(r.Root(), judgeseed.OldTriageRecord))
+	if err != nil || string(record) != judgeseed.OldTriageRecordContent {
+		t.Errorf("old Triage record changed: %v\n%s", err, record)
 	}
 
 	// The migration commit changes only the applied list.

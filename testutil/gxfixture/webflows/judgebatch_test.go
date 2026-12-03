@@ -92,6 +92,51 @@ func TestJudgeBatch_FollowUpsJoinATicketAndNoBatchMixesHarnesses(t *testing.T) {
 	}
 }
 
+// placePair files two follow-ups one at a time and returns the ticket of each.
+// second may name the first one's ticket as %s.
+func (r *running) placePair(t *testing.T, first, second string) (string, string) {
+	t.Helper()
+	r.fileFollowUp(t, judgeseed.Demo, "alpha", first)
+	alpha := r.waitResult(t, "alpha").Ticket
+	r.fileFollowUp(t, judgeseed.Demo, "bravo", strings.Replace(second, "%s", alpha, 1))
+	return alpha, r.waitResult(t, "bravo").Ticket
+}
+
+func TestJudgeBatch_ASharedCauseAloneJoinsTheTicket(t *testing.T) {
+	t.Parallel()
+	r := startBatch(t)
+
+	alpha, bravo := r.placePair(t, "ready files=a/one.go estimate=2000", "ready files=b/two.go estimate=2000 same=%s")
+
+	if alpha == "" || bravo != alpha {
+		t.Errorf("tickets = %q and %q, want one", alpha, bravo)
+	}
+}
+
+func TestJudgeBatch_ASharedFolderAloneJoinsTheTicket(t *testing.T) {
+	t.Parallel()
+	r := startBatch(t)
+
+	alpha, bravo := r.placePair(t, "ready files=pkg/one.go estimate=2000", "ready files=pkg/two.go estimate=2000")
+
+	if alpha == "" || bravo != alpha {
+		t.Errorf("tickets = %q and %q, want one", alpha, bravo)
+	}
+}
+
+// Each estimate is within one part, and the two together pass the batch's work
+// limit once the harness ratio converts them.
+func TestJudgeBatch_TheWorkLimitKeepsRelatedFollowUpsApart(t *testing.T) {
+	t.Parallel()
+	r := startBatch(t)
+
+	alpha, bravo := r.placePair(t, "ready files=export.go estimate=20000", "ready files=export.go estimate=20000")
+
+	if alpha == "" || bravo == "" || bravo == alpha {
+		t.Errorf("tickets = %q and %q, want two", alpha, bravo)
+	}
+}
+
 func TestJudgeBatch_ACodexJudgeSavesItsResult(t *testing.T) {
 	t.Parallel()
 	r := startBatch(t)

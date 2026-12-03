@@ -33,9 +33,9 @@ const (
 // no source epic. The second is the claimed one.
 var UpgradeFollowUps = []string{"1001", ClaimedFollowUp, "1003", "1004"}
 
-// oldTriageRecord is a version 2 Triage record as the deleted triage package
-// wrote it: done, with one written row and the ready epic it made.
-const oldTriageRecord = `{
+// OldTriageRecordContent is a version 2 Triage record as the deleted triage
+// package wrote it: done, with one written row and the ready epic it made.
+const OldTriageRecordContent = `{
   "version": 2,
   "id": "20260101T090000-a1b2c3",
   "startedAt": "2026-01-01T09:00:00Z",
@@ -94,7 +94,7 @@ func upgradeScenario() spec.Scenario {
 			{ID: "02", Slug: "old-row-two", Opts: servertest.TicketOpts{Title: "Another old ready row", CreatedAt: ago(48 * time.Hour)}},
 		}},
 	}
-	sc.Files = map[string]string{OldTriageRecord: oldTriageRecord, HookFileName: hook}
+	sc.Files = map[string]string{OldTriageRecord: OldTriageRecordContent, HookFileName: hook}
 	// Two stopped Triage sessions and their cost, as the old Triage left them.
 	sc.Sessions = []spec.SessionSpec{
 		{Project: Demo, Key: OldTriageSession, Flow: "triage", Finish: true},

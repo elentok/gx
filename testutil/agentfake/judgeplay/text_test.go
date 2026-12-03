@@ -39,6 +39,9 @@ func TestDecide_PicksTheResultFromTheDirective(t *testing.T) {
 	if len(got.Parts) != 3 || got.Parts[1].Estimate != 30000 || got.Parts[2].BlockedBy[0] != 2 || got.Parts[0].Files[1] != "b.go" {
 		t.Errorf("ready = %+v", got)
 	}
+	if got := decide(t, "ready same=demo:ready-follow-ups/01", false)[0]; got.SameCause != "demo:ready-follow-ups/01" {
+		t.Errorf("same cause = %q", got.SameCause)
+	}
 	if got := decide(t, "ready-question", false)[0]; got.Question == nil || got.Result != wirejudges.ResultReadyQuestion {
 		t.Errorf("question = %+v", got)
 	}
