@@ -674,6 +674,64 @@ func TestExecute_TicketsAdd_OpenImplementChildNeedsEstimate(t *testing.T) {
 	}
 }
 
+func TestExecute_TicketsAdd_ChildEstimateWarning(t *testing.T) {
+	repo, project := cmdtest.SetupShowProject(t)
+	add := func(t *testing.T, args ...string) (stdout, stderr string) {
+		t.Helper()
+		var out, errOut bytes.Buffer
+		d := testDeps(t, &out, &errOut, func() (string, error) { return repo, nil })
+		if err := execute(t, append([]string{"tickets", "add", "--slug", "x"}, args...), d); err != nil {
+			t.Fatalf("add %v: %v", args, err)
+		}
+		return out.String(), errOut.String()
+	}
+	// 01 has an estimate, 02 has none, 03 is not an implement ticket.
+	add(t, "mine:inbox", "--expected-context-window", "45000", "--body", "# Parent\n")
+	add(t, "mine:inbox", "--body", "# No estimate\n")
+	add(t, "mine:inbox", "--type", "research", "--expected-context-window", "45000", "--body", "# Research\n")
+
+	// Not parallel: the cases share one epic. Titles differ so none is a retry.
+	cases := []struct {
+		name     string
+		args     []string
+		warnings int
+	}{
+		{"lower", []string{"mine:inbox/01", "--expected-context-window", "30000", "--body", "# Lower\n"}, 1},
+		{"equal", []string{"mine:inbox/01", "--expected-context-window", "45000", "--body", "# Equal\n"}, 0},
+		{"higher", []string{"mine:inbox/01", "--expected-context-window", "50000", "--body", "# Higher\n"}, 0},
+		{"parent without estimate", []string{"mine:inbox/02", "--expected-context-window", "30000", "--body", "# Bare\n"}, 0},
+		{"non-implement parent", []string{"mine:inbox/03", "--expected-context-window", "30000", "--body", "# Fix\n"}, 0},
+		{"non-implement child", []string{"mine:inbox/01", "--type", "research", "--expected-context-window", "30000", "--body", "# Study\n"}, 0},
+		{"draft body", []string{"mine:inbox/01", "--expected-context-window", "30000", "--body", "---\nstatus: draft\n---\n\n# Draft\n"}, 0},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			stdout, stderr := add(t, c.args...)
+			if got := strings.Count(stderr, "warning:"); got != c.warnings {
+				t.Fatalf("stderr = %q, want %d warnings", stderr, c.warnings)
+			}
+			if strings.Contains(stdout, "warning:") {
+				t.Errorf("stdout = %q, want no warning", stdout)
+			}
+			if c.warnings == 0 {
+				return
+			}
+			for _, want := range []string{"mine:inbox/01a", "mine:inbox/01's", "30000", "45000", "gx tickets set mine:inbox/01a --expected-context-window <tokens>"} {
+				if !strings.Contains(stderr, want) {
+					t.Errorf("stderr = %q, want %q", stderr, want)
+				}
+			}
+			matches, _ := filepath.Glob(filepath.Join(project, "inbox", "issues", "01a-*.md"))
+			if len(matches) != 1 {
+				t.Fatalf("child files = %v, want one", matches)
+			}
+			if raw, _ := os.ReadFile(matches[0]); !strings.Contains(string(raw), "status: open") {
+				t.Errorf("ticket file = %q, want it written open", raw)
+			}
+		})
+	}
+}
+
 func TestExecute_TicketsAdd_RefusesRetriedChild(t *testing.T) {
 	repo, project := cmdtest.SetupShowProject(t)
 	add := func(title string) error {

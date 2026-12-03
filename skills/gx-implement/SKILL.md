@@ -195,6 +195,12 @@ When either trigger fires:
    chain is uncapped — each fork narrows what's left, so it's self-limiting. Move any not-yet-finished acceptance criteria off the original ticket onto the new
    one(s). Do this **autonomously** — no pause for user approval; this exists to keep the outer loop
    unattended.
+
+   **Size the child from what you measured.** Start at your own `expected_context_window`. Raise it
+   by what you measured: take **work** from your last `gx agent context-window` check, count again
+   the exploration and design reading the child must redo in its fresh context, then add its edits,
+   tests and checks. Go below your estimate only when the remaining work is clearly smaller, and
+   say why in one line in the child's body. gx warns on a lower estimate and still opens the ticket.
 4. **Close the original**, with `gx tickets set <addr> --iteration-status finished` and a body note
    of the **work** count from the last budget check (e.g. `Tokens used: ~40K`) — so it can be
    matched against the ticket's `expected_context_window` later. (`actual_context_window` itself is

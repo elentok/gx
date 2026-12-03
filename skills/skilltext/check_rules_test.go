@@ -244,6 +244,12 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"`--expected-context-window <tokens> --body -`",
 			"## When the fork guard rejects `gx check`",
 		}},
+		{"implement fork sizing", "gx-implement/SKILL.md", []string{
+			"**Size the child from what you measured.**",
+			"Start at your own `expected_context_window`",
+			"**work** from your last `gx agent context-window` check",
+			"say why in one line in the child's body",
+		}},
 		{"tracker fork steps", "gx-tracker-forking.md", []string{
 			"`gx tickets set <addr> --status open --expected-context-window <tokens>`",
 			"`--expected-context-window <tokens> --body -`",

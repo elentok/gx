@@ -18,7 +18,9 @@ to mix a plumbing/infra concern with a feature-on-top concern. `parent` is the w
    onto it — don't leave a criterion sitting on a ticket that's about to close. Then promote it with
    `gx tickets set <addr> --status open --expected-context-window <tokens>`. (Or write the body and
    open it in step 1's `add` call, with `--expected-context-window <tokens> --body -`.) gx refuses to
-   open an implement ticket that has a parent and no estimate.
+   open an implement ticket that has a parent and no estimate. It warns when the estimate is below
+   an implement parent's: size it by step 3 of gx-implement's
+   [fork rule](gx-implement/SKILL.md#forking-when-the-ticket-outgrows-budget).
 3. The original is finished by reporting `--iteration-status finished`, with `--commitless true` if
    it makes zero commits of its own. gx then writes it `done`.
 

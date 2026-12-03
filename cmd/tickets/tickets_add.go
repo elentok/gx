@@ -83,6 +83,9 @@ func runTicketsAddBody(d Deps, epicPath, parent, slug, body string, flags addFro
 			fmt.Fprintf(stderr, "warning: body says id %q; the allocated id wins: %s\n", fm.ID, got)
 		}
 	}
+	if stderr != nil {
+		warnLowChildEstimate(stderr, path)
+	}
 	return PingAndPrintTicketRef(d.Env, path, jsonOut, w)
 }
 
@@ -353,6 +356,35 @@ func checkChildEstimate(t schema.Ticket) error {
 		return nil
 	}
 	return fmt.Errorf("an implement ticket with a parent cannot open without a context estimate; pass --expected-context-window <tokens>")
+}
+
+// warnLowChildEstimate warns when the just-opened implement ticket at path is
+// estimated below its implement parent. It never fails the command, so a
+// ticket or parent it cannot read is silent. The parent is read without the
+// epic lock: `set --parent` still holds it here.
+func warnLowChildEstimate(w io.Writer, path string) {
+	abs, err := filepath.Abs(path)
+	if err != nil || filepath.Base(filepath.Dir(abs)) != "issues" {
+		return
+	}
+	child, err := schema.ParseTicket(abs)
+	if err != nil || child.Status != schema.StatusOpen || child.Type != schema.TypeImplement || child.Parent == nil {
+		return
+	}
+	epicPath := filepath.Dir(filepath.Dir(abs))
+	for _, t := range tickets.LoadEpic(filepath.Dir(epicPath), filepath.Base(epicPath)).Tickets {
+		if t.Identifier != string(*child.Parent) {
+			continue
+		}
+		parent, err := schema.ParseTicket(t.Path)
+		if err != nil || parent.Type != schema.TypeImplement || child.ExpectedContextWindow >= parent.ExpectedContextWindow {
+			return
+		}
+		label := ticketref.TicketLabel(abs)
+		fmt.Fprintf(w, "warning: %s: expected_context_window %d is below its parent %s's %d; raise it with `gx tickets set %s --expected-context-window <tokens>`\n",
+			label, child.ExpectedContextWindow, ticketref.TicketLabel(t.Path), parent.ExpectedContextWindow, label)
+		return
+	}
 }
 
 // liveSiblingWithTitle returns the address of a ticket under parent in epic
