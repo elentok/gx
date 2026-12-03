@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/ralphloop/agent"
+	"github.com/elentok/gx/server/wire/claudelogin"
 	"github.com/elentok/gx/tickets/schema"
 )
 
@@ -102,9 +103,11 @@ type SessionInfo struct {
 	// session with a Flow and a builder session are never marked.
 	ShowDiffDir bool `json:"show_diff_dir,omitempty"`
 	// WaitingLabel is the Queue row's check-lock label (see checkWaitingLabel).
-	WaitingLabel    string        `json:"waiting_label,omitempty"`
-	Status          SessionStatus `json:"status"`
-	StatusChangedAt time.Time     `json:"status_changed_at"`
+	WaitingLabel string `json:"waiting_label,omitempty"`
+	// LoginHold is set on a Queue row that waits for the Claude login.
+	LoginHold       claudelogin.LoginHold `json:"login_hold,omitempty"`
+	Status          SessionStatus         `json:"status"`
+	StatusChangedAt time.Time             `json:"status_changed_at"`
 	// RunStartedAt is when the current run began: the last Restore, else the
 	// creation. Unlike StatusChangedAt it ignores Idle/Working flips.
 	RunStartedAt time.Time `json:"run_started_at"`

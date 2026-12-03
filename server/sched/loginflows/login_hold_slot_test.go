@@ -42,7 +42,7 @@ type slots struct {
 	released bool
 }
 
-func startSlotRig(t *testing.T, maxReleased int) slotRig {
+func startSlotRig(t *testing.T, maxReleased int, setup ...func(*server.Config)) slotRig {
 	t.Helper()
 	r := slotRig{fake: claudefake.New(t), codex: make(chan codexTurn, 1), continued: make(chan slots, 1)}
 	// Without the fake on PATH the launch finds the machine's own codex.
@@ -69,6 +69,9 @@ func startSlotRig(t *testing.T, maxReleased int) slotRig {
 			c.MaxAgents = 1
 			c.WaitingSlotGrace = holdGrace
 			c.MaxReleasedAgents = maxReleased
+			for _, s := range setup {
+				s(c)
+			}
 		})
 	rigs.WaitLoginKnown(t, r.f.H)
 	rigs.HangTests(r.fake)

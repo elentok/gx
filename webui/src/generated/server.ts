@@ -12,7 +12,7 @@ import type { MigrationFailure, MigrationProgress } from './migrationstate';
 import type { SessionSubagent } from './subagent';
 import type { TicketWriting } from './ticketwriting';
 import type { StatsDesigns } from './statsdesigns';
-import type { ClaudeLogin } from './claudelogin';
+import type { ClaudeLogin, LoginHold } from './claudelogin';
 
 //////////
 // source: archivedlist.go
@@ -3465,6 +3465,10 @@ export interface SessionInfo {
    * WaitingLabel is the Queue row's check-lock label (see checkWaitingLabel).
    */
   waiting_label?: string;
+  /**
+   * LoginHold is set on a Queue row that waits for the Claude login.
+   */
+  login_hold?: LoginHold;
   status: SessionStatus;
   status_changed_at: string;
   /**
@@ -4386,6 +4390,7 @@ export const VerdictNotQueued = "not queued";
 export const VerdictRateLimited = "rate-limited";
 export const VerdictClaudeLoggedOut = "waiting for Claude login";
 export const VerdictClaudeKeychainLocked = "waiting: the keychain on the gx Mac is locked";
+export const VerdictClaudeLoginError = "Claude login error";
 /**
  * These start every usage-gate verdict, one per harness (the rest is the
  * window and its reset); the web shows its override button on them.
@@ -4399,7 +4404,7 @@ export const VerdictWaitingReleaseCapd = "waiting (slot held, release cap reache
  * Verdicts only the server's queue and slot state can give. The rest are the
  * scheduler's own decision words (blocked, stalled, done, error, claimed, ...).
  */
-export type Verdict = typeof VerdictEligible | typeof VerdictWaitingInQueue | typeof VerdictConcurrencyCap | typeof VerdictNotQueued | typeof VerdictRateLimited | typeof VerdictClaudeLoggedOut | typeof VerdictClaudeKeychainLocked | typeof VerdictUsagePrefixClaude | typeof VerdictUsagePrefixCodex | typeof VerdictWaitingOnAnswer | typeof VerdictWaitingReleased | typeof VerdictWaitingReleaseCapd;
+export type Verdict = typeof VerdictEligible | typeof VerdictWaitingInQueue | typeof VerdictConcurrencyCap | typeof VerdictNotQueued | typeof VerdictRateLimited | typeof VerdictClaudeLoggedOut | typeof VerdictClaudeKeychainLocked | typeof VerdictClaudeLoginError | typeof VerdictUsagePrefixClaude | typeof VerdictUsagePrefixCodex | typeof VerdictWaitingOnAnswer | typeof VerdictWaitingReleased | typeof VerdictWaitingReleaseCapd;
 /**
  * LaunchStep is the step a launching run is in: its label and its 1-based
  * place among Total steps. The zero value means no launch runs.

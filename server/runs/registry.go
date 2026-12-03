@@ -403,8 +403,8 @@ func (r *Registry) WaitStateOf(address string, now time.Time, grace time.Duratio
 // its wait for an answer and its Login hold's. Zero while it works.
 func (t TrackedRun) slotWaitSince() time.Time {
 	since := t.WaitingSince
-	if h := t.LoginHold; h != nil && !h.Working && (since.IsZero() || h.Since.Before(since)) {
-		since = h.Since
+	if t.LoginWaiting() && (since.IsZero() || t.LoginHold.Since.Before(since)) {
+		since = t.LoginHold.Since
 	}
 	return since
 }

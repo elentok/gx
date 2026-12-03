@@ -16,7 +16,7 @@ packages:
       import type { SessionSubagent } from './subagent';
       import type { TicketWriting } from './ticketwriting';
       import type { StatsDesigns } from './statsdesigns';
-      import type { ClaudeLogin } from './claudelogin';
+      import type { ClaudeLogin, LoginHold } from './claudelogin';
     include_files:
       - archivedlist.go
       - backlog.go
@@ -52,6 +52,7 @@ packages:
       migrationstate.MigrationFailure: "MigrationFailure"
       migrationstate.MigrationProgress: "MigrationProgress"
       claudelogin.ClaudeLogin: "ClaudeLogin"
+      claudelogin.LoginHold: "LoginHold"
       agent.ContextLevel: '"green" | "yellow" | "orange" | "red"'
       agent.Tier: '"light" | "worker" | "strongest"'
     enum_style: "union"

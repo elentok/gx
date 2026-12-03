@@ -19,6 +19,7 @@ import (
 	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/settings"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/claudelogin"
 	"github.com/elentok/gx/tickets"
 )
 
@@ -137,6 +138,35 @@ func (x *Explainer) ClaimHold(project string, t tickets.Ticket, rh harnesschoice
 		}
 	}
 	return Hold{}, false
+}
+
+// LoginHold is why the run at address waits for the Claude login, or "" when it
+// does not. It follows the login as it stands now, not the error the run stored.
+func (x *Explainer) LoginHold(address string) claudelogin.LoginHold {
+	t, ok := x.Registry.Tracked(address)
+	if !ok || !t.LoginWaiting() || x.ClaudeLogin == nil {
+		return ""
+	}
+	switch x.ClaudeLogin.Snapshot().State {
+	case claudeauth.StateLoggedOut:
+		return claudelogin.LoginHoldLoggedOut
+	case claudeauth.StateLocked:
+		return claudelogin.LoginHoldKeychainLocked
+	}
+	return claudelogin.LoginHoldError
+}
+
+// LoginLine is the verdict line of LoginHold.
+func (x *Explainer) LoginLine(address string) (string, bool) {
+	switch x.LoginHold(address) {
+	case claudelogin.LoginHoldLoggedOut:
+		return wire.VerdictClaudeLoggedOut, true
+	case claudelogin.LoginHoldKeychainLocked:
+		return wire.VerdictClaudeKeychainLocked, true
+	case claudelogin.LoginHoldError:
+		return wire.VerdictClaudeLoginError, true
+	}
+	return "", false
 }
 
 // CheckWaitingLabel is the status label of a claimed ticket whose `gx check

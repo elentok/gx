@@ -2,6 +2,7 @@ package server
 
 import (
 	"github.com/elentok/gx/server/sched"
+	"github.com/elentok/gx/server/wire/claudelogin"
 )
 
 func newExplainer(s *Server) *sched.Explainer {
@@ -16,4 +17,9 @@ func newExplainer(s *Server) *sched.Explainer {
 // CheckWaitingLabel is queue.Host's.
 func (h queueHost) CheckWaitingLabel(address string) string {
 	return h.explain.CheckWaitingLabel(address)
+}
+
+// LoginHold is queue.Host's.
+func (h queueHost) LoginHold(address string) claudelogin.LoginHold {
+	return h.explain.LoginHold(address)
 }

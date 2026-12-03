@@ -14,6 +14,7 @@ const (
 	VerdictRateLimited          = "rate-limited"
 	VerdictClaudeLoggedOut      = "waiting for Claude login"
 	VerdictClaudeKeychainLocked = "waiting: the keychain on the gx Mac is locked"
+	VerdictClaudeLoginError     = "Claude login error"
 
 	// These start every usage-gate verdict, one per harness (the rest is the
 	// window and its reset); the web shows its override button on them.

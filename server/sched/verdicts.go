@@ -24,6 +24,10 @@ func (x *Explainer) verdictOf(e tickets.Epic, t tickets.Ticket, addr tickets.Add
 	if t, ok := x.Registry.Tracked(addr.String()); ok && t.RateLimited {
 		return wire.Explanation{Address: addr.String(), Verdict: RateLimitVerdict(t.RateLimitReset)}
 	}
+	// A Login hold says nothing of the slot, so it comes before the waiting verdict.
+	if line, held := x.LoginLine(addr.String()); held {
+		return wire.Explanation{Address: addr.String(), Verdict: line}
+	}
 	// A live agent waiting for its answer outranks the stored status.
 	if v, ok := x.waitingVerdict(addr); ok {
 		return wire.Explanation{Address: addr.String(), Verdict: v}

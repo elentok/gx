@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/claudelogin"
 	"github.com/elentok/gx/tickets/schema"
 )
 
@@ -28,6 +29,10 @@ func (w *Writer) Nudge(req wire.QueueRequest) (wire.QueueResult, error) {
 		address := ref.Addr.String()
 		if res, refused := h.BudgetRefusal(); refused {
 			return res, nil
+		}
+		// Before the live check: a hold to start an agent has none yet.
+		if line, waiting := h.LoginLine(address); waiting {
+			return queue.Refusal(claudelogin.ReasonClaudeLoginWait, line), nil
 		}
 		it, live := h.LiveIteration(address)
 		if !live {

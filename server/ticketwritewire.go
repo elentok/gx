@@ -91,4 +91,8 @@ func (h ticketWriteHost) LiveIteration(address string) (ticketwrite.LiveIter, bo
 	return h.s.scheduler.LiveIteration(address)
 }
 
+func (h ticketWriteHost) LoginLine(address string) (string, bool) {
+	return h.s.explain.LoginLine(address)
+}
+
 func (h ticketWriteHost) ResettleWaiting(t runs.TrackedRun) error { return resettleWaiting(h.s, t) }

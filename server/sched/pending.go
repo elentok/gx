@@ -2,7 +2,10 @@ package sched
 
 import (
 	"path/filepath"
+	"slices"
+	"strings"
 
+	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
 )
@@ -63,6 +66,23 @@ func (x *Explainer) Pending() []wire.PendingRow {
 	for _, t := range x.Registry.RateLimitedRuns() {
 		if !covered[t.Address] {
 			rows = append(rows, wire.PendingRow{Address: t.Address, Agent: t.Agent, Verdict: RateLimitVerdict(t.RateLimitReset)})
+		}
+	}
+	return append(rows, x.loginRows(covered)...)
+}
+
+// loginRows are the rows of the runs in a Login hold that have none yet. A rate
+// limit wins, as in verdictOf.
+func (x *Explainer) loginRows(covered map[string]bool) (rows []wire.PendingRow) {
+	held := x.Registry.List()
+	// List is in map order.
+	slices.SortFunc(held, func(a, b runs.TrackedRun) int { return strings.Compare(a.Address, b.Address) })
+	for _, t := range held {
+		if covered[t.Address] || t.RateLimited {
+			continue
+		}
+		if line, waiting := x.LoginLine(t.Address); waiting {
+			rows = append(rows, wire.PendingRow{Address: t.Address, Agent: t.Agent, Verdict: line})
 		}
 	}
 	return rows

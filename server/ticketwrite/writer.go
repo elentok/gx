@@ -77,6 +77,8 @@ type LaunchHost interface {
 type LiveHost interface {
 	// LiveIteration resolves a ticket's live iteration.
 	LiveIteration(address string) (LiveIter, bool)
+	// LoginLine is the line of a run that waits for the Claude login.
+	LoginLine(address string) (line string, waiting bool)
 	// ResettleWaiting ends a run's wait for an answer and settles it.
 	ResettleWaiting(t runs.TrackedRun) error
 }

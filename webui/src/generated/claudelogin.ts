@@ -16,6 +16,22 @@ export const ReasonClaudeKeychainLocked = "claude-keychain-locked";
  * Refusal reasons of a new Claude session while the login blocks.
  */
 export type ReasonClaude = typeof ReasonClaudeLoggedOut | typeof ReasonClaudeKeychainLocked;
+/**
+ * ReasonClaudeLoginWait refuses a nudge of an agent in a Login hold.
+ */
+export const ReasonClaudeLoginWait = "claude-login-wait";
+/**
+ * LoginHold is why a held Queue agent waits for the Claude login, as the login
+ * stands now.
+ */
+export const LoginHoldLoggedOut = "logged-out";
+export const LoginHoldKeychainLocked = "keychain-locked";
+/**
+ * LoginHoldError is every other state: unclear, or gx retrying after a
+ * successful test.
+ */
+export const LoginHoldError = "login-error";
+export type LoginHold = typeof LoginHoldLoggedOut | typeof LoginHoldKeychainLocked | typeof LoginHoldError;
 export const ReasonSignInChecking = "sign-in-checking";
 export const ReasonSignInNone = "no-sign-in";
 /**

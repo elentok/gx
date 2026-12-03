@@ -88,6 +88,10 @@ func (q *Queue) queueAgentRow(t runs.TrackedRun) (wire.SessionInfo, bool) {
 		Model:           t.Model,
 		Effort:          t.Effort,
 	}
+	// A rate limit wins, as in the ticket's verdict.
+	if !t.RateLimited {
+		info.LoginHold = q.host.LoginHold(t.Address)
+	}
 	if q.diffDirs != nil {
 		info.ShowDiffDir = q.diffDirs.Qualifies(addr.Project, t.Cwd)
 	}

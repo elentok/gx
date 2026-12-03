@@ -28,6 +28,12 @@ func (r *Registry) MarkLoginHold(address string, hold *claudeauth.LoginHold) boo
 	return true
 }
 
+// LoginWaiting reports a run in a Login hold that is waiting. While the hold is
+// Working the agent runs its "continue" turn and waits for nothing.
+func (t TrackedRun) LoginWaiting() bool {
+	return t.LoginHold != nil && !t.LoginHold.Working
+}
+
 func sameHold(a, b *claudeauth.LoginHold) bool {
 	if a == nil || b == nil {
 		return a == b

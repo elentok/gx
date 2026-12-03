@@ -21,6 +21,7 @@ import (
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/claudelogin"
 	"github.com/elentok/gx/server/wire/reqorigin"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/readyepic"
@@ -59,6 +60,8 @@ type Host interface {
 	RunnerForRun(run runs.Run) agentrunner.Runner
 	Runs() []runs.Run
 	CheckWaitingLabel(address string) string
+	// LoginHold is why the run waits for the Claude login, or "".
+	LoginHold(address string) claudelogin.LoginHold
 	// ContextTokens is the cached context count of the agent's conversation,
 	// zero while there is no reading.
 	ContextTokens(harness, dir, conversationID, state string) int

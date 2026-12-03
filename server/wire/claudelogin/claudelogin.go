@@ -12,6 +12,21 @@ const (
 	ReasonClaudeKeychainLocked = "claude-keychain-locked"
 )
 
+// ReasonClaudeLoginWait refuses a nudge of an agent in a Login hold.
+const ReasonClaudeLoginWait = "claude-login-wait"
+
+// LoginHold is why a held Queue agent waits for the Claude login, as the login
+// stands now.
+type LoginHold string
+
+const (
+	LoginHoldLoggedOut      LoginHold = "logged-out"
+	LoginHoldKeychainLocked LoginHold = "keychain-locked"
+	// LoginHoldError is every other state: unclear, or gx retrying after a
+	// successful test.
+	LoginHoldError LoginHold = "login-error"
+)
+
 // Refusal reasons of the web sign-in routes, beside ReasonClaudeKeychainLocked.
 const (
 	ReasonSignInChecking = "sign-in-checking"
