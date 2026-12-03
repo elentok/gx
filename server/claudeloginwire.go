@@ -7,6 +7,7 @@ import (
 	"github.com/elentok/gx/ralphloop/notify"
 	"github.com/elentok/gx/server/broker"
 	"github.com/elentok/gx/server/claudelogin"
+	"github.com/elentok/gx/server/rest"
 	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/sched"
 	sessprompt "github.com/elentok/gx/server/sessions/prompt"
@@ -21,11 +22,12 @@ type loginNotifier struct{ s *Server }
 func (n loginNotifier) Notice(notice notify.ServerNotice) { n.s.chat.Notice(notice) }
 func (n loginNotifier) WebURL() string                    { return n.s.WebURL() }
 
-func newClaudeLogin(cfg Config, events *broker.Broker, guards *runs.Guards, log *slog.Logger, ticketsWaiting func() bool, notifier claudelogin.Notifier) *claudelogin.Login {
+func newClaudeLogin(cfg Config, events *broker.Broker, guards *runs.Guards, log *slog.Logger, ticketsWaiting func() bool, notifier claudelogin.Notifier, rests *rest.Runner) *claudelogin.Login {
 	changed := func() { events.Publish(loginwire.EventClaudeLoginChanged, "") }
 	login := claudelogin.New(claudelogin.Deps{
 		Env: cfg.Env, LookPath: cfg.LookPath, StateDir: cfg.StateDir, Log: log, Options: cfg.ClaudeLogin,
 		Changed: changed, TicketsWaiting: ticketsWaiting, Notifier: notifier,
+		Quiet: rests.Quiet, OnQuietEnd: rests.OnQuietEnd,
 	})
 	login.OnSignInChange(changed)
 	// The claim pass lifts or sets the hold and publishes the verdicts.

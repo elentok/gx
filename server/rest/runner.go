@@ -31,6 +31,7 @@ type Runner struct {
 	started                bool
 	closed                 bool
 	breakMessage, breakSub string
+	onQuietEnd             func()
 }
 
 // Open loads the persisted state from stateDir. cfg is read on every call, so
@@ -100,6 +101,14 @@ func (r *Runner) stepLocked() Result {
 // recomputed view as View and Status, so it never lags the stored state.
 func (r *Runner) Quiet() bool { return r.View().Quiet() }
 
+// OnQuietEnd sets the func run after the stored view stops being quiet. A
+// broker subscription would not do: it can drop a slow subscriber.
+func (r *Runner) OnQuietEnd(fn func()) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.onQuietEnd = fn
+}
+
 // Active counts one active minute.
 func (r *Runner) Active() (Result, error) { return r.apply(Event{Kind: EventActive}) }
 
@@ -116,13 +125,26 @@ func (r *Runner) SettingsChanged() (Result, error) { return r.apply(Event{Kind: 
 func (r *Runner) Tick() (Result, error) { return r.apply(Event{Kind: EventTick}) }
 
 func (r *Runner) apply(ev Event) (Result, error) {
+	res, quietEnded, err := r.step(ev)
+	// Outside mu: the hook calls Quiet.
+	if quietEnded != nil {
+		quietEnded()
+	}
+	return res, err
+}
+
+// step stores what ev leads to. quietEnded is the hook to run, nil when none is
+// due.
+func (r *Runner) step(ev Event) (res Result, quietEnded func(), err error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	res := Step(r.input(ev))
+	res = Step(r.input(ev))
 	stateChanged := !reflect.DeepEqual(r.state, res.State)
 	changed := stateChanged || !sameView(r.view, res.View)
+	if r.view.Quiet() && !res.View.Quiet() {
+		quietEnded = r.onQuietEnd
+	}
 	r.state, r.view = res.State, res.View
-	var err error
 	if stateChanged {
 		err = r.save()
 	}
@@ -131,7 +153,7 @@ func (r *Runner) apply(ev Event) (Result, error) {
 	if changed {
 		r.events.Publish(wire.EventRestChanged, "")
 	}
-	return res, err
+	return res, quietEnded, err
 }
 
 // sameView compares what clients see, ignoring the time the view was made for.

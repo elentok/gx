@@ -174,6 +174,60 @@ func TestRunner_LoadsOldFormatFile(t *testing.T) {
 	}
 }
 
+// Seam: the quiet-end hook fires once when a period ends or the feature goes
+// off during one, and not at a start outside a period.
+func TestRunner_QuietEndHookFiresOncePerEnd(t *testing.T) {
+	t.Parallel()
+	now, cfg := start(), breakCfg()
+	r, err := rest.Open(t.TempDir(), broker.New(0), func() config.MentalHealthConfig { return cfg }, func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(r.Close)
+	fired := 0
+	r.OnQuietEnd(func() {
+		if r.Quiet() { // it may call back into the runner
+			t.Error("Quiet() = true inside the hook")
+		}
+		fired++
+	})
+	step := func(what string, do func() (rest.Result, error), want int) {
+		t.Helper()
+		if _, err := do(); err != nil {
+			t.Fatal(err)
+		}
+		if fired != want {
+			t.Fatalf("%s: fired %d times, want %d", what, fired, want)
+		}
+	}
+	startBreak := func() {
+		t.Helper()
+		for range cfg.Break.WorkMinutes {
+			if _, err := r.Active(); err != nil {
+				t.Fatal(err)
+			}
+			now = now.Add(time.Minute)
+		}
+		if !r.Quiet() {
+			t.Fatal("no Break started")
+		}
+	}
+
+	if err := r.Start(); err != nil {
+		t.Fatal(err)
+	}
+	step("a start outside a period", r.Tick, 0)
+
+	startBreak()
+	now = now.Add(time.Duration(cfg.Break.BreakMinutes) * time.Minute)
+	step("the period's end", r.Tick, 1)
+	step("a later tick", r.Tick, 1)
+
+	startBreak()
+	cfg.Enabled = false
+	step("the feature going off", r.SettingsChanged, 2)
+}
+
 // Seam: each state change publishes one event, and a no-change call none.
 func TestRunner_PublishesOneEventPerChange(t *testing.T) {
 	t.Parallel()

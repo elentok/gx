@@ -25,11 +25,22 @@ type sentNotice struct {
 type notices struct {
 	notifier Notifier
 	now      func() time.Time
-	// save writes the state file, which holds sent.
+	// quiet reports a rest period, during which nothing is sent.
+	quiet func() bool
+	// save writes the state file, which holds sent and held.
 	save func()
+	// state is the login's current state.
+	state func() State
+
+	// sending serialises the sends: they come from a state change and from a
+	// rest's end.
+	sending sync.Mutex
 
 	mu   sync.Mutex
 	sent *sentNotice // nil when no blocking notice is out
+	// held says a rest kept a notice back. It does not say which: the state at
+	// the rest's end decides.
+	held bool
 }
 
 const settingsPage = "/settings/claude"
@@ -49,50 +60,83 @@ var (
 	}
 )
 
-// onChange is an OnChange func, so its calls never overlap. An unclear state
-// sends nothing and keeps the episode.
+// onChange is an OnChange func.
 func (n *notices) onChange(_, next Status) {
-	sent := n.last()
-	switch next.State {
-	case StateLoggedOut, StateLocked:
-		if sent != nil && sent.Cause == next.State {
-			return
-		}
-		notice := loggedOutNotice
-		if next.State == StateLocked {
-			notice = lockedNotice
-		}
-		n.send(notice, &sentNotice{Cause: next.State, At: n.now()})
-	case StateLoggedIn:
-		if sent != nil {
-			n.send(restoredNotice, nil)
-		}
-	case StateNotApplicable:
-		if sent != nil {
-			n.record(nil)
-		}
+	n.sending.Lock()
+	defer n.sending.Unlock()
+	n.update(next.State)
+}
+
+// sendHeld sends what a rest kept back, if its cause still holds. The state is
+// read under sending, so it is never older than the last change acted on.
+func (n *notices) sendHeld() {
+	n.sending.Lock()
+	defer n.sending.Unlock()
+	if _, held := n.saved(); held && n.notifier != nil {
+		n.update(n.state())
 	}
 }
 
-func (n *notices) last() *sentNotice {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	return n.sent
+// update sends what state calls for. An unclear state sends nothing and keeps
+// the episode. The caller holds sending.
+func (n *notices) update(state State) {
+	sent, held := n.saved()
+	switch state {
+	case StateLoggedOut, StateLocked:
+		if sent == nil || sent.Cause != state {
+			notice := loggedOutNotice
+			if state == StateLocked {
+				notice = lockedNotice
+			}
+			n.send(notice, &sentNotice{Cause: state, At: n.now()})
+			return
+		}
+	case StateLoggedIn:
+		if sent != nil {
+			n.send(restoredNotice, nil)
+			return
+		}
+	case StateNotApplicable:
+		if sent != nil || held {
+			n.record(nil, false)
+		}
+		return
+	default:
+		return
+	}
+	// Nothing is due, so what was held no longer holds.
+	if held {
+		n.record(sent, false)
+	}
 }
 
-// send sends notice and saves what is now sent.
+// saved is what the state file keeps.
+func (n *notices) saved() (sent *sentNotice, held bool) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.sent, n.held
+}
+
+// send is the one way a notice leaves: it sends notice and saves sent as what is
+// now out, or, during a rest, only saves that a notice is held. The caller holds
+// sending.
 func (n *notices) send(notice notify.ServerNotice, sent *sentNotice) {
+	if n.quiet() {
+		before, _ := n.saved()
+		n.record(before, true)
+		return
+	}
 	notice.Target = notify.Target{Page: settingsPage}
 	if base := n.notifier.WebURL(); base != "" {
 		notice.Link = base + "/#" + settingsPage
 	}
 	n.notifier.Notice(notice)
-	n.record(sent)
+	n.record(sent, false)
 }
 
-func (n *notices) record(sent *sentNotice) {
+func (n *notices) record(sent *sentNotice, held bool) {
 	n.mu.Lock()
-	n.sent = sent
+	n.sent, n.held = sent, held
 	n.mu.Unlock()
 	n.save()
 }
