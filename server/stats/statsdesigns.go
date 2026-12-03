@@ -2,7 +2,6 @@ package stats
 
 import (
 	"cmp"
-	"reflect"
 	"regexp"
 	"slices"
 
@@ -67,7 +66,7 @@ func rowMedians(rows []statsdesigns.StatsDesignRow) (statsdesigns.StatsDesignVal
 		values = append(values, r.Values)
 		writers = append(writers, r.Writers...)
 	}
-	return medians(values), medians(writers)
+	return medianValues(values), medianWriter(writers)
 }
 
 // finishedDesign: a map at Branch or Done that has saved numbers, or one with no
@@ -248,42 +247,74 @@ func deviates(body string) bool {
 	return text != "" && !noDeviationRe.MatchString(text)
 }
 
-// medians is, field by field, the median of the items that have the field. T is
-// a struct of *float64 fields and of structs like it; other fields stay zero.
-func medians[T any](items []T) T {
-	var out T
-	values := make([]reflect.Value, len(items))
-	for i := range items {
-		values[i] = reflect.ValueOf(items[i])
+// median is over the rows that have the value, and absent when none has it.
+func median[T any](rows []T, value func(T) *float64) *float64 {
+	var have []float64
+	for _, r := range rows {
+		if p := value(r); p != nil {
+			have = append(have, *p)
+		}
 	}
-	setMedians(reflect.ValueOf(&out).Elem(), values)
-	return out
+	if len(have) == 0 {
+		return nil
+	}
+	slices.Sort(have)
+	return number((have[(len(have)-1)/2] + have[len(have)/2]) / 2)
 }
 
-func setMedians(out reflect.Value, items []reflect.Value) {
-	for f := range out.NumField() {
-		field := out.Field(f)
-		fields := make([]reflect.Value, len(items))
-		for i, item := range items {
-			fields[i] = item.Field(f)
-		}
-		if field.Kind() == reflect.Struct {
-			setMedians(field, fields)
-			continue
-		}
-		if field.Type() != reflect.TypeFor[*float64]() {
-			continue
-		}
-		var have []float64
-		for _, v := range fields {
-			if p := v.Interface().(*float64); p != nil {
-				have = append(have, *p)
-			}
-		}
-		if len(have) == 0 {
-			continue
-		}
-		slices.Sort(have)
-		field.Set(reflect.ValueOf(number((have[(len(have)-1)/2] + have[len(have)/2]) / 2)))
+func medianValues(rows []statsdesigns.StatsDesignValues) statsdesigns.StatsDesignValues {
+	type values = statsdesigns.StatsDesignValues
+	of := func(value func(values) *float64) *float64 { return median(rows, value) }
+	return values{
+		PublishedTickets: of(func(v values) *float64 { return v.PublishedTickets }),
+		SecondsPerTicket: of(func(v values) *float64 { return v.SecondsPerTicket }),
+		CostPerTicket:    of(func(v values) *float64 { return v.CostPerTicket }),
+
+		Spec:          medianStep(rows, func(v values) statsdesigns.StatsDesignStep { return v.Spec }),
+		ClaimCheck:    medianStep(rows, func(v values) statsdesigns.StatsDesignStep { return v.ClaimCheck }),
+		Review:        medianStep(rows, func(v values) statsdesigns.StatsDesignStep { return v.Review }),
+		TicketWriting: medianStep(rows, func(v values) statsdesigns.StatsDesignStep { return v.TicketWriting }),
+
+		Faults: statsdesigns.StatsDesignFaults{
+			FailedWriters:    of(func(v values) *float64 { return v.Faults.FailedWriters }),
+			RestartedWriters: of(func(v values) *float64 { return v.Faults.RestartedWriters }),
+			RefusedHandIns:   of(func(v values) *float64 { return v.Faults.RefusedHandIns }),
+			SpecRedrafts:     of(func(v values) *float64 { return v.Faults.SpecRedrafts }),
+			ReviewFindings:   of(func(v values) *float64 { return v.Faults.ReviewFindings }),
+			ScopeFindings:    of(func(v values) *float64 { return v.Faults.ScopeFindings }),
+			WrongClaims:      of(func(v values) *float64 { return v.Faults.WrongClaims }),
+		},
+		Quality: statsdesigns.StatsDesignQuality{
+			PausedShare:        of(func(v values) *float64 { return v.Quality.PausedShare }),
+			DeviationShare:     of(func(v values) *float64 { return v.Quality.DeviationShare }),
+			OverrunShare:       of(func(v values) *float64 { return v.Quality.OverrunShare }),
+			FixesPerTicket:     of(func(v values) *float64 { return v.Quality.FixesPerTicket }),
+			BuildCostPerTicket: of(func(v values) *float64 { return v.Quality.BuildCostPerTicket }),
+		},
+	}
+}
+
+func medianStep(rows []statsdesigns.StatsDesignValues, step func(statsdesigns.StatsDesignValues) statsdesigns.StatsDesignStep) statsdesigns.StatsDesignStep {
+	of := func(value func(statsdesigns.StatsDesignStep) *float64) *float64 {
+		return median(rows, func(v statsdesigns.StatsDesignValues) *float64 { return value(step(v)) })
+	}
+	return statsdesigns.StatsDesignStep{
+		Seconds: of(func(s statsdesigns.StatsDesignStep) *float64 { return s.Seconds }),
+		Cost:    of(func(s statsdesigns.StatsDesignStep) *float64 { return s.Cost }),
+		Tokens:  of(func(s statsdesigns.StatsDesignStep) *float64 { return s.Tokens }),
+	}
+}
+
+// medianWriter leaves Writer zero: a median is no one writer's number.
+func medianWriter(rows []statsdesigns.StatsDesignWriter) statsdesigns.StatsDesignWriter {
+	type writer = statsdesigns.StatsDesignWriter
+	of := func(value func(writer) *float64) *float64 { return median(rows, value) }
+	return writer{
+		Writer:      0,
+		Tickets:     of(func(w writer) *float64 { return w.Tickets }),
+		Seconds:     of(func(w writer) *float64 { return w.Seconds }),
+		Cost:        of(func(w writer) *float64 { return w.Cost }),
+		PeakContext: of(func(w writer) *float64 { return w.PeakContext }),
+		ToolCalls:   of(func(w writer) *float64 { return w.ToolCalls }),
 	}
 }
