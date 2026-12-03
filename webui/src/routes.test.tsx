@@ -135,7 +135,11 @@ test.each([
   ["/files/tmp/a.md", "a.md · File · gx"],
   ["/nonsense/here", "Epics · gx"],
 ])("%s sets the tab title %s", async (path, expected) => {
-  renderAt(path, okFor, undefined, undefined, { stats: pending, fileResolve: pending })
+  renderAt(path, okFor, undefined, undefined, {
+    stats: pending,
+    statsPins: pending,
+    fileResolve: pending,
+  })
   await waitFor(() => expect(title()).toBe(expected))
 })
 

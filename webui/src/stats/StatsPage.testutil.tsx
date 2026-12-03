@@ -5,6 +5,7 @@ import type { EpicList } from "../generated/server"
 import { appRoutes } from "../routes"
 import { renderThemed } from "../ui/render"
 import type { FetchStats, Stats } from "./stats"
+import type { FetchStatsPins, PostStatsPin } from "./statsPins"
 
 export const state: ConnectionState = {
   snapshot: undefined as unknown as ConnectionState["snapshot"],
@@ -127,14 +128,23 @@ const epicList = async (): Promise<EpicList> => ({
   follow_ups: [],
 })
 
+export const pinsOf =
+  (...ids: string[]): FetchStatsPins =>
+  async () => ({ ids })
+
 export function renderStats(
   fetchStats: FetchStats,
   path = "/stats",
   conn: Connection = eventConn().conn,
+  {
+    statsPins = pinsOf(),
+    postStatsPin = async () => {},
+  }: { statsPins?: FetchStatsPins; postStatsPin?: PostStatsPin } = {},
 ) {
-  const router = createMemoryRouter(appRoutes({ stats: fetchStats, epicList }), {
-    initialEntries: [path],
-  })
+  const router = createMemoryRouter(
+    appRoutes({ stats: fetchStats, epicList, statsPins, postStatsPin }),
+    { initialEntries: [path] },
+  )
   renderThemed(
     <ConnectionContext.Provider value={conn}>
       <RouterProvider router={router} />

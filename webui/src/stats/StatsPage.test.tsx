@@ -2,12 +2,15 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import { afterEach, expect, test, vi } from "vitest"
 import type { StatsFriction } from "../generated/server"
 import type { FetchStats, Stats } from "./stats"
-import { eventConn, renderStats, statsOf } from "./StatsPage.testutil"
+import { eventConn, pinsOf, renderStats, statsOf } from "./StatsPage.testutil"
+import type { FetchStatsPins, PostStatsPin } from "./statsPins"
 
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
 })
+
+const never = () => new Promise<never>(() => {})
 
 const cardText = async (title: string) => {
   return (await cardEl(title)).textContent ?? ""
@@ -699,7 +702,7 @@ test("repaints from the page cache before the fetch lands", async () => {
   renderStats(async () => statsOf())
   await screen.findByText("Tickets merged")
   cleanup()
-  renderStats(() => new Promise<Stats>(() => {}))
+  renderStats(() => new Promise<Stats>(() => {}), "/stats", undefined, { statsPins: never })
   expect(screen.queryByRole("status", { name: "Loading stats" })).toBeNull()
   expect(screen.getByText("Tickets merged")).toBeTruthy()
 })
@@ -1051,4 +1054,207 @@ test.each([
     // The last data day, not a coming one.
     expect(card.querySelector("[data-today]")!.textContent).toBe("23")
   }
+})
+
+const CHART_TITLES = [
+  "Tickets merged",
+  "Epics merged",
+  "Designs completed",
+  "Lines of code",
+  "Follow-ups",
+  "Forked tickets",
+  "Waiting for design",
+  "Claude weekly burn",
+  "Codex weekly burn",
+  "Claude 5-hour burn",
+  "Codex 5-hour burn",
+  "Tokens",
+  "Spend (est.)",
+  "Words read",
+  "Questions asked",
+  "Pauses",
+  "Run events",
+  "Pause endings",
+  "Launch time",
+  "Breaks and unlocks",
+]
+
+const pinsIn = (name: string) =>
+  within(screen.getByRole("region", { name }))
+    .queryAllByRole("button", { name: /^(Pin|Unpin) / })
+    .map((b) => b.getAttribute("aria-label"))
+const button = (name: string) => screen.getByRole("button", { name })
+const press = (name: string) => fireEvent.click(button(name))
+const queryRegion = (name: string) => screen.queryByRole("region", { name })
+
+async function renderPinned(
+  ids: string[] = [],
+  opts: { statsPins?: FetchStatsPins; postStatsPin?: PostStatsPin } = {},
+) {
+  renderStats(async () => statsOf(), "/stats", undefined, { statsPins: pinsOf(...ids), ...opts })
+  await screen.findByText("Tickets merged")
+}
+
+test("with no pins every chart card has a pin button and there is no Pinned section", async () => {
+  await renderPinned()
+  const names = screen
+    .getAllByRole("button", { name: /^(Pin|Unpin) / })
+    .map((b) => b.getAttribute("aria-label"))
+  expect(names.sort()).toEqual(CHART_TITLES.map((t) => `Pin ${t}`).sort())
+  expect(queryRegion("Pinned")).toBeNull()
+  expect(button("Pin Tickets merged").getAttribute("aria-pressed")).toBe("false")
+})
+
+test("pinned charts are drawn once, in pin order, in a first Pinned section", async () => {
+  await renderPinned(["tokens", "no-such-card", "epics-merged"])
+  expect(pinsIn("Pinned")).toEqual(["Unpin Tokens", "Unpin Epics merged"])
+  expect(screen.getAllByText("Tokens")).toHaveLength(1)
+  expect(screen.getAllByText("Epics merged")).toHaveLength(1)
+  const first = screen.getAllByRole("region").find((r) => r.getAttribute("aria-labelledby"))
+  expect(first!.getAttribute("aria-labelledby")).toBe("stats-pinned")
+})
+
+test("only unknown pinned ids give no Pinned section", async () => {
+  await renderPinned(["no-such-card"])
+  expect(button("Pin Tickets merged")).toBeTruthy()
+  expect(queryRegion("Pinned")).toBeNull()
+})
+
+test("a click moves the card before the write ends, and unpinning restores its place", async () => {
+  const post = vi.fn<PostStatsPin>(never)
+  await renderPinned([], { postStatsPin: post })
+  const before = pinsIn("Throughput")
+  press("Pin Epics merged")
+  expect(pinsIn("Pinned")).toEqual(["Unpin Epics merged"])
+  expect(pinsIn("Throughput")).not.toContain("Pin Epics merged")
+  await act(async () => {})
+  expect(post.mock.calls).toEqual([[{ id: "epics-merged", pinned: true }]])
+  press("Unpin Epics merged")
+  expect(queryRegion("Pinned")).toBeNull()
+  expect(pinsIn("Throughput")).toEqual(before)
+})
+
+test("a burn card pins like the others", async () => {
+  const post = vi.fn<PostStatsPin>(async () => {})
+  await renderPinned([], { postStatsPin: post })
+  press("Pin Codex 5-hour burn")
+  expect(pinsIn("Pinned")).toEqual(["Unpin Codex 5-hour burn"])
+  expect(pinsIn("Cost and effort")).not.toContain("Pin Codex 5-hour burn")
+  await act(async () => {})
+  expect(post.mock.calls).toEqual([[{ id: "codex-5h-burn", pinned: true }]])
+})
+
+test("an emptied section loses its heading, but Launch keeps the step medians", async () => {
+  await renderPinned()
+  press("Pin Breaks and unlocks")
+  expect(queryRegion("Mental health")).toBeNull()
+  press("Pin Launch time")
+  expect(
+    within(screen.getByRole("region", { name: "Launch" })).getByText("Median per step"),
+  ).toBeTruthy()
+})
+
+test("two quick pins on different cards both stick", async () => {
+  await renderPinned([], { postStatsPin: never })
+  press("Pin Tickets merged")
+  press("Pin Tokens")
+  expect(pinsIn("Pinned")).toEqual(["Unpin Tickets merged", "Unpin Tokens"])
+})
+
+test("two quick clicks on one card reach the server in click order", async () => {
+  const finish: (() => void)[] = []
+  const post = vi.fn<PostStatsPin>(() => new Promise<void>((resolve) => finish.push(resolve)))
+  await renderPinned([], { postStatsPin: post })
+  press("Pin Tokens")
+  press("Unpin Tokens")
+  await act(async () => {})
+  expect(post.mock.calls).toEqual([[{ id: "tokens", pinned: true }]])
+  await act(async () => finish[0]())
+  expect(post.mock.calls[1]).toEqual([{ id: "tokens", pinned: false }])
+  expect(queryRegion("Pinned")).toBeNull()
+})
+
+test.each([
+  ["the read after it answers", async () => ({ ids: ["tokens"] })],
+  [
+    "the read after it fails",
+    async () => {
+      throw new Error("down")
+    },
+  ],
+])("a saved pin stays when %s", async (_, second) => {
+  const statsPins = vi.fn<FetchStatsPins>(second).mockImplementationOnce(pinsOf())
+  await renderPinned([], { statsPins })
+  press("Pin Tokens")
+  await waitFor(() => expect(statsPins).toHaveBeenCalledTimes(2))
+  await act(async () => {})
+  expect(pinsIn("Pinned")).toEqual(["Unpin Tokens"])
+})
+
+test("a read after the save wins over the local choice", async () => {
+  // Another device unpinned it again before this read.
+  await renderPinned()
+  press("Pin Tokens")
+  await waitFor(() => expect(queryRegion("Pinned")).toBeNull())
+})
+
+test("focus follows the card's pin button through a pin and an unpin", async () => {
+  await renderPinned([], { postStatsPin: never })
+  button("Pin Tokens").focus()
+  press("Pin Tokens")
+  expect(document.activeElement).toBe(button("Unpin Tokens"))
+  press("Unpin Tokens")
+  expect(document.activeElement).toBe(button("Pin Tokens"))
+})
+
+test.each([
+  ["stats", never, pinsOf()],
+  ["pins", async () => statsOf(), never],
+])("the spinner stays while %s are pending", async (_, stats, statsPins) => {
+  renderStats(stats, "/stats", undefined, { statsPins })
+  await screen.findByRole("status", { name: "Loading stats" })
+  await act(async () => {})
+  expect(screen.getByRole("status", { name: "Loading stats" })).toBeTruthy()
+  expect(screen.queryByText("Tickets merged")).toBeNull()
+})
+
+test.each(["stats", "pins"])(
+  "Retry after a failed first load of %s fetches it again",
+  async (broken) => {
+    let down = true
+    const read = <T,>(name: string, answer: T) =>
+      vi.fn(async () => {
+        if (down && name === broken) throw new Error("down")
+        return answer
+      })
+    const stats = read("stats", statsOf())
+    const statsPins = read("pins", { ids: [] })
+    renderStats(stats, "/stats", undefined, { statsPins })
+    const retry = await screen.findByRole("button", { name: "Retry" })
+    expect(screen.getByText("Could not load stats")).toBeTruthy()
+    await act(async () => {})
+    expect(statsPins).toHaveBeenCalled()
+    const calls = [stats.mock.calls.length, statsPins.mock.calls.length]
+    down = false
+    fireEvent.click(retry)
+    await screen.findByText("Tickets merged")
+    expect([stats.mock.calls.length, statsPins.mock.calls.length]).toEqual(
+      broken === "stats" ? [calls[0] + 1, calls[1]] : [calls[0], calls[1] + 1],
+    )
+  },
+)
+
+test("a reload repaints the pinned cards from the cache", async () => {
+  await renderPinned(["tokens"])
+  cleanup()
+  renderStats(never, "/stats", undefined, { statsPins: never })
+  expect(screen.queryByRole("status", { name: "Loading stats" })).toBeNull()
+  expect(pinsIn("Pinned")).toEqual(["Unpin Tokens"])
+})
+
+test("changing the range keeps the same cards pinned", async () => {
+  await renderPinned(["tokens"])
+  fireEvent.change(screen.getByLabelText("Range"), { target: { value: "90" } })
+  await act(async () => {})
+  expect(pinsIn("Pinned")).toEqual(["Unpin Tokens"])
 })

@@ -104,7 +104,11 @@ const cases: {
   {
     name: "stats",
     path: "/stats",
-    fetchers: (a) => ({ stats: a as never, epicList: never }),
+    fetchers: (a) => ({
+      stats: a as never,
+      statsPins: async () => ({ ids: [] }),
+      epicList: never,
+    }),
     outcome: "ready",
     content: /Tickets merged/,
   },

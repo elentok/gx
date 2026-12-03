@@ -48,6 +48,7 @@ import type { FetchEpicList } from "./epics/list"
 import type { FetchCleanup, PostCleanup } from "./cleanup/cleanup"
 import type { FetchTips } from "./tips/tips"
 import type { FetchStats } from "./stats/stats"
+import type { FetchStatsPins, PostStatsPin } from "./stats/statsPins"
 import type { FetchDetail } from "./ticket/detail"
 import type {
   FetchDiffCommitPatches,
@@ -296,6 +297,8 @@ export interface RouteFetchers {
   checksStatus?: FetchChecksStatus
   saveChecks?: SaveChecks
   stats?: FetchStats
+  statsPins?: FetchStatsPins
+  postStatsPin?: PostStatsPin
   cleanup?: FetchCleanup
   cleanupWrite?: PostCleanup
   tips?: FetchTips
@@ -386,7 +389,14 @@ function pageRoutes(fetchers: RouteFetchers): RouteObject[] {
     },
     {
       path: "/stats",
-      element: <StatsPage fetchStats={fetchers.stats} fetchEpics={fetchers.epicList} />,
+      element: (
+        <StatsPage
+          fetchStats={fetchers.stats}
+          fetchEpics={fetchers.epicList}
+          fetchPins={fetchers.statsPins}
+          postPin={fetchers.postStatsPin}
+        />
+      ),
     },
     {
       path: "/cleanup",

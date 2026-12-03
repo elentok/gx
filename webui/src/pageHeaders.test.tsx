@@ -423,14 +423,14 @@ const rows: Row[] = [
     name: "stats loading",
     pattern: "/stats",
     path: "/stats",
-    fetchers: { stats: never, epicList: never },
+    fetchers: { stats: never, statsPins: never, epicList: never },
     marker: "Loading stats",
   },
   {
     name: "stats failed",
     pattern: "/stats",
     path: "/stats",
-    fetchers: { stats: failing, epicList: never },
+    fetchers: { stats: failing, statsPins: never, epicList: never },
     marker: "Could not load stats",
   },
   {
