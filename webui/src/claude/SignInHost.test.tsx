@@ -13,6 +13,7 @@ afterEach(() => {
   cleanup()
   vi.useRealTimers()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 const result = (id: string, state: ClaudeSignInState): ClaudeSignInResult => ({
@@ -111,16 +112,96 @@ test("a server event re-reads, and only the watched sign-in's state counts", asy
   expect(button("Cancel sign-in")).toBeTruthy()
 })
 
+const LINK = "https://claude.example/sign-in"
+const pageLink = () => screen.getByRole("link", { name: "Open sign-in page" })
+const codeBox = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Code" })
+
+async function openAtLink(device?: Device) {
+  const made = setup(device)
+  made.api.start.mockResolvedValue(result("a", "link"))
+  await open()
+  return made
+}
+
+function stubClipboard(writeText: (text: string) => Promise<void>) {
+  vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } })
+}
+
+test.each<Device>(["desktop", "phone"])(
+  "on a %s the link state shows both steps",
+  async (device) => {
+    await openAtLink(device)
+    const text = dialog()?.textContent
+    expect(text).toContain("Sign in on Claude's page")
+    expect(text).toContain("You can do this on any device.")
+    expect(text).toContain("Paste the code that page shows")
+    expect(pageLink().getAttribute("href")).toBe(LINK)
+    expect(pageLink().getAttribute("target")).toBe("_blank")
+    expect(pageLink().getAttribute("rel")).toBe("noopener noreferrer")
+    expect(button("Copy link")).toBeTruthy()
+    expect(codeBox().placeholder).toBe("Paste the code here")
+    expect(button("Cancel sign-in")).toBeTruthy()
+    expect(spinner()).toBeNull()
+  },
+)
+
+test("Copy link copies the sign-in link", async () => {
+  const writeText = vi.fn(() => Promise.resolve())
+  stubClipboard(writeText)
+  await openAtLink()
+  await act(async () => {
+    fireEvent.click(button("Copy link"))
+  })
+  expect(writeText).toHaveBeenCalledWith(LINK)
+  expect(screen.queryByText(LINK)).toBeNull()
+})
+
+test("a failed copy shows the link and selects it", async () => {
+  stubClipboard(() => Promise.reject(new Error("denied")))
+  await openAtLink()
+  await act(async () => {
+    fireEvent.click(button("Copy link"))
+  })
+  expect(screen.getByText(LINK)).toBeTruthy()
+  expect(window.getSelection()?.toString()).toBe(LINK)
+})
+
+test("Log in is disabled while the code field is empty", async () => {
+  await openAtLink()
+  const logIn = () => screen.getByRole<HTMLButtonElement>("button", { name: "Log in" })
+  expect(logIn().disabled).toBe(true)
+  fireEvent.change(codeBox(), { target: { value: "abc" } })
+  expect(logIn().disabled).toBe(false)
+  fireEvent.change(codeBox(), { target: { value: "" } })
+  expect(logIn().disabled).toBe(true)
+})
+
+test("reopening a hidden dialog shows the same link", async () => {
+  await openAtLink()
+  act(() => {
+    fireEvent.click(button("Close"))
+  })
+  await open()
+  expect(pageLink().getAttribute("href")).toBe(LINK)
+})
+
 test("nothing of the sign-in is stored in the browser", async () => {
   vi.useFakeTimers()
   const write = vi.spyOn(Storage.prototype, "setItem")
+  stubClipboard(() => Promise.resolve())
   const { api, emit } = setup()
   await open()
+  expect(spinner()).toBeTruthy()
   api.read.mockResolvedValue(result("a", "link"))
   await emit()
-  expect(spinner()).toBeNull()
+  expect(pageLink().getAttribute("href")).toBe(LINK)
+  fireEvent.change(codeBox(), { target: { value: "abc" } })
+  await act(async () => {
+    fireEvent.click(button("Copy link"))
+  })
   expect(write).not.toHaveBeenCalled()
   expect(sessionStorage.length + localStorage.length).toBe(0)
+  expect(window.location.href).not.toContain("claude.example")
 })
 
 test("a failed start shows the error, and Start again retries", async () => {

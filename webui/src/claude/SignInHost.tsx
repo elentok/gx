@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { LuX } from "react-icons/lu"
 import { useConnectionContext } from "../connection"
 import {
+  ClaudeSignInStateLink,
   ClaudeSignInStateStarting,
   type ClaudeSignIn,
   type ClaudeSignInResult,
@@ -12,6 +13,7 @@ import { Button } from "../ui/button/Button"
 import { BottomSheet } from "../ui/modal/BottomSheet"
 import { signInApi, type SignInApi } from "./api"
 import { closeClaudeSignIn, useClaudeSignInOpen } from "./signInOpen"
+import { SignInSteps } from "./SignInSteps"
 
 const TITLE = "Log in to Claude"
 
@@ -24,6 +26,7 @@ export function SignInHost({ api = signInApi }: { api?: SignInApi }) {
 function SignInDialog({ api }: { api: SignInApi }) {
   const [signIn, setSignIn] = useState<ClaudeSignIn>()
   const [problem, setProblem] = useState<string>()
+  const [code, setCode] = useState("")
   const watched = useRef<string>(undefined)
 
   const request = useCallback(
@@ -56,6 +59,7 @@ function SignInDialog({ api }: { api: SignInApi }) {
   const cancel = () => request(api.cancel, closeClaudeSignIn)
 
   const starting = !problem && (!signIn || signIn.state === ClaudeSignInStateStarting)
+  const link = signIn?.state === ClaudeSignInStateLink ? signIn.link : undefined
   return (
     <BottomSheet
       label={TITLE}
@@ -89,6 +93,7 @@ function SignInDialog({ api }: { api: SignInApi }) {
           />
         </Box>
       )}
+      {link && <SignInSteps link={link} code={code} onCodeChange={setCode} />}
       {problem && (
         <Text role="alert" color="tone.paused.fg" overflowWrap="anywhere">
           {problem}
@@ -99,6 +104,7 @@ function SignInDialog({ api }: { api: SignInApi }) {
           Cancel sign-in
         </Button>
         {problem && <Button onClick={start}>Start again</Button>}
+        {link && <Button disabled={!code.trim()}>Log in</Button>}
       </Box>
     </BottomSheet>
   )
