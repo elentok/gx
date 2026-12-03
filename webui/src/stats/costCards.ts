@@ -7,7 +7,7 @@ import type { Stats } from "./stats"
 type CardProps = ComponentProps<typeof StatCard>
 
 const sum = (values: number[]) => values.reduce((a, v) => a + v, 0)
-// A no-data day is null so the chart hatches it and the card counts it as partial.
+// A no-data day is null so the chart marks it and the card counts it as partial.
 export const amounts = (a: StatsAmount[]) => a.map((d) => (d.no_data ? null : d.value))
 export const sumNullable = (values: (number | null)[]) => sum(values.map((v) => v ?? 0))
 
@@ -45,7 +45,7 @@ export function costCardProps(
   }))
   const total = sum(series.map((s) => sumNullable(s.values)))
   const dataDays = days.filter((_, i) => series.some((s) => s.values[i] !== null)).length
-  // Rebuilt and stamp-only days are drawn lighter; a stamp day with no data hatches through the null values.
+  // Rebuilt and stamp-only days are drawn lighter; a stamp day with no data gets the no-data mark through the null values.
   const dayStyles = days.map((_, i) =>
     c.sources[i] === "live" || c.sources[i] === undefined ? undefined : ("dim" as const),
   )
@@ -73,6 +73,8 @@ export function costCardProps(
   return {
     title,
     days,
+    range: stats.range,
+    comingDays: stats.coming_days,
     chart: "stacked",
     series,
     headline: fmt.short(total),

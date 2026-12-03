@@ -339,6 +339,13 @@ const mixedHealth = (cpu: HealthState, memory: HealthState, disk: HealthState): 
 const trayHealth = (state: HealthState) => mixedHealth(state, state, state)
 
 const chartDays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+const numbered = (prefix: string, n: number) =>
+  Array.from({ length: n }, (_, i) => `${prefix} ${i + 1}`)
+const weekDays = numbered("Day", 11)
+const comingChartDays = numbered("Coming", 3)
+const weekValues = [3, 5, 2, 4, null, 0, 6, 2, 1, 4, 3]
+const longDays = numbered("Day", 90)
+const longValues = longDays.map((_, i) => i % 7)
 
 const perTone = (render: (tone: Tone) => ReactNode): GalleryCase[] =>
   TONES.map((tone) => ({ label: tone, node: render(tone) }))
@@ -939,6 +946,32 @@ export const galleryEntries: GalleryEntry[] = [
         ),
       },
       {
+        label: "two weeks with coming, zero, no-data and dim days",
+        node: (
+          <DayChart
+            days={weekDays}
+            comingDays={comingChartDays}
+            range={14}
+            kind="stacked"
+            dayStyles={weekDays.map((_, i) => (i < 3 ? "dim" : undefined))}
+            series={[
+              { key: "a", label: "Queue", color: "blue", values: weekValues },
+              { key: "b", label: "Design", color: "purple", values: weekValues },
+            ]}
+          />
+        ),
+      },
+      {
+        label: "long range",
+        node: (
+          <DayChart
+            days={longDays}
+            range={90}
+            series={[{ key: "a", label: "Tickets", color: "blue", values: longValues }]}
+          />
+        ),
+      },
+      {
         label: "folded series",
         node: (
           <DayChart
@@ -963,6 +996,19 @@ export const galleryEntries: GalleryEntry[] = [
   {
     name: "StatCard",
     cases: [
+      {
+        label: "line with coming days",
+        node: (
+          <StatCard
+            title="Waiting for design"
+            days={weekDays}
+            comingDays={comingChartDays}
+            range={14}
+            chart="line"
+            series={[{ key: "a", label: "Waiting", color: "blue", values: weekValues }]}
+          />
+        ),
+      },
       ...perChartColor((color) => (
         <StatCard
           title={color}

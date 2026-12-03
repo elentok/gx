@@ -13,8 +13,11 @@ import { exactCount, shortCount } from "./format"
 
 interface StatCardProps {
   title: string
+  // The data days only; coming days stay out of the series, the "partial" badge and the average.
   days: string[]
   series: DaySeries[]
+  range?: ComponentProps<typeof DayChart>["range"]
+  comingDays?: ComponentProps<typeof DayChart>["comingDays"]
   chart?: DayChartKind | "line"
   // Series folded into another one: listed in the hover tooltip, never drawn or counted.
   folded?: ComponentProps<typeof DayChart>["folded"]
@@ -25,8 +28,6 @@ interface StatCardProps {
   partial?: boolean
   // Rendered under the legend.
   footer?: ReactNode
-  // For a single-series card whose title already names the series.
-  hideLegend?: boolean
   // For a card whose colors do not stand for its series; the default lists the series.
   legend?: { label: string; color: ChartColor }[]
   // Per-day bar styles and colors, tooltip notes and extra tooltip rows; see DayChart.
@@ -47,7 +48,8 @@ export function StatCard({
   small,
   partial: partialOverride,
   footer,
-  hideLegend,
+  range,
+  comingDays,
   legend = series,
   dayStyles,
   dayColors,
@@ -77,11 +79,19 @@ export function StatCard({
         {small ?? `${shortCount(average)}/day`}
       </Text>
       {chart === "line" ? (
-        <LineChart days={days} color={series[0].color} values={series[0].values} />
+        <LineChart
+          days={days}
+          range={range}
+          comingDays={comingDays}
+          color={series[0].color}
+          values={series[0].values}
+        />
       ) : (
         <DayChart
           days={days}
           series={series}
+          range={range}
+          comingDays={comingDays}
           kind={chart}
           folded={folded}
           dayStyles={dayStyles}
@@ -91,7 +101,7 @@ export function StatCard({
           formatValue={formatValue}
         />
       )}
-      {!hideLegend && (
+      {legend.length > 1 && (
         <Box
           as="ul"
           display="flex"

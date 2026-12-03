@@ -1,25 +1,9 @@
 import { Box, chakra, Text } from "@chakra-ui/react"
-import { useId, useState, type ReactNode } from "react"
+import { useState, type ReactNode } from "react"
+import { chartColorVar, type ChartColor } from "./colors"
+import { Baseline, CHART_HEIGHT, NoDataMark, slotCenter, slotRow, Slots } from "./slots"
 
-// The color tokens under `chart` in the theme.
-export const CHART_COLORS = [
-  "blue",
-  "purple",
-  "pink",
-  "cyan",
-  "light-gray",
-  "gray",
-  "green",
-  "blue-green",
-  "amber",
-  "orange",
-  "red",
-  "sand",
-] as const
-
-export type ChartColor = (typeof CHART_COLORS)[number]
-
-export const chartColorVar = (color: ChartColor) => `var(--chakra-colors-chart-${color})`
+export { CHART_COLORS, chartColorVar, type ChartColor } from "./colors"
 
 export interface DaySeries {
   key: string
@@ -29,8 +13,8 @@ export interface DaySeries {
   values: (number | null)[]
 }
 
-// "dim" draws a lighter bar; "hatch" draws it lighter with diagonal stripes over it.
-export type DayStyle = "dim" | "hatch"
+// "dim" draws a lighter bar with an outline in the full color.
+export type DayStyle = "dim"
 
 export interface ExtraRow {
   label: string
@@ -46,7 +30,10 @@ interface DayChartProps {
   kind?: DayChartKind
   // Series the chart folded into "other": listed in the tooltip, never drawn.
   folded?: Omit<DaySeries, "color">[]
-  height?: number
+  // The payload's range; only the two-week range writes "0" on a zero day.
+  range?: number
+  // Days after `days` that get an empty place.
+  comingDays?: string[]
   // Per-day extras, indexed like `days`: a bar style and color, tooltip notes and extra tooltip rows.
   dayStyles?: (DayStyle | undefined)[]
   // A day's color wins over the series color, for cards that judge each day on its own.
@@ -56,25 +43,30 @@ interface DayChartProps {
   formatValue?: (value: number) => string
 }
 
-const SLOT = 10
-const BAR = 8
+const MIN_BAR = 2
 const DIM_OPACITY = 0.45
+
+// Share of the day's slot and the widest a column of bars gets.
+function columnSize(kind: DayChartKind, count: number) {
+  if (kind !== "side-by-side") return { w: "70%", maxW: "22px" }
+  return { w: count > 2 ? "28%" : "40%", maxW: "11px" }
+}
 
 export function DayChart({
   days,
   series,
   kind = "bars",
   folded = [],
-  height = 110,
+  range,
+  comingDays = [],
   dayStyles,
   dayColors,
   dayNotes,
   extraRows,
   formatValue = String,
 }: DayChartProps) {
-  const patternId = useId()
   const [hover, setHover] = useState<number | null>(null)
-  const width = days.length * SLOT
+  const places = days.length + comingDays.length
   const noData = (i: number) => series.every((s) => s.values[i] === null)
   const val = (s: DaySeries, i: number) => s.values[i] ?? 0
 
@@ -91,65 +83,83 @@ export function DayChart({
       down = Math.max(down, val(series[1], i))
     } else up = Math.max(up, ...series.map((s) => val(s, i)))
   })
-  const baseY = (height * up) / (up + down)
+  const baseY = (CHART_HEIGHT * up) / (up + down)
   const scale = baseY / up
+  const barHeight = (s: DaySeries, i: number) =>
+    val(s, i) > 0 ? Math.max(MIN_BAR, val(s, i) * scale) : 0
 
-  const marks: ReactNode[] = []
-  days.forEach((_, i) => {
-    const x = i * SLOT
-    if (noData(i)) {
-      marks.push(
-        <rect
-          key={`nd${days[i]}`}
-          data-nodata={i}
-          x={x}
-          y={0}
-          width={BAR}
-          height={height}
-          fill={`url(#${patternId})`}
-        />,
+  const bar = (s: DaySeries, i: number, y: number, below = false) => {
+    const h = barHeight(s, i)
+    if (h === 0) return null
+    const color = chartColorVar(dayColors?.[i] ?? s.color)
+    const dim = dayStyles?.[i] === "dim"
+    return (
+      <rect
+        key={s.key}
+        data-bar={i}
+        data-series={s.key}
+        data-below={below || undefined}
+        data-style={dayStyles?.[i]}
+        x="0"
+        y={y}
+        width="100%"
+        height={h}
+        fill={color}
+        fillOpacity={dim ? DIM_OPACITY : undefined}
+        stroke={dim ? color : undefined}
+        // Half of the stroke is clipped away, which leaves 1px inside the bar.
+        strokeWidth={dim ? 2 : undefined}
+        style={dim ? { clipPath: "inset(0)" } : undefined}
+      />
+    )
+  }
+
+  // Each column is its own unscaled SVG, so CSS sets the bar width and nothing stretches.
+  const column = (key: string, bars: ReactNode) => (
+    <Box key={key} {...columnSize(kind, series.length)}>
+      <svg
+        aria-hidden
+        width="100%"
+        height={CHART_HEIGHT}
+        style={{ display: "block", overflow: "visible" }}
+      >
+        {bars}
+      </svg>
+    </Box>
+  )
+
+  const drawDay = (i: number) => {
+    if (i >= days.length) return null
+    if (noData(i)) return <NoDataMark day={i} baseY={baseY} />
+    if (range === 14 && series.every((s) => s.values[i] === 0)) {
+      return (
+        <Text
+          data-zero={i}
+          position="absolute"
+          fontSize="10px"
+          lineHeight="1.2"
+          color="text.dim"
+          style={{ bottom: CHART_HEIGHT - baseY }}
+        >
+          0
+        </Text>
       )
-      return
     }
-    const style = dayStyles?.[i]
-    const bar = (s: DaySeries, bx: number, y: number, w: number, h: number, below = false) =>
-      h > 0 && (
-        <g key={`${days[i]}-${s.key}`}>
-          <rect
-            data-bar={i}
-            data-series={s.key}
-            data-below={below || undefined}
-            data-style={style}
-            x={bx}
-            y={y}
-            width={w}
-            height={h}
-            fill={chartColorVar(dayColors?.[i] ?? s.color)}
-            opacity={style ? DIM_OPACITY : undefined}
-          />
-          {style === "hatch" && (
-            <rect data-hatch={i} x={bx} y={y} width={w} height={h} fill={`url(#${patternId})`} />
-          )}
-        </g>
-      )
-    if (kind === "side-by-side") {
-      const w = BAR / series.length
-      series.forEach((s, si) => {
-        marks.push(bar(s, x + si * w, baseY - val(s, i) * scale, w, val(s, i) * scale))
-      })
-    } else if (kind === "diverging") {
+    if (kind === "side-by-side")
+      return series.map((s) => column(s.key, bar(s, i, baseY - barHeight(s, i))))
+    if (kind === "diverging") {
       const [add, rem] = series
-      marks.push(bar(add, x, baseY - val(add, i) * scale, BAR, val(add, i) * scale))
-      marks.push(bar(rem, x, baseY, BAR, val(rem, i) * scale, true))
-    } else {
-      let y = baseY
-      series.forEach((s) => {
-        const h = val(s, i) * scale
-        y -= h
-        marks.push(bar(s, x, y, BAR, h))
-      })
+      return column("both", [bar(add, i, baseY - barHeight(add, i)), bar(rem, i, baseY, true)])
     }
-  })
+    let y = baseY
+    return column(
+      "stack",
+      series.map((s) => {
+        y -= barHeight(s, i)
+        return bar(s, i, y)
+      }),
+    )
+  }
 
   const rows =
     hover === null
@@ -163,50 +173,23 @@ export function DayChart({
 
   return (
     <Box position="relative" w="full" minW="0" onMouseLeave={() => setHover(null)}>
-      <svg
+      <Box
         role="img"
         aria-label={series.map((s) => s.label).join(", ")}
-        viewBox={`0 0 ${width} ${height}`}
-        preserveAspectRatio="none"
-        width="100%"
-        height={height}
-        style={{ display: "block" }}
+        position="relative"
+        h={`${CHART_HEIGHT}px`}
       >
-        <defs>
-          <pattern
-            id={patternId}
-            width="3"
-            height="3"
-            patternUnits="userSpaceOnUse"
-            patternTransform="rotate(45)"
-          >
-            <line
-              x1="0"
-              y1="0"
-              x2="0"
-              y2="3"
-              stroke="var(--chakra-colors-tone-muted-fg)"
-              strokeWidth="1"
-            />
-          </pattern>
-        </defs>
-        <line
-          data-baseline
-          x1={0}
-          x2={width}
-          y1={baseY}
-          y2={baseY}
-          stroke="var(--chakra-colors-border)"
-        />
-        {marks}
-      </svg>
-      {/* Native buttons: an SVG rect cannot be a real control. They sit over the bars, one per day slot. */}
-      <Box position="absolute" inset="0" display="flex">
+        <Baseline y={baseY} />
+        <Slots places={places} range={range}>
+          {drawDay}
+        </Slots>
+      </Box>
+      {/* Native buttons: an SVG rect cannot be a real control. They sit over the bars, one per data day; coming places get none. */}
+      <Box position="absolute" inset="0" style={slotRow(places, range)}>
         {days.map((d, i) => (
           <chakra.button
             type="button"
             key={d}
-            flex="1"
             minW="0"
             aria-pressed={hover === i}
             aria-label={d}
@@ -227,8 +210,8 @@ export function DayChart({
           role="tooltip"
           position="absolute"
           top="0"
-          left={`${((hover + 0.5) / days.length) * 100}%`}
-          transform={hover > days.length / 2 ? "translateX(-100%)" : undefined}
+          left={slotCenter(hover, places)}
+          transform={hover > places / 2 ? "translateX(-100%)" : undefined}
           bg="surface.raised"
           borderWidth="1px"
           borderColor="border"

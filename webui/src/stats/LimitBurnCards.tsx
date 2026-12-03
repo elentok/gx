@@ -25,9 +25,13 @@ function LimitBurnCard({
   color,
   burn,
   days,
+  range,
+  comingDays,
   weekly,
   project,
 }: {
+  range?: number
+  comingDays?: string[]
   title: string
   color: "blue" | "purple"
   burn: StatsLimitBurn
@@ -45,6 +49,8 @@ function LimitBurnCard({
     <StatCard
       title={title}
       days={days}
+      range={range}
+      comingDays={comingDays}
       partial={partial}
       headline={
         <>
@@ -59,7 +65,6 @@ function LimitBurnCard({
       dayNotes={dayNotes}
       // Quota points stay raw; the StatCard default would round and group them.
       formatValue={String}
-      hideLegend
       footer={
         <>
           {weekly ? (
@@ -111,10 +116,14 @@ function LimitBurnCard({
 
 export function LimitBurnCards({
   days,
+  range,
+  comingDays,
   burns,
   project,
 }: {
   days: string[]
+  range?: number
+  comingDays?: string[]
   burns: StatsLimitBurns
   project: string
 }) {
@@ -124,6 +133,8 @@ export function LimitBurnCards({
       color={color}
       burn={burn}
       days={days}
+      range={range}
+      comingDays={comingDays}
       weekly={weekly}
       project={project}
     />

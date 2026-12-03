@@ -111,7 +111,7 @@ test("a range reaching before history is partial and names the start day", () =>
   expect(card("Codex weekly burn").textContent).not.toContain("partial")
 })
 
-test("no-data days are hatched; a card with no history shows only hatched days", () => {
+test("no-data days are marked; a card with no history shows only marks", () => {
   const { container } = render(burns())
   const cardEl = card("Codex 5-hour burn")
   expect(cardEl.querySelectorAll("[data-nodata]").length).toBe(dates.length)

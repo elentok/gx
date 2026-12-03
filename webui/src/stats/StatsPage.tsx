@@ -31,29 +31,35 @@ const sum = (values: number[]) => values.reduce((a, v) => a + v, 0)
 const perDay = (values: number[]) =>
   shortCount(values.length === 0 ? 0 : sum(values) / values.length)
 const total = (values: number[]) => shortCount(sum(values))
+// The day axis every stat card draws.
+const axisOf = ({ days, range, coming_days }: Stats) => ({
+  days,
+  range,
+  comingDays: coming_days,
+})
 
 function Throughput({ stats }: { stats: Stats }) {
-  const { days, throughput: t } = stats
+  const { throughput: t } = stats
   return (
     <Section id="stats-throughput" title="Throughput" tone="running">
       <StatCard
         title="Tickets merged"
-        days={days}
+        {...axisOf(stats)}
         series={[{ key: "tickets", label: "Tickets", color: "blue", values: t.tickets_merged }]}
       />
       <StatCard
         title="Epics merged"
-        days={days}
+        {...axisOf(stats)}
         series={[{ key: "epics", label: "Epics", color: "blue", values: t.epics_merged }]}
       />
       <StatCard
         title="Designs completed"
-        days={days}
+        {...axisOf(stats)}
         series={[{ key: "designs", label: "Designs", color: "blue", values: t.designs_completed }]}
       />
       <StatCard
         title="Lines of code"
-        days={days}
+        {...axisOf(stats)}
         chart="diverging"
         headline={`+${total(t.lines_added)} −${total(t.lines_removed)}`}
         small=""
@@ -64,7 +70,7 @@ function Throughput({ stats }: { stats: Stats }) {
       />
       <StatCard
         title="Follow-ups"
-        days={days}
+        {...axisOf(stats)}
         chart="side-by-side"
         headline={`${total(t.follow_ups_created)} created · ${total(t.follow_ups_finished)} finished`}
         small={`${perDay(t.follow_ups_created)}/day created · ${perDay(t.follow_ups_finished)}/day finished`}
@@ -75,7 +81,7 @@ function Throughput({ stats }: { stats: Stats }) {
       />
       <StatCard
         title="Forked tickets"
-        days={days}
+        {...axisOf(stats)}
         chart="stacked"
         series={[
           { key: "code-review", label: "Code review", color: "pink", values: t.forks_code_review },
@@ -85,7 +91,7 @@ function Throughput({ stats }: { stats: Stats }) {
       />
       <StatCard
         title="Waiting for design"
-        days={days}
+        {...axisOf(stats)}
         chart="line"
         headline={shortCount(t.waiting_for_design.at(-1) ?? 0)}
         small="maps open now"
@@ -98,14 +104,14 @@ function Throughput({ stats }: { stats: Stats }) {
 }
 
 function MentalHealth({ stats }: { stats: Stats }) {
-  const { days, mental_health: m } = stats
+  const { mental_health: m } = stats
   const unlocks = sum(m.break_unlocks) + sum(m.bedtime_unlocks)
   const perDayUnlocks = m.break_unlocks.map((v, i) => v + (m.bedtime_unlocks[i] ?? 0))
   return (
     <Section id="stats-mental-health" title="Mental health" tone="waiting">
       <StatCard
         title="Breaks and unlocks"
-        days={days}
+        {...axisOf(stats)}
         chart="side-by-side"
         headline={`${total(m.break_starts)} Breaks · ${shortCount(unlocks)} unlocks`}
         small={`${perDay(m.break_starts)}/day Breaks · ${perDay(perDayUnlocks)}/day unlocks · ${total(m.break_unlocks)} Break, ${total(m.bedtime_unlocks)} Bedtime · ignores the project filter`}
@@ -127,7 +133,7 @@ function MentalHealth({ stats }: { stats: Stats }) {
 function Cost({ stats, project }: { stats: Stats; project: string }) {
   return (
     <Section id="stats-cost" title="Cost and effort" tone="waiting">
-      <LimitBurnCards days={stats.days} burns={stats.limit_burn} project={project} />
+      <LimitBurnCards {...axisOf(stats)} burns={stats.limit_burn} project={project} />
       <StatCard
         {...costCardProps(
           stats,
@@ -153,13 +159,13 @@ function Cost({ stats, project }: { stats: Stats; project: string }) {
 }
 
 function Grilling({ stats }: { stats: Stats }) {
-  const { days, grilling: g } = stats
+  const { grilling: g } = stats
   const card = (title: string, label: string, data: StatsAmount[]) => {
     const values = amounts(data)
     return (
       <StatCard
         title={title}
-        days={days}
+        {...axisOf(stats)}
         series={[{ key: "count", label, color: "blue", values }]}
       />
     )
@@ -196,7 +202,7 @@ const keysOf = (days: { [key: string]: number }[]) =>
   [...new Set(days.flatMap((d) => Object.keys(d)))].sort()
 
 function Friction({ stats }: { stats: Stats }) {
-  const { days, friction: f } = stats
+  const { friction: f } = stats
 
   // The server names the top reasons (plus "other" when more exist); the rest are summed into "other" and listed in the tooltip.
   const top = f.pause_reasons.filter((r) => r !== "other")
@@ -234,11 +240,17 @@ function Friction({ stats }: { stats: Stats }) {
 
   return (
     <Section id="stats-friction" title="Friction" tone="paused">
-      <StatCard title="Pauses" days={days} chart="stacked" series={pauseSeries} folded={folded} />
-      <StatCard title="Run events" days={days} chart="stacked" series={eventSeries} />
+      <StatCard
+        title="Pauses"
+        {...axisOf(stats)}
+        chart="stacked"
+        series={pauseSeries}
+        folded={folded}
+      />
+      <StatCard title="Run events" {...axisOf(stats)} chart="stacked" series={eventSeries} />
       <StatCard
         title="Pause endings"
-        days={days}
+        {...axisOf(stats)}
         chart="stacked"
         series={endingSeries}
         headline={f.web_share === undefined ? "—" : `${Math.round(f.web_share * 100)}% web`}
@@ -258,13 +270,13 @@ const UNDER_TARGET: ChartColor = "green"
 const OVER_TARGET: ChartColor = "red"
 
 function Launch({ stats }: { stats: Stats }) {
-  const { days, launch: l } = stats
+  const { launch: l } = stats
   const steps = Object.entries(l.step_median_ms).sort(([a], [b]) => a.localeCompare(b))
   return (
     <Section id="stats-launch" title="Launch" tone="running">
       <StatCard
         title="Launch time"
-        days={days}
+        {...axisOf(stats)}
         headline={l.median_ms === undefined ? "—" : seconds(l.median_ms)}
         small={
           l.share_under_target === undefined

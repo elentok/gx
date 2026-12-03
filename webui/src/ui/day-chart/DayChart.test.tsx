@@ -25,20 +25,73 @@ describe("DayChart", () => {
     )
   })
 
-  it("hatches a no-data day and leaves a zero day empty", () => {
-    const { container } = renderThemed(
-      <DayChart
-        days={days}
-        series={[{ key: "a", label: "A", color: "blue", values: [3, null, 0] }]}
-      />,
-    )
-    const hatched = container.querySelector<SVGRectElement>("[data-nodata='1']")!
-    expect(hatched.getAttribute("height")).toBe("110")
-    expect(hatched.getAttribute("fill")).toMatch(/^url\(#/)
+  const one = (values: (number | null)[]) => [
+    { key: "a", label: "A", color: "blue" as const, values },
+  ]
+
+  it("marks a no-data day on the baseline and leaves a zero day without a bar", () => {
+    const { container } = renderThemed(<DayChart days={days} series={one([3, null, 0])} />)
+    expect(container.querySelector("[data-nodata='1']")).not.toBeNull()
+    expect(container.querySelector("pattern")).toBeNull()
     expect(container.querySelector('[data-bar="1"]')).toBeNull()
     expect(container.querySelector('[data-bar="2"]')).toBeNull()
     expect(container.querySelector("[data-nodata='2']")).toBeNull()
     expect(container.querySelector('[data-bar="0"]')).not.toBeNull()
+  })
+
+  it.each([
+    [14, 1],
+    [30, 0],
+    [undefined, 0],
+  ])("writes 0 on a zero day only on range 14 (range %s)", (range, zeros) => {
+    const { container } = renderThemed(
+      <DayChart days={days} range={range} series={one([3, null, 0])} />,
+    )
+    expect(container.querySelectorAll("[data-zero]")).toHaveLength(zeros)
+    if (zeros) expect(container.querySelector("[data-zero='2']")!.textContent).toBe("0")
+  })
+
+  it("treats a day with one null and one zero series as neither no-data nor zero", () => {
+    const { container } = renderThemed(
+      <DayChart
+        days={days}
+        range={14}
+        series={[...one([null, 1, 1]), { key: "b", label: "B", color: "pink", values: [0, 1, 1] }]}
+      />,
+    )
+    expect(container.querySelector("[data-nodata]")).toBeNull()
+    expect(container.querySelector("[data-zero]")).toBeNull()
+  })
+
+  it("gives coming days a place with no bar, mark, 0 or button", () => {
+    const { container } = renderThemed(
+      <DayChart days={days} range={14} comingDays={["Thu", "Fri"]} series={one([3, null, 0])} />,
+    )
+    const slots = container.querySelectorAll("[data-slot]")
+    expect(slots).toHaveLength(5)
+    expect([...slots].slice(3).map((s) => s.childElementCount)).toEqual([0, 0])
+    expect(container.querySelectorAll("[data-hit]")).toHaveLength(3)
+    expect(container.querySelector("[data-baseline]")).not.toBeNull()
+  })
+
+  it.each([
+    [14, "0px"],
+    [30, "1px"],
+    [90, "0px"],
+  ])("spaces the slots for range %s", (range, gap) => {
+    const { container } = renderThemed(
+      <DayChart days={days} range={range} series={one([1, 1, 1])} />,
+    )
+    const rows = [
+      container.querySelector<HTMLElement>("[data-slot]")!.parentElement!,
+      container.querySelector<HTMLElement>("[data-hit]")!.parentElement!,
+    ]
+    expect(rows.map((r) => r.style.columnGap)).toEqual([gap, gap])
+  })
+
+  it("draws a small non-zero value at least 2px high", () => {
+    const { container } = renderThemed(<DayChart days={days} series={one([1, 1000, 0])} />)
+    expect(container.querySelector('[data-bar="0"]')!.getAttribute("height")).toBe("2")
   })
 
   it("draws removed bars below the baseline", () => {
@@ -72,9 +125,12 @@ describe("DayChart", () => {
         ]}
       />,
     )
-    const [a, b] = [...container.querySelectorAll<SVGRectElement>('[data-bar="0"]')]
-    expect(Number(b.getAttribute("x"))).toBeGreaterThan(Number(a.getAttribute("x")))
-    expect(a.getAttribute("y")).toBe(b.getAttribute("y"))
+    const slot = container.querySelector("[data-slot]")!
+    const bars = [...slot.querySelectorAll<SVGRectElement>('[data-bar="0"]')]
+    expect(bars.map((r) => r.dataset.series)).toEqual(["a", "b"])
+    // Each series has its own column, so the bars cannot overlap.
+    expect(bars[0].closest("svg")).not.toBe(bars[1].closest("svg"))
+    expect(bars[0].getAttribute("y")).toBe(bars[1].getAttribute("y"))
   })
 
   it("draws a series in a chart color token", () => {
@@ -107,21 +163,27 @@ describe("DayChart", () => {
     expect(swatch()).toBe("var(--chakra-colors-chart-green)")
   })
 
-  it("dims or hatches a styled day and leaves others alone", () => {
+  it("gives a dim day a lighter fill and a full-color outline on each segment", () => {
     const { container } = renderThemed(
       <DayChart
         days={days}
-        series={[{ key: "a", label: "A", color: "blue", values: [1, 1, 1] }]}
-        dayStyles={["dim", "hatch", undefined]}
+        kind="stacked"
+        series={[...one([1, 1, 1]), { key: "b", label: "B", color: "pink", values: [1, 1, 1] }]}
+        dayStyles={["dim", undefined, undefined]}
       />,
     )
-    const bar = (i: number) => container.querySelector(`[data-bar="${i}"]`)!
-    expect(bar(0).getAttribute("opacity")).not.toBeNull()
-    expect(bar(1).getAttribute("opacity")).not.toBeNull()
-    expect(bar(2).getAttribute("opacity")).toBeNull()
-    expect(container.querySelector('[data-hatch="1"]')!.getAttribute("fill")).toMatch(/^url\(#/)
-    expect(container.querySelector('[data-hatch="0"]')).toBeNull()
-    expect(container.querySelector('[data-hatch="2"]')).toBeNull()
+    const looks = (i: number) =>
+      [...container.querySelectorAll(`[data-bar="${i}"]`)].map((r) =>
+        ["fill-opacity", "stroke", "opacity"].map((a) => r.getAttribute(a)),
+      )
+    expect(looks(0)).toEqual([
+      ["0.45", "var(--chakra-colors-chart-blue)", null],
+      ["0.45", "var(--chakra-colors-chart-pink)", null],
+    ])
+    expect(looks(1)).toEqual([
+      [null, null, null],
+      [null, null, null],
+    ])
   })
 
   it("shows per-day notes and extra rows in the tooltip", () => {

@@ -1,63 +1,68 @@
-import { chartColorVar, type ChartColor } from "./DayChart"
+import { Box } from "@chakra-ui/react"
+import { chartColorVar, type ChartColor } from "./colors"
+import { Baseline, CHART_HEIGHT, NoDataMark, slotCenter, Slots } from "./slots"
 
-const SLOT = 10
+const RADIUS = 2.5
+// Room under a zero point, which sits on the baseline.
+const BASE_Y = CHART_HEIGHT - RADIUS
 
 interface LineChartProps {
   days: string[]
   color: ChartColor
   // One value per day; null means no data for that day and leaves a gap in the line.
   values: (number | null)[]
-  height?: number
+  range?: number
+  comingDays?: string[]
 }
 
-export function LineChart({ days, color, values, height = 110 }: LineChartProps) {
+export function LineChart({ days, color, values, range, comingDays = [] }: LineChartProps) {
+  const places = days.length + comingDays.length
   const max = Math.max(1, ...values.map((v) => v ?? 0))
-  const point = (v: number, i: number) =>
-    [i * SLOT + SLOT / 2, height - (v / max) * (height - 4) - 2] as const
-
-  // A null day ends the current run, so the line never bridges a gap.
-  const runs: (readonly [number, number])[][] = [[]]
-  values.forEach((v, i) => {
-    if (v === null) runs.push([])
-    else runs[runs.length - 1].push(point(v, i))
-  })
+  const y = (v: number) => BASE_Y - (v / max) * (BASE_Y - RADIUS)
+  const x = (i: number) => slotCenter(i, places)
 
   return (
-    <svg
-      role="img"
-      aria-label="Trend line"
-      viewBox={`0 0 ${days.length * SLOT} ${height}`}
-      preserveAspectRatio="none"
-      width="100%"
-      height={height}
-      style={{ display: "block" }}
-    >
-      <line
-        x1={0}
-        x2={days.length * SLOT}
-        y1={height - 1}
-        y2={height - 1}
-        stroke="var(--chakra-colors-border)"
-      />
-      {runs
-        .filter((r) => r.length > 1)
-        .map((r) => (
-          <polyline
-            key={r[0].join(",")}
-            points={r.map((p) => p.join(",")).join(" ")}
-            fill="none"
-            stroke={chartColorVar(color)}
-            strokeWidth="1.5"
-            vectorEffect="non-scaling-stroke"
-          />
-        ))}
-      {values.map((v, i) => {
-        if (v === null) return null
-        const [cx, cy] = point(v, i)
-        return (
-          <circle key={days[i]} data-point={i} cx={cx} cy={cy} r="2" fill={chartColorVar(color)} />
-        )
-      })}
-    </svg>
+    <Box role="img" aria-label="Trend line" position="relative" h={`${CHART_HEIGHT}px`}>
+      <Baseline y={BASE_Y} />
+      <Slots places={places} range={range}>
+        {(i) => (values[i] === null ? <NoDataMark day={i} baseY={BASE_Y} /> : null)}
+      </Slots>
+      {/* Percent coordinates, one segment per pair: a polyline takes no percentages. */}
+      <svg
+        aria-hidden
+        width="100%"
+        height={CHART_HEIGHT}
+        style={{ position: "absolute", inset: 0, overflow: "visible" }}
+      >
+        {values.map((v, i) => {
+          const prev = values[i - 1]
+          if (v === null || prev === null || prev === undefined) return null
+          return (
+            <line
+              key={days[i]}
+              data-segment={i}
+              x1={x(i - 1)}
+              y1={y(prev)}
+              x2={x(i)}
+              y2={y(v)}
+              stroke={chartColorVar(color)}
+              strokeWidth="1.5"
+            />
+          )
+        })}
+        {values.map((v, i) =>
+          v === null ? null : (
+            <circle
+              key={days[i]}
+              data-point={i}
+              cx={x(i)}
+              cy={y(v)}
+              r={RADIUS}
+              fill={chartColorVar(color)}
+            />
+          ),
+        )}
+      </svg>
+    </Box>
   )
 }

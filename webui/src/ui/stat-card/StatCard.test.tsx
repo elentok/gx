@@ -98,11 +98,46 @@ describe("StatCard", () => {
     ])
   })
 
-  it("draws a line chart with one point per day that has data", () => {
+  it("draws no legend for one entry", () => {
+    const { queryByLabelText } = renderThemed(
+      <StatCard title="Merged" days={days} series={one([3, 5, 0, 0])} />,
+    )
+    expect(queryByLabelText("Legend")).toBeNull()
+  })
+
+  it("draws a line with a point per data day, no segment across a gap and no 0 text", () => {
     const { container } = renderThemed(
-      <StatCard title="Waiting" days={days} series={one([3, null, 5, 0])} chart="line" />,
+      <StatCard
+        title="Waiting"
+        days={days}
+        range={14}
+        series={one([3, null, 5, 0])}
+        chart="line"
+      />,
     )
     expect(container.querySelectorAll("[data-point]")).toHaveLength(3)
-    expect(container.querySelector("polyline")).not.toBeNull()
+    // Only the third and fourth day are neighbours with data.
+    expect(container.querySelectorAll("[data-segment]")).toHaveLength(1)
+    expect(container.querySelector("[data-nodata='1']")).not.toBeNull()
+    expect(container.querySelector("[data-zero]")).toBeNull()
+    expect(container.querySelector("[data-point='3']")!.getAttribute("cy")).toBe(
+      container.querySelector("[data-baseline]")!.getAttribute("y1"),
+    )
+  })
+
+  it.each(["bars", "line"] as const)("keeps coming days out of the numbers (%s)", (chart) => {
+    const { container, getByText, queryByText } = renderThemed(
+      <StatCard
+        title="Merged"
+        days={days}
+        comingDays={["Fri", "Sat"]}
+        chart={chart}
+        series={one([3, 5, 0, 0])}
+      />,
+    )
+    expect(getByText("2/day")).toBeTruthy()
+    expect(queryByText("partial")).toBeNull()
+    expect(container.querySelectorAll("[data-slot]")).toHaveLength(6)
+    expect(container.querySelector("[data-nodata]")).toBeNull()
   })
 })

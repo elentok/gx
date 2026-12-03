@@ -10,11 +10,7 @@ afterEach(() => {
 })
 
 const cardText = async (title: string) => {
-  const heading = await screen.findByText(title)
-  let el: HTMLElement | null = heading
-  while (el && !el.textContent?.includes("Legend") && !el.querySelector("[aria-label=Legend]"))
-    el = el.parentElement
-  return el?.textContent ?? ""
+  return (await cardEl(title)).textContent ?? ""
 }
 
 test("the page has a Stats heading whose subtitle names the project and range", async () => {
@@ -49,9 +45,7 @@ test("the Throughput cards follow their headline rules", async () => {
 })
 
 const cardEl = async (title: string) => {
-  let el: HTMLElement | null = await screen.findByText(title)
-  while (el && !el.querySelector("svg")) el = el.parentElement
-  return el as HTMLElement
+  return (await screen.findByText(title)).closest<HTMLElement>("[data-tone]")!
 }
 
 const amount = (value: number, no_data = false) => ({ value, no_data })
@@ -63,7 +57,7 @@ const costOf = (groups: Record<string, Series>) => ({
   partial: false,
 })
 
-test("the Cost cards hatch a no-data day and say partial", async () => {
+test("the Cost cards mark a no-data day and say partial", async () => {
   const cost = costOf({
     Design: {
       tokens: [amount(100), amount(0, true), amount(300)],
@@ -86,7 +80,7 @@ test("the Cost cards hatch a no-data day and say partial", async () => {
   expect(spend).toContain("Queue")
 })
 
-test("a stamp day where only one group is no-data is hatched whole", async () => {
+test("a stamp day where only one group is no-data is marked whole", async () => {
   const zero = [amount(0), amount(0)]
   const cost = costOf({
     Queue: { tokens: [amount(5), amount(0, true)], spend: [amount(1), amount(0, true)] },
@@ -158,7 +152,7 @@ test("the Cost cards draw rebuilt and stamp days lighter, say partial and split 
 })
 
 // Replaces e2e flow 183: the legend follows the server's group order, and a quiet live day is a zero bar.
-test("the Cost legend lists the groups in order and a quiet live day is a zero bar, not hatched", async () => {
+test("the Cost legend lists the groups in order and a quiet live day is a zero bar, not marked no-data", async () => {
   const live = [amount(900), amount(0)]
   const quiet = [amount(0), amount(0)]
   const cost = costOf({
@@ -219,7 +213,7 @@ test("the Mental health card ignores the project filter", async () => {
   expect(await cardText("Breaks and unlocks")).toContain("3 Breaks · 0 unlocks")
 })
 
-test("the Grilling cards skip no-data days in the total and average and hatch them", async () => {
+test("the Grilling cards skip no-data days in the total and average and mark them", async () => {
   const grilling = {
     words: [amount(1000), amount(0, true), amount(2500)],
     questions: [amount(4), amount(0, true), amount(6)],
@@ -986,7 +980,7 @@ test.each(SERIES_COLORS)("%s draws its series in their chart colors", async (tit
 test("Waiting for design draws its line and points in blue", async () => {
   renderStats(async () => colorStats())
   const card = await cardEl("Waiting for design")
-  expect(chartColor(card.querySelector("polyline")?.getAttribute("stroke"))).toBe("blue")
+  expect(chartColor(card.querySelector("[data-segment]")?.getAttribute("stroke"))).toBe("blue")
   expect(chartColor(card.querySelector("[data-point]")?.getAttribute("fill"))).toBe("blue")
 })
 
@@ -994,12 +988,12 @@ test("green, amber and red bars appear only on cards that judge good or bad", as
   renderStats(async () => colorStats())
   const judged = ["Follow-ups", "Pause endings", "Launch time", "Breaks and unlocks"]
   const judging = new Set<Element>()
-  for (const title of judged) judging.add((await cardEl(title)).querySelector("svg")!)
+  for (const title of judged) judging.add(await cardEl(title))
   const loud = [...document.querySelectorAll("[data-bar], [data-point]")].filter((mark) =>
     ["green", "amber", "red"].includes(chartColor(mark.getAttribute("fill")) ?? ""),
   )
   expect(loud.length).toBeGreaterThan(0)
-  expect(loud.filter((m) => !judging.has(m.closest("svg")!))).toEqual([])
+  expect(loud.filter((m) => !judging.has(m.closest("[data-tone]")!))).toEqual([])
 })
 
 test("a run event type keeps its color when other types are absent", async () => {
@@ -1042,4 +1036,13 @@ test("Launch time judges each day against the target, with its own two-item lege
     ["At or under target", "green"],
     ["Over target", "red"],
   ])
+})
+
+test.each([
+  ["with coming days", ["2026-10-24", "2026-10-25"], 5],
+  ["from an old cached copy", undefined, 3],
+])("a range-14 payload %s draws its places", async (_, coming_days, places) => {
+  renderStats(async () => ({ ...statsOf(), range: 14, coming_days }))
+  for (const title of ["Tickets merged", "Waiting for design"])
+    expect((await cardEl(title)).querySelectorAll("[data-slot]")).toHaveLength(places)
 })
