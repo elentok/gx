@@ -47,7 +47,7 @@ func TestClaudeLoginRestartKeepsAHeldMergeConflictAgent(t *testing.T) {
 						g.r.StopAll()
 					}
 					if crashed {
-						g.f.H.OrphanMergeLock(t, servertest.SchedEpic)
+						rigs.OrphanMergeLock(t, g.f.H, servertest.SchedEpic)
 					}
 				})
 				rigs.WaitLoginKnown(t, g.f.H)

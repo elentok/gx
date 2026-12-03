@@ -23,6 +23,7 @@ import (
 	"github.com/elentok/gx/server/sessions/blockreport"
 	"github.com/elentok/gx/server/sessions/chat"
 	"github.com/elentok/gx/server/sessions/chat/livereads"
+	"github.com/elentok/gx/server/sessions/claudegate"
 	"github.com/elentok/gx/server/sessions/convrecord"
 	"github.com/elentok/gx/server/settings"
 	"github.com/elentok/gx/server/wire"
@@ -104,8 +105,8 @@ type Manager struct {
 	rollouts codexRollouts
 	// loginErrors is told the error a turn ended with; nil is a no-op.
 	loginErrors loginErrors
-	// claudeGate refuses new Claude sessions while the login blocks.
-	claudeGate
+	// Gate refuses new Claude sessions while the login blocks.
+	claudegate.Gate
 	// switches are the hand switches that have not reached idle yet.
 	switches switchStates
 	// diffDirs marks the chats whose directory can show a diff.
@@ -139,7 +140,7 @@ type ManagerDeps struct {
 	// LoginErrors may be nil.
 	LoginErrors loginErrors
 	// ClaudeLogin may be nil.
-	ClaudeLogin claudeLogin
+	ClaudeLogin claudegate.Login
 	// Models may be nil, which builds the real cache; tests pass one with fake probes.
 	Models *commandlist.ModelCache
 	// Env is the environment the real cache's probes run with.
@@ -180,7 +181,7 @@ func NewManager(d ManagerDeps) *Manager {
 		Maps:    maps,
 		Conv:    &convrecord.Recorder{Dir: d.Cfg.ConversationsDir, Log: d.Log, Host: convHost{d.Projects, maps}},
 		designs: d.Designs, rollouts: d.Rollouts, workspaces: d.Workspaces,
-		loginErrors: d.LoginErrors, claudeGate: claudeGate{d.ClaudeLogin},
+		loginErrors: d.LoginErrors, Gate: claudegate.Gate{Login: d.ClaudeLogin},
 	}
 	mg.Pages = &PageWatches{mg: mg, focus: d.Focus}
 	mg.Launcher, mg.Stopper = &Launcher{mg}, &Stopper{mg}

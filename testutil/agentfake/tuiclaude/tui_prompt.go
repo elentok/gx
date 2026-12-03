@@ -75,7 +75,7 @@ func (t *tui) submit() error {
 		if handled, err := t.skillPromptKnobs(text); handled || err != nil {
 			return err
 		}
-		if t.failsFirstMessage() && text != "" && !strings.HasPrefix(text, "/") {
+		if failsFirstMessage(t) && text != "" && !strings.HasPrefix(text, "/") {
 			return t.modelErrorTurn(text)
 		}
 		if w := t.resume; w != nil && text != "" {
@@ -227,7 +227,7 @@ func (t *tui) submit() error {
 
 // failsFirstMessage reports whether the launch's model answers its first
 // message with an API error.
-func (t *tui) failsFirstMessage() bool {
+func failsFirstMessage(t *tui) bool {
 	b := t.opts.modelRow.Behaviour
 	return !t.modelErrored && (b == ModelNotFound || b == ModelError)
 }

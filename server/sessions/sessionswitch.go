@@ -10,6 +10,7 @@ import (
 	"github.com/elentok/gx/modelrules"
 	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/ralphloop/agent"
+	"github.com/elentok/gx/server/sessions/modelrows"
 	"github.com/elentok/gx/server/wire"
 )
 
@@ -271,14 +272,5 @@ func sameModel(list []modelrules.Entry, a, b string) bool {
 	if a == "" || b == "" {
 		return false
 	}
-	return a == b || resolvedModelID(list, a) == resolvedModelID(list, b)
-}
-
-// resolvedModelID is the resolved id of a launch value, or the value itself
-// when the list does not know it.
-func resolvedModelID(list []modelrules.Entry, value string) string {
-	if e, ok := modelrules.Resolve(list, value); ok && e.ID != "" {
-		return e.ID
-	}
-	return value
+	return a == b || modelrows.ResolvedID(list, a) == modelrows.ResolvedID(list, b)
 }

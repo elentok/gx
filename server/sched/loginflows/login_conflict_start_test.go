@@ -118,7 +118,7 @@ func TestClaudeLoginRestartKeepsTheWaitToStartAMergeConflictAgent(t *testing.T) 
 						t.Fatal("the held run did not end with the server")
 					}
 					if end == "crash" {
-						g.f.H.OrphanMergeLock(t, servertest.SchedEpic)
+						rigs.OrphanMergeLock(t, g.f.H, servertest.SchedEpic)
 					}
 				})
 				rigs.WaitLoginKnown(t, g.f.H)

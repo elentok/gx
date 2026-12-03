@@ -18,6 +18,7 @@ import (
 	"github.com/elentok/gx/ralphloop/worktree"
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets/schema"
 )
@@ -54,7 +55,7 @@ func startCrashedMerge(t *testing.T) (h *servertest.Harness, store, repo, lockDi
 	if err := h.Stop(); err != nil {
 		t.Fatal(err)
 	}
-	lockDir = h.OrphanMergeLock(t, "epic-a")
+	lockDir = rigs.OrphanMergeLock(t, h, "epic-a")
 	return h, store, repo, lockDir
 }
 

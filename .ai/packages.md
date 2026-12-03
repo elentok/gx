@@ -178,6 +178,8 @@ import the root.
   - `server/sessions/watchflows/`: test-only: session, chat, subagent watches, switch confirm
   - `server/sessions/convrecord/`: conversation record: token and cost totals, Grilling round counts
   - `server/sessions/fixagent/`: `/gx-investigate` fix agent for a paused ticket or failed migration
+  - `server/sessions/claudegate/`: `Gate`, the refusal of new Claude sessions while the login blocks
+  - `server/sessions/modelrows/`: the model picker's rows from the cached model lists
 - `server/ticketwrite/`: single-ticket writes, so far leaf types:
   `RecoveryHold`, `RecoveryState`, `PauseFold`, `NudgeLimiter`, `PauseChatDetail`, `RetroSubmit`
   (`Server` methods come later)
