@@ -56,8 +56,18 @@ const cardEl = async (title: string) => {
   return (await screen.findByText(title)).closest<HTMLElement>("[data-tone]")!
 }
 
+test.each([
+  [14, "tickets-merged"],
+  [30, "tickets-merged-30d"],
+  [90, "tickets-merged-90d"],
+])("on range %s the Tickets merged card carries the mock part %s", async (range, name) => {
+  renderStats(async () => statsOf({}, { range }), `/stats?range=${range}`)
+  const card = await cardEl("Tickets merged")
+  expect(card.getAttribute("data-mock-part")).toBe(name)
+})
+
 test("with no pins, each part of the mock carries its name", async () => {
-  renderStats(async () => statsOf())
+  renderStats(async () => statsOf({}, { range: 14 }))
   const part = (name: string) => document.querySelector(`[data-mock-part="${name}"]`)
   const cards = {
     "tickets-merged": "Tickets merged",

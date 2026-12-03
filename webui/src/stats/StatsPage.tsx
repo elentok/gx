@@ -372,8 +372,13 @@ function ChartSections({
       <StatCard
         {...card}
         key={card.id}
-        // The mock spells the 5-hour cards out; pins are stored under the card id.
-        data-mock-part={card.id.replace("-5h-", "-5-hour-")}
+        // Pins are stored under the card id, so the mock's names are derived: it spells the
+        // 5-hour cards out and draws "Tickets merged" as its own part on the longer ranges.
+        data-mock-part={
+          card.id === "tickets-merged" && stats.range !== 14
+            ? `${card.id}-${stats.range}d`
+            : card.id.replace("-5h-", "-5-hour-")
+        }
         titleControl={
           <PinButton
             id={card.id}
