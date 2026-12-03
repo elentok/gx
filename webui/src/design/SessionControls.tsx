@@ -1,12 +1,7 @@
 import { Box, Spinner, Text } from "@chakra-ui/react"
 import { useConnectionContext } from "../connection"
-import {
-  CodexRoleDesign,
-  type DesignOpenRequest,
-  type SessionInfo,
-  type SessionResult,
-} from "../generated/server"
-import { askForModel } from "../shell/modelPickerOpen"
+import { CodexRoleDesign, type DesignOpenRequest, type SessionInfo } from "../generated/server"
+import { askForModel, type CodexRefusal } from "../shell/modelPickerOpen"
 import { Button } from "../ui/button/Button"
 import type { MenuEntry } from "../ui/menu/Menu"
 import { agentDetails } from "./agentDetails"
@@ -48,7 +43,7 @@ export function StartDesignButton({
   onStarted?: () => void
   label?: string
   /** The v1 refusal of a start already tried. */
-  refused?: SessionResult
+  refused?: CodexRefusal
 }) {
   const { run, pending } = useDesignWrite()
   const start = () => {

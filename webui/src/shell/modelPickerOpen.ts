@@ -7,15 +7,26 @@ import {
   type SessionResult,
   type SessionSwitchRequest,
 } from "../generated/server"
+import { refusalText } from "../useWrite"
 
 export type FetchModels = (sessionId: string) => Promise<SessionModelsResponse | null>
 export type SwitchModel = (body: SessionSwitchRequest) => Promise<SessionResult>
 
 export type ModelPick = { model: string; effort?: string }
 
+/** What the picker and the worker model dialog need from a Codex v1 refusal. */
+export type CodexRefusal = { role: string; model: string; message: string }
+
+/** `message` overrides the result's own text, for a start that holds it in `start_error`. */
+export const codexRefusal = (res: SessionResult, message = refusalText(res)): CodexRefusal => ({
+  role: res.role ?? "",
+  model: res.model ?? "",
+  message,
+})
+
 /** A start or resume the server refused for a Codex v1 model, waiting for another pick. */
 export type CodexPick = {
-  refused: SessionResult
+  refused: CodexRefusal
   /** The same action with the pick. */
   retry: (pick: ModelPick) => Promise<SessionResult>
   settle: (res: SessionResult) => void
@@ -30,7 +41,7 @@ export type ModelPickerRequest = {
       session: SessionInfo
       pick?: undefined
       /** A switch made outside the picker and refused; the open picker starts with it. */
-      refused?: SessionResult
+      refused?: CodexRefusal
     }
   | { session?: undefined; pick: CodexPick; refused?: undefined }
 )
@@ -59,7 +70,7 @@ const listeners = new Set<() => void>()
 
 function set(next: ModelPickerRequest | null) {
   // A pick that is closed or replaced answers with its refusal; after a settled retry this is a no-op.
-  request?.pick?.settle(request.pick.refused)
+  request?.pick?.settle({ refused: true, reason: ReasonSessionCodexV1, ...request.pick.refused })
   request = next
   listeners.forEach((l) => {
     l()
@@ -70,7 +81,7 @@ export const openModelPicker = (open: ModelPickerRequest) => set(open)
 export const closeModelPicker = () => set(null)
 
 /** Opens the picker for a v1 refusal; answers with the retry's result, or the refusal if the person cancels. */
-export const askForModel = (refused: SessionResult, retry: CodexPick["retry"]) =>
+export const askForModel = (refused: CodexRefusal, retry: CodexPick["retry"]) =>
   new Promise<SessionResult>((settle) => openModelPicker({ pick: { refused, retry, settle } }))
 
 export function useModelPickerRequest(): ModelPickerRequest | null {

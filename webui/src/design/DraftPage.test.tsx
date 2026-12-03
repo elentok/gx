@@ -650,7 +650,7 @@ test("a Start that made the map but hit a v1 model hands the refusal to the Desi
   await act(async () => void fireEvent.click(start()))
   expect(JSON.parse(screen.getByTestId("where").dataset.state!)).toEqual({
     startFailure: "old-model is v1",
-    startRefused: { ...failed, refused: true, message: "old-model is v1" },
+    startRefused: { role: "design", model: "old-model", message: "old-model is v1" },
   })
 })
 

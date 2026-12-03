@@ -29,11 +29,10 @@ const cmpVersion = (a?: ModelVersion, b?: ModelVersion) =>
  */
 export function buildGroups(
   models: SessionModelsResponse | undefined,
-  session: SessionInfo,
+  { harness, model }: Pick<SessionInfo, "harness" | "model">,
 ): PickerGroup[] {
-  const harness = session.harness
   const rows: SessionModelRow[] = [...(models?.models ?? [])]
-  const own = session.model ?? ""
+  const own = model ?? ""
   if (own && !rows.some((r) => r.current || r.id === own)) rows.push({ id: own, efforts: [] })
   const toRow = (r: SessionModelRow): PickerRow => ({
     id: r.id,

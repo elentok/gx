@@ -263,13 +263,7 @@ test.each([
     )
     onTestFinished(() => void vi.unstubAllGlobals())
     const openDesign = vi.fn(async () => ({}))
-    const startRefused = {
-      refused: true,
-      reason: "codex-v1-model",
-      message: "old-model is v1",
-      role,
-      model: "old-model",
-    }
+    const startRefused = { role, model: "old-model", message: "old-model is v1" }
     render(
       [map("a")],
       [],

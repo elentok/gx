@@ -10,7 +10,8 @@ import type { OpenFlow, ResumeSession, StopSession } from "../design/open"
 import type { PostAnswer, PostPrompt } from "../design/prompt"
 import type { FetchScreen } from "../design/screen"
 import { Failure, StartDesignButton } from "../design/SessionControls"
-import type { SessionInfo, SessionResult } from "../generated/server"
+import type { SessionInfo } from "../generated/server"
+import type { CodexRefusal } from "../shell/modelPickerOpen"
 import { SubagentOriginContext } from "../subagentOrigin"
 import { PageHeader } from "../page/PageHeader"
 import { useKeyboardOpen } from "../page/useKeyboardOpen"
@@ -61,7 +62,7 @@ export interface SteppedPageProps {
   actions: SteppedActions
   startLabel: string
   startFailure?: string
-  startRefused?: SessionResult
+  startRefused?: CodexRefusal
   /** The shown session is over but the flow can go on: the header offers Continue. */
   resumable?: boolean
   /** What the busy row names: the step the agent reported and, for a ticket step, its title. */

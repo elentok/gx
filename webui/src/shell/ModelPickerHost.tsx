@@ -19,11 +19,13 @@ import { refusalText, useWrite } from "../useWrite"
 import { buildGroups, effortFor, filterGroups } from "./modelPickerList"
 import {
   closeModelPicker,
+  codexRefusal,
   fetchCodexModels,
   fetchSessionModels,
   isCodexV1,
   useModelPickerRequest,
   type CodexPick,
+  type CodexRefusal,
   type FetchModels,
   type SwitchModel,
 } from "./modelPickerOpen"
@@ -42,27 +44,37 @@ const KEY_HINTS = [
 export function ModelPickerHost() {
   const request = useModelPickerRequest()
   if (!request) return null
-  const { session, pick, refused, fetchModels, switchModel } = request
-  // A pick for a worker model cannot fix it, so there is nothing to list.
-  if (pick?.refused.role === CodexRoleWorker) return <WorkerModelDialog refused={pick.refused} />
+  const { fetchModels, switchModel } = request
+  if (request.pick) {
+    const { pick } = request
+    // A pick for a worker model cannot fix it, so there is nothing to list.
+    if (pick.refused.role === CodexRoleWorker) return <WorkerModelDialog refused={pick.refused} />
+    return (
+      <ModelPicker
+        key="pick"
+        harness="codex"
+        pick={pick}
+        fetchModels={fetchModels ?? fetchCodexModels}
+        switchModel={switchModel}
+      />
+    )
+  }
+  const { session, refused } = request
   // The id keys the dialog, so a new request starts from that chat's own model and effort.
   return (
     <ModelPicker
-      key={session?.id ?? "pick"}
-      opened={session ?? NO_SESSION}
-      pick={pick}
+      key={session.id}
+      harness={session.harness}
+      opened={session}
       refused={refused}
-      fetchModels={fetchModels ?? (pick ? fetchCodexModels : fetchSessionModels)}
+      fetchModels={fetchModels ?? fetchSessionModels}
       switchModel={switchModel}
     />
   )
 }
 
-/** A pick has no session: only the harness decides the list and the effort rules. */
-const NO_SESSION = { id: "", harness: "codex" } as SessionInfo
-
 /** The writer model is a Setting, so the person changes it there and then runs the action again. */
-function WorkerModelDialog({ refused }: { refused: SessionResult }) {
+function WorkerModelDialog({ refused }: { refused: CodexRefusal }) {
   return (
     <Modal
       label="Codex worker model"
@@ -119,45 +131,60 @@ function useModels(sessionId: string, fetchModels: FetchModels) {
   return models
 }
 
+/** A pick has no session: only the harness decides the list and the effort rules. */
+type PickerTarget =
+  | { opened: SessionInfo; pick?: undefined; refused?: CodexRefusal }
+  | { opened?: undefined; pick: CodexPick; refused?: undefined }
+
 function ModelPicker({
-  opened,
-  pick,
-  refused,
+  harness,
   fetchModels,
   switchModel = postSwitchSession,
-}: {
-  opened: SessionInfo
-  pick?: CodexPick
-  refused?: SessionResult
+  ...props
+}: PickerTarget & {
+  harness: SessionInfo["harness"]
   fetchModels: FetchModels
   switchModel?: SwitchModel
 }) {
   const { snapshot } = useConnectionState(useConnectionContext())
-  const session = snapshot?.sessions?.find((s) => s.id === opened.id) ?? opened
-  const models = useModels(session.id, fetchModels)
+  const target = props.pick
+    ? { pick: props.pick, session: undefined }
+    : {
+        pick: undefined,
+        session: snapshot?.sessions?.find((s) => s.id === props.opened.id) ?? props.opened,
+      }
+  const { pick, session } = target
+  const models = useModels(session?.id ?? "", fetchModels)
   const [query, setQuery] = useState("")
   const [choice, setChoice] = useState<string>()
-  const [wantedEffort, setWantedEffort] = useState(session.effort)
-  const { run, pending, refusal } = useWrite({ toastRefusal: false })
+  const [wantedEffort, setWantedEffort] = useState(session?.effort)
+  const { run, pending, refusal } = useWrite<SessionResult>({ toastRefusal: false })
   const focusFirst = useFocusFirstField()
 
-  const groups = useMemo(() => buildGroups(models ?? undefined, session), [models, session])
+  const model = session?.model
+  const groups = useMemo(
+    () => buildGroups(models ?? undefined, { harness, model }),
+    [models, harness, model],
+  )
   const shown = useMemo(() => filterGroups(groups, query), [groups, query])
   const flat = shown.flatMap((g) => g.rows)
   const current = groups.flatMap((g) => g.rows).find((r) => r.current)
   // The choice survives a later list answer and a filter; it falls to the first match only when
   // the filter hides it.
   const selected = flat.find((r) => r.id === (choice ?? current?.id)) ?? flat[0]
-  const effort = selected ? effortFor(selected, wantedEffort, session.harness) : ""
-  const note = pick ? null : blockedNote(session)
+  const effort = selected ? effortFor(selected, wantedEffort, harness) : ""
+  const note = session ? blockedNote(session) : null
   const blocked = note !== null
   const changed =
     !!selected &&
     (selected.id !== current?.id ||
-      (selected.efforts.length > 0 && effort !== (session.effort ?? "")))
+      (selected.efforts.length > 0 && effort !== (session?.effort ?? "")))
   const canSwitch = changed && !blocked && !pending
   // The refusal that opened the picker shows until a newer answer.
-  const shownRefusal: SessionResult | undefined = refusal ?? pick?.refused ?? refused
+  const opening = props.pick ? props.pick.refused : props.refused
+  const shownRefusal = refusal ?? opening
+  // An opening refusal is a v1 one by its type; a server answer says so in its reason.
+  const v1 = refusal ? (isCodexV1(refusal) ? codexRefusal(refusal) : undefined) : opening
 
   const submit = (e?: FormEvent) => {
     e?.preventDefault()
@@ -165,9 +192,13 @@ function ModelPicker({
     const chosen = { model: selected.id, ...(effort ? { effort } : {}) }
     void run(
       () =>
-        pick
-          ? pick.retry(chosen)
-          : switchModel({ id: session.id, state: stateToken(session), ...chosen }),
+        target.pick
+          ? target.pick.retry(chosen)
+          : switchModel({
+              id: target.session.id,
+              state: stateToken(target.session),
+              ...chosen,
+            }),
       {
         onDone: (res) => {
           pick?.settle(res)
@@ -209,8 +240,7 @@ function ModelPicker({
   }
 
   // A switch can be refused for the worker model too.
-  if (shownRefusal && isCodexV1(shownRefusal) && shownRefusal.role === CodexRoleWorker)
-    return <WorkerModelDialog refused={shownRefusal} />
+  if (v1?.role === CodexRoleWorker) return <WorkerModelDialog refused={v1} />
 
   const title = pick ? "Pick another model" : "Switch model"
   return (
@@ -238,7 +268,7 @@ function ModelPicker({
       >
         <Text fontWeight="600">{title}</Text>
         <Text fontSize="xs" color="text.dim">
-          {session.harness === "codex" ? "Codex" : "Claude"}
+          {harness === "codex" ? "Codex" : "Claude"}
           {blocked || pick ? "" : " · this chat only"}
         </Text>
       </chakra.div>
@@ -270,7 +300,7 @@ function ModelPicker({
           {note}
         </Text>
       )}
-      {session.has_history && (
+      {session?.has_history && (
         <chakra.div mx="3.5" mt="2.5">
           <TokenCostWarning session={session} />
         </chakra.div>

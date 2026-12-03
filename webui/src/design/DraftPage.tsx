@@ -34,7 +34,7 @@ import { StateHeader } from "../page/StateHeader"
 import { useClaimHeader } from "../page/useClaimHeader"
 import { designHref } from "../hrefs"
 import { postOpenDesign, type OpenDesign } from "./open"
-import { isCodexV1 } from "../shell/modelPickerOpen"
+import { codexRefusal, isCodexV1 } from "../shell/modelPickerOpen"
 import { saveUnsaved, type Restored } from "./unsaved"
 import { useDesignWrite } from "./SessionControls"
 import { useViMode } from "../vimode"
@@ -312,10 +312,8 @@ function DraftForm({
             replace: true,
             state: {
               startFailure: res.start_error,
-              // The picker reads a refusal; this answer holds one in start_error, not in message.
-              startRefused: isCodexV1(res)
-                ? { ...res, refused: true, message: res.start_error }
-                : undefined,
+              // This answer holds the refusal's text in start_error, not in message.
+              startRefused: isCodexV1(res) ? codexRefusal(res, res.start_error) : undefined,
             },
           })
           shell?.closeSliding()

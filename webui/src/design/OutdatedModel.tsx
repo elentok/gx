@@ -2,7 +2,7 @@ import { chakra, Popover, Portal, Text } from "@chakra-ui/react"
 import type { SessionInfo } from "../generated/server"
 import { SETTINGS_HREF } from "../hrefs"
 import { modelName } from "../modelName"
-import { isCodexV1, openModelPicker } from "../shell/modelPickerOpen"
+import { codexRefusal, isCodexV1, openModelPicker } from "../shell/modelPickerOpen"
 import { Button } from "../ui/button/Button"
 import { useWrite } from "../useWrite"
 import { blockedNote, TokenCostWarning } from "./modelSwitch"
@@ -36,7 +36,7 @@ export function OutdatedModel({ session, text }: { session: SessionInfo; text: s
       })
       if (!res.refused || !isCodexV1(res)) return res
       // A Design has no other way into the picker, so the refusal opens it instead of a toast.
-      openModelPicker({ session, refused: res })
+      openModelPicker({ session, refused: codexRefusal(res) })
       return {}
     })
   return (

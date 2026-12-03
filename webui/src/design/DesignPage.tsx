@@ -23,7 +23,8 @@ import { ImplLink, Tickets, retroStep, showsImplLink } from "./Progress"
 import { awaitsPlan, designModel, writingOf } from "../stepped/model"
 import { SteppedPage } from "../stepped/SteppedPage"
 import type { FetchScreen } from "./screen"
-import { SectionOnHold, type EpicListRow, type SessionResult } from "../generated/server"
+import { SectionOnHold, type EpicListRow } from "../generated/server"
+import type { CodexRefusal } from "../shell/modelPickerOpen"
 import { slugOf } from "../slug"
 import { useWide } from "../useWide"
 import { designHref, routePath } from "../hrefs"
@@ -60,7 +61,7 @@ function DesignBody({
   deps: DesignDeps
   epics: EpicListRow[]
   startFailure?: string
-  startRefused?: SessionResult
+  startRefused?: CodexRefusal
 }) {
   const conn = useConnectionContext()
   const { detail, source, refetch } = useEpicDetail(address, conn, deps.fetchDetail)
@@ -153,7 +154,7 @@ type DesignPageProps = {
   /** Why the session did not start, when the New Design modal created the map but the start failed. */
   startFailure?: string
   /** That failure as a refusal, when a Codex v1 model caused it. */
-  startRefused?: SessionResult
+  startRefused?: CodexRefusal
 }
 
 // The body reads `useWide`, so it renders inside DetailPage's page mode. The list loads out here

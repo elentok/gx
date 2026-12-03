@@ -14,7 +14,7 @@ import {
   type TargetsResult,
 } from "../generated/server"
 import { apiFetch } from "../apiFetch"
-import { askForModel, isCodexV1, type SwitchModel } from "../shell/modelPickerOpen"
+import { askForModel, codexRefusal, isCodexV1, type SwitchModel } from "../shell/modelPickerOpen"
 import { WriteError } from "../useWrite"
 
 export type OpenDesign = (body: DesignOpenRequest) => Promise<SessionResult>
@@ -62,7 +62,7 @@ function postPickingModel<B extends { model?: string }>(path: string) {
   return async (body: B): Promise<SessionResult> => {
     const res = await post(body)
     if (!res.refused || !isCodexV1(res) || body.model) return res
-    return askForModel(res, (pick) => post({ ...body, ...pick }))
+    return askForModel(codexRefusal(res), (pick) => post({ ...body, ...pick }))
   }
 }
 
