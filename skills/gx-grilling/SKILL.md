@@ -142,6 +142,24 @@ Every fact a decision rests on needs a source: code, a captured screen or a prob
 - On a map, the probe ticket is a `research` or `prototype` map ticket that names the held question. Ask the question after the probe reports. If the current grilling closes before then, file the question as a `grilling` ticket blocked by the probe.
 - A grilling with no map (a plain chat) has no probe ticket to file. Find the fact with a sub-agent before you ask the question.
 
+## Spending money or usage limit
+
+These rules apply to any request to spend money or usage limit, of any amount. Ask it as its own card. It is never a "decided unless you object" default.
+
+The first card that asks must hold all five facts:
+
+1. The cost estimate, and what it was worked out from.
+2. The time the work takes.
+3. The share of the usage limit left, checked before the card is sent.
+4. What each result would change.
+5. A cheaper option.
+
+To check the usage limit, run `gx usage refresh`, a live read of the 5-hour and weekly windows. It exits 1 when no provider answers. If it fails, use `gx usage summary`. Both print the percent **used**, so the card states what is left (100 minus used), for the harness that will do the spending.
+
+When a fact cannot be found, the card says that it is unknown and why. When there is no cheaper option, it says that there is none.
+
+Do not send the card until all five are on it.
+
 ## Closing: ask, or skip and summarize
 
 Close a grilling with a one-question "Shared understanding" round only when the grilling was not straightforward. After a straightforward grilling, skip the question: record, close and chain as usual, then print a short summary of what you recorded.

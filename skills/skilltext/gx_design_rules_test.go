@@ -890,6 +890,23 @@ func TestDataFromToolResearchRule(t *testing.T) {
 		"compare what you find with the named ones", "say so and name where you looked")
 }
 
+func TestGxGrillingSpendCard(t *testing.T) {
+	grilling := collapseSpace(readFile(t, "gx-grilling/SKILL.md"))
+	_, rest, found := strings.Cut(grilling, "## Sourced facts")
+	if !found {
+		t.Fatal("gx-grilling/SKILL.md has no Sourced facts section")
+	}
+	requirePhrases(t, "gx-grilling spend card", sectionAfter(t, rest, "## Spending money or usage limit", "## Closing"),
+		"spend money or usage limit, of any amount", "its own card", `never a "decided unless you object" default`,
+		"first card", "all five",
+		"cost estimate", "worked out from", "time the work takes",
+		"share of the usage limit left", "checked before the card is sent",
+		"What each result would change", "cheaper option",
+		"`gx usage refresh`", "`gx usage summary`", "percent **used**", "100 minus used",
+		"harness that will do the spending",
+		"unknown and why", "there is none", "Do not send the card until")
+}
+
 func sectionAfter(t *testing.T, text, start, end string) string {
 	t.Helper()
 	i := strings.Index(text, collapseSpace(start))
