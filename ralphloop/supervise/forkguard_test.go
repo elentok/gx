@@ -121,6 +121,44 @@ func TestWaitForFinish_ForkGuard_ReadsFiredStateFromRunLog(t *testing.T) {
 	assertCapLookup(t, "implement", events.ForkGuardFired)
 }
 
+// A held resume that started fresh is another session in the same iteration.
+func TestWaitForFinish_ForkGuard_FiresAgainForAFreshSession(t *testing.T) {
+	t.Parallel()
+	read := func(string, string) (int, bool, error) { return forkGuardTestAbove, true, nil }
+	p := boundGiveUpParams()
+	p.SmartZone = verifyCapTestZone
+	p.TicketData = tickets.Ticket{Identifier: "19", Type: "implement"}
+	p.ScratchDir = fixture.EpicScratchDir(t, "epic")
+	p.EpicName = "epic"
+	p.ContextCap = new(ContextCapState)
+	for _, session := range []string{"sess-19", "sess-fresh"} {
+		r := fakes.BoundGiveUpRunner(func(wait int) bool { return wait == 1 })
+		d := deps.Deps{Runner: r, ReadOccupancy: read, Sleep: func(time.Duration) {}}
+		if err := WaitForFinish(d, p, session); err != nil {
+			t.Fatalf("%s: %v", session, err)
+		}
+		if got := len(r.Prompts("iter-19")); got != 1 {
+			t.Errorf("%s: fork prompts = %d, want 1", session, got)
+		}
+	}
+}
+
+// The prompt names a limit the fresh agent never passed.
+func TestContextCap_OwedPromptIsNotSentToAFreshSession(t *testing.T) {
+	t.Parallel()
+	r := fakes.BoundGiveUpRunner(func(int) bool { return false })
+	p := boundGiveUpParams()
+	p.TicketData = tickets.Ticket{Identifier: "19", Type: "implement"}
+	p.ContextCap = &ContextCapState{Fired: true, owed: true, session: "sess-19"}
+	held, err := NewContextCap(p, verifyCapTestZone).Deliver(deps.Deps{Runner: r}, p, "sess-fresh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prompts := r.Prompts("iter-19"); held || len(prompts) != 0 {
+		t.Errorf("held = %v, prompts = %q, want neither", held, prompts)
+	}
+}
+
 // A resumed wait must find the stop that this code logged itself.
 func TestWaitForFinish_ForkGuard_ResumeAfterRealStop(t *testing.T) {
 	t.Parallel()

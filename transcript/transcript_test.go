@@ -259,6 +259,21 @@ func TestReadTurns_ResumedLaunchCountsFromSince(t *testing.T) {
 	}
 }
 
+// Claude Code writes a login error as a synthetic assistant line.
+func TestReadTurns_SkipsSyntheticLines(t *testing.T) {
+	path := writeTranscript(t,
+		`{"type":"assistant","timestamp":"2026-01-01T10:00:00Z","message":{"model":"<synthetic>"}}`,
+		`{"type":"assistant","timestamp":"2026-01-01T10:00:01Z","message":{"model":"claude-opus-5"}}`,
+	)
+	turns, ok, err := ReadTurns(path, time.Time{})
+	if err != nil || !ok {
+		t.Fatalf("ReadTurns() ok = %v, err = %v", ok, err)
+	}
+	if turns.Count != 1 || turns.Model != "claude-opus-5" {
+		t.Errorf("turns = %+v, want 1 turn on claude-opus-5", turns)
+	}
+}
+
 func TestReadTurns_NoAssistantLineIsNotOK(t *testing.T) {
 	path := writeTranscript(t, `{"type":"user","timestamp":"2026-01-01T10:00:00Z","message":{}}`)
 	if _, ok, err := ReadTurns(path, time.Time{}); ok || err != nil {

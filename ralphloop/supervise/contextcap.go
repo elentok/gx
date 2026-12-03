@@ -41,6 +41,8 @@ const automatedStopNote = "This is an automated message from gx, and no person s
 // the run log: the cap interrupts one agent session at most once.
 type ContextCapState struct {
 	Fired bool
+	// session is the agent session Fired and owed are about.
+	session string
 	// owed: the session was interrupted and has not got the wrap-up prompt.
 	owed        bool
 	failedSends int
@@ -101,6 +103,7 @@ func NewContextCap(p LaunchParams, smartZone int) *ContextCap {
 // *BlockedPausedError. stopped reports whether it did interrupt, so the caller
 // can reset its elapsed-poll-time counter. A nil receiver never stops anything.
 func (c *ContextCap) Tick(d deps.Deps, p LaunchParams, sessionID string) (stopped bool, err error) {
+	c.follow(sessionID)
 	if c == nil || c.state.Fired {
 		return false, nil
 	}
@@ -143,6 +146,19 @@ func (c *ContextCap) Tick(d deps.Deps, p LaunchParams, sessionID string) (stoppe
 		_, err = c.Deliver(d, p, sessionID)
 	}
 	return true, err
+}
+
+// follow drops what the state holds about an earlier session: a held resume that
+// started fresh runs one the cap has not stopped. An unknown sessionID changes
+// nothing.
+func (c *ContextCap) follow(sessionID string) {
+	if c == nil || sessionID == "" {
+		return
+	}
+	if c.state.session != "" && c.state.session != sessionID {
+		*c.state = ContextCapState{}
+	}
+	c.state.session = sessionID
 }
 
 // deferForTask reports whether a live background task holds the stop back. At
@@ -202,6 +218,7 @@ func (c *ContextCap) owes() bool { return c != nil && c.state.owed }
 // reports that one was owed, so the session has not finished yet. An error means
 // the prompt can never be delivered. A nil receiver owes nothing.
 func (c *ContextCap) Deliver(d deps.Deps, p LaunchParams, sessionID string) (held bool, err error) {
+	c.follow(sessionID)
 	if !c.owes() {
 		return false, nil
 	}

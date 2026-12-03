@@ -585,10 +585,11 @@ type Turns struct {
 // model. A zero since counts every line. An undated
 // line counts, as in CountCompactionsAfter: a missed turn is the worse error.
 // Sidechain (subagent) lines are not marked on Line, so they count too.
+// Synthetic lines (a login or other API error) are no model's turn.
 func CountTurns(lines []Line, since time.Time) Turns {
 	var t Turns
 	for _, l := range lines {
-		if l.Type != "assistant" || (!l.Timestamp.IsZero() && l.Timestamp.Before(since)) {
+		if l.Type != "assistant" || l.Usage.Model == "<synthetic>" || (!l.Timestamp.IsZero() && l.Timestamp.Before(since)) {
 			continue
 		}
 		if t.Count == 0 {
