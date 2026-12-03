@@ -1,6 +1,8 @@
 import { Box, Spinner, Text } from "@chakra-ui/react"
 import { useEffect, useRef, useState, type ComponentProps } from "react"
 import { PiNotePencil } from "react-icons/pi"
+import { ClaudeGateNote } from "../claude/ClaudeGateNote"
+import { useClaudeGate } from "../claude/useClaudeGate"
 import { useComposerDraft } from "../drafts"
 import {
   CardSourceRound,
@@ -181,6 +183,9 @@ export function Composer({
     : undefined
 
   const canContinue = !!next?.action.action?.length
+  const continueShown = !working && canContinue && !inRound && !hasContent
+  // Only Continue starts a new agent: a message to the open chat stays allowed while Claude is blocked.
+  const gate = useClaudeGate(session.harness)
   // On the phone the main button takes the row's remaining width; a round with no answers dims Send.
   const slot: Partial<ComponentProps<typeof Button>> = wide
     ? { whiteSpace: "nowrap", flex: "none" }
@@ -196,11 +201,11 @@ export function Composer({
       buttonProps={slot}
       onInterrupt={() => write(() => interrupt({ id: session.id, state: stateToken(session) }))}
     />
-  ) : canContinue && !inRound && !hasContent ? (
+  ) : continueShown ? (
     <Button
       aria-label={nextTitle ? `Continue ${nextTitle}` : "Continue"}
       {...slot}
-      disabled={!enabled}
+      disabled={!enabled || !!gate}
       onClick={() => send({ continue: true })}
     >
       {pending && <Spinner size="sm" />}
@@ -312,10 +317,16 @@ export function Composer({
         }
         send={
           <>
-            {wide && canContinue && !working && (
-              <Text as="span" fontSize="xs" color="text.dim" truncate minW="0">
-                {nextTitle}
-              </Text>
+            {continueShown && gate ? (
+              <ClaudeGateNote gate={gate} />
+            ) : (
+              wide &&
+              canContinue &&
+              !working && (
+                <Text as="span" fontSize="xs" color="text.dim" truncate minW="0">
+                  {nextTitle}
+                </Text>
+              )
             )}
             {mainButton}
           </>

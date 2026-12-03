@@ -5,7 +5,9 @@ import { afterEach, expect, test, vi } from "vitest"
 import { clearCommandListCache } from "../commands/useCommandList"
 import { expectViEditor, typeInLargeEditor } from "../ui/expandable-text/testing"
 import { DeviceContext, WideContext } from "../useWide"
+import { BLOCKED_LOGINS, OPEN_LOGINS } from "../claude/claudeTestKit"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
+import type { ClaudeLoginState } from "../generated/claudelogin"
 import type {
   EpicDetailRow,
   MapStep,
@@ -108,12 +110,14 @@ function render(opts: {
   steps?: MapStep[]
   wide?: boolean
   vi?: boolean
+  login?: ClaudeLoginState
 }) {
   setViMode(opts.vi ?? false)
   const state = {
     snapshot: {
       sessions: [session(opts.state, opts.background, opts.auto)],
       vi_escape: "",
+      ...(opts.login ? { claude_login: { state: opts.login } } : {}),
     },
     connected: opts.connected ?? true,
     loadedOnce: true,
@@ -1432,6 +1436,42 @@ test("a pick focuses the Note of an idle session", async () => {
   fireEvent.click(await screen.findByText("old msg"))
   const box = await screen.findByLabelText("Message")
   await waitFor(() => expect(document.activeElement).toBe(box))
+})
+
+const continueButton = async () =>
+  (await screen.findByRole("button", { name: /^Continue/ })) as HTMLButtonElement
+
+// A Claude design on the strongest tier: Continue is what hands it off to the worker tier.
+const handoff = { harness: "claude", design: true, tier: "strongest" } as const
+const runEndChat = () => chatOf({ next: runEnd })
+
+// The app's own login strip says the same title, so the note is looked up in the composer only.
+const composer = () => within(screen.getByRole("form", { name: "Composer" }))
+
+test.each(BLOCKED_LOGINS)(
+  "%s disables the handoff's Continue with the note, and keeps the message box and Send",
+  async (login, title, fix) => {
+    render({ login, auto: handoff, chat: runEndChat() })
+    expect((await continueButton()).disabled).toBe(true)
+    expect(composer().getByText(title)).toBeTruthy()
+    expect(composer().getByRole("button", { name: fix })).toBeTruthy()
+    const box = await openNote()
+    expect(box.disabled).toBe(false)
+    fireEvent.change(box, { target: { value: "hello" } })
+    const send = screen.getByRole("button", { name: "Send" }) as HTMLButtonElement
+    expect(send.disabled).toBe(false)
+  },
+)
+
+test.each(OPEN_LOGINS)("a %s login leaves Continue enabled", async (login) => {
+  render({ login, auto: handoff, chat: runEndChat() })
+  expect((await continueButton()).disabled).toBe(false)
+})
+
+test("a Codex session's Continue stays enabled while Claude is logged out", async () => {
+  render({ login: "logged-out", auto: { harness: "codex" }, chat: runEndChat() })
+  expect((await continueButton()).disabled).toBe(false)
+  expect(composer().queryByText("Claude is logged out")).toBeNull()
 })
 
 test("in a round a pick fills the round note and sends nothing", async () => {

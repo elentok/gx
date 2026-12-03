@@ -2,6 +2,8 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import type { ReactNode } from "react"
 import { afterEach, describe, expect, test, vi } from "vitest"
 import { session } from "../agents/agentsTestKit"
+import { BLOCKED_LOGINS, OPEN_LOGINS } from "../claude/claudeTestKit"
+import type { ClaudeLoginState } from "../generated/claudelogin"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import { postOpenDesign, postResumeSession } from "../design/open"
 import { OutdatedModel } from "../design/OutdatedModel"
@@ -56,8 +58,11 @@ const MODELS = list(
 )
 
 // The picker reads the live session from the connection; an empty snapshot keeps the opened one.
-function renderHost(beside?: ReactNode) {
-  const state = { snapshot: { sessions: [] }, connected: true } as unknown as ConnectionState
+function renderHost(beside?: ReactNode, login?: ClaudeLoginState) {
+  const state = {
+    snapshot: { sessions: [], ...(login ? { claude_login: { state: login } } : {}) },
+    connected: true,
+  } as unknown as ConnectionState
   const conn = {
     getState: () => state,
     subscribe: () => () => {},
@@ -71,9 +76,13 @@ function renderHost(beside?: ReactNode) {
   )
 }
 
-function open(over: Partial<SessionInfo> = {}, models: SessionModelsResponse | null = MODELS) {
+function open(
+  over: Partial<SessionInfo> = {},
+  models: SessionModelsResponse | null = MODELS,
+  login?: ClaudeLoginState,
+) {
   const switchModel = vi.fn(async () => ({}))
-  renderHost()
+  renderHost(undefined, login)
   act(() =>
     openModelPicker({
       session: chat(over),
@@ -86,6 +95,49 @@ function open(over: Partial<SessionInfo> = {}, models: SessionModelsResponse | n
 
 const names = () => screen.getAllByRole("radio", { name: /GPT|mystery/i }).map((r) => r.textContent)
 const switchButton = () => screen.getByRole("button", { name: "Switch" }) as HTMLButtonElement
+
+/** Picks a model other than the current one, so only the login can hold the switch back. */
+async function pickOther(harness: string, login?: ClaudeLoginState) {
+  const switchModel = open({ harness }, MODELS, login)
+  // Only a Codex chat words the id as "GPT-6.1-Sol".
+  const other = await screen.findByRole("radio", { name: /gpt-6\.1-sol/i })
+  fireEvent.click(other)
+  return { switchModel, other }
+}
+
+describe("the Claude login", () => {
+  test.each(BLOCKED_LOGINS)(
+    "%s disables Switch and Enter, with the note in place of the resume line",
+    async (login, title, fix) => {
+      const switchModel = open({ harness: "claude", status: { state: "exited" } }, MODELS, login)
+      const other = await screen.findByRole("radio", { name: /gpt-6\.1-sol/i })
+      expect(screen.getByText(title)).toBeTruthy()
+      expect(screen.queryByText("Resume the session to switch.")).toBeNull()
+      expect(screen.getByRole("button", { name: fix })).toBeTruthy()
+      expect(switchButton().disabled).toBe(true)
+      fireEvent.submit(other.closest("form")!)
+      expect(switchModel).not.toHaveBeenCalled()
+    },
+  )
+
+  test.each(BLOCKED_LOGINS)("%s blocks an idle chat's switch", async (login) => {
+    const { switchModel, other } = await pickOther("claude", login)
+    expect(switchButton().disabled).toBe(true)
+    fireEvent.submit(other.closest("form")!)
+    expect(switchModel).not.toHaveBeenCalled()
+  })
+
+  test.each(OPEN_LOGINS)("a %s login leaves Switch enabled", async (login) => {
+    await pickOther("claude", login)
+    expect(switchButton().disabled).toBe(false)
+  })
+
+  test("a Codex chat switches while Claude is logged out", async () => {
+    await pickOther("codex", "logged-out")
+    expect(switchButton().disabled).toBe(false)
+    expect(screen.queryByText("Claude is logged out")).toBeNull()
+  })
+})
 
 describe("the list", () => {
   test("groups by family newest first, models newest first, Other last", async () => {

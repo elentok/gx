@@ -1,4 +1,6 @@
 import { chakra, Popover, Portal, Text } from "@chakra-ui/react"
+import { ClaudeGateNote } from "../claude/ClaudeGateNote"
+import { useClaudeGate } from "../claude/useClaudeGate"
 import type { SessionInfo } from "../generated/server"
 import { SETTINGS_HREF } from "../hrefs"
 import { modelName } from "../modelName"
@@ -17,6 +19,7 @@ export function OutdatedModel({ session, text }: { session: SessionInfo; text: s
   const latest = session.latest_model ?? ""
   const latestLabel = modelName(latest, session.harness)
   const current = modelName(session.model ?? "", session.harness)
+  const gate = useClaudeGate(session.harness)
   const blocked = blockedNote(session)
   const kept = session.latest_effort ?? ""
   const note =
@@ -93,7 +96,7 @@ export function OutdatedModel({ session, text }: { session: SessionInfo; text: s
             <Button
               tone="running"
               h="34px"
-              disabled={!!blocked || pending}
+              disabled={!!gate || !!blocked || pending}
               onClick={switchNow}
               _disabled={{
                 bg: "hairline",
@@ -105,9 +108,13 @@ export function OutdatedModel({ session, text }: { session: SessionInfo; text: s
             >
               Switch to {latestLabel}
             </Button>
-            <Text color="text.dim" data-testid="outdated-note">
-              {note}
-            </Text>
+            {gate ? (
+              <ClaudeGateNote gate={gate} />
+            ) : (
+              <Text color="text.dim" data-testid="outdated-note">
+                {note}
+              </Text>
+            )}
             <TokenCostWarning session={session} />
             {!!session.latest_tiers?.length && (
               <Text color="text.dim" data-testid="tiers-note">

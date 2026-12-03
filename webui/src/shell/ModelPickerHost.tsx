@@ -1,5 +1,7 @@
 import { chakra, Kbd, Text } from "@chakra-ui/react"
 import { useMemo, useState, type FormEvent, type KeyboardEvent } from "react"
+import { ClaudeGateNote } from "../claude/ClaudeGateNote"
+import { useClaudeGate } from "../claude/useClaudeGate"
 import { useConnectionContext, useConnectionState } from "../connection"
 import { useOnChange } from "../hooks"
 import { blockedNote, TokenCostWarning } from "../design/modelSwitch"
@@ -173,8 +175,10 @@ function ModelPicker({
   // the filter hides it.
   const selected = flat.find((r) => r.id === (choice ?? current?.id)) ?? flat[0]
   const effort = selected ? effortFor(selected, wantedEffort, harness) : ""
-  const note = session ? blockedNote(session) : null
-  const blocked = note !== null
+  const gate = useClaudeGate(harness)
+  // The login note, in the footer, replaces the session's own reason.
+  const note = gate || !session ? null : blockedNote(session)
+  const blocked = !!gate || note !== null
   const changed =
     !!selected &&
     (selected.id !== current?.id ||
@@ -450,6 +454,7 @@ function ModelPicker({
         borderTopWidth="1px"
         borderColor="border"
       >
+        {gate && <ClaudeGateNote gate={gate} />}
         {!blocked && (
           <chakra.span
             display="flex"

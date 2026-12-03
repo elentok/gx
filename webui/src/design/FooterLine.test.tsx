@@ -2,6 +2,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import { ChakraProvider } from "@chakra-ui/react"
 import type { ReactElement } from "react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
+import { BLOCKED_LOGINS, loginConnection, OPEN_LOGINS } from "../claude/claudeTestKit"
 import { system } from "../ui/theme"
 import { AppToaster } from "../ui/toaster"
 import type { SessionInfo } from "../generated/server"
@@ -299,6 +300,38 @@ test("an outdated model is a red button that opens the switch popover", async ()
   expect(pop.textContent).toContain("A newer Opus model is available")
   expect(pop.textContent).toContain("Keeps effort high. Only this session changes.")
   expect(switchButton(pop).textContent).toBe("Switch to Claude Opus 4.8")
+})
+
+async function openPopover(s: SessionInfo, login: Parameters<typeof loginConnection>[0]) {
+  const conn = loginConnection(login)
+  renderThemed(
+    <conn.wrapper>
+      <OutdatedModel session={s} text="Claude Opus 4.7" />
+    </conn.wrapper>,
+  )
+  fireEvent.click(screen.getByTestId("outdated-model"))
+  return popover()
+}
+
+test.each(BLOCKED_LOGINS)(
+  "%s disables the popover's switch, with the note in place of the resume line",
+  async (login, title, fix) => {
+    const pop = await openPopover(outdated({ status: { state: "exited" } as never }), login)
+    expect(switchButton(pop).disabled).toBe(true)
+    expect(within(pop).getByText(title)).toBeTruthy()
+    expect(within(pop).getByRole("button", { name: fix })).toBeTruthy()
+    expect(pop.textContent).not.toContain("Resume the session to switch.")
+  },
+)
+
+test.each(OPEN_LOGINS)("a %s login leaves the popover's switch enabled", async (login) => {
+  expect(switchButton(await openPopover(outdated(), login)).disabled).toBe(false)
+})
+
+test("a Codex popover switches while Claude is logged out", async () => {
+  const pop = await openPopover(outdated({ harness: "codex" }), "logged-out")
+  expect(switchButton(pop).disabled).toBe(false)
+  expect(pop.textContent).not.toContain("Claude is logged out")
 })
 
 test("the popover heading uses the server family, even with digits in it", async () => {
