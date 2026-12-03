@@ -1,0 +1,25 @@
+import { Box, Text } from "@chakra-ui/react"
+
+/** Which account a successful sign-in used. */
+export function SignInAccount({ email = "", plan = "" }: { email?: string; plan?: string }) {
+  const rows = { Account: email, Plan: plan.charAt(0).toUpperCase() + plan.slice(1) }
+  return (
+    <Box
+      mt="6"
+      bg="surface.raised"
+      borderWidth="1px"
+      borderColor="border"
+      borderRadius="12px"
+      data-mock-part="account"
+    >
+      {Object.entries(rows).map(([label, value]) => (
+        <Box key={label} display="flex" alignItems="center" gap="3" minH="52px" px="4" py="3">
+          <Text flex="1">{label}</Text>
+          <Text minW="0" fontSize="sm" color="text.muted" overflowWrap="anywhere">
+            {value}
+          </Text>
+        </Box>
+      ))}
+    </Box>
+  )
+}

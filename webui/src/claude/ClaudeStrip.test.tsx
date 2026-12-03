@@ -14,7 +14,7 @@ afterEach(() => {
 })
 
 const answer = () => Promise.resolve({ sign_in: { id: "a", state: "starting" as const } })
-const api: SignInApi = { start: answer, cancel: answer, read: answer }
+const api: SignInApi = { start: answer, cancel: answer, read: answer, code: answer }
 
 function setup(login?: ClaudeLoginState) {
   const state = {

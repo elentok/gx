@@ -25,6 +25,9 @@ function setup(device: Device = "desktop") {
     start: vi.fn(() => Promise.resolve(result("a", "starting"))),
     cancel: vi.fn(() => Promise.resolve(result("a", "cancelled"))),
     read: vi.fn(() => Promise.resolve(result("a", "starting"))),
+    code: vi.fn<(code: string) => Promise<ClaudeSignInResult>>(() =>
+      Promise.resolve(result("a", "checking")),
+    ),
   }
   const events = new Set<() => void>()
   const state = { connected: true } as ConnectionState
@@ -199,6 +202,10 @@ test("nothing of the sign-in is stored in the browser", async () => {
   await act(async () => {
     fireEvent.click(button("Copy link"))
   })
+  await act(async () => {
+    fireEvent.click(button("Log in"))
+  })
+  expect(api.code).toHaveBeenCalledWith("abc")
   expect(write).not.toHaveBeenCalled()
   expect(sessionStorage.length + localStorage.length).toBe(0)
   expect(window.location.href).not.toContain("claude.example")
@@ -227,6 +234,172 @@ test("a failed cancel keeps the dialog and shows the error", async () => {
   })
   expect(dialog()).toBeTruthy()
   expect(screen.getByRole("alert").textContent).toBe("Request failed (HTTP 500).")
+})
+
+type SignIn = NonNullable<ClaudeSignInResult["sign_in"]>
+
+const answer = (state: ClaudeSignInState, rest: Partial<SignIn> = {}): ClaudeSignInResult => ({
+  sign_in: { ...result("a", state).sign_in!, ...rest },
+})
+const type = (value: string) => fireEvent.change(codeBox(), { target: { value } })
+const press = (name: string) =>
+  act(async () => {
+    fireEvent.click(button(name))
+  })
+const pressEnter = () =>
+  act(async () => {
+    fireEvent.keyDown(codeBox(), { key: "Enter" })
+  })
+const disabled = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name }).disabled
+
+/** Opens at the link, types a code and sends it; `res` is the code route's answer. */
+async function sendCode(res: ClaudeSignInResult, code = "abc#def") {
+  const made = await openAtLink()
+  made.api.code.mockResolvedValue(res)
+  type(code)
+  await press("Log in")
+  return made
+}
+
+describe("the code is sent trimmed, once", () => {
+  const ways = { "by Log in": () => press("Log in"), "by Enter": pressEnter }
+  for (const [name, send] of Object.entries(ways)) {
+    test(name, async () => {
+      const { api } = await openAtLink()
+      api.code.mockReturnValue(new Promise(() => {}))
+      type("  abc#def \n")
+      await send()
+      expect(disabled("Log in")).toBe(true)
+      await pressEnter()
+      expect(api.code.mock.calls).toEqual([["abc#def"]])
+    })
+  }
+})
+
+test("a code of only spaces is not sent", async () => {
+  const { api } = await openAtLink()
+  type("   ")
+  expect(disabled("Log in")).toBe(true)
+  await pressEnter()
+  expect(api.code).not.toHaveBeenCalled()
+})
+
+test("checking keeps both steps, with the field and the button off", async () => {
+  const { api } = await sendCode(answer("checking"))
+  expect(pageLink().getAttribute("href")).toBe(LINK)
+  expect(codeBox().disabled).toBe(true)
+  expect(codeBox().value).toBe("abc#def")
+  expect(disabled("Logging in…")).toBe(true)
+  await press("Cancel sign-in")
+  expect(api.cancel).toHaveBeenCalledTimes(1)
+  expect(dialog()).toBeNull()
+})
+
+test("a bad code shows Claude's text unchanged and can be sent again", async () => {
+  const problem = `That doesn't look like "the full code".  Include the # in the middle.`
+  const { api } = await sendCode(answer("bad-code", { problem }))
+  expect(screen.getByRole("alert").textContent).toBe(problem)
+  expect(codeBox().getAttribute("aria-invalid")).toBe("true")
+  expect(codeBox().value).toBe("abc#def")
+  expect(pageLink().getAttribute("href")).toBe(LINK)
+  await press("Log in")
+  expect(api.code).toHaveBeenCalledTimes(2)
+})
+
+describe("success", () => {
+  const account = { email: "person@example.com", plan: "max" }
+  const paused = "Paused tickets start again by themselves."
+
+  for (const waiting of [true, false]) {
+    test(`with tickets_waiting ${waiting}`, async () => {
+      await sendCode(answer("success", { ...account, tickets_waiting: waiting }))
+      const shown = screen.getByRole("dialog", { name: "Logged in to Claude" })
+      expect(shown.textContent).toContain("Accountperson@example.com")
+      expect(shown.textContent).toContain("PlanMax")
+      expect(screen.queryByText(paused) !== null).toBe(waiting)
+      expect(screen.queryByRole("textbox")).toBeNull()
+      expect(screen.queryByRole("button", { name: "Cancel sign-in" })).toBeNull()
+      await press("Done")
+      expect(screen.queryByRole("dialog")).toBeNull()
+    })
+  }
+})
+
+describe("failed", () => {
+  const reason = `Couldn't log in: "That code" wasn't accepted.  Get # a new one.`
+  const failed = () => sendCode(answer("failed", { reason }))
+  // The head's X carries the same name.
+  const closeAction = () => screen.getAllByRole("button", { name: "Close" }).at(-1)!
+
+  test("shows Claude's reason unchanged, and Close closes", async () => {
+    await failed()
+    expect(screen.getByRole("dialog", { name: "Login failed" })).toBeTruthy()
+    expect(screen.getByRole("alert").textContent).toBe(reason)
+    expect(screen.queryByRole("textbox")).toBeNull()
+    expect(closeAction().textContent).toBe("Close")
+    act(() => {
+      fireEvent.click(closeAction())
+    })
+    expect(screen.queryByRole("dialog")).toBeNull()
+  })
+
+  test("Start again starts and shows the new sign-in", async () => {
+    const { api } = await failed()
+    api.start.mockResolvedValue(result("b", "starting"))
+    await press("Start again")
+    expect(api.start).toHaveBeenCalledTimes(2)
+    expect(dialog()).toBeTruthy()
+    expect(spinner()).toBeTruthy()
+    expect(screen.queryByRole("alert")).toBeNull()
+  })
+
+  test("the new sign-in is the watched one, with an empty code", async () => {
+    vi.useFakeTimers()
+    const { api, emit } = await failed()
+    api.start.mockResolvedValue(result("b", "link"))
+    await press("Start again")
+    expect(codeBox().value).toBe("")
+    api.read.mockResolvedValue(result("b", "checking"))
+    await emit()
+    expect(codeBox().disabled).toBe(true)
+  })
+})
+
+describe("a refused code re-reads the sign-in", () => {
+  for (const reason of ["claude-keychain-locked", "sign-in-checking", "no-sign-in"]) {
+    test(reason, async () => {
+      const { api } = await openAtLink()
+      api.code.mockResolvedValue({ refused: true, reason })
+      api.read.mockResolvedValue(answer("checking"))
+      type("abc")
+      await press("Log in")
+      expect(api.read).toHaveBeenCalledTimes(1)
+      expect(disabled("Logging in…")).toBe(true)
+      expect(dialog()?.textContent).not.toContain(reason)
+    })
+  }
+
+  test("with no sign-in for the watched id, it failed with the reason", async () => {
+    const { api } = await openAtLink()
+    api.code.mockResolvedValue({ refused: true, reason: "no-sign-in" })
+    api.read.mockResolvedValue({})
+    type("abc")
+    await press("Log in")
+    expect(screen.getByRole("dialog", { name: "Login failed" })).toBeTruthy()
+    expect(screen.getByRole("alert").textContent).toBe("no-sign-in")
+    expect(button("Start again")).toBeTruthy()
+  })
+})
+
+test("a failed code request shows its text and keeps the code", async () => {
+  const { api } = await openAtLink()
+  api.code.mockRejectedValueOnce(new Error("Request failed (HTTP 500)."))
+  type("abc")
+  await press("Log in")
+  expect(screen.getByRole("alert").textContent).toBe("Request failed (HTTP 500).")
+  expect(codeBox().value).toBe("abc")
+  expect(disabled("Log in")).toBe(false)
+  expect(screen.queryByRole("button", { name: "Start again" })).toBeNull()
 })
 
 test("a phone draws a bottom sheet with its grab handle", async () => {

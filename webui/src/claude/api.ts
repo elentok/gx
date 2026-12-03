@@ -10,6 +10,7 @@ export interface SignInApi {
   start: () => Promise<ClaudeSignInResult>
   cancel: () => Promise<ClaudeSignInResult>
   read: () => Promise<ClaudeSignInResult>
+  code: (code: string) => Promise<ClaudeSignInResult>
 }
 
 // The answers carry the sign-in link, so nothing here may cache or store them.
@@ -21,4 +22,5 @@ export const signInApi: SignInApi = {
     if (!res.ok) throw new WriteError(`Request failed (HTTP ${res.status}).`)
     return res.json()
   },
+  code: (code) => postJSON(`${BASE}code`, { code }),
 }

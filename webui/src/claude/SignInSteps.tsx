@@ -9,10 +9,24 @@ interface Props {
   link: string
   code: string
   onCodeChange: (code: string) => void
+  /** Enter in the code field. */
+  onSubmit: () => void
+  checking: boolean
+  badCode: boolean
+  /** Shown under the code field, as is. */
+  problem?: string
 }
 
 /** The two steps of a sign-in that has its link: open Claude's page, then paste the code it shows. */
-export function SignInSteps({ link, code, onCodeChange }: Props) {
+export function SignInSteps({
+  link,
+  code,
+  onCodeChange,
+  onSubmit,
+  checking,
+  badCode,
+  problem,
+}: Props) {
   const [copyFailed, setCopyFailed] = useState(false)
   // Stable, so typing in the code field does not move the selection back to the link.
   const select = useCallback((node: HTMLElement | null) => {
@@ -54,8 +68,25 @@ export function SignInSteps({ link, code, onCodeChange }: Props) {
             placeholder="Paste the code here"
             value={code}
             onChange={(e) => onCodeChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") onSubmit()
+            }}
+            disabled={checking}
+            invalid={badCode}
           />
         </Box>
+        {problem && (
+          <Text
+            role="alert"
+            fontSize="sm"
+            color="tone.paused.fg"
+            whiteSpace="pre-wrap"
+            overflowWrap="anywhere"
+            data-mock-part="problem"
+          >
+            {problem}
+          </Text>
+        )}
       </Step>
     </>
   )
