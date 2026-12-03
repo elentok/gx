@@ -769,6 +769,10 @@ count. A hard kill pauses the ticket with reason `budget-killed`.
 **Limit burn** — the points of one usage limit used in one local day. A 5-hour limit's burn adds up
 every window of that day, so it can pass 100. _Avoid_: burn rate (the value is a daily amount).
 
+**Spend limit** — the amount of money Claude may use in one month on a machine that signs in through
+a Cloud gateway, as the gateway reports it. It is not a usage limit of a subscription, and not the
+budget limits of gx's own Budget ledger. _Avoid_: budget, quota.
+
 **Token ledger** — the persisted per-day record of the tokens and dollars each session used, split
 by Agent group. It feeds the Stats Tokens and Spend charts on live and rebuilt days. Unlike the
 Budget ledger it holds tokens as well as dollars, and its totals still differ from it. _Avoid_:
