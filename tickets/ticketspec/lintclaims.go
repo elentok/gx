@@ -25,9 +25,9 @@ type LintEntry struct {
 // CommandProblem is one thing wrong with a quoted gx command. Words and Flag
 // say what to look for when deciding whether the name is planned.
 type CommandProblem struct {
-	Words []string // subcommand words up to and including the unknown one
-	Flag  string   // the unknown flag, with Words naming its command
-	Text  string
+	Words []string `json:"words"`          // subcommand words up to and including the unknown one
+	Flag  string   `json:"flag,omitempty"` // the unknown flag, with Words naming its command
+	Text  string   `json:"text"`
 }
 
 // LintEnv holds everything the checks look names up in. Command is gx's own

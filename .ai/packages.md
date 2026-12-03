@@ -59,7 +59,7 @@ have a `DefaultDeps`).
   `answer`, `block` and the `ticketsflow` verbs as extras
 - `cmd/ticketsmove`: `gx tickets move` and `close`
   (`CloseFollowUp`, `ReasonPromoted`, `RefuseIfActive` also serve `ticketsflow`; never imports `cmd/tickets`)
-- `cmd/claimlint`: the claim lint's checkout and command-tree check, shared by `cmd/tickets`
+- `cmd/claimlint`: claim lint checks (`gx claim-commands`), for `cmd/tickets`
   (`add --body`), `cmd/ticketsflow` (`publish`, `lint-claims`) and `cmd/ticketsdraft`
 - `cmd/ticketsflow`: workflow verbs `epic`, `publish`, `follow-up`, ensure verbs,
   `verify-plan`, `calibration`, `lint-claims`, `filter-run-log`

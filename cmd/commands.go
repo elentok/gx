@@ -22,6 +22,7 @@ func (d Deps) ticketsDeps() tickets.Deps {
 			return agentsession.ServerHarness(d.Dirs(), sessionID)
 		},
 		CommandTree: func() *cobra.Command { return newRootCmd(d) },
+		Delegation:  d.delegation,
 	}
 }
 
@@ -41,6 +42,7 @@ func newTicketsCmd(d Deps) *cobra.Command {
 	flow := ticketsflow.Commands(ticketsflow.Deps{
 		Env:         d.Env,
 		CommandTree: func() *cobra.Command { return newRootCmd(d) },
+		Delegation:  d.delegation,
 	})
 	return tickets.New(d.ticketsDeps(), append(extra, flow...)...)
 }

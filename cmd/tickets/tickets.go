@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/cmd/ticketref"
 	"github.com/elentok/gx/cmd/ticketsmove"
 	"github.com/elentok/gx/config"
+	"github.com/elentok/gx/selfbuild"
 	"github.com/elentok/gx/tickets/ticketspec"
 	"github.com/elentok/gx/ui/nav"
 
@@ -32,6 +33,8 @@ type Deps struct {
 	// against, lazily: building it at construction would recurse. Nil skips the
 	// claim lint.
 	CommandTree func() *cobra.Command
+	// Delegation lets that check ask a gx checkout's own build; nil never does.
+	Delegation *selfbuild.Delegation
 }
 
 func (d Deps) dirs() config.Dirs { return d.Env.Dirs() }

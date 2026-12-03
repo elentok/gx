@@ -41,7 +41,7 @@ func CheckoutAt(cwd string) (Checkout, error) {
 // manifestPath is set, against the checkout, and prints the report. A non-empty
 // extra, a ticket about to be added, replaces the open tickets and is linted as
 // if it were already in the epic.
-func LintEpic(tree *cobra.Command, co Checkout, epicPath, manifestPath string, extra []ticketspec.LintEntry, w io.Writer) (ticketspec.LintReport, error) {
+func LintEpic(commands *Commands, co Checkout, epicPath, manifestPath string, extra []ticketspec.LintEntry, w io.Writer) (ticketspec.LintReport, error) {
 	epic := tickets.LoadEpicAt(epicPath)
 	var existing, entries []ticketspec.LintEntry
 	var ids []string
@@ -64,9 +64,9 @@ func LintEpic(tree *cobra.Command, co Checkout, epicPath, manifestPath string, e
 	}
 	entries = append(entries, extra...)
 
-	env := ticketspec.NewLintEnv(co.Root, CommandChecker(tree))
+	env := ticketspec.NewLintEnv(co.Root, commands.Check)
 	report := ticketspec.LintClaims(entries, existing, env)
-	PrintReport(w, co.Commit, report)
+	PrintReport(w, co.Commit, commands.judgedBy(), report)
 	return report, nil
 }
 
@@ -125,8 +125,11 @@ func flagDefined(c *cobra.Command, name string) bool {
 	return false
 }
 
-func PrintReport(w io.Writer, commit string, r ticketspec.LintReport) {
+func PrintReport(w io.Writer, commit, judgedBy string, r ticketspec.LintReport) {
 	fmt.Fprintf(w, "lint-claims: checked the current checkout's working tree at %s\n", commit)
+	if judgedBy != "" {
+		fmt.Fprintln(w, judgedBy)
+	}
 	for _, f := range r.Misses {
 		fmt.Fprintf(w, "miss: %s: %s\n", f.Entry, f.Text)
 	}

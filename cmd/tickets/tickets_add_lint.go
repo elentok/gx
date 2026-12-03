@@ -44,7 +44,9 @@ func lintAddedClaims(d Deps, epicPath, slug, typ, text string, blockedBy []strin
 	if typ == "" {
 		entry.Type = string(schema.TypeImplement)
 	}
-	report, err := claimlint.LintEpic(d.CommandTree(), co, filepath.Clean(epicPath), "", []ticketspec.LintEntry{entry}, stderr)
+	commands := claimlint.NewCommands(d.CommandTree(), d.Env, d.Delegation, cwd)
+	defer commands.Close()
+	report, err := claimlint.LintEpic(commands, co, filepath.Clean(epicPath), "", []ticketspec.LintEntry{entry}, stderr)
 	if err != nil {
 		return err
 	}

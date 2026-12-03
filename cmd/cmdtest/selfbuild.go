@@ -16,6 +16,32 @@ func GxCheckout(t *testing.T) string {
 	return repo
 }
 
+// claimScript answers `gx claim-commands` as a checkout build that knows every
+// command but the ones named nosuch.
+const claimScript = `#!/bin/sh
+case "$(cat)" in
+*'"nosuch"'*) echo '{"problems":[{"words":["tickets","nosuch"],"text":"no such command \"nosuch\""}]}' ;;
+*) echo '{"problems":[]}' ;;
+esac
+`
+
+// ClaimDelegation is a delegation whose build writes script in place of gx, or
+// claimScript when script is empty. built, when set, gets each built path.
+func ClaimDelegation(script string, built *[]string) *selfbuild.Delegation {
+	if script == "" {
+		script = claimScript
+	}
+	return &selfbuild.Delegation{
+		Executable: "/usr/local/bin/gx",
+		Build: func(_, out string) error {
+			if built != nil {
+				*built = append(*built, out)
+			}
+			return os.WriteFile(out, []byte(script), 0o755)
+		},
+	}
+}
+
 // FakeDelegation delegates as an installed gx run with args would, but its
 // build only writes a script: it prints what reached it, copies stdin and exits
 // with FakeCheckoutExit.

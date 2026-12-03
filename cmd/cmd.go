@@ -71,8 +71,8 @@ type Deps struct {
 	// config holds the `gx config` and `gx notify` hooks (its Env is unset;
 	// configDeps fills it).
 	config configcmd.Deps
-	// delegation lets `gx check` and `gx brief` run a gx checkout's own build;
-	// nil never does.
+	// delegation lets `gx check` and `gx brief` run a gx checkout's own build,
+	// and the claim lint ask it about quoted commands; nil never does.
 	delegation *selfbuild.Delegation
 }
 
@@ -295,6 +295,7 @@ Run without a command to open the status UI.`,
 		gitops.NewStashify(d.gitopsDeps()),
 		gitops.NewRun(d.gitopsDeps()),
 		agentcmd.NewHolder(),
+		claimlint.NewVerb(d.Env, func() *cobra.Command { return newRootCmd(d) }),
 		judgemcp.New(judgemcp.Deps{Env: d.Env}),
 		term.New(term.Deps{Env: d.Env, GOOS: d.GOOS}),
 		brief.New(brief.Deps{Env: d.Env, CacheGate: brief.DefaultDeps().CacheGate}),

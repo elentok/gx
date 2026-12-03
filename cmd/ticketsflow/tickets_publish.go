@@ -429,8 +429,11 @@ func (d Deps) publishTickets(epicArg, manifestPath string, opts publishOptions, 
 	epicPath := filepath.Join(projectDir, name)
 	resolve := followUpResolver(d, cwd, project)
 
+	// One checker for the whole publish, so it builds the checkout once.
+	commands := claimlint.NewCommands(d.CommandTree(), d.Env, d.Delegation, cwd)
+	defer commands.Close()
 	planFor := func(epic tickets.Epic) (*publishPlan, error) {
-		env := ticketspec.NewLintEnv(co.Root, claimlint.CommandChecker(d.CommandTree()))
+		env := ticketspec.NewLintEnv(co.Root, commands.Check)
 		return planPublish(epicPath, manifestPath, co.Commit, opts, epic, resolve, env)
 	}
 
@@ -458,7 +461,7 @@ func (d Deps) publishTickets(epicArg, manifestPath string, opts publishOptions, 
 	if opts.JSON && d.Stderr != nil {
 		lintOut = d.Stderr
 	}
-	report, err := claimlint.LintEpic(d.CommandTree(), co, epicPath, manifestPath, nil, lintOut)
+	report, err := claimlint.LintEpic(commands, co, epicPath, manifestPath, nil, lintOut)
 	if err != nil {
 		return nil, err
 	}

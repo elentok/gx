@@ -50,8 +50,11 @@ func Resolve(startDir, executable, stateDir string, build Build) (binary, notice
 	if !ok {
 		return "", ""
 	}
-	binary, notice, release := resolve(root, executable, filepath.Join(stateDir, "checkout-bin"), build)
+	binary, release, err := resolve(root, executable, filepath.Join(stateDir, "checkout-bin"), build)
 	release()
+	if err != nil {
+		notice = buildNotice(root, err)
+	}
 	return binary, notice
 }
 
@@ -62,28 +65,30 @@ func checkoutBinary(root, binDir string) string {
 
 // resolve builds into binDir. The binary stays safe from pruning until release,
 // which is never nil.
-func resolve(root, executable, binDir string, build Build) (binary, notice string, release func()) {
+func resolve(root, executable, binDir string, build Build) (binary string, release func(), err error) {
 	binary = checkoutBinary(root, binDir)
 	// Nested gx calls keep running the delegated binary.
 	if sameBinary(executable, binary) {
-		return "", "", func() {}
+		return "", func() {}, nil
 	}
-	release, err := holdEntry(filepath.Dir(binary))
+	release, err = holdEntry(filepath.Dir(binary))
 	if err != nil {
-		return "", buildNotice(root, err), func() {}
+		return "", func() {}, err
 	}
 	// Before the build, which may need the space.
 	prune(binDir, executable)
 	if err := build(root, binary); err != nil {
-		return "", buildNotice(root, err), release
+		return "", release, err
 	}
-	return binary, "", release
+	return binary, release, nil
 }
 
 func buildNotice(root string, err error) string {
-	return fmt.Sprintf("gx: checkout build failed in %s, this gx may be stale: %s",
-		root, strings.Join(strings.Fields(err.Error()), " "))
+	return fmt.Sprintf("gx: checkout build failed in %s, this gx may be stale: %s", root, OneLine(err.Error()))
 }
+
+// OneLine folds a message into one line.
+func OneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 // checkoutRoot is the git root above dir, when its go.mod declares Module.
 func checkoutRoot(dir string) (string, bool) {
@@ -165,45 +170,81 @@ type Streams struct {
 	Out, Err io.Writer
 }
 
-// Run re-runs gx from the checkout holding dir. done false means the caller
-// carries on in the running binary; otherwise code is the child's exit code.
-func (d *Delegation) Run(dir, stateDir string, env []string, s Streams) (done bool, code int, err error) {
-	if d == nil {
-		return false, 0, nil
+// Prepared is the build of a gx checkout, ready to be started.
+type Prepared struct {
+	// InCheckout is false outside a gx checkout, where nothing else is set.
+	InCheckout bool
+	// Binary is the checkout's build, or "" to stay in the running executable:
+	// because it already is that build, or because Err stopped the build.
+	Binary string
+	// Env is the environment Binary runs under.
+	Env  []string
+	Err  error
+	root string
+	// private is the run's own bin directory, which Close removes.
+	private string
+	// release lets prune take Binary again; nil when nothing was built.
+	release func()
+}
+
+// Close removes what only this run uses; Binary must not be started after it.
+func (p Prepared) Close() {
+	if p.release != nil {
+		p.release()
 	}
+	if p.private != "" {
+		_ = os.RemoveAll(p.private)
+	}
+}
+
+// Prepare builds gx from the checkout holding dir, when there is one to build.
+func (d *Delegation) Prepare(dir, stateDir string, env []string) Prepared {
 	root, ok := checkoutRoot(dir)
 	if !ok {
-		return false, 0, nil
+		return Prepared{}
 	}
+	p := Prepared{InCheckout: true, root: root}
 	binDir := filepath.Join(stateDir, "checkout-bin")
 	if private := privateBinDir(env); private != "" {
 		if sameBinary(d.Executable, checkoutBinary(root, private)) {
-			return false, 0, nil
+			return p
 		}
 		// Isolate overlapping checks and reclaim their binaries on normal exit.
-		binDir, err = os.MkdirTemp(private, "run-")
-		if err != nil {
-			fmt.Fprintln(s.Err, buildNotice(root, err))
-			return false, 0, nil
+		binDir, p.Err = os.MkdirTemp(private, "run-")
+		if p.Err != nil {
+			return p
 		}
-		defer os.RemoveAll(binDir)
+		p.private = binDir
 		env = append(slices.Clone(env), CheckoutBinDirEnv+"="+binDir)
 	}
 	build := d.Build
 	if build == nil {
 		build = GoBuild(env)
 	}
-	binary, notice, release := resolve(root, d.Executable, binDir, build)
-	defer release()
-	if notice != "" {
-		fmt.Fprintln(s.Err, notice)
+	p.Binary, p.release, p.Err = resolve(root, d.Executable, binDir, build)
+	if p.Binary != "" {
+		p.Env = withPathPrefix(env, filepath.Dir(p.Binary))
 	}
-	if binary == "" {
+	return p
+}
+
+// Run re-runs gx from the checkout holding dir. done false means the caller
+// carries on in the running binary; otherwise code is the child's exit code.
+func (d *Delegation) Run(dir, stateDir string, env []string, s Streams) (done bool, code int, err error) {
+	if d == nil {
 		return false, 0, nil
 	}
-	cmd := exec.Command(binary, d.Args...)
+	p := d.Prepare(dir, stateDir, env)
+	defer p.Close()
+	if p.Err != nil {
+		fmt.Fprintln(s.Err, buildNotice(p.root, p.Err))
+	}
+	if p.Binary == "" {
+		return false, 0, nil
+	}
+	cmd := exec.Command(p.Binary, d.Args...)
 	cmd.Dir = dir
-	cmd.Env = withPathPrefix(env, filepath.Dir(binary))
+	cmd.Env = p.Env
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = s.In, s.Out, s.Err
 	err = childproc.RunForwardingSignals(cmd, nil)
 	var ee *exec.ExitError

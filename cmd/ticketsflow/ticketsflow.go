@@ -9,6 +9,7 @@ import (
 
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/config"
+	"github.com/elentok/gx/selfbuild"
 	"github.com/elentok/gx/server/wire"
 
 	"github.com/spf13/cobra"
@@ -30,6 +31,8 @@ type Deps struct {
 	// claims against. Root supplies it lazily: building the tree at
 	// construction would recurse.
 	CommandTree func() *cobra.Command
+	// Delegation lets that check ask a gx checkout's own build; nil never does.
+	Delegation *selfbuild.Delegation
 }
 
 func (d Deps) dirs() config.Dirs { return d.Env.Dirs() }
