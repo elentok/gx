@@ -340,6 +340,9 @@ func WaitIterationFinished(d deps.Deps, o OneIteration, w IterationWorktree, s a
 	in := supervise.WatchPersonInput(d.Runner, s)
 	defer func() { in.Close() }()
 	p.Input = in
+	// A died session no longer answers Status, so keep the last id it gave.
+	status, _ := d.Runner.Status(s)
+	lastSessionID := status.SessionID
 	if o.Resume != nil {
 		// The wait follows the resumed agent.
 		p.Resume = func(id string) (agentrunner.Session, error) {
@@ -348,6 +351,7 @@ func WaitIterationFinished(d deps.Deps, o OneIteration, w IterationWorktree, s a
 				in.Close()
 				s, in = resumed, supervise.WatchPersonInput(d.Runner, resumed)
 				p.Session, p.Pane, p.Input = s, s.ID, in
+				lastSessionID = cmp.Or(s.SessionID, lastSessionID)
 			}
 			return resumed, err
 		}
@@ -368,9 +372,6 @@ func WaitIterationFinished(d deps.Deps, o OneIteration, w IterationWorktree, s a
 	nudged := false
 	outageResends := 0
 	var codexHold supervise.CodexHold
-	// A died session no longer answers Status, so keep the last id it gave.
-	status, _ := d.Runner.Status(s)
-	lastSessionID := status.SessionID
 	for {
 		poll := ccap.PollInterval(cmp.Or(d.GuardPoll, supervise.SmartZonePollMs*time.Millisecond))
 		st, err := d.Runner.Wait(s, waitStates, poll)

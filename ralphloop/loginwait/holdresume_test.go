@@ -1,6 +1,7 @@
 package loginwait
 
 import (
+	"fmt"
 	"slices"
 	"sync"
 	"testing"
@@ -33,6 +34,12 @@ func (s *resumes) calls() []string {
 func (r *heldRig) useResume(t *testing.T, loop string, turns ...func(agentrunner.Session)) *resumes {
 	t.Helper()
 	rec := &resumes{turns: turns}
+	// IdleRunner repeats its ids: a resumed session needs ids of its own.
+	started := 1
+	r.runner.IDs = func(string) (string, string) {
+		started++
+		return fmt.Sprintf("pane-%d", started), fmt.Sprintf("sess-%d", started)
+	}
 	session := agentrunner.Session{Label: "iter-01", ID: "pane-1"}
 	resume := func(sessionID string) (agentrunner.Session, error) {
 		rec.mu.Lock()
@@ -55,7 +62,7 @@ func (r *heldRig) useResume(t *testing.T, loop string, turns ...func(agentrunner
 	if loop == "WaitForFinish" {
 		p := supervise.LaunchParams{
 			Label: "iter-01", Agent: agent.AgentClaude, Session: session, Resume: resume,
-			OnLoginHold: func(h *claudeauth.LoginHold) { r.holds <- h },
+			OnLoginHold: r.report,
 		}
 		r.run = func() error { return supervise.WaitForFinish(r.d, p, "sess-1") }
 		return rec
@@ -112,29 +119,37 @@ func TestClaudeLoginHoldResumesADeadAgentOnceTheLoginWorks(t *testing.T) {
 	}
 }
 
-// Like a PTY runner, this one has no TurnErrorReader: the session id picks the
-// transcript, so a resumed agent's error is found only under its new id.
+// readTurnErrorsByID makes r's runner like a PTY one, with no TurnErrorReader:
+// the session id picks the transcript, so a resumed agent's error is found only
+// under its new id. The returned func gives a session a new error line.
+func (r *heldRig) readTurnErrorsByID() func(sessionID string) {
+	var mu sync.Mutex
+	errs := map[string]claudeauth.AgentError{"sess-1": authFailed(401)}
+	r.d.Runner = struct{ agentrunner.Runner }{r.runner}
+	r.d.ReadTurnError = func(_, sessionID string) (claudeauth.AgentError, bool, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		e, ok := errs[sessionID]
+		return e, ok, nil
+	}
+	return func(sessionID string) {
+		mu.Lock()
+		defer mu.Unlock()
+		errs[sessionID] = claudeauth.NewAgentError("t2.jsonl", "line-2", "authentication_failed", "", 401, time.Time{})
+	}
+}
+
 func TestClaudeLoginHoldsAgainWhenAResumedTurnDiesLoggedOut(t *testing.T) {
 	t.Parallel()
 	for _, loop := range waitLoops {
 		t.Run(loop, func(t *testing.T) {
 			t.Parallel()
 			r := newHeldRig(t, "")
-			var mu sync.Mutex
-			errs := map[string]claudeauth.AgentError{"sess-1": authFailed(401)}
-			r.d.Runner = struct{ agentrunner.Runner }{r.runner}
-			r.d.ReadTurnError = func(_, sessionID string) (claudeauth.AgentError, bool, error) {
-				mu.Lock()
-				defer mu.Unlock()
-				e, ok := errs[sessionID]
-				return e, ok, nil
-			}
+			fail := r.readTurnErrorsByID()
 			var second string
 			rec := r.useResume(t, loop, func(s agentrunner.Session) {
-				mu.Lock()
-				defer mu.Unlock()
 				second = s.SessionID
-				errs[second] = claudeauth.NewAgentError("t2.jsonl", "line-2", "authentication_failed", "", 401, time.Time{})
+				fail(second)
 				r.die()
 			}, r.endTurn)
 			r.start()
@@ -147,8 +162,48 @@ func TestClaudeLoginHoldsAgainWhenAResumedTurnDiesLoggedOut(t *testing.T) {
 			r.login.set(claudeauth.Snapshot{Releases: 2})
 			r.waitContinued(t)
 			r.waitRecovered(t)
-			mu.Lock()
-			defer mu.Unlock()
+			if got, want := rec.calls(), []string{"sess-1", second}; !slices.Equal(got, want) {
+				t.Errorf("resumed %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// The loop needs the resumed agent's id too: the agent can die between the end
+// of its hold and the loop's next look at it.
+func TestClaudeLoginHoldsAResumedAgentThatDiesRightAfterItsHold(t *testing.T) {
+	t.Parallel()
+	for _, loop := range waitLoops {
+		t.Run(loop, func(t *testing.T) {
+			t.Parallel()
+			r := newHeldRig(t, "")
+			fail := r.readTurnErrorsByID()
+			var second string
+			rec := r.useResume(t, loop, func(s agentrunner.Session) {
+				second = s.SessionID
+				r.endTurn(s)
+			}, r.endTurn)
+			died := false
+			r.onHold = func(h *claudeauth.LoginHold) {
+				if h == nil && !died {
+					died = true
+					fail(second)
+					r.die()
+				}
+			}
+			r.start()
+			r.waitHeld(t)
+			r.die()
+			r.login.set(claudeauth.Snapshot{Releases: 1})
+			r.waitContinued(t)
+			if h := receive(t, r.holds, "end of the first hold"); h != nil {
+				t.Fatalf("hold = %+v, want it ended", h)
+			}
+			r.waitHeld(t)
+
+			r.login.set(claudeauth.Snapshot{Releases: 2})
+			r.waitContinued(t)
+			r.waitRecovered(t)
 			if got, want := rec.calls(), []string{"sess-1", second}; !slices.Equal(got, want) {
 				t.Errorf("resumed %q, want %q", got, want)
 			}

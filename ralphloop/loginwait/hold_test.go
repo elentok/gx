@@ -92,6 +92,15 @@ type heldRig struct {
 	dir    string
 	one    ralphloop.OneIteration
 	run    func() error
+	// onHold, if set, runs inside the wait on each hold report.
+	onHold func(*claudeauth.LoginHold)
+}
+
+func (r *heldRig) report(h *claudeauth.LoginHold) {
+	if r.onHold != nil {
+		r.onHold(h)
+	}
+	r.holds <- h
 }
 
 func newHeldRig(t *testing.T, front string) *heldRig {
@@ -107,7 +116,7 @@ func newHeldRig(t *testing.T, front string) *heldRig {
 	r.PromptState = agentrunner.StateDone // each prompted turn ends at once
 	rig := &heldRig{runner: r, login: login, holds: make(chan *claudeauth.LoginHold, 8), result: make(chan error, 1), dir: one.ScratchDir}
 	one.StallNudgeDelay = time.Millisecond
-	one.OnLoginHold = func(h *claudeauth.LoginHold) { rig.holds <- h }
+	one.OnLoginHold = rig.report
 	rig.d, rig.one = d, one
 	rig.run = func() error { return wait(rig.d, rig.one, "") }
 	return rig

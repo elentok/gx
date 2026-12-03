@@ -85,12 +85,13 @@ func HoldDiedTurn(d deps.Deps, p LaunchParams, sessionID string, waitStates []ag
 }
 
 // continueHeld sends a held agent its "continue", resuming one whose process
-// died. p follows the new session.
-func continueHeld(d deps.Deps, p *LaunchParams, sessionID string) error {
+// died. p and sessionID follow the new session: a died one gives no Status, so
+// the id is the only way left to its transcript.
+func continueHeld(d deps.Deps, p *LaunchParams, sessionID *string) error {
 	if p.Resume != nil {
 		status, err := d.Runner.Status(p.SessionOrDefault())
 		if errors.Is(err, agentrunner.ErrSessionDied) || (err == nil && status.State == agentrunner.StateDone) {
-			s, err := p.Resume(sessionID)
+			s, err := p.Resume(*sessionID)
 			if err != nil {
 				select {
 				case <-d.ClaudeLogin.Done():
@@ -100,6 +101,7 @@ func continueHeld(d deps.Deps, p *LaunchParams, sessionID string) error {
 				}
 			}
 			p.Session, p.Pane = s, s.ID
+			*sessionID = cmp.Or(s.SessionID, *sessionID)
 			return nil
 		}
 	}
@@ -154,7 +156,7 @@ func HoldClaudeLogin(d deps.Deps, p LaunchParams, sessionID string, waitStates [
 		working := *hold
 		working.Working = true
 		report(&working)
-		if err := continueHeld(d, &p, sessionID); err != nil {
+		if err := continueHeld(d, &p, &sessionID); err != nil {
 			return true, err
 		}
 		status, err := waitHeldTurn(d, p, waitStates)
