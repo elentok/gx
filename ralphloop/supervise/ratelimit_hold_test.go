@@ -2,6 +2,8 @@ package supervise
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -204,6 +206,52 @@ func TestHoldRateLimit_SameResetAfterEarlyReleaseIsWaitedFor(t *testing.T) {
 	want := []time.Duration{RateLimitRecheckInterval, time.Hour + RateLimitResetBuffer}
 	if !slices.Equal(f.promptedAt, want) {
 		t.Errorf("continues sent after %v, want %v", f.promptedAt, want)
+	}
+}
+
+// The release file ends a sleep for a known reset only: with none, ending it
+// would send "continue" over and over.
+func TestHoldRateLimit_ReleaseFileDoesNotEndAnUnknownResetSleep(t *testing.T) {
+	cases := map[string]struct {
+		limit func(f *holdFixture) time.Time
+		want  []time.Duration
+	}{
+		"unknown reset": {
+			limit: func(f *holdFixture) time.Time {
+				f.SetLimitedUnknownReset(f.p.Label)
+				return time.Time{}
+			},
+			want: []time.Duration{RateLimitPollInterval, 2 * RateLimitPollInterval},
+		},
+		"same known reset reported again": {
+			limit: func(f *holdFixture) time.Time {
+				f.limit(holdClock.Add(time.Hour))
+				return holdClock.Add(time.Hour)
+			},
+			want: []time.Duration{0, RateLimitPollInterval},
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			file := filepath.Join(t.TempDir(), "release")
+			if err := os.WriteFile(file, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv(RateLimitReleaseFileEnv, file)
+			f := newHoldFixture(t)
+			resetAt := tc.limit(f)
+			f.onPrompt = func(time.Duration) {
+				if len(f.promptedAt) == 2 {
+					f.release()
+				}
+			}
+
+			f.hold(t, resetAt)
+
+			if !slices.Equal(f.promptedAt, tc.want) {
+				t.Errorf("continues sent after %v, want %v", f.promptedAt, tc.want)
+			}
+		})
 	}
 }
 

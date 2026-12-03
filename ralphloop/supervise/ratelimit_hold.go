@@ -26,19 +26,25 @@ const RateLimitRecheckInterval = 15 * time.Second
 // loop wakes just after the quota actually rolls over, not right at it.
 const RateLimitResetBuffer = 60 * time.Second
 
-// RateLimitReleaseFileEnv names a file whose existence ends a rate-limit hold
-// early. Only the e2e fixture sets it, so a flow can keep the window open as
-// long as it needs instead of racing a real-time reset.
+// RateLimitReleaseFileEnv names a file whose existence ends a rate-limit hold's
+// sleep early, for a known reset only. Only the e2e fixture sets it, so a flow
+// can keep the window open as long as it needs instead of racing a real-time
+// reset.
 const RateLimitReleaseFileEnv = "GX_RATE_LIMIT_RELEASE_FILE"
 
 const rateLimitReleasePoll = 100 * time.Millisecond
 
-// sleepRateLimit waits out a hold. It ends early once the release file exists,
-// or once the runner no longer reports a limit, which released says. It takes no
-// new reset time from the rechecks: a clock time resolved after it passed means
-// the next day. wait is counted down rather than read from the clock.
-func sleepRateLimit(d deps.Deps, p LaunchParams, wait time.Duration) (released bool) {
-	file := os.Getenv(RateLimitReleaseFileEnv)
+// sleepRateLimit waits out a hold. It ends early once the runner no longer
+// reports a limit, which released says, or, for a known reset, once the release
+// file exists: with an unknown reset that file would leave no pause between
+// prompts. It takes no new reset time from the rechecks: a clock time resolved
+// after it passed means the next day. wait is counted down rather than read from
+// the clock.
+func sleepRateLimit(d deps.Deps, p LaunchParams, wait time.Duration, knownReset bool) (released bool) {
+	var file string
+	if knownReset {
+		file = os.Getenv(RateLimitReleaseFileEnv)
+	}
 	step := RateLimitRecheckInterval
 	if file != "" {
 		step = rateLimitReleasePoll
@@ -104,7 +110,7 @@ func HoldRateLimit(d deps.Deps, onRateLimit func(limited bool, resetAt time.Time
 		if !resetAt.IsZero() {
 			wait = resetAt.Add(cmp.Or(d.RateLimitResetBuffer, RateLimitResetBuffer)).Sub(d.Now())
 		}
-		released := sleepRateLimit(d, p, wait)
+		released := sleepRateLimit(d, p, wait, !resetAt.IsZero())
 		// A reset the sleep was released from is still ahead, not waited for.
 		if !released && !resetAt.IsZero() {
 			waitedFor = resetAt
