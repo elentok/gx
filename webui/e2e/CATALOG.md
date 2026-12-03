@@ -431,7 +431,7 @@ worker outcome maps to ticket status, why fixture CLI writes land late, how to s
 and "read `test-results/**/error-context.md` first on a locator failure".
 
 The suite is capped by `maxFlows` in `playwrightguard/budget_test.go`, which equals the number of
-`test(` calls in `*.e2e.ts` (210). Before you add a flow, add a step to a flow on the same scenario
+`test(` calls in `*.e2e.ts` (211). Before you add a flow, add a step to a flow on the same scenario
 (see `gx-only-e2es`) and keep this file and `maxFlows` in step with the code.
 
 A flow's title starts with its plan number. A flow that absorbed others lists their numbers in its
@@ -1253,6 +1253,16 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     Your login did not change.";
   - a good code shows the account and plan, sends one test request and leaves no link or code in browser storage;
   - on `ok`, "Log in again" in Settings succeeds without the paused-tickets line and shows the new account.
+- **Claude locked keychain and early warning** (`claude-login.e2e.ts`; shapes `locked`, `ending` and `ok`)
+  - the locked strip and the Settings chip "Keychain locked" show; "Check again" says "Still locked.", then
+    "Could not check the login. gx tries again.", then removes the strip;
+  - an unlock over a logged-out login switches to the logged-out strip with one logged-out notification;
+  - the early warning's close hides it in one browser, over a reload, until 24 hours pass; a second browser shows it;
+  - on and after the shown date it says "today", then "may have ended", has no close button and holds no ticket; a
+    sign-in from it removes it;
+  - a sign-in over a locked keychain shows the locked dialog with no link and no `auth login` call; "Check again"
+    shows the link step, or the success state when the login works;
+  - a keychain that locks during a sign-in kills the process and shows the locked dialog.
 
 ## Restart and migration (`restart`, `restart-run`, `migration`)
 

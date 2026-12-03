@@ -217,7 +217,11 @@ import (
 // Claude web sign-in (+1): one sign-in process has to be shared by a reload and a second browser, die on cancel,
 // expiry and a server restart, and leave nothing in browser storage; vitest fakes the server and the Go tests have
 // no browser.
-const maxFlows = 210
+//
+// Claude locked keychain and early warning (+1): the checks a person presses, the sign-in dialog over a locked
+// keychain, and a hide that lives in one browser until its clock passes need real servers and two browsers;
+// vitest fakes the server and the Go tests have no browser.
+const maxFlows = 211
 
 var flowStart = regexp.MustCompile(`(?m)^\s*test\(`)
 

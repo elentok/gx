@@ -348,3 +348,167 @@ test("246. Claude web sign-in", async ({ page, start }) => {
   await button(page, "Done").click()
   await expect(page.getByText(`${ACCOUNT} · Pro plan`)).toBeVisible({ timeout: 30_000 })
 })
+
+const lockedStrip = (page: Page) => page.locator('[data-mock-part="strip-keychain"]')
+const endingStrip = (page: Page) => page.locator('[data-mock-part="strip-expires"]')
+const UNLOCK = "open Keychain Access and choose “Unlock Keychain “login”…”."
+
+const checkFromStrip = (page: Page) =>
+  clickPastToasts(page, lockedStrip(page).getByRole("button", { name: "Check again" }))
+
+// Noon of the date a strip shows as "Dec 26", so that no advance lands next to a midnight.
+function noonOf(shownDate: string) {
+  const year = new Date().getFullYear()
+  const noon = new Date(`${shownDate}, ${year} 12:00`)
+  if (noon.getTime() < Date.now()) noon.setFullYear(year + 1)
+  return noon.getTime()
+}
+
+async function expectEnding(page: Page, title: string | RegExp, detail: string, close: number) {
+  const row = endingStrip(page)
+  await expect(row).toContainText(title, { timeout: 30_000 })
+  await expect(row).toContainText(detail)
+  await expect(row.getByRole("button", { name: "Log in again" })).toBeVisible()
+  await expect(row.getByRole("button", { name: "Close" })).toHaveCount(close)
+}
+
+// A login that works until the keychain locks, found by the check before a sign-in.
+async function startLockedSignIn(page: Page, fixture: Fixture) {
+  await claudeSettings(page)
+  await expect(page.getByText("Logged in", { exact: true })).toBeVisible({ timeout: 30_000 })
+  await fixture.claude("keychain", "locked")
+  await clickPastToasts(page, page.getByRole("button", { name: "Log in again" }))
+  const dialog = dialogOf(page)
+  await expect(dialog).toHaveAccessibleName("The keychain is locked", { timeout: 30_000 })
+  await expect(dialog).toContainText(UNLOCK)
+  await expect(dialog).toContainText(
+    "Claude cannot save a new login until then. The keychain may still use an old Mac password.",
+  )
+  await expect(dialog.locator('[data-mock-part="actions"]').getByRole("button")).toHaveText([
+    "Close",
+    "Check again",
+  ])
+  await expect(dialog.getByRole("link")).toHaveCount(0)
+  expect(await signIns(fixture)).toEqual([])
+}
+
+test("Claude locked keychain and early warning", async ({ page, start }) => {
+  test.setTimeout(240_000)
+
+  const locked = await start("claude-login", { shape: "locked" })
+  const row = lockedStrip(page)
+  await expect(row).toContainText("The keychain on the gx Mac is locked", { timeout: 30_000 })
+  await expect(row).toContainText(
+    `gx starts no new Claude tickets. On the gx Mac, ${UNLOCK} ` +
+      "The keychain may still use an old Mac password.",
+  )
+  await claudeSettings(page)
+  await expect(page.getByText("Keychain locked", { exact: true })).toBeVisible()
+  await checkFromStrip(page)
+  await expect(row).toContainText("Still locked.", { timeout: 30_000 })
+  await locked.claude("keychain", "unlocked")
+  await locked.claude("api", "unreachable")
+  await checkFromStrip(page)
+  await expect(row).toContainText("Could not check the login. gx tries again.", { timeout: 30_000 })
+  await expect(row).toContainText("The keychain on the gx Mac is locked")
+  await locked.claude("api", "ok")
+  await checkFromStrip(page)
+  await expect(row).toHaveCount(0, { timeout: 30_000 })
+
+  const relocked = await start("claude-login", { shape: "locked" })
+  await expect(row).toBeVisible({ timeout: 30_000 })
+  await relocked.claude("login", "logged-out")
+  await relocked.claude("api", "logged-out")
+  await relocked.claude("keychain", "unlocked")
+  await checkFromStrip(page)
+  await expect(strip(page)).toContainText("Claude is logged out", { timeout: 30_000 })
+  await expect(row).toHaveCount(0)
+  const loggedOutPosts = async () =>
+    (await relocked.chatPosts("slack")).filter((t) => t.includes("Claude is logged out")).length
+  await expect.poll(loggedOutPosts, { timeout: 30_000 }).toBe(1)
+
+  // The flow reloads the page itself once.
+  const ending = await start("claude-login", { shape: "ending", reloads: 1 })
+  // Before the close click, which starts the timer that ends the hide.
+  await page.clock.install()
+  const warning = endingStrip(page)
+  const before = /Claude login may end in \d+ days?/
+  await expectEnding(page, "Claude login may end in 7 days", "so agents keep running.", 1)
+  const detail = /Log in again before (\w+ \d+) so agents keep running\./
+  await expect(warning).toContainText(detail)
+  const shownDate = detail.exec((await warning.textContent())!)![1]!
+  // Taken before the close, so the second browser has the login but not the hide.
+  const storageState = await page.context().storageState()
+  await clickPastToasts(page, warning.getByRole("button", { name: "Close" }))
+  await expect(warning).toHaveCount(0)
+  await claudeSettings(page)
+  await page.reload()
+  // The chip shows that the warning has arrived, so a missing strip is the hide.
+  await expect(page.getByText(`May end ${shownDate}`, { exact: true })).toBeVisible()
+  await expect(warning).toHaveCount(0)
+  const other = await page
+    .context()
+    .browser()!
+    .newContext({ ignoreHTTPSErrors: true, storageState })
+  try {
+    const second = await other.newPage()
+    await second.goto(page.url())
+    await expect(endingStrip(second)).toContainText(before, { timeout: 30_000 })
+  } finally {
+    await other.close()
+  }
+  await expect(warning).toHaveCount(0)
+
+  await page.clock.fastForward("24:00:00")
+  await ending.claude("advance", "24h")
+  await expectEnding(page, "Claude login may end in 6 days", `before ${shownDate}`, 1)
+
+  // The server's clock is already 24 hours ahead of this process's.
+  const toShownDate = Math.round((noonOf(shownDate) - Date.now()) / 60_000) - 24 * 60
+  await ending.claude("advance", `${toShownDate}m`)
+  await expectEnding(
+    page,
+    "Claude login may end today",
+    "Log in again now so agents keep running.",
+    0,
+  )
+  await ending.claude("advance", "24h")
+  await expectEnding(page, "Claude login may have ended", "Log in again so agents keep running.", 0)
+  const explain = await ending.cli("server", "tickets", "explain", "demo:login-epic/02")
+  expect(explain).toContain("concurrency cap")
+  expect(explain).not.toMatch(/Claude login|keychain/)
+
+  await ending.claude("sign-in", "ok")
+  await ending.claude("login-ends", "30")
+  await clickPastToasts(page, warning.getByRole("button", { name: "Log in again" }))
+  await expectSteps(page)
+  await signInPid(ending, 1)
+  await sendCode(page)
+  await expect(dialogOf(page)).toHaveAccessibleName("Logged in to Claude", { timeout: 30_000 })
+  await button(page, "Done").click()
+  await expect(warning).toHaveCount(0, { timeout: 30_000 })
+
+  const ok = await start("claude-login")
+  await startLockedSignIn(page, ok)
+  await ok.claude("keychain", "unlocked")
+  await ok.claude("login", "logged-out")
+  await ok.claude("api", "logged-out")
+  await button(page, "Check again").click()
+  await expectSteps(page)
+  const open = await signInPid(ok, 1)
+  expect(alive(open)).toBe(true)
+  await ok.claude("keychain", "locked")
+  await ok.claude("advance", "5m")
+  await expect(dialogOf(page)).toHaveAccessibleName("The keychain is locked", { timeout: 30_000 })
+  await expect(signInLink(page)).toHaveCount(0)
+  await gone(open)
+
+  const again = await start("claude-login")
+  await startLockedSignIn(page, again)
+  await again.claude("keychain", "unlocked")
+  await again.claude("login", "ok")
+  await again.claude("api", "ok")
+  await button(page, "Check again").click()
+  await expect(dialogOf(page)).toHaveAccessibleName("Logged in to Claude", { timeout: 30_000 })
+  expect(await signIns(again)).toEqual([])
+})
