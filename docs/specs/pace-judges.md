@@ -248,7 +248,7 @@ Hourly limit (stories 1 to 5, 10 to 10)
   `gx server follow-ups --json`. Temporary fixture server, scenario `judge`, shape `run`.
 - "Held" means explain on the Judge prints a line that starts with `Judge pace: ` and the follow-ups
   list shows the row as waiting with a pace cause and a next start time.
-- `gx server settings` on a fresh fixture reads 6 for the hourly limit.
+- `gx server settings --json` on a fresh fixture reads 6 for the hourly limit (the text output prints `not set` for an unset key).
 - Set the limit to 1. File one follow-up in project `demo`, then one in project `side`. The first
   Judge runs and closes its follow-up. The second is held with the hourly-limit cause, and its time is
   about 60 minutes after the first start.
