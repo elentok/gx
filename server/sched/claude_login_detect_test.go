@@ -453,3 +453,44 @@ func TestClaudeLoginHeadlessRestartKeepsTheHold(t *testing.T) {
 	f.AssertMerged(t, "01")
 	rigs.WaitHolds(t, f, events.LoginHeld, 1)
 }
+
+func TestClaudeLoginRestartKeepsTheHoldOfALiveAgent(t *testing.T) {
+	t.Parallel()
+	fake := claudefake.New(t)
+	f := servertest.NewSchedFixture(t, map[string]servertest.TicketOpts{"01": {}, "02": {BlockedBy: []string{"01"}}},
+		func(f *servertest.SchedFixture, p *servertest.Turn, id string) {
+			// Only ticket 01 is held, and a "continue" turn names no ticket.
+			if p.Text == "continue" {
+				p.Transcript("done")
+				rigs.ReportFinished(t, f, "01")
+				return
+			}
+			servertest.CommitWork(t, p, id)
+			if id == "01" {
+				rigs.EndTurnWith(t, f.H, p, rigs.APIError401)
+				return
+			}
+			rigs.ReportFinished(t, f, id)
+			rigs.EndTurnWith(t, f.H, p, rigs.APIError401)
+		}, rigs.WatchLogin(fake), quickRetry)
+	rigs.WaitLoginKnown(t, f.H)
+	rigs.HangTests(fake)
+	ctx, cancel := context.WithTimeout(context.Background(), rigs.DetectWait)
+	defer cancel()
+	f.QueueEpic(ctx, t, "01")
+	rigs.WaitHolds(t, f, events.LoginHeld, 1)
+	servertest.WaitState(t, rigs.DetectWait, "the first test request", func() (bool, string) {
+		n := rigs.TestRequests(fake)
+		return n == 1, fmt.Sprintf("%d test requests", n)
+	})
+
+	f.H.Restart(t)
+	rigs.WaitLoginKnown(t, f.H)
+	evs := f.Subscribe(ctx, t)
+	succeedAfterRestart(ctx, t, f.H, fake)
+
+	servertest.WaitForEvent(ctx, t, evs, wire.EventRootCompleted, "")
+	f.AssertMerged(t, "01", "02")
+	// The saved hold went on: the old error line started no second one.
+	rigs.WaitHolds(t, f, events.LoginHeld, 1)
+}

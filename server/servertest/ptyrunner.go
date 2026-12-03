@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -57,17 +56,19 @@ func launchCaps(env []string) deliver.LaunchTimings {
 type ptyRunner struct {
 	*nativerunner.Pty
 	h *ptyHooks
-
-	mu     sync.Mutex
-	agents map[string]agentInfo // label -> how the agent started
 }
 
-type agentInfo struct{ cwd, kind string }
-
-func (r *ptyRunner) agent(label string) agentInfo {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.agents[label]
+// agent is how the agent named label last started. It comes from the hooks, not
+// the runner: a Restart builds a new runner for the agents that are still live.
+func (r *ptyRunner) agent(label string) AgentStart {
+	r.h.startsMu.Lock()
+	defer r.h.startsMu.Unlock()
+	for _, s := range slices.Backward(r.h.starts) {
+		if s.Label == label {
+			return s
+		}
+	}
+	return AgentStart{}
 }
 
 func (r *ptyRunner) Start(opts agentrunner.StartOptions) (agentrunner.Session, error) {
@@ -76,9 +77,6 @@ func (r *ptyRunner) Start(opts agentrunner.StartOptions) (agentrunner.Session, e
 	}
 	s, err := r.Pty.Start(opts)
 	if err == nil {
-		r.mu.Lock()
-		r.agents[s.Label] = agentInfo{cwd: opts.Cwd, kind: string(opts.Kind)}
-		r.mu.Unlock()
 		r.h.recordStart(AgentStart{Label: s.Label, Cwd: opts.Cwd, Kind: string(opts.Kind)})
 	}
 	return s, err
@@ -112,7 +110,7 @@ func (r *ptyRunner) PromptNudged(s agentrunner.Session, text string, onNudge fun
 // instead of the pid watcher's startup count. A hook (Turn.Stall) or the fake's
 // hang env keeps a test's stall.
 func (r *ptyRunner) PromptLaunch(ctx context.Context, s agentrunner.Session, text string, onNudge func(string)) error {
-	if r.h.turn.Load() == nil && r.agent(s.Label).kind == "claude" {
+	if r.h.turn.Load() == nil && r.agent(s.Label).Kind == "claude" {
 		if err := agentfake.SendTUIControl(r.h.getenv("HOME"), s.SessionID, agentfake.Control{Action: agentfake.ActionFast}); err != nil {
 			return err
 		}
@@ -126,13 +124,13 @@ func (r *ptyRunner) PromptLaunch(ctx context.Context, s agentrunner.Session, tex
 func (r *ptyRunner) promptWith(s agentrunner.Session, text string, onNudge func(string), send func(agentrunner.Session, string, func(string)) error) (err error) {
 	home := r.h.getenv("HOME")
 	if turn := r.h.turn.Load(); turn != nil {
-		t := newTurn(r.h, text, r.agent(s.Label).cwd, s.SessionID)
+		t := newTurn(r.h, text, r.agent(s.Label).Cwd, s.SessionID)
 		t.status = func() (agentrunner.Status, error) { return r.Status(s) }
 		(*turn)(t)
 		if held := t.control.held; held != nil {
 			// A send can return before the fake has read the Enter, and a finish
 			// that beats it leaves a turn nothing ends.
-			claude := r.agent(s.Label).kind == "claude"
+			claude := r.agent(s.Label).Kind == "claude"
 			defer func() {
 				failed := err
 				if failed == nil && claude {
@@ -147,7 +145,7 @@ func (r *ptyRunner) promptWith(s agentrunner.Session, text string, onNudge func(
 		}
 		// Only the Claude fake reads this channel. A Codex turn stays open until
 		// the test finishes it; a control that needs a busy turn fails here, loudly.
-		if r.agent(s.Label).kind == "claude" || t.control.busy {
+		if r.agent(s.Label).Kind == "claude" || t.control.busy {
 			if err := agentfake.SendTUIControl(home, s.SessionID, agentfake.Control{Action: arm}); err != nil {
 				return err
 			}
@@ -182,7 +180,7 @@ func (h *Harness) buildPty() {
 		StopGrace:     ptyStopGrace,
 		LaunchTimings: launchCaps(env),
 		Wrap: func(p *nativerunner.Pty) agentrunner.Runner {
-			return &ptyRunner{Pty: p, h: h.pty, agents: map[string]agentInfo{}}
+			return &ptyRunner{Pty: p, h: h.pty}
 		},
 	})
 }
