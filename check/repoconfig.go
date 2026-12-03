@@ -22,7 +22,7 @@ const (
 
 const (
 	mainChecksKey = "checks"
-	// mainSizeLimitsKey is accepted and ignored.
+	// mainSizeLimitsKey is read by SizeLimitsAt alone; the checks ignore it.
 	mainSizeLimitsKey = "size-limits"
 	mainChecksWhere   = "the " + mainChecksKey + " key of " + MainConfigPath
 )
