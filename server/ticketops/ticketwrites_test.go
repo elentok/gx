@@ -367,8 +367,14 @@ func newCancelOps(t *testing.T, store string, runner agentrunner.Runner, launch 
 		Harness: harness.New(harness.Deps{Config: harness.Config{Runner: runner},
 			Host: noHost{}, Log: log, Index: idx, Projects: projs, Registry: reg, Settings: set}),
 		BetweenArchives: between,
+		Judges:          noJudges{},
 	})
 }
+
+type noJudges struct{}
+
+func (noJudges) Retry(wire.QueueRequest) (wire.QueueResult, error) { return wire.QueueResult{}, nil }
+func (noJudges) ReleaseBlockers(string)                            {}
 
 // stopSpy reports each agent stop.
 type stopSpy struct {

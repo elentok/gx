@@ -40,29 +40,29 @@ func needsJudge(epic string, tk schema.Ticket) bool {
 }
 
 // Scan starts a judge for each follow-up that needs one, oldest first.
-func (j *Judges) Scan() {
-	takeOver(j)
-	j.scanMu.Lock()
-	defer j.scanMu.Unlock()
-	for _, c := range j.candidates() {
-		if failed, ok := j.failed[c.address]; ok && time.Since(failed) < retryAfter {
+func (f *FollowUps) Scan() {
+	f.takeOver()
+	f.scanMu.Lock()
+	defer f.scanMu.Unlock()
+	for _, c := range f.candidates() {
+		if failed, ok := f.failed[c.address]; ok && time.Since(failed) < retryAfter {
 			continue
 		}
-		if err := j.start(c, "", ""); err != nil {
-			j.d.Log.Warn("start judge", "follow-up", c.address.String(), "err", err)
-			if j.failed == nil {
-				j.failed = map[tickets.Address]time.Time{}
+		if err := f.start(c, "", ""); err != nil {
+			f.d.Log.Warn("start judge", "follow-up", c.address.String(), "err", err)
+			if f.failed == nil {
+				f.failed = map[tickets.Address]time.Time{}
 			}
-			j.failed[c.address] = time.Now()
+			f.failed[c.address] = time.Now()
 		}
 	}
 }
 
 // candidates reads each follow-up's file again: the loaded epics may be older
 // than the last judge's write.
-func (j *Judges) candidates() []candidate {
+func (f *FollowUps) candidates() []candidate {
 	var out []candidate
-	loaded := j.d.Loaded()
+	loaded := f.d.Loaded()
 	for dir, epics := range loaded {
 		project := tickets.ProjectName(dir)
 		for _, e := range epics {
@@ -71,7 +71,7 @@ func (j *Judges) candidates() []candidate {
 			}
 			for _, t := range e.Tickets {
 				tk, err := schema.ParseTicket(t.FilePath())
-				if err != nil || !needsJudge(e.Name, tk) || waitsOnSource(j.d.Projects, loaded, tk.SourceEpics) {
+				if err != nil || !needsJudge(e.Name, tk) || waitsOnSource(f.d.Projects, loaded, tk.SourceEpics) {
 					continue
 				}
 				out = append(out, candidate{
@@ -90,10 +90,12 @@ func (j *Judges) candidates() []candidate {
 // start creates the judge of c and stores its address on the follow-up. A failed
 // start leaves the follow-up with its previous judge, "" for none. The caller
 // holds scanMu.
-func (j *Judges) start(c candidate, note, previous string) error {
+func (f *FollowUps) start(c candidate, note, previous string) error {
 	stored := false
-	res, err := j.d.Submit(c.project, tickets.TicketTitle(c.path), j.d.Harness(c.project), func(judge tickets.Address) error {
-		if err := create(j, judge, c.address, note, c.noClose); err != nil {
+	res, err := f.d.Submit(c.project, tickets.TicketTitle(c.path), f.d.Harness(c.project), func(judge tickets.Address) error {
+		rec := f.d.newRecord(judge, c.address, note)
+		rec.NoClose = c.noClose
+		if err := f.records.create(rec); err != nil {
 			return err
 		}
 		err := schema.UpdateTicket(c.path, func(tk *schema.Ticket) {

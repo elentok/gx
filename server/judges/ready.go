@@ -52,14 +52,14 @@ func (p *publisher) rescanBlockers() {
 
 // ReleaseBlockers drops the gx epic blockers of project's Ready epics that no
 // ticket needs any more, after a ticket is cancelled.
-func (j *Judges) ReleaseBlockers(project string) {
-	root, err := j.d.Projects.Dir(project)
-	if err != nil || j.d.EpicBlocker == nil {
+func (f *FollowUps) ReleaseBlockers(project string) {
+	root, err := f.d.Projects.Dir(project)
+	if err != nil || f.d.EpicBlocker == nil {
 		return
 	}
 	pf, _ := config.ReadProjectFile(root)
-	if err := readyepic.Recompute(project, root, noGit(pf), false, j.pub.epicBlocker(project, false)); err != nil && j.d.Log != nil {
-		j.d.Log.Warn("release ready epic blockers", "project", project, "err", err)
+	if err := readyepic.Recompute(project, root, noGit(pf), false, f.pub.epicBlocker(project, false)); err != nil && f.d.Log != nil {
+		f.d.Log.Warn("release ready epic blockers", "project", project, "err", err)
 	}
 }
 

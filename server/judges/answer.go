@@ -18,11 +18,11 @@ import (
 // asking follow-up at req.Address. The recommended option with no note publishes
 // the drafted tickets when they still pass the checks against the current code;
 // any other answer starts a new judge that holds the answer.
-func (j *Judges) Answer(req wire.QueueRequest) (wire.QueueResult, error) {
+func (f *FollowUps) Answer(req wire.QueueRequest) (wire.QueueResult, error) {
 	// Deferred first so it runs after the unlock.
-	defer j.pub.rescanBlockers()
-	j.scanMu.Lock()
-	defer j.scanMu.Unlock()
+	defer f.pub.rescanBlockers()
+	f.scanMu.Lock()
+	defer f.scanMu.Unlock()
 	address, bad := queue.Canonical(req.Address)
 	if bad != nil {
 		return *bad, nil
@@ -31,7 +31,7 @@ func (j *Judges) Answer(req wire.QueueRequest) (wire.QueueResult, error) {
 	if err != nil {
 		return wire.QueueResult{}, err
 	}
-	loc, err := locate(j.d.Projects, addr)
+	loc, err := locate(f.d.Projects, addr)
 	if _, unresolved := errors.AsType[*tickets.AddressError](err); unresolved {
 		return queue.Refusal(wire.ReasonUnknownTicket, "no ticket "+address), nil
 	}
@@ -65,7 +65,7 @@ func (j *Judges) Answer(req wire.QueueRequest) (wire.QueueResult, error) {
 	}
 
 	if req.Choice == question.Recommended && req.Note == "" {
-		published, err := j.pub.publishRecommended(loc, tk, asked)
+		published, err := f.pub.publishRecommended(loc, tk, asked)
 		if err != nil || published {
 			return wire.QueueResult{}, err
 		}
@@ -78,7 +78,7 @@ func (j *Judges) Answer(req wire.QueueRequest) (wire.QueueResult, error) {
 	c := candidate{address: loc.Addr, path: path, project: loc.Addr.Project, onStart: func(t *schema.Ticket) {
 		t.JudgeState, t.JudgeResult = "", ""
 	}}
-	if err := j.start(c, note, tk.CurrentJudge); err != nil {
+	if err := f.start(c, note, tk.CurrentJudge); err != nil {
 		return wire.QueueResult{}, errors.Join(err, schema.UpdateTicket(path, func(t *schema.Ticket) {
 			t.JudgeState, t.JudgeResult = schema.JudgeStateAsking, schema.JudgeResultQuestion
 		}))

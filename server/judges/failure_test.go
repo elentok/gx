@@ -30,7 +30,7 @@ func (s storeProjects) ProjectFile(string) (config.ProjectFile, error) {
 
 func failure(t *testing.T, store, currentJudge string) (string, bool) {
 	t.Helper()
-	reason, failed, err := judges.New(judges.Deps{Projects: storeProjects(store)}).Failure(currentJudge)
+	reason, failed, err := judges.New(judges.Deps{Projects: storeProjects(store)}).FollowUps.Failure(currentJudge)
 	if err != nil {
 		t.Fatal(err)
 	}

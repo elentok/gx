@@ -66,9 +66,7 @@ func (o *Ops) Cancel(req wire.QueueRequest) (wire.QueueResult, error) {
 			o.d.Launch.CompleteMergedRoot(ref.Addr)
 		}
 		// A cancelled older Ready ticket may free a newer epic of its gx blocker.
-		if j, ok := o.d.Judges.(interface{ ReleaseBlockers(project string) }); ok {
-			j.ReleaseBlockers(ref.Addr.Project)
-		}
+		o.d.Judges.ReleaseBlockers(ref.Addr.Project)
 		return wire.QueueResult{}, nil
 	})
 }

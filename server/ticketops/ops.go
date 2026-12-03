@@ -51,9 +51,10 @@ type Deps struct {
 	Queue *queue.Queue
 	// BetweenArchives is archive.Archive's.
 	BetweenArchives func(func() error) error
-	// Judges retries a judge ticket.
+	// Judges retries a judge ticket, and drops the blockers a cancel freed.
 	Judges interface {
 		Retry(wire.QueueRequest) (wire.QueueResult, error)
+		ReleaseBlockers(project string)
 	}
 }
 

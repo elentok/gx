@@ -1,7 +1,9 @@
-// Package judges serves what a Judge's gx tools call: its assignment, in parts,
-// the text of a ticket the assignment lists, the git history behind the commit
-// its follow-up stores, its tool list, ready signal and result submit. It keeps
-// one record per Judge, one JSON file each in the gx state dir.
+// Package judges serves what a Judge's gx tools call (Judges): its assignment,
+// in parts, the text of a ticket the assignment lists, the git history behind
+// the commit its follow-up stores, its tool list, ready signal and result
+// submit. It also starts the Judges and applies the person's actions on their
+// follow-ups (FollowUps). It keeps one record per Judge, one JSON file each in
+// the gx state dir.
 package judges
 
 import (
@@ -11,8 +13,6 @@ import (
 	"io/fs"
 	"log/slog"
 	"os"
-	"sync"
-	"time"
 
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/server/wire"
@@ -68,44 +68,39 @@ func (d Deps) ratio(project string) float64 {
 	return d.Ratio(harness)
 }
 
-// Judges serves the Judges' reads and starts new Judges.
+// Judges serves what a Judge's own tool calls ask for.
 type Judges struct {
-	// Records holds the saved records. Its lock is taken after any lock below.
+	// Records holds the saved records. Its lock is taken after any FollowUps lock.
 	Records *Records
+	// FollowUps starts the Judges and acts on their follow-ups.
+	FollowUps *FollowUps
 
-	d Deps
-
-	retryMu sync.Mutex // makes Retry's check, cancel and create one step
-
-	// takeMu is held by a take-over pass. Its cancels rescan, and the nested Scan
-	// skips the pass.
-	takeMu sync.Mutex
-
-	scanMu sync.Mutex // makes a check of a follow-up and its new judge one step
-	// failed is when a follow-up's judge last failed to start, under scanMu.
-	failed map[tickets.Address]time.Time
-
-	pub publisher
+	d   Deps
+	pub *publisher
 }
 
 // New builds Judges.
 func New(d Deps) *Judges {
 	records := &Records{stateDir: d.StateDir}
-	return &Judges{d: d, Records: records, pub: publisher{d: d, records: records}}
+	pub := &publisher{d: d, records: records}
+	return &Judges{
+		d: d, Records: records, pub: pub,
+		FollowUps: &FollowUps{d: d, records: records, pub: pub},
+	}
 }
 
 // Create saves the record of a new Judge of followUp, replacing any older one.
 // note is the person's answer or note, empty when there is none.
 func (j *Judges) Create(judge, followUp tickets.Address, note string) error {
-	return create(j, judge, followUp, note, false)
+	return j.Records.create(j.d.newRecord(judge, followUp, note))
 }
 
-// create is Create, with noClose set for a judge that Reopen started.
-func create(j *Judges, judge, followUp tickets.Address, note string, noClose bool) error {
-	return j.Records.create(record{
-		Judge: judge.String(), FollowUp: followUp.String(), Note: note, Key: rand.Text(), NoClose: noClose,
-		MaxPart: ticketspec.MaxPartPlain(j.d.ratio(followUp.Project)),
-	})
+// newRecord is the record of a Judge that starts now.
+func (d Deps) newRecord(judge, followUp tickets.Address, note string) record {
+	return record{
+		Judge: judge.String(), FollowUp: followUp.String(), Note: note, Key: rand.Text(),
+		MaxPart: ticketspec.MaxPartPlain(d.ratio(followUp.Project)),
+	}
 }
 
 // SaveCheckout saves the folder judge reads on its record, and on its follow-up

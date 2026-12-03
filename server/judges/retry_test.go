@@ -189,7 +189,7 @@ func TestJudgeRetry_TwoAtOnceMakeOneJudge(t *testing.T) {
 	results := make([]wire.QueueResult, 8)
 	for i := range results {
 		wg.Go(func() {
-			res, err := j.Retry(wire.QueueRequest{Address: oldJudge.String()})
+			res, err := j.FollowUps.Retry(wire.QueueRequest{Address: oldJudge.String()})
 			if err != nil {
 				t.Error(err)
 			}
@@ -235,8 +235,8 @@ func TestJudgeRetry_AFollowUpThatIsNotFailedIsRefused(t *testing.T) {
 			j := retrying(t, store, f, c.status)
 
 			for asked, retry := range map[string]func(wire.QueueRequest) (wire.QueueResult, error){
-				oldJudge.String():       j.Retry,
-				followUp("01").String(): j.RetryFollowUp,
+				oldJudge.String():       j.FollowUps.Retry,
+				followUp("01").String(): j.FollowUps.RetryFollowUp,
 			} {
 				res, err := retry(wire.QueueRequest{Address: asked})
 				if err != nil || res.Reason != repair.ReasonStatusRefused || f.calls != 0 {
@@ -257,7 +257,7 @@ func TestJudgeRetry_AnUnknownFollowUpIsRefused(t *testing.T) {
 		followUp("77").String(): wire.ReasonUnknownTicket,
 		"nonsense":              wire.ReasonInvalidAddress,
 	} {
-		res, err := j.RetryFollowUp(wire.QueueRequest{Address: asked})
+		res, err := j.FollowUps.RetryFollowUp(wire.QueueRequest{Address: asked})
 		if err != nil || res.Reason != reason {
 			t.Errorf("retry %s = %+v, %v; want the reason %s", asked, res, err, reason)
 		}
@@ -292,7 +292,7 @@ func TestJudgeRetry_AFailedStartKeepsThePreviousJudge(t *testing.T) {
 	path := writeFailed(t, store, nil)
 	j := retrying(t, store, &fakeSubmit{err: errors.New("disk full")}, "cancelled")
 
-	if res, err := j.Retry(wire.QueueRequest{Address: oldJudge.String()}); err == nil {
+	if res, err := j.FollowUps.Retry(wire.QueueRequest{Address: oldJudge.String()}); err == nil {
 		t.Errorf("retry = %+v, want the submit error", res)
 	}
 	if got := currentJudge(t, path); got != oldJudge.String() {

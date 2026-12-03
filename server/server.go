@@ -643,7 +643,7 @@ func New(cfg Config) (*Server, error) {
 	s.idx.OnRescan(scanLateFinishes)
 	s.idx.OnRescan(s.oneOffs.Sweep)
 	if cfg.JudgeFollowUps {
-		s.idx.OnRescan(s.judges.Scan)
+		s.idx.OnRescan(s.judges.FollowUps.Scan)
 	}
 	if cfg.ForkHookDir != "" {
 		s.idx.OnRescan(func() { s.recovery.ScanReporterHook(cfg.ForkHookDir) })

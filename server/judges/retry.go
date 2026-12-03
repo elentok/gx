@@ -22,33 +22,33 @@ type retryTarget struct {
 // Retry cancels the judge at req.Address and starts a new one for its follow-up,
 // with the same note. A paused judge counts as failed whatever paused it: Retry
 // is its only recovery.
-func (j *Judges) Retry(req wire.QueueRequest) (wire.QueueResult, error) {
-	j.retryMu.Lock()
-	defer j.retryMu.Unlock()
-	target, refusal, err := j.retryable(req.Address)
+func (f *FollowUps) Retry(req wire.QueueRequest) (wire.QueueResult, error) {
+	f.retryMu.Lock()
+	defer f.retryMu.Unlock()
+	target, refusal, err := f.retryable(req.Address)
 	if err != nil || refusal != "" {
 		return retryRefusal(refusal), err
 	}
 	// Without scanMu: the cancel rescans the store before it returns, and Scan
 	// takes that lock.
 	if !target.cancelled {
-		res, err := j.d.Cancel(wire.QueueRequest{Address: target.judge, Stop: true, Source: req.Source})
+		res, err := f.d.Cancel(wire.QueueRequest{Address: target.judge, Stop: true, Source: req.Source})
 		if err != nil || res.Refused {
 			return res, err
 		}
 	}
-	j.scanMu.Lock()
-	defer j.scanMu.Unlock()
+	f.scanMu.Lock()
+	defer f.scanMu.Unlock()
 	// A result may have been saved while the judge was being cancelled.
-	target, refusal, err = j.retryable(req.Address)
+	target, refusal, err = f.retryable(req.Address)
 	if err != nil || refusal != "" {
 		return retryRefusal(refusal), err
 	}
-	return wire.QueueResult{}, j.start(target.candidate, target.note, target.judge)
+	return wire.QueueResult{}, f.start(target.candidate, target.note, target.judge)
 }
 
 // RetryFollowUp is Retry asked for the failed follow-up at req.Address.
-func (j *Judges) RetryFollowUp(req wire.QueueRequest) (wire.QueueResult, error) {
+func (f *FollowUps) RetryFollowUp(req wire.QueueRequest) (wire.QueueResult, error) {
 	address, bad := queue.Canonical(req.Address)
 	if bad != nil {
 		return *bad, nil
@@ -57,7 +57,7 @@ func (j *Judges) RetryFollowUp(req wire.QueueRequest) (wire.QueueResult, error) 
 	if err != nil {
 		return wire.QueueResult{}, err
 	}
-	loc, err := locate(j.d.Projects, addr)
+	loc, err := locate(f.d.Projects, addr)
 	if _, unresolved := errors.AsType[*tickets.AddressError](err); unresolved {
 		return queue.Refusal(wire.ReasonUnknownTicket, "no ticket "+address), nil
 	}
@@ -73,7 +73,7 @@ func (j *Judges) RetryFollowUp(req wire.QueueRequest) (wire.QueueResult, error) 
 	}
 	// Retry checks that this judge still holds the follow-up, under its lock.
 	req.Address = tk.CurrentJudge
-	return j.Retry(req)
+	return f.Retry(req)
 }
 
 // retryRefusal is the zero result for an empty message.
@@ -85,24 +85,24 @@ func retryRefusal(message string) wire.QueueResult {
 }
 
 // Retryable reports whether Retry would accept the judge at address.
-func (j *Judges) Retryable(address string) (bool, error) {
-	_, refusal, err := j.retryable(address)
+func (f *FollowUps) Retryable(address string) (bool, error) {
+	_, refusal, err := f.retryable(address)
 	return err == nil && refusal == "", err
 }
 
 // retryable reads the follow-up that the judge at address failed. A refusal says
 // why there is nothing to retry.
-func (j *Judges) retryable(address string) (target retryTarget, refusal string, err error) {
+func (f *FollowUps) retryable(address string) (target retryTarget, refusal string, err error) {
 	addr, err := tickets.ParseAddress(address, tickets.AddressContext{})
 	if err != nil {
 		return target, "", err
 	}
-	judge, err := locate(j.d.Projects, addr)
+	judge, err := locate(f.d.Projects, addr)
 	if err != nil {
 		return target, "", err
 	}
 	// An archived judge's record and follow-up still name its earlier address.
-	rec, ok, err := j.Records.first(append([]string{addr.String()}, tickets.NamedAddresses(judge.Ticket)...))
+	rec, ok, err := f.records.first(append([]string{addr.String()}, tickets.NamedAddresses(judge.Ticket)...))
 	if err != nil || !ok {
 		return target, unknownJudge(address), err
 	}
@@ -119,7 +119,7 @@ func (j *Judges) retryable(address string) (target retryTarget, refusal string, 
 		return target, "", err
 	}
 	gone := rec.FollowUp + " no longer waits for the result of " + rec.Judge
-	loc, err := locate(j.d.Projects, followUp)
+	loc, err := locate(f.d.Projects, followUp)
 	if _, unresolved := errors.AsType[*tickets.AddressError](err); unresolved {
 		return target, gone, nil
 	}
@@ -142,4 +142,4 @@ func (j *Judges) retryable(address string) (target retryTarget, refusal string, 
 
 // FollowUpOf is the address of the follow-up the judge at address judges, where
 // the follow-up moved to if it moved. Empty when the judge has no record.
-func FollowUpOf(j *Judges, address string) string { return j.Records.followUpNow(address) }
+func (f *FollowUps) FollowUpOf(address string) string { return f.records.followUpNow(address) }

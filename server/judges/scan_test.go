@@ -222,10 +222,10 @@ func TestScan_ParallelScansCreateOneJudge(t *testing.T) {
 
 	var wg sync.WaitGroup
 	for range 8 {
-		wg.Go(j.Scan)
+		wg.Go(j.FollowUps.Scan)
 	}
 	wg.Wait()
-	j.Scan()
+	j.FollowUps.Scan()
 
 	if f.calls != 1 {
 		t.Errorf("submits = %d, want 1", f.calls)
@@ -272,12 +272,12 @@ func TestScan_AFollowUpWaitsForItsSourceEpicToMerge(t *testing.T) {
 			t.Parallel()
 			store, f, j := sourceRig(t, "src")
 
-			j.Scan()
+			j.FollowUps.Scan()
 			if f.calls != 0 {
 				t.Fatalf("submits while the source epic is unmerged = %d, want 0", f.calls)
 			}
 			stampSource(t, store, "src", fields)
-			j.Scan()
+			j.FollowUps.Scan()
 			if f.calls != 1 {
 				t.Errorf("submits after %s = %d, want 1", name, f.calls)
 			}
@@ -291,12 +291,12 @@ func TestScan_AFollowUpWaitsForEveryOneOfItsSourceEpics(t *testing.T) {
 	merged := map[string]any{"merged_at": "2026-01-01T00:00:00Z"}
 
 	stampSource(t, store, "src-a", merged)
-	j.Scan()
+	j.FollowUps.Scan()
 	if f.calls != 0 {
 		t.Fatalf("submits with one source still unmerged = %d, want 0", f.calls)
 	}
 	stampSource(t, store, "src-b", merged)
-	j.Scan()
+	j.FollowUps.Scan()
 	if f.calls != 1 {
 		t.Errorf("submits with both merged = %d, want 1", f.calls)
 	}
@@ -309,7 +309,7 @@ func TestScan_ASourceThatHoldsNoCodeDoesNotMakeTheFollowUpWait(t *testing.T) {
 			t.Parallel()
 			store, f, j := sourceRig(t, "src")
 			stampSource(t, store, "src", map[string]any{"kind": kind})
-			j.Scan()
+			j.FollowUps.Scan()
 			if f.calls != 1 {
 				t.Errorf("submits = %d, want 1", f.calls)
 			}
@@ -318,7 +318,7 @@ func TestScan_ASourceThatHoldsNoCodeDoesNotMakeTheFollowUpWait(t *testing.T) {
 	t.Run("the one-offs epic", func(t *testing.T) {
 		t.Parallel()
 		_, f, j := sourceRig(t, tickets.OneOffsEpic)
-		j.Scan()
+		j.FollowUps.Scan()
 		if f.calls != 1 {
 			t.Errorf("submits = %d, want 1", f.calls)
 		}
@@ -327,7 +327,7 @@ func TestScan_ASourceThatHoldsNoCodeDoesNotMakeTheFollowUpWait(t *testing.T) {
 		t.Parallel()
 		store, f, _ := sourceRig(t, "src")
 		testutil.WriteFile(t, filepath.Join(store, "proj"), "project.json", `{"name":"proj"}`)
-		f.judges(t, store).Scan()
+		f.judges(t, store).FollowUps.Scan()
 		if f.calls != 1 {
 			t.Errorf("submits = %d, want 1", f.calls)
 		}
@@ -346,11 +346,11 @@ func TestScan_AFailedSubmitClearsTheJudgeAndWaits(t *testing.T) {
 			write(t, store, tickets.FollowUpsEpic, "01", "waiting", servertest.TicketOpts{})
 			j := f.judges(t, store)
 
-			j.Scan()
+			j.FollowUps.Scan()
 			if got := currentJudge(t, followUpPath(store, "01", "waiting")); f.calls != 1 || got != "" {
 				t.Fatalf("submits = %d, current_judge = %q; want 1 and none", f.calls, got)
 			}
-			j.Scan()
+			j.FollowUps.Scan()
 			if f.calls != 1 {
 				t.Errorf("submits after a second scan = %d, want 1", f.calls)
 			}

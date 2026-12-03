@@ -13,12 +13,12 @@ import (
 // Judge, so the web does not serve them. The getter is called per request, so a
 // route can be listed before its Judges is built.
 func Routes(get func() *Judges) []wire.Route {
-	retry := func(req wire.QueueRequest) (wire.QueueResult, error) { return get().RetryFollowUp(req) }
-	answer := func(req wire.QueueRequest) (wire.QueueResult, error) { return get().Answer(req) }
-	reopen := func(req wire.QueueRequest) (wire.QueueResult, error) { return reopen(get(), req) }
-	closeIt := func(req wire.QueueRequest) (wire.QueueResult, error) { return closeFollowUp(get(), req) }
-	readyCloseIt := func(req wire.QueueRequest) (wire.QueueResult, error) { return readyClose(get(), req) }
-	readyMoveIt := func(req wire.QueueRequest) (wire.QueueResult, error) { return readyMove(get(), req) }
+	retry := func(req wire.QueueRequest) (wire.QueueResult, error) { return get().FollowUps.RetryFollowUp(req) }
+	answer := func(req wire.QueueRequest) (wire.QueueResult, error) { return get().FollowUps.Answer(req) }
+	reopen := func(req wire.QueueRequest) (wire.QueueResult, error) { return get().FollowUps.reopen(req) }
+	closeIt := func(req wire.QueueRequest) (wire.QueueResult, error) { return get().FollowUps.closeFollowUp(req) }
+	readyCloseIt := func(req wire.QueueRequest) (wire.QueueResult, error) { return get().FollowUps.readyClose(req) }
+	readyMoveIt := func(req wire.QueueRequest) (wire.QueueResult, error) { return get().FollowUps.readyMove(req) }
 	return []wire.Route{
 		{
 			Pattern: "POST /v1/follow-ups/ready-close", Web: wire.WebWrite,
@@ -29,7 +29,7 @@ func Routes(get func() *Judges) []wire.Route {
 			Handler: queue.Handler(readyMoveIt), WebHandler: queue.HandlerWebStateless(readyMoveIt),
 		},
 		{Pattern: "GET /v1/follow-ups/backlogs", Web: wire.WebRead, Handler: func(w http.ResponseWriter, r *http.Request) {
-			res, err := backlogChoices(get(), r.URL.Query().Get("address"))
+			res, err := get().FollowUps.backlogChoices(r.URL.Query().Get("address"))
 			write(w, res, err)
 		}},
 		{
@@ -37,7 +37,7 @@ func Routes(get func() *Judges) []wire.Route {
 			Handler: queue.Handler(closeIt), WebHandler: queue.HandlerWebStateless(closeIt),
 		},
 		{Pattern: "GET /v1/follow-ups/kept", Web: wire.WebRead, Handler: func(w http.ResponseWriter, r *http.Request) {
-			res, err := keptTickets(get(), r.URL.Query().Get("address"))
+			res, err := get().FollowUps.keptTickets(r.URL.Query().Get("address"))
 			write(w, res, err)
 		}},
 		{

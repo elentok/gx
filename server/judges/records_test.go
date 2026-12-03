@@ -32,7 +32,7 @@ func TestSavedRecordStillReads(t *testing.T) {
 	if got, err := j.Records.FollowUp(judge); err != nil || got != judged.String() {
 		t.Errorf("FollowUp = %q, %v; want %s", got, err, judged)
 	}
-	if got := judges.FollowUpOf(j, judge.String()); got != "proj:later/01" {
+	if got := j.FollowUps.FollowUpOf(judge.String()); got != "proj:later/01" {
 		t.Errorf("FollowUpOf = %q, want where the follow-up moved", got)
 	}
 	if got, err := j.Records.IsReady(judge); err != nil || !got {

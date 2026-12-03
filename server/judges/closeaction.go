@@ -19,7 +19,7 @@ var personCloseReasons = []string{"not-worth-it", "fixed", "obsolete", "duplicat
 // checkPersonClose refuses a close reason the person cannot give, and a
 // duplicate that names no ticket it can keep. skip drops candidates from the
 // kept set. On success it returns the kept address, empty unless a duplicate.
-func checkPersonClose(j *Judges, loc tickets.Location, req wire.QueueRequest, skip func(candidates.Candidate) bool) (kept string, refusal *wire.QueueResult, err error) {
+func (f *FollowUps) checkPersonClose(loc tickets.Location, req wire.QueueRequest, skip func(candidates.Candidate) bool) (kept string, refusal *wire.QueueResult, err error) {
 	if !slices.Contains(personCloseReasons, req.CloseReason) {
 		r := retryRefusal("close reason " + req.CloseReason + "; want one of " + strings.Join(personCloseReasons, ", "))
 		return "", &r, nil
@@ -28,7 +28,7 @@ func checkPersonClose(j *Judges, loc tickets.Location, req wire.QueueRequest, sk
 		return "", nil, nil
 	}
 	kept = strings.TrimSpace(req.Kept)
-	set, err := keptSet(j, loc.Addr)
+	set, err := f.keptSet(loc.Addr)
 	if err != nil {
 		return "", nil, err
 	}
@@ -42,8 +42,8 @@ func checkPersonClose(j *Judges, loc tickets.Location, req wire.QueueRequest, sk
 // keptSet lists the tickets a Duplicate close of followUp can keep: every open
 // follow-up, unbuilt ticket made from follow-ups and open Backlog ticket of its
 // project, but not followUp itself or a ticket made from it.
-func keptSet(j *Judges, followUp tickets.Address) ([]candidates.Candidate, error) {
-	rows, err := rowsOf(j.d.Projects, followUp.Project)
+func (f *FollowUps) keptSet(followUp tickets.Address) ([]candidates.Candidate, error) {
+	rows, err := rowsOf(f.d.Projects, followUp.Project)
 	if err != nil {
 		return nil, err
 	}
@@ -63,12 +63,12 @@ func keptSet(j *Judges, followUp tickets.Address) ([]candidates.Candidate, error
 }
 
 // keptTickets is the read behind the Close dialogs' kept-ticket choice.
-func keptTickets(j *Judges, address string) (wire.KeptTickets, error) {
+func (f *FollowUps) keptTickets(address string) (wire.KeptTickets, error) {
 	addr, err := tickets.ParseAddress(address, tickets.AddressContext{})
 	if err != nil {
 		return wire.KeptTickets{}, err
 	}
-	rows, err := keptSet(j, addr)
+	rows, err := f.keptSet(addr)
 	if err != nil {
 		return wire.KeptTickets{}, err
 	}
@@ -82,17 +82,17 @@ func keptTickets(j *Judges, address string) (wire.KeptTickets, error) {
 // closeFollowUp closes the open follow-up at req.Address with the person's
 // reason. A duplicate saves the kept ticket's address, then the typed note. The
 // take-over cancels the follow-up's judge, whatever its state.
-func closeFollowUp(j *Judges, req wire.QueueRequest) (wire.QueueResult, error) {
-	res, err := closeLocked(j, req)
+func (f *FollowUps) closeFollowUp(req wire.QueueRequest) (wire.QueueResult, error) {
+	res, err := f.closeLocked(req)
 	if err == nil && res.Closed != "" {
-		takeOver(j)
+		f.takeOver()
 	}
 	return res, err
 }
 
-func closeLocked(j *Judges, req wire.QueueRequest) (wire.QueueResult, error) {
-	j.scanMu.Lock()
-	defer j.scanMu.Unlock()
+func (f *FollowUps) closeLocked(req wire.QueueRequest) (wire.QueueResult, error) {
+	f.scanMu.Lock()
+	defer f.scanMu.Unlock()
 	address, bad := queue.Canonical(req.Address)
 	if bad != nil {
 		return *bad, nil
@@ -101,7 +101,7 @@ func closeLocked(j *Judges, req wire.QueueRequest) (wire.QueueResult, error) {
 	if err != nil {
 		return wire.QueueResult{}, err
 	}
-	loc, err := locate(j.d.Projects, addr)
+	loc, err := locate(f.d.Projects, addr)
 	if _, unresolved := errors.AsType[*tickets.AddressError](err); unresolved {
 		return queue.Refusal(wire.ReasonUnknownTicket, "no ticket "+address), nil
 	}
@@ -115,7 +115,7 @@ func closeLocked(j *Judges, req wire.QueueRequest) (wire.QueueResult, error) {
 	if loc.Epic.Name != tickets.FollowUpsEpic || (tk.Status != schema.StatusDraft && tk.Status != schema.StatusOpen) {
 		return retryRefusal(address + " is not an open follow-up"), nil
 	}
-	kept, refusal, err := checkPersonClose(j, loc, req, nil)
+	kept, refusal, err := f.checkPersonClose(loc, req, nil)
 	if err != nil || refusal != nil {
 		if refusal != nil {
 			return *refusal, nil
@@ -123,7 +123,7 @@ func closeLocked(j *Judges, req wire.QueueRequest) (wire.QueueResult, error) {
 		return wire.QueueResult{}, err
 	}
 	plan, err := followupclose.Close(followupclose.Request{
-		Dirs: j.d.Dirs, Address: loc.Addr, Ticket: loc.Ticket, Refuse: j.d.RefuseActive,
+		Dirs: f.d.Dirs, Address: loc.Addr, Ticket: loc.Ticket, Refuse: f.d.RefuseActive,
 		Reason: req.CloseReason, Note: strings.TrimSpace(req.Note), Kept: kept,
 	})
 	if refused, ok := errors.AsType[*tickets.AddressError](err); ok {

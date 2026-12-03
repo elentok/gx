@@ -37,7 +37,7 @@ func (d epicDiffRefs) EpicBranchAhead(project string, epics []tickets.Epic, e ti
 
 // followUpLister reads the Follow-ups page; the card list counts from the same one.
 func followUpLister(s *Server) *followuplist.Lister {
-	return &followuplist.Lister{ProjectCache: s.idx.ProjectCache(), Projects: s.projects, Judges: s.judges, Log: s.log,
+	return &followuplist.Lister{ProjectCache: s.idx.ProjectCache(), Projects: s.projects, Judges: s.judges.FollowUps, Log: s.log,
 		WaitingOn: func(sources []string) []string { return judges.WaitingOn(s.projects, s.idx.Loaded(), sources) }}
 }
 
@@ -110,7 +110,7 @@ func ticketDetailDeps(s *Server) ticketdetail.Deps {
 		},
 		TaskCard:          func(address string) (*wire.BackgroundTaskCard, error) { return s.ops.TaskCard(address) },
 		AmbiguousBlockers: func(addr tickets.Address) []string { return s.ops.AmbiguousBlockers(addr) },
-		JudgeRetryable:    s.judges.Retryable,
-		JudgeFollowUp:     func(address string) string { return judges.FollowUpOf(s.judges, address) },
+		JudgeRetryable:    s.judges.FollowUps.Retryable,
+		JudgeFollowUp:     s.judges.FollowUps.FollowUpOf,
 	}
 }

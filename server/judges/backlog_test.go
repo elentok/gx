@@ -112,7 +112,7 @@ func TestSubmit_ABacklogResultMovesTheFollowUp(t *testing.T) {
 				t.Errorf("judge iteration status = %q, want finished", status)
 			}
 			scanned := &fakeSubmit{}
-			scanned.judges(t, store).Scan()
+			scanned.judges(t, store).FollowUps.Scan()
 			if scanned.calls != 0 {
 				t.Errorf("judges started after the move = %d, want none", scanned.calls)
 			}

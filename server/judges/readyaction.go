@@ -19,12 +19,12 @@ import (
 
 // backlogChoices is the read behind the Move dialog: the project's Backlogs, or
 // the default one gx would create when it has none.
-func backlogChoices(j *Judges, address string) (wire.BacklogChoices, error) {
+func (f *FollowUps) backlogChoices(address string) (wire.BacklogChoices, error) {
 	addr, err := tickets.ParseAddress(address, tickets.AddressContext{})
 	if err != nil {
 		return wire.BacklogChoices{}, err
 	}
-	root, err := j.d.Projects.Dir(addr.Project)
+	root, err := f.d.Projects.Dir(addr.Project)
 	if err != nil {
 		return wire.BacklogChoices{}, err
 	}
@@ -38,12 +38,12 @@ func backlogChoices(j *Judges, address string) (wire.BacklogChoices, error) {
 // readyClose closes the promoted follow-up at req.Address with the person's
 // reason and takes it out of the open Ready epic. Not a judge take-over: the
 // follow-up is archived already.
-func readyClose(j *Judges, req wire.QueueRequest) (wire.QueueResult, error) {
-	return readyAct(j, req, func(loc tickets.Location, note string) (readyStep, error) {
+func (f *FollowUps) readyClose(req wire.QueueRequest) (wire.QueueResult, error) {
+	return f.readyAct(req, func(loc tickets.Location, note string) (readyStep, error) {
 		// The close removes every ready ticket made only from this follow-up,
 		// so none of them can be the one kept.
 		origins := tickets.NamedAddresses(loc.Ticket)
-		kept, refusal, err := checkPersonClose(j, loc, req, func(c candidates.Candidate) bool {
+		kept, refusal, err := f.checkPersonClose(loc, req, func(c candidates.Candidate) bool {
 			return slices.ContainsFunc(origins, func(o string) bool { return c.Ticket.OriginalAddress.Has(o) })
 		})
 		if err != nil || refusal != nil {
@@ -74,17 +74,17 @@ type readyStep struct {
 
 // readyMove takes the promoted follow-up at req.Address out of the open Ready
 // epic and moves it to a Backlog as an open grilling ticket holding the note.
-func readyMove(j *Judges, req wire.QueueRequest) (wire.QueueResult, error) {
-	return readyAct(j, req, func(loc tickets.Location, note string) (readyStep, error) {
+func (f *FollowUps) readyMove(req wire.QueueRequest) (wire.QueueResult, error) {
+	return f.readyAct(req, func(loc tickets.Location, note string) (readyStep, error) {
 		from := loc.Addr
-		if err := j.d.RefuseActive(from); err != nil {
+		if err := f.d.RefuseActive(from); err != nil {
 			return readyStep{}, err
 		}
-		root, err := j.d.Projects.Dir(from.Project)
+		root, err := f.d.Projects.Dir(from.Project)
 		if err != nil {
 			return readyStep{}, err
 		}
-		conversationsDir, err := conversations.DirIn(j.d.Dirs)
+		conversationsDir, err := conversations.DirIn(f.d.Dirs)
 		if err != nil {
 			return readyStep{}, err
 		}
@@ -117,8 +117,8 @@ func readyMove(j *Judges, req wire.QueueRequest) (wire.QueueResult, error) {
 }
 
 // archivedOriginal is the archived follow-up first filed at addr, if there is one.
-func archivedOriginal(j *Judges, addr tickets.Address) (tickets.Location, bool, error) {
-	dir, err := j.d.Projects.Dir(addr.Project)
+func (f *FollowUps) archivedOriginal(addr tickets.Address) (tickets.Location, bool, error) {
+	dir, err := f.d.Projects.Dir(addr.Project)
 	if err != nil {
 		return tickets.Location{}, false, err
 	}
@@ -145,20 +145,20 @@ func archivedOriginal(j *Judges, addr tickets.Address) (tickets.Location, bool, 
 // readyAct runs the shared steps of the two actions: locate the promoted
 // follow-up, remove it from the open Ready epic and let the action's finish
 // update the follow-up under the epic's lock. prepare returns the finish step.
-func readyAct(j *Judges, req wire.QueueRequest,
+func (f *FollowUps) readyAct(req wire.QueueRequest,
 	prepare func(loc tickets.Location, note string) (readyStep, error),
 ) (wire.QueueResult, error) {
-	j.scanMu.Lock()
-	res, err := readyActLocked(j, req, prepare)
-	j.scanMu.Unlock()
+	f.scanMu.Lock()
+	res, err := f.readyActLocked(req, prepare)
+	f.scanMu.Unlock()
 	// Dropping a blocker rescans, and the rescan runs Scan, which takes scanMu.
-	if j.d.Rescan != nil {
-		j.d.Rescan()
+	if f.d.Rescan != nil {
+		f.d.Rescan()
 	}
 	return res, err
 }
 
-func readyActLocked(j *Judges, req wire.QueueRequest,
+func (f *FollowUps) readyActLocked(req wire.QueueRequest,
 	prepare func(loc tickets.Location, note string) (readyStep, error),
 ) (wire.QueueResult, error) {
 	address, bad := queue.Canonical(req.Address)
@@ -169,11 +169,11 @@ func readyActLocked(j *Judges, req wire.QueueRequest,
 	if err != nil {
 		return wire.QueueResult{}, err
 	}
-	loc, err := locate(j.d.Projects, addr)
+	loc, err := locate(f.d.Projects, addr)
 	if addr.Epic == tickets.FollowUpsEpic {
 		// The Ready epic names a follow-up by its original address, which the Ready ticket made from
 		// it holds too, and locate picks that live ticket.
-		if archived, ok, aerr := archivedOriginal(j, addr); aerr != nil {
+		if archived, ok, aerr := f.archivedOriginal(addr); aerr != nil {
 			return wire.QueueResult{}, aerr
 		} else if ok {
 			loc, err = archived, nil
@@ -198,7 +198,7 @@ func readyActLocked(j *Judges, req wire.QueueRequest,
 	if step.refusal.Refused {
 		return step.refusal, nil
 	}
-	root, err := j.d.Projects.Dir(loc.Addr.Project)
+	root, err := f.d.Projects.Dir(loc.Addr.Project)
 	if err != nil {
 		return wire.QueueResult{}, err
 	}
@@ -206,7 +206,7 @@ func readyActLocked(j *Judges, req wire.QueueRequest,
 	err = readyepic.Remove(readyepic.RemoveRequest{
 		Project: loc.Addr.Project, ProjectDir: root,
 		Origins: append(tickets.NamedAddresses(loc.Ticket), loc.Addr.String()),
-		NoGit:   noGit(pf), EpicBlocker: j.pub.epicBlocker(loc.Addr.Project, true),
+		NoGit:   noGit(pf), EpicBlocker: f.pub.epicBlocker(loc.Addr.Project, true),
 		Finish: step.finish,
 	})
 	switch {

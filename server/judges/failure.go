@@ -11,7 +11,7 @@ const cancelledReason = "cancelled"
 
 // Failure reports whether the follow-up with currentJudge failed, and why. The
 // follow-up stores no failure: its current judge ticket is the only record.
-func (j *Judges) Failure(currentJudge string) (reason string, failed bool, err error) {
+func (f *FollowUps) Failure(currentJudge string) (reason string, failed bool, err error) {
 	if currentJudge == "" {
 		return "", false, nil
 	}
@@ -19,7 +19,7 @@ func (j *Judges) Failure(currentJudge string) (reason string, failed bool, err e
 	if err != nil {
 		return "", false, err
 	}
-	loc, err := locate(j.d.Projects, judge)
+	loc, err := locate(f.d.Projects, judge)
 	if err != nil {
 		return "", false, err
 	}
