@@ -242,6 +242,8 @@ as if a person refused it. gx interrupted it, and `gx check` is still required:
 A gx stop at a context limit can cut off any running command, and its result then reads as if a
 person refused it.
 
+- A rejected edit or write may already be applied. Run `git status` and `git diff` before you
+  decide what is built.
 - An interrupted command is neither done nor refused until you check. Check its effect before you
   report it. For example, after an interrupted `gx tickets add`, run
   `gx tickets show <epic> --brief` and do not open the same ticket twice.

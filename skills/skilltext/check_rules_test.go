@@ -275,6 +275,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"`--expected-context-window <tokens> --body -`",
 			"## When the fork guard rejects `gx check`",
 			"**Finish a tiny remainder.**", "about **10K** of work or less", "Finishing steps are", "A named edit",
+			"`git status` and `git diff`",
 		}},
 		{"implement fork sizing", "gx-implement/SKILL.md", []string{
 			"**Size the child from what you measured.**",

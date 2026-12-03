@@ -8,6 +8,7 @@
 - A research probe that is denied now goes to you to run, and the decisions that rest on it wait for the output. Run `gx skills install` to update the research, wayfinder and design skills.
 - After gx interrupts an agent at a context limit, the agent is told to check what the interrupted command did before it reports it or runs it again. Run `gx skills install` to update the matching skills.
 - An implement agent that hits a fork trigger now finishes in the same session when only finishing steps, or named edits of about 10K of work or less, are left. Run `gx skills install` to update `gx-implement`.
+- After an interrupt, the agent is also told that a rejected edit or write may already be applied, and to run `git status` and `git diff`.
 - `gx tickets show` now prints a short Blockers block, with commands that read the sections, for `verify` and `code-review` tickets and for tickets with more than 5 blockers.
 ## v0.56.0 - 2026-12-03
 

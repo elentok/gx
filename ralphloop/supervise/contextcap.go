@@ -32,6 +32,7 @@ const automatedStopNote = "This is an automated message from gx, and no person s
 	"Any \"user rejected\" or \"interrupted by user\" notice you saw came from this stop. " +
 	"A command this stop interrupted may have taken effect even if it reads as rejected, " +
 	"so check its result before you report it or run it again. " +
+	"A rejected edit or write may already be applied: run `git status` and `git diff` before you decide what is built. " +
 	"Continue with the instructions that follow. "
 
 // ContextCapState is the "cap already fired" state shared by every wait of one
