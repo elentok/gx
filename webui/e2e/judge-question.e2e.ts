@@ -85,8 +85,6 @@ test("235. Judge question and failure: questions", async ({ page, start }) => {
     .click()
   await expect(detail(page).getByRole("link", { name: /^Open ticket / })).toBeVisible()
   expect((await judges(fixture)).length).toBe(before)
-  // Later server activity, with the other question still waiting, posts no third notice.
-  expect(await askPosts(fixture)).toBe(2)
 
   // Another answer starts one judge, which asks nothing and ends ready.
   await row(page, "uniform").click()
@@ -97,6 +95,9 @@ test("235. Judge question and failure: questions", async ({ page, start }) => {
     .click()
   await expect(detail(page).getByRole("link", { name: /^Open ticket / })).toBeVisible()
   expect(await judgeCount(fixture, "uniform")).toBe(2)
+  // No later notice: read after a whole judge run, so a stray post has had time to land. It must come
+  // before the next question, which rightly announces again.
+  expect(await askPosts(fixture)).toBe(2)
 
   // The recommended answer with a note counts as another answer.
   await ask(page, fixture, "victor")

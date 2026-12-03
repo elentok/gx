@@ -543,17 +543,18 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
 - **235. Judge question and failure: questions**
   - scenario `judge`, shape `run`, judge limit 8, no reload; the scenario captures chat posts
     (`fixture.chatPosts()`). The seeded question shows its options; "Leave it" answers it;
-  - two `ready-question` follow-ups give one grouped notice (two posts, one per transport);
+  - two `ready-question` follow-ups give one grouped notice (two posts, one per transport), still two after both
+    are answered;
   - the recommended answer links "Open ticket" and adds no judge; another answer, and the recommended one with a
     note, each add one judge that ends ready; a cited file removed from trunk before the recommended answer adds one.
 - **235. Judge question and failure: failures and person actions**
   - own fixture, scenario `judge`, shape `run`, judge limit 8; `fixture.judgeHook` names follow-ups by predicted number;
   - "Close" on the follow-up's ticket page while judging, asking and failed removes its rows and leaves no result
-    (the waiting state needs shape `source` and is not covered); as Duplicate it stays disabled until a kept ticket
-    is picked, and `gx tickets show` says cancelled with the kept address in the note;
+    (239 covers waiting); as Duplicate it stays disabled until a kept ticket is picked, and `gx tickets show` says
+    cancelled with reason duplicate and the kept address as the note;
   - a person's claim ends the judge and no row shows; the release starts a second judge and no "Retry";
   - "Cancel run" on a judge's page leaves its follow-up failed with "Retry"; a hooked `fail` shows the reason and
-    "Retry", which saves a result once the hook is gone;
+    "Retry" after two launches (one automatic retry), and "Retry" saves a result once the hook is gone;
   - "Reopen" with a note gives a ready result with no "Reopen"; ready and Backlog results show no "Reopen".
 
 ### `ready-epic.e2e.ts`
@@ -573,17 +574,19 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     epic is queued and a file-sharing follow-up makes `ready-follow-ups-2` wait; "Close" on it removes the blocker
     from `gx server epics detail`;
   - Close with Already fixed, Obsolete and Not worth it shows the reason in `gx tickets show <follow-up>` and drops
-    the emptied ticket; Duplicate stays disabled until a kept ticket is picked;
-  - "Move to a backlog" with a note puts the note on the original follow-up; in `side` it offers the default
-    Backlog, and the emptied epic leaves with its review ticket;
+    the emptied ticket; Duplicate stays disabled until a kept ticket is picked, and its note is the kept address;
+  - "Move to a backlog" with a note puts the note on the original follow-up, which becomes an open grilling ticket in
+    the Backlog; in `side` it offers the default Backlog, and the emptied epic leaves with its review ticket;
   - Close on a split follow-up (`parts=2`) empties both tickets; the queued epic has no buttons;
-  - a repeat (`close duplicate unbuilt`) adds "Seen again in <follow-up>" to `demo:fixes/01` and files nothing new.
+  - a repeat (`close duplicate unbuilt`) adds "Seen again in <follow-up>" to `demo:fixes/01` with no new heading and
+    files nothing new.
 
 ### `source-wait.e2e.ts`
 
 - **239. Source epic wait**
   - scenario `judge`, shape `source`, agents held; the epic's agent, its Retro and the reporter hook (`demo:legacy`)
     file follow-ups that wait, the plain chat and the merged epic's agent are judged at once (two judges);
+  - "Close" on a waiting follow-up's ticket page leaves no row, result or judge, also after every wait has ended;
   - the Follow-ups page Waiting list shows "Waits for demo:checkout" twice and "demo:legacy" once; the sidebar row
     reads "3 follow-ups waiting for <epic> and 1 more"; `gx tickets show` names `demo:checkout` and the body holds
     only Source, Problem, Suggested fix and Evidence;
