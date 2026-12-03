@@ -98,7 +98,8 @@ Then settle where the run works, in this order. Edit nothing until it is settled
 
 1. **After Branch.** The map is after Branch when its `design_step` is `branch` or `done`, or the
    `<epic>-impl` branch exists (the server's rule). On `<epic>-design`, read `design_step` and
-   `git rev-parse --verify refs/heads/<epic>-impl`. Elsewhere, read `after_branch` from the
+   `git branch --list <epic>-impl` (empty output means the branch is missing; any line, even with
+   `*` or `+`, means it exists). Elsewhere, read `after_branch` from the
    `gx designs worktree <project:epic> --json` output (step 3 below). If after Branch: go to step 9 when
    the `<epic>-impl` epic exists, else stop with a message that the design is past Branch and
    `<epic>-impl` is missing. Edit nothing either way.
@@ -336,7 +337,8 @@ claim cards. A fix that rests on a new fact adds it to the claim list as a new c
    explore; `gx-to-tickets` names the draft command), publishing into `<epic>-impl`. Never publish into the map epic: its tickets are
    hand-resolved decisions, and implementation tickets belong to ralph-loop. Then continue to step 8
    in the same run.
-8. **No `<epic>-impl` branch** (`git -C <worktree> rev-parse --verify refs/heads/<epic>-impl` fails) →
+8. **No `<epic>-impl` branch** (`git -C <worktree> branch --list <epic>-impl`: empty output means the
+   branch is missing; any line, even with `*` or `+`, means it exists) →
    put the design branch into a new `<epic>-impl`, so that implementation agents see the design
    docs in their worktrees. The server adopts a branch that already exists, so creating it here is safe.
    - Commit pending edits in `<worktree>` on `<epic>-design` first.

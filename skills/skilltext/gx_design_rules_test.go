@@ -807,6 +807,20 @@ func TestGxDesignClaimRules(t *testing.T) {
 		"Do not check a verified claim again")
 }
 
+// A missing `<epic>-impl` branch is normal, so the check must not exit non-zero.
+func TestGxDesignImplBranchCheck(t *testing.T) {
+	design := collapseSpace(readFile(t, "gx-design/SKILL.md"))
+	for name, text := range map[string]string{
+		"gx-design item 1": sectionAfter(t, design, "1. **After Branch.**", "2. **No map yet.**"),
+		"gx-design step 8": sectionAfter(t, design, "8. **No `<epic>-impl` branch**", "9. **Otherwise**"),
+	} {
+		requirePhrases(t, name, text, "branch --list <epic>-impl", "empty output means", "is missing")
+	}
+	if strings.Contains(design, "rev-parse --verify refs/heads/<epic>-impl") {
+		t.Error("gx-design still checks the branch with a command that fails when it is missing")
+	}
+}
+
 func TestGxDesignMovesToCreateTicketsBeforePlanning(t *testing.T) {
 	design := collapseSpace(readFile(t, "gx-design/SKILL.md"))
 	step := sectionAfter(t, design, "7. **No `<epic>-impl` epic", "8. **No `<epic>-impl` branch**")
