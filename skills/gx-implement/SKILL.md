@@ -194,23 +194,17 @@ Otherwise, and for a kind-mismatch, fork:
    trigger fired during exploration/design), there's nothing to make green; skip to step 2 and carry
    the design reasoning forward as notes instead of a diff.
 2. **Commit.**
-3. **Create the follow-up ticket(s)**, following [gx-tracker-forking.md](../gx-tracker-forking.md)'s
-   mid-flight-fork numbering and `parent` conventions, and gx-to-tickets' estimation method.
-   Allocate each new ticket's ID with `gx tickets add <epic> --parent <original-id> --slug <descriptive-slug>`
-   — it atomically picks the next free ID (safe against another
-   parallel iteration doing the same fork at the same time), writes the stub straight to
-   `<id>-<slug>.md` (`--slug` is required, so there's no separate rename step to remember), and
-   writes the child's `parent`, which is the only edge a fork produces: give the new ticket no
-   `blocked_by` naming the original, and record nothing about it on the original. The stub is created
-   as `draft` and is printed by address; fill in its body with `gx tickets section <new-addr> <heading>
-   <content|->` per section, then `gx tickets set <new-addr> --status open --expected-context-window <tokens>`
-   to hand it over — this is the one `--status` write an iteration agent ever makes, since a fresh
-   fork must be handed over and nothing else can do it. (Or pass
-   `--expected-context-window <tokens> --body -` to `gx tickets add` to write the body and open the
-   ticket in one call.) gx refuses to open a forked implement ticket without that estimate. This
-   chain is uncapped — each fork narrows what's left, so it's self-limiting. Move any not-yet-finished acceptance criteria off the original ticket onto the new
-   one(s). Do this **autonomously** — no pause for user approval; this exists to keep the outer loop
-   unattended.
+3. **Create the follow-up ticket(s)**, each with one command, from a body file you wrote once with a
+   file write:
+   `gx tickets add <epic> --parent <original-id> --slug <descriptive-slug> --expected-context-window <tokens> --body - < <file>`.
+   The body starts with a `# <title>` line. Follow
+   [gx-tracker-forking.md](../gx-tracker-forking.md#mid-flight-forking) for the rest of the body
+   rules and for a refused add. Estimate by gx-to-tickets' method. `parent` is the
+   only edge a fork produces: give the new ticket no `blocked_by` naming the original, and record
+   nothing about it on the original. Move any not-yet-finished acceptance criteria off the original
+   ticket onto the new one(s). This chain is uncapped — each fork narrows what's left, so it's
+   self-limiting. Do this **autonomously** — no pause for user approval; this exists to keep the
+   outer loop unattended.
 
    **Size the child from what you measured.** Start at your own `expected_context_window`. Raise it
    by what you measured: take **work** from your last `gx agent context-window` check, count again
@@ -523,10 +517,10 @@ the same parallel block as the commit. A rejected commit (a hook, a failed check
 
 Once done, run `gx tickets set <addr> --iteration-status finished`. This report can only _start_ a
 merge, never conclude one: gx adopts it and decides `status: done` itself from its own commit
-count and cherry-pick outcome — never write `--status done` yourself, even paired with
-`--iteration-status finished`; merge status is gx's alone to set (the one exception for writing a
-status is the draft→open fork handover in step 3 above). Code review runs separately, batched
-across the epic, not per-ticket — do not invoke it from here.
+count and cherry-pick outcome. Never write a status with `--status`, not even paired with
+`--iteration-status finished`: merge status is gx's alone to set, and a forked child is already
+`open` when its `add` returns. Code review runs separately, batched across the epic, not
+per-ticket — do not invoke it from here.
 
 If you conclude this ticket needs **no commit** — e.g. exploration shows the behavior already
 exists, or the ticket only needed a fork with no code changes of its own — report finished plus

@@ -8,19 +8,24 @@ working on it (gx-implement), or open fix tickets under a parent.
 A ticket can be forked while work is in progress, when it turns out to be larger than its budget or
 to mix a plumbing/infra concern with a feature-on-top concern. `parent` is the whole protocol:
 
-1. New ticket(s) get a flat sibling number off the root ticket: `04` forks into `04b`, `04c`, ...
-   (skip `a` if the original ticket's own number, unlettered, is still in use as its identifier).
-   Allocate each ID with `gx tickets add <epic> --parent <original-id> --slug <descriptive-slug>`
-   rather than picking the number by hand — it's atomic against concurrent forks running at the
-   same time, `--slug` (required) writes the stub straight to its final `<id>-<slug>.md` filename,
-   and `--parent` writes the child's `parent` frontmatter at creation.
-2. Fill in the new ticket's body, moving any not-yet-finished acceptance criteria off the original
-   onto it — don't leave a criterion sitting on a ticket that's about to close. Then promote it with
-   `gx tickets set <addr> --status open --expected-context-window <tokens>`. (Or write the body and
-   open it in step 1's `add` call, with `--expected-context-window <tokens> --body -`.) gx refuses to
-   open an implement ticket that has a parent and no estimate. It warns when the estimate is below
-   an implement parent's: size it by step 3 of gx-implement's
-   [fork rule](gx-implement/SKILL.md#forking-when-the-ticket-outgrows-budget).
+1. Write each child's whole body to a scratchpad file with a file write (see
+   [Write a body once](gx-local-tracker.md#reading-writing-and-validating)). The body starts with a
+   `# <title>` line, has no frontmatter block and holds every section. Move any not-yet-finished
+   acceptance criteria off the original onto it — don't leave a criterion sitting on a ticket that's
+   about to close.
+2. Create each child with one command:
+   `gx tickets add <epic> --parent <original-id> --slug <descriptive-slug> --expected-context-window <tokens> --body - < <file>`
+   - It picks the next free flat sibling number off the root ticket (`04` forks into `04b`, `04c`,
+     ...), safe against concurrent forks, so never pick the number by hand.
+   - It writes the ticket `open` and prints its address, so nothing is left to hand over. The
+     scheduler may claim it at once.
+   - Pass `--type` only when the child is not an `implement` ticket.
+   - gx refuses to open an implement ticket that has a parent and no estimate. It warns when the
+     estimate is below an implement parent's: size it by step 3 of gx-implement's
+     [fork rule](gx-implement/SKILL.md#forking-when-the-ticket-outgrows-budget).
+   - A refused add creates nothing: fix the body file and run the same command again. Fix a claim
+     lint miss in the body; pass `--allow-claim-misses` only for a false alarm. Fix a file overlap
+     refusal between two children of one fork with `--blocked-by <other child>`.
 3. The original is finished by reporting `--iteration-status finished`, with `--commitless true` if
    it makes zero commits of its own. gx then writes it `done`.
 
@@ -33,10 +38,10 @@ the original *and its whole fork subtree* are done (see [Frontier](gx-local-trac
 on the pre-fork original stays correctly blocked without its `blocked_by` list ever being touched —
 and a fork child, having no token of its own, is free to start immediately.
 
-**Once step 3 hands off (original marked `done`), the original's agent must not
-write to a child ticket's file again for any reason.** Ticket files are shared, unlocked plain
+**A child is handed off as soon as its `add` prints the address: the original's agent must not
+write to that child ticket's file again for any reason.** Ticket files are shared, unlocked plain
 files, not per-worktree or git-tracked — a later raw write can arrive after the child's own
 independent iteration has already been claimed and launched, clobbering its `status` back to
 `open` and racing the scheduler into reclaiming/relaunching it under the same deterministic agent
-name (`agent_name_taken`). Once handoff happens, the original's job is done; any further changes
-belong on the child ticket, made by the child's own agent.
+name (`agent_name_taken`). Any further changes belong on the child ticket, made by the child's own
+agent.

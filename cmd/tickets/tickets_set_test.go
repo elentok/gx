@@ -229,33 +229,6 @@ func TestExecute_TicketsSet_RefusedFieldUnknownFlag(t *testing.T) {
 	}
 }
 
-func TestExecute_TicketsSet_ValidationFailureWritesNothing(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	path := filepath.Join(dir, "04b-ticket.md")
-	original := "---\nid: \"04b\"\nstatus: open\ntype: implement\n---\nBody.\n"
-	cmdtest.WriteTicketFile(t, path, original)
-
-	var stdout bytes.Buffer
-	d := testDeps(t, &stdout, bytes.NewBuffer(nil), cmdtest.NonAgentGetwd(t))
-
-	err := execute(t, []string{"tickets", "set", path, "--status=bogus-status"}, d)
-	if err == nil {
-		t.Fatal("expected a validation error, got nil")
-	}
-	if !strings.Contains(err.Error(), "status") {
-		t.Errorf("error = %q, want it to mention the invalid status field", err.Error())
-	}
-
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("reading ticket back: %v", err)
-	}
-	if string(raw) != original {
-		t.Errorf("ticket file changed on validation failure: got %q, want unchanged %q", string(raw), original)
-	}
-}
-
 func TestExecute_TicketsSet_Commitless(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -280,20 +253,29 @@ func TestExecute_TicketsSet_Commitless(t *testing.T) {
 }
 
 // Seam C: with no server running, the direct verbs still work and the
-// orchestration statuses are refused without touching the file.
-func TestExecute_TicketsSet_OrchestrationStatusesRefused(t *testing.T) {
+// orchestration statuses, like other refused writes, leave the file untouched.
+func TestExecute_TicketsSet_RefusalWritesNothing(t *testing.T) {
 	t.Parallel()
-	for _, status := range []string{"claimed", "done", "paused", "cancelled"} {
-		t.Run(status, func(t *testing.T) {
+	for flag, wants := range map[string][]string{
+		"--status=claimed":      {"orchestration status"},
+		"--status=done":         {"orchestration status"},
+		"--status=paused":       {"orchestration status"},
+		"--status=cancelled":    {"orchestration status"},
+		"--status=bogus-status": {"status"},
+		"--body=-":              {"gx tickets section <addr> <heading> -", "gx tickets add ... --body -"},
+	} {
+		t.Run(flag, func(t *testing.T) {
 			t.Parallel()
 			path := filepath.Join(t.TempDir(), "04b-ticket.md")
 			original := "---\nid: \"04b\"\nstatus: open\ntype: implement\n---\nBody.\n"
 			cmdtest.WriteTicketFile(t, path, original)
 
 			d := testDeps(t, bytes.NewBuffer(nil), bytes.NewBuffer(nil), cmdtest.NonAgentGetwd(t))
-			err := execute(t, []string{"tickets", "set", path, "--status=" + status}, d)
-			if err == nil || !strings.Contains(err.Error(), "orchestration status") {
-				t.Fatalf("error = %v, want an orchestration-status refusal", err)
+			err := execute(t, []string{"tickets", "set", path, flag}, d)
+			for _, want := range wants {
+				if err == nil || !strings.Contains(err.Error(), want) {
+					t.Fatalf("error = %v, want a refusal holding %q", err, want)
+				}
 			}
 			raw, _ := os.ReadFile(path)
 			if string(raw) != original {

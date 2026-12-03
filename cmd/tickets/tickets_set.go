@@ -169,6 +169,12 @@ func newTicketsSetCmd(d Deps) *cobra.Command {
 		Short: "validated, sparse frontmatter writes to a ticket, by address or file path",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
+			// Before the ref is resolved, so every kind of address gets this answer.
+			if c.Flags().Changed("body") {
+				return errors.New("`tickets set` writes frontmatter only: change a body section with " +
+					"`gx tickets section <addr> <heading> -`, or create a ticket with its body with " +
+					"`gx tickets add ... --body -`")
+			}
 			path, err := ticketref.ResolveWriteRef(d.dirs(), d.Getwd, args[0])
 			if err != nil {
 				return err
@@ -195,6 +201,8 @@ func newTicketsSetCmd(d Deps) *cobra.Command {
 	// than cobra's generic unknown-flag error.
 	cmd.Flags().String("exported-at", "", "refused: exported_at is gx-managed")
 	_ = cmd.Flags().MarkHidden("exported-at")
+	cmd.Flags().String("body", "", "refused: set writes no body")
+	_ = cmd.Flags().MarkHidden("body")
 
 	// Epic address only (project:epic): the settable epic fields.
 	cmd.Flags().String("kind", "", "epic only: set kind (map, loop, backlog or initiative; never to or from backlog or initiative)")

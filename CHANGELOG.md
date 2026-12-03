@@ -10,6 +10,8 @@
 - An implement agent that hits a fork trigger now finishes in the same session when only finishing steps, or named edits of about 10K of work or less, are left. Run `gx skills install` to update `gx-implement`.
 - After an interrupt, the agent is also told that a rejected edit or write may already be applied, and to run `git status` and `git diff`.
 - `gx tickets show` now prints a short Blockers block, with commands that read the sections, for `verify` and `code-review` tickets and for tickets with more than 5 blockers.
+- An agent that forks a ticket now creates each child with one `gx tickets add ... --body -` command. Run `gx skills install` to update the matching skills.
+- `gx tickets set --body` now says to use `gx tickets section` or `gx tickets add` instead of reporting an unknown flag.
 ## v0.56.0 - 2026-12-03
 
 ### Breaking
