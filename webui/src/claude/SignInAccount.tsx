@@ -13,7 +13,17 @@ export function SignInAccount({ email = "", plan = "" }: { email?: string; plan?
       data-mock-part="account"
     >
       {Object.entries(rows).map(([label, value]) => (
-        <Box key={label} display="flex" alignItems="center" gap="3" minH="52px" px="4" py="3">
+        <Box
+          key={label}
+          display="flex"
+          alignItems="center"
+          gap="3"
+          minH="52px"
+          px="4"
+          py="3"
+          borderColor="hairline"
+          css={{ "& + &": { borderTopWidth: "1px" } }}
+        >
           <Text flex="1">{label}</Text>
           <Text minW="0" fontSize="sm" color="text.muted" overflowWrap="anywhere">
             {value}
