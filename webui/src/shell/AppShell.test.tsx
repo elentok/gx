@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test, vi } from "vitest"
 import { closeConfirm, openConfirm } from "../actions/confirmRequest"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import { PageHeader } from "../page/PageHeader"
+import { PAGE_HEADER_BOTTOM_VAR } from "../page/usePublishHeaderBottom"
 import { renderThemed } from "../ui/render"
 import { DeviceContext, type Device } from "../useWide"
 import { AppShell } from "./AppShell"
@@ -89,6 +90,43 @@ function setup(device: Device, needsYou = 0, override: Partial<ConnectionState> 
   )
   return router
 }
+
+describe("page header bottom", () => {
+  const original = globalThis.ResizeObserver
+  afterEach(() => {
+    globalThis.ResizeObserver = original
+    vi.restoreAllMocks()
+  })
+
+  test("a size change of the strips box alone republishes it, until the header unmounts", async () => {
+    const observed: { el: Element; resized: () => void }[] = []
+    globalThis.ResizeObserver = class {
+      constructor(private cb: ResizeObserverCallback) {}
+      observe(el: Element) {
+        observed.push({ el, resized: () => this.cb([], this) })
+      }
+      unobserve() {}
+      disconnect() {}
+    }
+    let bottom = 80
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+      () => ({ bottom }) as DOMRect,
+    )
+    const published = () => document.documentElement.style.getPropertyValue(PAGE_HEADER_BOTTOM_VAR)
+    // Offline, so the strips box is the observed element that holds this text.
+    const router = setup("desktop", 0, { connected: false })
+    const strips = observed.find((o) => o.el.textContent === "Offline, reconnecting…")!
+    expect(published()).toBe("80px")
+
+    bottom = 120
+    act(() => strips.resized())
+    expect(published()).toBe("120px")
+
+    await act(() => router.navigate("/other"))
+    act(() => strips.resized())
+    expect(published()).toBe("")
+  })
+})
 
 // A hidden aside has no accessible name in the testing library, so find it by its label.
 const sidebar = () => document.querySelector<HTMLElement>('aside[aria-label="Sidebar"]')!

@@ -4,6 +4,7 @@ import { Outlet } from "react-router"
 import { useConnectionContext, useConnectionState } from "../connection"
 import type { FetchEpicList } from "../epics/list"
 import { DiskStrips } from "../page/DiskStrips"
+import { PAGE_HEADER_MOVED_EVENT } from "../page/usePublishHeaderBottom"
 import { FailedMigrationStrip } from "../restart/FailedMigrationStrip"
 import { NewVersionStrip, useBuildChanged } from "../restart/NewVersionStrip"
 import { MigratingStrip } from "../restart/MigratingStrip"
@@ -89,8 +90,10 @@ function Strips() {
   useEffect(() => {
     const el = box.current
     if (!el) return
-    const publish = () =>
+    const publish = () => {
       document.documentElement.style.setProperty(SHELL_STRIPS_HEIGHT_VAR, `${el.offsetHeight}px`)
+      window.dispatchEvent(new Event(PAGE_HEADER_MOVED_EVENT))
+    }
     publish()
     if (typeof ResizeObserver === "undefined")
       return () => document.documentElement.style.removeProperty(SHELL_STRIPS_HEIGHT_VAR)
