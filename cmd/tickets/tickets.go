@@ -132,6 +132,7 @@ func newTicketsSectionCmd(d Deps) *cobra.Command {
 		Use:   "section <addr|path> <heading> [<content|->]",
 		Short: "print (2 args) or replace/append (3 args) one ## section of a ticket's body; content from the argument or stdin (-)",
 		Long: "With <addr> and <heading> only, prints the section (same as show --section).\n" +
+			"For one ticket it prints only the section text. For an epic it puts each ticket's address and title above its section.\n" +
 			"With content, replaces or appends the section; empty or whitespace-only content is refused.\n" +
 			"With --append, the content is added to the end of the section after a blank line (a missing section is created).\n" +
 			"To blank a section on purpose: gx tickets section --clear <addr> <heading>.",
@@ -159,7 +160,7 @@ func newTicketsSectionCmd(d Deps) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				return runTicketsShow(d.dirs(), cwd, args[0], showOptions{Section: args[1]}, c.OutOrStdout())
+				return runTicketsShow(d.dirs(), cwd, args[0], showOptions{Section: args[1]}, c.OutOrStdout(), c.ErrOrStderr())
 			}
 			path, err := ticketref.ResolveWriteRef(d.dirs(), d.Getwd, args[0])
 			if err != nil {
@@ -233,11 +234,11 @@ func newTicketsShowCmd(d Deps) *cobra.Command {
 				return showEpicNextID(d.dirs(), cwd, args[0], c.OutOrStdout())
 			}
 			opts := showOptions{JSON: showJSON, Brief: showBrief, Section: showSection, Tickets: showTickets, Exists: showExists}
-			return runTicketsShow(d.dirs(), cwd, args[0], opts, c.OutOrStdout())
+			return runTicketsShow(d.dirs(), cwd, args[0], opts, c.OutOrStdout(), c.ErrOrStderr())
 		},
 	}
 	cmd.Flags().BoolVar(&showJSON, "json", false, "emit structured JSON instead of text")
-	cmd.Flags().StringVar(&showSection, "section", "", "print only this ## section, from the ticket or from every ticket of an epic that has it (use it instead of hand-built sed or head loops)")
+	cmd.Flags().StringVar(&showSection, "section", "", "print only this ## section: for one ticket just its text, for an epic each ticket's address and title above its section (use it instead of hand-built sed or head loops)")
 	cmd.Flags().BoolVar(&showExists, "exists", false, "with --section, print nothing and exit 0 if the section is present (on the ticket, or on any ticket of the epic), 1 if not")
 	cmd.Flags().StringVar(&showTickets, "tickets", "", "with --section on an epic, only these tickets: numbers, numeric ranges and single lettered ids, e.g. 15-18,20,21a")
 	cmd.Flags().BoolVar(&showBrief, "brief", false, "with an epic address, print only the ticket lines (address, status, type, title)")

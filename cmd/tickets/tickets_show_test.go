@@ -409,19 +409,27 @@ func TestExecute_TicketsShow_SectionPrintsOnlyMatchingSections(t *testing.T) {
 	repo, project := cmdtest.SetupShowProject(t)
 	issues := filepath.Join(project, "epic", "issues")
 	testutil.WriteFile(t, issues, "07-second.md",
-		"---\nid: \"07\"\nstatus: done\ntype: implement\n---\n\n# 07 — Second\n\n## What to build\n\nSecret.\n\n## Spec deviations\n\n- narrowed X\n")
+		"---\nid: \"07\"\nstatus: done\ntype: implement\n---\n\n# 07 — Second\n\n## What to build\n\nSecret.\n\n## Spec deviations\n\n- narrowed X\n\n## Empty\n")
 
-	want := "mine:epic/07  Second\n- narrowed X\n\n"
-	for _, args := range [][]string{
-		{"tickets", "show", "epic", "--section", "Spec deviations"},
-		{"tickets", "show", "mine:epic/07", "--section", "Spec deviations"},
+	// An empty section still prints something, which is how --exists sees it.
+	if out, err := runIn(t, repo, "tickets", "section", "mine:epic/07", "Empty"); err != nil || out != "\n" {
+		t.Errorf("empty section printed %q, err %v; want one newline", out, err)
+	}
+
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"show", "epic", "--section", "Spec deviations"}, "mine:epic/07  Second\n- narrowed X\n\n"},
+		{[]string{"show", "mine:epic/07", "--section", "Spec deviations"}, "- narrowed X\n"},
+		{[]string{"section", "mine:epic/07", "Spec deviations"}, "- narrowed X\n"},
 	} {
-		out, err := runIn(t, repo, args...)
+		out, err := runIn(t, repo, append([]string{"tickets"}, c.args...)...)
 		if err != nil {
-			t.Fatalf("%v: %v", args, err)
+			t.Fatalf("%v: %v", c.args, err)
 		}
-		if out != want {
-			t.Errorf("%v printed\n%q\nwant\n%q", args, out, want)
+		if out != c.want {
+			t.Errorf("%v printed\n%q\nwant\n%q", c.args, out, c.want)
 		}
 	}
 
@@ -444,8 +452,61 @@ func TestExecute_TicketsShow_OptionalSectionMissingPrintsNothing(t *testing.T) {
 		t.Errorf("missing optional section printed %q, err %v; want nothing and no error", out, err)
 	}
 	out, err = runIn(t, repo, "tickets", "show", "mine:epic/07", "--section", "Iteration summaries")
-	if err != nil || out != "mine:epic/07  Second\n- did X\n\n" {
+	if err != nil || out != "- did X\n" {
 		t.Errorf("present optional section printed %q, err %v", out, err)
+	}
+}
+
+func TestExecute_TicketsShow_SectionReadWritesBackUnchanged(t *testing.T) {
+	repo, project := cmdtest.SetupShowProject(t)
+	testutil.WriteFile(t, filepath.Join(project, "epic", "issues"), "07-second.md",
+		"---\nid: \"07\"\nstatus: open\ntype: implement\n---\n\n# 07 — Second\n\n## Notes\n\n- one\n\n- two\n\n## Other\n\nx\n")
+	read := func() string {
+		out, err := runIn(t, repo, "tickets", "section", "mine:epic/07", "Notes")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+
+	first := read()
+	d := testDeps(t, &bytes.Buffer{}, &bytes.Buffer{}, func() (string, error) { return repo, nil })
+	d.Stdin = strings.NewReader(first)
+	if err := execute(t, []string{"tickets", "section", "mine:epic/07", "Notes", "-"}, d); err != nil {
+		t.Fatal(err)
+	}
+	if second := read(); second != first {
+		t.Errorf("after writing the read back, section is\n%q\nwant\n%q", second, first)
+	}
+}
+
+func TestExecute_TicketsShow_SectionNoteForOldAddressGoesToStderr(t *testing.T) {
+	repo, project := cmdtest.SetupShowProject(t)
+	old := filepath.Join(tickets.ArchiveDir(project), "old-2026-01-01")
+	if err := os.MkdirAll(filepath.Join(old, "issues"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	testutil.EnsureEpicTicketMD(t, old)
+	testutil.WriteFile(t, filepath.Join(old, "issues"), "02-old.md",
+		"---\nid: \"02\"\nstatus: done\ntype: implement\noriginal_address: mine:follow-ups/07\n---\n\n# 02 — Old\n")
+	testutil.WriteFile(t, filepath.Join(project, "epic", "issues"), "08-live.md",
+		"---\nid: \"08\"\nstatus: done\ntype: implement\noriginal_address: mine:follow-ups/07\n---\n\n# 08 — Live\n\n## Result\n\nlive body\n")
+
+	for _, args := range [][]string{
+		{"tickets", "show", "mine:follow-ups/07", "--section", "Result"},
+		{"tickets", "section", "mine:follow-ups/07", "Result"},
+	} {
+		var stdout, stderr bytes.Buffer
+		d := testDeps(t, &stdout, &stderr, func() (string, error) { return repo, nil })
+		if err := execute(t, args, d); err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+		if stdout.String() != "live body\n" {
+			t.Errorf("%v stdout = %q, want only the section", args, stdout.String())
+		}
+		if !strings.Contains(stderr.String(), "note: mine:follow-ups/07 also names mine:old-2026-01-01/02") {
+			t.Errorf("%v stderr = %q, want the also-names note", args, stderr.String())
+		}
 	}
 }
 

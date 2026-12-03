@@ -46,17 +46,19 @@ type showOptions struct {
 // printed; an address that names nothing is refused with an
 // tickets.AddressError carrying a stable code.
 //
-// With a non-empty section it prints only that "## section" of the ticket, or
-// of every ticket of an epic that has it, each under a line naming the ticket.
+// With a non-empty section it prints only that "## section". A single ticket's
+// read is the section text alone, so it can be written back; notes go to errW.
+// An epic read prints each ticket's section under a line naming the ticket.
 // A single ticket without the section is an error; --section and --json are
 // kept apart by the command's flag definitions.
-func runTicketsShow(dirs config.Dirs, cwd, addr string, opts showOptions, w io.Writer) error {
+func runTicketsShow(dirs config.Dirs, cwd, addr string, opts showOptions, w, errW io.Writer) error {
 	if opts.Exists {
 		if opts.Section == "" || opts.JSON || opts.Brief {
 			return errors.New("--exists needs --section and cannot be combined with --json or --brief")
 		}
 		var out bytes.Buffer
-		if err := showSections(dirs, cwd, addr, opts, &out); err != nil {
+		// --exists reads any output as "present", so the notes are dropped.
+		if err := showSections(dirs, cwd, addr, opts, &out, io.Discard); err != nil {
 			return err
 		}
 		if out.Len() == 0 {
@@ -64,10 +66,10 @@ func runTicketsShow(dirs config.Dirs, cwd, addr string, opts showOptions, w io.W
 		}
 		return nil
 	}
-	return showSections(dirs, cwd, addr, opts, w)
+	return showSections(dirs, cwd, addr, opts, w, errW)
 }
 
-func showSections(dirs config.Dirs, cwd, addr string, opts showOptions, w io.Writer) error {
+func showSections(dirs config.Dirs, cwd, addr string, opts showOptions, w, errW io.Writer) error {
 	jsonOut, brief, section := opts.JSON, opts.Brief, opts.Section
 	filter, err := parseTicketFilter(opts.Tickets)
 	if err != nil {
@@ -103,11 +105,15 @@ func showSections(dirs config.Dirs, cwd, addr string, opts showOptions, w io.Wri
 		if t.ReadErr == "" && !schema.HasSection(t.Body, section) && !schema.IsOptionalSection(section) && !opts.Exists {
 			return fmt.Errorf("no section %s in %s", section, a)
 		}
-		// --exists reads any output as "present", so it gets no note.
-		if err := printTicketSection(a, t, section, w); err != nil || opts.Exists {
-			return err
+		if t.ReadErr != "" {
+			return fmt.Errorf("%s: %s", a, t.ReadErr)
 		}
-		return printOtherHolders(asked, at.Others, w)
+		if schema.HasSection(t.Body, section) {
+			if _, err := fmt.Fprintln(w, schema.Section(t.Body, section)); err != nil {
+				return err
+			}
+		}
+		return printOtherHolders(asked, at.Others, errW)
 	}
 	if err := printTicket(a, t, jsonOut, w); err != nil || jsonOut {
 		return err
