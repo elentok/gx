@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -189,7 +190,7 @@ func checkFinishedGuard(dirs config.Dirs, c *cobra.Command, path string, getwd f
 	}
 	var uncovered []string
 	for _, n := range fresh {
-		if !slices.ContainsFunc(found, func(t tickets.Ticket) bool { return namesFailure(t, n) }) {
+		if !slices.ContainsFunc(found, func(t tickets.Ticket) bool { _, ok := namesFailure(t, n); return ok }) {
 			uncovered = append(uncovered, n)
 		}
 	}
@@ -287,15 +288,40 @@ func newestAgentSummary(body string) (schema.IterationSummary, bool) {
 	return schema.IterationSummary{}, false
 }
 
-// namesFailure reports whether a follow-up's title or Problem section contains
-// the failing test's full name, or its parent name when it is a subtest.
-func namesFailure(t tickets.Ticket, name string) bool {
-	needles := []string{name}
-	if parent, _, ok := strings.Cut(name, "/"); ok {
-		needles = append(needles, parent)
-	}
+var (
+	vitestNameRe = regexp.MustCompile(`^(.+?\.test\.tsx?)\.(.+)$`)
+	// Groups: the package, empty when the name has none, and the test without its
+	// subtests. An import path holds dots and slashes, so a name must be split
+	// here before anything cuts it at a "/".
+	goBareNameRe = regexp.MustCompile(`^((?:Test|Fuzz|Example)[\pL\pN_]*)(?:/.*)?$`)
+	goPkgNameRe  = regexp.MustCompile(`^(.+?)\.((?:Test|Fuzz|Example)[\pL\pN_]*)(?:/.*)?$`)
+)
+
+// namesFailure returns the text by which a follow-up's title or Problem section
+// names the failing test.
+func namesFailure(t tickets.Ticket, name string) (string, bool) {
 	haystack := t.Title + "\n" + schema.Section(t.Body, "Problem")
-	return slices.ContainsFunc(needles, func(n string) bool { return strings.Contains(haystack, n) })
+	needles, contains := []string{name}, strings.Contains
+	if m := vitestNameRe.FindStringSubmatch(name); m != nil {
+		needles = append(needles, path.Base(m[1])+"."+m[2])
+	} else if m := goBareNameRe.FindStringSubmatch(name); m != nil {
+		needles, contains = append(needles, m[1]), containsGoName
+	} else if m := goPkgNameRe.FindStringSubmatch(name); m != nil {
+		pkg, test := m[1], m[2]
+		needles, contains = append(needles, pkg+"."+test, path.Base(pkg)+"."+test), containsGoName
+	}
+	for _, n := range needles {
+		if contains(haystack, n) {
+			return n, true
+		}
+	}
+	return "", false
+}
+
+// containsGoName reports whether haystack holds needle as a whole name, so that
+// TestFooBar does not cover TestFoo, nor testserver.TestX cover server.TestX.
+func containsGoName(haystack, needle string) bool {
+	return regexp.MustCompile(`(?:^|[^\pL\pN_])` + regexp.QuoteMeta(needle) + `(?:$|[^\pL\pN_])`).MatchString(haystack)
 }
 
 // staleRunHint explains a refusal when the branch has full-run records for
@@ -341,9 +367,9 @@ func baselineFailures(recs []check.Record, baseTree string) []string {
 	return nil
 }
 
-// knownFlakeHint names the open follow-ups whose title or Problem mentions a
-// failed test (the full name, or its parent when it is a subtest), so an agent
-// passes the address instead of re-diagnosing a failure that is already filed.
+// knownFlakeHint names the open follow-ups that name a failed test (see
+// namesFailure), so an agent passes the address instead of re-diagnosing a
+// failure that is already filed.
 func knownFlakeHint(epicDir string, failed []string) string {
 	projectDir := filepath.Dir(epicDir)
 	epic := tickets.LoadEpic(projectDir, tickets.FollowUpsEpic)
@@ -353,15 +379,15 @@ func knownFlakeHint(epicDir string, failed []string) string {
 			if t.IsDone() || t.IsCancelled() {
 				continue
 			}
-			if namesFailure(t, name) {
+			if matched, ok := namesFailure(t, name); ok {
 				a := tickets.Address{Project: filepath.Base(projectDir), Epic: tickets.FollowUpsEpic, ID: t.Identifier}
-				fmt.Fprintf(&b, "\nknown flake: %s (%s)", a, name)
+				fmt.Fprintf(&b, "\nknown flake: %s (%s) matched %q", a, name, matched)
 			}
 		}
 		// A ready ticket has no Problem section: its promoted follow-up has.
 		for _, m := range candidates.MadeIn(projectDir) {
-			if namesFailure(m.FollowUp, name) {
-				fmt.Fprintf(&b, "\nknown flake: %s (%s)", m.Address, name)
+			if matched, ok := namesFailure(m.FollowUp, name); ok {
+				fmt.Fprintf(&b, "\nknown flake: %s (%s) matched %q", m.Address, name, matched)
 			}
 		}
 	}
