@@ -122,14 +122,14 @@ func startupDialogCards(log *slog.Logger, dir string, m Meta, snap Snapshot) []w
 		log.Warn("read screen for startup dialog card", "session", m.ID, "err", err)
 		return nil
 	}
-	if d, ok := claudeui.ParseAddDirDialog(rows); ok {
-		return AddDirCard(d, personTurns(snap.Msgs))
+	d, ok := claudeui.ParseDirDialog(rows)
+	if !ok {
+		return nil
 	}
-	if d, ok := claudeui.ParseTrustDialog(rows); ok {
+	if d.Kind == claudeui.StartupTrust {
 		d.Dir = ownDir(m.Dir, d.Dir)
-		return TrustCard(d, personTurns(snap.Msgs))
 	}
-	return nil
+	return DirDialogCard(d, personTurns(snap.Msgs))
 }
 
 // ownDir is the session's folder own, as claude shows it, when the trust dialog
@@ -142,33 +142,33 @@ func ownDir(own, parsed string) string {
 	return parsed
 }
 
-// AddDirCard is the add-directory dialog as a claude-dialog card.
-func AddDirCard(d claudeui.AddDirDialog, turn int) []wire.QuestionCard {
-	return dirDialogCard(d.ID, turn, "Add "+d.Dir+"?",
-		"This session hasn't worked here before. Claude Code will be able to read, edit and run files there.",
-		"Yes, add it")
+// dirDialogTexts is the card wording per directory dialog; the title takes the
+// directory.
+var dirDialogTexts = map[claudeui.Startup]struct{ title, body string }{
+	claudeui.StartupTrust: {
+		title: "Trust %s?",
+		body:  "Claude Code will be able to read, edit and run files there.",
+	},
+	claudeui.StartupAddDir: {
+		title: "Add %s?",
+		body:  "This session hasn't worked here before. Claude Code will be able to read, edit and run files there.",
+	},
 }
 
-// TrustCard is the trust dialog as a claude-dialog card.
-func TrustCard(d claudeui.TrustDialog, turn int) []wire.QuestionCard {
-	return dirDialogCard(d.ID, turn, "Trust "+d.Dir+"?",
-		"Claude Code will be able to read, edit and run files there.",
-		"Yes, I trust this folder")
-}
-
-// dirDialogCard is a startup dialog about a directory, with its accept and exit
-// options numbered 1 and 2.
-func dirDialogCard(id string, turn int, title, body, yes string) []wire.QuestionCard {
+// DirDialogCard is a directory dialog as a claude-dialog card, with its accept
+// and exit options numbered 1 and 2.
+func DirDialogCard(d claudeui.DirDialog, turn int) []wire.QuestionCard {
+	text := dirDialogTexts[d.Kind]
 	return []wire.QuestionCard{{
 		Source: wire.CardSourceClaudeDialog,
-		ID:     fmt.Sprintf("%s-%d", id, turn),
+		ID:     fmt.Sprintf("%s-%d", d.ID, turn),
 		Questions: []wire.QuestionCardQuestion{{
 			Kind:  "options",
-			Title: title,
-			Body:  body,
+			Title: fmt.Sprintf(text.title, d.Dir),
+			Body:  text.body,
 			Options: []wire.QuestionCardOption{
-				{ID: "1", Label: yes},
-				{ID: "2", Label: "No, exit"},
+				{ID: "1", Label: d.Yes()},
+				{ID: "2", Label: claudeui.DirDialogNo},
 			},
 		}},
 		Fallback: true,

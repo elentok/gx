@@ -120,20 +120,8 @@ func (k *keyDriver) run(req wire.SessionAnswerRequest) error {
 		return err
 	}
 	k.rows = rows
-	if ad, ok := claudeui.ParseAddDirDialog(rows); ok {
-		return k.dirDialog(req, ad.ID, "Yes, add it", func(rows []string) bool {
-			_, open := claudeui.ParseAddDirDialog(rows)
-			return open
-		}, k.sendAddDirKey)
-	}
-	if td, ok := claudeui.ParseTrustDialog(rows); ok {
-		return k.dirDialog(req, td.ID, "Yes, I trust this folder", func(rows []string) bool {
-			_, open := claudeui.ParseTrustDialog(rows)
-			return open
-		}, func(key string) error {
-			_, err := k.press(key)
-			return err
-		})
+	if d, ok := claudeui.ParseDirDialog(rows); ok {
+		return k.dirDialog(req, d)
 	}
 	d, ok := claudeui.ParseAskDialog(rows)
 	if !ok || !strings.HasPrefix(req.CardID, d.ID+"-") {
@@ -418,11 +406,18 @@ func (k *keyDriver) press(keys string) (bool, error) {
 // dirDialogAttempts bounds the keys sent to accept a directory dialog.
 const dirDialogAttempts = 4
 
+// dirDialogOpen reports whether rows still show a directory dialog of kind. A
+// dialog of the other kind means this one closed, and must get no key meant
+// for it.
+func dirDialogOpen(rows []string, kind claudeui.Startup) bool {
+	d, ok := claudeui.ParseDirDialog(rows)
+	return ok && d.Kind == kind
+}
+
 // dirDialog answers a startup dialog about a directory: option 1 accepts, 2
-// (or no pick) exits. send types one key toward accepting and reads the screen
-// again; open says whether the dialog is still on it.
-func (k *keyDriver) dirDialog(req wire.SessionAnswerRequest, id, yes string, open func([]string) bool, send func(key string) error) error {
-	if !strings.HasPrefix(req.CardID, id+"-") {
+// (or no pick) exits.
+func (k *keyDriver) dirDialog(req wire.SessionAnswerRequest, d claudeui.DirDialog) error {
+	if !strings.HasPrefix(req.CardID, d.ID+"-") {
 		return dialogMismatch("the dialog on screen is not the one the card shows")
 	}
 	a := firstAnswer(req.Answers)
@@ -431,26 +426,33 @@ func (k *keyDriver) dirDialog(req wire.SessionAnswerRequest, id, yes string, ope
 		return k.conn.SendPersonKeys("\x1b")
 	}
 	if a.Choice != "1" || len(a.Choices) > 0 || strings.TrimSpace(a.Text) != "" {
-		return badAnswer("pick " + yes + " or No, exit")
+		return badAnswer("pick " + d.Yes() + " or " + claudeui.DirDialogNo)
+	}
+	send := func(key string) error {
+		_, err := k.press(key)
+		return err
+	}
+	if d.Paced() {
+		send = k.sendPacedKey
 	}
 	// Claude may drop a key, so one that changed nothing is sent again.
 	for range dirDialogAttempts {
-		if !open(k.rows) {
+		if !dirDialogOpen(k.rows, d.Kind) {
 			return nil
 		}
 		if err := send(claudeui.TrustKey(k.rows)); err != nil {
 			return err
 		}
 	}
-	if open(k.rows) {
+	if dirDialogOpen(k.rows, d.Kind) {
 		return dialogMismatch("the dialog is still open")
 	}
 	return nil
 }
 
-// sendAddDirKey waits a fixed time after a key: the add-directory dialog
-// refuses keys typed soon after one it refused.
-func (k *keyDriver) sendAddDirKey(key string) error {
+// sendPacedKey waits a fixed time after a key: the add-directory dialog refuses
+// keys typed soon after one it refused.
+func (k *keyDriver) sendPacedKey(key string) error {
 	if err := k.conn.SendPersonKeys(key); err != nil {
 		return err
 	}

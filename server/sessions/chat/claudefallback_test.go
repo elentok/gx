@@ -120,16 +120,37 @@ func TestPreviewLog_Match(t *testing.T) {
 	}
 }
 
-func TestTrustCard(t *testing.T) {
+func TestDirDialogCard(t *testing.T) {
 	t.Parallel()
-	cards := TrustCard(claudeui.TrustDialog{Dir: "/x/repo", ID: "trust-ab"}, 3)
-	if len(cards) != 1 || cards[0].ID != "trust-ab-3" || !cards[0].Fallback || cards[0].Source != wire.CardSourceClaudeDialog {
-		t.Fatalf("cards = %+v", cards)
-	}
-	q := cards[0].Questions[0]
-	want := []wire.QuestionCardOption{{ID: "1", Label: "Yes, I trust this folder"}, {ID: "2", Label: "No, exit"}}
-	if q.Title != "Trust /x/repo?" || !reflect.DeepEqual(q.Options, want) {
-		t.Errorf("question = %+v", q)
+	for name, c := range map[string]struct {
+		dialog                 claudeui.DirDialog
+		id, title, body, label string
+	}{
+		"trust": {
+			dialog: claudeui.DirDialog{Kind: claudeui.StartupTrust, Dir: "/x/repo", ID: "trust-ab"},
+			id:     "trust-ab-3", title: "Trust /x/repo?",
+			body:  "Claude Code will be able to read, edit and run files there.",
+			label: "Yes, I trust this folder",
+		},
+		"add directory": {
+			dialog: claudeui.DirDialog{Kind: claudeui.StartupAddDir, Dir: "/x/pnpm", ID: "adddir-ab"},
+			id:     "adddir-ab-3", title: "Add /x/pnpm?",
+			body:  "This session hasn't worked here before. Claude Code will be able to read, edit and run files there.",
+			label: "Yes, add it",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			cards := DirDialogCard(c.dialog, 3)
+			if len(cards) != 1 || cards[0].ID != c.id || !cards[0].Fallback || cards[0].Source != wire.CardSourceClaudeDialog {
+				t.Fatalf("cards = %+v", cards)
+			}
+			q := cards[0].Questions[0]
+			want := []wire.QuestionCardOption{{ID: "1", Label: c.label}, {ID: "2", Label: "No, exit"}}
+			if q.Title != c.title || q.Body != c.body || !reflect.DeepEqual(q.Options, want) {
+				t.Errorf("question = %+v", q)
+			}
+		})
 	}
 }
 
@@ -157,16 +178,5 @@ func TestOwnDir(t *testing.T) {
 		if got := ownDir(c.own, c.parsed); got != c.want {
 			t.Errorf("%s: ownDir = %q, want %q", c.name, got, c.want)
 		}
-	}
-}
-
-func TestAddDirCard(t *testing.T) {
-	cards := AddDirCard(claudeui.AddDirDialog{Dir: "/x/pnpm", ID: "adddir-ab"}, 3)
-	if len(cards) != 1 || cards[0].ID != "adddir-ab-3" || !cards[0].Fallback {
-		t.Fatalf("cards = %+v", cards)
-	}
-	q := cards[0].Questions[0]
-	if q.Title != "Add /x/pnpm?" || len(q.Options) != 2 || q.Options[0].ID != "1" || q.Options[1].Label != "No, exit" {
-		t.Errorf("question = %+v", q)
 	}
 }

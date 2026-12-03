@@ -85,7 +85,7 @@ const addDirYes = "Yes, add it"
 
 // TrustKey is the key that moves the trust dialog in rows toward trusting:
 // Enter once the ❯ cursor is on the trust option, else Down. Claude selects
-// "No, exit" first, so a bare Enter would quit it.
+// DirDialogNo first, so a bare Enter would quit it.
 func TrustKey(rows []string) string {
 	for _, row := range rows {
 		if strings.Contains(row, "❯") {

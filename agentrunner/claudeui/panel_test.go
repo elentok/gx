@@ -64,7 +64,7 @@ func TestDialogReaders_ReadTheSameBesidePanel(t *testing.T) {
 			return d
 		}},
 		"add directory": {addDir, func(r []string) any {
-			d, _ := ParseAddDirDialog(r)
+			d, _ := ParseDirDialog(r)
 			return d
 		}},
 		"wide glyphs": {wide, func(r []string) any { return ReadDialog(r) }},
