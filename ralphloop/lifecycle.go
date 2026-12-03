@@ -97,6 +97,9 @@ type OneIteration struct {
 	// starts or the reset changes (zero resetAt: no known reset), (false, zero)
 	// when it ends. Nil hears nothing.
 	OnRateLimit func(limited bool, resetAt time.Time)
+	// OnRateLimitContinued hears each time the hold is past its wait for the
+	// reset and the agent is on its own again. Nil hears nothing.
+	OnRateLimitContinued func()
 	// Context cancels the launch's dependency install; nil means
 	// context.Background().
 	Context context.Context
@@ -367,7 +370,7 @@ func WaitIterationFinished(d deps.Deps, o OneIteration, w IterationWorktree, s a
 		}
 		// A limit holds the agent in place before any blocked pause or finish check.
 		if resetAt, limited, _, _ := supervise.RunnerRateLimit(d, p); limited {
-			if err := supervise.HoldRateLimit(d, o.OnRateLimit, p, waitStates, resetAt); err != nil {
+			if err := supervise.HoldRateLimit(d, o.OnRateLimit, o.OnRateLimitContinued, p, waitStates, resetAt); err != nil {
 				return err
 			}
 			continue

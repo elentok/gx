@@ -87,8 +87,9 @@ func codexBlocked(d deps.Deps, p LaunchParams) bool {
 // soon as the runner stops reporting the limit, and returns when a turn ends
 // without the runner reporting a limit. It asks the runner after each turn, not
 // the transcript alone: on PTY an idle agent's transcript keeps the old error as
-// its newest entry.
-func HoldRateLimit(d deps.Deps, onRateLimit func(limited bool, resetAt time.Time), p LaunchParams, waitStates []agentrunner.State, resetAt time.Time) error {
+// its newest entry. onContinued hears each time the hold stops waiting to send
+// "continue", also when it sends none.
+func HoldRateLimit(d deps.Deps, onRateLimit func(limited bool, resetAt time.Time), onContinued func(), p LaunchParams, waitStates []agentrunner.State, resetAt time.Time) error {
 	sessionID := ""
 	if status, err := d.Runner.Status(p.SessionOrDefault()); err == nil {
 		sessionID = status.SessionID
@@ -125,6 +126,9 @@ func HoldRateLimit(d deps.Deps, onRateLimit func(limited bool, resetAt time.Time
 			if err := d.Runner.Prompt(p.SessionOrDefault(), "continue"); err != nil && !errors.Is(err, agentrunner.ErrNotReady) {
 				return fmt.Errorf("re-prompting %s after rate-limit reset: %w", p.Label, err)
 			}
+		}
+		if onContinued != nil {
+			onContinued()
 		}
 		for {
 			_, err := d.Runner.Wait(p.SessionOrDefault(), waitStates, SmartZonePollMs*time.Millisecond)

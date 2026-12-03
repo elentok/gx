@@ -38,6 +38,7 @@ type holdFixture struct {
 	onSleep, onPrompt func(slept time.Duration)
 	promptedAt        []time.Duration
 	holds             []bool
+	continuedAfter    []time.Duration
 }
 
 func newHoldFixture(t *testing.T) *holdFixture {
@@ -84,7 +85,8 @@ func (f *holdFixture) release() { f.limit(time.Time{}) }
 func (f *holdFixture) hold(t *testing.T, resetAt time.Time) {
 	t.Helper()
 	onRateLimit := func(limited bool, _ time.Time) { f.holds = append(f.holds, limited) }
-	if err := HoldRateLimit(f.d, onRateLimit, f.p, RunnerFinishStates, resetAt); err != nil {
+	onContinued := func() { f.continuedAfter = append(f.continuedAfter, f.slept) }
+	if err := HoldRateLimit(f.d, onRateLimit, onContinued, f.p, RunnerFinishStates, resetAt); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -103,6 +105,20 @@ func TestHoldRateLimit_SamePastResetSleepsBetweenPrompts(t *testing.T) {
 	// None before the first prompt: a past reset continues at once.
 	if want := 2 * RateLimitPollInterval; f.slept != want {
 		t.Errorf("slept %v, want %v", f.slept, want)
+	}
+}
+
+func TestHoldRateLimit_SignalsEveryContinue(t *testing.T) {
+	f := newHoldFixture(t)
+	reset := holdClock.Add(-time.Hour)
+	f.limit(reset)
+	f.d.Runner = &clearLimitRunner{Runner: f.Runner, clearAfter: 3}
+
+	f.hold(t, reset)
+
+	want := []time.Duration{0, RateLimitPollInterval, 2 * RateLimitPollInterval}
+	if !slices.Equal(f.continuedAfter, want) {
+		t.Errorf("continue signalled after %v, want %v", f.continuedAfter, want)
 	}
 }
 
@@ -144,6 +160,10 @@ func TestHoldRateLimit_ReleasedWorkingAgentGetsNoPrompt(t *testing.T) {
 
 	if got := f.Prompts(f.p.Label); len(got) != 0 {
 		t.Errorf("prompts = %q, want none for a working agent", got)
+	}
+	// The hold stopped waiting, though it typed nothing.
+	if len(f.continuedAfter) != 1 {
+		t.Errorf("continue signalled after %v, want once", f.continuedAfter)
 	}
 	if !slices.Equal(f.holds, []bool{true, false}) {
 		t.Errorf("OnRateLimit calls = %v, want hold then release", f.holds)
