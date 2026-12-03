@@ -30,8 +30,12 @@ func MigrateDir() error {
 
 // WarnOnMigrateFailure runs MigrateDir and MigrateStateFiles and, for either
 // that fails, writes a non-fatal warning to w instead of returning the error
-// - callers should proceed with startup regardless of migration outcome.
+// - callers should proceed with startup regardless of migration outcome. A
+// checkout build moves nothing.
 func WarnOnMigrateFailure(w io.Writer) {
+	if checkoutBuild != "" {
+		return
+	}
 	if err := MigrateDir(); err != nil {
 		fmt.Fprintf(w, "warning: failed to migrate config directory: %v\n", err)
 	}

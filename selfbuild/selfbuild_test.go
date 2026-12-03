@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -139,6 +140,25 @@ func TestResolve_ABrokenBuildStaysWithOneLine(t *testing.T) {
 	}
 	if strings.Contains(notice, "\n") {
 		t.Errorf("notice = %q, want one line", notice)
+	}
+}
+
+func TestGoBuild_MarksTheBinaryAsACheckoutBuild(t *testing.T) {
+	root, _ := checkout(t, selfbuild.Module)
+	testutil.WriteFile(t, root, "config/config.go",
+		"package config\n\nvar checkoutBuild string\n\nfunc Mark() string { return checkoutBuild }\n")
+	testutil.WriteFile(t, root, "main.go", "package main\n\nimport \""+selfbuild.Module+
+		"/config\"\n\nfunc main() { print(config.Mark()) }\n")
+	env := cmdtest.TempEnv(t)
+	out := filepath.Join(t.TempDir(), "gx")
+	if err := selfbuild.GoBuild(env)(root, out); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(out)
+	cmd.Env = env
+	mark, err := cmd.CombinedOutput()
+	if err != nil || string(mark) != "1" {
+		t.Errorf("mark = %q, %v, want 1", mark, err)
 	}
 }
 

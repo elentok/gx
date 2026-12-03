@@ -28,10 +28,16 @@ const Module = "github.com/elentok/gx"
 // session can use its own directory without writing binaries other sessions run.
 const CheckoutBinDirEnv = "GX_CHECKOUT_BIN_DIR"
 
+// checkoutLDFlags sets config.checkoutBuild, which stops the build from
+// changing the person's files on load. config imports this package, so the
+// symbol is spelled out here.
+const checkoutLDFlags = "-X " + Module + "/config.checkoutBuild=1"
+
 // Help is the paragraph the help of a delegating command carries.
 const Help = `Inside a gx checkout (go.mod declares ` + Module + `) this command first
 builds gx from that checkout and runs that build instead. If the build fails it
-says so on stderr and carries on in this gx.`
+says so on stderr and carries on in this gx. The build never migrates your
+config file.`
 
 // Build compiles the checkout at root into the binary out.
 type Build func(root, out string) error
@@ -111,7 +117,7 @@ func GoBuild(env []string) Build {
 		if err != nil {
 			return err
 		}
-		cmd := exec.Command(goExe, "build", "-buildvcs=false", "-o", out, ".")
+		cmd := exec.Command(goExe, "build", "-buildvcs=false", "-ldflags", checkoutLDFlags, "-o", out, ".")
 		cmd.Dir = root
 		cmd.Env = append([]string{}, env...)
 		output, err := cmd.CombinedOutput()

@@ -78,7 +78,8 @@ func MigrateNotificationKinds(data []byte) (out []byte, changed bool) {
 // ReadMigrated reads the config file at path and migrates it in place when it
 // is an upgrade. A missing file is a new install: nothing is written and the
 // read error is returned as is. A failed write is not fatal: the upgraded
-// bytes are returned anyway, and the next load tries again.
+// bytes are returned anyway, and the next load tries again. A checkout build
+// never writes (see checkoutBuild).
 func ReadMigrated(path string) ([]byte, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -87,6 +88,9 @@ func ReadMigrated(path string) ([]byte, error) {
 	out, changed := MigrateNotificationKinds(data)
 	if !changed || bytes.Equal(out, data) {
 		return data, nil
+	}
+	if checkoutBuild != "" {
+		return out, nil
 	}
 	_ = fsutil.WriteFileAtomic(path, out) // not fatal, see above
 	return out, nil
