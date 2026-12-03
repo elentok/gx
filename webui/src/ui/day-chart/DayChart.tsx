@@ -46,6 +46,36 @@ interface DayChartProps {
 
 const MIN_BAR = 2
 const DIM_OPACITY = 0.45
+// Left free above and below a refitted chart, so that float rounding cannot push a bar outside.
+const FIT_SLACK = 0.01
+const FIT_STEPS = 40
+
+const heightAt = (value: number, scale: number) =>
+  value > 0 ? Math.max(MIN_BAR, value * scale) : 0
+const sum = (values: number[]) => values.reduce((a, v) => a + v, 0)
+
+// MIN_BAR makes small bars taller than their value, so the larger bars have to give that room back.
+// One lower scale for all days keeps the days comparable.
+function fitScale(upStacks: number[][], downStacks: number[][]) {
+  const up = Math.max(1, ...upStacks.map(sum))
+  const down = Math.max(0, ...downStacks.map(sum))
+  const extent = (stacks: number[][], tallest: number, scale: number) =>
+    Math.max(tallest * scale, ...stacks.map((st) => sum(st.map((v) => heightAt(v, scale)))))
+  const height = (scale: number) =>
+    extent(upStacks, up, scale) + extent(downStacks, down, scale)
+
+  const natural = CHART_HEIGHT / (up + down)
+  if (height(natural) <= CHART_HEIGHT + FIT_SLACK)
+    return { scale: natural, baseY: (CHART_HEIGHT * up) / (up + down) }
+  let low = 0
+  let high = natural
+  for (let step = 0; step < FIT_STEPS; step++) {
+    const mid = (low + high) / 2
+    if (height(mid) <= CHART_HEIGHT - FIT_SLACK) low = mid
+    else high = mid
+  }
+  return { scale: low, baseY: extent(upStacks, up, low) + FIT_SLACK / 2 }
+}
 
 // How far the popup may reach left of the chart, into the card's padding and the page's margin.
 const POPUP_SPILL = 24
@@ -85,23 +115,15 @@ export function DayChart({
   const noData = (i: number) => series.every((s) => s.values[i] === null)
   const val = (s: DaySeries, i: number) => s.values[i] ?? 0
 
-  let up = 1
-  let down = 0
-  days.forEach((_, i) => {
-    if (kind === "stacked")
-      up = Math.max(
-        up,
-        series.reduce((a, s) => a + val(s, i), 0),
-      )
-    else if (kind === "diverging") {
-      up = Math.max(up, val(series[0], i))
-      down = Math.max(down, val(series[1], i))
-    } else up = Math.max(up, ...series.map((s) => val(s, i)))
+  // Each day's segment values on one side of the baseline.
+  const upStacks = days.map((_, i) => {
+    if (kind === "stacked") return series.map((s) => val(s, i))
+    if (kind === "diverging") return [val(series[0], i)]
+    return [Math.max(...series.map((s) => val(s, i)))]
   })
-  const baseY = (CHART_HEIGHT * up) / (up + down)
-  const scale = baseY / up
-  const barHeight = (s: DaySeries, i: number) =>
-    val(s, i) > 0 ? Math.max(MIN_BAR, val(s, i) * scale) : 0
+  const downStacks = kind === "diverging" ? days.map((_, i) => [val(series[1], i)]) : []
+  const { scale, baseY } = fitScale(upStacks, downStacks)
+  const barHeight = (s: DaySeries, i: number) => heightAt(val(s, i), scale)
 
   const bar = (s: DaySeries, i: number, y: number, below = false) => {
     const h = barHeight(s, i)

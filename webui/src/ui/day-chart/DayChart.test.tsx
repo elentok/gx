@@ -171,6 +171,47 @@ describe("DayChart", () => {
     expect(container.querySelector('[data-bar="0"]')!.getAttribute("height")).toBe("2")
   })
 
+  const spans = (container: HTMLElement) =>
+    [...container.querySelectorAll('[data-bar="0"]')].map((r) => {
+      const y = Number(r.getAttribute("y"))
+      const height = Number(r.getAttribute("height"))
+      return { y, height, end: y + height }
+    })
+
+  it("keeps a stack with small segments inside the chart, each still 2px high", () => {
+    const { container } = renderThemed(
+      <DayChart
+        days={days}
+        kind="stacked"
+        series={[
+          { key: "a", label: "A", color: "blue", values: [1000, 1, 1] },
+          { key: "b", label: "B", color: "purple", values: [1, 1, 1] },
+          { key: "c", label: "C", color: "pink", values: [1, 1, 1] },
+        ]}
+      />,
+    )
+    const [big, ...small] = spans(container)
+    expect(small.map((r) => r.height)).toEqual([2, 2])
+    for (const r of [big, ...small]) expect(r.y).toBeGreaterThanOrEqual(0)
+  })
+
+  it("keeps a tiny removed bar inside the chart below the baseline", () => {
+    const { container } = renderThemed(
+      <DayChart
+        days={days}
+        kind="diverging"
+        series={[
+          { key: "added", label: "Added", color: "pink", values: [1000, 1, 1] },
+          { key: "removed", label: "Removed", color: "cyan", values: [1, 0, 0] },
+        ]}
+      />,
+    )
+    const [added, removed] = spans(container)
+    expect(removed.height).toBe(2)
+    expect(removed.end).toBeLessThanOrEqual(110)
+    expect(added.y).toBeGreaterThanOrEqual(0)
+  })
+
   it("draws removed bars below the baseline", () => {
     const { container } = renderThemed(
       <DayChart
