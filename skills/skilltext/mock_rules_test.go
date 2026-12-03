@@ -93,7 +93,7 @@ func TestMockRulesAnchors(t *testing.T) {
 			"## Mock check",
 			"](../gx-ui-check/MOCK-CHECK.md)",
 			"does not read `MOCK-CHECK.md`",
-			"$(gx tickets root)/<map>/mocks/",
+			"$(gx tickets root)/<map-slug>/mocks/",
 			"minus `-impl`",
 			"blocks `finished`",
 			"A `pass` needs a PNG read that returned an image",
@@ -111,7 +111,7 @@ func TestMockRulesAnchors(t *testing.T) {
 		}},
 		{"prototype", "gx-prototype/UI.md", []string{
 			"### 5a. Store the approved mock",
-			"`<root>/<map>/mocks/<NN>-<slug>.html`",
+			"`<root>/<map-slug>/mocks/<NN>-<slug>.html`",
 			"`data-mock-state=\"<name>\"`",
 			"`data-mock-width=\"<px>\"`",
 			"`data-mock-part=\"<kebab-name>\"`",
@@ -122,11 +122,11 @@ func TestMockRulesAnchors(t *testing.T) {
 		}},
 		{"to-spec", "gx-to-spec/SKILL.md", []string{
 			"**Mock states** list",
-			"`$(gx tickets root)/<map>/mocks/<NN>-<slug>.html`",
+			"`$(gx tickets root)/<map-slug>/mocks/<NN>-<slug>.html`",
 			"Each entry stands alone",
 		}},
 		{"design", "gx-design/SKILL.md", []string{
-			"`<root>/<map>/mocks/`",
+			"`<root>/<map-slug>/mocks/`",
 			"Mock states line",
 			"point elsewhere for its surfaces or lists",
 		}},

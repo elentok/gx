@@ -208,7 +208,8 @@ the ticket title during `resolve-tickets`.
    the map body (Destination, Decisions so far), the map epic and the address of every closed map
    ticket. List the addresses with `gx tickets show <project:epic> --brief`; do not paste ticket
    bodies into the brief.
-   Also seed it with the list of stored mocks under `<root>/<map>/mocks/`.
+   Also seed it with the list of stored mocks under `<root>/<map-slug>/mocks/`. `<map-slug>` is the
+   map's bare epic slug, with no `project:` part: `<root>` already ends in the project folder.
    Name its commands in the brief: `gx tickets show <project:epic>` for the map,
    `gx tickets show <project:epic/NN>` for a ticket and `gx tickets root` for `<root>`. Tell it to
    read every closed map ticket in full, because a decision lives only in its ticket. When a
@@ -289,7 +290,7 @@ claim cards. A fix that rests on a new fact adds it to the claim list as a new c
    stories or changed scope. Do not `/clear` between rounds. When every finding is checked, go back
    to "Detecting the next step", unless the mock rule below ends the run.
 
-   **Mock rule.** Stored mocks are the files under `<root>/<map>/mocks/`. The rule applies when a
+   **Mock rule.** Stored mocks are the files under `<root>/<map-slug>/mocks/`. The rule applies when a
    finding changes what a stored mock shows (any visible change to a state or part, wording
    included), or adds a screen element to a mocked screen that the mock lacks.
 
@@ -375,7 +376,7 @@ and part names.
 
 The map's `## Claim list` section, next to `## Review findings`, holds every claim about current code
 or behaviour that the design rests on. A map with no such section (an older Design) skips every
-claim step. The pass files are `<root>/<map>/claim-check/pass-1.md` and `pass-2.md` in the ticket
+claim step. The pass files are `<root>/<map-slug>/claim-check/pass-1.md` and `pass-2.md` in the ticket
 store, with `<root>` from `gx tickets root`. Update the list with
 `gx tickets section <project:epic> "Claim list" -`.
 

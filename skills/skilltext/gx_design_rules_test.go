@@ -68,6 +68,24 @@ func TestSkillsAskForTierNotModel(t *testing.T) {
 	}
 }
 
+// `gx tickets root` already ends in the project folder, and agents read `<map>`
+// as project plus epic, so a joined path must use `<map-slug>`.
+func TestTicketsRootPathsUseBareMapSlug(t *testing.T) {
+	doubled := regexp.MustCompile(`(<root>|\$\(gx tickets root\))/<map>`)
+	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".md") {
+			return err
+		}
+		if m := doubled.FindString(readFile(t, path)); m != "" {
+			t.Errorf("%s holds %q, want <map-slug>", path, m)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestSkillConventionModelTierAndReasoningEffort(t *testing.T) {
 	tracker := collapseSpace(readFile(t, "gx-local-tracker.md"))
 	for _, want := range []string{
@@ -367,7 +385,7 @@ func TestGxDesignFindingAmendments(t *testing.T) {
 
 	step6 := sectionAfter(t, design, "6. **Unchecked findings**", "6a. **")
 	requirePhrases(t, "gx-design step 6", step6, pointer,
-		"`<root>/<map>/mocks/`",
+		"`<root>/<map-slug>/mocks/`",
 		"wording included",
 		"adds a screen element to a mocked screen that the mock lacks",
 		"Do not edit the stored mock",
@@ -780,7 +798,7 @@ func TestGxDesignClaimRules(t *testing.T) {
 	requirePhrases(t, "gx-design claim check", sectionAfter(t, design, "## Claim check", "## Claim cards"),
 		"`## Claim list`", "`gx agent model worker`",
 		"`claim check pass 1`", "`claim check pass 2`", "`claim_check_1`", "`claim_check_2`",
-		"`<root>/<map>/claim-check/pass-1.md`", "`pass-2.md`", "[claim-check.md](claim-check.md)")
+		"`<root>/<map-slug>/claim-check/pass-1.md`", "`pass-2.md`", "[claim-check.md](claim-check.md)")
 	if _, err := os.Stat("gx-design/claim-check.md"); err != nil {
 		t.Errorf("claim-check.md link does not resolve: %v", err)
 	}

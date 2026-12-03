@@ -121,10 +121,11 @@ fewer runs or spread them over several windows.
 
 If the epic has no user-visible behavior (no web, CLI or server change), write one line saying so.
 
-If the map has a stored mock (`$(gx tickets root)/<map>/mocks/*.html`), end `## Verification` with a
+If the map has a stored mock (`$(gx tickets root)/<map-slug>/mocks/*.html`, where `<map-slug>` is
+the map's bare epic slug, with no `project:` part), end `## Verification` with a
 **Mock states** list: one line per approved state in each stored mock. Each line names:
 
-- the mock path, in full: `$(gx tickets root)/<map>/mocks/<NN>-<slug>.html`
+- the mock path, in full: `$(gx tickets root)/<map-slug>/mocks/<NN>-<slug>.html`
 - the state name
 - the width
 - the fixture scenario

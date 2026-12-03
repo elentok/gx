@@ -5,8 +5,9 @@ absolute path and the map's epic address. Run every `gx` command from that workt
 write is your pass file.
 
 1. Read the map with `gx tickets show <project:epic>`. The claims are in its `## Claim list` section.
-2. Pick the pass. The pass folder is `<root>/<map>/claim-check/`, where `<root>` is the output of
-   `gx tickets root` and `<map>` is the map's epic name.
+2. Pick the pass. The pass folder is `<root>/<map-slug>/claim-check/`, where `<root>` is the output
+   of `gx tickets root` and `<map-slug>` is the map's bare epic slug, with no `project:` part.
+   `<root>` already ends in the project folder.
    - No `pass-1.md` there: this is pass 1. Check every claim.
    - Else: this is pass 2. Check only the claims whose id is not in `pass-1.md`, or whose text
      differs from the text recorded there.

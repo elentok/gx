@@ -13,6 +13,7 @@
 - `gx tickets show` now prints a short Blockers block, with commands that read the sections, for `verify` and `code-review` tickets and for tickets with more than 5 blockers.
 - An agent that forks a ticket now creates each child with one `gx tickets add ... --body -` command. Run `gx skills install` to update the matching skills.
 - `gx tickets set --body` now says to use `gx tickets section` or `gx tickets add` instead of reporting an unknown flag.
+- The Design and mock skills now name the folder under the tickets root `<map-slug>`, so agents no longer repeat the project folder in the path. Run `gx skills install` to update them.
 ## v0.56.0 - 2026-12-03
 
 ### Breaking

@@ -43,8 +43,9 @@ steps below cannot work. That is not a tool failure and not a question for a per
 
 ## Steps
 
-1. Resolve the mock directory first: `mocks=$(gx tickets root)/<map>/mocks`. Do it before any `cd`;
-   outside a git repo `gx tickets root` fails with "not inside a git repo".
+1. Resolve the mock directory first: `mocks=$(gx tickets root)/<map-slug>/mocks`. `<map-slug>` is
+   the map's bare epic slug, with no `project:` part: the ticket's epic slug minus `-impl`. Do it
+   before any `cd`; outside a git repo `gx tickets root` fails with "not inside a git repo".
 2. Start the fixture scenario as [FIXTURE.md](FIXTURE.md) says, adding `--mock-dir "$mocks"`.
    A New Design mock with several drafts (several-drafts, naming, switcher-open) uses the `drafts`
    scenario, which seeds three drafts: do not script the UI to create them.

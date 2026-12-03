@@ -109,7 +109,7 @@ When the prototype resolves a map ticket (a `gx-design` run), end the turn by as
 
 Applies to a UI prototype that resolves a map ticket. The session that resolves the ticket runs this step just before it records the Resolution. LOGIC.md and TUI mocks have no such step.
 
-- Store the mock at `<root>/<map>/mocks/<NN>-<slug>.html`. `<root>` is `gx tickets root`; `<NN>-<slug>` is the prototype ticket. Never store it in the repo or the `-impl` branch.
+- Store the mock at `<root>/<map-slug>/mocks/<NN>-<slug>.html`. `<root>` is `gx tickets root`; `<map-slug>` is the map's bare epic slug, with no `project:` part; `<NN>-<slug>` is the prototype ticket. Never store it in the repo or the `-impl` branch.
 - Keep only the approved rows and states. No rejected variants.
 - Before storing, confirm the mock follows [MOCK.md](MOCK.md). When `[ -d testutil/gxfixture ]`, also run `go run ./testutil/mocklint/cmd <file>...` on the stored files. In other projects the design rubric check is the only enforcement.
 - Write the comparison pairs (or the source-only note) and the helper output into the ticket's Resolution. The one block the helper exempts is `<style data-mock-inlined>`.
