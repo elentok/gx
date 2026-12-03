@@ -45,8 +45,9 @@ See `~/.dotfiles/core/ai/skills/setup-elentok-skills/issue-tracker-local.md`.
 The installed `gx` binary is older than the worktree, so it shows old behaviour. `gx check` and
 `gx brief` are the exception: inside a gx checkout they build that checkout and run the build by
 themselves (package `selfbuild`). That build never migrates the real config file on load; `go run .`
-and `go build` still do, so give them a scratch `HOME` when a ticket adds a config migration. When a ticket changes any other gx CLI code, hand-run the command
-with `go run . <cmd>`, not the installed `gx`.
+and `go build` still do, so give them a scratch `HOME` when a ticket adds a config migration.
+When a ticket changes any other gx CLI code, hand-run the command with `go run . <cmd>`, not the
+installed `gx`.
 
 To hand-run a command that needs a server, use a fixture server:
 
