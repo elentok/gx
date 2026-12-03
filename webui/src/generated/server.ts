@@ -3492,9 +3492,12 @@ export interface SessionInfo {
   auto_advance: boolean;
   auto_advance_at?: string;
   /**
-   * AutoQueue is the session's auto-queue switch; off unless the person turned
-   * it on. AutoQueueAt is when the running countdown ends; unset with none
-   * running.
+   * AutoAdvanceWaiting: the countdown ended while the Claude login blocked.
+   */
+  auto_advance_waiting?: boolean;
+  /**
+   * AutoQueue is the auto-queue switch, off unless turned on; AutoQueueAt is
+   * when the running countdown ends.
    */
   auto_queue: boolean;
   auto_queue_at?: string;
@@ -3575,8 +3578,7 @@ export interface SessionInfo {
   /**
    * ContextTokens, ContextLevel and ContextCeiling are the context occupancy
    * of a Claude or Codex session or a Queue agent, from its newest reply, and
-   * the smart-zone token ceiling the level is measured against; all are
-   * absent while there is no reading.
+   * the level's smart-zone token ceiling; all absent with no reading.
    */
   context_tokens?: number /* int */;
   context_level?: "green" | "yellow" | "orange" | "red";

@@ -636,6 +636,7 @@ func New(cfg Config) (*Server, error) {
 	s.fixAgent = fixagent.New(fixAgentHost{sessionHost{s}})
 	s.startDesign = startdesign.New(startDesignHost{sessionHost{s}})
 	s.prompt.GiveResumer(s.resumer)
+	sendAdvancesOnRecovery(s.claudeLogin, s.prompt)
 	s.PR = PRFlow{s}
 	s.epics = epics.New(epicsDeps(s))
 	s.detail = ticketdetail.New(ticketDetailDeps(s))
@@ -741,6 +742,8 @@ func (s *Server) Serve(ctx context.Context) error {
 	// Before the socket serves, so a session created at startup is never
 	// taken for one whose holder died while the server was down.
 	s.resumer.RestoreSessions()
+	// A login that recovered while the server was down changes no state now.
+	sessprompt.SendWaitingAdvances(s.prompt)
 	// Before the socket serves too, so no new build can race the stop.
 	devbuild.StopLeftover(devbuild.RecordPath(s.cfg.StateDir), s.cfg.DevBuildKillGrace, s.log)
 	s.claudeLogin.StopLeftoverSignIn()

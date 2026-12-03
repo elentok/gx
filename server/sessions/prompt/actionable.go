@@ -184,6 +184,7 @@ func (p *Prompt) DetectDesignActionable(dir, id string, design chat.DesignRef) {
 			return false
 		}
 		m.Actionable = next
+		m.AutoAdvanceWaiting = false
 		return true
 	})
 	step := design.Flow.Key

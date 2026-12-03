@@ -208,6 +208,7 @@ func (p advanceSwitch) setAutoAdvance(req wire.AutoAdvanceRequest) (wire.Session
 	if err := p.sessions.UpdateSessionMeta(dir, req.ID, func(m *sessions.Meta) bool {
 		m.AutoAdvanceOff = req.Off
 		m.AutoSends = 0
+		m.AutoAdvanceWaiting = m.AutoAdvanceWaiting && !req.Off
 		start = m.CanAutoAdvance() && p.autoAdvances.Deadline(req.ID).IsZero()
 		info = m.Info()
 		return true

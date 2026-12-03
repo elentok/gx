@@ -118,7 +118,7 @@ func (p *Prompt) promptSession(req wire.SessionPromptRequest, source string) (wi
 		}
 		p.CancelAutoAdvance(req.ID, "Auto-advance stopped: you continued")
 		meta.Actionable = wire.SessionActionable{}
-		meta.AutoSends = 0
+		meta.AutoSends, meta.AutoAdvanceWaiting = 0, false
 		if err := sessions.WriteMeta(dir, meta); err != nil {
 			return wire.SessionResult{}, err
 		}
@@ -171,13 +171,15 @@ func huhItems(req wire.SessionPromptRequest, meta sessions.Meta, at time.Time) [
 }
 
 // notePersonTyped records a person's input on a session: it stops a running
-// auto-advance countdown, resets the auto-send count and clears a derived
-// Continue. The caller holds metaMu.
+// auto-advance countdown or a wait for the Claude login, resets the auto-send
+// count and, with neither to stop, clears a derived Continue. The caller holds
+// metaMu.
 func (p *Prompt) notePersonTyped(dir string, meta sessions.Meta, why string) error {
 	stopped := p.CancelAutoAdvance(meta.ID, why)
-	changed := meta.AutoSends != 0
-	meta.AutoSends = 0
-	if !stopped && !meta.Actionable.GxRaised && meta.Actionable.Reason != "" {
+	waited := meta.AutoAdvanceWaiting
+	changed := waited || meta.AutoSends != 0
+	meta.AutoSends, meta.AutoAdvanceWaiting = 0, false
+	if !stopped && !waited && !meta.Actionable.GxRaised && meta.Actionable.Reason != "" {
 		meta.Actionable = wire.SessionActionable{}
 		changed = true
 	}

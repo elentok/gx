@@ -8,6 +8,7 @@ import (
 	"github.com/elentok/gx/server/claudelogin"
 	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/sched"
+	sessprompt "github.com/elentok/gx/server/sessions/prompt"
 	"github.com/elentok/gx/server/wire"
 	loginwire "github.com/elentok/gx/server/wire/claudelogin"
 )
@@ -22,6 +23,16 @@ func newClaudeLogin(cfg Config, events *broker.Broker, guards *runs.Guards, log 
 	// The claim pass lifts or sets the hold and publishes the verdicts.
 	login.OnChange(func(_, _ claudelogin.Status) { guards.Kick() })
 	return login
+}
+
+// sendAdvancesOnRecovery sends the steps that waited for the Claude login once
+// it stops blocking.
+func sendAdvancesOnRecovery(login *claudelogin.Login, p *sessprompt.Prompt) {
+	login.OnChange(func(prev, next claudelogin.Status) {
+		if prev.State.Blocking() && !next.State.Blocking() {
+			sessprompt.SendWaitingAdvances(p)
+		}
+	})
 }
 
 // claudeTicketsWaiting reports whether a queued ticket or a running agent

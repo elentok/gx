@@ -60,7 +60,7 @@ func (p *Prompt) SendSessionAction(req wire.SessionRequest, auto bool) (wire.Ses
 		meta.AutoSends++
 	} else {
 		p.CancelAutoAdvance(req.ID, "Auto-advance stopped: you ran the action")
-		meta.AutoSends = 0
+		meta.AutoSends, meta.AutoAdvanceWaiting = 0, false
 	}
 	if err := sessions.WriteMeta(dir, meta); err != nil {
 		return wire.SessionResult{}, err

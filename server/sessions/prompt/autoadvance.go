@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/wire"
 
 	"github.com/elentok/gx/sound"
@@ -84,26 +85,78 @@ func (p *Prompt) CancelAutoAdvance(id, why string) bool {
 	return true
 }
 
-// cancelAutoAdvanceRoute is the cancel route: it stops a running countdown and
-// is a no-op with none.
+// cancelAutoAdvanceRoute is the cancel route: it stops a running countdown or
+// drops a wait for the Claude login, and is a no-op with neither.
 func (p advanceSwitch) cancelAutoAdvanceRoute(req wire.SessionRequest) (wire.SessionResult, error) {
-	_, meta, res, err := p.sessions.SessionDir(req.ID)
+	dir, _, res, err := p.sessions.SessionDir(req.ID)
 	if res.Refused || err != nil {
 		return res, err
 	}
+	var info wire.SessionInfo
+	if err := p.sessions.UpdateSessionMeta(dir, req.ID, func(m *sessions.Meta) bool {
+		waited := m.AutoAdvanceWaiting
+		m.AutoAdvanceWaiting = false
+		info = m.Info()
+		return waited
+	}); err != nil {
+		return wire.SessionResult{}, err
+	}
 	p.CancelAutoAdvance(req.ID, "Auto-advance cancelled")
-	info := meta.Info()
 	return wire.SessionResult{Session: &info}, nil
 }
 
 // sendAutoAdvance sends the Continue action if the session still waits on it
-// with the switch on.
+// with the switch on. While the Claude login blocks the session it only marks
+// it waiting, for SendWaitingAdvances.
 func (p advanceSwitch) sendAutoAdvance(id string) {
-	_, meta, res, err := p.sessions.SessionDir(id)
+	dir, meta, res, err := p.sessions.SessionDir(id)
 	if res.Refused || err != nil || !meta.CanAutoAdvance() {
+		return
+	}
+	waiting := false
+	p.sessions.UpdateSessionMetaOrWarn(dir, id, func(m *sessions.Meta) bool {
+		_, blocked := p.sessions.ClaudeStartRefusal(m.Harness)
+		waiting = blocked && m.CanAutoAdvance()
+		if waiting {
+			m.AutoAdvanceWaiting = true
+		}
+		return waiting
+	})
+	if waiting {
 		return
 	}
 	if res, err := p.SendSessionAction(wire.SessionRequest{ID: id}, true); err != nil || res.Refused {
 		p.log.Info("auto-advance not sent", "session", id, "err", err, "reason", res.Reason)
 	}
+}
+
+// SendWaitingAdvances sends the step of every session that waited for the
+// Claude login and no longer has to. It returns at once.
+func SendWaitingAdvances(p *Prompt) {
+	p.sessions.Watches.Start(func() {
+		metas, err := p.sessions.ListSessionMetas()
+		if err != nil {
+			p.log.Warn("send waiting advances", "err", err)
+			return
+		}
+		for _, listed := range metas {
+			dir, _, res, err := p.sessions.SessionDir(listed.ID)
+			if res.Refused || err != nil {
+				continue
+			}
+			// Cleared under the meta lock before the send, so two callers send once.
+			send := false
+			p.sessions.UpdateSessionMetaOrWarn(dir, listed.ID, func(m *sessions.Meta) bool {
+				_, blocked := p.sessions.ClaudeStartRefusal(m.Harness)
+				send = m.AutoAdvanceWaiting && !blocked
+				if send {
+					m.AutoAdvanceWaiting = false
+				}
+				return send
+			})
+			if send {
+				advanceSwitch{p}.sendAutoAdvance(listed.ID)
+			}
+		}
+	})
 }

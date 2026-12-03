@@ -204,6 +204,7 @@ func (rs *Resumer) beginSwitch(req wire.SessionSwitchRequest) (string, wire.Sess
 		return "", res, nil
 	}
 	meta.Run++
+	meta.AutoAdvanceWaiting = false
 	if err := WriteMeta(dir, meta); err != nil {
 		return "", wire.SessionResult{}, fmt.Errorf("switch session %s: %w", req.ID, err)
 	}

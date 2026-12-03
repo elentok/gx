@@ -289,13 +289,14 @@ func (mg *Manager) watchSession(dir, id string, run int, crashUntil time.Time, r
 			}
 		case holder.StreamInput:
 			first.PersonInput()
-			// Typing during a countdown stops only the countdown: the run-end
-			// Continue stays raised.
+			// Typing during a countdown or a login wait stops only that: the
+			// run-end Continue stays raised.
 			stopped := mg.prompter.CancelAutoAdvance(id, "Auto-advance stopped: you typed")
 			update(func(m *Meta) bool {
-				changed := m.AutoSends != 0
-				m.AutoSends = 0
-				if stopped || m.Actionable.GxRaised {
+				waited := m.AutoAdvanceWaiting
+				changed := waited || m.AutoSends != 0
+				m.AutoSends, m.AutoAdvanceWaiting = 0, false
+				if stopped || waited || m.Actionable.GxRaised {
 					return changed
 				}
 				changed = changed || m.Actionable.Reason != ""
@@ -402,6 +403,7 @@ func (mg *Manager) markExited(m *Meta, exit string) {
 	mg.Conv.SaveTotals(m.ConvSession(), m.ConversationID)
 	mg.ForgetReleasedAsks(m.ID)
 	m.Status, m.StatusChangedAt, m.Exit = wire.SessionStatus{State: wire.SessionExited}, time.Now(), exit
+	m.AutoAdvanceWaiting = false
 	m.RestoreCrashed = exit == wire.SessionExitCrashed && !m.RestoredAt.IsZero() && time.Since(m.RestoredAt) < chat.RestoreCrashWindow
 }
 

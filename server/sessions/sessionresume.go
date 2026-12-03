@@ -120,7 +120,7 @@ func (rs *Resumer) startResumedHolderAs(dir string, meta *Meta, override *launch
 	}
 	meta.Run++
 	meta.Status, meta.StatusChangedAt, meta.Exit, meta.Stopped = wire.SessionStatus{}, time.Now(), "", false
-	meta.NoResume, meta.RestoreCrashed = false, false
+	meta.NoResume, meta.RestoreCrashed, meta.AutoAdvanceWaiting = false, false, false
 	if err := rs.mg.Launcher.startSessionHolderAs(dir, meta, override, 0, 0, true); err != nil {
 		return err
 	}

@@ -121,9 +121,10 @@ type SessionInfo struct {
 	// the running countdown sends the Continue.
 	AutoAdvance   bool       `json:"auto_advance"`
 	AutoAdvanceAt *time.Time `json:"auto_advance_at,omitempty"`
-	// AutoQueue is the session's auto-queue switch; off unless the person turned
-	// it on. AutoQueueAt is when the running countdown ends; unset with none
-	// running.
+	// AutoAdvanceWaiting: the countdown ended while the Claude login blocked.
+	AutoAdvanceWaiting bool `json:"auto_advance_waiting,omitempty"`
+	// AutoQueue is the auto-queue switch, off unless turned on; AutoQueueAt is
+	// when the running countdown ends.
 	AutoQueue   bool       `json:"auto_queue"`
 	AutoQueueAt *time.Time `json:"auto_queue_at,omitempty"`
 	// ReportedStep and ReportedTitle (the ticket during Resolve tickets) clear
@@ -176,8 +177,7 @@ type SessionInfo struct {
 	HasHistory bool `json:"has_history,omitempty"`
 	// ContextTokens, ContextLevel and ContextCeiling are the context occupancy
 	// of a Claude or Codex session or a Queue agent, from its newest reply, and
-	// the smart-zone token ceiling the level is measured against; all are
-	// absent while there is no reading.
+	// the level's smart-zone token ceiling; all absent with no reading.
 	ContextTokens  *int               `json:"context_tokens,omitempty"`
 	ContextLevel   agent.ContextLevel `json:"context_level,omitempty"`
 	ContextCeiling int                `json:"context_ceiling,omitempty"`

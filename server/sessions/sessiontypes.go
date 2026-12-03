@@ -137,6 +137,11 @@ type Meta struct {
 	// AutoAdvanceOff is the inverse of the switch, so a meta written before the
 	// switch existed reads as on.
 	AutoAdvanceOff bool `json:"auto_advance_off,omitempty"`
+	// AutoAdvanceWaiting marks a countdown that ended while the Claude login
+	// blocked: the Continue is sent once it stops blocking. Whoever cancels a
+	// countdown clears it on their own copy of the meta, as many of them write
+	// that copy after CancelAutoAdvance.
+	AutoAdvanceWaiting bool `json:"auto_advance_waiting,omitempty"`
 	// AutoQueue is the auto-queue switch; off unless the person turned it on.
 	AutoQueue bool `json:"auto_queue,omitempty"`
 	// AutoSends counts the auto-advance sends since the person last gave input.
@@ -251,6 +256,7 @@ func (m Meta) Info() wire.SessionInfo {
 		Actionable:         m.Actionable,
 		Notices:            m.Notices,
 		AutoAdvance:        !m.AutoAdvanceOff,
+		AutoAdvanceWaiting: m.AutoAdvanceWaiting && m.CanAutoAdvance(),
 		AutoQueue:          m.AutoQueue,
 		ReportedStep:       m.ReportedStep,
 		ReportedTitle:      m.ReportedTitle,
