@@ -355,6 +355,10 @@ test.describe("205. Hosted files, phone", () => {
     expect(copied).toContain("#/files/")
 
     // Tap outside closes the sheet; a Mermaid file shows the same sheet with its own preview.
+    // Toasts cover the tap point: "Link copied", and the chat's "Done", which takes taps even while it
+    // fades out. So every toast must be gone, found by CSS as the open modal hides them from role
+    // queries. No close button is used, as that press could close the sheet.
+    await expect(page.locator("[data-scope='toast'][data-part='root']")).toHaveCount(0)
     await page.touchscreen.tap(195, 40)
     await expect(sheet).toHaveCount(0)
     await message.getByRole("link", { name: "~/dev/gx/.scratch/flow.mmd" }).tap()
