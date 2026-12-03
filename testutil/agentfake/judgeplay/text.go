@@ -59,7 +59,7 @@ func (t TextScripts) textScript(args []string) (Script, error) {
 		if os.IsNotExist(err) {
 			return s, nil
 		}
-		return Script{}, err
+		return s, err
 	}
 	for line := range strings.SplitSeq(string(raw), "\n") {
 		address, mode, _ := strings.Cut(strings.TrimSpace(line), " ")
@@ -74,7 +74,7 @@ func (t TextScripts) textScript(args []string) (Script, error) {
 		case HookRefuse:
 			s.RefuseFirst = true
 		default:
-			return Script{}, fmt.Errorf("judgeplay: hook %q: unknown mode %q", address, mode)
+			return s, fmt.Errorf("judgeplay: hook %q: unknown mode %q", address, mode)
 		}
 	}
 	return s, nil

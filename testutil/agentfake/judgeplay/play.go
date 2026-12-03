@@ -4,6 +4,7 @@
 package judgeplay
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -76,40 +77,53 @@ type Play struct {
 }
 
 // Start finds the script of the Judge server serves, then connects and lists
-// its tools. The caller must Close a started play.
+// its tools. The caller must Close a started play. A failed start writes its
+// error on the record's end line, if the record is known and opens.
 func Start(ctx context.Context, cfg Config, server Server) (*Play, error) {
 	script, err := cfg.script(server.Args)
-	if err != nil {
+	if script.Record == "" {
 		return nil, err
 	}
-	record, err := os.OpenFile(script.Record, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-	if err != nil {
-		return nil, err
+	record, openErr := os.OpenFile(script.Record, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if openErr != nil {
+		return nil, cmp.Or(err, openErr)
 	}
+	p := &Play{script: script, record: record}
+	if err == nil {
+		err = p.connect(ctx, server)
+	}
+	if err != nil {
+		return nil, errors.Join(err, p.end(Event{Name: EventEnd, Reply: err.Error(), IsError: true}))
+	}
+	return p, nil
+}
+
+func (p *Play) connect(ctx context.Context, server Server) error {
 	c, err := dial(ctx, server)
 	if err != nil {
-		_ = record.Close()
-		return nil, err
+		return err
 	}
-	p := &Play{client: c, script: script, record: record}
+	p.client = c
 	for _, method := range []string{"initialize", "tools/list"} {
 		reply, err := c.request(method, struct{}{})
 		if err == nil {
 			err = p.write(Event{Name: method, Reply: string(reply)})
 		}
 		if err != nil {
-			return nil, errors.Join(err, p.Close())
+			return err
 		}
 	}
-	return p, nil
+	return nil
 }
 
+// script is the Script of the Judge args name. A failing script keeps its Record
+// when that is known.
 func (c Config) script(args []string) (Script, error) {
 	for _, flag := range []string{"--judge", "--follow-up"} {
 		if i := slices.Index(args, flag); i >= 0 && i+1 < len(args) {
 			if s, ok := c.Scripts[args[i+1]]; ok {
 				if !slices.Contains([]string{"", BehaviourExit, BehaviourNeverReady}, s.Behaviour) {
-					return Script{}, fmt.Errorf("judgeplay: unknown behaviour %q", s.Behaviour)
+					return s, fmt.Errorf("judgeplay: unknown behaviour %q", s.Behaviour)
 				}
 				return s, nil
 			}
@@ -186,8 +200,15 @@ func (p *Play) Work(hold func()) error {
 }
 
 // Close records the end of the play and stops the server.
-func (p *Play) Close() error {
-	return errors.Join(p.client.close(), p.write(Event{Name: EventEnd}), p.record.Close())
+func (p *Play) Close() error { return p.end(Event{Name: EventEnd}) }
+
+// end stops the server, if one started, and closes the record with e.
+func (p *Play) end(e Event) error {
+	var closeErr error
+	if p.client != nil {
+		closeErr = p.client.close()
+	}
+	return errors.Join(closeErr, p.write(e), p.record.Close())
 }
 
 func (p *Play) call(tool string, args json.RawMessage) (Event, error) {
