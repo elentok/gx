@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -78,20 +77,13 @@ func TestPty_LaunchPromptLateRegistryIsResentThenStartsATurn(t *testing.T) {
 	t.Parallel()
 	p, s := launchPty(t, deliver.LaunchTimings{Grace: 30 * time.Second, Window: time.Minute, RetypeEvery: 200 * time.Millisecond, Poll: 20 * time.Millisecond},
 		agentfake.TUIRegistryDelayEnv+"=1s")
-	var mu sync.Mutex
 	var decisions []string
 
-	err := p.PromptLaunch(context.Background(), s, "/gx-implement x/1", func(d string) {
-		mu.Lock()
-		decisions = append(decisions, d)
-		mu.Unlock()
-	})
+	err := p.PromptLaunch(context.Background(), s, "/gx-implement x/1", func(d string) { decisions = append(decisions, d) })
 
 	if err != nil {
 		t.Fatalf("PromptLaunch = %v; want nil once the registry loaded", err)
 	}
-	mu.Lock()
-	defer mu.Unlock()
 	if !slices.Contains(decisions, string(claudeui.NudgePrompt)) {
 		t.Errorf("decisions = %v; want %q", decisions, claudeui.NudgePrompt)
 	}
@@ -111,20 +103,13 @@ func TestPty_LaunchPromptLateRegistryIsResentThenStartsATurn(t *testing.T) {
 func TestPty_LaunchPromptSwallowedEnterIsPressedAgain(t *testing.T) {
 	t.Parallel()
 	p, s := launchPty(t, deliver.LaunchTimings{Grace: 3 * time.Second, RetypeEvery: time.Hour}, agentfake.TUISwallowEnterEnv+"=1")
-	var mu sync.Mutex
 	var decisions []string
 
-	err := p.PromptLaunch(context.Background(), s, "/gx-implement x/1", func(d string) {
-		mu.Lock()
-		decisions = append(decisions, d)
-		mu.Unlock()
-	})
+	err := p.PromptLaunch(context.Background(), s, "/gx-implement x/1", func(d string) { decisions = append(decisions, d) })
 
 	if err != nil {
 		t.Fatalf("PromptLaunch = %v; want nil once the extra Enter lands", err)
 	}
-	mu.Lock()
-	defer mu.Unlock()
 	if !slices.Contains(decisions, string(claudeui.NudgeEnter)) || slices.Contains(decisions, string(claudeui.NudgePrompt)) {
 		t.Errorf("decisions = %v; want an extra %q and no retype", decisions, claudeui.NudgeEnter)
 	}
@@ -241,6 +226,26 @@ func TestPty_NeverReadyAgentFailsStartAndSendsNoPrompt(t *testing.T) {
 	// A failed Start returns no session, so there is nothing to prompt.
 	if _, err := p.Start(agentrunner.StartOptions{Label: "e-01", Epic: "e", Cwd: t.TempDir(), Kind: "claude"}); err == nil {
 		t.Fatal("Start succeeded; want a failure when the agent never turns idle")
+	}
+}
+
+func TestPty_PromptInArgsLaunchWaitsTheTurnStartTimeoutForAStatus(t *testing.T) {
+	t.Parallel()
+	p := newPty(t)
+	p.Env = append(p.Env, agentfake.TUINoPidFileEnv+"=1")
+	p.StartTimeout = 500 * time.Millisecond
+	const turnStart = 2 * time.Second
+	start := time.Now()
+	_, err := p.Start(agentrunner.StartOptions{
+		Label: "e-01", Epic: "e", Cwd: t.TempDir(), Kind: "claude",
+		PromptInArgs: true, Prompt: "judge this", TurnStartTimeout: turnStart,
+	})
+
+	if elapsed := time.Since(start); !errors.Is(err, agentrunner.ErrMissingCapability) || elapsed < turnStart {
+		t.Fatalf("Start = %v after %v; want ErrMissingCapability after the turn-start timeout", err, elapsed)
+	}
+	if want := "within " + turnStart.String(); !strings.Contains(err.Error(), want) {
+		t.Errorf("Start = %v; want it to name the wait used (%q)", err, want)
 	}
 }
 

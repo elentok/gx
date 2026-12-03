@@ -121,8 +121,8 @@ func wantJudgeStart(t *testing.T, h *servertest.Harness, got agentrunner.StartOp
 	if !got.PromptInArgs || got.Prompt != prompt {
 		t.Errorf("PromptInArgs = %v, Prompt = %q; want the judge prompt in the arguments", got.PromptInArgs, got.Prompt)
 	}
-	if got.TurnStartTimeout != 2*time.Minute {
-		t.Errorf("TurnStartTimeout = %v, want 2m", got.TurnStartTimeout)
+	if got.TurnStartTimeout != 140*time.Second {
+		t.Errorf("TurnStartTimeout = %v, want 140s", got.TurnStartTimeout)
 	}
 	for _, want := range append(agent.JudgeEnv(), projects.AgentEnv+"=claude") {
 		if !slices.Contains(got.Env, want) {
@@ -286,8 +286,8 @@ func wantCodexJudgeStart(t *testing.T, h *servertest.Harness, judge, login strin
 	if !got.PromptInArgs || got.Prompt != prompt {
 		t.Errorf("PromptInArgs = %v, Prompt = %q; want the judge prompt in the arguments", got.PromptInArgs, got.Prompt)
 	}
-	if got.TurnStartTimeout != 2*time.Minute {
-		t.Errorf("TurnStartTimeout = %v, want 2m", got.TurnStartTimeout)
+	if got.TurnStartTimeout != 140*time.Second {
+		t.Errorf("TurnStartTimeout = %v, want 140s", got.TurnStartTimeout)
 	}
 	if !slices.Contains(got.Env, projects.AgentEnv+"=codex") {
 		t.Errorf("env lacks the agent")

@@ -301,7 +301,8 @@ func (l ptyLauncher) launch(ss *ptySession, dir, cwd string, kind agentrunner.Ki
 		return err
 	}
 	ss.cwd = cwd
-	deadline := time.Now().Add(l.startTimeout)
+	began := time.Now()
+	deadline := began.Add(l.startTimeout)
 	for {
 		client, err := holder.DialHolder(dir)
 		if err == nil {
@@ -363,6 +364,13 @@ func (l ptyLauncher) launch(ss *ptySession, dir, cwd string, kind agentrunner.Ki
 			}
 		}()
 	}
+	// A hook may hold a prompt in the arguments, and the agent may report no
+	// status while it does, so that launch gets as long as its turn may.
+	statusWait := l.startTimeout
+	if ss.argPrompt != "" {
+		statusWait = max(statusWait, ss.turnStartTimeout)
+	}
+	deadline = began.Add(statusWait)
 	var nextTrustKey time.Time
 	settling := false
 	for {
@@ -423,9 +431,9 @@ func (l ptyLauncher) launch(ss *ptySession, dir, cwd string, kind agentrunner.Ki
 		}
 		if time.Now().After(deadline) {
 			if claude == nil {
-				return l.noPidFileErr(ss)
+				return l.noPidFileErr(ss, statusWait)
 			}
-			return fmt.Errorf("pty start: claude never turned idle within %v", l.startTimeout)
+			return fmt.Errorf("pty start: claude never turned idle within %v", statusWait)
 		}
 	}
 }
@@ -451,13 +459,13 @@ func (l ptyLauncher) startupScreen(ss *ptySession) (string, error) {
 // noPidFileErr reports a claude that never wrote its pid status file: either
 // it is too old to write one, or it sits on a screen gx can't answer, which
 // the error carries for the doctor hint.
-func (l ptyLauncher) noPidFileErr(ss *ptySession) error {
+func (l ptyLauncher) noPidFileErr(ss *ptySession, waited time.Duration) error {
 	text, err := l.startupScreen(ss)
 	if err != nil {
 		text = fmt.Sprintf("(unreadable: %v)", err)
 	}
 	return fmt.Errorf("%w: no pid status file within %v; screen: %s",
-		agentrunner.ErrMissingCapability, l.startTimeout, text)
+		agentrunner.ErrMissingCapability, waited, text)
 }
 
 // launchTick sleeps one poll, failing with what once the holder exited or

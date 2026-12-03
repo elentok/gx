@@ -25,8 +25,9 @@ import (
 const judgeMinClaudeVersion = "2.1.328"
 
 // judgeTurnStartTimeout covers the time an agent may wait for the Judge's tools
-// (for claude, see agent.JudgeEnv) before it starts the first turn.
-const judgeTurnStartTimeout = 120 * time.Second
+// (for claude, see agent.JudgeEnv) before it starts the first turn. It must stay
+// above the timeout of the hook that holds the prompt (see agent.JudgeArgs).
+const judgeTurnStartTimeout = 140 * time.Second
 
 func isJudge(t tickets.Ticket) bool { return t.Type == string(schema.TypeJudge) }
 
