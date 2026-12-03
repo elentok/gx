@@ -170,3 +170,17 @@ func TestApplyCombinedOnlyFailureNamesEveryKey(t *testing.T) {
 		t.Fatalf("err = %#v", err)
 	}
 }
+
+func TestApplyKindsWritesAnObjectAndKeepsNewerKinds(t *testing.T) {
+	doc := []byte(`{"notification-channels":{"push":{"kinds":["disk","from-the-future"]}}}`)
+
+	out, err := Apply(registry.Default(), ScopeGlobal, doc, []Change{set(`["long-ticket"]`, "notification-channels", "push", "kinds")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"long-ticket": true`, `"disk": false`, `"from-the-future": true`} {
+		if !strings.Contains(string(out), want) {
+			t.Fatalf("%s lacks %s", out, want)
+		}
+	}
+}

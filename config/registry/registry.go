@@ -50,7 +50,10 @@ type Entry struct {
 	// Tier and Column place a key of a table group (Models) in its table.
 	Tier   Tier
 	Column Column
-	Enum   []string // allowed values of a TypeEnum
+	// BoolMap marks a string list over Enum that the file saves as an object of
+	// each value to true or false, so a value added later takes its default.
+	BoolMap bool
+	Enum    []string // allowed values of a TypeEnum
 	// CheckString, when set, checks a TypeString value. It returns a short
 	// sentence the page shows after "Not saved: ", or nil.
 	CheckString func(string) error

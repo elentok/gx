@@ -88,15 +88,30 @@ func TestNotificationChannels_ExplicitValuesKept(t *testing.T) {
 	}
 }
 
-func TestNotificationChannels_UnknownIDIsRefused(t *testing.T) {
-	_, err := Parse([]byte(`{"notification-channels":{"web-toast":{"kinds":["disk","bogus"]}}}`))
-	if err == nil {
-		t.Fatal("want an error")
+func TestNotificationChannels_UnknownIDIsSkippedWithAWarning(t *testing.T) {
+	cfg, err := Parse([]byte(`{"notification-channels":{"web-toast":{"kinds":["disk","bogus"]}}}`))
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
 	}
+	if got := cfg.NotificationChannels.WebToast.Kinds; !slices.Equal(got, []string{"disk"}) {
+		t.Errorf("kinds = %v", got)
+	}
+	got := strings.Join(cfg.Warnings, "\n")
 	for _, want := range []string{"notification-channels.web-toast.kinds", `"bogus"`} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("error %q lacks %q", err, want)
+		if !strings.Contains(got, want) {
+			t.Errorf("warnings %q lack %q", got, want)
 		}
+	}
+}
+
+func TestNotificationChannels_ObjectFormDefaultsAMissingKind(t *testing.T) {
+	cfg, err := Parse([]byte(`{"notification-channels":{"push":{"kinds":{"disk":false,"long-ticket":true}}}}`))
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	got := cfg.NotificationChannels.Push.Kinds
+	if slices.Contains(got, "disk") || !slices.Contains(got, "long-ticket") || !slices.Contains(got, "session-alert") {
+		t.Errorf("push kinds = %v", got)
 	}
 }
 

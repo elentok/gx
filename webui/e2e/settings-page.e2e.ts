@@ -170,7 +170,7 @@ test("200. Settings page, global journey", async ({ page, start }) => {
   const strip = page.locator('[data-mock-part="channel-switches"]')
   await expect(strip.getByRole("switch")).toHaveCount(5)
   await expect(page.locator('[data-testid^="kind-row-"]')).toHaveCount(16)
-  // One chip changes one cell: the whole list for that channel is written, then written back.
+  // One chip changes one cell: every kind of that channel is written, then written back.
   const slackKinds = async () =>
     (await fixture.globalConfig())["notification-channels"]?.slack?.kinds
   const chip = page
@@ -178,10 +178,10 @@ test("200. Settings page, global journey", async ({ page, start }) => {
     .getByRole("button", { name: "Long ticket on Slack" })
   await expect(chip).toHaveAttribute("aria-pressed", "false")
   await chip.click()
-  await expect.poll(async () => (await slackKinds())?.includes("long-ticket")).toBe(true)
+  await expect.poll(async () => (await slackKinds())?.["long-ticket"]).toBe(true)
   await expect(chip).toHaveAttribute("aria-pressed", "true")
   await chip.click()
-  await expect.poll(async () => (await slackKinds())?.includes("long-ticket")).toBe(false)
+  await expect.poll(async () => (await slackKinds())?.["long-ticket"]).toBe(false)
   // A channel that is switched off keeps its token, chat id and checked kinds; its chips dim.
   await strip.getByRole("switch", { name: "Telegram", exact: true }).click()
   await expect(strip.getByRole("switch", { name: "Telegram", exact: true })).toHaveAttribute(
@@ -238,10 +238,10 @@ test("200. Settings page, global journey", async ({ page, start }) => {
   await expect(pushChip).toHaveCSS("opacity", "0.4")
   const pushKinds = async () => (await fixture.globalConfig())["notification-channels"]?.push?.kinds
   await pushChip.click()
-  await expect.poll(async () => (await pushKinds())?.includes("long-ticket")).toBe(true)
+  await expect.poll(async () => (await pushKinds())?.["long-ticket"]).toBe(true)
   await expect(pushChip).toHaveAttribute("aria-pressed", "true")
   await pushChip.click()
-  await expect.poll(async () => (await pushKinds())?.includes("long-ticket")).toBe(false)
+  await expect.poll(async () => (await pushKinds())?.["long-ticket"]).toBe(false)
   await go(page, globalHash("push"), "Push")
   await page.getByRole("switch", { name: "Server-wide Push" }).click()
   await expect.poll(pushEnabled).toBe(true)

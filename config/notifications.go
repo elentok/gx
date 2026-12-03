@@ -27,7 +27,8 @@ type SlackConfig struct {
 }
 
 // ChannelConfig is one channel's switch and checked kind ids. Kinds is a list
-// of notifykind ids; an explicit empty list is valid and means no kind.
+// of notifykind ids; an empty list means no kind. The file saves it as an object
+// of id to true or false (see notifykind.Checked).
 type ChannelConfig struct {
 	Enabled bool     `json:"enabled"`
 	Kinds   []string `json:"kinds"`
@@ -43,10 +44,19 @@ type NotificationChannelsConfig struct {
 	Push     ChannelConfig `json:"push"`
 }
 
+// savedKinds is a kinds value as written: an object or the older list, which
+// notifykind.Checked reads.
+type savedKinds []byte
+
+func (k *savedKinds) UnmarshalJSON(data []byte) error {
+	*k = append((*k)[:0], data...)
+	return nil
+}
+
 // rawChannel is one channel as written in the file.
 type rawChannel struct {
-	Enabled *bool    `json:"enabled"`
-	Kinds   []string `json:"kinds"`
+	Enabled *bool      `json:"enabled"`
+	Kinds   savedKinds `json:"kinds"`
 }
 
 type rawChannels struct {
@@ -66,11 +76,11 @@ func DefaultNotificationChannelsConfig() NotificationChannelsConfig {
 	return NotificationChannelsConfig{Desktop: ch(), WebToast: ch(), Telegram: ch(), Slack: ch(), Push: ch()}
 }
 
-// apply merges the file's block over c. A list with an id outside the catalog
-// is refused, naming the key and the id.
-func (raw *rawChannels) apply(c *NotificationChannelsConfig) error {
+// apply merges the file's block over c. An id outside the catalog is skipped
+// with a warning, so a file from a newer gx still loads.
+func (raw *rawChannels) apply(c *NotificationChannelsConfig) (warnings []string, err error) {
 	if raw == nil {
-		return nil
+		return nil, nil
 	}
 	for _, p := range []struct {
 		name string
@@ -90,15 +100,19 @@ func (raw *rawChannels) apply(c *NotificationChannelsConfig) error {
 			p.dst.Enabled = *p.raw.Enabled
 		}
 		if p.raw.Kinds != nil {
-			for _, id := range p.raw.Kinds {
-				if !notifykind.Valid(id) {
-					return fmt.Errorf("notification-channels.%s.kinds: %q is not a notification kind", p.name, id)
-				}
+			ids, unknown, err := notifykind.Checked(p.raw.Kinds)
+			if err != nil {
+				return nil, fmt.Errorf("notification-channels.%s.kinds: %w", p.name, err)
 			}
-			p.dst.Kinds = p.raw.Kinds
+			for _, id := range unknown {
+				warnings = append(warnings, fmt.Sprintf("notification-channels.%s.kinds: skipped %q, not a notification kind", p.name, id))
+			}
+			if ids != nil {
+				p.dst.Kinds = ids
+			}
 		}
 	}
-	return nil
+	return warnings, nil
 }
 
 // DefaultNotificationsConfig returns the notifications defaults.

@@ -46,17 +46,19 @@ type Config struct {
 	// NotificationChannels is top-level so a project's notifications block
 	// cannot replace it.
 	NotificationChannels NotificationChannelsConfig `json:"notification-channels"`
-	Skills               SkillsConfig               `json:"skills"`
-	PR                   PRConfig                   `json:"pr"`
-	Agents               AgentsConfig               `json:"agents"`
-	Subscription         SubscriptionConfig         `json:"subscription"`
-	TicketStore          TicketStoreConfig          `json:"ticket-store"`
-	Server               ServerConfig               `json:"server"`
-	Recovery             RecoveryConfig             `json:"recovery"`
-	CPUWatchdog          CPUWatchdogConfig          `json:"cpu-watchdog"`
-	Watchdog             WatchdogConfig             `json:"watchdog"`
-	DiskSpace            DiskSpaceConfig            `json:"disk-space"`
-	MentalHealth         MentalHealthConfig         `json:"mental-health"`
+	// Warnings say what the load skipped. It is never read from the file.
+	Warnings     []string           `json:"-"`
+	Skills       SkillsConfig       `json:"skills"`
+	PR           PRConfig           `json:"pr"`
+	Agents       AgentsConfig       `json:"agents"`
+	Subscription SubscriptionConfig `json:"subscription"`
+	TicketStore  TicketStoreConfig  `json:"ticket-store"`
+	Server       ServerConfig       `json:"server"`
+	Recovery     RecoveryConfig     `json:"recovery"`
+	CPUWatchdog  CPUWatchdogConfig  `json:"cpu-watchdog"`
+	Watchdog     WatchdogConfig     `json:"watchdog"`
+	DiskSpace    DiskSpaceConfig    `json:"disk-space"`
+	MentalHealth MentalHealthConfig `json:"mental-health"`
 	// AgentRunner is auto, headless or pty. It is validated when the
 	// server starts, not here, so a bad value never breaks the TUI. A stored
 	// herdr is read as auto.
@@ -323,9 +325,11 @@ func parseWith(data []byte, dataDir func() (string, error)) (Config, error) {
 			cfg.Notifications.Telegram.ChatID = *raw.Notifications.Telegram.ChatID
 		}
 	}
-	if err := raw.NotificationChannels.apply(&cfg.NotificationChannels); err != nil {
+	warnings, err := raw.NotificationChannels.apply(&cfg.NotificationChannels)
+	if err != nil {
 		return cfg, err
 	}
+	cfg.Warnings = append(cfg.Warnings, warnings...)
 	if raw.Notifications != nil && raw.Notifications.Slack != nil {
 		if raw.Notifications.Slack.WebhookURL != nil {
 			cfg.Notifications.Slack.WebhookURL = *raw.Notifications.Slack.WebhookURL

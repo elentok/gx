@@ -139,6 +139,12 @@ func buildEntry(e registry.Entry, project bool, targetDoc, globalDoc []byte) ops
 		if e.Key.String() == agentRunnerKey {
 			out.Value, out.Notice = normaliseRunnerValue(raw)
 		}
+		if e.BoolMap {
+			// The page reads the checked ids, whichever form the file holds.
+			if ids, _, err := notifykind.Checked(raw); err == nil {
+				out.Value, _ = json.Marshal(ids)
+			}
+		}
 	}
 	if v, ok := config.DefaultValue(e.Key); ok {
 		out.Default, _ = json.Marshal(v)

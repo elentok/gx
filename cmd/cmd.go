@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"fmt"
 	"os"
 	"runtime"
 
@@ -200,6 +201,11 @@ func Execute(args []string) error {
 	defer cmdbase.RegisterMigrationWaitNotice(os.Stderr)()
 	d := defaultDeps()
 	d.delegation = selfbuild.Production(args)
+	if cfg, err := d.Dirs().Load(); err == nil {
+		for _, w := range cfg.Warnings {
+			fmt.Fprintln(d.Stderr, "warning: config: "+w)
+		}
+	}
 	if dir, err := d.Dirs().StateDir(); err == nil {
 		logger.SetDir(dir)
 	}

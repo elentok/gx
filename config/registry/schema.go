@@ -70,6 +70,14 @@ func entrySchema(e Entry) map[string]any {
 			items["enum"] = e.Enum
 		}
 		s["items"] = items
+		if e.BoolMap {
+			// The list form is the older one, which gx still reads.
+			object := map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "boolean"}}
+			list := map[string]any{"type": "array", "items": items}
+			delete(s, "type")
+			delete(s, "items")
+			s["anyOf"] = []any{object, list}
+		}
 	case TypeEnum:
 		s["type"] = "string"
 		s["enum"] = e.Enum

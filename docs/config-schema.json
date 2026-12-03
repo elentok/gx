@@ -475,6 +475,38 @@
               "type": "boolean"
             },
             "kinds": {
+              "anyOf": [
+                {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "type": "object"
+                },
+                {
+                  "items": {
+                    "enum": [
+                      "session-alert",
+                      "design-question",
+                      "design-ready",
+                      "chat-question",
+                      "paused-ticket",
+                      "one-off-result",
+                      "conflict-resolution-started",
+                      "epic-complete",
+                      "epic-paused",
+                      "progress-update",
+                      "long-ticket",
+                      "budget-and-usage",
+                      "disk",
+                      "project-and-trunk",
+                      "server-started",
+                      "cli-message"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ],
               "default": [
                 "session-alert",
                 "design-question",
@@ -492,29 +524,7 @@
                 "server-started",
                 "cli-message"
               ],
-              "description": "The kinds of notification sent to Desktop, as catalog ids.",
-              "items": {
-                "enum": [
-                  "session-alert",
-                  "design-question",
-                  "design-ready",
-                  "chat-question",
-                  "paused-ticket",
-                  "one-off-result",
-                  "conflict-resolution-started",
-                  "epic-complete",
-                  "epic-paused",
-                  "progress-update",
-                  "long-ticket",
-                  "budget-and-usage",
-                  "disk",
-                  "project-and-trunk",
-                  "server-started",
-                  "cli-message"
-                ],
-                "type": "string"
-              },
-              "type": "array"
+              "description": "The kinds of notification sent to Desktop, as catalog ids."
             }
           },
           "type": "object"
@@ -528,6 +538,38 @@
               "type": "boolean"
             },
             "kinds": {
+              "anyOf": [
+                {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "type": "object"
+                },
+                {
+                  "items": {
+                    "enum": [
+                      "session-alert",
+                      "design-question",
+                      "design-ready",
+                      "chat-question",
+                      "paused-ticket",
+                      "one-off-result",
+                      "conflict-resolution-started",
+                      "epic-complete",
+                      "epic-paused",
+                      "progress-update",
+                      "long-ticket",
+                      "budget-and-usage",
+                      "disk",
+                      "project-and-trunk",
+                      "server-started",
+                      "cli-message"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ],
               "default": [
                 "session-alert",
                 "design-question",
@@ -545,29 +587,7 @@
                 "server-started",
                 "cli-message"
               ],
-              "description": "The kinds of notification sent to Push, as catalog ids.",
-              "items": {
-                "enum": [
-                  "session-alert",
-                  "design-question",
-                  "design-ready",
-                  "chat-question",
-                  "paused-ticket",
-                  "one-off-result",
-                  "conflict-resolution-started",
-                  "epic-complete",
-                  "epic-paused",
-                  "progress-update",
-                  "long-ticket",
-                  "budget-and-usage",
-                  "disk",
-                  "project-and-trunk",
-                  "server-started",
-                  "cli-message"
-                ],
-                "type": "string"
-              },
-              "type": "array"
+              "description": "The kinds of notification sent to Push, as catalog ids."
             }
           },
           "type": "object"
@@ -581,6 +601,38 @@
               "type": "boolean"
             },
             "kinds": {
+              "anyOf": [
+                {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "type": "object"
+                },
+                {
+                  "items": {
+                    "enum": [
+                      "session-alert",
+                      "design-question",
+                      "design-ready",
+                      "chat-question",
+                      "paused-ticket",
+                      "one-off-result",
+                      "conflict-resolution-started",
+                      "epic-complete",
+                      "epic-paused",
+                      "progress-update",
+                      "long-ticket",
+                      "budget-and-usage",
+                      "disk",
+                      "project-and-trunk",
+                      "server-started",
+                      "cli-message"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ],
               "default": [
                 "session-alert",
                 "design-question",
@@ -598,29 +650,7 @@
                 "server-started",
                 "cli-message"
               ],
-              "description": "The kinds of notification sent to Slack, as catalog ids.",
-              "items": {
-                "enum": [
-                  "session-alert",
-                  "design-question",
-                  "design-ready",
-                  "chat-question",
-                  "paused-ticket",
-                  "one-off-result",
-                  "conflict-resolution-started",
-                  "epic-complete",
-                  "epic-paused",
-                  "progress-update",
-                  "long-ticket",
-                  "budget-and-usage",
-                  "disk",
-                  "project-and-trunk",
-                  "server-started",
-                  "cli-message"
-                ],
-                "type": "string"
-              },
-              "type": "array"
+              "description": "The kinds of notification sent to Slack, as catalog ids."
             }
           },
           "type": "object"
@@ -634,6 +664,38 @@
               "type": "boolean"
             },
             "kinds": {
+              "anyOf": [
+                {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "type": "object"
+                },
+                {
+                  "items": {
+                    "enum": [
+                      "session-alert",
+                      "design-question",
+                      "design-ready",
+                      "chat-question",
+                      "paused-ticket",
+                      "one-off-result",
+                      "conflict-resolution-started",
+                      "epic-complete",
+                      "epic-paused",
+                      "progress-update",
+                      "long-ticket",
+                      "budget-and-usage",
+                      "disk",
+                      "project-and-trunk",
+                      "server-started",
+                      "cli-message"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ],
               "default": [
                 "session-alert",
                 "design-question",
@@ -651,29 +713,7 @@
                 "server-started",
                 "cli-message"
               ],
-              "description": "The kinds of notification sent to Telegram, as catalog ids.",
-              "items": {
-                "enum": [
-                  "session-alert",
-                  "design-question",
-                  "design-ready",
-                  "chat-question",
-                  "paused-ticket",
-                  "one-off-result",
-                  "conflict-resolution-started",
-                  "epic-complete",
-                  "epic-paused",
-                  "progress-update",
-                  "long-ticket",
-                  "budget-and-usage",
-                  "disk",
-                  "project-and-trunk",
-                  "server-started",
-                  "cli-message"
-                ],
-                "type": "string"
-              },
-              "type": "array"
+              "description": "The kinds of notification sent to Telegram, as catalog ids."
             }
           },
           "type": "object"
@@ -687,6 +727,38 @@
               "type": "boolean"
             },
             "kinds": {
+              "anyOf": [
+                {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "type": "object"
+                },
+                {
+                  "items": {
+                    "enum": [
+                      "session-alert",
+                      "design-question",
+                      "design-ready",
+                      "chat-question",
+                      "paused-ticket",
+                      "one-off-result",
+                      "conflict-resolution-started",
+                      "epic-complete",
+                      "epic-paused",
+                      "progress-update",
+                      "long-ticket",
+                      "budget-and-usage",
+                      "disk",
+                      "project-and-trunk",
+                      "server-started",
+                      "cli-message"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ],
               "default": [
                 "session-alert",
                 "design-question",
@@ -704,29 +776,7 @@
                 "server-started",
                 "cli-message"
               ],
-              "description": "The kinds of notification sent to Web toast, as catalog ids.",
-              "items": {
-                "enum": [
-                  "session-alert",
-                  "design-question",
-                  "design-ready",
-                  "chat-question",
-                  "paused-ticket",
-                  "one-off-result",
-                  "conflict-resolution-started",
-                  "epic-complete",
-                  "epic-paused",
-                  "progress-update",
-                  "long-ticket",
-                  "budget-and-usage",
-                  "disk",
-                  "project-and-trunk",
-                  "server-started",
-                  "cli-message"
-                ],
-                "type": "string"
-              },
-              "type": "array"
+              "description": "The kinds of notification sent to Web toast, as catalog ids."
             }
           },
           "type": "object"

@@ -11,6 +11,7 @@ import (
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/config/keyedit"
 	"github.com/elentok/gx/config/registry"
+	"github.com/elentok/gx/notifykind"
 )
 
 // Scope selects the file a change applies to.
@@ -144,7 +145,16 @@ func edit(reg *registry.Registry, scope Scope, doc []byte, changes []Change) ([]
 		if c.Remove {
 			doc, err = keyedit.Remove(doc, path)
 		} else {
-			doc, err = keyedit.Set(doc, path, c.Value)
+			var value any = c.Value
+			if e.BoolMap {
+				previous, _ := lookup(doc, path)
+				var checked []string
+				if err := json.Unmarshal(c.Value, &checked); err != nil {
+					return nil, refuse(err.Error(), c.Key)
+				}
+				value = notifykind.Saved(checked, previous)
+			}
+			doc, err = keyedit.Set(doc, path, value)
 		}
 		if err != nil {
 			return nil, refuse(err.Error(), c.Key)

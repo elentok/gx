@@ -96,7 +96,7 @@ func coreEntries() []Entry {
 			add(overview, Entry{Key: Key("notification-channels", ch.ID, "enabled"), Type: TypeBool,
 				Description: "Send " + ch.Label + " notifications. Off sends none, whatever the kind list says."})
 		}
-		add(overview, Entry{Key: Key("notification-channels", ch.ID, "kinds"), Type: TypeStringList, Enum: notifykind.IDs(),
+		add(overview, Entry{Key: Key("notification-channels", ch.ID, "kinds"), Type: TypeStringList, Enum: notifykind.IDs(), BoolMap: true,
 			Description: "The kinds of notification sent to " + ch.Label + ", as catalog ids."})
 	}
 
