@@ -30,7 +30,11 @@ func (s storeProjects) ProjectFile(string) (config.ProjectFile, error) {
 
 func failure(t *testing.T, store, currentJudge string) (string, bool) {
 	t.Helper()
-	reason, failed, err := judges.New(judges.Deps{Projects: storeProjects(store)}).FollowUps.Failure(currentJudge)
+	epics, err := tickets.LoadResolved("proj", filepath.Join(store, "proj"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	reason, failed, err := judges.New(judges.Deps{Projects: storeProjects(store)}).FollowUps.Failure(currentJudge, epics)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,6 +121,24 @@ func TestFailure_ACancelledLiveJudgeStaysFailed(t *testing.T) {
 	check("after the cancel")
 	h.Restart(t)
 	check("after a restart")
+}
+
+func TestFailure_AnAgedOutCancelledJudgeStaysFailed(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	write(t, store, tickets.OneOffsEpic, "01", "judge", servertest.TicketOpts{Type: "judge", Status: "cancelled"})
+	live := filepath.Join(store, "proj", tickets.OneOffsEpic, "issues", "01-judge.md")
+	aged := tickets.AgedOutPath(filepath.Join(store, "proj"), time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), tickets.OneOffsEpic, "01-judge.md")
+	if err := os.MkdirAll(filepath.Dir(aged), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(live, aged); err != nil {
+		t.Fatal(err)
+	}
+
+	if reason, failed := failure(t, store, judge.String()); reason != "cancelled" || !failed {
+		t.Errorf("failure = %q, %v; want cancelled", reason, failed)
+	}
 }
 
 func TestFailure_WithoutACurrentJudgeIsNotFailed(t *testing.T) {

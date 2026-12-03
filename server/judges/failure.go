@@ -11,7 +11,9 @@ const cancelledReason = "cancelled"
 
 // Failure reports whether the follow-up with currentJudge failed, and why. The
 // follow-up stores no failure: its current judge ticket is the only record.
-func (f *FollowUps) Failure(currentJudge string) (reason string, failed bool, err error) {
+// epics are the judge's project as the caller loaded it: the list asks once per
+// follow-up, so a load here would read the whole project once per row.
+func (f *FollowUps) Failure(currentJudge string, epics []tickets.Epic) (reason string, failed bool, err error) {
 	if currentJudge == "" {
 		return "", false, nil
 	}
@@ -19,7 +21,11 @@ func (f *FollowUps) Failure(currentJudge string) (reason string, failed bool, er
 	if err != nil {
 		return "", false, err
 	}
-	loc, err := locate(f.d.Projects, judge)
+	dir, err := f.d.Projects.Dir(judge.Project)
+	if err != nil {
+		return "", false, err
+	}
+	loc, err := tickets.Locate(judge.Project, dir, epics, judge)
 	if err != nil {
 		return "", false, err
 	}

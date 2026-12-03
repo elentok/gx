@@ -25,8 +25,9 @@ type Projects interface {
 
 // Judges answers what only the judges package knows.
 type Judges interface {
-	// Failure reports whether the follow-up with this current judge failed, and why.
-	Failure(currentJudge string) (reason string, failed bool, err error)
+	// Failure reports whether the follow-up with this current judge failed, and why,
+	// reading the judge from its project's loaded epics.
+	Failure(currentJudge string, epics []tickets.Epic) (reason string, failed bool, err error)
 }
 
 // Lister reads the Follow-ups page. A nil Log drops the warnings.
@@ -149,7 +150,7 @@ func (l *Lister) openRow(addr tickets.Address, t tickets.Ticket, epics []tickets
 			Text: asked.Question.Text, Options: append([]string{}, asked.Question.Options...), Recommended: asked.Question.Recommended,
 		}
 	case tk.CurrentJudge != "" && tk.JudgeResult == "":
-		reason, failed, err := l.Judges.Failure(tk.CurrentJudge)
+		reason, failed, err := l.Judges.Failure(tk.CurrentJudge, epics)
 		judge := findJudge(tk.CurrentJudge, epics)
 		row.State, row.Since = wirelist.FollowUpStateJudging, judgeTime(judge)
 		// The scan writes current_judge when it creates the judge, before the

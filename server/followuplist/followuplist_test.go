@@ -9,7 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/server/followuplist"
+	"github.com/elentok/gx/server/judges"
 	"github.com/elentok/gx/server/judges/judgestest"
 	wirelist "github.com/elentok/gx/server/wire/followuplist"
 	"github.com/elentok/gx/tickets"
@@ -28,7 +30,7 @@ type fakeJudges struct {
 	waiting map[string][]string
 }
 
-func (f fakeJudges) Failure(judge string) (string, bool, error) {
+func (f fakeJudges) Failure(judge string, _ []tickets.Epic) (string, bool, error) {
 	reason, ok := f.failed[judge]
 	return reason, ok, nil
 }
@@ -86,6 +88,49 @@ func addresses(rows []wirelist.FollowUpRow) []string {
 func judgeOneOff(t *testing.T, store, id, claimedAt string) {
 	t.Helper()
 	put(t, store, "p", tickets.OneOffsEpic, "", id, "status: claimed\ntype: judge\nclaimed_at: "+claimedAt+"\n", "")
+}
+
+// heldProjects always answers with the epics it was given.
+type heldProjects []tickets.Epic
+
+func (p heldProjects) Epics(string) ([]tickets.Epic, error) { return p, nil }
+
+// storeDirs is what the judges service reads of the project registry.
+type storeDirs string
+
+func (s storeDirs) Dir(project string) (string, error) {
+	return filepath.Join(string(s), project), nil
+}
+
+func (s storeDirs) ProjectFile(string) (config.ProjectFile, error) {
+	return config.ProjectFile{}, nil
+}
+
+func TestList_JudgeFailureComesFromTheLoadedEpics(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	put(t, store, "p", tickets.FollowUpsEpic, "", "01", "status: open\ntype: implement\ncurrent_judge: p:one-offs/10\n", "")
+	put(t, store, "p", tickets.OneOffsEpic, "", "10", "status: cancelled\ntype: judge\n", "")
+	epics, err := diskProjects{store}.Epics("p")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(store, "p", tickets.OneOffsEpic, "issues", "10-t10.md")); err != nil {
+		t.Fatal(err)
+	}
+	l := &followuplist.Lister{
+		ProjectCache: tickets.NewProjectCache(store, nil), Projects: heldProjects(epics),
+		Judges: judges.New(judges.Deps{Projects: storeDirs(store)}).FollowUps,
+	}
+
+	got, err := l.List(wirelist.FollowUpQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(got.Failed) != 1 || got.Failed[0].Reason != "cancelled" {
+		t.Errorf("failed = %+v, judging = %+v; want one cancelled failure", got.Failed, got.Judging)
+	}
 }
 
 func TestList_EmptyGroupsEncodeAsArrays(t *testing.T) {
