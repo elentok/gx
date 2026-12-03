@@ -14,6 +14,7 @@ import (
 	"github.com/elentok/gx/server/chatdrafts"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/servertest/rigs"
+	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
 )
 
@@ -97,14 +98,43 @@ func TestForkHooks_StartFailRemovesTheWorktreeAndTheBranchThenStartWorks(t *test
 	}
 }
 
+// postCheckout makes git run script in each new worktree and returns the hook's
+// path.
+func postCheckout(t *testing.T, f rigs.DesignsFixture, script string) string {
+	t.Helper()
+	hook := filepath.Join(f.Repo, ".git", "hooks", "post-checkout")
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return hook
+}
+
+// refusedStart starts draft id, expects a refusal that makes no chat and is
+// saved on the draft, and returns its message.
+func refusedStart(t *testing.T, f rigs.DesignsFixture, id string) string {
+	t.Helper()
+	res := post(t, f, "start", ops.ChatDraftReadRequest{ID: id})
+	if !res.Refused || res.Started != "" || res.Reason != wire.ReasonSessionBadRequest {
+		t.Fatalf("start = %+v, want a bad-request refusal", res)
+	}
+	if got := post(t, f, "read", ops.ChatDraftReadRequest{ID: id}).Draft; got == nil || got.StartError != res.Message {
+		t.Fatalf("draft = %+v, want %q saved", got, res.Message)
+	}
+	return res.Message
+}
+
+func gitIn(t *testing.T, repo string, args ...string) {
+	t.Helper()
+	if out, err := exec.Command("git", append([]string{"-C", repo}, args...)...).CombinedOutput(); err != nil {
+		t.Fatalf("git %v: %v: %s", args, err, out)
+	}
+}
+
 func TestForkHooks_StartFailKeepsAWorktreeWithChangesAndNamesIt(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	f := hookRig(t, dir)
-	hook := filepath.Join(f.Repo, ".git", "hooks", "post-checkout")
-	if err := os.WriteFile(hook, []byte("#!/bin/sh\necho x > dirty.txt\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	hook := postCheckout(t, f, "echo x > dirty.txt")
 	d := mustCreate(t, f, ops.ChatDraftCreateRequest{Folder: ops.ChatDraftFolderWorktree, Worktree: "dirty-wt"})
 
 	arm(t, dir, chatdrafts.HookStartFail)
@@ -118,6 +148,74 @@ func TestForkHooks_StartFailKeepsAWorktreeWithChangesAndNamesIt(t *testing.T) {
 	}
 	if got := post(t, f, "read", ops.ChatDraftReadRequest{ID: d.ID}).Draft; got == nil || got.StartError != res.Message {
 		t.Fatalf("draft = %+v, want the error saved", got)
+	}
+
+	disarm(t, dir, chatdrafts.HookStartFail)
+	want := "the folder " + folder + " and the branch dirty-wt already exist; remove them or pick another worktree name"
+	if msg := refusedStart(t, f, d.ID); msg != want {
+		t.Errorf("retry message = %q, want %q", msg, want)
+	}
+	if _, err := os.Stat(filepath.Join(folder, "dirty.txt")); err != nil {
+		t.Errorf("the retry touched the kept worktree: %v", err)
+	}
+
+	if err := os.Remove(hook); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, f.Repo, "worktree", "remove", "--force", folder)
+	want = "the branch dirty-wt already exists; remove it or pick another worktree name"
+	if msg := refusedStart(t, f, d.ID); msg != want {
+		t.Errorf("branch-only message = %q, want %q", msg, want)
+	}
+	gitIn(t, f.Repo, "branch", "-D", "dirty-wt")
+	if err := os.Mkdir(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	want = "the folder " + folder + " already exists; remove it or pick another worktree name"
+	if msg := refusedStart(t, f, d.ID); msg != want {
+		t.Errorf("folder-only message = %q, want %q", msg, want)
+	}
+	if err := os.Remove(folder); err != nil {
+		t.Fatal(err)
+	}
+	if res := post(t, f, "start", ops.ChatDraftReadRequest{ID: d.ID}); res.Started == "" {
+		t.Fatalf("start after removing the leftovers = %+v, want a chat", res)
+	}
+}
+
+func TestForkHooks_StartFailNamesABranchItCouldNotDelete(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	f := hookRig(t, dir)
+	// A held ref lock fails the branch delete after the folder is removed.
+	hook := postCheckout(t, f, `touch "$(git rev-parse --git-common-dir)/refs/heads/locked-wt.lock"`)
+	d := mustCreate(t, f, ops.ChatDraftCreateRequest{Folder: ops.ChatDraftFolderWorktree, Worktree: "locked-wt"})
+
+	arm(t, dir, chatdrafts.HookStartFail)
+	want := chatdrafts.ErrHookStartFail.Error() + " (the branch locked-wt was kept)"
+	if res := post(t, f, "start", ops.ChatDraftReadRequest{ID: d.ID}); !res.Refused || res.Message != want {
+		t.Fatalf("armed start = %+v, want %q", res, want)
+	}
+	folder, branch := worktreeFolder(t, f, "locked-wt")
+	if _, err := os.Stat(folder); !os.IsNotExist(err) || !branch {
+		t.Fatalf("folder stat = %v, branch exists = %v, want only the branch left", err, branch)
+	}
+
+	disarm(t, dir, chatdrafts.HookStartFail)
+	want = "the branch locked-wt already exists; remove it or pick another worktree name"
+	if msg := refusedStart(t, f, d.ID); msg != want {
+		t.Errorf("retry message = %q, want %q", msg, want)
+	}
+
+	if err := os.Remove(hook); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(f.Repo, ".git", "refs", "heads", "locked-wt.lock")); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, f.Repo, "branch", "-D", "locked-wt")
+	if res := post(t, f, "start", ops.ChatDraftReadRequest{ID: d.ID}); res.Started == "" {
+		t.Fatalf("start after removing the branch = %+v, want a chat", res)
 	}
 }
 

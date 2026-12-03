@@ -43,11 +43,13 @@ type Deps struct {
 	// Sessions lists the sessions, to find a draft's source session.
 	Sessions func() ([]wire.SessionInfo, error)
 	// CreateChat is Manager.CreateWebSession and AddWorktree is
-	// Manager.AddSessionWorktree, as fields so sessions need not be built in tests.
+	// Manager.AddSessionWorktree behind draftworktree.AddUnused, as fields so
+	// sessions need not be built in tests.
 	CreateChat  func(sessions.WebCreateSessionRequest) (wire.SessionResult, error)
 	AddWorktree func(project, name string) (path, refusal string)
-	// RemoveWorktree is sessions.RemoveSessionWorktree: it removes a worktree
-	// AddWorktree made, unless it has changes (kept).
+	// RemoveWorktree is draftworktree.Remove: it removes a worktree AddWorktree
+	// made, unless it has changes (kept). A draftworktree.BranchKeptError means
+	// only the branch is left.
 	RemoveWorktree func(project, name, path string) (kept bool, err error)
 	// ForkHookDir is the test-hook dir (see HookArmed); empty turns the hooks off.
 	ForkHookDir string

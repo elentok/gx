@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/elentok/gx/server/chatdrafts/draftworktree"
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
@@ -121,14 +122,18 @@ func (c *ChatDrafts) finishStart(id, session string) ops.ChatDraftResult {
 
 // startFailed keeps d, saves msg on it as start_error and returns the refusal.
 // A worktree this Start made (made, else empty) is removed when it has no
-// changes; one that stays is named in msg.
+// changes; what stays of it, the folder or only its branch, is named in msg.
 func (c *ChatDrafts) startFailed(d *ops.ChatDraft, made, reason, msg string) (ops.ChatDraftResult, error) {
 	if made != "" {
 		kept, err := c.RemoveWorktree(d.Project, d.Worktree, made)
 		if err != nil {
 			c.Log.Warn("remove the worktree of a failed chat draft start", "draft", d.ID, "path", made, "err", err)
 		}
-		if kept || err != nil {
+		var branchKept *draftworktree.BranchKeptError
+		switch {
+		case errors.As(err, &branchKept):
+			msg += fmt.Sprintf(" (the branch %s was kept)", branchKept.Branch)
+		case kept || err != nil:
 			msg += fmt.Sprintf(" (the worktree at %s was kept)", made)
 		}
 	}

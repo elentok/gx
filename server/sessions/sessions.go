@@ -230,39 +230,6 @@ func (mg *Manager) AddSessionWorktree(project, name string) (string, string) {
 	return path, ""
 }
 
-// RemoveSessionWorktree undoes AddSessionWorktree for a worktree that holds
-// no uncommitted file and no commit trunk lacks. Otherwise kept is true and
-// nothing is removed.
-func RemoveSessionWorktree(reg *projects.Registry, project, name, path string) (kept bool, err error) {
-	projectDir, repoDir, err := reg.Of(project)
-	if err != nil {
-		return false, err
-	}
-	repo, err := git.FindRepo(repoDir)
-	if err != nil {
-		return false, err
-	}
-	trunk, err := ticketgit.Trunk(projectDir, repo.Root)
-	if err != nil {
-		return false, err
-	}
-	dirty, err := git.UncommittedPaths(path)
-	if err != nil {
-		return false, err
-	}
-	ahead, err := git.CommitsAhead(repo.Root, trunk, name)
-	if err != nil {
-		return false, err
-	}
-	if len(dirty) > 0 || ahead > 0 {
-		return true, nil
-	}
-	if err := git.RemoveWorktree(*repo, path, false); err != nil {
-		return false, err
-	}
-	return false, git.DeleteLocalBranch(*repo, name, true)
-}
-
 // saveNewSession gives meta its id and, when it has no name, the lowest free
 // `<project>-<n>`, then saves it. Holding metaMu keeps two creates from
 // taking the same name. With unique, a live session that already has the name

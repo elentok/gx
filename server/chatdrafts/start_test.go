@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/elentok/gx/server/broker"
+	"github.com/elentok/gx/server/chatdrafts/draftworktree"
 	"github.com/elentok/gx/server/drafthistory"
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/wire"
@@ -241,19 +242,28 @@ func TestStart_StartFailHookRemovesTheWorktree(t *testing.T) {
 
 func TestStart_ChangedWorktreeStaysAndTheErrorNamesIt(t *testing.T) {
 	t.Parallel()
-	for name, set := range map[string]func(*startRig){
-		"has changes":    func(r *startRig) { r.keep = true },
-		"removal failed": func(r *startRig) { r.removeErr = errors.New("busy") },
+	folderKept := "boom (the worktree at /wt/wt was kept)"
+	for name, tc := range map[string]struct {
+		keep      bool
+		removeErr error
+		want      string
+	}{
+		"has changes":    {keep: true, want: folderKept},
+		"removal failed": {removeErr: errors.New("busy"), want: folderKept},
+		"branch delete failed": {
+			removeErr: &draftworktree.BranchKeptError{Branch: "wt", Err: errors.New("locked")},
+			want:      "boom (the branch wt was kept)",
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			r := newStartRig(t)
-			set(r)
+			r.keep, r.removeErr = tc.keep, tc.removeErr
 			r.createRes = func() (wire.SessionResult, error) { return wire.SessionResult{}, errors.New("boom") }
 			d := r.draft(t, ops.ChatDraft{Folder: ops.ChatDraftFolderWorktree, Worktree: "wt"})
 			res, _ := r.c.Start(d.ID)
-			if !strings.Contains(res.Message, "boom") || !strings.Contains(res.Message, "/wt/wt was kept") {
-				t.Fatalf("message = %q", res.Message)
+			if res.Message != tc.want {
+				t.Fatalf("message = %q, want %q", res.Message, tc.want)
 			}
 			got, _ := r.c.store.Get(d.ID)
 			if got.StartError != res.Message {
