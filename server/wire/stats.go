@@ -6,6 +6,7 @@ import "github.com/elentok/gx/server/wire/statsdesigns"
 // generated types. They stay separate declarations: tygo turns a const block
 // into a union type named after the block.
 const StatsRangeWeek = 7
+const StatsRangeTwoWeeks = 14
 const StatsRangeMonth = 30
 const StatsRangeQuarter = 90
 
@@ -88,9 +89,12 @@ type StatsLaunch struct {
 
 // Stats is the /v1/stats payload.
 type Stats struct {
-	Range      int                       `json:"range"`
-	Project    string                    `json:"project,omitempty"`
-	Days       []string                  `json:"days"`
+	Range   int      `json:"range"`
+	Project string   `json:"project,omitempty"`
+	Days    []string `json:"days"`
+	// ComingDays are the days of this week after today, in the format of Days.
+	// Only the two-week range has them, and no series covers them.
+	ComingDays []string                  `json:"coming_days,omitempty"`
 	Throughput StatsThroughput           `json:"throughput"`
 	Cost       StatsCost                 `json:"cost"`
 	Friction   StatsFriction             `json:"friction"`

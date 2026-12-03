@@ -69,7 +69,7 @@ func buildStats(in statsInput) wire.Stats {
 	win, project, led := in.Window, in.Project, in.Ledger
 	n := len(win.Days)
 	out := newStats(win)
-	out.Project, out.Days = project, win.Labels()
+	out.Project, out.Days, out.ComingDays = project, win.Labels(), win.ComingLabels()
 	b := statsBuilder{
 		win: win, tp: &out.Throughput,
 		design: make(costSeries, n), impl: make(costSeries, n),

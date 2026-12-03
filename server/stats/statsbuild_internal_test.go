@@ -6,7 +6,30 @@ import (
 	"time"
 
 	"github.com/elentok/gx/server/limits"
+	"github.com/elentok/gx/server/wire"
 )
+
+func TestBuildStats_TwoWeeksNamesTheComingDays(t *testing.T) {
+	t.Parallel()
+	// A Tuesday: ten data days, four coming ones.
+	win := limits.NewStatsWindow(wire.StatsRangeTwoWeeks, time.Date(2026, 12, 1, 12, 0, 0, 0, time.Local))
+
+	out := buildStats(statsInput{Window: win, IsDesign: func(string) bool { return false }})
+
+	if out.Range != 14 {
+		t.Errorf("range = %d, want 14", out.Range)
+	}
+	if len(out.Days) != 10 || out.Days[0] != "2026-11-22" || out.Days[9] != "2026-12-01" {
+		t.Errorf("days = %v, want 2026-11-22 to 2026-12-01", out.Days)
+	}
+	want := []string{"2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"}
+	if !slices.Equal(out.ComingDays, want) {
+		t.Errorf("coming_days = %v, want %v", out.ComingDays, want)
+	}
+	if n := len(out.Throughput.TicketsMerged); n != 10 {
+		t.Errorf("tickets_merged has %d entries, want 10", n)
+	}
+}
 
 func TestBuildStats_SeriesHaveOneEntryPerWindowDay(t *testing.T) {
 	t.Parallel()

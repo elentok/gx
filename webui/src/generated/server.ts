@@ -3835,6 +3835,7 @@ export interface FinishMoveResult {
  * into a union type named after the block.
  */
 export const StatsRangeWeek = 7;
+export const StatsRangeTwoWeeks = 14;
 export const StatsRangeMonth = 30;
 export const StatsRangeQuarter = 90;
 export const StatsDefaultRange = StatsRangeWeek;
@@ -3931,6 +3932,11 @@ export interface Stats {
   range: number /* int */;
   project?: string;
   days: string[];
+  /**
+   * ComingDays are the days of this week after today, in the format of Days.
+   * Only the two-week range has them, and no series covers them.
+   */
+  coming_days?: string[];
   throughput: StatsThroughput;
   cost: StatsCost;
   friction: StatsFriction;
