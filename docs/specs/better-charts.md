@@ -157,6 +157,7 @@ Chart colors are named color tokens in the theme. Stats series name a chart colo
 | amber | `#f2b845` |
 | orange | `#e07b39` |
 | red | `#ff7066` |
+| sand | `#c4a484` |
 
 | Card or series | Color |
 | --- | --- |
@@ -174,7 +175,7 @@ Chart colors are named color tokens in the theme. Stats series name a chart colo
 | Launch time: at or under target / over target | green / red |
 | Breaks / Break unlocks / Bedtime unlocks | green / amber / red |
 
-- Run events count six types today. Each has a fixed color, taken from blue, purple, pink, cyan, light gray and gray. The implementer picks which type gets which. The color depends on the type alone, never on which types are present in the range. A type the page does not know is gray.
+- Run events count six types today. Each has its own fixed color, taken from blue, purple, pink, cyan, light gray and sand. The implementer picks which type gets which. The color depends on the type alone, never on which types are present in the range. Gray is only for a type the page does not know, as it is for "other" and "Unknown" on other cards.
 - "Pause endings" lists and stacks its series in the order Web, gx, TUI, CLI, Unknown, with Web on the baseline.
 - "Launch time" colors each day by its own median against the payload's target. The popup swatch uses the day's color. Its legend reads "At or under target" and "Over target".
 
@@ -194,7 +195,7 @@ All changes go into the shared stat card and day and line charts, which only the
 - On range 14 only, a day where every series is zero shows a small "0" on the baseline. The line chart shows its point at zero instead.
 - A coming day has its baseline and day label only: no bar, no point, no mark, no "0" and no popup.
 - The hatched (striped) fill is removed, together with the unused "hatch" day style.
-- The lighter style for rebuilt and stamp-only cost days stays as it is.
+- Rebuilt and stamp-only cost days keep their lighter fill and get a 1px outline in the full series color, on each stacked segment. The outline meets 3:1 on the card, and the popup note still names the source.
 
 ### Week background and day labels
 
@@ -212,10 +213,12 @@ All changes go into the shared stat card and day and line charts, which only the
 
 ### Pin storage and API
 
-- The server stores one ordered list of pinned chart ids, for all projects, ranges and devices. It survives a restart. The implementer picks where it is kept and how it is exposed.
+- The server stores one ordered list of pinned chart ids, for all projects, ranges and devices. It survives a restart. The implementer picks where it is kept.
+- Pins have their own read route, separate from the stats payload, with a CLI verb that lists the pinned chart ids in pin order, one per line. It exits 0 and prints nothing when nothing is pinned. The pin write is web-only, behind the web login. The implementer picks the route and verb names.
+- The read route is added to the server parity map (`routeVerbs`).
 - Each chart card has a stable id that does not depend on its title or on the data. The implementer picks the ids. A stored id that matches no card is ignored.
 - A write names one chart and pins or unpins it. A client never sends the whole list, so two open devices cannot overwrite each other's pins. Pinning adds the chart at the end. Pinning a pinned chart and unpinning an unpinned one change nothing.
-- Whatever is exposed follows the repo's rules for server routes and the server API (ADR 0028), and for config keys if one is added. Under ADR 0028 a new route gets its CLI verb in the same change unless it is one of the web-only cases the ADR allows. A pin write that only the browser makes may be web-only. A separate pin read is not one of those cases, so it gets a verb.
+- Both routes follow the repo's rules for server routes and the server API (ADR 0028), and for config keys if one is added. Under ADR 0028 a new route gets its CLI verb in the same change unless it is one of the web-only cases the ADR allows. The browser-only pin write is one of those cases. The pin read is not.
 - Pins are not part of the ticket or epic schema, so no migration step is needed. This feature adds no pause kind.
 
 ### Pin controls and Pinned section
@@ -226,7 +229,8 @@ All changes go into the shared stat card and day and line charts, which only the
 - A section with no card left hides its heading. "Launch" keeps its heading while "Median per step" is there.
 - "Web performance" and "Median per step" have no pin button and never move.
 - The page treats pins as page data: it shows the spinner until it knows both stats and pins, so cards do not jump; it repaints from the cached copy after a reload; and a failed first load shows the existing "Could not load stats" with Retry.
-- The page reads pins again when the window gets focus and when the app returns to the foreground. The existing page-data fetch with the app's connection already refetches on return to the foreground (and on server events and reconnects), so pins use it and turn on its refetch on focus. No new visibility listener is added.
+- Only the pins fetch turns on refetch on focus. The stats fetch does not.
+- The page reads pins again when the window gets focus and when the app returns to the foreground. The existing page-data fetch with the app's connection already refetches on return to the foreground (and on server events and reconnects), so pins use it. No new visibility listener is added.
 - A click moves the chart at once. If the save fails, the chart goes back to its earlier state and the web shows an error message.
 
 ## Testing Decisions
@@ -237,7 +241,7 @@ Seams, highest first. All exist already.
 
 1. **Stats build with a fixed clock (Go).** The stats read model takes the current time as input. This is where the window, the coming days, the previous web performance window and limit burn are tested, for a Sunday, a midweek day and a Saturday. Reason: week logic depends on the weekday, so it needs a fixed clock, which a browser run cannot give. Prior art: the existing stats, grilling, web performance and limit burn tests.
 2. **Stats page with injected fetchers (vitest).** Number format, colors, legends, marks, labels, week background, pin movement, hidden headings and failed saves are tested by rendering the whole page with fixed payloads. Reason: it is the highest seam that needs no browser or server. Shared chart tests change only where chart behaviour changes (the hatch tests are replaced). Prior art: the Stats page, limit burn card and day chart tests.
-3. **Server pin routes (Go).** Order, repeat writes, restart persistence, and that two writes for different charts both stick. Reason: this is the contract between devices. Prior art: other server-state route tests.
+3. **Server pin routes and the pin list verb (Go).** Order, repeat writes, restart persistence, and that two writes for different charts both stick. Reason: this is the contract between devices. Prior art: other server-state route tests.
 4. **Real browser, by extending the existing Stats flow 184.** A pin round trip through the real server and a second page, and the column count and bar width, which need browser layout. No new Playwright flow. Reason: only a real browser and server show these.
 
 Test data that runs on the real clock (fixtures and Go flow tests) must give the same result on every weekday. Days 0 to 7 ago are always inside the "2 weeks" window and days 14 or more ago are always outside it; assert nothing about days 8 to 13 on the default range.
@@ -264,7 +268,7 @@ Web performance comparison (stories 12 to 14)
 - Scenario `web-performance`. Flow catalog: 184 (Web performance part).
 - On "2 weeks", each metric card with a change reads "vs previous 2 weeks"; on "30d" it reads "vs previous 30d". The trend chart's first and last labels are the window's first day (a Sunday) and today.
 - Scenario `limit-burn`: the weekly burn cards show the same "7-day average" line and forecast text on "2 weeks", "30d" and "90d".
-- The 14-day comparison window itself is covered by the Go tests with a fixed clock.
+- Scenario `web-performance`, with one metric whose samples exist only today and 21 days ago, with different values. On every weekday the previous window of range 14 holds the 21-day sample. `gx server stats --json` on range 14 gives the change between the two values, and the metric card shows the same change.
 
 CLI range (story 15)
 
@@ -292,13 +296,14 @@ Colors (stories 23 to 31)
 - Read the computed colors of bars, points and legend swatches. blue `#6cb4ff`: Tickets merged, Epics merged, Designs completed, Words read, Questions asked, Waiting for design, Claude weekly and 5-hour burn. purple `#b48cff`: Codex weekly and 5-hour burn.
 - Lines of code: Added blue, Removed purple `#b48cff`. Follow-ups: Created blue, Finished green `#55d996`. Forked tickets: Code review pink `#f0a6ca`, Verify cyan `#7ad8d0`, Other gray `#6b7584`.
 - Tokens and Spend: Queue blue, Design purple, Triage pink, One-off cyan, Other gray.
-- Pauses: the reasons in order blue, purple, pink, cyan, light gray `#c9d0da`; "other" gray. Run events: each type its own color from blue, purple, pink, cyan, light gray, gray.
+- Pauses: the reasons in order blue, purple, pink, cyan, light gray `#c9d0da`; "other" gray. Run events: each type its own color from blue, purple, pink, cyan, light gray, sand.
 - Pause endings: Web green, gx blue-green `#2f9488`, TUI amber `#f2b845`, CLI orange `#e07b39`, Unknown gray.
 - Launch time: green at or under the target, red `#ff7066` over it. Breaks green, Break unlocks amber, Bedtime unlocks red.
 - "Pause endings" legend order is Web, gx, TUI, CLI, Unknown.
 - "Launch time" has green days at or under the target and red days over it, and the two-item legend.
 - No green, amber or red bar appears on any card other than Follow-ups (green "Finished"), "Pause endings", "Launch time" and "Breaks and unlocks".
-- "Run events": a type keeps the same color on "2 weeks", "30d" and "90d".
+- "Run events": a type keeps the same color on "2 weeks", "30d" and "90d", and after a project filter change that changes which types are present.
+- No known run event type is gray; the sixth color is sand `#c4a484`.
 - Every card with two or more series has a legend.
 
 Chart look (stories 32 to 44)
@@ -313,6 +318,7 @@ Chart look (stories 32 to 44)
 - "30d": dates every 7 days and "Today"; "90d": dates every 30 days and "Today"; no labels overlap at 390px.
 - "Waiting for design" is a line, "Lines of code" goes up and down from a zero line.
 - Single-series cards have no legend.
+- "Tokens" and "Spend (est.)": a rebuilt or stamp-only day has a lighter fill with a 1px outline in the full series color; a live day has a full fill and no outline.
 - Hover (1160px) and tap (390px) open the day popup with the same rows, notes and date format as before.
 
 Pinning (stories 45 to 59)
@@ -323,13 +329,15 @@ Pinning (stories 45 to 59)
 - Pin "Tickets merged" then "Pause endings": both move to "Pinned" in that order, leave their sections, and show bright pins.
 - Change project and range: the pinned cards stay and follow the filter.
 - A second page shows the same pins after a load, and shows a later change after it gets focus.
-- Reload the page: the pins are still there. Survival across a server restart is covered by the Go pin tests.
+- Reload the page: the pins are still there.
+- The pin list verb exits 0 and prints the pinned ids in pin order; with no pins it exits 0 and prints nothing.
+- Restart the fixture server from the web (the restart control set so the server comes back up): the page and the pin list verb still show the same pins in the same order.
 - Unpin: the card returns to its old place. Pin "Breaks and unlocks": the "Mental health" heading hides. Pin "Launch time": the "Launch" heading and "Median per step" stay.
 - Make the pin write fail in the browser (playwright-cli request mocking), then click a pin: the card returns to its earlier state and an error message shows.
 
 New flows and scenarios to write (these become implementation tickets):
 
-- A fixture scenario `stats-page`, seeded relative to today, with data on every Stats card. It has: merged tickets, epics, designs, lines, follow-ups, forks and waiting maps; tokens and spend in several groups with a day total of $1,000 or more over the range; limit burn history for both harnesses, with one history starting a few days ago so that past no-data days exist; grilling counts above 1,000 words; pauses with several reasons and every pause ending source; every run event type; launches both under and over the target; Breaks and both unlock kinds; and at least one zero day. Data for the default range sits in days 0 to 7 ago.
+- A fixture scenario `stats-page`, seeded relative to today, with data on every Stats card. It has: merged tickets, epics, designs, lines, follow-ups, forks and waiting maps; tokens and spend in several groups with a day total of $1,000 or more over the range; limit burn history for both harnesses, with one history starting a few days ago so that past no-data days exist; grilling counts above 1,000 words; pauses with several reasons and every pause ending source; every run event type; launches both under and over the target; Breaks and both unlock kinds; at least one rebuilt or stamp-only cost day, and at least one zero day. It has two projects with different run event types, and it supports a real server restart from the web. Data for the default range sits in days 0 to 7 ago.
 - Flow 184 extended with the pin round trip, the second page and the layout checks.
 - Flow 206 and flow 184's CLI calls moved off range 7.
 
@@ -358,5 +366,4 @@ Differences from the mock that are intended: data, run event names, launch step 
 ## Further Notes
 
 - The chart types and the color and no-data rules follow the research ticket of the map: bars on a zero baseline, lines for levels, no dual axis, color never the only cue.
-- The lighter bars of rebuilt and stamp-only cost days are drawn at reduced opacity, so they sit below the 3:1 contrast that full bar colors meet. The design did not decide to change them. Their popup note names the source, so color is not the only cue.
 - "Pinned chart" is a glossary term. It is unrelated to a "pinned" Harness.
