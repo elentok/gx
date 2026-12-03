@@ -61,6 +61,8 @@ func ClaudeLoginScenario(shape string) (Scenario, bool) {
 		ClaudeLoginBlock: block,
 		// So that `auth-method missing` finds no claude.
 		HiddenCommand: "claude",
+		// For `gxfixture claude <pid> restart` and the web's "Restart server".
+		Restart: &RestartSpec{StartsUp: true},
 		Epics: []epic{
 			{project, "login-epic", two},
 			{project, "codex-epic", two},

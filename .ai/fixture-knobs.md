@@ -165,9 +165,12 @@ Each entry says what a shape seeds and where it is defined.
     `sign-in ok|hold-link|hold-code|bad-code|refused-code|fail|no-link` (how the next sign-in goes,
     default `ok`; an open one keeps its mode; `advance 60s` fails a `no-link` one and `advance 15m`
     expires an open one)
+  - Restart: `go run ./testutil/gxfixture claude <pid> restart` (`<pid>` is `GXF_PID`) restarts the
+    fixture's server as the web does, keeps the fake login, and returns once the new server answers;
+    `gx server restart` acts on your own server
   - Output: `Output.ClaudeLogin` names `calls_file`, a JSONL log of every fake `claude` and `security` call
-  - Defined in: `spec/claudelogin.go`, `fixturectl/claude.go`, `webflows/claudelogin_test.go`,
-    `webflows/claudeloginshapes_test.go`
+  - Defined in: `spec/claudelogin.go`, `fixturectl/claude.go`, `fixturectl/clauderestart.go`,
+    `loginflows/signin_test.go`, `webflows/claudelogin_test.go`, `webflows/claudeloginshapes_test.go`
 - `app-notices`
   - Seeds: one app notice at a time over project `demo` with one small epic
   - Shapes: `node-missing` (default: no `node` on the server's PATH), `skills-problem` (a recorded skill

@@ -114,6 +114,9 @@ Read this before you guess; each wrong guess costs a rebuild.
   a second after the code, `fail` fails with no link, `hold-link` and `no-link` stay starting, and
   `hold-code` stays checking. An open sign-in keeps its mode, so cancel it first. `advance 60s`
   fails a `no-link` sign-in and `advance 15m` expires an open one.
+  To restart the fixture's server, run `go run ./testutil/gxfixture claude <pid> restart` (`<pid>` is
+  `GXF_PID`). It returns once the new server answers, with the same fake login and control files.
+  Use it for every restart here: `gx server restart` acts on your own server.
 
 - **App notices.** The `app-notices` scenario raises one notice per shape: `--shape node-missing`
   (the default), `--shape skills-problem` and `--shape failed-migration` (project `gx`). To change

@@ -68,6 +68,7 @@ func usage() string {
        gxfixture add-ready-epic <scenario|pid> <project>
        gxfixture claude <scenario|pid> <action> [value]
          sign-in ok|hold-link|hold-code|bad-code|refused-code|fail|no-link
+       go run ./testutil/gxfixture claude <pid> restart  (restarts the fixture's server)
 flags:
 `)
 	for _, f := range flagDefs {

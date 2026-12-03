@@ -3,13 +3,17 @@ package loginflows
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/server/wire/claudelogin"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/claudefake"
@@ -67,7 +71,13 @@ func (f *signInFlow) start(t *testing.T, mode string) {
 	}
 }
 
-func (f *signInFlow) signInCalls(t *testing.T) (n int) {
+func (f *signInFlow) signInCalls(t *testing.T) int {
+	t.Helper()
+	return len(f.signInPIDs(t))
+}
+
+// signInPIDs is the process of each `auth login` so far, oldest first.
+func (f *signInFlow) signInPIDs(t *testing.T) (pids []int) {
 	t.Helper()
 	data, err := os.ReadFile(f.r.ClaudeLogin.CallsFile)
 	if err != nil {
@@ -79,10 +89,10 @@ func (f *signInFlow) signInCalls(t *testing.T) (n int) {
 			t.Fatalf("%s: %v", line, err)
 		}
 		if c.Program == "claude" && len(c.Args) >= 2 && slices.Equal(c.Args[len(c.Args)-2:], []string{"auth", "login"}) {
-			n++
+			pids = append(pids, c.PID)
 		}
 	}
-	return n
+	return pids
 }
 
 func (f *signInFlow) read(t *testing.T) claudelogin.ClaudeSignIn {
@@ -153,6 +163,37 @@ func TestClaudeLoginFixtureSignInModes(t *testing.T) {
 	}
 	if n := f.signInCalls(t); n != f.started {
 		t.Fatalf("auth login calls = %d, want one per sign-in (%d)", n, f.started)
+	}
+}
+
+func TestClaudeLoginFixtureSignInRestart(t *testing.T) {
+	t.Parallel()
+	f := startSignInFlow(t)
+
+	f.start(t, claudefake.SignInOK)
+	f.wait(t, claudelogin.ClaudeSignInStateLink)
+	old := f.signInPIDs(t)[0]
+	if err := syscall.Kill(old, 0); err != nil {
+		t.Fatalf("auth login %d before the restart: %v", old, err)
+	}
+
+	f.claude(t, "restart", "")
+
+	if !testutil.Poll(f.r.BudgetLeft(), 100*time.Millisecond, func() bool {
+		return errors.Is(syscall.Kill(old, 0), syscall.ESRCH)
+	}) {
+		t.Fatalf("auth login %d outlived the restart", old)
+	}
+	f.wantFailed(t, "gx restarted. Your login did not change.")
+	// The new server has the same fake state and control files.
+	f.start(t, claudefake.SignInFail)
+	f.wantFailed(t, claudefake.SignInFailure)
+
+	f.r.Stop(t)
+	ctx, cancel := context.WithTimeout(context.Background(), f.r.BudgetLeft())
+	defer cancel()
+	if h, err := apiclient.New(f.r.Socket).Handshake(ctx); err == nil {
+		t.Fatalf("server %d still answers after the fixture stopped", h.Pid)
 	}
 }
 

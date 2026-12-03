@@ -50,6 +50,7 @@ var claudeActions = map[string]claudeAction{
 	"turn":       {parse: parseTurn},
 	"die":        ticketAgent(killAgent),
 	"agent-fail": {parse: parseAgentFail},
+	"restart":    {parse: parseRestart},
 }
 
 func choice(values map[string]func(output.Output) error) claudeAction {

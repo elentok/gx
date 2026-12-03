@@ -116,7 +116,7 @@ func TestClaudeLogin_AdvanceAddsUpAndLoginEndsCountsFromTheClock(t *testing.T) {
 
 func TestClaudeLogin_RefusesABadCommand(t *testing.T) {
 	info := claudeFixture(t)
-	for _, c := range [][2]string{{"nope", "ok"}, {"login", "maybe"}, {"api", "hang"}, {"login-ends", "soon"}, {"advance", "5"}, {"keychain", ""}, {"sign-in", "maybe"}, {"sign-in", ""}} {
+	for _, c := range [][2]string{{"nope", "ok"}, {"login", "maybe"}, {"api", "hang"}, {"login-ends", "soon"}, {"advance", "5"}, {"keychain", ""}, {"sign-in", "maybe"}, {"sign-in", ""}, {"restart", "now"}} {
 		err := ApplyClaude(info, c[0], c[1])
 		if err == nil || !strings.Contains(err.Error(), ClaudeUsage) {
 			t.Errorf("%q: err = %v, want the usage line", c, err)
