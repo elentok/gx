@@ -259,6 +259,6 @@ test.describe("phone", () => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await expect
       .poll(() => designGrid(page))
-      .toEqual({ columns: [0, 1, 0, 1, 0], rows: [0, 0, 1, 1, 2], sideways: false })
+      .toEqual({ columns: [0, 1, 2, 0, 1], rows: [0, 0, 0, 1, 1], sideways: false })
   })
 })

@@ -1098,7 +1098,7 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     dev toggle round trip, and the Hard loads and Route changes tabs with their cards);
   - **57. Stats, Grilling and Design sections, phone and wide.**
     - (scenario `design-stats`: the Grilling cards stack on a phone; the five Design boxes show in one column on a
-      phone and two at 1440px, with no sideways scroll).
+      phone and three at 1440px, with no sideways scroll).
 - **`health.e2e.ts` 81. Tray popover (and 82. Tray offline).**
 - **`disk.e2e.ts`:** **76. Disk banner and Clean now (and 78. Clean now fails)**; **77. Disk hold.**
 - **`check-lock.e2e.ts`:**
