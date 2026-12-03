@@ -14,6 +14,9 @@ const (
 	limitPaceDays        = 7
 )
 
+// Claude can report the same reset time one second apart across reads.
+const limitResetToleranceSeconds = 1
+
 // limitBurnSeries is the burn of every local day seen in a limit's samples.
 type limitBurnSeries struct {
 	burn   map[string]float64
@@ -29,10 +32,11 @@ func limitDayKey(epoch int64) string {
 // newLimitBurnSeries walks samples (oldest first). A rise inside a window is
 // credited to the later sample's day. A fall adds no burn and lowers the
 // baseline: a reading gx takes itself is the real state, even when lower. A
-// reset time moving forward starts a window whose first sample counts in full.
-// One moving backward only moves the baseline, even to a higher percentage: it
-// adds no burn and marks no reset day. The very first sample adds nothing: its
-// percentage was used before gx saw it.
+// reset time moving forward beyond the tolerance starts a window whose first
+// sample counts in full. One moving backward beyond the tolerance only moves
+// the baseline, even to a higher percentage: it adds no burn and marks no
+// reset day. The first sample adds nothing: its percentage was used before gx
+// saw it.
 func newLimitBurnSeries(samples []wire.LimitSample) limitBurnSeries {
 	s := limitBurnSeries{burn: map[string]float64{}, resets: map[string]bool{}}
 	var prev wire.LimitSample
@@ -44,19 +48,16 @@ func newLimitBurnSeries(samples []wire.LimitSample) limitBurnSeries {
 			continue
 		}
 		day := limitDayKey(cur.ReceivedAt)
+		resetDelta := cur.ResetsAt - prev.ResetsAt
 		switch {
-		case cur.ResetsAt < prev.ResetsAt:
-			prev = cur
-		case cur.ResetsAt > prev.ResetsAt:
+		case resetDelta < -limitResetToleranceSeconds:
+		case resetDelta > limitResetToleranceSeconds:
 			s.burn[day] += cur.UsedPercentage
 			s.resets[day] = true
-			prev = cur
 		case cur.UsedPercentage > prev.UsedPercentage:
 			s.burn[day] += cur.UsedPercentage - prev.UsedPercentage
-			prev = cur
-		case cur.UsedPercentage < prev.UsedPercentage:
-			prev = cur
 		}
+		prev = cur
 	}
 	return s
 }

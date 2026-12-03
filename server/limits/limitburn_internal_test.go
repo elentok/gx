@@ -86,6 +86,15 @@ func TestLimitBurnDays(t *testing.T) {
 			resets: []string{"2026-10-06"},
 		},
 		{
+			name: "one-second reset timestamp changes stay inside the same window",
+			samples: []wire.LimitSample{
+				ls(90, r1, 2026, 10, 5, 8, 0), ls(92, r1.Add(-time.Second), 2026, 10, 5, 9, 0),
+				ls(92, r1, 2026, 10, 5, 10, 0), ls(95, r1.Add(-time.Second), 2026, 10, 5, 11, 0),
+				ls(100, r1, 2026, 10, 5, 12, 0),
+			},
+			want: map[string]float64{"2026-10-05": 10},
+		},
+		{
 			name: "an earlier reset time moves the baseline and adds no burn",
 			samples: []wire.LimitSample{
 				ls(10, r1, 2026, 10, 5, 8, 0), ls(50, r0, 2026, 10, 5, 9, 0),
