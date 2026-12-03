@@ -1,7 +1,6 @@
 package ticketspec
 
 import (
-	"bytes"
 	"fmt"
 	"io/fs"
 	"os"
@@ -287,7 +286,7 @@ func fileProblems(c Claim, env LintEnv) []claimProblem {
 		return []claimProblem{{c.Text + ": no such file", created(c.File)}}
 	}
 	if c.Kind == ClaimFileFunc && strings.HasSuffix(c.File, ".go") {
-		if !goDeclRe(c.Func).Match(data) {
+		if _, _, ok := FindGoDecl(data, c.Func); !ok {
 			return []claimProblem{{c.Text + ": no such function in " + c.File, created(c.Func)}}
 		}
 	}
@@ -319,28 +318,6 @@ func headingProblems(c Claim, env LintEnv) []claimProblem {
 		}
 	}
 	return []claimProblem{{c.Text + ": no such heading in " + file, created(c.Text)}}
-}
-
-// goDeclRe matches the top-level declaration of name, or for "Type.Method" the
-// method on a Type receiver: pointer, value or generic.
-func goDeclRe(name string) *regexp.Regexp {
-	if typ, method, ok := strings.Cut(name, "."); ok {
-		return regexp.MustCompile(`(?m)^func\s+\(\s*(?:\w+\s+)?\*?` + regexp.QuoteMeta(typ) +
-			`(?:\[[^\]]*\])?\s*\)\s*` + regexp.QuoteMeta(method) + `\b`)
-	}
-	return regexp.MustCompile(`(?m)^(func\s+(\([^)]*\)\s*)?|type\s+|var\s+|const\s+)` + regexp.QuoteMeta(name) + `\b`)
-}
-
-// FindGoDecl returns the 1-based position of name in the Go source data, under
-// the same rule the claim lint uses for a "file.go:Func" claim.
-func FindGoDecl(data []byte, name string) (line, col int, ok bool) {
-	loc := goDeclRe(name).FindIndex(data)
-	if loc == nil {
-		return 0, 0, false
-	}
-	start := loc[1] - len(name[strings.LastIndex(name, ".")+1:])
-	before := data[:start]
-	return bytes.Count(before, []byte("\n")) + 1, start - bytes.LastIndexByte(before, '\n'), true
 }
 
 // hasExactName reports whether the path's directory lists its base name with exactly that case.

@@ -165,6 +165,34 @@ func TestLintClaims_TypeMethodAndCommaRanges(t *testing.T) {
 	}
 }
 
+func TestLintClaimsGroupedDecls(t *testing.T) {
+	f := newLintFixture(t)
+	f.file("server/server.go", "package server\n\n"+
+		"const (\n\tFirst = iota\n\tImplicit\n)\n\n"+
+		"var (\n\tleft, Right = 1, 2\n)\n\n"+
+		"type (\n\tServer struct{ field int }\n\tDoer interface{ Do() }\n)\n\n"+
+		"// func Commented() {}\n"+
+		"func Free() {\n\tvar local = `\nconst Quoted = 1`\n\t_ = local\n}\n")
+	f.ticket("01", "implement", "", "## What to build\n\n"+
+		"`server/server.go:First`, `server/server.go:Implicit`, `server/server.go:Right`,\n"+
+		"`server/server.go:Server`, `server/server.go:Doer`.\n"+
+		"`server/server.go:local`, `server/server.go:field`, `server/server.go:Do`,\n"+
+		"`server/server.go:Commented`, `server/server.go:Quoted`.\n")
+	out, code := f.lint()
+	if code != 1 {
+		t.Errorf("exit = %d, want 1", code)
+	}
+	wantLines(t, out,
+		"miss: 01: server/server.go:local: no such function",
+		"miss: 01: server/server.go:field: no such function",
+		"miss: 01: server/server.go:Do: no such function",
+		"miss: 01: server/server.go:Commented: no such function",
+		"miss: 01: server/server.go:Quoted: no such function")
+	if n := strings.Count(out, "miss: "); n != 5 {
+		t.Errorf("%d misses, want 5:\n%s", n, out)
+	}
+}
+
 func TestLintClaims_BoldEntryFlowCatalog(t *testing.T) {
 	f := newLintFixture(t)
 	f.file("webui/e2e/CATALOG.md", "# Catalog\n\n"+
