@@ -10,7 +10,7 @@ export function SignInAccount({ email = "", plan = "" }: { email?: string; plan?
       bg="surface.raised"
       borderWidth="1px"
       borderColor="border"
-      borderRadius="12px"
+      borderRadius="box"
       data-mock-part="account"
     >
       {Object.entries(rows).map(([label, value]) => (
