@@ -44,7 +44,9 @@ threshold and `"10G"` for the clean threshold.
   held 40 GiB. gx skips a dir that a running process names or that has any file changed in the last
   hour. Every clean also removes the empty `gx-project-*.lock` files of the server's state dir
   (its `locks` dir, and the state dir itself, where older builds put them) that are older than 3 days
-  and that nothing holds. gx never removes a lock file when it releases the lock. gx cleans again
+  and that nothing holds. gx never removes a lock file when it releases the lock. Every clean also
+  removes the checkout builds in the state dir's `checkout-bin` that no gx is building or running,
+  since the next `gx check` rebuilds them. gx cleans again
   only after free space has climbed back above the higher of the warn threshold and the clean
   threshold plus 2G.
 - If the disk is still under the clean threshold after the cleanup, the hold stays. Running tickets

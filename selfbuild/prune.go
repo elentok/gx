@@ -51,14 +51,20 @@ func holdEntry(dir string) (release func(), err error) {
 	}
 }
 
-// prune removes the entries of binDir unused for unusedEntryAge, except the one
-// holding executable. It is best effort: what it cannot remove stays.
-func prune(binDir, executable string) {
+// RemoveIdle removes every checkout build of stateDir that no gx holds, however
+// recently it was used. It is for freeing disk space: the next call rebuilds.
+func RemoveIdle(stateDir, executable string) {
+	prune(filepath.Join(stateDir, "checkout-bin"), executable, 0)
+}
+
+// prune removes the entries of binDir unused for minIdle, except the one holding
+// executable. It is best effort: what it cannot remove stays.
+func prune(binDir, executable string, minIdle time.Duration) {
 	entries, err := os.ReadDir(binDir)
 	if err != nil {
 		return
 	}
-	cutoff := time.Now().Add(-unusedEntryAge)
+	cutoff := time.Now().Add(-minIdle)
 	for _, e := range entries {
 		dir := filepath.Join(binDir, e.Name())
 		if e.IsDir() && entryName.MatchString(e.Name()) && !sameBinary(executable, filepath.Join(dir, "gx")) {

@@ -76,7 +76,7 @@ func resolve(root, executable, binDir string, build Build) (binary string, relea
 		return "", func() {}, err
 	}
 	// Before the build, which may need the space.
-	prune(binDir, executable)
+	prune(binDir, executable, unusedEntryAge)
 	if err := build(root, binary); err != nil {
 		return "", release, err
 	}

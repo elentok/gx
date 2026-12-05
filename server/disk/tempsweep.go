@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/projectlock"
+	"github.com/elentok/gx/selfbuild"
 )
 
 // tempSweepName matches the temp dirs gx's own tests and `go` leave behind when
@@ -101,6 +102,9 @@ func processCommands(env []string) string {
 // sweepLeftovers removes what killed or finished runs leave behind.
 func (s *Disk) sweepLeftovers() {
 	s.sweepTemp()
+	// An unknown executable only means no entry is skipped for being it.
+	executable, _ := os.Executable()
+	selfbuild.RemoveIdle(s.cfg.StateDir, executable)
 	removed, err := projectlock.Sweep(s.cfg.StateDir, time.Now())
 	if err != nil {
 		s.log.Warn("disk clean could not sweep lock files", "err", err)

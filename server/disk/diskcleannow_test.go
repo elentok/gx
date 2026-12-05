@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -168,6 +169,35 @@ func TestDiskCleanNow_RemovesOldLockFiles(t *testing.T) {
 				t.Errorf("old lock file is still there: %v", err)
 			}
 		})
+	}
+}
+
+func TestDiskCleanNow_RemovesCheckoutBuildsNobodyHolds(t *testing.T) {
+	t.Parallel()
+	r := startCleanRig(t, map[string]string{"proj": noCmd}, 0, 10*gb)
+	r.known(t)
+	bins := filepath.Join(r.h.StateDir, "checkout-bin")
+	idle := filepath.Join(bins, "0123456789abcdef")
+	held := filepath.Join(bins, "fedcba9876543210")
+	for _, dir := range []string{idle, held} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f, err := os.Open(held)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { f.Close() })
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_SH); err != nil {
+		t.Fatal(err)
+	}
+	r.cleanNow(t)
+	if _, err := os.Stat(idle); !os.IsNotExist(err) {
+		t.Errorf("idle build is still there: %v", err)
+	}
+	if _, err := os.Stat(held); err != nil {
+		t.Errorf("held build is gone: %v", err)
 	}
 }
 
