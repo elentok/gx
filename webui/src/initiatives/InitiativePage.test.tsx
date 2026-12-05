@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from "@testing-library/react"
+import { fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, expect, test, vi } from "vitest"
 import { App } from "../App"
 import type { InitiativeMilestone, InitiativePage } from "../generated/server"
@@ -108,7 +108,11 @@ const page: InitiativePage = {
   unparsed: [],
 }
 
-function renderPage(answer: (url: string) => Response, address = "gx:payments-rewrite") {
+function renderPage(
+  answer: (url: string) => Response,
+  address = "gx:payments-rewrite",
+  openStream: () => Promise<AsyncIterable<string>> = () => new Promise(() => {}),
+) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => answer(String(url))),
@@ -119,7 +123,7 @@ function renderPage(answer: (url: string) => Response, address = "gx:payments-re
       deps={{
         cache: { load: () => snapshot, save: () => {} },
         fetchSnapshot: async () => snapshot,
-        openStream: () => new Promise(() => {}),
+        openStream,
       }}
     />,
   )
@@ -376,6 +380,107 @@ test("the page has no button", async () => {
   for (const name of ["Destination", "Assumptions", "Deferred", "Gate notes"]) {
     expect(within(screen.getByRole("region", { name })).queryAllByRole("button")).toEqual([])
   }
+})
+
+const unshaped: InitiativePage = { ...page, unshaped: true }
+const NOT_STARTED = "The session did not start: no trunk checkout"
+const startButton = () => screen.queryByRole("button", { name: "Start session" })
+const openLink = () => screen.queryByRole("link", { name: "Open session" })
+const startPosts = () =>
+  vi.mocked(fetch).mock.calls.filter(([url]) => String(url) === "/v1/initiatives/start-session")
+
+test("an unshaped Initiative with no session offers Start session", async () => {
+  renderPage(ok(unshaped))
+
+  expect(await screen.findByText("Not shaped yet.")).toBeTruthy()
+  expect(startButton()).toBeTruthy()
+  expect(openLink()).toBeNull()
+})
+
+test("an unshaped Initiative with a running session links to it and has no button", async () => {
+  renderPage(ok({ ...unshaped, session_id: "s-7" }))
+
+  const link = await screen.findByRole("link", { name: "Open session" })
+  expect(link.getAttribute("href")).toBe("#/agents/s-7")
+  expect(startButton()).toBeNull()
+})
+
+test("a shaped Initiative shows no shaping controls, even with a session and a start error", async () => {
+  renderPage(ok({ ...page, session_id: "s-7", start_error: "no trunk checkout" }))
+
+  await screen.findByRole("region", { name: "Milestones" })
+  expect(screen.queryByText("Not shaped yet.")).toBeNull()
+  expect(startButton()).toBeNull()
+  expect(openLink()).toBeNull()
+  expect(screen.queryByText(NOT_STARTED)).toBeNull()
+})
+
+test("a start error shows above Start session", async () => {
+  renderPage(ok({ ...unshaped, start_error: "no trunk checkout" }))
+
+  const error = await screen.findByText(NOT_STARTED)
+  const button = screen.getByRole("button", { name: "Start session" })
+  expect(error.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
+test("a press posts once and goes to the new session", async () => {
+  renderPage((url) =>
+    url === "/v1/initiatives/start-session"
+      ? new Response(JSON.stringify({ session: { id: "s-9" } }))
+      : new Response(JSON.stringify(unshaped)),
+  )
+
+  fireEvent.click(await screen.findByRole("button", { name: "Start session" }))
+
+  await waitFor(() => expect(window.location.hash).toBe("#/agents/s-9"))
+  expect(startPosts()).toHaveLength(1)
+  expect(JSON.parse(String(startPosts()[0][1]?.body))).toEqual({ address: "gx:payments-rewrite" })
+})
+
+test("a refused press keeps the page and reads the start error again", async () => {
+  let failed = false
+  renderPage((url) => {
+    if (url !== "/v1/initiatives/start-session") {
+      const start_error = failed ? "no trunk checkout" : ""
+      return new Response(JSON.stringify({ ...unshaped, start_error }))
+    }
+    failed = true
+    return new Response(JSON.stringify({ refused: true, message: "no trunk checkout" }))
+  })
+
+  fireEvent.click(await screen.findByRole("button", { name: "Start session" }))
+
+  expect(await screen.findByText(NOT_STARTED)).toBeTruthy()
+  expect(window.location.hash).toBe("#/initiatives/gx:payments-rewrite")
+  expect(startButton()).toBeTruthy()
+})
+
+test("a server event swaps Start session for Open session without a remount", async () => {
+  let sessionId = ""
+  let send = () => {}
+  const event = new Promise<void>((resolve) => (send = resolve))
+  renderPage(
+    (url) =>
+      url.startsWith("/v1/initiatives/detail")
+        ? new Response(JSON.stringify({ ...unshaped, session_id: sessionId }))
+        : new Response("", { status: 404 }),
+    "gx:payments-rewrite",
+    async () =>
+      (async function* () {
+        await event
+        yield "event: session-changed\ndata: {}\n\n"
+        await new Promise(() => {})
+      })(),
+  )
+
+  await screen.findByRole("button", { name: "Start session" })
+  const heading = screen.getByRole("heading", { name: "payments-rewrite" })
+  sessionId = "s-7"
+  send()
+
+  expect(await screen.findByRole("link", { name: "Open session" })).toBeTruthy()
+  expect(startButton()).toBeNull()
+  expect(screen.getByRole("heading", { name: "payments-rewrite" })).toBe(heading)
 })
 
 test("an unknown address shows the not-found state", async () => {

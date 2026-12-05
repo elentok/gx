@@ -1,14 +1,15 @@
-import { Box, Link, Text } from "@chakra-ui/react"
+import { Box, Link, Spinner, Text } from "@chakra-ui/react"
 import type { ReactNode } from "react"
-import { useParams } from "react-router"
+import { useNavigate, useParams } from "react-router"
 import { useConnectionContext } from "../connection"
+import { Failure } from "../design/SessionControls"
 import type {
   InitiativeGateNote,
   InitiativeMilestone,
   InitiativePage as InitiativeData,
   InitiativeUnparsed,
 } from "../generated/server"
-import { archiveHref, designHref, epicHref } from "../hrefs"
+import { agentHref, agentPath, archiveHref, designHref, epicHref } from "../hrefs"
 import { DetailPage } from "../page/DetailPage"
 import { PageHeader } from "../page/PageHeader"
 import { PageIcon } from "../page/PageIcon"
@@ -20,8 +21,14 @@ import { FullScreenLoader } from "../ui/loader/FullScreenLoader"
 import type { Tone } from "../ui/tone"
 import { useFetched } from "../useFetched"
 import { useFetchedReady } from "../useReady"
+import { useWrite } from "../useWrite"
 import { withKeys } from "../uniqueKeys"
-import { fetchInitiative, INITIATIVE_STATE, type FetchInitiative } from "./initiatives"
+import {
+  fetchInitiative,
+  INITIATIVE_STATE,
+  postStartSession,
+  type FetchInitiative,
+} from "./initiatives"
 
 const MILESTONE_TONE: Record<string, Tone> = {
   sketch: "muted",
@@ -262,7 +269,37 @@ function GateNoteBlock({ g }: { g: InitiativeGateNote }) {
   )
 }
 
-function InitiativeBody({ data }: { data: InitiativeData }) {
+/** The controls of an unshaped Initiative: start its shaping session, or open the running one. */
+function Shaping({ data, refetch }: { data: InitiativeData; refetch: () => void }) {
+  const navigate = useNavigate()
+  const { run, pending } = useWrite()
+  if (!data.unshaped) return null
+  const start = async () => {
+    await run(() => postStartSession({ address: data.address }), {
+      onDone: (res) => res.session && navigate(agentPath(res.session.id)),
+    })
+    // Also after a refusal: the page data holds the start error.
+    refetch()
+  }
+  return (
+    <Box mt="6" display="flex" flexDirection="column" alignItems="flex-start" gap="2">
+      <Text color="text.muted">Not shaped yet.</Text>
+      <Failure>{data.start_error ? `The session did not start: ${data.start_error}` : ""}</Failure>
+      {data.session_id ? (
+        <Link href={agentHref(data.session_id)} color="tone.running.fg">
+          Open session
+        </Link>
+      ) : (
+        <Button tone="running" disabled={pending} onClick={start}>
+          {pending && <Spinner size="sm" />}
+          Start session
+        </Button>
+      )}
+    </Box>
+  )
+}
+
+function InitiativeBody({ data, refetch }: { data: InitiativeData; refetch: () => void }) {
   const state = INITIATIVE_STATE[data.state] ?? { label: data.state, tone: "muted" as Tone }
   const unparsed = (section: string) => data.unparsed.filter((u) => u.section === section)
   const paragraphs = data.destination.split(/\n\s*\n/).filter((p) => p.trim())
@@ -278,6 +315,7 @@ function InitiativeBody({ data }: { data: InitiativeData }) {
         }
         subtitle={`${data.project} · initiative`}
       />
+      <Shaping data={data} refetch={refetch} />
       <Section title="Destination">
         <SectionBody empty="No Destination written yet." count={paragraphs.length} unparsed={[]}>
           {withKeys(paragraphs, (p) => p).map(({ key, item }) => (
@@ -393,7 +431,7 @@ export function InitiativePage({
           <EmptyState title="Initiative not found">{address} does not exist.</EmptyState>
         </>
       ) : (
-        <InitiativeBody data={data.detail} />
+        <InitiativeBody data={data.detail} refetch={retry} />
       )}
     </DetailPage>
   )
