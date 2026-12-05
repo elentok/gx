@@ -14,6 +14,7 @@ import (
 	"github.com/elentok/gx/git/history"
 	"github.com/elentok/gx/ralphloop/merge"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/promotecopy"
 	"github.com/elentok/gx/tickets/ticketgit"
 )
 
@@ -21,7 +22,8 @@ import (
 const maxSuffix = 99
 
 // Taken says why name can't be a new epic of the project at projectDir, or ""
-// when it is free. A name is taken when its epic directory exists, when an
+// when it is free. A name is taken when an unfinished promote holds it
+// (promotecopy.Held), when its epic directory exists, when an
 // archived epic has it, when the project's repo has a branch of that name, or
 // when trunk has a commit whose Ralph-Loop-Ticket trailer names it. The last
 // three outlive a merged epic's directory: reusing the name would give new
@@ -33,11 +35,30 @@ func Taken(projectDir, project, name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return takenIn(projectDir, project, name, archived)
+	return takenIn(projectDir, project, name, archived, Except{})
+}
+
+// Except names what TakenExcept leaves out of the check.
+type Except struct {
+	// Copy is the saved copy whose names count as free.
+	Copy string
+}
+
+// TakenExcept is Taken for a promote, which holds its own names.
+func TakenExcept(projectDir, project, name string, except Except) (string, error) {
+	archived, err := tickets.ArchivedEpicNames(projectDir)
+	if err != nil {
+		return "", err
+	}
+	return takenIn(projectDir, project, name, archived, except)
 }
 
 // takenIn is Taken with the archived epic names already read.
-func takenIn(projectDir, project, name string, archived map[string]bool) (string, error) {
+func takenIn(projectDir, project, name string, archived map[string]bool, except Except) (string, error) {
+	// First: a half-done promote may have made the epic, and the copy is the news.
+	if why, err := promotecopy.Held(projectDir, name, except.Copy); err != nil || why != "" {
+		return why, err
+	}
 	if _, err := os.Stat(filepath.Join(projectDir, name)); err == nil {
 		return fmt.Sprintf("epic %q already exists", name), nil
 	} else if !errors.Is(err, os.ErrNotExist) {
@@ -95,7 +116,7 @@ func Next(projectDir, project, base string) (string, error) {
 		if n > 1 {
 			name = base + "-" + strconv.Itoa(n)
 		}
-		why, err := takenIn(projectDir, project, name, archived)
+		why, err := takenIn(projectDir, project, name, archived, Except{})
 		if err != nil {
 			return "", err
 		}

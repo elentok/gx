@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/promotecopy"
 	"github.com/elentok/gx/tickets/tickettest"
 )
 
@@ -124,5 +125,32 @@ func TestParseStartDesignNotes(t *testing.T) {
 	}
 	if _, _, ok := ParseStartDesignNotes("# m\n\n## Notes\n\nnothing\n"); ok {
 		t.Error("notes without a backlog line parsed")
+	}
+}
+
+func TestStartDesign_HeldNameCreatesNothing(t *testing.T) {
+	o := startDesignFixture(t, "open")
+	if err := promotecopy.Save(o.ProjectDir, promotecopy.Copy{Name: o.Map}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := StartDesign(o); err == nil || !strings.Contains(err.Error(), "is unfinished") {
+		t.Fatalf("err = %v, want held", err)
+	}
+	if _, err := os.Stat(filepath.Join(o.ProjectDir, o.Map)); !os.IsNotExist(err) {
+		t.Errorf("map was created: %v", err)
+	}
+	if b := tickets.LoadEpic(o.ProjectDir, "backlog"); len(b.Tickets) != 1 {
+		t.Errorf("backlog tickets = %d, want 1", len(b.Tickets))
+	}
+}
+
+func TestEnsureBacklog_SkipsAHeldName(t *testing.T) {
+	project := t.TempDir()
+	if err := promotecopy.Save(project, promotecopy.Copy{Name: "backlog"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	got, err := BacklogChoices(project)
+	if err != nil || len(got) != 1 || got[0] != "backlog-2" {
+		t.Errorf("choices = %v, %v, want backlog-2", got, err)
 	}
 }

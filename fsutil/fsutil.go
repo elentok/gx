@@ -16,6 +16,28 @@ func StillAt(f *os.File, path string) bool {
 	return heldErr == nil && namedErr == nil && os.SameFile(held, named)
 }
 
+// CopyFiles copies the files srcs into the folder dest under their own names.
+// No srcs creates nothing. On an error the earlier copies stay, so a caller
+// that wants all or nothing removes the folder that holds dest.
+func CopyFiles(srcs []string, dest string) error {
+	if len(srcs) == 0 {
+		return nil
+	}
+	if err := os.MkdirAll(dest, 0o755); err != nil {
+		return err
+	}
+	for _, src := range srcs {
+		b, err := os.ReadFile(src)
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(dest, filepath.Base(src)), b, 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // WriteFileAtomic replaces path's content via a same-directory temp file plus
 // rename, so a concurrent reader always sees either the old or the new content
 // in full, never a torn/truncated write from an in-place os.WriteFile.

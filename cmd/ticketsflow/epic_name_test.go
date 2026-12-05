@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/epicwrite"
+	"github.com/elentok/gx/tickets/promotecopy"
 )
 
 // mergeOldEpicTicket commits an earlier epic's ticket onto the repo's trunk,
@@ -95,5 +96,25 @@ func TestExecute_TicketsEpicNextName(t *testing.T) {
 		if err != nil || out != tc.want {
 			t.Errorf("next-name %s = (%q, %v), want %q", tc.arg, out, err, tc.want)
 		}
+	}
+}
+
+func TestRunTicketsEpicAdd_RefusesANameHeldByAnUnfinishedPromote(t *testing.T) {
+	cwd, project := setupEpicAddProject(t)
+	if err := promotecopy.Save(project, promotecopy.Copy{Name: "held"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"held", "held-design"} {
+		err := runTicketsEpicAdd(config.DirsFrom(envFor(t)), cwd, "mine:"+name, "loop", "open", "", &bytes.Buffer{})
+		if err == nil || !strings.Contains(err.Error(), `promote of "held" is unfinished`) {
+			t.Errorf("%s: err = %v, want held", name, err)
+		}
+		if _, statErr := os.Stat(filepath.Join(project, name)); statErr == nil {
+			t.Errorf("%s: refusal wrote an epic directory", name)
+		}
+	}
+	out, err := runIn(t, cwd, "tickets", "epic", "next-name", "mine:held")
+	if err != nil || !strings.Contains(out, "held-2") {
+		t.Errorf("next-name = %q, %v, want held-2", out, err)
 	}
 }

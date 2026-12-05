@@ -259,6 +259,7 @@ import the root.
   - `tickets/mockcheck`: missing mock files named by a ticket's "## Mock check" (`Misses`)
   - `tickets/ticketlog`: pause log (`LogEvent`, `AppendLog`, `ReadLog`)
     and pause-round readers (question, rounds, answered, start-over, pause detail)
+  - `tickets/promotecopy`: saved copy of an unfinished promote and the names it holds (leaf: `fsutil` only)
   - `tickets/oneoff`: one-off and slug helpers
     (`Slug`, `IsOneOffEpic`, `IsOneOffTicket`, `IsOneOffsEpicName`, `EpicAddress`, `OneOffFile`; imports `tickets`)
   - `tickets/ticketmove`: ticket move, id allocation, ref rewriting

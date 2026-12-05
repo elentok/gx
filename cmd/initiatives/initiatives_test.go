@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/cmd/cmdtest"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/promotecopy"
 	"github.com/elentok/gx/tickets/schema"
 )
 
@@ -159,5 +160,23 @@ func TestNew_BareSlugUsesTheCwdProject(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(project, "bare-init", "ticket.md")); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestNew_RefusesANameHeldByAnUnfinishedPromote(t *testing.T) {
+	repo, project := setup(t)
+	if err := promotecopy.Save(project, promotecopy.Copy{Name: "held"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	before := epicDirs(t, project)
+	for _, slug := range []string{"held", "held-design"} {
+		_, err := run(t, repo, "new", "mine:"+slug, "idea")
+		if err == nil || !strings.Contains(err.Error(), `promote of "held" is unfinished`) ||
+			!strings.Contains(err.Error(), promotecopy.Dir(project, "held")) {
+			t.Errorf("%s: err = %v, want held", slug, err)
+		}
+	}
+	if got := epicDirs(t, project); strings.Join(got, ",") != strings.Join(before, ",") {
+		t.Errorf("epics changed to %v", got)
 	}
 }

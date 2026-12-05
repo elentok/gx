@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/elentok/gx/fsutil"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/epicwrite"
 	"github.com/elentok/gx/tickets/schema"
@@ -38,7 +39,7 @@ func addInitiativeImages(projectDir, epicPath string) error {
 		return nil
 	}
 	dest := filepath.Join(epicPath, "images")
-	if err := epicwrite.CopyImages(srcs, dest); err != nil {
+	if err := fsutil.CopyFiles(srcs, dest); err != nil {
 		return err
 	}
 	list := epicwrite.ImagesList(srcs, dest)

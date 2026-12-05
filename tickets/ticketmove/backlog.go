@@ -11,6 +11,7 @@ import (
 
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/epicwrite"
+	"github.com/elentok/gx/tickets/promotecopy"
 	"github.com/elentok/gx/tickets/schema"
 )
 
@@ -68,7 +69,7 @@ func BacklogChoices(projectDir string) ([]string, error) {
 }
 
 // freeBacklogName is the first of backlog, backlog-2 and so on that no epic,
-// live or archived, has.
+// live or archived, has and no unfinished promote holds.
 func freeBacklogName(projectDir string) (string, error) {
 	archived, err := tickets.ArchivedEpicNames(projectDir)
 	if err != nil {
@@ -77,11 +78,17 @@ func freeBacklogName(projectDir string) (string, error) {
 	name := tickets.KindBacklog
 	for n := 2; ; n++ {
 		_, err := os.Stat(filepath.Join(projectDir, name))
-		if errors.Is(err, fs.ErrNotExist) && !archived[name] {
-			return name, nil
-		}
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return "", err
+		}
+		if err != nil && !archived[name] {
+			why, err := promotecopy.Held(projectDir, name, "")
+			if err != nil {
+				return "", err
+			}
+			if why == "" {
+				return name, nil
+			}
 		}
 		name = fmt.Sprintf("%s-%d", tickets.KindBacklog, n)
 	}

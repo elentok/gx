@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/elentok/gx/fsutil"
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/git/history"
 	"github.com/elentok/gx/harness"
@@ -24,6 +25,7 @@ import (
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/epicwrite"
 	"github.com/elentok/gx/tickets/oneoff"
+	"github.com/elentok/gx/tickets/promotecopy"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketgit"
 )
@@ -546,6 +548,11 @@ func (s *Designs) openNewDesign(req wire.DesignOpenRequest) (wire.SessionResult,
 	if _, err := os.Stat(filepath.Join(dir, slug)); err == nil {
 		return sessions.Refusal(wire.ReasonDesignEpicExists, fmt.Sprintf("%s already has an epic %s", req.Project, slug)), nil
 	}
+	if why, err := promotecopy.Held(dir, slug, ""); err != nil {
+		return wire.SessionResult{}, err
+	} else if why != "" {
+		return sessions.Refusal(wire.ReasonDesignEpicExists, why), nil
+	}
 	if msg := designClash(dir, req.Project, slug); msg != "" {
 		return sessions.Refusal(wire.ReasonDesignBranchClash, msg), nil
 	}
@@ -672,7 +679,7 @@ func createMap(conversationsDir, dir, slug, idea string, images []string) error 
 	if err != nil {
 		return err
 	}
-	if err := epicwrite.CopyImages(images, imagesDir); err != nil {
+	if err := fsutil.CopyFiles(images, imagesDir); err != nil {
 		_ = os.RemoveAll(epicPath)
 		return err
 	}

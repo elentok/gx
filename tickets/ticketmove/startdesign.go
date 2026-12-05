@@ -1,12 +1,14 @@
 package ticketmove
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
 
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/epicwrite"
+	"github.com/elentok/gx/tickets/promotecopy"
 	"github.com/elentok/gx/tickets/schema"
 )
 
@@ -123,6 +125,11 @@ func StartDesign(o StartDesignOpts) (string, error) {
 	}
 
 	if existing == nil {
+		if why, err := promotecopy.Held(o.ProjectDir, o.Map, ""); err != nil {
+			return "", err
+		} else if why != "" {
+			return "", errors.New(why)
+		}
 		body := fmt.Sprintf("# %s\n\n## Destination\n\nA provisional Destination for the %q theme of the %q backlog. The Design confirms or replaces it.\n\n## Notes\n\n%s",
 			o.Title, o.Title, o.Backlog, StartDesignNotes(o.Project, o.Backlog, ids))
 		if _, err := epicwrite.CreateEpic(o.ConversationsDir, o.ProjectDir, o.Map,
