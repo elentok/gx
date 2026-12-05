@@ -114,6 +114,8 @@ function DesignBody({
   // The card speaks for this page only while its active (first) address is this Design.
   const card = epics.find((e) => e.addresses?.[0] === address)
   const live = liveSessions(address, sessions)
+  // The Design is half removed, so a session started on it would only be lost.
+  const unfinished = !!snapshot?.unfinished_promotes?.some((p) => p.address === address)
   useForgetFailedStart(live.length > 0 && !!(startFailure || startRefused))
   const planning = !!detail && awaitsPlan(detail) && live.length > 0 && !card?.countdown_ends_at
   const model = detail ? designModel(detail, planning) : undefined
@@ -151,6 +153,7 @@ function DesignBody({
       startFailure={startFailure}
       startRefused={startRefused}
       resumable={!live.length && !!current && model?.current?.step === "create-tickets"}
+      noSessionStart={unfinished}
       working={(session) => {
         // The busy row follows what the agent reported; Progress and Continue keep following the map.
         const running =
@@ -192,6 +195,7 @@ function DesignBody({
           card={card}
           deletable={detail?.deletable}
           writers={deps}
+          hide={unfinished ? ["new-session"] : []}
           {...ctx}
         />
       )}

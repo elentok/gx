@@ -67,6 +67,8 @@ export interface SteppedPageProps {
   startRefused?: CodexRefusal
   /** The shown session is over but the flow can go on: the header offers Continue. */
   resumable?: boolean
+  /** Drops every control that starts or resumes a session, except the ⋯ menu's, which `designMenu` owns. */
+  noSessionStart?: boolean
   /** What the busy row names: the step the agent reported and, for a ticket step, its title. */
   working: (session?: SessionInfo) => { step?: string; title?: string }
   // Optional parts, each rendered only when given.
@@ -150,6 +152,7 @@ export function SteppedPage({
   startFailure,
   startRefused,
   resumable,
+  noSessionStart,
   working,
   subtitleSuffix,
   chatTop,
@@ -185,7 +188,7 @@ export function SteppedPage({
   // Switching shows an older live session; once it is gone the newest drives the page again.
   const session = live.find((s) => s.id === selected) ?? current
   // Off a wide screen the Start button and failure text would push the ⋯ onto a second row, so they sit in the meta bar.
-  const strip = (
+  const strip = !noSessionStart && (
     <SessionStrip
       address={address}
       session={session}
@@ -279,6 +282,7 @@ export function SteppedPage({
               address,
               open: actions.open,
               newSession: actions.newSession,
+              restore: !noSessionStart,
               resume: actions.resume,
               fetchScreen: actions.fetchScreen,
             }}

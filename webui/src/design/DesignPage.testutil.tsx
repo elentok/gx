@@ -139,12 +139,13 @@ export function render(
       <RouterProvider router={router} />
     </ConnectionContext.Provider>,
   )
-  const setSessions = (next: SessionInfo[]) => {
-    state = { ...state, snapshot: { sessions: next } } as unknown as ConnectionState
+  const setSnapshot = (snapshot: Partial<NonNullable<ConnectionState["snapshot"]>>) => {
+    state = { ...state, snapshot } as unknown as ConnectionState
     act(() => {
       for (const fn of listeners) fn()
     })
   }
+  const setSessions = (next: SessionInfo[]) => setSnapshot({ sessions: next })
   const emit: Parameters<Connection["onEvent"]>[0] = (...event) =>
     act(() => {
       for (const fn of events) fn(...event)
@@ -155,7 +156,7 @@ export function render(
       for (const fn of listeners) fn()
     })
   }
-  return Object.assign(router, { setSessions, emit, tick })
+  return Object.assign(router, { setSessions, setSnapshot, emit, tick })
 }
 
 export const progress = async () => within(await screen.findByRole("region", { name: "Progress" }))

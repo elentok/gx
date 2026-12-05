@@ -29,6 +29,7 @@ import { MascotToggle } from "./MascotToggle"
 import { NavButtons } from "./NavButtons"
 import { NewItemHost } from "./NewItemHost"
 import { NodeMissingStrip } from "./NodeMissingStrip"
+import { PromoteFailedStrips } from "./PromoteFailedStrips"
 import { SkillsProblemStrip } from "./SkillsProblemStrip"
 import { ConfirmHost } from "./ConfirmHost"
 import { ModelPickerHost } from "./ModelPickerHost"
@@ -120,6 +121,7 @@ function Strips() {
       <FailedMigrationStrip />
       <NodeMissingStrip />
       <SkillsProblemStrip />
+      <PromoteFailedStrips />
       {buildChanged && <NewVersionStrip />}
     </Box>
   )

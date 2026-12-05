@@ -64,6 +64,8 @@ export interface FailureActions {
   open?: OpenFlow
   /** Off drops only New session: the Agents page has no flow address, and a Done Triage starts no session. */
   newSession?: boolean
+  /** Off drops Restore and New session. */
+  restore?: boolean
   resume?: ResumeSession
   fetchScreen?: FetchScreen
 }
@@ -100,8 +102,6 @@ function FailureRow({
 }: {
   failure: SessionFailure
   session: SessionInfo
-  /** Off drops Restore and New session. */
-  restore?: boolean
   /** The id of the last chat message the page saw, for Retry's stale guard. */
   lastMessage?: string
   post?: PostPrompt
