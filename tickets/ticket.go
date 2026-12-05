@@ -97,10 +97,8 @@ type Ticket struct {
 	// Manual mirrors schema.Ticket.Manual.
 	Manual bool
 
-	// NoRecover mirrors schema.Ticket.NoRecover.
-	NoRecover bool
-
-	// SkipJudgePace mirrors schema.Ticket.SkipJudgePace.
+	// NoRecover and SkipJudgePace mirror schema.Ticket's fields of those names.
+	NoRecover     bool
 	SkipJudgePace bool
 
 	// Unique mirrors schema.Ticket.Unique. A Schedule's run starts it with

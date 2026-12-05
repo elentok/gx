@@ -199,8 +199,7 @@ func loadTicketFile(ticketPath string, number int, identifier, title string, isM
 	ticket.DoneAt = parsed.DoneAt
 	ticket.Notify = parsed.Notify
 	ticket.Manual = parsed.Manual
-	ticket.NoRecover = parsed.NoRecover
-	ticket.SkipJudgePace = parsed.SkipJudgePace
+	ticket.NoRecover, ticket.SkipJudgePace = parsed.NoRecover, parsed.SkipJudgePace
 	ticket.Unique, ticket.ScheduledFor = parsed.Unique, parsed.ScheduledFor
 	ticket.Agent = parsed.Agent
 	ticket.ModelRan = parsed.ModelRan
