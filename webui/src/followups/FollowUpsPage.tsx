@@ -40,6 +40,7 @@ import {
   headerLine,
   itemAddress,
   metaLine,
+  paceWait,
   secondLine,
   type FetchFollowUps,
   type Item,
@@ -293,7 +294,7 @@ function ReopenFollowUp({ result, ctx }: { result: FollowUpResult; ctx: Ctx }) {
   )
 }
 
-function Body({ item, head, ctx }: { item: Item; head: ReactNode; ctx: Ctx }) {
+function Body({ item, now, head, ctx }: { item: Item; now: number; head: ReactNode; ctx: Ctx }) {
   if (item.group === "results") {
     const r = item.result
     return (
@@ -324,6 +325,7 @@ function Body({ item, head, ctx }: { item: Item; head: ReactNode; ctx: Ctx }) {
   const { row } = item
   if (item.group === "asking")
     return <AskingDetail key={row.address} row={row} head={head} ctx={ctx} />
+  const paced = item.group === "waiting" ? paceWait(row, now) : undefined
   return (
     <DetailScroll key={row.address}>
       {head}
@@ -342,6 +344,11 @@ function Body({ item, head, ctx }: { item: Item; head: ReactNode; ctx: Ctx }) {
       {item.group === "waiting" && row.waiting_on && row.waiting_on.length > 0 && (
         <Text fontSize="md" color="text.muted">
           Waits for {row.waiting_on.join(", ")}
+        </Text>
+      )}
+      {paced && (
+        <Text fontSize="md" color="text.muted">
+          Waits {paced}
         </Text>
       )}
       <Actions>
@@ -391,7 +398,7 @@ function Detail({ item, now, ctx }: { item: Item; now: number; ctx: Ctx }) {
       borderColor="border"
       borderRadius="box"
     >
-      <Body item={item} head={head} ctx={ctx} />
+      <Body item={item} now={now} head={head} ctx={ctx} />
     </Box>
   )
 }

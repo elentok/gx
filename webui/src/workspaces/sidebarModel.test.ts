@@ -70,6 +70,18 @@ describe("judge rows", () => {
     expect(m.judges.every((j) => j.group === undefined)).toBe(true)
   })
 
+  it("reads a paced waiting follow-up like any other waiting one", () => {
+    const paced = {
+      ...followUps,
+      waiting: followUps.waiting.map((r) => ({
+        ...r,
+        pace_cause: "hourly-limit" as const,
+        next_start: "2026-11-28T22:05:00Z",
+      })),
+    }
+    expect(build({ followUps: paced }).judges).toEqual(build().judges)
+  })
+
   it("is the same in every workspace and stays out of rows, held and entries", () => {
     const a = build()
     const b = build({ workspace: "Work" })

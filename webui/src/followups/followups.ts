@@ -13,10 +13,15 @@ import {
   FollowUpStateWaiting,
   type FollowUpList,
   type FollowUpOutcome,
+  FollowUpPaceCauseFiveHourMark,
+  FollowUpPaceCauseHourlyLimit,
+  FollowUpPaceCauseWeeklyMark,
+  type FollowUpPaceCause,
   type FollowUpResult,
   type FollowUpRow,
 } from "../generated/followuplist"
 import type { Tone } from "../ui/tone"
+import { exactTime } from "../usage/format"
 
 /** `query` is the project picks as a URL query; "" selects every project. */
 export type FetchFollowUps = (limit: number, query: string) => Promise<FollowUpList>
@@ -117,6 +122,27 @@ export function sinceText(row: FollowUpRow, now: number): string {
   }
 }
 
+const PACE_CAUSES: Record<FollowUpPaceCause, string> = {
+  [FollowUpPaceCauseHourlyLimit]: "the hourly limit",
+  [FollowUpPaceCauseFiveHourMark]: "the 5-hour mark",
+  [FollowUpPaceCauseWeeklyMark]: "the weekly mark",
+}
+
+const clockFormat = new Intl.DateTimeFormat("en-US", {
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+})
+
+/** Why the Judge pace holds a row and until when; the row and the card put "waits" before it. */
+export function paceWait(row: FollowUpRow, now: number): string | undefined {
+  if (!row.pace_cause || !row.next_start) return undefined
+  const at = new Date(row.next_start)
+  const today = at.toDateString() === new Date(now).toDateString()
+  const time = today ? clockFormat.format(at) : exactTime(at.getTime() / 1000)
+  return `for ${PACE_CAUSES[row.pace_cause]} · next start ${time}`
+}
+
 /** The list row's second line. */
 export function secondLine(item: Item, now: number): string {
   if (item.group === "results") {
@@ -127,6 +153,8 @@ export function secondLine(item: Item, now: number): string {
   if (row.state === FollowUpStateWaiting && row.waiting_on?.length) {
     return join(row.project, `waits for ${row.waiting_on.join(", ")}`)
   }
+  const paced = paceWait(row, now)
+  if (paced) return join(row.project, `waits ${paced}`)
   return join(row.project, sinceText(row, now))
 }
 

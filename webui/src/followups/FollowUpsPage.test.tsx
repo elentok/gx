@@ -234,6 +234,26 @@ test("a waiting detail names its source epic", async () => {
   expect(within(detail()).getByText("Waits for other:big-epic")).toBeTruthy()
 })
 
+const today = new Date(2026, 10, 28, 22, 5).toISOString()
+const anotherDay = new Date(2026, 10, 30, 14, 0).toISOString()
+
+test.each([
+  ["hourly-limit", "the hourly limit", today, "22:05"],
+  ["five-hour-mark", "the 5-hour mark", today, "22:05"],
+  ["weekly-mark", "the weekly mark", anotherDay, "Mon, Nov 30, 14:00"],
+] as const)("a row held by %s says why and when", async (cause, words, nextStart, time) => {
+  renderPage(async () => list({ waiting: [row(8, { pace_cause: cause, next_start: nextStart })] }))
+  await advance(0)
+
+  expect(
+    within(rowOf("Follow-up 8")).getByText(`gx · waits for ${words} · next start ${time}`),
+  ).toBeTruthy()
+  expect(within(rowOf("Follow-up 8")).queryByText(/filed/)).toBeNull()
+  const d = within(detail())
+  expect(d.getByText(`Waits for ${words} · next start ${time}`)).toBeTruthy()
+  expect(d.getByText("gx · follow-up 8 · filed 4m ago")).toBeTruthy()
+})
+
 test("Show 50 more appears only with more results and asks for 50 more", async () => {
   const many = Array.from({ length: 50 }, (_, i) => result(i + 100))
   const fetchList = vi.fn<FetchFollowUps>(async () => list({ results: many, result_total: 80 }))
