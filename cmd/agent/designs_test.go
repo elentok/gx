@@ -16,12 +16,15 @@ import (
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/cmd/cmdtest"
 	"github.com/elentok/gx/nativerunner/holder"
+	"github.com/elentok/gx/server"
+	"github.com/elentok/gx/server/chatdrafts"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/server/wire/prompttext"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/agentfake"
+	"github.com/spf13/cobra"
 )
 
 func TestDesignOpenRequest(t *testing.T) {
@@ -210,25 +213,11 @@ func TestDesignsPromote_RefusalExitsNonZero(t *testing.T) {
 	servertest.WriteTicket(t, store, "proj", "plain", "01", "first", "")
 	servertest.SetProjectRepoNoAutoMerge(t, store, "proj", testutil.TempRepo(t))
 	h := servertest.StartWithStore(t, store, servertest.WithTestHolder())
-	// t.TempDir is too long for a unix socket path.
-	sockDir, err := os.MkdirTemp("", "gx")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(sockDir) })
-	sock := filepath.Join(sockDir, "s")
-	dead := apiclient.New(sock)
+	dead, sock := deadClient(t)
 
 	run := func(cl *apiclient.Client, args ...string) (string, error) {
 		t.Helper()
-		cmd := newDesignsPromoteCmd(Deps{Env: cmdbase.Env{Env: cmdtest.EnvFor(t), NewClient: func() (*apiclient.Client, error) { return cl, nil }}})
-		var out bytes.Buffer
-		cmd.SetArgs(args)
-		cmd.SetIn(strings.NewReader("from stdin\n"))
-		cmd.SetOut(&out)
-		cmd.SilenceUsage, cmd.SilenceErrors = true, true
-		err := cmd.Execute()
-		return out.String(), err
+		return runDesignsCmd(t, newDesignsPromoteCmd, cl, args...)
 	}
 
 	if _, err := run(h.Client, "proj:plain", "--findings", "x"); err == nil || !strings.Contains(err.Error(), wire.ReasonDesignNotMapEpic) {
@@ -261,9 +250,83 @@ func TestDesignsPromote_RefusalExitsNonZero(t *testing.T) {
 	}
 }
 
+// deadClient dials a socket no server listens on.
+func deadClient(t *testing.T) (cl *apiclient.Client, sock string) {
+	t.Helper()
+	// t.TempDir is too long for a unix socket path.
+	sockDir, err := os.MkdirTemp("", "gx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(sockDir) })
+	sock = filepath.Join(sockDir, "s")
+	return apiclient.New(sock), sock
+}
+
+// runDesignsCmd runs one designs verb against cl, with "from stdin" on stdin.
+func runDesignsCmd(t *testing.T, newCmd func(Deps) *cobra.Command, cl *apiclient.Client, args ...string) (string, error) {
+	t.Helper()
+	cmd := newCmd(Deps{Env: cmdbase.Env{Env: cmdtest.EnvFor(t), NewClient: func() (*apiclient.Client, error) { return cl, nil }}})
+	var out bytes.Buffer
+	cmd.SetArgs(args)
+	cmd.SetIn(strings.NewReader("from stdin\n"))
+	cmd.SetOut(&out)
+	cmd.SilenceUsage, cmd.SilenceErrors = true, true
+	err := cmd.Execute()
+	return out.String(), err
+}
+
+func TestDesignsRetryPromote(t *testing.T) {
+	hooks := t.TempDir()
+	hook := filepath.Join(hooks, chatdrafts.HookPromoteCreateFail)
+	if err := os.WriteFile(hook, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h, _ := startPromotable(t, string(agentfake.HarnessKind), func(c *server.Config) { c.ForkHookDir = hooks })
+	for _, epic := range []string{"proj:bare", "proj:other"} {
+		var out bytes.Buffer
+		if err := runDesignsPromote(t.Context(), h.Client, &out, false, ops.DesignPromoteRequest{Epic: epic, Findings: "found"}); err == nil {
+			t.Fatalf("promote %s = %q, want an unfinished promote", epic, out.String())
+		}
+	}
+	run := func(cl *apiclient.Client, args ...string) (string, error) {
+		t.Helper()
+		return runDesignsCmd(t, newDesignsRetryPromoteCmd, cl, args...)
+	}
+
+	if _, err := run(h.Client, "proj:bare"); err == nil || !strings.Contains(err.Error(), ops.ReasonPromoteDesignDeleted) {
+		t.Errorf("failed retry: err = %v", err)
+	}
+	out, err := run(h.Client, "proj:bare", "--json")
+	var exit *cmdbase.ExitError
+	if !errors.As(err, &exit) || exit.Code != 1 || !strings.Contains(out, ops.ReasonPromoteDesignDeleted) {
+		t.Errorf("failed retry --json: out = %q, err = %v", out, err)
+	}
+	dead, sock := deadClient(t)
+	if _, err := run(dead, "proj:bare"); err == nil || !strings.Contains(err.Error(), wire.ReasonServerNotRunning) {
+		t.Errorf("no server: err = %v", err)
+	}
+	if _, err := os.Stat(sock); !os.IsNotExist(err) {
+		t.Errorf("a server was started on %s: %v", sock, err)
+	}
+
+	if err := os.Remove(hook); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := run(h.Client, "proj:bare"); err != nil || !strings.HasPrefix(out, "proj:bare is now an Initiative\n") {
+		t.Errorf("retry: out = %q, err = %v", out, err)
+	}
+	if out, err := run(h.Client, "proj:other", "--json"); err != nil || !strings.Contains(out, `"epic_created": true`) {
+		t.Errorf("retry --json: out = %q, err = %v", out, err)
+	}
+	if _, err := run(h.Client, "proj:bare"); err == nil || !strings.Contains(err.Error(), ops.ReasonPromoteNothingToRetry) {
+		t.Errorf("nothing to retry: err = %v", err)
+	}
+}
+
 // startPromotable is a server whose Design proj:bare can be promoted with the
 // given default harness.
-func startPromotable(t *testing.T, harnessName string) (h *servertest.Harness, repo string) {
+func startPromotable(t *testing.T, harnessName string, opts ...func(*server.Config)) (h *servertest.Harness, repo string) {
 	t.Helper()
 	store := t.TempDir()
 	servertest.WriteTicket(t, store, "proj", "plain", "01", "first", "")
@@ -278,7 +341,8 @@ func startPromotable(t *testing.T, harnessName string) (h *servertest.Harness, r
 	}
 	repo = testutil.TempRepo(t)
 	servertest.SetProjectRepoNoAutoMerge(t, store, "proj", repo)
-	return servertest.StartWithStore(t, store, servertest.WithTestHolder(), servertest.WithChatHarness(harnessName), servertest.WithDefaultHarness(harnessName)), repo
+	opts = append(opts, servertest.WithTestHolder(), servertest.WithChatHarness(harnessName), servertest.WithDefaultHarness(harnessName))
+	return servertest.StartWithStore(t, store, opts...), repo
 }
 
 func TestDesignsPromote_StartsTheInitiativeSession(t *testing.T) {

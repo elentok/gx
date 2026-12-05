@@ -50,9 +50,12 @@ func (s *Designs) PromoteState(addr string) (running bool, session, failure stri
 // running. The returned end, the one place a promote ends, records the result
 // and tells the pages that show addr. It takes the promote's answer as is: a
 // refusal or an error counts as a failure while the Design is still there.
-// unfinished is zero unless the create failed after the Design was removed.
+// unfinished is zero unless the create failed after the Design was removed. An
+// earlier unfinished row stays listed while this one runs.
 func (s *Designs) beginPromote(addr, mapDir string) (end func(wire.SessionResult, error, initiative.UnfinishedPromote)) {
-	s.promotes.Store(addr, promoteMark{running: true})
+	v, _ := s.promotes.Load(addr)
+	prior, _ := v.(promoteMark)
+	s.promotes.Store(addr, promoteMark{running: true, unfinished: prior.unfinished})
 	return func(res wire.SessionResult, err error, unfinished initiative.UnfinishedPromote) {
 		var mark promoteMark
 		switch {

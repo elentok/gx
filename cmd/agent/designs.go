@@ -20,7 +20,7 @@ import (
 // on a map epic.
 func NewDesigns(d Deps) *cobra.Command {
 	cmd := &cobra.Command{Use: "designs", Short: "map epics' design sessions owned by the server", Args: cobra.NoArgs}
-	cmd.AddCommand(newDesignsOpenCmd(d), newDesignsDeleteCmd(d), newDesignsPromoteCmd(d), newDesignsWorktreeCmd(d), newDesignsDraftsCmd(d), newDesignsImagesCmd(d))
+	cmd.AddCommand(newDesignsOpenCmd(d), newDesignsDeleteCmd(d), newDesignsPromoteCmd(d), newDesignsRetryPromoteCmd(d), newDesignsWorktreeCmd(d), newDesignsDraftsCmd(d), newDesignsImagesCmd(d))
 	return cmd
 }
 
@@ -154,6 +154,30 @@ func newDesignsPromoteCmd(d Deps) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&findings, "findings", "", "what the design found, or - to read it from stdin")
+	cmd.Flags().BoolVar(&jsonOut, "json", false, "emit the structured result (or refusal) as JSON")
+	return cmd
+}
+
+// runDesignsRetryPromote never starts the server: a dead socket is a refusal.
+func runDesignsRetryPromote(ctx context.Context, cl *apiclient.Client, w io.Writer, jsonOut bool, req ops.DesignRetryPromoteRequest) error {
+	res, err := cl.Sessions.RetryPromoteDesign(ctxOrBackground(ctx), req)
+	return printPromoteResult(w, jsonOut, req.Epic, res, err)
+}
+
+func newDesignsRetryPromoteCmd(d Deps) *cobra.Command {
+	var jsonOut bool
+	cmd := &cobra.Command{
+		Use:   "retry-promote <project:epic>",
+		Short: "finish a promote that deleted its Design and created no Initiative",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(c *cobra.Command, args []string) error {
+			cl, err := d.Dial()()
+			if err != nil {
+				return err
+			}
+			return runDesignsRetryPromote(c.Context(), cl, c.OutOrStdout(), jsonOut, ops.DesignRetryPromoteRequest{Epic: args[0]})
+		},
+	}
 	cmd.Flags().BoolVar(&jsonOut, "json", false, "emit the structured result (or refusal) as JSON")
 	return cmd
 }

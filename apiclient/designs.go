@@ -39,6 +39,14 @@ func (s *designs) PromoteDesign(ctx context.Context, req ops.DesignPromoteReques
 	return res, err
 }
 
+// RetryPromoteDesign finishes a promote that deleted its Design and created no
+// Initiative. A refusal is a result (Refused set), not an error.
+func (s *designs) RetryPromoteDesign(ctx context.Context, req ops.DesignRetryPromoteRequest) (wire.SessionResult, error) {
+	var res wire.SessionResult
+	err := s.t.post(ctx, "/v1/designs/promote-retry", req, &res)
+	return res, err
+}
+
 // DesignWorktree returns a map's design worktree, made and rebased if needed,
 // or the trunk checkout after Branch. A refusal is a result (Refused set), not
 // an error.

@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/wire"
+	"golang.org/x/sync/singleflight"
 )
 
 // Deps is everything the design code copies when it is built. A field the root
@@ -89,6 +90,8 @@ type Designs struct {
 	designOpens sync.Map
 	// promotes maps an epic address to its promoteMark.
 	promotes sync.Map
+	// promoteRetries joins the retries of one epic address.
+	promoteRetries singleflight.Group
 	// designCleanups serializes, per epic address, the removals of a design
 	// worktree and branch. Session exit and rescan both clean up: run together,
 	// both pass the checks, both git removals can fail, and no later trigger

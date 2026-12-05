@@ -15,7 +15,15 @@ const (
 	// ReasonPromoteUnfinished: a design session of a map with an unfinished
 	// promote cannot be resumed or switched.
 	ReasonPromoteUnfinished = "promote-unfinished"
+	// ReasonPromoteNothingToRetry: the address has no unfinished promote.
+	ReasonPromoteNothingToRetry = "promote-nothing-to-retry"
 )
+
+// DesignRetryPromoteRequest is the body of POST /v1/designs/promote-retry. Epic
+// is the address of an unfinished promote. The answer is a wire.SessionResult.
+type DesignRetryPromoteRequest struct {
+	Epic string `json:"epic"`
+}
 
 // DesignPromoteRequest is the body of POST /v1/designs/promote. Epic is the map
 // epic's address ("project:epic"). The answer is a wire.SessionResult.

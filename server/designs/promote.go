@@ -104,7 +104,7 @@ func promoteDesign(s *Designs, req ops.DesignPromoteRequest) (wire.SessionResult
 	if err != nil || res.Refused {
 		s.beginPromote(req.Epic, e.Path)(res, err, initiative.UnfinishedPromote{})
 	} else {
-		res, err = createFromCopy(s, dir, project, epic, func() (wire.SessionResult, error) {
+		res, err = createFromCopy(s, dir, project, epic, s.startInitiative, func() (wire.SessionResult, error) {
 			return removePromoted(s, dir, project, epic)
 		})
 	}
@@ -160,25 +160,27 @@ func stopDesignSessions(s *Designs, addr string) (wire.SessionResult, error) {
 }
 
 // createFromCopy creates the Initiative from the saved copy name, places it in
-// the copy's workspace, removes the copy and starts the Initiative's session.
-// removeDesign, when not nil, runs first, and its refusal or error means the
-// Design is still there. A failed create is no error: the answer says so, the
-// copy stays and no part of the Initiative does. A failed start is none either:
-// the Initiative stays and the answer carries the start error.
-func createFromCopy(s *Designs, projectDir, project, name string, removeDesign func() (wire.SessionResult, error)) (res wire.SessionResult, err error) {
+// the copy's workspace, removes the copy and starts the Initiative's session
+// with start, when not nil. removeDesign, when not nil, runs first, and its
+// refusal or error means the Design is still there, except a leftoverError. A
+// failed create is no error: the answer says so, the copy stays and no part of
+// the Initiative does. A failed start is none either: the Initiative stays and
+// the answer carries the start error.
+func createFromCopy(s *Designs, projectDir, project, name string, start func(project, slug string) wire.SessionResult, removeDesign func() (wire.SessionResult, error)) (res wire.SessionResult, err error) {
 	addr := project + ":" + name
 	end := s.beginPromote(addr, filepath.Join(projectDir, name))
 	var unfinished initiative.UnfinishedPromote
 	defer func() { end(res, err, unfinished) }()
 	c, res, unfinished, err := replaceDesign(s, projectDir, addr, name, removeDesign)
-	if err != nil || res.Refused {
+	if err != nil {
 		return res, err
 	}
-	// Before the placement, as openNewDesign explains.
+	// Before the placement, as openNewDesign explains. A refusal needs it too:
+	// the page must know a map file written since the last rescan.
 	if err := s.idx.Refresh(); err != nil {
 		s.log.Warn("refresh index after promote", "design", addr, "err", err)
 	}
-	if !res.EpicCreated {
+	if res.Refused || !res.EpicCreated {
 		return res, nil
 	}
 	if s.workspaces != nil {
@@ -191,8 +193,8 @@ func createFromCopy(s *Designs, projectDir, project, name string, removeDesign f
 	}
 	chatdrafts.HookHold(s.stats.hookDir, chatdrafts.HookPromoteHoldStart)
 	// After the placement: the session joins the Initiative's workspace.
-	if s.startInitiative != nil {
-		started := s.startInitiative(project, name)
+	if start != nil {
+		started := start(project, name)
 		res.Session = started.Session
 		if started.Refused {
 			res.StartError = started.Message
@@ -203,23 +205,31 @@ func createFromCopy(s *Designs, projectDir, project, name string, removeDesign f
 
 // replaceDesign holds the map's design-stats lock over the removal and the
 // create, so a late stats write finds the Design or an epic that is no map. A
-// failed create returns no error but a filled UnfinishedPromote.
+// failed create, or a leftoverError of removeDesign, returns no error but a
+// filled UnfinishedPromote.
 func replaceDesign(s *Designs, projectDir, addr, name string, removeDesign func() (wire.SessionResult, error)) (promotecopy.Copy, wire.SessionResult, initiative.UnfinishedPromote, error) {
 	defer s.stats.locks.lock(addr)()
 	var none initiative.UnfinishedPromote
+	unfinished := func(cause error) (promotecopy.Copy, wire.SessionResult, initiative.UnfinishedPromote, error) {
+		copyDir := promotecopy.Dir(projectDir, name)
+		return promotecopy.Copy{}, wire.SessionResult{
+			Reason:  ops.ReasonPromoteDesignDeleted,
+			Message: fmt.Sprintf("the Design was deleted, but the Initiative was not created: %v. The saved copy of the inputs is at %s", cause, copyDir),
+		}, initiative.UnfinishedPromote{Address: addr, Error: cause.Error(), CopyPath: copyDir}, nil
+	}
 	if removeDesign != nil {
-		if res, err := removeDesign(); err != nil || res.Refused {
+		res, err := removeDesign()
+		if leftover, ok := errors.AsType[leftoverError](err); ok {
+			return unfinished(leftover)
+		}
+		if err != nil || res.Refused {
 			return promotecopy.Copy{}, res, none, err
 		}
 	}
 	chatdrafts.HookHold(s.stats.hookDir, chatdrafts.HookPromoteHoldRemoved)
 	c, err := createInitiative(s, projectDir, name)
 	if err != nil {
-		copyDir := promotecopy.Dir(projectDir, name)
-		return c, wire.SessionResult{
-			Reason:  ops.ReasonPromoteDesignDeleted,
-			Message: fmt.Sprintf("the Design was deleted, but the Initiative was not created: %v. The saved copy of the inputs is at %s", err, copyDir),
-		}, initiative.UnfinishedPromote{Address: addr, Error: err.Error(), CopyPath: copyDir}, nil
+		return unfinished(err)
 	}
 	return c, wire.SessionResult{EpicCreated: true}, none, nil
 }

@@ -176,6 +176,7 @@ var routeVerbs = map[string]string{
 	"POST /v1/designs/open":                     "designs open",
 	"POST /v1/designs/delete":                   "designs delete",
 	"POST /v1/designs/promote":                  "designs promote",
+	"POST /v1/designs/promote-retry":            "designs retry-promote",
 	"POST /v1/designs/worktree":                 "designs worktree",
 	"GET /v1/designs/drafts":                    "designs drafts list",
 	"GET /v1/designs/drafts/read":               "designs drafts show",

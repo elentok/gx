@@ -25,7 +25,7 @@ func assertDetail(t *testing.T, h *servertest.Harness, base string, initiative b
 
 // startWithEpic is a server whose only epic of interest, proj:idea, has the
 // given kind and no session.
-func startWithEpic(t *testing.T, kind, harnessName string) (*servertest.Harness, string) {
+func startWithEpic(t *testing.T, kind, harnessName string, opts ...func(*server.Config)) (*servertest.Harness, string) {
 	t.Helper()
 	store := t.TempDir()
 	servertest.WriteTicket(t, store, "proj", "plain", "01", "first", "")
@@ -35,8 +35,9 @@ func startWithEpic(t *testing.T, kind, harnessName string) (*servertest.Harness,
 	}
 	writeFile(t, filepath.Join(dir, "ticket.md"), "---\nkind: "+kind+"\n---\n")
 	servertest.SetProjectRepoNoAutoMerge(t, store, "proj", testutil.TempRepo(t))
-	h := servertest.StartWithStore(t, store, servertest.WithTestHolder(), servertest.WithChatHarness(harnessName),
+	opts = append(opts, servertest.WithTestHolder(), servertest.WithChatHarness(harnessName),
 		servertest.WithDefaultHarness(harnessName), func(c *server.Config) { c.WebAddr = "127.0.0.1:0" })
+	h := servertest.StartWithStore(t, store, opts...)
 	hs, err := h.Client.Handshake(t.Context())
 	if err != nil {
 		t.Fatal(err)
