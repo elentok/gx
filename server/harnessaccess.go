@@ -14,6 +14,7 @@ import (
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/sessions/chat"
 	sessprompt "github.com/elentok/gx/server/sessions/prompt"
+	"github.com/elentok/gx/server/sessions/startinitiative"
 	"github.com/elentok/gx/server/web"
 	"github.com/elentok/gx/server/webauth"
 	"github.com/elentok/gx/server/wire"
@@ -154,6 +155,10 @@ func (s *Server) Scheduler() *sched.Scheduler { return s.scheduler }
 // it serves (UseViteProxy, UseBuiltUI).
 // A function, not a method: Server sits at its method limit.
 func WebUI(s *Server) *web.Web { return s.web }
+
+// InitiativeStarter starts Initiative sessions, for tests outside the package.
+// A function for the same reason as WebUI.
+func InitiativeStarter(s *Server) *startinitiative.Starter { return s.initiativeStarter }
 
 // WebAuth is the web login gate, nil unless the web listener is bound. Tests
 // outside the package read its seams through here.

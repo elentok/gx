@@ -37,6 +37,9 @@ type SessionCtx struct {
 	ImagePaths []string
 	// AutoSends carries the count of the session this one replaces.
 	AutoSends int
+	// Initiative is the `project:slug` the session was started to shape. It is
+	// not a flow: the session stays a plain chat.
+	Initiative string
 }
 
 // SwitchTarget is the model, effort and by-hand flag a rollback restores.
@@ -65,6 +68,8 @@ type Meta struct {
 	FlowKey string       `json:"flow_key,omitempty"`
 	// FixOf is the ticket address (or project name) a Fix agent fixes.
 	FixOf string `json:"fix_of,omitempty"`
+	// Initiative is SessionCtx.Initiative.
+	Initiative string `json:"initiative,omitempty"`
 	// RunTicket is the ticket a Queue agent works on; only ReadableSession sets it.
 	RunTicket string `json:"-"`
 	// LaunchDesign is set only by a design launch path. Design alone (set by

@@ -61,6 +61,7 @@ import (
 	"github.com/elentok/gx/server/sessions/fixagent"
 	sessprompt "github.com/elentok/gx/server/sessions/prompt"
 	"github.com/elentok/gx/server/sessions/startdesign"
+	"github.com/elentok/gx/server/sessions/startinitiative"
 	"github.com/elentok/gx/server/sessions/webattach"
 	"github.com/elentok/gx/server/settings"
 	"github.com/elentok/gx/server/settingsapi"
@@ -195,6 +196,8 @@ type Server struct {
 	fixAgent *fixagent.FixAgent
 	// startDesign starts the Backlog's Start Design chats.
 	startDesign *startdesign.StartDesign
+	// initiativeStarter starts an Initiative's gx-initiative session.
+	initiativeStarter *startinitiative.Starter
 	// designs opens, cleans up and deletes the Design sessions; the Manager calls it back.
 	designs *designs.Designs
 	// chatDrafts serves the chat draft routes; see chatdraftsdeps.go.
@@ -635,6 +638,7 @@ func New(cfg Config) (*Server, error) {
 	s.resumer = newResumer(s)
 	s.fixAgent = fixagent.New(fixAgentHost{sessionHost{s}})
 	s.startDesign = startdesign.New(startDesignHost{sessionHost{s}})
+	s.initiativeStarter = startinitiative.New(initiativeHost{sessionHost{s}})
 	s.prompt.GiveResumer(s.resumer)
 	sendAdvancesOnRecovery(s.claudeLogin, s.prompt)
 	s.PR = PRFlow{s}
