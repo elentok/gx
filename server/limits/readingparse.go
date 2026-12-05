@@ -54,12 +54,14 @@ func parseClaudeUsage(stream []byte) (wire.LimitsReport, error) {
 	}
 
 	var report wire.LimitsReport
+	var rowErrors []error
 	for _, row := range usage.RateLimits.Limits {
 		var head struct {
 			Kind string `json:"kind"`
 		}
 		if err := json.Unmarshal(row, &head); err != nil {
-			return none, fmt.Errorf("claude limit row: %w", err)
+			rowErrors = append(rowErrors, fmt.Errorf("claude limit row: %w", err))
+			continue
 		}
 		var dst **wire.LimitWindow
 		switch head.Kind {
@@ -72,9 +74,14 @@ func parseClaudeUsage(stream []byte) (wire.LimitsReport, error) {
 		}
 		w, err := claudeWindow(head.Kind, row)
 		if err != nil {
-			return none, err
+			rowErrors = append(rowErrors, err)
+			continue
 		}
 		*dst = w
+	}
+	// Keep a valid window even if Claude cannot report the other one.
+	if report == (wire.LimitsReport{}) {
+		return none, errors.Join(rowErrors...)
 	}
 	return report, nil
 }

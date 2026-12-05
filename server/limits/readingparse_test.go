@@ -61,6 +61,21 @@ func TestParseClaudeUsage(t *testing.T) {
 		{name: "empty limits is a success with no window", input: rows("")},
 		{name: "weekly only", input: rows(weekly), want: wire.LimitsReport{SevenDay: seven}},
 		{
+			name:  "weekly survives a blank session reset time",
+			input: rows(`{"kind":"session","percent":0,"resets_at":""},` + weekly),
+			want:  wire.LimitsReport{SevenDay: seven},
+		},
+		{
+			name:  "session survives an invalid weekly percentage",
+			input: rows(session + `,{"kind":"weekly_all","percent":101,"resets_at":"2026-12-05T12:00:00+00:00"}`),
+			want:  wire.LimitsReport{FiveHour: five},
+		},
+		{
+			name:  "two invalid windows fail the reading",
+			input: rows(`{"kind":"session","percent":0,"resets_at":""},{"kind":"weekly_all","percent":5,"resets_at":""}`),
+			fails: true,
+		},
+		{
 			name: "scoped rows, unknown kinds and extra usage change nothing",
 			input: assistant(`{"session":"odd","rate_limits":{"limits":[` + session +
 				`,{"kind":"weekly_scoped","percent":0,"scope":{"model":{"display_name":"Fable"}}},{"kind":"monthly","percent":"lots","resets_at":null},` +
