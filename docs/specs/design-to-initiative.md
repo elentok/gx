@@ -118,22 +118,29 @@ The server holds the Design's open lock for the whole promote, so no open, delet
 or second promote runs in between.
 
 1. Run the checks.
-2. Save a copy: the complete new Initiative (body and images), the target workspace and the fact
-   that a promote is unfinished. It is written atomically, so a half-written copy is never acted on.
+2. Save a copy: the inputs of the new Initiative (its name, the whole Design body, the findings and
+   the images), the target workspace and the fact that a promote is unfinished. It holds no built
+   Initiative. It is written atomically, so a half-written copy is never acted on.
 3. Stop every live design session of the map with the no-resume stop. Their records stay, as after
    a delete.
 4. Check again from disk that the map is still uncharted. Then remove the design worktree, the
    branch and the map folder.
-5. Create the Initiative from the copy and place it in the workspace.
+5. Build the Initiative from the copy with the running gx code, create it and place it in the
+   workspace. A finish after an upgrade then writes the current format.
 6. Remove the copy.
 7. Start the new session.
 
-The copy is server state. It is not a ticket or epic field, so there is no schema change and **no
-migration step**. While a copy exists, every command and web flow that creates an epic or a Design
-refuses its name.
+The server writes and removes the copy. It is not a ticket or epic field, so there is no schema
+change and **no migration step**. While a copy exists, every command and web flow that creates an
+epic or a Design refuses its name. The shared name rule (`epicname.Taken`) counts an unfinished
+promote, so the copy is stored where that rule can read it with no server: `gx initiatives new` and
+`gx tickets epic add` refuse the name too. The promote's own create, also from Try again or a server
+start, leaves its own copy out of the check.
 
 A write that was meant for the Design must not land in the Initiative, which has the same folder
-path. This covers late writers such as the design numbers saved when a session ends.
+path. The promote holds the design numbers writer's per-map lock while it removes the Design and
+creates the Initiative (steps 4 and 5). A write that is already running finishes first. A later one
+reads the epic after the create, finds no map and writes nothing.
 
 ### Initiative created by a promote
 
@@ -218,8 +225,9 @@ nothing.
 
 ### Unfinished promote at server start
 
-At start, before it drops workspace members of epics that are gone, the server finishes every
-unfinished promote it finds. It stops any live design session of the map with the no-resume stop,
+At start, the server finishes every unfinished promote it finds. It does this after the sessions are
+restored and the start-up data migrations end, and before the first rescan drops workspace members
+of epics that are gone. It stops any live design session of the map with the no-resume stop,
 removes what is left of the Design, creates the Initiative and places it in its workspace. It starts
 no session; the Initiative page offers Start session. A cut before the old session stopped is
 handled the same way, because the person had already picked the promote.
@@ -306,11 +314,9 @@ Design chat.
 
 ## Verification
 
-All server checks run against a temporary fixture server, never the live one. "The Start session
-verb" and "the Try again verb" are the new CLI verbs for those web writes.
-
 Card and skill text (stories 1 to 8, 31 to 31)
 
+- Server checks run against a temporary fixture server, never the live one.
 - Surfaces: the gx-design skill text, the glossary, the Initiatives and Milestones spec.
 - Checks: the skill text tests pass and assert: the three answers with Promote to Initiative
   recommended; the card's reason, vertical Milestones and delete warning; no layered example;
@@ -325,6 +331,11 @@ Card and skill text (stories 1 to 8, 31 to 31)
 
 Promote (stories 9 to 15, 30 to 30, 32 to 32)
 
+- Server checks run against a temporary fixture server, never the live one.
+- Checks: the skill text tests assert that after a refused `gx designs promote` the gx-design skill
+  shows the reason and asks again with only Narrow this Design and Keep it whole.
+- Server-route check, with the saving of design numbers on: promote a Design whose live session ends
+  during the promote. The Initiative's frontmatter has no `design_` field.
 - Surfaces: CLI, ticket store, git, sessions, workspaces.
 - New scenarios: a Claude and a Codex uncharted Design, each with a live design session, an original
   prompt that holds `## Goal` and `## Destination` lines, two images, a design worktree with a
@@ -350,6 +361,7 @@ Promote (stories 9 to 15, 30 to 30, 32 to 32)
 
 Web move and plain session (stories 16 to 17)
 
+- Server checks run against a temporary fixture server, never the live one.
 - Surfaces: Design page, Initiative page, CLI.
 - Flows: the new or extended promote journey (scenario: an uncharted Design with a live design
   session): open the Design page, run `gx designs promote` from the CLI, the page goes to the new
@@ -362,6 +374,8 @@ Web move and plain session (stories 16 to 17)
 
 Start failure and Initiative page (stories 18 to 18, 24 to 27)
 
+- Server checks run against a temporary fixture server, never the live one.
+- "The Start session verb" is the new CLI verb for the Start session web write.
 - Surfaces: Initiative page, Design page, CLI.
 - Flows: 210. Initiatives journey.
 - Scenario `initiative-fresh`: the Initiative page shows "Not shaped yet." and Start session. The
@@ -378,6 +392,8 @@ Start failure and Initiative page (stories 18 to 18, 24 to 27)
 
 Failures, retry and restart (stories 19 to 23)
 
+- Server checks run against a temporary fixture server, never the live one.
+- "The Try again verb" is the new CLI verb for the Try again web write.
 - Surfaces: Design page, every web page (notice), CLI, ticket store.
 - New scenarios: an uncharted Design with a live session and images, with the test-hook directory.
 - Design stays: make the delete of the design worktree fail (for example, lock the worktree with
@@ -386,13 +402,13 @@ Failures, retry and restart (stories 19 to 23)
 - Arm the create-fail hook and promote: Epics, Agents and a page opened afterwards show the notice
   with the error, the address, the copy's location (the folder exists and holds the prompt and
   images) and Try again. The old Design page shows the notice and no control that starts or resumes
-  a session. `gx tickets epic add demo:<slug> --kind map` is refused. Try again with the
-  hook armed updates the notice. Disarm it and press Try again: the Initiative exists, the page goes
+  a session. `gx tickets epic add demo:<slug> --kind map` and `gx initiatives new demo:<slug>` are
+  refused. Try again with the hook armed updates the notice. Disarm it and press Try again: the Initiative exists, the page goes
   to the new session and the notice is gone on the other pages. The Try again verb does the same on
   a second run of this setup.
 - Arm the halt hook and promote, then restart the server and disarm: the Initiative exists with
-  prompt and images, in the Design's workspace, no new session runs, and its page offers Start
-  session. Restart again: nothing changes.
+  prompt and images, in the Design's workspace (still after a later rescan), no new session runs,
+  and its page offers Start session. Restart again: nothing changes.
 - New flows or scenarios: the notice and Try again (web), the halt and restart (server check).
 
 Images and shaping (stories 28 to 29)
@@ -415,6 +431,8 @@ Images and shaping (stories 28 to 29)
 - A web button for the Gate.
 - Thumbnails or the original prompt on the Initiative page.
 - Any TUI change.
+- An Initiative session type with progress steps. The new session stays a plain session, and the
+  type is planned as a follow-up.
 - A push notification or Needs-you card for a failed promote.
 - Seeing, on the Initiative page, a `/gx-initiative` session that the person started by hand.
 
@@ -448,7 +466,7 @@ The two grilling rounds were used up, so these were decided here.
 ## Further Notes
 
 - Implementer's choices: how the web learns where to move; how a session records its Initiative; how
-  the Agent passes its findings to the command; where the copy is stored; route, verb, flag, wire
+  the Agent passes its findings to the command; route, verb, flag, wire
   type, refusal reason, metadata field and test hook names; which package holds the new code; and
   the wording not quoted here.
 - No new pause kind, no ticket or epic schema change and no migration step.
