@@ -115,6 +115,9 @@ func TestJudgePace_RecordSurvivesARestartAndAdoptionIsNoStart(t *testing.T) {
 
 	h.Restart(t)
 	wantPaced(t, h, ctx, judge3, paceStart.Add(time.Hour))
+	// The hold reads from the saved record, so it can show before reclaim has
+	// adopted the live judges.
+	waitRuns(t, h, judge1, judge2)
 	settled(t, h, judge1, judge2)
 }
 
