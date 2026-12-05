@@ -565,21 +565,26 @@ func (c *codexFake) finishTurn() error {
 	}
 	// Each turn's whole context is its input; the session total sums them.
 	total := codexTurnTokens * c.turns * (c.turns + 1) / 2
-	if err := c.writeLine("event_msg", map[string]any{
+	count := map[string]any{
 		"type": "token_count",
 		"info": map[string]any{
 			"total_token_usage":    usage(total),
 			"last_token_usage":     usage(input),
 			"model_context_window": codexContextWindow,
 		},
-		"rate_limits": map[string]any{
+	}
+	// A Judge reports no limits: gx would take them as a newer sample than the
+	// one a fixture seeded.
+	if c.judge == nil {
+		count["rate_limits"] = map[string]any{
 			"primary": map[string]any{
 				"used_percent":   10.0,
 				"window_minutes": codexRateWindowMins,
 				"resets_at":      time.Now().Add(codexRateWindowMins * time.Minute).Unix(),
 			},
-		},
-	}); err != nil {
+		}
+	}
+	if err := c.writeLine("event_msg", count); err != nil {
 		return err
 	}
 	if err := c.writeLine("event_msg", map[string]any{"type": "task_complete", "turn_id": c.turnID(), "last_agent_message": reply}); err != nil {

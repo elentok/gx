@@ -124,6 +124,7 @@ var allowed = map[string]allowance{
 	"migrations/steps.go":                                    allow("comment names the legacy Needs Answer heading the question step reads", "needsanswer"),
 	"cmd/serverctl/server_restart_test.go":                   allow("legacy needs-answer ticket the migration must rewrite", "needsanswer"),
 	"testutil/gxfixture/catalog/scenarios.go":                allow("fixture writes a pause status of the old shape for the migration scenario", "needsanswer"),
+	"testutil/gxfixture/usageseed/usageseed.go":              allow("the reset= option of --judge-usage names a limit window's reset time", "reset"),
 	"testutil/gxfixture/catalog/epicorder_test.go":           allow("asserts the kept legacy needs-answer rendered status", "needsanswer"),
 	"webui/e2e/migration.e2e.ts":                             allow("writes a broken-shape needs-answer ticket the migration must handle", "needsanswer"),
 	"tickets/schema/parse_test.go":                           allow("reads the legacy iteration_status needs-answer", "needsanswer"),

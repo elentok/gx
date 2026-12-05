@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/elentok/gx/fsutil"
+	"github.com/elentok/gx/nativerunner"
 	"github.com/elentok/gx/server/wire"
 )
 
@@ -25,6 +26,16 @@ func SeedHistory(stateDir string, samples map[string][]wire.LimitSample) error {
 		}
 	}
 	return writeSeed(stateDir, limitHistoryFile, limitHistoryState{Samples: samples, Latest: latest})
+}
+
+// SeedUsageSample is SeedState for the sample the usage gate reads, Claude's or
+// Codex's.
+func SeedUsageSample(stateDir string, codex bool, rec nativerunner.UsageRecord) error {
+	name := usageSampleFile
+	if codex {
+		name = usageSampleFileCodex
+	}
+	return writeSeed(stateDir, name, rec)
 }
 
 // SeedReadState is SeedState for the saved read state.
