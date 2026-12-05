@@ -22,6 +22,9 @@ const (
 	// HookPromoteCreateFail makes the create of an Initiative from a promote's
 	// saved copy fail.
 	HookPromoteCreateFail = "promote-create-fail"
+	// HookPromoteHalt stops a promote right after it removed the Design, as a
+	// crash would.
+	HookPromoteHalt = "promote-halt"
 )
 
 // HookHold waits while the hook is armed.

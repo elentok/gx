@@ -12,6 +12,8 @@ type StartupHost interface {
 	MigrationsDone() <-chan struct{}
 	// EndStartup marks the start-up steps as ended.
 	EndStartup()
+	// FinishPromotes finishes the promotes that the last stop cut off.
+	FinishPromotes()
 	Rescan()
 	RecoverMerges()
 	ReclaimRuns()
@@ -53,8 +55,11 @@ func (st *Startup) Run(ctx context.Context, watchArmed <-chan struct{}) {
 			return
 		}
 	}
-	// The first scan comes first: it fills the index the steps below read, and
-	// it also raises the parent defects.
+	// Before any scan of this run: a scan drops the workspace members of epics
+	// that are gone.
+	st.step("finish-promotes", st.host.FinishPromotes)
+	// The first scan comes before the rest: it fills the index the steps below
+	// read, and it also raises the parent defects.
 	st.step("first-rescan", st.host.Rescan)
 	st.step("recover-merges", st.host.RecoverMerges)
 	// Running agents stay invisible to a restart, only a little later.

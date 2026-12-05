@@ -25,8 +25,14 @@ type retryRig struct {
 
 func startRetry(t *testing.T) retryRig {
 	t.Helper()
+	return startHooked(t, chatdrafts.HookPromoteCreateFail)
+}
+
+// startHooked is startRetry with the given promote hook armed instead.
+func startHooked(t *testing.T, hook string) retryRig {
+	t.Helper()
 	hooks := t.TempDir()
-	disarm := armHook(t, hooks, chatdrafts.HookPromoteCreateFail)
+	disarm := armHook(t, hooks, hook)
 	f := startPromoteWith(t, "the idea", nil, func(c *server.Config) { c.ForkHookDir = hooks })
 	if _, err := f.H.Client.Admin.CreateWorkspace(f.Ctx, "Other"); err != nil {
 		t.Fatal(err)

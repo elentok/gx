@@ -144,8 +144,9 @@ type Config struct {
 	CacheGateScan func() (bool, error)
 	// ForkHookDir arms the test hooks: a save-fail or start-fail file in it
 	// makes that draft step fail, a promote-create-fail file the create of a
-	// promoted Initiative, and a stats-hold or promote-hold-removed file makes
-	// that design step wait (see chatdrafts.HookArmed). Empty means off.
+	// promoted Initiative, a promote-halt file stops a promote after it removed
+	// the Design, and a stats-hold or promote-hold-removed file makes that
+	// design step wait (see chatdrafts.HookArmed). Empty means off.
 	ForkHookDir string
 
 	// Runner is the configured agent runner; nil means the default runner.

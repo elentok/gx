@@ -105,8 +105,16 @@ func promoteDesign(s *Designs, req ops.DesignPromoteRequest) (wire.SessionResult
 		s.beginPromote(req.Epic, e.Path)(res, err, initiative.UnfinishedPromote{})
 	} else {
 		res, err = createFromCopy(s, dir, project, epic, s.startInitiative, func() (wire.SessionResult, error) {
-			return removePromoted(s, dir, project, epic)
+			res, err := removePromoted(s, dir, project, epic)
+			if err == nil && !res.Refused && chatdrafts.HookArmed(s.stats.hookDir, chatdrafts.HookPromoteHalt) {
+				err = errPromoteHalted
+			}
+			return res, err
 		})
+	}
+	// Before the removal of the copy below: a crash keeps it.
+	if errors.Is(err, errPromoteHalted) {
+		return wire.SessionResult{}, nil
 	}
 	if err != nil || res.Refused {
 		// The Design is still there and holds the inputs itself.
@@ -114,6 +122,9 @@ func promoteDesign(s *Designs, req ops.DesignPromoteRequest) (wire.SessionResult
 	}
 	return res, nil
 }
+
+// errPromoteHalted is the promote-halt test hook acting as a crash.
+var errPromoteHalted = errors.New("test hook: promote halted")
 
 // removePromoted removes the map's worktree, branch and folder. A refusal or an
 // error means the map file is still there.
@@ -211,11 +222,8 @@ func replaceDesign(s *Designs, projectDir, addr, name string, removeDesign func(
 	defer s.stats.locks.lock(addr)()
 	var none initiative.UnfinishedPromote
 	unfinished := func(cause error) (promotecopy.Copy, wire.SessionResult, initiative.UnfinishedPromote, error) {
-		copyDir := promotecopy.Dir(projectDir, name)
-		return promotecopy.Copy{}, wire.SessionResult{
-			Reason:  ops.ReasonPromoteDesignDeleted,
-			Message: fmt.Sprintf("the Design was deleted, but the Initiative was not created: %v. The saved copy of the inputs is at %s", cause, copyDir),
-		}, initiative.UnfinishedPromote{Address: addr, Error: cause.Error(), CopyPath: copyDir}, nil
+		res, row := unfinishedAnswer(projectDir, addr, name, cause)
+		return promotecopy.Copy{}, res, row, nil
 	}
 	if removeDesign != nil {
 		res, err := removeDesign()
@@ -232,6 +240,15 @@ func replaceDesign(s *Designs, projectDir, addr, name string, removeDesign func(
 		return unfinished(err)
 	}
 	return c, wire.SessionResult{EpicCreated: true}, none, nil
+}
+
+// unfinishedAnswer is the answer and the row of a promote that left its copy.
+func unfinishedAnswer(projectDir, addr, name string, cause error) (wire.SessionResult, initiative.UnfinishedPromote) {
+	copyDir := promotecopy.Dir(projectDir, name)
+	return wire.SessionResult{
+		Reason:  ops.ReasonPromoteDesignDeleted,
+		Message: fmt.Sprintf("the Design was deleted, but the Initiative was not created: %v. The saved copy of the inputs is at %s", cause, copyDir),
+	}, initiative.UnfinishedPromote{Address: addr, Error: cause.Error(), CopyPath: copyDir}
 }
 
 func createInitiative(s *Designs, projectDir, name string) (promotecopy.Copy, error) {
