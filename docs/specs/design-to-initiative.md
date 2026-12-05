@@ -472,3 +472,15 @@ The two grilling rounds were used up, so these were decided here.
 - No new pause kind, no ticket or epic schema change and no migration step.
 - Promoting discards design commits and edits, such as glossary changes made while grilling the
   Destination. This follows from deleting the Design.
+
+### Decided at the ticket breakdown
+
+- While a promote is unfinished, resuming a design session of the map is refused, and so is switching
+  its model.
+- An unfinished promote also holds the name `<slug>-design`.
+- A Milestone with a broken Design link counts as having a Design, so its Initiative is not unshaped.
+- When the map was charted while the server was down, the server also stops none of its sessions.
+- When `gx designs promote` fails after the Design is deleted, the Agent reports it and ends its run.
+- An original prompt with text under its own `## Destination` heading already counts as charted, so
+  that Design cannot be promoted.
+- The browser checks add two flows, to keep each flow under its time limit.
