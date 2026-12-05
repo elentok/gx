@@ -89,7 +89,7 @@ gx reads the Spend limit from the same `/usage` run it already does.
     the limit, so that I see the trend.
 32. As a Person, I want the spend history kept across restarts and periods and never deleted, so that
     I can look back.
-33. As a Person on a machine with no Spend limit, I want no spend cards, and the Claude burn cards to
+33. As a Person on a machine that never had a Spend limit, I want no spend cards, and the Claude burn cards to
     stay as they are, so that Stats does not change for me.
 34. As a Person who filters Stats by project, I want the spend cards marked "All projects", so that I
     know the limit counts all use.
@@ -100,6 +100,8 @@ gx reads the Spend limit from the same `/usage` run it already does.
 
 - gx reads the Spend limit from the `result` text of the `claude -p /usage` run it already does. It
   does not call the gateway, never handles the sign-in token and does not use the statusline.
+- The statusline's spend data has proven not to be fully reliable: it is not on every gateway
+  sign-in, and in some places a custom statusline is disabled.
 - The parser takes the `result` string and does not depend on other keys of that line.
 - gx reads `usage_report` first, as today. It looks for the text lines only when that report is
   missing.
@@ -143,8 +145,13 @@ Parsing rules:
   title row, as for the 5-hour and weekly windows. The spend limit row has no mark of its own. The
   block has this read state also when a Spend limit is all it holds.
 - The server owns one rule for "a new period": the reset time changes, or the used amount goes down.
-  A reading with no readable reset time is not a change of reset time. Dismiss and Override both use
-  this rule, so no browser works it out for itself.
+  Dismiss and Override both use this rule, so no browser works it out for itself.
+- The server keeps the last readable reset time and compares every new reset time with it, never
+  with an empty value. A reading with no readable reset time is not a change of reset time. That kept
+  time is used only for this comparison: such a reading has no reset time in the popup, strips,
+  verdict or CLI, and its hold has no end time until a readable reading arrives.
+- The spend limit block in the usage summary carries a period key. The server changes it on each new
+  period.
 
 ### Reached, below the threshold, past the reset
 
@@ -196,6 +203,8 @@ Parsing rules:
 
 - The browser keeps the dismissal in local storage, so each browser and device has its own. The
   server stores nothing about it. Storage that throws is ignored, as elsewhere in the web UI.
+- The browser saves the limit amount and the summary's period key with the dismissal, and compares
+  both.
 - The warning stays hidden until the limit amount changes or a new period starts. Changing the
   threshold does not bring it back.
 - A dismissal never hides a red strip.
@@ -203,7 +212,7 @@ Parsing rules:
 ### Settings
 
 - A new number setting, 50 by default, minimum 0, in web Settings, "Ralph loop", "Budget", in a new
-  group "Claude spend limit". The implementer picks the key name.
+  group "Claude spend limit". The key is `budget.claude-spend-warn-below`.
 - It is a plain number compared in whatever currency Claude prints. It is saved in this server's
   config file and has no per-project value.
 - 0 turns the warning off. The red strip and the hold stay on.
@@ -240,8 +249,11 @@ Parsing rules:
 
 - A refused session is a Claude run that gx holds as rate-limited.
 - On a machine with a stored Spend limit, such a session continues at once in two cases: a good
-  reading that ends after its hold began shows room, or an Override lifts the spend hold. A good
-  reading that shows the limit was removed counts as room.
+  reading that ends after its hold began shows more room, or an Override lifts the spend hold.
+- "More room" is measured against the numbers stored when the hold began. The limit is removed, or
+  the limit is not reached and one of these is true: the limit is higher, a new period started, or
+  the used amount is lower. A reading with the same numbers keeps the session held, so a gateway
+  that refuses just below the limit cannot cause a refuse-and-release loop.
 - This happens even when the refusal named a later time.
 - "Continue" follows the hold's current early-release rule: an agent that is already working again
   gets no `continue` prompt. It still stops counting as rate-limited.
@@ -268,7 +280,8 @@ Override on a held ticket.
 - Daily amounts follow the weekly burn rules. A rise counts for that day. When the reset time moves
   forward, the new period's first amount counts in full. When it moves backward, that sample adds
   nothing. A drop adds nothing. The very first sample adds nothing. A sample with no readable reset
-  time is no move in either direction, so only its rise counts.
+  time is no move in either direction, so only its rise counts. The next readable reset time is
+  compared with the last readable one.
 - A changed limit keeps the daily amounts.
 - After a currency change, the chip, forecast and charts use only samples in the new currency.
 
@@ -304,12 +317,13 @@ Override on a held ticket.
 
 ### CLI
 
-- `gx usage summary` adds one spend limit line with used, limit, percent and reset. The line names
-  the spend limit, so it cannot be read as gx's own spend. The mode line and the `today`,
+- `gx usage summary` adds the line `spend_limit: $215.13 of $250.00 (86%), resets at <time>`, with
+  `<time>` in the same form as on the `five_hour:` line. The mode line and the `today`,
   `since sunday` and `since the 1st` lines stay.
 - `gx usage refresh` prints one line per provider. For a reading with a Spend limit, the `claude`
-  line shows used, limit, percent and reset where it would otherwise say `no windows`.
-- With no reset time there is no reset part. The implementer picks the exact wording.
+  line is `claude: spend limit $215.13 of $250.00 (86%), resets at <time>`, where it would otherwise
+  say `no windows`.
+- With no reset time both lines end after the percent. Amounts use the printed currency symbol.
 - The JSON forms of both commands carry the same block.
 
 ## Testing Decisions
@@ -377,7 +391,10 @@ covers the look.
   minutes, unreadable date, used above the limit, percent above 100, percent only, no spend line,
   `Spend (UTC):`), and a server test that a `usage_report` reading behaves as before and clears the
   stored spend limit.
-- Vitest: period words, a line with no period or reset, other currency symbols, C bar rules.
+- Go server test for no limit: a limit at 100%, then a `Spend (UTC):` reading, gives no spend block,
+  no warning or reached mark and no `Claude usage:` verdict.
+- Vitest: period words, a line with no period or reset, other currency symbols, C bar rules, and no
+  spend block giving no spend row, an empty C bar and no strip.
 
 ### Strips and setting (stories 12 to 18)
 
@@ -399,11 +416,12 @@ covers the look.
 - Further steps of that flow on shape `hold`: the red strip reads "Claude spend limit reached. gx
   holds new Claude starts until a reading shows room." with no Dismiss. Queue `ready-epic` and press
   Override on its held ticket: the strip reads "Claude spend limit reached. The hold is overridden."
-- CLI check: start shape `low` with `--config <threshold key>=20`. `gx usage summary --json` does not
+- CLI check: start shape `low` with `--config budget.claude-spend-warn-below=20`. `gx usage summary --json` does not
   mark the warning. Start it with the default threshold: it does. Start shape `hold` with the
   threshold at 0: the JSON still marks the limit as reached.
 - Go tests: the below-threshold rule under, at and over the line, threshold 0, the new-period rule
-  (reset time changed, used amount lower, reset missing), and the registry entry and groups.
+  (reset time changed, used amount lower, reset missing, and the same reset before and after a
+  missing one), the period key changing only on a new period, and the registry entry and groups.
 - Vitest: three strip texts, no "Resets" sentence without a reset, a dismissal kept and then ended by
   a new limit or period but not by a new threshold, storage that throws, no strip past the reset.
 
@@ -435,7 +453,8 @@ covers the look.
   the hold; the reset time ends it; Override survives a restart and ends on a new limit amount or
   period; the 5-minute, 15-minute and 30-minute timer rates; a refused session is released by room,
   by a removed limit and by Override, gets no prompt when its agent is already working, is marked
-  again when refused again, and is left alone on a machine with no spend limit.
+  again when refused again, and is left alone on a machine with no spend limit; a session refused
+  below 100% stays held when the next reading is unchanged.
 - Vitest: the Override button shows for the spend verdict.
 
 ### History and Stats (stories 28 to 34)
@@ -462,7 +481,8 @@ covers the look.
   forecast, no "resets" label and no dashed line. Shape `no-limit` shows neither spend card, and
   "Claude weekly burn" and "Claude 5-hour burn" still show.
 - Go tests: sample rate (on a change, hourly), no pruning, daily amounts (rise, new period, drop,
-  reset moved backward, missing reset, first sample, changed limit, new currency), the chip rule, each forecast form and each case with no
+  reset moved backward, missing reset, the same reset
+  before and after a missing one, first sample, changed limit, new currency), the chip rule, each forecast form and each case with no
   forecast (including 100% with under 3 days of data), and the card data after the limit is removed.
 - Vitest: chip and forecast texts, card visibility, axis rules.
 
