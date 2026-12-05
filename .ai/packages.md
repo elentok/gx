@@ -122,10 +122,10 @@ import the root.
   imports stdlib, `x/ansi`, `brief`, `broker`, `procgroup`, `wire`)
 - `server/webauth/`: web login: login store (password, TOTP, devices, setup code, rate limits),
   cookie gate (`Gate`), login routes (imports `webtls`, `wire`; also used by `cmd`, `testutil/gxfixture`)
-- `claudeauth/`: the Claude login `State`, `Snapshot` and error classification (`IsLoginError`; leaf, no gx imports)
-- `server/claudelogin/`: the Claude login state: keychain and `claude auth status` checks, the
-  `claude -p` test request that declares and ends a logout, their schedule and login clock, saved state
-  (root wires it in `claudeloginwire.go`; `servertest.WithClaudeLogin`; imports `claudeauth`, `procgroup`)
+- `claudeauth/`: Claude login `State`, `Snapshot`, `IsLoginError` (leaf)
+- `server/claudelogin/`: Claude login state: keychain and `claude auth status` checks, the
+  `claude -p` request that declares and ends a logout, schedule, login clock, saved state
+  (`claudeloginwire.go`; `servertest.WithClaudeLogin`; imports `claudeauth`, `procgroup`)
 - `server/disk/`: free-space status, watch loop, hold, clean-now flow, temp sweep
   (root sets `HealthSink`; `cmd` uses `FileFreeSpace`)
 - `server/limits/`: Claude limit store, limit history, per-harness usage samples with gate and override,
@@ -293,16 +293,12 @@ import the root.
 - `ralphloop/schedule`: `RunScope`, `Frontier`, `PlanWaves`, `StuckPlanError`, `EpicQueue`, `TicketVerdict`,
   `AllDone`, `LoadNamedEpic`, `EpicCounts`, `CountsOf`, `EpicTotals` (imports `runlog`)
 - `ralphloop/notify`: chat, Slack and Telegram notifications and state
-  (`ServerChat`, `NewServerChat`, `ServerChatConfig`, `ServerNotice`, `Destination`, `NotificationDestinations`,
-  `NotifyTransports`, `NotificationState`, `LoadNotificationState`, `UpdateNotificationState`, `SendMessage`,
-  `SendTestBatch`, `RenderCountsLine`;
+  (`ServerChat`, destinations, `NotificationState`, `SendMessage`, `RenderCountsLine`;
   imports `agent`, `runlog`, `schedule`, `ticketops`; no engine package imports it,
   the server wires it through `EventSink`)
 - `ralphloop/merge`: merge and landing mechanics
-  (`MergeTicket`, `StampMerged`, `MergeDeps`, `MergeDepsOf`, `MergeParams`, `MergeResult`, `MergeSession`,
-  `SourceRange`, outcome constants, land lock and marker `AcquireMergeLock*`, `ReadMergeLock`, `MergePreflight`,
-  `ClearMerge`, trailer keys, `TicketTrailerValue`, `MergedTickets`, `EpicTrailerLines`, `RecoverMergeSession`,
-  `LatestMergedSHA`, `LatestCherryPickedSHA`; imports `agent`, `deps`, `metrics`, `runlog`)
+  (`MergeTicket`, `StampMerged`, `MergePreflight`, `RecoverMergeSession`, outcome constants,
+  land lock and marker `AcquireMergeLock*`, trailer keys and readers; imports `agent`, `deps`, `metrics`, `runlog`)
 - `ralphloop/verify`: done-ticket verification
   (`VerifyEpic`, `VerifyParams`, `VerifyDeps`, `DefaultVerifyDeps`, `TicketVerification`, `Merging*`, `Evidence*`,
   `Leftovers`; imports `deps`, `merge`, `runlog`, `worktree`)
@@ -317,8 +313,7 @@ import the root.
 - `ralphloop/internal/fixture`: file and transcript test helpers
   (imports no `ralphloop` package; helpers needing `Deps`, `EventSink` or `runnerfake` go elsewhere)
 - `ralphloop/internal/fakes`: test doubles
-  (`FakeDeps`, `TestDeps`, `RecordingRunner` and `OnRunner*` hooks, `HostLiveAgent`, `RecordingSink`,
-  `RecordingEventSink`, `AssertPaused`, `BlipRunner`, `BoundGiveUpRunner`, `OccupancySink`;
+  (`FakeDeps`, `TestDeps`, recording runner and sinks;
   imports `deps`, `agent`, `runlog`, `fixture`, `runnerfake`; packages below `deps` cannot import it)
 
 ## Agents, tools and git
@@ -391,9 +386,8 @@ import the root.
   (control file `VITEFAKE_CONTROL`, binary in `cmd/pnpm`)
 - `testutil/readfake`: scripted fake `claude` and `codex` for limits readings
 - `testutil/ghfake`: fake `gh` for the PR flow scenarios
-- `testutil/claudefake`: Claude login fakes. State and call log in `GX_CLAUDEFAKE_LOGIN_DIR`,
-  read by the fake claude's `auth status` and test request (`State.API`) and the fake macOS `security`
-  (`cmd/security`)
+- `testutil/claudefake`: Claude login fakes (state and call log in `GX_CLAUDEFAKE_LOGIN_DIR`),
+  fake macOS `security` in `cmd/security`
 
 ### `testutil/gxfixture`: e2e fixture program
 
@@ -406,31 +400,17 @@ New knob or scenario: `.ai/fixture-knobs.md`.
 - Per-ticket worker behaviour (finish/ask/fail) is in `.agentfake-worker.json`, see `catalog/scenarios.go`
 - `testutil/gxfixture/spec`: scenario data model
   (`Scenario`, `Epic`, `Ticket`, `SessionSpec`), the printed `Output`,
-  and scenarios needing nothing from the program (`epic-diff` in `spec/epicdiff`).
-  New scenarios taking no `fixture` go there too (the program is near `sizeguard` limits);
-  `scenarios.go` in `main` keeps the aliases
+  and scenarios needing nothing from the program (`epic-diff` in `spec/epicdiff`)
 - `limitstimed` wires the `limits-timed` scenario (reading fakes, seed, interval env)
 - `storeseed` seeds records before server start; `holderdiag` describes a session that did not start
-- `testutil/gxfixture/catalog`: registry (`catalog.Scenarios`, `catalog.Names()`)
-  in `scenarios.go`, `cachegate.go`, `launchstate.go`, `imagesscenarios.go`, `hostfiles.go`
-  (data only; `host-files` repo files and second origin in `hostfileseed`,
-  layout and chat lines in `main`'s `hostfiles.go`)
+- `testutil/gxfixture/catalog`: scenario registry (`catalog.Scenarios`, `catalog.Names()`; data only)
+- `hostfileseed`: `host-files` repo files and second origin (layout and chat lines in `main`'s `hostfiles.go`)
 - `designflows`, `limitsflows`, `loginflows` (sign-in), `webflows`: test-only scenario tests
   (each `TestMain` calls `fixturetest.Run`). A new flow test goes in its area's flows package
 - `fixturetest`: shared harness (`Start`, `Running`, web client, binary builds); helpers two packages need go here.
   Only tests of program internals (`parseArgs`, `isolatedEnv`, health and shutdown files) stay in `package main`
 - `testutil/gxfixture/tuiflows`: real-binary TUI suite
-- `cache-gate`, `cache-gate-custom` (`catalog/cachegate.go`) output `gate_dir`:
-  fake `go` and `ps` in `bin/` (first on PATH), `go-hold` holds a fake build, `go-clean.log`
-- `pr-flow-draft-ci-running`, `pr-flow-fixing`, `pr-flow-ready` (`spec/prflow.go`, `fakegh.go`)
-  seed epic `ticket-search` with PR 412 in a `pr`-delivery project;
-  `gh` is `testutil/ghfake` (first on PATH, `--fakegh` overrides), `origin` a bare repo.
-  `pr-flow-ci-failing`, `pr-flow-merge-blocked`, `pr-flow-awaiting`, `pr-flow-merge-project`
-  are in `spec/prflowblocked.go`.
-  Output `gh_state` (edit to flip a check mid-run; call log beside it) and `origin`
-- `chat-capture` (`chat.go`, endpoint in `chatcapture/`) outputs `chat_capture`:
-  JSONL, one line per Slack or Telegram post (`transport`, `at`, `text`, `parse_mode`).
-  CLI Telegram (`gx notify`) still hits the real host, so only Slack reaches it
+- Outputs of the `cache-gate*`, `pr-flow-*` and `chat-capture` scenarios: `.ai/fixture-knobs.md`
 
 ## Guards
 

@@ -193,6 +193,20 @@ Each entry says what a shape seeds and where it is defined.
     ticket is paused)
   - Defined in: `catalog/questionscenarios.go`
 
+Scenarios with their own outputs:
+
+- `cache-gate`, `cache-gate-custom` (`catalog/cachegate.go`) output `gate_dir`:
+  fake `go` and `ps` in `bin/` (first on PATH), `go-hold` holds a fake build, `go-clean.log`
+- `pr-flow-draft-ci-running`, `pr-flow-fixing`, `pr-flow-ready` (`spec/prflow.go`, `fakegh.go`)
+  seed epic `ticket-search` with PR 412 in a `pr`-delivery project;
+  `gh` is `testutil/ghfake` (first on PATH, `--fakegh` overrides), `origin` a bare repo.
+  `pr-flow-ci-failing`, `pr-flow-merge-blocked`, `pr-flow-awaiting`, `pr-flow-merge-project`
+  are in `spec/prflowblocked.go`.
+  Output `gh_state` (edit to flip a check mid-run; call log beside it) and `origin`
+- `chat-capture` (`chat.go`, endpoint in `chatcapture/`) outputs `chat_capture`:
+  JSONL, one line per Slack or Telegram post (`transport`, `at`, `text`, `parse_mode`).
+  CLI Telegram (`gx notify`) still hits the real host, so only Slack reaches it
+
 ## 7. Check the component before you write a locator
 
 Do not assume a test id exists. Open the component first. Example: `ProgressRing`
