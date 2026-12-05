@@ -77,9 +77,6 @@ func TestJudgeRun_EachDirectiveSavesItsResult(t *testing.T) {
 		{"echo", "close duplicate backlog", followuplist.FollowUpOutcomeDuplicate},
 		{"foxtrot", "ready estimate=6000 parts=2", followuplist.FollowUpOutcomeReady},
 		{"golf", "backlog grilling", followuplist.FollowUpOutcomeBacklog},
-		{"india", "backlog research", followuplist.FollowUpOutcomeBacklog},
-		// A file of its own, so no other row's ticket blocks these parts.
-		{"juliett", "ready files=big.go estimate=70000 parts=2", followuplist.FollowUpOutcomeReady},
 	}
 	for _, o := range outcomes {
 		r.fileFollowUp(t, judgeseed.Demo, o.tag, o.directive)
@@ -99,8 +96,26 @@ func TestJudgeRun_EachDirectiveSavesItsResult(t *testing.T) {
 		}
 		return false
 	})
+}
 
-	research := r.waitResult(t, "india").Ticket
+// Apart from the other directives, which together with these pass the slow-test
+// limit.
+func TestJudgeRun_ResearchAndSplitDirectivesSaveTheirTickets(t *testing.T) {
+	t.Parallel()
+	r := startWith(t, "judge", nil, "--shape", "run")
+	r.fileFollowUp(t, judgeseed.Demo, "india", "backlog research")
+	r.fileFollowUp(t, judgeseed.Demo, "juliett", "ready files=big.go estimate=70000 parts=2")
+
+	india := r.waitResult(t, "india")
+	if india.Outcome != followuplist.FollowUpOutcomeBacklog {
+		t.Errorf("india outcome = %q, want %q", india.Outcome, followuplist.FollowUpOutcomeBacklog)
+	}
+	juliett := r.waitResult(t, "juliett")
+	if juliett.Outcome != followuplist.FollowUpOutcomeReady {
+		t.Errorf("juliett outcome = %q, want %q", juliett.Outcome, followuplist.FollowUpOutcomeReady)
+	}
+
+	research := india.Ticket
 	id, ok := strings.CutPrefix(research, judgeseed.Demo+":"+judgeseed.Backlog+"/")
 	moved, _ := filepath.Glob(filepath.Join(r.demoDir(), judgeseed.Backlog, "issues", id+"-*.md"))
 	if !ok || len(moved) != 1 {
@@ -110,7 +125,7 @@ func TestJudgeRun_EachDirectiveSavesItsResult(t *testing.T) {
 		t.Errorf("research ticket type = %q, %v, want research", ticket.Type, err)
 	}
 
-	path, first := r.readyTicket(t, r.waitResult(t, "juliett"))
+	path, first := r.readyTicket(t, juliett)
 	var chained []schema.Ticket
 	files, _ := filepath.Glob(filepath.Join(filepath.Dir(path), "*.md"))
 	for _, file := range files {
