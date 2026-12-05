@@ -13,7 +13,9 @@ import (
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/cmd/ticketref"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicname"
 	"github.com/elentok/gx/tickets/epicstamp"
+	"github.com/elentok/gx/tickets/promotecopy"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketmove"
 	"github.com/elentok/gx/tickets/ticketspec"
@@ -251,6 +253,9 @@ func CreateTicket(epicPath, parent, slug string, body *string, fm addFrontmatter
 	if filepath.Base(epicPath) == tickets.FollowUpsEpic && fm.Category == "" {
 		return "", &tickets.AddressError{Code: tickets.CodeCategoryRequired, Msg: "a ticket filed into " + tickets.FollowUpsEpic + " needs a category (bug or idea)"}
 	}
+	if err := refuseHeldNewEpic(epicPath); err != nil {
+		return "", err
+	}
 	// Also repairs an existing epic directory that has no ticket.md.
 	if err := os.MkdirAll(filepath.Join(epicPath, "issues"), 0755); err != nil {
 		return "", err
@@ -345,6 +350,25 @@ func CreateTicket(epicPath, parent, slug string, body *string, fm addFrontmatter
 		return "", fmt.Errorf("ticket %s failed validation: %w", path, err)
 	}
 	return path, nil
+}
+
+// refuseHeldNewEpic refuses to create the epic folder epicPath at a name an
+// unfinished promote holds: a promote retry takes such a folder for the charted
+// Design and removes the saved copy. Only the held case refuses; add may still
+// create an epic whose name epicname.Refuse rejects for another reason.
+func refuseHeldNewEpic(epicPath string) error {
+	abs, err := filepath.Abs(epicPath)
+	if err != nil {
+		return err
+	}
+	if _, err := os.Stat(abs); !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	projectDir, name := filepath.Dir(abs), filepath.Base(abs)
+	if why, err := promotecopy.Held(projectDir, name, ""); err != nil || why == "" {
+		return err
+	}
+	return epicname.Refuse(projectDir, tickets.ProjectName(projectDir), name)
 }
 
 // checkChildEstimate refuses an open implement ticket with a parent and no

@@ -99,6 +99,36 @@ func TestExecute_TicketsEpicNextName(t *testing.T) {
 	}
 }
 
+func TestExecute_TicketsAdd_RefusesANameHeldByAnUnfinishedPromote(t *testing.T) {
+	cwd, project := setupEpicAddProject(t)
+	if err := promotecopy.Save(project, promotecopy.Copy{Name: "held"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	add := func(name string) error {
+		_, err := runIn(t, cwd, "tickets", "add", "mine:"+name, "--slug", "x", "--body", "# X\n")
+		return err
+	}
+	for _, name := range []string{"held", "held-design"} {
+		if err := add(name); err == nil || !strings.Contains(err.Error(), promotecopy.Dir(project, "held")) {
+			t.Errorf("%s: err = %v, want the copy path", name, err)
+		}
+		if _, statErr := os.Stat(filepath.Join(project, name)); !os.IsNotExist(statErr) {
+			t.Errorf("%s: refusal made an epic folder: %v", name, statErr)
+		}
+	}
+	if exists, err := promotecopy.Exists(project, "held"); err != nil || !exists {
+		t.Errorf("copy exists = %v, %v, want kept", exists, err)
+	}
+
+	// A half-done promote may have made the epic: adding to it stays allowed.
+	if err := os.MkdirAll(filepath.Join(project, "held", "issues"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := add("held"); err != nil {
+		t.Errorf("add to existing epic: %v", err)
+	}
+}
+
 func TestRunTicketsEpicAdd_RefusesANameHeldByAnUnfinishedPromote(t *testing.T) {
 	cwd, project := setupEpicAddProject(t)
 	if err := promotecopy.Save(project, promotecopy.Copy{Name: "held"}, nil); err != nil {
