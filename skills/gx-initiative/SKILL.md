@@ -26,6 +26,12 @@ with a recommended answer for each question. Ask the person nothing in prose out
   epic. Nothing is written before the person's answers.
 - Use the `GLOSSARY.md` words: Initiative, Milestone, Destination, Assumption, Gate, Design.
 
+## Read the original prompt
+
+Start from what the person already said. After the read-state commands, and before the first question,
+read the Initiative's `## Initial prompt` and every image listed under `Images:` there. What stands under
+"Agent's findings (suggestions, not decisions)" is a candidate, never a decision.
+
 ## Steps
 
 Run the steps in this order. The first one that matches runs and the rest are skipped.
@@ -95,7 +101,8 @@ for any other Milestone.
    `gx tickets epic add <project:epic> --kind map --initiative <initiative> --milestone <slug>`. Its
    Destination is the Milestone goal, with the Initiative's Destination as context. Seed its
    `## Initial prompt` with the Milestone goal, the Assumptions it tests, and the open deferred items whose
-   `to:` is that Milestone, shown as candidates and not decisions.
+   `to:` is that Milestone, shown as candidates and not decisions. `gx tickets epic add --initiative`
+   brings the images along, so do not copy or list them yourself.
 3. **Link it** with `gx initiatives milestone set <project:initiative> <slug> --design <project:epic>`.
 
 Then print the pointer to the new Design and stop.

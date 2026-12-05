@@ -134,6 +134,17 @@ func TestGxInitiativeCreateDesignSection(t *testing.T) {
 		"Never create a Design for any other Milestone")
 }
 
+func TestGxInitiativeOriginalPrompt(t *testing.T) {
+	text := initiativeSkill(t)
+	reading := section(t, text, "## Read the original prompt", "## Steps")
+	requireAll(t, reading,
+		"before the first question",
+		"`## Initial prompt`", "`Images:`",
+		"Agent's findings (suggestions, not decisions)", "candidate")
+	create := section(t, text, "## Create the Design", "")
+	requireAll(t, create, "`gx tickets epic add --initiative` brings the images along")
+}
+
 func TestGxInitiativeGateStep(t *testing.T) {
 	step := section(t, initiativeSkill(t), "3. **Gate", "4. **Resume")
 	requireAll(t, step,

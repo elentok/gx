@@ -664,43 +664,20 @@ func checkImagePaths(paths []string) string {
 // caller's source files are still the only copy.
 func createMap(conversationsDir, dir, slug, idea string, images []string) error {
 	imagesDir := filepath.Join(dir, slug, "images")
-	var body strings.Builder
-	fmt.Fprintf(&body, "## Initial prompt\n\n%s\n", idea)
+	body := fmt.Sprintf("## Initial prompt\n\n%s\n", idea)
 	if len(images) > 0 {
-		body.WriteString("\nImages:\n")
-		for _, src := range images {
-			fmt.Fprintf(&body, "%s\n", filepath.Join(imagesDir, filepath.Base(src)))
-		}
+		body += "\n" + epicwrite.ImagesList(images, imagesDir) + "\n"
 	}
-	epicPath, err := epicwrite.CreateEpic(conversationsDir, dir, slug, epicwrite.EpicFields{Kind: tickets.KindMap, Status: string(schema.StatusOpen)}, body.String())
+	epicPath, err := epicwrite.CreateEpic(conversationsDir, dir, slug, epicwrite.EpicFields{Kind: tickets.KindMap, Status: string(schema.StatusOpen)}, body)
 	if err != nil {
 		return err
 	}
-	if err := copyImages(images, imagesDir); err != nil {
+	if err := epicwrite.CopyImages(images, imagesDir); err != nil {
 		_ = os.RemoveAll(epicPath)
 		return err
 	}
 	step := string(tickets.StepChart)
 	return epicwrite.UpdateEpicFields(filepath.Join(epicPath, "ticket.md"), epicwrite.EpicUpdate{DesignStep: &step})
-}
-
-func copyImages(srcs []string, dest string) error {
-	if len(srcs) == 0 {
-		return nil
-	}
-	if err := os.MkdirAll(dest, 0o755); err != nil {
-		return err
-	}
-	for _, src := range srcs {
-		b, err := os.ReadFile(src)
-		if err != nil {
-			return err
-		}
-		if err := os.WriteFile(filepath.Join(dest, filepath.Base(src)), b, 0o644); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // startSession starts the design session for a map that now exists. A failure

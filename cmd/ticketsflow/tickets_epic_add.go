@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 
 	"github.com/elentok/gx/cmd/cmdbase"
 	ticketscmd "github.com/elentok/gx/cmd/tickets"
@@ -47,8 +48,12 @@ func runTicketsEpicAddFields(cfgDirs config.Dirs, cwd, arg string, fields epicwr
 	if err != nil {
 		return err
 	}
-	if _, err := epicwrite.CreateEpic(records, projectDir, name, fields, body); err != nil {
+	epicPath, err := epicwrite.CreateEpic(records, projectDir, name, fields, body)
+	if err != nil {
 		return err
+	}
+	if err := addInitiativeImages(projectDir, epicPath); err != nil {
+		return errors.Join(err, os.RemoveAll(epicPath))
 	}
 	_, err = fmt.Fprintf(w, "%s:%s\n", project, name)
 	return err
