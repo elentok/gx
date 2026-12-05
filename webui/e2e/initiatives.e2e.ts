@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test"
+import { sessions } from "./agentsKit"
 import { card, epicsButton, expect, section, test, type Fixture } from "./fixture"
 import { goto } from "./sidebarKit"
 
@@ -109,6 +110,35 @@ test("210. Initiatives journey", async ({ page, start }) => {
   await expect(region(page, "Deferred")).toContainText("Nothing deferred.")
   await expect(region(page, "Gate notes")).toContainText("outcome continue")
   await expect(region(page, "Gate notes")).toContainText("outcome done")
+
+  // Unshaped page on a fresh server: Start session opens the one new session.
+  const fresh = await start("initiative-fresh")
+  await goto(page, `#/initiatives/${ADDRESS}`)
+  const startButton = page.getByRole("button", { name: "Start session", exact: true })
+  const openLink = page.getByRole("link", { name: "Open session", exact: true })
+  await expect(page.getByText("Not shaped yet.")).toBeVisible()
+  await startButton.click()
+  await expect(page).toHaveURL(/#\/agents\/[^/]+$/)
+  const started = await sessions(fresh)
+  expect(started).toHaveLength(1)
+  const { id } = started[0]!
+  const sessionUrl = new RegExp(`#/agents/${id}$`)
+  await expect(page).toHaveURL(sessionUrl)
+
+  // While it runs, the page links to it in place of the button.
+  await goto(page, `#/initiatives/${ADDRESS}`)
+  await expect(openLink).toBeVisible()
+  await expect(startButton).toHaveCount(0)
+  await openLink.click()
+  await expect(page).toHaveURL(sessionUrl)
+
+  // A stop brings the button back on the open page.
+  await goto(page, `#/initiatives/${ADDRESS}`)
+  await expect(openLink).toBeVisible()
+  await expect.poll(async () => (await sessions(fresh))[0]?.status.state).toBe("idle")
+  await fresh.cli("agents", "stop", id)
+  await expect(startButton).toBeVisible()
+  await expect(openLink).toHaveCount(0)
 })
 
 test("211. Initiative on the Epics page", async ({ page, start }) => {

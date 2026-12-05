@@ -625,6 +625,9 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     one column about 860px wide, links only where a Design or impl epic exists), Back returns to the list, the Stopped
     row opens the Stopped page (dropped Deferred row, `stop` note). A second `start("initiative-finished")` checks the
     Finished page (empty Deferred state, `continue` and `done` notes).
+  - A third `start("initiative-fresh")`: "Not shaped yet." and Start session, which opens the one new session. Back on
+    the page, Open session stands in place of the button and leads to it. `gx agents stop` brings the button back with
+    no reload.
 - **211. Initiative on the Epics page:**
   - scenario `initiative-epics-cards`: the Implementation and Design cards show "Milestone N of ship-sync" inside the
     card, a plain Design card has none and the Initiative has no card;
