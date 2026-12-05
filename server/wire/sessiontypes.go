@@ -202,28 +202,6 @@ type SessionUsage struct {
 	Totals         *SessionTokenTotals `json:"totals,omitempty"`
 }
 
-// Clone returns a deep copy of u, which must not be nil.
-func (u *SessionUsage) Clone() *SessionUsage {
-	c := *u
-	c.EstimatedCost = clonePtr(u.EstimatedCost)
-	c.MainTokens, c.SubagentTokens = clonePtr(u.MainTokens), clonePtr(u.SubagentTokens)
-	if t := u.Totals; t != nil {
-		c.Totals = &SessionTokenTotals{
-			InputTokens: clonePtr(t.InputTokens), CacheReadTokens: clonePtr(t.CacheReadTokens),
-			CacheCreationTokens: clonePtr(t.CacheCreationTokens), OutputTokens: clonePtr(t.OutputTokens),
-			ReasoningTokens: clonePtr(t.ReasoningTokens),
-		}
-	}
-	return &c
-}
-
-func clonePtr[T any](p *T) *T {
-	if p == nil {
-		return nil
-	}
-	return new(*p)
-}
-
 // SessionTokenTotals: pointers tell unreported from zero.
 type SessionTokenTotals struct {
 	InputTokens         *int64 `json:"input_tokens,omitempty"`

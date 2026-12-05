@@ -1,4 +1,4 @@
-package wire_test
+package livereads
 
 import (
 	"reflect"
@@ -11,7 +11,7 @@ func TestSessionUsageCloneSharesNothing(t *testing.T) {
 	t.Run("every field set", func(t *testing.T) {
 		usage := &wire.SessionUsage{}
 		fill(t, reflect.ValueOf(usage).Elem(), "SessionUsage")
-		clone := usage.Clone()
+		clone := cloneUsage(usage)
 		if !reflect.DeepEqual(usage, clone) {
 			t.Fatalf("clone differs: %+v, want %+v", clone, usage)
 		}
@@ -24,7 +24,7 @@ func TestSessionUsageCloneSharesNothing(t *testing.T) {
 		"nil totals pointers": {Totals: &wire.SessionTokenTotals{}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if clone := usage.Clone(); !reflect.DeepEqual(usage, clone) {
+			if clone := cloneUsage(usage); !reflect.DeepEqual(usage, clone) {
 				t.Fatalf("clone differs: %+v totals %+v, want %+v totals %+v", clone, clone.Totals, usage, usage.Totals)
 			}
 		})

@@ -28,11 +28,11 @@ func (l *Reads) limitUsage(path string, status wire.SessionStatus, compute func(
 	at := l.now()
 	running := status.State == wire.SessionWorking && !status.Background
 	if running && kept.usage != nil && at.Sub(kept.at) < usageRefresh {
-		return kept.usage.Clone()
+		return cloneUsage(kept.usage)
 	}
 	usage := compute()
 	if usage != nil {
-		kept.at, kept.usage = at, usage.Clone()
+		kept.at, kept.usage = at, cloneUsage(usage)
 	}
 	return usage
 }
