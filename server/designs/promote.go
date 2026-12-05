@@ -158,10 +158,11 @@ func stopDesignSessions(s *Designs, addr string) (wire.SessionResult, error) {
 }
 
 // createFromCopy creates the Initiative from the saved copy name, places it in
-// the copy's workspace and removes the copy. removeDesign, when not nil, runs
-// first, and its refusal or error means the Design is still there. A failed
-// create is no error: the answer says so, the copy stays and no part of the
-// Initiative does.
+// the copy's workspace, removes the copy and starts the Initiative's session.
+// removeDesign, when not nil, runs first, and its refusal or error means the
+// Design is still there. A failed create is no error: the answer says so, the
+// copy stays and no part of the Initiative does. A failed start is none either:
+// the Initiative stays and the answer carries the start error.
 func createFromCopy(s *Designs, projectDir, project, name string, removeDesign func() (wire.SessionResult, error)) (wire.SessionResult, error) {
 	addr := project + ":" + name
 	c, res, err := replaceDesign(s, projectDir, addr, name, removeDesign)
@@ -182,6 +183,14 @@ func createFromCopy(s *Designs, projectDir, project, name string, removeDesign f
 	}
 	if err := promotecopy.Remove(projectDir, name); err != nil {
 		s.log.Warn("remove the copy of a finished promote", "copy", promotecopy.Dir(projectDir, name), "err", err)
+	}
+	// After the placement: the session joins the Initiative's workspace.
+	if s.startInitiative != nil {
+		started := s.startInitiative(project, name)
+		res.Session = started.Session
+		if started.Refused {
+			res.StartError = started.Message
+		}
 	}
 	return res, nil
 }

@@ -261,6 +261,93 @@ func TestDesignsPromote_RefusalExitsNonZero(t *testing.T) {
 	}
 }
 
+// startPromotable is a server whose Design proj:bare can be promoted with the
+// given default harness.
+func startPromotable(t *testing.T, harnessName string) (h *servertest.Harness, repo string) {
+	t.Helper()
+	store := t.TempDir()
+	servertest.WriteTicket(t, store, "proj", "plain", "01", "first", "")
+	for _, slug := range []string{"bare", "other"} {
+		dir := filepath.Join(store, "proj", slug)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "ticket.md"), []byte("---\nkind: map\n---\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	repo = testutil.TempRepo(t)
+	servertest.SetProjectRepoNoAutoMerge(t, store, "proj", repo)
+	return servertest.StartWithStore(t, store, servertest.WithTestHolder(), servertest.WithChatHarness(harnessName), servertest.WithDefaultHarness(harnessName)), repo
+}
+
+func TestDesignsPromote_StartsTheInitiativeSession(t *testing.T) {
+	h, repo := startPromotable(t, string(agentfake.HarnessKind))
+	ctx := context.Background()
+	if err := h.Server.Workspaces().Create("side"); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Server.Workspaces().SetMember("proj:bare", "side"); err != nil {
+		t.Fatal(err)
+	}
+
+	var out bytes.Buffer
+	if err := runDesignsPromote(ctx, h.Client, &out, false, ops.DesignPromoteRequest{Epic: "proj:bare", Findings: "found"}); err != nil {
+		t.Fatal(err)
+	}
+	snap, err := h.Client.Snapshot(ctx)
+	if err != nil || len(snap.Sessions) != 1 || snap.Sessions[0].Status.State == wire.SessionExited {
+		t.Fatalf("sessions = %+v, %v, want one live session", snap.Sessions, err)
+	}
+	id := snap.Sessions[0].ID
+	if want := "proj:bare is now an Initiative\n" + id + "\n"; out.String() != want {
+		t.Errorf("output = %q, want %q", out.String(), want)
+	}
+	meta := servertest.ReadMeta(t, h, id)
+	for key, want := range map[string]any{
+		"dir": repo, "harness": string(agentfake.HarnessKind), "tier": "strongest", "flow": nil, "ticket": nil,
+	} {
+		if meta[key] != want {
+			t.Errorf("meta[%s] = %v, want %v", key, meta[key], want)
+		}
+	}
+	if got := h.Server.Workspaces().Workspace(id); got != "side" {
+		t.Errorf("workspace = %q, want side", got)
+	}
+}
+
+func TestDesignsPromote_FailedStartLeavesTheInitiative(t *testing.T) {
+	h, _ := startPromotable(t, "no-such-harness")
+	ctx := context.Background()
+	requireStartError := func(address, startError string) {
+		t.Helper()
+		page, err := h.Client.Reads.InitiativeDetail(ctx, address)
+		if err != nil || page.StartError == "" || !strings.Contains(startError, page.StartError) {
+			t.Errorf("%s page start error = %q (err %v), want it in %q", address, page.StartError, err, startError)
+		}
+	}
+
+	var out bytes.Buffer
+	err := runDesignsPromote(ctx, h.Client, &out, false, ops.DesignPromoteRequest{Epic: "proj:bare", Findings: "found"})
+	if err == nil || !strings.Contains(err.Error(), "proj:bare") {
+		t.Fatalf("text mode: err = %v, want a non-zero exit naming the Initiative", err)
+	}
+	if out.String() != "proj:bare\n" {
+		t.Errorf("text output = %q, want only the address", out.String())
+	}
+	requireStartError("proj:bare", err.Error())
+
+	out.Reset()
+	if err := runDesignsPromote(ctx, h.Client, &out, true, ops.DesignPromoteRequest{Epic: "proj:other", Findings: "found"}); err != nil {
+		t.Fatalf("json mode: %v", err)
+	}
+	var res wire.SessionResult
+	if err := json.Unmarshal(out.Bytes(), &res); err != nil || !res.EpicCreated || res.StartError == "" || res.Refused {
+		t.Fatalf("json result = %+v, %v, want epic_created and start_error", res, err)
+	}
+	requireStartError("proj:other", res.StartError)
+}
+
 func TestPrintPromoteResult(t *testing.T) {
 	print := func(jsonOut bool, res wire.SessionResult) (string, error) {
 		var out bytes.Buffer

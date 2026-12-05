@@ -106,23 +106,30 @@ func runDesignsPromote(ctx context.Context, cl *apiclient.Client, w io.Writer, j
 	return printPromoteResult(w, jsonOut, req.Epic, res, err)
 }
 
-// printPromoteResult prints the answer of a promote of epic, which has no
-// session to name. A Design deleted without an Initiative is no refusal, yet
-// fails in both modes.
+// printPromoteResult prints the answer of a promote of epic. A Design deleted
+// without an Initiative is no refusal, yet fails in both modes. An Initiative
+// whose session did not start fails in text mode only, as in runDesignsOpen.
 func printPromoteResult(w io.Writer, jsonOut bool, epic string, res wire.SessionResult, err error) error {
 	deleted := err == nil && res.Reason == ops.ReasonPromoteDesignDeleted
 	if deleted && !jsonOut {
 		return fmt.Errorf("%s: %s", res.Reason, res.Message)
 	}
+	if err == nil && !jsonOut && res.EpicCreated {
+		if res.StartError != "" {
+			if _, werr := fmt.Fprintln(w, epic); werr != nil {
+				return werr
+			}
+			return fmt.Errorf("%s is now an Initiative but its session did not start: %s", epic, res.StartError)
+		}
+		if _, werr := fmt.Fprintf(w, "%s is now an Initiative\n", epic); werr != nil {
+			return werr
+		}
+	}
 	if perr := printSessionResult(w, jsonOut, res, err); perr != nil {
 		return perr
 	}
-	switch {
-	case deleted:
+	if deleted {
 		return cmdbase.JSONRefusalExit(true)
-	case !jsonOut && res.EpicCreated:
-		_, werr := fmt.Fprintf(w, "%s is now an Initiative\n", epic)
-		return werr
 	}
 	return nil
 }

@@ -3,6 +3,7 @@ package server
 import (
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/server/designs"
+	"github.com/elentok/gx/server/wire"
 )
 
 // designsDeps reads the fields the design code copies; call it once they are set.
@@ -21,6 +22,8 @@ func designsDeps(s *Server) designs.Deps {
 		Chat: s.chat, WebURL: s.WebURL, Workspaces: s.workspaces,
 		// s.prompt is built after Designs, so it is read when the callback runs.
 		OnBranch: func(project, epic string) { s.prompt.DesignReachedBranch(project, epic) },
+		// s.initiativeStarter is built after Designs too.
+		StartInitiative: func(project, slug string) wire.SessionResult { return s.initiativeStarter.Start(project, slug) },
 	}
 }
 

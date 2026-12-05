@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -245,8 +246,8 @@ func TestPromoteMakesAnInitiative(t *testing.T) {
 	if meta := servertest.ReadMeta(t, f.H, f.session); meta["no_resume"] != true {
 		t.Errorf("session meta = %v, want a no-resume stop", meta)
 	}
-	if live := f.Live(t); len(live) != 0 {
-		t.Errorf("live sessions = %+v, want none", live)
+	if live := f.Live(t); len(live) != 1 || res.Session == nil || live[0].ID != res.Session.ID || live[0].ID == f.session {
+		t.Errorf("live sessions = %+v, want only the Initiative's %+v", live, res.Session)
 	}
 	assertNoCopy(t, f.project)
 }
@@ -281,8 +282,12 @@ func TestPromoteFinishesWhenTheCallerGoesAway(t *testing.T) {
 		// The caller goes away, so its answer says nothing.
 		_, _ = f.H.Client.Sessions.PromoteDesign(ctx, ops.DesignPromoteRequest{Epic: "proj:idea", Findings: "what we found"})
 	}()
-	servertest.WaitFor(t, 10*time.Second, "the design session to stop", func() bool { return len(f.Live(t)) == 0 })
+	designStopped := func() bool {
+		return !slices.ContainsFunc(f.Live(t), func(s wire.SessionInfo) bool { return s.ID == f.session })
+	}
+	servertest.WaitFor(t, 10*time.Second, "the design session to stop", designStopped)
 	cancel()
 	<-done
 	servertest.WaitFor(t, 10*time.Second, "the Initiative", func() bool { return f.initiative() != "" })
+	servertest.WaitFor(t, 10*time.Second, "the Initiative's session", func() bool { return designStopped() && len(f.Live(t)) == 1 })
 }

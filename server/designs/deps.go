@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/sessions"
+	"github.com/elentok/gx/server/wire"
 )
 
 // Deps is everything the design code copies when it is built. A field the root
@@ -36,6 +37,9 @@ type Deps struct {
 	// OnBranch is called when a map's design step moves to Branch inside a
 	// running server; nil skips it.
 	OnBranch func(project, epic string)
+	// StartInitiative starts the session of a promoted Design's Initiative; a
+	// refused result is a failed start. nil skips it.
+	StartInitiative func(project, slug string) wire.SessionResult
 	// ForkHookDir is the test-hook dir (see chatdrafts.HookArmed); empty turns the hooks off.
 	ForkHookDir string
 	// ResumeEnded turns on the resume in DesignEnded.
@@ -61,16 +65,18 @@ type Designs struct {
 	ticketStore      string
 	conversationsDir string
 	// Drafts owns the New Design drafts; opening a new Design drops its draft.
-	Drafts      *Drafts
-	idx         *index.Index
-	projects    *projects.Registry
-	events      *broker.Broker
-	guards      *runs.Guards
-	chat        *notify.ServerChat
-	webURL      func() string
-	workspaces  Workspaces
-	onBranch    func(project, epic string)
-	resumeEnded bool
+	Drafts     *Drafts
+	idx        *index.Index
+	projects   *projects.Registry
+	events     *broker.Broker
+	guards     *runs.Guards
+	chat       *notify.ServerChat
+	webURL     func() string
+	workspaces Workspaces
+	onBranch   func(project, epic string)
+	// startInitiative is Deps.StartInitiative.
+	startInitiative func(project, slug string) wire.SessionResult
+	resumeEnded     bool
 	// stats saves the Designs' numbers.
 	stats *StatsStamper
 	// seeded: the Ready seed mark has been settled this run.
@@ -96,7 +102,7 @@ func New(d Deps) *Designs {
 		log: d.Log, ticketStore: d.TicketStore, conversationsDir: d.ConversationsDir,
 		idx: d.Idx, projects: d.Projects, events: d.Events, guards: d.Guards,
 		chat: d.Chat, webURL: d.WebURL, workspaces: d.Workspaces,
-		onBranch: d.OnBranch, resumeEnded: d.ResumeEnded,
+		onBranch: d.OnBranch, startInitiative: d.StartInitiative, resumeEnded: d.ResumeEnded,
 		stats:  newStatsStamper(d),
 		Drafts: newDrafts(d),
 	}
