@@ -19,6 +19,9 @@ const (
 	// HookPromoteHoldStart makes a promote wait between creating the Initiative
 	// and starting its session.
 	HookPromoteHoldStart = "promote-hold-start"
+	// HookPromoteCreateFail makes the create of an Initiative from a promote's
+	// saved copy fail.
+	HookPromoteCreateFail = "promote-create-fail"
 )
 
 // HookHold waits while the hook is armed.

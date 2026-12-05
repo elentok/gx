@@ -5,8 +5,11 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/initiative"
 )
 
 // promoteMark is what this server run knows of the promote of one address.
@@ -16,6 +19,23 @@ type promoteMark struct {
 	session string
 	// failure is why the ended promote left the Design in place.
 	failure string
+	// unfinished is set when the ended promote removed the Design and then
+	// failed to create the Initiative.
+	unfinished initiative.UnfinishedPromote
+}
+
+// UnfinishedPromotes lists the promotes that removed their Design and created no
+// Initiative, ordered by address. It knows only this server run's.
+func UnfinishedPromotes(s *Designs) []initiative.UnfinishedPromote {
+	var rows []initiative.UnfinishedPromote
+	s.promotes.Range(func(_, v any) bool {
+		if mark, _ := v.(promoteMark); mark.unfinished != (initiative.UnfinishedPromote{}) {
+			rows = append(rows, mark.unfinished)
+		}
+		return true
+	})
+	slices.SortFunc(rows, func(a, b initiative.UnfinishedPromote) int { return strings.Compare(a.Address, b.Address) })
+	return rows
 }
 
 // PromoteState says whether a promote of addr is running, and else which
@@ -30,11 +50,14 @@ func (s *Designs) PromoteState(addr string) (running bool, session, failure stri
 // running. The returned end, the one place a promote ends, records the result
 // and tells the pages that show addr. It takes the promote's answer as is: a
 // refusal or an error counts as a failure while the Design is still there.
-func (s *Designs) beginPromote(addr, mapDir string) (end func(wire.SessionResult, error)) {
+// unfinished is zero unless the create failed after the Design was removed.
+func (s *Designs) beginPromote(addr, mapDir string) (end func(wire.SessionResult, error, initiative.UnfinishedPromote)) {
 	s.promotes.Store(addr, promoteMark{running: true})
-	return func(res wire.SessionResult, err error) {
+	return func(res wire.SessionResult, err error, unfinished initiative.UnfinishedPromote) {
 		var mark promoteMark
 		switch {
+		case unfinished != (initiative.UnfinishedPromote{}):
+			mark.unfinished = unfinished
 		case res.EpicCreated:
 			if res.Session != nil && res.StartError == "" {
 				mark.session = res.Session.ID

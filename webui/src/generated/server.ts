@@ -14,6 +14,7 @@ import type { SessionSubagent } from './subagent';
 import type { TicketWriting } from './ticketwriting';
 import type { StatsDesigns } from './statsdesigns';
 import type { ClaudeLogin, LoginHold } from './claudelogin';
+import type { UnfinishedPromote } from './initiative';
 
 //////////
 // source: archivedlist.go
@@ -2103,6 +2104,10 @@ export interface Snapshot {
    * DesignDrafts are the draft rows; filled in by the handler.
    */
   design_drafts?: DesignDraftRow[];
+  /**
+   * UnfinishedPromotes are ordered by address; filled in by the handler.
+   */
+  unfinished_promotes?: UnfinishedPromote[];
   /**
    * ChatDrafts are the chat draft rows; filled in by the handler.
    */

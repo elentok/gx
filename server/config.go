@@ -143,8 +143,9 @@ type Config struct {
 	CacheGateCap  time.Duration
 	CacheGateScan func() (bool, error)
 	// ForkHookDir arms the test hooks: a save-fail or start-fail file in it
-	// makes that draft step fail, and a stats-hold or promote-hold-removed file
-	// makes that design step wait (see chatdrafts.HookArmed). Empty means off.
+	// makes that draft step fail, a promote-create-fail file the create of a
+	// promoted Initiative, and a stats-hold or promote-hold-removed file makes
+	// that design step wait (see chatdrafts.HookArmed). Empty means off.
 	ForkHookDir string
 
 	// Runner is the configured agent runner; nil means the default runner.

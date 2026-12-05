@@ -16,6 +16,16 @@ export interface StartSessionRequest {
   address: string;
 }
 /**
+ * UnfinishedPromote is a promote that removed the Design and then failed to
+ * create the Initiative at Address (`project:slug`). Error is the latest failed
+ * attempt's, and CopyPath the folder of the saved copy of the inputs.
+ */
+export interface UnfinishedPromote {
+  address: string;
+  error: string;
+  copy_path: string;
+}
+/**
  * InitiativeList is the Initiatives page's read model: each project with at
  * least one Initiative. GET /v1/initiatives. It carries no Start action.
  */

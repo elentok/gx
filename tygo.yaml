@@ -18,6 +18,7 @@ packages:
       import type { TicketWriting } from './ticketwriting';
       import type { StatsDesigns } from './statsdesigns';
       import type { ClaudeLogin, LoginHold } from './claudelogin';
+      import type { UnfinishedPromote } from './initiative';
     include_files:
       - archivedlist.go
       - backlog.go
@@ -53,6 +54,7 @@ packages:
       migrationstate.MigrationProgress: "MigrationProgress"
       claudelogin.ClaudeLogin: "ClaudeLogin"
       claudelogin.LoginHold: "LoginHold"
+      initiative.UnfinishedPromote: "UnfinishedPromote"
       agent.ContextLevel: '"green" | "yellow" | "orange" | "red"'
       agent.Tier: '"light" | "worker" | "strongest"'
     enum_style: "union"

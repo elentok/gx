@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/server/wire/claudelogin"
+	"github.com/elentok/gx/server/wire/initiative"
 	"github.com/elentok/gx/server/wire/migrationstate"
 	"github.com/elentok/gx/tickets/schema"
 )
@@ -131,6 +132,8 @@ type Snapshot struct {
 	Placements []SessionPlacement `json:"placements,omitempty"`
 	// DesignDrafts are the draft rows; filled in by the handler.
 	DesignDrafts []DesignDraftRow `json:"design_drafts,omitempty"`
+	// UnfinishedPromotes are ordered by address; filled in by the handler.
+	UnfinishedPromotes []initiative.UnfinishedPromote `json:"unfinished_promotes,omitempty"`
 	// ChatDrafts are the chat draft rows; filled in by the handler.
 	ChatDrafts []ChatDraftRow `json:"chat_drafts,omitempty"`
 	// SkillsInstallProblem is why the skill install `gx server start` ran
