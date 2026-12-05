@@ -16,7 +16,6 @@ import (
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/epicname"
 	"github.com/elentok/gx/tickets/epicwrite"
-	"github.com/elentok/gx/tickets/initiative"
 )
 
 // Deps is the runtime context of every command in this package.
@@ -66,9 +65,7 @@ func runNew(cfgDirs config.Dirs, cwd, arg, idea string, w io.Writer) error {
 	if err != nil {
 		return err
 	}
-	body := "## " + initiative.InitialPrompt + "\n\n" + idea + "\n"
-	fields := epicwrite.EpicFields{Kind: tickets.KindInitiative, Status: "open"}
-	if _, err := epicwrite.CreateEpic(records, projectDir, slug, fields, body); err != nil {
+	if _, err := epicwrite.CreateInitiative(records, projectDir, slug, idea, ""); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintf(w, "%s:%s\n", project, slug)

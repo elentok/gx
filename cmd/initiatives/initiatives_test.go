@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/cmd/cmdtest"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/schema"
 )
 
 func TestMain(m *testing.M) { cmdtest.Main(m) }
@@ -75,6 +76,25 @@ func TestNew_CreatesAnOpenInitiativeHoldingOnlyTheIdea(t *testing.T) {
 	}
 	if got := epicDirs(t, project); len(got) != 1 {
 		t.Errorf("epic dirs = %v, want only demo-init", got)
+	}
+}
+
+func TestNew_KeepsAnIdeaWithHeadingsInOneSection(t *testing.T) {
+	repo, project := setup(t)
+	idea := "# Title\n\n## Goal\n\n### Detail\n\n```md\n## Destination\n```"
+
+	if _, err := run(t, repo, "new", "mine:demo-init", idea); err != nil {
+		t.Fatal(err)
+	}
+
+	epic := tickets.LoadEpicTicketMD(filepath.Join(project, "demo-init"))
+	_, sections := schema.SplitSections(epic.Body)
+	if len(sections) != 1 || sections[0].Name != "Initial prompt" {
+		t.Fatalf("sections = %+v, want only Initial prompt", sections)
+	}
+	want := "# Title\n\n### Goal\n\n### Detail\n\n```md\n### Destination\n```"
+	if got := strings.Trim(sections[0].Content, "\n"); got != want {
+		t.Errorf("content = %q, want %q", got, want)
 	}
 }
 
