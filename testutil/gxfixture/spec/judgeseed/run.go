@@ -6,6 +6,7 @@ import (
 
 	"github.com/elentok/gx/server/servertest"
 	wirejudges "github.com/elentok/gx/server/wire/judges"
+	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/agentfake/judgeplay"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
 	"github.com/elentok/gx/tickets/ticketlog"
@@ -19,6 +20,8 @@ const (
 	Notes = "notes"
 	// Fixes is Demo's work epic.
 	Fixes = "fixes"
+	// limited is Demo's epic whose one worker hits the rate limit.
+	limited = "limited"
 )
 
 // Judge file names under the fixture root, so a flow can read what a judge was
@@ -63,12 +66,19 @@ func runScenario() spec.Scenario {
 		{Project: Demo, Name: Backlog, Tickets: []spec.Ticket{
 			{ID: "01", Slug: "group-by-area", Opts: servertest.TicketOpts{Title: "Group exports by area", CreatedAt: ago(time.Hour)}},
 		}},
+		// Not queued: queuing it is how a check makes a rate-limit hold.
+		{Project: Demo, Name: limited, Tickets: []spec.Ticket{
+			{ID: "01", Slug: "rate-limit", Opts: servertest.TicketOpts{Title: "Hit the rate limit", CreatedAt: ago(time.Hour)}},
+		}},
 		{Project: Demo, Name: oneOffs, Tickets: []spec.Ticket{
-			{ID: "01", Slug: "judge-1001", Opts: servertest.TicketOpts{Type: "judge", CreatedAt: ago(time.Hour)}},
+			// Done, as its question is saved: an open one is claimed again and
+			// spends the hourly limit of Judge starts.
+			{ID: "01", Slug: "judge-1001", Opts: servertest.TicketOpts{Type: "judge", Status: "done", Commitless: true, CreatedAt: ago(time.Hour), ClaimedAt: ago(time.Hour), DoneAt: ago(57 * time.Minute)}},
 			{ID: "02", Slug: "check-size", Opts: servertest.TicketOpts{Type: "research", Title: "How big can an export get?", Status: "done", Commitless: true, CreatedAt: ago(3 * time.Hour), ClaimedAt: ago(3 * time.Hour), DoneAt: ago(2 * time.Hour)}},
 		}},
 	}
 	sc.EpicMeta[Demo+":"+Backlog] = "kind: backlog\n"
+	sc.Behaviour = map[string]string{Demo + ":" + limited + "/01": agentfake.BehaviourRateLimit}
 	sc.Judges = []spec.JudgeSeed{{Judge: Demo + ":" + oneOffs + "/01", FollowUp: older}}
 	return sc
 }

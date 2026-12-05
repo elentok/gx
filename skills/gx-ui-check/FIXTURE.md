@@ -49,6 +49,22 @@ run it in parallel with `gx brief go-test`: a racing build makes every package f
   wait for it to fill, then `source` it in the same shell as your `gx` calls. Do not retype the
   `HOME`/`XDG_*` exports.
 
+## Judge manual setups
+
+For checks on `judge --shape run`. Source the `--env` output first, so `HOME` is the fixture's.
+
+- **Rate-limit hold:** run `gx server queue add demo:limited/01`. Its worker hits the rate limit,
+  and gx then holds every Claude claim. Queue the ticket you want held only after
+  `gx server snapshot --json` shows `rate-limited`, else gx claims it first. `gx server tickets
+  explain <addr>` then shows `rate-limited` and the reset time, when the hold ends (about a minute
+  or two).
+- **Codex Judges:** start with `--fakecodex <binary>` (see above), add the new file
+  `$HOME/.codex/auth.json` with content `{}`, then run
+  `gx server settings-set --project demo --set agents.default-harness=codex`.
+- **Extra usage:** add the new file `$HOME/.claude.json` with content
+  `{"oauthAccount":{"hasExtraUsageEnabled":true}}`. gx reads it on each check, so no restart is
+  needed.
+
 ## Output fields
 
 The JSON line has these fields:

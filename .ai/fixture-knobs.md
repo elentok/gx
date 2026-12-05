@@ -109,7 +109,7 @@ Each entry says what a shape seeds and where it is defined.
     or queued, a Ready epic of 6 follow-ups
   - Shapes: `board` (default), `empty`, `queued`, `run`, `batch`, `source`, `upgrade`, below
   - Projects: `gx` and `dotfiles`
-  - Codex judges need `--fakecodex`, `home/.codex/auth.json` and `default-harness` in demo's project.json
+  - Codex judges need the setup in `skills/gx-ui-check/FIXTURE.md` ("Judge manual setups")
   - Defined in: `spec/judgeseed/`, `seedjudges.go`, `catalog/judgescenario.go`, `spec/judgeseed/run.go`,
     `spec/judgeseed/batch.go`, `spec/judgeseed/source.go`, `spec/judgeseed/upgrade.go`
 - `judge` shape `board`
@@ -121,6 +121,8 @@ Each entry says what a shape seeds and where it is defined.
   - Plays real judges from their follow-up's `judge:` directive (`judgeplay.TextScripts`)
   - Projects `demo`, `side` (repos) and `notes` (`PlainFolders`, no git)
   - `judge_hook` output and `judge-records` dir
+  - A done Judge `demo:one-offs/01` and the unqueued `demo:limited/01`, whose worker hits the rate limit
+    (manual setups in `skills/gx-ui-check/FIXTURE.md`)
 - `judge` shape `batch`
   - Plays the `run` shape's judges over projects `demo` and `side` (each its own repo, no `notes`; `demo`
     has a Backlog, `side` none)

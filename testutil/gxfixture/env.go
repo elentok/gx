@@ -58,7 +58,7 @@ func hidePathNames(path, shadowRoot string, names ...string) string {
 // the real HOME, config, state or Claude config replaced, and the ones that
 // make a nested agent act differently dropped.
 func isolatedEnv(root, binDir string) (env, cliEnv []string) {
-	drop := map[string]bool{"HOME": true, "PATH": true, "GIT_CONFIG_GLOBAL": true, "AI_AGENT": true}
+	drop := map[string]bool{"HOME": true, "PATH": true, "GIT_CONFIG_GLOBAL": true, "AI_AGENT": true, "CODEX_HOME": true}
 	for _, kv := range os.Environ() {
 		k, _, _ := strings.Cut(kv, "=")
 		if !drop[k] && !strings.HasPrefix(k, "XDG_") && !strings.HasPrefix(k, "GX_") &&

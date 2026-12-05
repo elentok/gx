@@ -76,6 +76,17 @@ func TestIsolatedEnv_NamesTheOwnerSoTheServerAndHoldersStopWithIt(t *testing.T) 
 	}
 }
 
+// A Codex agent of the fixture must look for its login under the fixture's HOME.
+func TestIsolatedEnv_DropsTheCallersCodexHome(t *testing.T) {
+	t.Setenv("CODEX_HOME", "/the/real/codex")
+	env, cliEnv := isolatedEnv("/tmp/r", "/tmp/r/bin")
+	for _, kv := range slices.Concat(env, cliEnv) {
+		if strings.HasPrefix(kv, "CODEX_HOME=") {
+			t.Errorf("fixture env carries %s", kv)
+		}
+	}
+}
+
 func TestIsolatedEnv_TurnsTheLimitsTimerOff(t *testing.T) {
 	t.Setenv("GX_LIMITS_READ_INTERVAL", "1h")
 	env, _ := isolatedEnv("/tmp/r", "/tmp/r/bin")
