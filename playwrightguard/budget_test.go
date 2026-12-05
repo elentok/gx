@@ -221,7 +221,10 @@ import (
 // Claude locked keychain and early warning (+1): the checks a person presses, the sign-in dialog over a locked
 // keychain, and a hide that lives in one browser until its clock passes need real servers and two browsers;
 // vitest fakes the server and the Go tests have no browser.
-const maxFlows = 211
+//
+// Promote to Initiative (+1): an open Design page has to move on a real server event, with browser history behind
+// it. DesignPage.promote.test.tsx, the Initiative page tests and the server tests each see one rule alone.
+const maxFlows = 212
 
 var flowStart = regexp.MustCompile(`(?m)^\s*test\(`)
 

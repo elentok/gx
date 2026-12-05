@@ -634,6 +634,14 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - the link opens the implementing Initiative page (CLI agrees, empty Gate notes naming `/gx-initiative`), its Impl
     epic and Design links open headers that show the same line and link back.
 
+### `promote.e2e.ts`
+
+- **247. Promote to Initiative:**
+  - scenario `promote-web`: with the Design page open, `gx designs promote` moves it to the new session with no
+    reload, Back lands on Epics (the page before), and the old Design address then leads to the Initiative page;
+  - a second `start("promote-no-agent", { fakecodex: false })`: the new session cannot start, the open Design page
+    goes to the Initiative page, and "The session did not start:" with the error stands above Start session.
+
 ### `design.e2e.ts`
 
 - **First step, ids, answer, Continue and a fresh round:**
