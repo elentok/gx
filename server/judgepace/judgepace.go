@@ -12,6 +12,7 @@ import (
 
 	"github.com/elentok/gx/fsutil"
 	"github.com/elentok/gx/ralphloop/agent"
+	"github.com/elentok/gx/server/limits"
 	"github.com/elentok/gx/server/settings"
 )
 
@@ -21,10 +22,12 @@ const (
 )
 
 // Pace counts the Judge starts of the last hour, across all projects and
-// harnesses, and says whether another one may start.
+// harnesses, watches the harness's usage windows, and says whether another
+// Judge may start.
 type Pace struct {
 	path     string
 	settings *settings.Holder
+	usage    func(agent.AgentKind) limits.NewestUsage
 	now      func() time.Time
 
 	mu sync.Mutex
@@ -36,18 +39,18 @@ type Pace struct {
 // Answer is what the pace says about one more Judge start.
 type Answer struct {
 	Held bool
-	// Why names the limit that holds, and Next is when it stops holding.
+	// Why names the limit or mark that holds, and Next is when it stops holding.
 	Why  string
 	Next time.Time
 }
 
 // Open reads the record of starts in stateDir; a missing or unreadable record
 // means no starts. A nil now means time.Now.
-func Open(stateDir string, st *settings.Holder, now func() time.Time) *Pace {
+func Open(stateDir string, st *settings.Holder, usage func(agent.AgentKind) limits.NewestUsage, now func() time.Time) *Pace {
 	if now == nil {
 		now = time.Now
 	}
-	p := &Pace{path: filepath.Join(stateDir, fileName), settings: st, now: now}
+	p := &Pace{path: filepath.Join(stateDir, fileName), settings: st, usage: usage, now: now}
 	if data, err := os.ReadFile(p.path); err == nil {
 		var starts []time.Time
 		if json.Unmarshal(data, &starts) == nil {
@@ -58,13 +61,43 @@ func Open(stateDir string, st *settings.Holder, now func() time.Time) *Pace {
 	return p
 }
 
-// Ask reports whether a Judge of the harness is held now. The hourly limit is
-// one count for every harness.
-func (p *Pace) Ask(_ agent.AgentKind) Answer {
-	limit := p.settings.Load().JudgePace().StartsPerHour
+// Ask reports whether a Judge of the harness is held now. When several causes
+// hold, it names the one that ends last.
+func (p *Pace) Ask(harness agent.AgentKind) Answer {
+	pace := p.settings.Load().JudgePace()
+	usage := p.usage(harness)
+	now := p.now()
+	answer := p.hourly(pace.StartsPerHour, now)
+	for _, c := range []struct {
+		cause  string
+		mark   int
+		window *limits.NewestWindow
+	}{
+		{"5-hour", pace.FiveHourStopMark, usage.FiveHour},
+		{"weekly", pace.WeeklyStopMark, usage.Weekly},
+	} {
+		w := c.window
+		if w == nil || w.UsedPercentage < float64(c.mark) {
+			continue
+		}
+		// A reset already past is never after the zero Next, nor ahead of now.
+		if reset := time.Unix(w.ResetsAt, 0); reset.After(now) && reset.After(answer.Next) {
+			answer = Answer{
+				Held: true,
+				Why: fmt.Sprintf("the %s mark of %d%% is reached (%.0f%% of the %s window)",
+					c.cause, c.mark, w.UsedPercentage, w.Name),
+				Next: reset,
+			}
+		}
+	}
+	return answer
+}
+
+// hourly is the hourly limit's answer; it is one count for every harness.
+func (p *Pace) hourly(limit int, now time.Time) Answer {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	recent := p.recent(p.now())
+	recent := p.recent(now)
 	if len(recent) < limit {
 		return Answer{}
 	}

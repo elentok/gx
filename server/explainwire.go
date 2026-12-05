@@ -12,7 +12,7 @@ func newExplainer(s *Server) *sched.Explainer {
 		Registry: s.registry, Guards: s.guards, Projects: s.projects, Harness: s.harness,
 		Limits: s.limits, Rec: s.rec, Disks: s.disks, Queue: s.queue, Events: s.events,
 		ClaudeLogin: s.claudeLogin,
-		Pace:        judgepace.Open(s.cfg.StateDir, &s.settings, s.cfg.JudgePaceNow),
+		Pace:        judgepace.Open(s.cfg.StateDir, &s.settings, s.limits.NewestUsage, s.cfg.JudgePaceNow),
 	})
 }
 
