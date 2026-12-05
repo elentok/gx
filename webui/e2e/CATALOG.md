@@ -379,6 +379,9 @@ Each item gives the route, its page and the page's main labels.
 - `/initiatives/*`: Initiative
   - heading = slug (level 1), "demo · initiative", state pill;
   - regions Destination, Milestones, Assumptions, Deferred, Gate notes
+- Failed promote (every page): a status strip "Promote to Initiative did not finish"
+  - lines: the error, "Initiative: <address>", "Saved copy: <path>";
+  - "Try again" button (`POST /v1/designs/promote-retry`) and "Close"
 - `/schedules`: Schedules
   - heading "Scheduled prompts";
   - "New" button;
@@ -641,6 +644,13 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     reload, Back lands on Epics (the page before), and the old Design address then leads to the Initiative page;
   - a second `start("promote-no-agent", { fakecodex: false })`: the new session cannot start, the open Design page
     goes to the Initiative page, and "The session did not start:" with the error stands above Start session.
+- **248. A failed promote and Try again:**
+  - scenario `promote-hooks` with the `promote-create-fail` hook armed: after `gx designs promote` fails, the
+    "Promote to Initiative did not finish" strip with the error, the Initiative address, the saved copy and Try again
+    shows on Epics, Agents, the old Design page and after a reload;
+  - the old Design page offers no Start design session, Continue, Restore or New session, also in "More actions";
+  - Try again with the hook armed keeps the strip; disarmed, Try again on Epics moves to the new session and the
+    strip is gone.
 
 ### `design.e2e.ts`
 

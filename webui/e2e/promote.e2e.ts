@@ -61,3 +61,70 @@ test("247. Promote to Initiative", async ({ page, start }) => {
     })
     .toBe(true)
 })
+
+type Unfinished = { address: string; error: string; copy_path: string }
+
+test("248. A failed promote and Try again", async ({ page, start }) => {
+  const web = await start("promote-hooks", { reloads: 1 })
+  const [old] = await sessions(web)
+  await openDesign(page)
+  await web.forkHook("promote-create-fail", true)
+  await expect(promote(web)).rejects.toThrow()
+  const snapshot = JSON.parse(await web.cli("server", "snapshot", "--json")) as {
+    unfinished_promotes: Unfinished[]
+  }
+  const [failed] = snapshot.unfinished_promotes
+
+  const notice = page
+    .getByRole("status")
+    .filter({ hasText: "Promote to Initiative did not finish" })
+  const retry = notice.getByRole("button", nav("Try again"))
+  const noticeShown = async () => {
+    await expect(notice).toContainText(failed!.error)
+    await expect(notice).toContainText(`Initiative: ${ADDRESS}`)
+    await expect(notice).toContainText(`Saved copy: ${failed!.copy_path}`)
+    await expect(retry).toBeVisible()
+  }
+  await goto(page, "#/epics")
+  await landed(page, /#\/epics$/, "Epics")
+  await noticeShown()
+  await goto(page, "#/agents")
+  await landed(page, /#\/agents$/, "Agents")
+  await noticeShown()
+  await goto(page, DESIGN_HASH)
+  await landed(page, DESIGN_URL, SLUG)
+  await noticeShown()
+  await page.reload()
+  await landed(page, DESIGN_URL, SLUG)
+  await noticeShown()
+
+  // The old session's end shows that the page has drawn, so an absent control is not just a late one.
+  await expect(page.getByRole("region", nav("Session failure"))).toContainText("Session ended")
+  for (const name of ["Start design session", "Restore", "New session"])
+    await expect(page.getByRole("button", nav(name))).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /^Continue/ })).toHaveCount(0)
+  await page.getByRole("button", nav("More actions")).click()
+  await expect(page.getByRole("menu")).toBeVisible()
+  await expect(page.getByRole("menuitem", { name: /New session|Restore|Continue/ })).toHaveCount(0)
+  await page.keyboard.press("Escape")
+
+  // The error text does not change, so only the response shows that the attempt ran.
+  const answered = page.waitForResponse((r) => r.url().endsWith("/v1/designs/promote-retry"))
+  await retry.click()
+  await answered
+  await expect(retry).toBeEnabled()
+  await noticeShown()
+
+  await web.forkHook("promote-create-fail", false)
+  // From another page: the open Design page also moves by itself, which would hide a dead button.
+  await goto(page, "#/epics")
+  await landed(page, /#\/epics$/, "Epics")
+  await retry.click()
+  await expect(page).toHaveURL(/#\/agents\/[^/]+$/)
+  const started = (await sessions(web)).filter((s) => s.id !== old!.id)
+  expect(started).toHaveLength(1)
+  await expect(page).toHaveURL(new RegExp(`#/agents/${started[0]!.id}$`))
+  await goto(page, "#/epics")
+  await landed(page, /#\/epics$/, "Epics")
+  await expect(notice).toHaveCount(0)
+})

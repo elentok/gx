@@ -224,7 +224,11 @@ import (
 //
 // Promote to Initiative (+1): an open Design page has to move on a real server event, with browser history behind
 // it. DesignPage.promote.test.tsx, the Initiative page tests and the server tests each see one rule alone.
-const maxFlows = 212
+//
+// Failed promote and Try again (+1): the notice follows server state across pages, and Try again crosses the
+// web, the server and the saved copy. The notice component test and the server tests each cover one rule alone.
+// A second flow, not more steps in the promote journey, keeps each under the slow limit.
+const maxFlows = 213
 
 var flowStart = regexp.MustCompile(`(?m)^\s*test\(`)
 

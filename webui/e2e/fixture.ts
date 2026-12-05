@@ -249,9 +249,9 @@ export interface Fixture {
   launches(): Promise<string[][]>
   /** The argv of every fake codex launch of one session, oldest first. */
   codexLaunches(session: string): Promise<string[][]>
-  /** Arms (true) or disarms the fork draft failure hook `name` (`save-fail` or `start-fail`), or the `source` shape's `reporter-follow-up` file, which the server reads once. */
+  /** Arms (true) or disarms the test hook file `name`: a fork draft failure (`save-fail` or `start-fail`), the failing Initiative create of a promote (`promote-create-fail`), or the `source` shape's `reporter-follow-up` file, which the server reads once. */
   forkHook(
-    name: "save-fail" | "start-fail" | "reporter-follow-up",
+    name: "save-fail" | "start-fail" | "reporter-follow-up" | "promote-create-fail",
     armed: boolean,
     content?: string,
   ): Promise<void>
