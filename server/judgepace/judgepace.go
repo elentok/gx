@@ -14,6 +14,7 @@ import (
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/server/limits"
 	"github.com/elentok/gx/server/settings"
+	wirelist "github.com/elentok/gx/server/wire/followuplist"
 )
 
 const (
@@ -38,7 +39,8 @@ type Pace struct {
 
 // Answer is what the pace says about one more Judge start.
 type Answer struct {
-	Held bool
+	Held  bool
+	Cause wirelist.FollowUpPaceCause
 	// Why names the limit or mark that holds, and Next is when it stops holding.
 	Why  string
 	Next time.Time
@@ -69,12 +71,13 @@ func (p *Pace) Ask(harness agent.AgentKind) Answer {
 	now := p.now()
 	answer := p.hourly(pace.StartsPerHour, now)
 	for _, c := range []struct {
-		cause  string
+		name   string
+		cause  wirelist.FollowUpPaceCause
 		mark   int
 		window *limits.NewestWindow
 	}{
-		{"5-hour", pace.FiveHourStopMark, usage.FiveHour},
-		{"weekly", pace.WeeklyStopMark, usage.Weekly},
+		{"5-hour", wirelist.FollowUpPaceCauseFiveHourMark, pace.FiveHourStopMark, usage.FiveHour},
+		{"weekly", wirelist.FollowUpPaceCauseWeeklyMark, pace.WeeklyStopMark, usage.Weekly},
 	} {
 		w := c.window
 		if w == nil || w.UsedPercentage < float64(c.mark) {
@@ -83,9 +86,10 @@ func (p *Pace) Ask(harness agent.AgentKind) Answer {
 		// A reset already past is never after the zero Next, nor ahead of now.
 		if reset := time.Unix(w.ResetsAt, 0); reset.After(now) && reset.After(answer.Next) {
 			answer = Answer{
-				Held: true,
+				Held:  true,
+				Cause: c.cause,
 				Why: fmt.Sprintf("the %s mark of %d%% is reached (%.0f%% of the %s window)",
-					c.cause, c.mark, w.UsedPercentage, w.Name),
+					c.name, c.mark, w.UsedPercentage, w.Name),
 				Next: reset,
 			}
 		}
@@ -102,8 +106,9 @@ func (p *Pace) hourly(limit int, now time.Time) Answer {
 		return Answer{}
 	}
 	return Answer{
-		Held: true,
-		Why:  fmt.Sprintf("the hourly limit of %d starts is reached", limit),
+		Held:  true,
+		Cause: wirelist.FollowUpPaceCauseHourlyLimit,
+		Why:   fmt.Sprintf("the hourly limit of %d starts is reached", limit),
 		// The count drops below the limit when this start leaves the window.
 		Next: recent[len(recent)-limit].Add(window),
 	}

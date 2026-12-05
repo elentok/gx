@@ -38,7 +38,8 @@ func (d epicDiffRefs) EpicBranchAhead(project string, epics []tickets.Epic, e ti
 // followUpLister reads the Follow-ups page; the card list counts from the same one.
 func followUpLister(s *Server) *followuplist.Lister {
 	return &followuplist.Lister{ProjectCache: s.idx.ProjectCache(), Projects: s.projects, Judges: s.judges.FollowUps, Log: s.log,
-		WaitingOn: func(sources []string) []string { return judges.WaitingOn(s.projects, s.idx.Loaded(), sources) }}
+		WaitingOn: func(sources []string) []string { return judges.WaitingOn(s.projects, s.idx.Loaded(), sources) },
+		Pace:      s.explain.JudgePacer}
 }
 
 // followUpsLate binds the lister late, as epicsDeps does for the other members.

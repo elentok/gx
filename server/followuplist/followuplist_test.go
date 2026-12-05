@@ -6,11 +6,13 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/server/followuplist"
+	"github.com/elentok/gx/server/judgepace"
 	"github.com/elentok/gx/server/judges"
 	"github.com/elentok/gx/server/judges/judgestest"
 	wirelist "github.com/elentok/gx/server/wire/followuplist"
@@ -64,6 +66,71 @@ func put(t *testing.T, store, project, epic, epicFront, id, front, body string) 
 	file := "---\nid: \"" + id + "\"\n" + front + "---\n\n# t" + id + "\n\n" + body
 	if err := os.WriteFile(filepath.Join(dir, "issues", id+"-t"+id+".md"), []byte(file), 0o644); err != nil {
 		t.Fatal(err)
+	}
+}
+
+var paceNext = time.Date(2026, 3, 1, 11, 0, 0, 0, time.UTC)
+
+// paceHolding holds the named judges on the hourly limit until paceNext.
+func paceHolding(judges ...string) func() func(tickets.Address, tickets.Ticket) judgepace.Answer {
+	return func() func(tickets.Address, tickets.Ticket) judgepace.Answer {
+		return func(addr tickets.Address, _ tickets.Ticket) judgepace.Answer {
+			if !slices.Contains(judges, addr.String()) {
+				return judgepace.Answer{}
+			}
+			return judgepace.Answer{Held: true, Cause: wirelist.FollowUpPaceCauseHourlyLimit, Next: paceNext}
+		}
+	}
+}
+
+func TestList_PaceFieldsOnlyOnAWaitingRowWithAHeldJudge(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	judge := func(id, status string) string {
+		put(t, store, "p", tickets.OneOffsEpic, "", id, "status: "+status+"\ntype: judge\n", "")
+		return "p:" + tickets.OneOffsEpic + "/" + id
+	}
+	held, claimed, failed := judge("01", "open"), judge("02", "claimed"), judge("03", "open")
+	asking, free := judge("04", "open"), judge("05", "draft")
+	followUp := func(id, front string) {
+		put(t, store, "p", tickets.FollowUpsEpic, "", id, "status: open\ntype: implement\n"+front, "")
+	}
+	followUp("01", "current_judge: "+held+"\n")
+	followUp("02", "current_judge: "+claimed+"\n")
+	followUp("03", "current_judge: "+failed+"\n")
+	judgestest.WriteAskingFollowUp(t, store, "p", "04", asking, "which way?")
+	followUp("05", "current_judge: "+free+"\n")
+	followUp("06", "")
+	followUp("07", "source_epics: [p:epic-a]\n")
+
+	l := &followuplist.Lister{
+		ProjectCache: tickets.NewProjectCache(store, nil), Projects: diskProjects{store},
+		Judges:    fakeJudges{failed: map[string]string{failed: "boom"}},
+		WaitingOn: func([]string) []string { return []string{"p:epic-a"} },
+		Pace:      paceHolding(held, claimed, failed, asking),
+	}
+	got, err := l.List(wirelist.FollowUpQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := slices.Concat(got.Asking, got.Failed, got.Judging, got.Waiting)
+	if len(rows) != 7 {
+		t.Fatalf("rows = %v, want 7", addresses(rows))
+	}
+	for _, r := range rows {
+		raw, err := json.Marshal(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.Address == "p:follow-ups/01" {
+			if r.PaceCause != wirelist.FollowUpPaceCauseHourlyLimit || !r.NextStart.Equal(paceNext) {
+				t.Errorf("held row = %s, want the hourly limit until %s", raw, paceNext)
+			}
+			continue
+		}
+		if strings.Contains(string(raw), "pace_cause") || strings.Contains(string(raw), "next_start") {
+			t.Errorf("row = %s, want no pace fields", raw)
+		}
 	}
 }
 

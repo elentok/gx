@@ -99,7 +99,24 @@ type FollowUpRow struct {
 	Reason string `json:"reason,omitempty"`
 	// WaitingOn names the source epics (project:epic) that still hold the judge back.
 	WaitingOn []string `json:"waiting_on,omitempty"`
+	// PaceCause and NextStart are set on a waiting row whose unclaimed judge the
+	// Judge pace holds: why, and when it stops holding.
+	PaceCause FollowUpPaceCause `json:"pace_cause,omitempty"`
+	NextStart time.Time         `json:"next_start,omitzero"`
 }
+
+// FollowUpPaceCause is the limit or mark of the Judge pace that holds a judge.
+type FollowUpPaceCause string
+
+const (
+	FollowUpPaceCauseHourlyLimit  FollowUpPaceCause = "hourly-limit"
+	FollowUpPaceCauseFiveHourMark FollowUpPaceCause = "five-hour-mark"
+	FollowUpPaceCauseWeeklyMark   FollowUpPaceCause = "weekly-mark"
+)
+
+// EventFollowUpPaceChanged streams, with no address, when the Judge pace's answer
+// for a harness changes: a hold starts, ends, moves or changes its cause.
+const EventFollowUpPaceChanged = "follow-up-pace-changed"
 
 // FollowUpOutcome is what became of a result.
 type FollowUpOutcome string

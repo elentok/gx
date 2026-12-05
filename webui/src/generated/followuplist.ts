@@ -103,7 +103,25 @@ export interface FollowUpRow {
    * WaitingOn names the source epics (project:epic) that still hold the judge back.
    */
   waiting_on?: string[];
+  /**
+   * PaceCause and NextStart are set on a waiting row whose unclaimed judge the
+   * Judge pace holds: why, and when it stops holding.
+   */
+  pace_cause?: FollowUpPaceCause;
+  next_start?: string;
 }
+/**
+ * FollowUpPaceCause is the limit or mark of the Judge pace that holds a judge.
+ */
+export const FollowUpPaceCauseHourlyLimit = "hourly-limit";
+export const FollowUpPaceCauseFiveHourMark = "five-hour-mark";
+export const FollowUpPaceCauseWeeklyMark = "weekly-mark";
+export type FollowUpPaceCause = typeof FollowUpPaceCauseHourlyLimit | typeof FollowUpPaceCauseFiveHourMark | typeof FollowUpPaceCauseWeeklyMark;
+/**
+ * EventFollowUpPaceChanged streams, with no address, when the Judge pace's answer
+ * for a harness changes: a hold starts, ends, moves or changes its cause.
+ */
+export const EventFollowUpPaceChanged = "follow-up-pace-changed";
 /**
  * FollowUpOutcome is what became of a result.
  */

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elentok/gx/server/judgepace"
 	"github.com/elentok/gx/server/judges"
 	wirelist "github.com/elentok/gx/server/wire/followuplist"
 	"github.com/elentok/gx/tickets"
@@ -37,7 +38,9 @@ type Lister struct {
 	Judges       Judges
 	// WaitingOn lists the source epics that still hold a judge back.
 	WaitingOn func(sources []string) []string
-	Log       *slog.Logger
+	// Pace returns the Judge pace's asker for one List call. Nil means no pace.
+	Pace func() func(judge tickets.Address, t tickets.Ticket) judgepace.Answer
+	Log  *slog.Logger
 }
 
 // List returns the page q selects. A project that cannot be read is left out.
@@ -52,6 +55,10 @@ func (l *Lister) List(q wirelist.FollowUpQuery) (wirelist.FollowUpList, error) {
 		Results: []wirelist.FollowUpResult{}, Projects: []string{}, ReadyEpics: []wirelist.ReadyEpicCount{},
 	}
 	var results []wirelist.FollowUpResult
+	pace := func(tickets.Address, tickets.Ticket) judgepace.Answer { return judgepace.Answer{} }
+	if l.Pace != nil {
+		pace = l.Pace()
+	}
 	for _, dir := range dirs {
 		project := l.ProjectCache.Name(dir)
 		epics, err := l.Projects.Epics(project)
@@ -61,7 +68,7 @@ func (l *Lister) List(q wirelist.FollowUpQuery) (wirelist.FollowUpList, error) {
 			}
 			continue
 		}
-		open, closed := l.read(project, epics)
+		open, closed := l.read(project, epics, pace)
 		if len(open) > 0 || len(closed) > 0 {
 			out.Projects = append(out.Projects, project)
 		}
@@ -102,13 +109,13 @@ func (l *Lister) List(q wirelist.FollowUpQuery) (wirelist.FollowUpList, error) {
 
 // read lists a project's open follow-ups, and its results: the archived
 // follow-ups a judge decided and the ones a judge moved to a backlog.
-func (l *Lister) read(project string, epics []tickets.Epic) (open []wirelist.FollowUpRow, results []wirelist.FollowUpResult) {
+func (l *Lister) read(project string, epics []tickets.Epic, pace func(tickets.Address, tickets.Ticket) judgepace.Answer) (open []wirelist.FollowUpRow, results []wirelist.FollowUpResult) {
 	for _, e := range epics {
 		for _, t := range e.Tickets {
 			addr := tickets.Address{Project: project, Epic: e.Name, ID: t.DisplayNumber()}
 			switch {
 			case e.Name == tickets.FollowUpsEpic:
-				if row, ok := l.openRow(addr, t, epics); ok {
+				if row, ok := l.openRow(addr, t, epics, pace); ok {
 					open = append(open, row)
 				}
 			case e.Name == tickets.ArchivedFollowUpsEpic:
@@ -128,7 +135,7 @@ func (l *Lister) read(project string, epics []tickets.Epic) (open []wirelist.Fol
 // openRow is the row of an open follow-up, ok false for one that is claimed, that
 // a judge already decided, or whose file cannot be read. The file is read again:
 // the loaded epics may be older than the last judge's write.
-func (l *Lister) openRow(addr tickets.Address, t tickets.Ticket, epics []tickets.Epic) (wirelist.FollowUpRow, bool) {
+func (l *Lister) openRow(addr tickets.Address, t tickets.Ticket, epics []tickets.Epic, pace func(tickets.Address, tickets.Ticket) judgepace.Answer) (wirelist.FollowUpRow, bool) {
 	tk, err := schema.ParseTicket(t.FilePath())
 	if err != nil || (tk.Status != schema.StatusDraft && tk.Status != schema.StatusOpen) {
 		return wirelist.FollowUpRow{}, false
@@ -160,6 +167,13 @@ func (l *Lister) openRow(addr tickets.Address, t tickets.Ticket, epics []tickets
 		}
 		if err == nil && failed {
 			row.State, row.Reason = wirelist.FollowUpStateFailed, reason
+		}
+		if row.State == wirelist.FollowUpStateWaiting {
+			if judgeAddr, err := tickets.ParseAddress(tk.CurrentJudge, tickets.AddressContext{}); err == nil {
+				if a := pace(judgeAddr, judge); a.Held {
+					row.PaceCause, row.NextStart = a.Cause, a.Next
+				}
+			}
 		}
 	case tk.CurrentJudge == "" && tk.JudgeResult == "":
 		row.State, row.Since = wirelist.FollowUpStateWaiting, tk.CreatedAt

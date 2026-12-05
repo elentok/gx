@@ -61,6 +61,8 @@ func NewExplainer(d ExplainerDeps) *Explainer { return &Explainer{ExplainerDeps:
 type verdictLog struct {
 	mu   sync.Mutex
 	seen map[string]string
+	// pace is the Judge pace's answer last seen per harness; none means not held.
+	pace map[agentkind.AgentKind]judgepace.Answer
 }
 
 // Handle serves GET /v1/tickets/explain.
@@ -139,10 +141,8 @@ func (x *Explainer) ClaimHold(project string, t tickets.Ticket, rh harnesschoice
 			return Hold{Verdict: v}, true
 		}
 	}
-	if isJudge(t) && !t.SkipJudgePace {
-		if a := x.Pace.Ask(agent); a.Held {
-			return Hold{Verdict: wire.VerdictJudgePacePrefix + a.Why + ", next start " + a.Next.UTC().Format(time.RFC3339)}, true
-		}
+	if a := paceHold(t, func() judgepace.Answer { return x.Pace.Ask(agent) }); a.Held {
+		return Hold{Verdict: wire.VerdictJudgePacePrefix + a.Why + ", next start " + a.Next.UTC().Format(time.RFC3339)}, true
 	}
 	return Hold{}, false
 }
@@ -183,6 +183,31 @@ func (x *Explainer) LoginLine(address string) (string, bool) {
 		return wire.VerdictClaudeLoginError, true
 	}
 	return "", false
+}
+
+// paceHold is the Judge pace's own hold on t; ask answers for t's harness.
+func paceHold(t tickets.Ticket, ask func() judgepace.Answer) judgepace.Answer {
+	if !isJudge(t) || t.SkipJudgePace {
+		return judgepace.Answer{}
+	}
+	return ask()
+}
+
+// JudgePacer asks for the pace's own hold, whatever else holds the judge. Each
+// harness is asked once, so one read's judges of a harness cannot differ.
+func (x *Explainer) JudgePacer() func(addr tickets.Address, t tickets.Ticket) judgepace.Answer {
+	asked := map[agentkind.AgentKind]judgepace.Answer{}
+	return func(addr tickets.Address, t tickets.Ticket) judgepace.Answer {
+		return paceHold(t, func() judgepace.Answer {
+			kind := x.Harness.ResolveTicket(addr, t).Harness
+			a, ok := asked[kind]
+			if !ok {
+				a = x.Pace.Ask(kind)
+				asked[kind] = a
+			}
+			return a
+		})
+	}
 }
 
 // CheckWaitingLabel is the status label of a claimed ticket whose `gx check

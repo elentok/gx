@@ -7,8 +7,10 @@ import (
 
 	agentkind "github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/schedule"
+	"github.com/elentok/gx/server/judgepace"
 	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/wire"
+	wirelist "github.com/elentok/gx/server/wire/followuplist"
 	"github.com/elentok/gx/tickets"
 )
 
@@ -199,4 +201,23 @@ func (x *Explainer) PublishChanges() {
 		}
 	}
 	l.seen = next
+	x.publishPaceChange()
+}
+
+// publishPaceChange streams one event when the Judge pace's answer for a harness
+// differs from the last pass. The caller holds the verdict lock.
+func (x *Explainer) publishPaceChange() {
+	l := &x.verdicts
+	if l.pace == nil {
+		l.pace = map[agentkind.AgentKind]judgepace.Answer{}
+	}
+	changed := false
+	for _, kind := range []agentkind.AgentKind{agentkind.AgentClaude, agentkind.AgentCodex} {
+		a, prev := x.Pace.Ask(kind), l.pace[kind]
+		changed = changed || a.Held != prev.Held || a.Cause != prev.Cause || !a.Next.Equal(prev.Next)
+		l.pace[kind] = a
+	}
+	if changed {
+		x.Events.Publish(wirelist.EventFollowUpPaceChanged, "")
+	}
 }
