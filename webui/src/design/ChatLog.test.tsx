@@ -530,6 +530,8 @@ test("the scroller follows content that grows without a new message, until the r
     height = 1400
     grew()
     expect(sets.at(-1)?.[1]).toBe(1400)
+    // The reader scrolls up: the wheel first, then the scroll event it causes.
+    fireEvent.wheel(scroller, { deltaY: -100 })
     top = 0
     fireEvent.scroll(scroller)
     sets.length = 0

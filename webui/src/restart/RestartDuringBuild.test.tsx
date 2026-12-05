@@ -243,6 +243,8 @@ describe("RestartDialog during a Dev build", () => {
       const box = () => outputBox(ui)!
       const lines = (...output: string[]) => ui.answer(withOutput({ output }))
       const scrollTo = (v: number) => {
+        // The reader scrolls up with the wheel: the wheel first, then the scroll event it causes.
+        if (v < top) fireEvent.wheel(box(), { deltaY: -100 })
         top = v
         fireEvent.scroll(box())
       }
