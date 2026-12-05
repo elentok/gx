@@ -116,7 +116,7 @@ type Hold struct {
 // holds the ticket and explains the wait. The order picks whose reason wins:
 // the login hold (no reset lifts it), then a rate-limit hold, then the usage
 // gate, then the Judge pace. A handoff restart (an answered ticket) skips the
-// usage gate only.
+// usage gate only, and a judge with SkipJudgePace skips the Judge pace only.
 func (x *Explainer) ClaimHold(project string, t tickets.Ticket, rh harnesschoice.ResolvedHarness) (Hold, bool) {
 	agent := rh.Harness
 	if reason := x.Harness.QueueMissingReason(project, rh); reason != "" {
@@ -139,7 +139,7 @@ func (x *Explainer) ClaimHold(project string, t tickets.Ticket, rh harnesschoice
 			return Hold{Verdict: v}, true
 		}
 	}
-	if isJudge(t) {
+	if isJudge(t) && !t.SkipJudgePace {
 		if a := x.Pace.Ask(agent); a.Held {
 			return Hold{Verdict: wire.VerdictJudgePacePrefix + a.Why + ", next start " + a.Next.UTC().Format(time.RFC3339)}, true
 		}

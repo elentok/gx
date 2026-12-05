@@ -15,6 +15,7 @@ struct schema.Ticket
   Notify bool 
   Manual bool 
   NoRecover bool 
+  SkipJudgePace bool 
   Unique string 
   ScheduledFor time.Time 
   Agent string 

@@ -303,6 +303,9 @@ type Ticket struct {
 	// NoRecover is `recover: false` in the frontmatter: the server's recovery
 	// never acts on this ticket. Stored inverted so the zero value recovers.
 	NoRecover bool
+	// SkipJudgePace marks a judge the person's own action started: its claim
+	// does not wait for the Judge pace. Only the creation of the judge sets it.
+	SkipJudgePace bool
 	// Unique is a one-off submit's dedupe key: a submit in the same project with
 	// the same key is refused while this ticket is not done or cancelled.
 	Unique string

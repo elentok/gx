@@ -150,6 +150,9 @@ func TestAnswer_AnotherOptionOrANoteStartsOneJudgeThatHoldsTheAnswer(t *testing.
 			if got := oneOffCount(t, r.h.TicketStore); got != 2 {
 				t.Errorf("one-offs = %d, want the first judge and one new one", got)
 			}
+			if !skipsPace(t, r.h.TicketStore, tk.CurrentJudge) {
+				t.Error("the judge of an answer does not skip the pace")
+			}
 			next, err := tickets.ParseAddress(tk.CurrentJudge, tickets.AddressContext{})
 			if err != nil {
 				t.Fatal(err)
@@ -179,6 +182,9 @@ func TestAnswer_ARecommendedAnswerThatFailsTheRecheckStartsAJudgeAndPublishesNot
 	tk, _ := r.saved(t)
 	if tk.CurrentJudge == judge.String() || tk.JudgeResult != "" || tk.Status == schema.StatusCancelled {
 		t.Errorf("follow-up: judge %q, result %q, status %q; want a new judge and the follow-up open", tk.CurrentJudge, tk.JudgeResult, tk.Status)
+	}
+	if !skipsPace(t, r.h.TicketStore, tk.CurrentJudge) {
+		t.Error("the judge of a failed recheck does not skip the pace")
 	}
 }
 

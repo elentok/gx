@@ -44,6 +44,7 @@ func (f *FollowUps) Retry(req wire.QueueRequest) (wire.QueueResult, error) {
 	if err != nil || refusal != "" {
 		return retryRefusal(refusal), err
 	}
+	target.skipPace = true
 	return wire.QueueResult{}, f.start(target.candidate, target.note, target.judge)
 }
 

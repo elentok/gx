@@ -105,7 +105,7 @@ func (o *OneOffs) submit(req wire.OneOffRequest, scheduledFor time.Time) (wire.O
 // SubmitJudge creates and queues the judge ticket of the follow-up titled
 // title. The ticket stays a draft until before ends, so no launch reads a judge
 // whose record is not there yet. Only gx submits a judge.
-func (o *OneOffs) SubmitJudge(project, title, agent string, before func(addr tickets.Address) error) (wire.OneOffResult, error) {
+func (o *OneOffs) SubmitJudge(project, title, agent string, skipPace bool, before func(addr tickets.Address) error) (wire.OneOffResult, error) {
 	var none wire.OneOffResult
 	_, dir, err := o.oneOffProject(wire.OneOffRequest{Project: project})
 	if err != nil {
@@ -118,7 +118,7 @@ func (o *OneOffs) SubmitJudge(project, title, agent string, before func(addr tic
 	// No plan agent: it would become the queue agent of the whole one-offs epic.
 	// The ticket's own agent wins for the judge.
 	plan := oneOffPlan{project: project, dir: dir, epic: OneOffsEpic, slug: defaultOneOffName(prompt), prompt: prompt,
-		tk: schema.Ticket{Status: schema.StatusDraft, Type: schema.TypeJudge, NoRecover: true, Agent: agent}}
+		tk: schema.Ticket{Status: schema.StatusDraft, Type: schema.TypeJudge, NoRecover: true, Agent: agent, SkipJudgePace: skipPace}}
 	written, err := o.oneOffWrite(plan)
 	if err != nil {
 		return none, err

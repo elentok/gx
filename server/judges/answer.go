@@ -76,7 +76,7 @@ func (f *FollowUps) Answer(req wire.QueueRequest) (wire.QueueResult, error) {
 	if req.Note != "" {
 		note += "\nThe person's note: " + oneLine(req.Note)
 	}
-	c := candidate{address: loc.Addr, path: path, project: loc.Addr.Project, onStart: func(t *schema.Ticket) {
+	c := candidate{address: loc.Addr, path: path, project: loc.Addr.Project, skipPace: true, onStart: func(t *schema.Ticket) {
 		t.JudgeState, t.JudgeResult = "", ""
 	}}
 	if err := f.start(c, note, tk.CurrentJudge); err != nil {

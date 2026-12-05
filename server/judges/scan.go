@@ -23,6 +23,8 @@ type candidate struct {
 	onStart func(*schema.Ticket)
 	// noClose makes the new judge's submit refuse a close.
 	noClose bool
+	// skipPace is set when the person's own action starts the judge.
+	skipPace bool
 }
 
 // awaitsResult reports whether a ticket of epic is a follow-up with no judge
@@ -94,7 +96,7 @@ func (f *FollowUps) start(c candidate, note, previous string) error {
 	stored := false
 	// Read once, so the judge ticket's agent and its record agree.
 	harness := f.d.harness(c.project)
-	res, err := f.d.Submit(c.project, tickets.TicketTitle(c.path), harness, func(judge tickets.Address) error {
+	res, err := f.d.Submit(c.project, tickets.TicketTitle(c.path), harness, c.skipPace, func(judge tickets.Address) error {
 		rec := f.d.newRecord(judge, c.address, note, harness)
 		rec.NoClose = c.noClose
 		if err := f.records.create(rec); err != nil {

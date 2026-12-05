@@ -221,7 +221,7 @@ func (f *FollowUps) reopen(req wire.QueueRequest) (wire.QueueResult, error) {
 	if err != nil {
 		return wire.QueueResult{}, err
 	}
-	c := candidate{address: plan.To, path: plan.NewPath, project: plan.To.Project, noClose: true}
+	c := candidate{address: plan.To, path: plan.NewPath, project: plan.To.Project, noClose: true, skipPace: true}
 	if err := f.start(c, req.Note, ""); err != nil {
 		return wire.QueueResult{}, err
 	}

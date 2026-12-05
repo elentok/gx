@@ -176,6 +176,11 @@ func init() {
 	Default.Register(Step{Name: "login-held-event", Run: func(e Env) ([]tickets.MigrationChange, error) {
 		return nil, nil
 	}})
+	// judge-skip-pace-field: the skip_judge_pace ticket field is new and
+	// optional; absent is false. Never rename this step.
+	Default.Register(Step{Name: "judge-skip-pace-field", Run: func(e Env) ([]tickets.MigrationChange, error) {
+		return nil, nil
+	}})
 }
 
 // backfillTicketTotals runs ticketmigrate.BackfillTicketTotals for the project

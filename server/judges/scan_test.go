@@ -51,6 +51,30 @@ func currentJudge(t *testing.T, path string) string {
 	return tk.CurrentJudge
 }
 
+// ticketFile is the file of the ticket at address.
+func ticketFile(t *testing.T, store, address string) string {
+	t.Helper()
+	addr, err := tickets.ParseAddress(address, tickets.AddressContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	paths, err := filepath.Glob(filepath.Join(store, addr.Project, addr.Epic, "issues", addr.ID+"-*.md"))
+	if err != nil || len(paths) != 1 {
+		t.Fatalf("ticket of %s = %q, %v; want one", address, paths, err)
+	}
+	return paths[0]
+}
+
+// skipsPace reads skip_judge_pace off the ticket of judge.
+func skipsPace(t *testing.T, store, judge string) bool {
+	t.Helper()
+	tk, err := schema.ParseTicket(ticketFile(t, store, judge))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tk.SkipJudgePace
+}
+
 // startJudging is a server that scans, whose fake Claude plays the judge of each
 // of the follow-ups.
 func startJudging(t *testing.T, store string, followUps ...tickets.Address) *servertest.Harness {
@@ -124,6 +148,9 @@ func TestScan_AFiledFollowUpGetsOneJudge(t *testing.T) {
 		got := currentJudge(t, path)
 		return got == judge.Address, got
 	})
+	if skipsPace(t, store, judge.Address) {
+		t.Error("a judge of the scan skips the pace")
+	}
 	h.Server.Rescan()
 	if got := listJudges(t, h); len(got) != 1 {
 		t.Errorf("judges after another scan = %+v, want one", got)
@@ -202,7 +229,7 @@ func (f *fakeSubmit) judgesOn(t *testing.T, store string, projects judges.Projec
 			return map[string][]tickets.Epic{dir: epics}
 		},
 		Harness: func(string) string { return "claude" },
-		Submit: func(_, _, _ string, before func(tickets.Address) error) (wire.OneOffResult, error) {
+		Submit: func(_, _, _ string, _ bool, before func(tickets.Address) error) (wire.OneOffResult, error) {
 			f.mu.Lock()
 			defer f.mu.Unlock()
 			f.calls++
@@ -240,7 +267,7 @@ func TestScan_SavesTheHarnessOfTheJudgeItStarts(t *testing.T) {
 			}
 			return "claude"
 		},
-		Submit: func(_, _, a string, before func(tickets.Address) error) (wire.OneOffResult, error) {
+		Submit: func(_, _, a string, _ bool, before func(tickets.Address) error) (wire.OneOffResult, error) {
 			agent = a
 			return wire.OneOffResult{}, before(judge)
 		},

@@ -118,6 +118,12 @@ func TestJudgeRetry_FromTheTicketStartsOneNewJudgeThatSavesAResult(t *testing.T)
 					t.Errorf("old judge status = %s, want cancelled", j.Status)
 				}
 			}
+			if !skipsPace(t, store, started) {
+				t.Error("the judge of a retry does not skip the pace")
+			}
+			if err := tickets.ValidateTickets(filepath.Join(store, "proj"), []string{ticketFile(t, store, started)}); err != nil {
+				t.Errorf("the retried judge ticket is invalid: %v", err)
+			}
 			addr, err := tickets.ParseAddress(started, tickets.AddressContext{})
 			if err != nil {
 				t.Fatal(err)

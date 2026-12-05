@@ -257,6 +257,9 @@ func TestTakeOver_ReleasingAClaimStartsANewJudgeWithNoFailure(t *testing.T) {
 	if reason, failed := failure(t, store, current); failed {
 		t.Errorf("failure of the new judge = %q, want none", reason)
 	}
+	if skipsPace(t, store, current) {
+		t.Error("the judge of a released claim skips the pace")
+	}
 }
 
 func TestTakeOver_AResultGxAppliedStaysWhenTheFollowUpIsClaimed(t *testing.T) {
@@ -467,6 +470,9 @@ func TestReopen_StartsAJudgeThatHoldsTheNoteAndMayNotClose(t *testing.T) {
 	}
 	if got := currentJudge(t, filepath.Join(store, "proj", tickets.FollowUpsEpic, "issues", addr.ID+"-stale.md")); got != judge {
 		t.Errorf("current judge = %q, want %q", got, judge)
+	}
+	if !skipsPace(t, store, judge) {
+		t.Error("the judge of a reopen does not skip the pace")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()

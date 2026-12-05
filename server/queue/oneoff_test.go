@@ -374,7 +374,7 @@ func TestOneOff_SubmitJudgeKeepsADraftUntilBeforeEnds(t *testing.T) {
 	h, _ := rigs.StartOneOffHarness(t)
 	var during, address string
 	failed := errors.New("no record")
-	_, err := h.Server.OneOffs().SubmitJudge("proj", "Slow scan", "claude", func(a tickets.Address) error {
+	_, err := h.Server.OneOffs().SubmitJudge("proj", "Slow scan", "claude", false, func(a tickets.Address) error {
 		address, during = a.String(), oneOffTicketFile(t, h, a.String())
 		return failed
 	})

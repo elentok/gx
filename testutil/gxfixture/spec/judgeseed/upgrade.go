@@ -16,6 +16,8 @@ const (
 	// JudgeStep is the migration step the shape leaves pending: the one that
 	// registered the judge fields.
 	JudgeStep = "follow-up-judge-fields"
+	// SkipPaceStep is the pending step of the skip_judge_pace field.
+	SkipPaceStep = "judge-skip-pace-field"
 	// OldReadyEpic is the ready epic an old Triage made: an ordinary open epic
 	// with no Ready epic mark.
 	OldReadyEpic = "triage-ready"
@@ -71,7 +73,7 @@ func upgradeScenario() spec.Scenario {
 		EpicMeta:          map[string]string{Demo + ":" + OldReadyEpic: "status: open\nkind: loop\n"},
 		EpicBody:          map[string]string{},
 		TicketLogs:        map[string][]ticketlog.LogEvent{},
-		PendingMigrations: []string{JudgeStep},
+		PendingMigrations: []string{JudgeStep, SkipPaceStep},
 		Judge: &judgeplay.Config{Text: &judgeplay.TextScripts{
 			RecordDir: spec.RootToken + "/" + RecordDirName, HookFile: spec.RootToken + "/" + HookFileName,
 		}},

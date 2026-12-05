@@ -100,6 +100,9 @@ type Ticket struct {
 	// NoRecover mirrors schema.Ticket.NoRecover.
 	NoRecover bool
 
+	// SkipJudgePace mirrors schema.Ticket.SkipJudgePace.
+	SkipJudgePace bool
+
 	// Unique mirrors schema.Ticket.Unique. A Schedule's run starts it with
 	// ScheduleUniquePrefix.
 	Unique string

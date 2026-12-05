@@ -35,9 +35,10 @@ type Deps struct {
 	Projects Projects
 	// The rest is what Scan needs. Loaded is each project's epics by project dir,
 	// Submit creates and queues a judge ticket, running before while the ticket
-	// is still a draft, and Harness is the agent a project's judges run.
+	// is still a draft, skipPace marks it to skip the Judge pace, and Harness is
+	// the agent a project's judges run.
 	Loaded  func() map[string][]tickets.Epic
-	Submit  func(project, title, agent string, before func(tickets.Address) error) (wire.OneOffResult, error)
+	Submit  func(project, title, agent string, skipPace bool, before func(tickets.Address) error) (wire.OneOffResult, error)
 	Harness func(project string) string
 	Log     *slog.Logger
 	// Cancel ends a judge ticket, for Retry.

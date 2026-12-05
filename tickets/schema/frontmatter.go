@@ -30,6 +30,7 @@ type ticketYAML struct {
 	Notify                bool              `yaml:"notify,omitempty"`
 	Manual                bool              `yaml:"manual,omitempty"`
 	Recover               *bool             `yaml:"recover,omitempty"`
+	SkipJudgePace         bool              `yaml:"skip_judge_pace,omitempty"`
 	Unique                string            `yaml:"unique,omitempty"`
 	ScheduledFor          time.Time         `yaml:"scheduled_for,omitempty"`
 	Agent                 string            `yaml:"agent,omitempty"`
@@ -109,6 +110,7 @@ func (w ticketYAML) toTicket() Ticket {
 		Notify:                w.Notify,
 		Manual:                w.Manual,
 		NoRecover:             w.Recover != nil && !*w.Recover,
+		SkipJudgePace:         w.SkipJudgePace,
 		Unique:                w.Unique,
 		ScheduledFor:          w.ScheduledFor,
 		Agent:                 w.Agent,
@@ -206,6 +208,7 @@ func ticketToYAML(t Ticket) ticketYAML {
 		SourceEpics:           copyStrings(t.SourceEpics),
 		CurrentJudge:          t.CurrentJudge,
 		JudgeHarness:          t.JudgeHarness,
+		SkipJudgePace:         t.SkipJudgePace,
 	}
 	if t.Parent != nil {
 		w.Parent = string(*t.Parent)
