@@ -36,6 +36,9 @@ func startPromoteWith(t *testing.T, idea string, images []string, opts ...func(*
 	servertest.WriteTicket(t, store, "proj", "plain", "01", "first", "")
 	f := promoteFixture{DesignsFixture: rigs.StartDesignsIn(t, store, opts...), project: filepath.Join(store, "proj")}
 	f.mapDir = filepath.Join(f.project, "idea")
+	// The start-up finishes every saved copy it finds. Ending late, it would take
+	// the one a test leaves for the next start.
+	<-f.H.Server.StartupDone()
 	res, err := f.H.Client.Sessions.OpenDesign(f.Ctx, wire.DesignOpenRequest{Epic: "idea", NewDesign: true, Idea: idea, Project: "proj", ImagePaths: images})
 	if err != nil || res.Refused || res.Session == nil {
 		t.Fatalf("open = %+v, %v", res, err)
