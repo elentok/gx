@@ -105,10 +105,14 @@ func (p *Pace) hourly(limit int, now time.Time) Answer {
 	if len(recent) < limit {
 		return Answer{}
 	}
+	noun := "starts"
+	if limit == 1 {
+		noun = "start"
+	}
 	return Answer{
 		Held:  true,
 		Cause: wirelist.FollowUpPaceCauseHourlyLimit,
-		Why:   fmt.Sprintf("the hourly limit of %d starts is reached", limit),
+		Why:   fmt.Sprintf("the hourly limit of %d %s is reached", limit, noun),
 		// The count drops below the limit when this start leaves the window.
 		Next: recent[len(recent)-limit].Add(window),
 	}
