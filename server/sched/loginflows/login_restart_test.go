@@ -115,10 +115,12 @@ func TestClaudeLoginRestartAfterAQueueTurnEndedOnTheLoginError(t *testing.T) {
 func TestClaudeLoginRestartWhileLoggedOutKeepsTheHold(t *testing.T) {
 	t.Parallel()
 	for _, runner := range resumingRunners {
-		for _, agent := range []string{"live", "dead"} {
+		for _, agent := range []string{"live", "dead", "live, login back", "dead, login back"} {
 			t.Run(runner.name+"/"+agent, func(t *testing.T) {
 				t.Parallel()
-				dead := agent == "dead"
+				dead := strings.HasPrefix(agent, "dead")
+				// The login comes back while the server is down.
+				back := strings.HasSuffix(agent, "login back")
 				var cfg *server.Config
 				// The second delay never ends, so the hold stays at one spent try.
 				g := startResumeRig(t, runner.name, func(r rigs.NamedFake) agentrunner.Runner {
@@ -164,7 +166,14 @@ func TestClaudeLoginRestartWhileLoggedOutKeepsTheHold(t *testing.T) {
 					h := run.LoginHold
 					return h != nil && !h.Working && h.Tries == 1 && run.SlotReleased, sends()
 				})
+				// A start tests the login when auth status turns to logged in.
+				g.fake.Update(func(s *claudefake.State) { s.LoggedIn = !back })
 				g.checkStillLoggedOut(t)
+				finish := func() {
+					servertest.CommitWork(t, g.turn(queueLabel), "01")
+					rigs.ReportFinished(t, g.f, "01")
+					g.completes(t, queueLabel)
+				}
 
 				g.f.H.RestartAfter(t, func() {
 					// The old hold must end first, else it sees the dropped session.
@@ -176,9 +185,17 @@ func TestClaudeLoginRestartWhileLoggedOutKeepsTheHold(t *testing.T) {
 					}
 					// No new release can happen, so a released slot was a saved one.
 					cfg.WaitingSlotGrace = time.Hour
+					if back {
+						g.fake.Update(func(s *claudefake.State) { s.LoggedIn, s.API = true, claudefake.APIOK })
+					}
 				})
 				rigs.WaitLoginKnown(t, g.f.H)
 				g.evs = g.f.Subscribe(g.ctx, t)
+				if back {
+					waitSends(afterTwo)
+					finish()
+					return
+				}
 				g.checkStillLoggedOut(t)
 
 				// The server reclaims after it starts to answer.
@@ -201,10 +218,7 @@ func TestClaudeLoginRestartWhileLoggedOutKeepsTheHold(t *testing.T) {
 				// Exactly one more send: nothing slipped out while logged out.
 				succeedTest(g.ctx, t, g.f.H, g.fake)
 				waitSends(afterTwo)
-
-				servertest.CommitWork(t, g.turn(queueLabel), "01")
-				rigs.ReportFinished(t, g.f, "01")
-				g.completes(t, queueLabel)
+				finish()
 			})
 		}
 	}
