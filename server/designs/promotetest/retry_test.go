@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
+	"github.com/elentok/gx/tickets/promotecopy"
 )
 
 // retryRig is a Design with an image and a live session, in the workspace
@@ -110,6 +111,37 @@ func TestRetryThatFailsKeepsTheRowAndTheCopy(t *testing.T) {
 	res, err := f.retry(t)
 	f.assertUnfinishedAnswer(t, res, err)
 	waitChanged(t, events, func() bool { return len(f.unfinished(t)) == 1 })
+}
+
+func TestDeleteIsRefusedWhileThePromoteIsUnfinished(t *testing.T) {
+	f := startRetry(t)
+	ticket := f.mapFile(t)
+	f.promoteUnfinished(t, "proj:idea")
+	path := f.leftover(t, ticket)
+	var d wire.EpicDetail
+	servertest.WaitFor(t, 10*time.Second, "the leftover Design's detail", func() bool {
+		var err error
+		d, err = f.H.Client.Reads.EpicDetail(f.Ctx, "proj:idea")
+		return err == nil
+	})
+	if d.Deletable {
+		t.Error("deletable = true while a copy exists")
+	}
+
+	res, err := f.H.Client.Sessions.DeleteDesign(f.Ctx, wire.DesignDeleteRequest{Epic: "proj:idea"})
+	copyDir := promotecopy.Dir(f.project, "idea")
+	if err != nil || !res.Refused || res.Reason != ops.ReasonPromoteUnfinished || !strings.Contains(res.Message, copyDir) {
+		t.Errorf("delete = %+v, %v, want a refusal naming %s", res, err, copyDir)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Errorf("map file: %v", err)
+	}
+	if rows := f.unfinished(t); len(rows) != 1 {
+		t.Errorf("rows = %+v, want one", rows)
+	}
+	if _, err := promotecopy.Read(f.project, "idea"); err != nil {
+		t.Errorf("copy: %v", err)
+	}
 }
 
 func TestRetryThatCannotRemoveTheLeftoverKeepsTheRow(t *testing.T) {

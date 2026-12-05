@@ -35,8 +35,11 @@ export function DesignPageMenu({
   onOpenChange,
   writers,
   noChat,
+  noSessionStart,
   hide: pageHidden = [],
 }: {
+  /** No session may start on this Design, so New session is left out. */
+  noSessionStart?: boolean
   /** The page has no chat, so the Agent block and the live-session list are left out. */
   noChat?: boolean
   /** Registry ids this page never lists. */
@@ -74,7 +77,7 @@ export function DesignPageMenu({
   const hide = [
     ...pageHidden,
     // The Start button begins the first session; New session needs one to replace.
-    ...(shown ? [] : ["new-session"]),
+    ...(shown && !noSessionStart ? [] : ["new-session"]),
     ...(deletable && live.length === 0 ? [] : ["delete-design"]),
   ]
   const { groups: registry, stopSession } = useEntityActions(

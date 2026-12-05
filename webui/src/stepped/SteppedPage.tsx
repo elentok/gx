@@ -44,6 +44,7 @@ export type DesignMenu = (ctx: {
   live: SessionInfo[]
   onSelect: (id: string) => void
   onOpenChange: (open: boolean) => void
+  noSessionStart?: boolean
 }) => ReactNode
 
 export interface SteppedPageProps {
@@ -67,7 +68,7 @@ export interface SteppedPageProps {
   startRefused?: CodexRefusal
   /** The shown session is over but the flow can go on: the header offers Continue. */
   resumable?: boolean
-  /** Drops every control that starts or resumes a session, except the ⋯ menu's, which `designMenu` owns. */
+  /** Drops every control that starts or resumes a session; `designMenu` gets it for the ⋯ menu's. */
   noSessionStart?: boolean
   /** What the busy row names: the step the agent reported and, for a ticket step, its title. */
   working: (session?: SessionInfo) => { step?: string; title?: string }
@@ -236,7 +237,7 @@ export function SteppedPage({
   // The Status view counts too: its writer cards update from the same subagent watch as the chat.
   useFocusReport(conn, session?.id, connState.streams, !!session && chatty, actions.focus)
   const menu = (onOpenChange: (open: boolean) => void = () => {}) =>
-    designMenu({ shown: session, live, onSelect: setSelected, onOpenChange })
+    designMenu({ shown: session, live, onSelect: setSelected, onOpenChange, noSessionStart })
   // The impl link, the view switch and the chat. The draft is absent until a chat has loaded.
   const column = (roundDraft?: RoundDraft) => (
     <>

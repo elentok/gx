@@ -21,6 +21,7 @@ import (
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/server/wire/prompttext"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/epicwrite"
@@ -711,11 +712,14 @@ func (s *Designs) startSession(project, slug, worktree, rebaseNote string, sc se
 }
 
 // Uncharted is the one rule behind EpicDetail.Deletable and the delete
-// route: a map with no Destination, no tickets of any status and no live
-// design session.
+// route: a map with no Destination, no tickets of any status, no saved promote
+// copy and no live design session.
 func (s *Designs) Uncharted(epicAddr string, e tickets.Epic) (bool, error) {
 	if !unchartedMap(e) {
 		return false, nil
+	}
+	if saved, err := promotecopy.Exists(filepath.Dir(e.Path), e.Name); err != nil || saved {
+		return false, err
 	}
 	live, err := s.liveDesignSession(epicAddr)
 	return live == nil, err
@@ -778,6 +782,16 @@ func (s *Designs) deleteDesign(req wire.DesignDeleteRequest) (wire.SessionResult
 	}
 	if !epics[i].IsMap {
 		return sessions.Refusal(wire.ReasonDesignNotMapEpic, fmt.Sprintf("%s is not a map epic", req.Epic)), nil
+	}
+	// Deleting would drop the unfinished row but keep the copy, which the next
+	// start still turns into an Initiative.
+	saved, err := promotecopy.Exists(dir, epic)
+	if err != nil {
+		return wire.SessionResult{}, err
+	}
+	if saved {
+		return sessions.Refusal(ops.ReasonPromoteUnfinished, fmt.Sprintf("a promote of %s is unfinished, and its saved copy is at %s",
+			req.Epic, promotecopy.Dir(dir, epic))), nil
 	}
 	uncharted, err := s.Uncharted(req.Epic, epics[i])
 	if err != nil {

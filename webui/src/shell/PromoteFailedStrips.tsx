@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from "react-router"
 import { useConnectionContext, useConnectionState } from "../connection"
 import { postJson } from "../design/open"
 import type { UnfinishedPromote } from "../generated/initiative"
+import type { DesignRetryPromoteRequest } from "../generated/server"
 import { agentPath, designHref, initiativeHref, routePath } from "../hrefs"
 import { Button } from "../ui/button/Button"
 import { Strip } from "../ui/strip/Strip"
@@ -22,7 +23,7 @@ function PromoteFailedStrip({ address, error, copy_path }: UnfinishedPromote) {
   const retry = () => {
     // The old Design page is dead once the promote finishes, so it must not stay in the history.
     const replace = pathname === routePath(designHref(address))
-    run(() => postRetry({ epic: address }), {
+    run(() => postRetry({ epic: address } satisfies DesignRetryPromoteRequest), {
       // A failed attempt answers without epic_created; the snapshot brings its error.
       onDone: ({ epic_created, session }) => {
         if (!epic_created) return

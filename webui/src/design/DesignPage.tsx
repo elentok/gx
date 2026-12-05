@@ -193,9 +193,9 @@ function DesignBody({
           address={address}
           name={name}
           card={card}
-          deletable={detail?.deletable}
+          // The snapshot can name the unfinished promote before the detail drops its flag.
+          deletable={!unfinished && detail?.deletable}
           writers={deps}
-          hide={unfinished ? ["new-session"] : []}
           {...ctx}
         />
       )}

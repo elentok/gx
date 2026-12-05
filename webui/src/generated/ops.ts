@@ -446,15 +446,26 @@ export const ReasonPromoteCopyUnwritable = "promote-copy-unwritable";
  */
 export const ReasonPromoteDesignDeleted = "promote-design-deleted";
 /**
- * ReasonPromoteUnfinished: a design session of a map with an unfinished
- * promote cannot be resumed or switched.
+ * ReasonPromoteUnfinished: a map with an unfinished promote cannot be
+ * deleted, and its design sessions cannot be resumed or switched.
  */
 export const ReasonPromoteUnfinished = "promote-unfinished";
+/**
+ * ReasonPromoteNothingToRetry: the address has no unfinished promote.
+ */
+export const ReasonPromoteNothingToRetry = "promote-nothing-to-retry";
 /**
  * Refusal reasons of designs promote, beside the unknown, not-map, not-uncharted
  * and empty-prompt ones.
  */
-export type ReasonPromote = typeof ReasonPromoteMilestone | typeof ReasonPromoteNameTaken | typeof ReasonPromoteCopyUnwritable | typeof ReasonPromoteDesignDeleted | typeof ReasonPromoteUnfinished;
+export type ReasonPromote = typeof ReasonPromoteMilestone | typeof ReasonPromoteNameTaken | typeof ReasonPromoteCopyUnwritable | typeof ReasonPromoteDesignDeleted | typeof ReasonPromoteUnfinished | typeof ReasonPromoteNothingToRetry;
+/**
+ * DesignRetryPromoteRequest is the body of POST /v1/designs/promote-retry. Epic
+ * is the address of an unfinished promote. The answer is a wire.SessionResult.
+ */
+export interface DesignRetryPromoteRequest {
+  epic: string;
+}
 /**
  * DesignPromoteRequest is the body of POST /v1/designs/promote. Epic is the map
  * epic's address ("project:epic"). The answer is a wire.SessionResult.

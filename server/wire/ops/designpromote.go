@@ -12,8 +12,8 @@ const (
 	// ReasonPromoteDesignDeleted is not a refusal: the Design was deleted and
 	// the Initiative was not created, so asking again cannot work.
 	ReasonPromoteDesignDeleted = "promote-design-deleted"
-	// ReasonPromoteUnfinished: a design session of a map with an unfinished
-	// promote cannot be resumed or switched.
+	// ReasonPromoteUnfinished: a map with an unfinished promote cannot be
+	// deleted, and its design sessions cannot be resumed or switched.
 	ReasonPromoteUnfinished = "promote-unfinished"
 	// ReasonPromoteNothingToRetry: the address has no unfinished promote.
 	ReasonPromoteNothingToRetry = "promote-nothing-to-retry"

@@ -10,7 +10,7 @@ const ended = session("a", {
 
 // The page with an unfinished promote of `address` in the snapshot.
 async function open(sessions: SessionInfo[], address = "gx:a", step = 1) {
-  const detail = detailOf({ steps: stepsAt(step) })
+  const detail = detailOf({ steps: stepsAt(step), deletable: true })
   const router = render([], sessions, "/d/gx:a", detail, roundChat(null))
   router.setSnapshot({
     sessions,
@@ -25,11 +25,20 @@ const openMenu = async () => {
   await screen.findByRole("menu")
 }
 const newSessionItem = () => screen.queryByRole("menuitem", { name: /New session/ })
+const deleteItem = () => screen.queryByRole("menuitem", { name: /Delete design/ })
 
 describe("Design page with an unfinished promote", () => {
-  it("offers no start without a session", async () => {
+  it("offers no start or delete without a session", async () => {
     await open([])
     expect(button("Start design session")).toBeNull()
+    await openMenu()
+    expect(deleteItem()).toBeNull()
+  })
+
+  it("offers delete for another address's promote", async () => {
+    await open([], "gx:other")
+    await openMenu()
+    expect(deleteItem()).toBeTruthy()
   })
 
   it("offers no Restore or New session for an ended session", async () => {
