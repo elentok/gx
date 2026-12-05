@@ -192,11 +192,16 @@ func TestClaudeLoginKeychainExitCodes(t *testing.T) {
 
 func TestClaudeLoginOnLinuxNeverCallsSecurity(t *testing.T) {
 	fake := claudefake.New(t)
-	fake.Update(func(s *claudefake.State) { s.KeychainExit = 36 })
+	end := time.Now().Add(5 * 24 * time.Hour)
+	fake.Update(func(s *claudefake.State) { s.KeychainExit, s.LoginExpiresAt = 36, &end })
 
 	h := start(t, fake, func(c *server.Config) { c.ClaudeLogin.GOOS = "linux" })
 	waitState(t, h, claudelogin.StateLoggedIn)
 	waitChecks(t, fake, 2)
+
+	if _, ok := h.Server.ClaudeLogin().Warning(); !ok {
+		t.Fatal("no early warning on Linux")
+	}
 
 	if n := calls(fake, "security"); n != 0 {
 		t.Fatalf("security ran %d times", n)

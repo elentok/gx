@@ -11,6 +11,7 @@ import (
 	"github.com/elentok/gx/claudeauth"
 	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/ralphloop/runlog"
+	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/claudelogin"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/servertest/rigs"
@@ -25,7 +26,7 @@ const heldAddress = "proj:" + servertest.SchedEpic + "/01"
 
 // heldTicket is a queue agent that commits and ends its turn with line. Every
 // "continue" it receives reports on continued, then finishes the ticket.
-func heldTicket(t *testing.T, fake *claudefake.Fake, line string) (f *servertest.SchedFixture, continued chan claudeauth.Snapshot) {
+func heldTicket(t *testing.T, fake *claudefake.Fake, line string, opts ...func(*server.Config)) (f *servertest.SchedFixture, continued chan claudeauth.Snapshot) {
 	t.Helper()
 	continued = make(chan claudeauth.Snapshot, 8)
 	f = servertest.NewSchedFixture(t, map[string]servertest.TicketOpts{"01": {}},
@@ -38,7 +39,7 @@ func heldTicket(t *testing.T, fake *claudefake.Fake, line string) (f *servertest
 			continued <- f.H.Server.ClaudeLogin().Snapshot()
 			p.Transcript("done")
 			rigs.ReportFinished(t, f, "01")
-		}, rigs.WatchLogin(fake))
+		}, append([]func(*server.Config){rigs.WatchLogin(fake)}, opts...)...)
 	rigs.WaitLoginKnown(t, f.H)
 	rigs.HangTests(fake)
 	return f, continued
@@ -131,14 +132,16 @@ func TestClaudeLoginHoldKeepsAQueueAgentUntilTheLoginWorks(t *testing.T) {
 	for _, tc := range []struct {
 		name, line, errName, failing string
 		state                        claudelogin.State
+		goos                         string
 	}{
-		{"blocking", apiSaveRefused, "invalid_request", claudefake.APISaveRefuse, claudelogin.StateLoggedOut},
-		{"unclear", rigs.APIError401, "authentication_error", claudefake.APIRefresh401, claudelogin.StateUnclear},
+		{"blocking", apiSaveRefused, "invalid_request", claudefake.APISaveRefuse, claudelogin.StateLoggedOut, "darwin"},
+		{"unclear", rigs.APIError401, "authentication_error", claudefake.APIRefresh401, claudelogin.StateUnclear, "darwin"},
+		{"linux", apiSaveRefused, "invalid_request", claudefake.APISaveRefuse, claudelogin.StateLoggedOut, "linux"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			fake := claudefake.New(t)
-			f, continued := heldTicket(t, fake, tc.line)
+			f, continued := heldTicket(t, fake, tc.line, func(c *server.Config) { c.ClaudeLogin.GOOS = tc.goos })
 			ctx, cancel := context.WithTimeout(context.Background(), rigs.DetectWait)
 			defer cancel()
 			evs := f.QueueEpic(ctx, t, "01")
