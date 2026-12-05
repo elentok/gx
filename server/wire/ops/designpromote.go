@@ -9,6 +9,9 @@ const (
 	ReasonPromoteNameTaken = "promote-name-taken"
 	// ReasonPromoteCopyUnwritable: the saved copy of the inputs cannot be written.
 	ReasonPromoteCopyUnwritable = "promote-copy-unwritable"
+	// ReasonPromoteDesignDeleted is not a refusal: the Design was deleted and
+	// the Initiative was not created, so asking again cannot work.
+	ReasonPromoteDesignDeleted = "promote-design-deleted"
 )
 
 // DesignPromoteRequest is the body of POST /v1/designs/promote. Epic is the map

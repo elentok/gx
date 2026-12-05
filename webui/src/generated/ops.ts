@@ -441,10 +441,15 @@ export const ReasonPromoteNameTaken = "promote-name-taken";
  */
 export const ReasonPromoteCopyUnwritable = "promote-copy-unwritable";
 /**
+ * ReasonPromoteDesignDeleted is not a refusal: the Design was deleted and
+ * the Initiative was not created, so asking again cannot work.
+ */
+export const ReasonPromoteDesignDeleted = "promote-design-deleted";
+/**
  * Refusal reasons of designs promote, beside the unknown, not-map, not-uncharted
  * and empty-prompt ones.
  */
-export type ReasonPromote = typeof ReasonPromoteMilestone | typeof ReasonPromoteNameTaken | typeof ReasonPromoteCopyUnwritable;
+export type ReasonPromote = typeof ReasonPromoteMilestone | typeof ReasonPromoteNameTaken | typeof ReasonPromoteCopyUnwritable | typeof ReasonPromoteDesignDeleted;
 /**
  * DesignPromoteRequest is the body of POST /v1/designs/promote. Epic is the map
  * epic's address ("project:epic"). The answer is a wire.SessionResult.

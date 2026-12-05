@@ -4,22 +4,23 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 
+	"github.com/elentok/gx/fsutil"
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/epicname"
+	"github.com/elentok/gx/tickets/epicwrite"
 	"github.com/elentok/gx/tickets/promotecopy"
 )
-
-// errPromoteNotBuilt answers a promote that passed every check, so that no
-// caller reads it as a success.
-var errPromoteNotBuilt = errors.New("designs promote is not built yet: every check passed and nothing changed")
 
 func promoteWrite(s *Designs, w http.ResponseWriter, r *http.Request) {
 	var req ops.DesignPromoteRequest
@@ -27,19 +28,18 @@ func promoteWrite(s *Designs, w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	// The request's context is left unused: stopping the calling session can
+	// kill the caller, and the promote has to finish.
 	res, err := promoteDesign(s, req)
-	switch {
-	case errors.Is(err, errPromoteNotBuilt):
-		http.Error(w, err.Error(), http.StatusNotImplemented)
-	case err != nil:
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
-	default:
-		wire.WriteJSON(w, res)
+		return
 	}
+	wire.WriteJSON(w, res)
 }
 
 // promoteDesign makes every check before anything is stopped, saved or
-// deleted, under the lock designs open takes.
+// deleted, and holds the lock designs open takes until the Initiative exists.
 func promoteDesign(s *Designs, req ops.DesignPromoteRequest) (wire.SessionResult, error) {
 	project, epic, refused := splitEpicAddr(req.Epic)
 	if refused != nil {
@@ -54,20 +54,18 @@ func promoteDesign(s *Designs, req ops.DesignPromoteRequest) (wire.SessionResult
 	if reason != "" {
 		return sessions.Refusal(reason, msg), nil
 	}
-	epics, err := tickets.LoadResolved(project, dir)
+	e, found, err := loadEpic(dir, project, epic)
 	if err != nil {
 		return wire.SessionResult{}, err
 	}
-	i := slices.IndexFunc(epics, func(e tickets.Epic) bool { return e.Name == epic })
-	if i < 0 {
+	if !found {
 		return sessions.Refusal(wire.ReasonDesignUnknownEpic, fmt.Sprintf("no epic %s", req.Epic)), nil
 	}
-	e := epics[i]
 	if e.Initiative != "" {
 		return sessions.Refusal(ops.ReasonPromoteMilestone, fmt.Sprintf("%s belongs to the Milestone of %s", req.Epic, e.Initiative)), nil
 	}
 	if !unchartedMap(e) {
-		return sessions.Refusal(wire.ReasonDesignNotUncharted, fmt.Sprintf("%s is charted", req.Epic)), nil
+		return chartedRefusal(req.Epic), nil
 	}
 	// The Initiative takes the Design's name, so what the Design itself holds
 	// does not count.
@@ -85,7 +83,151 @@ func promoteDesign(s *Designs, req ops.DesignPromoteRequest) (wire.SessionResult
 		return sessions.Refusal(wire.ReasonEmptyPrompt, "findings are required"), nil
 	}
 	if err := promotecopy.Writable(dir); err != nil {
-		return sessions.Refusal(ops.ReasonPromoteCopyUnwritable, fmt.Sprintf("cannot save a copy of the inputs: %v", err)), nil
+		return copyUnwritableRefusal(err), nil
 	}
-	return wire.SessionResult{}, errPromoteNotBuilt
+
+	images, err := epicImages(e.Path)
+	if err != nil {
+		return wire.SessionResult{}, err
+	}
+	saved := promotecopy.Copy{Name: epic, Body: e.Body, Findings: req.Findings, Unfinished: true}
+	if s.workspaces != nil {
+		saved.Workspace = s.workspaces.Workspace(req.Epic)
+	}
+	if err := promotecopy.Save(dir, saved, images); err != nil {
+		return copyUnwritableRefusal(err), nil
+	}
+
+	res, err := deletePromoted(s, dir, project, epic)
+	if err != nil || res.Refused {
+		// The Design is still there and holds the inputs itself.
+		return res, errors.Join(err, promotecopy.Remove(dir, epic))
+	}
+
+	res = wire.SessionResult{EpicCreated: true}
+	if err := createFromCopy(s, dir, epic); err != nil {
+		res = wire.SessionResult{
+			Reason: ops.ReasonPromoteDesignDeleted,
+			Message: fmt.Sprintf("the Design was deleted, but the Initiative was not created: %v. The saved copy of the inputs is at %s",
+				err, promotecopy.Dir(dir, epic)),
+		}
+	}
+	if err := s.idx.Refresh(); err != nil {
+		s.log.Warn("refresh index after promote", "design", req.Epic, "err", err)
+	}
+	s.events.Publish(wire.EventTicketChanged, req.Epic)
+	return res, nil
+}
+
+// deletePromoted stops the map's design sessions and removes its worktree,
+// branch and folder. A refusal or an error means the map file is still there.
+func deletePromoted(s *Designs, projectDir, project, epic string) (wire.SessionResult, error) {
+	addr := project + ":" + epic
+	if res, err := stopDesignSessions(s, addr); err != nil || res.Refused {
+		return res, err
+	}
+	// A stats write of an ended session that is already past its "is this a
+	// map" test must not land on the Initiative.
+	defer s.stats.locks.lock(addr)()
+	e, found, err := loadEpic(projectDir, project, epic)
+	if err != nil {
+		return wire.SessionResult{}, err
+	}
+	if !found || !unchartedMap(e) {
+		return chartedRefusal(addr), nil
+	}
+	err = s.forceRemoveDesign(project, epic)
+	if err == nil {
+		err = os.RemoveAll(e.Path)
+	}
+	// A removal that failed after it took the map file leaves no Design, so the
+	// promote goes on and the copy stays if it cannot finish.
+	if err != nil {
+		if _, statErr := os.Stat(filepath.Join(e.Path, "ticket.md")); !errors.Is(statErr, fs.ErrNotExist) {
+			return wire.SessionResult{}, err
+		}
+		s.log.Warn("remove promoted design", "design", addr, "err", err)
+	}
+	return wire.SessionResult{}, nil
+}
+
+// stopDesignSessions stops every live design session of addr, with no resume.
+func stopDesignSessions(s *Designs, addr string) (wire.SessionResult, error) {
+	list, err := s.sessions.ListSessions()
+	if err != nil {
+		return wire.SessionResult{}, err
+	}
+	for _, in := range list {
+		if !isLiveDesignSession(in, addr) {
+			continue
+		}
+		res, err := s.sessions.Stopper.StopSessionNoResume(wire.SessionRequest{ID: in.ID})
+		if err != nil || (res.Refused && res.Reason != wire.ReasonSessionNotLive) {
+			return res, err
+		}
+	}
+	return wire.SessionResult{}, nil
+}
+
+// createFromCopy creates the Initiative from the saved copy name and removes the
+// copy. On an error the copy stays and no part of the Initiative does.
+func createFromCopy(s *Designs, projectDir, name string) error {
+	c, err := promotecopy.Read(projectDir, name)
+	if err != nil {
+		return err
+	}
+	epicPath := filepath.Join(projectDir, c.Name)
+	if _, err := os.Stat(epicPath); !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("cannot create the Initiative over %s (stat: %v)", epicPath, err)
+	}
+	_, err = epicwrite.CreateInitiative(s.conversationsDir, projectDir, c.Name, c.Body, c.Findings)
+	if err == nil {
+		err = fsutil.CopyFiles(c.Images, filepath.Join(epicPath, "images"))
+	}
+	if err != nil {
+		return errors.Join(err, os.RemoveAll(epicPath))
+	}
+	if err := promotecopy.Remove(projectDir, c.Name); err != nil {
+		s.log.Warn("remove the copy of a finished promote", "copy", promotecopy.Dir(projectDir, c.Name), "err", err)
+	}
+	return nil
+}
+
+// epicImages lists every file of the epic's images/ folder. The map's Images:
+// list is not read: a prompt with its own headings can move it anywhere.
+func epicImages(epicPath string) ([]string, error) {
+	dir := filepath.Join(epicPath, "images")
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	var files []string
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			files = append(files, filepath.Join(dir, entry.Name()))
+		}
+	}
+	return files, nil
+}
+
+func loadEpic(projectDir, project, epic string) (tickets.Epic, bool, error) {
+	epics, err := tickets.LoadResolved(project, projectDir)
+	if err != nil {
+		return tickets.Epic{}, false, err
+	}
+	i := slices.IndexFunc(epics, func(e tickets.Epic) bool { return e.Name == epic })
+	if i < 0 {
+		return tickets.Epic{}, false, nil
+	}
+	return epics[i], true, nil
+}
+
+func chartedRefusal(addr string) wire.SessionResult {
+	return sessions.Refusal(wire.ReasonDesignNotUncharted, fmt.Sprintf("%s is charted", addr))
+}
+
+func copyUnwritableRefusal(err error) wire.SessionResult {
+	return sessions.Refusal(ops.ReasonPromoteCopyUnwritable, fmt.Sprintf("cannot save a copy of the inputs: %v", err))
 }

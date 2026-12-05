@@ -103,7 +103,28 @@ func newDesignsDeleteCmd(d Deps) *cobra.Command {
 // runDesignsPromote never starts the server: a dead socket is a refusal.
 func runDesignsPromote(ctx context.Context, cl *apiclient.Client, w io.Writer, jsonOut bool, req ops.DesignPromoteRequest) error {
 	res, err := cl.Sessions.PromoteDesign(ctxOrBackground(ctx), req)
-	return printSessionResult(w, jsonOut, res, err)
+	return printPromoteResult(w, jsonOut, req.Epic, res, err)
+}
+
+// printPromoteResult prints the answer of a promote of epic, which has no
+// session to name. A Design deleted without an Initiative is no refusal, yet
+// fails in both modes.
+func printPromoteResult(w io.Writer, jsonOut bool, epic string, res wire.SessionResult, err error) error {
+	deleted := err == nil && res.Reason == ops.ReasonPromoteDesignDeleted
+	if deleted && !jsonOut {
+		return fmt.Errorf("%s: %s", res.Reason, res.Message)
+	}
+	if perr := printSessionResult(w, jsonOut, res, err); perr != nil {
+		return perr
+	}
+	switch {
+	case deleted:
+		return cmdbase.JSONRefusalExit(true)
+	case !jsonOut && res.EpicCreated:
+		_, werr := fmt.Fprintf(w, "%s is now an Initiative\n", epic)
+		return werr
+	}
+	return nil
 }
 
 func newDesignsPromoteCmd(d Deps) *cobra.Command {

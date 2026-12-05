@@ -835,10 +835,16 @@ func (s *Designs) liveDesignSessionExcept(epicAddr, excludeID string) (*wire.Ses
 	var live *wire.SessionInfo
 	for i := range list {
 		in := &list[i]
-		if in.ID != excludeID && in.Design && in.Status.State != wire.SessionExited && oneoff.EpicAddress(in.Ticket) == epicAddr &&
+		if in.ID != excludeID && isLiveDesignSession(*in, epicAddr) &&
 			(live == nil || !in.RunStartedAt.Before(live.RunStartedAt)) {
 			live = in
 		}
 	}
 	return live, nil
+}
+
+// isLiveDesignSession reports whether in is a design session of the Design at
+// epicAddr that has not exited.
+func isLiveDesignSession(in wire.SessionInfo, epicAddr string) bool {
+	return in.Design && in.Status.State != wire.SessionExited && oneoff.EpicAddress(in.Ticket) == epicAddr
 }

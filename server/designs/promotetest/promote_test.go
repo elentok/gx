@@ -1,11 +1,13 @@
 package promotetest
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/servertest/rigs"
@@ -23,11 +25,16 @@ type promoteFixture struct {
 
 func startPromote(t *testing.T) promoteFixture {
 	t.Helper()
+	return startPromoteWith(t, "idea", nil)
+}
+
+func startPromoteWith(t *testing.T, idea string, images []string) promoteFixture {
+	t.Helper()
 	store := t.TempDir()
 	servertest.WriteTicket(t, store, "proj", "plain", "01", "first", "")
 	f := promoteFixture{DesignsFixture: rigs.StartDesignsIn(t, store), project: filepath.Join(store, "proj")}
 	f.mapDir = filepath.Join(f.project, "idea")
-	res, err := f.H.Client.Sessions.OpenDesign(f.Ctx, wire.DesignOpenRequest{Epic: "idea", NewDesign: true, Idea: "idea", Project: "proj"})
+	res, err := f.H.Client.Sessions.OpenDesign(f.Ctx, wire.DesignOpenRequest{Epic: "idea", NewDesign: true, Idea: idea, Project: "proj", ImagePaths: images})
 	if err != nil || res.Refused || res.Session == nil {
 		t.Fatalf("open = %+v, %v", res, err)
 	}
@@ -41,7 +48,7 @@ func (f promoteFixture) promote(t *testing.T, epic, findings string) (wire.Sessi
 	return f.H.Client.Sessions.PromoteDesign(f.Ctx, ops.DesignPromoteRequest{Epic: epic, Findings: findings})
 }
 
-// state is everything a refused or unbuilt promote must leave as it was.
+// state is everything a refused promote must leave as it was.
 func (f promoteFixture) state(t *testing.T) string {
 	t.Helper()
 	var b strings.Builder
@@ -63,7 +70,12 @@ func (f promoteFixture) assertUnchanged(t *testing.T, before string) {
 	if after := f.state(t); after != before {
 		t.Errorf("state changed:\n%s\nwant:\n%s", after, before)
 	}
-	copies, err := promotecopy.List(f.project)
+	assertNoCopy(t, f.project)
+}
+
+func assertNoCopy(t *testing.T, project string) {
+	t.Helper()
+	copies, err := promotecopy.List(project)
 	if err != nil || len(copies) != 0 {
 		t.Errorf("copies = %+v, %v, want none", copies, err)
 	}
@@ -161,21 +173,115 @@ func TestPromoteRefusals(t *testing.T) {
 	}
 }
 
-func TestPromoteThatPassesEveryCheckIsNotBuiltYet(t *testing.T) {
-	f := startPromote(t)
-	for name, commit := range map[string]bool{"committed.txt": true, "uncommitted.txt": false} {
-		if err := os.WriteFile(filepath.Join(f.worktree, name), []byte("x\n"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		if commit {
-			servertest.GitOut(t, f.worktree, "add", name)
-			servertest.GitOut(t, f.worktree, "commit", "-m", "design work")
-		}
+// dirtyWorktree leaves the design worktree with a commit and an uncommitted
+// file, both of which a promote discards.
+func (f promoteFixture) dirtyWorktree(t *testing.T) {
+	t.Helper()
+	writeFile(t, filepath.Join(f.worktree, "committed.txt"), "x\n")
+	servertest.GitOut(t, f.worktree, "add", "committed.txt")
+	servertest.GitOut(t, f.worktree, "commit", "-m", "design work")
+	writeFile(t, filepath.Join(f.worktree, "uncommitted.txt"), "x\n")
+}
+
+func writeFile(t *testing.T, path, text string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
 	}
-	before := f.state(t)
+}
+
+// initiative is the epic's ticket.md once it is an Initiative, else "".
+func (f promoteFixture) initiative() string {
+	data, err := os.ReadFile(filepath.Join(f.mapDir, "ticket.md"))
+	if err != nil || !strings.Contains(string(data), "kind: initiative\n") {
+		return ""
+	}
+	return string(data)
+}
+
+func TestPromoteMakesAnInitiative(t *testing.T) {
+	src := t.TempDir()
+	images := []string{filepath.Join(src, "one.png"), filepath.Join(src, "two.png")}
+	for _, image := range images {
+		writeFile(t, image, "bytes of "+filepath.Base(image))
+	}
+	// The Destination heading stays empty: text under it would read as charted.
+	f := startPromoteWith(t, "the idea\n\n## Destination\n\n## Goal\n\na goal", images)
+	writeFile(t, filepath.Join(f.mapDir, "images", "unlisted.png"), "bytes of unlisted.png")
+	f.dirtyWorktree(t)
+
 	res, err := f.promote(t, "proj:idea", "what we found")
-	if err == nil || !strings.Contains(err.Error(), "not built yet") {
-		t.Errorf("promote = %+v, %v, want the not-built-yet error", res, err)
+	if err != nil || res.Refused || !res.EpicCreated {
+		t.Fatalf("promote = %+v, %v, want a created epic", res, err)
 	}
-	f.assertUnchanged(t, before)
+
+	text := f.initiative()
+	for _, want := range []string{"the idea", "### Destination", "### Goal", "a goal", "what we found"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("Initiative lacks %q:\n%s", want, text)
+		}
+	}
+	if n := strings.Count(text, "\n## Initial prompt\n"); n != 1 {
+		t.Errorf("Initial prompt sections = %d, want 1:\n%s", n, text)
+	}
+	for _, unwanted := range []string{"design_", "\n## Destination", "\n## Goal"} {
+		if strings.Contains(text, unwanted) {
+			t.Errorf("Initiative holds %q:\n%s", unwanted, text)
+		}
+	}
+	for _, name := range []string{"one.png", "two.png", "unlisted.png"} {
+		got, err := os.ReadFile(filepath.Join(f.mapDir, "images", name))
+		if err != nil || string(got) != "bytes of "+name {
+			t.Errorf("image %s = %q, %v", name, got, err)
+		}
+	}
+	if got := servertest.GitOut(t, f.Repo, "branch", "--list", "idea-design"); got != "" {
+		t.Errorf("design branch stays: %q", got)
+	}
+	if _, err := os.Stat(f.worktree); !os.IsNotExist(err) {
+		t.Errorf("worktree stat = %v, want gone", err)
+	}
+	if meta := servertest.ReadMeta(t, f.H, f.session); meta["no_resume"] != true {
+		t.Errorf("session meta = %v, want a no-resume stop", meta)
+	}
+	if live := f.Live(t); len(live) != 0 {
+		t.Errorf("live sessions = %+v, want none", live)
+	}
+	assertNoCopy(t, f.project)
+}
+
+func TestPromoteThatCannotDeleteLeavesTheDesign(t *testing.T) {
+	f := startPromote(t)
+	// git worktree remove -f refuses a locked worktree.
+	servertest.GitOut(t, f.Repo, "worktree", "lock", f.worktree)
+
+	res, err := f.promote(t, "proj:idea", "what we found")
+	if err == nil || !strings.Contains(err.Error(), "locked") || res.Refused {
+		t.Errorf("promote = %+v, %v, want the removal error", res, err)
+	}
+	for _, path := range []string{filepath.Join(f.mapDir, "ticket.md"), f.worktree} {
+		if _, err := os.Stat(path); err != nil {
+			t.Errorf("Design lost: %v", err)
+		}
+	}
+	if got := servertest.GitOut(t, f.Repo, "branch", "--list", "idea-design"); got == "" {
+		t.Error("design branch is gone")
+	}
+	assertNoCopy(t, f.project)
+}
+
+func TestPromoteFinishesWhenTheCallerGoesAway(t *testing.T) {
+	f := startPromote(t)
+	ctx, cancel := context.WithCancel(f.Ctx)
+	defer cancel()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		// The caller goes away, so its answer says nothing.
+		_, _ = f.H.Client.Sessions.PromoteDesign(ctx, ops.DesignPromoteRequest{Epic: "proj:idea", Findings: "what we found"})
+	}()
+	servertest.WaitFor(t, 10*time.Second, "the design session to stop", func() bool { return len(f.Live(t)) == 0 })
+	cancel()
+	<-done
+	servertest.WaitFor(t, 10*time.Second, "the Initiative", func() bool { return f.initiative() != "" })
 }

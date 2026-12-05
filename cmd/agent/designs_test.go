@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,6 +18,7 @@ import (
 	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/server/wire/prompttext"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/agentfake"
@@ -242,8 +244,7 @@ func TestDesignsPromote_RefusalExitsNonZero(t *testing.T) {
 		t.Errorf("a server was started on %s: %v", sock, err)
 	}
 
-	// The findings reach the server: stdin's text passes the empty check, so an
-	// uncharted map gets as far as "not built yet".
+	// The findings reach the server: stdin's text ends up in the Initiative.
 	bare := filepath.Join(store, "proj", "bare")
 	if err := os.MkdirAll(bare, 0o755); err != nil {
 		t.Fatal(err)
@@ -251,8 +252,42 @@ func TestDesignsPromote_RefusalExitsNonZero(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(bare, "ticket.md"), []byte("---\nkind: map\n---\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := run(h.Client, "proj:bare", "--findings", "-"); err == nil || !strings.Contains(err.Error(), "not built yet") {
-		t.Errorf("--findings -: err = %v", err)
+	out, err := run(h.Client, "proj:bare", "--findings", "-")
+	if err != nil || !strings.Contains(out, "proj:bare") {
+		t.Errorf("--findings -: out = %q, err = %v", out, err)
+	}
+	if text, err := os.ReadFile(filepath.Join(bare, "ticket.md")); err != nil || !strings.Contains(string(text), "from stdin") {
+		t.Errorf("Initiative = %q, %v, want the stdin findings", text, err)
+	}
+}
+
+func TestPrintPromoteResult(t *testing.T) {
+	print := func(jsonOut bool, res wire.SessionResult) (string, error) {
+		var out bytes.Buffer
+		err := printPromoteResult(&out, jsonOut, "proj:idea", res, nil)
+		return out.String(), err
+	}
+	created := wire.SessionResult{EpicCreated: true}
+	deleted := wire.SessionResult{
+		Reason:  ops.ReasonPromoteDesignDeleted,
+		Message: "the Design was deleted, but the Initiative was not created: disk full. The saved copy of the inputs is at /store/proj/.promotes/idea",
+	}
+
+	if out, err := print(false, created); err != nil || out != "proj:idea is now an Initiative\n" {
+		t.Errorf("success: out = %q, err = %v", out, err)
+	}
+	if out, err := print(true, created); err != nil || !strings.Contains(out, `"epic_created": true`) {
+		t.Errorf("success --json: out = %q, err = %v", out, err)
+	}
+	out, err := print(false, deleted)
+	if err == nil || out != "" || !strings.Contains(err.Error(), "disk full") || !strings.Contains(err.Error(), "/store/proj/.promotes/idea") ||
+		!strings.Contains(err.Error(), "the Design was deleted") {
+		t.Errorf("deleted: out = %q, err = %v", out, err)
+	}
+	out, err = print(true, deleted)
+	var exit *cmdbase.ExitError
+	if !errors.As(err, &exit) || exit.Code != 1 || !strings.Contains(out, ops.ReasonPromoteDesignDeleted) || !strings.Contains(out, "/store/proj/.promotes/idea") {
+		t.Errorf("deleted --json: out = %q, err = %v", out, err)
 	}
 }
 
