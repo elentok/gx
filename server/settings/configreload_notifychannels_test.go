@@ -68,13 +68,14 @@ func TestConfigReload_UnmarkedFileReadsAsUpgrade(t *testing.T) {
 		t.Errorf("reload = %+v, want push kinds changed", res)
 	}
 	got := h.Server.Settings().Load().NotifyChannels
-	if !slices.Equal(got.Push.KindIDs(), []string{notifykind.SessionAlert, notifykind.DesignQuestion, notifykind.PausedTicket}) {
+	if !slices.Equal(got.Push.KindIDs(), []string{notifykind.SessionAlert, notifykind.DesignQuestion, notifykind.PausedTicket, notifykind.ClaudeLogin}) {
 		t.Errorf("push = %v", got.Push.KindIDs())
 	}
-	if !slices.Equal(got.Desktop.KindIDs(), []string{notifykind.SessionAlert, notifykind.DesignQuestion}) || len(got.WebToast.KindIDs()) != 0 {
+	if !slices.Equal(got.Desktop.KindIDs(), []string{notifykind.SessionAlert, notifykind.DesignQuestion, notifykind.ClaudeLogin}) ||
+		!slices.Equal(got.WebToast.KindIDs(), []string{notifykind.ClaudeLogin}) {
 		t.Errorf("desktop = %v, web-toast = %v", got.Desktop.KindIDs(), got.WebToast.KindIDs())
 	}
-	if len(got.Telegram.KindIDs()) != 15 || len(got.Slack.KindIDs()) != 15 {
+	if len(got.Telegram.KindIDs()) != 16 || len(got.Slack.KindIDs()) != 16 {
 		t.Errorf("telegram = %v, slack = %v", got.Telegram.KindIDs(), got.Slack.KindIDs())
 	}
 }
