@@ -9,6 +9,13 @@ at its size limit.
 */
 
 /**
+ * StartSessionRequest names the Initiative, as `project:slug`, whose session to
+ * start. POST /v1/initiatives/start-session, answered by a wire.SessionResult.
+ */
+export interface StartSessionRequest {
+  address: string;
+}
+/**
  * InitiativeList is the Initiatives page's read model: each project with at
  * least one Initiative. GET /v1/initiatives. It carries no Start action.
  */

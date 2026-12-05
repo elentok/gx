@@ -5,6 +5,7 @@ import (
 	"net/url"
 
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/initiative"
 	"github.com/elentok/gx/server/wire/ops"
 )
 
@@ -36,6 +37,14 @@ func (s *Sessions) FixAgent(ctx context.Context, req wire.FixAgentRequest) (wire
 func (s *Sessions) StartDesign(ctx context.Context, req wire.StartDesignRequest) (wire.SessionResult, error) {
 	var res wire.SessionResult
 	err := s.t.post(ctx, "/v1/backlog/start-design", req, &res)
+	return res, err
+}
+
+// StartInitiative starts an unshaped Initiative's session, or returns the
+// running one. A refusal is a result (Refused set), not an error.
+func (s *Sessions) StartInitiative(ctx context.Context, req initiative.StartSessionRequest) (wire.SessionResult, error) {
+	var res wire.SessionResult
+	err := s.t.post(ctx, "/v1/initiatives/start-session", req, &res)
 	return res, err
 }
 

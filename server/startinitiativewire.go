@@ -3,11 +3,24 @@ package server
 import (
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/ticketgit"
 )
 
 // initiativeHost is the Server as the Initiative session starter sees it.
 type initiativeHost struct{ sessionHost }
+
+func (h initiativeHost) Epics(project string) ([]tickets.Epic, error) {
+	// An Initiative written a moment ago is not in the last scan.
+	if err := h.idx.Refresh(); err != nil {
+		h.log.Warn("refresh index before starting an initiative session", "project", project, "err", err)
+	}
+	return h.projects.Epics(project)
+}
+
+func (h initiativeHost) SessionMetas() ([]sessions.Meta, error) {
+	return h.sessions.ListSessionMetas()
+}
 
 func (h initiativeHost) LaunchHarness(project string) string {
 	return h.projects.LaunchHarness(project)

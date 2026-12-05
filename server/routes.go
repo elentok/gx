@@ -39,6 +39,7 @@ import (
 	"github.com/elentok/gx/server/sessions/fixagent"
 	sessprompt "github.com/elentok/gx/server/sessions/prompt"
 	"github.com/elentok/gx/server/sessions/startdesign"
+	"github.com/elentok/gx/server/sessions/startinitiative"
 	"github.com/elentok/gx/server/sessions/webattach"
 	"github.com/elentok/gx/server/settings"
 	"github.com/elentok/gx/server/settingsapi"
@@ -99,6 +100,7 @@ var assembleRoutes = func(s *Server) []wire.Route {
 			sessions.Routes(func() *sessions.Manager { return s.sessions }, func() *sessions.Resumer { return s.resumer }, func() *queue.Queue { return s.queue })),
 		fixagent.Routes(func() *fixagent.FixAgent { return s.fixAgent }),
 		startdesign.Routes(func() *startdesign.StartDesign { return s.startDesign }),
+		startinitiative.Routes(func() *startinitiative.Starter { return s.initiativeStarter }),
 		ticketwrite.Routes(func() *ticketwrite.Writer { return s.writer }),
 		ticketops.Routes(func() *ticketops.Ops { return s.ops }),
 		srvrecovery.Routes(func() *srvrecovery.Recovery { return s.recovery }),

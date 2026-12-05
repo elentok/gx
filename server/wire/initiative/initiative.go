@@ -3,6 +3,12 @@
 // at its size limit.
 package initiative
 
+// StartSessionRequest names the Initiative, as `project:slug`, whose session to
+// start. POST /v1/initiatives/start-session, answered by a wire.SessionResult.
+type StartSessionRequest struct {
+	Address string `json:"address"`
+}
+
 // InitiativeList is the Initiatives page's read model: each project with at
 // least one Initiative. GET /v1/initiatives. It carries no Start action.
 type InitiativeList struct {

@@ -2,6 +2,7 @@ package initiative
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/elentok/gx/tickets"
@@ -85,6 +86,11 @@ type View struct {
 	Orphans []string
 	// Body is the parsed epic body, so callers need not parse it again.
 	Body Body
+}
+
+// Unshaped reports that no Milestone has a Design; a broken link counts as one.
+func (v View) Unshaped() bool {
+	return !slices.ContainsFunc(v.Milestones, func(m MilestoneView) bool { return m.Design != "" })
 }
 
 // Read derives the View of an Initiative epic. live and archived are the

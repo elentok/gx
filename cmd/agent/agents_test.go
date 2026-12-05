@@ -394,6 +394,38 @@ func TestClaudeStartRefusal_AgentsCreateAndFixPrintTheTitle(t *testing.T) {
 	}
 }
 
+func TestAgentsStartInitiative(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	rigs.SeedInitiatives(t, store)
+	f := rigs.StartDesignsIn(t, store)
+	run := func(args ...string) (string, error) {
+		var out bytes.Buffer
+		err := execute(t, append([]string{"agents", "start-initiative"}, args...), draftsCmdDeps(f, "", &out))
+		return out.String(), err
+	}
+
+	out, err := run("proj:finisher")
+	if live := f.Live(t); err != nil || len(live) != 1 || out != live[0].ID+"\n" {
+		t.Errorf("text mode: out = %q, err = %v, live = %+v", out, err, live)
+	}
+	if _, err := run("proj:alpha"); err == nil || !strings.Contains(err.Error(), wire.ReasonSessionBadRequest) {
+		t.Errorf("text refusal: err = %v", err)
+	}
+	if out, err := run("proj:alpha", "--json"); err == nil || !strings.Contains(out, wire.ReasonSessionBadRequest) {
+		t.Errorf("--json refusal: out = %q, err = %v", out, err)
+	}
+
+	dead := apiclient.New(filepath.Join(cmdtest.ShortTempDir(t), "dead.sock"))
+	cmd := newAgentsStartInitiativeCmd(Deps{Env: cmdbase.Env{Env: cmdtest.EnvFor(t), NewClient: func() (*apiclient.Client, error) { return dead, nil }}})
+	cmd.SetArgs([]string{"proj:finisher"})
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SilenceUsage, cmd.SilenceErrors = true, true
+	if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), wire.ReasonServerNotRunning) {
+		t.Errorf("no server: err = %v", err)
+	}
+}
+
 func TestAgentsCreateCmd_HarnessIsEmptyUnlessGiven(t *testing.T) {
 	sock := filepath.Join(cmdtest.ShortTempDir(t), "a.sock")
 	ln, err := net.Listen("unix", sock)

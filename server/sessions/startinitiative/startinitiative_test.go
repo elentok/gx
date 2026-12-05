@@ -4,8 +4,10 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/sessions/startinitiative"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/tickets"
 )
 
 type fakeHost struct {
@@ -13,6 +15,9 @@ type fakeHost struct {
 	err     error
 	created []wire.CreateSessionRequest
 }
+
+func (h *fakeHost) Epics(string) ([]tickets.Epic, error)   { return nil, nil }
+func (h *fakeHost) SessionMetas() ([]sessions.Meta, error) { return nil, nil }
 
 func (h *fakeHost) LaunchHarness(string) string { return h.harness }
 func (h *fakeHost) TrunkCheckout(string) string { return "/trunk" }
