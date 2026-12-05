@@ -146,9 +146,9 @@ func (c *Commands) ask(in []byte) ([]ticketspec.CommandProblem, error) {
 	return a.Problems, nil
 }
 
-// judgedBy is the report's line on which tree judged the commands, or "" when
+// JudgedBy is the report's line on which tree judged the commands, or "" when
 // there is nothing to say: no gx checkout, or no quoted command.
-func (c *Commands) judgedBy() string {
+func (c *Commands) JudgedBy() string {
 	switch {
 	case c.build == nil || !c.build.InCheckout:
 		return ""

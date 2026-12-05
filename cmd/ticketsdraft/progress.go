@@ -1,9 +1,11 @@
 package ticketsdraft
 
 import (
+	"fmt"
 	"io"
 	"time"
 
+	"github.com/elentok/gx/cmd/claimlint"
 	"github.com/elentok/gx/tickets/ticketspec"
 )
 
@@ -20,6 +22,8 @@ func (d Deps) recordDraft(o draftOptions, plan []ticketspec.DraftTicket, w io.Wr
 		next.StartedAt, next.Refusals = time.Now().UTC(), new(int)
 	}
 	var checker *ticketspec.BodyChecker
+	// One for the whole re-check, so it builds the checkout once.
+	var commands *claimlint.Commands
 	for _, t := range plan {
 		row := ticketspec.TicketProgress{Slug: t.Slug, State: ticketspec.ProgressWaiting}
 		if r := old.Ticket(t.Slug); r != nil {
@@ -29,7 +33,9 @@ func (d Deps) recordDraft(o draftOptions, plan []ticketspec.DraftTicket, w io.Wr
 		row.Plan(t.Writer)
 		if row.State != ticketspec.ProgressWaiting {
 			if checker == nil {
-				c, err := d.bodyChecker(o.Cwd, o.EpicArg, o.ManifestPath)
+				commands = d.commandChecker(o.Cwd)
+				defer commands.Close()
+				c, err := d.bodyChecker(o.Cwd, o.EpicArg, o.ManifestPath, commands)
 				if err != nil {
 					return false, err
 				}
@@ -44,6 +50,9 @@ func (d Deps) recordDraft(o draftOptions, plan []ticketspec.DraftTicket, w io.Wr
 			printRefused(w, row)
 		}
 		next.Tickets = append(next.Tickets, row)
+	}
+	if commands != nil && commands.JudgedBy() != "" {
+		fmt.Fprintln(w, commands.JudgedBy())
 	}
 	return refused, ticketspec.WriteProgress(o.ManifestPath, next)
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/elentok/gx/cmd/claimlint"
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/cmd/ticketref"
+	"github.com/elentok/gx/selfbuild"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/ticketspec"
 )
@@ -26,6 +27,14 @@ type Deps struct {
 	// CommandTree is the whole gx command tree, which quoted commands are checked
 	// against.
 	CommandTree func() *cobra.Command
+	// Delegation has a gx checkout's own build judge those commands instead; nil
+	// always uses CommandTree.
+	Delegation *selfbuild.Delegation
+}
+
+// commandChecker is the judge of one run started in cwd. The caller closes it.
+func (d Deps) commandChecker(cwd string) *claimlint.Commands {
+	return claimlint.NewCommands(d.CommandTree(), d.Env, d.Delegation, cwd)
 }
 
 // New returns `gx tickets draft`.

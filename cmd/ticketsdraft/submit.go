@@ -61,7 +61,9 @@ func (d Deps) runSubmit(cwd, epicArg, manifest, slug string, w io.Writer) error 
 	if row == nil {
 		return fmt.Errorf("%q is not a drafted ticket of %s; run `gx tickets draft` first", slug, manifest)
 	}
-	checker, err := d.bodyChecker(cwd, epicArg, manifest)
+	commands := d.commandChecker(cwd)
+	defer commands.Close()
+	checker, err := d.bodyChecker(cwd, epicArg, manifest, commands)
 	if err != nil {
 		return err
 	}
@@ -82,6 +84,9 @@ func (d Deps) runSubmit(cwd, epicArg, manifest, slug string, w io.Writer) error 
 	if skip := checker.Env.SizeSkip; skip != "" {
 		fmt.Fprintf(w, "skipped: %s\n", skip)
 	}
+	if judgedBy := commands.JudgedBy(); judgedBy != "" {
+		fmt.Fprintln(w, judgedBy)
+	}
 	if row.State == ticketspec.ProgressWritten {
 		fmt.Fprintf(w, "%s: written\n", slug)
 		return nil
@@ -91,7 +96,7 @@ func (d Deps) runSubmit(cwd, epicArg, manifest, slug string, w io.Writer) error 
 }
 
 // bodyChecker reads the manifest's bodies and what they are checked against.
-func (d Deps) bodyChecker(cwd, epicArg, manifest string) (ticketspec.BodyChecker, error) {
+func (d Deps) bodyChecker(cwd, epicArg, manifest string, commands *claimlint.Commands) (ticketspec.BodyChecker, error) {
 	var none ticketspec.BodyChecker
 	projectDir, _, name, err := tickets.ResolveEpicTarget(d.Dirs(), cwd, epicArg)
 	if err != nil {
@@ -114,7 +119,7 @@ func (d Deps) bodyChecker(cwd, epicArg, manifest string) (ticketspec.BodyChecker
 	}
 	checker := ticketspec.BodyChecker{
 		Entries:    entries,
-		Env:        ticketspec.NewLintEnv(co.Root, claimlint.CommandChecker(d.CommandTree())),
+		Env:        ticketspec.NewLintEnv(co.Root, commands.Check),
 		ProjectDir: filepath.Clean(projectDir),
 		MapName:    mapName,
 		Canon: func(addr string) string {

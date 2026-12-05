@@ -66,7 +66,7 @@ func LintEpic(commands *Commands, co Checkout, epicPath, manifestPath string, ex
 
 	env := ticketspec.NewLintEnv(co.Root, commands.Check)
 	report := ticketspec.LintClaims(entries, existing, env)
-	PrintReport(w, co.Commit, commands.judgedBy(), report)
+	PrintReport(w, co.Commit, commands.JudgedBy(), report)
 	return report, nil
 }
 

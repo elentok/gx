@@ -37,6 +37,7 @@ func newTicketsCmd(d Deps) *cobra.Command {
 		ticketsdraft.New(ticketsdraft.Deps{
 			Env:         d.Env,
 			CommandTree: func() *cobra.Command { return newRootCmd(d) },
+			Delegation:  d.delegation,
 		}),
 	}
 	flow := ticketsflow.Commands(ticketsflow.Deps{

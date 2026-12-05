@@ -11,6 +11,7 @@ import (
 	"github.com/elentok/gx/cmd/cmdtest"
 	"github.com/elentok/gx/selfbuild"
 	"github.com/elentok/gx/testutil"
+	"github.com/elentok/gx/tickets/ticketspec"
 )
 
 // checkoutClaims is a gx checkout with one ticket that quotes claims.
@@ -132,6 +133,26 @@ func TestTicketsPublishAndAddBody_CheckoutCommandTree(t *testing.T) {
 			"tickets", "add", "mine:epic", "--slug", "fix", "--body", body)
 		if err != nil || code != 0 || strings.Contains(errOut, "miss:") {
 			t.Errorf("code %d, err %v, stderr %q, output:\n%s", code, err, errOut, out)
+		}
+	})
+
+	t.Run("draft submit", func(t *testing.T) {
+		repo, _ := checkoutClaims(t, "none")
+		dir := t.TempDir()
+		testutil.WriteFile(t, dir, "a.md", body+"\n## Acceptance criteria\n\n- [ ] it works\n")
+		manifest := filepath.Join(dir, "manifest.yaml")
+		testutil.WriteFile(t, dir, "manifest.yaml",
+			"- slug: a\n  type: implement\n  expected_context_window: 40000\n  body: a.md\n")
+		progress := ticketspec.Progress{Tickets: []ticketspec.TicketProgress{{Slug: "a", State: ticketspec.ProgressWaiting}}}
+		if err := ticketspec.WriteProgress(manifest, progress); err != nil {
+			t.Fatal(err)
+		}
+		var built []string
+		out, errOut, code, err := runDelegated(t, cmdtest.ClaimDelegation("", &built), repo,
+			"tickets", "draft", "submit", "mine:e", "a", "--manifest", manifest)
+		const want = "lint-claims: quoted gx commands judged by the checkout's build\na: written\n"
+		if err != nil || code != 0 || out != want || len(built) != 1 {
+			t.Errorf("code %d, err %v, built %d, stderr %q, output:\n%s", code, err, len(built), errOut, out)
 		}
 	})
 }
