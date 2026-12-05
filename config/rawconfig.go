@@ -13,16 +13,19 @@ type rawConfig struct {
 	NameAliases           map[string]string `json:"name-aliases"`
 	Log                   *LogConfig        `json:"log"`
 	ExecutionQueue        *struct {
-		MaxAgentsPerEpic   *int    `json:"max-agents-per-epic"`
-		MaxAgents          *int    `json:"max-agents"`
-		MaxOneOffAgents    *int    `json:"max-one-off-agents"`
-		MaxJudges          *int    `json:"max-judges"`
-		RetryStormLaunches *int    `json:"retry-storm-launches"`
-		SpinCycles         *int    `json:"spin-cycles"`
-		SpinWindow         *string `json:"spin-window"`
-		WaitingSlotGrace   *string `json:"waiting-slot-grace"`
-		MaxReleasedAgents  *int    `json:"max-released-agents"`
-		StalledNudgeDelay  *string `json:"stalled-nudge-delay"`
+		MaxAgentsPerEpic      *int    `json:"max-agents-per-epic"`
+		MaxAgents             *int    `json:"max-agents"`
+		MaxOneOffAgents       *int    `json:"max-one-off-agents"`
+		MaxJudges             *int    `json:"max-judges"`
+		JudgeStartsPerHour    *int    `json:"judge-starts-per-hour"`
+		JudgeFiveHourStopMark *int    `json:"judge-five-hour-stop-mark"`
+		JudgeWeeklyStopMark   *int    `json:"judge-weekly-stop-mark"`
+		RetryStormLaunches    *int    `json:"retry-storm-launches"`
+		SpinCycles            *int    `json:"spin-cycles"`
+		SpinWindow            *string `json:"spin-window"`
+		WaitingSlotGrace      *string `json:"waiting-slot-grace"`
+		MaxReleasedAgents     *int    `json:"max-released-agents"`
+		StalledNudgeDelay     *string `json:"stalled-nudge-delay"`
 	} `json:"execution-queue"`
 	FixBatch *struct {
 		MaxFollowUps  *int `json:"max-follow-ups"`

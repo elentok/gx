@@ -20,6 +20,7 @@ import (
 	"github.com/elentok/gx/ralphloop/notify"
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/settings"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil"
 )
@@ -91,6 +92,26 @@ func TestConfigReload_AppliesMaxJudgesChange(t *testing.T) {
 	}
 	if got := h.Server.Settings().Load().MaxJudges; got != 7 {
 		t.Errorf("live MaxJudges = %d, want 7", got)
+	}
+}
+
+func TestConfigReload_AppliesJudgePaceChange(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	path := filepath.Join(t.TempDir(), "config.json")
+	h := servertest.StartWithStore(t, store, servertest.WithConfigFile(path))
+	servertest.WriteConfig(t, path, store, map[string]any{"execution-queue": map[string]any{
+		"judge-starts-per-hour": 9, "judge-five-hour-stop-mark": 40, "judge-weekly-stop-mark": 50,
+	}})
+	res := reload(t, h)
+	for _, key := range []string{"judge-starts-per-hour", "judge-five-hour-stop-mark", "judge-weekly-stop-mark"} {
+		if res.Refused || !slices.Contains(res.Changed, "execution-queue."+key) {
+			t.Fatalf("reload = %+v, want %s changed", res, key)
+		}
+	}
+	want := settings.JudgePace{StartsPerHour: 9, FiveHourStopMark: 40, WeeklyStopMark: 50}
+	if got := h.Server.Settings().Load().JudgePace(); got != want {
+		t.Errorf("live JudgePace = %+v, want %+v", got, want)
 	}
 }
 

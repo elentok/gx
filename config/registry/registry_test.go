@@ -272,7 +272,9 @@ func TestPlacementPinsTable(t *testing.T) {
 		}
 	}
 	pin("Ralph loop/Execution queue/Agent limits", "execution-queue.max-agents", "project.max-agents",
-		"execution-queue.max-agents-per-epic", "execution-queue.max-one-off-agents", "execution-queue.max-judges")
+		"execution-queue.max-agents-per-epic", "execution-queue.max-one-off-agents", "execution-queue.max-judges",
+		"execution-queue.judge-starts-per-hour", "execution-queue.judge-five-hour-stop-mark",
+		"execution-queue.judge-weekly-stop-mark")
 	pin("Ralph loop/Execution queue/Fix batches", "fix-batch.max-follow-ups", "fix-batch.max-work-tokens")
 	pin("Ralph loop/Execution queue/Waiting and stalled agents", "execution-queue.waiting-slot-grace",
 		"execution-queue.max-released-agents", "execution-queue.stalled-nudge-delay")

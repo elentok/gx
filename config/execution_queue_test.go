@@ -58,6 +58,41 @@ func TestLoadExecutionQueueConfigClampsLimitsToOne(t *testing.T) {
 	}
 }
 
+func TestLoadExecutionQueueJudgePaceKeys(t *testing.T) {
+	for name, tc := range map[string]struct {
+		json                     string
+		starts, fiveHour, weekly int
+	}{
+		"defaults": {`{}`, 6, 70, 80},
+		"in range": {`{"execution-queue":{"judge-starts-per-hour":120,"judge-five-hour-stop-mark":1,"judge-weekly-stop-mark":98}}`, 120, 1, 98},
+		"zero":     {`{"execution-queue":{"judge-starts-per-hour":0,"judge-five-hour-stop-mark":0,"judge-weekly-stop-mark":0}}`, 1, 1, 1},
+		"too high": {`{"execution-queue":{"judge-five-hour-stop-mark":99,"judge-weekly-stop-mark":99}}`, 6, 98, 98},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tmp := t.TempDir()
+			prev := userConfigDirFn
+			userConfigDirFn = func() (string, error) { return tmp, nil }
+			t.Cleanup(func() { userConfigDirFn = prev })
+			dir := filepath.Join(tmp, "gx")
+			if err := os.MkdirAll(dir, 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(tc.json), 0644); err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := Load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			q := cfg.ExecutionQueue
+			if q.JudgeStartsPerHour != tc.starts || q.JudgeFiveHourStopMark != tc.fiveHour || q.JudgeWeeklyStopMark != tc.weekly {
+				t.Errorf("pace = %d, %d, %d, want %d, %d, %d", q.JudgeStartsPerHour, q.JudgeFiveHourStopMark,
+					q.JudgeWeeklyStopMark, tc.starts, tc.fiveHour, tc.weekly)
+			}
+		})
+	}
+}
+
 func TestLoadExecutionQueueSpinKeys(t *testing.T) {
 	for name, tc := range map[string]struct {
 		json       string

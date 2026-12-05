@@ -105,6 +105,30 @@ func TestWriteRefusalNamesKeyAndWritesNothing(t *testing.T) {
 	}
 }
 
+func TestWriteJudgePaceOutOfRangeRefused(t *testing.T) {
+	f := startAPI(t, nil)
+	before := f.read(t, f.config)
+	for _, c := range []struct{ key, value string }{
+		{"execution-queue.judge-starts-per-hour", "0"},
+		{"execution-queue.judge-starts-per-hour", "1.5"},
+		{"execution-queue.judge-five-hour-stop-mark", "0"},
+		{"execution-queue.judge-five-hour-stop-mark", "99"},
+		{"execution-queue.judge-five-hour-stop-mark", "50.5"},
+		{"execution-queue.judge-weekly-stop-mark", "0"},
+		{"execution-queue.judge-weekly-stop-mark", "99"},
+		{"execution-queue.judge-weekly-stop-mark", "50.5"},
+	} {
+		res := f.set(t, "", val(c.key, c.value))
+		// An unknown key is refused too, so the reason must be about the value.
+		if !res.Refused || len(res.Keys) != 1 || res.Keys[0] != c.key || strings.Contains(res.Reason, "Unknown") {
+			t.Errorf("%s = %s: %+v", c.key, c.value, res)
+		}
+	}
+	if got := f.read(t, f.config); got != before {
+		t.Fatalf("file changed:\n%s\nwas:\n%s", got, before)
+	}
+}
+
 func TestWriteMentalHealthEqualTimesRefused(t *testing.T) {
 	f := startAPI(t, nil)
 	before := f.read(t, f.config)

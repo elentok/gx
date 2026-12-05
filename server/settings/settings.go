@@ -76,6 +76,10 @@ type Settings struct {
 	// MaxJudges caps live Judge agents across every project (config
 	// execution-queue.max-judges).
 	MaxJudges int
+	// The Judge pace config keys; read them through JudgePace.
+	JudgeStartsPerHour    int
+	JudgeFiveHourStopMark int
+	JudgeWeeklyStopMark   int
 	// WaitingSlotGrace and MaxReleasedAgents are config
 	// execution-queue.waiting-slot-grace and .max-released-agents; zero grace
 	// means the config default.
@@ -191,24 +195,27 @@ type Settings struct {
 // Startup and reload both use it, so the two never disagree.
 func FromConfig(cfg config.Config) Settings {
 	return Settings{
-		TabEnv:              cfg.Server.TabEnv,
-		Evolve:              cfg.Evolve,
-		LogRetention:        cfg.Server.LogRetention,
-		BudgetSoftLimit:     cfg.Budget.SoftLimit,
-		BudgetHardLimit:     cfg.Budget.HardLimit,
-		LongTicketTurns:     cfg.Budget.LongTicketTurns,
-		Recovery:            recovery.Default().WithConfig(cfg.Recovery.Enabled, cfg.Recovery.Disabled),
-		RecoverySettings:    cfg.Recovery,
-		StoreCommitDebounce: time.Duration(cfg.TicketStore.CommitDebounce) * time.Second,
-		StorePushRemote:     cfg.TicketStore.PushRemote,
-		MaxAgents:           cfg.ExecutionQueue.MaxAgents,
-		MaxAgentsPerRoot:    cfg.ExecutionQueue.MaxConcurrentTicketsPerEpic,
-		MaxOneOffAgents:     cfg.ExecutionQueue.MaxOneOffAgents,
-		MaxJudges:           cfg.ExecutionQueue.MaxJudges,
-		WaitingSlotGrace:    cfg.ExecutionQueue.WaitingSlotGrace,
-		MaxReleasedAgents:   cfg.ExecutionQueue.MaxReleasedAgents,
-		FixBatch:            cfg.FixBatch,
-		StalledNudgeDelay:   cfg.ExecutionQueue.StalledNudgeDelay,
+		TabEnv:                cfg.Server.TabEnv,
+		Evolve:                cfg.Evolve,
+		LogRetention:          cfg.Server.LogRetention,
+		BudgetSoftLimit:       cfg.Budget.SoftLimit,
+		BudgetHardLimit:       cfg.Budget.HardLimit,
+		LongTicketTurns:       cfg.Budget.LongTicketTurns,
+		Recovery:              recovery.Default().WithConfig(cfg.Recovery.Enabled, cfg.Recovery.Disabled),
+		RecoverySettings:      cfg.Recovery,
+		StoreCommitDebounce:   time.Duration(cfg.TicketStore.CommitDebounce) * time.Second,
+		StorePushRemote:       cfg.TicketStore.PushRemote,
+		MaxAgents:             cfg.ExecutionQueue.MaxAgents,
+		MaxAgentsPerRoot:      cfg.ExecutionQueue.MaxConcurrentTicketsPerEpic,
+		MaxOneOffAgents:       cfg.ExecutionQueue.MaxOneOffAgents,
+		MaxJudges:             cfg.ExecutionQueue.MaxJudges,
+		JudgeStartsPerHour:    cfg.ExecutionQueue.JudgeStartsPerHour,
+		JudgeFiveHourStopMark: cfg.ExecutionQueue.JudgeFiveHourStopMark,
+		JudgeWeeklyStopMark:   cfg.ExecutionQueue.JudgeWeeklyStopMark,
+		WaitingSlotGrace:      cfg.ExecutionQueue.WaitingSlotGrace,
+		MaxReleasedAgents:     cfg.ExecutionQueue.MaxReleasedAgents,
+		FixBatch:              cfg.FixBatch,
+		StalledNudgeDelay:     cfg.ExecutionQueue.StalledNudgeDelay,
 		Chat: notify.ServerChatConfig{
 			TelegramBotToken: cfg.Notifications.Telegram.BotToken,
 			TelegramChatID:   cfg.Notifications.Telegram.ChatID,

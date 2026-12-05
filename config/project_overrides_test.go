@@ -260,6 +260,15 @@ func TestReadProjectFile_RefusesTheJudgeLimit(t *testing.T) {
 	}
 }
 
+func TestReadProjectFile_RefusesTheJudgePaceKeys(t *testing.T) {
+	for _, key := range []string{"judge-starts-per-hour", "judge-five-hour-stop-mark", "judge-weekly-stop-mark"} {
+		_, err := ReadProjectFile(writeProjectJSON(t, `{"execution-queue": {"`+key+`": 3}}`))
+		if err == nil || !strings.Contains(err.Error(), "execution-queue."+key) {
+			t.Errorf("err = %v, want %s refused", err, key)
+		}
+	}
+}
+
 func TestWithProject_TierOverlayMergesPerField(t *testing.T) {
 	global := Config{Agents: DefaultAgentsConfig()}
 	pf, err := ReadProjectFile(writeProjectJSON(t, `{"agents": {"claude": {"strongest": {"effort": "max"}}}}`))

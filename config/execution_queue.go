@@ -1,6 +1,10 @@
 package config
 
-import "time"
+import (
+	"time"
+
+	"github.com/elentok/gx/config/registry"
+)
 
 const (
 	defaultExecutionQueueConcurrency = 2
@@ -13,6 +17,9 @@ const (
 	defaultMaxReleasedAgents         = 5
 	defaultStalledNudgeDelay         = 2 * time.Minute
 	defaultMaxJudges                 = 2
+	defaultJudgeStartsPerHour        = 6
+	defaultJudgeFiveHourStopMark     = 70
+	defaultJudgeWeeklyStopMark       = 80
 	defaultFixBatchFollowUps         = 4
 	defaultFixBatchWorkTokens        = 77000
 )
@@ -28,6 +35,11 @@ type ExecutionQueueConfig struct {
 	MaxOneOffAgents int `json:"max-one-off-agents"`
 	// MaxJudges caps live Judge agents across every project.
 	MaxJudges int `json:"max-judges"`
+	// The Judge pace values hold new Judges across every project: starts in
+	// any 60 minutes, and the usage percent of each window at which they stop.
+	JudgeStartsPerHour    int `json:"judge-starts-per-hour"`
+	JudgeFiveHourStopMark int `json:"judge-five-hour-stop-mark"`
+	JudgeWeeklyStopMark   int `json:"judge-weekly-stop-mark"`
 	// RetryStormLaunches is how many consecutive failed launches pause a ticket
 	// as retry-exhausted.
 	RetryStormLaunches int `json:"retry-storm-launches"`
@@ -58,6 +70,9 @@ func DefaultExecutionQueueConfig() ExecutionQueueConfig {
 		MaxAgents:                   defaultMaxAgents,
 		MaxOneOffAgents:             defaultMaxOneOffAgents,
 		MaxJudges:                   defaultMaxJudges,
+		JudgeStartsPerHour:          defaultJudgeStartsPerHour,
+		JudgeFiveHourStopMark:       defaultJudgeFiveHourStopMark,
+		JudgeWeeklyStopMark:         defaultJudgeWeeklyStopMark,
 		RetryStormLaunches:          defaultRetryStormLaunches,
 		SpinCycles:                  defaultSpinCycles,
 		SpinWindow:                  defaultSpinWindow,
@@ -69,6 +84,10 @@ func DefaultExecutionQueueConfig() ExecutionQueueConfig {
 
 func clampExecutionQueueLimit(value int) int {
 	return max(value, 1)
+}
+
+func clampJudgeStopMark(value int) int {
+	return min(max(value, registry.MinJudgeStopMark), registry.MaxJudgeStopMark)
 }
 
 // FixBatchConfig sizes one Fix batch of a ready epic.

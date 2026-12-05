@@ -318,6 +318,26 @@
     "execution-queue": {
       "additionalProperties": false,
       "properties": {
+        "judge-five-hour-stop-mark": {
+          "default": 70,
+          "description": "When the usage window is at or above this mark, no new Judge starts.",
+          "maximum": 98,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "judge-starts-per-hour": {
+          "default": 6,
+          "description": "The most Judges that start in any 60 minutes across all projects.",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "judge-weekly-stop-mark": {
+          "default": 80,
+          "description": "When the usage window is at or above this mark, no new Judge starts.",
+          "maximum": 98,
+          "minimum": 1,
+          "type": "integer"
+        },
         "max-agents": {
           "default": 4,
           "description": "The most agents that run at the same time across all projects.",

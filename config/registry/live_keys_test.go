@@ -14,6 +14,7 @@ execution-queue.max-agents execution-queue.max-agents-per-epic
 execution-queue.max-one-off-agents execution-queue.waiting-slot-grace
 execution-queue.max-released-agents execution-queue.stalled-nudge-delay
 execution-queue.max-judges fix-batch.max-follow-ups fix-batch.max-work-tokens
+execution-queue.judge-starts-per-hour execution-queue.judge-five-hour-stop-mark execution-queue.judge-weekly-stop-mark
 budget.soft-limit budget.hard-limit budget.long-ticket-turns
 subscription.suppress-extra-usage-warning
 notifications.telegram.bot-token notifications.telegram.chat-id notifications.slack.webhook-url

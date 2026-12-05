@@ -8,7 +8,15 @@ const (
 	MinMentalHealthBreakMinutes = 1
 )
 
+// Accepted range of a Judge stop mark, shared with config's parser.
+const (
+	MinJudgeStopMark = 1
+	MaxJudgeStopMark = 98
+)
+
 func minOf(v float64) *float64 { return &v }
+
+func maxOf(v float64) *float64 { return &v }
 
 // coreEntries lists the Ralph loop, Notifications, Web UI and System keys.
 // Types and minimums mirror what config.parseWith accepts.
@@ -44,6 +52,12 @@ func coreEntries() []Entry {
 	e.ProjectOverridable = true
 	add(limits, e)
 	add(limits, queueInt("max-judges", "The most Judge agents that run at the same time across all projects."))
+	add(limits, queueInt("judge-starts-per-hour", "The most Judges that start in any 60 minutes across all projects."))
+	for _, key := range []string{"judge-five-hour-stop-mark", "judge-weekly-stop-mark"} {
+		mark := queueInt(key, "When the usage window is at or above this mark, no new Judge starts.")
+		mark.Min, mark.Max = minOf(MinJudgeStopMark), maxOf(MaxJudgeStopMark)
+		add(limits, mark)
+	}
 	batches := ralph(SectionExecutionQueue, "Fix batches")
 	batchInt := func(key, desc string) Entry {
 		return Entry{Key: Key("fix-batch", key), Type: TypeNumber, Min: minOf(1), Integer: true, ProjectOverridable: true, Description: desc}
