@@ -16,6 +16,9 @@ const (
 	// HookPromoteHoldRemoved makes a promote wait between removing the Design
 	// and creating the Initiative.
 	HookPromoteHoldRemoved = "promote-hold-removed"
+	// HookPromoteHoldStart makes a promote wait between creating the Initiative
+	// and starting its session.
+	HookPromoteHoldStart = "promote-hold-start"
 )
 
 // HookHold waits while the hook is armed.

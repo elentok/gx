@@ -1,8 +1,9 @@
 import { Text } from "@chakra-ui/react"
-import { useEffect } from "react"
+import { useEffect, useRef } from "react"
 import { useLocation, useNavigate } from "react-router"
 import { useConnectionContext, useConnectionState } from "../connection"
-import { useEpicDetail, type FetchEpicDetail } from "../epic/detail"
+import { useEpicDetail, type EpicDetail, type FetchEpicDetail } from "../epic/detail"
+import type { DetailState } from "../ticket/detail"
 import { useDetailReady } from "../useReady"
 import { BackLinkLine } from "../initiatives/BackLinkLine"
 import { EpicRing } from "../epic/EpicRing"
@@ -29,7 +30,7 @@ import { SectionOnHold, type EpicListRow } from "../generated/server"
 import type { CodexRefusal } from "../shell/modelPickerOpen"
 import { slugOf } from "../slug"
 import { useWide } from "../useWide"
-import { designHref, routePath } from "../hrefs"
+import { agentPath, designHref, initiativeHref, routePath } from "../hrefs"
 import { DesignPageMenu } from "./DesignPageMenu"
 import { useRefetchOnLive, useRefetchOnTick, useRefetchOnWriting } from "./useRefetchOnLive"
 import { designSession, liveSessions } from "./view"
@@ -63,6 +64,26 @@ function useForgetFailedStart(stale: boolean) {
   }, [stale, location, navigate])
 }
 
+// A promoted Design's address names its Initiative. A page that was open while the promote ran goes
+// to the new session; a later visit goes to the Initiative. Only network answers count.
+function usePromoteMove(
+  address: string,
+  { detail, notFound, source }: Pick<DetailState<EpicDetail>, "detail" | "notFound" | "source">,
+) {
+  const navigate = useNavigate()
+  // The address this page saw as something other than an ended promote.
+  const openFor = useRef("")
+  useEffect(() => {
+    if (source !== "network" || (!detail && !notFound)) return
+    if (!detail?.names_initiative) {
+      openFor.current = address
+      return
+    }
+    const session = openFor.current === address ? detail.promote_session : undefined
+    navigate(session ? agentPath(session) : routePath(initiativeHref(address)), { replace: true })
+  }, [address, detail, notFound, source, navigate])
+}
+
 // One Design in the shared stepped frame. Progress reads the Design's epic detail.
 function DesignBody({
   address,
@@ -80,9 +101,13 @@ function DesignBody({
   startRefused?: CodexRefusal
 }) {
   const conn = useConnectionContext()
-  const { detail, source, refetch } = useEpicDetail(address, conn, deps.fetchDetail)
+  const answer = useEpicDetail(address, conn, deps.fetchDetail)
+  const { source, refetch } = answer
+  usePromoteMove(address, answer)
+  // The Initiative at this address answers as a loop epic, which is not the Design's Progress.
+  const detail = answer.detail?.kind === "loop" ? null : answer.detail
   // Not-found keeps the loader here, so it is not an empty outcome.
-  useDetailReady({ detail, notFound: false, source })
+  useDetailReady({ detail: answer.detail, notFound: false, source })
   const { snapshot, tick } = useConnectionState(conn)
   const sessions = snapshot?.sessions ?? []
   const name = slugOf(address)

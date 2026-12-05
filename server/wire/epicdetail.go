@@ -215,6 +215,11 @@ type EpicDetail struct {
 	PRActivity  []PRActivityEntry `json:"pr_activity,omitempty"`
 	// Draft is set on a loop epic that is still being published into.
 	Draft bool `json:"draft,omitempty"`
+	// NamesInitiative says the address names an Initiative and no promote of it
+	// is still running. PromoteSession is the session such a promote started,
+	// kept until the server restarts.
+	NamesInitiative bool   `json:"names_initiative,omitempty"`
+	PromoteSession  string `json:"promote_session,omitempty"`
 	// Deletable is set on an uncharted design, the rule the designs delete route guards.
 	Deletable bool      `json:"deletable,omitempty"`
 	Stats     EpicStats `json:"stats"`

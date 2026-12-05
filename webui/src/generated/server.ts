@@ -1175,6 +1175,13 @@ export interface EpicDetail extends ViewDiff, BackLink {
    */
   draft?: boolean;
   /**
+   * NamesInitiative says the address names an Initiative and no promote of it
+   * is still running. PromoteSession is the session such a promote started,
+   * kept until the server restarts.
+   */
+  names_initiative?: boolean;
+  promote_session?: string;
+  /**
    * Deletable is set on an uncharted design, the rule the designs delete route guards.
    */
   deletable?: boolean;

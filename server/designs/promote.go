@@ -109,7 +109,6 @@ func promoteDesign(s *Designs, req ops.DesignPromoteRequest) (wire.SessionResult
 		// The Design is still there and holds the inputs itself.
 		return res, errors.Join(err, promotecopy.Remove(dir, epic))
 	}
-	s.events.Publish(wire.EventTicketChanged, req.Epic)
 	return res, nil
 }
 
@@ -163,8 +162,10 @@ func stopDesignSessions(s *Designs, addr string) (wire.SessionResult, error) {
 // Design is still there. A failed create is no error: the answer says so, the
 // copy stays and no part of the Initiative does. A failed start is none either:
 // the Initiative stays and the answer carries the start error.
-func createFromCopy(s *Designs, projectDir, project, name string, removeDesign func() (wire.SessionResult, error)) (wire.SessionResult, error) {
+func createFromCopy(s *Designs, projectDir, project, name string, removeDesign func() (wire.SessionResult, error)) (res wire.SessionResult, err error) {
 	addr := project + ":" + name
+	end := s.beginPromote(addr)
+	defer func() { end(res) }()
 	c, res, err := replaceDesign(s, projectDir, addr, name, removeDesign)
 	if err != nil || res.Refused {
 		return res, err
@@ -184,6 +185,7 @@ func createFromCopy(s *Designs, projectDir, project, name string, removeDesign f
 	if err := promotecopy.Remove(projectDir, name); err != nil {
 		s.log.Warn("remove the copy of a finished promote", "copy", promotecopy.Dir(projectDir, name), "err", err)
 	}
+	chatdrafts.HookHold(s.stats.hookDir, chatdrafts.HookPromoteHoldStart)
 	// After the placement: the session joins the Initiative's workspace.
 	if s.startInitiative != nil {
 		started := s.startInitiative(project, name)

@@ -87,6 +87,8 @@ type Designs struct {
 
 	// designOpens maps an epic address to the *sync.Mutex serializing designs open.
 	designOpens sync.Map
+	// promotes maps an epic address to its promoteMark.
+	promotes sync.Map
 	// designCleanups serializes, per epic address, the removals of a design
 	// worktree and branch. Session exit and rescan both clean up: run together,
 	// both pass the checks, both git removals can fail, and no later trigger
