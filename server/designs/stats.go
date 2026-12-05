@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/elentok/gx/designstats"
+	"github.com/elentok/gx/server/chatdrafts"
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/tickets"
@@ -28,13 +29,14 @@ type StatsStamper struct {
 	pastWhenSeen sync.Map
 	// locks keeps, per epic address, an older measurement from being written
 	// over a newer one.
-	locks keyLocks
+	locks   keyLocks
+	hookDir string
 }
 
 func newStatsStamper(d Deps) *StatsStamper {
 	return &StatsStamper{
 		enabled: d.StampStats, home: d.Home, conversationsDir: d.ConversationsDir,
-		log: d.Log, projects: d.Projects, guards: d.Guards,
+		log: d.Log, projects: d.Projects, guards: d.Guards, hookDir: d.ForkHookDir,
 	}
 }
 
@@ -89,6 +91,10 @@ func (s *StatsStamper) write(project, epic string) error {
 	saved := tickets.LoadEpicTicketMD(path)
 	if !saved.IsMap {
 		return nil
+	}
+	if chatdrafts.HookArmed(s.hookDir, chatdrafts.HookStatsHold) {
+		s.log.Info("design stats held", "map", project+":"+epic)
+		chatdrafts.HookHold(s.hookDir, chatdrafts.HookStatsHold)
 	}
 	// A project with no Codex home still has its Claude transcripts.
 	codexHome, err := s.projects.CodexHome()

@@ -19,6 +19,7 @@ import (
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/workspaces"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/promotecopy"
 )
 
 // queueHost is queue.Host: the harness methods the queue reads, and the rest
@@ -75,7 +76,8 @@ func (m members) dropSessionMember(id string) {
 
 // pruneEpicMembers drops the workspace members and holds of epics and Designs
 // that no longer exist. A finished epic still exists, so it keeps its
-// workspace. Session keys are left to dropSessionMember, and an epic of a
+// workspace, and so does one a promote has deleted and not yet created again.
+// Session keys are left to dropSessionMember, and an epic of a
 // project the index does not know yet is kept.
 func (m members) pruneEpicMembers() {
 	s := m.s
@@ -86,15 +88,19 @@ func (m members) pruneEpicMembers() {
 		case workspaces.ChatDraft:
 			return s.chatDrafts.Exists(id)
 		}
-		project, _, ok := tickets.ParseEpicAddress(key)
+		project, epic, ok := tickets.ParseEpicAddress(key)
 		if !ok {
 			return true
 		}
-		if _, _, known := s.idx.ProjectEpics(project); !known {
+		dir, _, known := s.idx.ProjectEpics(project)
+		if !known {
 			return true
 		}
-		_, exists := workspacesDirectory{s}.Epic(key)
-		return exists
+		if _, exists := (workspacesDirectory{s}).Epic(key); exists {
+			return true
+		}
+		copied, err := promotecopy.Exists(dir, epic)
+		return copied || err != nil
 	})
 	if err != nil {
 		slog.Warn("prune workspace members", "err", err)

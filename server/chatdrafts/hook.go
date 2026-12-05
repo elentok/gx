@@ -4,13 +4,26 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 // Test hook names: a file of this name in the hook dir arms the hook.
 const (
 	HookSaveFail  = "save-fail"
 	HookStartFail = "start-fail"
+	// HookStatsHold makes the design stats writer wait before its first write.
+	HookStatsHold = "stats-hold"
+	// HookPromoteHoldRemoved makes a promote wait between removing the Design
+	// and creating the Initiative.
+	HookPromoteHoldRemoved = "promote-hold-removed"
 )
+
+// HookHold waits while the hook is armed.
+func HookHold(dir, name string) {
+	for HookArmed(dir, name) {
+		time.Sleep(5 * time.Millisecond)
+	}
+}
 
 // ErrHookSaveFail is the error a draft create or save answers while save-fail
 // is armed. Start ignores the hook: a failing save no longer blocks a start.

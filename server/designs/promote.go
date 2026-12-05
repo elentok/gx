@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	"github.com/elentok/gx/fsutil"
+	"github.com/elentok/gx/server/chatdrafts"
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
@@ -98,37 +99,24 @@ func promoteDesign(s *Designs, req ops.DesignPromoteRequest) (wire.SessionResult
 		return copyUnwritableRefusal(err), nil
 	}
 
-	res, err := deletePromoted(s, dir, project, epic)
+	res, err := stopDesignSessions(s, req.Epic)
+	if err == nil && !res.Refused {
+		res, err = createFromCopy(s, dir, project, epic, func() (wire.SessionResult, error) {
+			return removePromoted(s, dir, project, epic)
+		})
+	}
 	if err != nil || res.Refused {
 		// The Design is still there and holds the inputs itself.
 		return res, errors.Join(err, promotecopy.Remove(dir, epic))
-	}
-
-	res = wire.SessionResult{EpicCreated: true}
-	if err := createFromCopy(s, dir, epic); err != nil {
-		res = wire.SessionResult{
-			Reason: ops.ReasonPromoteDesignDeleted,
-			Message: fmt.Sprintf("the Design was deleted, but the Initiative was not created: %v. The saved copy of the inputs is at %s",
-				err, promotecopy.Dir(dir, epic)),
-		}
-	}
-	if err := s.idx.Refresh(); err != nil {
-		s.log.Warn("refresh index after promote", "design", req.Epic, "err", err)
 	}
 	s.events.Publish(wire.EventTicketChanged, req.Epic)
 	return res, nil
 }
 
-// deletePromoted stops the map's design sessions and removes its worktree,
-// branch and folder. A refusal or an error means the map file is still there.
-func deletePromoted(s *Designs, projectDir, project, epic string) (wire.SessionResult, error) {
+// removePromoted removes the map's worktree, branch and folder. A refusal or an
+// error means the map file is still there.
+func removePromoted(s *Designs, projectDir, project, epic string) (wire.SessionResult, error) {
 	addr := project + ":" + epic
-	if res, err := stopDesignSessions(s, addr); err != nil || res.Refused {
-		return res, err
-	}
-	// A stats write of an ended session that is already past its "is this a
-	// map" test must not land on the Initiative.
-	defer s.stats.locks.lock(addr)()
 	e, found, err := loadEpic(projectDir, project, epic)
 	if err != nil {
 		return wire.SessionResult{}, err
@@ -169,28 +157,73 @@ func stopDesignSessions(s *Designs, addr string) (wire.SessionResult, error) {
 	return wire.SessionResult{}, nil
 }
 
-// createFromCopy creates the Initiative from the saved copy name and removes the
-// copy. On an error the copy stays and no part of the Initiative does.
-func createFromCopy(s *Designs, projectDir, name string) error {
+// createFromCopy creates the Initiative from the saved copy name, places it in
+// the copy's workspace and removes the copy. removeDesign, when not nil, runs
+// first, and its refusal or error means the Design is still there. A failed
+// create is no error: the answer says so, the copy stays and no part of the
+// Initiative does.
+func createFromCopy(s *Designs, projectDir, project, name string, removeDesign func() (wire.SessionResult, error)) (wire.SessionResult, error) {
+	addr := project + ":" + name
+	c, res, err := replaceDesign(s, projectDir, addr, name, removeDesign)
+	if err != nil || res.Refused {
+		return res, err
+	}
+	// Before the placement, as openNewDesign explains.
+	if err := s.idx.Refresh(); err != nil {
+		s.log.Warn("refresh index after promote", "design", addr, "err", err)
+	}
+	if !res.EpicCreated {
+		return res, nil
+	}
+	if s.workspaces != nil {
+		if err := s.workspaces.SetMember(addr, c.Workspace); err != nil {
+			s.log.Warn("place the Initiative in its workspace", "epic", addr, "err", err)
+		}
+	}
+	if err := promotecopy.Remove(projectDir, name); err != nil {
+		s.log.Warn("remove the copy of a finished promote", "copy", promotecopy.Dir(projectDir, name), "err", err)
+	}
+	return res, nil
+}
+
+// replaceDesign holds the map's design-stats lock over the removal and the
+// create, so a late stats write finds the Design or an epic that is no map.
+func replaceDesign(s *Designs, projectDir, addr, name string, removeDesign func() (wire.SessionResult, error)) (promotecopy.Copy, wire.SessionResult, error) {
+	defer s.stats.locks.lock(addr)()
+	if removeDesign != nil {
+		if res, err := removeDesign(); err != nil || res.Refused {
+			return promotecopy.Copy{}, res, err
+		}
+	}
+	chatdrafts.HookHold(s.stats.hookDir, chatdrafts.HookPromoteHoldRemoved)
+	c, err := createInitiative(s, projectDir, name)
+	if err != nil {
+		return c, wire.SessionResult{
+			Reason: ops.ReasonPromoteDesignDeleted,
+			Message: fmt.Sprintf("the Design was deleted, but the Initiative was not created: %v. The saved copy of the inputs is at %s",
+				err, promotecopy.Dir(projectDir, name)),
+		}, nil
+	}
+	return c, wire.SessionResult{EpicCreated: true}, nil
+}
+
+func createInitiative(s *Designs, projectDir, name string) (promotecopy.Copy, error) {
 	c, err := promotecopy.Read(projectDir, name)
 	if err != nil {
-		return err
+		return c, err
 	}
 	epicPath := filepath.Join(projectDir, c.Name)
 	if _, err := os.Stat(epicPath); !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("cannot create the Initiative over %s (stat: %v)", epicPath, err)
+		return c, fmt.Errorf("cannot create the Initiative over %s (stat: %v)", epicPath, err)
 	}
 	_, err = epicwrite.CreateInitiative(s.conversationsDir, projectDir, c.Name, c.Body, c.Findings)
 	if err == nil {
 		err = fsutil.CopyFiles(c.Images, filepath.Join(epicPath, "images"))
 	}
 	if err != nil {
-		return errors.Join(err, os.RemoveAll(epicPath))
+		return c, errors.Join(err, os.RemoveAll(epicPath))
 	}
-	if err := promotecopy.Remove(projectDir, c.Name); err != nil {
-		s.log.Warn("remove the copy of a finished promote", "copy", promotecopy.Dir(projectDir, c.Name), "err", err)
-	}
-	return nil
+	return c, nil
 }
 
 // epicImages lists every file of the epic's images/ folder. The map's Images:

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire"
@@ -28,11 +29,11 @@ func startPromote(t *testing.T) promoteFixture {
 	return startPromoteWith(t, "idea", nil)
 }
 
-func startPromoteWith(t *testing.T, idea string, images []string) promoteFixture {
+func startPromoteWith(t *testing.T, idea string, images []string, opts ...func(*server.Config)) promoteFixture {
 	t.Helper()
 	store := t.TempDir()
 	servertest.WriteTicket(t, store, "proj", "plain", "01", "first", "")
-	f := promoteFixture{DesignsFixture: rigs.StartDesignsIn(t, store), project: filepath.Join(store, "proj")}
+	f := promoteFixture{DesignsFixture: rigs.StartDesignsIn(t, store, opts...), project: filepath.Join(store, "proj")}
 	f.mapDir = filepath.Join(f.project, "idea")
 	res, err := f.H.Client.Sessions.OpenDesign(f.Ctx, wire.DesignOpenRequest{Epic: "idea", NewDesign: true, Idea: idea, Project: "proj", ImagePaths: images})
 	if err != nil || res.Refused || res.Session == nil {
