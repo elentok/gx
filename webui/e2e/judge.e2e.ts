@@ -2,6 +2,7 @@ import { expect, test } from "./fixture"
 import type { Page } from "@playwright/test"
 import { writeFile } from "node:fs/promises"
 import { detail, file, judges, openFollowUps, results } from "./judgeHelpers"
+import { goto } from "./sidebarKit"
 
 // Server round trips, SSE, the fake judge and restarts, which vitest and Go tests cannot see together.
 
@@ -171,4 +172,30 @@ test("234. Judge journey: closes", async ({ page, start }) => {
   expect(await fixture.cli("tickets", "show", "demo:follow-ups-archived/03")).toContain(
     "reason: duplicate",
   )
+
+  // The pace holds the second Judge until the limit goes up. A fresh server has no earlier starts.
+  const paced = await start("judge", {
+    shape: "run",
+    config: { "execution-queue.judge-starts-per-hour": "1" },
+  })
+  await openFollowUps(page)
+  await file(paced, "demo", "foxtrot", "close fixed")
+  await expect(results(page).getByRole("button")).toHaveCount(1)
+  // Filed after the first result, so the order is certain.
+  await file(paced, "demo", "golf", "close fixed")
+  const held = page.getByRole("region", { name: "Waiting" }).getByRole("button", { name: /golf/i })
+  await expect(held).toContainText(/demo · waits for the hourly limit · next start .*\d\d:\d\d/)
+  await expect(held).not.toContainText(/filed /)
+  await held.click()
+  await expect(detail(page)).toContainText(/Waits for the hourly limit · next start .*\d\d:\d\d/)
+
+  await goto(page, "#/settings/s/execution-queue")
+  await page.getByRole("textbox", { name: "Judge starts per hour", exact: true }).fill("2")
+  const save = page.getByRole("button", { name: "Save", exact: true }).and(page.locator(":enabled"))
+  await save.click()
+  await expect(save).toHaveCount(0)
+
+  await goto(page, "#/follow-ups")
+  await expect(results(page).getByRole("button")).toHaveCount(2, { timeout: 30_000 })
+  await expect(results(page).getByRole("button", { name: /^golf export/i })).toBeVisible()
 })

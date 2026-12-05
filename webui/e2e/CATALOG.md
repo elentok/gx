@@ -528,7 +528,10 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     page and `gx server one-offs --type judge --json` lists one judge for it besides the seeded one;
   - fixed, obsolete and the three duplicate closes show "Closed as ..."; fixed and obsolete show their evidence note;
   - the "Seen again in" line is on the older follow-up, the unbuilt ticket and the Backlog ticket, and
-    `gx tickets show demo:follow-ups-archived/<NN>` holds the close reason.
+    `gx tickets show demo:follow-ups-archived/<NN>` holds the close reason;
+  - pace pass on a second `judge` `run` fixture with 1 Judge start per hour: the first follow-up gets its result, the
+    second's Waiting row and detail card show the hourly limit and the next start time (the row has no "filed ... ago");
+    raising "Judge starts per hour" to 2 on the Settings page gets it a result with no restart.
 - **234. Judge journey: ready, Backlog and restart**
   - scenario `judge`, shape `run`, judge limit 8, one reload at the end. `ready estimate=6000` links "Open ticket
     demo:ready-follow-ups/NN", says "decided by agent", the ticket has the four sections and validates, and the
