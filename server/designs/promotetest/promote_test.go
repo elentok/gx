@@ -229,7 +229,7 @@ func TestPromoteMakesAnInitiative(t *testing.T) {
 	if n := strings.Count(text, "\n## Initial prompt\n"); n != 1 {
 		t.Errorf("Initial prompt sections = %d, want 1:\n%s", n, text)
 	}
-	for _, unwanted := range []string{"design_", "\n## Destination", "\n## Goal"} {
+	for _, unwanted := range []string{"design_", "\n## Destination", "\n## Goal", "\n### Initial prompt\n"} {
 		if strings.Contains(text, unwanted) {
 			t.Errorf("Initiative holds %q:\n%s", unwanted, text)
 		}

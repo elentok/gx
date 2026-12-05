@@ -20,6 +20,7 @@ import (
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/epicname"
 	"github.com/elentok/gx/tickets/epicwrite"
+	"github.com/elentok/gx/tickets/initiative"
 	"github.com/elentok/gx/tickets/promotecopy"
 )
 
@@ -217,7 +218,7 @@ func (p *Promoter) createInitiative(projectDir string, c promotecopy.Copy) error
 	if _, err := os.Stat(epicPath); !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("cannot create the Initiative over %s (stat: %v)", epicPath, err)
 	}
-	_, err := epicwrite.CreateInitiative(p.conversationsDir, projectDir, c.Name, c.Body, c.Findings)
+	_, err := epicwrite.CreateInitiative(p.conversationsDir, projectDir, c.Name, designPrompt(c.Body), c.Findings)
 	if err == nil {
 		err = fsutil.CopyFiles(c.Images, filepath.Join(epicPath, "images"))
 	}
@@ -229,6 +230,17 @@ func (p *Promoter) createInitiative(projectDir string, c promotecopy.Copy) error
 		return errors.Join(err, os.RemoveAll(epicPath))
 	}
 	return nil
+}
+
+// designPrompt is a Design body without the heading that opens it: the new
+// Initiative writes its own. Only the first line is looked at, so the same
+// heading later in the person's text stays.
+func designPrompt(body string) string {
+	first, rest, _ := strings.Cut(strings.TrimLeft(body, "\r\n"), "\n")
+	if strings.TrimSpace(first) != "## "+initiative.InitialPrompt {
+		return body
+	}
+	return strings.TrimLeft(rest, "\r\n")
 }
 
 // epicImages lists every file of the epic's images/ folder. The map's Images:
