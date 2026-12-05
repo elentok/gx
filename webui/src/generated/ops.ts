@@ -426,6 +426,35 @@ export interface DesignDraftSaveResult {
 }
 
 //////////
+// source: designpromote.go
+
+/**
+ * ReasonPromoteMilestone: the map belongs to a Milestone.
+ */
+export const ReasonPromoteMilestone = "promote-milestone-map";
+/**
+ * ReasonPromoteNameTaken: the Initiative cannot take the Design's name.
+ */
+export const ReasonPromoteNameTaken = "promote-name-taken";
+/**
+ * ReasonPromoteCopyUnwritable: the saved copy of the inputs cannot be written.
+ */
+export const ReasonPromoteCopyUnwritable = "promote-copy-unwritable";
+/**
+ * Refusal reasons of designs promote, beside the unknown, not-map, not-uncharted
+ * and empty-prompt ones.
+ */
+export type ReasonPromote = typeof ReasonPromoteMilestone | typeof ReasonPromoteNameTaken | typeof ReasonPromoteCopyUnwritable;
+/**
+ * DesignPromoteRequest is the body of POST /v1/designs/promote. Epic is the map
+ * epic's address ("project:epic"). The answer is a wire.SessionResult.
+ */
+export interface DesignPromoteRequest {
+  epic: string;
+  findings: string;
+}
+
+//////////
 // source: devbuild.go
 
 /**

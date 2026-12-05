@@ -714,11 +714,27 @@ func (s *Designs) startSession(project, slug, worktree, rebaseNote string, sc se
 // route: a map with no Destination, no tickets of any status and no live
 // design session.
 func (s *Designs) Uncharted(epicAddr string, e tickets.Epic) (bool, error) {
-	if !e.IsMap || schema.Section(e.Body, "Destination") != "" || len(e.Tickets) > 0 {
+	if !unchartedMap(e) {
 		return false, nil
 	}
 	live, err := s.liveDesignSession(epicAddr)
 	return live == nil, err
+}
+
+// unchartedMap is Uncharted without the live session check, which a promote
+// does not make: it stops the session itself.
+func unchartedMap(e tickets.Epic) bool {
+	return e.IsMap && schema.Section(e.Body, "Destination") == "" && len(e.Tickets) == 0
+}
+
+// splitEpicAddr parses "project:epic", refusing anything else.
+func splitEpicAddr(addr string) (project, epic string, refused *wire.SessionResult) {
+	project, epic, ok := strings.Cut(addr, ":")
+	if !ok || project == "" || epic == "" || strings.Contains(epic, "/") {
+		res := sessions.Refusal(wire.ReasonSessionBadRequest, fmt.Sprintf("%q is not an epic address (want project:epic)", addr))
+		return "", "", &res
+	}
+	return project, epic, nil
 }
 
 func (s *Designs) deleteWrite(w http.ResponseWriter, r *http.Request) {
@@ -739,9 +755,9 @@ func (s *Designs) deleteWrite(w http.ResponseWriter, r *http.Request) {
 // rule from disk under the lock designs open takes, so a session or a chart
 // that lands first wins. Exited session records stay.
 func (s *Designs) deleteDesign(req wire.DesignDeleteRequest) (wire.SessionResult, error) {
-	project, epic, ok := strings.Cut(req.Epic, ":")
-	if !ok || project == "" || epic == "" || strings.Contains(epic, "/") {
-		return sessions.Refusal(wire.ReasonSessionBadRequest, fmt.Sprintf("%q is not an epic address (want project:epic)", req.Epic)), nil
+	project, epic, refused := splitEpicAddr(req.Epic)
+	if refused != nil {
+		return *refused, nil
 	}
 	dir, err := s.projects.Dir(project)
 	if err != nil {

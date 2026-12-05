@@ -42,6 +42,10 @@ func Taken(projectDir, project, name string) (string, error) {
 type Except struct {
 	// Copy is the saved copy whose names count as free.
 	Copy string
+	// Folder is an epic folder that does not take its name.
+	Folder string
+	// Branch is a branch that does not take its name.
+	Branch string
 }
 
 // TakenExcept is Taken for a promote, which holds its own names.
@@ -59,10 +63,12 @@ func takenIn(projectDir, project, name string, archived map[string]bool, except 
 	if why, err := promotecopy.Held(projectDir, name, except.Copy); err != nil || why != "" {
 		return why, err
 	}
-	if _, err := os.Stat(filepath.Join(projectDir, name)); err == nil {
-		return fmt.Sprintf("epic %q already exists", name), nil
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return "", err
+	if name != except.Folder {
+		if _, err := os.Stat(filepath.Join(projectDir, name)); err == nil {
+			return fmt.Sprintf("epic %q already exists", name), nil
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
 	}
 	if archived[name] {
 		return fmt.Sprintf("epic %q already exists in the archive; to reuse it run `gx server epics unarchive %s:%s`", name, project, name), nil
@@ -75,7 +81,7 @@ func takenIn(projectDir, project, name string, archived map[string]bool, except 
 	if err != nil {
 		return "", nil
 	}
-	if ticketgit.BranchExists(repo.Root, name) {
+	if name != except.Branch && ticketgit.BranchExists(repo.Root, name) {
 		return fmt.Sprintf("epic name %q is taken: branch %q exists in %s", name, name, repo.Root), nil
 	}
 	trunk, err := ticketgit.Trunk(projectDir, repo.Root)

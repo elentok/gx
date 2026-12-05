@@ -31,6 +31,14 @@ func (s *designs) DeleteDesign(ctx context.Context, req wire.DesignDeleteRequest
 	return res, err
 }
 
+// PromoteDesign turns an uncharted design into an Initiative. A refusal is a
+// result (Refused set), not an error.
+func (s *designs) PromoteDesign(ctx context.Context, req ops.DesignPromoteRequest) (wire.SessionResult, error) {
+	var res wire.SessionResult
+	err := s.t.post(ctx, "/v1/designs/promote", req, &res)
+	return res, err
+}
+
 // DesignWorktree returns a map's design worktree, made and rebased if needed,
 // or the trunk checkout after Branch. A refusal is a result (Refused set), not
 // an error.

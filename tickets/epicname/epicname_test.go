@@ -1,11 +1,31 @@
 package epicname_test
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/elentok/gx/tickets/epicname"
 	"github.com/elentok/gx/tickets/promotecopy"
 )
+
+func TestLeftOutFolderDoesNotHideAnotherReason(t *testing.T) {
+	project := t.TempDir()
+	if err := os.Mkdir(filepath.Join(project, "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	except := epicname.Except{Folder: "x"}
+	if why, err := epicname.TakenExcept(project, "proj", "x", except); why != "" || err != nil {
+		t.Errorf("TakenExcept(x) = %q, %v, want free without its own folder", why, err)
+	}
+	if err := os.MkdirAll(filepath.Join(project, ".archive", "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if why, err := epicname.TakenExcept(project, "proj", "x", except); !strings.Contains(why, "archive") || err != nil {
+		t.Errorf("TakenExcept(x) = %q, %v, want the archived reason", why, err)
+	}
+}
 
 func TestSavedCopyHoldsBothNames(t *testing.T) {
 	project := t.TempDir()

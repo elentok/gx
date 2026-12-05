@@ -23,6 +23,10 @@ func Routes(get func() *Designs) []wire.Route {
 			Handler: func(w http.ResponseWriter, r *http.Request) { get().deleteWrite(w, r) },
 		},
 		{
+			Pattern: "POST /v1/designs/promote",
+			Handler: func(w http.ResponseWriter, r *http.Request) { promoteWrite(get(), w, r) },
+		},
+		{
 			Pattern: "GET /v1/designs/drafts",
 			Web:     wire.WebRead,
 			Handler: func(w http.ResponseWriter, r *http.Request) { get().Drafts.draftList(w, r) },

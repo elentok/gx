@@ -98,6 +98,19 @@ func Save(projectDir string, c Copy, imageSrcs []string) error {
 	return os.Rename(tmp, Dir(projectDir, c.Name))
 }
 
+// Writable says why a copy could not be saved, without saving one.
+func Writable(projectDir string) error {
+	root := filepath.Join(projectDir, rootName)
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		return err
+	}
+	probe, err := os.MkdirTemp(root, ".probe-")
+	if err != nil {
+		return err
+	}
+	return os.Remove(probe)
+}
+
 // Read returns the copy name.
 func Read(projectDir, name string) (Copy, error) {
 	var c Copy

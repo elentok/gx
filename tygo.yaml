@@ -117,6 +117,7 @@ packages:
       - chatdrafts.go
       - cleanup.go
       - designdrafts.go
+      - designpromote.go
       - devbuild.go
       - drafthistory.go
       - healthreport.go

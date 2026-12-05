@@ -203,6 +203,59 @@ func TestDesignsDelete_RefusalIsAnErrorAndSuccessDeletes(t *testing.T) {
 	}
 }
 
+func TestDesignsPromote_RefusalExitsNonZero(t *testing.T) {
+	store := t.TempDir()
+	servertest.WriteTicket(t, store, "proj", "plain", "01", "first", "")
+	servertest.SetProjectRepoNoAutoMerge(t, store, "proj", testutil.TempRepo(t))
+	h := servertest.StartWithStore(t, store, servertest.WithTestHolder())
+	// t.TempDir is too long for a unix socket path.
+	sockDir, err := os.MkdirTemp("", "gx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(sockDir) })
+	sock := filepath.Join(sockDir, "s")
+	dead := apiclient.New(sock)
+
+	run := func(cl *apiclient.Client, args ...string) (string, error) {
+		t.Helper()
+		cmd := newDesignsPromoteCmd(Deps{Env: cmdbase.Env{Env: cmdtest.EnvFor(t), NewClient: func() (*apiclient.Client, error) { return cl, nil }}})
+		var out bytes.Buffer
+		cmd.SetArgs(args)
+		cmd.SetIn(strings.NewReader("from stdin\n"))
+		cmd.SetOut(&out)
+		cmd.SilenceUsage, cmd.SilenceErrors = true, true
+		err := cmd.Execute()
+		return out.String(), err
+	}
+
+	if _, err := run(h.Client, "proj:plain", "--findings", "x"); err == nil || !strings.Contains(err.Error(), wire.ReasonDesignNotMapEpic) {
+		t.Errorf("text refusal: err = %v", err)
+	}
+	if out, err := run(h.Client, "proj:plain", "--findings", "x", "--json"); err == nil || !strings.Contains(out, wire.ReasonDesignNotMapEpic) {
+		t.Errorf("--json refusal: out = %q, err = %v", out, err)
+	}
+	if _, err := run(dead, "proj:plain", "--findings", "x"); err == nil || !strings.Contains(err.Error(), wire.ReasonServerNotRunning) {
+		t.Errorf("no server: err = %v", err)
+	}
+	if _, err := os.Stat(sock); !os.IsNotExist(err) {
+		t.Errorf("a server was started on %s: %v", sock, err)
+	}
+
+	// The findings reach the server: stdin's text passes the empty check, so an
+	// uncharted map gets as far as "not built yet".
+	bare := filepath.Join(store, "proj", "bare")
+	if err := os.MkdirAll(bare, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bare, "ticket.md"), []byte("---\nkind: map\n---\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run(h.Client, "proj:bare", "--findings", "-"); err == nil || !strings.Contains(err.Error(), "not built yet") {
+		t.Errorf("--findings -: err = %v", err)
+	}
+}
+
 func TestDesignsWorktree_JSON(t *testing.T) {
 	store := t.TempDir()
 	servertest.WriteTicket(t, store, "proj", "map", "01", "first", "")
