@@ -95,6 +95,7 @@ export default defineConfig({
     // Vitest's default timed out a quick test while other sessions loaded the machine.
     testTimeout: 20_000,
     // Agents read failed assertions from a log, so chai must not shorten the values.
-    chaiConfig: { truncateThreshold: 0 },
+    // Not 0 (no limit) or 100000: chai then crashes while formatting a jsdom File argument.
+    chaiConfig: { truncateThreshold: 10_000 },
   },
 })
