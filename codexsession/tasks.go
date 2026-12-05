@@ -105,7 +105,7 @@ func parseCellOutput(raw json.RawMessage) cellOutput {
 
 // cellID is N of a yielded cell's "Script running with cell ID N".
 func (o cellOutput) cellID() (string, bool) {
-	id, ok := strings.CutPrefix(o.head, "Script running with cell ID ")
+	id, ok := strings.CutPrefix(firstLine(o.head), "Script running with cell ID ")
 	id = strings.TrimSpace(id)
 	return id, ok && id != ""
 }

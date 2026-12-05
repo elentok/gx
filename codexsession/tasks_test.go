@@ -136,6 +136,24 @@ func TestReadTasks_StillRunningYieldedCellHasNoEnd(t *testing.T) {
 	}
 }
 
+func TestReadTasks_YieldHeaderLinksWaitToProcessExit(t *testing.T) {
+	t.Parallel()
+	lines := []string{
+		execLine(1, "launch", "// @exec: {\"yield_time_ms\":1}\nawait tools.exec_command({cmd:`slow`})"),
+		fmt.Sprintf(`{"timestamp":%q,"type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"launch","output":"Script running with cell ID 30\nWall time 0.0 seconds\nOutput:\n"}}`, at(2)),
+		fmt.Sprintf(`{"timestamp":%q,"type":"response_item","payload":{"type":"function_call","name":"wait","call_id":"wait","arguments":"{\"cell_id\":\"30\"}"}}`, at(3)),
+		fmt.Sprintf(`{"timestamp":%q,"type":"response_item","payload":{"type":"function_call_output","call_id":"wait","output":[{"type":"input_text","text":"Script completed\nWall time 0.0 seconds\nOutput:\n"},{"type":"input_text","text":"{\"session_id\":42}"}]}}`, at(4)),
+	}
+	if rows := readTasks(t, lines...); len(rows) != 1 || rows[0].End != nil {
+		t.Fatalf("rows = %+v, want one live row while the process runs", rows)
+	}
+	rows := readTasks(t, append(lines, commandItem(5, 1, "42", "slow", 0, "done"))...)
+	if len(rows) != 1 {
+		t.Fatalf("rows = %+v, want one row", rows)
+	}
+	wantEnd(t, rows[0], 5, transcript.TaskOutcomeSuccess, intp(0))
+}
+
 func TestReadTasks_SessionCellEndsAtTheWriteStdinPoll(t *testing.T) {
 	t.Parallel()
 	poll := func(sec int, id string, session int) string {
