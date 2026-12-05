@@ -24,7 +24,10 @@ const openedTickets = async (page: Page, pattern: RegExp) => {
 test("234. Judge journey: ready, Backlog and restart", async ({ page, start }) => {
   const fixture = await start("judge", {
     shape: "run",
-    config: { "execution-queue.max-judges": "8" },
+    config: {
+      "execution-queue.max-judges": "8",
+      "execution-queue.judge-starts-per-hour": "100",
+    },
     reloads: 1,
   })
   await openFollowUps(page)

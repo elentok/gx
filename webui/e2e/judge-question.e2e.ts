@@ -54,7 +54,10 @@ const launches = async (fixture: Fixture, tag: string) => {
 test("235. Judge question and failure: questions", async ({ page, start }) => {
   const fixture = await start("judge", {
     shape: "run",
-    config: { "execution-queue.max-judges": "8" },
+    config: {
+      "execution-queue.max-judges": "8",
+      "execution-queue.judge-starts-per-hour": "100",
+    },
   })
   await openFollowUps(page)
 
@@ -163,7 +166,10 @@ const hook = (fixture: Fixture, lines: string[]) =>
 test("235. Judge question and failure: failures and person actions", async ({ page, start }) => {
   const fixture = await start("judge", {
     shape: "run",
-    config: { "execution-queue.max-judges": "8" },
+    config: {
+      "execution-queue.max-judges": "8",
+      "execution-queue.judge-starts-per-hour": "100",
+    },
   })
   await openFollowUps(page)
   // Follow-up numbers are sequential, so hooks name the follow-ups before they are filed.

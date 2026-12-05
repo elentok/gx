@@ -69,7 +69,10 @@ test("236. Ready epic: batching and waiting", async ({ start }) => {
   const fixture = await start("judge", {
     shape: "batch",
     hold: true,
-    config: { "execution-queue.max-judges": "8" },
+    config: {
+      "execution-queue.max-judges": "8",
+      "execution-queue.judge-starts-per-hour": "100",
+    },
   })
   const set = (...args: string[]) => fixture.cli("server", "settings-set", ...args)
 
@@ -289,7 +292,10 @@ test("237. Ready epic: Close and Move", async ({ page, start }) => {
   const fixture = await start("judge", {
     shape: "batch",
     hold: true,
-    config: { "execution-queue.max-judges": "8" },
+    config: {
+      "execution-queue.max-judges": "8",
+      "execution-queue.judge-starts-per-hour": "100",
+    },
   })
   await closeAndMove(page, fixture)
 })
@@ -299,7 +305,10 @@ test("238. Ready epic: Close and Move on a phone", async ({ page, start }) => {
   const fixture = await start("judge", {
     shape: "batch",
     hold: true,
-    config: { "execution-queue.max-judges": "8" },
+    config: {
+      "execution-queue.max-judges": "8",
+      "execution-queue.judge-starts-per-hour": "100",
+    },
   })
   await closeAndMove(page, fixture)
 })
