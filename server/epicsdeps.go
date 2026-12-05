@@ -83,7 +83,8 @@ func epicsDeps(s *Server) epics.Deps {
 			perCheck, _ := prWatchHost{s}.CIFixCaps()
 			return since, perCheck
 		},
-		DesignUncharted: s.designs.Uncharted,
+		DesignUncharted:  s.designs.Uncharted,
+		InitiativeStarts: s.initiativeStarter,
 		SubagentRuns: func(id string) ([]chat.SubagentRun, *wire.SessionInFlightTool, error) {
 			return s.sessionChat.SubagentRuns(id)
 		},

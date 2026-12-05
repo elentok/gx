@@ -52,6 +52,9 @@ export interface InitiativeRow {
 }
 /**
  * InitiativePage is one Initiative's page data. GET /v1/initiatives/detail.
+ * Unshaped means no Milestone has a Design. SessionID is the session gx started
+ * for the Initiative that has not exited, and StartError the message of its last
+ * failed start; both are empty when there is none.
  */
 export interface InitiativePage {
   address: string;
@@ -59,6 +62,9 @@ export interface InitiativePage {
   slug: string;
   state: string;
   stopped_at: number /* int */;
+  unshaped: boolean;
+  session_id: string;
+  start_error: string;
   destination: string;
   milestones: InitiativeMilestone[];
   assumptions: InitiativeAssumption[];

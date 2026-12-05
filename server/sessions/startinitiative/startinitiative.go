@@ -38,6 +38,8 @@ type Host interface {
 	// Workspace and SetMember are the workspace store's.
 	Workspace(key string) string
 	SetMember(key, workspace string) error
+	// Changed tells open pages that the Initiative at address changed.
+	Changed(address string)
 }
 
 // Starter starts the sessions.
@@ -94,15 +96,31 @@ func (s *Starter) Start(project, slug string) wire.SessionResult {
 	s.startMu.Lock()
 	defer s.startMu.Unlock()
 	res := s.start(project, slug)
-
-	s.errMu.Lock()
-	defer s.errMu.Unlock()
+	msg := ""
 	if res.Refused {
-		s.errs[project+":"+slug] = res.Message
-	} else {
-		delete(s.errs, project+":"+slug)
+		msg = res.Message
+	}
+	address := project + ":" + slug
+	if s.keepError(address, msg) {
+		// A failed start creates no session, so nothing else tells the page.
+		s.host.Changed(address)
 	}
 	return res
+}
+
+// keepError stores the start error, empty for none, and reports a change.
+func (s *Starter) keepError(address, msg string) bool {
+	s.errMu.Lock()
+	defer s.errMu.Unlock()
+	if s.errs[address] == msg {
+		return false
+	}
+	if msg == "" {
+		delete(s.errs, address)
+	} else {
+		s.errs[address] = msg
+	}
+	return true
 }
 
 func (s *Starter) start(project, slug string) wire.SessionResult {

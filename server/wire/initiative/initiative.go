@@ -42,12 +42,18 @@ type InitiativeRow struct {
 }
 
 // InitiativePage is one Initiative's page data. GET /v1/initiatives/detail.
+// Unshaped means no Milestone has a Design. SessionID is the session gx started
+// for the Initiative that has not exited, and StartError the message of its last
+// failed start; both are empty when there is none.
 type InitiativePage struct {
 	Address     string                 `json:"address"`
 	Project     string                 `json:"project"`
 	Slug        string                 `json:"slug"`
 	State       string                 `json:"state"`
 	StoppedAt   int                    `json:"stopped_at"`
+	Unshaped    bool                   `json:"unshaped"`
+	SessionID   string                 `json:"session_id"`
+	StartError  string                 `json:"start_error"`
 	Destination string                 `json:"destination"`
 	Milestones  []InitiativeMilestone  `json:"milestones"`
 	Assumptions []InitiativeAssumption `json:"assumptions"`

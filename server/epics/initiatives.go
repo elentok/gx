@@ -97,7 +97,17 @@ func (s *Epics) InitiativeDetail(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	wire.WriteJSON(w, initiativePage(root.Project, live[i], live, archived))
+	page := initiativePage(root.Project, live[i], live, archived)
+	running, err := s.InitiativeStarts.Running(root.Project, root.Epic)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if running != nil {
+		page.SessionID = running.ID
+	}
+	page.StartError = s.InitiativeStarts.StartError(root.Project, root.Epic)
+	wire.WriteJSON(w, page)
 }
 
 // archivedOf returns the project's archived epics without their tickets.
@@ -120,8 +130,8 @@ func initiativePage(project string, e tickets.Epic, live, archived []tickets.Epi
 	addr := func(name string) string { return queue.RootRef{Project: project, Epic: name}.String() }
 	p := wireinitiative.InitiativePage{
 		Address: addr(e.Name), Project: project, Slug: v.Slug, State: v.State, StoppedAt: v.StoppedAt,
-		Destination: schema.Section(e.Body, "Destination"),
-		Milestones:  []wireinitiative.InitiativeMilestone{}, Assumptions: []wireinitiative.InitiativeAssumption{},
+		Unshaped: v.Unshaped(), Destination: schema.Section(e.Body, "Destination"),
+		Milestones: []wireinitiative.InitiativeMilestone{}, Assumptions: []wireinitiative.InitiativeAssumption{},
 		Deferred: []wireinitiative.InitiativeDeferred{}, GateNotes: []wireinitiative.InitiativeGateNote{}, Unparsed: []wireinitiative.InitiativeUnparsed{},
 	}
 	for _, m := range v.Milestones {

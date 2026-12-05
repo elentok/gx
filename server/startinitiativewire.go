@@ -39,3 +39,7 @@ func (h initiativeHost) Workspace(key string) string { return h.workspaces.Works
 func (h initiativeHost) SetMember(key, workspace string) error {
 	return h.workspaces.SetMember(key, workspace)
 }
+
+func (h initiativeHost) Changed(address string) {
+	h.events.Publish(wire.EventTicketChanged, address)
+}

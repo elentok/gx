@@ -49,6 +49,9 @@ const page: InitiativePage = {
   slug: "payments-rewrite",
   state: "active",
   stopped_at: 0,
+  unshaped: false,
+  session_id: "",
+  start_error: "",
   destination: "Charge customers.\n\nRefund them too.",
   milestones: [
     ms({

@@ -112,6 +112,11 @@ type Deps struct {
 	// the configured attempts per check. Nil means no reset and the default cap.
 	PRCIFix         func(e tickets.Epic) (since time.Time, perCheck int)
 	DesignUncharted func(epicAddr string, e tickets.Epic) (bool, error)
+	// Initiatives holds what the Initiative page says about its Start session.
+	InitiativeStarts interface {
+		Running(project, slug string) (*wire.SessionInfo, error)
+		StartError(project, slug string) string
+	}
 	// SubagentRuns is a session's subagent runs and its current call.
 	SubagentRuns func(id string) ([]chat.SubagentRun, *wire.SessionInFlightTool, error)
 	// Rescan re-reads the ticket store so open pages follow a write. May be nil.
