@@ -149,11 +149,44 @@ the ticket title during `resolve-tickets`.
    step in this run.
    - **Seeded prompt.** In a map with `initiative:`, the Milestone goal, tested Assumptions and open
      deferred items seeded into `## Initial prompt` are candidates, not decisions.
-   - **Too big.** When the idea is too big for one reviewable PR, say so and stop. There is no
-     threshold and no automatic conversion. In a plain Design, tell the person to run
-     `/gx-initiative`. In a Design with `initiative:`, tell the person to narrow this Milestone by
-     answering "later" for the excess, and never point to `/gx-initiative`: reshaping is allowed only
-     at a Gate.
+   - **Too big.** Judge the size during Chart, before anything is written into the map, so no
+     Destination and no ticket exists when you ask. There is no threshold: ask when your original
+     prompt is too big for one reviewable PR. Say "your original prompt" to the person.
+     - **No promote.** A map that already has a Destination or tickets never offers Promote to
+       Initiative. In a Design with `initiative:`, offer none either: tell the person to narrow this
+       Milestone by answering "later" for the excess, and never point to `/gx-initiative`, because
+       reshaping is allowed only at a Gate.
+     - **The card.** In a plain Design, print one `options` card, as
+       [Asking questions](#asking-questions) says, with the ids `promote`, `narrow` and `whole`,
+       and `recommended: promote`. The answers are **Promote to Initiative** (recommended),
+       **Narrow this Design** and **Keep it whole**. There is no answer that only stops. The card
+       waits: nothing is promoted until the person answers.
+     - **Card content.** Say why your original prompt is too big. List the suggested Milestones, a
+       name and one line each. Say that Promote to Initiative deletes this Design and starts a new
+       session. Each Milestone is a vertical slice that brings a deliverable result of its own,
+       never one layer of the system.
+     - **Promote to Initiative.** Do nothing else first, not even a commit. Write your findings with
+       a file write to a temporary file outside `<worktree>`: why your original prompt is too big,
+       the suggested Milestones, and the facts you checked in the code, each with its source. Then
+       run `gx designs promote <project:epic> --findings - --json < <findings-file>` and read the
+       JSON fields.
+     - **Narrow this Design.** On this answer, ask for a smaller goal and list the rest as out of
+       scope.
+     - **Keep it whole.** On this answer, continue charting.
+     - **Refused** (`refused: true`). Show the reason and the message, then ask again with only
+       those two answers, Narrow and Keep.
+     - **Promoted** (`epic_created: true`). This is a success even with a `start_error`. If your
+       session is still running, the server did not start it: report the Initiative and the new
+       session, or the start error, and end the run. Do not tell the person to run a command.
+     - **Already deleted** (`reason: promote-design-deleted`, or any error that says the Design is
+       already deleted). This is never a refusal: report the message, do not ask again, and end the
+       run the same way.
+     - **After the delete.** In both of the last two outcomes the worktree is deleted, so do not
+       touch the deleted worktree. Neither the commit before the run-end line
+       ([After every run](#after-every-run)) nor the `gx designs worktree` call for a missing
+       `<worktree>` ([Detecting the next step](#detecting-the-next-step)) applies, and no
+       `--design-step` is set. End with the usual run-end line. Its `Next:` text names no command, for
+       example "the shaping goes on in the new session".
    - **Scope questions.** See "Scope answers" below.
    - **Tiers.** The charting session runs on the strongest tier. Its subagents follow the tier list,
      not the session: `gx agent model strongest` for the design reviews, `gx agent model worker`

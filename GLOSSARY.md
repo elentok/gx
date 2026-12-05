@@ -729,6 +729,9 @@ and the Epics page skips it. Jira mapping: an Initiative is a Jira epic, or a Ji
 is small; a gx epic under it is then a Jira story or a Jira sub-task. _Avoid_: project (a project is a
 registered repo), program, big epic.
 
+**unshaped Initiative** — an **Initiative** where none of its Milestones has a Design. _Avoid_: empty
+Initiative, draft Initiative.
+
 **Milestone** — one slice of an Initiative that ships value and tests an assumption. Each Milestone
 has one Design, one `-impl` epic and one PR. Only the next Milestone is designed in full; later ones
 stay a name, a one-line goal and the assumptions they test. A Milestone has no Jira counterpart.

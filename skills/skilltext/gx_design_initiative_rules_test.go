@@ -1,0 +1,75 @@
+package skilltext
+
+import (
+	"regexp"
+	"testing"
+)
+
+func TestGxDesignInitiativeRules(t *testing.T) {
+	t.Run("InitiativeCheck", func(t *testing.T) {
+		text := collapseSpace(readFile(t, "gx-design/SKILL.md"))
+		check := sectionAfter(t, text, "**Initiative check**", "Evaluate in order")
+		requirePhrases(t, "Initiative check", check,
+			"not a numbered step", "start of every run", "Destination", "Milestone entry", "Assumptions",
+			"deferred items", "stop, name the broken link", "is not this map's own slug",
+			"not the other Milestones", "never edits the Destination, the Milestone list or any Assumption",
+			"never formats an Initiative line")
+		requirePhrases(t, "gx-design", text,
+			"1. **The map has no `## Destination`**", "2. **`destination_unconfirmed: true`**")
+	})
+
+	t.Run("ChartStepInitiativeHint", func(t *testing.T) {
+		text := collapseSpace(readFile(t, "gx-design/SKILL.md"))
+		step := sectionAfter(t, text, "The map has no `## Destination`", "2. **")
+		requirePhrases(t, "chart step", step, "candidates, not decisions")
+
+		big := sectionAfter(t, text, "**Too big.**", "**Scope questions.**")
+		requirePhrases(t, "Too big", big,
+			"too big for one reviewable PR",
+			"no threshold",
+			"before anything is written into the map",
+			"your original prompt",
+			"**Promote to Initiative** (recommended)",
+			"**Narrow this Design**",
+			"**Keep it whole**",
+			"why your original prompt is too big",
+			"a name and one line each",
+			"deletes this Design and starts a new session",
+			"vertical slice",
+			"nothing is promoted until the person answers",
+			"gx designs promote <project:epic> --findings - --json",
+			"ask for a smaller goal",
+			"continue charting",
+			"again with only those two answers",
+			"report the Initiative and the new session",
+			"do not touch the deleted worktree",
+			"promote-design-deleted",
+			`answering "later"`,
+			"never point to `/gx-initiative`",
+			"a Destination or tickets",
+		)
+		for _, bad := range []string{`(?i)\bidea\b`, `(?i)server, web`} {
+			if m := regexp.MustCompile(bad).FindString(big); m != "" {
+				t.Errorf("Too big holds %q", m)
+			}
+		}
+	})
+
+	t.Run("ScopeAnswersAndItemStates", func(t *testing.T) {
+		text := collapseSpace(readFile(t, "gx-design/SKILL.md"))
+		scope := sectionAfter(t, text, "## Scope answers", "## Item states")
+		requirePhrases(t, "Scope answers", scope,
+			"three answers", "**In** this Milestone", "**Later**", "with a reason", "`unplaced`",
+			"never edit the Milestone list", "gx initiatives deferred add", "--from",
+			`"deferred to <milestone>, see the Initiative"`, `"Out of scope"`,
+			"never copied to the Initiative", "`follow-ups`")
+		states := sectionAfter(t, text, "## Item states", "## Researching")
+		requirePhrases(t, "Item states", states,
+			"after the spec is written (step 4)", "steps 6 and 6b", "gx initiatives deferred set",
+			"--state taken", "re-defer")
+		rubric := sectionAfter(t, text, "## Design-review rubric (step 5)", "## After every run")
+		requirePhrases(t, "rubric", rubric,
+			"every open deferred item for this Milestone appear in the spec as in, later or out",
+			"A missing one is a finding", "Does the spec change the ticket or epic schema")
+	})
+}

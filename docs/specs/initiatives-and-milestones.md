@@ -39,8 +39,8 @@ The Initiative's line formats are owned by `gx initiatives` write verbs. The web
 23. As a person, I want the next Milestone's Design seeded with the Milestone goal, the Assumptions it tests and the open deferred items for it, shown as candidates and not decisions, so that deferred items get picked up.
 24. As a person, I want the design review to check that every open deferred item for the Milestone appears in the spec as in, later or out, so that none is lost.
 25. As a person, I want gx-design to set each such item to taken, or re-defer it with a new reason, as the spec is written and whenever a review finding changes its answer, so that item states match the spec's last version.
-26. As a person, I want gx-design's Chart step, in a plain Design, to say so and tell me to run `/gx-initiative`, then stop, when it judges the idea too big for one reviewable PR, so that I find the Initiative flow without remembering it. In a Design that has `initiative:`, I want the hint to tell me to narrow this Milestone by answering "later" for the excess, and never to point to `/gx-initiative`, so that I do not loop.
-27. As a person, I want that hint to have no threshold and no automatic conversion, so that I stay in charge of the split.
+26. As a person, I want gx-design's Chart step, in a plain Design, to ask me with one card (Promote to Initiative, Narrow this Design or Keep it whole) when it judges my original prompt too big for one reviewable PR, so that I find the Initiative flow without remembering it. In a Design that has `initiative:`, I want the hint to tell me to narrow this Milestone by answering "later" for the excess, and never to point to `/gx-initiative`, so that I do not loop.
+27. As a person, I want that check to have no threshold, and an Initiative to replace a Design only when I pick Promote to Initiative on the card, so that I stay in charge of the split.
 28. As a person, I want Assumptions recorded on the Initiative with a tested-by Milestone, a state (unknown, confirmed or broken) and evidence, so that I can see what a Milestone must prove.
 29. As a person, I want only `/gx-initiative` to add Assumptions and only the Gate to change their state and evidence, so that a Design cannot rewrite them.
 30. As a person, I want the Gate to refuse until the Milestone's impl epic is merged, so that evidence exists before the check.
@@ -131,7 +131,7 @@ Vocabulary follows GLOSSARY.md (Initiative, Milestone, Assumption, Deferred item
 
 **gx-design changes.**
 - Detection gains a first check: for a map with `initiative:`, read the Initiative (Destination, its Milestone entry, Assumptions, deferred items) at the start of every run, and stop naming the broken link if it does not resolve.
-- Chart: treat the seeded Initial prompt content as candidates. When the idea is too big for one reviewable PR (no threshold), say so and stop. In a plain Design, point to `/gx-initiative`. In a Design with `initiative:`, tell the person to narrow this Milestone by answering "later" for the excess (deferred items), and do not point to `/gx-initiative`: reshaping is allowed only at a Gate.
+- Chart: treat the seeded Initial prompt content as candidates. When the original prompt is too big for one reviewable PR (no threshold), a plain Design asks with one card, and an Initiative replaces the Design only when the person picks Promote to Initiative on it (see [design-to-initiative](design-to-initiative.md)). In a Design with `initiative:`, tell the person to narrow this Milestone by answering "later" for the excess (deferred items), and do not point to `/gx-initiative`: reshaping is allowed only at a Gate.
 - Grilling rounds on scope use the three answers. A "later" answer calls the deferred-add verb and writes the pointer line under `## Out of scope`. An "out" answer stays on the map.
 - After the spec is written, and after any review finding that changes an item's answer, set each open deferred item for the Milestone to `taken` or re-defer it with a new reason through the deferred-set verb.
 - The design-review rubric gains one check: every open deferred item for the Milestone appears in the spec as in, later or out. A missing one is a finding.
@@ -152,7 +152,7 @@ A good test checks external behaviour: what a verb prints and changes, what the 
 Seams, highest first:
 1. **Fixture-server flows** (the `gxfixture` scenarios, driven by the Playwright catalog and by CLI reads against the fixture): the Initiative page, the Initiatives list, the back-link line on cards and headers, the Epics page skipping Initiatives. One new scenario family seeds an Initiative in each Mock state.
 2. **CLI verb tests** (the `cmd` verb-test style, like the `tickets` write and triage tests): `gx initiatives new`, every write verb with accepted and refused input, `gx tickets epics` listing and filtering, queue refusal, and the read verbs behind each new route. These also cover the shared format module through its callers: round-trip tests prove a line written by a verb parses on the page side, and malformed hand edits show verbatim.
-3. **Skill text checks** (the `skills` rule tests, like the gx-design and triage rule tests): `/gx-initiative` detection order and refusals, gx-design reading the Initiative, three-value scope, deferred-item writing and states, the Chart hint, the new rubric check, and "skills call verbs, never format lines".
+3. **Skill text checks** (the `skills` rule tests, like the gx-design and triage rule tests): `/gx-initiative` detection order and refusals, gx-design reading the Initiative, three-value scope, deferred-item writing and states, the Chart "Too big" rule, the new rubric check, and "skills call verbs, never format lines".
 4. **Migration schema snapshot test**: the new step and snapshot update.
 
 Prior art: the backlog kind and its migration test, the triage and backlog fixture scenarios, the route-parity table test, the existing skill rule tests.
@@ -198,7 +198,7 @@ Stored mock `$(gx tickets root)/initiatives-and-milestones/mocks/07-initiative-p
 
 - Jira sync, import and link fields. The Jira mapping lives only in GLOSSARY.md.
 - Renaming "epic".
-- Splitting a running Design into an Initiative, and the sizing nudge with a measure in New Design (Milestone 2 "Start paths"). In a plain Design, the Chart hint only points to `/gx-initiative`.
+- Splitting a running Design into an Initiative, and the sizing nudge with a measure in New Design (Milestone 2 "Start paths"). An uncharted Design is replaced by an Initiative only when the person picks Promote to Initiative on the Chart card.
 - Web buttons to create, edit or gate, and cuttable marks on nice-to-haves (Milestone 3 "Web actions").
 - The agent drafting the next Milestone from gate evidence and deferred items beyond what the Gate in this spec does (Milestone 4 "Guided next Milestone").
 - More than one impl epic per Milestone, and a separate Initiative entity or store.
