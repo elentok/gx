@@ -94,7 +94,7 @@ func TestClaudeLoginRoutesSayWhetherATicketWaited(t *testing.T) {
 			if tc.held {
 				const address = "proj:e/02"
 				w.h.Server.Registry().Put(runs.TrackedRun{Address: address})
-				if !w.h.Server.Registry().MarkLoginHold(address, &claudeauth.LoginHold{Since: time.Now()}) {
+				if !runs.MarkLoginHold(w.h.Server.Registry(), address, &claudeauth.LoginHold{Since: time.Now()}) {
 					t.Fatalf("no Login hold set on %s", address)
 				}
 			}

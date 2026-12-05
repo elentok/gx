@@ -1,4 +1,4 @@
-// Package loginflows tests the claude-login fixture's sign-in.
+// Package loginflows tests the claude-login fixture: its shapes, controls and sign-in.
 package loginflows
 
 import (

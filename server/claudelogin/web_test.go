@@ -170,7 +170,7 @@ func TestClaudeLoginCheckAgainRoute(t *testing.T) {
 	hold := func(*claudefake.State) {
 		const address = "proj:e/02"
 		h.Server.Registry().Put(runs.TrackedRun{Address: address})
-		if !h.Server.Registry().MarkLoginHold(address, &claudeauth.LoginHold{Since: time.Now()}) {
+		if !runs.MarkLoginHold(h.Server.Registry(), address, &claudeauth.LoginHold{Since: time.Now()}) {
 			t.Fatalf("no Login hold set on %s", address)
 		}
 	}

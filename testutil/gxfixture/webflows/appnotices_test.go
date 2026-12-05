@@ -41,7 +41,7 @@ func assertOnlyNotices(t *testing.T, snap wire.Snapshot, nodeMissing bool, skill
 func appNotices(t *testing.T, shape string) (*running, wire.Snapshot) {
 	t.Helper()
 	r := startWith(t, "app-notices", nil, "--shape", shape)
-	snap := r.waitSnapshot(t, r.Web(t), "the end of the migration run", func(s wire.Snapshot) bool { return !s.Migrating })
+	snap := r.WaitSnapshot(t, r.Web(t), "the end of the migration run", func(s wire.Snapshot) bool { return !s.Migrating })
 	return r, snap
 }
 
@@ -102,7 +102,7 @@ func TestAppNotices_StackedShapeIsLoggedOutWithALowDisk(t *testing.T) {
 		t.Errorf("claude_login = %+v, want logged out", snap.ClaudeLogin)
 	}
 	web := r.Web(t)
-	snap = r.waitSnapshot(t, web, "the low disk", func(s wire.Snapshot) bool { return len(s.Disks) > 0 })
+	snap = r.WaitSnapshot(t, web, "the low disk", func(s wire.Snapshot) bool { return len(s.Disks) > 0 })
 	if len(snap.Disks) != 1 || snap.Disks[0].Held {
 		t.Errorf("disks = %+v, want one low disk that holds nothing", snap.Disks)
 	}

@@ -5,7 +5,7 @@ import "github.com/elentok/gx/claudeauth"
 // MarkLoginHold sets (nil clears) the Login hold of the run at address. A hold
 // that stops waiting takes the slot back at once, even over the limit. It
 // reports whether the hold changed.
-func (r *Registry) MarkLoginHold(address string, hold *claudeauth.LoginHold) bool {
+func MarkLoginHold(r *Registry, address string, hold *claudeauth.LoginHold) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	t, ok := r.runs[address]

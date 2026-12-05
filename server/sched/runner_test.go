@@ -15,7 +15,9 @@ import (
 	"github.com/elentok/gx/ralphloop/notify"
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/server"
+	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/runs"
+	"github.com/elentok/gx/server/sched"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil"
@@ -535,5 +537,33 @@ func TestRunner_APauseSendsOnePrefixedChatMessageNoMatterHowManyClientsWatch(t *
 	}
 	if !strings.Contains(posts[0], `\nproj"`) {
 		t.Errorf("message lacks the project line: %s", posts[0])
+	}
+}
+
+func TestStart_LogsRunsStillOnANonConfiguredRunner(t *testing.T) {
+	t.Parallel()
+	h, _, _ := liveUnderOther(t)
+	var log []byte
+	servertest.WaitFor(t, 10*time.Second, "the flush line for runner a", func() bool {
+		log, _ = os.ReadFile(server.LogPath(h.StateDir))
+		return strings.Contains(string(log), "1 runs still on a")
+	})
+	if strings.Contains(string(log), "runs still on b") {
+		t.Errorf("log names the configured runner:\n%s", log)
+	}
+}
+
+// A stop during the migrations ends the start-up steps too, so both channels are
+// ready at once. The nil deps panic if the loop starts anyway.
+func TestKeepClaiming_StoppedDuringStartupClaimsNothing(t *testing.T) {
+	t.Parallel()
+	migrator := projects.NewMigrator(nil, nil, nil)
+	migrator.EndStartup()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	s := sched.NewScheduler(sched.SchedulerDeps{Migrator: migrator})
+	// Many calls: select picks between two ready channels at random.
+	for range 100 {
+		s.KeepClaiming(ctx)
 	}
 }

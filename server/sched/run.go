@@ -324,7 +324,7 @@ func (l *Launcher) finishRun(rc runContext) {
 	}
 	rc.one.OnRateLimitContinued = resumed
 	rc.one.OnLoginHold = l.loginHoldMarker(rc.ticketAddr)
-	rc.one.Stopped = func() bool { return l.Registry.Stopping(rc.ticketAddr) }
+	rc.one.Stopped = func() bool { return runs.Stopping(l.Registry, rc.ticketAddr) }
 	rc.one.Resume = l.resumeHeld(&rc)
 	addr, _ := tickets.ParseAddress(rc.ticketAddr, tickets.AddressContext{}) // built by ClaimAndLaunch, always parses
 	l.Budget.GuardCallbacks(addr, &rc.one)
@@ -494,7 +494,7 @@ func (l *Launcher) waitKeepingHolder(rc *runContext, addr tickets.Address) error
 
 // markLoginHold sets (nil clears) the card's Login hold.
 func (l *Launcher) markLoginHold(address string, hold *claudeauth.LoginHold) {
-	if l.Registry.MarkLoginHold(address, hold) {
+	if runs.MarkLoginHold(l.Registry, address, hold) {
 		l.Events.Publish(wire.EventTicketChanged, address)
 	}
 }
@@ -538,7 +538,7 @@ func (l *Launcher) waitLoginToRelaunch(rc *runContext, hold claudeauth.LoginHold
 		Agent: rc.one.Agent, Label: rc.run.Session.Label, Sink: rc.one.Sink,
 		ScratchDir: rc.one.ScratchDir, EpicName: rc.one.Epic, Ticket: rc.one.Ticket.Identifier, TicketPath: rc.one.Ticket.Path,
 		OnLoginHold: rc.one.OnLoginHold,
-		Stopped:     func() bool { return l.Registry.Stopping(rc.ticketAddr) },
+		Stopped:     func() bool { return runs.Stopping(l.Registry, rc.ticketAddr) },
 	}, hold)
 }
 

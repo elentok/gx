@@ -1,4 +1,4 @@
-package sched_test
+package loginflows_test
 
 import (
 	"context"

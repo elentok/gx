@@ -4,19 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/elentok/gx/events"
-	"github.com/elentok/gx/ralphloop/notify"
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/recovery"
 	"github.com/elentok/gx/server"
@@ -27,45 +22,6 @@ import (
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets/schema"
 )
-
-// startNotifyRecovery starts a server with a fake chat and one rule entry
-// whose remedy is remedy; it returns the server and the chat bodies sent so far.
-func startNotifyRecovery(t *testing.T, hold time.Duration, remedy recovery.Remedy) (*servertest.Harness, func() []string) {
-	t.Helper()
-	return startNotifyRecoveryWith(t, hold, recovery.Entry{
-		ID: "TEST", Type: events.Paused, Kind: events.IterationError,
-		Executor: recovery.ExecutorRule, Authority: recovery.AuthorityLow, Enabled: true, Remedy: remedy,
-	})
-}
-
-func startNotifyRecoveryWith(t *testing.T, hold time.Duration, entry recovery.Entry, opts ...func(*server.Config)) (*servertest.Harness, func() []string) {
-	t.Helper()
-	var mu sync.Mutex
-	var bodies []string
-	hook := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		b, _ := io.ReadAll(r.Body)
-		mu.Lock()
-		bodies = append(bodies, string(b))
-		mu.Unlock()
-	}))
-	t.Cleanup(hook.Close)
-	store, repo := t.TempDir(), testutil.TempRepo(t)
-	servertest.WriteTicket(t, store, "proj", "epic-a", "01", "first", "")
-	servertest.SetProjectRepo(t, store, "proj", repo)
-	h := servertest.StartWithStore(t, store, func(c *server.Config) {
-		c.Recovery = recovery.Catalog{Enabled: true, Entries: []recovery.Entry{entry}}
-		c.RecoverySettings.NotifyHold = hold
-		c.Chat = notify.ServerChatConfig{SlackWebhookURL: hook.URL, GateStatePath: filepath.Join(t.TempDir(), "gate.json"), FlushInterval: testFlushInterval}
-		for _, opt := range opts {
-			opt(c)
-		}
-	})
-	return h, func() []string {
-		mu.Lock()
-		defer mu.Unlock()
-		return append([]string(nil), bodies...)
-	}
-}
 
 // pauseMessages are the sends that are about the pause, not the server starting.
 func pauseMessages(sent []string) []string {
@@ -96,15 +52,6 @@ func waitPauseMessages(t *testing.T, sent func() []string, kind events.Kind) []s
 	servertest.Poll(10*time.Second, func() bool { return len(pauseMessagesOf(sent(), kind)) > 0 })
 	time.Sleep(1500 * time.Millisecond) // negative wait: a wrong second message would show by now
 	return pauseMessagesOf(sent(), kind)
-}
-
-// resume moves ticket 01 on the way a remedy's relaunch would.
-func resume(t *testing.T, h *servertest.Harness) {
-	t.Helper()
-	path := filepath.Join(h.TicketStore, "proj", "epic-a", "issues", "01-first.md")
-	if err := schema.UpdateTicket(path, func(tk *schema.Ticket) { tk.Status = schema.StatusClaimed }); err != nil {
-		t.Error(err)
-	}
 }
 
 // waitRecoveryState polls the snapshot until the paused ticket shows want.

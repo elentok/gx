@@ -27,6 +27,10 @@ var (
 	gitIn               = rigs.GitIn
 	epicTickets         = rigs.EpicTickets
 
+	startNotifyRecovery     = rigs.StartNotifyRecovery
+	startNotifyRecoveryWith = rigs.StartNotifyRecoveryWith
+	resume                  = rigs.ResumeTicket
+
 	pausedIteration         = servertest.PausedIteration
 	startWaitingRestartFake = servertest.StartWaitingRestartFake
 	pauseWithQuestion       = servertest.PauseWithQuestion

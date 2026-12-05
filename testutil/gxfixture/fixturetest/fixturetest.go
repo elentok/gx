@@ -575,6 +575,20 @@ func (w *Web) Try(t *testing.T, path string, body any) (data string, ok bool) {
 	return fmt.Sprintf("%d: %s", resp.StatusCode, raw), err == nil && resp.StatusCode == http.StatusOK && !out.Refused
 }
 
+// WaitSnapshot polls the snapshot over web until ok, and returns that snapshot.
+func (r *Running) WaitSnapshot(t *testing.T, web *Web, what string, ok func(wire.Snapshot) bool) wire.Snapshot {
+	t.Helper()
+	var snap wire.Snapshot
+	if !testutil.Poll(r.BudgetLeft(), 100*time.Millisecond, func() bool {
+		snap = wire.Snapshot{}
+		web.Get(t, "/v1/snapshot", &snap)
+		return ok(snap)
+	}) {
+		t.Fatalf("never saw %s; claude_login = %+v, sessions = %+v", what, snap.ClaudeLogin, snap.Sessions)
+	}
+	return snap
+}
+
 func (r *Running) Detail(t *testing.T, address string) wire.TicketDetail {
 	t.Helper()
 	var d wire.TicketDetail

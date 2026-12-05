@@ -1,4 +1,4 @@
-package webflows
+package loginflows
 
 import (
 	"bytes"
@@ -105,7 +105,7 @@ func TestClaudeLogin_TurnUnderALogoutEndsOnALoginError(t *testing.T) {
 	r.claude(t, "turn", loginTurnsTicket)
 
 	r.assertLoginErrorLine(t, meta)
-	r.waitSnapshot(t, web, "the logged-out state", func(s wire.Snapshot) bool {
+	r.WaitSnapshot(t, web, "the logged-out state", func(s wire.Snapshot) bool {
 		return s.ClaudeLogin != nil && s.ClaudeLogin.State == claudelogin.ClaudeLoginStateLoggedOut
 	})
 	if n := r.testRequests(t); n != 1 {
@@ -247,7 +247,7 @@ func agentMessages(chat wire.SessionChatResponse) []wire.SessionChatMessage {
 // record.
 func (r *running) waitTicketAgent(t *testing.T, web *web) nativerunner.Meta {
 	t.Helper()
-	r.waitSnapshot(t, web, "the Claude ticket agent working", func(s wire.Snapshot) bool {
+	r.WaitSnapshot(t, web, "the Claude ticket agent working", func(s wire.Snapshot) bool {
 		return slices.ContainsFunc(s.Sessions, func(i wire.SessionInfo) bool {
 			return i.Name == "login-epic-iter-01" && i.Status.State == "working"
 		})

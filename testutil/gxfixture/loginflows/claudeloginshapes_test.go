@@ -1,4 +1,4 @@
-package webflows
+package loginflows
 
 import (
 	"bytes"
@@ -35,7 +35,7 @@ func TestClaudeLogin_BlockedShapesHoldClaudeWork(t *testing.T) {
 
 			// login-epic is queued first, so a running Codex agent means the queue
 			// has already passed over the Claude one.
-			snap = r.waitSnapshot(t, web, "the codex agent working", func(s wire.Snapshot) bool {
+			snap = r.WaitSnapshot(t, web, "the codex agent working", func(s wire.Snapshot) bool {
 				return slices.ContainsFunc(s.Sessions, func(i wire.SessionInfo) bool {
 					return i.Name == "codex-epic-iter-01" && i.Status.State == "working"
 				})
@@ -54,7 +54,7 @@ func TestClaudeLogin_BlockedShapesHoldClaudeWork(t *testing.T) {
 			if shape == "logged-out" {
 				r.claude(t, "auth-method", "missing")
 				r.claude(t, "advance", "5m")
-				r.waitSnapshot(t, web, "no claude_login without a claude program", func(s wire.Snapshot) bool {
+				r.WaitSnapshot(t, web, "no claude_login without a claude program", func(s wire.Snapshot) bool {
 					return s.ClaudeLogin == nil
 				})
 			}
@@ -109,7 +109,7 @@ func TestClaudeLogin_ControlActionsChangeTheRunningServer(t *testing.T) {
 		}
 		// The advance makes the next periodic check due now.
 		r.claude(t, "advance", "5m")
-		r.waitSnapshot(t, web, what, func(s wire.Snapshot) bool { return ok(s.ClaudeLogin) })
+		r.WaitSnapshot(t, web, what, func(s wire.Snapshot) bool { return ok(s.ClaudeLogin) })
 	}
 	inState := func(state claudelogin.ClaudeLoginState) func(*claudelogin.ClaudeLogin) bool {
 		return func(l *claudelogin.ClaudeLogin) bool { return l != nil && l.State == state }
@@ -145,19 +145,6 @@ func (r *running) claude(t *testing.T, action, value string) {
 	if err := fixturectl.ApplyClaude(r.Output, action, value); err != nil {
 		t.Fatalf("claude %s %s: %v", action, value, err)
 	}
-}
-
-func (r *running) waitSnapshot(t *testing.T, web *web, what string, ok func(wire.Snapshot) bool) wire.Snapshot {
-	t.Helper()
-	var snap wire.Snapshot
-	if !testutil.Poll(r.BudgetLeft(), 100*time.Millisecond, func() bool {
-		snap = wire.Snapshot{}
-		web.Get(t, "/v1/snapshot", &snap)
-		return ok(snap)
-	}) {
-		t.Fatalf("never saw %s; claude_login = %+v, sessions = %+v", what, snap.ClaudeLogin, snap.Sessions)
-	}
-	return snap
 }
 
 // countCalls counts the logged calls of program whose arguments start with args.

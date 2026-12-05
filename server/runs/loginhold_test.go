@@ -25,7 +25,7 @@ func TestRunRegistry_LoginHoldMarkSetsClearsAndReportsChange(t *testing.T) {
 	}
 	mark := func(what, address string, h *claudeauth.LoginHold, changed bool) {
 		t.Helper()
-		if got := r.MarkLoginHold(address, h); got != changed {
+		if got := MarkLoginHold(r, address, h); got != changed {
 			t.Errorf("%s: changed = %v, want %v", what, got, changed)
 		}
 	}
@@ -50,7 +50,7 @@ func TestRunRegistry_LoginHoldMarkSetsClearsAndReportsChange(t *testing.T) {
 const holdGrace = 10 * time.Minute
 
 func holdSince(r *Registry, address string, since time.Time) {
-	r.MarkLoginHold(address, &claudeauth.LoginHold{Error: "authentication_failed", Since: since})
+	MarkLoginHold(r, address, &claudeauth.LoginHold{Error: "authentication_failed", Since: since})
 }
 
 func released(t *testing.T, r *Registry, addresses ...string) (out []bool) {
@@ -113,7 +113,7 @@ func TestRunRegistry_LoginHoldTakesTheSlotBack(t *testing.T) {
 			holdSince(r, addr, now.Add(-time.Hour))
 			r.ReleaseWaiting(now, holdGrace, 1)
 
-			r.MarkLoginHold(addr, tc.next)
+			MarkLoginHold(r, addr, tc.next)
 
 			if got := r.Count(); got != 1 {
 				t.Errorf("count = %d, want 1", got)
@@ -143,8 +143,8 @@ func TestRunRegistry_LoginHoldLeavesAnAnsweredWaitUntouched(t *testing.T) {
 	if got := r.WaitStateOf(addr, now, holdGrace, 1); got != (WaitState{}) {
 		t.Errorf("wait state while held = %+v, want none", got)
 	}
-	r.MarkLoginHold(addr, &claudeauth.LoginHold{Working: true})
-	r.MarkLoginHold(addr, nil)
+	MarkLoginHold(r, addr, &claudeauth.LoginHold{Working: true})
+	MarkLoginHold(r, addr, nil)
 
 	if got := released(t, r, addr); !got[0] {
 		t.Error("the run waiting for an answer took its slot back")
@@ -157,11 +157,11 @@ func TestRunRegistry_LoginHoldAndItsReleasedSlotSurviveARestart(t *testing.T) {
 	const addr = "proj:epic-a/01"
 	r.ClearWaiting(addr)
 	hold := claudeauth.LoginHold{Error: "authentication_failed", Status: 401, Since: now.Add(-time.Hour).UTC().Round(0)}
-	r.MarkLoginHold(addr, &hold)
+	MarkLoginHold(r, addr, &hold)
 	r.ReleaseWaiting(now, holdGrace, 1)
 	// A later change of the hold is saved too.
 	hold.Tries, hold.Blocks, hold.Releases, hold.Successes = 2, 1, 3, 4
-	r.MarkLoginHold(addr, &hold)
+	MarkLoginHold(r, addr, &hold)
 
 	_, saved, err := Open(filepath.Dir(r.path), nil)
 
