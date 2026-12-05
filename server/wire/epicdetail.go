@@ -220,6 +220,9 @@ type EpicDetail struct {
 	// kept until the server restarts.
 	NamesInitiative bool   `json:"names_initiative,omitempty"`
 	PromoteSession  string `json:"promote_session,omitempty"`
+	// PromoteError is why the last promote left the Design in place, kept until
+	// the server restarts, the Design is deleted or a promote of it succeeds.
+	PromoteError string `json:"promote_error,omitempty"`
 	// Deletable is set on an uncharted design, the rule the designs delete route guards.
 	Deletable bool      `json:"deletable,omitempty"`
 	Stats     EpicStats `json:"stats"`

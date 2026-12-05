@@ -113,7 +113,7 @@ type Deps struct {
 	PRCIFix         func(e tickets.Epic) (since time.Time, perCheck int)
 	DesignUncharted func(epicAddr string, e tickets.Epic) (bool, error)
 	// PromoteState is Designs.PromoteState.
-	PromoteState func(epicAddr string) (running bool, session string)
+	PromoteState func(epicAddr string) (running bool, session, failure string)
 	// Initiatives holds what the Initiative page says about its Start session.
 	InitiativeStarts interface {
 		Running(project, slug string) (*wire.SessionInfo, error)

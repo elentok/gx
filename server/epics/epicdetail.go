@@ -79,11 +79,11 @@ func (s *Epics) EpicDetail(w http.ResponseWriter, r *http.Request) {
 	d.Map = pairedMap(root.Project, epics[i], epics, archived, false)
 	d.Blockers = s.blockersOf(root.Project, epics[i], epicsByName(epics))
 	s.decorateLive(&d, root, epics[i])
-	if epics[i].IsInitiative {
-		// Read after the epics: the promote marks itself before it creates one.
-		if running, session := s.PromoteState(root.String()); !running {
-			d.NamesInitiative, d.PromoteSession = true, session
-		}
+	// Read after the epics: the promote marks itself before it creates one.
+	running, session, failure := s.PromoteState(root.String())
+	d.PromoteError = failure
+	if epics[i].IsInitiative && !running {
+		d.NamesInitiative, d.PromoteSession = true, session
 	}
 	if epics[i].IsMap {
 		d.TicketWriting = s.ticketWriting(d.Address, epics[i], epicsByName(epics)[epics[i].Name+tickets.ImplEpicSuffix])

@@ -1182,6 +1182,11 @@ export interface EpicDetail extends ViewDiff, BackLink {
   names_initiative?: boolean;
   promote_session?: string;
   /**
+   * PromoteError is why the last promote left the Design in place, kept until
+   * the server restarts, the Design is deleted or a promote of it succeeds.
+   */
+  promote_error?: string;
+  /**
    * Deletable is set on an uncharted design, the rule the designs delete route guards.
    */
   deletable?: boolean;

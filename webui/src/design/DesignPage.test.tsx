@@ -835,6 +835,20 @@ test("the tabs-row menu stays open and anchored through focusout and viewport re
     expect(screen.getByRole("heading", { level: 1 })).toBeTruthy()
   }))
 
+test.each([
+  ["no session", []],
+  ["a live session", [session("a")]],
+])("a failed promote shows its error with %s", async (_, sessions) => {
+  render([map("a")], sessions, "/d/gx:a", detailOf({ promote_error: "worktree is locked" }))
+  expect(await screen.findByText("Promote to Initiative failed: worktree is locked")).toBeTruthy()
+})
+
+test("a Design with no failed promote shows no promote error", async () => {
+  render([map("a")], [], "/d/gx:a", detailOf())
+  await progress()
+  expect(screen.queryByText(/Promote to Initiative failed/)).toBeNull()
+})
+
 test("the title-row menu with the keyboard closed leaves the layout alone", () =>
   withKeyboard(async () => {
     await renderRound()

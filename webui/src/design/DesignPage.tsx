@@ -170,9 +170,19 @@ function DesignBody({
           {detail && <BackLinkLine link={detail} />}
         </>
       }
-      chatTop={({ questions }) =>
-        !questions && detail && showsImplLink(detail) && <ImplLink address={detail.impl_address!} />
-      }
+      chatTop={({ questions }) => (
+        <>
+          {/* Not startFailure: that one hides while a session is live. */}
+          {detail?.promote_error && (
+            <Text fontSize="sm" color="tone.deadlocked.fg">
+              Promote to Initiative failed: {detail.promote_error}
+            </Text>
+          )}
+          {!questions && detail && showsImplLink(detail) && (
+            <ImplLink address={detail.impl_address!} />
+          )}
+        </>
+      )}
       ticketRows={model && <Tickets rows={model.tickets} />}
       extraStep={detail ? retroStep(detail) : undefined}
       designMenu={(ctx) => (

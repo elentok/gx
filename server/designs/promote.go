@@ -100,7 +100,9 @@ func promoteDesign(s *Designs, req ops.DesignPromoteRequest) (wire.SessionResult
 	}
 
 	res, err := stopDesignSessions(s, req.Epic)
-	if err == nil && !res.Refused {
+	if err != nil || res.Refused {
+		s.beginPromote(req.Epic, e.Path)(res, err)
+	} else {
 		res, err = createFromCopy(s, dir, project, epic, func() (wire.SessionResult, error) {
 			return removePromoted(s, dir, project, epic)
 		})
@@ -130,7 +132,7 @@ func removePromoted(s *Designs, projectDir, project, epic string) (wire.SessionR
 	// A removal that failed after it took the map file leaves no Design, so the
 	// promote goes on and the copy stays if it cannot finish.
 	if err != nil {
-		if _, statErr := os.Stat(filepath.Join(e.Path, "ticket.md")); !errors.Is(statErr, fs.ErrNotExist) {
+		if mapFileExists(e.Path) {
 			return wire.SessionResult{}, err
 		}
 		s.log.Warn("remove promoted design", "design", addr, "err", err)
@@ -164,8 +166,8 @@ func stopDesignSessions(s *Designs, addr string) (wire.SessionResult, error) {
 // the Initiative stays and the answer carries the start error.
 func createFromCopy(s *Designs, projectDir, project, name string, removeDesign func() (wire.SessionResult, error)) (res wire.SessionResult, err error) {
 	addr := project + ":" + name
-	end := s.beginPromote(addr)
-	defer func() { end(res) }()
+	end := s.beginPromote(addr, filepath.Join(projectDir, name))
+	defer func() { end(res, err) }()
 	c, res, err := replaceDesign(s, projectDir, addr, name, removeDesign)
 	if err != nil || res.Refused {
 		return res, err

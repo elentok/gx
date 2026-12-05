@@ -792,7 +792,8 @@ func (s *Designs) deleteDesign(req wire.DesignDeleteRequest) (wire.SessionResult
 	if err := os.RemoveAll(epics[i].Path); err != nil {
 		return wire.SessionResult{}, err
 	}
-	s.events.Publish(wire.EventTicketChanged, req.Epic)
+	// Forgets a failed promote of this Design and publishes the delete.
+	recordPromoteEnd(s, req.Epic, promoteMark{})
 	return wire.SessionResult{}, nil
 }
 
