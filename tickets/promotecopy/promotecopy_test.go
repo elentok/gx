@@ -20,13 +20,9 @@ func inputs(name string) promotecopy.Copy {
 
 func listedNames(t *testing.T, project string) []string {
 	t.Helper()
-	copies, err := promotecopy.List(project)
+	names, err := promotecopy.List(project)
 	if err != nil {
 		t.Fatal(err)
-	}
-	var names []string
-	for _, c := range copies {
-		names = append(names, c.Name)
 	}
 	return names
 }
@@ -98,6 +94,11 @@ func TestHalfWrittenCopyIsNotListedReadOrCounted(t *testing.T) {
 		if err := os.WriteFile(path, content, 0o644); err != nil {
 			t.Fatal(err)
 		}
+	}
+
+	// A stray file is no copy, and must not stop the listing.
+	if err := os.WriteFile(filepath.Join(root, "stray"), nil, 0o644); err != nil {
+		t.Fatal(err)
 	}
 
 	if names := listedNames(t, project); !reflect.DeepEqual(names, []string{"ok"}) {

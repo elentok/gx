@@ -124,6 +124,31 @@ func TestStartFinishesAPromoteCutBeforeTheStop(t *testing.T) {
 	}
 }
 
+func TestStartFinishesThePromotesBesideACorruptCopy(t *testing.T) {
+	f := startPromote(t)
+	f.saveCopy(t)
+	// Sorts before "idea", so the start-up meets it first.
+	broken := promotecopy.Dir(f.project, "broken")
+	if err := os.MkdirAll(broken, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(broken, "copy.json"), "{")
+
+	f.restart(t)
+	<-f.H.Server.StartupDone()
+
+	if f.initiative() == "" {
+		t.Error("no Initiative from the good copy")
+	}
+	rows := f.unfinished(t)
+	if len(rows) != 1 || rows[0].Address != "proj:broken" || rows[0].CopyPath != broken {
+		t.Errorf("rows = %+v, want one for proj:broken", rows)
+	}
+	if ok, err := promotecopy.Exists(f.project, "broken"); !ok || err != nil {
+		t.Errorf("corrupt copy = %v, %v, want it kept", ok, err)
+	}
+}
+
 func TestStartOnlyRemovesTheCopyOfAMadeInitiative(t *testing.T) {
 	f := startPromote(t)
 	res, err := f.promote(t, "proj:idea", "what we found")

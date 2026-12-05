@@ -8,11 +8,11 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 
 	"github.com/elentok/gx/fsutil"
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/wire"
-	"github.com/elentok/gx/server/wire/initiative"
 	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/promotecopy"
@@ -26,43 +26,41 @@ func (p *Promoter) RetryWrite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The request's context is left unused, as in Write.
-	res, err := p.retryPromote(req)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	wire.WriteJSON(w, res)
+	wire.WriteJSON(w, p.retryPromote(req))
 }
 
 // retryPromote runs one attempt per address at a time: a press during a running
 // one gets its answer.
-func (p *Promoter) retryPromote(req ops.DesignRetryPromoteRequest) (wire.SessionResult, error) {
+func (p *Promoter) retryPromote(req ops.DesignRetryPromoteRequest) wire.SessionResult {
 	project, epic, refused := SplitEpicAddr(req.Epic)
 	if refused != nil {
-		return *refused, nil
+		return *refused
 	}
-	return p.oneFinish(req.Epic, func() (wire.SessionResult, error) {
+	return p.oneFinish(req.Epic, func() wire.SessionResult {
 		loaded, _ := p.promotes.Load(req.Epic)
-		if mark, _ := loaded.(promoteMark); mark.unfinished == (initiative.UnfinishedPromote{}) {
-			return sessions.Refusal(ops.ReasonPromoteNothingToRetry, fmt.Sprintf("%s has no unfinished promote", req.Epic)), nil
+		if mark, _ := loaded.(promoteMark); mark.unfinished == nil {
+			return sessions.Refusal(ops.ReasonPromoteNothingToRetry, fmt.Sprintf("%s has no unfinished promote", req.Epic))
 		}
 		dir, err := p.projects.Dir(project)
 		if err != nil {
-			return sessions.Refusal(wire.ReasonDesignUnknownEpic, err.Error()), nil
+			return sessions.Refusal(wire.ReasonDesignUnknownEpic, err.Error())
 		}
-		return p.finishPromote(dir, project, epic, p.host.StartSession)
+		end := p.beginPromote(req.Epic)
+		o := p.finishPromote(dir, project, epic, p.host.StartSession)
+		end(o)
+		return o.res
 	})
 }
 
 // oneFinish runs finish alone for addr: it joins a running one and holds the
 // lock designs open takes.
-func (p *Promoter) oneFinish(addr string, finish func() (wire.SessionResult, error)) (wire.SessionResult, error) {
-	v, err, _ := p.promoteRetries.Do(addr, func() (any, error) {
+func (p *Promoter) oneFinish(addr string, finish func() wire.SessionResult) wire.SessionResult {
+	v, _, _ := p.promoteRetries.Do(addr, func() (any, error) {
 		defer p.host.LockOpen(addr)()
-		return finish()
+		return finish(), nil
 	})
 	res, _ := v.(wire.SessionResult)
-	return res, err
+	return res
 }
 
 // FinishPromotes finishes every promote that a stop or crash of the server cut
@@ -74,42 +72,40 @@ func (p *Promoter) FinishPromotes() {
 		return
 	}
 	for _, dir := range dirs {
-		copies, err := promotecopy.List(dir)
+		names, err := promotecopy.List(dir)
 		if err != nil {
 			p.log.Warn("list unfinished promotes", "dir", dir, "err", err)
 			continue
 		}
-		for _, c := range copies {
+		for _, name := range names {
 			project := tickets.ProjectName(dir)
-			addr := project + ":" + c.Name
-			_, err := p.oneFinish(addr, func() (wire.SessionResult, error) {
-				return p.finishAtStart(dir, project, c.Name)
+			p.oneFinish(project+":"+name, func() wire.SessionResult {
+				return p.finishAtStart(dir, project, name)
 			})
-			if err != nil {
-				p.log.Warn("finish promote at start", "design", addr, "err", err)
-			}
 		}
 	}
 }
 
-func (p *Promoter) finishAtStart(projectDir, project, name string) (wire.SessionResult, error) {
+func (p *Promoter) finishAtStart(projectDir, project, name string) wire.SessionResult {
 	addr := project + ":" + name
 	// The socket already serves: a mark or a gone copy means a request of this
 	// run got here first.
 	if _, ran := p.promotes.Load(addr); ran {
-		return wire.SessionResult{}, nil
+		return wire.SessionResult{}
 	}
-	if exists, err := promotecopy.Exists(projectDir, name); err != nil || !exists {
-		return wire.SessionResult{}, err
+	// A copy that cannot be looked into goes on, to fail as an unfinished row.
+	if exists, err := promotecopy.Exists(projectDir, name); err == nil && !exists {
+		return wire.SessionResult{}
 	}
-	mapDir := filepath.Join(projectDir, name)
-	end := p.beginPromote(addr, mapDir)
+	end := p.beginPromote(addr)
+	var o outcome
 	if err := p.stopBeforeFinish(projectDir, project, name); err != nil {
-		res, unfinished := unfinishedAnswer(projectDir, addr, name, err)
-		end(res, nil, unfinished)
-		return res, nil
+		o = unfinished(projectDir, addr, name, err)
+	} else {
+		o = p.finishPromote(projectDir, project, name, nil)
 	}
-	return p.finishPromote(projectDir, project, name, nil)
+	end(o)
+	return o.res
 }
 
 // stopBeforeFinish stops the sessions of a promote cut before it stopped them.
@@ -129,33 +125,57 @@ func (p *Promoter) stopBeforeFinish(projectDir, project, name string) error {
 	return err
 }
 
-// finishPromote ends a promote that removed its Design, wholly or in part, and
-// left its copy. A nil start starts no session.
-func (p *Promoter) finishPromote(projectDir, project, name string, start func(project, slug string) wire.SessionResult) (wire.SessionResult, error) {
+// finishPromote ends a promote that left its copy, with its Design removed,
+// wholly or in part, or not yet. A nil start starts no session. A map that was
+// charted since is kept whole, and only the copy goes: a promote never discards
+// decisions. A failure to remove what is left of the Design leaves the promote
+// unfinished, as a failed create does.
+func (p *Promoter) finishPromote(projectDir, project, name string, start func(project, slug string) wire.SessionResult) outcome {
+	addr := project + ":" + name
+	mapDir := filepath.Join(projectDir, name)
 	// The name is held while the copy exists, so an Initiative there came from
 	// this copy. Tested first: it also reads as a charted map.
-	if tickets.IsInitiativeEpic(filepath.Join(projectDir, name)) {
-		return p.finishCreated(projectDir, project+":"+name, name)
+	if tickets.IsInitiativeEpic(mapDir) {
+		return p.finishCreated(projectDir, addr, name)
 	}
-	return p.createFromCopy(projectDir, project, name, start, func() (wire.SessionResult, error) {
-		return p.removeLeftovers(projectDir, project, name)
-	})
+	unlock := sync.OnceFunc(p.host.LockStats(addr))
+	defer unlock()
+	fail := func(cause error) outcome {
+		unlock()
+		p.refresh(addr)
+		return unfinished(projectDir, addr, name, cause)
+	}
+	charted, err := chartedLeftover(projectDir, project, name)
+	if err != nil {
+		return fail(err)
+	}
+	if charted {
+		if err := promotecopy.Remove(projectDir, name); err != nil {
+			return fail(err)
+		}
+		unlock()
+		p.refresh(addr)
+		return kept(mapDir, chartedRefusal(addr), nil)
+	}
+	// Before the removal, as in replaceDesign.
+	c, err := promotecopy.Read(projectDir, name)
+	if err != nil {
+		return fail(err)
+	}
+	if err := p.removeDesign(projectDir, project, name); err != nil {
+		return fail(err)
+	}
+	return p.createFromCopy(projectDir, project, c, unlock, start)
 }
 
 // finishCreated removes the copy of an Initiative that was already created,
 // after writing the images the cut left out.
-func (p *Promoter) finishCreated(projectDir, addr, name string) (wire.SessionResult, error) {
-	mapDir := filepath.Join(projectDir, name)
-	end := p.beginPromote(addr, mapDir)
-	res := wire.SessionResult{EpicCreated: true}
-	var unfinished initiative.UnfinishedPromote
-	if err := restoreImages(projectDir, name, filepath.Join(mapDir, "images")); err != nil {
-		res, unfinished = unfinishedAnswer(projectDir, addr, name, err)
-	} else if err := promotecopy.Remove(projectDir, name); err != nil {
-		p.log.Warn("remove the copy of a finished promote", "copy", promotecopy.Dir(projectDir, name), "err", err)
+func (p *Promoter) finishCreated(projectDir, addr, name string) outcome {
+	if err := restoreImages(projectDir, name, filepath.Join(projectDir, name, "images")); err != nil {
+		return unfinished(projectDir, addr, name, err)
 	}
-	end(res, nil, unfinished)
-	return res, nil
+	p.removeCopy(projectDir, name)
+	return created(wire.SessionResult{EpicCreated: true})
 }
 
 // restoreImages writes the images of the copy name that dest lacks.
@@ -174,34 +194,6 @@ func restoreImages(projectDir, name, dest string) error {
 		}
 	}
 	return fsutil.CopyFiles(missing, dest)
-}
-
-// leftoverError is a failed removal of what an unfinished promote left. The
-// Design is already gone, so it answers as a failed create does.
-type leftoverError struct{ error }
-
-// removeLeftovers removes what is left of the Design. A map that was charted
-// since is kept whole, and only the copy goes: a promote never discards
-// decisions.
-func (p *Promoter) removeLeftovers(projectDir, project, epic string) (wire.SessionResult, error) {
-	charted, err := chartedLeftover(projectDir, project, epic)
-	if err != nil {
-		return wire.SessionResult{}, leftoverError{err}
-	}
-	if charted {
-		if err := promotecopy.Remove(projectDir, epic); err != nil {
-			return wire.SessionResult{}, leftoverError{err}
-		}
-		return chartedRefusal(project + ":" + epic), nil
-	}
-	err = p.host.RemoveDesign(project, epic)
-	if err == nil {
-		err = os.RemoveAll(filepath.Join(projectDir, epic))
-	}
-	if err != nil {
-		return wire.SessionResult{}, leftoverError{err}
-	}
-	return wire.SessionResult{}, nil
 }
 
 // chartedLeftover reports whether a map file is still there and was given a

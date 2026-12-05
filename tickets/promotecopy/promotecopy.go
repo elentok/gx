@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"github.com/elentok/gx/fsutil"
 )
@@ -35,8 +36,8 @@ type Copy struct {
 	Name     string `json:"name"`
 	Body     string `json:"body"`
 	Findings string `json:"findings"`
-	// Images are file names in the stored copy; Read and List return the paths
-	// of the copy's own files. Save ignores it.
+	// Images are file names in the stored copy; Read returns the paths of the
+	// copy's own files. Save ignores it.
 	Images     []string `json:"images"`
 	Workspace  string   `json:"workspace"`
 	Unfinished bool     `json:"unfinished"`
@@ -131,30 +132,26 @@ func Read(projectDir, name string) (Copy, error) {
 	return c, nil
 }
 
-// List returns the project's copies, by name.
-func List(projectDir string) ([]Copy, error) {
+// List returns the names of the project's copies, sorted. It reads none of them,
+// and lists one it cannot look into, so that the caller's Read reports it
+// without hiding the others.
+func List(projectDir string) ([]string, error) {
 	entries, err := os.ReadDir(filepath.Join(projectDir, rootName))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	} else if err != nil {
 		return nil, err
 	}
-	var copies []Copy
+	var names []string
 	for _, e := range entries {
 		exists, err := Exists(projectDir, e.Name())
-		if err != nil {
-			return nil, err
-		}
-		if !exists {
+		// ENOTDIR is a stray file, not a copy.
+		if errors.Is(err, syscall.ENOTDIR) || (err == nil && !exists) {
 			continue
 		}
-		c, err := Read(projectDir, e.Name())
-		if err != nil {
-			return nil, err
-		}
-		copies = append(copies, c)
+		names = append(names, e.Name())
 	}
-	return copies, nil
+	return names, nil
 }
 
 // Exists reports whether the project has a copy of exactly this name.
