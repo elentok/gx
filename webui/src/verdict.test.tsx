@@ -7,6 +7,7 @@ import {
   VerdictClaudeLoggedOut,
   VerdictClaudeLoginError,
   VerdictConcurrencyCap,
+  VerdictJudgePacePrefix,
   VerdictUsagePrefixClaude,
   VerdictUsagePrefixCodex,
 } from "./generated/server"
@@ -68,6 +69,12 @@ describe("VerdictLine usage override", () => {
       expect(screen.queryByRole("button", { name: "Override" })).toBeNull()
     },
   )
+
+  it("has no button on a Judge pace verdict", () => {
+    const text = `${VerdictJudgePacePrefix}the hourly limit of 6 starts is reached`
+    renderThemed(createElement(VerdictLine, { text }))
+    expect(screen.queryByRole("button", { name: "Override" })).toBeNull()
+  })
 
   it("shows the button on a Codex reason", () => {
     renderThemed(createElement(VerdictLine, { text: gatedCodex }))

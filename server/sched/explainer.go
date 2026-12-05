@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/server/broker"
 	"github.com/elentok/gx/server/disk"
 	harnesschoice "github.com/elentok/gx/server/harness"
+	"github.com/elentok/gx/server/judgepace"
 	"github.com/elentok/gx/server/limits"
 	"github.com/elentok/gx/server/merge"
 	"github.com/elentok/gx/server/projects"
@@ -39,6 +40,7 @@ type ExplainerDeps struct {
 	Disks     *disk.Disk
 	Queue     *queue.Queue
 	Events    *broker.Broker
+	Pace      *judgepace.Pace
 	// ClaudeLogin is the Claude login state; nil holds nothing.
 	ClaudeLogin interface{ Snapshot() claudeauth.Snapshot }
 }
@@ -111,10 +113,10 @@ type Hold struct {
 
 // ClaimHold asks whether a ticket of agent in project is held from claiming.
 // The claim pass and the schedule verdict both ask it, so a rule added here
-// holds the ticket and explains the wait. The login hold comes before the
-// limits, since no reset lifts it, and it also holds an answered ticket. The
-// usage gate comes last, so a rate-limit hold's reason wins; a handoff restart
-// (an answered ticket) is never usage-gated.
+// holds the ticket and explains the wait. The order picks whose reason wins:
+// the login hold (no reset lifts it), then a rate-limit hold, then the usage
+// gate, then the Judge pace. A handoff restart (an answered ticket) skips the
+// usage gate only.
 func (x *Explainer) ClaimHold(project string, t tickets.Ticket, rh harnesschoice.ResolvedHarness) (Hold, bool) {
 	agent := rh.Harness
 	if reason := x.Harness.QueueMissingReason(project, rh); reason != "" {
@@ -135,6 +137,11 @@ func (x *Explainer) ClaimHold(project string, t tickets.Ticket, rh harnesschoice
 	if AnsweredSession(t) == "" {
 		if v, held := x.Limits.UsageGate(agent, time.Now()); held {
 			return Hold{Verdict: v}, true
+		}
+	}
+	if isJudge(t) {
+		if a := x.Pace.Ask(agent); a.Held {
+			return Hold{Verdict: wire.VerdictJudgePacePrefix + a.Why + ", next start " + a.Next.UTC().Format(time.RFC3339)}, true
 		}
 	}
 	return Hold{}, false

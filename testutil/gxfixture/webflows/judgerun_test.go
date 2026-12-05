@@ -64,7 +64,7 @@ func (r *running) hookJudge(t *testing.T, lines ...string) string {
 
 func TestJudgeRun_EachDirectiveSavesItsResult(t *testing.T) {
 	t.Parallel()
-	r := startWith(t, "judge", nil, "--shape", "run")
+	r := startWith(t, "judge", nil, "--shape", "run", "--config", "execution-queue.judge-starts-per-hour=100")
 
 	outcomes := []struct {
 		tag, directive string

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"github.com/elentok/gx/server/judgepace"
 	"github.com/elentok/gx/server/sched"
 	"github.com/elentok/gx/server/wire/claudelogin"
 )
@@ -11,6 +12,7 @@ func newExplainer(s *Server) *sched.Explainer {
 		Registry: s.registry, Guards: s.guards, Projects: s.projects, Harness: s.harness,
 		Limits: s.limits, Rec: s.rec, Disks: s.disks, Queue: s.queue, Events: s.events,
 		ClaudeLogin: s.claudeLogin,
+		Pace:        judgepace.Open(s.cfg.StateDir, &s.settings, s.cfg.JudgePaceNow),
 	})
 }
 

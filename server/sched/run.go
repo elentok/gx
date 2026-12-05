@@ -76,6 +76,13 @@ func (l *Launcher) claim(root queue.RootRef, queued tickets.Address, t tickets.T
 	if err := ticketops.ClaimWithBase(t.Path, resolvedBase); err != nil {
 		return nil, fmt.Errorf("claim %s: %w", ticketAddr, err)
 	}
+	// Counted with the claim, not at launch: the next hold check of this pass
+	// must see it, and a launch that fails still used the start.
+	if isJudge(t) {
+		if err := l.Pace.RecordStart(); err != nil {
+			l.Log.Warn("record judge start", "ticket", ticketAddr, "err", err)
+		}
+	}
 	return &claimed{
 		root: root, queued: queued, ticket: ticket, t: t, dir: dir, repo: repo, agentKind: agentKind, epics: epics,
 		rootBase: rootBase, leafBase: leafBase, answered: answered,

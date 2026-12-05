@@ -29,6 +29,7 @@ import (
 	"github.com/elentok/gx/server/budget"
 	harnesschoice "github.com/elentok/gx/server/harness"
 	"github.com/elentok/gx/server/index"
+	"github.com/elentok/gx/server/judgepace"
 	"github.com/elentok/gx/server/judges"
 	"github.com/elentok/gx/server/merge"
 	"github.com/elentok/gx/server/projects"
@@ -83,6 +84,8 @@ type LauncherDeps struct {
 	Blocks *blockreport.Reporter
 	// Judges holds what each Judge ticket judges.
 	Judges *judges.Judges
+	// Pace records each Judge start.
+	Pace *judgepace.Pace
 	// Socket is the server's socket, which a Judge's tools call back on.
 	Socket string
 	// ClaudeVersion reads the claude release a Judge would run under env; nil

@@ -16,10 +16,11 @@ const (
 	VerdictClaudeKeychainLocked = "waiting: the keychain on the gx Mac is locked"
 	VerdictClaudeLoginError     = "Claude login error"
 
-	// These start every usage-gate verdict, one per harness (the rest is the
-	// window and its reset); the web shows its override button on them.
+	// These start the usage-gate and Judge pace verdicts; the web shows its
+	// override button on the usage ones only.
 	VerdictUsagePrefixClaude = "Claude usage: "
 	VerdictUsagePrefixCodex  = "Codex usage: "
+	VerdictJudgePacePrefix   = "Judge pace: "
 
 	VerdictWaitingOnAnswer    = "waiting on answer"
 	VerdictWaitingReleased    = "waiting (slot released)"
