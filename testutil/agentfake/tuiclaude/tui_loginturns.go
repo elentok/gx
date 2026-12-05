@@ -5,6 +5,7 @@ import . "github.com/elentok/gx/testutil/agentfake"
 import (
 	"errors"
 	"os"
+	"time"
 
 	"github.com/elentok/gx/testutil/claudefake"
 )
@@ -41,12 +42,15 @@ func launchLoginTurns(t *tui, address string) error {
 	return t.setStatus(StatusBusy, "")
 }
 
-// continueLoginTurns answers a later plain prompt with a turn that ends at once.
+// continueLoginTurns answers a later plain prompt with a short turn.
 func continueLoginTurns(t *tui, text, address string, cfg WorkerConfig) error {
 	t.prompt = text
 	if err := startUserTurn(t, text); err != nil {
 		return err
 	}
+	// Ended at once, a failing turn fits between two polls of the pid file and
+	// the server never sees it.
+	time.Sleep(stallTurnLength)
 	return loginTurn(t, cfg, address)
 }
 

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/elentok/gx/transcript"
 
@@ -140,8 +141,13 @@ func TestLoginTurns_ErrorLineUntilTheTurnsStopFailingThenContinueFinishes(t *tes
 			f.waitStatus(StatusIdle, "")
 
 			errorLines := len(assistantLines(t, path))
+			typed := time.Now()
 			f.typeLine("continue")
 			f.waitFor("a second error line", func() bool { return len(assistantLines(t, path)) > errorLines })
+			// The server only counts a turn its pid file poll saw busy.
+			if busy := time.Since(typed); busy < stallTurnLength {
+				t.Errorf("the failing turn ended after %v, want at least %v", busy, stallTurnLength)
+			}
 			f.waitStatus(StatusIdle, "")
 			if fx.finished(t) {
 				t.Fatal("a failing turn reported the ticket finished")
