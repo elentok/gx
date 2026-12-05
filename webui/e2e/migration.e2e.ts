@@ -110,7 +110,7 @@ test("169. Migrating state holds scheduling", async ({ start, page }) => {
     await migrated(fixture)
     await expect
       .poll(() => startupSteps(fixture), { timeout: 30_000 })
-      .toEqual(["first-rescan", "recover-merges", "reclaim-runs"])
+      .toEqual(["finish-promotes", "first-rescan", "recover-merges", "reclaim-runs"])
     expect(await fixture.readStoreFile(oldTicket)).toContain("status: paused")
     await expect
       .poll(() => fixture.cli("tickets", "show", ready), { timeout: 30_000 })
@@ -234,7 +234,7 @@ test("173. Failed start and Migration block", async ({ start, page }) => {
   await test.step("the failed project is rescanned after the migration (170)", async () => {
     await expect
       .poll(() => startupSteps(fixture), { timeout: 30_000 })
-      .toEqual(["first-rescan", "recover-merges", "reclaim-runs"])
+      .toEqual(["finish-promotes", "first-rescan", "recover-merges", "reclaim-runs"])
     expect(await fixture.cli("tickets", "show", "broken:broken-epic/01")).toContain("first")
   })
 
