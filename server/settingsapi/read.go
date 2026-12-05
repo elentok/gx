@@ -128,7 +128,7 @@ func buildEntry(e registry.Entry, project bool, targetDoc, globalDoc []byte) ops
 	out := ops.SettingsEntry{
 		Key: e.Key.String(), Path: e.Key, Type: typeName(e.Type), Section: e.Section.String(),
 		Category: string(e.Category), Group: e.Group, Tier: string(e.Tier), Column: string(e.Column),
-		Description: e.Description, Enum: e.Enum, Min: e.Min, Integer: e.Integer,
+		Description: e.Description, Enum: e.Enum, Min: e.Min, Max: e.Max, Integer: e.Integer,
 		Restart: e.Restart, Risky: e.Risky, ConfirmText: e.ConfirmText, ReadOnly: e.ReadOnly, Identity: e.Identity,
 		Label: e.Label, RiskyOffOnly: e.RiskyOffOnly, Override: string(e.Override),
 	}

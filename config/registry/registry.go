@@ -41,6 +41,7 @@ type Entry struct {
 	Key         KeyPath
 	Type        ValueType
 	Min         *float64 // a number's minimum
+	Max         *float64 // a number's maximum
 	Integer     bool     // a number must be whole
 	Description string
 	// Category, Section and Group place the entry on the settings page.

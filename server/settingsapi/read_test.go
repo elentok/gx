@@ -198,6 +198,26 @@ func TestReadShowsJudgeAndFixBatchDefaults(t *testing.T) {
 	}
 }
 
+func TestReadCarriesMaximum(t *testing.T) {
+	t.Parallel()
+	max := 98.0
+	w, _ := readFixture(t, `{}`, `{}`)
+	w.Registry = registry.New(
+		registry.Entry{Key: registry.Key("execution-queue", "max-judges"), Type: registry.TypeNumber, Max: &max},
+		registry.Entry{Key: registry.Key("execution-queue", "max-agents"), Type: registry.TypeNumber},
+	)
+	resp, err := w.Read(Target{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := entryByKey(t, resp, "execution-queue.max-judges").Max; got == nil || *got != max {
+		t.Fatalf("max = %v, want %v", got, max)
+	}
+	if got := entryByKey(t, resp, "execution-queue.max-agents").Max; got != nil {
+		t.Fatalf("max = %v, want nil", *got)
+	}
+}
+
 func TestReadDistinguishesSetFromDefault(t *testing.T) {
 	t.Parallel()
 	w, _ := readFixture(t, `{"execution-queue":{"max-agents":3}}`, `{}`)

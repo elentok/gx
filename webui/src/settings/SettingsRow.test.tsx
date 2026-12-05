@@ -77,6 +77,12 @@ describe("SettingsRow", () => {
     expect(setup(entry({ type: "size" })).getByText("e.g. 50G")).toBeTruthy()
   })
 
+  it("shows the allowed range beside a number with a maximum only", () => {
+    expect(setup(entry({ min: 1, max: 98 })).getByText("1 to 98")).toBeTruthy()
+    const plain = setup(entry({ min: 1 }))
+    expect(within(plain.container).queryByText(/1 to|at most/)).toBeNull()
+  })
+
   it("an enum segment click sends that option", async () => {
     const { getByRole, onWrite } = setup(entry({ type: "enum", enum: ["a", "b"], default: "a" }))
     fireEvent.click(getByRole("button", { name: "b" }))

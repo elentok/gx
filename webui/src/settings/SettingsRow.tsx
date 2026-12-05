@@ -44,6 +44,12 @@ const HINTS: Record<string, string> = {
   size: "e.g. 50G",
 }
 
+// Only a hint: the server alone validates, so a typed value outside it is still sent.
+const rangeHint = ({ min, max }: SettingsEntry) => {
+  if (max === undefined) return undefined
+  return min === undefined ? `at most ${max}` : `${min} to ${max}`
+}
+
 // The width of a text box that shares its row with the buttons.
 const rowBox = { minW: "0", maxW: "220px" } as const
 
@@ -66,6 +72,7 @@ export function TextControl({
 }: ControlProps & { cancellable?: boolean }) {
   const listId = useId()
   const names = useModelNames(modelKeyHarness(entry.key))
+  const hint = HINTS[entry.type] ?? rangeHint(entry)
   return (
     <>
       {names.length > 0 && (
@@ -92,9 +99,9 @@ export function TextControl({
         }}
         {...rowBox}
       />
-      {HINTS[entry.type] && (
+      {hint && (
         <Text fontSize="xs" color="text.dim">
-          {HINTS[entry.type]}
+          {hint}
         </Text>
       )}
       <Button disabled={!dirty || pending} onClick={() => save(draftValue(entry.type, draft))}>

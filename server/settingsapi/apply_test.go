@@ -91,6 +91,22 @@ func TestApplyRefusals(t *testing.T) {
 	}
 }
 
+func TestApplyRefusesAboveMaximum(t *testing.T) {
+	max := 98.0
+	reg := registry.New(registry.Entry{Key: registry.Key("execution-queue", "max-judges"), Type: registry.TypeNumber, Max: &max})
+	out, err := Apply(reg, ScopeGlobal, []byte(`{}`), []Change{set(`99`, "execution-queue", "max-judges")})
+	if out != nil {
+		t.Fatalf("returned bytes %q", out)
+	}
+	r, ok := err.(*Refusal)
+	if !ok {
+		t.Fatalf("err = %v", err)
+	}
+	if len(r.Keys) != 1 || r.Keys[0].String() != "execution-queue.max-judges" || !strings.Contains(r.Reason, "Must be at most 98.") {
+		t.Fatalf("refusal = %+v", r)
+	}
+}
+
 func TestApplyChecksRefusalCarriesParseConfigMessage(t *testing.T) {
 	_, err := Apply(registry.Default(), ScopeProject, []byte(`{}`), []Change{set(`{"test":{"changed":"x"}}`, "checks")})
 	if err == nil || !strings.Contains(err.Error(), `"full" is required`) {

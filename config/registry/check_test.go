@@ -7,8 +7,19 @@ import (
 	"testing"
 )
 
+func TestEntrySchemaMaximum(t *testing.T) {
+	max := 98.0
+	if got := entrySchema(Entry{Type: TypeNumber, Max: &max})["maximum"]; got != max {
+		t.Fatalf("maximum = %v, want %v", got, max)
+	}
+	if got, ok := entrySchema(Entry{Type: TypeNumber})["maximum"]; ok {
+		t.Fatalf("maximum = %v, want no key", got)
+	}
+}
+
 func TestCheckValue(t *testing.T) {
-	min := 1.0
+	min, max := 1.0, 98.0
+	ranged := Entry{Type: TypeNumber, Min: &min, Max: &max, Integer: true}
 	parseSize := func(s string) (int64, error) {
 		if s == "20G" {
 			return 20, nil
@@ -27,6 +38,9 @@ func TestCheckValue(t *testing.T) {
 		{"number below min", Entry{Type: TypeNumber, Min: &min}, `0`, false},
 		{"number not integer", Entry{Type: TypeNumber, Integer: true}, `1.5`, false},
 		{"number string", Entry{Type: TypeNumber}, `"3"`, false},
+		{"number at max", ranged, `98`, true},
+		{"number above max", ranged, `99`, false},
+		{"ranged number fraction", ranged, `1.5`, false},
 		{"duration ok", Entry{Type: TypeDuration}, `"5m"`, true},
 		{"duration 5mm", Entry{Type: TypeDuration}, `"5mm"`, false},
 		{"duration zero", Entry{Type: TypeDuration}, `"0s"`, false},

@@ -60,6 +60,9 @@ func entrySchema(e Entry) map[string]any {
 		if e.Min != nil {
 			s["minimum"] = *e.Min
 		}
+		if e.Max != nil {
+			s["maximum"] = *e.Max
+		}
 	case TypeNumberList:
 		s["type"] = "array"
 		s["items"] = map[string]any{"type": "number", "minimum": 0}

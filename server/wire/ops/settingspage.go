@@ -95,6 +95,7 @@ type SettingsEntry struct {
 	Description string   `json:"description"`
 	Enum        []string `json:"enum,omitempty"`
 	Min         *float64 `json:"min,omitempty"`
+	Max         *float64 `json:"max,omitempty"`
 	Integer     bool     `json:"integer,omitempty"`
 	Restart     bool     `json:"restart,omitempty"`
 	Risky       bool     `json:"risky,omitempty"`

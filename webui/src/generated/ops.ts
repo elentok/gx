@@ -1310,6 +1310,7 @@ export interface SettingsEntry {
   description: string;
   enum?: string[];
   min?: number /* float64 */;
+  max?: number /* float64 */;
   integer?: boolean;
   restart?: boolean;
   risky?: boolean;

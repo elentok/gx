@@ -175,5 +175,8 @@ func checkNumber(e Entry, v float64) error {
 	if e.Min != nil && v < *e.Min {
 		return fmt.Errorf("Must be at least %v.", *e.Min)
 	}
+	if e.Max != nil && v > *e.Max {
+		return fmt.Errorf("Must be at most %v.", *e.Max)
+	}
 	return nil
 }
