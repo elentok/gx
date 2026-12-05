@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/config"
+	"github.com/elentok/gx/fsutil"
 )
 
 // projectFile marks a directory as a ticket-store project.
@@ -147,7 +148,8 @@ func Sweep(stateDir string, now time.Time) (removed int, err error) {
 }
 
 // removeUnheld unlinks path while holding its exclusive lock, so no holder
-// loses its file. Release never unlinks: see stillAt for what unlinking costs.
+// loses its file. Release never unlinks: see fsutil.StillAt for what unlinking
+// costs.
 func removeUnheld(path string) bool {
 	f, err := os.Open(path)
 	if err != nil {
@@ -157,18 +159,7 @@ func removeUnheld(path string) bool {
 	if syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
 		return false
 	}
-	return stillAt(f, path) && os.Remove(path) == nil
-}
-
-// stillAt reports whether path still names the open file f. A sweep may unlink
-// a file between its open and its lock, and a lock on that file excludes nobody.
-func stillAt(f *os.File, path string) bool {
-	held, err := f.Stat()
-	if err != nil {
-		return false
-	}
-	named, err := os.Stat(path)
-	return err == nil && os.SameFile(held, named)
+	return fsutil.StillAt(f, path) && os.Remove(path) == nil
 }
 
 // acquire takes a flock, so the kernel drops it when the holder dies.
@@ -187,7 +178,8 @@ func acquire(projectDir string, how int) (func(), error) {
 	for {
 		err := syscall.Flock(int(f.Fd()), how|syscall.LOCK_NB)
 		if err == nil {
-			if stillAt(f, path) {
+			// A sweep may have unlinked the file between its open and its lock.
+			if fsutil.StillAt(f, path) {
 				break
 			}
 			f.Close()

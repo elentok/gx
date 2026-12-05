@@ -6,6 +6,8 @@ import (
 	"os"
 	"syscall"
 	"time"
+
+	"github.com/elentok/gx/fsutil"
 )
 
 // ticketLockTimeout is a var so tests can shorten it.
@@ -60,11 +62,8 @@ func tryFlock(path string) (*os.File, error) {
 		f.Close()
 		return nil, err
 	}
-	// The last holder may have removed the file between the open and the flock,
-	// and a lock on an unlinked file excludes nobody.
-	locked, lockedErr := f.Stat()
-	named, namedErr := os.Stat(path)
-	if lockedErr != nil || namedErr != nil || !os.SameFile(locked, named) {
+	// The last holder may have removed the file between the open and the flock.
+	if !fsutil.StillAt(f, path) {
 		f.Close()
 		return nil, nil
 	}

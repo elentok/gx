@@ -7,6 +7,15 @@ import (
 	"path/filepath"
 )
 
+// StillAt reports whether path still names the open file f. Whoever locks a file
+// that others unlink must check it after the flock: a lock on an unlinked file
+// excludes nobody.
+func StillAt(f *os.File, path string) bool {
+	held, heldErr := f.Stat()
+	named, namedErr := os.Stat(path)
+	return heldErr == nil && namedErr == nil && os.SameFile(held, named)
+}
+
 // WriteFileAtomic replaces path's content via a same-directory temp file plus
 // rename, so a concurrent reader always sees either the old or the new content
 // in full, never a torn/truncated write from an in-place os.WriteFile.

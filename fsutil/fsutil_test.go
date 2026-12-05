@@ -64,6 +64,31 @@ func TestWriteFilePrivateAtomic_WritesOwnerOnlyAndLeavesNoTempFile(t *testing.T)
 	}
 }
 
+func TestStillAt(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "f.lock")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+
+	if !StillAt(f, path) {
+		t.Error("StillAt = false for a file still at its path")
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if StillAt(f, path) {
+		t.Error("StillAt = true after the path was removed")
+	}
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if StillAt(f, path) {
+		t.Error("StillAt = true after another file took the path")
+	}
+}
+
 func TestWriteFileAtomic_MissingDirFails(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "missing", "f.md")
 	if err := WriteFileAtomic(path, []byte("x")); err == nil {

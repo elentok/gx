@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"syscall"
 	"time"
+
+	"github.com/elentok/gx/fsutil"
 )
 
 // Every worktree gets its own entry dir (see checkoutBinary) and nothing tells
@@ -39,7 +41,7 @@ func holdEntry(dir string) (release func(), err error) {
 		// Without the lock the fresh stamp still protects the entry.
 		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_SH)
 		// A prune holding the lock may have removed the dir meanwhile.
-		if !stillAt(f, dir) {
+		if !fsutil.StillAt(f, dir) {
 			f.Close()
 			continue
 		}
@@ -47,13 +49,6 @@ func holdEntry(dir string) (release func(), err error) {
 		_ = os.Chtimes(dir, now, now)
 		return func() { f.Close() }, nil
 	}
-}
-
-// stillAt reports whether path still names the open file f.
-func stillAt(f *os.File, path string) bool {
-	held, herr := f.Stat()
-	now, nerr := os.Stat(path)
-	return herr == nil && nerr == nil && os.SameFile(held, now)
 }
 
 // prune removes the entries of binDir unused for unusedEntryAge, except the one
