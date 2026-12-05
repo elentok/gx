@@ -84,7 +84,7 @@ func epicsDeps(s *Server) epics.Deps {
 			return since, perCheck
 		},
 		DesignUncharted:  s.designs.Uncharted,
-		PromoteState:     s.designs.PromoteState,
+		PromoteState:     s.designs.Promoter.State,
 		InitiativeStarts: s.initiativeStarter,
 		SubagentRuns: func(id string) ([]chat.SubagentRun, *wire.SessionInFlightTool, error) {
 			return s.sessionChat.SubagentRuns(id)

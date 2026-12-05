@@ -4,7 +4,6 @@ import (
 	"reflect"
 	"time"
 
-	"github.com/elentok/gx/server/designs"
 	"github.com/elentok/gx/server/devbuild"
 	"github.com/elentok/gx/server/lifecycle"
 	"github.com/elentok/gx/server/wire"
@@ -45,7 +44,7 @@ type startupHost struct{ s *Server }
 
 func (h startupHost) MigrationsDone() <-chan struct{} { return h.s.migrator.Done() }
 func (h startupHost) EndStartup()                     { h.s.migrator.EndStartup() }
-func (h startupHost) FinishPromotes()                 { designs.FinishPromotes(h.s.designs) }
+func (h startupHost) FinishPromotes()                 { h.s.designs.Promoter.FinishPromotes() }
 func (h startupHost) Rescan()                         { h.s.idx.Rescan() }
 func (h startupHost) RecoverMerges()                  { h.s.merger.RecoverMerges() }
 func (h startupHost) ReclaimRuns()                    { h.s.reclaimer.ReclaimRuns() }

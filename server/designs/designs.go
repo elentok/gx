@@ -17,6 +17,7 @@ import (
 	"github.com/elentok/gx/git/history"
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/server/designs/drafts"
+	"github.com/elentok/gx/server/designs/promoter"
 	"github.com/elentok/gx/server/imagestore"
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/sessions"
@@ -381,14 +382,12 @@ func (s *Designs) openEpicDesign(req wire.DesignOpenRequest, web bool, sc sessio
 	if !ok || project == "" || epic == "" || (strings.Contains(req.Epic, "/") && !designTicketRe.MatchString(ticket)) {
 		return sessions.Refusal(wire.ReasonSessionBadRequest, fmt.Sprintf("%q is not an epic address (want project:epic or project:epic/NN)", req.Epic)), false, nil
 	}
-	dir, reason, msg := s.mapEpicDir(project, epic)
+	dir, reason, msg := promoter.MapEpicDir(s.projects, project, epic)
 	if reason != "" {
 		return sessions.Refusal(reason, msg), false, nil
 	}
 
-	mu, _ := s.designOpens.LoadOrStore(epicAddr, &sync.Mutex{})
-	mu.(*sync.Mutex).Lock()
-	defer mu.(*sync.Mutex).Unlock()
+	defer s.designOpens.lock(epicAddr)()
 
 	live, err := s.liveDesignSession(epicAddr)
 	if err != nil {
@@ -445,23 +444,6 @@ func designLaunchCtx(req wire.DesignOpenRequest) sessions.SessionCtx {
 	return sessions.SessionCtx{LaunchDesign: true, Model: req.Model, Effort: req.Effort}
 }
 
-// mapEpicDir returns the project dir of a map epic, or the refusal reason and
-// message when the project or epic is unknown or the epic is not a map.
-func (s *Designs) mapEpicDir(project, epic string) (dir, reason, msg string) {
-	dir, err := s.projects.Dir(project)
-	if err != nil {
-		return "", wire.ReasonDesignUnknownEpic, err.Error()
-	}
-	epicDir := filepath.Join(dir, epic)
-	if fi, err := os.Stat(epicDir); err != nil || !fi.IsDir() {
-		return "", wire.ReasonDesignUnknownEpic, fmt.Sprintf("no epic %s:%s", project, epic)
-	}
-	if !tickets.IsMapEpic(epicDir) {
-		return "", wire.ReasonDesignNotMapEpic, fmt.Sprintf("%s:%s is not a map epic", project, epic)
-	}
-	return dir, "", ""
-}
-
 func designWorktreeRefusal(reason, msg string) wire.DesignWorktreeResult {
 	return wire.DesignWorktreeResult{Refused: true, Reason: reason, Message: msg}
 }
@@ -488,14 +470,12 @@ func (s *Designs) designWorktree(req wire.DesignWorktreeRequest) (wire.DesignWor
 	if !ok || project == "" || epic == "" || strings.Contains(epic, "/") {
 		return designWorktreeRefusal(wire.ReasonSessionBadRequest, fmt.Sprintf("%q is not an epic address (want project:epic)", req.Epic)), nil
 	}
-	_, reason, msg := s.mapEpicDir(project, epic)
+	_, reason, msg := promoter.MapEpicDir(s.projects, project, epic)
 	if reason != "" {
 		return designWorktreeRefusal(reason, msg), nil
 	}
 
-	mu, _ := s.designOpens.LoadOrStore(req.Epic, &sync.Mutex{})
-	mu.(*sync.Mutex).Lock()
-	defer mu.(*sync.Mutex).Unlock()
+	defer s.designOpens.lock(req.Epic)()
 
 	d, err := s.resolveDesignDir(project, epic, req.ExcludeSession)
 	if err != nil {
@@ -542,9 +522,7 @@ func (s *Designs) openNewDesign(req wire.DesignOpenRequest) (wire.SessionResult,
 	}
 	addr := req.Project + ":" + slug
 
-	mu, _ := s.designOpens.LoadOrStore(addr, &sync.Mutex{})
-	mu.(*sync.Mutex).Lock()
-	defer mu.(*sync.Mutex).Unlock()
+	defer s.designOpens.lock(addr)()
 
 	if _, err := os.Stat(filepath.Join(dir, slug)); err == nil {
 		return sessions.Refusal(wire.ReasonDesignEpicExists, fmt.Sprintf("%s already has an epic %s", req.Project, slug)), nil
@@ -715,7 +693,7 @@ func (s *Designs) startSession(project, slug, worktree, rebaseNote string, sc se
 // route: a map with no Destination, no tickets of any status, no saved promote
 // copy and no live design session.
 func (s *Designs) Uncharted(epicAddr string, e tickets.Epic) (bool, error) {
-	if !unchartedMap(e) {
+	if !promoter.UnchartedMap(e) {
 		return false, nil
 	}
 	if saved, err := promotecopy.Exists(filepath.Dir(e.Path), e.Name); err != nil || saved {
@@ -723,22 +701,6 @@ func (s *Designs) Uncharted(epicAddr string, e tickets.Epic) (bool, error) {
 	}
 	live, err := s.liveDesignSession(epicAddr)
 	return live == nil, err
-}
-
-// unchartedMap is Uncharted without the live session check, which a promote
-// does not make: it stops the session itself.
-func unchartedMap(e tickets.Epic) bool {
-	return e.IsMap && schema.Section(e.Body, "Destination") == "" && len(e.Tickets) == 0
-}
-
-// splitEpicAddr parses "project:epic", refusing anything else.
-func splitEpicAddr(addr string) (project, epic string, refused *wire.SessionResult) {
-	project, epic, ok := strings.Cut(addr, ":")
-	if !ok || project == "" || epic == "" || strings.Contains(epic, "/") {
-		res := sessions.Refusal(wire.ReasonSessionBadRequest, fmt.Sprintf("%q is not an epic address (want project:epic)", addr))
-		return "", "", &res
-	}
-	return project, epic, nil
 }
 
 func (s *Designs) deleteWrite(w http.ResponseWriter, r *http.Request) {
@@ -759,7 +721,7 @@ func (s *Designs) deleteWrite(w http.ResponseWriter, r *http.Request) {
 // rule from disk under the lock designs open takes, so a session or a chart
 // that lands first wins. Exited session records stay.
 func (s *Designs) deleteDesign(req wire.DesignDeleteRequest) (wire.SessionResult, error) {
-	project, epic, refused := splitEpicAddr(req.Epic)
+	project, epic, refused := promoter.SplitEpicAddr(req.Epic)
 	if refused != nil {
 		return *refused, nil
 	}
@@ -768,9 +730,7 @@ func (s *Designs) deleteDesign(req wire.DesignDeleteRequest) (wire.SessionResult
 		return sessions.Refusal(wire.ReasonDesignUnknownEpic, err.Error()), nil
 	}
 
-	mu, _ := s.designOpens.LoadOrStore(req.Epic, &sync.Mutex{})
-	mu.(*sync.Mutex).Lock()
-	defer mu.(*sync.Mutex).Unlock()
+	defer s.designOpens.lock(req.Epic)()
 
 	epics, err := tickets.LoadResolved(project, dir)
 	if err != nil {
@@ -807,7 +767,7 @@ func (s *Designs) deleteDesign(req wire.DesignDeleteRequest) (wire.SessionResult
 		return wire.SessionResult{}, err
 	}
 	// Forgets a failed promote of this Design and publishes the delete.
-	recordPromoteEnd(s, req.Epic, promoteMark{})
+	s.Promoter.Forget(req.Epic)
 	return wire.SessionResult{}, nil
 }
 

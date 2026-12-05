@@ -112,7 +112,7 @@ type Deps struct {
 	// the configured attempts per check. Nil means no reset and the default cap.
 	PRCIFix         func(e tickets.Epic) (since time.Time, perCheck int)
 	DesignUncharted func(epicAddr string, e tickets.Epic) (bool, error)
-	// PromoteState is Designs.PromoteState.
+	// PromoteState is Promoter.State.
 	PromoteState func(epicAddr string) (running bool, session, failure string)
 	// Initiatives holds what the Initiative page says about its Start session.
 	InitiativeStarts interface {

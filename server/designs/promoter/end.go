@@ -1,4 +1,4 @@
-package designs
+package promoter
 
 import (
 	"errors"
@@ -24,11 +24,11 @@ type promoteMark struct {
 	unfinished initiative.UnfinishedPromote
 }
 
-// UnfinishedPromotes lists the promotes that removed their Design and created no
+// Unfinished lists the promotes that removed their Design and created no
 // Initiative, ordered by address. It knows only this server run's.
-func UnfinishedPromotes(s *Designs) []initiative.UnfinishedPromote {
+func (p *Promoter) Unfinished() []initiative.UnfinishedPromote {
 	var rows []initiative.UnfinishedPromote
-	s.promotes.Range(func(_, v any) bool {
+	p.promotes.Range(func(_, v any) bool {
 		if mark, _ := v.(promoteMark); mark.unfinished != (initiative.UnfinishedPromote{}) {
 			rows = append(rows, mark.unfinished)
 		}
@@ -38,13 +38,17 @@ func UnfinishedPromotes(s *Designs) []initiative.UnfinishedPromote {
 	return rows
 }
 
-// PromoteState says whether a promote of addr is running, and else which
-// session it started or why it left the Design in place.
-func (s *Designs) PromoteState(addr string) (running bool, session, failure string) {
-	v, _ := s.promotes.Load(addr)
+// State says whether a promote of addr is running, and else which session it
+// started or why it left the Design in place.
+func (p *Promoter) State(addr string) (running bool, session, failure string) {
+	v, _ := p.promotes.Load(addr)
 	mark, _ := v.(promoteMark)
 	return mark.running, mark.session, mark.failure
 }
+
+// Forget drops what is known of the promote of addr, whose Design was deleted,
+// and publishes the change.
+func (p *Promoter) Forget(addr string) { p.recordPromoteEnd(addr, promoteMark{}) }
 
 // beginPromote marks the promote of addr, whose map folder is mapDir, as
 // running. The returned end, the one place a promote ends, records the result
@@ -52,10 +56,10 @@ func (s *Designs) PromoteState(addr string) (running bool, session, failure stri
 // refusal or an error counts as a failure while the Design is still there.
 // unfinished is zero unless the create failed after the Design was removed. An
 // earlier unfinished row stays listed while this one runs.
-func (s *Designs) beginPromote(addr, mapDir string) (end func(wire.SessionResult, error, initiative.UnfinishedPromote)) {
-	v, _ := s.promotes.Load(addr)
+func (p *Promoter) beginPromote(addr, mapDir string) (end func(wire.SessionResult, error, initiative.UnfinishedPromote)) {
+	v, _ := p.promotes.Load(addr)
 	prior, _ := v.(promoteMark)
-	s.promotes.Store(addr, promoteMark{running: true, unfinished: prior.unfinished})
+	p.promotes.Store(addr, promoteMark{running: true, unfinished: prior.unfinished})
 	return func(res wire.SessionResult, err error, unfinished initiative.UnfinishedPromote) {
 		var mark promoteMark
 		switch {
@@ -71,19 +75,19 @@ func (s *Designs) beginPromote(addr, mapDir string) (end func(wire.SessionResult
 		default:
 			mark.failure = res.Message
 		}
-		recordPromoteEnd(s, addr, mark)
+		p.recordPromoteEnd(addr, mark)
 	}
 }
 
 // recordPromoteEnd needs no running promote, so a failure found outside a
 // request can be recorded too. An empty mark forgets addr.
-func recordPromoteEnd(s *Designs, addr string, mark promoteMark) {
+func (p *Promoter) recordPromoteEnd(addr string, mark promoteMark) {
 	if mark == (promoteMark{}) {
-		s.promotes.Delete(addr)
+		p.promotes.Delete(addr)
 	} else {
-		s.promotes.Store(addr, mark)
+		p.promotes.Store(addr, mark)
 	}
-	s.events.Publish(wire.EventTicketChanged, addr)
+	p.events.Publish(wire.EventTicketChanged, addr)
 }
 
 // mapFileExists is the test for "the Design still exists".

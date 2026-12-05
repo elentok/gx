@@ -1,4 +1,4 @@
-package designs
+package promoter
 
 import (
 	"encoding/json"
@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 
 	"github.com/elentok/gx/fsutil"
 	"github.com/elentok/gx/server/chatdrafts"
@@ -24,7 +23,8 @@ import (
 	"github.com/elentok/gx/tickets/promotecopy"
 )
 
-func promoteWrite(s *Designs, w http.ResponseWriter, r *http.Request) {
+// Write serves the promote route.
+func (p *Promoter) Write(w http.ResponseWriter, r *http.Request) {
 	var req ops.DesignPromoteRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -32,7 +32,7 @@ func promoteWrite(s *Designs, w http.ResponseWriter, r *http.Request) {
 	}
 	// The request's context is left unused: stopping the calling session can
 	// kill the caller, and the promote has to finish.
-	res, err := promoteDesign(s, req)
+	res, err := p.promoteDesign(req)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -42,17 +42,15 @@ func promoteWrite(s *Designs, w http.ResponseWriter, r *http.Request) {
 
 // promoteDesign makes every check before anything is stopped, saved or
 // deleted, and holds the lock designs open takes until the Initiative exists.
-func promoteDesign(s *Designs, req ops.DesignPromoteRequest) (wire.SessionResult, error) {
-	project, epic, refused := splitEpicAddr(req.Epic)
+func (p *Promoter) promoteDesign(req ops.DesignPromoteRequest) (wire.SessionResult, error) {
+	project, epic, refused := SplitEpicAddr(req.Epic)
 	if refused != nil {
 		return *refused, nil
 	}
 
-	mu, _ := s.designOpens.LoadOrStore(req.Epic, &sync.Mutex{})
-	mu.(*sync.Mutex).Lock()
-	defer mu.(*sync.Mutex).Unlock()
+	defer p.host.LockOpen(req.Epic)()
 
-	dir, reason, msg := s.mapEpicDir(project, epic)
+	dir, reason, msg := MapEpicDir(p.projects, project, epic)
 	if reason != "" {
 		return sessions.Refusal(reason, msg), nil
 	}
@@ -66,7 +64,7 @@ func promoteDesign(s *Designs, req ops.DesignPromoteRequest) (wire.SessionResult
 	if e.Initiative != "" {
 		return sessions.Refusal(ops.ReasonPromoteMilestone, fmt.Sprintf("%s belongs to the Milestone of %s", req.Epic, e.Initiative)), nil
 	}
-	if !unchartedMap(e) {
+	if !UnchartedMap(e) {
 		return chartedRefusal(req.Epic), nil
 	}
 	// The Initiative takes the Design's name, so what the Design itself holds
@@ -93,20 +91,20 @@ func promoteDesign(s *Designs, req ops.DesignPromoteRequest) (wire.SessionResult
 		return wire.SessionResult{}, err
 	}
 	saved := promotecopy.Copy{Name: epic, Body: e.Body, Findings: req.Findings, Unfinished: true}
-	if s.workspaces != nil {
-		saved.Workspace = s.workspaces.Workspace(req.Epic)
+	if p.workspaces != nil {
+		saved.Workspace = p.workspaces.Workspace(req.Epic)
 	}
 	if err := promotecopy.Save(dir, saved, images); err != nil {
 		return copyUnwritableRefusal(err), nil
 	}
 
-	res, err := stopDesignSessions(s, req.Epic)
+	res, err := p.host.StopSessions(req.Epic)
 	if err != nil || res.Refused {
-		s.beginPromote(req.Epic, e.Path)(res, err, initiative.UnfinishedPromote{})
+		p.beginPromote(req.Epic, e.Path)(res, err, initiative.UnfinishedPromote{})
 	} else {
-		res, err = createFromCopy(s, dir, project, epic, s.startInitiative, func() (wire.SessionResult, error) {
-			res, err := removePromoted(s, dir, project, epic)
-			if err == nil && !res.Refused && chatdrafts.HookArmed(s.stats.hookDir, chatdrafts.HookPromoteHalt) {
+		res, err = p.createFromCopy(dir, project, epic, p.host.StartSession, func() (wire.SessionResult, error) {
+			res, err := p.removePromoted(dir, project, epic)
+			if err == nil && !res.Refused && chatdrafts.HookArmed(p.hookDir, chatdrafts.HookPromoteHalt) {
 				err = errPromoteHalted
 			}
 			return res, err
@@ -128,16 +126,16 @@ var errPromoteHalted = errors.New("test hook: promote halted")
 
 // removePromoted removes the map's worktree, branch and folder. A refusal or an
 // error means the map file is still there.
-func removePromoted(s *Designs, projectDir, project, epic string) (wire.SessionResult, error) {
+func (p *Promoter) removePromoted(projectDir, project, epic string) (wire.SessionResult, error) {
 	addr := project + ":" + epic
 	e, found, err := loadEpic(projectDir, project, epic)
 	if err != nil {
 		return wire.SessionResult{}, err
 	}
-	if !found || !unchartedMap(e) {
+	if !found || !UnchartedMap(e) {
 		return chartedRefusal(addr), nil
 	}
-	err = s.forceRemoveDesign(project, epic)
+	err = p.host.RemoveDesign(project, epic)
 	if err == nil {
 		err = os.RemoveAll(e.Path)
 	}
@@ -147,25 +145,7 @@ func removePromoted(s *Designs, projectDir, project, epic string) (wire.SessionR
 		if mapFileExists(e.Path) {
 			return wire.SessionResult{}, err
 		}
-		s.log.Warn("remove promoted design", "design", addr, "err", err)
-	}
-	return wire.SessionResult{}, nil
-}
-
-// stopDesignSessions stops every live design session of addr, with no resume.
-func stopDesignSessions(s *Designs, addr string) (wire.SessionResult, error) {
-	list, err := s.sessions.ListSessions()
-	if err != nil {
-		return wire.SessionResult{}, err
-	}
-	for _, in := range list {
-		if !isLiveDesignSession(in, addr) {
-			continue
-		}
-		res, err := s.sessions.Stopper.StopSessionNoResume(wire.SessionRequest{ID: in.ID})
-		if err != nil || (res.Refused && res.Reason != wire.ReasonSessionNotLive) {
-			return res, err
-		}
+		p.log.Warn("remove promoted design", "design", addr, "err", err)
 	}
 	return wire.SessionResult{}, nil
 }
@@ -177,32 +157,32 @@ func stopDesignSessions(s *Designs, addr string) (wire.SessionResult, error) {
 // failed create is no error: the answer says so, the copy stays and no part of
 // the Initiative does. A failed start is none either: the Initiative stays and
 // the answer carries the start error.
-func createFromCopy(s *Designs, projectDir, project, name string, start func(project, slug string) wire.SessionResult, removeDesign func() (wire.SessionResult, error)) (res wire.SessionResult, err error) {
+func (p *Promoter) createFromCopy(projectDir, project, name string, start func(project, slug string) wire.SessionResult, removeDesign func() (wire.SessionResult, error)) (res wire.SessionResult, err error) {
 	addr := project + ":" + name
-	end := s.beginPromote(addr, filepath.Join(projectDir, name))
+	end := p.beginPromote(addr, filepath.Join(projectDir, name))
 	var unfinished initiative.UnfinishedPromote
 	defer func() { end(res, err, unfinished) }()
-	c, res, unfinished, err := replaceDesign(s, projectDir, addr, name, removeDesign)
+	c, res, unfinished, err := p.replaceDesign(projectDir, addr, name, removeDesign)
 	if err != nil {
 		return res, err
 	}
 	// Before the placement, as openNewDesign explains. A refusal needs it too:
 	// the page must know a map file written since the last rescan.
-	if err := s.idx.Refresh(); err != nil {
-		s.log.Warn("refresh index after promote", "design", addr, "err", err)
+	if err := p.idx.Refresh(); err != nil {
+		p.log.Warn("refresh index after promote", "design", addr, "err", err)
 	}
 	if res.Refused || !res.EpicCreated {
 		return res, nil
 	}
-	if s.workspaces != nil {
-		if err := s.workspaces.SetMember(addr, c.Workspace); err != nil {
-			s.log.Warn("place the Initiative in its workspace", "epic", addr, "err", err)
+	if p.workspaces != nil {
+		if err := p.workspaces.SetMember(addr, c.Workspace); err != nil {
+			p.log.Warn("place the Initiative in its workspace", "epic", addr, "err", err)
 		}
 	}
 	if err := promotecopy.Remove(projectDir, name); err != nil {
-		s.log.Warn("remove the copy of a finished promote", "copy", promotecopy.Dir(projectDir, name), "err", err)
+		p.log.Warn("remove the copy of a finished promote", "copy", promotecopy.Dir(projectDir, name), "err", err)
 	}
-	chatdrafts.HookHold(s.stats.hookDir, chatdrafts.HookPromoteHoldStart)
+	chatdrafts.HookHold(p.hookDir, chatdrafts.HookPromoteHoldStart)
 	// After the placement: the session joins the Initiative's workspace.
 	if start != nil {
 		started := start(project, name)
@@ -218,8 +198,8 @@ func createFromCopy(s *Designs, projectDir, project, name string, start func(pro
 // create, so a late stats write finds the Design or an epic that is no map. A
 // failed create, or a leftoverError of removeDesign, returns no error but a
 // filled UnfinishedPromote.
-func replaceDesign(s *Designs, projectDir, addr, name string, removeDesign func() (wire.SessionResult, error)) (promotecopy.Copy, wire.SessionResult, initiative.UnfinishedPromote, error) {
-	defer s.stats.locks.lock(addr)()
+func (p *Promoter) replaceDesign(projectDir, addr, name string, removeDesign func() (wire.SessionResult, error)) (promotecopy.Copy, wire.SessionResult, initiative.UnfinishedPromote, error) {
+	defer p.host.LockStats(addr)()
 	var none initiative.UnfinishedPromote
 	unfinished := func(cause error) (promotecopy.Copy, wire.SessionResult, initiative.UnfinishedPromote, error) {
 		res, row := unfinishedAnswer(projectDir, addr, name, cause)
@@ -234,8 +214,8 @@ func replaceDesign(s *Designs, projectDir, addr, name string, removeDesign func(
 			return promotecopy.Copy{}, res, none, err
 		}
 	}
-	chatdrafts.HookHold(s.stats.hookDir, chatdrafts.HookPromoteHoldRemoved)
-	c, err := createInitiative(s, projectDir, name)
+	chatdrafts.HookHold(p.hookDir, chatdrafts.HookPromoteHoldRemoved)
+	c, err := p.createInitiative(projectDir, name)
 	if err != nil {
 		return unfinished(err)
 	}
@@ -251,7 +231,7 @@ func unfinishedAnswer(projectDir, addr, name string, cause error) (wire.SessionR
 	}, initiative.UnfinishedPromote{Address: addr, Error: cause.Error(), CopyPath: copyDir}
 }
 
-func createInitiative(s *Designs, projectDir, name string) (promotecopy.Copy, error) {
+func (p *Promoter) createInitiative(projectDir, name string) (promotecopy.Copy, error) {
 	c, err := promotecopy.Read(projectDir, name)
 	if err != nil {
 		return c, err
@@ -260,12 +240,12 @@ func createInitiative(s *Designs, projectDir, name string) (promotecopy.Copy, er
 	if _, err := os.Stat(epicPath); !errors.Is(err, fs.ErrNotExist) {
 		return c, fmt.Errorf("cannot create the Initiative over %s (stat: %v)", epicPath, err)
 	}
-	_, err = epicwrite.CreateInitiative(s.conversationsDir, projectDir, c.Name, c.Body, c.Findings)
+	_, err = epicwrite.CreateInitiative(p.conversationsDir, projectDir, c.Name, c.Body, c.Findings)
 	if err == nil {
 		err = fsutil.CopyFiles(c.Images, filepath.Join(epicPath, "images"))
 	}
 	// After the writes, so the hook also covers the removal of a half-made folder.
-	if err == nil && chatdrafts.HookArmed(s.stats.hookDir, chatdrafts.HookPromoteCreateFail) {
+	if err == nil && chatdrafts.HookArmed(p.hookDir, chatdrafts.HookPromoteCreateFail) {
 		err = errors.New("test hook: create forced to fail")
 	}
 	if err != nil {

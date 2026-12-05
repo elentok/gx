@@ -7,13 +7,13 @@ import (
 
 	"github.com/elentok/gx/ralphloop/notify"
 	"github.com/elentok/gx/server/broker"
+	"github.com/elentok/gx/server/designs/promoter"
 	"github.com/elentok/gx/server/drafthistory"
 	"github.com/elentok/gx/server/index"
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/wire"
-	"golang.org/x/sync/singleflight"
 )
 
 // Deps is everything the design code copies when it is built. A field the root
@@ -66,18 +66,16 @@ type Designs struct {
 	ticketStore      string
 	conversationsDir string
 	// Drafts owns the New Design drafts; opening a new Design drops its draft.
-	Drafts     *Drafts
-	idx        *index.Index
-	projects   *projects.Registry
-	events     *broker.Broker
-	guards     *runs.Guards
-	chat       *notify.ServerChat
-	webURL     func() string
-	workspaces Workspaces
-	onBranch   func(project, epic string)
-	// startInitiative is Deps.StartInitiative.
-	startInitiative func(project, slug string) wire.SessionResult
-	resumeEnded     bool
+	Drafts      *Drafts
+	idx         *index.Index
+	projects    *projects.Registry
+	events      *broker.Broker
+	guards      *runs.Guards
+	chat        *notify.ServerChat
+	webURL      func() string
+	workspaces  Workspaces
+	onBranch    func(project, epic string)
+	resumeEnded bool
 	// stats saves the Designs' numbers.
 	stats *StatsStamper
 	// seeded: the Ready seed mark has been settled this run.
@@ -86,12 +84,11 @@ type Designs struct {
 	// so it is built after Designs and handed over by GiveSessions.
 	sessions *sessions.Manager
 
-	// designOpens maps an epic address to the *sync.Mutex serializing designs open.
-	designOpens sync.Map
-	// promotes maps an epic address to its promoteMark.
-	promotes sync.Map
-	// promoteRetries joins the retries of one epic address.
-	promoteRetries singleflight.Group
+	// Promoter turns uncharted Designs into Initiatives.
+	Promoter *promoter.Promoter
+
+	// designOpens serializes designs open per epic address.
+	designOpens keyLocks
 	// designCleanups serializes, per epic address, the removals of a design
 	// worktree and branch. Session exit and rescan both clean up: run together,
 	// both pass the checks, both git removals can fail, and no later trigger
@@ -103,14 +100,16 @@ type Designs struct {
 
 // New builds Designs from d.
 func New(d Deps) *Designs {
-	return &Designs{
+	s := &Designs{
 		log: d.Log, ticketStore: d.TicketStore, conversationsDir: d.ConversationsDir,
 		idx: d.Idx, projects: d.Projects, events: d.Events, guards: d.Guards,
 		chat: d.Chat, webURL: d.WebURL, workspaces: d.Workspaces,
-		onBranch: d.OnBranch, startInitiative: d.StartInitiative, resumeEnded: d.ResumeEnded,
+		onBranch: d.OnBranch, resumeEnded: d.ResumeEnded,
 		stats:  newStatsStamper(d),
 		Drafts: newDrafts(d),
 	}
+	s.Promoter = newPromoter(s, d)
+	return s
 }
 
 // GiveSessions sets the Manager the design sessions are made and stopped through.

@@ -24,12 +24,12 @@ func Routes(get func() *Designs) []wire.Route {
 		},
 		{
 			Pattern: "POST /v1/designs/promote",
-			Handler: func(w http.ResponseWriter, r *http.Request) { promoteWrite(get(), w, r) },
+			Handler: func(w http.ResponseWriter, r *http.Request) { get().Promoter.Write(w, r) },
 		},
 		{
 			Pattern: "POST /v1/designs/promote-retry",
 			Web:     wire.WebWrite,
-			Handler: func(w http.ResponseWriter, r *http.Request) { retryPromoteWrite(get(), w, r) },
+			Handler: func(w http.ResponseWriter, r *http.Request) { get().Promoter.RetryWrite(w, r) },
 		},
 		{
 			Pattern: "GET /v1/designs/drafts",

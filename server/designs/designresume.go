@@ -3,6 +3,7 @@ package designs
 import (
 	"strings"
 
+	"github.com/elentok/gx/server/designs/promoter"
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/sessions/prompt"
 	"github.com/elentok/gx/server/wire"
@@ -49,7 +50,7 @@ func (s *Designs) resumeDesign(addr string, ended sessions.Meta) (id, reason str
 		return "", "too many in a row", nil
 	}
 	project, epic, _ := strings.Cut(addr, ":")
-	dir, _, msg := s.mapEpicDir(project, epic)
+	dir, _, msg := promoter.MapEpicDir(s.projects, project, epic)
 	if msg != "" {
 		return "", msg, nil
 	}

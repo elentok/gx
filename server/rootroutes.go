@@ -12,7 +12,6 @@ import (
 
 	"github.com/elentok/gx/brief"
 	"github.com/elentok/gx/ralphloop/notify"
-	"github.com/elentok/gx/server/designs"
 	"github.com/elentok/gx/server/epics"
 	"github.com/elentok/gx/server/ticketwrite"
 	"github.com/elentok/gx/server/webauth"
@@ -131,7 +130,7 @@ func (r rootRoutes) snapshot(w http.ResponseWriter, _ *http.Request) {
 	}
 	snap.Placements = s.workspaces.Place(sessions)
 	snap.DesignDrafts = s.designs.Drafts.DraftRows(s.workspaces.Workspace)
-	snap.UnfinishedPromotes = designs.UnfinishedPromotes(s.designs)
+	snap.UnfinishedPromotes = s.designs.Promoter.Unfinished()
 	snap.ChatDrafts = s.chatDrafts.Rows(s.workspaces.Workspace)
 	_ = json.NewEncoder(w).Encode(snap)
 }
