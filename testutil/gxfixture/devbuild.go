@@ -5,11 +5,12 @@ import (
 	"path/filepath"
 
 	"github.com/elentok/gx/testutil/gxfixture/devbuildseed"
+	"github.com/elentok/gx/testutil/gxfixture/serverscript"
 	"github.com/elentok/gx/testutil/vitefake"
 )
 
 // devBuildServerScript is <dev_build_dir>/server. Unlike the migrate scenarios'
-// serverScript it runs the real lifecycle verbs, and %q is the gx they run.
+// serverscript.Bare it runs the real lifecycle verbs, and %q is the gx they run.
 const devBuildServerScript = `#!/bin/sh
 dir=$(dirname "$0")
 . "$dir/vars"
@@ -43,7 +44,7 @@ esac
 // writeDevBuildServerScript runs once the server environment is final, so a
 // server the script starts still gets the fakes.
 func writeDevBuildServerScript(f *fixture) error {
-	return writeServerScript(devbuildseed.Dir(f.root), fmt.Sprintf(devBuildServerScript, f.gx), f.env)
+	return serverscript.Write(devbuildseed.Dir(f.root), fmt.Sprintf(devBuildServerScript, f.gx), f.env)
 }
 
 // setupDevBuild lays out the dev-build scenario (see package devbuildseed) and

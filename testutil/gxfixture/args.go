@@ -8,6 +8,7 @@ import (
 
 	"github.com/elentok/gx/testutil/gxfixture/catalog"
 	"github.com/elentok/gx/testutil/gxfixture/fixturectl"
+	"github.com/elentok/gx/testutil/gxfixture/usageseed"
 )
 
 // opts is what the command line asked for, before the scenario is looked up.
@@ -26,6 +27,10 @@ type opts struct {
 	// add is `add-results <target> <n>` or `add-ready-epic <target> <project>`; nil without it.
 	add    []string
 	claude []string // `<target> <action> <value>` of `claude`
+	// judgeUsage is the --judge-usage values, or those of the `judge-usage`
+	// subcommand, whose name or pid is usageTarget.
+	judgeUsage  []string
+	usageTarget string
 }
 
 // flagDef is one flag. Exactly one of on, value and list is set, and parseArgs
@@ -45,6 +50,7 @@ var flagDefs = []flagDef{
 	{name: "--shape", arg: "<shape>", help: "pick the seeded state of a shaped scenario", value: func(o *opts) *string { return &o.shape }},
 	{name: "--now", arg: "<YYYY-MM-DD>", help: "the day the spend scenario treats as today", value: func(o *opts) *string { return &o.now }},
 	{name: "--config", arg: "<dotted.key>=<json>", help: "set a config key; repeatable", list: func(o *opts) *[]string { return &o.configs }},
+	{name: "--judge-usage", arg: usageseed.Form, help: "seed a usage reading of the judge scenario; repeatable", list: func(o *opts) *[]string { return &o.judgeUsage }},
 	{name: "--mock-dir", arg: "<path>", help: "serve the directory over loopback HTTP", value: func(o *opts) *string { return &o.mockDir }},
 	{name: "--auto-advance-delay", arg: "<duration>", help: "shorten the run-end countdown", value: func(o *opts) *string { return &o.autoAdvance }},
 	{name: "--command-list-age", arg: "<duration>", help: "how long a command list is cached", value: func(o *opts) *string { return &o.commandListAge }},
@@ -69,6 +75,7 @@ func usage() string {
        gxfixture claude <scenario|pid> <action> [value]
          sign-in ok|hold-link|hold-code|bad-code|refused-code|fail|no-link
        go run ./testutil/gxfixture claude <pid> restart  (restarts the fixture's server)
+       gxfixture judge-usage <scenario|pid> <value>...
 flags:
 `)
 	for _, f := range flagDefs {
@@ -108,6 +115,12 @@ func parseArgs(args []string) (opts, error) {
 		}
 		return opts{add: args}, nil
 	}
+	if len(args) > 0 && args[0] == "judge-usage" {
+		if len(args) < 3 {
+			return opts{}, errors.New("usage: gxfixture judge-usage <scenario|pid> <value>...")
+		}
+		return opts{usageTarget: args[1], judgeUsage: args[2:]}, nil
+	}
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		n := slices.IndexFunc(flagDefs, func(f flagDef) bool { return f.name == arg })
@@ -133,6 +146,9 @@ func parseArgs(args []string) (opts, error) {
 			list := f.list(&o)
 			*list = append(*list, args[i])
 		}
+	}
+	if o.judgeUsage != nil && o.scenario != "judge" && !o.help {
+		return opts{}, fmt.Errorf("--judge-usage only applies to the judge scenario, not %q", o.scenario)
 	}
 	return o, nil
 }

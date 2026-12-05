@@ -22,6 +22,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/perfdata"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
 	"github.com/elentok/gx/testutil/gxfixture/storeseed"
+	"github.com/elentok/gx/testutil/gxfixture/usageseed"
 )
 
 // removeAll retries while a stopped process finishes writing into dir. Go
@@ -412,6 +413,9 @@ func (f *fixture) seedBeforeStart(sc scenario, shape string) (err error) {
 		if err := perfdata.Seed(f.stateD, sc.WebPerf()); err != nil {
 			return fmt.Errorf("seed web performance: %w", err)
 		}
+	}
+	if err := usageseed.Write(f.stateD, f.judgeUsage, time.Now()); err != nil {
+		return fmt.Errorf("seed judge usage: %w", err)
 	}
 	return nil
 }

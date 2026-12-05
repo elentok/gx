@@ -110,8 +110,11 @@ Each entry says what a shape seeds and where it is defined.
   - Shapes: `board` (default), `empty`, `queued`, `run`, `batch`, `source`, `upgrade`, below
   - Projects: `gx` and `dotfiles`
   - Codex judges need the setup in `skills/gx-ui-check/FIXTURE.md` ("Judge manual setups")
-  - Defined in: `spec/judgeseed/`, `seedjudges.go`, `catalog/judgescenario.go`, `spec/judgeseed/run.go`,
-    `spec/judgeseed/batch.go`, `spec/judgeseed/source.go`, `spec/judgeseed/upgrade.go`
+  - Any shape takes a repeatable `--judge-usage <value>`, and `judge-usage <scenario|pid> <value>...`
+    rewrites a running fixture's readings (`skills/gx-ui-check/FIXTURE.md`, "Judge usage readings")
+  - Defined in: `usageseed/`, `spec/judgeseed/`, `seedjudges.go`, `catalog/judgescenario.go`,
+    `spec/judgeseed/run.go`, `spec/judgeseed/batch.go`, `spec/judgeseed/source.go`,
+    `spec/judgeseed/upgrade.go`
 - `judge` shape `board`
   - The default shape
 - `judge` shape `empty`

@@ -65,6 +65,39 @@ For checks on `judge --shape run`. Source the `--env` output first, so `HOME` is
   `{"oauthAccount":{"hasExtraUsageEnabled":true}}`. gx reads it on each check, so no restart is
   needed.
 
+## Judge usage readings
+
+On any `judge` shape, `--judge-usage <source>:<window>=<percent>[,reset=<duration>][,age=<duration>]`
+seeds a usage reading before the server starts. It is repeatable, and other scenarios refuse it.
+
+- Sources: `claude-sample`, `codex-sample`, `claude-reading`, `codex-reading`.
+- Windows: `5h` and `weekly`.
+- `reset` is how far ahead the window resets (default `2h` for `5h`, `72h` for `weekly`).
+- `age` is how long ago the reading was taken (default `1m`). The two windows of a sample take the
+  same `age`.
+
+To change the readings of a running fixture:
+
+```
+go run ./testutil/gxfixture judge-usage <scenario|pid> <value>...
+```
+
+Each named source is replaced whole, so a window you leave out of it is gone. Other sources stay.
+The server reads the files at start only, so restart it. With `--shape run`, source the `--env`
+output, then run `"$GXF_MIGRATE_DIR"/server kill && "$GXF_MIGRATE_DIR"/server start`. Other shapes
+have no such script.
+
+The state files are in `state_dir` (`GXF_STATE_DIR`). Read a seeded reset time from them:
+
+| Source           | State file                |
+| ---------------- | ------------------------- |
+| `claude-sample`  | `usage-sample.json`       |
+| `codex-sample`   | `usage-sample-codex.json` |
+| `claude-reading` | `claude-limits.json`      |
+| `codex-reading`  | `limit-history.json`      |
+
+`gx usage refresh`, the web refresh icon and `--limits-read-interval` replace seeded readings.
+
 ## Output fields
 
 The JSON line has these fields:

@@ -29,6 +29,9 @@
 // `gxfixture stop <scenario|pid>` requests shutdown for a fixture from the same worktree.
 // `gxfixture open <scenario|pid>` signs the worktree's playwright-cli session in to such a fixture and prints a snapshot, without the login secrets.
 // `gxfixture replace-question` swaps a ticket's open question for a new one (fixturectl.ReplaceQuestion).
+// --judge-usage <value> seeds a usage reading of the judge scenario before the server starts; repeatable.
+// `gxfixture judge-usage <scenario|pid> <value>...` rewrites the named sources of such a running fixture;
+// restart its server to read them.
 // --env prints `export` lines (see Output.ShellEnv) instead of the JSON, so a shell can source them.
 // --config <dotted.key>=<json> sets a config key, e.g. --config server.web.foo=true; repeatable.
 // --mock-dir <path> serves that directory over loopback HTTP and reports its base URL as mock_url.
@@ -69,6 +72,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/spec"
 	"github.com/elentok/gx/testutil/gxfixture/spec/epicdiff"
 	"github.com/elentok/gx/testutil/gxfixture/spec/judgeseed"
+	"github.com/elentok/gx/testutil/gxfixture/usageseed"
 )
 
 func main() {
@@ -108,6 +112,9 @@ func run(args []string) (err error) {
 			return fmt.Errorf("add-results: %q is not a number", o.add[2])
 		}
 		return fixturectl.AddResults(o.add[1], n)
+	}
+	if o.usageTarget != "" {
+		return fixturectl.JudgeUsage(o.usageTarget, o.judgeUsage)
 	}
 	sc, ok := catalog.Scenarios[o.scenario]
 	if !ok {
@@ -165,6 +172,11 @@ func run(args []string) (err error) {
 	if sc.LimitBurn && shape == "live" {
 		sc = limitBurnLive()
 	}
+	// Before anything is built, so a bad value costs nothing.
+	judgeUsage, err := usageseed.Parse(o.judgeUsage)
+	if err != nil {
+		return err
+	}
 
 	root, err := testutil.ShortTempDir("gxf")
 	if err != nil {
@@ -199,6 +211,7 @@ func run(args []string) (err error) {
 		return err
 	}
 	f := newFixture(root, gxBin, binDir, codex)
+	f.judgeUsage = judgeUsage
 	if err := f.applyScenarioEnv(o, sc); err != nil {
 		return err
 	}
@@ -316,6 +329,8 @@ type fixture struct {
 	codex bool
 	// spendDay is --now; empty means the real clock.
 	spendDay string
+	// judgeUsage is the parsed --judge-usage values.
+	judgeUsage []usageseed.Value
 	seedRecords
 	// restarted is true once the server exited on a web restart: the fixture stays up
 	// for the server that restart started, and stops that one at shutdown.

@@ -54,6 +54,10 @@ func TestParseArgs(t *testing.T) {
 		{name: "add-results", args: []string{"add-results", "judge", "50"}, want: opts{add: []string{"add-results", "judge", "50"}}},
 		{name: "add-ready-epic needs a project", args: []string{"add-ready-epic", "judge"}, wantErr: "usage: gxfixture add-ready-epic <scenario|pid> <project>"},
 		{name: "replace-question needs a ticket", args: []string{"replace-question", "ready"}, wantErr: "usage: gxfixture replace-question <scenario|pid> <project:epic/NN>"},
+		{name: "repeated judge usage", args: []string{"--judge-usage", "claude-sample:5h=1", "judge", "--judge-usage", "codex-sample:weekly=2"}, want: opts{scenario: "judge", judgeUsage: []string{"claude-sample:5h=1", "codex-sample:weekly=2"}}},
+		{name: "judge usage on another scenario", args: []string{"--judge-usage", "claude-sample:5h=1", "ready"}, wantErr: `--judge-usage only applies to the judge scenario, not "ready"`},
+		{name: "judge-usage", args: []string{"judge-usage", "judge", "claude-sample:5h=1", "codex-sample:weekly=2"}, want: opts{usageTarget: "judge", judgeUsage: []string{"claude-sample:5h=1", "codex-sample:weekly=2"}}},
+		{name: "judge-usage needs a value", args: []string{"judge-usage", "judge"}, wantErr: "usage: gxfixture judge-usage <scenario|pid> <value>..."},
 		{name: "missing value", args: []string{"ready", "--gx"}, wantErr: "--gx needs a value"},
 		{name: "missing config value", args: []string{"--config"}, wantErr: "--config needs a value"},
 		{name: "missing shape value", args: []string{"--shape"}, wantErr: "--shape needs a value"},
@@ -82,7 +86,7 @@ func TestParseArgs(t *testing.T) {
 
 func TestUsage_ListsFlagsAndScenarios(t *testing.T) {
 	got := usage()
-	for _, want := range []string{"--fakecodex <binary>", "--config <dotted.key>=<json>", "--hold", "--help", "stop <scenario|pid>", "dirty-trunk"} {
+	for _, want := range []string{"--fakecodex <binary>", "--config <dotted.key>=<json>", "--hold", "--help", "stop <scenario|pid>", "dirty-trunk", "--judge-usage <source>:<window>=<percent>", "judge-usage <scenario|pid> <value>..."} {
 		if !strings.Contains(got, want) {
 			t.Errorf("usage lacks %q:\n%s", want, got)
 		}

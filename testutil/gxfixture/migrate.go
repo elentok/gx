@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
-	"strings"
+
+	"github.com/elentok/gx/testutil/gxfixture/serverscript"
 )
 
 // The migrate scenarios run the real server's start-up migration, steered
@@ -27,10 +27,6 @@ import (
 // (project broken fails its migration, project demo is fine; both queued).
 
 func (f *fixture) migrateDir() string { return filepath.Join(f.root, "migrate") }
-
-// shellName matches the environment names a shell can export; others (bash
-// functions, say) are left out of the script's environment.
-var shellName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 // commitStore gives the ticket store the history a real one has: the history
 // backfill steps read the store's git log, and fail on a repo with no commit.
@@ -62,29 +58,6 @@ func (f *fixture) setupMigrate(hold bool) error {
 	return nil
 }
 
-const serverScript = `#!/bin/sh
-dir=$(dirname "$0")
-case "$1" in
-pid)
-	cat "$dir/pid"
-	;;
-kill)
-	pid=$(cat "$dir/pid")
-	kill -KILL "$pid" 2>/dev/null
-	while kill -0 "$pid" 2>/dev/null; do sleep 0.05; done
-	;;
-start)
-	. "$dir/vars"
-	nohup %q server >>%q 2>&1 </dev/null &
-	echo $! >"$dir/pid"
-	;;
-*)
-	echo "usage: server pid|kill|start" >&2
-	exit 2
-	;;
-esac
-`
-
 // writeServerControl writes the pid, the environment file and the control
 // script, once the environment is final.
 func (f *fixture) writeServerControl(pid int, logPath string) error {
@@ -92,22 +65,5 @@ func (f *fixture) writeServerControl(pid int, logPath string) error {
 	if err := os.WriteFile(filepath.Join(dir, "pid"), []byte(strconv.Itoa(pid)+"\n"), 0o644); err != nil {
 		return err
 	}
-	return writeServerScript(dir, fmt.Sprintf(serverScript, f.gx, logPath), f.env)
-}
-
-// writeServerScript writes script as dir/server, and beside it the vars file
-// with the server's environment env, which the script sources.
-func writeServerScript(dir, script string, env []string) error {
-	var vars strings.Builder
-	for _, kv := range env {
-		k, v, _ := strings.Cut(kv, "=")
-		if !shellName.MatchString(k) {
-			continue
-		}
-		fmt.Fprintf(&vars, "export %s='%s'\n", k, strings.ReplaceAll(v, "'", `'\''`))
-	}
-	if err := os.WriteFile(filepath.Join(dir, "vars"), []byte(vars.String()), 0o600); err != nil {
-		return err
-	}
-	return os.WriteFile(filepath.Join(dir, "server"), []byte(script), 0o755)
+	return serverscript.Write(dir, fmt.Sprintf(serverscript.Bare, f.gx, logPath), f.env)
 }
