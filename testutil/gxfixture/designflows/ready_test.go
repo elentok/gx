@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/checkstatus"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/tickets/ticketlog"
@@ -289,26 +290,26 @@ func TestPausedScenario_WebRecoveryClearsEachPause(t *testing.T) {
 }
 
 // checksOf is `gx server checks --json`, by project.
-func (r *running) checksOf(t *testing.T) map[string]wire.ProjectChecks {
+func (r *running) checksOf(t *testing.T) map[string]checkstatus.ProjectChecks {
 	t.Helper()
-	var st wire.ChecksStatus
+	var st checkstatus.ChecksStatus
 	if err := json.Unmarshal([]byte(r.Gx(t, "server", "checks", "--json")), &st); err != nil {
 		t.Fatal(err)
 	}
-	out := map[string]wire.ProjectChecks{}
+	out := map[string]checkstatus.ProjectChecks{}
 	for _, p := range st.Projects {
 		out[p.Project] = p
 	}
 	return out
 }
 
-func kindOf(p wire.ProjectChecks, kind string) wire.KindCheck {
+func kindOf(p checkstatus.ProjectChecks, kind string) checkstatus.KindCheck {
 	for _, k := range p.Kinds {
 		if k.Kind == kind {
 			return k
 		}
 	}
-	return wire.KindCheck{}
+	return checkstatus.KindCheck{}
 }
 
 func TestChecksMissingScenarioReportsBothProjectsMissing(t *testing.T) {

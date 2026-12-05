@@ -8,6 +8,7 @@ export * from './ticketwriting';
 export * from './statsdesigns';
 export * from './migrationstate';
 export * from './claudelogin';
+export * from './checkstatus';
 import type { MigrationFailure, MigrationProgress } from './migrationstate';
 import type { SessionSubagent } from './subagent';
 import type { TicketWriting } from './ticketwriting';
@@ -97,55 +98,6 @@ export interface BacklogEpic {
 export interface BacklogUnfinishedMove {
   map: string;
   to_move: number /* int */;
-}
-
-//////////
-// source: checkstatus.go
-
-/**
- * ChecksStatus is what `gx server checks` and the web "Set up checks" dialog
- * read: each project's check config today and what gx would recommend.
- */
-export interface ChecksStatus {
-  projects: ProjectChecks[];
-}
-/**
- * ProjectChecks is one project's check state.
- */
-export interface ProjectChecks {
-  project: string;
-  /**
-   * Missing is true when the project has neither checks in its repo nor a
-   * checks key in project.json. A project with broken config is not missing.
-   */
-  missing: boolean;
-  trunk: string;
-  save_targets: string[];
-  /**
-   * Error is set when the repo file or the checks key is invalid.
-   */
-  error: string;
-  kinds: KindCheck[];
-}
-export const KindStateConfigured = "configured";
-export const KindStateDefault = "gx-default";
-export const KindStateOff = "off";
-/**
- * States of a check kind.
- */
-export type KindState = typeof KindStateConfigured | typeof KindStateDefault | typeof KindStateOff;
-/**
- * KindCheck is one kind's state and detection result.
- */
-export interface KindCheck {
-  kind: string;
-  /**
-   * State is configured, gx-default or off.
-   */
-  state: string;
-  default: string;
-  recommended?: any /* check.Candidate */;
-  candidates: any /* check.Candidate */[];
 }
 
 //////////
@@ -4416,7 +4368,7 @@ export interface LaunchStep {
   total: number /* int */;
 }
 /**
- * PendingRow is one queue entry with its explain verdict.
+ * PendingRow is a queued or held ticket with its explain verdict.
  */
 export interface PendingRow {
   address: string;

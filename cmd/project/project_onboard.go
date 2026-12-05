@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/check"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/checkstatus"
 	"github.com/elentok/gx/tickets"
 	"github.com/spf13/cobra"
 )
@@ -70,7 +71,7 @@ func onboardChecks(ctx context.Context, cl *apiclient.Client, d Deps, w io.Write
 func onboardCommand(project string) string { return "gx project onboard " + project }
 
 // missingChecks returns the project's check state, or nil when it has config.
-func missingChecks(ctx context.Context, cl *apiclient.Client, project string) (*wire.ProjectChecks, error) {
+func missingChecks(ctx context.Context, cl *apiclient.Client, project string) (*checkstatus.ProjectChecks, error) {
 	st, err := cl.Admin.ChecksStatus(ctx, project)
 	if err != nil {
 		return nil, fmt.Errorf("server read failed (is `gx server` running?): %w", err)
@@ -83,17 +84,17 @@ func missingChecks(ctx context.Context, cl *apiclient.Client, project string) (*
 	return nil, nil
 }
 
-func missingKinds(pc wire.ProjectChecks) []string {
+func missingKinds(pc checkstatus.ProjectChecks) []string {
 	kinds := []string{}
 	for _, k := range pc.Kinds {
-		if k.State != wire.KindStateConfigured {
+		if k.State != checkstatus.KindStateConfigured {
 			kinds = append(kinds, k.Kind)
 		}
 	}
 	return kinds
 }
 
-func askChecks(ctx context.Context, cl *apiclient.Client, d Deps, w io.Writer, project string, pc wire.ProjectChecks) error {
+func askChecks(ctx context.Context, cl *apiclient.Client, d Deps, w io.Writer, project string, pc checkstatus.ProjectChecks) error {
 	in := bufio.NewReader(d.Stdin)
 	proposal := proposeChecks(pc)
 
@@ -148,7 +149,7 @@ func askChecks(ctx context.Context, cl *apiclient.Client, d Deps, w io.Writer, p
 
 // proposeChecks turns the recommendations into a checks config: found commands as
 // {"full": cmd}, kinds with nothing found left out.
-func proposeChecks(pc wire.ProjectChecks) []byte {
+func proposeChecks(pc checkstatus.ProjectChecks) []byte {
 	cfg := map[string]map[string]string{}
 	for _, k := range pc.Kinds {
 		if k.Recommended != nil {

@@ -11,7 +11,7 @@ import (
 	"github.com/elentok/gx/check"
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/servertest"
-	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/checkstatus"
 	"github.com/elentok/gx/testutil"
 )
 
@@ -37,7 +37,7 @@ func writeNested(t *testing.T, repo, name, content string) {
 	testutil.WriteFile(t, repo, name, content)
 }
 
-func demoChecks(t *testing.T, h *servertest.Harness) wire.ProjectChecks {
+func demoChecks(t *testing.T, h *servertest.Harness) checkstatus.ProjectChecks {
 	t.Helper()
 	st, err := h.Client.Admin.ChecksStatus(context.Background(), "demo")
 	if err != nil {
@@ -49,7 +49,7 @@ func demoChecks(t *testing.T, h *servertest.Harness) wire.ProjectChecks {
 	return st.Projects[0]
 }
 
-func checkKind(t *testing.T, p wire.ProjectChecks, kind string) wire.KindCheck {
+func checkKind(t *testing.T, p checkstatus.ProjectChecks, kind string) checkstatus.KindCheck {
 	t.Helper()
 	for _, k := range p.Kinds {
 		if k.Kind == kind {
@@ -57,7 +57,7 @@ func checkKind(t *testing.T, p wire.ProjectChecks, kind string) wire.KindCheck {
 		}
 	}
 	t.Fatalf("no kind %q in %+v", kind, p.Kinds)
-	return wire.KindCheck{}
+	return checkstatus.KindCheck{}
 }
 
 func TestChecksStatus_RanksSourcesAndRunsNothing(t *testing.T) {
@@ -185,7 +185,7 @@ func TestChecksStatus_ReadsTheMainFile(t *testing.T) {
 	testutil.WriteFile(t, repo, check.MainConfigPath, `{"checks":{"lint":false}}`)
 	testutil.CommitAll(t, repo, "add checks")
 	p := demoChecks(t, h)
-	if p.Missing || p.Error != "" || checkKind(t, p, "lint").State != wire.KindStateOff {
+	if p.Missing || p.Error != "" || checkKind(t, p, "lint").State != checkstatus.KindStateOff {
 		t.Errorf("project = %+v", p)
 	}
 }

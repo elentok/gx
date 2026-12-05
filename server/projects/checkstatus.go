@@ -7,6 +7,7 @@ import (
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/checkstatus"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/ticketgit"
 )
@@ -20,8 +21,8 @@ type Checks struct {
 
 // checksStatus answers for one project, or for every registered project when
 // project is empty.
-func (c *Checks) Status(project string) (wire.ChecksStatus, error) {
-	st := wire.ChecksStatus{Projects: []wire.ProjectChecks{}}
+func (c *Checks) Status(project string) (checkstatus.ChecksStatus, error) {
+	st := checkstatus.ChecksStatus{Projects: []checkstatus.ProjectChecks{}}
 	var dirs []string
 	if project != "" {
 		dir, err := tickets.ProjectDirByName(c.cfg().TicketStore, project)
@@ -41,10 +42,10 @@ func (c *Checks) Status(project string) (wire.ChecksStatus, error) {
 	return st, nil
 }
 
-func (c *Checks) Project(dir string) wire.ProjectChecks {
+func (c *Checks) Project(dir string) checkstatus.ProjectChecks {
 	name := tickets.ProjectName(dir)
 	pf, err := config.ReadProjectFile(dir)
-	pc := wire.ProjectChecks{Project: name, SaveTargets: []string{wire.SaveTargetRepo, wire.SaveTargetProjectJSON}, Kinds: []wire.KindCheck{}}
+	pc := checkstatus.ProjectChecks{Project: name, SaveTargets: []string{wire.SaveTargetRepo, wire.SaveTargetProjectJSON}, Kinds: []checkstatus.KindCheck{}}
 	if err != nil {
 		pc.Error = err.Error()
 	}
@@ -71,11 +72,11 @@ func (c *Checks) Project(dir string) wire.ProjectChecks {
 		found = check.Detect(root)
 	}
 	for _, kind := range check.Kinds {
-		kc := wire.KindCheck{Kind: kind, State: wire.KindStateDefault, Default: check.DefaultLineAt(kind, repoPath), Candidates: []check.Candidate{}}
+		kc := checkstatus.KindCheck{Kind: kind, State: checkstatus.KindStateDefault, Default: check.DefaultLineAt(kind, repoPath), Candidates: []check.Candidate{}}
 		if c, ok := cfg[kind]; ok {
-			kc.State = wire.KindStateConfigured
+			kc.State = checkstatus.KindStateConfigured
 			if c.Off {
-				kc.State = wire.KindStateOff
+				kc.State = checkstatus.KindStateOff
 			}
 		}
 		if cands := found[kind]; len(cands) > 0 {

@@ -12,6 +12,7 @@ packages:
       export * from './statsdesigns';
       export * from './migrationstate';
       export * from './claudelogin';
+      export * from './checkstatus';
       import type { MigrationFailure, MigrationProgress } from './migrationstate';
       import type { SessionSubagent } from './subagent';
       import type { TicketWriting } from './ticketwriting';
@@ -20,7 +21,6 @@ packages:
     include_files:
       - archivedlist.go
       - backlog.go
-      - checkstatus.go
       - designs.go
       - detail.go
       - devstatus.go
@@ -89,6 +89,11 @@ packages:
       - claudelogin.go
     type_mappings:
       time.Time: "string"
+    enum_style: "union"
+  - path: "github.com/elentok/gx/server/wire/checkstatus"
+    output_path: "webui/src/generated/checkstatus.ts"
+    include_files:
+      - checkstatus.go
     enum_style: "union"
   - path: "github.com/elentok/gx/server/wire/followuplist"
     output_path: "webui/src/generated/followuplist.ts"

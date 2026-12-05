@@ -1,4 +1,5 @@
-package wire
+// Package checkstatus holds the wire types of each project's check config.
+package checkstatus
 
 import (
 	"github.com/elentok/gx/check"

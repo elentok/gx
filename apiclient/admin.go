@@ -6,6 +6,7 @@ import (
 
 	"github.com/elentok/gx/cpuwatch"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/checkstatus"
 	"github.com/elentok/gx/server/wire/ops"
 )
 
@@ -151,8 +152,8 @@ func (a *Admin) SetDefaultHarness(ctx context.Context, req ops.SetDefaultHarness
 
 // ChecksStatus is each project's check config and detected commands. An empty
 // project means every registered project.
-func (a *Admin) ChecksStatus(ctx context.Context, project string) (wire.ChecksStatus, error) {
-	var st wire.ChecksStatus
+func (a *Admin) ChecksStatus(ctx context.Context, project string) (checkstatus.ChecksStatus, error) {
+	var st checkstatus.ChecksStatus
 	q := url.Values{}
 	if project != "" {
 		q.Set("project", project)
