@@ -209,6 +209,67 @@ func TestGuardBashCommand_RmOnVariablePath(t *testing.T) {
 	}
 }
 
+func TestGuardBashCommand_RipgrepShortHIsRefused(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		command string
+		blocked bool
+	}{
+		{`rg -h '^agent:' files | sort | uniq -c`, true},
+		{`rg -h`, true},
+		{`rg -nh x`, true},
+		{`rg -hn x`, true},
+		{`rg "-h" x`, true},
+		{`rg '-h' x`, true},
+		{`/usr/bin/rg -h x`, true},
+		{`X=1 time timeout 5 sudo command rg -h x`, true},
+		{`cd x && rg -h x`, true},
+		{`echo $(rg -h x)`, true},
+		{`echo "$(rg -h x)"`, true},
+		{"echo `rg -h x`", true},
+		{`fd . | xargs rg -h x`, true},
+		{`fd . | xargs -n1 /usr/bin/rg -nh x`, true},
+		{`rg -e x -h`, true},
+
+		{`rg -I x`, false},
+		{`rg --no-filename x`, false},
+		{`rg --help`, false},
+		{`grep -h x f`, false},
+		{`rg x | du -h`, false},
+		{`ls -h`, false},
+		{`rg -th x`, false},
+		{`rg -ghooks x`, false},
+		{`rg -e -h f`, false},
+		{`rg -g '-h*' x`, false},
+		{`rg --regexp -h f`, false},
+		{`rg x -- -h`, false},
+		{`git commit -m "rg -h is wrong"`, false},
+		{`echo done # rg -h`, false},
+		{"gx tickets section 1/2 Notes - <<'EOF'\nrg -h x\nEOF", false},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			t.Parallel()
+			for _, editTool := range []string{"the Edit or Write tool", "apply_patch"} {
+				got := guardBashReason(tc.command, editTool)
+				if !tc.blocked {
+					if got != "" {
+						t.Errorf("guardBashReason(%q) = %q, want it allowed", tc.command, got)
+					}
+					continue
+				}
+				for _, want := range []string{"-I", "--no-filename", "rg --help"} {
+					if !strings.Contains(got, want) {
+						t.Errorf("guardBashReason(%q) = %q, want %q", tc.command, got, want)
+					}
+				}
+				if strings.Contains(got, editTool) {
+					t.Errorf("guardBashReason(%q) = %q, want no edit hint", tc.command, got)
+				}
+			}
+		})
+	}
+}
+
 func TestGuardBashCommand_FullEnvironmentDumpIsRefused(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
