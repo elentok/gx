@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.57.1 - 2026-12-06
+
+### Features
+
+- gx now reads the spend limit of a Claude gateway account and shows how much is used. The usage popup and C bar show a spend chip and a forecast of when the money runs out, and `gx usage summary` prints the same.
+- At 100% of the spend limit, gx holds new Claude starts until you raise the limit or press Override. Sessions the limit refused continue when there is room again or when you override.
+- An amber strip warns when little spend is left, and a red strip shows at the limit and while overridden. The "warn below" level is a web setting, and you can dismiss the amber strip in your browser.
+- Stats has new spend cards and a Spend limit card with a daily history. You can pin the Spend limit card like the other cards.
+
+### Changes
+
+- Judges now also stop starting at a percent of the spend limit, like they do for the 5-hour and weekly usage windows.
+- gx reads usage more often when spend is near or at the limit.
+
 ## v0.57.0 - 2026-12-06
 
 ### Breaking
