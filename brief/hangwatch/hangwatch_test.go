@@ -1,11 +1,11 @@
-package brief
+package hangwatch
 
 import (
 	"testing"
 	"time"
 )
 
-func feed(t *testing.T, h *hangWatcher, lines ...string) {
+func feed(t *testing.T, h *Watcher, lines ...string) {
 	t.Helper()
 	for _, l := range lines {
 		if _, err := h.Write([]byte(l + "\n")); err != nil {
@@ -15,7 +15,7 @@ func feed(t *testing.T, h *hangWatcher, lines ...string) {
 }
 
 func TestHangWatcher_FlagsATestRunningPastTheLimit(t *testing.T) {
-	h := newHangWatcher(time.Minute)
+	h := New(time.Minute)
 	feed(t, h, `{"Action":"run","Package":"p","Test":"TestA"}`)
 	if !h.check(time.Now().Add(2 * time.Minute)) {
 		t.Fatal("a plain test past the limit was not flagged")
@@ -23,7 +23,7 @@ func TestHangWatcher_FlagsATestRunningPastTheLimit(t *testing.T) {
 }
 
 func TestHangWatcher_IgnoresAParentWaitingForItsParallelSubtests(t *testing.T) {
-	h := newHangWatcher(time.Minute)
+	h := New(time.Minute)
 	feed(t, h,
 		`{"Action":"run","Package":"p","Test":"TestA"}`,
 		`{"Action":"run","Package":"p","Test":"TestA/one"}`,
@@ -35,7 +35,7 @@ func TestHangWatcher_IgnoresAParentWaitingForItsParallelSubtests(t *testing.T) {
 }
 
 func TestHangWatcher_FlagsARunningSubtestOfAParent(t *testing.T) {
-	h := newHangWatcher(time.Minute)
+	h := New(time.Minute)
 	feed(t, h,
 		`{"Action":"run","Package":"p","Test":"TestA"}`,
 		`{"Action":"run","Package":"p","Test":"TestA/one"}`,

@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/brief/childproc"
+	"github.com/elentok/gx/brief/hangwatch"
 	"github.com/elentok/gx/brief/machine"
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/git/history"
@@ -62,8 +63,10 @@ func init() {
 	}
 }
 
+// ToolNames lists the names of the wrapped tools, sorted.
 func ToolNames() []string { return slices.Sorted(maps.Keys(tools)) }
 
+// ToolByName returns the wrapped tool with that name.
 func ToolByName(name string) (Tool, bool) {
 	t, ok := tools[name]
 	return t, ok
@@ -115,7 +118,7 @@ type ReportReader interface {
 // ContextReader is a Tool that reads failing tests' page snapshots from
 // Invocation.ReportFile.
 type ContextReader interface {
-	ReadContexts(path string) map[string]string
+	ReadContexts(path string) (byName, byPath map[string]string)
 	// ReadRefs maps a failing test to where to look: its source line and the
 	// path of its error-context.md.
 	ReadRefs(path string) map[string]FailureRef
@@ -129,6 +132,7 @@ type FailureRef struct {
 	Paths         []string
 }
 
+// Outcome is what a tool found in the output of one run.
 type Outcome struct {
 	// Units counts what ran (tests, files, ...). Zero means nothing ran.
 	Units int
@@ -146,8 +150,8 @@ type Outcome struct {
 	// of. Only a ReportReader fills it.
 	TestRuns map[string]int
 	// Contexts maps a failing test name (as in Tests) to its page snapshot, when
-	// the test has exactly one. Each snapshot is also keyed by its file path.
-	Contexts map[string]string
+	// the test has exactly one; PathContexts maps each snapshot's file path to it.
+	Contexts, PathContexts map[string]string
 	// Refs maps a failing test name (as in Tests) to its source line and
 	// error-context.md path.
 	Refs map[string]FailureRef
@@ -175,6 +179,7 @@ type Outcome struct {
 	Logs []Unit
 }
 
+// Options configure one run.
 type Options struct {
 	Dir     string // working directory of the tool
 	CDir    string // the -C value as the caller gave it, for the re-run line
@@ -223,6 +228,7 @@ const (
 	EnvArtifactPrefix = "GX_BRIEF_ARTIFACT_PREFIX"
 )
 
+// IndexEntry is one line of index.jsonl.
 type IndexEntry = indexEntry
 
 type indexEntry struct {
@@ -430,7 +436,7 @@ func RunOutcome(tool Tool, o Options) (int, Outcome) {
 	if rr, ok := tool.(ReportReader); ok && plan.ReportFile != "" {
 		outcome.TestDurations, outcome.TestRuns = rr.ReadReport(plan.ReportFile)
 		if cr, ok := tool.(ContextReader); ok && exit != 0 {
-			outcome.Contexts = cr.ReadContexts(plan.ReportFile)
+			outcome.Contexts, outcome.PathContexts = cr.ReadContexts(plan.ReportFile)
 			outcome.Refs = cr.ReadRefs(plan.ReportFile)
 		}
 		if keep, _ := envValue(o.Env, EnvKeepReport); keep == "1" && exit != 0 {
@@ -568,13 +574,13 @@ func execute(exe string, argv []string, dir string, env []string, logFile io.Wri
 	var buf bytes.Buffer
 	w := io.MultiWriter(&buf, logFile)
 	stop := interrupt
-	var watcher *hangWatcher
+	var watcher *hangwatch.Watcher
 	if hang > 0 {
-		watcher = newHangWatcher(hang)
+		watcher = hangwatch.New(hang)
 		done := make(chan struct{})
 		defer close(done)
-		go watcher.watch(done)
-		stop = eitherClosed(watcher.stop, interrupt, done)
+		go watcher.Watch(done)
+		stop = eitherClosed(watcher.Stop(), interrupt, done)
 		w = io.MultiWriter(w, watcher)
 	}
 	cmd := exec.Command(exe, argv...)
@@ -584,7 +590,7 @@ func execute(exe string, argv []string, dir string, env []string, logFile io.Wri
 	cmd.Stderr = w
 	if watcher != nil {
 		defer func() {
-			if extra := watcher.killedLines(); extra != nil {
+			if extra := watcher.KilledLines(); extra != nil {
 				buf.Write(extra)
 				logFile.Write(extra)
 				out, exit = buf.Bytes(), ExitFail
@@ -652,7 +658,7 @@ func report(tool Tool, o Options, outcome Outcome, out []byte, e indexEntry) int
 				}
 			}
 			fmt.Fprintf(o.Out, "FAIL %s: %s in %s\n", tool.Name(), summary, dur)
-			renderUnitsWith(o.Out, outcome.Failures, maxFullUnits, failureHint(e.Log), func(u Unit) { renderSnapshot(o.Out, outcome, u) })
+			renderUnitsTrimmed(o.Out, outcome.Failures, failureOpts(e.Log, func(u Unit) { renderSnapshot(o.Out, outcome, u) }))
 			rerun := outcome.Failures
 			if o.BaseRef != "" {
 				rerun = relativeTo(o.Dir, rerun)
@@ -699,14 +705,14 @@ func skipNote(o Outcome) string {
 	return fmt.Sprintf(", %d skipped", o.Skipped)
 }
 
-// failureHint points the cut notice of a parsed failure at the command that
-// prints it whole; for the zero Unit, at the one that prints every failure.
-func failureHint(log string) func(Unit) string {
-	return func(u Unit) string {
-		if u.Name == "" {
-			return CommandLine("failures", "", []string{log})
-		}
-		return CommandLine("failures", "", []string{log, u.String()})
+// failureOpts points the cut notice of a parsed failure at the command that
+// prints it whole, and a list of names at the one that prints every failure.
+func failureOpts(log string, after func(Unit)) renderOpts {
+	return renderOpts{
+		maxFull: maxFullUnits,
+		hint:    func(u Unit) string { return CommandLine("failures", "", []string{log, u.String()}) },
+		allHint: CommandLine("failures", "", []string{log}),
+		after:   after,
 	}
 }
 

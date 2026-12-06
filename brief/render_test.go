@@ -202,6 +202,22 @@ func TestRenderUnits_JSFirstLineIsCutOnlyWhenHuge(t *testing.T) {
 	}
 }
 
+func TestRenderUnits_ShortDOMDumpPrintsItsLinesNotANotice(t *testing.T) {
+	t.Parallel()
+	render := func(dump string) string {
+		var w bytes.Buffer
+		renderUnitsWith(&w, []Unit{{Location: "a.test.tsx", Name: "t", Text: "Unable to find role\n" + dump}}, maxFullUnits, func(Unit) string { return "/logs/a.log" }, nil)
+		return w.String()
+	}
+	if got := render("<body>\n</body>"); !strings.Contains(got, "    <body>\n    </body>\n") || strings.Contains(got, "DOM dump") {
+		t.Errorf("short dump was hidden:\n%s", got)
+	}
+	long := "<body>\n" + strings.Repeat("  <div>some markup</div>\n", 20) + "</body>"
+	if got := render(long); !strings.Contains(got, "more DOM dump lines cut") || strings.Contains(got, "some markup") {
+		t.Errorf("long dump was shown:\n%s", got)
+	}
+}
+
 func TestRenderUnits_VitestFailureDropsActWarnings(t *testing.T) {
 	text := "Warning: An update to Foo inside a test was not wrapped in act(...).\n\n" +
 		"When testing, code that causes React state updates should be wrapped into act(...):\n\n" +

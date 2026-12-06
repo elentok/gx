@@ -151,11 +151,10 @@ func (Playwright) ReadReport(path string) (durations map[string]int64, runs map[
 	return durations, runs
 }
 
-// ReadContexts returns each failing test's error-context.md text, keyed by file
-// path, and by test name when the test has exactly one (a name cannot tell a
+// ReadContexts returns each failing test's error-context.md text, by file path
+// and, for a test with exactly one, by test name (a name cannot tell a
 // repeated test's runs apart).
-func (Playwright) ReadContexts(path string) map[string]string {
-	var out map[string]string
+func (Playwright) ReadContexts(path string) (byName, byPath map[string]string) {
 	count := map[string]int{}
 	specs := readSpecs(path)
 	for _, sp := range specs {
@@ -168,16 +167,16 @@ func (Playwright) ReadContexts(path string) map[string]string {
 			if err != nil {
 				continue
 			}
-			if out == nil {
-				out = map[string]string{}
+			if byPath == nil {
+				byPath, byName = map[string]string{}, map[string]string{}
 			}
-			out[a] = string(data)
+			byPath[a] = string(data)
 			if count[key] == 1 {
-				out[key] = string(data)
+				byName[key] = string(data)
 			}
 		}
 	}
-	return out
+	return byName, byPath
 }
 
 func (Playwright) ReadRefs(path string) map[string]FailureRef {

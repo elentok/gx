@@ -54,7 +54,7 @@ func TestReport_GoFailureLeadsWithTheErrorLines(t *testing.T) {
 		t.Errorf("signature = %q, want %q", got, want)
 	}
 	w.Reset()
-	renderUnitsText(&w, outcome.Failures[:1], 1, "", nil, fullText)
+	renderUnitsText(&w, outcome.Failures[:1], renderOpts{maxFull: 1, text: fullText})
 	if want := "a_test.go:30: a later log"; !strings.Contains(w.String(), want) {
 		t.Errorf("the untrimmed text lacks %q:\n%s", want, w.String())
 	}

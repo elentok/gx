@@ -1,4 +1,5 @@
-package brief
+// Package hangwatch finds a test that runs too long in a `go test -json` stream.
+package hangwatch
 
 import (
 	"bytes"
@@ -9,29 +10,42 @@ import (
 	"time"
 )
 
-// hangWatcher reads the `go test -json` stream as it is written and reports the
+// event is the part of a `go test -json` event the watcher reads.
+type event struct {
+	Action  string
+	Package string
+	Test    string
+	Output  string
+}
+
+// Watcher reads the `go test -json` stream as it is written and reports the
 // first test running longer than limit. Each test has its own clock, as
 // parallel tests overlap; a paused one restarts its clock at "cont".
-type hangWatcher struct {
+type Watcher struct {
 	limit time.Duration
 
 	mu      sync.Mutex
 	partial []byte
-	started map[hangKey]time.Time
+	started map[key]time.Time
 	// parents are tests that have started a subtest. They keep running while
 	// their parallel subtests queue for a slot, so only the subtests are timed.
-	parents map[hangKey]bool
-	hung    *hangKey
+	parents map[key]bool
+	hung    *key
 	stop    chan struct{}
 }
 
-type hangKey struct{ pkg, test string }
+type key struct{ pkg, test string }
 
-func newHangWatcher(limit time.Duration) *hangWatcher {
-	return &hangWatcher{limit: limit, started: map[hangKey]time.Time{}, parents: map[hangKey]bool{}, stop: make(chan struct{})}
+// New returns a Watcher that flags a test running longer than limit.
+func New(limit time.Duration) *Watcher {
+	return &Watcher{limit: limit, started: map[key]time.Time{}, parents: map[key]bool{}, stop: make(chan struct{})}
 }
 
-func (h *hangWatcher) Write(p []byte) (int, error) {
+// Stop is closed when a test passes the limit.
+func (h *Watcher) Stop() <-chan struct{} { return h.stop }
+
+// Write takes the next bytes of the stream.
+func (h *Watcher) Write(p []byte) (int, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.partial = append(h.partial, p...)
@@ -45,14 +59,14 @@ func (h *hangWatcher) Write(p []byte) (int, error) {
 	}
 }
 
-func (h *hangWatcher) event(line []byte) {
-	var ev goTestEvent
+func (h *Watcher) event(line []byte) {
+	var ev event
 	if len(line) == 0 || line[0] != '{' || json.Unmarshal(line, &ev) != nil || ev.Test == "" {
 		return
 	}
-	k := hangKey{ev.Package, ev.Test}
+	k := key{ev.Package, ev.Test}
 	for i := strings.LastIndexByte(ev.Test, '/'); i > 0; i = strings.LastIndexByte(ev.Test[:i], '/') {
-		h.parents[hangKey{ev.Package, ev.Test[:i]}] = true
+		h.parents[key{ev.Package, ev.Test[:i]}] = true
 	}
 	switch ev.Action {
 	case "run", "cont":
@@ -62,8 +76,8 @@ func (h *hangWatcher) event(line []byte) {
 	}
 }
 
-// watch closes the stop channel when a test passes the limit, until done closes.
-func (h *hangWatcher) watch(done <-chan struct{}) {
+// Watch closes the stop channel when a test passes the limit, until done closes.
+func (h *Watcher) Watch(done <-chan struct{}) {
 	tick := time.NewTicker(max(h.limit/10, 20*time.Millisecond))
 	defer tick.Stop()
 	for {
@@ -78,10 +92,10 @@ func (h *hangWatcher) watch(done <-chan struct{}) {
 	}
 }
 
-func (h *hangWatcher) check(now time.Time) bool {
+func (h *Watcher) check(now time.Time) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	var oldest *hangKey
+	var oldest *key
 	var at time.Time
 	for k, t := range h.started {
 		if !h.parents[k] && now.Sub(t) > h.limit && (oldest == nil || t.Before(at)) {
@@ -97,9 +111,9 @@ func (h *hangWatcher) check(now time.Time) bool {
 	return true
 }
 
-// killedLines are the events appended to a killed run's output, so that Parse
+// KilledLines are the events appended to a killed run's output, so that Parse
 // names the hung test like any failed one. The interrupted test never reports.
-func (h *hangWatcher) killedLines() []byte {
+func (h *Watcher) KilledLines() []byte {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.hung == nil {
@@ -108,7 +122,7 @@ func (h *hangWatcher) killedLines() []byte {
 	k := *h.hung
 	msg := fmt.Sprintf("HUNG: %s ran longer than %s and was killed\n", k.test, h.limit)
 	var b bytes.Buffer
-	for _, ev := range []goTestEvent{{Action: "output", Output: msg}, {Action: "fail"}} {
+	for _, ev := range []event{{Action: "output", Output: msg}, {Action: "fail"}} {
 		ev.Package, ev.Test = k.pkg, k.test
 		line, _ := json.Marshal(ev)
 		b.Write(append(line, '\n'))

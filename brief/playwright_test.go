@@ -884,9 +884,12 @@ func TestPlaywrightReadContexts_ReadsTheAttachedErrorContext(t *testing.T) {
 	if err := os.WriteFile(path, []byte(report), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	got := Playwright{}.ReadContexts(path)
-	if want := map[string]string{"a.e2e.ts.1. T": "- region \"X\"", ctx: "- region \"X\""}; !maps.Equal(got, want) {
-		t.Errorf("contexts = %v, want %v", got, want)
+	byName, byPath := Playwright{}.ReadContexts(path)
+	if want := map[string]string{"a.e2e.ts.1. T": "- region \"X\""}; !maps.Equal(byName, want) {
+		t.Errorf("by name = %v, want %v", byName, want)
+	}
+	if want := map[string]string{ctx: "- region \"X\""}; !maps.Equal(byPath, want) {
+		t.Errorf("by path = %v, want %v", byPath, want)
 	}
 }
 

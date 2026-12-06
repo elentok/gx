@@ -85,7 +85,7 @@ func TestRenderUnits_NameOnlyListNamesTheFailuresCommand(t *testing.T) {
 		units = append(units, Unit{Location: "p", Name: fmt.Sprintf("Test%02d", i)})
 	}
 	var w bytes.Buffer
-	renderUnitsWith(&w, units, maxFullUnits, failureHint("/logs/a.log"), nil)
+	renderUnitsTrimmed(&w, units, failureOpts("/logs/a.log", nil))
 	if want := "2 more failures are listed by name only; run `gx brief failures /logs/a.log` for their text"; !strings.Contains(w.String(), want) {
 		t.Errorf("want %q in:\n%s", want, w.String())
 	}

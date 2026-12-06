@@ -41,7 +41,8 @@ func repeatReport(t *testing.T, names ...string) (string, []string) {
 
 func repeatOutcome(out, report string) string {
 	o := Playwright{}.Parse([]byte(out), 1)
-	o.Contexts, o.Refs = Playwright{}.ReadContexts(report), Playwright{}.ReadRefs(report)
+	o.Contexts, o.PathContexts = Playwright{}.ReadContexts(report)
+	o.Refs = Playwright{}.ReadRefs(report)
 	return runReport(o, 1)
 }
 

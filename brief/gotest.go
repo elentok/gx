@@ -34,6 +34,7 @@ func fileExists(path string) bool {
 	return err == nil && !st.IsDir()
 }
 
+// GoTest wraps `go test`.
 type GoTest struct{}
 
 func (GoTest) Name() string { return "go-test" }
@@ -319,6 +320,8 @@ func goFailure(pkg, test string, text goTestText) Unit {
 	return u
 }
 
+// isSilent reports whether nothing is left of a test's output after server-log
+// and go test framing lines are dropped.
 func isSilent(output []string) bool {
 	return !slices.ContainsFunc(DropNoise(output), func(l string) bool { return strings.TrimSpace(l) != "" })
 }
@@ -438,6 +441,8 @@ func projectFrames(block []string) []string {
 	return out
 }
 
+// isGoTestNoise reports the framing lines go test -v prints around a test's
+// output: "=== RUN" and "--- PASS" and the like.
 func isGoTestNoise(l string) bool {
 	l = strings.TrimSpace(l)
 	return strings.HasPrefix(l, "=== ") || strings.HasPrefix(l, "--- ")

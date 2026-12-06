@@ -55,15 +55,20 @@ type Unit struct {
 	Text     string
 	Kind     UnitKind
 	// Step and FailLine are apart from Text so the line cap cannot drop them.
-	Step        string // source line that failed, as the tool marks it
-	FailLine    string // "file:line" of the failure in the test's own file
-	Blocker     string // last call-log line that says why an action was blocked
-	ContextPath string // error-context file this run names, relative to the run dir
+	Step     string // source line that failed, as the tool marks it
+	FailLine string // "file:line" of the failure in the test's own file
+	Blocker  string // last call-log line that says why an action was blocked
 	// ErrorLed says that Text holds only what the tool marks as the test's error
 	// messages, and Rest the other output of the test.
 	ErrorLed bool
 	Rest     string
-	OutputOf string // ancestor test whose output Text holds, for a subtest that printed none
+	Detail
+}
+
+// Detail is what only some failures carry.
+type Detail struct {
+	ContextPath string // error-context file this run names, relative to the run dir
+	OutputOf    string // ancestor test whose output Text holds, for a subtest that printed none
 	// Unfinished names the tests a failed package started and never finished,
 	// joined by ", ". It is apart from Text so the line cap cannot drop it.
 	Unfinished string
@@ -110,13 +115,33 @@ func renderUnitsMax(w io.Writer, units []Unit, maxFull int) {
 	renderUnitsWith(w, units, maxFull, func(Unit) string { return "" }, nil)
 }
 
+// renderOpts choose how renderUnitsText prints units.
+type renderOpts struct {
+	maxFull int // units shown with text
+	// hint names where a unit's full text is, for its cut notices.
+	hint func(Unit) string
+	// allHint is the command that prints every failure's text, named when units
+	// are listed by name only; empty says to see the log.
+	allHint string
+	// after is called below the text of each unit shown with text.
+	after func(Unit)
+	// text gives the text lines of a unit; gx brief failures passes an untrimmed one.
+	text func(Unit) []string
+}
+
 // renderUnitsWith is renderUnitsMax that also calls after(unit) below the text
 // of each unit shown with text. A cut notice names hint(unit), where the full
 // text is.
 func renderUnitsWith(w io.Writer, units []Unit, maxFull int, hint func(Unit) string, after func(Unit)) {
+	renderUnitsTrimmed(w, units, renderOpts{maxFull: maxFull, hint: hint, after: after})
+}
+
+// renderUnitsTrimmed is renderUnitsWith with the options chosen by the caller;
+// o.text is set here.
+func renderUnitsTrimmed(w io.Writer, units []Unit, o renderOpts) {
 	seen := map[string]string{} // message and step to the first test that failed with them
-	renderUnitsText(w, units, maxFull, hint(Unit{}), after, func(u Unit) []string {
-		log := hint(u)
+	o.text = func(u Unit) []string {
+		log := o.hint(u)
 		message, dump := u.Text, []string(nil)
 		var out []string
 		if u.ErrorLed {
@@ -132,7 +157,11 @@ func renderUnitsWith(w io.Writer, units []Unit, maxFull int, hint func(Unit) str
 		if len(out) > 0 {
 			out[first] = u.CutFirstLine(out[first], log)
 		}
-		if dump != nil {
+		switch {
+		case dump == nil:
+		case fitsNotice(strings.Join(dump, "\n"), len(dump), "DOM dump lines", log):
+			out = append(out, dump...)
+		default:
 			out = append(out, cutNotice(len(dump), "DOM dump lines", log))
 		}
 		if u.Kind != KindTest || u.Finding || message == "" {
@@ -148,7 +177,8 @@ func renderUnitsWith(w io.Writer, units []Unit, maxFull int, hint func(Unit) str
 			seen[key] = u.String()
 		}
 		return out
-	})
+	}
+	renderUnitsText(w, units, o)
 }
 
 var goPosition = regexp.MustCompile(`^\s*[\w.-]+_test\.go:\d+:\s*`)
@@ -214,6 +244,7 @@ func splitDOMDump(u Unit) (message string, dump []string) {
 	return message, strings.Split(strings.TrimLeft(u.Text[loc[0]:], "\n"), "\n")
 }
 
+// StripANSI removes color codes from s.
 func StripANSI(s string) string { return ansiEscape.ReplaceAllString(s, "") }
 
 func stripANSI(o *Outcome) {
@@ -263,9 +294,9 @@ func sharedCause(units []Unit, maxFull int) (Unit, bool) {
 	return units[0], true
 }
 
-// renderUnitsText is renderUnitsWith with the text lines of a unit chosen by
-// the caller; gx brief failures passes an untrimmed one.
-func renderUnitsText(w io.Writer, units []Unit, maxFull int, all string, after func(Unit), text func(Unit) []string) {
+// renderUnitsText prints units with the text lines o.text gives.
+func renderUnitsText(w io.Writer, units []Unit, o renderOpts) {
+	maxFull, text, after := o.maxFull, o.text, o.after
 	grouped, counts := collapseUnits(units)
 	// Repeats with a failing line count once, so a repeated flow keeps its name.
 	alike := units
@@ -321,8 +352,8 @@ func renderUnitsText(w io.Writer, units []Unit, maxFull int, all string, after f
 		}
 	}
 	forText := "see the log for their text"
-	if all != "" {
-		forText = "run `" + all + "` for their text"
+	if o.allHint != "" {
+		forText = "run `" + o.allHint + "` for their text"
 	}
 	switch more := len(units) - maxFull; {
 	case more > maxNamedOnly:
@@ -425,8 +456,9 @@ func renderSnapshot(w io.Writer, o Outcome, u Unit) {
 	key := contextKey(u.Location, u.Name)
 	ref := o.Refs[key]
 	// Without a path of its own, a block falls back to the name's single file.
+	snapshots := o.Contexts
 	if i := slices.IndexFunc(ref.Paths, func(p string) bool { return u.ContextPath != "" && strings.HasSuffix(p, "/"+u.ContextPath) }); i >= 0 {
-		ref.Context, key = ref.Paths[i], ref.Paths[i]
+		ref.Context, key, snapshots = ref.Paths[i], ref.Paths[i], o.PathContexts
 	}
 	switch {
 	case u.FailLine != "":
@@ -437,7 +469,7 @@ func renderSnapshot(w io.Writer, o Outcome, u Unit) {
 	if ref.Context != "" {
 		fmt.Fprintf(w, "  error-context: %s\n", ref.Context)
 	}
-	lines := snapshotExcerpt(u.Text, o.Contexts[key])
+	lines := snapshotExcerpt(u.Text, snapshots[key])
 	if len(lines) == 0 {
 		return
 	}
