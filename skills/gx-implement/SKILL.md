@@ -337,7 +337,7 @@ later ticket runs the look check.
   go in before the one `gx check` run.
 
 - The map's mock directory is `$(gx tickets root)/<map-slug>/mocks/`. `<map-slug>` is the map's bare
-  epic slug, with no `project:` part: the ticket's epic slug minus `-impl`.
+  epic slug, with no `project:` part: the output of `gx tickets epic design <ticket's epic address>`.
 - Run the steps in [gx-ui-check/MOCK-CHECK.md](../gx-ui-check/MOCK-CHECK.md) for each listed state and
   width, part by part, by the part selector. Do not copy the steps here.
 - Check only the parts the ticket built.

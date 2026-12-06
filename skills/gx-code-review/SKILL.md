@@ -45,8 +45,9 @@ stop and fix the ticket's frontmatter before doing anything else.
   subagent — if the merge-base can't be resolved or the diff is empty. Do not run `git diff` or
   `git log` yourself.
 - The epic's spec is the first of these that exists: `docs/specs/<epic-slug>.md` from the repo root,
-  then `docs/specs/<epic-slug minus a trailing -impl>.md` (an `-impl` epic's design spec has no
-  `-impl` in its name), then `<epic-dir>/spec.md` (legacy location). Look with one `ls` over all
+  then `docs/specs/<design-slug>.md`, where `<design-slug>` is the bare slug (no `project:` part) of
+  `gx tickets epic design <epic address>` (a Slice epic prints its Design; any other epic prints
+  itself, so the second path repeats the first), then `<epic-dir>/spec.md` (legacy location). Look with one `ls` over all
   three paths, not one failed `ls` per guess. When none exists, the epic's ticket bodies are the
   spec: the digests hold them. Read one ticket in full with `gx tickets show <addr>` only when its
   digest says it was shortened or lacks what you need; never loop over the epic's tickets. Either

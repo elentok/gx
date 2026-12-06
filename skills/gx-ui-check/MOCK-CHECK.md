@@ -46,7 +46,7 @@ steps below cannot work. That is not a tool failure and not a question for a per
 ## Steps
 
 1. Resolve the mock directory first: `mocks=$(gx tickets root)/<map-slug>/mocks`. `<map-slug>` is
-   the map's bare epic slug, with no `project:` part: the ticket's epic slug minus `-impl`. Do it
+   the map's bare epic slug, with no `project:` part: the output of `gx tickets epic design <ticket's epic address>`. Do it
    before any `cd`; outside a git repo `gx tickets root` fails with "not inside a git repo".
    Then, before the fixture starts (so before any web build), list the mock's names with
    `rg -o 'data-mock-(part|state)="[^"]+"' <mock> | sort -u` and compare them with the parts and
