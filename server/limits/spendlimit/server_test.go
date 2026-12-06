@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -18,6 +20,8 @@ import (
 type gateway struct {
 	*servertest.Harness
 	out string
+	// noClaude makes claude missing from the path, a skipped reading.
+	noClaude *atomic.Bool
 }
 
 func startGateway(t *testing.T) *gateway {
@@ -28,17 +32,21 @@ func startGateway(t *testing.T) *gateway {
 	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	noClaude := new(atomic.Bool)
 	useScript := func(c *server.Config) {
 		lookPath := c.LookPath
 		c.LookPath = func(file string) (string, error) {
 			if file == "claude" {
+				if noClaude.Load() {
+					return "", exec.ErrNotFound
+				}
 				return script, nil
 			}
 			return lookPath(file)
 		}
 	}
 	h := servertest.StartWithStore(t, t.TempDir(), servertest.WithTestHolder(), servertest.WithReadingPrograms(t), useScript)
-	return &gateway{Harness: h, out: out}
+	return &gateway{Harness: h, out: out, noClaude: noClaude}
 }
 
 // say sets the stream the next reading prints: an assistant line, then lines.
@@ -82,7 +90,7 @@ func TestGatewayReadingStoresTheSpendLimit(t *testing.T) {
 
 	want := spendlimit.SpendLimit{
 		Used: 248.73, Limit: 300, Symbol: "$", Percent: 83, Period: spendlimit.SpendPeriodMonthly,
-		ResetsAt: time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC).Unix(),
+		ResetsAt: time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC).Unix(), PeriodKey: 1,
 	}
 	check := func(t *testing.T, s wire.UsageSummary) {
 		t.Helper()
@@ -149,5 +157,114 @@ func TestUsageReportReadingGivesNoSpendLimit(t *testing.T) {
 	}
 	if s.SpendLimit != nil {
 		t.Errorf("spend_limit = %+v, want none", *s.SpendLimit)
+	}
+}
+
+const limitLine = "Spend limit: $100.00 / $100.00 spent this month (100%) · resets Jan 1, 2099 at 12am (UTC)"
+
+func (g *gateway) refreshState(t *testing.T) wire.UsageRefreshState {
+	t.Helper()
+	got, err := g.Client.Admin.UsageRefresh(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got.Claude.State
+}
+
+func TestClearingReadingsRemoveTheSpendLimit(t *testing.T) {
+	tests := []struct {
+		name  string
+		clear func(g *gateway, t *testing.T)
+	}{
+		{"no limit line", func(g *gateway, t *testing.T) {
+			g.say(t, noReport, "Spend (UTC): $1.00 today")
+		}},
+		{"usage report", func(g *gateway, t *testing.T) {
+			g.say(t, map[string]any{"type": "assistant", "usage_report": map[string]any{"rate_limits": map[string]any{
+				"limits": []any{map[string]any{"kind": "session", "percent": 12.0,
+					"resets_at": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)}}}}}, limitLine)
+		}},
+		{"skipped", func(g *gateway, _ *testing.T) { g.noClaude.Store(true) }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			g := startGateway(t)
+			g.say(t, noReport, limitLine)
+			g.refresh(t)
+			if g.summary(t).SpendLimit == nil {
+				t.Fatal("no spend_limit stored")
+			}
+			tc.clear(g, t)
+			g.refresh(t)
+			if s := g.summary(t); s.SpendLimit != nil {
+				t.Errorf("spend_limit = %+v, want none", *s.SpendLimit)
+			}
+		})
+	}
+}
+
+func TestLimitAtFullThenNoLimitLineHasNoBlockAndSpendingMode(t *testing.T) {
+	g := startGateway(t)
+	g.say(t, noReport, limitLine)
+	g.refresh(t)
+	if s := g.summary(t); s.SpendLimit == nil || !s.SpendLimit.Reached {
+		t.Fatalf("spend_limit = %+v, want reached", s.SpendLimit)
+	}
+	g.say(t, noReport, "Spend (UTC): $1.00 today")
+	g.refresh(t)
+	if s := g.summary(t); s.SpendLimit != nil || s.Mode != wire.UsageModeSpending {
+		t.Errorf("spend_limit %+v mode %q, want none and spending", s.SpendLimit, s.Mode)
+	}
+}
+
+func TestUnreadableTextFailsAndKeepsTheBlock(t *testing.T) {
+	for name, text := range map[string]string{
+		"percent only":  "Spend limit: 83% spent",
+		"no spend line": "Nothing useful here",
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := startGateway(t)
+			g.say(t, noReport, limitLine)
+			g.refresh(t)
+			g.say(t, noReport, text)
+			if got := g.refreshState(t); got != wire.UsageRefreshStateFailed {
+				t.Fatalf("state = %q, want failed", got)
+			}
+			s := g.summary(t)
+			if s.SpendLimit == nil || s.SpendLimit.Used != 100 {
+				t.Errorf("spend_limit = %+v, want the kept numbers", s.SpendLimit)
+			}
+			if !s.Limits.Failed {
+				t.Error("limits.failed is false")
+			}
+			g.say(t, noReport, limitLine)
+			g.refresh(t)
+			if g.summary(t).Limits.Failed {
+				t.Error("limits.failed stays after a good reading")
+			}
+		})
+	}
+}
+
+func TestSpendLimitAloneHasReadAtAcrossRestart(t *testing.T) {
+	g := startGateway(t)
+	g.say(t, noReport, limitLine)
+	g.refresh(t)
+	if g.summary(t).Limits.ReadAt == 0 {
+		t.Error("read_at is not set")
+	}
+	g.Restart(t)
+	if g.summary(t).Limits.ReadAt == 0 {
+		t.Error("read_at is lost after a restart")
+	}
+}
+
+func TestPastResetIsWaitingNotReached(t *testing.T) {
+	g := startGateway(t)
+	g.say(t, noReport, "Spend limit: $100.00 / $100.00 spent this month (100%) · resets Jan 1, 2020 at 12am (UTC)")
+	g.refresh(t)
+	s := g.summary(t)
+	if s.SpendLimit == nil || !s.SpendLimit.Waiting || s.SpendLimit.Reached {
+		t.Errorf("spend_limit = %+v, want waiting and not reached", s.SpendLimit)
 	}
 }

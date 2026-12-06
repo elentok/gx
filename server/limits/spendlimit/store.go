@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/elentok/gx/fsutil"
 	wire "github.com/elentok/gx/server/wire/spendlimit"
@@ -13,21 +14,33 @@ import (
 // storeFile keeps the last Spend limit, beside the Claude limits file.
 const storeFile = "claude-spend-limit.json"
 
+// saved is the file: the limit, and what the new-period rule remembers. A clear
+// drops Limit and keeps the rest, so a limit that returns is judged by the same
+// rule.
+type saved struct {
+	Limit *wire.SpendLimit `json:"limit,omitempty"`
+	// Key is 0 until the first limit.
+	Key int `json:"key"`
+	// Reset is the last readable reset time, only for the comparison.
+	Reset int64   `json:"reset,omitempty"`
+	Used  float64 `json:"used"`
+}
+
 // Store holds the last Spend limit and persists it in the state dir.
 type Store struct {
 	path string
 
 	mu    sync.Mutex
-	state *wire.SpendLimit
+	state saved
 }
 
 // OpenStore loads the state file; a missing or corrupt file means empty.
 func OpenStore(stateDir string) *Store {
 	s := &Store{path: filepath.Join(stateDir, storeFile)}
 	if data, err := os.ReadFile(s.path); err == nil {
-		var got wire.SpendLimit
+		var got saved
 		if json.Unmarshal(data, &got) == nil {
-			s.state = &got
+			s.state = got
 		}
 	}
 	return s
@@ -36,30 +49,37 @@ func OpenStore(stateDir string) *Store {
 // Apply makes l the stored Spend limit, taken at receivedAt in epoch seconds;
 // nil clears it. changed is whether what a person sees differs from before.
 func (s *Store) Apply(l *Limit, receivedAt int64) (changed bool, err error) {
-	var next *wire.SpendLimit
-	if l != nil {
-		next = &wire.SpendLimit{Used: l.Used, Limit: l.Limit, Symbol: l.Symbol, Percent: l.Percent,
-			Period: l.Period, ReceivedAt: receivedAt}
-		if !l.ResetsAt.IsZero() {
-			next.ResetsAt = l.ResetsAt.Unix()
-		}
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if next == nil && s.state == nil {
+	next := s.state
+	next.Limit = nil
+	if l != nil {
+		next.Limit = &wire.SpendLimit{Used: l.Used, Limit: l.Limit, Symbol: l.Symbol, Percent: l.Percent,
+			Period: l.Period, ReceivedAt: receivedAt}
+		var reset int64
+		if !l.ResetsAt.IsZero() {
+			reset = l.ResetsAt.Unix()
+			next.Limit.ResetsAt = reset
+		}
+		switch {
+		case next.Key == 0:
+			next.Key = 1
+		case reset != 0 && next.Reset != 0 && reset != next.Reset, l.Used < next.Used:
+			next.Key++
+		}
+		if reset != 0 {
+			next.Reset = reset
+		}
+		next.Used = l.Used
+	}
+	if next.Limit == nil && s.state.Limit == nil {
 		return false, nil
 	}
-	changed = next == nil || s.state == nil || withoutReceived(*next) != withoutReceived(*s.state)
-	if next == nil {
-		err = os.Remove(s.path)
-		if os.IsNotExist(err) {
-			err = nil
-		}
-	} else {
-		var data []byte
-		if data, err = json.Marshal(next); err == nil {
-			err = fsutil.WriteFilePrivateAtomic(s.path, data)
-		}
+	changed = next.Limit == nil || s.state.Limit == nil || next.Key != s.state.Key ||
+		withoutReceived(*next.Limit) != withoutReceived(*s.state.Limit)
+	data, err := json.Marshal(next)
+	if err == nil {
+		err = fsutil.WriteFilePrivateAtomic(s.path, data)
 	}
 	if err != nil {
 		return false, err
@@ -73,13 +93,17 @@ func withoutReceived(l wire.SpendLimit) wire.SpendLimit {
 	return l
 }
 
-// Block is a copy of the stored Spend limit, or nil when there is none.
-func (s *Store) Block() *wire.SpendLimit {
+// Block is a copy of the stored Spend limit with its period key and marks as of
+// now, or nil when there is none.
+func (s *Store) Block(now time.Time) *wire.SpendLimit {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.state == nil {
+	if s.state.Limit == nil {
 		return nil
 	}
-	c := *s.state
+	c := *s.state.Limit
+	c.PeriodKey = s.state.Key
+	c.Waiting = c.ResetsAt != 0 && now.Unix() >= c.ResetsAt
+	c.Reached = !c.Waiting && c.Used >= c.Limit
 	return &c
 }

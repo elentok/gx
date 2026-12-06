@@ -37,4 +37,14 @@ export interface SpendLimit {
    */
   resets_at?: number /* int64 */;
   received_at: number /* int64 */;
+  /**
+   * PeriodKey changes with each new period; the server sets it.
+   */
+  period_key: number /* int */;
+  /**
+   * Reached is used >= limit. Waiting is set once the reset time has passed
+   * with no new reading, and then Reached is not.
+   */
+  reached?: boolean;
+  waiting?: boolean;
 }

@@ -26,4 +26,10 @@ type SpendLimit struct {
 	// ResetsAt is epoch seconds, omitted when unknown.
 	ResetsAt   int64 `json:"resets_at,omitempty"`
 	ReceivedAt int64 `json:"received_at"`
+	// PeriodKey changes with each new period; the server sets it.
+	PeriodKey int `json:"period_key"`
+	// Reached is used >= limit. Waiting is set once the reset time has passed
+	// with no new reading, and then Reached is not.
+	Reached bool `json:"reached,omitempty"`
+	Waiting bool `json:"waiting,omitempty"`
 }

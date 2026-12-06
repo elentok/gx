@@ -37,7 +37,7 @@ type UsageLimitWindow struct {
 
 // UsageLimits is the 5-hour and weekly window of one provider. ReadAt (epoch
 // seconds) is how old the numbers are, and Failed is set while the last reading
-// failed. Both are absent when there is no window.
+// failed. Both are absent when there is no window or Spend limit.
 type UsageLimits struct {
 	FiveHour *UsageLimitWindow `json:"five_hour,omitempty"`
 	SevenDay *UsageLimitWindow `json:"seven_day,omitempty"`
