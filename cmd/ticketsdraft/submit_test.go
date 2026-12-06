@@ -391,12 +391,19 @@ func TestDraft_StartTimeSurvivesSubmitAndASecondRun(t *testing.T) {
 // instead of the -impl epic leaves the name unplanned.
 func TestDraftSubmit_MapAddressChecksTheImplEpicTickets(t *testing.T) {
 	plan := strings.Replace(submitPlan, "title: Alpha thing\n", "title: Alpha thing\n    blocked_by: [\"01\"]\n", 1)
-	for _, addr := range []string{"mine:demo", "mine:demo-impl"} {
+	for _, addr := range []string{"mine:demo", "mine:demo-impl", "mine:demo-part-2"} {
 		t.Run(addr, func(t *testing.T) {
 			d, planPath, _ := draftSetup(t, plan)
 			drafts := designMap(t, d)
 			d.CommandTree = func() *cobra.Command { return &cobra.Command{Use: "gx"} }
 			projectDir := filepath.Dir(filepath.Dir(drafts))
+			twoSlices := "---\nkind: map\nstatus: open\nslices:\n  - epic: demo-impl\n    branch: demo-impl\n  - epic: demo-part-2\n    branch: demo-part-2\n---\n\n# demo\n"
+			if err := os.WriteFile(filepath.Join(projectDir, "demo", "ticket.md"), []byte(twoSlices), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.MkdirAll(filepath.Join(projectDir, "demo-part-2"), 0o755); err != nil {
+				t.Fatal(err)
+			}
 			for epic, build := range map[string]string{
 				"demo":      "Decide the thing.",
 				"demo-impl": "This adds `docs/nowhere.md`.",

@@ -9,6 +9,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/slicelookup"
 	"github.com/elentok/gx/tickets/ticketspec"
 )
 
@@ -39,7 +41,7 @@ dropped, with a note.`,
 			if err != nil {
 				return err
 			}
-			return runVerifyPlan(cwd, args[0], planPath, manifestPath, c.OutOrStdout())
+			return runVerifyPlan(d, cwd, args[0], planPath, manifestPath, c.OutOrStdout())
 		},
 	}
 	c.Flags().StringVar(&planPath, "plan", "", "the verify plan (YAML)")
@@ -48,17 +50,20 @@ dropped, with a note.`,
 	return c
 }
 
-// specPathFor is the spec of epic <name>-impl: docs/specs/<name>.md.
-func specPathFor(epicArg string) (string, error) {
-	name := epicArg[strings.LastIndex(epicArg, ":")+1:]
-	base, ok := strings.CutSuffix(name, "-impl")
-	if !ok || base == "" {
-		return "", fmt.Errorf("epic %q does not end in -impl, so it has no spec at docs/specs/<name>.md", name)
+// specPathFor is the spec of a Slice epic: docs/specs/<design>.md.
+func specPathFor(d Deps, cwd, epicArg string) (string, error) {
+	projectDir, _, name, err := tickets.ResolveEpicTarget(d.dirs(), cwd, epicArg)
+	if err != nil {
+		return "", err
 	}
-	return filepath.Join("docs", "specs", base+".md"), nil
+	design, ok := slicelookup.DesignOf(projectDir, name)
+	if !ok {
+		return "", fmt.Errorf("epic %q is not a Slice of any Design, so it has no spec at docs/specs/<design>.md", name)
+	}
+	return filepath.Join("docs", "specs", design+".md"), nil
 }
 
-func runVerifyPlan(cwd, epicArg, planPath, manifestPath string, w io.Writer) error {
+func runVerifyPlan(d Deps, cwd, epicArg, planPath, manifestPath string, w io.Writer) error {
 	data, err := os.ReadFile(planPath)
 	if err != nil {
 		return err
@@ -67,7 +72,7 @@ func runVerifyPlan(cwd, epicArg, planPath, manifestPath string, w io.Writer) err
 	if err != nil {
 		return err
 	}
-	specPath, err := specPathFor(epicArg)
+	specPath, err := specPathFor(d, cwd, epicArg)
 	if err != nil {
 		return err
 	}

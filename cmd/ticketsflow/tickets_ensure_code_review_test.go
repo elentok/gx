@@ -233,11 +233,12 @@ func TestExecute_TicketsEnsureVerify_BodyNamesRepoSpecWithOrWithoutImplSuffix(t 
 	if err := os.WriteFile(filepath.Join(repoDir, "docs", "specs", "widget.md"), []byte("# spec\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	for _, epic := range []string{"widget-impl", "widget", "other-impl"} {
+	writeMapDesign(t, project, "widget", "widget-impl", "widget-part-2")
+	for _, epic := range []string{"widget-impl", "widget-part-2", "widget", "other-impl"} {
 		writeDoneImplTicket(t, filepath.Join(project, epic))
 	}
 
-	for epic, wantSpec := range map[string]bool{"widget-impl": true, "widget": true, "other-impl": false} {
+	for epic, wantSpec := range map[string]bool{"widget-impl": true, "widget-part-2": true, "widget": true, "other-impl": false} {
 		if _, err := runIn(t, repoDir, "tickets", "ensure-verify", epic); err != nil {
 			t.Fatalf("ensure-verify %s: %v", epic, err)
 		}
@@ -285,11 +286,12 @@ func TestExecute_TicketsEnsureCodeReview_BodyNamesSpecAndCommitPrefix(t *testing
 	if err := os.WriteFile(filepath.Join(repoDir, "docs", "specs", "widget.md"), []byte("# spec\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	for _, epic := range []string{"widget-impl", "other-impl"} {
+	writeMapDesign(t, project, "widget", "widget-impl", "widget-part-2")
+	for _, epic := range []string{"widget-impl", "widget-part-2", "other-impl"} {
 		writeDoneImplTicket(t, filepath.Join(project, epic))
 	}
 
-	for epic, wantSpec := range map[string]bool{"widget-impl": true, "other-impl": false} {
+	for epic, wantSpec := range map[string]bool{"widget-impl": true, "widget-part-2": true, "other-impl": false} {
 		if _, err := runIn(t, repoDir, "tickets", "ensure-code-review", epic); err != nil {
 			t.Fatalf("ensure-code-review %s: %v", epic, err)
 		}

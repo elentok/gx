@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/elentok/gx/testutil"
 )
 
 const verifySpec = "## User Stories\n\n" +
@@ -25,10 +27,26 @@ const (
 	bigPlan   = "scenario: demo\nstories:\n  - story: 1\n    web_flows: 8\n  - story: 2\n    web_flows: 8\n  - story: 3\n    web_flows: 8\n"
 )
 
-// verifyRepo is a project with docs/specs/demo.md, a plan file and a manifest path.
+// writeMapDesign writes the `kind: map` epic name in project, listing the
+// given Slice epics (each its own branch) when there are any.
+func writeMapDesign(t *testing.T, project, name string, slices ...string) {
+	t.Helper()
+	fm := "---\nkind: map\nstatus: open\n"
+	if len(slices) > 0 {
+		fm += "slices:\n"
+		for _, s := range slices {
+			fm += "  - epic: " + s + "\n    branch: " + s + "\n"
+		}
+	}
+	testutil.Mkdir(t, filepath.Join(project, name))
+	testutil.WriteFile(t, filepath.Join(project, name), "ticket.md", fm+"---\n")
+}
+
+// verifyRepo is a project with the demo map, docs/specs/demo.md, a plan file and a manifest path.
 func verifyRepo(t *testing.T, plan string) (d Deps, project, dir, planPath, manifest string) {
 	t.Helper()
 	d, project, manifest = setupPublish(t)
+	writeMapDesign(t, project, "demo")
 	cwd, _ := d.Getwd()
 	for _, sub := range []string{"docs/specs", "testutil/gxfixture"} {
 		if err := os.MkdirAll(filepath.Join(cwd, sub), 0o755); err != nil {
@@ -61,6 +79,23 @@ func TestVerifyPlan_PrintsEntries(t *testing.T) {
 		t.Fatalf("verify-plan: %v", err)
 	}
 	wantLines(t, publishOut(d), "verify-part-1: window=105K", "over budget", "verify-part-2:", "verify-collect: window=42K blocked_by=verify-part-1,verify-part-2")
+}
+
+func TestVerifyPlan_SecondSliceReadsTheDesignSpec(t *testing.T) {
+	d, project, _, plan, _ := verifyRepo(t, "stories:\n  - story: 1\n    web_flows: 1\n")
+	writeMapDesign(t, project, "demo", "demo-impl", "demo-part-2")
+	if err := execute(t, []string{"tickets", "verify-plan", "mine:demo-part-2", "--plan", plan}, d); err != nil {
+		t.Fatalf("verify-plan: %v", err)
+	}
+	wantLines(t, publishOut(d), "verify: window=35K stories=[1]")
+}
+
+func TestVerifyPlan_NonSliceEpicIsRefused(t *testing.T) {
+	d, _, _, plan, _ := verifyRepo(t, "stories:\n  - story: 1\n    web_flows: 1\n")
+	err := execute(t, []string{"tickets", "verify-plan", "mine:other-impl", "--plan", plan}, d)
+	if err == nil || !strings.Contains(err.Error(), `epic "other-impl" is not a Slice of any Design`) {
+		t.Errorf("err = %v, want a not-a-Slice refusal naming the epic", err)
+	}
 }
 
 func TestVerifyPlan_BadPlanFails(t *testing.T) {

@@ -2,9 +2,9 @@ package ticketspec
 
 import (
 	"path/filepath"
-	"strings"
 
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/slicelookup"
 )
 
 const (
@@ -19,11 +19,14 @@ func DraftManifestPath(mapDir string) string {
 	return filepath.Join(mapDir, DraftsDir, DraftManifestName)
 }
 
-// DesignDrafts reports the Design of epic: the map named epic without the -impl
-// suffix. base is that name, and manifest is the manifest in the map's drafts
-// folder, or empty when epic belongs to no Design.
+// DesignDrafts reports the Design of epic: epic itself when it is a map, or the
+// Design it is a Slice of. base is that name, and manifest is the manifest in
+// the map's drafts folder, or empty when epic belongs to no Design.
 func DesignDrafts(projectDir, epic string) (base, manifest string) {
-	base = strings.TrimSuffix(epic, tickets.ImplEpicSuffix)
+	base = epic
+	if design, ok := slicelookup.DesignOf(projectDir, epic); ok {
+		base = design
+	}
 	if !tickets.LoadEpic(projectDir, base).IsMap {
 		return base, ""
 	}

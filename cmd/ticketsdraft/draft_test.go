@@ -303,10 +303,15 @@ func TestTicketsDraft_RerunKeepsWriterParts(t *testing.T) {
 func TestTicketsDraft_AppendKeepsVerifyEntries(t *testing.T) {
 	d, dir, vplan := verifySetup(t)
 	draftFixture(t, d)
+	drafts := designMap(t, d)
 	onlyTools(t, false, "rg", "git")
 	m := filepath.Join(dir, "both.yaml")
 	if err := execute(t, []string{"tickets", "verify-plan", "mine:demo-impl", "--plan", vplan, "--manifest", m}, d); err != nil {
 		t.Fatalf("verify-plan: %v", err)
+	}
+	// The draft below runs with --manifest, which a Design refuses.
+	if err := os.RemoveAll(filepath.Dir(drafts)); err != nil {
+		t.Fatal(err)
 	}
 	dplan := filepath.Join(dir, "draft-plan.yaml")
 	if err := os.WriteFile(dplan, []byte(draftPlan), 0o644); err != nil {

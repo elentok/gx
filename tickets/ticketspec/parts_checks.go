@@ -5,9 +5,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/mockcheck"
 	"github.com/elentok/gx/tickets/schema"
+	"github.com/elentok/gx/tickets/slicelookup"
 )
 
 // Part is one implement ticket of a set that is checked before it exists.
@@ -34,7 +34,10 @@ type PartsCheck struct {
 // groups and `from:` addresses do not apply, nor does the split limit.
 func CheckParts(c PartsCheck) []string {
 	projectDir, epic := filepath.Split(filepath.Clean(c.EpicPath))
-	mapName := strings.TrimSuffix(epic, tickets.ImplEpicSuffix)
+	mapName, ok := slicelookup.DesignOf(projectDir, epic)
+	if !ok {
+		mapName = epic
+	}
 	var misses []string
 	var added []NewTicket
 	var manifest Manifest

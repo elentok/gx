@@ -17,6 +17,7 @@ import (
 	"github.com/elentok/gx/skills"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
+	"github.com/elentok/gx/tickets/slicelookup"
 )
 
 // These cap each bundle file so a reviewer reads it in one Read, which refuses or
@@ -433,8 +434,8 @@ func runeCut(s string, limit int) int {
 // in for it.
 func reviewSpec(root, epic, epicDir string) string {
 	candidates := []string{filepath.Join(root, "docs", "specs", epic+".md")}
-	if trimmed, ok := strings.CutSuffix(epic, tickets.ImplEpicSuffix); ok {
-		candidates = append(candidates, filepath.Join(root, "docs", "specs", trimmed+".md"))
+	if design, ok := slicelookup.DesignOf(filepath.Dir(epicDir), epic); ok {
+		candidates = append(candidates, filepath.Join(root, "docs", "specs", design+".md"))
 	}
 	candidates = append(candidates, filepath.Join(epicDir, "spec.md"))
 	for _, c := range candidates {

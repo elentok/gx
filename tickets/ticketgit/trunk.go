@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/slicelookup"
 )
 
 // ErrTrunkMissing is the one error every caller reports when trunk can't be
@@ -214,8 +214,8 @@ func EpicSpecPath(epicPath string) string {
 
 	if checkout := TrunkCheckout(store, filepath.Base(projectDir)); checkout != "" {
 		slugs := []string{epic}
-		if name, ok := strings.CutSuffix(epic, tickets.ImplEpicSuffix); ok {
-			slugs = append(slugs, name)
+		if design, ok := slicelookup.DesignOf(projectDir, epic); ok {
+			slugs = append(slugs, design)
 		}
 		for _, slug := range slugs {
 			rel := filepath.Join("docs", "specs", slug+".md")

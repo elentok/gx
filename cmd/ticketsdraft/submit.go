@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/cmd/ticketref"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/slicelookup"
 	"github.com/elentok/gx/tickets/ticketspec"
 )
 
@@ -110,12 +111,14 @@ func (d Deps) bodyChecker(cwd, epicArg, manifest string, commands *claimlint.Com
 	if err != nil {
 		return none, err
 	}
-	// A Design's tickets are published into its -impl epic, whichever of the two
-	// addresses was passed.
+	// A Design's tickets are published into its first Slice, whichever of the
+	// Design or Slice addresses was passed.
 	mapName, designPath := ticketspec.DesignDrafts(projectDir, name)
 	existing := name
 	if designPath != "" {
-		existing = mapName + tickets.ImplEpicSuffix
+		if first, ok := slicelookup.FirstOf(projectDir, mapName); ok {
+			existing = first
+		}
 	}
 	checker := ticketspec.BodyChecker{
 		Entries:    entries,
