@@ -93,7 +93,10 @@ type Judges struct {
 
 // New builds Judges.
 func New(d Deps) *Judges {
-	records := &Records{stateDir: d.StateDir}
+	records := &Records{
+		stateDir:  d.StateDir,
+		takeOvers: tickets.NewStatCache(func(f takeOverFields) takeOverFields { return f }),
+	}
 	pub := &publisher{d: d, records: records}
 	return &Judges{
 		d: d, Records: records, pub: pub,

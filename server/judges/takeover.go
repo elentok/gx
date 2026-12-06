@@ -88,8 +88,8 @@ type heldFollowUp struct {
 // its follow-up is gone or has another current judge. A follow-up outside held
 // is looked up in moved, once for a finished judge.
 func (f *FollowUps) takenOverBy(judge string, held map[string]heldFollowUp, live bool, moved *lookup) bool {
-	rec, ok, err := f.records.first([]string{judge})
-	if err != nil || !ok {
+	rec := f.records.takeOver(judge)
+	if rec.err != nil || !rec.exists {
 		return false
 	}
 	// gx's own result closed or moved the follow-up. Its address may now name

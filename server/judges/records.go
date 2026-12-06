@@ -89,7 +89,8 @@ func unknownJudge(judge string) string { return fmt.Sprintf("no judge %q", judge
 // Records keeps the saved records of the Judges and their own folders in the gx
 // state dir.
 type Records struct {
-	stateDir string
+	stateDir  string
+	takeOvers *tickets.StatCache[takeOverFields]
 	// mu guards the record files. A caller in the package holds it across load,
 	// its own steps and save, and takes it after any other lock of Judges.
 	mu sync.Mutex
@@ -271,6 +272,26 @@ func (r *Records) first(addresses []string) (record, bool, error) {
 		}
 	}
 	return record{}, false, nil
+}
+
+// takeOverFields is all of a record the take-over pass reads. The cache keeps
+// these and not the record, whose listed and parts fields are large.
+type takeOverFields struct {
+	FollowUp string
+	Settled  bool
+	outcome
+	exists bool
+	err    error
+}
+
+// takeOver is judge's take-over fields. An unchanged record costs one stat.
+func (r *Records) takeOver(judge string) takeOverFields {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.takeOvers.Get(r.path(judge), func() takeOverFields {
+		rec, ok, err := r.load(judge)
+		return takeOverFields{FollowUp: rec.FollowUp, Settled: rec.Settled, outcome: rec.outcome, exists: ok, err: err}
+	})
 }
 
 func (r *Records) path(judge string) string {

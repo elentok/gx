@@ -468,6 +468,47 @@ func TestTakeOver_ASettledJudgeIsNotLookedUpAgain(t *testing.T) {
 	}
 }
 
+func TestTakeOver_AnUnchangedRecordIsNotReadAgain(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	j, state := takeOverRig(t, store, storeProjects(store))
+	oneOff(t, store, j, "01", "done", "proj")
+	closedFollowUp(t, store, "01", oneOffJudge("01"), schema.JudgeStateAsking)
+	j.FollowUps.Scan()
+	if !settled(t, state, "01") {
+		t.Fatal("01 is not settled after the first scan")
+	}
+
+	record := filepath.Join(state, "judges", url.QueryEscape(oneOffJudge("01").String())+".json")
+	old := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(record, old, old); err != nil {
+		t.Fatal(err)
+	}
+	j.FollowUps.Scan() // caches the aged record
+
+	info, err := os.Stat(record)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(record, []byte(strings.Repeat("x", int(info.Size()))), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(record, old, old); err != nil {
+		t.Fatal(err)
+	}
+	write(t, store, tickets.FollowUpsEpic, "01", "back", servertest.TicketOpts{Status: "claimed"})
+	back := followUpPath(store, "01", "back")
+	update(t, back, func(tk *schema.Ticket) {
+		tk.CurrentJudge, tk.JudgeState = oneOffJudge("01").String(), schema.JudgeStateAsking
+	})
+
+	j.FollowUps.Scan()
+
+	if got := currentJudge(t, back); got != "" {
+		t.Errorf("current judge = %q, want it cleared from the cached record", got)
+	}
+}
+
 func TestTakeOver_APassLoadsAProjectOnce(t *testing.T) {
 	t.Parallel()
 	store := t.TempDir()
