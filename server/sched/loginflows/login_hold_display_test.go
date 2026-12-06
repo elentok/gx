@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/claudelogin"
@@ -51,7 +52,14 @@ func (r slotRig) shown(t *testing.T) (s shown) {
 func TestClaudeLoginHoldIsShownByTheLoginState(t *testing.T) {
 	t.Parallel()
 	clock := filepath.Join(t.TempDir(), "login-clock")
-	r := startSlotRig(t, 5, func(c *server.Config) { c.ClaudeLogin.ClockFile = clock })
+	// No time-based step may fire within the test's advances.
+	const never = 10000 * time.Hour
+	r := startSlotRig(t, 5, func(c *server.Config) {
+		c.ClaudeLogin.ClockFile = clock
+		c.ClaudeLogin.RetryDelays = []time.Duration{never}
+		c.ClaudeLogin.TestInterval = never
+		c.ClaudeLogin.UnclearWindow = never
+	})
 	evs := r.f.QueueEpic(r.ctx, t, "01")
 	r.waitHeld(t, heldAddress)
 	servertest.WaitState(t, rigs.DetectWait, "the released slot", func() (bool, string) {
@@ -59,6 +67,7 @@ func TestClaudeLoginHoldIsShownByTheLoginState(t *testing.T) {
 	})
 	status := r.shown(t).status
 	login := r.f.H.Server.ClaudeLogin()
+	advances := 0
 
 	assertShown := func(step, line string, hold wirelogin.LoginHold) {
 		t.Helper()
@@ -80,13 +89,14 @@ func TestClaudeLoginHoldIsShownByTheLoginState(t *testing.T) {
 			}
 		}
 		check("")
-		if err := os.WriteFile(clock, []byte("48h"), 0o644); err != nil {
+		// Each advance is a further 48h, the file stays, and the clock is read now
+		// so the offset is applied before the assertions.
+		advances++
+		if err := os.WriteFile(clock, fmt.Appendf(nil, "%dh", 48*advances), 0o644); err != nil {
 			t.Fatal(err)
 		}
+		login.Now()
 		check(" a clock advance later")
-		if err := os.Remove(clock); err != nil {
-			t.Fatal(err)
-		}
 	}
 
 	// A success with no blocking state before it leaves the run waiting, so the
@@ -95,6 +105,11 @@ func TestClaudeLoginHoldIsShownByTheLoginState(t *testing.T) {
 		return rigs.TestRequests(r.fake) == 1, ""
 	})
 	succeedTest(r.ctx, t, r.f.H, r.fake)
+	// The advance must find the retry delay pending.
+	servertest.WaitState(t, rigs.DetectWait, "the retry delay's due time", func() (bool, string) {
+		run, _ := r.f.H.Server.Registry().Tracked(heldAddress)
+		return run.LoginHold != nil && !run.LoginHold.Due.IsZero(), fmt.Sprintf("hold %+v", run.LoginHold)
+	})
 	assertShown("retrying", wire.VerdictClaudeLoginError, wirelogin.LoginHoldError)
 
 	setAPI := func(api string, want claudelogin.State) {
