@@ -12,8 +12,11 @@ import (
 // file (kqueue needs one, which exhausts the fd limit on a big store).
 type StoreWatch struct {
 	Events <-chan fsnotify.Event
-	stop   func()
-	rewalk func()
+	// FallbackCause is why FSEvents was not used and this is the fsnotify
+	// fallback; nil for a primary watch.
+	FallbackCause error
+	stop          func()
+	rewalk        func()
 }
 
 // Close ends the watch. The Events channel is not closed.

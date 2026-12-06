@@ -68,6 +68,9 @@ func (i *Index) KeepFresh(ctx context.Context, cfg WatchConfig) {
 		if err != nil {
 			i.log.Warn("store watch unavailable, polling only", "err", err)
 		} else {
+			if w.FallbackCause != nil {
+				i.log.Warn("FSEvents store watch unavailable, using fsnotify", "err", w.FallbackCause)
+			}
 			defer w.Close()
 			events = w.Events
 			rewatch := w.Rewatch
