@@ -29,6 +29,8 @@ type ticketShowJSON struct {
 	BlockedBy []string `json:"blocked_by"`
 	Path      string   `json:"path"`
 	Body      string   `json:"body"`
+
+	ExpectedContextWindow int `json:"expected_context_window,omitempty"`
 }
 
 // showOptions are the flags of `gx tickets show`.
@@ -320,10 +322,14 @@ func printTicket(a tickets.Address, t tickets.Ticket, jsonOut bool, w io.Writer)
 		return cmdbase.EncodeProvenance(w, ticketShowJSON{
 			Address: a.String(), Title: t.Title, Type: t.Type, Status: t.Status,
 			Parent: t.Parent, Agent: t.Agent, BlockedBy: blocked, Path: t.Path, Body: t.Body,
+			ExpectedContextWindow: t.ExpectedContextWindow,
 		}, cmdbase.ViaDirect, cmdbase.CallerActor(os.Getwd))
 	}
 	fmt.Fprintf(w, "%s  %s\n", a, t.Title)
 	fmt.Fprintf(w, "status: %s\ntype: %s\n", t.Status, t.Type)
+	if t.ExpectedContextWindow > 0 {
+		fmt.Fprintf(w, "expected_context_window: %d\n", t.ExpectedContextWindow)
+	}
 	if t.Parent != nil {
 		fmt.Fprintf(w, "parent: %s\n", *t.Parent)
 	}

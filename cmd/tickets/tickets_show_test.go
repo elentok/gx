@@ -263,6 +263,42 @@ func TestExecute_TicketsShow_PrintsAgentWhenSet(t *testing.T) {
 	}
 }
 
+func TestExecute_TicketsShow_PrintsExpectedContextWindowWhenSet(t *testing.T) {
+	repo, project := cmdtest.SetupShowProject(t)
+	testutil.WriteFile(t, filepath.Join(project, "epic", "issues"), "08-budget.md",
+		"---\nid: \"08\"\nstatus: open\ntype: implement\nexpected_context_window: 40000\n---\n\n# 08 — Budget\n\nbody\n")
+
+	out, err := runIn(t, repo, "tickets", "show", "mine:epic/08")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "\ntype: implement\nexpected_context_window: 40000\n") {
+		t.Errorf("text output has no budget line after type:\n%s", out)
+	}
+	out, err = runIn(t, repo, "tickets", "show", "mine:epic/08", "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := cmdtest.DecodeJSON(t, []byte(out)); m["expected_context_window"] != float64(40000) {
+		t.Errorf("json expected_context_window = %v, want 40000", m["expected_context_window"])
+	}
+
+	out, err = runIn(t, repo, "tickets", "show", "mine:epic/06")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out, "expected_context_window") {
+		t.Errorf("ticket without budget printed a budget line:\n%s", out)
+	}
+	out, err = runIn(t, repo, "tickets", "show", "mine:epic/06", "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := cmdtest.DecodeJSON(t, []byte(out)); m["expected_context_window"] != nil {
+		t.Errorf("ticket without budget has json key: %v", m["expected_context_window"])
+	}
+}
+
 func TestExecute_TicketsShow_FullAndShortAddressesPrintCanonical(t *testing.T) {
 	repo, _ := cmdtest.SetupShowProject(t)
 

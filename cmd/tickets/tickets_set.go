@@ -517,36 +517,14 @@ func runTicketsSet(dirs config.Dirs, c *cobra.Command, path string, w io.Writer,
 		}
 	}
 
-	var changed []string
-	var statusKept, opened bool
+	var outcome setOutcome
 
 	stamp, err := mapDoneStamp(dirs, c, path)
 	if err != nil {
 		return err
 	}
 	err = schema.UpdateTicket(path, func(t *schema.Ticket) {
-		wasDraft := t.Status == schema.StatusDraft
-		// Decided under the write lock: the server may have claimed the ticket
-		// since the guard read it, and writing open would revert the claim.
-		statusKept = agentOpen && !wasDraft
-		defer func() { opened = wasDraft && t.Status == schema.StatusOpen }()
-		wasCommitless := t.IsCommitless()
-		defer func() {
-			// A fork closes its commitful placeholder as commitless; base is
-			// meaningless then and validation rejects the pair. Only the
-			// transition clears it, so authoring-time rejection is unchanged.
-			if !wasCommitless && t.IsCommitless() {
-				t.Base = ""
-			}
-		}()
-		for _, f := range ticketSetFields {
-			if !c.Flags().Changed(f.flag) || (statusKept && f.flag == "status") {
-				continue
-			}
-			value, _ := c.Flags().GetString(f.flag)
-			f.apply(t, value)
-			changed = append(changed, fmt.Sprintf("%s=%s", f.field, value))
-		}
+		outcome = applySetFlags(c, t, agentOpen)
 		if stamp != nil {
 			tokens := int64(stamp.TotalTokens)
 			t.TotalTokens = &tokens
@@ -564,29 +542,61 @@ func runTicketsSet(dirs config.Dirs, c *cobra.Command, path string, w io.Writer,
 	}
 	label := ticketref.TicketLabel(path)
 	ticketref.PingLabels(dial, label)
-	if opened {
+	if outcome.opened {
 		warnLowChildEstimate(c.ErrOrStderr(), path)
-	}
-	if statusKept && changed == nil {
-		changed = []string{}
 	}
 	if jsonOut, _ := c.Flags().GetBool("json"); jsonOut {
 		return cmdbase.WriteStamped(w, struct {
 			Address string   `json:"address"`
 			Path    string   `json:"path"`
 			Updated []string `json:"updated"`
-		}{label, path, changed}, cmdbase.ViaDirect, cmdbase.CallerActor(getwd))
+		}{label, path, outcome.changed}, cmdbase.ViaDirect, cmdbase.CallerActor(getwd))
 	}
-	if statusKept {
+	if outcome.statusKept {
 		fmt.Fprintf(w, "%s: already open, status unchanged\n", label)
 	}
-	if !statusKept || len(changed) > 0 {
-		fmt.Fprintf(w, "%s: updated (%s)\n", label, strings.Join(changed, ", "))
+	if !outcome.statusKept || len(outcome.changed) > 0 {
+		fmt.Fprintf(w, "%s: updated (%s)\n", label, strings.Join(outcome.changed, ", "))
 	}
 	if waivedNote != "" {
 		fmt.Fprintln(w, waivedNote)
 	}
 	return nil
+}
+
+// setOutcome is what applySetFlags reports about one write.
+type setOutcome struct {
+	changed    []string // field=value, nil when nothing changed unless statusKept
+	statusKept bool     // an agent's open on a ticket that is not a draft
+	opened     bool     // this call moved the ticket from draft to open
+}
+
+// applySetFlags applies the changed flags to t. Call it under the write lock:
+// the server may have claimed the ticket since the guard read it, and writing
+// open would revert the claim.
+func applySetFlags(c *cobra.Command, t *schema.Ticket, agentOpen bool) setOutcome {
+	wasDraft := t.Status == schema.StatusDraft
+	wasCommitless := t.IsCommitless()
+	out := setOutcome{statusKept: agentOpen && !wasDraft}
+	if out.statusKept {
+		out.changed = []string{}
+	}
+	for _, f := range ticketSetFields {
+		if !c.Flags().Changed(f.flag) || (out.statusKept && f.flag == "status") {
+			continue
+		}
+		value, _ := c.Flags().GetString(f.flag)
+		f.apply(t, value)
+		out.changed = append(out.changed, fmt.Sprintf("%s=%s", f.field, value))
+	}
+	// A fork closes its commitful placeholder as commitless; base is
+	// meaningless then and validation rejects the pair. Only the
+	// transition clears it, so authoring-time rejection is unchanged.
+	if !wasCommitless && t.IsCommitless() {
+		t.Base = ""
+	}
+	out.opened = wasDraft && t.Status == schema.StatusOpen
+	return out
 }
 
 // checkFinishedOneOffGuard refuses a status write that would reopen a one-off
