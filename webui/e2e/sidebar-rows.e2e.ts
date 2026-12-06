@@ -433,6 +433,43 @@ test("Sidebar rows", async ({ page, start }) => {
     expect(await longStatus.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
     // A chat with no project shows its status alone, with no dot.
     await expect(lineTwo("row-none-quick-question-about-tmux")).toHaveText("Idle")
+    // A chat reads its status, a dot and its project; a draft reads "Draft" and its project.
+    await expect(lineTwo("row-dotfiles-why-does-the-rebase-stall")).toHaveText(/\S·dotfiles$/)
+    await expect(lineTwo("row-gx-untitled-design")).toHaveText("Draft·gx")
+    await expect(lineTwo("row-blog-untitled-chat")).toHaveText("Draft·blog")
+    // Judge rows: status, dot, project; 46px; no menu. The waiting row reads Queued, not the project name.
+    for (const [name, status] of [
+      ["row-blog-add-a-retry-limit-to-the-pol", "Question"],
+      ["row-blog-stats-page-shows-the-cost-tw", "Failed"],
+      ["row-blog-archive-filter-resets-on-bac", "Judging"],
+      ["row-blog-3-follow-ups-waiting-for-rea", "Queued"],
+    ] as const) {
+      await expect(lineTwo(name)).toHaveText(`${status}·blog`)
+      expect((await frameBox(part(name))).height).toBe(46)
+      await expect(frameButton(part(name).getByRole("link"))).toHaveCount(0)
+    }
+    // An On hold row shows its project, and its status is the faint colour of the project.
+    if ((await part("row-gx-on-hold-epic").count()) === 0) {
+      await names.sidebar.getByRole("button", { name: /^On hold/ }).click()
+    }
+    await expect(lineTwo("row-gx-on-hold-epic")).toHaveText(/\S·gx$/)
+    const held = lineTwo("row-gx-on-hold-epic").locator(":scope > span")
+    await expect(held.last()).toBeVisible()
+    const faint = await held.last().evaluate((el) => getComputedStyle(el).color)
+    await expect(held.first()).toHaveCSS("color", faint)
+    // Nested agents and the agent in Other are one line and show no project.
+    const perf = part("row-gx-web-performance-regression-a")
+    const expand = perf.getByRole("button", { name: /^Expand/ })
+    if ((await expand.count()) > 0) await expand.click()
+    if ((await names.sidebar.locator('[data-mock-part^="agent-"]').count()) < 3) {
+      await names.sidebar.getByRole("button", { name: "Other", exact: true }).click()
+    }
+    const agents = names.sidebar.locator('[data-mock-part^="agent-"]')
+    expect(await agents.count()).toBeGreaterThanOrEqual(3)
+    for (const agent of await agents.all()) {
+      expect((await frameBox(agent)).height).toBe(width === 1280 ? 36 : 40)
+      await expect(agent.getByRole("link")).not.toContainText("·")
+    }
     // Holding Alt shows the row number in place of the menu; an unread row has a bold name.
     await page.keyboard.down("Alt")
     await expect(part("row-gx-sidebar-project-name").getByTestId("row-number")).toHaveText(/^\d+$/)

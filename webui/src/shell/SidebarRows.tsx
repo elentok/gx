@@ -46,20 +46,28 @@ export const rowStyle = {
   "data-focus-ring": "none",
 } as const
 
-const statusColor = (status: SidebarStatus, dim?: boolean) =>
+/** A status word with its tone; a judge row's Failed adds `paused`, which a card status never has. */
+export type StatusWords = Omit<SidebarStatus, "tone"> & { tone: SidebarStatus["tone"] | "paused" }
+
+const statusColor = (status: StatusWords, dim?: boolean) =>
   dim || status.tone === "muted" ? "text.faint" : `tone.${status.tone}.fg`
 
 /** A two-line row's link: the minimum height and the padding make the 46px, not the text's line heights. */
 export const twoLineRowStyle = { ...rowStyle, minH: "46px", py: "5px" } as const
 
 /** The mock's row hook: `row-<project>-<slug of the title>`, `none` for no project, the slug cut at 28. */
-export const rowMockPart = (project: string, title: string) =>
-  `row-${project || "none"}-${title
+const mockSlug = (title: string) =>
+  title
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
-    .slice(0, 28)}`
+    .slice(0, 28)
 
-function Status({ status, dim, fixed }: { status: SidebarStatus; dim?: boolean; fixed?: boolean }) {
+export const rowMockPart = (project: string, title: string) =>
+  `row-${project || "none"}-${mockSlug(title)}`
+
+const agentMockPart = (label: string) => `agent-${mockSlug(label)}`
+
+function Status({ status, dim, fixed }: { status: StatusWords; dim?: boolean; fixed?: boolean }) {
   return (
     <Box
       as="span"
@@ -83,7 +91,7 @@ export function Line2({
   line2,
   dim,
 }: {
-  status: SidebarStatus
+  status: StatusWords
   project: string
   line2: { status: boolean; project: boolean }
   dim?: boolean
@@ -630,7 +638,7 @@ function Row({
       {nested && open && (
         <Box as="ul" listStyleType="none" m="0" p="0">
           {row.agents.map((a, i) => (
-            <li key={a.id}>
+            <li key={a.id} data-mock-part={agentMockPart(a.label)}>
               <AgentLink agent={a} last={i === row.agents.length - 1} />
             </li>
           ))}
@@ -819,7 +827,7 @@ export function SidebarRows({
       {model.other.length > 0 && (
         <Section id="other" group={GROUP_OTHER} title="Other">
           {model.other.map((a, i) => (
-            <li key={a.id}>
+            <li key={a.id} data-mock-part={agentMockPart(a.label)}>
               <AgentLink agent={a} last={i === model.other.length - 1} nested={false} />
             </li>
           ))}

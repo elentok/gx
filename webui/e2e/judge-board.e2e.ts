@@ -1,6 +1,7 @@
 import { expect, landed, section, test } from "./fixture"
 import type { Page } from "@playwright/test"
 import { detail, results } from "./judgeHelpers"
+import { frameButton } from "./sidebarKit"
 
 // The Follow-ups board over the `judge` scenario's `board` shape: the page, its Ready epic button,
 // the sidebar rows, the Epics card and the One-offs list. Layout at two widths, live updates from
@@ -121,13 +122,19 @@ test("245. Judge board: sidebar, Epics and One-offs", async ({ page, start }) =>
   const row = (title: RegExp) => sidebar.getByRole("link", { name: title })
   const judgeRows = sidebar.getByRole("link", { name: /^Judge / })
   await expect(judgeRows).toHaveText([
-    /Stats page counts.*Question$/,
-    /A Waiting epic hides.*Question$/,
-    /Archive page loses.*Failed$/,
-    /Backup script skips.*Judging$/,
-    /Question card loses.*Judging$/,
-    /3 follow-ups waiting for web-perf/,
+    /Stats page counts.*Question·gx$/,
+    /A Waiting epic hides.*Question·gx$/,
+    /Archive page loses.*Failed·gx$/,
+    /Backup script skips.*Judging·dotfiles$/,
+    /Question card loses.*Judging·gx$/,
+    /3 follow-ups waiting for web-perf.*Queued·gx$/,
   ])
+  // Every judge row's frame is 46px high and has no menu.
+  for (const link of await judgeRows.all()) {
+    const frame = link.locator("xpath=..")
+    expect((await frame.boundingBox())!.height).toBe(46)
+    await expect(frameButton(link)).toHaveCount(0)
+  }
 
   // The footer button's badge is not the amber one that the Epics button wears.
   const footer = page.getByRole("button", { name: /^Follow-ups · \d+ open$/ })

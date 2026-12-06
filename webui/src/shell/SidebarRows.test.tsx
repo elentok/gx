@@ -809,28 +809,73 @@ test("judge rows show their labels, a bold question, no menu, and link to the Fo
     },
   )
   const question = await body().findByRole("link", { name: /Title p:follow-ups\/01/ })
-  expect(question.textContent).toContain("Question")
+  expect(question.textContent).toContain("Question·p")
   expect(
-    getComputedStyle(question.querySelector("span:not([data-judge-icon])")!).fontWeight,
+    getComputedStyle(within(question).getByText("Title p:follow-ups/01")).fontWeight,
   ).toContain("bold")
   const failedRow = await body().findByRole("link", { name: /Title p:follow-ups\/02/ })
   expect(
-    getComputedStyle(failedRow.querySelector("span:not([data-judge-icon])")!).fontWeight,
+    getComputedStyle(within(failedRow).getByText("Title p:follow-ups/02")).fontWeight,
   ).not.toContain("bold")
   expect(question.getAttribute("href")).toBe("#/follow-ups?item=p%3Afollow-ups%2F01")
   expect(within(question).getByRole("img", { name: "Judge" })).toBeTruthy()
-  expect(body().getByRole("link", { name: /Title p:follow-ups\/02/ }).textContent).toContain(
-    "Failed",
-  )
+  expect(failedRow.textContent).toContain("Failed·p")
   expect(body().getByRole("link", { name: /Title p:follow-ups\/03/ }).textContent).toContain(
-    "Judging",
+    "Judging·p",
   )
   const waiting = body().getByRole("link", { name: /1 follow-up waiting for blog/ })
-  expect(waiting.textContent).toContain("Queued")
+  expect(waiting.textContent).toContain("Queued·p")
   expect(waiting.getAttribute("href")).toBe("#/follow-ups?project=p")
   expect(body().queryByRole("link", { name: /Title p:follow-ups\/04/ })).toBeNull()
   const li = question.closest("li")!
   expect(within(li).queryByRole("button")).toBeNull()
+  expect(getComputedStyle(question).minHeight).toBe("46px")
+  expect(getComputedStyle(question.nextElementSibling!).width).toBe("24px")
+})
+
+test("an On hold row shows its project and a dimmed status", async () => {
+  setup("desktop", "/", [
+    row("p:busy", {
+      name: "Busy",
+      section: SectionOnHold,
+      working: true,
+      working_word: "Charting",
+    }),
+  ])
+  fireEvent.click(await body().findByRole("button", { name: "On hold (2)" }))
+  const old = body().getByRole("link", { name: /Old/ })
+  expect(old.textContent).toContain("Held·p")
+  const busy = body().getByRole("link", { name: /Busy/ })
+  expect(getComputedStyle(within(busy).getByText("Charting")).color).toBe(
+    getComputedStyle(within(old).getByText("Held")).color,
+  )
+})
+
+test("a chat reads its status and project, or its status alone with no project", async () => {
+  setup("desktop", "/", [], {
+    sessions: [session("s9", "", { name: "loner" })],
+    placements: [{ session: "s9", kind: "chat", workspace: "Default" }],
+  })
+  const talk = await body().findByRole("link", { name: /talk/ })
+  expect(talk.textContent).toMatch(/·p$/)
+  const loner = body().getByRole("link", { name: /loner/ })
+  expect(loner.textContent).not.toContain("·")
+  expect(loner.textContent).not.toMatch(/p$/)
+})
+
+test("nested and Other agent rows show no project and stay one line", async () => {
+  setup("desktop", "/", [], {
+    sessions: [session("s8", "p", { name: "wanderer" })],
+    placements: [{ session: "s8", kind: "other" }],
+  })
+  fireEvent.click(await body().findByRole("button", { name: "Expand Blog" }))
+  fireEvent.click(body().getByRole("button", { name: "Other" }))
+  for (const name of [/builder/, /wanderer/]) {
+    const link = body().getByRole("link", { name })
+    expect(getComputedStyle(link).minHeight).toBe("36px")
+    expect(link.textContent).not.toContain("·")
+    expect(link.textContent).not.toMatch(/p$/)
+  }
 })
 
 test("on a phone a tap on a judge row closes the sliding sidebar", async () => {
