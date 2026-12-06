@@ -88,7 +88,7 @@ func designStatsScenario() scenario {
 	stamp := func(daysAgo int) string { return now.AddDate(0, 0, -daysAgo).Format(time.RFC3339) }
 	add := func(name string, daysAgo int, saved string, tickets ...ticket) {
 		sc.Epics = append(sc.Epics, epic{Project: project, Name: name}, epic{Project: project, Name: name + "-impl", Tickets: tickets})
-		sc.EpicMeta[project+":"+name] = fmt.Sprintf("status: done\nkind: map\ndesign_step: done\ncompleted_at: %s\n%s", stamp(daysAgo), saved)
+		sc.EpicMeta[project+":"+name] = fmt.Sprintf("status: done\nkind: map\ndesign_step: done\ncompleted_at: %s\n%s%s", stamp(daysAgo), saved, spec.ImplSlicesMeta(name))
 		sc.EpicMeta[project+":"+name+"-impl"] = fmt.Sprintf("status: open\ncompleted_at: %[1]s\nmerged_at: %[1]s\n", stamp(daysAgo))
 	}
 	done := func(cost float64, actual int) servertest.TicketOpts {

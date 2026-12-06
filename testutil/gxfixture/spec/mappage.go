@@ -44,7 +44,7 @@ func MapPageScenario() Scenario {
 			{project, MapPageNoMap, built},
 		},
 		DesignSteps: map[string]string{live: string(tickets.StepDone), solo: string(tickets.StepChart)},
-		EpicMeta:    map[string]string{live: design, solo: design},
+		EpicMeta:    map[string]string{live: design + ImplSlicesMeta(MapPageLive), solo: design},
 		EpicBody: map[string]string{
 			live: mapPageBody(MapPageLive, MapPageLive, MapPageImages),
 			solo: mapPageBody(MapPageNoImpl, MapPageNoImpl, 0),
@@ -53,7 +53,7 @@ func MapPageScenario() Scenario {
 		Archived: []ArchivedEpic{
 			{
 				Project: project, Name: MapPageArchived, Tickets: questions,
-				Meta:   archivedMeta + "kind: map\ndesign_step: done\n",
+				Meta:   archivedMeta + "kind: map\ndesign_step: done\n" + ImplSlicesMeta(MapPageArchived),
 				Body:   mapPageBody(MapPageArchived, ".archive/"+MapPageArchived, MapPageImages),
 				Images: MapPageImages,
 			},

@@ -50,6 +50,7 @@ func ModelSwitchScenario() scenario {
 			{project, designMap + "-impl", []ticket{{"01", "build", servertest.TicketOpts{}}}},
 		},
 		DesignSteps:  map[string]string{project + ":" + designMap: string(tickets.StepResolveTickets)},
+		EpicMeta:     map[string]string{project + ":" + designMap: "status: open\nkind: map\n" + ImplSlicesMeta(designMap)},
 		OpenDesigns:  []string{project + ":" + designMap},
 		ProjectExtra: map[string]string{project: modelSwitchAgents},
 		Commands:     &agentfake.ProbeConfig{Models: modelSwitchModels()},

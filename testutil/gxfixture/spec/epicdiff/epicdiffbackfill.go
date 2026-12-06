@@ -82,7 +82,7 @@ func epicDiffBackfillScenario() scenario {
 	add(EpicDiffBackfillSecond, EpicDiffSecondExact, true)
 	add(EpicDiffBackfillSecond, EpicDiffSecondNoCommits, false)
 	sc.Epics = append(sc.Epics, epic{Project: project, Name: EpicDiffExactMap})
-	sc.EpicMeta[project+":"+EpicDiffExactMap] = epicDiffMergedMeta("kind: map\n")
+	sc.EpicMeta[project+":"+EpicDiffExactMap] = epicDiffMergedMeta("kind: map\n" + spec.ImplSlicesMeta(EpicDiffExactMap))
 
 	sc.GitSetup = func(git spec.Git, repo string) error {
 		s := &epicDiffGit{git: git, repo: repo}

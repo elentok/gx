@@ -24,7 +24,7 @@ var DesignBase = scenario{
 	},
 	DesignSteps: map[string]string{project + ":design-epic": string(tickets.StepResolveTickets)},
 	EpicMeta: map[string]string{
-		project + ":design-epic": "status: open\nkind: map\ndesign_started_at: 2026-01-01T09:00:00Z\n",
+		project + ":design-epic": "status: open\nkind: map\ndesign_started_at: 2026-01-01T09:00:00Z\n" + ImplSlicesMeta("design-epic"),
 		// The held worker never stamps started_at, which a running card's time reads.
 		project + ":design-epic-impl": "status: open\ncreated_at: 2026-01-01T09:30:00Z\nstarted_at: 2026-01-01T09:45:00Z\n",
 	},

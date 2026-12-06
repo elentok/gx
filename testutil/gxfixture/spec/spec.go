@@ -3,7 +3,9 @@
 package spec
 
 import (
+	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/elentok/gx/conversations"
@@ -589,3 +591,17 @@ func (r RestartSpec) CheckOutput(projects []string) ops.RestartCheckOutput {
 	}
 	return out
 }
+
+// SlicesMeta is the `slices:` frontmatter of a Design: one entry per epic, each
+// with its own name as its branch. Add it to the Design's meta string.
+func SlicesMeta(epics ...string) string {
+	var out strings.Builder
+	out.WriteString("slices:\n")
+	for _, e := range epics {
+		fmt.Fprintf(&out, "  - epic: %[1]s\n    branch: %[1]s\n", e)
+	}
+	return out.String()
+}
+
+// ImplSlicesMeta is the list of a Design with its one `<design>-impl` Slice.
+func ImplSlicesMeta(design string) string { return SlicesMeta(design + "-impl") }

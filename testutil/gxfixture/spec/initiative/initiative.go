@@ -160,6 +160,7 @@ func addDesignOf(sc *scenario, initiativeSlug, design, milestone string, step, i
 		Tickets: []ticket{{ID: "01", Slug: "build", Opts: servertest.TicketOpts{}}},
 	})
 	sc.EpicMeta[implAddr] = impl
+	sc.EpicMeta[addr] += spec.ImplSlicesMeta(design)
 }
 
 // InitiativeFreshScenario is a new Initiative holding only its Initial prompt.

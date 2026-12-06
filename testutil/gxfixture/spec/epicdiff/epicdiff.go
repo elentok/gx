@@ -75,7 +75,7 @@ func EpicDiffScenario(shape string) (spec.Scenario, bool) {
 		return ticket{ID: id, Slug: slug, Opts: servertest.TicketOpts{Status: "done", DoneAt: epicDiffMergedAt}}
 	}
 	mergedMeta := epicDiffMergedMeta
-	mapMeta := mergedMeta("kind: map\n")
+	mapMeta := mergedMeta("kind: map\n" + spec.ImplSlicesMeta(EpicDiffMap))
 	switch shape {
 	case "merged":
 		sc.Epics = []epic{

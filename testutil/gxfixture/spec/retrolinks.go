@@ -67,7 +67,7 @@ func RetroLinksScenario() Scenario {
 	pair := func(proj, name, designMeta, implMeta string) {
 		epics = append(epics, Epic{proj, name, nil}, Epic{proj, name + tickets.ImplEpicSuffix, built})
 		steps[proj+":"+name] = string(tickets.StepDone)
-		meta[proj+":"+name] = design + designMeta
+		meta[proj+":"+name] = design + ImplSlicesMeta(name) + designMeta
 		meta[proj+":"+name+tickets.ImplEpicSuffix] = "status: open\n" + implMeta
 	}
 
@@ -96,7 +96,7 @@ func RetroLinksScenario() Scenario {
 	archivedMeta := "status: open\narchived_at: " + stamp(created) + "\n"
 	archived := []ArchivedEpic{
 		{Project: project, Name: "rl-reused", Meta: archivedMeta + ownDone("rl-reused"), Tickets: built},
-		{Project: project, Name: "rl-archived", Meta: archivedMeta + "kind: map\ndesign_step: done\n" + ownDone("rl-archived")},
+		{Project: project, Name: "rl-archived", Meta: archivedMeta + "kind: map\ndesign_step: done\n" + ImplSlicesMeta("rl-archived") + ownDone("rl-archived")},
 		{Project: project, Name: "rl-archived-impl", Meta: archivedMeta + ownDone("rl-archived-impl"), Tickets: built},
 	}
 

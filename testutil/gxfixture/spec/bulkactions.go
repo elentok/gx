@@ -50,6 +50,7 @@ func BulkActionsScenario() scenario {
 			project + ":bulk-merged":   "status: open\ncompleted_at: 2026-01-01T10:00:00Z\nmerged_at: 2026-01-01T11:00:00Z\n",
 			project + ":bulk-unmerged": "status: open\ncompleted_at: 2026-01-02T10:00:00Z\n",
 			project + ":bulk-clash":    "status: open\ncompleted_at: 2026-01-03T10:00:00Z\nmerged_at: 2026-01-03T11:00:00Z\n",
+			project + ":bulk-done":     "status: open\nkind: map\n" + ImplSlicesMeta("bulk-done"),
 		},
 		DesignSteps: map[string]string{
 			project + ":bulk-done":      string(tickets.StepDone),
@@ -60,7 +61,7 @@ func BulkActionsScenario() scenario {
 			{Project: project, Name: "arch-stamped", Meta: "status: open\narchived_at: 2026-02-01T10:00:00Z\narchived_workspace: " + WorkspaceBulk + "\n", Tickets: done},
 			{Project: project, Name: "arch-bare", Meta: "status: open\n", Tickets: done},
 			{Project: project, Name: "arch-stale", Meta: "status: open\narchived_at: 2026-02-02T10:00:00Z\narchived_workspace: " + ArchivedWorkspaceGone + "\n", Tickets: done},
-			{Project: project, Name: "arch-pair", Meta: "status: open\nkind: map\ndesign_step: done\narchived_at: 2026-02-03T10:00:00Z\n"},
+			{Project: project, Name: "arch-pair", Meta: "status: open\nkind: map\ndesign_step: done\narchived_at: 2026-02-03T10:00:00Z\n" + ImplSlicesMeta("arch-pair")},
 			{Project: project, Name: "arch-pair-impl", Meta: "status: open\narchived_at: 2026-02-03T10:00:00Z\n", Tickets: done},
 			// The active bulk-clash has this name too.
 			{Project: project, Name: "bulk-clash", Meta: "status: open\narchived_at: 2026-02-04T10:00:00Z\n", Tickets: done},
