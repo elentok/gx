@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/epicname"
 	"github.com/elentok/gx/tickets/epicwrite"
+	designslices "github.com/elentok/gx/tickets/slices"
 	"github.com/spf13/cobra"
 )
 
@@ -34,7 +35,7 @@ func runTicketsEpicAddFields(cfgDirs config.Dirs, cwd, arg string, fields epicwr
 		return err
 	}
 	if fields.Initiative != "" && fields.Milestone != "" {
-		for _, sibling := range []string{name + "-design", name + "-impl"} {
+		for _, sibling := range []string{name + "-design", designslices.FirstEpic(name)} {
 			why, err := epicname.Taken(projectDir, project, sibling)
 			if err != nil {
 				return err

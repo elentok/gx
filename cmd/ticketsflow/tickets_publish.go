@@ -20,6 +20,7 @@ import (
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/epicname"
 	"github.com/elentok/gx/tickets/schema"
+	designslices "github.com/elentok/gx/tickets/slices"
 	"github.com/elentok/gx/tickets/ticketmove"
 	"github.com/elentok/gx/tickets/ticketspec"
 	"github.com/spf13/cobra"
@@ -400,7 +401,7 @@ func designManifest(projectDir, project, epic string) (string, error) {
 	case manifest == "":
 		return "", fmt.Errorf("%s:%s belongs to no Design: name the manifest with --manifest <manifest.yaml>", project, epic)
 	case epic == base:
-		return "", fmt.Errorf("%s:%s is a map: publish into %s:%s", project, epic, project, base+tickets.ImplEpicSuffix)
+		return "", fmt.Errorf("%s:%s is a map: publish into %s:%s", project, epic, project, designslices.FirstEpic(base))
 	}
 	return manifest, nil
 }
@@ -482,6 +483,9 @@ func (d Deps) publishTickets(epicArg, manifestPath string, opts publishOptions, 
 		defer func() {
 			if err != nil {
 				_ = os.RemoveAll(epicPath)
+				if design, ok := designslices.FirstOf(name); ok {
+					_ = designslices.Remove(filepath.Join(projectDir, design), name)
+				}
 			}
 		}()
 		// Plan again: only the lock on the created epic makes the IDs safe.

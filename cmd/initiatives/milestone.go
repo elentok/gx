@@ -6,6 +6,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/elentok/gx/tickets/initiative"
+	designslices "github.com/elentok/gx/tickets/slices"
 )
 
 func newMilestone(d Deps) *cobra.Command {
@@ -131,7 +132,7 @@ func checkSlugFree(b *initiative.Body, v initiative.View, exists epicSet, slug s
 			return fmt.Errorf("Milestone %q already exists", slug)
 		}
 	}
-	for _, name := range []string{v.Slug + "-" + slug, v.Slug + "-" + slug + "-design", v.Slug + "-" + slug + "-impl"} {
+	for _, name := range []string{v.Slug + "-" + slug, v.Slug + "-" + slug + "-design", designslices.FirstEpic(v.Slug + "-" + slug)} {
 		if exists(name) {
 			return fmt.Errorf("epic %q already exists", name)
 		}

@@ -3,11 +3,13 @@ package epicwrite
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/slices"
 )
 
 func TestCreateEpic_WaitsForProjectMigration(t *testing.T) {
@@ -117,6 +119,72 @@ func TestCreateEpic_MapInitiativeAndMilestone(t *testing.T) {
 		if _, statErr := os.Stat(filepath.Join(root, "r-"+tc.name)); statErr == nil {
 			t.Errorf("%s: refusal wrote an epic directory", tc.name)
 		}
+	}
+}
+
+func TestCreateEpic_FirstSliceAppendsEntryAndStampsOnce(t *testing.T) {
+	root := t.TempDir()
+	conv := t.TempDir()
+	if _, err := CreateEpic(conv, root, "m", EpicFields{Kind: tickets.KindMap}, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CreateEpic(conv, root, "m-impl", EpicFields{Kind: tickets.KindLoop}, ""); err != nil {
+		t.Fatal(err)
+	}
+	m := tickets.LoadEpicTicketMD(filepath.Join(root, "m"))
+	if want := []slices.Entry{{Epic: "m-impl", Branch: "m-impl"}}; !reflect.DeepEqual(m.Slices, want) {
+		t.Errorf("Slices = %+v, want %+v", m.Slices, want)
+	}
+	stamped := m.CompletedAt
+	if stamped.IsZero() {
+		t.Fatal("first Slice left completed_at unset")
+	}
+
+	// A later Slice (not the first-Slice name) stamps nothing and appends nothing.
+	if _, err := CreateEpic(conv, root, "m-impl-2", EpicFields{Kind: tickets.KindLoop}, ""); err != nil {
+		t.Fatal(err)
+	}
+	m = tickets.LoadEpicTicketMD(filepath.Join(root, "m"))
+	if len(m.Slices) != 1 || !m.CompletedAt.Equal(stamped) {
+		t.Errorf("later Slice changed the Design: slices=%+v completed_at=%v", m.Slices, m.CompletedAt)
+	}
+}
+
+func TestCreateEpic_InitiativeEpicAppendsNothing(t *testing.T) {
+	root := t.TempDir()
+	conv := t.TempDir()
+	if _, err := CreateEpic(conv, root, "multi", EpicFields{Kind: tickets.KindInitiative}, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CreateEpic(conv, root, "multi-impl", EpicFields{Kind: tickets.KindLoop}, ""); err != nil {
+		t.Fatal(err)
+	}
+	d := tickets.LoadEpicTicketMD(filepath.Join(root, "multi"))
+	if len(d.Slices) != 0 || !d.CompletedAt.IsZero() {
+		t.Errorf("initiative changed: slices=%+v completed_at=%v", d.Slices, d.CompletedAt)
+	}
+}
+
+func TestCreateEpic_FailedAppendRemovesTheEpic(t *testing.T) {
+	root := t.TempDir()
+	conv := t.TempDir()
+	if _, err := CreateEpic(conv, root, "m", EpicFields{Kind: tickets.KindMap}, ""); err != nil {
+		t.Fatal(err)
+	}
+	// Corrupt the list so the append fails.
+	path := filepath.Join(root, "m", "ticket.md")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(strings.Replace(string(raw), "---\n\n", "slices: nope\n---\n\n", 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CreateEpic(conv, root, "m-impl", EpicFields{Kind: tickets.KindLoop}, ""); err == nil {
+		t.Fatal("want the append error")
+	}
+	if _, err := os.Stat(filepath.Join(root, "m-impl")); !os.IsNotExist(err) {
+		t.Errorf("failed append left the epic: %v", err)
 	}
 }
 

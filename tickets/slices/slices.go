@@ -29,6 +29,13 @@ type Design struct {
 // FirstEpic is the epic name of a Design's first Slice.
 func FirstEpic(design string) string { return design + implSuffix }
 
+// FirstOf is the inverse of FirstEpic: the Design name a first-Slice epic name
+// is built from. It checks the name only, not that the Design exists.
+func FirstOf(epic string) (string, bool) {
+	design, ok := strings.CutSuffix(epic, implSuffix)
+	return design, ok && design != ""
+}
+
 // FirstBranch is the branch of a Design's first Slice: the Design's own branch
 // plus the suffix.
 func FirstBranch(designBranch string) string { return designBranch + implSuffix }
@@ -142,8 +149,8 @@ func (ix *Index) DesignOf(epic string) (Claim, bool) {
 // holds yet, and only when that Design is a `kind: map` epic. An Initiative
 // epic or a loop epic is never answered.
 func (ix *Index) Unlisted(epic string) (string, bool) {
-	design, ok := strings.CutSuffix(epic, implSuffix)
-	if !ok || design == "" || !ix.maps[design] {
+	design, ok := FirstOf(epic)
+	if !ok || !ix.maps[design] {
 		return "", false
 	}
 	return design, true

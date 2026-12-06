@@ -16,6 +16,7 @@ import (
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/epicstamp"
 	"github.com/elentok/gx/tickets/schema"
+	designslices "github.com/elentok/gx/tickets/slices"
 	"gopkg.in/yaml.v3"
 )
 
@@ -160,29 +161,43 @@ func CreateEpic(conversationsDir, projectDir, name string, fields EpicFields, bo
 	if text == "" {
 		text = "# " + name
 	}
-	// The map stamp above locked and released on its own; this lock covers the
-	// directory and ticket.md creation.
+	if err := writeEpicFiles(projectDir, epicPath, "---\n"+string(fm)+"---\n\n"+text+"\n"); err != nil {
+		return epicPath, err
+	}
+	// The Design's list takes the first Slice after the epic exists, outside the
+	// project lock: the append takes the lock itself. A failed append leaves no
+	// epic behind.
+	if mapPath, ok := mapCompletedBy(projectDir, name, fields.Kind); ok {
+		design := tickets.LoadEpicTicketMD(mapPath)
+		design.Name = filepath.Base(mapPath) // the loader leaves Name to its caller
+		entry := designslices.Entry{Epic: name, Branch: designslices.FirstBranch(design.Branch())}
+		if err := designslices.Append(mapPath, 0, entry); err != nil {
+			return "", errors.Join(err, os.RemoveAll(epicPath))
+		}
+	}
+	return epicPath, nil
+}
+
+// writeEpicFiles creates the epic directory and its ticket.md under the
+// project lock. The map stamp before it locked and released on its own.
+func writeEpicFiles(projectDir, epicPath, content string) error {
 	unlockProject, err := projectlock.Shared(projectDir)
 	if err != nil {
-		return "", err
+		return err
 	}
 	defer unlockProject()
 	if err := os.MkdirAll(filepath.Join(epicPath, "issues"), 0o755); err != nil {
-		return "", err
+		return err
 	}
-	path := filepath.Join(epicPath, "ticket.md")
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	f, err := os.OpenFile(filepath.Join(epicPath, "ticket.md"), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
-		return "", err
+		return err
 	}
-	_, err = io.WriteString(f, "---\n"+string(fm)+"---\n\n"+text+"\n")
+	_, err = io.WriteString(f, content)
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
-	if err != nil {
-		return epicPath, err
-	}
-	return epicPath, nil
+	return err
 }
 
 // StampMapCompletion stamps the map at mapPath as completed at at: its
@@ -218,12 +233,14 @@ func mapCompletionFields(conversationsDir, mapPath string, at time.Time) (map[st
 // Creating <map>-impl is what completes the map; BackfillEpicTimes applies the
 // same rule to epics that already exist.
 func mapCompletedBy(root, name, kind string) (string, bool) {
-	mapName, ok := strings.CutSuffix(name, tickets.ImplEpicSuffix)
+	mapName, ok := designslices.FirstOf(name)
 	if !ok || kind != tickets.KindLoop {
 		return "", false
 	}
 	mapPath := filepath.Join(root, mapName)
-	return mapPath, tickets.IsMapEpic(mapPath)
+	isMap := tickets.IsMapEpic(mapPath)
+	_, unlisted := designslices.NewIndex([]designslices.Design{{Name: mapName, IsMap: isMap}}).Unlisted(name)
+	return mapPath, unlisted
 }
 
 // mergeEpicFields combines the flag-supplied and body-supplied fields; a

@@ -51,3 +51,26 @@ func Append(designPath string, pos int, entry Entry) error {
 		return true, nil
 	})
 }
+
+// Remove deletes the entry for epic from the Design's list, under the locked
+// frontmatter editor. An epic the list does not hold changes nothing.
+func Remove(designPath, epic string) error {
+	return epicstamp.EditEpicFrontmatter(designPath, func(mapping *yaml.Node) (bool, error) {
+		i := epicstamp.MappingKeyIndex(mapping, frontmatterKey)
+		if i < 0 || mapping.Content[i+1].Kind != yaml.SequenceNode {
+			return false, nil
+		}
+		seq := mapping.Content[i+1]
+		for j, n := range seq.Content {
+			var e Entry
+			if err := n.Decode(&e); err != nil {
+				return false, fmt.Errorf("%s: %w", frontmatterKey, err)
+			}
+			if e.Epic == epic {
+				seq.Content = append(seq.Content[:j], seq.Content[j+1:]...)
+				return true, nil
+			}
+		}
+		return false, nil
+	})
+}

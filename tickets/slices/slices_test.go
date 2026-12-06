@@ -177,6 +177,37 @@ func TestAppend_RefusesAListedEpicAndABadPosition(t *testing.T) {
 	}
 }
 
+func TestRemove_DropsOnlyTheNamedEntryAndIgnoresAMissingOne(t *testing.T) {
+	dir := writeDesign(t, "kind: map\nslices: [{epic: a, branch: a}, {epic: b, branch: b}]\n")
+	if err := slices.Remove(dir, "a"); err != nil {
+		t.Fatal(err)
+	}
+	if err := slices.Remove(dir, "zzz"); err != nil {
+		t.Fatal(err)
+	}
+	raw, list := readList(t, dir)
+	if !reflect.DeepEqual(list, []slices.Entry{{Epic: "b", Branch: "b"}}) {
+		t.Errorf("list = %+v", list)
+	}
+	if !strings.Contains(raw, "kind: map") || !strings.Contains(raw, "# Body") {
+		t.Errorf("other content lost:\n%s", raw)
+	}
+	if err := slices.Remove(writeDesign(t, "kind: map\n"), "a"); err != nil {
+		t.Errorf("a Design without a list: %v", err)
+	}
+}
+
+func TestFirstOf(t *testing.T) {
+	if d, ok := slices.FirstOf("m-impl"); !ok || d != "m" {
+		t.Errorf("FirstOf(m-impl) = %q, %v", d, ok)
+	}
+	for _, name := range []string{"-impl", "m", "m-design"} {
+		if _, ok := slices.FirstOf(name); ok {
+			t.Errorf("FirstOf(%q) answered", name)
+		}
+	}
+}
+
 func TestAppend_TwoGoroutinesKeepBothEntries(t *testing.T) {
 	dir := writeDesign(t, "kind: map\n")
 	var wg sync.WaitGroup

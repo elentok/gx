@@ -9,11 +9,15 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/elentok/gx/cmd/cmdbase"
+	"github.com/elentok/gx/config"
+	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/slices"
 	"github.com/elentok/gx/tickets/ticketspec"
 )
 
@@ -256,6 +260,58 @@ func TestPublishRollbackWhenOpeningFails(t *testing.T) {
 		t.Fatal("publish succeeded despite the fault")
 	}
 	noEpic(t, project)
+}
+
+func addMapDesign(t *testing.T, d Deps) {
+	t.Helper()
+	cwd, _ := d.Getwd()
+	if err := runTicketsEpicAdd(config.DirsFrom(envFor(t)), cwd, "mine:m", "map", "open", "", io.Discard); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func designSlices(project string) []slices.Entry {
+	return tickets.LoadEpicTicketMD(filepath.Join(project, "m")).Slices
+}
+
+func TestPublishIntoNewFirstSliceAppendsTheEntry(t *testing.T) {
+	d, project, manifest := setupPublish(t)
+	addMapDesign(t, d)
+	if err := execute(t, []string{"tickets", "publish", "mine:m-impl", "--manifest", manifest}, d); err != nil {
+		t.Fatalf("publish: %v\n%s", err, publishOut(d))
+	}
+	if want := []slices.Entry{{Epic: "m-impl", Branch: "m-impl"}}; !reflect.DeepEqual(designSlices(project), want) {
+		t.Errorf("Slices = %+v, want %+v", designSlices(project), want)
+	}
+	// A second publish into the now-existing epic appends nothing.
+	if err := execute(t, []string{"tickets", "publish", "mine:m-impl", "--manifest", manifest}, d); err != nil {
+		t.Fatalf("second publish: %v", err)
+	}
+	if got := designSlices(project); len(got) != 1 {
+		t.Errorf("second publish changed the list: %+v", got)
+	}
+}
+
+func TestPublishRollbackRemovesTheSliceEntry(t *testing.T) {
+	d, project, manifest := setupPublish(t)
+	addMapDesign(t, d)
+	writes := 0
+	d.WriteFile = func(path string, data []byte, perm os.FileMode) error {
+		writes++
+		if writes == 3 { // the last draft
+			return errors.New("disk full")
+		}
+		return os.WriteFile(path, data, perm)
+	}
+	if err := execute(t, []string{"tickets", "publish", "mine:m-impl", "--manifest", manifest}, d); err == nil {
+		t.Fatal("publish succeeded despite the fault")
+	}
+	if _, err := os.Stat(filepath.Join(project, "m-impl")); !os.IsNotExist(err) {
+		t.Errorf("epic left behind: %v", err)
+	}
+	if got := designSlices(project); len(got) != 0 {
+		t.Errorf("entry left behind: %+v", got)
+	}
 }
 
 type brokenWriter struct{}

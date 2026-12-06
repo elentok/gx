@@ -35,6 +35,14 @@ func setupEpicBlockedByProject(t *testing.T, xBlockedBy string) (d Deps, ticketM
 	return d, ticketMD
 }
 
+func TestTicketsEpicSet_RefusesSlicesFlag(t *testing.T) {
+	d, _ := setupEpicBlockedByProject(t, "")
+	err := execute(t, []string{"tickets", "epic", "set", "mine:e", "--slices", "x"}, d)
+	if err == nil || !strings.Contains(err.Error(), "unknown flag: --slices") {
+		t.Fatalf("err = %v, want unknown flag", err)
+	}
+}
+
 func TestTicketsEpicSet_BlockedByWritesWholeEpicToken(t *testing.T) {
 	d, ticketMD := setupEpicBlockedByProject(t, "")
 
