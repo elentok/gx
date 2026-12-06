@@ -7,6 +7,7 @@ import (
 
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/tickets"
+	sliceslist "github.com/elentok/gx/tickets/slices"
 	"github.com/elentok/gx/transcript"
 )
 
@@ -39,7 +40,7 @@ func MapPageScenario() Scenario {
 	return Scenario{
 		Epics: []Epic{
 			{project, MapPageLive, questions},
-			{project, MapPageLive + tickets.ImplEpicSuffix, built},
+			{project, sliceslist.FirstEpic(MapPageLive), built},
 			{project, MapPageNoImpl, questions},
 			{project, MapPageNoMap, built},
 		},
@@ -57,7 +58,7 @@ func MapPageScenario() Scenario {
 				Body:   mapPageBody(MapPageArchived, ".archive/"+MapPageArchived, MapPageImages),
 				Images: MapPageImages,
 			},
-			{Project: project, Name: MapPageArchived + tickets.ImplEpicSuffix, Meta: archivedMeta, Tickets: built},
+			{Project: project, Name: sliceslist.FirstEpic(MapPageArchived), Meta: archivedMeta, Tickets: built},
 		},
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/initiative"
 	"github.com/elentok/gx/tickets/schema"
+	sliceslist "github.com/elentok/gx/tickets/slices"
 )
 
 // loadInitiativeScenario writes the scenario's epics the way the seeder does
@@ -89,7 +90,7 @@ func TestInitiativeScenario_M1ImplementingDerivesStatesFromTheStores(t *testing.
 	if v.State != initiative.StateActive || len(v.Unparsed) != 0 || len(v.Problems) != 0 {
 		t.Errorf("view = %+v, want active with no unparsed lines or problems", v)
 	}
-	if impl := findLive(t, live, InitiativeDesign1+tickets.ImplEpicSuffix); !impl.MergedAt.IsZero() {
+	if impl := findLive(t, live, sliceslist.FirstEpic(InitiativeDesign1)); !impl.MergedAt.IsZero() {
 		t.Errorf("impl epic merged_at = %v, want unset", impl.MergedAt)
 	}
 	body := initiative.ParseBody(init.Body)
@@ -133,11 +134,11 @@ func TestInitiativeScenario_M1GatedHasOneContinueGateNote(t *testing.T) {
 	if v.Done != 1 || v.Current != "retry" || len(v.Unparsed) != 0 || len(v.Problems) != 0 {
 		t.Errorf("view = %+v, want 1 gated, current retry, no unparsed lines or problems", v)
 	}
-	if impl := findLive(t, live, InitiativeDesign1+tickets.ImplEpicSuffix); impl.MergedAt.IsZero() {
+	if impl := findLive(t, live, sliceslist.FirstEpic(InitiativeDesign1)); impl.MergedAt.IsZero() {
 		t.Error("Milestone 1 impl epic has no merged_at")
 	}
 	for _, e := range live {
-		if e.Name == InitiativeDesign2+tickets.ImplEpicSuffix {
+		if e.Name == sliceslist.FirstEpic(InitiativeDesign2) {
 			t.Errorf("Milestone 2 has the impl epic %q", e.Name)
 		}
 	}
@@ -307,7 +308,7 @@ func TestInitiativeScenario_ListHasOneActiveAndOneStopped(t *testing.T) {
 func TestInitiativeScenario_EpicsCardsSeedTwoBackLinksAndOnePlainDesign(t *testing.T) {
 	t.Parallel()
 	_, _, live := readScenario(t, InitiativeEpicsCardsScenario(), InitiativeSlug)
-	for name, want := range map[string]int{InitiativeDesign1: 1, InitiativeDesign1 + tickets.ImplEpicSuffix: 1, InitiativeDesign2: 2} {
+	for name, want := range map[string]int{InitiativeDesign1: 1, sliceslist.FirstEpic(InitiativeDesign1): 1, InitiativeDesign2: 2} {
 		link := initiative.BackLinkFor(findLive(t, live, name), live)
 		if link.Milestone != want || link.Initiative != InitiativeSlug || link.Problem != nil {
 			t.Errorf("%s back-link = %+v, want Milestone %d", name, link, want)
@@ -317,7 +318,7 @@ func TestInitiativeScenario_EpicsCardsSeedTwoBackLinksAndOnePlainDesign(t *testi
 		t.Errorf("plain Design back-link = %+v, want none", link)
 	}
 	for _, e := range live {
-		if e.Name == InitiativeDesign2+tickets.ImplEpicSuffix {
+		if e.Name == sliceslist.FirstEpic(InitiativeDesign2) {
 			t.Errorf("Design card has the impl epic %q", e.Name)
 		}
 	}

@@ -88,7 +88,7 @@ func (s *Epics) EpicDetail(w http.ResponseWriter, r *http.Request) {
 		d.NamesInitiative, d.PromoteSession = true, session
 	}
 	if epics[i].IsMap {
-		d.TicketWriting = s.ticketWriting(d.Address, epics[i], epicsByName(epics)[epics[i].Name+tickets.ImplEpicSuffix])
+		d.TicketWriting = s.ticketWriting(d.Address, epics[i], epicsByName(epics)[sliceslist.FirstEpic(epics[i].Name)])
 		if d.TicketWriting != nil {
 			dropCreateTicketsNote(d.Steps)
 		}

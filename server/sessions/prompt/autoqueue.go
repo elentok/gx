@@ -10,6 +10,7 @@ import (
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
+	sliceslist "github.com/elentok/gx/tickets/slices"
 )
 
 // EpicQueue is the part of the Queue the auto-queue code uses: the Epic
@@ -126,7 +127,7 @@ func slicesOf(m tickets.Epic) []string {
 		names = append(names, e.Epic)
 	}
 	if len(names) == 0 {
-		names = []string{m.Name + tickets.ImplEpicSuffix}
+		names = []string{sliceslist.FirstEpic(m.Name)}
 	}
 	return names
 }

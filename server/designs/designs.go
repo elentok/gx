@@ -29,6 +29,7 @@ import (
 	"github.com/elentok/gx/tickets/oneoff"
 	"github.com/elentok/gx/tickets/promotecopy"
 	"github.com/elentok/gx/tickets/schema"
+	sliceslist "github.com/elentok/gx/tickets/slices"
 	"github.com/elentok/gx/tickets/ticketgit"
 )
 
@@ -67,14 +68,14 @@ type designCtx struct {
 // list is the single <branch>-impl Slice.
 func sliceBranchesOf(e tickets.Epic) []string {
 	if len(e.Slices) == 0 {
-		return []string{tickets.ImplBranch(e)}
+		return []string{sliceslist.FirstBranch(e.Branch())}
 	}
 	out := make([]string, len(e.Slices))
 	for i, s := range e.Slices {
 		out[i] = s.Branch
 	}
 	if out[0] == "" {
-		out[0] = tickets.ImplBranch(e)
+		out[0] = sliceslist.FirstBranch(e.Branch())
 	}
 	return out
 }

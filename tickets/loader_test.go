@@ -489,20 +489,17 @@ func TestLoad_RangeFields(t *testing.T) {
 
 func TestBranchHelpers(t *testing.T) {
 	tests := []struct {
-		name               string
-		design             Epic
-		branch, impl, dsgn string
+		name         string
+		design       Epic
+		branch, dsgn string
 	}{
-		{"unrenamed", Epic{Name: "foo"}, "foo", "foo-impl", "foo-design"},
-		{"renamed", Epic{Name: "foo-2", BranchName: "foo"}, "foo", "foo-impl", "foo-design"},
+		{"unrenamed", Epic{Name: "foo"}, "foo", "foo-design"},
+		{"renamed", Epic{Name: "foo-2", BranchName: "foo"}, "foo", "foo-design"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := tt.design.Branch(); got != tt.branch {
 				t.Errorf("Branch = %q, want %q", got, tt.branch)
-			}
-			if got := ImplBranch(tt.design); got != tt.impl {
-				t.Errorf("ImplBranch = %q, want %q", got, tt.impl)
 			}
 			if got := DesignBranch(tt.design); got != tt.dsgn {
 				t.Errorf("DesignBranch = %q, want %q", got, tt.dsgn)

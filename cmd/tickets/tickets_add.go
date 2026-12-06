@@ -18,6 +18,7 @@ import (
 	"github.com/elentok/gx/tickets/mockcheck"
 	"github.com/elentok/gx/tickets/promotecopy"
 	"github.com/elentok/gx/tickets/schema"
+	"github.com/elentok/gx/tickets/slices"
 	"github.com/elentok/gx/tickets/ticketmove"
 	"github.com/elentok/gx/tickets/ticketspec"
 	"github.com/spf13/pflag"
@@ -102,7 +103,7 @@ func refuseMissingMocks(epicPath, body string) error {
 	if err != nil {
 		return err
 	}
-	misses := mockcheck.Misses(filepath.Dir(abs), strings.TrimSuffix(filepath.Base(abs), tickets.ImplEpicSuffix), body)
+	misses := mockcheck.Misses(filepath.Dir(abs), slices.DesignNameOf(filepath.Base(abs)), body)
 	if len(misses) == 0 {
 		return nil
 	}

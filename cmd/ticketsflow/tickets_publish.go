@@ -231,7 +231,7 @@ func planPublish(epicPath, manifestPath, commit string, opts publishOptions, epi
 		Entries:    entries,
 		Env:        env,
 		ProjectDir: filepath.Clean(projectDir),
-		MapName:    strings.TrimSuffix(epicName, tickets.ImplEpicSuffix),
+		MapName:    designslices.DesignNameOf(epicName),
 		Canon:      canon,
 	}
 	var epicIDs []string

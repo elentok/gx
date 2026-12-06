@@ -28,14 +28,6 @@ const KindInitiative = "initiative"
 // KindLoop is the ticket.md `kind:` of an epic the scheduler runs.
 const KindLoop = "loop"
 
-// ImplEpicSuffix names a map's implementation epic: <map>-impl.
-const ImplEpicSuffix = "-impl"
-
-// ImplEpicPath is where a map's <map>-impl epic lives.
-func ImplEpicPath(root, mapName string) string {
-	return filepath.Join(root, mapName+ImplEpicSuffix)
-}
-
 // MaxBacklogs is the most live backlog epics one project may have.
 const MaxBacklogs = 12
 
@@ -260,9 +252,6 @@ func (e Epic) Branch() string {
 
 // SliceBranch is the listed branch of a Slice, else Branch.
 func (e Epic) SliceBranch() string { return cmp.Or(e.ListedBranch, e.Branch()) }
-
-// ImplBranch is the branch of a Design's implementation half.
-func ImplBranch(design Epic) string { return design.Branch() + ImplEpicSuffix }
 
 // DesignBranch is the branch of a Design's design half.
 func DesignBranch(design Epic) string { return design.Branch() + "-design" }

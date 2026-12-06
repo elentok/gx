@@ -11,6 +11,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/spec"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/initiative"
+	sliceslist "github.com/elentok/gx/tickets/slices"
 )
 
 const project = limitseed.Project
@@ -153,10 +154,10 @@ func addDesignOf(sc *scenario, initiativeSlug, design, milestone string, step, i
 	if impl == "" {
 		return
 	}
-	implAddr := addr + tickets.ImplEpicSuffix
+	implAddr := project + ":" + sliceslist.FirstEpic(design)
 	sc.Epics = append(sc.Epics, epic{
 		Project: project,
-		Name:    design + tickets.ImplEpicSuffix,
+		Name:    sliceslist.FirstEpic(design),
 		Tickets: []ticket{{ID: "01", Slug: "build", Opts: servertest.TicketOpts{}}},
 	})
 	sc.EpicMeta[implAddr] = impl

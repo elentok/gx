@@ -6,6 +6,7 @@ import (
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/oneoff"
+	sliceslist "github.com/elentok/gx/tickets/slices"
 )
 
 // RetroLinksQuietProject is the retro-links project with Retros switched off.
@@ -65,10 +66,10 @@ func RetroLinksScenario() Scenario {
 		meta[project+":"+name] = frontmatter
 	}
 	pair := func(proj, name, designMeta, implMeta string) {
-		epics = append(epics, Epic{proj, name, nil}, Epic{proj, name + tickets.ImplEpicSuffix, built})
+		epics = append(epics, Epic{proj, name, nil}, Epic{proj, sliceslist.FirstEpic(name), built})
 		steps[proj+":"+name] = string(tickets.StepDone)
 		meta[proj+":"+name] = design + ImplSlicesMeta(name) + designMeta
-		meta[proj+":"+name+tickets.ImplEpicSuffix] = "status: open\n" + implMeta
+		meta[proj+":"+sliceslist.FirstEpic(name)] = "status: open\n" + implMeta
 	}
 
 	// One Design per state of its own half; two pairs differ between the halves.

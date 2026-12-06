@@ -36,6 +36,15 @@ func FirstOf(epic string) (string, bool) {
 	return design, ok && design != ""
 }
 
+// DesignNameOf is FirstOf's Design name, or the epic name itself when it is not
+// a first-Slice name.
+func DesignNameOf(epic string) string {
+	if design, ok := FirstOf(epic); ok {
+		return design
+	}
+	return epic
+}
+
 // FirstBranch is the branch of a Design's first Slice: the Design's own branch
 // plus the suffix.
 func FirstBranch(designBranch string) string { return designBranch + implSuffix }

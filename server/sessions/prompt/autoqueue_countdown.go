@@ -7,6 +7,7 @@ import (
 
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/sound"
+	sliceslist "github.com/elentok/gx/tickets/slices"
 )
 
 // AutoQueueDeadline is when the session's auto-queue countdown ends; zero with
@@ -73,7 +74,7 @@ func (p *autoQueuer) startAutoQueue(id, ticket string) bool {
 // in order. Any failure names itself in a banner; a refusal of one Slice stops
 // there, so no later Slice queues.
 func (p *autoQueuer) queueAtCountdownEnd(id, project, mapName string) {
-	names := mapName + "-impl"
+	names := sliceslist.FirstEpic(mapName)
 	fail := func(why string) {
 		p.log.Info("auto-queue did not queue", "session", id, "epic", names, "why", why)
 		p.sessions.Banners.Trigger(id, sound.Attention, "Auto-queue did not queue "+names+": "+why)
