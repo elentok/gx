@@ -160,7 +160,8 @@ If the check itself fails (the command errors or can't identify the session), tr
 over-budget: a fork trigger fires.
 
 As a backstop, gx interrupts an implement session once, 20000 below the smart zone, and tells it not
-to compact: commit what passes, then finish a tiny remainder or fork the rest. If that stop cut off
+to compact: restore any temporary break you made in product code for a red run (with a file edit),
+commit what passes, then finish a tiny remainder or fork the rest. If that stop cut off
 `gx check`, see [When the fork guard rejects `gx check`](#when-the-fork-guard-rejects-gx-check). For
 any other command it cut off, see [Commands a gx stop interrupted](#commands-a-gx-stop-interrupted).
 
@@ -229,6 +230,10 @@ as if a person refused it. gx interrupted it, and `gx check` is still required:
 2. Run `gx check` again, then finish.
 3. If the rerun is denied, run `gx tickets ask`
    (see [When only a person can answer](#when-only-a-person-can-answer)).
+
+Skip `gx check` only when the ticket has no commit of its own and `git status` is clean. A clean
+tree alone is not enough: after "commit what passes" the tree is often clean while the ticket has
+commits, and those still need `gx check`.
 
 ## Commands a gx stop interrupted
 

@@ -126,6 +126,9 @@ The reasons are in `gx-playwright-tests`. These are the gx cases and commands.
   200 broke this way. Prefer `toContainText` of the named items over a count.
 - **Rare flakes.** Run `gx brief -C webui playwright <file> <flow numbers> --repeat-each 20`. A
   repeat of 18 to 20 at load 3 or more shows a rare flake. One rerun proves nothing.
+- **Closing toasts.** Use `dismissToasts` or `clickPastToasts` from `webui/e2e/fixture.ts`. When a
+  modal is open and no close button may be pressed, wait for the toast roots
+  (`[data-scope='toast'][data-part='root']`) to reach count 0.
 - **Timeouts.** Keep each `expect` timeout below the test timeout.
 
 ## macOS storm and burst flows need the cgo build

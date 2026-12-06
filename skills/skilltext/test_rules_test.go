@@ -114,6 +114,7 @@ func TestPlaywrightTestsSkill(t *testing.T) {
 		"## Wait for the event, never for time",
 		"## A new sibling changes the counts",
 		"## Prove a rare flake under load",
+		"`--max-failures=1`", "`outerHTML`", "`data-ghost`", "## A closing toast still takes clicks",
 		"## Keep each `expect` timeout below its test timeout",
 		"## A `check()` that did not change state can be an unmount",
 	)
@@ -222,6 +223,7 @@ func TestGxOnlyE2esSkillIsWired(t *testing.T) {
 	checkAnchors(t, gxOnlySkill, "## Catalog layout", "short title line", "sub-bullets", "120 characters", "`playwrightguard`")
 	checkAnchors(t, gxOnlySkill, "`landed()`", "`data-main-heading`")
 	checkAnchors(t, gxOnlySkill, "search `webui/e2e` for the old text", "update this list")
+	checkAnchors(t, gxOnlySkill, "`clickPastToasts`")
 }
 
 func TestPlaywrightE2esSkillIsWired(t *testing.T) {

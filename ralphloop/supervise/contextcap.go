@@ -85,10 +85,11 @@ func NewContextCap(p LaunchParams, smartZone int) *ContextCap {
 	case IsImplementTicket(p):
 		c.event, c.name = events.ForkGuardFired, "fork guard"
 		c.prompt = automatedStopNote + "gx stopped you because you passed %d tokens in the context window. Do not compact. " +
-			"Commit what passes. If only finishing steps, or named edits of about 10K of work or less, are left, " +
+			"First restore any temporary break you made in product code for a red run, with a file edit. Then commit what passes. If only finishing steps, or named edits of about 10K of work or less, are left, " +
 			"finish them in this session. Otherwise fork the rest into child tickets, as in \"Forking when the ticket outgrows budget\" " +
 			"in the `gx-implement` skill, then finish. " +
-			"`gx check` is still allowed and required: if this stop rejected a running `gx check`, run it again and then finish."
+			"`gx check` is still allowed and required: if this stop rejected a running `gx check`, run it again and then finish. " +
+			"Skip `gx check` only when the ticket has no commit of its own and `git status` is clean."
 	default:
 		return nil
 	}

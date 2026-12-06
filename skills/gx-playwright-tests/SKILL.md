@@ -49,7 +49,9 @@ old word.
 The control passes the visible and enabled checks, and the click still fails.
 
 **Fix:** read the call log. It names the element that intercepts the click. Report that as a product
-bug. Do not wait it out and do not use `force`.
+bug. Do not wait it out and do not use `force`. The exception is a passing toast: see
+[A closing toast still takes clicks](#a-closing-toast-still-takes-clicks). A toast that stays over a
+control the person needs is still a product bug.
 
 ## A fixture exit and a SecurityError are one failure
 
@@ -113,6 +115,21 @@ the cause, and a retry pass does not count as a fix.
 
 **Fix:** run with `--repeat-each` 18 to 20 at a machine load of 3 or more to reproduce it. Fix the
 cause. Never add a retry or raise a timeout.
+
+While you diagnose, add `--max-failures=1` so the repeat run stops at the first captured failure.
+When you log which element took a click or an event, log its `outerHTML` and its parent on the first
+try: a tag name and class are often empty. The proof run still uses all the repeats.
+
+## A closing toast still takes clicks
+
+**Why:** a toast that is closing or fading out can look gone and still take taps and clicks. Some
+toast libraries can leave an invisible element marked `data-ghost` with `pointer-events: auto`.
+
+**Fix:** before you click or tap where a toast can sit, close the toasts, or wait until every toast
+root is gone from the DOM, not only invisible. A toast can arrive between the close and the click, so
+retry the two together. When an open modal hides the toasts from role queries, find them by a CSS
+selector. Where a press on a close button would also close the thing under test, only wait for the
+count to reach zero. Do not use `force` and do not sleep.
 
 ## Keep each `expect` timeout below its test timeout
 
