@@ -85,7 +85,11 @@ func TestServerCleanupWrite_ArchiveDesignTargetsJSON(t *testing.T) {
 	store := t.TempDir()
 	design := func(name, step string, withImpl bool) {
 		servertest.WriteCompleteEpic(t, store, name)
-		md := "---\nkind: map\ndesign_step: " + step + "\n---\n"
+		md := "---\nkind: map\ndesign_step: " + step + "\n"
+		if withImpl {
+			md += "slices:\n  - epic: " + name + "-impl\n    branch: " + name + "-impl\n"
+		}
+		md += "---\n"
 		if err := os.WriteFile(filepath.Join(store, "proj", name, "ticket.md"), []byte(md), 0o644); err != nil {
 			t.Fatal(err)
 		}

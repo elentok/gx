@@ -370,7 +370,7 @@ func (a *Archive) checkArchivable(project, dir string, halves []half, scan func(
 		return halves, row != nil && row.MergedToTrunk, nil
 	}
 	for _, h := range halves[1:] {
-		if err := queued(h.key, wire.ReasonArchiveImplNotArchivable, "the -impl epic is queued"); err != nil {
+		if err := queued(h.key, wire.ReasonArchiveImplNotArchivable, "the -impl epic "+h.epic+" is queued"); err != nil {
 			return nil, false, err
 		}
 	}

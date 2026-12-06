@@ -3,9 +3,11 @@ package archive_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire"
@@ -19,6 +21,11 @@ const twoSliceList = "slices:\n  - epic: two-impl\n    branch: two-impl\n  - epi
 // two-part-2, both done and merged. extra epics are written first, so a clash
 // store can already hold them in .archive.
 func startTwo(t *testing.T, step string, archivedFirst ...string) rig {
+	t.Helper()
+	return startTwoWith(t, step, nil, archivedFirst...)
+}
+
+func startTwoWith(t *testing.T, step string, opts []func(*server.Config), archivedFirst ...string) rig {
 	t.Helper()
 	store := t.TempDir()
 	proj := filepath.Join(store, "proj")
@@ -38,7 +45,24 @@ func startTwo(t *testing.T, step string, archivedFirst ...string) rig {
 			t.Fatal(err)
 		}
 	}
-	return rig{rigs.StartDesignsIn(t, store), store}
+	return rig{rigs.StartDesignsIn(t, store, opts...), store}
+}
+
+func TestArchiveSlices_QueuedSecondSliceRefuses(t *testing.T) {
+	r := startTwoWith(t, "done", []func(*server.Config){func(c *server.Config) { c.BudgetSoftLimit = 5 }})
+	servertest.WriteTicket(t, r.store, "proj", "two-part-2", "01", "first", "")
+	servertest.RegisterTurn(r.H)
+	r.H.Server.Budget().RecordSpend("spent", 6) // holds the launch, so the root stays queued
+	if res, err := r.H.Client.Queue.Add(r.Ctx, "proj:two-part-2/01", "claude"); err != nil || res.Refused {
+		t.Fatalf("add: %+v, %v", res, err)
+	}
+	got := r.archive(t, true, false, "proj:two")[0]
+	if got.Status != wire.TargetRefused || got.Reason != wire.ReasonArchiveImplNotArchivable || !strings.Contains(got.Message, "two-part-2") {
+		t.Fatalf("archive = %+v, want impl-not-archivable naming two-part-2", got)
+	}
+	if len(r.archived(t)) != 0 {
+		t.Fatal("a refused row moved a folder")
+	}
 }
 
 func TestArchiveSlices_EitherAddressMovesTheDesignAndEverySliceAsOneRow(t *testing.T) {
