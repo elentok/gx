@@ -45,8 +45,8 @@ func followUpLister(s *Server) *followuplist.Lister {
 // followUpsLate binds the lister late, as epicsDeps does for the other members.
 type followUpsLate struct{ s *Server }
 
-func (f followUpsLate) List(q wirelist.FollowUpQuery) (wirelist.FollowUpList, error) {
-	return followUpLister(f.s).List(q)
+func (f followUpsLate) Open() (wirelist.FollowUpList, error) {
+	return followUpLister(f.s).Open()
 }
 
 // epicsDeps wires the epic read models to the root. The helpers that stay up

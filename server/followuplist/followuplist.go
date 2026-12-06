@@ -38,13 +38,23 @@ type Lister struct {
 	Judges       Judges
 	// WaitingOn lists the source epics that still hold a judge back.
 	WaitingOn func(sources []string) []string
-	// Pace returns the Judge pace's asker for one List call. Nil means no pace.
-	Pace func() func(judge tickets.Address, t tickets.Ticket) judgepace.Answer
+	// Pace returns the Judge pace's asker for one List call.
+	Pace func() judgepace.Asker
 	Log  *slog.Logger
 }
 
 // List returns the page q selects. A project that cannot be read is left out.
 func (l *Lister) List(q wirelist.FollowUpQuery) (wirelist.FollowUpList, error) {
+	return l.build(q, true)
+}
+
+// Open returns only the open groups and the Ready epic counts, built by the
+// same code as List, for every project. It looks at no archived or backlog ticket.
+func (l *Lister) Open() (wirelist.FollowUpList, error) {
+	return l.build(wirelist.FollowUpQuery{}, false)
+}
+
+func (l *Lister) build(q wirelist.FollowUpQuery, withResults bool) (wirelist.FollowUpList, error) {
 	dirs, err := l.ProjectCache.Dirs()
 	if err != nil {
 		return wirelist.FollowUpList{}, err
@@ -54,11 +64,8 @@ func (l *Lister) List(q wirelist.FollowUpQuery) (wirelist.FollowUpList, error) {
 		Judging: []wirelist.FollowUpRow{}, Waiting: []wirelist.FollowUpRow{},
 		Results: []wirelist.FollowUpResult{}, Projects: []string{}, ReadyEpics: []wirelist.ReadyEpicCount{},
 	}
-	var results []wirelist.FollowUpResult
-	pace := func(tickets.Address, tickets.Ticket) judgepace.Answer { return judgepace.Answer{} }
-	if l.Pace != nil {
-		pace = l.Pace()
-	}
+	var results []pendingResult
+	pace := l.Pace()
 	for _, dir := range dirs {
 		project := l.ProjectCache.Name(dir)
 		epics, err := l.Projects.Epics(project)
@@ -68,7 +75,7 @@ func (l *Lister) List(q wirelist.FollowUpQuery) (wirelist.FollowUpList, error) {
 			}
 			continue
 		}
-		open, closed := l.read(project, epics, pace)
+		open, closed := l.read(project, epics, pace, withResults)
 		if len(open) > 0 || len(closed) > 0 {
 			out.Projects = append(out.Projects, project)
 		}
@@ -96,12 +103,14 @@ func (l *Lister) List(q wirelist.FollowUpQuery) (wirelist.FollowUpList, error) {
 			return cmp.Or(a.Since.Compare(b.Since), cmp.Compare(a.Address, b.Address))
 		})
 	}
-	slices.SortFunc(results, func(a, b wirelist.FollowUpResult) int {
+	slices.SortFunc(results, func(a, b pendingResult) int {
 		return cmp.Or(b.At.Compare(a.At), cmp.Compare(a.Address, b.Address))
 	})
 	out.ResultTotal = len(results)
-	// Appended, not sliced: a nil `results` sliced stays nil and encodes as null.
-	out.Results = append(out.Results, results[:min(len(results), cmp.Or(q.Limit, wirelist.FollowUpDefaultLimit))]...)
+	// Only the kept results get their log read and Ready ticket lookup.
+	for _, p := range results[:min(len(results), cmp.Or(q.Limit, wirelist.FollowUpDefaultLimit))] {
+		out.Results = append(out.Results, p.fill())
+	}
 	out.Questions, out.Failures = len(out.Asking), len(out.Failed)
 	out.InProgress = len(out.Judging) + len(out.Waiting)
 	return out, nil
@@ -109,8 +118,12 @@ func (l *Lister) List(q wirelist.FollowUpQuery) (wirelist.FollowUpList, error) {
 
 // read lists a project's open follow-ups, and its results: the archived
 // follow-ups a judge decided and the ones a judge moved to a backlog.
-func (l *Lister) read(project string, epics []tickets.Epic, pace func(tickets.Address, tickets.Ticket) judgepace.Answer) (open []wirelist.FollowUpRow, results []wirelist.FollowUpResult) {
+// With withResults false it skips the archived and backlog tickets.
+func (l *Lister) read(project string, epics []tickets.Epic, pace judgepace.Asker, withResults bool) (open []wirelist.FollowUpRow, results []pendingResult) {
 	for _, e := range epics {
+		if !withResults && e.Name != tickets.FollowUpsEpic {
+			continue
+		}
 		for _, t := range e.Tickets {
 			addr := tickets.Address{Project: project, Epic: e.Name, ID: t.DisplayNumber()}
 			switch {
@@ -135,7 +148,7 @@ func (l *Lister) read(project string, epics []tickets.Epic, pace func(tickets.Ad
 // openRow is the row of an open follow-up, ok false for one that is claimed, that
 // a judge already decided, or whose file cannot be read. The file is read again:
 // the loaded epics may be older than the last judge's write.
-func (l *Lister) openRow(addr tickets.Address, t tickets.Ticket, epics []tickets.Epic, pace func(tickets.Address, tickets.Ticket) judgepace.Answer) (wirelist.FollowUpRow, bool) {
+func (l *Lister) openRow(addr tickets.Address, t tickets.Ticket, epics []tickets.Epic, pace judgepace.Asker) (wirelist.FollowUpRow, bool) {
 	tk, err := schema.ParseTicket(t.FilePath())
 	if err != nil || (tk.Status != schema.StatusDraft && tk.Status != schema.StatusOpen) {
 		return wirelist.FollowUpRow{}, false
@@ -230,42 +243,65 @@ var outcomes = map[string]wirelist.FollowUpOutcome{
 
 // archivedResult is the result of an archived follow-up a judge decided. One the
 // person took over before a result, and one closed with no judge, are not results.
-func archivedResult(addr tickets.Address, t tickets.Ticket, epics []tickets.Epic) (wirelist.FollowUpResult, bool) {
-	tk, err := schema.ParseTicket(t.FilePath())
-	if err != nil || tk.JudgeResult == "" {
-		return wirelist.FollowUpResult{}, false
+func archivedResult(addr tickets.Address, t tickets.Ticket, epics []tickets.Epic) (pendingResult, bool) {
+	if t.JudgeResult == "" {
+		return pendingResult{}, false
 	}
-	r := wirelist.FollowUpResult{
-		Address: addr.String(), Project: addr.Project, Title: t.Title,
-		At: cmp.Or(t.FinishedAt(), t.CreatedAt),
+	p := pendingResult{
+		FollowUpResult: wirelist.FollowUpResult{
+			Address: addr.String(), Project: addr.Project, Title: t.Title,
+			At: cmp.Or(t.FinishedAt(), t.CreatedAt),
+		},
+		addr: addr, t: t, epics: epics,
 	}
 	res := schema.ParseResolution(t.Body)
-	reason := res.Reason
-	if outcome, ok := outcomes[reason]; ok {
-		r.Outcome = outcome
-		r.Reopenable = outcome != wirelist.FollowUpOutcomeNotWorthIt
-		r.Detail = cmp.Or(res.Note, lastEvidence(t.FilePath()))
-		return r, true
+	if outcome, ok := outcomes[res.Reason]; ok {
+		p.Outcome = outcome
+		p.Reopenable = outcome != wirelist.FollowUpOutcomeNotWorthIt
+		p.Detail = res.Note
+		return p, true
 	}
-	if reason != "promoted" || tk.JudgeResult != schema.JudgeResultReady {
-		return wirelist.FollowUpResult{}, false
+	if res.Reason != "promoted" || t.JudgeResult != schema.JudgeResultReady {
+		return pendingResult{}, false
 	}
-	r.Outcome = wirelist.FollowUpOutcomeReady
-	r.Ticket, r.DecidedByAgent = readyTicketOf(addr, t, epics)
-	r.Detail = r.Ticket
-	return r, true
+	p.Outcome, p.ready = wirelist.FollowUpOutcomeReady, true
+	return p, true
 }
 
 // backlogResult is a follow-up a judge moved to a backlog, kept with its judge fields.
-func backlogResult(addr tickets.Address, t tickets.Ticket) (wirelist.FollowUpResult, bool) {
-	tk, err := schema.ParseTicket(t.FilePath())
-	if err != nil || tk.JudgeResult == "" {
-		return wirelist.FollowUpResult{}, false
+func backlogResult(addr tickets.Address, t tickets.Ticket) (pendingResult, bool) {
+	if t.JudgeResult == "" {
+		return pendingResult{}, false
 	}
-	return wirelist.FollowUpResult{
+	return pendingResult{FollowUpResult: wirelist.FollowUpResult{
 		Address: addr.String(), Project: addr.Project, Title: t.Title, Outcome: wirelist.FollowUpOutcomeBacklog,
 		At: cmp.Or(t.FinishedAt(), t.CreatedAt), Detail: addr.String(), Ticket: addr.String(),
-	}, true
+	}}, true
+}
+
+// pendingResult is a result whose outcome and time are decided, so it can be
+// sorted and counted before the work that only a shown result needs.
+type pendingResult struct {
+	wirelist.FollowUpResult
+	addr  tickets.Address
+	t     tickets.Ticket
+	epics []tickets.Epic
+	// ready marks a promoted follow-up whose Ready ticket is still to be found.
+	ready bool
+}
+
+// fill adds what only a shown result needs: the Ready ticket of a promoted
+// follow-up, or the last evidence of a close with no note.
+func (p pendingResult) fill() wirelist.FollowUpResult {
+	r := p.FollowUpResult
+	switch {
+	case p.ready:
+		r.Ticket, r.DecidedByAgent = readyTicketOf(p.addr, p.t, p.epics)
+		r.Detail = r.Ticket
+	case r.Detail == "" && r.Outcome != wirelist.FollowUpOutcomeBacklog:
+		r.Detail = lastEvidence(p.t.FilePath())
+	}
+	return r
 }
 
 // readyTicketOf finds the ready ticket made from an archived follow-up, and

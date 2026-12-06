@@ -15,10 +15,11 @@ import (
 // PillNeedsYou marks a Follow-ups card whose project has a question or a failed judge.
 const PillNeedsYou = "Needs you"
 
-// FollowUps is the Follow-ups page's read. The card counts its questions and
-// failures from it, so the page and the card never disagree. May be nil.
+// FollowUps is the Follow-ups page's read of open rows. The card counts its
+// questions and failures from it, so the page and the card never disagree. May be nil.
 type FollowUps interface {
-	List(q wirelist.FollowUpQuery) (wirelist.FollowUpList, error)
+	// Open returns the open groups and Ready epic counts, with no results.
+	Open() (wirelist.FollowUpList, error)
 }
 
 // followUpNeeds is what one project's follow-ups ask of the person.
@@ -35,8 +36,7 @@ func (s *Epics) followUpState() (map[string]followUpNeeds, map[string]int) {
 	if s.FollowUps == nil {
 		return needs, ready
 	}
-	// The open groups are never cut, so a one-result page is enough.
-	l, err := s.FollowUps.List(wirelist.FollowUpQuery{Limit: 1})
+	l, err := s.FollowUps.Open()
 	if err != nil {
 		s.Log.Warn("follow-ups card: read follow-ups", "err", err)
 		return needs, ready

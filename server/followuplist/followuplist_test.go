@@ -72,8 +72,8 @@ func put(t *testing.T, store, project, epic, epicFront, id, front, body string) 
 var paceNext = time.Date(2026, 3, 1, 11, 0, 0, 0, time.UTC)
 
 // paceHolding holds the named judges on the hourly limit until paceNext.
-func paceHolding(judges ...string) func() func(tickets.Address, tickets.Ticket) judgepace.Answer {
-	return func() func(tickets.Address, tickets.Ticket) judgepace.Answer {
+func paceHolding(judges ...string) func() judgepace.Asker {
+	return func() judgepace.Asker {
 		return func(addr tickets.Address, _ tickets.Ticket) judgepace.Answer {
 			if !slices.Contains(judges, addr.String()) {
 				return judgepace.Answer{}
@@ -134,9 +134,14 @@ func TestList_PaceFieldsOnlyOnAWaitingRowWithAHeldJudge(t *testing.T) {
 	}
 }
 
+// noPace holds no judge.
+func noPace() judgepace.Asker {
+	return func(tickets.Address, tickets.Ticket) judgepace.Answer { return judgepace.Answer{} }
+}
+
 func list(t *testing.T, store string, j fakeJudges, q wirelist.FollowUpQuery) wirelist.FollowUpList {
 	t.Helper()
-	l := &followuplist.Lister{ProjectCache: tickets.NewProjectCache(store, nil), Projects: diskProjects{store}, Judges: j, WaitingOn: j.waitingOn}
+	l := &followuplist.Lister{ProjectCache: tickets.NewProjectCache(store, nil), Projects: diskProjects{store}, Judges: j, WaitingOn: j.waitingOn, Pace: noPace}
 	got, err := l.List(q)
 	if err != nil {
 		t.Fatal(err)
@@ -187,7 +192,7 @@ func TestList_JudgeFailureComesFromTheLoadedEpics(t *testing.T) {
 	}
 	l := &followuplist.Lister{
 		ProjectCache: tickets.NewProjectCache(store, nil), Projects: heldProjects(epics),
-		Judges: judges.New(judges.Deps{Projects: storeDirs(store)}).FollowUps,
+		Judges: judges.New(judges.Deps{Projects: storeDirs(store)}).FollowUps, Pace: noPace,
 	}
 
 	got, err := l.List(wirelist.FollowUpQuery{})
@@ -197,6 +202,71 @@ func TestList_JudgeFailureComesFromTheLoadedEpics(t *testing.T) {
 
 	if len(got.Failed) != 1 || got.Failed[0].Reason != "cancelled" {
 		t.Errorf("failed = %+v, judging = %+v; want one cancelled failure", got.Failed, got.Judging)
+	}
+}
+
+// archivedFront is the frontmatter of an archived follow-up a judge closed as fixed.
+const archivedFront = "status: done\ntype: implement\njudge_state: result\njudge_result: closed-fixed\n"
+
+func TestList_ResultsComeFromTheLoadedEpics(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	put(t, store, "p", tickets.ArchivedFollowUpsEpic, "", "01", archivedFront, resolution("fixed", "done in abc"))
+	put(t, store, "p", "backlog", "kind: backlog\n", "02", "status: open\ntype: implement\njudge_state: result\njudge_result: backlog\n", "")
+	epics, err := diskProjects{store}.Epics("p")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{
+		filepath.Join(tickets.ArchivedFollowUpsEpic, "issues", "01-t01.md"), filepath.Join("backlog", "issues", "02-t02.md"),
+	} {
+		if err := os.Remove(filepath.Join(store, "p", f)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	l := &followuplist.Lister{
+		ProjectCache: tickets.NewProjectCache(store, nil), Projects: heldProjects(epics), Judges: fakeJudges{}, Pace: noPace,
+	}
+
+	got, err := l.List(wirelist.FollowUpQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got.ResultTotal != 2 {
+		t.Errorf("results = %+v, want the archived and the backlog result", got.Results)
+	}
+}
+
+func TestOpen_HasTheOpenGroupsAndReadyCountsAndNoResults(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	put(t, store, "p", tickets.FollowUpsEpic, "", "01", "status: open\ntype: implement\n", "")
+	put(t, store, "p", tickets.ArchivedFollowUpsEpic, "", "02", archivedFront, resolution("fixed", "done"))
+	put(t, store, "p", "backlog", "kind: backlog\n", "03", "status: open\ntype: implement\njudge_state: result\njudge_result: backlog\n", "")
+	put(t, store, "p", "ready", "ready_follow_ups: true\n", "04", "status: open\ntype: implement\noriginal_address: p:follow-ups/04\n", "")
+	l := &followuplist.Lister{
+		ProjectCache: tickets.NewProjectCache(store, nil), Projects: diskProjects{store}, Judges: fakeJudges{}, Pace: noPace,
+		WaitingOn: func([]string) []string { return nil },
+	}
+	full, err := l.List(wirelist.FollowUpQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := l.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if full.ResultTotal != 2 || len(full.ReadyEpics) != 1 {
+		t.Fatalf("full list = %+v, want 2 results and 1 Ready epic", full)
+	}
+	if got.ResultTotal != 0 || len(got.Results) != 0 {
+		t.Errorf("results = %+v, want none", got.Results)
+	}
+	if !slices.Equal(addresses(got.Waiting), addresses(full.Waiting)) || len(got.Waiting) != 1 || !slices.Equal(got.ReadyEpics, full.ReadyEpics) {
+		t.Errorf("open = %+v, want the full list's open groups and Ready counts", got)
 	}
 }
 

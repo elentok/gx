@@ -204,7 +204,7 @@ func paceHold(t tickets.Ticket, ask func() judgepace.Answer) judgepace.Answer {
 
 // JudgePacer asks for the pace's own hold, whatever else holds the judge. Each
 // harness is asked once, so one read's judges of a harness cannot differ.
-func (x *Explainer) JudgePacer() func(addr tickets.Address, t tickets.Ticket) judgepace.Answer {
+func (x *Explainer) JudgePacer() judgepace.Asker {
 	asked := map[agentkind.AgentKind]judgepace.Answer{}
 	return func(addr tickets.Address, t tickets.Ticket) judgepace.Answer {
 		return paceHold(t, func() judgepace.Answer {

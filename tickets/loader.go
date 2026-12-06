@@ -189,7 +189,7 @@ func loadTicketFile(ticketPath string, number int, identifier, title string, isM
 	ticket.CreatedAt = parsed.CreatedAt
 	ticket.OriginalAddress = parsed.OriginalAddress
 	ticket.CancelledAt = parsed.CancelledAt
-	ticket.SourceEpics = parsed.SourceEpics
+	ticket.SourceEpics, ticket.JudgeResult = parsed.SourceEpics, parsed.JudgeResult
 	ticket.PlainEstimate, ticket.JudgeHarness = parsed.PlainEstimate, parsed.JudgeHarness
 	ticket.TotalTokens = parsed.TotalTokens
 	ticket.HadCodex = parsed.HadCodex

@@ -17,7 +17,7 @@ type fakeFollowUps struct {
 	err  error
 }
 
-func (f fakeFollowUps) List(wirelist.FollowUpQuery) (wirelist.FollowUpList, error) {
+func (f fakeFollowUps) Open() (wirelist.FollowUpList, error) {
 	return f.list, f.err
 }
 
@@ -186,7 +186,7 @@ type swapFollowUps struct {
 
 func (f *swapFollowUps) set(l wirelist.FollowUpList) { f.v.Store(&l) }
 
-func (f *swapFollowUps) List(wirelist.FollowUpQuery) (wirelist.FollowUpList, error) {
+func (f *swapFollowUps) Open() (wirelist.FollowUpList, error) {
 	if l := f.v.Load(); l != nil {
 		return *l, nil
 	}

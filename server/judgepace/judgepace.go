@@ -15,6 +15,7 @@ import (
 	"github.com/elentok/gx/server/limits"
 	"github.com/elentok/gx/server/settings"
 	wirelist "github.com/elentok/gx/server/wire/followuplist"
+	"github.com/elentok/gx/tickets"
 )
 
 const (
@@ -45,6 +46,9 @@ type Answer struct {
 	Why  string
 	Next time.Time
 }
+
+// Asker says whether the pace holds one judge ticket.
+type Asker func(judge tickets.Address, t tickets.Ticket) Answer
 
 // Open reads the record of starts in stateDir; a missing or unreadable record
 // means no starts. A nil now means time.Now.

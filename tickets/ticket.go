@@ -82,6 +82,8 @@ type Ticket struct {
 	CancelledAt     time.Time
 	// SourceEpics mirrors schema.Ticket's field of the same name.
 	SourceEpics []string
+	// JudgeResult mirrors schema.Ticket's field of the same name.
+	JudgeResult schema.JudgeResult
 	// PlainEstimate and JudgeHarness mirror schema.Ticket's fields of the same name.
 	PlainEstimate int
 	JudgeHarness  string
