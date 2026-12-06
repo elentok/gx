@@ -2105,6 +2105,8 @@ test("an open Ready epic lists each follow-up with Move and Close, and the agent
     "#/t/gx:follow-ups/1048",
   )
   expect(line.textContent).toContain("follow-up 1048")
+  expect(line.textContent).not.toContain("used the small store")
+  fireEvent.click(within(line).getByRole("button", { name: /Decisions \(1\)/ }))
   expect(line.textContent).toContain("Decided by agent")
   expect(line.textContent).toContain("used the small store")
   expect(within(line).getByRole("button", { name: "Move to a backlog" })).toBeTruthy()
@@ -2119,7 +2121,7 @@ test("a queued Ready epic lists its follow-ups without buttons", async () => {
   })
   const line = (await screen.findByText("Fix the cache")).closest("li") as HTMLElement
   expect(line.textContent).toContain("follow-up 1048")
-  expect(within(line).queryByRole("button")).toBeNull()
+  expect(within(line).queryByRole("button", { name: /Move|Close/ })).toBeNull()
 })
 
 test("another epic shows no follow-up lines", async () => {

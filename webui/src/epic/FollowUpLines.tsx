@@ -7,6 +7,7 @@ import { Button } from "../ui/button/Button"
 import { Chip } from "../ui/chip/Chip"
 import { GxMenu } from "../ui/menu/Menu"
 import { MoreActionsButton } from "../ui/menu/MoreActionsButton"
+import { Collapsible } from "../ticket/Collapsible"
 import { useWide } from "../useWide"
 import type { EpicFollowUp } from "../generated/server"
 import { MoveDialog } from "./MoveDialog"
@@ -76,28 +77,23 @@ export function FollowUpLines({
                 <Text as="span" fontSize="12px" color="text.muted">
                   follow-up {f.number}
                 </Text>
-                {f.decisions?.map((d) => (
-                  // On a phone the box dissolves: the badge joins the id row, the note takes its own line.
-                  <Box
-                    key={d}
-                    display={wide ? "inline-flex" : "contents"}
-                    alignItems="center"
-                    gap="8px"
-                  >
-                    <Chip tone="muted" fontSize="xs" outlined>
-                      Decided by agent
-                    </Chip>
-                    <Text
-                      as="span"
-                      fontSize="12px"
-                      color="text.muted"
-                      flexBasis={wide ? undefined : "100%"}
-                    >
-                      {d}
-                    </Text>
-                  </Box>
-                ))}
               </Box>
+              {f.decisions && f.decisions.length > 0 && (
+                <Collapsible muted label={`Decisions (${f.decisions.length})`}>
+                  <Box display="flex" flexDirection="column" gap="8px">
+                    {f.decisions.map((d) => (
+                      <Box key={d} display="flex" flexWrap="wrap" alignItems="center" gap="8px">
+                        <Chip tone="muted" fontSize="xs" outlined>
+                          Decided by agent
+                        </Chip>
+                        <Text as="span" fontSize="12px" color="text.muted" flexBasis="100%">
+                          {d}
+                        </Text>
+                      </Box>
+                    ))}
+                  </Box>
+                </Collapsible>
+              )}
             </Box>
             {actions && !wide && (
               <GxMenu
