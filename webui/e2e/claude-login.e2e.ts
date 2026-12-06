@@ -480,7 +480,7 @@ test("Claude locked keychain and early warning", async ({ page, start }) => {
 
   await ending.claude("sign-in", "ok")
   await ending.claude("login-ends", "30")
-  await clickPastToasts(page, warning.getByRole("button", { name: "Log in again" }))
+  await clickPastToasts(page, warning.getByRole("button", { name: "Log in again" }), dialogOf(page))
   await expectSteps(page)
   await signInPid(ending, 1)
   await sendCode(page)

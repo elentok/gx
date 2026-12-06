@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, renderHook, screen } from "@testing-library/react"
+import { act, cleanup, fireEvent, renderHook, screen, waitFor } from "@testing-library/react"
 import { afterEach, expect, test, vi } from "vitest"
 import { useDefaultHarness } from "../agents/useDefaultHarness"
 import type { DefaultHarnesses } from "../agents/newSession"
@@ -67,7 +67,7 @@ test("Check again runs the check, shows its message and refreshes the snapshot",
   fireEvent.click(screen.getByRole("button", { name: "Check again" }))
   expect(await screen.findByText("Still locked.")).toBeTruthy()
   expect(check).toHaveBeenCalledTimes(1)
-  expect(conn.refresh).toHaveBeenCalled()
+  await waitFor(() => expect(conn.refresh).toHaveBeenCalled())
 })
 
 const defaults: DefaultHarnesses = {

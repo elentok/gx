@@ -963,10 +963,13 @@ export async function dismissToasts(page: Page) {
 /**
  * Clicks `target` where a toast can cover it. A toast can arrive between the dismiss and the click,
  * so both retry together. The click timeout is short, and a click that timed out did not happen, so
- * a switch is never toggled twice.
+ * a switch is never toggled twice. A click that opens a dialog can still time out on a loaded
+ * machine after it took effect, and the dialog's backdrop then covers `target`. Pass that `dialog`
+ * so a retry stops once it is open.
  */
-export async function clickPastToasts(page: Page, target: Locator) {
+export async function clickPastToasts(page: Page, target: Locator, dialog?: Locator) {
   await expect(async () => {
+    if (dialog && (await dialog.isVisible())) return
     await dismissToasts(page)
     await target.click({ timeout: 1_000 })
   }).toPass({ timeout: 20_000 })
