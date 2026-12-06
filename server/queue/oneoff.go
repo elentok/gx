@@ -14,6 +14,7 @@ import (
 
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/events"
+	"github.com/elentok/gx/fsutil"
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/notify"
 	"github.com/elentok/gx/ralphloop/runlog"
@@ -455,7 +456,8 @@ func (o *OneOffs) writeOneOffTicket(projectDir, slug string, tk schema.Ticket, p
 	if !within(issuesDir, path) {
 		return "", "", fmt.Errorf("one-off name %q escapes the issues directory", slug)
 	}
-	if err := os.WriteFile(path, out, 0o644); err != nil {
+	// Atomic, so a concurrent store load never reads a half-written ticket.
+	if err := fsutil.WriteFileAtomic(path, out); err != nil {
 		return "", "", err
 	}
 	if _, err := schema.ParseTicket(path); err != nil {

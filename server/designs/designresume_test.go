@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elentok/gx/fsutil"
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/sessions/prompt"
@@ -154,7 +155,9 @@ func TestDesignResume_AnArchiveStopStartsNothing(t *testing.T) {
 	f, _ := startResuming(t, "create-tickets")
 	// Before step done, only a stamped completed_at lets a Design archive.
 	md := "---\nkind: map\ndesign_step: create-tickets\ncompleted_at: 2026-01-02T03:04:05Z\n---\n"
-	if err := os.WriteFile(filepath.Join(f.h.TicketStore, "proj", "map", "ticket.md"), []byte(md), 0o644); err != nil {
+	// Atomic: a store rescan between a truncate and a write would index the
+	// epic as not a map, and Archive would refuse with cleanup-not-done.
+	if err := fsutil.WriteFileAtomic(filepath.Join(f.h.TicketStore, "proj", "map", "ticket.md"), []byte(md)); err != nil {
 		t.Fatal(err)
 	}
 	// The fixture's -impl ticket is open, which would refuse the Archive.
