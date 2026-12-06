@@ -21,6 +21,33 @@ func setupEpicAddProject(t *testing.T) (cwd, project string) {
 	return repo, addProject(t, store, "mine", repo)
 }
 
+func TestExecute_TicketsAddBody_MissingMock(t *testing.T) {
+	for _, section := range []string{"Mock check", "Mock states"} {
+		t.Run(section, func(t *testing.T) {
+			cwd, project := setupEpicAddProject(t)
+			epic := filepath.Join(project, "widget-impl")
+			mock := filepath.Join(project, "widget", "mocks", "01.html")
+			body := "# X\n\n## " + section + "\n\n- Mock file: `" + mock + "`\n"
+			add := func() error {
+				_, err := runIn(t, cwd, "tickets", "add", "mine:widget-impl", "--slug", "x", "--body", body)
+				return err
+			}
+
+			if err := add(); err == nil || !strings.Contains(err.Error(), "## "+section+" names a missing mock "+mock) {
+				t.Fatalf("err = %v", err)
+			}
+			if _, err := os.Stat(epic); !os.IsNotExist(err) {
+				t.Fatalf("a refused add left the epic dir: %v", err)
+			}
+
+			testutil.WriteFile(t, filepath.Dir(mock), "01.html", "<html></html>")
+			if err := add(); err != nil {
+				t.Fatalf("add with the mock present: %v", err)
+			}
+		})
+	}
+}
+
 func TestRunTicketsEpicAdd_CreatesEpics(t *testing.T) {
 	cwd, project := setupEpicAddProject(t)
 

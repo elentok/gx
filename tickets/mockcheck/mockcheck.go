@@ -14,7 +14,8 @@ import (
 )
 
 const (
-	mockCheckSection = "Mock check"
+	mockCheckSection  = "Mock check"
+	mockStatesSection = "Mock states"
 	// ticketsRootExpr is how a ticket body names the project's ticket dir.
 	ticketsRootExpr = "$(gx tickets root)"
 	// rootToken stands for ticketsRootExpr while a line is cut into words.
@@ -28,31 +29,33 @@ var (
 	mockWord     = regexp.MustCompile("[^\\s`'\"(),;\\[\\]*]+")
 )
 
-// Misses reports each mock file that body's "## Mock check" section names and
-// that does not exist, with the path it was expected at. projectDir is that of
-// the ticket holding body, and mapName the map whose mocks its epic builds.
+// Misses reports each mock file that body's "## Mock check" and "## Mock
+// states" sections name and that does not exist, with the path it was expected
+// at. projectDir is that of the ticket holding body, and mapName the map whose
+// mocks its epic builds.
 func Misses(projectDir, mapName, body string) []string {
-	var refs []string
-	for line := range strings.Lines(schema.Section(body, mockCheckSection)) {
-		for _, ref := range mockRefs(strings.ReplaceAll(line, ticketsRootExpr, rootToken)) {
-			if !slices.Contains(refs, ref) {
-				refs = append(refs, ref)
+	var misses []string
+	for _, section := range []string{mockCheckSection, mockStatesSection} {
+		var refs []string
+		for line := range strings.Lines(schema.Section(body, section)) {
+			for _, ref := range mockRefs(strings.ReplaceAll(line, ticketsRootExpr, rootToken)) {
+				if !slices.Contains(refs, ref) {
+					refs = append(refs, ref)
+				}
 			}
 		}
-	}
-
-	var misses []string
-	for _, ref := range refs {
-		path := mockPath(projectDir, ref)
-		if isFile(path) {
-			continue
+		for _, ref := range refs {
+			path := mockPath(projectDir, ref)
+			if isFile(path) {
+				continue
+			}
+			named := path
+			if strings.HasPrefix(ref, "<") {
+				named = ref // an unfilled placeholder reads best as written
+			}
+			misses = append(misses, fmt.Sprintf("## %s names a missing mock %s (expected %s)",
+				section, named, expectedMockPath(projectDir, mapName, ref)))
 		}
-		named := path
-		if strings.HasPrefix(ref, "<") {
-			named = ref // an unfilled placeholder reads best as written
-		}
-		misses = append(misses, fmt.Sprintf("## Mock check names a missing mock %s (expected %s)",
-			named, expectedMockPath(projectDir, mapName, ref)))
 	}
 	return misses
 }

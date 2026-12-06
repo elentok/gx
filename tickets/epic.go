@@ -95,34 +95,29 @@ func (e Epic) QueueRefusal() QueueRefusal {
 
 // IsMapEpic reports whether the epic at epicPath is a wayfinder map, without
 // loading its tickets: its ticket.md says kind: map.
-func IsMapEpic(epicPath string) bool {
-	epic := Epic{Path: epicPath}
-	loadEpicTicketMD(&epic)
-	return epic.IsMap
-}
+func IsMapEpic(epicPath string) bool { return LoadEpicTicketMD(epicPath).IsMap }
 
 // IsBacklogEpic reports whether the epic at epicPath is a backlog, without loading
 // its tickets: its ticket.md says kind: backlog.
-func IsBacklogEpic(epicPath string) bool {
-	epic := Epic{Path: epicPath}
-	loadEpicTicketMD(&epic)
-	return epic.IsBacklog
-}
+func IsBacklogEpic(epicPath string) bool { return LoadEpicTicketMD(epicPath).IsBacklog }
 
 // IsInitiativeEpic reports whether the epic at epicPath is an initiative, without
 // loading its tickets: its ticket.md says kind: initiative.
-func IsInitiativeEpic(epicPath string) bool {
-	epic := Epic{Path: epicPath}
-	loadEpicTicketMD(&epic)
-	return epic.IsInitiative
-}
+func IsInitiativeEpic(epicPath string) bool { return LoadEpicTicketMD(epicPath).IsInitiative }
 
 // LoadEpicTicketMD reads the epic at epicPath's ticket.md, without loading
 // its tickets.
 func LoadEpicTicketMD(epicPath string) Epic {
-	epic := Epic{Path: epicPath}
-	loadEpicTicketMD(&epic)
+	epic, _ := ReadEpicTicketMD(epicPath)
 	return epic
+}
+
+// ReadEpicTicketMD is LoadEpicTicketMD that returns the read error too; a
+// missing file wraps fs.ErrNotExist.
+func ReadEpicTicketMD(epicPath string) (epic Epic, err error) {
+	epic.Path = epicPath
+	err = loadEpicTicketMD(&epic)
+	return
 }
 
 // Epic is one immediate subdirectory of `.scratch/`. Discovery is dumb: an

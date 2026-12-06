@@ -179,6 +179,14 @@ func TestVerifyPlan_PublishesWithImplementTickets(t *testing.T) {
 	if err := execute(t, []string{"tickets", "verify-plan", "mine:demo-impl", "--plan", plan, "--manifest", manifest}, d); err != nil {
 		t.Fatalf("verify-plan: %v", err)
 	}
+	// The verify ticket's Mock states names this file, and publish refuses a missing one.
+	mock := filepath.Join(project, "demo", "mocks", "01.html")
+	if err := os.MkdirAll(filepath.Dir(mock), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(mock, []byte("<html></html>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if err := execute(t, []string{"tickets", "publish", "mine:demo-impl", "--manifest", manifest, "--allow-check-misses"}, d); err != nil {
 		t.Fatalf("publish: %v", err)
 	}

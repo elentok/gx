@@ -263,8 +263,9 @@ func noteUnbuilt(projectDir, key string, note func(evidence string) string) (pat
 // false when the ticket or that part is gone. A Ready epic is locked, as
 // readyepic.Remove deletes and rolls back its tickets under that lock only. No
 // other epic is: one sorting before follow-ups, which the caller holds, would
-// invert the lock order. An epic with no ticket.md takes no note: it may be a
-// Ready epic part way through its deletion, which could not be told apart.
+// invert the lock order. An epic with no ticket.md takes no note and returns no
+// error: it may be a Ready epic part way through its deletion, which could not
+// be told apart. A ticket.md that exists but cannot be read returns that error.
 func noteEvidencePart(path, origin string, note func(evidence string) string) (wrote bool, err error) {
 	defer func() {
 		if errors.Is(err, fs.ErrNotExist) {
@@ -272,9 +273,9 @@ func noteEvidencePart(path, origin string, note func(evidence string) string) (w
 		}
 	}()
 	epicPath := filepath.Dir(filepath.Dir(path))
-	epic := tickets.LoadEpicTicketMD(epicPath)
-	if !epic.HasTicketMD {
-		return false, nil
+	epic, err := tickets.ReadEpicTicketMD(epicPath)
+	if err != nil {
+		return false, err
 	}
 	if epic.ReadyFollowUps {
 		unlock, err := ticketmove.LockEpic(epicPath)

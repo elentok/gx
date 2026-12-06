@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changes
+
+- gx now refuses more missing mocks. A mock file named under `## Mock states` is checked like one under `## Mock check` (publish, draft submit and validate), and `gx tickets add --body` refuses a body that names a missing mock under either section and writes nothing.
+
 ## v0.57.1 - 2026-12-06
 
 ### Features

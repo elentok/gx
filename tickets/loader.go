@@ -77,7 +77,7 @@ func LoadEpicAt(epicPath string) Epic {
 func LoadEpic(scratchDir, name string) Epic {
 	epicPath := filepath.Join(scratchDir, name)
 	epic := Epic{Name: name, Path: epicPath, cache: &epicCache{}}
-	loadEpicTicketMD(&epic)
+	_ = loadEpicTicketMD(&epic)
 
 	loaded, err := loadIssueFiles(filepath.Join(epicPath, "issues"), epic.IsMap)
 	if err != nil {
@@ -348,22 +348,23 @@ var readEpicFile = os.ReadFile
 func epicEntryPath(epicPath string) string { return filepath.Join(epicPath, "ticket.md") }
 
 // loadEpicTicketMD fills epic from its ticket.md frontmatter. A missing
-// ticket.md leaves HasTicketMD false, which ValidateProject reports.
-func loadEpicTicketMD(epic *Epic) {
+// ticket.md leaves HasTicketMD false, which ValidateProject reports. It returns
+// the error of reading the file; a malformed frontmatter is not one.
+func loadEpicTicketMD(epic *Epic) error {
 	raw, err := readEpicFile(epicEntryPath(epic.Path))
 	if err != nil {
-		return
+		return err
 	}
 	epic.HasTicketMD = true
 	epic.Body = schema.ParseBody(string(raw))
 
 	fm, ok := schema.FrontmatterYAML(string(raw))
 	if !ok {
-		return
+		return nil
 	}
 	var wire ticketMDYAML
 	if err := yaml.Unmarshal([]byte(fm), &wire); err != nil {
-		return
+		return nil
 	}
 	epic.IsMap = wire.Kind == KindMap
 	epic.IsBacklog = wire.Kind == KindBacklog
@@ -416,6 +417,7 @@ func loadEpicTicketMD(epic *Epic) {
 		epic.MergeBlockKind = "needs-rebase"
 	}
 	loadEpicEvolveFields(epic, fm)
+	return nil
 }
 
 // loadEpicEvolveFields reads the evolve-related ticket.md keys one at a time

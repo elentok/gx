@@ -15,6 +15,7 @@ import (
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/epicname"
 	"github.com/elentok/gx/tickets/epicstamp"
+	"github.com/elentok/gx/tickets/mockcheck"
 	"github.com/elentok/gx/tickets/promotecopy"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketmove"
@@ -76,6 +77,9 @@ func runTicketsAddBody(d Deps, epicPath, parent, slug, body string, flags addFro
 	if err := lintAddedClaims(d, epicPath, slug, fm.Type, text, fm.BlockedBy, opts, stderr); err != nil {
 		return err
 	}
+	if err := refuseMissingMocks(epicPath, text); err != nil {
+		return err
+	}
 	path, err := CreateTicket(epicPath, parent, slug, &text, fm, opts)
 	if err != nil {
 		return err
@@ -89,6 +93,20 @@ func runTicketsAddBody(d Deps, epicPath, parent, slug, body string, flags addFro
 		warnLowChildEstimate(stderr, path)
 	}
 	return PingAndPrintTicketRef(d.Env, path, jsonOut, w)
+}
+
+// refuseMissingMocks fails with every mock file body names that does not exist,
+// before CreateTicket makes the epic directory. Publish has no override either.
+func refuseMissingMocks(epicPath, body string) error {
+	abs, err := filepath.Abs(epicPath)
+	if err != nil {
+		return err
+	}
+	misses := mockcheck.Misses(filepath.Dir(abs), strings.TrimSuffix(filepath.Base(abs), tickets.ImplEpicSuffix), body)
+	if len(misses) == 0 {
+		return nil
+	}
+	return errors.New("refusing to add the ticket:\n" + strings.Join(misses, "\n"))
 }
 
 // addFrontmatter is what `add --body` takes from a frontmatter block at the

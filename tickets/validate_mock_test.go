@@ -71,7 +71,22 @@ func TestValidateProject_MockCheckPaths(t *testing.T) {
 		},
 		{name: "done ticket", status: "done", body: check + "- Mock file: `{root}/mocks/01.html`\n"},
 		{name: "cancelled ticket", status: "cancelled", body: check + "- Mock file: `{root}/mocks/01.html`\n"},
-		{name: "another section", body: "## Mock states\n\n- $(gx tickets root)/mocks/01.html\n"},
+		{
+			name: "missing mock under Mock states",
+			body: "## Mock states\n\n- $(gx tickets root)/mocks/01.html\n",
+			want: []string{"## Mock states names a missing mock {root}/mocks/01.html", "expected {root}/demo/mocks/01.html"},
+		},
+		{
+			name:  "existing mock under Mock states",
+			body:  "## Mock states\n\n- $(gx tickets root)/demo/mocks/01.html\n",
+			mocks: []string{"demo/mocks/01.html"},
+		},
+		{
+			name: "doubled project folder in a text fence under Mock states",
+			body: "## Mock states\n\n```text\nMock file: $(gx tickets root)/proj/demo/mocks/01.html\n```\n",
+			want: []string{"## Mock states names a missing mock {root}/proj/demo/mocks/01.html"},
+		},
+		{name: "third section", body: "## Notes\n\n- $(gx tickets root)/mocks/01.html\n"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

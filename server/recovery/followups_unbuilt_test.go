@@ -289,6 +289,26 @@ func TestWriteFollowUpIn_EpicWithoutTicketMDTakesNoRepeat(t *testing.T) {
 	}
 }
 
+func TestWriteFollowUpIn_UnreadableTicketMD(t *testing.T) {
+	t.Parallel()
+	rec, store := repeatFixture(t)
+	promotedFollowUp(t, store, "05", "guard/a")
+	ready := readyTicket(t, store, "05")
+	entry := filepath.Join(filepath.Dir(filepath.Dir(ready)), "ticket.md")
+	// A directory fails to read with an error that is not not-exist, even as root.
+	if err := os.Remove(entry); err != nil || os.Mkdir(entry, 0o755) != nil {
+		t.Fatal(err)
+	}
+	epicPath, err := rec.FollowUpsEpicPath("proj")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = WriteFollowUpIn(epicPath, "the web UI", repeatSpec)
+	if err == nil || strings.Contains(ticketBody(t, ready), "Seen again") || len(followUpTickets(t, store)) != 0 {
+		t.Errorf("err = %v, want an error, no note in the unbuilt ticket and no draft", err)
+	}
+}
+
 func TestFileBadRoundBlocks_PromotedKeyNotesTheRoundInTheUnbuiltTicket(t *testing.T) {
 	t.Parallel()
 	rec, store := repeatFixture(t)

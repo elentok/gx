@@ -91,7 +91,7 @@ func loadEpicMeta(scratchDir, name string) Epic {
 	epicPath := filepath.Join(scratchDir, name)
 	return epicMetaCache.Get(epicEntryPath(epicPath), func() Epic {
 		epic := Epic{Name: name, Path: epicPath}
-		loadEpicTicketMD(&epic)
+		_ = loadEpicTicketMD(&epic)
 		return epic
 	})
 }
