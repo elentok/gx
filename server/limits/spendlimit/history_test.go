@@ -102,6 +102,8 @@ func TestDailyAmounts(t *testing.T) {
 		{"a drop adds nothing and is the baseline", []Sample{s(8, 100, 1), s(2, 100, 2), s(5, 100, 3)},
 			map[string]float64{key(3): 3}},
 		{"a later reset counts the whole amount", []Sample{s(8, 100, 1), s(4, 200, 2)}, map[string]float64{key(2): 4}},
+		{"a reset 30 seconds later is the same period", []Sample{s(8, 100, 1), s(10, 130, 2)}, map[string]float64{key(2): 2}},
+		{"a reset 30 seconds earlier is the same period", []Sample{s(8, 130, 1), s(10, 100, 2)}, map[string]float64{key(2): 2}},
 		{"an earlier reset adds nothing", []Sample{s(8, 200, 1), s(20, 100, 2)}, map[string]float64{}},
 		{"no reset counts only a rise", []Sample{s(8, 100, 1), s(10, 0, 2), s(3, 0, 3), s(4, 0, 4)},
 			map[string]float64{key(2): 2, key(4): 1}},

@@ -102,10 +102,26 @@ func (s *Store) Apply(l *Limit, receivedAt int64) (changed bool, err error) {
 	return changed, nil
 }
 
-// newPeriod is the new-period rule: a readable reset time that differs from the
+// resetTolerance is how far a printed reset time may wobble and still be the
+// same period.
+const resetTolerance = 60 // seconds
+
+// resetMove compares two unix reset times: -1 earlier, +1 later, 0 within the
+// tolerance. Callers check both are readable (non-zero).
+func resetMove(last, next int64) int {
+	switch d := next - last; {
+	case d > resetTolerance:
+		return 1
+	case d < -resetTolerance:
+		return -1
+	}
+	return 0
+}
+
+// newPeriod is the new-period rule: a readable reset time that moved from the
 // last readable one, or a lower used amount than the last reading.
 func newPeriod(lastReset int64, lastUsed float64, reset int64, used float64) bool {
-	return reset != 0 && lastReset != 0 && reset != lastReset || used < lastUsed
+	return reset != 0 && lastReset != 0 && resetMove(lastReset, reset) != 0 || used < lastUsed
 }
 
 func withoutReceived(l wire.SpendLimit) wire.SpendLimit {

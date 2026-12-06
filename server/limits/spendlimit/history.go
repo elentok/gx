@@ -131,9 +131,9 @@ func DailyAmounts(samples []Sample) (days map[string]float64, firstAt int64) {
 		} else {
 			amount := 0.0
 			switch {
-			case s.ResetsAt != 0 && lastReset != 0 && s.ResetsAt > lastReset:
+			case s.ResetsAt != 0 && lastReset != 0 && resetMove(lastReset, s.ResetsAt) > 0:
 				amount = s.Used
-			case s.ResetsAt != 0 && lastReset != 0 && s.ResetsAt < lastReset:
+			case s.ResetsAt != 0 && lastReset != 0 && resetMove(lastReset, s.ResetsAt) < 0:
 			case s.Used > prev.Used:
 				amount = s.Used - prev.Used
 			}
