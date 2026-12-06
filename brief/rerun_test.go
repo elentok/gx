@@ -20,6 +20,28 @@ func TestGoTestRerunArgs_KeepsFlagsReplacesPackagesWithFailingOnes(t *testing.T)
 	}
 }
 
+func TestGoTestRerunArgs_PackageFailures(t *testing.T) {
+	t.Parallel()
+	hung := Unit{Location: "ex.com/p", Name: "ex.com/p", Kind: KindPackageFailed, Unfinished: "TestA, TestB/sub"}
+	boot := Unit{Location: "ex.com/q", Name: "ex.com/q", Kind: KindPackageFailed}
+	failed := Unit{Location: "ex.com/r", Name: "TestR", Kind: KindTest}
+	args := []string{"-count", "1", "./...", "-run", "Own"}
+	for _, tc := range []struct {
+		name     string
+		failures []Unit
+		want     []string
+	}{
+		{"unfinished tests join the pattern", []Unit{hung, failed}, []string{"-count", "1", "ex.com/p", "ex.com/r", "-run", "^(TestA|TestB|TestR)$"}},
+		{"no test to name runs the package whole", []Unit{boot}, []string{"-count", "1", "-run", "Own", "ex.com/q"}},
+		{"a failing test next to it runs whole too", []Unit{failed, boot, hung}, []string{"-count", "1", "-run", "Own", "ex.com/r", "ex.com/q", "ex.com/p"}},
+		{"a build failure has no rerun", []Unit{{Location: "ex.com/b", Name: "ex.com/b", Kind: KindBuildFailed}}, nil},
+	} {
+		if got := (GoTest{}).RerunArgs(args, tc.failures); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestPlaywrightRerunArgs_RunsOnlyTheFailingFilesAndTitles(t *testing.T) {
 	t.Parallel()
 	out := "  1) [chromium] › a.e2e.ts:12:5 › 2. Epic (wide) › open it ───\n\n    Error: boom\n\n" +

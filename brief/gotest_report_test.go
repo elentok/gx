@@ -18,6 +18,43 @@ func goOutput(t *testing.T, test, line string) string {
 	return string(data) + "\n"
 }
 
+// goEvents is a -json stream of events written as "action test" pairs; a test
+// of "" is the package.
+func goEvents(events ...string) []byte {
+	var out strings.Builder
+	for _, e := range events {
+		action, test, _ := strings.Cut(e, " ")
+		fmt.Fprintf(&out, "{\"Action\":%q,\"Package\":\"p\",\"Test\":%q}\n", action, test)
+	}
+	return []byte(out.String())
+}
+
+func TestGoTestParse_PackageFailureNamesTheTestsThatNeverFinished(t *testing.T) {
+	t.Parallel()
+	got := GoTest{}.Parse(goEvents(
+		"run TestA", "run TestB", "pause TestB", "run TestC", "pass TestC",
+		"run TestP", "run TestP/sub", "run TestD", "pause TestD", "cont TestD", "fail ",
+	), 1)
+	if len(got.Failures) != 1 || got.Failures[0].Kind != KindPackageFailed {
+		t.Fatalf("failures = %+v, want one package failure", got.Failures)
+	}
+	var w bytes.Buffer
+	renderUnits(&w, got.Failures)
+	want := "p\n  package failed\n    started and never finished: TestA, TestP/sub, TestD\n"
+	if w.String() != want {
+		t.Errorf("report:\n%s\nwant:\n%s", w.String(), want)
+	}
+}
+
+func TestRenderUnits_UnfinishedLineStaysWhenTheUnitIsListedByNameOnly(t *testing.T) {
+	t.Parallel()
+	var w bytes.Buffer
+	renderUnitsMax(&w, []Unit{{Location: "p", Name: "p", Kind: KindPackageFailed, Unfinished: "TestA, TestB"}}, 0)
+	if want := "p\n  package failed\n    started and never finished: TestA, TestB\n"; !strings.HasPrefix(w.String(), want) {
+		t.Errorf("report:\n%s", w.String())
+	}
+}
+
 func TestGoTestParse_TimeoutKeepsTheTestsLastOutput(t *testing.T) {
 	t.Parallel()
 	var out strings.Builder

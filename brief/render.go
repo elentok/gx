@@ -62,7 +62,20 @@ type Unit struct {
 	ErrorLed bool
 	Rest     string
 	OutputOf string // ancestor test whose output Text holds, for a subtest that printed none
+	// Unfinished names the tests a failed package started and never finished,
+	// joined by ", ". It is apart from Text so the line cap cannot drop it.
+	Unfinished string
 }
+
+// UnfinishedLine is the report line that names Unfinished, or "".
+func (u Unit) UnfinishedLine() string {
+	if u.Unfinished == "" {
+		return ""
+	}
+	return unfinishedPrefix + u.Unfinished
+}
+
+const unfinishedPrefix = "started and never finished: "
 
 func (u Unit) FullText() string {
 	if u.Rest == "" {
@@ -94,9 +107,9 @@ func renderUnitsMax(w io.Writer, units []Unit, maxFull int) {
 	renderUnitsWith(w, units, maxFull, func(Unit) string { return "" }, nil)
 }
 
-// renderUnitsWith is renderUnitsMax that also calls after(unit) right below the
-// text of each unit shown with text. Units listed by name only get no call.
-// Every cut notice of a unit names hint(unit), where its full text is.
+// renderUnitsWith is renderUnitsMax that also calls after(unit) below the text
+// of each unit shown with text. A cut notice names hint(unit), where the full
+// text is.
 func renderUnitsWith(w io.Writer, units []Unit, maxFull int, hint func(Unit) string, after func(Unit)) {
 	dumpUnder := map[string]string{} // message to the first test that failed with it
 	renderUnitsText(w, units, maxFull, hint(Unit{}), after, func(u Unit) []string {
@@ -172,9 +185,8 @@ var domDumpStart = regexp.MustCompile(`(?m)^\s*(Ignored nodes:.*|<body>?)$`)
 
 var jsFile = regexp.MustCompile(`\.[cm]?[jt]sx?$`)
 
-// splitDOMDump splits a failure's text into its message and the lines of the DOM
-// dump after it. Without a dump, or a message before it, the message is the whole
-// text.
+// splitDOMDump splits a failure's text into its message and the DOM dump lines
+// after it. Without a dump, or a message before it, the message is the text.
 func splitDOMDump(u Unit) (message string, dump []string) {
 	loc := domDumpStart.FindStringIndex(u.Text)
 	if loc == nil || !jsFile.MatchString(u.Location) {
@@ -204,8 +216,7 @@ func stripANSI(o *Outcome) {
 	}
 }
 
-// cutNotice is the bracketed note where text was cut: it says how much, and
-// where the full text is.
+// cutNotice is the bracketed note where text was cut.
 func cutNotice(n int, what, log string) string {
 	if log == "" {
 		return fmt.Sprintf("[%d more %s cut, search the log]", n, what)
@@ -213,8 +224,7 @@ func cutNotice(n int, what, log string) string {
 	return fmt.Sprintf("[%d more %s cut, search the log: %s]", n, what, log)
 }
 
-// fitsNotice reports whether the hidden text is no longer than the notice that
-// would replace it, so printing it costs nothing.
+// fitsNotice reports whether the hidden text is no longer than its notice.
 func fitsNotice(hidden string, n int, what, log string) bool {
 	return utf8.RuneCountInString(hidden) <= utf8.RuneCountInString(cutNotice(n, what, log))
 }
@@ -278,6 +288,9 @@ func renderUnitsText(w io.Writer, units []Unit, maxFull int, all string, after f
 			}
 		}
 		fmt.Fprintf(w, "  %s\n", head)
+		if l := u.UnfinishedLine(); l != "" {
+			fmt.Fprintf(w, "    %s\n", l)
+		}
 		if named {
 			continue
 		}
@@ -304,8 +317,7 @@ func renderUnitsText(w io.Writer, units []Unit, maxFull int, all string, after f
 	}
 }
 
-// unitFileLine is the file:line a unit's head line shows; empty when its text
-// holds none.
+// unitFileLine is the file:line a unit's head line shows, if its text has one.
 func unitFileLine(u Unit) string {
 	re := goFileLine
 	if u.Kind == KindBuildFailed {
@@ -335,10 +347,9 @@ func renderStep(w io.Writer, indent string, u Unit) {
 const maxSlowest = 5
 
 // renderSlowest prints the slowest tests, one `<seconds>s  <name>` line each,
-// or `x<runs>, max <seconds>s  <name>` for a test that ran more than once.
-// Playwright lists them on every run, go test on a failed or -v one, where it
-// also marks the failed tests (the names in failed). It prints nothing when
-// there are no durations.
+// or `x<runs>, max <seconds>s  <name>` for a repeated test. Playwright lists
+// them on every run, go test on a failed or -v one, and marks the tests named
+// in failed.
 func renderSlowest(tool Tool, w io.Writer, o Outcome, failed []string, goList bool) {
 	_, playwright := tool.(ContextReader)
 	_, goTest := tool.(GoTest)
@@ -431,13 +442,12 @@ func matchContextPath(paths []string, printed string) (string, bool) {
 
 var goFileLine = regexp.MustCompile(`[\w.-]+_test\.go:\d+`)
 
-// goBuildFileLine finds the first file:line of a compiler error, which can be
-// in any .go file, not only a test file.
+// goBuildFileLine finds the first file:line of a compiler error in any .go file.
 var goBuildFileLine = regexp.MustCompile(`[\w.-]+\.go:\d+`)
 
 // repeats reports whether b is another occurrence of a. A unit with a step and
-// a failing line is one by test, line and step: its text can differ per run (ids
-// in an error). Any other unit must be equal.
+// a failing line is one by test, line and step, as its text can differ per run
+// (ids in an error); any other unit must be equal.
 func repeats(a, b Unit) bool {
 	b.Blocker = a.Blocker
 	b.ContextPath = a.ContextPath
@@ -448,8 +458,8 @@ func repeats(a, b Unit) bool {
 }
 
 // collapseUnits merges repeated units, as -count=N and --repeat-each make them,
-// and returns how many times each kept unit occurred. A repeat joins the first
-// occurrence, so units of one location stay adjacent.
+// and returns how often each kept unit occurred. A repeat joins the first
+// occurrence, keeping units of one location adjacent.
 func collapseUnits(units []Unit) ([]Unit, []int) {
 	var out []Unit
 	var counts []int
@@ -468,8 +478,7 @@ func collapseUnits(units []Unit) ([]Unit, []int) {
 // file_test.go:NN: line, or a vitest assertion error or Expected/Received line.
 var assertionLine = regexp.MustCompile(`[\w.-]+_test\.go:\d+:|AssertionError|^\s*(Expected|Received)\b`)
 
-// actWarningStart and actWarningEnd bracket the React act() warning block,
-// which spans blank lines and a code sample.
+// actWarningStart and actWarningEnd bracket the React act() warning block.
 const (
 	actWarningStart = "not wrapped in act("
 	actWarningEnd   = "wrap-tests-with-act"
@@ -481,15 +490,13 @@ var goTestAssertion = regexp.MustCompile(`^\s*[\w.-]+_test\.go:\d+:(\s|$)`)
 
 var goLogPrefix = regexp.MustCompile(`^[\w.-]+\.go:\d+: `)
 
-// isJSONLogLine reports whether l is a structured server-log line, also one a
-// test logged behind its own file:line.
+// isJSONLogLine reports whether l is a server-log JSON line, even behind a file:line.
 func isJSONLogLine(l string) bool {
 	l = goLogPrefix.ReplaceAllString(strings.TrimSpace(l), "")
 	return strings.HasPrefix(l, `{"`) && (strings.Contains(l, `"level"`) || strings.Contains(l, `"msg"`))
 }
 
-// DropNoise removes server-log JSON lines and React act() warning blocks,
-// which bury the failing assertion. The full text stays in the log.
+// DropNoise removes server-log JSON lines and React act() warning blocks.
 func DropNoise(lines []string) []string {
 	var out []string
 	inAct := false
@@ -528,9 +535,8 @@ func focus(lines []string) (_ []string, found bool) {
 	return lines, false
 }
 
-// TrimTail applies the failure-report trimming to the last lines of a log:
-// noise goes, and a tail that holds an assertion line shrinks to it plus
-// maxContextLines. Any other tail keeps all its lines.
+// TrimTail trims the last lines of a log like a failure report: noise goes, and
+// a tail with an assertion line shrinks to it plus maxContextLines.
 func TrimTail(lines []string) []string {
 	lines, found := focus(lines)
 	if found {
@@ -556,8 +562,7 @@ func DiagnosticLines(lines []string) []string {
 }
 
 // FirstErrorLine is the line of a failure's text that says what failed: the
-// assertion line, else the first non-blank line after log noise. Empty when
-// there is none.
+// assertion line, else the first non-blank line after log noise.
 func FirstErrorLine(text string) string {
 	lines, _ := focus(strings.Split(text, "\n"))
 	for _, l := range lines {
@@ -572,9 +577,8 @@ func FirstErrorLine(text string) string {
 const stepTitlePrefix = "in step: "
 
 // limitText drops log noise, then returns the assertion line and at most
-// maxContextLines after it. Text without an assertion line gets its first
-// maxUnitLines. Each line is cut at maxLineChars, with a notice line wherever
-// text was cut.
+// maxContextLines after it, or the first maxUnitLines when there is none. Lines
+// are cut at maxLineChars, with a notice wherever text was cut.
 func limitText(text, log string) []string {
 	if text == "" {
 		return nil
@@ -625,9 +629,8 @@ var (
 	errorLine  = regexp.MustCompile(`(?i)\berror\b|\bfailed\b|\bFAIL\b|✘|×|Expected|Received|Test timeout`)
 )
 
-// rawHead prints the part of unparsed output that matters: from the first
-// error line on, or the last lines when none looks like an error. ANSI codes
-// and build noise are dropped first.
+// rawHead prints unparsed output from the first error line on, or its last
+// lines when none looks like an error, after dropping ANSI codes and noise.
 func rawHead(w io.Writer, out []byte, log string) {
 	var lines []string
 	for l := range strings.SplitSeq(ansiEscape.ReplaceAllString(string(out), ""), "\n") {
@@ -645,8 +648,7 @@ func rawHead(w io.Writer, out []byte, log string) {
 	}
 }
 
-// maxRerunChars caps the rerun command; a run with many failures would
-// otherwise print a name filter of thousands of characters.
+// maxRerunChars caps the rerun command: many failures make a huge name filter.
 const maxRerunChars = 1000
 
 // printRerun prints the copy-ready command that re-runs only the failures.

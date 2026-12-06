@@ -10,9 +10,8 @@ import (
 )
 
 // hangWatcher reads the `go test -json` stream as it is written and reports the
-// first test that has been running longer than limit. It tracks each test's own
-// start, as parallel tests overlap. A paused parallel test waits for others, so
-// its clock restarts at "cont".
+// first test running longer than limit. Each test has its own clock, as
+// parallel tests overlap; a paused one restarts its clock at "cont".
 type hangWatcher struct {
 	limit time.Duration
 

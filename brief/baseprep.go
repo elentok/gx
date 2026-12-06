@@ -12,8 +12,7 @@ import (
 	"github.com/elentok/gx/brief/childproc"
 )
 
-// BaseRunner is a Tool that can run on a base checkout; implementing it is all
-// it takes to support --base.
+// BaseRunner is a Tool that supports --base.
 type BaseRunner interface {
 	Tool
 	prepareBase(o Options) error
@@ -30,9 +29,8 @@ type BaseRunner interface {
 // interrupts it.
 func PrepareBase(tool BaseRunner, o Options) error { return tool.prepareBase(o) }
 
-// installDeps runs the frozen install of the nearest lockfile at or above dir. A
-// fresh checkout has no node_modules, and a link to the caller's would break
-// pnpm.
+// installDeps runs the frozen install of the nearest lockfile at or above dir:
+// a fresh checkout has no node_modules, and a link to the caller's breaks pnpm.
 func installDeps(dir string, o Options) error {
 	root, err := GitRoot(dir)
 	if err != nil {
@@ -103,9 +101,8 @@ func testFileArgs(args []string, markers ...string) []string {
 	return files
 }
 
-// nodeArgNames returns the test files args name and the titles the filter flags
-// spell out. Files are shortened to their names, which a follow-up that spells
-// out the path contains too.
+// nodeArgNames returns the test files args name, shortened to their names, and
+// the titles the filter flags spell out.
 func nodeArgNames(args, markers []string, filterFlags ...string) []string {
 	var names []string
 	for _, file := range testFileArgs(args, markers...) {

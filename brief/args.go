@@ -28,10 +28,9 @@ func splitArgs(args []string) (rest, tail []string) {
 	return args, nil
 }
 
-// stripFlag removes every occurrence of the named flags (given without
-// dashes, written with one or two) in "-name" or "-name=value" form. With
-// takesValue, a bare "-name" also removes the argument after it. It reports
-// whether it removed anything.
+// stripFlag removes every "-name" or "-name=value" of the named flags (given
+// without dashes; one or two are accepted). With takesValue, a bare "-name" also
+// removes the next argument. It reports whether it removed anything.
 func stripFlag(args []string, takesValue bool, names ...string) ([]string, bool) {
 	var out []string
 	found := false

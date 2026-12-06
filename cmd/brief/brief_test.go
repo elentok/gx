@@ -713,10 +713,25 @@ func TestBrief_GoTestPanicBeforeAnyTest(t *testing.T) {
 		t.Fatalf("exit = %d, out:\n%s", code, out)
 	}
 	if !strings.Contains(out, "panic: boom") || !strings.Contains(out, "package failed") ||
-		strings.Contains(out, `{"Time"`) || strings.Contains(out, "re-run") {
+		strings.Contains(out, `{"Time"`) || !strings.Contains(out, "re-run only the failing tests: gx brief go-test example.com/tiny\n") {
 		t.Errorf("unexpected report:\n%s", out)
 	}
 	if _, err := os.Stat(lastLine(out)); err != nil {
 		t.Errorf("last line is not the log: %v", err)
+	}
+}
+
+func TestBrief_GoTestExitInsideATestNamesItAsUnfinished(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	testutil.WriteFile(t, dir, "go.mod", "module example.com/tiny\n\ngo 1.21\n")
+	testutil.WriteFile(t, dir, "p_test.go", "package p\n\nimport (\n\t\"os\"\n\t\"testing\"\n)\n\nfunc TestOk(t *testing.T) {}\nfunc TestQuits(t *testing.T) { os.Exit(1) }\n")
+
+	out, code := runBriefCmd(t, dir, "go-test", "./...")
+	if code != 1 {
+		t.Fatalf("exit = %d, out:\n%s", code, out)
+	}
+	if !strings.Contains(out, "started and never finished: TestQuits\n") || !strings.Contains(out, "-run '^(TestQuits)$'") {
+		t.Errorf("unexpected report:\n%s", out)
 	}
 }

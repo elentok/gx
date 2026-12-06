@@ -34,8 +34,7 @@ func withDefaults(env, defaults []string) []string {
 	return out
 }
 
-// LookPath resolves file against the PATH entry of env, as exec.LookPath does
-// against the process's PATH.
+// LookPath is exec.LookPath against the PATH entry of env.
 func LookPath(env []string, file string) (string, error) {
 	pathEnv := ""
 	for _, kv := range env {

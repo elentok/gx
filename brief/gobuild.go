@@ -53,11 +53,10 @@ func planGo(env []string, sub string, args []string) (Invocation, error) {
 
 var goDiagnostic = regexp.MustCompile(`^([^\s:]+\.go):(\d+:\d+: .*)$`)
 
-// parseGoDiagnostics treats a clean exit as a pass; go build and go vet print
-// nothing then. Otherwise it groups `file.go:line:col: message` lines by file,
-// in order of first appearance. Indented lines continue the diagnostic above
-// them. A failure with no such line (a missing module) yields no units, so the
-// report falls back to the raw head of the output.
+// parseGoDiagnostics treats a clean exit as a pass. Otherwise it groups
+// `file.go:line:col: message` lines by file, in order of first appearance;
+// indented lines continue the diagnostic above. A failure with no such line (a
+// missing module) yields no units, so the report shows the raw head instead.
 func parseGoDiagnostics(out []byte, exit int, passSummary string) Outcome {
 	if exit == 0 {
 		return Outcome{Units: 1, Summary: passSummary}

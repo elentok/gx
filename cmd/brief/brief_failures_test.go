@@ -189,6 +189,27 @@ func TestBrief_FailuresReadsAChangedModeCheckLogWithoutHeadings(t *testing.T) {
 	}
 }
 
+func TestBrief_FailuresNamesAPackageFailureWithASpaceAndRerunsIt(t *testing.T) {
+	t.Parallel()
+	log, err := filepath.Abs("../../brief/testdata/check-package-failed.log")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{
+		"example.com/archive package failed": "gx brief go-test example.com/archive -run '^(TestSlow|TestSlow2)$'\n",
+		"example.com/boot package failed":    "gx brief go-test example.com/boot\n",
+	} {
+		out, code := runBriefCmd(t, t.TempDir(), "failures", log, name)
+		if code != 1 || !strings.Contains(out, want) || strings.Contains(out, "'package failed'") {
+			t.Errorf("%s: exit = %d, want %q in:\n%s", name, code, want, out)
+		}
+	}
+	out, _ := runBriefCmd(t, t.TempDir(), "failures", log)
+	if want := "    started and never finished: TestSlow, TestSlow2/sub\n"; !strings.Contains(out, want) {
+		t.Errorf("output lacks %q:\n%s", want, out)
+	}
+}
+
 // indexOf writes a brief index whose entries point at fixture logs and
 // returns the directory to run in.
 func indexOf(t *testing.T, entries ...brief.IndexEntry) string {

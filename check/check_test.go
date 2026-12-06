@@ -499,6 +499,25 @@ func runFakeVitest(t *testing.T, report string) Result {
 	return res
 }
 
+func TestRunDefaultGoStepNamesTheTestsAPackageNeverFinished(t *testing.T) {
+	repo := testutil.TempRepo(t)
+	testutil.WriteFile(t, repo, "go.mod", "module example.com/tiny\n\ngo 1.21\n")
+	testutil.CommitAll(t, repo, "module")
+	testutil.WriteFile(t, repo, "p_test.go", "package p\n\nimport (\n\t\"os\"\n\t\"testing\"\n)\n\nfunc TestQuits(t *testing.T) { os.Exit(1) }\n")
+
+	res, err := Run(Options{Dir: repo, DataDir: t.TempDir(), Kinds: []string{"test"}, Env: os.Environ()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	k := res.Kinds[0]
+	if want := []string{"example.com/tiny package failed"}; !slices.Equal(k.Failures, want) {
+		t.Fatalf("failures = %q, want %q (kind %+v)", k.Failures, want, k)
+	}
+	if want := "started and never finished: TestQuits"; k.Unfinished["example.com/tiny package failed"] != want {
+		t.Errorf("unfinished = %q, want %q", k.Unfinished, want)
+	}
+}
+
 func TestRunCutsAHugeVitestCause(t *testing.T) {
 	res := runFakeVitest(t, `{"numTotalTestSuites":1,"numTotalTests":1,"testResults":[{"name":"a.test.ts","status":"failed","assertionResults":[{"fullName":"adds","status":"failed","failureMessages":["Error: `+strings.Repeat("g", 2500)+`"]}]}]}`)
 	k := res.Kinds[0]

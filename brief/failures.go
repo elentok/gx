@@ -8,14 +8,12 @@ import (
 	"strings"
 )
 
-// Failures prints every failure of one brief log with its first lines, which
-// is what an agent otherwise rebuilds with rg over the JSON. logPath empty
-// means the log of the latest failed run in the index. The tool that wrote a
-// log comes from the index; a log it does not list is read as go-test output.
-// The text is never trimmed. A non-empty test prints only that failure, with
-// the command that re-runs it.
-// It exits 1 when the log holds failures, 0 when it holds none.
-// byFile prints one "count file" line per file instead, largest count first.
+// Failures prints every failure of one brief log, untrimmed. An empty logPath
+// means the latest failed run in the index. The index names the tool that wrote
+// a log; an unlisted log is read as go-test output. A non-empty test prints
+// only that failure, with the command that re-runs it. byFile prints one
+// "count file" line per file instead, largest count first. It exits 1 when the
+// log holds failures, 0 when none.
 func Failures(dataDir, logPath, test string, byFile bool, w io.Writer) int {
 	entries, err := ReadIndex(dataDir)
 	if err != nil {

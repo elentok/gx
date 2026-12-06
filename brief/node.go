@@ -31,8 +31,7 @@ var Lockfiles = []Lockfile{
 }
 
 // findNodeBin walks from dir up to the git root and returns the first
-// node_modules/.bin/<tool>. It never falls back to PATH, npx or a package
-// manager runner.
+// node_modules/.bin/<tool>, never one from PATH, npx or a runner.
 func findNodeBin(dir, tool string) (string, error) {
 	root, err := GitRoot(dir)
 	if err != nil {
@@ -50,9 +49,9 @@ func findNodeBin(dir, tool string) (string, error) {
 	return "", fmt.Errorf("%s not found in node_modules/.bin; %s", tool, installAdvice(dir, root))
 }
 
-// findNodeBinOrSuggest is findNodeBin whose failure points below dir: at the
-// packages that hold the tool, or, when no lockfile is at or above dir, at the
-// packages still to be installed.
+// findNodeBinOrSuggest is findNodeBin whose failure points at the packages
+// below dir that hold the tool, or, with no lockfile at or above dir, at those
+// still to be installed.
 func findNodeBinOrSuggest(dir, tool string, args []string) (string, error) {
 	bin, err := findNodeBin(dir, tool)
 	if err == nil {
@@ -234,9 +233,9 @@ func (Vitest) Plan(_ []string, dir string, args []string) (Invocation, error) {
 	return Invocation{Bin: bin, Argv: append(argv, rest...), Note: note}, nil
 }
 
-// Parse reads the test count and the failing tests from the JSON report. The
-// report may follow other output; a report that does not decode (a crashed
-// reporter) yields an empty Outcome.
+// Parse reads the test count and the failing tests from the JSON report, which
+// may follow other output. A report that does not decode yields an empty
+// Outcome.
 func (Vitest) Parse(out []byte, exit int) Outcome {
 	i := bytes.Index(out, []byte(`{"numTotalTestSuites"`))
 	if i < 0 {
@@ -447,9 +446,8 @@ type fileErrors struct {
 	lines  []string
 }
 
-// Parse treats a clean exit as a pass; tsc prints nothing then. Otherwise it
-// groups the diagnostics by file, in order of first appearance. Indented lines
-// continue the diagnostic above them; any other line is not part of a file.
+// Parse treats a clean exit as a pass. Otherwise it groups the diagnostics by
+// file, in order of first appearance; indented lines continue the one above.
 func (Tsc) Parse(out []byte, exit int) Outcome {
 	if exit == 0 {
 		return Outcome{Units: 1, Summary: "no type errors"}
@@ -498,9 +496,8 @@ func (Tsc) NarrowArgs([]string, string) []string { return nil }
 
 func (Tsc) SplitTestName(name string) (string, string) { return noSplit(name) }
 
-// Biome wraps `biome lint`. Biome exits 0 for a warning or an info, so Parse
-// decides the verdict from the JSON report and Run turns a failure into a
-// failing exit.
+// Biome wraps `biome lint`. It exits 0 for a warning or an info, so the parsed
+// JSON report decides the verdict.
 type Biome struct{}
 
 func (Biome) Name() string { return "biome" }
@@ -514,9 +511,8 @@ func (Biome) Plan(_ []string, dir string, args []string) (Invocation, error) {
 	return Invocation{Bin: bin, Argv: argv}, nil
 }
 
-// Parse finds the JSON line (a stderr notice may come before or after it) and
-// groups the diagnostics by file. Any diagnostic, any hidden diagnostic or a
-// missing report is a failure.
+// Parse finds the JSON line (a stderr notice may surround it) and groups the
+// diagnostics by file. Any diagnostic, hidden one or missing report fails.
 func (Biome) Parse(out []byte, _ int) Outcome {
 	var rep struct {
 		Summary     struct{ DiagnosticsNotPrinted int }

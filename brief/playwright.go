@@ -44,9 +44,8 @@ var listTests = func(env []string, dir, bin string, argv []string, report string
 	return runQuiet(cmd, "playwright test --list", nil)
 }
 
-// buildMissingDist builds the web UI when dir has no dist/index.html. The gx
-// binary embeds webui/dist, and the global setup rebuilds a stale dist, so
-// building here only covers a missing one.
+// buildMissingDist builds the web UI when dir has no dist/index.html. The
+// global setup already rebuilds a stale dist.
 func buildMissingDist(env []string, dir string, stop <-chan struct{}) error {
 	if _, err := os.Stat(filepath.Join(dir, "dist", "index.html")); err == nil {
 		return nil
@@ -139,10 +138,9 @@ func (Playwright) Plan(env []string, dir string, args []string) (Invocation, err
 	}, nil
 }
 
-// ReadReport returns, for each test in the JSON report at path and keyed like
-// Outcome.Tests, the milliseconds of its longest single result and the number
-// of its results (repeats and retries). A missing or unreadable report yields
-// nils.
+// ReadReport returns, per test of the JSON report at path (keyed like
+// Outcome.Tests), the milliseconds of its longest result and its number of
+// results (repeats and retries). An unreadable report yields nils.
 func (Playwright) ReadReport(path string) (durations map[string]int64, runs map[string]int) {
 	for _, sp := range readSpecs(path) {
 		if durations == nil {
@@ -154,10 +152,10 @@ func (Playwright) ReadReport(path string) (durations map[string]int64, runs map[
 	return durations, runs
 }
 
-// ReadContexts returns the text of each failing test's error-context.md,
-// keyed like Outcome.Tests, found through the attachments the JSON report
-// lists for the test's results, keyed by file path, and by test name when the
-// test has exactly one (a name cannot tell a repeated test's runs apart).
+// ReadContexts returns the text of each failing test's error-context.md, found
+// through the report's attachments. It is keyed by file path, and by test name
+// (as in Outcome.Tests) when the test has exactly one: a name cannot tell a
+// repeated test's runs apart.
 func (Playwright) ReadContexts(path string) map[string]string {
 	var out map[string]string
 	count := map[string]int{}
@@ -209,8 +207,7 @@ func (Playwright) ReadRefs(path string) map[string]FailureRef {
 }
 
 // contextKey names a test for snapshot lookup by file base name: the line
-// reporter prints the file relative to the config dir ("e2e/a.e2e.ts"), the
-// JSON report relative to the test dir ("a.e2e.ts").
+// reporter prints "e2e/a.e2e.ts", the JSON report "a.e2e.ts".
 func contextKey(file, name string) string { return filepath.Base(file) + "." + name }
 
 type reportSpec struct {
@@ -284,10 +281,10 @@ func readSpecs(path string) []reportSpec {
 var locatorQuoted = regexp.MustCompile(`'([^']{2,})'|"([^"]{2,})"`)
 
 // snapshotExcerpt returns the lines of an error-context.md worth printing:
-// first those that contain a string quoted in the failure's Locator line, then
-// the cause lines (see snapshotCause), up to maxUnitLines. When no line of the
-// page snapshot matches the locator (a regex locator has no quoted string), it
-// returns the start of the page (see pageHead) and its cause lines instead.
+// those that contain a string quoted in the failure's Locator line, then the
+// cause lines (see snapshotCause), up to maxUnitLines. When none matches the
+// locator (a regex locator has no quoted string), it returns the start of the
+// page (see pageHead) and the cause lines.
 func snapshotExcerpt(failure, context string) []string {
 	if context == "" {
 		return nil
@@ -367,10 +364,9 @@ func indentOf(l string) int { return len(l) - len(strings.TrimLeft(l, " ")) }
 // stopped: ...". Lowercase, as it is matched against lowered lines.
 var snapshotCause = regexp.MustCompile(`\b(alert|stopped|failed|error|cannot|unable)\b`)
 
-// splitFlowNumbers separates the bare flow numbers of args from the rest.
-// A number after a value flag is that flag's value (`--workers 2`) and stays;
-// a number after a boolean flag (`--headed 69`) is a flow. Mixing bare numbers
-// with a caller's -g/--grep is an error rather than a second -g.
+// splitFlowNumbers separates the bare flow numbers of args from the rest. A
+// number after a value flag is its value (`--workers 2`); after a boolean flag
+// (`--headed 69`) it is a flow. Mixing them with -g/--grep is an error.
 func splitFlowNumbers(args []string) (others, nums []string, err error) {
 	for i, a := range args {
 		if isDigits(a) && (i == 0 || !takesValue(args[i-1])) {
@@ -387,9 +383,8 @@ func splitFlowNumbers(args []string) (others, nums []string, err error) {
 
 // flowNumbersToGrep replaces bare flow numbers (`disk.e2e.ts 69 70`) with one
 // -g pattern of the full names of the tests they name. list returns the tests
-// the other args select. A number names a test when its title, or a describe
-// title around it, starts with "N. ". No -g regex can tell that from a space
-// inside a title, hence the listing.
+// the other args select. A number names a test whose title, or describe title,
+// starts with "N. "; no -g regex can tell that from a space in a title.
 func flowNumbersToGrep(args []string, list func([]string) ([]reportSpec, error)) ([]string, error) {
 	others, nums, err := splitFlowNumbers(args)
 	if err != nil {
@@ -436,15 +431,13 @@ func reportPath(kind string) string {
 
 // titleAnchor precedes a test title in the string -g is matched against: the
 // project, file and titles joined by spaces, or by " › " in some versions, and
-// never with ":line:col". A "^" anchor on the title never matches, and a plain
-// "› " misses the space form. A title that merely contains "; 158. x" is not
-// preceded by either.
+// never with ":line:col". A "^" anchor never matches, and a plain "› " misses
+// the space form.
 const titleAnchor = `(?:\.tsx?|›) `
 
 // playwrightBoolFlags are the `playwright test` flags that take no value, so a
-// number after one is not its value. `--debug` counts: its optional mode is a
-// word, never a number. Pinned against `playwright test --help`; update it
-// when the Playwright version adds a flag.
+// number after one is not its value. `--debug` counts: its mode is a word.
+// Pinned against `playwright test --help`; update it with new flags.
 var playwrightBoolFlags = []string{
 	"--debug", "--fail-on-flaky-tests", "--forbid-only", "--fully-parallel", "--headed",
 	"--ignore-snapshots", "--last-failed", "--list", "--no-deps", "--pass-with-no-tests",
@@ -495,9 +488,9 @@ type listedTest struct {
 }
 
 // nameAsListed gives each failure block's unit the name the list uses: inside
-// test.step the block heading also ends in the step title, which moves to the
-// top of the text. at holds each unit's heading position. A listed failure with
-// no block is added.
+// test.step the heading also ends in the step title, which moves to the top of
+// the text. at holds each heading position. A listed failure with no block is
+// added.
 func nameAsListed(units []Unit, at []string, listed []listedTest) []Unit {
 	for i := range units {
 		u := &units[i]
@@ -688,9 +681,8 @@ func (Playwright) RerunArgs(args []string, failures []Unit) []string {
 }
 
 // titlePattern matches exactly the named tests, as the line reporter names
-// them. It ends at the title with `$` but has no `^`: see titleAnchor for what
-// -g is matched against. A describe title is followed by " › " in a name
-// and by a space in some versions' match string.
+// them. It ends at the title with `$` but has no `^` (see titleAnchor). A
+// describe title is followed by " › " in a name, or a space in some versions.
 func titlePattern(names ...string) string {
 	quoted := make([]string, len(names))
 	for i, n := range names {

@@ -59,6 +59,9 @@ func (r Result) Render() string {
 		}
 		for _, name := range k.Failures {
 			fmt.Fprintf(&b, "  %s\n", name)
+			if l := k.Unfinished[name]; l != "" {
+				fmt.Fprintf(&b, "    %s\n", l)
+			}
 		}
 		tail := brief.TrimTail(k.Tail)
 		if k.Kind == "typecheck" {

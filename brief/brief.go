@@ -1,7 +1,6 @@
-// Package brief runs a developer tool (go test, ...) and prints a short
-// report instead of its full output. A Tool builds the command line and
-// parses the output; this core owns the log, the index, exit codes and the
-// final line.
+// Package brief runs a developer tool (go test, ...) and prints a short report
+// instead of its full output. A Tool builds the command line and parses the
+// output; this core owns the log, the index, exit codes and the final line.
 package brief
 
 import (
@@ -100,8 +99,7 @@ type ExitReader interface {
 	ExitFromOutcome(exit int, o Outcome) int
 }
 
-// FreshRunner is a Tool that can be told to skip its own result cache, so each
-// run of `--repeat` really executes.
+// FreshRunner is a Tool that can skip its result cache, so `--repeat` executes.
 type FreshRunner interface {
 	FreshArgs(args []string) []string
 }
@@ -110,8 +108,8 @@ type ReportReader interface {
 	ReadReport(path string) (durations map[string]int64, runs map[string]int)
 }
 
-// ContextReader is a Tool that also reads a page snapshot for each failing
-// test from Invocation.ReportFile.
+// ContextReader is a Tool that reads failing tests' page snapshots from
+// Invocation.ReportFile.
 type ContextReader interface {
 	ReadContexts(path string) map[string]string
 	// ReadRefs maps a failing test to where to look: its source line and the
@@ -261,11 +259,10 @@ type indexEntry struct {
 
 const unhandledTestName = "vitest unhandled errors"
 
-// StableName is the index name of a test: the same on every run and in every
-// worktree. A vitest name loses the run directory from its file path, a
-// playwright name loses the `e2e/` prefix, and any name loses the trailing
-// ` ───` rule the line reporter prints. Every index field that names a test
-// goes through it.
+// StableName is the index name of a test, the same on every run and in every
+// worktree: a vitest name loses the run directory, a playwright name the `e2e/`
+// prefix, any name the trailing ` ───` rule of the line reporter. Every index
+// field that names a test goes through it.
 func StableName(tool, dir, name string) string {
 	name = strings.TrimRight(name, " ")
 	name = strings.TrimRight(name, "─")
@@ -307,8 +304,8 @@ func (e *indexEntry) nameTests(tool, dir string) {
 	}
 }
 
-// ReadIndex returns the lines of the index under dataDir, oldest first. A
-// missing index is empty; a line that does not decode is skipped.
+// ReadIndex returns the index lines under dataDir, oldest first, skipping any
+// that do not decode.
 func ReadIndex(dataDir string) ([]IndexEntry, error) {
 	data, err := os.ReadFile(filepath.Join(dataDir, "brief", indexName))
 	if errors.Is(err, os.ErrNotExist) {
@@ -498,8 +495,8 @@ func noTestsRan(tool Tool, o Options, outcome Outcome) string {
 	return "no tests ran" + skipNote(outcome)
 }
 
-// hangLimit is the hang limit of a run; zero means nothing is watched. Only
-// go test is watched: it is the one tool whose stream shows each test start.
+// hangLimit is the hang limit of a run; zero means none. Only go test is
+// watched: its stream shows each test start.
 func hangLimit(tool Tool, env []string) time.Duration {
 	v, ok := envValue(env, EnvCheckHang)
 	if _, isGo := tool.(GoTest); !ok || !isGo {
@@ -516,8 +513,8 @@ func isGoTool(tool Tool) bool { return strings.HasPrefix(tool.Name(), "go-") }
 
 const NotOnBaseMessage = "brief: the test does not exist on the base"
 
-// resolvedDir is dir with its symlinks resolved, as tools print paths. A dir
-// that cannot be resolved, such as a removed one, stays as it is.
+// resolvedDir is dir with its symlinks resolved, as tools print paths; a dir
+// that cannot be resolved stays as it is.
 func resolvedDir(dir string) string {
 	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
 		return resolved
@@ -525,8 +522,8 @@ func resolvedDir(dir string) string {
 	return dir
 }
 
-// relativeTo makes the file locations under dir relative to it, for a re-run
-// line that outlives the checkout in dir.
+// relativeTo makes file locations under dir relative, for a re-run line that
+// outlives the checkout.
 func relativeTo(dir string, units []Unit) []Unit {
 	dir = resolvedDir(dir)
 	out := slices.Clone(units)
@@ -545,8 +542,8 @@ var lostCacheRe = regexp.MustCompile(`could not import [^\n]*\(open [^\n]*go-bui
 func lostCache(out []byte) bool { return lostCacheRe.Match(out) }
 
 // registerGoBuild holds the cache gate shared for a Go tool's run. Other tools
-// and an empty stateDir take no lock. The gate never fails a build: a state dir
-// that cannot be made leaves the run unregistered.
+// and an empty stateDir take no lock. It never fails a build: an unmakeable
+// state dir leaves the run unregistered.
 func registerGoBuild(tool Tool, stateDir string) (release func()) {
 	if stateDir == "" || !isGoTool(tool) {
 		return func() {}
@@ -559,11 +556,9 @@ func registerGoBuild(tool Tool, stateDir string) (release func()) {
 }
 
 // execute runs the command and returns its combined output and exit code. The
-// output is also written to logFile as it arrives, so a killed run keeps its
-// partial log.
-//
-// A positive hang makes it watch the `go test -json` stream and interrupt the
-// run when a test runs longer; the hung test is then appended as a failed one.
+// output also goes to logFile as it arrives, so a killed run keeps its partial
+// log. A positive hang watches the `go test -json` stream and interrupts the
+// run when a test runs longer, appending the hung test as a failed one.
 // Closing interrupt (may be nil) interrupts the run too.
 func execute(exe string, argv []string, dir string, env []string, logFile io.Writer, hang time.Duration, interrupt <-chan struct{}) (out []byte, exit int, err error) {
 	var buf bytes.Buffer
@@ -605,8 +600,7 @@ func execute(exe string, argv []string, dir string, env []string, logFile io.Wri
 	return buf.Bytes(), exit, nil
 }
 
-// eitherClosed returns a channel closed once a or b is (a nil one never is).
-// Closing done ends the wait.
+// eitherClosed returns a channel closed once a or b is; closing done ends the wait.
 func eitherClosed(a, b, done <-chan struct{}) <-chan struct{} {
 	if b == nil {
 		return a
@@ -740,8 +734,8 @@ func CantRun(w io.Writer, msg string) int {
 
 func cantRunLine(msg string) string { return "brief: " + msg }
 
-// createLog never reuses a name: two runs of one tool can start in the same
-// nanosecond (parallel `make test` units), so a taken name gets a counter.
+// createLog never reuses a name: parallel runs can start in the same
+// nanosecond, so a taken name gets a counter.
 func createLog(dir, stem string) (*os.File, string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, "", err
@@ -757,8 +751,7 @@ func createLog(dir, stem string) (*os.File, string, error) {
 	}
 }
 
-// appendIndex writes the whole line in one O_APPEND write so concurrent runs
-// never interleave.
+// appendIndex writes the line in one O_APPEND write: concurrent runs never interleave.
 func appendIndex(path string, e indexEntry) error {
 	line, err := json.Marshal(e)
 	if err != nil {

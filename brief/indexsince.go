@@ -17,8 +17,7 @@ const indexTailBytes = 64 << 10
 // without its old lines, which moves all later ones.
 type IndexMark []byte
 
-// MarkIndex marks the current end of the index under dataDir. The mark is empty
-// when the index has no line or cannot be read.
+// MarkIndex marks the end of the index under dataDir; empty when it has no line.
 func MarkIndex(dataDir string) IndexMark {
 	var mark IndexMark
 	_ = scanIndexTail(dataDir, func(buf []byte, whole bool) bool {

@@ -15,14 +15,12 @@ import (
 	"strings"
 )
 
-// defaultTimeout replaces go's 10m when the caller gives no -timeout. The
-// GOMAXPROCS cap below bounds the parallel tests, and ./server alone outlasts
-// 10m under it on a busy machine.
+// defaultTimeout replaces go's 10m: ./server alone outlasts that under the
+// GOMAXPROCS cap on a busy machine.
 const defaultTimeout = "-timeout=30m"
 
-// serverPkg tests spend most of their time waiting (debounces, polls, git), not
-// on the CPU, so the GOMAXPROCS cap alone leaves its slots idle. Its -parallel
-// is serverParallelFactor times the cap; CPU use stays capped.
+// serverPkg tests mostly wait (debounces, polls, git), so the GOMAXPROCS cap
+// alone leaves slots idle. Its -parallel is serverParallelFactor times the cap.
 const (
 	serverPkg            = "./server"
 	serverParallelFactor = 2
@@ -40,11 +38,10 @@ type GoTest struct{}
 
 func (GoTest) Name() string { return "go-test" }
 
-// Plan always adds -json, once, and drops the caller's -v, which only changes
-// the report: next to -json it replaces -test.v=test2json, and then no event
-// says which lines are a test's error. Flags after -args belong to the test
-// binary and pass through untouched. It caps GOMAXPROCS (see goTestProcs)
-// unless env already sets it.
+// Plan adds -json once and drops the caller's -v: next to -json it replaces
+// -test.v=test2json, and then no event says which lines are a test's error.
+// Flags after -args pass through. It caps GOMAXPROCS (see goTestProcs) unless
+// env sets it.
 func (GoTest) Plan(env []string, dir string, args []string) (Invocation, error) {
 	exe, err := LookPath(env, "go")
 	if err != nil {
@@ -71,12 +68,10 @@ func (GoTest) Plan(env []string, dir string, args []string) (Invocation, error) 
 	return Invocation{Bin: exe, Argv: append(argv, tail...), Env: []string{"GOMAXPROCS=" + strconv.Itoa(procs)}}, nil
 }
 
-// goTestProcs is the GOMAXPROCS cap of one go test run, so that several runs
-// side by side (scripts/test.sh, parallel agents) do not saturate the machine.
-// It caps the packages in flight, the parallel tests, the compiler and the
-// test binaries together. The CPU budget is half the cores (all of them on 4
-// cores or fewer) unless GX_TEST_CPUS in env sets it, and one run gets two
-// fifths of it, as the server and go steps of scripts/test.sh do.
+// goTestProcs is the GOMAXPROCS cap of one go test run, so that runs side by
+// side (scripts/test.sh, parallel agents) do not saturate the machine. The CPU
+// budget is half the cores (all on 4 or fewer) unless GX_TEST_CPUS in env sets
+// it; one run gets two fifths of it, as scripts/test.sh does.
 func goTestProcs(cores int, env []string) int {
 	budget := cores
 	if cores > 4 {
@@ -106,6 +101,7 @@ type goPkg struct {
 	output      []string // package-level output
 	failedBuild string
 	failed      bool
+	open        []string // tests whose latest run or cont has no later result or pause
 	tests       []string // failed tests, in failure order
 	testOutput  map[string][]string
 	// testErrors and testLogs split testOutput by whether a line is part of a
@@ -122,6 +118,23 @@ type goPkg struct {
 }
 
 type goTestText struct{ output, errors, logs []string }
+
+// setOpen records that test runs (on) or stopped, finished or paused (off).
+func (p *goPkg) setOpen(test string, on bool) {
+	if test == "" {
+		return
+	}
+	p.open = slices.DeleteFunc(p.open, func(t string) bool { return t == test })
+	if on {
+		p.open = append(p.open, test)
+	}
+}
+
+// unfinished names the tests that started and never finished, a parent only
+// when none of its subtests is listed.
+func (p *goPkg) unfinished() string {
+	return strings.Join(slices.DeleteFunc(slices.Clone(p.open), func(t string) bool { return hasFailingSubtest(p.open, t) }), ", ")
+}
 
 func (p *goPkg) text(test string) goTestText {
 	return goTestText{p.testOutput[test], p.testErrors[test], p.testLogs[test]}
@@ -168,6 +181,7 @@ func (GoTest) Parse(out []byte, _ int) Outcome {
 			// timeout shows; a failure keeps its first failing run's text. Saving
 			// here and not at the fail event keeps lines that follow that event.
 			p := pkg(ev.Package)
+			p.setOpen(ev.Test, true)
 			if _, saved := p.firstFailed[ev.Test]; !saved && slices.Contains(p.tests, ev.Test) {
 				p.firstFailed[ev.Test] = p.text(ev.Test)
 			}
@@ -194,10 +208,14 @@ func (GoTest) Parse(out []byte, _ int) Outcome {
 			// A skip with no test is a package without test files.
 			if ev.Test != "" {
 				skipped++
+				pkg(ev.Package).setOpen(ev.Test, false)
 				addLogs(pkg(ev.Package), ev.Test)
 			}
+		case "pause", "cont":
+			pkg(ev.Package).setOpen(ev.Test, ev.Action == "cont")
 		case "pass", "fail":
 			p := pkg(ev.Package)
+			p.setOpen(ev.Test, false)
 			if ev.Test == "" {
 				finished[ev.Package] = true
 				if ev.Action == "fail" {
@@ -267,7 +285,7 @@ func (GoTest) Parse(out []byte, _ int) Outcome {
 			failures = append(failures, Unit{Location: p.name, Name: p.name, Text: joinCollapsed(buildText[p.failedBuild]), Kind: KindBuildFailed})
 		case p.failed && leaves == 0:
 			// The package failed without a failing test, such as a panic in TestMain.
-			failures = append(failures, Unit{Location: p.name, Name: p.name, Text: joinCollapsed(p.output), Kind: KindPackageFailed})
+			failures = append(failures, Unit{Location: p.name, Name: p.name, Text: joinCollapsed(p.output), Kind: KindPackageFailed, Unfinished: p.unfinished()})
 		}
 		if p.failed && p.timeout != nil {
 			timedOut = append(timedOut, p.name+" timed out after "+strings.TrimPrefix(p.timeout[0], goTimeoutPanic+" after "))
@@ -302,8 +320,6 @@ func goFailure(pkg, test string, text goTestText) Unit {
 	return u
 }
 
-// isSilent reports whether nothing is left of a test's output after server-log
-// noise and blank lines.
 func isSilent(output []string) bool {
 	return !slices.ContainsFunc(DropNoise(output), func(l string) bool { return strings.TrimSpace(l) != "" })
 }
@@ -316,8 +332,7 @@ func parentTest(t string) string {
 	return ""
 }
 
-// joinCollapsed joins lines, writing consecutive repeats once with their count.
-// Blank lines stay as they are.
+// joinCollapsed joins lines, writing consecutive repeats once with a count.
 func joinCollapsed(lines []string) string {
 	var out []string
 	for i := 0; i < len(lines); {
@@ -346,8 +361,7 @@ var (
 // maxStuckOutputLines keeps room in a timeout unit for the project frames.
 const maxStuckOutputLines = 5
 
-// lastOwnOutput is the end of what a stuck test printed before the panic, which
-// holds its last wait or session failure.
+// lastOwnOutput is the end of what a stuck test printed before the panic.
 func lastOwnOutput(lines []string) []string {
 	if i := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, goTimeoutPanic) }); i >= 0 {
 		lines = lines[:i]
@@ -356,10 +370,9 @@ func lastOwnOutput(lines []string) []string {
 	return lines[max(0, len(lines)-maxStuckOutputLines):]
 }
 
-// goTimeoutUnits turns the output of a timed-out package into one failure per
-// stuck test. Each shows the timeout line, the test's last output and the
-// project frames of the goroutines that run that test; the runtime and the
-// standard library frames are dropped. Nil when the package did not time out.
+// goTimeoutUnits turns a timed-out package's output into one failure per stuck
+// test: the timeout line, its last output and the project frames of its
+// goroutines. Nil when the package did not time out.
 func goTimeoutUnits(pkg string, lines []string, testOutput map[string][]string) []Unit {
 	if len(lines) == 0 {
 		return nil
@@ -405,9 +418,8 @@ func goTimeoutUnits(pkg string, lines []string, testOutput map[string][]string) 
 	return units
 }
 
-// projectFrames returns "file.go:12 pkg.Func" for each frame of a goroutine
-// whose function is outside the standard library and the module cache. A
-// standard library function path has no dot in its first element.
+// projectFrames returns "file.go:12 pkg.Func" for each goroutine frame outside
+// the standard library (no dot in its first path element) and the module cache.
 func projectFrames(block []string) []string {
 	var out []string
 	for i := 0; i+1 < len(block); i++ {
@@ -428,8 +440,6 @@ func projectFrames(block []string) []string {
 	return out
 }
 
-// isGoTestNoise reports the framing lines go test -v prints around a test's
-// own output.
 func isGoTestNoise(l string) bool {
 	l = strings.TrimSpace(l)
 	return strings.HasPrefix(l, "=== ") || strings.HasPrefix(l, "--- ")
@@ -442,33 +452,47 @@ func hasFailingSubtest(failed []string, name string) bool {
 // RerunArgs keeps the caller's flags, replaces its packages with the ones that
 // hold failures, drops any -run and adds an anchored one covering the
 // top-level tests of all failures.
+//
+// A package that failed with no test to name runs whole: the line then has no
+// generated -run, keeps the caller's own, and lists every failing package.
 func (GoTest) RerunArgs(args []string, failures []Unit) []string {
 	var names, pkgs []string
-	for _, u := range failures {
-		if u.Kind != KindTest {
-			continue
-		}
-		top, _, _ := strings.Cut(u.Name, "/")
+	whole := false
+	addTop := func(test string) {
+		top, _, _ := strings.Cut(test, "/")
 		if !slices.Contains(names, top) {
-			names = append(names, top)
+			names = append(names, regexp.QuoteMeta(top))
+		}
+	}
+	for _, u := range failures {
+		switch {
+		case u.Kind == KindTest:
+			addTop(u.Name)
+		case u.Kind == KindPackageFailed && u.Unfinished != "":
+			for _, t := range strings.Split(u.Unfinished, ", ") {
+				addTop(t)
+			}
+		case u.Kind == KindPackageFailed:
+			whole = true
+		default:
+			continue
 		}
 		if !slices.Contains(pkgs, u.Location) {
 			pkgs = append(pkgs, u.Location)
 		}
 	}
-	if len(names) == 0 {
+	if len(pkgs) == 0 {
 		return nil
 	}
-	for i, n := range names {
-		names[i] = regexp.QuoteMeta(n)
-	}
 	rest, tail := splitArgs(args)
-	rest = append(withoutPositionals(rest, goValueFlags), pkgs...)
-	return withRunPattern(append(rest, tail...), "^("+strings.Join(names, "|")+")$")
+	rest = append(append(withoutPositionals(rest, goValueFlags), pkgs...), tail...)
+	if whole {
+		return rest
+	}
+	return withRunPattern(rest, "^("+strings.Join(names, "|")+")$")
 }
 
-// goValueFlags are the go test flags that take their value as the next
-// argument when written without "=".
+// goValueFlags take their value as the next argument when written without "=".
 var goValueFlags = []string{
 	"run", "skip", "count", "timeout", "parallel", "p", "cpu", "tags", "exec",
 	"bench", "benchtime", "mod", "o", "coverpkg", "covermode", "coverprofile",
@@ -532,8 +556,7 @@ func (GoTest) RunFilter(args []string) string {
 // A fresh checkout is all go test needs.
 func (GoTest) prepareBase(Options) error { return nil }
 
-// MissingOnBase reports nothing: go test args name packages and tests, not test
-// files.
+// MissingOnBase reports nothing: go test args name no test files.
 func (GoTest) MissingOnBase(string, string, []string) ([]string, bool) { return nil, false }
 
 func (g GoTest) ArgNames(args []string) []string { return TestNames(g.RunFilter(args)) }

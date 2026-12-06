@@ -48,7 +48,8 @@ type stepResult struct {
 	skipped  string // why the step did not run
 	failed   bool
 	failures []string
-	causes   []string // first error line of each failure, as brief.Unit.FirstErrorLine
+	units    []brief.Unit // failures as brief parsed them, for the lines under their names
+	causes   []string     // first error line of each failure, as brief.Unit.FirstErrorLine
 }
 
 // groups sorts the selected files into the languages the defaults know.
@@ -386,6 +387,7 @@ func (r *runner) runDefault(kind string, log io.Writer, res *KindResult) {
 		case sr.failed:
 			res.Status = StatusFail
 			res.Failures = append(res.Failures, sr.failures...)
+			res.Unfinished = withUnfinished(res.Unfinished, sr.units)
 			res.Causes = append(res.Causes, sr.causes...)
 		}
 		ran++
@@ -471,6 +473,7 @@ func (r *runner) runStep(kind string, s step, log io.Writer) stepResult {
 	sr := stepResult{failed: exit != brief.ExitPass}
 	for _, u := range outcome.Failures {
 		sr.failures = append(sr.failures, u.String())
+		sr.units = append(sr.units, u)
 		sr.causes = append(sr.causes, u.CutFirstLine(u.FirstErrorLine(), filepath.Join(r.runDir, kind+".log")))
 	}
 	return sr

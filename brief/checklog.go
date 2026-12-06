@@ -10,6 +10,9 @@ var (
 	testFailRE     = regexp.MustCompile(`(?m)^FAIL (go-test|vitest|playwright): `)
 	reportEndRE    = regexp.MustCompile(`^(\$ |PASS |NO VERDICT |LIST )`)
 	slowLineRE     = regexp.MustCompile(`^\s*slow test (.+? took .+)$`)
+	// wholeFailureRE matches the heading of a package or build failure, which a
+	// trailing (xN) or file:line may follow.
+	wholeFailureRE = regexp.MustCompile(`^(package|build) failed( |$)`)
 	failedWordRE   = regexp.MustCompile(`(?mi)^FAIL\b|\b[1-9]\d* failed\b`)
 )
 
@@ -25,9 +28,8 @@ func SaysFailed(data []byte) bool {
 }
 
 // ParseCheckLog lists the failures a `gx check` test.log names: every test
-// under a `FAIL tool:` section (a location line, then the test name indented
-// by two, then its text) and every `slow test` limit line. A report's first
-// line (`$ `, PASS, ...) ends the section.
+// under a `FAIL tool:` section (location line, test name indented by two, then
+// its text) and every `slow test` limit line. A report's first line ends it.
 func ParseCheckLog(data []byte) []Unit {
 	return ScanCheckLog(data, func(string, string) {})
 }
@@ -56,11 +58,19 @@ func ScanCheckLog(data []byte, visit func(test, line string)) []Unit {
 		case line[0] != ' ':
 			location = line
 		case strings.HasPrefix(line, "  ") && line[2] != ' ' && location != "":
-			units = append(units, Unit{Location: location, Name: strings.TrimSpace(line), Kind: KindTest})
-			owner = units[len(units)-1].String()
+			u := Unit{Location: location, Name: strings.TrimSpace(line), Kind: KindTest}
+			if m := wholeFailureRE.FindStringSubmatch(u.Name); m != nil {
+				u.Name, u.Kind = location, map[string]UnitKind{"package": KindPackageFailed, "build": KindBuildFailed}[m[1]]
+			}
+			units = append(units, u)
+			owner = u.String()
 		case len(units) > 0:
 			u := &units[len(units)-1]
-			u.Text = strings.TrimPrefix(u.Text+"\n"+strings.TrimSpace(line), "\n")
+			if names, ok := strings.CutPrefix(strings.TrimSpace(line), unfinishedPrefix); ok && u.Kind == KindPackageFailed {
+				u.Unfinished = names
+			} else {
+				u.Text = strings.TrimPrefix(u.Text+"\n"+strings.TrimSpace(line), "\n")
+			}
 			owner = u.String()
 		}
 		visit(owner, line)

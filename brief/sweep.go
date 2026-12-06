@@ -14,8 +14,7 @@ const Retention = 14 * 24 * time.Hour
 
 const indexName = "index.jsonl"
 
-// lockIndex takes an exclusive lock that appenders and the sweep share, so a
-// rewrite never drops a line appended while it runs.
+// lockIndex takes the exclusive lock appenders and the sweep share.
 func lockIndex(logDir string) (unlock func(), err error) {
 	return LockFile(filepath.Join(logDir, indexName+".lock"))
 }

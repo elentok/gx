@@ -17,6 +17,20 @@ func TestRender_FailingPlaywrightFlowsOfACheckLogAreNamedInTheSummary(t *testing
 	}
 }
 
+func TestRender_PackageFailureOfACheckLogShowsItsUnfinishedTests(t *testing.T) {
+	t.Parallel()
+	units := checkLogUnits("../brief/testdata/check-package-failed.log")
+	k := KindResult{Kind: "test", Status: StatusFail, Log: "/tmp/log", Unfinished: withUnfinished(nil, units)}
+	for _, u := range units {
+		k.Failures = append(k.Failures, u.String())
+	}
+	out := Result{Exit: ExitFail, Kinds: []KindResult{k}}.Render()
+	want := "  example.com/archive package failed\n    started and never finished: TestSlow, TestSlow2/sub\n  example.com/boot package failed\n"
+	if !strings.Contains(out, want) {
+		t.Errorf("summary lacks %q:\n%s", want, out)
+	}
+}
+
 func TestCheckLogFailures_ReadsAChangedModeLogWithoutHeadings(t *testing.T) {
 	t.Parallel()
 	got := checkLogFailures("../brief/testdata/check-changed-test.log")

@@ -93,6 +93,8 @@ type KindResult struct {
 	// Failures name the failing tests of a failing gx default as brief renders
 	// them (`package.TestName`).
 	Failures []string
+	// Unfinished maps a failure's name to its started-and-never-finished line.
+	Unfinished map[string]string
 	// Causes are the first error lines of the failures; Render prints the
 	// most common one when many tests fail.
 	Causes []string
@@ -341,7 +343,11 @@ func (r *runner) runKind(kind string) KindResult {
 	}
 	res.Duration = time.Since(start)
 	if res.Status == StatusFail && len(res.Failures) == 0 && res.Report == nil {
-		res.Failures = checkLogFailures(res.Log)
+		units := checkLogUnits(res.Log)
+		for _, u := range units {
+			res.Failures = append(res.Failures, u.String())
+		}
+		res.Unfinished = withUnfinished(nil, units)
 	}
 	if kind == kindTest {
 		r.enforceSlow(&res, c.Limits.Slow)
@@ -436,15 +442,33 @@ func (r *runner) enforceSlow(res *KindResult, slow SlowLimits) {
 // checkLogFailures names the failing tests a shell-run kind's log lists, so
 // the summary names them instead of showing the log's last lines.
 func checkLogFailures(log string) []string {
+	var names []string
+	for _, u := range checkLogUnits(log) {
+		names = append(names, u.String())
+	}
+	return names
+}
+
+func checkLogUnits(log string) []brief.Unit {
 	data, err := os.ReadFile(log)
 	if err != nil || !brief.IsCheckLog(data) {
 		return nil
 	}
-	var names []string
-	for _, u := range brief.ParseCheckLog(data) {
-		names = append(names, u.String())
+	return brief.ParseCheckLog(data)
+}
+
+// withUnfinished adds to m (nil allowed) the started-and-never-finished line of
+// each failure that has one, under the failure's name.
+func withUnfinished(m map[string]string, units []brief.Unit) map[string]string {
+	for _, u := range units {
+		if l := u.UnfinishedLine(); l != "" {
+			if m == nil {
+				m = map[string]string{}
+			}
+			m[u.String()] = l
+		}
 	}
-	return names
+	return m
 }
 
 // rerunKindSuffix marks the index line of a slow test's re-run: same check run

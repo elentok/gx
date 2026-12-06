@@ -59,8 +59,8 @@ func truncateRunes(s string, n int) string {
 	return string([]rune(s)[:n])
 }
 
-// attemptTailBytes is how much of the index end the attempt lookup reads. The
-// real index is hundreds of MB, so it is never read whole.
+// attemptTailBytes is how much of the index end the attempt lookup reads; the
+// index is hundreds of MB.
 const attemptTailBytes = 16 << 20
 
 // nextAttempt is one more than the newest earlier index line with the same

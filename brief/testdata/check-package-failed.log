@@ -1,0 +1,11 @@
+$ gx brief go-test ./...
+FAIL go-test: 2 failed in 1.50s
+example.com/archive
+  package failed
+    started and never finished: TestSlow, TestSlow2/sub
+    exit status 1
+example.com/boot
+  package failed
+    panic: boom
+re-run only the failing tests: gx brief go-test example.com/archive example.com/boot
+/Users/david/.local/share/gx/brief/20261201T100000.000000000-go-test.log
