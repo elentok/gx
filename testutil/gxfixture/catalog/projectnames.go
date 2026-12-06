@@ -8,6 +8,7 @@ import (
 	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
+	"github.com/elentok/gx/testutil/gxfixture/spec/judgeseed"
 	"github.com/elentok/gx/tickets"
 )
 
@@ -37,8 +38,14 @@ func projectNamesScenario() scenario {
 		steps[d] = string(tickets.StepChart)
 	}
 	steps["gx:sidebar-project-name"] = string(tickets.StepResolveTickets)
-	return scenario{
+	const home = "home"
+	sc := scenario{
 		Epics: []spec.Epic{
+			{Project: "notes", Name: "ready-follow-ups", Tickets: open},
+			{Project: "notes", Name: "notes-design"},
+			{Project: "dotfiles", Name: "dotfiles-cleanup", Tickets: open},
+			// The One-off agent of gx lands in Other.
+			{Project: "gx", Name: "one-offs", Tickets: []spec.Ticket{{ID: "01", Slug: "one-off", Opts: servertest.TicketOpts{}}}},
 			{Project: "gx", Name: "sidebar-project-name"},
 			{Project: "gx", Name: "web-performance-regression-alerts", Tickets: []spec.Ticket{
 				{ID: "01", Slug: "sidebar-rows", Opts: servertest.TicketOpts{}},
@@ -62,17 +69,31 @@ func projectNamesScenario() scenario {
 		OpenDesigns: []string{"gx:sidebar-project-name"},
 		Hold:        true,
 		Chat:        true,
-		Queue:       []string{perf},
-		Steps:       [][]string{{"server", "hold", "gx:on-hold-epic"}},
-		StoreSeed:   markEpicsSeen,
+		Queue:       []string{perf, "gx:one-offs/01"},
+		Steps: [][]string{
+			{"server", "hold", "gx:on-hold-epic"},
+			{"server", "workspaces", "create", home},
+			{"server", "workspaces", "move", "notes:ready-follow-ups", home},
+			{"server", "workspaces", "move", "dotfiles:dotfiles-cleanup", home},
+			{"server", "workspaces", "move", "notes:notes-design", home},
+		},
+		StoreSeed: markEpicsSeen,
 		Sessions: []spec.SessionSpec{
 			{Project: "dotfiles", Name: "why does the rebase stall", Prompt: "why does the rebase stall", Read: true},
 			{Project: "gx", Name: "quick question about tmux", Prompt: "quick question about tmux", Read: true, NoProject: true},
+			{Project: "gx", Name: "why is the jump list slow", Prompt: "why is the jump list slow", Read: true},
+			{Project: "dotfiles", Name: "zsh startup is slow", Prompt: "zsh startup is slow", Read: true},
+			{Project: "notes", Name: "ideas for the notes app", Prompt: "ideas for the notes app", Read: true, Workspace: home},
 		},
 		// An image keeps the draft: the server deletes empty drafts at start.
 		Drafts:     []spec.Draft{{Project: "gx", Images: 1}},
 		ChatDrafts: []spec.ChatDraft{{Project: "blog", Folder: ops.ChatDraftFolderSource}},
 	}
+	// The Design of notes is not started: no OpenDesigns entry.
+	sc.EpicMeta["notes:notes-design"] = "status: open\nkind: map\n"
+	sc.DesignSteps["notes:notes-design"] = string(tickets.StepChart)
+	judgeseed.AddProjectRows(&sc, "blog")
+	return sc
 }
 
 // markEpicsSeen writes the seen file with its first scan done and nothing seen,

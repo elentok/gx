@@ -59,7 +59,7 @@ func TestProjectNamesScenario_SeedsTheDefaultWorkspaceCards(t *testing.T) {
 		if c.Unread && c.Name != "unread-epic" {
 			t.Errorf("card %s is unread, want only unread-epic", c.Address)
 		}
-		if c.Workspace != "" && c.Workspace != "Default workspace" {
+		if c.Workspace != "" && c.Workspace != "Default workspace" && c.Workspace != "home" {
 			t.Errorf("card %s is in workspace %q, want the Default workspace", c.Address, c.Workspace)
 		}
 	}
