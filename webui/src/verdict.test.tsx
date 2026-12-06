@@ -82,6 +82,17 @@ describe("VerdictLine usage override", () => {
   })
 
   it.each([
+    [
+      "with a reset",
+      `${VerdictUsagePrefixClaude}100% of the spend limit, resets 2026-11-02T00:00:00Z`,
+    ],
+    ["without a reset", `${VerdictUsagePrefixClaude}100% of the spend limit`],
+  ])("shows the button on a spend verdict %s", (_name, text) => {
+    renderThemed(createElement(VerdictLine, { text }))
+    expect(screen.getByRole("button", { name: "Override" })).toBeTruthy()
+  })
+
+  it.each([
     ["claude", gated],
     ["codex", gatedCodex],
   ])("posts the %s harness to the override route when clicked", async (harness, text) => {

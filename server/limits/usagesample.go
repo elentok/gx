@@ -21,6 +21,7 @@ import (
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/worktree"
 	harnesschoice "github.com/elentok/gx/server/harness"
+	"github.com/elentok/gx/server/limits/spendlimit"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
 )
@@ -207,10 +208,26 @@ func (l *Limits) usageFor(agentKind agent.AgentKind) (*usageSamples, string) {
 	return nil, ""
 }
 
-// UsageGate holds a new claim of a harness while one of that harness's usage
-// windows is at its limit. Extra usage does not lift it. The verdict is the
-// whole phrase, like rateLimitVerdict.
+// SpendHold holds a new Claude claim while the stored Spend limit is reached.
+// Other harnesses are never held by it.
+func (l *Limits) SpendHold(agentKind agent.AgentKind, now time.Time) (string, bool) {
+	if agentKind != agent.AgentClaude {
+		return "", false
+	}
+	b, on := l.spend.HoldOn(now)
+	if !on {
+		return "", false
+	}
+	return spendlimit.HoldVerdict(wire.VerdictUsagePrefixClaude, b), true
+}
+
+// UsageGate holds a new claim of a harness while the spend hold is on or one of
+// that harness's usage windows is at its limit. Extra usage does not lift the
+// windows. The verdict is the whole phrase, like rateLimitVerdict.
 func (l *Limits) UsageGate(agentKind agent.AgentKind, now time.Time) (string, bool) {
+	if v, held := l.SpendHold(agentKind, now); held {
+		return v, true
+	}
 	samples, prefix := l.usageFor(agentKind)
 	if samples == nil {
 		return "", false

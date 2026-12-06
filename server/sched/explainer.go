@@ -116,7 +116,7 @@ type Hold struct {
 // ClaimHold asks whether a ticket of agent in project is held from claiming.
 // The claim pass and the schedule verdict both ask it, so a rule added here
 // holds the ticket and explains the wait. The order picks whose reason wins:
-// the login hold (no reset lifts it), then a rate-limit hold, then the usage
+// the login hold (no reset lifts it), then the spend hold, then a rate-limit hold, then the usage
 // gate, then the Judge pace. A handoff restart (an answered ticket) skips the
 // usage gate only, and a judge with SkipJudgePace skips the Judge pace only.
 func (x *Explainer) ClaimHold(project string, t tickets.Ticket, rh harnesschoice.ResolvedHarness) (Hold, bool) {
@@ -131,6 +131,11 @@ func (x *Explainer) ClaimHold(project string, t tickets.Ticket, rh harnesschoice
 				verdict = wire.VerdictClaudeKeychainLocked
 			}
 			return Hold{Verdict: verdict}, true
+		}
+	}
+	if AnsweredSession(t) == "" {
+		if v, held := x.Limits.SpendHold(agent, time.Now()); held {
+			return Hold{Verdict: v}, true
 		}
 	}
 	if limited, held := x.Registry.RateLimitHeld(string(agent)); held {
