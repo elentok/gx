@@ -463,6 +463,47 @@ func TestExecute_TicketsFollowUpSearch_CapsOpenHitsPerQuery(t *testing.T) {
 	}
 }
 
+func TestExecute_TicketsFollowUpSearch_NamesPromotedTargets(t *testing.T) {
+	repo, project := followUpSearchProject(t)
+	fu := filepath.Join(project, tickets.FollowUpsEpic, "issues")
+	ticket := func(epic, name, id, status, extra string) {
+		testutil.EnsureEpicTicketMD(t, filepath.Join(project, epic))
+		testutil.WriteFile(t, filepath.Join(project, epic, "issues"), name, fmt.Sprintf("---\nid: %q\nstatus: %s\ntype: implement\n%s---\n\n# T\n", id, status, extra))
+	}
+	ticket("work", "01-a.md", "01", "open", "")
+	ticket("work", "02-b.md", "02", "done", "")
+	ticket("newer", "03-c.md", "03", "claimed", "original_address:\n  - mine:older/07\n")
+	for i, c := range []struct{ word, note string }{
+		{"alpha", "promoted to mine:work/01"},
+		{"bravo", "promoted to mine:work/01, mine:work/02"},
+		{"charlie", "promoted to mine:older/07"},
+		{"delta", "promoted to mine:work/99"},
+		{"echo", "fixed elsewhere"},
+	} {
+		id := fmt.Sprintf("%02d", i+1)
+		testutil.WriteFile(t, fu, id+"-f.md", fmt.Sprintf("---\nid: %q\nstatus: open\ntype: research\n---\n\n# F\n\n## Problem\n\n%s\n", id, c.word))
+		if _, err := runIn(t, repo, "tickets", "close", "follow-ups/"+id, "--reason", "promoted", "--note", c.note); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	out, err := runIn(t, repo, "tickets", "follow-up", "search", "alpha", "bravo", "charlie", "delta", "echo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"  (promoted to mine:work/01 (open))\n",
+		"  (promoted to mine:work/01 (open), mine:work/02 (done))\n",
+		"  (promoted to mine:newer/03 (claimed))\n",
+		"  (promoted to mine:work/99 (not found))\n",
+		"  (promoted)\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("search output lacks %q:\n%s", want, out)
+		}
+	}
+}
+
 func TestExecute_TicketsFollowUpSearch_SplitsArgumentsOnWhitespace(t *testing.T) {
 	repo, _ := followUpSearchProject(t, [3]string{"05", "Alpha", "The verify step is slow."}, [3]string{"06", "Beta", "Each ticket leaks."})
 	want := "mine:follow-ups/06  draft  Beta\nmine:follow-ups/05  draft  Alpha\n"

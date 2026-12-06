@@ -56,7 +56,7 @@ and, when the project has an epic named `test-health`, the tickets of `<project>
 the follow-ups ones with
 `gx tickets follow-up search --project <project> <words...>`: it matches any of the words in a
 title or `## Problem` (a quoted phrase counts as separate words) and prints address, status and title per hit, plus the close reason for an archived
-hit. Open hits rank by matched words, then newest first, at most 10 per query; archived hits print newest first, at most 10. A line counts the hits left out (`--all` prints them). No hit prints `no matches`. Repeat `--query "<words>"` to search several
+hit (`promoted to <address> (<status>)` names the tickets that carry the work). Open hits rank by matched words, then newest first, at most 10 per query; archived hits print newest first, at most 10. A line counts the hits left out (`--all` prints them). No hit prints `no matches`. Repeat `--query "<words>"` to search several
 phrases in one call; each query with no hit prints `no matches: <query>`. Never print the whole listings. When the finding names a failing test, search the candidates
 for that test name first. Judge each hit yourself, by title and `## Problem`: the same problem, not the same area.
 
@@ -84,7 +84,7 @@ not.
   A failure dated on or before the archive date, or a caller that cites no date → drop it as below.
 - **Any other archived ticket** (`not-worth-it`, `promoted`), **or a closed or cancelled one in
   `test-health`**, or a `duplicate` or `obsolete` one that fails the date test above → drop it. File
-  nothing; report the address and its reason.
+  nothing; report the address and its reason, and for a `promoted` one the targets and their status.
 
 ## 3. Fill and file
 

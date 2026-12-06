@@ -1,6 +1,7 @@
 package ticketsflow
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -85,7 +86,7 @@ func runTicketsFollowUpSearch(d Deps, project string, words, queries []string, a
 	// A hit one query left out can still be printed by a later one.
 	maps.DeleteFunc(leftOut, func(id string, _ bool) bool { return printed[id] })
 
-	var archived []string
+	var archived []tickets.Ticket
 	for _, t := range archivedTickets {
 		matched := false
 		for i, q := range qs {
@@ -96,11 +97,7 @@ func runTicketsFollowUpSearch(d Deps, project string, words, queries []string, a
 		if !matched {
 			continue
 		}
-		line := hitLine(tickets.ArchivedFollowUpsEpic, t)
-		if reason := closeReason(t.Body); reason != "" {
-			line += "  (" + reason + ")"
-		}
-		archived = append(archived, line)
+		archived = append(archived, t)
 	}
 	if bare && len(open)+len(archived) == 0 {
 		fmt.Fprintln(w, "no matches")
@@ -116,7 +113,37 @@ func runTicketsFollowUpSearch(d Deps, project string, words, queries []string, a
 	if !all && len(shown) > maxArchivedHits {
 		shown = shown[:maxArchivedHits]
 	}
-	for _, line := range shown {
+	// Targets are resolved only for the lines printed, and the archive loads once.
+	var live, archive []tickets.Epic
+	var archiveErr error
+	loaded := false
+	locate := func(a tickets.Address) (tickets.Location, error) {
+		if !loaded {
+			loaded = true
+			live, archiveErr = tickets.LoadResolved(project, root)
+		}
+		if archiveErr != nil {
+			return tickets.Location{}, archiveErr
+		}
+		return tickets.LocateWith(project, root, live, a, func() ([]tickets.Epic, error) {
+			if archive == nil {
+				archive, archiveErr = tickets.LoadArchivedResolved(project, root, live)
+			}
+			return archive, archiveErr
+		})
+	}
+	for _, t := range shown {
+		line := hitLine(tickets.ArchivedFollowUpsEpic, t)
+		reason := closeReason(t.Body)
+		if reason == "promoted" {
+			var err error
+			if reason, err = promotedSuffix(t.Body, locate); err != nil {
+				return err
+			}
+		}
+		if reason != "" {
+			line += "  (" + reason + ")"
+		}
 		fmt.Fprintln(w, line)
 	}
 	if left := len(archived) - len(shown); left > 0 {
@@ -139,6 +166,39 @@ const (
 
 func sortNewestFirst(ts []tickets.Ticket) {
 	slices.SortStableFunc(ts, func(a, b tickets.Ticket) int { return tickets.CompareIDs(b, a) })
+}
+
+// promotedSuffix is "promoted to <address> (<status>), ..." for a note in the
+// "promoted to <addresses>" form, else plain "promoted". A target that does not
+// resolve to one ticket reads "(not found)"; any other lookup error is returned.
+func promotedSuffix(body string, locate func(tickets.Address) (tickets.Location, error)) (string, error) {
+	list, ok := strings.CutPrefix(schema.ParseResolution(body).Note, "promoted to ")
+	if !ok {
+		return "promoted", nil
+	}
+	var addrs []tickets.Address
+	for s := range strings.SplitSeq(list, ",") {
+		s = strings.TrimSpace(s)
+		a, err := tickets.ParseAddress(s, tickets.AddressContext{})
+		if err != nil || !strings.Contains(s, ":") {
+			return "promoted", nil
+		}
+		addrs = append(addrs, a)
+	}
+	parts := make([]string, len(addrs))
+	for i, a := range addrs {
+		at, err := locate(a)
+		var ae *tickets.AddressError
+		switch {
+		case errors.As(err, &ae) && (ae.Code == tickets.CodeUnknownTicket || ae.Code == tickets.CodeAmbiguousOriginal):
+			parts[i] = a.String() + " (not found)"
+		case err != nil:
+			return "", err
+		default:
+			parts[i] = fmt.Sprintf("%s (%s)", at.Addr, at.Ticket.Status)
+		}
+	}
+	return "promoted to " + strings.Join(parts, ", "), nil
 }
 
 var closeReasonRe = regexp.MustCompile(`(?m)^- reason: (\S+)`)
