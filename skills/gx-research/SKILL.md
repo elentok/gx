@@ -3,11 +3,31 @@ name: gx-research
 description: Investigate a question against high-trust primary sources and capture the findings as a Markdown file in the repo. Use when the user wants a topic researched, docs or API facts gathered, or reading legwork delegated to a background agent.
 ---
 
+Two readers use this file. **If you were told to follow gx-research as a subagent, you are the researcher: read only [For the researcher](#for-the-researcher), start no subagent and skip [For the caller](#for-the-caller).** Otherwise you are the caller.
+
+## For the caller
+
 Start a **subagent** (Agent tool) to do the research, so you keep working while it reads. Run it on the worker tier: pass the output of `gx agent model worker` as its `model`, or leave out the `model` field when the output is empty. A second word in the output is its `reasoning_effort`; leave that out too when the output is empty (see [Skill conventions](../gx-local-tracker.md#skill-conventions)).
 
-Its job, with this rule in its brief:
+Put these in its brief:
+
+- That it is the researcher and follows [For the researcher](#for-the-researcher) of this skill, and starts no subagent.
+- The edit-only rule and the sentence "If the write is refused, do not retry under another name and do not write through the shell. Reply with the whole findings text and the repo-relative path you meant to use."
+- When the research is for a map ticket, say so, and do not tell the worker to skip the push.
+- The [Denied probe](#denied-probe) rules for the subagent.
+
+When the researcher's reply holds the findings text and a path instead of a written file, save that reply to the path with a file write (Write), unchanged: no trimming, rewording, summarizing or reordering. Then do what the researcher could not:
+
+- Commit the file. Make a research branch without switching the branch of your own checkout (for example in a temporary worktree).
+- Run `gx check` as step 4 below says.
+- For a map ticket, follow [Map research](#map-research): branch and push.
+- Name the file in your report with a `gx files url <path>` link; never start an HTTP server.
+
+## For the researcher
 
 Change files with a file edit (Edit) or file write (Write) only, never `sed -i`, `cat >`, `cat >>` or a heredoc. Write the file first, then use it (for section text, write a file and pipe it with `gx tickets section ... -`). Run one command per call, because a blocked call runs nothing.
+
+If the write is refused, do not retry under another name and do not write through the shell. Reply with the whole findings text and the repo-relative path you meant to use. Do not commit, push or link a file that was not written.
 
 1. Investigate the question against **primary sources** (official docs, source code, specs, first-party APIs), not a secondary write-up of them. Follow every claim back to the source that owns it. When the question picks how to get data from a tool, also check the tool's non-interactive interfaces, its documented interfaces and its terms (the provider's terms of service or usage policy that govern that way of getting the data), even when the question names only some candidates, and compare what you find with the named ones. When you find nothing for one of these, say so and name where you looked.
 2. Write the findings to a single Markdown file, citing each claim's source.

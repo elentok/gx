@@ -308,11 +308,13 @@ the ticket title during `resolve-tickets`.
    `grilling` map ticket with the slug prefix `claim-round-` plus a Decisions so far line, as the
    Close operation says. Check off the accepted boxes. Other fixes wait for the review round.
 5. **No `## Review findings` section on the map** → dispatch a design-review subagent (model from `gx agent model strongest`) against the
-   spec (rubric below). It writes the findings as a markdown checklist (`- [ ] …`) with
+   spec (rubric below). It writes the findings as a markdown checklist (`- [ ] …`) to
+   `design-review-1.md` (new) in your scratchpad directory, then pipes that file into
    `gx tickets section <project:epic> "Review findings" -`. Write `- [x] No findings` if there are none. Then set `--design-step review`.
    Name its commands in the brief: `gx tickets show <project:epic>` for the map,
    `gx tickets show <project:epic> --section Resolution` for the ticket resolutions and that section
-   command. Tell it to read large files one at a time with Read, not a shell command.
+   command. Tell it to read large files one at a time with Read, not a shell command. Add the
+   [review file rule](#review-file-rule) to the brief.
 6. **Unchecked findings** or an unchecked box in the map's `## Claim list` → set `--design-step grill-findings`, then run a `gx-grilling` session on them, resident in this same run. Each unchecked
 claim box adds its [claim card](#claim-cards); with no unchecked finding, the round holds only the
 claim cards. A fix that rests on a new fact adds it to the claim list as a new claim. Amend
@@ -345,11 +347,12 @@ claim cards. A fix that rests on a new fact adds it to the claim list as a new c
    stop, end the run. Otherwise move back with `gx tickets set <project:epic> --design-step review
    --allow-backward` and dispatch the second design-review subagent (model from `gx agent model strongest`). Give it the first checklist
    with its resolutions and the full spec. It checks only the changed stories and scope and what
-   they affect, and writes the findings as a checklist with `gx tickets section <project:epic>
+   they affect, and writes the findings as a checklist to `design-review-2.md` (new) in your
+   scratchpad directory, then pipes that file into `gx tickets section <project:epic>
    "Re-review findings" -`. It may write `- [x] No findings`.
    Name its commands in the brief: `gx tickets show <project:epic>` for the map (it holds the first
    checklist) and that section command. Tell it to read large files one at a time with Read, not a
-   shell command.
+   shell command. Add the [review file rule](#review-file-rule) to the brief.
 6b. **Unchecked findings in `## Re-review findings`** → set `--design-step grill-findings`, then run
    one `gx-grilling` round on them, resident in this same run, checking each off as in step 6, its
    mock rule included. Every amendment follows [Amending the spec](#amending-the-spec). When this
@@ -407,6 +410,14 @@ When the ticket you resolved is a `prototype` ticket filed by step 6's mock rule
 look's `## Verification` entries. Replace its Mock states lines with the new mock path, state names
 and part names.
 
+## Review file rule
+
+Each design-review brief (steps 5 and 6a) says: "If the write is refused, do not retry under another
+name and do not write through the shell. Reply with the whole checklist as text." When a reply holds
+the checklist, save that reply to the step's review file with a file write (Write), unchanged: no
+trimming, rewording, summarizing or reordering. Then pipe that file into the section the step names
+("Review findings" or "Re-review findings").
+
 ## Claim check
 
 The map's `## Claim list` section, next to `## Review findings`, holds every claim about current code
@@ -433,7 +444,9 @@ Steps 4a and 6c each run one pass, in this order:
 
    Its prompt holds only the absolute path of [claim-check.md](claim-check.md) with the instruction
    to follow it, `<worktree>` and the epic address, so nothing steers its verdicts.
-4. **Statuses.** Set each checked claim's status in the list from the pass file.
+4. **Statuses.** When the checker replied with the pass file text because its write was refused
+   (claim-check.md says to), save that text to the pass path with a file write (Write), unchanged,
+   and change no verdict. Then set each checked claim's status in the list from the pass file.
 5. **Fixes.** Have the spec writer fix each wrong claim in the spec: continue its subagent, or
    dispatch a new one (model as in step 4), with the pass file's path. Turn the claim into a box, in
    the format of gx-to-spec's "Save the claim list" step:

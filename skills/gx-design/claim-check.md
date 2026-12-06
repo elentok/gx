@@ -28,4 +28,6 @@ write is your pass file.
    - Proof: <what you opened and what it shows>
    ```
 
+If the write is refused, do not retry under another name and do not write through the shell. Reply
+with the whole pass file text, clearly separated from your final answer, and name the intended path.
 Your final answer gives the pass file's path, the count per verdict and the ids of the wrong claims.

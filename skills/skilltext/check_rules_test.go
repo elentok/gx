@@ -111,6 +111,21 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"the one exception to \"Do not read the reviewer reports yourself\"",
 			"Reply with the whole result as text",
 		}},
+		{"research refused write", "gx-research/SKILL.md", []string{
+			"## For the caller", "## For the researcher", "start no subagent",
+			"If the write is refused, do not retry under another name and do not write through the shell",
+			"save that reply to the path with a file write (Write), unchanged",
+		}},
+		{"design refused review write", "gx-design/SKILL.md", []string{
+			"`design-review-1.md` (new)", "`design-review-2.md` (new)", "## Review file rule",
+			"If the write is refused, do not retry under another name and do not write through the shell",
+			"save that reply to the step's review file with a file write (Write), unchanged",
+			"save that text to the pass path with a file write (Write), unchanged",
+		}},
+		{"claim checker refused write", "gx-design/claim-check.md", []string{
+			"If the write is refused, do not retry under another name and do not write through the shell",
+			"Reply with the whole pass file text",
+		}},
 		{"evolve report files", "gx-evolve/SKILL.md", []string{
 			"`###` or deeper", "Reply with the report path", "`Not read: <digests, or none>`", "`joined.md`",
 			"verdict lines",

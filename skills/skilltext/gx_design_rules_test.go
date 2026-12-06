@@ -892,8 +892,12 @@ func TestAmendClosedDecision(t *testing.T) {
 		"other closed tickets' Resolutions",
 		"open tickets' Questions",
 		"edit the spec too",
-		"`<addr> <title>` header line",
+		"prints only the section",
+		"each ticket's block starts with an `<addr> <title>` header line",
 		"never write it back")
+	if strings.Contains(amendBullet(t, maps), "A section read of one ticket, and each block") {
+		t.Error("tracker Amend still says a one-ticket section read has a header line")
+	}
 
 	wayfinder := doc("gx-wayfinder/SKILL.md")
 	const link = "Amend operation in [gx-tracker-maps.md](../gx-tracker-maps.md)"

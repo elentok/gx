@@ -75,5 +75,8 @@ that drives it.
      line. A closed ticket's Question and the Changed lines themselves stay.
   4. When the spec already exists, edit the spec too.
 
-  A section read of one ticket, and each block of the epic-wide Resolution read, starts with an
-  `<addr>  <title>` header line. That line is not part of the section, so never write it back.
+  A section read of one ticket (`gx tickets show <addr> --section <heading>`) prints only the
+  section, so it can be written back as it is. In the epic-wide read
+  (`gx tickets show <project:epic> --section Resolution`), each ticket's block starts with an
+  `<addr>  <title>` header line. That line is not part of the section, so never write it back. The
+  map epic's own section, when it has one, is printed first with no header line.
