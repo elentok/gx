@@ -1,4 +1,4 @@
-package nativerunner_test
+package vanishtest_test
 
 import (
 	"encoding/json"
@@ -65,7 +65,7 @@ func TestPtyLaunch_VanishedHolderIsAnExit(t *testing.T) {
 			if !tt.exitedOpen {
 				close(exited)
 			}
-			err := nativerunner.Launch(10*time.Millisecond, dir, os.Getpid(), exited)
+			err := nativerunner.LaunchProbe(10*time.Millisecond, dir, os.Getpid(), exited)
 			if err == nil {
 				t.Fatal("Launch = nil, want an error")
 			}
