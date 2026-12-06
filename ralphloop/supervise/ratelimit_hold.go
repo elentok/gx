@@ -34,13 +34,19 @@ const RateLimitReleaseFileEnv = "GX_RATE_LIMIT_RELEASE_FILE"
 
 const rateLimitReleasePoll = 100 * time.Millisecond
 
+// rateLimitServerPoll is how often a hold asks the server whether it was released.
+const rateLimitServerPoll = time.Second
+
 // sleepRateLimit waits out a hold. It ends early once the runner no longer
 // reports a limit, which released says, or, for a known reset, once the release
 // file exists: with an unknown reset that file would leave no pause between
 // prompts. It takes no new reset time from the rechecks: a clock time resolved
 // after it passed means the next day. wait is counted down rather than read from
 // the clock.
-func sleepRateLimit(d deps.Deps, p LaunchParams, wait time.Duration, knownReset bool) (released bool) {
+//
+// byServer says the server released the hold through d.TakeRateLimitRelease; it
+// works for an unknown reset too, and the caller treats it like an early release.
+func sleepRateLimit(d deps.Deps, p LaunchParams, wait time.Duration, knownReset bool) (released, byServer bool) {
 	var file string
 	if knownReset {
 		file = os.Getenv(RateLimitReleaseFileEnv)
@@ -49,11 +55,17 @@ func sleepRateLimit(d deps.Deps, p LaunchParams, wait time.Duration, knownReset 
 	if file != "" {
 		step = rateLimitReleasePoll
 	}
+	if d.TakeRateLimitRelease != nil {
+		step = min(step, rateLimitServerPoll)
+	}
 	var sinceCheck time.Duration
 	for wait > 0 {
+		if d.TakeRateLimitRelease != nil && d.TakeRateLimitRelease() {
+			return true, true
+		}
 		if file != "" {
 			if _, err := os.Stat(file); err == nil {
-				return false
+				return false, false
 			}
 		}
 		next := min(wait, step)
@@ -64,11 +76,11 @@ func sleepRateLimit(d deps.Deps, p LaunchParams, wait time.Duration, knownReset 
 			sinceCheck = 0
 			// A failed read also answers "not limited", so it releases nothing.
 			if _, limited, _, err := RunnerRateLimit(d, p); err == nil && !limited {
-				return true
+				return true, false
 			}
 		}
 	}
-	return false
+	return false, false
 }
 
 func working(d deps.Deps, p LaunchParams) bool {
@@ -111,10 +123,14 @@ func HoldRateLimit(d deps.Deps, onRateLimit func(limited bool, resetAt time.Time
 		if !resetAt.IsZero() {
 			wait = resetAt.Add(cmp.Or(d.RateLimitResetBuffer, RateLimitResetBuffer)).Sub(d.Now())
 		}
-		released := sleepRateLimit(d, p, wait, !resetAt.IsZero())
+		released, byServer := sleepRateLimit(d, p, wait, !resetAt.IsZero())
 		// A reset the sleep was released from is still ahead, not waited for.
 		if !released && !resetAt.IsZero() {
 			waitedFor = resetAt
+		}
+		// The run stops counting as limited at once, with or without a prompt.
+		if byServer && onRateLimit != nil {
+			onRateLimit(false, time.Time{})
 		}
 		// A Codex pane back on its own dialog is not waiting for "continue": that
 		// is a prompt, not a dialog answer. Release the hold and let the caller's
@@ -130,8 +146,15 @@ func HoldRateLimit(d deps.Deps, onRateLimit func(limited bool, resetAt time.Time
 		if onContinued != nil {
 			onContinued()
 		}
+		turnWait := SmartZonePollMs * time.Millisecond
+		if d.TakeRateLimitRelease != nil {
+			turnWait = rateLimitServerPoll
+		}
 		for {
-			_, err := d.Runner.Wait(p.SessionOrDefault(), waitStates, SmartZonePollMs*time.Millisecond)
+			if d.TakeRateLimitRelease != nil && d.TakeRateLimitRelease() && onRateLimit != nil {
+				onRateLimit(false, time.Time{})
+			}
+			_, err := d.Runner.Wait(p.SessionOrDefault(), waitStates, turnWait)
 			if err == nil {
 				break
 			}

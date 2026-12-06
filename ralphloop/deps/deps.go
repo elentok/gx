@@ -221,6 +221,9 @@ type Deps struct {
 	// GateReleased reports whether recovery force-released this iteration's
 	// held background-task gate. Nil never releases.
 	GateReleased func() bool
+	// TakeRateLimitRelease reports whether the server released this run's
+	// rate-limit hold, and consumes the release. Nil releases nothing.
+	TakeRateLimitRelease func() bool
 	// ReadUnexecutedToolCall reports whether the Claude Code session's last
 	// turn ended with a text block shaped like an unexecuted tool call
 	// instead of a real tool_use (see transcript.ReadUnexecutedToolCall) —

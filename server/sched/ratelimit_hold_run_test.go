@@ -8,11 +8,55 @@ import (
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/server"
+	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/runnerfake"
 )
+
+// A release through the registry continues a held run at once, though the reset
+// is an hour away, and the run stops counting as rate-limited. A new refusal
+// holds it again.
+func TestRateLimitHold_ServerReleaseContinuesTheRun(t *testing.T) {
+	t.Parallel()
+	reset := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
+	store, repo := t.TempDir(), testutil.TempRepo(t)
+	servertest.WriteTicket(t, store, "proj", "epic-a", "01", "held", "")
+	servertest.SetProjectRepo(t, store, "proj", repo)
+	pty := rigs.NewNamedFake(runnerfake.NewRunner(), "pty")
+	h := servertest.StartWithStore(t, store, servertest.WithRunnerFor(pty, func(string, string) agentrunner.Runner { return pty }))
+	t.Cleanup(func() { pty.Finish("epic-a-iter-01") })
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if res, err := h.Client.Queue.Add(ctx, "proj:epic-a/01", "claude"); err != nil || res.Refused {
+		t.Fatalf("add: %+v, %v", res, err)
+	}
+	servertest.WaitFor(t, 10*time.Second, "the ticket launches", func() bool {
+		return len(pty.Prompts("epic-a-iter-01")) > 0
+	})
+	pty.SetRateLimit("epic-a-iter-01", reset)
+	pty.SetState("epic-a-iter-01", agentrunner.StateDone, "")
+	servertest.WaitFor(t, 10*time.Second, "explain shows the hold", func() bool {
+		ex, err := h.Client.Reads.Explain(ctx, "proj:epic-a/01")
+		return err == nil && ex.Verdict == "rate-limited: resets "+reset.Format(time.RFC3339)
+	})
+
+	if !runs.ReleaseRateLimit(h.Server.Registry(), "proj:epic-a/01") {
+		t.Fatal("the registry refused the release of a held run")
+	}
+
+	servertest.WaitFor(t, 10*time.Second, "the run gets continue", func() bool {
+		return len(pty.Prompts("epic-a-iter-01")) == 2
+	})
+	servertest.WaitFor(t, 10*time.Second, "the run stops counting as rate-limited", func() bool {
+		return len(h.Server.Registry().RateLimitedRuns()) == 0
+	})
+	pty.SetState("epic-a-iter-01", agentrunner.StateDone, "")
+	servertest.WaitFor(t, 10*time.Second, "the refused run is held again", func() bool {
+		return len(h.Server.Registry().RateLimitedRuns()) == 1
+	})
+}
 
 // A rate-limit-held run keeps its slot and explains as "rate-limited: resets
 // <time>" (just "rate-limited" without a reset), in explain and in the pending list.

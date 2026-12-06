@@ -114,6 +114,9 @@ type TrackedRun struct {
 	// restart re-derives the hold from the runner's rate-limit check.
 	RateLimited    bool      `json:"-"`
 	RateLimitReset time.Time `json:"-"`
+	// rateLimitRelease is a server request to end the hold, taken once by the
+	// run loop. Clearing the mark drops it.
+	rateLimitRelease bool
 	// LoginHold is set while the run is in a Login hold.
 	LoginHold *claudeauth.LoginHold `json:"login_hold,omitempty"`
 	// HolderUnreachable marks a run whose holder is alive but did not answer
@@ -555,7 +558,7 @@ func (r *Registry) MarkAgentStart(address string, at time.Time) {
 	defer r.mu.Unlock()
 	if t, ok := r.runs[address]; ok {
 		t.LaunchedAt = at
-		t.RateLimited, t.RateLimitReset = false, time.Time{}
+		t.RateLimited, t.RateLimitReset, t.rateLimitRelease = false, time.Time{}, false
 		r.runs[address] = t
 		r.save()
 	}
@@ -567,6 +570,9 @@ func (r *Registry) MarkRateLimit(address string, limited bool, resetAt time.Time
 	defer r.mu.Unlock()
 	if t, ok := r.runs[address]; ok {
 		t.RateLimited, t.RateLimitReset = limited, resetAt
+		if !limited {
+			t.rateLimitRelease = false
+		}
 		r.runs[address] = t
 	}
 }

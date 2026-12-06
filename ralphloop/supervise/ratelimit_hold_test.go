@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/agentrunner"
+	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/deps"
 	"github.com/elentok/gx/testutil/runnerfake"
 )
@@ -39,6 +40,8 @@ type holdFixture struct {
 	promptedAt        []time.Duration
 	holds             []bool
 	continuedAfter    []time.Duration
+	// onWait runs at each turn-end wait; an error it returns is the wait's result.
+	onWait func() error
 }
 
 func newHoldFixture(t *testing.T) *holdFixture {
@@ -74,6 +77,11 @@ func (f *holdFixture) Prompt(s agentrunner.Session, text string) error {
 
 // Wait ends a working turn as soon as the loop waits for it.
 func (f *holdFixture) Wait(s agentrunner.Session, states []agentrunner.State, timeout time.Duration) (agentrunner.Status, error) {
+	if f.onWait != nil {
+		if err := f.onWait(); err != nil {
+			return agentrunner.Status{}, err
+		}
+	}
 	f.SetState(s.Label, agentrunner.StateIdle, "")
 	return f.Runner.Wait(s, states, timeout)
 }
@@ -226,6 +234,142 @@ func TestHoldRateLimit_SameResetAfterEarlyReleaseIsWaitedFor(t *testing.T) {
 	want := []time.Duration{RateLimitRecheckInterval, time.Hour + RateLimitResetBuffer}
 	if !slices.Equal(f.promptedAt, want) {
 		t.Errorf("continues sent after %v, want %v", f.promptedAt, want)
+	}
+}
+
+// serverRelease gives the hold a release hook that reports each pending release once.
+func (f *holdFixture) serverRelease(pending *int) {
+	f.d.TakeRateLimitRelease = func() bool {
+		if *pending == 0 {
+			return false
+		}
+		*pending--
+		return true
+	}
+}
+
+func TestHoldRateLimit_ServerReleaseContinuesAtOnce(t *testing.T) {
+	cases := map[string]time.Time{
+		"known reset":   holdClock.Add(time.Hour),
+		"unknown reset": {},
+	}
+	for name, reset := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newHoldFixture(t)
+			f.limit(reset)
+			pending := 1
+			f.serverRelease(&pending)
+			f.onPrompt = func(time.Duration) { f.release() }
+
+			f.hold(t, reset)
+
+			if len(f.promptedAt) != 1 || f.promptedAt[0] > rateLimitServerPoll {
+				t.Errorf("continue sent after %v, want one within %v", f.promptedAt, rateLimitServerPoll)
+			}
+		})
+	}
+}
+
+// A working agent and a Codex agent on its dialog need no prompt, and the run
+// stops counting as limited before the turn ends.
+func TestHoldRateLimit_ServerReleaseSendsNoPromptWhenNotWaiting(t *testing.T) {
+	cases := map[string]struct {
+		agent agent.AgentKind
+		state agentrunner.State
+	}{
+		"working agent": {agent.AgentClaude, agentrunner.StateWorking},
+		"codex dialog":  {agent.AgentCodex, agentrunner.StateBlocked},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newHoldFixture(t)
+			f.p.Agent = tc.agent
+			reset := holdClock.Add(time.Hour)
+			f.limit(reset)
+			f.SetState(f.p.Label, tc.state, "")
+			pending := 1
+			f.serverRelease(&pending)
+			var holdsAtTurnEnd []bool
+			f.onWait = func() error {
+				holdsAtTurnEnd = slices.Clone(f.holds)
+				f.release()
+				return nil
+			}
+
+			f.hold(t, reset)
+
+			if got := f.Prompts(f.p.Label); len(got) != 0 {
+				t.Errorf("prompts = %q, want none", got)
+			}
+			if !slices.Equal(holdsAtTurnEnd, []bool{true, false}) {
+				t.Errorf("OnRateLimit calls at the turn end = %v, want hold then release", holdsAtTurnEnd)
+			}
+		})
+	}
+}
+
+// An agent refused again is held again, and a second release continues it again.
+func TestHoldRateLimit_ServerReleaseOfARefusedAgentHoldsAgain(t *testing.T) {
+	f := newHoldFixture(t)
+	reset := holdClock.Add(time.Hour)
+	f.limit(reset)
+	pending := 1
+	f.serverRelease(&pending)
+	f.onSleep = func(time.Duration) {
+		if len(f.promptedAt) == 1 && pending == 0 {
+			pending = 1
+		}
+	}
+	f.onPrompt = func(time.Duration) {
+		if len(f.promptedAt) == 1 {
+			f.limit(reset)
+			return
+		}
+		f.release()
+	}
+
+	f.hold(t, reset)
+
+	if len(f.promptedAt) != 2 || f.promptedAt[1] > 2*rateLimitServerPoll {
+		t.Errorf("continues sent after %v, want two, the second within a poll of the second release", f.promptedAt)
+	}
+	marks := 0
+	for _, limited := range f.holds {
+		if limited {
+			marks++
+		}
+	}
+	if marks != 2 || f.holds[len(f.holds)-1] {
+		t.Errorf("OnRateLimit calls = %v, want two holds and a final release", f.holds)
+	}
+}
+
+// A release that lands while the hold waits for the turn after the timer's
+// continue clears the mark before the turn ends and sends nothing more.
+func TestHoldRateLimit_ServerReleaseDuringTurnWaitClearsTheMark(t *testing.T) {
+	f := newHoldFixture(t)
+	reset := holdClock.Add(time.Minute)
+	f.limit(reset)
+	pending, waits := 0, 0
+	f.serverRelease(&pending)
+	var holdsAtTurnEnd []bool
+	f.onWait = func() error {
+		if waits++; waits == 1 {
+			pending = 1
+			return agentrunner.ErrTimeout
+		}
+		holdsAtTurnEnd = slices.Clone(f.holds)
+		f.release()
+		return nil
+	}
+
+	f.hold(t, reset)
+
+	if got := f.Prompts(f.p.Label); !slices.Equal(got, []string{"continue"}) {
+		t.Errorf("prompts = %q, want only the timer's continue", got)
+	}
+	if !slices.Equal(holdsAtTurnEnd, []bool{true, false}) {
+		t.Errorf("OnRateLimit calls at the turn end = %v, want hold then release", holdsAtTurnEnd)
 	}
 }
 

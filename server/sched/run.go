@@ -282,6 +282,7 @@ func (l *Launcher) runDeps(runner agentrunner.Runner, address string) deps.Deps 
 	addr, _ := tickets.ParseAddress(address, tickets.AddressContext{})
 	d := l.Projects.DepsWith(runner, addr)
 	d.GateReleased = l.Registry.GateReleased(address)
+	d.TakeRateLimitRelease = runs.TakeRateLimitRelease(l.Registry, address)
 	return d
 }
 
