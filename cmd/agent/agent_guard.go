@@ -54,8 +54,8 @@ func hasScriptHeredocBody(command string) bool {
 // It blocks the ways agents edit files that bypass Edit's staleness check
 // (sed -i, heredocs redirected into a file, interpreter heredoc scripts),
 // commands that waste a run (a piped gx brief, the pnpm e2e script, an rm that
-// stops for a permission prompt, rg -h), a full environment dump and a read of the gx
-// config file.
+// stops for a permission prompt, rg -h, killall or pkill without -P), a full
+// environment dump and a read of the gx config file.
 func guardBashCommand(command string) string {
 	return guardBashReason(command, "the Edit or Write tool")
 }
@@ -74,6 +74,8 @@ func guardBashReason(command, editTool string) string {
 		return "An rm target that starts with a bare variable stops for a permission prompt that no one answers: an empty variable points it at /. Write it as `rm \"${VAR:?}\"/...`, which fails when the variable is empty."
 	case rgShortH(command):
 		return "In ripgrep `-h` prints the help text and searches nothing. Use `-I` (`--no-filename`) to hide file names. Use `rg --help` if you want the help text."
+	case killsByName(command):
+		return "A kill by name (killall, pkill without -P) can end the person's own processes. Save the PID when you start the process and run `kill <pid>` on it in the same call or write it to a file to read later (a shell variable does not outlive one Bash call), stop the background task, or use `pkill -P <parent pid>` for a parent's children."
 	case dumpsEnvironment(command):
 		return "A full environment dump can print secrets into the transcript. Read one value with `printenv NAME`."
 	// Before the sed rule, whose hint would send the agent to edit this file.
@@ -93,7 +95,7 @@ func newAgentGuardBashCmd() *cobra.Command {
 	var harnessName string
 	cmd := &cobra.Command{
 		Use:   "guard-bash",
-		Short: "PreToolUse hook: reject shell file edits (sed -i, heredoc writes), rg -h, environment dumps and gx config file reads in ralph-loop agent and Design sessions",
+		Short: "PreToolUse hook: reject shell file edits (sed -i, heredoc writes), rg -h, killall and pkill without -P, environment dumps and gx config file reads in ralph-loop agent and Design sessions",
 		Args:  cobra.NoArgs,
 		// Quiet so a rejection prints only the reason the agent should read.
 		SilenceUsage:  true,

@@ -270,6 +270,12 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"two gx data sources that disagree with no cause found", "Third-party tools",
 			"next to the finding in the findings file, before any commit", "Do not stop the research",
 		}},
+		{"research probe commands", "gx-research/SKILL.md", []string{
+			"## Probe commands", "second-level section headed `Probe commands`", "Commit no separate script files",
+			"goes in full, as text in a code block", "remove secrets and personal data", "before any cleanup deletes",
+			"names a deleted script cannot be rerun", "its `Probe commands` section before building a setup",
+			"Never `killall`, and never `pkill` without `-P`", "Save the PID of a probe you start",
+		}},
 		{"research denied probe", "gx-research/SKILL.md", []string{
 			"## Denied probe", "**The subagent:**", "**The caller**", "such as searching the tool's binary",
 			"`gx tickets ask`", "remove secrets", "\"no verdict\" error is not a denial",

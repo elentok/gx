@@ -209,6 +209,68 @@ func TestGuardBashCommand_RmOnVariablePath(t *testing.T) {
 	}
 }
 
+func TestGuardBashCommand_KillByNameIsRefused(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		command string
+		blocked bool
+	}{
+		{`killall x`, true},
+		{`sudo killall x`, true},
+		{`pkill x`, true},
+		{`pkill claude`, true},
+		{`pkill -f "claude setup-token"`, true},
+		{`pkill -HUP x`, true},
+		{`pkill -STOP x`, true},
+		{`pkill -PIPE x`, true},
+		{`pkill -9 x`, true},
+		{`pkill -KILL x`, true},
+		{`nohup killall x`, true},
+		{`exec pkill x`, true},
+		{`timeout 5 pkill x`, true},
+		{`/usr/bin/pkill -f x`, true},
+		{`cd a && pkill x`, true},
+		{`echo "$(pkill -f x)"`, true},
+		{"echo `killall x`", true},
+
+		{`pkill -P 123`, false},
+		{`pkill -KILL -P "$pid"`, false},
+		{`pkill -fP123 x`, false},
+		{`pkill -P$$`, false},
+		{`pkill -fP"$pid" x`, false},
+		{`pkill --parent 5`, false},
+		{`pkill --parent=5 x`, false},
+		{`kill 123`, false},
+		{`pgrep -f x`, false},
+		{`rg 'pkill -f' .`, false},
+		{`git commit -m "no killall"`, false},
+		{"gx tickets section 1/2 Notes - <<'EOF'\npkill x\nEOF", false},
+		{`echo done # pkill x`, false},
+		{`man killall`, false},
+		{`which pkill`, false},
+		{`command -v pkill`, false},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			t.Parallel()
+			for _, editTool := range []string{"the Edit or Write tool", "apply_patch"} {
+				got := guardBashReason(tc.command, editTool)
+				if !tc.blocked {
+					if got != "" {
+						t.Errorf("guardBashReason(%q) = %q, want it allowed", tc.command, got)
+					}
+					continue
+				}
+				if !strings.Contains(got, "PID") || !strings.Contains(got, "pkill -P") {
+					t.Errorf("guardBashReason(%q) = %q, want the saved PID and pkill -P advice", tc.command, got)
+				}
+				if strings.Contains(got, editTool) {
+					t.Errorf("guardBashReason(%q) = %q, want no edit hint", tc.command, got)
+				}
+			}
+		})
+	}
+}
+
 func TestGuardBashCommand_RipgrepShortHIsRefused(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

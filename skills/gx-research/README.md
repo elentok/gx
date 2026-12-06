@@ -14,3 +14,5 @@ documented interfaces and terms. A denied probe has no workaround and no substit
 caller asks the Person to run it.
 The researcher files a gx tool fault, or an unexplained mismatch between gx data sources, with
 `gx-follow-up` and writes the address next to the finding.
+A run that ran commands to get a fact writes them, with the full text of its own scripts, in a
+`Probe commands` section of the findings file, and the brief forbids `killall` and `pkill` without `-P`.

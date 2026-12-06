@@ -15,6 +15,8 @@ Put these in its brief:
 - The edit-only rule and the sentence "If the write is refused, do not retry under another name and do not write through the shell. Reply with the whole findings text and the repo-relative path you meant to use."
 - When the research is for a map ticket, say so, and do not tell the worker to skip the push.
 - The [Denied probe](#denied-probe) rules for the subagent.
+- The [Probe commands](#probe-commands) rules, and the earlier findings file (its branch and repo-relative path) when you know one that probed the same thing, so the researcher reads its `Probe commands` section before building a setup. A caller that ran its own commands for the findings records them too.
+- Never `killall`, and never `pkill` without `-P`: a kill by name can end the person's own processes, and `gx agent guard-bash` refuses it. Save the PID of a probe you start and kill only that.
 
 When the researcher's reply holds the findings text and a path instead of a written file, save that reply to the path with a file write (Write), unchanged: no trimming, rewording, summarizing or reordering. Then do what the researcher could not:
 
@@ -34,6 +36,18 @@ If the write is refused, do not retry under another name and do not write throug
 3. Save it where the repo already keeps such notes; match the existing convention, and if there is none, put it somewhere sensible and say where. Research that resolves a map ticket also follows [Map research](#map-research). Other research pushes nothing. Name the file in your report with a `gx files url <path>` link; never start an HTTP server.
 4. Run `gx check` for a commit made by a ticket agent that will report `--iteration-status finished` (the finish guard; exit 3 passes), and for any commit that holds more than docs. A docs-only commit elsewhere skips it. Run it unpiped, and report a FAIL as a failure.
 5. A gx tool or command that misbehaves, or two gx data sources that disagree with no cause found, is a finding to file. Third-party tools and bugs of the repo under research are not covered. File it with [gx-follow-up](../gx-follow-up/SKILL.md), target project `gx`, `unattended`; that skill dedupes, so a repeat becomes a "seen again" entry. Write the follow-up's address next to the finding in the findings file, before any commit, and name it in your report. If `gx-follow-up` drops the finding, write the archived address and the reason instead. Do not stop the research to investigate the fault.
+
+## Probe commands
+
+A research run that ran commands or its own scripts to get a fact (a live probe, a measurement, an analysis of local data) leaves the way to rerun them in the findings file. This holds for map research and other research. A run that only read sources needs nothing new. Put these rules in the subagent's brief.
+
+- Add a second-level section headed `Probe commands`.
+- Write the exact setup and run commands, in order, in fenced code blocks.
+- A script you wrote goes in full, as text in a code block: a command that names a deleted script cannot be rerun. Commit no separate script files.
+- Replace scratchpad and temporary paths with a variable defined at the top of the commands.
+- The branch is pushed, so remove secrets and personal data, and paste no large raw output into this section.
+- Write the section before any cleanup deletes the scripts or the setup.
+- A command that was denied and never ran is not listed as run: see [Denied probe](#denied-probe).
 
 ## Denied probe
 
@@ -61,5 +75,5 @@ These rules apply to research that resolves a [wayfinder](../gx-wayfinder/SKILL.
 
 - Commit the findings on a throwaway `research/<name>` branch and push that branch. Open no PR: it is never merged.
 - With no remote, or when the push fails, keep the local branch. Say in the report and in the ticket's Resolution that it is not pushed, and why.
-- In the report and in the ticket's Resolution or context pointer, cite the branch and the repo-relative path, never a temporary worktree path. Also list the findings file's second-level headings, as their texts without the `##` marks (one line or a plain bullet list), so a reader can pick one section. A `##` line inside a ticket section would split the ticket. The one-line context pointer does not list them.
+- In the report and in the ticket's Resolution or context pointer, cite the branch and the repo-relative path, never a temporary worktree path. Also list the findings file's second-level headings, as their texts without the `##` marks (one line or a plain bullet list), so a reader can pick one section. Say there too that the findings file has the `Probe commands` section, when it does. A `##` line inside a ticket section would split the ticket. The one-line context pointer does not list them.
 - A reader gets the file with `git show <branch>:<path> > <scratchpad file>` in one call, then opens that file with Read. For one section, find the heading's line in the saved file and Read from there. Do not print the file to the shell and do not check out the branch. This redirect is allowed: it only copies a committed file into the scratchpad, and the edit-only rule above forbids `cat >` and heredocs for changing files.
