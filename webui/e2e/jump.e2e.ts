@@ -352,6 +352,8 @@ test("22. Back link count, then the phone layout", async ({ page, start }) => {
   }
   const runShowDiff = async (hash: string, worktree: string) => {
     await goto(page, hash)
+    // The palette reads the page's loaded detail once: its first load redraws the row, so wait for the page's menu button first.
+    await expect(pageMenu).toBeVisible()
     await page.keyboard.press("ControlOrMeta+p")
     await showDiffRow.click()
     await expect(palette).toHaveCount(0)

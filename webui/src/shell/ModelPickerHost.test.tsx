@@ -184,6 +184,8 @@ describe("filter and focus", () => {
   test("opens with the filter focused and typing filters fuzzily", async () => {
     open()
     const filter = await screen.findByRole("searchbox", { name: "Filter models" })
+    // The filter renders before the list is fetched; only the fetched list holds the Luna row.
+    await screen.findByRole("radio", { name: /GPT-6.1-Sol/ })
     expect(document.activeElement).toBe(filter)
     fireEvent.change(filter, { target: { value: "lna" } })
     expect(names()).toEqual([expect.stringContaining("GPT-6-Luna")])
@@ -275,6 +277,7 @@ describe("switching", () => {
   test("arrow keys move the model and the effort, Enter sends the full id and closes", async () => {
     const switchModel = open()
     const filter = await screen.findByPlaceholderText("Filter models…")
+    await screen.findByRole("radio", { name: /GPT-6.1-Sol/ })
     fireEvent.keyDown(filter, { key: "ArrowUp" })
     fireEvent.keyDown(filter, { key: "ArrowLeft" })
     fireEvent.submit(filter.closest("form")!)
