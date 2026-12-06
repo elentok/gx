@@ -98,7 +98,7 @@ Then settle where the run works, in this order. Edit nothing until it is settled
 
 1. **After Branch.** The map is after Branch when its `design_step` is `branch` or `done`, or any of the
    Design's Slices has its stored branch (the server's rule; the first Slice's branch is `<epic>-impl`).
-   On `<epic>-design`, read `design_step`, the `slices:` field from `gx tickets show <project:epic> --json`, and
+   On `<epic>-design`, read `design_step`, the `slices:` field in the frontmatter of `$(gx tickets root)/<epic>/ticket.md` (`gx tickets show --json` refuses an epic address), and
    `git branch --list <epic>-impl`, run the same way for each Slice's stored branch (empty output means the branch is missing; any line, even with
    `*` or `+`, means it exists). Elsewhere, read `after_branch` from the
    `gx designs worktree <project:epic> --json` output (step 3 below). If after Branch: go to step 9 when
