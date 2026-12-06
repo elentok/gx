@@ -264,6 +264,13 @@ func TestCheckRulesAnchors(t *testing.T) {
 		}},
 		{"wayfinder research branch read", "gx-wayfinder/SKILL.md", []string{
 			"`git show <branch>:<path> > <scratchpad file>`", "open that file with Read", "never print it to the shell",
+			"this redirect is allowed",
+		}},
+		{"tdd red-first allowed no openings", "gx-tdd/SKILL.md", []string{
+			"`premise rejected`, `interrupted` or `test-only`", "a partial red is not a `no:` case",
+		}},
+		{"implement red-first allowed no openings", "gx-implement/SKILL.md", []string{
+			"`premise rejected`, `interrupted` or `test-only`", "any other partial red is refused",
 		}},
 		{"research files gx faults", "gx-research/SKILL.md", []string{
 			"](../gx-follow-up/SKILL.md)", "target project `gx`", "`unattended`",

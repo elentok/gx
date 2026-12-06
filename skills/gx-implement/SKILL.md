@@ -416,9 +416,10 @@ keep the green work and continue.
 **Every new test needs a red run, not only bug fixes.** Run each new test against the old code and
 see an assertion fail for the right reason, then make the change. A compile error, a runner
 timeout and a harness failure are never red, while the test's own wait that names the awaited event
-is (rule: [gx-tdd](../gx-tdd/SKILL.md)). Add a stub so that an assertion fails, else record `no: <reason>`. Record
-`yes: <the failing assertion line>` only when every new test was shown red. When only some were, record
-`no: <reason>`, naming the untested ones and why. In a Go project, once the change is already written,
+is (rule: [gx-tdd](../gx-tdd/SKILL.md)). Add a stub so that an assertion fails, else record `no: <reason>`. On a ticket
+with Test seams the reason must start with `premise rejected`, `interrupted` or `test-only`. Record
+`yes: <the failing assertion line>` only when every new test was shown red. When only some were, finish
+the red run for the rest: any other partial red is refused, not recorded. In a Go project, once the change is already written,
 `gx brief go-test --against <target> -run '^TestX$' ./pkg` (`HEAD` while it is uncommitted) runs your
 changed tests on the old code: exit 1 is the red run, if the output shows a failed assertion and not a
 build failure. Exit 2 is no verdict, for example when zero tests ran. Do not revert code by hand. The one exception is the temporary

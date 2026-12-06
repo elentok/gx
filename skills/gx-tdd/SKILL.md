@@ -66,7 +66,7 @@ assertion failure that names the awaited behaviour: fix the harness or add a stu
 `Red-first: no: <reason>`. On a ticket with Test seams, gx accepts a `no:` reason only if it starts
 with `premise rejected`, `interrupted` or `test-only`; any other reason is refused, so do the red run
 first. A shown red is recorded as `yes: <the failing assertion line>`. When only
-some new tests were shown red, record `no: <reason>`, naming the untested ones and why.
+some new tests were shown red, finish the red run for the rest: a partial red is not a `no:` case.
 
 **Tests on skill text pin structure, not prose.** Collapse whitespace (newlines included) in both the
 skill text and the expected phrase, so a reflow never breaks the test. In Go, reuse `normalizeSpace`
