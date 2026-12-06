@@ -129,6 +129,31 @@ export function Line2({
   )
 }
 
+/** A row's text column: the ellipsized title over line 2. Card rows and judge rows share it. */
+export function TwoLineText({
+  title,
+  bold,
+  ...line2Props
+}: { title: string; bold?: boolean } & React.ComponentProps<typeof Line2>) {
+  return (
+    <Box as="span" display="flex" flexDirection="column" flex="1 1 0" minW="0">
+      <Box
+        as="span"
+        display="block"
+        fontSize="14px"
+        lineHeight="18px"
+        overflow="hidden"
+        textOverflow="ellipsis"
+        whiteSpace="nowrap"
+        fontWeight={bold ? "bold" : undefined}
+      >
+        {title}
+      </Box>
+      <Line2 {...line2Props} />
+    </Box>
+  )
+}
+
 /** The chat icon. While working, three dots inside the bubble bounce in turn (still under reduced motion). */
 function ChatIcon({ working }: { working?: boolean }) {
   return (
@@ -613,21 +638,14 @@ function Row({
               </Box>
             )}
           </IconSlot>
-          <Box as="span" display="flex" flexDirection="column" flex="1 1 0" minW="0">
-            <Box
-              as="span"
-              display="block"
-              fontSize="14px"
-              lineHeight="18px"
-              overflow="hidden"
-              textOverflow="ellipsis"
-              whiteSpace="nowrap"
-              fontWeight={row.unread ? "bold" : undefined}
-            >
-              {row.title}
-            </Box>
-            <Line2 status={row.status} project={row.project} line2={row.line2} dim={row.held} />
-          </Box>
+          <TwoLineText
+            title={row.title}
+            bold={row.unread}
+            status={row.status}
+            project={row.project}
+            line2={row.line2}
+            dim={row.held}
+          />
         </chakra.a>
         <Box flex="none">
           <MenuSlot number={row.number}>

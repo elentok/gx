@@ -127,6 +127,8 @@ export interface JudgeRow {
   title: string
   /** The right label. */
   words: string
+  /** `words` with `tone`, built once for the row's second line. */
+  status: { words: string; tone: JudgeRow["tone"] }
   line2: Line2
   tone: Extract<Tone, "waiting" | "paused" | "running" | "muted">
   href: string
@@ -200,11 +202,20 @@ const JUDGE_STATES = [
   { state: FollowUpStateJudging, words: "Judging", tone: "running" },
 ] as const
 
-/** A judge row shows status always, and its project except in By project (the group names it). */
-const judgeLine2 = (project: string, words: string, byProject: boolean): Line2 => ({
-  status: !!words,
-  project: !!project && !byProject,
+/** The one line-2 rule: a part shows when it has text and its sort does not hide it. */
+const line2Parts = (
+  words: string,
+  project: string,
+  hideStatus: boolean,
+  hideProject: boolean,
+): Line2 => ({
+  status: !!words && !hideStatus,
+  project: !!project && !hideProject,
 })
+
+/** A judge row shows status always, and its project except in By project (the group names it). */
+const judgeLine2 = (words: string, project: string, byProject: boolean): Line2 =>
+  line2Parts(words, project, false, byProject)
 
 const epicName = (address: string) => address.slice(address.indexOf(":") + 1)
 
@@ -225,7 +236,8 @@ function judgeRows(list: FollowUpList | undefined, byProject: boolean): JudgeRow
         key: `judge:${r.address}`,
         title: r.title,
         words,
-        line2: judgeLine2(r.project, words, byProject),
+        status: { words, tone },
+        line2: judgeLine2(words, r.project, byProject),
         tone,
         href: followUpHref(r.address),
         project: r.project,
@@ -243,7 +255,8 @@ function judgeRows(list: FollowUpList | undefined, byProject: boolean): JudgeRow
         key: `waiting:${project}`,
         title: waitingTitle(rows),
         words: "Queued",
-        line2: judgeLine2(project, "Queued", byProject),
+        status: { words: "Queued", tone: "muted" },
+        line2: judgeLine2("Queued", project, byProject),
         tone: "muted",
         href: followUpsProjectHref(project),
         project,
@@ -446,10 +459,8 @@ export function buildSidebar({
       }),
     )
   // Main-list rows drop the part their group header names; held rows sit under no header.
-  const line2Of = (words: string, project: string, held = false): Line2 => ({
-    status: !!words && (held || mode !== SortStatus),
-    project: !!project && (held || mode !== SortProject),
-  })
+  const line2Of = (words: string, project: string, held = false): Line2 =>
+    line2Parts(words, project, !held && mode === SortStatus, !held && mode === SortProject)
   const cardEntry = (r: EpicListRow, held: boolean): Sortable<SidebarRow> => {
     const ss = sessionsOf(r)
     const row = cardRow(
