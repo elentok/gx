@@ -185,6 +185,9 @@ func (l *Limits) storeClaude(got readingResult, now int64) error {
 	if changed {
 		l.throttle.Trigger()
 	}
+	if _, err := l.spendHist.Record(got.spend, now); err != nil {
+		return err
+	}
 	if report == (wire.LimitsReport{}) && l.store.read() == (wire.LimitsReport{}) {
 		return nil
 	}

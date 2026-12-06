@@ -88,6 +88,7 @@ type Limits struct {
 	store      *limitsStore
 	spend      *spendlimit.Store
 	history    *limitHistory
+	spendHist  *spendlimit.History
 	usage      *usageSamples // Claude's
 	usageCodex *usageSamples
 	throttle   *broker.Throttle
@@ -116,6 +117,7 @@ func New(d Deps) *Limits {
 		store:      openLimitsStore(d.Config.StateDir),
 		spend:      spendlimit.OpenStore(d.Config.StateDir),
 		history:    openLimitHistory(d.Config.StateDir),
+		spendHist:  spendlimit.OpenHistory(d.Config.StateDir),
 		usage:      openUsageSamples(d.Config.StateDir),
 		usageCodex: openUsageFiles(d.Config.StateDir, usageSampleFileCodex, usageLiftFileCodex),
 		throttle: broker.NewThrottle(broker.LimitsInterval(d.Config.LimitsEventInterval),

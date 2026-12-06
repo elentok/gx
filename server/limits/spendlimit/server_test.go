@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/server"
+	sl "github.com/elentok/gx/server/limits/spendlimit"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/spendlimit"
@@ -295,5 +296,40 @@ func TestRefreshResultCarriesTheSpendLimitOnlyForAnOKReading(t *testing.T) {
 	}
 	if res.Claude.State != wire.UsageRefreshStateSkipped || res.Claude.SpendLimit != nil {
 		t.Errorf("claude = %+v, want skipped without a spend limit", res.Claude)
+	}
+}
+
+func TestGatewayHistoryKeepsSamplesOfLimitReadingsOnly(t *testing.T) {
+	g := startGateway(t)
+	count := func() int { return len(sl.OpenHistory(g.StateDir).Samples()) }
+	step := func(name string, want int, do func()) {
+		t.Helper()
+		do()
+		if got := count(); got != want {
+			t.Fatalf("%s: samples = %d, want %d", name, got, want)
+		}
+	}
+	step("limit reading", 1, func() { g.say(t, noReport, limitLine); g.refresh(t) })
+	step("unchanged reading", 1, func() { g.refresh(t) })
+	step("changed reading", 2, func() {
+		g.say(t, noReport, "Spend limit: $50.00 / $100.00 spent this month (50%) · resets Jan 1, 2099 at 12am (UTC)")
+		g.refresh(t)
+	})
+	step("spend UTC reading", 2, func() { g.say(t, noReport, "Spend (UTC): $1.00 today"); g.refresh(t) })
+	step("failed reading", 2, func() { g.say(t, noReport, "Nothing useful here"); g.refresh(t) })
+	step("usage report reading", 2, func() {
+		g.say(t, map[string]any{"type": "assistant", "usage_report": map[string]any{"rate_limits": map[string]any{
+			"limits": []any{map[string]any{"kind": "session", "percent": 12.0,
+				"resets_at": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)}}}}}, limitLine)
+		g.refresh(t)
+	})
+	step("skipped reading", 2, func() { g.noClaude.Store(true); g.refresh(t) })
+
+	g.Restart(t)
+	if got := count(); got != 2 {
+		t.Errorf("after restart: samples = %d, want 2", got)
+	}
+	if s := sl.OpenHistory(g.StateDir).Samples()[0]; s.Symbol != "$" || s.Period != spendlimit.SpendPeriodMonthly {
+		t.Errorf("first sample = %+v, want $ and monthly", s)
 	}
 }
