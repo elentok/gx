@@ -91,9 +91,7 @@ func TestRecoveryPush_PauseSendsChatWordsWithOrWithoutChat(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			h := startPushRecovery(t, 0, unmatched, chat)
-			if err := h.Server.PauseAs("proj:epic-a/01", events.IterationError, "boom"); err != nil {
-				t.Fatal(err)
-			}
+			pauseBoom(t, h)
 			got := pausedTicketPushes(waitTicketPushes(t, h, 1))
 			if len(got) != 1 {
 				t.Fatalf("pushes = %+v, want one", got)
@@ -121,9 +119,7 @@ func TestRecoveryPush_HeldPauseWaitsAndRecoveredPauseSendsNone(t *testing.T) {
 		entry.Remedy = func(recovery.Failure, recovery.Verbs) error { <-release; return nil }
 		h := startPushRecovery(t, 600*time.Millisecond, entry, nil)
 		t.Cleanup(func() { close(release) })
-		if err := h.Server.PauseAs("proj:epic-a/01", events.IterationError, "boom"); err != nil {
-			t.Fatal(err)
-		}
+		pauseBoom(t, h)
 		if got := ticketPushes(h); len(got) != 0 {
 			t.Fatalf("pushes during the hold = %+v, want none", got)
 		}
@@ -139,9 +135,7 @@ func TestRecoveryPush_HeldPauseWaitsAndRecoveredPauseSendsNone(t *testing.T) {
 		entry.Executor, entry.Authority = recovery.ExecutorRule, recovery.AuthorityLow
 		entry.Remedy = func(recovery.Failure, recovery.Verbs) error { resume(t, h); close(done); return nil }
 		h = startPushRecovery(t, time.Minute, entry, nil)
-		if err := h.Server.PauseAs("proj:epic-a/01", events.IterationError, "boom"); err != nil {
-			t.Fatal(err)
-		}
+		pauseBoom(t, h)
 		<-done
 		if got := waitTicketPushes(t, h, 0); len(got) != 0 {
 			t.Fatalf("a recovered pause pushed %+v", got)
@@ -154,9 +148,7 @@ func TestRecoveryPush_EscalationsSendHighUrgency(t *testing.T) {
 	t.Run("ticket", func(t *testing.T) {
 		t.Parallel()
 		h := startPushRecovery(t, time.Minute, personEntry(events.IterationError), nil)
-		if err := h.Server.PauseAs("proj:epic-a/01", events.IterationError, "boom"); err != nil {
-			t.Fatal(err)
-		}
+		pauseBoom(t, h)
 		// A person's entry holds nothing back, so the pause push is guaranteed to be
 		// sent before recovery can escalate.
 		got := waitTicketPushes(t, h, 2)
@@ -197,9 +189,7 @@ func TestRecoveryPush_SentWhileSessionOnScreen(t *testing.T) {
 	}
 	servertest.OpenTUI(ctx, t, h, "tab-1")
 	servertest.ReportFocus(ctx, t, h, wire.FocusReport{Client: "tab-1", Focused: true, Session: res.Session.ID})
-	if err := h.Server.PauseAs("proj:epic-a/01", events.IterationError, "boom"); err != nil {
-		t.Fatal(err)
-	}
+	pauseBoom(t, h)
 	if got := pausedTicketPushes(waitTicketPushes(t, h, 1)); len(got) != 1 {
 		t.Fatalf("pushes = %+v, want one while the session is on screen", got)
 	}

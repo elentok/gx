@@ -175,9 +175,12 @@ func (rec *Recovery) waitForClaudeLogin(plan recoveryPlan, f recovery.Failure) b
 	if !rec.d.ClaudeLogin.Snapshot().Blocking || rec.d.Harness.ResolveTicket(plan.ref.Addr, plan.ref.Ticket).Harness != agent.AgentClaude {
 		return true
 	}
-	// A ticket a person moved on shows no login line, though the wait goes on.
+	// A ticket a person moved on, or paused again since this plan, shows no login
+	// line for this waiter, though the wait goes on.
+	paused := countPaused(plan.log)
+	superseded := func() bool { return f.Type == events.Paused && countPaused(rec.ticketEvents(plan.ref, f)) > paused }
 	movedOn := func() bool { return f.Type == events.Paused && !rec.stillPaused(f.Address) }
-	done := rec.d.Guards.LoginWaits.Add(f.Address, func() bool { return !movedOn() })
+	done := rec.d.Guards.LoginWaits.Add(f.Address, func() bool { return !movedOn() && !superseded() })
 	rec.d.Events.Publish(wire.EventTicketChanged, f.Address)
 	defer func() {
 		done()
@@ -192,7 +195,19 @@ func (rec *Recovery) waitForClaudeLogin(plan recoveryPlan, f recovery.Failure) b
 		rec.d.Hold.Take(f.Address)
 		return false
 	}
-	return true
+	// The held message belongs to the newer pause, whose own waiter runs its remedy.
+	return !superseded()
+}
+
+// countPaused counts the paused events of a ticket's log: each pause appends one.
+func countPaused(log []runlog.Event) int {
+	n := 0
+	for _, ev := range log {
+		if ev.Type == string(events.Paused) {
+			n++
+		}
+	}
+	return n
 }
 
 // runRule runs the entry's remedy unattended. A failed remedy, or an ok one

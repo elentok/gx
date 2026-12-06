@@ -27,8 +27,8 @@ type blockedRecovery struct {
 }
 
 // startBlockedRecovery starts a server whose Claude login is blocking, with one
-// rule remedy that resumes the ticket.
-func startBlockedRecovery(t *testing.T, hold time.Duration, opts ...func(*server.Config)) blockedRecovery {
+// rule remedy that resumes the ticket, or only counts its runs when stay is set.
+func startBlockedRecovery(t *testing.T, hold time.Duration, stay bool, opts ...func(*server.Config)) blockedRecovery {
 	t.Helper()
 	fake := claudefake.New(t)
 	fake.Update(func(s *claudefake.State) { s.KeychainExit = 36 })
@@ -40,7 +40,9 @@ func startBlockedRecovery(t *testing.T, hold time.Duration, opts ...func(*server
 		Executor: recovery.ExecutorRule, Authority: recovery.AuthorityLow, Enabled: true,
 		Remedy: func(recovery.Failure, recovery.Verbs) error {
 			<-started
-			resume(t, h)
+			if !stay {
+				resume(t, h)
+			}
 			r.ran <- struct{}{}
 			return nil
 		},
@@ -55,9 +57,7 @@ func startBlockedRecovery(t *testing.T, hold time.Duration, opts ...func(*server
 
 func (r blockedRecovery) pause(t *testing.T) {
 	t.Helper()
-	if err := r.h.Server.PauseAs("proj:epic-a/01", events.IterationError, "boom"); err != nil {
-		t.Fatalf("pause: %v", err)
-	}
+	pauseBoom(t, r.h)
 }
 
 func (r blockedRecovery) unblock() {
@@ -104,7 +104,7 @@ func TestClaudeLoginHeldRemedyShowsTheLoginLineAndCountsAsWaiting(t *testing.T) 
 	t.Parallel()
 	// Only Check again may see the unlock: a background check would end the wait
 	// before the route reads who waits.
-	r := startBlockedRecovery(t, time.Hour, func(c *server.Config) {
+	r := startBlockedRecovery(t, time.Hour, false, func(c *server.Config) {
 		c.WebAddr = "127.0.0.1:0"
 		c.ClaudeLogin.CheckInterval, c.ClaudeLogin.BlockedCheckInterval = time.Hour, time.Hour
 	})
@@ -135,7 +135,7 @@ func TestClaudeLoginHeldRemedyShowsTheLoginLineAndCountsAsWaiting(t *testing.T) 
 
 func TestClaudeLoginLineDropsForATicketAPersonMovedOn(t *testing.T) {
 	t.Parallel()
-	r := startBlockedRecovery(t, time.Hour)
+	r := startBlockedRecovery(t, time.Hour, false)
 	r.pause(t)
 	r.waitLoginRow(t, true)
 
@@ -146,7 +146,7 @@ func TestClaudeLoginLineDropsForATicketAPersonMovedOn(t *testing.T) {
 
 func TestClaudeLoginHoldsTheRemedyUntilUnblocked(t *testing.T) {
 	t.Parallel()
-	r := startBlockedRecovery(t, 200*time.Millisecond)
+	r := startBlockedRecovery(t, 200*time.Millisecond, false)
 	r.pause(t)
 
 	if got := waitPauseMessages(t, r.sent, events.IterationError); len(got) != 1 {
@@ -160,7 +160,7 @@ func TestClaudeLoginHoldsTheRemedyUntilUnblocked(t *testing.T) {
 
 func TestClaudeLoginServerStopRunsNoHeldRemedy(t *testing.T) {
 	t.Parallel()
-	r := startBlockedRecovery(t, time.Hour)
+	r := startBlockedRecovery(t, time.Hour, false)
 	r.pause(t)
 	r.assertNotRun(t, time.Second)
 
@@ -175,7 +175,7 @@ func TestClaudeLoginServerStopRunsNoHeldRemedy(t *testing.T) {
 
 func TestClaudeLoginDropsTheRemedyOfATicketAPersonMovedOn(t *testing.T) {
 	t.Parallel()
-	r := startBlockedRecovery(t, time.Hour)
+	r := startBlockedRecovery(t, time.Hour, false)
 	r.pause(t)
 	r.assertNotRun(t, time.Second)
 
@@ -188,9 +188,29 @@ func TestClaudeLoginDropsTheRemedyOfATicketAPersonMovedOn(t *testing.T) {
 	r.assertNotRun(t, 0)
 }
 
+// The remedy leaves the ticket paused, so the old waiter of the first pause would
+// run it and escalate a second time.
+func TestClaudeLoginRunsOnlyTheNewestPausesRemedy(t *testing.T) {
+	t.Parallel()
+	r := startBlockedRecovery(t, time.Hour, true)
+	r.pause(t)
+	resume(t, r.h)
+	r.pause(t)
+
+	r.unblock()
+	if !r.h.Server.WaitSettled(30 * time.Second) {
+		t.Fatal("recovery still waits after the login unblocked")
+	}
+	r.waitRun(t)
+	waitRecoveryState(t, r.h, wire.RecoveryEscalated)
+	if n := len(r.ran); n != 0 {
+		t.Fatalf("%d more remedy runs", n)
+	}
+}
+
 func TestClaudeLoginDoesNotHoldACodexRemedy(t *testing.T) {
 	t.Parallel()
-	r := startBlockedRecovery(t, time.Hour)
+	r := startBlockedRecovery(t, time.Hour, false)
 	path := r.h.TicketStore + "/proj/epic-a/issues/01-first.md"
 	if err := schema.UpdateTicket(path, func(tk *schema.Ticket) { tk.Agent = "codex" }); err != nil {
 		t.Fatal(err)

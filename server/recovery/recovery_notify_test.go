@@ -47,6 +47,13 @@ func pauseMessagesOf(sent []string, kind events.Kind) []string {
 
 // waitPauseMessages polls until a pause message of kind is sent, then waits long
 // enough for a wrong second one to show.
+func pauseBoom(t *testing.T, h *servertest.Harness) {
+	t.Helper()
+	if err := h.Server.PauseAs("proj:epic-a/01", events.IterationError, "boom"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func waitPauseMessages(t *testing.T, sent func() []string, kind events.Kind) []string {
 	t.Helper()
 	servertest.Poll(10*time.Second, func() bool { return len(pauseMessagesOf(sent(), kind)) > 0 })
@@ -82,9 +89,7 @@ func TestRecoveryNotify_SnapshotShowsTheHold(t *testing.T) {
 			<-release
 			return errors.New("remedy refused")
 		})
-		if err := h.Server.PauseAs("proj:epic-a/01", events.IterationError, "boom"); err != nil {
-			t.Fatal(err)
-		}
+		pauseBoom(t, h)
 		waitRecoveryState(t, h, wire.RecoveryPending)
 		close(release)
 		waitRecoveryState(t, h, wire.RecoveryEscalated)
@@ -98,9 +103,7 @@ func TestRecoveryNotify_SnapshotShowsTheHold(t *testing.T) {
 		// Registered after the server, so it runs before the server's
 		// cleanup waits for this remedy to end.
 		t.Cleanup(func() { close(release) })
-		if err := h.Server.PauseAs("proj:epic-a/01", events.IterationError, "boom"); err != nil {
-			t.Fatal(err)
-		}
+		pauseBoom(t, h)
 		waitRecoveryState(t, h, "")
 	})
 }
@@ -136,9 +139,7 @@ func TestRecoveryNotify_SnapshotFollowsTheInvestigation(t *testing.T) {
 	t.Parallel()
 	unmatched := recovery.Entry{ID: "TEST", Type: events.Paused, Kind: events.Spinning, Executor: recovery.ExecutorRule, Enabled: true}
 	h, _ := startNotifyRecoveryWith(t, time.Minute, unmatched)
-	if err := h.Server.PauseAs("proj:epic-a/01", events.IterationError, "boom"); err != nil {
-		t.Fatal(err)
-	}
+	pauseBoom(t, h)
 	waitRecoveryState(t, h, wire.RecoveryEscalated)
 	child := filepath.Join(h.TicketStore, "proj", "epic-a", "issues", "01a-investigate.md")
 	if err := schema.UpdateTicket(child, func(tk *schema.Ticket) { tk.Status = schema.StatusDone }); err != nil {
@@ -156,9 +157,7 @@ func TestRecoveryNotify_RecoveredPauseSendsNothingAndIsCounted(t *testing.T) {
 		close(done)
 		return nil
 	})
-	if err := h.Server.PauseAs("proj:epic-a/01", events.IterationError, "boom"); err != nil {
-		t.Fatal(err)
-	}
+	pauseBoom(t, h)
 	<-done
 	time.Sleep(1500 * time.Millisecond) // a wrongly sent message would show by now
 	if got := pauseMessages(sent()); len(got) != 0 {
@@ -204,9 +203,7 @@ func TestRecoveryNotify_FailedRemedySendsOneMessageNamingTheEntry(t *testing.T) 
 	h, sent := startNotifyRecovery(t, time.Minute, func(recovery.Failure, recovery.Verbs) error {
 		return errors.New("remedy refused")
 	})
-	if err := h.Server.PauseAs("proj:epic-a/01", events.IterationError, "boom"); err != nil {
-		t.Fatal(err)
-	}
+	pauseBoom(t, h)
 	got := waitPauseMessages(t, sent, events.IterationError)
 	if len(got) != 1 || !strings.Contains(got[0], "Automatic recovery gave up. boom") || strings.Contains(got[0], "TEST") {
 		t.Fatalf("sends = %v, want one escalation with the original reason and no entry id", got)
@@ -216,9 +213,7 @@ func TestRecoveryNotify_FailedRemedySendsOneMessageNamingTheEntry(t *testing.T) 
 func TestRecoveryNotify_OkRemedyThatLeavesTheTicketPausedSendsTheMessage(t *testing.T) {
 	t.Parallel()
 	h, sent := startNotifyRecovery(t, time.Minute, func(recovery.Failure, recovery.Verbs) error { return nil })
-	if err := h.Server.PauseAs("proj:epic-a/01", events.IterationError, "boom"); err != nil {
-		t.Fatal(err)
-	}
+	pauseBoom(t, h)
 	got := waitPauseMessages(t, sent, events.IterationError)
 	if len(got) != 1 || !strings.Contains(got[0], "Automatic recovery gave up. boom") || strings.Contains(got[0], "TEST") {
 		t.Fatalf("sends = %v, want one escalation with the original reason and no entry id", got)
@@ -290,9 +285,7 @@ func TestRecoveryNotify_EveryEscalationSendsOneMessageNamingTheEntryAndTheReport
 			if tc.setup != nil {
 				tc.setup(t, h)
 			}
-			if err := h.Server.PauseAs("proj:epic-a/01", events.IterationError, "boom"); err != nil {
-				t.Fatal(err)
-			}
+			pauseBoom(t, h)
 			servertest.Poll(10*time.Second, func() bool { return len(escalationMessages(sent())) > 0 })
 			time.Sleep(1500 * time.Millisecond) // a wrong second message would show by now
 			got := escalationMessages(sent())
@@ -312,9 +305,7 @@ func TestRecovery_AgentEntryMatchIsRecordedWithItsSignatureBeforeTheInvestigatio
 	t.Parallel()
 	entry := recovery.Entry{ID: "AGENT", Type: events.Paused, Kind: events.IterationError, Executor: recovery.ExecutorAgent, Enabled: true}
 	h, _ := startNotifyRecoveryWith(t, time.Minute, entry)
-	if err := h.Server.PauseAs("proj:epic-a/01", events.IterationError, "boom"); err != nil {
-		t.Fatal(err)
-	}
+	pauseBoom(t, h)
 	dir := filepath.Join(h.TicketStore, "proj")
 	var log []runlog.Event
 	appliedAt := func() int {
@@ -343,9 +334,7 @@ func TestRecoveryNotify_SlowRecoverySendsTheOriginalPauseAfterTheHold(t *testing
 	// Registered after the server, so it runs before the server's cleanup
 	// waits for this remedy to end.
 	t.Cleanup(func() { close(release) })
-	if err := h.Server.PauseAs("proj:epic-a/01", events.IterationError, "boom"); err != nil {
-		t.Fatal(err)
-	}
+	pauseBoom(t, h)
 	var got []string
 	servertest.Poll(10*time.Second, func() bool {
 		got = pauseMessages(sent())
