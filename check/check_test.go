@@ -234,6 +234,28 @@ func TestRepoChecksGuardSkillText(t *testing.T) {
 	}
 }
 
+func TestRepoChecksWebTypes(t *testing.T) {
+	cfg := gxChecks(t)
+	const script = "scripts/webtypes-check.sh"
+	for file, want := range map[string]bool{
+		"server/wire/types.go":       true,
+		"server/wire/ops/ops.go":     true,
+		"tygo.yaml":                  true,
+		"webui/src/generated/ops.ts": true,
+		"README.md":                  false,
+	} {
+		got := slices.ContainsFunc(cfg["guards"].Always, func(e AlwaysEntry) bool {
+			return strings.Contains(e.Command, script) && e.appliesTo([]string{file})
+		})
+		if got != want {
+			t.Errorf("%s: guards run the web types check = %v, want %v", file, got, want)
+		}
+	}
+	if full := cfg["guards"].Full; !strings.Contains(full, script) {
+		t.Errorf("guards full command = %q, want it to run %s", full, script)
+	}
+}
+
 func TestRepoChecksSetup(t *testing.T) {
 	got, err := LoadSetup("..", nil)
 	if err != nil {

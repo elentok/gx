@@ -285,6 +285,8 @@ Web checks:
   constant or alias from another package, so give wire types literal values and map cross-package
   types in `type_mappings` (a wire type used by a `server` type needs an `import type` in the
   `server` entry's `frontmatter` too). Check `git diff` for `any`.
+  `gx check` fails on stale generated web types (`scripts/webtypes-check.sh`). It leaves the
+  regenerated files in the tree: review and commit them, then rerun `gx check`.
   tygo makes a TypeScript union only when every constant in the block starts with the full type
   name (tygo v0.2.21 also needs 2 or more such constants). Otherwise the type is `string`, which
   `TestGeneratedStringTypesAreAllowlisted` fails unless the type is in `stringTypes`.
