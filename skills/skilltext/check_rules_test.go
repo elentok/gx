@@ -413,6 +413,11 @@ func TestCodeReviewNotReadLineAndNoReportReading(t *testing.T) {
 		"re-dispatched reviewer gets its own line")
 }
 
+func TestRedRunRule(t *testing.T) {
+	checkAnchors(t, "gx-tdd/SKILL.md", "runner timeout", "harness failure", "awaited event")
+	checkAnchors(t, "gx-implement/SKILL.md", "runner timeout", "harness failure", "awaited event", "](../gx-tdd/SKILL.md)")
+}
+
 func TestEvolveVerifyPartDefinition(t *testing.T) {
 	text := collapseSpace(section(t, readFile(t, "gx-evolve/SKILL.md"), "### Verify parts", "### Check rows"))
 	requirePhrases(t, "Verify parts", text, "`type: verify`", "`Role: part`", "`Role: collect`", "`## Mock states`")

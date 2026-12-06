@@ -228,7 +228,7 @@ func TestSummaryAdd_Refusals(t *testing.T) {
 
 func TestSummaryAdd_RedFirstAccepted(t *testing.T) {
 	t.Parallel()
-	for _, value := range []string{"yes: mostly", "yes: a_test.go:9: timeout = 0, want 5s", "no: docs only", "n/a: no tests"} {
+	for _, value := range []string{"yes: mostly", "yes: a_test.go:9: timeout = 0, want 5s", "yes: wait_test.go:41: no ticket.changed event within 30s: context deadline exceeded", "no: docs only", "n/a: no tests"} {
 		path := newSummaryTicket(t, "")
 		args := summaryArgs(path)
 		args[slices.Index(args, "--red-first")+1] = value

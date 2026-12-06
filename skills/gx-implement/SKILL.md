@@ -407,15 +407,16 @@ surface many tickets later in code-review. In gx, the rules for the flows are in
 skill.
 
 **Bug fixes: confirm red on the old code first (mutation check).** Write the regression test, run
-it against the unfixed code, and see it fail for the bug's reason (not a harness error or timeout).
+it against the unfixed code, and see it fail for the bug's reason (not a harness failure or runner timeout; see [gx-tdd](../gx-tdd/SKILL.md)).
 Only then apply the fix and see it go green. A test that passes before the fix proves nothing:
 rework it until it fails. If a required red cannot be shown after a reasonable attempt, do not
 pause: record what the seam was, what you tried and why it stayed green under `## Spec deviations`,
 keep the green work and continue.
 
 **Every new test needs a red run, not only bug fixes.** Run each new test against the old code and
-see an assertion fail for the right reason, then make the change. A compile error is never red, and
-neither is a timeout: add a stub so that an assertion fails, else record `no: <reason>`. Record
+see an assertion fail for the right reason, then make the change. A compile error, a runner
+timeout and a harness failure are never red, while the test's own wait that names the awaited event
+is (rule: [gx-tdd](../gx-tdd/SKILL.md)). Add a stub so that an assertion fails, else record `no: <reason>`. Record
 `yes: <the failing assertion line>` only when every new test was shown red. When only some were, record
 `no: <reason>`, naming the untested ones and why. In a Go project, once the change is already written,
 `gx brief go-test --against <target> -run '^TestX$' ./pkg` (`HEAD` while it is uncommitted) runs your

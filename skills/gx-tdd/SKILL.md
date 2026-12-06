@@ -56,7 +56,13 @@ cannot be observed, so the ticket author can approve a different seam.
 proof and the seam cannot show the race or bug after a reasonable attempt, record what the seam was,
 what you tried and why it stayed green under `## Spec deviations`. Keep the green work and continue.
 
-**A compile error is never red.** Add a stub so that an assertion fails, else record
+**A compile error is never red, and neither is a runner timeout or a harness failure.** A runner
+timeout is go `panic: test timed out after`, vitest `Test timed out in` or Playwright `Test timeout of`.
+A harness failure is a failed setup or fixture, no chat answer, a server that did not start, a build
+error or an unresolved import. The test's own wait that names the awaited event or state and expires
+(`no ticket.changed event within 30s: context deadline exceeded`) is red for an "event is published"
+or "state is reached" seam; record it as `yes: <that failing line>`. Every other case needs an
+assertion failure that names the awaited behaviour: fix the harness or add a stub so that one fails, else record
 `Red-first: no: <reason>`. On a ticket with Test seams, gx accepts a `no:` reason only if it starts
 with `premise rejected`, `interrupted` or `test-only`; any other reason is refused, so do the red run
 first. A shown red is recorded as `yes: <the failing assertion line>`. When only
