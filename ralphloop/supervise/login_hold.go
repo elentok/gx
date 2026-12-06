@@ -207,7 +207,11 @@ func waitLoginWorks(d deps.Deps, p LaunchParams) error {
 // or its died error stands.
 func HoldClaudeLogin(d deps.Deps, p *LaunchParams, sessionID *string, died error) (held bool, err error) {
 	if died != nil && (p.Resume == nil || !errors.Is(died, agentrunner.ErrSessionDied)) {
-		ReportLoginError(d, *p, *sessionID)
+		// An unreachable holder is no death: the server re-adopts the session and
+		// waits again, and a report here would make the error line stale for it.
+		if !errors.Is(died, holder.ErrHolderUnreachable) {
+			ReportLoginError(d, *p, *sessionID)
+		}
 		return false, nil
 	}
 	if p.login != nil && died == nil {

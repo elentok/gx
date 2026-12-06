@@ -18,6 +18,7 @@ import (
 	"github.com/elentok/gx/agentrunner/claudeui"
 	"github.com/elentok/gx/claudeauth"
 	"github.com/elentok/gx/events"
+	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/ralphloop/worktree"
@@ -347,7 +348,13 @@ func WaitIterationFinished(d deps.Deps, o OneIteration, w IterationWorktree, s a
 		OnLoginHold: o.OnLoginHold,
 		Stopped:     o.Stopped,
 	}
-	defer func() { supervise.CloseLoginHold(&p, err) }()
+	defer func() {
+		// The server re-adopts an unreachable holder and waits again with this
+		// hold as a saved one.
+		if !errors.Is(err, holder.ErrHolderUnreachable) {
+			supervise.CloseLoginHold(&p, err)
+		}
+	}()
 	in := supervise.WatchPersonInput(d.Runner, s)
 	defer func() { in.Close() }()
 	p.Input = in

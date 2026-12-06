@@ -481,6 +481,7 @@ func (l *Launcher) waitKeepingHolder(rc *runContext, addr tickets.Address) error
 			if !errors.Is(err, holder.ErrHolderUnreachable) {
 				return err
 			}
+			keepOpenHold(l, rc, addr)
 		} else {
 			time.Sleep(cmp.Or(rc.deps.GuardPoll, supervise.SmartZonePollMs*time.Millisecond))
 			_, err = rc.deps.Runner.Status(rc.run.Session)
@@ -494,9 +495,23 @@ func (l *Launcher) waitKeepingHolder(rc *runContext, addr tickets.Address) error
 		failures++
 		if failures >= HolderReadoptCap {
 			l.markHolderUnreachable(addr, false)
+			// The pause that follows leaves no hold behind on the card or the merge lock.
+			rc.one.ResumeHold = nil
+			l.markLoginHold(rc.ticketAddr, nil)
 			return fmt.Errorf("dial failed %d times with the holder alive: %w", failures, err)
 		}
 		l.markHolderUnreachable(addr, true)
+	}
+}
+
+// keepOpenHold hands the next wait the Login hold the last one left standing on
+// an unreachable holder, as a saved hold of a live agent: it goes on as after a
+// gx restart, with no second log entry. A hold still waiting for the login is
+// not touched: its wait outlasts the holder.
+func keepOpenHold(l *Launcher, rc *runContext, addr tickets.Address) {
+	if t, ok := l.Registry.Tracked(addr.String()); ok && t.LoginHold != nil && t.LoginHold.Working {
+		hold := *t.LoginHold
+		rc.one.ResumeHold = supervise.NewSavedHold(&hold, false)
 	}
 }
 
