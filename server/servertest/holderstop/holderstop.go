@@ -15,6 +15,10 @@ import (
 	"github.com/elentok/gx/nativerunner/holder"
 )
 
+// StartDelayEnv is a duration (such as "1s") the test holder sleeps for before
+// it runs, so a test can end while its holder is still starting.
+const StartDelayEnv = "GX_SERVERTEST_HOLDER_START_DELAY"
+
 // Wait bounds how long Stop waits for holder processes to go; past it the rest
 // are killed.
 const Wait = 10 * time.Second

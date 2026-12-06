@@ -9,6 +9,7 @@ import (
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/servertest/explainwait"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil/runnerfake"
 	"github.com/elentok/gx/tickets/schema"
@@ -46,7 +47,7 @@ func TestJudgeSkipPace_StartCountsTowardTheHourlyLimit(t *testing.T) {
 	waitStarted(t, fake, judgeLabel)
 	waitStarted(t, fake, secondJudgeLabel)
 	waitStarted(t, fake, "epic-a-iter-04")
-	servertest.WaitExplain(t, h, "proj:epic-a/03", "the hourly limit", func(v string) bool {
+	explainwait.For(t, h, "proj:epic-a/03", "the hourly limit", func(v string) bool {
 		return strings.HasPrefix(v, wire.VerdictJudgePacePrefix) && strings.Contains(v, "hourly limit")
 	})
 }
@@ -59,7 +60,7 @@ func TestJudgeSkipPace_SecondAttemptSkipsAndMaxJudgesStillHolds(t *testing.T) {
 	h, fake, store := queueJudges(t, []string{"01", "02"}, "claude", "2.1.328", watchedJudge, oneSlot,
 		pacedByMark(t), skipping(t, "01", "02"))
 	awaitJudgeRun(t, h, fake, 1)
-	servertest.WaitExplain(t, h, "proj:epic-a/02", "the concurrency cap", func(v string) bool { return v == wire.VerdictConcurrencyCap })
+	explainwait.For(t, h, "proj:epic-a/02", "the concurrency cap", func(v string) bool { return v == wire.VerdictConcurrencyCap })
 
 	failOnce(t, h, fake, store, 2)
 	fake.SetState(judgeLabel, agentrunner.StateIdle, "")
@@ -73,7 +74,7 @@ func TestJudgeSkipPace_UsageStopStillHolds(t *testing.T) {
 	h, _, _ := queueJudge(t, "claude", "2.1.328",
 		claudeSample(t, sample(0, usageWindow(99, inFuture(time.Hour)), nil)), skipping(t, "01"))
 
-	servertest.WaitExplain(t, h, judgeAddr, "the usage stop", func(v string) bool {
+	explainwait.For(t, h, judgeAddr, "the usage stop", func(v string) bool {
 		return strings.HasPrefix(v, wire.VerdictUsagePrefixClaude)
 	})
 }
@@ -86,13 +87,13 @@ func TestJudgeSkipPace_RateLimitStillHolds(t *testing.T) {
 	awaitJudgeRun(t, h, fake, 1)
 	fake.SetLimitedUnknownReset(judgeLabel)
 	fake.SetState(judgeLabel, agentrunner.StateDone, "")
-	servertest.WaitExplain(t, h, judgeAddr, "the rate-limit hold", func(v string) bool { return v == wire.VerdictRateLimited })
+	explainwait.For(t, h, judgeAddr, "the rate-limit hold", func(v string) bool { return v == wire.VerdictRateLimited })
 
 	next := *h.Server.Settings().Load()
 	next.MaxJudges = 2
 	h.Server.Settings().Store(&next)
 
-	servertest.WaitExplain(t, h, "proj:epic-a/02", "the rate-limit hold", func(v string) bool { return v == wire.VerdictRateLimited })
+	explainwait.For(t, h, "proj:epic-a/02", "the rate-limit hold", func(v string) bool { return v == wire.VerdictRateLimited })
 	if n := len(fake.StartOptions(secondJudgeLabel)); n != 0 {
 		t.Errorf("%d starts of the second judge under the rate limit, want none", n)
 	}

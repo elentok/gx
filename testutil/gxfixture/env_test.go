@@ -6,6 +6,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/devbuildseed"
 	"github.com/elentok/gx/testutil/gxfixture/fixturetest"
 	"github.com/elentok/gx/testutil/gxfixture/output"
+	"github.com/elentok/gx/testutil/gxfixture/serverenv"
 	"github.com/elentok/gx/testutil/vitefake"
 	"io"
 	"maps"
@@ -77,9 +78,9 @@ func TestIsolatedEnv_NamesTheOwnerSoTheServerAndHoldersStopWithIt(t *testing.T) 
 }
 
 func TestIsolatedEnv_NamesTheServerEnvFileInBothEnvs(t *testing.T) {
-	t.Setenv(serverEnvFileVar, "/the/callers")
+	t.Setenv(serverenv.Var, "/the/callers")
 	env, cliEnv := isolatedEnv("/tmp/r", "/tmp/r/bin")
-	want := serverEnvFileVar + "=/tmp/r/server-env.json"
+	want := serverenv.Var + "=/tmp/r/server-env.json"
 	for name, list := range map[string][]string{"server env": env, "cliEnv": cliEnv} {
 		if !slices.Contains(list, want) {
 			t.Errorf("%s lacks %s", name, want)

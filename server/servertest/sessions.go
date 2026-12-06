@@ -30,10 +30,6 @@ const holderArg = "servertest-agent-holder"
 // the server's env.
 const TestPidEnv = "GX_SERVERTEST_PID"
 
-// HolderStartDelayEnv is a duration (such as "1s") the test holder sleeps for
-// before it runs, so a test can end while its holder is still starting.
-const HolderStartDelayEnv = "GX_SERVERTEST_HOLDER_START_DELAY"
-
 // WithTestHolder hosts interactive sessions in the test binary itself, whose
 // TestMain must call RunSessionProcesses. Pair it with the fake harness
 // (agentfake.HarnessKind) so no session runs claude.
@@ -112,7 +108,7 @@ func RunSessionProcesses() {
 		if pid, err := strconv.Atoi(os.Getenv(TestPidEnv)); err == nil {
 			go exitWithTest(pid)
 		}
-		if d, err := time.ParseDuration(os.Getenv(HolderStartDelayEnv)); err == nil {
+		if d, err := time.ParseDuration(os.Getenv(holderstop.StartDelayEnv)); err == nil {
 			time.Sleep(d)
 		}
 		if err := runTestHolder(os.Args[2:]); err != nil {

@@ -20,6 +20,7 @@ import (
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/sched"
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/servertest/explainwait"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/followuplist"
 	"github.com/elentok/gx/tickets"
@@ -75,7 +76,7 @@ func TestJudgePaceList_PacedRowsCarryTheExplainTimeUnderARateLimitToo(t *testing
 	const label = "one-offs-iter-01"
 	fake.SetLimitedUnknownReset(label)
 	fake.SetState(label, agentrunner.StateDone, "")
-	servertest.WaitExplain(t, h, judge2, wire.VerdictRateLimited, func(v string) bool { return v == wire.VerdictRateLimited })
+	explainwait.For(t, h, judge2, wire.VerdictRateLimited, func(v string) bool { return v == wire.VerdictRateLimited })
 	check()
 }
 

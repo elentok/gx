@@ -11,6 +11,7 @@ import (
 	"github.com/elentok/gx/nativerunner"
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/servertest/explainwait"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil/runnerfake"
 )
@@ -28,7 +29,7 @@ func paceConfig(clock *servertest.RestClock, limit int) func(*server.Config) {
 // wantPaced waits until explain says the pace holds addr until next.
 func wantPaced(t *testing.T, h *servertest.Harness, _ context.Context, addr string, next time.Time) {
 	t.Helper()
-	servertest.WaitExplain(t, h, addr, "the pace until "+next.Format(time.RFC3339), func(v string) bool {
+	explainwait.For(t, h, addr, "the pace until "+next.Format(time.RFC3339), func(v string) bool {
 		return strings.HasPrefix(v, wire.VerdictJudgePacePrefix) && strings.Contains(v, next.Format(time.RFC3339))
 	})
 }

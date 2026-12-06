@@ -7,6 +7,7 @@ import (
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/servertest/explainwait"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil/runnerfake"
 )
@@ -19,7 +20,7 @@ func twoStartsOneAtATime(_ *runnerfake.Runner, c *server.Config) {
 // waitSecondJudgePaced waits until the pace holds the second judge.
 func waitSecondJudgePaced(t *testing.T, h *servertest.Harness) {
 	t.Helper()
-	servertest.WaitExplain(t, h, "proj:epic-a/02", "the pace to hold the second judge", func(v string) bool {
+	explainwait.For(t, h, "proj:epic-a/02", "the pace to hold the second judge", func(v string) bool {
 		return strings.HasPrefix(v, wire.VerdictJudgePacePrefix)
 	})
 }

@@ -56,20 +56,6 @@ func Poll(timeout time.Duration, cond func() bool) bool {
 	return true
 }
 
-// WaitExplain polls the explain answer of address for 10s until ok holds for
-// its verdict; an error counts as not yet matched. what names the wanted answer.
-func WaitExplain(t *testing.T, h *Harness, address, what string, ok func(verdict string) bool) {
-	t.Helper()
-	var ex wire.Explanation
-	var err error
-	if !Poll(10*time.Second, func() bool {
-		ex, err = h.Client.Reads.Explain(context.Background(), address)
-		return err == nil && ok(ex.Verdict)
-	}) {
-		t.Fatalf("explain %s = %+v, %v; want %s", address, ex, err, what)
-	}
-}
-
 // WaitMigrations fails the test unless h's start-up migrations end in time.
 func WaitMigrations(t *testing.T, h *Harness) {
 	t.Helper()

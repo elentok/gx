@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/servertest/holderstop"
 )
 
 // A test that ends while its holder is still starting leaves no holder behind:
@@ -13,7 +14,7 @@ func TestHarnessCleanup_StopsAHolderStillStarting(t *testing.T) {
 	t.Parallel()
 	var conv string
 	t.Run("session", func(t *testing.T) {
-		_, _, _, _, conv = startFakeSession(t, servertest.WithEnv(servertest.HolderStartDelayEnv+"=1s"))
+		_, _, _, _, conv = startFakeSession(t, servertest.WithEnv(holderstop.StartDelayEnv+"=1s"))
 	})
 	// The subtest's cleanups have run: nothing may be left to find.
 	if exec.Command("pgrep", "-f", conv).Run() == nil {

@@ -11,6 +11,7 @@ import (
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/limits"
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/servertest/explainwait"
 	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil/runnerfake"
@@ -69,7 +70,7 @@ func codexWeeklyReading(t *testing.T, w *wire.LimitWindow) seed {
 func waitHeld(t *testing.T, h *servertest.Harness, cause string, next int64) {
 	t.Helper()
 	want := wire.VerdictJudgePacePrefix + cause + ", next start " + time.Unix(next, 0).UTC().Format(time.RFC3339)
-	servertest.WaitExplain(t, h, judgeAddr, fmt.Sprintf("%q", want), func(v string) bool { return v == want })
+	explainwait.For(t, h, judgeAddr, fmt.Sprintf("%q", want), func(v string) bool { return v == want })
 }
 
 func TestJudgeStopMark_Holds(t *testing.T) {
@@ -206,7 +207,7 @@ func TestJudgeStopMark_LaterOfMarkAndHourlyLimitWins(t *testing.T) {
 			next.JudgeFiveHourStopMark = 50
 			h.Server.Settings().Store(&next)
 
-			servertest.WaitExplain(t, h, "proj:epic-a/02", "the "+tt.wantCause, func(v string) bool {
+			explainwait.For(t, h, "proj:epic-a/02", "the "+tt.wantCause, func(v string) bool {
 				return strings.HasPrefix(v, wire.VerdictJudgePacePrefix) && strings.Contains(v, tt.wantCause)
 			})
 		})
