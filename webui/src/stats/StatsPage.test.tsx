@@ -54,6 +54,25 @@ test("the Throughput cards follow their headline rules", async () => {
     expect(within(legend).getByText(label)).toBeTruthy()
 })
 
+test("Claude spend comes before the burn cards, and only with spend data", async () => {
+  const days = ["2026-10-21", "2026-10-22", "2026-10-23"].map((date) => ({
+    date,
+    amount: 5,
+    no_data: false,
+  }))
+  renderStats(async () =>
+    statsOf({}, { claude_spend: { has_samples: true, currency: "$", days, sum: 15, average: 5 } }),
+  )
+  const spend = await cardEl("Claude spend")
+  const burn = await cardEl("Claude weekly burn")
+  expect(spend.compareDocumentPosition(burn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(spend.getAttribute("data-mock-part")).toBe("spend-daily-card")
+  cleanup()
+  renderStats(async () => statsOf())
+  await cardEl("Claude weekly burn")
+  expect(screen.queryByText("Claude spend")).toBeNull()
+})
+
 test.each([
   [14, "tickets-merged"],
   [30, "tickets-merged-30d"],

@@ -21,6 +21,7 @@ import { DesignStats } from "./DesignStats"
 import { limitBurnCards } from "./LimitBurnCards"
 import { quotaCards } from "./QuotaCards"
 import { Section } from "./Section"
+import { spendCards } from "./SpendCards"
 import {
   axisOf,
   parseRange,
@@ -144,6 +145,7 @@ function mentalHealthCards(stats: Stats, axis: DayAxis): ChartCard[] {
 
 function costCards(stats: Stats, axis: DayAxis, project: string): ChartCard[] {
   return [
+    ...spendCards({ axis, spend: stats.claude_spend, project }),
     ...limitBurnCards({ axis, burns: stats.limit_burn, project }),
     ...quotaCards(stats.limit_burn, axis, project),
     {

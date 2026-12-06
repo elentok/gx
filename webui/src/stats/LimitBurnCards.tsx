@@ -50,7 +50,7 @@ function limitBurnCard({
         </Text>
       </>
     ),
-    small: `${points(burn.average)} quota percentage points/day${partial ? ` · starts ${dayLabel(burn.start_day!)}` : ""}`,
+    small: `${points(burn.average)} quota percentage points/day${startsNote(burn.start_day)}`,
     series: [{ key: "burn", label: "Quota percentage points", color, values }],
     dayNotes,
     // Quota points stay raw; the StatCard default would round and group them.
@@ -88,20 +88,28 @@ function limitBurnCard({
             Reset days are marked ↺ in the tooltip.
           </Text>
         )}
-        {project && (
-          <>
-            <Text as="span" fontSize="xs" color="text.dim" display="block" mt="1">
-              All projects
-            </Text>
-            <Text fontSize="xs" color="text.dim">
-              The limit counts all use on your account
-            </Text>
-          </>
-        )}
+        {project && <AllProjectsNote />}
       </>
     ),
   }
 }
+
+export function AllProjectsNote() {
+  return (
+    <>
+      <Text as="span" fontSize="xs" color="text.dim" display="block" mt="1">
+        All projects
+      </Text>
+      <Text fontSize="xs" color="text.dim">
+        The limit counts all use on your account
+      </Text>
+    </>
+  )
+}
+
+/** " · starts Oct 12" for a card whose history begins inside the range. */
+export const startsNote = (startDay: string | undefined): string =>
+  startDay === undefined ? "" : ` · starts ${dayLabel(startDay)}`
 
 export function limitBurnCards({
   axis,
