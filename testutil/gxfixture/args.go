@@ -17,7 +17,7 @@ type opts struct {
 	fakeSecurity                                string
 	autoAdvance, commandListAge, stallThreshold string
 	mockDir, shape, now                         string
-	limitsReadInterval                          string
+	limitsReadInterval, evidenceDir             string
 	configs                                     []string
 	hold, shellEnv, hideCodex, help             bool
 	// stop and open are the name or pid after that subcommand; empty without it.
@@ -52,6 +52,7 @@ var flagDefs = []flagDef{
 	{name: "--config", arg: "<dotted.key>=<json>", help: "set a config key; repeatable", list: func(o *opts) *[]string { return &o.configs }},
 	{name: "--judge-usage", arg: usageseed.Form, help: "seed a usage reading of the judge scenario; repeatable", list: func(o *opts) *[]string { return &o.judgeUsage }},
 	{name: "--mock-dir", arg: "<path>", help: "serve the directory over loopback HTTP", value: func(o *opts) *string { return &o.mockDir }},
+	{name: "--evidence-dir", arg: "<path>", help: "copy the server log and store files here before the root is removed", value: func(o *opts) *string { return &o.evidenceDir }},
 	{name: "--auto-advance-delay", arg: "<duration>", help: "shorten the run-end countdown", value: func(o *opts) *string { return &o.autoAdvance }},
 	{name: "--command-list-age", arg: "<duration>", help: "how long a command list is cached", value: func(o *opts) *string { return &o.commandListAge }},
 	{name: "--stall-threshold", arg: "<duration>", help: "shorten the stalled-session threshold", value: func(o *opts) *string { return &o.stallThreshold }},

@@ -13,7 +13,7 @@ import {
   writeFile,
 } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { dirname, join } from "node:path"
+import { basename, dirname, join } from "node:path"
 import { promisify } from "node:util"
 import { expect, test as base, type Locator, type Page } from "@playwright/test"
 import { MAIN_HEADING_ATTR } from "../src/shell/focusMainHeading"
@@ -412,6 +412,7 @@ async function startFixture(
   fakecodex = true,
   shape?: string,
   commandListAge?: string,
+  evidenceDir?: string,
 ): Promise<{ fixture: Fixture; stop: () => Promise<void> }> {
   const proc = spawn(
     process.env.GX_E2E_GXFIXTURE!,
@@ -430,6 +431,7 @@ async function startFixture(
       ...(stallThreshold ? ["--stall-threshold", stallThreshold] : []),
       ...(commandListAge ? ["--command-list-age", commandListAge] : []),
       ...(shape ? ["--shape", shape] : []),
+      ...(evidenceDir ? ["--evidence-dir", evidenceDir] : []),
       ...Object.entries(config).flatMap(([key, value]) => ["--config", `${key}=${value}`]),
       scenario,
     ],
@@ -797,11 +799,15 @@ export const test = base.extend<{
     },
   ) => Promise<Fixture>
 }>({
-  start: async ({ page }, use) => {
+  start: async ({ page }, use, testInfo) => {
     const stops: Array<() => Promise<void>> = []
+    // gxfixture copies its server log and store here when it stops; a failed test keeps them.
+    const evidence: string[] = []
     let allowedReloads = 0
     await use(async (scenario, opts) => {
       allowedReloads = opts?.reloads ?? 0
+      const evidenceDir = testInfo.outputPath(`fixture-${evidence.length + 1}`)
+      evidence.push(evidenceDir)
       const { fixture, stop } = await startFixture(
         scenario,
         page,
@@ -812,6 +818,7 @@ export const test = base.extend<{
         opts?.fakecodex,
         opts?.shape,
         opts?.commandListAge,
+        evidenceDir,
       )
       stops.push(stop)
       return fixture
@@ -822,12 +829,30 @@ export const test = base.extend<{
       ? await page.evaluate((key) => sessionStorage.getItem(key), LOADS)
       : undefined
     await Promise.all(stops.map((stop) => stop()))
-    if (!started) return
-    expect(loads, "no reload count: the page left its origin").not.toBeNull()
-    expect(
-      Number(loads),
-      `the page was reloaded more than the ${allowedReloads} allowed during the flow`,
-    ).toBeLessThanOrEqual(allowedReloads)
+    // testInfo.status does not show a failure of the checks below yet, so they set this themselves.
+    let failed = testInfo.status !== testInfo.expectedStatus
+    try {
+      if (!started) return
+      expect(loads, "no reload count: the page left its origin").not.toBeNull()
+      expect(
+        Number(loads),
+        `the page was reloaded more than the ${allowedReloads} allowed during the flow`,
+      ).toBeLessThanOrEqual(allowedReloads)
+    } catch (err) {
+      failed = true
+      throw err
+    } finally {
+      if (failed) {
+        for (const dir of evidence) {
+          const path = join(dir, "server.out")
+          if (await stat(path).catch(() => null)) {
+            await testInfo.attach(`${basename(dir)}-server.out`, { path })
+          }
+        }
+      } else {
+        await Promise.all(evidence.map((dir) => rm(dir, { recursive: true, force: true })))
+      }
+    }
   },
 })
 

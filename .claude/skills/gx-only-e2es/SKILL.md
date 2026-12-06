@@ -171,6 +171,9 @@ Tickets 14 and 45b also lost time on hand-built baselines.
    The rerun-once rule below is the whole baseline.
 3. Never run `gx tickets ask` about a failure before step 1.
 
+The fixture server's log is `server.out` in the `fixture-N` folder beside `error-context.md` (the
+store files are there too). A failed test keeps it; a passed test deletes it.
+
 ## An unrelated failing flow: rerun once, file it, stop
 
 **Why:** ticket 14 reran a whole flow file about 25 times, with hand-built filters, on a failure

@@ -26,6 +26,7 @@ func TestParseArgs(t *testing.T) {
 			scenario: "mixed", autoAdvance: "1s", commandListAge: "2s", stallThreshold: "3s",
 			mockDir: "/m", shape: "stale", gx: "/gx", fakeClaude: "/fc", fakeCodex: "/fx", fakeSecurity: "/fs",
 		}},
+		{name: "evidence dir", args: []string{"--evidence-dir", "/e", "ready"}, want: opts{scenario: "ready", evidenceDir: "/e"}},
 		{name: "repeated config", args: []string{"--config", "a.b=1", "edge", "--config", "c.d=true"}, want: opts{scenario: "edge", configs: []string{"a.b=1", "c.d=true"}}},
 		{name: "last positional wins", args: []string{"ready", "mixed"}, want: opts{scenario: "mixed"}},
 		{name: "unknown name is kept for the lookup", args: []string{"nope"}, want: opts{scenario: "nope"}},

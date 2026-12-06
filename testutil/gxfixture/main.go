@@ -68,6 +68,7 @@ import (
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/gxfixture/catalog"
 	"github.com/elentok/gx/testutil/gxfixture/epicwaiting"
+	"github.com/elentok/gx/testutil/gxfixture/evidence"
 	"github.com/elentok/gx/testutil/gxfixture/fixturectl"
 	"github.com/elentok/gx/testutil/gxfixture/output"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
@@ -187,6 +188,7 @@ func run(args []string) (err error) {
 		return err
 	}
 	defer removeAll(root)
+	defer func() { evidence.Save(root, o.evidenceDir) }()
 	// Caught from here on, so a Ctrl-C or kill while building or seeding still
 	// unwinds through the removeAll above instead of leaking the root.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
