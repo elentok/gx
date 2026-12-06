@@ -208,6 +208,44 @@ func TestVerifyBodies_StoriesSectionListsEveryUnitCollectHasNone(t *testing.T) {
 	}
 }
 
+func TestVerifyBodies_EachStoryAndMockLineEndsWithItsRecordCommand(t *testing.T) {
+	t.Parallel()
+	spec := strings.Replace(groupedSpec, "## Verification\n\n", "## Verification\n\n2. numbered two\n\n", 1) +
+		"\n**Mock states**\n\n- m1\n"
+	ts, err := BuildVerifyTickets(VerifyPlan{Stories: []PlanStory{story(2, "", 0), story(3, "", 0, "m1")}}, spec, "x.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := ts[0].Body
+	const rec = "gx tickets verified add <addr> --unit "
+	story2, rest, _ := strings.Cut(body, "## Story 3")
+	story3, mock, _ := strings.Cut(rest, "## Mock states")
+	for _, c := range []struct{ name, section, want string }{
+		{"numbered", story2, rec + "'Story 2' --verdict <pass|fail|unchecked> --note '<note>'\n```"},
+		{"shared", story3, rec + "'Story 3' --verdict <pass|fail|unchecked> --note '<note>'\n```"},
+		{"mock", mock, rec + "'Mock states: m1' --verdict <pass|fail|unchecked> --note '<note>' --mock-label 'Mock <mock path> <state> <width>'\n```"},
+	} {
+		if !strings.Contains(c.section, c.want) {
+			t.Errorf("%s: missing %q in:\n%s", c.name, c.want, c.section)
+		}
+		if n := strings.Count(c.section, "verified add"); n != 1 {
+			t.Errorf("%s: %d record commands, want 1", c.name, n)
+		}
+	}
+	if i := strings.Index(story3, "Verification: Block"); i < 0 || strings.Index(story3, rec) < i {
+		t.Errorf("shared story's command must follow its Verification line:\n%s", story3)
+	}
+	parts, err := BuildVerifyTickets(VerifyPlan{Stories: []PlanStory{story(1, "", 7), story(4, "", 1)}}, groupedSpec, "x.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range parts {
+		if p.Slug == "verify-collect" && strings.Contains(p.Body, "verified add") {
+			t.Errorf("collect body holds a record command:\n%s", p.Body)
+		}
+	}
+}
+
 func TestVerifyBodies_GroupHeadingGivesWholeBlock(t *testing.T) {
 	t.Parallel()
 	body, err := buildBody(t, groupedSpec, 1, 4)

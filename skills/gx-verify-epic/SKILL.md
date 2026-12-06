@@ -54,7 +54,13 @@ This is the one definition of a part's body format. gx-to-tickets and the collec
   `Verification: Block <k>` instead of repeating it.
 - Per Mock states line of the spec's Verification section: the line word for word (mock path, state,
   width, scenario, parts), and its estimate from `gx tickets verify-plan --table`.
-- A next-round part also adds, per story, the finding and the fix ticket it rechecks.
+- Each story block and each Mock states line ends with its own record command, with the unit key
+  filled in and `<addr>` left literal: `gx tickets verified add <addr> --unit 'Story 3' --verdict
+  <pass|fail|unchecked> --note '<note>'`. A Mock states line adds `--mock-label 'Mock <mock path>
+  <state> <width>'`. A story that points at a shared block still ends with its own command. Parts
+  written by hand carry it too.
+- A next-round part also adds, per story, the finding and the fix ticket it rechecks, and the same
+  record command.
 
 Section names are free. The part writes its results under `## Results` (step 4).
 
@@ -218,7 +224,7 @@ With none, skip this block: the epic verifies as before.
 **Part.** Record each story in your own ticket only, right after you check that story, with one call
 ([Verified section](#verified-section)) and the spec's story numbers. Do not wait to record them all
 at the end. When one run covers several stories (a batch of flows), record every covered story before
-the next check. Findings go below the result lines, with enough detail for someone else to fix them.
+the next check. Run the block's own record command before you read the next story. Findings go below the result lines, with enough detail for someone else to fix them.
 To add one, read the section with `gx tickets show <addr> --section Results`, write all of it plus
 the finding to a scratchpad file with Write, then `gx tickets section <addr> "Results" - < <file>`
 (never a heredoc, never edit the ticket file by path). A part never fixes, never commits, never

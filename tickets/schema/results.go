@@ -36,6 +36,18 @@ func VerifiedAddCommand(path string) string {
 		" (for a \"Mock states\" unit, add --mock-label 'Mock <mock path> <state> <width>')"
 }
 
+// VerifiedAddUnitCommand is the record command printed at the end of one unit's
+// block in a verify body. The ticket stays the literal <addr>: addresses are
+// unknown when bodies are written. A Mock states unit also gets the label template.
+func VerifiedAddUnitCommand(unit string, mock bool) string {
+	cmd := "gx tickets verified add <addr> --unit " + shellQuote(unit) +
+		" --verdict <pass|fail|unchecked> --note '<note>'"
+	if mock {
+		cmd += " --mock-label 'Mock <mock path> <state> <width>'"
+	}
+	return cmd
+}
+
 func shellQuote(s string) string {
 	if !strings.ContainsAny(s, " \t'\"\\$`") {
 		return s

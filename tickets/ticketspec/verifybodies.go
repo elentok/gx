@@ -80,8 +80,8 @@ func BuildVerifyTickets(plan VerifyPlan, spec, specPath string) ([]VerifyTicket,
 				} else {
 					verify = fmt.Sprintf("Verification: Block %d in `%s`.", shared.add(entry, schema.StoryKey(n)), verificationBlocksHeading)
 				}
-				fmt.Fprintf(&blocks, "\n## Story %d (estimate %s)\n\nStory:\n\n%s\n\n%s\n",
-					n, tokensK(storyTokens(s)), fence(text), verify)
+				fmt.Fprintf(&blocks, "\n## Story %d (estimate %s)\n\nStory:\n\n%s\n\n%s\n\nRecord this story now, before the next one:\n\n%s\n",
+					n, tokensK(storyTokens(s)), fence(text), verify, fence(schema.VerifiedAddUnitCommand(schema.StoryKey(n), false)))
 				for _, m := range s.MockStates {
 					if !slices.Contains(states, m) {
 						states = append(states, m)
@@ -96,7 +96,8 @@ func BuildVerifyTickets(plan VerifyPlan, spec, specPath string) ([]VerifyTicket,
 					if !ok {
 						errs = append(errs, fmt.Errorf("mock state %q has no line in the Mock states list of %s", m, specPath))
 					}
-					fmt.Fprintf(&blocks, "\n(estimate %s)\n\n%s\n", tokensK(MockStateTokens), fence(line))
+					fmt.Fprintf(&blocks, "\n(estimate %s)\n\n%s\n\nRecord this line now, before the next one:\n\n%s\n",
+						tokensK(MockStateTokens), fence(line), fence(schema.VerifiedAddUnitCommand(schema.MockStatesKey(m), true)))
 				}
 			}
 			fmt.Fprintf(&b, "\n## Stories\n\n%s\n", schema.StoriesSection(units))

@@ -231,6 +231,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"verify-epic verified", "gx-verify-epic/SKILL.md", []string{
 			"### Verified section", "`## Verified`", "`- <story> — <verdict> @ <commit>`", "equals the current HEAD",
 			"gx tickets verified add <addr>", "--mock-label",
+			"ends with its own record command", "Run the block's own record command before you read the next story",
 		}},
 		{"verify-epic blocked preconditions", "gx-verify-epic/SKILL.md", []string{
 			"### Blocked preconditions", "short timeout", "`- Story <n>: unchecked, blocked: <reason>`",
