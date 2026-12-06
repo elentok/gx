@@ -29,7 +29,11 @@ gets one JSON line per reading.
 The `spend-limit` scenario is a gateway machine: a scripted `claude` answers `/usage` with a Spend limit text and no
 usage report, acts as the normal fake claude otherwise, and no `codex` is on PATH (do not pass `--hide-codex`).
 `--shape` takes `low` (default, $215.13 of $250.00, monthly, resets in 12 days), `hold` (100%),
-`past-reset`, `no-period` (no period, no reset) or `no-limit` (the `Spend (UTC):` text, no stored limit).
+`past-reset`, `no-period` (no period, no reset), `no-limit` (the `Spend (UTC):` text, no stored limit) or
+`refused`: the limit at 100% and `demo:limited-epic/01` refused and held as rate-limited, with
+`demo:waiting-epic/01` waiting on the spend verdict (its reset is 6 hours ahead, so only the server can release
+it). `refused` also prints `prompt_log` (a JSON line per prompt a session gets) and `refuse_file` (while it exists,
+the session refuses its next prompt again; without it, the prompt finishes the ticket).
 Each starts with one reading made at start and gx spend of $4.82 today; the reading timer is off.
 `ready-epic` is not queued. It prints `limits_timed` like `limits-timed`: rewrite `control_file` with
 `{ claude: { mode: "gateway", text } }` to change the next reading. To change amounts, rewrite the text and

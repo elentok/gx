@@ -69,6 +69,9 @@ func (t *tui) submit() error {
 	}
 	switch t.pid.Status {
 	case StatusIdle:
+		if err := t.opts.logPrompt(t.pid.Cwd, text); err != nil {
+			return err
+		}
 		if cfg := t.opts.judgeConfig(t.pid.Cwd); cfg != nil {
 			return t.judgeTurn(text, *cfg)
 		}
@@ -77,6 +80,13 @@ func (t *tui) submit() error {
 		}
 		if failsFirstMessage(t) && text != "" && !strings.HasPrefix(text, "/") {
 			return t.modelErrorTurn(text)
+		}
+		if w := t.resume; w != nil && text != "" && t.opts.refuses(w) {
+			t.prompt = text
+			if err := t.promptAfterLimit(text); err != nil {
+				return err
+			}
+			return t.rateLimit(w.Cfg)
 		}
 		if w := t.resume; w != nil && text != "" {
 			t.resume = nil

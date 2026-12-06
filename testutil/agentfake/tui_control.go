@@ -82,6 +82,12 @@ const (
 	// until that file exists: a registry that stays broken however often gx
 	// refreshes, until a test fixes it.
 	TUIUnknownUntilFileEnv = "GX_AGENTFAKE_TUI_UNKNOWN_UNTIL_FILE"
+	// TUIPromptLogEnv, a path, gets one JSON line {"cwd","text"} per prompt the
+	// session receives at idle.
+	TUIPromptLogEnv = "GX_AGENTFAKE_TUI_PROMPT_LOG"
+	// TUIRefuseFileEnv, a path, makes a rate-limited session refuse its next
+	// prompt again for as long as that file exists.
+	TUIRefuseFileEnv = "GX_AGENTFAKE_TUI_REFUSE_FILE"
 	// TUINoTurnEnv, set to "1", leaves the agent idle after a skill prompt: no
 	// turn, no transcript record.
 	TUINoTurnEnv = "GX_AGENTFAKE_TUI_NO_TURN"

@@ -173,6 +173,11 @@ type LimitsTimedOutput struct {
 	ControlFile string `json:"control_file"`
 	// LaunchLog gets one readfake.Launch JSON line per reading.
 	LaunchLog string `json:"launch_log"`
+	// PromptLog gets a {"cwd","text"} JSON line per prompt a session receives at
+	// idle; RefuseFile makes a rate-limited session refuse again while it
+	// exists. Both are set only by the spend-limit refused shape.
+	PromptLog  string `json:"prompt_log,omitempty"`
+	RefuseFile string `json:"refuse_file,omitempty"`
 }
 
 // HostFilesOutput is what the host-files scenario prints for its flows.

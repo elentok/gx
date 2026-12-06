@@ -115,6 +115,9 @@ interface FixtureOutput {
 export interface LimitsTimedFiles {
   control_file: string
   launch_log: string
+  /** Only the `spend-limit` refused shape. */
+  prompt_log?: string
+  refuse_file?: string
 }
 
 /** The `host-files` scenario's paths (`testutil/gxfixture/spec/hostfiles.go`). */

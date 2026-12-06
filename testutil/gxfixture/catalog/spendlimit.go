@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
 	"github.com/elentok/gx/testutil/gxfixture/spendlimitseed"
 )
@@ -19,6 +20,9 @@ func SpendLimitScenario(shape string) (spec.Scenario, bool) {
 	if !slices.Contains(spendlimitseed.Shapes, shape) {
 		return spec.Scenario{}, false
 	}
+	if shape == spendlimitseed.RefusedShape {
+		return refusedSpendLimit(), true
+	}
 	return spec.Scenario{
 		Epics: []epic{{Project: project, Name: "ready-epic", Tickets: []ticket{
 			{ID: "01", Slug: "first", Opts: servertest.TicketOpts{}},
@@ -27,4 +31,21 @@ func SpendLimitScenario(shape string) (spec.Scenario, bool) {
 		SpendLimit: true,
 		Steps:      [][]string{{"usage", "refresh"}},
 	}, true
+}
+
+// refusedSpendLimit has a refused Claude session and a ticket waiting on the
+// hold. The queue and the readings come from RefusedPostStart, not Queue or
+// Steps, because their order matters.
+func refusedSpendLimit() spec.Scenario {
+	return spec.Scenario{
+		Epics: []epic{
+			{Project: project, Name: "limited-epic", Tickets: []ticket{{ID: "01", Slug: "limited", Opts: servertest.TicketOpts{}}}},
+			{Project: project, Name: "waiting-epic", Tickets: []ticket{{ID: "01", Slug: "waiting", Opts: servertest.TicketOpts{}}}},
+		},
+		ProjectExtra:   map[string]string{project: `,"max-agents":1`},
+		Behaviour:      map[string]string{project + ":limited-epic/01": agentfake.BehaviourRateLimit},
+		RateLimitReset: "6h",
+		SpendLimit:     true,
+		PostStart:      spendlimitseed.RefusedPostStart,
+	}
 }

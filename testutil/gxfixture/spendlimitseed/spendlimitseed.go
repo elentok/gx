@@ -6,18 +6,24 @@
 package spendlimitseed
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/elentok/gx/server/budget"
+	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/gxfixture/output"
 	"github.com/elentok/gx/testutil/readfake"
 )
 
 // Shapes are the --shape values of the spend-limit scenario; the first is the
 // default.
-var Shapes = []string{"low", "hold", "past-reset", "no-period", "no-limit"}
+var Shapes = []string{"low", "hold", "past-reset", "no-period", "no-limit", RefusedShape}
+
+// RefusedShape is the shape with a refused Claude session; see RefusedPostStart.
+const RefusedShape = "refused"
 
 // GxSpendToday is the gx spend every shape starts with.
 const GxSpendToday = 4.82
@@ -70,5 +76,48 @@ func Seed(stateDir, root, shape string, env []string) ([]string, *output.LimitsT
 	if err := readfake.WriteControl(out.ControlFile, control); err != nil {
 		return nil, nil, err
 	}
-	return append(env, readfake.ControlEnv+"="+out.ControlFile, readfake.LaunchLogEnv+"="+out.LaunchLog), out, nil
+	env = append(env, readfake.ControlEnv+"="+out.ControlFile, readfake.LaunchLogEnv+"="+out.LaunchLog)
+	if shape == RefusedShape {
+		out.PromptLog, out.RefuseFile = filepath.Join(root, "prompts.jsonl"), filepath.Join(root, "refuse")
+		env = append(env, agentfake.TUIPromptLogEnv+"="+out.PromptLog, agentfake.TUIRefuseFileEnv+"="+out.RefuseFile)
+	}
+	return env, out, nil
+}
+
+// RefusedPostStart seeds the refused shape: a reading below the limit, both
+// epics queued so the first session is refused and the second waits on the
+// hold, then a reading at the limit. "More room" is measured against the
+// numbers stored when the hold began, so the order matters.
+func RefusedPostStart(e output.PostStartEnv) (*output.WorktreeDiffOutput, error) {
+	control := filepath.Join(e.Root, "readfake-control.json")
+	write := func(shape string) error {
+		c := readfake.Control{Claude: readfake.Provider{Mode: readfake.ModeGateway, Text: Text(shape, time.Now())}}
+		if err := readfake.WriteControl(control, c); err != nil {
+			return err
+		}
+		if out, err := e.Gx(e.Repo, "usage", "refresh"); err != nil {
+			return fmt.Errorf("usage refresh: %w: %s", err, out)
+		}
+		return nil
+	}
+	if err := write("low"); err != nil {
+		return nil, err
+	}
+	for _, epic := range []string{"demo:limited-epic", "demo:waiting-epic"} {
+		if out, err := e.Gx(e.Repo, "server", "queue", "add", epic); err != nil {
+			return nil, fmt.Errorf("queue add %s: %w: %s", epic, err, out)
+		}
+	}
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		out, _ := e.Gx(e.Repo, "server", "tickets", "explain", "demo:waiting-epic/01")
+		if strings.Contains(string(out), "rate-limited") {
+			break
+		}
+		if time.Now().After(deadline) {
+			return nil, fmt.Errorf("demo:waiting-epic/01 never showed rate-limited:\n%s", out)
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	return nil, write("hold")
 }

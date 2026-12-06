@@ -90,6 +90,8 @@ type Scenario struct {
 	// RateLimitFromUsage makes the ratelimit worker's reset come from a usage window that
 	// resets soon, and shortens the hold's wait past that reset, so a flow can wait the hold out.
 	RateLimitFromUsage bool
+	// RateLimitReset is a Go duration: how far ahead the ratelimit worker's error puts its reset.
+	RateLimitReset string
 	// PromptGrace, when set, is the server's wait for a typed key or prompt to take effect
 	// (GX_PROMPT_GRACE); empty means the 45s default.
 	PromptGrace string

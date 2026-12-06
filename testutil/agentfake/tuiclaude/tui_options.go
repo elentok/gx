@@ -80,6 +80,9 @@ type tuiOptions struct {
 	unknownUntilInstalled bool
 	// unknownUntilFile keeps a skill unknown until this file exists, "" for no such wait.
 	unknownUntilFile string
+	// promptLog gets a line per idle prompt; refuseFile makes a rate-limited
+	// session refuse its next prompt again while it exists. "" for neither.
+	promptLog, refuseFile string
 	// home is where the install puts skills, set at start-up.
 	home         string
 	noTurn       bool
@@ -215,6 +218,8 @@ func parseTUIArgs(args []string) (tuiOptions, error) {
 		unknownSkill:          os.Getenv(TUIUnknownSkillEnv) == "1",
 		unknownUntilInstalled: os.Getenv(TUIUnknownUntilInstalledEnv) == "1",
 		unknownUntilFile:      os.Getenv(TUIUnknownUntilFileEnv),
+		promptLog:             os.Getenv(TUIPromptLogEnv),
+		refuseFile:            os.Getenv(TUIRefuseFileEnv),
 		noTurn:                os.Getenv(TUINoTurnEnv) == "1",
 		launchRecord:          os.Getenv(TUILaunchRecordEnv) != "0",
 		pasteOver:             pasteOver,
