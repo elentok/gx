@@ -36,7 +36,6 @@ func fileExists(path string) bool {
 	return err == nil && !st.IsDir()
 }
 
-// GoTest wraps `go test`.
 type GoTest struct{}
 
 func (GoTest) Name() string { return "go-test" }
@@ -102,7 +101,6 @@ type goTestEvent struct {
 	Elapsed     float64 // seconds
 }
 
-// goPkg collects the events of one package.
 type goPkg struct {
 	name        string
 	output      []string // package-level output
@@ -123,7 +121,6 @@ type goPkg struct {
 	timeout []string
 }
 
-// goTestText is what one run of a test printed.
 type goTestText struct{ output, errors, logs []string }
 
 func (p *goPkg) text(test string) goTestText {
@@ -247,9 +244,21 @@ func (GoTest) Parse(out []byte, _ int) Outcome {
 			if !ok {
 				text = p.text(t)
 			}
-			u := Unit{Location: p.name, Name: t, Text: joinCollapsed(text.output)}
-			if len(text.errors) > 0 {
-				u.Text, u.Rest, u.ErrorLed = joinCollapsed(text.errors), joinCollapsed(text.logs), true
+			u := goFailure(p.name, t, text)
+			if isSilent(text.output) {
+				// A subtest that printed nothing (it called its parent's t) shows
+				// the output of its nearest ancestor that has some.
+				for a := parentTest(t); a != ""; a = parentTest(a) {
+					at, ok := p.firstFailed[a]
+					if !ok {
+						at = p.text(a)
+					}
+					if !isSilent(at.output) {
+						u = goFailure(p.name, t, at)
+						u.OutputOf = a
+						break
+					}
+				}
 			}
 			failures = append(failures, u)
 		}
@@ -283,6 +292,28 @@ func (GoTest) Parse(out []byte, _ int) Outcome {
 		TestDurations: durations,
 		Logs:          logs,
 	}
+}
+
+func goFailure(pkg, test string, text goTestText) Unit {
+	u := Unit{Location: pkg, Name: test, Text: joinCollapsed(text.output)}
+	if len(text.errors) > 0 {
+		u.Text, u.Rest, u.ErrorLed = joinCollapsed(text.errors), joinCollapsed(text.logs), true
+	}
+	return u
+}
+
+// isSilent reports whether nothing is left of a test's output after server-log
+// noise and blank lines.
+func isSilent(output []string) bool {
+	return !slices.ContainsFunc(DropNoise(output), func(l string) bool { return strings.TrimSpace(l) != "" })
+}
+
+// parentTest is the name of the test that runs t, or "" for a top-level test.
+func parentTest(t string) string {
+	if i := strings.LastIndex(t, "/"); i >= 0 {
+		return t[:i]
+	}
+	return ""
 }
 
 // joinCollapsed joins lines, writing consecutive repeats once with their count.
@@ -481,7 +512,6 @@ func (GoTest) NarrowArgs(args []string, test string) []string {
 	return withRunPattern(args, strings.Join(levels, "/"))
 }
 
-// RunFilter returns the caller's last -run pattern, or "" when there is none.
 func (GoTest) RunFilter(args []string) string {
 	rest, _ := splitArgs(args)
 	pattern := ""
@@ -532,7 +562,6 @@ func TestNames(pattern string) []string {
 	return names
 }
 
-// FreshArgs adds -count=1 before any -args tail, unless the caller set -count.
 func (GoTest) FreshArgs(args []string) []string {
 	rest, tail := splitArgs(args)
 	if _, has := stripFlag(rest, true, "count"); has {
@@ -541,7 +570,6 @@ func (GoTest) FreshArgs(args []string) []string {
 	return append(append([]string{"-count=1"}, rest...), tail...)
 }
 
-// withRunPattern replaces any -run of the caller with pattern.
 func withRunPattern(args []string, pattern string) []string {
 	rest, tail := splitArgs(args)
 	re, _ := stripFlag(rest, true, "run")

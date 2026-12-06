@@ -69,11 +69,16 @@ func Failures(dataDir, logPath, test string, byFile bool, w io.Writer) int {
 		return ExitPass
 	}
 	if test != "" {
-		i := slices.IndexFunc(failures, func(u Unit) bool { return u.Name == test || u.String() == test })
-		if i < 0 {
+		// A test with no exact match names a parent: its failures are the ones under it.
+		named := func(u Unit) bool { return u.Name == test || u.String() == test }
+		under := func(u Unit) bool {
+			return strings.HasPrefix(u.Name, test+"/") || strings.HasPrefix(u.String(), test+"/")
+		}
+		if i := slices.IndexFunc(failures, named); i >= 0 {
+			failures = failures[i : i+1]
+		} else if failures = slices.DeleteFunc(slices.Clone(failures), func(u Unit) bool { return !under(u) }); len(failures) == 0 {
 			return CantRun(w, fmt.Sprintf("no failure named %q in %s", test, logPath))
 		}
-		failures = failures[i : i+1]
 	}
 	if byFile {
 		for _, f := range countByFile(toolName, failures) {
@@ -83,7 +88,7 @@ func Failures(dataDir, logPath, test string, byFile bool, w io.Writer) int {
 		return ExitFail
 	}
 	fmt.Fprintf(w, "%d failed (%s)\n", len(failures), toolName)
-	renderUnitsText(w, failures, len(failures), nil, fullText)
+	renderUnitsText(w, failures, len(failures), "", nil, fullText)
 	if test != "" {
 		rerun := failures
 		if entry.BaseDir != "" {

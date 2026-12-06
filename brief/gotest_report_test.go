@@ -95,12 +95,12 @@ func TestRenderUnits_NamesOnlyUnitShowsTheLastAssertionLine(t *testing.T) {
 func TestReport_FailedGoTestListsTheSlowestTestsAndAPassDoesNot(t *testing.T) {
 	t.Parallel()
 	outcome := Outcome{Units: 6, Summary: "6 tests in 1 packages",
-		Failures:      []Unit{{Location: "p", Name: "TestF", Text: "a_test.go:1: " + strings.Repeat("x\n", 8)}},
+		Failures:      []Unit{{Location: "p", Name: "TestF", Text: "a_test.go:1: " + strings.Repeat("x\n", 8) + strings.Repeat("y", 200)}},
 		TestDurations: map[string]int64{"p.TestA": 6000, "p.TestB": 5000, "p.TestC": 4000, "p.TestD": 3000, "p.TestE": 2000, "p.TestF": 1000}}
 
 	var fail bytes.Buffer
 	report(GoTest{}, Options{Out: &fail}, outcome, nil, indexEntry{Exit: 1, Log: "/logs/a.log"})
-	want := "6.0s  p.TestA\n5.0s  p.TestB\n4.0s  p.TestC\n3.0s  p.TestD\n2.0s  p.TestE\n/logs/a.log\n"
+	want := "slowest tests:\n6.0s  p.TestA\n5.0s  p.TestB\n4.0s  p.TestC\n3.0s  p.TestD\n2.0s  p.TestE\n/logs/a.log\n"
 	if !strings.HasSuffix(fail.String(), want) {
 		t.Errorf("fail report lacks the 5 slowest tests:\n%s", fail.String())
 	}
@@ -118,7 +118,7 @@ func TestReport_FailedGoTestListsTheSlowestTestsAndAPassDoesNot(t *testing.T) {
 
 func TestReport_CutNoticeNamesTheCommandForThatFailure(t *testing.T) {
 	t.Parallel()
-	text := "boom\n" + strings.Repeat("x\n", maxUnitLines)
+	text := "boom\n" + strings.Repeat("x\n", maxUnitLines) + strings.Repeat("y", 200)
 	outcome := Outcome{Failures: []Unit{
 		{Location: "p", Name: "TestA", Text: text},
 		{Location: "a.e2e.ts", Name: "files › opens Bob's file", Text: text},

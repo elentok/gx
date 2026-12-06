@@ -28,7 +28,7 @@ const playwrightUsage = `usage: gx brief -C webui playwright [file.e2e.ts[:line]
   List flow titles: gx brief -C webui playwright --list disk.e2e.ts
   A run that names no test file is refused; --all runs the whole suite.`
 
-// buildWeb builds the web UI. It is a variable so tests do not run make.
+// buildWeb is a variable so tests do not run make.
 var buildWeb = func(env []string, root string, stop <-chan struct{}) error {
 	cmd := exec.Command("make", "web-build")
 	cmd.Dir = root
@@ -36,8 +36,7 @@ var buildWeb = func(env []string, root string, stop <-chan struct{}) error {
 	return runQuiet(cmd, "make web-build", stop)
 }
 
-// listTests runs `playwright test --list`, whose JSON reporter writes to
-// report. It is a variable so tests do not run Playwright.
+// listTests is a variable so tests do not run Playwright.
 var listTests = func(env []string, dir, bin string, argv []string, report string) error {
 	cmd := exec.Command(bin, argv...)
 	cmd.Dir = dir
@@ -82,13 +81,10 @@ func playwrightRunDir(dir string, args []string) (runDir string, redirected bool
 	return web, true
 }
 
-// Playwright wraps `playwright test`.
 type Playwright struct{}
 
 func (Playwright) Name() string { return "playwright" }
 
-// Plan finds the binary, adds the e2e config unless the caller gave one, runs
-// the line reporter and builds a missing web UI.
 func (Playwright) Plan(env []string, dir string, args []string) (Invocation, error) {
 	if slices.ContainsFunc(args, func(a string) bool { return a == "--help" || a == "-h" }) {
 		return Invocation{}, errors.New(playwrightUsage)
@@ -188,9 +184,6 @@ func (Playwright) ReadContexts(path string) map[string]string {
 	return out
 }
 
-// ReadRefs returns each failing test's "file:line" and the path of its
-// error-context.md, as the JSON report lists them, keyed like Outcome.Tests.
-// Context is set only for a test with exactly one file.
 func (Playwright) ReadRefs(path string) map[string]FailureRef {
 	var out map[string]FailureRef
 	for _, sp := range readSpecs(path) {
@@ -288,7 +281,6 @@ func readSpecs(path string) []reportSpec {
 	return specs
 }
 
-// locatorQuoted finds the quoted strings of a failure's Locator line.
 var locatorQuoted = regexp.MustCompile(`'([^']{2,})'|"([^"]{2,})"`)
 
 // snapshotExcerpt returns the lines of an error-context.md worth printing:
@@ -353,7 +345,6 @@ func pageSnapshot(lines []string) []string {
 	return lines
 }
 
-// mainBlock matches the line that opens the main landmark of a page snapshot.
 var mainBlock = regexp.MustCompile(`^\s*- '?main\b`)
 
 // pageHead returns up to maxUnitLines lines of the page's main block, or of the
@@ -430,8 +421,6 @@ func flowNumbersToGrep(args []string, list func([]string) ([]reportSpec, error))
 	return append(others, "-g", titlePattern(names...)), nil
 }
 
-// listFlows returns the tests that argv, the `playwright test` args up to the
-// caller's, selects.
 func listFlows(env []string, dir, bin string, argv []string) ([]reportSpec, error) {
 	report := reportPath("list")
 	defer os.Remove(report)
@@ -441,7 +430,6 @@ func listFlows(env []string, dir, bin string, argv []string) ([]reportSpec, erro
 	return readSpecs(report), nil
 }
 
-// reportPath names a new temp file for the JSON reporter.
 func reportPath(kind string) string {
 	return filepath.Join(os.TempDir(), fmt.Sprintf("gx-brief-playwright-%s-%d-%d.json", kind, os.Getpid(), time.Now().UnixNano()))
 }
@@ -463,12 +451,10 @@ var playwrightBoolFlags = []string{
 	"--quiet", "--ui",
 }
 
-// takesValue reports whether a number after arg is arg's value.
 func takesValue(arg string) bool {
 	return strings.HasPrefix(arg, "-") && !slices.Contains(playwrightBoolFlags, arg)
 }
 
-// playwrightFileArg matches a test file filter, alone or with ":line[:column]".
 var playwrightFileArg = regexp.MustCompile(`\.e2e\.ts(:\d+){0,2}$`)
 
 // refuseBareText rejects a positional argument that is no test file or flow
@@ -503,7 +489,6 @@ func isDigits(s string) bool {
 	return s != "" && strings.Trim(s, "0123456789") == ""
 }
 
-// listedTest is a test line of the list under "N failed" or "N flaky".
 type listedTest struct {
 	file, pos, name string // pos is "line:column"
 	failed          bool
@@ -665,7 +650,6 @@ func (Playwright) Parse(out []byte, _ int) Outcome {
 	if passed+failed == 0 && len(failures) == 0 {
 		return Outcome{}
 	}
-	// The line reporter names only the failing tests.
 	var ran []string
 	for _, u := range failures {
 		ran = append(ran, u.String())

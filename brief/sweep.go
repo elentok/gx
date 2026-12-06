@@ -10,7 +10,6 @@ import (
 	"time"
 )
 
-// Retention is how long logs and index lines are kept.
 const Retention = 14 * 24 * time.Hour
 
 const indexName = "index.jsonl"

@@ -661,7 +661,7 @@ func TestReport_PlaywrightPrintsTheSlowestFiveOnPassAndFail(t *testing.T) {
 		d[fmt.Sprintf("a.e2e.ts.%d. T", i)] = int64(i) * 1000
 	}
 	pass := runReport(Outcome{Units: 7, Summary: "7 tests", TestDurations: d}, 0)
-	want := "PASS playwright: 7 tests in 0s\n7.0s  a.e2e.ts.7. T\n6.0s  a.e2e.ts.6. T\n5.0s  a.e2e.ts.5. T\n4.0s  a.e2e.ts.4. T\n3.0s  a.e2e.ts.3. T\nLOG\n"
+	want := "PASS playwright: 7 tests in 0s\nslowest tests:\n7.0s  a.e2e.ts.7. T\n6.0s  a.e2e.ts.6. T\n5.0s  a.e2e.ts.5. T\n4.0s  a.e2e.ts.4. T\n3.0s  a.e2e.ts.3. T\nLOG\n"
 	if pass != want {
 		t.Errorf("pass report:\n%s\nwant:\n%s", pass, want)
 	}

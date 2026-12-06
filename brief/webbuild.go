@@ -2,7 +2,6 @@ package brief
 
 import "errors"
 
-// WebBuild wraps `make web-build` of the checkout.
 type WebBuild struct{}
 
 func (WebBuild) Name() string { return "web-build" }

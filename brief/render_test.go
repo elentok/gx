@@ -95,7 +95,7 @@ func TestGoTestParse_CountRunsKeepTheFirstFailingRun(t *testing.T) {
 		"error-led failure then pass": {
 			run("TestA", "fail", line("TestA", "1: starting"), goErrorOutput(t, "TestA", "error", "    a_test.go:2: boom")) +
 				run("TestA", "pass", line("TestA", "3: fine")),
-			"p\n  TestA a_test.go:2\n        a_test.go:2: boom\n    [1 more lines cut, search the log]\n",
+			"p\n  TestA a_test.go:2\n        a_test.go:2: boom\n        a_test.go:1: starting\n",
 		},
 		"two messages": {
 			run("TestA", "fail", line("TestA", "1: first")) + run("TestA", "fail", line("TestA", "2: second")),
@@ -138,7 +138,7 @@ func TestRenderUnits_GoFailureDropsJSONLogLinesAndShowsAssertionFirst(t *testing
 	text.WriteString("a_test.go:42: got 1, want 2\nctx 1\nctx 2\nctx 3\nctx 4")
 	var w bytes.Buffer
 	renderUnits(&w, []Unit{{Location: "pkg", Name: "TestA", Text: text.String()}})
-	want := "pkg\n  TestA a_test.go:42\n    a_test.go:42: got 1, want 2\n    ctx 1\n    ctx 2\n    ctx 3\n    [1 more lines cut, search the log]\n"
+	want := "pkg\n  TestA a_test.go:42\n    a_test.go:42: got 1, want 2\n    ctx 1\n    ctx 2\n    ctx 3\n    ctx 4\n"
 	if w.String() != want {
 		t.Errorf("renderUnits = %q, want %q", w.String(), want)
 	}
@@ -152,8 +152,8 @@ func TestRenderUnits_CutNoticesNameTheLogPath(t *testing.T) {
 		t.Errorf("line cut notice lacks the log path:\n%s", w.String())
 	}
 	w.Reset()
-	rawHead(&w, []byte("error: first\n"+strings.Repeat("y", maxLineChars+5)), "/logs/b.log")
-	if want := "[5 more chars cut, search the log: /logs/b.log]"; !strings.Contains(w.String(), want) {
+	rawHead(&w, []byte("error: first\n"+strings.Repeat("y", maxLineChars+500)), "/logs/b.log")
+	if want := "[500 more chars cut, search the log: /logs/b.log]"; !strings.Contains(w.String(), want) {
 		t.Errorf("char cut notice lacks the log path:\n%s", w.String())
 	}
 }
@@ -229,7 +229,7 @@ func domReport(t *testing.T, messages ...string) string {
 	var results []map[string]any
 	for i, m := range messages {
 		dump := "Ignored nodes: comments, script, style\n\x1b[36m<body>\x1b[39m\n"
-		for n := range 20 {
+		for n := range 40 {
 			dump += fmt.Sprintf("  \x1b[33m<p%d-%d />\x1b[39m\n", i, n)
 		}
 		results = append(results, map[string]any{
@@ -262,7 +262,7 @@ func TestRun_VitestDOMDumpIsShortAndPrintedOncePerMessage(t *testing.T) {
 		t.Errorf("report holds escape codes:\n%q", got)
 	}
 	for _, want := range []string{
-		"test 0\n    Error: no button\n    Ignored nodes: comments, script, style\n    <body>\n      <p0-0 />\n      <p0-1 />\n    [19 more lines cut",
+		"test 0\n    Error: no button\n    Ignored nodes: comments, script, style\n    <body>\n      <p0-0 />\n      <p0-1 />\n    [39 more lines cut",
 		"test 1\n    Error: no button\n    [same message: DOM dump under a.test.ts.test 0]\n  test 2",
 		"test 2\n    Error: no link\n    Ignored nodes: comments, script, style\n    <body>\n      <p2-0 />",
 	} {

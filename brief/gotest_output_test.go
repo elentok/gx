@@ -30,7 +30,7 @@ func TestReport_GoFailureLeadsWithTheErrorLines(t *testing.T) {
 		goErrorOutput(t, "TestA", "error-continue", "        same") +
 		goErrorOutput(t, "TestA", "error-continue", "        same") +
 		goErrorOutput(t, "TestA", "error-continue", "        same") +
-		goOutput(t, "TestA", "    a_test.go:30: a later log") +
+		goOutput(t, "TestA", "    a_test.go:30: a later log, long enough that cutting it with a notice saves space: "+strings.Repeat("x", 80)) +
 		goResult("fail", "TestA") +
 		goOutput(t, "TestB", "    b_test.go:1: setup") +
 		goOutput(t, "TestB", "    b_test.go:2: boom") +
@@ -54,7 +54,7 @@ func TestReport_GoFailureLeadsWithTheErrorLines(t *testing.T) {
 		t.Errorf("signature = %q, want %q", got, want)
 	}
 	w.Reset()
-	renderUnitsText(&w, outcome.Failures[:1], 1, nil, fullText)
+	renderUnitsText(&w, outcome.Failures[:1], 1, "", nil, fullText)
 	if want := "a_test.go:30: a later log"; !strings.Contains(w.String(), want) {
 		t.Errorf("the untrimmed text lacks %q:\n%s", want, w.String())
 	}
@@ -106,7 +106,7 @@ func TestReport_VerboseGoTestPrintsLogsAndTheSlowestTests(t *testing.T) {
 		"p.TestA\n      a_test.go:1: retry (x3)\n",
 		"l_test.go:1: line 09\n  [70 more lines cut, search the log: gx brief log --grep <text> /logs/a.log]\n",
 		"[3 more tests with logs cut, search the log: gx brief log --grep <text> /logs/a.log]\n",
-		"6.0s  p.TestA\n5.0s  p.TestB\n4.0s  p.TestC\n3.0s  p.TestD\n2.0s  p.TestE\n/logs/a.log\n",
+		"slowest tests:\n6.0s  p.TestA\n5.0s  p.TestB\n4.0s  p.TestC\n3.0s  p.TestD\n2.0s  p.TestE\n/logs/a.log\n",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("want %q in:\n%s", want, got)
@@ -122,7 +122,7 @@ func TestReport_VerboseGoTestPrintsLogsAndTheSlowestTests(t *testing.T) {
 	var fail bytes.Buffer
 	outcome.Failures = []Unit{{Location: "p", Name: "TestB"}}
 	report(GoTest{}, Options{Out: &fail}, outcome, nil, indexEntry{Exit: 1, Log: "/logs/a.log", Failed: []string{"p.TestB"}})
-	if want := "6.0s  p.TestA\n5.0s  p.TestB  FAIL\n"; !strings.Contains(fail.String(), want) {
+	if want := "slowest tests:\n6.0s  p.TestA\n5.0s  p.TestB  FAIL\n"; !strings.Contains(fail.String(), want) {
 		t.Errorf("want %q in:\n%s", want, fail.String())
 	}
 }

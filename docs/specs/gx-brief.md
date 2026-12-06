@@ -110,9 +110,12 @@ The skills gx-verify, gx-implement and gx-merge call `gx brief` in place of the 
 - Limits, the same for all tools:
   - at most 10 lines of text per unit;
   - lines longer than 300 characters are cut;
-  - the first 5 units are shown in full, the rest are listed by name only.
+  - the first 5 units are shown in full, the rest are listed by name only, and the line that says so names `gx brief failures <log>`.
 - The report lists units under their package (Go) or file (vitest, tsc), so the reader sees where each one lives.
-- The cut text always says how much was cut, so the agent knows to search the log.
+- The cut text always says how much was cut, so the agent knows to search the log. A part no longer than its notice is printed instead.
+- A Go subtest that printed nothing shows the output of its nearest ancestor that has some, under `(output of parent <name>)`.
+- `gx brief failures <log> <parent>` prints every failure under that parent when no failure has that exact name.
+- The slowest-test lines follow a `slowest tests:` heading.
 - Non-zero exit with nothing parsed (for example a panic before any test starts, a crashed reporter, or output in an unknown shape): exit 1, the first 10 raw lines, and the log path.
 - When the tool exits 0 but zero tests ran, the result line says "no tests ran" instead of a count.
   - `go-test` fails then (exit 1), also when every test skipped itself. Under `gx check` it passes, because check tests changed packages that may have no tests. A `-run` that matches nothing fails there too.

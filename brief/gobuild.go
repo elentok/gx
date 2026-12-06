@@ -7,7 +7,6 @@ import (
 	"strings"
 )
 
-// GoBuild wraps `go build`.
 type GoBuild struct{}
 
 func (GoBuild) Name() string { return "go-build" }
@@ -26,7 +25,6 @@ func (GoBuild) NarrowArgs([]string, string) []string { return nil }
 
 func (GoBuild) SplitTestName(name string) (string, string) { return noSplit(name) }
 
-// GoVet wraps `go vet`.
 type GoVet struct{}
 
 func (GoVet) Name() string { return "go-vet" }

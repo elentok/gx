@@ -9,6 +9,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode/utf8"
 )
 
 // Limits shared by every tool's failure report.
@@ -32,7 +33,6 @@ const (
 	KindFileFailed             // a file that fails without a failing test
 )
 
-// label is the heading of a unit that is not a test; tests use their name.
 func (k UnitKind) label() string {
 	switch k {
 	case KindBuildFailed:
@@ -61,9 +61,9 @@ type Unit struct {
 	// messages, and Rest the other output of the test.
 	ErrorLed bool
 	Rest     string
+	OutputOf string // ancestor test whose output Text holds, for a subtest that printed none
 }
 
-// FullText is everything the failure holds, what says it failed first.
 func (u Unit) FullText() string {
 	if u.Rest == "" {
 		return u.Text
@@ -80,8 +80,6 @@ func (u Unit) FirstErrorLine() string {
 	return FirstErrorLine(u.Text)
 }
 
-// String names the failure on one line: `package.TestName` for a test, the
-// location and what failed otherwise.
 func (u Unit) String() string {
 	if u.Kind != KindTest {
 		return u.Location + " " + u.Kind.label()
@@ -89,12 +87,9 @@ func (u Unit) String() string {
 	return u.Location + "." + u.Name
 }
 
-// renderUnits prints the units under their location. Units of one location
-// must be adjacent.
+// renderUnits needs the units of one location adjacent.
 func renderUnits(w io.Writer, units []Unit) { renderUnitsMax(w, units, maxFullUnits) }
 
-// renderUnitsMax is renderUnits with the number of units shown with text
-// chosen by the caller.
 func renderUnitsMax(w io.Writer, units []Unit, maxFull int) {
 	renderUnitsWith(w, units, maxFull, func(Unit) string { return "" }, nil)
 }
@@ -104,7 +99,7 @@ func renderUnitsMax(w io.Writer, units []Unit, maxFull int) {
 // Every cut notice of a unit names hint(unit), where its full text is.
 func renderUnitsWith(w io.Writer, units []Unit, maxFull int, hint func(Unit) string, after func(Unit)) {
 	dumpUnder := map[string]string{} // message to the first test that failed with it
-	renderUnitsText(w, units, maxFull, after, func(u Unit) []string {
+	renderUnitsText(w, units, maxFull, hint(Unit{}), after, func(u Unit) []string {
 		log := hint(u)
 		if u.ErrorLed {
 			return errorText(u, log)
@@ -125,10 +120,14 @@ func renderUnitsWith(w io.Writer, units []Unit, maxFull int, hint func(Unit) str
 			return append(out, "[same message: DOM dump under "+first+"]")
 		}
 		dumpUnder[message] = u.String()
-		for _, l := range dump[:min(len(dump), maxDumpLines)] {
+		shown := min(len(dump), maxDumpLines)
+		if len(dump) > shown && fitsLines(dump[shown:], log) {
+			shown = len(dump)
+		}
+		for _, l := range dump[:shown] {
 			out = append(out, cutLine(l, log))
 		}
-		if n := len(dump) - maxDumpLines; n > 0 {
+		if n := len(dump) - shown; n > 0 {
 			out = append(out, cutNotice(n, "lines", log))
 		}
 		return out
@@ -136,7 +135,6 @@ func renderUnitsWith(w io.Writer, units []Unit, maxFull int, hint func(Unit) str
 }
 
 // CutFirstLine cuts l, the first line of u's failure, when u is a JS or TS one.
-// Other tools' first lines stay whole.
 func (u Unit) CutFirstLine(l, log string) string {
 	if !jsFile.MatchString(u.Location) {
 		return l
@@ -149,16 +147,21 @@ func (u Unit) CutFirstLine(l, log string) string {
 func errorText(u Unit, log string) []string {
 	lines := strings.Split(u.Text, "\n")
 	shown := min(len(lines), 1+maxContextLines)
+	var rest []string
+	if u.Rest != "" {
+		rest = DropNoise(strings.Split(u.Rest, "\n"))
+	}
+	hidden := slices.Concat(lines[shown:], rest)
+	if fitsLines(hidden, log) {
+		lines, hidden = slices.Concat(lines, rest), nil
+		shown = len(lines)
+	}
 	out := []string{lines[0]}
 	for _, l := range lines[1:shown] {
 		out = append(out, cutLine(l, log))
 	}
-	cut := len(lines) - shown
-	if u.Rest != "" {
-		cut += len(DropNoise(strings.Split(u.Rest, "\n")))
-	}
-	if cut > 0 {
-		out = append(out, cutNotice(cut, "lines", log))
+	if len(hidden) > 0 {
+		out = append(out, cutNotice(len(hidden), "lines", log))
 	}
 	return out
 }
@@ -167,7 +170,6 @@ func errorText(u Unit, log string) []string {
 // its message. A `<body />` in its list of roles is not one.
 var domDumpStart = regexp.MustCompile(`(?m)^\s*(Ignored nodes:.*|<body>?)$`)
 
-// jsFile matches the location of a test that can fail with a DOM dump.
 var jsFile = regexp.MustCompile(`\.[cm]?[jt]sx?$`)
 
 // splitDOMDump splits a failure's text into its message and the lines of the DOM
@@ -185,10 +187,8 @@ func splitDOMDump(u Unit) (message string, dump []string) {
 	return message, strings.Split(strings.TrimLeft(u.Text[loc[0]:], "\n"), "\n")
 }
 
-// StripANSI removes color codes from s.
 func StripANSI(s string) string { return ansiEscape.ReplaceAllString(s, "") }
 
-// stripANSI removes color codes from the text of what a tool found.
 func stripANSI(o *Outcome) {
 	strip := func(s *string) { *s = StripANSI(*s) }
 	strip(&o.Unhandled)
@@ -213,6 +213,17 @@ func cutNotice(n int, what, log string) string {
 	return fmt.Sprintf("[%d more %s cut, search the log: %s]", n, what, log)
 }
 
+// fitsNotice reports whether the hidden text is no longer than the notice that
+// would replace it, so printing it costs nothing.
+func fitsNotice(hidden string, n int, what, log string) bool {
+	return utf8.RuneCountInString(hidden) <= utf8.RuneCountInString(cutNotice(n, what, log))
+}
+
+// fitsLines is fitsNotice for hidden lines.
+func fitsLines(hidden []string, log string) bool {
+	return fitsNotice(strings.Join(hidden, "\n"), len(hidden), "lines", log)
+}
+
 // sharedCause returns one of the units, when there are more units than fit with
 // text and they all fail alike: same text at the same step.
 func sharedCause(units []Unit, maxFull int) (Unit, bool) {
@@ -229,7 +240,7 @@ func sharedCause(units []Unit, maxFull int) (Unit, bool) {
 
 // renderUnitsText is renderUnitsWith with the text lines of a unit chosen by
 // the caller; gx brief failures passes an untrimmed one.
-func renderUnitsText(w io.Writer, units []Unit, maxFull int, after func(Unit), text func(Unit) []string) {
+func renderUnitsText(w io.Writer, units []Unit, maxFull int, all string, after func(Unit), text func(Unit) []string) {
 	grouped, counts := collapseUnits(units)
 	// Repeats with a failing line count once, so a repeated flow keeps its name.
 	alike := units
@@ -270,6 +281,9 @@ func renderUnitsText(w io.Writer, units []Unit, maxFull int, after func(Unit), t
 		if named {
 			continue
 		}
+		if u.OutputOf != "" {
+			fmt.Fprintf(w, "    (output of parent %s)\n", u.OutputOf)
+		}
 		for _, l := range text(u) {
 			fmt.Fprintf(w, "    %s\n", l)
 		}
@@ -278,11 +292,15 @@ func renderUnitsText(w io.Writer, units []Unit, maxFull int, after func(Unit), t
 			after(u)
 		}
 	}
+	forText := "see the log for their text"
+	if all != "" {
+		forText = "run `" + all + "` for their text"
+	}
 	switch more := len(units) - maxFull; {
 	case more > maxNamedOnly:
-		fmt.Fprintf(w, "%d more failures: %d listed by name only, %d not listed; see the log for their text\n", more, maxNamedOnly, more-maxNamedOnly)
+		fmt.Fprintf(w, "%d more failures: %d listed by name only, %d not listed; %s\n", more, maxNamedOnly, more-maxNamedOnly, forText)
 	case more > 0:
-		fmt.Fprintf(w, "%d more failures are listed by name only; see the log for their text\n", more)
+		fmt.Fprintf(w, "%d more failures are listed by name only; %s\n", more, forText)
 	}
 }
 
@@ -314,7 +332,6 @@ func renderStep(w io.Writer, indent string, u Unit) {
 	}
 }
 
-// maxSlowest is how many of the slowest tests renderSlowest prints.
 const maxSlowest = 5
 
 // renderSlowest prints the slowest tests, one `<seconds>s  <name>` line each,
@@ -323,7 +340,6 @@ const maxSlowest = 5
 // also marks the failed tests (the names in failed). It prints nothing when
 // there are no durations.
 func renderSlowest(tool Tool, w io.Writer, o Outcome, failed []string, goList bool) {
-	// The ContextReader check is a stand-in for "is playwright".
 	_, playwright := tool.(ContextReader)
 	_, goTest := tool.(GoTest)
 	if !playwright && !(goTest && goList) {
@@ -333,6 +349,9 @@ func renderSlowest(tool Tool, w io.Writer, o Outcome, failed []string, goList bo
 	names := slices.SortedFunc(maps.Keys(durations), func(a, b string) int {
 		return cmp.Or(cmp.Compare(durations[b], durations[a]), cmp.Compare(a, b))
 	})
+	if len(names) > 0 {
+		fmt.Fprintln(w, "slowest tests:")
+	}
 	for _, n := range names[:min(maxSlowest, len(names))] {
 		if runs := o.TestRuns[n]; runs > 1 {
 			fmt.Fprintf(w, "x%d, max ", runs)
@@ -351,7 +370,6 @@ const (
 	maxAllLogs  = 6 * maxUnitLines
 )
 
-// renderLogs prints what each test logged, for a -v run.
 func renderLogs(w io.Writer, logs []Unit, log string) {
 	left := maxAllLogs
 	for i, u := range logs {
@@ -362,13 +380,16 @@ func renderLogs(w io.Writer, logs []Unit, log string) {
 		fmt.Fprintln(w, u.String())
 		lines := strings.Split(u.Text, "\n")
 		shown := min(len(lines), maxLogLines, left)
+		if fitsLines(lines[shown:], log) {
+			shown = len(lines)
+		}
 		for _, l := range lines[:shown] {
 			fmt.Fprintf(w, "  %s\n", cutLine(l, log))
 		}
 		if shown < len(lines) {
 			fmt.Fprintf(w, "  %s\n", cutNotice(len(lines)-shown, "lines", log))
 		}
-		left -= shown
+		left = max(0, left-shown)
 	}
 }
 
@@ -400,7 +421,6 @@ func renderSnapshot(w io.Writer, o Outcome, u Unit) {
 	}
 }
 
-// matchContextPath finds the absolute report path a block's relative one names.
 func matchContextPath(paths []string, printed string) (string, bool) {
 	i := slices.IndexFunc(paths, func(p string) bool { return printed != "" && strings.HasSuffix(p, "/"+printed) })
 	if i < 0 {
@@ -409,7 +429,6 @@ func matchContextPath(paths []string, printed string) (string, bool) {
 	return paths[i], true
 }
 
-// goFileLine finds the first file:line of a Go test failure in its output.
 var goFileLine = regexp.MustCompile(`[\w.-]+_test\.go:\d+`)
 
 // goBuildFileLine finds the first file:line of a compiler error, which can be
@@ -460,7 +479,6 @@ const (
 // compiler error has a column after the line number, so it does not match.
 var goTestAssertion = regexp.MustCompile(`^\s*[\w.-]+_test\.go:\d+:(\s|$)`)
 
-// goLogPrefix is the position t.Log puts before a message.
 var goLogPrefix = regexp.MustCompile(`^[\w.-]+\.go:\d+: `)
 
 // isJSONLogLine reports whether l is a structured server-log line, also one a
@@ -489,7 +507,6 @@ func DropNoise(lines []string) []string {
 	return out
 }
 
-// maxContextLines is how many lines follow the assertion line.
 const maxContextLines = 3
 
 // focus drops log noise and starts at the assertion line when there is one: the
@@ -562,7 +579,6 @@ func limitText(text, log string) []string {
 	if text == "" {
 		return nil
 	}
-	// focus would drop the step title above an Expected line.
 	if title, rest, _ := strings.Cut(text, "\n"); strings.HasPrefix(title, stepTitlePrefix) {
 		return append([]string{title}, limitText(rest, log)...)
 	}
@@ -570,6 +586,9 @@ func limitText(text, log string) []string {
 	limit := maxUnitLines
 	if found {
 		limit = 1 + maxContextLines
+	}
+	if len(lines) > limit && fitsLines(lines[limit:], log) {
+		limit = len(lines)
 	}
 	var out []string
 	for i, l := range lines {
@@ -587,15 +606,12 @@ func limitText(text, log string) []string {
 	return out
 }
 
-// maxDumpLines is how many lines of a DOM dump a report shows.
 const maxDumpLines = 4
 
-// cutLine cuts a line at maxLineChars, with a notice where it was cut.
 func cutLine(l, log string) string { return cutLineAt(l, maxLineChars, log) }
 
-// cutLineAt is cutLine with the limit chosen by the caller.
 func cutLineAt(l string, limit int, log string) string {
-	if r := []rune(l); len(r) > limit {
+	if r := []rune(l); len(r) > limit && !fitsNotice(string(r[limit:]), len(r)-limit, "chars", log) {
 		return string(r[:limit]) + cutNotice(len(r)-limit, "chars", log)
 	}
 	return l
@@ -659,12 +675,10 @@ func printRerun(w io.Writer, tool Tool, cDir string, baseArgs, callerArgs []stri
 	fmt.Fprintf(w, "%s\n(first %d of %d failing tests; use `gx brief failures <log> <test>` for the rest)\n", build(n), n, len(failures))
 }
 
-// rerunLine builds the copy-ready command for the given rerun args.
 func rerunLine(tool string, cDir string, args []string) string {
 	return "re-run only the failing tests: " + CommandLine(tool, cDir, args)
 }
 
-// CommandLine is a `gx brief` call quoted for the shell.
 func CommandLine(tool string, cDir string, args []string) string {
 	parts := []string{"gx", "brief"}
 	if cDir != "" {

@@ -25,7 +25,7 @@ func TestBrief_FailuresListsEveryFailureOfTheLatestFailedRun(t *testing.T) {
 	testutil.WriteFile(t, dir, "a_test.go", src.String())
 
 	runOut, code := runBriefCmd(t, dir, "go-test", "./...")
-	if code != 1 || !strings.Contains(runOut, "more failures are listed by name only") {
+	if code != 1 || !strings.Contains(runOut, "more failures are listed by name only; run `gx brief failures "+lastLine(runOut)+"` for their text") {
 		t.Fatalf("run exit = %d, out:\n%s", code, runOut)
 	}
 
@@ -72,6 +72,29 @@ func TestBrief_FailuresWithATestNamePrintsOneExcerptAndTheRerunLine(t *testing.T
 	out, code = runBriefCmd(t, dir, "failures", log, "TestNope")
 	if code != 2 || !strings.Contains(out, "TestNope") {
 		t.Errorf("unknown test: exit = %d, out:\n%s", code, out)
+	}
+}
+
+func TestBrief_FailuresWithAParentNamePrintsItsFailedSubtests(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	testutil.WriteFile(t, dir, "go.mod", "module example.com/tiny\n\ngo 1.21\n")
+	testutil.WriteFile(t, dir, "a_test.go", "package tiny\n\nimport \"testing\"\n\n"+
+		"func TestParent(t *testing.T) {\n"+
+		"\tt.Run(\"a\", func(t *testing.T) { t.Errorf(\"cause a\") })\n"+
+		"\tt.Run(\"b\", func(t *testing.T) { t.Errorf(\"cause b\") })\n}\n"+
+		"func TestOther(t *testing.T) { t.Errorf(\"cause other\") }\n")
+	runOut, _ := runBriefCmd(t, dir, "go-test", "./...")
+	log := lastLine(runOut)
+
+	for _, name := range []string{"TestParent", "example.com/tiny.TestParent"} {
+		out, code := runBriefCmd(t, dir, "failures", log, name)
+		if code != 1 || !strings.Contains(out, "cause a") || !strings.Contains(out, "cause b") || strings.Contains(out, "cause other") {
+			t.Errorf("%s: exit = %d, want both subtests and not TestOther:\n%s", name, code, out)
+		}
+	}
+	if out, code := runBriefCmd(t, dir, "failures", log, "TestPar"); code != 2 {
+		t.Errorf("a name prefix is not a parent: exit = %d, out:\n%s", code, out)
 	}
 }
 

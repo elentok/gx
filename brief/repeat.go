@@ -7,7 +7,6 @@ import (
 	"sync"
 )
 
-// MaxRepeatParallel is the most runs `--repeat` starts at once.
 const MaxRepeatParallel = 4
 
 // Repeat runs the tool n times, parallel at a time, one tool process per run

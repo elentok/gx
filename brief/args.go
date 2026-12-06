@@ -5,7 +5,6 @@ import (
 	"strings"
 )
 
-// baseOnly reports a run of the base's own files.
 func (o Options) baseOnly() bool { return o.BaseRef != "" && !o.Against }
 
 // baseArgs are the flags that repeat a run on the same base.

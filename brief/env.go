@@ -13,7 +13,6 @@ func envOrEmpty(env []string) []string {
 	return append([]string{}, env...)
 }
 
-// envValue returns the last value of key in env, and whether it is set.
 func envValue(env []string, key string) (string, bool) {
 	value, found := "", false
 	for _, kv := range env {
@@ -24,7 +23,6 @@ func envValue(env []string, key string) (string, bool) {
 	return value, found
 }
 
-// withDefaults returns env plus the defaults whose variable env does not set.
 func withDefaults(env, defaults []string) []string {
 	out := append([]string{}, env...)
 	for _, kv := range defaults {

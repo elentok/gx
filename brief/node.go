@@ -22,7 +22,6 @@ type Lockfile struct {
 	Install string
 }
 
-// Lockfiles is the one Go owner of the lockfile table; `gx check` shares it.
 var Lockfiles = []Lockfile{
 	{"pnpm-lock.yaml", []string{"pnpm", "exec"}, "pnpm install --frozen-lockfile"},
 	{"package-lock.json", []string{"npx"}, "npm ci"},
@@ -119,8 +118,6 @@ func subPackages(dir string, match func(string) bool) []string {
 	return pkgs
 }
 
-// packageCommand is the `gx brief -C` command of one package; dir is the -C
-// value.
 type packageCommand struct{ pkg, dir, command string }
 
 // packageCommands builds one command per package of pkgs, or only for those an
@@ -170,7 +167,6 @@ func packageCommands(root string, pkgs []string, tool string, args []string) []p
 	return commands
 }
 
-// GitRoot returns the nearest directory at or above dir that holds .git.
 func GitRoot(dir string) (string, error) {
 	for d := dir; ; d = filepath.Dir(d) {
 		if _, err := os.Stat(filepath.Join(d, ".git")); err == nil {
@@ -191,8 +187,6 @@ func installAdvice(dir, root string) string {
 	return "install the dependencies (no lockfile was found)"
 }
 
-// findLockfile returns the nearest lockfile at or above dir, up to root, and the
-// directory that holds it.
 func findLockfile(dir, root string) (Lockfile, string, bool) {
 	for d := dir; ; d = filepath.Dir(d) {
 		for _, l := range Lockfiles {
@@ -206,7 +200,6 @@ func findLockfile(dir, root string) (Lockfile, string, bool) {
 	}
 }
 
-// Vitest wraps `vitest`.
 type Vitest struct{}
 
 func (Vitest) Name() string { return "vitest" }
@@ -388,7 +381,7 @@ func (Vitest) RerunArgs(args []string, failures []Unit) []string {
 	return append(re, "-t", "^("+strings.Join(names, "|")+")$")
 }
 
-// NarrowArgs runs one test: -t is a regex on the full name, so it is anchored.
+// -t is a regex on the full name, so NarrowArgs anchors it.
 func (Vitest) NarrowArgs(args []string, test string) []string {
 	re, _ := stripFlag(args, true, "t", "testNamePattern")
 	return append(re, "-t", "^"+regexp.QuoteMeta(test)+"$")
@@ -414,12 +407,10 @@ func (Vitest) ArgNames(args []string) []string {
 
 func (Vitest) FailedNames(failures []Unit) []string { return nodeFailedNames(failures) }
 
-// Tsc wraps `tsc`.
 type Tsc struct{}
 
 func (Tsc) Name() string { return "tsc" }
 
-// Plan finds the binary and checks that there is a tsconfig to compile.
 func (Tsc) Plan(_ []string, dir string, args []string) (Invocation, error) {
 	bin, err := findNodeBinOrSuggest(dir, "tsc", args)
 	if err != nil {
@@ -514,7 +505,6 @@ type Biome struct{}
 
 func (Biome) Name() string { return "biome" }
 
-// Plan finds the binary and asks for every diagnostic of every severity.
 func (Biome) Plan(_ []string, dir string, args []string) (Invocation, error) {
 	bin, err := findNodeBinOrSuggest(dir, "biome", args)
 	if err != nil {

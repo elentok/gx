@@ -55,7 +55,6 @@ type Tool interface {
 	SplitTestName(name string) (loc, test string)
 }
 
-// tools lists the wrapped tools by name.
 var tools = map[string]Tool{}
 
 func init() {
@@ -64,16 +63,13 @@ func init() {
 	}
 }
 
-// ToolNames lists the wrapped tools' subcommand names, sorted.
 func ToolNames() []string { return slices.Sorted(maps.Keys(tools)) }
 
-// ToolByName finds a wrapped tool by its subcommand name.
 func ToolByName(name string) (Tool, bool) {
 	t, ok := tools[name]
 	return t, ok
 }
 
-// splitByRe splits name with a two-group regexp; no match gives an empty test.
 func splitByRe(re *regexp.Regexp, name string) (loc, test string) {
 	if m := re.FindStringSubmatch(name); m != nil {
 		return m[1], m[2]
@@ -81,10 +77,8 @@ func splitByRe(re *regexp.Regexp, name string) (loc, test string) {
 	return "", ""
 }
 
-// noSplit is for the tools that report no per-test names.
 func noSplit(string) (string, string) { return "", "" }
 
-// Invocation is the command a tool plans to run.
 type Invocation struct {
 	Bin  string
 	Argv []string
@@ -102,8 +96,6 @@ type Invocation struct {
 	Dir string
 }
 
-// ExitReader is a Tool whose parsed report can change the exit code of its
-// process. Tools without it keep the process's own exit code.
 type ExitReader interface {
 	ExitFromOutcome(exit int, o Outcome) int
 }
@@ -114,7 +106,6 @@ type FreshRunner interface {
 	FreshArgs(args []string) []string
 }
 
-// ReportReader is a Tool that times its tests from Invocation.ReportFile.
 type ReportReader interface {
 	ReadReport(path string) (durations map[string]int64, runs map[string]int)
 }
@@ -136,7 +127,6 @@ type FailureRef struct {
 	Paths         []string
 }
 
-// Outcome is what a tool found in the output of one run.
 type Outcome struct {
 	// Units counts what ran (tests, files, ...). Zero means nothing ran.
 	Units int
@@ -183,7 +173,6 @@ type Outcome struct {
 	Logs []Unit
 }
 
-// Options configure one run.
 type Options struct {
 	Dir     string // working directory of the tool
 	CDir    string // the -C value as the caller gave it, for the re-run line
@@ -233,7 +222,6 @@ const (
 	EnvArtifactPrefix = "GX_BRIEF_ARTIFACT_PREFIX"
 )
 
-// IndexEntry is one line of index.jsonl.
 type IndexEntry = indexEntry
 
 type indexEntry struct {
@@ -271,8 +259,6 @@ type indexEntry struct {
 	testRuns map[string]int
 }
 
-// unhandledTestName is the failed entry of a vitest run that exits non-zero
-// with every test green.
 const unhandledTestName = "vitest unhandled errors"
 
 // StableName is the index name of a test: the same on every run and in every
@@ -295,8 +281,6 @@ func StableName(tool, dir, name string) string {
 	return name
 }
 
-// nameTests rewrites Tests, Failed and the keys of TestDurations and testRuns
-// with StableName.
 func (e *indexEntry) nameTests(tool, dir string) {
 	rename := func(names []string) []string {
 		for i, n := range names {
@@ -347,8 +331,7 @@ func parseIndex(data []byte) []IndexEntry {
 	return entries
 }
 
-// Run executes the tool and prints its report to o.Out. It returns the exit
-// code for the process.
+// Run executes the tool, prints its report to o.Out and returns the exit code.
 func Run(tool Tool, o Options) int {
 	exit, _ := RunOutcome(tool, o)
 	return exit
@@ -390,14 +373,12 @@ func RunOutcome(tool Tool, o Options) (int, Outcome) {
 	logDir := filepath.Join(o.DataDir, "brief")
 	logFile, logPath, err := createLog(logDir, start.UTC().Format("20060102T150405.000000000")+"-"+tool.Name())
 	if err != nil {
-		// createLog also returns the path it failed to open.
 		logPath = ""
 		return fail("cannot write log: " + err.Error())
 	}
 	defer logFile.Close()
 	sweep(logDir, start)
 
-	// Outside a git repo both stay empty.
 	branch, _ := git.CurrentBranch(dir)
 	treeID, _ := history.TreeID(dir)
 
@@ -533,7 +514,6 @@ func hangLimit(tool Tool, env []string) time.Duration {
 
 func isGoTool(tool Tool) bool { return strings.HasPrefix(tool.Name(), "go-") }
 
-// NotOnBaseMessage says that a named test is newer than the --base commit.
 const NotOnBaseMessage = "brief: the test does not exist on the base"
 
 // resolvedDir is dir with its symlinks resolved, as tools print paths. A dir
@@ -644,7 +624,6 @@ func eitherClosed(a, b, done <-chan struct{}) <-chan struct{} {
 	return either
 }
 
-// report prints the final lines of a run and returns the process exit code.
 func report(tool Tool, o Options, outcome Outcome, out []byte, e indexEntry) int {
 	dur := (time.Duration(e.DurationMS) * time.Millisecond).Round(10 * time.Millisecond)
 	flags, _ := splitArgs(o.Args)
@@ -723,9 +702,14 @@ func skipNote(o Outcome) string {
 }
 
 // failureHint points the cut notice of a parsed failure at the command that
-// prints it whole.
+// prints it whole; for the zero Unit, at the one that prints every failure.
 func failureHint(log string) func(Unit) string {
-	return func(u Unit) string { return CommandLine("failures", "", []string{log, u.String()}) }
+	return func(u Unit) string {
+		if u.Name == "" {
+			return CommandLine("failures", "", []string{log})
+		}
+		return CommandLine("failures", "", []string{log, u.String()})
+	}
 }
 
 // logHint is how a cut notice of unparsed output points at the log: a go test
@@ -737,8 +721,6 @@ func logHint(tool Tool, log string) string {
 	return log
 }
 
-// RunFilterer is a Tool whose -run filter that matches nothing is a failure
-// instead of "no tests ran".
 type RunFilterer interface {
 	// RunFilter returns the caller's -run pattern, or "" when there is none.
 	RunFilter(args []string) string
@@ -751,7 +733,6 @@ func runFilter(tool Tool, args []string) string {
 	return ""
 }
 
-// CantRun prints why a command could not run and returns ExitCantRun.
 func CantRun(w io.Writer, msg string) int {
 	fmt.Fprintln(w, cantRunLine(msg))
 	return ExitCantRun
