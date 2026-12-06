@@ -6,6 +6,7 @@ import (
 	"github.com/elentok/gx/server/broker"
 	"github.com/elentok/gx/server/designs/drafts"
 	"github.com/elentok/gx/server/drafthistory"
+	"github.com/elentok/gx/server/imagestore"
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/wire"
 )
@@ -71,6 +72,70 @@ func (s *Drafts) dropDrafts(ids ...string) {
 		}
 	}
 	publishDrafts(s.events)
+}
+
+// startDraft is what Start needs from a draft before the map is written.
+type startDraft struct {
+	// images are the draft's image files, in the draft's order.
+	images    []string
+	workspace string
+	existed   bool
+}
+
+// beforeStart reads a draft for a Start. A draft that is gone must not block
+// Start: it brings no images and saves no history entry. The workspace is read
+// whether or not the draft exists, and before afterStart drops the membership.
+// An empty id does nothing.
+func (s *Drafts) beforeStart(id, slug, idea string) startDraft {
+	var out startDraft
+	if id == "" {
+		return out
+	}
+	if s.workspaces != nil {
+		out.workspace = s.workspaces.Workspace(drafts.MemberKey(id))
+	}
+	d, err := s.drafts.Get(id)
+	if err != nil {
+		return out
+	}
+	out.existed = true
+	for _, img := range d.Images {
+		if p, ok := imagestore.Find(s.drafts.ImagesDir(id), img); ok {
+			out.images = append(out.images, p)
+		}
+	}
+	// Saved before createMap: a Start that fails there keeps the draft and its
+	// entry, and the retry is a repeat the history skips. A failed save is
+	// logged and Start goes on.
+	if err := s.drafts.SaveToHistoryAs(id, slug, idea); err != nil {
+		s.log.Warn("save started draft to history", "draft", id, "err", err)
+	}
+	return out
+}
+
+// afterStart removes a draft once its map exists: the draft's images are
+// copied into the map, so the draft goes. It records the start against addr
+// only when the draft existed. An empty id does nothing.
+func (s *Drafts) afterStart(id, addr string, existed bool) {
+	if id == "" {
+		return
+	}
+	if err := s.drafts.Delete(id); err != nil {
+		s.log.Warn("delete started draft", "draft", id, "err", err)
+	}
+	s.dropDrafts(id)
+	if existed {
+		if err := s.drafts.RecordStart(id, addr); err != nil {
+			s.log.Warn("record draft start", "draft", id, "err", err)
+		}
+	}
+}
+
+// setLastProject remembers the project of a Start whose map was written.
+func (s *Drafts) setLastProject(project string) {
+	if err := s.drafts.SetLastProject(project); err != nil {
+		s.log.Warn("set last-used project", "project", project, "err", err)
+	}
 }
 
 // publishDrafts announces that the draft rows changed.

@@ -226,6 +226,9 @@ func TestDesignStats_StampAndKeepWriterStatsAndFaults(t *testing.T) {
 func TestDesignStats_SessionExitStamps(t *testing.T) {
 	t.Parallel()
 	f := startDesignsAt(t, "spec", stampDesignStats)
+	// Stamp skips a map no rescan has seen; without this the session can exit
+	// before the start-up rescan and nothing is ever stamped.
+	f.rescan(t)
 	res := f.open(t, "proj:map", false)
 	if res.Refused || res.Session == nil {
 		t.Fatalf("open = %+v", res)

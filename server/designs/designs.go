@@ -18,7 +18,6 @@ import (
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/server/designs/drafts"
 	"github.com/elentok/gx/server/designs/promoter"
-	"github.com/elentok/gx/server/imagestore"
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/wire"
@@ -539,50 +538,13 @@ func (s *Designs) openNewDesign(req wire.DesignOpenRequest) (wire.SessionResult,
 		return sessions.Refusal(wire.ReasonSessionBadRequest, msg), nil
 	}
 
-	// A draft that is gone must not block Start: it just brings no images.
-	var images []string
-	var draftExisted bool
-	draftWorkspace := ""
-	if req.DraftID != "" && s.workspaces != nil {
-		draftWorkspace = s.workspaces.Workspace(drafts.MemberKey(req.DraftID))
-	}
-	if req.DraftID != "" {
-		if d, err := s.Drafts.drafts.Get(req.DraftID); err == nil {
-			draftExisted = true
-			for _, id := range d.Images {
-				if p, ok := imagestore.Find(s.Drafts.drafts.ImagesDir(req.DraftID), id); ok {
-					images = append(images, p)
-				}
-			}
-		}
-	}
-	// Saved before createMap: a Start that fails there keeps the draft and its
-	// entry, and the retry is a repeat the history skips. A failed save is
-	// logged and Start goes on.
-	if draftExisted {
-		if err := s.Drafts.drafts.SaveToHistoryAs(req.DraftID, slug, idea); err != nil {
-			s.log.Warn("save started draft to history", "draft", req.DraftID, "err", err)
-		}
-	}
-	images = append(images, req.ImagePaths...)
+	draft := s.Drafts.beforeStart(req.DraftID, slug, idea)
+	images := append(draft.images, req.ImagePaths...)
 	if err := createMap(s.conversationsDir, dir, slug, idea, images); err != nil {
 		return wire.SessionResult{}, err
 	}
-	// The map exists: the draft's images are copied into it, so the draft goes.
-	if req.DraftID != "" {
-		if err := s.Drafts.drafts.Delete(req.DraftID); err != nil {
-			s.log.Warn("delete started draft", "draft", req.DraftID, "err", err)
-		}
-		s.Drafts.dropDrafts(req.DraftID)
-		if draftExisted {
-			if err := s.Drafts.drafts.RecordStart(req.DraftID, addr); err != nil {
-				s.log.Warn("record draft start", "draft", req.DraftID, "err", err)
-			}
-		}
-	}
-	if err := s.Drafts.drafts.SetLastProject(req.Project); err != nil {
-		s.log.Warn("set last-used project", "project", req.Project, "err", err)
-	}
+	s.Drafts.afterStart(req.DraftID, addr, draft.existed)
+	s.Drafts.setLastProject(req.Project)
 	// The index must list the new epic before it gets a workspace member: a
 	// rescan's prune drops members of epics the index does not know, and one
 	// that scanned before createMap would drop this one.
@@ -596,7 +558,7 @@ func (s *Designs) openNewDesign(req wire.DesignOpenRequest) (wire.SessionResult,
 		name := req.Workspace
 		switch {
 		case req.DraftID != "":
-			name = draftWorkspace
+			name = draft.workspace
 		case req.FromSession != "":
 			name = s.workspaces.WorkspaceOfSession(req.FromSession)
 		}
