@@ -81,7 +81,18 @@ import {
 } from "../generated/server"
 import { dayAxis } from "../ui/day-chart/dayAxis"
 import { LimitsTray } from "../usage/LimitsTray"
+import { SpendWarningStrip } from "../usage/SpendStrips"
 import { KINDS, TONES, type Tone } from "../ui/tone"
+
+const demoSpendLimit: SpendLimit = {
+  used: 215.13,
+  limit: 250,
+  symbol: "$",
+  percent: 86,
+  received_at: 0,
+  period_key: 1,
+  warning: true,
+}
 
 export interface GalleryCase {
   label: string
@@ -1368,6 +1379,24 @@ export const galleryEntries: GalleryEntry[] = [
             <LimitsTrayDemo claude={34} spending />
           </OpenTip>
         ),
+      },
+    ],
+  },
+  {
+    name: "SpendWarningStrip",
+    cases: [
+      {
+        label: "with reset",
+        node: (
+          <SpendWarningStrip
+            limit={{ ...demoSpendLimit, resets_at: Date.UTC(2027, 0, 1, 12) / 1000 }}
+            onDismiss={() => {}}
+          />
+        ),
+      },
+      {
+        label: "no reset time",
+        node: <SpendWarningStrip limit={demoSpendLimit} onDismiss={() => {}} />,
       },
     ],
   },

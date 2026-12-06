@@ -1,0 +1,133 @@
+import { act, cleanup, fireEvent, screen } from "@testing-library/react"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { ConnectionContext, type Connection } from "../connection"
+import type { UsageSummary } from "../generated/server"
+import type { SpendLimit } from "../generated/spendlimit"
+import { renderThemed } from "../ui/render"
+import { SpendStrips } from "./SpendStrips"
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+  localStorage.clear()
+})
+
+const limit = (over: Partial<SpendLimit> = {}): SpendLimit => ({
+  used: 215.13,
+  limit: 250,
+  symbol: "$",
+  percent: 86,
+  period: "monthly",
+  resets_at: new Date(2027, 0, 1, 12).getTime() / 1000,
+  received_at: 0,
+  period_key: 1,
+  warning: true,
+  ...over,
+})
+
+let listener: (type: string) => void = () => {}
+const conn = {
+  onEvent: (fn: (address: string, type: string) => void) => {
+    listener = (type) => fn("", type)
+    return () => {}
+  },
+} as unknown as Connection
+
+async function setup(initial: SpendLimit | undefined) {
+  let current = initial
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json({
+        mode: "limits",
+        limits: {},
+        spend_limit: current,
+        spend: {},
+      } as UsageSummary),
+    ),
+  )
+  renderThemed(
+    <ConnectionContext.Provider value={conn}>
+      <SpendStrips />
+    </ConnectionContext.Provider>,
+  )
+  await act(async () => {})
+  return async (next: SpendLimit | undefined) => {
+    current = next
+    await act(async () => listener("limits-changed"))
+  }
+}
+
+const strip = () => screen.queryByRole("status")
+
+describe("SpendStrips", () => {
+  it("shows the amounts, the symbol and the reset day", async () => {
+    await setup(limit())
+    expect(strip()?.textContent).toBe(
+      "$34.87 left of the $250.00 Claude spend limit. Ask for a higher limit now. Resets Jan 1.Dismiss",
+    )
+  })
+
+  it("leaves out the Resets sentence with no reset time", async () => {
+    await setup(limit({ resets_at: undefined }))
+    expect(strip()?.textContent).not.toContain("Resets")
+  })
+
+  it("shows nothing without the warning mark or a spend limit", async () => {
+    await setup(limit({ warning: false }))
+    expect(strip()).toBeNull()
+    cleanup()
+    await setup(undefined)
+    expect(strip()).toBeNull()
+  })
+
+  it("adds and removes the strip with the mark, with no reload", async () => {
+    const update = await setup(limit({ warning: false }))
+    expect(strip()).toBeNull()
+    await update(limit())
+    expect(strip()).not.toBeNull()
+    await update(limit({ warning: false }))
+    expect(strip()).toBeNull()
+  })
+
+  it("stays hidden after a dismissal and a remount", async () => {
+    await setup(limit())
+    fireEvent.click(screen.getByText("Dismiss"))
+    expect(strip()).toBeNull()
+    cleanup()
+    await setup(limit())
+    expect(strip()).toBeNull()
+  })
+
+  it("returns on a new limit amount or period key, not on the used amount", async () => {
+    const update = await setup(limit())
+    fireEvent.click(screen.getByText("Dismiss"))
+    await update(limit({ used: 240 }))
+    expect(strip()).toBeNull()
+    await update(limit({ limit: 300 }))
+    expect(strip()).not.toBeNull()
+    fireEvent.click(screen.getByText("Dismiss"))
+    await update(limit({ limit: 300, period_key: 2 }))
+    expect(strip()).not.toBeNull()
+  })
+
+  it("shows the strip when the stored value cannot be read", async () => {
+    localStorage.setItem("gx.spend-warning.dismissed", "{not json")
+    await setup(limit())
+    expect(strip()).not.toBeNull()
+  })
+
+  it("works with throwing storage, and Dismiss hides until reload", async () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("denied")
+    })
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("denied")
+    })
+    await setup(limit())
+    expect(strip()).not.toBeNull()
+    fireEvent.click(screen.getByText("Dismiss"))
+    expect(strip()).toBeNull()
+  })
+})

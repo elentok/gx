@@ -7,6 +7,7 @@ import { SignInHost } from "../claude/SignInHost"
 import { useConnectionContext, useConnectionState } from "../connection"
 import type { FetchEpicList } from "../epics/list"
 import { DiskStrips } from "../page/DiskStrips"
+import { SpendStrips } from "../usage/SpendStrips"
 import { PAGE_HEADER_MOVED_EVENT } from "../page/usePublishHeaderBottom"
 import { FailedMigrationStrip } from "../restart/FailedMigrationStrip"
 import { NewVersionStrip, useBuildChanged } from "../restart/NewVersionStrip"
@@ -118,6 +119,7 @@ function Strips() {
       <ClaudeStrip />
       <MigratingStrip />
       <DiskStrips />
+      <SpendStrips />
       <FailedMigrationStrip />
       <NodeMissingStrip />
       <SkillsProblemStrip />
