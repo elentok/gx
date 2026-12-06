@@ -106,7 +106,8 @@ function MapHeader({
           <Box data-mock-part="open-buttons">
             <ActionRow wide={wide}>
               {open("Open design", address)}
-              {detail.impl_address && open("Open implementation epic", detail.impl_address)}
+              {detail.slices?.[0]?.exists &&
+                open("Open implementation epic", detail.slices[0].address)}
             </ActionRow>
           </Box>
         }

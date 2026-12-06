@@ -182,7 +182,7 @@ function DesignBody({
             </Text>
           )}
           {!questions && detail && showsImplLink(detail) && (
-            <ImplLink address={detail.impl_address!} />
+            <ImplLink address={detail.slices![0].address} />
           )}
         </>
       )}

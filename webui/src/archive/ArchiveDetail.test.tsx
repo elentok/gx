@@ -110,7 +110,13 @@ test("ticket rows are plain text, not links", async () => {
 test("an archived Design's -impl button goes to the archive detail", async () => {
   const router = render(
     "/archive/gx:blog",
-    detail({ address: "gx:blog", kind: "map", impl_address: "gx:blog-impl", rows: [], total: 0 }),
+    detail({
+      address: "gx:blog",
+      kind: "map",
+      slices: [{ address: "gx:blog-impl", exists: true, archived: false }],
+      rows: [],
+      total: 0,
+    }),
   )
   fireEvent.click(await screen.findByRole("button", { name: "Open implementation epic" }))
   await waitFor(() => expect(router.state.location.pathname).toBe("/archive/gx:blog-impl"))

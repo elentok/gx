@@ -83,7 +83,7 @@ const FINISHED_RETRO: RetroState[] = [RetroStateDone, RetroStateSkipped]
 export function retroStep(detail: EpicDetail): ExtraStep | undefined {
   const retros = [
     { name: "Design", retro: detail.retro },
-    { name: "Implementation", retro: detail.impl_retro },
+    { name: "Implementation", retro: detail.slices?.[0]?.retro },
   ].flatMap(({ name, retro }) => (retro ? [{ name, ...retro }] : []))
   if (retros.length === 0) return undefined
   return {
@@ -121,5 +121,5 @@ export const ImplLink = ({ address }: { address: string }) => (
 
 /** Progress links to the implementation epic once the design is handed off: at Branch and Done. */
 export const showsImplLink = (detail: EpicDetail) =>
-  !!detail.impl_address &&
+  !!detail.slices?.[0]?.exists &&
   !!detail.steps?.some((s) => (s.step === BRANCH || s.step === DONE) && s.state !== "todo")

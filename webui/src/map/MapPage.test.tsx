@@ -258,7 +258,9 @@ test.each([
   ["/archive-map/demo:m", "archived", "Open design", "/archive/demo:m"],
   ["/archive-map/demo:m", "archived", "Open implementation epic", "/archive/demo:m-impl"],
 ] as const)("%s (%s): %s goes to %s", async (path, side, name, target) => {
-  const { router } = render(path, { [side]: map({ impl_address: "demo:m-impl" }) })
+  const { router } = render(path, {
+    [side]: map({ slices: [{ address: "demo:m-impl", exists: true, archived: false }] }),
+  })
   fireEvent.click(await screen.findByRole("button", { name }))
   await waitFor(() => expect(router.state.location.pathname).toBe(target))
 })
@@ -275,7 +277,9 @@ test("on a phone the buttons share one row of touch height", async () => {
     addEventListener() {},
     removeEventListener() {},
   }))
-  render("/map/demo:m", { live: map({ impl_address: "demo:m-impl" }) })
+  render("/map/demo:m", {
+    live: map({ slices: [{ address: "demo:m-impl", exists: true, archived: false }] }),
+  })
   const design = await screen.findByRole("button", { name: "Open design" })
   const impl = screen.getByRole("button", { name: "Open implementation epic" })
   expect(impl.parentElement).toBe(design.parentElement)

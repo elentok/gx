@@ -298,13 +298,13 @@ function ArchivedBar({
       )}
       <RetroButton label={detail.kind === "map" ? "Design retro" : "Retro"} retro={detail.retro} />
       {detail.kind === "map" && (
-        <RetroButton label="Implementation retro" retro={detail.impl_retro} />
+        <RetroButton label="Implementation retro" retro={detail.slices?.[0]?.retro} />
       )}
-      {detail.kind === "map" && detail.impl_address && (
+      {detail.kind === "map" && detail.slices?.[0]?.exists && (
         <Button
           tone="muted"
           emphasis="secondary"
-          onClick={() => navigate(archiveHref(detail.impl_address ?? "").slice(1))}
+          onClick={() => navigate(archiveHref(detail.slices?.[0]?.address ?? "").slice(1))}
         >
           Open implementation epic
         </Button>

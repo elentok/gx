@@ -74,7 +74,11 @@ test("a Design planning its tickets says so in the Status view and the sidebar",
 })
 
 test.each([
-  ["an -impl epic and no drafts", [session("a")], { impl_address: "gx:a-impl" }],
+  [
+    "an -impl epic and no drafts",
+    [session("a")],
+    { slices: [{ address: "gx:a-impl", exists: true, archived: false }] },
+  ],
   ["no live session", [session("a", { status: { state: "exited" } })], {}],
 ])("with %s the page does not say Planning tickets", async (_, sessions, over) => {
   render([map("a")], sessions, "/d/gx:a", detailOf({ steps: stepsAt(5), ...over }))
@@ -605,7 +609,10 @@ test.each([
   ["another step with writer data", { steps: stepsAt(6) }],
   [
     "Create tickets with an -impl epic and no writer data",
-    { ticket_writing: undefined, impl_address: "gx:a-impl" },
+    {
+      ticket_writing: undefined,
+      slices: [{ address: "gx:a-impl", exists: true, archived: false }],
+    },
   ],
 ])("%s keeps today's page", async (_, over) => {
   render([map("a")], [session("a")], "/d/gx:a", writingDetail(over))

@@ -36,10 +36,8 @@ const ms = (over: Partial<InitiativeMilestone>): InitiativeMilestone => ({
   broken: false,
   design: "",
   design_address: "",
-  impl_address: "",
-  impl_exists: false,
+  slices: [],
   design_archived: false,
-  impl_archived: false,
   ...over,
 })
 
@@ -61,8 +59,7 @@ const page: InitiativePage = {
       state: "implementing",
       design: "pay-core",
       design_address: "gx:pay-core",
-      impl_address: "gx:pay-core-impl",
-      impl_exists: true,
+      slices: [{ address: "gx:pay-core-impl", exists: true, archived: false }],
     }),
     ms({ number: 2, name: "Refunds", goal: "Refund a charge" }),
     ms({
@@ -72,7 +69,7 @@ const page: InitiativePage = {
       state: "designing",
       design: "inv",
       design_address: "gx:inv",
-      impl_address: "gx:inv-impl",
+      slices: [{ address: "gx:inv-impl", exists: false, archived: false }],
     }),
     ms({
       number: 4,
@@ -81,10 +78,8 @@ const page: InitiativePage = {
       state: "merged",
       design: "old",
       design_address: "gx:old",
-      impl_address: "gx:old-impl",
-      impl_exists: true,
+      slices: [{ address: "gx:old-impl", exists: true, archived: true }],
       design_archived: true,
-      impl_archived: true,
     }),
     ms({ number: 5, name: "Lost", goal: "Missing", state: "broken", broken: true, design: "gone" }),
   ],
@@ -284,8 +279,7 @@ const gated = (over: Partial<InitiativeMilestone>) =>
   ms({
     state: "gated",
     design_address: `gx:${over.design}`,
-    impl_address: `gx:${over.design}-impl`,
-    impl_exists: true,
+    slices: [{ address: `gx:${over.design}-impl`, exists: true, archived: false }],
     ...over,
   })
 

@@ -126,7 +126,7 @@ function render(
           queueable: false,
           queued: false,
           steps: steps(!!opts.done),
-          impl_address: "gx:a-impl",
+          slices: [{ address: "gx:a-impl", exists: true, archived: false }],
         },
       }),
       chat: async () => ({ kind: "ok", detail: opts.chat ?? chat }),

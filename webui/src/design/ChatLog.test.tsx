@@ -971,7 +971,7 @@ test("during a round the box shows the composer draft; Send answers uses it as t
 })
 
 const implDetail = {
-  impl_address: "gx:a-impl",
+  slices: [{ address: "gx:a-impl", exists: true, archived: false }],
   steps: [{ step: "branch", label: "Branch", state: "current" }],
 }
 

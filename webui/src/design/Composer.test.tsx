@@ -162,7 +162,7 @@ function render(opts: {
           queueable: false,
           queued: false,
           steps: opts.steps ?? [],
-          impl_address: "gx:a-impl",
+          slices: [{ address: "gx:a-impl", exists: true, archived: false }],
         },
       }),
       chat: opts.fetchChat ?? (async () => ({ kind: "ok", detail: opts.chat ?? chatOf() })),

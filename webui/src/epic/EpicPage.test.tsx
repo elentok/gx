@@ -215,9 +215,10 @@ test("an epic with no Retro shows no Retro button", async () => {
 test("an archived map shows its Design and implementation retros before the -impl button", async () => {
   render("/archive/gx:blog", [], "map", {
     detail: {
-      impl_address: "gx:blog-impl",
+      slices: [
+        { address: "gx:blog-impl", exists: true, archived: false, retro: { state: "skipped" } },
+      ],
       retro: { state: "done", address: retroAddress },
-      impl_retro: { state: "skipped" },
     },
   })
   const design = await retroButton("Design retro: done")

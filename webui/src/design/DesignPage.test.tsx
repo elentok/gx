@@ -24,6 +24,11 @@ afterEach(() => {
   closeConfirm()
 })
 
+type Slices = NonNullable<ReturnType<typeof detailOf>["slices"]>
+const implSlices = (retro?: Slices[number]["retro"]): Slices => [
+  { address: "gx:a-impl", exists: true, archived: false, retro },
+]
+
 const metaText = async () => (await screen.findByTestId("page-header-meta")).textContent
 const agentBlock = async () =>
   within((await screen.findByText("Agent")).parentElement as HTMLElement)
@@ -473,11 +478,11 @@ test("the implementation epic link shows only at Branch and Done, once the epic 
   await progress()
   expect(screen.queryByRole("link", { name: /Open implementation epic/ })).toBeNull()
   cleanup()
-  render([map("a")], [], "/d/gx:a", detailOf({ steps: stepsAt(5), impl_address: "gx:a-impl" }))
+  render([map("a")], [], "/d/gx:a", detailOf({ steps: stepsAt(5), slices: implSlices() }))
   await progress()
   expect(screen.queryByRole("link", { name: /Open implementation epic/ })).toBeNull()
   cleanup()
-  render([map("a")], [], "/d/gx:a", detailOf({ steps: stepsAt(6), impl_address: "gx:a-impl" }))
+  render([map("a")], [], "/d/gx:a", detailOf({ steps: stepsAt(6), slices: implSlices() }))
   const link = await screen.findByRole("link", { name: /Open implementation epic/ })
   expect(link.getAttribute("href")).toBe("#/e/gx:a-impl")
   expect(
@@ -494,12 +499,7 @@ test("on a phone the step line sits under the name and opens the steps sheet", (
       ticketRow("03", "Chat content", { current: true }),
       ticketRow("04", "Last"),
     ]
-    render(
-      [map("a")],
-      [],
-      "/d/gx:a",
-      detailOf({ rows, impl_address: "gx:a-impl", ring_progress: 40 }),
-    )
+    render([map("a")], [], "/d/gx:a", detailOf({ rows, slices: implSlices(), ring_progress: 40 }))
     const line = await screen.findByRole("button", { name: /^Resolve tickets · 2 of 3/ })
     expect(
       screen.getByRole("heading", { level: 1 }).compareDocumentPosition(line) &
@@ -553,7 +553,7 @@ test("Progress shows Retro after Done with a linked row per Retro", async () => 
     detailOf({
       steps: stepsAt(7),
       retro: { state: "queued", address: "gx:one-offs/07" },
-      impl_retro: { state: "needs-you", address: "gx:one-offs/08" },
+      slices: implSlices({ state: "needs-you", address: "gx:one-offs/08" }),
     }),
   )
   const region = await progressRegion()
@@ -575,7 +575,12 @@ test.each([
   ["running", "running", "▶"],
   ["done", "done", "✓"],
 ] as const)("a lone %s Retro shows its row and mark", async (state, words, mark) => {
-  render([map("a")], [], "/d/gx:a", detailOf({ impl_retro: { state, address: "gx:one-offs/08" } }))
+  render(
+    [map("a")],
+    [],
+    "/d/gx:a",
+    detailOf({ slices: implSlices({ state, address: "gx:one-offs/08" }) }),
+  )
   const region = await progressRegion()
   const link = await within(region).findByRole("link", { name: `Implementation: ${words}` })
   expect(link.getAttribute("href")).toBe("#/t/gx:one-offs/08")
@@ -589,7 +594,7 @@ test("a skipped Retro has no link, and done with skipped marks the step done", a
     "/d/gx:a",
     detailOf({
       retro: { state: "skipped" },
-      impl_retro: { state: "done", address: "gx:one-offs/08" },
+      slices: implSlices({ state: "done", address: "gx:one-offs/08" }),
     }),
   )
   const region = await progressRegion()
@@ -635,19 +640,21 @@ test("a Retro ticket change updates the open Design page", async () => {
 })
 
 test("a change of the implementation epic's own record updates the open Design page", async () => {
-  const detail = detailOf({ impl_retro: { state: "queued", address: "gx:one-offs/08" } })
+  const detail = detailOf({
+    slices: implSlices({ state: "queued", address: "gx:one-offs/08" }),
+  })
   const page = render([map("a")], [], "/d/gx:a", detail, {
     epic: async () => ({ kind: "ok", detail: { ...detail } }),
   })
   await screen.findByRole("link", { name: "Implementation: queued" })
-  detail.impl_retro = { state: "skipped" }
+  detail.slices = implSlices({ state: "skipped" })
   page.emit("gx:a-impl", "ticket-changed", {})
   expect(await screen.findByText("Implementation: skipped")).toBeTruthy()
 })
 
 test("on a phone the implementation epic link sits in the Chat region at Branch", () =>
   onPhone(async () => {
-    render([map("a")], [], "/d/gx:a", detailOf({ steps: stepsAt(6), impl_address: "gx:a-impl" }))
+    render([map("a")], [], "/d/gx:a", detailOf({ steps: stepsAt(6), slices: implSlices() }))
     const link = await screen.findByRole("link", { name: /Open implementation epic/ })
     expect(
       within(screen.getByRole("region", { name: "Chat" })).getByRole("link", {
