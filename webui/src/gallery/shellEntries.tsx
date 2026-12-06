@@ -272,7 +272,7 @@ const jumpRowCase = (
       <MemoryRouter>
         <Box w="420px" role="listbox" aria-label="Jump to">
           <Drive step={step}>
-            <ListRow row={row} />
+            <ListRow row={row} twoLine />
           </Drive>
         </Box>
       </MemoryRouter>

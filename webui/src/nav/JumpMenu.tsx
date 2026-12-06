@@ -1,12 +1,7 @@
 import { Box, Text } from "@chakra-ui/react"
 import { useEffect, useMemo, useState, type ReactNode } from "react"
 import { useNavigate } from "react-router"
-import {
-  CardActionAnswer,
-  CardKindDesign,
-  SectionNeedsYou,
-  type EpicListRow,
-} from "../generated/server"
+import { CardActionAnswer, CardKindDesign, type EpicListRow } from "../generated/server"
 import { designHref } from "../hrefs"
 import { titleHref } from "../epics/cardLinks"
 import { isLive, RING_KIND, ringArc, ringProgress, ringTone } from "../epics/ring"
@@ -74,12 +69,15 @@ export function ListRow({
   active = false,
   onPick,
   id,
+  twoLine = false,
 }: {
   row: ListRowData
   /** The keyboard cursor is on this row. */
   active?: boolean
   onPick?: () => void
   id?: string
+  /** A fixed 60px row: the name, then a faint second line. The command palette leaves this off. */
+  twoLine?: boolean
 }) {
   const current = row.current ?? false
   return (
@@ -94,6 +92,7 @@ export function ListRow({
       gap="3"
       px="3"
       py="2"
+      minH={twoLine ? "60px" : undefined}
       cursor="pointer"
       bg={active ? "surface" : undefined}
       _hover={{ bg: "surface" }}
@@ -104,6 +103,7 @@ export function ListRow({
         <Text
           fontFamily="condensed"
           fontSize="16px"
+          lineHeight={twoLine ? "16px" : undefined}
           fontWeight="600"
           lineClamp="1"
           data-danger={row.danger || undefined}
@@ -117,7 +117,12 @@ export function ListRow({
           )}
         </Text>
         {row.subtitle && (
-          <Text fontSize="13px" color="text.dim" lineClamp="1">
+          <Text
+            fontSize="13px"
+            lineHeight={twoLine ? "13px" : undefined}
+            color={twoLine ? "text.faint" : "text.dim"}
+            lineClamp="1"
+          >
             {row.subtitle}
           </Text>
         )}
@@ -134,13 +139,12 @@ export function ListRow({
 
 export function epicRow(row: EpicListRow, current: boolean): ListRowData {
   const kind = RING_KIND[row.card_kind ?? "implementation"]
-  const needsYou = row.section === SectionNeedsYou
   return {
     key: row.address,
     title: row.name,
-    subtitle: `${row.project} · ${needsYou ? row.state_pill : row.status_words}`,
+    subtitle: row.project,
     href: jumpHref(row),
-    searchText: row.name,
+    searchText: [row.name, row.project].join(" "),
     current,
     lead: (
       <ProgressRing
@@ -169,7 +173,7 @@ export function JumpRow({
   onPick?: () => void
   id?: string
 }) {
-  return <ListRow row={epicRow(row, current)} active={active} onPick={onPick} id={id} />
+  return <ListRow row={epicRow(row, current)} active={active} onPick={onPick} id={id} twoLine />
 }
 
 export function Menu({
@@ -179,6 +183,7 @@ export function Menu({
   footer,
   phone,
   floating,
+  twoLine,
   onClose,
 }: {
   sections: ListSection[]
@@ -186,6 +191,8 @@ export function Menu({
   placeholder: string
   footer?: ListRowData
   phone: boolean
+  /** Every row gets the two-line, 60px form (see `ListRow`). */
+  twoLine?: boolean
   /** A popover near the top of the window instead of one hanging under its trigger. */
   floating?: boolean
   onClose: () => void
@@ -304,6 +311,7 @@ export function Menu({
                   key={row.key}
                   id={`jump-row-${i}`}
                   row={row}
+                  twoLine={twoLine}
                   active={i === cursor}
                   onPick={() => pick(row)}
                 />
@@ -315,6 +323,7 @@ export function Menu({
           <ListRow
             id={`jump-row-${index}`}
             row={footer}
+            twoLine={twoLine}
             active={index === cursor}
             onPick={() => pick(footer)}
           />

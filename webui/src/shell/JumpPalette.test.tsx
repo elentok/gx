@@ -235,7 +235,7 @@ test("the empty menu is the active workspace, then Needs you elsewhere", async (
     "away-waiting",
     "waiting-oneoff",
   ])
-  expect(within(option("away-waiting")).getByText("Work")).toBeTruthy()
+  expect(within(option("away-waiting")).getByText("p · Work")).toBeTruthy()
   expect(within(option("waiting-oneoff")).getByText("Needs you")).toBeTruthy()
 })
 
@@ -246,7 +246,7 @@ test("a draft of another workspace shows only after a search, under Other worksp
   expect(names()).not.toContain("Far sketch")
   type("far sk")
   expect(names()).toEqual(["Far sketch"])
-  expect(within(option("Far sketch")).getByText("Work")).toBeTruthy()
+  expect(within(option("Far sketch")).getByText("p · Work")).toBeTruthy()
   expect(screen.getByRole("group").getAttribute("aria-label")).toBe("Other workspaces")
 })
 
@@ -294,6 +294,37 @@ test("searching by the label or the project name finds the draft", async () => {
   expect(names()).toEqual(["Kitchen sketch"])
 })
 
+test("an epic and a Design of this workspace read their project on line 2, status words on the right", async () => {
+  setup()
+  await open()
+  await waitFor(() => expect(names()).toContain("blog"))
+  for (const name of ["blog", "shop"]) expect(within(option(name)).getByText("p")).toBeTruthy()
+  expect(within(option("blog")).getByText("Idle")).toBeTruthy()
+})
+
+test("an agent without an epic reads the project alone, a chat with no project reads only its title", async () => {
+  setup({ extraSessions: [session("chat3", "", { name: "loose-chat" })] })
+  placements.push({ session: "chat3", kind: "chat", workspace: "Default" })
+  try {
+    await open()
+    await waitFor(() => expect(names()).toContain("loose-chat"))
+    expect(within(option("loose-chat")).queryByText("p")).toBeNull()
+    expect(within(option("my-chat")).getByText("p")).toBeTruthy()
+    type("quiet")
+    expect(within(option("quiet-oneoff")).getByText("p")).toBeTruthy()
+  } finally {
+    placements.pop()
+  }
+})
+
+test("typing an epic's project name finds the epic", async () => {
+  setup({ extraRows: [row("kitchen-epic", { project: "homes", address: "homes:kitchen-epic" })] })
+  await open()
+  await waitFor(() => expect(names()).toContain("blog"))
+  type("homes")
+  expect(names()).toContain("kitchen-epic")
+})
+
 test("holds no commands", async () => {
   setup()
   await open()
@@ -308,17 +339,18 @@ test("typing finds held, Ready to design, Finished items, agents and other works
   await waitFor(() => expect(names()).toContain("blog"))
   type("frozen")
   expect(names()).toEqual(["frozen", "frozen-away"])
-  expect(within(option("frozen")).getByText("On hold")).toBeTruthy()
+  expect(within(option("frozen")).getByText("p")).toBeTruthy()
+  expect(within(option("frozen")).queryByText("On hold")).toBeNull()
   type("unstart")
   expect(names()).toEqual(["unstarted"])
   type("shipped")
   expect(names()).toEqual(["shipped"])
   type("builder")
   expect(names()).toEqual(["builder"])
-  expect(within(option("builder")).getByText("blog")).toBeTruthy()
+  expect(within(option("builder")).getByText("p · blog")).toBeTruthy()
   type("away")
   expect(names()).toEqual(["away-waiting", "away", "frozen-away"])
-  expect(within(option("away")).getByText("Work")).toBeTruthy()
+  expect(within(option("away")).getByText("p · Work")).toBeTruthy()
   type("far-chat")
   expect(names()).toEqual(["far-chat"])
   type("quiet")
@@ -465,7 +497,7 @@ test("chat drafts show in the active workspace and under Other workspaces, found
   expect(within(option("Chat sketch")).getByText("Draft")).toBeTruthy()
   type("far chat")
   expect(names()).toEqual(["Far chat sketch"])
-  expect(within(option("Far chat sketch")).getByText("Work")).toBeTruthy()
+  expect(within(option("Far chat sketch")).getByText("p · Work")).toBeTruthy()
   type("homes")
   expect(names()).toContain("Chat sketch")
   const labels = await menuLabels("Chat sketch")

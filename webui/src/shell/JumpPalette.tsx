@@ -70,9 +70,13 @@ function trailingOf(status: SidebarStatus, item: ItemRef | undefined, workspaces
   )
 }
 
+/** Line 2 of a row: the project, then where else it lives (a workspace or an epic name). */
+const lineTwo = (project: string | undefined, where = "") =>
+  [project, where].filter(Boolean).join(" · ")
+
 function agentRow(
   s: SessionInfo,
-  subtitle = "",
+  where = "",
   item?: ItemRef,
   workspaces: Workspace[] = [],
 ): ListRowData {
@@ -80,15 +84,15 @@ function agentRow(
   return {
     key: s.id,
     title: name,
-    subtitle,
+    subtitle: lineTwo(s.project, where),
     href: agentHref(s.id),
-    searchText: [name, s.project, s.ticket, subtitle].join(" "),
+    searchText: [name, s.project, s.ticket, where].join(" "),
     lead: dot,
     trailing: trailingOf(sessionStatus(s), item, workspaces),
   }
 }
 
-function draftRow(d: DesignDraftRow, subtitle: string, workspaces: Workspace[]): ListRowData {
+function draftRow(d: DesignDraftRow, where: string, workspaces: Workspace[]): ListRowData {
   const item: ItemRef = {
     key: d.member_key,
     name: d.label,
@@ -99,15 +103,15 @@ function draftRow(d: DesignDraftRow, subtitle: string, workspaces: Workspace[]):
   return {
     key: d.member_key,
     title: d.label,
-    subtitle,
+    subtitle: lineTwo(d.project, where),
     href: draftHref(d.id),
-    searchText: [d.label, d.project, subtitle].join(" "),
+    searchText: [d.label, d.project, where].join(" "),
     lead: <DraftIcon />,
     trailing: trailingOf(draftStatus(), item, workspaces),
   }
 }
 
-function chatDraftRow(d: ChatDraftRow, subtitle: string, workspaces: Workspace[]): ListRowData {
+function chatDraftRow(d: ChatDraftRow, where: string, workspaces: Workspace[]): ListRowData {
   const item: ItemRef = {
     key: d.member_key,
     name: d.label,
@@ -117,9 +121,9 @@ function chatDraftRow(d: ChatDraftRow, subtitle: string, workspaces: Workspace[]
   return {
     key: d.member_key,
     title: d.label,
-    subtitle,
+    subtitle: lineTwo(d.project, where),
     href: chatDraftHref(d.id),
-    searchText: [d.label, d.project, subtitle].join(" "),
+    searchText: [d.label, d.project, where].join(" "),
     lead: <ChatDraftIcon />,
     trailing: trailingOf(draftStatus(), item, workspaces),
   }
@@ -157,10 +161,10 @@ export function buildPalette({
   })
   const cards = rows.filter(isCard)
   const mine = (r: EpicListRow) => r.workspace === workspace
-  const row = (r: EpicListRow, subtitle?: string): ListRowData => {
+  const row = (r: EpicListRow, where?: string): ListRowData => {
     return {
       ...epicRow(r, isCurrent(r, current)),
-      subtitle: subtitle ?? "",
+      subtitle: lineTwo(r.project, where),
       trailing: trailingOf(cardStatus(r), cardItem(r), workspaces),
     }
   }
@@ -258,7 +262,7 @@ export function buildPalette({
       key: "on-hold",
       title: "On hold",
       hiddenUntilSearch: true,
-      rows: cards.filter(held).map((r) => row(r, "On hold")),
+      rows: cards.filter(held).map((r) => row(r, elsewhere(r))),
     },
     {
       key: "ready-to-design",
@@ -352,6 +356,7 @@ export function JumpPalette({ fetcher, active }: { fetcher?: FetchEpicList; acti
         label="Jump to"
         placeholder="Jump to…"
         phone={phone}
+        twoLine
         floating
         onClose={() => setOpen(false)}
       />

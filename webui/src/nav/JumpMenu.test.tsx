@@ -106,6 +106,31 @@ function setupMenu(extra: Partial<React.ComponentProps<typeof Menu>> = {}) {
   renderThemed(<RouterProvider router={router} />)
 }
 
+test("an epic row's subtitle is the project alone and its search text is the name, then the project", () => {
+  const r = epicRow(row("blog"), false)
+  expect(r.subtitle).toBe("demo")
+  expect(r.searchText).toBe("blog demo")
+})
+
+test("with twoLine a row shows its subtitle and a row with none shows only its title; without it a Menu row renders as before", async () => {
+  const sections: ListSection[] = [
+    { key: "a", title: "A", rows: [plain("with"), plain("without", { subtitle: "" })] },
+  ]
+  setupMenu({ sections, twoLine: true })
+  await screen.findByRole("dialog", { name: "Pick" })
+  const [withSub, without] = screen.getAllByRole("option")
+  expect(within(withSub).getByText("sub with")).toBeTruthy()
+  expect(
+    within(without)
+      .getAllByText(/./)
+      .map((n) => n.textContent),
+  ).toEqual(["without"])
+  cleanup()
+  setupMenu({ sections })
+  await screen.findByRole("dialog", { name: "Pick" })
+  expect(within(screen.getAllByRole("option")[0]).getByText("sub with")).toBeTruthy()
+})
+
 test("a menu keeps the caller's section order, hides hiddenUntilSearch sections and shows current and trailing marks", async () => {
   setupMenu()
   await screen.findByRole("dialog", { name: "Pick" })
