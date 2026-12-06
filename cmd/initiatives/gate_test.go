@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/initiative"
 )
@@ -117,6 +118,24 @@ func TestGate_RefusesAMilestoneWhoseImplEpicIsNotMerged(t *testing.T) {
 	}
 	ticket = seedInitiative(t, project, gateBody)
 	refuses(t, repo, ticket, "is designing", gate("m1", "continue")...)
+}
+
+func TestGate_TwoSlicesNeedBothMerged(t *testing.T) {
+	repo, project := setup(t)
+	seedDesign(t, project, true)
+	// Add a second listed Slice that has not merged.
+	testutil.WriteFile(t, filepath.Join(project, "d1"), "ticket.md",
+		"---\nstatus: open\nkind: map\ninitiative: init\nmilestone: m1\nslices:\n  - {epic: d1-impl, branch: d1-impl}\n  - {epic: d1-part-2, branch: d1-part-2}\n---\n")
+	part2 := filepath.Join(project, "d1-part-2")
+	testutil.Mkdir(t, part2)
+	testutil.WriteFile(t, part2, "ticket.md", "---\nstatus: open\n---\n")
+	ticket := seedInitiative(t, project, gateBody)
+	refuses(t, repo, ticket, "is implementing: a Gate needs its impl epic merged", gate("m1", "continue")...)
+
+	testutil.WriteFile(t, part2, "ticket.md", "---\nstatus: open\nmerged_at: 2026-01-02T00:00:00Z\n---\n")
+	if _, err := run(t, repo, gate("m1", "continue")...); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestGate_RefusesASecondGate(t *testing.T) {

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/tickets"
+	sliceslist "github.com/elentok/gx/tickets/slices"
 )
 
 func ms(slug, design string) string {
@@ -25,7 +26,36 @@ func initEpic(milestones []string, gates string) tickets.Epic {
 }
 
 func design(name, milestone string) tickets.Epic {
-	return tickets.Epic{Name: name, IsMap: true, Initiative: "ini", Milestone: milestone}
+	return tickets.Epic{Name: name, IsMap: true, Initiative: "ini", Milestone: milestone, Slices: []sliceslist.Entry{{Epic: name + "-impl"}}}
+}
+
+func twoSlices(name, milestone string) tickets.Epic {
+	d := design(name, milestone)
+	d.Slices = append(d.Slices, sliceslist.Entry{Epic: name + "-part-2"})
+	return d
+}
+
+func TestReadTwoSlices(t *testing.T) {
+	init := initEpic([]string{ms("a", "two")}, "")
+	done := time.Unix(1, 0)
+	live := []tickets.Epic{twoSlices("two", "a"), {Name: "two-impl", MergedAt: done}}
+	v := Read(init, live, nil)
+	// A listed Slice missing from the store is skipped, so the one stored Slice decides.
+	eq(t, states(v), []string{MilestoneMerged})
+	if m := v.Milestones[0]; len(m.Slices) != 2 || m.Slices[1].Exists || m.ImplEpic != "two-impl" || !m.ImplExists {
+		t.Fatalf("slices = %+v", m)
+	}
+	live = append(live, tickets.Epic{Name: "two-part-2"})
+	eq(t, states(Read(init, live, nil)), []string{MilestoneImplementing})
+	live[2].MergedAt = done
+	eq(t, states(Read(init, live, nil)), []string{MilestoneMerged})
+	live[1].MergedAt = time.Time{}
+	eq(t, states(Read(init, live, nil)), []string{MilestoneImplementing})
+	// With no Slice in the store the Milestone is still designing, first name kept.
+	v = Read(init, []tickets.Epic{twoSlices("two", "a")}, nil)
+	if m := v.Milestones[0]; m.State != MilestoneDesigning || m.ImplEpic != "two-impl" || m.ImplExists {
+		t.Fatalf("designing = %+v", m)
+	}
 }
 
 func gate(slug, outcome string) string { return "### " + slug + "\noutcome: " + outcome }
@@ -149,6 +179,16 @@ func TestBackLink(t *testing.T) {
 	}
 	if bl := BackLinkFor(tickets.Epic{Name: "plain", IsMap: true}, all); bl.Problem != nil || bl.Milestone != 0 {
 		t.Fatalf("plain map = %+v", bl)
+	}
+	// A later Slice finds its Design; an Initiative epic named like a Slice never does.
+	two := twoSlices("two", "a")
+	twoInit := initEpic([]string{ms("a", "two")}, "")
+	if bl := BackLinkFor(tickets.Epic{Name: "two-part-2"}, []tickets.Epic{twoInit, two}); bl.Milestone != 1 || bl.Initiative != "ini" || bl.Problem != nil {
+		t.Fatalf("later slice = %+v", bl)
+	}
+	multi := tickets.Epic{Name: "multi-impl", IsInitiative: true}
+	if bl := BackLinkFor(multi, []tickets.Epic{multi, design("multi", "a")}); bl.Milestone != 0 || bl.Problem != nil {
+		t.Fatalf("initiative named like a slice = %+v", bl)
 	}
 }
 

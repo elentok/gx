@@ -36,7 +36,7 @@ func seedDesign(t *testing.T, project string, merged bool) {
 	t.Helper()
 	d := filepath.Join(project, "d1")
 	testutil.Mkdir(t, d)
-	testutil.WriteFile(t, d, "ticket.md", "---\nstatus: open\nkind: map\ninitiative: init\nmilestone: m1\n---\n")
+	testutil.WriteFile(t, d, "ticket.md", "---\nstatus: open\nkind: map\ninitiative: init\nmilestone: m1\nslices:\n  - {epic: d1-impl, branch: d1-impl}\n---\n")
 	impl := filepath.Join(project, "d1-impl")
 	testutil.Mkdir(t, impl)
 	fm := "---\nstatus: open\n"

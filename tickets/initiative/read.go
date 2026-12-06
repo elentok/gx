@@ -3,9 +3,9 @@ package initiative
 import (
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/elentok/gx/tickets"
+	sliceslist "github.com/elentok/gx/tickets/slices"
 )
 
 // Derived Milestone states. Nothing stores them: Read works them out from the
@@ -50,6 +50,15 @@ type MilestoneView struct {
 	// ImplExists is whether the impl epic is in the store, live or archived;
 	// DesignArchived and ImplArchived say that epic is archived.
 	ImplExists, DesignArchived, ImplArchived bool
+	// Slices is the Design's Slice list in order. ImplEpic, ImplExists and
+	// ImplArchived describe its first entry.
+	Slices []SliceView
+}
+
+// SliceView is one listed Slice: its epic name and where it sits in the store.
+type SliceView struct {
+	Epic             string
+	Exists, Archived bool
 }
 
 // NamesSlug reports whether the Milestone's slug is named elsewhere, by a
@@ -99,6 +108,7 @@ func Read(init tickets.Epic, live, archived []tickets.Epic) View {
 	body := ParseBody(init.Body)
 	v := View{Slug: init.Name, State: StateActive, Body: body}
 	find := func(name string) (tickets.Epic, bool) { return findEpic(name, live, archived) }
+	ix := sliceIndex(live, archived)
 
 	gated, lastOutcome, lastSlug := gateInfo(body.GateNotes)
 	v.collectUnparsed(body)
@@ -115,18 +125,10 @@ func Read(init tickets.Epic, live, archived []tickets.Epic) View {
 				mv.State = MilestoneBroken
 				v.Problems = append(v.Problems, problemMissingDesign(m.Slug, m.Design))
 			} else {
-				mv.ImplEpic = m.Design + tickets.ImplEpicSuffix
 				mv.State = MilestoneDesigning
 				_, designLive := findEpic(m.Design, live)
 				mv.DesignArchived = !designLive
-				if impl, ok := find(mv.ImplEpic); ok {
-					_, implLive := findEpic(mv.ImplEpic, live)
-					mv.ImplExists, mv.ImplArchived = true, !implLive
-					mv.State = MilestoneImplementing
-					if !impl.MergedAt.IsZero() {
-						mv.State = MilestoneMerged
-					}
-				}
+				mv.fillSlices(ix.All(m.Design), live, archived)
 			}
 		}
 		if gated[m.Slug] {
@@ -164,6 +166,52 @@ func Read(init tickets.Epic, live, archived []tickets.Epic) View {
 	}
 	v.checkMaps(live, archived)
 	return v
+}
+
+// sliceIndex builds the Slice-list index over live and archived epics.
+func sliceIndex(live, archived []tickets.Epic) *sliceslist.Index {
+	var designs []sliceslist.Design
+	for _, set := range []struct {
+		epics    []tickets.Epic
+		archived bool
+	}{{live, false}, {archived, true}} {
+		for _, e := range set.epics {
+			designs = append(designs, sliceslist.Design{Name: e.Name, Archived: set.archived, IsMap: e.IsMap, Slices: e.Slices})
+		}
+	}
+	return sliceslist.NewIndex(designs)
+}
+
+// fillSlices sets the Slices list, the first-Slice slot fields and the state a
+// Design's Slices imply. A listed Slice missing from the store is skipped for
+// the state.
+func (mv *MilestoneView) fillSlices(list []sliceslist.Entry, live, archived []tickets.Epic) {
+	mv.ImplEpic = sliceslist.FirstEpic(mv.Design)
+	if len(list) > 0 {
+		mv.ImplEpic = list[0].Epic
+	}
+	stored, merged := 0, 0
+	for i, entry := range list {
+		sv := SliceView{Epic: entry.Epic}
+		if e, ok := findEpic(entry.Epic, live, archived); ok {
+			_, isLive := findEpic(entry.Epic, live)
+			sv.Exists, sv.Archived = true, !isLive
+			stored++
+			if !e.MergedAt.IsZero() {
+				merged++
+			}
+		}
+		if i == 0 {
+			mv.ImplExists, mv.ImplArchived = sv.Exists, sv.Archived
+		}
+		mv.Slices = append(mv.Slices, sv)
+	}
+	if stored > 0 {
+		mv.State = MilestoneImplementing
+		if merged == stored {
+			mv.State = MilestoneMerged
+		}
+	}
 }
 
 func (v *View) collectUnparsed(b Body) {
@@ -261,8 +309,14 @@ type BackLink struct {
 // together.
 func BackLinkFor(e tickets.Epic, all []tickets.Epic) BackLink {
 	design := e
-	if !e.IsMap && strings.HasSuffix(e.Name, tickets.ImplEpicSuffix) {
-		name := strings.TrimSuffix(e.Name, tickets.ImplEpicSuffix)
+	if !e.IsMap && !e.IsInitiative {
+		ix := sliceIndex(all, nil)
+		name := ""
+		if c, ok := ix.DesignOf(e.Name); ok {
+			name = c.Design
+		} else if d, ok := ix.Unlisted(e.Name); ok {
+			name = d
+		}
 		d, ok := findEpic(name, all, nil)
 		if !ok {
 			return BackLink{}
