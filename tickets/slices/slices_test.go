@@ -1,0 +1,194 @@
+package slices_test
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/elentok/gx/tickets/schema"
+	"github.com/elentok/gx/tickets/slices"
+	"gopkg.in/yaml.v3"
+)
+
+func index() *slices.Index {
+	return slices.NewIndex([]slices.Design{
+		{Name: "live", IsMap: true, Slices: []slices.Entry{{Epic: "live-impl", Branch: "live-impl"}, {Epic: "live-b", Branch: "live-b"}}},
+		{Name: "two-2", Archived: true, IsMap: true, Slices: []slices.Entry{{Epic: "two-2-impl", Branch: "two-impl"}}},
+		{Name: "multi", IsMap: false, Slices: []slices.Entry{{Epic: "ignored", Branch: "ignored"}}},
+		{Name: "blank", IsMap: true, Slices: []slices.Entry{{Epic: "", Branch: "b"}, {Epic: "blank-impl"}}},
+	})
+}
+
+func TestIndex_ListFirstLastAllAndSlice(t *testing.T) {
+	ix := index()
+	all := ix.All("live")
+	if len(all) != 2 || all[0].Epic != "live-impl" || all[1].Epic != "live-b" {
+		t.Fatalf("All = %+v", all)
+	}
+	all[0].Epic = "changed"
+	if ix.All("live")[0].Epic != "live-impl" {
+		t.Error("All shares memory with the index")
+	}
+	if f, _ := ix.First("live"); f.Epic != "live-impl" {
+		t.Errorf("First = %+v", f)
+	}
+	if l, _ := ix.Last("live"); l.Epic != "live-b" {
+		t.Errorf("Last = %+v", l)
+	}
+	if s, ok := ix.Slice("live", "live-b"); !ok || s.Branch != "live-b" {
+		t.Errorf("Slice = %+v %v", s, ok)
+	}
+	if _, ok := ix.Slice("live", "nope"); ok {
+		t.Error("Slice found an unlisted epic")
+	}
+	if _, ok := ix.First("multi"); ok {
+		t.Error("a Design that is not a map has a list")
+	}
+}
+
+func TestIndex_DesignOfFindsLiveArchivedAndRenamedDesigns(t *testing.T) {
+	ix := index()
+	if c, ok := ix.DesignOf("live-b"); !ok || c != (slices.Claim{Design: "live"}) {
+		t.Errorf("live: %+v %v", c, ok)
+	}
+	if c, ok := ix.DesignOf("two-2-impl"); !ok || c != (slices.Claim{Design: "two-2", Archived: true}) {
+		t.Errorf("archived renamed: %+v %v", c, ok)
+	}
+	if _, ok := ix.DesignOf(""); ok {
+		t.Error("an empty epic is indexed")
+	}
+	if _, ok := ix.DesignOf("ignored"); ok {
+		t.Error("a non-map Design's list is indexed")
+	}
+	if s, ok := ix.Slice("blank", "blank-impl"); !ok || s.Branch != "" {
+		t.Errorf("entry without branch not kept: %+v %v", s, ok)
+	}
+}
+
+func TestBuilders(t *testing.T) {
+	if got := slices.FirstEpic("foo-2"); got != "foo-2-impl" {
+		t.Errorf("FirstEpic = %q", got)
+	}
+	if got := slices.FirstBranch("foo"); got != "foo-impl" {
+		t.Errorf("FirstBranch = %q", got)
+	}
+}
+
+func TestIndex_UnlistedAnswersOnlyAMapDesign(t *testing.T) {
+	ix := slices.NewIndex([]slices.Design{{Name: "x", IsMap: true}, {Name: "multi", IsMap: false}})
+	if d, ok := ix.Unlisted("x-impl"); !ok || d != "x" {
+		t.Errorf("x-impl = %q %v", d, ok)
+	}
+	if d, ok := ix.Unlisted("multi-impl"); ok {
+		t.Errorf("multi-impl answered %q for an Initiative epic", d)
+	}
+	if _, ok := ix.Unlisted("x"); ok {
+		t.Error("an epic without the suffix was answered")
+	}
+}
+
+func TestIndex_ConflictsNameEveryClaimantAndDesignOfIsDeterministic(t *testing.T) {
+	ix := slices.NewIndex([]slices.Design{
+		{Name: "b", Archived: true, IsMap: true, Slices: []slices.Entry{{Epic: "shared"}}},
+		{Name: "z", IsMap: true, Slices: []slices.Entry{{Epic: "shared"}}},
+		{Name: "a", IsMap: true, Slices: []slices.Entry{{Epic: "shared"}, {Epic: "solo"}}},
+	})
+	want := []slices.Conflict{{Epic: "shared", Designs: []slices.Claim{{Design: "a"}, {Design: "z"}, {Design: "b", Archived: true}}}}
+	if got := ix.Conflicts(); !reflect.DeepEqual(got, want) {
+		t.Errorf("Conflicts = %+v, want %+v", got, want)
+	}
+	if c, _ := ix.DesignOf("shared"); c != (slices.Claim{Design: "a"}) {
+		t.Errorf("DesignOf = %+v, want live a", c)
+	}
+}
+
+func writeDesign(t *testing.T, fm string) string {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "des")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "ticket.md"), []byte("---\n"+fm+"---\n\n# Body\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func readList(t *testing.T, dir string) (string, []slices.Entry) {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(dir, "ticket.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fm, ok := schema.FrontmatterYAML(string(raw))
+	if !ok {
+		t.Fatalf("no frontmatter:\n%s", raw)
+	}
+	var wire struct {
+		Slices []slices.Entry `yaml:"slices"`
+	}
+	if err := yaml.Unmarshal([]byte(fm), &wire); err != nil {
+		t.Fatal(err)
+	}
+	return string(raw), wire.Slices
+}
+
+func TestAppend_AtStartMiddleAndEndKeepsOtherKeysAndBody(t *testing.T) {
+	dir := writeDesign(t, "kind: map\nstatus: open\n")
+	for _, step := range []struct {
+		pos  int
+		epic string
+	}{{0, "b"}, {0, "a"}, {2, "d"}, {2, "c"}} {
+		if err := slices.Append(dir, step.pos, slices.Entry{Epic: step.epic, Branch: step.epic + "-br"}); err != nil {
+			t.Fatalf("Append(%d, %s): %v", step.pos, step.epic, err)
+		}
+	}
+	raw, list := readList(t, dir)
+	var order []string
+	for _, e := range list {
+		order = append(order, e.Epic)
+	}
+	if !reflect.DeepEqual(order, []string{"a", "b", "c", "d"}) {
+		t.Errorf("order = %v", order)
+	}
+	if list[2].Branch != "c-br" {
+		t.Errorf("branch lost: %+v", list[2])
+	}
+	for _, keep := range []string{"kind: map", "status: open", "# Body"} {
+		if !strings.Contains(raw, keep) {
+			t.Errorf("%q lost:\n%s", keep, raw)
+		}
+	}
+}
+
+func TestAppend_RefusesAListedEpicAndABadPosition(t *testing.T) {
+	dir := writeDesign(t, "kind: map\nslices: [{epic: a, branch: a}]\n")
+	if err := slices.Append(dir, 1, slices.Entry{Epic: "a", Branch: "x"}); err == nil {
+		t.Error("a listed epic was appended")
+	}
+	if err := slices.Append(dir, 5, slices.Entry{Epic: "b"}); err == nil {
+		t.Error("a position past the end was accepted")
+	}
+	if _, list := readList(t, dir); len(list) != 1 {
+		t.Errorf("list changed: %+v", list)
+	}
+}
+
+func TestAppend_TwoGoroutinesKeepBothEntries(t *testing.T) {
+	dir := writeDesign(t, "kind: map\n")
+	var wg sync.WaitGroup
+	for _, epic := range []string{"a", "b"} {
+		wg.Go(func() {
+			if err := slices.Append(dir, 0, slices.Entry{Epic: epic}); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if _, list := readList(t, dir); len(list) != 2 {
+		t.Errorf("list = %+v, want both entries", list)
+	}
+}

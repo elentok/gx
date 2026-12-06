@@ -1,0 +1,53 @@
+package slices
+
+import (
+	"fmt"
+
+	"github.com/elentok/gx/tickets/epicstamp"
+	"gopkg.in/yaml.v3"
+)
+
+const frontmatterKey = "slices"
+
+// Append inserts entry at position pos (0..len) of the Design's list, which
+// lives in the entry file under designPath. It runs under the locked
+// frontmatter editor, keeps every other key and the body, and refuses an epic
+// the list already holds.
+func Append(designPath string, pos int, entry Entry) error {
+	if entry.Epic == "" {
+		return fmt.Errorf("slice entry has no epic")
+	}
+	return epicstamp.EditEpicFrontmatter(designPath, func(mapping *yaml.Node) (bool, error) {
+		var node yaml.Node
+		if err := node.Encode(entry); err != nil {
+			return false, err
+		}
+		i := epicstamp.MappingKeyIndex(mapping, frontmatterKey)
+		if i < 0 {
+			mapping.Content = append(mapping.Content,
+				&yaml.Node{Kind: yaml.ScalarNode, Value: frontmatterKey},
+				&yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"})
+			i = len(mapping.Content) - 2
+		}
+		seq := mapping.Content[i+1]
+		if seq.Kind != yaml.SequenceNode {
+			return false, fmt.Errorf("%s is not a list", frontmatterKey)
+		}
+		var existing []Entry
+		if err := seq.Decode(&existing); err != nil {
+			return false, fmt.Errorf("%s: %w", frontmatterKey, err)
+		}
+		for _, e := range existing {
+			if e.Epic == entry.Epic {
+				return false, fmt.Errorf("%s already lists %q", frontmatterKey, entry.Epic)
+			}
+		}
+		if pos < 0 || pos > len(seq.Content) {
+			return false, fmt.Errorf("position %d outside the list of %d", pos, len(seq.Content))
+		}
+		seq.Content = append(seq.Content, nil)
+		copy(seq.Content[pos+1:], seq.Content[pos:])
+		seq.Content[pos] = &node
+		return true, nil
+	})
+}

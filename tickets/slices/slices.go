@@ -1,0 +1,162 @@
+// Package slices answers every question about a Design's ordered Slice list
+// (the `slices:` key of a `kind: map` entry file). It works on plain records
+// and must not import package tickets, which imports it.
+package slices
+
+import (
+	"cmp"
+	stdslices "slices"
+	"strings"
+)
+
+// implSuffix is spelled here and nowhere else for a Design's first Slice.
+const implSuffix = "-impl"
+
+// Entry is one Slice of a Design: its epic name and its git branch, both stored.
+type Entry struct {
+	Epic   string `yaml:"epic"`
+	Branch string `yaml:"branch"`
+}
+
+// Design is the plain record of one Design the index is built from.
+type Design struct {
+	Name     string
+	Archived bool
+	IsMap    bool // only a `kind: map` Design's list counts
+	Slices   []Entry
+}
+
+// FirstEpic is the epic name of a Design's first Slice.
+func FirstEpic(design string) string { return design + implSuffix }
+
+// FirstBranch is the branch of a Design's first Slice: the Design's own branch
+// plus the suffix.
+func FirstBranch(designBranch string) string { return designBranch + implSuffix }
+
+// Claim names a Design that lists an epic.
+type Claim struct {
+	Design   string
+	Archived bool
+}
+
+// Conflict is an epic listed by more than one Design.
+type Conflict struct {
+	Epic    string
+	Designs []Claim // live before archived, then by name
+}
+
+type key struct {
+	name     string
+	archived bool
+}
+
+// Index answers lookups over all Designs of one project, live and archived.
+type Index struct {
+	lists  map[key][]Entry
+	maps   map[string]bool // names of kind: map Designs
+	claims map[string][]Claim
+}
+
+// NewIndex builds the index. A Design that is not `kind: map` has its list
+// ignored; an entry with an empty epic is skipped by the reverse lookup.
+func NewIndex(designs []Design) *Index {
+	ix := &Index{lists: map[key][]Entry{}, maps: map[string]bool{}, claims: map[string][]Claim{}}
+	for _, d := range designs {
+		if !d.IsMap {
+			continue
+		}
+		ix.maps[d.Name] = true
+		ix.lists[key{d.Name, d.Archived}] = d.Slices
+		for _, e := range d.Slices {
+			if e.Epic == "" {
+				continue
+			}
+			c := Claim{d.Name, d.Archived}
+			if !stdslices.Contains(ix.claims[e.Epic], c) {
+				ix.claims[e.Epic] = append(ix.claims[e.Epic], c)
+			}
+		}
+	}
+	for _, cs := range ix.claims {
+		stdslices.SortFunc(cs, func(a, b Claim) int {
+			if a.Archived != b.Archived {
+				if a.Archived {
+					return 1
+				}
+				return -1
+			}
+			return cmp.Compare(a.Design, b.Design)
+		})
+	}
+	return ix
+}
+
+// All is the Design's ordered list. A live Design wins over an archived one of
+// the same name. A copy: callers may change it.
+func (ix *Index) All(design string) []Entry {
+	list, ok := ix.lists[key{design, false}]
+	if !ok {
+		list = ix.lists[key{design, true}]
+	}
+	return stdslices.Clone(list)
+}
+
+// First is the Design's first Slice.
+func (ix *Index) First(design string) (Entry, bool) {
+	list := ix.All(design)
+	if len(list) == 0 {
+		return Entry{}, false
+	}
+	return list[0], true
+}
+
+// Last is the Design's last Slice.
+func (ix *Index) Last(design string) (Entry, bool) {
+	list := ix.All(design)
+	if len(list) == 0 {
+		return Entry{}, false
+	}
+	return list[len(list)-1], true
+}
+
+// Slice is the Design's Slice with the given epic name.
+func (ix *Index) Slice(design, epic string) (Entry, bool) {
+	i := stdslices.IndexFunc(ix.All(design), func(e Entry) bool { return e.Epic == epic })
+	if i < 0 {
+		return Entry{}, false
+	}
+	return ix.All(design)[i], true
+}
+
+// DesignOf is the Design that lists epic. When several do, it answers one
+// deterministically: live before archived, then by name. Conflicts reports them.
+func (ix *Index) DesignOf(epic string) (Claim, bool) {
+	cs := ix.claims[epic]
+	if len(cs) == 0 {
+		return Claim{}, false
+	}
+	return cs[0], true
+}
+
+// Unlisted answers the Design name for an epic named <design>-impl that no list
+// holds yet, and only when that Design is a `kind: map` epic. An Initiative
+// epic or a loop epic is never answered.
+func (ix *Index) Unlisted(epic string) (string, bool) {
+	design, ok := strings.CutSuffix(epic, implSuffix)
+	if !ok || design == "" || !ix.maps[design] {
+		return "", false
+	}
+	return design, true
+}
+
+// Conflicts lists each epic claimed by more than one Design, sorted by epic.
+func (ix *Index) Conflicts() []Conflict {
+	var out []Conflict
+	for epic, cs := range ix.claims {
+		if len(cs) > 1 {
+			out = append(out, Conflict{Epic: epic, Designs: stdslices.Clone(cs)})
+		}
+	}
+	stdslices.SortFunc(out, func(a, b Conflict) int { return cmp.Compare(a.Epic, b.Epic) })
+	return out
+}

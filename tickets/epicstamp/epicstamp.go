@@ -86,7 +86,7 @@ func StampEpicMerged(epicPath string, now time.Time) error {
 // every other key and the body are kept. Retro stamping and `gx evolve skip`
 // reuse it for their own keys.
 func StampEpicFields(epicPath string, fields map[string]any) error {
-	return stampEpicFields(editEpicFrontmatter, epicPath, fields, false)
+	return stampEpicFields(EditEpicFrontmatter, epicPath, fields, false)
 }
 
 // StampEpicFieldsInner is StampEpicFields without the project's migration lock,
@@ -98,7 +98,7 @@ func StampEpicFieldsInner(epicPath string, fields map[string]any) error {
 // OverwriteEpicFields is StampEpicFields for keys a later run legitimately
 // replaces (a forced re-run's evolve_ticket): an existing value is rewritten.
 func OverwriteEpicFields(epicPath string, fields map[string]any) error {
-	return stampEpicFields(editEpicFrontmatter, epicPath, fields, true)
+	return stampEpicFields(EditEpicFrontmatter, epicPath, fields, true)
 }
 
 // OverwriteEpicFieldsInner is OverwriteEpicFields without the migration lock.
@@ -109,7 +109,7 @@ func OverwriteEpicFieldsInner(epicPath string, fields map[string]any) error {
 // ClearEpicFields removes each key from the epic's ticket.md frontmatter. A key
 // that is not there is skipped, and the file is untouched when none is.
 func ClearEpicFields(epicPath string, keys ...string) error {
-	return editEpicFrontmatter(epicPath, clearKeys(keys))
+	return EditEpicFrontmatter(epicPath, clearKeys(keys))
 }
 
 // ClearEpicFieldsInner is ClearEpicFields without the migration lock.
@@ -153,12 +153,12 @@ func stampEpicFields(edit epicFrontmatterEditor, epicPath string, fields map[str
 	})
 }
 
-// epicFrontmatterEditor is editEpicFrontmatter or its Inner variant.
+// epicFrontmatterEditor is EditEpicFrontmatter or its Inner variant.
 type epicFrontmatterEditor func(epicPath string, edit func(mapping *yaml.Node) (bool, error)) error
 
-// editEpicFrontmatter is editEpicFrontmatterInner under the project's shared
+// EditEpicFrontmatter is EditEpicFrontmatterInner under the project's shared
 // migration lock. Every public epic stamp goes through it.
-func editEpicFrontmatter(epicPath string, edit func(mapping *yaml.Node) (bool, error)) error {
+func EditEpicFrontmatter(epicPath string, edit func(mapping *yaml.Node) (bool, error)) error {
 	unlock, err := projectlock.Shared(epicPath)
 	if err != nil {
 		return err

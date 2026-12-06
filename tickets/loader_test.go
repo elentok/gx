@@ -5,12 +5,14 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets/epicstamp"
 	"github.com/elentok/gx/tickets/schema"
+	sliceslist "github.com/elentok/gx/tickets/slices"
 )
 
 func TestLoad_MissingScratchDirReturnsEmpty(t *testing.T) {
@@ -760,6 +762,7 @@ total_tokens: 3
 land_block_files: [a.go]
 trunk_conflict_files: [b.go]
 evolved_at: not-a-time
+slices: [{epic: a-impl, branch: a-impl}]
 friction:
   pauses_by_reason: {stuck: 1}
   run_events: {start: 1}
@@ -773,6 +776,7 @@ friction:
 		*e.AutoMerge = false
 		*e.LinesAdded, *e.LinesRemoved, *e.TotalTokens = 9, 9, 9
 		e.MergeBlockFiles[0], e.TrunkConflictFiles[0], e.FrontmatterErrs[0] = "x", "x", "x"
+		e.Slices[0].Epic = "x"
 		f := e.Friction
 		f.PausesByReason["stuck"], f.RunEvents["start"], f.PauseEndings["person"] = 9, 9, 9
 		f.PersonPauseSecs[0] = 9
@@ -788,6 +792,57 @@ friction:
 	got := loadArchivedMeta(t, dir)[0]
 	if !reflect.DeepEqual(got.WithTickets(nil), want[0].WithTickets(nil)) {
 		t.Errorf("cached epic changed: %+v\nwant %+v", got, want[0])
+	}
+}
+
+func TestLoad_ReadsSlicesInOrderAndKeepsAnEntryWithoutBranch(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "des", "ticket.md"),
+		"---\nkind: map\nstatus: open\nslices:\n  - {epic: des-impl, branch: des-impl}\n  - {epic: des-2-impl}\n---\n")
+	epics, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []sliceslist.Entry{{Epic: "des-impl", Branch: "des-impl"}, {Epic: "des-2-impl"}}
+	if !reflect.DeepEqual(epics[0].Slices, want) {
+		t.Errorf("Slices = %+v, want %+v", epics[0].Slices, want)
+	}
+}
+
+func TestLoad_MalformedSlicesIsAFrontmatterErrorAndKeepsTheRest(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "des", "ticket.md"), "---\nkind: map\nstatus: open\nslices: nope\n---\n")
+	epics, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := epics[0]
+	if len(e.FrontmatterErrs) != 1 || !strings.HasPrefix(e.FrontmatterErrs[0], "slices:") {
+		t.Errorf("FrontmatterErrs = %v, want one error naming slices", e.FrontmatterErrs)
+	}
+	if !e.IsMap || e.Status != "open" || len(e.Slices) != 0 {
+		t.Errorf("kind/status/list = %v/%q/%v, want map/open/empty", e.IsMap, e.Status, e.Slices)
+	}
+}
+
+func TestSliceIndex_FindsADesignOfAnArchivedDesignWithARenamedDirectory(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "live", "ticket.md"), "---\nkind: map\nstatus: open\nslices: [{epic: live-impl, branch: live-impl}]\n---\n")
+	writeFile(t, filepath.Join(dir, ".archive", "two-2", "ticket.md"), "---\nkind: map\nstatus: done\nslices: [{epic: two-2-impl, branch: two-impl}]\n---\n")
+	live, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	archived, err := LoadArchivedMeta(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ix := SliceIndex(live, archived)
+	if c, ok := ix.DesignOf("two-2-impl"); !ok || c.Design != "two-2" || !c.Archived {
+		t.Errorf("DesignOf(two-2-impl) = %+v %v, want archived two-2", c, ok)
+	}
+	if c, ok := ix.DesignOf("live-impl"); !ok || c.Design != "live" || c.Archived {
+		t.Errorf("DesignOf(live-impl) = %+v %v, want live", c, ok)
 	}
 }
 

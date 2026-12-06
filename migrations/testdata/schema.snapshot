@@ -106,6 +106,7 @@ struct tickets.Epic
   DesignWriterStats schema.DesignWriterStats 
   DesignFaults *schema.DesignFaults 
   DesignBuildCost *float64 
+  Slices []slices.Entry 
   FrontmatterErrs []string 
   cache *tickets.epicCache 
 struct epicwrite.EpicFields

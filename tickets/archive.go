@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/elentok/gx/config"
+	sliceslist "github.com/elentok/gx/tickets/slices"
 )
 
 // ArchiveDir returns scratchDir's ".archive" subdirectory, the filesystem
@@ -85,6 +86,20 @@ func LoadArchivedMeta(scratchDir string) ([]Epic, error) {
 	return LoadEpicsWith(ArchiveDir(scratchDir), loadEpicMeta)
 }
 
+// SliceIndex builds the Slice index over a project's live epics and its
+// archived ones (LoadArchivedMeta reads the entry files only).
+func SliceIndex(live, archived []Epic) *sliceslist.Index {
+	var designs []sliceslist.Design
+	add := func(es []Epic, isArchived bool) {
+		for _, e := range es {
+			designs = append(designs, sliceslist.Design{Name: e.Name, Archived: isArchived, IsMap: e.IsMap, Slices: e.Slices})
+		}
+	}
+	add(live, false)
+	add(archived, true)
+	return sliceslist.NewIndex(designs)
+}
+
 var epicMetaCache = NewStatCache(cloneEpicMeta)
 
 func loadEpicMeta(scratchDir, name string) Epic {
@@ -102,6 +117,7 @@ func cloneEpicMeta(e Epic) Epic {
 	e.MergeBlockFiles = slices.Clone(e.MergeBlockFiles)
 	e.TrunkConflictFiles = slices.Clone(e.TrunkConflictFiles)
 	e.FrontmatterErrs = slices.Clone(e.FrontmatterErrs)
+	e.Slices = slices.Clone(e.Slices)
 	e.AutoMerge = clonePtr(e.AutoMerge)
 	e.LinesAdded = clonePtr(e.LinesAdded)
 	e.LinesRemoved = clonePtr(e.LinesRemoved)

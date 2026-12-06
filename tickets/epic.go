@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/tickets/schema"
+	sliceslist "github.com/elentok/gx/tickets/slices"
 )
 
 // KindMap is the ticket.md `kind:` of a wayfinder map epic. A map epic is
@@ -232,6 +233,9 @@ type Epic struct {
 	// DesignBuildCost is the cost per implementation ticket of building the
 	// Design, nil when no ticket's sessions could be read.
 	DesignBuildCost *float64
+	// Slices is a Design's ordered Slice list (the `slices:` key). Read it
+	// through package slices, which ignores it on a Design that is not a map.
+	Slices []sliceslist.Entry
 
 	// FrontmatterErrs holds ticket.md field values that failed to parse, each
 	// prefixed with its field name; ValidateProject reports them.
