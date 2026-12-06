@@ -51,7 +51,8 @@ type refresher struct {
 	// ctx is the readings' own, so a caller that goes away cancels nothing.
 	ctx    context.Context
 	cancel context.CancelFunc
-	// attempted tells the timer that a reading saved a new last attempt.
+	// attempted tells the timer to work out its due time again: a reading saved a
+	// new last attempt, or an Override or a new warning threshold changed the rate.
 	attempted chan struct{}
 
 	mu      sync.Mutex
@@ -145,6 +146,7 @@ func (l *Limits) read(f *flight) {
 func (l *Limits) ApplySpendWarning(old, next float64) {
 	if old != next {
 		l.throttle.Trigger()
+		l.refresher.wake()
 	}
 }
 
@@ -247,6 +249,11 @@ func (r *refresher) note(attempt, readAt int64, got Reading, l *Limits) {
 	if err != nil {
 		l.log.Warn("saving the limits read state failed", "err", err)
 	}
+	r.wake()
+}
+
+// wake asks the timer for its due time again, without blocking.
+func (r *refresher) wake() {
 	select {
 	case r.attempted <- struct{}{}:
 	default:

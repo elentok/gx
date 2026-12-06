@@ -58,17 +58,34 @@ func (l *Limits) lastAttempt() time.Time {
 // dueAfter is one interval after from, at the rate the stored numbers ask for. A
 // from ahead of the clock counts as now.
 func (l *Limits) dueAfter(from time.Time) time.Time {
-	if now := l.cfg.ReadNow(); from.After(now) {
+	now := l.cfg.ReadNow()
+	if from.After(now) {
 		from = now
 	}
 	interval := l.cfg.ReadInterval
 	if interval == 0 {
 		interval = defaultReadInterval
 	}
-	if claude, codex := l.store.read(), l.codexWindows(); nearLimit(claude) || nearLimit(codex) {
+	switch {
+	case l.spendHoldOn(now):
+		interval /= 6
+	case nearLimit(l.store.read()) || nearLimit(l.codexWindows()) || l.nearSpend(now):
 		interval /= 2
 	}
 	return from.Add(interval)
+}
+
+// spendHoldOn asks the same check the usage gate and Override use.
+func (l *Limits) spendHoldOn(now time.Time) bool {
+	_, on := l.spend.HoldOn(now)
+	return on
+}
+
+// nearSpend is whether the spend warning applies or the stored spend percent is
+// strictly above fastReadAbove, also past its reset time.
+func (l *Limits) nearSpend(now time.Time) bool {
+	b := l.spend.Block(now, l.settings.Load().SpendWarnBelow)
+	return b != nil && (b.Warning || b.Percent > fastReadAbove)
 }
 
 func nearLimit(windows wire.LimitsReport) bool {
