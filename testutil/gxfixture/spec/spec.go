@@ -492,6 +492,8 @@ type SessionSpec struct {
 	// Tokens is the context count the session reports: sent as agentfake.ActionUsage
 	// once the session is idle (Claude), or before the turn finishes (Codex).
 	Tokens int
+	// NoProject clears the project of the settled session's stored meta: a chat with none.
+	NoProject bool
 	// Finish ends the agent with exit code 0 once the session is idle (Crash exits with 1).
 	Finish bool
 	// Key records the session's transcript path in Output.Transcripts under this

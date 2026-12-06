@@ -68,7 +68,7 @@ func TestMain(m *testing.M) {
 		for _, f := range []struct {
 			part, scenario string
 			into           **running
-		}{{"Blocked", "agents-blocked", &blocked}, {"Workspaces", "workspaces", &workspaces}} {
+		}{{"Blocked", "agents-blocked", &blocked}, {"Workspaces", "workspaces", &workspaces}, {"ProjectNames", "project-names", &projectNames}} {
 			if !fixturetest.RunMatches(f.part) {
 				continue
 			}

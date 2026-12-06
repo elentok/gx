@@ -22,6 +22,7 @@ import (
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/gxfixture/holderdiag"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
+	"github.com/elentok/gx/testutil/gxfixture/storeseed"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/transcript"
 )
@@ -269,6 +270,11 @@ func (f sessionSeeder) settleSession(s sessionSpec, id string) error {
 		}
 		if res, err := apiclient.New(server.SocketPath(f.stateD)).Sessions.MarkRead(context.Background(), id); err != nil || res.Refused {
 			return fmt.Errorf("mark-read %s: %v (refused %v: %s)", id, err, res.Refused, res.Reason)
+		}
+	}
+	if s.NoProject {
+		if err := storeseed.ClearSessionProject(f.sessionDir(id)); err != nil {
+			return err
 		}
 	}
 	if s.Workspace != "" {
