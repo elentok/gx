@@ -25,6 +25,7 @@ import (
 	"github.com/elentok/gx/tickets/archivekey"
 	"github.com/elentok/gx/tickets/epicstamp"
 	"github.com/elentok/gx/tickets/oneoff"
+	"github.com/elentok/gx/tickets/slicelookup"
 	sliceslist "github.com/elentok/gx/tickets/slices"
 	"github.com/elentok/gx/tickets/ticketgit"
 )
@@ -142,7 +143,10 @@ func (a *Archive) one(target string, yes, dryRun bool) (wire.TargetResult, error
 		return cleanupscan.ScanEpic(a.d.TicketStore, repo, name)
 	}
 
-	_, _, halves := a.activeHalves(project, dir, epic)
+	halves, err := a.activeHalves(project, dir, epic)
+	if err != nil {
+		return wire.TargetResult{}, err
+	}
 	halves, onTrunk, err := a.checkArchivable(project, dir, halves, scan)
 	if r, ok := errors.AsType[refusal](err); ok {
 		return refuse(r.reason, r.Error())
@@ -188,10 +192,11 @@ func (a *Archive) one(target string, yes, dryRun bool) (wire.TargetResult, error
 }
 
 // activeHalves is resolveHalves over the epics of dir, the project's directory.
-func (a *Archive) activeHalves(project, dir, epic string) (string, string, []half) {
-	return resolveHalves(project, epic, dir,
+func (a *Archive) activeHalves(project, dir, epic string) ([]half, error) {
+	_, halves, err := resolveHalves(project, epic, dir,
 		func(d string) bool { return a.d.DesignExists(project + ":" + d) },
 		func(name string) bool { _, err := os.Stat(filepath.Join(dir, name)); return err == nil })
+	return halves, err
 }
 
 // RetroBlock names the Retro that stops project:epic, or the other half of its
@@ -202,7 +207,10 @@ func (a *Archive) RetroBlock(project, epic string) (address, message string, err
 	if err != nil {
 		return "", "", err
 	}
-	_, _, halves := a.activeHalves(project, dir, epic)
+	halves, err := a.activeHalves(project, dir, epic)
+	if err != nil {
+		return "", "", err
+	}
 	oneOffs := []tickets.Epic{tickets.LoadEpic(dir, tickets.OneOffsEpic)}
 	addressOf := func(t tickets.Ticket) string {
 		return tickets.Address{Project: project, Epic: tickets.OneOffsEpic, ID: t.DisplayNumber()}.String()
@@ -222,10 +230,14 @@ func (a *Archive) RetroBlock(project, epic string) (address, message string, err
 // exists, in list order. root is the directory holding the epics; the caller
 // says what a Design is and what exists on its side. A Slice address finds its
 // Design through the Slice lists in root.
-func resolveHalves(project, epic, root string, isDesign, exists func(name string) bool) (base, target string, halves []half) {
+func resolveHalves(project, epic, root string, isDesign, exists func(name string) bool) (base string, halves []half, err error) {
 	base = epic
 	if !isDesign(epic) {
-		if d, ok := designOwning(root, epic); ok {
+		d, ok, err := slicelookup.ListedIn(root, epic)
+		if err != nil {
+			return "", nil, err
+		}
+		if ok {
 			base = d
 		}
 	}
@@ -237,25 +249,7 @@ func resolveHalves(project, epic, root string, isDesign, exists func(name string
 			}
 		}
 	}
-	return base, epic, halves
-}
-
-// designOwning is the Design in root whose Slice list holds epic.
-func designOwning(root, epic string) (string, bool) {
-	entries, err := os.ReadDir(root)
-	if err != nil {
-		return "", false
-	}
-	for _, e := range entries {
-		if !e.IsDir() || e.Name() == epic || strings.HasPrefix(e.Name(), ".") {
-			continue
-		}
-		md := tickets.LoadEpicTicketMD(filepath.Join(root, e.Name()))
-		if md.IsMap && slices.ContainsFunc(md.Slices, func(s sliceslist.Entry) bool { return s.Epic == epic }) {
-			return e.Name(), true
-		}
-	}
-	return "", false
+	return base, halves, nil
 }
 
 // plannedNames is the final name of each half in dir. The Design and its first

@@ -122,14 +122,7 @@ func queueOrder(project string, list []tickets.Epic) (order, cycle []string) {
 // slicesOf is the Design's Slice list, or its one `<map>-impl` Slice when the
 // Design stores none.
 func slicesOf(m tickets.Epic) []string {
-	var names []string
-	for _, e := range m.Slices {
-		names = append(names, e.Epic)
-	}
-	if len(names) == 0 {
-		names = []string{sliceslist.FirstEpic(m.Name)}
-	}
-	return names
+	return sliceslist.Epics(m.Name, m.Slices)
 }
 
 // autoQueuePlan decides whether the Design map `project:mapName` may be

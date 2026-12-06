@@ -108,7 +108,7 @@ func Read(init tickets.Epic, live, archived []tickets.Epic) View {
 	body := ParseBody(init.Body)
 	v := View{Slug: init.Name, State: StateActive, Body: body}
 	find := func(name string) (tickets.Epic, bool) { return findEpic(name, live, archived) }
-	ix := sliceIndex(live, archived)
+	ix := tickets.SliceIndex(live, archived)
 
 	gated, lastOutcome, lastSlug := gateInfo(body.GateNotes)
 	v.collectUnparsed(body)
@@ -166,20 +166,6 @@ func Read(init tickets.Epic, live, archived []tickets.Epic) View {
 	}
 	v.checkMaps(live, archived)
 	return v
-}
-
-// sliceIndex builds the Slice-list index over live and archived epics.
-func sliceIndex(live, archived []tickets.Epic) *sliceslist.Index {
-	var designs []sliceslist.Design
-	for _, set := range []struct {
-		epics    []tickets.Epic
-		archived bool
-	}{{live, false}, {archived, true}} {
-		for _, e := range set.epics {
-			designs = append(designs, sliceslist.Design{Name: e.Name, Archived: set.archived, IsMap: e.IsMap, Slices: e.Slices})
-		}
-	}
-	return sliceslist.NewIndex(designs)
 }
 
 // fillSlices sets the Slices list, the first-Slice slot fields and the state a
@@ -310,7 +296,7 @@ type BackLink struct {
 func BackLinkFor(e tickets.Epic, all []tickets.Epic) BackLink {
 	design := e
 	if !e.IsMap && !e.IsInitiative {
-		ix := sliceIndex(all, nil)
+		ix := tickets.SliceIndex(all, nil)
 		name := ""
 		if c, ok := ix.DesignOf(e.Name); ok {
 			name = c.Design

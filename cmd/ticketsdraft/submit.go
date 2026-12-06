@@ -116,7 +116,11 @@ func (d Deps) bodyChecker(cwd, epicArg, manifest string, commands *claimlint.Com
 	mapName, designPath := ticketspec.DesignDrafts(projectDir, name)
 	existing := name
 	if designPath != "" {
-		if first, ok := slicelookup.FirstOf(projectDir, mapName); ok {
+		first, ok, err := slicelookup.FirstOf(projectDir, mapName)
+		if err != nil {
+			return none, err
+		}
+		if ok {
 			existing = first
 		}
 	}

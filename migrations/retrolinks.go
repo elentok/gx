@@ -23,7 +23,7 @@ func repairRetroLinks(e Env) ([]tickets.MigrationChange, error) {
 	if err != nil {
 		return nil, err
 	}
-	ix := sliceIndex(live, archived)
+	ix := tickets.SliceIndex(live, archived)
 	project := tickets.ProjectName(e.LookupRoot)
 	targets := retroTargets{env: e, project: project, loaded: map[string]retroProject{}}
 	var changes []tickets.MigrationChange
@@ -74,17 +74,6 @@ func retroNames(epic tickets.Epic, siblings []tickets.Epic, ix *sliceslist.Index
 		}
 	}
 	return names
-}
-
-// sliceIndex indexes the Designs of both lists.
-func sliceIndex(live, archived []tickets.Epic) *sliceslist.Index {
-	var designs []sliceslist.Design
-	for i, epics := range [][]tickets.Epic{live, archived} {
-		for _, e := range epics {
-			designs = append(designs, sliceslist.Design{Name: e.Name, Archived: i == 1, IsMap: e.IsMap, Slices: e.Slices})
-		}
-	}
-	return sliceslist.NewIndex(designs)
 }
 
 // retroTargets resolves Retro addresses, loading each target project once.

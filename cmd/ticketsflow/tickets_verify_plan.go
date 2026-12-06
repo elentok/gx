@@ -56,7 +56,10 @@ func specPathFor(d Deps, cwd, epicArg string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	design, ok := slicelookup.DesignOf(projectDir, name)
+	design, ok, err := slicelookup.DesignOf(projectDir, name)
+	if err != nil {
+		return "", err
+	}
 	if !ok {
 		return "", fmt.Errorf("epic %q is not a Slice of any Design, so it has no spec at docs/specs/<design>.md", name)
 	}

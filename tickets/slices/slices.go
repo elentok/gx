@@ -36,18 +36,49 @@ func FirstOf(epic string) (string, bool) {
 	return design, ok && design != ""
 }
 
-// DesignNameOf is FirstOf's Design name, or the epic name itself when it is not
-// a first-Slice name.
-func DesignNameOf(epic string) string {
-	if design, ok := FirstOf(epic); ok {
-		return design
-	}
-	return epic
-}
-
 // FirstBranch is the branch of a Design's first Slice: the Design's own branch
 // plus the suffix.
 func FirstBranch(designBranch string) string { return designBranch + implSuffix }
+
+// Epics is the epic name of each Slice of a Design's list. An empty list is
+// the single first Slice, as for a Design that stores none.
+func Epics(design string, list []Entry) []string {
+	if len(list) == 0 {
+		return []string{FirstEpic(design)}
+	}
+	out := make([]string, len(list))
+	for i, e := range list {
+		out[i] = e.Epic
+	}
+	return out
+}
+
+// Branches is the stored branch of each Slice of a Design's list. An empty
+// list is the single first Slice, and a first Slice with no stored branch gets
+// the first-Slice branch of designBranch.
+func Branches(designBranch string, list []Entry) []string {
+	if len(list) == 0 {
+		return []string{FirstBranch(designBranch)}
+	}
+	out := make([]string, len(list))
+	for i, e := range list {
+		out[i] = e.Branch
+	}
+	if out[0] == "" {
+		out[0] = FirstBranch(designBranch)
+	}
+	return out
+}
+
+// UnlistedDesign answers the Design name for an epic named <design>-impl that
+// no list holds yet, and only when that Design is a `kind: map` epic (isMap).
+func UnlistedDesign(epic string, isMap bool) (string, bool) {
+	design, ok := FirstOf(epic)
+	if !ok || !isMap {
+		return "", false
+	}
+	return design, true
+}
 
 // Claim names a Design that lists an epic.
 type Claim struct {
@@ -169,10 +200,22 @@ func (ix *Index) DesignOf(epic string) (Claim, bool) {
 // epic or a loop epic is never answered.
 func (ix *Index) Unlisted(epic string) (string, bool) {
 	design, ok := FirstOf(epic)
-	if !ok || !ix.maps[design] {
+	if !ok {
 		return "", false
 	}
-	return design, true
+	return UnlistedDesign(epic, ix.maps[design])
+}
+
+// IsMap reports whether design is a `kind: map` Design of the index.
+func (ix *Index) IsMap(design string) bool { return ix.maps[design] }
+
+// DesignFor is the Design that lists epic, else the Design a not-yet-listed
+// <design>-impl epic belongs to.
+func (ix *Index) DesignFor(epic string) (string, bool) {
+	if c, ok := ix.DesignOf(epic); ok {
+		return c.Design, true
+	}
+	return ix.Unlisted(epic)
 }
 
 // Conflicts lists each epic claimed by more than one Design, sorted by epic.

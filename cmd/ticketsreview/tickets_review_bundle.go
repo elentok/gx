@@ -434,7 +434,7 @@ func runeCut(s string, limit int) int {
 // in for it.
 func reviewSpec(root, epic, epicDir string) string {
 	candidates := []string{filepath.Join(root, "docs", "specs", epic+".md")}
-	if design, ok := slicelookup.DesignOf(filepath.Dir(epicDir), epic); ok {
+	if design, ok, _ := slicelookup.DesignOf(filepath.Dir(epicDir), epic); ok { // an unreadable project reads as no Design
 		candidates = append(candidates, filepath.Join(root, "docs", "specs", design+".md"))
 	}
 	candidates = append(candidates, filepath.Join(epicDir, "spec.md"))

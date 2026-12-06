@@ -22,6 +22,56 @@ func index() *slices.Index {
 	})
 }
 
+func TestEpics_EmptyListFallsBackToTheFirstSlice(t *testing.T) {
+	if got := slices.Epics("d", nil); !reflect.DeepEqual(got, []string{"d-impl"}) {
+		t.Errorf("Epics(empty) = %v", got)
+	}
+	list := []slices.Entry{{Epic: "d-impl"}, {Epic: "d-b"}}
+	if got := slices.Epics("d", list); !reflect.DeepEqual(got, []string{"d-impl", "d-b"}) {
+		t.Errorf("Epics(list) = %v", got)
+	}
+}
+
+func TestBranches_FallbackAndBlankFirstBranch(t *testing.T) {
+	if got := slices.Branches("b", nil); !reflect.DeepEqual(got, []string{"b-impl"}) {
+		t.Errorf("Branches(empty) = %v", got)
+	}
+	list := []slices.Entry{{Epic: "d-impl"}, {Epic: "d-b", Branch: "x"}}
+	if got := slices.Branches("b", list); !reflect.DeepEqual(got, []string{"b-impl", "x"}) {
+		t.Errorf("Branches(blank first) = %v", got)
+	}
+}
+
+func TestIndex_DesignFor_ListedElseUnlisted(t *testing.T) {
+	ix := slices.NewIndex([]slices.Design{
+		{Name: "live", IsMap: true, Slices: []slices.Entry{{Epic: "live-impl"}, {Epic: "live-b"}}},
+		{Name: "fresh", IsMap: true},
+		{Name: "plain"},
+	})
+	for epic, want := range map[string]string{"live-b": "live", "live-impl": "live", "fresh-impl": "fresh"} {
+		if got, ok := ix.DesignFor(epic); !ok || got != want {
+			t.Errorf("DesignFor(%q) = %q, %v, want %q", epic, got, ok, want)
+		}
+	}
+	for _, epic := range []string{"plain-impl", "nope", "fresh"} {
+		if got, ok := ix.DesignFor(epic); ok {
+			t.Errorf("DesignFor(%q) = %q, want none", epic, got)
+		}
+	}
+}
+
+func TestUnlistedDesign(t *testing.T) {
+	if d, ok := slices.UnlistedDesign("x-impl", true); !ok || d != "x" {
+		t.Errorf("map: %q %v", d, ok)
+	}
+	if _, ok := slices.UnlistedDesign("x-impl", false); ok {
+		t.Error("a non-map Design was answered")
+	}
+	if _, ok := slices.UnlistedDesign("x-part-2", true); ok {
+		t.Error("a non-first-Slice name was answered")
+	}
+}
+
 func TestIndex_ListFirstLastAllAndSlice(t *testing.T) {
 	ix := index()
 	all := ix.All("live")

@@ -67,17 +67,7 @@ type designCtx struct {
 // sliceBranchesOf is the stored branch of each Slice of the Design. An empty
 // list is the single <branch>-impl Slice.
 func sliceBranchesOf(e tickets.Epic) []string {
-	if len(e.Slices) == 0 {
-		return []string{sliceslist.FirstBranch(e.Branch())}
-	}
-	out := make([]string, len(e.Slices))
-	for i, s := range e.Slices {
-		out[i] = s.Branch
-	}
-	if out[0] == "" {
-		out[0] = sliceslist.FirstBranch(e.Branch())
-	}
-	return out
+	return sliceslist.Branches(e.Branch(), e.Slices)
 }
 
 func (s *Designs) designCtxOf(project, epic string) (designCtx, error) {

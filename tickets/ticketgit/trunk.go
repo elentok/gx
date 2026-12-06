@@ -214,7 +214,8 @@ func EpicSpecPath(epicPath string) string {
 
 	if checkout := TrunkCheckout(store, filepath.Base(projectDir)); checkout != "" {
 		slugs := []string{epic}
-		if design, ok := slicelookup.DesignOf(projectDir, epic); ok {
+		// A spec path is best effort: an unreadable project reads as no Design.
+		if design, ok, _ := slicelookup.DesignOf(projectDir, epic); ok {
 			slugs = append(slugs, design)
 		}
 		for _, slug := range slugs {

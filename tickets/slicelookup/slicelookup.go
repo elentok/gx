@@ -9,14 +9,19 @@ import (
 	sliceslist "github.com/elentok/gx/tickets/slices"
 )
 
-// index is the Slice index of the project at projectDir. It reads entry files
-// only.
-func index(projectDir string) (*sliceslist.Index, error) {
-	live, err := tickets.LoadEpicsWith(projectDir, func(dir, name string) tickets.Epic {
+// liveEpics loads the entry files of the epics in dir.
+func liveEpics(dir string) ([]tickets.Epic, error) {
+	return tickets.LoadEpicsWith(dir, func(dir, name string) tickets.Epic {
 		epic := tickets.LoadEpicTicketMD(filepath.Join(dir, name))
 		epic.Name = name
 		return epic
 	})
+}
+
+// index is the Slice index of the project at projectDir. It reads entry files
+// only.
+func index(projectDir string) (*sliceslist.Index, error) {
+	live, err := liveEpics(projectDir)
 	if err != nil {
 		return nil, err
 	}
@@ -30,29 +35,49 @@ func index(projectDir string) (*sliceslist.Index, error) {
 // DesignOf is the Design of epic when epic is a Slice: listed by a Design, or
 // the not-yet-listed first Slice of a `kind: map` Design. ok is false for any
 // other epic.
-func DesignOf(projectDir, epic string) (design string, ok bool) {
+func DesignOf(projectDir, epic string) (design string, ok bool, err error) {
 	ix, err := index(projectDir)
 	if err != nil {
-		return "", false
+		return "", false, err
 	}
-	if claim, found := ix.DesignOf(epic); found {
-		return claim.Design, true
+	design, ok = ix.DesignFor(epic)
+	return design, ok, nil
+}
+
+// DesignOrSelf is the Design of epic when it is a Slice, else epic itself: the
+// epic whose `mocks/` folder and drafts hold the epic's files.
+func DesignOrSelf(projectDir, epic string) (string, error) {
+	design, ok, err := DesignOf(projectDir, epic)
+	if err != nil || !ok {
+		return epic, err
 	}
-	return ix.Unlisted(epic)
+	return design, nil
+}
+
+// ListedIn is the Design among the epics held directly in dir that lists epic.
+// It answers only a listing, never the not-yet-listed first Slice, and dir may
+// be the archive folder.
+func ListedIn(dir, epic string) (design string, ok bool, err error) {
+	epics, err := liveEpics(dir)
+	if err != nil {
+		return "", false, err
+	}
+	claim, ok := tickets.SliceIndex(epics, nil).DesignOf(epic)
+	return claim.Design, ok, nil
 }
 
 // FirstOf is the epic name of the Design's first Slice, listed or not yet
 // listed. ok is false when design is no `kind: map` Design.
-func FirstOf(projectDir, design string) (epic string, ok bool) {
+func FirstOf(projectDir, design string) (epic string, ok bool, err error) {
 	ix, err := index(projectDir)
 	if err != nil {
-		return "", false
+		return "", false, err
 	}
 	if first, found := ix.First(design); found {
-		return first.Epic, true
+		return first.Epic, true, nil
 	}
-	if tickets.LoadEpic(projectDir, design).IsMap {
-		return sliceslist.FirstEpic(design), true
+	if ix.IsMap(design) {
+		return sliceslist.FirstEpic(design), true, nil
 	}
-	return "", false
+	return "", false, nil
 }

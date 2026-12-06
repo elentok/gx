@@ -34,7 +34,7 @@ type PartsCheck struct {
 // groups and `from:` addresses do not apply, nor does the split limit.
 func CheckParts(c PartsCheck) []string {
 	projectDir, epic := filepath.Split(filepath.Clean(c.EpicPath))
-	mapName, ok := slicelookup.DesignOf(projectDir, epic)
+	mapName, ok, _ := slicelookup.DesignOf(projectDir, epic) // an unreadable project reads as no Design
 	if !ok {
 		mapName = epic
 	}

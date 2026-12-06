@@ -24,7 +24,7 @@ func DraftManifestPath(mapDir string) string {
 // the map's drafts folder, or empty when epic belongs to no Design.
 func DesignDrafts(projectDir, epic string) (base, manifest string) {
 	base = epic
-	if design, ok := slicelookup.DesignOf(projectDir, epic); ok {
+	if design, ok, _ := slicelookup.DesignOf(projectDir, epic); ok { // an unreadable project reads as no Design
 		base = design
 	}
 	if !tickets.LoadEpic(projectDir, base).IsMap {

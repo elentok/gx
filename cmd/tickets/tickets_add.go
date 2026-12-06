@@ -18,7 +18,7 @@ import (
 	"github.com/elentok/gx/tickets/mockcheck"
 	"github.com/elentok/gx/tickets/promotecopy"
 	"github.com/elentok/gx/tickets/schema"
-	"github.com/elentok/gx/tickets/slices"
+	"github.com/elentok/gx/tickets/slicelookup"
 	"github.com/elentok/gx/tickets/ticketmove"
 	"github.com/elentok/gx/tickets/ticketspec"
 	"github.com/spf13/pflag"
@@ -103,7 +103,12 @@ func refuseMissingMocks(epicPath, body string) error {
 	if err != nil {
 		return err
 	}
-	misses := mockcheck.Misses(filepath.Dir(abs), slices.DesignNameOf(filepath.Base(abs)), body)
+	projectDir, epic := filepath.Dir(abs), filepath.Base(abs)
+	design, err := slicelookup.DesignOrSelf(projectDir, epic)
+	if err != nil {
+		return err
+	}
+	misses := mockcheck.Misses(projectDir, design, body)
 	if len(misses) == 0 {
 		return nil
 	}

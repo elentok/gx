@@ -238,8 +238,7 @@ func mapCompletedBy(root, name, kind string) (string, bool) {
 		return "", false
 	}
 	mapPath := filepath.Join(root, mapName)
-	isMap := tickets.IsMapEpic(mapPath)
-	_, unlisted := designslices.NewIndex([]designslices.Design{{Name: mapName, IsMap: isMap}}).Unlisted(name)
+	_, unlisted := designslices.UnlistedDesign(name, tickets.IsMapEpic(mapPath))
 	return mapPath, unlisted
 }
 

@@ -23,19 +23,6 @@ func ticketCounts(epics []tickets.Epic) map[string]int {
 	return counts
 }
 
-// sliceEpics is the epic name of each Slice of the Design. An empty list is
-// the single first Slice, as for a Design that stores none.
-func sliceEpics(design string, list []sliceslist.Entry) []string {
-	if len(list) == 0 {
-		return []string{sliceslist.FirstEpic(design)}
-	}
-	out := make([]string, len(list))
-	for i, e := range list {
-		out[i] = e.Epic
-	}
-	return out
-}
-
 // sendReady sends the one Ready message for a map that just moved to Branch,
 // when its first Slice's epic exists and has no mark yet. The count sums every
 // Slice in the store; the link and subject are the first Slice's. A mark that
@@ -43,7 +30,7 @@ func sliceEpics(design string, list []sliceslist.Entry) []string {
 // mark keeps it once across restarts, as the first scan of a run treats every
 // Design as moved.
 func (s *Designs) sendReady(project, epic string, list []sliceslist.Entry, counts map[string]int) {
-	epics := sliceEpics(epic, list)
+	epics := sliceslist.Epics(epic, list)
 	first := epics[0]
 	if _, ok := counts[first]; !ok {
 		return
@@ -93,7 +80,7 @@ func (s *Designs) seedReady() {
 		epics, _ := s.idx.EpicsOf(dir)
 		for _, e := range epics {
 			if e.IsMap && pastBranchStep(tickets.DesignStep(tickets.LoadEpicTicketMD(e.Path).DesignStep)) {
-				first := sliceEpics(filepath.Base(e.Path), e.Slices)[0]
+				first := sliceslist.Epics(filepath.Base(e.Path), e.Slices)[0]
 				if _, err := s.chat.MarkOnce(readyMark(tickets.ProjectName(dir), first)); err != nil {
 					s.log.Warn("design ready seed", "err", err)
 				}

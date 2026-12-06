@@ -20,6 +20,7 @@ import (
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/epicname"
 	"github.com/elentok/gx/tickets/schema"
+	"github.com/elentok/gx/tickets/slicelookup"
 	designslices "github.com/elentok/gx/tickets/slices"
 	"github.com/elentok/gx/tickets/ticketmove"
 	"github.com/elentok/gx/tickets/ticketspec"
@@ -227,11 +228,15 @@ func planPublish(epicPath, manifestPath, commit string, opts publishOptions, epi
 		return nil, err
 	}
 	projectDir, epicName := filepath.Split(filepath.Clean(epicPath))
+	design, err := slicelookup.DesignOrSelf(filepath.Clean(projectDir), epicName)
+	if err != nil {
+		return nil, err
+	}
 	checker := ticketspec.BodyChecker{
 		Entries:    entries,
 		Env:        env,
 		ProjectDir: filepath.Clean(projectDir),
-		MapName:    designslices.DesignNameOf(epicName),
+		MapName:    design,
 		Canon:      canon,
 	}
 	var epicIDs []string
