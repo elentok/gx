@@ -5,7 +5,6 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strconv"
 	"sync/atomic"
 	"syscall"
@@ -16,6 +15,7 @@ import (
 	"github.com/elentok/gx/cmd/judgemcp"
 	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/server"
+	"github.com/elentok/gx/server/servertest/holderstop"
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/agentfake/codex"
 	"github.com/elentok/gx/testutil/agentfake/tuiclaude"
@@ -29,6 +29,10 @@ const holderArg = "servertest-agent-holder"
 // test killed before its cleanup leaves no holder running. Start puts it in
 // the server's env.
 const TestPidEnv = "GX_SERVERTEST_PID"
+
+// HolderStartDelayEnv is a duration (such as "1s") the test holder sleeps for
+// before it runs, so a test can end while its holder is still starting.
+const HolderStartDelayEnv = "GX_SERVERTEST_HOLDER_START_DELAY"
 
 // WithTestHolder hosts interactive sessions in the test binary itself, whose
 // TestMain must call RunSessionProcesses. Pair it with the fake harness
@@ -108,6 +112,9 @@ func RunSessionProcesses() {
 		if pid, err := strconv.Atoi(os.Getenv(TestPidEnv)); err == nil {
 			go exitWithTest(pid)
 		}
+		if d, err := time.ParseDuration(os.Getenv(HolderStartDelayEnv)); err == nil {
+			time.Sleep(d)
+		}
 		if err := runTestHolder(os.Args[2:]); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
@@ -174,14 +181,5 @@ func runTestHolder(args []string) error {
 	return holder.RunHarnessHolder(dir, agentrunner.Kind(kind), opts, fs.Args())
 }
 
-// stopSessionHolders stops every live holder under dir.
-func stopSessionHolders(dir string) {
-	entries, _ := os.ReadDir(dir)
-	for _, e := range entries {
-		c, err := holder.DialHolder(filepath.Join(dir, e.Name()))
-		if err != nil {
-			continue
-		}
-		_ = c.Stop()
-	}
-}
+// stopSessionHolders stops every test holder under dir and waits for them to go.
+func stopSessionHolders(dir string) { holderstop.Stop(dir, holderArg) }
