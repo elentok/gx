@@ -124,7 +124,7 @@ export interface InitiativeGateAssumption {
 /**
  * InitiativeMilestone is one Milestone. State is "sketch", "designing",
  * "implementing", "merged", "gated" or "broken". A sketch or broken Milestone
- * has empty DesignAddress and ImplAddress; a broken one keeps Design as the
+ * has empty DesignAddress and no Slices; a broken one keeps Design as the
  * plain slug the Initiative names.
  */
 export interface InitiativeMilestone {
@@ -136,15 +136,21 @@ export interface InitiativeMilestone {
   broken: boolean;
   design: string;
   design_address: string;
-  impl_address: string;
   /**
-   * ImplExists is false while the Milestone is only designing: ImplAddress
-   * then names an epic that is not there yet. The Archived flags send a link to
-   * the Archive page.
+   * Slices is the Design's Slice list in order, empty for a sketch, broken or
+   * designing Milestone. The Archived flags send a link to the Archive page.
    */
-  impl_exists: boolean;
+  slices: InitiativeSlice[];
   design_archived: boolean;
-  impl_archived: boolean;
+}
+/**
+ * InitiativeSlice is one listed Slice of a Milestone. Exists is false for a
+ * listed epic missing from the store. It has no Retro: the page has no Retro row.
+ */
+export interface InitiativeSlice {
+  address: string;
+  exists: boolean;
+  archived: boolean;
 }
 /**
  * InitiativeUnparsed is a body line that did not parse, verbatim, with the

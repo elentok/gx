@@ -107,7 +107,9 @@ type EpicListRow struct {
 	// The card fields below are set on loop epic rows. A joined card carries both
 	// of its epics' addresses in Addresses, the active part first.
 	Addresses []string `json:"addresses,omitempty"`
-	CardKind  CardKind `json:"card_kind,omitempty"`
+	// Slices are the Slice addresses of a joined Design card, in list order.
+	Slices   []string `json:"slices,omitempty"`
+	CardKind CardKind `json:"card_kind,omitempty"`
 	// Section is where the Epics page puts the card.
 	Section     CardSection `json:"section,omitempty"`
 	StatusWords string      `json:"status_words,omitempty"`
@@ -168,6 +170,8 @@ type EpicBlocker struct {
 	Hint       *BlockerHint  `json:"hint,omitempty"`
 	Invalid    bool          `json:"invalid,omitempty"`
 	Ref        string        `json:"ref,omitempty"`
+	// SliceOf is the Design address of a Slice blocker, empty for any other epic.
+	SliceOf string `json:"slice_of,omitempty"`
 }
 
 // BlockerHint is the epic an EpicBlocker is stuck behind.

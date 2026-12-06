@@ -3,6 +3,7 @@ package epics_test
 import (
 	"encoding/json"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -76,16 +77,16 @@ func TestInitiatives_PageHasMilestonesAndSections(t *testing.T) {
 		t.Errorf("header = %+v", p)
 	}
 	want := []initiative.InitiativeMilestone{
-		{Number: 1, Slug: "a", Name: "a name", Goal: "goal of a", State: "sketch"},
-		{Number: 2, Slug: "b", Name: "b name", Goal: "goal of b", State: "designing", Design: "db", DesignAddress: "proj:db", ImplAddress: "proj:db-impl"},
-		{Number: 3, Slug: "c", Name: "c name", Goal: "goal of c", State: "broken", Broken: true, Design: "gone"},
-		{Number: 4, Slug: "d", Name: "d name", Goal: "goal of d", State: "designing", Design: "arch", DesignAddress: "proj:arch", ImplAddress: "proj:arch-impl", DesignArchived: true},
+		{Number: 1, Slug: "a", Name: "a name", Goal: "goal of a", State: "sketch", Slices: []initiative.InitiativeSlice{}},
+		{Number: 2, Slug: "b", Name: "b name", Goal: "goal of b", State: "designing", Design: "db", DesignAddress: "proj:db", Slices: []initiative.InitiativeSlice{}},
+		{Number: 3, Slug: "c", Name: "c name", Goal: "goal of c", State: "broken", Broken: true, Design: "gone", Slices: []initiative.InitiativeSlice{}},
+		{Number: 4, Slug: "d", Name: "d name", Goal: "goal of d", State: "designing", Design: "arch", DesignAddress: "proj:arch", Slices: []initiative.InitiativeSlice{}, DesignArchived: true},
 	}
 	if len(p.Milestones) != len(want) {
 		t.Fatalf("milestones = %+v", p.Milestones)
 	}
 	for i, w := range want {
-		if p.Milestones[i] != w {
+		if !reflect.DeepEqual(p.Milestones[i], w) {
 			t.Errorf("milestone %d = %+v, want %+v", i+1, p.Milestones[i], w)
 		}
 	}

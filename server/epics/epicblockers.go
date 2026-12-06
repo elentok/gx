@@ -3,6 +3,7 @@ package epics
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/elentok/gx/server/queue"
@@ -85,6 +86,7 @@ func (s *Epics) blockersOf(project string, e tickets.Epic, byName map[string]tic
 			continue
 		}
 		entry := wire.EpicBlocker{Address: queue.RootRef{Project: project, Epic: name}.String(), Name: name}
+		entry.SliceOf = sliceOf(b, pairedMap(project, b, slices.Collect(maps.Values(byName)), nil, false))
 		h, notMoving := walk.notMoving(b, map[string]bool{e.Name: true})
 		own := walk.hintOf(b)
 		entry.State, entry.Deadlocked = own.State, own.Deadlocked

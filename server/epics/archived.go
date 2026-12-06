@@ -134,8 +134,9 @@ func (s *Epics) ArchivedDetail(w http.ResponseWriter, r *http.Request) {
 		d.BackLink = backLinkOf(root.Project, archived[i], slices.Concat(live, archived))
 	}
 	d.Map = pairedMap(root.Project, archived[i], live, archived, true)
+	d.SliceOf = sliceOf(archived[i], d.Map)
 	liveByName := epicsByName(live)
-	s.fillRetros(&d, root.Project, archived[i], archived, func(name string) []tickets.Epic {
+	s.fillRetros(&d, root.Project, archived[i], archived, true, func(name string) []tickets.Epic {
 		// An unfinished Retro of a reused name belongs to the live epic.
 		if _, reused := liveByName[name]; reused {
 			return nil

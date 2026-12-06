@@ -18,6 +18,7 @@ import (
 	"github.com/elentok/gx/tickets/oneoff"
 	"github.com/elentok/gx/tickets/readyepic"
 	"github.com/elentok/gx/tickets/schema"
+	sliceslist "github.com/elentok/gx/tickets/slices"
 	"github.com/elentok/gx/tickets/ticketlog"
 )
 
@@ -77,6 +78,7 @@ func (s *Epics) EpicDetail(w http.ResponseWriter, r *http.Request) {
 	archived := s.archivedOrNone(root.Project)
 	d.BackLink = backLinkOf(root.Project, epics[i], slices.Concat(epics, archived))
 	d.Map = pairedMap(root.Project, epics[i], epics, archived, false)
+	d.SliceOf = sliceOf(epics[i], d.Map)
 	d.Blockers = s.blockersOf(root.Project, epics[i], epicsByName(epics))
 	s.decorateLive(&d, root, epics[i])
 	// Read after the epics: the promote marks itself before it creates one.
@@ -91,20 +93,26 @@ func (s *Epics) EpicDetail(w http.ResponseWriter, r *http.Request) {
 			dropCreateTicketsNote(d.Steps)
 		}
 	}
-	s.fillRetros(&d, root.Project, epics[i], epics, func(string) []tickets.Epic { return epics })
+	s.fillRetros(&d, root.Project, epics[i], epics, false, func(string) []tickets.Epic { return epics })
 	wire.WriteJSON(w, d)
 }
 
-// fillRetros sets the Retro of e and, for a map, of its impl epic among shown.
-// liveFor gives the epics to search for an unfinished Retro of the named epic;
-// none leaves only the stored stamps.
-func (s *Epics) fillRetros(d *wire.EpicDetail, project string, e tickets.Epic, shown []tickets.Epic, liveFor func(name string) []tickets.Epic) {
+// hasSlice says whether any listed Slice is in the store.
+func hasSlice(list []wire.EpicSlice) bool {
+	return slices.ContainsFunc(list, func(s wire.EpicSlice) bool { return s.Exists })
+}
+
+// fillRetros sets the Retro of e and, for a map, of each Slice among shown;
+// archivedView marks the Slices archived. liveFor gives the epics to search for
+// an unfinished Retro of the named epic; none leaves only the stored stamps.
+func (s *Epics) fillRetros(d *wire.EpicDetail, project string, e tickets.Epic, shown []tickets.Epic, archivedView bool, liveFor func(name string) []tickets.Epic) {
 	d.Retro = s.retroOf(project, e, liveFor(e.Name))
-	if !e.IsMap {
-		return
-	}
-	if impl, ok := epicsByName(shown)[e.Name+tickets.ImplEpicSuffix]; ok {
-		d.ImplRetro = s.retroOf(project, impl, liveFor(impl.Name))
+	byName := epicsByName(shown)
+	for i, entry := range e.Slices {
+		d.Slices[i].Archived = archivedView
+		if slice, ok := byName[entry.Epic]; ok {
+			d.Slices[i].Retro = s.retroOf(project, slice, liveFor(slice.Name))
+		}
 	}
 }
 
@@ -159,7 +167,7 @@ func (s *Epics) decorateLive(d *wire.EpicDetail, root queue.RootRef, e tickets.E
 		}
 		step := queue.MapProgress(e)
 		act := designActivities(s.listSessions())[d.Address]
-		planned := hasPlan(e, d.ImplAddress != "")
+		planned := hasPlan(e, hasSlice(d.Slices))
 		d.DesignSection = designSection(d.Address, e, step, planned, act)
 		d.Working = designPlacementFor(d.Address, step, mapNotStarted(e, step), planned, act, time.Time{}).working
 		return
@@ -194,11 +202,11 @@ func (s *Epics) buildMapDetail(root queue.RootRef, epics []tickets.Epic, e ticke
 	step := queue.MapProgress(e)
 	d.RingProgress = designPercent(e, step)
 	d.Stats = epicStats(e, e.CompletedAt, now)
-	_, hasImpl := byName[e.Name+tickets.ImplEpicSuffix]
-	if hasImpl {
-		d.ImplAddress = queue.RootRef{Project: root.Project, Epic: e.Name + tickets.ImplEpicSuffix}.String()
+	for _, entry := range e.Slices {
+		_, ok := byName[entry.Epic]
+		d.Slices = append(d.Slices, wire.EpicSlice{Address: queue.RootRef{Project: root.Project, Epic: entry.Epic}.String(), Exists: ok})
 	}
-	d.DesignSection = designSection(d.Address, e, step, hasImpl, designActivity{})
+	d.DesignSection = designSection(d.Address, e, step, hasSlice(d.Slices), designActivity{})
 	current, blocked := mapTicketFlags(e)
 	for _, t := range e.RunOrder() {
 		status := e.RenderedStatus(t)
@@ -232,8 +240,8 @@ func mapSections(body string) []wire.MapSection {
 	return out
 }
 
-// pairedMap names the map of e: e itself, or the <name> map of a <name>-impl
-// epic. archivedView says which side e is on; that side's map wins over the
+// pairedMap names the map of e: e itself, or the Design that lists e as a
+// Slice. archivedView says which side e is on; that side's map wins over the
 // other's.
 func pairedMap(project string, e tickets.Epic, live, archived []tickets.Epic, archivedView bool) *wire.MapRef {
 	ref := func(name string, isArchived bool) *wire.MapRef {
@@ -242,20 +250,26 @@ func pairedMap(project string, e tickets.Epic, live, archived []tickets.Epic, ar
 	if e.IsMap {
 		return ref(e.Name, archivedView)
 	}
-	name, ok := strings.CutSuffix(e.Name, tickets.ImplEpicSuffix)
-	if !ok {
-		return nil
-	}
 	for _, isArchived := range []bool{archivedView, !archivedView} {
 		side := live
 		if isArchived {
 			side = archived
 		}
-		if epicsByName(side)[name].IsMap {
-			return ref(name, isArchived)
+		for _, design := range side {
+			if design.IsMap && slices.ContainsFunc(design.Slices, func(entry sliceslist.Entry) bool { return entry.Epic == e.Name }) {
+				return ref(design.Name, isArchived)
+			}
 		}
 	}
 	return nil
+}
+
+// sliceOf is the Design address of a Slice epic e, empty for any other epic.
+func sliceOf(e tickets.Epic, design *wire.MapRef) string {
+	if e.IsMap || design == nil {
+		return ""
+	}
+	return design.Address
 }
 
 func (s *Epics) buildLoopDetail(root queue.RootRef, e tickets.Epic, now time.Time) wire.EpicDetail {

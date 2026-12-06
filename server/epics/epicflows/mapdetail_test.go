@@ -4,6 +4,7 @@ import (
 	"github.com/elentok/gx/server/servertest/rigs"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/elentok/gx/server/wire"
@@ -125,11 +126,17 @@ func TestEpicDetail_MapProgress(t *testing.T) {
 		t.Errorf("blocked row = %+v, want blocked", r)
 	}
 
-	if got := detail("m-create").ImplAddress; got != "proj:m-create-impl" {
-		t.Errorf("ImplAddress = %q", got)
+	if got := detail("m-create").Slices; len(got) != 1 || got[0].Address != "proj:m-create-impl" || !got[0].Exists || got[0].Archived {
+		t.Errorf("slices = %+v", got)
 	}
-	if got := detail("m-chart").ImplAddress; got != "" {
-		t.Errorf("ImplAddress before the impl epic exists = %q", got)
+	if got := detail("m-chart").Slices; len(got) != 0 {
+		t.Errorf("slices before the impl epic exists = %+v", got)
+	}
+	_, _, raw := getEpicDetail(t, h, base, "proj:m-create")
+	for _, key := range []string{"impl_address", "impl_exists", "impl_archived", "impl_retro"} {
+		if strings.Contains(raw, `"`+key+`"`) {
+			t.Errorf("epic detail still has %s: %s", key, raw)
+		}
 	}
 }
 

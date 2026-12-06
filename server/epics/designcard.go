@@ -96,6 +96,9 @@ func decorateDesignCardSlices(row *wire.EpicListRow, m tickets.Epic, cards []sli
 		}
 	}
 	defer func() { row.Addresses = append(row.Addresses, rest...) }()
+	for _, c := range cards {
+		row.Slices = append(row.Slices, c.row.Address)
+	}
 	row.CardKind = wire.CardKindDesign
 	row.Addresses = []string{row.Address}
 	if impl != nil {

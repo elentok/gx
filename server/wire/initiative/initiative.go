@@ -108,7 +108,7 @@ type InitiativeGateAssumption struct {
 
 // InitiativeMilestone is one Milestone. State is "sketch", "designing",
 // "implementing", "merged", "gated" or "broken". A sketch or broken Milestone
-// has empty DesignAddress and ImplAddress; a broken one keeps Design as the
+// has empty DesignAddress and no Slices; a broken one keeps Design as the
 // plain slug the Initiative names.
 type InitiativeMilestone struct {
 	Number        int    `json:"number"`
@@ -119,13 +119,18 @@ type InitiativeMilestone struct {
 	Broken        bool   `json:"broken"`
 	Design        string `json:"design"`
 	DesignAddress string `json:"design_address"`
-	ImplAddress   string `json:"impl_address"`
-	// ImplExists is false while the Milestone is only designing: ImplAddress
-	// then names an epic that is not there yet. The Archived flags send a link to
-	// the Archive page.
-	ImplExists     bool `json:"impl_exists"`
-	DesignArchived bool `json:"design_archived"`
-	ImplArchived   bool `json:"impl_archived"`
+	// Slices is the Design's Slice list in order, empty for a sketch, broken or
+	// designing Milestone. The Archived flags send a link to the Archive page.
+	Slices         []InitiativeSlice `json:"slices"`
+	DesignArchived bool              `json:"design_archived"`
+}
+
+// InitiativeSlice is one listed Slice of a Milestone. Exists is false for a
+// listed epic missing from the store. It has no Retro: the page has no Retro row.
+type InitiativeSlice struct {
+	Address  string `json:"address"`
+	Exists   bool   `json:"exists"`
+	Archived bool   `json:"archived"`
 }
 
 // InitiativeUnparsed is a body line that did not parse, verbatim, with the

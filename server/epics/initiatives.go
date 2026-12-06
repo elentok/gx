@@ -138,9 +138,12 @@ func initiativePage(project string, e tickets.Epic, live, archived []tickets.Epi
 		wm := wireinitiative.InitiativeMilestone{
 			Number: m.Number, Slug: m.Slug, Name: m.Name, Goal: m.Goal, State: m.State, Broken: m.Broken, Design: m.Design,
 		}
+		wm.Slices = []wireinitiative.InitiativeSlice{}
 		if m.ImplEpic != "" {
-			wm.DesignAddress, wm.ImplAddress = addr(m.Design), addr(m.ImplEpic)
-			wm.ImplExists, wm.DesignArchived, wm.ImplArchived = m.ImplExists, m.DesignArchived, m.ImplArchived
+			wm.DesignAddress, wm.DesignArchived = addr(m.Design), m.DesignArchived
+		}
+		for _, sv := range m.Slices {
+			wm.Slices = append(wm.Slices, wireinitiative.InitiativeSlice{Address: addr(sv.Epic), Exists: sv.Exists, Archived: sv.Archived})
 		}
 		p.Milestones = append(p.Milestones, wm)
 	}

@@ -84,8 +84,8 @@ func TestMapPageScenario(t *testing.T) {
 		if (d.Map == nil) != (want == nil) || (want != nil && *d.Map != *want) {
 			t.Errorf("%s map = %+v, want %+v", addr, d.Map, want)
 		}
-		if addr == spec.MapPageNoImpl && d.ImplAddress != "" {
-			t.Errorf("%s impl = %q, want none", addr, d.ImplAddress)
+		if addr == spec.MapPageNoImpl && len(d.Slices) != 0 {
+			t.Errorf("%s slices = %+v, want none", addr, d.Slices)
 		}
 	}
 }

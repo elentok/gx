@@ -31,7 +31,11 @@ func (r *running) retros(t *testing.T, verb, address string) retroPair {
 	if err := json.Unmarshal([]byte(r.Gx(t, "server", "epics", verb, address, "--json")), &d); err != nil {
 		t.Fatal(err)
 	}
-	return retroPair{retroText(d.Retro), retroText(d.ImplRetro)}
+	var first *wire.Retro
+	if len(d.Slices) > 0 {
+		first = d.Slices[0].Retro
+	}
+	return retroPair{retroText(d.Retro), retroText(first)}
 }
 
 func (r *running) epicFile(t *testing.T, epic string) string {

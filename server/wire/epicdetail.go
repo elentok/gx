@@ -36,6 +36,16 @@ type MapRef struct {
 	Archived bool   `json:"archived"`
 }
 
+// EpicSlice is one Slice a Design lists. Exists is false only for a listed epic
+// missing from the store. Archived is set on an archived Design's detail, which
+// reads archived epics only. Retro is the Slice's own Retro, absent when it has none.
+type EpicSlice struct {
+	Address  string `json:"address"`
+	Exists   bool   `json:"exists"`
+	Archived bool   `json:"archived"`
+	Retro    *Retro `json:"retro,omitempty"`
+}
+
 // MapSection is one "## Heading" block of a map's body, its markdown as written.
 type MapSection struct {
 	Heading  string `json:"heading"`
@@ -182,17 +192,18 @@ type EpicDetail struct {
 	Actions []string `json:"actions,omitempty"`
 	// ActionInfo gives each entry of Actions its button label and tooltip.
 	ActionInfo map[string]ActionInfo `json:"action_info,omitempty"`
-	// Steps is a map epic's Progress, and ImplAddress the address of its impl epic once it exists.
-	Steps       []MapStep `json:"steps,omitempty"`
-	ImplAddress string    `json:"impl_address,omitempty"`
+	// Steps is a map epic's Progress, and Slices its Slice list in order. A Design
+	// with no Slice yet sends none.
+	Steps  []MapStep   `json:"steps,omitempty"`
+	Slices []EpicSlice `json:"slices,omitempty"`
+	// SliceOf is the Design's address, on a Slice epic only.
+	SliceOf string `json:"slice_of,omitempty"`
 	// Sections are a map epic's non-empty sections, in file order.
 	Sections []MapSection `json:"sections,omitempty"`
 	// Map is the map of this epic, absent when there is none.
 	Map *MapRef `json:"map,omitempty"`
-	// Retro is the epic's own Retro and ImplRetro, on a map, its impl epic's.
-	// Both are absent when there is no Retro.
-	Retro     *Retro `json:"retro,omitempty"`
-	ImplRetro *Retro `json:"impl_retro,omitempty"`
+	// Retro is the epic's own Retro, absent when there is none.
+	Retro *Retro `json:"retro,omitempty"`
 	// Blockers are the epics this one waits on, as in EpicListRow.Blockers.
 	Blockers []EpicBlocker `json:"blockers,omitempty"`
 	// BackLink names the Milestone a Design or its -impl epic belongs to.

@@ -167,7 +167,7 @@ func TestEpicDetail_ArchivedDesignAnswersToEitherAddressOfThePair(t *testing.T) 
 	})
 
 	code, d, body := getArchivedDetail(t, h, base, "proj:design")
-	if code != http.StatusOK || d.Kind != wire.EpicKindMap || d.ImplAddress != "proj:design-impl" || d.ArchivedAt.IsZero() {
+	if code != http.StatusOK || d.Kind != wire.EpicKindMap || len(d.Slices) != 1 || d.Slices[0] != (wire.EpicSlice{Address: "proj:design-impl", Exists: true, Archived: true}) || d.ArchivedAt.IsZero() {
 		t.Fatalf("design detail = %d %+v (%s)", code, d, body)
 	}
 	if d.Deletable || d.Queueable || d.Queued {

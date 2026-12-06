@@ -19,12 +19,22 @@ const (
 	retroLoop = "---\nstatus: open\n"
 	retroMap  = "---\nstatus: open\nkind: map\n"
 	retroEnd  = "---\n\n## Summary\n\nDid it.\n"
-	oneOffsMD = "---\nstatus: draft\n---\n"
+	// pairSlices lists pair-impl as the one Slice of the "pair" Design.
+	pairSlices = "slices:\n  - epic: pair-impl\n    branch: pair-impl\n"
+	oneOffsMD  = "---\nstatus: draft\n---\n"
 )
 
 // retroIssue is a Retro one-off of proj:epic.
 func retroIssue(id, status, epic string) string {
 	return rigs.IssueMD(id, status, "unique: "+oneoff.RetroKey("proj", epic)+"\n", "Retro")
+}
+
+// firstSliceRetro is the Retro of the Design's first Slice, nil without one.
+func firstSliceRetro(d wire.EpicDetail) *wire.Retro {
+	if len(d.Slices) == 0 {
+		return nil
+	}
+	return d.Slices[0].Retro
 }
 
 func retroText(r *wire.Retro) string {
@@ -89,8 +99,8 @@ func TestEpicDetail_RetroStateAndAddress(t *testing.T) {
 		if got := retroText(d.Retro); got != tc.want {
 			t.Errorf("%s: retro = %q, want %q", tc.epic, got, tc.want)
 		}
-		if d.ImplRetro != nil {
-			t.Errorf("%s: a loop epic has impl_retro %q", tc.epic, retroText(d.ImplRetro))
+		if len(d.Slices) != 0 {
+			t.Errorf("%s: a loop epic has slices %+v", tc.epic, d.Slices)
 		}
 	}
 }
@@ -98,7 +108,7 @@ func TestEpicDetail_RetroStateAndAddress(t *testing.T) {
 func TestEpicDetail_AMapCarriesItsImplementationEpicsRetro(t *testing.T) {
 	t.Parallel()
 	h, base := rigs.StartEpicDetail(t, func(store string) {
-		rigs.WriteEpicFiles(t, store, "pair", retroMap+"evolve_skipped: true\n"+retroEnd, nil)
+		rigs.WriteEpicFiles(t, store, "pair", retroMap+"evolve_skipped: true\n"+pairSlices+retroEnd, nil)
 		rigs.WriteEpicFiles(t, store, "pair-impl", retroLoop+retroEnd, nil)
 		rigs.WriteEpicFiles(t, store, "alone", retroMap+"evolve_ticket: proj:one-offs/90\n"+retroEnd, nil)
 		rigs.WriteEpicFiles(t, store, "one-offs", oneOffsMD, map[string]string{"01-retro.md": retroIssue("01", "open", "pair-impl")})
@@ -111,7 +121,7 @@ func TestEpicDetail_AMapCarriesItsImplementationEpicsRetro(t *testing.T) {
 		if code != http.StatusOK {
 			t.Fatalf("%s: status %d: %s", tc.address, code, body)
 		}
-		if own, impl := retroText(d.Retro), retroText(d.ImplRetro); own != tc.own || impl != tc.impl {
+		if own, impl := retroText(d.Retro), retroText(firstSliceRetro(d)); own != tc.own || impl != tc.impl {
 			t.Errorf("%s: retro = %q, impl_retro = %q, want %q and %q", tc.address, own, impl, tc.own, tc.impl)
 		}
 	}
@@ -125,7 +135,7 @@ func TestEpicDetail_ArchivedRetroUsesOnlyStampsForAReusedName(t *testing.T) {
 		rigs.WriteEpicFiles(t, store, ".archive/reused", retroLoop+stamped+retroEnd, nil)
 		rigs.WriteEpicFiles(t, store, "reused", retroLoop+retroEnd, nil)
 		// Only the implementation half's name is taken again.
-		rigs.WriteEpicFiles(t, store, ".archive/pair", retroMap+retroEnd, nil)
+		rigs.WriteEpicFiles(t, store, ".archive/pair", retroMap+pairSlices+retroEnd, nil)
 		rigs.WriteEpicFiles(t, store, ".archive/pair-impl", retroLoop+"evolve_skipped: true\n"+retroEnd, nil)
 		rigs.WriteEpicFiles(t, store, "pair-impl", retroLoop+retroEnd, nil)
 		rigs.WriteEpicFiles(t, store, "one-offs", oneOffsMD, map[string]string{
@@ -141,7 +151,7 @@ func TestEpicDetail_ArchivedRetroUsesOnlyStampsForAReusedName(t *testing.T) {
 		{"proj:pair", "queued proj:one-offs/03", "skipped "},
 	} {
 		d := archivedDetail(t, h, base, tc.address)
-		if own, impl := retroText(d.Retro), retroText(d.ImplRetro); own != tc.own || impl != tc.impl {
+		if own, impl := retroText(d.Retro), retroText(firstSliceRetro(d)); own != tc.own || impl != tc.impl {
 			t.Errorf("%s: retro = %q, impl_retro = %q, want %q and %q", tc.address, own, impl, tc.own, tc.impl)
 		}
 	}

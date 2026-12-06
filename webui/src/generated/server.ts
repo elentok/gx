@@ -924,6 +924,17 @@ export interface MapRef {
   archived: boolean;
 }
 /**
+ * EpicSlice is one Slice a Design lists. Exists is false only for a listed epic
+ * missing from the store. Archived is set on an archived Design's detail, which
+ * reads archived epics only. Retro is the Slice's own Retro, absent when it has none.
+ */
+export interface EpicSlice {
+  address: string;
+  exists: boolean;
+  archived: boolean;
+  retro?: Retro;
+}
+/**
  * MapSection is one "## Heading" block of a map's body, its markdown as written.
  */
 export interface MapSection {
@@ -1127,10 +1138,15 @@ export interface EpicDetail extends ViewDiff, BackLink {
    */
   action_info?: { [key: string]: ActionInfo};
   /**
-   * Steps is a map epic's Progress, and ImplAddress the address of its impl epic once it exists.
+   * Steps is a map epic's Progress, and Slices its Slice list in order. A Design
+   * with no Slice yet sends none.
    */
   steps?: MapStep[];
-  impl_address?: string;
+  slices?: EpicSlice[];
+  /**
+   * SliceOf is the Design's address, on a Slice epic only.
+   */
+  slice_of?: string;
   /**
    * Sections are a map epic's non-empty sections, in file order.
    */
@@ -1140,11 +1156,9 @@ export interface EpicDetail extends ViewDiff, BackLink {
    */
   map?: MapRef;
   /**
-   * Retro is the epic's own Retro and ImplRetro, on a map, its impl epic's.
-   * Both are absent when there is no Retro.
+   * Retro is the epic's own Retro, absent when there is none.
    */
   retro?: Retro;
-  impl_retro?: Retro;
   /**
    * Blockers are the epics this one waits on, as in EpicListRow.Blockers.
    */
@@ -1365,6 +1379,10 @@ export interface EpicListRow extends BackLink {
    * of its epics' addresses in Addresses, the active part first.
    */
   addresses?: string[];
+  /**
+   * Slices are the Slice addresses of a joined Design card, in list order.
+   */
+  slices?: string[];
   card_kind?: CardKind;
   /**
    * Section is where the Epics page puts the card.
@@ -1450,6 +1468,10 @@ export interface EpicBlocker {
   hint?: BlockerHint;
   invalid?: boolean;
   ref?: string;
+  /**
+   * SliceOf is the Design address of a Slice blocker, empty for any other epic.
+   */
+  slice_of?: string;
 }
 /**
  * BlockerHint is the epic an EpicBlocker is stuck behind.
