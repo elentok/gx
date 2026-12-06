@@ -155,7 +155,7 @@ func (w *Web) Bind() {
 		w.log.Error("web tls unavailable", "err", err)
 		return
 	}
-	ln := webtls.NewSniffListener(webtls.NewSourceIPListener(rawLn, w.log, time.Now), &tls.Config{GetCertificate: certs.GetCertificate, MinVersion: tls.VersionTLS12})
+	ln := webtls.NewSniffListener(webtls.NewSourceIPListener(rawLn, w.log, time.Now), webtls.ProbeConfig(&tls.Config{GetCertificate: certs.GetCertificate, MinVersion: tls.VersionTLS12}, w.log, w.cfg.StateDir))
 	w.ln, w.listenIP, w.certs = ln, listenIP, certs
 	w.auth = webauth.NewGate(webauth.Config{
 		Store:    auth,
@@ -175,7 +175,7 @@ func (w *Web) Bind() {
 		http.NotFound(rw, r)
 	})
 	protected := FileHeaders(allowed, w.auth.RequireLogin(mux, w.auth.Deny(mux, tokens)))
-	w.srv = &http.Server{Handler: DefaultHeaders(webtls.RequireHost(allowed, webtls.RedirectPlainHTTP(w.servePublicFirst(mux, protected))))}
+	w.srv = &http.Server{ErrorLog: slog.NewLogLogger(w.log.Handler(), slog.LevelWarn), Handler:DefaultHeaders(webtls.RequireHost(allowed, webtls.RedirectPlainHTTP(w.servePublicFirst(mux, protected))))}
 }
 
 // URL is the web listener's base URL, or "" when it is off or failed to bind.
