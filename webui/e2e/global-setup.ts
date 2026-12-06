@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process"
 import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { pruneRunDirs, runDirName } from "./runDirs"
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..")
 
@@ -37,6 +38,7 @@ function distIsCurrent(webuiDir: string): boolean {
 // Builds the web UI and the binaries once so each flow's gxfixture starts
 // without compiling. The workers inherit the paths through the environment.
 export default function globalSetup() {
+  pruneRunDirs(resolve(repoRoot, "webui", "test-results"), runDirName())
   // The gx binary embeds webui/dist, so a stale or empty dist only shows up as
   // a locator timeout.
   const webuiDir = resolve(repoRoot, "webui")

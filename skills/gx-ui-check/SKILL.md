@@ -168,7 +168,8 @@ Read this before you guess; each wrong guess costs a rebuild.
   map). A scenario's `epicMeta` writes only frontmatter, so set the summary with
   `gx tickets section <epic> Summary -` after the fixture is up (see the late-write note above).
 - **Find a locator from the failure.** On a locator failure, read
-  `webui/test-results/<test>/error-context.md` first. It holds the page snapshot with the exact
+  `webui/test-results/<run>/<test>/error-context.md` first (the exact path is the one `gx brief`
+  prints). It holds the page snapshot with the exact
   accessible names (for example "Done 03 timed 2m", not "03 timed"). Fix all the locators it shows
   before you re-run.
 

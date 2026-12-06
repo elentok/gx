@@ -157,14 +157,16 @@ To try a flow without touching `webui/e2e`:
 ## A failing flow: read `error-context.md` before anything else
 
 **Why:** ticket 18 sat paused 4.9h on a question whose answer was in
-`test-results/<flow>/error-context.md`: an earlier ticket had renamed the link text the flow looked
+`test-results/<run>/<flow>/error-context.md`: an earlier ticket had renamed the link text the flow looked
 for. It had first built a clean worktree at HEAD, and the `node_modules` symlink broke `pnpm install`.
 Tickets 14 and 45b also lost time on hand-built baselines.
 
 **Fix:** on any Playwright failure, in this order:
 
-1. Read the failing flow's `test-results/*/error-context.md` (page snapshot at the failure) with
-   `rg -n` on its directory. It usually names the cause: a renamed label, a missing element.
+1. Read the failing flow's `test-results/run-*/*/error-context.md` (page snapshot at the failure)
+   with `rg -n` on its directory. Each run writes its own `run-<timestamp>-<pid>` directory, so a
+   later run does not delete it. The exact path is the one `gx brief` prints. It usually names the
+   cause: a renamed label, a missing element.
 2. Only then reproduce. Never build a clean worktree at HEAD or stash your diff to get a baseline.
    The rerun-once rule below is the whole baseline.
 3. Never run `gx tickets ask` about a failure before step 1.

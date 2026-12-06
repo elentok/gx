@@ -1,9 +1,14 @@
+import { dirname, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
 import { defineConfig } from "@playwright/test"
+import { runDirName } from "./runDirs"
 
 // A flaky flow is a hard fail, so retries stay off. Every flow starts its own
 // fixture server, which is why flows can run side by side.
 export default defineConfig({
   testDir: ".",
+  // Relative paths resolve against this directory; results live one level up.
+  outputDir: resolve(dirname(fileURLToPath(import.meta.url)), "../test-results", runDirName()),
   testMatch: "*.e2e.ts",
   globalSetup: "./global-setup.ts",
   fullyParallel: true,
