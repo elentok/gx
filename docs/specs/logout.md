@@ -188,7 +188,7 @@ Terms follow the glossary. A **Claude login** is the subscription sign-in every 
 ### Session starts
 
 - In a blocking state the server refuses every new Claude session at one place, whoever asks: web, CLI or an agent. The refusal message is the state's title: "Claude is logged out" or "The keychain on the gx Mac is locked". The refusal reasons are `claude-logged-out` and `claude-keychain-locked`.
-- Disabled with that title and a button beside them ("Log in to Claude", or "Check again" when locked): New chat start, chat draft Start (forks included), design draft Start, a design's Continue, Start Design on a backlog, Triage start and Continue, Fix agent (ticket and migration), Start cleanup agent, "New session" in the failure box, agent handoff, and the model switch of a Claude chat or design.
+- Disabled with that title and a button beside them ("Log in to Claude", or "Check again" when locked): New chat start, chat draft Start (forks included), design draft Start, a design's Continue, Start Design on a backlog, Fix agent (ticket and migration), Start cleanup agent, "New session" in the failure box, agent handoff, and the model switch of a Claude chat or design.
 - The server also refuses the cleanup agent, though it files a one-off. Other one-offs and Schedules are still accepted and wait in the queue.
 - A start whose chosen harness is Codex stays enabled. Drafts stay saved.
 - Restore stays allowed, including the restore of live sessions at server start. The message box of an open chat stays enabled.
@@ -386,7 +386,7 @@ Blocked starts (stories 27 to 30)
 
 - Fixture: `go run ./testutil/gxfixture --shape <shape> <scenario>`. `claude-login` seeds project `demo` with Claude epic `login-epic` (ticket 01 running, ticket 02 queued behind a limit of one Claude agent), a Codex epic `codex-epic`, a Claude chat `login-chat`, a Codex chat, an ended Claude chat and a Claude design `login-design`. In shapes `logged-out` and `locked` no Claude agent runs and both `login-epic` tickets wait. Short commands such as `api ok` or `advance 5m` are actions of `go run ./testutil/gxfixture claude <pid> <action>`.
 - On `claude-login`, shape `logged-out`: each of these is disabled with the note "Claude is logged out" and a "Log in to Claude" button: New chat start, a chat draft's Start, a design draft's Start, the Continue of `login-design`, "New session" in a failure box, and the model switch on `login-design`. In shape `locked` the note is "The keychain on the gx Mac is locked" and the button "Check again".
-- Vitest, with the same two notes and buttons: a forked chat draft's Start, Start Design on a backlog, Triage start and Continue, Fix agent on a paused ticket and on a failed migration, "Start cleanup agent", agent handoff and the model switch of a Claude chat.
+- Vitest, with the same two notes and buttons: a forked chat draft's Start, Start Design on a backlog, Fix agent on a paused ticket and on a failed migration, "Start cleanup agent", agent handoff and the model switch of a Claude chat.
 - Story 28: on `claude-login`, shape `logged-out`, `gx agents create --project demo --harness claude` exits non-zero and prints "Claude is logged out", and `gx server cleanup-agent --project demo` is refused with the same text. Go server tests: the model switch, `gx agents fix`, an agent handoff and every other session start path are refused with that text, and the status read, test request, sign-in and command listing are not.
 - Story 29: type in a chat draft with an image, see Start disabled, reload. Pass: the text and image are still there.
 - Story 30: Restore on an ended Claude chat works, the message box of `login-chat` stays enabled, `gx agents create --project demo --harness codex` succeeds, and a Codex draft's Start is enabled. With `api refresh-401`, no start is blocked. A Go test covers restore at server start.
@@ -463,7 +463,7 @@ Shared strip (stories 57 to 60)
 - On `app-notices`, shape `stacked`, with the browser set offline: rows in the order Offline, Claude is logged out, disk low, New version. Vitest covers the full order Offline, Claude notice, Migrating tickets, disk, failed migration, Node missing, skills problem, New version, and the tones: red for logged out, locked, disk held and failed migration; amber for offline, migrating, disk low, ending, node and skills; blue for New version.
 - Existing disk flows (`disk.e2e.ts`, scenario `disk-low`) pass on the new strip: low, held, "Clean now", disabled while cleaning, and the failure line. Existing migration flows (scenarios `migrate-held` and `migrate-broken`) pass: "Migrating tickets", and the failed row with "Retry migration", "Fix agent" and its command line. The existing restart flows pass with "New version, reload" and "Reload".
 - On `app-notices`, shapes `node-missing` and `skills-problem`: the row shows today's full text and no toast. Close it. Pass: it stays closed during the visit and returns on reload. Vitest covers a changed skills text reopening the row.
-- At 390px on `app-notices`, shapes `stacked` and `failed-migration`: buttons sit under the text and the page does not scroll sideways.
+- At 390px on `app-notices`, shapes `stacked` and `failed-migration`: buttons wrap under the text when they do not fit, and the page does not scroll sideways.
 
 **Mock states**
 

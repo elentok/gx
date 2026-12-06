@@ -21,9 +21,11 @@ var (
 	// launch-rejected (S6): every launch prompt is answered "Unknown command:",
 	// so the launches, the skill refresh and the last launch all fail and the
 	// ticket pauses as agent_prompt_stalled.
-	// The window must exceed the retype interval, so a retype fits inside it; a
-	// short interval keeps the three launches under the slow-test limit.
-	launchRejected = launchDeliverScenario("launch-rejected-epic", "2s", agentfake.TUIUnknownSkillEnv+"=1", "GX_LAUNCH_RETYPE_EVERY=500ms")
+	// The window must exceed the retype interval, so one retype fits inside it.
+	// A 1s window gives each launch the first send and one retype, which keeps
+	// the three launches well under the slow-test limit. The transcript proof's
+	// grace is three windows (3s), still long enough for the marker to be drawn.
+	launchRejected = launchDeliverScenario("launch-rejected-epic", "1s", agentfake.TUIUnknownSkillEnv+"=1", "GX_LAUNCH_RETYPE_EVERY=500ms")
 	// launch-undecided (S7): the launch prompt stays in the input box and no
 	// Enter lands, so delivery is undecided and nothing is retyped. Each launch
 	// waits out the landed check's grace (three windows), so the window is short
