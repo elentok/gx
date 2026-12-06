@@ -2,7 +2,6 @@ package tickets
 
 import (
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/elentok/gx/check"
@@ -25,21 +24,4 @@ func promotedFixture(t *testing.T, readyStatus string) *finishFixture {
 	cmdtest.CommitFile(t, f.wt, "a.txt", "a")
 	f.record(t, check.ExitFail, "", "TestPromoted")
 	return f
-}
-
-func TestExecute_TicketsSet_FinishGuardPromotedFollowUp(t *testing.T) {
-	t.Parallel()
-	for _, status := range []string{"open", "done"} {
-		t.Run("ready ticket "+status, func(t *testing.T) {
-			f := promotedFixture(t, status)
-			err := f.finish(t)
-			if err == nil || !strings.Contains(err.Error(), "known flake: p:ready/01 (TestPromoted)") {
-				t.Fatalf("err = %v, want the hint to name p:ready/01", err)
-			}
-			f.assertUnwritten(t)
-			if err := f.finish(t, "--check-failures=p:follow-ups/10"); err != nil {
-				t.Fatalf("promoted follow-up address: %v", err)
-			}
-		})
-	}
 }

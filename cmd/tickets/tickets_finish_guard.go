@@ -1,6 +1,7 @@
 package tickets
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"os"
@@ -168,33 +169,47 @@ func checkFinishedGuard(dirs config.Dirs, c *cobra.Command, path string, getwd f
 	if len(known) > 0 {
 		addrs, need = known, len(known)
 	}
-	if len(addrs) < need {
+	tooFew := func(got int) error {
 		hint := ""
 		if need > 1 {
 			hint = "; if they are already red on the base, file one follow-up for the family and pass --known-failures <addr> instead"
 		}
 		hint += knownFlakeHint(epicDir, failedTests(*failing))
-		return fmt.Errorf("%s: the last `gx check` run failed %d test(s); pass --check-failures with at least %d follow-up address(es), got %d%s", label, need, need, len(addrs), hint)
+		return fmt.Errorf("%s: the last `gx check` run failed %d test(s); pass --check-failures with at least %d follow-up address(es), got %d%s", label, need, need, got, hint)
+	}
+	if len(addrs) == 0 {
+		return tooFew(0)
 	}
 	cwd, err := getwd()
 	if err != nil {
 		return err
 	}
+	// The addresses are resolved before they are counted: a ticket made from
+	// several follow-ups stands for each of them that names a fresh failure.
+	made := candidates.MadeIn(filepath.Dir(epicDir))
 	var found []tickets.Ticket
+	var units []string
+	var resolveErr error
 	for _, a := range addrs {
-		_, t, err := ticketref.FindTicket(dirs, cwd, a)
-		ae := (*tickets.AddressError)(nil)
-		// A promoted follow-up resolves to its unbuilt ticket, which has no Problem
-		// section, or is ambiguous when that ticket is done but unmerged.
-		if (errors.As(err, &ae) && ae.Code == tickets.CodeAmbiguousOriginal) || (err == nil && filepath.Base(filepath.Dir(filepath.Dir(t.FilePath()))) != tickets.FollowUpsEpic) {
-			if f, ok := promotedFollowUp(filepath.Dir(epicDir), a); ok {
-				t, err = f, nil
+		cover, keys, err := resolveGiven(dirs, cwd, filepath.Dir(epicDir), a, fresh, made)
+		if err != nil {
+			resolveErr = cmp.Or(resolveErr, fmt.Errorf("%s: --check-failures %s: %w", label, a, err))
+			units = append(units, "addr:"+a)
+			continue
+		}
+		found = append(found, cover...)
+		units = append(units, keys...)
+	}
+	if len(known) == 0 {
+		slices.Sort(units)
+		if got := len(slices.Compact(units)); got < need {
+			if resolveErr == nil || len(addrs) < need {
+				return tooFew(got)
 			}
 		}
-		if err != nil {
-			return fmt.Errorf("%s: --check-failures %s: %w", label, a, err)
-		}
-		found = append(found, t)
+	}
+	if resolveErr != nil {
+		return resolveErr
 	}
 	var uncovered []string
 	for _, n := range fresh {
@@ -401,19 +416,50 @@ func knownFlakeHint(epicDir string, failed []string) string {
 	return b.String() + "\nrerun `gx check` once, then pass the address via --check-failures (or --known-failures for a family red on the base)"
 }
 
-// promotedFollowUp is the closed follow-up first filed at addr, when an unbuilt
-// ticket was made from it.
-func promotedFollowUp(projectDir, addr string) (tickets.Ticket, bool) {
-	asked, err := tickets.ParseAddress(addr, tickets.AddressContext{Project: tickets.ProjectName(projectDir)})
-	if err != nil {
-		return tickets.Ticket{}, false
+// resolveGiven resolves one address passed to --check-failures into the tickets
+// whose title or Problem may name a failing test, and the distinct follow-ups
+// it stands for (the count of --check-failures). A promoted follow-up's
+// original address stands for that follow-up only. The address of the unbuilt
+// ticket made from follow-ups stands for each of them that names a fresh
+// failure, and at least once; the ticket itself covers too.
+func resolveGiven(dirs config.Dirs, cwd, projectDir, addr string, fresh []string, made []candidates.Made) ([]tickets.Ticket, []string, error) {
+	ta, t, err := ticketref.FindTicket(dirs, cwd, addr)
+	ae := (*tickets.AddressError)(nil)
+	ambiguous := errors.As(err, &ae) && ae.Code == tickets.CodeAmbiguousOriginal
+	if err != nil && !ambiguous {
+		return nil, nil, err
 	}
-	for _, m := range candidates.MadeIn(projectDir) {
-		if m.Origin == asked {
-			return m.FollowUp, true
+	if err == nil && filepath.Base(filepath.Dir(filepath.Dir(t.FilePath()))) == tickets.FollowUpsEpic {
+		return []tickets.Ticket{t}, []string{ta.String()}, nil
+	}
+	// A promoted follow-up's original address resolves to its unbuilt ticket,
+	// which has no Problem section, or is ambiguous when that ticket is done but
+	// unmerged.
+	if asked, perr := tickets.ParseAddress(addr, tickets.AddressContext{Project: tickets.ProjectName(projectDir)}); perr == nil {
+		for _, m := range made {
+			if m.Origin == asked {
+				return []tickets.Ticket{m.FollowUp}, []string{m.Origin.String()}, nil
+			}
 		}
 	}
-	return tickets.Ticket{}, false
+	if ambiguous {
+		return nil, nil, err
+	}
+	cover := []tickets.Ticket{t}
+	var keys []string
+	for _, m := range made {
+		if m.Address.String() != ta.String() {
+			continue
+		}
+		cover = append(cover, m.FollowUp)
+		if slices.ContainsFunc(fresh, func(n string) bool { _, ok := namesFailure(m.FollowUp, n); return ok }) {
+			keys = append(keys, m.Origin.String())
+		}
+	}
+	if len(keys) == 0 {
+		keys = []string{ta.String()}
+	}
+	return cover, keys, nil
 }
 
 // splitAddrs reads a comma-separated address flag, trimmed and de-duplicated.

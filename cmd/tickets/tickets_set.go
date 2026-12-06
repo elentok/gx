@@ -72,7 +72,9 @@ Agent-only settable fields:
     failures, file a follow-up per failing test and pass --check-failures <addr,addr>,
     or pass --known-failures <addr> when one follow-up already tracks the whole failing set.
     Each failing test (or its parent test, for a subtest) must appear in the title or
-    Problem section of one of the given follow-ups, or the finish is refused.
+    Problem section of one of the given follow-ups, or the finish is refused. The address
+    of the ticket a follow-up was promoted into is accepted too: it stands for each of its
+    promoted follow-ups.
 
 Read-only fields (gx-managed, not settable via ` + "`set`" + `):
   id — ticket identity, fixed at creation
