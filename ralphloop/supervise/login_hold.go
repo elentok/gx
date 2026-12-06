@@ -338,6 +338,31 @@ func heldAgentReported(p LaunchParams) (bool, error) {
 	return AgentReported(path)
 }
 
+// errHeldReported ends waitLoginRetry when the held agent reported.
+var errHeldReported = errors.New("the held agent reported during the Claude login hold")
+
+// heldReportedDuringWait is heldAgentReported where a read error is no failure:
+// the next poll looks again.
+func heldReportedDuringWait(p LaunchParams) bool {
+	reported, err := heldAgentReported(p)
+	return err == nil && reported
+}
+
+// endHoldOnReport ends a hold whose agent reported during the wait, with no
+// "continue". held is true while the agent's session lives: the report is sent
+// mid-turn, so the caller's wait loop must see the turn settle first.
+func endHoldOnReport(d deps.Deps, p *LaunchParams, sessionID string) (held bool, err error) {
+	endLoginHold(p)
+	p.EventSink().IterationResumed(p.Ticket, p.Label, runlog.PauseClaudeLogin)
+	err = p.LogLifecycleEvent(string(events.Resumed), sessionID)
+	if p.Gone {
+		return false, err
+	}
+	_, statusErr := d.Runner.Status(p.SessionOrDefault())
+	alive := statusErr == nil || errors.Is(statusErr, holder.ErrHolderUnreachable)
+	return alive, err
+}
+
 // runLoginHold is the hold itself, from turn's error or, when saved is set,
 // from where a restart left it, up to the "continue". It leaves the hold open.
 func runLoginHold(d deps.Deps, p *LaunchParams, sessionID *string, turn loginTurn, saved *claudeauth.LoginHold) (held bool, err error) {
@@ -388,6 +413,9 @@ func runLoginHold(d deps.Deps, p *LaunchParams, sessionID *string, turn loginTur
 			report(&hold)
 		}
 		if err := waitLoginRetry(d, *p, turn, &retries, hold.Due, save); err != nil {
+			if errors.Is(err, errHeldReported) {
+				return endHoldOnReport(d, p, *sessionID)
+			}
 			return true, err
 		}
 		// Before the prompt, so the run counts again as the agent starts.
@@ -440,6 +468,9 @@ func waitLoginRetry(d deps.Deps, p LaunchParams, turn loginTurn, r *loginRetries
 		if p.stopped() {
 			return ErrRunStopped
 		}
+		if heldReportedDuringWait(p) {
+			return errHeldReported
+		}
 		if s.Blocks > r.blocks {
 			r.tries, r.blocks = 0, s.Blocks
 			drop()
@@ -471,6 +502,11 @@ func waitLoginRetry(d deps.Deps, p LaunchParams, turn loginTurn, r *loginRetries
 		case <-time.After(holdPoll(d)):
 			// A runner knows nothing of an agent a restart lost.
 			_, err := d.Runner.Status(p.SessionOrDefault())
+			// Before the session error: a report wins over a session that ended
+			// between two polls.
+			if err != nil && heldReportedDuringWait(p) {
+				return errHeldReported
+			}
 			if err != nil && !errors.Is(err, holder.ErrHolderUnreachable) && (p.Resume == nil || (!p.Gone && !errors.Is(err, agentrunner.ErrSessionDied))) {
 				return fmt.Errorf("%s ended during a Claude login hold: %w", p.Label, err)
 			}

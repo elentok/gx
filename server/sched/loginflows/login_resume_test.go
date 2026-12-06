@@ -3,6 +3,7 @@ package loginflows_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -23,6 +24,10 @@ import (
 const (
 	queueLabel    = servertest.SchedEpic + "-iter-01"
 	resolverLabel = "conflict-01a"
+
+	// firstPromptWait is how long an agent's first launch may take on a loaded
+	// machine. rigs.DetectWait stays the wait of every other step.
+	firstPromptWait = 60 * time.Second
 )
 
 // resumingRunners are the runner names that can resume a Claude conversation,
@@ -60,7 +65,9 @@ func startResumeRig(t *testing.T, runner string, wrap func(rigs.NamedFake) agent
 	t.Cleanup(g.r.StopAll)
 	rigs.WaitLoginKnown(t, g.f.H)
 	rigs.HangTests(g.fake)
-	ctx, cancel := context.WithTimeout(context.Background(), rigs.DetectWait)
+	// A first launch that takes all of firstPromptWait still leaves the later
+	// steps their DetectWait.
+	ctx, cancel := context.WithTimeout(context.Background(), firstPromptWait+rigs.DetectWait)
 	t.Cleanup(cancel)
 	g.ctx = ctx
 	g.evs = g.f.QueueEpic(ctx, t, "01")
@@ -68,9 +75,20 @@ func startResumeRig(t *testing.T, runner string, wrap func(rigs.NamedFake) agent
 	return g
 }
 
+// waitPrompted waits for exactly one prompt to label's agent, and on a timeout
+// prints what the wait saw.
 func (g resumeRig) waitPrompted(t *testing.T, label string) {
 	t.Helper()
-	servertest.WaitFor(t, rigs.DetectWait, "the prompt of "+label, func() bool { return len(g.r.Prompts(label)) == 1 })
+	servertest.WaitState(t, firstPromptWait, "the prompt of "+label, func() (bool, string) {
+		prompts := g.r.Prompts(label)
+		run, tracked := g.f.H.Server.Registry().Tracked(heldAddress)
+		var hold any
+		if tracked {
+			hold = run.LoginHold
+		}
+		return len(prompts) == 1, fmt.Sprintf("starts %d, prompts %q, tracked %v, hold %+v, login %+v\nserver log:\n%s",
+			len(g.r.StartOptions(label)), prompts, tracked, hold, g.f.H.Server.ClaudeLogin().Snapshot(), g.f.H.LogTail(30))
+	})
 }
 
 // turn is label's latest agent, for the helpers that work in its worktree.

@@ -169,6 +169,7 @@ Terms follow the glossary. A **Claude login** is the subscription sign-in every 
 
 - Every Claude agent the queue starts can be held, including one-offs, merge-conflict agents and recovery agents, on both runners.
 - The hold comes before the finish checks, as the rate-limit hold does. The ticket is not paused, finished or merged. A finish report sent before the error still counts.
+- A report sent during the hold (finished, a question or a block report, for example after a person types `continue` to the agent) ends the hold at once, with no `continue` from gx. It wins over a release, an elapsed retry delay and spent tries. If the agent still lives, gx waits for its turn to settle before the finish checks run.
 - A locked keychain does not stop a running agent. An agent is held only when it shows a login error.
 - A held agent gets no stall nudge and none of the stalled, zero-commit or pane pauses. The hold has no time limit.
 - When a blocking state ends, or a test request succeeds in the unclear state, gx sends `continue` at once. A held agent whose process died is resumed with `claude --resume`. The headless runner gains resume, which it ignores today. A failed resume starts a fresh agent on the same branch.

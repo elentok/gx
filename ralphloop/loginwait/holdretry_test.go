@@ -19,13 +19,14 @@ type retryRig struct {
 	*heldRig
 	snap  claudeauth.Snapshot
 	lines int
+	p     *supervise.LaunchParams
 }
 
 func newRetryRig(t *testing.T, snap claudeauth.Snapshot) *retryRig {
 	t.Helper()
 	r := &retryRig{heldRig: newHeldRig(t, ""), snap: snap}
 	r.login.set(snap)
-	p := supervise.LaunchParams{
+	p := &supervise.LaunchParams{
 		Label: "iter-01", Agent: agent.AgentClaude, Session: agentrunner.Session{Label: "iter-01", ID: "pane-1"},
 		// The report that only saves a started delay's due time is not a step
 		// these tests follow.
@@ -35,15 +36,16 @@ func newRetryRig(t *testing.T, snap claudeauth.Snapshot) *retryRig {
 			}
 		},
 	}
+	r.p = p
 	// As a caller's wait loop does: look again after each turn that ends.
 	r.run = func() error {
 		sessionID := "sess-1"
 		until := []agentrunner.State{agentrunner.StateDone, agentrunner.StateIdle}
 		var died error
 		for {
-			held, err := supervise.HoldClaudeLogin(r.d, &p, &sessionID, died)
+			held, err := supervise.HoldClaudeLogin(r.d, p, &sessionID, died)
 			if err != nil || !held {
-				supervise.CloseLoginHold(&p, cmp.Or(err, died))
+				supervise.CloseLoginHold(p, cmp.Or(err, died))
 				return cmp.Or(err, died)
 			}
 			for died = agentrunner.ErrTimeout; errors.Is(died, agentrunner.ErrTimeout); {

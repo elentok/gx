@@ -168,6 +168,28 @@ func TestClaudeLoginHoldKeepsAQueueAgentUntilTheLoginWorks(t *testing.T) {
 	}
 }
 
+func TestClaudeLoginHoldEndsWhenTheHeldAgentReportsFinished(t *testing.T) {
+	t.Parallel()
+	fake := claudefake.New(t)
+	f, continued := heldTicket(t, fake, rigs.APIError401)
+	ctx, cancel := context.WithTimeout(context.Background(), rigs.DetectWait)
+	defer cancel()
+	evs := f.QueueEpic(ctx, t, "01")
+	rigs.WaitHolds(t, f, events.LoginHeld, 1)
+
+	rigs.ReportFinished(t, f, "01")
+
+	servertest.WaitForEvent(ctx, t, evs, wire.EventRootCompleted, "")
+	f.AssertMerged(t, "01")
+	if n := len(continued); n != 0 {
+		t.Fatalf("continue prompts = %d, want none", n)
+	}
+	want := []string{string(events.LoginHeld), string(events.Resumed)}
+	if got := loginEvents(t, f.H, servertest.SchedEpic); !slices.Equal(got, want) {
+		t.Fatalf("run log = %v, want %v", got, want)
+	}
+}
+
 func TestClaudeLoginHoldKeepsAOneOff(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
