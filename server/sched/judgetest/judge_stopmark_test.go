@@ -2,6 +2,7 @@ package judgetest_test
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -68,14 +69,7 @@ func codexWeeklyReading(t *testing.T, w *wire.LimitWindow) seed {
 func waitHeld(t *testing.T, h *servertest.Harness, cause string, next int64) {
 	t.Helper()
 	want := wire.VerdictJudgePacePrefix + cause + ", next start " + time.Unix(next, 0).UTC().Format(time.RFC3339)
-	var ex wire.Explanation
-	var err error
-	if !servertest.Poll(10*time.Second, func() bool {
-		ex, err = h.Client.Reads.Explain(context.Background(), judgeAddr)
-		return err == nil && ex.Verdict == want
-	}) {
-		t.Fatalf("explain = %+v, %v; want %q", ex, err, want)
-	}
+	servertest.WaitExplain(t, h, judgeAddr, fmt.Sprintf("%q", want), func(v string) bool { return v == want })
 }
 
 func TestJudgeStopMark_Holds(t *testing.T) {
@@ -212,15 +206,9 @@ func TestJudgeStopMark_LaterOfMarkAndHourlyLimitWins(t *testing.T) {
 			next.JudgeFiveHourStopMark = 50
 			h.Server.Settings().Store(&next)
 
-			var ex wire.Explanation
-			var err error
-			if !servertest.Poll(10*time.Second, func() bool {
-				ex, err = h.Client.Reads.Explain(context.Background(), "proj:epic-a/02")
-				return err == nil && strings.HasPrefix(ex.Verdict, wire.VerdictJudgePacePrefix) &&
-					strings.Contains(ex.Verdict, tt.wantCause)
-			}) {
-				t.Fatalf("explain = %+v, %v; want the %s", ex, err, tt.wantCause)
-			}
+			servertest.WaitExplain(t, h, "proj:epic-a/02", "the "+tt.wantCause, func(v string) bool {
+				return strings.HasPrefix(v, wire.VerdictJudgePacePrefix) && strings.Contains(v, tt.wantCause)
+			})
 		})
 	}
 }

@@ -1,10 +1,8 @@
 package judgetest_test
 
 import (
-	"context"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/server"
@@ -21,14 +19,9 @@ func twoStartsOneAtATime(_ *runnerfake.Runner, c *server.Config) {
 // waitSecondJudgePaced waits until the pace holds the second judge.
 func waitSecondJudgePaced(t *testing.T, h *servertest.Harness) {
 	t.Helper()
-	var ex wire.Explanation
-	var err error
-	if !servertest.Poll(10*time.Second, func() bool {
-		ex, err = h.Client.Reads.Explain(context.Background(), "proj:epic-a/02")
-		return err == nil && strings.HasPrefix(ex.Verdict, wire.VerdictJudgePacePrefix)
-	}) {
-		t.Fatalf("explain = %+v, %v; want the pace to hold the second judge", ex, err)
-	}
+	servertest.WaitExplain(t, h, "proj:epic-a/02", "the pace to hold the second judge", func(v string) bool {
+		return strings.HasPrefix(v, wire.VerdictJudgePacePrefix)
+	})
 }
 
 func TestJudgePace_SecondAttemptUsesAStart(t *testing.T) {

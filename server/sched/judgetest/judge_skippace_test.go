@@ -1,7 +1,6 @@
 package judgetest_test
 
 import (
-	"context"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -33,18 +32,6 @@ func pacedByMark(t *testing.T) seed {
 	return claudeSample(t, sample(0, usageWindow(75, inFuture(time.Hour)), nil))
 }
 
-func waitExplain(t *testing.T, h *servertest.Harness, address, what string, ok func(verdict string) bool) {
-	t.Helper()
-	var ex wire.Explanation
-	var err error
-	if !servertest.Poll(10*time.Second, func() bool {
-		ex, err = h.Client.Reads.Explain(context.Background(), address)
-		return err == nil && ok(ex.Verdict)
-	}) {
-		t.Fatalf("explain %s = %+v, %v; want %s", address, ex, err, what)
-	}
-}
-
 func waitStarted(t *testing.T, fake *runnerfake.Runner, label string) {
 	t.Helper()
 	servertest.WaitFor(t, 10*time.Second, "the start of "+label, func() bool { return len(fake.StartOptions(label)) == 1 })
@@ -59,7 +46,7 @@ func TestJudgeSkipPace_StartCountsTowardTheHourlyLimit(t *testing.T) {
 	waitStarted(t, fake, judgeLabel)
 	waitStarted(t, fake, secondJudgeLabel)
 	waitStarted(t, fake, "epic-a-iter-04")
-	waitExplain(t, h, "proj:epic-a/03", "the hourly limit", func(v string) bool {
+	servertest.WaitExplain(t, h, "proj:epic-a/03", "the hourly limit", func(v string) bool {
 		return strings.HasPrefix(v, wire.VerdictJudgePacePrefix) && strings.Contains(v, "hourly limit")
 	})
 }
@@ -72,7 +59,7 @@ func TestJudgeSkipPace_SecondAttemptSkipsAndMaxJudgesStillHolds(t *testing.T) {
 	h, fake, store := queueJudges(t, []string{"01", "02"}, "claude", "2.1.328", watchedJudge, oneSlot,
 		pacedByMark(t), skipping(t, "01", "02"))
 	awaitJudgeRun(t, h, fake, 1)
-	waitExplain(t, h, "proj:epic-a/02", "the concurrency cap", func(v string) bool { return v == wire.VerdictConcurrencyCap })
+	servertest.WaitExplain(t, h, "proj:epic-a/02", "the concurrency cap", func(v string) bool { return v == wire.VerdictConcurrencyCap })
 
 	failOnce(t, h, fake, store, 2)
 	fake.SetState(judgeLabel, agentrunner.StateIdle, "")
@@ -86,7 +73,7 @@ func TestJudgeSkipPace_UsageStopStillHolds(t *testing.T) {
 	h, _, _ := queueJudge(t, "claude", "2.1.328",
 		claudeSample(t, sample(0, usageWindow(99, inFuture(time.Hour)), nil)), skipping(t, "01"))
 
-	waitExplain(t, h, judgeAddr, "the usage stop", func(v string) bool {
+	servertest.WaitExplain(t, h, judgeAddr, "the usage stop", func(v string) bool {
 		return strings.HasPrefix(v, wire.VerdictUsagePrefixClaude)
 	})
 }
@@ -99,13 +86,13 @@ func TestJudgeSkipPace_RateLimitStillHolds(t *testing.T) {
 	awaitJudgeRun(t, h, fake, 1)
 	fake.SetLimitedUnknownReset(judgeLabel)
 	fake.SetState(judgeLabel, agentrunner.StateDone, "")
-	waitExplain(t, h, judgeAddr, "the rate-limit hold", func(v string) bool { return v == wire.VerdictRateLimited })
+	servertest.WaitExplain(t, h, judgeAddr, "the rate-limit hold", func(v string) bool { return v == wire.VerdictRateLimited })
 
 	next := *h.Server.Settings().Load()
 	next.MaxJudges = 2
 	h.Server.Settings().Store(&next)
 
-	waitExplain(t, h, "proj:epic-a/02", "the rate-limit hold", func(v string) bool { return v == wire.VerdictRateLimited })
+	servertest.WaitExplain(t, h, "proj:epic-a/02", "the rate-limit hold", func(v string) bool { return v == wire.VerdictRateLimited })
 	if n := len(fake.StartOptions(secondJudgeLabel)); n != 0 {
 		t.Errorf("%d starts of the second judge under the rate limit, want none", n)
 	}

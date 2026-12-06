@@ -2,15 +2,27 @@ package sched_test
 
 import (
 	"context"
+	"fmt"
+	"os"
 	"path/filepath"
+	"slices"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/elentok/gx/agentrunner"
+	"github.com/elentok/gx/events"
+	"github.com/elentok/gx/ralphloop/agent"
+	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/server"
+	"github.com/elentok/gx/server/judgepace"
+	"github.com/elentok/gx/server/limits"
+	"github.com/elentok/gx/server/queue"
+	"github.com/elentok/gx/server/sched"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/followuplist"
+	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
 )
 
@@ -63,7 +75,7 @@ func TestJudgePaceList_PacedRowsCarryTheExplainTimeUnderARateLimitToo(t *testing
 	const label = "one-offs-iter-01"
 	fake.SetLimitedUnknownReset(label)
 	fake.SetState(label, agentrunner.StateDone, "")
-	waitExplainIs(t, h, ctx, judge2, wire.VerdictRateLimited)
+	servertest.WaitExplain(t, h, judge2, wire.VerdictRateLimited, func(v string) bool { return v == wire.VerdictRateLimited })
 	check()
 }
 
@@ -88,15 +100,78 @@ func TestJudgePaceList_ASkippingJudgeHasNoPaceFields(t *testing.T) {
 	}
 }
 
-func waitExplainIs(t *testing.T, h *servertest.Harness, ctx context.Context, addr, verdict string) {
-	t.Helper()
-	var ex wire.Explanation
-	var err error
-	if !servertest.Poll(10*time.Second, func() bool {
-		ex, err = h.Client.Reads.Explain(ctx, addr)
-		return err == nil && ex.Verdict == verdict
-	}) {
-		t.Fatalf("explain %s = %+v, %v; want %s", addr, ex, err, verdict)
+// One pacer reads each run log once: a judge's earlier run that appears after
+// the first read stays unseen by that pacer, and a new pacer sees it.
+func TestJudgePaceList_OnePassReadsEachRunLogOnce(t *testing.T) {
+	t.Parallel()
+	h, _, _ := judgeHarness(t, oneOffJudges("01", "02"), map[string]string{"proj": `,"vcs":"none"`}, func(*server.Config) {})
+	live := h.Server.Scheduler().Explain
+	// The fixture queues the epic with claude, and a queue item's agent beats an earlier run.
+	if _, err := live.Queue.RemoveRoot(queue.RootRef{Project: "proj", Epic: "one-offs"}); err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var asked []agent.AgentKind
+	usage := func(k agent.AgentKind) limits.NewestUsage {
+		mu.Lock()
+		defer mu.Unlock()
+		asked = append(asked, k)
+		return limits.NewestUsage{}
+	}
+	x := sched.NewExplainer(sched.ExplainerDeps{
+		Harness:  live.Harness,
+		Settings: live.Settings,
+		Pace:     judgepace.Open(t.TempDir(), live.Settings, usage, nil),
+	})
+	takeAsked := func() []agent.AgentKind {
+		mu.Lock()
+		defer mu.Unlock()
+		out := asked
+		asked = nil
+		return out
+	}
+	judge := func(id string) (tickets.Address, tickets.Ticket) {
+		return tickets.Address{Project: "proj", Epic: "one-offs", ID: id}, tickets.Ticket{Type: string(schema.TypeJudge)}
+	}
+
+	pacer := x.JudgePacer()
+	pacer(judge("01"))
+	if got := takeAsked(); !slices.Equal(got, []agent.AgentKind{agent.AgentClaude}) {
+		t.Fatalf("first judge asked about %v, want claude", got)
+	}
+
+	addr2, _ := judge("02")
+	cwd := t.TempDir()
+	dir, err := live.Projects.Dir("proj")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := runlog.AppendEvent(dir, "one-offs", runlog.Event{
+		Type: string(events.IterationStarted), Ticket: "02", Agent: agent.AgentCodex, AgentSession: "c2", Cwd: cwd,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	home, err := live.Projects.CodexHomeOf(addr2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rollout := filepath.Join(home, "sessions", "rollout-c2.jsonl")
+	if err := os.MkdirAll(filepath.Dir(rollout), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	meta := fmt.Sprintf(`{"type":"session_meta","payload":{"id":"c2","cwd":%q}}`+"\n", cwd)
+	if err := os.WriteFile(rollout, []byte(meta), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	pacer(judge("02"))
+	if got := takeAsked(); len(got) != 0 {
+		t.Errorf("same pacer asked about %v for the second judge, want nothing: it reuses its first read", got)
+	}
+
+	x.JudgePacer()(judge("02"))
+	if got := takeAsked(); !slices.Equal(got, []agent.AgentKind{agent.AgentCodex}) {
+		t.Errorf("new pacer asked about %v for the second judge, want codex", got)
 	}
 }
 

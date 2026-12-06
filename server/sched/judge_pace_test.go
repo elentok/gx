@@ -26,17 +26,11 @@ func paceConfig(clock *servertest.RestClock, limit int) func(*server.Config) {
 }
 
 // wantPaced waits until explain says the pace holds addr until next.
-func wantPaced(t *testing.T, h *servertest.Harness, ctx context.Context, addr string, next time.Time) {
+func wantPaced(t *testing.T, h *servertest.Harness, _ context.Context, addr string, next time.Time) {
 	t.Helper()
-	var ex wire.Explanation
-	var err error
-	if !servertest.Poll(10*time.Second, func() bool {
-		ex, err = h.Client.Reads.Explain(ctx, addr)
-		return err == nil && strings.HasPrefix(ex.Verdict, wire.VerdictJudgePacePrefix) &&
-			strings.Contains(ex.Verdict, next.Format(time.RFC3339))
-	}) {
-		t.Fatalf("explain = %+v, %v; want the pace until %s", ex, err, next.Format(time.RFC3339))
-	}
+	servertest.WaitExplain(t, h, addr, "the pace until "+next.Format(time.RFC3339), func(v string) bool {
+		return strings.HasPrefix(v, wire.VerdictJudgePacePrefix) && strings.Contains(v, next.Format(time.RFC3339))
+	})
 }
 
 func TestJudgePace_HoldsPastTheLimitUntilAStartLeavesTheHour(t *testing.T) {

@@ -203,12 +203,15 @@ func paceHold(t tickets.Ticket, ask func() judgepace.Answer) judgepace.Answer {
 }
 
 // JudgePacer asks for the pace's own hold, whatever else holds the judge. Each
-// harness is asked once, so one read's judges of a harness cannot differ.
+// harness is asked once, so one read's judges of a harness cannot differ. The
+// pacer owns one Labeler, so each run log is read once per pacer: a pacer is
+// one pass, used from one goroutine, never kept or shared between reads.
 func (x *Explainer) JudgePacer() judgepace.Asker {
 	asked := map[agentkind.AgentKind]judgepace.Answer{}
+	labeler := x.Harness.Labeler()
 	return func(addr tickets.Address, t tickets.Ticket) judgepace.Answer {
 		return paceHold(t, func() judgepace.Answer {
-			kind := x.Harness.ResolveTicket(addr, t).Harness
+			kind := labeler.ResolveTicket(addr, t).Harness
 			a, ok := asked[kind]
 			if !ok {
 				a = x.Pace.Ask(kind)

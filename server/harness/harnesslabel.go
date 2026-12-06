@@ -38,7 +38,7 @@ func (l *Labeler) LabelFor(addr tickets.Address, agentKind string, status string
 		model, effort := h.projects.RunAgentConfig(addr.Project, kind, run)
 		return wire.HarnessLabel{Harness: run.Agent, Tier: string(agent.TierWorker), Model: model, Effort: effort}
 	case tickets.StatusOpen.Word(), tickets.StatusBlocked.Word():
-		r := l.resolveTicket(addr, tickets.Ticket{Agent: agentKind})
+		r := l.ResolveTicket(addr, tickets.Ticket{Agent: agentKind})
 		switch r.Source {
 		case HarnessFromFrontmatter, HarnessFromQueueItem:
 			return wire.HarnessLabel{Harness: string(r.Harness), HarnessNote: harnessNotePinned}

@@ -94,7 +94,7 @@ func (h TicketHarness) DiffersFromEarlierRun() bool {
 // frontmatter agent, the queue item of its root, its earlier run and the
 // Default harness. Every site that picks a harness for a ticket calls it.
 func (h *Harness) ResolveTicket(addr tickets.Address, t tickets.Ticket) TicketHarness {
-	return h.Labeler().resolveTicket(addr, t)
+	return h.Labeler().ResolveTicket(addr, t)
 }
 
 // Labeler resolves many tickets in one pass, reading each project's dir and
@@ -118,7 +118,8 @@ func (h *Harness) Labeler() *Labeler {
 	return &Labeler{h: h, dirs: map[string]projectDir{}, defaults: map[string]agent.AgentKind{}, events: map[string][]runlog.Event{}}
 }
 
-func (l *Labeler) resolveTicket(addr tickets.Address, t tickets.Ticket) TicketHarness {
+// ResolveTicket is Harness.ResolveTicket through this pass's memo of run logs.
+func (l *Labeler) ResolveTicket(addr tickets.Address, t tickets.Ticket) TicketHarness {
 	earlier := l.earlierRunHarness(addr)
 	return TicketHarness{
 		ResolvedHarness: Resolve(Inputs{
