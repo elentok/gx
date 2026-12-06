@@ -15,6 +15,7 @@ import (
 	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/settings"
 	"github.com/elentok/gx/server/wire"
+	spendwire "github.com/elentok/gx/server/wire/spendlimit"
 	"github.com/elentok/gx/tokenledger"
 )
 
@@ -107,7 +108,7 @@ func New(d Deps) *Limits {
 	if d.Config.ReadAfter == nil {
 		d.Config.ReadAfter = time.After
 	}
-	return &Limits{
+	l := &Limits{
 		env: d.Env, lookPath: d.LookPath, refresher: openRefresher(d.Config.StateDir),
 		cfg: d.Config, settings: d.Settings, projects: d.Projects, events: d.Events, guards: d.Guards, log: d.Log,
 		spendDays: d.SpendDays, spendNow: d.SpendNow,
@@ -120,6 +121,10 @@ func New(d Deps) *Limits {
 		throttle: broker.NewThrottle(broker.LimitsInterval(d.Config.LimitsEventInterval),
 			func() { d.Events.Publish(wire.EventLimitsChanged, "") }),
 	}
+	if d.Registry != nil {
+		runs.SetSpendLimitSource(d.Registry, func() *spendwire.SpendLimit { return l.spend.Block(l.cfg.ReadNow(), 0) })
+	}
+	return l
 }
 
 // Stop ends a running reading and the limits-changed throttle.

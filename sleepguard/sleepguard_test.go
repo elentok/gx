@@ -87,6 +87,7 @@ var allowed = map[string]int{
 	"server/sched/launchtest/headless_block_reclaim_test.go":           2,
 	"server/health/healthprocs_test.go":                                4,
 	"server/merge/latefinish_test.go":                                  1,
+	"server/limits/spendlimit/release_test.go":                         1, // negative wait: no continue arrives within the release poll
 	"server/limits/usage_codex_test.go":                                1, // negative wait: a limits-changed event would pass the event coalescer within it
 	"server/epics/mapprogress_test.go":                                 1, // negative wait: a wrong stamp would land within a beat
 	"server/merge/mergeflows/merge_finish_test.go":                     1,

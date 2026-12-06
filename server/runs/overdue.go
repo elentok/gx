@@ -7,9 +7,11 @@ import "time"
 // earlier one. A restart re-derives the hold with MarkRateLimit, which keeps
 // the saved time.
 func (r *Registry) MarkRateLimitWait(address string, resetAt time.Time) {
+	spend := holdNumbers(r, true)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if t, ok := r.runs[address]; ok {
+		t.captureHold(true, spend)
 		t.RateLimited, t.RateLimitReset = true, resetAt
 		t.RateLimitResumedAt = time.Time{}
 		r.runs[address] = t

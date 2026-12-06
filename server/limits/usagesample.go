@@ -268,6 +268,7 @@ func (l *Limits) usageOverride(now time.Time, agentKind agent.AgentKind) (wire.U
 	if spendLifted {
 		l.throttle.Trigger()
 		l.refresher.wake()
+		l.releaseAllClaude()
 	}
 	l.guards.Kick()
 	return wire.UsageOverrideResult{Windows: names, Until: until, Spend: spendLifted, SpendUntil: spendUntil}, nil

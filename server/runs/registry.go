@@ -18,6 +18,7 @@ import (
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/ralphloop/worktree"
+	"github.com/elentok/gx/server/wire/spendlimit"
 	"github.com/elentok/gx/tickets"
 )
 
@@ -117,6 +118,8 @@ type TrackedRun struct {
 	// rateLimitRelease is a server request to end the hold, taken once by the
 	// run loop. Clearing the mark drops it.
 	rateLimitRelease bool
+	// holdSpend is the Spend limit stored when the hold began, nil when none was.
+	holdSpend *spendlimit.SpendLimit
 	// LoginHold is set while the run is in a Login hold.
 	LoginHold *claudeauth.LoginHold `json:"login_hold,omitempty"`
 	// HolderUnreachable marks a run whose holder is alive but did not answer
@@ -201,6 +204,8 @@ type Registry struct {
 	// stops are the runs gx is stopping on purpose, each with why and whether
 	// one path has already paused it. In memory only.
 	stops stopMarks
+	// spendNow returns the stored Spend limit or nil; see SetSpendLimitSource.
+	spendNow func() *spendlimit.SpendLimit
 }
 
 // Open returns the registry and the handles the previous server left behind.
@@ -558,7 +563,7 @@ func (r *Registry) MarkAgentStart(address string, at time.Time) {
 	defer r.mu.Unlock()
 	if t, ok := r.runs[address]; ok {
 		t.LaunchedAt = at
-		t.RateLimited, t.RateLimitReset, t.rateLimitRelease = false, time.Time{}, false
+		t.RateLimited, t.RateLimitReset, t.rateLimitRelease, t.holdSpend = false, time.Time{}, false, nil
 		r.runs[address] = t
 		r.save()
 	}
@@ -566,9 +571,11 @@ func (r *Registry) MarkAgentStart(address string, at time.Time) {
 
 // MarkRateLimit sets or clears the rate-limit hold of the run at address.
 func (r *Registry) MarkRateLimit(address string, limited bool, resetAt time.Time) {
+	spend := holdNumbers(r, limited)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if t, ok := r.runs[address]; ok {
+		t.captureHold(limited, spend)
 		t.RateLimited, t.RateLimitReset = limited, resetAt
 		if !limited {
 			t.rateLimitRelease = false

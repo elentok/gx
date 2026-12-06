@@ -2,8 +2,11 @@ package runs
 
 import (
 	"log/slog"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/elentok/gx/server/wire/spendlimit"
 )
 
 func TestRunRegistry_RateLimitMarkSetsAndClears(t *testing.T) {
@@ -57,5 +60,47 @@ func TestRunRegistry_RateLimitReleaseIsTakenOnceOnAHeldRun(t *testing.T) {
 	r.MarkRateLimit("p:e/01", true, time.Time{})
 	if take() {
 		t.Error("a request that was not taken ended a later hold")
+	}
+}
+
+func TestRunRegistry_HoldKeepsTheSpendLimitOfItsFirstMark(t *testing.T) {
+	t.Parallel()
+	marks := map[string]func(r *Registry){
+		"MarkRateLimit":     func(r *Registry) { r.MarkRateLimit("p:e/01", true, time.Time{}) },
+		"MarkRateLimitWait": func(r *Registry) { r.MarkRateLimitWait("p:e/01", time.Time{}) },
+	}
+	for name, mark := range marks {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r, _, err := Open(t.TempDir(), slog.Default())
+			if err != nil {
+				t.Fatal(err)
+			}
+			r.runs["p:e/01"] = TrackedRun{Run: Run{Address: "p:e/01"}}
+			var stored atomic.Int64
+			stored.Store(100)
+			SetSpendLimitSource(r, func() *spendlimit.SpendLimit { return &spendlimit.SpendLimit{Limit: float64(stored.Load())} })
+			holdLimit := func() float64 {
+				if s := r.runs["p:e/01"].HoldSpend(); s != nil {
+					return s.Limit
+				}
+				return -1
+			}
+
+			mark(r)
+			stored.Store(200)
+			mark(r)
+			if got := holdLimit(); got != 100 {
+				t.Errorf("limit after a second mark = %v, want the first hold's 100", got)
+			}
+			r.MarkRateLimit("p:e/01", false, time.Time{})
+			if got := holdLimit(); got != -1 {
+				t.Errorf("limit after clearing = %v, want none", got)
+			}
+			mark(r)
+			if got := holdLimit(); got != 200 {
+				t.Errorf("limit of a new hold = %v, want 200", got)
+			}
+		})
 	}
 }

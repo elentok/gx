@@ -160,6 +160,7 @@ func (l *Limits) settle(provider string, got readingResult, store func(readingRe
 		err = store(got)
 		if provider == "claude" && err == nil {
 			out.SpendLimit = l.spend.Block(l.cfg.ReadNow(), l.settings.Load().SpendWarnBelow)
+			l.releaseOnRoom()
 		}
 	case wire.UsageRefreshStateSkipped:
 		if err := store(readingResult{}); err != nil {
