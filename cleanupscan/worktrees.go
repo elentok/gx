@@ -123,13 +123,14 @@ func epicIndex(epics []tickets.Epic) map[string]tickets.Epic {
 		m[e.Name] = e
 	}
 	for _, e := range epics {
-		if e.BranchName == "" {
+		branch := e.SliceBranch()
+		if branch == e.Name {
 			continue
 		}
-		if owner, ok := m[e.BranchName]; ok && owner.Name != e.Name && owner.ArchivedAt.IsZero() {
+		if owner, ok := m[branch]; ok && owner.Name != e.Name && owner.ArchivedAt.IsZero() {
 			continue
 		}
-		m[e.BranchName] = e
+		m[branch] = e
 	}
 	return m
 }

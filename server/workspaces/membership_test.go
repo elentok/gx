@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -232,6 +233,26 @@ type fakeDir struct {
 	drafts   map[string]bool
 	oneOffs  map[string]bool
 	sessions []wire.SessionInfo
+	// slices maps a Design key to its Slice epic keys; a Design without an entry has its -impl epic.
+	slices map[string][]string
+}
+
+func (d fakeDir) DesignSlices(design string) []string {
+	if list, ok := d.slices[design]; ok {
+		return list
+	}
+	return []string{design + "-impl"}
+}
+
+func (d fakeDir) SliceDesign(key string) (string, bool) {
+	for design, list := range d.slices {
+		if slices.Contains(list, key) {
+			return design, true
+		}
+	}
+	design, ok := strings.CutSuffix(key, "-impl")
+	_, listed := d.slices[design]
+	return design, ok && d.designs[design] && !listed
 }
 
 func (d fakeDir) DesignExists(key string) bool { return d.designs[key] }
@@ -264,6 +285,50 @@ func TestStorePlace_QueueAndOneOffAgents(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("placements = %+v, want %+v", got, want)
+	}
+}
+
+func TestStorePlace_SecondSliceAgentSitsUnderTheDesignRow(t *testing.T) {
+	s, err := workspaces.Open(t.TempDir(), broker.New(0), func() workspaces.Directory {
+		return fakeDir{
+			designs: map[string]bool{"proj:two": true},
+			slices:  map[string][]string{"proj:two": {"proj:two-impl", "proj:two-part-2"}},
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := s.Place([]wire.SessionInfo{
+		{ID: "a", Queue: true, Ticket: "proj:two-impl/02"},
+		{ID: "b", Queue: true, Ticket: "proj:two-part-2/01"},
+	})
+	want := []wire.SessionPlacement{
+		{Session: "a", Kind: wire.PlacementEpic, Epic: "proj:two"},
+		{Session: "b", Kind: wire.PlacementEpic, Epic: "proj:two"},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("placements = %+v, want %+v", got, want)
+	}
+}
+
+func TestStoreJoin_SecondSliceKeyReadsTheDesignKey(t *testing.T) {
+	s, err := workspaces.Open(t.TempDir(), broker.New(0), func() workspaces.Directory {
+		return fakeDir{
+			designs: map[string]bool{"proj:two": true},
+			slices:  map[string][]string{"proj:two": {"proj:two-impl", "proj:two-part-2"}},
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Create("Bugs"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetMember("proj:two", "Bugs"); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Workspace("proj:two-part-2"); got != "Bugs" {
+		t.Errorf("Workspace(proj:two-part-2) = %q, want Bugs", got)
 	}
 }
 

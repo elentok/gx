@@ -21,11 +21,59 @@ func holdFixture(t *testing.T) rigs.DesignsFixture {
 	store := t.TempDir()
 	servertest.WriteTicket(t, store, "proj", "map", "01", "first", "")
 	servertest.WriteTicket(t, store, "proj", "plain", "01", "first", "")
-	if err := os.WriteFile(filepath.Join(store, "proj", "map", "ticket.md"), []byte("---\nkind: map\n---\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(store, "proj", "map", "ticket.md"), []byte("---\nkind: map\nslices:\n  - epic: map-impl\n    branch: map-impl\n---\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	rigs.WriteEpicFiles(t, store, "map-impl", "---\nstatus: open\n---\n", map[string]string{"01-a.md": rigs.IssueMD("01", "open", "", "A")})
 	return rigs.StartDesignsIn(t, store)
+}
+
+// twoSliceFixture is the Design proj:two with Slices proj:two-impl and proj:two-part-2.
+func twoSliceFixture(t *testing.T) rigs.DesignsFixture {
+	t.Helper()
+	store := t.TempDir()
+	servertest.WriteTicket(t, store, "proj", "two", "01", "first", "")
+	meta := "---\nkind: map\nslices:\n  - epic: two-impl\n    branch: two-impl\n  - epic: two-part-2\n    branch: two-part-2\n---\n"
+	if err := os.WriteFile(filepath.Join(store, "proj", "two", "ticket.md"), []byte(meta), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, slice := range []string{"two-impl", "two-part-2"} {
+		rigs.WriteEpicFiles(t, store, slice, "---\nstatus: open\n---\n", map[string]string{"01-a.md": rigs.IssueMD("01", "open", "", "A")})
+	}
+	return rigs.StartDesignsIn(t, store)
+}
+
+func TestHold_EverySliceAddressHoldsAndUnholdsTheDesign(t *testing.T) {
+	for _, addr := range []string{"proj:two", "proj:two-impl", "proj:two-part-2"} {
+		t.Run(addr, func(t *testing.T) {
+			f := twoSliceFixture(t)
+			res := hold(t, f, true, false, addr)
+			if res.Results[0].Refused() || !slices.Equal(res.Held, []string{"proj:two"}) {
+				t.Fatalf("hold %s = %+v, want proj:two held", addr, res)
+			}
+			un, err := f.H.Client.Admin.UnholdEpics(f.Ctx, []string{addr})
+			if err != nil || un.Results[0].Refused() || len(un.Held) != 0 {
+				t.Fatalf("unhold %s = %+v, %v, want nothing held", addr, un, err)
+			}
+		})
+	}
+}
+
+func TestHold_QueuedSliceRefusesTheDesign(t *testing.T) {
+	for _, queued := range []string{"proj:two-impl", "proj:two-part-2"} {
+		t.Run(queued, func(t *testing.T) {
+			f := twoSliceFixture(t)
+			if res, err := f.H.Client.Queue.Add(f.Ctx, queued, ""); err != nil || res.Refused {
+				t.Fatalf("queue add %s = %+v, %v", queued, res, err)
+			}
+			for _, addr := range []string{"proj:two", "proj:two-impl", "proj:two-part-2"} {
+				res := hold(t, f, true, false, addr)
+				if r := res.Results[0]; !r.Refused() || r.Reason != wire.ReasonHoldQueued || r.Message != "Remove it from the queue first" || len(res.Held) != 0 {
+					t.Errorf("hold %s = %+v, want the queue refusal", addr, res)
+				}
+			}
+		})
+	}
 }
 
 func liveIDs(t *testing.T, f rigs.DesignsFixture) []string {

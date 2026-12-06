@@ -104,6 +104,18 @@ func TestReflogMatcher_LegacyValueAndRenamedEpic(t *testing.T) {
 	}
 }
 
+func TestReflogMatcher_SliceMatchesItsListedBranch(t *testing.T) {
+	dir := testutil.TempRepo(t)
+	branchWith(t, dir, "y", "y1\n\nRalph-Loop-Ticket: proj:agent-launch-and-recovery-2-impl/01")
+	rebaseOnMain(t, dir, "y")
+	old, tip := ffMerge(t, dir, "y")
+
+	got, ref := newMatcher(t, dir).Match(tickets.Epic{Name: "agent-launch-and-recovery-2-2-impl", ListedBranch: "agent-launch-and-recovery-2-impl"})
+	if ref != nil || got.Base != old || got.Tip != tip {
+		t.Fatalf("slice: %+v %v", got, ref)
+	}
+}
+
 func TestReflogMatcher_HandMergeCommit(t *testing.T) {
 	dir := testutil.TempRepo(t)
 	branchWith(t, dir, "feat", "f1\n\nRalph-Loop-Ticket: proj:feat/01")

@@ -64,6 +64,10 @@ func LoadEpicsWith(scratchDir string, load func(scratchDir, name string) Epic) (
 		}()
 	}
 	wg.Wait()
+	ix := SliceIndex(epics, nil)
+	for i, e := range epics {
+		epics[i].ListedBranch = ix.ListedBranch(e.Name)
+	}
 	return epics, nil
 }
 

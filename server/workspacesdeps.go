@@ -6,6 +6,7 @@ import (
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
+	sliceslist "github.com/elentok/gx/tickets/slices"
 )
 
 // workspacesDirectory answers the workspace store's lookups from the index and the sessions.
@@ -44,6 +45,52 @@ func (d workspacesDirectory) Epic(key string) (tickets.Epic, bool) {
 func (d workspacesDirectory) DesignExists(key string) bool {
 	e, ok := d.Epic(key)
 	return ok && e.IsMap
+}
+
+// sliceIndex is the Slice index over the live epics of key's project.
+func (d workspacesDirectory) sliceIndex(key string) (*sliceslist.Index, string, bool) {
+	project, name, ok := tickets.ParseEpicAddress(key)
+	if !ok {
+		return nil, "", false
+	}
+	_, epics, ok := d.s.idx.ProjectEpics(project)
+	if !ok {
+		return nil, "", false
+	}
+	return tickets.SliceIndex(epics, nil), name, true
+}
+
+// SliceDesign answers the `project:design` key of the Design whose Slice list holds key.
+func (d workspacesDirectory) SliceDesign(key string) (string, bool) {
+	ix, name, ok := d.sliceIndex(key)
+	if !ok {
+		return "", false
+	}
+	project, _, _ := tickets.ParseEpicAddress(key)
+	if c, ok := ix.DesignOf(name); ok && !c.Archived {
+		return project + ":" + c.Design, true
+	}
+	if design, ok := ix.Unlisted(name); ok {
+		return project + ":" + design, true
+	}
+	return "", false
+}
+
+// DesignSlices lists the `project:epic` keys of the Design's Slices in order.
+func (d workspacesDirectory) DesignSlices(design string) []string {
+	ix, name, ok := d.sliceIndex(design)
+	if !ok {
+		return nil
+	}
+	project, _, _ := tickets.ParseEpicAddress(design)
+	var out []string
+	for _, e := range ix.All(name) {
+		out = append(out, project+":"+e.Epic)
+	}
+	if len(out) == 0 {
+		out = append(out, project+":"+sliceslist.FirstEpic(name))
+	}
+	return out
 }
 
 // DraftExists reports whether a New Design draft with this id is stored.

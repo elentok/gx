@@ -92,11 +92,11 @@ func (s *Store) holdTargetOf(addr string) (holdTarget, *wire.TargetResult) {
 		return refuse(wire.ReasonHoldUnknown, err.Error())
 	}
 	design := addr
-	if d, ok := strings.CutSuffix(addr, tickets.ImplEpicSuffix); ok && dir.DesignExists(d) {
+	if d, ok := dir.SliceDesign(addr); ok {
 		design = d
 	}
 	if dir.DesignExists(design) {
-		return holdTarget{key: design, design: true, roots: []string{design, design + tickets.ImplEpicSuffix}}, nil
+		return holdTarget{key: design, design: true, roots: append([]string{design}, dir.DesignSlices(design)...)}, nil
 	}
 	return holdTarget{key: addr, roots: []string{addr}}, nil
 }

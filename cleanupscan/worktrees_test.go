@@ -1,6 +1,7 @@
 package cleanupscan
 
 import (
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -193,6 +194,63 @@ func TestScanEpic_RenamedEpicReadsItsBranchName(t *testing.T) {
 	}
 	if !scan.MergedToTrunk {
 		t.Errorf("MergedToTrunk = false, want true (branch foo is on trunk)")
+	}
+}
+
+func TestScanEpic_SliceReadsItsListedBranch(t *testing.T) {
+	t.Parallel()
+	dir := testutil.TempRepo(t)
+	branchWithCommits(t, dir, "agent-launch-and-recovery-2-impl", "foo.txt")
+	testutil.MustGitExported(t, dir, "merge", "--ff-only", "agent-launch-and-recovery-2-impl")
+	repo := git.Repo{Root: dir, Trunk: "main"}
+
+	epic := testEpic("agent-launch-and-recovery-2-2-impl", "01", "done")
+	epic.ListedBranch = "agent-launch-and-recovery-2-impl"
+	scan, err := scanEpic(repo, epic)
+	if err != nil {
+		t.Fatalf("scanEpic: %v", err)
+	}
+	if !scan.MergedToTrunk {
+		t.Error("MergedToTrunk = false, want true (the listed branch is on trunk)")
+	}
+}
+
+func TestLoadScannableEpics_StampsTheListedBranchOnEachSlice(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	for name, body := range map[string]string{
+		"des":        "kind: map\nslices:\n  - {epic: des-2-impl, branch: des-impl}\n",
+		"des-2-impl": "",
+		"plain":      "branch_name: old\n",
+	} {
+		if err := os.MkdirAll(filepath.Join(root, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, name, "ticket.md"), []byte("---\nstatus: open\n"+body+"---\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	epics, err := loadScannableEpics(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, e := range epics {
+		got[e.Name] = e.SliceBranch()
+	}
+	want := map[string]string{"des": "des", "des-2-impl": "des-impl", "plain": "old"}
+	if !maps.Equal(got, want) {
+		t.Errorf("SliceBranch by epic = %v, want %v", got, want)
+	}
+}
+
+func TestEpicIndex_SliceIsFoundByItsListedBranch(t *testing.T) {
+	t.Parallel()
+	slice := testEpic("agent-launch-and-recovery-2-2-impl", "01", "done")
+	slice.ListedBranch = "agent-launch-and-recovery-2-impl"
+	idx := epicIndex([]tickets.Epic{slice})
+	if got := idx["agent-launch-and-recovery-2-impl"].Name; got != slice.Name {
+		t.Errorf("idx[listed branch] = %q, want %q", got, slice.Name)
 	}
 }
 

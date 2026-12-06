@@ -16,7 +16,6 @@ import (
 
 	"github.com/elentok/gx/server/broker"
 	"github.com/elentok/gx/server/wire"
-	"github.com/elentok/gx/tickets"
 )
 
 // DefaultName is the Default workspace: always present, never deleted or renamed.
@@ -366,9 +365,9 @@ func (s *Store) index(name string) int {
 	return slices.IndexFunc(s.st.Order, func(n string) bool { return strings.EqualFold(n, name) })
 }
 
-// canon maps a Design's `-impl` key to the Design's key, so both read one workspace and hold.
+// canon maps a Slice's key to its Design's key, so both read one workspace and hold.
 func (s *Store) canon(key string) string {
-	if design, ok := strings.CutSuffix(key, tickets.ImplEpicSuffix); ok && s.dir().DesignExists(design) {
+	if design, ok := s.dir().SliceDesign(key); ok {
 		return design
 	}
 	return key

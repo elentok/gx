@@ -248,13 +248,13 @@ func scanEpic(repo git.Repo, epic tickets.Epic) (EpicScan, error) {
 	}
 	branchExists := false
 	for _, b := range branches {
-		if b.Name == epic.Branch() {
+		if b.Name == epic.SliceBranch() {
 			branchExists = true
 			break
 		}
 	}
 	if branchExists {
-		merged, err := pr.IsCommitMergedToTrunk(repo.Root, repo.Trunk, epic.Branch())
+		merged, err := pr.IsCommitMergedToTrunk(repo.Root, repo.Trunk, epic.SliceBranch())
 		if err != nil {
 			return EpicScan{}, err
 		}

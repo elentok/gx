@@ -16,6 +16,10 @@ import (
 type Directory interface {
 	// DesignExists reports whether a Design exists, given its `project:epic` key.
 	DesignExists(key string) bool
+	// SliceDesign answers the Design key whose Slice list holds the epic key.
+	SliceDesign(key string) (string, bool)
+	// DesignSlices lists the epic keys of a Design's Slices, in order.
+	DesignSlices(design string) []string
 	// DraftExists reports whether a New Design draft with this id exists.
 	DraftExists(id string) bool
 	// ChatDraftExists reports whether a chat draft with this id exists.
@@ -158,7 +162,7 @@ func (s *Store) place(si wire.SessionInfo) wire.SessionPlacement {
 	if e, ok := dir.Epic(epic); ok && oneoff.IsOneOffEpic(e) {
 		return other
 	}
-	if design, ok := strings.CutSuffix(epic, tickets.ImplEpicSuffix); ok && dir.DesignExists(design) {
+	if design, ok := dir.SliceDesign(epic); ok {
 		epic = design
 	}
 	return wire.SessionPlacement{Session: si.ID, Kind: wire.PlacementEpic, Epic: epic}

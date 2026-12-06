@@ -135,6 +135,16 @@ func (ix *Index) Slice(design, epic string) (Entry, bool) {
 	return ix.All(design)[i], true
 }
 
+// ListedBranch is the branch the Design that lists epic stores for it, or "".
+func (ix *Index) ListedBranch(epic string) string {
+	c, ok := ix.DesignOf(epic)
+	if !ok {
+		return ""
+	}
+	e, _ := ix.Slice(c.Design, epic)
+	return e.Branch
+}
+
 // DesignOf is the Design that lists epic. When several do, it answers one
 // deterministically: live before archived, then by name. Conflicts reports them.
 func (ix *Index) DesignOf(epic string) (Claim, bool) {

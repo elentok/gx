@@ -91,7 +91,7 @@ func epicParts(values []string) []string {
 // epic's name and its effective branch (the old name of a renamed epic) both
 // count as naming it.
 func (m *ReflogMatcher) Match(epic tickets.Epic) (ReflogRange, *ReflogRefusal) {
-	names := map[string]bool{epic.Name: true, epic.Branch(): true}
+	names := map[string]bool{epic.Name: true, epic.SliceBranch(): true}
 	refuse := func(r ReflogRefusalReason) (ReflogRange, *ReflogRefusal) {
 		return ReflogRange{}, &ReflogRefusal{Epic: epic.Name, Reason: r}
 	}

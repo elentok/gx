@@ -107,6 +107,7 @@ struct tickets.Epic
   DesignFaults *schema.DesignFaults 
   DesignBuildCost *float64 
   Slices []slices.Entry 
+  ListedBranch string 
   FrontmatterErrs []string 
   cache *tickets.epicCache 
 struct epicwrite.EpicFields

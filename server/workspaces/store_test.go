@@ -26,6 +26,13 @@ type fakeDesigns struct {
 func (f fakeDesigns) ChatDraftExists(id string) bool { return f.chats[id] }
 func (f fakeDesigns) DesignExists(key string) bool   { return f.designs[key] }
 func (f fakeDesigns) DraftExists(id string) bool     { return f.drafts[id] }
+func (f fakeDesigns) DesignSlices(design string) []string {
+	return []string{design + "-impl"}
+}
+func (f fakeDesigns) SliceDesign(key string) (string, bool) {
+	design, ok := strings.CutSuffix(key, "-impl")
+	return design, ok && f.designs[design]
+}
 
 func open(t *testing.T, dir string, b *broker.Broker) *Store {
 	t.Helper()

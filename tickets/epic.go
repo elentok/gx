@@ -1,6 +1,7 @@
 package tickets
 
 import (
+	"cmp"
 	"errors"
 	"os"
 	"path/filepath"
@@ -236,6 +237,8 @@ type Epic struct {
 	// Slices is a Design's ordered Slice list (the `slices:` key). Read it
 	// through package slices, which ignores it on a Design that is not a map.
 	Slices []sliceslist.Entry
+	// ListedBranch is the branch a Design's list stores for this epic; the loader stamps it.
+	ListedBranch string
 
 	// FrontmatterErrs holds ticket.md field values that failed to parse, each
 	// prefixed with its field name; ValidateProject reports them.
@@ -254,6 +257,9 @@ func (e Epic) Branch() string {
 	}
 	return e.Name
 }
+
+// SliceBranch is the listed branch of a Slice, else Branch.
+func (e Epic) SliceBranch() string { return cmp.Or(e.ListedBranch, e.Branch()) }
 
 // ImplBranch is the branch of a Design's implementation half.
 func ImplBranch(design Epic) string { return design.Branch() + ImplEpicSuffix }
