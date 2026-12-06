@@ -23,14 +23,17 @@ func SpendLimitScenario(shape string) (spec.Scenario, bool) {
 	if shape == spendlimitseed.RefusedShape {
 		return refusedSpendLimit(), true
 	}
-	return spec.Scenario{
+	sc := spec.Scenario{
 		Epics: []epic{{Project: project, Name: "ready-epic", Tickets: []ticket{
 			{ID: "01", Slug: "first", Opts: servertest.TicketOpts{}},
 			{ID: "02", Slug: "second", Opts: servertest.TicketOpts{BlockedBy: []string{"01"}}},
 		}}},
 		SpendLimit: true,
 		Steps:      [][]string{{"usage", "refresh"}},
-	}, true
+	}
+	// history can stop and start the server on the same state.
+	sc.Migrate, sc.ServerStops = shape == spendlimitseed.HistoryShape, shape == spendlimitseed.HistoryShape
+	return sc, true
 }
 
 // refusedSpendLimit has a refused Claude session and a ticket waiting on the

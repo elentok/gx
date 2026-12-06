@@ -20,7 +20,7 @@ import (
 
 // Shapes are the --shape values of the spend-limit scenario; the first is the
 // default.
-var Shapes = []string{"low", "hold", "past-reset", "no-period", "no-limit", RefusedShape}
+var Shapes = []string{"low", "hold", "past-reset", "no-period", "no-limit", RefusedShape, HistoryShape}
 
 // RefusedShape is the shape with a refused Claude session; see RefusedPostStart.
 const RefusedShape = "refused"
@@ -66,6 +66,9 @@ func BuildFakes(root string, build func(given, out, pkg string) (string, error))
 func Seed(stateDir, root, shape string, env []string) ([]string, *output.LimitsTimedOutput, error) {
 	now := time.Now()
 	if err := budget.SeedLedger(stateDir, map[string]float64{now.Format(time.DateOnly): GxSpendToday}); err != nil {
+		return nil, nil, err
+	}
+	if err := seedHistory(stateDir, shape, now); err != nil {
 		return nil, nil, err
 	}
 	out := &output.LimitsTimedOutput{

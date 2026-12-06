@@ -156,7 +156,7 @@ func TestCheckShape_SpendLimit(t *testing.T) {
 	if got, err := checkShape(sc, ""); err != nil || got != "low" {
 		t.Errorf("default = %q, %v, want low", got, err)
 	}
-	for _, shape := range []string{"low", "hold", "past-reset", "no-period", "no-limit"} {
+	for _, shape := range []string{"low", "hold", "past-reset", "no-period", "no-limit", "history"} {
 		if got, err := checkShape(sc, shape); err != nil || got != shape {
 			t.Errorf("%s = %q, %v", shape, got, err)
 		}

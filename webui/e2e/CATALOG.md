@@ -30,6 +30,9 @@ The `spend-limit` scenario is a gateway machine: a scripted `claude` answers `/u
 usage report, acts as the normal fake claude otherwise, and no `codex` is on PATH (do not pass `--hide-codex`).
 `--shape` takes `low` (default, $215.13 of $250.00, monthly, resets in 12 days), `hold` (100%),
 `past-reset`, `no-period` (no period, no reset), `no-limit` (the `Spend (UTC):` text, no stored limit) or
+`history`: as `low` plus a daily sample from D-15 to D-1 at 12:00 and today's (today $12.67, yesterday $21.00,
+so the chip reads "▼ $8.33 vs $21.00"; 7-day average $10.09; the forecast runs out before the reset; `no-period`
+has the same samples with no reset; it can stop and start the server through `migrate_dir/server`) or
 `refused`: the limit at 100% and `demo:limited-epic/01` refused and held as rate-limited, with
 `demo:waiting-epic/01` waiting on the spend verdict (its reset is 6 hours ahead, so only the server can release
 it). `refused` also prints `prompt_log` (a JSON line per prompt a session gets) and `refuse_file` (while it exists,
