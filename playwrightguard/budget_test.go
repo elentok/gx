@@ -235,7 +235,11 @@ import (
 //
 // Spend history (+1): the popup chip and the two Stats cards need the real stats and summary round trip and a
 // 390px layout, which the Vitest tests of the chip and cards cannot see.
-const maxFlows = 217
+//
+// Slices on the wire and the web (+1): flow 251 needs a real server round trip for the CLI wire, an Initiative page
+// and blocker picker in a real browser, and a ticket event that updates an open page. The Go wire tests and the
+// vitest tests of the Initiative page, map header and Design page each cover one part alone.
+const maxFlows = 218
 
 var flowStart = regexp.MustCompile(`(?m)^\s*test\(`)
 
