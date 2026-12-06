@@ -241,7 +241,15 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"code-review iteration summaries", "gx-code-review/SKILL.md", inlinedSummaryFormat},
 		{"research", "gx-research/SKILL.md", []string{
 			"`gx check`", "## Map research", "`research/<name>`", "push that branch", "Open no PR", "no remote, or when the push fails",
-			"never a temporary worktree path", "`git show <branch>:<path>`", "docs-only commit elsewhere skips it",
+			"never a temporary worktree path", "docs-only commit elsewhere skips it",
+			"`git show <branch>:<path> > <scratchpad file>`", "then opens that file with Read", "Do not print the file to the shell",
+			"This redirect is allowed", "second-level headings", "without the `##` marks",
+		}},
+		{"design research branch read", "gx-design/SKILL.md", []string{
+			"`git show <branch>:<path> > <scratchpad file>`", "opens that file with Read", "Never print the file to the shell",
+		}},
+		{"wayfinder research branch read", "gx-wayfinder/SKILL.md", []string{
+			"`git show <branch>:<path> > <scratchpad file>`", "open that file with Read", "never print it to the shell",
 		}},
 		{"research denied probe", "gx-research/SKILL.md", []string{
 			"## Denied probe", "**The subagent:**", "**The caller**", "such as searching the tool's binary",

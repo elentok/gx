@@ -248,8 +248,14 @@ the ticket title during `resolve-tickets`.
    `gx tickets show <project:epic/NN>` for a ticket and `gx tickets root` for `<root>`. Tell it to
    read every closed map ticket in full, because a decision lives only in its ticket. When a
    Resolution points to a linked research file, it reads that file too. For a file on a
-   `research/<name>` branch it uses `git show <branch>:<path>`, without a checkout. Tell it to
+   `research/<name>` branch it runs `git show <branch>:<path> > <scratchpad file>` in one call,
+   without a checkout, then opens that file with Read (to read one section, find the heading's
+   line in the saved file and Read from there). Never print the file to the shell. This redirect
+   only copies a committed file, so the edit-only rule allows it. Tell it to
    read large files one at a time with Read, not a shell command.
+   Also tell it about the map's `## Writer notes` section: when the map has one, it reads that
+   first and follows [gx-to-spec](../gx-to-spec/SKILL.md) for what it may skip. Closed map tickets
+   are still read in full.
    The spec is where the map's gaps first show, so tell the subagent to sort
    every fact the map never decided:
    - **Implementer's choice** (a name, a config key, an internal marker only): the spec says the
@@ -262,7 +268,8 @@ the ticket title during `resolve-tickets`.
 
    After it writes the spec, the subagent also saves the map's "Code areas" section and claim list,
    as gx-to-spec's "Save the code areas" and "Save the claim list" steps say. A redraft replaces
-   both. A subagent that returns design questions writes neither the spec nor those sections. It
+   both. A subagent that returns design questions writes neither the spec nor those sections; the one
+   thing it does write is the `Writer notes` section, as gx-to-spec says. It
    plans no ticket list and no sizes, and writes no ticket plan file and no `blocked_by`.
 
    You, not the spec subagent, hand the spec to the person: give its path as a `gx files url <path>` link, and never start an HTTP server.

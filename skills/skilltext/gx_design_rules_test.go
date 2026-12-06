@@ -801,7 +801,7 @@ func TestGxDesignSpecWriterReadsClosedTickets(t *testing.T) {
 		"`gx tickets show <project:epic> --brief`",
 		"`gx tickets show <project:epic/NN>`",
 		"Resolution points to a linked research file",
-		"`git show <branch>:<path>`")
+		"`git show <branch>:<path> > <scratchpad file>`")
 	for _, banned := range []string{"resolution gist", "closed-ticket gists"} {
 		if strings.Contains(step, banned) {
 			t.Errorf("gx-design step 4 still has %q", banned)
@@ -819,6 +819,18 @@ func TestCodeAreasSavedBySpecStep(t *testing.T) {
 		"### <area name>", "- Stories:", "- Files:", "- Test helpers:",
 		"replaces the section", "With no map, write no section",
 		"The spec file holds no file paths")
+}
+
+func TestSpecWriterNotes(t *testing.T) {
+	design := collapseSpace(readFile(t, "gx-design/SKILL.md"))
+	step := sectionAfter(t, design, "4. **No `docs/specs/<epic>.md`**", "5. **No `## Review findings`")
+	requirePhrases(t, "gx-design step 4", step,
+		"`## Writer notes`", "](../gx-to-spec/SKILL.md)", "writes neither", "the one thing it does write", "Closed map tickets are still read in full")
+	requirePhrases(t, "gx-to-spec", collapseSpace(readFile(t, "gx-to-spec/SKILL.md")),
+		"`gx tickets section <project:epic> \"Writer notes\" -`", "`git rev-parse --short HEAD`", "the read list",
+		"your own claims so far", "full path from the repo root", "Put no `## ` heading", "read it before step 1",
+		"`git log <commit>..HEAD -- <file>`", "Closed map tickets are still read in full", "earlier notes that still hold plus your own",
+		"With no map, write no notes", "`gx tickets section --clear <project:epic> \"Writer notes\"`", "only when the map has the section")
 }
 
 func TestGxDesignClaimRules(t *testing.T) {

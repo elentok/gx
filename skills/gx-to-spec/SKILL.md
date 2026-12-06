@@ -10,6 +10,21 @@ Specs live in the repo, not the issue tracker.
 
 Change files with a file edit (Edit) or file write (Write) only, never `sed -i`, `cat >`, `cat >>` or a heredoc. Write the file first, then use it (for section text, write a file and pipe it with `gx tickets section ... -`). Run one command per call, because a blocked call runs nothing.
 
+## Writer notes (only in a Design, which has a map)
+
+With no map, write no notes. A continued subagent follows the same rules.
+
+- **Read first.** When the map has a `## Writer notes` section, read it before step 1. Do not reread a research file, mock or code file the notes cover, unless the file changed since the recorded commit (`git log <commit>..HEAD -- <file>` for a file in the repo) or a new answer needs a fact the notes lack. Closed map tickets are still read in full, because a decision lives only in its ticket.
+- **Save when you return design questions.** Before you return, write the section with `gx tickets section <project:epic> "Writer notes" -`. You still write no spec, no "Code areas" section and no claim list. The notes hold:
+  - the commit the code was read at (`git rev-parse --short HEAD`);
+  - the code areas found so far (files, entry points, test helpers);
+  - the read list: each research file, stored mock and code file you read, with the facts learned from it;
+  - your own claims so far, each with its proof, so the claim list can be built from them.
+
+  Write files with their full path from the repo root. Put no `## ` heading in the text, because it would start another section: use `### ` headings or bullets.
+- **Another round of questions.** Replace the section with the earlier notes that still hold plus your own. A replace that holds only the new reading loses the earlier work.
+- **Spec written.** Save "Code areas" and the claim list (steps 4 and 5), then, only when the map has the section, blank the notes with `gx tickets section --clear <project:epic> "Writer notes"`. Flags go before the address.
+
 ## Process
 
 1. Explore the repo to understand the current state of the codebase, if you haven't already. Use the project's domain glossary vocabulary throughout the spec, and respect any ADRs in the area you're touching.
