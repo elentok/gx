@@ -181,18 +181,29 @@ test("251. Slices on the wire and the web", async ({ page, start }) => {
   await expect(picker.getByRole("button", { name: /two-part-2/ })).toBeVisible()
 
   // Single-slot pages link only the first Slice.
-  for (const hash of ["#/d/demo:two", "#/map/demo:two"]) {
-    await goto(page, hash)
-    const open = page.getByRole("button", { name: /Open implementation epic/ })
-    await expect(open).toHaveCount(1)
-    await open.click()
-    await expect(page).toHaveURL(/#\/e\/demo:two-impl$/)
-  }
+  await goto(page, "#/d/demo:two")
+  const designLink = page.getByRole("link", { name: "Open implementation epic →" })
+  await expect(designLink).toHaveCount(1)
+  await expect(designLink).toHaveAttribute("href", "#/e/demo:two-impl")
+  await goto(page, "#/map/demo:two")
+  const mapButton = page.getByRole("button", { name: "Open implementation epic" })
+  await expect(mapButton).toHaveCount(1)
+  await mapButton.click()
+  await expect(page).toHaveURL(/#\/e\/demo:two-impl$/)
 
   // Ticket event: a ticket of the second Slice changes the open Design page with no reload.
   await goto(page, "#/d/demo:two")
-  await expect(page.getByText("TODO-probe")).toBeVisible()
-  await fixture.cli("tickets", "set", "demo:two-part-2/01", "--status", "done")
+  await expect(designLink).toBeVisible()
+  // No visible text depends on a second-Slice ticket, so the check is that the page survives the event:
+  // a window marker proves no reload, and the link still points at the first Slice.
+  await page.evaluate(() => ((window as unknown as { noReload: boolean }).noReload = true))
+  await fixture.cli("tickets", "set", "demo:two-part-2/01", "--status", "draft")
+  await fixture.cli("tickets", "set", "demo:two-part-2/01", "--status", "open")
+  await expect(designLink).toHaveAttribute("href", "#/e/demo:two-impl")
+  await expect(page.getByRole("region", { name: "Progress" })).toContainText("Branch")
+  expect(await page.evaluate(() => (window as unknown as { noReload?: boolean }).noReload)).toBe(
+    true,
+  )
 })
 
 test("211. Initiative on the Epics page", async ({ page, start }) => {

@@ -450,7 +450,7 @@ worker outcome maps to ticket status, why fixture CLI writes land late, how to s
 and "read `test-results/**/error-context.md` first on a locator failure".
 
 The suite is capped by `maxFlows` in `playwrightguard/budget_test.go`, which equals the number of
-`test(` calls in `*.e2e.ts` (211). Before you add a flow, add a step to a flow on the same scenario
+`test(` calls in `*.e2e.ts` (218). Before you add a flow, add a step to a flow on the same scenario
 (see `gx-only-e2es`) and keep this file and `maxFlows` in step with the code.
 
 A flow's title starts with its plan number. A flow that absorbed others lists their numbers in its
@@ -654,6 +654,11 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     card, a plain Design card has none and the Initiative has no card;
   - the link opens the implementing Initiative page (CLI agrees, empty Gate notes naming `/gx-initiative`), its Impl
     epic and Design links open headers that show the same line and link back.
+- **251. Slices on the wire and the web:**
+  - scenario `initiative-two-slice`: only the Milestone whose Design has Slices sends them on the CLI wire, in list
+    order, and each Slice points back with `slice_of`; the Initiative page links the first Slice only;
+  - the blocker picker on a plain epic lists both Slices; the Design page link and the map button open the first
+    Slice; a Slice ticket change with the Design page open leaves it in place with no reload.
 
 ### `promote.e2e.ts`
 
