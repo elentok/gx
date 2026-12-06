@@ -79,7 +79,7 @@ Jump list
 - Applies to every top-level row: epics, Designs, chats, Design drafts, chat drafts and follow-up judge rows.
 - Line 1 is the name at 14px in the row's own name color, cut off with an ellipsis as today. An unread row keeps its bold name.
 - Line 2 is 12px: status, a dot, then the project. The project uses the faint text color. A status with a tone keeps its tone color. A muted status uses the same faint color as the project. A held row dims its status as it does today.
-- Line heights are 18px (line 1) and 16px (line 2). The row's minimum height and vertical padding give a total of 46px at every width. A one-line row is 36px on desktop and 40px on phone today.
+- Line heights are 18px (line 1) and 16px (line 2). The row's minimum height and vertical padding give a total of 46px at every width. A one-line row is 36px on desktop and 40px on phone today (a follow-up judge row is 34px, because it has no menu button).
 - The status moved off the right edge. The row link has no right-aligned status any more.
 - The `•••` menu stays in its own column on the right, centred on both lines. On desktop it shows on hover and on the selected row. On phone it is always visible.
 - Holding Alt shows the row number in place of the menu, as today. Select mode keeps its checkbox cell.
@@ -116,7 +116,7 @@ Jump list
 
 ### Jump list row layout
 
-- Every row of the jump list gets two lines and is 60px high, on the 460px desktop popover and on the 390px phone sheet. The row was 40px high.
+- Every row of the jump list gets two lines and is 60px high, on the 460px desktop popover and on the 390px phone sheet. The row is 52px high on desktop and 56px on phone today, set by the menu button; with a subtitle the real row measures 59.5px, which this spec calls 60px.
 - Line 1 is the name. Line 2 is the project in the faint text color at 13px, cut off with an ellipsis if it does not fit. The status words and the row menu stay in the right column.
 - Line 2 for a row of the active workspace is the project. For a row of another workspace it is `project · workspace`. A row of another workspace with no project shows the workspace alone.
 - This holds for every row type that has a project: Designs, epics, chats, Design drafts, chat drafts and agents.
