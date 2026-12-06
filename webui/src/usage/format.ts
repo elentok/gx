@@ -6,9 +6,17 @@ import {
   LimitForecastProjected,
   type LimitBurnChip,
   type LimitForecast,
-  type SpendLimit,
   type UsageLimits,
 } from "../generated/server"
+import {
+  ChipDirectionDown,
+  ChipDirectionUp,
+  ForecastStatusNeedsData,
+  ForecastStatusProjected,
+  type SpendChip,
+  type SpendForecast,
+  type SpendLimit,
+} from "../generated/spendlimit"
 import type { Tone } from "../ui/tone"
 
 export { formatCost } from "../epic/rows"
@@ -137,3 +145,28 @@ export function sinceLabel(dayKey: string): string {
   const [y, m, d] = dayKey.split("-").map(Number)
   return `since ${dayFormat.format(new Date(y, m - 1, d))}`
 }
+
+/** The forecast line of the spend row, shared with the Stats spend cards; the server decides whether there is one. */
+export function spendForecastLine(
+  f: SpendForecast | undefined,
+): { text: string; warn: boolean } | undefined {
+  if (!f) return undefined
+  if (f.status === ForecastStatusNeedsData)
+    return { text: "Forecast needs 3 days of data", warn: false }
+  if (f.status !== ForecastStatusProjected) return undefined
+  if (f.runs_out_at)
+    return {
+      text: `Runs out ~${dayFormat.format(new Date(f.runs_out_at * 1000))}, before the reset`,
+      warn: true,
+    }
+  return { text: `~${f.at_reset}% at reset`, warn: false }
+}
+
+const directionMark = (d: SpendChip["direction"]): string =>
+  d === ChipDirectionUp ? "▲" : d === ChipDirectionDown ? "▼" : "="
+
+export const spendChipText = (c: SpendChip, symbol: string): string =>
+  `${directionMark(c.direction)} ${spendAmount(symbol, c.today)} vs ${spendAmount(symbol, c.yesterday)}`
+
+export const spendChipTooltip = (c: SpendChip, symbol: string): string =>
+  `Spent today ${spendAmount(symbol, c.today)} so far, yesterday ${spendAmount(symbol, c.yesterday)}`

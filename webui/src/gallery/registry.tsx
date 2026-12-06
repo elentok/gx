@@ -1361,6 +1361,18 @@ export const galleryEntries: GalleryEntry[] = [
         [
           ["spend limit popover", {}],
           ["spend limit red popover", { percent: 112, used: 280 }],
+          [
+            "spend limit chip and forecast popover",
+            {
+              chip: { today: 8.33, yesterday: 21, direction: "down" },
+              forecast: {
+                status: "projected",
+                pace: 9,
+                at_reset: 100,
+                runs_out_at: Date.UTC(2026, 11, 28, 12) / 1000,
+              },
+            },
+          ],
           ["spend limit waiting popover", { waiting: true }],
           ["spend limit no period popover", { period: undefined, resets_at: undefined }],
         ] as const

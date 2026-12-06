@@ -369,6 +369,103 @@ describe("LimitsBlock", () => {
       expect(row(v).getByText("86%")).toBeTruthy()
     })
 
+    describe("chip and forecast", () => {
+      it.each([
+        ["up", 21, 8.33, "$", "▲ $21.00 vs $8.33"],
+        ["down", 8.33, 21, "$", "▼ $8.33 vs $21.00"],
+        ["equal", 5, 5, "$", "= $5.00 vs $5.00"],
+        ["down", 8.33, 21, "CHF", "▼ CHF 8.33 vs CHF 21.00"],
+        ["down", 8.33, 21, "€", "▼ €8.33 vs €21.00"],
+      ] as const)("chip %s in %s", (direction, today, yesterday, symbol, text) => {
+        const v = showSummary(withSpend({ symbol, chip: { today, yesterday, direction } }))
+        expect(row(v).getByText(text)).toBeTruthy()
+        expect(row(v).getByText("today so far")).toBeTruthy()
+      })
+
+      it("shows no chip and no today so far when the server sends none", () => {
+        const v = showSummary(withSpend())
+        expect(row(v).queryByText(/ vs /)).toBeNull()
+        expect(row(v).queryByText("today so far")).toBeNull()
+      })
+
+      it("chip tooltip opens on focus", async () => {
+        const v = showSummary(
+          withSpend({ chip: { today: 8.33, yesterday: 21, direction: "down" } }),
+        )
+        fireEvent.focus(v.getByRole("button", { name: "Spend limit burn" }))
+        expect(await v.findByText("Spent today $8.33 so far, yesterday $21.00")).toBeTruthy()
+      })
+
+      it.each([
+        [
+          {
+            status: "projected",
+            pace: 9,
+            at_reset: 100,
+            runs_out_at: Date.UTC(2026, 11, 28, 12) / 1000,
+          },
+          "Runs out ~Mon, Dec 28, before the reset",
+        ],
+        [{ status: "projected", pace: 5, at_reset: 72 }, "~72% at reset"],
+        [{ status: "needs_data", pace: 0, at_reset: 0 }, "Forecast needs 3 days of data"],
+      ] as const)("forecast %j", (forecast, text) => {
+        const v = showSummary(withSpend({ forecast }))
+        expect(row(v).getByText(text)).toBeTruthy()
+      })
+
+      it("shows a forecast although the percent reads 100", () => {
+        const v = showSummary(
+          withSpend({ percent: 100, forecast: { status: "projected", pace: 5, at_reset: 100 } }),
+        )
+        expect(row(v).getByText("~100% at reset")).toBeTruthy()
+      })
+
+      it("shows no forecast line when the server says none", () => {
+        const v = showSummary(withSpend({ forecast: { status: "none", pace: 0, at_reset: 0 } }))
+        expect(row(v).queryByText(/at reset|Runs out|Forecast needs/)).toBeNull()
+      })
+
+      it("keeps the chip but no today so far and no forecast once waiting", () => {
+        const v = showSummary(
+          withSpend({
+            waiting: true,
+            chip: { today: 8.33, yesterday: 21, direction: "down" },
+            forecast: { status: "projected", pace: 5, at_reset: 72 },
+          }),
+        )
+        expect(row(v).getByText("▼ $8.33 vs $21.00")).toBeTruthy()
+        expect(row(v).queryByText("today so far")).toBeNull()
+        expect(row(v).queryByText(/at reset/)).toBeNull()
+      })
+
+      it("keeps the chip and forecast when the reading failed", () => {
+        const v = showSummary(
+          withSpend(
+            {
+              chip: { today: 8.33, yesterday: 21, direction: "down" },
+              forecast: { status: "projected", pace: 5, at_reset: 72 },
+            },
+            { failed: true },
+          ),
+        )
+        expect(row(v).getByText("▼ $8.33 vs $21.00")).toBeTruthy()
+        expect(row(v).getByText("~72% at reset")).toBeTruthy()
+      })
+
+      it("shows the chip and today so far on a row with no reset time", () => {
+        const v = showSummary(
+          withSpend({
+            period: undefined,
+            resets_at: undefined,
+            chip: { today: 8.33, yesterday: 21, direction: "down" },
+          }),
+        )
+        expect(row(v).getByText("▼ $8.33 vs $21.00")).toBeTruthy()
+        expect(row(v).getByText("today so far")).toBeTruthy()
+        expect(row(v).queryByText(/^resets /)).toBeNull()
+      })
+    })
+
     it("has no spend row or GX spend line without a spend limit block", () => {
       const v = show({ five_hour: win(34) })
       expect(v.queryByRole("group", { name: "Spend limit" })).toBeNull()

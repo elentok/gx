@@ -9,8 +9,46 @@ import {
   readTime,
   resetsIn,
   sinceLabel,
+  spendChipText,
+  spendChipTooltip,
+  spendForecastLine,
   wholePercent,
 } from "./format"
+
+describe("spend chip and forecast", () => {
+  it("prints the mark and both amounts", () => {
+    expect(spendChipText({ today: 8.33, yesterday: 21, direction: "down" }, "$")).toBe(
+      "▼ $8.33 vs $21.00",
+    )
+    expect(spendChipTooltip({ today: 8.33, yesterday: 21, direction: "down" }, "$")).toBe(
+      "Spent today $8.33 so far, yesterday $21.00",
+    )
+  })
+
+  it.each([
+    [undefined, undefined],
+    [{ status: "none", pace: 0, at_reset: 0 }, undefined],
+    [
+      { status: "needs_data", pace: 0, at_reset: 0 },
+      { text: "Forecast needs 3 days of data", warn: false },
+    ],
+    [
+      { status: "projected", pace: 1, at_reset: 72 },
+      { text: "~72% at reset", warn: false },
+    ],
+    [
+      {
+        status: "projected",
+        pace: 1,
+        at_reset: 100,
+        runs_out_at: Date.UTC(2026, 11, 28, 12) / 1000,
+      },
+      { text: "Runs out ~Mon, Dec 28, before the reset", warn: true },
+    ],
+  ] as const)("forecast %j", (f, want) => {
+    expect(spendForecastLine(f as never)).toEqual(want)
+  })
+})
 
 describe("readTime", () => {
   const now = Date.UTC(2026, 9, 31, 12, 0, 0)
