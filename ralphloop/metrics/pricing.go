@@ -3,6 +3,7 @@ package metrics
 import (
 	"regexp"
 	"strings"
+	"sync"
 
 	"github.com/elentok/gx/transcript"
 )
@@ -70,6 +71,27 @@ func modelVersion(model string) (tier, version string) {
 // priceForModel returns model's own row, else the newest row of its tier, else
 // the newest Sonnet row, so an unknown model never costs zero.
 func priceForModel(model string) modelPrice {
+	priceMemo.RLock()
+	p, ok := priceMemo.byModel[model]
+	priceMemo.RUnlock()
+	if ok {
+		return p
+	}
+	p = lookupPrice(model)
+	priceMemo.Lock()
+	priceMemo.byModel[model] = p
+	priceMemo.Unlock()
+	return p
+}
+
+// priceMemo remembers each model name's row, so the name is parsed once. A
+// plain map keeps a hit free of allocation.
+var priceMemo = struct {
+	sync.RWMutex
+	byModel map[string]modelPrice
+}{byModel: map[string]modelPrice{}}
+
+func lookupPrice(model string) modelPrice {
 	tier, version := modelVersion(model)
 	if tier == "" {
 		tier = "sonnet"

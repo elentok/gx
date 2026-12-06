@@ -19,11 +19,32 @@ func NewUsageFollower() *transcript.Follower[TranscriptFileUsage] {
 	})
 }
 
-type usageState struct{ transcript.MessageLines }
+type usageState struct {
+	transcript.MessageLines
+	kept       *TranscriptFileUsage // the last Snapshot, until the next Add
+	reductions int                  // how many times Snapshot reduced the lines
+}
 
-// Snapshot reduces every kept line again: a repeated message replaces a line
-// that running figures such as First and Peak could not take back.
+// Add keeps the line and drops the kept figures.
+func (s *usageState) Add(raw []byte) {
+	s.MessageLines.Add(raw)
+	s.kept = nil
+}
+
+// Snapshot returns the figures of the last call until a line is added. Then it
+// reduces every kept line again: a repeated message replaces a line that
+// running figures such as First and Peak could not take back.
 func (s *usageState) Snapshot() TranscriptFileUsage {
+	if s.kept != nil {
+		return *s.kept
+	}
+	s.reductions++
+	result := s.reduce()
+	s.kept = &result
+	return result
+}
+
+func (s *usageState) reduce() TranscriptFileUsage {
 	var result TranscriptFileUsage
 	for line := range s.All() {
 		if line.IsCompactBoundary() {

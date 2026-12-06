@@ -13,6 +13,15 @@ func oneOfEach(model string) transcript.Usage {
 	return transcript.Usage{Model: model, InputTokens: 1000, CacheCreationInputTokens: 1000, CacheReadInputTokens: 1000, OutputTokens: 1000}
 }
 
+// Not parallel: AllocsPerRun counts every goroutine's allocations.
+func TestTurnCost_RepeatedModelAllocatesNothing(t *testing.T) {
+	u := oneOfEach("claude-sonnet-4-5-20250929")
+	TurnCost(u)
+	if got := testing.AllocsPerRun(100, func() { TurnCost(u) }); got != 0 {
+		t.Fatalf("allocs per repeated TurnCost = %v, want 0", got)
+	}
+}
+
 func TestTurnCost_PricesByModelVersion(t *testing.T) {
 	// perK is the USD per million tokens of input, 5m write, cache read and
 	// output added up.
