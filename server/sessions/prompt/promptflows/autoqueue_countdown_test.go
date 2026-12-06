@@ -350,8 +350,30 @@ func TestAutoQueue_ANotReadySliceDuringTheCountdownQueuesNoneAndNamesItInTheBann
 		t.Fatal("the server never saw the draft Slice")
 	}
 	releaseAutoQueue(t, f)
-	waitForBanner(t, f, "two-part-2 is a draft")
+	waitForBanner(t, f, "did not queue two-impl, two-part-2: two-part-2 is a draft")
 	if got := queueText(f); got != "" {
 		t.Errorf("queue = %q, want nothing queued", got)
 	}
+}
+
+func TestAutoQueue_ACycleBannerNamesEverySliceInListOrder(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	writeSlicedMap(t, store, sliceSpec{name: "two-impl", status: "open"}, sliceSpec{name: "two-part-2", status: "open"})
+	f := rigs.StartHeldAdvancing(t, store)
+	setAutoQueue(t, f, true)
+	for _, c := range [][2]string{{"two-impl", "two-part-2"}, {"two-part-2", "two-impl"}} {
+		md := "---\nstatus: open\nblocked_by: [" + c[1] + "]\n---\n\n# " + c[0] + "\n"
+		if err := os.WriteFile(filepath.Join(store, "proj", c[0], "ticket.md"), []byte(md), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !servertest.Poll(5*time.Second, func() bool {
+		reason, err := f.H.Server.Prompt().AutoQueueNotReady("proj", "map")
+		return err == nil && reason != ""
+	}) {
+		t.Fatal("the server never saw the cycle")
+	}
+	releaseAutoQueue(t, f)
+	waitForBanner(t, f, "did not queue two-impl, two-part-2: blocked_by cycle")
 }

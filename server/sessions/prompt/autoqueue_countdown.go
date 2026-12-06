@@ -2,11 +2,13 @@ package prompt
 
 import (
 	"cmp"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/sound"
+	"github.com/elentok/gx/tickets"
 	sliceslist "github.com/elentok/gx/tickets/slices"
 )
 
@@ -74,10 +76,15 @@ func (p *autoQueuer) startAutoQueue(id, ticket string) bool {
 // in order. Any failure names itself in a banner; a refusal of one Slice stops
 // there, so no later Slice queues.
 func (p *autoQueuer) queueAtCountdownEnd(id, project, mapName string) {
-	names := sliceslist.FirstEpic(mapName)
+	subject := sliceslist.FirstEpic(mapName)
+	if epics, err := p.projects.Epics(project); err == nil {
+		if i := slices.IndexFunc(epics, func(e tickets.Epic) bool { return e.Name == mapName }); i >= 0 {
+			subject = strings.Join(slicesOf(epics[i]), ", ")
+		}
+	}
 	fail := func(why string) {
-		p.log.Info("auto-queue did not queue", "session", id, "epic", names, "why", why)
-		p.sessions.Banners.Trigger(id, sound.Attention, "Auto-queue did not queue "+names+": "+why)
+		p.log.Info("auto-queue did not queue", "session", id, "epic", subject, "why", why)
+		p.sessions.Banners.Trigger(id, sound.Attention, "Auto-queue did not queue "+subject+": "+why)
 	}
 	reason, order, err := p.autoQueuePlan(project, mapName)
 	switch {
@@ -88,16 +95,16 @@ func (p *autoQueuer) queueAtCountdownEnd(id, project, mapName string) {
 		fail(reason)
 		return
 	}
-	names = strings.Join(order, ", ")
+	subject = strings.Join(order, ", ")
 	for _, slice := range order {
 		res, err := p.QueueEpic(project, slice)
 		switch {
 		case err != nil:
-			names = slice
+			subject = slice
 			fail(err.Error())
 			return
 		case res.Refused:
-			names = slice
+			subject = slice
 			fail(cmp.Or(res.Message, res.Reason))
 			return
 		}
