@@ -113,6 +113,11 @@ export function spendAmount(symbol: string, amount: number): string {
   return `${/[A-Za-z]$/.test(s) ? `${s} ` : s}${moneyFormat.format(amount)}`
 }
 
+const monthDayFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" })
+
+/** "Jan 1", from unix seconds. */
+export const monthDay = (sec: number): string => monthDayFormat.format(new Date(sec * 1000))
+
 export const periodWords: Record<string, string> = {
   daily: "today",
   weekly: "this week",

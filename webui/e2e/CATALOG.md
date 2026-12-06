@@ -672,10 +672,10 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     resets date, with "GX spend (est.)" $4.82 below it; a new limit in the control file shows after Refresh with no
     reload; a failed reading keeps the numbers and the title row says failed; `past-reset` says "waiting", empty
     bar, no strip;
-  - strip (`low`, one reload): the amber strip with Resets and Dismiss on Epics and Settings; Dismiss survives a
+  - strip (`low`, one reload): the amber strip with Resets and an X close on Epics and Settings; the X survives a
     reload; a new limit brings it back; Settings "Budget" shows both groups; "Warn below" 0 hides it and 50 returns
     it with no reload; it shows at 390 px;
-  - hold (`hold`): the red strip with no Dismiss; queue `ready-epic`, its ticket 01 shows the spend verdict with
+  - hold (`hold`): the red strip with no X close; queue `ready-epic`, its ticket 01 shows the spend verdict with
     "Override"; Override clears it and the strip says the hold is overridden.
 - **250. Spend history** (`spend-history.e2e.ts`)
   - `history`: the popup row "Spend limit" shows "▼ $8.33 vs $21.00", "today so far" and the forecast;

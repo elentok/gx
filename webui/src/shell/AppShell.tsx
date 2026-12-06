@@ -117,9 +117,9 @@ function Strips() {
         <Strip tone="waiting" icon={<LuWifiOff />} title="Offline, reconnecting…" part="offline" />
       )}
       <ClaudeStrip />
+      <SpendStrips />
       <MigratingStrip />
       <DiskStrips />
-      <SpendStrips />
       <FailedMigrationStrip />
       <NodeMissingStrip />
       <SkillsProblemStrip />

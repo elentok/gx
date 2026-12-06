@@ -9,7 +9,8 @@ import { readFile } from "node:fs/promises"
 
 const SPEND = "Claude spend limit"
 const cBar = (page: Page) => page.getByRole("button", nav("Usage limits")).locator("[data-meter=C]")
-const strip = (page: Page) => page.locator("[data-mock-part=banner]").filter({ hasText: SPEND })
+const strip = (page: Page) =>
+  page.locator("[data-mock-part=strip-spend]").filter({ hasText: SPEND })
 
 const goto = async (page: Page, hash: string) => {
   await page.evaluate((h) => (window.location.hash = h), hash)
@@ -67,17 +68,16 @@ test("249. Spend limit: strip", async ({ page, start }) => {
   const files = fixture.limitsTimed!
   await expect(cBar(page)).toHaveAttribute("data-percent", "86")
   const amber = strip(page)
-  await expect(amber).toContainText(
-    "$34.87 left of the $250.00 Claude spend limit. Ask for a higher limit now.",
-  )
+  await expect(amber).toContainText("$34.87 left of the $250.00 Claude spend limit")
+  await expect(amber).toContainText("Ask for a higher limit now.")
   await expect(amber).toContainText(/Resets [A-Z][a-z]{2} \d{1,2}\./)
-  await expect(amber.getByRole("button", nav("Dismiss"))).toBeVisible()
+  await expect(amber.getByRole("button", nav("Close"))).toBeVisible()
   await goto(page, "#/settings/s/budget")
   await expect(strip(page)).toBeVisible()
   await goto(page, "#/epics")
   await expect(strip(page)).toBeVisible()
 
-  await amber.getByRole("button", nav("Dismiss")).click()
+  await amber.getByRole("button", nav("Close")).click()
   await expect(strip(page)).toHaveCount(0)
   await page.reload()
   await expect(cBar(page)).toHaveAttribute("data-percent", "86")
@@ -87,7 +87,7 @@ test("249. Spend limit: strip", async ({ page, start }) => {
   const panel = await openLimitsPanel(page)
   await titleRows(panel).claude.refresh.click()
   await page.keyboard.press("Escape")
-  await expect(strip(page)).toContainText("$44.87 left of the $260.00 Claude spend limit.")
+  await expect(strip(page)).toContainText("$44.87 left of the $260.00 Claude spend limit")
 
   await goto(page, "#/settings/s/budget")
   await expect(page.getByText(SPEND, { exact: true })).toBeVisible()
@@ -114,10 +114,9 @@ test("249. Spend limit: strip", async ({ page, start }) => {
 test("249. Spend limit: hold", async ({ page, start }) => {
   await start("spend-limit", { shape: "hold" })
   const red = strip(page)
-  await expect(red).toContainText(
-    "Claude spend limit reached. gx holds new Claude starts until a reading shows room.",
-  )
-  await expect(red.getByRole("button", nav("Dismiss"))).toHaveCount(0)
+  await expect(red).toContainText("Claude spend limit reached")
+  await expect(red).toContainText("gx holds new Claude starts until a reading shows room.")
+  await expect(red.getByRole("button", nav("Close"))).toHaveCount(0)
 
   await goto(page, "#/epics")
   await card(page, "ready-epic").getByRole("button", nav("Queue")).click()
@@ -129,5 +128,5 @@ test("249. Spend limit: hold", async ({ page, start }) => {
   await expect(verdict).toContainText(/Claude usage: 100% of the spend limit, resets /)
   await verdict.locator("..").getByRole("button", { name: "Override" }).click()
   await expect(verdict).toHaveCount(0)
-  await expect(strip(page)).toContainText("Claude spend limit reached. The hold is overridden.")
+  await expect(strip(page)).toContainText("The hold is overridden.")
 })

@@ -1,20 +1,23 @@
-import { Box } from "@chakra-ui/react"
 import { useState } from "react"
+import { LuWallet } from "react-icons/lu"
 import { useConnectionContext } from "../connection"
 import type { SpendLimit } from "../generated/spendlimit"
-import { spendAmount } from "./format"
+import { Strip } from "../ui/strip/Strip"
+import { monthDay, spendAmount } from "./format"
 import { useUsageSummary } from "./useUsageSummary"
 
 const DISMISS_KEY = "gx.spend-warning.dismissed"
 
-const resetDay = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" })
+const resetsSentence = (l: SpendLimit) =>
+  l.resets_at === undefined ? "" : ` Resets ${monthDay(l.resets_at)}.`
 
-/** "$34.87 left of the $250.00 Claude spend limit. Ask for a higher limit now. Resets Jan 1." */
-export function spendWarningText(l: SpendLimit): string {
+/** Title "$34.87 left of the $250.00 Claude spend limit", detail "Ask for a higher limit now. Resets Jan 1." */
+export function spendWarningText(l: SpendLimit): { title: string; detail: string } {
   const left = spendAmount(l.symbol, l.limit - l.used)
-  const resets =
-    l.resets_at === undefined ? "" : ` Resets ${resetDay.format(new Date(l.resets_at * 1000))}.`
-  return `${left} left of the ${spendAmount(l.symbol, l.limit)} Claude spend limit. Ask for a higher limit now.${resets}`
+  return {
+    title: `${left} left of the ${spendAmount(l.symbol, l.limit)} Claude spend limit`,
+    detail: `Ask for a higher limit now.${resetsSentence(l)}`,
+  }
 }
 
 const stamp = (l: SpendLimit) => JSON.stringify({ limit: l.limit, period_key: l.period_key })
@@ -44,75 +47,31 @@ export function SpendWarningStrip({
   limit: SpendLimit
   onDismiss: () => void
 }) {
+  const { title, detail } = spendWarningText(limit)
   return (
-    <Box bg="surface">
-      <Box
-        role="status"
-        data-tone="waiting"
-        data-mock-part="banner"
-        px="4"
-        py="1"
-        textAlign="center"
-        fontFamily="condensed"
-        fontSize="sm"
-        fontWeight="600"
-        color="tone.waiting.fg"
-        bg="tone.waiting.bg"
-        borderBottomWidth="1px"
-        borderBottomColor="border"
-      >
-        {spendWarningText(limit)}
-        <Box
-          as="button"
-          data-mock-part="dismiss"
-          ml="3"
-          fontFamily="inherit"
-          fontWeight="inherit"
-          color="text.muted"
-          textDecoration="underline"
-          cursor="pointer"
-          onClick={onDismiss}
-        >
-          Dismiss
-        </Box>
-      </Box>
-    </Box>
+    <Strip
+      tone="waiting"
+      icon={<LuWallet />}
+      title={title}
+      detail={detail}
+      onClose={onDismiss}
+      part="spend"
+    />
   )
 }
 
-/** "Claude spend limit reached. gx holds new Claude starts until a reading shows room. Resets Jan 1." */
-export function spendReachedText(l: SpendLimit): string {
-  const resets =
-    l.resets_at === undefined ? "" : ` Resets ${resetDay.format(new Date(l.resets_at * 1000))}.`
+/** Title "Claude spend limit reached", detail "gx holds new Claude starts until a reading shows room. Resets Jan 1." */
+export function spendReachedText(l: SpendLimit): { title: string; detail: string } {
   const what = l.overridden
     ? "The hold is overridden."
     : "gx holds new Claude starts until a reading shows room."
-  return `Claude spend limit reached. ${what}${resets}`
+  return { title: "Claude spend limit reached", detail: `${what}${resetsSentence(l)}` }
 }
 
 /** The red strip: no dismissal, and the server's marks alone decide that it shows. */
 export function SpendReachedStrip({ limit }: { limit: SpendLimit }) {
-  return (
-    <Box bg="surface">
-      <Box
-        role="status"
-        data-tone="deadlocked"
-        data-mock-part="banner"
-        px="4"
-        py="1"
-        textAlign="center"
-        fontFamily="condensed"
-        fontSize="sm"
-        fontWeight="600"
-        color="tone.deadlocked.fg"
-        bg="tone.deadlocked.bg"
-        borderBottomWidth="1px"
-        borderBottomColor="border"
-      >
-        {spendReachedText(limit)}
-      </Box>
-    </Box>
-  )
+  const { title, detail } = spendReachedText(limit)
+  return <Strip tone="paused" icon={<LuWallet />} title={title} detail={detail} part="spend" />
 }
 
 /** The red strip when the limit is reached, else the amber warning until dismissed in this browser. */

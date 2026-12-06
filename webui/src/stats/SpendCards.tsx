@@ -1,6 +1,6 @@
 import { Box } from "@chakra-ui/react"
 import type { StatsSpend } from "../generated/server"
-import { periodWords, spendAmount, spendForecastLine } from "../usage/format"
+import { monthDay, periodWords, spendAmount, spendForecastLine } from "../usage/format"
 import { Card } from "../ui/card/Card"
 import type { DayAxis } from "../ui/day-chart/dayAxis"
 import { SpendLineChart, type SpendPoint } from "../ui/day-chart/SpendLineChart"
@@ -66,8 +66,7 @@ export function spendCards({
   ]
 }
 
-const dateLabel = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" })
-const labelOf = (sec: number) => dateLabel.format(new Date(sec * 1000))
+const labelOf = monthDay
 
 /** The current period of the Spend limit; none until a limit is stored. `now` is epoch seconds. */
 export function SpendLimitCard({
