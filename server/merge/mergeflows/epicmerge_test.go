@@ -46,7 +46,7 @@ func TestStampEpic_ImplMergeCompletesMapAndFilesItsRetro(t *testing.T) {
 	f := retroFixture(t, rigs.WithEvolve(config.EvolveContributor))
 	done := servertest.TicketOpts{Status: "done"}
 	servertest.WriteTicketWith(t, f.Store, "proj", "design", "01", "t", done)
-	testutil.WriteFile(t, filepath.Join(f.Store, "proj", "design"), "ticket.md", "---\nkind: map\nstatus: open\n---\n# Map\n")
+	testutil.WriteFile(t, filepath.Join(f.Store, "proj", "design"), "ticket.md", "---\nkind: map\nstatus: open\nslices:\n  - epic: design-impl\n    branch: design-impl\n---\n# Map\n")
 	servertest.WriteTicketWith(t, f.Store, "proj", "design-impl", "01", "t", done)
 	f.H.Server.Rescan()
 
@@ -64,6 +64,38 @@ func TestStampEpic_ImplMergeCompletesMapAndFilesItsRetro(t *testing.T) {
 	md := servertest.ReadFile(t, filepath.Join(f.Store, "proj", "design", "ticket.md"))
 	if !strings.Contains(md, "status: done") {
 		t.Errorf("map not done:\n%s", md)
+	}
+}
+
+func TestStampEpic_TwoSliceMapIsDoneOnlyAfterTheLastSlice(t *testing.T) {
+	t.Parallel()
+	f := retroFixture(t, rigs.WithEvolve(config.EvolveContributor))
+	done := servertest.TicketOpts{Status: "done"}
+	testutil.WriteFile(t, filepath.Join(f.Store, "proj", "two"), "ticket.md", "---\nkind: map\nstatus: open\nslices:\n  - epic: two-impl\n    branch: two-impl\n  - epic: two-part-2\n    branch: two-part-2\n---\n# Map\n")
+	servertest.WriteTicketWith(t, f.Store, "proj", "two-impl", "01", "t", done)
+	servertest.WriteTicketWith(t, f.Store, "proj", "two-part-2", "01", "t", done)
+	f.H.Server.Rescan()
+	root := queue.RootRef{Project: "proj", Epic: "two-impl"}
+	retros := func() []string {
+		m, _ := filepath.Glob(filepath.Join(f.Store, "proj", tickets.OneOffsEpic, "issues", "*-evolve-two-2*.md"))
+		return m
+	}
+
+	f.H.Server.Merger().StampEpic(root, filepath.Join(f.Store, "proj", "two-impl"), "merged_at")
+	m := tickets.LoadEpicTicketMD(filepath.Join(f.Store, "proj", "two"))
+	if m.Status == "done" || !m.MergedAt.IsZero() {
+		t.Fatalf("map after the first Slice = status %q merged_at %v, want open and none", m.Status, m.MergedAt)
+	}
+
+	f.H.Server.Merger().StampEpic(queue.RootRef{Project: "proj", Epic: "two-part-2"}, filepath.Join(f.Store, "proj", "two-part-2"), "merged_at")
+	servertest.Poll(10*time.Second, func() bool { return len(retros()) > 0 })
+	if got := retros(); len(got) != 1 {
+		t.Fatalf("retros = %v, want one", got)
+	}
+	m = tickets.LoadEpicTicketMD(filepath.Join(f.Store, "proj", "two"))
+	last := tickets.LoadEpicTicketMD(filepath.Join(f.Store, "proj", "two-part-2")).MergedAt
+	if m.Status != "done" || !m.MergedAt.Equal(last) {
+		t.Errorf("map = status %q merged_at %v, want done at %v", m.Status, m.MergedAt, last)
 	}
 }
 
