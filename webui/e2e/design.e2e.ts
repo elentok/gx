@@ -648,10 +648,13 @@ test("Header shape: Design and Epic share the left edge and row at 1440px, and n
   const epic = await edges()
   await page.evaluate(() => (location.hash = "#/d/demo:design-epic"))
   await expect(page.getByRole("button", nav("Start design session"))).toBeVisible()
-  const design = await edges()
-  expect(design.title.x).toBeCloseTo(epic.title.x, 0)
-  // The two pages' containers differ by a sub-pixel or a border, so the row may sit 1px apart.
-  expect(Math.abs(design.title.y - epic.title.y)).toBeLessThanOrEqual(1)
+  // Retried: the first read can still be the old Epic heading or an unsettled layout.
+  await expect(async () => {
+    const design = await edges()
+    expect(design.title.x).toBeCloseTo(epic.title.x, 0)
+    // The two pages' containers differ by a sub-pixel or a border, so the row may sit 1px apart.
+    expect(Math.abs(design.title.y - epic.title.y)).toBeLessThanOrEqual(1)
+  }).toPass()
 
   await page.setViewportSize({ width: 375, height: 812 })
   const sideways = () =>

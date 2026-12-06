@@ -392,8 +392,9 @@ test("Chords", async ({ page, start, context }) => {
   const queueAgentHash = (await queueAgent.getAttribute("href"))!
   for (const hash of ["#/d/side:side-design", queueAgentHash]) {
     await goto(page, hash)
-    await openBox(chordBox.getByRole("menuitem", { name: /^c\s*New chat/ }))
-    await expect(chordBox.getByRole("menuitem", { name: /^y\s*Copy ID$/ })).toBeVisible()
+    const copyId = chordBox.getByRole("menuitem", { name: /^y\s*Copy ID$/ })
+    await openBox(copyId)
+    await expect(copyId).toBeVisible()
     for (const key of ["x", "r", "m"]) {
       await expect(chordBox.getByRole("menuitem", { name: new RegExp(`^${key}\\s`) })).toHaveCount(
         0,
@@ -422,8 +423,9 @@ test("Chords", async ({ page, start, context }) => {
   // On a Fix agent page the x row reads "Remove" and opens the same confirm.
   await working.click()
   await expect(working).toHaveAttribute("aria-current", "page")
-  await openBox()
-  await expect(chordBox.getByRole("menuitem", { name: /^x\s*Remove$/ })).toBeVisible()
+  const fixRemoveRow = chordBox.getByRole("menuitem", { name: /^x\s*Remove$/ })
+  await openBox(fixRemoveRow)
+  await expect(fixRemoveRow).toBeVisible()
   await expect(chordBox.getByRole("menuitem", { name: /^r/ })).toHaveCount(0)
   await page.keyboard.press("x")
   await expect(removeConfirm).toBeVisible()
