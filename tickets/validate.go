@@ -4,11 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"strings"
 
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/tickets/mockcheck"
 	"github.com/elentok/gx/tickets/schema"
+	sliceslist "github.com/elentok/gx/tickets/slices"
 )
 
 func isVCSNone(projectDir string) bool {
@@ -77,6 +77,11 @@ func collectProjectErrors(projectDir string) ([]ticketError, error) {
 	if err != nil {
 		return nil, err
 	}
+	archivedEpics, err := LoadArchivedMeta(projectDir)
+	if err != nil {
+		return nil, err
+	}
+	slicesIx := SliceIndex(epics, archivedEpics)
 	graph := newProjectGraph(ProjectName(projectDir), epics, archived)
 	vcsNone := isVCSNone(projectDir)
 	var found []ticketError
@@ -84,6 +89,20 @@ func collectProjectErrors(projectDir string) ([]ticketError, error) {
 	add := func(path, format string, args ...any) {
 		err := fmt.Errorf("%s: "+format, append([]any{path}, args...)...)
 		found = append(found, ticketError{Path: path, Err: err})
+	}
+	liveNames, initiatives := map[string]bool{}, map[string]bool{}
+	for _, e := range epics {
+		liveNames[e.Name], initiatives[e.Name] = true, e.IsInitiative
+	}
+	for _, e := range archivedEpics {
+		initiatives[e.Name] = initiatives[e.Name] || e.IsInitiative
+	}
+	for _, p := range sliceslist.Validate(sliceDesigns(epics, archivedEpics), liveNames, archived, initiatives) {
+		dir := ArchiveDir(projectDir)
+		if !p.Archived {
+			dir = projectDir
+		}
+		add(filepath.Join(dir, p.Design, "ticket.md"), "%s", p.Msg)
 	}
 	for _, epic := range epics {
 		epicMD := filepath.Join(epic.Path, "ticket.md")
@@ -114,7 +133,11 @@ func collectProjectErrors(projectDir string) ([]ticketError, error) {
 			for _, err := range append(graph.checkBlockedBy(epic.Name, t), graph.cycleErrors(epic.Name, t)...) {
 				add(t.Path, "%w", err)
 			}
-			for _, miss := range mockcheck.Misses(projectDir, strings.TrimSuffix(epic.Name, ImplEpicSuffix), t.Body) {
+			mapName := epic.Name
+			if claim, ok := slicesIx.DesignOf(epic.Name); ok {
+				mapName = claim.Design
+			}
+			for _, miss := range mockcheck.Misses(projectDir, mapName, t.Body) {
 				add(t.Path, "%s", miss)
 			}
 		}

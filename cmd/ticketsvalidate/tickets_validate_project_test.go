@@ -112,6 +112,11 @@ func TestExecute_TicketsValidate_FailsOnMissingMock(t *testing.T) {
 	dir := t.TempDir()
 	path := cmdtest.WriteEpicTicket(t, dir, "m-impl", "01-a.md",
 		cmdtest.TicketFrontmatter("01", "")+"\n## Mock check\n\n- $(gx tickets root)/mocks/01.html, calm\n")
+	if err := os.MkdirAll(filepath.Join(dir, "m"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cmdtest.WriteTicketFile(t, filepath.Join(dir, "m", "ticket.md"),
+		"---\nkind: map\nstatus: open\nslices:\n  - {epic: m-impl, branch: m-impl}\n---\n\n# m\n")
 
 	d := testDeps(t, bytes.NewBuffer(nil), bytes.NewBuffer(nil), nil)
 	err := execute(t, []string{"tickets", "validate", path}, d)
@@ -119,6 +124,26 @@ func TestExecute_TicketsValidate_FailsOnMissingMock(t *testing.T) {
 		t.Fatal("expected a missing mock to fail validate, got nil")
 	}
 	if want := "expected " + filepath.Join(dir, "m", "mocks", "01.html"); !strings.Contains(err.Error(), want) {
+		t.Errorf("error = %q, want it to contain %q", err, want)
+	}
+}
+
+func TestExecute_TicketsValidate_FailsOnMissingSliceEpic(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "m", "ticket.md")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cmdtest.WriteTicketFile(t, path,
+		"---\nkind: map\nstatus: open\nslices:\n  - {epic: gone-impl, branch: gone-impl}\n---\n\n# m\n")
+
+	d := testDeps(t, bytes.NewBuffer(nil), bytes.NewBuffer(nil), nil)
+	err := execute(t, []string{"tickets", "validate", path}, d)
+	if err == nil {
+		t.Fatal("expected a missing listed epic to fail validate, got nil")
+	}
+	if want := `"gone-impl"`; !strings.Contains(err.Error(), want) {
 		t.Errorf("error = %q, want it to contain %q", err, want)
 	}
 }

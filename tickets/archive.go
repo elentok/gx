@@ -89,15 +89,17 @@ func LoadArchivedMeta(scratchDir string) ([]Epic, error) {
 // SliceIndex builds the Slice index over a project's live epics and its
 // archived ones (LoadArchivedMeta reads the entry files only).
 func SliceIndex(live, archived []Epic) *sliceslist.Index {
+	return sliceslist.NewIndex(sliceDesigns(live, archived))
+}
+
+func sliceDesigns(live, archived []Epic) []sliceslist.Design {
 	var designs []sliceslist.Design
-	add := func(es []Epic, isArchived bool) {
+	for i, es := range [][]Epic{live, archived} {
 		for _, e := range es {
-			designs = append(designs, sliceslist.Design{Name: e.Name, Archived: isArchived, IsMap: e.IsMap, Slices: e.Slices})
+			designs = append(designs, sliceslist.Design{Name: e.Name, Archived: i == 1, IsMap: e.IsMap, Slices: e.Slices})
 		}
 	}
-	add(live, false)
-	add(archived, true)
-	return sliceslist.NewIndex(designs)
+	return designs
 }
 
 var epicMetaCache = NewStatCache(cloneEpicMeta)

@@ -119,6 +119,7 @@ func TestValidateProject_MockCheckPaths(t *testing.T) {
 				mapDir, _, _ := strings.Cut(m, "/")
 				files[filepath.Join(root, mapDir, "ticket.md")] = "---\nkind: map\nstatus: open\n---\n\n# Map\n"
 			}
+			files[filepath.Join(root, "demo", "ticket.md")] = "---\nkind: map\nstatus: open\nslices:\n  - {epic: demo-impl, branch: demo-impl}\n---\n\n# Map\n"
 			for path, content := range files {
 				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 					t.Fatal(err)
