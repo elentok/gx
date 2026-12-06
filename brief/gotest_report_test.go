@@ -158,7 +158,7 @@ func TestReport_CutNoticeNamesTheCommandForThatFailure(t *testing.T) {
 	text := "boom\n" + strings.Repeat("x\n", maxUnitLines) + strings.Repeat("y", 200)
 	outcome := Outcome{Failures: []Unit{
 		{Location: "p", Name: "TestA", Text: text},
-		{Location: "a.e2e.ts", Name: "files › opens Bob's file", Text: text},
+		{Location: "a.e2e.ts", Name: "files › opens Bob's file", Text: text + "!"},
 	}}
 
 	var w bytes.Buffer

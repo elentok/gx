@@ -44,8 +44,7 @@ var listTests = func(env []string, dir, bin string, argv []string, report string
 	return runQuiet(cmd, "playwright test --list", nil)
 }
 
-// buildMissingDist builds the web UI when dir has no dist/index.html. The
-// global setup already rebuilds a stale dist.
+// buildMissingDist builds the web UI when dir has no dist/index.html.
 func buildMissingDist(env []string, dir string, stop <-chan struct{}) error {
 	if _, err := os.Stat(filepath.Join(dir, "dist", "index.html")); err == nil {
 		return nil
@@ -152,10 +151,9 @@ func (Playwright) ReadReport(path string) (durations map[string]int64, runs map[
 	return durations, runs
 }
 
-// ReadContexts returns the text of each failing test's error-context.md, found
-// through the report's attachments. It is keyed by file path, and by test name
-// (as in Outcome.Tests) when the test has exactly one: a name cannot tell a
-// repeated test's runs apart.
+// ReadContexts returns each failing test's error-context.md text, keyed by file
+// path, and by test name when the test has exactly one (a name cannot tell a
+// repeated test's runs apart).
 func (Playwright) ReadContexts(path string) map[string]string {
 	var out map[string]string
 	count := map[string]int{}
@@ -220,8 +218,7 @@ type reportSpec struct {
 	attachments []string // paths of error-context.md files
 }
 
-// readSpecs lists the tests of the JSON report at path; a missing or
-// unreadable report yields nil.
+// readSpecs lists the tests of the JSON report at path; nil if unreadable.
 func readSpecs(path string) []reportSpec {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -280,11 +277,10 @@ func readSpecs(path string) []reportSpec {
 
 var locatorQuoted = regexp.MustCompile(`'([^']{2,})'|"([^"]{2,})"`)
 
-// snapshotExcerpt returns the lines of an error-context.md worth printing:
-// those that contain a string quoted in the failure's Locator line, then the
-// cause lines (see snapshotCause), up to maxUnitLines. When none matches the
-// locator (a regex locator has no quoted string), it returns the start of the
-// page (see pageHead) and the cause lines.
+// snapshotExcerpt returns the lines of an error-context.md worth printing, up to
+// maxUnitLines: those that contain a string quoted in the failure's Locator
+// line, then the cause lines (see snapshotCause). Without a match (a regex
+// locator has no quoted string) it starts with the page head (see pageHead).
 func snapshotExcerpt(failure, context string) []string {
 	if context == "" {
 		return nil
@@ -328,8 +324,7 @@ func snapshotExcerpt(failure, context string) []string {
 	return out
 }
 
-// pageSnapshot is the content of the yaml block of an error-context.md, or all
-// of lines when it has none.
+// pageSnapshot is the yaml block of an error-context.md, or all of lines.
 func pageSnapshot(lines []string) []string {
 	start := slices.Index(lines, "```yaml")
 	if start < 0 {
@@ -344,8 +339,7 @@ func pageSnapshot(lines []string) []string {
 
 var mainBlock = regexp.MustCompile(`^\s*- '?main\b`)
 
-// pageHead returns up to maxUnitLines lines of the page's main block, or of the
-// whole page when it has no main block.
+// pageHead returns up to maxUnitLines lines of the page's main block or page.
 func pageHead(page []string) []string {
 	if start := slices.IndexFunc(page, mainBlock.MatchString); start >= 0 {
 		page = page[start:]
@@ -364,9 +358,9 @@ func indentOf(l string) int { return len(l) - len(strings.TrimLeft(l, " ")) }
 // stopped: ...". Lowercase, as it is matched against lowered lines.
 var snapshotCause = regexp.MustCompile(`\b(alert|stopped|failed|error|cannot|unable)\b`)
 
-// splitFlowNumbers separates the bare flow numbers of args from the rest. A
-// number after a value flag is its value (`--workers 2`); after a boolean flag
-// (`--headed 69`) it is a flow. Mixing them with -g/--grep is an error.
+// splitFlowNumbers separates the bare flow numbers of args from the rest: a
+// number after a value flag is its value, after a boolean flag a flow. Mixing
+// them with -g/--grep is an error.
 func splitFlowNumbers(args []string) (others, nums []string, err error) {
 	for i, a := range args {
 		if isDigits(a) && (i == 0 || !takesValue(args[i-1])) {
@@ -382,9 +376,8 @@ func splitFlowNumbers(args []string) (others, nums []string, err error) {
 }
 
 // flowNumbersToGrep replaces bare flow numbers (`disk.e2e.ts 69 70`) with one
-// -g pattern of the full names of the tests they name. list returns the tests
-// the other args select. A number names a test whose title, or describe title,
-// starts with "N. "; no -g regex can tell that from a space in a title.
+// -g pattern of the full names of the tests they name (a title or describe
+// title starting with "N. "). list returns the tests the other args select.
 func flowNumbersToGrep(args []string, list func([]string) ([]reportSpec, error)) ([]string, error) {
 	others, nums, err := splitFlowNumbers(args)
 	if err != nil {

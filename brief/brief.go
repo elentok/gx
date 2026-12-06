@@ -86,12 +86,11 @@ type Invocation struct {
 	// Env holds KEY=VALUE defaults added to the child's environment. A
 	// variable the caller's environment already sets keeps the caller's value.
 	Env []string
-	// ReportFile is a file the run writes besides its output. After the run a
-	// tool that is a ReportReader reads it for test durations; the file is
-	// then removed.
+	// ReportFile is a file the run writes besides its output; a ReportReader
+	// tool reads it for test durations, then it is removed.
 	ReportFile string
-	// Dir is the child's working directory when the tool chose one other than
-	// the directory it was planned for; empty keeps that directory.
+	// Dir is the child's working directory when the tool chose another than
+	// the one it was planned for.
 	Dir string
 }
 
@@ -132,11 +131,11 @@ type Outcome struct {
 	Summary string
 	// Failures are the failure units of a failing run, grouped by location.
 	Failures []Unit
-	// Tests names the tests that ran, passed and failed, as `location.name`. A
+	// Tests names the tests that ran, passed and failed, as `location.name`; a
 	// tool that cannot list the passing ones names the failing ones only.
 	Tests []string
-	// TestDurations maps a test name (as in Tests) to its duration in
-	// milliseconds. A tool that does not time its tests leaves it nil.
+	// TestDurations maps a test name (as in Tests) to its milliseconds; nil
+	// when the tool does not time its tests.
 	TestDurations map[string]int64
 	// TestRuns maps a test name to how many results its duration is the longest
 	// of. Only a ReportReader fills it.
@@ -147,24 +146,24 @@ type Outcome struct {
 	// Refs maps a failing test name (as in Tests) to its source line and
 	// error-context.md path.
 	Refs map[string]FailureRef
-	// Listing holds one line per test of a list-only run. It is printed in
-	// place of "no tests ran".
+	// Listing holds one line per test of a list-only run, printed in place of
+	// "no tests ran".
 	Listing []string
 	// Unhandled describes errors outside any test (vitest's unhandled errors)
 	// that fail a run whose tests all passed: a count line, then the first
-	// message and frame. Empty when there are none.
+	// message and frame.
 	Unhandled string
 	// Skipped counts the tests that skipped themselves; Units leaves them out.
 	Skipped int
 	// TimedOut names the packages that hit their time limit, such as
-	// "pkg timed out after 1m0s". Empty when none did.
+	// "pkg timed out after 1m0s".
 	TimedOut string
 	// OtherFailures counts the Failures that no timeout explains.
 	OtherFailures int
 	// LogPath is the run's log file; empty when none was created.
 	LogPath string
 	// Err is why the run could not execute, or under --against why it gives no
-	// verdict (both exit 2); empty otherwise.
+	// verdict (both exit 2).
 	Err string
 	// Logs holds what each test printed besides its error messages, one unit per
 	// test. Only go test fills it, and only a -v report prints it.
@@ -184,11 +183,10 @@ type Options struct {
 	// the kind of it) that started this one.
 	CheckRun  string
 	CheckKind string
-	// StateDir holds the Go cache gate lock. Go tools hold it shared while the
+	// StateDir holds the Go cache gate lock, held shared by Go tools while the
 	// child runs; empty means no gate.
 	StateDir string
-	// Attempt is the number of this try on this tree; zero means compute it
-	// from the index.
+	// Attempt is the number of this try on this tree; zero computes it.
 	Attempt int
 	// Sample reads the machine load and process count; nil means
 	// machine.SystemSample.

@@ -485,7 +485,7 @@ func (Tsc) Parse(out []byte, exit int) Outcome {
 		if f.errors == 1 {
 			name = "1 error"
 		}
-		failures = append(failures, Unit{Location: f.file, Name: name, Text: strings.Join(f.lines, "\n")})
+		failures = append(failures, Unit{Location: f.file, Name: name, Text: strings.Join(f.lines, "\n"), Finding: true})
 	}
 	return Outcome{Failures: failures}
 }
@@ -563,7 +563,7 @@ func (Biome) Parse(out []byte, _ int) Outcome {
 		if f.errors == 1 {
 			name = "1 finding"
 		}
-		failures = append(failures, Unit{Location: f.file, Name: name, Text: strings.Join(f.lines, "\n")})
+		failures = append(failures, Unit{Location: f.file, Name: name, Text: strings.Join(f.lines, "\n"), Finding: true})
 	}
 	if n := rep.Summary.DiagnosticsNotPrinted; n > 0 {
 		failures = append(failures, Unit{Location: "(biome)", Name: "hidden findings", Text: fmt.Sprintf("%d diagnostics were not printed", n)})

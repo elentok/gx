@@ -21,6 +21,9 @@ const (
 	// maxJSFirstLineChars cuts the first line of a JS failure, which holds the
 	// whole asserted value.
 	maxJSFirstLineChars = 2000
+	maxGoFirstLineChars = 800 // a longer Go message keeps its head and tail
+	goHeadChars         = 500
+	goTailChars         = 300
 )
 
 // UnitKind says what failed. The zero value is a failing test.
@@ -65,6 +68,7 @@ type Unit struct {
 	// Unfinished names the tests a failed package started and never finished,
 	// joined by ", ". It is apart from Text so the line cap cannot drop it.
 	Unfinished string
+	Finding    bool // a file's type or lint findings, not a test
 }
 
 // UnfinishedLine is the report line that names Unfinished, or "".
@@ -111,14 +115,17 @@ func renderUnitsMax(w io.Writer, units []Unit, maxFull int) {
 // of each unit shown with text. A cut notice names hint(unit), where the full
 // text is.
 func renderUnitsWith(w io.Writer, units []Unit, maxFull int, hint func(Unit) string, after func(Unit)) {
-	dumpUnder := map[string]string{} // message to the first test that failed with it
+	seen := map[string]string{} // message and step to the first test that failed with them
 	renderUnitsText(w, units, maxFull, hint(Unit{}), after, func(u Unit) []string {
 		log := hint(u)
+		message, dump := u.Text, []string(nil)
+		var out []string
 		if u.ErrorLed {
-			return errorText(u, log)
+			out = errorText(u, log)
+		} else {
+			message, dump = splitDOMDump(u)
+			out = limitText(message, log)
 		}
-		message, dump := splitDOMDump(u)
-		out := limitText(message, log)
 		first := 0
 		if len(out) > 1 && strings.HasPrefix(out[0], stepTitlePrefix) {
 			first = 1
@@ -126,33 +133,42 @@ func renderUnitsWith(w io.Writer, units []Unit, maxFull int, hint func(Unit) str
 		if len(out) > 0 {
 			out[first] = u.CutFirstLine(out[first], log)
 		}
-		if dump == nil {
+		if dump != nil {
+			out = append(out, cutNotice(len(dump), "DOM dump lines", log))
+		}
+		if u.Kind != KindTest || u.Finding || message == "" {
 			return out
 		}
-		if first, ok := dumpUnder[message]; ok {
-			return append(out, "[same message: DOM dump under "+first+"]")
-		}
-		dumpUnder[message] = u.String()
-		shown := min(len(dump), maxDumpLines)
-		if len(dump) > shown && fitsLines(dump[shown:], log) {
-			shown = len(dump)
-		}
-		for _, l := range dump[:shown] {
-			out = append(out, cutLine(l, log))
-		}
-		if n := len(dump) - shown; n > 0 {
-			out = append(out, cutNotice(n, "lines", log))
+		key := goPosition.ReplaceAllString(message, "") + "\x00" + u.Step
+		if firstTest, ok := seen[key]; ok {
+			same := "[same message as " + firstTest + "]"
+			if utf8.RuneCountInString(strings.Join(out, "\n")) > utf8.RuneCountInString(same) {
+				return []string{same}
+			}
+		} else {
+			seen[key] = u.String()
 		}
 		return out
 	})
 }
 
-// CutFirstLine cuts l, the first line of u's failure, when u is a JS or TS one.
+var goPosition = regexp.MustCompile(`^\s*[\w.-]+_test\.go:\d+:\s*`)
+
+// CutFirstLine cuts l, the first line of u's failure: a JS one at its end, a Go
+// test message from its middle.
 func (u Unit) CutFirstLine(l, log string) string {
-	if !jsFile.MatchString(u.Location) {
+	if jsFile.MatchString(u.Location) {
+		return cutLineAt(l, maxJSFirstLineChars, log)
+	}
+	r := []rune(l)
+	if len(r) <= maxGoFirstLineChars || !goTestAssertion.MatchString(l) {
 		return l
 	}
-	return cutLineAt(l, maxJSFirstLineChars, log)
+	hidden := r[goHeadChars : len(r)-goTailChars]
+	if fitsNotice(string(hidden), len(hidden), "chars", log) {
+		return l
+	}
+	return string(r[:goHeadChars]) + cutNotice(len(hidden), "chars", log) + string(r[len(r)-goTailChars:])
 }
 
 // errorText is limitText for an error-led unit: its error lines from the first
@@ -600,8 +616,7 @@ func limitText(text, log string) []string {
 			out = append(out, cutNotice(len(lines)-limit, "lines", log))
 			break
 		}
-		// The first line is the assertion or error, the message the reader
-		// needs (a guard's whole finding); only the lines after it are cut.
+		// The caller cuts the first line (Unit.CutFirstLine).
 		if i > 0 {
 			l = cutLine(l, log)
 		}
@@ -609,8 +624,6 @@ func limitText(text, log string) []string {
 	}
 	return out
 }
-
-const maxDumpLines = 4
 
 func cutLine(l, log string) string { return cutLineAt(l, maxLineChars, log) }
 

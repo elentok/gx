@@ -68,10 +68,9 @@ func (GoTest) Plan(env []string, dir string, args []string) (Invocation, error) 
 	return Invocation{Bin: exe, Argv: append(argv, tail...), Env: []string{"GOMAXPROCS=" + strconv.Itoa(procs)}}, nil
 }
 
-// goTestProcs is the GOMAXPROCS cap of one go test run, so that runs side by
-// side (scripts/test.sh, parallel agents) do not saturate the machine. The CPU
-// budget is half the cores (all on 4 or fewer) unless GX_TEST_CPUS in env sets
-// it; one run gets two fifths of it, as scripts/test.sh does.
+// goTestProcs is the GOMAXPROCS cap of one go test run, so parallel runs do not
+// saturate the machine: two fifths of the CPU budget, which is half the cores
+// (all on 4 or fewer) unless GX_TEST_CPUS in env sets it, as scripts/test.sh.
 func goTestProcs(cores int, env []string) int {
 	budget := cores
 	if cores > 4 {
@@ -143,7 +142,7 @@ func (p *goPkg) text(test string) goTestText {
 const goTimeoutPanic = "panic: test timed out"
 
 // Parse counts finished tests and packages from the -json stream and collects
-// the failure units. Lines that are not JSON are ignored.
+// the failure units; lines that are not JSON are ignored.
 func (GoTest) Parse(out []byte, _ int) Outcome {
 	tests, skipped := 0, 0
 	var ran []string
@@ -371,8 +370,7 @@ func lastOwnOutput(lines []string) []string {
 }
 
 // goTimeoutUnits turns a timed-out package's output into one failure per stuck
-// test: the timeout line, its last output and the project frames of its
-// goroutines. Nil when the package did not time out.
+// test (timeout line, last output, project frames); nil when it did not time out.
 func goTimeoutUnits(pkg string, lines []string, testOutput map[string][]string) []Unit {
 	if len(lines) == 0 {
 		return nil
@@ -501,8 +499,8 @@ var goValueFlags = []string{
 	"outputdir", "trace", "pkgdir", "modfile", "C",
 }
 
-// withoutPositionals drops the arguments that are not flags nor the value of a
-// flag in valueFlags: for go test, the packages.
+// withoutPositionals drops the arguments that are neither flags nor a flag's
+// value (for go test, the packages).
 func withoutPositionals(args []string, valueFlags []string) []string {
 	var out []string
 	for i := 0; i < len(args); i++ {

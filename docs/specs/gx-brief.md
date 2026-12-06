@@ -109,7 +109,9 @@ The skills gx-verify, gx-implement and gx-merge call `gx brief` in place of the 
   - for a Go package that fails to build: one unit named by the package, with the compiler output as its text.
 - Limits, the same for all tools:
   - at most 10 lines of text per unit;
-  - lines longer than 300 characters are cut;
+  - lines longer than 300 characters are cut; the first line of a vitest or Go test failure is cut only above 2000 (JS, at its end) or 800 characters (Go `file_test.go:NN:` message, from the middle: first 500 and last 300 kept);
+  - a Testing Library DOM dump shows no lines, only one notice with the line count and the log path;
+  - a later test with the same message and step as an earlier one shown with text prints `[same message as <first test>]` instead, unless its text is no longer; a Go message is compared without its leading `file_test.go:NN:`; non-test units are not grouped;
   - the first 5 units are shown in full, the rest are listed by name only, and the line that says so names `gx brief failures <log>`.
 - The report lists units under their package (Go) or file (vitest, tsc), so the reader sees where each one lives.
 - The cut text always says how much was cut, so the agent knows to search the log. A part no longer than its notice is printed instead.

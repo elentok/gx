@@ -158,7 +158,53 @@ func TestRenderUnits_CutNoticesNameTheLogPath(t *testing.T) {
 	}
 }
 
-func TestRenderUnits_FirstLineIsNeverCut(t *testing.T) {
+func TestRenderUnits_HugeGoFirstLineIsCutInTheMiddle(t *testing.T) {
+	t.Parallel()
+	hint := func(Unit) string { return "/logs/a.log" }
+	huge := "a_test.go:1: " + strings.Repeat("h", 600) + strings.Repeat("t", 400)
+	wantCut := huge[:500] + "[213 more chars cut, search the log: /logs/a.log]" + huge[len(huge)-300:]
+	for name, led := range map[string]bool{"plain": false, "error led": true} {
+		var w bytes.Buffer
+		renderUnitsWith(&w, []Unit{{Location: "pkg", Name: "TestA", Text: huge, ErrorLed: led}}, maxFullUnits, hint, nil)
+		if !strings.Contains(w.String(), "    "+wantCut+"\n") {
+			t.Errorf("%s: huge line not cut in the middle:\n%s", name, w.String())
+		}
+		w.Reset()
+		short := "a_test.go:1: " + strings.Repeat("g", 350)
+		renderUnitsWith(&w, []Unit{{Location: "pkg", Name: "TestA", Text: short, ErrorLed: led}}, maxFullUnits, hint, nil)
+		if !strings.Contains(w.String(), short) || strings.Contains(w.String(), "cut") {
+			t.Errorf("%s: short line was cut:\n%s", name, w.String())
+		}
+	}
+}
+
+func TestRenderUnits_RepeatedMessagePrintsOnce(t *testing.T) {
+	t.Parallel()
+	msg := strings.Repeat("status 404 ", 10)
+	render := func(a, b Unit) string {
+		var w bytes.Buffer
+		renderUnits(&w, []Unit{a, b})
+		return w.String()
+	}
+	got := render(Unit{Location: "pkg", Name: "TestA", Text: "a_test.go:10: " + msg}, Unit{Location: "pkg", Name: "TestB", Text: "b_test.go:99: " + msg})
+	if want := "    [same message as pkg.TestA]\n"; !strings.Contains(got, want) || strings.Count(got, "status 404") != 10 {
+		t.Errorf("same message not printed once:\n%s", got)
+	}
+	got = render(Unit{Location: "pkg", Name: "TestA", Text: "a_test.go:10: " + msg}, Unit{Location: "pkg", Name: "TestB", Text: "a_test.go:10: " + msg + "other"})
+	if strings.Contains(got, "same message") {
+		t.Errorf("different messages grouped:\n%s", got)
+	}
+	got = render(Unit{Location: "pkg", Name: "TestA", Text: "a_test.go:10: " + msg, Step: "s1"}, Unit{Location: "pkg", Name: "TestB", Text: "a_test.go:10: " + msg, Step: "s2"})
+	if strings.Contains(got, "same message") {
+		t.Errorf("different steps grouped:\n%s", got)
+	}
+	got = render(Unit{Location: "pkg", Name: "TestA", Text: "a_test.go:10: bad"}, Unit{Location: "pkg", Name: "TestB", Text: "b_test.go:11: bad"})
+	if strings.Contains(got, "same message") || strings.Count(got, "bad") != 2 {
+		t.Errorf("short message was replaced:\n%s", got)
+	}
+}
+
+func TestRenderUnits_ShortGoFirstLineStaysWhole(t *testing.T) {
 	long := "a_test.go:1: " + strings.Repeat("g", maxLineChars+50)
 	var w bytes.Buffer
 	renderUnitsWith(&w, []Unit{{Location: "pkg", Name: "TestA", Text: long}}, maxFullUnits, func(Unit) string { return "/logs/a.log" }, nil)
@@ -262,13 +308,16 @@ func TestRun_VitestDOMDumpIsShortAndPrintedOncePerMessage(t *testing.T) {
 		t.Errorf("report holds escape codes:\n%q", got)
 	}
 	for _, want := range []string{
-		"test 0\n    Error: no button\n    Ignored nodes: comments, script, style\n    <body>\n      <p0-0 />\n      <p0-1 />\n    [39 more lines cut",
-		"test 1\n    Error: no button\n    [same message: DOM dump under a.test.ts.test 0]\n  test 2",
-		"test 2\n    Error: no link\n    Ignored nodes: comments, script, style\n    <body>\n      <p2-0 />",
+		"test 0\n    Error: no button\n    [43 more DOM dump lines cut, search the log: ",
+		"test 1\n    [same message as a.test.ts.test 0]\n  test 2",
+		"test 2\n    Error: no link\n    [43 more DOM dump lines cut",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("report lacks %q:\n%s", want, got)
 		}
+	}
+	if strings.Contains(got, "<body>") || strings.Contains(got, "<p0-0") {
+		t.Errorf("report holds DOM dump lines:\n%s", got)
 	}
 }
 
