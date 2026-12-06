@@ -210,8 +210,9 @@ func TestPromoteMakesAnInitiative(t *testing.T) {
 	for _, image := range images {
 		writeFile(t, image, "bytes of "+filepath.Base(image))
 	}
-	// The Destination heading stays empty: text under it would read as charted.
-	f := startPromoteWith(t, "the idea\n\n## Destination\n\n## Goal\n\na goal", images)
+	// The idea's own headings are demoted when the map is written, so text under
+	// them does not read as charted.
+	f := startPromoteWith(t, "the idea\n\n## Destination\n\nsome place\n\n## Goal\n\na goal", images)
 	writeFile(t, filepath.Join(f.mapDir, "images", "unlisted.png"), "bytes of unlisted.png")
 	f.dirtyWorktree(t)
 

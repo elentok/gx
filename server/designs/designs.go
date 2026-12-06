@@ -25,6 +25,7 @@ import (
 	"github.com/elentok/gx/server/wire/prompttext"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/epicwrite"
+	"github.com/elentok/gx/tickets/initiative"
 	"github.com/elentok/gx/tickets/oneoff"
 	"github.com/elentok/gx/tickets/promotecopy"
 	"github.com/elentok/gx/tickets/schema"
@@ -612,7 +613,7 @@ func checkImagePaths(paths []string) string {
 // caller's source files are still the only copy.
 func createMap(conversationsDir, dir, slug, idea string, images []string) error {
 	imagesDir := filepath.Join(dir, slug, "images")
-	body := fmt.Sprintf("## Initial prompt\n\n%s\n", idea)
+	body := initiative.PromptBody(idea, "")
 	if len(images) > 0 {
 		body += "\n" + epicwrite.ImagesList(images, imagesDir) + "\n"
 	}

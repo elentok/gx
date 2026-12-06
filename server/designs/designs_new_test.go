@@ -175,6 +175,40 @@ func TestDesignsOpenNew_CopiesTheImagesIntoTheMap(t *testing.T) {
 	}
 }
 
+func TestDesignsOpenNew_IdeaHeadingsStayInTheInitialPrompt(t *testing.T) {
+	t.Parallel()
+	f := startDesigns(t)
+	img := filepath.Join(t.TempDir(), "a.png")
+	if err := os.WriteFile(img, []byte("a.png"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	idea := "an idea\n\n## Destination"
+	res, err := f.h.Client.Sessions.OpenDesign(f.ctx, wire.DesignOpenRequest{Epic: "headed", NewDesign: true, Idea: idea, Project: "proj", ImagePaths: []string{img}})
+	if err != nil || res.Refused {
+		t.Fatalf("open = %+v, %v", res, err)
+	}
+	raw, err := os.ReadFile(f.mapPath("headed"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var headings []string
+	for line := range strings.SplitSeq(string(raw), "\n") {
+		if strings.HasPrefix(line, "## ") {
+			headings = append(headings, line)
+		}
+	}
+	if len(headings) != 1 || headings[0] != "## Initial prompt" {
+		t.Errorf("## headings = %q, want only the Initial prompt:\n%s", headings, raw)
+	}
+	if !strings.Contains(string(raw), "\n### Destination\n") {
+		t.Errorf("map lacks the demoted heading:\n%s", raw)
+	}
+	_, after, _ := strings.Cut(string(raw), "## Initial prompt")
+	if !strings.Contains(after, "Images:\n") {
+		t.Errorf("Images list is outside the Initial prompt section:\n%s", raw)
+	}
+}
+
 func TestDesignsOpen_ImagePathRefusals(t *testing.T) {
 	t.Parallel()
 	f := startDesigns(t)
