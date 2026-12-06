@@ -396,7 +396,7 @@ test("Sidebar rows", async ({ page, start }) => {
 
   // Two-line rows over the project-names scenario, at 1280px and again at 390px: line 2 names the project, every
   // frame is 46px, a long project is cut off with its full name as the title, a row without status words shows the project alone.
-  await start("project-names")
+  const projectNames = await start("project-names")
   await stillMotion(page)
   const names = sidebarKit(page)
   const part = (name: string) => names.sidebar.locator(`[data-mock-part="${name}"]`)
@@ -488,6 +488,73 @@ test("Sidebar rows", async ({ page, start }) => {
       .allTextContents()
     expect(titles.length).toBeGreaterThan(10)
     expect(titles.filter((t) => t.includes(":"))).toEqual([])
+
+    // The sort pass: By project and By status move the status or the project out of line 2; By name restores both.
+    const header = (name: string) =>
+      part(name).locator("xpath=preceding-sibling::li[@data-part='group-header'][1]")
+    const sort = (by: string) =>
+      projectNames.cli("server", "workspaces", "sort", "Default workspace", by)
+    const twoLine = [
+      "row-gx-ready-follow-ups",
+      "row-blog-ready-follow-ups",
+      "row-dotfiles-ready-follow-ups",
+      "row-gx-untitled-design",
+      "row-blog-untitled-chat",
+      "row-dotfiles-why-does-the-rebase-stall",
+      "row-blog-add-a-retry-limit-to-the-pol",
+      "row-blog-3-follow-ups-waiting-for-rea",
+      "row-gx-web-performance-regression-a",
+      "row-none-quick-question-about-tmux",
+    ]
+    const heights = async () => {
+      for (const name of twoLine) expect((await frameBox(part(name))).height).toBe(46)
+      for (const agent of await names.sidebar.locator('[data-mock-part^="agent-"]').all()) {
+        expect((await frameBox(agent)).height).toBe(width === 1280 ? 36 : 40)
+        await expect(agent.getByRole("link")).not.toContainText("·")
+      }
+    }
+    await sort("project")
+    for (const [name, project, status] of [
+      ["row-blog-ready-follow-ups", "blog", "Not started"],
+      ["row-dotfiles-ready-follow-ups", "dotfiles", "Not started"],
+      ["row-gx-ready-follow-ups", "gx", "Not started"],
+      ["row-gx-untitled-design", "gx", "Draft"],
+      ["row-blog-untitled-chat", "blog", "Draft"],
+      ["row-blog-add-a-retry-limit-to-the-pol", "blog", "Question"],
+      ["row-blog-3-follow-ups-waiting-for-rea", "blog", "Queued"],
+      ["row-gx-web-performance-regression-a", "gx", "Implementing"],
+    ] as const) {
+      await expect(lineTwo(name)).toHaveText(status)
+      await expect(header(name)).toHaveText(project)
+    }
+    await expect(header("row-gx-on-hold-epic")).toHaveCount(0)
+    await expect(lineTwo("row-gx-on-hold-epic")).toHaveText(/\S·gx$/)
+    await heights()
+    await sort("status")
+    for (const [name, project, status] of [
+      ["row-blog-ready-follow-ups", "blog", "Not started"],
+      ["row-dotfiles-ready-follow-ups", "dotfiles", "Not started"],
+      ["row-gx-ready-follow-ups", "gx", "Not started"],
+      ["row-gx-web-performance-regression-a", "gx", "Implementing"],
+    ] as const) {
+      await expect(lineTwo(name)).toHaveText(project)
+      await expect(header(name)).toHaveText(status)
+    }
+    // A chat with no project has an empty line 2: its text is the title alone.
+    const tmux = part("row-none-quick-question-about-tmux").getByRole("link")
+    await expect(tmux).toHaveText("quick question about tmux")
+    await expect(header("row-none-quick-question-about-tmux")).toHaveCount(1)
+    // Judge rows have no header, and still read status, a dot and the project.
+    await expect(header("row-blog-add-a-retry-limit-to-the-pol")).toHaveCount(0)
+    await expect(lineTwo("row-blog-add-a-retry-limit-to-the-pol")).toHaveText("Question·blog")
+    await expect(lineTwo("row-gx-on-hold-epic")).toHaveText(/\S·gx$/)
+    await heights()
+    await sort("name")
+    await expect(lineTwo("row-gx-ready-follow-ups")).toHaveText(/Not started·gx$/)
+    await expect(lineTwo("row-blog-ready-follow-ups")).toHaveText("Not started·blog")
+    await expect(header("row-blog-ready-follow-ups")).toHaveCount(0)
+    await expect(lineTwo("row-blog-3-follow-ups-waiting-for-rea")).toHaveText("Queued·blog")
+    await sort("needs-you")
   }
 })
 

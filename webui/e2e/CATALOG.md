@@ -840,6 +840,13 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - a held row's menu opens with "." and Take off hold runs from the keyboard;
   - More settings opens the Settings page.
 - **Sidebar rows**
+  - a second start on `project-names` checks the sort pass, at 1280px and 390px: `gx server workspaces sort "Default
+    workspace"` with `project`, `status` and `name`. By project, a header names each project, line 2 holds the status
+    alone (judge rows included, under their project's header) and an On hold row has no header and reads status and
+    project. By status, a header names each status, line 2 holds the project alone, a chat with no project reads
+    its title alone, and judge rows have no header and read status, a dot and project. By name restores status, dot
+    and project. Every two-line row is 46px in both sorts, and nested agent rows stay 36px (1280px) and 40px
+    (390px);
   - (scenario `workspaces`; split from Workspaces for its time limit): one global keyboard ring (inset on a sidebar
     row's frame and the switcher, gap plus blue ring elsewhere, none after a click); an open menu keeps its drop shadow,
     and its highlighted item has the ring after a keyboard open and none after a mouse open and hover;

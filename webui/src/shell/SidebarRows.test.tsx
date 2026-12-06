@@ -80,6 +80,7 @@ function setup(
     placements: [],
   },
   followUps: Partial<FollowUpList> = {},
+  sort?: string,
 ) {
   vi.stubGlobal(
     "fetch",
@@ -96,7 +97,7 @@ function setup(
       design_drafts: [] as DesignDraftRow[],
       chat_drafts: [] as ChatDraftRow[],
       workspaces: [
-        { name: "Default", default: true, members: 0 },
+        { name: "Default", default: true, members: 0, sort },
         { name: "Work", members: 0 },
       ],
       sessions: [
@@ -876,6 +877,91 @@ test("nested and Other agent rows show no project and stay one line", async () =
     expect(link.textContent).not.toContain("·")
     expect(link.textContent).not.toMatch(/p$/)
   }
+})
+
+/** The text of the group header above a row, or null when the row sits under none. */
+const headerOf = (link: HTMLElement) => {
+  for (let el = link.closest("li")!.previousElementSibling; el; el = el.previousElementSibling) {
+    if (el.getAttribute("data-part") === "group-header") return el.textContent
+  }
+  return null
+}
+
+const sortSetup = (sort: string) => {
+  setup(
+    "desktop",
+    "/",
+    [
+      row("q:alpha", { name: "Alpha", project: "q", state: "working", status_words: "Working" }),
+      row("p:busy", { name: "Busy", section: SectionOnHold, status_words: "Held", project: "q" }),
+    ],
+    {
+      sessions: [session("s9", "", { name: "loner" })],
+      placements: [{ session: "s9", kind: "chat", workspace: "Default" }],
+    },
+    {
+      asking: [followUp("p:follow-ups/01")],
+      failed: [],
+      judging: [],
+      waiting: [followUp("p:follow-ups/04", { state: "waiting", waiting_on: ["p:blog"] })],
+    },
+    sort,
+  )
+}
+
+test("By project: headers name projects, line 2 is the status alone, judge rows sit under their project, On hold has no header", async () => {
+  sortSetup("project")
+  const blog = await body().findByRole("link", { name: /Blog/ })
+  expect(textOf(blog)).toBe("BlogWaiting on review")
+  expect(headerOf(blog)).toBe("p")
+  const alpha = body().getByRole("link", { name: /Alpha/ })
+  expect(textOf(alpha)).toBe("AlphaWorking")
+  expect(headerOf(alpha)).toBe("q")
+  const question = body().getByRole("link", { name: /Title p:follow-ups\/01/ })
+  expect(textOf(question)).toContain("Question")
+  expect(textOf(question)).not.toContain("·")
+  expect(headerOf(question)).toBe("p")
+  const queued = body().getByRole("link", { name: /1 follow-up waiting for blog/ })
+  expect(textOf(queued)!.endsWith("Queued")).toBe(true)
+  expect(headerOf(queued)).toBe("p")
+  fireEvent.click(body().getByRole("button", { name: "On hold (2)" }))
+  const busy = body().getByRole("link", { name: /Busy/ })
+  expect(textOf(busy)).toBe("BusyHeld·q")
+  expect(headerOf(busy)).toBeNull()
+})
+
+test("By status: headers name statuses, line 2 is the project alone, judge rows sit above the groups", async () => {
+  sortSetup("status")
+  const blog = await body().findByRole("link", { name: /Blog/ })
+  expect(textOf(blog)).toBe("Blogp")
+  expect(headerOf(blog)).toBe("Waiting on review")
+  const alpha = body().getByRole("link", { name: /Alpha/ })
+  expect(textOf(alpha)).toBe("Alphaq")
+  expect(headerOf(alpha)).toBe("Working")
+  const loner = body().getByRole("link", { name: /loner/ })
+  expect(textOf(loner)).toBe("loner")
+  expect(headerOf(loner)).not.toBeNull()
+  const question = body().getByRole("link", { name: /Title p:follow-ups\/01/ })
+  expect(textOf(question)).toContain("Question·p")
+  expect(headerOf(question)).toBeNull()
+  const queued = body().getByRole("link", { name: /1 follow-up waiting for blog/ })
+  expect(textOf(queued)!.endsWith("Queued·p")).toBe(true)
+  expect(headerOf(queued)).toBeNull()
+  fireEvent.click(body().getByRole("button", { name: "On hold (2)" }))
+  const busy = body().getByRole("link", { name: /Busy/ })
+  expect(textOf(busy)).toBe("BusyHeld·q")
+  expect(headerOf(busy)).toBeNull()
+})
+
+test("By name: rows read the status and the project again, with no headers", async () => {
+  sortSetup("name")
+  const blog = await body().findByRole("link", { name: /Blog/ })
+  expect(textOf(blog)).toBe("BlogWaiting on review·p")
+  expect(textOf(body().getByRole("link", { name: /Alpha/ }))).toBe("AlphaWorking·q")
+  expect(headerOf(blog)).toBeNull()
+  expect(textOf(body().getByRole("link", { name: /Title p:follow-ups\/01/ }))).toContain(
+    "Question·p",
+  )
 })
 
 test("on a phone a tap on a judge row closes the sliding sidebar", async () => {
