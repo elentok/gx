@@ -227,7 +227,7 @@ func TestExecute_TicketsReviewBundle_ChunksAreReadSafe(t *testing.T) {
 	for i, chunk := range chunks {
 		name := fmt.Sprintf("diff-go-%d.diff", i+1)
 		lines := strings.Split(strings.TrimSuffix(chunk, "\n"), "\n")
-		if len(chunk) > 50*1024 || len(lines) >= 2000 {
+		if len(chunk) > 32*1024 || len(lines) >= 2000 {
 			t.Errorf("%s is %d bytes, %d lines: over a cap", name, len(chunk), len(lines))
 		}
 		if !strings.HasPrefix(chunk, "diff --git ") {
@@ -280,7 +280,7 @@ func TestExecute_TicketsReviewBundle_CutsOnlyAnOversizedLine(t *testing.T) {
 
 	var body strings.Builder
 	for i, chunk := range chunks {
-		if len(chunk) > 50*1024 || !utf8.ValidString(chunk) {
+		if len(chunk) > 32*1024 || !utf8.ValidString(chunk) {
 			t.Errorf("chunk %d is %d bytes, valid UTF-8 %v", i+1, len(chunk), utf8.ValidString(chunk))
 		}
 		header, hunk, ok := strings.Cut(chunk, "\n@@")

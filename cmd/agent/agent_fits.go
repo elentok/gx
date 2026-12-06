@@ -19,7 +19,9 @@ import (
 // stepGrowth is the padded median context growth of each design step. The
 // grill-findings through branch steps run as one block, so they share a value.
 var stepGrowth = map[string]int{
-	string(tickets.StepSpec):           25_000,
+	// Entering the spec step needs the redraft room plus the first draft and one round.
+	string(tickets.StepSpec):           40_000,
+	fitsSpecRedraft:                    25_000,
 	string(tickets.StepReview):         20_000,
 	string(tickets.StepResolveTickets): 50_000,
 	string(tickets.StepChart):          60_000,
@@ -28,6 +30,10 @@ var stepGrowth = map[string]int{
 	string(tickets.StepBranch):         80_000,
 	string(tickets.StepDone):           0,
 }
+
+// fitsSpecRedraft is a --fits name only, not a Design step: it asks whether one
+// more spec redraft fits.
+const fitsSpecRedraft = "spec-redraft"
 
 // checkFitsStep refuses a step that is not a Design step.
 func checkFitsStep(step string) error {
@@ -41,6 +47,7 @@ func checkFitsStep(step string) error {
 			valid = append(valid, s)
 		}
 	}
+	valid = append(valid, fitsSpecRedraft)
 	return fmt.Errorf("step %q; want one of %s", step, strings.Join(valid, ", "))
 }
 
@@ -58,6 +65,7 @@ func runAgentFits(d Deps, out io.Writer, agentKind, session, cwd, stepName strin
 		}
 		if !on {
 			fmt.Fprintln(out, "auto-advance is off")
+			fmt.Fprintln(out, "stop")
 			return &cmdbase.ExitError{Code: 1}
 		}
 	}
@@ -74,8 +82,10 @@ func runAgentFits(d Deps, out io.Writer, agentKind, session, cwd, stepName strin
 	fmt.Fprintf(out, "used=%d growth=%d ceiling=%d\n", used, growth, ceiling)
 	// A session that has used nothing always fits: stopping cannot save any context.
 	if stepName != string(tickets.StepDone) && used > 0 && used+growth >= ceiling {
+		fmt.Fprintln(out, "stop")
 		return &cmdbase.ExitError{Code: 1}
 	}
+	fmt.Fprintln(out, "fits")
 	return nil
 }
 

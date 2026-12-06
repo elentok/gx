@@ -296,7 +296,7 @@ the ticket title during `resolve-tickets`.
      or a confirm card, never with a `Next:` line: auto-advance would start the next session before
      the person reads the reply. This holds in the last round too. Only a reply that settles every
      open question may end the run.
-   - **Before each redraft**, run `gx agent context-window --fits spec`. On a stop, end the run
+   - **Before each redraft**, run `gx agent context-window --fits spec-redraft`. On a stop, end the run
      with the run-end line.
    - **From the third draft on**, the subagent decides new design questions itself and lists each
      in a `## Self-decided design questions` section of the spec: the question, the choice and
@@ -579,7 +579,8 @@ Every step except charting and Destination confirmation (steps 1 and 2 end the r
 then run `gx agent context-window --fits <next step>`. On exit 0, chain: go back to "Detecting the
 next step" in the same session. On exit 1 or an error, end the run with the run-end line below;
 the server's auto-advance starts the next step in a fresh session. For a map ticket, use
-`resolve-tickets` as the next step.
+`resolve-tickets` as the next step. The last output line of the check is the verdict word, `fits`
+or `stop`, so no `echo` of the exit code is needed.
 
 Set `--design-step` to the step the next run starts, with
 `gx tickets set <project:epic> --design-step <step>`, before printing the run-end line. When

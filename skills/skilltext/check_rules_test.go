@@ -99,7 +99,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 		}},
 		{"fix tickets claim lint on add", "gx-to-tickets/fix-tickets.md", []string{"`--allow-claim-misses`", "claim lint"}},
 		{"code-review per-area files, spec path and coverage", "gx-code-review/SKILL.md", []string{
-			"at most 50 KB and under 2000 lines", "several chunks", "`offset` and `limit`", "`Not read: <diff files, or none>`", "listed under `Not read:`", "minus a trailing -impl", "`Covered:", "Spec reviewed N of M code-changing tickets", "Covered: <addresses reviewed> of <R> code-changing tickets", "`<R>` is the ticket count of that range", "`<M>` is only the epic total", "split parents with no commit of their own", "split-parent list", "nested splits", "must be in a `Covered:` line", "`implement` tickets plus their fix children", "`gx tickets root`", "**deferred**, never **approved**",
+			"at most 32 KB and under 2000 lines", "several chunks", "`offset` and `limit`", "`Not read: <diff files, or none>`", "listed under `Not read:`", "minus a trailing -impl", "`Covered:", "Spec reviewed N of M code-changing tickets", "Covered: <addresses reviewed> of <R> code-changing tickets", "`<R>` is the ticket count of that range", "`<M>` is only the epic total", "split parents with no commit of their own", "split-parent list", "nested splits", "must be in a `Covered:` line", "`implement` tickets plus their fix children", "`gx tickets root`", "**deferred**, never **approved**",
 		}},
 		{"code-review report files", "gx-code-review/SKILL.md", []string{
 			"### Report files", "`###` or deeper", "Reply with the report path", "`Covered:` and `Not read:`",
@@ -479,6 +479,7 @@ func TestCheckRulesAbsences(t *testing.T) {
 		}},
 		{"verify-epic", "gx-verify-epic/SKILL.md", []string{"CI does that", "gofmt -l"}},
 		{"index", "../.ai/index.md", []string{"make test-server", "-timeout 60s"}},
+		{"code-review diff files no longer 50 KB", "gx-code-review/SKILL.md", []string{"each at most 50 KB"}},
 	}
 	for _, c := range cases {
 		text := normalizeSpace(readFile(t, c.path))
@@ -486,6 +487,20 @@ func TestCheckRulesAbsences(t *testing.T) {
 			if strings.Contains(text, bad) {
 				t.Errorf("%s still holds %q", c.path, bad)
 			}
+		}
+	}
+}
+
+// The Quality and the Spec test-gap rule each carry the verify-ticket reading rule.
+func TestCodeReviewTestGapRulesSayHowToReadVerifyTickets(t *testing.T) {
+	text := normalizeSpace(readFile(t, "gx-code-review/SKILL.md"))
+	for _, want := range []string{
+		"Read verify tickets only when you have a test gap to report.",
+		"`gx tickets show <epic> --section Stories`",
+		"and read it whole, never through `head`.",
+	} {
+		if got := strings.Count(text, want); got != 2 {
+			t.Errorf("gx-code-review/SKILL.md has %q %d times, want 2 (Quality and Spec)", want, got)
 		}
 	}
 }

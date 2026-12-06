@@ -28,7 +28,7 @@ func reviewDigests(address string, e tickets.Epic) []*ticketDigest {
 	for _, tk := range typedticket.CodeChangingTickets(e) {
 		addr := fmt.Sprintf("%s/%s", address, tk.Identifier)
 		entry := digestEntry(addr, tk)
-		if len(out) == 0 || out[len(out)-1].n == reviewDigestMaxTickets || !fitsChunk(out[len(out)-1].body.String(), entry) {
+		if len(out) == 0 || out[len(out)-1].n == reviewDigestMaxTickets || !fitsWithin(reviewDigestMaxBytes, out[len(out)-1].body.String(), entry) {
 			out = append(out, &ticketDigest{first: addr})
 		}
 		d := out[len(out)-1]
@@ -51,7 +51,7 @@ func digestEntry(addr string, tk tickets.Ticket) string {
 	}
 	what := cmp.Or(section("What to build"), section("Problem"))
 	deviations := section("Spec deviations")
-	if fitsChunk(head, what, deviations) {
+	if fitsWithin(reviewDigestMaxBytes, head, what, deviations) {
 		return head + what + deviations
 	}
 	note := fmt.Sprintf("(shortened: `gx tickets show %s` has the full text)\n\n", addr)
@@ -61,10 +61,10 @@ func digestEntry(addr string, tk tickets.Ticket) string {
 	return head + note + what + "\n" + deviations + "\n"
 }
 
-// cutText is the longest start of text that fits one chunk next to used. The
+// cutText is the longest start of text that fits one digest next to used. The
 // result ends in a newline unless it is empty.
 func cutText(text string, used ...string) string {
-	size, lines := reviewBundleMaxBytes, reviewBundleMaxLines
+	size, lines := reviewDigestMaxBytes, reviewBundleMaxLines
 	for _, u := range used {
 		size -= len(u)
 		lines -= strings.Count(u, "\n")

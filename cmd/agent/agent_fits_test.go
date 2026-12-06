@@ -24,8 +24,11 @@ func TestExecute_AgentContextWindow_Fits(t *testing.T) {
 		used     int
 		wantExit int
 	}{
-		{"spec", 100_000, 0},
-		{"spec", 110_000, 1},
+		{"spec", 89_999, 0},
+		{"spec", 90_000, 1},
+		{"spec", 104_631, 1},
+		{"spec-redraft", 104_999, 0},
+		{"spec-redraft", 105_000, 1},
 		{"review", 109_999, 0},
 		{"review", 110_000, 1},
 		{"resolve-tickets", 79_999, 0},
@@ -59,13 +62,44 @@ func TestExecute_AgentContextWindow_Fits(t *testing.T) {
 func TestExecute_AgentContextWindow_FitsPrintsUsedGrowthCeiling(t *testing.T) {
 	t.Parallel()
 	var stdout bytes.Buffer
-	if err := execute(t, []string{"agent", "context-window", "--fits", "spec"}, fitsDeps(&stdout, 100_000)); err != nil {
+	if err := execute(t, []string{"agent", "context-window", "--fits", "spec"}, fitsDeps(&stdout, 50_000)); err != nil {
 		t.Fatalf("execute: %v", err)
 	}
-	for _, want := range []string{"100000", "25000", "130000"} {
+	for _, want := range []string{"50000", "40000", "130000"} {
 		if !strings.Contains(stdout.String(), want) {
 			t.Errorf("stdout %q missing %q", stdout.String(), want)
 		}
+	}
+}
+
+func TestExecute_AgentContextWindow_FitsEndsWithVerdictWord(t *testing.T) {
+	t.Parallel()
+	lastLine := func(s string) string {
+		lines := strings.Split(strings.TrimSpace(s), "\n")
+		return lines[len(lines)-1]
+	}
+	for _, tc := range []struct {
+		used     int
+		wantExit int
+		want     string
+	}{{50_000, 0, "fits"}, {104_631, 1, "stop"}} {
+		var stdout bytes.Buffer
+		code, err := fitsExit(t, []string{"agent", "context-window", "--fits", "spec"}, fitsDeps(&stdout, tc.used))
+		if err != nil || code != tc.wantExit || lastLine(stdout.String()) != tc.want {
+			t.Errorf("used=%d: code=%d err=%v out=%q, want exit %d ending %q", tc.used, code, err, stdout.String(), tc.wantExit, tc.want)
+		}
+	}
+
+	var stdout bytes.Buffer
+	d := fitsDeps(&stdout, 1_000)
+	env := map[string]string{"CLAUDE_CODE_SESSION_ID": "sess-1", holder.AgentSessionEnv: "gx-1"}
+	d.Getenv = func(k string) string { return env[k] }
+	d.ReadAutoAdvance = func(string) (bool, error) { return false, nil }
+	if code, err := fitsExit(t, []string{"agent", "context-window", "--fits", "spec"}, d); err != nil || code != 1 || lastLine(stdout.String()) != "stop" {
+		t.Errorf("auto-advance off: code=%d err=%v out=%q, want exit 1 ending stop", code, err, stdout.String())
+	}
+	if !strings.Contains(stdout.String(), "auto-advance is off") {
+		t.Errorf("out %q lost the auto-advance line", stdout.String())
 	}
 }
 
@@ -88,7 +122,7 @@ func TestExecute_AgentContextWindow_FitsUnknownStepErrors(t *testing.T) {
 	if err == nil || errors.As(err, &exitErr) {
 		t.Fatalf("err = %v, want a plain error", err)
 	}
-	for _, want := range []string{"chart", "spec", "branch"} {
+	for _, want := range []string{"chart", "spec", "spec-redraft", "branch"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("err %q does not list %q", err, want)
 		}
@@ -251,5 +285,8 @@ func TestExecute_AgentContextWindow_FitsReadErrorIsNotChain(t *testing.T) {
 	err := execute(t, []string{"agent", "context-window", "--fits", "spec"}, d)
 	if err == nil || errors.As(err, &exitErr) {
 		t.Fatalf("err = %v, want a plain error (caller treats any failure as stop)", err)
+	}
+	if strings.Contains(stdout.String(), "fits") || strings.Contains(stdout.String(), "stop") {
+		t.Errorf("stdout %q holds a verdict word on a plain error", stdout.String())
 	}
 }

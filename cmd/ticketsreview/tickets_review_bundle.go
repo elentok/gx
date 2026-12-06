@@ -19,10 +19,13 @@ import (
 	"github.com/elentok/gx/tickets/schema"
 )
 
-// These cap each diff file so a reviewer reads it in one Read, which refuses or
-// cuts a file that is too large.
+// These cap each bundle file so a reviewer reads it in one Read, which refuses or
+// cuts a file that is too large. A diff chunk sits well under the size at which a
+// Read was seen to cut; a ticket digest is prose and keeps the larger cap, because
+// each digest starts one Spec reviewer.
 const (
-	reviewBundleMaxBytes = 50 * 1024
+	reviewDiffMaxBytes   = 32 * 1024
+	reviewDigestMaxBytes = 50 * 1024
 	reviewBundleMaxLines = 1999
 )
 
@@ -325,15 +328,20 @@ func reviewDiffs(changed []string, diffs map[string]string) ([]reviewFile, []*di
 	return files, chunks
 }
 
-// fitsChunk reports whether texts together stay within both chunk caps. Each
-// text ends in a newline.
+// fitsChunk reports whether texts together fit one diff chunk. Each text ends in
+// a newline.
 func fitsChunk(texts ...string) bool {
+	return fitsWithin(reviewDiffMaxBytes, texts...)
+}
+
+// fitsWithin reports whether texts together stay within maxBytes and the line cap.
+func fitsWithin(maxBytes int, texts ...string) bool {
 	size, lines := 0, 0
 	for _, t := range texts {
 		size += len(t)
 		lines += strings.Count(t, "\n")
 	}
-	return size <= reviewBundleMaxBytes && lines <= reviewBundleMaxLines
+	return size <= maxBytes && lines <= reviewBundleMaxLines
 }
 
 // reviewPieces keeps one file's diff whole when it fits a chunk. Otherwise it
@@ -386,7 +394,7 @@ func splitDiffPart(part string) []string {
 			}
 			// Only a line that cannot fit under the repeated headers is cut.
 			for !fitsChunk(piece, line) {
-				cut := runeCut(line, reviewBundleMaxBytes-len(piece)-len("\n"))
+				cut := runeCut(line, reviewDiffMaxBytes-len(piece)-len("\n"))
 				piece += line[:cut] + "\n"
 				line = line[cut:]
 				startPiece(head)

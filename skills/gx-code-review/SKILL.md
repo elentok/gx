@@ -37,7 +37,7 @@ stop and fix the ticket's frontmatter before doing anything else.
 - Capture the diff scope once with `gx tickets review-bundle <project:epic>` (add `--out <dir>` to
   pick the directory; the default is a new temp directory). It writes `index.md` (merge-base, commit
   list, spec path, review skill paths, per-file index), the per-area diff files
-  (`diff-<area>-<n>.diff`, each at most 50 KB and under 2000 lines; docs, fixtures and lockfiles
+  (`diff-<area>-<n>.diff`, each at most 32 KB and under 2000 lines; docs, fixtures and lockfiles
   stay out of the code diffs), the ticket digests (`tickets-<n>.md`, each a range of at most 12
   code-changing tickets with their title, status, scope and `## Spec deviations`) and
   `deviations.md`. It prints `bundle:`, `index:`, `spec:` and `merge-base:`, the commit count and
@@ -173,7 +173,10 @@ reports yourself".
   full; it is not counted in the cap. Write this to your report file. Reply with the report path
   plus the `Not read:` line, not the report."
 - The test-gap rule: "Open verify tickets own test gaps. Report a missing test only when no open verify
-  ticket covers that story."
+  ticket covers that story. Read verify tickets only when you have a test gap to report. Then list
+  what each one covers in one call, `gx tickets show <epic> --section Stories`. Read one verify
+  ticket by its address only when that list does not settle it, and read it whole, never through
+  `head`."
 
 **Spec subagents** (one per ticket digest, whatever the configured skill list holds) each also get:
 
@@ -194,7 +197,10 @@ reports yourself".
   Neither line is counted in the cap. Write this to your report file. Reply with the report path
   plus the `Covered:` and `Not read:` lines, not the report."
 - The test-gap rule: "Open verify tickets own test gaps. Report a missing test only when no open verify
-  ticket covers that story."
+  ticket covers that story. Read verify tickets only when you have a test gap to report. Then list
+  what each one covers in one call, `gx tickets show <epic> --section Stories`. Read one verify
+  ticket by its address only when that list does not settle it, and read it whole, never through
+  `head`."
 
 A Spec subagent's range is its digest's range, so ranges never overlap. `<R>` is the ticket count of
 that range; `<M>` is only the epic total. With no digest (M is 0), run one Spec subagent on the spec alone. The Spec calls

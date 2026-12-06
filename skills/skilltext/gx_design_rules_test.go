@@ -267,7 +267,7 @@ func TestGxDesignSpecStepGrillsInPlace(t *testing.T) {
 		"`spec-round-`",
 		"2-round cap",
 		"A detour never resets it",
-		"gx agent context-window --fits spec",
+		"Before each redraft**, run `gx agent context-window --fits spec-redraft`", "The last output line of the check is the verdict word, `fits`",
 		"From the third draft on",
 		"## Self-decided design questions",
 		"disagree with, or one that changes user\n  stories or scope",
