@@ -206,7 +206,8 @@ func startWith(t *testing.T, store string, opts ...func(*server.Config)) *Harnes
 func (h *Harness) Env(key string) string { return harness.LookupEnv(h.cfg.Env, key) }
 
 // Restart stops the server and starts a new one on the same state dir, as a
-// crash-and-relaunch would.
+// crash-and-relaunch would. Web sign-in survives a restart: the login is kept
+// in the state dir, so WebDo keeps working with the same cookie.
 func (h *Harness) Restart(t *testing.T) {
 	t.Helper()
 	h.RestartAfter(t, func() {})

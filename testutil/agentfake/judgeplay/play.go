@@ -82,7 +82,7 @@ type Play struct {
 func Start(ctx context.Context, cfg Config, server Server) (*Play, error) {
 	script, err := cfg.script(server.Args)
 	if script.Record == "" {
-		return nil, err
+		return nil, cmp.Or(err, fmt.Errorf("judgeplay: the script of %v has no record", server.Args))
 	}
 	record, openErr := os.OpenFile(script.Record, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if openErr != nil {

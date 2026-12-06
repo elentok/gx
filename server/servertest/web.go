@@ -14,6 +14,7 @@ import (
 	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/devvite"
+	"github.com/elentok/gx/server/servertest/webcookie"
 	"github.com/elentok/gx/server/webauth"
 )
 
@@ -58,14 +59,14 @@ type loginEntry struct {
 	cookie *http.Cookie
 }
 
-// logins holds one signed-in cookie per harness: setup runs once, because a
+// logins holds one signed-in cookie per state dir: setup runs once, because a
 // second sign-in in the same TOTP step would be refused as a replay.
 var logins sync.Map
 
 // Login signs the harness in through the real setup routes and returns the cookie.
 func Login(t *testing.T, stateDir, base string) *http.Cookie {
 	t.Helper()
-	e, _ := logins.LoadOrStore(stateDir+"|"+WebBase(base), &loginEntry{})
+	e, _ := logins.LoadOrStore(stateDir, &loginEntry{})
 	entry := e.(*loginEntry)
 	entry.once.Do(func() {
 		h := &Harness{Client: apiclient.New(server.SocketPath(stateDir))}
@@ -74,7 +75,7 @@ func Login(t *testing.T, stateDir, base string) *http.Cookie {
 	if entry.cookie == nil {
 		t.Fatal("sign-in failed earlier in this harness")
 	}
-	return entry.cookie
+	return webcookie.ForBase(entry.cookie, base)
 }
 
 // WebSend sends an authenticated request with the given headers and an empty

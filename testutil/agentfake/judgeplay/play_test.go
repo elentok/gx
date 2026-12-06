@@ -60,6 +60,14 @@ func TestStart_FailedFirstRequestEndsTheRecordWithTheError(t *testing.T) {
 	wantFailedEnd(t, cfg, "false", record, "initialize")
 }
 
+func TestStart_ScriptWithoutRecordIsAnError(t *testing.T) {
+	cfg := Config{Scripts: map[string]Script{startJudge: {}}}
+	p, err := Start(context.Background(), cfg, Server{Command: "false", Args: []string{"--judge", startJudge}})
+	if p != nil || err == nil || !strings.Contains(err.Error(), "no record") {
+		t.Fatalf("Start = %v, %v, want a nil play and an error naming the missing record", p, err)
+	}
+}
+
 func TestStart_UnknownBehaviourEndsTheRecordWithTheError(t *testing.T) {
 	cfg, record := startConfig(t, "made-up")
 	wantFailedEnd(t, cfg, "false", record, `unknown behaviour "made-up"`)

@@ -30,7 +30,17 @@ repo root.
   the write.
 - `SetProjectRepo` and `SetProjectRepoNoAutoMerge` (`projects.go`): a One-off web test needs one of
   them. A cancelled One-off moves to `one-offs-archived` (repo path `server/queue/oneoffsweep.go`).
-- `StartWithStore` and `Harness.Restart` (`start.go`): use them to restart on the same store.
+- `StartWithStore` and `Harness.Restart` (`start.go`): use them to restart on the same store. Web
+  sign-in survives a restart: `WebDo` keeps working with the same cookie (`web.go`).
+- Some rig writers replace `project.json` and drop the repo. `WriteEpicFiles` and `WriteProjectEpic`
+  (`rigs/epics.go`) write a name-only body, so a repo written earlier is lost: set the repo after
+  them. `WriteProjectAgents` (`rigs/projectagents.go`) replaces the whole file with the repo it is
+  passed, `auto-ff-merge` on and the given agents JSON, so earlier settings such as `trunk` are
+  lost. `WriteEpic` keeps an existing file.
+- `"repo":""` (an empty repo passed to `SetProjectRepo` or `WriteProjectRepo`) is not "no repo": the
+  "project has no repo" check rejects only a missing key, and the empty path resolves to the process
+  working directory. In a Go test that is the package folder inside the gx checkout, so git work
+  can act on the checkout. Pass a temporary repo, or leave the key out for no repo.
 
 ## Turn hooks
 
