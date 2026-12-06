@@ -3,6 +3,7 @@ package epics
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -103,6 +104,32 @@ func TestDecorateDesignCard_CreateTickets(t *testing.T) {
 	if row.Working || row.StatusWords != "Designing" || row.Reason != "No design session is running" ||
 		strings.Contains(row.StatusWords, "so far") {
 		t.Fatalf("no session: %+v", row)
+	}
+}
+
+func TestDecorateDesignCardSlices_QuestionWinsAndTotalsSum(t *testing.T) {
+	m := tickets.Epic{Name: "map", IsMap: true}
+	cards := []sliceCard{
+		{row: wire.EpicListRow{Address: "proj:map-impl", Section: wire.SectionImplementing, Done: 1, Total: 2}},
+		{row: wire.EpicListRow{Address: "proj:map-part-2", Section: wire.SectionImplementing, Done: 1, Total: 3}},
+	}
+	var row wire.EpicListRow
+	row.Address, row.ProgressStep = "proj:map", wire.ProgressBranch
+	decorateDesignCardSlices(&row, m, cards, designActivity{running: true, asking: true})
+	if row.Section != wire.SectionNeedsYou || row.StatePill != PillQuestion {
+		t.Errorf("section %q pill %q, want needs-you Question", row.Section, row.StatePill)
+	}
+	if want := []string{"proj:map", "proj:map-impl", "proj:map-part-2"}; !slices.Equal(row.Addresses, want) {
+		t.Errorf("addresses = %v, want %v", row.Addresses, want)
+	}
+	if row.Done != 2 || row.Total != 5 || row.RingProgress != 40 {
+		t.Errorf("done %d total %d ring %d, want 2, 5, 40", row.Done, row.Total, row.RingProgress)
+	}
+
+	row = wire.EpicListRow{Address: "proj:map", ProgressStep: wire.ProgressCreateTickets}
+	decorateDesignCardSlices(&row, m, cards, designActivity{running: true})
+	if row.StatusWords != "Creating tickets (5 so far)..." {
+		t.Errorf("status words = %q, want the sum over both Slices", row.StatusWords)
 	}
 }
 

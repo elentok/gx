@@ -42,6 +42,17 @@ func TestEpicDetail_MapProgress(t *testing.T) {
 			"02-b.md": rigs.IssueMD("02", "open", "", "B"),
 		})
 
+		rigs.WriteEpicFiles(t, store, "m-create2", mapMD("design_step: create-tickets\n"+spec.SlicesMeta("m-create2-impl", "m-create2-part-2"), checked), done)
+		rigs.WriteEpicFiles(t, store, "m-create2-impl", "---\nstatus: draft\n---\n", map[string]string{
+			"01-a.md": rigs.IssueMD("01", "open", "", "A"),
+			"02-b.md": rigs.IssueMD("02", "open", "", "B"),
+		})
+		rigs.WriteEpicFiles(t, store, "m-create2-part-2", "---\nstatus: draft\n---\n", map[string]string{
+			"01-c.md": rigs.IssueMD("01", "open", "", "C"),
+			"02-d.md": rigs.IssueMD("02", "open", "", "D"),
+			"03-e.md": rigs.IssueMD("03", "open", "", "E"),
+		})
+
 		rigs.WriteEpicFiles(t, store, "m-back", mapMD("design_step: resolve-tickets\n", checked), map[string]string{
 			"01-a.md": rigs.IssueMD("01", "done", "", "A"),
 			"02-b.md": rigs.IssueMD("02", "open", "", "B"),
@@ -81,6 +92,7 @@ func TestEpicDetail_MapProgress(t *testing.T) {
 		{"m-fog", 1, "Resolve tickets · fog left"},
 		{"m-grill", 4, "Grill findings · 2 of 5"},
 		{"m-create", 5, "Create tickets · 2 tickets published"},
+		{"m-create2", 5, "Create tickets · 5 tickets published"},
 		{"m-back", 1, "Resolve tickets"},
 	}
 	for _, c := range cases {

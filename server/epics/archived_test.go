@@ -63,6 +63,25 @@ func TestEpicDetail_ArchivedListOrdersNewestFirstAndJoinsAPair(t *testing.T) {
 	}
 }
 
+func TestEpicDetail_ArchivedListJoinsEverySliceIncludingARenamedOne(t *testing.T) {
+	t.Parallel()
+	done := map[string]string{"01-a.md": rigs.IssueMD("01", "done", "", "A")}
+	h, base := rigs.StartEpicDetail(t, func(store string) {
+		design := "---\nstatus: open\nkind: map\ndesign_step: done\ncompleted_at: 2026-01-02T10:00:00Z\narchived_at: 2026-02-15T10:00:00Z\n" +
+			"slices:\n  - epic: two-impl\n    branch: two-impl\n  - epic: two-part-2-renamed\n    branch: two-part-2\n---\n"
+		rigs.WriteEpicFiles(t, store, ".archive/two", design, done)
+		rigs.WriteEpicFiles(t, store, ".archive/two-impl", archivedLoopFile("archived_at: 2026-02-15T10:00:00Z\n"), done)
+		rigs.WriteEpicFiles(t, store, ".archive/two-part-2-renamed", archivedLoopFile("archived_at: 2026-02-15T10:00:00Z\n"), done)
+	})
+	got := getArchivedList(t, h, base)
+	if len(got.Epics) != 1 {
+		t.Fatalf("rows = %+v, want one", got.Epics)
+	}
+	if want := []string{"proj:two", "proj:two-impl", "proj:two-part-2-renamed"}; !slices.Equal(got.Epics[0].Addresses, want) {
+		t.Errorf("addresses = %v, want %v", got.Epics[0].Addresses, want)
+	}
+}
+
 func TestEpicDetail_ArchivedListWorkspaceFallsBackToDefault(t *testing.T) {
 	t.Parallel()
 	done := map[string]string{"01-a.md": rigs.IssueMD("01", "done", "", "A")}
