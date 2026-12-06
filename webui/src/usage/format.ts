@@ -113,7 +113,7 @@ export function spendAmount(symbol: string, amount: number): string {
   return `${/[A-Za-z]$/.test(s) ? `${s} ` : s}${moneyFormat.format(amount)}`
 }
 
-const periodWords: Record<string, string> = {
+export const periodWords: Record<string, string> = {
   daily: "today",
   weekly: "this week",
   monthly: "this month",

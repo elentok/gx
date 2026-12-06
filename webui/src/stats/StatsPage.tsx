@@ -1,5 +1,5 @@
 import { Box, chakra, Text } from "@chakra-ui/react"
-import { useLayoutEffect, useRef, type ReactNode } from "react"
+import { Fragment, useLayoutEffect, useRef, type ReactNode } from "react"
 import { useSearchParams } from "react-router"
 import { useConnectionContext } from "../connection"
 import { useFetchedReady } from "../useReady"
@@ -21,7 +21,7 @@ import { DesignStats } from "./DesignStats"
 import { limitBurnCards } from "./LimitBurnCards"
 import { quotaCards } from "./QuotaCards"
 import { Section } from "./Section"
-import { spendCards } from "./SpendCards"
+import { SpendLimitCard, spendCards } from "./SpendCards"
 import {
   axisOf,
   parseRange,
@@ -143,9 +143,23 @@ function mentalHealthCards(stats: Stats, axis: DayAxis): ChartCard[] {
   ]
 }
 
-function costCards(stats: Stats, axis: DayAxis, project: string): ChartCard[] {
+/** A card that is not a StatCard: drawn as it is, never pinned. */
+type NodeCard = { id: string; node: ReactNode }
+type PageCard = ChartCard | NodeCard
+
+function costCards(stats: Stats, axis: DayAxis, project: string): PageCard[] {
+  const spend = stats.claude_spend
+  const limitCard: NodeCard[] = spend.limit
+    ? [
+        {
+          id: "claude-spend-limit",
+          node: <SpendLimitCard spend={spend} project={project} now={Date.now() / 1000} />,
+        },
+      ]
+    : []
   return [
-    ...spendCards({ axis, spend: stats.claude_spend, project }),
+    ...spendCards({ axis, spend, project }),
+    ...limitCard,
     ...limitBurnCards({ axis, burns: stats.limit_burn, project }),
     ...quotaCards(stats.limit_burn, axis, project),
     {
@@ -391,7 +405,8 @@ function ChartSections({
     [throughput, cost, grilling, friction, launch, mentalHealth].flat().map((c) => [c.id, c]),
   )
 
-  const draw = (card: ChartCard) => {
+  const draw = (card: PageCard) => {
+    if ("node" in card) return <Fragment key={card.id}>{card.node}</Fragment>
     const pinned = pins.includes(card.id)
     return (
       <StatCard
@@ -420,7 +435,7 @@ function ChartSections({
     mockPart: string,
     title: string,
     tone: Tone,
-    cards: ChartCard[],
+    cards: PageCard[],
     extra?: ReactNode,
   ) => {
     const left = cards.filter((c) => !pins.includes(c.id))

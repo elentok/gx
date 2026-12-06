@@ -39,6 +39,7 @@ import { modelName } from "../modelName"
 import { HarnessLabel } from "../ui/harness-label/HarnessLabel"
 import { CHART_COLORS, DayChart, type ChartColor } from "../ui/day-chart/DayChart"
 import { LineChart } from "../ui/day-chart/LineChart"
+import { SpendLineChart } from "../ui/day-chart/SpendLineChart"
 import { EmptyState } from "../ui/empty-state/EmptyState"
 import { InfoTip } from "../ui/info-tip/InfoTip"
 import { PromptBox } from "../ui/expandable-text/PromptBox"
@@ -385,6 +386,11 @@ const dayKeys = (n: number, from = 0) =>
 const weekDays = dayKeys(11)
 const comingChartDays = dayKeys(3, 11)
 const weekValues = [3, 5, 2, 4, null, 0, 6, 2, 1, 4, 3]
+const spendSamples = [
+  { at: 2, value: 20 },
+  { at: 8, value: 60 },
+  { at: 14, value: 110 },
+]
 const longDays = dayKeys(90)
 const longValues = longDays.map((_, i) => i % 7)
 const chartAxis = dayAxis(undefined, chartDays)
@@ -1041,6 +1047,42 @@ export const galleryEntries: GalleryEntry[] = [
       ...perChartColor((color) => (
         <LineChart axis={chartAxis} color={color} values={[3, 5, null, 0, 4, 2, 6]} />
       )),
+    ],
+  },
+  {
+    name: "SpendLineChart",
+    cases: [
+      {
+        label: "with forecast",
+        node: (
+          <SpendLineChart
+            samples={spendSamples}
+            limit={250}
+            start={0}
+            end={30}
+            forecast={{ at: 30, value: 180 }}
+          />
+        ),
+      },
+      {
+        label: "no forecast",
+        node: <SpendLineChart samples={spendSamples} limit={250} start={0} end={30} />,
+      },
+      {
+        label: "used above the limit",
+        node: (
+          <SpendLineChart
+            samples={[...spendSamples, { at: 14, value: 290 }]}
+            limit={250}
+            start={0}
+            end={30}
+          />
+        ),
+      },
+      {
+        label: "single sample",
+        node: <SpendLineChart samples={[{ at: 10, value: 60 }]} limit={250} start={0} end={30} />,
+      },
     ],
   },
   {
