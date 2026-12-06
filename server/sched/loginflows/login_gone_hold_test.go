@@ -158,6 +158,52 @@ func (f unreachableFake) Status(s agentrunner.Session) (agentrunner.Status, erro
 	return st, err
 }
 
+// unreachablePromptFake counts the prompts an unreachable holder failed.
+type unreachablePromptFake struct {
+	rigs.NamedFake
+	failed *atomic.Int32
+}
+
+func (f unreachablePromptFake) Prompt(s agentrunner.Session, text string) error {
+	err := f.NamedFake.Prompt(s, text)
+	if err != nil {
+		f.failed.Add(1)
+	}
+	return err
+}
+
+func TestClaudeLoginContinueWaitsOutAnUnreachableHolder(t *testing.T) {
+	t.Parallel()
+	var failed atomic.Int32
+	g := startResumeRig(t, "pty", func(f rigs.NamedFake) agentrunner.Runner {
+		return unreachablePromptFake{f, &failed}
+	}, func(c *server.Config) { c.GuardPoll = 10 * time.Millisecond })
+	g.checkStillLoggedOut(t)
+	g.r.SetTurnError(queueLabel, claudeauth.AgentError{Key: "e1", Name: "authentication_error", Status: 401})
+	g.r.SetState(queueLabel, agentrunner.StateIdle, "")
+	rigs.WaitHolds(t, g.f, events.LoginHeld, 1)
+
+	g.r.SetPromptErr(queueLabel, fmt.Errorf("prompt: %w", holder.ErrHolderUnreachable))
+	succeedTest(g.ctx, t, g.f.H, g.fake)
+	servertest.WaitState(t, rigs.DetectWait, "a failed continue", func() (bool, string) {
+		return failed.Load() > 0, fmt.Sprintf("failed %d", failed.Load())
+	})
+	run, _ := g.f.H.Server.Registry().Tracked(heldAddress)
+	if run.LoginHold == nil {
+		t.Fatal("hold ended on the unreachable holder")
+	}
+	assertHeld(t, g.f.H, heldAddress, g.f.TicketFile(t, "01"), "authentication_error")
+
+	g.r.SetPromptErr(queueLabel, nil)
+	servertest.WaitState(t, rigs.DetectWait, "the continue", func() (bool, string) {
+		got := strings.Join(g.r.Prompts(queueLabel), ",")
+		return strings.HasSuffix(got, ",continue") && strings.Count(got, ",continue") == 1, got
+	})
+	servertest.CommitWork(t, g.turn(queueLabel), "01")
+	rigs.ReportFinished(t, g.f, "01")
+	g.completes(t, queueLabel)
+}
+
 func TestClaudeLoginHoldWaitsOutAnUnreachableHolder(t *testing.T) {
 	t.Parallel()
 	for _, login := range []string{"stays blocked", "works meanwhile"} {

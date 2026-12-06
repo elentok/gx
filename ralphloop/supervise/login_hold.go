@@ -139,10 +139,36 @@ func continueHeld(d deps.Deps, p *LaunchParams, sessionID *string) error {
 			return nil
 		}
 	}
-	if err := PromptIdle(d, *p, "continue"); err != nil {
+	if err := promptHeld(d, p, sessionID); err != nil {
 		return fmt.Errorf("re-prompting %s after a Claude login hold: %w", p.Label, err)
 	}
 	return nil
+}
+
+// promptHeld sends "continue" and waits out an unreachable holder inside the
+// hold. A send that failed part way may still have started the turn, so the
+// turn counter from before it decides whether to send again; a died or done
+// agent takes the resume path. The PTY prompt clears gx's own unsent text
+// first, so a second send is safe.
+func promptHeld(d deps.Deps, p *LaunchParams, sessionID *string) error {
+	before, beforeErr := d.Runner.Status(p.SessionOrDefault())
+	for {
+		err := PromptIdle(d, *p, "continue")
+		if !errors.Is(err, holder.ErrHolderUnreachable) {
+			return err
+		}
+		status, serr := reachableStatus(d, *p)
+		switch {
+		case errors.Is(serr, ErrRunStopped) || errors.Is(serr, ErrServerStopping):
+			return serr
+		case p.Resume != nil && (errors.Is(serr, agentrunner.ErrSessionDied) || (serr == nil && status.State == agentrunner.StateDone)):
+			return continueHeld(d, p, sessionID)
+		case serr != nil:
+			return serr
+		case status.State == agentrunner.StateWorking || (beforeErr == nil && status.Turn != before.Turn):
+			return nil
+		}
+	}
 }
 
 // reachableStatus is the Status of p's session once its PTY holder answers: a
