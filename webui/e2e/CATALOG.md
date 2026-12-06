@@ -847,6 +847,15 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     its title alone, and judge rows have no header and read status, a dot and project. By name restores status, dot
     and project. Every two-line row is 46px in both sorts, and nested agent rows stay 36px (1280px) and 40px
     (390px);
+  - the same `project-names` server then checks the jump list (Cmd/Ctrl+K), at 1280px and 390px, moved here from
+    `jump.e2e.ts` 22. Back link count, then the phone layout for its time limit:
+    - every row is 60px, a row reads its project on line 2 (`gx`, `blog`, `dotfiles` for `ready-follow-ups`) and no row
+      reads "On hold" (a held row shows its project, the words are the section header);
+    - the long project name is cut off by the one-line clamp on a 60px row, and a chat with no project has one line and
+      its name at the row's vertical centre; arrows move the cursor, Escape closes, Enter opens;
+    - a search for `dotfiles` finds the Ready epic, its chat and `dotfiles-cleanup` (`dotfiles · home`) and none of the
+      other `ready-follow-ups` epics; the nested agent reads `gx · <epic>`; one epic's name puts its row first;
+    - Cmd/Ctrl+P keeps the old look: no project, and a row with no subtitle is under 60px;
   - (scenario `workspaces`; split from Workspaces for its time limit): one global keyboard ring (inset on a sidebar
     row's frame and the switcher, gap plus blue ring elsewhere, none after a click); an open menu keeps its drop shadow,
     and its highlighted item has the ring after a keyboard open and none after a mouse open and hover;
@@ -1063,7 +1072,7 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
 
 ## Layout and navigation (`jump`, `phone`, `modes`, `menu`)
 
-- **`jump.e2e.ts` 22. Epics button count, then the phone layout:**
+- **`jump.e2e.ts` 22. Back link count, then the phone layout:**
   - the sidebar footer's Epics button (a menu button, not a link; its Epics item opens the page) shows a badge that
     counts every card that needs you on any page and follows the server;
   - the page title is not a button;

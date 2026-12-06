@@ -556,6 +556,117 @@ test("Sidebar rows", async ({ page, start }) => {
     await expect(lineTwo("row-blog-3-follow-ups-waiting-for-rea")).toHaveText("Queued·blog")
     await sort("needs-you")
   }
+
+  // Two-line jump rows on the same server, at 1280px (popover) and 390px (sheet): 60px rows, the project on line 2.
+  const jump = page.getByRole("dialog", nav("Jump to"))
+  const palette = page.getByRole("dialog", nav("Commands"))
+  const options = jump.getByRole("option")
+  type Line = { title: string; sub: string; height: number; text: string; clipped: boolean }
+  const lines = async () => {
+    await expect(options.first()).toBeVisible()
+    return options.evaluateAll((els) =>
+      els.map((el) => {
+        const [t, s] = Array.from(el.querySelectorAll("p"))
+        return {
+          title: t?.firstChild?.textContent ?? "",
+          sub: s?.textContent ?? "",
+          height: el.getBoundingClientRect().height,
+          text: el.textContent ?? "",
+          // lineClamp(1) cuts by height with an ellipsis, so the text overflows vertically, not sideways.
+          clipped:
+            !!s && s.scrollHeight > s.clientHeight && getComputedStyle(s).overflow === "hidden",
+        }
+      }),
+    )
+  }
+  const find = (all: Line[], title: string, sub: string) =>
+    all.find((l) => l.title === title && l.sub === sub)
+  const openJump = async () => {
+    await goto(page, "#/epics")
+    await page.keyboard.press("ControlOrMeta+k")
+    await expect(jump).toBeVisible()
+    await expect(options.first()).toBeVisible()
+  }
+  const filter = jump.getByRole("combobox")
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await openJump()
+    await expect
+      .poll(async () => !!find(await lines(), "ready-follow-ups-2", "gx"), { timeout: 30_000 })
+      .toBe(true)
+    const all = await lines()
+    for (const l of all) expect(Math.abs(l.height - 60)).toBeLessThanOrEqual(0.5)
+    expect(find(all, "sidebar-project-name", "gx")).toBeTruthy()
+    for (const project of ["gx", "blog", "dotfiles"])
+      expect(find(all, "ready-follow-ups", project)).toBeTruthy()
+    expect(all.some((l) => /On hold/i.test(l.text))).toBe(false)
+    const long = all.find((l) => l.title === "epic-in-a-long-project")!
+    expect(long.sub).toBe(longProject)
+    expect(long.clipped).toBe(true)
+    // The chat with no project has no second line and its name sits at the row's vertical centre.
+    const bare = options.filter({ hasText: "quick question about tmux" })
+    await expect(bare).toHaveCount(1)
+    const bareBox = (await bare.boundingBox())!
+    const nameBox = (await bare.locator("p").first().boundingBox())!
+    expect(await bare.locator("p").count()).toBe(1)
+    expect(
+      Math.abs(nameBox.y + nameBox.height / 2 - (bareBox.y + bareBox.height / 2)),
+    ).toBeLessThanOrEqual(1.5)
+    // Arrows move the cursor, Escape closes, Enter opens the row.
+    await page.keyboard.press("ArrowDown")
+    await expect(jump.locator('[role="option"][aria-selected="true"]')).toHaveCount(1)
+    await page.keyboard.press("Escape")
+    await expect(jump).toHaveCount(0)
+    await openJump()
+    await page.keyboard.press("Enter")
+    await expect(jump).toHaveCount(0)
+
+    // Search: the project's epics, its chat and a row of another workspace.
+    await openJump()
+    await filter.fill("dotfiles")
+    await expect(options.filter({ hasText: "dotfiles-cleanup" })).toBeVisible()
+    const found = await lines()
+    expect(find(found, "dotfiles-cleanup", "dotfiles · home")).toBeTruthy()
+    expect(find(found, "ready-follow-ups", "dotfiles")).toBeTruthy()
+    expect(find(found, "zsh startup is slow", "dotfiles")).toBeTruthy()
+    for (const project of ["gx", "blog", "notes"])
+      expect(find(found, "ready-follow-ups", project)).toBeFalsy()
+    // A held row reads its project; "On hold" appears only as the section header.
+    await filter.fill("on-hold-epic")
+    await expect.poll(async () => !!find(await lines(), "on-hold-epic", "gx")).toBe(true)
+    expect((await lines()).some((l) => /On hold/i.test(l.text))).toBe(false)
+    await expect(jump.getByText("On hold", { exact: true })).toHaveCount(1)
+    // The fixture names the nested agent after its epic and a run hash, not after its ticket.
+    await filter.fill("iter-01")
+    await expect
+      .poll(async () =>
+        (await lines())
+          .filter((l) => /^web-performance-r-\w+-iter-01$/.test(l.title))
+          .map((l) => [l.sub, l.height]),
+      )
+      .toEqual([["gx · web-performance-regression-alerts", 60]])
+    // One epic's name puts its own row first.
+    await filter.fill("sidebar-project-name")
+    await expect.poll(async () => (await lines())[0]?.title).toBe("sidebar-project-name")
+    await page.keyboard.press("Escape")
+    await expect(jump).toHaveCount(0)
+  }
+
+  // The command palette keeps its old look: no project line, and a row with no subtitle is under 60px.
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await goto(page, "#/epics")
+  await page.keyboard.press("ControlOrMeta+p")
+  await expect(palette).toBeVisible()
+  for (const label of [/^New design/, /^Go to Epics/]) {
+    expect(
+      (await palette.getByRole("option").filter({ hasText: label }).boundingBox())!.height,
+    ).toBeLessThan(60)
+  }
+  await expect(palette.getByRole("option").filter({ hasText: /\bgx\b|notes · home/ })).toHaveCount(
+    0,
+  )
+  await page.keyboard.press("Escape")
+  await expect(palette).toHaveCount(0)
 })
 
 const frameBox = async (li: Locator) => (await li.locator("xpath=./*[1]").boundingBox())!
