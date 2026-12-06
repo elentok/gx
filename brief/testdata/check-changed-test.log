@@ -1,0 +1,27 @@
+$ gx brief go-test ./a
+FAIL go-test: 1 failed in 1.50s
+example.com/a
+  TestAlpha a_test.go:12
+        a_test.go:12: alpha went wrong
+re-run only the failing tests: gx brief go-test example.com/a -run '^(TestAlpha)$'
+0.4s  TestAlpha  FAIL
+0.1s  TestAlphaOk
+/Users/david/.local/share/gx/brief/20261201T100000.000000000-go-test.log
+$ gx brief go-test ./b
+PASS go-test: 4 tests in 0.30s
+/Users/david/.local/share/gx/brief/20261201T100001.000000000-go-test.log
+$ gx brief go-test ./c
+FAIL go-test: example.com/c timed out after 1s in 1.20s
+example.com/c
+  TestStuck
+    panic: test timed out after 1s
+re-run only the failing tests: gx brief go-test example.com/c -run '^(TestStuck)$'
+/Users/david/.local/share/gx/brief/20261201T100002.000000000-go-test.log
+FAIL go-test: 1 failed in 0.90s
+example.com/d
+  TestDelta d_test.go:7
+        d_test.go:7: delta went wrong
+re-run only the failing tests: gx brief go-test example.com/d -run '^(TestDelta)$'
+/Users/david/.local/share/gx/brief/20261201T100003.000000000-go-test.log
+PASS vitest: 3 tests in 0.50s
+/Users/david/.local/share/gx/brief/20261201T100004.000000000-vitest.log

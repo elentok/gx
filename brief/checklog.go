@@ -7,14 +7,16 @@ import (
 
 var (
 	checkSectionRE = regexp.MustCompile(`(?m)^== \S+ ==$`)
+	testFailRE     = regexp.MustCompile(`(?m)^FAIL (go-test|vitest|playwright): `)
+	reportEndRE    = regexp.MustCompile(`^(\$ |PASS |NO VERDICT |LIST )`)
 	slowLineRE     = regexp.MustCompile(`^\s*slow test (.+? took .+)$`)
 	failedWordRE   = regexp.MustCompile(`(?mi)^FAIL\b|\b[1-9]\d* failed\b`)
 )
 
-// IsCheckLog reports whether data is a `gx check` test.log: the make-style
-// run of several brief calls, each under a `== name ==` heading.
+// IsCheckLog reports whether data is a `gx check` test.log: the run of several
+// brief calls, under `== name ==` headings (full mode) or without (changed).
 func IsCheckLog(data []byte) bool {
-	return checkSectionRE.Match(data)
+	return checkSectionRE.Match(data) || testFailRE.Match(data)
 }
 
 // SaysFailed reports whether a log says something failed, parsed or not.
@@ -23,9 +25,9 @@ func SaysFailed(data []byte) bool {
 }
 
 // ParseCheckLog lists the failures a `gx check` test.log names: every test
-// under a `FAIL tool:` section (go packages and playwright files share one
-// shape: a location line, then the test name indented by two, then its text)
-// and every `slow test` limit line.
+// under a `FAIL tool:` section (a location line, then the test name indented
+// by two, then its text) and every `slow test` limit line. A report's first
+// line (`$ `, PASS, ...) ends the section.
 func ParseCheckLog(data []byte) []Unit {
 	return ScanCheckLog(data, func(string, string) {})
 }
@@ -46,7 +48,7 @@ func ScanCheckLog(data []byte, visit func(test, line string)) []Unit {
 		owner := ""
 		switch {
 		case line == "":
-		case strings.HasPrefix(line, "== "):
+		case strings.HasPrefix(line, "== "), reportEndRE.MatchString(line):
 			inFail, location = false, ""
 		case strings.HasPrefix(line, "FAIL ") && strings.Contains(line, ":"):
 			inFail, location = true, ""

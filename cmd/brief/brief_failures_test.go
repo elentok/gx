@@ -141,6 +141,31 @@ func TestBrief_FailuresReadsACheckLogByTestName(t *testing.T) {
 	}
 }
 
+func TestBrief_FailuresReadsAChangedModeCheckLogWithoutHeadings(t *testing.T) {
+	t.Parallel()
+	log, err := filepath.Abs("../../brief/testdata/check-changed-test.log")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, code := runBriefCmd(t, t.TempDir(), "failures", log)
+	if code != 1 {
+		t.Fatalf("exit = %d, out:\n%s", code, out)
+	}
+	if strings.Contains(out, "no parsed failures") {
+		t.Fatalf("the log was not read as a check log:\n%s", out)
+	}
+	for _, want := range []string{"3 failed (check)", "  TestAlpha", "  TestStuck", "  TestDelta"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+	for _, bad := range []string{"TestAlphaOk", "PASS ", "re-run only", "-go-test.log", "-vitest.log"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("output holds %q, which is no failure:\n%s", bad, out)
+		}
+	}
+}
+
 // indexOf writes a brief index whose entries point at fixture logs and
 // returns the directory to run in.
 func indexOf(t *testing.T, entries ...brief.IndexEntry) string {

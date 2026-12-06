@@ -10,6 +10,21 @@ import (
 	"github.com/elentok/gx/brief"
 )
 
+func TestRun_ReadsAChangedModeCheckLogWithTestNames(t *testing.T) {
+	t.Parallel()
+	log, err := filepath.Abs(filepath.Join("..", "testdata", "check-changed-test.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var w bytes.Buffer
+	if code := Run(t.TempDir(), log, "delta went wrong", &w); code != brief.ExitPass {
+		t.Fatalf("exit = %d, out:\n%s", code, w.String())
+	}
+	if want := "example.com/d.TestDelta d_test.go:7: "; !strings.Contains(w.String(), want) {
+		t.Errorf("match lacks the test name %q:\n%s", want, w.String())
+	}
+}
+
 func TestRun_ReadsACheckLogWithTestNames(t *testing.T) {
 	t.Parallel()
 	log, err := filepath.Abs(filepath.Join("..", "testdata", "check-test.log"))

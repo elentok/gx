@@ -1,6 +1,7 @@
 package check
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -13,6 +14,15 @@ func TestRender_FailingPlaywrightFlowsOfACheckLogAreNamedInTheSummary(t *testing
 		if !strings.Contains(out, want) {
 			t.Errorf("summary lacks %q:\n%s", want, out)
 		}
+	}
+}
+
+func TestCheckLogFailures_ReadsAChangedModeLogWithoutHeadings(t *testing.T) {
+	t.Parallel()
+	got := checkLogFailures("../brief/testdata/check-changed-test.log")
+	want := []string{"example.com/a.TestAlpha a_test.go:12", "example.com/c.TestStuck", "example.com/d.TestDelta d_test.go:7"}
+	if !slices.Equal(got, want) {
+		t.Errorf("failures = %q, want %q", got, want)
 	}
 }
 
