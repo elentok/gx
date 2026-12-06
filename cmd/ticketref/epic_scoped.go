@@ -30,7 +30,8 @@ func SplitProjectEpic(s string) (project, epic string, ok bool) {
 }
 
 // ResolveAddTarget turns add's argument into the epic to allocate in and the
-// parent ticket id: an epic (name or path) as before, `project:epic` for an
+// parent ticket id: an epic (a path, or a bare name that inside a registered
+// project always means the project's tracker, created if missing), `project:epic` for an
 // epic of another registered project, or a ticket address, which names the
 // epic and the parent in one go.
 func ResolveAddTarget(env cmdbase.Env, arg, parentFlag string) (epicPath, parent string, err error) {
@@ -40,7 +41,11 @@ func ResolveAddTarget(env cmdbase.Env, arg, parentFlag string) (epicPath, parent
 	}
 	dirs := env.Dirs()
 	epicPath = ResolveEpicArg(dirs, arg, cwd)
-	if isDir(epicPath) {
+	bare := !strings.ContainsRune(arg, filepath.Separator)
+	// Inside a registered project a bare name that is not a tracker epic means
+	// the tracker, even when the current folder holds a folder of that name.
+	_, rootErr := tickets.RootForDirs(dirs, cwd)
+	if isDir(epicPath) && !(bare && epicPath == arg && rootErr == nil) {
 		return epicTarget(arg, epicPath, parentFlag)
 	}
 	if project, epic, ok := SplitProjectEpic(arg); ok {
@@ -59,15 +64,13 @@ func ResolveAddTarget(env cmdbase.Env, arg, parentFlag string) (epicPath, parent
 		// A bare slug that names no existing epic would be created relative to
 		// cwd. Only a registered project's tracker may hold it, so refuse when
 		// cwd belongs to none.
-		if !strings.ContainsRune(arg, filepath.Separator) {
+		if bare {
 			root, rootErr := tickets.RootForDirs(dirs, cwd)
 			if rootErr != nil {
 				return "", "", rootErr
 			}
 			// The epic folder may be gone, every one-off in it aged out.
-			if _, _, err := epicTarget(arg, filepath.Join(root, arg), parentFlag); err != nil {
-				return "", "", err
-			}
+			return epicTarget(arg, filepath.Join(root, arg), parentFlag)
 		}
 		return epicTarget(arg, epicPath, parentFlag)
 	}

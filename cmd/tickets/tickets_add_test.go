@@ -600,6 +600,44 @@ func TestExecute_TicketsAdd_BareSlugOutsideProjectRefuses(t *testing.T) {
 	}
 }
 
+func TestExecute_TicketsAdd_BareSlugCreatesInTracker(t *testing.T) {
+	cases := []struct {
+		name      string
+		epic      string
+		args      []string
+		localDir  bool
+		wantIssue string
+	}{
+		{name: "missing epic with body", epic: "fresh", args: []string{"--slug", "x", "--body", "# X\n"}, wantIssue: "01-x.md"},
+		{name: "missing epic without body", epic: "plain", args: []string{"--slug", "x"}, wantIssue: "01-x.md"},
+		{name: "same-named local folder", epic: "docs", args: []string{"--slug", "x", "--body", "# X\n"}, localDir: true, wantIssue: "01-x.md"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			repo, project := cmdtest.SetupShowProject(t)
+			t.Chdir(repo)
+			if tc.localDir {
+				if err := os.MkdirAll(filepath.Join(repo, tc.epic), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			args := append([]string{"tickets", "add", tc.epic}, tc.args...)
+			if _, err := runIn(t, repo, args...); err != nil {
+				t.Fatalf("add: %v", err)
+			}
+			if _, err := os.Stat(filepath.Join(project, tc.epic, "issues", tc.wantIssue)); err != nil {
+				t.Errorf("ticket not in tracker: %v", err)
+			}
+			for _, stray := range []string{"ticket.md", "issues"} {
+				if _, err := os.Stat(filepath.Join(repo, tc.epic, stray)); !os.IsNotExist(err) {
+					t.Errorf("stray %s under the current folder: %v", stray, err)
+				}
+			}
+		})
+	}
+}
+
 func TestExecute_TicketsAdd_FieldFlags(t *testing.T) {
 	repo, project := cmdtest.SetupShowProject(t)
 
