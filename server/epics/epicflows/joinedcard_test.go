@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -19,10 +20,16 @@ import (
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/agentfake"
+	"github.com/elentok/gx/testutil/gxfixture/spec"
 )
 
-func joinedMapMD(step string) string {
-	return "---\nstatus: open\nkind: map\ndesign_step: " + step + "\n---\n"
+// joinedMapMD is a map at step whose Slice list holds the given epics.
+func joinedMapMD(step string, sliceEpics ...string) string {
+	list := ""
+	if len(sliceEpics) > 0 {
+		list = spec.SlicesMeta(sliceEpics...)
+	}
+	return "---\nstatus: open\nkind: map\ndesign_step: " + step + "\n" + list + "---\n"
 }
 
 func TestEpicList_JoinedCardPhases(t *testing.T) {
@@ -34,11 +41,11 @@ func TestEpicList_JoinedCardPhases(t *testing.T) {
 	draftImplMD := "---\nstatus: draft\n---\n"
 
 	rigs.WriteEpicFiles(t, store, "designing", joinedMapMD("spec"), mapTickets)
-	rigs.WriteEpicFiles(t, store, "creating", joinedMapMD("create-tickets"), mapTickets)
+	rigs.WriteEpicFiles(t, store, "creating", joinedMapMD("create-tickets", "creating-impl"), mapTickets)
 	rigs.WriteEpicFiles(t, store, "creating-impl", draftImplMD, implTickets)
-	rigs.WriteEpicFiles(t, store, "building", joinedMapMD("branch"), mapTickets)
+	rigs.WriteEpicFiles(t, store, "building", joinedMapMD("branch", "building-impl"), mapTickets)
 	rigs.WriteEpicFiles(t, store, "building-impl", implMD, implTickets)
-	rigs.WriteEpicFiles(t, store, "queued-done", joinedMapMD("done"), mapTickets)
+	rigs.WriteEpicFiles(t, store, "queued-done", joinedMapMD("done", "queued-done-impl"), mapTickets)
 	rigs.WriteEpicFiles(t, store, "queued-done-impl", implMD, implTickets)
 	rigs.WriteEpicFiles(t, store, "orphan-impl", implMD, implTickets)
 	rigs.WriteEpicFiles(t, store, "solo", joinedMapMD("spec"), mapTickets)
@@ -106,7 +113,7 @@ func TestEpicList_PairedMap(t *testing.T) {
 	tix := map[string]string{"01-a.md": rigs.IssueMD("01", "done", "", "A")}
 	h, base := rigs.StartEpicDetail(t, func(store string) {
 		for _, m := range []string{"both", ".archive/both", "onlylive", ".archive/onlyarch", ".archive/pair"} {
-			rigs.WriteEpicFiles(t, store, m, joinedMapMD("branch"), tix)
+			rigs.WriteEpicFiles(t, store, m, joinedMapMD("branch", strings.TrimPrefix(m, ".archive/")+"-impl"), tix)
 		}
 		for _, l := range []string{
 			"both-impl", ".archive/both-impl", ".archive/onlylive-impl", "onlyarch-impl", ".archive/pair-impl",
@@ -181,7 +188,7 @@ func TestEpicList_JoinedCardDesignQuestionWinsNeedsYou(t *testing.T) {
 	cfg := t.TempDir()
 	store := t.TempDir()
 	tix := map[string]string{"01-a.md": rigs.IssueMD("01", "done", "", "A")}
-	rigs.WriteEpicFiles(t, store, "m", joinedMapMD("done"), tix)
+	rigs.WriteEpicFiles(t, store, "m", joinedMapMD("done", "m-impl"), tix)
 	rigs.WriteEpicFiles(t, store, "m-impl", "---\nstatus: open\n---\n", map[string]string{"01-a.md": rigs.IssueMD("01", "open", "", "A")})
 	servertest.SetProjectRepoNoAutoMerge(t, store, "proj", testutil.TempRepo(t))
 
@@ -265,7 +272,7 @@ func TestEpicList_DoneJoinedCardWithQueuedImplSitsInProgress(t *testing.T) {
 	t.Parallel()
 	tix := map[string]string{"01-a.md": rigs.IssueMD("01", "open", "", "A")}
 	h, base := rigs.StartEpicDetail(t, func(store string) {
-		rigs.WriteEpicFiles(t, store, "m", joinedMapMD("done"), tix)
+		rigs.WriteEpicFiles(t, store, "m", joinedMapMD("done", "m-impl"), tix)
 		rigs.WriteEpicFiles(t, store, "m-impl", "---\nstatus: open\n---\n", tix)
 	})
 
@@ -336,9 +343,9 @@ func TestEpicList_JoinedCardCarriesImplQueueSlot(t *testing.T) {
 	tix := map[string]string{"01-a.md": rigs.IssueMD("01", "open", "", "A")}
 	h, base := rigs.StartEpicDetail(t, func(store string) {
 		rigs.WriteEpicFiles(t, store, "other", "---\nstatus: open\n---\n", tix)
-		rigs.WriteEpicFiles(t, store, "queued", joinedMapMD("done"), tix)
+		rigs.WriteEpicFiles(t, store, "queued", joinedMapMD("done", "queued-impl"), tix)
 		rigs.WriteEpicFiles(t, store, "queued-impl", "---\nstatus: open\n---\n", tix)
-		rigs.WriteEpicFiles(t, store, "idle", joinedMapMD("done"), tix)
+		rigs.WriteEpicFiles(t, store, "idle", joinedMapMD("done", "idle-impl"), tix)
 		rigs.WriteEpicFiles(t, store, "idle-impl", "---\nstatus: open\n---\n", tix)
 	})
 

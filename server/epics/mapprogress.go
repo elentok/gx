@@ -75,8 +75,14 @@ func currentStepNote(m tickets.Epic, byName map[string]tickets.Epic, step wire.P
 		checked, total := findingCounts(schema.Section(m.Body, "Review findings"))
 		return fmt.Sprintf(" · %d of %d", checked, total)
 	case wire.ProgressCreateTickets:
-		if impl, ok := byName[m.Name+tickets.ImplEpicSuffix]; ok && impl.Status == string(schema.StatusDraft) {
-			n := len(impl.Tickets)
+		draft, n := false, 0
+		for _, entry := range m.Slices {
+			if slice, ok := byName[entry.Epic]; ok && slice.Status == string(schema.StatusDraft) {
+				draft = true
+				n += len(slice.Tickets)
+			}
+		}
+		if draft {
 			if n == 1 {
 				return " · 1 ticket published"
 			}

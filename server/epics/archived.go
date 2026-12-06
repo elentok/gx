@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/elentok/gx/server/queue"
@@ -61,12 +60,18 @@ func archivedRows(project string, archived, live []tickets.Epic, knownWorkspaces
 	for _, e := range archived {
 		byName[e.Name] = e
 	}
+	// listed is every epic an archived Design lists: it has no row of its own.
+	listed := map[string]bool{}
+	for _, e := range archived {
+		if e.IsMap {
+			for _, entry := range e.Slices {
+				listed[entry.Epic] = true
+			}
+		}
+	}
 	var rows []wire.ArchivedEpicRow
 	for _, e := range archived {
-		if e.IsPlanEpic() {
-			continue
-		}
-		if design, ok := strings.CutSuffix(e.Name, tickets.ImplEpicSuffix); ok && byName[design].IsMap {
+		if e.IsPlanEpic() || listed[e.Name] {
 			continue
 		}
 		addr := project + ":" + e.Name
@@ -80,8 +85,10 @@ func archivedRows(project string, archived, live []tickets.Epic, knownWorkspaces
 		}
 		if e.IsMap {
 			row.Kind = wire.EpicKindMap
-			if _, ok := byName[e.Name+tickets.ImplEpicSuffix]; ok {
-				row.Addresses = append(row.Addresses, addr+tickets.ImplEpicSuffix)
+			for _, entry := range e.Slices {
+				if _, ok := byName[entry.Epic]; ok {
+					row.Addresses = append(row.Addresses, project+":"+entry.Epic)
+				}
 			}
 		}
 		if knownWorkspaces[e.ArchivedWorkspace] {

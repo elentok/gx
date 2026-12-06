@@ -23,7 +23,7 @@ func startWorkspaceRig(t *testing.T) wsRig {
 	mapTickets := map[string]string{"01-a.md": rigs.IssueMD("01", "done", "", "A")}
 	implTickets := map[string]string{"01-a.md": rigs.IssueMD("01", "open", "", "A")}
 	rigs.WriteEpicFiles(t, store, "plain", "---\nstatus: open\n---\n", map[string]string{"01-a.md": rigs.IssueMD("01", "open", "", "A")})
-	rigs.WriteEpicFiles(t, store, "design", joinedMapMD("branch"), mapTickets)
+	rigs.WriteEpicFiles(t, store, "design", joinedMapMD("branch", "design-impl"), mapTickets)
 	rigs.WriteEpicFiles(t, store, "design-impl", "---\nstatus: open\n---\n", implTickets)
 	rigs.WriteEpicFiles(t, store, "follow-ups", "---\nstatus: open\n---\n", map[string]string{"01-a.md": rigs.IssueMD("01", "open", "", "F")})
 	servertest.WriteTicketWith(t, store, "proj", "stuck", "01", "broken", servertest.TicketOpts{PauseReason: "iteration-error"})

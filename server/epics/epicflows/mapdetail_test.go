@@ -10,6 +10,7 @@ import (
 
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/testutil"
+	"github.com/elentok/gx/testutil/gxfixture/spec"
 )
 
 func TestEpicDetail_MapProgress(t *testing.T) {
@@ -35,7 +36,7 @@ func TestEpicDetail_MapProgress(t *testing.T) {
 
 		rigs.WriteEpicFiles(t, store, "m-fog", mapMD("design_step: resolve-tickets\n", "\n## Not yet specified\n\n- the schema\n"), done)
 		rigs.WriteEpicFiles(t, store, "m-grill", mapMD("design_step: grill-findings\n", findings), done)
-		rigs.WriteEpicFiles(t, store, "m-create", mapMD("design_step: create-tickets\n", checked), done)
+		rigs.WriteEpicFiles(t, store, "m-create", mapMD("design_step: create-tickets\n"+spec.SlicesMeta("m-create-impl"), checked), done)
 		rigs.WriteEpicFiles(t, store, "m-create-impl", "---\nstatus: draft\n---\n", map[string]string{
 			"01-a.md": rigs.IssueMD("01", "open", "", "A"),
 			"02-b.md": rigs.IssueMD("02", "open", "", "B"),

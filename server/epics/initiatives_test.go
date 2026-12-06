@@ -168,6 +168,7 @@ func seedBackLinks(t *testing.T, store string) {
 		if milestone != "" {
 			fm += "milestone: " + milestone + "\n"
 		}
+		fm += "slices:\n  - epic: " + name + "-impl\n    branch: " + name + "-impl\n"
 		rigs.WriteEpicFiles(t, store, name, fm+"---\n", open)
 	}
 	rigs.WriteEpicFiles(t, store, "alpha", initiativeMD("", "- a | a name | goal: ga | design: other\n- b | b name | goal: gb | design: ok\n- c | c name | goal: gc | design: arch\n"), nil)

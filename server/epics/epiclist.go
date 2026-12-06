@@ -217,17 +217,20 @@ func (s *Epics) buildCardList() (wire.EpicList, error) {
 // so that epic gets no row of its own.
 func (s *Epics) projectCards(project string, epics []tickets.Epic, designs map[string]designActivity, needs followUpNeeds, qidx queueIndex) []wire.EpicListRow {
 	byName := epicsByName(epics)
-	// joined maps a listed map's name to its -impl epic.
-	joined := map[string]tickets.Epic{}
+	// joined maps a listed map's name to its Slices in list order. A listed
+	// Slice missing from the store is skipped.
+	joined := map[string][]tickets.Epic{}
+	joinedSlice := map[string]bool{}
 	for _, e := range epics {
-		if impl, ok := byName[e.Name+tickets.ImplEpicSuffix]; ok && e.IsMap && epicListed(e) {
-			joined[e.Name] = impl
+		if !e.IsMap || !epicListed(e) {
+			continue
 		}
-	}
-	isJoinedImpl := func(e tickets.Epic) bool {
-		name, ok := strings.CutSuffix(e.Name, tickets.ImplEpicSuffix)
-		_, has := joined[name]
-		return ok && has
+		for _, entry := range e.Slices {
+			if slice, ok := byName[entry.Epic]; ok {
+				joined[e.Name] = append(joined[e.Name], slice)
+				joinedSlice[slice.Name] = true
+			}
+		}
 	}
 
 	archived := s.archivedOrNone(project)
@@ -242,20 +245,18 @@ func (s *Epics) projectCards(project string, epics []tickets.Epic, designs map[s
 		rows = append(rows, s.oneOffCards(project, e, qidx)...)
 	}
 	for _, e := range epics {
-		if !epicListed(e) || isJoinedImpl(e) {
+		if !epicListed(e) || joinedSlice[e.Name] {
 			continue
 		}
 		row := s.epicListRow(project, e, qidx)
 		applyBlockers(&row, e, s.blockersOf(project, e, byName))
 		if e.IsMap {
 			row.ProgressStep = queue.MapProgress(e)
-			var impl *wire.EpicListRow
-			implEpic, ok := joined[e.Name]
-			if ok {
-				r := s.epicListRow(project, implEpic, qidx)
-				impl = &r
+			var cards []sliceCard
+			for _, slice := range joined[e.Name] {
+				cards = append(cards, sliceCard{row: s.epicListRow(project, slice, qidx), epic: slice})
 			}
-			decorateDesignCard(&row, e, impl, implEpic, designs[row.Address])
+			decorateDesignCardSlices(&row, e, cards, designs[row.Address])
 		}
 		row.BackLink = backLinkOf(project, e, all)
 		// e, not the row: a joined card can carry the -impl address.

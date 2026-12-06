@@ -3,6 +3,7 @@ package epics
 import (
 	"errors"
 	"io/fs"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -30,12 +31,16 @@ func publishedSlugs(impl tickets.Epic) map[string]string {
 // the detail's progress. It reads no transcript, so the list can call it. total
 // is zero without drafts, and for a progress file that does not parse, which the
 // detail logs.
-func writtenCounts(m, impl tickets.Epic) (written, total int) {
+func writtenCounts(m tickets.Epic, impls ...tickets.Epic) (written, total int) {
 	progress, err := ticketspec.ReadProgress(ticketspec.DraftManifestPath(m.Path))
 	if err != nil {
 		return 0, 0
 	}
-	built := ticketwriting.Build(ticketwriting.Input{Rows: progress.Tickets, Published: publishedSlugs(impl)})
+	published := map[string]string{}
+	for _, impl := range impls {
+		maps.Copy(published, publishedSlugs(impl))
+	}
+	built := ticketwriting.Build(ticketwriting.Input{Rows: progress.Tickets, Published: published})
 	return built.Written, built.Total
 }
 

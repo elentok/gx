@@ -96,8 +96,8 @@ func TestEpicList_DesignAndJoinedCardsCarryTheTimePair(t *testing.T) {
 	mapFront := func(extra string) string {
 		return "---\nstatus: open\nkind: map\ndesign_step: spec\n" + extra + "---\n"
 	}
-	joinedFront := func(step, extra string) string {
-		return "---\nstatus: open\nkind: map\ndesign_step: " + step + "\n" + extra + "---\n"
+	joinedFront := func(name, step, extra string) string {
+		return "---\nstatus: open\nkind: map\ndesign_step: " + step + "\n" + extra + "slices:\n  - epic: " + name + "-impl\n    branch: " + name + "-impl\n---\n"
 	}
 	const (
 		created = "created_at: 2026-01-01T10:00:00Z\n"
@@ -109,11 +109,11 @@ func TestEpicList_DesignAndJoinedCardsCarryTheTimePair(t *testing.T) {
 	rigs.WriteEpicFiles(t, store, "stopped", mapFront(created+started), open)
 	rigs.WriteEpicFiles(t, store, "stopped-nostamp", mapFront(created), open)
 	rigs.WriteEpicFiles(t, store, "finished", "---\nstatus: done\nkind: map\ndesign_step: done\n"+created+done+"---\n", open)
-	rigs.WriteEpicFiles(t, store, "creating", joinedFront("create-tickets", created+started), open)
+	rigs.WriteEpicFiles(t, store, "creating", joinedFront("creating", "create-tickets", created+started), open)
 	rigs.WriteEpicFiles(t, store, "creating-impl", "---\nstatus: draft\n---\n", open)
-	rigs.WriteEpicFiles(t, store, "branch", joinedFront("branch", created+started), open)
+	rigs.WriteEpicFiles(t, store, "branch", joinedFront("branch", "branch", created+started), open)
 	rigs.WriteEpicFiles(t, store, "branch-impl", "---\nstatus: open\ncreated_at: 2026-01-04T10:00:00Z\n---\n", open)
-	rigs.WriteEpicFiles(t, store, "merged", joinedFront("done", created+started+done), open)
+	rigs.WriteEpicFiles(t, store, "merged", joinedFront("merged", "done", created+started+done), open)
 	rigs.WriteEpicFiles(t, store, "merged-impl", "---\nstatus: done\ncreated_at: 2026-01-04T10:00:00Z\ncompleted_at: 2026-01-05T10:00:00Z\nmerged_at: 2026-01-06T10:00:00Z\n---\n",
 		map[string]string{"01-a.md": rigs.IssueMD("01", "done", "", "A")})
 

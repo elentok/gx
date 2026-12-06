@@ -54,6 +54,48 @@ func designSection(address string, m tickets.Epic, step wire.ProgressStep, hasPl
 // the map's -impl epic, or nil when the map has none, and implEpic is that epic,
 // zero without one. A joined card lists the active part's address first.
 func decorateDesignCard(row *wire.EpicListRow, m tickets.Epic, impl *wire.EpicListRow, implEpic tickets.Epic, act designActivity) {
+	var cards []sliceCard
+	if impl != nil {
+		cards = []sliceCard{{row: *impl, epic: implEpic}}
+	}
+	decorateDesignCardSlices(row, m, cards, act)
+}
+
+// sliceCard is one Slice of a Design: its card row and its loaded epic.
+type sliceCard struct {
+	row  wire.EpicListRow
+	epic tickets.Epic
+}
+
+// currentSlice is the first Slice that has not merged, else the last Slice.
+// cards is not empty.
+func currentSlice(cards []sliceCard) int {
+	for i, c := range cards {
+		if c.epic.MergedAt.IsZero() {
+			return i
+		}
+	}
+	return len(cards) - 1
+}
+
+// decorateDesignCardSlices fills the card fields of a map row from the card
+// rows of its Slices in list order, none for a Design without Slices. The
+// current Slice supplies state, section and actions; counts sum over all Slices.
+func decorateDesignCardSlices(row *wire.EpicListRow, m tickets.Epic, cards []sliceCard, act designActivity) {
+	var impl *wire.EpicListRow
+	var epics []tickets.Epic
+	var rest []string
+	if len(cards) > 0 {
+		cur := currentSlice(cards)
+		impl = &cards[cur].row
+		for i, c := range cards {
+			epics = append(epics, c.epic)
+			if i != cur {
+				rest = append(rest, c.row.Address)
+			}
+		}
+	}
+	defer func() { row.Addresses = append(row.Addresses, rest...) }()
 	row.CardKind = wire.CardKindDesign
 	row.Addresses = []string{row.Address}
 	if impl != nil {
@@ -63,6 +105,7 @@ func decorateDesignCard(row *wire.EpicListRow, m tickets.Epic, impl *wire.EpicLi
 	case impl != nil && reachedBranch(row.ProgressStep):
 		// The impl epic's time pair carries over; joinImplementation resets it on a question.
 		joinImplementation(row, impl, act)
+		sumSliceCounts(row, cards)
 		return
 	case row.ProgressStep == wire.ProgressDone:
 		row.Section = wire.SectionFinished
@@ -79,18 +122,37 @@ func decorateDesignCard(row *wire.EpicListRow, m tickets.Epic, impl *wire.EpicLi
 			row.RingProgress = 0
 			// The word stays in every case: the client reads it to know there is no fraction.
 			row.WorkingWord = designWords[wire.ProgressCreateTickets]
-			written, total := writtenCounts(m, implEpic)
+			written, total := writtenCounts(m, epics...)
 			switch {
 			case total > 0:
 				row.StatusWords = fmt.Sprintf("%s (%d of %d written)", row.WorkingWord, written, total)
 			case impl != nil:
-				row.StatusWords = fmt.Sprintf("Creating tickets (%d so far)...", impl.Total)
+				so := 0
+				for _, c := range cards {
+					so += c.row.Total
+				}
+				row.StatusWords = fmt.Sprintf("Creating tickets (%d so far)...", so)
 			case !planned:
 				row.StatusWords = "Planning tickets..."
 			}
 		}
 	}
 	setCardTime(row, cardTimeSources{startedAt: m.DesignStartedAt})
+}
+
+// sumSliceCounts gives a joined card the ticket counts and ring of all Slices.
+func sumSliceCounts(row *wire.EpicListRow, cards []sliceCard) {
+	if len(cards) < 2 {
+		return
+	}
+	row.Done, row.Total = 0, 0
+	for _, c := range cards {
+		row.Done += c.row.Done
+		row.Total += c.row.Total
+	}
+	if row.Total > 0 {
+		row.RingProgress = row.Done * 100 / row.Total
+	}
 }
 
 // joinImplementation turns a map row into the Implementation card of the joined

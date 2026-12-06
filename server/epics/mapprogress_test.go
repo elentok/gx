@@ -119,7 +119,7 @@ func handMergeEpic(t *testing.T, blocker, mapName string) func() tickets.Epic {
 	if err := os.MkdirAll(filepath.Join(store, "proj", mapName), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	testutil.WriteFile(t, filepath.Join(store, "proj", mapName), "ticket.md", "---\nkind: map\nstatus: open\n---\n# Map\n")
+	testutil.WriteFile(t, filepath.Join(store, "proj", mapName), "ticket.md", "---\nkind: map\nstatus: open\nslices:\n  - epic: "+mapName+"-impl\n    branch: "+mapName+"-impl\n---\n# Map\n")
 	servertest.WriteTicketWith(t, store, "proj", "dep", "01", "d", servertest.TicketOpts{})
 	servertest.WriteEpicBlockedBy(t, store, "proj", "dep", blocker)
 	servertest.SetProjectRepoNoAutoMerge(t, store, "proj", repo)

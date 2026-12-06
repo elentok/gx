@@ -16,7 +16,7 @@ func archivedLoopFile(extra string) string {
 }
 
 func archivedDesignFile(extra string) string {
-	return "---\nstatus: open\nkind: map\ndesign_step: done\ncompleted_at: 2026-01-02T10:00:00Z\n" + extra + "---\n\n## Destination\n\nGo.\n"
+	return "---\nstatus: open\nkind: map\ndesign_step: done\ncompleted_at: 2026-01-02T10:00:00Z\n" + extra + "slices:\n  - epic: design-impl\n    branch: design-impl\n---\n\n## Destination\n\nGo.\n"
 }
 
 func getArchivedList(t *testing.T, h *servertest.Harness, base string) wire.ArchivedEpicList {
