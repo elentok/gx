@@ -137,6 +137,33 @@ func TestClaudeLoginDetectEverySessionKind(t *testing.T) {
 	}
 }
 
+func TestClaudeLoginDetectMissedTurn(t *testing.T) {
+	t.Parallel()
+	f, fake := startLoginDetect(t, wire.CreateSessionRequest{})
+	sessionStatus(t, f, agentfake.Control{State: "done"}, wire.SessionIdle)
+	servertest.WriteTranscript(t, f.Transcript, apiErrorNoStatus)
+
+	servertest.Report(t, f.Conv, agentfake.Control{State: agentfake.MissedTurnState})
+
+	waitLoginState(t, f, claudelogin.StateLoggedOut)
+	assertTestRequests(t, fake, 1)
+	servertest.WaitState(t, loginDetectWait, "the session Unread", func() (bool, string) {
+		sessions, err := f.H.Client.Sessions.List(f.Ctx)
+		if err != nil {
+			return false, err.Error()
+		}
+		for _, s := range sessions {
+			if s.ID == f.ID {
+				return s.Unread.Unread, "unread"
+			}
+		}
+		return false, "no session"
+	})
+	if !servertest.ChatEventWithin(f.Evs, t, f.Transcript, f.ID, loginDetectWait, false) {
+		t.Error("no chat-changed event after the missed turn")
+	}
+}
+
 func TestClaudeLoginDetectOnExit(t *testing.T) {
 	t.Parallel()
 	f, fake := startLoginDetect(t, wire.CreateSessionRequest{})

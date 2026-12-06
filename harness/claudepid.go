@@ -173,6 +173,11 @@ type pidState struct {
 	last           PidStatus
 	conversationID string
 	turn           int
+	// stamp is the pid file's statusUpdatedAt; it is not part of PidStatus,
+	// which crosses the holder protocol.
+	stamp int64
+	// missedTurns counts turns that ended between two polls.
+	missedTurns int
 	// program is the last OSC 7501 report, nil before one or after clear.
 	program *ProgramReport
 	// rateLimit is the limit the transcript still shows (transcript.LastLimit).
@@ -265,9 +270,18 @@ func (w *PidWatcher) poll() {
 	// shell to idle only ends a background wait. Counted, it passes for the
 	// start of a prompt whose Enter was lost, and nobody presses it again.
 	waitEnded := w.live.last.Status == ClaudeShell && s.Status == ClaudeIdle
-	if (s.Status != w.live.last.Status && !startup && !waitEnded) || newSession {
+	// A turn that began and ended between two polls leaves idle, idle, with
+	// only claude's own stamp moved.
+	missed := w.live.last.Status == ClaudeIdle && s.Status == ClaudeIdle && !newSession &&
+		w.live.stamp != 0 && f.StatusUpdatedAt != 0 && f.StatusUpdatedAt != w.live.stamp
+	if (s.Status != w.live.last.Status && !startup && !waitEnded) || newSession || missed {
 		w.live.turn++
 	}
+	if missed {
+		w.live.missedTurns++
+		changed = true
+	}
+	w.live.stamp = f.StatusUpdatedAt
 	w.live.seen, w.live.last, w.live.conversationID = true, s, f.SessionID
 	if s.Status == ClaudeIdle && w.readyPidAt.IsZero() {
 		w.readyPidAt = w.now()
@@ -350,6 +364,8 @@ type pidFile struct {
 	PidStatus
 	SessionID string `json:"sessionId"`
 	StartedAt int64  `json:"startedAt"`
+	// StatusUpdatedAt is claude's stamp (Unix ms) of its last status write.
+	StatusUpdatedAt int64 `json:"statusUpdatedAt"`
 }
 
 // read reports false for a file that is missing, half-written or older than
@@ -543,6 +559,9 @@ func (w *PidWatcher) PidState() (*PidStatus, int) {
 	}
 	return &st.last, st.turn
 }
+
+// MissedTurns counts the turns that began and ended between two polls.
+func (w *PidWatcher) MissedTurns() int { return w.state().missedTurns }
 
 func (w *PidWatcher) state() pidState {
 	w.mu.Lock()

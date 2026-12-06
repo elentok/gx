@@ -433,6 +433,54 @@ func TestPidWatcher_ShellToIdleIsNotATurn(t *testing.T) {
 	}
 }
 
+func TestPidWatcher_MissedTurn(t *testing.T) {
+	rows := []struct {
+		name         string
+		from, to     string
+		session      string
+		wantTurns    int
+		wantMissed   int
+		wantOnChange bool
+	}{
+		{name: "idle with a later stamp", from: `"status":"idle","statusUpdatedAt":1`, to: `"status":"idle","statusUpdatedAt":2`, session: "conv-1", wantTurns: 1, wantMissed: 1, wantOnChange: true},
+		{name: "same stamp", from: `"status":"idle","statusUpdatedAt":1`, to: `"status":"idle","statusUpdatedAt":1`, session: "conv-1"},
+		{name: "no stamp", from: `"status":"idle"`, to: `"status":"idle"`, session: "conv-1"},
+		{name: "stamp appears", from: `"status":"idle"`, to: `"status":"idle","statusUpdatedAt":2`, session: "conv-1"},
+		{name: "new session", from: `"status":"idle","statusUpdatedAt":1`, to: `"status":"idle","statusUpdatedAt":2`, session: "conv-2", wantTurns: 1, wantOnChange: true},
+		{name: "busy to idle", from: `"status":"busy","statusUpdatedAt":1`, to: `"status":"idle","statusUpdatedAt":2`, session: "conv-1", wantTurns: 1, wantOnChange: true},
+		{name: "starting to idle", from: `"statusUpdatedAt":1`, to: `"status":"idle","statusUpdatedAt":2`, session: "conv-1", wantOnChange: true},
+	}
+	for _, row := range rows {
+		t.Run(row.name, func(t *testing.T) {
+			dir := t.TempDir()
+			spawned := time.Now()
+			w := newPidWatcher(dir, 4242, spawned)
+			changes := 0
+			w.OnChange(func() { changes++ })
+			writePidFile(t, dir, spawned, ","+row.from)
+			w.poll()
+			_, before := w.PidState()
+			changes = 0
+
+			data := fmt.Sprintf(`{"pid":4242,"sessionId":%q,"startedAt":%d,%s}`, row.session, spawned.UnixMilli(), row.to)
+			if err := os.WriteFile(filepath.Join(dir, "4242.json"), []byte(data), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			w.poll()
+
+			if _, after := w.PidState(); after-before != row.wantTurns {
+				t.Errorf("turns added = %d, want %d", after-before, row.wantTurns)
+			}
+			if got := w.MissedTurns(); got != row.wantMissed {
+				t.Errorf("missed turns = %d, want %d", got, row.wantMissed)
+			}
+			if (changes > 0) != row.wantOnChange {
+				t.Errorf("OnChange calls = %d, want fired = %v", changes, row.wantOnChange)
+			}
+		})
+	}
+}
+
 func TestPidWatcher_ProgramState(t *testing.T) {
 	w := newPidWatcher(t.TempDir(), 4242, time.Now())
 	if got := w.ProgramState(); got != "" {

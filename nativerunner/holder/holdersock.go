@@ -463,6 +463,9 @@ func (h *holderServer) watch(conn net.Conn) {
 		if cur.State == harness.Blocked {
 			cur.Dialog = dialogSignal(h.scr.Rows())
 		}
+		if mw, ok := h.watcher.(harness.MissedTurnWatcher); ok {
+			cur.MissedTurns = mw.MissedTurns()
+		}
 		if last == nil || cur != *last {
 			if send(StreamStatus, cur) != nil {
 				return
@@ -847,8 +850,11 @@ type WatchMessage struct {
 	Ready harness.ReadySignal
 	// Dialog identifies the dialog on a blocked session's screen, "" with none
 	// and from a holder that does not report it.
-	Dialog   string
-	ExitCode int
+	Dialog string
+	// MissedTurns counts turns the watcher saw only as a moved stamp, 0 from a
+	// holder that does not report it.
+	MissedTurns int
+	ExitCode    int
 }
 
 // Next blocks for the next message, skipping types it does not know. An
@@ -865,7 +871,7 @@ func (w *HolderWatch) Next() (WatchMessage, error) {
 			if err := json.Unmarshal(payload, &s); err != nil {
 				return WatchMessage{}, err
 			}
-			return WatchMessage{Type: typ, Status: s.status(), ConversationID: s.ConversationID, DisplayName: s.DisplayName, Ready: s.Ready, Dialog: s.Dialog}, nil
+			return WatchMessage{Type: typ, Status: s.status(), ConversationID: s.ConversationID, DisplayName: s.DisplayName, Ready: s.Ready, Dialog: s.Dialog, MissedTurns: s.MissedTurns}, nil
 		case StreamExit:
 			var e streamExit
 			if err := json.Unmarshal(payload, &e); err != nil {

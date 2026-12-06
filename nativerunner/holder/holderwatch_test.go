@@ -92,6 +92,38 @@ func TestHolderWatch_StreamsStatusConversationAndExit(t *testing.T) {
 	}
 }
 
+func TestHolderWatch_MissedTurnCountAloneSendsAStatus(t *testing.T) {
+	dir := shortTempDir(t)
+	w := &settableWatcher{}
+	c, finished := startTestHolder(t, dir, settableHarness{w: w}, []string{"sh", "-c", "sleep 30"})
+	t.Cleanup(func() {
+		_ = c.Stop()
+		<-finished
+	})
+	watch, err := c.Watch()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = watch.Close() })
+	next := func() holder.WatchMessage {
+		t.Helper()
+		m, err := watch.Next()
+		if err != nil {
+			t.Fatalf("watch: %v", err)
+		}
+		return m
+	}
+	if m := next(); m.MissedTurns != 0 {
+		t.Fatalf("first message missed turns = %d, want 0", m.MissedTurns)
+	}
+
+	w.setMissed(1)
+
+	if m := next(); m.Type != holder.StreamStatus || m.MissedTurns != 1 {
+		t.Errorf("after the count rose = %+v; want a status with 1 missed turn", m)
+	}
+}
+
 func TestHolderWatch_PersonKeysWakeWatchersPlainKeysDoNot(t *testing.T) {
 	dir := shortTempDir(t)
 	c, finished := startTestHolder(t, dir, settableHarness{w: &settableWatcher{}}, []string{"sh", "-c", echoChild})
@@ -280,6 +312,7 @@ type settableWatcher struct {
 	conversationID string
 	onChange       func()
 	ready          agentharness.ReadySignal
+	missed         int
 	// reads counts Status calls.
 	reads int
 }
@@ -325,6 +358,22 @@ func (w *settableWatcher) Ready() agentharness.ReadySignal {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.ready
+}
+
+func (w *settableWatcher) MissedTurns() int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.missed
+}
+
+func (w *settableWatcher) setMissed(n int) {
+	w.mu.Lock()
+	w.missed = n
+	onChange := w.onChange
+	w.mu.Unlock()
+	if onChange != nil {
+		onChange()
+	}
 }
 
 func (w *settableWatcher) setReady(s agentharness.ReadySignal) {

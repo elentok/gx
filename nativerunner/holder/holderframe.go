@@ -108,6 +108,9 @@ type streamStatus struct {
 	// Dialog changes whenever the dialog on a blocked session's screen does
 	// (see dialogSignal). Only a watch stream sets it.
 	Dialog string `json:"dialog,omitempty"`
+	// MissedTurns counts turns the watcher saw only as a moved stamp. Only a
+	// watch stream sets it; a holder without it reads as zero.
+	MissedTurns int `json:"missed_turns,omitempty"`
 }
 
 func newStreamStatus(s harness.Status, conversationID, displayName string, ready harness.ReadySignal) streamStatus {

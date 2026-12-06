@@ -109,6 +109,12 @@ type AskDirSetter interface {
 	SetAskDir(dir string)
 }
 
+// MissedTurnWatcher is a Watcher that counts turns that began and ended
+// between two of its reads.
+type MissedTurnWatcher interface {
+	MissedTurns() int
+}
+
 // PidStatusWatcher is a Watcher that follows a claude-style pid status file
 // and can freeze it. A host checks Watch's result for it: only such a watcher
 // backs the frozen status and deny-reason ops.

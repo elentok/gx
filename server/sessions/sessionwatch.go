@@ -143,6 +143,7 @@ func (mg *Manager) watchSession(dir, id string, run int, crashUntil time.Time, r
 	// dialog is the last message's dialog signal; a holder that sends none
 	// leaves it "".
 	dialog := ""
+	missedBase := -1
 	for {
 		msg, err := stream.Next()
 		if err != nil {
@@ -160,6 +161,10 @@ func (mg *Manager) watchSession(dir, id string, run int, crashUntil time.Time, r
 			// An idle whose turn start this watch did not see (an idle-to-busy
 			// edge) is not Live, e.g. a turn already running at connect.
 			live := seenBusy
+			// The first message sets the baseline; a later rise while idle is a
+			// turn that began and ended between the holder's polls.
+			missedTurn := missedBase >= 0 && msg.MissedTurns > missedBase && st.State == wire.SessionIdle
+			missedBase = msg.MissedTurns
 			// A turn also ends while Working with Background: the agent is
 			// waiting for input even though its background task is still alive.
 			busy := !st.Promptable()
@@ -215,6 +220,15 @@ func (mg *Manager) watchSession(dir, id string, run int, crashUntil time.Time, r
 						}
 					}
 				}
+				// The status did not change, so no edge raised these.
+				if missedTurn && !idleEdge {
+					mg.raiseUnread(m)
+					mg.Banners.Trigger(m.ID, unreadSound(st.State), "")
+					idleEdge, changed = true, true
+					if m.IsStepped() {
+						design = chat.DesignRef{Conversation: m.ConversationID, Ticket: m.Ticket, Flow: m.FlowRef(), Live: true}
+					}
+				}
 				// The first status of an attach also checks, so a restart between
 				// idle and the first message keeps the rollback.
 				// A harness may also check on a non-idle state it allows (Codex's
@@ -247,6 +261,9 @@ func (mg *Manager) watchSession(dir, id string, run int, crashUntil time.Time, r
 				mg.events.Publish(wire.EventSessionChanged, id)
 			}
 			dialog = msg.Dialog
+			if missedTurn {
+				mg.events.Publish(wire.EventSessionChatChanged, id)
+			}
 			first.NoteState(st.State)
 			// The block ended. After the update, so no card read starts it again.
 			if st.State != wire.SessionBlocked || st.Kind != "question" {

@@ -108,8 +108,22 @@ type programWatcher struct {
 	mu      sync.Mutex
 	status  harness.Status
 	// idleSeen is set by the first idle report, the fake's ready rule.
-	idleSeen bool
+	idleSeen    bool
+	missedTurns int
 }
+
+// MissedTurnState is the report state that counts a missed turn and leaves
+// the status as it was.
+const MissedTurnState = "missedturn"
+
+func (w *programWatcher) MissedTurns() int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.missedTurns
+}
+
+// A report that moves no status still wakes the holder's watch stream.
+var _ harness.MissedTurnWatcher = (*programWatcher)(nil)
 
 // Ready is the OSC idle report: the fake has no pid file or input box.
 func (w *programWatcher) Ready() harness.ReadySignal {
@@ -158,6 +172,9 @@ func (w *programWatcher) Program(r harness.ProgramReport) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	switch r.State {
+	case MissedTurnState:
+		// A turn that began and ended between two polls: the status stays.
+		w.missedTurns++
 	case "working":
 		w.status = harness.Status{State: harness.Working}
 	case "done":
