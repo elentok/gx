@@ -125,6 +125,9 @@ func TestDecorateDesignCardSlices_QuestionWinsAndTotalsSum(t *testing.T) {
 	if row.Done != 2 || row.Total != 5 || row.RingProgress != 40 {
 		t.Errorf("done %d total %d ring %d, want 2, 5, 40", row.Done, row.Total, row.RingProgress)
 	}
+	if want := []string{"proj:map-impl", "proj:map-part-2"}; !slices.Equal(row.Slices, want) {
+		t.Errorf("slices = %v, want %v", row.Slices, want)
+	}
 
 	row = wire.EpicListRow{Address: "proj:map", ProgressStep: wire.ProgressCreateTickets}
 	decorateDesignCardSlices(&row, m, cards, designActivity{running: true})

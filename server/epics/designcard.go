@@ -165,6 +165,7 @@ func joinImplementation(row *wire.EpicListRow, impl *wire.EpicListRow, act desig
 	m := *row
 	*row = *impl
 	row.Address, row.Name, row.Kind, row.ProgressStep = m.Address, m.Name, m.Kind, m.ProgressStep
+	row.Slices = m.Slices
 	// The map keeps its own timestamps; the queue slot stays the impl epic's.
 	row.CreatedAt, row.CompletedAt, row.QueuedAt, row.LastActivityAt = m.CreatedAt, m.CompletedAt, m.QueuedAt, m.LastActivityAt
 	row.Actions = make([]wire.CardAction, len(impl.Actions))

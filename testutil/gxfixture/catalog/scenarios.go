@@ -692,6 +692,7 @@ var Scenarios = map[string]scenario{
 	"initiative-epics-cards":     initiativespec.InitiativeEpicsCardsScenario(),
 	"initiative-gate-ready":      initiativespec.InitiativeGateReadyScenario(),
 	"initiative-resume":          initiativespec.InitiativeResumeScenario(),
+	"initiative-two-slice":       initiativespec.InitiativeTwoSliceScenario(),
 	// worktree-diff: one target for each way a Worktree diff opens. See wtd.Scenario.
 	"worktree-diff": wtd.Scenario(),
 	// backlog: three Backlogs and a half-filled map, with the fake Start Design chat. See spec/backlog.go.

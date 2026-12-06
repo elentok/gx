@@ -52,6 +52,21 @@ test("a 2-Slice card gives one candidate per Slice and hides only the page's own
   ])
 })
 
+test("a joined Implementation card with Slices gives its Slices, not the Design address", () => {
+  const list = {
+    epics: [
+      row({
+        address: "gx:two",
+        card_kind: "implementation",
+        addresses: ["gx:two-a", "gx:two", "gx:two-b"],
+        slices: ["gx:two-a", "gx:two-b"],
+      }),
+    ],
+    follow_ups: [],
+  }
+  expect(candidates(list, "gx:other").map((c) => c.address)).toEqual(["gx:two-a", "gx:two-b"])
+})
+
 test("no list gives no candidates", () => {
   expect(candidates(null, "gx:me")).toEqual([])
 })

@@ -347,6 +347,25 @@ func TestInitiativeScenario_ResumeContinuesToAnUndesignedMilestone(t *testing.T)
 	}
 }
 
+func TestInitiativeScenario_TwoSliceHoldsFourMilestones(t *testing.T) {
+	t.Parallel()
+	live, archived := loadInitiativeScenario(t, InitiativeTwoSliceScenario())
+	v := initiative.Read(findLive(t, live, InitiativeTwoSliceSlug), live, archived)
+	var slicesOf [][]string
+	for _, m := range v.Milestones {
+		var names []string
+		for _, s := range m.Slices {
+			names = append(names, s.Epic)
+		}
+		slicesOf = append(slicesOf, names)
+	}
+	want := [][]string{nil, nil, nil, {"two-impl", "two-part-2"}}
+	if !slices.EqualFunc(slicesOf, want, slices.Equal[[]string]) {
+		t.Errorf("Slices per Milestone = %v, want %v", slicesOf, want)
+	}
+	findLive(t, live, InitiativeTwoSlicePlain)
+}
+
 // A seeded valid line that stops parsing back would show up as an unparsed
 // line, so every scenario but the broken-link one has none.
 func TestInitiativeScenario_SeededValidLinesParseBack(t *testing.T) {

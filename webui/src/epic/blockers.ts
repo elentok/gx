@@ -1,5 +1,4 @@
 import {
-  CardKindDesign,
   CardKindImplementation,
   EpicListFinished,
   SectionNeedsYou,
@@ -17,10 +16,11 @@ export interface BlockerCandidate {
   state: string
 }
 
-// A Design card stands for each of its Slices; an Implementation card for its own epic.
+// A card with Slices (a Design card, or a joined Implementation card) stands for each of them; any
+// other Implementation card for its own epic.
 const addressesOf = (row: EpicListRow): string[] => {
+  if (row.slices?.length) return row.slices
   if (row.card_kind === CardKindImplementation) return [row.address]
-  if (row.card_kind === CardKindDesign) return row.slices ?? []
   return []
 }
 

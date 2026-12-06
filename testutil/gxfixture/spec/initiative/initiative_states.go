@@ -3,6 +3,9 @@ package initiativespec
 import (
 	"maps"
 
+	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/testutil/gxfixture/spec"
+	"github.com/elentok/gx/testutil/gxfixture/spec/twoslice"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/initiative"
 )
@@ -77,6 +80,44 @@ func InitiativeFinishedScenario() scenario {
 	addDesign(&sc, InitiativeDesign1, "core", string(tickets.StepDone), implMergedMeta)
 	addDesign(&sc, InitiativeDesign2, "retry", string(tickets.StepDone), implMergedMeta)
 	return sc
+}
+
+// Names of the two-Slice Initiative scenario besides the twoslice ones.
+const (
+	// InitiativeTwoSliceSlug is the Initiative of the two-Slice scenario.
+	InitiativeTwoSliceSlug = "two-trip"
+	// InitiativeTwoSliceDesigning is the Design that has no Slice yet.
+	InitiativeTwoSliceDesigning = "designing-design"
+	// InitiativeTwoSlicePlain is the plain open epic that is not a Slice of the Design.
+	InitiativeTwoSlicePlain = "plain-epic"
+)
+
+// InitiativeTwoSliceScenario is an Initiative with four Milestones: a sketch,
+// one whose Design is missing, one whose Design has no Slice yet, and one whose
+// Design has two Slices. A plain open epic hosts the blocker picker.
+func InitiativeTwoSliceScenario() scenario {
+	s := initiativeSections{
+		prompt: "Check the two-Slice wire and web.",
+		milestones: []initiative.Milestone{
+			{Slug: "sketch", Name: "Sketch", Goal: "No Design yet"},
+			{Slug: "broken", Name: "Broken", Goal: "Its Design is gone", Design: InitiativeMissingDesign},
+			{Slug: "designing", Name: "Designing", Goal: "Its Design has no Slice", Design: InitiativeTwoSliceDesigning},
+			{Slug: "two", Name: "Two", Goal: "Its Design has two Slices", Design: twoslice.Design},
+		},
+	}
+	sc := initiativeScenario(InitiativeTwoSliceSlug, s)
+	addDesignOf(&sc, InitiativeTwoSliceSlug, InitiativeTwoSliceDesigning, "designing", string(tickets.StepChart), "")
+
+	two := twoslice.Scenario()
+	design := project + ":" + twoslice.Design
+	two.EpicMeta[design] = designMeta(InitiativeTwoSliceSlug, "two") + spec.SlicesMeta(twoslice.Slice1, twoslice.Slice2)
+	plain := project + ":" + InitiativeTwoSlicePlain
+	two.Epics = append(two.Epics, epic{
+		Project: project, Name: InitiativeTwoSlicePlain,
+		Tickets: []ticket{{ID: "01", Slug: "only", Opts: servertest.TicketOpts{}}},
+	})
+	two.EpicMeta[plain] = implOpenMeta
+	return combine(sc, two)
 }
 
 // combine puts the epics of two scenarios side by side.

@@ -9,7 +9,8 @@ import { goto } from "./sidebarKit"
 
 const ADDRESS = "demo:ship-sync"
 
-type CliMilestone = { number: number; slug: string; state: string }
+type CliSlice = { address: string; exists: boolean; archived: boolean; retro?: unknown }
+type CliMilestone = { number: number; slug: string; state: string; slices: CliSlice[] }
 type CliPage = { state: string; milestones: CliMilestone[] }
 
 const region = (page: Page, name: string) => page.getByRole("region", { name, exact: true })
@@ -139,6 +140,59 @@ test("210. Initiatives journey", async ({ page, start }) => {
   await fresh.cli("agents", "stop", id)
   await expect(startButton).toBeVisible()
   await expect(openLink).toHaveCount(0)
+})
+
+test("251. Slices on the wire and the web", async ({ page, start }) => {
+  const fixture = await start("initiative-two-slice")
+  const address = "demo:two-trip"
+  const slices = ["demo:two-impl", "demo:two-part-2"]
+
+  // Wire: only the Design with Slices sends them, in list order; the Slices point back with slice_of.
+  const cli = await cliPage(fixture, address)
+  expect(cli.milestones.map((m) => m.slices.map((s) => s.address))).toEqual([[], [], [], slices])
+  expect(cli.milestones[3].state).toBe("implementing")
+  const detail = JSON.parse(await fixture.cli("server", "epics", "detail", "demo:two", "--json"))
+  expect(detail.slices).toEqual(slices.map((a) => ({ address: a, exists: true, archived: false })))
+  expect(Object.keys(detail).filter((k) => k.startsWith("impl_") || k === "slice_of")).toEqual([])
+  for (const slice of slices) {
+    const sliceDetail = JSON.parse(await fixture.cli("server", "epics", "detail", slice, "--json"))
+    expect(sliceDetail.slice_of).toBe("demo:two")
+  }
+  const { epics: rows }: { epics: { address: string; slices?: string[] }[] } = JSON.parse(
+    await fixture.cli("server", "epics", "--json"),
+  )
+  expect(rows.filter((r) => r.address === "demo:two").map((r) => r.slices)).toEqual([slices])
+  expect(rows.filter((r) => slices.includes(r.address))).toEqual([])
+
+  // Initiative page: only the Milestone with Slices links an implementation epic, the first one.
+  await goto(page, `#/initiatives/${address}`)
+  const milestones = region(page, "Milestones")
+  await expect(milestones.getByRole("link", { name: /^Impl epic:/ })).toHaveCount(1)
+  const link = milestones.getByRole("link", { name: "Impl epic: two-impl" })
+  await expect(link).toHaveAttribute("href", "#/e/demo:two-impl")
+  await link.click()
+  await expect(page).toHaveURL(/#\/e\/demo:two-impl$/)
+
+  // Blocker picker on a plain epic lists both Slices.
+  await goto(page, "#/e/demo:plain-epic")
+  await page.getByRole("button", { name: "+ Blocker", exact: true }).click()
+  const picker = page.getByTestId("blocker-picker")
+  await expect(picker.getByRole("button", { name: /two-impl/ })).toBeVisible()
+  await expect(picker.getByRole("button", { name: /two-part-2/ })).toBeVisible()
+
+  // Single-slot pages link only the first Slice.
+  for (const hash of ["#/d/demo:two", "#/map/demo:two"]) {
+    await goto(page, hash)
+    const open = page.getByRole("button", { name: /Open implementation epic/ })
+    await expect(open).toHaveCount(1)
+    await open.click()
+    await expect(page).toHaveURL(/#\/e\/demo:two-impl$/)
+  }
+
+  // Ticket event: a ticket of the second Slice changes the open Design page with no reload.
+  await goto(page, "#/d/demo:two")
+  await expect(page.getByText("TODO-probe")).toBeVisible()
+  await fixture.cli("tickets", "set", "demo:two-part-2/01", "--status", "done")
 })
 
 test("211. Initiative on the Epics page", async ({ page, start }) => {
