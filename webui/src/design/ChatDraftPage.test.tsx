@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, test, vi } from "vitest"
 import { EventChatDraftsChanged } from "../generated/server"
+import { PAGE_HEADER_BOTTOM_VAR } from "../page/usePublishHeaderBottom"
 import { chatDraftImages } from "./draftImageApi"
 import { brief, control, fakeDrafts, mount, pick, tierModels } from "./ChatDraftPage.testutil"
 import type { ChatDraftOutcome, ChatStartOutcome } from "./chatDrafts"
@@ -139,6 +140,19 @@ const chipText = (name: string) => {
   const select = control(name) as HTMLSelectElement
   return select.options[select.selectedIndex].text
 }
+
+test("the page publishes its title row's bottom edge for toasts until it unmounts", async () => {
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+    () => ({ bottom: 64 }) as DOMRect,
+  )
+  const published = () => document.documentElement.style.getPropertyValue(PAGE_HEADER_BOTTOM_VAR)
+  await mount(fakeDrafts())
+  await screen.findByRole("textbox", { name: "Brief" })
+  expect(published()).toBe("64px")
+  cleanup()
+  expect(published()).toBe("")
+  vi.restoreAllMocks()
+})
 
 test("the settings and the brief render and Start is enabled", async () => {
   await mountOpen(fakeDrafts())

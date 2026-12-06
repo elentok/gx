@@ -44,6 +44,12 @@ async function renderWriting(over: Partial<EpicDetail>) {
 
 test("while tickets are being written, the shown session's transcript events refetch the detail", async () => {
   const { page, epic } = await renderWriting({ ticket_writing: {} as EpicDetail["ticket_writing"] })
+  // The page subscribes in a passive effect that can still be pending when the link shows.
+  await waitFor(() => {
+    page.emit("s-a", "session-chat-changed", {})
+    expect(epic).toHaveBeenCalled()
+  })
+  epic.mockClear()
   page.emit("s-a", "session-chat-changed", {})
   expect(epic).toHaveBeenCalledTimes(1)
   page.emit("s-a", "session-subagent-changed", { client: "tab-1" })

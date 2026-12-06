@@ -19,6 +19,7 @@ import { agentPath } from "../hrefs"
 import { DetailPage } from "../page/DetailPage"
 import { StateHeader } from "../page/StateHeader"
 import { useClaimHeader } from "../page/useClaimHeader"
+import { usePublishHeaderBottom } from "../page/usePublishHeaderBottom"
 import { MascotToggle } from "../shell/MascotToggle"
 import { ChatDraftIcon } from "../shell/SidebarRows"
 import type { ViMode } from "../ui/expandable-text/types"
@@ -180,6 +181,8 @@ function ChatDraftForm({
   const viMode = useViMode()
   const [viModeNow, setViModeNow] = useState<ViMode>("INSERT")
   const [card, setCard] = useState<HTMLDivElement | null>(null)
+  const [titleRow, setTitleRow] = useState<HTMLElement | null>(null)
+  usePublishHeaderBottom(titleRow)
   // The mascot toggle leads this header, so the shell drops its floating one.
   useClaimHeader()
 
@@ -239,7 +242,7 @@ function ChatDraftForm({
     <DetailPage fill title={{ kind: "Chat draft", name: facts.label }}>
       {/* Not a <form>: nothing is submitted, Start calls `startNow`. */}
       <Box ref={formRef} flex="1" minH="0" display="flex" flexDirection="column" overflow="hidden">
-        <Box display="flex" alignItems="center" gap="2" pt="3" flexShrink="0">
+        <Box ref={setTitleRow} display="flex" alignItems="center" gap="2" pt="3" flexShrink="0">
           <MascotToggle />
           <ChatDraftIcon />
           <TextBox

@@ -14,6 +14,7 @@ import type { OpenDesign } from "./open"
 import { DraftPage } from "./DraftPage"
 import { designHref } from "../hrefs"
 import { slugProblem } from "./draftSlug"
+import { PAGE_HEADER_BOTTOM_VAR } from "../page/usePublishHeaderBottom"
 import type { DesignDraftPickResult, DraftHistoryEntry } from "../generated/ops"
 import type { ListHistory, PickDesignHistory } from "../history/api"
 
@@ -181,6 +182,19 @@ test("the page has its header, fields and footer, and no dialog", async () => {
   expect(screen.queryByRole("button", { name: "Close" })).toBeNull()
   expect(screen.queryByRole("textbox", { name: "Draft name" })).toBeNull()
   expect(document.title).toBe("Untitled design · Design draft · gx")
+})
+
+test("the loaded page publishes its title row's bottom edge for toasts until it unmounts", async () => {
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+    () => ({ bottom: 64 }) as DOMRect,
+  )
+  const published = () => document.documentElement.style.getPropertyValue(PAGE_HEADER_BOTTOM_VAR)
+  await mount(fakeDrafts())
+  await screen.findByRole("textbox", { name: "Prompt" })
+  expect(published()).toBe("64px")
+  cleanup()
+  expect(published()).toBe("")
+  vi.restoreAllMocks()
 })
 
 test("one project hides the select", async () => {

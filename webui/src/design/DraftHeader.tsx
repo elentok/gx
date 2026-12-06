@@ -1,5 +1,6 @@
 import { Box, chakra, Text } from "@chakra-ui/react"
-import type { ReactNode, RefObject } from "react"
+import { useState, type ReactNode, type RefObject } from "react"
+import { usePublishHeaderBottom } from "../page/usePublishHeaderBottom"
 import { HistoryButton } from "../history/HistoryButton"
 import { MascotToggle } from "../shell/MascotToggle"
 import { DraftIcon } from "../shell/SidebarRows"
@@ -37,9 +38,11 @@ export function DraftHeader({
   onPickProject,
   onSlug,
 }: Props) {
+  const [row, setRow] = useState<HTMLElement | null>(null)
+  usePublishHeaderBottom(row)
   return (
     <>
-      <Box display="flex" alignItems="center" gap="2" pt="3" flexShrink="0">
+      <Box ref={setRow} display="flex" alignItems="center" gap="2" pt="3" flexShrink="0">
         <MascotToggle />
         <DraftIcon />
         <Text
