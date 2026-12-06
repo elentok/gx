@@ -541,27 +541,29 @@ covers the look.
 
 **Mock states**
 
-- `$(gx tickets root)/usage-non-subscription/mocks/02-tray-and-banner-mock.html`, state `low`, 1280,
+- `$(gx tickets root)/usage-non-subscription/mocks/10-tray-and-banner-mock.html`, state `low`, 1280,
   scenario `spend-limit` shape `low`, Epics page with the popup open: `sidebar`, `nav-buttons`,
-  `tray`, `banner`, `dismiss`, `panel`, `spend-row`, `page`, `list-card`.
-- `$(gx tickets root)/usage-non-subscription/mocks/02-tray-and-banner-mock.html`, state `hold`, 1280,
+  `tray`, `strip-spend`, `close-spend`, `panel`, `spend-row`, `page`, `list-card`.
+- `$(gx tickets root)/usage-non-subscription/mocks/10-tray-and-banner-mock.html`, state `hold`, 1280,
   scenario `spend-limit` shape `hold`, Epics page with the popup open: `sidebar`, `nav-buttons`,
-  `tray`, `banner`, `panel`, `spend-row`, `page`, `list-card`.
-- `$(gx tickets root)/usage-non-subscription/mocks/02-tray-and-banner-mock.html`, state `low-phone`,
-  390, scenario `spend-limit` shape `low`, Epics page, sidebar closed: `banner`, `dismiss`, `page`,
+  `tray`, `strip-spend`, `panel`, `spend-row`, `page`, `list-card`.
+- `$(gx tickets root)/usage-non-subscription/mocks/10-tray-and-banner-mock.html`, state `low-phone`,
+  390, scenario `spend-limit` shape `low`, Epics page, sidebar closed: `strip-spend`, `close-spend`,
+  `page`, `list-card`.
+- `$(gx tickets root)/usage-non-subscription/mocks/10-tray-and-banner-mock.html`, state `hold-phone`,
+  390, scenario `spend-limit` shape `hold`, Epics page, sidebar closed: `strip-spend`, `page`,
   `list-card`.
-- `$(gx tickets root)/usage-non-subscription/mocks/02-tray-and-banner-mock.html`, state `hold-phone`,
-  390, scenario `spend-limit` shape `hold`, Epics page, sidebar closed: `banner`, `page`,
-  `list-card`.
-- `$(gx tickets root)/usage-non-subscription/mocks/07-spend-limit-history.html`, state `history`,
+- `$(gx tickets root)/usage-non-subscription/mocks/10-spend-limit-history.html`, state `history`,
   1280, scenario `spend-limit` shape `history`, Stats page with the popup open: `sidebar`,
-  `nav-buttons`, `panel`, `spend-row`, `chip`, `forecast`, `spend-daily-card`, `spend-period-card`.
+  `nav-buttons`, `panel`, `spend-row`, `chip`, `forecast`, `header`, `filters`, `heading-cost`,
+  `spend-daily-card`, `spend-period-card`, `claude-weekly-burn`, `codex-weekly-burn`,
+  `claude-5-hour-burn`, `codex-5-hour-burn`, `claude-weekly-quota`, `codex-weekly-quota`,
+  `claude-5h-quota`, `codex-5h-quota`, `tokens`, `spend-est`.
 
 Notes for the look check. The popup in both mocks is a hand-placed copy, so the real popover's place
-wins. Dates and sample values differ from the fixture's. These mocks predate main's shared strip and
-the rewritten Stats page, so the next map ticket redraws them and the Mock states lines above are
-updated then. Only the "Cost and effort" section is in
-the history mock.
+wins. Dates and sample values differ from the fixture's. The mocks follow main's shared strip and the
+rewritten Stats page (ticket 10 replaced the earlier `02` and `07` files). Only the "Cost and effort"
+section is in the history mock.
 
 ## Out of Scope
 
