@@ -278,7 +278,8 @@ func TestPlacementPinsTable(t *testing.T) {
 	pin("Ralph loop/Execution queue/Fix batches", "fix-batch.max-follow-ups", "fix-batch.max-work-tokens")
 	pin("Ralph loop/Execution queue/Waiting and stalled agents", "execution-queue.waiting-slot-grace",
 		"execution-queue.max-released-agents", "execution-queue.stalled-nudge-delay")
-	pin("Ralph loop/Budget/Spend limits", "budget.soft-limit", "budget.hard-limit")
+	pin("Ralph loop/Budget/Daily budget", "budget.soft-limit", "budget.hard-limit")
+	pin("Ralph loop/Budget/Claude spend limit", "budget.claude-spend-warn-below")
 	pin("Ralph loop/Budget/Alerts", "budget.long-ticket-turns", "subscription.suppress-extra-usage-warning")
 	pin("Ralph loop/Pull requests/Skills", "skills.ci-fix", "skills.pr-text")
 	pin("Ralph loop/Pull requests/CI fix limits", "pr.ci-fix-attempts-per-check", "pr.ci-fix-attempts-per-pr")

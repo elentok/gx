@@ -148,6 +148,7 @@ func changedKeys(old, next Settings) []string {
 		{"execution-queue.stalled-nudge-delay", old.StalledNudgeDelay, next.StalledNudgeDelay},
 		{"budget.soft-limit", old.BudgetSoftLimit, next.BudgetSoftLimit},
 		{"budget.hard-limit", old.BudgetHardLimit, next.BudgetHardLimit},
+		{"budget.claude-spend-warn-below", old.SpendWarnBelow, next.SpendWarnBelow},
 		{"disk-space.warn-below", old.DiskSpace.WarnBelow, next.DiskSpace.WarnBelow},
 		{"disk-space.clean-below", old.DiskSpace.CleanBelow, next.DiskSpace.CleanBelow},
 		{"disk-space.cleanup-command", old.DiskSpace.CleanupCommand, next.DiskSpace.CleanupCommand},

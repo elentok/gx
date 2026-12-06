@@ -140,6 +140,14 @@ func (l *Limits) read(f *flight) {
 	close(f.done)
 }
 
+// ApplySpendWarning tells open pages to refetch the usage summary when the
+// spend warning threshold changed.
+func (l *Limits) ApplySpendWarning(old, next float64) {
+	if old != next {
+		l.throttle.Trigger()
+	}
+}
+
 // settle stores one provider's result. A skip clears what is stored, so a number
 // from a program that is gone does not stay; a failure keeps it.
 func (l *Limits) settle(provider string, got readingResult, store func(readingResult) error) wire.UsageRefreshProvider {
@@ -149,7 +157,7 @@ func (l *Limits) settle(provider string, got readingResult, store func(readingRe
 	case wire.UsageRefreshStateOK:
 		err = store(got)
 		if provider == "claude" && err == nil {
-			out.SpendLimit = l.spend.Block(l.cfg.ReadNow())
+			out.SpendLimit = l.spend.Block(l.cfg.ReadNow(), l.settings.Load().SpendWarnBelow)
 		}
 	case wire.UsageRefreshStateSkipped:
 		if err := store(readingResult{}); err != nil {

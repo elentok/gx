@@ -24,7 +24,12 @@ type gateway struct {
 	noClaude *atomic.Bool
 }
 
-func startGateway(t *testing.T) *gateway {
+func startGateway(t *testing.T, extra ...func(*server.Config)) *gateway {
+	t.Helper()
+	return startGatewayAt(t, t.TempDir(), extra...)
+}
+
+func startGatewayAt(t *testing.T, store string, extra ...func(*server.Config)) *gateway {
 	t.Helper()
 	out := filepath.Join(t.TempDir(), "claude-output")
 	script := filepath.Join(t.TempDir(), "claude")
@@ -45,7 +50,7 @@ func startGateway(t *testing.T) *gateway {
 			return lookPath(file)
 		}
 	}
-	h := servertest.StartWithStore(t, t.TempDir(), servertest.WithTestHolder(), servertest.WithReadingPrograms(t), useScript)
+	h := servertest.StartWithStore(t, store, append([]func(*server.Config){servertest.WithTestHolder(), servertest.WithReadingPrograms(t), useScript}, extra...)...)
 	return &gateway{Harness: h, out: out, noClaude: noClaude}
 }
 

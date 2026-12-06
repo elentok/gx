@@ -448,7 +448,7 @@ describe("SettingsHomeView", () => {
         type: "number",
         section: "Budget",
         category: "Ralph loop",
-        group: "Spend limits",
+        group: "Daily budget",
         description: "Soft.",
         set: true,
       },
@@ -476,7 +476,7 @@ describe("SettingsHomeView", () => {
         type: "number",
         section: "Budget",
         category: "Ralph loop",
-        group: "Spend limits",
+        group: "Daily budget",
         description: "Soft limit.",
         set: false,
       },
@@ -506,7 +506,7 @@ describe("SettingsHomeView", () => {
     fireEvent.change(getByLabelText("Search settings"), { target: { value: "soft" } })
     expect(getByRole("link", { name: /Soft/ }).getAttribute("href")).toBe("#/settings/s/budget")
     expect(getByRole("heading", { name: "Budget" })).toBeTruthy()
-    expect(getByRole("heading", { name: "Spend limits" })).toBeTruthy()
+    expect(getByRole("heading", { name: "Daily budget" })).toBeTruthy()
     expect(getByTestId("result-section-Budget").textContent).toContain("Ralph loop")
     expect(queryByText(/Global ·/)).toBeNull()
     expect(queryByText("Sign out of this device")).toBeNull()

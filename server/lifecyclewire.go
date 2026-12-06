@@ -97,6 +97,10 @@ func (h reloadHost) PruneLogsIfRetentionChanged(old, next Settings) {
 	}
 }
 
+func (h reloadHost) ApplySpendWarning(old, next Settings) {
+	h.s.limits.ApplySpendWarning(old.SpendWarnBelow, next.SpendWarnBelow)
+}
+
 func (h reloadHost) KickGuards() { h.s.guards.Kick() }
 
 func (h reloadHost) ApplyRest(old, next Settings) {

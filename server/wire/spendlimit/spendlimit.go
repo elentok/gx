@@ -32,4 +32,6 @@ type SpendLimit struct {
 	// with no new reading, and then Reached is not.
 	Reached bool `json:"reached,omitempty"`
 	Waiting bool `json:"waiting,omitempty"`
+	// Warning is set when less than the warn-below setting is left.
+	Warning bool `json:"warning,omitempty"`
 }

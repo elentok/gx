@@ -70,11 +70,13 @@ func coreEntries() []Entry {
 		Description: "The most agents that may wait with their slot released. 0 means none."})
 	add(waiting, dur(Key("execution-queue", "stalled-nudge-delay"), "How long an agent may be silent before it is nudged."))
 
-	spend := ralph(SectionBudget, "Spend limits")
+	spend := ralph(SectionBudget, "Daily budget")
 	add(spend, Entry{Key: Key("budget", "soft-limit"), Type: TypeNumber, Min: minOf(0),
 		Description: "Estimated spend in dollars at which gx warns you. 0 turns it off."})
 	add(spend, Entry{Key: Key("budget", "hard-limit"), Type: TypeNumber, Min: minOf(0),
 		Description: "Estimated spend in dollars at which gx stops launching agents. 0 turns it off."})
+	add(ralph(SectionBudget, "Claude spend limit"), Entry{Key: Key("budget", "claude-spend-warn-below"), Type: TypeNumber, Min: minOf(0), Label: "Warn below",
+		Description: "gx warns when less than this amount is left of the Claude spend limit, in the currency Claude prints. 0 turns it off."})
 	alerts := ralph(SectionBudget, "Alerts")
 	add(alerts, Entry{Key: Key("budget", "long-ticket-turns"), Type: TypeNumber, Min: minOf(0), Integer: true,
 		Description: "Number of agent turns after which a ticket counts as long and you are alerted. 0 turns it off."})

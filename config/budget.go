@@ -6,6 +6,8 @@ const (
 	defaultBudgetSoftLimit = 300.0
 	defaultBudgetHardLimit = 350.0
 	defaultLongTicketTurns = 100
+
+	defaultClaudeSpendWarnBelow = 50.0
 )
 
 // BudgetConfig controls estimated API-equivalent-cost soft/hard limits and
@@ -17,6 +19,9 @@ type BudgetConfig struct {
 	// LongTicketTurns is the assistant-turn count at which the long-ticket
 	// alert fires. 0 turns it off.
 	LongTicketTurns int `json:"long-ticket-turns"`
+	// ClaudeSpendWarnBelow is the money left of the Claude spend limit under
+	// which gx warns. 0 turns it off.
+	ClaudeSpendWarnBelow float64 `json:"claude-spend-warn-below"`
 }
 
 // DefaultBudgetConfig returns the budget defaults.
@@ -26,6 +31,7 @@ func DefaultBudgetConfig() BudgetConfig {
 		HardLimit:              defaultBudgetHardLimit,
 		NotificationThresholds: []float64{50, 100, 150, 200, 250},
 		LongTicketTurns:        defaultLongTicketTurns,
+		ClaudeSpendWarnBelow:   defaultClaudeSpendWarnBelow,
 	}
 }
 
@@ -35,6 +41,7 @@ func DefaultBudgetConfig() BudgetConfig {
 // A negative long-ticket-turns becomes 0 (alert off).
 func clampBudget(cfg BudgetConfig) BudgetConfig {
 	cfg.LongTicketTurns = max(cfg.LongTicketTurns, 0)
+	cfg.ClaudeSpendWarnBelow = max(cfg.ClaudeSpendWarnBelow, 0)
 	cfg.NotificationThresholds = sortDedupeFloats(cfg.NotificationThresholds)
 	if cfg.SoftLimit != 0 && cfg.HardLimit != 0 && cfg.HardLimit <= cfg.SoftLimit {
 		cfg.HardLimit = cfg.SoftLimit

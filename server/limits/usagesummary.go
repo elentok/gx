@@ -77,7 +77,7 @@ func (l *Limits) summaryRead(w http.ResponseWriter, _ *http.Request) {
 	status, reading := l.readSnapshot()
 	stored := l.store.read()
 	now := time.Now()
-	spend := l.spend.Block(now)
+	spend := l.spend.Block(now, l.settings.Load().SpendWarnBelow)
 	mode := wire.UsageModeSpending
 	var spendAt int64
 	if spend != nil {

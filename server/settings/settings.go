@@ -51,6 +51,10 @@ type Settings struct {
 	// assistant turns; zero means off.
 	LongTicketTurns int
 
+	// SpendWarnBelow is config.Budget's Claude spend limit warning threshold;
+	// zero means off.
+	SpendWarnBelow float64
+
 	// Recovery is the catalog with the user's kill switch and disables applied.
 	// The zero value is off.
 	Recovery recovery.Catalog
@@ -201,6 +205,7 @@ func FromConfig(cfg config.Config) Settings {
 		BudgetSoftLimit:       cfg.Budget.SoftLimit,
 		BudgetHardLimit:       cfg.Budget.HardLimit,
 		LongTicketTurns:       cfg.Budget.LongTicketTurns,
+		SpendWarnBelow:        cfg.Budget.ClaudeSpendWarnBelow,
 		Recovery:              recovery.Default().WithConfig(cfg.Recovery.Enabled, cfg.Recovery.Disabled),
 		RecoverySettings:      cfg.Recovery,
 		StoreCommitDebounce:   time.Duration(cfg.TicketStore.CommitDebounce) * time.Second,

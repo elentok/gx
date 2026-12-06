@@ -329,6 +329,9 @@ func parseWith(data []byte, dataDir func() (string, error)) (Config, error) {
 		if raw.Budget.LongTicketTurns != nil {
 			cfg.Budget.LongTicketTurns = *raw.Budget.LongTicketTurns
 		}
+		if raw.Budget.ClaudeSpendWarnBelow != nil {
+			cfg.Budget.ClaudeSpendWarnBelow = *raw.Budget.ClaudeSpendWarnBelow
+		}
 		cfg.Budget = clampBudget(cfg.Budget)
 	}
 	if raw.Notifications != nil && raw.Notifications.Telegram != nil {

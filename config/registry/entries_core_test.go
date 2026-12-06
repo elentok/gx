@@ -37,6 +37,7 @@ func TestCoreEntries(t *testing.T) {
 		{key: Key("budget", "soft-limit"), typ: TypeNumber, section: b},
 		{key: Key("budget", "hard-limit"), typ: TypeNumber, section: b},
 		{key: Key("budget", "long-ticket-turns"), typ: TypeNumber, section: b},
+		{key: Key("budget", "claude-spend-warn-below"), typ: TypeNumber, section: b},
 		{key: Key("subscription", "suppress-extra-usage-warning"), typ: TypeBool, section: b},
 		{key: Key("agents", "banners", "enabled"), typ: TypeBool, section: n},
 		{key: Key("agents", "sounds", "enabled"), typ: TypeBool, section: n},

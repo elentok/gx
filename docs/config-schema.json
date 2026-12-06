@@ -225,6 +225,12 @@
     "budget": {
       "additionalProperties": false,
       "properties": {
+        "claude-spend-warn-below": {
+          "default": 50,
+          "description": "gx warns when less than this amount is left of the Claude spend limit, in the currency Claude prints. 0 turns it off.",
+          "minimum": 0,
+          "type": "number"
+        },
         "hard-limit": {
           "default": 350,
           "description": "Estimated spend in dollars at which gx stops launching agents. 0 turns it off.",

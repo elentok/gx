@@ -36,6 +36,7 @@ type rawConfig struct {
 		HardLimit              *float64  `json:"hard-limit"`
 		NotificationThresholds []float64 `json:"notification-thresholds"`
 		LongTicketTurns        *int      `json:"long-ticket-turns"`
+		ClaudeSpendWarnBelow   *float64  `json:"claude-spend-warn-below"`
 	} `json:"budget"`
 	Notifications *struct {
 		Telegram *struct {

@@ -2,6 +2,7 @@ package spendlimit
 
 import (
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
 	"sync"
@@ -94,8 +95,9 @@ func withoutReceived(l wire.SpendLimit) wire.SpendLimit {
 }
 
 // Block is a copy of the stored Spend limit with its period key and marks as of
-// now, or nil when there is none.
-func (s *Store) Block(now time.Time) *wire.SpendLimit {
+// now, or nil when there is none. warnBelow is the left-over amount under which
+// Warning is set; 0 turns it off.
+func (s *Store) Block(now time.Time, warnBelow float64) *wire.SpendLimit {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.state.Limit == nil {
@@ -105,5 +107,10 @@ func (s *Store) Block(now time.Time) *wire.SpendLimit {
 	c.PeriodKey = s.state.Key
 	c.Waiting = c.ResetsAt != 0 && now.Unix() >= c.ResetsAt
 	c.Reached = !c.Waiting && c.Used >= c.Limit
+	// Whole cents: float amounts like 100.10 - 50.10 land a hair under 50.
+	left := cents(c.Limit) - cents(c.Used)
+	c.Warning = warnBelow > 0 && !c.Waiting && !c.Reached && left < cents(warnBelow)
 	return &c
 }
+
+func cents(amount float64) int64 { return int64(math.Round(amount * 100)) }

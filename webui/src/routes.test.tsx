@@ -232,7 +232,7 @@ test("/settings lands on the first section and a section route shows that sectio
       type: "number",
       section: "Budget",
       category: "Ralph loop",
-      group: "Spend limits",
+      group: "Daily budget",
       description: "Soft limit.",
       set: false,
     },

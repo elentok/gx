@@ -26,7 +26,7 @@ func apply(t *testing.T, s *spendlimit.Store, l *spendlimit.Limit) {
 
 func key(t *testing.T, s *spendlimit.Store) int {
 	t.Helper()
-	b := s.Block(t0)
+	b := s.Block(t0, 0)
 	if b == nil {
 		t.Fatal("no block")
 	}
@@ -52,7 +52,7 @@ func TestBlockMarks(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s := spendlimit.OpenStore(t.TempDir())
 			apply(t, s, lim(tc.used, 100, tc.reset))
-			b := s.Block(tc.now)
+			b := s.Block(tc.now, 0)
 			if b.Reached != tc.reached || b.Waiting != tc.waiting {
 				t.Errorf("reached %v waiting %v, want %v %v", b.Reached, b.Waiting, tc.reached, tc.waiting)
 			}
@@ -88,7 +88,7 @@ func TestPeriodKey(t *testing.T) {
 			for i, step := range tc.steps[1:] {
 				apply(t, s, step)
 				if step == nil {
-					if s.Block(t0) != nil {
+					if s.Block(t0, 0) != nil {
 						t.Fatal("block after a clear")
 					}
 					continue
@@ -107,7 +107,7 @@ func TestMissingResetHasNoResetInBlock(t *testing.T) {
 	s := spendlimit.OpenStore(t.TempDir())
 	apply(t, s, lim(10, 100, reset1))
 	apply(t, s, lim(20, 100, time.Time{}))
-	if b := s.Block(t0); b.ResetsAt != 0 {
+	if b := s.Block(t0, 0); b.ResetsAt != 0 {
 		t.Errorf("resets_at = %d, want none", b.ResetsAt)
 	}
 }

@@ -20,6 +20,8 @@ type ReloadHost interface {
 	KickGuards()
 	// ApplyRest delivers a changed mental-health setting to the Rest engine.
 	ApplyRest(old, next settings.Settings)
+	// ApplySpendWarning publishes limits-changed when the spend warning threshold changed.
+	ApplySpendWarning(old, next settings.Settings)
 }
 
 // ReloadAppliers is the root's registration. The order is the apply order:
@@ -38,6 +40,7 @@ func ReloadAppliers(h ReloadHost) settings.Appliers {
 			func(old, next settings.Settings) func() { h.ApplyDevMode(old, next); return nil },
 			func(old, next settings.Settings) func() { h.PruneLogsIfRetentionChanged(old, next); return nil },
 			func(old, next settings.Settings) func() { h.ApplyRest(old, next); return nil },
+			func(old, next settings.Settings) func() { h.ApplySpendWarning(old, next); return nil },
 			func(settings.Settings, settings.Settings) func() { h.KickGuards(); return nil },
 		},
 	}
