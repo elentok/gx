@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -21,6 +22,45 @@ func TestUpdateSessionMeta_UnreadableMetaIsAnError(t *testing.T) {
 	})
 	if err == nil {
 		t.Error("update of an unreadable meta = nil, want an error")
+	}
+}
+
+func TestWriteMeta_ConcurrentWritersAllSucceed(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	const writers, rounds = 16, 100
+	var wg sync.WaitGroup
+	errs := make(chan error, writers*rounds)
+	for range writers {
+		wg.Go(func() {
+			for range rounds {
+				if err := WriteMeta(dir, Meta{}); err != nil {
+					errs <- err
+				}
+			}
+		})
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Errorf("WriteMeta = %v, want nil", err)
+	}
+	if _, err := ReadMeta(dir); err != nil {
+		t.Errorf("ReadMeta after the writes = %v, want a whole record", err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != sessionMetaFile {
+		t.Errorf("dir entries = %v, want only %s", entries, sessionMetaFile)
+	}
+	info, err := os.Stat(filepath.Join(dir, sessionMetaFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Errorf("meta mode = %v, want 0600", info.Mode().Perm())
 	}
 }
 

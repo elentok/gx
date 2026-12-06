@@ -74,9 +74,9 @@ type Deps struct {
 	// Start runs a goroutine that ends when Stop closes.
 	Start func(func())
 	Stop  <-chan struct{}
-	// LoginApplies reports whether gx watches a Claude login, which then
-	// decides what a session's login error alerts.
-	LoginApplies func() bool
+	// Login reports the watched Claude login, which decides what a session's
+	// login error alerts.
+	Login func() LoginState
 }
 
 // Banners holds each session's pending banner and last bannered failure.
@@ -101,8 +101,8 @@ type flags struct {
 	questionSent bool
 	// failed: a new failure kind raised it; question: a Design round raised it.
 	failed, question bool
-	// loginAlert: it tells of a login error whose test has ended.
-	loginAlert bool
+	// fromLoginTest: it tells of a login error whose test has ended.
+	fromLoginTest bool
 }
 
 // New builds a Banners over d.
@@ -117,9 +117,12 @@ func (b *Banners) Trigger(id string, snd sound.Name, reason string) {
 }
 
 // TriggerLoginAlert is the session's alert for a login error whose test has
-// ended with a login that does not block.
+// ended, unless the login then blocks.
 func (b *Banners) TriggerLoginAlert(id string) {
-	b.merge(id, sound.Attention, chat.LoginErrorLabel, flags{failed: true, loginAlert: true})
+	if !sendsLoginAlert(loginAlertCase{LoginState: b.d.Login(), FromTest: true}) {
+		return
+	}
+	b.merge(id, sound.Attention, chat.LoginErrorLabel, flags{failed: true, fromLoginTest: true})
 }
 
 func (b *Banners) merge(id string, snd sound.Name, reason string, fl flags) {
@@ -135,7 +138,7 @@ func (b *Banners) merge(id string, snd sound.Name, reason string, fl flags) {
 		p.questionSent = p.questionSent || fl.questionSent
 		p.failed = p.failed || fl.failed
 		p.question = p.question || fl.question
-		p.loginAlert = p.loginAlert || fl.loginAlert
+		p.fromLoginTest = p.fromLoginTest || fl.fromLoginTest
 		return
 	}
 	b.pending[id] = &trigger{sound: snd, reason: reason, flags: fl}
@@ -175,7 +178,7 @@ func (b *Banners) NoteFailure(id string) {
 	}
 	b.mu.Unlock()
 	// A watched login alerts its own errors, once their test has ended.
-	if kind == "" || kind == prev || kind == wire.FailureKindAuth && b.d.LoginApplies() {
+	if kind == "" || kind == prev || kind == wire.FailureKindAuth && !sendsLoginAlert(loginAlertCase{LoginState: b.d.Login()}) {
 		return
 	}
 	reason := ""
@@ -332,8 +335,8 @@ func (b *Banners) fire(id string) {
 		return
 	}
 	// Nor may the failed turn's Done banner alert a login error ahead of that.
-	if !t.loginAlert && b.d.LoginApplies() {
-		if f := b.d.Chat.Failure(s.Chat); f != nil && f.Kind == wire.FailureKindAuth {
+	if f := b.d.Chat.Failure(s.Chat); f != nil && f.Kind == wire.FailureKindAuth {
+		if !sendsLoginAlert(loginAlertCase{LoginState: LoginState{Applies: b.d.Login().Applies}, FromTest: t.fromLoginTest}) {
 			return
 		}
 	}

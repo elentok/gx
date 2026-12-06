@@ -195,7 +195,7 @@ func NewManager(d ManagerDeps) *Manager {
 		Delay: d.Cfg.SessionBannerDelay, Log: d.Log, Projects: d.Projects, Chat: d.Chat,
 		AFK: d.AFK, Focus: d.Focus, Alerts: d.Alerts, WebURL: func() string { return mg.host.WebURL() },
 		Start: mg.Watches.Start, Stop: mg.Watches.Stop,
-		LoginApplies: func() bool { return loginApplies(mg) },
+		Login: func() alerting.LoginState { return loginState(mg) },
 		Session: func(id string) (alerting.Session, bool) {
 			dir, m, res, err := mg.SessionDir(id)
 			if res.Refused || err != nil {

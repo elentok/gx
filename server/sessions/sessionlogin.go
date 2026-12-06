@@ -3,6 +3,7 @@ package sessions
 import (
 	"github.com/elentok/gx/claudeauth"
 	"github.com/elentok/gx/harness"
+	"github.com/elentok/gx/server/sessions/alerting"
 	"github.com/elentok/gx/server/sessions/claudegate"
 	"github.com/elentok/gx/transcript"
 )
@@ -15,10 +16,13 @@ type ClaudeLogin interface {
 	ReportAgentErrorDone(claudeauth.AgentError) (fresh bool, done <-chan struct{})
 }
 
-// loginApplies reports whether gx watches a Claude login, which then decides
-// what a session's login error alerts.
-func loginApplies(mg *Manager) bool {
-	return mg.login != nil && mg.login.Snapshot().State != claudeauth.StateNotApplicable
+// loginState is the watched Claude login, as the session alerts read it.
+func loginState(mg *Manager) alerting.LoginState {
+	if mg.login == nil {
+		return alerting.LoginState{}
+	}
+	s := mg.login.Snapshot()
+	return alerting.LoginState{Applies: s.State != claudeauth.StateNotApplicable, Blocking: s.Blocking}
 }
 
 // NoteLoginError reports the API error the session's own latest turn ended
@@ -60,7 +64,5 @@ func alertLoginError(mg *Manager, id string, done <-chan struct{}) {
 	case <-mg.Watches.Stop:
 		return
 	}
-	if !mg.login.Snapshot().Blocking {
-		mg.Banners.TriggerLoginAlert(id)
-	}
+	mg.Banners.TriggerLoginAlert(id)
 }

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/agentrunner"
+	"github.com/elentok/gx/fsutil"
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/nativerunner"
@@ -560,11 +561,7 @@ func WriteMeta(dir string, meta Meta) error {
 	if err != nil {
 		return err
 	}
-	tmp := filepath.Join(dir, sessionMetaFile+".tmp")
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, filepath.Join(dir, sessionMetaFile))
+	return fsutil.WriteFilePrivateAtomic(filepath.Join(dir, sessionMetaFile), data)
 }
 
 // ListSessions reads every session dir, oldest first. A dir without a
