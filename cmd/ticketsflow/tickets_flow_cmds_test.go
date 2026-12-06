@@ -4,13 +4,17 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/cmd/cmdtest"
 	"github.com/elentok/gx/cmd/ticketref"
+	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/testutil"
+	designslices "github.com/elentok/gx/tickets/slices"
 	"github.com/spf13/cobra"
 )
 
@@ -113,5 +117,67 @@ func TestNewEpicScopedCmd_ValidArgsFunctionErrorsWhenGetwdFails(t *testing.T) {
 	_, directive := cmd.ValidArgsFunction(cmd, nil, "")
 	if directive != cobra.ShellCompDirectiveError {
 		t.Errorf("directive = %v, want ShellCompDirectiveError", directive)
+	}
+}
+
+func epicDesign(t *testing.T, cwd, arg string) (string, error) {
+	t.Helper()
+	return runIn(t, cwd, "tickets", "epic", "design", arg)
+}
+
+func TestTicketsEpicDesign(t *testing.T) {
+	cwd, project := setupEpicAddProject(t)
+	add := func(arg, kind string) {
+		t.Helper()
+		if err := runTicketsEpicAdd(config.DirsFrom(envFor(t)), cwd, arg, kind, "open", "", io.Discard); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("mine:m", "map")
+	add("mine:m-impl", "loop")
+	add("mine:plain", "loop")
+	add("mine:multi-impl", "initiative")
+	add("mine:old", "map")
+	add("mine:old-impl", "loop")
+	if err := designslices.Append(filepath.Join(project, "m"), 1, designslices.Entry{Epic: "m-two", Branch: "m-two"}); err != nil {
+		t.Fatal(err)
+	}
+	add("mine:m-two", "loop")
+	testutil.Mkdir(t, filepath.Join(project, ".archive"))
+	for _, name := range []string{"old", "old-impl"} {
+		if err := os.Rename(filepath.Join(project, name), filepath.Join(project, ".archive", name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for _, tc := range []struct{ arg, want string }{
+		{"mine:m-impl", "mine:m\n"},
+		{"m-two", "mine:m\n"},
+		{"mine:old-impl", "mine:old\n"},
+		{"mine:plain", "mine:plain\n"},
+		{"mine:m", "mine:m\n"},
+		{"mine:multi-impl", "mine:multi-impl\n"},
+	} {
+		got, err := epicDesign(t, cwd, tc.arg)
+		if err != nil || got != tc.want {
+			t.Errorf("%s: got %q, %v; want %q", tc.arg, got, err, tc.want)
+		}
+	}
+
+	got, err := epicDesign(t, cwd, "mine:ghost")
+	if err == nil || !strings.Contains(err.Error(), "ghost") || got != "" {
+		t.Errorf("missing epic: got %q, %v", got, err)
+	}
+}
+
+func TestTicketsEpicDesign_InitiativeWithDesignMulti(t *testing.T) {
+	cwd, _ := setupEpicAddProject(t)
+	for arg, kind := range map[string]string{"mine:multi": "map", "mine:multi-impl": "initiative"} {
+		if err := runTicketsEpicAdd(config.DirsFrom(envFor(t)), cwd, arg, kind, "open", "", io.Discard); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := epicDesign(t, cwd, "mine:multi-impl"); err != nil || got != "mine:multi-impl\n" {
+		t.Errorf("got %q, %v", got, err)
 	}
 }

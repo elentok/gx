@@ -112,8 +112,53 @@ func newTicketsEpicCmd(d Deps) *cobra.Command {
 			return err
 		},
 	}
-	epicCmd.AddCommand(addCmd, nextNameCmd, newTicketsEpicSetCmd(d))
+	designCmd := &cobra.Command{
+		Use:   "design <project:epic>",
+		Short: "print project:design for a Slice epic, or the epic's own project:epic",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(c *cobra.Command, args []string) error {
+			cwd, err := d.Getwd()
+			if err != nil {
+				return err
+			}
+			projectDir, project, name, err := resolveEpicTarget(d.dirs(), cwd, args[0])
+			if err != nil {
+				return err
+			}
+			design, err := designOfEpic(projectDir, name)
+			if err != nil {
+				return err
+			}
+			_, err = fmt.Fprintf(c.OutOrStdout(), "%s:%s\n", project, design)
+			return err
+		},
+	}
+	epicCmd.AddCommand(addCmd, nextNameCmd, designCmd, newTicketsEpicSetCmd(d))
 	return epicCmd
+}
+
+// designOfEpic is the Design that lists name as a Slice, or name itself when
+// it is any other live or archived epic. A missing epic is an error.
+func designOfEpic(projectDir, name string) (string, error) {
+	live, err := tickets.Load(projectDir)
+	if err != nil {
+		return "", err
+	}
+	archived, err := tickets.LoadArchivedMeta(projectDir)
+	if err != nil {
+		return "", err
+	}
+	if claim, ok := tickets.SliceIndex(live, archived).DesignOf(name); ok {
+		return claim.Design, nil
+	}
+	for _, es := range [][]tickets.Epic{live, archived} {
+		for _, e := range es {
+			if e.Name == name {
+				return name, nil
+			}
+		}
+	}
+	return "", fmt.Errorf("epic %q not found", name)
 }
 
 // newTicketsEpicSetCmd is `tickets set project:epic` under the epic group;
