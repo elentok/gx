@@ -865,7 +865,7 @@ test("a box mounted disabled dims the pill, shows NORMAL, then INSERT once enabl
   withVi(true, <Enabling />, false)
   await inlineView()
   expect(getComputedStyle(pill().parentElement!).opacity).toBe("0.5")
-  expect(pill().textContent).toBe("NORMAL")
+  await waitFor(() => expect(pill().textContent).toBe("NORMAL"))
   fireEvent.click(screen.getByText("enable"))
   expect(pill().textContent).toBe("INSERT")
 })
