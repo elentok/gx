@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/spendlimit"
 )
 
 func TestUsageSummary_JSONVerb(t *testing.T) {
@@ -77,5 +79,52 @@ func TestUsageSummary_JSONVerbCarriesForecastAndCodex(t *testing.T) {
 	w := raw.Codex.SevenDay
 	if w.Chip["direction"] != "down" || w.Forecast["status"] != "projected" || w.Forecast["at_reset"] != float64(80) {
 		t.Errorf("codex weekly = %+v, want chip down and forecast projected at 80", w)
+	}
+}
+
+func TestSpendLimitLines(t *testing.T) {
+	block := func(sym string, used, limit float64, pct int, resets int64) *spendlimit.SpendLimit {
+		return &spendlimit.SpendLimit{Symbol: sym, Used: used, Limit: limit, Percent: pct, ResetsAt: resets}
+	}
+	cases := []struct {
+		name string
+		b    *spendlimit.SpendLimit
+		want string
+	}{
+		{"with reset", block("$", 215.13, 250, 86, 1780000000), "$215.13 of $250.00 (86%), resets at 1780000000"},
+		{"no reset", block("$", 215.13, 250, 86, 0), "$215.13 of $250.00 (86%)"},
+		{"code symbol and thousands", block("CHF ", 1250, 2000, 62, 0), "CHF 1,250.00 of CHF 2,000.00 (62%)"},
+		{"over limit keeps stored percent", block("$", 300, 250, 120, 0), "$300.00 of $250.00 (120%)"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var out bytes.Buffer
+			if err := printUsageSummary(&out, wire.UsageSummary{Mode: wire.UsageModeLimits, SpendLimit: c.b}); err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(out.String(), "spend_limit: "+c.want+"\n") || !strings.Contains(out.String(), "since the 1st") {
+				t.Errorf("summary = %q, want spend_limit line %q", out.String(), c.want)
+			}
+			p := wire.UsageRefreshProvider{State: wire.UsageRefreshStateOK, SpendLimit: c.b}
+			if got := refreshLine(p); got != "spend limit "+c.want {
+				t.Errorf("refreshLine = %q", got)
+			}
+		})
+	}
+}
+
+func TestSpendLimitLines_Absent(t *testing.T) {
+	var out bytes.Buffer
+	if err := printUsageSummary(&out, wire.UsageSummary{Mode: wire.UsageModeSpending}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "spend_limit") {
+		t.Errorf("summary = %q", out.String())
+	}
+	if got := refreshLine(wire.UsageRefreshProvider{State: wire.UsageRefreshStateOK}); got != "no windows" {
+		t.Errorf("refreshLine = %q", got)
+	}
+	if got := refreshLine(wire.UsageRefreshProvider{State: wire.UsageRefreshStateFailed}); got != "failed" {
+		t.Errorf("refreshLine = %q", got)
 	}
 }

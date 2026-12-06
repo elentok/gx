@@ -7,11 +7,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dustin/go-humanize"
 	"github.com/spf13/cobra"
 
 	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/spendlimit"
 )
 
 // NewUsage builds `gx usage`.
@@ -74,6 +76,9 @@ func printUsageSummary(w io.Writer, u wire.UsageSummary) error {
 			fmt.Fprintf(w, "%s: %.0f%% used, resets at %d\n", row.name, row.win.UsedPercentage, row.win.ResetsAt)
 		}
 	}
+	if u.SpendLimit != nil {
+		fmt.Fprintf(w, "spend_limit: %s\n", spendLimitText(*u.SpendLimit))
+	}
 	if u.Codex != nil {
 		for _, row := range []struct {
 			name string
@@ -124,6 +129,16 @@ func printUsageRefresh(w io.Writer, r wire.UsageRefreshResult) error {
 	return nil
 }
 
+// spendLimitText prints the stored percent as is, never one computed from the amounts.
+func spendLimitText(s spendlimit.SpendLimit) string {
+	amount := func(v float64) string { return s.Symbol + humanize.FormatFloat("#,###.##", v) }
+	out := fmt.Sprintf("%s of %s (%d%%)", amount(s.Used), amount(s.Limit), s.Percent)
+	if s.ResetsAt != 0 {
+		out += fmt.Sprintf(", resets at %d", s.ResetsAt)
+	}
+	return out
+}
+
 // refreshLine is a provider's windows, or its state when it was not read.
 func refreshLine(p wire.UsageRefreshProvider) string {
 	if p.State != wire.UsageRefreshStateOK {
@@ -137,6 +152,9 @@ func refreshLine(p wire.UsageRefreshProvider) string {
 		if w.win != nil {
 			windows = append(windows, fmt.Sprintf("%s %.0f%%", w.name, w.win.UsedPercentage))
 		}
+	}
+	if p.SpendLimit != nil {
+		windows = append(windows, "spend limit "+spendLimitText(*p.SpendLimit))
 	}
 	if len(windows) == 0 {
 		return "no windows"

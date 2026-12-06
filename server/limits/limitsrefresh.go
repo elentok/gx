@@ -148,6 +148,9 @@ func (l *Limits) settle(provider string, got readingResult, store func(readingRe
 	switch got.state {
 	case wire.UsageRefreshStateOK:
 		err = store(got)
+		if provider == "claude" && err == nil {
+			out.SpendLimit = l.spend.Block(l.cfg.ReadNow())
+		}
 	case wire.UsageRefreshStateSkipped:
 		if err := store(readingResult{}); err != nil {
 			l.log.Warn("clearing limits failed", "provider", provider, "err", err)

@@ -268,3 +268,27 @@ func TestPastResetIsWaitingNotReached(t *testing.T) {
 		t.Errorf("spend_limit = %+v, want waiting and not reached", s.SpendLimit)
 	}
 }
+
+func TestRefreshResultCarriesTheSpendLimitOnlyForAnOKReading(t *testing.T) {
+	g := startGateway(t)
+	g.say(t, noReport, "Spend limit: $248.73 / $300 spent this month (83%)")
+	res, err := g.Client.Admin.UsageRefresh(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Claude.State != wire.UsageRefreshStateOK || res.Claude.SpendLimit == nil || res.Claude.SpendLimit.Percent != 83 {
+		t.Errorf("claude = %+v, want ok with the 83%% spend limit", res.Claude)
+	}
+	if res.Codex.SpendLimit != nil {
+		t.Errorf("codex has a spend limit: %+v", res.Codex.SpendLimit)
+	}
+
+	g.noClaude.Store(true)
+	res, err = g.Client.Admin.UsageRefresh(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Claude.State != wire.UsageRefreshStateSkipped || res.Claude.SpendLimit != nil {
+		t.Errorf("claude = %+v, want skipped without a spend limit", res.Claude)
+	}
+}

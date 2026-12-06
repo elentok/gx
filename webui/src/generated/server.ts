@@ -4262,6 +4262,7 @@ export type UsageRefreshState = typeof UsageRefreshStateOK | typeof UsageRefresh
  */
 export interface UsageRefreshProvider extends LimitsReport {
   state: UsageRefreshState;
+  spend_limit?: SpendLimit;
 }
 /**
  * UsageRefreshResult has refusal fields only when no server was reached.

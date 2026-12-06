@@ -70,6 +70,7 @@ const (
 type UsageRefreshProvider struct {
 	State        UsageRefreshState `json:"state"`
 	LimitsReport `tstype:",extends"`
+	SpendLimit   *spendlimit.SpendLimit `json:"spend_limit,omitempty"`
 }
 
 // UsageRefreshResult has refusal fields only when no server was reached.
