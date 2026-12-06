@@ -172,7 +172,8 @@ Each entry says what a shape seeds and where it is defined.
     expires an open one)
   - Restart: `go run ./testutil/gxfixture claude <pid> restart` (`<pid>` is `GXF_PID`) restarts the
     fixture's server as the web does, keeps the fake login, and returns once the new server answers;
-    `gx server restart` acts on your own server
+    `gx server restart` with the printed env set (`GX_SERVER_ENV_FILE` names the server's full env) keeps
+    the fixture server's env; without that env it acts on your own server
   - Output: `Output.ClaudeLogin` names `calls_file`, a JSONL log of every fake `claude` and `security` call
   - Defined in: `spec/claudelogin.go`, `fixturectl/claude.go`, `fixturectl/clauderestart.go`,
     `loginflows/signin_test.go`, `loginflows/claudelogin_test.go`, `loginflows/claudeloginshapes_test.go`

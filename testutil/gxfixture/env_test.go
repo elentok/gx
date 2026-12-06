@@ -76,6 +76,17 @@ func TestIsolatedEnv_NamesTheOwnerSoTheServerAndHoldersStopWithIt(t *testing.T) 
 	}
 }
 
+func TestIsolatedEnv_NamesTheServerEnvFileInBothEnvs(t *testing.T) {
+	t.Setenv(serverEnvFileVar, "/the/callers")
+	env, cliEnv := isolatedEnv("/tmp/r", "/tmp/r/bin")
+	want := serverEnvFileVar + "=/tmp/r/server-env.json"
+	for name, list := range map[string][]string{"server env": env, "cliEnv": cliEnv} {
+		if !slices.Contains(list, want) {
+			t.Errorf("%s lacks %s", name, want)
+		}
+	}
+}
+
 // A Codex agent of the fixture must look for its login under the fixture's HOME.
 func TestIsolatedEnv_DropsTheCallersCodexHome(t *testing.T) {
 	t.Setenv("CODEX_HOME", "/the/real/codex")

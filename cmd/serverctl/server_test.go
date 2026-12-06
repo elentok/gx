@@ -1,13 +1,16 @@
 package serverctl
 
 import (
+	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/elentok/gx/apiclient"
+	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/ralphloop/notify"
 	"github.com/elentok/gx/server/wire"
 )
@@ -57,6 +60,46 @@ func TestDetachedServerCmd_RunsUnderTheGivenEnv(t *testing.T) {
 	}
 	if got := detachedServerCmd("gx", nil, nil).Env; got == nil {
 		t.Error("an empty env must stay empty, not inherit the process env (nil Env)")
+	}
+}
+
+func TestServerSpawnEnv(t *testing.T) {
+	dir := t.TempDir()
+	good := filepath.Join(dir, "good.json")
+	bad := filepath.Join(dir, "bad.json")
+	if err := os.WriteFile(good, []byte(`["PATH=/fake","X=1"]`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(bad, []byte(`{not json`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Run("unset gives the caller env", func(t *testing.T) {
+		caller := []string{"HOME=/h", "PATH=/real"}
+		got, err := serverSpawnEnv(config.DirsFrom(caller))
+		if err != nil || !slices.Equal(got, caller) {
+			t.Fatalf("got %v, %v; want %v", got, err, caller)
+		}
+	})
+	t.Run("set gives the file env", func(t *testing.T) {
+		got, err := serverSpawnEnv(config.DirsFrom([]string{"PATH=/real", ServerEnvFileVar + "=" + good}))
+		if want := []string{"PATH=/fake", "X=1"}; err != nil || !slices.Equal(got, want) {
+			t.Fatalf("got %v, %v; want %v", got, err, want)
+		}
+	})
+	for name, path := range map[string]string{"missing": filepath.Join(dir, "nope.json"), "malformed": bad} {
+		t.Run(name+" file is an error naming variable and path, spawning nothing", func(t *testing.T) {
+			dirs := config.DirsFrom([]string{ServerEnvFileVar + "=" + path})
+			if _, err := serverSpawnEnv(dirs); err == nil || !strings.Contains(err.Error(), ServerEnvFileVar) || !strings.Contains(err.Error(), path) {
+				t.Fatalf("err = %v, want one naming %s and %s", err, ServerEnvFileVar, path)
+			}
+			spawn, _ := serverSpawn(dirs, filepath.Join(dir, "state"))
+			if err := spawn(); err == nil {
+				t.Fatal("spawn succeeded, want the env file error")
+			}
+			if _, err := os.Stat(filepath.Join(dir, "state")); err == nil {
+				t.Error("state dir was created, so a spawn was attempted")
+			}
+		})
 	}
 }
 

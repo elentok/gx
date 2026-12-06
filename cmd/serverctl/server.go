@@ -687,7 +687,11 @@ func serverSpawn(dirs config.Dirs, stateDir string) (spawnFunc, func() string) {
 	if svc := installedService(dirs, stateDir); svc != nil {
 		return svc.Start, func() string { return saveStartFailure(stateDir, svc) }
 	}
-	return spawnDetached(dirs.Environ(), stateDir), nil
+	env, err := serverSpawnEnv(dirs)
+	if err != nil {
+		return func() error { return err }, nil
+	}
+	return spawnDetached(env, stateDir), nil
 }
 
 // Starter is runServerStart without output, for the TUI.

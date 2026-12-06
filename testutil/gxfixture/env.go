@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -54,6 +55,21 @@ func hidePathNames(path, shadowRoot string, names ...string) string {
 	return strings.Join(out, string(os.PathListSeparator))
 }
 
+// serverEnvFileVar is cmd/serverctl.ServerEnvFileVar.
+const serverEnvFileVar = "GX_SERVER_ENV_FILE"
+
+func serverEnvFile(root string) string { return filepath.Join(root, "server-env.json") }
+
+// writeServerEnvFile writes env, the server's final environment, as the JSON
+// list of KEY=value strings `gx server start` reads under serverEnvFileVar.
+func writeServerEnvFile(root string, env []string) error {
+	data, err := json.Marshal(env)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(serverEnvFile(root), data, 0o600)
+}
+
 // isolatedEnv is the process environment with every variable that could reach
 // the real HOME, config, state or Claude config replaced, and the ones that
 // make a nested agent act differently dropped.
@@ -71,6 +87,9 @@ func isolatedEnv(root, binDir string) (env, cliEnv []string) {
 		"XDG_DATA_HOME=" + filepath.Join(root, "data"),
 		"XDG_STATE_HOME=" + filepath.Join(root, "state"),
 		"XDG_CONFIG_HOME=" + filepath.Join(root, "config"),
+		// Names the file startServer fills with the final server env, so a
+		// `gx server restart` run from this env keeps it.
+		serverEnvFileVar + "=" + serverEnvFile(root),
 	}
 	// HOME is replaced, so Playwright would look for its browsers in the empty
 	// temp HOME: name the real cache.

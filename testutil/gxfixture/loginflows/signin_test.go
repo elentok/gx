@@ -197,6 +197,32 @@ func TestClaudeLoginFixtureSignInRestart(t *testing.T) {
 	}
 }
 
+// `gx server restart` run from the printed env must start the new server under
+// the fixture's server env, not the caller's: the fake claude and security stay.
+func TestClaudeLoginFixtureCLIRestartKeepsTheFakes(t *testing.T) {
+	t.Parallel()
+	f := startSignInFlow(t)
+	calls := f.r.ClaudeLogin.CallsFile
+	securityBefore := countCalls(t, calls, "security")
+
+	f.r.Gx(t, "server", "restart")
+
+	f.start(t, claudefake.SignInFail)
+	f.wantFailed(t, claudefake.SignInFailure)
+	if !testutil.Poll(f.r.BudgetLeft(), 100*time.Millisecond, func() bool {
+		return countCalls(t, calls, "security") > securityBefore
+	}) {
+		t.Fatalf("security calls = %d after the restart, want more than %d", countCalls(t, calls, "security"), securityBefore)
+	}
+
+	f.r.Stop(t)
+	ctx, cancel := context.WithTimeout(context.Background(), f.r.BudgetLeft())
+	defer cancel()
+	if h, err := apiclient.New(f.r.Socket).Handshake(ctx); err == nil {
+		t.Fatalf("server %d still answers after the fixture stopped", h.Pid)
+	}
+}
+
 // Only the time limits tell no-link and hold-code from a mode that ends on its
 // own.
 func TestClaudeLoginFixtureSignInTimeLimits(t *testing.T) {

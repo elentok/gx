@@ -184,6 +184,12 @@ func TestCheckShape_DevBuild(t *testing.T) {
 	}
 }
 
+func TestCheckShape_ShapeOnEmptyNamesClaudeLogin(t *testing.T) {
+	if _, err := checkShape(catalog.Scenarios["empty"], "ready"); err == nil || !strings.Contains(err.Error(), "claude-login") {
+		t.Errorf("shape on empty err = %v, want it to name claude-login", err)
+	}
+}
+
 func TestCheckShape_AppNotices(t *testing.T) {
 	sc := catalog.Scenarios["app-notices"]
 	if got, err := checkShape(sc, ""); err != nil || got != "node-missing" {

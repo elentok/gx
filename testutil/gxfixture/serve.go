@@ -64,6 +64,9 @@ func (f *fixture) startServer(ctx context.Context, sc scenario) (*runningServer,
 			return rs, err
 		}
 	}
+	if err := writeServerEnvFile(f.root, f.env); err != nil {
+		return rs, err
+	}
 	if err := rs.cmd.Start(); err != nil {
 		return rs, err
 	}

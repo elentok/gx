@@ -67,7 +67,7 @@ func checkShape(sc scenario, shape string) (string, error) {
 		def, names = spec.HostFilesShapes[0], spec.HostFilesShapes
 	default:
 		if shape != "" {
-			return "", fmt.Errorf("--shape only applies to the limits, limits-timed, spend-limit, spend, limit-burn, schedules, one-offs-page, judge, rest, epic-diff, epic-waiting, bg-progress, subagents, option-preview, claim-cards, ticket-writers, dev-mode, dev-build, host-files and app-notices scenarios")
+			return "", fmt.Errorf("--shape only applies to the limits, limits-timed, spend-limit, spend, limit-burn, schedules, one-offs-page, judge, rest, epic-diff, epic-waiting, bg-progress, subagents, option-preview, claim-cards, ticket-writers, dev-mode, dev-build, host-files, claude-login and app-notices scenarios")
 		}
 		return "", nil
 	}
