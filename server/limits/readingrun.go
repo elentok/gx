@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"time"
 
+	"github.com/elentok/gx/server/limits/spendlimit"
 	"github.com/elentok/gx/server/procgroup"
 	"github.com/elentok/gx/server/wire"
 )
@@ -34,6 +35,7 @@ const (
 type readingResult struct {
 	state  wire.UsageRefreshState
 	report wire.LimitsReport // set when state is ok
+	spend  *spendlimit.Limit // set by a gateway reading that printed a limit
 	err    error             // set when state is failed
 }
 
@@ -99,7 +101,37 @@ func runClaudeReading(ctx context.Context, lookPath programLookup, env []string,
 	if stopped != nil {
 		return failedReading(stopped)
 	}
+	if claudeUsageReport(stdout.Bytes()) == nil {
+		if text, found := claudeResultText(stdout.Bytes()); found {
+			return gatewayReading(text, time.Now())
+		}
+	}
 	return parsedReading(parseClaudeUsage(stdout.Bytes()))
+}
+
+// gatewayReading reads the Spend limit from the `result` text, the way a
+// gateway machine reports usage. No limit line (a `Spend (UTC):` line) is an ok
+// reading with no Spend limit.
+func gatewayReading(text string, now time.Time) readingResult {
+	l, err := spendlimit.Parse(text, now)
+	if err != nil {
+		return failedReading(fmt.Errorf("claude usage text: %w", err))
+	}
+	return readingResult{state: wire.UsageRefreshStateOK, spend: l}
+}
+
+// claudeResultText is the `result` string of the line whose type is result.
+func claudeResultText(stream []byte) (string, bool) {
+	for line := range bytes.SplitSeq(stream, []byte("\n")) {
+		var msg struct {
+			Type   string  `json:"type"`
+			Result *string `json:"result"`
+		}
+		if json.Unmarshal(line, &msg) == nil && msg.Type == "result" && msg.Result != nil {
+			return *msg.Result, true
+		}
+	}
+	return "", false
 }
 
 // codexReadingRequests is the exchange with codex app-server. The reply with

@@ -2,10 +2,13 @@ package wire
 
 import (
 	"time"
+
+	"github.com/elentok/gx/server/wire/spendlimit"
 )
 
-// Usage modes: limits once the limits store holds any window, else spending.
-// The store never expires a window, so the mode never goes back.
+// Usage modes: limits once the limits store holds any window or a Spend limit
+// is stored, else spending. The store never expires a window, so a window never
+// takes the mode back; a cleared Spend limit can.
 const (
 	UsageModeLimits   = "limits"
 	UsageModeSpending = "spending"
@@ -46,11 +49,12 @@ type UsageLimits struct {
 // filled; the client picks the block to show by Mode. Codex is set only once
 // the history holds a Codex sample. Reading is set while a reading runs.
 type UsageSummary struct {
-	Mode    string       `json:"mode"`
-	Limits  UsageLimits  `json:"limits"`
-	Codex   *UsageLimits `json:"codex,omitempty"`
-	Spend   UsageSpend   `json:"spend"`
-	Reading bool         `json:"reading,omitempty"`
+	Mode       string                 `json:"mode"`
+	Limits     UsageLimits            `json:"limits"`
+	Codex      *UsageLimits           `json:"codex,omitempty"`
+	SpendLimit *spendlimit.SpendLimit `json:"spend_limit,omitempty"`
+	Spend      UsageSpend             `json:"spend"`
+	Reading    bool                   `json:"reading,omitempty"`
 }
 
 // UsageRefreshState is how a reading ended; skipped means no program.

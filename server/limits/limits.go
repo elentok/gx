@@ -10,6 +10,7 @@ import (
 	"github.com/elentok/gx/brief"
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/server/broker"
+	"github.com/elentok/gx/server/limits/spendlimit"
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/settings"
@@ -84,6 +85,7 @@ type Limits struct {
 	tokenPoll tokenPoller
 
 	store      *limitsStore
+	spend      *spendlimit.Store
 	history    *limitHistory
 	usage      *usageSamples // Claude's
 	usageCodex *usageSamples
@@ -111,6 +113,7 @@ func New(d Deps) *Limits {
 		spendDays: d.SpendDays, spendNow: d.SpendNow,
 		registry: d.Registry, tokens: d.Tokens, tokenHost: d.TokenHost,
 		store:      openLimitsStore(d.Config.StateDir),
+		spend:      spendlimit.OpenStore(d.Config.StateDir),
 		history:    openLimitHistory(d.Config.StateDir),
 		usage:      openUsageSamples(d.Config.StateDir),
 		usageCodex: openUsageFiles(d.Config.StateDir, usageSampleFileCodex, usageLiftFileCodex),

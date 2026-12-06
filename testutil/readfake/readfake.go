@@ -36,6 +36,9 @@ const (
 	ModeFetchFailed = "fetch-failed"
 	ModeHold        = "hold" // block until the mode changes
 	ModeHang        = "hang" // never answer, whatever the file says later
+	// ModeGateway prints no usage_report, as claude on a gateway does: the
+	// reading is the Provider's Text, in the result line.
+	ModeGateway = "gateway"
 )
 
 // Provider says what one program's next reading does.
@@ -45,6 +48,8 @@ type Provider struct {
 	// not carried.
 	FiveHour *float64 `json:"five_hour,omitempty"`
 	Weekly   *float64 `json:"weekly,omitempty"`
+	// Text is the result text ModeGateway prints.
+	Text string `json:"text,omitempty"`
 }
 
 // Control is the control file's content. An absent file means both readings
@@ -95,14 +100,21 @@ func RunClaude() int {
 		return fail("claude", err)
 	}
 	msg := map[string]any{"type": "assistant"}
+	enc := json.NewEncoder(os.Stdout)
 	switch p.Mode {
+	case ModeGateway:
+		result := map[string]any{"type": "result", "subtype": "success", "result": p.Text}
+		if err := errors.Join(enc.Encode(msg), enc.Encode(result)); err != nil {
+			return fail("claude", err)
+		}
+		return 0
 	case ModeLoggedOut:
 	case ModeFetchFailed:
 		msg["usage_report"] = map[string]any{"rate_limits": nil}
 	default:
 		msg["usage_report"] = map[string]any{"rate_limits": map[string]any{"limits": claudeLimits(p)}}
 	}
-	if err := json.NewEncoder(os.Stdout).Encode(msg); err != nil {
+	if err := enc.Encode(msg); err != nil {
 		return fail("claude", err)
 	}
 	return 0
@@ -203,7 +215,7 @@ func nextReading(provider string, pick func(Control) Provider) (Provider, error)
 		}
 		p := pick(c)
 		switch p.Mode {
-		case "", ModeOK, ModeLoggedOut, ModeFetchFailed:
+		case "", ModeOK, ModeLoggedOut, ModeFetchFailed, ModeGateway:
 			return p, nil
 		case ModeHold:
 			<-time.After(pollInterval)

@@ -270,6 +270,39 @@ func TestModes(t *testing.T) {
 	}
 }
 
+func TestGatewayPrintsNoReportAndTheResultText(t *testing.T) {
+	const text = "Spend limit: $1.50 / $10.00 spent today (15%)"
+	r := newRig(t)
+	r.set(t, "claude", readfake.Provider{Mode: readfake.ModeGateway, Text: text})
+	p := r.reading(t, "claude")
+	if code := p.wait(t); code != 0 {
+		t.Fatalf("exit %d, stderr %s", code, &p.stderr)
+	}
+	dec := json.NewDecoder(bytes.NewReader(p.stdout.Bytes()))
+	type claudeLine struct {
+		Type        string
+		Result      string
+		UsageReport json.RawMessage `json:"usage_report"`
+	}
+	var lines []claudeLine
+	for dec.More() {
+		var line claudeLine
+		if err := dec.Decode(&line); err != nil {
+			t.Fatalf("bad claude output %q: %v", p.stdout.Bytes(), err)
+		}
+		lines = append(lines, line)
+	}
+	if len(lines) != 2 || lines[0].Type != "assistant" || lines[1].Type != "result" {
+		t.Fatalf("lines = %+v, want an assistant line then a result line", lines)
+	}
+	if lines[0].UsageReport != nil || lines[1].UsageReport != nil {
+		t.Errorf("a gateway reading carries a usage_report: %+v", lines)
+	}
+	if lines[1].Result != text {
+		t.Errorf("result = %q, want %q", lines[1].Result, text)
+	}
+}
+
 func TestEachReadingAppendsToLaunchLog(t *testing.T) {
 	r := newRig(t)
 	var want []string

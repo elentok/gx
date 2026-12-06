@@ -130,8 +130,10 @@ import the root.
   (root sets `HealthSink`; `cmd` uses `FileFreeSpace`)
 - `server/limits/`: Claude limit store, limit history, per-harness usage samples with gate and override,
   usage summary, burn stats, token poll (root passes `SpendDays` from the budget ledger)
-- `server/limits/spendlimit/`: pure parser of the Spend limit text in `claude -p /usage` (stdlib only;
-  `server/limits` imports it, never the reverse)
+- `server/limits/spendlimit/`: parser of the Spend limit text in `claude -p /usage` and the stored Spend
+  limit (imports `server/wire/spendlimit`; `server/limits` imports it, never the reverse)
+- `server/wire/spendlimit/`: wire shape of the `spend_limit` block of the usage summary (imports nothing
+  from `server`)
 - `server/budget/`: daily spend budget:
   ledger, soft and hard latches, override and increase, poll, budget kill, hard-limit grace countdown, notices,
   budget-changed events

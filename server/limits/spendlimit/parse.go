@@ -1,6 +1,6 @@
 // Package spendlimit reads the Spend limit from the `result` text of
-// `claude -p /usage`. It imports only the standard library: server/limits
-// imports it, never the other way round.
+// `claude -p /usage`. It imports only the standard library and
+// server/wire/spendlimit: server/limits imports it, never the other way round.
 package spendlimit
 
 import (
@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	wire "github.com/elentok/gx/server/wire/spendlimit"
 )
 
 // Limit is one Spend limit reading.
@@ -21,7 +23,7 @@ type Limit struct {
 	Symbol  string
 	Percent int
 	// Period is "", "daily", "weekly" or "monthly".
-	Period string
+	Period wire.SpendPeriod
 	// ResetsAt is zero when the line has no reset or it is unreadable.
 	ResetsAt time.Time
 }
@@ -36,7 +38,7 @@ var (
 		` spent(?: (today|this week|this month))? \(([0-9]+)%\)(?: · resets (.+))?$`)
 	resetTime = regexp.MustCompile(`^([A-Za-z]{3}) ([0-9]{1,2})(?:, ([0-9]{4}))? at ([0-9]{1,2})(?::([0-9]{2}))?(am|pm) \(([^)]+)\)$`)
 
-	periods = map[string]string{"today": "daily", "this week": "weekly", "this month": "monthly"}
+	periods = map[string]wire.SpendPeriod{"today": wire.SpendPeriodDaily, "this week": wire.SpendPeriodWeekly, "this month": wire.SpendPeriodMonthly}
 )
 
 // Parse reads the Spend limit from a `/usage` result. A limit line gives a

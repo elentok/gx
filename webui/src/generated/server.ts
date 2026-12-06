@@ -6,6 +6,7 @@ export * from './oneofflist';
 export * from './followuplist';
 export * from './ticketwriting';
 export * from './statsdesigns';
+export * from './spendlimit';
 export * from './migrationstate';
 export * from './claudelogin';
 export * from './checkstatus';
@@ -13,6 +14,7 @@ import type { MigrationFailure, MigrationProgress } from './migrationstate';
 import type { SessionSubagent } from './subagent';
 import type { TicketWriting } from './ticketwriting';
 import type { StatsDesigns } from './statsdesigns';
+import type { SpendLimit } from './spendlimit';
 import type { ClaudeLogin, LoginHold } from './claudelogin';
 import type { UnfinishedPromote } from './initiative';
 
@@ -4197,8 +4199,9 @@ export const ReasonNeedsYes = "needs-yes";
 export const UsageModeLimits = "limits";
 export const UsageModeSpending = "spending";
 /**
- * Usage modes: limits once the limits store holds any window, else spending.
- * The store never expires a window, so the mode never goes back.
+ * Usage modes: limits once the limits store holds any window or a Spend limit
+ * is stored, else spending. The store never expires a window, so a window never
+ * takes the mode back; a cleared Spend limit can.
  */
 export type UsageMode = typeof UsageModeLimits | typeof UsageModeSpending;
 /**
@@ -4243,6 +4246,7 @@ export interface UsageSummary {
   mode: string;
   limits: UsageLimits;
   codex?: UsageLimits;
+  spend_limit?: SpendLimit;
   spend: UsageSpend;
   reading?: boolean;
 }

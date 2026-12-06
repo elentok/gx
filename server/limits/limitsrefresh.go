@@ -128,8 +128,8 @@ func (l *Limits) read(f *flight) {
 	wg.Wait()
 
 	now := time.Now().Unix()
-	f.result.Claude = l.settle("claude", claude, func(report wire.LimitsReport) error { return l.storeClaude(report, now) })
-	f.result.Codex = l.settle("codex", codex, func(report wire.LimitsReport) error { return l.storeCodex(report, now) })
+	f.result.Claude = l.settle("claude", claude, func(got readingResult) error { return l.storeClaude(got, now) })
+	f.result.Codex = l.settle("codex", codex, func(got readingResult) error { return l.storeCodex(got.report, now) })
 
 	// One lock, so a later reading's started event follows this ended one.
 	r.mu.Lock()
@@ -142,14 +142,14 @@ func (l *Limits) read(f *flight) {
 
 // settle stores one provider's result. A skip clears what is stored, so a number
 // from a program that is gone does not stay; a failure keeps it.
-func (l *Limits) settle(provider string, got readingResult, store func(wire.LimitsReport) error) wire.UsageRefreshProvider {
+func (l *Limits) settle(provider string, got readingResult, store func(readingResult) error) wire.UsageRefreshProvider {
 	out := wire.UsageRefreshProvider{State: got.state, LimitsReport: got.report}
 	err := got.err
 	switch got.state {
 	case wire.UsageRefreshStateOK:
-		err = store(got.report)
+		err = store(got)
 	case wire.UsageRefreshStateSkipped:
-		if err := store(wire.LimitsReport{}); err != nil {
+		if err := store(readingResult{}); err != nil {
 			l.log.Warn("clearing limits failed", "provider", provider, "err", err)
 		}
 	}
@@ -160,9 +160,17 @@ func (l *Limits) settle(provider string, got readingResult, store func(wire.Limi
 	return out
 }
 
-// storeClaude makes report Claude's windows. An empty report over empty windows
-// writes nothing.
-func (l *Limits) storeClaude(report wire.LimitsReport, now int64) error {
+// storeClaude makes got Claude's windows and Spend limit. An empty report over
+// empty windows writes no windows.
+func (l *Limits) storeClaude(got readingResult, now int64) error {
+	report := got.report
+	changed, err := l.spend.Apply(got.spend, now)
+	if err != nil {
+		return err
+	}
+	if changed {
+		l.throttle.Trigger()
+	}
 	if report == (wire.LimitsReport{}) && l.store.read() == (wire.LimitsReport{}) {
 		return nil
 	}

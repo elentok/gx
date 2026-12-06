@@ -73,8 +73,9 @@ func (l *Limits) summaryRead(w http.ResponseWriter, _ *http.Request) {
 	// Before the windows, so read_at is never newer than the numbers.
 	status, reading := l.readSnapshot()
 	stored := l.store.read()
+	spend := l.spend.Block()
 	mode := wire.UsageModeSpending
-	if stored.FiveHour != nil || stored.SevenDay != nil {
+	if stored.FiveHour != nil || stored.SevenDay != nil || spend != nil {
 		mode = wire.UsageModeLimits
 	}
 	now := time.Now()
@@ -86,10 +87,11 @@ func (l *Limits) summaryRead(w http.ResponseWriter, _ *http.Request) {
 	}
 	sw := computeSpendWindows(l.spendNow(), l.spendDays())
 	wire.WriteJSON(w, wire.UsageSummary{
-		Mode:    mode,
-		Limits:  claude,
-		Codex:   codex,
-		Reading: reading,
+		Mode:       mode,
+		Limits:     claude,
+		Codex:      codex,
+		SpendLimit: spend,
+		Reading:    reading,
 		Spend: wire.UsageSpend{
 			Today:            sw.Today.Total,
 			SinceSunday:      sw.Week.Total,
