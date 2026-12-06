@@ -14,10 +14,20 @@ const frontmatterKey = "slices"
 // frontmatter editor, keeps every other key and the body, and refuses an epic
 // the list already holds.
 func Append(designPath string, pos int, entry Entry) error {
+	return insert(epicstamp.EditEpicFrontmatter, designPath, pos, entry)
+}
+
+// AppendInner is Append without the project lock, for a migration step that
+// already holds it exclusive.
+func AppendInner(designPath string, pos int, entry Entry) error {
+	return insert(epicstamp.EditEpicFrontmatterInner, designPath, pos, entry)
+}
+
+func insert(edit func(string, func(*yaml.Node) (bool, error)) error, designPath string, pos int, entry Entry) error {
 	if entry.Epic == "" {
 		return fmt.Errorf("slice entry has no epic")
 	}
-	return epicstamp.EditEpicFrontmatter(designPath, func(mapping *yaml.Node) (bool, error) {
+	return edit(designPath, func(mapping *yaml.Node) (bool, error) {
 		var node yaml.Node
 		if err := node.Encode(entry); err != nil {
 			return false, err

@@ -48,7 +48,7 @@ func BackfillDesignStats(
 		if err != nil {
 			return changes, err
 		}
-		if impl, ok := loops[m.Name+tickets.ImplEpicSuffix]; ok && m.DesignBuildCost == nil {
+		if impl, ok := loops[frozenImplName(m.Name)]; ok && m.DesignBuildCost == nil {
 			cost, ok, err := buildCost(impl, totals)
 			if err != nil {
 				return changes, err

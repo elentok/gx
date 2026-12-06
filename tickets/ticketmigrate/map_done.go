@@ -16,7 +16,7 @@ import (
 // <map>-impl, has not merged, or whose map is missing or already done changes
 // nothing. With dryRun it reports the change without writing.
 func MarkMapDone(implPath string, dryRun bool) (*tickets.MigrationChange, error) {
-	mapName, ok := strings.CutSuffix(filepath.Base(implPath), tickets.ImplEpicSuffix)
+	mapName, ok := frozenImplDesign(filepath.Base(implPath))
 	if !ok {
 		return nil, nil
 	}
@@ -39,7 +39,7 @@ func MarkMapDone(implPath string, dryRun bool) (*tickets.MigrationChange, error)
 	}
 	return &tickets.MigrationChange{
 		Path:  filepath.Join(mapPath, "ticket.md"),
-		Notes: []string{"merged_at copied from " + mapName + tickets.ImplEpicSuffix + ", status done"},
+		Notes: []string{"merged_at copied from " + frozenImplName(mapName) + ", status done"},
 	}, nil
 }
 

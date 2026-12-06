@@ -70,7 +70,7 @@ func backfillMapCompletedAt(root, name string, epic tickets.Epic) (*tickets.Migr
 	if !epic.IsMap || !epic.CompletedAt.IsZero() {
 		return nil, nil
 	}
-	implPath := tickets.ImplEpicPath(root, name)
+	implPath := frozenImplPath(root, name)
 	impl := tickets.LoadEpicTicketMD(implPath)
 	if !impl.HasTicketMD {
 		return nil, nil
@@ -88,7 +88,7 @@ func backfillMapCompletedAt(root, name string, epic tickets.Epic) (*tickets.Migr
 	}
 	return &tickets.MigrationChange{
 		Path:  filepath.Join(epicPath, "ticket.md"),
-		Notes: []string{"completed_at backfilled from " + name + tickets.ImplEpicSuffix},
+		Notes: []string{"completed_at backfilled from " + frozenImplName(name)},
 	}, nil
 }
 

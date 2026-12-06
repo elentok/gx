@@ -25,14 +25,14 @@ type DesignProbe struct {
 // is done, because the Branch step deletes the spec file from the trunk
 // checkout. Only MigrateDesignStep uses it: a stored design_step replaces it.
 func GuessDesignStep(m tickets.Epic, byName map[string]tickets.Epic, p DesignProbe) tickets.DesignStep {
-	impl, hasImpl := byName[m.Name+tickets.ImplEpicSuffix]
+	impl, hasImpl := byName[frozenImplName(m.Name)]
 	findings := schema.Section(m.Body, "Review findings")
 	hasFindings := schema.HasSection(m.Body, "Review findings")
 	open := tickets.HasOpenTicket(m)
 	switch {
 	case m.Status == string(schema.StatusDone),
 		!m.CompletedAt.IsZero() && !hasImpl,
-		p.Repo != "" && p.BranchExists != nil && p.BranchExists(p.Repo, m.Name+tickets.ImplEpicSuffix):
+		p.Repo != "" && p.BranchExists != nil && p.BranchExists(p.Repo, frozenImplName(m.Name)):
 		return tickets.StepDone
 	case hasImpl && impl.Status != string(schema.StatusDraft):
 		return tickets.StepBranch

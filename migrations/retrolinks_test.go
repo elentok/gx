@@ -69,7 +69,7 @@ func TestRetroLinkRepair(t *testing.T) {
 			out += "evolve_ticket: \"" + e.link + "\"\nevolve_skipped: false\n"
 		}
 		if e.branch != "" {
-			out += "branch_name: " + e.branch + "\n"
+			out += "kind: map\nbranch_name: " + e.branch + "\n"
 		}
 		return out + "---\n# E\n"
 	}

@@ -181,6 +181,11 @@ func init() {
 	Default.Register(Step{Name: "judge-skip-pace-field", Run: func(e Env) ([]tickets.MigrationChange, error) {
 		return nil, nil
 	}})
+	// slice-list: fills the slices: list of every kind: map Design that has an
+	// impl epic. Never rename this step.
+	Default.Register(Step{Name: "slice-list", Run: func(e Env) ([]tickets.MigrationChange, error) {
+		return ticketmigrate.BackfillSlices(e.Root)
+	}})
 }
 
 // backfillTicketTotals runs ticketmigrate.BackfillTicketTotals for the project

@@ -4,11 +4,11 @@ import (
 	"errors"
 	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/epicstamp"
 	"github.com/elentok/gx/tickets/oneoff"
+	sliceslist "github.com/elentok/gx/tickets/slices"
 )
 
 // repairRetroLinks removes the evolve_ticket of every epic, live or archived,
@@ -23,6 +23,7 @@ func repairRetroLinks(e Env) ([]tickets.MigrationChange, error) {
 	if err != nil {
 		return nil, err
 	}
+	ix := sliceIndex(live, archived)
 	project := tickets.ProjectName(e.LookupRoot)
 	targets := retroTargets{env: e, project: project, loaded: map[string]retroProject{}}
 	var changes []tickets.MigrationChange
@@ -36,7 +37,7 @@ func repairRetroLinks(e Env) ([]tickets.MigrationChange, error) {
 				return changes, err
 			}
 			own := func(name string) bool { return target.Unique == oneoff.RetroKey(project, name) }
-			if found && slices.ContainsFunc(retroNames(epic, epics), own) {
+			if found && slices.ContainsFunc(retroNames(epic, epics, ix), own) {
 				continue
 			}
 			if err := epicstamp.ClearEpicFieldsInner(epic.Path, "evolve_ticket", "evolve_skipped"); err != nil {
@@ -53,20 +54,37 @@ func repairRetroLinks(e Env) ([]tickets.MigrationChange, error) {
 
 // retroNames are the names a Retro of epic may carry: its own, and the first
 // one of an epic renamed on an archive name clash. branch_name holds that on the
-// Design half only, and the -impl half follows it.
-func retroNames(epic tickets.Epic, siblings []tickets.Epic) []string {
+// Design half only, and a Slice's branch follows it. A Slice is found in the
+// list first; a Design with no list yet (this step runs before the list is
+// filled on an old store) answers by the module's unlisted rule.
+func retroNames(epic tickets.Epic, siblings []tickets.Epic, ix *sliceslist.Index) []string {
 	names := []string{epic.Name}
 	if epic.BranchName != "" {
 		names = append(names, epic.BranchName)
 	}
-	if base, ok := strings.CutSuffix(epic.Name, tickets.ImplEpicSuffix); ok {
+	if claim, ok := ix.DesignOf(epic.Name); ok {
+		if entry, ok := ix.Slice(claim.Design, epic.Name); ok {
+			names = append(names, entry.Branch)
+		}
+	} else if design, ok := ix.Unlisted(epic.Name); ok {
 		for _, s := range siblings {
-			if s.Name == base && s.BranchName != "" {
-				names = append(names, s.BranchName+tickets.ImplEpicSuffix)
+			if s.Name == design {
+				names = append(names, sliceslist.FirstBranch(s.Branch()))
 			}
 		}
 	}
 	return names
+}
+
+// sliceIndex indexes the Designs of both lists.
+func sliceIndex(live, archived []tickets.Epic) *sliceslist.Index {
+	var designs []sliceslist.Design
+	for i, epics := range [][]tickets.Epic{live, archived} {
+		for _, e := range epics {
+			designs = append(designs, sliceslist.Design{Name: e.Name, Archived: i == 1, IsMap: e.IsMap, Slices: e.Slices})
+		}
+	}
+	return sliceslist.NewIndex(designs)
 }
 
 // retroTargets resolves Retro addresses, loading each target project once.
