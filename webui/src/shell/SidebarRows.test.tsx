@@ -212,6 +212,62 @@ test("a chat draft row shows the icon, label and Draft; a snapshot update adds a
   await waitFor(() => expect(body().queryByRole("link", { name: /Explore caching/ })).toBeNull())
 })
 
+const textOf = (link: HTMLElement) => link.textContent
+
+test("an epic row reads the name, the status, a dot and the project", async () => {
+  setup("desktop", "/")
+  const link = await body().findByRole("link", { name: /Blog/ })
+  expect(textOf(link)).toBe("BlogWaiting on review·p")
+  expect(within(link).getByText("·").getAttribute("aria-hidden")).toBe("true")
+})
+
+test("a draft and a chat draft read Draft, a dot and their project", async () => {
+  const { setDrafts, setChatDrafts } = setup("desktop", "/")
+  await body().findByRole("link", { name: /Blog/ })
+  setDrafts([draftRow({ project: "dr" })])
+  setChatDrafts([chatDraftRow({ project: "cd" })])
+  expect(textOf(await body().findByRole("link", { name: /Checkout redesign/ }))).toBe(
+    "Checkout redesignDraft·dr",
+  )
+  expect(textOf(await body().findByRole("link", { name: /Explore caching/ }))).toBe(
+    "Explore cachingDraft·cd",
+  )
+})
+
+test("a row with one line 2 part shows it with no dot", async () => {
+  setup("desktop", "/", [row("p:quiet", { name: "Quiet", status_words: "" })], {
+    sessions: [session("s9", "", { name: "loner" })],
+    placements: [{ session: "s9", kind: "chat", workspace: "Default" }],
+  })
+  const quiet = await body().findByRole("link", { name: /Quiet/ })
+  expect(textOf(quiet)).toBe("Quietp")
+  const loner = body().getByRole("link", { name: /loner/ })
+  expect(within(loner).queryByText("·")).toBeNull()
+  expect(textOf(loner)!.endsWith("p")).toBe(false)
+})
+
+test("line 2: the project has its full name as title and shrinks, the status does not; an unread name is bold", async () => {
+  setup("desktop", "/", [row("p:fresh", { name: "Fresh", unread: true })])
+  const link = await body().findByRole("link", { name: /Blog/ })
+  const project = within(link).getByText("p")
+  expect(project.getAttribute("title")).toBe("p")
+  expect(getComputedStyle(project).textOverflow).toBe("ellipsis")
+  expect(getComputedStyle(project).minWidth).toBe("0")
+  expect(getComputedStyle(within(link).getByText("Waiting on review")).flexShrink).toBe("0")
+  expect(getComputedStyle(within(link).getByText("Blog")).fontWeight).not.toContain("bold")
+  const fresh = await body().findByRole("link", { name: /Fresh/ })
+  expect(getComputedStyle(within(fresh).getByText("Fresh")).fontWeight).toContain("bold")
+})
+
+test("a top-level row link is 46px tall at least; a nested agent link is not", async () => {
+  setup("desktop", "/")
+  const link = await body().findByRole("link", { name: /Blog/ })
+  expect(getComputedStyle(link).minHeight).toBe("46px")
+  fireEvent.click(body().getByRole("button", { name: "Expand Blog" }))
+  expect(getComputedStyle(body().getByRole("link", { name: /builder/ })).minHeight).toBe("36px")
+  expect(link.closest("li")!.getAttribute("data-mock-part")).toBe("row-p-blog")
+})
+
 test("a chat draft row's menu is Rename, Move to workspace and Remove; Move posts its key", async () => {
   const fetchMock = vi.fn(
     async (url: string, _init?: RequestInit) =>

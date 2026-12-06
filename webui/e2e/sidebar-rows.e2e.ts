@@ -91,7 +91,13 @@ test("Sidebar rows", async ({ page, start }) => {
   // Rows show their numbers while Alt is held, and Alt+1 opens the first one.
   // Numbers take the menu-button slot; nothing else changes: no /v1 request, no DOM change outside the sidebar.
   const numbers = sidebar.getByTestId("row-number")
-  const status = row("ready-epic").locator("span").last()
+  const status = row("ready-epic")
+    .locator(":scope > span")
+    .first()
+    .locator(":scope > span")
+    .nth(1)
+    .locator(":scope > span")
+    .first()
   await expect(numbers).toHaveCount(0)
   const wordsBefore = await status.textContent()
   // The Epics page's own loads (epics, checks) land after the goto above; watch only once its cards are drawn.
@@ -181,6 +187,14 @@ test("Sidebar rows", async ({ page, start }) => {
   }
   const titleOf = (link: Locator) => link.locator(":scope > span").first()
   const wordsOf = (link: Locator) => link.locator("span").last()
+  const epicStatus = (link: Locator) =>
+    link
+      .locator(":scope > span")
+      .first()
+      .locator(":scope > span")
+      .nth(1)
+      .locator(":scope > span")
+      .first()
   // The button hides through an ancestor's opacity (shown on hover, focus or without hover), so multiply up to the row.
   const shown = (button: Locator) =>
     button.evaluate((el) => {
@@ -214,8 +228,13 @@ test("Sidebar rows", async ({ page, start }) => {
     ),
   ).toBeLessThanOrEqual(0.5)
   expect(await x(titleOf(working))).toBe(await x(titleOf(row("paused-epic"))))
-  // The words differ in length, so their right edges are the shared column.
-  expect(await right(wordsOf(working))).toBe(await right(wordsOf(row("paused-epic"))))
+  // An epic's status sits on line 2 under its title; a nested agent keeps its status at the right edge of its link.
+  expect(await x(epicStatus(row("paused-epic")))).toBe(await x(titleOf(row("paused-epic"))))
+  const workingLink = (await working.boundingBox())!
+  expect(workingLink.x + workingLink.width - (await right(wordsOf(working)))).toBeLessThanOrEqual(
+    16,
+  )
+  expect(await right(wordsOf(working))).toBeGreaterThan((await x(titleOf(working))) + 40)
   expect(await x(frameButton(working))).toBe(await x(parentMenu))
   // The Queue agent has a button too, in the same column, and its menu is Copy ID only.
   await expect(frameButton(queueAgent)).toHaveCount(1)
@@ -374,4 +393,65 @@ test("Sidebar rows", async ({ page, start }) => {
   await expect(emptyLink).toHaveCount(0)
   await expect(removeDraft).toHaveCount(0)
   await expect.poll(draftIds).toEqual([])
+
+  // Two-line rows over the project-names scenario, at 1280px and again at 390px: line 2 names the project, every
+  // frame is 46px, a long project is cut off with its full name as the title, a row without status words shows the project alone.
+  await start("project-names")
+  await stillMotion(page)
+  const names = sidebarKit(page)
+  const part = (name: string) => names.sidebar.locator(`[data-mock-part="${name}"]`)
+  const lineTwo = (name: string) =>
+    part(name).getByRole("link").locator(":scope > span").first().locator(":scope > span").nth(1)
+  const longProject = "a-project-with-a-very-long-name-for-the-sidebar"
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    if (width === 390) await page.getByRole("button", nav("Show sidebar")).click()
+    const sameName = [
+      ["row-gx-ready-follow-ups", "gx"],
+      ["row-blog-ready-follow-ups", "blog"],
+      ["row-dotfiles-ready-follow-ups", "dotfiles"],
+      ["row-gx-ready-follow-ups-2", "gx"],
+    ] as const
+    for (const [name, project] of sameName) {
+      await expect(part(name)).toHaveCount(1)
+      await expect(lineTwo(name)).toHaveText(new RegExp(`${project}$`))
+      expect((await frameBox(part(name))).height).toBe(46)
+    }
+    const long = part(`row-${longProject}-epic-in-a-long-project`)
+    const longName = long.locator("span[title]").last()
+    await expect(longName).toHaveAttribute("title", longProject)
+    expect(await longName.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
+    const longStatus = long
+      .getByRole("link")
+      .locator(":scope > span")
+      .first()
+      .locator(":scope > span")
+      .nth(1)
+      .locator(":scope > span")
+      .first()
+    await expect(longStatus).toBeVisible()
+    expect(await longStatus.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    // A chat with no project shows its status alone, with no dot.
+    await expect(lineTwo("row-none-quick-question-about-tmux")).toHaveText("Idle")
+    // Holding Alt shows the row number in place of the menu; an unread row has a bold name.
+    await page.keyboard.down("Alt")
+    await expect(part("row-gx-sidebar-project-name").getByTestId("row-number")).toHaveText(/^\d+$/)
+    await page.keyboard.up("Alt")
+    await expect(
+      part("row-blog-unread-epic")
+        .getByRole("link")
+        .locator(":scope > span")
+        .first()
+        .locator(":scope > span")
+        .first(),
+    ).toHaveCSS("font-weight", "700")
+    // No row title reads project:name.
+    const titles = await names.sidebar
+      .locator('[data-mock-part^="row-"] a > span:first-of-type > span:first-child')
+      .allTextContents()
+    expect(titles.length).toBeGreaterThan(10)
+    expect(titles.filter((t) => t.includes(":"))).toEqual([])
+  }
 })
+
+const frameBox = async (li: Locator) => (await li.locator("xpath=./*[1]").boundingBox())!

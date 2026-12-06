@@ -49,7 +49,17 @@ export const rowStyle = {
 const statusColor = (status: SidebarStatus, dim?: boolean) =>
   dim || status.tone === "muted" ? "text.faint" : `tone.${status.tone}.fg`
 
-function Status({ status, dim }: { status: SidebarStatus; dim?: boolean }) {
+/** A two-line row's link: the minimum height and the padding make the 46px, not the text's line heights. */
+export const twoLineRowStyle = { ...rowStyle, minH: "46px", py: "5px" } as const
+
+/** The mock's row hook: `row-<project>-<slug of the title>`, `none` for no project, the slug cut at 28. */
+export const rowMockPart = (project: string, title: string) =>
+  `row-${project || "none"}-${title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .slice(0, 28)}`
+
+function Status({ status, dim, fixed }: { status: SidebarStatus; dim?: boolean; fixed?: boolean }) {
   return (
     <Box
       as="span"
@@ -59,8 +69,54 @@ function Status({ status, dim }: { status: SidebarStatus; dim?: boolean }) {
       whiteSpace="nowrap"
       overflow="hidden"
       textOverflow="ellipsis"
+      flexShrink={fixed ? 0 : undefined}
     >
       {status.words}
+    </Box>
+  )
+}
+
+/** A row's second line: the status, a dot and the project, each only when `line2` says so. The project takes the shrink. */
+export function Line2({
+  status,
+  project,
+  line2,
+  dim,
+}: {
+  status: SidebarStatus
+  project: string
+  line2: { status: boolean; project: boolean }
+  dim?: boolean
+}) {
+  return (
+    <Box
+      as="span"
+      display="flex"
+      alignItems="center"
+      gap="6px"
+      fontSize="12px"
+      lineHeight="16px"
+      minH="16px"
+    >
+      {line2.status && <Status status={status} dim={dim} fixed />}
+      {line2.status && line2.project && (
+        <Box as="span" aria-hidden="true" flexShrink={0} color="text.faint">
+          ·
+        </Box>
+      )}
+      {line2.project && (
+        <Box
+          as="span"
+          title={project}
+          minW="0"
+          color="text.faint"
+          whiteSpace="nowrap"
+          overflow="hidden"
+          textOverflow="ellipsis"
+        >
+          {project}
+        </Box>
+      )}
     </Box>
   )
 }
@@ -494,7 +550,7 @@ function Row({
   const sel = useSidebarSelect()
   const selecting = sel.state.on
   return (
-    <li>
+    <li data-mock-part={rowMockPart(row.project, row.title)}>
       <RowFrame current={current} selected={selecting && sel.state.keys.includes(row.key)}>
         <Box w={`${CHEVRON_W}px`} flex="none">
           {nested && (
@@ -513,7 +569,7 @@ function Row({
             ...(row.kind === "chat" ? { [CHAT_ATTR]: "" } : {}),
           }}
           aria-current={current ? "page" : undefined}
-          {...rowStyle}
+          {...twoLineRowStyle}
           flex="1"
           minW="0"
           px="0"
@@ -549,19 +605,21 @@ function Row({
               </Box>
             )}
           </IconSlot>
-          <Box
-            as="span"
-            flex="1"
-            minW="0"
-            fontSize="14px"
-            overflow="hidden"
-            textOverflow="ellipsis"
-            whiteSpace="nowrap"
-            fontWeight={row.unread ? "bold" : undefined}
-          >
-            {row.title}
+          <Box as="span" display="flex" flexDirection="column" flex="1 1 0" minW="0">
+            <Box
+              as="span"
+              display="block"
+              fontSize="14px"
+              lineHeight="18px"
+              overflow="hidden"
+              textOverflow="ellipsis"
+              whiteSpace="nowrap"
+              fontWeight={row.unread ? "bold" : undefined}
+            >
+              {row.title}
+            </Box>
+            <Line2 status={row.status} project={row.project} line2={row.line2} dim={row.held} />
           </Box>
-          <Status status={row.status} dim={row.held} />
         </chakra.a>
         <Box flex="none">
           <MenuSlot number={row.number}>
