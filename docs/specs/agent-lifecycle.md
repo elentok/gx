@@ -20,7 +20,7 @@ Each fix removes its cause. gx also notices a failed launch and recovers by itse
 - Every gx-launched Claude starts in normal editor mode, and gx no longer guesses at vim mode by typing into the box.
 - A launch prompt counts as delivered only when it started a turn. gx resends for a short grace period, then retries in a fresh session, then pauses (`agent_prompt_stalled` or `iteration-error`).
 - A ticket that paused for an answer on the herdr runner keeps its worktree. The relaunch reuses it as is. Cancelling a ticket and merging its epic remove leftover iteration worktrees. The same keep applies to every run with `KeepAskedAgent == false` (herdr, empty and the commitless ask path), Codex included.
-- One wait gate (a file lock) guards every disk-cleaner cache clean. A new `gx brief go-clean-cache` command uses the same gate. `gx check` and every `gx brief go-*` tool retry once on a lost cache and say so when it fails again.
+- One wait gate (a file lock) guards every disk-cleaner cache clean. A new `gx brief go-clean-cache` command uses the same gate. `gx check`, every `gx brief go-*` tool and the checkout self-build retry once on a lost cache and say so when it fails again.
 - The PTY holder reports why it failed to start, and the fixtures use short paths. The sandbox cause is still unconfirmed. The next failing run names the blocked operation, and a `draft` ticket in `agent-lifecycle-impl` adds the sandbox allowance once a person promotes it.
 
 ## User Stories
@@ -93,7 +93,7 @@ Sandbox tests
 
 Go build cache
 
-- One wait gate serves every cache cleaner. It is a file lock under the gx state dir. A Go build holds it shared: `gx check`, every `gx brief go-*` tool (build, vet, test) and ticket checks. A cleaner takes it exclusive. There is no server round trip, so it works when the server is down or unreachable from the sandbox. A process scan for `go` processes adds to the lock: the cleaner also waits while the scan finds one. If the lock file cannot be opened, the build runs unregistered and logs that.
+- One wait gate serves every cache cleaner. It is a file lock under the gx state dir. A Go build holds it shared: `gx check`, every `gx brief go-*` tool (build, vet, test), ticket checks and the checkout self-build. The self-build holds it only while it compiles, not while the built binary runs, and retries once on a lost cache entry. A cleaner takes it exclusive. There is no server round trip, so it works when the server is down or unreachable from the sandbox. A process scan for `go` processes adds to the lock: the cleaner also waits while the scan finds one. If the lock file cannot be opened, the build runs unregistered and logs that.
 - The wait is capped at about 10 minutes. After the cap the clean goes ahead and gx logs it. The cap is shortened in tests by a test-only hook (a `Deps` or clock field), not by a user config key.
 - The disk cleaner (automatic clean and "Clean now") runs its configured cleanup command (`disk-space.cleanup-command`, default `go clean -cache`, `config/disk_space.go`) only through the gate. The gate wraps whatever that command is. The disk-space spec rule "Running builds are not stopped during a clean" is rewritten to describe the gate.
 - New command `gx brief go-clean-cache` waits on the same gate, then runs `go clean -cache`. Agent docs say: never run `go clean -cache` directly.

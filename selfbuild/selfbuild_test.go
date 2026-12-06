@@ -2,14 +2,17 @@ package selfbuild_test
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/elentok/gx/cmd/cmdtest"
+	"github.com/elentok/gx/gocachegate"
 	"github.com/elentok/gx/selfbuild"
 	"github.com/elentok/gx/testutil"
 )
@@ -140,6 +143,88 @@ func TestResolve_ABrokenBuildStaysWithOneLine(t *testing.T) {
 	}
 	if strings.Contains(notice, "\n") {
 		t.Errorf("notice = %q, want one line", notice)
+	}
+}
+
+const lostLine = "x.go:3:8: could not import slices (open /c/go-build/ab/ab-d: no such file or directory)"
+
+func TestResolve_ALostCacheBuildRunsOnceMore(t *testing.T) {
+	_, sub := checkout(t, selfbuild.Module)
+	calls := 0
+	bin, notice := resolve(sub, "/usr/bin/gx", t.TempDir(), func(r, out string) error {
+		calls++
+		if calls == 1 {
+			return errors.New(lostLine)
+		}
+		return writeBuild(r, out)
+	})
+	if bin == "" || notice != "" || calls != 2 {
+		t.Errorf("bin = %q, notice = %q, calls = %d, want a binary, no notice, 2 calls", bin, notice, calls)
+	}
+}
+
+func TestResolve_TwoLostCachesGiveOneLineAfterTwoBuilds(t *testing.T) {
+	_, sub := checkout(t, selfbuild.Module)
+	calls := 0
+	bin, notice := resolve(sub, "/usr/bin/gx", t.TempDir(), func(string, string) error {
+		calls++
+		return errors.New(lostLine)
+	})
+	if bin != "" || calls != 2 || strings.Contains(notice, "\n") || !strings.Contains(notice, "lost twice") || !strings.Contains(notice, "not a code error") {
+		t.Errorf("bin = %q, calls = %d, notice = %q", bin, calls, notice)
+	}
+}
+
+func TestResolve_ACompileErrorBuildsOnce(t *testing.T) {
+	_, sub := checkout(t, selfbuild.Module)
+	calls := 0
+	resolve(sub, "/usr/bin/gx", t.TempDir(), func(string, string) error {
+		calls++
+		return errors.New("x.go:1: boom")
+	})
+	if calls != 1 {
+		t.Errorf("calls = %d, want 1", calls)
+	}
+}
+
+func TestDelegation_HoldsTheCacheGateOnlyWhileBuilding(t *testing.T) {
+	_, sub := checkout(t, selfbuild.Module)
+	state := t.TempDir()
+	cleaner := func() bool {
+		d := gocachegate.Deps{Cap: time.Millisecond, Poll: time.Millisecond, Scan: func() (bool, error) { return false, nil }}
+		release, capPassed, err := d.WaitExclusive(context.Background(), state)
+		if err != nil {
+			t.Fatal(err)
+		}
+		release()
+		return capPassed
+	}
+	delegation := &selfbuild.Delegation{Executable: "/usr/bin/gx", Build: func(r, out string) error {
+		if !cleaner() {
+			t.Error("a cleaner got the cache during the build")
+		}
+		return writeBuild(r, out)
+	}}
+	p := delegation.Prepare(sub, state, cmdtest.TempEnv(t))
+	defer p.Close()
+	if p.Err != nil || p.Binary == "" {
+		t.Fatalf("err = %v, binary = %q", p.Err, p.Binary)
+	}
+	if cleaner() {
+		t.Error("the cache gate is still held after Prepare")
+	}
+}
+
+func TestGoBuild_ReportsTheLostCacheLine(t *testing.T) {
+	root, _ := checkout(t, selfbuild.Module)
+	bin := t.TempDir()
+	testutil.WriteFile(t, bin, "go", "#!/bin/sh\nprintf '# gx\\nx.go:1: first\\n%s\\n' '"+lostLine+"'\nexit 1\n")
+	if err := os.Chmod(filepath.Join(bin, "go"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	env := append(cmdtest.TempEnv(t), "PATH="+bin)
+	if err := selfbuild.GoBuild(env)(root, filepath.Join(t.TempDir(), "gx")); err == nil || err.Error() != lostLine {
+		t.Errorf("err = %v, want %q", err, lostLine)
 	}
 }
 

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/elentok/gx/brief"
 	"github.com/elentok/gx/brief/childproc"
+	"github.com/elentok/gx/gocachegate"
 )
 
 // Module is the go.mod module path that marks a gx checkout.
@@ -50,7 +52,7 @@ func Resolve(startDir, executable, stateDir string, build Build) (binary, notice
 	if !ok {
 		return "", ""
 	}
-	binary, release, err := resolve(root, executable, filepath.Join(stateDir, "checkout-bin"), build)
+	binary, release, err := resolve(root, executable, stateDir, filepath.Join(stateDir, "checkout-bin"), build)
 	release()
 	if err != nil {
 		notice = buildNotice(root, err)
@@ -65,7 +67,7 @@ func checkoutBinary(root, binDir string) string {
 
 // resolve builds into binDir. The binary stays safe from pruning until release,
 // which is never nil.
-func resolve(root, executable, binDir string, build Build) (binary string, release func(), err error) {
+func resolve(root, executable, stateDir, binDir string, build Build) (binary string, release func(), err error) {
 	binary = checkoutBinary(root, binDir)
 	// Nested gx calls keep running the delegated binary.
 	if sameBinary(executable, binary) {
@@ -77,10 +79,36 @@ func resolve(root, executable, binDir string, build Build) (binary string, relea
 	}
 	// Before the build, which may need the space.
 	prune(binDir, executable, unusedEntryAge)
-	if err := build(root, binary); err != nil {
+	if err := gatedBuild(root, binary, stateDir, build); err != nil {
 		return "", release, err
 	}
 	return binary, release, nil
+}
+
+const lostCacheTwice = "the Go build cache was lost twice (deleted while the build ran). This is not a code error"
+
+// gatedBuild holds the cache gate shared while it builds, so a cache cleaner
+// never deletes the cache underneath it, and releases it before the built
+// binary runs (a delegated `gx brief go-clean-cache` would wait on its parent).
+// A build that lost a cache entry runs once more.
+func gatedBuild(root, out, stateDir string, build Build) error {
+	release := func() {}
+	if stateDir != "" {
+		if err := os.MkdirAll(stateDir, 0o700); err != nil {
+			log.Printf("gocachegate: build runs unregistered: %v", err)
+		} else {
+			release = gocachegate.Register(stateDir)
+		}
+	}
+	defer release()
+	err := build(root, out)
+	if err == nil || !brief.LostCache([]byte(err.Error())) {
+		return err
+	}
+	if err = build(root, out); err != nil && brief.LostCache([]byte(err.Error())) {
+		return errors.New(lostCacheTwice)
+	}
+	return err
 }
 
 func buildNotice(root string, err error) string {
@@ -120,8 +148,9 @@ func sameBinary(a, b string) bool {
 	return aerr == nil && berr == nil && os.SameFile(ai, bi)
 }
 
-// GoBuild builds with the go found on env's PATH. A failure reports the first
-// line of the compiler output that is not a package header.
+// GoBuild builds with the go found on env's PATH. A failure reports a lost
+// cache line if there is one, else the first line of the compiler output that
+// is not a package header.
 func GoBuild(env []string) Build {
 	return func(root, out string) error {
 		goExe, err := brief.LookPath(env, "go")
@@ -135,10 +164,18 @@ func GoBuild(env []string) Build {
 		if err == nil {
 			return nil
 		}
+		first := ""
 		for line := range bytes.Lines(output) {
-			if l := strings.TrimSpace(string(line)); l != "" && !strings.HasPrefix(l, "#") {
+			l := strings.TrimSpace(string(line))
+			if brief.LostCache([]byte(l)) {
 				return errors.New(l)
 			}
+			if first == "" && l != "" && !strings.HasPrefix(l, "#") {
+				first = l
+			}
+		}
+		if first != "" {
+			return errors.New(first)
 		}
 		return err
 	}
@@ -221,7 +258,7 @@ func (d *Delegation) Prepare(dir, stateDir string, env []string) Prepared {
 	if build == nil {
 		build = GoBuild(env)
 	}
-	p.Binary, p.release, p.Err = resolve(root, d.Executable, binDir, build)
+	p.Binary, p.release, p.Err = resolve(root, d.Executable, stateDir, binDir, build)
 	if p.Binary != "" {
 		p.Env = withPathPrefix(env, filepath.Dir(p.Binary))
 	}

@@ -403,11 +403,11 @@ func RunOutcome(tool Tool, o Options) (int, Outcome) {
 	}
 	out, exit, err := run()
 	cacheLost := false
-	if err == nil && exit != 0 && isGoTool(tool) && lostCache(out) {
+	if err == nil && exit != 0 && isGoTool(tool) && LostCache(out) {
 		// Another process cleaned the Go build cache mid-run. One retry
 		// rebuilds it; both runs share one log and one index line.
 		out, exit, err = run()
-		cacheLost = err == nil && exit != 0 && lostCache(out)
+		cacheLost = err == nil && exit != 0 && LostCache(out)
 	}
 	if err != nil {
 		return fail(err.Error())
@@ -539,7 +539,8 @@ const lostCacheMessage = "brief: the Go build cache was lost (deleted while the 
 // file or directory)`.
 var lostCacheRe = regexp.MustCompile(`could not import [^\n]*\(open [^\n]*go-build[^\n]*: no such file or directory\)`)
 
-func lostCache(out []byte) bool { return lostCacheRe.Match(out) }
+// LostCache reports whether compiler output shows a deleted cache entry.
+func LostCache(out []byte) bool { return lostCacheRe.Match(out) }
 
 // registerGoBuild holds the cache gate shared for a Go tool's run. Other tools
 // and an empty stateDir take no lock. It never fails a build: an unmakeable
