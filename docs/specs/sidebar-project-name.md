@@ -98,6 +98,7 @@ Jump list
 - By project: line 2 is the status only. The group header names the project. Rows are still 46px.
 - By status: line 2 is the project only. The group header names the status. A chat with no project then has an empty line 2.
 - Judge rows have no group header in any sort other than By project, so in By status and the other sorts they show status and project. In By project they show the status only, like every row under a project header.
+- Held rows (the On hold section) have no group header in any sort, because `buildSidebar` sets a group on the main rows only. In every sort they show status, a dot and the project, like judge rows outside By project.
 
 ### Judge rows
 
@@ -111,7 +112,7 @@ Jump list
 
 ### On hold section
 
-- Rows in the On hold section get two lines like any other row, with their project. Held rows dim their status as today.
+- Rows in the On hold section get two lines like any other row, with their project. Held rows dim their status as today. In the By project and By status sorts they still show status, a dot and the project, because they sit under no header (see "Sidebar sorts").
 
 ### Jump list row layout
 
@@ -123,12 +124,12 @@ Jump list
 - A row with no project in the active workspace keeps the 60px height. Line 2 is empty and line 1 is centred.
 - On hold rows show their project on line 2. The words "On hold" are only in the section header, not on the row.
 - The status words and the row menu do not change.
-- Epic rows have no separate status line any more. The status words that the epic row's subtitle once held are in the right column only.
+- Epic rows have no separate status line any more. The status words that the epic row's subtitle once held are in the right column only. `epicRow` in `webui/src/nav/JumpMenu.tsx` returns the project alone as its subtitle (today `project · status words`). The palette's `row` adds ` · workspace` for a row of another workspace. The gallery `JumpRow` entry follows the new look.
 - The command palette is another list that shares the menu component. Its rows, heights and subtitles do not change.
 
 ### Jump list search
 
-- The text each row is matched against holds the name and the project, for every row type. Epic and Design rows gain the project. Chats, drafts and agents keep the project they already match on.
+- The text each row is matched against holds the name first, then the project, for every row type, as `agentRow` already builds it. The name comes first so the match scores of names do not change (`fuzzyScore` scores by match position). Epic and Design rows gain the project. Chats, drafts and agents keep the project they already match on.
 - Chats, drafts and agents keep matching the workspace and epic name they matched on before.
 - Ranking does not change: best match first, ties in the caller's order.
 
@@ -162,7 +163,7 @@ Sidebar rows: chats, drafts, judge rows, On hold, nested agents (stories 16 to 2
 
 Sidebar sorts (stories 21 to 24)
 - Flows: catalog flow **Workspaces manage** (sets the sort per workspace); catalog flow **Sidebar rows** (rows reorder under each sort).
-- Checks: start the scenario `project-names`. Run `gx server workspaces sort "Default workspace" project`. Each row under a project header reads the status alone and is 46px high. The judge rows sit under their project header and read the status alone. Run `gx server workspaces sort "Default workspace" status`. Each row under a status header reads its project alone, a chat with no project has an empty line 2 and the row stays 46px high. The judge rows above the groups still read status and project. Run `gx server workspaces sort "Default workspace" name` and the rows read status and project again. Each command exits 0.
+- Checks: start the scenario `project-names`. Run `gx server workspaces sort "Default workspace" project`. Each row under a project header reads the status alone and is 46px high. The judge rows sit under their project header and read the status alone. An On hold row sits under no header and reads status, a dot and its project. Run `gx server workspaces sort "Default workspace" status`. Each row under a status header reads its project alone, a chat with no project has an empty line 2 and the row stays 46px high. The judge rows above the groups still read status and project, and an On hold row still reads status, a dot and its project. Run `gx server workspaces sort "Default workspace" name` and the rows read status and project again. Each command exits 0.
 - New: extend **Sidebar rows** with a pass over the three sorts. Look check: Mock states `by-project-status-only-desktop`, `by-project-status-only-phone`, `by-status-desktop` and `by-status-phone`.
 
 Jump list rows (stories 32 to 41, 45 to 46)
@@ -172,13 +173,18 @@ Jump list rows (stories 32 to 41, 45 to 46)
 
 Jump list search (stories 42 to 44)
 - Flows: catalog flow **`jump.e2e.ts` 22. Epics button count, then the phone layout**.
-- Checks: start the scenario `project-names`. Press Cmd/Ctrl+K and type `dotfiles`. The results hold the `dotfiles` Ready epic, its Designs, its chats and its drafts, and a `dotfiles` row of another workspace under Other workspaces. A row of another project is absent. Clear the field and type the name of one epic: the order is best match first.
+- Checks: start the scenario `project-names`. Press Cmd/Ctrl+K and type `dotfiles`. The results hold the `dotfiles` Ready epic, its chat "zsh startup is slow" and the `dotfiles-cleanup` row of the workspace `home` under Other workspaces. A row of another project is absent. Clear the field and type the name of one epic: the order is best match first.
 - New: extend the jump flow with this search. Look check: Mock states `jump-desktop-search`.
 
-New scenario to write: `project-names`. It seeds three projects (`gx`, `blog`, `dotfiles`), each with an epic named `ready-follow-ups`, plus `ready-follow-ups-2` in one of them. It holds a Design with a long name, an epic with a long name, an epic whose project name is very long, an epic with no status words, an On hold epic and an unread epic. It holds a chat with a project and a chat with no project, a Design draft, a chat draft, an epic with a nested agent and an agent in Other. It seeds the Judge board rows (a question, a failure, a judging row and a project's waiting row). It adds a second workspace `home` with the project `notes`, holding an epic named `ready-follow-ups`, a Design and a chat, and a `dotfiles` epic. The implementer picks how the data is seeded.
+New scenario to write: `project-names`. It seeds three projects (`gx`, `blog`, `dotfiles`), each with an epic named `ready-follow-ups`, plus `ready-follow-ups-2` in one of them. It holds a Design with a long name, an epic with a long name, an epic whose project name is very long, an epic with no status words, an On hold epic and an unread epic. It holds a chat with a project and a chat with no project, a Design draft, a chat draft, an epic with a nested agent and an agent in Other. It seeds the Judge board rows (a question, a failure, a judging row and a project's waiting row). It adds a second workspace `home` with the project `notes`, holding an epic named `ready-follow-ups`, a Design and a chat, and a `dotfiles` epic. The implementer picks how the data is seeded, but these rows must exist, because the Mock states parts look for them (name, project, workspace, status):
+- Default workspace, sidebar: Design `sidebar-project-name` (`gx`, Needs you); epic `web-performance-regression-alerts` (`gx`, Working) with nested agents `01-sidebar-rows` and `02-jump-list`; epic `rebase-mid-implement` (`dotfiles`); epics `ready-follow-ups` in `gx`, `blog` and `dotfiles`; epic `ready-follow-ups-2` (`gx`).
+- Chats and drafts: chat "why does the rebase stall" (`dotfiles`); chat "quick question about tmux" (no project); Design draft "Untitled Design" (`gx`); chat draft "Untitled chat" (`blog`).
+- Judge rows (`blog`): a question "add a retry limit to the pol…", and the waiting row "3 follow-ups waiting for ready-follow-ups". A failure and a judging row also exist.
+- Workspace `home` (project `notes`): epic `ready-follow-ups` (`notes`), epic `dotfiles-cleanup` (`dotfiles`), a Design and a chat. The jump mock also needs a `gx` chat "why is the jump list slow" and a `dotfiles` chat "zsh startup is slow".
+- The rows for the other checks: a long project name, an epic with no status words, an On hold epic, an unread epic, a Design with a long name and an epic with a long name.
 
 Mock states:
-- `$(gx tickets root)/sidebar-project-name/mocks/01-two-line-sidebar-row.html`, state `two-line-rows-desktop`, width 280, scenario `project-names`, parts `sidebar`, `row-gx-sidebar-project-name`, `row-gx-web-performance-regression-alerts`, `row-blog-ready-follow-ups`, `row-dotfiles-ready-follow-ups`, `row-gx-ready-follow-ups`, `row-notes-ready-follow-ups`, `row-gx-ready-follow-ups-2`, `row-dotfiles-rebase-mid-implement`
+- `$(gx tickets root)/sidebar-project-name/mocks/01-two-line-sidebar-row.html`, state `two-line-rows-desktop`, width 280, scenario `project-names`, parts `sidebar`, `row-gx-sidebar-project-name`, `row-gx-web-performance-regression-alerts`, `row-blog-ready-follow-ups`, `row-dotfiles-ready-follow-ups`, `row-gx-ready-follow-ups`, `row-gx-ready-follow-ups-2`, `row-dotfiles-rebase-mid-implement`
 - `$(gx tickets root)/sidebar-project-name/mocks/01-two-line-sidebar-row.html`, state `two-line-rows-phone`, width 344, scenario `project-names`, same parts as `two-line-rows-desktop`
 - `$(gx tickets root)/sidebar-project-name/mocks/02-other-sidebar-rows.html`, state `other-two-line-desktop`, width 280, scenario `project-names`, parts `sidebar`, `row-blog-add-a-retry-limit-to-the-pol`, `row-blog-3-follow-ups-waiting-for-rea`, `row-gx-sidebar-project-name`, `row-gx-web-performance-regression-a`, `agent-01-sidebar-rows`, `agent-02-jump-list`, `row-gx-ready-follow-ups`, `row-blog-ready-follow-ups`, `row-dotfiles-ready-follow-ups`, `row-dotfiles-why-does-the-rebase-stall`, `row-none-quick-question-about-tmux`, `row-gx-untitled-design`, `row-blog-untitled-chat`
 - `$(gx tickets root)/sidebar-project-name/mocks/02-other-sidebar-rows.html`, state `other-two-line-phone`, width 344, scenario `project-names`, same parts as `other-two-line-desktop`
@@ -186,9 +192,9 @@ Mock states:
 - `$(gx tickets root)/sidebar-project-name/mocks/02-other-sidebar-rows.html`, state `by-project-status-only-phone`, width 344, scenario `project-names` with the sort By project, same parts as `by-project-status-only-desktop`
 - `$(gx tickets root)/sidebar-project-name/mocks/02-other-sidebar-rows.html`, state `by-status-desktop`, width 280, scenario `project-names` with the sort By status, parts `sidebar`, `row-gx-web-performance-regression-a`, `agent-01-sidebar-rows`, `agent-02-jump-list`, `row-dotfiles-why-does-the-rebase-stall`, `row-gx-ready-follow-ups`, `row-blog-ready-follow-ups`, `row-dotfiles-ready-follow-ups`
 - `$(gx tickets root)/sidebar-project-name/mocks/02-other-sidebar-rows.html`, state `by-status-phone`, width 344, scenario `project-names` with the sort By status, same parts as `by-status-desktop`
-- `$(gx tickets root)/sidebar-project-name/mocks/03-jump-list-project-name.html`, state `jump-desktop`, width 460, scenario `project-names`, parts `palette`, `search`, `list`, `row-1`, `row-2`, `row-3`, `row-4`, `row-5`, `row-6`
+- `$(gx tickets root)/sidebar-project-name/mocks/03-jump-list-project-name.html`, state `jump-desktop`, width 460, scenario `project-names`, parts `palette`, `search`, `list`, `row-1`, `row-2`, `row-3`, `row-4`, `row-5`, `row-6`. On purpose, row-3 (`ready-follow-ups-2`) reads `gx` in the real page, not the mock's `ralphloop`, because the scenario seeds no `ralphloop`
 - `$(gx tickets root)/sidebar-project-name/mocks/03-jump-list-project-name.html`, state `jump-desktop-search`, width 460, scenario `project-names` with `dotfiles` typed in the filter, parts `palette`, `search`, `list`, `row-1`, `row-2`, `row-3`
-- `$(gx tickets root)/sidebar-project-name/mocks/03-jump-list-project-name.html`, state `jump-phone`, width 390, scenario `project-names`, parts `palette`, `search`, `list`, `row-1`, `row-2`, `row-3`, `row-4`, `row-5`, `row-6`
+- `$(gx tickets root)/sidebar-project-name/mocks/03-jump-list-project-name.html`, state `jump-phone`, width 390, scenario `project-names`, parts `palette`, `search`, `list`, `row-1`, `row-2`, `row-3`, `row-4`, `row-5`, `row-6`. On purpose, row-3 reads `gx` in the real page, not the mock's `ralphloop` (see `jump-desktop`)
 
 ## Out of Scope
 
