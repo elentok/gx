@@ -135,14 +135,29 @@ export function ListRow({
   )
 }
 
-export function epicRow(row: EpicListRow, current: boolean): ListRowData {
+/**
+ * Line 2 of a jump row (the project, then where else it lives) and the text the filter matches.
+ * `extra` is more searchable text, such as a ticket id.
+ */
+export function jumpText(
+  title: string,
+  project: string | undefined,
+  where = "",
+  extra = "",
+): Pick<ListRowData, "subtitle" | "searchText"> {
+  return {
+    subtitle: [project, where].filter(Boolean).join(" · "),
+    searchText: [title, project, extra, where].filter(Boolean).join(" "),
+  }
+}
+
+export function epicRow(row: EpicListRow, current: boolean, where?: string): ListRowData {
   const kind = RING_KIND[row.card_kind ?? "implementation"]
   return {
     key: row.address,
     title: row.name,
-    subtitle: row.project,
+    ...jumpText(row.name, row.project, where),
     href: jumpHref(row),
-    searchText: [row.name, row.project].join(" "),
     current,
     lead: (
       <ProgressRing
@@ -236,7 +251,13 @@ export function Menu({
       flexDirection="column"
       zIndex={phone || floating ? "modal" : "dropdown"}
       {...(phone
-        ? { position: "fixed", inset: "0", p: "4", gap: "3", boxShadow: "lg" }
+        ? {
+            position: "fixed",
+            inset: "0",
+            p: "4",
+            gap: "3",
+            ...(twoLine ? { boxShadow: "lg" } : {}),
+          }
         : floating
           ? {
               position: "fixed",

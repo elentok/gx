@@ -27,7 +27,7 @@ import { liveSessions } from "../design/view"
 import { useOnChange } from "../hooks"
 import { agentHref, chatDraftHref, currentAddress, draftHref } from "../hrefs"
 import { ChatDraftIcon, DraftIcon } from "./SidebarRows"
-import { epicRow, Menu, type ListRowData, type ListSection } from "../nav/JumpMenu"
+import { epicRow, jumpText, Menu, type ListRowData, type ListSection } from "../nav/JumpMenu"
 import { useWide } from "../useWide"
 import {
   cardStatus,
@@ -75,10 +75,6 @@ function trailingOf(status: SidebarStatus, item: ItemRef | undefined, workspaces
   )
 }
 
-/** Line 2 of a row: the project, then where else it lives (a workspace or an epic name). */
-const lineTwo = (project: string | undefined, where = "") =>
-  [project, where].filter(Boolean).join(" · ")
-
 function agentRow(
   s: SessionInfo,
   where = "",
@@ -89,9 +85,8 @@ function agentRow(
   return {
     key: s.id,
     title: name,
-    subtitle: lineTwo(s.project, where),
+    ...jumpText(name, s.project, where, s.ticket),
     href: agentHref(s.id),
-    searchText: [name, s.project, s.ticket, where].join(" "),
     lead: dot,
     trailing: trailingOf(sessionStatus(s), item, workspaces),
   }
@@ -108,9 +103,8 @@ function draftRow(d: DesignDraftRow, where: string, workspaces: Workspace[]): Li
   return {
     key: d.member_key,
     title: d.label,
-    subtitle: lineTwo(d.project, where),
+    ...jumpText(d.label, d.project, where),
     href: draftHref(d.id),
-    searchText: [d.label, d.project, where].join(" "),
     lead: <DraftIcon />,
     trailing: trailingOf(draftStatus(), item, workspaces),
   }
@@ -126,9 +120,8 @@ function chatDraftRow(d: ChatDraftRow, where: string, workspaces: Workspace[]): 
   return {
     key: d.member_key,
     title: d.label,
-    subtitle: lineTwo(d.project, where),
+    ...jumpText(d.label, d.project, where),
     href: chatDraftHref(d.id),
-    searchText: [d.label, d.project, where].join(" "),
     lead: <ChatDraftIcon />,
     trailing: trailingOf(draftStatus(), item, workspaces),
   }
@@ -168,8 +161,7 @@ export function buildPalette({
   const mine = (r: EpicListRow) => r.workspace === workspace
   const row = (r: EpicListRow, where?: string): ListRowData => {
     return {
-      ...epicRow(r, isCurrent(r, current)),
-      subtitle: lineTwo(r.project, where),
+      ...epicRow(r, isCurrent(r, current), where),
       trailing: trailingOf(cardStatus(r), cardItem(r), workspaces),
     }
   }

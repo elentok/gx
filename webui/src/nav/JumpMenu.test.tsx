@@ -232,6 +232,14 @@ test("typing matches fuzzily and case-insensitively, best match first, and an em
   expect(names()).toEqual(["New design", "a-b-c", "abc"])
 })
 
+test("the phone sheet has a shadow only in the two-line form", async () => {
+  setupMenu({ phone: true, twoLine: true })
+  expect(getComputedStyle(await screen.findByRole("dialog")).boxShadow).not.toBe("")
+  cleanup()
+  setupMenu({ phone: true })
+  expect(getComputedStyle(await screen.findByRole("dialog")).boxShadow).toBe("")
+})
+
 test("on a phone the menu has a close button", async () => {
   let closed = 0
   setupMenu({ phone: true, onClose: () => closed++ })
