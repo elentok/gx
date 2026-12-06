@@ -348,7 +348,7 @@ func (l ptyLauncher) launch(ss *ptySession, dir, cwd string, kind agentrunner.Ki
 	if watchReady {
 		watch, err := ss.holder.Watch()
 		if err != nil {
-			return err
+			return l.holderCallErr(ss, dir, err)
 		}
 		defer watch.Close()
 		go func() {
@@ -376,7 +376,7 @@ func (l ptyLauncher) launch(ss *ptySession, dir, cwd string, kind agentrunner.Ki
 	for {
 		resp, err := ss.holder.StatusReply()
 		if err != nil {
-			return err
+			return l.holderCallErr(ss, dir, err)
 		}
 		claude := resp.Claude
 		if !watchReady && claude != nil && claude.Status == harness.ClaudeIdle {
@@ -405,7 +405,7 @@ func (l ptyLauncher) launch(ss *ptySession, dir, cwd string, kind agentrunner.Ki
 			// reads input, so keys repeat while the dialog stays up.
 			rows, scrolled, err := ss.holder.Screen(holder.StartupScrollback)
 			if err != nil {
-				return err
+				return l.holderCallErr(ss, dir, err)
 			}
 			startup, err := ss.folder.Answer(h.StartupScreen(scrolled, rows))
 			if err != nil {
@@ -418,7 +418,7 @@ func (l ptyLauncher) launch(ss *ptySession, dir, cwd string, kind agentrunner.Ki
 					nextTrustKey = time.Now().Add(startup.Settle)
 				} else {
 					if err := ss.holder.SendKeys(startup.Key); err != nil {
-						return err
+						return l.holderCallErr(ss, dir, err)
 					}
 					nextTrustKey = time.Now().Add(max(holder.TrustKeyRepeat, startup.Settle))
 				}
@@ -446,6 +446,39 @@ func (l ptyLauncher) holderExitedErr(dir string) error {
 		return errors.New("pty start: holder exited before claude turned idle")
 	}
 	return fmt.Errorf("pty start: claude exited (code %s) before it turned idle", strings.TrimSpace(string(code)))
+}
+
+// holderGoneWait is how long a failed holder call waits for the holder process
+// to exit before the error is taken as not caused by an exit.
+const holderGoneWait = 2 * time.Second
+
+// holderCallErr classifies err from a holder call after the first dial. A
+// holder that exited, or saved an exit code, is reported as an exit with err
+// and the holder's stderr text kept; the exit code is written before the
+// socket is removed, so a vanished socket after a normal exit has the file.
+func (l ptyLauncher) holderCallErr(ss *ptySession, dir string, err error) error {
+	var claudeExited *holder.ClaudeExitedError
+	if err == nil || errors.As(err, &claudeExited) || errors.Is(err, holder.ErrHolderUnreachable) {
+		return err
+	}
+	gone := false
+	if _, statErr := os.Stat(filepath.Join(dir, holder.ExitCodeFile)); statErr == nil {
+		gone = true
+	} else {
+		select {
+		case <-ss.exited:
+			gone = true
+		case <-time.After(holderGoneWait):
+		}
+	}
+	if !gone {
+		return err
+	}
+	exitErr := l.holderExitedErr(dir)
+	if text := holder.HolderErrText(dir); text != "" {
+		return fmt.Errorf("%w (%v); holder stderr: %s", exitErr, err, text)
+	}
+	return fmt.Errorf("%w (%v)", exitErr, err)
 }
 
 func (l ptyLauncher) startupScreen(ss *ptySession) (string, error) {
