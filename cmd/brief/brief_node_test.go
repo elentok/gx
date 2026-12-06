@@ -314,13 +314,13 @@ func TestBrief_VitestRerunKeepsArgsAndC(t *testing.T) {
 		t.Fatalf("exit %d, out:\n%s", code, out)
 	}
 	rerun := rerunOf(out)
-	for _, want := range []string{"gx brief -C " + repo + " vitest src/a.test.ts -t '^(", "seven fails 1", "seven fails 7", "outer inner nested fails", "long message", ")$'"} {
+	for _, want := range []string{"gx brief -C " + repo + " vitest -t seven /repo/webui/src/tmpbrief7.test.ts"} {
 		if !strings.Contains(rerun, want) {
 			t.Errorf("re-run line lacks %q: %q", want, rerun)
 		}
 	}
-	if strings.Contains(rerun, "-t seven ") {
-		t.Errorf("caller's -t kept: %q", rerun)
+	if strings.Contains(rerun, "^(") || strings.Contains(rerun, "seven fails") {
+		t.Errorf("generated name filter in the file form: %q", rerun)
 	}
 }
 

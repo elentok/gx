@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-type GoBuild struct{}
+type GoBuild struct{ noRerun }
 
 func (GoBuild) Name() string { return "go-build" }
 
@@ -19,13 +19,7 @@ func (GoBuild) Parse(out []byte, exit int) Outcome {
 	return parseGoDiagnostics(out, exit, "no build errors")
 }
 
-func (GoBuild) RerunArgs([]string, []Unit) []string { return nil }
-
-func (GoBuild) NarrowArgs([]string, string) []string { return nil }
-
-func (GoBuild) SplitTestName(name string) (string, string) { return noSplit(name) }
-
-type GoVet struct{}
+type GoVet struct{ noRerun }
 
 func (GoVet) Name() string { return "go-vet" }
 
@@ -36,12 +30,6 @@ func (GoVet) Plan(env []string, _ string, args []string) (Invocation, error) {
 func (GoVet) Parse(out []byte, exit int) Outcome {
 	return parseGoDiagnostics(out, exit, "no vet findings")
 }
-
-func (GoVet) RerunArgs([]string, []Unit) []string { return nil }
-
-func (GoVet) NarrowArgs([]string, string) []string { return nil }
-
-func (GoVet) SplitTestName(name string) (string, string) { return noSplit(name) }
 
 func planGo(env []string, sub string, args []string) (Invocation, error) {
 	exe, err := LookPath(env, "go")

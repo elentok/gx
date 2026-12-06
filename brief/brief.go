@@ -76,7 +76,12 @@ func splitByRe(re *regexp.Regexp, name string) (loc, test string) {
 	return "", ""
 }
 
-func noSplit(string) (string, string) { return "", "" }
+// noRerun is embedded by tools with no tests to re-run, narrow or name.
+type noRerun struct{}
+
+func (noRerun) RerunArgs([]string, []Unit) []string   { return nil }
+func (noRerun) NarrowArgs([]string, string) []string  { return nil }
+func (noRerun) SplitTestName(string) (string, string) { return "", "" }
 
 type Invocation struct {
 	Bin  string

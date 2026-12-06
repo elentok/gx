@@ -7,7 +7,6 @@ import (
 	"maps"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 	"unicode/utf8"
 )
@@ -426,8 +425,8 @@ func renderSnapshot(w io.Writer, o Outcome, u Unit) {
 	key := contextKey(u.Location, u.Name)
 	ref := o.Refs[key]
 	// Without a path of its own, a block falls back to the name's single file.
-	if p, ok := matchContextPath(ref.Paths, u.ContextPath); ok {
-		ref.Context, key = p, p
+	if i := slices.IndexFunc(ref.Paths, func(p string) bool { return u.ContextPath != "" && strings.HasSuffix(p, "/"+u.ContextPath) }); i >= 0 {
+		ref.Context, key = ref.Paths[i], ref.Paths[i]
 	}
 	switch {
 	case u.FailLine != "":
@@ -446,14 +445,6 @@ func renderSnapshot(w io.Writer, o Outcome, u Unit) {
 	for _, l := range lines {
 		fmt.Fprintf(w, "    %s\n", l)
 	}
-}
-
-func matchContextPath(paths []string, printed string) (string, bool) {
-	i := slices.IndexFunc(paths, func(p string) bool { return printed != "" && strings.HasSuffix(p, "/"+printed) })
-	if i < 0 {
-		return "", false
-	}
-	return paths[i], true
 }
 
 var goFileLine = regexp.MustCompile(`[\w.-]+_test\.go:\d+`)
@@ -666,7 +657,9 @@ const maxRerunChars = 1000
 
 // printRerun prints the copy-ready command that re-runs only the failures.
 // Past the cap it re-runs the largest prefix of failures that fits, since the
-// long part is one name-filter argument that cannot be sliced.
+// long part is one name-filter argument that cannot be sliced. A vitest prefix
+// past vitestRerunByFileAbove lists whole files, so the note counts every
+// failing test those files hold.
 func printRerun(w io.Writer, tool Tool, cDir string, baseArgs, callerArgs []string, failures []Unit) {
 	build := func(n int) string {
 		re := tool.RerunArgs(callerArgs, failures[:n])
@@ -682,12 +675,25 @@ func printRerun(w io.Writer, tool Tool, cDir string, baseArgs, callerArgs []stri
 		}
 		return
 	}
-	n := sort.Search(len(failures), func(i int) bool { return len(build(i+1)) > maxRerunChars })
+	// The line does not only grow with n: the vitest form changes at its switch.
+	n := len(failures)
+	for n > 0 && len(build(n)) > maxRerunChars {
+		n--
+	}
 	if n == 0 {
 		fmt.Fprintln(w, "too many failing tests to list a re-run command; use `gx brief failures <log> <test>` for one")
 		return
 	}
-	fmt.Fprintf(w, "%s\n(first %d of %d failing tests; use `gx brief failures <log> <test>` for the rest)\n", build(n), n, len(failures))
+	held := n
+	if _, ok := tool.(Vitest); ok && n > vitestRerunByFileAbove {
+		held = 0
+		for _, u := range failures {
+			if slices.ContainsFunc(failures[:n], func(p Unit) bool { return p.Location == u.Location }) {
+				held++
+			}
+		}
+	}
+	fmt.Fprintf(w, "%s\n(first %d of %d failing tests; use `gx brief failures <log> <test>` for the rest)\n", build(n), held, len(failures))
 }
 
 func rerunLine(tool string, cDir string, args []string) string {

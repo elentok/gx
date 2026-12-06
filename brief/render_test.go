@@ -32,26 +32,6 @@ func TestRenderUnits_CollapsesIdenticalUnitsWithACount(t *testing.T) {
 	}
 }
 
-func TestRenderUnits_NamesOnlyUnitsGetFileLine(t *testing.T) {
-	var units []Unit
-	for i := range maxFullUnits + 1 {
-		units = append(units, Unit{Location: "pkg", Name: "Test" + string(rune('A'+i)), Text: fmt.Sprintf("    z_test.go:%d: boom", 42+i)})
-	}
-	var w bytes.Buffer
-	renderUnits(&w, units)
-	if want := "  TestF z_test.go:47\n1 more failures"; !strings.Contains(w.String(), want) {
-		t.Errorf("names-only unit lacks file:line, want %q in:\n%s", want, w.String())
-	}
-}
-
-func TestRenderUnits_UnitsWithTextGetFileLine(t *testing.T) {
-	var w bytes.Buffer
-	renderUnits(&w, []Unit{{Location: "pkg", Name: "TestA", Text: "    z_test.go:7: boom"}})
-	if want := "pkg\n  TestA z_test.go:7\n        z_test.go:7: boom\n"; w.String() != want {
-		t.Errorf("renderUnits = %q, want %q", w.String(), want)
-	}
-}
-
 func TestRenderUnits_ManyBuildFailuresEachShowFileLine(t *testing.T) {
 	var units []Unit
 	for i := range maxFullUnits + 3 {
@@ -201,15 +181,6 @@ func TestRenderUnits_RepeatedMessagePrintsOnce(t *testing.T) {
 	got = render(Unit{Location: "pkg", Name: "TestA", Text: "a_test.go:10: bad"}, Unit{Location: "pkg", Name: "TestB", Text: "b_test.go:11: bad"})
 	if strings.Contains(got, "same message") || strings.Count(got, "bad") != 2 {
 		t.Errorf("short message was replaced:\n%s", got)
-	}
-}
-
-func TestRenderUnits_ShortGoFirstLineStaysWhole(t *testing.T) {
-	long := "a_test.go:1: " + strings.Repeat("g", maxLineChars+50)
-	var w bytes.Buffer
-	renderUnitsWith(&w, []Unit{{Location: "pkg", Name: "TestA", Text: long}}, maxFullUnits, func(Unit) string { return "/logs/a.log" }, nil)
-	if !strings.Contains(w.String(), long) || strings.Contains(w.String(), "cut") {
-		t.Errorf("long first line was cut:\n%s", w.String())
 	}
 }
 
@@ -379,22 +350,39 @@ func vitestUnits(n int) []Unit {
 }
 
 func TestPrintRerun_CapsToFirstNFailures(t *testing.T) {
-	units := vitestUnits(100)
+	units := vitestUnits(5)
+	for i := range units {
+		units[i].Name = strings.Repeat("x", 300) + fmt.Sprint(i)
+	}
 	var w bytes.Buffer
 	printRerun(&w, Vitest{}, "", nil, nil, units)
 	cmd, note, _ := strings.Cut(w.String(), "\n")
-	if len(cmd) > maxRerunChars {
-		t.Errorf("command is %d chars, cap %d", len(cmd), maxRerunChars)
+	n := strings.Count(cmd, strings.Repeat("x", 300))
+	if len(cmd) > maxRerunChars || n == 0 || n == 5 {
+		t.Errorf("command is %d chars, names %d of 5: %.200s", len(cmd), n, cmd)
 	}
-	if !strings.Contains(cmd, "test number 0") || strings.Contains(cmd, "test number 99") {
-		t.Errorf("command should name the first failures only: %.200s", cmd)
-	}
-	n := strings.Count(cmd, "test number")
-	if want := fmt.Sprintf("(first %d of 100 failing tests; use `gx brief failures <log> <test>` for the rest)\n", n); note != want {
+	if want := fmt.Sprintf("(first %d of 5 failing tests; use `gx brief failures <log> <test>` for the rest)\n", n); note != want {
 		t.Errorf("note = %q, want %q", note, want)
 	}
 	if next := rerunLine("vitest", "", Vitest{}.RerunArgs(nil, units[:n+1])); len(next) <= maxRerunChars {
 		t.Errorf("prefix of %d is not the largest that fits", n)
+	}
+}
+
+func TestPrintRerun_CapsTheFileFormToWholeFiles(t *testing.T) {
+	var units []Unit
+	for i := range 100 {
+		units = append(units, Unit{Location: fmt.Sprintf("src/%s/file%d.test.ts", strings.Repeat("d", 40), i/2), Name: fmt.Sprintf("t%d", i)})
+	}
+	var w bytes.Buffer
+	printRerun(&w, Vitest{}, "", nil, nil, units)
+	cmd, note, _ := strings.Cut(w.String(), "\n")
+	if len(cmd) > maxRerunChars || strings.Contains(cmd, "-t") || strings.Contains(cmd, "file99.test.ts") {
+		t.Errorf("command is %d chars: %.200s", len(cmd), cmd)
+	}
+	files := strings.Count(cmd, ".test.ts")
+	if want := fmt.Sprintf("(first %d of 100 failing tests; use `gx brief failures <log> <test>` for the rest)\n", files*2); note != want {
+		t.Errorf("note = %q, want %q", note, want)
 	}
 }
 

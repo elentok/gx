@@ -357,9 +357,19 @@ func vitestText(msgs []string) string {
 	return strings.Join(lines, "\n")
 }
 
+// vitestRerunByFileAbove is the failure count past which the re-run line names
+// the failing files: a name filter for each of many tests makes a long line.
+const vitestRerunByFileAbove = 5
+
+// vitestValueFlags take their value as the next argument when written without "=".
+var vitestValueFlags = []string{"t", "testNamePattern", "project", "config", "c", "root", "r", "dir", "mode", "environment", "pool", "shard", "retry", "testTimeout", "hookTimeout", "exclude", "outputFile", "reporter"}
+
 // RerunArgs drops any test-name filter of the caller and adds an anchored one
 // covering all failing tests. `related <files>` is replaced by the files that
 // hold the failures, as the changed files may not be the failing ones.
+//
+// Past vitestRerunByFileAbove failures it generates no name filter: the caller's
+// own -t stays, and the failing files replace every file filter and `related`.
 func (Vitest) RerunArgs(args []string, failures []Unit) []string {
 	var names, files []string
 	for _, u := range failures {
@@ -372,6 +382,12 @@ func (Vitest) RerunArgs(args []string, failures []Unit) []string {
 	}
 	if len(names) == 0 {
 		return nil
+	}
+	if len(names) > vitestRerunByFileAbove {
+		if len(args) > 0 && args[0] == "related" {
+			args = args[1:]
+		}
+		return append(withoutPositionals(args, vitestValueFlags), files...)
 	}
 	re, _ := stripFlag(args, true, "t", "testNamePattern")
 	if len(re) > 0 && re[0] == "related" {
@@ -406,7 +422,7 @@ func (Vitest) ArgNames(args []string) []string {
 
 func (Vitest) FailedNames(failures []Unit) []string { return nodeFailedNames(failures) }
 
-type Tsc struct{}
+type Tsc struct{ noRerun }
 
 func (Tsc) Name() string { return "tsc" }
 
@@ -490,15 +506,9 @@ func (Tsc) Parse(out []byte, exit int) Outcome {
 	return Outcome{Failures: failures}
 }
 
-func (Tsc) RerunArgs([]string, []Unit) []string { return nil }
-
-func (Tsc) NarrowArgs([]string, string) []string { return nil }
-
-func (Tsc) SplitTestName(name string) (string, string) { return noSplit(name) }
-
 // Biome wraps `biome lint`. It exits 0 for a warning or an info, so the parsed
 // JSON report decides the verdict.
-type Biome struct{}
+type Biome struct{ noRerun }
 
 func (Biome) Name() string { return "biome" }
 
@@ -582,9 +592,3 @@ func (Biome) ExitFromOutcome(exit int, o Outcome) int {
 	}
 	return exit
 }
-
-func (Biome) RerunArgs([]string, []Unit) []string { return nil }
-
-func (Biome) NarrowArgs([]string, string) []string { return nil }
-
-func (Biome) SplitTestName(name string) (string, string) { return noSplit(name) }

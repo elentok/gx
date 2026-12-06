@@ -2,7 +2,7 @@ package brief
 
 import "errors"
 
-type WebBuild struct{}
+type WebBuild struct{ noRerun }
 
 func (WebBuild) Name() string { return "web-build" }
 
@@ -30,9 +30,3 @@ func (WebBuild) Parse(out []byte, exit int) Outcome {
 	}
 	return Tsc{}.Parse(out, exit)
 }
-
-func (WebBuild) RerunArgs([]string, []Unit) []string { return nil }
-
-func (WebBuild) NarrowArgs([]string, string) []string { return nil }
-
-func (WebBuild) SplitTestName(name string) (string, string) { return noSplit(name) }

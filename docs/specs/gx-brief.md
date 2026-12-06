@@ -133,7 +133,7 @@ The skills gx-verify, gx-implement and gx-merge call `gx brief` in place of the 
 ### Pass and fail lines
 
 - A pass is one line: result, counts (with the skipped `go-test` tests, if any), and the run duration. The log path is still the last line, so a pass is two lines in total.
-- After a `go-test` or `vitest` failure, `brief` prints a "re-run only the failing tests" line before the log path. It is a ready-to-copy `gx brief` command with the tool's own filter flags (`-run` with an anchored pattern for Go, a name filter for vitest).
+- After a `go-test` or `vitest` failure, `brief` prints a "re-run only the failing tests" line before the log path. It is a ready-to-copy `gx brief` command with the tool's own filter flags (`-run` with an anchored pattern for Go, a name filter for vitest). With more than 5 failing vitest tests the line has no generated name filter: it lists the failing files, keeps the caller's own `-t` and flags, and replaces the caller's file filters and `related` files. Past the length cap it lists as many whole files as fit, and the note counts the failing tests those files hold.
   - It covers all failing tests, including those listed by name only, and keeps the caller's other arguments and `-C`.
   - A build-error unit has no test name, so a run with only build errors prints no such line.
   - `tsc` has no such line.

@@ -1,6 +1,7 @@
 package brief
 
 import (
+	"fmt"
 	"regexp"
 	"slices"
 	"testing"
@@ -84,6 +85,30 @@ func TestPlaywrightRerunArgs_RunsOnlyTheFailingFilesAndTitles(t *testing.T) {
 		if re.MatchString(s) {
 			t.Errorf("pattern %q must not match %q", re, s)
 		}
+	}
+}
+
+func TestVitestRerunArgs_ManyFailuresRerunByFile(t *testing.T) {
+	t.Parallel()
+	var failures []Unit
+	for i := range 6 {
+		failures = append(failures, Unit{Location: []string{"a.test.ts", "b.test.ts"}[i%2], Name: fmt.Sprintf("t%d", i), Kind: KindTest})
+	}
+	files := []string{"a.test.ts", "b.test.ts"}
+	for _, tc := range []struct{ args, want []string }{
+		{[]string{"--silent"}, append([]string{"--silent"}, files...)},
+		{[]string{"src/", "--silent"}, append([]string{"--silent"}, files...)},
+		{[]string{"related", "src/x.ts"}, files},
+		{[]string{"--project", "x", "-t", "seven", "src/"}, append([]string{"--project", "x", "-t", "seven"}, files...)},
+	} {
+		got := Vitest{}.RerunArgs(tc.args, failures)
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("args %q: got %q, want %q", tc.args, got, tc.want)
+		}
+	}
+	got := Vitest{}.RerunArgs([]string{"src/"}, failures[:5])
+	if want := []string{"src/", "-t", "^(t0|t1|t2|t3|t4)$"}; !slices.Equal(got, want) {
+		t.Errorf("5 failures: got %q", got)
 	}
 }
 
