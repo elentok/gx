@@ -403,19 +403,7 @@ func (l *Login) Run(ctx context.Context) {
 	defer context.AfterFunc(ctx, l.cancel)()
 	l.Check(ctx)
 	for {
-		l.mu.Lock()
-		stopped, interval, last := l.stopped, l.opts.CheckInterval, l.last
-		if l.status.State.Blocking() {
-			interval = l.opts.BlockedCheckInterval
-		}
-		next := last.Add(interval)
-		// A periodic test is a check too, so wake for the earlier of the two.
-		if l.test == nil && periodic(l.status) {
-			if t := l.lastTest.Add(l.opts.TestInterval); t.Before(next) {
-				next = t
-			}
-		}
-		l.mu.Unlock()
+		stopped, next := l.nextCheck()
 		if stopped {
 			<-ctx.Done()
 			return
@@ -428,9 +416,31 @@ func (l *Login) Run(ctx context.Context) {
 		case <-l.checked:
 			drop()
 		case <-due:
-			l.Check(ctx)
+			// The state may have changed since the timer was armed, so a check
+			// starts only if one is still due now.
+			if _, again := l.nextCheck(); !l.clock.Now().Before(again) {
+				l.Check(ctx)
+			}
 		}
 	}
+}
+
+// nextCheck is when the schedule next calls for a check, from the current state.
+func (l *Login) nextCheck() (stopped bool, next time.Time) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	interval := l.opts.CheckInterval
+	if l.status.State.Blocking() {
+		interval = l.opts.BlockedCheckInterval
+	}
+	next = l.last.Add(interval)
+	// A periodic test is a check too, so wake for the earlier of the two.
+	if l.test == nil && periodic(l.status) {
+		if t := l.lastTest.Add(l.opts.TestInterval); t.Before(next) {
+			next = t
+		}
+	}
+	return l.stopped, next
 }
 
 // Check runs a check, or joins the one running, and returns the state after it.

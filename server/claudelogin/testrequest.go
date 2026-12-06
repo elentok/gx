@@ -2,6 +2,7 @@ package claudelogin
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 
 	"github.com/elentok/gx/claudeauth"
+	"github.com/elentok/gx/nativerunner/turnerror"
 	"github.com/elentok/gx/server/procgroup"
 )
 
@@ -189,14 +191,14 @@ func (l *Login) request() (testResult, error) {
 // result line. Other lines, `api_retry` ones included, say nothing.
 func parseTestOutput(out []byte) (result testResult, ok bool) {
 	type line struct {
-		Type    string `json:"type"`
-		Error   any    `json:"error"`
-		IsError *bool  `json:"is_error"`
-		Status  int    `json:"api_error_status"`
-		Code    string `json:"api_error"`
-		Code2   string `json:"apiError"`
+		turnerror.Line
+		Type string `json:"type"`
+		// IsErr shadows Line.IsError, to tell a result with no is_error from one
+		// that says false.
+		IsErr *bool `json:"is_error"`
 	}
-	var assistant, final line
+	var tracker turnerror.Tracker
+	var final line
 	for raw := range bytes.Lines(out) {
 		var l line
 		if json.Unmarshal(raw, &l) != nil {
@@ -204,21 +206,28 @@ func parseTestOutput(out []byte) (result testResult, ok bool) {
 		}
 		switch l.Type {
 		case "assistant":
-			assistant = l
+			tracker.Reply("", l.Line)
 		case "result":
+			if l.IsErr == nil {
+				continue
+			}
 			final = l
+			final.IsError = *l.IsErr
+			tracker.Result("", final.Line)
 		}
 	}
-	if final.IsError == nil {
+	if final.IsErr == nil {
 		return testResult{}, false
 	}
-	if !*final.IsError {
+	if !final.IsError {
 		return testResult{ok: true}, true
 	}
-	name, _ := assistant.Error.(string)
-	code := firstOf(final.Code, assistant.Code, assistant.Code2)
-	status := firstOf(final.Status, assistant.Status)
-	return testResult{loginError: claudeauth.IsLoginError(name, code, status), status: status}, true
+	// The tracker keeps the reply's code and status when a reply failed; the
+	// result's own, when it has them, win here as they always did.
+	e, _ := tracker.TurnError()
+	code := cmp.Or(final.APIError, final.APIErrorCamel, e.Code)
+	status := cmp.Or(final.APIErrorStatus, e.Status)
+	return testResult{loginError: claudeauth.IsLoginError(e.Name, code, status), status: status}, true
 }
 
 // firstOf is the first value that is not zero.

@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -252,6 +253,66 @@ func TestClaudeLoginSchedule(t *testing.T) {
 	// Back to every 5 minutes.
 	advance("6m31s")
 	assertNoMoreCalls(t, fake)
+}
+
+// A blocked-interval timer that is due after the login unblocks, before the
+// loop is woken, starts no check: none is due on the 5-minute interval.
+func TestClaudeLoginStaleBlockedTimerRunsNoCheck(t *testing.T) {
+	fake := claudefake.New(t)
+	fake.Update(func(s *claudefake.State) { s.KeychainExit = 36 })
+	file := filepath.Join(t.TempDir(), "login-clock")
+	write := func(offset string) {
+		t.Helper()
+		if err := os.WriteFile(file, []byte(offset), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("0s")
+	// The test request is held, so the loop arms its 30-second timer first.
+	login := claudelogin.New(claudelogin.Deps{
+		Env: append(fake.Env(), "HOME="+t.TempDir()),
+		LookPath: func(name string) (string, error) {
+			if name == "claude" {
+				servertest.Poll(150*time.Millisecond, func() bool { return false })
+			}
+			return fake.LookPath(name)
+		},
+		StateDir: t.TempDir(),
+		Log:      slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Options:  claudelogin.Options{GOOS: "darwin", ClockFile: file},
+	})
+	entered, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	free := func() { once.Do(func() { close(release) }) }
+	t.Cleanup(free)
+	login.OnChange(func(prev, next claudelogin.Status) {
+		if prev.State == claudelogin.StateLocked && next.State == claudelogin.StateLoggedIn {
+			close(entered)
+			<-release
+		}
+	})
+	ctx, stop := context.WithCancel(context.Background())
+	ran := make(chan struct{})
+	go func() { defer close(ran); login.Run(ctx) }()
+	t.Cleanup(func() { free(); stop(); <-ran })
+
+	servertest.WaitFor(t, wait, "locked", func() bool { return login.Status().State == claudelogin.StateLocked })
+	login.Check(ctx) // joins the check, so its time is recorded
+	fake.Update(func(s *claudefake.State) { s.KeychainExit = 0 })
+	write("31s")
+	select {
+	case <-entered:
+	case <-time.After(wait):
+		t.Fatal("the login never unblocked")
+	}
+	// The state shows and the loop is not woken. The old timer is due now.
+	write("1m5s")
+	servertest.Poll(quiet, func() bool { return false })
+	before := len(fake.Calls())
+	free()
+	if servertest.Poll(quiet, func() bool { return len(fake.Calls()) > before }) {
+		t.Fatalf("a check ran on the stale timer: %+v", fake.Calls()[before:])
+	}
 }
 
 func TestClaudeLoginNotApplicable(t *testing.T) {
