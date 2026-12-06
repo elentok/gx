@@ -228,7 +228,11 @@ import (
 // Failed promote and Try again (+1): the notice follows server state across pages, and Try again crosses the
 // web, the server and the saved copy. The notice component test and the server tests each cover one rule alone.
 // A second flow, not more steps in the promote journey, keeps each under the slow limit.
-const maxFlows = 213
+//
+// Spend limit tray, strips and hold (+3): the flow needs a real server round trip, a reload and a 390px layout,
+// which the Vitest and Go tests of the tray, strips and hold cannot see together. Three tests keep each under
+// the slow limit.
+const maxFlows = 216
 
 var flowStart = regexp.MustCompile(`(?m)^\s*test\(`)
 

@@ -667,6 +667,16 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - the old Design page offers no Start design session, Continue, Restore or New session, also in "More actions";
   - Try again with the hook armed keeps the strip; disarmed, Try again on Epics moves to the new session and the
     strip is gone.
+- **249. Spend limit** (`spend-limit.e2e.ts`, three tests under one number)
+  - tray (`low`): C bar 86 amber titled "Claude spend limit"; the "Spend limit" row shows 86%, the amounts and a
+    resets date, with "GX spend (est.)" $4.82 below it; a new limit in the control file shows after Refresh with no
+    reload; a failed reading keeps the numbers and the title row says failed; `past-reset` says "waiting", empty
+    bar, no strip;
+  - strip (`low`, one reload): the amber strip with Resets and Dismiss on Epics and Settings; Dismiss survives a
+    reload; a new limit brings it back; Settings "Budget" shows both groups; "Warn below" 0 hides it and 50 returns
+    it with no reload; it shows at 390 px;
+  - hold (`hold`): the red strip with no Dismiss; queue `ready-epic`, its ticket 01 shows the spend verdict with
+    "Override"; Override clears it and the strip says the hold is overridden.
 
 ### `design.e2e.ts`
 
