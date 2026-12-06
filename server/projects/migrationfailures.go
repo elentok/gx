@@ -1,16 +1,17 @@
 package projects
 
 import (
-	"bytes"
 	"context"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/elentok/gx/migratefail"
 	"github.com/elentok/gx/server/index"
 	"github.com/elentok/gx/server/wire/migrationstate"
 	"github.com/elentok/gx/tickets"
+	"github.com/fsnotify/fsnotify"
 )
 
 // Failures reads the saved failed migrations of the projects now in the ticket
@@ -39,33 +40,51 @@ func (m *Migrator) Failures() []migrationstate.MigrationFailure {
 	return out
 }
 
+// failuresBackstop is how often the record file is checked with no event.
+const failuresBackstop = 5 * time.Second
+
 // KeepFailuresWatched announces a change to the record file until ctx ends. It
 // watches the state directory, not the file, because the writers replace the
-// file by rename. The baseline is an empty file and the first read follows the
+// file by rename. The baseline is no file and the first check follows the
 // watch, so no write goes unseen; a record that already exists costs one
-// harmless event.
+// harmless event. A backstop tick covers a lost or late file event.
 func (m *Migrator) KeepFailuresWatched(ctx context.Context) {
-	stateDir := m.cfg().StateDir
-	w, err := index.NewDirWatch(stateDir)
+	w, err := index.NewDirWatch(m.cfg().StateDir)
 	if err != nil {
 		m.log.Warn("migration failure watch unavailable, no live updates", "err", err)
 		return
 	}
 	defer w.Close()
-	var last []byte
+	tick := time.NewTicker(failuresBackstop)
+	defer tick.Stop()
+	m.watchFailures(ctx, w.Events, tick.C)
+}
+
+// watchFailures announces when the record file's identity changes. It compares
+// the file's stat, not its bytes: every write replaces the file by rename, and a
+// write followed by a write back to the same bytes is still a change.
+func (m *Migrator) watchFailures(ctx context.Context, events <-chan fsnotify.Event, tick <-chan time.Time) {
+	stateDir := m.cfg().StateDir
+	var last os.FileInfo
 	announce := func() {
-		cur, _ := os.ReadFile(migratefail.Path(stateDir))
-		if !bytes.Equal(cur, last) {
-			last = cur
-			m.back.FailuresChanged()
+		cur, err := os.Stat(migratefail.Path(stateDir))
+		if err != nil {
+			cur = nil
 		}
+		if sameFailuresFile(cur, last) {
+			return
+		}
+		last = cur
+		m.back.FailuresChanged()
 	}
 	announce()
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case ev := <-w.Events:
+		case <-tick:
+			announce()
+		case ev := <-events:
 			// FSEvents names the directory itself when it dropped events.
 			switch filepath.Base(ev.Name) {
 			case migratefail.FileName, filepath.Base(stateDir):
@@ -73,4 +92,11 @@ func (m *Migrator) KeepFailuresWatched(ctx context.Context) {
 			}
 		}
 	}
+}
+
+func sameFailuresFile(a, b os.FileInfo) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return os.SameFile(a, b) && a.ModTime().Equal(b.ModTime()) && a.Size() == b.Size()
 }
