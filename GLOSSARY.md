@@ -1478,6 +1478,11 @@ _Avoid_: page, panel
 Models.
 _Avoid_: subsection, card
 
+**Agent environment variables** — `NAME=value` pairs the person sets globally and per project,
+which gx sets on every agent session it starts. A project's pair wins over a global pair of the
+same name. Changes reach new launches only.
+_Avoid_: tab env, extra env
+
 ## Stats page
 
 **Pinned chart** — a chart the person keeps at the top of the Stats page, in the "Pinned" section
