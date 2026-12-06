@@ -143,8 +143,8 @@ function mentalHealthCards(stats: Stats, axis: DayAxis): ChartCard[] {
   ]
 }
 
-/** A card that is not a StatCard: drawn as it is, never pinned. */
-type NodeCard = { id: string; node: ReactNode }
+/** A card that is not a StatCard; it still pins, through the `titleControl` it is given. */
+type NodeCard = { id: string; title: string; render: (titleControl: ReactNode) => ReactNode }
 type PageCard = ChartCard | NodeCard
 
 function costCards(stats: Stats, axis: DayAxis, project: string): PageCard[] {
@@ -153,7 +153,15 @@ function costCards(stats: Stats, axis: DayAxis, project: string): PageCard[] {
     ? [
         {
           id: "claude-spend-limit",
-          node: <SpendLimitCard spend={spend} project={project} now={Date.now() / 1000} />,
+          title: "Claude spend limit",
+          render: (titleControl) => (
+            <SpendLimitCard
+              spend={spend}
+              project={project}
+              now={Date.now() / 1000}
+              titleControl={titleControl}
+            />
+          ),
         },
       ]
     : []
@@ -406,29 +414,24 @@ function ChartSections({
   )
 
   const draw = (card: PageCard) => {
-    if ("node" in card) return <Fragment key={card.id}>{card.node}</Fragment>
     const pinned = pins.includes(card.id)
-    return (
-      <StatCard
-        {...card}
-        key={card.id}
-        titleControl={
-          <PinButton
-            id={card.id}
-            title={card.title}
-            pinned={pinned}
-            onToggle={() => {
+    const titleControl = (
+      <PinButton
+        id={card.id}
+        title={card.title}
+        pinned={pinned}
+        onToggle={() => {
+          toFocus.current = card.id
+          onToggle(card.id, !pinned, () => {
+            // The person may have moved on while the save was pending.
+            if (document.activeElement?.getAttribute("data-pin-id") === card.id)
               toFocus.current = card.id
-              onToggle(card.id, !pinned, () => {
-                // The person may have moved on while the save was pending.
-                if (document.activeElement?.getAttribute("data-pin-id") === card.id)
-                  toFocus.current = card.id
-              })
-            }}
-          />
-        }
+          })
+        }}
       />
     )
+    if ("render" in card) return <Fragment key={card.id}>{card.render(titleControl)}</Fragment>
+    return <StatCard {...card} key={card.id} titleControl={titleControl} />
   }
   const section = (
     id: string,

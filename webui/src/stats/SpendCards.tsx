@@ -1,4 +1,5 @@
 import { Box } from "@chakra-ui/react"
+import type { ReactNode } from "react"
 import type { StatsSpend } from "../generated/server"
 import { monthDay, periodWords, spendAmount, spendForecastLine } from "../usage/format"
 import { Card } from "../ui/card/Card"
@@ -73,10 +74,12 @@ export function SpendLimitCard({
   spend,
   project,
   now,
+  titleControl,
 }: {
   spend: StatsSpend
   project: string
   now: number
+  titleControl?: ReactNode
 }) {
   const { limit } = spend
   if (!limit) return null
@@ -102,7 +105,7 @@ export function SpendLimitCard({
   }
 
   return (
-    <Card title="Claude spend limit" data-mock-part="spend-period-card">
+    <Card title="Claude spend limit" titleControl={titleControl} data-mock-part="spend-period-card">
       <Box display="flex" alignItems="baseline" gap="2" flexWrap="wrap">
         <Box as="span" data-part="headline" fontSize="2xl" fontWeight="600">
           {money(limit.used)}

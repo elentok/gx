@@ -681,6 +681,7 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - `history`: the popup row "Spend limit" shows "▼ $8.33 vs $21.00", "today so far" and the forecast;
   - Stats "Claude spend" shows total, per day, "7-day average: $10.09 a day" and the forecast; "Claude spend limit"
     shows $215.13 of $250.00 this month, the forecast, the limit line and the dashed forecast line;
+  - Pin "Claude spend limit": it moves to "Pinned"; unpin puts it back under "Cost and effort";
   - 30d gives 30 days; a project pick marks both cards "All projects" and keeps the numbers; no sideways scroll
     at 390 px;
   - `no-period`: popup row and card say "of $250.00" with no period words, no forecast, no "resets", no dashed line;

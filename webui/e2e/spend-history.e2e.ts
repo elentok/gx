@@ -43,6 +43,13 @@ test("250. Spend history: popup, Stats and edge shapes", async ({ page, start })
   await expect(period.locator("[data-part=limit]")).toHaveCount(1)
   await expect(period.locator("[data-part=forecast]")).toHaveCount(1)
 
+  const pinned = page.getByRole("region", nav("Pinned"))
+  await period.getByRole("button", { name: "Pin Claude spend limit" }).click()
+  await expect(pinned.locator("[data-mock-part=spend-period-card]")).toBeVisible()
+  await pinned.getByRole("button", { name: "Unpin Claude spend limit" }).click()
+  await expect(pinned).toHaveCount(0)
+  await expect(page.getByRole("region", nav("Cost and effort")).locator(period)).toBeVisible()
+
   await page.getByRole("combobox", nav("Range")).selectOption("30")
   await expect(daily.locator("[data-hit]")).toHaveCount(30)
 

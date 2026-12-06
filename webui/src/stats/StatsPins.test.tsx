@@ -113,6 +113,34 @@ test("a click moves the card before the write ends, and unpinning restores its p
   expect(pinsIn("Throughput")).toEqual(before)
 })
 
+test("the spend limit card pins and unpins like the others", async () => {
+  const post = vi.fn<PostStatsPin>(never)
+  const limit = {
+    used: 100,
+    limit: 250,
+    symbol: "$",
+    percent: 40,
+    period: "monthly" as const,
+    received_at: 1,
+    period_key: 1,
+  }
+  const claude_spend = { ...statsOf().claude_spend, limit }
+  renderStats(async () => statsOf({}, { claude_spend }), "/stats", undefined, {
+    statsPins: pinsOf(),
+    postStatsPin: post,
+  })
+  await screen.findByText("Claude spend limit")
+  expect(pinsIn("Cost and effort")).toContain("Pin Claude spend limit")
+  press("Pin Claude spend limit")
+  expect(pinsIn("Pinned")).toEqual(["Unpin Claude spend limit"])
+  expect(pinsIn("Cost and effort")).not.toContain("Pin Claude spend limit")
+  await act(async () => {})
+  expect(post.mock.calls).toEqual([[{ id: "claude-spend-limit", pinned: true }]])
+  press("Unpin Claude spend limit")
+  expect(queryRegion("Pinned")).toBeNull()
+  expect(pinsIn("Cost and effort")).toContain("Pin Claude spend limit")
+})
+
 test("a burn card pins like the others", async () => {
   const post = vi.fn<PostStatsPin>(async () => {})
   await renderPinned([], { postStatsPin: post })
