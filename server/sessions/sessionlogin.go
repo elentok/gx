@@ -3,9 +3,17 @@ package sessions
 import (
 	"github.com/elentok/gx/claudeauth"
 	"github.com/elentok/gx/harness"
-	"github.com/elentok/gx/server/claudelogin"
+	"github.com/elentok/gx/server/sessions/claudegate"
 	"github.com/elentok/gx/transcript"
 )
+
+// ClaudeLogin is the Claude login as the Manager uses it: its state, and the
+// report of an error a turn ended with. The report returns a channel closed
+// when the login's test of that error has ended.
+type ClaudeLogin interface {
+	claudegate.Login
+	ReportAgentErrorDone(claudeauth.AgentError) (fresh bool, done <-chan struct{})
+}
 
 // loginApplies reports whether gx watches a Claude login, which then decides
 // what a session's login error alerts.
@@ -37,7 +45,7 @@ func NoteLoginError(mg *Manager, dir, id string) {
 	if !ok {
 		return
 	}
-	fresh, done := claudelogin.ReportAgentErrorDone(mg.login, claudeauth.NewAgentError(path, e.UUID, e.Error, e.Code, e.Status, e.Timestamp))
+	fresh, done := mg.login.ReportAgentErrorDone(claudeauth.NewAgentError(path, e.UUID, e.Error, e.Code, e.Status, e.Timestamp))
 	if fresh {
 		mg.Watches.Start(func() { alertLoginError(mg, id, done) })
 	}

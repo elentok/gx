@@ -1,6 +1,7 @@
 package server
 
 import (
+	"github.com/elentok/gx/server/claudelogin"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/sessions/alerting"
@@ -75,8 +76,7 @@ func newManager(s *Server) *sessions.Manager {
 		Env:      s.cfg.Env,
 
 		Workspaces:  s.workspaces,
-		LoginErrors: s.claudeLogin,
-		ClaudeLogin: s.claudeLogin,
+		ClaudeLogin: claudelogin.SessionLogin{Login: s.claudeLogin},
 		Blocked:     blockreport.Deps{Delay: s.cfg.BlockReportDelay, File: s.recovery.FileUnreadableBlock},
 	})
 }
