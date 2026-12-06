@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/elentok/gx/conversations"
 	"github.com/elentok/gx/tickets"
@@ -92,6 +94,7 @@ func applyMapFlags(t evolveTarget, table *InputsTable, recs []conversations.Reco
 		return perTicket[id]
 	}
 	var dedupe conversations.GrillingDedupe
+	var candidates []recordItems
 	epic := t.project + ":" + t.name
 	for _, r := range recs {
 		id, ok := strings.CutPrefix(r.Ticket, epic+"/")
@@ -103,7 +106,9 @@ func applyMapFlags(t evolveTarget, table *InputsTable, recs []conversations.Reco
 			continue
 		}
 		s := statsOf(id)
-		for _, it := range dedupe.Take(r) {
+		taken := dedupe.Take(r)
+		candidates = append(candidates, recordItems{rec: r, items: taken})
+		for _, it := range taken {
 			s.words += it.Words
 			if it.Questions > 0 {
 				s.rounds++
@@ -134,6 +139,11 @@ func applyMapFlags(t evolveTarget, table *InputsTable, recs []conversations.Reco
 				row.Flags = append(row.Flags, f)
 			}
 		}
+		if isSpecRound(tk) {
+			if id := askingSession(candidates, tk.CreatedAt); id != "" && !slices.Contains(row.Sessions, id) {
+				row.Sessions = append(row.Sessions, id)
+			}
+		}
 		add(specRounds >= specRoundCap && isSpecRound(tk), flagSpecRoundCap)
 		add(s.rounds-s.closeRounds >= manyRounds, flagManyRounds)
 		cluster := huhCount[row.ID] > 0 && (huhCount[row.ID] >= huhClusterTicket || huhTotal >= huhClusterMap)
@@ -151,6 +161,42 @@ func applyMapFlags(t evolveTarget, table *InputsTable, recs []conversations.Reco
 		}
 		return a.GrillingRounds > b.GrillingRounds
 	})
+}
+
+// recordItems is a record of the map or of one of its tickets with the grilling
+// items left after the message-id dedupe.
+type recordItems struct {
+	rec   conversations.Record
+	items []conversations.GrillingItem
+}
+
+// askingSession infers which record asked a spec round: gx-design closes the
+// round's ticket after the fact, so the ticket records no session. It is the
+// record holding the latest asked item at or before created. It is empty when
+// there is none, or when a record whose rounds are not counted yet was recorded
+// after that item and at or before created, as that record may be the asker.
+func askingSession(cands []recordItems, created time.Time) string {
+	if created.IsZero() {
+		return ""
+	}
+	var best string
+	var bestAt time.Time
+	for _, c := range cands {
+		for _, it := range c.items {
+			if it.Questions > 0 && !it.At.IsZero() && !it.At.After(created) && it.At.After(bestAt) {
+				best, bestAt = c.rec.ID, it.At
+			}
+		}
+	}
+	if best == "" {
+		return ""
+	}
+	for _, c := range cands {
+		if c.rec.Grilling == nil && c.rec.RecordedAt.After(bestAt) && !c.rec.RecordedAt.After(created) {
+			return ""
+		}
+	}
+	return best
 }
 
 // printMapFlags prints the map's own flags, or nothing when it has none.

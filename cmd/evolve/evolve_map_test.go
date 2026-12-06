@@ -243,6 +243,108 @@ func TestEvolveInputs_MapDesignSessionRows(t *testing.T) {
 	}
 }
 
+// specRoundFixture makes spec-round tickets 02 and 03 with created_at 10 and 30
+// minutes after specBase.
+var specBase = time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+
+func specRoundFixture(t *testing.T) *evolveFixture {
+	t.Helper()
+	f := mapFixture(t)
+	f.env.convDir = t.TempDir()
+	f.env.homeDir = t.TempDir()
+	f.env.stateDir = t.TempDir()
+	for name, minutes := range map[string]int{"02-spec-round-1.md": 10, "03-spec-round-2.md": 30} {
+		fm := "---\nid: \"" + name[:2] + "\"\nstatus: done\ntype: research\ncreated_at: " +
+			specBase.Add(time.Duration(minutes)*time.Minute).Format(time.RFC3339) + "\n---\nBody.\n"
+		if err := os.WriteFile(filepath.Join(f.epic, "issues", name), []byte(fm), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return f
+}
+
+// saveAsked saves a record whose one item asked questions minutes after specBase.
+func saveAsked(t *testing.T, f *evolveFixture, id, ticket string, minutes int) {
+	t.Helper()
+	at := specBase.Add(time.Duration(minutes) * time.Minute)
+	items := []conversations.GrillingItem{{MessageID: id + "-m", At: at, Questions: 2, Words: 10}}
+	rec := conversations.Record{ID: id, Ticket: ticket, RecordedAt: at, Grilling: items}
+	if err := conversations.Save(f.env.convDir, rec); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func sessionsOf(table InputsTable) map[string][]string {
+	got := map[string][]string{}
+	for _, r := range table.Rows {
+		got[r.ID] = r.Sessions
+	}
+	return got
+}
+
+func TestEvolveInputs_MapSpecRoundRowShowsAskingSession(t *testing.T) {
+	t.Parallel()
+	f := specRoundFixture(t)
+	const asker = "3f2b9c1e-8a4d-4e7b-9f10-2c6d5a8b7e41"
+	saveAsked(t, f, asker, "proj:epic/01", 5)   // filed under a ticket address
+	saveAsked(t, f, "late", "proj:epic/04", 15) // after round 1's created_at
+	saveAsked(t, f, "second", "proj:epic", 25)
+	saveAsked(t, f, "other-epic", "proj:epic2", 9) // later than asker, not this map
+	// A fork repeats the second record's message id and is recorded after it.
+	fork := conversations.Record{ID: "fork", Ticket: "proj:epic/05", RecordedAt: specBase.Add(28 * time.Minute),
+		Grilling: []conversations.GrillingItem{{MessageID: "second-m", At: specBase.Add(25 * time.Minute), Questions: 2}}}
+	if err := conversations.Save(f.env.convDir, fork); err != nil {
+		t.Fatal(err)
+	}
+	transcript := filepath.Join(f.env.homeDir, ".claude", "projects", "p", asker+".jsonl")
+	if err := os.MkdirAll(filepath.Dir(transcript), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	turn := `{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"design talk"}]}}` + "\n"
+	if err := os.WriteFile(transcript, []byte(turn), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	table := runMapInputs(t, f)
+	got := sessionsOf(table)
+	if want := []string{asker}; !reflect.DeepEqual(got["02"], want) {
+		t.Errorf("round 1 sessions = %v, want %v", got["02"], want)
+	}
+	if want := []string{"second"}; !reflect.DeepEqual(got["03"], want) {
+		t.Errorf("round 2 sessions = %v, want %v", got["03"], want)
+	}
+	if len(got["01"]) != 0 || len(got["04"]) != 0 {
+		t.Errorf("other ticket rows got sessions: %v", got)
+	}
+	for _, r := range table.Rows {
+		if r.ID != "02" {
+			continue
+		}
+		if len(r.Digests) != 1 || r.Digests[0].File == "" {
+			t.Fatalf("round 1 digests = %+v, want one file", r.Digests)
+		}
+		if _, err := os.Stat(filepath.Join(table.DigestDir, r.Digests[0].File)); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+func TestEvolveInputs_MapSpecRoundUncountedLaterRecordLeavesNoSession(t *testing.T) {
+	t.Parallel()
+	f := specRoundFixture(t)
+	saveAsked(t, f, "asker", "proj:epic/01", 5)
+	// Not counted yet (Grilling nil), recorded after the asked item and before created_at.
+	pending := conversations.Record{ID: "pending", Ticket: "proj:epic/06", RecordedAt: specBase.Add(8 * time.Minute)}
+	if err := conversations.Save(f.env.convDir, pending); err != nil {
+		t.Fatal(err)
+	}
+
+	got := sessionsOf(runMapInputs(t, f))
+	if len(got["02"]) != 0 {
+		t.Errorf("round 1 sessions = %v, want none", got["02"])
+	}
+}
+
 func TestEvolveInputs_MapBelowThresholdsNoFlags(t *testing.T) {
 	t.Parallel()
 	f := mapFixture(t)

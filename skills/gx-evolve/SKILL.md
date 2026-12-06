@@ -57,6 +57,12 @@ epic's `code-review` ticket.
   flagged rows by rounds, most first (the table's order), instead of by severity. For each
   `huh-cluster` the output lists the Huh? question text; that row's digest holds the skill text
   that wrote it.
+  `spec-round-cap` fires on every `spec-round-` row when the map has at least 2 `spec-round-`
+  tickets (gx-design's 2-round cap was reached). A `spec-round-` ticket records no session, so its
+  row's session is inferred from the round's time: the conversation record that asked the latest
+  round at or before the ticket's `created_at`, or none when that is unclear. That session is
+  usually also a `design-session` row or a ticket's session, so the deep read reads it once. The
+  round's count and words stay on the row they were counted on.
 
 Start every subagent in one turn, one per picked ticket, then wait for all of them (`general-purpose`, model from `gx agent model worker`;
 a second word is its `reasoning_effort`, see [Skill conventions](../gx-local-tracker.md#skill-conventions)). Each gets the ticket id, its flag row, the digest paths for its sessions, and its own report
