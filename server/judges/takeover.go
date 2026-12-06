@@ -92,6 +92,11 @@ func (f *FollowUps) takenOverBy(judge string, held map[string]heldFollowUp, live
 	if err != nil || !ok {
 		return false
 	}
+	// gx's own result closed or moved the follow-up. Its address may now name
+	// another ticket, so a live judge is not looked up by it.
+	if live && rec.movedOrClosed() {
+		return false
+	}
 	if followUp, inFollowUps := held[rec.FollowUp]; inFollowUps {
 		cancel, _ := f.dropJudge(judge, followUp, true)
 		return cancel

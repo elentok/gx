@@ -284,6 +284,61 @@ func TestTakeOver_AResultGxAppliedStaysWhenTheFollowUpIsClaimed(t *testing.T) {
 	}
 }
 
+func TestTakeOver_AResultGxAppliedKeepsItsLiveJudge(t *testing.T) {
+	t.Parallel()
+	oneReadyPart := readyResult(func(res *wirejudges.Result) { res.Parts = res.Parts[:1] })
+	for name, c := range map[string]struct {
+		result wirejudges.Result
+		reuse  bool
+	}{
+		"ready, one part":  {oneReadyPart, false},
+		"ready, two parts": {readyResult(), false},
+		"close":            {closeAs(wirejudges.CloseFixed), true},
+		"backlog":          {backlogResult(""), true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r, judgeTicket := judging(t, nil)
+			if got := r.submit(t, judge, judged, c.result); got.Refused {
+				t.Fatalf("refused: %s", got.Message)
+			}
+			// The rescan lands before the run closes the Judge ticket.
+			judgePath := filepath.Join(r.h.TicketStore, judge.Project, judge.Epic, "issues", "01-judge.md")
+			update(t, judgePath, func(tk *schema.Ticket) { tk.Status = schema.StatusClaimed })
+			if c.reuse {
+				write(t, r.h.TicketStore, tickets.FollowUpsEpic, judged.ID, "reused", servertest.TicketOpts{Status: "claimed"})
+			}
+			dir := filepath.Join(r.h.TicketStore, "proj")
+			var cancelled []string
+			scanning := judges.New(judges.Deps{
+				StateDir: r.h.StateDir,
+				Log:      slog.New(slog.DiscardHandler),
+				Projects: storeProjects(r.h.TicketStore),
+				Loaded: func() map[string][]tickets.Epic {
+					epics, err := tickets.LoadResolved("proj", dir)
+					if err != nil {
+						t.Error(err)
+					}
+					return map[string][]tickets.Epic{dir: epics}
+				},
+				Cancel: func(req wire.QueueRequest) (wire.QueueResult, error) {
+					cancelled = append(cancelled, req.Address)
+					return wire.QueueResult{}, nil
+				},
+			})
+
+			scanning.FollowUps.Scan()
+
+			if len(cancelled) != 0 {
+				t.Errorf("cancelled = %q, want the live judge left running", cancelled)
+			}
+			if got := judgeTicket().Status; got != schema.StatusClaimed {
+				t.Errorf("judge status = %q, want it left claimed", got)
+			}
+		})
+	}
+}
+
 // countingProjects counts the Dir calls. fails, when set, is a project whose Dir
 // errors.
 type countingProjects struct {
