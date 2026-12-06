@@ -190,21 +190,19 @@ func TestSummaryAdd_Refusals(t *testing.T) {
 		{"red-first without reason", claude, replace("--red-first", "no: "), forms},
 		{"bare yes", claude, replace("--red-first", "yes"), forms},
 		{"yes without a quote", claude, replace("--red-first", "yes: "), forms},
-		{"build failed", claude, notRed("FAIL ./cmd [Build Failed]"), forms},
-		{"setup failed", claude, notRed("FAIL ./cmd [setup failed]"), forms},
-		{"undefined symbol", claude, notRed("a_test.go:3: undefined: foo"), forms},
-		{"compile error", claude, notRed("Compile error in a_test.go"), forms},
-		{"no Go files", claude, notRed("no non-test Go files in /x"), forms},
-		{"go timeout", claude, notRed("panic: test timed out after 1m0s"), forms},
-		{"vitest timeout", claude, notRed("Error: Test timed out in 5000ms."), forms},
-		{"playwright timeout", claude, notRed("Test timeout of 30000ms exceeded."), forms},
-		{"missing module", claude, notRed("Error: Cannot find module './x'"), forms},
-		{"unresolved import", claude, notRed("Failed to resolve import \"./x\""), forms},
 		{"blank bullet", claude, replace("--left", "  "), []string{"--left"}},
 		{"missing red-first", claude, func(p string) []string {
 			args := summaryArgs(p)
 			return args[:slices.Index(args, "--red-first")]
 		}, []string{"red-first"}},
+	}
+	for _, quote := range []string{
+		"FAIL ./cmd [Build Failed]", "FAIL ./cmd [setup failed]", "a_test.go:3: undefined: foo", "Compile error in a_test.go",
+		"no non-test Go files in /x", "panic: test timed out after 1m0s", "Error: Test timed out in 5000ms.",
+		"Test timeout of 30000ms exceeded.", "Error: Cannot find module './x'", "Failed to resolve import \"./x\"",
+	} {
+		cases = append(cases, cases[0])
+		cases[len(cases)-1].name, cases[len(cases)-1].args, cases[len(cases)-1].wants = "not red: "+quote, notRed(quote), forms
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -242,6 +240,22 @@ func TestSummaryAdd_RedFirstAccepted(t *testing.T) {
 		}
 		if got := schema.ParseIterationSummaries(schema.ParseBody(readFile(t, path))); len(got) != 1 || got[0].RedFirst != value {
 			t.Errorf("%q: entries = %+v", value, got)
+		}
+	}
+}
+
+func TestSummaryAdd_RedFirstNoNeedsAllowedCase(t *testing.T) {
+	t.Parallel()
+	seams := "## Test seams\n\n- `runX` in x_test.go"
+	for _, c := range []struct{ extra, redFirst string }{
+		{seams, "no: code was edited before tests were run"}, {seams, "no: interrupted, not run"}, {seams, "no: Premise rejected: x"},
+		{seams, "no: test-only change"}, {seams, "n/a: no code"}, {"## Test seams\n\nNone — docs", "no: ordering"}, {"", "no: ordering"},
+	} {
+		args := summaryArgs(newSummaryTicket(t, c.extra))
+		args[len(args)-1] = c.redFirst
+		err := execute(t, args, summaryDeps(t, &bytes.Buffer{}, map[string]string{"CLAUDE_CODE_SESSION_ID": "s"}))
+		if refused := strings.Contains(c.redFirst, "edited"); refused != (err != nil && strings.Contains(err.Error(), "gx-tdd")) || !refused && err != nil {
+			t.Errorf("%q: err = %v", c.redFirst, err)
 		}
 	}
 }

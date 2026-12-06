@@ -396,8 +396,8 @@ id, time, `agent`), creates the section when it is missing and keeps earlier ent
 session id from the agent's env; when it finds none or two, it refuses and `--session-id` overrides.
 `Red-first` is `yes: <the failing assertion line>`, `no: <reason>` or `n/a: <reason>`. A quote that
 shows a build failure or a timeout is refused: a compile error is never red, so add a stub that makes
-an assertion fail, else record `no: <reason>`. When only some new tests were shown red, record
-`no: <reason>`, naming the untested ones and why. Both `summary add` and
+an assertion fail, else record `no: <reason>`. On a ticket with `## Test seams`, a `no:` reason must
+start with `premise rejected`, `interrupted` or `test-only`. Both `summary add` and
 `gx tickets set --iteration-status finished` check the value; the finish is also refused when the
 newest agent entry lacks it.
 `Went wrong: Nothing` is allowed only when the ticket's `## Spec deviations` is empty and nothing failed.

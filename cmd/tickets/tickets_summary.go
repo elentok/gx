@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -44,6 +45,31 @@ func checkRedFirstValue(v string) error {
 		}
 	}
 	return nil
+}
+
+// redFirstNoCases are the only openings a `no:` Red-first reason may have on a
+// ticket with Test seams. gx does not check that the claim is true.
+var redFirstNoCases = []string{"premise rejected", "interrupted", "test-only"}
+
+// checkRedFirstCase refuses a `no:` Red-first value whose reason opens with no
+// allowed case, when the ticket body has real Test seams. Shared by
+// `summary add` and the finish guard.
+func checkRedFirstCase(v, body string) error {
+	reason, ok := strings.CutPrefix(v, "no: ")
+	if !ok {
+		return nil
+	}
+	seams := strings.ToLower(strings.TrimSpace(schema.Section(body, "Test seams")))
+	if seams == "" || strings.HasPrefix(seams, "none") {
+		return nil
+	}
+	reason = strings.ToLower(strings.TrimSpace(reason))
+	for _, c := range redFirstNoCases {
+		if strings.HasPrefix(reason, c) {
+			return nil
+		}
+	}
+	return fmt.Errorf("this ticket has Test seams, so a `no:` reason must start with `premise rejected`, `interrupted` or `test-only`; otherwise do the red run first (load the gx-tdd skill)")
 }
 
 // checkOverrunValue is the one rule for an Overrun value, shared by
@@ -145,6 +171,11 @@ func runTicketsSummaryAdd(d Deps, path string, s schema.IterationSummary, w io.W
 	s.RedFirst = strings.TrimSpace(s.RedFirst)
 	if err := checkRedFirstValue(s.RedFirst); err != nil {
 		return fmt.Errorf("invalid --red-first %q: %w", s.RedFirst, err)
+	}
+	if raw, err := os.ReadFile(path); err == nil {
+		if err := checkRedFirstCase(s.RedFirst, schema.ParseBody(string(raw))); err != nil {
+			return fmt.Errorf("invalid --red-first %q: %w", s.RedFirst, err)
+		}
 	}
 	now := time.Now
 	if d.Now != nil {

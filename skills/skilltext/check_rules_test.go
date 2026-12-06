@@ -294,6 +294,9 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"`gx tickets show <epic> --brief`", "`Red-first: no: <reason>`",
 			"](#when-the-fork-guard-rejects-gx-check)",
 		}},
+		{"red-first no cases gx-implement", "gx-implement/SKILL.md", []string{"`premise rejected`, `interrupted` or `test-only`"}},
+		{"red-first no cases gx-tdd", "gx-tdd/SKILL.md", []string{"`premise rejected`, `interrupted` or `test-only`"}},
+		{"red-first no cases tracker", "gx-local-tracker.md", []string{"`premise rejected`, `interrupted` or `test-only`"}},
 		{"verify-epic interrupted commands", "gx-verify-epic/SKILL.md", []string{
 			"**Interrupted commands.**", "](#part-cap-stop)",
 		}},

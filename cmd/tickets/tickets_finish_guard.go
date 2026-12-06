@@ -267,7 +267,11 @@ func checkRedFirst(path, body string) error {
 	if s.RedFirst == "" {
 		return fmt.Errorf("%s: the newest iteration summary has no `Red-first` bullet; add an entry with `gx tickets summary add` whose `--red-first` is %s", label, redFirstForms)
 	}
-	if err := checkRedFirstValue(s.RedFirst); err != nil {
+	err := checkRedFirstValue(s.RedFirst)
+	if err == nil {
+		err = checkRedFirstCase(s.RedFirst, body)
+	}
+	if err != nil {
 		return fmt.Errorf("%s: the newest iteration summary has an invalid `Red-first` %q: %w; add a new entry with `gx tickets summary add`", label, s.RedFirst, err)
 	}
 	return nil

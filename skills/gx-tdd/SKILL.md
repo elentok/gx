@@ -57,7 +57,9 @@ proof and the seam cannot show the race or bug after a reasonable attempt, recor
 what you tried and why it stayed green under `## Spec deviations`. Keep the green work and continue.
 
 **A compile error is never red.** Add a stub so that an assertion fails, else record
-`Red-first: no: <reason>`. A shown red is recorded as `yes: <the failing assertion line>`. When only
+`Red-first: no: <reason>`. On a ticket with Test seams, gx accepts a `no:` reason only if it starts
+with `premise rejected`, `interrupted` or `test-only`; any other reason is refused, so do the red run
+first. A shown red is recorded as `yes: <the failing assertion line>`. When only
 some new tests were shown red, record `no: <reason>`, naming the untested ones and why.
 
 **Tests on skill text pin structure, not prose.** Collapse whitespace (newlines included) in both the

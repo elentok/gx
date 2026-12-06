@@ -269,7 +269,9 @@ person refused it.
   report it. For example, after an interrupted `gx tickets add`, run
   `gx tickets show <epic> --brief` and do not open the same ticket twice.
 - Redo an interrupted red run. If it cannot be redone, record `Red-first: no: <reason>`, and say in
-  the reason that the run was not done.
+  the reason that the run was not done. On a ticket with Test seams, a `no:` reason must start with
+  `premise rejected`, `interrupted` or `test-only` (see [gx-tdd](../gx-tdd/SKILL.md)); gx refuses any
+  other, so do the red run first.
 - `gx check` has its own steps: [When the fork guard rejects `gx check`](#when-the-fork-guard-rejects-gx-check).
 
 ## When only a person can answer

@@ -48,10 +48,7 @@ func TestExecute_TicketsList_IsHiddenAliasOfShow(t *testing.T) {
 func TestExecute_TicketsShow_BriefListsTicketsOnly(t *testing.T) {
 	repo, _ := cmdtest.SetupShowProject(t)
 
-	full, err := runIn(t, repo, "tickets", "show", "mine:epic")
-	if err != nil {
-		t.Fatal(err)
-	}
+	full := mustShow(t, repo, "mine:epic")
 	for _, cmd := range []string{"show", "list"} {
 		out, err := runIn(t, repo, "tickets", cmd, "mine:epic", "--brief")
 		if err != nil {
@@ -139,10 +136,7 @@ func TestExecute_TicketsShow_EndsWithWhatBlockersLeft(t *testing.T) {
 	testutil.WriteFile(t, issues, "09-next.md",
 		"---\nid: \"09\"\nstatus: open\ntype: implement\nblocked_by: [\"08\", \"99\", \"10\", \"11\", \"07\"]\n---\n\n# 09 — Next\n\n## Notes\n\nbody\n")
 
-	out, err := runIn(t, repo, "tickets", "show", "mine:epic/09")
-	if err != nil {
-		t.Fatal(err)
-	}
+	out := mustShow(t, repo, "mine:epic/09")
 	_, block, found := strings.Cut(out, "body\n\nBlockers\n")
 	lines := strings.SplitN(block, "\n", 3)
 	if !found || len(lines) != 3 {
@@ -168,10 +162,7 @@ func TestExecute_TicketsShow_EndsWithWhatBlockersLeft(t *testing.T) {
 		}
 	}
 
-	out, err = runIn(t, repo, "tickets", "show", "mine:epic/08")
-	if err != nil {
-		t.Fatal(err)
-	}
+	out = mustShow(t, repo, "mine:epic/08")
 	if !strings.HasSuffix(out, "\n\n# 08 — Bare\n\nbare body\n") {
 		t.Errorf("unblocked ticket output changed: %q", out)
 	}
@@ -234,31 +225,28 @@ func TestExecute_TicketsShow_ShortBlockersBlockHintsAtSections(t *testing.T) {
 	}
 }
 
+// mustShow runs `tickets show` with args and fails the test on error.
+func mustShow(t *testing.T, repo string, args ...string) string {
+	t.Helper()
+	out, err := runIn(t, repo, append([]string{"tickets", "show"}, args...)...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
 func TestExecute_TicketsShow_PrintsAgentWhenSet(t *testing.T) {
 	repo, project := cmdtest.SetupShowProject(t)
 	testutil.WriteFile(t, filepath.Join(project, "epic", "issues"), "07-pinned.md",
 		"---\nid: \"07\"\nstatus: open\ntype: implement\nagent: codex\n---\n\n# 07 — Pinned\n\nbody\n")
 
-	out, err := runIn(t, repo, "tickets", "show", "mine:epic/07")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(out, "\nagent: codex\n") {
+	if out := mustShow(t, repo, "mine:epic/07"); !strings.Contains(out, "\nagent: codex\n") {
 		t.Errorf("text output has no agent line:\n%s", out)
 	}
-	out, err = runIn(t, repo, "tickets", "show", "mine:epic/07", "--json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if m := cmdtest.DecodeJSON(t, []byte(out)); m["agent"] != "codex" {
+	if m := cmdtest.DecodeJSON(t, []byte(mustShow(t, repo, "mine:epic/07", "--json"))); m["agent"] != "codex" {
 		t.Errorf("json agent = %v, want codex", m["agent"])
 	}
-
-	out, err = runIn(t, repo, "tickets", "show", "mine:epic/06")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(out, "agent:") {
+	if out := mustShow(t, repo, "mine:epic/06"); strings.Contains(out, "agent:") {
 		t.Errorf("ticket without agent printed an agent line:\n%s", out)
 	}
 }
@@ -268,33 +256,16 @@ func TestExecute_TicketsShow_PrintsExpectedContextWindowWhenSet(t *testing.T) {
 	testutil.WriteFile(t, filepath.Join(project, "epic", "issues"), "08-budget.md",
 		"---\nid: \"08\"\nstatus: open\ntype: implement\nexpected_context_window: 40000\n---\n\n# 08 — Budget\n\nbody\n")
 
-	out, err := runIn(t, repo, "tickets", "show", "mine:epic/08")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(out, "\ntype: implement\nexpected_context_window: 40000\n") {
+	if out := mustShow(t, repo, "mine:epic/08"); !strings.Contains(out, "\ntype: implement\nexpected_context_window: 40000\n") {
 		t.Errorf("text output has no budget line after type:\n%s", out)
 	}
-	out, err = runIn(t, repo, "tickets", "show", "mine:epic/08", "--json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if m := cmdtest.DecodeJSON(t, []byte(out)); m["expected_context_window"] != float64(40000) {
+	if m := cmdtest.DecodeJSON(t, []byte(mustShow(t, repo, "mine:epic/08", "--json"))); m["expected_context_window"] != float64(40000) {
 		t.Errorf("json expected_context_window = %v, want 40000", m["expected_context_window"])
 	}
-
-	out, err = runIn(t, repo, "tickets", "show", "mine:epic/06")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(out, "expected_context_window") {
+	if out := mustShow(t, repo, "mine:epic/06"); strings.Contains(out, "expected_context_window") {
 		t.Errorf("ticket without budget printed a budget line:\n%s", out)
 	}
-	out, err = runIn(t, repo, "tickets", "show", "mine:epic/06", "--json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if m := cmdtest.DecodeJSON(t, []byte(out)); m["expected_context_window"] != nil {
+	if m := cmdtest.DecodeJSON(t, []byte(mustShow(t, repo, "mine:epic/06", "--json"))); m["expected_context_window"] != nil {
 		t.Errorf("ticket without budget has json key: %v", m["expected_context_window"])
 	}
 }
@@ -320,10 +291,7 @@ func TestExecute_TicketsShow_FullAndShortAddressesPrintCanonical(t *testing.T) {
 		}
 	}
 
-	out, err := runIn(t, repo, "tickets", "show", "epic/06", "--json")
-	if err != nil {
-		t.Fatalf("show --json: %v", err)
-	}
+	out := mustShow(t, repo, "epic/06", "--json")
 	var got ticketShowJSON
 	if err := json.Unmarshal([]byte(out), &got); err != nil {
 		t.Fatalf("bad json %q: %v", out, err)
@@ -341,10 +309,7 @@ func TestExecute_TicketsShow_UnpaddedSubIDResolvesPaddedTicket(t *testing.T) {
 	testutil.WriteFile(t, filepath.Join(project, "epic", "issues"), "06a-sub.md",
 		strings.Replace(showTicketFixture, `id: "06"`, `id: "06a"`, 1))
 
-	out, err := runIn(t, repo, "tickets", "show", "epic/6a")
-	if err != nil {
-		t.Fatalf("show epic/6a: %v", err)
-	}
+	out := mustShow(t, repo, "epic/6a")
 	if !strings.HasPrefix(out, "mine:epic/06a  ") {
 		t.Errorf("show epic/6a printed %q", out)
 	}
@@ -802,18 +767,12 @@ func TestExecute_TicketsShow_CrossProject(t *testing.T) {
 	testutil.WriteFile(t, filepath.Join(theirs, "epic", "issues"), "03-remote.md",
 		"---\nid: \"03\"\nstatus: open\ntype: implement\n---\n\n# 03 — Remote\n\nremote body\n")
 
-	out, err := runIn(t, repo, "tickets", "show", "theirs:epic/03")
-	if err != nil {
-		t.Fatalf("show: %v", err)
-	}
+	out := mustShow(t, repo, "theirs:epic/03")
 	if !strings.HasPrefix(out, "theirs:epic/03  Remote\n") || !strings.Contains(out, "remote body") {
 		t.Errorf("show printed %q", out)
 	}
 
-	out, err = runIn(t, repo, "tickets", "show", "theirs:epic")
-	if err != nil {
-		t.Fatalf("show theirs:epic: %v", err)
-	}
+	out = mustShow(t, repo, "theirs:epic")
 	if !strings.HasPrefix(out, "theirs:epic\npath: "+filepath.Join(theirs, "epic", "ticket.md")) ||
 		!strings.HasSuffix(out, "\ntickets:\n03  open  Remote\n") {
 		t.Errorf("show theirs:epic printed %q", out)
@@ -824,7 +783,7 @@ func TestExecute_TicketsShow_CrossProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, addr := range []string{"nope:epic/03", "plain:epic/03"} {
-		_, err = runIn(t, repo, "tickets", "show", addr)
+		_, err := runIn(t, repo, "tickets", "show", addr)
 		var ae *tickets.AddressError
 		if !errors.As(err, &ae) || ae.Code != tickets.CodeUnknownProject {
 			t.Errorf("show %s err = %v, want %s", addr, err, tickets.CodeUnknownProject)

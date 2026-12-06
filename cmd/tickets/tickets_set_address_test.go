@@ -150,27 +150,17 @@ func TestExecute_TicketsSet_CrossProject(t *testing.T) {
 	}
 }
 
-func TestExecute_TicketsSection_CrossProject(t *testing.T) {
-	repo, project := cmdtest.SetupShowProject(t)
-	path := setupOtherProject(t, project)
+func TestExecute_TicketsSection_CrossProjectAndDashContent(t *testing.T) {
+	for _, content := range []string{"seen again", "- first\n- second"} {
+		repo, project := cmdtest.SetupShowProject(t)
+		path := setupOtherProject(t, project)
 
-	if _, err := runIn(t, repo, "tickets", "section", "theirs:epic/03", "Notes", "seen again"); err != nil {
-		t.Fatalf("section: %v", err)
-	}
-	if got, _ := os.ReadFile(path); !strings.Contains(string(got), "## Notes\n\nseen again") {
-		t.Errorf("remote ticket has no section:\n%s", got)
-	}
-}
-
-func TestExecute_TicketsSection_ContentStartingWithDash(t *testing.T) {
-	repo, project := cmdtest.SetupShowProject(t)
-	path := setupOtherProject(t, project)
-
-	if _, err := runIn(t, repo, "tickets", "section", "theirs:epic/03", "Notes", "- first\n- second"); err != nil {
-		t.Fatalf("section: %v", err)
-	}
-	if got, _ := os.ReadFile(path); !strings.Contains(string(got), "## Notes\n\n- first\n- second") {
-		t.Errorf("list content not written:\n%s", got)
+		if _, err := runIn(t, repo, "tickets", "section", "theirs:epic/03", "Notes", content); err != nil {
+			t.Fatalf("section: %v", err)
+		}
+		if got, _ := os.ReadFile(path); !strings.Contains(string(got), "## Notes\n\n"+content) {
+			t.Errorf("remote ticket has no section %q:\n%s", content, got)
+		}
 	}
 }
 

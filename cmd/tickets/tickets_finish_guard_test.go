@@ -648,3 +648,28 @@ func (f *finishFixture) writeBudgetTicket(t *testing.T, session string, budget i
 		`{"type":"assistant","timestamp":"2026-01-02T03:04:05Z","message":{"usage":{"input_tokens":10000}}}`+"\n"+
 			`{"type":"assistant","timestamp":"2026-01-02T03:04:06Z","message":{"usage":{"input_tokens":60000}}}`+"\n")
 }
+
+func TestFinishGuard_RedFirstNoNeedsAllowedCase(t *testing.T) {
+	entry := func(id, redFirst string) string {
+		return "\n### " + id + " — 2026-01-02T03:04:05Z — agent\n\n- Did: x\n- Went wrong: Nothing\n- Decisions: y\n- Left: none\n- Red-first: " + redFirst + "\n"
+	}
+	body := func(summaries ...string) string {
+		return "---\nid: \"01\"\nstatus: claimed\ntype: implement\n---\nBody.\n\n## Test seams\n\n- `runX` in x_test.go\n\n## Iteration summaries\n" + strings.Join(summaries, "")
+	}
+	for _, c := range []struct {
+		name    string
+		entries []string
+		refused bool
+	}{
+		{"bad newest", []string{entry("s1", "no: ordering")}, true},
+		{"allowed newest", []string{entry("s1", "no: interrupted, not run")}, false},
+		{"older bad", []string{entry("s1", "no: ordering"), entry("s2", "no: test-only change")}, false},
+	} {
+		f := newFinishFixture(t)
+		cmdtest.WriteTicketFile(t, f.ticket, body(c.entries...))
+		err := f.finish(t)
+		if c.refused != (err != nil && strings.Contains(err.Error(), "premise rejected")) || !c.refused && err != nil {
+			t.Errorf("%s: err = %v, refused = %v", c.name, err, c.refused)
+		}
+	}
+}
