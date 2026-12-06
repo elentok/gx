@@ -30,7 +30,7 @@ The `spend-limit` scenario is a gateway machine: a scripted `claude` answers `/u
 usage report, acts as the normal fake claude otherwise, and no `codex` is on PATH (do not pass `--hide-codex`).
 `--shape` takes `low` (default, $215.13 of $250.00, monthly, resets in 12 days), `hold` (100%),
 `past-reset`, `no-period` (no period, no reset), `no-limit` (the `Spend (UTC):` text, no stored limit) or
-`history`: as `low` plus a daily sample from D-15 to D-1 at 12:00 and today's (today $12.67, yesterday $21.00,
+`history`: as `low` plus a daily sample from D-15 to D-1 at 12:00 and today's (today $8.33, yesterday $21.00,
 so the chip reads "▼ $8.33 vs $21.00"; 7-day average $10.09; the forecast runs out before the reset; `no-period`
 has the same samples with no reset; it can stop and start the server through `migrate_dir/server`) or
 `refused`: the limit at 100% and `demo:limited-epic/01` refused and held as rate-limited, with
@@ -677,6 +677,14 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     it with no reload; it shows at 390 px;
   - hold (`hold`): the red strip with no Dismiss; queue `ready-epic`, its ticket 01 shows the spend verdict with
     "Override"; Override clears it and the strip says the hold is overridden.
+- **250. Spend history** (`spend-history.e2e.ts`)
+  - `history`: the popup row "Spend limit" shows "▼ $8.33 vs $21.00", "today so far" and the forecast;
+  - Stats "Claude spend" shows total, per day, "7-day average: $10.09 a day" and the forecast; "Claude spend limit"
+    shows $215.13 of $250.00 this month, the forecast, the limit line and the dashed forecast line;
+  - 30d gives 30 days; a project pick marks both cards "All projects" and keeps the numbers; no sideways scroll
+    at 390 px;
+  - `no-period`: popup row and card say "of $250.00" with no period words, no forecast, no "resets", no dashed line;
+  - `no-limit`: neither spend card shows; the weekly and 5-hour burn cards still do.
 
 ### `design.e2e.ts`
 

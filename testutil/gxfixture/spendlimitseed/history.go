@@ -15,7 +15,7 @@ const (
 )
 
 // historyUsed is the amount used at noon on D-15 to D-1; today's is the text's.
-var historyUsed = []float64{61.83, 71.83, 81.83, 91.83, 101.83, 111.83, 121.83, 131.83, 139.83, 146.33, 155.58, 163.46, 173.46, 181.46, 202.46}
+var historyUsed = []float64{66.17, 76.17, 86.17, 96.17, 106.17, 116.17, 126.17, 136.17, 144.17, 150.67, 159.92, 167.80, 177.80, 185.80, 206.80}
 
 // HistoryResetDays is how far ahead the history shape's reset is.
 const HistoryResetDays = 12

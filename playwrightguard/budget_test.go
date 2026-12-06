@@ -232,7 +232,10 @@ import (
 // Spend limit tray, strips and hold (+3): the flow needs a real server round trip, a reload and a 390px layout,
 // which the Vitest and Go tests of the tray, strips and hold cannot see together. Three tests keep each under
 // the slow limit.
-const maxFlows = 216
+//
+// Spend history (+1): the popup chip and the two Stats cards need the real stats and summary round trip and a
+// 390px layout, which the Vitest tests of the chip and cards cannot see.
+const maxFlows = 217
 
 var flowStart = regexp.MustCompile(`(?m)^\s*test\(`)
 

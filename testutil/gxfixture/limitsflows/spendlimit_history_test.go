@@ -27,8 +27,8 @@ func TestSpendLimitHistory_SummaryHasChipAndForecast(t *testing.T) {
 	if s == nil || s.Chip == nil || s.Forecast == nil {
 		t.Fatalf("spend limit %+v, want a chip and a forecast", s)
 	}
-	if !near(s.Chip.Today, 12.67) || !near(s.Chip.Yesterday, 21) || s.Chip.Direction != spendlimit.ChipDirectionDown {
-		t.Errorf("chip %+v, want 12.67 vs 21.00, down", s.Chip)
+	if !near(s.Chip.Today, 8.33) || !near(s.Chip.Yesterday, 21) || s.Chip.Direction != spendlimit.ChipDirectionDown {
+		t.Errorf("chip %+v, want 8.33 vs 21.00, down", s.Chip)
 	}
 	f := s.Forecast
 	if f.Status != spendlimit.ForecastStatusProjected || f.RunsOutAt == 0 || f.RunsOutAt >= s.ResetsAt {
