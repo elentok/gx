@@ -502,8 +502,11 @@ test("sending the answers returns to Status, also once the round is gone", async
 
 test("Escape from Questions returns to Status", async () => {
   await renderAsking()
-  fireEvent.keyDown(window, { key: "Escape" })
-  expect(screen.getByRole("region", { name: "writer 1" })).toBeTruthy()
+  // The chat adds its Escape listener in an effect that may not have run yet, so press again until it answers.
+  await waitFor(() => {
+    fireEvent.keyDown(window, { key: "Escape" })
+    expect(screen.getByRole("region", { name: "writer 1" })).toBeTruthy()
+  })
   expect(writingView().getByRole("button", { name: "Status" }).getAttribute("aria-pressed")).toBe(
     "true",
   )
