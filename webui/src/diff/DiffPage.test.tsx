@@ -749,7 +749,7 @@ test("worktree mode: the chip and the empty state show the target label, not the
     },
   )
   const chip = await screen.findByTestId("range-chip")
-  expect(chip.textContent).toBe("Worktree · my chat since main@base1")
+  await waitFor(() => expect(chip.textContent).toBe("Worktree · my chat since main@base1"))
   cleanup()
   render(
     chat,
