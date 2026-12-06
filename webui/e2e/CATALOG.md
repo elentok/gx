@@ -584,8 +584,10 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
 
 - **236. Ready epic: batching and waiting**
   - scenario `judge`, shape `batch`, agents held, no reload; ready follow-ups sharing `src/a.go` (`estimate=2000`):
-    four join `demo:ready-follow-ups/02` ("Fix the follow-up and 3 more", four `From` sections, `original_address`,
-    plain estimate 8000, window 16000, harness), the fifth is ticket 03 with `blocked_by: 02` and an "Older fix";
+    four join `demo:ready-follow-ups/02`
+    ("Alpha export misbehaves judge ready files src a go and 3 more", four `From` sections,
+    `original_address`, plain estimate 8000, window 16000, harness),
+    the fifth is ticket 03 with `blocked_by: 02` and an "Older fix";
   - `fix-batch.max-follow-ups` 1 gives a ticket of its own: a folder-only follow-up has no blocker, a shared file
     is blocked by 02 and 03; `fix-batch.max-work-tokens` of one window does the same; both settings are removed;
   - `gx server queue add demo:ready-follow-ups/04` makes the next ready follow-up open `ready-follow-ups-2`

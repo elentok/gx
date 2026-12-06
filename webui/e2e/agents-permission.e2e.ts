@@ -125,16 +125,38 @@ const plainBlocked = (s: SessionInfo) => !s.design && !s.queue && s.failure?.kin
 
 /** The seeded Blocked session whose permission prompt ends in `text`; "" is a prompt gx cannot read. */
 async function blockedAt(fixture: Fixture, harness: string, text: string) {
-  for (const s of (await sessions(fixture)).filter(
-    (x) =>
-      plainBlocked(x) && x.failure?.why === "permission" && (x.harness || "claude") === harness,
-  )) {
-    const perm = JSON.parse(await fixture.cli("agents", "permission", s.id, "--json")) as {
-      text: string
-    }
-    if (perm.text.split("\n").at(-1) === text) return s
-  }
-  throw new Error(`no ${harness} session blocked at ${JSON.stringify(text)}`)
+  let found: SessionInfo | undefined
+  await expect
+    .poll(
+      async () => {
+        found = undefined
+        for (const s of (await sessions(fixture)).filter(
+          (x) =>
+            plainBlocked(x) &&
+            x.status.state === "blocked" &&
+            x.failure?.why === "permission" &&
+            (x.harness || "claude") === harness,
+        )) {
+          let out: string
+          try {
+            out = await fixture.cli("agents", "permission", s.id, "--json")
+          } catch (e) {
+            // A candidate may leave Blocked between the list and the read; try the next list.
+            const err = e as { message?: string; stderr?: string }
+            if (`${err.stderr ?? ""}${err.message ?? ""}`.includes("not-blocked")) continue
+            throw e
+          }
+          if ((JSON.parse(out) as { text: string }).text.split("\n").at(-1) === text) {
+            found = s
+            return true
+          }
+        }
+        return false
+      },
+      { ...SLOW, message: `no ${harness} session blocked at ${JSON.stringify(text)}` },
+    )
+    .toBe(true)
+  return found!
 }
 
 /** Blocks the first idle Claude session at a dialog. */
@@ -393,6 +415,8 @@ test("158. Allow once and Deny, readable Claude prompt; refused; Ignored Allow k
     await expect(sheet).toHaveCount(0)
     await closeScreen(page)
     await fixture.controlClaude(termConv, { action: "finish" })
+    // Without this wait the finish can repaint the screen over the next dialog.
+    await expect.poll(() => stateOf(fixture, termSession.id), SLOW).not.toBe("blocked")
     await leavesBlocked(fixture, termSession.id)
   }
 

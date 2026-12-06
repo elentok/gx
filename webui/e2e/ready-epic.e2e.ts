@@ -83,7 +83,7 @@ test("236. Ready epic: batching and waiting", async ({ start }) => {
   const listed = await brief(fixture, "ready-follow-ups")
   expect(listed).toContain("Code review: ready-follow-ups")
   expect(listed.match(/ implement /g)).toHaveLength(2)
-  expect(listed).toContain("Fix the follow-up and 3 more")
+  expect(listed).toContain("Alpha export misbehaves judge ready files src a go and 3 more")
   const batch = await fixture.cli("tickets", "show", "demo:ready-follow-ups/02")
   for (const f of filed.slice(0, 4)) expect(batch).toContain(`### From ${f}`)
   expect(batch).not.toContain(filed[4])
