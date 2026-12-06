@@ -1,18 +1,16 @@
 import { Box, chakra } from "@chakra-ui/react"
-import { useCallback, useEffect, useState, type ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { currentConfirm, useConfirmRequest } from "../actions/confirmRequest"
 import { useConnectionContext, useConnectionState } from "../connection"
 import { DesignChat } from "../design/ChatLog"
-import { hasChat, roundKeyOf, roundOf, useSessionChat, type FetchChat } from "../design/chat"
+import { hasChat, roundKeyOf, useSessionChat, type FetchChat } from "../design/chat"
 import { type RoundDraft, useRoundDraft } from "../design/roundDraft"
-import { tailCard } from "../design/DeliveryCard"
-import { visibleFailure } from "../design/FailureBanner"
 import { useFocusReport, type PostFocus } from "../design/focus"
 import type { OpenFlow, ResumeSession, StopSession } from "../design/open"
 import type { PostAnswer, PostPrompt } from "../design/prompt"
 import type { FetchScreen } from "../design/screen"
 import { Failure, StartDesignButton } from "../design/SessionControls"
-import { FailureKindRateLimit, type SessionInfo } from "../generated/server"
+import type { SessionInfo } from "../generated/server"
 import type { CodexRefusal } from "../shell/modelPickerOpen"
 import { SubagentOriginContext } from "../subagentOrigin"
 import { PageHeader } from "../page/PageHeader"
@@ -21,7 +19,8 @@ import { isAnswered } from "../ui/question-sheet/round"
 import { useDevice } from "../useWide"
 import type { SteppedModel } from "./model"
 import { Progress, StepLine, StepsSheet, summaryLine, type ExtraStep } from "./Progress"
-import { ViewSwitch, type ChatView } from "./ViewSwitch"
+import { useChatView } from "./useChatView"
+import { ViewSwitch } from "./ViewSwitch"
 
 /** The injected actions the frame talks to the server through. */
 export interface SteppedActions {
@@ -83,12 +82,6 @@ export interface SteppedPageProps {
   /** A step after the flow's own (Retro). */
   extraStep?: ExtraStep
   designMenu: DesignMenu
-}
-
-// A rate limit leaves the person nothing to press.
-function needsPerson(session: SessionInfo, done?: boolean) {
-  const failure = visibleFailure(session.failure, done)
-  return (!!failure && failure.kind !== FailureKindRateLimit) || tailCard(session) !== null
 }
 
 // The right of the title row, left of the menu: the failed-start message and the Start or Continue button.
@@ -166,7 +159,6 @@ export function SteppedPage({
   const conn = useConnectionContext()
   const connState = useConnectionState(conn)
   const [selected, setSelected] = useState<string>()
-  const [pick, setPick] = useState<{ key: string; view: ChatView; overNeed: boolean }>()
   const [stepsOpen, setStepsOpen] = useState(false)
   // Below desktop the chat takes the full width: the footer's Add, Note, Auto, countdown and Send need it on one line.
   // The steps then open from the header like on a phone.
@@ -206,32 +198,15 @@ export function SteppedPage({
     conn,
     actions.fetchChat,
   )
-  // Derived, not stored, so it cannot go stale: a round opens in Questions, and the reader's pick holds for
-  // that session and round only. The message list and the impl link both read it.
-  const viewKey = `${session?.id}|${roundKeyOf(chat)}`
-  const round = chatty ? roundOf(chat) : []
-  const hasRound = round.length > 0
   const hasStatus = !!status
-  // Status hides the chat's notices and cards, so a session that needs the person is not shown there
-  // unless the reader picks it during that need. The pick loses that right when the need ends.
-  const need = !!session && chatty && needsPerson(session, model?.done)
-  if (!need && pick?.overNeed && pick.key.startsWith(`${session?.id}|`)) {
-    setPick({ ...pick, overNeed: false })
-  }
-  const stored = pick?.key === viewKey ? pick : undefined
-  const picked = need && stored?.view === "status" && !stored.overNeed ? undefined : stored?.view
-  const gone = (picked === "status" && !hasStatus) || (picked === "questions" && !hasRound)
-  const view: ChatView =
-    picked && !gone ? picked : hasRound ? "questions" : hasStatus && !need ? "status" : "chat"
-  const onView = useCallback(
-    (next: ChatView) => setPick({ key: viewKey, view: next, overNeed: need }),
-    [viewKey, need],
+  const { viewKey, round, view, onView, onQuestions } = useChatView(
+    session,
+    chatty,
+    chat,
+    model?.done,
+    hasStatus,
   )
-  // Leaving the questions (a send, Escape) goes to Status where the page has one.
-  const onQuestions = useCallback(
-    (on: boolean) => onView(on ? "questions" : hasStatus ? "status" : "chat"),
-    [onView, hasStatus],
-  )
+  const hasRound = round.length > 0
   // Above the keyed draft owner: a round landing remounts the chat and must not close the Auto popover.
   const [autoMenuSession, setAutoMenuSession] = useState<string>()
   // The Status view counts too: its writer cards update from the same subagent watch as the chat.
