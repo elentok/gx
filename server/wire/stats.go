@@ -1,6 +1,9 @@
 package wire
 
-import "github.com/elentok/gx/server/wire/statsdesigns"
+import (
+	"github.com/elentok/gx/server/wire/spendlimit"
+	"github.com/elentok/gx/server/wire/statsdesigns"
+)
 
 // The ranges the stats page offers, in days. The web UI reads them from the
 // generated types. They stay separate declarations: tygo turns a const block
@@ -93,14 +96,16 @@ type Stats struct {
 	Days    []string `json:"days"`
 	// ComingDays are the days of this week after today, in the format of Days.
 	// Only the two-week range has them, and no series covers them.
-	ComingDays []string                  `json:"coming_days,omitempty"`
-	Throughput StatsThroughput           `json:"throughput"`
-	Cost       StatsCost                 `json:"cost"`
-	Friction   StatsFriction             `json:"friction"`
-	Launch     StatsLaunch               `json:"launch"`
-	Grilling   StatsGrilling             `json:"grilling"`
-	LimitBurn  StatsLimitBurns           `json:"limit_burn"`
-	Designs    statsdesigns.StatsDesigns `json:"designs"`
+	ComingDays []string        `json:"coming_days,omitempty"`
+	Throughput StatsThroughput `json:"throughput"`
+	Cost       StatsCost       `json:"cost"`
+	Friction   StatsFriction   `json:"friction"`
+	Launch     StatsLaunch     `json:"launch"`
+	Grilling   StatsGrilling   `json:"grilling"`
+	LimitBurn  StatsLimitBurns `json:"limit_burn"`
+	// ClaudeSpend is account-wide: the project filter does not change it.
+	ClaudeSpend spendlimit.StatsSpend     `json:"claude_spend"`
+	Designs     statsdesigns.StatsDesigns `json:"designs"`
 
 	WebPerformance StatsWebPerformance `json:"web_performance"`
 	MentalHealth   StatsMentalHealth   `json:"mental_health"`

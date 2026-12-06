@@ -9,6 +9,7 @@ import (
 	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/server/limits"
 	"github.com/elentok/gx/server/wire"
+	spendwire "github.com/elentok/gx/server/wire/spendlimit"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketlog"
@@ -63,6 +64,7 @@ type statsInput struct {
 	Records  []conversations.Record
 	IsDesign func(ticket string) bool
 	Burn     wire.StatsLimitBurns
+	Spend    spendwire.StatsSpend
 }
 
 func buildStats(in statsInput) wire.Stats {
@@ -98,7 +100,10 @@ func buildStats(in statsInput) wire.Stats {
 		Design: b.design, Impl: b.impl, Project: project,
 	}))
 	out.Grilling = buildGrilling(in.Records, in.IsDesign, win, project)
-	out.LimitBurn = in.Burn
+	out.LimitBurn, out.ClaudeSpend = in.Burn, in.Spend
+	if out.ClaudeSpend.Days == nil {
+		out.ClaudeSpend.Days = []spendwire.StatsSpendDay{}
+	}
 	out.Designs = buildDesigns(in.Epics, win, project)
 	return out
 }

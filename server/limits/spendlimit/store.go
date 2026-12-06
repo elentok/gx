@@ -74,7 +74,7 @@ func (s *Store) Apply(l *Limit, receivedAt int64) (changed bool, err error) {
 		switch {
 		case next.Key == 0:
 			next.Key = 1
-		case reset != 0 && next.Reset != 0 && reset != next.Reset, l.Used < next.Used:
+		case newPeriod(next.Reset, next.Used, reset, l.Used):
 			next.Key++
 		}
 		if reset != 0 {
@@ -100,6 +100,12 @@ func (s *Store) Apply(l *Limit, receivedAt int64) (changed bool, err error) {
 	}
 	s.state = next
 	return changed, nil
+}
+
+// newPeriod is the new-period rule: a readable reset time that differs from the
+// last readable one, or a lower used amount than the last reading.
+func newPeriod(lastReset int64, lastUsed float64, reset int64, used float64) bool {
+	return reset != 0 && lastReset != 0 && reset != lastReset || used < lastUsed
 }
 
 func withoutReceived(l wire.SpendLimit) wire.SpendLimit {

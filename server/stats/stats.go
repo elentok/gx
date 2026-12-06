@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/conversations"
 	"github.com/elentok/gx/server/limits"
 	"github.com/elentok/gx/server/wire"
+	spendwire "github.com/elentok/gx/server/wire/spendlimit"
 	"github.com/elentok/gx/tickets/ticketmigrate"
 	"github.com/elentok/gx/tokenledger"
 )
@@ -21,9 +22,10 @@ type Ledger interface {
 	Range(from, to string) (rows []tokenledger.Row, firstRebuilt, firstLive string, err error)
 }
 
-// Burns gives the limit-burn series.
+// Burns gives the limit-burn series and the Claude spend block.
 type Burns interface {
 	BurnStats(win limits.StatsWindow, now time.Time) wire.StatsLimitBurns
+	SpendStats(win limits.StatsWindow, now time.Time) spendwire.StatsSpend
 }
 
 // MapEpics tells whether a ticket address is on a map epic. The root
@@ -95,6 +97,7 @@ func (s *Stats) read(w http.ResponseWriter, r *http.Request) {
 	out := buildStats(statsInput{
 		Epics: all, Window: win, Project: project, Ledger: led,
 		Records: recs, IsDesign: s.MapEpics.OnMapEpic, Burn: s.Burns.BurnStats(win, now),
+		Spend: s.Burns.SpendStats(win, now),
 	})
 	if out.WebPerformance, err = buildWebPerformance(s.WebPerf, win, includeDev); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)

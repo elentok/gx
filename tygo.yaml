@@ -18,7 +18,7 @@ packages:
       import type { SessionSubagent } from './subagent';
       import type { TicketWriting } from './ticketwriting';
       import type { StatsDesigns } from './statsdesigns';
-      import type { SpendLimit } from './spendlimit';
+      import type { SpendLimit, StatsSpend } from './spendlimit';
       import type { ClaudeLogin, LoginHold } from './claudelogin';
       import type { UnfinishedPromote } from './initiative';
     include_files:
@@ -53,6 +53,7 @@ packages:
       ticketwriting.TicketWriting: "TicketWriting"
       statsdesigns.StatsDesigns: "StatsDesigns"
       spendlimit.SpendLimit: "SpendLimit"
+      spendlimit.StatsSpend: "StatsSpend"
       migrationstate.MigrationFailure: "MigrationFailure"
       migrationstate.MigrationProgress: "MigrationProgress"
       claudelogin.ClaudeLogin: "ClaudeLogin"
@@ -82,6 +83,7 @@ packages:
     output_path: "webui/src/generated/spendlimit.ts"
     include_files:
       - spendlimit.go
+      - stats.go
     enum_style: "union"
   - path: "github.com/elentok/gx/server/wire/migrationstate"
     output_path: "webui/src/generated/migrationstate.ts"

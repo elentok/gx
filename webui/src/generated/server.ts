@@ -14,7 +14,7 @@ import type { MigrationFailure, MigrationProgress } from './migrationstate';
 import type { SessionSubagent } from './subagent';
 import type { TicketWriting } from './ticketwriting';
 import type { StatsDesigns } from './statsdesigns';
-import type { SpendLimit } from './spendlimit';
+import type { SpendLimit, StatsSpend } from './spendlimit';
 import type { ClaudeLogin, LoginHold } from './claudelogin';
 import type { UnfinishedPromote } from './initiative';
 
@@ -3930,6 +3930,10 @@ export interface Stats {
   launch: StatsLaunch;
   grilling: StatsGrilling;
   limit_burn: StatsLimitBurns;
+  /**
+   * ClaudeSpend is account-wide: the project filter does not change it.
+   */
+  claude_spend: StatsSpend;
   designs: StatsDesigns;
   web_performance: StatsWebPerformance;
   mental_health: StatsMentalHealth;

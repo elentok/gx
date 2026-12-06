@@ -1,0 +1,92 @@
+package spendlimit
+
+import (
+	"time"
+
+	wire "github.com/elentok/gx/server/wire/spendlimit"
+)
+
+// BuildStats is the claude_spend block: samples oldest first, block the stored
+// limit as Store.Block gives it (nil when none), days the range's local days
+// and now the read time.
+func BuildStats(samples []Sample, block *wire.SpendLimit, days []time.Time, now time.Time) wire.StatsSpend {
+	out := wire.StatsSpend{Days: []wire.StatsSpendDay{}}
+	if len(samples) == 0 {
+		return out
+	}
+	amounts, firstAt := DailyAmounts(samples)
+	out.HasSamples = true
+	out.Currency = samples[len(samples)-1].Symbol
+	firstDay := time.Unix(firstAt, 0).In(time.Local).Format(dayLayout)
+	withData := 0
+	for _, d := range days {
+		key := d.Format(dayLayout)
+		day := wire.StatsSpendDay{Date: key, Amount: amounts[key], NoData: key < firstDay}
+		out.Days = append(out.Days, day)
+		if !day.NoData {
+			withData++
+			out.Sum += day.Amount
+		}
+	}
+	if withData > 0 {
+		out.Average = out.Sum / float64(withData)
+		if withData < len(days) {
+			out.StartDay = firstDay
+		}
+	}
+	if pace, ok := Pace(amounts, firstAt, now); ok {
+		out.WeekAverage = &pace
+	}
+	if block == nil {
+		return out
+	}
+	limit := *block
+	limit.Chip = Chip(amounts, firstAt, now)
+	f := Forecast(amounts, firstAt, limit, now)
+	limit.Forecast = &f
+	out.Limit, out.Forecast = &limit, &f
+	for _, s := range currentPeriod(samples) {
+		out.Samples = append(out.Samples, wire.StatsSpendSample{ReceivedAt: s.ReceivedAt, Used: s.Used})
+	}
+	if limit.Period != "" && limit.ResetsAt != 0 {
+		out.AxisEnd = limit.ResetsAt
+		out.AxisStart = periodStart(limit.Period, time.Unix(limit.ResetsAt, 0).In(time.Local)).Unix()
+	} else if len(out.Samples) > 0 {
+		out.AxisStart = out.Samples[0].ReceivedAt
+	}
+	return out
+}
+
+// currentPeriod is the samples in the newest sample's currency from the last
+// one where the new-period rule says a period began.
+func currentPeriod(samples []Sample) []Sample {
+	symbol := samples[len(samples)-1].Symbol
+	var cur []Sample
+	var lastReset int64
+	var lastUsed float64
+	for _, s := range samples {
+		if s.Symbol != symbol {
+			continue
+		}
+		if len(cur) > 0 && newPeriod(lastReset, lastUsed, s.ResetsAt, s.Used) {
+			cur = nil
+		}
+		cur = append(cur, s)
+		if s.ResetsAt != 0 {
+			lastReset = s.ResetsAt
+		}
+		lastUsed = s.Used
+	}
+	return cur
+}
+
+// periodStart is one period before the reset time.
+func periodStart(p wire.SpendPeriod, reset time.Time) time.Time {
+	switch p {
+	case wire.SpendPeriodWeekly:
+		return reset.AddDate(0, 0, -7)
+	case wire.SpendPeriodMonthly:
+		return reset.AddDate(0, -1, 0)
+	}
+	return reset.AddDate(0, 0, -1)
+}

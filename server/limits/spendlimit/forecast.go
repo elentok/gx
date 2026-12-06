@@ -47,6 +47,23 @@ func Chip(days map[string]float64, firstAt int64, now time.Time) *wire.SpendChip
 	return &wire.SpendChip{Today: today, Yesterday: yesterday, Direction: dir}
 }
 
+// Pace is the average daily amount over the last full local days, up to
+// paceDays, today left out. ok is false below forecastMinDays full days.
+func Pace(days map[string]float64, firstAt int64, now time.Time) (pace float64, ok bool) {
+	n := 0
+	for n < paceDays && fullDay(firstAt, now, n+1) {
+		n++
+	}
+	if n < forecastMinDays {
+		return 0, false
+	}
+	total := 0.0
+	for i := 1; i <= n; i++ {
+		total += dayAmount(days, now, i)
+	}
+	return total / float64(n), true
+}
+
 // Forecast projects the amount at reset for the limit l as of now. The none
 // cases come first, so a reached limit with little data shows nothing.
 func Forecast(days map[string]float64, firstAt int64, l wire.SpendLimit, now time.Time) wire.SpendForecast {
@@ -54,18 +71,10 @@ func Forecast(days map[string]float64, firstAt int64, l wire.SpendLimit, now tim
 		now.Unix() >= l.ResetsAt || l.Used >= l.Limit {
 		return wire.SpendForecast{Status: wire.ForecastStatusNone}
 	}
-	n := 0
-	for n < paceDays && fullDay(firstAt, now, n+1) {
-		n++
-	}
-	if n < forecastMinDays {
+	pace, ok := Pace(days, firstAt, now)
+	if !ok {
 		return wire.SpendForecast{Status: wire.ForecastStatusNeedsData}
 	}
-	total := 0.0
-	for i := 1; i <= n; i++ {
-		total += dayAmount(days, now, i)
-	}
-	pace := total / float64(n)
 	out := wire.SpendForecast{Status: wire.ForecastStatusProjected, Pace: pace, AtReset: l.Percent}
 	if pace == 0 {
 		return out

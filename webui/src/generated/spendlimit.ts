@@ -97,3 +97,57 @@ export interface SpendForecast {
   at_reset: number /* int */;
   runs_out_at?: number /* int64 */;
 }
+
+//////////
+// source: stats.go
+
+/**
+ * StatsSpendDay is one local day of spend. NoData marks a day before the first
+ * sample in the current currency.
+ */
+export interface StatsSpendDay {
+  date: string;
+  amount: number /* float64 */;
+  no_data: boolean;
+}
+/**
+ * StatsSpendSample is one reading of the current period, as gx saw it.
+ */
+export interface StatsSpendSample {
+  received_at: number /* int64 */;
+  used: number /* float64 */;
+}
+/**
+ * StatsSpend is the claude_spend block of the stats response. It covers the
+ * whole account. History fields are always set; Limit, Forecast, Samples,
+ * AxisStart and AxisEnd only while a Spend limit is stored.
+ */
+export interface StatsSpend {
+  has_samples: boolean;
+  /**
+   * Currency is the symbol of the newest sample, empty with none.
+   */
+  currency: string;
+  days: StatsSpendDay[];
+  /**
+   * Sum and Average cover the days with data. StartDay is set only when the
+   * range starts before the data.
+   */
+  sum: number /* float64 */;
+  average: number /* float64 */;
+  start_day?: string;
+  /**
+   * WeekAverage is the average daily amount over the last full days, up to 7,
+   * today left out; absent below 3 full days.
+   */
+  week_average?: number /* float64 */;
+  limit?: SpendLimit;
+  forecast?: SpendForecast;
+  samples?: StatsSpendSample[];
+  /**
+   * AxisStart and AxisEnd are epoch seconds. AxisEnd is the reset time, set
+   * only with both a period and a reset time.
+   */
+  axis_start?: number /* int64 */;
+  axis_end?: number /* int64 */;
+}

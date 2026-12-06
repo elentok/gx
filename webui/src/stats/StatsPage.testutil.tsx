@@ -78,6 +78,7 @@ export const statsOf = (
       writer_medians: {},
     },
   },
+  claude_spend: { has_samples: false, currency: "", days: [], sum: 0, average: 0 },
   limit_burn: {
     claude_5h: { days: [], sum: 0, average: 0 },
     claude_weekly: { days: [], sum: 0, average: 0 },

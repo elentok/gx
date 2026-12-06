@@ -3,9 +3,11 @@ package spendlimit_test
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -369,5 +371,78 @@ func TestSummaryCarriesChipAndForecastOnTheSpendLimit(t *testing.T) {
 	}
 	if s.Limits.FiveHour != nil || s.Limits.SevenDay != nil {
 		t.Errorf("5-hour and weekly rows = %+v / %+v, want none", s.Limits.FiveHour, s.Limits.SevenDay)
+	}
+}
+
+// stats reads /v1/stats of g's server.
+func (g *gateway) stats(t *testing.T, query string) wire.Stats {
+	t.Helper()
+	hs, err := g.Client.Handshake(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, body := servertest.WebDo(t, g.Harness, http.MethodGet, hs.WebURL+"/v1/stats"+query)
+	if code != http.StatusOK {
+		t.Fatalf("GET /v1/stats%s = %d: %s", query, code, body)
+	}
+	var s wire.Stats
+	if err := json.Unmarshal([]byte(body), &s); err != nil {
+		t.Fatalf("body %q: %v", body, err)
+	}
+	return s
+}
+
+func TestStatsWithoutSpendSampleHasNoLimit(t *testing.T) {
+	g := startGateway(t, func(c *server.Config) { c.WebAddr = "127.0.0.1:0" })
+	if s := g.stats(t, "").ClaudeSpend; s.HasSamples || s.Limit != nil || s.Days == nil {
+		t.Fatalf("with no sample: %+v, want has_samples false, no limit and a days list", s)
+	}
+}
+
+// The web sign-in does not survive a restart, so the history is seeded and the
+// server restarted before the first read: the days come from the saved file.
+func TestStatsCarriesTheClaudeSpendBlock(t *testing.T) {
+	g := startGateway(t, func(c *server.Config) { c.WebAddr = "127.0.0.1:0" })
+
+	now := time.Now()
+	reset := now.Add(10 * 24 * time.Hour).UTC().Truncate(time.Hour)
+	var samples []sl.Sample
+	for i, used := range []float64{0, 10, 20, 30} {
+		at := time.Date(now.Year(), now.Month(), now.Day()-(4-i), 1, 0, 0, 0, time.Local)
+		samples = append(samples, sl.Sample{Used: used, Limit: 100, Symbol: "$", Period: spendlimit.SpendPeriodMonthly,
+			ResetsAt: reset.Unix(), ReceivedAt: at.Unix()})
+	}
+	if err := sl.SeedHistory(g.StateDir, samples); err != nil {
+		t.Fatal(err)
+	}
+	g.Restart(t)
+	g.say(t, noReport, "Spend limit: $36.00 / $100.00 spent this month (36%) · resets "+reset.Format("Jan 2, 2006 at 3pm")+" (UTC)")
+	g.refresh(t)
+
+	got := g.stats(t, "").ClaudeSpend
+	if !got.HasSamples || got.Currency != "$" || got.Limit == nil || got.Limit.Used != 36 || got.Forecast == nil ||
+		got.WeekAverage == nil || *got.WeekAverage != 10 || got.AxisEnd != reset.Unix() || len(got.Samples) != 5 {
+		t.Fatalf("block = %+v, want the history, the limit, a forecast and 5 samples", got)
+	}
+
+	var amounts []float64
+	for _, d := range got.Days[len(got.Days)-5:] {
+		amounts = append(amounts, d.Amount)
+	}
+	if !reflect.DeepEqual(amounts, []float64{0, 10, 10, 10, 6}) {
+		t.Errorf("last five days = %v, want the seeded history after the restart", amounts)
+	}
+	if filtered := g.stats(t, "?project=nope").ClaudeSpend; !reflect.DeepEqual(filtered, g.stats(t, "").ClaudeSpend) {
+		t.Errorf("block under a project filter = %+v, want the same", filtered)
+	}
+
+	g.say(t, noReport, "Spend (UTC): $1.00 today")
+	g.refresh(t)
+	kept := g.stats(t, "").ClaudeSpend
+	if kept.Limit != nil || kept.Forecast != nil || kept.Samples != nil || kept.AxisStart != 0 || kept.AxisEnd != 0 {
+		t.Errorf("after the limit is removed: %+v, want no limit fields", kept)
+	}
+	if !kept.HasSamples || !reflect.DeepEqual(kept.Days, got.Days) || kept.WeekAverage == nil {
+		t.Errorf("after the limit is removed: %+v, want the history kept", kept)
 	}
 }

@@ -85,10 +85,11 @@ type Limits struct {
 	tokenHost TokenHost
 	tokenPoll tokenPoller
 
-	store      *limitsStore
-	spend      *spendlimit.Store
-	history    *limitHistory
-	spendHist  *spendlimit.History
+	store     *limitsStore
+	spend     *spendlimit.Store
+	history   *limitHistory
+	spendHist *spendlimit.History
+	spendStats
 	usage      *usageSamples // Claude's
 	usageCodex *usageSamples
 	throttle   *broker.Throttle
@@ -123,6 +124,7 @@ func New(d Deps) *Limits {
 		throttle: broker.NewThrottle(broker.LimitsInterval(d.Config.LimitsEventInterval),
 			func() { d.Events.Publish(wire.EventLimitsChanged, "") }),
 	}
+	l.spendStats = spendStats{l.spend, l.spendHist, func() float64 { return l.settings.Load().SpendWarnBelow }}
 	if d.Registry != nil {
 		runs.SetSpendLimitSource(d.Registry, func() *spendwire.SpendLimit { return l.spend.Block(l.cfg.ReadNow(), 0) })
 	}

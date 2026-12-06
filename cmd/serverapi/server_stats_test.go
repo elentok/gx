@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
+	"github.com/elentok/gx/server/wire/spendlimit"
 )
 
 func TestServerTips_HasJSONFlag(t *testing.T) {
@@ -104,6 +105,24 @@ func TestServerStats_JSONHoldsLimitBurnSeries(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{`"limit_burn"`, `"claude_weekly"`, `"codex_5h"`, `"reset_day"`, `"forecast"`} {
+		if !strings.Contains(buf.String(), want) {
+			t.Errorf("--json output lacks %s: %s", want, buf.String())
+		}
+	}
+}
+
+func TestServerStats_JSONHoldsClaudeSpend(t *testing.T) {
+	avg := 4.5
+	s := wire.Stats{ClaudeSpend: spendlimit.StatsSpend{
+		HasSamples: true, Currency: "$", WeekAverage: &avg,
+		Days:  []spendlimit.StatsSpendDay{{Date: "2026-11-01", Amount: 4.5}},
+		Limit: &spendlimit.SpendLimit{Used: 40, Limit: 100},
+	}}
+	var buf bytes.Buffer
+	if err := cmdbase.EncodeProvenance(&buf, s, cmdbase.ViaServer, cmdbase.CallerActor(func() (string, error) { return "", nil })); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"claude_spend"`, `"has_samples"`, `"week_average"`, `"no_data"`, `"limit"`} {
 		if !strings.Contains(buf.String(), want) {
 			t.Errorf("--json output lacks %s: %s", want, buf.String())
 		}
