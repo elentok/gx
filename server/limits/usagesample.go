@@ -252,13 +252,24 @@ func (l *Limits) usageOverride(now time.Time, agentKind agent.AgentKind) (wire.U
 			return wire.UsageOverrideResult{}, err
 		}
 	}
-	if len(names) == 0 {
+	var spendLifted bool
+	var spendUntil time.Time
+	if agentKind == agent.AgentClaude {
+		var err error
+		if spendLifted, spendUntil, err = l.spend.Lift(now); err != nil {
+			return wire.UsageOverrideResult{}, err
+		}
+	}
+	if len(names) == 0 && !spendLifted {
 		return wire.UsageOverrideResult{Refused: true, Reason: wire.ReasonNotGated,
 			Message: fmt.Sprintf("no %s usage window is at its limit", strings.TrimSuffix(prefix, " usage: "))}, nil
 	}
 	l.events.Publish(wire.EventQueueChanged, "")
+	if spendLifted {
+		l.throttle.Trigger()
+	}
 	l.guards.Kick()
-	return wire.UsageOverrideResult{Windows: names, Until: until}, nil
+	return wire.UsageOverrideResult{Windows: names, Until: until, Spend: spendLifted, SpendUntil: spendUntil}, nil
 }
 
 func (l *Limits) overrideWrite(w http.ResponseWriter, r *http.Request) {

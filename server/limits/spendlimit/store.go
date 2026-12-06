@@ -25,6 +25,15 @@ type saved struct {
 	// Reset is the last readable reset time, only for the comparison.
 	Reset int64   `json:"reset,omitempty"`
 	Used  float64 `json:"used"`
+	// Override is the lift of the spend hold. Apply drops it for good once the
+	// limit amount or the period key differs from what it covers.
+	Override *override `json:"override,omitempty"`
+}
+
+// override is the limit amount and period key a lift covers.
+type override struct {
+	Limit float64 `json:"limit"`
+	Key   int     `json:"key"`
 }
 
 // Store holds the last Spend limit and persists it in the state dir.
@@ -73,10 +82,14 @@ func (s *Store) Apply(l *Limit, receivedAt int64) (changed bool, err error) {
 		}
 		next.Used = l.Used
 	}
+	if o := next.Override; o != nil && (l == nil || o.Limit != l.Limit || o.Key != next.Key) {
+		next.Override = nil
+	}
 	if next.Limit == nil && s.state.Limit == nil {
 		return false, nil
 	}
 	changed = next.Limit == nil || s.state.Limit == nil || next.Key != s.state.Key ||
+		(next.Override == nil) != (s.state.Override == nil) ||
 		withoutReceived(*next.Limit) != withoutReceived(*s.state.Limit)
 	data, err := json.Marshal(next)
 	if err == nil {
@@ -107,6 +120,7 @@ func (s *Store) Block(now time.Time, warnBelow float64) *wire.SpendLimit {
 	c.PeriodKey = s.state.Key
 	c.Waiting = c.ResetsAt != 0 && now.Unix() >= c.ResetsAt
 	c.Reached = !c.Waiting && c.Used >= c.Limit
+	c.Overridden = c.Reached && s.state.Override != nil
 	// Whole cents: float amounts like 100.10 - 50.10 land a hair under 50.
 	left := cents(c.Limit) - cents(c.Used)
 	c.Warning = warnBelow > 0 && !c.Waiting && !c.Reached && left < cents(warnBelow)

@@ -11,6 +11,7 @@ import (
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/ralphloop/agent"
+	"github.com/elentok/gx/server"
 	harnesschoice "github.com/elentok/gx/server/harness"
 	"github.com/elentok/gx/server/limits/spendlimit"
 	"github.com/elentok/gx/server/runs"
@@ -77,7 +78,7 @@ type gateRig struct {
 	ctx context.Context
 }
 
-func startGateRig(t *testing.T) *gateRig {
+func startGateRig(t *testing.T, extra ...func(*server.Config)) *gateRig {
 	t.Helper()
 	store := t.TempDir()
 	for _, epic := range []string{"epic-a", "epic-b"} {
@@ -85,7 +86,7 @@ func startGateRig(t *testing.T) *gateRig {
 	}
 	servertest.SetProjectRepo(t, store, "proj", testutil.TempRepo(t))
 	pty := rigs.NewNamedFake(runnerfake.NewRunner(), "pty")
-	g := startGatewayAt(t, store, servertest.WithRunnerFor(pty, func(string, string) agentrunner.Runner { return pty }))
+	g := startGatewayAt(t, store, append([]func(*server.Config){servertest.WithRunnerFor(pty, func(string, string) agentrunner.Runner { return pty })}, extra...)...)
 	t.Cleanup(func() {
 		for _, label := range []string{"epic-a-iter-01", "epic-b-iter-01"} {
 			pty.Finish(label)

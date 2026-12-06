@@ -167,8 +167,23 @@ func runUsageOverride(dial func() (*apiclient.Client, error), c *cobra.Command, 
 		func(ctx context.Context, cl *apiclient.Client) (wire.UsageOverrideResult, error) {
 			return cl.Admin.UsageOverride(ctx, harness)
 		},
-		func(w io.Writer, r wire.UsageOverrideResult) error {
-			_, err := fmt.Fprintf(w, "usage gate lifted for the %s window until %s\n", strings.Join(r.Windows, " and "), r.Until.UTC().Format(time.RFC3339))
+		printUsageOverride)
+}
+
+// printUsageOverride names what the call lifted: the windows, then the spend limit.
+func printUsageOverride(w io.Writer, r wire.UsageOverrideResult) error {
+	if len(r.Windows) > 0 {
+		if _, err := fmt.Fprintf(w, "usage gate lifted for the %s window until %s\n", strings.Join(r.Windows, " and "), r.Until.UTC().Format(time.RFC3339)); err != nil {
 			return err
-		})
+		}
+	}
+	if !r.Spend {
+		return nil
+	}
+	line := "usage gate lifted for the spend limit"
+	if !r.SpendUntil.IsZero() {
+		line += " until " + r.SpendUntil.UTC().Format(time.RFC3339)
+	}
+	_, err := fmt.Fprintln(w, line)
+	return err
 }

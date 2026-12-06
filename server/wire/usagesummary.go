@@ -143,9 +143,13 @@ const ReasonNotAnIncrease = "not-an-increase"
 type UsageOverrideResult struct {
 	Windows []string  `json:"windows,omitempty"`
 	Until   time.Time `json:"until,omitzero"`
-	Refused bool      `json:"refused,omitempty"`
-	Reason  string    `json:"reason,omitempty"`
-	Message string    `json:"message,omitempty"`
+	// Spend is set when the call lifted the spend hold; SpendUntil is its reset
+	// time, unset when the limit has none.
+	Spend      bool      `json:"spend,omitempty"`
+	SpendUntil time.Time `json:"spend_until,omitzero"`
+	Refused    bool      `json:"refused,omitempty"`
+	Reason     string    `json:"reason,omitempty"`
+	Message    string    `json:"message,omitempty"`
 }
 
 // Refusal and WithRefusal let the limits CLI treat the result generically.

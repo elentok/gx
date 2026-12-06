@@ -4334,6 +4334,12 @@ export const ReasonNotAnIncrease = "not-an-increase";
 export interface UsageOverrideResult {
   windows?: string[];
   until?: string;
+  /**
+   * Spend is set when the call lifted the spend hold; SpendUntil is its reset
+   * time, unset when the limit has none.
+   */
+  spend?: boolean;
+  spend_until?: string;
   refused?: boolean;
   reason?: string;
   message?: string;

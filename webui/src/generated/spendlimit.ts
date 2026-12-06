@@ -48,6 +48,10 @@ export interface SpendLimit {
   reached?: boolean;
   waiting?: boolean;
   /**
+   * Overridden is set while an override covers a reached limit.
+   */
+  overridden?: boolean;
+  /**
    * Warning is set when less than the warn-below setting is left.
    */
   warning?: boolean;
