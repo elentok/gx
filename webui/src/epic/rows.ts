@@ -74,7 +74,7 @@ const STATE_TONES: Record<NonNullable<EpicDetail["state"]>, Tone> = {
   "pr-open": "waiting",
 }
 
-// A draft -impl epic is still being published into; a Waiting epic that holds no queue item is not waiting for a slot.
+// A draft Slice epic is still being published into; a Waiting epic that holds no queue item is not waiting for a slot.
 function statePart(d: EpicDetail): StatPart | undefined {
   if (!d.state) return undefined
   return { text: statePartText(d, d.state), tone: STATE_TONES[d.state] }
@@ -87,7 +87,7 @@ function statePartText(d: EpicDetail, state: NonNullable<EpicDetail["state"]>): 
 
 // A running epic's clock counts up, so it reads plain; every other one reads "took".
 export function loopStatParts(d: EpicDetail): StatPart[] {
-  if (d.draft && d.address.endsWith("-impl")) {
+  if (d.draft && d.slice_of) {
     const n = d.rows.filter((r) => !isCancelled(r)).length
     return [
       { text: "Publishing tickets", bright: true },

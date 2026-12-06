@@ -1,4 +1,4 @@
-import { useCallback } from "react"
+import { useCallback, useEffect, useRef } from "react"
 import type { Connection } from "../connection"
 import type { EpicDetail, EpicDetailRow } from "../generated/server"
 import { fetchJson, useDetail, type DetailResult, type DetailState } from "../ticket/detail"
@@ -21,24 +21,39 @@ export function useEpicDetail(
   conn: Connection,
   fetcher?: FetchEpicDetail,
   archived = false,
+  listedSlices?: string[],
 ): DetailState<EpicDetail> {
-  // A Retro is a one-off ticket, and a map's published tickets live in its -impl epic, so both
-  // send events with an address outside this epic. The -impl epic's own record sends its bare
-  // address, matched exactly so that a longer epic name does not match.
+  // A Retro is a one-off ticket, and a Design's published tickets live in its Slice epics, so both
+  // send events with an address outside this epic. A Slice's own record sends its bare address,
+  // matched exactly so that a longer epic name does not match. The Slices come from the joined
+  // list card and from the loaded detail, so an archived page works without a list.
   const oneOffs = `${address.split(":")[0]}:one-offs/`
-  const impl = `${address}-impl`
+  const slices = useRef<string[]>([])
   const accepts = useCallback(
     (a: string | undefined, type: string) =>
       type === "ticket-changed" &&
       !!a &&
-      (a.startsWith(oneOffs) || a === impl || a.startsWith(`${impl}/`)),
-    [oneOffs, impl],
+      (a.startsWith(oneOffs) || slices.current.some((s) => a === s || a.startsWith(`${s}/`))),
+    [oneOffs],
   )
   // The archive address can equal an active one later, so the two pages keep separate caches.
-  return useDetail(
+  const state = useDetail(
     address,
     conn,
     fetcher ?? (archived ? fetchArchivedEpicDetail : fetchEpicDetail),
     { watchPrefix: `${address}/`, cacheKey: archived ? "archived-epic" : "epic", accepts },
   )
+  const detailSlices = (state.detail?.slices ?? []).map((s) => s.address)
+  slices.current = [...new Set([...(listedSlices ?? []), ...detailSlices])]
+  // A Slice that appears in the list after the detail loaded is missing from the detail: refetch once.
+  const missing = (listedSlices ?? []).filter((s) => !detailSlices.includes(s)).join(",")
+  const refetched = useRef("")
+  const loaded = !!state.detail
+  const { refetch } = state
+  useEffect(() => {
+    if (!loaded || !missing || refetched.current === missing) return
+    refetched.current = missing
+    refetch()
+  }, [loaded, missing, refetch])
+  return state
 }

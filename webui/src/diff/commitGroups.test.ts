@@ -43,13 +43,19 @@ test("Design is a trailer-less <map>: subject; the rest is Other commits, after 
       c("3", "Merge branch x", { merge: true }),
       c("4", "t", { ticket: "gx:e-impl/03" }),
     ],
-    "gx:e-impl",
+    "gx:e",
     titles,
   )
   expect(groups.map((g) => g.label)).toEqual(["Add the thing", "Design", "Other commits"])
   expect(shas(groups[1])).toEqual(["1"])
   expect(shas(groups[2])).toEqual(["2", "3"])
   expect(groups[2].commits[1].merge).toBe(true)
+})
+
+test("the Design match takes the name of the Design address, cutting no suffix", () => {
+  const commits = [c("1", "e: plan"), c("2", "e-impl: plan")]
+  expect(shas(groupCommits(commits, "gx:e", titles)[0])).toEqual(["1"])
+  expect(shas(groupCommits(commits, "gx:e-impl", titles)[0])).toEqual(["2"])
 })
 
 test("there is no Design group without an epic", () => {

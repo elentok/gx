@@ -101,7 +101,9 @@ function DesignBody({
   startRefused?: CodexRefusal
 }) {
   const conn = useConnectionContext()
-  const answer = useEpicDetail(address, conn, deps.fetchDetail)
+  // The card speaks for this page only while its active (first) address is this Design.
+  const card = epics.find((e) => e.addresses?.[0] === address)
+  const answer = useEpicDetail(address, conn, deps.fetchDetail, false, card?.slices)
   const { source, refetch } = answer
   usePromoteMove(address, answer)
   // The Initiative at this address answers as a loop epic, which is not the Design's Progress.
@@ -111,8 +113,6 @@ function DesignBody({
   const { snapshot, tick } = useConnectionState(conn)
   const sessions = snapshot?.sessions ?? []
   const name = slugOf(address)
-  // The card speaks for this page only while its active (first) address is this Design.
-  const card = epics.find((e) => e.addresses?.[0] === address)
   const live = liveSessions(address, sessions)
   // The Design is half removed, so a session started on it would only be lost.
   const unfinished = !!snapshot?.unfinished_promotes?.some((p) => p.address === address)

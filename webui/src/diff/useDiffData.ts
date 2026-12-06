@@ -13,21 +13,24 @@ function useTicketTitles(
   fetchArchived: FetchEpicDetail,
 ) {
   const [titles, setTitles] = useState<ReadonlyMap<string, string>>(new Map())
+  const [design, setDesign] = useState<string | undefined>()
   useEffect(() => {
     if (!epic) return
     let current = true
     fetchEpic(epic)
       .then((r) => (r.kind === "ok" ? r : fetchArchived(epic)))
       .then((r) => {
-        if (current && r.kind === "ok")
+        if (current && r.kind === "ok") {
           setTitles(new Map(r.detail.rows.map((x) => [x.address, x.title])))
+          setDesign(r.detail.slice_of || epic)
+        }
       })
       .catch(() => {})
     return () => {
       current = false
     }
   }, [epic, fetchEpic, fetchArchived])
-  return titles
+  return { titles, design }
 }
 
 /**
@@ -76,7 +79,7 @@ export function useDiffData(
 ) {
   const { fetchFiles, fetchCommits, fetchWorktree, fetchEpic, fetchArchivedEpic } = fetchers
   const { project, worktree } = url
-  const titles = useTicketTitles(url.epic, fetchEpic, fetchArchivedEpic)
+  const { titles, design } = useTicketTitles(url.epic, fetchEpic, fetchArchivedEpic)
 
   // Only the focus event and an explicit refetch ask again; the old answer stays on screen meanwhile.
   const [tick, setTick] = useState(0)
@@ -147,8 +150,8 @@ export function useDiffData(
   const uncommittedPicked = !!worktree && narrowing?.length === 1 && narrowing[0] === UNCOMMITTED
   const emptyNarrowing = !!wanted && !commitsPending && narrowing?.length === 0
   const groups = useMemo(
-    () => (returned ? groupCommits(returned.commits, url.epic, titles) : []),
-    [returned, url.epic, titles],
+    () => (returned ? groupCommits(returned.commits, design, titles) : []),
+    [returned, design, titles],
   )
 
   const narrowedKey =

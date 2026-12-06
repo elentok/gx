@@ -13,7 +13,7 @@ vi.mock("@pierre/diffs/react", () => ({
 const noEpic = async () => ({ kind: "not-found" as const })
 const EPIC = {
   kind: "ok" as const,
-  detail: { rows: [{ address: "gx:e-impl/03", title: "Add the thing" }] },
+  detail: { slice_of: "gx:e", rows: [{ address: "gx:e-impl/03", title: "Add the thing" }] },
 }
 
 function open(truncated = false) {

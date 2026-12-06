@@ -234,7 +234,7 @@ function EpicBar({
   onMarkMerged: { disabled: boolean; run: (anchor: HTMLElement) => void }
 }) {
   const navigate = useNavigate()
-  const isImpl = address.endsWith("-impl")
+  const isImpl = !!detail.slice_of
   return (
     <>
       <ActionRow wide={wide}>
@@ -596,12 +596,18 @@ function EpicPageBody({
   const wide = useWide()
   const now = Date.now()
   const designLive = liveSessions(address, sessions).length > 0
-  const { detail, notFound, source, refetch } = useEpicDetail(address, conn, fetchDetail, readOnly)
+  // A joined card lists both of its epics; the other one is the Design or its Slice.
+  const joinedCard = list?.epics?.find((e) => e.addresses?.includes(address))
+  const { detail, notFound, source, refetch } = useEpicDetail(
+    address,
+    conn,
+    fetchDetail,
+    readOnly,
+    joinedCard?.slices,
+  )
   useDetailReady({ detail, notFound, source })
   // The payload has no name field: the epic name is the address after the project.
   const name = slugOf(address)
-  // A joined card lists both of its epics; the other one is the Design or its -impl epic.
-  const joinedCard = list?.epics?.find((e) => e.addresses?.includes(address))
   const partner = joinedCard?.addresses?.find((a) => a !== address)
   // The card speaks for this page only while its active (first) address is this epic.
   const card = joinedCard?.addresses?.[0] === address ? joinedCard : undefined

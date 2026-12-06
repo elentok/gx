@@ -13,10 +13,15 @@ const row = (over: Partial<EpicListRow>): EpicListRow =>
     ...over,
   }) as EpicListRow
 
-test("a joined card stands for its -impl address and a Needs you card shows its pill", () => {
+test("a joined card stands for its Slice address and a Needs you card shows its pill", () => {
   const list = {
     epics: [
-      row({ address: "gx:c", card_kind: "design", addresses: ["gx:c-impl", "gx:c"] }),
+      row({
+        address: "gx:c",
+        card_kind: "design",
+        addresses: ["gx:c-impl", "gx:c"],
+        slices: ["gx:c-impl"],
+      }),
       row({ address: "gx:p", section: "needs-you", state_pill: "Paused" }),
       row({ address: "gx:m", card_kind: "design", addresses: ["gx:m"] }),
       row({ address: "gx:f", card_kind: "follow-ups" }),
@@ -26,6 +31,24 @@ test("a joined card stands for its -impl address and a Needs you card shows its 
   expect(candidates(list, "gx:me")).toEqual([
     { address: "gx:c-impl", name: "c-impl", state: "Implementing" },
     { address: "gx:p", name: "p", state: "Paused" },
+  ])
+})
+
+test("a 2-Slice card gives one candidate per Slice and hides only the page's own epic", () => {
+  const list = {
+    epics: [
+      row({
+        address: "gx:two",
+        card_kind: "design",
+        addresses: ["gx:two", "gx:two-a", "gx:two-b"],
+        slices: ["gx:two-a", "gx:two-b"],
+      }),
+    ],
+    follow_ups: [],
+  }
+  expect(candidates(list, "gx:other").map((c) => c.address)).toEqual(["gx:two-a", "gx:two-b"])
+  expect(candidates(list, "gx:two-b")).toEqual([
+    { address: "gx:two-a", name: "two-a", state: "Implementing" },
   ])
 })
 

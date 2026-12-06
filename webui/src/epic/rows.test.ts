@@ -189,6 +189,7 @@ test.each([
 const draftImpl = (rows: EpicDetailRow[]): EpicDetail => ({
   ...detailOf("loop", rows),
   address: "gx:e-impl",
+  slice_of: "gx:e",
   draft: true,
   state: "waiting",
 })
@@ -209,6 +210,11 @@ test.each([
   expect(
     loopStatParts({ ...draftImpl(rows), wall_clock: 60, cost_total: 2, agent_time: 30 }),
   ).toEqual(parts)
+})
+
+test("a draft epic with no slice_of shows its ordinary stat parts, even if named -impl", () => {
+  const d = { ...draftImpl(nOf(1)), slice_of: undefined, wall_clock: 60 }
+  expect(loopStatParts(d)[0]).not.toEqual(PUBLISHING)
 })
 
 test("a finished epic reads Merged, in the done tone", () => {

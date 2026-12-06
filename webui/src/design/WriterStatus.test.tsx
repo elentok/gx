@@ -344,9 +344,15 @@ test("with some tickets only written, the totals keep the written words and tone
 
 test("a ticket event of the -impl epic reads the published rows", async () => {
   const now = { writing: { ...allPublished(), published: 0 } }
-  const page = render([map("a")], [], "/d/gx:a", writingDetail({ ticket_writing: now.writing }), {
-    epic: async () => ({ kind: "ok", detail: writingDetail({ ticket_writing: now.writing }) }),
-  })
+  const page = render(
+    [map("a", { slices: ["gx:a-impl"] })],
+    [],
+    "/d/gx:a",
+    writingDetail({ ticket_writing: now.writing }),
+    {
+      epic: async () => ({ kind: "ok", detail: writingDetail({ ticket_writing: now.writing }) }),
+    },
+  )
   await screen.findByRole("region", { name: "Writer status" })
   now.writing = allPublished()
   page.emit("gx:a-impl/01", "ticket-changed", {})

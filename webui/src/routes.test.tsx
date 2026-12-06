@@ -928,8 +928,13 @@ test("the epic page shows Queue only for a queueable epic", async () => {
   expect(await screen.findByRole("button", { name: "Queue" })).toBeTruthy()
 })
 
-test("a draft impl epic's Queue button is off", async () => {
-  renderAt("/e/gx:foo-impl", okFor, undefined, epicFetch({ draft: true, queueable: false }))
+test("a draft Slice epic's Queue button is off", async () => {
+  renderAt(
+    "/e/gx:foo-impl",
+    okFor,
+    undefined,
+    epicFetch({ draft: true, queueable: false, slice_of: "gx:foo" }),
+  )
   const queue = (await screen.findByRole("button", { name: "Queue" })) as HTMLButtonElement
   expect(queue.disabled).toBe(true)
 })

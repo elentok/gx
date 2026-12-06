@@ -9,25 +9,24 @@ export type CommitGroup = {
 
 const ticketId = (address: string) => address.slice(address.lastIndexOf("/") + 1)
 
-/** The map's name: an epic address `<project>:<epic>` with the epic's `-impl` suffix dropped. */
-function mapName(epic: string): string {
-  return epic.slice(epic.indexOf(":") + 1).replace(/-impl$/, "")
-}
+/** The Design's name: its address `<project>:<name>` without the project. */
+const designName = (design: string) => design.slice(design.indexOf(":") + 1)
 
 /**
  * Groups the commit call's commits (already in range order, trailers already canonical): ticket
- * groups by first commit, then "Design" (only with an epic), then "Other commits". `titles` maps a
- * ticket address to its title; an unknown ticket reads "Ticket <id>".
+ * groups by first commit, then "Design" (only with a Design address), then "Other commits". `titles` maps a
+ * ticket address to its title; an unknown ticket reads "Ticket <id>". `designAddress` is the Design's address:
+ * the epic's `slice_of`, or the epic's own address when it has none.
  */
 export function groupCommits(
   commits: DiffCommit[],
-  epic: string | undefined,
+  designAddress: string | undefined,
   titles: ReadonlyMap<string, string>,
 ): CommitGroup[] {
   const tickets = new Map<string, CommitGroup>()
   const design: DiffCommit[] = []
   const other: DiffCommit[] = []
-  const designPrefix = epic ? `${mapName(epic)}:` : undefined
+  const designPrefix = designAddress ? `${designName(designAddress)}:` : undefined
   for (const c of commits) {
     if (c.ticket) {
       let g = tickets.get(c.ticket)

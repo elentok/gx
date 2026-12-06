@@ -56,9 +56,11 @@ const row = (name: string, over: Partial<EpicListRow> = {}): EpicListRow => ({
   ...over,
 })
 
+// A loop epic named `<design>-impl` is a Slice of that Design in these fixtures.
 const detailOf = (address: string, kind: EpicDetail["kind"]): EpicDetail => ({
   address,
   kind,
+  slice_of: kind === "loop" && address.endsWith("-impl") ? address.slice(0, -5) : undefined,
   summary: "",
   done: 0,
   total: 0,
@@ -144,7 +146,11 @@ function render(
   return router
 }
 
-const joined = row("blog-impl", { addresses: ["gx:blog-impl", "gx:blog"], card_kind: "design" })
+const joined = row("blog-impl", {
+  addresses: ["gx:blog-impl", "gx:blog"],
+  card_kind: "design",
+  slices: ["gx:blog-impl"],
+})
 
 test("the epic page title is a plain heading, not a dropdown, and there is no back link", async () => {
   render("/e/gx:blog-impl", [joined, row("other")])
@@ -1933,6 +1939,7 @@ const pickerList = [
     card_kind: "design",
     section: "implementing",
     addresses: ["gx:c-impl", "gx:c"],
+    slices: ["gx:c-impl"],
   }),
   row("oneoff", { card_kind: "one-off", addresses: ["gx:oneoff"] }),
   row("other-impl", {
@@ -1976,6 +1983,59 @@ test("Escape clears the picker search and brings every candidate back", async ()
   fireEvent.keyDown(box, { key: "Escape" })
   expect(box.value).toBe("")
   expect(within(picker).getAllByRole("button")).toHaveLength(4)
+})
+
+test("the picker lists both Slices of a 2-Slice card and hides only this page's own epic", async () => {
+  const two = row("two-part-1", {
+    card_kind: "design",
+    section: "implementing",
+    addresses: ["gx:two-part-1", "gx:two", "gx:two-part-2"],
+    slices: ["gx:two-part-1", "gx:two-part-2"],
+  })
+  render("/e/gx:two-part-2", [two], "loop", { detail: { slice_of: "gx:two" } })
+  fireEvent.click(await screen.findByRole("button", { name: "+ Blocker" }))
+  const picker = await screen.findByTestId("blocker-picker")
+  expect(
+    within(picker)
+      .getAllByRole("button")
+      .map((b) => b.textContent),
+  ).toEqual(["☐ two-part-1Implementing"])
+})
+
+test("a draft epic with no slice_of shows its ordinary stat parts and no locked Queue", async () => {
+  render("/e/gx:plain", [], "loop", loop({ state: "waiting", draft: true, slice_of: undefined }))
+  expect(await statsOf()).toBe("Not queued · took 2m · $1.50 · 5m agent time")
+  expect(screen.queryByTitle("Queue unlocks once all tickets are published")).toBeNull()
+})
+
+test("a ticket event of any Slice of the Design reloads its page, and a longer name does not", async () => {
+  const listeners = new Set<Parameters<Connection["onEvent"]>[0]>()
+  let fetches = 0
+  const two = row("two", {
+    card_kind: "design",
+    addresses: ["gx:two", "gx:two-part-1", "gx:two-part-2"],
+    slices: ["gx:two-part-1", "gx:two-part-2"],
+  })
+  render("/e/gx:two", [two], "map", {
+    onDetailFetch: () => fetches++,
+    onEvent: (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+  })
+  await screen.findByTestId("stats-line")
+  const emitEvent = (a: string) =>
+    act(() => {
+      for (const l of listeners) l(a, "ticket-changed", {})
+    })
+  const before = fetches
+  emitEvent("gx:two-part-20")
+  emitEvent("gx:two-part-20/01")
+  expect(fetches).toBe(before)
+  emitEvent("gx:two-part-2")
+  await waitFor(() => expect(fetches).toBe(before + 1))
+  emitEvent("gx:two-part-1/03")
+  await waitFor(() => expect(fetches).toBe(before + 2))
 })
 
 test("the picker search filters by name, ignoring case", async () => {
