@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/elentok/gx/server/limits/spendlimit"
 	"github.com/elentok/gx/server/wire"
 )
 
@@ -82,6 +83,10 @@ func (l *Limits) summaryRead(w http.ResponseWriter, _ *http.Request) {
 	var spendAt int64
 	if spend != nil {
 		spendAt = spend.ReceivedAt
+		days, firstAt := spendlimit.DailyAmounts(l.spendHist.Samples())
+		spend.Chip = spendlimit.Chip(days, firstAt, now)
+		f := spendlimit.Forecast(days, firstAt, *spend, now)
+		spend.Forecast = &f
 	}
 	if stored.FiveHour != nil || stored.SevenDay != nil || spend != nil {
 		mode = wire.UsageModeLimits

@@ -36,4 +36,45 @@ type SpendLimit struct {
 	Overridden bool `json:"overridden,omitempty"`
 	// Warning is set when less than the warn-below setting is left.
 	Warning bool `json:"warning,omitempty"`
+	// Chip is absent until yesterday is a full local day of history.
+	Chip     *SpendChip     `json:"chip,omitempty"`
+	Forecast *SpendForecast `json:"forecast,omitempty"`
+}
+
+// ChipDirection is how today so far compares with yesterday. The values match
+// wire.LimitChipDirection.
+type ChipDirection string
+
+const (
+	ChipDirectionUp    ChipDirection = "up"
+	ChipDirectionDown  ChipDirection = "down"
+	ChipDirectionEqual ChipDirection = "equal"
+)
+
+// SpendChip compares today's spend so far with yesterday's, in money rounded to
+// cents.
+type SpendChip struct {
+	Today     float64       `json:"today"`
+	Yesterday float64       `json:"yesterday"`
+	Direction ChipDirection `json:"direction"`
+}
+
+// ForecastStatus says which forecast line a row shows. The values match
+// wire.LimitForecastStatus.
+type ForecastStatus string
+
+const (
+	ForecastStatusNone      ForecastStatus = "none"
+	ForecastStatusNeedsData ForecastStatus = "needs_data"
+	ForecastStatusProjected ForecastStatus = "projected"
+)
+
+// SpendForecast has the JSON names of wire.LimitForecast. Pace is money per
+// day, AtReset a whole percent of the limit, RunsOutAt epoch seconds set only
+// when the forecast passes the limit.
+type SpendForecast struct {
+	Status    ForecastStatus `json:"status"`
+	Pace      float64        `json:"pace"`
+	AtReset   int            `json:"at_reset"`
+	RunsOutAt int64          `json:"runs_out_at,omitempty"`
 }

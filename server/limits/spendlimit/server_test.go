@@ -109,6 +109,10 @@ func TestGatewayReadingStoresTheSpendLimit(t *testing.T) {
 		}
 		received := got.ReceivedAt
 		got.ReceivedAt = 0
+		if got.Chip != nil || got.Forecast == nil || got.Forecast.Status != spendlimit.ForecastStatusNeedsData {
+			t.Errorf("chip = %v, forecast = %v, want no chip and needs_data", got.Chip, got.Forecast)
+		}
+		got.Forecast = nil
 		if *got != want {
 			t.Errorf("spend_limit = %+v, want %+v", *got, want)
 		}
@@ -331,5 +335,39 @@ func TestGatewayHistoryKeepsSamplesOfLimitReadingsOnly(t *testing.T) {
 	}
 	if s := sl.OpenHistory(g.StateDir).Samples()[0]; s.Symbol != "$" || s.Period != spendlimit.SpendPeriodMonthly {
 		t.Errorf("first sample = %+v, want $ and monthly", s)
+	}
+}
+
+func TestSummaryCarriesChipAndForecastOnTheSpendLimit(t *testing.T) {
+	g := startGateway(t)
+	now := time.Now()
+	reset := now.Add(10 * 24 * time.Hour).UTC().Truncate(time.Hour)
+	var samples []sl.Sample
+	for i, used := range []float64{0, 10, 20, 30} {
+		at := time.Date(now.Year(), now.Month(), now.Day()-(4-i), 1, 0, 0, 0, time.Local)
+		samples = append(samples, sl.Sample{Used: used, Limit: 100, Symbol: "$", Period: spendlimit.SpendPeriodMonthly,
+			ResetsAt: reset.Unix(), ReceivedAt: at.Unix()})
+	}
+	if err := sl.SeedHistory(g.StateDir, samples); err != nil {
+		t.Fatal(err)
+	}
+	g.Restart(t)
+	g.say(t, noReport, "Spend limit: $36.00 / $100.00 spent this month (36%) · resets "+reset.Format("Jan 2, 2006 at 3pm")+" (UTC)")
+	g.refresh(t)
+
+	s := g.summary(t)
+	got := s.SpendLimit
+	if got == nil || got.Chip == nil || got.Forecast == nil {
+		t.Fatalf("spend_limit = %+v, want a chip and a forecast", got)
+	}
+	if *got.Chip != (spendlimit.SpendChip{Today: 6, Yesterday: 10, Direction: spendlimit.ChipDirectionDown}) {
+		t.Errorf("chip = %+v, want 6 vs 10, down", *got.Chip)
+	}
+	f := got.Forecast
+	if f.Status != spendlimit.ForecastStatusProjected || f.Pace != 10 || f.AtReset < 135 || f.AtReset > 136 || f.RunsOutAt == 0 {
+		t.Errorf("forecast = %+v, want projected, pace 10, about 136%%, with a run-out", *f)
+	}
+	if s.Limits.FiveHour != nil || s.Limits.SevenDay != nil {
+		t.Errorf("5-hour and weekly rows = %+v / %+v, want none", s.Limits.FiveHour, s.Limits.SevenDay)
 	}
 }

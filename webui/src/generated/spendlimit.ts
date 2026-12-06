@@ -55,4 +55,45 @@ export interface SpendLimit {
    * Warning is set when less than the warn-below setting is left.
    */
   warning?: boolean;
+  /**
+   * Chip is absent until yesterday is a full local day of history.
+   */
+  chip?: SpendChip;
+  forecast?: SpendForecast;
+}
+/**
+ * ChipDirection is how today so far compares with yesterday. The values match
+ * wire.LimitChipDirection.
+ */
+export const ChipDirectionUp = "up";
+export const ChipDirectionDown = "down";
+export const ChipDirectionEqual = "equal";
+export type ChipDirection = typeof ChipDirectionUp | typeof ChipDirectionDown | typeof ChipDirectionEqual;
+/**
+ * SpendChip compares today's spend so far with yesterday's, in money rounded to
+ * cents.
+ */
+export interface SpendChip {
+  today: number /* float64 */;
+  yesterday: number /* float64 */;
+  direction: ChipDirection;
+}
+/**
+ * ForecastStatus says which forecast line a row shows. The values match
+ * wire.LimitForecastStatus.
+ */
+export const ForecastStatusNone = "none";
+export const ForecastStatusNeedsData = "needs_data";
+export const ForecastStatusProjected = "projected";
+export type ForecastStatus = typeof ForecastStatusNone | typeof ForecastStatusNeedsData | typeof ForecastStatusProjected;
+/**
+ * SpendForecast has the JSON names of wire.LimitForecast. Pace is money per
+ * day, AtReset a whole percent of the limit, RunsOutAt epoch seconds set only
+ * when the forecast passes the limit.
+ */
+export interface SpendForecast {
+  status: ForecastStatus;
+  pace: number /* float64 */;
+  at_reset: number /* int */;
+  runs_out_at?: number /* int64 */;
 }
