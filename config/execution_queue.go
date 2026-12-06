@@ -20,6 +20,7 @@ const (
 	defaultJudgeStartsPerHour        = 6
 	defaultJudgeFiveHourStopMark     = 70
 	defaultJudgeWeeklyStopMark       = 80
+	defaultJudgeSpendStopMark        = 80
 	defaultFixBatchFollowUps         = 4
 	defaultFixBatchWorkTokens        = 77000
 )
@@ -40,6 +41,7 @@ type ExecutionQueueConfig struct {
 	JudgeStartsPerHour    int `json:"judge-starts-per-hour"`
 	JudgeFiveHourStopMark int `json:"judge-five-hour-stop-mark"`
 	JudgeWeeklyStopMark   int `json:"judge-weekly-stop-mark"`
+	JudgeSpendStopMark    int `json:"judge-spend-stop-mark"`
 	// RetryStormLaunches is how many consecutive failed launches pause a ticket
 	// as retry-exhausted.
 	RetryStormLaunches int `json:"retry-storm-launches"`
@@ -73,6 +75,7 @@ func DefaultExecutionQueueConfig() ExecutionQueueConfig {
 		JudgeStartsPerHour:          defaultJudgeStartsPerHour,
 		JudgeFiveHourStopMark:       defaultJudgeFiveHourStopMark,
 		JudgeWeeklyStopMark:         defaultJudgeWeeklyStopMark,
+		JudgeSpendStopMark:          defaultJudgeSpendStopMark,
 		RetryStormLaunches:          defaultRetryStormLaunches,
 		SpinCycles:                  defaultSpinCycles,
 		SpinWindow:                  defaultSpinWindow,

@@ -192,6 +192,7 @@ func TestReadShowsJudgeAndFixBatchDefaults(t *testing.T) {
 		"execution-queue.judge-starts-per-hour":     "6",
 		"execution-queue.judge-five-hour-stop-mark": "70",
 		"execution-queue.judge-weekly-stop-mark":    "80",
+		"execution-queue.judge-spend-stop-mark":     "80",
 		"fix-batch.max-follow-ups":                  "4",
 		"fix-batch.max-work-tokens":                 "77000",
 	} {
@@ -199,7 +200,7 @@ func TestReadShowsJudgeAndFixBatchDefaults(t *testing.T) {
 			t.Errorf("%s: default = %s, set = %v, want default %s", key, e.Default, e.Set, want)
 		}
 	}
-	for _, key := range []string{"execution-queue.judge-five-hour-stop-mark", "execution-queue.judge-weekly-stop-mark"} {
+	for _, key := range []string{"execution-queue.judge-five-hour-stop-mark", "execution-queue.judge-weekly-stop-mark", "execution-queue.judge-spend-stop-mark"} {
 		if e := entryByKey(t, resp, key); e.Min == nil || *e.Min != 1 || e.Max == nil || *e.Max != 98 {
 			t.Errorf("%s: min = %v, max = %v, want 1 and 98", key, e.Min, e.Max)
 		}

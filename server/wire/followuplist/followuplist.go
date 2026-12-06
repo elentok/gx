@@ -112,6 +112,7 @@ const (
 	FollowUpPaceCauseHourlyLimit  FollowUpPaceCause = "hourly-limit"
 	FollowUpPaceCauseFiveHourMark FollowUpPaceCause = "five-hour-mark"
 	FollowUpPaceCauseWeeklyMark   FollowUpPaceCause = "weekly-mark"
+	FollowUpPaceCauseSpendMark    FollowUpPaceCause = "spend-mark"
 )
 
 // EventFollowUpPaceChanged streams, with no address, when the Judge pace's answer

@@ -101,15 +101,15 @@ func TestConfigReload_AppliesJudgePaceChange(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.json")
 	h := servertest.StartWithStore(t, store, servertest.WithConfigFile(path))
 	servertest.WriteConfig(t, path, store, map[string]any{"execution-queue": map[string]any{
-		"judge-starts-per-hour": 9, "judge-five-hour-stop-mark": 40, "judge-weekly-stop-mark": 50,
+		"judge-starts-per-hour": 9, "judge-five-hour-stop-mark": 40, "judge-weekly-stop-mark": 50, "judge-spend-stop-mark": 60,
 	}})
 	res := reload(t, h)
-	for _, key := range []string{"judge-starts-per-hour", "judge-five-hour-stop-mark", "judge-weekly-stop-mark"} {
+	for _, key := range []string{"judge-starts-per-hour", "judge-five-hour-stop-mark", "judge-weekly-stop-mark", "judge-spend-stop-mark"} {
 		if res.Refused || !slices.Contains(res.Changed, "execution-queue."+key) {
 			t.Fatalf("reload = %+v, want %s changed", res, key)
 		}
 	}
-	want := settings.JudgePace{StartsPerHour: 9, FiveHourStopMark: 40, WeeklyStopMark: 50}
+	want := settings.JudgePace{StartsPerHour: 9, FiveHourStopMark: 40, WeeklyStopMark: 50, SpendStopMark: 60}
 	if got := h.Server.Settings().Load().JudgePace(); got != want {
 		t.Errorf("live JudgePace = %+v, want %+v", got, want)
 	}

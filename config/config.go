@@ -288,6 +288,9 @@ func parseWith(data []byte, dataDir func() (string, error)) (Config, error) {
 		if raw.ExecutionQueue.JudgeWeeklyStopMark != nil {
 			cfg.ExecutionQueue.JudgeWeeklyStopMark = clampJudgeStopMark(*raw.ExecutionQueue.JudgeWeeklyStopMark)
 		}
+		if raw.ExecutionQueue.JudgeSpendStopMark != nil {
+			cfg.ExecutionQueue.JudgeSpendStopMark = clampJudgeStopMark(*raw.ExecutionQueue.JudgeSpendStopMark)
+		}
 		if raw.ExecutionQueue.RetryStormLaunches != nil {
 			cfg.ExecutionQueue.RetryStormLaunches = clampExecutionQueueLimit(*raw.ExecutionQueue.RetryStormLaunches)
 		}

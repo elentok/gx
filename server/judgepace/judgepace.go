@@ -78,20 +78,27 @@ func (p *Pace) Ask(harness agent.AgentKind) Answer {
 	}{
 		{"5-hour", wirelist.FollowUpPaceCauseFiveHourMark, pace.FiveHourStopMark, usage.FiveHour},
 		{"weekly", wirelist.FollowUpPaceCauseWeeklyMark, pace.WeeklyStopMark, usage.Weekly},
+		{"spend", wirelist.FollowUpPaceCauseSpendMark, pace.SpendStopMark, usage.Spend},
 	} {
 		w := c.window
 		if w == nil || w.UsedPercentage < float64(c.mark) {
 			continue
 		}
+		why := fmt.Sprintf("the %s mark of %d%% is reached (%.0f%% of the %s window)",
+			c.name, c.mark, w.UsedPercentage, w.Name)
+		if c.cause == wirelist.FollowUpPaceCauseSpendMark {
+			why = fmt.Sprintf("the spend mark of %d%% is reached (%.0f%% of the spend limit)", c.mark, w.UsedPercentage)
+			// No reset time: it holds until a reading is below the mark, with no next start.
+			if w.ResetsAt == 0 {
+				if !answer.Held {
+					answer = Answer{Held: true, Cause: c.cause, Why: why}
+				}
+				continue
+			}
+		}
 		// A reset already past is never after the zero Next, nor ahead of now.
 		if reset := time.Unix(w.ResetsAt, 0); reset.After(now) && reset.After(answer.Next) {
-			answer = Answer{
-				Held:  true,
-				Cause: c.cause,
-				Why: fmt.Sprintf("the %s mark of %d%% is reached (%.0f%% of the %s window)",
-					c.name, c.mark, w.UsedPercentage, w.Name),
-				Next: reset,
-			}
+			answer = Answer{Held: true, Cause: c.cause, Why: why, Next: reset}
 		}
 	}
 	return answer

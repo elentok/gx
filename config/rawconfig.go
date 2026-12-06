@@ -20,6 +20,7 @@ type rawConfig struct {
 		JudgeStartsPerHour    *int    `json:"judge-starts-per-hour"`
 		JudgeFiveHourStopMark *int    `json:"judge-five-hour-stop-mark"`
 		JudgeWeeklyStopMark   *int    `json:"judge-weekly-stop-mark"`
+		JudgeSpendStopMark    *int    `json:"judge-spend-stop-mark"`
 		RetryStormLaunches    *int    `json:"retry-storm-launches"`
 		SpinCycles            *int    `json:"spin-cycles"`
 		SpinWindow            *string `json:"spin-window"`

@@ -62,11 +62,12 @@ func TestLoadExecutionQueueJudgePaceKeys(t *testing.T) {
 	for name, tc := range map[string]struct {
 		json                     string
 		starts, fiveHour, weekly int
+		spend                    int
 	}{
-		"defaults": {`{}`, 6, 70, 80},
-		"in range": {`{"execution-queue":{"judge-starts-per-hour":120,"judge-five-hour-stop-mark":1,"judge-weekly-stop-mark":98}}`, 120, 1, 98},
-		"zero":     {`{"execution-queue":{"judge-starts-per-hour":0,"judge-five-hour-stop-mark":0,"judge-weekly-stop-mark":0}}`, 1, 1, 1},
-		"too high": {`{"execution-queue":{"judge-five-hour-stop-mark":99,"judge-weekly-stop-mark":99}}`, 6, 98, 98},
+		"defaults": {`{}`, 6, 70, 80, 80},
+		"in range": {`{"execution-queue":{"judge-starts-per-hour":120,"judge-five-hour-stop-mark":1,"judge-weekly-stop-mark":98,"judge-spend-stop-mark":98}}`, 120, 1, 98, 98},
+		"zero":     {`{"execution-queue":{"judge-starts-per-hour":0,"judge-five-hour-stop-mark":0,"judge-weekly-stop-mark":0,"judge-spend-stop-mark":0}}`, 1, 1, 1, 1},
+		"too high": {`{"execution-queue":{"judge-five-hour-stop-mark":99,"judge-weekly-stop-mark":99,"judge-spend-stop-mark":99}}`, 6, 98, 98, 98},
 	} {
 		t.Run(name, func(t *testing.T) {
 			tmp := t.TempDir()
@@ -85,7 +86,7 @@ func TestLoadExecutionQueueJudgePaceKeys(t *testing.T) {
 				t.Fatal(err)
 			}
 			q := cfg.ExecutionQueue
-			if q.JudgeStartsPerHour != tc.starts || q.JudgeFiveHourStopMark != tc.fiveHour || q.JudgeWeeklyStopMark != tc.weekly {
+			if q.JudgeStartsPerHour != tc.starts || q.JudgeFiveHourStopMark != tc.fiveHour || q.JudgeWeeklyStopMark != tc.weekly || q.JudgeSpendStopMark != tc.spend {
 				t.Errorf("pace = %d, %d, %d, want %d, %d, %d", q.JudgeStartsPerHour, q.JudgeFiveHourStopMark,
 					q.JudgeWeeklyStopMark, tc.starts, tc.fiveHour, tc.weekly)
 			}

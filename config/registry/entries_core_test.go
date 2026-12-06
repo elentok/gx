@@ -29,6 +29,7 @@ func TestCoreEntries(t *testing.T) {
 		{key: Key("execution-queue", "judge-starts-per-hour"), typ: TypeNumber, section: q},
 		{key: Key("execution-queue", "judge-five-hour-stop-mark"), typ: TypeNumber, section: q},
 		{key: Key("execution-queue", "judge-weekly-stop-mark"), typ: TypeNumber, section: q},
+		{key: Key("execution-queue", "judge-spend-stop-mark"), typ: TypeNumber, section: q},
 		{key: Key("fix-batch", "max-follow-ups"), typ: TypeNumber, section: q, projectOv: true},
 		{key: Key("fix-batch", "max-work-tokens"), typ: TypeNumber, section: q, projectOv: true},
 		{key: Key("execution-queue", "waiting-slot-grace"), typ: TypeDuration, section: q},

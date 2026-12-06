@@ -7,6 +7,7 @@ var labels = map[string]string{
 	"execution-queue.judge-starts-per-hour":     "Judge starts per hour",
 	"execution-queue.judge-five-hour-stop-mark": "5-hour stop mark (percent)",
 	"execution-queue.judge-weekly-stop-mark":    "Weekly stop mark (percent)",
+	"execution-queue.judge-spend-stop-mark":     "Spend stop mark (percent)",
 	"fix-batch.max-follow-ups":                  "Follow-ups per Fix batch",
 	"fix-batch.max-work-tokens":                 "Work tokens per Fix batch",
 	"notifications.telegram.bot-token":          "Telegram bot token",

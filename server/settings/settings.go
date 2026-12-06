@@ -84,6 +84,7 @@ type Settings struct {
 	JudgeStartsPerHour    int
 	JudgeFiveHourStopMark int
 	JudgeWeeklyStopMark   int
+	JudgeSpendStopMark    int
 	// WaitingSlotGrace and MaxReleasedAgents are config
 	// execution-queue.waiting-slot-grace and .max-released-agents; zero grace
 	// means the config default.
@@ -217,6 +218,7 @@ func FromConfig(cfg config.Config) Settings {
 		JudgeStartsPerHour:    cfg.ExecutionQueue.JudgeStartsPerHour,
 		JudgeFiveHourStopMark: cfg.ExecutionQueue.JudgeFiveHourStopMark,
 		JudgeWeeklyStopMark:   cfg.ExecutionQueue.JudgeWeeklyStopMark,
+		JudgeSpendStopMark:    cfg.ExecutionQueue.JudgeSpendStopMark,
 		WaitingSlotGrace:      cfg.ExecutionQueue.WaitingSlotGrace,
 		MaxReleasedAgents:     cfg.ExecutionQueue.MaxReleasedAgents,
 		FixBatch:              cfg.FixBatch,

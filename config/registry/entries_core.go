@@ -53,8 +53,8 @@ func coreEntries() []Entry {
 	add(limits, e)
 	add(limits, queueInt("max-judges", "The most Judge agents that run at the same time across all projects."))
 	add(limits, queueInt("judge-starts-per-hour", "The most Judges that start in any 60 minutes across all projects."))
-	for _, key := range []string{"judge-five-hour-stop-mark", "judge-weekly-stop-mark"} {
-		mark := queueInt(key, "When the usage window is at or above this mark, no new Judge starts.")
+	for _, key := range []string{"judge-five-hour-stop-mark", "judge-weekly-stop-mark", "judge-spend-stop-mark"} {
+		mark := queueInt(key, "When the usage window is at or above this mark, no new Judge starts. The spend mark is a percent of the spend limit.")
 		mark.Min, mark.Max = minOf(MinJudgeStopMark), maxOf(MaxJudgeStopMark)
 		add(limits, mark)
 	}

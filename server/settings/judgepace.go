@@ -11,6 +11,7 @@ type JudgePace struct {
 	StartsPerHour    int
 	FiveHourStopMark int
 	WeeklyStopMark   int
+	SpendStopMark    int
 }
 
 // JudgePace returns the live pace values; a zero value gives the config
@@ -21,5 +22,6 @@ func (s *Settings) JudgePace() JudgePace {
 		StartsPerHour:    cmp.Or(s.JudgeStartsPerHour, def.JudgeStartsPerHour),
 		FiveHourStopMark: cmp.Or(s.JudgeFiveHourStopMark, def.JudgeFiveHourStopMark),
 		WeeklyStopMark:   cmp.Or(s.JudgeWeeklyStopMark, def.JudgeWeeklyStopMark),
+		SpendStopMark:    cmp.Or(s.JudgeSpendStopMark, def.JudgeSpendStopMark),
 	}
 }

@@ -147,7 +147,11 @@ func (x *Explainer) ClaimHold(project string, t tickets.Ticket, rh harnesschoice
 		}
 	}
 	if a := paceHold(t, func() judgepace.Answer { return x.Pace.Ask(agent) }); a.Held {
-		return Hold{Verdict: wire.VerdictJudgePacePrefix + a.Why + ", next start " + a.Next.UTC().Format(time.RFC3339)}, true
+		verdict := wire.VerdictJudgePacePrefix + a.Why
+		if !a.Next.IsZero() {
+			verdict += ", next start " + a.Next.UTC().Format(time.RFC3339)
+		}
+		return Hold{Verdict: verdict}, true
 	}
 	return Hold{}, false
 }

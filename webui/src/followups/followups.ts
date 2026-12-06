@@ -16,6 +16,7 @@ import {
   FollowUpPaceCauseFiveHourMark,
   FollowUpPaceCauseHourlyLimit,
   FollowUpPaceCauseWeeklyMark,
+  FollowUpPaceCauseSpendMark,
   type FollowUpPaceCause,
   type FollowUpResult,
   type FollowUpRow,
@@ -126,6 +127,7 @@ const PACE_CAUSES: Record<FollowUpPaceCause, string> = {
   [FollowUpPaceCauseHourlyLimit]: "the hourly limit",
   [FollowUpPaceCauseFiveHourMark]: "the 5-hour mark",
   [FollowUpPaceCauseWeeklyMark]: "the weekly mark",
+  [FollowUpPaceCauseSpendMark]: "the spend mark",
 }
 
 const clockFormat = new Intl.DateTimeFormat("en-US", {

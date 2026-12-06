@@ -143,6 +143,7 @@ func changedKeys(old, next Settings) []string {
 		{"execution-queue.judge-starts-per-hour", old.JudgeStartsPerHour, next.JudgeStartsPerHour},
 		{"execution-queue.judge-five-hour-stop-mark", old.JudgeFiveHourStopMark, next.JudgeFiveHourStopMark},
 		{"execution-queue.judge-weekly-stop-mark", old.JudgeWeeklyStopMark, next.JudgeWeeklyStopMark},
+		{"execution-queue.judge-spend-stop-mark", old.JudgeSpendStopMark, next.JudgeSpendStopMark},
 		{"execution-queue.waiting-slot-grace", old.WaitingSlotGrace, next.WaitingSlotGrace},
 		{"execution-queue.max-released-agents", old.MaxReleasedAgents, next.MaxReleasedAgents},
 		{"execution-queue.stalled-nudge-delay", old.StalledNudgeDelay, next.StalledNudgeDelay},

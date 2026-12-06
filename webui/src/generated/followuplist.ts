@@ -116,7 +116,8 @@ export interface FollowUpRow {
 export const FollowUpPaceCauseHourlyLimit = "hourly-limit";
 export const FollowUpPaceCauseFiveHourMark = "five-hour-mark";
 export const FollowUpPaceCauseWeeklyMark = "weekly-mark";
-export type FollowUpPaceCause = typeof FollowUpPaceCauseHourlyLimit | typeof FollowUpPaceCauseFiveHourMark | typeof FollowUpPaceCauseWeeklyMark;
+export const FollowUpPaceCauseSpendMark = "spend-mark";
+export type FollowUpPaceCause = typeof FollowUpPaceCauseHourlyLimit | typeof FollowUpPaceCauseFiveHourMark | typeof FollowUpPaceCauseWeeklyMark | typeof FollowUpPaceCauseSpendMark;
 /**
  * EventFollowUpPaceChanged streams, with no address, when the Judge pace's answer
  * for a harness changes: a hold starts, ends, moves or changes its cause.

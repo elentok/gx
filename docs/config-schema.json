@@ -326,7 +326,14 @@
       "properties": {
         "judge-five-hour-stop-mark": {
           "default": 70,
-          "description": "When the usage window is at or above this mark, no new Judge starts.",
+          "description": "When the usage window is at or above this mark, no new Judge starts. The spend mark is a percent of the spend limit.",
+          "maximum": 98,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "judge-spend-stop-mark": {
+          "default": 80,
+          "description": "When the usage window is at or above this mark, no new Judge starts. The spend mark is a percent of the spend limit.",
           "maximum": 98,
           "minimum": 1,
           "type": "integer"
@@ -339,7 +346,7 @@
         },
         "judge-weekly-stop-mark": {
           "default": 80,
-          "description": "When the usage window is at or above this mark, no new Judge starts.",
+          "description": "When the usage window is at or above this mark, no new Judge starts. The spend mark is a percent of the spend limit.",
           "maximum": 98,
           "minimum": 1,
           "type": "integer"
