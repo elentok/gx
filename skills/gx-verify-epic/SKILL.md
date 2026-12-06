@@ -47,8 +47,8 @@ This is the one definition of a part's body format. gx-to-tickets and the collec
 - The fixture scenario to start.
 - Per story: its spec number, its text word for word, and its token estimate.
 - Each story's Verification entry, word for word. A numbered item of the spec's Verification section
-  goes under its story. Otherwise the entry is the shared block of the `(stories A to B)` heading
-  that holds the story. A block ends before the next such heading or the `**Mock states**` list.
+  goes under its story. Otherwise the entry is the shared block of the `(stories A to B, C)` heading
+  (ranges or single numbers, or `(story C)`) that holds the story. A block ends before the next such heading or the `**Mock states**` list.
 - Each shared block appears once, in `## Verification blocks`, under `### Block <k>: <heading>` with
   a `Covers:` line listing the stories of this part that it covers. A covered story says
   `Verification: Block <k>` instead of repeating it.

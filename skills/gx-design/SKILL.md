@@ -265,6 +265,9 @@ the ticket title during `resolve-tickets`.
    - **Fact that needs a real run, a probe, a prototype or a proof of concept** (how a tool or
      process behaves): a design question, never an implementer's choice. The spec never says the
      implementer confirms, checks or verifies it; the impl epic starts with no open question.
+   - **Sample text** (the wording of a `data-mock-sample` element in a stored mock): not a design
+     question. The wording is a sample and not final. A behaviour that depends on the exact wording
+     is still a fact that needs a real run, as the bullet above says.
 
    After it writes the spec, the subagent also saves the map's "Code areas" section and claim list,
    as gx-to-spec's "Save the code areas" and "Save the claim list" steps say. A redraft replaces
@@ -542,6 +545,10 @@ Review the spec against the map it came from and its own template, not in the ab
 - Does each stored mock follow `MOCK.md` (real tokens and fonts, no invented values), and does the
   ticket's Resolution hold the comparison pairs (or the source-only note) and a clean helper result?
   A mock that does not is a finding. Check the Resolution and the helper result, not the design session.
+- Does a stored mock show text that another program prints? Each of these is a finding: text with
+  neither a source in the Resolution nor the sample mark; a sourced text that differs from its
+  source; a sample with no line in `### Sample texts`; a spec that treats a sample as final or has
+  code depend on it.
 - Does anything creep past the map's `## Out of scope` or the Destination's boundary?
 - The map's `## Forked out` lists topics now owned by other sessions. Each forked topic still in the
   spec (a user story, a decision or a Verification entry) is a finding.

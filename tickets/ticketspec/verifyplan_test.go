@@ -311,6 +311,34 @@ func TestSpecGroupBlock_MultiRangeHeading(t *testing.T) {
 	}
 }
 
+func TestSpecGroupBlock_SingleStoryHeading(t *testing.T) {
+	t.Parallel()
+	section := "Old (stories 1 to 3)\n\n- old\n\n" +
+		"Mixed (stories 18, 24 to 27)\n\n- mixed\n\n" +
+		"Alone (stories 31)\n\n- alone\n\n" +
+		"Singular (story 33)\n\n- singular\n\n" +
+		"Tail (stories 40 to 42, 47, including 36a, 39b)\n\n- tail\n\n" +
+		"Last (stories 60 to 60)\n\n- last\n"
+	cases := map[int]string{
+		1: "- old", 18: "- mixed", 24: "- mixed", 27: "- mixed", 31: "- alone",
+		33: "- singular", 41: "- tail", 47: "- tail", 60: "- last",
+	}
+	for n, want := range cases {
+		got, ok := SpecGroupBlock(section, n)
+		if !ok || !strings.HasSuffix(got, want) || strings.Count(got, "\n- ") != 1 {
+			t.Errorf("story %d: got %q, %v; want block ending %q", n, got, ok, want)
+		}
+	}
+	for _, n := range []int{19, 23, 28, 30, 32, 48} {
+		if got, ok := SpecGroupBlock(section, n); ok {
+			t.Errorf("story %d got block %q", n, got)
+		}
+	}
+	if got, ok := SpecVerificationEntry(section, 31); !ok || !strings.HasPrefix(got, "Alone (") {
+		t.Errorf("entry for 31: %q, %v", got, ok)
+	}
+}
+
 func TestVerifyBodies_NumberedItemBeatsGroup(t *testing.T) {
 	t.Parallel()
 	spec := strings.Replace(groupedSpec, "## Verification\n\n", "## Verification\n\n2. numbered two\n\n", 1)

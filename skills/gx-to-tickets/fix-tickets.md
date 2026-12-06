@@ -57,7 +57,9 @@ The behaviour the fix makes work.
 
 - Mock file: `<full path>`
 - States: `<state name>` at `<width>`, ...
-- Parts this ticket builds: ..., each with its styling facts
+- Parts this ticket builds: ..., each with its styling facts. A part or state that holds a
+  `data-mock-sample` element says its text is a sample, not final, and must not be matched or
+  asserted as the program's wording.
 - Fixture scenario: `<gxfixture scenario>`
 
 ## Acceptance criteria

@@ -50,6 +50,15 @@ async page => {
 
 Run `playwright-cli open`, then `playwright-cli run-code --filename=<absolute path of the script>`. Use the page's controls, read `playwright-cli console` for errors, then run `playwright-cli close`.
 
+## Text another program prints
+
+A mock may show a message, error line or dialog text that a program outside the project prints (an error line from a CLI tool, the output of a version control command).
+
+- Look for the real wording first, in the research and as gx-grilling's [Sourced facts](../gx-grilling/SKILL.md#sourced-facts) says. When a source exists, copy the text word for word.
+- With no source, the text may be a sample. Mark the element that holds it with the attribute `data-mock-sample`. Add a visible note "Sample text, not final" on the mock page, outside every `data-mock-state` section, so state and part screenshots do not change.
+- The Resolution of the prototype ticket lists each such text with its source, or the word sample.
+- Unknown wording alone holds no question and files no probe. A behaviour that depends on the exact wording (code that matches or parses it) is still a fact that needs a source.
+
 ## In gx
 
 - Token file: [gx/tokens.css](gx/tokens.css)

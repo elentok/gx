@@ -99,6 +99,13 @@ A list of implementation decisions that were made. This can include:
 
 Give each named block its own `### <name>` heading, so tickets can cite it by a heading search.
 
+When a stored mock holds a `data-mock-sample` element (text another program prints, with no source),
+add a `### Sample texts` block. Write one line per text: mock path, state, part, the text, and that
+it is a sample and not final. The block says that no product code matches or parses a sample, and
+that a fake or test may print it only as arbitrary text, never asserted as the program's real
+wording. Never tell the implementer to confirm or check the real wording. A Verification entry does
+not expect a sample word for word.
+
 Do NOT include specific file paths or code snippets. They may end up being outdated very quickly.
 
 Exception: if a prototype produced a snippet that encodes a decision more precisely than prose can (state machine, reducer, schema, type shape), inline it within the relevant decision and note briefly that it came from a prototype. Trim to the decision-rich parts, not a working demo, just the important bits.
@@ -115,8 +122,9 @@ A list of testing decisions that were made. Include:
 ## Verification
 
 One entry per user story, by number. Or one block per group of stories, under a heading line
-`Heading (stories N to M[, N to M ...])`, optionally ending `, including 36a, 39b)`. A story belongs
-to the group when it falls in any range. A verify ticket runs these against a temporary gx server after
+`Heading (stories N to M[, N][, N to M ...])`, optionally ending `, including 36a, 39b)`. Write a lone
+story as one number (`stories 31` or `story 31`), not as a range to itself (`31 to 31`). A story
+belongs to the group when it falls in any range or equals a single number. A verify ticket runs these against a temporary gx server after
 the epic is built. Each entry lists:
 
 - The flow-catalog flows to run for the story.

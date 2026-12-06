@@ -46,6 +46,24 @@ func TestMockGuideAnchors(t *testing.T) {
 	)
 }
 
+func TestMockSampleTextRules(t *testing.T) {
+	checkAnchors(t, "gx-prototype/MOCK.md",
+		"## Text another program prints", "Mark the element that holds it with the attribute `data-mock-sample`",
+		`visible note "Sample text, not final"`, "lists each such text with its source, or the word sample",
+		"Unknown wording alone holds no question and files no probe",
+	)
+	checkAnchors(t, "gx-to-spec/SKILL.md",
+		"add a `### Sample texts` block", "no product code matches or parses a sample",
+		"never asserted as the program's real wording",
+	)
+	checkAnchors(t, "gx-design/SKILL.md",
+		"**Sample text** (the wording of a `data-mock-sample` element", "a sample with no line in `### Sample texts`",
+	)
+	checkAnchors(t, "gx-to-tickets/writer.md", "with a `data-mock-sample` element says its text is a sample, not final")
+	checkAnchors(t, "gx-to-tickets/fix-tickets.md", "A part or state that holds a `data-mock-sample` element says its text is a sample")
+	checkAnchors(t, "gx-ui-check/MOCK-CHECK.md", "A difference in wording inside a `data-mock-sample` element is not a failure")
+}
+
 func TestMockGuideGenericOutsideGx(t *testing.T) {
 	head, _, found := strings.Cut(readFile(t, "gx-prototype/MOCK.md"), "## In gx")
 	if !found {

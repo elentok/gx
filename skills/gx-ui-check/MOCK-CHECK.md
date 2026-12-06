@@ -118,6 +118,8 @@ under `## Spec deviations` and finish without asking. It does not block `finishe
 
 - The mock wins on layout, spacing, sizes, colours and type.
 - A later decision wins on behaviour.
+- A difference in wording inside a `data-mock-sample` element is not a failure. Compare its layout
+  and style as usual.
 - Pixel-perfect is not a goal. Report differences a person would notice.
 
 ## Phone states

@@ -72,10 +72,12 @@ func SpecListItem(section string, n int) (string, bool) {
 }
 
 var (
-	// specGroupRe matches `(stories A to B[, C to D ...][, including ...])` at the
-	// end of a line; group 1 holds the ranges.
-	specGroupRe = regexp.MustCompile(`\(stories (\d+ to \d+(?:, \d+ to \d+)*)(?:, including [^)]*)?\)\s*$`)
-	specRangeRe = regexp.MustCompile(`(\d+) to (\d+)`)
+	// specGroupRe matches `(stories A to B[, C][, D to E ...][, including ...])`
+	// (or `(story A)`) at the end of a line; group 1 holds the parts, each a range
+	// or a single story number.
+	specGroupRe = regexp.MustCompile(`\(stor(?:ies|y) (\d+(?: to \d+)?(?:, \d+(?: to \d+)?)*)(?:, including [^)]*)?\)\s*$`)
+	// specRangeRe matches one part; a part with no `to` has the same start and end.
+	specRangeRe = regexp.MustCompile(`(\d+)(?: to (\d+))?`)
 )
 
 // isListOrIndentedLine reports whether l is a list item or an indented line,
@@ -97,7 +99,10 @@ func groupHeadingHolds(l string, n int) (heading, holds bool) {
 	}
 	for _, r := range specRangeRe.FindAllStringSubmatch(m[1], -1) {
 		a, errA := strconv.Atoi(r[1])
-		b, errB := strconv.Atoi(r[2])
+		b, errB := a, error(nil)
+		if r[2] != "" {
+			b, errB = strconv.Atoi(r[2])
+		}
 		if errA == nil && errB == nil && a <= n && n <= b {
 			return true, true
 		}
@@ -109,7 +114,7 @@ func groupHeadingHolds(l string, n int) (heading, holds bool) {
 const mockStatesMarker = "**Mock states**"
 
 // SpecGroupBlock returns the block of the group heading whose `(stories A to
-// B[, C to D ...])` ranges hold n, word for word: the heading and everything
+// B[, C][, D to E ...])` parts (ranges or single numbers) hold n, word for word: the heading and everything
 // up to the next group heading or the Mock states list. A group heading is a
 // line outside any list that ends in the ranges; list lines and indented lines
 // never count.

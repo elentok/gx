@@ -3,8 +3,7 @@
 A ticket writer reads this file and no other part of gx-to-tickets. Whoever writes a body (a writer
 subagent, the main session) follows it. Code-review fix tickets have their own file.
 
-The implementing agent starts cold and runs unattended. A wrong detail costs it several runs, so
-check each claim against the code.
+The implementing agent starts cold and runs unattended. Check each claim against the code.
 
 ## Writer steps
 
@@ -21,20 +20,19 @@ For each of your tickets:
 5. Fix each problem it prints and submit again, until it prints `written`.
 
 - Change files with a file edit (Edit) or file write (Write) only, never `sed -i`, `cat >` or a
-  heredoc. Write the file first, then use it. Run one command per call, because a blocked call runs
-  nothing.
+  heredoc. Write the file first, then use it. Run one command per call: a blocked call runs nothing.
 - A writer never edits slugs or `blocked_by`, windows or generated lines.
 - Report each missing or wrong plan fact (an edge, entry symbol, test file, mock state, a cost the
-  window lacks) in your final answer. Also report any body submit still refuses, and why.
+  window lacks) in your final answer, and any body submit still refuses, with why.
 
 ## Your shell calls
 
 - Run a package binary with `pnpm exec <bin>` or a package script, never `npx`.
 - Search text with `rg <pattern> <path>` and find files with `fd <name>`.
-- No `cd` before a runner: pass `-C <dir>`.
-- Run `go test` only under `proc-cap`. `gx brief go-test` adds it.
+- No `cd`: pass `-C <dir>`.
+- `go test` runs only under `proc-cap`; `gx brief go-test` adds it.
 
-A ticket body never tells its agent to run `pnpm exec`, `npx` or a raw `go test`. Its run lines come
+A ticket body never tells its agent to run `pnpm exec`, `npx` or a raw `go test`. Run lines come
 from the facts `gx tickets draft` printed (`gx brief ...`).
 
 ## What submit checks
@@ -45,8 +43,8 @@ line), packages, `-run` patterns, flow ids, banned commands, `{{slug}}` referenc
 - A miss is real until you find a reason, often a name an unwritten blocker creates. A bare mention
   plans nothing: mark each created name as the "Claim marks" section of the
   [ticket writing rules](../gx-ticket-writing.md) says.
-- To quote a banned command as evidence, put it in a fenced code block.
-- Name a symbol, not a line: a line number draws a warning.
+- Quote a banned command as evidence only in a fenced code block.
+- Name a symbol, not a line number (a warning).
 
 ## Template
 
@@ -57,8 +55,7 @@ line), packages, `-run` patterns, flow ids, banned commands, `{{slug}}` referenc
 
 ## What to build
 
-The end-to-end behaviour this ticket makes work, from the user's perspective, not a layer-by-layer
-implementation list.
+The end-to-end behaviour this ticket makes work, from the user's view, not a layer-by-layer list.
 
 ## Test seams
 
@@ -88,6 +85,8 @@ other server write). Name a fixture server, or leave the step out: tests cover i
 ### Styling facts
 
 - `<part>`, or a state with no parts: colours, casing, placement, tokens from the mock HTML
+
+A part with a `data-mock-sample` element says its text is a sample, not final, never matched or asserted.
 
 (Only on an implement ticket that builds part of a stored mock. A UI ticket that builds no mock
 part has no `## Mock check`. A fix ticket for a look or layout finding also gets this section.)
