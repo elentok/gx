@@ -45,7 +45,7 @@ func startHeldTicket(t *testing.T) (pty rigs.NamedFake, ticketPath string, h *se
 	if res, err := h.Client.Queue.Add(ctx, "proj:epic-a/01", "claude"); err != nil || res.Refused {
 		t.Fatalf("add: %+v, %v", res, err)
 	}
-	waitHeldLaunch(t, h, pty)
+	rigs.WaitFirstLaunch(t, h, pty)
 	return pty, ticketPath, h
 }
 

@@ -56,7 +56,7 @@ func StartQueueRows(t *testing.T, runner string, opts ...func(*server.Config)) (
 	if res, err := h.Client.Queue.Add(context.Background(), QueueRowTicket, "claude"); err != nil || res.Refused {
 		t.Fatalf("add: %+v, %v", res, err)
 	}
-	servertest.WaitFor(t, 10*time.Second, "the ticket launches", func() bool { return len(fake.Prompts(ResumeLabel)) > 0 })
+	WaitFirstLaunch(t, h, fake)
 	return h, fake
 }
 
