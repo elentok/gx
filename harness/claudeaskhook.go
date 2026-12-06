@@ -78,6 +78,21 @@ func ClaudeGuardBashHookArgs() []string {
 	return []string{settingsFlag, string(data)}
 }
 
+// ClaudeContextNoteCommand is the PostToolUse hook command that tells an
+// implement agent to fork.
+const ClaudeContextNoteCommand = "gx agent context-note"
+
+// ClaudeContextNoteArgs is the --settings flag that runs the context note after
+// every tool call (no matcher): the runner's Prompt waits for an idle agent, so
+// it cannot reach a running turn.
+func ClaudeContextNoteArgs() []string {
+	settings := map[string]any{"hooks": map[string]any{"PostToolUse": []any{map[string]any{
+		"hooks": []any{map[string]any{"type": "command", "command": ClaudeContextNoteCommand}},
+	}}}}
+	data, _ := json.Marshal(settings)
+	return []string{settingsFlag, string(data)}
+}
+
 // ClaudeAskHookArgs is the --settings flag that installs the AskUserQuestion
 // hook. MergeClaudeSettings folds it into the launch's one --settings flag.
 func ClaudeAskHookArgs() []string {

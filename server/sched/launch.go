@@ -356,6 +356,15 @@ func (l *Launcher) setLaunchStep(address string, step runs.LaunchStep) {
 	}
 }
 
+// dropReservation gives back a launch reservation and, when it removed the
+// run, publishes at once: the epic card list is cached per event, so without
+// it the cards keep the launch step until the pause write publishes.
+func dropReservation(l *Launcher, address string, startedAt time.Time) {
+	if l.Registry.DeleteStarted(address, startedAt) {
+		l.Events.Publish(wire.EventTicketChanged, address)
+	}
+}
+
 // CodexRolloutExists reports whether Codex has a rollout for session id under
 // cwd. An empty id has none.
 func (l *Launcher) CodexRolloutExists(cwd, id string) bool {

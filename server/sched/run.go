@@ -151,7 +151,7 @@ func (l *Launcher) launchClaimed(c *claimed) (launched bool, err error) {
 	ticketAddr, entry := c.entry.Address, c.entry
 	defer func() {
 		if !launched {
-			l.Registry.DeleteStarted(ticketAddr, entry.StartedAt)
+			dropReservation(l, ticketAddr, entry.StartedAt)
 		}
 	}()
 	if err := budget.ClearLongTicketMark(t.Path); err != nil {
@@ -199,7 +199,7 @@ func (l *Launcher) launchClaimed(c *claimed) (launched bool, err error) {
 			err = fmt.Errorf("base for %s: %w", ticketAddr, err)
 			if isJudge(t) {
 				// Before the reopen: the claim loop may take the ticket again at once.
-				l.Registry.DeleteStarted(ticketAddr, entry.StartedAt)
+				dropReservation(l, ticketAddr, entry.StartedAt)
 				err = errors.Join(err, l.JudgeAttemptFailed(dir, ticket, t.Path, "launch failed: "+err.Error(), entry.Run))
 			}
 			return false, err
@@ -216,7 +216,7 @@ func (l *Launcher) launchClaimed(c *claimed) (launched bool, err error) {
 		l.Registry.Replace(entry)
 	})
 	if err != nil {
-		l.Registry.DeleteStarted(ticketAddr, entry.StartedAt)
+		dropReservation(l, ticketAddr, entry.StartedAt)
 		if ctx.Err() != nil {
 			// A stop is not a failure: nothing pauses and nothing is published.
 			l.handBackStopped(ticket, t.Path)

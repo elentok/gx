@@ -66,6 +66,49 @@ func TestSetLaunchStep_PublishesOneTicketChangedPerChange(t *testing.T) {
 	}
 }
 
+func TestDropReservation_PublishesOnlyWhenItRemovedTheRun(t *testing.T) {
+	t.Parallel()
+	const addr = "proj:epic-a/01"
+	started := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	reg, _, err := runs.Open(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := broker.New(0)
+	evs, cancel, err := b.Subscribe(b.CurrentSeq())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cancel()
+	l := NewLauncher(LauncherDeps{Registry: reg, Events: b})
+	reg.Put(runs.TrackedRun{Run: runs.Run{Address: addr}, LaunchStep: runs.StepInstallingDeps, StartedAt: started})
+
+	dropReservation(l, addr, started.Add(time.Second)) // another run's entry
+	if _, ok := reg.StartedAtOf(addr); !ok {
+		t.Fatal("a drop with another StartedAt removed the run")
+	}
+	select {
+	case ev := <-evs:
+		t.Fatalf("event %+v for a drop that removed nothing", ev)
+	default:
+	}
+
+	dropReservation(l, addr, started)
+	if ev := <-evs; ev.Type != wire.EventTicketChanged || ev.Address != addr {
+		t.Fatalf("event = %+v, want ticket-changed for %s", ev, addr)
+	}
+	if _, ok := reg.StartedAtOf(addr); ok {
+		t.Fatal("run still in the registry after the drop")
+	}
+
+	dropReservation(l, addr, started) // the deferred give-back
+	select {
+	case ev := <-evs:
+		t.Fatalf("second drop published %+v", ev)
+	default:
+	}
+}
+
 func TestWithContextNote_HooksOnlyClaudeImplementLaunches(t *testing.T) {
 	t.Parallel()
 	base := agent.AgentArgs(agent.AgentClaude, t.TempDir(), "scratch", "epic", "", "")

@@ -670,13 +670,16 @@ func (r *Registry) PutIfAbsent(t TrackedRun) bool {
 }
 
 // DeleteStarted drops the entry at address only if it is the one started at
-// startedAt, so a failed launch never removes another run's entry.
-func (r *Registry) DeleteStarted(address string, startedAt time.Time) {
+// startedAt, so a failed launch never removes another run's entry. It reports
+// whether it removed one.
+func (r *Registry) DeleteStarted(address string, startedAt time.Time) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if cur, ok := r.runs[address]; ok && cur.StartedAt.Equal(startedAt) {
 		r.deleteLocked(address)
+		return true
 	}
+	return false
 }
 
 // SetLaunchStep moves the run at address to step ("" ends the launch). It
