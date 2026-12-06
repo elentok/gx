@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -17,7 +19,7 @@ type setupResult struct {
 	err                    error
 }
 
-func runSetupWithin(t *testing.T, repo, binDir, logDir string, budget time.Duration, setup []string, onStart func()) setupResult {
+func runSetupWithin(t *testing.T, repo, binDir, logDir string, budget budgetFunc, setup []string, onStart func()) setupResult {
 	t.Helper()
 	var r setupResult
 	// The stub dir leads PATH; setup commands still need sleep, basename and touch.
@@ -38,7 +40,7 @@ func TestInstallDependencies_Setup_RunsAfterTheInstallInOrder(t *testing.T) {
 	binDir, logPath := stubManagers(t, 0, "npm")
 	setup := []string{"echo first-$(basename $(pwd)) >> " + logPath, "echo second >> " + logPath}
 
-	r := runSetupWithin(t, repo, binDir, "", installTimeout, setup, nil)
+	r := runSetupWithin(t, repo, binDir, "", installBudget, setup, nil)
 	if r.err != nil {
 		t.Fatalf("error = %v", r.err)
 	}
@@ -59,7 +61,7 @@ func TestInstallDependencies_Setup_FailureNamesCommandTailAndLog(t *testing.T) {
 	logDir := t.TempDir()
 	command := "echo setup-output; exit 3"
 
-	r := runSetupWithin(t, repo, binDir, logDir, installTimeout, []string{command}, nil)
+	r := runSetupWithin(t, repo, binDir, logDir, installBudget, []string{command}, nil)
 	if r.err == nil {
 		t.Fatal("error = nil, want the setup failure")
 	}
@@ -82,15 +84,53 @@ func TestInstallDependencies_Setup_SharesTheInstallBudget(t *testing.T) {
 	repo := lockfileRepo(t)
 	binDir, _ := stubManagers(t, 0, "npm")
 
+	// The budget expires from the setup hook, which runs after the install, so
+	// the install can never be the step that times out.
+	budget := &expiringBudget{}
 	start := time.Now()
-	// The budget must outlast a stub install on a loaded machine, or the install times out instead.
-	r := runSetupWithin(t, repo, binDir, "", 2*time.Second, []string{"sleep 10"}, nil)
+	r := runSetupWithin(t, repo, binDir, "", budget.build, []string{"sleep 10"},
+		func() { time.AfterFunc(200*time.Millisecond, budget.expire) })
 	want := "running setup in " + repo + ": sleep 10: timed out after 5m"
 	if r.err == nil || r.err.Error() != want {
 		t.Fatalf("error = %v, want %q", r.err, want)
 	}
-	if elapsed := time.Since(start); elapsed > 6*time.Second {
-		t.Errorf("took %v, want the command killed near the budget", elapsed)
+	if budget.calls.Load() != 1 {
+		t.Errorf("budget built %d times, want once", budget.calls.Load())
+	}
+	if elapsed := time.Since(start); elapsed > 8*time.Second {
+		t.Errorf("took %v, want the command killed when the budget expired", elapsed)
+	}
+}
+
+// expiringBudget hands out a context that the test expires with
+// context.DeadlineExceeded, which describeInstallFailure reads as a timeout.
+type expiringBudget struct {
+	calls atomic.Int32
+	ctx   *expiringCtx
+}
+
+func (b *expiringBudget) build(parent context.Context) (context.Context, context.CancelFunc) {
+	b.calls.Add(1)
+	b.ctx = &expiringCtx{Context: parent, done: make(chan struct{})}
+	return b.ctx, func() {}
+}
+
+func (b *expiringBudget) expire() { b.ctx.once.Do(func() { close(b.ctx.done) }) }
+
+type expiringCtx struct {
+	context.Context
+	done chan struct{}
+	once sync.Once
+}
+
+func (c *expiringCtx) Done() <-chan struct{} { return c.done }
+
+func (c *expiringCtx) Err() error {
+	select {
+	case <-c.done:
+		return context.DeadlineExceeded
+	default:
+		return nil
 	}
 }
 
@@ -103,7 +143,7 @@ func TestInstallDependencies_Setup_HangingCommandIsCancelled(t *testing.T) {
 	cancelSoon := func() { time.AfterFunc(300*time.Millisecond, cancel) }
 
 	start := time.Now()
-	_, err := installAndSetupWithin(ctx, repo, binDir+":/bin:/usr/bin", "", time.Minute,
+	_, err := installAndSetupWithin(ctx, repo, binDir+":/bin:/usr/bin", "", installBudget,
 		SetupPlan{Commands: []string{"sleep 5"}, OnStart: cancelSoon})
 	want := "running setup in " + repo + ": sleep 5: install cancelled"
 	if err == nil || err.Error() != want {
@@ -120,7 +160,7 @@ func TestInstallDependencies_NoSetup_RunsNothingAndReportsZeroSetupTime(t *testi
 	binDir, logPath := stubManagers(t, 0, "npm")
 	hook := 0
 
-	r := runSetupWithin(t, repo, binDir, "", installTimeout, nil, func() { hook++ })
+	r := runSetupWithin(t, repo, binDir, "", installBudget, nil, func() { hook++ })
 	if r.err != nil {
 		t.Fatalf("error = %v", r.err)
 	}
@@ -138,7 +178,7 @@ func TestInstallDependencies_Setup_ReportsInstallAndSetupDurations(t *testing.T)
 	binDir := t.TempDir()
 	writeScriptStub(t, binDir, "npm", "sleep 0.3")
 
-	r := runSetupWithin(t, repo, binDir, "", installTimeout, []string{"sleep 0.3"}, nil)
+	r := runSetupWithin(t, repo, binDir, "", installBudget, []string{"sleep 0.3"}, nil)
 	if r.err != nil {
 		t.Fatalf("error = %v", r.err)
 	}
@@ -154,7 +194,7 @@ func TestInstallDependencies_Setup_OnSetupStartFiresOnceBetweenInstallAndSetup(t
 	var seen []string
 	hook := func() { seen = append(seen, strings.Join(readLog(t, logPath), "|")) }
 
-	r := runSetupWithin(t, repo, binDir, "", installTimeout,
+	r := runSetupWithin(t, repo, binDir, "", installBudget,
 		[]string{"echo one >> " + logPath, "echo two >> " + logPath}, hook)
 	if r.err != nil {
 		t.Fatalf("error = %v", r.err)
@@ -171,7 +211,7 @@ func TestInstallDependencies_FailedInstall_SkipsSetup(t *testing.T) {
 	marker := filepath.Join(t.TempDir(), "marker")
 	hook := 0
 
-	r := runSetupWithin(t, repo, binDir, "", installTimeout, []string{"touch " + marker}, func() { hook++ })
+	r := runSetupWithin(t, repo, binDir, "", installBudget, []string{"touch " + marker}, func() { hook++ })
 	if r.err == nil || !strings.HasPrefix(r.err.Error(), "installing dependencies in ") {
 		t.Fatalf("error = %v, want the install failure", r.err)
 	}
@@ -185,7 +225,7 @@ func TestInstallDependencies_NoLockfile_StillRunsSetup(t *testing.T) {
 	repo := installRepo(t, map[string]string{"README.md": "x"}, nil)
 	marker := filepath.Join(t.TempDir(), "marker")
 
-	r := runSetupWithin(t, repo, "", "", installTimeout, []string{"touch " + marker}, nil)
+	r := runSetupWithin(t, repo, "", "", installBudget, []string{"touch " + marker}, nil)
 	if r.err != nil {
 		t.Fatalf("error = %v", r.err)
 	}

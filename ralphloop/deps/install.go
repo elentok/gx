@@ -86,12 +86,12 @@ func installAll(ctx context.Context, path string, dirs []lockfileDir, pathEnv, l
 // shell commands, all inside one budget. Setup runs even when no lockfile is
 // tracked, but never after a failed install. See InstallFunc for the plan and
 // the result; a failed call reports no commands.
-func installAndSetupWithin(parent context.Context, path, pathEnv, logDir string, budget time.Duration, plan SetupPlan) (InstallResult, error) {
+func installAndSetupWithin(parent context.Context, path, pathEnv, logDir string, budget budgetFunc, plan SetupPlan) (InstallResult, error) {
 	dirs, err := lockfileDirs(path)
 	if err != nil {
 		return InstallResult{}, installError(path, err)
 	}
-	ctx, cancel := context.WithTimeout(parent, budget)
+	ctx, cancel := budget(parent)
 	defer cancel()
 	start := time.Now()
 	commands, err := installAll(ctx, path, dirs, pathEnv, logDir)
@@ -283,6 +283,14 @@ func describeInstallFailure(ctx context.Context, dir string, command []string, o
 
 // installTimeout is the budget all installs of one InstallDeps call share.
 const installTimeout = 5 * time.Minute
+
+// budgetFunc builds the one context that install and setup share. Tests pass
+// their own so they decide when the budget expires.
+type budgetFunc func(parent context.Context) (context.Context, context.CancelFunc)
+
+func installBudget(parent context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(parent, installTimeout)
+}
 
 // maxConcurrentInstalls caps installs server-wide: tickets launching together
 // each ran a full install at once and saturated the CPU.

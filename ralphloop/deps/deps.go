@@ -339,7 +339,7 @@ func DefaultDepsWithOverrides(overrides DepsOverrides) Deps {
 		RebaseOntoOrAbort:    rebaseOntoOrAbort,
 		WorktreeExists:       worktreeExists,
 		InstallDeps: CapInstalls(func(ctx context.Context, path, logDir string, plan SetupPlan) (InstallResult, error) {
-			return installAndSetupWithin(ctx, path, overrides.Path, logDir, installTimeout, plan)
+			return installAndSetupWithin(ctx, path, overrides.Path, logDir, installBudget, plan)
 		}),
 		LoadSetup: loadSetup,
 		ReadOccupancy: func(cwd, sessionID string) (int, bool, error) {
