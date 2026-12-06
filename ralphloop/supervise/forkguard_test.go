@@ -62,7 +62,7 @@ func TestWaitForFinish_ForkGuard_InterruptsImplementOnceWithoutCompacting(t *tes
 		if got.R.Interrupts != 1 || len(prompts) != 1 {
 			t.Fatalf("type %q: interrupts=%d prompts=%q, want one of each", ticketType, got.R.Interrupts, prompts)
 		}
-		for _, want := range []string{"110000 tokens", "Do not compact", "child tickets", "Forking when the ticket outgrows budget", "gx-implement", "finish", "`gx check` is still allowed and required", "run it again", "only finishing steps", "10K of work or less", "in this session", "restore any temporary break", "only when the ticket has no commit of its own and `git status` is clean"} {
+		for _, want := range []string{"110000 tokens", "Do not compact", "child tickets", "Forking when the ticket outgrows budget", "gx-implement", "finish", "`gx check` is still allowed and required", "run it again", "only finishing steps", "10K of work or less", "in this session", "restore any temporary break", "too big to finish", "revert", "as a patch", "only when the ticket has no commit of its own and `git status` is clean"} {
 			if !strings.Contains(prompts[0], want) {
 				t.Errorf("type %q: prompt %q lacks %q", ticketType, prompts[0], want)
 			}

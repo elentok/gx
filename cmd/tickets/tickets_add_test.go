@@ -152,6 +152,23 @@ func TestExecute_TicketsAddBody_FileOverlap(t *testing.T) {
 	}
 }
 
+func TestExecute_TicketsAddBody_UnfinishedDiffRoundTrip(t *testing.T) {
+	const diff = "diff --git a/doc.md b/doc.md\n--- a/doc.md\n+++ b/doc.md\n@@ -1,4 +1,6 @@\n title\n \n ```go\n+## Added heading\n+## Another heading\n ```\n end"
+	body := "# X\n\n## What to build\n\nApply the patch.\n\n## Unfinished diff\n\n````diff\n" + diff + "\n````\n"
+	repo, _ := cmdtest.SetupShowProject(t)
+	added, err := runIn(t, repo, "tickets", "add", "mine:epic", "--slug", "child", "--body", body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := runIn(t, repo, "tickets", "show", strings.TrimSpace(added), "--section", "Unfinished diff")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "````diff\n"+diff+"\n````") {
+		t.Errorf("section read back as %q, want the diff byte for byte", out)
+	}
+}
+
 func TestTicketsAddBody_ClaimLintSkipNote(t *testing.T) {
 	t.Parallel()
 	const body = "# X\n\n## What to build\n\nSee `docs/nowhere.md`.\n"

@@ -21,16 +21,17 @@ Read the one your job needs, with the file read tool (Read):
 ## Layout
 
 - **Always resolve the root with `gx tickets root` before locating any ticket, epic, or spec file —
-  never assume a ticket directory at cwd or repo root, even when you're already inside a worktree or
-  a subdirectory.** The root is the project's directory in the ticket store (or the canonical
-  `.scratch` for an unmigrated repo), never any worktree's own path. `gx tickets root` prints it with
-  no decoration, so `root=$(gx tickets root)` is safe to run from anywhere inside the repo. Every
-  `<root>` below refers to this resolved path.
+  never assume a ticket directory at cwd or repo root.** The root is the project's directory in the
+  ticket store (or the canonical `.scratch` for an unmigrated repo), never any worktree's own path.
+  `gx tickets root` prints it with no decoration, so `root=$(gx tickets root)` is safe to run anywhere
+  inside the repo. Every `<root>` below refers to this resolved path.
+- For a read-only count or search across all projects, use the parent folder of `gx tickets root`: its
+  direct children are the projects (not all need be), their epics inside. Archived epics sit under
+  each project's hidden `.archive`, so `rg` needs `--hidden`. Reading one ticket and writes use gx verbs.
 - One feature/epic per directory: `<root>/<epic-slug>/`
 - **List the epics with `gx tickets epics`** — prints one bare epic slug per line, alphabetically,
-  with `.archive` and other dot-prefixed directories already excluded, so it never needs filtering.
-  Use it instead of listing `<root>` yourself. The slugs compose with the resolved root:
-  `<root>/$(gx tickets epics | head -1)/issues/`.
+  with `.archive` and other dot-prefixed directories already excluded. Use it instead of listing
+  `<root>` yourself. Slugs compose with the root: `<root>/$(gx tickets epics | head -1)/issues/`.
 - A spec or plan, if one exists, is `docs/specs/<epic-slug>.md` at the repo root — not under
   `<root>`, so it can be committed alongside the code it describes.
 - A `gx-wayfinder` map lives in its epic's entry file, `<root>/<epic-slug>/ticket.md`: the frontmatter
@@ -40,18 +41,14 @@ Read the one your job needs, with the file read tool (Read):
   [Map epics](gx-tracker-maps.md#map-epics)). An epic is a map epic or a loop epic, never both. List map epics with
   `gx tickets epics --maps`. An unmigrated `.scratch` tree still uses `<root>/<epic-slug>/map.md`;
   `gx tickets migrate --to-store` folds it into `ticket.md` with `kind: map`.
-- Tickets are one file per ticket at `<root>/<epic-slug>/issues/<NN>-<slug>.md`, numbered from
-  `01` — never a single combined tickets file
+- One file per ticket: `<root>/<epic-slug>/issues/<NN>-<slug>.md`, numbered from `01`.
 - A ticket **identifier** is the filename's numeric prefix, optionally followed by one lowercase
   letter: `04`, `04a`, `04b`. The letter marks a ticket created by a
-  [mid-flight fork](gx-tracker-forking.md#mid-flight-forking); a
-  bare number is an originally-authored ticket.
+  [mid-flight fork](gx-tracker-forking.md#mid-flight-forking); a bare number is authored.
 - A ticket's canonical **address** is `project:epic/NN` (e.g. `gx:orchestrator-daemon/06`); `epic/NN`
-  and `NN` are accepted as input when the project or epic is implied. Verbs take addresses, not file
-  paths. Any registered project's prefix is accepted on `add`, `show`, `section`, `set`, `close`
+  and `NN` are accepted when the project or epic is implied. Verbs take addresses. Any registered project's prefix is accepted on `add`, `show`, `section`, `set`, `close`
   and `move` (an unknown project refuses with nothing written), so an agent can write into another
-  project's tracker — e.g. `gx:follow-ups` from a different repo. `move` still refuses a target in a
-  different project from its source.
+  project's tracker. `move` still refuses a target in a different project.
 
 ## Frontmatter
 

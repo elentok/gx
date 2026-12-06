@@ -26,7 +26,7 @@ on purpose with `${=var}`.
 Issues live as local markdown files outside the repo. There is no `.scratch/` directory and no
 `gx tickets list` command. Use these instead:
 
-- `gx tickets root` prints the store path.
+- `gx tickets root` prints the current project's folder in the ticket store, not the store itself.
 - `gx tickets epics` lists the epics.
 - `gx tickets show <addr>` shows a ticket or an epic.
 

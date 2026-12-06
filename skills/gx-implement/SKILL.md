@@ -194,16 +194,38 @@ Otherwise, and for a kind-mismatch, fork:
    compiles/typechecks — don't fork off a broken half-edit. If nothing's been coded yet (the
    trigger fired during exploration/design), there's nothing to make green; skip to step 2 and carry
    the design reasoning forward as notes instead of a diff.
+
+   **A red part too big to finish.** If getting the thread to green does not fit the tiny-remainder
+   allowance (named edits of about 10K or less), stop working on it. Do not carry on to look for a
+   green point. Save the unfinished part as a diff, then revert it:
+   - Stage the files you changed or created, and run `git stash create`. It prints a snapshot commit
+     and changes nothing, so the shared stash stack stays untouched.
+   - Take the unfinished code out of the worktree with file edits and `git restore`. A temporary
+     red-run break is restored, never carried into the patch.
+   - Run `gx check` and commit what passes (step 2). Then `git diff --binary HEAD <snapshot>` is
+     exactly the unfinished diff, with new files and binary changes. When nothing passes, the diff is
+     the whole change and the tree is back at HEAD.
 2. **Commit.**
 3. **Create the follow-up ticket(s)**, each with one command, from a body file you wrote once with a
    file write:
    `gx tickets add <epic> --parent <original-id> --slug <descriptive-slug> --expected-context-window <tokens> --body - < <file>`.
-   The body starts with a `# <title>` line. Follow
+   The body starts with a `# <title>` line. For an unfinished diff, the child body says in its own
+   words what the patch does, what is still red (the failing assertion or compile error line) and how
+   to apply it: `gx tickets show <child> --section "Unfinished diff"` piped into `git apply --3way`
+   (git skips the fence lines; if it does not apply, use the diff as a reference and write the change
+   again). Its last section is `## Unfinished diff`, holding the whole diff in a four-backtick `diff`
+   fence. Never retype or shorten the diff: write the body file with the fence opening line last,
+   then pipe the body file, the closing fence and the git output into `gx tickets add ... --body -`
+   (for example `{ cat <body-file>; git diff --binary HEAD <snapshot>; printf '%s\n' '````'; } | gx tickets add ... --body -`).
+   The diff goes in at add time, because the original never writes to a child after the add. Fence
+   lines inside a diff can make the claim lint report a false miss; pass `--allow-claim-misses` only
+   when every reported miss comes from the diff. Follow
    [gx-tracker-forking.md](../gx-tracker-forking.md#mid-flight-forking) for the rest of the body
    rules and for a refused add. Estimate by gx-to-tickets' method. `parent` is the
    only edge a fork produces: give the new ticket no `blocked_by` naming the original, and record
    nothing about it on the original. Move any not-yet-finished acceptance criteria off the original
-   ticket onto the new one(s). This chain is uncapped — each fork narrows what's left, so it's
+   ticket onto the new one(s) word for word: never reword, merge or write new criteria on your own
+   ticket. This chain is uncapped — each fork narrows what's left, so it's
    self-limiting. Do this **autonomously** — no pause for user approval; this exists to keep the
    outer loop unattended.
 
@@ -217,7 +239,8 @@ Otherwise, and for a kind-mismatch, fork:
    also does the merge that sets `status: done`: the report can only start a merge, never conclude
    one, gx's own commit count decides that. Nothing about the
    new tickets is recorded on the original; their own `parent` is the whole edge. If step 1 had
-   nothing to commit (design/exploration only, no diff), also pass `--commitless true`:
+   nothing to commit (design/exploration only, or the whole change was red and went into the child as
+   an `## Unfinished diff`), also pass `--commitless true`:
    `gx tickets set <addr> --iteration-status finished --commitless true`. Without it, ralph-loop's
    stalled-agent detection flags the forked original `needs-repair` instead of adopting it as done.
 
