@@ -336,13 +336,14 @@ func (c *ServerChat) ChatQuestion(project string, override *ServerChatConfig, se
 }
 
 // DesignReady tells the project's destinations that the Design of a map
-// finished and its implEpic holds tickets ready to queue. The source is the
-// Design's own epic, the same as its Question.
-func (c *ServerChat) DesignReady(project string, override *ServerChatConfig, designEpic, implEpic string, count int, link string) {
+// finished and its Slices hold count tickets ready to queue. firstSlice is the
+// first Slice's epic name. The source is the Design's own epic, the same as
+// its Question.
+func (c *ServerChat) DesignReady(project string, override *ServerChatConfig, designEpic, firstSlice string, count int, link string) {
 	if c == nil {
 		return
 	}
-	msg := designReadyMessage(project, implEpic, count, link).as(notifykind.DesignReady)
+	msg := designReadyMessage(project, firstSlice, count, link).as(notifykind.DesignReady)
 	c.show(msg, Target{Design: project + ":" + designEpic})
 	for _, s := range c.projectSinks(override) {
 		s.sendMessage(msg, epicSource(project+"/"+designEpic), "")

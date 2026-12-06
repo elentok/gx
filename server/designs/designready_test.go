@@ -100,6 +100,40 @@ func TestDesignReady_ReachingBranchSendsOneReadyWithEpicCountAndLink(t *testing.
 	}
 }
 
+func TestDesignReady_TwoSlicesSendOneReadyWithSummedCountAndFirstSliceLink(t *testing.T) {
+	t.Parallel()
+	hook := rigs.NewSlackHook(t)
+	gate := filepath.Join(t.TempDir(), "gate.json")
+	r := newReadyRig(t, startTwoSlicesAt(t, "create-tickets", chatTo(hook, gate)), hook, gate)
+	r.f.setDesignStepBranch(t)
+	posts := r.hook.PostsSince(r.started)
+	if len(posts) != 1 {
+		t.Fatalf("posts = %q, want one Ready", posts)
+	}
+	for _, want := range []string{"📦 Ready map-a", "The design is finished. 3 tickets are ready to queue.", r.f.base + "/#/e/proj:map-a"} {
+		if !strings.Contains(posts[0], want) {
+			t.Errorf("post lacks %q:\n%s", want, posts[0])
+		}
+	}
+	if !gateHasMark(gate, "design-ready:proj/map-a") {
+		t.Errorf("mark for the first Slice missing")
+	}
+}
+
+func TestDesignReady_TwoSlicesSeedScanMarksTheFirstSliceAndSendsNothing(t *testing.T) {
+	t.Parallel()
+	hook := rigs.NewSlackHook(t)
+	gate := filepath.Join(t.TempDir(), "gate.json")
+	r := newReadyRig(t, startTwoSlicesAt(t, "branch", chatTo(hook, gate)), hook, gate)
+	r.rescan(t)
+	if got := r.quiet(); len(got) != 0 {
+		t.Errorf("posts = %q, want none", got)
+	}
+	if !gateHasMark(gate, "design-ready:proj/map-a") {
+		t.Errorf("the seed scan should mark the first Slice")
+	}
+}
+
 func TestDesignReady_ARescanWithNoStepChangeLeavesTheStateFileUntouched(t *testing.T) {
 	t.Parallel()
 	r := startReadyRig(t, "create-tickets", "")

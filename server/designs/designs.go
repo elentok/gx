@@ -57,8 +57,26 @@ type designCtx struct {
 	repo       *git.Repo
 	epic       string
 	branch     string
-	implBranch string
-	path       string
+	implBranch string // the first Slice's stored branch: the Design merges into it at Branch
+	// sliceBranches is every Slice's stored branch, first first.
+	sliceBranches []string
+	path          string
+}
+
+// sliceBranchesOf is the stored branch of each Slice of the Design. An empty
+// list is the single <branch>-impl Slice.
+func sliceBranchesOf(e tickets.Epic) []string {
+	if len(e.Slices) == 0 {
+		return []string{tickets.ImplBranch(e)}
+	}
+	out := make([]string, len(e.Slices))
+	for i, s := range e.Slices {
+		out[i] = s.Branch
+	}
+	if out[0] == "" {
+		out[0] = tickets.ImplBranch(e)
+	}
+	return out
 }
 
 func (s *Designs) designCtxOf(project, epic string) (designCtx, error) {
@@ -86,7 +104,8 @@ func (w Worktrees) ctxOf(project, epic string) (designCtx, error) {
 	}
 	e := loadDesignEpic(projectDir, epic)
 	branch := tickets.DesignBranch(e)
-	return designCtx{projectDir, repo, epic, branch, tickets.ImplBranch(e), filepath.Join(repo.LinkedWorktreeDir(), branch)}, nil
+	branches := sliceBranchesOf(e)
+	return designCtx{projectDir, repo, epic, branch, branches[0], branches, filepath.Join(repo.LinkedWorktreeDir(), branch)}, nil
 }
 
 // pastBranchStep reports whether design_step is branch or done.
@@ -95,12 +114,14 @@ func pastBranchStep(step tickets.DesignStep) bool {
 }
 
 // afterBranch reports whether the map's Design is past the Branch step: its
-// design_step is branch or done, or the <map>-impl branch exists. The impl epic
-// alone does not count, as step 7 makes it before step 8 needs the worktree.
-// A deleted impl branch with design_step branch still counts.
+// design_step is branch or done, or any Slice's stored branch exists. The impl
+// epic alone does not count, as step 7 makes it before step 8 needs the worktree.
+// A deleted Slice branch with design_step branch still counts.
 func (c designCtx) afterBranch() bool {
 	step := tickets.DesignStep(tickets.LoadEpicTicketMD(filepath.Join(c.projectDir, c.epic)).DesignStep)
-	return pastBranchStep(step) || ticketgit.BranchExists(c.repo.Root, c.implBranch)
+	return pastBranchStep(step) || slices.ContainsFunc(c.sliceBranches, func(b string) bool {
+		return ticketgit.BranchExists(c.repo.Root, b)
+	})
 }
 
 // designDir is where a map's Design session runs: the trunk checkout once past
@@ -239,7 +260,7 @@ func (s *Designs) ScanCleanups() {
 				s.onBranch(project, epic)
 			}
 			if prev != step && step == tickets.StepBranch && readyOK {
-				s.sendReady(project, epic, counts)
+				s.sendReady(project, epic, e.Slices, counts)
 			}
 			if prev == step || !pastBranchStep(step) {
 				continue

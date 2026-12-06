@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 
 	"github.com/elentok/gx/tickets"
+	sliceslist "github.com/elentok/gx/tickets/slices"
 )
 
 // readySeedMark is taken once, by the first scan of a server that has never
@@ -22,23 +23,42 @@ func ticketCounts(epics []tickets.Epic) map[string]int {
 	return counts
 }
 
-// sendReady sends the Ready message for a map that just moved to Branch, when
-// its impl epic exists and has no mark yet. A mark that cannot be taken sends
-// nothing: a message may be lost, never doubled. The mark keeps it once across
-// restarts, as the first scan of a run treats every Design as moved.
-func (s *Designs) sendReady(project, epic string, counts map[string]int) {
-	impl := epic + tickets.ImplEpicSuffix
-	n, ok := counts[impl]
-	if !ok {
+// sliceEpics is the epic name of each Slice of the Design. An empty list is
+// the single first Slice, as for a Design that stores none.
+func sliceEpics(design string, list []sliceslist.Entry) []string {
+	if len(list) == 0 {
+		return []string{sliceslist.FirstEpic(design)}
+	}
+	out := make([]string, len(list))
+	for i, e := range list {
+		out[i] = e.Epic
+	}
+	return out
+}
+
+// sendReady sends the one Ready message for a map that just moved to Branch,
+// when its first Slice's epic exists and has no mark yet. The count sums every
+// Slice in the store; the link and subject are the first Slice's. A mark that
+// cannot be taken sends nothing: a message may be lost, never doubled. The
+// mark keeps it once across restarts, as the first scan of a run treats every
+// Design as moved.
+func (s *Designs) sendReady(project, epic string, list []sliceslist.Entry, counts map[string]int) {
+	epics := sliceEpics(epic, list)
+	first := epics[0]
+	if _, ok := counts[first]; !ok {
 		return
 	}
-	isNew, err := s.chat.MarkOnce(readyMark(project, impl))
+	n := 0
+	for _, name := range epics {
+		n += counts[name]
+	}
+	isNew, err := s.chat.MarkOnce(readyMark(project, first))
 	if err != nil {
 		s.log.Warn("design ready mark", "map", project+":"+epic, "err", err)
 		return
 	}
 	if isNew {
-		s.chat.DesignReady(project, s.projects.ChatOverride(project), epic, impl, n, epicLink(s.webURL(), project, impl))
+		s.chat.DesignReady(project, s.projects.ChatOverride(project), epic, first, n, epicLink(s.webURL(), project, first))
 	}
 }
 
@@ -73,7 +93,8 @@ func (s *Designs) seedReady() {
 		epics, _ := s.idx.EpicsOf(dir)
 		for _, e := range epics {
 			if e.IsMap && pastBranchStep(tickets.DesignStep(tickets.LoadEpicTicketMD(e.Path).DesignStep)) {
-				if _, err := s.chat.MarkOnce(readyMark(tickets.ProjectName(dir), filepath.Base(e.Path)+tickets.ImplEpicSuffix)); err != nil {
+				first := sliceEpics(filepath.Base(e.Path), e.Slices)[0]
+				if _, err := s.chat.MarkOnce(readyMark(tickets.ProjectName(dir), first)); err != nil {
 					s.log.Warn("design ready seed", "err", err)
 				}
 			}

@@ -106,6 +106,49 @@ func startDesignsAt(t *testing.T, step string, opts ...func(*server.Config)) des
 	return startDesignsIn(t, store, opts...)
 }
 
+// startTwoSlicesAt is startDesignsAt for a Design whose list holds map-a (one
+// ticket) then map-b (two tickets), each with its own name as its branch.
+func startTwoSlicesAt(t *testing.T, step string, opts ...func(*server.Config)) designsFixture {
+	t.Helper()
+	store := t.TempDir()
+	servertest.WriteTicket(t, store, "proj", "map", "01", "first", "")
+	servertest.WriteTicket(t, store, "proj", "map-a", "01", "first", "")
+	servertest.WriteTicket(t, store, "proj", "map-b", "01", "first", "")
+	servertest.WriteTicket(t, store, "proj", "map-b", "02", "second", "")
+	fm := "---\nkind: map\ndesign_step: " + step + "\nslices:\n  - epic: map-a\n    branch: map-a\n  - epic: map-b\n    branch: map-b\n---\n"
+	if err := os.WriteFile(filepath.Join(store, "proj", "map", "ticket.md"), []byte(fm), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return startDesignsIn(t, store, opts...)
+}
+
+func TestDesignsOpen_AfterBranchWithTwoSlices(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, step, branch string
+		past               bool
+	}{
+		{"step branch", "branch", "", true},
+		{"only the later slice's branch", "create-tickets", "map-b", true},
+		{"neither", "create-tickets", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := startTwoSlicesAt(t, tc.step)
+			if tc.branch != "" {
+				gitOut(t, f.repo, "branch", tc.branch)
+			}
+			res := f.open(t, "proj:map", false)
+			if res.Refused || res.Session == nil {
+				t.Fatalf("open = %+v", res)
+			}
+			dir, _ := readMeta(t, f.h, res.Session.ID)["dir"].(string)
+			if got := dir == f.repo; got != tc.past {
+				t.Errorf("dir = %q, in trunk checkout = %v, want %v", dir, got, tc.past)
+			}
+		})
+	}
+}
+
 func TestDesignsOpen_AfterBranchStartsInTheTrunkCheckout(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, step, implBranch string }{

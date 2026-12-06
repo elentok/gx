@@ -115,6 +115,38 @@ func TestDesignCleanup_RenamedDesignUsesBranchNameBranches(t *testing.T) {
 	})
 }
 
+// The Design merges into the first Slice's branch, so a later Slice's branch
+// holding the patch does not count, and the first one holding it does.
+func TestDesignCleanup_TwoSlicesChecksPatchesAgainstTheFirstSliceBranch(t *testing.T) {
+	t.Parallel()
+	t.Run("patch only in the later slice keeps the design", func(t *testing.T) {
+		f := startTwoSlicesAt(t, "create-tickets")
+		dir, id := f.openDesignWorktree(t, false)
+		gitOut(t, f.repo, "branch", "map-a", "map-design")
+		if err := os.WriteFile(filepath.Join(dir, "late.md"), []byte("late\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		gitOut(t, dir, "add", "late.md")
+		gitOut(t, dir, "commit", "-m", "late design work")
+		gitOut(t, f.repo, "branch", "map-b", "map-design")
+		f.stop(t, id)
+		f.waitForCleanupWarning(t)
+		if !f.designKept(t, dir) {
+			t.Errorf("design worktree or branch removed")
+		}
+		if log := f.serverLog(t); !strings.Contains(log, "not in map-a") {
+			t.Errorf("warning does not name map-a:\n%s", log)
+		}
+	})
+	t.Run("patch in the first slice removes the design", func(t *testing.T) {
+		f := startTwoSlicesAt(t, "create-tickets")
+		dir, id := f.openDesignWorktree(t, true)
+		gitOut(t, f.repo, "branch", "map-a", "map-design")
+		f.stop(t, id)
+		waitFor(t, func() bool { return f.designGone(t, dir) })
+	})
+}
+
 func TestDesignCleanup_RebasedImplBranchCountsAsMerged(t *testing.T) {
 	t.Parallel()
 	f := startDesignsAt(t, "create-tickets")
@@ -202,7 +234,19 @@ func (f designsFixture) setDesignStep(t *testing.T, step string) {
 	// Rename, not WriteFile: a truncating write can be rescanned half-written
 	// as an empty step, and the next rescan then sees a fresh transition.
 	tmp := ticketMD + ".tmp"
-	if err := os.WriteFile(tmp, []byte("---\nkind: map\ndesign_step: "+step+"\n---\n"), 0o644); err != nil {
+	old, err := os.ReadFile(ticketMD)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Keep the rest of the entry (a Slice list); only the step line changes.
+	var kept []string
+	for _, line := range strings.Split(string(old), "\n") {
+		if !strings.HasPrefix(line, "design_step:") {
+			kept = append(kept, line)
+		}
+	}
+	body := strings.Replace(strings.Join(kept, "\n"), "kind: map\n", "kind: map\ndesign_step: "+step+"\n", 1)
+	if err := os.WriteFile(tmp, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Rename(tmp, ticketMD); err != nil {

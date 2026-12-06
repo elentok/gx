@@ -331,15 +331,15 @@ func chatQuestionMessage(project, session, question, link string) chatMessage {
 	}
 }
 
-// designReadyMessage is the "a Design finished" message. implEpic is the new
-// epic's name. An empty link (web listener off) leaves its line out.
-func designReadyMessage(project, implEpic string, count int, link string) chatMessage {
+// designReadyMessage is the "a Design finished" message. firstSlice is the
+// first Slice's epic name. An empty link (web listener off) leaves its line out.
+func designReadyMessage(project, firstSlice string, count int, link string) chatMessage {
 	lines := []string{fmt.Sprintf("The design is finished. %d tickets are ready to queue.", count)}
 	if link != "" {
 		lines = append(lines, link)
 	}
 	return chatMessage{
-		icon: "📦", status: "Ready", subject: implEpic,
+		icon: "📦", status: "Ready", subject: firstSlice,
 		lines:   lines,
 		project: project,
 		kind:    notifyKindDesignReady,
