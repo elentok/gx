@@ -18,9 +18,10 @@ gx reads the Spend limit from the same `/usage` run it already does.
 
 - The footer's usage tray shows the amount used, the limit, the percent and the reset time.
 - A strip at the top of every page warns me when less than a threshold is left. The threshold is a
-  setting, 50 by default. I can dismiss the warning.
+  setting, 50 by default. I can close the warning with its X.
 - At 100% the queue holds new Claude starts. The strip turns red. gx reads usage more often and lifts
   the hold on its own once a reading shows room. A held ticket has an Override button.
+- New Judges stop earlier, at a spend stop mark (80% by default), so usage is left for ticket work.
 - gx keeps a history of the Spend limit. The popup shows today against yesterday and a forecast. The
   Stats page has a daily "Claude spend" card and a "Claude spend limit" card for the current period.
 
@@ -50,7 +51,8 @@ gx reads the Spend limit from the same `/usage` run it already does.
     limit, so that the CLI shows what the web shows.
 12. As a Person, I want a warning strip on every page, on desktop and phone, when less than my
     threshold is left, so that I can ask for a higher limit in time.
-13. As a Person, I want to dismiss the warning in this browser, so that it stops taking space.
+13. As a Person, I want to close the warning with its X in this browser, so that it stops taking
+    space.
 14. As a Person, I want a dismissed warning to return when the limit amount changes or a new period
     starts, so that an old dismissal does not hide a new problem.
 15. As a Person, I want a red strip at 100% that I cannot dismiss, so that I know why new work waits.
@@ -93,6 +95,8 @@ gx reads the Spend limit from the same `/usage` run it already does.
     stay as they are, so that Stats does not change for me.
 34. As a Person who filters Stats by project, I want the spend cards marked "All projects", so that I
     know the limit counts all use.
+35. As a Person, I want new Judges to stop once the spend limit reaches a mark I can set (80% by
+    default), so that follow-up work leaves money for ticket work.
 
 ## Implementation Decisions
 
@@ -134,7 +138,8 @@ Parsing rules:
   bar, strip or hold, and no history sample.
 - No spend line, or a percent-only line, is a failed reading. The last numbers are kept.
 - A good reading from `usage_report`, or a skipped reading because there is no `claude` program,
-  clears the stored Spend limit.
+  clears the stored Spend limit. A partial `usage_report` reading (one bad row skipped, another row
+  valid) is good.
 
 ### Stored spend limit
 
@@ -144,8 +149,10 @@ Parsing rules:
 - Its read time and failed mark are those of the Claude limits block, shown in the "Claude limits"
   title row, as for the 5-hour and weekly windows. The spend limit row has no mark of its own. The
   block has this read state also when a Spend limit is all it holds.
-- The server owns one rule for "a new period": the reset time changes, or the used amount goes down.
-  Dismiss and Override both use this rule, so no browser works it out for itself.
+- The server owns one rule for "a new period": the reset time changes by more than 1 minute, or the
+  used amount goes down. The printed reset time has only minutes, so a 1-second wobble in Claude's
+  time can show as a 1-minute move. A closed warning, Override and History all use this rule, so no
+  browser works it out for itself.
 - The server keeps the last readable reset time and compares every new reset time with it, never
   with an empty value. A reading with no readable reset time is not a change of reset time. That kept
   time is used only for this comparison: such a reading has no reset time in the popup, strips,
@@ -188,21 +195,26 @@ Parsing rules:
 
 ### Strips
 
-- A thin strip at the top of every page, in the same area as the low-disk strip, on desktop and
-  phone. It does not depend on the sidebar or the tray being open.
-- Warning, amber: "$34.87 left of the $250.00 Claude spend limit. Ask for a higher limit now. Resets
-  Jan 1." with an underlined "Dismiss" at the end.
-- Reached, red, with no Dismiss: "Claude spend limit reached. gx holds new Claude starts until a
-  reading shows room. Resets Jan 1."
-- Reached and overridden, red, with no Dismiss: "Claude spend limit reached. The hold is overridden.
-  Resets Jan 1."
+- The strip is the shared app strip (`webui/src/ui/strip/Strip.tsx`, mounted in `Strips` in
+  `webui/src/shell/AppShell.tsx`), on every page, on desktop and phone. It is a separate strip
+  directly after the Claude login strip, and both can show. It does not depend on the sidebar or the
+  tray being open. It has a wallet icon.
+- Warning, amber (tone `waiting`): the title "$34.87 left of the $250.00 Claude spend limit" and the
+  detail "Ask for a higher limit now. Resets Jan 1." An X close button replaces the old "Dismiss"
+  link.
+- Reached, red (tone `paused`), with no X: the title "Claude spend limit reached" and the detail
+  "gx holds new Claude starts until a reading shows room. Resets Jan 1."
+- Reached and overridden, red, with no X: the title "Claude spend limit reached" and the detail
+  "The hold is overridden. Resets Jan 1."
 - Amounts use the printed currency symbol. With no reset time the "Resets" sentence is left out.
 - A failed reading keeps the strip that the last numbers call for.
 
 ### Dismissal
 
-- The browser keeps the dismissal in local storage, so each browser and device has its own. The
-  server stores nothing about it. Storage that throws is ignored, as elsewhere in the web UI.
+- The X on the amber strip closes it. The browser keeps the choice in local storage, in the way of
+  `webui/src/claude/warningHide.ts` but with no 24-hour expiry, so each browser and device has its
+  own. The server stores nothing about it. Storage that throws is ignored, as elsewhere in the web
+  UI.
 - The browser saves the limit amount and the summary's period key with the dismissal, and compares
   both.
 - The warning stays hidden until the limit amount changes or a new period starts. Changing the
@@ -220,6 +232,10 @@ Parsing rules:
 - The existing "Spend limits" group is renamed to "Daily budget". Its keys do not change, so no
   config migration is needed.
 - The new key follows the rules for a new config key, so the Settings page shows it.
+- The group "Spend limits" is unchanged by main, so the rename to "Daily budget" stands.
+- A second number setting, `execution-queue.judge-spend-stop-mark`, 80 by default, range 1 to 98, sits
+  with the 5-hour and weekly Judge stop marks (see "The Judge spend stop mark"). It is a percent of
+  the spend limit.
 
 ### The spend hold
 
@@ -232,8 +248,9 @@ Parsing rules:
   covers it.
 - The verdict follows the current form: `Claude usage: 100% of the spend limit, resets <time>`, with
   no reset part when there is none. The prefix gives the held ticket its Override button.
-- While the spend hold is on, a queued ticket shows this verdict before `rate-limited`. The order of
-  the other holds does not change.
+- While the spend hold is on, a queued ticket shows this verdict before `rate-limited`. The order in
+  `ClaimHold` is: harness missing, Claude login, spend hold, rate-limited, the 5-hour and weekly gate,
+  Judge pace. The login stays first because no reset lifts it.
 - Before the first good reading with a limit, gx holds nothing. A failed reading keeps the last good
   numbers, so the hold stays until a good reading with room, the reset time or Override.
 
@@ -263,6 +280,9 @@ Parsing rules:
   counts again, and queued tickets show `rate-limited` once the spend hold is not on.
 - The server tells the run loop to release the hold through a real interface. It does not reuse the
   fixture-only release file.
+- The release goes through the hold's own loop in `ralphloop/supervise`, so `onContinued` fires (also
+  when no prompt is sent) and the rate-limited mark clears. Otherwise a held Judge could be stopped
+  early by `server/sched/judgelimit.go`.
 - gx does not try to tell a spend refusal from another rate limit. On such a machine an early retry
   costs one refused request.
 - A machine with no stored Spend limit, and Codex runs, behave as today.
@@ -273,6 +293,19 @@ gx cannot raise a spend limit. Only the limit's owner or the end of the period m
 on its own when a reading shows room or the reset time passes. The web button that ends the hold is
 Override on a held ticket.
 
+### The Judge spend stop mark
+
+- The Judge pace gets a third mark besides the 5-hour and weekly marks. A new Judge is held while the
+  stored spend limit's percent is at or above `execution-queue.judge-spend-stop-mark` (80 by
+  default, 1 to 98), as the other marks hold. A Judge that a Person's action starts skips it, as
+  today.
+- The verdict reads "the spend mark of 80% is reached (86% of the spend limit)". The pace cause is
+  `spend-mark`, shown as "the spend mark" in the follow-ups list, next to "the weekly mark".
+- The mark uses the last good numbers after a failed reading. It ends at the reset time. With no reset
+  time it holds until a reading is below the mark, and the verdict has no next start time.
+- With no stored spend limit the mark never holds. A saved change takes effect without a restart.
+- At 100% the spend hold already stops Judges, as it stops every Claude claim.
+
 ### History
 
 - One sample per good reading when the amount, the limit or the reset time changes, and otherwise one
@@ -281,7 +314,7 @@ Override on a held ticket.
   forward, the new period's first amount counts in full. When it moves backward, that sample adds
   nothing. A drop adds nothing. The very first sample adds nothing. A sample with no readable reset
   time is no move in either direction, so only its rise counts. The next readable reset time is
-  compared with the last readable one.
+  compared with the last readable one. A reset time that moves by 1 minute or less is no move.
 - A changed limit keeps the daily amounts.
 - After a currency change, the chip, forecast and charts use only samples in the new currency.
 
@@ -298,20 +331,27 @@ Override on a held ticket.
 
 ### Stats cards
 
-- Both cards are in "Cost and effort", placed as in the approved mock, before the Claude burn cards.
-- "Claude spend": one bar per day over the selected range, the range total, the daily average, the
-  7-day average and the forecast. The 7-day average shows once there are 3 full days, also for a
+- Both cards are in "Cost and effort", before the Claude burn cards, which come before the quota
+  cards (the order is spend cards, burn cards, quota cards). Each can be pinned like any Stats card,
+  with the ids `claude-spend` and `claude-spend-limit`.
+- Spend money uses the shared formatter `webui/src/ui/stat-card/format.ts`, which gets a currency
+  symbol. There is no second formatter.
+- "Claude spend": one bar per day over the selected range (2 weeks by default, 30d or 90d), leaving
+  coming days out of the averages, the range total, the daily average, the 7-day average and the
+  forecast. The 7-day average shows once there are 3 full days, also for a
   daily limit. It follows the burn cards for partial data. It shows once any spend sample exists.
 - "Claude spend limit": the amount used of the limit with the period words, the forecast, and a line
   of the total spent in the current period, with the limit as a line and a dashed forecast. It shows
-  only while a Spend limit is stored.
+  only while a Spend limit is stored. It keeps its own period axis, ignores the range picker and uses
+  the current chart style of the Stats page.
 - With a period and a reset time, the chart axis starts one period before the reset. Otherwise it
   runs from the first sample of the current period to now, with no "resets" label and no dashed
   forecast line.
 - The line draws only what gx saw. A changed limit draws the new limit line.
 - Past the reset time the cards keep the stored history and show no forecast.
 - A machine with no Spend limit and no sample shows neither card.
-- "Claude weekly burn" and "Claude 5-hour burn" stay as they are, also with no readings.
+- "Claude weekly burn" and "Claude 5-hour burn" stay as they are, also with no readings. So do the
+  quota cards.
 - Under a project filter both spend cards are marked "All projects", like the burn cards.
 - The data comes with the existing stats response.
 
@@ -406,24 +446,37 @@ covers the look.
   - `hold`: the same with $250.00 of $250.00, 100%.
 - Existing flows: `settings-page.e2e.ts` 200 and `disk.e2e.ts` 76 must still pass.
 - New flow to write, the spend limit tray and strip flow, strip steps on shape `low`: the amber strip
-  reads "$34.87 left of the $250.00 Claude spend limit. Ask for a higher limit now." with the reset
-  date and "Dismiss". It shows on the Epics page and on Settings. Press Dismiss and reload: it stays
-  hidden. Change the control file to $260.00 as the limit and refresh from the tray: it returns. In
+  has the title "$34.87 left of the $250.00 Claude spend limit" and the detail "Ask for a higher
+  limit now. Resets Jan 1." and an X button. It shows on the Epics page and on Settings, below the
+  Claude login strip when that shows. Press the X and reload: it stays hidden. Change the control file to $260.00 as the limit and refresh from the tray: it returns. In
   Settings, "Ralph loop", "Budget", the groups "Claude spend limit" and "Daily budget" show. Save the
   threshold as 0: the amber strip goes with no reload. Save 50 again, set the viewport to 390 px with
   the sidebar closed: the strip shows. The flow takes the next free catalog number, and
   `playwrightguard`'s flow budget rises to match.
-- Further steps of that flow on shape `hold`: the red strip reads "Claude spend limit reached. gx
-  holds new Claude starts until a reading shows room." with no Dismiss. Queue `ready-epic` and press
-  Override on its held ticket: the strip reads "Claude spend limit reached. The hold is overridden."
+- Further steps of that flow on shape `hold`: the red strip has the title "Claude spend limit
+  reached" and the detail "gx holds new Claude starts until a reading shows room. Resets Jan 1." with
+  no X. Queue `ready-epic` and press Override on its held ticket: the detail reads "The hold is
+  overridden. Resets Jan 1."
 - CLI check: start shape `low` with `--config budget.claude-spend-warn-below=20`. `gx usage summary --json` does not
   mark the warning. Start it with the default threshold: it does. Start shape `hold` with the
   threshold at 0: the JSON still marks the limit as reached.
 - Go tests: the below-threshold rule under, at and over the line, threshold 0, the new-period rule
-  (reset time changed, used amount lower, reset missing, and the same reset before and after a
-  missing one), the period key changing only on a new period, and the registry entry and groups.
-- Vitest: three strip texts, no "Resets" sentence without a reset, a dismissal kept and then ended by
-  a new limit or period but not by a new threshold, storage that throws, no strip past the reset.
+  (reset time changed, used amount lower, reset missing, the same reset before and after a missing
+  one, and a reset moved by 1 minute or less), the period key changing only on a new period, and the
+  registry entry and groups.
+- Vitest: three strip texts, the X only on the amber strip, no "Resets" sentence without a reset, a
+  closed warning kept and then ended by a new limit or period but not by a new threshold, storage
+  that throws, no strip past the reset.
+
+### The Judge spend stop mark (story 35)
+
+- Surfaces: web Settings, the follow-ups list, the Judge pace verdict.
+- Go tests: a Judge is held at and above the mark and not below it; the verdict text and the
+  `spend-mark` cause; the last good numbers after a failed reading; the reset time ends it; with no
+  reset time it holds until a reading is below the mark, with no next start time; with no stored
+  spend limit it never holds; a Judge a Person's action starts skips it; the key's default 80, range
+  1 to 98 and its reload without a restart; the registry entry next to the other two marks.
+- Vitest: the follow-ups list says "the spend mark" for the cause.
 
 ### The hold (stories 19 to 27)
 
@@ -475,7 +528,7 @@ covers the look.
   far" and the forecast. Stats shows "Claude spend" and "Claude spend limit" with the total,
   averages, forecast, limit line and dashed forecast. Pick 30d: the daily card has 30 days. Pick a
   project: both cards say "All projects" and keep their numbers. At 390 px there is no sideways
-  scroll. The flow takes the next free catalog number, and `playwrightguard`'s flow budget rises to
+  scroll. Pin each spend card: it moves to "Pinned" and back. The flow takes the next free catalog number, and `playwrightguard`'s flow budget rises to
   match.
 - Further steps of that flow: shape `no-period` shows "of $250.00" with no period words, no
   forecast, no "resets" label and no dashed line. Shape `no-limit` shows neither spend card, and
@@ -505,8 +558,9 @@ covers the look.
   `nav-buttons`, `panel`, `spend-row`, `chip`, `forecast`, `spend-daily-card`, `spend-period-card`.
 
 Notes for the look check. The popup in both mocks is a hand-placed copy, so the real popover's place
-wins. Dates and sample values differ from the fixture's. The history mock draws 24 sample days under
-a 7d selector, while the built card follows the selector. Only the "Cost and effort" section is in
+wins. Dates and sample values differ from the fixture's. These mocks predate main's shared strip and
+the rewritten Stats page, so the next map ticket redraws them and the Mock states lines above are
+updated then. Only the "Cost and effort" section is in
 the history mock.
 
 ## Out of Scope
