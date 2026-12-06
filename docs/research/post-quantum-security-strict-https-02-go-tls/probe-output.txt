@@ -1,0 +1,90 @@
+go=go1.27.4 (go.mod says 1.27.3)
+
+=== A. server = gx today (MinVersion 1.2, default groups) ===
+A1 Go default client                         client: OK version=TLS 1.3 curve=X25519MLKEM768
+                                             server: OK version=TLS 1.3 curve=X25519MLKEM768(4588) hrr=false
+                                             hello: calls=1 remote=127.0.0.1:49960 sni="localhost" versions=[TLS 1.3,TLS 1.2] groups=[X25519MLKEM768(4588),SecP256r1MLKEM768(4587),SecP384r1MLKEM1024(4589),X25519(29),CurveP256(23),CurveP384(24),CurveP521(25)] hrr=false exts=11
+A2 Go client, classical only                 client: OK version=TLS 1.3 curve=X25519
+                                             server: OK version=TLS 1.3 curve=X25519(29) hrr=false
+A3 Go client, max TLS 1.2                    client: OK version=TLS 1.2 curve=X25519
+                                             server: OK version=TLS 1.2 curve=X25519(29) hrr=false
+A4 openssl, all hybrids + X25519 (order)     client: openssl -groups X25519:SecP384r1MLKEM1024:SecP256r1MLKEM768:X25519MLKEM768 => verify error:num=18:self-signed certificate; Protocol version: TLSv1.3; Negotiated TLS1.3 group: X25519MLKEM768
+                                             server: OK version=TLS 1.3 curve=X25519MLKEM768(4588) hrr=true
+                                             hello: calls=1 remote=127.0.0.1:49963 sni="localhost" versions=[TLS 1.3,TLS 1.2] groups=[X25519(29),SecP384r1MLKEM1024(4589),SecP256r1MLKEM768(4587),X25519MLKEM768(4588)] hrr=false exts=11
+A5 openssl, SecP256 + SecP384 hybrids only   client: openssl -groups SecP384r1MLKEM1024:SecP256r1MLKEM768 => verify error:num=18:self-signed certificate; Protocol version: TLSv1.3; Negotiated TLS1.3 group: SecP384r1MLKEM1024
+                                             server: OK version=TLS 1.3 curve=SecP384r1MLKEM1024(4589) hrr=false
+A6 openssl, MLKEM1024 (pure) then X25519     client: openssl -groups MLKEM1024:X25519 => verify error:num=18:self-signed certificate; Protocol version: TLSv1.3
+                                             server: OK version=TLS 1.3 curve=X25519(29) hrr=true
+A7 openssl, X25519MLKEM768 first keyshare    client: openssl -groups X25519MLKEM768:X25519 => verify error:num=18:self-signed certificate; Protocol version: TLSv1.3; Negotiated TLS1.3 group: X25519MLKEM768
+                                             server: OK version=TLS 1.3 curve=X25519MLKEM768(4588) hrr=false
+A8 openssl, X25519 first keyshare, hybrid 2nd client: openssl -groups X25519:X25519MLKEM768 => verify error:num=18:self-signed certificate; Protocol version: TLSv1.3; Negotiated TLS1.3 group: X25519MLKEM768
+                                             server: OK version=TLS 1.3 curve=X25519MLKEM768(4588) hrr=true
+                                             hello: calls=1 remote=127.0.0.1:49967 sni="localhost" versions=[TLS 1.3,TLS 1.2] groups=[X25519(29),X25519MLKEM768(4588)] hrr=false exts=11
+
+=== B. server = strict (TLS 1.3, three hybrids) ===
+B1 Go default client                         client: OK version=TLS 1.3 curve=X25519MLKEM768
+                                             server: OK version=TLS 1.3 curve=X25519MLKEM768(4588) hrr=false
+                                             hello: calls=1 remote=127.0.0.1:49968 sni="localhost" versions=[TLS 1.3,TLS 1.2] groups=[X25519MLKEM768(4588),SecP256r1MLKEM768(4587),SecP384r1MLKEM1024(4589),X25519(29),CurveP256(23),CurveP384(24),CurveP521(25)] hrr=false exts=11
+B2 Go client, classical only                 client: FAIL remote error: tls: handshake failure
+                                             server: FAIL err="tls: no key exchanges supported by both client and server" type=*errors.errorString state{version=TLS 1.3 curve=CurveID(0) sni="" hrr=false}
+                                             hello: calls=1 remote=127.0.0.1:49969 sni="localhost" versions=[TLS 1.3,TLS 1.2] groups=[X25519(29),CurveP256(23)] hrr=false exts=11
+B3 Go client, max TLS 1.2                    client: FAIL remote error: tls: protocol version not supported
+                                             server: FAIL err="tls: client offered only unsupported versions: [303]" type=*errors.errorString state{version=0x0000 curve=CurveID(0) sni="" hrr=false}
+                                             hello: calls=1 remote=127.0.0.1:49970 sni="localhost" versions=[TLS 1.2] groups=[X25519(29),CurveP256(23),CurveP384(24),CurveP521(25)] hrr=false exts=10
+B4 Go client, SecP256r1MLKEM768+X25519       client: OK version=TLS 1.3 curve=SecP256r1MLKEM768
+                                             server: OK version=TLS 1.3 curve=SecP256r1MLKEM768(4587) hrr=false
+B5 openssl, X25519 first keyshare, hybrid 2nd client: openssl -groups X25519:X25519MLKEM768 => verify error:num=18:self-signed certificate; Protocol version: TLSv1.3; Negotiated TLS1.3 group: X25519MLKEM768
+                                             server: OK version=TLS 1.3 curve=X25519MLKEM768(4588) hrr=true
+                                             hello: calls=1 remote=127.0.0.1:49972 sni="localhost" versions=[TLS 1.3,TLS 1.2] groups=[X25519(29),X25519MLKEM768(4588)] hrr=false exts=11
+B6 openssl, X25519 only                      client: openssl -groups X25519 => 00D2C0F901000000:error:0A000410:SSL routines:ssl3_read_bytes:tls alert handshake failure:ssl/record/rec_layer_s3.c:910:SSL alert number 40
+                                             server: FAIL err="tls: no key exchanges supported by both client and server" type=*errors.errorString state{version=TLS 1.3 curve=CurveID(0) sni="" hrr=false}
+                                             hello: calls=1 remote=127.0.0.1:49973 sni="localhost" versions=[TLS 1.3,TLS 1.2] groups=[X25519(29)] hrr=false exts=11
+B7 openssl, TLS 1.2                          client: openssl -tls1_2 => 00D2C0F901000000:error:0A00042E:SSL routines:ssl3_read_bytes:tlsv1 alert protocol version:ssl/record/rec_layer_s3.c:910:SSL alert number 70
+                                             server: FAIL err="tls: client offered only unsupported versions: [303 302 301]" type=*errors.errorString state{version=0x0000 curve=CurveID(0) sni="" hrr=false}
+                                             hello: calls=1 remote=127.0.0.1:49974 sni="localhost" versions=[TLS 1.2,TLS 1.1,TLS 1.0] groups=[X25519(29),CurveP256(23),CurveID(30)(30),CurveP384(24),CurveP521(25),CurveID(256)(256),CurveID(257)(257)] hrr=false exts=8
+B8 openssl, MLKEM768 pure only               client: openssl -groups MLKEM768 => 00D2C0F901000000:error:0A000410:SSL routines:ssl3_read_bytes:tls alert handshake failure:ssl/record/rec_layer_s3.c:910:SSL alert number 40
+                                             server: FAIL err="tls: no key exchanges supported by both client and server" type=*errors.errorString state{version=TLS 1.3 curve=CurveID(0) sni="" hrr=false}
+B9 openssl, MLKEM1024 pure only              client: openssl -groups MLKEM1024 => 00D2C0F901000000:error:0A000410:SSL routines:ssl3_read_bytes:tls alert handshake failure:ssl/record/rec_layer_s3.c:910:SSL alert number 40
+                                             server: FAIL err="tls: no key exchanges supported by both client and server" type=*errors.errorString state{version=TLS 1.3 curve=CurveID(0) sni="" hrr=false}
+B10 openssl, SecP384r1MLKEM1024 only         client: openssl -groups SecP384r1MLKEM1024 => verify error:num=18:self-signed certificate; Protocol version: TLSv1.3; Negotiated TLS1.3 group: SecP384r1MLKEM1024
+                                             server: OK version=TLS 1.3 curve=SecP384r1MLKEM1024(4589) hrr=false
+
+=== C. server = strict, X25519MLKEM768 only ===
+C1 Go default client                         client: OK version=TLS 1.3 curve=X25519MLKEM768
+                                             server: OK version=TLS 1.3 curve=X25519MLKEM768(4588) hrr=false
+C2 Go client, SecP256r1MLKEM768+X25519       client: FAIL remote error: tls: handshake failure
+                                             server: FAIL err="tls: no key exchanges supported by both client and server" type=*errors.errorString state{version=TLS 1.3 curve=CurveID(0) sni="" hrr=false}
+C3 openssl, SecP256r1MLKEM768 then X25519MLKEM768 client: openssl -groups SecP256r1MLKEM768:X25519MLKEM768 => verify error:num=18:self-signed certificate; Protocol version: TLSv1.3; Negotiated TLS1.3 group: X25519MLKEM768
+                                             server: OK version=TLS 1.3 curve=X25519MLKEM768(4588) hrr=true
+                                             hello: calls=1 remote=127.0.0.1:49980 sni="localhost" versions=[TLS 1.3,TLS 1.2] groups=[SecP256r1MLKEM768(4587),X25519MLKEM768(4588)] hrr=false exts=10
+
+=== D. server = TLS 1.3, pure MLKEM1024 only (explicit list) ===
+D1 openssl, MLKEM1024                        client: openssl -groups MLKEM1024 => verify error:num=18:self-signed certificate; Protocol version: TLSv1.3; Negotiated TLS1.3 group: MLKEM1024
+                                             server: OK version=TLS 1.3 curve=MLKEM1024(514) hrr=false
+
+=== E. GODEBUG switches on the default list (server = gx today) ===
+E1 tlsmlkem=0, openssl X25519MLKEM768 only   client: openssl -groups X25519MLKEM768 => 00D2C0F901000000:error:0A000410:SSL routines:ssl3_read_bytes:tls alert handshake failure:ssl/record/rec_layer_s3.c:910:SSL alert number 40
+                                             server: FAIL err="tls: no key exchanges supported by both client and server" type=*errors.errorString state{version=TLS 1.3 curve=CurveID(0) sni="" hrr=false}
+E2 tlsmlkem=0, openssl X25519MLKEM768:X25519 client: openssl -groups X25519MLKEM768:X25519 => verify error:num=18:self-signed certificate; Protocol version: TLSv1.3
+                                             server: OK version=TLS 1.3 curve=X25519(29) hrr=true
+E3 tlsmlkem=0 + explicit strict list         client: openssl -groups X25519MLKEM768 => verify error:num=18:self-signed certificate; Protocol version: TLSv1.3; Negotiated TLS1.3 group: X25519MLKEM768
+                                             server: OK version=TLS 1.3 curve=X25519MLKEM768(4588) hrr=false
+E4 tlssecpmlkem=0, openssl SecP256r1MLKEM768 client: openssl -groups SecP256r1MLKEM768 => 00D2C0F901000000:error:0A000410:SSL routines:ssl3_read_bytes:tls alert handshake failure:ssl/record/rec_layer_s3.c:910:SSL alert number 40
+                                             server: FAIL err="tls: no key exchanges supported by both client and server" type=*errors.errorString state{version=TLS 1.3 curve=CurveID(0) sni="" hrr=false}
+E5 tlssecpmlkem=0, openssl X25519MLKEM768    client: openssl -groups X25519MLKEM768 => verify error:num=18:self-signed certificate; Protocol version: TLSv1.3; Negotiated TLS1.3 group: X25519MLKEM768
+                                             server: OK version=TLS 1.3 curve=X25519MLKEM768(4588) hrr=false
+
+=== F. per-connection config: flip strict with no restart ===
+F1 today: classical client connects          client: OK version=TLS 1.3 curve=X25519
+                                             server: OK version=TLS 1.3 curve=X25519(29) hrr=false
+F2 strict: same client new connection        client: FAIL remote error: tls: handshake failure
+                                             server: FAIL err="tls: no key exchanges supported by both client and server" type=*errors.errorString state{version=TLS 1.3 curve=CurveID(0) sni="" hrr=false}
+F3                                           old connection after flip: write err=<nil> read err=<nil>
+F4 flipped back: classical client connects   client: OK version=TLS 1.3 curve=X25519
+                                             server: OK version=TLS 1.3 curve=X25519(29) hrr=false
+
+=== G. http.Server with ErrorLog (gx wraps tls.Server around the conn) ===
+G1 default Go client via http.Client: handler saw version=TLS 1.3 curve=X25519MLKEM768
+G2 classical Go client via http.Client: client err = Get "https://127.0.0.1:49990/": remote error: tls: handshake failure
+G2 http.Server.ErrorLog got: "http: TLS handshake error from 127.0.0.1:49992: tls: no key exchanges supported by both client and server"
+G3 joined by RemoteAddr 127.0.0.1:49992: groups=[X25519(29)] versions=[TLS 1.3,TLS 1.2] sni=""

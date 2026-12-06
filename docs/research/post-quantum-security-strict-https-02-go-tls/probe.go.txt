@@ -1,0 +1,385 @@
+//go:build ignore
+
+// Probe for map ticket gx:post-quantum-security-strict-https/02. It is a
+// throwaway program, not product code. It is stored as probe.go.txt because
+// the envguard test counts os.Setenv in every .go file. To run it, copy it to
+// a probe.go outside the module tree, build it, and run the binary under
+// scripts/proc-cap (the run in probe-output.txt did exactly that). It starts a TLS
+// server on loopback, drives it with Go clients and with `openssl s_client`
+// (one short child process at a time), and prints what the server could read.
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"math/big"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"runtime"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+const opensslBin = "/opt/homebrew/opt/openssl/bin/openssl"
+
+// Server modes. Each one is a tls.Config that GetConfigForClient hands out.
+const (
+	modeToday   = iota // gx today: MinVersion 1.2, default groups
+	modeStrict         // TLS 1.3 only, the three hybrid groups
+	modeStrictX        // TLS 1.3 only, X25519MLKEM768 only
+	modePure           // TLS 1.3 only, MLKEM1024 (pure) only
+)
+
+var mode atomic.Int32
+
+// hello is what GetConfigForClient saw, stored on the connection wrapper.
+type hello struct {
+	mu       sync.Mutex
+	calls    int
+	remote   string
+	sni      string
+	versions []uint16
+	curves   []tls.CurveID
+	exts     []uint16
+	hrr      bool
+}
+
+type recConn struct {
+	net.Conn
+	h hello
+}
+
+type srvResult struct {
+	h     *hello
+	state tls.ConnectionState
+	err   error
+}
+
+var results = make(chan srvResult, 32)
+
+func baseConfig(cert tls.Certificate) *tls.Config {
+	cfg := &tls.Config{Certificates: []tls.Certificate{cert}}
+	cfg.GetConfigForClient = func(chi *tls.ClientHelloInfo) (*tls.Config, error) {
+		if rc, ok := chi.Conn.(*recConn); ok {
+			rc.h.mu.Lock()
+			rc.h.calls++
+			rc.h.remote = chi.Conn.RemoteAddr().String()
+			rc.h.sni = chi.ServerName
+			rc.h.versions = chi.SupportedVersions
+			rc.h.curves = chi.SupportedCurves
+			rc.h.exts = chi.Extensions
+			rc.h.hrr = chi.HelloRetryRequest
+			rc.h.mu.Unlock()
+		}
+		c := cfg.Clone()
+		c.GetConfigForClient = nil
+		switch int(mode.Load()) {
+		case modeToday:
+			c.MinVersion = tls.VersionTLS12
+		case modeStrict:
+			c.MinVersion = tls.VersionTLS13
+			c.CurvePreferences = []tls.CurveID{tls.X25519MLKEM768, tls.SecP256r1MLKEM768, tls.SecP384r1MLKEM1024}
+		case modeStrictX:
+			c.MinVersion = tls.VersionTLS13
+			c.CurvePreferences = []tls.CurveID{tls.X25519MLKEM768}
+		case modePure:
+			c.MinVersion = tls.VersionTLS13
+			c.CurvePreferences = []tls.CurveID{tls.MLKEM1024}
+		}
+		return c, nil
+	}
+	return cfg
+}
+
+func newCert() tls.Certificate {
+	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	tpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "localhost"},
+		DNSNames: []string{"localhost"}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tpl, tpl, &key.PublicKey, key)
+	if err != nil {
+		log.Fatal(err)
+	}
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}
+}
+
+// serveRaw handshakes explicitly (like a gx listener that owns the handshake)
+// and reports the result, then echoes so a long-lived connection can be tested.
+func serveRaw(ln net.Listener, cfg *tls.Config) {
+	for {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		go func() {
+			rc := &recConn{Conn: c}
+			tc := tls.Server(rc, cfg)
+			_ = tc.SetDeadline(time.Now().Add(5 * time.Second))
+			herr := tc.Handshake()
+			results <- srvResult{h: &rc.h, state: tc.ConnectionState(), err: herr}
+			if herr == nil {
+				_, _ = io.Copy(tc, tc)
+			}
+			tc.Close()
+		}()
+	}
+}
+
+func names(cs []tls.CurveID) string {
+	var s []string
+	for _, c := range cs {
+		s = append(s, fmt.Sprintf("%v(%d)", c, uint16(c)))
+	}
+	return strings.Join(s, ",")
+}
+
+func vnames(vs []uint16) string {
+	var s []string
+	for _, v := range vs {
+		s = append(s, tls.VersionName(v))
+	}
+	return strings.Join(s, ",")
+}
+
+func report(label, client string, withHello bool) {
+	fmt.Printf("%-44s client: %s\n", label, client)
+	select {
+	case r := <-results:
+		var ae tls.AlertError
+		var rhe tls.RecordHeaderError
+		kind := fmt.Sprintf("%T", r.err)
+		if errors.As(r.err, &ae) {
+			kind += " (AlertError)"
+		}
+		if errors.As(r.err, &rhe) {
+			kind += " (RecordHeaderError)"
+		}
+		if r.err != nil {
+			fmt.Printf("%-44s server: FAIL err=%q type=%s state{version=%s curve=%v sni=%q hrr=%v}\n", "", r.err.Error(), kind, tls.VersionName(r.state.Version), r.state.CurveID, r.state.ServerName, r.state.HelloRetryRequest)
+		} else {
+			fmt.Printf("%-44s server: OK version=%s curve=%v(%d) hrr=%v\n", "", tls.VersionName(r.state.Version), r.state.CurveID, uint16(r.state.CurveID), r.state.HelloRetryRequest)
+		}
+		if withHello {
+			r.h.mu.Lock()
+			fmt.Printf("%-44s hello: calls=%d remote=%s sni=%q versions=[%s] groups=[%s] hrr=%v exts=%d\n", "", r.h.calls, r.h.remote, r.h.sni, vnames(r.h.versions), names(r.h.curves), r.h.hrr, len(r.h.exts))
+			r.h.mu.Unlock()
+		}
+	case <-time.After(4 * time.Second):
+		fmt.Printf("%-44s server: no result in 4s\n", "")
+	}
+}
+
+func goClient(addr string, cc *tls.Config) (string, *tls.Conn) {
+	cc.InsecureSkipVerify = true
+	cc.ServerName = "localhost"
+	d := &net.Dialer{Timeout: 3 * time.Second}
+	c, err := tls.DialWithDialer(d, "tcp", addr, cc)
+	if err != nil {
+		return "FAIL " + err.Error(), nil
+	}
+	st := c.ConnectionState()
+	return fmt.Sprintf("OK version=%s curve=%v", tls.VersionName(st.Version), st.CurveID), c
+}
+
+func goRun(label, addr string, cc *tls.Config, hello bool) {
+	out, c := goClient(addr, cc)
+	if c != nil {
+		c.Close()
+	}
+	report(label, out, hello)
+}
+
+func sslRun(label, addr string, hello bool, args ...string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	a := append([]string{"s_client", "-connect", addr, "-brief", "-servername", "localhost"}, args...)
+	cmd := exec.CommandContext(ctx, opensslBin, a...)
+	cmd.Stdin = strings.NewReader("")
+	var buf bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &buf, &buf
+	_ = cmd.Run()
+	var keep []string
+	for _, l := range strings.Split(buf.String(), "\n") {
+		if strings.HasPrefix(l, "Protocol version") || strings.Contains(l, "group:") || strings.Contains(l, "alert") || strings.Contains(l, "error") && !strings.Contains(l, "Verification") {
+			keep = append(keep, strings.TrimSpace(l))
+		}
+	}
+	if len(keep) == 0 {
+		keep = []string{"(no matching output) " + strings.ReplaceAll(strings.TrimSpace(buf.String()), "\n", " | ")}
+	}
+	report(label, "openssl "+strings.Join(args, " ")+" => "+strings.Join(keep, "; "), hello)
+}
+
+func section(s string) { fmt.Printf("\n=== %s ===\n", s) }
+
+func main() {
+	cert := newCert()
+	cfg := baseConfig(cert)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer ln.Close()
+	go serveRaw(ln, cfg)
+	addr := ln.Addr().String()
+	fmt.Printf("go=%s (go.mod says 1.27.3)\n", goVersion())
+
+	section("A. server = gx today (MinVersion 1.2, default groups)")
+	mode.Store(modeToday)
+	goRun("A1 Go default client", addr, &tls.Config{}, true)
+	goRun("A2 Go client, classical only", addr, &tls.Config{CurvePreferences: []tls.CurveID{tls.X25519, tls.CurveP256}}, false)
+	goRun("A3 Go client, max TLS 1.2", addr, &tls.Config{MaxVersion: tls.VersionTLS12}, false)
+	sslRun("A4 openssl, all hybrids + X25519 (order)", addr, true, "-groups", "X25519:SecP384r1MLKEM1024:SecP256r1MLKEM768:X25519MLKEM768")
+	sslRun("A5 openssl, SecP256 + SecP384 hybrids only", addr, false, "-groups", "SecP384r1MLKEM1024:SecP256r1MLKEM768")
+	sslRun("A6 openssl, MLKEM1024 (pure) then X25519", addr, false, "-groups", "MLKEM1024:X25519")
+	sslRun("A7 openssl, X25519MLKEM768 first keyshare", addr, false, "-groups", "X25519MLKEM768:X25519")
+	sslRun("A8 openssl, X25519 first keyshare, hybrid 2nd", addr, true, "-groups", "X25519:X25519MLKEM768")
+
+	section("B. server = strict (TLS 1.3, three hybrids)")
+	mode.Store(modeStrict)
+	goRun("B1 Go default client", addr, &tls.Config{}, true)
+	goRun("B2 Go client, classical only", addr, &tls.Config{CurvePreferences: []tls.CurveID{tls.X25519, tls.CurveP256}}, true)
+	goRun("B3 Go client, max TLS 1.2", addr, &tls.Config{MaxVersion: tls.VersionTLS12}, true)
+	goRun("B4 Go client, SecP256r1MLKEM768+X25519", addr, &tls.Config{CurvePreferences: []tls.CurveID{tls.SecP256r1MLKEM768, tls.X25519}}, false)
+	sslRun("B5 openssl, X25519 first keyshare, hybrid 2nd", addr, true, "-groups", "X25519:X25519MLKEM768")
+	sslRun("B6 openssl, X25519 only", addr, true, "-groups", "X25519")
+	sslRun("B7 openssl, TLS 1.2", addr, true, "-tls1_2")
+	sslRun("B8 openssl, MLKEM768 pure only", addr, false, "-groups", "MLKEM768")
+	sslRun("B9 openssl, MLKEM1024 pure only", addr, false, "-groups", "MLKEM1024")
+	sslRun("B10 openssl, SecP384r1MLKEM1024 only", addr, false, "-groups", "SecP384r1MLKEM1024")
+
+	section("C. server = strict, X25519MLKEM768 only")
+	mode.Store(modeStrictX)
+	goRun("C1 Go default client", addr, &tls.Config{}, false)
+	goRun("C2 Go client, SecP256r1MLKEM768+X25519", addr, &tls.Config{CurvePreferences: []tls.CurveID{tls.SecP256r1MLKEM768, tls.X25519}}, false)
+	sslRun("C3 openssl, SecP256r1MLKEM768 then X25519MLKEM768", addr, true, "-groups", "SecP256r1MLKEM768:X25519MLKEM768")
+
+	section("D. server = TLS 1.3, pure MLKEM1024 only (explicit list)")
+	mode.Store(modePure)
+	sslRun("D1 openssl, MLKEM1024", addr, false, "-groups", "MLKEM1024")
+
+	section("E. GODEBUG switches on the default list (server = gx today)")
+	mode.Store(modeToday)
+	os.Setenv("GODEBUG", "tlsmlkem=0")
+	sslRun("E1 tlsmlkem=0, openssl X25519MLKEM768 only", addr, false, "-groups", "X25519MLKEM768")
+	sslRun("E2 tlsmlkem=0, openssl X25519MLKEM768:X25519", addr, false, "-groups", "X25519MLKEM768:X25519")
+	mode.Store(modeStrict)
+	sslRun("E3 tlsmlkem=0 + explicit strict list", addr, false, "-groups", "X25519MLKEM768")
+	os.Setenv("GODEBUG", "tlssecpmlkem=0")
+	mode.Store(modeToday)
+	sslRun("E4 tlssecpmlkem=0, openssl SecP256r1MLKEM768", addr, false, "-groups", "SecP256r1MLKEM768")
+	sslRun("E5 tlssecpmlkem=0, openssl X25519MLKEM768", addr, false, "-groups", "X25519MLKEM768")
+	os.Unsetenv("GODEBUG")
+
+	section("F. per-connection config: flip strict with no restart")
+	mode.Store(modeToday)
+	out, live := goClient(addr, &tls.Config{CurvePreferences: []tls.CurveID{tls.X25519}})
+	report("F1 today: classical client connects", out, false)
+	mode.Store(modeStrict)
+	goRun("F2 strict: same client new connection", addr, &tls.Config{CurvePreferences: []tls.CurveID{tls.X25519}}, false)
+	if live != nil {
+		_ = live.SetDeadline(time.Now().Add(3 * time.Second))
+		_, werr := live.Write([]byte("x"))
+		b := make([]byte, 1)
+		_, rerr := live.Read(b)
+		fmt.Printf("%-44s old connection after flip: write err=%v read err=%v\n", "F3", werr, rerr)
+		live.Close()
+	}
+	mode.Store(modeToday)
+	goRun("F4 flipped back: classical client connects", addr, &tls.Config{CurvePreferences: []tls.CurveID{tls.X25519}}, false)
+	drain()
+
+	section("G. http.Server with ErrorLog (gx wraps tls.Server around the conn)")
+	mode.Store(modeStrict)
+	var logBuf bytes.Buffer
+	hln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		log.Fatal(err)
+	}
+	srv := &http.Server{
+		ErrorLog: log.New(&logBuf, "", 0),
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			fmt.Fprintf(w, "version=%s curve=%v", tls.VersionName(r.TLS.Version), r.TLS.CurveID)
+		}),
+	}
+	go srv.Serve(tlsWrap{hln, cfg})
+	haddr := hln.Addr().String()
+	tr := &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}
+	resp, herr := (&http.Client{Transport: tr, Timeout: 4 * time.Second}).Get("https://" + haddr + "/")
+	if herr != nil {
+		fmt.Println("G1 default Go client via http.Client: FAIL", herr)
+	} else {
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		fmt.Println("G1 default Go client via http.Client: handler saw", string(body))
+	}
+	tr2 := &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true, CurvePreferences: []tls.CurveID{tls.X25519}}}
+	_, herr = (&http.Client{Transport: tr2, Timeout: 4 * time.Second}).Get("https://" + haddr + "/")
+	fmt.Println("G2 classical Go client via http.Client: client err =", herr)
+	time.Sleep(300 * time.Millisecond)
+	fmt.Printf("G2 http.Server.ErrorLog got: %q\n", strings.TrimSpace(logBuf.String()))
+	if _, rest, ok := strings.Cut(logBuf.String(), "error from "); ok {
+		remote, _, _ := strings.Cut(rest, ": ")
+		if v, ok := wrapped.Load(remote); ok {
+			h := &v.(*recConn).h
+			h.mu.Lock()
+			fmt.Printf("G3 joined by RemoteAddr %s: groups=[%s] versions=[%s] sni=%q\n", remote, names(h.curves), vnames(h.versions), h.sni)
+			h.mu.Unlock()
+		} else {
+			fmt.Println("G3 no record for", remote)
+		}
+	}
+	srv.Close()
+	tr.CloseIdleConnections()
+	tr2.CloseIdleConnections()
+	drain()
+}
+
+func goVersion() string { return runtime.Version() }
+
+func drain() {
+	for {
+		select {
+		case <-results:
+		default:
+			return
+		}
+	}
+}
+
+// tlsWrap mirrors webtls.sniffListener: it wraps each accepted conn in
+// tls.Server and leaves the handshake to http.Server.
+type tlsWrap struct {
+	net.Listener
+	cfg *tls.Config
+}
+
+func (t tlsWrap) Accept() (net.Conn, error) {
+	c, err := t.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+	rc := &recConn{Conn: c}
+	wrapped.Store(c.RemoteAddr().String(), rc)
+	return tls.Server(rc, t.cfg), nil
+}
+
+// wrapped maps RemoteAddr().String() to the conn's hello record, the join key
+// between an http.Server ErrorLog line and the ClientHello.
+var wrapped sync.Map
