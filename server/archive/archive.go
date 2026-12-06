@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -24,6 +25,7 @@ import (
 	"github.com/elentok/gx/tickets/archivekey"
 	"github.com/elentok/gx/tickets/epicstamp"
 	"github.com/elentok/gx/tickets/oneoff"
+	sliceslist "github.com/elentok/gx/tickets/slices"
 	"github.com/elentok/gx/tickets/ticketgit"
 )
 
@@ -140,7 +142,7 @@ func (a *Archive) one(target string, yes, dryRun bool) (wire.TargetResult, error
 		return cleanupscan.ScanEpic(a.d.TicketStore, repo, name)
 	}
 
-	base, asImpl, halves := a.activeHalves(project, dir, epic)
+	_, _, halves := a.activeHalves(project, dir, epic)
 	halves, onTrunk, err := a.checkArchivable(project, dir, halves, scan)
 	if r, ok := errors.AsType[refusal](err); ok {
 		return refuse(r.reason, r.Error())
@@ -155,13 +157,13 @@ func (a *Archive) one(target string, yes, dryRun bool) (wire.TargetResult, error
 	if msg != "" {
 		return refuse(wire.ReasonArchiveRetroUnfinished, msg)
 	}
-	name := freeNameIn(tickets.ArchiveDir(dir), base, len(halves) > 1)
+	names := plannedNames(tickets.ArchiveDir(dir), halves)
 	var live []string
 	for _, h := range halves {
 		live = append(live, workspaces.LiveEpicSessions(a.d, h.key, allKinds)...)
 	}
 	out := wire.TargetResult{Target: target, Status: wire.TargetDone, Sessions: live, OnTrunk: &onTrunk,
-		NewAddress: newAddress(project, name, base, asImpl)}
+		NewAddress: newAddress(project, epic, halves, names)}
 	if dryRun {
 		out.Status = wire.TargetFits
 		return out, nil
@@ -177,19 +179,19 @@ func (a *Archive) one(target string, yes, dryRun bool) (wire.TargetResult, error
 	// write has stopped the Sessions of every half and before the rename.
 	var cleanup func()
 	if len(halves) > 1 && onTrunk {
-		cleanup = func() { a.d.CleanupDesign(project, base) }
+		cleanup = func() { a.d.CleanupDesign(project, halves[0].epic) }
 	}
-	if err := a.write(target, dir, halves, name, cleanup); err != nil {
+	if err := a.write(target, dir, halves, names, cleanup); err != nil {
 		return writeFailed(target, out.NewAddress, err)
 	}
 	return out, nil
 }
 
 // activeHalves is resolveHalves over the epics of dir, the project's directory.
-func (a *Archive) activeHalves(project, dir, epic string) (string, bool, []half) {
-	return resolveHalves(project, epic,
+func (a *Archive) activeHalves(project, dir, epic string) (string, string, []half) {
+	return resolveHalves(project, epic, dir,
 		func(d string) bool { return a.d.DesignExists(project + ":" + d) },
-		func(impl string) bool { _, err := os.Stat(filepath.Join(dir, impl)); return err == nil })
+		func(name string) bool { _, err := os.Stat(filepath.Join(dir, name)); return err == nil })
 }
 
 // RetroBlock names the Retro that stops project:epic, or the other half of its
@@ -215,31 +217,90 @@ func (a *Archive) RetroBlock(project, epic string) (address, message string, err
 	return "", "", nil
 }
 
-// resolveHalves maps a target given as the -impl address onto its Design's row
-// and lists the row's halves: the base, then its -impl epic when the base is a
-// Design that has one. The caller says what a Design and an -impl epic are on its side.
-func resolveHalves(project, epic string, isDesign, hasImpl func(name string) bool) (base string, asImpl bool, halves []half) {
+// resolveHalves maps a target, a Design or one of its Slices, onto its Design's
+// row and lists the row's halves: the Design, then every Slice of its list that
+// exists, in list order. root is the directory holding the epics; the caller
+// says what a Design is and what exists on its side. A Slice address finds its
+// Design through the Slice lists in root.
+func resolveHalves(project, epic, root string, isDesign, exists func(name string) bool) (base, target string, halves []half) {
 	base = epic
-	if d, ok := strings.CutSuffix(epic, tickets.ImplEpicSuffix); ok && isDesign(d) {
-		base, asImpl = d, true
+	if !isDesign(epic) {
+		if d, ok := designOwning(root, epic); ok {
+			base = d
+		}
 	}
 	halves = []half{{epic: base, key: project + ":" + base}}
-	if impl := base + tickets.ImplEpicSuffix; isDesign(base) && hasImpl(impl) {
-		halves = append(halves, half{epic: impl, key: project + ":" + impl})
+	if isDesign(base) {
+		for _, e := range tickets.LoadEpicTicketMD(filepath.Join(root, base)).Slices {
+			if e.Epic != "" && exists(e.Epic) {
+				halves = append(halves, half{epic: e.Epic, key: project + ":" + e.Epic})
+			}
+		}
 	}
-	return base, asImpl, halves
+	return base, epic, halves
 }
 
-// newAddress is the row's address after a rename, or "" when the name is kept.
-func newAddress(project, name, base string, asImpl bool) string {
-	if name == base {
+// designOwning is the Design in root whose Slice list holds epic.
+func designOwning(root, epic string) (string, bool) {
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return "", false
+	}
+	for _, e := range entries {
+		if !e.IsDir() || e.Name() == epic || strings.HasPrefix(e.Name(), ".") {
+			continue
+		}
+		md := tickets.LoadEpicTicketMD(filepath.Join(root, e.Name()))
+		if md.IsMap && slices.ContainsFunc(md.Slices, func(s sliceslist.Entry) bool { return s.Epic == epic }) {
+			return e.Name(), true
+		}
+	}
+	return "", false
+}
+
+// plannedNames is the final name of each half in dir. The Design and its first
+// Slice take a free name pair together; every other Slice renames alone, and
+// only when its own name is taken.
+func plannedNames(dir string, halves []half) []string {
+	design := halves[0].epic
+	first := slices.IndexFunc(halves, func(h half) bool { return h.epic == sliceslist.FirstEpic(design) })
+	names := make([]string, len(halves))
+	names[0] = freeNameIn(dir, design, first > 0)
+	for i := 1; i < len(halves); i++ {
+		if i == first {
+			names[i] = sliceslist.FirstEpic(names[0])
+		} else {
+			names[i] = freeNameIn(dir, halves[i].epic, false)
+		}
+	}
+	return names
+}
+
+// renameEntries writes each changed Slice name into the Design's list, which
+// lives in designPath.
+func renameEntries(designPath string, halves []half, names []string) error {
+	for i := 1; i < len(halves); i++ {
+		if names[i] == halves[i].epic {
+			continue
+		}
+		if err := sliceslist.Rename(designPath, halves[i].epic, names[i]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// newAddress is the address of the half the person named after the rename, or
+// "" when its name is kept.
+func newAddress(project, target string, halves []half, names []string) string {
+	i := slices.IndexFunc(halves, func(h half) bool { return h.epic == target })
+	if i < 0 {
+		i = 0
+	}
+	if names[i] == halves[i].epic {
 		return ""
 	}
-	addr := project + ":" + name
-	if asImpl {
-		addr += tickets.ImplEpicSuffix
-	}
-	return addr
+	return project + ":" + names[i]
 }
 
 // writeFailed turns an error from write or restore into the target's result:
@@ -282,49 +343,55 @@ func (a *Archive) checkArchivable(project, dir string, halves []half, scan func(
 		}
 		return halves, row.MergedToTrunk, nil
 	}
-	impl := base + tickets.ImplEpicSuffix
-	hasImpl := len(halves) > 1
+	hasSlices := len(halves) > 1
 	baseMD := tickets.LoadEpicTicketMD(filepath.Join(dir, base))
 	// A stamped completed_at archives at any step: an emptied charting map has no work to merge.
 	if baseMD.CompletedAt.IsZero() && tickets.DesignStep(baseMD.DesignStep) != tickets.StepDone {
 		// A Design stuck before done still archives once its work merged:
-		// the -impl epic, or the map itself when it has no -impl.
-		work := base
-		if hasImpl {
-			work = impl
+		// every Slice, or the map itself when it has none.
+		work := halves[1:]
+		if !hasSlices {
+			work = halves[:1]
 		}
-		row, err := scan(work)
-		if err != nil {
-			return nil, false, err
-		}
-		// A map with no -impl may have no tickets at all, which never counts as all done.
-		if row == nil || !row.MergedToTrunk || (!row.AllDone && work != base) {
-			return nil, false, refusal{wire.ReasonArchiveNotFinished, errors.New(DesignNotFinishedText)}
+		for _, h := range work {
+			row, err := scan(h.epic)
+			if err != nil {
+				return nil, false, err
+			}
+			// A map with no Slice may have no tickets at all, which never counts as all done.
+			if row == nil || !row.MergedToTrunk || (!row.AllDone && hasSlices) {
+				return nil, false, refusal{wire.ReasonArchiveNotFinished, errors.New(DesignNotFinishedText)}
+			}
 		}
 	}
 	if err := queued(halves[0].key, ops.ReasonCleanupQueued, "the epic is queued"); err != nil {
 		return nil, false, err
 	}
-	if !hasImpl {
-		// No -impl: the map's own merge is the one the dialog warns about.
+	if !hasSlices {
+		// No Slice: the map's own merge is the one the dialog warns about.
 		row, err := scan(base)
 		if err != nil {
 			return nil, false, err
 		}
 		return halves, row != nil && row.MergedToTrunk, nil
 	}
-	implKey := project + ":" + impl
-	if err := queued(implKey, wire.ReasonArchiveImplNotArchivable, "the -impl epic is queued"); err != nil {
-		return nil, false, err
+	for _, h := range halves[1:] {
+		if err := queued(h.key, wire.ReasonArchiveImplNotArchivable, "the -impl epic is queued"); err != nil {
+			return nil, false, err
+		}
 	}
-	row, err := scan(impl)
-	if err != nil {
-		return nil, false, err
+	onTrunk := true
+	for _, h := range halves[1:] {
+		row, err := scan(h.epic)
+		if err != nil {
+			return nil, false, err
+		}
+		if row == nil || !row.AllDone {
+			return nil, false, refusal{wire.ReasonArchiveImplNotArchivable, errors.New("the -impl epic has tickets that are not done")}
+		}
+		onTrunk = onTrunk && row.MergedToTrunk
 	}
-	if row == nil || !row.AllDone {
-		return nil, false, refusal{wire.ReasonArchiveImplNotArchivable, errors.New("the -impl epic has tickets that are not done")}
-	}
-	return halves, row.MergedToTrunk, nil
+	return halves, onTrunk, nil
 }
 
 const allKinds = workspaces.OwnSessions | workspaces.FixSessions | workspaces.DesignSessions
@@ -348,12 +415,12 @@ func (f failure) Unwrap() error { return f.err }
 type half struct{ epic, key string }
 
 // freeNameIn is the epic's name, or the first free `-N` suffix when dir has
-// it. A pair needs both `name` and `name-impl` free.
+// it. A pair needs both `name` and its first-Slice name free.
 func freeNameIn(dir, epic string, pair bool) string {
 	taken := func(name string) bool {
 		names := []string{name}
 		if pair {
-			names = append(names, name+tickets.ImplEpicSuffix)
+			names = append(names, sliceslist.FirstEpic(name))
 		}
 		for _, n := range names {
 			if _, err := os.Stat(filepath.Join(dir, n)); !os.IsNotExist(err) {
@@ -369,10 +436,11 @@ func freeNameIn(dir, epic string, pair bool) string {
 	return name
 }
 
-// write runs the effects in order; the first half is the Design of a pair.
-// Sessions the stop already ended stay stopped. cleanup, when set, runs after
-// every Session is stopped and before the rename.
-func (a *Archive) write(target, dir string, halves []half, name string, cleanup func()) error {
+// write runs the effects in order; the first half is the Design of a row and
+// names holds each half's final name. Sessions the stop already ended stay
+// stopped. cleanup, when set, runs after every Session is stopped and before
+// the rename.
+func (a *Archive) write(target, dir string, halves []half, names []string, cleanup func()) error {
 	endStop := a.timed(target, "stop sessions and unhold")
 	for _, h := range halves {
 		if _, err := workspaces.StopEpicSessions(a.d, h.key, allKinds); err != nil {
@@ -399,10 +467,7 @@ func (a *Archive) write(target, dir string, halves []half, name string, cleanup 
 	}
 	moves := make([]move, len(halves))
 	for i, h := range halves {
-		m := move{half: h, name: name, workspace: a.d.Workspace(h.key), branch: h.epic}
-		if i > 0 {
-			m.name += tickets.ImplEpicSuffix
-		}
+		m := move{half: h, name: names[i], workspace: a.d.Workspace(h.key), branch: h.epic}
 		if e, ok := a.d.Epic(h.key); ok {
 			m.branch = cmp.Or(e.BranchName, h.epic)
 		}
@@ -434,6 +499,9 @@ func (a *Archive) write(target, dir string, halves []half, name string, cleanup 
 			return err
 		}
 		rekeyErrs = append(rekeyErrs, a.rekey(oneoff.EpicAddress, m.key, archivekey.New(m.key, m.name)))
+	}
+	if err := renameEntries(filepath.Join(archive, names[0]), halves, names); err != nil {
+		return err
 	}
 	a.d.Events.Publish(wire.EventWorkspacesChanged, "")
 	if err := errors.Join(rekeyErrs...); err != nil {

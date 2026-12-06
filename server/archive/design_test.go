@@ -21,7 +21,9 @@ func startPair(t *testing.T, step string, noImpl bool, opts ...func(*server.Conf
 	t.Helper()
 	store := t.TempDir()
 	servertest.WriteCompleteEpic(t, store, "foo")
-	md := "---\nkind: map\ndesign_step: " + step + "\n---\n"
+	md := "---\nkind: map\ndesign_step: " + step + "\n"
+	// The entry is listed even when noImpl: a Slice epic written later joins the row.
+	md += "slices:\n  - epic: foo-impl\n    branch: foo-impl\n---\n"
 	if err := os.WriteFile(filepath.Join(store, "proj", "foo", "ticket.md"), []byte(md), 0o644); err != nil {
 		t.Fatal(err)
 	}

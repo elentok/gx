@@ -148,7 +148,7 @@ func TestArchive_RefusalsAndManyTargets(t *testing.T) {
 func TestArchive_DesignTargetIsNotFinished(t *testing.T) {
 	store := t.TempDir()
 	servertest.WriteTicket(t, store, "proj", "map", "01", "first", "")
-	if err := os.WriteFile(filepath.Join(store, "proj", "map", "ticket.md"), []byte("---\nkind: map\n---\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(store, "proj", "map", "ticket.md"), []byte("---\nkind: map\nslices:\n  - epic: map-impl\n    branch: map-impl\n---\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	servertest.WriteTicket(t, store, "proj", "map-impl", "01", "first", "")

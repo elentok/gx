@@ -54,38 +54,30 @@ func (a *Archive) unarchiveOne(target string) (wire.TargetResult, error) {
 	}
 	archiveDir := tickets.ArchiveDir(dir)
 
-	// A target given as the -impl address of an archived pair resolves to its Design.
-	base, asImpl, halves := resolveHalves(project, epic,
+	// A target given as the address of a Slice of an archived Design resolves to its Design.
+	base, _, halves := resolveHalves(project, epic, archiveDir,
 		func(d string) bool {
 			return archived[d] && tickets.LoadEpicTicketMD(filepath.Join(archiveDir, d)).IsMap
 		},
-		func(impl string) bool { return archived[impl] })
+		func(name string) bool { return archived[name] })
 	if !archived[base] {
 		return unknown("no such archived epic")
 	}
 	head := tickets.LoadEpicTicketMD(filepath.Join(archiveDir, base))
-	name := freeNameIn(dir, base, len(halves) > 1)
+	names := plannedNames(dir, halves)
 
-	out := wire.TargetResult{Target: target, Status: wire.TargetDone, NewAddress: newAddress(project, name, base, asImpl)}
-	if err := a.restore(dir, project, halves, name, head); err != nil {
+	out := wire.TargetResult{Target: target, Status: wire.TargetDone, NewAddress: newAddress(project, epic, halves, names)}
+	if err := a.restore(dir, project, halves, names, head); err != nil {
 		return writeFailed(target, out.NewAddress, err)
 	}
 	return out, nil
 }
 
-// restore moves the halves out of .archive under name (the Design's name; the
-// -impl half follows it), clears the stamps, puts the row back in its
-// workspace and re-keys the Sessions. head is the Design's (or epic's) archived
-// ticket.md.
-func (a *Archive) restore(dir, project string, halves []half, name string, head tickets.Epic) error {
+// restore moves the halves out of .archive under finals (one name per half),
+// clears the stamps, puts the row back in its workspace and re-keys the
+// Sessions. head is the Design's (or epic's) archived ticket.md.
+func (a *Archive) restore(dir, project string, halves []half, finals []string, head tickets.Epic) error {
 	archive := tickets.ArchiveDir(dir)
-	finals := make([]string, len(halves))
-	for i := range halves {
-		finals[i] = name
-		if i > 0 {
-			finals[i] += tickets.ImplEpicSuffix
-		}
-	}
 	for i, h := range halves {
 		if err := os.Rename(filepath.Join(archive, h.epic), filepath.Join(dir, finals[i])); err != nil {
 			for j := range halves[:i] {
@@ -115,6 +107,9 @@ func (a *Archive) restore(dir, project string, halves []half, name string, head 
 		}
 		archiveKey := archivekey.New(project+":"+h.epic, h.epic)
 		rekeyErrs = append(rekeyErrs, a.rekey(archivekey.Epic, archiveKey, project+":"+finals[i]))
+	}
+	if err := renameEntries(filepath.Join(dir, finals[0]), halves, finals); err != nil {
+		return err
 	}
 	placeErr := a.placeInWorkspace(project+":"+finals[0], head.ArchivedWorkspace)
 	a.d.Events.Publish(wire.EventWorkspacesChanged, "")

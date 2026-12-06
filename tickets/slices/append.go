@@ -62,6 +62,34 @@ func insert(edit func(string, func(*yaml.Node) (bool, error)) error, designPath 
 	})
 }
 
+// Rename changes the epic name of the entry for oldEpic to newEpic, under the
+// locked frontmatter editor. Its branch and its position stay. An epic the list
+// does not hold changes nothing.
+func Rename(designPath, oldEpic, newEpic string) error {
+	return epicstamp.EditEpicFrontmatter(designPath, func(mapping *yaml.Node) (bool, error) {
+		i := epicstamp.MappingKeyIndex(mapping, frontmatterKey)
+		if i < 0 || mapping.Content[i+1].Kind != yaml.SequenceNode {
+			return false, nil
+		}
+		for _, n := range mapping.Content[i+1].Content {
+			var e Entry
+			if err := n.Decode(&e); err != nil {
+				return false, fmt.Errorf("%s: %w", frontmatterKey, err)
+			}
+			if e.Epic != oldEpic {
+				continue
+			}
+			k := epicstamp.MappingKeyIndex(n, "epic")
+			if k < 0 {
+				return false, nil
+			}
+			n.Content[k+1].Value = newEpic
+			return true, nil
+		}
+		return false, nil
+	})
+}
+
 // Remove deletes the entry for epic from the Design's list, under the locked
 // frontmatter editor. An epic the list does not hold changes nothing.
 func Remove(designPath, epic string) error {
