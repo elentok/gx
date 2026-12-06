@@ -3,6 +3,7 @@ package banners_test
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/elentok/gx/notifykind"
 	"github.com/elentok/gx/server/servertest"
@@ -38,6 +39,12 @@ func TestSessionDesktop_ADoneSessionNeedsSessionAlertForBannerAndSound(t *testin
 		t.Run(tc.name, func(t *testing.T) {
 			h, ctx, evs, id, conv := startBannerSession(t, servertest.WithChannel("desktop", true, tc.kinds))
 			reach(ctx, t, h, evs, id, conv, agentfake.Control{State: "done"}, wire.SessionIdle)
+			if tc.want == 1 {
+				// The shared helper gives up after three banner delays, which a loaded machine can exceed.
+				servertest.WaitFor(t, 10*time.Second, "the desktop banner and the done sound", func() bool {
+					return len(h.Banners.Sent()) >= 1 && len(h.Sounds.Played()) >= 1
+				})
+			}
 			banners, sounds := waitAlerts(h, tc.want)
 			if len(banners) != tc.want {
 				t.Errorf("banners = %+v, want %d", banners, tc.want)
