@@ -33,6 +33,13 @@ that drives it.
   - The map exists already (New Design wrote it): one `gx tickets section <project:epic> <heading> -`
     call per section (Destination, Notes, Decisions so far, Not yet specified). `epic add` refuses an
     existing epic. Keep `## Initial prompt`.
+    `gx tickets section` refuses blank content, so an empty "Decisions so far" needs the clear form.
+    When no decision is settled and the map has no such section, create it empty with
+    `gx tickets section --clear <project:epic> "Decisions so far"`. The flag goes before the address,
+    and the call takes no content. Never run the clear form on an existing section: it wipes the
+    recorded decisions. A promoted or forked brief with settled decisions records them by appending, as
+    **Close** says. Write this section after Notes and before Not yet specified, because a new section
+    goes at the end of the body.
   - Direct route, no map yet: `gx tickets epic add <project:epic> --kind map --status open --body -`
     with a body holding only `## Initial prompt`, then
     `gx tickets set <project:epic> --design-step chart`. Fill in the sections as in the first case.

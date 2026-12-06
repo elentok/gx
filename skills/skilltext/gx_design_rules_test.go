@@ -593,7 +593,9 @@ func TestPlainWordQuestionCards(t *testing.T) {
 	requirePhrases(t, "gx-grilling card rule",
 		sectionAfter(t, grilling, "Make every question **self-contained**", "## Sourced facts"),
 		"each product term in plain words", "what an earlier decision means for the person",
-		"what each answer changes on screen", "what it changes for the person", "even when the card grows")
+		"what each answer changes on screen", "what it changes for the person", "even when the card grows",
+		"the card says why that thing exists", "finds out first", "Never guess it",
+		"the card says who does each such step, the Person or the Agent")
 
 	design := collapseSpace(readFile(t, "gx-design/SKILL.md"))
 	step := sectionAfter(t, design, "4. **No `docs/specs/<epic>.md`**", "5. **No `## Review findings`")
@@ -761,6 +763,35 @@ func TestMapNotesStayTrue(t *testing.T) {
 	design := collapseSpace(readFile(t, "gx-design/SKILL.md"))
 	requirePhrases(t, "gx-design resolve step", sectionAfter(t, design, "3. **Open tickets, or a non-empty", "4. **No `docs/specs/<epic>.md`**"),
 		"rewrite any Note it supersedes")
+}
+
+func TestChartingAwaitsResearchBeforeClosing(t *testing.T) {
+	wayfinder := collapseSpace(readFile(t, "gx-wayfinder/SKILL.md"))
+	chart := sectionAfter(t, wayfinder, "### Chart the map", "### Work through the map")
+	fire := strings.Index(chart, "Fire the research subagents")
+	wait := strings.Index(chart, "[Skill conventions](../gx-local-tracker.md#skill-conventions), wait for every research subagent")
+	closing := strings.Index(chart, "Ask the closing round once")
+	if fire < 0 || wait < fire || closing < wait {
+		t.Errorf("Chart the map must fire research (%d), then wait (%d), then ask the closing round (%d)", fire, wait, closing)
+	}
+	requirePhrases(t, "Chart the map", chart,
+		"Record the results on the map", "leaves its ticket open", "the closing summary says so",
+		"decides no ticket itself", "ends with the run-end line")
+
+	grilling := collapseSpace(readFile(t, "gx-grilling/SKILL.md"))
+	requirePhrases(t, "gx-grilling Closing", sectionAfter(t, grilling, "## Closing", "To ask, send"),
+		"wait for every subagent you started whose answer can change what the grilling decided",
+		"Record what it found, then close once")
+}
+
+func TestChartCreatesEmptyDecisionsSection(t *testing.T) {
+	tracker := collapseSpace(readFile(t, "gx-tracker-maps.md"))
+	requirePhrases(t, "tracker Chart operation", sectionAfter(t, tracker, "- **Chart**: ", "- **Child ticket**"),
+		`gx tickets section --clear <project:epic> "Decisions so far"`,
+		"Never run the clear form on an existing section")
+	wayfinder := collapseSpace(readFile(t, "gx-wayfinder/SKILL.md"))
+	requirePhrases(t, "Chart the map", sectionAfter(t, wayfinder, "### Chart the map", "### Work through the map"),
+		"[gx-tracker-maps.md](../gx-tracker-maps.md)")
 }
 
 func TestGxDesignSpecWriterReadsClosedTickets(t *testing.T) {

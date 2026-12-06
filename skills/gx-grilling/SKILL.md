@@ -106,6 +106,8 @@ Make every question **self-contained**. The user reads only the question card, n
 - Explain each product term in plain words.
 - Say what an earlier decision means for the person.
 - Say what each answer changes on screen. When an answer changes nothing on screen, say what it changes for the person.
+- When a card asks to add, keep, change or remove a thing (a file, a command, a setting or a step), the card says why that thing exists, meaning what it is for. When the Agent does not know, it finds out first, as [Sourced facts](#sourced-facts) says. Never guess it.
+- When an answer leaves a step to be done by hand, the card says who does each such step, the Person or the Agent.
 - This added context is a fact that changes the decision, so it stays even when the card grows.
 - A resource the card cannot say in words, such as the URL of a mock, goes in the block's `links:` list (label and URL), so the card shows it as a button. Do this for every question about a mock.
 - When an option runs a program or sends a request, show the exact command (with its arguments) or the exact request. Words that explain it stay, and do not replace it.
@@ -183,6 +185,8 @@ Ask the question when any of these happened in the grilling you are closing:
 These still allow the skip: a clarifying note, an objected low-risk default, and a second round that only confirms the first.
 
 When you cannot tell, ask.
+
+Before the closing question or the skip summary, wait for every subagent you started whose answer can change what the grilling decided. Record what it found, then close once.
 
 Always ask for the Destination grilling: gx-wayfinder's "Chart the map" (gx-design step 1) and the unconfirmed-Destination grilling (gx-design step 2).
 

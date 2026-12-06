@@ -444,6 +444,14 @@ func TestExecute_TicketsSection_BareEpicSlug(t *testing.T) {
 	if got, _ := os.ReadFile(filepath.Join(project, "epic", "ticket.md")); !strings.Contains(string(got), "## Notes\n\nseen again") {
 		t.Errorf("epic ticket.md has no section:\n%s", got)
 	}
+	for _, a := range [][]string{{"section", "--clear", "epic", "Decisions so far"}, {"show", "epic", "--section", "Decisions so far"}, {"section", "--append", "epic", "Decisions so far", "- first"}} {
+		if _, err := runIn(t, repo, append([]string{"tickets"}, a...)...); err != nil {
+			t.Fatalf("%v: %v", a, err)
+		}
+	}
+	if got, _ := os.ReadFile(filepath.Join(project, "epic", "ticket.md")); !strings.Contains(string(got), "## Decisions so far\n\n- first") {
+		t.Errorf("append did not land under the cleared heading:\n%s", got)
+	}
 }
 
 func TestRunTicketsSection_Append(t *testing.T) {
