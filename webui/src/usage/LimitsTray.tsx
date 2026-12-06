@@ -7,6 +7,7 @@ import { postJson } from "../design/open"
 import {
   UsageModeLimits,
   UsageModeSpending,
+  type SpendLimit,
   type UsageLimits,
   type UsageRefreshResult,
 } from "../generated/server"
@@ -20,7 +21,17 @@ const MIN_FILL = 8
 
 // The bar shows the tighter of the 5h and weekly windows. A window that is
 // missing or already reset counts as empty.
-export function barFill(limits: UsageLimits | undefined, now: number) {
+// With neither window, a spend limit the server has not marked waiting fills the bar.
+export function barFill(limits: UsageLimits | undefined, now: number, spendLimit?: SpendLimit) {
+  if (!hasWindow(limits) && spendLimit && !spendLimit.waiting) {
+    const whole = wholePercent(spendLimit.percent)
+    return {
+      percent: Math.min(100, Math.max(MIN_FILL, whole)),
+      tone: barTone(whole),
+      whole,
+      which: "spend",
+    }
+  }
   const live = [limits?.five_hour, limits?.seven_day].filter(
     (w): w is NonNullable<typeof w> => !!w && !isPastReset(w.resets_at, now),
   )
@@ -43,13 +54,15 @@ function Bar({
   name,
   limits,
   now,
+  spendLimit,
 }: {
   letter: string
   name: string
   limits: UsageLimits | undefined
   now: number
+  spendLimit?: SpendLimit
 }) {
-  const { percent, tone, whole, which } = barFill(limits, now)
+  const { percent, tone, whole, which } = barFill(limits, now, spendLimit)
   return (
     <Box
       aria-hidden
@@ -137,6 +150,7 @@ export function LimitsTray({
           type="button"
           aria-label={label}
           title={label}
+          data-mock-part="tray"
           h="30px"
           display="flex"
           alignItems="flex-start"
@@ -149,7 +163,13 @@ export function LimitsTray({
           cursor="pointer"
           {...footerHover}
         >
-          <Bar letter="C" name="Claude" limits={summary.limits} now={state.now} />
+          <Bar
+            letter="C"
+            name="Claude"
+            limits={summary.limits}
+            now={state.now}
+            spendLimit={summary.spend_limit}
+          />
           <Bar letter="X" name="Codex" limits={summary.codex} now={state.now} />
         </chakra.button>
       </Popover.Trigger>

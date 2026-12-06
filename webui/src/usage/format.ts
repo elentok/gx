@@ -6,6 +6,7 @@ import {
   LimitForecastProjected,
   type LimitBurnChip,
   type LimitForecast,
+  type SpendLimit,
   type UsageLimits,
 } from "../generated/server"
 import type { Tone } from "../ui/tone"
@@ -92,6 +93,38 @@ export const chipText = (c: LimitBurnChip): string => {
 
 export const chipTooltip = (c: LimitBurnChip): string =>
   `Burn today ${c.today} pts so far, yesterday ${c.yesterday}`
+
+const moneyFormat = new Intl.NumberFormat("en-US", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+})
+
+/** "$215.13", or "CHF 215.13" for a 3-letter code. A used amount above the limit is shown as it is. */
+export function spendAmount(symbol: string, amount: number): string {
+  const s = symbol.trim()
+  return `${/[A-Za-z]$/.test(s) ? `${s} ` : s}${moneyFormat.format(amount)}`
+}
+
+const periodWords: Record<string, string> = {
+  daily: "today",
+  weekly: "this week",
+  monthly: "this month",
+}
+
+/** "$215.13 of $250.00 spent this month"; no period gives "$215.13 of $250.00 spent". */
+export function spendLine(l: Pick<SpendLimit, "used" | "limit" | "symbol" | "period">): string {
+  const words = l.period ? periodWords[l.period] : undefined
+  return `${spendAmount(l.symbol, l.used)} of ${spendAmount(l.symbol, l.limit)} spent${words ? ` ${words}` : ""}`
+}
+
+const resetDateFormat = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+})
+
+export const resetDate = (resetsAtSec: number): string =>
+  `resets ${resetDateFormat.format(new Date(resetsAtSec * 1000))}`
 
 const dayFormat = new Intl.DateTimeFormat("en-US", {
   weekday: "short",

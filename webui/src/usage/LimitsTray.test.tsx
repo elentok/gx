@@ -74,6 +74,58 @@ describe("barFill with a weekly window", () => {
   })
 })
 
+describe("barFill with a spend limit", () => {
+  const spend = (percent: number, waiting = false) =>
+    ({ percent, waiting, used: 1, limit: 2, symbol: "$", period_key: 1 }) as never
+  it.each([
+    [79, "done"],
+    [80, "waiting"],
+    [95, "deadlocked"],
+  ])("%i%% is %s when there is no window", (pct, tone) => {
+    expect(barFill({} as never, NOW, spend(pct))).toMatchObject({
+      tone,
+      whole: pct,
+      which: "spend",
+    })
+  })
+
+  it("fills at most 100%", () => {
+    expect(barFill(undefined, NOW, spend(140)).percent).toBe(100)
+  })
+
+  it("is empty while waiting", () => {
+    expect(barFill(undefined, NOW, spend(90, true))).toMatchObject({ whole: 0, which: "5h" })
+  })
+
+  it("lets a window win, even one past its reset", () => {
+    const reset = { five_hour: { ...win(3), resets_at: NOW / 1000 - 10 } }
+    expect(barFill(reset as never, NOW, spend(90))).toMatchObject({ whole: 0, which: "5h" })
+    expect(barFill(limits(3) as never, NOW, spend(90))).toMatchObject({ whole: 3 })
+  })
+})
+
+describe("LimitsTray spend limit", () => {
+  const withSpend = (percent: number, fetchLimits = limits()) =>
+    ({
+      ...summary(UsageModeLimits),
+      limits: fetchLimits,
+      spend_limit: { percent, used: 1, limit: 2, symbol: "$", period_key: 1 },
+    }) as unknown as UsageSummary
+
+  it("shows the spend percent on the C bar and nothing on the X bar", async () => {
+    await setup(async () => withSpend(86))
+    expect(bar("C").getAttribute("title")).toBe("Claude spend limit")
+    expect(bar("C").getAttribute("data-tone")).toBe("waiting")
+    expect(bar("X").getAttribute("data-percent")).toBe("0")
+  })
+
+  it("keeps the window rules when a window exists", async () => {
+    await setup(async () => withSpend(90, limits(10)))
+    expect(bar("C").getAttribute("title")).toBe("Claude 5h limit")
+    expect(bar("C").getAttribute("data-percent")).toBe("10")
+  })
+})
+
 describe("LimitsTray", () => {
   it("renders nothing until a fetch succeeds", async () => {
     await setup(async () => {

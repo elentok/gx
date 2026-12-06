@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import type { LimitWindow, UsageLimitWindow, UsageSummary } from "../generated/server"
+import type { LimitWindow, SpendLimit, UsageLimitWindow, UsageSummary } from "../generated/server"
 import { UsageModeLimits } from "../generated/server"
 import { renderThemed } from "../ui/render"
 import { exactTime } from "./format"
@@ -304,5 +304,86 @@ describe("LimitsBlock", () => {
   it("carries no budget text", () => {
     const v = show({ five_hour: win(34), seven_day: win(81) })
     expect(v.container.textContent).not.toMatch(/budget|\$/i)
+  })
+
+  describe("spend limit", () => {
+    const spend = (over: Partial<SpendLimit> = {}): SpendLimit => ({
+      used: 215.13,
+      limit: 250,
+      symbol: "$",
+      percent: 86,
+      period: "monthly",
+      resets_at: Date.UTC(2027, 0, 1, 12) / 1000,
+      received_at: sec,
+      period_key: 1,
+      ...over,
+    })
+    const withSpend = (over: Partial<SpendLimit> = {}, limits: UsageSummary["limits"] = {}) => ({
+      ...summary({ read_at: sec - 30, ...limits }),
+      spend: { today: 4.82, since_sunday: 9, since_first: 20 },
+      spend_limit: spend(over),
+    })
+    const row = (v: ReturnType<typeof showSummary>) =>
+      within(v.getByRole("group", { name: "Spend limit" }))
+
+    it("draws the row with the title row and the GX spend line below it", () => {
+      const v = showSummary(withSpend())
+      expect(v.getByText("Claude limits")).toBeTruthy()
+      expect(row(v).getByText("86%")).toBeTruthy()
+      expect(row(v).getByText("$215.13 of $250.00 spent this month")).toBeTruthy()
+      expect(row(v).getByText("resets Jan 1, 2027")).toBeTruthy()
+      const text = v.container.textContent!
+      expect(text.indexOf("Spend limit")).toBeLessThan(text.indexOf("GX spend (est.)"))
+      expect(v.getAllByRole("separator")).toHaveLength(1)
+    })
+
+    it.each([
+      [{ period: undefined, resets_at: undefined }, "$215.13 of $250.00 spent", false],
+      [{ period: "daily" as const }, "$215.13 of $250.00 spent today", true],
+      [{ period: "weekly" as const }, "$215.13 of $250.00 spent this week", true],
+      [{ symbol: "CHF " }, "CHF 215.13 of CHF 250.00 spent this month", true],
+      [{ symbol: "CHF" }, "CHF 215.13 of CHF 250.00 spent this month", true],
+      [{ symbol: "€", used: 1234.5, limit: 1000 }, "€1,234.50 of €1,000.00 spent this month", true],
+    ])("reads %j", (over, line, resets) => {
+      const v = showSummary(withSpend(over))
+      expect(row(v).getByText(line)).toBeTruthy()
+      expect(!!row(v).queryByText(/^resets /)).toBe(resets)
+    })
+
+    it("shows a percent above 100 as printed", () => {
+      const v = showSummary(withSpend({ percent: 112, used: 280 }))
+      expect(row(v).getByText("112%")).toBeTruthy()
+    })
+
+    it("shows only waiting once the server marks it waiting", () => {
+      const v = showSummary(withSpend({ waiting: true }))
+      expect(row(v).getByText("waiting")).toBeTruthy()
+      expect(row(v).getByText("reset passed · waiting for the next reading")).toBeTruthy()
+      expect(row(v).queryByText(/spent/)).toBeNull()
+      expect(row(v).queryByText("86%")).toBeNull()
+    })
+
+    it("keeps the numbers when the reading failed", () => {
+      const v = showSummary(withSpend({}, { failed: true }))
+      expect(v.getByText(/^failed/)).toBeTruthy()
+      expect(row(v).getByText("86%")).toBeTruthy()
+    })
+
+    it("has no spend row or GX spend line without a spend limit block", () => {
+      const v = show({ five_hour: win(34) })
+      expect(v.queryByRole("group", { name: "Spend limit" })).toBeNull()
+      expect(v.queryByText(/GX spend/)).toBeNull()
+    })
+
+    it("puts the row after the windows and Codex after the GX spend line", () => {
+      const v = showSummary({
+        ...withSpend({}, { five_hour: win(34) }),
+        codex: { five_hour: win(12) },
+      })
+      const text = v.container.textContent!
+      const at = (s: string) => text.indexOf(s)
+      expect(at("5h limit")).toBeLessThan(at("Spend limit"))
+      expect(at("GX spend (est.)")).toBeLessThan(at("Codex limits"))
+    })
   })
 })

@@ -1,4 +1,5 @@
 import { Box, chakra, Flex, Text } from "@chakra-ui/react"
+import type { ReactNode } from "react"
 import { LuRefreshCw } from "react-icons/lu"
 import {
   LimitChipDown,
@@ -21,6 +22,8 @@ import {
   resetsIn,
   wholePercent,
 } from "./format"
+import { SpendBlock } from "./SpendBlock"
+import { SpendLimitRow } from "./SpendLimitRow"
 
 function LimitRow({
   name,
@@ -195,6 +198,7 @@ function Provider({
   now,
   reading,
   onRefresh,
+  children,
 }: {
   provider: "Claude" | "Codex"
   prefix: string
@@ -202,6 +206,7 @@ function Provider({
   now: number
   reading: boolean
   onRefresh: () => void
+  children?: ReactNode
 }) {
   const { five_hour, seven_day } = limits
   return (
@@ -219,6 +224,7 @@ function Provider({
       {seven_day && (
         <LimitRow name="Weekly limit" label={`${prefix}Weekly limit`} win={seven_day} now={now} />
       )}
+      {children}
     </>
   )
 }
@@ -238,12 +244,23 @@ export function LimitsBlock({
   /** Starts one reading of both providers, whichever button is pressed. */
   onRefresh: () => void
 }) {
-  const claude = hasWindow(summary.limits) ? summary.limits : undefined
+  const spend = summary.spend_limit
+  const claude = hasWindow(summary.limits) || spend ? summary.limits : undefined
   const codex = hasWindow(summary.codex) ? summary.codex : undefined
   const shared = { now, reading: !!summary.reading, onRefresh }
   return (
     <>
-      {claude && <Provider provider="Claude" prefix="" limits={claude} {...shared} />}
+      {claude && (
+        <Provider provider="Claude" prefix="" limits={claude} {...shared}>
+          {spend && (
+            <>
+              <SpendLimitRow limit={spend} />
+              <Box role="separator" h="1px" bg="border" my="1" />
+              <SpendBlock summary={summary} />
+            </>
+          )}
+        </Provider>
+      )}
       {claude && codex && <Box role="separator" h="1px" bg="border" my="1" />}
       {codex && <Provider provider="Codex" prefix="Codex " limits={codex} {...shared} />}
     </>

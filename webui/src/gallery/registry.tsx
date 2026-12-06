@@ -70,6 +70,7 @@ import type {
   Health,
   HealthState,
   LimitWindow,
+  SpendLimit,
   UsageSummary,
 } from "../generated/server"
 import {
@@ -184,9 +185,13 @@ function LimitsTrayDemo({
   age = 120,
   reading,
   failed,
+  spendLimit,
 }: {
-  claude: number
+  /** Omit for a gateway machine with a spend limit and no window. */
+  claude?: number
   codex?: number
+  spendLimit?: Partial<SpendLimit>
+
   spending?: boolean
   /** Seconds since both providers were last read. */
   age?: number
@@ -206,7 +211,21 @@ function LimitsTrayDemo({
   })
   const summary = {
     mode: spending ? UsageModeSpending : UsageModeLimits,
-    limits: { ...limits(claude), failed },
+    limits:
+      claude === undefined
+        ? { read_at: Date.now() / 1000 - age, failed }
+        : { ...limits(claude), failed },
+    spend_limit: spendLimit && {
+      used: 215.13,
+      limit: 250,
+      symbol: "$",
+      percent: 86,
+      period: "monthly",
+      resets_at: Date.UTC(2027, 0, 1) / 1000,
+      received_at: Date.now() / 1000 - 60,
+      period_key: 1,
+      ...spendLimit,
+    },
     codex: codex === undefined ? undefined : limits(codex),
     spend: { today: 4.82, since_sunday: 21.5, since_first: 96.1, first_day: "2026-09-01" },
     reading,
@@ -1324,6 +1343,21 @@ export const galleryEntries: GalleryEntry[] = [
         node: (
           <OpenTip>
             <LimitsTrayDemo claude={34} codex={12} {...read} />
+          </OpenTip>
+        ),
+      })),
+      ...(
+        [
+          ["spend limit popover", {}],
+          ["spend limit red popover", { percent: 112, used: 280 }],
+          ["spend limit waiting popover", { waiting: true }],
+          ["spend limit no period popover", { period: undefined, resets_at: undefined }],
+        ] as const
+      ).map(([label, spendLimit]) => ({
+        label,
+        node: (
+          <OpenTip>
+            <LimitsTrayDemo spendLimit={spendLimit} />
           </OpenTip>
         ),
       })),
