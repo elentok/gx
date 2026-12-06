@@ -468,7 +468,7 @@ covers the look.
   closed warning kept and then ended by a new limit or period but not by a new threshold, storage
   that throws, no strip past the reset.
 
-### The Judge spend stop mark (story 35)
+### The Judge spend stop mark (stories 35 to 35)
 
 - Surfaces: web Settings, the follow-ups list, the Judge pace verdict.
 - Go tests: a Judge is held at and above the mark and not below it; the verdict text and the
@@ -541,19 +541,19 @@ covers the look.
 
 **Mock states**
 
-- `$(gx tickets root)/usage-non-subscription/mocks/10-tray-and-banner-mock.html`, state `low`, 1280,
+- `$(gx tickets root)/usage-non-subscription/mocks/10-tray-and-banner-mock.html`, `low`, 1280,
   scenario `spend-limit` shape `low`, Epics page with the popup open: `sidebar`, `nav-buttons`,
   `tray`, `strip-spend`, `close-spend`, `panel`, `spend-row`, `page`, `list-card`.
-- `$(gx tickets root)/usage-non-subscription/mocks/10-tray-and-banner-mock.html`, state `hold`, 1280,
+- `$(gx tickets root)/usage-non-subscription/mocks/10-tray-and-banner-mock.html`, `hold`, 1280,
   scenario `spend-limit` shape `hold`, Epics page with the popup open: `sidebar`, `nav-buttons`,
   `tray`, `strip-spend`, `panel`, `spend-row`, `page`, `list-card`.
-- `$(gx tickets root)/usage-non-subscription/mocks/10-tray-and-banner-mock.html`, state `low-phone`,
+- `$(gx tickets root)/usage-non-subscription/mocks/10-tray-and-banner-mock.html`, `low-phone`,
   390, scenario `spend-limit` shape `low`, Epics page, sidebar closed: `strip-spend`, `close-spend`,
   `page`, `list-card`.
-- `$(gx tickets root)/usage-non-subscription/mocks/10-tray-and-banner-mock.html`, state `hold-phone`,
+- `$(gx tickets root)/usage-non-subscription/mocks/10-tray-and-banner-mock.html`, `hold-phone`,
   390, scenario `spend-limit` shape `hold`, Epics page, sidebar closed: `strip-spend`, `page`,
   `list-card`.
-- `$(gx tickets root)/usage-non-subscription/mocks/10-spend-limit-history.html`, state `history`,
+- `$(gx tickets root)/usage-non-subscription/mocks/10-spend-limit-history.html`, `history`,
   1280, scenario `spend-limit` shape `history`, Stats page with the popup open: `sidebar`,
   `nav-buttons`, `panel`, `spend-row`, `chip`, `forecast`, `header`, `filters`, `heading-cost`,
   `spend-daily-card`, `spend-period-card`, `claude-weekly-burn`, `codex-weekly-burn`,
