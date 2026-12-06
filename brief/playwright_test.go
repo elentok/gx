@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -591,30 +592,6 @@ func TestPlaywrightReadReport_KeysDurationsLikeFailureNames(t *testing.T) {
 	}
 }
 
-func TestPlaywrightReadContexts_ARepeatedTestKeepsTheFirst(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	var specs []string
-	for _, n := range []string{"first", "second"} {
-		md := filepath.Join(dir, n+".md")
-		if err := os.WriteFile(md, []byte(n), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		specs = append(specs, fmt.Sprintf(`{"title":"1. T","file":"a.e2e.ts","line":%d,"tests":[{"results":[{"attachments":[{"name":"error-context","path":%q}]}]}]}`, len(specs)+1, md))
-	}
-	path := filepath.Join(dir, "report.json")
-	if err := os.WriteFile(path, []byte(`{"suites":[{"specs":[`+strings.Join(specs, ",")+`]}]}`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if got := (Playwright{}).ReadContexts(path)["a.e2e.ts.1. T"]; got != "first" {
-		t.Errorf("context = %q, want the first repeat's", got)
-	}
-	want := FailureRef{Line: "a.e2e.ts:1", Context: filepath.Join(dir, "first.md")}
-	if got := (Playwright{}).ReadRefs(path)["a.e2e.ts.1. T"]; got != want {
-		t.Errorf("ref = %+v, want %+v", got, want)
-	}
-}
-
 func TestReport_PlaywrightGroupsRepeatsOfOneFailure(t *testing.T) {
 	t.Parallel()
 	var o Outcome
@@ -777,8 +754,8 @@ func TestPlaywrightReadRefs_ListsLineAndAttachment(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := Playwright{}.ReadRefs(path)
-	want := map[string]FailureRef{"a.e2e.ts.1. T": {Line: "a.e2e.ts:12", Context: "/x/error-context.md"}}
-	if !maps.Equal(got, want) {
+	want := map[string]FailureRef{"a.e2e.ts.1. T": {Line: "a.e2e.ts:12", Context: "/x/error-context.md", Paths: []string{"/x/error-context.md"}}}
+	if !reflect.DeepEqual(got, want) {
 		t.Errorf("refs = %v, want %v", got, want)
 	}
 }
@@ -908,7 +885,7 @@ func TestPlaywrightReadContexts_ReadsTheAttachedErrorContext(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := Playwright{}.ReadContexts(path)
-	if want := map[string]string{"a.e2e.ts.1. T": "- region \"X\""}; !maps.Equal(got, want) {
+	if want := map[string]string{"a.e2e.ts.1. T": "- region \"X\"", ctx: "- region \"X\""}; !maps.Equal(got, want) {
 		t.Errorf("contexts = %v, want %v", got, want)
 	}
 }

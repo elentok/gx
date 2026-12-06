@@ -129,8 +129,12 @@ type ContextReader interface {
 }
 
 // FailureRef locates a failing test: Line is "file:line" of the flow, Context
-// the path of its error-context.md. Either can be empty.
-type FailureRef struct{ Line, Context string }
+// the path of its error-context.md, set only when the test has exactly one.
+// Paths lists every error-context.md the test's results have.
+type FailureRef struct {
+	Line, Context string
+	Paths         []string
+}
 
 // Outcome is what a tool found in the output of one run.
 type Outcome struct {
@@ -149,7 +153,8 @@ type Outcome struct {
 	// TestRuns maps a test name to how many results its duration is the longest
 	// of. Only a ReportReader fills it.
 	TestRuns map[string]int
-	// Contexts maps a failing test name (as in Tests) to its page snapshot.
+	// Contexts maps a failing test name (as in Tests) to its page snapshot, when
+	// the test has exactly one. Each snapshot is also keyed by its file path.
 	Contexts map[string]string
 	// Refs maps a failing test name (as in Tests) to its source line and
 	// error-context.md path.

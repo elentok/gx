@@ -53,9 +53,10 @@ type Unit struct {
 	Text     string
 	Kind     UnitKind
 	// Step and FailLine are apart from Text so the line cap cannot drop them.
-	Step     string // source line that failed, as the tool marks it
-	FailLine string // "file:line" of the failure in the test's own file
-	Blocker  string // last call-log line that says why an action was blocked
+	Step        string // source line that failed, as the tool marks it
+	FailLine    string // "file:line" of the failure in the test's own file
+	Blocker     string // last call-log line that says why an action was blocked
+	ContextPath string // error-context file this run names, relative to the run dir
 	// ErrorLed says that Text holds only what the tool marks as the test's error
 	// messages, and Rest the other output of the test.
 	ErrorLed bool
@@ -374,7 +375,12 @@ func renderLogs(w io.Writer, logs []Unit, log string) {
 // renderSnapshot prints where u failed (the failing line, else the line that
 // declares the test), then an excerpt of its page snapshot, if it has one.
 func renderSnapshot(w io.Writer, o Outcome, u Unit) {
-	ref := o.Refs[contextKey(u.Location, u.Name)]
+	key := contextKey(u.Location, u.Name)
+	ref := o.Refs[key]
+	// Without a path of its own, a block falls back to the name's single file.
+	if p, ok := matchContextPath(ref.Paths, u.ContextPath); ok {
+		ref.Context, key = p, p
+	}
 	switch {
 	case u.FailLine != "":
 		fmt.Fprintf(w, "  failed at: %s\n", u.FailLine)
@@ -384,7 +390,7 @@ func renderSnapshot(w io.Writer, o Outcome, u Unit) {
 	if ref.Context != "" {
 		fmt.Fprintf(w, "  error-context: %s\n", ref.Context)
 	}
-	lines := snapshotExcerpt(u.Text, o.Contexts[contextKey(u.Location, u.Name)])
+	lines := snapshotExcerpt(u.Text, o.Contexts[key])
 	if len(lines) == 0 {
 		return
 	}
@@ -392,6 +398,15 @@ func renderSnapshot(w io.Writer, o Outcome, u Unit) {
 	for _, l := range lines {
 		fmt.Fprintf(w, "    %s\n", l)
 	}
+}
+
+// matchContextPath finds the absolute report path a block's relative one names.
+func matchContextPath(paths []string, printed string) (string, bool) {
+	i := slices.IndexFunc(paths, func(p string) bool { return printed != "" && strings.HasSuffix(p, "/"+printed) })
+	if i < 0 {
+		return "", false
+	}
+	return paths[i], true
 }
 
 // goFileLine finds the first file:line of a Go test failure in its output.
@@ -406,6 +421,7 @@ var goBuildFileLine = regexp.MustCompile(`[\w.-]+\.go:\d+`)
 // in an error). Any other unit must be equal.
 func repeats(a, b Unit) bool {
 	b.Blocker = a.Blocker
+	b.ContextPath = a.ContextPath
 	if a.Step != "" && a.FailLine != "" {
 		b.Text = a.Text
 	}

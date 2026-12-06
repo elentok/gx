@@ -160,16 +160,18 @@ func (Playwright) ReadReport(path string) (durations map[string]int64, runs map[
 
 // ReadContexts returns the text of each failing test's error-context.md,
 // keyed like Outcome.Tests, found through the attachments the JSON report
-// lists for the test's results; a repeated test keeps the first, whose failure
-// text is the one shown. A test with no readable file is left out.
+// lists for the test's results, keyed by file path, and by test name when the
+// test has exactly one (a name cannot tell a repeated test's runs apart).
 func (Playwright) ReadContexts(path string) map[string]string {
 	var out map[string]string
-	for _, sp := range readSpecs(path) {
+	count := map[string]int{}
+	specs := readSpecs(path)
+	for _, sp := range specs {
+		count[contextKey(sp.file, sp.name)] += len(sp.attachments)
+	}
+	for _, sp := range specs {
 		key := contextKey(sp.file, sp.name)
 		for _, a := range sp.attachments {
-			if _, ok := out[key]; ok {
-				break
-			}
 			data, err := os.ReadFile(a)
 			if err != nil {
 				continue
@@ -177,7 +179,10 @@ func (Playwright) ReadContexts(path string) map[string]string {
 			if out == nil {
 				out = map[string]string{}
 			}
-			out[key] = string(data)
+			out[a] = string(data)
+			if count[key] == 1 {
+				out[key] = string(data)
+			}
 		}
 	}
 	return out
@@ -185,26 +190,26 @@ func (Playwright) ReadContexts(path string) map[string]string {
 
 // ReadRefs returns each failing test's "file:line" and the path of its
 // error-context.md, as the JSON report lists them, keyed like Outcome.Tests.
+// Context is set only for a test with exactly one file.
 func (Playwright) ReadRefs(path string) map[string]FailureRef {
 	var out map[string]FailureRef
 	for _, sp := range readSpecs(path) {
-		ref := FailureRef{}
-		if sp.line > 0 {
-			ref.Line = fmt.Sprintf("%s:%d", sp.file, sp.line)
-		}
-		if len(sp.attachments) > 0 {
-			ref.Context = sp.attachments[0]
-		}
-		if ref == (FailureRef{}) {
-			continue
-		}
 		if out == nil {
 			out = map[string]FailureRef{}
 		}
-		// A passed repeat has only a line: it must not hide a failed one's file.
 		key := contextKey(sp.file, sp.name)
-		if out[key].Context == "" {
-			out[key] = ref
+		ref := out[key]
+		// A passed repeat has only a line: it must not hide a failed one's file.
+		if ref.Line == "" && sp.line > 0 {
+			ref.Line = fmt.Sprintf("%s:%d", sp.file, sp.line)
+		}
+		ref.Paths = append(ref.Paths, sp.attachments...)
+		out[key] = ref
+	}
+	for k, ref := range out {
+		if len(ref.Paths) == 1 {
+			ref.Context = ref.Paths[0]
+			out[k] = ref
 		}
 	}
 	return out
@@ -629,6 +634,10 @@ func (Playwright) Parse(out []byte, _ int) Outcome {
 		// come after the call log, so both are looked for past the cut too.
 		if m := playwrightMarked.FindStringSubmatch(t); cur.Step == "" && m != nil {
 			cur.Step, marked = t, m[1]
+		}
+		// The path comes after the stack: the first one is the shown error's.
+		if p, ok := strings.CutPrefix(t, "Error Context: "); ok && cur.ContextPath == "" {
+			cur.ContextPath = strings.TrimSpace(p)
 		}
 		if playwrightBlocker.MatchString(t) {
 			cur.Blocker = playwrightClassAttr.ReplaceAllString(strings.TrimPrefix(t, "- "), "")
