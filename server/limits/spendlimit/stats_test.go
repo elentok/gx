@@ -1,6 +1,7 @@
 package spendlimit
 
 import (
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -24,6 +25,26 @@ func stSample(daysAgo int, used float64, period wire.SpendPeriod, reset int64) S
 
 func stBlock(period wire.SpendPeriod, reset int64) *wire.SpendLimit {
 	return &wire.SpendLimit{Used: 40, Limit: 100, Symbol: "$", Percent: 40, Period: period, ResetsAt: reset}
+}
+
+func TestDecorate_SetsTheChipAndForecastThatTheirFunctionsGive(t *testing.T) {
+	reset := fcNow.Add(48 * time.Hour).Unix()
+	samples := []Sample{stSample(4, 0, "", 0), stSample(3, 10, "", 0), stSample(0, 30, wire.SpendPeriodMonthly, reset)}
+	block := stBlock(wire.SpendPeriodMonthly, reset)
+	amounts, firstAt := DailyAmounts(samples)
+
+	gotAmounts, gotFirstAt, gotForecast := Decorate(block, samples, fcNow)
+
+	if !reflect.DeepEqual(block.Chip, Chip(amounts, firstAt, fcNow)) {
+		t.Errorf("chip = %+v, want %+v", block.Chip, Chip(amounts, firstAt, fcNow))
+	}
+	want := Forecast(amounts, firstAt, *block, fcNow)
+	if block.Forecast == nil || gotForecast == nil || !reflect.DeepEqual(*block.Forecast, want) || !reflect.DeepEqual(*gotForecast, want) {
+		t.Errorf("forecast = %+v, returned %+v, want %+v", block.Forecast, gotForecast, want)
+	}
+	if gotFirstAt != firstAt || !reflect.DeepEqual(gotAmounts, amounts) {
+		t.Errorf("returned amounts %v at %d, want %v at %d", gotAmounts, gotFirstAt, amounts, firstAt)
+	}
 }
 
 func TestBuildStats_NoSamples(t *testing.T) {

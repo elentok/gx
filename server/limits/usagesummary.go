@@ -83,10 +83,7 @@ func (l *Limits) summaryRead(w http.ResponseWriter, _ *http.Request) {
 	var spendAt int64
 	if spend != nil {
 		spendAt = spend.ReceivedAt
-		days, firstAt := spendlimit.DailyAmounts(l.spendHist.Samples())
-		spend.Chip = spendlimit.Chip(days, firstAt, now)
-		f := spendlimit.Forecast(days, firstAt, *spend, now)
-		spend.Forecast = &f
+		spendlimit.Decorate(spend, l.spendHist.Samples(), now)
 	}
 	if stored.FiveHour != nil || stored.SevenDay != nil || spend != nil {
 		mode = wire.UsageModeLimits

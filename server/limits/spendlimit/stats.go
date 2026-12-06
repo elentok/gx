@@ -14,7 +14,12 @@ func BuildStats(samples []Sample, block *wire.SpendLimit, days []time.Time, now 
 	if len(samples) == 0 {
 		return out
 	}
-	amounts, firstAt := DailyAmounts(samples)
+	var limit *wire.SpendLimit
+	if block != nil {
+		c := *block
+		limit = &c
+	}
+	amounts, firstAt, f := Decorate(limit, samples, now)
 	out.HasSamples = true
 	out.Currency = samples[len(samples)-1].Symbol
 	firstDay := time.Unix(firstAt, 0).In(time.Local).Format(dayLayout)
@@ -37,14 +42,10 @@ func BuildStats(samples []Sample, block *wire.SpendLimit, days []time.Time, now 
 	if pace, ok := Pace(amounts, firstAt, now); ok {
 		out.WeekAverage = &pace
 	}
-	if block == nil {
+	if limit == nil {
 		return out
 	}
-	limit := *block
-	limit.Chip = Chip(amounts, firstAt, now)
-	f := Forecast(amounts, firstAt, limit, now)
-	limit.Forecast = &f
-	out.Limit, out.Forecast = &limit, &f
+	out.Limit, out.Forecast = limit, f
 	for _, s := range currentPeriod(samples) {
 		out.Samples = append(out.Samples, wire.StatsSpendSample{ReceivedAt: s.ReceivedAt, Used: s.Used})
 	}
@@ -55,6 +56,20 @@ func BuildStats(samples []Sample, block *wire.SpendLimit, days []time.Time, now 
 		out.AxisStart = out.Samples[0].ReceivedAt
 	}
 	return out
+}
+
+// Decorate sets block's Chip and Forecast from the samples and returns what it
+// computed on the way: the daily amounts, the first sample's time and the
+// forecast. A nil block is left alone and gets no forecast.
+func Decorate(block *wire.SpendLimit, samples []Sample, now time.Time) (map[string]float64, int64, *wire.SpendForecast) {
+	amounts, firstAt := DailyAmounts(samples)
+	if block == nil {
+		return amounts, firstAt, nil
+	}
+	block.Chip = Chip(amounts, firstAt, now)
+	f := Forecast(amounts, firstAt, *block, now)
+	block.Forecast = &f
+	return amounts, firstAt, &f
 }
 
 // currentPeriod is the samples in the newest sample's currency from the last
