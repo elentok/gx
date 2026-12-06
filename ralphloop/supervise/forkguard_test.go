@@ -319,6 +319,90 @@ func TestWaitForFinish_ForkGuard_DefersWhileBackgroundTaskLive(t *testing.T) {
 	}
 }
 
+func TestWaitForFinish_ForkGuard_StopsWorkingAgentWithLiveBackgroundTask(t *testing.T) {
+	t.Parallel()
+	const livePolls = 4
+	var interruptsAtPoll []int
+	r := fakes.BoundGiveUpRunner(nil)
+	r.TimeoutIf = func(n int) bool {
+		interruptsAtPoll = append(interruptsAtPoll, r.Interrupts)
+		return n <= livePolls
+	}
+	live := func() bool { return r.FinishPolls <= livePolls }
+	r.StatusFn = func() agentrunner.Status {
+		return agentrunner.Status{State: agentrunner.StateWorking}
+	}
+	got := runCapWait(t, r, fixture.EpicScratchDir(t, "epic"), "implement", agent.AgentClaude, verifyCapTestZone,
+		constOccupancy(forkGuardTestAbove), backgroundTaskWhile(live))
+	if got.Err != nil {
+		t.Fatal(got.Err)
+	}
+	// The task is live through poll 4; the stop must come at the first tick.
+	if len(interruptsAtPoll) < 3 || interruptsAtPoll[0] != 0 || interruptsAtPoll[1] != 1 {
+		t.Errorf("interrupts before each poll = %v, want the first at poll 1's tick", interruptsAtPoll)
+	}
+	if prompts := r.Prompts("iter-19"); r.Interrupts != 1 || len(prompts) != 1 || !strings.Contains(prompts[0], "child tickets") {
+		t.Errorf("interrupts=%d prompts=%q, want one interrupt and the fork prompt", r.Interrupts, prompts)
+	}
+	if n := countEvents(t, got.ScratchDir, events.CapDeferred); n != 0 {
+		t.Errorf("cap-deferred events = %d, want none for a working agent", n)
+	}
+}
+
+func TestWaitForFinish_ForkGuard_DefersAndLogsOncePerTask(t *testing.T) {
+	t.Parallel()
+	const livePolls = 4
+	for _, tc := range []struct {
+		name   string
+		status agentrunner.Status
+	}{
+		{"idle", agentrunner.Status{State: agentrunner.StateIdle, Background: true}},
+		{"codex-shaped working with Background", agentrunner.Status{State: agentrunner.StateWorking, Background: true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			r := fakes.BoundGiveUpRunner(func(n int) bool { return n <= livePolls })
+			r.StatusFn = func() agentrunner.Status { return tc.status }
+			taskID := func() string {
+				if r.FinishPolls <= 2 {
+					return "bg-1"
+				}
+				return "bg-2"
+			}
+			setup := func(d *deps.Deps) {
+				d.ReadBackgroundTasks = func(string, string) (transcript.BackgroundTaskReading, error) {
+					status := transcript.BackgroundTaskResolved
+					if r.FinishPolls <= livePolls {
+						status = transcript.BackgroundTaskOutstandingFresh
+					}
+					return transcript.BackgroundTaskReading{Markers: []transcript.BackgroundTaskMarker{{TaskID: taskID(), Status: status}}}, nil
+				}
+			}
+			got := runCapWait(t, r, fixture.EpicScratchDir(t, "epic"), "implement", agent.AgentClaude, verifyCapTestZone,
+				constOccupancy(forkGuardTestAbove), setup)
+			if got.Err != nil {
+				t.Fatal(got.Err)
+			}
+			evs, _, err := runlog.ReadEvents(got.ScratchDir, "epic")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var tasks []string
+			for _, ev := range evs {
+				if ev.Type == string(events.CapDeferred) {
+					tasks = append(tasks, ev.TaskID)
+					if !strings.Contains(ev.Reason, "fork guard") {
+						t.Errorf("reason = %q, want occupancy and the cap name", ev.Reason)
+					}
+				}
+			}
+			if want := []string{"bg-1", "bg-2"}; !slices.Equal(tasks, want) {
+				t.Errorf("cap-deferred tasks = %q, want one event per task %q", tasks, want)
+			}
+		})
+	}
+}
+
 func TestWaitForFinish_ForkGuard_PausesWhenTaskOutlastsHoldCap(t *testing.T) {
 	t.Setenv(BackgroundTaskHoldCapEnv, "1m")
 	for _, tc := range []struct {

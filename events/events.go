@@ -51,6 +51,10 @@ const (
 	// CapPromptDelivered is the wrap-up prompt of a cap stop reaching its
 	// session. A stop logged with PromptOwed counts only once this follows.
 	CapPromptDelivered Type = "cap-prompt-delivered"
+	// CapDeferred is a cap stop held back by a live background task while the
+	// agent is not in a running turn. TaskID names the task (empty for Codex);
+	// written when a deferral starts and when its task changes, not every poll.
+	CapDeferred Type = "cap-deferred"
 	// InterruptPending is an interrupt gx is still working on: refused with no
 	// key sent, sent with the agent not idle yet, or its follow-up prompt not
 	// delivered yet.

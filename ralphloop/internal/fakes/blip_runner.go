@@ -37,9 +37,11 @@ type BlipRunner struct {
 	// ContextExhausted, when set, is the evidence of the next RateLimit call
 	// alone failing with ErrContextExhausted; later calls see the fake's state.
 	ContextExhausted string
-	Waits            int
-	FinishPolls      int
-	Interrupts       int
+	// StatusFn, when set, replaces what Status reports.
+	StatusFn    func() agentrunner.Status
+	Waits       int
+	FinishPolls int
+	Interrupts  int
 	// Timeouts is the timeout of each scripted Wait, in call order.
 	Timeouts []time.Duration
 }
@@ -50,6 +52,13 @@ func (r *BlipRunner) RateLimit(s agentrunner.Session) (time.Time, bool, error) {
 		return time.Time{}, false, fmt.Errorf("%w: %s", agentrunner.ErrContextExhausted, evidence)
 	}
 	return r.Runner.RateLimit(s)
+}
+
+func (r *BlipRunner) Status(s agentrunner.Session) (agentrunner.Status, error) {
+	if r.StatusFn != nil {
+		return r.StatusFn(), nil
+	}
+	return r.Runner.Status(s)
 }
 
 func (r *BlipRunner) Interrupt(s agentrunner.Session) error {

@@ -56,8 +56,10 @@ type ContextCapState struct {
 
 // ContextCap interrupts a verify or implement session once, when its context
 // occupancy first passes the smart zone minus ContextCapMargin. It sends a
-// wrap-up prompt and never compacts. The stop waits for a live background task:
-// interrupting a session that waits on one can end with the agent quitting.
+// wrap-up prompt and never compacts. The stop waits while a background task is
+// live and the agent is not in a running turn: interrupting a session that is
+// idle and waiting on a task can end with the agent quitting. A working agent
+// is stopped even with a task live.
 type ContextCap struct {
 	limit int
 	event events.Type
@@ -124,7 +126,7 @@ func (c *ContextCap) Tick(d deps.Deps, p LaunchParams, sessionID string) (stoppe
 		c.state.Fired = true
 		return false, nil
 	}
-	if deferred, err := c.deferForTask(d, p, sessionID); err != nil || deferred {
+	if deferred, err := c.deferForTask(d, p, sessionID, occupancy); err != nil || deferred {
 		return false, err
 	}
 	result, err := interrupt(d, p, sessionID, c.name)
@@ -162,17 +164,23 @@ func (c *ContextCap) follow(sessionID string) {
 	c.state.session = sessionID
 }
 
-// deferForTask reports whether a live background task holds the stop back. At
+// deferForTask reports whether a live background task holds the stop back. A
+// session in a running turn (working, Background false) is not waiting on the
+// task, so it is stopped. A blocked session or a failed status read defers. At
 // the hold cap it pauses the ticket and returns the pause as err.
-func (c *ContextCap) deferForTask(d deps.Deps, p LaunchParams, sessionID string) (bool, error) {
+func (c *ContextCap) deferForTask(d deps.Deps, p LaunchParams, sessionID string, occupancy int) (bool, error) {
 	task, live, _ := readLiveTask(d, p, sessionID)
-	if !live {
+	if !live || turnRunning(d, p) {
 		c.state.deferredSince = time.Time{}
 		return false, nil
 	}
 	now := clockNow(d)
 	if c.state.deferredSince.IsZero() || task.TaskID != c.state.deferredTask {
 		c.state.deferredSince, c.state.deferredTask = now, task.TaskID
+		reason := fmt.Sprintf("context occupancy %d exceeds the %s %d", occupancy, c.name, c.limit)
+		if err := p.LogGateEvent(events.CapDeferred, sessionID, task.TaskID, reason); err != nil {
+			return true, err
+		}
 	}
 	if now.Sub(c.state.deferredSince) < holdCap() {
 		return true, nil
@@ -182,6 +190,17 @@ func (c *ContextCap) deferForTask(d deps.Deps, p LaunchParams, sessionID string)
 		tasks = append(tasks, task)
 	}
 	return true, pauseBackgroundTaskHold(p, sessionID, tasks, nil)
+}
+
+// turnRunning reports whether the runner shows a running turn. Codex reports a
+// background terminal as working with Background true, so the state alone is no
+// test.
+func turnRunning(d deps.Deps, p LaunchParams) bool {
+	if d.Runner == nil {
+		return false
+	}
+	st, err := d.Runner.Status(p.SessionOrDefault())
+	return err == nil && st.State == agentrunner.StateWorking && !st.Background
 }
 
 // deferring reports whether a live background task is holding the stop back.
