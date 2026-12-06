@@ -77,6 +77,13 @@ func (ff *failingFixture) assertRetriesPause(ctx context.Context, t *testing.T, 
 	if n := ff.continues.Load(); n != 3 {
 		t.Fatalf("continue prompts = %d, want 3", n)
 	}
+	detail, err := ff.H.Client.Reads.Detail(ctx, heldAddress)
+	if err != nil || detail.Latest == nil {
+		t.Fatalf("detail = %+v, %v", detail, err)
+	}
+	if detail.Latest.Summary != retriesSpentText || strings.Contains(detail.Latest.Text, "prompt gx did not send") {
+		t.Fatalf("latest round summary %q, text %q; want the retries reason as the headline", detail.Latest.Summary, detail.Latest.Text)
+	}
 	if n := ff.H.LiveAgents(t, servertest.Target{Project: "proj", Epic: servertest.SchedEpic}); n != 0 {
 		t.Fatalf("live agents = %d, want the session stopped", n)
 	}

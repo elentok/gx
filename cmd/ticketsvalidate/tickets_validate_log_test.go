@@ -1,6 +1,7 @@
 package ticketsvalidate
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -65,7 +66,7 @@ func TestExecute_TicketsValidate_LongQuestionSummaryWarns(t *testing.T) {
 	if err != nil {
 		t.Fatalf("validate = %v, want pass with warning", err)
 	}
-	if !strings.Contains(stderr, "warning:") || !strings.Contains(stderr, "121 characters") {
+	if !strings.Contains(stderr, "warning:") || !strings.Contains(stderr, fmt.Sprintf("%d characters", ticketlog.MaxLogSummaryChars+1)) {
 		t.Errorf("stderr = %q, want a summary-length warning", stderr)
 	}
 }

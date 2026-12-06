@@ -33,6 +33,9 @@ type PauseRequest struct {
 	// caller whose finding is that the done itself is false (its commits never
 	// merged). Every other pause on a done ticket is refused.
 	RepauseDone bool
+	// ReasonIsHeadline makes Reason the question's summary, for a reason that is
+	// gx's own text for a person and not a prompt in the pane.
+	ReasonIsHeadline bool
 }
 
 // gxQuestions is the fixed wording of the pauses gx itself asks about. Other
@@ -55,10 +58,13 @@ var (
 // logGxQuestion writes the by-gx pause.question for kind before the status
 // flips. A ticket that already has an open question keeps it. A blocked pane's
 // question lives only in the pane, so its summary is the pause reason.
-func logGxQuestion(ticketPath string, kind events.Kind, reason string) error {
+func logGxQuestion(ticketPath string, kind events.Kind, reason string, reasonIsHeadline bool) error {
 	summary, ok := gxQuestions[kind]
 	if !ok {
 		return nil
+	}
+	if reasonIsHeadline && reason != "" {
+		summary = reason
 	}
 	text := summary
 	if reason != "" && reason != summary {
@@ -155,9 +161,20 @@ func RecordManualMerge(scratchDir, epicName, ticket, path string, alreadyDone bo
 // A blank reason is refused before anything is written. ev carries the run's
 // agent context onto the event, as PauseRequest.Event does.
 func Pause(scratchDir, epicName, ticket, path string, kind events.Kind, reason string, ev runlog.Event) error {
+	return pause(scratchDir, epicName, ticket, path, kind, reason, ev, false)
+}
+
+// PauseWithHeadline is Pause for a reason that is gx's own text for a person:
+// the question's summary is that reason, not the fixed wording of its kind.
+func PauseWithHeadline(scratchDir, epicName, ticket, path string, kind events.Kind, reason string, ev runlog.Event) error {
+	return pause(scratchDir, epicName, ticket, path, kind, reason, ev, true)
+}
+
+func pause(scratchDir, epicName, ticket, path string, kind events.Kind, reason string, ev runlog.Event, reasonIsHeadline bool) error {
 	_, err := PauseTicket(runlog.NoopEventSink{}, PauseRequest{
 		ScratchDir: scratchDir, EpicName: epicName, Ticket: ticket, Path: path,
 		Type: events.Paused, Kind: kind, Reason: reason, Event: ev,
+		ReasonIsHeadline: reasonIsHeadline,
 	})
 	return err
 }
@@ -176,7 +193,7 @@ func PauseTicket(sink runlog.EventSink, req PauseRequest) (reason string, writeE
 	case req.Type == events.Paused && !req.Kind.AwaitsAnswer():
 		writeErr = markRepairWithReason(req.Path, reason, schema.PauseKind(req.Kind), req.Repair, req.RepauseDone)
 	case req.Type == events.Paused:
-		if err := logGxQuestion(req.Path, req.Kind, reason); err != nil {
+		if err := logGxQuestion(req.Path, req.Kind, reason, req.ReasonIsHeadline); err != nil {
 			// A silent pause is the bug this path exists to remove: pause anyway.
 			reason = fmt.Sprintf("%s (also failed logging question: %v)", reason, err)
 		}

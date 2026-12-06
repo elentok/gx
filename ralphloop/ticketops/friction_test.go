@@ -130,6 +130,32 @@ func TestFriction(t *testing.T) {
 			},
 		},
 		{
+			name: "a Login hold ends at the retries pause, which counts its own wait",
+			evs: []runlog.Event{
+				run(0, "login-held", ""), run(30, "paused", "blocked-pane"), run(100, "resumed", ""),
+			},
+			log: []ticketlog.LogEvent{q(1, 30, "blocked-pane"), closed(2, 1, 100, "web")},
+			want: schema.FrictionSummary{
+				PausesByReason:  map[string]int{"blocked-pane": 1},
+				PauseEndings:    map[string]int{"web": 1},
+				RunEvents:       map[string]int{"login-held": 1},
+				TotalPausedSecs: 100,
+				PersonPauseSecs: []int{70},
+			},
+		},
+		{
+			name: "old data: a Login hold ends at the retries pause, which counts its own wait",
+			evs: []runlog.Event{
+				run(0, "login-held", ""), run(30, "paused", "blocked-pane"), run(100, "iteration-started", ""),
+			},
+			want: schema.FrictionSummary{
+				PausesByReason:  map[string]int{"blocked-pane": 1},
+				PauseEndings:    map[string]int{"unknown": 1},
+				RunEvents:       map[string]int{"login-held": 1},
+				TotalPausedSecs: 100,
+			},
+		},
+		{
 			name: "run events: left-out events",
 			evs: []runlog.Event{
 				run(0, "nudged", ""), run(1, "stall-nudged", ""), run(2, "prompt-nudged", ""),

@@ -66,8 +66,10 @@ const (
 const (
 	// MaxLogTextChars caps every free-text field of a log event.
 	MaxLogTextChars = 4000
-	// MaxLogSummaryChars caps a pause.question summary.
-	MaxLogSummaryChars = 120
+	// MaxLogSummaryChars caps a pause.question summary. It is above the 120 of
+	// an agent's own question because a gx reason used as the headline (the
+	// login retries pause) is whole.
+	MaxLogSummaryChars = 160
 )
 
 // PermissionShown is what the person saw when a permission prompt paused the ticket.

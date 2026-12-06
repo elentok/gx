@@ -122,7 +122,8 @@ func loginHeldSecs(evs []runlog.Event) int {
 			if start.IsZero() {
 				start = ev.Time
 			}
-		case events.IterationStarted, events.Resumed:
+		case events.IterationStarted, events.Resumed, events.Paused:
+			// A pause ends the hold: its own round or spell counts the wait after it.
 			if !start.IsZero() {
 				secs += int(ev.Time.Sub(start).Seconds())
 			}

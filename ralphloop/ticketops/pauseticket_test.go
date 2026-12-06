@@ -229,6 +229,25 @@ func TestPause_BlockedPaneLongReasonStillOpensAQuestion(t *testing.T) {
 	}
 }
 
+func TestPause_ReasonIsHeadlineMakesTheReasonTheQuestion(t *testing.T) {
+	t.Parallel()
+	scratchDir := fixture.WriteEpic(t, "my-epic", map[string]string{"01-a.md": "---\nid: \"01\"\nstatus: claimed\ntype: implement\n---\n# A\n"})
+	path := fixture.TicketPath(scratchDir, "my-epic", "01-a.md")
+	reason := "Claude login error: the agent still fails after 3 tries."
+
+	if err := PauseWithHeadline(scratchDir, "my-epic", "01", path, events.BlockedPane, reason, runlog.Event{}); err != nil {
+		t.Fatal(err)
+	}
+	evs, err := ticketlog.ReadLog(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := ticketlog.OpenQuestion(evs)
+	if q == nil || q.Summary != reason || q.Text != reason {
+		t.Errorf("open question = %+v, want summary and text exactly the reason", q)
+	}
+}
+
 // Seam 1: Pause derives the event type from the kind, and a paused (answer) pause
 // never writes a Handoff section into the markdown: the question
 // lives in the log.

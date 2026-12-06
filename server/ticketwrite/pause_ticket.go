@@ -19,7 +19,7 @@ import (
 // lost a race with a merge) is not an error to the caller: nothing is left to pause.
 // run is the paused run, zero when none launched.
 func (w *Writer) Pause(scratchDir string, addr tickets.Address, ticketPath string, kind events.Kind, reason string, run runs.Run) error {
-	return w.pause(scratchDir, addr, ticketPath, kind, reason, run, w.AnnouncePause)
+	return w.pause(scratchDir, addr, ticketPath, kind, reason, run, w.AnnouncePause, ticketops.Pause)
 }
 
 // PauseWithoutRecovery is Pause for a cause gx has already given up on: it goes
@@ -27,11 +27,11 @@ func (w *Writer) Pause(scratchDir string, addr tickets.Address, ticketPath strin
 // for a person: chat gets it whole, because the sentence of its kind may
 // describe another cause.
 func (w *Writer) PauseWithoutRecovery(scratchDir string, addr tickets.Address, ticketPath string, kind events.Kind, reason string, run runs.Run) error {
-	return w.pause(scratchDir, addr, ticketPath, kind, reason, run, w.sendDetail)
+	return w.pause(scratchDir, addr, ticketPath, kind, reason, run, w.sendDetail, ticketops.PauseWithHeadline)
 }
 
-func (w *Writer) pause(scratchDir string, addr tickets.Address, ticketPath string, kind events.Kind, reason string, run runs.Run, announce func(tickets.Address, string, events.Kind, string)) error {
-	if err := ticketops.Pause(scratchDir, addr.Epic, addr.ID, ticketPath, kind, reason, run.PauseEvent()); errors.Is(err, ticketops.ErrPauseDone) {
+func (w *Writer) pause(scratchDir string, addr tickets.Address, ticketPath string, kind events.Kind, reason string, run runs.Run, announce func(tickets.Address, string, events.Kind, string), write func(scratchDir, epicName, ticket, path string, kind events.Kind, reason string, ev runlog.Event) error) error {
+	if err := write(scratchDir, addr.Epic, addr.ID, ticketPath, kind, reason, run.PauseEvent()); errors.Is(err, ticketops.ErrPauseDone) {
 		w.d.Log.Warn("pause refused: ticket is done", "ticket", addr.String(), "kind", kind, "reason", reason)
 		return nil
 	} else if err != nil {
