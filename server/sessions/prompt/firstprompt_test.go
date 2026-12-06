@@ -2,6 +2,7 @@ package prompt_test
 
 import (
 	"context"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -166,23 +167,34 @@ func TestFirstPrompt_PersonInputAfterTypingStopsTheNudge(t *testing.T) {
 	t.Parallel()
 	for name, prompt := range map[string]string{"real": "fix the bug", "slash": "/local"} {
 		t.Run(name, func(t *testing.T) {
-			h, _, _, id, conv := startFirstPromptSession(t, prompt)
+			// A grace of its own, long enough that the next nudge cannot beat the paste.
+			const grace = 3 * time.Second
+			h, _, _, id, conv := startFakeSessionWith(t, wire.CreateSessionRequest{Prompt: prompt}, func(c *server.Config) {
+				c.PromptGrace = grace
+				c.ActionSlashSettle = 200 * time.Millisecond
+				c.LogLevel = slog.LevelDebug // the cancelled nudge is logged at debug
+			}, servertest.WithEnv(agentfake.ProgramInputEnv+"=1"))
 			if err := agentfake.SendProgramControl(conv, agentfake.Control{Action: agentfake.ActionSwallowEnter}); err != nil {
 				t.Fatal(err)
 			}
-			holder := waitForHolder(t, filepath.Join(h.SessionsDir, id))
+			dir := filepath.Join(h.SessionsDir, id)
+			holder := waitForHolder(t, dir)
 			report(t, conv, agentfake.Control{State: "idle"})
 			waitForScreen(t, holder, prompt)
 
-			a, err := holder.Attach()
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer a.Close()
+			// The holder drops input from an attach that does not own the session,
+			// and gx owns it while its batch is open.
+			a, owner := attachToSession(t, dir)
+			waitForOwnInput(t, a, owner)
 			if err := a.Paste(" "); err != nil {
 				t.Fatal(err)
 			}
-			time.Sleep(3 * firstPromptGrace) // negative wait: a nudge would come within a few grace windows
+			if !servertest.Poll(10*time.Second, func() bool {
+				logs, _ := os.ReadFile(server.LogPath(h.StateDir))
+				return strings.Contains(string(logs), "nudge cancelled: person input")
+			}) {
+				t.Fatalf("gx never logged the cancelled nudge; log tail:\n%s", h.LogTail(20))
+			}
 			if got := submitted(t, conv); got != "" {
 				t.Errorf("submitted = %q after person input, want nothing", got)
 			}

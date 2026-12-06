@@ -53,8 +53,7 @@ type turnControl struct {
 	held *heldPrompt
 }
 
-// heldPrompt is what became of a held turn's prompt: done closes once the turn
-// has started, or failed to, with err saying why.
+// heldPrompt is a held turn's prompt: done closes once it started or failed (err).
 type heldPrompt struct {
 	done chan struct{}
 	err  error
@@ -107,10 +106,13 @@ func (t *Turn) Hold() (release func()) {
 	}
 }
 
-// WaitWorking waits until the runner, which the server asks, reports the agent
-// working. The prompt goes in only after the hook returns, so the hook must not
-// call it.
+// WaitWorking waits until the fake's pid file says busy, then for the runner to
+// report working: the runner alone says working while claude starts, then idle.
+// For a Claude turn that stays open (Stall, Block or Hold); not for the hook.
 func (t *Turn) WaitWorking() error {
+	if err := waitTUIBusy(t.h, t.sessionID); err != nil {
+		return err
+	}
 	if Poll(heldPromptWait, func() bool {
 		st, err := t.status()
 		return err == nil && st.State == agentrunner.StateWorking

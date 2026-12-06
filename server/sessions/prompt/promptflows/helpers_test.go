@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/servertest/holderattach"
 	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire"
 )
@@ -34,6 +35,10 @@ var (
 	report                 = servertest.Report
 	submitted              = servertest.Submitted
 	waitForHolder          = servertest.WaitForHolder
+	waitForOwnInput        = holderattach.WaitForOwnInput
+	attachToSession        = holderattach.AttachToSession
+	nextOwner              = holderattach.NextOwner
+	ownerWait              = holderattach.OwnerWait
 	waitForSession         = servertest.WaitForSession
 	waitForSubmitted       = servertest.WaitForSubmitted
 	waitUntil              = servertest.WaitUntil

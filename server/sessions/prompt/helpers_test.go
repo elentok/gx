@@ -8,6 +8,7 @@ import (
 	"github.com/elentok/gx/server/servertest/rigs"
 
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/servertest/holderattach"
 	"github.com/elentok/gx/server/wire"
 )
 
@@ -23,6 +24,8 @@ var (
 	report                = servertest.Report
 	screenHas             = servertest.ScreenHas
 	waitForHolder         = servertest.WaitForHolder
+	waitForOwnInput       = holderattach.WaitForOwnInput
+	attachToSession       = holderattach.AttachToSession
 	waitForScreen         = servertest.WaitForScreen
 	waitForSession        = servertest.WaitForSession
 	waitUntil             = servertest.WaitUntil
