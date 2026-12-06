@@ -70,6 +70,7 @@ export function ListRow({
   onPick,
   id,
   twoLine = false,
+  mockPart,
 }: {
   row: ListRowData
   /** The keyboard cursor is on this row. */
@@ -78,11 +79,14 @@ export function ListRow({
   id?: string
   /** A fixed 60px row: the name, then a faint second line. The command palette leaves this off. */
   twoLine?: boolean
+  /** The mock's name for this row, read by the look check. */
+  mockPart?: string
 }) {
   const current = row.current ?? false
   return (
     <Box
       id={id}
+      data-mock-part={mockPart}
       role="option"
       aria-selected={active}
       aria-current={current ? "true" : undefined}
@@ -103,7 +107,6 @@ export function ListRow({
         <Text
           fontFamily="condensed"
           fontSize="16px"
-          lineHeight={twoLine ? "16px" : undefined}
           fontWeight="600"
           lineClamp="1"
           data-danger={row.danger || undefined}
@@ -117,12 +120,7 @@ export function ListRow({
           )}
         </Text>
         {row.subtitle && (
-          <Text
-            fontSize="13px"
-            lineHeight={twoLine ? "13px" : undefined}
-            color={twoLine ? "text.faint" : "text.dim"}
-            lineClamp="1"
-          >
+          <Text fontSize="13px" color={twoLine ? "text.faint" : "text.dim"} lineClamp="1">
             {row.subtitle}
           </Text>
         )}
@@ -228,6 +226,7 @@ export function Menu({
   return (
     <Box
       role="dialog"
+      data-mock-part="palette"
       aria-label={label}
       bg="surface.raised"
       borderWidth="1px"
@@ -237,7 +236,7 @@ export function Menu({
       flexDirection="column"
       zIndex={phone || floating ? "modal" : "dropdown"}
       {...(phone
-        ? { position: "fixed", inset: "0", p: "4", gap: "3" }
+        ? { position: "fixed", inset: "0", p: "4", gap: "3", boxShadow: "lg" }
         : floating
           ? {
               position: "fixed",
@@ -272,6 +271,7 @@ export function Menu({
           flex="1"
           value={query}
           role="combobox"
+          data-mock-part="search"
           aria-expanded
           aria-controls="jump-list"
           aria-activedescendant={activeId}
@@ -290,6 +290,7 @@ export function Menu({
       <Box
         id="jump-list"
         role="listbox"
+        data-mock-part="list"
         overflowY="auto"
         maxH={phone ? undefined : "60vh"}
         flex={phone ? "1" : undefined}
@@ -310,6 +311,7 @@ export function Menu({
                 <ListRow
                   key={row.key}
                   id={`jump-row-${i}`}
+                  mockPart={`row-${i + 1}`}
                   row={row}
                   twoLine={twoLine}
                   active={i === cursor}

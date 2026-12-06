@@ -573,8 +573,14 @@ test("Sidebar rows", async ({ page, start }) => {
           height: el.getBoundingClientRect().height,
           text: el.textContent ?? "",
           // lineClamp(1) cuts by height with an ellipsis, so the text overflows vertically, not sideways.
+          // The text's own height is read from a range: scrollHeight stops at the clamp.
           clipped:
-            !!s && s.scrollHeight > s.clientHeight && getComputedStyle(s).overflow === "hidden",
+            !!s &&
+            (() => {
+              const range = document.createRange()
+              range.selectNodeContents(s)
+              return range.getBoundingClientRect().height > s.getBoundingClientRect().height + 1
+            })(),
         }
       }),
     )
