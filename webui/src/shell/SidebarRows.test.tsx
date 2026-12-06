@@ -753,7 +753,7 @@ test("judge rows show their labels, a bold question, no menu, and link to the Fo
     },
   )
   const question = await body().findByRole("link", { name: /Title p:follow-ups\/01/ })
-  expect(question.textContent).toContain("question")
+  expect(question.textContent).toContain("Question")
   expect(
     getComputedStyle(question.querySelector("span:not([data-judge-icon])")!).fontWeight,
   ).toContain("bold")
@@ -764,13 +764,13 @@ test("judge rows show their labels, a bold question, no menu, and link to the Fo
   expect(question.getAttribute("href")).toBe("#/follow-ups?item=p%3Afollow-ups%2F01")
   expect(within(question).getByRole("img", { name: "Judge" })).toBeTruthy()
   expect(body().getByRole("link", { name: /Title p:follow-ups\/02/ }).textContent).toContain(
-    "failed",
+    "Failed",
   )
   expect(body().getByRole("link", { name: /Title p:follow-ups\/03/ }).textContent).toContain(
-    "judging",
+    "Judging",
   )
   const waiting = body().getByRole("link", { name: /1 follow-up waiting for blog/ })
-  expect(waiting.textContent).toContain("p")
+  expect(waiting.textContent).toContain("Queued")
   expect(waiting.getAttribute("href")).toBe("#/follow-ups?project=p")
   expect(body().queryByRole("link", { name: /Title p:follow-ups\/04/ })).toBeNull()
   const li = question.closest("li")!

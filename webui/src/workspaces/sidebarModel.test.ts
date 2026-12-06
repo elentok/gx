@@ -61,12 +61,13 @@ describe("judge rows", () => {
   it("lists question, failed, judging, then one waiting row per project", () => {
     const m = build()
     expect(m.judges.map((j) => [j.title, j.words])).toEqual([
-      ["T p:follow-ups/01", "question"],
-      ["T q:follow-ups/02", "failed"],
-      ["T p:follow-ups/03", "judging"],
-      ["2 follow-ups waiting for blog and 1 more", "p"],
-      ["1 follow-up waiting", "r"],
+      ["T p:follow-ups/01", "Question"],
+      ["T q:follow-ups/02", "Failed"],
+      ["T p:follow-ups/03", "Judging"],
+      ["2 follow-ups waiting for blog and 1 more", "Queued"],
+      ["1 follow-up waiting", "Queued"],
     ])
+    expect(m.judges.map((j) => j.project)).toEqual(["p", "q", "p", "p", "r"])
     expect(m.judges.every((j) => j.group === undefined)).toBe(true)
   })
 
@@ -94,7 +95,7 @@ describe("judge rows", () => {
 
   it("sits in its project's group in the By project sort, before the epics", () => {
     const m = build({ sort: "project" })
-    expect(m.judges.find((j) => j.key === "waiting:r")!.words).toBe("queued")
+    expect(m.judges.find((j) => j.key === "waiting:r")!.words).toBe("Queued")
     expect(
       projectGroups(m).map((g) => [g.group, g.judges.length, g.rows.map((r) => r.title)]),
     ).toEqual([
@@ -102,6 +103,82 @@ describe("judge rows", () => {
       ["q", 1, []],
       ["r", 1, []],
     ])
+  })
+})
+
+describe("line 2 parts", () => {
+  const fu = (address: string, project: string, state: string): FollowUpRow =>
+    ({ address, project, title: `T ${address}`, state }) as FollowUpRow
+  const build = (sort: string) =>
+    buildSidebar({
+      ...base,
+      sort,
+      rows: [
+        row("p:a", { name: "A", status_words: "Idle" }),
+        row("p:quiet", { name: "Quiet", status_words: "" }),
+        row("p:held", { name: "Held", section: SectionOnHold }),
+      ],
+      sessions: [session("s1", "", { name: "talk" })],
+      placements: [place("s1", "chat", { workspace: "Default" })],
+      drafts: [
+        {
+          id: "d1",
+          label: "Dr",
+          project: "p",
+          slug: "d1",
+          edited_at: "2026-01-02T00:00:00Z",
+          workspace: "Default",
+          member_key: "draft/d1",
+        },
+      ],
+      followUps: {
+        asking: [fu("p:follow-ups/01", "p", "asking")],
+        failed: [],
+        judging: [],
+        waiting: [fu("p:follow-ups/02", "p", "waiting")],
+      } as unknown as FollowUpList,
+    })
+  const flags = (s: ReturnType<typeof build>) => ({
+    a: s.rows.find((r) => r.title === "A")!.line2,
+    quiet: s.rows.find((r) => r.title === "Quiet")!.line2,
+    chat: s.rows.find((r) => r.title === "talk")!.line2,
+    draft: s.rows.find((r) => r.title === "Dr")!,
+    held: s.held[0],
+    judges: s.judges.map((j) => j.line2),
+  })
+  const both = { status: true, project: true }
+
+  it.each(["needs-you", "name", "activity"])("%s shows status and project", (sort) => {
+    const f = flags(build(sort))
+    expect(f.a).toEqual(both)
+    expect(f.quiet).toEqual({ status: false, project: true })
+    expect(f.chat.project).toBe(false)
+    expect(f.draft.project).toBe("p")
+    expect(f.draft.status.words).toBe("Draft")
+    expect(f.draft.line2).toEqual(both)
+    expect(f.held.line2).toEqual(both)
+    expect(f.held.project).toBe("p")
+    expect(f.judges).toEqual([both, both])
+  })
+
+  it("By project shows status only on main and judge rows, both on held rows", () => {
+    const f = flags(build("project"))
+    expect(f.a).toEqual({ status: true, project: false })
+    expect(f.held.line2).toEqual(both)
+    expect(f.judges).toEqual([
+      { status: true, project: false },
+      { status: true, project: false },
+    ])
+  })
+
+  it("By status shows project only on main rows", () => {
+    const s = build("status")
+    const f = flags(s)
+    expect(f.a).toEqual({ status: false, project: true })
+    expect(f.chat).toEqual({ status: false, project: false })
+    expect(s.rows.find((r) => r.title === "talk")!.project).toBe("")
+    expect(f.held.line2).toEqual(both)
+    expect(f.judges).toEqual([both, both])
   })
 })
 

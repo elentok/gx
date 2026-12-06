@@ -121,11 +121,11 @@ test("245. Judge board: sidebar, Epics and One-offs", async ({ page, start }) =>
   const row = (title: RegExp) => sidebar.getByRole("link", { name: title })
   const judgeRows = sidebar.getByRole("link", { name: /^Judge / })
   await expect(judgeRows).toHaveText([
-    /Stats page counts.*question$/,
-    /A Waiting epic hides.*question$/,
-    /Archive page loses.*failed$/,
-    /Backup script skips.*judging$/,
-    /Question card loses.*judging$/,
+    /Stats page counts.*Question$/,
+    /A Waiting epic hides.*Question$/,
+    /Archive page loses.*Failed$/,
+    /Backup script skips.*Judging$/,
+    /Question card loses.*Judging$/,
     /3 follow-ups waiting for web-perf/,
   ])
 

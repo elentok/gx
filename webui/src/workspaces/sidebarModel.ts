@@ -74,8 +74,17 @@ export type RowItemKind = "chat" | "design" | "draft" | "chat-draft" | "epic"
 export const rowItemKind = (kind: SidebarRow["kind"]): RowItemKind =>
   kind === "chat" || kind === "design" || kind === "draft" || kind === "chat-draft" ? kind : "epic"
 
+/** Which parts of a row's second line show; a part that is empty or hidden by the sort is false. */
+export interface Line2 {
+  status: boolean
+  project: boolean
+}
+
 export interface SidebarRow {
   key: string
+  /** The project name as gx stores it; empty for a chat with none. */
+  project: string
+  line2: Line2
   /** Design is purple, epic teal (the ring kinds), chat pink; a draft has its own icon. */
   kind: Kind | "chat" | "draft" | "chat-draft"
   title: string
@@ -118,6 +127,7 @@ export interface JudgeRow {
   title: string
   /** The right label. */
   words: string
+  line2: Line2
   tone: Extract<Tone, "waiting" | "paused" | "running" | "muted">
   href: string
   /** The project; the By project sort's group of this row. */
@@ -185,10 +195,16 @@ export interface SidebarInput {
 }
 
 const JUDGE_STATES = [
-  { state: FollowUpStateAsking, words: "question", tone: "waiting" },
-  { state: FollowUpStateFailed, words: "failed", tone: "paused" },
-  { state: FollowUpStateJudging, words: "judging", tone: "running" },
+  { state: FollowUpStateAsking, words: "Question", tone: "waiting" },
+  { state: FollowUpStateFailed, words: "Failed", tone: "paused" },
+  { state: FollowUpStateJudging, words: "Judging", tone: "running" },
 ] as const
+
+/** A judge row shows status always, and its project except in By project (the group names it). */
+const judgeLine2 = (project: string, words: string, byProject: boolean): Line2 => ({
+  status: !!words,
+  project: !!project && !byProject,
+})
 
 const epicName = (address: string) => address.slice(address.indexOf(":") + 1)
 
@@ -209,6 +225,7 @@ function judgeRows(list: FollowUpList | undefined, byProject: boolean): JudgeRow
         key: `judge:${r.address}`,
         title: r.title,
         words,
+        line2: judgeLine2(r.project, words, byProject),
         tone,
         href: followUpHref(r.address),
         project: r.project,
@@ -225,7 +242,8 @@ function judgeRows(list: FollowUpList | undefined, byProject: boolean): JudgeRow
       ([project, rows]): JudgeRow => ({
         key: `waiting:${project}`,
         title: waitingTitle(rows),
-        words: byProject ? "queued" : project,
+        words: "Queued",
+        line2: judgeLine2(project, "Queued", byProject),
         tone: "muted",
         href: followUpsProjectHref(project),
         project,
@@ -283,11 +301,14 @@ function cardRow(
   r: EpicListRow,
   agents: SidebarAgent[],
   held: boolean,
+  line2: Line2,
   sessions: SessionInfo[] = [],
 ): SidebarRow {
   const kind = RING_KIND[r.card_kind ?? CardKindImplementation]
   return {
     key: r.address,
+    project: r.project,
+    line2,
     addresses: [...new Set([r.address, ...(r.addresses ?? [])])],
     kind,
     title: r.name,
@@ -424,9 +445,20 @@ export function buildSidebar({
         }
       }),
     )
+  // Main-list rows drop the part their group header names; held rows sit under no header.
+  const line2Of = (words: string, project: string, held = false): Line2 => ({
+    status: !!words && (held || mode !== SortStatus),
+    project: !!project && (held || mode !== SortProject),
+  })
   const cardEntry = (r: EpicListRow, held: boolean): Sortable<SidebarRow> => {
     const ss = sessionsOf(r)
-    const row = cardRow(r, held ? [] : sortAgents(ss), held, ss)
+    const row = cardRow(
+      r,
+      held ? [] : sortAgents(ss),
+      held,
+      line2Of(cardStatus(r).words, r.project, held),
+      ss,
+    )
     return {
       item: row,
       name: r.name,
@@ -451,6 +483,8 @@ export function buildSidebar({
           title: s.name || s.id,
           href: agentHref(s.id),
           status,
+          project: s.project ?? "",
+          line2: line2Of(status.words, s.project ?? ""),
           session: s,
           ...(isUnread(s) ? { unread: true } : {}),
           agents: [],
@@ -474,6 +508,8 @@ export function buildSidebar({
           title: d.label,
           href: draftHref(d.id),
           status,
+          project: d.project,
+          line2: line2Of(status.words, d.project),
           agents: [],
           draft: d,
         },
@@ -495,6 +531,8 @@ export function buildSidebar({
           title: d.label,
           href: chatDraftHref(d.id),
           status,
+          project: d.project,
+          line2: line2Of(status.words, d.project),
           agents: [],
           chatDraftId: d.id,
         },
