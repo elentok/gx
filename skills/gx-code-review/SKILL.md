@@ -55,6 +55,8 @@ stop and fix the ticket's frontmatter before doing anything else.
   tickets plus their fix children, cancelled ones excluded. Verify, investigate and merge tickets
   never change code, so they stay out of M. Don't reuse a scope written into an older prompt or
   ticket body.
+- `index.md` also lists the **split parents with no commit of their own**: each such parent with
+  its direct code-changing children, or `none`. The Coverage rule in step 3 uses it.
 - The **known spec deviations** and the tickets filed after this code-review ticket (with their
   statuses) are in the bundle's `deviations.md`; read it once. The post-handoff tickets are follow-ups of the review,
   so the Spec axis must not flag them as scope creep. When the bundle is not at hand, collect the
@@ -103,10 +105,22 @@ Each diff file is small enough to read in one Read. An area can have several chu
 reads the index first, then each chunk of its own scope in full, once. If a read comes back cut,
 it reads the rest with `offset` and `limit`.
 
-Every subagent prompt also says: "You must verify a suspicion before you report it: read the file or
-run the check yourself, with one grep or one read. Do not flag something as possible or unverified.
-Drop it if you cannot confirm it. Don't run `git diff` or `git log -p`; the review files hold the
-diff."
+Every subagent prompt also says: "You must verify a suspicion before you report it: read the file,
+with one grep or one read. Do not flag something as possible or unverified. Drop it if you cannot
+confirm it. Don't run `git diff` or `git log -p`; the review files hold the diff."
+
+It also states the test rules: "Each ticket in the diff finished through its own finish gate: a
+green `gx check`, or follow-ups that name the failing tests. Do not run `gx check`, a whole package
+or a suite to confirm that tests pass. This covers each ticket's own run only: do not claim the
+merged branch is green. Do not rerun a test this prompt lists as already run; read its log. Run a
+test only to confirm one suspicion that a read or a grep cannot settle, and run it narrowly through
+`gx brief` (Go: `gx brief go-test -run <Test> <pkg>`, one package; web: `gx brief -C <web dir>
+vitest <paths>`). Never use a raw `go test`, and never pipe or `tail` the output. For the full text
+of a failure, use `gx brief failures <log> <test>`."
+
+When you ran any test yourself before the launch, each subagent prompt names the command, the result
+and the log path (the last line of the `gx brief` output). When you ran none, the prompt says
+nothing about your own runs.
 
 ### Launch
 
@@ -175,21 +189,26 @@ reports yourself".
   in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where
   the implementation looks wrong. Quote the spec line — or the ticket address and line — for each
   finding. Under 400 words of findings, then a line
-  `Covered: <addresses reviewed> of <M> code-changing tickets` and a last line
+  `Covered: <addresses reviewed> of <R> code-changing tickets` and a last line
   `Not read: <diff files, or none>`, naming each chunk of your scope you did not read in full.
   Neither line is counted in the cap. Write this to your report file. Reply with the report path
   plus the `Covered:` and `Not read:` lines, not the report."
 - The test-gap rule: "Open verify tickets own test gaps. Report a missing test only when no open verify
   ticket covers that story."
 
-A Spec subagent's range is its digest's range, so ranges never overlap; its `<M>` is the ticket
-count of that range. With no digest (M is 0), run one Spec subagent on the spec alone. The Spec calls
+A Spec subagent's range is its digest's range, so ranges never overlap. `<R>` is the ticket count of
+that range; `<M>` is only the epic total. With no digest (M is 0), run one Spec subagent on the spec alone. The Spec calls
 go in the same message as the quality calls.
 
 **Coverage.** After the results return, check each `Covered:` line. When a range is only partly
 covered, re-dispatch a Spec subagent for the tickets left out, with a new report path, before triage; it follows the same wave rule. Never let a partial
 review read as a full one: step 7 records `Spec reviewed N of M code-changing tickets`, with N counted from the
 `Covered:` lines.
+
+A parent on `index.md`'s split-parent list counts as covered, and is not re-dispatched, when every
+child listed for it is covered: in some `Covered:` line (any range, since children can fall in
+another digest) or by this same rule (nested splits). It counts toward N. A split parent that is not
+on the list has its own commit and must be in a `Covered:` line.
 
 After saving any report that came back as a reply, check that each report file exists and is not
 empty, in one shell call. Re-dispatch once a subagent that left neither a file nor a report in its
@@ -211,7 +230,11 @@ it the paths it would otherwise hunt for: the output of `gx tickets root`, the s
 is one), the review file paths from step 3, and, for a finding that touches
 `webui/e2e/*.e2e.ts`, the `gx-playwright-tests` skill and the `.ai/index.md` Testing section. Tell it to verify a claim with one grep or one read, not to
 re-run searches the reviewers already ran. The reachability proof of a bug below is the exception: it
-reads as much of the call path as the proof needs. Ask it to:
+reads as much of the call path as the proof needs. Give it the same test rules as the Quality
+and Spec subagents, including the test runs you made yourself, with command, result and log path: no `gx check`
+or suite run to confirm tests pass, no rerun of a listed test, and a narrow `gx brief` run (never a
+raw `go test`, never a pipe or `tail`) only when a read or a grep cannot settle a claim, such as the
+reachability proof. Ask it to:
 
 - Treat a finding that only restates a known spec deviation as **rejected** (reason: deliberate
   deviation, with the ticket address), but only after checking the deviation against the code. Keep

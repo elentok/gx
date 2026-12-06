@@ -99,7 +99,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 		}},
 		{"fix tickets claim lint on add", "gx-to-tickets/fix-tickets.md", []string{"`--allow-claim-misses`", "claim lint"}},
 		{"code-review per-area files, spec path and coverage", "gx-code-review/SKILL.md", []string{
-			"at most 50 KB and under 2000 lines", "several chunks", "`offset` and `limit`", "`Not read: <diff files, or none>`", "listed under `Not read:`", "minus a trailing -impl", "`Covered:", "Spec reviewed N of M code-changing tickets", "Covered: <addresses reviewed> of <M> code-changing tickets", "`implement` tickets plus their fix children", "`gx tickets root`", "**deferred**, never **approved**",
+			"at most 50 KB and under 2000 lines", "several chunks", "`offset` and `limit`", "`Not read: <diff files, or none>`", "listed under `Not read:`", "minus a trailing -impl", "`Covered:", "Spec reviewed N of M code-changing tickets", "Covered: <addresses reviewed> of <R> code-changing tickets", "`<R>` is the ticket count of that range", "`<M>` is only the epic total", "split parents with no commit of their own", "split-parent list", "nested splits", "must be in a `Covered:` line", "`implement` tickets plus their fix children", "`gx tickets root`", "**deferred**, never **approved**",
 		}},
 		{"code-review report files", "gx-code-review/SKILL.md", []string{
 			"### Report files", "`###` or deeper", "Reply with the report path", "`Covered:` and `Not read:`",
@@ -137,6 +137,12 @@ func TestCheckRulesAnchors(t *testing.T) {
 		}},
 		{"code-review test gaps and verified facts", "gx-code-review/SKILL.md", []string{
 			"Open verify tickets own test gaps", "no open verify ticket covers that story",
+		}},
+		{"code-review subagent test rules", "gx-code-review/SKILL.md", []string{
+			"finished through its own finish gate", "Do not run `gx check`", "do not claim the merged branch is green",
+			"Do not rerun a test this prompt lists as already run", "`gx brief go-test -run <Test> <pkg>`", "`gx brief -C <web dir> vitest <paths>`",
+			"Never use a raw `go test`", "never pipe or `tail`", "`gx brief failures <log> <test>`",
+			"names the command, the result and the log path", "the same test rules as the Quality and Spec subagents",
 		}},
 		{"code-review follow-up target", "gx-code-review/SKILL.md", []string{
 			"real project name", "[routing test](../gx-tracker-follow-ups.md#follow-ups)", "Never write the word `project`", "category unchanged", "Never replace them",

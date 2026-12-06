@@ -102,6 +102,7 @@ type reviewData struct {
 	spec    string
 	skills  []string
 	epic    tickets.Epic
+	trailer map[string]bool   // ids of the epic's tickets with a trailer commit in the range
 	changed []string          // sorted
 	diffs   map[string]string // changed name -> its diff
 }
@@ -178,7 +179,13 @@ func loadReviewBundle(d Deps, cwd, arg string) (reviewData, error) {
 		return none, err
 	}
 
+	trailer, err := rangeTrailerTickets(root, base, name)
+	if err != nil {
+		return none, err
+	}
+
 	return reviewData{
+		trailer: trailer,
 		address: project + ":" + name,
 		base:    base,
 		commits: strings.TrimSpace(commits),
@@ -266,8 +273,12 @@ func renderReviewBundle(outDir string, data reviewData, out reviewOutput, w io.W
 			fmt.Fprintf(&idx, "- %s: %s, %s\n", f.Name, f.Area, strings.Join(f.Parts, ", "))
 		}
 	}
-	fmt.Fprintf(&idx, "\n## Diff files\n\n%s\n\n## Ticket digests\n\nCode-changing tickets (M): %d\n%s\n\nSpec deviations and tickets filed after the code-review ticket: deviations.md\n",
-		strings.Join(out.written, "\n"), out.tickets, strings.Join(out.digests, "\n"))
+	split := " none"
+	if lines := splitParentLines(data.address, data.epic, data.trailer); len(lines) > 0 {
+		split = "\n" + strings.Join(lines, "\n")
+	}
+	fmt.Fprintf(&idx, "\n## Diff files\n\n%s\n\n## Ticket digests\n\nCode-changing tickets (M): %d\n%s\n\nSplit parents with no commit of their own:%s\n\nSpec deviations and tickets filed after the code-review ticket: deviations.md\n",
+		strings.Join(out.written, "\n"), out.tickets, strings.Join(out.digests, "\n"), split)
 	if err := os.WriteFile(filepath.Join(outDir, "index.md"), []byte(idx.String()), 0o644); err != nil {
 		return err
 	}
