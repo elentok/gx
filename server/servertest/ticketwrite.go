@@ -108,14 +108,15 @@ func ClaimTicket(t *testing.T, store, epic, id, file string) {
 	}
 }
 
-// GateDwell returns a Config option that holds the 15-second dwell until the
-// returned release is called, so "under 15 seconds" is not a timing race.
+// GateDwell returns a Config option that holds the 15-second dwell, and the
+// 1-second server-release poll a rate-limit hold sleeps in, until the returned
+// release is called, so "under 15 seconds" is not a timing race.
 func GateDwell() (func(*server.Config), func()) {
 	gate := make(chan struct{})
 	opt := func(c *server.Config) {
 		pace := c.Sleep
 		c.Sleep = func(d time.Duration) {
-			if d == 15*time.Second {
+			if d == 15*time.Second || d == time.Second {
 				<-gate
 				return
 			}
