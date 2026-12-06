@@ -29,6 +29,11 @@ const resumeCrashWindow = 10 * time.Second
 // conversation in a new holder, in the same dir. The gx session carries on:
 // id, name, Unread, Actionable and Session ticket are kept.
 func (rs *Resumer) ResumeSession(req wire.SessionResumeRequest) (wire.SessionResult, error) {
+	res, unlock := rs.guardRelaunch(req.ID)
+	defer unlock()
+	if res.Refused {
+		return res, nil
+	}
 	rs.mg.Watches.MetaMu.Lock()
 	defer rs.mg.Watches.MetaMu.Unlock()
 	dir, meta, res, err := rs.mg.SessionDir(req.ID)

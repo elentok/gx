@@ -148,6 +148,7 @@ func assertRefusedOnBothRoutes(t *testing.T, f rigs.DesignsFixture, route, body 
 	if err != nil || !res.Refused || res.Reason != ops.ReasonPromoteUnfinished {
 		t.Errorf("CLI %s = %+v, %v, want refusal %s", route, res, err, ops.ReasonPromoteUnfinished)
 	}
+	// A current token: a stale one is refused as stale before the guard runs.
 	status, out := servertest.WebPostJSON(t, f.Base+"/v1/sessions/"+route, body, f.Ck, "", servertest.JSONPost(f.Base))
 	if status != 200 || servertest.ReasonOf(t, out) != ops.ReasonPromoteUnfinished {
 		t.Errorf("web %s = %d %s, want refusal %s", route, status, out, ops.ReasonPromoteUnfinished)
@@ -163,7 +164,13 @@ func TestResumeIsRefusedDuringAnUnfinishedPromote(t *testing.T) {
 
 	saveCopy(t, project, "map")
 	res, err := f.H.Client.Sessions.Resume(f.Ctx, id)
-	assertRefusedOnBothRoutes(t, f, "resume", `{"id":"`+id+`"}`, res, err)
+	token := rigs.SessionToken(f.Ctx, t, f.H, id)
+	assertRefusedOnBothRoutes(t, f, "resume", `{"id":"`+id+`","state":"`+token+`"}`, res, err)
+	// The method itself refuses, whatever route calls it.
+	res, err = server.ResumerOf(f.H.Server).ResumeSession(wire.SessionResumeRequest{ID: id})
+	if err != nil || !res.Refused || res.Reason != ops.ReasonPromoteUnfinished {
+		t.Errorf("ResumeSession = %+v, %v, want refusal %s", res, err, ops.ReasonPromoteUnfinished)
+	}
 	if live := f.Live(t); len(live) != 0 {
 		t.Errorf("live sessions = %+v, want none", live)
 	}
@@ -183,7 +190,12 @@ func TestSwitchIsRefusedDuringAnUnfinishedPromote(t *testing.T) {
 	model := servertest.ReadMeta(t, f.H, id)["model"]
 
 	res, err := f.H.Client.Sessions.Switch(f.Ctx, wire.SessionSwitchRequest{ID: id, Model: "opus"})
-	assertRefusedOnBothRoutes(t, f, "switch", `{"id":"`+id+`","model":"opus"}`, res, err)
+	token := rigs.SessionToken(f.Ctx, t, f.H, id)
+	assertRefusedOnBothRoutes(t, f, "switch", `{"id":"`+id+`","model":"opus","state":"`+token+`"}`, res, err)
+	res, err = server.ResumerOf(f.H.Server).SwitchSession(wire.SessionSwitchRequest{ID: id, Model: "opus"})
+	if err != nil || !res.Refused || res.Reason != ops.ReasonPromoteUnfinished {
+		t.Errorf("SwitchSession = %+v, %v, want refusal %s", res, err, ops.ReasonPromoteUnfinished)
+	}
 	if got := servertest.ReadMeta(t, f.H, id)["model"]; got != model {
 		t.Errorf("model = %v, want %v", got, model)
 	}

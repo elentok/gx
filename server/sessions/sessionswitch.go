@@ -99,6 +99,11 @@ func (s *switchStates) clear(id string) {
 // flags. A new agent that exits first ends the session as a failed start does.
 func (rs *Resumer) SwitchSession(req wire.SessionSwitchRequest) (wire.SessionResult, error) {
 	m := rs.mg
+	res, unlock := rs.guardRelaunch(req.ID)
+	defer unlock()
+	if res.Refused {
+		return res, nil
+	}
 	dir, res, err := rs.beginSwitch(req)
 	if res.Refused || err != nil {
 		return res, err

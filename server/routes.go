@@ -11,7 +11,6 @@ import (
 	"github.com/elentok/gx/server/claudelogin"
 	"github.com/elentok/gx/server/cleanup"
 	"github.com/elentok/gx/server/designs"
-	"github.com/elentok/gx/server/designs/promoter"
 	"github.com/elentok/gx/server/devbuild"
 	"github.com/elentok/gx/server/diff"
 	"github.com/elentok/gx/server/disk"
@@ -97,8 +96,7 @@ var assembleRoutes = func(s *Server) []wire.Route {
 		judges.Routes(func() *judges.Judges { return s.judges }),
 		chat.Routes(func() *chat.Chat { return s.sessionChat }),
 		livereads.Routes(func() *livereads.Reads { return s.liveReads }),
-		promoter.GuardRelaunch(func() *promoter.Promoter { return s.designs.Promoter },
-			sessions.Routes(func() *sessions.Manager { return s.sessions }, func() *sessions.Resumer { return s.resumer }, func() *queue.Queue { return s.queue })),
+		sessions.Routes(func() *sessions.Manager { return s.sessions }, func() *sessions.Resumer { return s.resumer }, func() *queue.Queue { return s.queue }),
 		fixagent.Routes(func() *fixagent.FixAgent { return s.fixAgent }),
 		startdesign.Routes(func() *startdesign.StartDesign { return s.startDesign }),
 		startinitiative.Routes(func() *startinitiative.Starter { return s.initiativeStarter }),

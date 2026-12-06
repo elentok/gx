@@ -229,12 +229,33 @@ func (h convHost) OnMapEpic(address string) bool { return h.maps.OnMapEpic(addre
 // Resumer brings sessions back: resume, restore, opt-in auto-resume on start, handoff, link,
 // and step.
 type Resumer struct {
-	mg *Manager
+	mg    *Manager
+	guard RelaunchGuard
 }
 
-// NewResumer builds the Resumer over mg.
-func NewResumer(mg *Manager) *Resumer {
-	return &Resumer{mg: mg}
+// RelaunchGuard decides whether meta's session may start a new agent. A refused
+// result stops it. The unlock is never nil and the caller defers it over the
+// whole relaunch. Call it before MetaMu is taken: the guard may take a lock a
+// holder of MetaMu waits for.
+type RelaunchGuard func(meta Meta) (res wire.SessionResult, unlock func())
+
+// NewResumer builds the Resumer over mg. guard may be nil for a Resumer that
+// serves neither ResumeSession nor SwitchSession.
+func NewResumer(mg *Manager, guard RelaunchGuard) *Resumer {
+	return &Resumer{mg: mg, guard: guard}
+}
+
+// guardRelaunch runs the guard on the session id, read without MetaMu. A
+// session that cannot be read is left to the caller's own refusal.
+func (rs *Resumer) guardRelaunch(id string) (wire.SessionResult, func()) {
+	if rs.guard == nil {
+		return wire.SessionResult{}, func() {}
+	}
+	_, meta, res, err := rs.mg.SessionDir(id)
+	if err != nil || res.Refused {
+		return wire.SessionResult{}, func() {}
+	}
+	return rs.guard(meta)
 }
 
 // Prompter is what the session watch loop needs from the prompt, turn and

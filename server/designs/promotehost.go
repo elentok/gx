@@ -3,7 +3,6 @@ package designs
 import (
 	"github.com/elentok/gx/server/designs/promoter"
 	"github.com/elentok/gx/server/wire"
-	"github.com/elentok/gx/tickets/oneoff"
 )
 
 // promoteHost gives the Promoter its slice of Designs. It is a type of its own,
@@ -35,14 +34,6 @@ func (h promoteHost) StartSession(project, slug string) wire.SessionResult {
 		return wire.SessionResult{}
 	}
 	return h.start(project, slug)
-}
-
-func (h promoteHost) SessionDesign(id string) string {
-	_, meta, res, err := h.s.sessions.SessionDir(id)
-	if err != nil || res.Refused || !meta.IsDesign() {
-		return ""
-	}
-	return oneoff.EpicAddress(meta.Ticket)
 }
 
 func (h promoteHost) StopSessions(addr string) (wire.SessionResult, error) {

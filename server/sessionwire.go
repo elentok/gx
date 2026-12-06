@@ -81,9 +81,9 @@ func newManager(s *Server) *sessions.Manager {
 	})
 }
 
-// newResumer needs s.sessions set.
+// newResumer needs s.sessions and s.designs set.
 func newResumer(s *Server) *sessions.Resumer {
-	return sessions.NewResumer(s.sessions)
+	return sessions.NewResumer(s.sessions, s.designs.Promoter.GuardRelaunch)
 }
 
 // fixAgentHost is the Server as the fix agent sees it.

@@ -26,9 +26,6 @@ type Host interface {
 	// StartSession starts the session of a new Initiative; a refused result is a
 	// failed start.
 	StartSession(project, slug string) wire.SessionResult
-	// SessionDesign is the map address of the design session id, "" for any
-	// other session.
-	SessionDesign(id string) string
 }
 
 // Workspaces places a promoted Design in its chat's workspace.

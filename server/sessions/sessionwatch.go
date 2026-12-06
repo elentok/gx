@@ -97,7 +97,7 @@ func (mg *Manager) watchSession(dir, id string, run int, crashUntil time.Time, r
 	recordExit := func(exit string) {
 		// A switched agent that ends before idle has failed its switch.
 		if sw, ok := mg.switches.take(id, run); ok {
-			NewResumer(mg).failSwitch(dir, id, run, sw)
+			NewResumer(mg, nil).failSwitch(dir, id, run, sw)
 			return
 		}
 		if time.Now().Before(crashUntil) {
@@ -298,7 +298,7 @@ func (mg *Manager) watchSession(dir, id string, run int, crashUntil time.Time, r
 					settle = make(chan struct{})
 				}
 				cancel := settle
-				mg.Watches.Start(func() { NewResumer(mg).confirmSwitch(dir, id, run, cancel) })
+				mg.Watches.Start(func() { NewResumer(mg, nil).confirmSwitch(dir, id, run, cancel) })
 			}
 			attaching = false
 			if prompt != "" {
