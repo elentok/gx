@@ -19,63 +19,165 @@ type EpicQueue interface {
 	RootQueued(queue.RootRef) bool
 }
 
-// epicState is what the readiness rules read about a map and its impl epic.
-type epicState struct {
-	step   tickets.DesignStep
-	held   bool
-	impl   tickets.Epic
+// sliceState is what the readiness rules read about one Slice's epic.
+type sliceState struct {
+	epic   tickets.Epic
 	queued bool
 	ran    bool
 }
 
+// epicState is what the readiness rules read about a map and its Slices.
+type epicState struct {
+	step   tickets.DesignStep
+	held   bool
+	slices []sliceState
+}
+
 // notReady returns the first failing condition as text, or "" when the map is
-// ready to be queued.
+// ready to be queued. Slices are checked in list order.
 func (s epicState) notReady() string {
 	switch {
 	case s.step != tickets.StepBranch:
 		return fmt.Sprintf("the design is at %q, not at the Branch step", string(s.step))
 	case s.held:
 		return "the design is held"
-	case s.impl.Status == string(schema.StatusDraft):
-		return s.impl.Name + " is a draft"
-	case s.impl.QueueRefusal() == tickets.QueueRefusalFollowUps:
-		return s.impl.Name + " is a follow-ups epic"
-	case s.impl.QueueRefusal() == tickets.QueueRefusalNotOpen:
-		return s.impl.Name + " is not open"
-	case s.queued:
-		return s.impl.Name + " is already queued"
-	case s.ran:
-		return s.impl.Name + " has already run"
+	}
+	for _, sl := range s.slices {
+		e := sl.epic
+		switch {
+		case e.Status == string(schema.StatusDraft):
+			return e.Name + " is a draft"
+		case e.QueueRefusal() == tickets.QueueRefusalFollowUps:
+			return e.Name + " is a follow-ups epic"
+		case e.QueueRefusal() == tickets.QueueRefusalNotOpen:
+			return e.Name + " is not open"
+		case sl.queued:
+			return e.Name + " is already queued"
+		case sl.ran:
+			return e.Name + " has already run"
+		}
 	}
 	return ""
+}
+
+// queueOrder is the order the Slices queue in: repeatedly the first Slice in
+// list order whose in-list blockers are all taken. Slices left over wait on a
+// cycle or behind one; cycle is the ones on a cycle, in list order. A ref that
+// names no Slice is ignored, and a ref may be a bare name or `project:epic`.
+func queueOrder(project string, list []tickets.Epic) (order, cycle []string) {
+	blockers := make([][]int, len(list))
+	for i, e := range list {
+		for _, ref := range e.BlockedBy {
+			proj, name, hasProj := strings.Cut(ref, ":")
+			if !hasProj {
+				name = ref
+			} else if proj != project {
+				continue
+			}
+			if j := slices.IndexFunc(list, func(o tickets.Epic) bool { return o.Name == name }); j >= 0 {
+				blockers[i] = append(blockers[i], j)
+			}
+		}
+	}
+	taken := make([]bool, len(list))
+	for len(order) < len(list) {
+		next := -1
+		for i := range list {
+			if !taken[i] && !slices.ContainsFunc(blockers[i], func(j int) bool { return !taken[j] }) {
+				next = i
+				break
+			}
+		}
+		if next < 0 {
+			break
+		}
+		taken[next] = true
+		order = append(order, list[next].Name)
+	}
+	onCycle := func(start int) bool {
+		seen := map[int]bool{}
+		stack := slices.Clone(blockers[start])
+		for len(stack) > 0 {
+			n := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			if n == start {
+				return true
+			}
+			if !seen[n] {
+				seen[n] = true
+				stack = append(stack, blockers[n]...)
+			}
+		}
+		return false
+	}
+	for i, e := range list {
+		if !taken[i] && onCycle(i) {
+			cycle = append(cycle, e.Name)
+		}
+	}
+	return order, cycle
+}
+
+// slicesOf is the Design's Slice list, or its one `<map>-impl` Slice when the
+// Design stores none.
+func slicesOf(m tickets.Epic) []string {
+	var names []string
+	for _, e := range m.Slices {
+		names = append(names, e.Epic)
+	}
+	if len(names) == 0 {
+		names = []string{m.Name + tickets.ImplEpicSuffix}
+	}
+	return names
+}
+
+// autoQueuePlan decides whether the Design map `project:mapName` may be
+// auto-queued. When ready, reason is "" and order is the Slices in queue order.
+func (p *autoQueuer) autoQueuePlan(project, mapName string) (reason string, order []string, err error) {
+	epics, err := p.projects.Epics(project)
+	if err != nil {
+		return "", nil, err
+	}
+	mapIdx := slices.IndexFunc(epics, func(e tickets.Epic) bool { return e.Name == mapName })
+	if mapIdx < 0 {
+		return "", nil, fmt.Errorf("no map %s:%s", project, mapName)
+	}
+	s := epicState{step: tickets.DesignStep(epics[mapIdx].DesignStep)}
+	dir, dirErr := p.projects.Dir(project)
+	var list []tickets.Epic
+	for _, name := range slicesOf(epics[mapIdx]) {
+		i := slices.IndexFunc(epics, func(e tickets.Epic) bool { return e.Name == name })
+		if i < 0 {
+			return "there is no " + name + " epic", nil, nil
+		}
+		list = append(list, epics[i])
+		s.slices = append(s.slices, sliceState{
+			epic:   epics[i],
+			queued: p.queue != nil && p.queue.RootQueued(queue.RootRef{Project: project, Epic: name}),
+		})
+	}
+	s.held = p.held != nil && p.held(project+":"+mapName)
+	if dirErr != nil {
+		return "", nil, dirErr
+	}
+	for i := range s.slices {
+		s.slices[i].ran = ralphloop.EpicHasRun(dir, s.slices[i].epic.Name)
+	}
+	if reason := s.notReady(); reason != "" {
+		return reason, nil, nil
+	}
+	order, cycle := queueOrder(project, list)
+	if len(cycle) > 0 {
+		return "blocked_by cycle among the Slices: " + strings.Join(cycle, ", "), nil, nil
+	}
+	return "", order, nil
 }
 
 // AutoQueueNotReady decides whether the Design map `project:mapName` may be
 // auto-queued. It returns "" when ready, else the failing condition.
 func (p *autoQueuer) AutoQueueNotReady(project, mapName string) (string, error) {
-	epics, err := p.projects.Epics(project)
-	if err != nil {
-		return "", err
-	}
-	implName := mapName + tickets.ImplEpicSuffix
-	mapIdx := slices.IndexFunc(epics, func(e tickets.Epic) bool { return e.Name == mapName })
-	if mapIdx < 0 {
-		return "", fmt.Errorf("no map %s:%s", project, mapName)
-	}
-	s := epicState{step: tickets.DesignStep(epics[mapIdx].DesignStep)}
-	implIdx := slices.IndexFunc(epics, func(e tickets.Epic) bool { return e.Name == implName })
-	if implIdx < 0 {
-		return "there is no " + implName + " epic", nil
-	}
-	s.impl = epics[implIdx]
-	s.held = p.held != nil && p.held(project+":"+mapName)
-	s.queued = p.queue != nil && p.queue.RootQueued(queue.RootRef{Project: project, Epic: implName})
-	dir, err := p.projects.Dir(project)
-	if err != nil {
-		return "", err
-	}
-	s.ran = ralphloop.EpicHasRun(dir, implName)
-	return s.notReady(), nil
+	reason, _, err := p.autoQueuePlan(project, mapName)
+	return reason, err
 }
 
 // QueueEpic queues `project:epic` through the Queue's Add, as the Epic page's

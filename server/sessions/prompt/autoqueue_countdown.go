@@ -69,15 +69,16 @@ func (p *autoQueuer) startAutoQueue(id, ticket string) bool {
 	return true
 }
 
-// queueAtCountdownEnd re-runs the readiness check, then queues the map's impl
-// epic. Any failure queues nothing and names itself in a banner.
+// queueAtCountdownEnd re-runs the readiness check, then queues the map's Slices
+// in order. Any failure names itself in a banner; a refusal of one Slice stops
+// there, so no later Slice queues.
 func (p *autoQueuer) queueAtCountdownEnd(id, project, mapName string) {
-	implName := mapName + "-impl"
+	names := mapName + "-impl"
 	fail := func(why string) {
-		p.log.Info("auto-queue did not queue", "session", id, "epic", implName, "why", why)
-		p.sessions.Banners.Trigger(id, sound.Attention, "Auto-queue did not queue "+implName+": "+why)
+		p.log.Info("auto-queue did not queue", "session", id, "epic", names, "why", why)
+		p.sessions.Banners.Trigger(id, sound.Attention, "Auto-queue did not queue "+names+": "+why)
 	}
-	reason, err := p.AutoQueueNotReady(project, mapName)
+	reason, order, err := p.autoQueuePlan(project, mapName)
 	switch {
 	case err != nil:
 		fail(err.Error())
@@ -86,12 +87,19 @@ func (p *autoQueuer) queueAtCountdownEnd(id, project, mapName string) {
 		fail(reason)
 		return
 	}
-	res, err := p.QueueEpic(project, implName)
-	switch {
-	case err != nil:
-		fail(err.Error())
-	case res.Refused:
-		fail(cmp.Or(res.Message, res.Reason))
+	names = strings.Join(order, ", ")
+	for _, slice := range order {
+		res, err := p.QueueEpic(project, slice)
+		switch {
+		case err != nil:
+			names = slice
+			fail(err.Error())
+			return
+		case res.Refused:
+			names = slice
+			fail(cmp.Or(res.Message, res.Reason))
+			return
+		}
 	}
 }
 

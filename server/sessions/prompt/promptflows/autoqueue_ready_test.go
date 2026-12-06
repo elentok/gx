@@ -1,6 +1,7 @@
 package promptflows_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -139,5 +140,106 @@ func TestNewestDesignSession_TheNewestOneDecidesLiveOrExited(t *testing.T) {
 	}
 	if got := newest(); got != first {
 		t.Errorf("both exited: newest = %s, want the last to exit, %s", got, first)
+	}
+}
+
+// sliceSpec is one Slice epic of a multi-Slice Design in a test store.
+type sliceSpec struct {
+	name, status string
+	blockedBy    []string
+}
+
+// writeSlicedMap writes the Design `map` at the Branch step with the given
+// Slices, in list order. A status of "missing" lists the Slice without an epic.
+func writeSlicedMap(t *testing.T, store string, specs ...sliceSpec) {
+	t.Helper()
+	dir := filepath.Join(store, "proj", "map")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var b strings.Builder
+	b.WriteString("---\nkind: map\ndesign_step: branch\nslices:\n")
+	for _, s := range specs {
+		fmt.Fprintf(&b, "  - epic: %s\n    branch: %s\n", s.name, s.name)
+	}
+	b.WriteString("---\n")
+	if err := os.WriteFile(filepath.Join(dir, "ticket.md"), []byte(b.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range specs {
+		if s.status == "missing" {
+			continue
+		}
+		servertest.WriteTicketWith(t, store, "proj", s.name, "01", "first", servertest.TicketOpts{})
+		md := "---\nstatus: " + s.status + "\n"
+		if len(s.blockedBy) > 0 {
+			md += "blocked_by: [" + strings.Join(s.blockedBy, ", ") + "]\n"
+		}
+		md += "---\n\n# " + s.name + "\n"
+		if err := os.WriteFile(filepath.Join(store, "proj", s.name, "ticket.md"), []byte(md), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestAutoQueueNotReady_AnyUnreadySliceNamesItself(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		second string // status of the second Slice
+		setup  func(t *testing.T, h *servertest.Harness, store string)
+		want   string
+	}{
+		"ready":   {second: "open"},
+		"draft":   {second: "draft", want: "two-part-2 is a draft"},
+		"closed":  {second: "done", want: "two-part-2 is not open"},
+		"missing": {second: "missing", want: "there is no two-part-2 epic"},
+		"queued": {second: "open", want: "two-part-2 is already queued",
+			setup: func(t *testing.T, h *servertest.Harness, _ string) {
+				if res, err := h.Server.Prompt().QueueEpic("proj", "two-part-2"); err != nil || res.Refused {
+					t.Fatalf("queue = %+v, %v", res, err)
+				}
+			}},
+		"ran": {second: "open", want: "two-part-2 has already run",
+			setup: func(t *testing.T, _ *servertest.Harness, store string) {
+				ev := runlog.Event{Time: time.Now(), Type: string(events.IterationStarted), Ticket: "01"}
+				if err := runlog.AppendEvent(filepath.Join(store, "proj"), "two-part-2", ev); err != nil {
+					t.Fatal(err)
+				}
+			}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			store := t.TempDir()
+			writeSlicedMap(t, store, sliceSpec{name: "two-impl", status: "open"}, sliceSpec{name: "two-part-2", status: c.second})
+			h := servertest.StartWithStore(t, store)
+			if c.setup != nil {
+				c.setup(t, h, store)
+			}
+			got, err := h.Server.Prompt().AutoQueueNotReady("proj", "map")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if (c.want == "") != (got == "") || !strings.Contains(got, c.want) {
+				t.Errorf("reason = %q, want it to contain %q", got, c.want)
+			}
+		})
+	}
+}
+
+func TestAutoQueueNotReady_ABlockedByCycleNamesOnlyTheSlicesOnIt(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	writeSlicedMap(t, store,
+		sliceSpec{name: "a", status: "open", blockedBy: []string{"b"}},
+		sliceSpec{name: "b", status: "open", blockedBy: []string{"proj:a"}},
+		sliceSpec{name: "c", status: "open", blockedBy: []string{"a"}},
+	)
+	h := servertest.StartWithStore(t, store)
+	got, err := h.Server.Prompt().AutoQueueNotReady("proj", "map")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, "cycle") || !strings.HasSuffix(got, "a, b") {
+		t.Errorf("reason = %q, want a cycle naming exactly a and b", got)
 	}
 }

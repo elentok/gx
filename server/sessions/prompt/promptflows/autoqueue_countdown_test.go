@@ -294,3 +294,64 @@ func TestAutoQueue_ARestartDropsTheCountdownAndKeepsTheSwitch(t *testing.T) {
 		t.Errorf("after restart switch = %v at %v, want on with no countdown", got.AutoQueue, got.AutoQueueAt)
 	}
 }
+
+func TestAutoQueue_SlicesQueueInBlockedByOrderThenListOrder(t *testing.T) {
+	t.Parallel()
+	open := func(name string, blockedBy ...string) sliceSpec {
+		return sliceSpec{name: name, status: "open", blockedBy: blockedBy}
+	}
+	for name, c := range map[string]struct {
+		slices []sliceSpec
+		want   []string
+	}{
+		"two Slices":       {[]sliceSpec{open("two-impl"), open("two-part-2", "two-impl")}, []string{"two-impl", "two-part-2"}},
+		"blocked first":    {[]sliceSpec{open("a", "c"), open("b", "a"), open("c")}, []string{"c", "a", "b"}},
+		"unlinked in list": {[]sliceSpec{open("x"), open("y"), open("z")}, []string{"x", "y", "z"}},
+		"foreign ref":      {[]sliceSpec{open("x", "elsewhere"), open("y", "other:x")}, []string{"x", "y"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			store := t.TempDir()
+			writeSlicedMap(t, store, c.slices...)
+			f := rigs.StartHeldAdvancing(t, store)
+			setAutoQueue(t, f, true)
+			releaseAutoQueue(t, f)
+			if !servertest.Poll(5*time.Second, func() bool {
+				text := queueText(f)
+				return text != "" && len(strings.Split(text, "\n")) == len(c.want)
+			}) {
+				t.Fatalf("queue = %q, want %v", queueText(f), c.want)
+			}
+			got := strings.Split(queueText(f), "\n")
+			for i, w := range c.want {
+				if !strings.HasSuffix(got[i], ":"+w) {
+					t.Errorf("queue = %q, want order %v", got, c.want)
+					break
+				}
+			}
+		})
+	}
+}
+
+func TestAutoQueue_ANotReadySliceDuringTheCountdownQueuesNoneAndNamesItInTheBanner(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	writeSlicedMap(t, store, sliceSpec{name: "two-impl", status: "open"}, sliceSpec{name: "two-part-2", status: "open"})
+	f := rigs.StartHeldAdvancing(t, store)
+	setAutoQueue(t, f, true)
+	md := "---\nstatus: draft\n---\n\n# two-part-2\n"
+	if err := os.WriteFile(filepath.Join(store, "proj", "two-part-2", "ticket.md"), []byte(md), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !servertest.Poll(5*time.Second, func() bool {
+		reason, err := f.H.Server.Prompt().AutoQueueNotReady("proj", "map")
+		return err == nil && reason != ""
+	}) {
+		t.Fatal("the server never saw the draft Slice")
+	}
+	releaseAutoQueue(t, f)
+	waitForBanner(t, f, "two-part-2 is a draft")
+	if got := queueText(f); got != "" {
+		t.Errorf("queue = %q, want nothing queued", got)
+	}
+}
