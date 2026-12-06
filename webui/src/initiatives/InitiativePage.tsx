@@ -186,7 +186,7 @@ function DesignLinks({ m }: { m: InitiativeMilestone }) {
       {m.slices[0]?.exists &&
         link(
           m.slices[0].archived ? archiveHref(m.slices[0].address) : epicHref(m.slices[0].address),
-          `Impl epic: ${m.design}-impl`,
+          `Impl epic: ${m.slices[0].address.slice(m.slices[0].address.indexOf(":") + 1)}`,
         )}
     </>
   )

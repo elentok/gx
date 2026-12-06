@@ -265,6 +265,20 @@ test.each([
   await waitFor(() => expect(router.state.location.pathname).toBe(target))
 })
 
+test("with two Slices Open implementation epic goes to the first; a missing first hides it", async () => {
+  const two = [
+    { address: "demo:m-impl", exists: true, archived: false },
+    { address: "demo:m-impl-2", exists: true, archived: false },
+  ]
+  const { router } = render("/map/demo:m", { live: map({ slices: two }) })
+  fireEvent.click(await screen.findByRole("button", { name: "Open implementation epic" }))
+  await waitFor(() => expect(router.state.location.pathname).toBe("/e/demo:m-impl"))
+  cleanup()
+  render("/map/demo:m", { live: map({ slices: [{ ...two[0], exists: false }, two[1]] }) })
+  expect(await screen.findByRole("button", { name: "Open design" })).toBeTruthy()
+  expect(openButton("Open implementation epic")).toBeNull()
+})
+
 test("a map with no implementation epic has only Open design", async () => {
   render("/map/demo:m", { live: map() })
   expect(await screen.findByRole("button", { name: "Open design" })).toBeTruthy()

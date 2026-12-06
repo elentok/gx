@@ -603,6 +603,34 @@ test("a skipped Retro has no link, and done with skipped marks the step done", a
   expect(within(region).queryByRole("link", { name: /Design/ })).toBeNull()
 })
 
+test("with two Slices the impl link and the Retro row read the first one", async () => {
+  const [first] = implSlices({ state: "needs-you", address: "gx:one-offs/08" })
+  const second: Slices[number] = {
+    address: "gx:a-impl-2",
+    exists: true,
+    archived: false,
+    retro: { state: "done", address: "gx:one-offs/09" },
+  }
+  render([map("a")], [], "/d/gx:a", detailOf({ steps: stepsAt(7), slices: [first, second] }))
+  const region = await progressRegion()
+  await within(region).findByText("Retro")
+  expect(retroStep(region)?.textContent).toBe("▶Retro·Implementation: needs you")
+  cleanup()
+  render([map("a")], [], "/d/gx:a", detailOf({ steps: stepsAt(6), slices: [first, second] }))
+  expect(
+    (await screen.findByRole("link", { name: /Open implementation epic/ })).getAttribute("href"),
+  ).toBe("#/e/gx:a-impl")
+  cleanup()
+  render(
+    [map("a")],
+    [],
+    "/d/gx:a",
+    detailOf({ steps: stepsAt(6), slices: [{ ...first, exists: false }, second] }),
+  )
+  await progressRegion()
+  expect(screen.queryByRole("link", { name: /Open implementation epic/ })).toBeNull()
+})
+
 test("a Design with no Retro shows no Retro step", async () => {
   render([map("a")], [])
   const region = await progressRegion()

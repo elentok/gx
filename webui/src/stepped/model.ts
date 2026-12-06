@@ -39,7 +39,7 @@ export function writingOf(detail: EpicDetail) {
  * needs a live session and no countdown before it calls this planning.
  */
 export const awaitsPlan = (detail: EpicDetail) =>
-  creatingTickets(detail) && !detail.ticket_writing && !detail.slices?.[0]?.exists
+  creatingTickets(detail) && !detail.ticket_writing && !detail.slices?.length
 
 export const PLANNING_TICKETS = "Planning tickets"
 

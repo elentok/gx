@@ -492,3 +492,28 @@ test("a failed load shows the failure line and Retry loads again", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Retry" }))
   expect(await screen.findByRole("region", { name: "Milestones" })).toBeTruthy()
 })
+
+test("with two Slices a Milestone links the first, named from its address; a missing first hides the link", async () => {
+  const a = { address: "gx:pay-core-impl", exists: true, archived: false }
+  const b = { address: "gx:pay-core-impl-2", exists: true, archived: false }
+  renderPage(
+    ok({
+      ...page,
+      milestones: [
+        ms({ number: 1, design: "pay-core", design_address: "gx:pay-core", slices: [a, b] }),
+        ms({
+          number: 2,
+          design: "inv",
+          design_address: "gx:inv",
+          slices: [{ ...b, address: "gx:inv-impl", exists: false }, a],
+        }),
+      ],
+    }),
+  )
+  const region = await screen.findByRole("region", { name: "Milestones" })
+  const href = (name: string) => within(region).getByRole("link", { name }).getAttribute("href")
+  expect(href("Impl epic: pay-core-impl")).toBe("#/e/gx:pay-core-impl")
+  expect(within(region).queryByRole("link", { name: "Impl epic: pay-core-impl-2" })).toBeNull()
+  expect(within(region).queryByRole("link", { name: "Impl epic: inv-impl" })).toBeNull()
+  expect(within(region).getAllByRole("link", { name: /^Impl epic:/ })).toHaveLength(1)
+})

@@ -4,7 +4,7 @@ import type { EpicDetail } from "../epic/detail"
 import type { EpicDetailRow, MapStep } from "../generated/server"
 import { session } from "../agents/agentsTestKit"
 import { flowSession } from "../design/view"
-import { designModel } from "./model"
+import { awaitsPlan, designModel } from "./model"
 
 const DESIGN_STEPS = [
   "chart",
@@ -111,5 +111,17 @@ describe("flowSession", () => {
     })
     expect(flowSession("triage", "gx", [design])).toBeUndefined()
     expect(flowSession("triage", "gx:a", [design])).toBeUndefined()
+  })
+})
+
+describe("awaitsPlan", () => {
+  const atCreate = (over: Partial<EpicDetail>) =>
+    detailOf({ steps: stepsAt(DESIGN_STEPS, 5), ...over })
+  const slice = (address: string) => ({ address, exists: true, archived: false })
+
+  it("is true with no Slice and false once any Slice is listed", () => {
+    expect(awaitsPlan(atCreate({}))).toBe(true)
+    expect(awaitsPlan(atCreate({ slices: [slice("gx:a-impl")] }))).toBe(false)
+    expect(awaitsPlan(atCreate({ slices: [slice("gx:a-impl"), slice("gx:a-impl-2")] }))).toBe(false)
   })
 })
