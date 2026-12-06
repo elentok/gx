@@ -392,6 +392,24 @@ func TestCheckRulesAnchors(t *testing.T) {
 	}
 }
 
+func TestCodeReviewNotReadLineAndNoReportReading(t *testing.T) {
+	review := collapseSpace(readFile(t, "gx-code-review/SKILL.md"))
+	requirePhrases(t, "code-review briefs", sectionAfter(t, review, "### Launch", "**Coverage.**"),
+		"with nothing else on that line", "separate `Read note:` line", "`Not read: none`", "is listed")
+	step4 := sectionAfter(t, review, "## 4. Triage", "## 5.")
+	requirePhrases(t, "code-review step 4", step4,
+		"do not read the reviewer report files yourself (no Read, no `cat`)",
+		"its location (file and symbol or hunk) and its suggested fix",
+		"written as `file:func`", "never a line number or `line N`")
+	requirePhrases(t, "code-review step 5", sectionAfter(t, review, "## 5.", "## 6."),
+		"do not read the reviewer report files (no Read, no `cat`)",
+		"rewrite any `file:line` or `line N` into `file:func`", "holds no line numbers",
+		"Never hide them with `tail`, `head` or a `2>&1` pipe")
+	requirePhrases(t, "code-review step 7", sectionAfter(t, review, "## 7. Close out", "## 8."),
+		"without opening it (no Read, no `cat`)", "character for character", "Never reword, merge or summarize",
+		"re-dispatched reviewer gets its own line")
+}
+
 func TestEvolveVerifyPartDefinition(t *testing.T) {
 	text := collapseSpace(section(t, readFile(t, "gx-evolve/SKILL.md"), "### Verify parts", "### Check rows"))
 	requirePhrases(t, "Verify parts", text, "`type: verify`", "`Role: part`", "`Role: collect`", "`## Mock states`")

@@ -169,8 +169,10 @@ reports yourself".
   still think it is worth raising, list it under a `Spec-mandated` heading, with no severity."
 - The brief: "Report findings as a list — file, line/hunk, summary, severity, suggested fix. Under
   500 words. The severity is one of `critical`, `high` or `medium`; drop anything lower. End with a
-  last line `Not read: <diff files, or none>`, naming each chunk of your scope you did not read in
-  full; it is not counted in the cap. Write this to your report file. Reply with the report path
+  last line `Not read: none` or `Not read: <diff files, or none>`: a comma-separated list of the diff
+  file names of each chunk of your scope you did not read in full (a chunk read only in part is
+  listed), with nothing else on that line. Put any explanation on a separate `Read note:` line above
+  it. Neither line is counted in the cap. Write this to your report file. Reply with the report path
   plus the `Not read:` line, not the report."
 - The test-gap rule: "Open verify tickets own test gaps. Report a missing test only when no open verify
   ticket covers that story. Read verify tickets only when you have a test gap to report. Then list
@@ -193,8 +195,10 @@ reports yourself".
   the implementation looks wrong. Quote the spec line — or the ticket address and line — for each
   finding. Under 400 words of findings, then a line
   `Covered: <addresses reviewed> of <R> code-changing tickets` and a last line
-  `Not read: <diff files, or none>`, naming each chunk of your scope you did not read in full.
-  Neither line is counted in the cap. Write this to your report file. Reply with the report path
+  `Not read: none` or `Not read: <diff files, or none>`: a comma-separated list of the diff file
+  names of each chunk of your scope you did not read in full (a chunk read only in part is listed),
+  with nothing else on that line. Put any explanation (which part was read, which ticket's hunks,
+  why) on a separate `Read note:` line above it. Neither line is counted in the cap. Write this to your report file. Reply with the report path
   plus the `Covered:` and `Not read:` lines, not the report."
 - The test-gap rule: "Open verify tickets own test gaps. Report a missing test only when no open verify
   ticket covers that story. Read verify tickets only when you have a test gap to report. Then list
@@ -228,7 +232,7 @@ strongest tier — pass the output of `gx agent model strongest` as the subagent
 [Skill conventions](../gx-local-tracker.md#skill-conventions)).
 
 Brief it with the report file paths from step 3 (each file's first heading names its axis and skill
-or range), plus the epic's ticket list for context (what
+or range). Pass the paths only: do not read the reviewer report files yourself (no Read, no `cat`). Add the epic's ticket list for context (what
 already shipped, what the epic was for), as the digest paths, and the `deviations.md` path. Tell it
 to answer "already covered by a fix ticket?" from the late-ticket list in `deviations.md`, not by
 searching tickets. Also give
@@ -258,8 +262,11 @@ reachability proof. Ask it to:
     (a comment, whitespace, or about 10 changed lines or fewer) that has no neighbour in its area to
     merge into is **deferred**, never **approved**: a fix ticket costs a full iteration;
   - **rejected** — dropped.
+- Give each approved and each deferred finding its location (file and symbol or hunk) and its
+  suggested fix, so steps 5 to 7 need nothing from the reviewer reports.
 - Prove that each bug finding it approves can happen, and write under the finding: the entry point,
-  the call chain to the faulty code, the gates on the way (checks, flags, state), and any existing
+  the call chain to the faulty code (the entry point and every chain step written as `file:func`, a
+  symbol name, never a line number or `line N`), the gates on the way (checks, flags, state), and any existing
   contradicting test (a test that shows the claim is wrong), or `none`. A bug whose reachability it
   cannot prove gets no fix ticket: it is **deferred** with category `bug`, labelled `unverified`, with
   the command that would check it. A confirmed security finding stays approved (next rule).
@@ -285,10 +292,13 @@ write (Write). That file is the input to steps 5 to 7.
 
 ## 5. Turn approved findings into tickets
 
-Read the consultant file. File the findings the consultant approved into the current epic, as children of this ticket. Read and
+Read the consultant file and work from it alone: do not read the reviewer report files (no Read, no
+`cat`). File the findings the consultant approved into the current epic, as children of this ticket. Read and
 follow [fix-tickets.md](../gx-to-tickets/fix-tickets.md). Do not run the `gx-to-tickets` skill.
 Copy each bug's reachability facts from the consultant file into its fix ticket: the entry point, call
-chain, gates and contradicting test.
+chain, gates and contradicting test. When copying, rewrite any `file:line` or `line N` into
+`file:func`; a fix ticket body holds no line numbers. Read the lint warnings that `gx tickets add`
+prints and fix the body. Never hide them with `tail`, `head` or a `2>&1` pipe.
 For an item of a spec's Verification list, write "Verification item N", not "flow N": `lint-claims` reads
 "flow N" as an e2e flow number.
 
@@ -311,11 +321,14 @@ If the consultant deferred zero findings, skip this step.
 - Write the ticket body (append under the existing sections, don't replace them) with three parts.
   Put a file on the ticket unchanged with
   `gx tickets section --append <addr> <heading> - < <file>`, one call per file, one after another.
-  - **Raw findings**: append each report file from step 3. Then write a scratch file (file write)
+  - **Raw findings**: append each report file from step 3 without opening it (no Read, no `cat`).
+    Then write a scratch file (file write)
     and append it too. It holds `### Coverage`, the line `Spec reviewed N of M code-changing tickets`,
-    every diff file a reviewer listed under `Not read:`, with that reviewer's name (or `none`), so a
-    partial review never reads as a full one, and a size-gate skip. A reply with no `Not read:` line
-    counts as unknown: record that too.
+    one line per reviewer (a re-dispatched reviewer gets its own line): the reviewer's name, then
+    what that reviewer listed under `Not read:`, the line copied character for character from its
+    reply (or from the reply that held the whole report). Never reword, merge or summarize it, even
+    when it does not follow the form. A partial review then never reads as a full one. Also record a
+    size-gate skip. A reply with no `Not read:` line counts as unknown: record that too.
   - **Consultant triage**: append the consultant file from step 4.
   - **Final disposition**: write it yourself. For each finding: the fix ticket it became; for a
     deferred finding, the follow-up it became, was appended to, or was dropped against; or why it was
