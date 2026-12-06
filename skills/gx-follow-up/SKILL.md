@@ -53,20 +53,15 @@ straight to step 3.
 
 Otherwise the candidates are the tickets of `<project>:follow-ups`, `<project>:follow-ups-archived`
 and, when the project has an epic named `test-health`, the tickets of `<project>:test-health`. Find
-the follow-ups ones with
+them all with
 `gx tickets follow-up search --project <project> <words...>`: it matches any of the words in a
 title or `## Problem` (a quoted phrase counts as separate words) and prints address, status and title per hit, plus the close reason for an archived
 hit (`promoted to <address> (<status>)` names the tickets that carry the work). Open hits rank by matched words, then newest first, at most 10 per query; archived hits print newest first, at most 10. A line counts the hits left out (`--all` prints them). No hit prints `no matches`. Repeat `--query "<words>"` to search several
 phrases in one call; each query with no hit prints `no matches: <query>`. Never print the whole listings. When the finding names a failing test, search the candidates
 for that test name first. Judge each hit yourself, by title and `## Problem`: the same problem, not the same area.
 
-`follow-up search` does not read `test-health`. Search it with two reads and no new verb:
-
-1. `gx tickets show <project>:test-health` prints its tickets with titles; most titles hold the
-   failing test or flow name.
-2. When the test name is not in a title, `rg -l "<TestName or flow number>"` over the `test-health/issues`
-   folder under the path `gx tickets root` prints finds ticket bodies (several tickets name two
-   tests). Example: `rg -l "TestDeadMany" "$(gx tickets root)/test-health/issues"`.
+`test-health` hits (every status) are their own group after the open hits, at most 10 per query. A
+test name (`TestFoo_Bar`, `x.test.ts`, `x.e2e.ts`) also matches anywhere in a `test-health` ticket body.
 
 Then `gx tickets show <addr>` on each hit and judge it like a follow-ups hit. Check the exact test
 name first, then the file, then the error text. A `test-health` match needs no question, attended or

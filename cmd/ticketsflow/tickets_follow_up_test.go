@@ -504,6 +504,63 @@ func TestExecute_TicketsFollowUpSearch_NamesPromotedTargets(t *testing.T) {
 	}
 }
 
+func TestExecute_TicketsFollowUpSearch_ReadsTestHealth(t *testing.T) {
+	repo, project := followUpSearchProject(t, [3]string{"01", "Open", "gizmo breaks."})
+	testutil.EnsureEpicTicketMD(t, filepath.Join(project, testHealthEpic))
+	issues := filepath.Join(project, testHealthEpic, "issues")
+	health := func(id, status, title, problem, evidence, extra string) {
+		testutil.WriteFile(t, issues, id+"-h.md", fmt.Sprintf("---\nid: %q\nstatus: %s\ntype: implement\n---\n\n# %s\n\n## Problem\n\n%s\n\n## Evidence\n\n%s\n%s", id, status, title, problem, evidence, extra))
+	}
+	health("01", "open", "Flaky widget", "widget hangs.", "TestSnapshot_HandEdit fails; also the sprocket.", "")
+	health("02", "done", "Old gizmo", "gizmo fixed.", "nothing", "")
+	health("03", "cancelled", "Dropped", "gone", "nothing", "\n## Resolution\n\n- reason: obsolete\n")
+
+	run := func(args ...string) string {
+		t.Helper()
+		out, err := runIn(t, repo, append([]string{"tickets", "follow-up", "search"}, args...)...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+
+	if out := run("widget"); out != "mine:test-health/01  open  Flaky widget\n" {
+		t.Errorf("title hit = %q", out)
+	}
+	// A test name matches under ## Evidence; an ordinary word there does not.
+	if out := run("TestSnapshot_HandEdit"); out != "mine:test-health/01  open  Flaky widget\n" {
+		t.Errorf("test name hit = %q", out)
+	}
+	if out := run("sprocket"); out != "no matches\n" {
+		t.Errorf("evidence word = %q, want no matches", out)
+	}
+	// Same id in both epics prints twice, follow-up first; every status shows, with its reason.
+	want := "mine:follow-ups/01  draft  Open\nmine:test-health/02  done  Old gizmo\n"
+	if out := run("gizmo"); out != want {
+		t.Errorf("gizmo = %q, want %q", out, want)
+	}
+	if out := run("gone"); out != "mine:test-health/03  cancelled  Dropped  (obsolete)\n" {
+		t.Errorf("cancelled = %q", out)
+	}
+	if out := run("--query", "widget", "--query", "absent"); out != "mine:test-health/01  open  Flaky widget\nno matches: absent\n" {
+		t.Errorf("queries = %q", out)
+	}
+
+	// Cap: 12 newer tickets match "bolt"; the test-name hit still ranks first.
+	for i := 10; i < 22; i++ {
+		health(fmt.Sprint(i), "open", "Bolt", "bolt", "x", "")
+	}
+	health("05", "open", "Named", "x", "TestOldName_Deep here", "")
+	out := run("bolt", "TestOldName_Deep")
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	if len(lines) != 11 || !strings.HasPrefix(lines[0], "mine:test-health/05 ") || lines[10] != "3 more test-health hits not shown; --all prints them" {
+		t.Errorf("capped = %q", out)
+	}
+	if out := run("--all", "bolt", "TestOldName_Deep"); strings.Count(out, "\n") != 13 || strings.Contains(out, "more test-health") {
+		t.Errorf("--all = %q", out)
+	}
+}
+
 func TestExecute_TicketsFollowUpSearch_SplitsArgumentsOnWhitespace(t *testing.T) {
 	repo, _ := followUpSearchProject(t, [3]string{"05", "Alpha", "The verify step is slow."}, [3]string{"06", "Beta", "Each ticket leaks."})
 	want := "mine:follow-ups/06  draft  Beta\nmine:follow-ups/05  draft  Alpha\n"

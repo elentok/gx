@@ -44,17 +44,20 @@ func runTicketsFollowUpSearch(d Deps, project string, words, queries []string, a
 		a := tickets.Address{Project: project, Epic: epic, ID: t.Identifier}
 		return fmt.Sprintf("%s  %s  %s", a, t.Status, t.Title)
 	}
-	var openTickets, archivedTickets []tickets.Ticket
+	var openTickets, archivedTickets, healthTickets []tickets.Ticket
 	for _, e := range epics {
 		switch e.Name {
 		case tickets.FollowUpsEpic:
 			openTickets = append(openTickets, e.Tickets...)
 		case tickets.ArchivedFollowUpsEpic:
 			archivedTickets = append(archivedTickets, e.Tickets...)
+		case testHealthEpic:
+			healthTickets = append(healthTickets, e.Tickets...)
 		}
 	}
 	sortNewestFirst(openTickets)
 	sortNewestFirst(archivedTickets)
+	sortNewestFirst(healthTickets)
 
 	hit := make([]bool, len(qs))
 	var open []string
@@ -99,7 +102,52 @@ func runTicketsFollowUpSearch(d Deps, project string, words, queries []string, a
 		}
 		archived = append(archived, t)
 	}
-	if bare && len(open)+len(archived) == 0 {
+	// Test-health hits rank per query: test name, matched words, unfinished,
+	// then newest (healthTickets is already newest first).
+	var health []tickets.Ticket
+	healthLeft := map[string]bool{}
+	healthPrinted := map[string]bool{}
+	for i, q := range qs {
+		type scored struct {
+			t      tickets.Ticket
+			n      int
+			byName bool
+		}
+		var ranked []scored
+		for _, t := range healthTickets {
+			if n, byName := matchedHealthWords(t, q); n > 0 {
+				hit[i] = true
+				ranked = append(ranked, scored{t, n, byName})
+			}
+		}
+		slices.SortStableFunc(ranked, func(a, b scored) int {
+			if a.byName != b.byName {
+				if a.byName {
+					return -1
+				}
+				return 1
+			}
+			if a.n != b.n {
+				return b.n - a.n
+			}
+			return finishedRank(a.t.Status) - finishedRank(b.t.Status)
+		})
+		added := 0
+		for _, s := range ranked {
+			switch {
+			case healthPrinted[s.t.Identifier]:
+			case all || added < maxHealthHits:
+				healthPrinted[s.t.Identifier] = true
+				health = append(health, s.t)
+				added++
+			default:
+				healthLeft[s.t.Identifier] = true
+			}
+		}
+	}
+	maps.DeleteFunc(healthLeft, func(id string, _ bool) bool { return healthPrinted[id] })
+
+	if bare && len(open)+len(health)+len(archived) == 0 {
 		fmt.Fprintln(w, "no matches")
 		return nil
 	}
@@ -132,8 +180,8 @@ func runTicketsFollowUpSearch(d Deps, project string, words, queries []string, a
 			return archive, archiveErr
 		})
 	}
-	for _, t := range shown {
-		line := hitLine(tickets.ArchivedFollowUpsEpic, t)
+	printHit := func(epic string, t tickets.Ticket) error {
+		line := hitLine(epic, t)
 		reason := closeReason(t.Body)
 		if reason == "promoted" {
 			var err error
@@ -145,6 +193,20 @@ func runTicketsFollowUpSearch(d Deps, project string, words, queries []string, a
 			line += "  (" + reason + ")"
 		}
 		fmt.Fprintln(w, line)
+		return nil
+	}
+	for _, t := range health {
+		if err := printHit(testHealthEpic, t); err != nil {
+			return err
+		}
+	}
+	if left := len(healthLeft); left > 0 {
+		fmt.Fprintf(w, "%d more test-health hits not shown; --all prints them\n", left)
+	}
+	for _, t := range shown {
+		if err := printHit(tickets.ArchivedFollowUpsEpic, t); err != nil {
+			return err
+		}
 	}
 	if left := len(archived) - len(shown); left > 0 {
 		fmt.Fprintf(w, "%d more archived hits not shown; --all prints them\n", left)
@@ -162,7 +224,59 @@ func runTicketsFollowUpSearch(d Deps, project string, words, queries []string, a
 const (
 	maxOpenHits     = 10 // per query
 	maxArchivedHits = 10
+	maxHealthHits   = 10 // per query
 )
+
+// testHealthEpic holds a project's tracked flaky and failing tests.
+const testHealthEpic = "test-health"
+
+// isTestName reports whether w names a test: a Go test name (Test followed by
+// an uppercase letter, a digit or _) or a web test file name (second-to-last
+// dot part test or e2e, extension ts or tsx).
+func isTestName(w string) bool {
+	if rest, ok := strings.CutPrefix(w, "Test"); ok && rest != "" {
+		if c := rest[0]; c == '_' || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') {
+			return true
+		}
+	}
+	parts := strings.Split(w, ".")
+	if len(parts) < 3 {
+		return false
+	}
+	ext, kind := parts[len(parts)-1], parts[len(parts)-2]
+	return (ext == "ts" || ext == "tsx") && (kind == "test" || kind == "e2e")
+}
+
+// matchedHealthWords counts the distinct words of query that match t as a
+// test-health ticket: by title or ## Problem, or, for a word that names a
+// test, anywhere in the title or body. byName is true when a test name matched.
+func matchedHealthWords(t tickets.Ticket, query string) (n int, byName bool) {
+	seen := map[string]bool{}
+	whole := strings.ToLower(t.Title + "\n" + t.Body)
+	for w := range strings.FieldsSeq(query) {
+		lw := strings.ToLower(w)
+		if seen[lw] {
+			continue
+		}
+		seen[lw] = true
+		switch {
+		case isTestName(w) && strings.Contains(whole, lw):
+			n++
+			byName = true
+		case t.MentionsAny(w):
+			n++
+		}
+	}
+	return n, byName
+}
+
+// finishedRank sorts unfinished tickets before done or cancelled ones.
+func finishedRank(status string) int {
+	if status == "done" || status == "cancelled" {
+		return 1
+	}
+	return 0
+}
 
 func sortNewestFirst(ts []tickets.Ticket) {
 	slices.SortStableFunc(ts, func(a, b tickets.Ticket) int { return tickets.CompareIDs(b, a) })

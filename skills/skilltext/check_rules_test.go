@@ -372,7 +372,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"resolving-merge-conflicts full hunks", "gx-resolving-merge-conflicts/SKILL.md", []string{"ours, base, theirs", "line numbers", "no extra Read"}},
 		{"code-review bundle stdout", "gx-code-review/SKILL.md", []string{"`bundle:`", "`index:`", "`merge-base:`", "commit count"}},
 		{"follow-up seen again", "gx-follow-up/SKILL.md", []string{"gx tickets section --append <addr> Evidence -"}},
-		{"follow-up test-health", "gx-follow-up/SKILL.md", []string{"test-health", "gx tickets show <project>:test-health", "gx tickets root"}},
+		{"follow-up test-health", "gx-follow-up/SKILL.md", []string{"test-health", "`test-health` hits (every status) are their own group", "matches anywhere in a `test-health` ticket body"}},
 		{"evolve", "gx-evolve/SKILL.md", []string{
 			"### Check rows", "### Launch rows", "`slower:`", "`flake:`", "](../gx-follow-up/SKILL.md)", "Category `bug`", "Category `idea`",
 			"`design-session`", "`many-rounds`", "share the deep-read cap", "by rounds",

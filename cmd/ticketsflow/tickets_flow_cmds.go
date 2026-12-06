@@ -76,11 +76,13 @@ func newTicketsFollowUpCmd(d Deps) *cobra.Command {
 	var followUpQueries []string
 	followUpSearchCmd := &cobra.Command{
 		Use:   "search <words...>",
-		Short: "find open and archived follow-ups whose title or Problem mentions any of the words (a quoted phrase counts as separate words)",
-		Long: "Find open and archived follow-ups whose title or ## Problem mentions any of the words\n" +
-			"(case-insensitive, OR). A quoted phrase counts as separate words. Prints address, status and title per hit; an archived hit also\n" +
-			"shows its close reason. Open hits rank by the number of distinct query words they match, then newest first, at most 10 per\n" +
-			"query; archived hits print newest first, at most 10. A line counts the hits left out of each group (--all prints them).\n" +
+		Short: "find open, test-health and archived follow-ups whose title or Problem mentions any of the words (a quoted phrase counts as separate words)",
+		Long: "Find open and archived follow-ups, and the project's test-health tickets, whose title or ## Problem mentions any of the words\n" +
+			"(case-insensitive, OR). A quoted phrase counts as separate words. Prints address, status and title per hit; an archived or\n" +
+			"closed test-health hit also shows its close reason. Open hits rank by the number of distinct query words they match, then newest first,\n" +
+			"at most 10 per query. test-health hits (every status) print next, after the open hits: a word that names a test (TestFoo, foo.test.ts,\n" +
+			"foo.e2e.ts) also matches anywhere in the ticket body; they rank test-name match, matched words, unfinished, newest, at most\n" +
+			"10 per query. Archived hits print newest first, at most 10. A line counts the hits left out of each group (--all prints them).\n" +
 			"No hit prints \"no matches\".",
 		Args: cobra.ArbitraryArgs,
 		RunE: func(c *cobra.Command, args []string) error {
@@ -88,7 +90,7 @@ func newTicketsFollowUpCmd(d Deps) *cobra.Command {
 		},
 	}
 	followUpSearchCmd.Flags().StringArrayVar(&followUpQueries, "query", nil, "an extra query (repeatable); each query with no hit prints \"no matches: <query>\"")
-	followUpSearchCmd.Flags().BoolVar(&followUpSearchAll, "all", false, "print every open and archived hit, not just 10")
+	followUpSearchCmd.Flags().BoolVar(&followUpSearchAll, "all", false, "print every open, test-health and archived hit, not just 10")
 	followUpSearchCmd.Flags().StringVar(&followUpProject, "project", "", "project to search (default: the cwd's)")
 	followUpCmd.AddCommand(followUpSearchCmd)
 	return followUpCmd
