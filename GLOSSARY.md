@@ -732,10 +732,15 @@ registered repo), program, big epic.
 **unshaped Initiative** — an **Initiative** where none of its Milestones has a Design. _Avoid_: empty
 Initiative, draft Initiative.
 
-**Milestone** — one slice of an Initiative that ships value and tests an assumption. Each Milestone
+**Milestone** — one deliverable of an Initiative that ships value and tests an assumption. Each Milestone
 has one Design, one `-impl` epic and one PR. Only the next Milestone is designed in full; later ones
 stay a name, a one-line goal and the assumptions they test. A Milestone has no Jira counterpart.
 _Avoid_: phase, release, sprint.
+
+**Slice** — one ordered part of a Design's implementation that reaches trunk on its own (merge or
+PR). Each Slice is its own epic. A Design holds an ordered list of Slices. Not a **Milestone**, which
+is a part of an Initiative and has its own Design. _Avoid_: part, step (a gx-design step), phase,
+impl epic (for the general idea).
 
 **Assumption** — something an Initiative expects to be true, tested by one Milestone. It is
 **unknown**, **confirmed** or **broken**. Only a **Gate** changes that state. _Avoid_: risk, hypothesis.
