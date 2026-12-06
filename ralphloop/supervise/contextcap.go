@@ -11,6 +11,7 @@ import (
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/deps"
 	"github.com/elentok/gx/ralphloop/runlog"
+	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/transcript"
 )
 
@@ -129,6 +130,9 @@ func (c *ContextCap) Tick(d deps.Deps, p LaunchParams, sessionID string) (stoppe
 	if deferred, err := c.deferForTask(d, p, sessionID, occupancy); err != nil || deferred {
 		return false, err
 	}
+	if reportedFinished(p) {
+		return false, nil
+	}
 	result, err := interrupt(d, p, sessionID, c.name)
 	if err != nil || result == interruptRefused {
 		return false, err
@@ -192,6 +196,17 @@ func (c *ContextCap) deferForTask(d deps.Deps, p LaunchParams, sessionID string,
 	return true, pauseBackgroundTaskHold(p, sessionID, tasks, nil)
 }
 
+// reportedFinished reads the ticket fresh (the launch copy is from claim time)
+// and reports whether it says finished: a session with nothing left to do needs
+// no stop. An unreadable ticket or an empty path counts as not finished.
+func reportedFinished(p LaunchParams) bool {
+	if p.TicketPath == "" {
+		return false
+	}
+	t, err := schema.ParseTicket(p.TicketPath)
+	return err == nil && t.IterationStatus == schema.IterationStatusFinished
+}
+
 // turnRunning reports whether the runner shows a running turn. Codex reports a
 // background terminal as working with Background true, so the state alone is no
 // test.
@@ -240,6 +255,10 @@ func (c *ContextCap) owes() bool { return c != nil && c.state.owed }
 func (c *ContextCap) Deliver(d deps.Deps, p LaunchParams, sessionID string) (held bool, err error) {
 	c.follow(sessionID)
 	if !c.owes() {
+		return false, nil
+	}
+	if reportedFinished(p) {
+		c.state.owed = false
 		return false, nil
 	}
 	sendErr := d.Runner.Prompt(p.SessionOrDefault(), fmt.Sprintf(c.prompt, c.limit))

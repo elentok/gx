@@ -3,6 +3,7 @@ package supervise
 import (
 	"errors"
 	"github.com/elentok/gx/ralphloop/internal/fakes"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -129,6 +130,52 @@ func TestWaitForFinish_ForkGuard_FiredStateSurvivesASecondWait(t *testing.T) {
 	}
 	if got := len(r.Prompts("iter-19")); got != 1 {
 		t.Errorf("fork prompts across two waits = %d, want 1", got)
+	}
+}
+
+func TestWaitForFinish_ContextCap_SkipsFinishedReport(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		ticketType string
+		event      events.Type
+	}{
+		{"implement", events.ForkGuardFired},
+		{"verify", events.VerifyCapStopped},
+	} {
+		t.Run(tc.ticketType, func(t *testing.T) {
+			t.Parallel()
+			r := fakes.BoundGiveUpRunner(func(wait int) bool { return wait == 1 || wait == 4 })
+			read := func(string, string) (int, bool, error) { return verifyCapTestZone - ContextCapMargin + 1, true, nil }
+			d := deps.Deps{Runner: r, ReadOccupancy: read, ReadCodexContext: read, Sleep: func(time.Duration) {}}
+			p := boundGiveUpParams()
+			p.SmartZone = verifyCapTestZone
+			p.TicketData = tickets.Ticket{Identifier: "19", Type: tc.ticketType}
+			finished := "---\nid: \"19\"\nstatus: claimed\ntype: " + tc.ticketType + "\niteration_status: finished\n---\n# T\n"
+			p.TicketPath = fixture.WriteTicket(t, finished)
+			p.ScratchDir = fixture.EpicScratchDir(t, "epic")
+			p.EpicName = "epic"
+			p.ContextCap = new(ContextCapState)
+			if err := WaitForFinish(d, p, "sess-19"); err != nil {
+				t.Fatal(err)
+			}
+			if got := len(r.Prompts("iter-19")); r.Interrupts != 0 || got != 0 {
+				t.Errorf("finished report: interrupts=%d prompts=%d, want none", r.Interrupts, got)
+			}
+			if got := countEvents(t, p.ScratchDir, tc.event); got != 0 {
+				t.Errorf("%s events = %d, want 0", tc.event, got)
+			}
+			// The finish check cleared the report: the same session is still stoppable.
+			cleared := strings.Replace(finished, "iteration_status: finished\n", "", 1)
+			if err := os.WriteFile(p.TicketPath, []byte(cleared), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := WaitForFinish(d, p, "sess-19"); err != nil {
+				t.Fatal(err)
+			}
+			if got := len(r.Prompts("iter-19")); r.Interrupts != 1 || got != 1 {
+				t.Errorf("cleared report: interrupts=%d prompts=%d, want 1 and 1", r.Interrupts, got)
+			}
+		})
 	}
 }
 

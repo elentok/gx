@@ -159,6 +159,22 @@ func TestContextCap_OwedPromptIsNotSentToAFreshSession(t *testing.T) {
 	}
 }
 
+func TestContextCap_OwedPromptIsDroppedAfterAFinishedReport(t *testing.T) {
+	t.Parallel()
+	r := fakes.BoundGiveUpRunner(func(int) bool { return false })
+	p := boundGiveUpParams()
+	p.TicketData = tickets.Ticket{Identifier: "19", Type: "implement"}
+	p.TicketPath = fixture.WriteTicket(t, "---\nid: \"19\"\nstatus: claimed\ntype: implement\niteration_status: finished\n---\n# T\n")
+	p.ContextCap = &ContextCapState{Fired: true, owed: true, session: "sess-19"}
+	held, err := NewContextCap(p, verifyCapTestZone).Deliver(deps.Deps{Runner: r}, p, "sess-19")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prompts := r.Prompts("iter-19"); held || len(prompts) != 0 {
+		t.Errorf("held = %v, prompts = %q, want neither", held, prompts)
+	}
+}
+
 // A resumed wait must find the stop that this code logged itself.
 func TestWaitForFinish_ForkGuard_ResumeAfterRealStop(t *testing.T) {
 	t.Parallel()
