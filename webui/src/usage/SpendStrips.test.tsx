@@ -112,6 +112,45 @@ describe("SpendStrips", () => {
     expect(strip()).not.toBeNull()
   })
 
+  describe("reached", () => {
+    const reached = (over: Partial<SpendLimit> = {}) =>
+      limit({ used: 250, percent: 100, reached: true, warning: false, ...over })
+
+    it("shows the red text with no Dismiss", async () => {
+      await setup(reached())
+      expect(strip()?.textContent).toBe(
+        "Claude spend limit reached. gx holds new Claude starts until a reading shows room. Resets Jan 1.",
+      )
+      expect(screen.queryByText("Dismiss")).toBeNull()
+    })
+
+    it("shows the overridden text, and leaves out Resets with no reset time", async () => {
+      await setup(reached({ overridden: true, resets_at: undefined }))
+      expect(strip()?.textContent).toBe("Claude spend limit reached. The hold is overridden.")
+    })
+
+    it("is not hidden by a stored dismissal of the warning", async () => {
+      const first = await setup(limit())
+      fireEvent.click(screen.getByText("Dismiss"))
+      await first(reached())
+      expect(strip()?.textContent).toContain("spend limit reached")
+    })
+
+    it("changes with the marks, with no reload, one strip at a time", async () => {
+      const update = await setup(reached())
+      await update(reached({ overridden: true }))
+      expect(screen.getAllByRole("status")).toHaveLength(1)
+      expect(strip()?.textContent).toContain("overridden")
+      await update(limit({ waiting: true, warning: false }))
+      expect(strip()).toBeNull()
+    })
+
+    it("shows at warning threshold 0 (no warning mark)", async () => {
+      await setup(reached({ warning: false }))
+      expect(strip()).not.toBeNull()
+    })
+  })
+
   it("shows the strip when the stored value cannot be read", async () => {
     localStorage.setItem("gx.spend-warning.dismissed", "{not json")
     await setup(limit())

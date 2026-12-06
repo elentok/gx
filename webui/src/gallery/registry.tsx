@@ -81,7 +81,7 @@ import {
 } from "../generated/server"
 import { dayAxis } from "../ui/day-chart/dayAxis"
 import { LimitsTray } from "../usage/LimitsTray"
-import { SpendWarningStrip } from "../usage/SpendStrips"
+import { SpendReachedStrip, SpendWarningStrip } from "../usage/SpendStrips"
 import { KINDS, TONES, type Tone } from "../ui/tone"
 
 const demoSpendLimit: SpendLimit = {
@@ -1397,6 +1397,32 @@ export const galleryEntries: GalleryEntry[] = [
       {
         label: "no reset time",
         node: <SpendWarningStrip limit={demoSpendLimit} onDismiss={() => {}} />,
+      },
+    ],
+  },
+  {
+    name: "SpendReachedStrip",
+    cases: [
+      {
+        label: "reached",
+        node: (
+          <SpendReachedStrip
+            limit={{ ...demoSpendLimit, resets_at: Date.UTC(2027, 0, 1, 12) / 1000, reached: true }}
+          />
+        ),
+      },
+      {
+        label: "overridden",
+        node: (
+          <SpendReachedStrip
+            limit={{
+              ...demoSpendLimit,
+              resets_at: Date.UTC(2027, 0, 1, 12) / 1000,
+              reached: true,
+              overridden: true,
+            }}
+          />
+        ),
       },
     ],
   },
