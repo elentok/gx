@@ -2,6 +2,7 @@ package loginflows_test
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/elentok/gx/claudeauth"
 	"github.com/elentok/gx/events"
+	"github.com/elentok/gx/procwatch"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire"
@@ -94,6 +96,34 @@ func TestClaudeLoginHoldKeepsTheCherryPickOnAServerStop(t *testing.T) {
 	}
 	if n := len(continued); n != 0 {
 		t.Fatalf("continue prompts = %d, want none", n)
+	}
+}
+
+// A budget kill and a process storm mark the run the same way.
+func TestClaudeLoginHoldOfAMergeConflictAgentEndsOnAGxStop(t *testing.T) {
+	t.Parallel()
+	fake := claudefake.New(t)
+	f, continued := heldResolver(t, fake)
+	ctx, cancel := context.WithTimeout(context.Background(), rigs.DetectWait)
+	defer cancel()
+	f.QueueEpic(ctx, t, "01")
+	rigs.WaitHolds(t, f, events.LoginHeld, 1)
+	run, _ := f.H.Server.Registry().Tracked(heldAddress)
+
+	if err := f.H.Server.Budget().Stopper().StormStop(run, procwatch.Storm{}); err != nil {
+		t.Logf("stop: %v", err) // a dead holder's session may refuse the stop
+	}
+	succeedTest(ctx, t, f.H, fake)
+
+	servertest.WaitState(t, rigs.DetectWait, "the end of the stopped run, or a continue", func() (bool, string) {
+		_, tracked := f.H.Server.Registry().Tracked(heldAddress)
+		return !tracked || len(continued) > 0, fmt.Sprintf("tracked %v, continues %d", tracked, len(continued))
+	})
+	if n := len(continued); n != 0 {
+		t.Fatalf("continue prompts after the stop = %d, want none", n)
+	}
+	if body := servertest.ReadFile(t, f.TicketFile(t, "01")); !strings.Contains(body, "status: paused") {
+		t.Fatalf("stopped ticket is not paused:\n%s", body)
 	}
 }
 

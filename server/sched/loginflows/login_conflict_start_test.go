@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -12,6 +13,7 @@ import (
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/claudeauth"
 	"github.com/elentok/gx/events"
+	"github.com/elentok/gx/procwatch"
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/claudelogin"
 	"github.com/elentok/gx/server/servertest"
@@ -100,6 +102,95 @@ func TestClaudeLoginBlockedStartsNoMergeConflictAgent(t *testing.T) {
 	}
 }
 
+// A gx stop or a cancel ends the wait to start the merge-conflict agent.
+func TestClaudeLoginStoppedWaitStartsNoMergeConflictAgent(t *testing.T) {
+	t.Parallel()
+	for _, end := range []string{"gx stop", "cancel"} {
+		for _, login := range []string{"works at once", "stays blocked"} {
+			t.Run(end+"/"+login, func(t *testing.T) {
+				t.Parallel()
+				g := startResumeRig(t, "pty", nil, quickSlotRelease)
+				g.clashWhileBlocked(t, g.checkStillLoggedOut)
+				g.assertWaitingToStart(t)
+				run, _ := g.f.H.Server.Registry().Tracked(heldAddress)
+
+				if end == "gx stop" {
+					if err := g.f.H.Server.Budget().Stopper().StormStop(run, procwatch.Storm{}); err != nil {
+						t.Logf("stop: %v", err)
+					}
+				} else if res, err := g.f.H.Client.Tickets.Cancel(g.ctx, heldAddress, true); err != nil || res.Refused {
+					t.Fatalf("cancel = %+v, %v", res, err)
+				}
+				if login == "works at once" {
+					succeedTest(g.ctx, t, g.f.H, g.fake)
+				}
+
+				servertest.WaitState(t, rigs.DetectWait, "the end of the stopped run, or a new agent", func() (bool, string) {
+					_, tracked := g.f.H.Server.Registry().Tracked(heldAddress)
+					ids := g.r.ResumeIDs(resolverLabel)
+					return !tracked || len(ids) > 0, fmt.Sprintf("tracked %v, starts %q", tracked, ids)
+				})
+				if ids := g.r.ResumeIDs(resolverLabel); len(ids) != 0 {
+					t.Fatalf("conflict agent starts after the %s = %q, want none", end, ids)
+				}
+				pick := exec.Command("git", "rev-parse", "-q", "--verify", "CHERRY_PICK_HEAD")
+				pick.Dir = g.f.FeatureWorktree(t)
+				if err := pick.Run(); err == nil {
+					t.Fatal("a cherry-pick is still in progress after the " + end)
+				}
+				body := servertest.ReadFile(t, g.f.TicketFile(t, "01"))
+				if end == "cancel" {
+					if !strings.Contains(body, "status: cancelled") {
+						t.Fatalf("cancelled ticket is not cancelled:\n%s", body)
+					}
+				} else if !strings.Contains(body, "status: paused") || strings.Contains(body, "iteration-error") {
+					t.Fatalf("stopped ticket is not paused by the stop:\n%s", body)
+				}
+			})
+		}
+	}
+}
+
+func TestClaudeLoginRetryAfterAStoppedWaitMergesWithANewConflictAgent(t *testing.T) {
+	t.Parallel()
+	g := startResumeRig(t, "pty", nil, quickSlotRelease)
+	g.clashWhileBlocked(t, g.checkStillLoggedOut)
+	g.assertWaitingToStart(t)
+	run, _ := g.f.H.Server.Registry().Tracked(heldAddress)
+	if err := g.f.H.Server.Budget().Stopper().StormStop(run, procwatch.Storm{}); err != nil {
+		t.Logf("stop: %v", err)
+	}
+	servertest.WaitState(t, rigs.DetectWait, "the end of the stopped run", func() (bool, string) {
+		_, tracked := g.f.H.Server.Registry().Tracked(heldAddress)
+		return !tracked, fmt.Sprintf("tracked %v", tracked)
+	})
+	g.fake.Update(func(s *claudefake.State) { s.KeychainExit = 0 })
+	succeedTest(g.ctx, t, g.f.H, g.fake)
+
+	if res, err := g.f.H.Client.Tickets.Retry(g.ctx, heldAddress, false); err != nil || res.Refused {
+		t.Fatalf("retry = %+v, %v", res, err)
+	}
+
+	// The retry runs the ticket again; its work still conflicts with trunk.
+	servertest.WaitState(t, rigs.DetectWait, "the queue agent's second start", func() (bool, string) {
+		cwds := g.r.StartCwds(queueLabel)
+		return len(cwds) == 2, fmt.Sprintf("%q", cwds)
+	})
+	// The first conflict child kept its ticket, so the retry's is a new one.
+	const retried = "conflict-01b"
+	rigs.ReportFinished(t, g.f, "01")
+	g.r.Finish(queueLabel)
+	g.waitPrompted(t, retried)
+	rigs.ResolveClash(t, g.turn(retried))
+	g.completes(t, retried)
+	if ids := g.r.ResumeIDs(retried); !slices.Equal(ids, []string{""}) {
+		t.Fatalf("new conflict agent starts = %q, want one fresh start", ids)
+	}
+	if ids := g.r.ResumeIDs(resolverLabel); len(ids) != 0 {
+		t.Fatalf("stopped conflict agent starts = %q, want none", ids)
+	}
+}
+
 func TestClaudeLoginRestartKeepsTheWaitToStartAMergeConflictAgent(t *testing.T) {
 	t.Parallel()
 	for _, runner := range resumingRunners {
@@ -139,6 +230,48 @@ func TestClaudeLoginRestartKeepsTheWaitToStartAMergeConflictAgent(t *testing.T) 
 				g.resolvesAfterRelease(t)
 			})
 		}
+	}
+}
+
+func TestClaudeLoginRestoredWaitToStartAMergeConflictAgentEndsOnAGxStop(t *testing.T) {
+	t.Parallel()
+	for _, runner := range resumingRunners {
+		t.Run(runner.name, func(t *testing.T) {
+			t.Parallel()
+			g := startResumeRig(t, runner.name, func(r rigs.NamedFake) agentrunner.Runner {
+				return reattachFake{r, goneVerdicts[runner.name]}
+			}, quickSlotRelease)
+			g.clashWhileBlocked(t, g.checkStillLoggedOut)
+			g.assertWaitingToStart(t)
+			g.f.H.RestartAfter(t, func() {
+				if !g.f.H.Server.WaitSettled(10 * time.Second) {
+					t.Fatal("the held run did not end with the server")
+				}
+			})
+			rigs.WaitLoginKnown(t, g.f.H)
+			g.checkStillLoggedOut(t)
+			select {
+			case <-g.f.H.Server.StartupDone():
+			case <-g.ctx.Done():
+				t.Fatal("the start-up did not end")
+			}
+			g.assertWaitingToStart(t)
+			run, _ := g.f.H.Server.Registry().Tracked(heldAddress)
+
+			if err := g.f.H.Server.Budget().Stopper().StormStop(run, procwatch.Storm{}); err != nil {
+				t.Logf("stop: %v", err)
+			}
+			succeedTest(g.ctx, t, g.f.H, g.fake)
+
+			servertest.WaitState(t, rigs.DetectWait, "the end of the stopped run, or a new agent", func() (bool, string) {
+				_, tracked := g.f.H.Server.Registry().Tracked(heldAddress)
+				ids := g.r.ResumeIDs(resolverLabel)
+				return !tracked || len(ids) > 0, fmt.Sprintf("tracked %v, starts %q", tracked, ids)
+			})
+			if ids := g.r.ResumeIDs(resolverLabel); len(ids) != 0 {
+				t.Fatalf("conflict agent starts after the stop = %q, want none", ids)
+			}
+		})
 	}
 }
 
