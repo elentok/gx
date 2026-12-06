@@ -46,8 +46,8 @@ block an epic on another one, or move a ticket between epics.
   epic schema: `set` writes `kind`, `status`, `destination_unconfirmed` and `blocked_by` (see
   "Epic-level blocked_by"), and on a map epic
   `design_step` (`--design-step <step>`: chart, resolve-tickets, spec, review, grill-findings,
-  create-tickets, branch, done; `branch` means the map's design branch was merged into a new
-  `<epic>-impl` branch, step 8 of gx-design; a move to an earlier step needs `--allow-backward`); `completed_at`,
+  create-tickets, branch, done; `branch` means the map's design branch was merged into the first
+  Slice's branch (`<epic>-impl`), step 8 of gx-design; a move to an earlier step needs `--allow-backward`); `completed_at`,
   `evolved_at`, `evolve_skipped`, `evolve_ticket`, `range_base` and `range_tip` are server-stamped and read-only. Never
   hand-edit an epic's `ticket.md`. Only a person sets `auto_merge: true|false` there, which overrides
   the project's `auto-ff-merge` for that epic.

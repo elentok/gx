@@ -2,7 +2,7 @@
 name: gx-design
 description: >-
   Walk one epic from idea to handoff: chart and resolve a wayfinder map, draft and
-  review a spec, then publish an `<epic>-impl` epic. Detects the next step from tracker state; run
+  review a spec, then publish the Design's Slices. Detects the next step from tracker state; run
   `/gx-design <epic>`, or `/gx-design <epic/NN>` to resolve one map ticket. Manual.
 disable-model-invocation: true
 ---
@@ -23,8 +23,8 @@ state machine. The map's `design_step` field is what Progress shows. This skill 
 
 - `chart` when it charts a map (step 1).
 - `resolve-tickets`, `spec`, `review`, `grill-findings` and `create-tickets` in steps 3 to 7.
-- `branch` when it creates the `<epic>-impl` branch (step 8).
-- `done` only when this run itself closes the map. Reporting the `<epic>-impl` slug (step 9) does not.
+- `branch` when it creates the first Slice's branch, named `<epic>-impl` (step 8).
+- `done` only when this run itself closes the map. Reporting the Design's Slices (step 9) does not.
 - A move to an earlier step needs `--allow-backward`. Pass `--allow-backward` only for a review finding that becomes a map ticket
   (steps 5, 6 and 6b), for a map ticket opened after the spec exists (step 3)
   and for the move back to `review` for the second review (step 6a), never for any other move.
@@ -96,13 +96,14 @@ that note to the person.
 
 Then settle where the run works, in this order. Edit nothing until it is settled.
 
-1. **After Branch.** The map is after Branch when its `design_step` is `branch` or `done`, or the
-   `<epic>-impl` branch exists (the server's rule). On `<epic>-design`, read `design_step` and
-   `git branch --list <epic>-impl` (empty output means the branch is missing; any line, even with
+1. **After Branch.** The map is after Branch when its `design_step` is `branch` or `done`, or any of the
+   Design's Slices has its stored branch (the server's rule; the first Slice's branch is `<epic>-impl`).
+   On `<epic>-design`, read `design_step`, the `slices:` field from `gx tickets show <project:epic> --json`, and
+   `git branch --list <epic>-impl`, run the same way for each Slice's stored branch (empty output means the branch is missing; any line, even with
    `*` or `+`, means it exists). Elsewhere, read `after_branch` from the
    `gx designs worktree <project:epic> --json` output (step 3 below). If after Branch: go to step 9 when
-   the `<epic>-impl` epic exists, else stop with a message that the design is past Branch and
-   `<epic>-impl` is missing. Edit nothing either way.
+   a Slice epic exists, else stop with a message that the design is past Branch and
+   no Slice epic exists. Edit nothing either way.
 2. **No map yet.** For `/gx-design <epic> <idea>`, first check that no `<epic>-design` epic exists
    (`gx tickets epics`). If one does, stop with a message that it clashes with the design branch
    name, and create nothing. Otherwise create the map (step 1's "No map epic" writes it to the
@@ -400,7 +401,7 @@ claim cards. A fix that rests on a new fact adds it to the claim list as a new c
    - Then `git -C <worktree> worktree remove <tmp-dir>` and set `--design-step branch`.
    - Step 8 removes neither the design worktree nor the `<epic>-design` branch: the server does,
      once it sees the Design is past Branch.
-9. **Otherwise** → report the `<epic>-impl` slug and stop. Launch it from the TUI Queue tab. Give the spec or mock path as a `gx files url <path>` link, and never start an HTTP server.
+9. **Otherwise** → report each Slice in list order and stop. The person queues them from the web Queue. Give the spec or mock path as a `gx files url <path>` link, and never start an HTTP server.
 
 ## Amending the spec
 
@@ -601,7 +602,7 @@ Examples:
 
 ```
 ✅ Resolve tickets: resolved ticket 04-foo. Next: start a fresh session (/clear in Claude, /new in Codex), run /gx-design <epic> in Claude or $gx-design <epic> in Codex
-✅ Create tickets: epic <epic>-impl created. Next: launch it from the TUI Queue tab
+✅ Create tickets: epic <epic>-impl created as the Design's Slice. Next: queue the Design's Slices from the web Queue
 ```
 
 A run with a [denied research probe](#asking-questions) ends with its round, not with this line.

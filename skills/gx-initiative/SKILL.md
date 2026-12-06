@@ -62,8 +62,8 @@ Run the steps in this order. The first one that matches runs and the rest are sk
    confirmation.
 
 3. **Gate: the latest Milestone with a Design is merged and has no gate note.** Run the Gate once for that
-   Milestone. The verbs refuse until its impl epic is merged. Do not try to get around a refusal.
-   1. Draft the gate note from the spec, the impl epic's tickets, the merged PR and the verify results. Read
+   Milestone. The verbs refuse until every Slice is merged. Do not try to get around a refusal.
+   1. Draft the gate note from the spec, the Slices' tickets, the merged PR and the verify results. Read
       the Retro's follow-ups as evidence. Never copy them into the note.
    2. Grill in rounds, with your draft as the recommendation: each Assumption this Milestone tests and any
       other Assumption the evidence touches. This settles the outcome.
@@ -84,7 +84,7 @@ Run the steps in this order. The first one that matches runs and the rest are sk
    Design.** Do not repeat the Gate. Confirm the next Milestone fits one reviewable PR, then run
    [Create the Design](#create-the-design).
 
-5. **Otherwise** (a Design exists and its impl epic is not merged, the Initiative is stopped, or it is
+5. **Otherwise** (a Design exists and not every Slice is merged, the Initiative is stopped, or it is
    done): print a pointer to the next step and stop. On a re-run where the latest Milestone already has a
    Design, the pointer names that Design, and the skill shapes nothing twice.
 

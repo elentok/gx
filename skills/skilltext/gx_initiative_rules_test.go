@@ -149,7 +149,8 @@ func TestGxInitiativeGateStep(t *testing.T) {
 	step := section(t, initiativeSkill(t), "3. **Gate", "4. **Resume")
 	requireAll(t, step,
 		"merged and has no gate note",
-		"from the spec, the impl epic's tickets, the merged PR and the verify results",
+		"from the spec, the Slices' tickets, the merged PR and the verify results",
+		"The verbs refuse until every Slice is merged",
 		"as evidence. Never copy them",
 		"each Assumption this Milestone tests and any other Assumption the evidence touches",
 		"whose `to:` is the gated Milestone or the next Milestone, and every `unplaced` one",
