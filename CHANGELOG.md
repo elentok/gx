@@ -4,6 +4,7 @@
 
 ### Changes
 
+- gx now refuses a `## Mock check` part or state name that the named mock does not carry, and the refusal lists the mock's real names. The mock-check skill lists a mock's names first and records a missing one as `unchecked` without asking, and tells subagents never to pipe `gx brief` or `gx check`. Run `gx skills install` to update.
 - `gx agent context-window` and the 90K fork note now count tool output the newest turn's usage does not hold yet: the turn's output tokens, the tool results written after it, and the current Bash or Read result. Before, the note could arrive about 15K late.
 - gx now refuses more missing mocks. A mock file named under `## Mock states` is checked like one under `## Mock check` (publish, draft submit and validate), and `gx tickets add --body` refuses a body that names a missing mock under either section and writes nothing.
 - Agents run by gx can no longer `killall` or `pkill` by name without `-P`, because a kill by name can end your own processes. The refusal tells them to save the PID of what they start and kill that. `gx-research` now says the same, and asks for the exact commands of a probe in a `Probe commands` section of the findings file. Run `gx skills install` to update `gx-research`.

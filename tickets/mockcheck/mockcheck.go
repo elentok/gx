@@ -44,9 +44,11 @@ func Misses(projectDir, mapName, body string) []string {
 				}
 			}
 		}
+		var files []string
 		for _, ref := range refs {
 			path := mockPath(projectDir, ref)
 			if isFile(path) {
+				files = append(files, path)
 				continue
 			}
 			named := path
@@ -55,6 +57,9 @@ func Misses(projectDir, mapName, body string) []string {
 			}
 			misses = append(misses, fmt.Sprintf("## %s names a missing mock %s (expected %s)",
 				section, named, expectedMockPath(projectDir, mapName, ref)))
+		}
+		if section == mockCheckSection {
+			misses = append(misses, nameMisses(schema.Section(body, section), files)...)
 		}
 	}
 	return misses

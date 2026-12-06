@@ -17,6 +17,8 @@ go run ./testutil/gxfixture [--hold] <scenario>
 `gx brief web-build` must finish before any Go test or `go run ./testutil/gxfixture` starts. Never
 run it in parallel with `gx brief go-test`: a racing build makes every package fail to build.
 
+Never pipe `gx brief` or `gx check` into `tail`, `head` or `cut`, and never add a stderr redirect plus pipe after them. Run the command alone: it already prints the failing names, the first assertion and the log path, and the exit code stays visible. Read the log path it prints if you need more. Do not fall back to a raw package-runner or raw `go test` run: use the matching `gx brief` verb (`gx brief -C webui vitest <paths>`, `gx brief go-test`).
+
 - Do not run `go build` by hand. The fixture builds `gx` with `-tags gxfixture` (the `agents`
   scenario needs it for `fakecodex`) and `fakeclaude` into its own temp dir, so sibling worktree
   sessions never overwrite each other's binaries or kill each other's fixtures.

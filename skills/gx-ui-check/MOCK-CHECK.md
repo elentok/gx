@@ -5,6 +5,8 @@ steps. The browser commands come from [gx-playwright-cli](../gx-playwright-cli/S
 
 Change files with a file edit (Edit) or file write (Write) only, never `sed -i`, `cat >`, `cat >>` or a heredoc. Write the file first, then use it (for section text, write a file and pipe it with `gx tickets section ... -`). Run one command per call, because a blocked call runs nothing.
 
+Never pipe `gx brief` or `gx check` into `tail`, `head` or `cut`, and never add a stderr redirect plus pipe after them. Run the command alone: it already prints the failing names, the first assertion and the log path, and the exit code stays visible. Read the log path it prints if you need more. Do not fall back to a raw package-runner or raw `go test` run: use the matching `gx brief` verb (`gx brief -C webui vitest <paths>`, `gx brief go-test`).
+
 ## Projects without the gx fixture
 
 Do this check first: `[ -d testutil/gxfixture ]`. If it is missing, this is not the gx repo, and the
@@ -46,6 +48,12 @@ steps below cannot work. That is not a tool failure and not a question for a per
 1. Resolve the mock directory first: `mocks=$(gx tickets root)/<map-slug>/mocks`. `<map-slug>` is
    the map's bare epic slug, with no `project:` part: the ticket's epic slug minus `-impl`. Do it
    before any `cd`; outside a git repo `gx tickets root` fails with "not inside a git repo".
+   Then, before the fixture starts (so before any web build), list the mock's names with
+   `rg -o 'data-mock-(part|state)="[^"]+"' <mock> | sort -u` and compare them with the parts and
+   states in your brief. A part or state missing from the mock: record that line as
+   `<state>: unchecked part <name> is not in the mock (mock has: <names>)`, ask no question, and do
+   not run the rest of the check for it. It does not block `finished`, like a
+   fixture-unrenderable state.
 2. Start the fixture scenario as [FIXTURE.md](FIXTURE.md) says, adding `--mock-dir "$mocks"`.
    A New Design mock with several drafts (several-drafts, naming, switcher-open) uses the `drafts`
    scenario, which seeds three drafts: do not script the UI to create them.

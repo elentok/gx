@@ -64,6 +64,8 @@ func TestMockRulesAnchors(t *testing.T) {
 			"`skipped: no gx fixture`",
 			"`pnpm run <script>`",
 			"unchecked mock is broken", "`gx-follow-up`",
+			"rg -o 'data-mock-(part|state)=", "is not in the mock",
+			"Never pipe `gx brief` or `gx check` into `tail`, `head` or `cut`",
 			"by `[data-mock-part=<p>]`",
 			"Never inject attributes or styles into the built page",
 			"Whole-state check",
