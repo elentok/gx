@@ -449,7 +449,7 @@ Contract from the map's research, with its open questions settled:
     logs and Codex rollouts (message text only, long tool results trimmed).
   - **Flags** (all readable without transcripts): park, needs-repair, recovery, deadlock;
     conflict-hit; relaunch (more than one session id); nudge; context overrun (actual > 2×
-    expected); elapsed > 2× the epic's median; metrics missing; has code-review fix tickets.
+    expected); elapsed > 2× the epic's median (elapsed time leaves out rate-limit waits and pause waits, the time rounds of the ticket log waited inside the measured session; the median uses the same adjusted value); metrics missing; has code-review fix tickets.
   - **Launch rows**: after the table it prints a `### Launch rows` block (`launches` in the JSON)
     from the run log's `launch-timed` events: one row per launch over 15 s (ticket, total, slowest
     step) and one row when the epic's median launch is over 15 s. The threshold is

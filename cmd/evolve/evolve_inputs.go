@@ -21,6 +21,7 @@ import (
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/git/history"
 	"github.com/elentok/gx/ralphloop/merge"
+	"github.com/elentok/gx/ralphloop/metrics"
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
@@ -71,11 +72,14 @@ type InputsRow struct {
 	ElapsedSeconds int  `json:"elapsed_seconds"`
 	// RateLimitWaitSeconds is the part of ElapsedSeconds the agent spent waiting
 	// out a usage limit; the slow flag leaves it out.
-	RateLimitWaitSeconds int            `json:"rate_limit_wait_seconds,omitempty"`
-	Cost                 float64        `json:"cost"`
-	Sessions             []string       `json:"sessions,omitempty"`
-	ConflictSessions     []string       `json:"conflict_sessions,omitempty"`
-	Events               map[string]int `json:"events,omitempty"`
+	RateLimitWaitSeconds int `json:"rate_limit_wait_seconds,omitempty"`
+	// PauseWaitSeconds is the part of ElapsedSeconds the ticket sat in pause
+	// rounds waiting for a person; the slow flag leaves it out too.
+	PauseWaitSeconds int            `json:"pause_wait_seconds,omitempty"`
+	Cost             float64        `json:"cost"`
+	Sessions         []string       `json:"sessions,omitempty"`
+	ConflictSessions []string       `json:"conflict_sessions,omitempty"`
+	Events           map[string]int `json:"events,omitempty"`
 	// Merged is true when the epic's branch carries this ticket's
 	// Ralph-Loop-Ticket trailer.
 	Merged     bool     `json:"merged"`
@@ -94,7 +98,7 @@ type InputsRow struct {
 type InputsTable struct {
 	Epic string `json:"epic"`
 	// MedianElapsedSeconds is the baseline the slow flag compares against: the
-	// median of elapsed time minus each ticket's rate-limit wait.
+	// median of elapsed time minus each ticket's rate-limit and pause waits.
 	MedianElapsedSeconds int `json:"median_elapsed_seconds"`
 	// Deadlocks counts epic-wide deadlock events, which carry no ticket.
 	Deadlocks int `json:"deadlocks"`
@@ -120,7 +124,7 @@ type InputsTable struct {
 
 // buildInputsTable derives every row from frontmatter, the run log and the
 // merged set; none of it needs a transcript. merged may be nil (no repo).
-func buildInputsTable(t evolveTarget, evs []runlog.Event, merged map[string]bool, recs []conversations.Record) (InputsTable, error) {
+func buildInputsTable(t evolveTarget, homes metrics.SessionHomes, evs []runlog.Event, merged map[string]bool, recs []conversations.Record) (InputsTable, error) {
 	e := t.epic
 	forkParents := e.ForkParents()
 
@@ -151,6 +155,7 @@ func buildInputsTable(t evolveTarget, evs []runlog.Event, merged map[string]bool
 
 	schemas := make([]schema.Ticket, len(e.Tickets))
 	waits := make([]int, len(e.Tickets))
+	pauseWaits := make([]int, len(e.Tickets))
 	var elapsed []int
 	for i, tk := range e.Tickets {
 		sc, err := schema.ParseTicket(tk.Path)
@@ -159,8 +164,9 @@ func buildInputsTable(t evolveTarget, evs []runlog.Event, merged map[string]bool
 		}
 		schemas[i] = sc
 		waits[i] = rateLimitWait(sc.SessionIDs, byTicket[tk.Identifier])
+		pauseWaits[i] = pauseWait(homes, tk.Path, sc.SessionIDs)
 		if tk.ElapsedTime > 0 {
-			elapsed = append(elapsed, adjustedElapsed(tk.ElapsedTime, waits[i]))
+			elapsed = append(elapsed, adjustedElapsed(tk.ElapsedTime, waits[i], pauseWaits[i]))
 		}
 	}
 	median := medianInt(elapsed)
@@ -170,6 +176,7 @@ func buildInputsTable(t evolveTarget, evs []runlog.Event, merged map[string]bool
 		sc := schemas[i]
 		row := InputsRow{
 			RateLimitWaitSeconds: waits[i],
+			PauseWaitSeconds:     pauseWaits[i],
 			ID:                   tk.Identifier,
 			Type:                 tk.Type,
 			Status:               tk.Status,
@@ -301,7 +308,7 @@ func inputsFlags(tk tickets.Ticket, row InputsRow, median int) []string {
 	add(len(row.Sessions) > 1, flagRelaunch)
 	add(has(string(events.Nudged)), flagNudge)
 	add(ticketspec.IsOverrun(row.WorkContext, row.ExpectedContext), flagOverrun)
-	add(median > 0 && adjustedElapsed(row.ElapsedSeconds, row.RateLimitWaitSeconds) > 2*median, flagSlow)
+	add(median > 0 && adjustedElapsed(row.ElapsedSeconds, row.RateLimitWaitSeconds, row.PauseWaitSeconds) > 2*median, flagSlow)
 	add(tk.Status == string(schema.StatusDone) && !tk.Commitless && (row.ActualContext == 0 || row.ElapsedSeconds == 0), flagMetricsAbsent)
 	add(len(row.FixTickets) > 0, flagFixTickets)
 	add(row.Events[countHuh] > 0, flagHuh)
@@ -325,8 +332,11 @@ func inputsSeverity(flags []string) int {
 	return sev
 }
 
-func adjustedElapsed(elapsed, wait int) int {
-	return max(elapsed-wait, 0)
+func adjustedElapsed(elapsed int, waits ...int) int {
+	for _, w := range waits {
+		elapsed -= w
+	}
+	return max(elapsed, 0)
 }
 
 // rateLimitWait is the time the ticket's measured session spent waiting out a
@@ -395,7 +405,7 @@ func runEvolveInputs(env evolveEnv, w io.Writer, arg string, asJSON bool) error 
 			return err
 		}
 	}
-	table, err := buildInputsTable(t, evs, merged, recs)
+	table, err := buildInputsTable(t, metrics.SessionHomes{Claude: env.homeDir, Codex: env.codexHome}, evs, merged, recs)
 	if err != nil {
 		return err
 	}
