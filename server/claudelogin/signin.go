@@ -81,6 +81,9 @@ const (
 
 // signIns holds the open or last ended sign-in.
 type signIns struct {
+	// login is the Login that owns this value: its context, clock, paths and
+	// status.
+	login *Login
 	// telling orders the changes and their callbacks, so a callback reads the
 	// value it is told about. mu guards the fields, and callbacks run outside it.
 	telling  sync.Mutex
@@ -134,31 +137,32 @@ func (s *signIns) value() SignIn {
 }
 
 // Read is the open sign-in, or the last ended one; false before the first.
-func (l *Login) Read() (SignIn, bool) {
-	l.signIn.mu.Lock()
-	defer l.signIn.mu.Unlock()
-	return l.signIn.value(), l.signIn.run != nil
+func (s *signIns) Read() (SignIn, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.value(), s.run != nil
 }
 
-// SignInOpen reports whether a sign-in is running.
-func (l *Login) SignInOpen() bool {
-	l.signIn.mu.Lock()
-	defer l.signIn.mu.Unlock()
-	return l.signIn.open()
+// IsOpen reports whether a sign-in is running.
+func (s *signIns) IsOpen() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.open()
 }
 
-// OnSignInChange registers fn to run after each change of the sign-in. fn may
-// call Read and SignInOpen, but not Start, SubmitCode or Cancel.
-func (l *Login) OnSignInChange(fn func()) {
-	l.signIn.mu.Lock()
-	defer l.signIn.mu.Unlock()
-	l.signIn.onChange = append(l.signIn.onChange, fn)
+// OnChange registers fn to run after each change of the sign-in. fn may call
+// Read and IsOpen, but not Start, SubmitCode or Cancel.
+func (s *signIns) OnChange(fn func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.onChange = append(s.onChange, fn)
 }
 
 // Start starts a sign-in, or returns the open one. With a locked keychain it
 // starts no process, and the sign-in it returns is locked.
-func (l *Login) Start() (got SignIn, err error) {
-	if run, open := l.Read(); open && run.State.open() {
+func (s *signIns) Start() (got SignIn, err error) {
+	l := s.login
+	if run, open := s.Read(); open && run.State.open() {
 		return run, nil
 	}
 	locked, err := l.CheckKeychain(l.ctx)
@@ -166,7 +170,6 @@ func (l *Login) Start() (got SignIn, err error) {
 		l.log.Warn("Claude sign-in", "err", err)
 		err = nil
 	}
-	s := &l.signIn
 	s.change(func() {
 		switch {
 		case s.open():
@@ -177,7 +180,7 @@ func (l *Login) Start() (got SignIn, err error) {
 			s.run = &signInRun{SignIn: SignIn{ID: rand.Text(), State: SignInLocked}, exited: true}
 		default:
 			var run *signInRun
-			if run, err = l.startProcess(); err != nil {
+			if run, err = s.startProcess(); err != nil {
 				return
 			}
 			s.run = run
@@ -187,8 +190,9 @@ func (l *Login) Start() (got SignIn, err error) {
 	return got, err
 }
 
-// startProcess starts `claude auth login`. The caller holds signIn.mu.
-func (l *Login) startProcess() (*signInRun, error) {
+// startProcess starts `claude auth login`. The caller holds mu.
+func (s *signIns) startProcess() (*signInRun, error) {
+	l := s.login
 	claude, err := l.lookPath("claude")
 	if err != nil {
 		return nil, err
@@ -204,7 +208,7 @@ func (l *Login) startProcess() (*signInRun, error) {
 	cmd := exec.Command(claude, signInArgs...)
 	cmd.Env, cmd.Dir, cmd.WaitDelay = append(slices.Clone(l.env), signInEnv...), dir, outputDelay
 	procgroup.Configure(cmd)
-	stdout, stderr := l.signInLines(run), l.signInLines(run)
+	stdout, stderr := s.lines(run), s.lines(run)
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	if run.stdin, err = cmd.StdinPipe(); err != nil {
 		return nil, err
@@ -213,17 +217,17 @@ func (l *Login) startProcess() (*signInRun, error) {
 		return nil, fmt.Errorf("claude auth login: %w", err)
 	}
 	run.pid = cmd.Process.Pid
-	if l.signIn.file.write(run.ID, run.pid) {
-		l.signIn.recorded = run.ID
+	if s.file.write(run.ID, run.pid) {
+		s.recorded = run.ID
 	}
-	l.signIn.limit(run, l.clock, l.opts)
+	s.limit(run, l.clock, l.opts)
 	// Not in l.checks: Run stops this process itself, before it waits on them.
 	go func() {
 		// The exit code below says how it ended.
 		_ = cmd.Wait()
 		stdout.flush()
 		stderr.flush()
-		l.finishSignIn(run, cmd.ProcessState.ExitCode())
+		s.finish(run, cmd.ProcessState.ExitCode())
 	}()
 	return run, nil
 }
@@ -329,8 +333,8 @@ func (w *lineWriter) flush() {
 	}
 }
 
-// signInLines reads one pipe of run.
-func (l *Login) signInLines(run *signInRun) *lineWriter {
+// lines reads one pipe of run.
+func (s *signIns) lines(run *signInRun) *lineWriter {
 	linkNext := false
 	return &lineWriter{line: func(text string, whole bool) {
 		text = strings.TrimSpace(text)
@@ -343,7 +347,7 @@ func (l *Login) signInLines(run *signInRun) *lineWriter {
 		}
 		isLink := linkNext
 		linkNext = text == signInVisit
-		l.signIn.change(func() {
+		s.change(func() {
 			switch {
 			case !run.State.open():
 			case isLink:
@@ -372,12 +376,11 @@ func (run *signInRun) readLine(text string, whole bool) {
 }
 
 // SubmitCode sends the code the user got from the sign-in link.
-func (l *Login) SubmitCode(code string) (err error) {
-	s := &l.signIn
+func (s *signIns) SubmitCode(code string) (err error) {
 	var stdin io.Writer
 	s.change(func() {
 		switch {
-		case l.Status().State == StateLocked:
+		case s.login.Status().State == StateLocked:
 			err = ErrSignInKeychainLocked
 		case !s.open() || s.run.State == SignInStarting:
 			err = ErrNoSignIn
@@ -400,8 +403,8 @@ func (l *Login) SubmitCode(code string) (err error) {
 
 // Cancel kills the open sign-in and returns once its process is gone. The login
 // stays as it was.
-func (l *Login) Cancel() error {
-	run := l.signIn.end(SignInCancelled, "", anySignIn)
+func (s *signIns) Cancel() error {
+	run := s.end(SignInCancelled, "", anySignIn)
 	if run == nil {
 		return ErrNoSignIn
 	}
@@ -409,13 +412,14 @@ func (l *Login) Cancel() error {
 	return nil
 }
 
-// finishSignIn ends run after its process exited with code.
-func (l *Login) finishSignIn(run *signInRun, code int) {
+// finish ends run after its process exited with code.
+func (s *signIns) finish(run *signInRun, code int) {
+	l := s.login
 	success := false
-	l.signIn.change(func() {
+	s.change(func() {
 		run.exited = true
-		if l.signIn.recorded == run.ID && !run.keepRecord {
-			l.signIn.file.remove()
+		if s.recorded == run.ID && !run.keepRecord {
+			s.file.remove()
 		}
 		close(run.reaped)
 		switch {
@@ -431,15 +435,16 @@ func (l *Login) finishSignIn(run *signInRun, code int) {
 		return
 	}
 	waiting := l.ticketsWaiting()
-	st := l.checkNewLogin()
-	l.signIn.change(func() {
+	st := s.checkNewLogin()
+	s.change(func() {
 		run.State, run.Email, run.Plan, run.TicketWaiting = SignInSuccess, st.Email, st.Plan, waiting
 	})
 }
 
 // checkNewLogin checks the login and starts a test request, and returns the
 // status the check read.
-func (l *Login) checkNewLogin() Status {
+func (s *signIns) checkNewLogin() Status {
+	l := s.login
 	l.mu.Lock()
 	older := l.inflight
 	l.mu.Unlock()

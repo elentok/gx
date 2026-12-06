@@ -55,10 +55,11 @@ func (f recordFile) remove() {
 	}
 }
 
-// StopLeftoverSignIn stops the sign-in that an earlier server left running, and
+// StopLeftover stops the sign-in that an earlier server left running, and
 // makes it the last ended one. Call it before the server takes requests.
-func (l *Login) StopLeftoverSignIn() {
-	file := l.signIn.file
+func (s *signIns) StopLeftover() {
+	l := s.login
+	file := s.file
 	data, err := os.ReadFile(file.path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return
@@ -78,8 +79,8 @@ func (l *Login) StopLeftoverSignIn() {
 	}
 	// Removed after the stop, so a server that dies during it leaves the record.
 	file.remove()
-	l.signIn.change(func() {
-		l.signIn.run = &signInRun{
+	s.change(func() {
+		s.run = &signInRun{
 			SignIn: SignIn{ID: r.ID, State: SignInFailed, Reason: restartReason},
 			exited: true,
 		}

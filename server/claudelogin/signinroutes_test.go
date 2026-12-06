@@ -220,7 +220,7 @@ func TestClaudeLoginRoutesNeedTheWebLogin(t *testing.T) {
 			t.Errorf("%s on the socket = %d, want 404", name, code)
 		}
 	}
-	if _, open := w.h.Server.ClaudeLogin().Read(); open {
+	if _, open := w.h.Server.ClaudeLogin().SignIns().Read(); open {
 		t.Error("a rejected write started a sign-in")
 	}
 }

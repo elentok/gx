@@ -29,7 +29,7 @@ func newClaudeLogin(cfg Config, events *broker.Broker, guards *runs.Guards, log 
 		Changed: changed, TicketsWaiting: ticketsWaiting, Notifier: notifier,
 		Quiet: rests.Quiet, OnQuietEnd: rests.OnQuietEnd,
 	})
-	login.OnSignInChange(changed)
+	login.SignIns().OnChange(changed)
 	// The claim pass lifts or sets the hold and publishes the verdicts.
 	login.OnChange(func(_, _ claudelogin.Status) { guards.Kick() })
 	return login

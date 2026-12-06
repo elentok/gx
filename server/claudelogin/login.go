@@ -263,6 +263,7 @@ func New(d Deps) *Login {
 			d.OnQuietEnd(l.notices.sendHeld)
 		}
 	}
+	l.signIn.login = l
 	l.signIn.file = recordFile{path: filepath.Join(d.StateDir, recordFileName), log: d.Log}
 	// A restart sends nothing: the first periodic test is a whole interval away.
 	l.lastTest = l.clock.Now()
@@ -308,6 +309,9 @@ func (l *Login) save() {
 		l.log.Warn("saving the Claude login state failed", "err", err)
 	}
 }
+
+// SignIns is the web sign-in flow.
+func (l *Login) SignIns() *signIns { return &l.signIn }
 
 // Now is the login clock's Now.
 func (l *Login) Now() time.Time { return l.clock.Now() }

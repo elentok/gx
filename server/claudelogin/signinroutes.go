@@ -33,7 +33,7 @@ func signInRoutes(get func() *Login) []wire.Route {
 
 func startRoute(l *Login, w http.ResponseWriter, _ *http.Request) {
 	// The error is not logged or served: nothing of the sign-in process is.
-	if _, err := l.Start(); err != nil {
+	if _, err := l.signIn.Start(); err != nil {
 		http.Error(w, "sign-in unavailable", http.StatusInternalServerError)
 		return
 	}
@@ -46,11 +46,11 @@ func codeRoute(l *Login, w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad JSON", http.StatusBadRequest)
 		return
 	}
-	answerSignIn(l, w, l.SubmitCode(strings.TrimSpace(body.Code)))
+	answerSignIn(l, w, l.signIn.SubmitCode(strings.TrimSpace(body.Code)))
 }
 
 func cancelRoute(l *Login, w http.ResponseWriter, _ *http.Request) {
-	answerSignIn(l, w, l.Cancel())
+	answerSignIn(l, w, l.signIn.Cancel())
 }
 
 func readRoute(l *Login, w http.ResponseWriter, r *http.Request) {
@@ -77,7 +77,7 @@ func answerSignIn(l *Login, w http.ResponseWriter, err error) {
 		return
 	}
 	res.Refused = res.Reason != ""
-	if s, ok := l.Read(); ok {
+	if s, ok := l.signIn.Read(); ok {
 		res.SignIn = &loginwire.ClaudeSignIn{
 			ID: s.ID, State: loginwire.ClaudeSignInState(s.State), Link: s.Link,
 			Problem: s.Problem, Reason: s.Reason, Email: s.Email, Plan: s.Plan,

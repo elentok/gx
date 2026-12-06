@@ -61,8 +61,8 @@ func errText(err error) string {
 
 func assertStaysOpen(t *testing.T, login *claudelogin.Login) {
 	t.Helper()
-	if servertest.Poll(quiet, func() bool { return !login.SignInOpen() }) {
-		got, _ := login.Read()
+	if servertest.Poll(quiet, func() bool { return !login.SignIns().IsOpen() }) {
+		got, _ := login.SignIns().Read()
 		t.Fatalf("the sign-in ended early: %+v", got)
 	}
 }
@@ -110,7 +110,7 @@ func TestClaudeLoginSignInLimitExpiresFromTheStart(t *testing.T) {
 	// Past the link limit, a sign-in with a link goes on.
 	advance("14m")
 	assertStaysOpen(t, login)
-	if err := login.SubmitCode(signInCode); err != nil {
+	if err := login.SignIns().SubmitCode(signInCode); err != nil {
 		t.Fatal(err)
 	}
 	waitSignIn(t, login, claudelogin.SignInBadCode)
@@ -122,14 +122,14 @@ func TestClaudeLoginSignInLimitExpiresFromTheStart(t *testing.T) {
 
 func assertLockedSignIn(t *testing.T, login *claudelogin.Login) {
 	t.Helper()
-	got, _ := login.Read()
-	if got.ID == "" || got.State != claudelogin.SignInLocked || got.Link != "" || login.SignInOpen() {
-		t.Errorf("sign-in = %+v, open %t; want a locked one with no link", got, login.SignInOpen())
+	got, _ := login.SignIns().Read()
+	if got.ID == "" || got.State != claudelogin.SignInLocked || got.Link != "" || login.SignIns().IsOpen() {
+		t.Errorf("sign-in = %+v, open %t; want a locked one with no link", got, login.SignIns().IsOpen())
 	}
 	if s := login.Status().State; s != claudelogin.StateLocked {
 		t.Errorf("login state = %s, want locked", s)
 	}
-	if err := login.SubmitCode(signInCode); !errors.Is(err, claudelogin.ErrSignInKeychainLocked) {
+	if err := login.SignIns().SubmitCode(signInCode); !errors.Is(err, claudelogin.ErrSignInKeychainLocked) {
 		t.Errorf("SubmitCode while locked = %v", err)
 	}
 }
@@ -223,7 +223,7 @@ func TestClaudeLoginSignInLimitShutdownKillsAndRestartSaysSo(t *testing.T) {
 
 	after := h.Server.ClaudeLogin()
 	got := waitSignIn(t, after, claudelogin.SignInFailed)
-	if got.ID != first.ID || got.Reason != restartReason || got.Link != "" || after.SignInOpen() {
+	if got.ID != first.ID || got.Reason != restartReason || got.Link != "" || after.SignIns().IsOpen() {
 		t.Errorf("sign-in after the restart = %+v, want %s failed", got, first.ID)
 	}
 	if _, err := os.Stat(filepath.Join(h.StateDir, signInRecord)); !errors.Is(err, fs.ErrNotExist) {
@@ -356,19 +356,19 @@ func TestClaudeLoginSignInLimitKeepsNoSecretOnDisk(t *testing.T) {
 				if _, err := os.Stat(record); err != nil {
 					t.Errorf("no record of the open sign-in: %v", err)
 				}
-				if err := login.SubmitCode(signInCode); err != nil {
+				if err := login.SignIns().SubmitCode(signInCode); err != nil {
 					t.Fatal(err)
 				}
 			}
 			if c.end == claudelogin.SignInCancelled {
-				if err := login.Cancel(); err != nil {
+				if err := login.SignIns().Cancel(); err != nil {
 					t.Fatal(err)
 				}
 			}
 			waitSignIn(t, login, c.end)
 			assertNoSecrets(t, h.StateDir)
 
-			if login.SignInOpen() {
+			if login.SignIns().IsOpen() {
 				return // a bad code leaves it open
 			}
 			if _, err := os.Stat(record); !errors.Is(err, fs.ErrNotExist) {

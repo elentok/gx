@@ -35,12 +35,12 @@ func startSignInServer(t *testing.T, fake *claudefake.Fake, mode string, opts ..
 
 // cancelAtEnd keeps a fake `auth login` from outliving its test.
 func cancelAtEnd(t *testing.T, login *claudelogin.Login) {
-	t.Cleanup(func() { _ = login.Cancel() })
+	t.Cleanup(func() { _ = login.SignIns().Cancel() })
 }
 
 func startSignIn(t *testing.T, login *claudelogin.Login) claudelogin.SignIn {
 	t.Helper()
-	got, err := login.Start()
+	got, err := login.SignIns().Start()
 	if err != nil || got.ID == "" {
 		t.Fatalf("Start() = %+v, %v; want a sign-in with an id", got, err)
 	}
@@ -51,7 +51,7 @@ func waitSignIn(t *testing.T, login *claudelogin.Login, want claudelogin.SignInS
 	t.Helper()
 	var got claudelogin.SignIn
 	servertest.WaitState(t, wait, "sign-in "+string(want), func() (bool, string) {
-		got, _ = login.Read()
+		got, _ = login.SignIns().Read()
 		return got.State == want, string(got.State) + " " + got.Reason
 	})
 	return got
@@ -62,7 +62,7 @@ func submitAtLink(t *testing.T, login *claudelogin.Login) {
 	t.Helper()
 	startSignIn(t, login)
 	waitSignIn(t, login, claudelogin.SignInLink)
-	if err := login.SubmitCode(signInCode); err != nil {
+	if err := login.SignIns().SubmitCode(signInCode); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -87,8 +87,8 @@ func TestClaudeLoginSignInRunsOneQuietAuthLogin(t *testing.T) {
 	linked := waitSignIn(t, login, claudelogin.SignInLink)
 	second := startSignIn(t, login)
 
-	if linked.Link != claudefake.SignInURL || !login.SignInOpen() {
-		t.Fatalf("link = %q, open = %t", linked.Link, login.SignInOpen())
+	if linked.Link != claudefake.SignInURL || !login.SignIns().IsOpen() {
+		t.Fatalf("link = %q, open = %t", linked.Link, login.SignIns().IsOpen())
 	}
 	if second != linked || second.ID != first.ID {
 		t.Fatalf("second Start = %+v, want the open %+v", second, linked)
@@ -117,13 +117,13 @@ func TestClaudeLoginSignInStaysStartingWithNoLink(t *testing.T) {
 			servertest.WaitFor(t, wait, "the auth login call", func() bool { return len(signInCalls(fake)) == 1 })
 
 			moved := servertest.Poll(quiet, func() bool {
-				got, _ := login.Read()
+				got, _ := login.SignIns().Read()
 				return got.State != claudelogin.SignInStarting
 			})
-			if got, ok := login.Read(); moved || !ok || got.Link != "" || !login.SignInOpen() {
+			if got, ok := login.SignIns().Read(); moved || !ok || got.Link != "" || !login.SignIns().IsOpen() {
 				t.Fatalf("sign-in = %+v, %t; want an open one still starting", got, ok)
 			}
-			if err := login.SubmitCode(signInCode); !errors.Is(err, claudelogin.ErrNoSignIn) {
+			if err := login.SignIns().SubmitCode(signInCode); !errors.Is(err, claudelogin.ErrNoSignIn) {
 				t.Fatalf("SubmitCode with no link = %v", err)
 			}
 		})
@@ -134,13 +134,13 @@ func TestClaudeLoginSignInRefusesWithNoSignIn(t *testing.T) {
 	fake := claudefake.New(t)
 	login := startSignInServer(t, fake, claudefake.SignInOK)
 
-	if got, ok := login.Read(); ok || login.SignInOpen() {
+	if got, ok := login.SignIns().Read(); ok || login.SignIns().IsOpen() {
 		t.Fatalf("before any sign-in: %+v, %t", got, ok)
 	}
-	if err := login.SubmitCode(signInCode); !errors.Is(err, claudelogin.ErrNoSignIn) {
+	if err := login.SignIns().SubmitCode(signInCode); !errors.Is(err, claudelogin.ErrNoSignIn) {
 		t.Errorf("SubmitCode = %v, want ErrNoSignIn", err)
 	}
-	if err := login.Cancel(); !errors.Is(err, claudelogin.ErrNoSignIn) {
+	if err := login.SignIns().Cancel(); !errors.Is(err, claudelogin.ErrNoSignIn) {
 		t.Errorf("Cancel = %v, want ErrNoSignIn", err)
 	}
 }
@@ -150,7 +150,7 @@ func TestClaudeLoginSignInRefusesASecondCode(t *testing.T) {
 	login := startSignInServer(t, fake, claudefake.SignInHoldCode)
 	submitAtLink(t, login)
 
-	if err := login.SubmitCode(signInCode); !errors.Is(err, claudelogin.ErrSignInChecking) {
+	if err := login.SignIns().SubmitCode(signInCode); !errors.Is(err, claudelogin.ErrSignInChecking) {
 		t.Fatalf("second SubmitCode = %v, want ErrSignInChecking", err)
 	}
 	if got := waitSignIn(t, login, claudelogin.SignInChecking); got.Link != claudefake.SignInURL {
@@ -163,8 +163,8 @@ func TestClaudeLoginSignInShowsABadCodeAndTakesAnother(t *testing.T) {
 	login := startSignInServer(t, fake, claudefake.SignInBadCode)
 	var mu sync.Mutex
 	var states []claudelogin.SignInState
-	login.OnSignInChange(func() {
-		got, _ := login.Read()
+	login.SignIns().OnChange(func() {
+		got, _ := login.SignIns().Read()
 		mu.Lock()
 		defer mu.Unlock()
 		states = append(states, got.State)
@@ -177,10 +177,10 @@ func TestClaudeLoginSignInShowsABadCodeAndTakesAnother(t *testing.T) {
 	submitAtLink(t, login)
 
 	got := waitSignIn(t, login, claudelogin.SignInBadCode)
-	if got.Problem != claudefake.SignInBadLine || got.Link != claudefake.SignInURL || !login.SignInOpen() {
+	if got.Problem != claudefake.SignInBadLine || got.Link != claudefake.SignInURL || !login.SignIns().IsOpen() {
 		t.Fatalf("sign-in = %+v", got)
 	}
-	if err := login.SubmitCode(signInCode); err != nil {
+	if err := login.SignIns().SubmitCode(signInCode); err != nil {
 		t.Fatalf("second code = %v", err)
 	}
 	want := []claudelogin.SignInState{
@@ -209,8 +209,8 @@ func TestClaudeLoginSignInFailsWithClaudesReason(t *testing.T) {
 		login := startSignInServer(t, fake, claudefake.SignInRefusedCode)
 		var mu sync.Mutex
 		bad := false
-		login.OnSignInChange(func() {
-			got, _ := login.Read()
+		login.SignIns().OnChange(func() {
+			got, _ := login.SignIns().Read()
 			mu.Lock()
 			defer mu.Unlock()
 			bad = bad || got.State == claudelogin.SignInBadCode
@@ -220,7 +220,7 @@ func TestClaudeLoginSignInFailsWithClaudesReason(t *testing.T) {
 		got := waitSignIn(t, login, claudelogin.SignInFailed)
 		mu.Lock()
 		defer mu.Unlock()
-		if got.Reason != claudefake.SignInRefusal || bad || login.SignInOpen() {
+		if got.Reason != claudefake.SignInRefusal || bad || login.SignIns().IsOpen() {
 			t.Fatalf("sign-in = %+v, reported bad-code %t", got, bad)
 		}
 	})
@@ -251,20 +251,20 @@ func TestClaudeLoginSignInCancelKillsTheProcessGroup(t *testing.T) {
 		t.Fatalf("group of %d = %d, %v; want its own", pid, group, err)
 	}
 
-	if err := login.Cancel(); err != nil {
+	if err := login.SignIns().Cancel(); err != nil {
 		t.Fatal(err)
 	}
 
 	if err := syscall.Kill(-pid, 0); !errors.Is(err, syscall.ESRCH) {
 		t.Errorf("the process group is still there: %v", err)
 	}
-	if got, _ := login.Read(); got.State != claudelogin.SignInCancelled || login.SignInOpen() {
+	if got, _ := login.SignIns().Read(); got.State != claudelogin.SignInCancelled || login.SignIns().IsOpen() {
 		t.Errorf("sign-in = %+v", got)
 	}
 	if got := login.Status(); got.State != before.State || got.Email != before.Email {
 		t.Errorf("status = %+v, want unchanged %+v", got, before)
 	}
-	if err := login.Cancel(); !errors.Is(err, claudelogin.ErrNoSignIn) {
+	if err := login.SignIns().Cancel(); !errors.Is(err, claudelogin.ErrNoSignIn) {
 		t.Errorf("second Cancel = %v, want ErrNoSignIn", err)
 	}
 }
@@ -275,7 +275,7 @@ func TestClaudeLoginSignInSuccessSendsOneTestRequest(t *testing.T) {
 	submitAtLink(t, login)
 
 	got := waitSignIn(t, login, claudelogin.SignInSuccess)
-	if got.Email != claudefake.SignInEmail || got.Plan != claudefake.SignInPlan || got.TicketWaiting || login.SignInOpen() {
+	if got.Email != claudefake.SignInEmail || got.Plan != claudefake.SignInPlan || got.TicketWaiting || login.SignIns().IsOpen() {
 		t.Fatalf("sign-in = %+v", got)
 	}
 	servertest.WaitFor(t, wait, "the test request", func() bool { return len(testRequests(fake)) == 1 })
@@ -297,7 +297,7 @@ func TestClaudeLoginSignInStaysSuccessWhileTheTestFails(t *testing.T) {
 	if _, err := login.CheckAgain(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := login.Read(); got.State != claudelogin.SignInSuccess || !login.Snapshot().Blocking {
+	if got, _ := login.SignIns().Read(); got.State != claudelogin.SignInSuccess || !login.Snapshot().Blocking {
 		t.Fatalf("sign-in = %+v, login = %+v; want success and still blocking", got, login.Snapshot())
 	}
 }

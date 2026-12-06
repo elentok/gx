@@ -751,7 +751,7 @@ func (s *Server) Serve(ctx context.Context) error {
 	sessprompt.SendWaitingAdvances(s.prompt)
 	// Before the socket serves too, so no new build can race the stop.
 	devbuild.StopLeftover(devbuild.RecordPath(s.cfg.StateDir), s.cfg.DevBuildKillGrace, s.log)
-	s.claudeLogin.StopLeftoverSignIn()
+	s.claudeLogin.SignIns().StopLeftover()
 	errc := make(chan error, 2)
 	lns := []net.Listener{s.ln}
 	go func() { errc <- s.http.Serve(s.ln) }()
