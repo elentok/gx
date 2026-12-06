@@ -15,7 +15,7 @@ import (
 )
 
 // buildDesigns is the Design section. It reads the fields saved on each map and
-// the tickets of its -impl epic, never a transcript (ADR 0041).
+// the tickets of all its Slices, never a transcript (ADR 0041).
 func buildDesigns(all []ticketmigrate.StoreEpic, win limits.StatsWindow, project string) statsdesigns.StatsDesigns {
 	impls := map[[2]string]tickets.Epic{}
 	for _, se := range all {
@@ -29,13 +29,20 @@ func buildDesigns(all []ticketmigrate.StoreEpic, win limits.StatsWindow, project
 		if project != "" && se.Project != project {
 			continue
 		}
-		impl, hasImpl := impls[[2]string{se.Project, se.Epic.Name + tickets.ImplEpicSuffix}]
+		// A listed Slice missing from the store adds nothing.
+		var built []tickets.Epic
+		for _, entry := range se.Epic.Slices {
+			if slice, ok := impls[[2]string{se.Project, entry.Epic}]; ok {
+				built = append(built, slice)
+			}
+		}
+		hasImpl := len(built) > 0
 		if !finishedDesign(se.Epic, hasImpl) {
 			continue
 		}
 		row := designRow(se.Project, se.Epic)
 		if hasImpl {
-			addImpl(&row, se.Epic, impl)
+			addImpl(&row, se.Epic, built)
 		}
 		// Earlier Designs without writer subagents cost far less per ticket.
 		if row.BeforeChange && len(row.Writers) > 0 {
@@ -156,60 +163,65 @@ func perTicket(v statsdesigns.StatsDesignValues, published int, value func(stats
 }
 
 // published: the tickets the Design wrote, not the ones its run added.
-func published(impl tickets.Epic) int {
+func published(slices []tickets.Epic) int {
 	n := 0
-	for _, tk := range impl.Tickets {
-		switch schema.TicketType(tk.Type) {
-		case schema.TypeVerify, schema.TypeCodeReview, schema.TypeMerge, schema.TypeInvestigate, schema.TypeConflictResolution:
-			continue
-		}
-		if tk.Parent == nil {
-			n++
+	for _, slice := range slices {
+		for _, tk := range slice.Tickets {
+			switch schema.TicketType(tk.Type) {
+			case schema.TypeVerify, schema.TypeCodeReview, schema.TypeMerge, schema.TypeInvestigate, schema.TypeConflictResolution:
+				continue
+			}
+			if tk.Parent == nil {
+				n++
+			}
 		}
 	}
 	return n
 }
 
-// addImpl fills what the -impl tickets say: the per-ticket values and the build
-// quality. A code-review fix ticket is no implementation ticket.
-func addImpl(row *statsdesigns.StatsDesignRow, m, impl tickets.Epic) {
+// addImpl fills what the Slices' tickets say: the per-ticket values and the
+// build quality, summed over every Slice. A code-review fix ticket is no
+// implementation ticket and pairs with its parent inside its own Slice.
+func addImpl(row *statsdesigns.StatsDesignRow, m tickets.Epic, slices []tickets.Epic) {
 	v := &row.Values
-	n := published(impl)
+	n := published(slices)
 	v.PublishedTickets = number(n)
 	v.SecondsPerTicket = perTicket(*v, n, func(s statsdesigns.StatsDesignStep) *float64 { return s.Seconds })
 	v.CostPerTicket = perTicket(*v, n, func(s statsdesigns.StatsDesignStep) *float64 { return s.Cost })
 
-	parents := impl.ForkParents()
 	var base, fixes, done, paused, deviated, sized, overrun, costed int
 	var cost float64
-	for _, tk := range impl.Tickets {
-		if schema.TicketType(tk.Type) != schema.TypeImplement {
-			continue
-		}
-		if parents.IsReviewFix(tk) {
-			fixes++
-			continue
-		}
-		base++
-		if !tk.IsDone() {
-			continue
-		}
-		done++
-		if pausedWithQuestion(tk) {
-			paused++
-		}
-		if deviates(tk.Body) {
-			deviated++
-		}
-		if tk.ActualContextWindow > 0 && tk.ExpectedContextWindow > 0 {
-			sized++
-			if work, _ := ticketspec.Work(tk); ticketspec.IsOverrun(work, tk.ExpectedContextWindow) {
-				overrun++
+	for _, slice := range slices {
+		parents := slice.ForkParents()
+		for _, tk := range slice.Tickets {
+			if schema.TicketType(tk.Type) != schema.TypeImplement {
+				continue
 			}
-		}
-		if tk.TotalTokens != nil {
-			costed++
-			cost += tk.ActualCost
+			if parents.IsReviewFix(tk) {
+				fixes++
+				continue
+			}
+			base++
+			if !tk.IsDone() {
+				continue
+			}
+			done++
+			if pausedWithQuestion(tk) {
+				paused++
+			}
+			if deviates(tk.Body) {
+				deviated++
+			}
+			if tk.ActualContextWindow > 0 && tk.ExpectedContextWindow > 0 {
+				sized++
+				if work, _ := ticketspec.Work(tk); ticketspec.IsOverrun(work, tk.ExpectedContextWindow) {
+					overrun++
+				}
+			}
+			if tk.TotalTokens != nil {
+				costed++
+				cost += tk.ActualCost
+			}
 		}
 	}
 	q := &v.Quality

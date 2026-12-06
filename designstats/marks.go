@@ -150,6 +150,8 @@ func startsWith(words []string, prefix ...string) bool {
 	return len(words) >= len(prefix) && slices.Equal(words[:len(prefix)], prefix)
 }
 
+// isImpl is the one literal "-impl" left in product runtime code: old session
+// transcripts always hold that name, so the Slice list cannot replace it.
 func isImpl(word string, refs []string) bool {
 	name, ok := strings.CutSuffix(word, "-impl")
 	return ok && slices.Contains(refs, name)

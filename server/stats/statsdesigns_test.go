@@ -2,11 +2,21 @@ package stats_test
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire"
 )
+
+// withSlices lists the epics as the Slices of the map file md.
+func withSlices(md string, epics ...string) string {
+	list := "slices:\n"
+	for _, e := range epics {
+		list += "  - {epic: " + e + "}\n"
+	}
+	return strings.Replace(md, "kind: map\n", "kind: map\n"+list, 1)
+}
 
 func designMap(step string, completedDaysAgo int, extra string) string {
 	return "---\nkind: map\nstatus: done\ndesign_step: " + step + "\ncompleted_at: " + statsStamp(completedDaysAgo) + "\n" + extra + "---\n"
@@ -39,7 +49,7 @@ func designStatsStore(t *testing.T) (get func(query string) wire.Stats) {
 	return statsStore(t, func(store string) {
 		const open = "---\nstatus: open\n---\n"
 		const friction = "friction:\n  pauses_by_reason:\n    blocked-pane: 1\n"
-		rigs.WriteProjectEpic(t, store, "proj", "alpha", designMap("done", 1, alphaSaved), nil)
+		rigs.WriteProjectEpic(t, store, "proj", "alpha", withSlices(designMap("done", 1, alphaSaved), "alpha-impl"), nil)
 		rigs.WriteProjectEpic(t, store, "proj", "alpha-impl", open, map[string]string{
 			// Paused by its log, deviates, above twice its estimate.
 			"01-a.md": implIssue("01", "implement", "done",
@@ -57,7 +67,7 @@ func designStatsStore(t *testing.T) (get func(query string) wire.Stats) {
 			"05-fork.md":    implIssue("05", "implement", "done", "parent: \"01\"\n"+friction+"total_tokens: 10\nactual_cost: 6\n", ""),
 			"05-fork.jsonl": `{"seq":1,"type":"note","summary":"x"}` + "\n",
 		})
-		rigs.WriteProjectEpic(t, store, "proj", "beta", designMap("branch", 17, betaSaved), nil)
+		rigs.WriteProjectEpic(t, store, "proj", "beta", withSlices(designMap("branch", 17, betaSaved), "beta-impl"), nil)
 		rigs.WriteProjectEpic(t, store, "proj", ".archive/beta-impl", open, map[string]string{
 			"01-a.md": implIssue("01", "implement", "done", "total_tokens: 10\nactual_cost: 8\n", "\n## Spec deviations\n\nn/a\n"),
 		})
@@ -135,7 +145,7 @@ func TestStats_BeforeTheChangeUsesPastDesignsWithWritersOfAnyDay(t *testing.T) {
 	get := statsStore(t, func(store string) {
 		const open = "---\nstatus: open\n---\n"
 		add := func(project, name, ticketMD string) {
-			rigs.WriteProjectEpic(t, store, project, name, ticketMD, nil)
+			rigs.WriteProjectEpic(t, store, project, name, withSlices(ticketMD, name+"-impl"), nil)
 			rigs.WriteProjectEpic(t, store, project, name+"-impl", open, map[string]string{
 				"01-a.md": implIssue("01", "implement", "done", "total_tokens: 10\nactual_cost: 100\n", ""),
 			})
@@ -179,7 +189,7 @@ func TestStats_DesignPerTicketNeedsTheSpecStep(t *testing.T) {
 	t.Parallel()
 	const claimOnly = "design_gx_version: v1\ndesign_step_stats:\n  claim_check: {seconds: 20, cost: 0.5, tokens: 5}\n"
 	get := statsStore(t, func(store string) {
-		rigs.WriteProjectEpic(t, store, "proj", "alpha", designMap("done", 1, claimOnly), nil)
+		rigs.WriteProjectEpic(t, store, "proj", "alpha", withSlices(designMap("done", 1, claimOnly), "alpha-impl"), nil)
 		rigs.WriteProjectEpic(t, store, "proj", "alpha-impl", "---\nstatus: open\n---\n", map[string]string{
 			"01-a.md": implIssue("01", "implement", "done", "", ""),
 		})
