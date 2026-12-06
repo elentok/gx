@@ -145,8 +145,9 @@ const rowStyle = (b: Element) =>
 
 test("the header shows the map's name, the subtitle Map and the menu", async () => {
   render("/map/demo:m", { live: map() })
-  expect(await screen.findByRole("heading", { level: 1, name: "m" })).toBeTruthy()
-  expect(screen.getByTestId("page-header-subtitle").textContent).toBe("Map")
+  // Only the loaded header renders the subtitle; the loading header shows the same h1.
+  expect((await screen.findByTestId("page-header-subtitle")).textContent).toBe("Map")
+  expect(screen.getByRole("heading", { level: 1, name: "m" })).toBeTruthy()
   expect(
     within(screen.getByTestId("page-header-actions")).getByRole("button", { name: "More actions" }),
   ).toBeTruthy()
