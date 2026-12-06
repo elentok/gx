@@ -2,6 +2,7 @@ package webflows
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -198,17 +199,59 @@ func (r *running) submits(t *testing.T, tag string) (refused []bool, ended bool)
 	return refused, ended
 }
 
+// describeFollowUps names the addresses of the last list a wait read, next to
+// the held and failed addresses it expected.
+func describeFollowUps(l followuplist.FollowUpList, held, failed string) string {
+	rows := func(rs []followuplist.FollowUpRow) []string {
+		out := []string{}
+		for _, r := range rs {
+			out = append(out, r.Address)
+		}
+		return out
+	}
+	results := []string{}
+	for _, r := range l.Results {
+		results = append(results, r.Address)
+	}
+	return fmt.Sprintf("want held %s judging and failed %s failed; last list: judging=%v failed=%v waiting=%v results=%v",
+		held, failed, rows(l.Judging), rows(l.Failed), rows(l.Waiting), results)
+}
+
+func TestDescribeFollowUps(t *testing.T) {
+	t.Parallel()
+	l := followuplist.FollowUpList{
+		Judging: []followuplist.FollowUpRow{{Address: "p:follow-ups/1"}},
+		Waiting: []followuplist.FollowUpRow{{Address: "p:follow-ups/3"}, {Address: "p:follow-ups/4"}},
+		Results: []followuplist.FollowUpResult{{Address: "p:follow-ups/5"}},
+	}
+	want := "want held p:follow-ups/1 judging and failed p:follow-ups/2 failed; last list: judging=[p:follow-ups/1] failed=[] waiting=[p:follow-ups/3 p:follow-ups/4] results=[p:follow-ups/5]"
+	if got := describeFollowUps(l, "p:follow-ups/1", "p:follow-ups/2"); got != want {
+		t.Errorf("describeFollowUps =\n%s\nwant\n%s", got, want)
+	}
+}
+
 func TestJudgeRun_HookedJudgeHoldsAndAFailureRetries(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "judge", nil, "--shape", "run")
+	// A Judge reads the hook file as it starts, and starts as soon as its
+	// follow-up is filed. So the hook names the next two ids before they are
+	// filed; hooking after the filing lets the held Judge close its follow-up
+	// first.
+	nextHeld, nextFailed := judgeseed.Demo+":follow-ups/1003", judgeseed.Demo+":follow-ups/1004"
+	hook := r.hookJudge(t, nextHeld+" hold", nextFailed+" fail")
 	held := r.fileFollowUp(t, judgeseed.Demo, "alpha", "close fixed")
 	failed := r.fileFollowUp(t, judgeseed.Demo, "bravo", "close obsolete")
-	hook := r.hookJudge(t, held+" hold", failed+" fail")
+	if held != nextHeld || failed != nextFailed {
+		t.Fatalf("filed %s and %s, the hook names %s and %s", held, failed, nextHeld, nextFailed)
+	}
 
-	testutil.WaitFor(t, judgeWait, "one judging and one failed follow-up", func() bool {
-		l := r.followUps(t)
-		return len(l.Judging) == 1 && l.Judging[0].Address == held && len(l.Failed) == 1 && l.Failed[0].Address == failed
-	})
+	var last followuplist.FollowUpList
+	if !testutil.Poll(judgeWait, 10*time.Millisecond, func() bool {
+		last = r.followUps(t)
+		return len(last.Judging) == 1 && last.Judging[0].Address == held && len(last.Failed) == 1 && last.Failed[0].Address == failed
+	}) {
+		t.Fatalf("timed out waiting for one judging and one failed follow-up; %s", describeFollowUps(last, held, failed))
+	}
 	if _, ok := r.resultOf(t, "alpha"); ok {
 		t.Errorf("the held judge saved a result")
 	}
