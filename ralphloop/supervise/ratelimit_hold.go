@@ -155,6 +155,7 @@ func HoldRateLimit(d deps.Deps, onRateLimit func(limited bool, resetAt time.Time
 		if d.TakeRateLimitRelease != nil {
 			turnWait = rateLimitServerPoll
 		}
+		markCleared := false
 		for {
 			if d.TakeRateLimitRelease != nil && d.TakeRateLimitRelease() && onRateLimit != nil {
 				onRateLimit(false, time.Time{})
@@ -165,6 +166,15 @@ func HoldRateLimit(d deps.Deps, onRateLimit func(limited bool, resetAt time.Time
 			}
 			if !errors.Is(err, agentrunner.ErrTimeout) {
 				return err
+			}
+			// A full wait passed: an agent that works and reads as not limited has
+			// recovered, so it stops holding back new claims before its turn ends.
+			// A failed read keeps the mark.
+			if !markCleared && onRateLimit != nil && working(d, p) {
+				if _, limited, _, rerr := RunnerRateLimit(d, p); rerr == nil && !limited {
+					onRateLimit(false, time.Time{})
+					markCleared = true
+				}
 			}
 		}
 		var limited bool

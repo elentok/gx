@@ -413,6 +413,77 @@ func TestHoldRateLimit_ServerReleaseDuringTurnWaitClearsTheMark(t *testing.T) {
 	}
 }
 
+// A turn wait that times out while the agent works and reads as not limited
+// clears the mark before the turn ends; a limit still reported, or a failed
+// read, keeps it.
+func TestHoldRateLimit_TimedOutWaitClearsTheMarkOnlyForARecoveredAgent(t *testing.T) {
+	boom := errors.New("read failed")
+	cases := map[string]struct {
+		afterTimeout func(f *holdFixture)
+		want         []bool
+	}{
+		"working and not limited": {afterTimeout: func(f *holdFixture) { f.release() }, want: []bool{true, false}},
+		"still limited":           {afterTimeout: func(*holdFixture) {}, want: []bool{true}},
+		"failed read": {
+			afterTimeout: func(f *holdFixture) { f.release(); f.SetRateLimitErr(f.p.Label, boom) },
+			want:         []bool{true},
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newHoldFixture(t)
+			reset := holdClock.Add(time.Minute)
+			f.limit(reset)
+			waits := 0
+			var holdsAtTurnEnd []bool
+			f.onWait = func() error {
+				if waits++; waits == 1 {
+					f.SetState(f.p.Label, agentrunner.StateWorking, "")
+					tc.afterTimeout(f)
+					return agentrunner.ErrTimeout
+				}
+				holdsAtTurnEnd = slices.Clone(f.holds)
+				f.SetRateLimitErr(f.p.Label, nil)
+				f.release()
+				return nil
+			}
+
+			f.hold(t, reset)
+
+			if !slices.Equal(holdsAtTurnEnd, tc.want) {
+				t.Errorf("OnRateLimit calls at the turn end = %v, want %v", holdsAtTurnEnd, tc.want)
+			}
+		})
+	}
+}
+
+// A turn that cleared the mark and then ends limited sets it again.
+func TestHoldRateLimit_TurnEndingLimitedAfterTheMarkClearedSetsItAgain(t *testing.T) {
+	f := newHoldFixture(t)
+	reset := holdClock.Add(time.Minute)
+	f.limit(reset)
+	waits := 0
+	f.onWait = func() error {
+		switch waits++; waits {
+		case 1:
+			f.SetState(f.p.Label, agentrunner.StateWorking, "")
+			f.release()
+			return agentrunner.ErrTimeout
+		case 2:
+			f.limit(reset.Add(time.Hour))
+		default:
+			f.release()
+		}
+		return nil
+	}
+
+	f.hold(t, reset)
+
+	if want := []bool{true, false, true, false}; !slices.Equal(f.holds, want) {
+		t.Errorf("OnRateLimit calls = %v, want %v", f.holds, want)
+	}
+}
+
 // The release file ends a sleep for a known reset only: with none, ending it
 // would send "continue" over and over.
 func TestHoldRateLimit_ReleaseFileDoesNotEndAnUnknownResetSleep(t *testing.T) {

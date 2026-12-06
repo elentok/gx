@@ -350,6 +350,9 @@ From the person's side:
     idle agent's transcript keeps the old error as its newest entry.
   - The `paused-rate-limit` and `resumed` events are logged as in the old loop, for friction counts
     and chat.
+  - The mark clears once the agent is working again: after a full wait poll in which it is working
+    and the runner reads that it is not limited, without waiting for the turn to end. A failed read,
+    a blocked agent or a reported limit keeps it. A turn that ends limited sets it again.
 - While any run of a harness holds, `claimNext` claims no new ticket of that harness. Those tickets
   show a wait reason. The implementer picks its exact text, and it uses the same mechanism as the
   herdr-down wait.
