@@ -49,15 +49,18 @@ const failuresBackstop = 5 * time.Second
 // watch, so no write goes unseen; a record that already exists costs one
 // harmless event. A backstop tick covers a lost or late file event.
 func (m *Migrator) KeepFailuresWatched(ctx context.Context) {
+	// Without a watch (a build with no cgo on macOS) the backstop alone follows the file.
+	var events <-chan fsnotify.Event
 	w, err := index.NewDirWatch(m.cfg().StateDir)
 	if err != nil {
-		m.log.Warn("migration failure watch unavailable, no live updates", "err", err)
-		return
+		m.log.Warn("migration failure watch unavailable, checking every few seconds", "err", err)
+	} else {
+		defer w.Close()
+		events = w.Events
 	}
-	defer w.Close()
 	tick := time.NewTicker(failuresBackstop)
 	defer tick.Stop()
-	m.watchFailures(ctx, w.Events, tick.C)
+	m.watchFailures(ctx, events, tick.C)
 }
 
 // watchFailures announces when the record file's identity changes. It compares
