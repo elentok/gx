@@ -6,6 +6,28 @@ import (
 	"testing"
 )
 
+func TestPipedCommands(t *testing.T) {
+	for _, tc := range []struct {
+		command string
+		want    []bool
+	}{
+		{"a | b", []bool{false, true}},
+		{"a |& b", []bool{false, true}},
+		{"a |\nb", []bool{false, true}},
+		{"a || b", []bool{false, false}},
+		{"a; b | c && d", []bool{false, false, true, false}},
+		{"a | b | c", []bool{false, true, true}},
+	} {
+		var got []bool
+		for _, c := range PipedCommands(tc.command) {
+			got = append(got, c.Piped)
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("PipedCommands(%q) piped = %v, want %v", tc.command, got, tc.want)
+		}
+	}
+}
+
 func TestUnquote(t *testing.T) {
 	for _, tc := range []struct{ name, word, want string }{
 		{"plain", "-run", "-run"},

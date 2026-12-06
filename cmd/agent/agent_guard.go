@@ -74,6 +74,8 @@ func guardBashReason(command, editTool string) string {
 		return "An rm target that starts with a bare variable stops for a permission prompt that no one answers: an empty variable points it at /. Write it as `rm \"${VAR:?}\"/...`, which fails when the variable is empty."
 	case rgShortH(command):
 		return "In ripgrep `-h` prints the help text and searches nothing. Use `-I` (`--no-filename`) to hide file names. Use `rg --help` if you want the help text."
+	case rgWithoutPath(command):
+		return "`rg` with no path reads stdin, which never closes in an agent shell, so it hangs until the tool times out. Give it a path, as in `rg PATTERN .`."
 	case killsByName(command):
 		return "A kill by name (killall, pkill without -P) can end the person's own processes. Save the PID when you start the process and run `kill <pid>` on it in the same call or write it to a file to read later (a shell variable does not outlive one Bash call), stop the background task, or use `pkill -P <parent pid>` for a parent's children."
 	case dumpsEnvironment(command):
@@ -95,7 +97,7 @@ func newAgentGuardBashCmd() *cobra.Command {
 	var harnessName string
 	cmd := &cobra.Command{
 		Use:   "guard-bash",
-		Short: "PreToolUse hook: reject shell file edits (sed -i, heredoc writes), rg -h, killall and pkill without -P, environment dumps and gx config file reads in ralph-loop agent and Design sessions",
+		Short: "PreToolUse hook: reject shell file edits (sed -i, heredoc writes), rg -h, rg with no path, killall and pkill without -P, environment dumps and gx config file reads in ralph-loop agent and Design sessions",
 		Args:  cobra.NoArgs,
 		// Quiet so a rejection prints only the reason the agent should read.
 		SilenceUsage:  true,

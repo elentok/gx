@@ -72,9 +72,26 @@ func Unquote(word string) string {
 // tell a single-quoted target from a double-quoted one.
 func SimpleCommands(command string) [][]string {
 	var commands [][]string
+	for _, c := range PipedCommands(command) {
+		commands = append(commands, c.Words)
+	}
+	return commands
+}
+
+// PipedCommand is a simple command and whether a pipe (`|` or `|&`) feeds its stdin.
+type PipedCommand struct {
+	Words []string
+	Piped bool
+}
+
+// PipedCommands splits command like SimpleCommands and also reports which
+// commands follow a pipe.
+func PipedCommands(command string) []PipedCommand {
+	var commands []PipedCommand
 	var words []string
 	var word strings.Builder
 	var quote byte
+	pipePending := false
 	endWord := func() {
 		if word.Len() > 0 {
 			words = append(words, word.String())
@@ -84,8 +101,9 @@ func SimpleCommands(command string) [][]string {
 	endCommand := func() {
 		endWord()
 		if len(words) > 0 {
-			commands = append(commands, words)
+			commands = append(commands, PipedCommand{Words: words, Piped: pipePending})
 			words = nil
+			pipePending = false
 		}
 	}
 	for i := 0; i < len(command); i++ {
@@ -115,6 +133,10 @@ func SimpleCommands(command string) [][]string {
 			word.WriteByte(c) // a redirect (`2>&1`, `&>`), not a separator
 		case strings.IndexByte(";&|()\n", c) >= 0:
 			endCommand()
+			// A lone "|" pipes; "||" is an or-list. "|&" pipes, and its "&" ends nothing.
+			if c == '|' && (i == 0 || command[i-1] != '|') && (i+1 >= len(command) || command[i+1] != '|') {
+				pipePending = true
+			}
 		default:
 			word.WriteByte(c)
 		}

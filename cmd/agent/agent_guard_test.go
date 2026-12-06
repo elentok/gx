@@ -293,16 +293,16 @@ func TestGuardBashCommand_RipgrepShortHIsRefused(t *testing.T) {
 		{`fd . | xargs -n1 /usr/bin/rg -nh x`, true},
 		{`rg -e x -h`, true},
 
-		{`rg -I x`, false},
-		{`rg --no-filename x`, false},
+		{`rg -I x .`, false},
+		{`rg --no-filename x .`, false},
 		{`rg --help`, false},
 		{`grep -h x f`, false},
-		{`rg x | du -h`, false},
+		{`rg x . | du -h`, false},
 		{`ls -h`, false},
-		{`rg -th x`, false},
-		{`rg -ghooks x`, false},
+		{`rg -th x .`, false},
+		{`rg -ghooks x .`, false},
 		{`rg -e -h f`, false},
-		{`rg -g '-h*' x`, false},
+		{`rg -g '-h*' x .`, false},
 		{`rg --regexp -h f`, false},
 		{`rg x -- -h`, false},
 		{`git commit -m "rg -h is wrong"`, false},
@@ -323,6 +323,83 @@ func TestGuardBashCommand_RipgrepShortHIsRefused(t *testing.T) {
 					if !strings.Contains(got, want) {
 						t.Errorf("guardBashReason(%q) = %q, want %q", tc.command, got, want)
 					}
+				}
+				if strings.Contains(got, editTool) {
+					t.Errorf("guardBashReason(%q) = %q, want no edit hint", tc.command, got)
+				}
+			}
+		})
+	}
+}
+
+func TestGuardBashCommand_RipgrepWithoutPathIsRefused(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		command string
+		blocked bool
+	}{
+		{`rg foo`, true},
+		{`rg -n foo`, true},
+		{`rg --type go -g '!*_test.go' foo`, true},
+		{`rg -tgo foo`, true},
+		{`rg -e foo`, true},
+		{`rg -e foo -e bar`, true},
+		{`rg foo 2>/dev/null`, true},
+		{`rg foo > out.txt`, true},
+		{`rg foo 2>&1`, true},
+		{`rg foo | head`, true},
+		{`cd x; rg foo`, true},
+		{`cd x && rg foo`, true},
+		{`false || rg foo`, true},
+		{"cd x\nrg foo", true},
+		{`/usr/bin/rg foo`, true},
+		{`X=1 time timeout 5 sudo command rg foo`, true},
+		{`echo $(rg foo)`, true},
+		{`echo "$(rg foo)"`, true},
+		{"echo `rg foo`", true},
+		{`rg --glob '*.go' foo`, true},
+
+		{`rg foo .`, false},
+		{`rg foo src`, false},
+		{`rg -e foo src`, false},
+		{`rg foo "$DIR"`, false},
+		{`rg -- foo src`, false},
+		{`ls | rg foo`, false},
+		{`ls |& rg foo`, false},
+		{"ls |\nrg foo", false},
+		{`rg foo < file`, false},
+		{`rg foo </dev/null`, false},
+		{"rg foo <<EOF\nx\nEOF", false},
+		{`rg foo <<< "x"`, false},
+		{`fd . | xargs rg foo`, false},
+		{`rg --files`, false},
+		{`rg --type-list`, false},
+		{`rg --help`, false},
+		{`rg --version`, false},
+		{`rg -V`, false},
+		{`rg --pcre2-version`, false},
+		{`rg --generate man`, false},
+		{`rg`, false},
+		{`rg -n`, false},
+		{`ls | (rg foo)`, false},
+		{`ls | while read x; do rg foo; done`, false},
+		{`while read x; do rg foo; done < list`, false},
+		{`git commit -m "rg foo"`, false},
+		{`echo done # rg foo`, false},
+		{"gx tickets section 1/2 Notes - <<'EOF'\nrg foo\nEOF", false},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			t.Parallel()
+			for _, editTool := range []string{"the Edit or Write tool", "apply_patch"} {
+				got := guardBashReason(tc.command, editTool)
+				if !tc.blocked {
+					if got != "" {
+						t.Errorf("guardBashReason(%q) = %q, want it allowed", tc.command, got)
+					}
+					continue
+				}
+				if !strings.Contains(got, "rg PATTERN .") {
+					t.Errorf("guardBashReason(%q) = %q, want %q", tc.command, got, "rg PATTERN .")
 				}
 				if strings.Contains(got, editTool) {
 					t.Errorf("guardBashReason(%q) = %q, want no edit hint", tc.command, got)
