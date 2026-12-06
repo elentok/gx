@@ -254,8 +254,8 @@ They survive only in one read shim and a few hidden aliases, until `gx:follow-up
 
 **Recently finished** — the last few completed loop epics (by `completed_at`), listed apart from and
 dimmer than the live epics so a finished epic does not just vanish from the Queue. Map epics never
-appear. Not the Designs picker's "Recently finished" section, which lists Designs whose `<epic>-impl`
-epic was queued in the last 7 days.
+appear. Not the Designs picker's "Recently finished" section, which lists Designs whose first Slice
+was queued in the last 7 days.
 
 **Background task** — a shell command, Monitor or async subagent a Claude agent moved off its own
 foreground turn (recorded as a `backgroundTaskId`, Monitor `taskId` or async `agentId` in the session
@@ -327,9 +327,9 @@ for the person: epic, step, round number, the round's first question and the Des
 once, when the wait starts, by the **open-on-screen rule** (a visible web tab always counts, a focused TUI
 only when AFK mode is off), and in AFK mode it replaces the session alert for that wait.
 
-**Design Ready** — the chat message sent once per Design when its `design_step` reaches Branch and its
-`<epic>-impl` epic exists: the impl epic's name, its ticket count and a link to it. Once-ness is a mark
-keyed on the impl epic. A Design already at Branch or Done on the server's first scan ever is marked
+**Design Ready** — the chat message sent once per Design (not once per Slice) when its `design_step`
+reaches Branch and a Slice epic exists: the ticket count summed over all its Slices and a link to the
+first Slice. Once-ness is a mark keyed on the first Slice's epic name, so old marks stay valid. A Design already at Branch or Done on the server's first scan ever is marked
 without a message.
 
 **Grilling round** — the numbered `❓ **Qn**` questions an agent asks a person in one turn. The person
@@ -441,8 +441,7 @@ picker.
 **Epic card** — one card of the Epics page, rendered from one `/v1/epics` row: a progress ring, the
 title (the only link), a "project · time · status" line, a state pill and reason when the card needs
 attention, and a footer of at most two buttons. It has one of four **card kinds**: **Design** (a map
-epic, or a joined Design and its `-impl` epic until Branch), **Implementation** (a loop epic, or a
-joined card from Branch on), **One-off** (one ticket of the `one-offs` epic) and **Follow-ups** (one
+epic), **Implementation** (a loop epic, or a Design joined with all its Slices from Branch on), **One-off** (one ticket of the `one-offs` epic) and **Follow-ups** (one
 per project with open follow-ups). An Initiative has no card. _Avoid_: tile, row (a row is the data behind a card).
 
 **Command palette** — the web UI's centered, filterable list of actions a person runs from any page
@@ -471,8 +470,8 @@ its permission **Question card** in its chat. In the web, they can also type int
 "Enable typing". _Avoid_: loop agent, implementation agent.
 
 **Design branch** — the branch `<map>-design` that holds a map's design work. It is rebased onto
-trunk at each Design session open, merged into `<map>-impl` at Branch, and removed by the server
-after Branch. _Avoid_: map branch.
+trunk at each Design session open, merged into the first Slice's branch at Branch (the first Slice's
+branch is `<map>-impl`), and removed by the server after Branch. _Avoid_: map branch.
 
 **Design worktree** — the server-made worktree on the Design branch, where every Design session of
 that map runs. _Avoid_: design checkout.
@@ -733,7 +732,7 @@ registered repo), program, big epic.
 Initiative, draft Initiative.
 
 **Milestone** — one deliverable of an Initiative that ships value and tests an assumption. Each Milestone
-has one Design, one `-impl` epic and one PR. Only the next Milestone is designed in full; later ones
+has one Design, its Slices and one PR per Slice. Only the next Milestone is designed in full; later ones
 stay a name, a one-line goal and the assumptions they test. A Milestone has no Jira counterpart.
 _Avoid_: phase, release, sprint.
 
@@ -749,7 +748,7 @@ impl epic (for the general idea).
 Milestone it moves to and the reason. It is **placed** in a Milestone, or **unplaced** until a Gate
 places it. _Avoid_: follow-up (a follow-up is found after something ships), backlog item.
 
-**Gate** — the check that closes a Milestone once its `-impl` epic is merged. The person confirms each
+**Gate** — the check that closes a Milestone once every Slice is merged. The person confirms each
 Assumption and each Deferred item placement, then the Gate note records one outcome: continue,
 reshape or stop. _Avoid_: retro (a Retro judges the tooling, a Gate judges the product), review.
 
