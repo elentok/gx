@@ -78,20 +78,31 @@ const runsOutFormat = new Intl.DateTimeFormat("en-US", {
   hour12: false,
 })
 
+/** The two forecast types share a shape but have separate generated status constants, so those come in as arguments. */
+function buildForecastLine(
+  f: { status: string; at_reset?: number; runs_out_at?: number } | undefined,
+  needsData: string,
+  projected: string,
+  formatRunsOut: (at: Date) => string,
+): { text: string; warn: boolean } | undefined {
+  if (!f) return undefined
+  if (f.status === needsData) return { text: "Forecast needs 3 days of data", warn: false }
+  if (f.status !== projected) return undefined
+  if (f.runs_out_at)
+    return {
+      text: `Runs out ~${formatRunsOut(new Date(f.runs_out_at * 1000))}, before the reset`,
+      warn: true,
+    }
+  return { text: `~${f.at_reset}% at reset`, warn: false }
+}
+
 /** The forecast line of a weekly row; undefined when the server sends none or the row shows none. Shared with the Stats burn cards. */
 export function forecastLine(
   f: LimitForecast | undefined,
 ): { text: string; warn: boolean } | undefined {
-  if (!f) return undefined
-  if (f.status === LimitForecastNeedsData)
-    return { text: "Forecast needs 3 days of data", warn: false }
-  if (f.status !== LimitForecastProjected) return undefined
-  if (f.runs_out_at)
-    return {
-      text: `Runs out ~${runsOutFormat.format(new Date(f.runs_out_at * 1000))}, before the reset`,
-      warn: true,
-    }
-  return { text: `~${f.at_reset}% at reset`, warn: false }
+  return buildForecastLine(f, LimitForecastNeedsData, LimitForecastProjected, (at) =>
+    runsOutFormat.format(at),
+  )
 }
 
 export const chipText = (c: LimitBurnChip): string => {
@@ -155,16 +166,9 @@ export function sinceLabel(dayKey: string): string {
 export function spendForecastLine(
   f: SpendForecast | undefined,
 ): { text: string; warn: boolean } | undefined {
-  if (!f) return undefined
-  if (f.status === ForecastStatusNeedsData)
-    return { text: "Forecast needs 3 days of data", warn: false }
-  if (f.status !== ForecastStatusProjected) return undefined
-  if (f.runs_out_at)
-    return {
-      text: `Runs out ~${dayFormat.format(new Date(f.runs_out_at * 1000))}, before the reset`,
-      warn: true,
-    }
-  return { text: `~${f.at_reset}% at reset`, warn: false }
+  return buildForecastLine(f, ForecastStatusNeedsData, ForecastStatusProjected, (at) =>
+    dayFormat.format(at),
+  )
 }
 
 const directionMark = (d: SpendChip["direction"]): string =>
