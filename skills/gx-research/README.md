@@ -12,3 +12,5 @@ file to a scratchpad file with `git show` and opens it with Read.
 Research that picks how to get data from a tool also checks its non-interactive interfaces,
 documented interfaces and terms. A denied probe has no workaround and no substitute source: the
 caller asks the Person to run it.
+The researcher files a gx tool fault, or an unexplained mismatch between gx data sources, with
+`gx-follow-up` and writes the address next to the finding.

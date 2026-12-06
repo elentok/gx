@@ -5,6 +5,7 @@
 ### Changes
 
 - gx now refuses more missing mocks. A mock file named under `## Mock states` is checked like one under `## Mock check` (publish, draft submit and validate), and `gx tickets add --body` refuses a body that names a missing mock under either section and writes nothing.
+- `gx-research` now files a follow-up for a gx tool fault or an unexplained mismatch between gx data sources it finds, and writes the address next to the finding. Run `gx skills install` to update `gx-research`.
 
 ## v0.57.1 - 2026-12-06
 

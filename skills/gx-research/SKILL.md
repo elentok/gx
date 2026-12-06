@@ -33,6 +33,7 @@ If the write is refused, do not retry under another name and do not write throug
 2. Write the findings to a single Markdown file, citing each claim's source.
 3. Save it where the repo already keeps such notes; match the existing convention, and if there is none, put it somewhere sensible and say where. Research that resolves a map ticket also follows [Map research](#map-research). Other research pushes nothing. Name the file in your report with a `gx files url <path>` link; never start an HTTP server.
 4. Run `gx check` for a commit made by a ticket agent that will report `--iteration-status finished` (the finish guard; exit 3 passes), and for any commit that holds more than docs. A docs-only commit elsewhere skips it. Run it unpiped, and report a FAIL as a failure.
+5. A gx tool or command that misbehaves, or two gx data sources that disagree with no cause found, is a finding to file. Third-party tools and bugs of the repo under research are not covered. File it with [gx-follow-up](../gx-follow-up/SKILL.md), target project `gx`, `unattended`; that skill dedupes, so a repeat becomes a "seen again" entry. Write the follow-up's address next to the finding in the findings file, before any commit, and name it in your report. If `gx-follow-up` drops the finding, write the archived address and the reason instead. Do not stop the research to investigate the fault.
 
 ## Denied probe
 

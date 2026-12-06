@@ -264,6 +264,11 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"wayfinder research branch read", "gx-wayfinder/SKILL.md", []string{
 			"`git show <branch>:<path> > <scratchpad file>`", "open that file with Read", "never print it to the shell",
 		}},
+		{"research files gx faults", "gx-research/SKILL.md", []string{
+			"](../gx-follow-up/SKILL.md)", "target project `gx`", "`unattended`",
+			"two gx data sources that disagree with no cause found", "Third-party tools",
+			"next to the finding in the findings file, before any commit", "Do not stop the research",
+		}},
 		{"research denied probe", "gx-research/SKILL.md", []string{
 			"## Denied probe", "**The subagent:**", "**The caller**", "such as searching the tool's binary",
 			"`gx tickets ask`", "remove secrets", "\"no verdict\" error is not a denial",
