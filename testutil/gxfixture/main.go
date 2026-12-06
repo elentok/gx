@@ -11,6 +11,7 @@
 // --stall-threshold shortens how long a Working session's transcript may stay untouched before it counts as stalled (default 15m).
 // --shape <fresh|stale|past-reset|one-window> picks the seeded limits state of the limits scenario (default fresh).
 // --shape <fresh|no-number|fail-claude|fail-both|no-codex|plus|hang|high> picks the seeded limits and the reading fakes' answers of the limits-timed scenario (default fresh).
+// --shape <low|hold|past-reset|no-period|no-limit> picks the gateway's Spend limit text of the spend-limit scenario (default low).
 // --shape <normal|short|empty> picks the seeded budget ledger of the spend scenario (default normal).
 // --shape <menu|few-days|stale|past-reset|stats|stats-page> picks the seeded limit history of the limit-burn scenario (default menu).
 // --shape <list|all-off|empty|page|paused|missing-project> picks the Schedules and Last runs of the schedules scenario (default list).
@@ -168,6 +169,9 @@ func run(args []string) (err error) {
 	}
 	if sc.TicketWritersShaped {
 		sc, _ = catalog.TicketWritersScenario(shape)
+	}
+	if sc.SpendLimit {
+		sc, _ = catalog.SpendLimitScenario(shape)
 	}
 	if sc.LimitBurn && shape == "live" {
 		sc = limitBurnLive()

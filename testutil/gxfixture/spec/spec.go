@@ -286,6 +286,10 @@ type Scenario struct {
 	// state and their control file in the --shape state (default fresh); see
 	// limitseed.TimedShapes.
 	LimitsTimed bool
+	// SpendLimit makes the machine a gateway one: a scripted claude answers the
+	// usage reading with the Spend limit text of the --shape (default low); see
+	// spendlimitseed.Shapes. No codex is on PATH.
+	SpendLimit bool
 	// Spend seeds the budget ledger before the server starts, in the shape the
 	// --shape flag names (default normal), and prints the held agent's transcript path.
 	Spend bool

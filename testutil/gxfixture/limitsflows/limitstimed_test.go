@@ -27,7 +27,13 @@ type timed struct {
 
 func startTimed(t *testing.T, flags ...string) *timed {
 	t.Helper()
-	r := startWith(t, "limits-timed", nil, flags...)
+	return startReading(t, "limits-timed", flags...)
+}
+
+// startReading starts a scenario that prints the reading fakes' files.
+func startReading(t *testing.T, scenario string, flags ...string) *timed {
+	t.Helper()
+	r := startWith(t, scenario, nil, flags...)
 	out := r.Output.LimitsTimed
 	if out == nil || out.ControlFile == "" || out.LaunchLog == "" {
 		t.Fatalf("output has no limits_timed files: %+v", out)

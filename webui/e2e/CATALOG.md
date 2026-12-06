@@ -26,6 +26,15 @@ reading timeout. `--shape` takes `fresh` (default), `no-number`, `fail-claude`, 
 Rewrite `limits_timed.control_file` by temp file plus rename to change the next reading; `limits_timed.launch_log`
 gets one JSON line per reading.
 
+The `spend-limit` scenario is a gateway machine: a scripted `claude` answers `/usage` with a Spend limit text and no
+usage report, acts as the normal fake claude otherwise, and no `codex` is on PATH (do not pass `--hide-codex`).
+`--shape` takes `low` (default, $215.13 of $250.00, monthly, resets in 12 days), `hold` (100%),
+`past-reset`, `no-period` (no period, no reset) or `no-limit` (the `Spend (UTC):` text, no stored limit).
+Each starts with one reading made at start and gx spend of $4.82 today; the reading timer is off.
+`ready-epic` is not queued. It prints `limits_timed` like `limits-timed`: rewrite `control_file` with
+`{ claude: { mode: "gateway", text } }` to change the next reading. To change amounts, rewrite the text and
+keep its reset part. Use `mode: "logged-out"` for a failed reading.
+
 The `limits` scenario
 seeds the limits state: `start("limits", { shape })` takes `fresh` (default), `stale`, `past-reset` or `one-window`. The
 `spend` scenario seeds the budget ledger (`start("spend", { shape })` takes `normal` (default), `short` or `empty`) and

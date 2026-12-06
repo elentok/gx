@@ -68,9 +68,11 @@ export async function openSeeded(page: Page) {
 }
 
 interface ReadProvider {
-  mode?: "hold" | "hang" | "logged-out"
+  mode?: "hold" | "hang" | "logged-out" | "gateway"
   five_hour?: number
   weekly?: number
+  /** The gateway's result text, printed in mode `gateway` (the `spend-limit` scenario). */
+  text?: string
 }
 
 /** What the next reading of each fake program does (`testutil/readfake.Control`). */

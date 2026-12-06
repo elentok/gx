@@ -105,13 +105,13 @@ interface FixtureOutput {
   model_fakes?: ModelFakes
   /** The server's `GX_FORK_HOOK_DIR`; only the scenarios with `ForkHooks` print it. */
   fork_hook_dir?: string
-  /** Only the `limits-timed` scenario prints its fake files. */
+  /** Only the `limits-timed` and `spend-limit` scenarios print their fake files. */
   limits_timed?: LimitsTimedFiles
   /** Only the scenarios with a fake Claude login print its files. */
   claude_login?: { state_dir: string; clock_file: string; calls_file: string; bin_dir: string }
 }
 
-/** The `limits-timed` scenario's reading fake files (`testutil/gxfixture/output/output.go`). */
+/** The reading fake files of `limits-timed` and `spend-limit` (`testutil/gxfixture/output/output.go`). */
 export interface LimitsTimedFiles {
   control_file: string
   launch_log: string
@@ -334,7 +334,7 @@ export interface Fixture {
   readonly worktreeDiff?: WorktreeDiff
   /** The `model-switch` scenario's fake files (`testutil/gxfixture/spec/output.go`). Undefined elsewhere. */
   readonly modelFakes?: ModelFakes
-  /** The `limits-timed` scenario's reading fake files. Undefined elsewhere. */
+  /** The reading fake files of `limits-timed` and `spend-limit`. Undefined elsewhere. */
   readonly limitsTimed?: LimitsTimedFiles
 }
 

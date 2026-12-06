@@ -9,48 +9,14 @@ import (
 	"time"
 
 	"github.com/elentok/gx/server/limits"
-	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil/gxfixture/catalog"
 	"github.com/elentok/gx/testutil/gxfixture/epicwaiting"
 	"github.com/elentok/gx/testutil/gxfixture/limitseed"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
 	"github.com/elentok/gx/testutil/gxfixture/spec/epicdiff"
 	"github.com/elentok/gx/testutil/gxfixture/spec/judgeseed"
+	"github.com/elentok/gx/testutil/gxfixture/spendlimitseed"
 )
-
-// limitShapes are the --shape values of a limits scenario. Each builds the
-// seeded state from the real clock, so countdowns and "seen … ago" stay right.
-var limitShapes = map[string]func(now time.Time) wire.LimitsReport{
-	// fresh: both windows received now; the weekly one is amber.
-	"fresh": func(now time.Time) wire.LimitsReport {
-		return wire.LimitsReport{
-			FiveHour: limitWindow(now, 34, 2*time.Hour+10*time.Minute, 0),
-			SevenDay: limitWindow(now, 81, 52*time.Hour, 0),
-		}
-	},
-	// stale: both received 3 hours ago.
-	"stale": func(now time.Time) wire.LimitsReport {
-		return wire.LimitsReport{
-			FiveHour: limitWindow(now, 34, 2*time.Hour+10*time.Minute, 3*time.Hour),
-			SevenDay: limitWindow(now, 52, 52*time.Hour, 3*time.Hour),
-		}
-	},
-	// past-reset: the 5h reset time is an hour gone.
-	"past-reset": func(now time.Time) wire.LimitsReport {
-		return wire.LimitsReport{
-			FiveHour: limitWindow(now, 34, -time.Hour, 6*time.Hour),
-			SevenDay: limitWindow(now, 52, 52*time.Hour, 6*time.Hour),
-		}
-	},
-	// one-window: the weekly window only.
-	"one-window": func(now time.Time) wire.LimitsReport {
-		return wire.LimitsReport{
-			SevenDay: limitWindow(now, 12, 5*24*time.Hour+9*time.Hour, 0),
-		}
-	},
-}
-
-var limitWindow = limitseed.Window
 
 // checkShape resolves --shape before anything starts: "" is the scenario's default.
 func checkShape(sc scenario, shape string) (string, error) {
@@ -58,9 +24,11 @@ func checkShape(sc scenario, shape string) (string, error) {
 	var names []string
 	switch {
 	case sc.Limits:
-		def, names = "fresh", slices.Sorted(maps.Keys(limitShapes))
+		def, names = "fresh", slices.Sorted(maps.Keys(limitseed.ReportShapes))
 	case sc.LimitsTimed:
 		def, names = limitseed.TimedShapes[0], limitseed.TimedShapes
+	case sc.SpendLimit:
+		def, names = spendlimitseed.Shapes[0], spendlimitseed.Shapes
 	case sc.Spend:
 		def, names = "normal", slices.Sorted(maps.Keys(spendShapes))
 	case sc.LimitBurn:
@@ -99,7 +67,7 @@ func checkShape(sc scenario, shape string) (string, error) {
 		def, names = spec.HostFilesShapes[0], spec.HostFilesShapes
 	default:
 		if shape != "" {
-			return "", fmt.Errorf("--shape only applies to the limits, limits-timed, spend, limit-burn, schedules, one-offs-page, judge, rest, epic-diff, epic-waiting, bg-progress, subagents, option-preview, claim-cards, ticket-writers, dev-mode, dev-build, host-files and app-notices scenarios")
+			return "", fmt.Errorf("--shape only applies to the limits, limits-timed, spend-limit, spend, limit-burn, schedules, one-offs-page, judge, rest, epic-diff, epic-waiting, bg-progress, subagents, option-preview, claim-cards, ticket-writers, dev-mode, dev-build, host-files and app-notices scenarios")
 		}
 		return "", nil
 	}
@@ -114,5 +82,5 @@ func checkShape(sc scenario, shape string) (string, error) {
 
 // seedLimits writes the limits state file the server loads at start.
 func (f *fixture) seedLimits(shape string) error {
-	return limits.SeedState(f.stateD, limitShapes[shape](time.Now()))
+	return limits.SeedState(f.stateD, limitseed.ReportShapes[shape](time.Now()))
 }

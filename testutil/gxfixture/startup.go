@@ -21,6 +21,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/output"
 	"github.com/elentok/gx/testutil/gxfixture/perfdata"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
+	"github.com/elentok/gx/testutil/gxfixture/spendlimitseed"
 	"github.com/elentok/gx/testutil/gxfixture/storeseed"
 	"github.com/elentok/gx/testutil/gxfixture/usageseed"
 )
@@ -50,6 +51,12 @@ func installBinaries(root string, o opts, sc scenario) (gxBin, binDir string, co
 	}
 	if sc.LimitsTimed {
 		if o.fakeClaude, o.fakeCodex, err = limitstimed.BuildFakes(root, o.shape, fakebin.Build); err != nil {
+			return "", "", false, err
+		}
+	}
+	if sc.SpendLimit {
+		o.fakeCodex = ""
+		if o.fakeClaude, err = spendlimitseed.BuildFakes(root, fakebin.Build); err != nil {
 			return "", "", false, err
 		}
 	}
@@ -376,6 +383,11 @@ func (f *fixture) seedBeforeStart(sc scenario, shape string) (err error) {
 	if sc.LimitsTimed {
 		if f.env, f.limitsTimed, err = limitstimed.Seed(f.stateD, f.root, shape, f.env); err != nil {
 			return fmt.Errorf("seed timed limits: %w", err)
+		}
+	}
+	if sc.SpendLimit {
+		if f.env, f.limitsTimed, err = spendlimitseed.Seed(f.stateD, f.root, shape, f.env); err != nil {
+			return fmt.Errorf("seed spend limit: %w", err)
 		}
 	}
 	if sc.LimitBurn {

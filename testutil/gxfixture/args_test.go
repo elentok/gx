@@ -151,6 +151,21 @@ func TestCheckShape_LimitsTimed(t *testing.T) {
 	}
 }
 
+func TestCheckShape_SpendLimit(t *testing.T) {
+	sc := catalog.Scenarios["spend-limit"]
+	if got, err := checkShape(sc, ""); err != nil || got != "low" {
+		t.Errorf("default = %q, %v, want low", got, err)
+	}
+	for _, shape := range []string{"low", "hold", "past-reset", "no-period", "no-limit"} {
+		if got, err := checkShape(sc, shape); err != nil || got != shape {
+			t.Errorf("%s = %q, %v", shape, got, err)
+		}
+	}
+	if _, err := checkShape(sc, "bogus"); err == nil || !strings.Contains(err.Error(), "no-period") {
+		t.Errorf("bogus err = %v, want the known list", err)
+	}
+}
+
 func TestCheckShape_DevBuild(t *testing.T) {
 	sc := catalog.Scenarios["dev-build"]
 	if got, err := checkShape(sc, ""); err != nil || got != "ready" {
