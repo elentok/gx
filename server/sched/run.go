@@ -705,6 +705,7 @@ func (l *Launcher) settleRun(rc runContext, err error) {
 		one.KeepAskedAgent, one.LaunchedAt = keepsAskedAgent(run), run.LaunchedAt
 		// A run settled at reattach never went through finishRun.
 		one.OnLoginHold = l.loginHoldMarker(ticketAddr)
+		one.Stopped = func() bool { return runs.Stopping(l.Registry, ticketAddr) }
 		out, err = mode.Finish(deps, one, wt, run.Session.ID)
 		if errors.Is(err, supervise.ErrServerStopping) {
 			keepRun = true
@@ -715,6 +716,15 @@ func (l *Launcher) settleRun(rc runContext, err error) {
 	}
 	// The merge-conflict agent of the finish path can spend its tries too.
 	if l.settleLoginRetries(rc, addr, err) {
+		return
+	}
+	if errors.Is(err, supervise.ErrRunStopped) {
+		// The stop's own pause (or the cancel) stands; this error is no iteration failure.
+		if t, ok := l.Registry.Tracked(ticketAddr); ok {
+			if _, perr := l.Budget.Stopper().SettleStop(t); perr != nil {
+				l.Log.Error("stop pause", "ticket", ticketAddr, "err", perr)
+			}
+		}
 		return
 	}
 	if err != nil {

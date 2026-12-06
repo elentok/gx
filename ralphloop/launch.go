@@ -65,6 +65,9 @@ type iterationParams struct {
 	// onLoginHold: see supervise.LaunchParams.OnLoginHold. Every wait of this
 	// iteration reports its hold here, the conflict resolver's included.
 	onLoginHold func(*claudeauth.LoginHold)
+	// stopped: see supervise.LaunchParams.Stopped. Carried to every wait of the
+	// iteration, the conflict resolver's included.
+	stopped func() bool
 	// resumeHold: see OneIteration.ResumeHold. Set here when the restart found
 	// the ticket merging, so the held agent is its conflict resolver.
 	resumeHold *supervise.SavedHold
@@ -99,6 +102,7 @@ func (p iterationParams) launchAndPromptParams(label, pane, prompt, sessionCwd s
 		ScratchDir:  p.ScratchDir,
 		EpicName:    p.FeatureBranch,
 		OnLoginHold: p.onLoginHold,
+		Stopped:     p.stopped,
 	}
 }
 

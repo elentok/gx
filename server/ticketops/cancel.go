@@ -9,6 +9,7 @@ import (
 	"github.com/elentok/gx/ralphloop/ticketops"
 	"github.com/elentok/gx/ralphloop/worktree"
 	"github.com/elentok/gx/server/queue"
+	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/oneoff"
@@ -48,6 +49,11 @@ func (o *Ops) Cancel(req wire.QueueRequest) (wire.QueueResult, error) {
 				return wire.QueueResult{}, err
 			}
 		}
+		// Marked before SettleLive stops a live resolver, so its hold cannot resume
+		// it; and only once SettleLive cannot refuse.
+		if stop || !anyLiveSession(o, addrs) {
+			stopLoginWaits(o, addrs)
+		}
 		if res, refused, err := o.SettleLive(addrs, stop, wire.ReasonTicketLive, anyLive); refused || err != nil {
 			return res, err
 		}
@@ -69,6 +75,31 @@ func (o *Ops) Cancel(req wire.QueueRequest) (wire.QueueResult, error) {
 		o.d.Judges.ReleaseBlockers(ref.Addr.Project)
 		return wire.QueueResult{}, nil
 	})
+}
+
+// anyLiveSession reports whether any of addrs has a live session.
+func anyLiveSession(o *Ops, addrs []tickets.Address) bool {
+	for _, a := range addrs {
+		if _, _, ok, err := o.d.Harness.LiveSession(a); err != nil || ok {
+			return true
+		}
+	}
+	return false
+}
+
+// stopLoginWaits ends the Login hold wait of each tracked run in addrs: it marks
+// the run stopped with its pause already claimed, so the wait ends with no start
+// and nothing pauses the cancelled ticket. A run with a working agent is left alone.
+func stopLoginWaits(o *Ops, addrs []tickets.Address) {
+	if o.d.Registry == nil {
+		return
+	}
+	for _, a := range addrs {
+		if t, ok := o.d.Registry.Tracked(a.String()); ok && t.LoginWaiting() {
+			o.d.Registry.MarkStop(a.String(), runs.Stop{Reason: "cancelled", CloseReason: "cancelled"})
+			o.d.Registry.ClaimStop(a.String())
+		}
+	}
 }
 
 // CancelOneOffWeb is Cancel for the web, which ends One-offs only.

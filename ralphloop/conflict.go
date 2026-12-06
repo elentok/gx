@@ -450,6 +450,7 @@ func reattachLiveConflictResolver(d deps.Deps, p iterationParams, live agentrunn
 	launchParams.Session = live
 	launchParams.FinishTimeoutMs = conflictResolutionTimeoutMs
 	launchParams.Resume = resumeConflictResolver(d, p, &live)
+	defer cancelChildOnStop(childPath, &resultErr)
 	defer stopConflictResolver(d, &live, &resultErr)
 
 	if saved != nil {
@@ -499,6 +500,18 @@ func reattachLiveConflictResolver(d deps.Deps, p iterationParams, live agentrunn
 	}
 
 	return sessionID, nil
+}
+
+// cancelChildOnStop cancels the conflict child of a resolver whose run was
+// stopped, once its pick is aborted: a claimed child with no pick would read as a
+// resolution to accept at the next finish, and a Retry of the parent forks a new one.
+func cancelChildOnStop(childPath string, resultErr *error) {
+	if !errors.Is(*resultErr, supervise.ErrRunStopped) {
+		return
+	}
+	if err := ticketops.SetStatus(childPath, string(schema.StatusCancelled)); err != nil {
+		*resultErr = fmt.Errorf("%w (also failed cancelling the conflict child: %v)", *resultErr, err)
+	}
 }
 
 // stopConflictResolver is deferred by whoever waits on a resolver: it ends the
@@ -611,6 +624,7 @@ func resolveCherryPickConflict(d deps.Deps, p iterationParams, waiting *tickets.
 		return "", fmt.Errorf("forking conflict-resolution ticket: %w", err)
 	}
 
+	defer cancelChildOnStop(childPath, &resultErr)
 	label := worktree.ConflictLabel(childID)
 	prompt := conflictPrompt(p)
 	if err := stopStaleConflictAgents(d, p, childID); err != nil {
