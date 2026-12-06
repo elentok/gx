@@ -60,6 +60,8 @@ func TestGuardBashCommand_ConfigFileReadIsRefused(t *testing.T) {
 		{`echo "token: $(jq -r .a ~/.config/gx/config.json)"`, true},
 		{"x=`cat ~/.config/gx/config.json`", true},
 		{`sed -i s/a/b/ ~/.config/gx/config.json`, true},
+		{`cat "$HOME"'/.config/gx/config.json'`, true},
+		{`"cat" ~/.config/gx/config.json`, true},
 
 		{`ls -l ~/.config/gx/config.json`, false},
 		{`stat ~/.config/gx/config.json`, false},

@@ -24,7 +24,7 @@ var (
 func dumpsEnvironment(command string) bool {
 	// Comments go first: an apostrophe in one would pair with a later quote and
 	// hide the commands between them.
-	bare := cmdrules.WithoutQuotedText(withoutComments(cmdrules.WithoutHeredocBodies(command)))
+	bare := cmdrules.WithoutQuotedText(cmdrules.WithoutComments(cmdrules.WithoutHeredocBodies(command)))
 	bare = redirect.ReplaceAllString(strings.ReplaceAll(bare, "\\\n", " "), " ")
 	for _, simple := range commandEnd.Split(bare, -1) {
 		if isEnvironmentDump(cmdrules.WithoutCommandPrefixes(strings.Fields(simple))) {
@@ -32,50 +32,6 @@ func dumpsEnvironment(command string) bool {
 		}
 	}
 	return false
-}
-
-// withoutComments drops each comment: a "#" that starts a word outside quotes,
-// up to the newline. A quote that never closes reads as a plain character, so
-// the comments after it are still dropped.
-func withoutComments(command string) string {
-	var out strings.Builder
-	wordStart := true
-	for i := 0; i < len(command); i++ {
-		switch c := command[i]; {
-		case c == '#' && wordStart:
-			for i+1 < len(command) && command[i+1] != '\n' {
-				i++
-			}
-		case c == '\\' && i+1 < len(command):
-			i++
-			out.WriteString(command[i-1 : i+1])
-			// A line continuation neither starts nor ends a word.
-			wordStart = wordStart && command[i] == '\n'
-		case c == '"' || c == '\'':
-			end := max(i, closingQuote(command, i))
-			out.WriteString(command[i : end+1])
-			i = end
-			wordStart = false
-		default:
-			out.WriteByte(c)
-			wordStart = strings.IndexByte(" \t\n;&|()<>", c) >= 0
-		}
-	}
-	return out.String()
-}
-
-// closingQuote returns the index of the quote that closes the one at open, or
-// -1. A backslash escapes only inside double quotes.
-func closingQuote(command string, open int) int {
-	for i := open + 1; i < len(command); i++ {
-		switch {
-		case command[i] == '\\' && command[open] == '"':
-			i++
-		case command[i] == command[open]:
-			return i
-		}
-	}
-	return -1
 }
 
 // isEnvironmentDump reports whether one simple command, redirects removed, is a

@@ -38,7 +38,7 @@ func ServerRead[T any](dial func() (*apiclient.Client, error), ctx context.Conte
 	}
 	v, err := fetch(ctx, c)
 	if err != nil {
-		return fmt.Errorf("server read failed (is `gx server` running?): %w", err)
+		return ReadError(err)
 	}
 	if jsonOut {
 		return EncodeProvenance(w, v, ViaServer, CallerActor(os.Getwd))

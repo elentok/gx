@@ -12,6 +12,7 @@ import (
 
 	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/check"
+	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/checkstatus"
 	"github.com/elentok/gx/tickets"
@@ -74,7 +75,7 @@ func onboardCommand(project string) string { return "gx project onboard " + proj
 func missingChecks(ctx context.Context, cl *apiclient.Client, project string) (*checkstatus.ProjectChecks, error) {
 	st, err := cl.Admin.ChecksStatus(ctx, project)
 	if err != nil {
-		return nil, fmt.Errorf("server read failed (is `gx server` running?): %w", err)
+		return nil, cmdbase.ReadError(err)
 	}
 	for i := range st.Projects {
 		if st.Projects[i].Project == project && st.Projects[i].Missing {

@@ -621,7 +621,7 @@ func runAgentsChat(ctx context.Context, cl *apiclient.Client, w io.Writer, jsonO
 		if errors.As(err, &se) && se.Code == http.StatusNotFound {
 			return errors.New(se.Body)
 		}
-		return fmt.Errorf("server read failed (is `gx server` running?): %w", err)
+		return cmdbase.ReadError(err)
 	}
 	if jsonOut {
 		return cmdbase.EncodeProvenance(w, chat, cmdbase.ViaServer, cmdbase.CallerActor(os.Getwd))
@@ -757,7 +757,7 @@ func (f screenFilter) apply(rows []string) []string {
 func runAgentsSessionScreen(ctx context.Context, cl *apiclient.Client, w io.Writer, jsonOut bool, filter screenFilter, id string) error {
 	screen, err := cl.Sessions.Screen(ctxOrBackground(ctx), id)
 	if err != nil {
-		return fmt.Errorf("server read failed (is `gx server` running?): %w", err)
+		return cmdbase.ReadError(err)
 	}
 	screen.Rows = filter.apply(screen.Rows)
 	if jsonOut {
@@ -792,7 +792,7 @@ func newAgentsListCmd(d Deps) *cobra.Command {
 func runAgentsList(ctx context.Context, cl *apiclient.Client, w io.Writer, jsonOut bool) error {
 	list, err := cl.Sessions.List(ctxOrBackground(ctx))
 	if err != nil {
-		return fmt.Errorf("server read failed (is `gx server` running?): %w", err)
+		return cmdbase.ReadError(err)
 	}
 	if jsonOut {
 		return cmdbase.EncodeProvenance(w, list, cmdbase.ViaServer, cmdbase.CallerActor(os.Getwd))

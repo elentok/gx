@@ -22,7 +22,7 @@ func newAgentsPermissionCmd(d Deps) *cobra.Command {
 			}
 			res, err := cl.Sessions.Permission(c.Context(), args[0])
 			if err != nil {
-				return fmt.Errorf("server read failed (is `gx server` running?): %w", err)
+				return cmdbase.ReadError(err)
 			}
 			if jsonOut {
 				return cmdbase.EncodeProvenance(c.OutOrStdout(), res, cmdbase.ViaServer, cmdbase.CallerActor(os.Getwd))

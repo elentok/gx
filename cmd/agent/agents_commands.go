@@ -45,7 +45,7 @@ func newAgentsCommandsCmd(d Deps) *cobra.Command {
 func runAgentsCommands(ctx context.Context, cl *apiclient.Client, w io.Writer, jsonOut bool, id, project, dir, harness, kind string) error {
 	res, err := cl.Sessions.Commands(ctxOrBackground(ctx), id, project, dir, harness, kind)
 	if err != nil {
-		return fmt.Errorf("server read failed (is `gx server` running?): %w", err)
+		return cmdbase.ReadError(err)
 	}
 	if jsonOut {
 		return cmdbase.EncodeProvenance(w, res, cmdbase.ViaServer, cmdbase.CallerActor(os.Getwd))

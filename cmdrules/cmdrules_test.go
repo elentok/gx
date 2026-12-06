@@ -1,6 +1,7 @@
 package cmdrules
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -20,6 +21,28 @@ func TestUnquote(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := Unquote(tc.word); got != tc.want {
 				t.Errorf("Unquote(%q) = %q, want %q", tc.word, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestSubstitutions(t *testing.T) {
+	for _, tc := range []struct {
+		name, command string
+		want          []string
+	}{
+		{"bare", `echo $(cat a)`, []string{"cat a"}},
+		{"in double quotes", `echo "x $(cat a)"`, []string{"cat a"}},
+		{"backticks", "x=`cat a`", []string{"cat a"}},
+		{"nested parentheses", `echo $(echo (a) b)`, []string{"echo (a) b"}},
+		{"single quotes hide it", `echo '$(cat a)'`, nil},
+		{"comment hides it", "echo # $(cat a)", nil},
+		{"apostrophe in a comment", "echo # it's\necho $(cat a)", []string{"cat a"}},
+		{"unterminated", `echo $(cat a`, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := Substitutions(tc.command); !slices.Equal(got, tc.want) {
+				t.Errorf("Substitutions(%q) = %q, want %q", tc.command, got, tc.want)
 			}
 		})
 	}

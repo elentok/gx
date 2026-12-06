@@ -64,6 +64,31 @@ func runStatsPins(t *testing.T, h *servertest.Harness, args ...string) string {
 	return out.String()
 }
 
+func TestServerStats_BadRangeReadsAsTheServersMessage(t *testing.T) {
+	t.Parallel()
+	h, _ := servertest.StartWeb(t)
+	d := Deps{Env: cmdbase.Env{
+		Stdout:    &bytes.Buffer{},
+		NewClient: func() (*apiclient.Client, error) { return h.Client, nil },
+	}}
+	err := execute(t, []string{"server", "stats", "--range", "7"}, d)
+	if err == nil || err.Error() != "range must be 14, 30 or 90" {
+		t.Errorf("error = %v, want the server's message alone", err)
+	}
+}
+
+func TestServerStats_NoServerKeepsTheHint(t *testing.T) {
+	t.Parallel()
+	d := Deps{Env: cmdbase.Env{
+		Stdout:    &bytes.Buffer{},
+		NewClient: func() (*apiclient.Client, error) { return apiclient.New("/nonexistent-gx-root/s.sock"), nil },
+	}}
+	err := execute(t, []string{"server", "stats"}, d)
+	if err == nil || !strings.Contains(err.Error(), "is `gx server` running?") {
+		t.Errorf("error = %v, want the running? hint", err)
+	}
+}
+
 func TestServerStatsPins_PrintsThePinsInOrder(t *testing.T) {
 	t.Parallel()
 	h, url := servertest.StartWeb(t)

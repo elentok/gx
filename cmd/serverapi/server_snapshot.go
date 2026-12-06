@@ -65,7 +65,10 @@ func runServerSnapshot(ctx context.Context, dirs config.Dirs, jsonOut bool, w io
 	}
 	snap, err := c.Snapshot(ctx)
 	if err != nil {
-		return fmt.Errorf("server not reachable (is `gx server` running?): %w", err)
+		if apiclient.IsNotRunning(err) {
+			return fmt.Errorf("server not reachable (is `gx server` running?): %w", err)
+		}
+		return cmdbase.ReadError(err)
 	}
 	if jsonOut {
 		return cmdbase.EncodeProvenance(w, snap, cmdbase.ViaServer, cmdbase.CallerActor(os.Getwd))

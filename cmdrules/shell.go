@@ -122,3 +122,87 @@ func SimpleCommands(command string) [][]string {
 	endCommand()
 	return commands
 }
+
+// Substitutions returns the commands inside command's `$(...)` and backticks.
+// SimpleCommands does not see the ones in double quotes or in backticks.
+// Comments are dropped first.
+func Substitutions(command string) []string {
+	command = WithoutComments(command)
+	var found []string
+	inDouble := false
+	for i := 0; i < len(command); i++ {
+		switch c := command[i]; {
+		case c == '\\':
+			i++
+		case c == '"':
+			inDouble = !inDouble
+		case c == '\'' && !inDouble:
+			i = max(i, closingQuote(command, i))
+		case c == '`':
+			if end := strings.IndexByte(command[i+1:], '`'); end >= 0 {
+				found = append(found, command[i+1:i+1+end])
+				i += end + 1
+			}
+		case strings.HasPrefix(command[i:], "$("):
+			depth := 0
+			for j := i + 1; j < len(command); j++ {
+				switch command[j] {
+				case '(':
+					depth++
+				case ')':
+					depth--
+				}
+				if depth == 0 {
+					found = append(found, command[i+2:j])
+					i = j
+					break
+				}
+			}
+		}
+	}
+	return found
+}
+
+// WithoutComments drops each comment: a "#" that starts a word outside quotes,
+// up to the newline. A quote that never closes reads as a plain character, so
+// the comments after it are still dropped.
+func WithoutComments(command string) string {
+	var out strings.Builder
+	wordStart := true
+	for i := 0; i < len(command); i++ {
+		switch c := command[i]; {
+		case c == '#' && wordStart:
+			for i+1 < len(command) && command[i+1] != '\n' {
+				i++
+			}
+		case c == '\\' && i+1 < len(command):
+			i++
+			out.WriteString(command[i-1 : i+1])
+			// A line continuation neither starts nor ends a word.
+			wordStart = wordStart && command[i] == '\n'
+		case c == '"' || c == '\'':
+			end := max(i, closingQuote(command, i))
+			out.WriteString(command[i : end+1])
+			i = end
+			wordStart = false
+		default:
+			out.WriteByte(c)
+			wordStart = strings.IndexByte(" \t\n;&|()<>", c) >= 0
+		}
+	}
+	return out.String()
+}
+
+// closingQuote returns the index of the quote that closes the one at open, or
+// -1. A backslash escapes only inside double quotes.
+func closingQuote(command string, open int) int {
+	for i := open + 1; i < len(command); i++ {
+		switch {
+		case command[i] == '\\' && command[open] == '"':
+			i++
+		case command[i] == command[open]:
+			return i
+		}
+	}
+	return -1
+}
