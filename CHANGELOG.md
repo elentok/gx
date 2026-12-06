@@ -1,24 +1,44 @@
 # Changelog
 
-## Unreleased
+## v0.57.0 - 2026-12-06
+
+### Breaking
+
+- A repo's checks now go under the `checks` key of a committed `.gx/config.json`. The old `.gx/checks.json` is still read, but keeping checks in both is refused. Rebuild or upgrade gx, including the running `gx server`, before you move your checks.
+- A Claude Design session now refuses the same shell commands a loop agent does, such as `sed -i` and heredoc file writes. Run `gx skills install` to update the Design, spec and research skills.
+- `gx check` now exits with code 2 when it cannot resolve the project. Update any script that expects another code.
+
+### Features
+
+- You can sign in to Claude from the web UI. gx now detects a logout or a locked keychain, shows a warning before the login expires, and holds agents and queue starts until you sign in again.
+- A Design that is too big for one PR now has a Promote to Initiative button. gx makes the Initiative from your original prompt, deletes the Design, and starts an Initiative session.
+- The Stats page has a new look. It shows two calendar weeks (Sunday to Saturday), narrower charts, green-to-red colors, compact numbers such as 137.5K, and a short gray mark for days with no data.
+- You can pin Stats charts into a Pinned section at the top. Pins are saved on the server and follow you across devices.
+- Judges now start at a limited pace, 6 per hour by default, and stop at 70% of the 5-hour usage window and 80% of the weekly one. All three are web settings, and the Follow-ups page shows why a Judge waits.
 
 ### Changes
 
-- The claim lint now warns when an implement ticket names a file or directory that is close to a line limit declared under `size-limits` in `.gx/config.json`. Run `gx skills install` to update `gx-to-tickets`, which says what to do on the warning.
-- A repo's checks now go under the `checks` key of a committed `.gx/config.json`. The old `.gx/checks.json` is still read, but keeping checks in both is refused. An older gx build does not read the new file, so rebuild or upgrade gx, including the running `gx server`, before you move your checks.
-- A Claude Design session now refuses the same shell commands a loop agent does, such as `sed -i` and heredoc file writes. Run `gx skills install` to update the `gx-design`, `gx-to-spec` and `gx-research` skills.
-- A Claude or Codex implement agent now gets one note from gx when its total context reaches 90K, telling it to fork. The note does not stop it. Run `gx skills install` to update the matching `gx-implement` rule.
-- A research probe that is denied now goes to you to run, and the decisions that rest on it wait for the output. Run `gx skills install` to update the research, wayfinder and design skills.
-- After gx interrupts an agent at a context limit, the agent is told to check what the interrupted command did before it reports it or runs it again. Run `gx skills install` to update the matching skills.
-- An implement agent that hits a fork trigger now finishes in the same session when only finishing steps, or named edits of about 10K of work or less, are left. Run `gx skills install` to update `gx-implement`.
-- After an interrupt, the agent is also told that a rejected edit or write may already be applied, and to run `git status` and `git diff`.
-- `gx tickets show` now prints a short Blockers block, with commands that read the sections, for `verify` and `code-review` tickets and for tickets with more than 5 blockers.
-- An agent that forks a ticket now creates each child with one `gx tickets add ... --body -` command. Run `gx skills install` to update the matching skills.
-- `gx tickets set --body` now says to use `gx tickets section` or `gx tickets add` instead of reporting an unknown flag.
-- The Design and mock skills now name the folder under the tickets root `<map-slug>`, so agents no longer repeat the project folder in the path. Run `gx skills install` to update them.
-- A Design run no longer shows a failed command when the `<epic>-impl` branch does not exist yet. Run `gx skills install` to update `gx-design`.
-- An implement agent that forks a ticket no longer writes its own token count into it. Run `gx skills install` to update `gx-implement`.
-- A drafted ticket with a Mock check now has a `### Styling facts` part that its writer fills in, and hand-in and publish refuse it while it is empty. Run `gx skills install` to update `gx-to-tickets`.
+- A Retry, answer or Reopen on a follow-up skips the Judge pace. Only the 98% usage stop applies.
+- The claim lint now warns when an implement ticket names a file or directory close to a line limit declared under `size-limits` in `.gx/config.json`. Run `gx skills install` to update `gx-to-tickets`.
+- A Claude or Codex implement agent now gets one note from gx when its total context reaches 90K, telling it to fork. An agent with only a small remainder left now finishes instead of forking.
+- A research probe that is denied now goes to you to run, and the decisions that rest on it wait for the output.
+- After gx interrupts an agent at a context limit, the agent checks what the interrupted command and any rejected edit did before it continues.
+- `gx tickets show` now prints a short Blockers block for `verify` and `code-review` tickets and for tickets with more than 5 blockers.
+- An agent now forks a ticket with one `gx tickets add ... --body -` command, and `gx tickets set --body` points to `gx tickets section` or `gx tickets add`.
+- A drafted ticket with a Mock check now has a Styling facts part that its writer fills in. Hand-in and publish refuse it while it is empty.
+- The first question card of a claim round now lists the claims that are not verified. A card that asks to spend money or usage limit states five facts.
+- gx now removes idle checkout builds on every clean, which frees disk space.
+- Run `gx skills install` to update the skills behind the agent changes above.
+
+### Fixes
+
+- A Judge attempt that runs for 30 minutes now fails, and a Judge that stays blocked counts as a failed attempt.
+- gx config secrets no longer appear in agent transcripts, and `gx evolve` no longer panics on Design session rows.
+- The Design page now opens the Chat view when its session needs you, and it forgets a failed start once a session is live.
+- Escape now closes a dialog as soon as it is on screen, and a toast no longer covers the History page.
+- A rate-limit hold now signals when it stops waiting to send continue.
+- Plus smaller fixes to Judges, web chat, Stats, `gx brief` and the Design flow.
+
 ## v0.56.0 - 2026-12-03
 
 ### Breaking
