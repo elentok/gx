@@ -2,6 +2,7 @@ package ptyratelimit
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -53,6 +54,19 @@ func TestPty_PromptClosesTheRateLimitMenu(t *testing.T) {
 	waitRateLimit(t, p, s, true)
 	openDialog(t, p, s, rateLimitMenuRows)
 	waitRateLimit(t, p, s, true)
+
+	if err := p.Prompt(s, "continue"); err != nil {
+		t.Fatalf("Prompt with the usage limit menu open: %v", err)
+	}
+	if got := ptyLastPrompt(t, p, s); got != "continue" {
+		t.Errorf("delivered prompt = %q, want %q", got, "continue")
+	}
+}
+
+func TestPty_PromptClosesTheRateLimitMenuWithBackgroundUpdateLine(t *testing.T) {
+	t.Parallel()
+	p, s := startClaudePty(t)
+	openDialog(t, p, s, append(slices.Clone(rateLimitMenuRows), "  4 background updates waiting while this panel is open"))
 
 	if err := p.Prompt(s, "continue"); err != nil {
 		t.Fatalf("Prompt with the usage limit menu open: %v", err)

@@ -36,6 +36,15 @@ func TestParseRateLimitMenu(t *testing.T) {
   Enter to confirm · Esc
   to cancel
 `, true},
+		{"singular background update line", rateLimitMenuScreen + "\n  Background update waiting while this panel is open\n", true},
+		{"plural background update line", rateLimitMenuScreen + "\n  4 background updates waiting while this panel is open\n", true},
+		{"wrapped background update line", rateLimitMenuScreen + "\n  4 background updates waiting\n  while this panel is open\n", true},
+		{"other text after the footer", rateLimitMenuScreen + "\n  something else\n", false},
+		{"background line then an input box", rateLimitMenuScreen + `
+  Background update waiting while this panel is open
+──────────────────────────────────────────────
+❯
+`, false},
 		{"quoted above an input box", rateLimitMenuScreen + `
 ──────────────────────────────────────────────
 ❯

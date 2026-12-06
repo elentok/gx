@@ -33,6 +33,9 @@ const (
 	// BackgroundTaskStillWaiting is a periodic state-only check of a held task.
 	BackgroundTaskStillWaiting Type = "background-task-still-waiting"
 	PausedRateLimit            Type = "paused-rate-limit"
+	// RateLimitPromptRefused is a hold's "continue" the runner refused as not
+	// ready; only a note, the hold keeps waiting.
+	RateLimitPromptRefused Type = "rate-limit-prompt-refused"
 	// ModelCheckSkipped is an implement launch that got no model check because
 	// it carries no expected model. A note, not a pause: nothing ran on a wrong
 	// model, so it is a Type and not a pause Kind.

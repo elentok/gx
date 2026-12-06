@@ -1,9 +1,16 @@
 package claudeui
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 )
+
+// rateLimitMenuBackgroundLine is the one line claude may draw under the footer
+// while background updates wait: "Background update waiting while this panel is
+// open", or "4 background updates waiting ...". Any other trailing text still
+// means the menu is not the bottom of the screen.
+var rateLimitMenuBackgroundLine = regexp.MustCompile(`(?i) (?:\d+ )?background updates? waiting while this panel is open$`)
 
 const (
 	rateLimitMenuQuestion = "What do you want to do?"
@@ -23,7 +30,8 @@ func ParseRateLimitMenu(rows []string) bool {
 		}
 		below := rows[i+1:]
 		options, _ := readOptions(below)
-		return strings.HasSuffix(Normalize(below...), rateLimitMenuFooter) &&
+		text := rateLimitMenuBackgroundLine.ReplaceAllString(Normalize(below...), "")
+		return strings.HasSuffix(text, rateLimitMenuFooter) &&
 			slices.ContainsFunc(options, func(o string) bool { return strings.HasPrefix(o, rateLimitMenuWait) })
 	}
 	return false

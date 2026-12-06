@@ -139,7 +139,12 @@ func HoldRateLimit(d deps.Deps, onRateLimit func(limited bool, resetAt time.Time
 		if !(released && working(d, p)) && !(p.Agent == agent.AgentCodex && codexBlocked(d, p)) {
 			// A refused prompt means the agent is already working (claude's own
 			// auto-continue) or blocked; the wait below and the caller handle both.
-			if err := d.Runner.Prompt(p.SessionOrDefault(), "continue"); err != nil && !errors.Is(err, agentrunner.ErrNotReady) {
+			if err := d.Runner.Prompt(p.SessionOrDefault(), "continue"); errors.Is(err, agentrunner.ErrNotReady) {
+				// Harmless when the agent went on alone, so only logged.
+				if logErr := p.LogAgentEvent(string(events.RateLimitPromptRefused), sessionID, err.Error()); logErr != nil {
+					return logErr
+				}
+			} else if err != nil {
 				return fmt.Errorf("re-prompting %s after rate-limit reset: %w", p.Label, err)
 			}
 		}

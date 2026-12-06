@@ -2,15 +2,19 @@ package supervise
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/elentok/gx/agentrunner"
+	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/deps"
+	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/testutil/runnerfake"
 )
 
@@ -25,6 +29,20 @@ func (r *clearLimitRunner) Prompt(s agentrunner.Session, text string) error {
 		r.SetRateLimit(s.Label, time.Time{})
 	}
 	return r.Runner.Prompt(s, text)
+}
+
+// refuseFirstPromptRunner refuses the first prompt as not ready.
+type refuseFirstPromptRunner struct {
+	*clearLimitRunner
+	refused bool
+}
+
+func (r *refuseFirstPromptRunner) Prompt(s agentrunner.Session, text string) error {
+	if !r.refused {
+		r.refused = true
+		return fmt.Errorf("not at the prompt: %w", agentrunner.ErrNotReady)
+	}
+	return r.clearLimitRunner.Prompt(s, text)
 }
 
 var holdClock = time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
@@ -113,6 +131,28 @@ func TestHoldRateLimit_SamePastResetSleepsBetweenPrompts(t *testing.T) {
 	// None before the first prompt: a past reset continues at once.
 	if want := 2 * RateLimitPollInterval; f.slept != want {
 		t.Errorf("slept %v, want %v", f.slept, want)
+	}
+}
+
+func TestHoldRateLimit_LogsARefusedContinue(t *testing.T) {
+	f := newHoldFixture(t)
+	reset := holdClock.Add(-time.Hour)
+	f.limit(reset)
+	// AppendEvent drops events for an epic with no directory.
+	if err := os.MkdirAll(filepath.Dir(runlog.RunLogPath(f.p.ScratchDir, f.p.EpicName)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f.d.Runner = &refuseFirstPromptRunner{clearLimitRunner: &clearLimitRunner{Runner: f.Runner, clearAfter: 1}}
+
+	f.hold(t, reset)
+
+	evs, _, err := runlog.ReadEvents(f.p.ScratchDir, f.p.EpicName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused := slices.DeleteFunc(evs, func(ev runlog.Event) bool { return ev.Type != string(events.RateLimitPromptRefused) })
+	if len(refused) != 1 || !strings.Contains(refused[0].Reason, agentrunner.ErrNotReady.Error()) {
+		t.Errorf("rate-limit-prompt-refused events = %+v, want one with the runner's error", refused)
 	}
 }
 
