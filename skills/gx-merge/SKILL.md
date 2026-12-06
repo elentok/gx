@@ -232,7 +232,12 @@ A fix is **Markdown-only** when every file changed since the commit that the las
 is a Markdown file (extension `md`). This counts all fix commits made since that run. Confirm it
 with `git diff --name-only <commit> HEAD`, not from memory.
 
-Any other fix reruns all checks from the start with `gx check --since <target>`.
+A fix is **test-only** when every file changed since that commit is a Go test file (name ends in
+`_test.go`) or a Markdown file, and at least one is a Go test file. Count and confirm it the same
+way.
+
+Any other fix reruns all checks from the start with `gx check --since <target>`. That includes
+testdata and fixture files, helper Go files without the test suffix, and web test files.
 
 After a Markdown-only fix, run these and nothing else:
 
@@ -248,7 +253,24 @@ After a Markdown-only fix, run these and nothing else:
    tests. Rerun each such kind whole with `gx check --since <target> --kind <kinds>`.
 
 A failure in these reruns takes the same Step 4 failure path. After the next fix, judge again
-whether it is Markdown-only.
+which case applies.
+
+After a test-only fix, run these and nothing else:
+
+1. **Guards, format, lint and typecheck:** `gx check --since <target> --kind guards,format,lint,typecheck`.
+   The format kind can rewrite files. When `git status --porcelain` is not empty after this step,
+   commit the rewrite on the rebased branch and judge the rerun again.
+2. **Each changed package, whole:** for the directory of every added, edited, renamed or deleted Go
+   test file, run `gx brief go-test` on that directory. A directory with no Go files left runs
+   nothing.
+3. **The tests that failed**, through `gx brief`.
+4. **The tests that read the changed files**, found as in the Markdown-only step 3. For a Go test
+   file, only a test that opens, walks, parses or embeds files counts. A match on a Go import path
+   or an identifier does not.
+5. **Anything not yet passed:** as in the Markdown-only step 4, rerun each such kind whole with
+   `gx check --since <target> --kind <kinds>`.
+
+A failure in these reruns takes the same Step 4 failure path, and the next fix is judged again.
 
 ### When to ask
 
@@ -284,7 +306,7 @@ follows the steps under "Guard failure".
 
 All checks pass when each check passed, either in an earlier run of this rebase or in a rerun. An
 earlier pass counts only when the later fixes were
-[Markdown-only](#rerun-after-a-fix-commit). Continue to Step 5.
+[Markdown-only or test-only](#rerun-after-a-fix-commit). Continue to Step 5.
 
 ## Step 5: finish
 
