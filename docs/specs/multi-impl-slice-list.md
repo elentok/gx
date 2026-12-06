@@ -147,7 +147,8 @@ With one Slice every rule behaves as today.
 
 No story needs a check under load. Checks run once against a temporary gx server. Each group stands alone, so each one that needs the 2-Slice scenario describes it. The scenario's name is the implementer's choice.
 
-Slice list storage, validate and read verb (stories 2 to 10, 42)
+Slice list storage, validate and read verb (stories 2 to 10, 42 to 42)
+
 - Flows: none.
 - CLI checks, on a fixture store whose Design `alpha` (`kind: map`) has one Slice `alpha-impl`:
   - Story 3: `alpha`'s `ticket.md` holds `slices:` with one `{epic: alpha-impl, branch: <today's branch>}` entry.
@@ -159,6 +160,7 @@ Slice list storage, validate and read verb (stories 2 to 10, 42)
 - New flows or scenarios to write: a fixture store for the validate failures (a missing listed epic, a doubly listed epic, an unlisted first-Slice epic) and an old-store copy with a renamed pair and an orphan.
 
 Name rules and old data (stories 47 to 50)
+
 - Flows: none.
 - CLI and server checks:
   - Story 47: `gx tickets epic add --initiative --milestone` and a new Milestone slug are refused when `<name>-design` or the first-Slice name is taken, with today's messages.
@@ -167,7 +169,8 @@ Name rules and old data (stories 47 to 50)
   - Story 50: after the migration, a Design Ready mark `design-ready:<project>/<design>-impl`, a workspace key and a retro key of an old Design still resolve, and no second Design Ready message is sent.
 - New flows or scenarios to write: a transcript fixture for story 48.
 
-Rules for 2 or more Slices (stories 11 to 23, 51)
+Rules for 2 or more Slices (stories 11 to 23, 51 to 51)
+
 - Scenario, described here: Design `two` (`kind: map`, `design_step: branch`) with `slices:` listing `two-impl` (open, 3 tickets, 2 done) and `two-part-2` (open, epic `blocked_by: two-impl`, 2 tickets, none done).
 - Flows: "210. Initiatives journey", "6. Queue an epic, and outside changes show up" and "7. Epic completion" run unchanged with one Slice.
 - CLI and server checks, on the scenario:
@@ -182,12 +185,14 @@ Rules for 2 or more Slices (stories 11 to 23, 51)
 - New flows or scenarios to write: this 2-Slice scenario, and a Go-level Design Ready check.
 
 Archive rename (stories 24 to 27)
+
 - Scenario, described here: Design `two` as above, archived into a store that already holds an archived `two` and an archived `two-part-2`.
 - Flows: "50. Design epic page" (archived Design shows "Design retro: done" and "Implementation retro: done") runs unchanged with one Slice.
 - Checks: archive `two`. `two-impl` renames with its Design to `two-2` and `two-2-impl`, while `two-part-2` renames alone to `two-part-2-2`. Each `slices:` entry's `epic` follows and its `branch` stays (stories 24 to 26). Unarchive into a live store with clashing names applies the same rule. The migrated renamed pair keeps branch `agent-launch-and-recovery-2-impl` (story 27).
 - New flows or scenarios to write: the clash store above.
 
 Cards and progress (stories 28 to 32)
+
 - Scenario, described here: Design `two` as above in Implementing, with `two-impl` merged and `two-part-2` open, 2 of 2 tickets and 0 of 2 done.
 - Flows: "2. Epic looks right", "232. Epic order folds" and "213. Waiting epic" run unchanged with one Slice.
 - Checks:
@@ -198,6 +203,7 @@ Cards and progress (stories 28 to 32)
 - New flows or scenarios to write: this scenario with a waiting Design question variant.
 
 Wire and web (stories 33 to 41)
+
 - Scenario, described here: Design `two` as above with both Slices live, and an Initiative whose Milestones are a sketch, a broken link, a designing Design with no Slice, and `two`.
 - Flows: "50. Design epic page", "231. Map page", "210. Initiatives journey", "211. Initiative on the Epics page" and "213. Waiting epic" (its blocker picker) run unchanged with one Slice.
 - Checks:
@@ -211,6 +217,7 @@ Wire and web (stories 33 to 41)
 - New flows or scenarios to write: one Playwright flow on this scenario for the stories above; it must follow the `playwrightguard` flow budget.
 
 Skills and glossary (stories 43 to 46)
+
 - Flows: none.
 - Checks:
   - Story 43: `rg -n -- 'minus.*-impl' skills` finds nothing in `skills/gx-code-review`, `skills/gx-implement` and `skills/gx-ui-check`, and each calls the read verb.
@@ -219,7 +226,8 @@ Skills and glossary (stories 43 to 46)
   - Story 46: `GLOSSARY.md` entries Design Ready, Epic card, Design branch, Milestone, Gate and Recently finished describe Slices as in the decisions above.
 - New flows or scenarios to write: none.
 
-Nothing changes with one Slice (story 1)
+Nothing changes with one Slice (stories 1 to 1)
+
 - Flows: the full Playwright flow set passes unchanged.
 - Checks: the Go test suite passes. The only edited tests are those tied to rewritten skill text and those that assert the deleted `impl_*` wire fields (for example `server/epics/initiatives_test.go`, `mapdetail_test.go`, `archived_test.go`, `design_test.go`, `server/archive/unarchive_test.go`, `mapscenarios_test.go` and the web `InitiativePage.test.tsx`), which switch to `slices` and `slice_of` with the same values (an empty `slices` for sketch, broken and designing Milestones). No other test changes.
 
