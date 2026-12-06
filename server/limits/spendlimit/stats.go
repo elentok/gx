@@ -86,7 +86,10 @@ func periodStart(p wire.SpendPeriod, reset time.Time) time.Time {
 	case wire.SpendPeriodWeekly:
 		return reset.AddDate(0, 0, -7)
 	case wire.SpendPeriodMonthly:
-		return reset.AddDate(0, -1, 0)
+		// AddDate would overflow into the next month (Mar 31 -> Mar 3).
+		y, m, d := reset.Date()
+		d = min(d, time.Date(y, m, 0, 0, 0, 0, 0, reset.Location()).Day())
+		return time.Date(y, m-1, d, reset.Hour(), reset.Minute(), reset.Second(), reset.Nanosecond(), reset.Location())
 	}
 	return reset.AddDate(0, 0, -1)
 }

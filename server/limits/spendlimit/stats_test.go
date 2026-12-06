@@ -105,6 +105,28 @@ func TestBuildStats_AxisByPeriod(t *testing.T) {
 	}
 }
 
+func TestBuildStats_MonthlyAxisClampsToTheShorterMonth(t *testing.T) {
+	tests := []struct {
+		name         string
+		reset, start time.Time
+	}{
+		{"Mar 31 non-leap", time.Date(2027, 3, 31, 9, 30, 0, 0, time.Local), time.Date(2027, 2, 28, 9, 30, 0, 0, time.Local)},
+		{"Mar 31 leap", time.Date(2028, 3, 31, 9, 30, 0, 0, time.Local), time.Date(2028, 2, 29, 9, 30, 0, 0, time.Local)},
+		{"May 31", time.Date(2027, 5, 31, 9, 30, 0, 0, time.Local), time.Date(2027, 4, 30, 9, 30, 0, 0, time.Local)},
+		{"Mar 29 non-leap", time.Date(2027, 3, 29, 9, 30, 0, 0, time.Local), time.Date(2027, 2, 28, 9, 30, 0, 0, time.Local)},
+		{"Jul 1", time.Date(2027, 7, 1, 9, 30, 0, 0, time.Local), time.Date(2027, 6, 1, 9, 30, 0, 0, time.Local)},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			samples := []Sample{stSample(3, 5, "", tc.reset.Unix()), stSample(0, 40, "", tc.reset.Unix())}
+			got := BuildStats(samples, stBlock(wire.SpendPeriodMonthly, tc.reset.Unix()), stDays(7), fcNow)
+			if got.AxisStart != tc.start.Unix() || got.AxisEnd != tc.reset.Unix() {
+				t.Errorf("axis = %d..%d, want %d..%d", got.AxisStart, got.AxisEnd, tc.start.Unix(), tc.reset.Unix())
+			}
+		})
+	}
+}
+
 func TestBuildStats_NoPeriodOrResetStartsAtFirstSample(t *testing.T) {
 	reset := fcNow.Add(24 * time.Hour).Unix()
 	samples := []Sample{stSample(3, 5, "", 0), stSample(0, 40, "", 0)}

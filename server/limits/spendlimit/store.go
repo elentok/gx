@@ -135,6 +135,11 @@ func withoutReceived(l wire.SpendLimit) wire.SpendLimit {
 func (s *Store) Block(now time.Time, warnBelow float64) *wire.SpendLimit {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.blockLocked(now, warnBelow)
+}
+
+// blockLocked is Block's body; the caller holds s.mu.
+func (s *Store) blockLocked(now time.Time, warnBelow float64) *wire.SpendLimit {
 	if s.state.Limit == nil {
 		return nil
 	}
