@@ -48,7 +48,38 @@ type contextPayloadFields struct {
 	TranscriptPath string `json:"transcript_path"`
 	// AgentID is set on a subagent's tool call, which in Codex carries the
 	// parent's session id.
-	AgentID string `json:"agent_id"`
+	AgentID      string          `json:"agent_id"`
+	ToolName     string          `json:"tool_name"`
+	ToolUseID    string          `json:"tool_use_id"`
+	ToolResponse json.RawMessage `json:"tool_response"`
+}
+
+// maxResponseBytes caps what one payload response adds to the estimate.
+const maxResponseBytes = 50_000
+
+// responseBytes is the size of the current call's result the model will see,
+// when the transcript may not hold it yet. Only Bash and Read count: the
+// responses of other tools (Edit returns the whole original file) hold text
+// the model never sees. A missing or oddly shaped response adds nothing.
+func (p contextPayloadFields) responseBytes() int {
+	var resp struct {
+		Stdout string `json:"stdout"`
+		Stderr string `json:"stderr"`
+		File   struct {
+			Content string `json:"content"`
+		} `json:"file"`
+	}
+	if json.Unmarshal(p.ToolResponse, &resp) != nil {
+		return 0
+	}
+	n := 0
+	switch p.ToolName {
+	case "Bash":
+		n = len(resp.Stdout) + len(resp.Stderr)
+	case "Read":
+		n = len(resp.File.Content)
+	}
+	return min(n, maxResponseBytes)
 }
 
 // hookContextTotal is the session's total context; 0 when it has none yet.
@@ -57,11 +88,8 @@ func hookContextTotal(d Deps, harnessName string, payload contextPayloadFields) 
 	case agentsession.Codex:
 		return readCodexContextWindow(d, payload.Cwd, payload.SessionID)
 	case agentsession.Claude:
-		usage, ok, err := transcript.LastAssistantUsage(payload.TranscriptPath)
-		if err != nil || !ok {
-			return 0, err
-		}
-		return usage.Occupancy(), nil
+		total, _, err := transcript.PendingOccupancy(payload.TranscriptPath, payload.ToolUseID, payload.responseBytes())
+		return total, err
 	}
 	return 0, fmt.Errorf("unknown harness %q", harnessName)
 }

@@ -381,11 +381,7 @@ func LastAssistantOccupancyIn(home, cwd, sessionID string) (occupancy int, ok bo
 	path := PathIn(home, cwd, sessionID)
 	// A session that started in another directory (the bare repo) and moved
 	// into the checkout is stored under the folder it started in.
-	usage, ok, err := LastAssistantUsage(Resolve(path))
-	if err != nil || !ok {
-		return 0, ok, err
-	}
-	return usage.Occupancy(), true, nil
+	return PendingOccupancy(Resolve(path), "", 0)
 }
 
 // FirstCallOccupancy returns the context of the first model call in the

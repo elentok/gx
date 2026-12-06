@@ -27,7 +27,7 @@ func contextNoteRun(t *testing.T, state, stdin string) string {
 func contextTranscript(t *testing.T, total int) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "t.jsonl")
-	line := fmt.Sprintf(`{"type":"assistant","message":{"usage":{"input_tokens":10,"cache_read_input_tokens":%d,"output_tokens":500}}}`+"\n", total-10)
+	line := fmt.Sprintf(`{"type":"assistant","message":{"usage":{"input_tokens":10,"cache_read_input_tokens":%d,"output_tokens":0}}}`+"\n", total-10)
 	if err := os.WriteFile(path, []byte(line), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -148,6 +148,57 @@ func TestAgentContextNote_FailuresAreSilent(t *testing.T) {
 			if out := contextNoteRun(t, tc.state, tc.stdin); out != "" {
 				t.Errorf("output = %q, want none", out)
 			}
+		})
+	}
+}
+
+// contextResultTranscript is an 80K turn, then a tool result t1 of resultBytes
+// when resultBytes > 0.
+func contextResultTranscript(t *testing.T, resultBytes int) string {
+	t.Helper()
+	body := `{"type":"assistant","message":{"id":"m1","usage":{"input_tokens":10,"cache_read_input_tokens":79990,"output_tokens":0}}}` + "\n"
+	if resultBytes > 0 {
+		body += fmt.Sprintf(`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":%q}]}}`+"\n", strings.Repeat("x", resultBytes))
+	}
+	path := filepath.Join(t.TempDir(), "t.jsonl")
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func contextToolPayload(transcript, tool string, response any) string {
+	data, _ := json.Marshal(map[string]any{"session_id": "s-1", "transcript_path": transcript, "tool_name": tool, "tool_use_id": "t1", "tool_response": response})
+	return string(data)
+}
+
+func TestAgentContextNote_CountsToolOutputTheTurnUsageLacks(t *testing.T) {
+	t.Parallel()
+	bash := map[string]string{"stdout": strings.Repeat("x", 40_000)}
+	edit := map[string]any{"filePath": "a.go", "originalFile": strings.Repeat("x", 40_000)}
+	for name, tc := range map[string]struct {
+		transcript string
+		payload    func(transcript string) string
+		want       bool
+	}{
+		"result in the transcript": {contextResultTranscript(t, 40_000), func(p string) string { return contextPayload("s-1", p, "") }, true},
+		"result only in payload":   {contextResultTranscript(t, 0), func(p string) string { return contextToolPayload(p, "Bash", bash) }, true},
+		"result in both counted once": {contextResultTranscript(t, 30_000), func(p string) string {
+			return contextToolPayload(p, "Bash", map[string]string{"stdout": strings.Repeat("x", 30_000)})
+		}, false},
+		"edit response adds nothing": {contextResultTranscript(t, 0), func(p string) string { return contextToolPayload(p, "Edit", edit) }, false},
+		"odd response is silent":     {contextResultTranscript(t, 0), func(p string) string { return contextToolPayload(p, "Bash", "text") }, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			out := contextNoteRun(t, t.TempDir(), tc.payload(tc.transcript))
+			if !tc.want {
+				if out != "" {
+					t.Errorf("output = %q, want none", out)
+				}
+				return
+			}
+			assertContextNote(t, out)
 		})
 	}
 }
