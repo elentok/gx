@@ -44,9 +44,11 @@ const rateLimitServerPoll = time.Second
 // after it passed means the next day. wait is counted down rather than read from
 // the clock.
 //
-// byServer says the server released the hold through d.TakeRateLimitRelease; it
-// works for an unknown reset too, and the caller treats it like an early release.
-func sleepRateLimit(d deps.Deps, p LaunchParams, wait time.Duration, knownReset bool) (released, byServer bool) {
+// releasedByServer is a release through d.TakeRateLimitRelease; it works for an
+// unknown reset too, and the caller treats it like an early release. Every sleep
+// is added to *slept, measured on the wall clock so time the computer was
+// asleep counts.
+func sleepRateLimit(d deps.Deps, p LaunchParams, wait time.Duration, knownReset bool, slept *time.Duration) sleepResult {
 	var file string
 	if knownReset {
 		file = os.Getenv(RateLimitReleaseFileEnv)
@@ -60,27 +62,44 @@ func sleepRateLimit(d deps.Deps, p LaunchParams, wait time.Duration, knownReset 
 	}
 	var sinceCheck time.Duration
 	for wait > 0 {
-		if d.TakeRateLimitRelease != nil && d.TakeRateLimitRelease() {
-			return true, true
+		if serverReleased(d) {
+			return releasedByServer
 		}
 		if file != "" {
 			if _, err := os.Stat(file); err == nil {
-				return false, false
+				return waited
 			}
 		}
 		next := min(wait, step)
+		start := d.Now().Round(0)
 		d.Sleep(next)
+		*slept += d.Now().Round(0).Sub(start)
 		wait -= next
 		sinceCheck += next
 		if wait > 0 && sinceCheck >= RateLimitRecheckInterval {
 			sinceCheck = 0
 			// A failed read also answers "not limited", so it releases nothing.
 			if _, limited, _, err := RunnerRateLimit(d, p); err == nil && !limited {
-				return true, false
+				return releasedByRunner
 			}
 		}
 	}
-	return false, false
+	return waited
+}
+
+// sleepResult says how a hold's sleep ended. The release file ends it as waited:
+// the reset it stands for is still counted as waited for.
+type sleepResult int
+
+const (
+	waited sleepResult = iota
+	releasedByRunner
+	releasedByServer
+)
+
+// serverReleased polls the server's release of the hold.
+func serverReleased(d deps.Deps) bool {
+	return d.TakeRateLimitRelease != nil && d.TakeRateLimitRelease()
 }
 
 func working(d deps.Deps, p LaunchParams) bool {
@@ -114,7 +133,13 @@ func HoldRateLimit(d deps.Deps, onRateLimit func(limited bool, resetAt time.Time
 	if err := p.LogAgentEvent(string(events.PausedRateLimit), sessionID, reason); err != nil {
 		return err
 	}
+	clearLimit := func() {
+		if onRateLimit != nil {
+			onRateLimit(false, time.Time{})
+		}
+	}
 	var waitedFor time.Time
+	var slept time.Duration
 	for {
 		if onRateLimit != nil {
 			onRateLimit(true, resetAt)
@@ -123,14 +148,15 @@ func HoldRateLimit(d deps.Deps, onRateLimit func(limited bool, resetAt time.Time
 		if !resetAt.IsZero() {
 			wait = resetAt.Add(cmp.Or(d.RateLimitResetBuffer, RateLimitResetBuffer)).Sub(d.Now())
 		}
-		released, byServer := sleepRateLimit(d, p, wait, !resetAt.IsZero())
+		result := sleepRateLimit(d, p, wait, !resetAt.IsZero(), &slept)
+		released := result != waited
 		// A reset the sleep was released from is still ahead, not waited for.
 		if !released && !resetAt.IsZero() {
 			waitedFor = resetAt
 		}
 		// The run stops counting as limited at once, with or without a prompt.
-		if byServer && onRateLimit != nil {
-			onRateLimit(false, time.Time{})
+		if result == releasedByServer {
+			clearLimit()
 		}
 		// A Codex pane back on its own dialog is not waiting for "continue": that
 		// is a prompt, not a dialog answer. Release the hold and let the caller's
@@ -157,8 +183,8 @@ func HoldRateLimit(d deps.Deps, onRateLimit func(limited bool, resetAt time.Time
 		}
 		markCleared := false
 		for {
-			if d.TakeRateLimitRelease != nil && d.TakeRateLimitRelease() && onRateLimit != nil {
-				onRateLimit(false, time.Time{})
+			if serverReleased(d) {
+				clearLimit()
 			}
 			_, err := d.Runner.Wait(p.SessionOrDefault(), waitStates, turnWait)
 			if err == nil {
@@ -172,7 +198,7 @@ func HoldRateLimit(d deps.Deps, onRateLimit func(limited bool, resetAt time.Time
 			// A failed read keeps the mark.
 			if !markCleared && onRateLimit != nil && working(d, p) {
 				if _, limited, _, rerr := RunnerRateLimit(d, p); rerr == nil && !limited {
-					onRateLimit(false, time.Time{})
+					clearLimit()
 					markCleared = true
 				}
 			}
@@ -188,9 +214,9 @@ func HoldRateLimit(d deps.Deps, onRateLimit func(limited bool, resetAt time.Time
 			resetAt = time.Time{}
 		}
 	}
-	if onRateLimit != nil {
-		onRateLimit(false, time.Time{})
-	}
+	clearLimit()
 	p.EventSink().IterationResumed(p.Ticket, p.Label, runlog.PauseRateLimit)
-	return p.LogLifecycleEvent(string(events.Resumed), sessionID)
+	ev := p.AgentEvent(string(events.Resumed), sessionID, "")
+	ev.WaitedSeconds = int(slept / time.Second)
+	return runlog.AppendEvent(p.ScratchDir, p.EpicName, ev)
 }

@@ -79,6 +79,9 @@ type Event struct {
 	// session-data lookup key alongside AgentSession.
 	Cwd    string `json:"cwd,omitempty"`
 	Reason string `json:"reason,omitempty"`
+	// WaitedSeconds (resumed events of a rate-limit hold) is the time the hold
+	// spent sleeping, in whole seconds.
+	WaitedSeconds int `json:"waited_seconds,omitempty"`
 	// Screen (launch-failed and prompt-nudged events) is the last lines of a pane
 	// that hung or kept a full input; Reason stays free of them.
 	Screen string `json:"screen,omitempty"`

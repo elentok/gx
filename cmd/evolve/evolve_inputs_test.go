@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/ralphloop/runlog"
@@ -138,6 +139,63 @@ func TestEvolveInputs_HuhAnswerFlagsAndCounts(t *testing.T) {
 		default:
 			if _, ok := r.Events["huh"]; ok || slices.Contains(r.Flags, "huh") {
 				t.Errorf("ticket %s carries huh: %v %v", r.ID, r.Events, r.Flags)
+			}
+		}
+	}
+}
+
+func TestEvolveInputs_RateLimitWaitLeavesTheSlowFlag(t *testing.T) {
+	t.Parallel()
+	f := inputsFixture(t)
+	for id, sessions := range map[string]string{"09": "[s9]", "10": "[s10]", "11": "[s11a, s11b]", "12": "[s12]"} {
+		body := "---\nid: \"" + id + "\"\nstatus: done\ntype: implement\nactual_context_window: 1\nelapsed_time: 5000\nactual_cost: 1\nsession_ids: " + sessions + "\n---\nBody.\n"
+		if err := os.WriteFile(filepath.Join(f.epic, "issues", id+"-w.md"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	scratch := filepath.Dir(f.epic)
+	at := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	for _, ev := range []runlog.Event{
+		// Covers the excess: not slow.
+		{Type: "resumed", Ticket: "09", AgentSession: "s9", WaitedSeconds: 4900},
+		// Still over twice the median after the subtraction.
+		{Type: "resumed", Ticket: "10", AgentSession: "s10", WaitedSeconds: 1000},
+		// A wait of an earlier session is ignored.
+		{Type: "resumed", Ticket: "11", AgentSession: "s11a", WaitedSeconds: 4900},
+		// A hold cut off before it logged resumed: the span to the next pause.
+		{Time: at, Type: "paused-rate-limit", Ticket: "12", AgentSession: "s12"},
+		{Time: at.Add(4900 * time.Second), Type: "paused-rate-limit", Ticket: "12", AgentSession: "s12"},
+	} {
+		if err := runlog.AppendEvent(scratch, "epic", ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var out bytes.Buffer
+	if err := runEvolveInputs(f.env, &out, "proj:epic", true); err != nil {
+		t.Fatal(err)
+	}
+	var table InputsTable
+	if err := json.Unmarshal(out.Bytes(), &table); err != nil {
+		t.Fatal(err)
+	}
+	// The median counts adjusted values: raw ones would give 500.
+	if table.MedianElapsedSeconds != 100 {
+		t.Errorf("median = %d, want 100", table.MedianElapsedSeconds)
+	}
+	type want struct {
+		slow bool
+		wait int
+	}
+	for id, w := range map[string]want{"09": {false, 4900}, "10": {true, 1000}, "11": {true, 0}, "12": {false, 4900}} {
+		for _, r := range table.Rows {
+			if r.ID != id {
+				continue
+			}
+			if got := slices.Contains(r.Flags, "slow"); got != w.slow {
+				t.Errorf("ticket %s slow = %v, want %v", id, got, w.slow)
+			}
+			if r.RateLimitWaitSeconds != w.wait || r.ElapsedSeconds != 5000 {
+				t.Errorf("ticket %s wait/elapsed = %d/%d, want %d/5000", id, r.RateLimitWaitSeconds, r.ElapsedSeconds, w.wait)
 			}
 		}
 	}

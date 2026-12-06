@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -65,13 +66,16 @@ type InputsRow struct {
 	// context-overrun flag compares against ExpectedContext. Both are the
 	// ticket's largest session. WorkApprox is true when the prefix is the
 	// fallback, not a stamped value.
-	WorkContext      int            `json:"work_context"`
-	WorkApprox       bool           `json:"work_approx,omitempty"`
-	ElapsedSeconds   int            `json:"elapsed_seconds"`
-	Cost             float64        `json:"cost"`
-	Sessions         []string       `json:"sessions,omitempty"`
-	ConflictSessions []string       `json:"conflict_sessions,omitempty"`
-	Events           map[string]int `json:"events,omitempty"`
+	WorkContext    int  `json:"work_context"`
+	WorkApprox     bool `json:"work_approx,omitempty"`
+	ElapsedSeconds int  `json:"elapsed_seconds"`
+	// RateLimitWaitSeconds is the part of ElapsedSeconds the agent spent waiting
+	// out a usage limit; the slow flag leaves it out.
+	RateLimitWaitSeconds int            `json:"rate_limit_wait_seconds,omitempty"`
+	Cost                 float64        `json:"cost"`
+	Sessions             []string       `json:"sessions,omitempty"`
+	ConflictSessions     []string       `json:"conflict_sessions,omitempty"`
+	Events               map[string]int `json:"events,omitempty"`
 	// Merged is true when the epic's branch carries this ticket's
 	// Ralph-Loop-Ticket trailer.
 	Merged     bool     `json:"merged"`
@@ -89,7 +93,8 @@ type InputsRow struct {
 // InputsTable is what `gx evolve inputs` reports for one epic.
 type InputsTable struct {
 	Epic string `json:"epic"`
-	// MedianElapsedSeconds is the baseline the slow flag compares against.
+	// MedianElapsedSeconds is the baseline the slow flag compares against: the
+	// median of elapsed time minus each ticket's rate-limit wait.
 	MedianElapsedSeconds int `json:"median_elapsed_seconds"`
 	// Deadlocks counts epic-wide deadlock events, which carry no ticket.
 	Deadlocks int `json:"deadlocks"`
@@ -144,31 +149,37 @@ func buildInputsTable(t evolveTarget, evs []runlog.Event, merged map[string]bool
 		fixes[p.Identifier] = append(fixes[p.Identifier], tk.Identifier)
 	}
 
+	schemas := make([]schema.Ticket, len(e.Tickets))
+	waits := make([]int, len(e.Tickets))
 	var elapsed []int
-	for _, tk := range e.Tickets {
+	for i, tk := range e.Tickets {
+		sc, err := schema.ParseTicket(tk.Path)
+		if err != nil {
+			return InputsTable{}, fmt.Errorf("ticket %s: %w", tk.Identifier, err)
+		}
+		schemas[i] = sc
+		waits[i] = rateLimitWait(sc.SessionIDs, byTicket[tk.Identifier])
 		if tk.ElapsedTime > 0 {
-			elapsed = append(elapsed, tk.ElapsedTime)
+			elapsed = append(elapsed, adjustedElapsed(tk.ElapsedTime, waits[i]))
 		}
 	}
 	median := medianInt(elapsed)
 
 	table := InputsTable{Epic: t.project + ":" + t.name, MedianElapsedSeconds: median, Deadlocks: deadlocks}
-	for _, tk := range e.Tickets {
-		sc, err := schema.ParseTicket(tk.Path)
-		if err != nil {
-			return InputsTable{}, fmt.Errorf("ticket %s: %w", tk.Identifier, err)
-		}
+	for i, tk := range e.Tickets {
+		sc := schemas[i]
 		row := InputsRow{
-			ID:              tk.Identifier,
-			Type:            tk.Type,
-			Status:          tk.Status,
-			ExpectedContext: tk.ExpectedContextWindow,
-			ActualContext:   tk.ActualContextWindow,
-			ElapsedSeconds:  tk.ElapsedTime,
-			Cost:            tk.ActualCost,
-			Merged:          merged[tk.Identifier],
-			FixTickets:      fixes[tk.Identifier],
-			Flags:           []string{},
+			RateLimitWaitSeconds: waits[i],
+			ID:                   tk.Identifier,
+			Type:                 tk.Type,
+			Status:               tk.Status,
+			ExpectedContext:      tk.ExpectedContextWindow,
+			ActualContext:        tk.ActualContextWindow,
+			ElapsedSeconds:       tk.ElapsedTime,
+			Cost:                 tk.ActualCost,
+			Merged:               merged[tk.Identifier],
+			FixTickets:           fixes[tk.Identifier],
+			Flags:                []string{},
 		}
 		row.WorkContext, row.WorkApprox = ticketspec.Work(tk)
 		if tk.Parent != nil {
@@ -290,7 +301,7 @@ func inputsFlags(tk tickets.Ticket, row InputsRow, median int) []string {
 	add(len(row.Sessions) > 1, flagRelaunch)
 	add(has(string(events.Nudged)), flagNudge)
 	add(ticketspec.IsOverrun(row.WorkContext, row.ExpectedContext), flagOverrun)
-	add(median > 0 && row.ElapsedSeconds > 2*median, flagSlow)
+	add(median > 0 && adjustedElapsed(row.ElapsedSeconds, row.RateLimitWaitSeconds) > 2*median, flagSlow)
 	add(tk.Status == string(schema.StatusDone) && !tk.Commitless && (row.ActualContext == 0 || row.ElapsedSeconds == 0), flagMetricsAbsent)
 	add(len(row.FixTickets) > 0, flagFixTickets)
 	add(row.Events[countHuh] > 0, flagHuh)
@@ -312,6 +323,40 @@ func inputsSeverity(flags []string) int {
 		}
 	}
 	return sev
+}
+
+func adjustedElapsed(elapsed, wait int) int {
+	return max(elapsed-wait, 0)
+}
+
+// rateLimitWait is the time the ticket's measured session spent waiting out a
+// usage limit. The measured session is the last of sessionIDs, the one the
+// elapsed time is read from (session ids are appended as sessions start).
+// A hold logs its sleeps on its resumed event; a hold cut off before that
+// counts as the span to the next pause of the same session.
+func rateLimitWait(sessionIDs []string, evs []runlog.Event) int {
+	if len(sessionIDs) == 0 {
+		return 0
+	}
+	session := sessionIDs[len(sessionIDs)-1]
+	total := 0
+	var open *runlog.Event
+	for i, ev := range evs {
+		if ev.AgentSession != session {
+			continue
+		}
+		switch ev.Type {
+		case string(events.PausedRateLimit):
+			if open != nil {
+				total += int(ev.Time.Sub(open.Time) / time.Second)
+			}
+			open = &evs[i]
+		case string(events.Resumed):
+			open = nil
+			total += ev.WaitedSeconds
+		}
+	}
+	return total
 }
 
 func medianInt(xs []int) int {

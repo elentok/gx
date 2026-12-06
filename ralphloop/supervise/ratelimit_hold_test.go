@@ -134,6 +134,42 @@ func TestHoldRateLimit_SamePastResetSleepsBetweenPrompts(t *testing.T) {
 	}
 }
 
+func TestHoldRateLimit_ResumedCarriesTheSummedSleepsOnly(t *testing.T) {
+	cases := map[string]struct {
+		reset time.Time
+		want  int
+	}{
+		"past reset continues at once": {holdClock.Add(-time.Hour), 2 * int(RateLimitPollInterval/time.Second)},
+		"known reset":                  {holdClock.Add(10 * time.Minute), 10*60 + int(RateLimitResetBuffer/time.Second)},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newHoldFixture(t)
+			if err := os.MkdirAll(filepath.Dir(runlog.RunLogPath(f.p.ScratchDir, f.p.EpicName)), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			f.limit(tc.reset)
+			if tc.reset.Before(holdClock) {
+				f.d.Runner = &clearLimitRunner{Runner: f.Runner, clearAfter: 3}
+			} else {
+				f.d.Runner = &clearLimitRunner{Runner: f.Runner, clearAfter: 1}
+			}
+			// The turn after "continue" is work, not wait.
+			f.onPrompt = func(time.Duration) { f.slept += time.Hour }
+			f.hold(t, tc.reset)
+
+			evs, _, err := runlog.ReadEvents(f.p.ScratchDir, f.p.EpicName)
+			if err != nil {
+				t.Fatal(err)
+			}
+			evs = slices.DeleteFunc(evs, func(ev runlog.Event) bool { return ev.Type != string(events.Resumed) })
+			if len(evs) != 1 || evs[0].WaitedSeconds != tc.want {
+				t.Errorf("resumed events = %+v, want one with waited_seconds %d", evs, tc.want)
+			}
+		})
+	}
+}
+
 func TestHoldRateLimit_LogsARefusedContinue(t *testing.T) {
 	f := newHoldFixture(t)
 	reset := holdClock.Add(-time.Hour)
