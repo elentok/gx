@@ -145,6 +145,21 @@ func TestClaudeLogin_AgentFailFailsOnlyTheAgentsTurns(t *testing.T) {
 	if n := r.testRequests(t); n != 1 {
 		t.Fatalf("test requests after the error turn = %d, want 1", n)
 	}
+
+	// gx sends the continue itself, a retry delay after the successful test
+	// request.
+	r.claude(t, "agent-fail", loginTurnsTicket+" off")
+	// The hold arms that delay with no sign a test can see, and a single advance
+	// made before it would never make it due.
+	var status string
+	if !testutil.Poll(r.BudgetLeft(), 250*time.Millisecond, func() bool {
+		r.claude(t, "advance", "1m")
+		status = r.TicketStatus(t, loginTurnsTicket)
+		return status == "done"
+	}) {
+		t.Fatalf("%s status = %q, want done; test requests = %d\nhistory:\n%s",
+			loginTurnsTicket, status, r.testRequests(t), r.Gx(t, "server", "tickets", "history", loginTurnsTicket))
+	}
 }
 
 func TestClaudeLogin_DieKillsTheTicketAgent(t *testing.T) {
