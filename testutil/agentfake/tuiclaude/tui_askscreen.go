@@ -105,7 +105,9 @@ func (d *askDialog) redraw() error {
 		return nil
 	}
 	d.t.dialog = d.ui.rows()
+	d.t.splitPause = time.Duration(d.ui.spec.FramePause)
 	d.t.draw()
+	d.t.splitPause = 0
 	return nil
 }
 

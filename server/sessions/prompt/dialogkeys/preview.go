@@ -94,29 +94,29 @@ func (k *keyDriver) typeNote(d claudeui.AskDialog, note string) error {
 		if _, err := k.press(keys); err != nil {
 			return err
 		}
-		cur, err := k.read()
-		if err != nil {
+		if _, err := k.readWhen(func(cur claudeui.AskDialog) error {
+			if cur.Preview == nil || !cur.Preview.NoteOpen {
+				return dialogMismatch("the note field is not open")
+			}
+			return nil
+		}); err != nil {
 			return err
-		}
-		if !cur.Preview.NoteOpen {
-			return dialogMismatch("the note field is not open")
 		}
 	}
 	if _, err := k.press("\x1b"); err != nil {
 		return err
 	}
-	cur, err := k.read()
-	if err != nil {
-		return err
-	}
-	switch {
-	case cur.Preview.NoteOpen:
-		return dialogMismatch("the note field did not close")
-	// The screen wraps a long note.
-	case claudeui.Normalize(cur.Preview.Note) != claudeui.Normalize(note):
-		return dialogMismatch("the note on screen is not the one typed")
-	case cur.Cursor != claudeui.AskCursorOption || cur.CursorIndex != d.CursorIndex:
-		return dialogMismatch("the cursor left the option")
-	}
-	return nil
+	_, err := k.readWhen(func(cur claudeui.AskDialog) error {
+		switch {
+		case cur.Preview == nil || cur.Preview.NoteOpen:
+			return dialogMismatch("the note field did not close")
+		// The screen wraps a long note.
+		case claudeui.Normalize(cur.Preview.Note) != claudeui.Normalize(note):
+			return dialogMismatch("the note on screen is not the one typed")
+		case cur.Cursor != claudeui.AskCursorOption || cur.CursorIndex != d.CursorIndex:
+			return dialogMismatch("the cursor left the option")
+		}
+		return nil
+	})
+	return err
 }

@@ -241,11 +241,13 @@ func (k *keyDriver) multi(d claudeui.AskDialog, picks []int, text string) error 
 		if err := k.enter(); err != nil {
 			return err
 		}
-		if cur, err = k.read(); err != nil {
+		if _, err = k.readWhen(func(d claudeui.AskDialog) error {
+			if j >= len(d.Options) || d.Options[j].Checked != want {
+				return dialogMismatch(fmt.Sprintf("row %d did not toggle", j+1))
+			}
+			return nil
+		}); err != nil {
 			return err
-		}
-		if cur.Options[j].Checked != want {
-			return dialogMismatch(fmt.Sprintf("row %d did not toggle", j+1))
 		}
 	}
 	if slices.Contains(picks, other) {
@@ -257,17 +259,19 @@ func (k *keyDriver) multi(d claudeui.AskDialog, picks []int, text string) error 
 			return err
 		}
 	}
-	cur, err := k.read()
+	cur, err := k.readWhen(func(d claudeui.AskDialog) error {
+		for j, o := range d.Options {
+			if o.Checked != slices.Contains(picks, j) {
+				return dialogMismatch(fmt.Sprintf("row %d is not in the state the answer needs", j+1))
+			}
+		}
+		if d.Advance == "" {
+			return dialogMismatch("there is no Next or Submit row")
+		}
+		return nil
+	})
 	if err != nil {
 		return err
-	}
-	for j, o := range cur.Options {
-		if o.Checked != slices.Contains(picks, j) {
-			return dialogMismatch(fmt.Sprintf("row %d is not in the state the answer needs", j+1))
-		}
-	}
-	if cur.Advance == "" {
-		return dialogMismatch("there is no Next or Submit row")
 	}
 	if _, err := k.moveTo(len(cur.Options)); err != nil {
 		return err
@@ -281,15 +285,17 @@ func (k *keyDriver) typeOther(row int, text string, checked bool) error {
 	if _, err := k.press(text); err != nil {
 		return err
 	}
-	d, err := k.read()
-	if err != nil {
-		return err
-	}
-	o := d.Options[row]
-	if o.Label != text || d.Cursor != claudeui.AskCursorOption || d.CursorIndex != row || (checked && !o.Checked) {
-		return dialogMismatch("the text did not land on the Other row")
-	}
-	return nil
+	_, err := k.readWhen(func(d claudeui.AskDialog) error {
+		if row >= len(d.Options) {
+			return dialogMismatch("the text did not land on the Other row")
+		}
+		o := d.Options[row]
+		if o.Label != text || d.Cursor != claudeui.AskCursorOption || d.CursorIndex != row || (checked && !o.Checked) {
+			return dialogMismatch("the text did not land on the Other row")
+		}
+		return nil
+	})
+	return err
 }
 
 // enter presses Enter on the row the cursor is on and needs the screen to
@@ -310,15 +316,30 @@ func (k *keyDriver) enter() error {
 // stays open until then, so after an answer a screen gx cannot read may be an
 // unconfirmed review; a dialog with one question just closes.
 func (k *keyDriver) submitReview(several bool) error {
-	d, ok := claudeui.ParseAskDialog(k.rows)
-	switch {
-	case !ok && several:
-		return dialogMismatch("gx cannot read the screen after the answer")
-	case !ok || !d.Review:
+	var d claudeui.AskDialog
+	ok := false
+	parse := func(rows []string) error {
+		d, ok = claudeui.ParseAskDialog(rows)
+		switch {
+		case !ok && several:
+			return dialogMismatch("gx cannot read the screen after the answer")
+		case ok && d.Review && (d.Cursor != claudeui.AskCursorOption || d.CursorIndex != 0):
+			return dialogMismatch("the review screen is not on Submit answers")
+		}
 		return nil
 	}
-	if d.Cursor != claudeui.AskCursorOption || d.CursorIndex != 0 {
-		return dialogMismatch("the review screen is not on Submit answers")
+	// A dialog with one question closed on Enter: nothing to wait for.
+	var err error
+	if several {
+		err = k.await(parse)
+	} else {
+		err = parse(k.rows)
+	}
+	if err != nil {
+		return err
+	}
+	if !ok || !d.Review {
+		return nil
 	}
 	return k.enter()
 }
@@ -340,14 +361,48 @@ func rowOf(d claudeui.AskDialog) int {
 // read parses the screen as last read and refuses one that is not the
 // question the answer started on.
 func (k *keyDriver) read() (claudeui.AskDialog, error) {
-	d, ok := claudeui.ParseAskDialog(k.rows)
-	switch {
-	case !ok:
-		return d, dialogMismatch("the screen is not a dialog gx can read")
-	case d.ID != k.id:
-		return d, dialogMismatch("the question on screen changed")
+	return k.readWhen(nil)
+}
+
+// readWhen is read plus a state check. A frame claude draws in parts can parse
+// with the old or a partial state, so a failing read or check sends no key and
+// re-reads the screen every step until it passes or the cap runs out; only then
+// does it refuse, with the error of the last read.
+func (k *keyDriver) readWhen(check func(claudeui.AskDialog) error) (claudeui.AskDialog, error) {
+	var d claudeui.AskDialog
+	err := k.await(func(rows []string) error {
+		var ok bool
+		d, ok = claudeui.ParseAskDialog(rows)
+		switch {
+		case !ok:
+			return dialogMismatch("the screen is not a dialog gx can read")
+		case d.ID != k.id:
+			return dialogMismatch("the question on screen changed")
+		}
+		if check != nil {
+			return check(d)
+		}
+		return nil
+	})
+	return d, err
+}
+
+// await runs good on the last screen read, and while it fails re-reads the
+// screen every step, sending no key, until the cap runs out.
+func (k *keyDriver) await(good func(rows []string) error) error {
+	deadline := time.Now().Add(k.cfg.Cap)
+	for {
+		err := good(k.rows)
+		if err == nil || !time.Now().Before(deadline) {
+			return err
+		}
+		time.Sleep(k.cfg.Step)
+		rows, _, rerr := k.conn.Screen(0)
+		if rerr != nil {
+			return rerr
+		}
+		k.rows = rows
 	}
-	return d, nil
 }
 
 // moveTo walks the cursor to row, checking the screen after every key.

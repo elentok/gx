@@ -159,6 +159,9 @@ type AskScreen struct {
 	MutateAfterKeys int `json:"mutate_after_keys,omitempty"`
 	// Panel draws the diff side panel beside every screen of the dialog.
 	Panel bool `json:"panel,omitempty"`
+	// FramePause, when above zero, writes each redraw after a key in two parts
+	// with this pause (nanoseconds) between them, split inside the dialog rows.
+	FramePause int64 `json:"frame_pause,omitempty"`
 	// ReviewLayout picks how the review screen is drawn: empty for the one that
 	// ends at the "2. Cancel" row, else one of the ReviewLayout constants.
 	ReviewLayout string `json:"review_layout,omitempty"`

@@ -12,6 +12,8 @@ import (
 
 type tui struct {
 	out io.Writer
+	// splitPause, when set, makes draw write the frame in two parts with this pause between.
+	splitPause time.Duration
 	// ack gets one byte after each handled control.
 	ack     io.Writer
 	opts    tuiOptions

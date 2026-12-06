@@ -447,5 +447,13 @@ func (t *tui) draw() {
 		}
 		rows = wrapped
 	}
-	fmt.Fprint(t.out, "\x1b[2J\x1b[H"+title+strings.Join(rows, "\r\n"))
+	frame := "\x1b[2J\x1b[H" + title + strings.Join(rows, "\r\n")
+	if t.splitPause > 0 {
+		// Cut inside the rows: the first half is on screen while the rest is still coming.
+		cut := len(frame) / 2
+		fmt.Fprint(t.out, frame[:cut])
+		time.Sleep(t.splitPause)
+		frame = frame[cut:]
+	}
+	fmt.Fprint(t.out, frame)
 }

@@ -324,6 +324,34 @@ func TestAskKeys_PreviewAnswerTypesTheNoteOnOneLineThenEnters(t *testing.T) {
 	}
 }
 
+func TestAskKeys_AFrameDrawnInTwoPartsIsAnswered(t *testing.T) {
+	t.Parallel()
+	// Longer than the fixture's 20ms settle step, shorter than the 1500ms cap.
+	const pause = 150 * time.Millisecond
+	t.Run("preview note", func(t *testing.T) {
+		t.Parallel()
+		f := startAskFixture(t, nil)
+		d := f.openScreen(t, agentfake.AskScreen{Questions: []agentfake.AskQuestion{layoutQ}, Panel: true, FramePause: int64(pause)})
+		card := f.waitCardTitle(t, layoutQ.Question)
+		if res := f.answerCard(t, card, wire.SessionAnswer{Choice: "2", Note: "narrow"}); res.Refused {
+			t.Fatalf("refused: %+v", res)
+		}
+		d.endedWith(t, map[string]string{layoutQ.Question: "Stacked", "note: " + layoutQ.Question: "narrow"})
+		d.wantKeys(t, append(append([]string{"down", "n"}, chars("narrow")...), "esc", "enter")...)
+	})
+	t.Run("review screen", func(t *testing.T) {
+		t.Parallel()
+		f := startAskFixture(t, nil)
+		d := f.openScreen(t, agentfake.AskScreen{Questions: []agentfake.AskQuestion{colorQ, nameQ}, Panel: true, FramePause: int64(pause)})
+		for _, title := range []string{"Which color?", "Which name?"} {
+			if res := f.answerCard(t, f.waitCardTitle(t, title), wire.SessionAnswer{Choice: "1"}); res.Refused {
+				t.Fatalf("%s refused: %+v", title, res)
+			}
+		}
+		d.wantKeys(t, "enter", "enter", "enter")
+	})
+}
+
 func TestAskKeys_PreviewScreenChangingDuringTheNoteStopsTheKeys(t *testing.T) {
 	t.Parallel()
 	f := startAskFixture(t, nil)
