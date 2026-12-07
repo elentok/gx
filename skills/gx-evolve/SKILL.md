@@ -55,8 +55,10 @@ epic's `code-review` ticket.
   never queue flags. Besides its tickets it has one `design-session`
   row per Design session on the map itself. Session and ticket rows share the deep-read cap: take
   flagged rows by rounds, most first (the table's order), instead of by severity. For each
-  `huh-cluster` the output lists the Huh? question text; that row's digest holds the skill text
-  that wrote it.
+  `huh-cluster` the output lists the Huh? question text. That row's digest names the skills the
+  session used and does not hold their full text. Put the question text in the reader's prompt, with:
+  "Report this Huh? question with the names of the skills the session used." The follow-up carries the
+  question, the skill names and the session id. Store no gx version.
   `spec-round-cap` fires on every `spec-round-` row when the map has at least 2 `spec-round-`
   tickets (gx-design's 2-round cap was reached). A `spec-round-` ticket records no session, so its
   row's session is inferred from the round's time: the conversation record that asked the latest
@@ -79,8 +81,16 @@ line." When a reply holds the report, save that reply to the assigned path with 
 while saving. Then check that each report file exists and is not empty, and re-dispatch once a
 subagent that left neither a file nor a report in its reply.
 
+Send the brief below as written. You may add flag rows and extra tasks to a prompt, but you may not
+widen its reading rule.
+
 Brief:
-"Read these digests. Report what in the tooling or process cost time, tokens or correctness —
+"Read only the digest files you are handed. Make no other file read and no search. Your only outside
+reads are `gx tickets show`, for a ticket id you meet, and a verb's `--help`. Anything else you would
+have needed is not read: name it on the closing `Not read:` line. Your cap on tool calls is the reads
+needed for every digest part you are handed (a long digest takes several reads), plus 6 other calls,
+the report write among them. At the cap, write the report and list the rest on `Not read:`.
+Report what in the tooling or process cost time, tokens or correctness —
 prompts, skills, agent docs, gx/ralph-loop behaviour — each with a quoted line or ticket id as
 evidence. Also list loud or hand-built shell commands: one that printed far more output than the
 agent used, or a long pipeline built by hand again and again (`| rg`, `| tail`, `2>&1 | ...`).
@@ -161,23 +171,42 @@ review finding changed stories or scope. Report each flag as a finding. Read its
 `gx tickets section <project:epic> "Review findings"` and
 `gx tickets section <project:epic> "Re-review findings"`; a section may be absent.
 
+### Duplicate search
+
+When `joined.md` is complete, write `queries.txt` in `<dir>` (file write) with one query per finding
+in it: a line `=== <finding id>`, then the finding's full text. Check rows, launch rows, verify-part
+findings and map flags are findings too. The "not read: past cap" table rows are not.
+
+Then run the search once for each target project (`gx`, and the epic's project when it is not `gx`),
+each run with its own candidates file:
+
+```sh
+gx tickets follow-up search --project <project> --queries-file <dir>/queries.txt --out <dir>/candidates-<project>.txt
+```
+
+The candidates files are for the consultant only: do not read them, and start no helper agent to
+search for duplicates.
+
 ## 5. Consultant triage
 
-Start **one** fresh-context, read-only subagent on the model from `gx agent model strongest` (as in gx-code-review). Brief it
-with:
+Start **one** fresh-context, read-only subagent on the model from `gx agent model strongest` (as in
+gx-code-review). Its prompt is the brief below as written, **the bar**, the path of `joined.md`, the
+paths of the candidates files and its result path in `<dir>`. Hand it no report paths from step 3.
 
-- The path of `joined.md` from step 4, and the report paths from step 3.
-- Titles and `## Problem` lines (read with `gx tickets show`) of every ticket in each **target
-  follow-ups epic** (`gx:follow-ups`, and `<project>:follow-ups` when the project is not gx), of
-  each one's archive (`follow-ups-archived`), and of every open ticket carrying a `category`,
-  including follow-ups already moved out of the follow-ups epic.
+Brief:
+"Your inputs are the joined findings file and the candidates files. Dedupe from the candidates only
+and make no tracker read. Never read Go source, skill text, run logs or raw transcripts to verify a
+finding: judge it on the evidence quoted in the joined file. When the candidates cannot settle a
+match, answer `match: none`. Apply the bar, rate impact, and approve or reject each finding with a
+one-line reason. You only advise: you are read-only except for your result file. Write your result
+there with a file write (Write), under `###` or deeper headings, with each approved finding's target,
+`category` and match (`match: <addr>` or `match: none`). Your cap on tool calls is the reads needed
+for your input files (a long file takes several reads), plus 6 other calls, the result write among
+them. At the cap, write your result and list what you did not read. Reply with the result path plus
+verdict lines (one per finding: id, verdict, short title), not the result. If the write is refused,
+do not retry under another name and do not write through the shell. Reply with the whole result as
+text."
 
-Ask it to dedupe, apply the bar below, rate impact, and approve or reject each finding with a
-one-line reason. It only advises: it is read-only except for its own file, at a path in `<dir>`. It
-writes its result there with a file write (Write), under `###` or deeper headings, with each approved
-finding's target, `category` and follow-up match. It replies with that path plus verdict lines (one
-per finding: id, verdict, short title), not the result. Tell it: "If the write is refused, do not
-retry under another name and do not write through the shell. Reply with the whole result as text."
 Save such a reply unchanged to the consultant path with a file write (Write).
 
 **The bar** — a finding is approved only when it has all of:
@@ -198,7 +227,8 @@ Read the consultant file. Hand each approved finding to the
 - the finding, its evidence and suggested fix; Source names this epic, the ticket addresses, the
   session ids and `gx-evolve`;
 - the consultant's target as the target project, and its `category`;
-- the consultant's match: `match: <addr>`, or `match: none`.
+- `match: <addr>`, only when the consultant named an address. For its `match: none`, pass no match,
+  so that the skill runs its own search and catches a duplicate the candidates missed.
 
 The skill decides the outcome (file, seen again, regression or drop) and prints the addresses step
 7 records.
