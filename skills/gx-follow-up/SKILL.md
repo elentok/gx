@@ -54,14 +54,24 @@ straight to step 3.
 Otherwise the candidates are the tickets of `<project>:follow-ups`, `<project>:follow-ups-archived`
 and, when the project has an epic named `test-health`, the tickets of `<project>:test-health`. Find
 them all with
-`gx tickets follow-up search --project <project> <words...>`: it matches any of the words in a
-title or `## Problem` (a quoted phrase counts as separate words) and prints address, status and title per hit, plus the close reason for an archived
-hit (`promoted to <address> (<status>)` names the tickets that carry the work). Open hits rank by matched words, then newest first, at most 10 per query; archived hits print newest first, at most 10. A line counts the hits left out (`--all` prints them). No hit prints `no matches`. Repeat `--query "<words>"` to search several
-phrases in one call; each query with no hit prints `no matches: <query>`. Never print the whole listings. When the finding names a failing test, search the candidates
-for that test name first. Judge each hit yourself, by title and `## Problem`: the same problem, not the same area.
+`gx tickets follow-up search --project <project> <words...>`: a ticket is a hit when its title or
+body shares a whole word with the query (`disk` does not find `disks`). Hits rank by relevance (a
+rare word counts more than a common one), equal scores newest first. It prints address, status and
+title per hit, plus the close reason for an archived hit (`promoted to <address> (<status>)` names
+the tickets that carry the work). The open and archived groups each hold at most 10 per query. A line
+counts the hits left out (`--all` prints them). No hit prints `no matches`. Repeat `--query "<words>"`
+to search several phrases in one call; each query with no hit prints `no matches: <query>`. Never
+print the whole listings. When the finding names a failing test, search the candidates for that test
+name first. Judge each hit yourself, by title and `## Problem`: the same problem, not the same area.
 
 `test-health` hits (every status) are their own group after the open hits, at most 10 per query. A
-test name (`TestFoo_Bar`, `x.test.ts`, `x.e2e.ts`) also matches anywhere in a `test-health` ticket body.
+hit on a test name (`TestFoo_Bar`, `x.test.ts`, `x.e2e.ts`) comes first there, also when the name is
+only part of a longer word.
+
+A caller that judges many findings from the output alone uses
+`gx tickets follow-up search --project <project> --queries-file <file> --out <file>`. In the query
+file, a `=== <id>` line starts a query and the lines under it are its text. The out file holds, per
+query, the 10 best hits across all groups, each with the first line of its `## Problem`.
 
 Then `gx tickets show <addr>` on each hit and judge it like a follow-ups hit. Check the exact test
 name first, then the file, then the error text. A `test-health` match needs no question, attended or

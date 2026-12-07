@@ -1,6 +1,7 @@
 package ticketsflow
 
 import (
+	"fmt"
 	"io"
 
 	"github.com/elentok/gx/cmd/cmdbase"
@@ -74,21 +75,38 @@ func newTicketsFollowUpCmd(d Deps) *cobra.Command {
 	var followUpProject string
 	var followUpSearchAll bool
 	var followUpQueries []string
+	var followUpQueriesFile, followUpOut string
 	followUpSearchCmd := &cobra.Command{
 		Use:   "search <words...>",
-		Short: "find open, test-health and archived follow-ups whose title or Problem mentions any of the words (a quoted phrase counts as separate words)",
-		Long: "Find open and archived follow-ups, and the project's test-health tickets, whose title or ## Problem mentions any of the words\n" +
-			"(case-insensitive, OR). A quoted phrase counts as separate words. Prints address, status and title per hit; an archived or\n" +
-			"closed test-health hit also shows its close reason. Open hits rank by the number of distinct query words they match, then newest first,\n" +
-			"at most 10 per query. test-health hits (every status) print next, after the open hits: a word that names a test (TestFoo, foo.test.ts,\n" +
-			"foo.e2e.ts) also matches anywhere in the ticket body; they rank test-name match, matched words, unfinished, newest, at most\n" +
-			"10 per query. Archived hits print newest first, at most 10. A line counts the hits left out of each group (--all prints them).\n" +
-			"No hit prints \"no matches\".",
+		Short: "rank open, test-health and archived follow-ups by relevance to the words",
+		Long: "Find open and archived follow-ups, and the project's test-health tickets, that share a word with the query, and rank them\n" +
+			"by relevance (BM25 over the title and the whole body, so a rare word counts more than a common one). A word is a run of\n" +
+			"letters and digits, matched whole and ignoring case. A word that repeats in a query counts each time. Equal scores rank\n" +
+			"newest first. Prints address, status and title per hit; an archived or closed test-health hit also shows its close reason.\n" +
+			"The groups print in this order: open, test-health (every status), archived. Each group holds at most 10 hits per query.\n" +
+			"In test-health, a hit on a test's name (TestFoo, foo.test.ts, foo.e2e.ts), also inside a longer word, comes first, and\n" +
+			"equal scores put unfinished tickets first. A line counts the hits left out of each group (--all prints them). No hit\n" +
+			"prints \"no matches\".\n\n" +
+			"With --queries-file and --out, write the 10 best hits of each query, across all groups, to the --out file, each with the\n" +
+			"first line of its ## Problem. In the queries file, a \"=== <id>\" line starts a query and the lines under it are its text.\n" +
+			"This form takes no words, --query or --all.",
 		Args: cobra.ArbitraryArgs,
 		RunE: func(c *cobra.Command, args []string) error {
-			return runTicketsFollowUpSearch(d, followUpProject, args, followUpQueries, followUpSearchAll, c.OutOrStdout())
+			switch {
+			case followUpQueriesFile == "" && followUpOut == "":
+				return runTicketsFollowUpSearch(d, followUpProject, args, followUpQueries, followUpSearchAll, c.OutOrStdout())
+			case followUpQueriesFile == "":
+				return fmt.Errorf("--out needs --queries-file")
+			case followUpOut == "":
+				return fmt.Errorf("--queries-file needs --out")
+			case len(args) > 0 || len(followUpQueries) > 0 || followUpSearchAll:
+				return fmt.Errorf("--queries-file takes no words, --query or --all")
+			}
+			return runTicketsFollowUpCandidates(d, followUpProject, followUpQueriesFile, followUpOut, c.OutOrStdout())
 		},
 	}
+	followUpSearchCmd.Flags().StringVar(&followUpQueriesFile, "queries-file", "", "file of \"=== <id>\" queries; write each one's best hits to --out")
+	followUpSearchCmd.Flags().StringVar(&followUpOut, "out", "", "file that --queries-file writes to")
 	followUpSearchCmd.Flags().StringArrayVar(&followUpQueries, "query", nil, "an extra query (repeatable); each query with no hit prints \"no matches: <query>\"")
 	followUpSearchCmd.Flags().BoolVar(&followUpSearchAll, "all", false, "print every open, test-health and archived hit, not just 10")
 	followUpSearchCmd.Flags().StringVar(&followUpProject, "project", "", "project to search (default: the cwd's)")

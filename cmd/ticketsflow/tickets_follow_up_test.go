@@ -340,10 +340,10 @@ func TestExecute_TicketsFollowUpSearch_MatchesOpenAndArchivedWithReason(t *testi
 		t.Errorf("search = %q, want %q", out, want)
 	}
 
-	// A word only in a non-Problem section does not match.
+	// A word only in a non-Problem section matches too.
 	out, err = runIn(t, repo, "tickets", "follow-up", "search", "--project", "mine", "guard")
-	if err != nil || out != "no matches\n" {
-		t.Errorf("search guard = %q, %v; want the no matches line", out, err)
+	if err != nil || out != "mine:follow-ups-archived/01  cancelled  Menu  (obsolete)\n" {
+		t.Errorf("search guard = %q, %v; want the archived hit", out, err)
 	}
 }
 
@@ -400,30 +400,123 @@ func TestExecute_TicketsFollowUpSearch_CapsArchivedHits(t *testing.T) {
 	}
 }
 
-func TestExecute_TicketsFollowUpSearch_RanksOpenHitsByMatchedWords(t *testing.T) {
+func TestExecute_TicketsFollowUpSearch_CountsRepeatedQueryWords(t *testing.T) {
 	repo, _ := followUpSearchProject(t,
-		[3]string{"05", "Both", "widget gadget"},
-		[3]string{"06", "Repeats", "widget widget widget"},
-		[3]string{"99", "One", "gadget"},
-		[3]string{"100", "Newest", "gadget"})
+		[3]string{"05", "A", "gadget"},
+		[3]string{"06", "B", "widget"})
 
-	// A word typed twice counts once.
-	out, err := runIn(t, repo, "tickets", "follow-up", "search", "widget", "gadget", "Widget")
+	out, err := runIn(t, repo, "tickets", "follow-up", "search", "widget", "gadget", "Gadget")
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "mine:follow-ups/05  draft  Both\nmine:follow-ups/100  draft  Newest\nmine:follow-ups/99  draft  One\nmine:follow-ups/06  draft  Repeats\n"
+	want := "mine:follow-ups/05  draft  A\nmine:follow-ups/06  draft  B\n"
 	if out != want {
 		t.Errorf("search = %q, want %q", out, want)
+	}
+}
+
+// archivedFollowUps writes one cancelled follow-up per (id, title, problem).
+func archivedFollowUps(t *testing.T, project string, drafts ...[3]string) {
+	t.Helper()
+	testutil.EnsureEpicTicketMD(t, filepath.Join(project, tickets.ArchivedFollowUpsEpic))
+	arch := filepath.Join(project, tickets.ArchivedFollowUpsEpic, "issues")
+	if err := os.MkdirAll(arch, 0755); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range drafts {
+		testutil.WriteFile(t, arch, d[0]+"-a.md", fmt.Sprintf("---\nid: %q\nstatus: cancelled\ntype: research\n---\n\n# %s — %s\n\n## Problem\n\n%s\n\n## Resolution\n\n- reason: obsolete\n", d[0], d[0], d[1], d[2]))
+	}
+}
+
+func TestExecute_TicketsFollowUpSearch_RanksRareWordsFirst(t *testing.T) {
+	repo, project := followUpSearchProject(t)
+	drafts := [][3]string{{"01", "Rare", "the zeppelin mooring snaps"}}
+	for i := 2; i <= 13; i++ {
+		drafts = append(drafts, [3]string{fmt.Sprintf("%02d", i), "Common", "the test is slow"})
+	}
+	archivedFollowUps(t, project, drafts...)
+
+	out, err := runIn(t, repo, "tickets", "follow-up", "search", "the", "test", "is", "slow", "zeppelin", "mooring")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first, _, _ := strings.Cut(out, "\n"); first != "mine:follow-ups-archived/01  cancelled  Rare  (obsolete)" {
+		t.Errorf("first = %q, want the old rare-word ticket:\n%s", first, out)
+	}
+}
+
+func TestExecute_TicketsFollowUpSearch_WritesCandidates(t *testing.T) {
+	var drafts [][3]string
+	for i := 1; i <= 12; i++ {
+		drafts = append(drafts, [3]string{fmt.Sprintf("%02d", i), "W", "\nwidget broke.\nsecond line."})
+	}
+	repo, project := followUpSearchProject(t, drafts...)
+	archivedFollowUps(t, project, [3]string{"01", "Gadget", "gadget leaks."})
+	dir := t.TempDir()
+	queries, outFile := filepath.Join(dir, "q.txt"), filepath.Join(dir, "out.md")
+	testutil.WriteFile(t, dir, "q.txt", "\n=== b\nThe gadget\nand the widget\n=== a\ngadget\n=== none\nzzz\n")
+
+	stdout, err := runIn(t, repo, "tickets", "follow-up", "search", "--queries-file", queries, "--out", outFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stdout != "wrote "+outFile+"\n" {
+		t.Errorf("stdout = %q", stdout)
+	}
+	got, err := os.ReadFile(outFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gadget := "mine:follow-ups-archived/01  cancelled  Gadget  (obsolete)\nProblem: gadget leaks.\n"
+	want := "### b\n" + gadget
+	for i := 12; i >= 4; i-- {
+		want += fmt.Sprintf("mine:follow-ups/%02d  draft  W\nProblem: widget broke.\n", i)
+	}
+	want += "### a\n" + gadget + "### none\nno matches\n"
+	if string(got) != want {
+		t.Errorf("candidates = %q, want %q", got, want)
+	}
+}
+
+func TestExecute_TicketsFollowUpSearch_RefusesBadCandidateCalls(t *testing.T) {
+	repo, _ := followUpSearchProject(t, [3]string{"05", "A", "widget"})
+	dir := t.TempDir()
+	good, out := filepath.Join(dir, "good"), filepath.Join(dir, "out")
+	testutil.WriteFile(t, dir, "good", "=== a\nwidget\n")
+	testutil.WriteFile(t, dir, "empty", "\n")
+	testutil.WriteFile(t, dir, "preamble", "hello\n=== a\nwidget\n")
+	testutil.WriteFile(t, dir, "blank", "=== a\n  \n=== b\nwidget\n")
+
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--queries-file", filepath.Join(dir, "empty"), "--out", out}, "no query"},
+		{[]string{"--queries-file", filepath.Join(dir, "preamble"), "--out", out}, "text before the first"},
+		{[]string{"--queries-file", filepath.Join(dir, "blank"), "--out", out}, `query "a" has no text`},
+		{[]string{"--queries-file", good}, "needs --out"},
+		{[]string{"--out", out, "widget"}, "needs --queries-file"},
+		{[]string{"--queries-file", good, "--out", out, "widget"}, "takes no words"},
+		{[]string{"--queries-file", good, "--out", out, "--query", "widget"}, "takes no words"},
+		{[]string{"--queries-file", good, "--out", out, "--all"}, "takes no words"},
+	} {
+		_, err := runIn(t, repo, append([]string{"tickets", "follow-up", "search"}, c.args...)...)
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("search %q err = %v, want %q", c.args, err, c.want)
+		}
+	}
+	if _, err := os.Stat(out); !os.IsNotExist(err) {
+		t.Errorf("a refused call wrote %s (stat err %v)", out, err)
 	}
 }
 
 func TestExecute_TicketsFollowUpSearch_CapsOpenHitsPerQuery(t *testing.T) {
 	var drafts [][3]string
 	for i := 1; i <= 23; i++ {
-		problem := "widget"
+		// 12 is the shortest, so it ranks first for both words.
+		problem := "widget filler filler"
 		if i > 12 {
-			problem = "gadget"
+			problem = "gadget filler filler"
 		}
 		if i == 12 {
 			problem = "widget gadget"
@@ -527,12 +620,15 @@ func TestExecute_TicketsFollowUpSearch_ReadsTestHealth(t *testing.T) {
 	if out := run("widget"); out != "mine:test-health/01  open  Flaky widget\n" {
 		t.Errorf("title hit = %q", out)
 	}
-	// A test name matches under ## Evidence; an ordinary word there does not.
-	if out := run("TestSnapshot_HandEdit"); out != "mine:test-health/01  open  Flaky widget\n" {
+	// A test name also matches inside a longer word; an ordinary word does not.
+	if out := run("TestSnapshot_Hand"); out != "mine:test-health/01  open  Flaky widget\n" {
 		t.Errorf("test name hit = %q", out)
 	}
-	if out := run("sprocket"); out != "no matches\n" {
-		t.Errorf("evidence word = %q, want no matches", out)
+	if out := run("sprocket"); out != "mine:test-health/01  open  Flaky widget\n" {
+		t.Errorf("evidence word = %q", out)
+	}
+	if out := run("sprock"); out != "no matches\n" {
+		t.Errorf("part of a word = %q, want no matches", out)
 	}
 	// Same id in both epics prints twice, follow-up first; every status shows, with its reason.
 	want := "mine:follow-ups/01  draft  Open\nmine:test-health/02  done  Old gizmo\n"
@@ -551,7 +647,7 @@ func TestExecute_TicketsFollowUpSearch_ReadsTestHealth(t *testing.T) {
 		health(fmt.Sprint(i), "open", "Bolt", "bolt", "x", "")
 	}
 	health("05", "open", "Named", "x", "TestOldName_Deep here", "")
-	out := run("bolt", "TestOldName_Deep")
+	out := run("bolt", "TestOldName_De")
 	lines := strings.Split(strings.TrimSpace(out), "\n")
 	if len(lines) != 11 || !strings.HasPrefix(lines[0], "mine:test-health/05 ") || lines[10] != "3 more test-health hits not shown; --all prints them" {
 		t.Errorf("capped = %q", out)

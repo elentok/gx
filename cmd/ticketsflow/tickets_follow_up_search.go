@@ -1,25 +1,27 @@
 package ticketsflow
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
 	"maps"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/elentok/gx/cmd/ticketref"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/bm25"
 	"github.com/elentok/gx/tickets/schema"
 )
 
-// runTicketsFollowUpSearch prints one line per open or archived follow-up of
-// project whose title or ## Problem contains any of words (case-insensitive),
-// so a dedupe reads a few hits instead of two whole listings. An archived hit
-// also shows its close reason. Open hits come query by query, ranked by matched
-// words then newest first; archived hits come newest first. all lifts both
-// caps. No hit prints "no matches". An empty project means the cwd project.
+// runTicketsFollowUpSearch prints the open, test-health and archived follow-ups
+// of project that match, group by group and query by query, ranked by
+// relevance, so a dedupe reads a few hits instead of whole listings. A
+// test-health or archived hit also shows its close reason. all lifts the caps.
+// No hit prints "no matches". An empty project means the cwd project.
 func runTicketsFollowUpSearch(d Deps, project string, words, queries []string, all bool, w io.Writer) error {
 	// Positional words form one query and each --query is another. Only a
 	// lone positional query keeps the bare "no matches" line.
@@ -32,184 +34,58 @@ func runTicketsFollowUpSearch(d Deps, project string, words, queries []string, a
 		return fmt.Errorf("follow-up search needs at least one word")
 	}
 	bare := len(queries) == 0
-	root, project, err := ticketref.ResolveProject(d.Env, project)
+	s, err := loadFollowUpSearch(d, project)
 	if err != nil {
 		return err
 	}
-	epics, err := tickets.Load(root)
-	if err != nil {
-		return err
-	}
-	hitLine := func(epic string, t tickets.Ticket) string {
-		a := tickets.Address{Project: project, Epic: epic, ID: t.Identifier}
-		return fmt.Sprintf("%s  %s  %s", a, t.Status, t.Title)
-	}
-	var openTickets, archivedTickets, healthTickets []tickets.Ticket
-	for _, e := range epics {
-		switch e.Name {
-		case tickets.FollowUpsEpic:
-			openTickets = append(openTickets, e.Tickets...)
-		case tickets.ArchivedFollowUpsEpic:
-			archivedTickets = append(archivedTickets, e.Tickets...)
-		case testHealthEpic:
-			healthTickets = append(healthTickets, e.Tickets...)
-		}
-	}
-	sortNewestFirst(openTickets)
-	sortNewestFirst(archivedTickets)
-	sortNewestFirst(healthTickets)
 
 	hit := make([]bool, len(qs))
-	var open []string
-	printed, leftOut := map[string]bool{}, map[string]bool{}
-	for i, q := range qs {
-		score := map[string]int{}
-		var ranked []tickets.Ticket
-		for _, t := range openTickets {
-			if n := t.MatchedWords(q); n > 0 {
-				hit[i] = true
-				score[t.Identifier] = n
-				ranked = append(ranked, t)
-			}
-		}
-		slices.SortStableFunc(ranked, func(a, b tickets.Ticket) int { return score[b.Identifier] - score[a.Identifier] })
-		added := 0
-		for _, t := range ranked {
-			switch {
-			case printed[t.Identifier]:
-			case all || added < maxOpenHits:
-				printed[t.Identifier] = true
-				open = append(open, hitLine(tickets.FollowUpsEpic, t))
-				added++
-			default:
-				leftOut[t.Identifier] = true
-			}
-		}
-	}
-	// A hit one query left out can still be printed by a later one.
-	maps.DeleteFunc(leftOut, func(id string, _ bool) bool { return printed[id] })
-
-	var archived []tickets.Ticket
-	for _, t := range archivedTickets {
-		matched := false
+	groups := []struct {
+		name    string
+		tickets []searchTicket
+		picked  []searchTicket
+		left    int
+	}{{name: "open", tickets: s.open}, {name: "test-health", tickets: s.health}, {name: "archived", tickets: s.archived}}
+	total := 0
+	for g := range groups {
+		group := &groups[g]
+		printed, leftOut := map[int]bool{}, map[int]bool{}
 		for i, q := range qs {
-			if t.MentionsAny(strings.Fields(q)...) {
-				hit[i], matched = true, true
-			}
-		}
-		if !matched {
-			continue
-		}
-		archived = append(archived, t)
-	}
-	// Test-health hits rank per query: test name, matched words, unfinished,
-	// then newest (healthTickets is already newest first).
-	var health []tickets.Ticket
-	healthLeft := map[string]bool{}
-	healthPrinted := map[string]bool{}
-	for i, q := range qs {
-		type scored struct {
-			t      tickets.Ticket
-			n      int
-			byName bool
-		}
-		var ranked []scored
-		for _, t := range healthTickets {
-			if n, byName := matchedHealthWords(t, q); n > 0 {
+			added := 0
+			for _, t := range s.rank(group.tickets, q) {
 				hit[i] = true
-				ranked = append(ranked, scored{t, n, byName})
-			}
-		}
-		slices.SortStableFunc(ranked, func(a, b scored) int {
-			if a.byName != b.byName {
-				if a.byName {
-					return -1
+				switch {
+				case printed[t.doc]:
+				case all || added < maxHits:
+					printed[t.doc] = true
+					group.picked = append(group.picked, t)
+					added++
+				default:
+					leftOut[t.doc] = true
 				}
-				return 1
-			}
-			if a.n != b.n {
-				return b.n - a.n
-			}
-			return finishedRank(a.t.Status) - finishedRank(b.t.Status)
-		})
-		added := 0
-		for _, s := range ranked {
-			switch {
-			case healthPrinted[s.t.Identifier]:
-			case all || added < maxHealthHits:
-				healthPrinted[s.t.Identifier] = true
-				health = append(health, s.t)
-				added++
-			default:
-				healthLeft[s.t.Identifier] = true
 			}
 		}
+		// A hit one query left out can still be printed by a later one.
+		maps.DeleteFunc(leftOut, func(doc int, _ bool) bool { return printed[doc] })
+		group.left = len(leftOut)
+		total += len(group.picked)
 	}
-	maps.DeleteFunc(healthLeft, func(id string, _ bool) bool { return healthPrinted[id] })
 
-	if bare && len(open)+len(health)+len(archived) == 0 {
+	if bare && total == 0 {
 		fmt.Fprintln(w, "no matches")
 		return nil
 	}
-	for _, line := range open {
-		fmt.Fprintln(w, line)
-	}
-	if left := len(leftOut); left > 0 {
-		fmt.Fprintf(w, "%d more open hits not shown; --all prints them\n", left)
-	}
-	shown := archived
-	if !all && len(shown) > maxArchivedHits {
-		shown = shown[:maxArchivedHits]
-	}
-	// Targets are resolved only for the lines printed, and the archive loads once.
-	var live, archive []tickets.Epic
-	var archiveErr error
-	loaded := false
-	locate := func(a tickets.Address) (tickets.Location, error) {
-		if !loaded {
-			loaded = true
-			live, archiveErr = tickets.LoadResolved(project, root)
-		}
-		if archiveErr != nil {
-			return tickets.Location{}, archiveErr
-		}
-		return tickets.LocateWith(project, root, live, a, func() ([]tickets.Epic, error) {
-			if archive == nil {
-				archive, archiveErr = tickets.LoadArchivedResolved(project, root, live)
-			}
-			return archive, archiveErr
-		})
-	}
-	printHit := func(epic string, t tickets.Ticket) error {
-		line := hitLine(epic, t)
-		reason := closeReason(t.Body)
-		if reason == "promoted" {
-			var err error
-			if reason, err = promotedSuffix(t.Body, locate); err != nil {
+	for _, group := range groups {
+		for _, t := range group.picked {
+			line, err := s.line(t)
+			if err != nil {
 				return err
 			}
+			fmt.Fprintln(w, line)
 		}
-		if reason != "" {
-			line += "  (" + reason + ")"
+		if group.left > 0 {
+			fmt.Fprintf(w, "%d more %s hits not shown; --all prints them\n", group.left, group.name)
 		}
-		fmt.Fprintln(w, line)
-		return nil
-	}
-	for _, t := range health {
-		if err := printHit(testHealthEpic, t); err != nil {
-			return err
-		}
-	}
-	if left := len(healthLeft); left > 0 {
-		fmt.Fprintf(w, "%d more test-health hits not shown; --all prints them\n", left)
-	}
-	for _, t := range shown {
-		if err := printHit(tickets.ArchivedFollowUpsEpic, t); err != nil {
-			return err
-		}
-	}
-	if left := len(archived) - len(shown); left > 0 {
-		fmt.Fprintf(w, "%d more archived hits not shown; --all prints them\n", left)
 	}
 	if !bare {
 		for i, q := range qs {
@@ -221,14 +97,216 @@ func runTicketsFollowUpSearch(d Deps, project string, words, queries []string, a
 	return nil
 }
 
-const (
-	maxOpenHits     = 10 // per query
-	maxArchivedHits = 10
-	maxHealthHits   = 10 // per query
-)
+// runTicketsFollowUpCandidates writes to outFile the best hits of each query in
+// queriesFile, across all groups, for a caller that judges from that file alone.
+func runTicketsFollowUpCandidates(d Deps, project, queriesFile, outFile string, w io.Writer) error {
+	data, err := os.ReadFile(queriesFile)
+	if err != nil {
+		return err
+	}
+	queries, err := parseQueriesFile(string(data))
+	if err != nil {
+		return fmt.Errorf("%s: %w", queriesFile, err)
+	}
+	s, err := loadFollowUpSearch(d, project)
+	if err != nil {
+		return err
+	}
+	everything := slices.Concat(s.open, s.health, s.archived)
+	slices.SortStableFunc(everything, newestFirst)
+
+	var out strings.Builder
+	for _, q := range queries {
+		fmt.Fprintf(&out, "### %s\n", q.id)
+		scores := s.index.Scores(q.text)
+		hits := slices.DeleteFunc(slices.Clone(everything), func(t searchTicket) bool { return scores[t.doc] == 0 })
+		slices.SortStableFunc(hits, func(a, b searchTicket) int { return cmp.Compare(scores[b.doc], scores[a.doc]) })
+		if len(hits) == 0 {
+			out.WriteString("no matches\n")
+		}
+		for _, t := range hits[:min(len(hits), maxHits)] {
+			line, err := s.line(t)
+			if err != nil {
+				return err
+			}
+			problem, _, _ := strings.Cut(strings.TrimSpace(schema.Section(t.Body, "Problem")), "\n")
+			fmt.Fprintf(&out, "%s\nProblem: %s\n", line, problem)
+		}
+	}
+	if err := os.WriteFile(outFile, []byte(out.String()), 0o644); err != nil {
+		return err
+	}
+	fmt.Fprintf(w, "wrote %s\n", outFile)
+	return nil
+}
+
+type searchQuery struct{ id, text string }
+
+// parseQueriesFile reads "=== <id>" lines, each followed by that query's text.
+func parseQueriesFile(data string) ([]searchQuery, error) {
+	var queries []searchQuery
+	for line := range strings.Lines(data) {
+		if id, ok := strings.CutPrefix(line, "=== "); ok {
+			queries = append(queries, searchQuery{id: strings.TrimSpace(id)})
+			continue
+		}
+		if len(queries) > 0 {
+			queries[len(queries)-1].text += line
+		} else if strings.TrimSpace(line) != "" {
+			return nil, errors.New("text before the first \"=== <id>\" line")
+		}
+	}
+	if len(queries) == 0 {
+		return nil, errors.New("no query: start each one with a \"=== <id>\" line")
+	}
+	for _, q := range queries {
+		if strings.TrimSpace(q.text) == "" {
+			return nil, fmt.Errorf("query %q has no text", q.id)
+		}
+	}
+	return queries, nil
+}
+
+const maxHits = 10 // per query, and per group in the default form
 
 // testHealthEpic holds a project's tracked flaky and failing tests.
 const testHealthEpic = "test-health"
+
+type searchTicket struct {
+	tickets.Ticket
+	epic string
+	doc  int // position in the index
+}
+
+// followUpSearch is the searched tickets of one project, each group newest
+// first, and the index over all of them.
+type followUpSearch struct {
+	project, root          string
+	open, health, archived []searchTicket
+	index                  *bm25.Index
+
+	// Promoted targets are resolved only for the lines printed, and the
+	// archive loads once.
+	live, archive []tickets.Epic
+	liveLoaded    bool
+	loadErr       error
+}
+
+func loadFollowUpSearch(d Deps, project string) (*followUpSearch, error) {
+	root, project, err := ticketref.ResolveProject(d.Env, project)
+	if err != nil {
+		return nil, err
+	}
+	epics, err := tickets.Load(root)
+	if err != nil {
+		return nil, err
+	}
+	s := &followUpSearch{project: project, root: root}
+	var docs []string
+	for _, e := range epics {
+		var group *[]searchTicket
+		switch e.Name {
+		case tickets.FollowUpsEpic:
+			group = &s.open
+		case tickets.ArchivedFollowUpsEpic:
+			group = &s.archived
+		case testHealthEpic:
+			group = &s.health
+		default:
+			continue
+		}
+		for _, t := range e.Tickets {
+			*group = append(*group, searchTicket{Ticket: t, epic: e.Name, doc: len(docs)})
+			docs = append(docs, searchText(t))
+		}
+	}
+	for _, group := range [][]searchTicket{s.open, s.health, s.archived} {
+		slices.SortStableFunc(group, newestFirst)
+	}
+	s.index = bm25.New(docs)
+	return s, nil
+}
+
+// searchText is the title and the body of t, without the body's heading line,
+// which repeats the title.
+func searchText(t tickets.Ticket) string {
+	body := strings.TrimLeft(t.Body, "\n")
+	if strings.HasPrefix(body, "# ") {
+		_, body, _ = strings.Cut(body, "\n")
+	}
+	return t.Title + "\n" + body
+}
+
+func newestFirst(a, b searchTicket) int { return tickets.CompareIDs(b.Ticket, a.Ticket) }
+
+// rank returns the tickets of group that match query, best first: by score,
+// then newest. In test-health a ticket that holds a test name of the query,
+// even inside a longer word, comes first, and equal scores put unfinished
+// tickets before finished ones.
+func (s *followUpSearch) rank(group []searchTicket, query string) []searchTicket {
+	scores := s.index.Scores(query)
+	byName := map[int]bool{}
+	var hits []searchTicket
+	for _, t := range group {
+		if t.epic == testHealthEpic && mentionsTestName(t.Ticket, query) {
+			byName[t.doc] = true
+		}
+		if scores[t.doc] > 0 || byName[t.doc] {
+			hits = append(hits, t)
+		}
+	}
+	slices.SortStableFunc(hits, func(a, b searchTicket) int {
+		if byName[a.doc] != byName[b.doc] {
+			if byName[a.doc] {
+				return -1
+			}
+			return 1
+		}
+		c := cmp.Compare(scores[b.doc], scores[a.doc])
+		if c == 0 && a.epic == testHealthEpic {
+			c = finishedRank(a.Status) - finishedRank(b.Status)
+		}
+		return c
+	})
+	return hits
+}
+
+// line is the hit line of t: address, status, title and, outside the open
+// follow-ups, the close reason.
+func (s *followUpSearch) line(t searchTicket) (string, error) {
+	a := tickets.Address{Project: s.project, Epic: t.epic, ID: t.Identifier}
+	line := fmt.Sprintf("%s  %s  %s", a, t.Status, t.Title)
+	if t.epic == tickets.FollowUpsEpic {
+		return line, nil
+	}
+	reason := closeReason(t.Body)
+	if reason == "promoted" {
+		var err error
+		if reason, err = promotedSuffix(t.Body, s.locate); err != nil {
+			return "", err
+		}
+	}
+	if reason != "" {
+		line += "  (" + reason + ")"
+	}
+	return line, nil
+}
+
+func (s *followUpSearch) locate(a tickets.Address) (tickets.Location, error) {
+	if !s.liveLoaded {
+		s.liveLoaded = true
+		s.live, s.loadErr = tickets.LoadResolved(s.project, s.root)
+	}
+	if s.loadErr != nil {
+		return tickets.Location{}, s.loadErr
+	}
+	return tickets.LocateWith(s.project, s.root, s.live, a, func() ([]tickets.Epic, error) {
+		if s.archive == nil {
+			s.archive, s.loadErr = tickets.LoadArchivedResolved(s.project, s.root, s.live)
+		}
+		return s.archive, s.loadErr
+	})
+}
 
 // isTestName reports whether w names a test: a Go test name (Test followed by
 // an uppercase letter, a digit or _) or a web test file name (second-to-last
@@ -247,27 +325,13 @@ func isTestName(w string) bool {
 	return (ext == "ts" || ext == "tsx") && (kind == "test" || kind == "e2e")
 }
 
-// matchedHealthWords counts the distinct words of query that match t as a
-// test-health ticket: by title or ## Problem, or, for a word that names a
-// test, anywhere in the title or body. byName is true when a test name matched.
-func matchedHealthWords(t tickets.Ticket, query string) (n int, byName bool) {
-	seen := map[string]bool{}
+// mentionsTestName reports whether a test name in query appears anywhere in
+// t's title or body, ignoring case.
+func mentionsTestName(t tickets.Ticket, query string) bool {
 	whole := strings.ToLower(t.Title + "\n" + t.Body)
-	for w := range strings.FieldsSeq(query) {
-		lw := strings.ToLower(w)
-		if seen[lw] {
-			continue
-		}
-		seen[lw] = true
-		switch {
-		case isTestName(w) && strings.Contains(whole, lw):
-			n++
-			byName = true
-		case t.MentionsAny(w):
-			n++
-		}
-	}
-	return n, byName
+	return slices.ContainsFunc(strings.Fields(query), func(w string) bool {
+		return isTestName(w) && strings.Contains(whole, strings.ToLower(w))
+	})
 }
 
 // finishedRank sorts unfinished tickets before done or cancelled ones.
@@ -276,10 +340,6 @@ func finishedRank(status string) int {
 		return 1
 	}
 	return 0
-}
-
-func sortNewestFirst(ts []tickets.Ticket) {
-	slices.SortStableFunc(ts, func(a, b tickets.Ticket) int { return tickets.CompareIDs(b, a) })
 }
 
 // promotedSuffix is "promoted to <address> (<status>), ..." for a note in the
