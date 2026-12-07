@@ -22,15 +22,27 @@ func TestToTicketsFileSizes(t *testing.T) {
 func TestSliceMeansOnlyTheDesignSlice(t *testing.T) {
 	for _, file := range []string{
 		"gx-to-tickets/SKILL.md", "gx-to-tickets/publishing.md", "gx-to-tickets/wide-refactors.md",
-		"gx-tdd/SKILL.md", "gx-wayfinder/SKILL.md", "gx-design/SKILL.md", "judge_prompt.go",
+		"gx-tdd/SKILL.md", "gx-wayfinder/SKILL.md", "gx-design/SKILL.md", "judge_prompt.go", "gx.md",
 	} {
 		text := strings.ToLower(normalizeSpace(readFile(t, file)))
-		for _, bad := range []string{"vertical slice", "vertical-slice", "vertical slicing", "pre-slice", "slices of a build"} {
+		for _, bad := range []string{"vertical slice", "vertical-slice", "slicing", "pre-slice", "slices of a build"} {
 			if strings.Contains(text, bad) {
 				t.Errorf("%s holds %q", file, bad)
 			}
 		}
 	}
+}
+
+// draft can plan a name other than <design>-impl, which verify-plan refuses, and
+// it runs before publish prints any name.
+func TestToTicketsVerifyPlanTakesTheDraftedSliceName(t *testing.T) {
+	publishing := normalizeSpace(readFile(t, "gx-to-tickets/publishing.md"))
+	requirePhrases(t, "publishing.md verify tickets",
+		sectionAfter(t, publishing, "**Plan the verify tickets**", "**Verify acceptance criteria"),
+		"`gx tickets verify-plan <project:slice-epic>", "`slice 1:`")
+	requirePhrases(t, "publishing.md <slice-epic>",
+		sectionAfter(t, publishing, "## 3. Publish the tickets", "Before you publish"),
+		"`draft` or `publish` printed")
 }
 
 // The keys, commands, printed lines and card answers are what gx and the Person

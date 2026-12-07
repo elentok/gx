@@ -294,6 +294,15 @@ func TestVerifyPlan_SplitRefusals(t *testing.T) {
 	}
 }
 
+func TestVerifyPlan_CommandAddressNamesTheOnePlannedSlice(t *testing.T) {
+	d, project, _, plan, _ := verifyRepo(t, "stories:\n  - story: 1\n")
+	plannedDesign(t, project, "  - {epic: demo-impl-1}\n")
+	err := execute(t, []string{"tickets", "verify-plan", "mine:demo-impl", "--plan", plan}, d)
+	if err == nil || !strings.Contains(err.Error(), "run verify-plan for demo-impl-1") {
+		t.Errorf("err = %v, want a refusal naming demo-impl-1", err)
+	}
+}
+
 func TestVerifyPlan_OneSliceKeepsTheEntryNames(t *testing.T) {
 	d, project, _, plan, _ := verifyRepo(t, "stories:\n  - story: 1\n")
 	m := plannedDesign(t, project, "  - {epic: demo-impl-1}\n")

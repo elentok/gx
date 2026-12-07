@@ -102,7 +102,7 @@ func resolveVerifyTarget(d Deps, cwd, epicArg string) (verifyTarget, error) {
 }
 
 // notASlice is the refusal for an epic of no Design. For the command address of
-// a split Design it names the Slices to run instead.
+// a Design it names the Slices to run instead.
 func notASlice(projectDir, name string) error {
 	if base, manifest := ticketspec.DesignDrafts(projectDir, name); manifest != "" && base != name {
 		dir := filepath.Join(projectDir, base)
@@ -113,6 +113,8 @@ func notASlice(projectDir, name string) error {
 				names[i] = s.Epic
 			}
 			return fmt.Errorf("epic %q is not a Slice of Design %q, which is split: run verify-plan for each of %s", name, base, strings.Join(names, ", "))
+		} else if list[0].Epic != name {
+			return fmt.Errorf("epic %q is not a Slice of Design %q: run verify-plan for %s", name, base, list[0].Epic)
 		}
 	}
 	return fmt.Errorf("epic %q is not a Slice of any Design, so it has no spec at docs/specs/<design>.md", name)

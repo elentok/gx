@@ -82,8 +82,8 @@ gx tickets publish <project:epic> --manifest <file>
 ```
 
 `publish` creates each missing implementation epic as a `draft`, so the scheduler cannot queue it
-before its tickets exist. It assigns the IDs in dependency order. `<slice-epic>` below is an epic name
-that `publish` printed. It may be `<design>-impl-1`, even with one Slice.
+before its tickets exist. It assigns the IDs in dependency order. `<slice-epic>` in this file is a
+Slice epic name that `draft` or `publish` printed. It may be `<design>-impl-1`, even with one Slice.
 
 Before you publish, run `gx tickets lint-claims <project:epic> --manifest <file>` once. It runs the
 claim checks over the whole manifest. A raw `go test` or `npx vitest` on a "Scoped run" line is also
@@ -146,9 +146,10 @@ Before step 2, split the spec's user stories into budgeted verify tickets. Skip 
 changes (a docs-only, skills-only or refactor epic). A backend-only epic with HTTP or command
 behavior is verified. The spec of every Slice is the Design's, `docs/specs/<design>.md`.
 
-**Plan the verify tickets** with `gx tickets verify-plan <project:epic> --plan <file> --manifest
+**Plan the verify tickets** with `gx tickets verify-plan <project:slice-epic> --plan <file> --manifest
 <manifest>`; the plan format and entry shapes are in [verify-planning.md](verify-planning.md).
-Publish the manifest once, together with the implement tickets. `gx tickets
+Take `<slice-epic>` from the `slice 1:` line that `draft` printed, not from the command's
+`<design>-impl`. Publish the manifest once, together with the implement tickets. `gx tickets
 verify-plan --table` prints the estimates. Do not copy them into the skill or the tickets.
 
 **Verify acceptance criteria must apply.** An autonomous verify ticket gets no acceptance criterion

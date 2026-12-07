@@ -141,7 +141,7 @@ func TestMockRulesAnchors(t *testing.T) {
 			"colours, casing, placement, tokens",
 		}},
 		{"to-tickets publishing", "gx-to-tickets/publishing.md", []string{
-			"gx tickets verify-plan <project:epic> --plan <file>",
+			"gx tickets verify-plan <project:slice-epic> --plan <file>",
 			"verify-plan --table` prints the estimates",
 			"`### Styling facts`",
 			"**Verify acceptance criteria must apply.**",
