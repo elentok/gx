@@ -14,7 +14,7 @@ Two related faults. A Codex digest holds message text only, so a reader limited 
 
 Three changes.
 
-1. Tighter instructions in the `gx-evolve` skill: a digest-only rule and a call cap for the deep-readers, and a pinned brief with a call cap for the consultant. The consultant dedupes from a pre-built follow-ups listing and never checks code.
+1. Tighter instructions in the `gx-evolve` skill: a digest-only rule and a call cap for the deep-readers, and a pinned brief with a call cap for the consultant. A light helper searches a pre-built follow-ups listing for possible duplicates. The consultant judges those candidates and never checks code.
 2. Smaller digests: a set of cuts that lose no text the readers can use (lossless cuts), plus a 30-line cap on a tool result. Together they save about 26% of digest bytes and lose about 1.9% of the text that follow-ups quote (4 of 154 follow-ups lose one quoted span).
 3. Fewer, better follow-ups: the consultant rates each finding. Real bugs and gaps are always filed, at most 1 useful idea is filed per run, and nits are not filed. This does not make a run cheaper. It cuts the work of fixing what a run files (today a mean of 5.4 follow-ups per run, about $0.48 each to fix).
 
@@ -35,11 +35,12 @@ Stories 1 to 10 and 37 were about a one-off proof script. They were removed in r
 15. As the Retro main session, I want the brief for the deep-readers to carry the same rule and cap every time, so that the cost does not depend on how I word it.
 16. (Removed in review.)
 17. As the consultant subagent, I want a pinned brief in the skill, so that my scope does not change from run to run.
-18. As the consultant subagent, I want to dedupe findings against a pre-built listing of existing follow-ups (title and `## Problem` line), so that I do not search the tracker myself.
+18. As the consultant subagent, I want the possible duplicates of each finding handed to me, so that I do not read the whole follow-ups listing or search the tracker.
 19. As the consultant subagent, I want the rule that I never verify code, so that I do not read Go source to judge a finding.
 20. As the consultant subagent, I want a cap on tool calls, so that triage does not run to dozens of calls.
-21. As the consultant subagent, I want to answer `match: none` when the listing cannot settle a match, so that I do not go searching to settle it.
-22. As the Retro main session, I want the follow-ups listing built before the consultant starts, so that the consultant needs no tracker reads.
+21. As the consultant subagent, I want to answer `match: none` when the candidates cannot settle a match, so that I do not go searching to settle it.
+22. As the Retro main session, I want the follow-ups listing built before the search starts, so that no helper needs tracker reads.
+47. As the person, I want a light helper to search the whole follow-ups listing, archive included, for possible duplicates of each finding, so that the strongest model does not pay to read the listing.
 23. As a deep-reader, I want each digest smaller, so that reading it costs less per call.
 24. As a deep-reader, I want a tool result cut to 30 lines (the first 15 and the last 15, with an omitted-lines marker), so that long output does not fill the digest.
 25. As a deep-reader, I want an error result cut by the same cap, so that one long error does not dominate a digest.
@@ -89,11 +90,20 @@ Stories 1 to 10 and 37 were about a one-off proof script. They were removed in r
 
 ### Evolve skill: consultant brief
 
-- The skill pins a consultant brief. It names its inputs: the joined findings file and the follow-ups listing (title and `## Problem` line of each ticket the skill step lists today: the target follow-ups epics, their archives, and the open tickets that carry a category). The consultant is not handed the deep-readers' report files, because the joined file already holds the quoted evidence.
-- The consultant dedupes from that listing only. It never reads Go source, skill text, run logs or raw transcripts to verify a finding. A finding is judged on the evidence the deep-readers quoted.
-- When the listing cannot settle a match, the consultant answers `match: none`. The `gx-evolve` skill passes a match to the follow-up filing skill only when it is a ticket address. The filing skill skips its search when it is handed `match: none`, so `gx-evolve` hands it no match instead. The filing skill then does its own dedupe, and a wrong `none` does not file a duplicate.
+- The skill pins a consultant brief. It names its inputs: the joined findings file and the candidates file of the duplicate search (below). The consultant is handed neither the follow-ups listing nor the deep-readers' report files. The joined file already holds the quoted evidence.
+- The consultant dedupes from the candidates only. It never reads Go source, skill text, run logs or raw transcripts to verify a finding. A finding is judged on the evidence the deep-readers quoted.
+- When the candidates cannot settle a match, the consultant answers `match: none`. The `gx-evolve` skill passes a match to the follow-up filing skill only when it is a ticket address. The filing skill skips its search when it is handed `match: none`, so `gx-evolve` hands it no match instead. The filing skill then does its own dedupe, and a wrong `none` does not file a duplicate.
 - The consultant brief carries a call cap: the reads needed for its input files, plus a fixed allowance for other calls (the implementer's choice, about 6). At the cap, it writes its result and lists what it did not read.
-- `gx evolve inputs` writes the follow-ups listing to a file in its output directory, and names the file in the text table and in the JSON output. So the listing exists before the consultant starts, it does not depend on how a run words its tracker reads, and neither the main session nor the consultant builds it.
+- `gx evolve inputs` writes the follow-ups listing to a file in its output directory, and names the file in the text table and in the JSON output. Each entry has the ticket address, the title and the first `## Problem` line. The tickets are those the skill step lists today: the target follow-ups epics, their archives, and the open tickets that carry a category. So the listing exists before the search starts, it does not depend on how a run words its tracker reads, and no helper builds it.
+
+### Evolve skill: duplicate search
+
+- After the findings are joined and before the consultant starts, the main session starts one helper on the light model (`gx agent model light`, Haiku on Claude). Its brief is pinned in the skill.
+- The helper reads the follow-ups listing and the joined findings file, and nothing else. It writes a candidates file: for each finding, the listing entries that may be the same problem, or none. The number of candidates per finding is the implementer's choice, about 5.
+- The helper only proposes. The consultant decides whether a candidate is a match.
+- The main session passes file paths and does not read the listing itself.
+- The full listing is about 410 KB for `gx`, and most of it is the archive. An Opus consultant that read it would pay about $0.60 to $0.90 per run. The helper's read costs under $0.10 (an estimate from gx's price table).
+- A duplicate the helper misses is still searched for by the follow-up filing skill, because `gx-evolve` hands it no match.
 
 ### Follow-up rating and cap
 
@@ -155,10 +165,10 @@ No stored mock has a sample element. This block does not apply.
 
 ## Verification
 
-Stories 11 to 22 (the instructions):
+Stories 11 to 22 and 47 (the instructions):
 
 - Flow-catalog flows: none.
-- CLI checks: read the skill's deep-read brief and its consultant brief. Verify the brief has the digest-only rule, the allowed outside reads (`gx tickets show` and a verb's `--help`), the `Not read:` line, a call cap, and no raw-chunk command. Verify both caps cover every handed file plus a fixed allowance, and say what to do at the cap. Verify the consultant brief names the joined file and the listing file and no report paths, forbids code checks, and says `match: none` when the listing cannot settle a match. Verify the filing step hands the filing skill a match only when it is a ticket address. Run `gx evolve inputs <epic>` and verify it writes the listing file and names it in the table and in the `--json` output.
+- CLI checks: read the skill's deep-read brief and its consultant brief. Verify the brief has the digest-only rule, the allowed outside reads (`gx tickets show` and a verb's `--help`), the `Not read:` line, a call cap, and no raw-chunk command. Verify both caps cover every handed file plus a fixed allowance, and say what to do at the cap. Verify the skill starts a duplicate search helper on `gx agent model light` before the consultant, with a pinned brief that reads only the listing and the joined file and writes candidates per finding. Verify the consultant brief names the joined file and the candidates file, no listing and no report paths, forbids code checks, and says `match: none` when the candidates cannot settle a match. Verify the filing step hands the filing skill a match only when it is a ticket address. Run `gx evolve inputs <epic>` and verify it writes the listing file and names it in the table and in the `--json` output.
 - New flows or scenarios to write: none.
 
 Stories 23 to 36 (the digests):
