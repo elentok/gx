@@ -19,6 +19,7 @@ import (
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/chatdrafts"
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/server/wire/prompttext"
@@ -439,6 +440,33 @@ func TestPrintPromoteResult(t *testing.T) {
 	var exit *cmdbase.ExitError
 	if !errors.As(err, &exit) || exit.Code != 1 || !strings.Contains(out, ops.ReasonPromoteDesignDeleted) || !strings.Contains(out, "/store/proj/.promotes/idea") {
 		t.Errorf("deleted --json: out = %q, err = %v", out, err)
+	}
+}
+
+func TestDesignsWorktree_PlannedSplitIgnoresTheUnsplitImplBranch(t *testing.T) {
+	store := t.TempDir()
+	servertest.WriteTicket(t, store, "proj", "map", "01", "first", "")
+	if err := os.WriteFile(filepath.Join(store, "proj", "map", "ticket.md"), []byte("---\nkind: map\n---\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rigs.WritePlannedSplit(t, filepath.Join(store, "proj", "map"), "map")
+	repo := testutil.TempRepo(t)
+	if out, err := exec.Command("git", "-C", repo, "branch", "map-impl").CombinedOutput(); err != nil {
+		t.Fatalf("git branch: %v\n%s", err, out)
+	}
+	servertest.SetProjectRepoNoAutoMerge(t, store, "proj", repo)
+	h := servertest.StartWithStore(t, store, servertest.WithTestHolder())
+
+	var out bytes.Buffer
+	if err := runDesignsWorktree(context.Background(), h.Client, &out, true, wire.DesignWorktreeRequest{Epic: "proj:map"}); err != nil {
+		t.Fatal(err)
+	}
+	var res wire.DesignWorktreeResult
+	if err := json.Unmarshal(out.Bytes(), &res); err != nil {
+		t.Fatalf("output %q: %v", out.String(), err)
+	}
+	if res.AfterBranch || filepath.Base(res.Path) != "map-design" {
+		t.Errorf("worktree = %+v, want the map-design worktree before Branch", res)
 	}
 }
 

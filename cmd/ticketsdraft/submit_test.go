@@ -391,13 +391,25 @@ func TestDraft_StartTimeSurvivesSubmitAndASecondRun(t *testing.T) {
 // instead of the -impl epic leaves the name unplanned.
 func TestDraftSubmit_MapAddressChecksTheImplEpicTickets(t *testing.T) {
 	plan := strings.Replace(submitPlan, "title: Alpha thing\n", "title: Alpha thing\n    blocked_by: [\"01\"]\n", 1)
-	for _, addr := range []string{"mine:demo", "mine:demo-impl", "mine:demo-part-2"} {
-		t.Run(addr, func(t *testing.T) {
+	for _, tc := range []struct {
+		name, addr, first string
+		planned           bool
+	}{
+		{name: "design", addr: "mine:demo", first: "demo-impl"},
+		{name: "first slice", addr: "mine:demo-impl", first: "demo-impl"},
+		{name: "later slice", addr: "mine:demo-part-2", first: "demo-impl"},
+		{name: "planned split", addr: "mine:demo", first: "demo-impl-1", planned: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			addr := tc.addr
 			d, planPath, _ := draftSetup(t, plan)
 			drafts := designMap(t, d)
 			d.CommandTree = func() *cobra.Command { return &cobra.Command{Use: "gx"} }
 			projectDir := filepath.Dir(filepath.Dir(drafts))
 			twoSlices := "---\nkind: map\nstatus: open\nslices:\n  - epic: demo-impl\n    branch: demo-impl\n  - epic: demo-part-2\n    branch: demo-part-2\n---\n\n# demo\n"
+			if tc.planned {
+				twoSlices = "---\nkind: map\nstatus: open\n---\n\n# demo\n"
+			}
 			if err := os.WriteFile(filepath.Join(projectDir, "demo", "ticket.md"), []byte(twoSlices), 0o644); err != nil {
 				t.Fatal(err)
 			}
@@ -405,8 +417,8 @@ func TestDraftSubmit_MapAddressChecksTheImplEpicTickets(t *testing.T) {
 				t.Fatal(err)
 			}
 			for epic, build := range map[string]string{
-				"demo":      "Decide the thing.",
-				"demo-impl": "This adds `docs/nowhere.md`.",
+				"demo":   "Decide the thing.",
+				tc.first: "This adds `docs/nowhere.md`.",
 			} {
 				issues := filepath.Join(projectDir, epic, "issues")
 				if err := os.MkdirAll(issues, 0o755); err != nil {
@@ -421,6 +433,20 @@ func TestDraftSubmit_MapAddressChecksTheImplEpicTickets(t *testing.T) {
 				t.Fatalf("draft: %v", err)
 			}
 			manifest := filepath.Join(drafts, "manifest.yaml")
+			if tc.planned {
+				body, err := os.ReadFile(manifest)
+				if err != nil {
+					t.Fatal(err)
+				}
+				// draft records the unsplit name; plan the split in its place.
+				planned := strings.Replace(string(body), "epic: demo-impl\n", "epic: demo-impl-1\n", 1)
+				if planned == string(body) {
+					t.Fatalf("manifest records no demo-impl Slice:\n%s", body)
+				}
+				if err := os.WriteFile(manifest, []byte(planned), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
 			editBody(t, manifest, "alpha", "## Where to look", badPath)
 			fillBody(t, manifest, "alpha")
 
@@ -430,6 +456,9 @@ func TestDraftSubmit_MapAddressChecksTheImplEpicTickets(t *testing.T) {
 				t.Fatalf("submit: %v\n%s", err, out.String())
 			}
 			requireState(t, manifest, "alpha", "written")
+			if tc.planned {
+				return // a second draft of this unsplit plan would undo the hand-made split
+			}
 
 			if err := execute(t, []string{"tickets", "draft", "mine:demo", "--plan", planPath}, d); err != nil {
 				t.Fatalf("second draft: %v\n%s", err, out.String())

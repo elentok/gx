@@ -356,6 +356,48 @@ func TestAutoQueue_ANotReadySliceDuringTheCountdownQueuesNoneAndNamesItInTheBann
 	}
 }
 
+func TestAutoQueue_PlannedSlicesQueueInPlanOrder(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	writePlannedMap(t, store, "open")
+	f := rigs.StartHeldAdvancing(t, store)
+	setAutoQueue(t, f, true)
+	releaseAutoQueue(t, f)
+	var got []string
+	if !servertest.Poll(5*time.Second, func() bool {
+		got = strings.Split(queueText(f), "\n")
+		return len(got) == 2
+	}) {
+		t.Fatalf("queue = %q, want both planned Slices", got)
+	}
+	if !strings.HasSuffix(got[0], ":map-impl-1") || !strings.HasSuffix(got[1], ":map-impl-2") {
+		t.Errorf("queue = %q, want map-impl-1 then map-impl-2", got)
+	}
+}
+
+func TestAutoQueue_ADraftPlannedSliceQueuesNoneAndNamesItInTheBanner(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	writePlannedMap(t, store, "open")
+	f := rigs.StartHeldAdvancing(t, store)
+	setAutoQueue(t, f, true)
+	md := "---\nstatus: draft\n---\n\n# map-impl-2\n"
+	if err := os.WriteFile(filepath.Join(store, "proj", "map-impl-2", "ticket.md"), []byte(md), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !servertest.Poll(5*time.Second, func() bool {
+		reason, err := f.H.Server.Prompt().AutoQueueNotReady("proj", "map")
+		return err == nil && reason != ""
+	}) {
+		t.Fatal("the server never saw the draft Slice")
+	}
+	releaseAutoQueue(t, f)
+	waitForBanner(t, f, "did not queue map-impl-1, map-impl-2: map-impl-2 is a draft")
+	if got := queueText(f); got != "" {
+		t.Errorf("queue = %q, want nothing queued", got)
+	}
+}
+
 func TestAutoQueue_ACycleBannerNamesEverySliceInListOrder(t *testing.T) {
 	t.Parallel()
 	store := t.TempDir()

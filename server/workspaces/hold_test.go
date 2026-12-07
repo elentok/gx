@@ -76,6 +76,44 @@ func TestHold_QueuedSliceRefusesTheDesign(t *testing.T) {
 	}
 }
 
+// plannedFixture is the Design proj:two with no Slice list, whose manifest plans
+// two-impl-1 and two-impl-2; proj:two-impl is an unrelated epic.
+func plannedFixture(t *testing.T) rigs.DesignsFixture {
+	t.Helper()
+	store := t.TempDir()
+	servertest.WriteTicket(t, store, "proj", "two", "01", "first", "")
+	if err := os.WriteFile(filepath.Join(store, "proj", "two", "ticket.md"), []byte("---\nkind: map\n---\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rigs.WritePlannedSplit(t, filepath.Join(store, "proj", "two"), "two")
+	for _, epic := range []string{"two-impl", "two-impl-2"} {
+		rigs.WriteEpicFiles(t, store, epic, "---\nstatus: open\n---\n", map[string]string{"01-a.md": rigs.IssueMD("01", "open", "", "A")})
+	}
+	return rigs.StartDesignsIn(t, store)
+}
+
+func TestHold_PlannedSliceHoldsTheDesignButNotTheUnsplitName(t *testing.T) {
+	for addr, held := range map[string]string{"proj:two-impl-2": "proj:two", "proj:two-impl": "proj:two-impl"} {
+		t.Run(addr, func(t *testing.T) {
+			res := hold(t, plannedFixture(t), true, false, addr)
+			if res.Results[0].Refused() || !slices.Equal(res.Held, []string{held}) {
+				t.Errorf("hold %s = %+v, want %s held", addr, res, held)
+			}
+		})
+	}
+}
+
+func TestHold_QueuedPlannedSliceRefusesTheDesign(t *testing.T) {
+	f := plannedFixture(t)
+	if res, err := f.H.Client.Queue.Add(f.Ctx, "proj:two-impl-2", ""); err != nil || res.Refused {
+		t.Fatalf("queue add = %+v, %v", res, err)
+	}
+	res := hold(t, f, true, false, "proj:two")
+	if r := res.Results[0]; !r.Refused() || r.Reason != wire.ReasonHoldQueued || len(res.Held) != 0 {
+		t.Errorf("hold proj:two = %+v, want the queue refusal", res)
+	}
+}
+
 func liveIDs(t *testing.T, f rigs.DesignsFixture) []string {
 	t.Helper()
 	var ids []string

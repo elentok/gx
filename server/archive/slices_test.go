@@ -151,6 +151,51 @@ func TestArchiveSlices_ClashRenamesTheFirstSliceWithItsDesignAndTheOthersAlone(t
 	}
 }
 
+// A numbered Slice is not named after its Design's -impl pair, so a rename of
+// the Design leaves it alone.
+func TestArchiveSlices_ClashKeepsNumberedSliceNamesAndBranches(t *testing.T) {
+	store := t.TempDir()
+	proj := filepath.Join(store, "proj")
+	if err := os.MkdirAll(filepath.Join(proj, ".archive", "big"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	servertest.WriteCompleteEpic(t, store, "big")
+	md := "---\nkind: map\ndesign_step: done\nslices:\n  - epic: big-impl-1\n    branch: big-impl-1\n  - epic: big-impl-2\n    branch: big-impl-2\n---\n"
+	if err := os.WriteFile(filepath.Join(proj, "big", "ticket.md"), []byte(md), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	names := []string{"big-impl-1", "big-impl-2"}
+	for _, slice := range names {
+		servertest.WriteCompleteEpic(t, store, slice)
+		if err := epicstamp.StampEpicFields(filepath.Join(proj, slice), map[string]any{"merged_at": time.Now().UTC()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := rig{rigs.StartDesignsIn(t, store), store}
+
+	if got := r.archive(t, false, false, "proj:big")[0]; got.NewAddress != "proj:big-2" {
+		t.Fatalf("archive = %+v, want new_address proj:big-2", got)
+	}
+	slices := r.epic(t, "big-2").Slices
+	if len(slices) != len(names) {
+		t.Fatalf("slices = %+v, want %v", slices, names)
+	}
+	a := r.archived(t)
+	for i, name := range names {
+		if s := slices[i]; s.Epic != name || s.Branch != name || !a[name] {
+			t.Errorf("slices[%d] = %+v, archived = %v, want %s", i, s, a, name)
+		}
+	}
+	if got := r.unarchive(t, "proj:big-2")[0]; got.Status != wire.TargetDone {
+		t.Fatalf("unarchive = %+v", got)
+	}
+	for _, name := range append([]string{"big-2"}, names...) {
+		if !r.isActive(name) {
+			t.Errorf("%s is not live", name)
+		}
+	}
+}
+
 func TestUnarchiveSlices_ClashAppliesTheSameRule(t *testing.T) {
 	r := startTwo(t, "done")
 	if got := r.archive(t, false, false, "proj:two")[0]; got.Status != wire.TargetDone {

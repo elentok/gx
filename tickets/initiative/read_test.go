@@ -1,6 +1,8 @@
 package initiative
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -189,6 +191,29 @@ func TestBackLink(t *testing.T) {
 	multi := tickets.Epic{Name: "multi-impl", IsInitiative: true}
 	if bl := BackLinkFor(multi, []tickets.Epic{multi, design("multi", "a")}); bl.Milestone != 0 || bl.Problem != nil {
 		t.Fatalf("initiative named like a slice = %+v", bl)
+	}
+}
+
+func TestPlannedSplitNamesAndBackLinks(t *testing.T) {
+	init := initEpic([]string{ms("a", "dp")}, "")
+	dp := tickets.Epic{Name: "dp", IsMap: true, Initiative: "ini", Milestone: "a", Path: t.TempDir()}
+	manifest := sliceslist.ManifestPath(dp.Path)
+	if err := os.MkdirAll(filepath.Dir(manifest), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(manifest, []byte("slices:\n  - epic: dp-impl-1\n  - epic: dp-impl-2\ntickets: []\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if m := Read(init, []tickets.Epic{dp}, nil).Milestones[0]; m.ImplEpic != "dp-impl-1" || m.Slices != nil {
+		t.Errorf("milestone = %+v, want dp-impl-1 and no listed Slices", m)
+	}
+	unsplit, second := tickets.Epic{Name: "dp-impl"}, tickets.Epic{Name: "dp-impl-2"}
+	all := []tickets.Epic{init, dp, unsplit, second}
+	if bl := BackLinkFor(unsplit, all); bl.Milestone != 0 {
+		t.Errorf("dp-impl = %+v, want no back-link", bl)
+	}
+	if bl := BackLinkFor(second, all); bl.Milestone != 1 || bl.Initiative != "ini" {
+		t.Errorf("dp-impl-2 = %+v, want milestone 1", bl)
 	}
 }
 

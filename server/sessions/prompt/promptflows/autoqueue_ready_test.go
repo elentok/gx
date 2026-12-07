@@ -11,6 +11,7 @@ import (
 	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil/agentfake"
 )
@@ -179,6 +180,32 @@ func writeSlicedMap(t *testing.T, store string, specs ...sliceSpec) {
 		if err := os.WriteFile(filepath.Join(store, "proj", s.name, "ticket.md"), []byte(md), 0o644); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// writePlannedMap is writeSlicedMap for a Design with no Slice list, whose
+// manifest plans map-impl-1 and map-impl-2.
+func writePlannedMap(t *testing.T, store, secondStatus string) {
+	t.Helper()
+	writeSlicedMap(t, store, sliceSpec{name: "map-impl-1", status: "open"}, sliceSpec{name: "map-impl-2", status: secondStatus})
+	dir := filepath.Join(store, "proj", "map")
+	if err := os.WriteFile(filepath.Join(dir, "ticket.md"), []byte("---\nkind: map\ndesign_step: branch\n---\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rigs.WritePlannedSplit(t, dir, "map")
+}
+
+func TestAutoQueueNotReady_AMissingPlannedSliceNamesItself(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	writePlannedMap(t, store, "missing")
+	h := servertest.StartWithStore(t, store)
+	got, err := h.Server.Prompt().AutoQueueNotReady("proj", "map")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "there is no map-impl-2 epic"; !strings.Contains(got, want) {
+		t.Errorf("reason = %q, want it to contain %q", got, want)
 	}
 }
 
