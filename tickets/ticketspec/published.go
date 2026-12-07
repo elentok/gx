@@ -29,7 +29,17 @@ type PublishedRow struct {
 	ID        string    `json:"id"`
 	CreatedAt time.Time `json:"created_at"`
 	From      []string  `json:"from,omitempty"`
-	State     string    `json:"state"`
+	// ClosedFrom are the follow-ups of From that publish is done with, so one a
+	// Person reopens stays open.
+	ClosedFrom []string `json:"closed_from,omitempty"`
+	State      string   `json:"state"`
+}
+
+// PublishedEpic notes an epic publish set out to create. Done is set once the
+// epic and its Design list entry exist.
+type PublishedEpic struct {
+	Epic string `json:"epic"`
+	Done bool   `json:"done"`
 }
 
 // Address is the address publish gave the ticket.
@@ -37,7 +47,26 @@ func (r PublishedRow) Address() string { return r.Epic + "/" + r.ID }
 
 // Published is the publish record of one manifest. Its writers hold LockProgress.
 type Published struct {
-	Tickets []PublishedRow `json:"tickets"`
+	Epics   []PublishedEpic `json:"epics,omitempty"`
+	Tickets []PublishedRow  `json:"tickets"`
+}
+
+// Epic returns the note of epic, or nil.
+func (p *Published) Epic(epic string) *PublishedEpic {
+	for i := range p.Epics {
+		if p.Epics[i].Epic == epic {
+			return &p.Epics[i]
+		}
+	}
+	return nil
+}
+
+// SetEpic replaces the note of epic; nil drops it.
+func (p *Published) SetEpic(epic string, note *PublishedEpic) {
+	p.Epics = slices.DeleteFunc(p.Epics, func(e PublishedEpic) bool { return e.Epic == epic })
+	if note != nil {
+		p.Epics = append(p.Epics, *note)
+	}
 }
 
 // Row returns the row of slug in the first of epics that has one, or nil.

@@ -12,7 +12,7 @@ import (
 
 // foundTicket is where a written entry's ticket is now.
 type foundTicket struct {
-	ID, Address string
+	ID, Address, Path, Status string
 	// InEpic reports that it is still in the epic being published into.
 	InEpic bool
 }
@@ -135,7 +135,7 @@ func sortEntries(record ticketspec.Published, epics []string, projectDir, epicPa
 		if !ok {
 			return g, fmt.Errorf("no address for ticket %s", t.Path)
 		}
-		g.written[e.Slug] = foundTicket{ID: t.Identifier, Address: address.String(), InEpic: filepath.Dir(filepath.Dir(t.Path)) == filepath.Clean(epicPath)}
+		g.written[e.Slug] = foundTicket{ID: t.Identifier, Address: address.String(), Path: t.Path, Status: t.Status, InEpic: filepath.Dir(filepath.Dir(t.Path)) == filepath.Clean(epicPath)}
 	}
 	return g, nil
 }

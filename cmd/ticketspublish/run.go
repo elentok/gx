@@ -6,20 +6,13 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 	"text/tabwriter"
 
 	"github.com/elentok/gx/cmd/claimlint"
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/cmd/ticketref"
-	"github.com/elentok/gx/cmd/ticketsmove"
-	"github.com/elentok/gx/config"
-	"github.com/elentok/gx/conversations"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/epicname"
-	"github.com/elentok/gx/tickets/epicwrite"
-	"github.com/elentok/gx/tickets/schema"
-	designslices "github.com/elentok/gx/tickets/slices"
 	"github.com/elentok/gx/tickets/ticketmove"
 	"github.com/elentok/gx/tickets/ticketspec"
 )
@@ -80,7 +73,25 @@ func (d Deps) publishTickets(epicArg, manifestPath string, opts publishOptions, 
 		defer unlock()
 	}
 	epicPath := filepath.Join(projectDir, name)
-	resolve := followUpResolver(d, cwd, project)
+	resolve := followUpResolver(d, cwd, project, projectDir, manifestPath)
+
+	// Finish an epic a killed run was creating. A failure of this run takes back
+	// what it added; the defer is not run by a kill.
+	record, err := ticketspec.ReadPublished(manifestPath)
+	if err != nil {
+		return nil, err
+	}
+	var undoEpic func()
+	defer func() {
+		if err != nil && undoEpic != nil {
+			undoEpic()
+		}
+	}()
+	if note := record.Epic(project + ":" + name); note != nil && !note.Done && !opts.DryRun {
+		if undoEpic, err = d.setupEpic(manifestPath, projectDir, project, name); err != nil {
+			return nil, err
+		}
+	}
 
 	// One checker for the whole publish, so it builds the checkout once.
 	commands := claimlint.NewCommands(d.CommandTree(), d.Env, d.Delegation, cwd)
@@ -113,41 +124,31 @@ func (d Deps) publishTickets(epicArg, manifestPath string, opts publishOptions, 
 			return nil, err
 		}
 	}
-	if len(plan.Tickets) == 0 {
-		return nil, printPublished(w, plan.Rows, opts.JSON)
-	}
-
 	// The lint report goes to stderr when the table is JSON, so stdout stays parseable.
 	lintOut := w
 	if opts.JSON && d.Stderr != nil {
 		lintOut = d.Stderr
 	}
-	report, err := claimlint.LintEpic(commands, co, epicPath, "", plan.Lint, lintOut)
-	if err != nil {
-		return nil, err
+	if len(plan.Tickets) > 0 {
+		report, err := claimlint.LintEpic(commands, co, epicPath, "", plan.Lint, lintOut)
+		if err != nil {
+			return nil, err
+		}
+		if report.Refused() && !opts.AllowClaimMisses {
+			return nil, &cmdbase.ExitError{Code: 1}
+		}
+		printBundledAdvisories(lintOut, co.TopDirs, plan)
 	}
-	if report.Refused() && !opts.AllowClaimMisses {
-		return nil, &cmdbase.ExitError{Code: 1}
-	}
-	printBundledAdvisories(lintOut, co.TopDirs, plan)
 
 	if opts.DryRun {
 		return nil, printPublished(w, plan.Rows, opts.JSON)
 	}
 
-	if !epicExists {
-		if err := createDraftLoopEpic(d.Dirs(), projectDir, project, name); err != nil {
+	if !epicExists && len(plan.Tickets) > 0 {
+		// Creating the epic may stamp a map's completion; that stamp stays on rollback.
+		if undoEpic, err = d.setupEpic(manifestPath, projectDir, project, name); err != nil {
 			return nil, err
 		}
-		// Creating the epic may stamp a map's completion; that stamp stays on rollback.
-		defer func() {
-			if err != nil {
-				_ = os.RemoveAll(epicPath)
-				if design, ok := designslices.FirstOf(name); ok {
-					_ = designslices.Remove(filepath.Join(projectDir, design), name)
-				}
-			}
-		}()
 		// Plan again: only the lock on the created epic makes the IDs safe.
 		var unlock func()
 		if plan, unlock, err = lockAndPlan(epicPath, planFor); err != nil {
@@ -166,22 +167,13 @@ func (d Deps) publishTickets(epicArg, manifestPath string, opts publishOptions, 
 		plan.remove()
 		return nil, err
 	}
-	return func() error { return d.archivePromoted(plan) }, nil
-}
-
-// createDraftLoopEpic creates the epic a publish is into, when it is missing.
-func createDraftLoopEpic(cfgDirs config.Dirs, projectDir, project, name string) error {
-	// The name is checked again: it can be taken since the pre-plan check.
-	if err := epicname.Refuse(projectDir, project, name); err != nil {
-		return err
+	var written []string
+	for _, row := range plan.Rows {
+		if !row.Deleted {
+			written = append(written, row.Slug)
+		}
 	}
-	records, err := conversations.DirIn(cfgDirs)
-	if err != nil {
-		return err
-	}
-	fields := epicwrite.EpicFields{Kind: tickets.KindLoop, Status: string(schema.StatusDraft)}
-	_, err = epicwrite.CreateEpic(records, projectDir, name, fields, "")
-	return err
+	return func() error { return d.archivePromoted(cwd, manifestPath, plan.EpicKey, written) }, nil
 }
 
 // lockAndPlan locks the epic and plans against its tickets as read under the
@@ -200,7 +192,8 @@ func lockAndPlan(epicPath string, planFor func(tickets.Epic) (*publishPlan, erro
 }
 
 // writeAll writes every planned ticket as draft, validates them, then opens
-// them. On failure it removes the plan's tickets.
+// them and the drafts a killed run left. On failure it removes the plan's
+// tickets.
 func (d Deps) writeAll(projectDir string, plan *publishPlan) (err error) {
 	defer func() {
 		if err != nil {
@@ -208,8 +201,10 @@ func (d Deps) writeAll(projectDir string, plan *publishPlan) (err error) {
 		}
 	}()
 	write := d.fileWriter()
-	if err := plan.record(ticketspec.PublishedPlanned, plan.Tickets...); err != nil {
-		return err
+	if len(plan.Tickets) > 0 {
+		if err := plan.record(ticketspec.PublishedPlanned, plan.Tickets...); err != nil {
+			return err
+		}
 	}
 	for _, t := range plan.Tickets {
 		if err := write(t.Path, t.Draft, 0o644); err != nil {
@@ -230,25 +225,7 @@ func (d Deps) writeAll(projectDir string, plan *publishPlan) (err error) {
 			return err
 		}
 	}
-	return nil
-}
-
-// archivePromoted closes each follow-up the plan promoted as `promoted`, noting
-// the new addresses. It stops at the first failure and names the follow-up.
-func (d Deps) archivePromoted(plan *publishPlan) error {
-	closeFn := d.CloseFollowUp
-	if closeFn == nil {
-		closeFn = func(addr, reason, note string, w io.Writer) error {
-			return ticketsmove.CloseFollowUp(d.Env, addr, reason, note, w)
-		}
-	}
-	for _, from := range plan.PromotedOrder {
-		note := "promoted to " + strings.Join(plan.Promoted[from], ", ")
-		if err := closeFn(from, ticketsmove.ReasonPromoted, note, io.Discard); err != nil {
-			return fmt.Errorf("tickets published, but archiving follow-up %s failed: %w", from, err)
-		}
-	}
-	return nil
+	return plan.openLeftovers()
 }
 
 func printPublished(w io.Writer, rows []publishedTicket, jsonOut bool) error {

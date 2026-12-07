@@ -63,10 +63,10 @@ type publishPlan struct {
 	Record           ticketspec.Published
 	AllowCheckMisses bool
 	AllowFileOverlap bool
-	// Promoted maps each follow-up address the manifest names to the addresses
-	// of the new tickets that cite it, in the order the follow-ups first appear.
-	Promoted      map[string][]string
-	PromotedOrder []string
+	// EpicKey is "project:epic", as the publish record names it.
+	EpicKey string
+	// Unopened are the written tickets whose row does not say opened.
+	Unopened []unopenedTicket
 	// Drafted holds the slugs of the manifest's progress file.
 	Drafted map[string]bool
 	// UnorderedRefs is empty under --allow-unordered-refs.
@@ -75,25 +75,38 @@ type publishPlan struct {
 
 // resolveFrom turns a manifest `from:` address into its canonical form, or
 // refuses it when it is not a draft/open follow-up of the target's project.
-type resolveFrom func(addr string) (string, error)
+// promoted reports a closed one that this publish promoted, which is accepted.
+type resolveFrom func(addr string) (canon string, promoted bool, err error)
 
 // followUpResolver is the resolveFrom of project: every address must name a
-// draft or open ticket in that project's follow-ups epic.
-func followUpResolver(d Deps, cwd, project string) resolveFrom {
-	return func(addr string) (string, error) {
-		a, t, err := ticketref.FindWriteTicket(d.Dirs(), cwd, addr)
+// ticket in that project's follow-ups epic.
+func followUpResolver(d Deps, cwd, project, projectDir, manifestPath string) resolveFrom {
+	return func(addr string) (string, bool, error) {
+		a, at, err := ticketref.Locate(d.Dirs(), cwd, addr)
 		if err != nil {
-			return "", fmt.Errorf("from %q: %w", addr, err)
+			return "", false, fmt.Errorf("from %q: %w", addr, err)
 		}
+		refusal := at.FollowedRefusal(a)
+		closed := refusal != nil || !isUnclosed(at.Ticket.Status)
+		if closed && a.Project == project && a.Epic == tickets.FollowUpsEpic {
+			ours, err := promotedByRecord(projectDir, manifestPath, a)
+			if err != nil || ours {
+				return a.String(), ours, err
+			}
+		}
+		if refusal != nil {
+			return "", false, fmt.Errorf("from %q: %w", addr, refusal)
+		}
+		a = at.Addr
 		switch {
 		case a.Project != project:
-			return "", fmt.Errorf("from %q: follow-up is in project %q, not %q", addr, a.Project, project)
+			return "", false, fmt.Errorf("from %q: follow-up is in project %q, not %q", addr, a.Project, project)
 		case a.Epic != tickets.FollowUpsEpic:
-			return "", fmt.Errorf("from %q: not a ticket of a %s epic", addr, tickets.FollowUpsEpic)
-		case t.Status != string(schema.StatusDraft) && t.Status != string(schema.StatusOpen):
-			return "", fmt.Errorf("from %q: follow-up is %s; want draft or open", addr, t.Status)
+			return "", false, fmt.Errorf("from %q: not a ticket of a %s epic", addr, tickets.FollowUpsEpic)
+		case closed:
+			return "", false, fmt.Errorf("from %q: follow-up is %s; want draft or open", addr, at.Ticket.Status)
 		}
-		return a.String(), nil
+		return a.String(), false, nil
 	}
 }
 
@@ -131,7 +144,7 @@ func (p *publishPlan) record(state string, planned ...plannedTicket) error {
 // {{commit}} with commit. Nothing is written.
 func planPublish(epicPath, manifestPath, commit string, opts publishOptions, epic tickets.Epic, resolve resolveFrom, env ticketspec.LintEnv) (*publishPlan, error) {
 	canon := func(addr string) string {
-		if c, err := resolve(addr); err == nil {
+		if c, _, err := resolve(addr); err == nil {
 			return c
 		}
 		return addr
@@ -211,7 +224,7 @@ func planPublish(epicPath, manifestPath, commit string, opts publishOptions, epi
 		Record:           record,
 		AllowCheckMisses: opts.AllowCheckMisses,
 		AllowFileOverlap: opts.AllowFileOverlap,
-		Promoted:         map[string][]string{},
+		EpicKey:          epicKey,
 		Drafted:          map[string]bool{},
 	}
 	for _, row := range progress.Tickets {
@@ -227,6 +240,9 @@ func planPublish(epicPath, manifestPath, commit string, opts publishOptions, epi
 			row := publishedTicket{Slug: e.Slug, Window: e.ExpectedContextWindow}
 			if f, ok := groups.written[e.Slug]; ok {
 				row.Address = f.Address
+				if record.Row(e.Slug, epicKey).State != ticketspec.PublishedOpened {
+					plan.Unopened = append(plan.Unopened, unopenedTicket{Slug: e.Slug, Path: f.Path, Draft: f.Status == string(schema.StatusDraft)})
+				}
 			} else {
 				row.Address, row.Deleted = groups.deleted[e.Slug], true
 			}
@@ -253,17 +269,16 @@ func planPublish(epicPath, manifestPath, commit string, opts publishOptions, epi
 			}
 			t.BlockedBy = append(t.BlockedBy, schema.TicketID(ref))
 		}
-		var from []string
+		var from, closedFrom []string
 		for _, raw := range e.From {
-			canon, err := resolve(raw)
+			canon, promoted, err := resolve(raw)
 			if err != nil {
 				fromErrs = append(fromErrs, fmt.Errorf("%s: %w", e.Slug, err))
 				continue
 			}
-			if _, seen := plan.Promoted[canon]; !seen {
-				plan.PromotedOrder = append(plan.PromotedOrder, canon)
+			if promoted {
+				closedFrom = append(closedFrom, canon)
 			}
-			plan.Promoted[canon] = append(plan.Promoted[canon], address.String())
 			from = append(from, canon)
 		}
 		origins := from
@@ -287,7 +302,7 @@ func planPublish(epicPath, manifestPath, commit string, opts publishOptions, epi
 		plan.Lint = append(plan.Lint, ticketspec.LintEntry{Name: e.Slug, Type: e.Type, Body: e.Body, BlockedBy: e.BlockedBy})
 		plan.Tickets = append(plan.Tickets, plannedTicket{
 			publishedTicket: row,
-			Record:          ticketspec.PublishedRow{Epic: epicKey, Slug: e.Slug, ID: id, CreatedAt: now, From: from},
+			Record:          ticketspec.PublishedRow{Epic: epicKey, Slug: e.Slug, ID: id, CreatedAt: now, From: from, ClosedFrom: closedFrom},
 			ID:              id,
 			Path:            path,
 			Type:            e.Type,

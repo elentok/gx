@@ -4,7 +4,6 @@ package epicwrite
 import (
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,6 +11,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/conversations"
+	"github.com/elentok/gx/fsutil"
 	"github.com/elentok/gx/projectlock"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/epicstamp"
@@ -105,27 +105,34 @@ func (f EpicFields) validate() error {
 // refuses, with or without a ticket.md. A map the new epic completes is
 // stamped from the conversations recorded in conversationsDir.
 func CreateEpic(conversationsDir, projectDir, name string, fields EpicFields, body string) (string, error) {
+	path, _, err := CreateListedEpic(conversationsDir, projectDir, name, fields, body)
+	return path, err
+}
+
+// CreateListedEpic is CreateEpic that also returns the path of the Design whose
+// list took the new epic, or "".
+func CreateListedEpic(conversationsDir, projectDir, name string, fields EpicFields, body string) (_, listedOn string, _ error) {
 	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/:\\") {
-		return "", fmt.Errorf("invalid epic name %q", name)
+		return "", "", fmt.Errorf("invalid epic name %q", name)
 	}
 	if err := fields.validate(); err != nil {
-		return "", err
+		return "", "", err
 	}
 	if yamlPart, text, ok := schema.SplitFrontmatter(strings.TrimLeft(body, "\n")); ok {
 		fromBody, err := ParseEpicFields(yamlPart)
 		if err != nil {
-			return "", err
+			return "", "", err
 		}
 		if fields, err = mergeEpicFields(fields, fromBody); err != nil {
-			return "", err
+			return "", "", err
 		}
 		body = text
 	}
 	if fields.Kind == "" {
-		return "", errors.New("kind is required (map, loop, backlog or initiative)")
+		return "", "", errors.New("kind is required (map, loop, backlog or initiative)")
 	}
 	if err := fields.validate(); err != nil {
-		return "", err
+		return "", "", err
 	}
 	if fields.Status == "" {
 		fields.Status = string(schema.StatusDraft)
@@ -133,33 +140,33 @@ func CreateEpic(conversationsDir, projectDir, name string, fields EpicFields, bo
 
 	epicPath := filepath.Join(projectDir, name)
 	if _, err := os.Stat(epicPath); err == nil {
-		return "", fmt.Errorf("epic %q already exists", name)
+		return "", "", fmt.Errorf("epic %q already exists", name)
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return "", err
+		return "", "", err
 	}
 	if fields.Kind == tickets.KindBacklog {
 		backlogs, err := tickets.BacklogNames(projectDir)
 		if err != nil {
-			return "", err
+			return "", "", err
 		}
 		if len(backlogs) >= tickets.MaxBacklogs {
-			return "", fmt.Errorf("project already has %d backlogs (the limit)", tickets.MaxBacklogs)
+			return "", "", fmt.Errorf("project already has %d backlogs (the limit)", tickets.MaxBacklogs)
 		}
 	}
 
 	fields.CreatedAt = time.Now().UTC()
 	fm, err := yaml.Marshal(fields)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	// Stamp the map before creating anything, so a failure leaves no new epic.
-	mapPath, unlisted, err := mapCompletedBy(projectDir, name, fields.Kind)
+	mapPath, _, err := mapCompletedBy(projectDir, name, fields.Kind)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if mapPath != "" {
 		if err := StampMapCompletion(conversationsDir, mapPath, fields.CreatedAt); err != nil {
-			return "", err
+			return "", "", err
 		}
 	}
 	text := strings.Trim(body, "\n")
@@ -167,17 +174,28 @@ func CreateEpic(conversationsDir, projectDir, name string, fields EpicFields, bo
 		text = "# " + name
 	}
 	if err := writeEpicFiles(projectDir, epicPath, "---\n"+string(fm)+"---\n\n"+text+"\n"); err != nil {
-		return epicPath, err
+		return epicPath, "", err
 	}
-	// The Design's list takes the first Slice after the epic exists, outside the
-	// project lock: the append takes the lock itself. A failed append leaves no
-	// epic behind.
-	if unlisted != nil {
-		if err := designslices.Append(mapPath, 0, *unlisted); err != nil {
-			return "", errors.Join(err, os.RemoveAll(epicPath))
-		}
+	// A failed append leaves no epic behind.
+	if listedOn, err = ListFirstSlice(projectDir, name, fields.Kind); err != nil {
+		return "", "", errors.Join(err, os.RemoveAll(epicPath))
 	}
-	return epicPath, nil
+	return epicPath, listedOn, nil
+}
+
+// ListFirstSlice adds the epic to the list of the Design whose first Slice it
+// is, when that list is empty, and returns that Design's path, or "". It runs
+// after the epic exists, outside the project lock: the append takes the lock
+// itself.
+func ListFirstSlice(projectDir, name, kind string) (string, error) {
+	mapPath, entry, err := mapCompletedBy(projectDir, name, kind)
+	if err != nil || entry == nil {
+		return "", err
+	}
+	if err := designslices.Append(mapPath, 0, *entry); err != nil {
+		return "", err
+	}
+	return mapPath, nil
 }
 
 // writeEpicFiles creates the epic directory and its ticket.md under the
@@ -191,15 +209,14 @@ func writeEpicFiles(projectDir, epicPath, content string) error {
 	if err := os.MkdirAll(filepath.Join(epicPath, "issues"), 0o755); err != nil {
 		return err
 	}
-	f, err := os.OpenFile(filepath.Join(epicPath, "ticket.md"), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-	if err != nil {
+	// A link of a finished file: a kill leaves no partial ticket.md, and an
+	// existing one is still refused.
+	tmp := filepath.Join(epicPath, fmt.Sprintf("ticket.md.tmp-%d", os.Getpid()))
+	if err := fsutil.WriteFileAtomic(tmp, []byte(content)); err != nil {
 		return err
 	}
-	_, err = io.WriteString(f, content)
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	return err
+	defer os.Remove(tmp)
+	return os.Link(tmp, filepath.Join(epicPath, "ticket.md"))
 }
 
 // StampMapCompletion stamps the map at mapPath as completed at at: its

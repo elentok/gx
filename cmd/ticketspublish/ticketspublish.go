@@ -7,6 +7,7 @@ import (
 	"os"
 
 	"github.com/elentok/gx/cmd/cmdbase"
+	"github.com/elentok/gx/fsutil"
 	"github.com/elentok/gx/selfbuild"
 	"github.com/elentok/gx/tickets/ticketspec"
 
@@ -16,8 +17,8 @@ import (
 // Deps is the hooks of publish on top of the shared env.
 type Deps struct {
 	cmdbase.Env
-	// WriteFile writes ticket files; nil means os.WriteFile (tests inject a
-	// faulty one).
+	// WriteFile writes ticket files; nil means an atomic write, so a kill leaves
+	// no partial file (tests inject a faulty one).
 	WriteFile func(path string, data []byte, perm os.FileMode) error
 	// CloseFollowUp archives a promoted follow-up; nil means `gx tickets close`
 	// (tests inject a failing one).
@@ -30,12 +31,12 @@ type Deps struct {
 	Delegation *selfbuild.Delegation
 }
 
-// fileWriter is Deps.WriteFile, or os.WriteFile.
+// fileWriter is Deps.WriteFile, or the atomic write.
 func (d Deps) fileWriter() func(string, []byte, os.FileMode) error {
 	if d.WriteFile != nil {
 		return d.WriteFile
 	}
-	return os.WriteFile
+	return func(path string, data []byte, _ os.FileMode) error { return fsutil.WriteFileAtomic(path, data) }
 }
 
 // New returns the `publish` command of `gx tickets`.
