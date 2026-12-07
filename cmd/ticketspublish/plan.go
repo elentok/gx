@@ -246,7 +246,8 @@ func planPublish(epicPath, manifestPath, commit string, opts publishOptions, sco
 	var laterErrs []error
 	for _, e := range m.Entries {
 		for _, ref := range e.BlockedBy {
-			if _, earlier := scope.Earlier[ref]; others[ref] && !earlier {
+			// Not by Earlier, which lacks a Slice that failed to plan.
+			if slices.ContainsFunc(otherEntries, func(o ticketspec.ManifestEntry) bool { return o.Slug == ref && o.Slice > scope.Slice }) {
 				laterErrs = append(laterErrs, fmt.Errorf("%s: blocked_by names %s, a ticket of a later Slice", e.Slug, ref))
 			}
 		}
@@ -339,8 +340,8 @@ func planPublish(epicPath, manifestPath, commit string, opts publishOptions, sco
 			ExpectedContextWindow: e.ExpectedContextWindow,
 		}
 		for _, ref := range e.BlockedBy {
-			// The epic blocker covers the order.
-			if _, earlier := scope.Earlier[ref]; earlier {
+			// The epic blocker covers the order. A later Slice is refused above.
+			if others[ref] {
 				continue
 			}
 			if mapped, ok := ids[ref]; ok {

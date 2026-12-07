@@ -201,6 +201,14 @@ func (d Deps) publishTickets(epicArg, manifestPath string, opts publishOptions, 
 	}
 
 	for i, t := range targets {
+		// An existing Slice epic may be one a person created and listed by hand.
+		if exists[i] && t.Slice > 0 {
+			step, err := t.Planned.listAndBlock(filepath.Join(projectDir, t.Name))
+			if err != nil {
+				return nil, err
+			}
+			undo = append(undo, step)
+		}
 		if !exists[i] && len(plans[i].Tickets) > 0 {
 			// Creating the epic may stamp a map's completion; that stamp stays on rollback.
 			if err := setup(t); err != nil {

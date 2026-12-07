@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicwrite"
 	"github.com/elentok/gx/tickets/slices"
 )
 
@@ -130,6 +131,52 @@ func TestPublishSplitRollback(t *testing.T) {
 	}
 	if got := issueNames(t, project, "e-impl-2"); len(got) != 2 {
 		t.Errorf("retry wrote %v", got)
+	}
+}
+
+// `gx tickets epic add` between draft and publish lists the first Slice with its
+// epic and branch only.
+func TestPublishSplitFillsAHandListedSlice(t *testing.T) {
+	d, project := splitPublish(t, twoSlices)
+	fields := epicwrite.EpicFields{Kind: tickets.KindLoop}
+	if _, _, err := epicwrite.CreateListedEpic(t.TempDir(), project, "e-impl-1", fields, ""); err != nil {
+		t.Fatal(err)
+	}
+	listed := []slices.Entry{{Epic: "e-impl-1", Branch: "e-impl-1"}}
+	design := func() []slices.Entry { return tickets.LoadEpicTicketMD(filepath.Join(project, "e")).Slices }
+
+	d.WriteFile = func(path string, data []byte, perm os.FileMode) error {
+		if strings.Contains(path, "e-impl-2") {
+			return errors.New("disk full")
+		}
+		return os.WriteFile(path, data, perm)
+	}
+	if err := execute(t, []string{"tickets", "publish", "mine:e-impl"}, d); err == nil || !strings.Contains(err.Error(), "disk full") {
+		t.Fatalf("err = %v, want the injected fault", err)
+	}
+	if got := design(); !reflect.DeepEqual(got, listed) {
+		t.Fatalf("after the failed run slices = %+v, want %+v", got, listed)
+	}
+
+	d.WriteFile = nil
+	if err := execute(t, []string{"tickets", "publish", "mine:e-impl"}, d); err != nil {
+		t.Fatalf("publish: %v\n%s", err, publishOut(d))
+	}
+	want := slices.Entry{Epic: "e-impl-1", Branch: "e-impl-1", Title: "First", Delivers: "one", Stories: []string{"1", "2"}}
+	if got := design(); len(got) != 2 || !reflect.DeepEqual(got[0], want) {
+		t.Errorf("slices = %+v, want first %+v", got, want)
+	}
+
+	// A Slice epic that exists with no blocker gets it back.
+	second := filepath.Join(project, "e-impl-2", "ticket.md")
+	if err := epicwrite.UpdateEpicFields(second, epicwrite.EpicUpdate{BlockedBy: &[]string{}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := execute(t, []string{"tickets", "publish", "mine:e-impl"}, d); err != nil {
+		t.Fatalf("repeat: %v\n%s", err, publishOut(d))
+	}
+	if got := tickets.LoadEpicTicketMD(filepath.Dir(second)).BlockedBy; strings.Join(got, " ") != "e-impl-1" {
+		t.Errorf("e-impl-2 blocked_by = %v", got)
 	}
 }
 

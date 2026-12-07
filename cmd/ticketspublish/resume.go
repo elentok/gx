@@ -88,7 +88,7 @@ func (d Deps) setupEpic(manifestPath, projectDir, project string, t publishTarge
 		if !wasListed {
 			listedOn = p.DesignPath
 		}
-		if err := p.listAndBlock(epicPath); err != nil {
+		if _, err := p.listAndBlock(epicPath); err != nil {
 			return fail(err)
 		}
 	}

@@ -124,19 +124,49 @@ func listsEpic(list []designslices.Entry, epic string) bool {
 	return slices.ContainsFunc(list, func(e designslices.Entry) bool { return e.Epic == epic })
 }
 
-// listAndBlock puts the Slice's entry on its Design's list and blocks its epic
-// by the Slice before it.
-func (p *plannedSlice) listAndBlock(epicPath string) error {
-	if err := designslices.Put(p.DesignPath, p.Pos, p.Entry); err != nil {
-		return err
+// listAndBlock makes sure the Design lists the Slice with what it covers and
+// that its epic is blocked by the Slice before it. An entry that says what it
+// covers stays as it is, and so do other blockers. undo puts both back; on error
+// it has already run.
+func (p *plannedSlice) listAndBlock(epicPath string) (undo func(), err error) {
+	var steps []func()
+	undo = func() {
+		for _, step := range slices.Backward(steps) {
+			step()
+		}
 	}
-	if p.After == "" {
-		return nil
+
+	list := tickets.LoadEpicTicketMD(p.DesignPath).Slices
+	i := slices.IndexFunc(list, func(e designslices.Entry) bool { return e.Epic == p.Entry.Epic })
+	if i < 0 || list[i].WholeSpec() {
+		if err := designslices.Put(p.DesignPath, p.Pos, p.Entry); err != nil {
+			return nil, err
+		}
+		steps = append(steps, func() {
+			if i < 0 {
+				_ = designslices.Remove(p.DesignPath, p.Entry.Epic)
+			} else {
+				_ = designslices.Put(p.DesignPath, i, list[i])
+			}
+		})
+	}
+
+	before := tickets.LoadEpicTicketMD(epicPath).BlockedBy
+	if p.After == "" || slices.Contains(before, p.After) {
+		return undo, nil
 	}
 	ticketMD := filepath.Join(epicPath, "ticket.md")
-	refs := []string{p.After}
-	if err := tickets.CheckEpicBlockedByWrite(ticketMD, refs); err != nil {
-		return err
+	refs := append(slices.Clone(before), p.After)
+	err = tickets.CheckEpicBlockerAdd(ticketMD, refs, p.After)
+	if err == nil {
+		err = epicwrite.UpdateEpicFields(ticketMD, epicwrite.EpicUpdate{BlockedBy: &refs})
 	}
-	return epicwrite.UpdateEpicFields(ticketMD, epicwrite.EpicUpdate{BlockedBy: &refs})
+	if err != nil {
+		undo()
+		return nil, err
+	}
+	steps = append(steps, func() {
+		_ = epicwrite.UpdateEpicFields(ticketMD, epicwrite.EpicUpdate{BlockedBy: &before})
+	})
+	return undo, nil
 }

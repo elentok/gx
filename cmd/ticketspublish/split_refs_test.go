@@ -123,6 +123,23 @@ func TestPublishSplitRefusesALaterSlice(t *testing.T) {
 	}
 }
 
+// An earlier Slice that fails to plan does not turn its tickets into later ones.
+func TestPublishSplitBlamesOnlyLaterSlices(t *testing.T) {
+	d, project := splitPublish(t, refSlices)
+	_, manifest := ticketspec.DesignDrafts(project, "e-impl")
+	progress := ticketspec.Progress{Tickets: []ticketspec.TicketProgress{{Slug: "a", State: ticketspec.ProgressRefused}}}
+	if err := ticketspec.WriteProgress(manifest, progress); err != nil {
+		t.Fatal(err)
+	}
+	err := execute(t, []string{"tickets", "publish", "mine:e-impl"}, d)
+	if err == nil || !strings.Contains(err.Error(), "a: refused") {
+		t.Fatalf("err = %v, want the missing hand-in", err)
+	}
+	if strings.Contains(err.Error(), "later Slice") {
+		t.Errorf("err = %v, want no later-Slice line", err)
+	}
+}
+
 // A name an earlier Slice creates is planned for a later one.
 func TestPublishSplitPlansNames(t *testing.T) {
 	d, _ := splitBodies(t, strings.Replace(refSlices, ", blocked_by: [a]", "", 1), map[string]string{
