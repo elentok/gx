@@ -10,12 +10,13 @@ The brief given to the deep-readers has no "digest only" rule and no call cap. T
 
 ## Solution
 
-Two changes, then a one-off proof after the merge.
+Three changes, then a one-off proof after the merge.
 
 1. Tighter instructions in the `gx-evolve` skill: a digest-only rule and a call cap for the deep-readers, and a pinned brief with a call cap for the consultant. The consultant dedupes from a pre-built follow-ups listing and never checks code.
 2. Smaller digests: a set of cuts that lose no text the readers can use (lossless cuts), plus a 30-line cap on a tool result. Together they save about 26% of digest bytes and lose about 1.9% of the text that follow-ups quote (4 of 154 follow-ups lose one quoted span).
+3. Fewer, better follow-ups: the consultant rates each finding. Real bugs and gaps are always filed, at most 1 useful idea is filed per run, and nits are not filed. This does not make a run cheaper. It cuts the work of fixing what a run files (today a mean of 5.4 follow-ups per run, about $0.48 each to fix).
 
-After the merge, a one-off script over the real `gx-evolve` transcripts says whether the cost came down. The bar is a median run at or under $3.50, with new follow-ups per dollar not below the pre-Nov 26 level.
+After the merge, a one-off script over the real `gx-evolve` transcripts says whether the cost came down. The bar is a median run at or under $3.50, with new `bug` follow-ups per dollar not below the pre-Nov 26 level.
 
 This is not a full return to $2.4. The best digest cut is worth about 12% of a run. The rest of the saving has to come from the readers no longer searching outside the digests. The $3.50 bar is an estimate, not a measurement, and the script reports the real median either way.
 
@@ -24,12 +25,12 @@ The proof covers the Claude path only. The skill text is shared with the Codex p
 ## User Stories
 
 1. As the person paying for usage, I want the median `gx-evolve` run to cost at or under $3.50, so that a Retro does not eat the weekly limit.
-2. As the person, I want the Retro to file as many new follow-ups per dollar as before Nov 26, so that cheaper does not mean emptier.
+2. As the person, I want the Retro to file as many new `bug` follow-ups per dollar as before Nov 26, so that cheaper does not mean emptier.
 3. As the person, I want a one-off script that prices the `gx-evolve` runs after the merge from the Claude transcripts, so that I see the real median and not an estimate.
 4. As the person, I want the script to deduplicate assistant messages by message id and request id and to price them with the repo's own pricing table, so that the numbers match how earlier weeks were measured.
 5. As the person, I want the script to report the run count next to the median, so that I can tell a small sample from a real result.
 6. As the person, I want the script to report the median even when the bar is missed, so that I learn how far off it is.
-7. As the person, I want the script to compare new follow-ups per run and per dollar before and after, so that a drop in findings shows up as a number.
+7. As the person, I want the script to compare new follow-ups per run and per dollar, split into `bug` and `idea`, before and after, so that a drop in findings shows up as a number.
 8. As the person, I want the spec to say plainly that the script does not judge the quality of the follow-ups, so that I do not read a cost result as a quality result.
 9. As the person, I want the proof to say it covers the Claude path only, so that I do not assume Codex Retros were measured.
 10. As the person, I want the real runs after the merge to decide the result, so that no usage is spent on a replay before shipping.
@@ -61,6 +62,11 @@ The proof covers the Claude path only. The skill text is shared with the Codex p
 36. As the maintainer, I want secrets still redacted after the cuts, so that a cut never lets a secret through.
 37. As the maintainer, I want the Retro findings kept comparable, so that the proof can compare new follow-ups per run before and after.
 38. As a later reader of this Milestone, I want the choices that were not decided by the person marked as the implementer's choice, so that I know which numbers are open to change.
+39. As the person, I want the consultant to rate each approved finding as a real bug or gap, a useful idea or a nit, by written rules, so that what gets filed does not depend on the mood of one run.
+40. As the person, I want every real bug and gap filed, so that no cap hides a fault that keeps costing.
+41. As the person, I want at most 1 useful idea filed per run, the one with the highest impact, so that the follow-ups list does not fill with ideas.
+42. As the person, I want nits never filed, so that I do not triage them.
+43. As the person, I want every finding that was held back listed under "Not filed" in the run's report with its reason, so that I can still see it.
 
 ## Implementation Decisions
 
@@ -75,7 +81,7 @@ The proof covers the Claude path only. The skill text is shared with the Codex p
 - Allowed outside reads: `gx tickets show` (to look up a ticket id it meets) and a verb's `--help`. Anything else it would have needed is not read. The reader answers it on the closing `Not read:` line.
 - The brief carries a cap on tool calls. The exact number is the implementer's choice. Start from the pre-Nov 26 level, where a deep-reader made about 5 to 7 calls and the cap was never an issue, and set the cap above that, such as 12. The cap counts reads of digest files too.
 - The rule and the cap live in the brief text in the skill, so every run gets them and the main session does not reword them. The main session may still add flag rows and extra tasks, as it does today. It may not widen the reading rule.
-- The deep-readers get no command to read a raw transcript chunk. They lose the skill and Go `file:line` references that Retro follow-ups sometimes quote (7% of the quoted spans) and may skip follow-ups that rested on them. The follow-ups-per-dollar check in the proof is how that cost shows. Only 21% of the outside calls went to raw transcripts, so the loss is smaller than the saving.
+- The deep-readers get no command to read a raw transcript chunk. They lose the skill and Go `file:line` references that Retro follow-ups sometimes quote (7% of the quoted spans) and may skip follow-ups that rested on them. The `bug`-follow-ups-per-dollar check in the proof is how that cost shows. Only 21% of the outside calls went to raw transcripts, so the loss is smaller than the saving.
 
 ### Evolve skill: consultant brief
 
@@ -84,6 +90,21 @@ The proof covers the Claude path only. The skill text is shared with the Codex p
 - When the listing cannot settle a match, the consultant answers `match: none`. The follow-up filing skill does its own dedupe afterwards, so a wrong `none` does not file a duplicate.
 - The consultant brief carries a call cap. The exact number is the implementer's choice. Start from the pre-Nov 26 level of about 12 calls, and set the cap near it. The inputs are a small set of files, so the cap leaves room for reading them.
 - Who builds the listing is the implementer's choice: the main session builds it from tracker reads before the consultant starts, or `gx evolve inputs` prints it. The listing must exist before the consultant starts, and the consultant never builds it.
+
+### Follow-up rating and cap
+
+- The consultant gives each approved finding one level, and the skill states the rules:
+  - **Real bug or gap:** a concrete fault or gap in gx code, a skill or an agent doc, with quoted evidence of a cost (a refusal, a wrong output, a retry, a wait, a wrong number) and a clear fix.
+  - **Useful idea:** a plausible rule, doc or tool change. The evidence shows friction but no failure, or the fix is a judgement call, or it matters mostly at scale.
+  - **Nit:** a flaky test seen once with no cause, a duplicate of a tracked item, or a fault that costs less than one agent turn.
+- The level is separate from the `category` (`bug` or `idea`), which stays as it is today.
+- The existing approval bar stays. The level only decides what is filed among the approved findings.
+- The rules cover every finding that goes through triage, the check rows, launch rows, verify-part findings and map flags included.
+- Real bugs and gaps are all filed. Nits are not filed.
+- At most 1 useful idea is filed per run. The consultant orders the useful ideas by impact, and the first one is filed.
+- A finding that becomes a "seen again" entry on an existing follow-up files nothing new and does not count toward the cap. This also holds for nits and for ideas over the cap that have a match: the entry is still added. When the follow-up filing skill turns the first idea into a "seen again" entry or drops it, the next idea in the order is handed to it.
+- A finding held back by these rules is listed under **Not filed** in the run's report, with the reason "nit" or "over the idea cap".
+- The cap is fixed in the skill text. There is no new setting.
 
 ### Moving repeated lookups into `gx evolve inputs`
 
@@ -112,11 +133,11 @@ The proof covers the Claude path only. The skill text is shared with the Codex p
 - A one-off script, not part of the product binary. Where it lives is the implementer's choice, and it is not wired into the build or CI. It runs after the change is merged, over the real transcripts on disk.
 - Input: the Claude transcripts of `gx-evolve` runs (the main session and its subagents), after the merge date, with 3 or more subagents.
 - It deduplicates assistant messages by message id and request id, and prices them with the repo's pricing table. It does not use `token-ledger.json`, which is not reliable for week-over-week comparison.
-- It prints: the run count, the median cost per run, the median per run split into main session, deep-readers and consultant, the median tool calls per deep-reader and per consultant, the number of outside-digest reads (calls that touch Go source, run-log or raw JSONL), and new follow-ups per run and per dollar.
-- The same script run over Nov 7 to 25 gives the pre-Nov 26 baseline with the same definitions. The researcher measured 1.77 follow-ups per dollar before and 1.41 after, so 1.77 is the reference. The script computes its own baseline with its own definition of "new follow-up" and prints both. A match to the reference is not required, because the definition used by the script is what must stay the same on both sides.
-- The bar: the median cost at or under $3.50, and new follow-ups per dollar not below the baseline. The $3.50 is the estimate of the agent that shaped this Milestone, not a measure. The script reports the real median whether or not the bar is met.
+- It prints: the run count, the median cost per run, the median per run split into main session, deep-readers and consultant, the median tool calls per deep-reader and per consultant, the number of outside-digest reads (calls that touch Go source, run-log or raw JSONL), and new follow-ups per run and per dollar, split into `bug` and `idea` by the follow-up's `category`.
+- The same script run over Nov 7 to 25 gives the pre-Nov 26 baseline with the same definitions. The script computes the baseline with its own definition of "new follow-up" and prints both windows. The definition must be the same on both sides.
+- The bar: the median cost at or under $3.50, and new `bug` follow-ups per dollar not below the baseline. Ideas are left out of the bar because the cap lowers their number on purpose. The `category` is not the consultant's level: 36 of the last 50 `bug` follow-ups were rated real. The $3.50 is the estimate of the agent that shaped this Milestone, not a measure. The script reports the real median whether or not the bar is met.
 - A sample with fewer than 10 runs is reported as too small to judge. Ten is the implementer's choice.
-- The script judges cost and the count of follow-ups. It does not judge their quality. A drop in follow-ups per dollar is the signal that the digest-only rule lost findings. A person reads the follow-ups to decide whether the loss matters.
+- The script judges cost and the count of follow-ups. It does not judge their quality. A drop in `bug` follow-ups per dollar is the signal that the digest-only rule lost findings. A person reads the follow-ups to decide whether the loss matters.
 - The output is saved to the ticket that runs the script, so the result survives the session.
 
 ### Sample texts
@@ -138,7 +159,7 @@ No stored mock has a sample element. This block does not apply.
 Stories 1 to 10 (the proof, after the merge):
 
 - Flow-catalog flows: none. There is no web change.
-- CLI checks: run the proof script over the `gx-evolve` runs after the merge. Expected: it prints the run count, the median cost, the split by main, deep-readers and consultant, the median calls per helper, the outside-digest reads, and new follow-ups per run and per dollar, for the after window and for the Nov 7 to 25 baseline window. Verify the median is at or under $3.50 and that follow-ups per dollar is not below the baseline. When a bar is missed, verify the script still prints the real numbers and says which bar failed. With fewer than 10 runs it says the sample is too small. The check needs finished `gx-evolve` runs after the merge, so it runs once enough exist, and not in the same window as the build.
+- CLI checks: run the proof script over the `gx-evolve` runs after the merge. Expected: it prints the run count, the median cost, the split by main, deep-readers and consultant, the median calls per helper, the outside-digest reads, and new `bug` and `idea` follow-ups per run and per dollar, for the after window and for the Nov 7 to 25 baseline window. Verify the median is at or under $3.50 and that `bug` follow-ups per dollar is not below the baseline. When a bar is missed, verify the script still prints the real numbers and says which bar failed. With fewer than 10 runs it says the sample is too small. The check needs finished `gx-evolve` runs after the merge, so it runs once enough exist, and not in the same window as the build.
 - New flows or scenarios to write: the proof script itself, run on real data. No fixture scenario.
 
 Stories 11 to 22 (the instructions):
@@ -159,6 +180,12 @@ Stories 37 and 38:
 - CLI checks: read the spec and verify that each value the person did not decide (call caps, the 10-run minimum, marker wording, the listing builder, the lookups moved into the inputs verb, the script's location) is marked as the implementer's choice.
 - New flows or scenarios to write: none.
 
+Stories 39 to 43 (the rating and the cap):
+
+- Flow-catalog flows: none.
+- CLI checks: read the skill's triage and filing steps. Verify they state the three levels with their rules, file every real bug and gap, file no nit, file at most 1 useful idea per run in the consultant's impact order, keep "seen again" entries outside the cap, and list each held finding under **Not filed** with "nit" or "over the idea cap". In one real run after the merge, read the run's report and its consultant file: verify each approved finding has a level, every real bug and gap with no match became a follow-up, at most 1 new follow-up came from a useful idea, none came from a nit, and the held ones are under **Not filed**.
+- New flows or scenarios to write: none.
+
 ## Out of Scope
 
 - The Codex path: its digests, and measuring its Retros.
@@ -177,3 +204,4 @@ Stories 37 and 38:
 - At equal digest size the readers still make about twice the tool calls (after the step: 5 to 9 calls on digests of 60K to 150K characters, 6 to 13 above 150K). So larger digests alone are not the whole cause.
 - The research is on the branches `research/evolve-deepread-cost-cause` and `research/evolve-digest-safe-cuts`. Their probe commands re-run the measures.
 - The Person's wish: cut the cost, and lose little. The median need not return to $2.4.
+- The rating levels and the follow-up numbers come from the branch `research/evolve-value-and-cheaper-design`: the last 100 evolve follow-ups rated 40 real bugs or gaps, 50 useful ideas and 10 nits, by one rater.
