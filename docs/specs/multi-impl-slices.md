@@ -37,8 +37,8 @@ Retros are on). A spec that fits one review stays one Slice, as today.
 11. As a Person, I want each user story to belong to exactly one Slice, the first where it fully works, so that no story is lost or counted twice.
 12. As a Person, I want every Slice to complete at least one user story or be a pure refactor, so that each merge has a clear result.
 13. As the Design Agent, I want to plan all tickets once and then group them into Slices along user stories, so that the split does not follow code layers.
-14. As a Person, I want later Slices named `<design>-impl-2`, `<design>-impl-3` and so on, skipping a taken number, so that the names are real when I read the split.
-15. As a Person, I want a taken first name `<design>-impl` refused with a free name suggested, so that the first Slice behaves like every new epic.
+14. As a Person, I want the Slices of a split named `<design>-impl-1`, `<design>-impl-2` and so on, skipping a taken number, so that the names are real when I read the split and a name never stops a split.
+15. As a Person with a one-Slice Design, I want a taken `<design>-impl` refused by `gx tickets draft` before any ticket body is written, saying what holds the name, so that no work is lost on a name that cannot be used.
 16. As a Person, I want one card that shows every proposed Slice before any ticket body is written, so that I can judge the split before the costly writing.
 17. As a Person, I want to answer "Use this split" or "Keep one Slice", with a note for other changes, so that confirming is one click.
 18. As a Person, I want to be asked when the Agent keeps one Slice for a spec over the limit, with its reason, so that I accept the big review or ask for a split.
@@ -103,10 +103,12 @@ These are rules for the Agent, in the `gx-to-tickets` skill. gx checks only the 
 
 ### Slice names
 
-- The first Slice is `<design>-impl`, as today. A taken first name is refused with a free one suggested, as for every new epic.
-- Later Slices are `<design>-impl-2`, `-impl-3` and so on. gx builds the name at draft time and skips a taken number, by the same "taken" rule as for every new epic. The Agent picks nothing.
-- A later Slice's branch is the Design's branch plus the same suffix. The `slices:` list stores epic and branch, and holds the order. A name never changes because the order changes.
-- A name that this Design's own earlier publish run created is not "taken" for that run's repeat.
+- A one-Slice Design's Slice is `<design>-impl`, as today. When that name is taken, `gx tickets draft` refuses before it writes any file. It says what holds the name and suggests no other name. The Person or the Agent frees the name.
+- The Slices of a split are `<design>-impl-1`, `-impl-2` and so on. gx builds the names at draft time and skips a taken number, the first Slice's too, by the same "taken" rule as for every new epic. The Agent picks nothing. A split creates no `<design>-impl` epic.
+- A Slice's branch is the Design's branch plus the same suffix. The `slices:` list stores epic and branch, and holds the order. A name never changes because the order changes.
+- A name that this Design's own earlier publish run created is not "taken" for that run's repeat. When a name was taken between draft and publish, publish refuses and the Agent drafts again.
+- `<project:design>-impl` stays the address that `draft`, `draft confirm-split`, `draft resume` and `publish` take for a split, before and after publish.
+- Nothing finds the first Slice by the name `<design>-impl`. After publish, gx and the skills read it from the `slices:` list. Before publish, gx reads the planned names from the draft manifest.
 
 ### Split card
 
@@ -148,14 +150,16 @@ These are rules for the Agent, in the `gx-to-tickets` skill. gx checks only the 
 - An entry whose recorded ticket was deleted counts as written. Publish does not write it again and prints it as `deleted, skipped`. A failed run that removes its own tickets removes their records too, so the next run writes them.
 - Every pre-write check (file overlap, body checks, hand-ins, unordered references, claim lint, follow-up sources, epic names) judges only the missing tickets. Written tickets count as existing tickets of their epic, never as new ones.
 - A missing ticket's blocker or `{{slug}}` that names a written entry resolves to that ticket's real number or address. The file overlap check then sees the two as chained.
+- When a missing ticket's blocker or `{{slug}}` names an entry whose ticket was deleted, publish refuses and names both.
 - A repeat run needs no `--allow-` flag that the first run did not need. With nothing missing it exits 0, writes nothing and prints the table with the existing addresses. `--dry-run` shows the existing addresses too.
 - A different manifest published into an existing epic adds its tickets, as today.
 
 ### Opening, Branch and run end
 
-- For each Slice the Agent writes the Summary and runs `ensure-code-review`, and `ensure-verify` unless the Slice has no user-visible behaviour. Then it opens the Slices, the later ones first and `<design>-impl` last.
+- For each Slice the Agent writes the Summary and runs `ensure-code-review`, and `ensure-verify` unless the Slice has no user-visible behaviour. Then it opens the Slices, the later ones first and the first Slice last.
 - The "Published but not opened" resume in `gx-to-tickets` becomes: run publish again, then do the steps that are left for each Slice, the `## Slices` section included. It no longer says that a second publish duplicates tickets, and no longer asks the Agent to check the epic first. The existing skip rules for `verify-plan` and `ensure-verify` stay: no user-visible behaviour, and a batch with no spec.
 - The Branch step creates only the first Slice's branch, with the design branch merged. A split Design starts it from trunk, and publish sets no `base:` on any Slice.
+- `gx-design` steps 7 to 9 take the first Slice's epic and branch from the `slices:` list, not from the name `<epic>-impl`.
 - A split Design never asks which branch to start from. When its first Slice needs another unmerged epic (it sets `base:` or is blocked by that epic), the Branch step asks the Person to merge that epic first, then creates the branch from trunk. A one-Slice Design keeps today's question.
 - gx creates a later Slice's branch from the current trunk when its first ticket starts.
 - The run-end line names every Slice epic in list order.
@@ -192,7 +196,7 @@ These are rules for the Agent, in the `gx-to-tickets` skill. gx checks only the 
 - In `gx-to-tickets`, "vertical slice", and "slice" where it means a ticket, become "tracer-bullet ticket".
 - The same cleanup applies to `gx-tdd` ("work in vertical slices") and to the `gx-design` line that calls a Milestone "a vertical slice".
 - `gx-wayfinder` also drops its two loose uses ("slices of a build", "pre-slice").
-- The `GLOSSARY.md` entries that name the first Slice (Design branch, Design Ready, Recently finished) stay.
+- The `GLOSSARY.md` entries that name the first Slice (Design branch, Design Ready, Recently finished) stay. Design branch gives both names, `<map>-impl` and `<map>-impl-1`.
 
 ## Testing Decisions
 
@@ -217,7 +221,7 @@ tickets, its spec with user stories 1 to 4 on the design branch, and a draft pla
 `implement` tickets in two Slices of 15 (stories 1 and 2, then 3 and 4). The whole plan is over the
 limit and neither Slice is.
 
-- CLI, story 1, 3: in the split-design setup, run `gx tickets draft demo:big-impl --plan <plan>`. Exit 0. The output names `big-impl` and `big-impl-2`, each with its ticket count, estimated code files (2.3 per implement ticket) and estimated lines (260 per implement ticket).
+- CLI, story 1, 3: in the split-design setup, run `gx tickets draft demo:big-impl --plan <plan>`. Exit 0. The output names `big-impl-1` and `big-impl-2`, each with its ticket count, estimated code files (2.3 per implement ticket) and estimated lines (260 per implement ticket).
 - CLI, story 4: change the plan to one Slice of 22 implement tickets with no reason. `draft` exits non-zero, names the limit, and writes no manifest or body file. With 21 tickets it exits 0. With 22 tickets and a reason it exits 0.
 - CLI, story 5: a two-Slice plan whose first Slice has 22 implement tickets and no reason is refused. With a reason it passes.
 - CLI, story 2: a plan of 3 implement tickets with no Slices drafts as today.
@@ -249,8 +253,8 @@ tickets, its spec with user stories 1 to 4 on the design branch, and a draft pla
 `implement` tickets in two Slices of 15 (stories 1 and 2, then 3 and 4). The whole plan is over the
 limit and neither Slice is.
 
-- CLI, story 14: in the split-design setup, create a git branch `big-impl-2` in the repo, then run `gx tickets draft demo:big-impl --plan <plan>`. The second Slice is named `big-impl-3`.
-- CLI, story 15: create a branch `big-impl`, draft again and run `gx tickets publish demo:big-impl --dry-run`. It exits non-zero and suggests a free name.
+- CLI, story 14: in the split-design setup, create a git branch `big-impl-1` in the repo, then run `gx tickets draft demo:big-impl --plan <plan>`. The Slices are named `big-impl-2` and `big-impl-3`.
+- CLI, story 15: create a branch `big-impl`, then draft a plan of 3 implement tickets with no Slices. `draft` exits non-zero, names the branch, suggests no other name and writes no manifest or body file. The split-design plan still drafts with exit 0.
 
 ### Split card (stories 16 to 20)
 
@@ -291,18 +295,18 @@ tickets, its spec with user stories 1 to 4 on the design branch, and a draft pla
 `implement` tickets in two Slices of 15 (stories 1 and 2, then 3 and 4). The whole plan is over the
 limit and neither Slice is.
 
-- CLI, story 24: in the split-design setup, draft, hand in the bodies and run `gx tickets publish demo:big-impl`. Exit 0. `big-impl` and `big-impl-2` exist as `draft`, each with its own tickets numbered from 01, and `big-impl-2` is blocked by `big-impl`.
+- CLI, story 24: in the split-design setup, draft, hand in the bodies and run `gx tickets publish demo:big-impl`. Exit 0. `big-impl-1` and `big-impl-2` exist as `draft`, each with its own tickets numbered from 01, `big-impl-2` is blocked by `big-impl-1`, and there is no `big-impl` epic.
 - CLI, story 25: before publishing, create the epic name `big-impl-2`. Publish exits non-zero and neither Slice epic of this Design is created.
-- CLI, story 26: give two chained implement tickets of one Slice the same file under "Where to look". Publish, then run the same command again with no flag. It exits 0, prints the same addresses and the ticket files do not change in number. Delete the later of those two ticket files and run again. It exits 0, writes nothing and prints that entry as `deleted, skipped`. Add a new entry to the manifest, blocked by the earlier ticket, and run again. Only that ticket is written, blocked by the earlier ticket's real number. Then publish a manifest of two implement tickets that each name a file into an epic with no Design, and run the same publish again. The epic holds two tickets and the second run exits 0.
+- CLI, story 26: give two chained implement tickets of one Slice the same file under "Where to look". Publish, then run the same command again with no flag. It exits 0, prints the same addresses and the ticket files do not change in number. Delete the later of those two ticket files and run again. It exits 0, writes nothing and prints that entry as `deleted, skipped`. Add a new entry to the manifest, blocked by the earlier ticket, and run again. Only that ticket is written, blocked by the earlier ticket's real number. Add another entry blocked by the deleted one and run again. It exits non-zero and names both. Remove that entry. Then publish a manifest of two implement tickets that each name a file into an epic with no Design, and run the same publish again. The epic holds two tickets and the second run exits 0.
 - Go tests, story 26: run the publish tests that stop a run between Slices and between the draft write and the open write (with file-naming ticket bodies), one with a promoted follow-up, and one where a Person set a published ticket to `draft`. Each repeat run finishes with no duplicate and no overlap refusal, and leaves the Person's `draft` ticket as it is.
 - CLI, story 27: let a body of the second Slice name a ticket of the first with `{{slug}}`, and block it on that ticket. After publish the body holds the full address and the ticket has no blocker in another Slice.
-- Skill quote, story 28: quote the opening order (Summary and closing tickets for every Slice, then open, `<design>-impl` last) and the resume rule that runs publish again and keeps the verify skip rules. Show that the skill no longer says a second publish duplicates tickets.
+- Skill quote, story 28: quote the opening order (Summary and closing tickets for every Slice, then open, the first Slice last) and the resume rule that runs publish again and keeps the verify skip rules. Show that the skill no longer says a second publish duplicates tickets.
 
 ### Branch and run end (story 29)
 
 Surfaces: the `gx-design` skill text.
 
-- Skill quote: quote the Branch step (only the first Slice's branch, from trunk, with the design branch merged), its rule that a split Design waits for a needed epic to merge and a one-Slice Design keeps today's question, step 9 and the run-end example that names every Slice.
+- Skill quote: quote the Branch step (only the first Slice's branch, from trunk, with the design branch merged), its rule that a split Design waits for a needed epic to merge and a one-Slice Design keeps today's question, that steps 7 to 9 take the first Slice from the `slices:` list, step 9 and the run-end example that names every Slice.
 
 ### Order and landing (stories 30 to 32)
 
@@ -327,7 +331,7 @@ tickets, its spec with user stories 1 to 4 on the design branch, and a draft pla
 `implement` tickets in two Slices of 15 (stories 1 and 2, then 3 and 4). The whole plan is over the
 limit and neither Slice is.
 
-- CLI, story 34: in the split-design setup, run `gx tickets verify-plan` for `demo:big-impl` with stories 1 and 2, then for `demo:big-impl-2` with stories 3 and 4, both on the draft manifest and before publish. Both exit 0, and the manifest holds verify entries for both Slices with unique names. A plan for `big-impl-2` that lists story 1 is refused.
+- CLI, story 34: in the split-design setup, run `gx tickets verify-plan` for `demo:big-impl-1` with stories 1 and 2, then for `demo:big-impl-2` with stories 3 and 4, both on the draft manifest and before publish. Both exit 0, and the manifest holds verify entries for both Slices with unique names. A plan for `big-impl-2` that lists story 1 is refused.
 - CLI, story 33: publish, then run `gx tickets review-bundle` for the second Slice. The prepared files list stories 3 and 4 as the Slice's own stories.
 - Skill quote, story 33: quote the rule that only the Slice's own stories must be complete.
 - Skill quote, story 35: quote the rule that a pure refactor Slice gets no verify ticket.
@@ -364,6 +368,7 @@ A2" notes under Further Notes. There is no product behaviour to run.
 - Splitting a Design that is already published as one Slice. Only create-tickets splits.
 - Splitting a batch of follow-ups.
 - A rebase or conflict counter in gx.
+- A chart of rebase and conflict-fix tickets for split Designs: deferred, not placed in a Milestone yet.
 - Refreshing a later Slice's tickets after earlier Slices change trunk, and passing notes from one Slice to the next. The implement Agent finds moved code itself, as it does inside one epic.
 - A project setting for the size limit, and feature flags.
 - Changes to the chart step's "too big for one PR" question.

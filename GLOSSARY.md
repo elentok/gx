@@ -471,7 +471,8 @@ its permission **Question card** in its chat. In the web, they can also type int
 
 **Design branch** — the branch `<map>-design` that holds a map's design work. It is rebased onto
 trunk at each Design session open, merged into the first Slice's branch at Branch (the first Slice's
-branch is `<map>-impl`), and removed by the server after Branch. _Avoid_: map branch.
+branch is `<map>-impl`, or `<map>-impl-1` when the Design is split), and removed by the server after
+Branch. _Avoid_: map branch.
 
 **Design worktree** — the server-made worktree on the Design branch, where every Design session of
 that map runs. _Avoid_: design checkout.
