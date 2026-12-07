@@ -333,7 +333,7 @@ Surfaces: the blocker release rule, the scheduler, the Queue and the Epics page.
 - Go tests, story 30: run the server's hand-merge tests. With auto-ff-merge off, a finished earlier Slice merged with plain git is stamped merged and releases the later Slice.
 - Go tests, story 30: with auto-ff-merge off, `POST /v1/epics/merge` (the web Merge button) on a finished earlier Slice releases the later one.
 - Go tests, story 31: run the scheduler base tests and the pull request flow tests. Under `pr` Delivery the later Slice is held until the earlier pull request is merged, and its branch starts from the fetched trunk.
-- Server verb check, story 30: on the `two-slice` scenario, `gx server epics --json` shows the second Slice blocked while the first is unmerged.
+- Server verb check, story 30: on the `two-slice` scenario, `gx server epics detail demo:two-part-2 --json` shows the second Slice blocked while the first is unmerged.
 - Go tests, story 32: run the auto-queue tests. A Design with two Slices queues both in blocker order.
 
 ### Closing tickets (stories 33 to 37)
