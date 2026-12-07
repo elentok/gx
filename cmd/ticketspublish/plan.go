@@ -60,7 +60,10 @@ type publishPlan struct {
 	// Rows is the output table: every manifest entry.
 	Rows []publishedTicket
 	// Lint is the missing entries as the claim lint reads them.
-	Lint             []ticketspec.LintEntry
+	Lint []ticketspec.LintEntry
+	// LintOthers are every entry of a split, so that Lint resolves the blockers
+	// of an earlier Slice, written or not.
+	LintOthers       []ticketspec.LintEntry
 	ManifestPath     string
 	Record           ticketspec.Published
 	AllowCheckMisses bool
@@ -154,6 +157,8 @@ type planScope struct {
 	Slice int
 	// Keys are the "project:epic" of every epic this publish writes.
 	Keys []string
+	// Earlier are the rows of the Slices before this one, by slug.
+	Earlier map[string]publishedTicket
 }
 
 func (s planScope) holds(e ticketspec.ManifestEntry) bool { return s.Slice == 0 || e.Slice == s.Slice }
@@ -173,9 +178,21 @@ func planPublish(epicPath, manifestPath, commit string, opts publishOptions, sco
 		return nil, err
 	}
 	others := map[string]bool{}
+	var otherEntries []ticketspec.ManifestEntry
 	for _, e := range entries {
 		if !scope.holds(e) {
 			others[e.Slug] = true
+			otherEntries = append(otherEntries, e)
+		}
+	}
+	// The blockers of each entry of a split, Slice order included, and the whole
+	// split as the claim lint reads it.
+	ordered := map[string][]string{}
+	var lintOthers []ticketspec.LintEntry
+	if scope.Slice > 0 {
+		for _, e := range ticketspec.SliceOrder(entries) {
+			ordered[e.Slug] = e.BlockedBy
+			lintOthers = append(lintOthers, ticketspec.LintEntry{Name: e.Slug, Type: e.Type, Body: e.Body, BlockedBy: e.BlockedBy})
 		}
 	}
 	outside := func(e ticketspec.ManifestEntry) bool { return others[e.Slug] }
@@ -195,7 +212,7 @@ func planPublish(epicPath, manifestPath, commit string, opts publishOptions, sco
 		return nil, err
 	}
 	checker := ticketspec.BodyChecker{
-		Entries:    groups.missingEntries(entries),
+		Entries:    append(groups.missingEntries(entries), otherEntries...),
 		Written:    groups.done(),
 		Env:        env,
 		ProjectDir: projectDir,
@@ -212,7 +229,9 @@ func planPublish(epicPath, manifestPath, commit string, opts publishOptions, sco
 		return nil, err
 	}
 	// Ahead of ParseManifest, so that every ticket not handed in is named.
-	if err := checkHandIns(manifestPath, progress, checker, opts.AllowClaimMisses); err != nil {
+	own := progress
+	own.Tickets = slices.DeleteFunc(slices.Clone(progress.Tickets), func(r ticketspec.TicketProgress) bool { return others[r.Slug] })
+	if err := checkHandIns(manifestPath, own, checker, opts.AllowClaimMisses); err != nil {
 		return nil, err
 	}
 	skip := groups.done()
@@ -221,7 +240,25 @@ func planPublish(epicPath, manifestPath, commit string, opts publishOptions, sco
 	if err != nil {
 		return nil, err
 	}
+	// Read over the whole manifest, which knows the Slice order.
+	unordered := m.UnorderedRefs()
 	m.Entries = slices.DeleteFunc(m.Entries, outside)
+	var laterErrs []error
+	for _, e := range m.Entries {
+		for _, ref := range e.BlockedBy {
+			if _, earlier := scope.Earlier[ref]; others[ref] && !earlier {
+				laterErrs = append(laterErrs, fmt.Errorf("%s: blocked_by names %s, a ticket of a later Slice", e.Slug, ref))
+			}
+		}
+	}
+	if err := errors.Join(laterErrs...); err != nil {
+		return nil, err
+	}
+	for slug, row := range scope.Earlier {
+		if row.Deleted {
+			groups.deleted[slug] = row.Address
+		}
+	}
 	if err := groups.refusals(m.Entries); err != nil {
 		return nil, err
 	}
@@ -236,6 +273,9 @@ func planPublish(epicPath, manifestPath, commit string, opts publishOptions, sco
 	// The renderer's one pass also stamps {{commit}}; the slug "commit" is reserved.
 	ids := map[string]string{}
 	bodyIDs := map[string]string{ticketspec.CommitSlug: commit}
+	for slug, row := range scope.Earlier {
+		bodyIDs[slug] = row.Address
+	}
 	for slug, f := range groups.written {
 		ids[slug], bodyIDs[slug] = f.ID, f.ref()
 	}
@@ -254,13 +294,14 @@ func planPublish(epicPath, manifestPath, commit string, opts publishOptions, sco
 		AllowFileOverlap: opts.AllowFileOverlap,
 		EpicKey:          epicKey,
 		Keys:             scope.Keys,
+		LintOthers:       lintOthers,
 		Drafted:          map[string]bool{},
 	}
 	for _, row := range progress.Tickets {
 		plan.Drafted[row.Slug] = true
 	}
 	if !opts.AllowUnorderedRefs {
-		plan.UnorderedRefs = m.UnorderedRefs()
+		plan.UnorderedRefs = unordered
 	}
 	var fromErrs []error
 	now := time.Now().UTC()
@@ -293,6 +334,10 @@ func planPublish(epicPath, manifestPath, commit string, opts publishOptions, sco
 			ExpectedContextWindow: e.ExpectedContextWindow,
 		}
 		for _, ref := range e.BlockedBy {
+			// The epic blocker covers the order.
+			if _, earlier := scope.Earlier[ref]; earlier {
+				continue
+			}
 			if mapped, ok := ids[ref]; ok {
 				ref = mapped
 			}
@@ -328,7 +373,11 @@ func planPublish(epicPath, manifestPath, commit string, opts publishOptions, sco
 		}
 		row := publishedTicket{Slug: e.Slug, Address: address.String(), Window: e.ExpectedContextWindow}
 		plan.Rows = append(plan.Rows, row)
-		plan.Lint = append(plan.Lint, ticketspec.LintEntry{Name: e.Slug, Type: e.Type, Body: e.Body, BlockedBy: e.BlockedBy})
+		lintBlockers := e.BlockedBy
+		if scope.Slice > 0 {
+			lintBlockers = ordered[e.Slug]
+		}
+		plan.Lint = append(plan.Lint, ticketspec.LintEntry{Name: e.Slug, Type: e.Type, Body: e.Body, BlockedBy: lintBlockers})
 		plan.Tickets = append(plan.Tickets, plannedTicket{
 			publishedTicket: row,
 			Record:          ticketspec.PublishedRow{Epic: epicKey, Slug: e.Slug, ID: id, CreatedAt: now, From: from, ClosedFrom: closedFrom},

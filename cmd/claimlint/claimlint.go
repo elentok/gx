@@ -40,10 +40,12 @@ func CheckoutAt(cwd string) (Checkout, error) {
 // LintEpic lints the epic's open tickets, or the manifest's entries when
 // manifestPath is set, against the checkout, and prints the report. A non-empty
 // extra, a ticket about to be added, replaces the open tickets and is linted as
-// if it were already in the epic.
-func LintEpic(commands *Commands, co Checkout, epicPath, manifestPath string, extra []ticketspec.LintEntry, w io.Writer) (ticketspec.LintReport, error) {
+// if it were already in the epic. others are not linted; a blocked_by can name
+// them.
+func LintEpic(commands *Commands, co Checkout, epicPath, manifestPath string, extra []ticketspec.LintEntry, w io.Writer, others ...ticketspec.LintEntry) (ticketspec.LintReport, error) {
 	epic := tickets.LoadEpicAt(epicPath)
-	var existing, entries []ticketspec.LintEntry
+	existing := slices.Clone(others)
+	var entries []ticketspec.LintEntry
 	var ids []string
 	for _, t := range epic.Tickets {
 		ids = append(ids, t.DisplayNumber())
@@ -58,7 +60,7 @@ func LintEpic(commands *Commands, co Checkout, epicPath, manifestPath string, ex
 		if err != nil {
 			return ticketspec.LintReport{}, err
 		}
-		for _, e := range m.Entries {
+		for _, e := range ticketspec.SliceOrder(m.Entries) {
 			entries = append(entries, ticketspec.LintEntry{Name: e.Slug, Type: e.Type, Body: e.Body, BlockedBy: e.BlockedBy})
 		}
 	}

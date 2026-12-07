@@ -517,6 +517,21 @@ func TestLintClaims_ManifestUsesEpicTickets(t *testing.T) {
 	wantLines(t, out, "planned: a: ")
 }
 
+func TestLintClaims_SplitManifestPlansEarlierSlices(t *testing.T) {
+	f := newLintFixture(t)
+	manifest := t.TempDir()
+	testutil.WriteFile(t, manifest, "a.md", "## What to build\n\nAdd `docs/nowhere.md`.\n")
+	testutil.WriteFile(t, manifest, "b.md", "## Test seams\n\n`docs/nowhere.md`\n")
+	testutil.WriteFile(t, manifest, "m.yaml", "slices: [{epic: e-impl-1}, {epic: e-impl-2}]\ntickets:\n"+
+		"  - {slug: a, type: implement, body: a.md, slice: 1}\n  - {slug: b, type: implement, body: b.md, slice: 2}\n")
+	out, err := runIn(t, f.repo, "tickets", "lint-claims", "mine:e-impl", "--manifest", filepath.Join(manifest, "m.yaml"))
+	if err != nil {
+		t.Errorf("lint-claims: %v", err)
+	}
+	wantLines(t, out, "planned: b: ")
+	wantNoLines(t, out, "miss:")
+}
+
 func TestLintClaims_EpicAndManifestAgree(t *testing.T) {
 	body := "## Test seams\n\n`gx tickets nosuch` `docs/nowhere.md` `server/x.go:42`\n"
 	f := newLintFixture(t)

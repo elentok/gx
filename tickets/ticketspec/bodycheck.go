@@ -82,8 +82,11 @@ func (c BodyChecker) Check(e ManifestEntry) BodyReport {
 
 	entry := LintEntry{Name: e.Slug, Type: e.Type, Body: e.Body, BlockedBy: e.BlockedBy}
 	all := slices.Clone(c.Existing)
-	for _, o := range c.Entries {
+	for _, o := range SliceOrder(c.Entries) {
 		all = append(all, LintEntry{Name: o.Slug, Type: o.Type, Body: o.Body, BlockedBy: o.BlockedBy})
+		if o.Slug == e.Slug {
+			entry.BlockedBy = o.BlockedBy
+		}
 	}
 	report := LintClaims([]LintEntry{entry}, all, c.Env)
 	for _, f := range report.Misses {

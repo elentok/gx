@@ -211,13 +211,13 @@ func orderEntries(entries []ManifestEntry) ([]ManifestEntry, error) {
 type UnorderedRef struct{ From, To string }
 
 // UnorderedRefs lists, once per pair, the references to an entry that is not
-// reachable through the referrer's blocked_by: the scheduler could run the two
-// in parallel. Verify and code-review referrers are skipped, as the scheduler
+// reachable through the referrer's blocked_by or the Slice order: the scheduler
+// could run the two in parallel. Verify and code-review referrers are skipped, as the scheduler
 // already runs them after the rest. It is not part of ParseManifest, so that
 // claim lint never refuses over it.
 func (m *Manifest) UnorderedRefs() []UnorderedRef {
 	blockers := map[string][]string{}
-	for _, e := range m.Entries {
+	for _, e := range SliceOrder(m.Entries) {
 		blockers[e.Slug] = e.BlockedBy
 	}
 	var out []UnorderedRef

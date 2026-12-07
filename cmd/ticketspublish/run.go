@@ -119,15 +119,26 @@ func (d Deps) publishTickets(epicArg, manifestPath string, opts publishOptions, 
 	// One checker for the whole publish, so it builds the checkout once.
 	commands := claimlint.NewCommands(d.CommandTree(), d.Env, d.Delegation, cwd)
 	defer commands.Close()
-	planFor := func(t publishTarget) func(tickets.Epic) (*publishPlan, error) {
+	plans := make([]*publishPlan, len(targets))
+	// planFor plans targets[i] after the plans of the targets before it.
+	planFor := func(i int) func(tickets.Epic) (*publishPlan, error) {
+		t := targets[i]
 		return func(epic tickets.Epic) (*publishPlan, error) {
 			env := ticketspec.NewLintEnv(co.Root, commands.Check)
-			scope := planScope{Design: design, Slice: t.Slice, Keys: keys}
+			scope := planScope{Design: design, Slice: t.Slice, Keys: keys, Earlier: map[string]publishedTicket{}}
+			for _, p := range plans[:i] {
+				// A Slice that failed to plan is already an error.
+				if p == nil {
+					continue
+				}
+				for _, row := range p.Rows {
+					scope.Earlier[row.Slug] = row
+				}
+			}
 			return planPublish(filepath.Join(projectDir, t.Name), manifestPath, co.Commit, opts, scope, epic, resolve, env)
 		}
 	}
 
-	plans := make([]*publishPlan, len(targets))
 	exists := make([]bool, len(targets))
 	var planErrs []error
 	for i, t := range targets {
@@ -135,7 +146,7 @@ func (d Deps) publishTickets(epicArg, manifestPath string, opts publishOptions, 
 		info, statErr := os.Stat(epicPath)
 		exists[i] = statErr == nil && info.IsDir()
 		if exists[i] {
-			plan, unlock, err := lockAndPlan(epicPath, planFor(t))
+			plan, unlock, err := lockAndPlan(epicPath, planFor(i))
 			if err != nil {
 				planErrs = append(planErrs, err)
 				continue
@@ -144,7 +155,7 @@ func (d Deps) publishTickets(epicArg, manifestPath string, opts publishOptions, 
 			plans[i] = plan
 			continue
 		}
-		plan, err := planFor(t)(tickets.Epic{})
+		plan, err := planFor(i)(tickets.Epic{})
 		// A repeat run with nothing missing creates no epic, so its name is free
 		// to be refused. Planned names were checked above.
 		if t.Planned == nil && (err != nil || len(plan.Tickets) > 0) {
@@ -163,16 +174,17 @@ func (d Deps) publishTickets(epicArg, manifestPath string, opts publishOptions, 
 	if opts.JSON && d.Stderr != nil {
 		lintOut = d.Stderr
 	}
-	var lint []ticketspec.LintEntry
+	var lint, lintOthers []ticketspec.LintEntry
 	lintEpic := ""
 	for _, plan := range plans {
 		if lintEpic == "" && len(plan.Tickets) > 0 {
 			lintEpic = plan.EpicPath
 		}
 		lint = append(lint, plan.Lint...)
+		lintOthers = plan.LintOthers // the same in every plan
 	}
 	if len(lint) > 0 {
-		report, err := claimlint.LintEpic(commands, co, lintEpic, "", lint, lintOut)
+		report, err := claimlint.LintEpic(commands, co, lintEpic, "", lint, lintOut, lintOthers...)
 		if err != nil {
 			return nil, err
 		}
@@ -195,7 +207,7 @@ func (d Deps) publishTickets(epicArg, manifestPath string, opts publishOptions, 
 				return nil, err
 			}
 			// Plan again: only the lock on the created epic makes the IDs safe.
-			plan, unlock, err := lockAndPlan(filepath.Join(projectDir, t.Name), planFor(t))
+			plan, unlock, err := lockAndPlan(filepath.Join(projectDir, t.Name), planFor(i))
 			if err != nil {
 				return nil, err
 			}
