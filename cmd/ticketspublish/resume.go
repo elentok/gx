@@ -13,7 +13,6 @@ import (
 	"github.com/elentok/gx/cmd/ticketsmove"
 	"github.com/elentok/gx/conversations"
 	"github.com/elentok/gx/tickets"
-	"github.com/elentok/gx/tickets/epicname"
 	"github.com/elentok/gx/tickets/epicwrite"
 	"github.com/elentok/gx/tickets/schema"
 	designslices "github.com/elentok/gx/tickets/slices"
@@ -27,10 +26,12 @@ type unopenedTicket struct {
 	Draft      bool
 }
 
-// setupEpic creates the loop epic name and its Design list entry, or finishes
-// what a killed run left of them, noting it in the publish record. undo removes
-// what this call made; on error it has already run.
-func (d Deps) setupEpic(manifestPath, projectDir, project, name string) (undo func(), err error) {
+// setupEpic creates the target's loop epic, its Design list entry and its
+// blocker, or finishes what a killed run left of them, noting it in the publish
+// record. undo removes what this call made; on error it has already run.
+func (d Deps) setupEpic(manifestPath, projectDir, project string, t publishTarget) (undo func(), err error) {
+	name := t.Name
+	wasListed := t.Planned != nil && listsEpic(tickets.LoadEpicTicketMD(t.Planned.DesignPath).Slices, name)
 	key := project + ":" + name
 	epicPath := filepath.Join(projectDir, name)
 	record, err := ticketspec.ReadPublished(manifestPath)
@@ -74,13 +75,22 @@ func (d Deps) setupEpic(manifestPath, projectDir, project, name string) (undo fu
 	case statErr == nil:
 		listedOn, err = epicwrite.ListFirstSlice(projectDir, name, tickets.KindLoop)
 	case errors.Is(statErr, os.ErrNotExist):
-		listedOn, err = d.createDraftLoopEpic(projectDir, project, name)
+		listedOn, err = d.createDraftLoopEpic(projectDir, project, t)
 		created = err == nil
 	default:
 		err = statErr
 	}
 	if err != nil {
 		return fail(err)
+	}
+	if p := t.Planned; p != nil {
+		// Set first, so that a failed blocker takes the new entry back.
+		if !wasListed {
+			listedOn = p.DesignPath
+		}
+		if err := p.listAndBlock(epicPath); err != nil {
+			return fail(err)
+		}
 	}
 	if err := setNote(&ticketspec.PublishedEpic{Epic: key, Done: true}); err != nil {
 		return fail(err)
@@ -89,7 +99,8 @@ func (d Deps) setupEpic(manifestPath, projectDir, project, name string) (undo fu
 }
 
 // createDraftLoopEpic creates the missing epic a publish is into.
-func (d Deps) createDraftLoopEpic(projectDir, project, name string) (listedOn string, err error) {
+func (d Deps) createDraftLoopEpic(projectDir, project string, t publishTarget) (listedOn string, err error) {
+	name := t.Name
 	epicPath := filepath.Join(projectDir, name)
 	// A killed creation leaves a directory with no ticket in it.
 	found, err := filepath.Glob(filepath.Join(epicPath, "issues", "*.md"))
@@ -102,7 +113,7 @@ func (d Deps) createDraftLoopEpic(projectDir, project, name string) (listedOn st
 		}
 	}
 	// The name is checked again: it can be taken since the pre-plan check.
-	if err := epicname.Refuse(projectDir, project, name); err != nil {
+	if err := t.refuseName(projectDir, project); err != nil {
 		return "", err
 	}
 	records, err := conversations.DirIn(d.Dirs())
@@ -122,7 +133,7 @@ func (p *publishPlan) openLeftovers() error {
 				return fmt.Errorf("opening ticket %s: %w", t.Path, err)
 			}
 		}
-		p.Record.Row(t.Slug, p.EpicKey).State = ticketspec.PublishedOpened
+		p.Record.Row(t.Slug, p.Keys...).State = ticketspec.PublishedOpened
 		if err := ticketspec.WritePublished(p.ManifestPath, p.Record); err != nil {
 			return err
 		}
@@ -133,7 +144,7 @@ func (p *publishPlan) openLeftovers() error {
 // archivePromoted closes as `promoted` each follow-up that a written ticket of
 // slugs promoted and that publish is not done with, noting every citing ticket.
 // It stops at the first failure and names the follow-up.
-func (d Deps) archivePromoted(cwd, manifestPath, epicKey string, slugs []string) error {
+func (d Deps) archivePromoted(cwd, manifestPath string, epicKeys, slugs []string) error {
 	unlock, err := ticketspec.LockProgress(manifestPath)
 	if err != nil {
 		return err
@@ -146,7 +157,7 @@ func (d Deps) archivePromoted(cwd, manifestPath, epicKey string, slugs []string)
 	var order []string
 	citers := map[string][]*ticketspec.PublishedRow{}
 	for _, slug := range slugs {
-		row := record.Row(slug, epicKey)
+		row := record.Row(slug, epicKeys...)
 		if row == nil {
 			continue
 		}

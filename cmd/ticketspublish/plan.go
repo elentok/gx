@@ -3,8 +3,10 @@ package ticketspublish
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -65,6 +67,8 @@ type publishPlan struct {
 	AllowFileOverlap bool
 	// EpicKey is "project:epic", as the publish record names it.
 	EpicKey string
+	// Keys are the EpicKey of every epic of the publish.
+	Keys []string
 	// Unopened are the written tickets whose row does not say opened.
 	Unopened []unopenedTicket
 	// Drafted holds the slugs of the manifest's progress file.
@@ -121,6 +125,9 @@ func (p *publishPlan) paths() []string {
 // remove deletes the plan's ticket files and their record rows, so a retry
 // assigns the same IDs.
 func (p *publishPlan) remove() {
+	if record, err := ticketspec.ReadPublished(p.ManifestPath); err == nil {
+		p.Record = record
+	}
 	for _, t := range p.Tickets {
 		_ = os.Remove(t.Path)
 		p.Record.Remove(t.Record.Epic, t.Slug)
@@ -139,10 +146,22 @@ func (p *publishPlan) record(state string, planned ...plannedTicket) error {
 	return ticketspec.WritePublished(p.ManifestPath, p.Record)
 }
 
+// planScope places one epic's plan in its publish.
+type planScope struct {
+	// Design is the Design of the address published into.
+	Design string
+	// Slice is the manifest `slice` of the entries planned; 0 takes every entry.
+	Slice int
+	// Keys are the "project:epic" of every epic this publish writes.
+	Keys []string
+}
+
+func (s planScope) holds(e ticketspec.ManifestEntry) bool { return s.Slice == 0 || e.Slice == s.Slice }
+
 // planPublish reads and checks the manifest against the epic's current tickets
 // and renders every ticket, assigning IDs in manifest order and stamping
 // {{commit}} with commit. Nothing is written.
-func planPublish(epicPath, manifestPath, commit string, opts publishOptions, epic tickets.Epic, resolve resolveFrom, env ticketspec.LintEnv) (*publishPlan, error) {
+func planPublish(epicPath, manifestPath, commit string, opts publishOptions, scope planScope, epic tickets.Epic, resolve resolveFrom, env ticketspec.LintEnv) (*publishPlan, error) {
 	canon := func(addr string) string {
 		if c, _, err := resolve(addr); err == nil {
 			return c
@@ -153,9 +172,15 @@ func planPublish(epicPath, manifestPath, commit string, opts publishOptions, epi
 	if err != nil {
 		return nil, err
 	}
-	projectDir, epicName := filepath.Split(filepath.Clean(epicPath))
-	// The target may be the command address, which is no Slice of a split Design.
-	design, _ := ticketspec.DesignDrafts(filepath.Clean(projectDir), epicName)
+	others := map[string]bool{}
+	for _, e := range entries {
+		if !scope.holds(e) {
+			others[e.Slug] = true
+		}
+	}
+	outside := func(e ticketspec.ManifestEntry) bool { return others[e.Slug] }
+	entries = slices.DeleteFunc(entries, outside)
+	projectDir := filepath.Dir(filepath.Clean(epicPath))
 	record, err := ticketspec.ReadPublished(manifestPath)
 	if err != nil {
 		return nil, err
@@ -165,7 +190,7 @@ func planPublish(epicPath, manifestPath, commit string, opts publishOptions, epi
 		return nil, fmt.Errorf("no address for epic %s", epicPath)
 	}
 	epicKey := target.Project + ":" + target.Epic
-	groups, err := sortEntries(record, []string{epicKey}, filepath.Clean(projectDir), epicPath, epic, entries)
+	groups, err := sortEntries(record, scope.Keys, projectDir, epicPath, epic, entries)
 	if err != nil {
 		return nil, err
 	}
@@ -173,8 +198,8 @@ func planPublish(epicPath, manifestPath, commit string, opts publishOptions, epi
 		Entries:    groups.missingEntries(entries),
 		Written:    groups.done(),
 		Env:        env,
-		ProjectDir: filepath.Clean(projectDir),
-		MapName:    design,
+		ProjectDir: projectDir,
+		MapName:    scope.Design,
 		Canon:      canon,
 	}
 	var epicIDs []string
@@ -190,10 +215,13 @@ func planPublish(epicPath, manifestPath, commit string, opts publishOptions, epi
 	if err := checkHandIns(manifestPath, progress, checker, opts.AllowClaimMisses); err != nil {
 		return nil, err
 	}
-	m, err := ticketspec.ParseManifestExcept(manifestPath, epicIDs, groups.done())
+	skip := groups.done()
+	maps.Copy(skip, others)
+	m, err := ticketspec.ParseManifestExcept(manifestPath, epicIDs, skip)
 	if err != nil {
 		return nil, err
 	}
+	m.Entries = slices.DeleteFunc(m.Entries, outside)
 	if err := groups.refusals(m.Entries); err != nil {
 		return nil, err
 	}
@@ -225,6 +253,7 @@ func planPublish(epicPath, manifestPath, commit string, opts publishOptions, epi
 		AllowCheckMisses: opts.AllowCheckMisses,
 		AllowFileOverlap: opts.AllowFileOverlap,
 		EpicKey:          epicKey,
+		Keys:             scope.Keys,
 		Drafted:          map[string]bool{},
 	}
 	for _, row := range progress.Tickets {
@@ -240,7 +269,7 @@ func planPublish(epicPath, manifestPath, commit string, opts publishOptions, epi
 			row := publishedTicket{Slug: e.Slug, Window: e.ExpectedContextWindow}
 			if f, ok := groups.written[e.Slug]; ok {
 				row.Address = f.Address
-				if record.Row(e.Slug, epicKey).State != ticketspec.PublishedOpened {
+				if record.Row(e.Slug, scope.Keys...).State != ticketspec.PublishedOpened {
 					plan.Unopened = append(plan.Unopened, unopenedTicket{Slug: e.Slug, Path: f.Path, Draft: f.Status == string(schema.StatusDraft)})
 				}
 			} else {

@@ -62,6 +62,38 @@ func insert(edit func(string, func(*yaml.Node) (bool, error)) error, designPath 
 	})
 }
 
+// Put lists entry: it sets the spec fields of the entry that already holds the
+// epic, keeping its branch and position, else inserts it at pos, or at the end
+// of a shorter list.
+func Put(designPath string, pos int, entry Entry) error {
+	listed, length := false, 0
+	err := epicstamp.EditEpicFrontmatter(designPath, func(mapping *yaml.Node) (bool, error) {
+		i := epicstamp.MappingKeyIndex(mapping, frontmatterKey)
+		if i < 0 || mapping.Content[i+1].Kind != yaml.SequenceNode {
+			return false, nil
+		}
+		length = len(mapping.Content[i+1].Content)
+		for _, n := range mapping.Content[i+1].Content {
+			var e Entry
+			if err := n.Decode(&e); err != nil {
+				return false, fmt.Errorf("%s: %w", frontmatterKey, err)
+			}
+			if e.Epic != entry.Epic {
+				continue
+			}
+			listed = true
+			filled := entry
+			filled.Branch = e.Branch
+			return true, n.Encode(filled)
+		}
+		return false, nil
+	})
+	if err != nil || listed {
+		return err
+	}
+	return Append(designPath, min(pos, length), entry)
+}
+
 // Rename changes the epic name of the entry for oldEpic to newEpic, under the
 // locked frontmatter editor. Its branch and its position stay. An epic the list
 // does not hold changes nothing.

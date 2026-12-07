@@ -48,20 +48,41 @@ func SliceNames(projectDir, project string, d Design, n int) ([]string, error) {
 			return []string{name}, nil
 		}
 	}
-	repo := repoRoot(projectDir)
 	for len(names) < n {
 		last++
 		if last > maxSuffix {
 			return nil, fmt.Errorf("no free Slice name up to %s", sliceslist.NumberedEpic(d.Name, maxSuffix))
 		}
 		name := sliceslist.NumberedEpic(d.Name, last)
-		why, err := takenIn(projectDir, project, name, archived, Except{})
+		why, err := sliceTakenIn(projectDir, project, d, name, archived)
 		if err != nil {
 			return nil, err
 		}
-		if why == "" && (repo == "" || !ticketgit.BranchExists(repo, sliceslist.BranchFor(d.Name, d.Branch, name))) {
+		if why == "" {
 			names = append(names, name)
 		}
 	}
 	return names, nil
+}
+
+// SliceTaken is Taken for a Slice of d, whose name is also taken when its
+// branch exists.
+func SliceTaken(projectDir, project string, d Design, name string) (string, error) {
+	archived, err := tickets.ArchivedEpicNames(projectDir)
+	if err != nil {
+		return "", err
+	}
+	return sliceTakenIn(projectDir, project, d, name, archived)
+}
+
+func sliceTakenIn(projectDir, project string, d Design, name string, archived map[string]bool) (string, error) {
+	why, err := takenIn(projectDir, project, name, archived, Except{})
+	if err != nil || why != "" {
+		return why, err
+	}
+	branch := sliceslist.BranchFor(d.Name, d.Branch, name)
+	if repo := repoRoot(projectDir); repo != "" && ticketgit.BranchExists(repo, branch) {
+		return fmt.Sprintf("epic name %q is taken: branch %q exists in %s", name, branch, repo), nil
+	}
+	return "", nil
 }

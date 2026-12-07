@@ -2,17 +2,18 @@ package ticketspublish
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"text/tabwriter"
 
 	"github.com/elentok/gx/cmd/claimlint"
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/cmd/ticketref"
 	"github.com/elentok/gx/tickets"
-	"github.com/elentok/gx/tickets/epicname"
 	"github.com/elentok/gx/tickets/ticketmove"
 	"github.com/elentok/gx/tickets/ticketspec"
 )
@@ -72,108 +73,164 @@ func (d Deps) publishTickets(epicArg, manifestPath string, opts publishOptions, 
 		}
 		defer unlock()
 	}
-	epicPath := filepath.Join(projectDir, name)
+	design, targets, err := publishTargets(projectDir, project, name, manifestPath)
+	if err != nil {
+		return nil, err
+	}
 	resolve := followUpResolver(d, cwd, project, projectDir, manifestPath)
-
-	// Finish an epic a killed run was creating. A failure of this run takes back
-	// what it added; the defer is not run by a kill.
 	record, err := ticketspec.ReadPublished(manifestPath)
 	if err != nil {
 		return nil, err
 	}
-	var undoEpic func()
+	if err := checkSliceNames(projectDir, project, record, targets); err != nil {
+		return nil, err
+	}
+	keys := make([]string, len(targets))
+	for i, t := range targets {
+		keys[i] = project + ":" + t.Name
+	}
+
+	// A failure of this run takes back what it added, newest first; the defer is
+	// not run by a kill.
+	var undo []func()
 	defer func() {
-		if err != nil && undoEpic != nil {
-			undoEpic()
+		if err != nil {
+			for _, step := range slices.Backward(undo) {
+				step()
+			}
 		}
 	}()
-	if note := record.Epic(project + ":" + name); note != nil && !note.Done && !opts.DryRun {
-		if undoEpic, err = d.setupEpic(manifestPath, projectDir, project, name); err != nil {
-			return nil, err
+	setup := func(t publishTarget) error {
+		step, err := d.setupEpic(manifestPath, projectDir, project, t)
+		if err == nil {
+			undo = append(undo, step)
+		}
+		return err
+	}
+	// Finish the epics a killed run was creating.
+	for i, t := range targets {
+		if note := record.Epic(keys[i]); note != nil && !note.Done && !opts.DryRun {
+			if err := setup(t); err != nil {
+				return nil, err
+			}
 		}
 	}
 
 	// One checker for the whole publish, so it builds the checkout once.
 	commands := claimlint.NewCommands(d.CommandTree(), d.Env, d.Delegation, cwd)
 	defer commands.Close()
-	planFor := func(epic tickets.Epic) (*publishPlan, error) {
-		env := ticketspec.NewLintEnv(co.Root, commands.Check)
-		return planPublish(epicPath, manifestPath, co.Commit, opts, epic, resolve, env)
+	planFor := func(t publishTarget) func(tickets.Epic) (*publishPlan, error) {
+		return func(epic tickets.Epic) (*publishPlan, error) {
+			env := ticketspec.NewLintEnv(co.Root, commands.Check)
+			scope := planScope{Design: design, Slice: t.Slice, Keys: keys}
+			return planPublish(filepath.Join(projectDir, t.Name), manifestPath, co.Commit, opts, scope, epic, resolve, env)
+		}
 	}
 
-	info, statErr := os.Stat(epicPath)
-	epicExists := statErr == nil && info.IsDir()
-
-	var plan *publishPlan
-	if epicExists {
-		var unlock func()
-		if plan, unlock, err = lockAndPlan(epicPath, planFor); err != nil {
-			return nil, err
+	plans := make([]*publishPlan, len(targets))
+	exists := make([]bool, len(targets))
+	var planErrs []error
+	for i, t := range targets {
+		epicPath := filepath.Join(projectDir, t.Name)
+		info, statErr := os.Stat(epicPath)
+		exists[i] = statErr == nil && info.IsDir()
+		if exists[i] {
+			plan, unlock, err := lockAndPlan(epicPath, planFor(t))
+			if err != nil {
+				planErrs = append(planErrs, err)
+				continue
+			}
+			defer unlock()
+			plans[i] = plan
+			continue
 		}
-		defer unlock()
-	} else {
-		plan, err = planFor(tickets.Epic{})
+		plan, err := planFor(t)(tickets.Epic{})
 		// A repeat run with nothing missing creates no epic, so its name is free
-		// to be refused.
-		if err != nil || len(plan.Tickets) > 0 {
-			if err := epicname.Refuse(projectDir, project, name); err != nil {
+		// to be refused. Planned names were checked above.
+		if t.Planned == nil && (err != nil || len(plan.Tickets) > 0) {
+			if err := t.refuseName(projectDir, project); err != nil {
 				return nil, err
 			}
 		}
-		if err != nil {
-			return nil, err
-		}
+		plans[i], planErrs = plan, append(planErrs, err)
 	}
+	if err := errors.Join(planErrs...); err != nil {
+		return nil, err
+	}
+
 	// The lint report goes to stderr when the table is JSON, so stdout stays parseable.
 	lintOut := w
 	if opts.JSON && d.Stderr != nil {
 		lintOut = d.Stderr
 	}
-	if len(plan.Tickets) > 0 {
-		report, err := claimlint.LintEpic(commands, co, epicPath, "", plan.Lint, lintOut)
+	var lint []ticketspec.LintEntry
+	lintEpic := ""
+	for _, plan := range plans {
+		if lintEpic == "" && len(plan.Tickets) > 0 {
+			lintEpic = plan.EpicPath
+		}
+		lint = append(lint, plan.Lint...)
+	}
+	if len(lint) > 0 {
+		report, err := claimlint.LintEpic(commands, co, lintEpic, "", lint, lintOut)
 		if err != nil {
 			return nil, err
 		}
 		if report.Refused() && !opts.AllowClaimMisses {
 			return nil, &cmdbase.ExitError{Code: 1}
 		}
-		printBundledAdvisories(lintOut, co.TopDirs, plan)
+		for _, plan := range plans {
+			printBundledAdvisories(lintOut, co.TopDirs, plan)
+		}
 	}
 
 	if opts.DryRun {
-		return nil, printPublished(w, plan.Rows, opts.JSON)
+		return nil, printPublished(w, allRows(plans), opts.JSON)
 	}
 
-	if !epicExists && len(plan.Tickets) > 0 {
-		// Creating the epic may stamp a map's completion; that stamp stays on rollback.
-		if undoEpic, err = d.setupEpic(manifestPath, projectDir, project, name); err != nil {
+	for i, t := range targets {
+		if !exists[i] && len(plans[i].Tickets) > 0 {
+			// Creating the epic may stamp a map's completion; that stamp stays on rollback.
+			if err := setup(t); err != nil {
+				return nil, err
+			}
+			// Plan again: only the lock on the created epic makes the IDs safe.
+			plan, unlock, err := lockAndPlan(filepath.Join(projectDir, t.Name), planFor(t))
+			if err != nil {
+				return nil, err
+			}
+			defer unlock()
+			plans[i] = plan
+		}
+		if err := d.writeAll(projectDir, plans[i]); err != nil {
 			return nil, err
 		}
-		// Plan again: only the lock on the created epic makes the IDs safe.
-		var unlock func()
-		if plan, unlock, err = lockAndPlan(epicPath, planFor); err != nil {
-			return nil, err
+		undo = append(undo, plans[i].remove)
+	}
+	for _, plan := range plans {
+		for _, t := range plan.Tickets {
+			ticketref.PingServer(d.Env, t.Path)
 		}
-		defer unlock()
 	}
-
-	if err = d.writeAll(projectDir, plan); err != nil {
-		return nil, err
-	}
-	for _, t := range plan.Tickets {
-		ticketref.PingServer(d.Env, t.Path)
-	}
-	if err = printPublished(w, plan.Rows, opts.JSON); err != nil {
-		plan.remove()
+	rows := allRows(plans)
+	if err := printPublished(w, rows, opts.JSON); err != nil {
 		return nil, err
 	}
 	var written []string
-	for _, row := range plan.Rows {
+	for _, row := range rows {
 		if !row.Deleted {
 			written = append(written, row.Slug)
 		}
 	}
-	return func() error { return d.archivePromoted(cwd, manifestPath, plan.EpicKey, written) }, nil
+	return func() error { return d.archivePromoted(cwd, manifestPath, keys, written) }, nil
+}
+
+func allRows(plans []*publishPlan) []publishedTicket {
+	var rows []publishedTicket
+	for _, p := range plans {
+		rows = append(rows, p.Rows...)
+	}
+	return rows
 }
 
 // lockAndPlan locks the epic and plans against its tickets as read under the
@@ -200,6 +257,10 @@ func (d Deps) writeAll(projectDir string, plan *publishPlan) (err error) {
 			plan.remove()
 		}
 	}()
+	// Another Slice's writes may be newer than the plan.
+	if plan.Record, err = ticketspec.ReadPublished(plan.ManifestPath); err != nil {
+		return err
+	}
 	write := d.fileWriter()
 	if len(plan.Tickets) > 0 {
 		if err := plan.record(ticketspec.PublishedPlanned, plan.Tickets...); err != nil {
