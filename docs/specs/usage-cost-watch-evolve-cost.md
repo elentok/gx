@@ -14,7 +14,7 @@ Two related faults. A Codex digest holds message text only, so a reader limited 
 
 Three changes.
 
-1. Tighter instructions in the `gx-evolve` skill: a digest-only rule and a call cap for the deep-readers, and a pinned brief with a call cap for the consultant. A light helper searches a pre-built follow-ups listing for possible duplicates. The consultant judges those candidates and never checks code.
+1. Tighter instructions in the `gx-evolve` skill: a digest-only rule and a call cap for the deep-readers, and a pinned brief with a call cap for the consultant. The follow-up search ranks its hits by relevance, and the consultant judges the 10 best candidates of each finding. The consultant never checks code.
 2. Smaller digests: a set of cuts that lose no text the readers can use (lossless cuts), plus a 30-line cap on a tool result. Together they save about 26% of digest bytes and lose about 1.9% of the text that follow-ups quote (4 of 154 follow-ups lose one quoted span).
 3. Fewer, better follow-ups: the consultant rates each finding. Real bugs and gaps are always filed, at most 1 useful idea is filed per run, and nits are not filed. This does not make a run cheaper. It cuts the work of fixing what a run files (today a mean of 5.4 follow-ups per run, about $0.48 each to fix).
 
@@ -35,12 +35,12 @@ Stories 1 to 10 and 37 were about a one-off proof script. They were removed in r
 15. As the Retro main session, I want the brief for the deep-readers to carry the same rule and cap every time, so that the cost does not depend on how I word it.
 16. (Removed in review.)
 17. As the consultant subagent, I want a pinned brief in the skill, so that my scope does not change from run to run.
-18. As the consultant subagent, I want the possible duplicates of each finding handed to me, so that I do not read the whole follow-ups listing or search the tracker.
+18. As the consultant subagent, I want the possible duplicates of each finding handed to me, so that I do not read all follow-ups or search the tracker.
 19. As the consultant subagent, I want the rule that I never verify code, so that I do not read Go source to judge a finding.
 20. As the consultant subagent, I want a cap on tool calls, so that triage does not run to dozens of calls.
 21. As the consultant subagent, I want to answer `match: none` when the candidates cannot settle a match, so that I do not go searching to settle it.
-22. As the Retro main session, I want the follow-ups listing built before the search starts, so that no helper needs tracker reads.
-47. As the person, I want a light helper to search the whole follow-ups listing, archive included, for possible duplicates of each finding, so that the strongest model does not pay to read the listing.
+22. As the Retro main session, I want one command that writes the candidates of every finding to a file before the consultant starts, so that neither I nor the consultant reads the tracker.
+47. As the person, I want `gx tickets follow-up search` to rank its hits by relevance, archive included, so that an old duplicate is found without a model reading all follow-ups.
 23. As a deep-reader, I want each digest smaller, so that reading it costs less per call.
 24. As a deep-reader, I want a tool result cut to 30 lines (the first 15 and the last 15, with an omitted-lines marker), so that long output does not fill the digest.
 25. As a deep-reader, I want an error result cut by the same cap, so that one long error does not dominate a digest.
@@ -90,20 +90,21 @@ Stories 1 to 10 and 37 were about a one-off proof script. They were removed in r
 
 ### Evolve skill: consultant brief
 
-- The skill pins a consultant brief. It names its inputs: the joined findings file and the candidates file of the duplicate search (below). The consultant is handed neither the follow-ups listing nor the deep-readers' report files. The joined file already holds the quoted evidence.
+- The skill pins a consultant brief. It names its inputs: the joined findings file and the candidates file of the duplicate search (below). The consultant is not handed the deep-readers' report files, because the joined file already holds the quoted evidence.
 - The consultant dedupes from the candidates only. It never reads Go source, skill text, run logs or raw transcripts to verify a finding. A finding is judged on the evidence the deep-readers quoted.
 - When the candidates cannot settle a match, the consultant answers `match: none`. The `gx-evolve` skill passes a match to the follow-up filing skill only when it is a ticket address. The filing skill skips its search when it is handed `match: none`, so `gx-evolve` hands it no match instead. The filing skill then does its own dedupe, and a wrong `none` does not file a duplicate.
 - The consultant brief carries a call cap: the reads needed for its input files, plus a fixed allowance for other calls (the implementer's choice, about 6). At the cap, it writes its result and lists what it did not read.
-- `gx evolve inputs` writes the follow-ups listing to a file in its output directory, and names the file in the text table and in the JSON output. Each entry has the ticket address, the title and the first `## Problem` line. The tickets are those the skill step lists today: the target follow-ups epics, their archives, and the open tickets that carry a category. So the listing exists before the search starts, it does not depend on how a run words its tracker reads, and no helper builds it.
 
-### Evolve skill: duplicate search
+### Duplicate search
 
-- After the findings are joined and before the consultant starts, the main session starts one helper on the light model (`gx agent model light`, Haiku on Claude). Its brief is pinned in the skill.
-- The helper reads the follow-ups listing and the joined findings file, and nothing else. It writes a candidates file: for each finding, the listing entries that may be the same problem, or none. The number of candidates per finding is the implementer's choice, about 5.
-- The helper only proposes. The consultant decides whether a candidate is a match.
-- The main session passes file paths and does not read the listing itself.
-- The full listing is about 410 KB for `gx`, and most of it is the archive. An Opus consultant that read it would pay about $0.60 to $0.90 per run. The helper's read costs under $0.10 (an estimate from gx's price table).
-- A duplicate the helper misses is still searched for by the follow-up filing skill, because `gx-evolve` hands it no match.
+- `gx tickets follow-up search` ranks its hits by relevance. The score is BM25 (k1 1.2, b 0.75) over the title and the whole ticket body, so a rare shared word counts more than a common one. Today it matches any word in the title or `## Problem`, and prints archived hits newest first.
+- The default output keeps its groups (open, `test-health`, archived), its limit of 10 per group and `--all`. Each group is ranked by the score. In the `test-health` group, a hit on the test's name still comes first.
+- A candidates form serves a caller that judges from the output alone. It reads one query per finding from a file and writes, for each query, the 10 best hits across all groups. Each hit has the address, the status, the title, the close reason of an archived hit and the first line of `## Problem`. Flag names and the query file format are the implementer's choice.
+- The `gx-evolve` skill, after the findings are joined and before the consultant starts, writes one query per finding with the finding's full text, and runs the candidates form once for each target project (`gx` and the epic's project). Each run writes its result to its own file in the run's folder. The main session does not read it.
+- Matching is by whole word, so "disk" no longer finds "disks". A `test-health` test name still matches inside a longer word. A word that repeats in a query counts each time, as in the test.
+- The search covers the tickets it covers today: the project's follow-ups, their archive and `test-health`. A follow-up that was moved to another epic is still found, through its archived original that names where it went.
+- No model searches. The choice rests on a test with 30 real repeat findings: this score put the right ticket in the top 10 for 24, today's default output shows it for 9, and a Haiku helper found it for 20. The test findings were written by agents that had seen the ticket, which helps word search. The test also removed "seen again" notes from the tickets and searched a somewhat larger set, so 24 is a guide and not a promise for the shipped command.
+- The follow-up filing skill uses the same command, so its dedupe gets the ranking too. Its text about the order of hits changes to match.
 
 ### Follow-up rating and cap
 
@@ -158,44 +159,45 @@ No stored mock has a sample element. This block does not apply.
 
 - A good test checks what a caller sees: the digest files that `gx evolve inputs` writes, and the text of the skill the helpers receive. It does not check the exporter's internal helpers or the order of the cuts.
 - Seam 1: the `gx evolve inputs` command, driven through its existing fixture (a fixture epic with a transcript on disk). The test writes a transcript with the cases from the cuts list, runs the verb, reads the written digest files, and asserts on them. Reason: this is the highest existing seam. It covers the exporter's digest mode, the writer and the redaction in one run, and the repo already tests the verb this way.
-- Cases for seam 1: a result of 31 or more lines is cut to 15 and 15 with a marker; a result of exactly 30 lines is not cut; an error result of 60 lines is cut; a single 5,000-character line is cut with head and tail; a second `Read` of the same path with the same body is a marker, and with a changed body is kept; an `Edit` result body is a marker and its input stays; two identical `Bash` results become one body and one marker; a secret in a cut-away part, in a kept part and across the 4,000-character cut leaves no trace in the file; a second `Read` that differs only in the middle of a long body is kept; a subagent digest gets the same cuts; a session read from the native agent log gets the same cuts; a Codex session's digest holds each command and its result, cuts a 100-line `exec` output wrapped in JSON, marks a repeated result, leaves no trace of a secret and shows a loaded skill as one line with its name; the follow-ups listing file exists and is named in the table and the JSON.
+- Cases for seam 1: a result of 31 or more lines is cut to 15 and 15 with a marker; a result of exactly 30 lines is not cut; an error result of 60 lines is cut; a single 5,000-character line is cut with head and tail; a second `Read` of the same path with the same body is a marker, and with a changed body is kept; an `Edit` result body is a marker and its input stays; two identical `Bash` results become one body and one marker; a secret in a cut-away part, in a kept part and across the 4,000-character cut leaves no trace in the file; a second `Read` that differs only in the middle of a long body is kept; a subagent digest gets the same cuts; a session read from the native agent log gets the same cuts; a Codex session's digest holds each command and its result, cuts a 100-line `exec` output wrapped in JSON, marks a repeated result, leaves no trace of a secret and shows a loaded skill as one line with its name.
 - Seam 2: the transcript exporter's default render, through its existing tests. Reason: story 33 must hold. The existing tests stay unchanged, and a new test asserts that the default render still keeps 50 lines for a success and 100 for an error. This is the one existing seam that sees the default, so it is a second seam only for that reason. The same holds for Codex: a test asserts that the default Codex render still holds message text only.
+- Seam 3: the `gx tickets follow-up search` command, through its existing tests. Cases: an old archived ticket with rare shared words ranks above newer ones with common words; a word found only outside title and `## Problem` matches; a `test-health` test-name hit stays first; the candidates form takes several queries from a file and prints at most 10 hits each with their `## Problem` line.
 - No test for the skill text brief wording. The skill is prose read by an agent. The verification step reads it.
 - Prior art: the existing tests of `gx evolve inputs` (a fixture epic, then a run of the verb and an assertion on its table or files), and the exporter's own tests for the line cap, head and tail, and the larger error cap.
 
 ## Verification
 
-Stories 11 to 22 and 47 (the instructions):
+The instructions (stories 11 to 22, 47)
 
 - Flow-catalog flows: none.
-- CLI checks: read the skill's deep-read brief and its consultant brief. Verify the brief has the digest-only rule, the allowed outside reads (`gx tickets show` and a verb's `--help`), the `Not read:` line, a call cap, and no raw-chunk command. Verify both caps cover every handed file plus a fixed allowance, and say what to do at the cap. Verify the skill starts a duplicate search helper on `gx agent model light` before the consultant, with a pinned brief that reads only the listing and the joined file and writes candidates per finding. Verify the consultant brief names the joined file and the candidates file, no listing and no report paths, forbids code checks, and says `match: none` when the candidates cannot settle a match. Verify the filing step hands the filing skill a match only when it is a ticket address. Run `gx evolve inputs <epic>` and verify it writes the listing file and names it in the table and in the `--json` output.
+- CLI checks: read the skill's deep-read brief and its consultant brief. Verify the brief has the digest-only rule, the allowed outside reads (`gx tickets show` and a verb's `--help`), the `Not read:` line, a call cap, and no raw-chunk command. Verify both caps cover every handed file plus a fixed allowance, and say what to do at the cap. Verify the skill writes one query per joined finding and runs the candidates form of the follow-up search for each target project before the consultant. Verify the consultant brief names the joined file and the candidates file and no report paths, forbids code checks, and says `match: none` when the candidates cannot settle a match. Verify the filing step hands the filing skill a match only when it is a ticket address. On a fixture project with an old archived follow-up and more than 10 newer archived ones that share only common words, run the search with the old one's rare words and verify it prints first among the archived hits. Run the candidates form with a file of two queries and verify at most 10 hits each, with their `## Problem` line.
 - New flows or scenarios to write: none.
 
-Stories 23 to 36 (the digests):
+The digests (stories 23 to 36)
 
 - Flow-catalog flows: none.
 - CLI checks: on a temporary gx server with a fixture epic whose transcript holds a 100-line `Bash` result, a 100-line error result, a 5,000-character line, a repeated `Read`, a second `Read` that differs only in the middle, an `Edit` result, a repeated identical result, a configured secret in a kept part, in a cut part and across the character cut, plus one native-log session and one Codex session, run `gx evolve inputs <epic>` and open the digest files it lists. Verify the long results are 15 lines, the omitted-lines marker and 15 lines. Verify the wide line is cut with head and tail. Verify the repeated `Read` and the `Edit` result and the repeated result are markers while the first `Read` is whole. Verify every tool call input is intact. Verify the secret value from the config is `[redacted]`. Verify the Codex digest holds each command and its result. Open the same transcript in the history view and verify it still shows 50 lines of a success and 100 of an error.
 - New flows or scenarios to write: a fixture transcript with the cases above, used by the seam 1 test and by this check.
 
-Stories 44 and 45 (Codex digests):
+Codex digests (stories 44, 45)
 
 - Flow-catalog flows: none.
 - CLI checks: on a temporary gx server with a fixture epic that has a Codex session whose rollout holds a loaded `<skill>` message, an `exec` call with a 100-line output wrapped in JSON, the same call and output again, and a configured secret in a cut part of an output, run `gx evolve inputs <epic>` and open the Codex digest. Verify the long output is 15 lines, the omitted-lines marker and 15 lines. Verify the repeat is a marker. Verify the secret is absent. Verify the skill is one line with its name and none of its text.
 - New flows or scenarios to write: a fixture Codex rollout with the cases above, used by the seam 1 test and by this check.
 
-Story 46:
+The huh-cluster text (story 46)
 
 - Flow-catalog flows: none.
 - CLI checks: read the skill's `huh-cluster` text. Verify it says the digest names the skills used and does not hold their full text, and tells the reader to report the question with those names.
 - New flows or scenarios to write: none.
 
-Story 38:
+Open values (story 38)
 
 - Flow-catalog flows: none.
 - CLI checks: read the spec and verify that each value the person did not decide (call allowances, marker wording, the order of the cuts) is marked as the implementer's choice.
 - New flows or scenarios to write: none.
 
-Stories 39 to 43 (the rating and the cap):
+The rating and the cap (stories 39 to 43)
 
 - Flow-catalog flows: none.
 - CLI checks: read the skill's triage and filing steps. Verify they state the three levels with their rules, file every real bug and gap, file no nit, file at most 1 useful idea per run in the consultant's impact order, keep "seen again" entries outside the cap, and list each held finding under **Not filed** with "nit" or "over the idea cap".
@@ -205,7 +207,8 @@ Stories 39 to 43 (the rating and the cap):
 
 - Does an error result keep its larger line allowance? No. One 30-line cap is simpler, and the research measured the two as one change.
 - Does a digest read from the native agent log get the cuts? Yes. The same exporter renders it, so one rule explains every Claude digest.
-- Who builds the follow-ups listing? `gx evolve inputs`. Code gives the same listing every run and keeps tracker reads out of the main session.
+- Which tickets does the candidates search cover? Those the search covers today. Archived originals already point to moved follow-ups.
+- Is each group of the default search output ranked? Yes. One ranking rule is simpler than two.
 - How are the call caps set? Every handed file plus about 6 other calls, so a cap never blocks the input.
 - Does the consultant get the deep-readers' report files? No. The joined file already quotes their evidence.
 - Is a secret redacted before or after a cut? Before, so a cut cannot split one.
@@ -218,7 +221,8 @@ Stories 39 to 43 (the rating and the cap):
 ## Out of Scope
 
 - Measuring the result. There is no proof script. The `cost-per-run-warning` Milestone shows the average cost per session on the Stats page.
-- Moving repeated lookups into `gx evolve inputs`. Revisit it once the cost is visible. The follow-ups listing is not part of this and stays required.
+- Moving repeated lookups into `gx evolve inputs`. Revisit it once the cost is visible.
+- A model that searches follow-ups for duplicates. Haiku was tested and found 20 of 30.
 - Why implement sessions hold more digest text than before. Deferred to the `review-merge-cost` Milestone.
 - Measuring Codex Retros or the size of the new Codex digests.
 - Digests for Codex subagents. `gx evolve inputs` writes none today.
