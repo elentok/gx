@@ -118,6 +118,13 @@ struct epicwrite.EpicFields
   Initiative string yaml:"initiative,omitempty"
   Milestone string yaml:"milestone,omitempty"
   CreatedAt time.Time yaml:"created_at,omitempty"
+struct slices.Entry
+  Epic string yaml:"epic"
+  Branch string yaml:"branch"
+  Title string yaml:"title,omitempty"
+  Stories []string yaml:"stories,omitempty"
+  Refactor bool yaml:"refactor,omitempty"
+  Delivers string yaml:"delivers,omitempty"
 enum category: bug idea
 enum iteration_status:  asking blocked finished working
 enum judge_result: backlog closed-duplicate closed-fixed closed-obsolete question ready

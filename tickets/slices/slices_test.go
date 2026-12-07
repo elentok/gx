@@ -214,6 +214,110 @@ func TestAppend_AtStartMiddleAndEndKeepsOtherKeysAndBody(t *testing.T) {
 	}
 }
 
+func coveredEntries() []slices.Entry {
+	return []slices.Entry{
+		{Epic: "a", Branch: "a", Title: "Read side", Stories: []string{"1", "36a"}, Delivers: "The list can be read."},
+		{Epic: "b", Branch: "b", Title: "Move", Refactor: true, Delivers: "The loader moved."},
+	}
+}
+
+func TestAppend_WritesTheCoverageFieldsAndTheyReadBack(t *testing.T) {
+	dir := writeDesign(t, "kind: map\n")
+	for i, e := range coveredEntries() {
+		if err := slices.Append(dir, i, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if raw, list := readList(t, dir); !reflect.DeepEqual(list, coveredEntries()) {
+		t.Errorf("list = %+v\n%s", list, raw)
+	}
+	hand := writeDesign(t, "kind: map\nslices: [{epic: a, stories: [1, 2]}]\n")
+	if _, list := readList(t, hand); len(list) != 1 || !reflect.DeepEqual(list[0].Stories, []string{"1", "2"}) {
+		t.Errorf("unquoted stories = %+v", list)
+	}
+}
+
+func TestAppend_AWholeSpecEntryWritesOnlyEpicAndBranch(t *testing.T) {
+	dir := writeDesign(t, "kind: map\n")
+	if err := slices.Append(dir, 0, slices.Entry{Epic: "a", Branch: "a"}); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := readList(t, dir)
+	for _, key := range []string{"title:", "stories:", "refactor:", "delivers:"} {
+		if strings.Contains(raw, key) {
+			t.Errorf("%q written:\n%s", key, raw)
+		}
+	}
+}
+
+func TestRename_KeepsTheCoverageFields(t *testing.T) {
+	dir := writeDesign(t, "kind: map\n")
+	if err := slices.Append(dir, 0, coveredEntries()[0]); err != nil {
+		t.Fatal(err)
+	}
+	if err := slices.Rename(dir, "a", "z"); err != nil {
+		t.Fatal(err)
+	}
+	want := coveredEntries()[0]
+	want.Epic = "z"
+	if raw, list := readList(t, dir); !reflect.DeepEqual(list, []slices.Entry{want}) {
+		t.Errorf("list = %+v\n%s", list, raw)
+	}
+}
+
+func TestValidate_CoverageRecords(t *testing.T) {
+	entry := func(epic string, e slices.Entry) slices.Entry {
+		e.Epic, e.Branch = epic, epic
+		return e
+	}
+	full := slices.Entry{Title: "t", Stories: []string{"1"}, Delivers: "d"}
+	cases := []struct {
+		name string
+		list []slices.Entry
+		want []string
+	}{
+		{"clean split", coveredEntries(), nil},
+		{"whole spec", []slices.Entry{entry("a", slices.Entry{})}, nil},
+		{"no title", []slices.Entry{entry("a", slices.Entry{Refactor: true, Delivers: "d"})},
+			[]string{`Design "d": slices entry 1 lacks title`}},
+		{"no delivers", []slices.Entry{entry("a", slices.Entry{Title: "t", Refactor: true})},
+			[]string{`Design "d": slices entry 1 lacks delivers`}},
+		{"no stories and no refactor", []slices.Entry{entry("a", slices.Entry{Title: "t", Delivers: "d"})},
+			[]string{`Design "d": slices entry 1 lacks stories or refactor: true`}},
+		{"refactor with stories", []slices.Entry{entry("a", slices.Entry{Title: "t", Stories: []string{"1"}, Refactor: true, Delivers: "d"})},
+			[]string{`Design "d": slices entry 1 is refactor: true and also lists stories`}},
+		{"bad story numbers", []slices.Entry{entry("a", slices.Entry{Title: "t", Stories: []string{"0", "2", "36A", "36ab"}, Delivers: "d"})},
+			[]string{
+				`Design "d": slices entry 1 has a bad story number "0"`,
+				`Design "d": slices entry 1 has a bad story number "36A"`,
+				`Design "d": slices entry 1 has a bad story number "36ab"`,
+			}},
+		{"shared story", []slices.Entry{entry("a", full), entry("b", full)},
+			[]string{`Design "d": story "1" is listed by slices entry 1 and entry 2`}},
+	}
+	for _, c := range cases {
+		live := map[string]bool{}
+		for _, e := range c.list {
+			live[e.Epic] = true
+		}
+		var got []string
+		for _, p := range slices.Validate([]slices.Design{{Name: "d", IsMap: true, Slices: c.list}}, live, nil, nil) {
+			got = append(got, p.Msg)
+		}
+		if !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestIndex_AllCopiesTheStories(t *testing.T) {
+	ix := slices.NewIndex([]slices.Design{{Name: "d", IsMap: true, Slices: coveredEntries()}})
+	ix.All("d")[0].Stories[0] = "9"
+	if got := ix.All("d")[0].Stories[0]; got != "1" {
+		t.Errorf("Stories[0] = %q, All shares memory with the index", got)
+	}
+}
+
 func TestAppend_RefusesAListedEpicAndABadPosition(t *testing.T) {
 	dir := writeDesign(t, "kind: map\nslices: [{epic: a, branch: a}]\n")
 	if err := slices.Append(dir, 1, slices.Entry{Epic: "a", Branch: "x"}); err == nil {

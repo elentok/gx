@@ -759,7 +759,7 @@ total_tokens: 3
 land_block_files: [a.go]
 trunk_conflict_files: [b.go]
 evolved_at: not-a-time
-slices: [{epic: a-impl, branch: a-impl}]
+slices: [{epic: a-impl, branch: a-impl, stories: ["1"]}]
 friction:
   pauses_by_reason: {stuck: 1}
   run_events: {start: 1}
@@ -773,7 +773,7 @@ friction:
 		*e.AutoMerge = false
 		*e.LinesAdded, *e.LinesRemoved, *e.TotalTokens = 9, 9, 9
 		e.MergeBlockFiles[0], e.TrunkConflictFiles[0], e.FrontmatterErrs[0] = "x", "x", "x"
-		e.Slices[0].Epic = "x"
+		e.Slices[0].Epic, e.Slices[0].Stories[0] = "x", "x"
 		f := e.Friction
 		f.PausesByReason["stuck"], f.RunEvents["start"], f.PauseEndings["person"] = 9, 9, 9
 		f.PersonPauseSecs[0] = 9

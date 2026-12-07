@@ -2,6 +2,7 @@ package slices
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 )
 
@@ -10,6 +11,37 @@ type Problem struct {
 	Design   string
 	Archived bool
 	Msg      string
+}
+
+var storyNumber = regexp.MustCompile(`^[1-9][0-9]*[a-z]?$`)
+
+// coverageProblems checks what one entry records about the spec.
+func coverageProblems(e Entry) []string {
+	if e.WholeSpec() {
+		return nil
+	}
+	var out, missing []string
+	if e.Title == "" {
+		missing = append(missing, "title")
+	}
+	if e.Delivers == "" {
+		missing = append(missing, "delivers")
+	}
+	if len(e.Stories) == 0 && !e.Refactor {
+		missing = append(missing, "stories or refactor: true")
+	}
+	if len(missing) > 0 {
+		out = append(out, "lacks "+strings.Join(missing, " and "))
+	}
+	if e.Refactor && len(e.Stories) > 0 {
+		out = append(out, "is refactor: true and also lists stories")
+	}
+	for _, story := range e.Stories {
+		if !storyNumber.MatchString(story) {
+			out = append(out, fmt.Sprintf("has a bad story number %q", story))
+		}
+	}
+	return out
 }
 
 // Validate checks every `kind: map` Design's list. live and archived are the
@@ -27,7 +59,18 @@ func Validate(designs []Design, live, archived, initiatives map[string]bool) []P
 		}
 		byKey[key{d.Name, d.Archived}] = d
 		listed := map[string]bool{}
+		storyEntry := map[string]int{} // story number to the first entry that lists it
 		for i, e := range d.Slices {
+			for _, msg := range coverageProblems(e) {
+				add(d, "Design %q: slices entry %d %s", d.Name, i+1, msg)
+			}
+			for _, story := range e.Stories {
+				if first, ok := storyEntry[story]; !ok {
+					storyEntry[story] = i + 1
+				} else if first != i+1 {
+					add(d, "Design %q: story %q is listed by slices entry %d and entry %d", d.Name, story, first, i+1)
+				}
+			}
 			var missing []string
 			if e.Epic == "" {
 				missing = append(missing, "epic")

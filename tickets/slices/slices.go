@@ -12,10 +12,30 @@ import (
 // implSuffix is spelled here and nowhere else for a Design's first Slice.
 const implSuffix = "-impl"
 
-// Entry is one Slice of a Design: its epic name and its git branch, both stored.
+// Entry is one Slice of a Design: its epic name, its git branch and the part of
+// the spec it covers.
 type Entry struct {
-	Epic   string `yaml:"epic"`
-	Branch string `yaml:"branch"`
+	Epic     string   `yaml:"epic"`
+	Branch   string   `yaml:"branch"`
+	Title    string   `yaml:"title,omitempty"`
+	Stories  []string `yaml:"stories,omitempty"`
+	Refactor bool     `yaml:"refactor,omitempty"`
+	Delivers string   `yaml:"delivers,omitempty"`
+}
+
+// WholeSpec reports that the entry records no part of the spec, so its Slice
+// covers all of it.
+func (e Entry) WholeSpec() bool {
+	return e.Title == "" && len(e.Stories) == 0 && !e.Refactor && e.Delivers == ""
+}
+
+// Clone is a copy of list that shares no memory with it.
+func Clone(list []Entry) []Entry {
+	out := stdslices.Clone(list)
+	for i := range out {
+		out[i].Stories = stdslices.Clone(out[i].Stories)
+	}
+	return out
 }
 
 // Design is the plain record of one Design the index is built from.
@@ -145,7 +165,7 @@ func (ix *Index) All(design string) []Entry {
 	if !ok {
 		list = ix.lists[key{design, true}]
 	}
-	return stdslices.Clone(list)
+	return Clone(list)
 }
 
 // First is the Design's first Slice.

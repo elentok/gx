@@ -3,6 +3,7 @@ package ticketmigrate
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"github.com/elentok/gx/tickets"
@@ -55,7 +56,7 @@ func TestBackfillSlices_FillsEachDesignOnceAndRerunWritesNothing(t *testing.T) {
 	}
 	for dir, entries := range want {
 		got := tickets.LoadEpicTicketMD(filepath.Join(root, dir)).Slices
-		if len(got) != len(entries) || (len(got) > 0 && got[0] != entries[0]) {
+		if len(got) != len(entries) || (len(got) > 0 && !reflect.DeepEqual(got[0], entries[0])) {
 			t.Errorf("%s: slices = %v, want %v", dir, got, entries)
 		}
 	}

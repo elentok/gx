@@ -2,6 +2,7 @@ package webflows
 
 import (
 	"path/filepath"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -30,7 +31,7 @@ func TestTwoSliceScenario(t *testing.T) {
 	}
 
 	want := []sliceslist.Entry{{Epic: "two-impl", Branch: "two-impl"}, {Epic: "two-part-2", Branch: "two-part-2"}}
-	if got := epicNamed(t, epics, "two").Slices; !slices.Equal(got, want) {
+	if got := epicNamed(t, epics, "two").Slices; !reflect.DeepEqual(got, want) {
 		t.Errorf("two slices = %v, want %v", got, want)
 	}
 
@@ -86,7 +87,7 @@ func TestOneSliceFixturesHoldTheirList(t *testing.T) {
 				name  string
 			}{{live, c.live}, {archived, c.archived}} {
 				want := []sliceslist.Entry{{Epic: d.name + "-impl", Branch: d.name + "-impl"}}
-				if got := epicNamed(t, d.epics, d.name).Slices; !slices.Equal(got, want) {
+				if got := epicNamed(t, d.epics, d.name).Slices; !reflect.DeepEqual(got, want) {
 					t.Errorf("%s slices = %v, want %v", d.name, got, want)
 				}
 			}

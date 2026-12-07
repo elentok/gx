@@ -186,6 +186,12 @@ func init() {
 	Default.Register(Step{Name: "slice-list", Run: func(e Env) ([]tickets.MigrationChange, error) {
 		return ticketmigrate.BackfillSlices(e.Root)
 	}})
+	// slice-entry-fields: a slices: entry gained optional title, stories,
+	// refactor and delivers. An entry without them covers the whole spec, so
+	// nothing is rewritten. Never rename this step.
+	Default.Register(Step{Name: "slice-entry-fields", Run: func(e Env) ([]tickets.MigrationChange, error) {
+		return nil, nil
+	}})
 }
 
 // backfillTicketTotals runs ticketmigrate.BackfillTicketTotals for the project

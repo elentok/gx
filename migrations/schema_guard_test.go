@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/epicwrite"
 	"github.com/elentok/gx/tickets/schema"
+	sliceslist "github.com/elentok/gx/tickets/slices"
 )
 
 const snapshotPath = "testdata/schema.snapshot"
@@ -23,7 +24,7 @@ var updateSnapshot = flag.Bool("update-schema-snapshot", false, "rewrite "+snaps
 // loaders look for.
 func schemaSnapshot() string {
 	var b strings.Builder
-	for _, v := range []any{schema.Ticket{}, tickets.Epic{}, epicwrite.EpicFields{}} {
+	for _, v := range []any{schema.Ticket{}, tickets.Epic{}, epicwrite.EpicFields{}, sliceslist.Entry{}} {
 		t := reflect.TypeOf(v)
 		fmt.Fprintf(&b, "struct %s.%s\n", t.PkgPath()[strings.LastIndex(t.PkgPath(), "/")+1:], t.Name())
 		for i := range t.NumField() {

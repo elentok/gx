@@ -119,7 +119,7 @@ func cloneEpicMeta(e Epic) Epic {
 	e.MergeBlockFiles = slices.Clone(e.MergeBlockFiles)
 	e.TrunkConflictFiles = slices.Clone(e.TrunkConflictFiles)
 	e.FrontmatterErrs = slices.Clone(e.FrontmatterErrs)
-	e.Slices = slices.Clone(e.Slices)
+	e.Slices = sliceslist.Clone(e.Slices)
 	e.AutoMerge = clonePtr(e.AutoMerge)
 	e.LinesAdded = clonePtr(e.LinesAdded)
 	e.LinesRemoved = clonePtr(e.LinesRemoved)

@@ -44,6 +44,25 @@ func DesignOf(projectDir, epic string) (design string, ok bool, err error) {
 	return design, ok, nil
 }
 
+// EntryOf answers what a Slice covers: its Design and its list entry. A
+// not-yet-listed first Slice gets an entry with only the epic, so it covers the
+// whole spec. ok is false for an epic that is not a Slice.
+func EntryOf(projectDir, epic string) (design string, entry sliceslist.Entry, ok bool, err error) {
+	ix, err := index(projectDir)
+	if err != nil {
+		return "", sliceslist.Entry{}, false, err
+	}
+	if claim, found := ix.DesignOf(epic); found {
+		if entry, ok = ix.Slice(claim.Design, epic); ok {
+			return claim.Design, entry, true, nil
+		}
+	}
+	if design, ok = ix.Unlisted(epic); ok {
+		return design, sliceslist.Entry{Epic: epic}, true, nil
+	}
+	return "", sliceslist.Entry{}, false, nil
+}
+
 // DesignOrSelf is the Design of epic when it is a Slice, else epic itself: the
 // epic whose `mocks/` folder and drafts hold the epic's files.
 func DesignOrSelf(projectDir, epic string) (string, error) {
