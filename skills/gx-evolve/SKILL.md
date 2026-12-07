@@ -126,8 +126,8 @@ too low, whatever the numbers say: treat it as off even if the actual tokens loo
 When a part is off, make one finding per symptom, not per part (step 4): the estimate rule in
 [gx-to-tickets](../gx-to-tickets/SKILL.md) needs adjusting. Evidence: the part's ticket id, budget,
 actual, story estimates and any cap stop. Target `gx:follow-ups`, category `idea`. It goes through
-the usual triage (step 5) and [gx-follow-up](../gx-follow-up/SKILL.md) (step 6). Parts within budget
-produce no finding.
+the usual triage (step 5), and its level decides whether step 6 hands it to
+[gx-follow-up](../gx-follow-up/SKILL.md). Parts within budget produce no finding.
 
 ### Check rows
 
@@ -140,8 +140,9 @@ After the ticket table, `gx evolve inputs` can print `slower:` and `flake:` rows
 - **Flake**: a test that failed and then passed on the same tree. Name the test in the finding, with
   the failing run id, the passing run and the tree id. Category `bug`.
 
-Both go through triage (step 5) and are filed through [gx-follow-up](../gx-follow-up/SKILL.md) (step
-6). Its test-name dedupe finds a follow-up that the failing-tests rule already filed for the flake.
+Both go through triage (step 5), and their level decides whether step 6 hands them to
+[gx-follow-up](../gx-follow-up/SKILL.md). Its test-name dedupe finds a follow-up that the
+failing-tests rule already filed for the flake.
 
 ### Launch rows
 
@@ -153,7 +154,8 @@ Both go through triage (step 5) and are filed through [gx-follow-up](../gx-follo
   it spends none of the deep-read cap.
 - **Slow median**: one row, with no ticket, when the epic's median launch is over 15 s.
 
-Both go through triage (step 5) and are filed through [gx-follow-up](../gx-follow-up/SKILL.md) (step 6).
+Both go through triage (step 5), and their level decides whether step 6 hands them to
+[gx-follow-up](../gx-follow-up/SKILL.md).
 
 ## 4. Join by symptom
 
@@ -190,17 +192,19 @@ search for duplicates.
 ## 5. Consultant triage
 
 Start **one** fresh-context, read-only subagent on the model from `gx agent model strongest` (as in
-gx-code-review). Its prompt is the brief below as written, **the bar**, the path of `joined.md`, the
-paths of the candidates files and its result path in `<dir>`. Hand it no report paths from step 3.
+gx-code-review). Its prompt is the brief below as written, **the bar**, **the levels**, the path of
+`joined.md`, the paths of the candidates files and its result path in `<dir>`. Hand it no report
+paths from step 3.
 
 Brief:
 "Your inputs are the joined findings file and the candidates files. Dedupe from the candidates only
 and make no tracker read. Never read Go source, skill text, run logs or raw transcripts to verify a
 finding: judge it on the evidence quoted in the joined file. When the candidates cannot settle a
-match, answer `match: none`. Apply the bar, rate impact, and approve or reject each finding with a
-one-line reason. You only advise: you are read-only except for your result file. Write your result
-there with a file write (Write), under `###` or deeper headings, with each approved finding's target,
-`category` and match (`match: <addr>` or `match: none`). Your cap on tool calls is the reads needed
+match, answer `match: none`. Apply the bar, and approve or reject each finding with a one-line
+reason. Give each approved finding one level, and order the useful ideas by impact, highest first.
+You only advise: you are read-only except for your result file. Write your result there with a file
+write (Write), under `###` or deeper headings, with each approved finding's target, `category`,
+level and match (`match: <addr>` or `match: none`), and the ordered list of useful ideas. Your cap on tool calls is the reads needed
 for your input files (a long file takes several reads), plus 6 other calls, the result write among
 them. At the cap, write your result and list what you did not read. Reply with the result path plus
 verdict lines (one per finding: id, verdict, short title), not the result. If the write is refused,
@@ -219,9 +223,31 @@ Save such a reply unchanged to the consultant path with a file write (Write).
 
 Zero approved findings is a valid result. Don't pad.
 
+**The levels** — each approved finding gets one, whatever its source (a deep read, a check row, a
+launch row, a verify part or a map flag). A level is separate from the `category` and does not change
+the bar. It only decides what step 6 files.
+
+- **Real bug or gap:** a concrete fault or gap in gx code, a skill or an agent doc, with quoted
+  evidence of a cost (a refusal, a wrong output, a retry, a wait, a wrong number) and a clear fix.
+- **Useful idea:** a plausible rule, doc or tool change. The evidence shows friction but no failure,
+  or the fix is a judgement call, or it matters mostly at scale.
+- **Nit:** a flaky test seen once with no cause, a duplicate of a tracked item, or a fault that costs
+  less than one agent turn.
+
 ## 6. File the approved findings
 
-Read the consultant file. Hand each approved finding to the
+Read the consultant file. Hand over the approved findings by level, in this order:
+
+1. Every **real bug or gap**.
+2. **Useful ideas**, one at a time in the consultant's order, until one is filed as a new follow-up or
+   a regression. After a "seen again" entry or a drop, hand over the next one. The cap is 1 filed idea
+   per run.
+3. Each **held** finding (a nit, or an idea over the cap) whose consultant match is an address: run
+   `gx tickets show <addr>` first, and hand it over only when that ticket is open or draft. It gets
+   its "seen again" entry, outside the cap. Any other status stays held, because the filing skill
+   could file a regression for it.
+
+A nit is never filed as a new follow-up. Hand each finding to the
 [gx-follow-up](../gx-follow-up/SKILL.md) skill, **unattended**, with:
 
 - the finding, its evidence and suggested fix; Source names this epic, the ticket addresses, the
@@ -246,9 +272,10 @@ path. Put the files from `<dir>` on the ticket unchanged. Write
   1. A headline with counts: `3 new · 5 seen again · 6 not filed · 10 flagged unread`.
   2. Headed groups, **New follow-ups**, **Seen again**, **Not filed**, **Coverage**, one item per
      line: the full address, then a short title. Never a bare `/02`; omit empty groups.
-  3. **Not filed** is the findings the triage did not file (never "Rejected"), grouped by reason
-     (out of scope / weak evidence / contradicts design), one short reason per item. No triage
-     ids (J4…); those belong in **Final disposition**.
+  3. **Not filed** is the findings the run did not file (never "Rejected"), grouped by reason
+     (out of scope / weak evidence / contradicts design / nit / over the idea cap), one short reason
+     per item. Every finding step 6 held and did not hand over is listed as "nit" or "over the idea
+     cap". No triage ids (J4…); those belong in **Final disposition**.
   4. **Coverage** is last and holds the run stats (tickets, deep-read cap, tickets read). Make
      flagged-but-unread tickets stand out: it means the review was partial.
   5. End with one **Next** line, always present, e.g. "triage gx:follow-ups/23–25", "raise the
@@ -259,7 +286,8 @@ path. Put the files from `<dir>` on the ticket unchanged. Write
 - **Raw findings** — append each report file from step 3.
 - **Consultant triage** — append the consultant file from step 5.
 - **Final disposition** — per finding: which follow-up it became, which it was appended to, which
-  archived ticket it was dropped against, or why it was not filed (with its triage id).
+  archived ticket it was dropped against, or why it was not filed, "nit" and "over the idea cap"
+  included (with its triage id).
 
 ## 8. Close out
 
