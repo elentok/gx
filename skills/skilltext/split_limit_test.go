@@ -75,8 +75,8 @@ func TestToTicketsQuizSkip(t *testing.T) {
 
 func TestGxDesignStep7PassesNoQuizRule(t *testing.T) {
 	text := readFile(t, "gx-design/SKILL.md")
-	i := strings.Index(text, "\n7. **No `<epic>-impl` epic")
-	j := strings.Index(text, "\n8. **No `<epic>-impl` branch**")
+	i := strings.Index(text, "\n7. **No first Slice epic")
+	j := strings.Index(text, "\n8. **No first Slice branch**")
 	if i < 0 || j < i {
 		t.Fatal("gx-design/SKILL.md step 7 not found")
 	}
@@ -109,7 +109,7 @@ func TestToTicketsDraftWriters(t *testing.T) {
 		t.Error("step 2 lacks the no separate explore or draft subagent rule")
 	}
 	design := normalizeSpace(readFile(t, "gx-design/SKILL.md"))
-	s7 := design[strings.Index(design, "7. **No `<epic>-impl` epic"):strings.Index(design, "8. **No `<epic>-impl` branch**")]
+	s7 := design[strings.Index(design, "7. **No first Slice epic"):strings.Index(design, "8. **No first Slice branch**")]
 	if !strings.Contains(s7, rule) || !strings.Contains(s7, "follow [gx-to-tickets]") || !strings.Contains(s7, "inline") {
 		t.Error("gx-design step 7 must run gx-to-tickets inline and carry the no-subagent rule")
 	}

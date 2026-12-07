@@ -141,9 +141,9 @@ func TestToTicketsRetryAndResume(t *testing.T) {
 		}
 	}
 	design := normalizeSpace(readFile(t, "gx-design/SKILL.md"))
-	step := sectionAfter(t, design, "7. **No `<epic>-impl` epic", "8. **No `<epic>-impl` branch**")
+	step := sectionAfter(t, design, "7. **No first Slice epic", "8. **No first Slice branch**")
 	requirePhrases(t, "gx-design step 7", step,
-		"`design_step` is `create-tickets` and the `<epic>-impl` epic is still `draft`",
+		"`design_step` is `create-tickets` and the first Slice epic is still `draft`",
 		"(../gx-to-tickets/retry-and-resume.md)")
 }
 

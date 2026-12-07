@@ -23,7 +23,7 @@ state machine. The map's `design_step` field is what Progress shows. This skill 
 
 - `chart` when it charts a map (step 1).
 - `resolve-tickets`, `spec`, `review`, `grill-findings` and `create-tickets` in steps 3 to 7.
-- `branch` when it creates the first Slice's branch, named `<epic>-impl` (step 8).
+- `branch` when it creates the first Slice's branch (step 8).
 - `done` only when this run itself closes the map. Reporting the Design's Slices (step 9) does not.
 - A move to an earlier step needs `--allow-backward`. Pass `--allow-backward` only for a review finding that becomes a map ticket
   (steps 5, 6 and 6b), for a map ticket opened after the spec exists (step 3)
@@ -97,9 +97,17 @@ that note to the person.
 Then settle where the run works, in this order. Edit nothing until it is settled.
 
 1. **After Branch.** The map is after Branch when its `design_step` is `branch` or `done`, or any of the
-   Design's Slices has its stored branch (the server's rule; the first Slice's branch is `<epic>-impl`).
-   On `<epic>-design`, read `design_step`, the `slices:` field in the frontmatter of `$(gx tickets root)/<epic>/ticket.md` (`gx tickets show --json` refuses an epic address), and
-   `git branch --list <epic>-impl`, run the same way for each Slice's stored branch (empty output means the branch is missing; any line, even with
+   Design's Slices has its stored branch (the server's rule).
+   - **Slices.** The `slices:` field in the frontmatter of `$(gx tickets root)/<epic>/ticket.md`
+     (`gx tickets show --json` refuses an epic address) lists each Slice's epic and branch, in
+     order. The **first Slice** is its first entry. A **split** Design has 2 or more Slices.
+   - **Empty list.** It stands for the Slices the draft manifest plans: the `slices[].epic` names in
+     `$(gx tickets root)/<epic>/drafts/manifest.yaml`. Each branch is the Design's branch (the map's
+     `branch_name`, else `<epic>`) plus what follows `<epic>` in the epic name (`-impl-2`). With no
+     manifest, or one that plans no Slice name, it stands for one Slice, the epic `<epic>-impl`.
+
+   On `<epic>-design`, read `design_step` and the Slices, then run `git branch --list <branch>` for
+   each Slice's branch (empty output means the branch is missing; any line, even with
    `*` or `+`, means it exists). Elsewhere, read `after_branch` from the
    `gx designs worktree <project:epic> --json` output (step 3 below). If after Branch: go to step 9 when
    a Slice epic exists, else stop with a message that the design is past Branch and
@@ -374,24 +382,31 @@ claim cards. A fix that rests on a new fact adds it to the claim list as a new c
    added or changed: report the step as `grill-findings`, leave `design_step` as it is, and run
    pass 2 as "Claim check" says. Its wrong claims are unchecked boxes, so detection then matches
    step 6 for one more round before create-tickets. There are never more than two passes.
-7. **No `<epic>-impl` epic, and neither findings section has an unchecked finding**, or
-   `design_step` is `create-tickets` and the `<epic>-impl` epic is still `draft` → first set
+7. **No first Slice epic, and neither findings section has an unchecked finding**, or
+   `design_step` is `create-tickets` and the first Slice epic is still `draft` → first set
    `--design-step create-tickets`, before any planning, so the page shows that tickets are being
-   planned. For a `draft` `<epic>-impl` epic, finish only the publishing steps that are left, as
+   planned. For a `draft` first Slice epic, finish only the publishing steps that are left, as
    "Published but not opened" in [retry-and-resume.md](../gx-to-tickets/retry-and-resume.md) says,
    then continue to step 8. Otherwise follow [gx-to-tickets](../gx-to-tickets/SKILL.md) inline on the amended
    spec (no separate explore or draft subagent: the main agent writes the plan and the writers
-   explore; `gx-to-tickets` names the draft command), publishing into `<epic>-impl`. Never publish into the map epic: its tickets are
-   hand-resolved decisions, and implementation tickets belong to ralph-loop. Then continue to step 8
-   in the same run.
-8. **No `<epic>-impl` branch** (`git -C <worktree> branch --list <epic>-impl`: empty output means the
+   explore; `gx-to-tickets` names the draft command). The publish address is `<epic>-impl`,
+   whatever the Slices are named. Never publish into the map epic: its tickets are
+   hand-resolved decisions, and implementation tickets belong to ralph-loop. Then read the Slices
+   again (item 1) and continue to step 8 in the same run.
+8. **No first Slice branch** (`git -C <worktree> branch --list <first-branch>`, where
+   `<first-branch>` is the first Slice's branch: empty output means the
    branch is missing; any line, even with `*` or `+`, means it exists) →
-   put the design branch into a new `<epic>-impl`, so that implementation agents see the design
+   put the design branch into a new `<first-branch>`, so that implementation agents see the design
    docs in their worktrees. The server adopts a branch that already exists, so creating it here is safe.
+   Create only this branch: gx creates a later Slice's branch from trunk when its first ticket starts.
    - Commit pending edits in `<worktree>` on `<epic>-design` first.
-   - Start from trunk (the repo's default branch), or from the base the person names. If
-     `<epic>-impl` sets `base:` or is blocked by another epic, stop and ask which branch to start from.
-   - Create it in a temporary worktree: `git -C <worktree> worktree add -b <epic>-impl <tmp-dir> <base>`.
+   - **Split Design:** the base is trunk (the repo's default branch), and never ask which branch to
+     start from. When the first Slice needs another epic that is not merged yet (it sets `base:` or
+     is blocked by that epic), ask the Person to merge that epic first, as a
+     [question card](#asking-questions). Create the branch from trunk after the merge.
+   - **One-Slice Design:** start from trunk, or from the base the person names. If the first Slice
+     epic sets `base:` or is blocked by another epic, stop and ask which branch to start from.
+   - Create it in a temporary worktree: `git -C <worktree> worktree add -b <first-branch> <tmp-dir> <base>`.
    - With trunk as base, merge `<epic>-design` there: `git -C <tmp-dir> merge <epic>-design`.
    - With another base, rebase a detached copy of the design tip and merge that copy. Never rewrite
      `<epic>-design`, and never detach the design worktree. Run the rebase in the temporary worktree:
@@ -401,7 +416,7 @@ claim cards. A fix that rests on a new fact adds it to the claim list as a new c
    - Then `git -C <worktree> worktree remove <tmp-dir>` and set `--design-step branch`.
    - Step 8 removes neither the design worktree nor the `<epic>-design` branch: the server does,
      once it sees the Design is past Branch.
-9. **Otherwise** → report each Slice in list order and stop. The person queues them from the web Queue. Give the spec or mock path as a `gx files url <path>` link, and never start an HTTP server.
+9. **Otherwise** → report each Slice in list order (item 1) and stop. The person queues them from the web Queue. Give the spec or mock path as a `gx files url <path>` link, and never start an HTTP server.
 
 ## Amending the spec
 
@@ -602,8 +617,10 @@ Examples:
 
 ```
 ✅ Resolve tickets: resolved ticket 04-foo. Next: start a fresh session (/clear in Claude, /new in Codex), run /gx-design <epic> in Claude or $gx-design <epic> in Codex
-✅ Create tickets: epic <epic>-impl created as the Design's Slice. Next: queue the Design's Slices from the web Queue
+✅ Create tickets: epics <epic>-impl-1, <epic>-impl-2 created as the Design's Slices. Next: queue the Design's Slices from the web Queue
 ```
+
+A line for created tickets names every Slice epic in list order.
 
 A run with a [denied research probe](#asking-questions) ends with its round, not with this line.
 
