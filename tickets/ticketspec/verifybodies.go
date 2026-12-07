@@ -32,17 +32,17 @@ func BuildVerifyTickets(plan VerifyPlan, spec, specPath string) ([]VerifyTicket,
 	outOfScope, _ := SpecSection(spec, "Out of Scope")
 
 	var errs []error
-	byNumber := map[int]PlanStory{}
+	byNumber := map[string]PlanStory{}
 	for _, s := range plan.Stories {
 		byNumber[s.Story] = s
 	}
 	lookup := func(s PlanStory) (text, entry string) {
 		var ok bool
 		if text, ok = SpecListItem(stories, s.Story); !ok {
-			errs = append(errs, fmt.Errorf("story %d has no entry in ## User Stories of %s", s.Story, specPath))
+			errs = append(errs, fmt.Errorf("story %s has no entry in ## User Stories of %s", s.Story, specPath))
 		}
 		if entry, ok = SpecVerificationEntry(verification, s.Story); !ok {
-			errs = append(errs, fmt.Errorf("story %d has no entry in ## Verification of %s", s.Story, specPath))
+			errs = append(errs, fmt.Errorf("story %s has no entry in ## Verification of %s", s.Story, specPath))
 		}
 		return text, entry
 	}
@@ -80,7 +80,7 @@ func BuildVerifyTickets(plan VerifyPlan, spec, specPath string) ([]VerifyTicket,
 				} else {
 					verify = fmt.Sprintf("Verification: Block %d in `%s`.", shared.add(entry, schema.StoryKey(n)), verificationBlocksHeading)
 				}
-				fmt.Fprintf(&blocks, "\n## Story %d (estimate %s)\n\nStory:\n\n%s\n\n%s\n\nRecord this story now, before the next one:\n\n%s\n",
+				fmt.Fprintf(&blocks, "\n## Story %s (estimate %s)\n\nStory:\n\n%s\n\n%s\n\nRecord this story now, before the next one:\n\n%s\n",
 					n, tokensK(storyTokens(s)), fence(text), verify, fence(schema.VerifiedAddUnitCommand(schema.StoryKey(n), false)))
 				for _, m := range s.MockStates {
 					if !slices.Contains(states, m) {

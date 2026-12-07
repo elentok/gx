@@ -90,6 +90,17 @@ func TestVerifyPlan_SecondSliceReadsTheDesignSpec(t *testing.T) {
 	wantLines(t, publishOut(d), "verify: window=35K stories=[1]")
 }
 
+func TestVerifyPlan_LetteredStoriesPrintAsWritten(t *testing.T) {
+	d, _, _, plan, _ := verifyRepo(t, "stories:\n  - story: 36\n  - story: 36a\n")
+	cwd, _ := d.Getwd()
+	testutil.WriteFile(t, filepath.Join(cwd, "docs", "specs"), "demo.md",
+		"## User Stories\n\n36. A\n36a. B\n\n## Verification\n\nBoth (stories 30 to 40)\n\n- check\n")
+	if err := execute(t, []string{"tickets", "verify-plan", "mine:demo-impl", "--plan", plan}, d); err != nil {
+		t.Fatalf("verify-plan: %v", err)
+	}
+	wantLines(t, publishOut(d), "stories=[36 36a]")
+}
+
 func TestVerifyPlan_NonSliceEpicIsRefused(t *testing.T) {
 	d, _, _, plan, _ := verifyRepo(t, "stories:\n  - story: 1\n    web_flows: 1\n")
 	err := execute(t, []string{"tickets", "verify-plan", "mine:other-impl", "--plan", plan}, d)

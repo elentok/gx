@@ -15,6 +15,10 @@ type Problem struct {
 
 var storyNumber = regexp.MustCompile(`^[1-9][0-9]*[a-z]?$`)
 
+// IsStoryNumber reports whether s is a spec story number: a positive integer
+// with an optional lower-case letter.
+func IsStoryNumber(s string) bool { return storyNumber.MatchString(s) }
+
 // coverageProblems checks what one entry records about the spec.
 func coverageProblems(e Entry) []string {
 	if e.WholeSpec() {
@@ -37,7 +41,7 @@ func coverageProblems(e Entry) []string {
 		out = append(out, "is refactor: true and also lists stories")
 	}
 	for _, story := range e.Stories {
-		if !storyNumber.MatchString(story) {
+		if !IsStoryNumber(story) {
 			out = append(out, fmt.Sprintf("has a bad story number %q", story))
 		}
 	}

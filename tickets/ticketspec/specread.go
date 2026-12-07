@@ -1,8 +1,8 @@
 package ticketspec
 
 import (
-	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -60,11 +60,11 @@ func continuation(lines []string, i int) int {
 
 // SpecListItem returns numbered item n of a section, word for word, with its
 // indented continuation lines.
-func SpecListItem(section string, n int) (string, bool) {
+func SpecListItem(section, n string) (string, bool) {
 	lines := strings.Split(section, "\n")
 	for i, l := range lines {
 		m := specItemRe.FindStringSubmatch(l)
-		if m == nil || m[1] != fmt.Sprint(n) {
+		if m == nil || m[1] != n {
 			continue
 		}
 		return strings.Join(lines[i:continuation(lines, i)], "\n"), true
@@ -72,13 +72,16 @@ func SpecListItem(section string, n int) (string, bool) {
 	return "", false
 }
 
+// specGroupPart is one range or single story number of a group heading.
+const specGroupPart = `(?:\d+ to \d+|\d+[a-z]?)`
+
 var (
 	// specGroupRe matches `(stories A to B[, C][, D to E ...][, including ...])`
-	// (or `(story A)`) at the end of a line; group 1 holds the parts, each a range
-	// or a single story number.
-	specGroupRe = regexp.MustCompile(`\(stor(?:ies|y) (\d+(?: to \d+)?(?:, \d+(?: to \d+)?)*)(?:, including [^)]*)?\)\s*$`)
-	// specRangeRe matches one part; a part with no `to` has the same start and end.
-	specRangeRe = regexp.MustCompile(`(\d+)(?: to (\d+))?`)
+	// (or `(story A)`) at the end of a line; group 1 holds the parts and group 2
+	// the including list.
+	specGroupRe = regexp.MustCompile(`\(stor(?:ies|y) (` + specGroupPart + `(?:, ` + specGroupPart + `)*)(?:, including ([^)]*))?\)\s*$`)
+	// specLetteredRe finds the lettered stories of an including list.
+	specLetteredRe = regexp.MustCompile(`\b\d+[a-z]\b`)
 )
 
 // isListOrIndentedLine reports whether l is a list item or an indented line,
@@ -88,58 +91,79 @@ func isListOrIndentedLine(l string) bool {
 		strings.HasPrefix(l, "- ") || strings.HasPrefix(l, "* ")
 }
 
-// groupHeadingHolds reports whether l is a group heading, and whether n falls
-// in one of its ranges.
-func groupHeadingHolds(l string, n int) (heading, holds bool) {
+// groupHold is how a line relates to a story.
+type groupHold int
+
+const (
+	notHeading    groupHold = iota
+	headingOnly             // a group heading that does not hold the story
+	holdsStory              // by a range, or by a plain single number
+	namesLettered           // names a lettered story itself; beats a range
+)
+
+// groupHeadingHolds reports how l holds story. A range holds a lettered story
+// when its number is inside; a single number does not.
+func groupHeadingHolds(l, story string) groupHold {
 	if isListOrIndentedLine(l) {
-		return false, false
+		return notHeading
 	}
 	m := specGroupRe.FindStringSubmatch(l)
 	if m == nil {
-		return false, false
+		return notHeading
 	}
-	for _, r := range specRangeRe.FindAllStringSubmatch(m[1], -1) {
-		a, errA := strconv.Atoi(r[1])
-		b, errB := a, error(nil)
-		if r[2] != "" {
-			b, errB = strconv.Atoi(r[2])
+	number := strings.TrimRight(story, "abcdefghijklmnopqrstuvwxyz")
+	lettered := number != story
+	parts := strings.Split(m[1], ", ")
+	if lettered && (slices.Contains(parts, story) || slices.Contains(specLetteredRe.FindAllString(m[2], -1), story)) {
+		return namesLettered
+	}
+	n, err := strconv.Atoi(number)
+	for _, part := range parts {
+		from, to, isRange := strings.Cut(part, " to ")
+		if !isRange {
+			if part == story {
+				return holdsStory
+			}
+			continue
 		}
-		if errA == nil && errB == nil && a <= n && n <= b {
-			return true, true
+		a, errA := strconv.Atoi(from)
+		b, errB := strconv.Atoi(to)
+		if err == nil && errA == nil && errB == nil && a <= n && n <= b {
+			return holdsStory
 		}
 	}
-	return true, false
+	return headingOnly
 }
 
 // mockStatesMarker starts the line that opens the Mock states list.
 const mockStatesMarker = "**Mock states**"
 
-// SpecGroupBlock returns the block of the group heading whose `(stories A to
-// B[, C][, D to E ...])` parts (ranges or single numbers) hold n, word for word: the heading and everything
-// up to the next group heading or the Mock states list. A group heading is a
-// line outside any list that ends in the ranges; list lines and indented lines
-// never count.
-func SpecGroupBlock(section string, n int) (string, bool) {
+// SpecGroupBlock returns the block of the group heading that holds story n, word
+// for word: the heading and everything up to the next group heading or the Mock
+// states list. A heading that names a lettered story wins over an earlier range.
+// A group heading is a line outside any list that ends in the ranges; list lines
+// and indented lines never count.
+func SpecGroupBlock(section, n string) (string, bool) {
 	lines := strings.Split(section, "\n")
-	start := -1
+	start, best := -1, headingOnly
 	for i, l := range lines {
-		heading, holds := groupHeadingHolds(l, n)
-		if start >= 0 && (heading || strings.HasPrefix(l, mockStatesMarker)) {
-			return strings.TrimRight(strings.Join(lines[start:i], "\n"), "\n"), true
-		}
-		if holds && start < 0 {
-			start = i
+		if hold := groupHeadingHolds(l, n); hold > best {
+			start, best = i, hold
 		}
 	}
 	if start < 0 {
 		return "", false
 	}
-	return strings.TrimRight(strings.Join(lines[start:], "\n"), "\n"), true
+	end := start + 1
+	for end < len(lines) && groupHeadingHolds(lines[end], n) == notHeading && !strings.HasPrefix(lines[end], mockStatesMarker) {
+		end++
+	}
+	return strings.TrimRight(strings.Join(lines[start:end], "\n"), "\n"), true
 }
 
 // SpecVerificationEntry returns story n's entry of a Verification section: a
 // numbered item n when there is one, else the group block holding n.
-func SpecVerificationEntry(section string, n int) (string, bool) {
+func SpecVerificationEntry(section, n string) (string, bool) {
 	if item, ok := SpecListItem(section, n); ok {
 		return item, true
 	}

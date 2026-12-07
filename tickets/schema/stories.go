@@ -1,7 +1,6 @@
 package schema
 
 import (
-	"fmt"
 	"regexp"
 	"strings"
 )
@@ -12,10 +11,10 @@ const StoriesHeading = "Stories"
 
 // storyLine accepts "- Story <n>" and "- Mock states: <name>"; any other line is
 // not a unit, in the same strict way as verifiedLine.
-var storyLine = regexp.MustCompile(`^- (Story [1-9][0-9]*|Mock states: \S.*)$`)
+var storyLine = regexp.MustCompile(`^- (Story [1-9][0-9]*[a-z]?|Mock states: \S.*)$`)
 
 // StoryKey is the unit key of numbered story n.
-func StoryKey(n int) string { return fmt.Sprintf("Story %d", n) }
+func StoryKey(n string) string { return "Story " + n }
 
 // MockStatesKey is the unit key of the Mock states line for state.
 func MockStatesKey(state string) string { return "Mock states: " + oneLine(state) }

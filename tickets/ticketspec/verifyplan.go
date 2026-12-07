@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	epicslices "github.com/elentok/gx/tickets/slices"
 )
 
 // VerifyPlan is the verify plan the agent writes: one entry per story with
@@ -20,7 +22,7 @@ type VerifyPlan struct {
 // PlanStory is one story's verify items. MockStates are names, so a state
 // shared by two stories in a part is counted once.
 type PlanStory struct {
-	Story       int      `yaml:"story"`
+	Story       string   `yaml:"story"` // a number with an optional letter: "36", "36a"
 	Group       string   `yaml:"group"` // scenario group; empty means none
 	WebFlows    int      `yaml:"web_flows"`
 	CLIChecks   int      `yaml:"cli_checks"`
@@ -46,7 +48,7 @@ type VerifyEntry struct {
 	Type                  string
 	ExpectedContextWindow int
 	BlockedBy             []string
-	Stories               []int
+	Stories               []string
 	Note                  string // set when a lone story is over the limit
 }
 
@@ -62,15 +64,15 @@ func ParseVerifyPlan(data []byte) (VerifyPlan, error) {
 	if len(p.Stories) == 0 {
 		return VerifyPlan{}, fmt.Errorf("plan has no stories")
 	}
-	seen := map[int]bool{}
+	seen := map[string]bool{}
 	for _, s := range p.Stories {
 		switch {
-		case s.Story <= 0:
-			return VerifyPlan{}, fmt.Errorf("plan story needs a positive number")
+		case !epicslices.IsStoryNumber(s.Story):
+			return VerifyPlan{}, fmt.Errorf("plan story needs a positive number with an optional lower-case letter, got %q", s.Story)
 		case seen[s.Story]:
-			return VerifyPlan{}, fmt.Errorf("story %d appears twice", s.Story)
+			return VerifyPlan{}, fmt.Errorf("story %s appears twice", s.Story)
 		case min(s.WebFlows, s.CLIChecks, s.GoTests, s.SkillQuotes) < 0:
-			return VerifyPlan{}, fmt.Errorf("story %d has a negative count", s.Story)
+			return VerifyPlan{}, fmt.Errorf("story %s has a negative count", s.Story)
 		}
 		seen[s.Story] = true
 	}
@@ -162,7 +164,7 @@ func PackVerifyPlan(plan VerifyPlan) []VerifyEntry {
 			e.Role, e.Slug = RolePart, fmt.Sprintf("verify-part-%d", i+1)
 		}
 		if len(p) == 1 && e.ExpectedContextWindow > VerifySplitLimitTokens {
-			e.Note = fmt.Sprintf("over budget: story %d alone needs %d tokens, limit %d",
+			e.Note = fmt.Sprintf("over budget: story %s alone needs %d tokens, limit %d",
 				p[0].Story, e.ExpectedContextWindow, VerifySplitLimitTokens)
 		}
 		out = append(out, e)

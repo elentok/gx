@@ -66,9 +66,9 @@ func TestVerifiedBareUnchecked(t *testing.T) {
 }
 
 func TestParseStories_StrictLines(t *testing.T) {
-	body := SetSection(oldBody, StoriesHeading, StoriesSection([]string{StoryKey(3), MockStatesKey("empty  state"), StoryKey(14)})+
-		"\n- story 4\n- Story 0\n- Story 5 extra\n-Story 6\nStory 7\n- Mock states:")
-	want := []string{"Story 3", "Mock states: empty state", "Story 14"}
+	body := SetSection(oldBody, StoriesHeading, StoriesSection([]string{StoryKey("3"), MockStatesKey("empty  state"), StoryKey("14"), StoryKey("36a")})+
+		"\n- story 4\n- Story 0\n- Story 5 extra\n-Story 6\nStory 7\n- Story 8A\n- Story 9ab\n- Mock states:")
+	want := []string{"Story 3", "Mock states: empty state", "Story 14", "Story 36a"}
 	if got := ParseStories(body); !reflect.DeepEqual(got, want) {
 		t.Fatalf("ParseStories = %q, want %q", got, want)
 	}

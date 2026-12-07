@@ -26,6 +26,10 @@ heading line (outside any list) ends in "(stories A to B[, C][, D to E ...][, in
 block runs to the next group heading or the end of the section. A story with neither
 fails with "has no entry in ## Verification".
 
+A story number may end in one lower-case letter ("36a"). A range holds it when its
+number is inside the range; a single "36" does not. A heading that names "36a", as a
+single or in its including list, holds it and wins over a range.
+
 Without a testutil/gxfixture directory, the plan's scenario and mock states are
 dropped, with a note.`,
 		Args: cobra.MaximumNArgs(1),

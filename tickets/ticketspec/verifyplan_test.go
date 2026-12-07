@@ -2,6 +2,7 @@ package ticketspec
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -9,7 +10,7 @@ import (
 )
 
 func story(n int, group string, flows int, states ...string) PlanStory {
-	return PlanStory{Story: n, Group: group, WebFlows: flows, MockStates: states}
+	return PlanStory{Story: strconv.Itoa(n), Group: group, WebFlows: flows, MockStates: states}
 }
 
 func slugs(es []VerifyEntry) []string {
@@ -48,7 +49,7 @@ func TestVerifyPlan_PackStoriesAtTheLimitFitOnePart(t *testing.T) {
 	if got := es[0].ExpectedContextWindow; got != 45_000 {
 		t.Errorf("window = %d, want 45000", got)
 	}
-	if len(es[0].BlockedBy) != 0 || !slices.Equal(es[0].Stories, []int{1, 2}) || es[0].Note != "" {
+	if len(es[0].BlockedBy) != 0 || !slices.Equal(es[0].Stories, []string{"1", "2"}) || es[0].Note != "" {
 		t.Errorf("entry = %+v", es[0])
 	}
 }
@@ -94,7 +95,7 @@ func TestVerifyPlan_PackSharedGroupStaysTogether(t *testing.T) {
 	es := PackVerifyPlan(VerifyPlan{Stories: []PlanStory{
 		story(1, "a", 1), story(2, "b", 3), story(3, "a", 1),
 	}})
-	if !slices.Equal(es[0].Stories, []int{1, 3}) || !slices.Equal(es[1].Stories, []int{2}) {
+	if !slices.Equal(es[0].Stories, []string{"1", "3"}) || !slices.Equal(es[1].Stories, []string{"2"}) {
 		t.Errorf("parts = %v / %v", es[0].Stories, es[1].Stories)
 	}
 }
@@ -105,7 +106,7 @@ func TestVerifyPlan_PackGroupOverLimitSplits(t *testing.T) {
 	if got := slugs(es); !slices.Equal(got, []string{"verify-part-1", "verify-part-2", "verify-collect"}) {
 		t.Fatalf("slugs = %v", got)
 	}
-	if !slices.Equal(es[0].Stories, []int{1}) || !slices.Equal(es[1].Stories, []int{2}) {
+	if !slices.Equal(es[0].Stories, []string{"1"}) || !slices.Equal(es[1].Stories, []string{"2"}) {
 		t.Errorf("stories = %v / %v", es[0].Stories, es[1].Stories)
 	}
 }
@@ -116,7 +117,7 @@ func TestVerifyPlan_PackSingleStoryOverLimitOwnPartWithNote(t *testing.T) {
 	if es[0].Note != "" {
 		t.Errorf("part 1 note = %q", es[0].Note)
 	}
-	if !slices.Equal(es[1].Stories, []int{2}) || !strings.Contains(es[1].Note, "over budget") {
+	if !slices.Equal(es[1].Stories, []string{"2"}) || !strings.Contains(es[1].Note, "over budget") {
 		t.Errorf("part 2 = %+v", es[1])
 	}
 }
@@ -131,7 +132,7 @@ func TestVerifyPlan_PackSharedMockStateCountsOnce(t *testing.T) {
 
 func TestVerifyPlan_PartEstimateIsBasePlusStories(t *testing.T) {
 	t.Parallel()
-	s := PlanStory{Story: 1, WebFlows: 1, CLIChecks: 2, GoTests: 3, SkillQuotes: 4, MockStates: []string{"m"}}
+	s := PlanStory{Story: "1", WebFlows: 1, CLIChecks: 2, GoTests: 3, SkillQuotes: 4, MockStates: []string{"m"}}
 	want := VerifyPartBaseTokens + WebFlowTokens + 2*CLICheckTokens + 3*GoTestRunTokens + 4*SkillQuoteTokens + MockStateTokens
 	if got := PackVerifyPlan(VerifyPlan{Stories: []PlanStory{s}})[0].ExpectedContextWindow; got != want {
 		t.Errorf("window = %d, want %d", got, want)
@@ -163,8 +164,74 @@ func TestVerifyPlan_ParseAcceptsNeedsHuman(t *testing.T) {
 	if err != nil {
 		t.Fatalf("needs_human plan: %v", err)
 	}
-	if len(plan.Stories) != 1 || plan.Stories[0].Story != 1 {
+	if len(plan.Stories) != 1 || plan.Stories[0].Story != "1" {
 		t.Errorf("stories = %+v", plan.Stories)
+	}
+}
+
+func TestVerifyPlan_ParseLetteredStoryNumbers(t *testing.T) {
+	t.Parallel()
+	plan, err := ParseVerifyPlan([]byte("stories:\n  - story: 36\n  - story: 36a\n"))
+	if err != nil {
+		t.Fatalf("36 and 36a: %v", err)
+	}
+	if len(plan.Stories) != 2 || plan.Stories[0].Story != "36" || plan.Stories[1].Story != "36a" {
+		t.Errorf("stories = %+v", plan.Stories)
+	}
+	for name, src := range map[string]string{
+		"zero":         "stories:\n  - story: 0\n",
+		"upper case":   "stories:\n  - story: 36A\n",
+		"two letters":  "stories:\n  - story: 36ab\n",
+		"missing":      "stories:\n  - web_flows: 1\n",
+		"repeated 36a": "stories:\n  - story: 36a\n  - story: 36a\n",
+	} {
+		if _, err := ParseVerifyPlan([]byte(src)); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+}
+
+func TestVerifyBodies_LetteredStoryIsItsOwnUnit(t *testing.T) {
+	t.Parallel()
+	spec := "## User Stories\n\n1. One\n1a. One more\n\n## Verification\n\n1. check one\n1a. check one more\n"
+	ts, err := BuildVerifyTickets(VerifyPlan{Stories: []PlanStory{story(1, "", 0), {Story: "1a"}}}, spec, "x.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := ts[0].Body
+	if got, want := schema.ParseStories(body), []string{"Story 1", "Story 1a"}; !slices.Equal(got, want) {
+		t.Errorf("units = %q, want %q\n%s", got, want, body)
+	}
+	_, own, _ := strings.Cut(body, "## Story 1a ")
+	for _, want := range []string{"1a. One more", "1a. check one more", "--unit 'Story 1a'"} {
+		if !strings.Contains(own, want) {
+			t.Errorf("missing %q under story 1a:\n%s", want, body)
+		}
+	}
+}
+
+func TestSpecGroupBlock_LetteredStory(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		section string
+		want    string // the held block's heading; empty means not held
+	}{
+		"inside a range":        {"Range (stories 30 to 40)\n\n- a\n", "Range ("},
+		"single number":         {"Single (story 36)\n\n- a\n", ""},
+		"single lettered":       {"Own (story 36a)\n\n- a\n", "Own ("},
+		"including":             {"Extra (stories 1 to 3, including 36a and 39b)\n\n- a\n", "Extra ("},
+		"name beats range":      {"Range (stories 30 to 40)\n\n- a\n\nOwn (story 36a)\n\n- b\n", "Own ("},
+		"include beats range":   {"Range (stories 30 to 40)\n\n- a\n\nExtra (story 5, including 36a)\n\n- b\n", "Extra ("},
+		"other letter not held": {"Own (story 36b)\n\n- a\n", ""},
+	} {
+		got, ok := SpecVerificationEntry(tc.section, "36a")
+		if ok != (tc.want != "") || !strings.HasPrefix(got, tc.want) {
+			t.Errorf("%s: got %q, %v; want heading %q", name, got, ok, tc.want)
+		}
+	}
+	got, _ := SpecGroupBlock("Above (stories 1 to 3)\n\n- above\n\nOwn (story 36a)\n\n- own\n", "2")
+	if !strings.HasSuffix(got, "- above") {
+		t.Errorf("a lettered heading must end the block above: %q", got)
 	}
 }
 
@@ -292,21 +359,21 @@ func TestSpecGroupBlock_MultiRangeHeading(t *testing.T) {
 		"Triage (stories 32 to 43, 55 to 57, including 36a and 39b)\n\n- triage\n\n" +
 		"Last (stories 60 to 60)\n\n- last\n"
 	for _, n := range []int{32, 43, 55, 57} {
-		got, ok := SpecGroupBlock(section, n)
+		got, ok := SpecGroupBlock(section, strconv.Itoa(n))
 		if !ok || !strings.HasPrefix(got, "Triage (") || !strings.HasSuffix(got, "- triage") {
 			t.Errorf("story %d: got %q, %v", n, got, ok)
 		}
 	}
 	for _, n := range []int{44, 54, 58} {
-		if got, ok := SpecGroupBlock(section, n); ok {
+		if got, ok := SpecGroupBlock(section, strconv.Itoa(n)); ok {
 			t.Errorf("story %d in a gap got block %q", n, got)
 		}
 	}
-	got, _ := SpecGroupBlock(section, 30)
+	got, _ := SpecGroupBlock(section, "30")
 	if strings.Contains(got, "triage") || !strings.HasSuffix(got, "- size") {
 		t.Errorf("previous group runs past the multi-range heading: %q", got)
 	}
-	if got, ok := SpecVerificationEntry(section, 56); !ok || !strings.Contains(got, "- triage") {
+	if got, ok := SpecVerificationEntry(section, "56"); !ok || !strings.Contains(got, "- triage") {
 		t.Errorf("entry for 56: %q, %v", got, ok)
 	}
 }
@@ -324,17 +391,17 @@ func TestSpecGroupBlock_SingleStoryHeading(t *testing.T) {
 		33: "- singular", 41: "- tail", 47: "- tail", 60: "- last",
 	}
 	for n, want := range cases {
-		got, ok := SpecGroupBlock(section, n)
+		got, ok := SpecGroupBlock(section, strconv.Itoa(n))
 		if !ok || !strings.HasSuffix(got, want) || strings.Count(got, "\n- ") != 1 {
 			t.Errorf("story %d: got %q, %v; want block ending %q", n, got, ok, want)
 		}
 	}
 	for _, n := range []int{19, 23, 28, 30, 32, 48} {
-		if got, ok := SpecGroupBlock(section, n); ok {
+		if got, ok := SpecGroupBlock(section, strconv.Itoa(n)); ok {
 			t.Errorf("story %d got block %q", n, got)
 		}
 	}
-	if got, ok := SpecVerificationEntry(section, 31); !ok || !strings.HasPrefix(got, "Alone (") {
+	if got, ok := SpecVerificationEntry(section, "31"); !ok || !strings.HasPrefix(got, "Alone (") {
 		t.Errorf("entry for 31: %q, %v", got, ok)
 	}
 }

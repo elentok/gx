@@ -33,7 +33,7 @@ func startVerifyAgent(t *testing.T, recordAfterBlock bool) (h *servertest.Harnes
 	if err != nil {
 		t.Fatal(err)
 	}
-	body := schema.SetSection(string(raw), schema.StoriesHeading, schema.StoriesSection([]string{schema.StoryKey(1)}))
+	body := schema.SetSection(string(raw), schema.StoriesHeading, schema.StoriesSection([]string{schema.StoryKey("1")}))
 	if err := os.WriteFile(ticketPath, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func startVerifyAgent(t *testing.T, recordAfterBlock bool) (h *servertest.Harnes
 				t.Error(err)
 				return
 			}
-			entry := schema.VerifiedEntry{Story: schema.StoryKey(1), Verdict: "pass", Commit: head}
+			entry := schema.VerifiedEntry{Story: schema.StoryKey("1"), Verdict: "pass", Commit: head}
 			if err := os.WriteFile(ticketPath, []byte(schema.AppendVerified(string(cur), entry)), 0o644); err != nil {
 				t.Error(err)
 				return
@@ -85,7 +85,7 @@ func finishBlocks(t *testing.T, h *servertest.Harness) int {
 	t.Helper()
 	n := 0
 	for _, ev := range ofType(runLog(t, h), events.FinishBlocked) {
-		if strings.Contains(ev.Reason, schema.StoryKey(1)) {
+		if strings.Contains(ev.Reason, schema.StoryKey("1")) {
 			n++
 		}
 	}
@@ -121,7 +121,7 @@ func TestFinishBlock_CapPausesIterationErrorAndRetryResetsTheCount(t *testing.T)
 	}
 	servertest.WaitFor(t, 60*time.Second, "the ticket to pause", paused)
 	raw, _ := os.ReadFile(path)
-	if !strings.Contains(string(raw), "unchecked units: "+schema.StoryKey(1)) {
+	if !strings.Contains(string(raw), "unchecked units: "+schema.StoryKey("1")) {
 		t.Errorf("pause reason lacks the unchecked unit:\n%s", raw)
 	}
 	if n := finishBlocks(t, h); n != 2 {
