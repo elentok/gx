@@ -1691,6 +1691,11 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     all 14; the manifest and the 5 handed-in bodies keep their checksum.
   - A fresh server, writer 1's retry already recorded, auto-advance on: the stop alone publishes all 14 with the
     same checksums, start time and tries; the three retried tickets move to the Main agent, as the reply lists.
+- **`ticket-writers.e2e.ts`:** **252. Slice links of a split Design**
+  - (scenario `ticket-writers` shape `split`, 1440px then 390px): 14 of 14 published, three writer cards and no
+    group headings, every row's link named and addressed by its own Slice, no sideways scroll;
+  - a link of each Slice opens that Slice's page;
+  - shape `published`: no row has a link.
 - **`model-switch.e2e.ts`:** **205. Model switch**
   - (scenario `model-switch`, 1280 px; the fixture's fake model lists are per harness, and its controls are
     `fixture.modelFakes`: `fake_config` (rewrite it to set a model's `behaviour`, e.g. `hold`, or `modelsFail`) and the

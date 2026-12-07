@@ -3,7 +3,7 @@ import { appendFile, readdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import type { Page } from "@playwright/test"
 import type { EpicList } from "../src/generated/server"
-import { card, expect, type Fixture, nav, test } from "./fixture"
+import { card, expect, type Fixture, landed, nav, test } from "./fixture"
 import { freshVisit, go } from "./agentsKit"
 import { dialog, expectReloaded, openDialog, pidLine, restartButton } from "./restart-helpers"
 
@@ -14,6 +14,8 @@ const status = (page: Page) => page.getByRole("region", nav("Writer status"))
 const writer = (page: Page, n: number) => status(page).getByRole("region", nav(`writer ${n}`))
 const row = (page: Page, n: number, title: string) =>
   writer(page, n).getByRole("row", { name: title })
+const sideways = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
 
 const PLANNING = "Planning tickets"
 
@@ -220,9 +222,7 @@ test("242. Ticket writers' status", async ({ page, start }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(writer(page, 2).getByRole("columnheader")).toHaveCount(0)
   await expect(row(page, 2, WAITING).getByRole("cell")).toHaveText(["07", `${WAITING}written`])
-  const sideways = () =>
-    page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
-  expect(await sideways()).toBe(false)
+  expect(await sideways(page)).toBe(false)
   await page.getByRole("button", nav("Show progress steps")).click()
   await expect(page.getByRole("dialog").getByText("6 of 14 written")).toBeVisible()
 
@@ -437,6 +437,63 @@ test("244. Resume a Design at Create tickets", async ({ page, start }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   const auto = await start("ticket-writers-resume")
   await autoResumes(page, auto, auto.filers.writing.session)
+})
+
+// The split shape's Slice of each ticket, by writer card: the first seven planned tickets are Slice 1.
+const SPLIT_ROWS = [
+  [1, 1, 1, 2, 2],
+  [1, 1, 1, 2, 2],
+  [1, 2, 2, 2],
+]
+const sliceName = (slice: number) => `design-epic-impl-${slice}`
+
+/** Every row links to its own Slice, in the same three writer cards, with nothing scrolling sideways. */
+async function expectSliceLinks(page: Page, headers: string[]) {
+  await expect(status(page).getByRole("region")).toHaveCount(3)
+  await expect(status(page).getByText("14 of 14 published")).toBeVisible()
+  await expect(status(page).getByText("published", { exact: true })).toHaveCount(14)
+  for (const [i, slices] of SPLIT_ROWS.entries()) {
+    const card = writer(page, i + 1)
+    const links = card.getByRole("row").getByRole("link")
+    await expect(links).toHaveText(slices.map(sliceName))
+    for (const [row, slice] of slices.entries()) {
+      await expect(links.nth(row)).toHaveAttribute("href", `#/e/demo:${sliceName(slice)}`)
+    }
+    await expect(card.getByRole("columnheader")).toHaveText(headers)
+  }
+  expect(await sideways(page)).toBe(false)
+}
+
+/** Writer 1's first row is in Slice 1 and its last in Slice 2. */
+async function opensEachSlice(page: Page) {
+  const links = writer(page, 1).getByRole("row").getByRole("link")
+  for (const [slice, link] of [links.first(), links.last()].entries()) {
+    const name = sliceName(slice + 1)
+    await link.click()
+    await landed(page, new RegExp(`#/e/demo:${name}$`), name)
+    await page.goBack()
+    await expect(status(page).getByRole("region")).toHaveCount(3)
+  }
+}
+
+// Why a flow: the links come from a real split publish, have to open the Slice page and fit a 390px
+// layout. DesignPage.test.tsx and the Go tests each see one of these alone.
+test("252. Slice links of a split Design", async ({ page, start }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await start("ticket-writers", { shape: "split" })
+  await go(page, DESIGN)
+  await expectSliceLinks(page, ["#", "Ticket", "State"])
+  await opensEachSlice(page)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expectSliceLinks(page, [])
+  await opensEachSlice(page)
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await start("ticket-writers", { shape: "published" })
+  await go(page, DESIGN)
+  await expect(status(page).getByText("published", { exact: true })).toHaveCount(14)
+  await expect(status(page).getByRole("row").getByRole("link")).toHaveCount(0)
 })
 
 // Why a flow: these states come from the server's reading of real subagent files, and the open page has
