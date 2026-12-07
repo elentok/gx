@@ -1,7 +1,8 @@
 # Epic merges squash into one commit
 
 gx squashes an epic branch into one commit before it rebases it onto trunk, in every project and
-with no setting. Rebasing commit by commit stopped on the same files again and again (91 stops
+with no setting. This covers gx's own local merges. A pull request epic keeps its commits, because
+gx does not merge it and other people may have pushed to it. Rebasing commit by commit stopped on the same files again and again (91 stops
 against 10 over the replayed merges), and each stop costs agent usage. We accept that `git blame`
 and `git bisect` on trunk point to a whole epic, and that one ticket cannot be reverted alone.
 
