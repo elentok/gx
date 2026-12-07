@@ -18,7 +18,8 @@ import (
 // on that. Under the on-merge release policy (onMerged) a blocker releases its
 // dependents only once it has merged, so a derived base is always trunk; only
 // an explicit base: can point elsewhere. Under on-done the blocker's branch is
-// the base even once the blocker is done.
+// the base even once the blocker is done. A Slice of a split derives as under
+// on-merge.
 //
 // A blocker epic with merged_at has merged whatever its branch says, so it is
 // never the base: its branch may already be deleted. Branch ancestry (the
@@ -43,7 +44,7 @@ func DeriveRootBase(project string, epics []Epic, epic string, t Ticket, onMerge
 		}
 		return "", nil
 	}
-	if onMerged {
+	if onMerged || g.slices.InSplit(epic) {
 		return "", nil
 	}
 	var branches []string

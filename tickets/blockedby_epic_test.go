@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	sliceslist "github.com/elentok/gx/tickets/slices"
 )
 
 // wholeEpic is a project where epic "d" waits on the whole epic "a".
@@ -115,6 +117,65 @@ func TestResolveEpicHold_WholeEpicBlocksWhileATicketIsOpen(t *testing.T) {
 	for _, release := range []EpicRelease{{}, {OnDone: true}, {OnDone: true, AutoFFMerge: true}} {
 		if got := dependentStatus(release, wholeEpic(reopened, true, true)); got != StatusBlocked {
 			t.Errorf("%+v: ticket added to a stamped epic: got %v, want blocked", release, got)
+		}
+	}
+}
+
+// design is a Design that lists the epics names as its Slices.
+func design(name string, names ...string) Epic {
+	d := Epic{Name: name, IsMap: true}
+	for _, n := range names {
+		d.Slices = append(d.Slices, sliceslist.Entry{Epic: n})
+	}
+	return d
+}
+
+func TestResolveEpicHold_SliceOfASplitWaitsForTheMerge(t *testing.T) {
+	on, off := true, false
+	for _, release := range []EpicRelease{{}, {OnDone: true}, {OnDone: true, AutoFFMerge: true}} {
+		for _, autoMerge := range []*bool{nil, &on, &off} {
+			for merged, want := range map[bool]RenderedStatus{false: StatusBlocked, true: StatusOpen} {
+				epics := append(wholeEpic(doneTicket(), true, merged), design("m", "a", "d"))
+				epics[0].AutoMerge = autoMerge
+				if got := dependentStatus(release, epics); got != want {
+					t.Errorf("%+v auto_merge %v merged %v: got %v, want %v", release, autoMerge, merged, got, want)
+				}
+			}
+		}
+	}
+}
+
+func TestResolveEpicHold_SliceOfASplitWaitsOnAMergedBlockersOpenTicket(t *testing.T) {
+	reopened := append(doneTicket(), Ticket{Number: 2, Identifier: "02", Status: "open"})
+	epics := append(wholeEpic(reopened, true, true), design("m", "a", "d"))
+	if got := dependentStatus(EpicRelease{OnDone: true}, epics); got != StatusBlocked {
+		t.Errorf("got %v, want blocked", got)
+	}
+}
+
+func TestResolveEpicHold_SliceOfASplitWaitsForAnOutsideMerge(t *testing.T) {
+	for name, designs := range map[string][]Epic{
+		"plain epic":              {design("m", "x", "d")},
+		"Slice of another Design": {design("m", "x", "d"), design("n", "a", "y")},
+	} {
+		epics := append(wholeEpic(doneTicket(), true, false), designs...)
+		if got := dependentStatus(EpicRelease{OnDone: true}, epics); got != StatusBlocked {
+			t.Errorf("%s: got %v, want blocked", name, got)
+		}
+	}
+}
+
+func TestResolveEpicHold_NoSliceOfASplitKeepsThePolicy(t *testing.T) {
+	notMap := design("m", "a", "d")
+	notMap.IsMap = false
+	for name, holder := range map[string]Epic{
+		"only the blocker is listed": design("m", "a", "x"),
+		"one Slice":                  design("m", "d"),
+		"holder is no Design":        notMap,
+	} {
+		epics := append(wholeEpic(doneTicket(), true, false), holder)
+		if got := dependentStatus(EpicRelease{OnDone: true}, epics); got != StatusOpen {
+			t.Errorf("%s: got %v, want open", name, got)
 		}
 	}
 }

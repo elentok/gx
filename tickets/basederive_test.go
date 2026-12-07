@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 )
 
 func TestDeriveLeafBase(t *testing.T) {
@@ -59,6 +60,24 @@ func TestDeriveRootBase_OnLandedIsAlwaysTrunk(t *testing.T) {
 	e[1].Base = "release/1.0"
 	if got, _ := DeriveRootBase("p", e, "b", e[1].Tickets[0], true); got != "release/1.0" {
 		t.Errorf("explicit base lost: %q", got)
+	}
+}
+
+func TestDeriveRootBase_SliceOfASplitIsAlwaysTrunk(t *testing.T) {
+	merged := append(baseEpics("done"), design("m", "a", "b"))
+	merged[0].MergedAt = time.Now()
+	outside := append(baseEpics("open"), design("m", "a", "b"),
+		Epic{Name: "c", Tickets: []Ticket{{Number: 1, Identifier: "01", Status: "open"}}})
+	outside[1].BlockedBy = []string{"a", "c"}
+	for name, epics := range map[string][]Epic{
+		"sibling open":                 append(baseEpics("open"), design("m", "a", "b")),
+		"sibling done":                 append(baseEpics("done"), design("m", "a", "b")),
+		"sibling merged":               merged,
+		"sibling and outside unmerged": outside,
+	} {
+		if got, err := DeriveRootBase("p", epics, "b", epics[1].Tickets[0], false); err != nil || got != "" {
+			t.Errorf("%s: got (%q, %v), want trunk", name, got, err)
+		}
 	}
 }
 

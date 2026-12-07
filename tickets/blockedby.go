@@ -98,8 +98,14 @@ func resolveEpicHold(project string, release EpicRelease, epics []Epic, archived
 }
 
 // epicBlockers splits e's blocked_by into the whole epics that still block
-// (bare names, in order) and the stored refs that do not resolve.
+// (bare names, in order) and the stored refs that do not resolve. A Slice of a
+// split waits for every blocker's merge, whatever the release policy.
 func (g *projectGraph) epicBlockers(e Epic) (unreleased, invalid []string) {
+	if g.slices.InSplit(e.Name) {
+		merged := *g
+		merged.release = EpicRelease{}
+		g = &merged
+	}
 	for _, ref := range e.BlockedBy {
 		if _, _, isEpic := BlockedByEpicRef(g.project, ref); !isEpic {
 			invalid = append(invalid, ref)

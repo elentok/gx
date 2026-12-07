@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/elentok/gx/config"
+	sliceslist "github.com/elentok/gx/tickets/slices"
 )
 
 // Reason codes for a whole-epic blocked_by token that can never resolve.
@@ -65,6 +66,7 @@ type projectGraph struct {
 	// dir is the project folder, empty when every epic is hand-built.
 	dir     string
 	release EpicRelease
+	slices  *sliceslist.Index
 	tickets map[string]Ticket
 	epics   map[string]Epic
 	// archived holds the names of epics moved to .archive. An archived epic is
@@ -88,6 +90,7 @@ func newProjectGraph(project string, epics []Epic, archived map[string]bool) *pr
 	g := &projectGraph{
 		project:  project,
 		archived: archived,
+		slices:   SliceIndex(epics, nil),
 		tickets:  map[string]Ticket{},
 		epics:    map[string]Epic{},
 		children: map[string][]string{},

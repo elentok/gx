@@ -825,7 +825,9 @@ whole-epic blocker is blocking until every ticket in it is done and the epic is 
 only once it has merged, so both policies wait for the merge. An epic's own `auto_merge`
 (`ticket.md`, `true` or `false`) overrides the project's auto-merge setting; absent, it inherits it.
 Such an epic is complete for its dependents only once merged, so with `false` they wait for a
-person's merge. A `pr` project never auto-merges. _Avoid_: Resolved, satisfied, fully-done.
+person's merge. A `pr` project never auto-merges. When the blocked epic is a Slice of a split (its
+Design lists two or more Slices), only a merge releases it, under every policy and setting, and it
+starts from trunk. _Avoid_: Resolved, satisfied, fully-done.
 
 **Frontier** — the tickets an epic could hand to an agent right now: status `open`, with no blocker
 still blocking.

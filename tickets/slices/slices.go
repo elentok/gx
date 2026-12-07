@@ -241,6 +241,13 @@ func (ix *Index) DesignOf(epic string) (Claim, bool) {
 	return cs[0], true
 }
 
+// InSplit reports whether epic is a listed Slice of a Design that lists two or
+// more.
+func (ix *Index) InSplit(epic string) bool {
+	c, ok := ix.DesignOf(epic)
+	return ok && len(ix.lists[key{c.Design, c.Archived}]) > 1
+}
+
 // Unlisted answers the Design of an epic that no list holds yet: a Slice a
 // `kind: map` Design with an empty list stands for. An Initiative epic or a loop
 // epic is never answered.
