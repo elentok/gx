@@ -104,6 +104,31 @@ A light model with a 200K window could not hold it. I did not test the Codex lig
 This is a floor for search. The `gx-follow-up` skill lets the agent run several queries and choose
 the words itself.
 
+## Ranked word search (BM25)
+
+A ranked word search, run in code, put the right ticket in the top 10 for **24 of 30** findings when
+it ranked whole ticket bodies. No model took part.
+
+| Documents ranked | Top 1 | Top 5 | Top 10 | Top 20 | Median rank | Max rank |
+| --- | --- | --- | --- | --- | --- | --- |
+| (a) Title and first Problem line | 8 | 19 | 22 | 24 | 2.5 | 205 |
+| (b) Whole body, no "seen again" notes | 9 | 22 | 24 | 25 | 3 | 105 |
+| Haiku helper, up to 5 candidates | 12 | 20 | | | | |
+
+- Same 30 findings, answer key and 1,723 tickets as above.
+- Plain Okapi BM25, `k1=1.2`, `b=0.75`. The query is the whole finding text, and each occurrence of a
+  word counts. Words are lowercase runs of letters and digits. No stop words and no stemming. I
+  changed nothing after seeing the ranks.
+- Of the helper's 10 misses, the top 10 holds 7 with (a) and 5 with (b).
+- A top-10 candidate list for one finding, as `address | title | Problem line`, has a median of 3.5 KB
+  with (a) (2.7 to 4.7 KB) and 3.4 KB with (b) (2.1 to 4.6 KB). With only address and title it is
+  about 1.1 KB. The full listing is 548 KB.
+- Leak check for (b), done before ranking: 3 findings share a run of 8 words with their stripped
+  target (F8, F10, F26). In all three the words also stand in the ticket's original text, outside any
+  note. The check would not find a shorter or reworded leak.
+- The limits below apply here too. Word search depends on shared words, so wording that leaked from
+  the target into a note helps it directly.
+
 ## Method
 
 - Listing: one line per ticket, `address | title | first line of ## Problem`. All tickets of
@@ -661,4 +686,150 @@ for path in sys.argv[1:]:
         err, text = results.get(cid, (None, ""))
         note = "ERROR " + text[:160] if err else f"{len(text)} chars"
         print("  ", name, target, off or "", lim or "", "->", note)
+```
+
+Ranked word search. It needs `$KEY` from `build.py` and `score.py`. Run the leak check first.
+
+```sh
+python3 -I $WORK/bm25.py $STORE $KEY --leak-check-only
+python3 -I $WORK/bm25.py $STORE $KEY
+```
+
+`bm25.py`:
+
+```python
+#!/usr/bin/env python3
+"""Rank the target of each finding with plain Okapi BM25. Reads the store, never writes it.
+
+usage: bm25.py <ticket store of the project> <key dir> [--leak-check-only]
+"""
+import collections
+import glob
+import json
+import math
+import os
+import re
+import sys
+
+STORE, KEY = sys.argv[1], sys.argv[2]
+K1, B = 1.2, 0.75
+
+sample = json.load(open(f"{KEY}/sample.json"))
+tickets = json.load(open(f"{KEY}/tickets.json"))  # the 1,723 listing entries
+
+# Same "seen again" note rules as build.py.
+START = re.compile(
+    r"^(?P<mark>#{2,4} |[-*] )?(?:\*\*)?(?:\d{4}-\d\d-\d\d,? )?seen again", re.I)
+
+
+def strip_notes(body):
+    lines = body.splitlines()
+    kept, i = [], 0
+    while i < len(lines):
+        m = START.match(lines[i])
+        if not m:
+            kept.append(lines[i])
+            i += 1
+            continue
+        mark = (m.group("mark") or "").strip()
+        j = i + 1
+        while j < len(lines):
+            ln = lines[j]
+            if START.match(ln) or re.match(r"^#{1,4} ", ln):
+                break
+            if mark.startswith("#"):
+                j += 1
+                continue
+            if ln.strip() == "":
+                k = j + 1
+                while k < len(lines) and lines[k].strip() == "":
+                    k += 1
+                if k >= len(lines):
+                    break
+                nxt = lines[k]
+                lead_in = lines[j - 1].rstrip().endswith(":")
+                if nxt.startswith((" ", "\t")) or (lead_in and nxt.startswith(("-", "*", "```"))):
+                    j = k
+                    continue
+                break
+            if mark in ("-", "*") and re.match(r"^[-*] ", ln):
+                break
+            j += 1
+        i = j
+    # a "seen again" written inside a line starts no block: drop that line too
+    return "\n".join(ln for ln in kept if not re.search(r"seen again", ln, re.I))
+
+
+bodies = {}
+for path in glob.glob(os.path.join(STORE, "*", "issues", "*.md")):
+    epic = path.split(os.sep)[-3]
+    text = open(path, encoding="utf-8").read()
+    m = re.match(r"^---\n(.*?)\n---\n", text, re.S)
+    ident = m and re.search(r'^id:\s*"?([^"\n]+)"?', m.group(1), re.M)
+    if ident:
+        bodies[f"gx:{epic}/{ident.group(1).strip()}"] = text[m.end():]
+
+missing = [a for a in tickets if a not in bodies]
+print("listing entries:", len(tickets), "bodies not found now:", len(missing),
+      "of them targets:", [s["target"] for s in sample if s["target"] in missing])
+
+entry_docs = {a: f"{t['title']} {t['problem']}" for a, t in tickets.items()}
+body_docs = {a: t["title"] + "\n" + strip_notes(re.sub(r"(?m)^# .+$", "", bodies[a], count=1))
+             if a in bodies else entry_docs[a] for a, t in tickets.items()}
+
+
+def tokens(text):
+    return re.findall(r"[a-z0-9]+", text.lower())
+
+
+if "--leak-check-only" in sys.argv:
+    # runs of 8 words that a finding shares with its stripped target body
+    def grams(text):
+        w = tokens(text)
+        return {" ".join(w[i:i + 8]) for i in range(len(w) - 7)}
+
+    for s in sample:
+        shared = grams(s["finding"]) & grams(body_docs[s["target"]])
+        if shared:
+            print(s["fid"], s["target"], len(shared), "|", sorted(shared)[0])
+    sys.exit()
+
+
+def rank_all(docs):
+    tf = {a: collections.Counter(tokens(d)) for a, d in docs.items()}
+    length = {a: sum(c.values()) for a, c in tf.items()}
+    avg = sum(length.values()) / len(length)
+    df = collections.Counter(w for c in tf.values() for w in c)
+    n = len(docs)
+    idf = {w: math.log(1 + (n - d + 0.5) / (d + 0.5)) for w, d in df.items()}
+    out = {}
+    for s in sample:
+        query = tokens(s["finding"])  # every occurrence counts
+        score = {}
+        for a, c in tf.items():
+            norm = K1 * (1 - B + B * length[a] / avg)
+            score[a] = sum(idf[w] * c[w] * (K1 + 1) / (c[w] + norm) for w in query if w in c)
+        out[s["fid"]] = sorted(score, key=lambda a: (-score[a], a))
+    return out
+
+
+haiku_missed = [r["fid"] for r in json.load(open(f"{KEY}/scores.json")) if not r["rank"]]
+for name, docs in (("(a) listing entry", entry_docs), ("(b) body without notes", body_docs)):
+    ordered = rank_all(docs)
+    ranks = {s["fid"]: ordered[s["fid"]].index(s["target"]) + 1 for s in sample}
+    vals = sorted(ranks.values())
+    print(f"\n{name}: top1 {sum(v <= 1 for v in vals)}, top5 {sum(v <= 5 for v in vals)},",
+          f"top10 {sum(v <= 10 for v in vals)}, top20 {sum(v <= 20 for v in vals)},",
+          f"median rank {(vals[14] + vals[15]) / 2}, max {vals[-1]}")
+    print("ranks:", ranks)
+    print("Haiku misses in top 10:", sum(ranks[f] <= 10 for f in haiku_missed),
+          "of", len(haiku_missed))
+    for label, line in (("address, title, Problem line",
+                         lambda a: f"{a} | {tickets[a]['title']} | {tickets[a]['problem']}\n"),
+                        ("address, title",
+                         lambda a: f"{a} | {tickets[a]['title']}\n")):
+        sizes = sorted(sum(len(line(a).encode()) for a in ordered[s["fid"]][:10])
+                       for s in sample)
+        print(f"top-10 list bytes, {label}: median {(sizes[14] + sizes[15]) / 2},",
+              f"min {sizes[0]}, max {sizes[-1]}")
 ```
