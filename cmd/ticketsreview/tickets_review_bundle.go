@@ -18,6 +18,7 @@ import (
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/slicelookup"
+	sliceslist "github.com/elentok/gx/tickets/slices"
 )
 
 // These cap each bundle file so a reviewer reads it in one Read, which refuses or
@@ -109,6 +110,7 @@ type reviewData struct {
 	trailer map[string]bool   // ids of the epic's tickets with a trailer commit in the range
 	changed []string          // sorted
 	diffs   map[string]string // changed name -> its diff
+	slice   sliceslist.Entry  // zero unless the epic is a Slice
 }
 
 // reviewOutput describes the files the write step put in the bundle.
@@ -188,7 +190,14 @@ func loadReviewBundle(d Deps, cwd, arg string) (reviewData, error) {
 		return none, err
 	}
 
+	// A lookup error fails the command: a dropped section would widen the review in silence.
+	_, slice, _, err := slicelookup.EntryOf(projectDir, name)
+	if err != nil {
+		return none, err
+	}
+
 	return reviewData{
+		slice:   slice,
 		trailer: trailer,
 		address: project + ":" + name,
 		base:    base,
@@ -263,12 +272,25 @@ func writeReviewBundle(outDir string, data reviewData) (reviewOutput, error) {
 	return out, nil
 }
 
+// sliceStoriesSection tells a reviewer which part of the spec the Slice owns, so
+// a later Slice's work is not reported as missing.
+func sliceStoriesSection(e sliceslist.Entry) string {
+	if e.WholeSpec() {
+		return ""
+	}
+	body := fmt.Sprintf("This Slice's own user stories: %s. Only these must be complete.", strings.Join(e.Stories, ", "))
+	if e.Refactor {
+		body = "This Slice is a pure refactor with no user stories of its own. It delivers: " + e.Delivers
+	}
+	return "## Slice stories\n\n" + body + "\n\n"
+}
+
 // renderReviewBundle writes index.md and prints the summary to w.
 func renderReviewBundle(outDir string, data reviewData, out reviewOutput, w io.Writer) error {
 	skills := strings.Join(data.skills, "\n")
 	var idx strings.Builder
-	fmt.Fprintf(&idx, "# Review bundle for %s\n\nmerge-base: %s\nspec: %s\n\n## Commits\n\n%s\n\n## Review skills\n\n%s\n\n## Files\n\n",
-		data.address, data.base, data.spec, data.commits, skills)
+	fmt.Fprintf(&idx, "# Review bundle for %s\n\nmerge-base: %s\nspec: %s\n\n%s## Commits\n\n%s\n\n## Review skills\n\n%s\n\n## Files\n\n",
+		data.address, data.base, data.spec, sliceStoriesSection(data.slice), data.commits, skills)
 	for _, f := range out.files {
 		switch {
 		case f.Reason != "":

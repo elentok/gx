@@ -62,6 +62,53 @@ func reviewBundleRepo(t *testing.T, files map[string]string) (repo, store string
 	return repo, store
 }
 
+func TestExecute_TicketsReviewBundle_SliceStories(t *testing.T) {
+	t.Parallel()
+	const first = "  - epic: first-impl\n    branch: first-impl\n    title: First\n    stories: [\"1\", \"2\"]\n    delivers: the first part\n"
+	const own = "  - epic: epic\n    branch: epic\n"
+	// Subtests share the parent's ticket store, so one repo serves every case.
+	repo, store := reviewBundleRepo(t, map[string]string{"pkg/a.go": "package pkg\n"})
+	design := filepath.Join(store, "proj", "design")
+	if err := os.MkdirAll(design, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		slices string
+		want   string // the section's body, or "" for no section
+	}{
+		"second slice": {
+			first + own + "    title: Second\n    stories: [\"3\", \"4\"]\n    delivers: the second part\n",
+			"This Slice's own user stories: 3, 4. Only these must be complete.",
+		},
+		"pure refactor": {
+			first + own + "    title: Tidy\n    refactor: true\n    delivers: one lookup for both callers\n",
+			"This Slice is a pure refactor with no user stories of its own. It delivers: one lookup for both callers",
+		},
+		"entry with no fields": {first + own, ""},
+		"not a slice":          {first, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			entry := "---\nkind: map\nslices:\n" + tc.slices + "---\n"
+			if err := os.WriteFile(filepath.Join(design, "ticket.md"), []byte(entry), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			out := filepath.Join(t.TempDir(), "bundle")
+			if _, err := runIn(t, repo, "tickets", "review-bundle", "proj:epic", "--out", out); err != nil {
+				t.Fatal(err)
+			}
+			index, err := os.ReadFile(filepath.Join(out, "index.md"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, section, found := strings.Cut(string(index), "## Slice stories\n\n")
+			section, _, _ = strings.Cut(section, "\n\n## Commits")
+			if found != (tc.want != "") || section != tc.want {
+				t.Errorf("Slice stories section = %q (found %v), want %q in:\n%s", section, found, tc.want, index)
+			}
+		})
+	}
+}
+
 func TestExecute_TicketsReviewBundle_SplitsByAreaAndCapsSize(t *testing.T) {
 	t.Parallel()
 	big := strings.Repeat("line of production code\n", 9000) // ~216 KB of diff
