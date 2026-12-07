@@ -17,6 +17,20 @@ func writeRollout(t *testing.T, home, sessionID, contents string) {
 	}
 }
 
+func TestExportMarkdownInKeepsMessageTextOnly(t *testing.T) {
+	home := t.TempDir()
+	writeRollout(t, home, "s1", `{"type":"response_item","payload":{"type":"message","role":"user","content":[{"text":"<skill>\n<name>gx-grilling</name>\nSkill body.\n</skill>"}]}}
+{"type":"response_item","payload":{"type":"custom_tool_call","name":"exec","call_id":"c1","input":"CALL-INPUT"}}
+{"type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"c1","output":"CALL-OUTPUT"}}
+`)
+
+	got, ok, err := ExportMarkdownIn(home, "s1")
+	want := "## User\n\n<skill>\n<name>gx-grilling</name>\nSkill body.\n</skill>\n"
+	if err != nil || !ok || got != want {
+		t.Errorf("ExportMarkdownIn = (%q, %t, %v), want (%q, true, nil)", got, ok, err, want)
+	}
+}
+
 func TestLastAssistantTextIn_ReturnsTheLastAssistantMessage(t *testing.T) {
 	home := t.TempDir()
 	writeRollout(t, home, "s1", `{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"text":"first"}]}}

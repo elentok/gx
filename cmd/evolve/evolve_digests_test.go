@@ -134,6 +134,69 @@ func TestEvolveDigests_MarksRepeatedResults(t *testing.T) {
 	}
 }
 
+func TestEvolveDigests_ShowsCodexCommands(t *testing.T) {
+	t.Parallel()
+	fixture, err := os.ReadFile(filepath.Join("testdata", "digest-codex-rollout.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fx := inputsFixture(t)
+	env := fx.env
+	env.codexHome = t.TempDir()
+	env.cfg.Notifications.Telegram.BotToken = cutsToken
+	rollout := filepath.Join(env.codexHome, "sessions", "2026", "rollout-s3.jsonl")
+	if err := os.MkdirAll(filepath.Dir(rollout), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(rollout, fixture, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var out bytes.Buffer
+	if err := runEvolveInputs(env, &out, "proj:epic", true); err != nil {
+		t.Fatal(err)
+	}
+	var table InputsTable
+	if err := json.Unmarshal(out.Bytes(), &table); err != nil {
+		t.Fatal(err)
+	}
+	var body string
+	for _, r := range table.Rows {
+		for _, d := range r.Digests {
+			if d.Source != "codex" {
+				continue
+			}
+			b, err := os.ReadFile(filepath.Join(table.DigestDir, d.File))
+			if err != nil {
+				t.Fatal(err)
+			}
+			body = string(b)
+		}
+	}
+
+	count := func(want string, n int) {
+		t.Helper()
+		if got := strings.Count(body, want); got != n {
+			t.Errorf("%q appears %d times, want %d", want, got, n)
+		}
+	}
+	block := func(head, text string) string { return head + "\n```\n" + text + "\n```" }
+	long := numberedLines("out", 1, 15) + "\n... (70 lines omitted)\n" + numberedLines("out", 86, 100)
+
+	count(block("**exec**", `const r = await tools.exec_command({cmd:"seq 100 # run"}); text(JSON.stringify(r));`), 3)
+	count(block("**Result (Script completed, exit code 0):**", long), 1)
+	count(block("**Result (Script completed, exit code 0):**", "(same output as an earlier result that starts: out-001)"), 1)
+	// The same output with another exit code is not a repeat.
+	count(block("**Result (Script completed, exit code 1):**", long), 1)
+	count(block("**wait**", `{"cell_id":7}`), 1)
+	count(block("**Result:**", "plain text"), 1)
+	count(block("**Result (Script failed):**", "(input_image omitted)"), 1)
+	count("## User\n\n(loaded skill: gx-grilling)\n", 1)
+	for _, drop := range []string{"Skill body", "SKILL.md", "123456:fake", "chunk_id", "Wall time", "wall_time", "QkFTRTY0"} {
+		count(drop, 0)
+	}
+}
+
 func TestEvolveDigests_CutsToolResults(t *testing.T) {
 	t.Parallel()
 	fixture, err := os.ReadFile(filepath.Join("testdata", "digest-cuts.jsonl"))

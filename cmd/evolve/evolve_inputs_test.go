@@ -497,7 +497,7 @@ func TestEvolveInputs_WritesDigests(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if body := string(b); !strings.Contains(body, contains) || strings.Contains(body, "tool noise") {
+		if body := string(b); !strings.Contains(body, contains) {
 			t.Errorf("ticket %s digest %d body = %q", id, i, body)
 		}
 	}

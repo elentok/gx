@@ -65,24 +65,31 @@ type commandResult struct {
 	code    *int
 }
 
-// parseCellOutput reads a custom_tool_call_output (an array of texts, or a JSON
+// outputItem is one part of a tool output. Type is empty for a plain string.
+type outputItem struct {
+	Type string `json:"type"`
+	Text string `json:"text"`
+}
+
+// outputItems reads a custom_tool_call_output (an array of texts, or a JSON
 // string holding one) or a function_call_output (a plain string).
+func outputItems(raw json.RawMessage) []outputItem {
+	var items []outputItem
+	if json.Unmarshal(raw, &items) == nil {
+		return items
+	}
+	var s string
+	if json.Unmarshal(raw, &s) != nil {
+		return nil
+	}
+	if json.Unmarshal([]byte(s), &items) != nil || len(items) == 0 {
+		return []outputItem{{Text: s}}
+	}
+	return items
+}
+
 func parseCellOutput(raw json.RawMessage) cellOutput {
-	var texts []struct {
-		Text string `json:"text"`
-	}
-	if json.Unmarshal(raw, &texts) != nil {
-		var s string
-		if json.Unmarshal(raw, &s) != nil {
-			return cellOutput{}
-		}
-		if json.Unmarshal([]byte(s), &texts) != nil {
-			texts = nil
-		}
-		if len(texts) == 0 {
-			return cellOutput{head: strings.TrimSpace(s)}
-		}
-	}
+	texts := outputItems(raw)
 	if len(texts) == 0 {
 		return cellOutput{}
 	}

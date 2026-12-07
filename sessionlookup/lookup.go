@@ -57,23 +57,31 @@ type Session struct {
 type Subagent struct{ Name, Markdown string }
 
 // Option changes how Lookup renders a session.
-type Option func(*exporter)
+type Option func(*exporters)
 
-// exporter renders one claude-format transcript.
+type exporters struct {
+	// claude renders one claude-format transcript.
+	claude exporter
+	codex  func(home, id string) (string, bool, error)
+}
+
 type exporter func(path string) (string, error)
 
-// Digest renders claude-format transcripts with tool results cut and secrets
-// replaced by redact. Codex rollouts are not affected.
+// Digest renders a session as an evolve digest: tool results cut and secrets
+// replaced by redact.
 func Digest(redact *strings.Replacer) Option {
-	return func(e *exporter) {
-		*e = func(path string) (string, error) { return claudehistory.ExportDigest(path, redact) }
+	return func(e *exporters) {
+		e.claude = func(path string) (string, error) { return claudehistory.ExportDigest(path, redact) }
+		e.codex = func(home, id string) (string, bool, error) {
+			return codexsession.ExportDigestIn(home, id, redact)
+		}
 	}
 }
 
 // Lookup tries the claude transcript, then the native agent directory at
 // agentDir ("" skips it), then the codex rollout.
 func Lookup(r Roots, agentDir, id string, opts ...Option) (Session, error) {
-	export := exporter(claudehistory.ExportMarkdown)
+	export := exporters{claude: claudehistory.ExportMarkdown, codex: codexsession.ExportMarkdownIn}
 	for _, opt := range opts {
 		opt(&export)
 	}
@@ -83,7 +91,7 @@ func Lookup(r Roots, agentDir, id string, opts ...Option) (Session, error) {
 			return Session{}, err
 		}
 		if len(matches) > 0 {
-			return claudeSession(matches[0], export)
+			return claudeSession(matches[0], export.claude)
 		}
 	}
 	if agentDir != "" {
@@ -93,7 +101,7 @@ func Lookup(r Roots, agentDir, id string, opts ...Option) (Session, error) {
 		// transcript search above already missed, and its own log is raw
 		// terminal bytes.
 		case err == nil && d.Meta.SessionID == id && !d.ReadsTranscript() && !d.Pruned():
-			md, err := export(d.Log())
+			md, err := export.claude(d.Log())
 			if err != nil {
 				return Session{}, err
 			}
@@ -103,7 +111,7 @@ func Lookup(r Roots, agentDir, id string, opts ...Option) (Session, error) {
 		}
 	}
 	if r.CodexHome != "" {
-		md, ok, err := codexsession.ExportMarkdownIn(r.CodexHome, id)
+		md, ok, err := export.codex(r.CodexHome, id)
 		if err != nil {
 			return Session{}, err
 		}
