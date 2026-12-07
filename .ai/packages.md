@@ -55,8 +55,8 @@ have a `DefaultDeps`).
 - `cmd/tickets`: `gx tickets` and edit verbs `set`, `add`, `section`, `summary add`, `schema`
   (hub helpers `BodyFrontmatter`, `CreateTicket`, `PrintTicketRef`, `RunEpicSet`).
   `New` registers `move` and `close` from `cmd/ticketsmove`;
-  root passes `ticketsmigrate`, `ticketsvalidate`, `ticketsreview`, `ticketsdraft`,
-  `ticketspublish`, `ask`, `answer`, `block` and the `ticketsflow` verbs as extras
+  root passes `ticketsmigrate`, `ticketsvalidate`, `ticketsreview`, `ticketsslices`,
+  `ticketsdraft`, `ticketspublish`, `ask`, `answer`, `block` and the `ticketsflow` verbs as extras
 - `cmd/ticketsmove`: `gx tickets move` and `close`
   (`CloseFollowUp`, `ReasonPromoted` also serve `ticketspublish`, `RefuseIfActive` serves
   `ticketsflow`; never imports `cmd/tickets`)
@@ -72,6 +72,7 @@ have a `DefaultDeps`).
 - `cmd/ticketsmigrate`: `gx tickets migrate` (`gx restart-check` calls `DryRunChanges`)
 - `cmd/ticketsvalidate`: `gx tickets validate`
 - `cmd/ticketsreview`: `gx tickets review-bundle` (`ensure-code-review` uses `CodeChangingTickets`)
+- `cmd/ticketsslices`: `gx tickets slices show` (what a Slice covers)
 - `cmd/ticketref`: ticket, epic and project resolution: addresses, paths, bare epic names
   (`FindTicket`, `ProjectRoot`, `ResolveEpicArg`, `TicketLabel`, `NewEpicScopedCmd`,
   `ResolveAddTarget`, `CompleteEpicNames`, `SplitProjectEpic`, `PingServer`, `PingLabels`)

@@ -9,6 +9,7 @@ import (
 	"github.com/elentok/gx/cmd/ticketsmigrate"
 	"github.com/elentok/gx/cmd/ticketspublish"
 	"github.com/elentok/gx/cmd/ticketsreview"
+	"github.com/elentok/gx/cmd/ticketsslices"
 	"github.com/elentok/gx/cmd/ticketsvalidate"
 
 	"github.com/spf13/cobra"
@@ -32,6 +33,7 @@ func newTicketsCmd(d Deps) *cobra.Command {
 		ticketsmigrate.New(ticketsmigrate.Deps{Env: d.Env}),
 		ticketsvalidate.New(ticketsvalidate.Deps{Env: d.Env}),
 		ticketsreview.New(ticketsreview.Deps{Env: d.Env}),
+		ticketsslices.New(ticketsslices.Deps{Env: d.Env}),
 		serverapi.NewAskCmd(d.serverapiDeps()),
 		serverapi.NewAnswerCmd(d.serverapiDeps(), false),
 		serverapi.NewBlockCmd(d.serverapiDeps()),
