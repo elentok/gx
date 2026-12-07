@@ -174,7 +174,7 @@ Stories 39 to 43 (the rating and the cap):
 ## Out of Scope
 
 - Measuring the result. There is no proof script. The `usage-by-group` Milestone shows the cost on the Stats page.
-- Why implement sessions hold more digest text than before.
+- Why implement sessions hold more digest text than before. Deferred to the `review-merge-cost` Milestone.
 - The Codex path: its digests, and measuring its Retros.
 - A replay of an old and a new `gx evolve` (a 2x2 test) before shipping.
 - A command that gives the deep-readers raw transcript chunks.
