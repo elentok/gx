@@ -19,11 +19,12 @@ type ManifestSplit struct {
 	Slices []SliceRecord `yaml:"slices,omitempty"`
 }
 
-// SliceRecord is one Slice of a split manifest. Its tickets are the entries
-// whose `slice` is its 1-based position.
+// SliceRecord is one Slice of a Design's manifest. In a split, its tickets are
+// the entries whose `slice` is its 1-based position. The record of a one-Slice
+// Design holds only its epic.
 type SliceRecord struct {
-	Title    string   `yaml:"title"`
-	Delivers string   `yaml:"delivers"`
+	Title    string   `yaml:"title,omitempty"`
+	Delivers string   `yaml:"delivers,omitempty"`
 	Stories  []string `yaml:"stories,omitempty"`
 	Refactor bool     `yaml:"refactor,omitempty"`
 	Reason   string   `yaml:"reason,omitempty"`

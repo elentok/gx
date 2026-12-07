@@ -28,7 +28,7 @@ func newSubmitCmd(d Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			manifest, _, err := d.draftManifest(cwd, args[0], manifestFlag)
+			manifest, _, _, err := d.draftManifest(cwd, args[0], manifestFlag)
 			if err != nil {
 				return err
 			}

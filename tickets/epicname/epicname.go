@@ -59,6 +59,37 @@ func TakenExcept(projectDir, project, name string, except Except) (string, error
 
 // takenIn is Taken with the archived epic names already read.
 func takenIn(projectDir, project, name string, archived map[string]bool, except Except) (string, error) {
+	if why, err := held(projectDir, name, except); err != nil || why != "" {
+		return why, err
+	}
+	if archived[name] {
+		return fmt.Sprintf("epic %q already exists in the archive; to reuse it run `gx server epics unarchive %s:%s`", name, project, name), nil
+	}
+	repo := repoRoot(projectDir)
+	if repo == "" {
+		return "", nil
+	}
+	if name != except.Branch {
+		if why := branchHeld(repo, name); why != "" {
+			return why, nil
+		}
+	}
+	trunk, err := ticketgit.Trunk(projectDir, repo)
+	if err != nil {
+		return "", nil
+	}
+	sha, err := history.TrailerPrefixCommit(repo, trunk, merge.TicketTrailerKey, project+":"+name+"/", name+"/")
+	if err != nil {
+		return "", err
+	}
+	if sha != "" {
+		return fmt.Sprintf("epic name %q was used before: %s has its merged tickets (commit %.9s)", name, trunk, sha), nil
+	}
+	return "", nil
+}
+
+// held says why an unfinished promote or an epic directory holds name, or "".
+func held(projectDir, name string, except Except) (string, error) {
 	// First: a half-done promote may have made the epic, and the copy is the news.
 	if why, err := promotecopy.Held(projectDir, name, except.Copy); err != nil || why != "" {
 		return why, err
@@ -70,32 +101,40 @@ func takenIn(projectDir, project, name string, archived map[string]bool, except 
 			return "", err
 		}
 	}
-	if archived[name] {
-		return fmt.Sprintf("epic %q already exists in the archive; to reuse it run `gx server epics unarchive %s:%s`", name, project, name), nil
+	return "", nil
+}
+
+// freeable is Taken narrowed to the causes a person can free: held, plus a
+// branch of that name.
+func freeable(projectDir, name string) (string, error) {
+	why, err := held(projectDir, name, Except{})
+	if err != nil || why != "" {
+		return why, err
 	}
+	if repo := repoRoot(projectDir); repo != "" {
+		return branchHeld(repo, name), nil
+	}
+	return "", nil
+}
+
+// repoRoot is the root of the project's repo, or "" when it has none.
+func repoRoot(projectDir string) string {
 	pf, err := config.ReadProjectFile(projectDir)
 	if err != nil || pf.Repo == nil {
-		return "", nil
+		return ""
 	}
 	repo, err := git.FindRepo(*pf.Repo)
 	if err != nil {
-		return "", nil
+		return ""
 	}
-	if name != except.Branch && ticketgit.BranchExists(repo.Root, name) {
-		return fmt.Sprintf("epic name %q is taken: branch %q exists in %s", name, name, repo.Root), nil
+	return repo.Root
+}
+
+func branchHeld(repo, name string) string {
+	if !ticketgit.BranchExists(repo, name) {
+		return ""
 	}
-	trunk, err := ticketgit.Trunk(projectDir, repo.Root)
-	if err != nil {
-		return "", nil
-	}
-	sha, err := history.TrailerPrefixCommit(repo.Root, trunk, merge.TicketTrailerKey, project+":"+name+"/", name+"/")
-	if err != nil {
-		return "", err
-	}
-	if sha != "" {
-		return fmt.Sprintf("epic name %q was used before: %s has its merged tickets (commit %.9s)", name, trunk, sha), nil
-	}
-	return "", nil
+	return fmt.Sprintf("epic name %q is taken: branch %q exists in %s", name, name, repo)
 }
 
 // Refuse is Taken as an error, naming the next free name.

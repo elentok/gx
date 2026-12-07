@@ -133,7 +133,7 @@ func TestTicketsDraft_SplitManifest(t *testing.T) {
 	}
 
 	out, m := draft(sizedPlan(30, "") + slicesOf(15, 30))
-	for _, want := range []string{"slice 1: One: 15 tickets, 35 code files, 3900 changed lines\n", "slice 2: Two: 15 tickets, 35 code files, 3900 changed lines\n"} {
+	for _, want := range []string{"slice 1: demo-impl-1: One: 15 tickets, 35 code files, 3900 changed lines\n", "slice 2: demo-impl-2: Two: 15 tickets, 35 code files, 3900 changed lines\n"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}
@@ -147,10 +147,11 @@ func TestTicketsDraft_SplitManifest(t *testing.T) {
 		t.Errorf("slice keys = %d and %d, want 15 each:\n%s", one, two, m)
 	}
 
-	if _, m = draft("no_split_reason: one rename\n" + sizedPlan(3, "")); !strings.HasPrefix(m, "no_split_reason: one rename\ntickets:\n") {
+	const oneSlice = "slices:\n    - epic: demo-impl\ntickets:\n"
+	if _, m = draft("no_split_reason: one rename\n" + sizedPlan(3, "")); !strings.HasPrefix(m, "no_split_reason: one rename\n"+oneSlice) {
 		t.Errorf("manifest with a reason:\n%s", m)
 	}
-	if _, m = draft(sizedPlan(3, "")); !strings.HasPrefix(m, "- slug: t0\n") {
+	if _, m = draft(sizedPlan(3, "")); !strings.HasPrefix(m, oneSlice) {
 		t.Errorf("manifest of a plain plan:\n%s", m)
 	}
 	// A big Slice passes with a reason, and a bare ID is no Slice blocker.

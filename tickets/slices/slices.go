@@ -6,6 +6,7 @@ package slices
 import (
 	"cmp"
 	stdslices "slices"
+	"strconv"
 	"strings"
 )
 
@@ -59,6 +60,27 @@ func FirstOf(epic string) (string, bool) {
 // FirstBranch is the branch of a Design's first Slice: the Design's own branch
 // plus the suffix.
 func FirstBranch(designBranch string) string { return designBranch + implSuffix }
+
+// NumberedEpic is the epic name of the Design's Slice number n.
+func NumberedEpic(design string, n int) string {
+	return FirstEpic(design) + "-" + strconv.Itoa(n)
+}
+
+// Number is the inverse of NumberedEpic, or 0 for a name that is not one.
+func Number(design, epic string) int {
+	rest, ok := strings.CutPrefix(epic, FirstEpic(design)+"-")
+	if !ok {
+		return 0
+	}
+	n, _ := strconv.Atoi(rest)
+	return n
+}
+
+// BranchFor is the branch of the Slice named epic: the Design's branch plus the
+// suffix the epic name adds to the Design's name.
+func BranchFor(design, designBranch, epic string) string {
+	return designBranch + strings.TrimPrefix(epic, design)
+}
 
 // Epics is the epic name of each Slice of a Design's list. An empty list is
 // the single first Slice, as for a Design that stores none.

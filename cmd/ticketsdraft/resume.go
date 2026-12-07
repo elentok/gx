@@ -44,7 +44,7 @@ func (d Deps) verbManifest(epicArg, flag string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	manifest, _, err := d.draftManifest(cwd, epicArg, flag)
+	manifest, _, _, err := d.draftManifest(cwd, epicArg, flag)
 	return manifest, err
 }
 

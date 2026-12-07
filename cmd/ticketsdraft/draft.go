@@ -5,6 +5,7 @@
 package ticketsdraft
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -19,6 +20,7 @@ import (
 	"github.com/elentok/gx/cmd/ticketref"
 	"github.com/elentok/gx/selfbuild"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicname"
 	"github.com/elentok/gx/tickets/ticketspec"
 )
 
@@ -54,13 +56,13 @@ func New(d Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			manifest, design, err := d.draftManifest(cwd, args[0], manifestPath)
+			manifest, project, design, err := d.draftManifest(cwd, args[0], manifestPath)
 			if err != nil {
 				return err
 			}
 			err = d.runDraft(draftOptions{
 				Cwd: cwd, Env: d.Env.Env, EpicArg: args[0], PlanPath: planPath, ManifestPath: manifest,
-				Design: design, NoGopls: noGopls,
+				Project: project, Design: design, NoGopls: noGopls,
 			}, c.OutOrStdout())
 			ticketref.PingServer(d.Env, manifest)
 			return err
@@ -77,21 +79,53 @@ func New(d Deps) *cobra.Command {
 // draftManifest places the draft files of epicArg. A Design keeps them in the
 // drafts folder of its map; any other epic names its manifest itself. design is
 // the Design's name, empty for an epic with none.
-func (d Deps) draftManifest(cwd, epicArg, flag string) (manifest, design string, err error) {
+func (d Deps) draftManifest(cwd, epicArg, flag string) (manifest, project, design string, err error) {
 	projectDir, project, name, err := tickets.ResolveEpicTarget(d.Dirs(), cwd, epicArg)
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 	base, manifest := ticketspec.DesignDrafts(projectDir, name)
 	switch {
 	case manifest == "" && flag == "":
-		return "", "", fmt.Errorf("%s:%s belongs to no Design: name the manifest with --manifest <manifest.yaml>", project, name)
+		return "", "", "", fmt.Errorf("%s:%s belongs to no Design: name the manifest with --manifest <manifest.yaml>", project, name)
 	case manifest == "":
-		return flag, "", nil
+		return flag, project, "", nil
 	case flag != "":
-		return "", "", fmt.Errorf("%s:%s is a Design, so gx keeps its draft files in %s: drop --manifest", project, base, filepath.Dir(manifest))
+		return "", "", "", fmt.Errorf("%s:%s is a Design, so gx keeps its draft files in %s: drop --manifest", project, base, filepath.Dir(manifest))
 	}
-	return manifest, base, nil
+	return manifest, project, base, nil
+}
+
+// namedSplit is the plan's split with the epic name of every Slice. mapDir is
+// the Design's folder; a plan with no `slices` is one Slice.
+func namedSplit(plan ticketspec.DraftPlan, mapDir, project, design string) (ticketspec.ManifestSplit, error) {
+	split := plan.Split()
+	if len(split.Slices) == 0 {
+		split.Slices = []ticketspec.SliceRecord{{}}
+	}
+	entry := tickets.LoadEpicTicketMD(mapDir)
+	names, err := epicname.SliceNames(filepath.Dir(mapDir), project, epicname.Design{
+		Name: design, Branch: cmp.Or(entry.BranchName, design), Listed: entry.Slices,
+	}, len(split.Slices))
+	if err != nil {
+		return split, err
+	}
+	for i, name := range names {
+		split.Slices[i].Epic = name
+	}
+	return split, nil
+}
+
+// printSlices writes one line per Slice of a Design's draft.
+func printSlices(w io.Writer, plan ticketspec.DraftPlan, split ticketspec.ManifestSplit) {
+	for i, s := range split.Slices {
+		name, own := s.Epic, plan.Tickets
+		if plan.Slices != nil {
+			name, own = s.Epic+": "+s.Title, plan.SliceTickets(i)
+		}
+		size := ticketspec.EstimatePlanSize(own)
+		fmt.Fprintf(w, "slice %d: %s: %d tickets, %d code files, %d changed lines\n", i+1, name, len(own), size.Files, size.Lines)
+	}
 }
 
 // checkSplit refuses a split that does not hold, and a Design plan that needs
@@ -116,6 +150,7 @@ type draftOptions struct {
 	EpicArg      string
 	PlanPath     string
 	ManifestPath string
+	Project      string
 	// Design is set when ManifestPath sits in the drafts folder of its map: gx
 	// creates that folder and reads the map's code areas.
 	Design  string
@@ -153,6 +188,13 @@ func (d Deps) runDraft(o draftOptions, w io.Writer) error {
 	if err := checkSplit(plan, o.Design, root); err != nil {
 		return err
 	}
+	// A held name refuses here, before any file is written.
+	split := plan.Split()
+	if o.Design != "" {
+		if split, err = namedSplit(plan, filepath.Dir(dir), o.Project, o.Design); err != nil {
+			return err
+		}
+	}
 	finder := newCallerFinder(root, co.Commit, o.Env, o.NoGopls)
 	misses, callers := draftMisses(&plan, root, finder)
 	for i := range plan.Tickets {
@@ -189,7 +231,7 @@ func (d Deps) runDraft(o draftOptions, w io.Writer) error {
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	out, removed, err := ticketspec.AppendDraftManifest(existing, plan.Split(), rows)
+	out, removed, err := ticketspec.AppendDraftManifest(existing, split, rows)
 	if err != nil {
 		return err
 	}
@@ -208,10 +250,8 @@ func (d Deps) runDraft(o draftOptions, w io.Writer) error {
 	}
 	fmt.Fprintf(w, "manifest: %s\n", o.ManifestPath)
 	fmt.Fprintf(w, "estimate: %s\n", ticketspec.EstimatePlanSize(plan.Tickets))
-	for i, s := range plan.Slices {
-		tickets := plan.SliceTickets(i)
-		size := ticketspec.EstimatePlanSize(tickets)
-		fmt.Fprintf(w, "slice %d: %s: %d tickets, %d code files, %d changed lines\n", i+1, s.Title, len(tickets), size.Files, size.Lines)
+	if o.Design != "" {
+		printSlices(w, plan, split)
 	}
 	for _, t := range plan.Tickets {
 		writer := "main session"
