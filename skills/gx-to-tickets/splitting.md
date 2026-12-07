@@ -101,3 +101,26 @@ such line and no plan file, write the plan again from the manifest and the body 
 A later `draft` run can print `split card: needed` again. Show the card again before you go on.
 
 The create-tickets quiz keeps its place and triggers. It asks about tickets, the card about Slices.
+
+## Publish a split
+
+The steps of [publishing.md](publishing.md) hold, with these changes.
+
+**Verify plan.** Run `gx tickets verify-plan` once per Slice, with that Slice's epic name and a plan
+that holds only its story numbers, all on the one manifest. The two skip rules of "Verify tickets"
+apply per Slice. A pure refactor Slice gets a code review and no verify ticket. The spec of every
+Slice is the Design's spec.
+
+**Publish.** The one `publish` call publishes every Slice. Leave no Slice for a call of its own.
+
+**After publish:**
+
+1. Add a `## Slices` section to the spec, keyed by epic name, with each Slice's title, user story
+   numbers (or the pure refactor mark) and one line. It is for reading only: gx's `slices:` list is
+   the source. Commit it before the Branch step.
+2. For each Slice: write its Summary (what that Slice delivers), run `ensure-code-review`, and run
+   `ensure-verify` unless a skip rule holds for that Slice.
+3. Only when every Slice has those, open them: the later ones first, the first Slice last. An
+   interrupted publish then still shows as unfinished.
+
+A one-Slice Design gets no `## Slices` section.

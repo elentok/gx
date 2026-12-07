@@ -75,14 +75,15 @@ When a trigger fires, follow [quiz-format.md](quiz-format.md) and iterate until 
 ## 3. Publish the tickets
 
 Publish the whole breakdown, one manifest, with one call. Opening the epic is the very last step of
-this file.
+this file. For a split, follow ["Publish a split"](splitting.md#publish-a-split).
 
 ```sh
 gx tickets publish <project:epic> --manifest <file>
 ```
 
-`publish` creates the implementation epic as a `draft` when it does not exist, so the scheduler cannot
-queue it before its tickets exist. It assigns the IDs in dependency order.
+`publish` creates each missing implementation epic as a `draft`, so the scheduler cannot queue it
+before its tickets exist. It assigns the IDs in dependency order. `<slice-epic>` below is an epic name
+that `publish` printed. It may be `<design>-impl-1`, even with one Slice.
 
 Before you publish, run `gx tickets lint-claims <project:epic> --manifest <file>` once. It runs the
 claim checks over the whole manifest. A raw `go test` or `npx vitest` on a "Scoped run" line is also
@@ -118,7 +119,7 @@ run `gx tickets validate <addr>` on it before considering it published. Fix any 
 re-validate until it passes. Do not publish a ticket that fails validation.
 
 If the breakdown appends a trailing `type: code-review` ticket, run
-`gx tickets ensure-code-review <epic-slug>` instead of publishing it by hand (a no-op if one exists).
+`gx tickets ensure-code-review <slice-epic>` instead of publishing it by hand (a no-op if one exists).
 Skip it only if the user asked for a second code-review ticket.
 
 ## Summary
@@ -127,7 +128,7 @@ Always write a `## Summary` on the epic as part of publishing. Never skip it, ne
 on it, and never copy a map Destination into it:
 
 ```sh
-gx tickets section <project:epic>-impl Summary -
+gx tickets section <project:slice-epic> Summary -
 ```
 
 - One paragraph, at most 3 sentences and about 60 words, in B2 English and in `GLOSSARY.md` terms.
@@ -140,10 +141,10 @@ gx tickets section <project:epic>-impl Summary -
 
 ## Verify tickets
 
-After the implement and code-review tickets, split the spec's user stories into budgeted verify
-tickets. Skip this and `ensure-verify` when the epic has no user-visible behavior, meaning the spec
-changes no web, CLI or server behavior (a docs-only, skills-only or refactor epic). The spec for epic
-`<name>-impl` is `docs/specs/<name>.md`; this is the resolved spec path.
+Before step 2, split the spec's user stories into budgeted verify tickets. Skip this and
+`ensure-verify` when the epic has no user-visible behavior, meaning no web, CLI or server behavior
+changes (a docs-only, skills-only or refactor epic). A backend-only epic with HTTP or command
+behavior is verified. The spec of every Slice is the Design's, `docs/specs/<design>.md`.
 
 **Plan the verify tickets** with `gx tickets verify-plan <project:epic> --plan <file> --manifest
 <manifest>`; the plan format and entry shapes are in [verify-planning.md](verify-planning.md).
@@ -152,14 +153,14 @@ verify-plan --table` prints the estimates. Do not copy them into the skill or th
 
 **Verify acceptance criteria must apply.** An autonomous verify ticket gets no acceptance criterion
 that cannot apply to the epic's project, such as "checked in a running gx" on a non-gx epic.
-After `publish`, run `gx tickets ensure-verify <epic-slug>`. It is a no-op when the epic already has
+After `publish`, run `gx tickets ensure-verify <slice-epic>`. It is a no-op when the epic already has
 a verify ticket.
 
 ## Open the epic
 
 Last, once every ticket is written and validated, the Summary is written and `ensure-code-review`
-(and `ensure-verify`, when it ran) have run, open the epic you created as a draft: `gx tickets set <project:epic>-impl --status open`.
-Nothing comes after this call.
+(and `ensure-verify`, when it ran) have run, open the epic you created as a draft:
+`gx tickets set <project:slice-epic> --status open`. Nothing comes after this call.
 
 ## After publishing
 

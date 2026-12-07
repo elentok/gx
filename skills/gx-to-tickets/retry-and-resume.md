@@ -54,7 +54,7 @@ An ended Design agent is not a writer failure, so a resumed writer is on its fir
 
 ## Published but not opened
 
-`publish` does not refuse a second run: it assigns new IDs and duplicates every ticket. So first run
-`gx tickets show <project:epic>-impl --brief`. If the epic is `draft` and already holds the tickets,
-skip `publish` and run only what [publishing.md](publishing.md) has after it: Summary,
-`ensure-code-review`, `ensure-verify` (unless its skip rule holds), then open the epic.
+Run the same `publish` again: it writes only what is missing. Then do the steps that are left for
+each Slice: Summary, `ensure-code-review`, `ensure-verify`, then open. Both verify skip rules hold:
+no user-visible behaviour, and a batch with no spec. For a split, the `## Slices` section and the
+opening order of ["Publish a split"](splitting.md#publish-a-split) are part of those steps.

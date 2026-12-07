@@ -15,7 +15,8 @@ part its stories, fixture scenario and expected token budget, plus the collect t
 the single lone ticket when everything fits in one part.
 
 Before the list, show the draft epic Summary (written as "Summary" in publishing.md describes) so the user can correct
-it with the rest of the breakdown.
+it with the rest of the breakdown. On a split, show the draft Summary and the verify parts of each
+Slice.
 
 Ask the user:
 

@@ -55,6 +55,23 @@ func TestToTicketsSplitRules(t *testing.T) {
 		"`split card: needed`", "(splitting.md)")
 }
 
+// An interrupted publish must still read as unfinished, and a second publish
+// is the way to finish it.
+func TestToTicketsSplitPublishRules(t *testing.T) {
+	checkAnchors(t, "gx-to-tickets/splitting.md",
+		"## Publish a split", "`## Slices`", "keyed by epic name", "`gx tickets verify-plan` once per Slice",
+		"A pure refactor Slice gets a code review and no verify ticket", "first Slice last")
+	checkAnchors(t, "gx-to-tickets/publishing.md", "(splitting.md#publish-a-split)")
+
+	rules := normalizeSpace(readFile(t, "gx-to-tickets/retry-and-resume.md"))
+	resume := sectionAfter(t, rules, "## Published but not opened", "\x00")
+	requirePhrases(t, "retry-and-resume Published but not opened", resume,
+		"Run the same `publish` again", "no user-visible behaviour", "no spec")
+	if strings.Contains(resume, "duplicates every ticket") {
+		t.Error("retry-and-resume.md still says a second publish duplicates every ticket")
+	}
+}
+
 // gx matches writers to subagents by name, so the names are exact.
 func TestToTicketsWriterLaunch(t *testing.T) {
 	publishing := normalizeSpace(readFile(t, "gx-to-tickets/publishing.md"))
