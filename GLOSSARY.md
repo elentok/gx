@@ -740,7 +740,7 @@ _Avoid_: phase, release, sprint.
 PR). Each Slice is its own epic. A Design holds an ordered list of Slices. A Slice needs only the
 Slices before it, and leaves nothing half-built that a user can reach. Not a **Milestone**, which
 is a part of an Initiative and has its own Design. _Avoid_: part, step (a gx-design step), phase,
-impl epic (for the general idea).
+impl epic (for the general idea), vertical slice (for a ticket).
 
 **Assumption** — something an Initiative expects to be true, tested by one Milestone. It is
 **unknown**, **confirmed** or **broken**. Only a **Gate** changes that state. _Avoid_: risk, hypothesis.
