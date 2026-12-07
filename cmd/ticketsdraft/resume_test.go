@@ -82,6 +82,34 @@ func draftFiles(t *testing.T, manifest string) string {
 	return all.String()
 }
 
+func TestTicketsDraftResume_SplitCard(t *testing.T) {
+	plan := sizedPlan(3, "") + slicesOf(2, 3)
+	d, planPath, drafts := splitSetup(t, plan, splitSpec)
+	draftText(t, d, planPath, plan)
+	resume := func(want string) string {
+		t.Helper()
+		out, err := draftCmd(t, d, "resume", "mine:demo-impl")
+		if err != nil || cardLine(out) != want {
+			t.Errorf("resume: split card %q, want %q: %v\n%s", cardLine(out), want, err, out)
+		}
+		return out
+	}
+	resume("needed")
+	confirmSplit(t, d)
+	resume("not needed")
+
+	manifest := filepath.Join(drafts, "manifest.yaml")
+	for _, slug := range []string{"t0", "t1", "t2"} {
+		fillBody(t, manifest, slug)
+		if out, err := draftCmd(t, d, "submit", "mine:demo-impl", slug); err != nil {
+			t.Fatalf("submit %s: %v\n%s", slug, err, out)
+		}
+	}
+	if out := resume("not needed"); !strings.Contains(out, "every ticket is handed in") {
+		t.Errorf("resume:\n%s", out)
+	}
+}
+
 func TestTicketsDraftResume(t *testing.T) {
 	d, plan, manifest := draftSetup(t, resumePlan)
 	d.CommandTree = func() *cobra.Command { return &cobra.Command{Use: "gx"} }
@@ -96,6 +124,9 @@ func TestTicketsDraftResume(t *testing.T) {
 
 	runDraftCmd(t, d, plan, manifest)
 	requireTries(t, manifest, "alpha", 1, "[1]")
+	if out, _ := draftVerb(t, d, manifest, "resume"); strings.Contains(out, "split card:") || strings.Contains(out, "\nplan: ") {
+		t.Errorf("resume of an epic with no Design:\n%s", out)
+	}
 
 	// alpha is handed in, beta is refused.
 	fillBody(t, manifest, "alpha")

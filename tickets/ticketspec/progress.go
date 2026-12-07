@@ -130,6 +130,8 @@ type Progress struct {
 	// Refusals counts every refused `draft submit`. It is nil in a file started
 	// before it was counted, which a later submit must not turn into a count.
 	Refusals *int `json:"refusals,omitempty"`
+	// ConfirmedSplit is the split of the last `draft confirm-split`.
+	ConfirmedSplit []ConfirmedSlice `json:"confirmed_split,omitempty"`
 }
 
 // Ticket returns the row of slug, or nil.

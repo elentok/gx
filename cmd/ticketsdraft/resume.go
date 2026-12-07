@@ -22,11 +22,15 @@ func newResumeCmds(d Deps) []*cobra.Command {
 		Short: "print which tickets still go to a writer and which to the Main agent",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
-			manifest, err := d.verbManifest(args[0], resumeManifest)
+			cwd, err := d.Getwd()
 			if err != nil {
 				return err
 			}
-			return printResume(c.OutOrStdout(), args[0], resumeManifest, manifest)
+			manifest, _, design, err := d.draftManifest(cwd, args[0], resumeManifest)
+			if err != nil {
+				return err
+			}
+			return printResume(c.OutOrStdout(), args[0], resumeManifest, manifest, design != "")
 		},
 	}
 	resume.Flags().StringVar(&resumeManifest, "manifest", "", manifestUsage)
@@ -100,7 +104,7 @@ func changeRows(manifest string, slugs []string, change func(*ticketspec.TicketP
 }
 
 // printResume records nothing: an ended agent is not a writer failure.
-func printResume(w io.Writer, epicArg, manifestFlag, manifest string) error {
+func printResume(w io.Writer, epicArg, manifestFlag, manifest string, design bool) error {
 	progress, err := ticketspec.ReadProgress(manifest)
 	if err != nil {
 		return err
@@ -120,6 +124,11 @@ func printResume(w io.Writer, epicArg, manifestFlag, manifest string) error {
 	}
 
 	fmt.Fprintf(w, "manifest: %s\n", manifest)
+	if design {
+		if err := printSplitState(w, manifest); err != nil {
+			return err
+		}
+	}
 	var unrecorded []string
 	left := 0
 	for _, row := range progress.Tickets {

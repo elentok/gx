@@ -17,7 +17,7 @@ func (d Deps) recordDraft(o draftOptions, plan []ticketspec.DraftTicket, w io.Wr
 	if err != nil {
 		return false, err
 	}
-	next := ticketspec.Progress{StartedAt: old.StartedAt, Refusals: old.Refusals}
+	next := ticketspec.Progress{StartedAt: old.StartedAt, Refusals: old.Refusals, ConfirmedSplit: old.ConfirmedSplit}
 	if next.StartedAt.IsZero() {
 		next.StartedAt, next.Refusals = time.Now().UTC(), new(int)
 	}

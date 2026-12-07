@@ -12,6 +12,8 @@ const (
 	DraftsDir = "drafts"
 	// DraftManifestName is the publish manifest inside DraftsDir.
 	DraftManifestName = "manifest.yaml"
+	// DraftPlanName is the copy of a Design's draft plan inside DraftsDir.
+	DraftPlanName = "draft-plan.yaml"
 )
 
 // DraftManifestPath is the publish manifest of the map at mapDir.

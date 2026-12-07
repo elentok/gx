@@ -68,7 +68,7 @@ func New(d Deps) *cobra.Command {
 			return err
 		},
 	}
-	c.AddCommand(newSubmitCmd(d))
+	c.AddCommand(newSubmitCmd(d), newConfirmSplitCmd(d))
 	c.AddCommand(newResumeCmds(d)...)
 	c.Flags().StringVar(&planPath, "plan", "", "the draft plan (YAML)")
 	c.Flags().StringVar(&manifestPath, "manifest", "", "publish manifest to write or extend, body files go next to it; only for an epic with no Design")
@@ -243,12 +243,22 @@ func (d Deps) runDraft(o draftOptions, w io.Writer) error {
 	if err := os.WriteFile(o.ManifestPath, out, 0o644); err != nil {
 		return err
 	}
+	if o.Design != "" {
+		if err := os.WriteFile(filepath.Join(dir, ticketspec.DraftPlanName), data, 0o644); err != nil {
+			return err
+		}
+	}
 	for _, name := range removed {
 		if err := os.Remove(filepath.Join(dir, name)); err != nil && !os.IsNotExist(err) {
 			return err
 		}
 	}
 	fmt.Fprintf(w, "manifest: %s\n", o.ManifestPath)
+	if o.Design != "" {
+		if err := printSplitState(w, o.ManifestPath); err != nil {
+			return err
+		}
+	}
 	fmt.Fprintf(w, "estimate: %s\n", ticketspec.EstimatePlanSize(plan.Tickets))
 	if o.Design != "" {
 		printSlices(w, plan, split)
