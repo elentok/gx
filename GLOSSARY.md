@@ -737,7 +737,8 @@ stay a name, a one-line goal and the assumptions they test. A Milestone has no J
 _Avoid_: phase, release, sprint.
 
 **Slice** — one ordered part of a Design's implementation that reaches trunk on its own (merge or
-PR). Each Slice is its own epic. A Design holds an ordered list of Slices. Not a **Milestone**, which
+PR). Each Slice is its own epic. A Design holds an ordered list of Slices. A Slice needs only the
+Slices before it, and leaves nothing half-built that a user can reach. Not a **Milestone**, which
 is a part of an Initiative and has its own Design. _Avoid_: part, step (a gx-design step), phase,
 impl epic (for the general idea).
 
