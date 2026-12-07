@@ -25,8 +25,10 @@ func HasDraftMarker(body string) bool { return strings.Contains(body, DraftMarke
 // DraftPlan is the input of `gx tickets draft`.
 type DraftPlan struct {
 	// Scenario is the fixture scenario named in every Mock check section.
-	Scenario string        `yaml:"scenario"`
-	Tickets  []DraftTicket `yaml:"tickets"`
+	Scenario string `yaml:"scenario"`
+	// NoSplitReason keeps a plan above the size limit in one epic.
+	NoSplitReason string        `yaml:"no_split_reason"`
+	Tickets       []DraftTicket `yaml:"tickets"`
 }
 
 // DraftTicket is one ticket of a draft plan. MockStates are lines such as

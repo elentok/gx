@@ -128,6 +128,11 @@ func (d Deps) runDraft(o draftOptions, w io.Writer) error {
 	if err := ticketspec.ApplyCodeAreas(&plan, mapBody); err != nil {
 		return err
 	}
+	if o.Design {
+		if err := plan.CheckSplit(); err != nil {
+			return err
+		}
+	}
 	co, err := claimlint.CheckoutAt(o.Cwd)
 	if err != nil {
 		return err
@@ -186,6 +191,7 @@ func (d Deps) runDraft(o draftOptions, w io.Writer) error {
 		}
 	}
 	fmt.Fprintf(w, "manifest: %s\n", o.ManifestPath)
+	fmt.Fprintf(w, "estimate: %s\n", ticketspec.EstimatePlanSize(plan.Tickets))
 	for _, t := range plan.Tickets {
 		writer := "main session"
 		if t.Writer > 0 {
