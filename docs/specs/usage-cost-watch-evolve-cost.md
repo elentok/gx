@@ -91,7 +91,7 @@ Stories 1 to 10 and 37 were about a one-off proof script. They were removed in r
 
 - The skill pins a consultant brief. It names its inputs: the joined findings file and the follow-ups listing (title and `## Problem` line of each ticket the skill step lists today: the target follow-ups epics, their archives, and the open tickets that carry a category). The consultant is not handed the deep-readers' report files, because the joined file already holds the quoted evidence.
 - The consultant dedupes from that listing only. It never reads Go source, skill text, run logs or raw transcripts to verify a finding. A finding is judged on the evidence the deep-readers quoted.
-- When the listing cannot settle a match, the consultant answers `match: none`. The follow-up filing skill does its own dedupe afterwards, so a wrong `none` does not file a duplicate.
+- When the listing cannot settle a match, the consultant answers `match: none`. The `gx-evolve` skill passes a match to the follow-up filing skill only when it is a ticket address. The filing skill skips its search when it is handed `match: none`, so `gx-evolve` hands it no match instead. The filing skill then does its own dedupe, and a wrong `none` does not file a duplicate.
 - The consultant brief carries a call cap: the reads needed for its input files, plus a fixed allowance for other calls (the implementer's choice, about 6). At the cap, it writes its result and lists what it did not read.
 - `gx evolve inputs` writes the follow-ups listing to a file in its output directory, and names the file in the text table and in the JSON output. So the listing exists before the consultant starts, it does not depend on how a run words its tracker reads, and neither the main session nor the consultant builds it.
 
@@ -121,7 +121,7 @@ Stories 1 to 10 and 37 were about a one-off proof script. They were removed in r
   - A tool result (success or error) is cut to 30 lines, the first 15 and the last 15, with the current omitted-lines marker between them. Today the cap is 50 lines for a success and 100 for an error. Errors lose their larger allowance. The researcher measured this as one constant change: 18.8% of bytes saved, 1.0% of quoted spans lost.
   - A tool result longer than 4,000 characters is cut with its head and tail kept and an omitted-characters marker. This catches a few very wide lines the line cap misses. It is lossless in the researcher's measure (5.1% of bytes saved, no span lost). Whether head and tail halves are equal is the implementer's choice.
   - A `Read` result for a path already read earlier in the same digest, with an identical body, is replaced by a one-line marker that names the path and says the body is the same as the earlier read. 1.9% of bytes saved. A later `Read` of the same path whose body differs is kept whole, because that difference is the evidence.
-  - An `Edit` or `Write` result body is replaced by a one-line marker. The tool call's input stays. 2.1% of bytes saved.
+  - A successful `Edit` or `Write` result body is replaced by a one-line marker. The tool call's input stays. A failed one keeps its error text. 2.1% of bytes saved.
   - Any other tool result that is identical to an earlier result in the same digest is replaced by a marker that points to the first. 0.2% of bytes saved.
 - The expected total is about 26% of digest bytes saved, with about 1.9% of quoted spans lost. This measure comes from the researcher's work on digests from Dec 3 to 6. No cut digest has been through a Retro, so the loss figure is a lower bound: 43% of the quoted spans match no digest at all (paraphrases, derived numbers, skill and Go references).
 - Not shipped: a 10-line cap (43.8% saved but 6.3% of spans lost, and 6 follow-ups lose all digest evidence), skipping subagent digests (5.3% lost), dropping `Read` bodies (1.9% lost), and dropping thinking (0.1%, not worth a rule).
@@ -133,7 +133,8 @@ Stories 1 to 10 and 37 were about a one-off proof script. They were removed in r
 
 - Today the Codex exporter renders user and assistant message text only. In digest mode it also renders each tool call with its input and its result. A Codex rollout records them as `custom_tool_call` (mostly `exec`) and `function_call` items, each with a matching `_output` item.
 - Digest mode is the same option on the session lookup as for Claude. The transcript views keep showing message text only.
-- An `exec` result can be a JSON object whose `output` field holds the command's output with escaped newlines. The digest renders that field as real lines, with the exit code, so that the line cap works on it. Any other result is rendered as it is.
+- An `exec` result can hold a JSON object whose `output` field has the command's output with escaped newlines. In the rollouts on disk, that object sits in a text item of an output array. The digest renders the field as real lines, with the exit code, so that the line cap works on it. Any other result is rendered as it is.
+- A chunk id and a wall time change on every run, so an `exec` result with them would never match an earlier one. The digest leaves them out, and a repeat is judged on the output, the exit code and the script status.
 - Results get the 30-line cap, the 4,000-character cap and the marker for an identical repeated result. Secrets are replaced before any cut. Tool call inputs are kept whole.
 - Codex has no `Read`, `Edit` or `Write` tool, so the markers for those do not apply.
 - A user message that is a loaded skill (it starts with `<skill>` and holds a `<name>`) is rendered as one line with that name. This applies in digest mode only.
@@ -157,7 +158,7 @@ No stored mock has a sample element. This block does not apply.
 Stories 11 to 22 (the instructions):
 
 - Flow-catalog flows: none.
-- CLI checks: read the skill's deep-read brief and its consultant brief. Verify the brief has the digest-only rule, the allowed outside reads (`gx tickets show` and a verb's `--help`), the `Not read:` line, a call cap, and no raw-chunk command. Verify both caps cover every handed file plus a fixed allowance, and say what to do at the cap. Verify the consultant brief names the joined file and the listing file and no report paths, forbids code checks, and says `match: none` when the listing cannot settle a match. Run `gx evolve inputs <epic>` and verify it writes the listing file and names it in the table and in the `--json` output.
+- CLI checks: read the skill's deep-read brief and its consultant brief. Verify the brief has the digest-only rule, the allowed outside reads (`gx tickets show` and a verb's `--help`), the `Not read:` line, a call cap, and no raw-chunk command. Verify both caps cover every handed file plus a fixed allowance, and say what to do at the cap. Verify the consultant brief names the joined file and the listing file and no report paths, forbids code checks, and says `match: none` when the listing cannot settle a match. Verify the filing step hands the filing skill a match only when it is a ticket address. Run `gx evolve inputs <epic>` and verify it writes the listing file and names it in the table and in the `--json` output.
 - New flows or scenarios to write: none.
 
 Stories 23 to 36 (the digests):
