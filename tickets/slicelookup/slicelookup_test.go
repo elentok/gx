@@ -69,6 +69,35 @@ func TestFirstOf_ListedAndUnlisted(t *testing.T) {
 	}
 }
 
+func TestSplit_ListedOrPlannedDoesNotOwnTheBareImplName(t *testing.T) {
+	for name, files := range map[string]map[string]string{
+		"listed": {"ticket.md": "---\nkind: map\nslices:\n  - epic: big-impl-1\n  - epic: big-impl-2\n---\n"},
+		"planned": {
+			"ticket.md":            "---\nkind: map\n---\n",
+			"drafts/manifest.yaml": "slices:\n    - epic: big-impl-1\n    - epic: big-impl-2\ntickets: []\n",
+		},
+	} {
+		p := twoSliceProject(t)
+		for file, content := range files {
+			path := filepath.Join(p, "big", file)
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for epic, want := range map[string]string{"big-impl": "big-impl", "big-impl-1": "big", "big-impl-2": "big"} {
+			if got, err := DesignOrSelf(p, epic); err != nil || got != want {
+				t.Errorf("%s: DesignOrSelf(%q) = %q, %v, want %q", name, epic, got, err, want)
+			}
+		}
+		if got, _, err := FirstOf(p, "big"); err != nil || got != "big-impl-1" {
+			t.Errorf("%s: FirstOf = %q, %v, want big-impl-1", name, got, err)
+		}
+	}
+}
+
 func TestListedIn_ReadsOnlyTheGivenDirectory(t *testing.T) {
 	p := twoSliceProject(t)
 	if got, ok, err := ListedIn(p, "two-part-2"); err != nil || !ok || got != "two" {

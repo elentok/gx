@@ -66,7 +66,7 @@ func retroNames(epic tickets.Epic, siblings []tickets.Epic, ix *sliceslist.Index
 		if entry, ok := ix.Slice(claim.Design, epic.Name); ok {
 			names = append(names, entry.Branch)
 		}
-	} else if design, ok := ix.Unlisted(epic.Name); ok {
+	} else if design, ok := nameOnlyDesign(epic.Name, ix); ok {
 		for _, s := range siblings {
 			if s.Name == design {
 				names = append(names, sliceslist.FirstBranch(s.Branch()))
@@ -74,6 +74,13 @@ func retroNames(epic tickets.Epic, siblings []tickets.Epic, ix *sliceslist.Index
 		}
 	}
 	return names
+}
+
+// nameOnlyDesign is the rule this step shipped with: the name alone, whatever
+// the Design lists or plans.
+func nameOnlyDesign(epic string, ix *sliceslist.Index) (string, bool) {
+	design, _ := sliceslist.FirstOf(epic)
+	return sliceslist.UnlistedDesign(epic, ix.IsMap(design))
 }
 
 // retroTargets resolves Retro addresses, loading each target project once.

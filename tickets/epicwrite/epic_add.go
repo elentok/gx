@@ -16,6 +16,7 @@ import (
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/epicstamp"
 	"github.com/elentok/gx/tickets/schema"
+	"github.com/elentok/gx/tickets/slicelookup"
 	designslices "github.com/elentok/gx/tickets/slices"
 	"gopkg.in/yaml.v3"
 )
@@ -152,7 +153,11 @@ func CreateEpic(conversationsDir, projectDir, name string, fields EpicFields, bo
 		return "", err
 	}
 	// Stamp the map before creating anything, so a failure leaves no new epic.
-	if mapPath, ok := mapCompletedBy(projectDir, name, fields.Kind); ok {
+	mapPath, unlisted, err := mapCompletedBy(projectDir, name, fields.Kind)
+	if err != nil {
+		return "", err
+	}
+	if mapPath != "" {
 		if err := StampMapCompletion(conversationsDir, mapPath, fields.CreatedAt); err != nil {
 			return "", err
 		}
@@ -167,11 +172,8 @@ func CreateEpic(conversationsDir, projectDir, name string, fields EpicFields, bo
 	// The Design's list takes the first Slice after the epic exists, outside the
 	// project lock: the append takes the lock itself. A failed append leaves no
 	// epic behind.
-	if mapPath, ok := mapCompletedBy(projectDir, name, fields.Kind); ok {
-		design := tickets.LoadEpicTicketMD(mapPath)
-		design.Name = filepath.Base(mapPath) // the loader leaves Name to its caller
-		entry := designslices.Entry{Epic: name, Branch: designslices.FirstBranch(design.Branch())}
-		if err := designslices.Append(mapPath, 0, entry); err != nil {
+	if unlisted != nil {
+		if err := designslices.Append(mapPath, 0, *unlisted); err != nil {
 			return "", errors.Join(err, os.RemoveAll(epicPath))
 		}
 	}
@@ -229,17 +231,31 @@ func mapCompletionFields(conversationsDir, mapPath string, at time.Time) (map[st
 	return fields, nil
 }
 
-// mapCompletedBy returns the map that creating the loop epic name completes.
-// Creating <map>-impl is what completes the map; BackfillEpicTimes applies the
-// same rule to epics that already exist.
-func mapCompletedBy(root, name, kind string) (string, bool) {
-	mapName, ok := designslices.FirstOf(name)
-	if !ok || kind != tickets.KindLoop {
-		return "", false
+// mapCompletedBy returns the map that creating the loop epic name completes,
+// which is the map whose first Slice it is, or "". entry is set when the map's
+// list does not hold that Slice yet.
+func mapCompletedBy(root, name, kind string) (mapPath string, entry *designslices.Entry, err error) {
+	if kind != tickets.KindLoop {
+		return "", nil, nil
 	}
-	mapPath := filepath.Join(root, mapName)
-	_, unlisted := designslices.UnlistedDesign(name, tickets.IsMapEpic(mapPath))
-	return mapPath, unlisted
+	mapName, ok, err := slicelookup.DesignOf(root, name)
+	if err != nil || !ok {
+		return "", nil, err
+	}
+	mapPath = filepath.Join(root, mapName)
+	if !tickets.IsMapEpic(mapPath) {
+		return "", nil, nil
+	}
+	design := tickets.LoadEpicTicketMD(mapPath)
+	design.Name = mapName // the loader leaves Name to its caller
+	first := designslices.Of(mapName, mapPath, design.Branch(), design.Slices)[0]
+	if first.Epic != name {
+		return "", nil, nil
+	}
+	if len(design.Slices) > 0 {
+		return mapPath, nil, nil
+	}
+	return mapPath, &first, nil
 }
 
 // mergeEpicFields combines the flag-supplied and body-supplied fields; a

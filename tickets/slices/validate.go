@@ -62,7 +62,6 @@ func Validate(designs []Design, live, archived, initiatives map[string]bool) []P
 			continue
 		}
 		byKey[key{d.Name, d.Archived}] = d
-		listed := map[string]bool{}
 		storyEntry := map[string]int{} // story number to the first entry that lists it
 		for i, e := range d.Slices {
 			for _, msg := range coverageProblems(e) {
@@ -88,7 +87,6 @@ func Validate(designs []Design, live, archived, initiatives map[string]bool) []P
 			if e.Epic == "" {
 				continue
 			}
-			listed[e.Epic] = true
 			if !live[e.Epic] && !archived[e.Epic] {
 				add(d, "Design %q lists epic %q, which is not in the store", d.Name, e.Epic)
 			}
@@ -98,7 +96,7 @@ func Validate(designs []Design, live, archived, initiatives map[string]bool) []P
 		if d.Archived {
 			sameStore = archived
 		}
-		if sameStore[first] && !initiatives[first] && !listed[first] {
+		if len(d.Slices) == 0 && sameStore[first] && !initiatives[first] && Of(d.Name, d.Dir, "", nil)[0].Epic == first {
 			add(d, "Design %q does not list its first Slice epic %q", d.Name, first)
 		}
 	}

@@ -58,6 +58,21 @@ func TestValidateProject_SliceList(t *testing.T) {
 			writeDesign(t, live, "alpha", noSlices)
 			writeLoopEpic(t, live, "alpha-impl")
 		}, []string{`"alpha-impl"`, `Design "alpha"`}},
+		{"numbered list beside a live impl epic", func(t *testing.T, live, _ string) {
+			writeDesign(t, live, "alpha", list("{epic: alpha-impl-1, branch: alpha-impl-1}"))
+			writeLoopEpic(t, live, "alpha-impl-1")
+			writeLoopEpic(t, live, "alpha-impl")
+		}, nil},
+		{"numbered list beside an archived impl epic", func(t *testing.T, live, archive string) {
+			writeDesign(t, live, "alpha", list("{epic: alpha-impl-1, branch: alpha-impl-1}"))
+			writeLoopEpic(t, live, "alpha-impl-1")
+			writeLoopEpic(t, archive, "alpha-impl")
+		}, nil},
+		{"planned numbered Slice beside an impl epic", func(t *testing.T, live, _ string) {
+			writeDesign(t, live, "alpha", noSlices)
+			writeFileAt(t, filepath.Join(live, "alpha", "drafts", "manifest.yaml"), "slices:\n    - epic: alpha-impl-1\ntickets: []\n")
+			writeLoopEpic(t, live, "alpha-impl")
+		}, nil},
 		{"entry lacks branch", func(t *testing.T, live, _ string) {
 			writeDesign(t, live, "alpha", list("{epic: alpha-impl}"))
 			writeLoopEpic(t, live, "alpha-impl")

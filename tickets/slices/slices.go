@@ -45,6 +45,7 @@ type Design struct {
 	Archived bool
 	IsMap    bool // only a `kind: map` Design's list counts
 	Slices   []Entry
+	Dir      string // holds the draft manifest; "" reads none
 }
 
 // FirstEpic is the epic name of a Design's first Slice.
@@ -112,8 +113,9 @@ func Branches(designBranch string, list []Entry) []string {
 	return out
 }
 
-// UnlistedDesign answers the Design name for an epic named <design>-impl that
-// no list holds yet, and only when that Design is a `kind: map` epic (isMap).
+// UnlistedDesign is the name-only rule: the Design of an epic named
+// <design>-impl, and only when that Design is a `kind: map` epic (isMap). It
+// ignores the list and the plan; Index.Unlisted does not.
 func UnlistedDesign(epic string, isMap bool) (string, bool) {
 	design, ok := FirstOf(epic)
 	if !ok || !isMap {
@@ -142,6 +144,7 @@ type key struct {
 // Index answers lookups over all Designs of one project, live and archived.
 type Index struct {
 	lists  map[key][]Entry
+	dirs   map[key]string
 	maps   map[string]bool // names of kind: map Designs
 	claims map[string][]Claim
 }
@@ -149,13 +152,14 @@ type Index struct {
 // NewIndex builds the index. A Design that is not `kind: map` has its list
 // ignored; an entry with an empty epic is skipped by the reverse lookup.
 func NewIndex(designs []Design) *Index {
-	ix := &Index{lists: map[key][]Entry{}, maps: map[string]bool{}, claims: map[string][]Claim{}}
+	ix := &Index{lists: map[key][]Entry{}, dirs: map[key]string{}, maps: map[string]bool{}, claims: map[string][]Claim{}}
 	for _, d := range designs {
 		if !d.IsMap {
 			continue
 		}
 		ix.maps[d.Name] = true
 		ix.lists[key{d.Name, d.Archived}] = d.Slices
+		ix.dirs[key{d.Name, d.Archived}] = d.Dir
 		for _, e := range d.Slices {
 			if e.Epic == "" {
 				continue
@@ -237,22 +241,35 @@ func (ix *Index) DesignOf(epic string) (Claim, bool) {
 	return cs[0], true
 }
 
-// Unlisted answers the Design name for an epic named <design>-impl that no list
-// holds yet, and only when that Design is a `kind: map` epic. An Initiative
-// epic or a loop epic is never answered.
+// Unlisted answers the Design of an epic that no list holds yet: a Slice a
+// `kind: map` Design with an empty list stands for. An Initiative epic or a loop
+// epic is never answered.
 func (ix *Index) Unlisted(epic string) (string, bool) {
-	design, ok := FirstOf(epic)
-	if !ok {
+	design, ok := designNamed(epic)
+	if !ok || !ix.maps[design] || len(ix.All(design)) > 0 {
 		return "", false
 	}
-	return UnlistedDesign(epic, ix.maps[design])
+	if !stdslices.Contains(ix.EpicNames(design), epic) {
+		return "", false
+	}
+	return design, true
+}
+
+// EpicNames is the epic name of each Slice of the Design, as Of answers them.
+func (ix *Index) EpicNames(design string) []string {
+	k := key{design, false}
+	if _, ok := ix.lists[k]; !ok {
+		k.archived = true
+	}
+	list := Of(design, ix.dirs[k], "", ix.lists[k])
+	return Epics(design, list)
 }
 
 // IsMap reports whether design is a `kind: map` Design of the index.
 func (ix *Index) IsMap(design string) bool { return ix.maps[design] }
 
 // DesignFor is the Design that lists epic, else the Design a not-yet-listed
-// <design>-impl epic belongs to.
+// Slice belongs to.
 func (ix *Index) DesignFor(epic string) (string, bool) {
 	if c, ok := ix.DesignOf(epic); ok {
 		return c.Design, true

@@ -32,9 +32,8 @@ func index(projectDir string) (*sliceslist.Index, error) {
 	return tickets.SliceIndex(live, archived), nil
 }
 
-// DesignOf is the Design of epic when epic is a Slice: listed by a Design, or
-// the not-yet-listed first Slice of a `kind: map` Design. ok is false for any
-// other epic.
+// DesignOf is the Design of epic when epic is a Slice: listed by a Design, or a
+// not-yet-listed Slice of a `kind: map` Design. ok is false for any other epic.
 func DesignOf(projectDir, epic string) (design string, ok bool, err error) {
 	ix, err := index(projectDir)
 	if err != nil {
@@ -45,8 +44,8 @@ func DesignOf(projectDir, epic string) (design string, ok bool, err error) {
 }
 
 // EntryOf answers what a Slice covers: its Design and its list entry. A
-// not-yet-listed first Slice gets an entry with only the epic, so it covers the
-// whole spec. ok is false for an epic that is not a Slice.
+// not-yet-listed Slice gets an entry with only the epic, so it covers the whole
+// spec. ok is false for an epic that is not a Slice.
 func EntryOf(projectDir, epic string) (design string, entry sliceslist.Entry, ok bool, err error) {
 	ix, err := index(projectDir)
 	if err != nil {
@@ -92,11 +91,8 @@ func FirstOf(projectDir, design string) (epic string, ok bool, err error) {
 	if err != nil {
 		return "", false, err
 	}
-	if first, found := ix.First(design); found {
-		return first.Epic, true, nil
+	if !ix.IsMap(design) {
+		return "", false, nil
 	}
-	if ix.IsMap(design) {
-		return sliceslist.FirstEpic(design), true, nil
-	}
-	return "", false, nil
+	return ix.EpicNames(design)[0], true, nil
 }

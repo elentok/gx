@@ -150,6 +150,42 @@ func TestCreateEpic_FirstSliceAppendsEntryAndStampsOnce(t *testing.T) {
 	}
 }
 
+func TestCreateEpic_SplitFirstSlice(t *testing.T) {
+	conv := t.TempDir()
+	setup := func(frontmatter, manifest string) string {
+		root := t.TempDir()
+		writeFile(t, filepath.Join(root, "big", "ticket.md"), "---\nkind: map\nbranch_name: big-two\n"+frontmatter+"---\n")
+		if manifest != "" {
+			writeFile(t, filepath.Join(root, "big", "drafts", "manifest.yaml"), manifest)
+		}
+		return root
+	}
+	add := func(root, name string) tickets.Epic {
+		if _, err := CreateEpic(conv, root, name, EpicFields{Kind: tickets.KindLoop}, ""); err != nil {
+			t.Fatal(err)
+		}
+		return tickets.LoadEpicTicketMD(filepath.Join(root, "big"))
+	}
+
+	planned := setup("", "slices:\n    - epic: big-impl-1\n    - epic: big-impl-2\ntickets: []\n")
+	if d := add(planned, "big-impl"); len(d.Slices) != 0 || !d.CompletedAt.IsZero() {
+		t.Errorf("planned: big-impl changed the Design: slices=%+v completed_at=%v", d.Slices, d.CompletedAt)
+	}
+	d := add(planned, "big-impl-1")
+	if want := []slices.Entry{{Epic: "big-impl-1", Branch: "big-two-impl-1"}}; !reflect.DeepEqual(d.Slices, want) || d.CompletedAt.IsZero() {
+		t.Errorf("planned first: slices=%+v completed_at=%v, want %+v and a stamp", d.Slices, d.CompletedAt, want)
+	}
+
+	list := "slices:\n  - epic: big-impl-1\n    branch: b1\n"
+	listed := setup(list, "")
+	if d := add(listed, "big-impl"); len(d.Slices) != 1 || !d.CompletedAt.IsZero() {
+		t.Errorf("listed: big-impl changed the Design: slices=%+v completed_at=%v", d.Slices, d.CompletedAt)
+	}
+	if d := add(listed, "big-impl-1"); len(d.Slices) != 1 || d.CompletedAt.IsZero() {
+		t.Errorf("listed first: slices=%+v completed_at=%v, want one entry and a stamp", d.Slices, d.CompletedAt)
+	}
+}
+
 func TestCreateEpic_InitiativeEpicAppendsNothing(t *testing.T) {
 	root := t.TempDir()
 	conv := t.TempDir()

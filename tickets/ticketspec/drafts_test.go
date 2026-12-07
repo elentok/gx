@@ -20,12 +20,21 @@ func TestDesignDrafts_SameDesignForTheDesignAndEverySlice(t *testing.T) {
 	write("two", "---\nkind: map\nslices:\n  - epic: two-impl\n    branch: two-impl\n  - epic: two-part-2\n    branch: two-part-2\n---\n")
 	write("two-part-2", "---\nstatus: open\n---\n")
 	write("lone", "---\nstatus: open\n---\n")
-	wantManifest := DraftManifestPath(filepath.Join(project, "two"))
+	write("listed", "---\nkind: map\nslices:\n  - epic: listed-impl-1\n    branch: b\n---\n")
+	write("planned", "---\nkind: map\n---\n")
+	write("planned/drafts", "")
+	if err := os.WriteFile(DraftManifestPath(filepath.Join(project, "planned")), []byte("slices:\n    - epic: planned-impl-1\ntickets: []\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
-	for _, epic := range []string{"two", "two-impl", "two-part-2"} {
+	for epic, design := range map[string]string{
+		"two": "two", "two-impl": "two", "two-part-2": "two",
+		"listed-impl": "listed", "planned-impl": "planned", "planned-impl-1": "planned",
+	} {
+		wantManifest := DraftManifestPath(filepath.Join(project, design))
 		base, manifest := DesignDrafts(project, epic)
-		if base != "two" || manifest != wantManifest {
-			t.Errorf("DesignDrafts(%q) = %q, %q, want two, %q", epic, base, manifest, wantManifest)
+		if base != design || manifest != wantManifest {
+			t.Errorf("DesignDrafts(%q) = %q, %q, want %s, %q", epic, base, manifest, design, wantManifest)
 		}
 	}
 	if base, manifest := DesignDrafts(project, "lone"); base != "lone" || manifest != "" {

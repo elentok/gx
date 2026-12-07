@@ -96,7 +96,7 @@ func sliceDesigns(live, archived []Epic) []sliceslist.Design {
 	var designs []sliceslist.Design
 	for i, es := range [][]Epic{live, archived} {
 		for _, e := range es {
-			designs = append(designs, sliceslist.Design{Name: e.Name, Archived: i == 1, IsMap: e.IsMap, Slices: e.Slices})
+			designs = append(designs, sliceslist.Design{Name: e.Name, Archived: i == 1, IsMap: e.IsMap, Slices: e.Slices, Dir: e.Path})
 		}
 	}
 	return designs

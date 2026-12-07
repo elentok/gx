@@ -42,6 +42,40 @@ func TestBranches_FallbackAndBlankFirstBranch(t *testing.T) {
 	}
 }
 
+func TestOf_ListElsePlanElseFirstSlice(t *testing.T) {
+	dir := func(manifest string) string {
+		d := t.TempDir()
+		if manifest == "" {
+			return d
+		}
+		if err := os.MkdirAll(filepath.Join(d, "drafts"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(d, "drafts", "manifest.yaml"), []byte(manifest), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	split := "slices:\n    - title: One\n      epic: big-impl-1\n    - title: Two\n      epic: big-impl-2\ntickets: []\n"
+	listed := []slices.Entry{{Epic: "other", Branch: "b"}}
+	first := []slices.Entry{{Epic: "big-impl", Branch: "big-impl"}}
+	for name, c := range map[string]struct {
+		dir, branch string
+		list, want  []slices.Entry
+	}{
+		"list":            {dir(split), "big", listed, listed},
+		"planned split":   {dir(split), "big", nil, []slices.Entry{{Epic: "big-impl-1", Branch: "big-impl-1"}, {Epic: "big-impl-2", Branch: "big-impl-2"}}},
+		"one numbered":    {dir("slices:\n    - epic: big-impl-1\ntickets: []\n"), "big", nil, []slices.Entry{{Epic: "big-impl-1", Branch: "big-impl-1"}}},
+		"no Slice name":   {dir("- slug: a\n"), "big", nil, first},
+		"no manifest":     {dir(""), "big", nil, first},
+		"own branch name": {dir(split), "big-two", nil, []slices.Entry{{Epic: "big-impl-1", Branch: "big-two-impl-1"}, {Epic: "big-impl-2", Branch: "big-two-impl-2"}}},
+	} {
+		if got := slices.Of("big", c.dir, c.branch, c.list); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: Of = %+v, want %+v", name, got, c.want)
+		}
+	}
+}
+
 func TestIndex_DesignFor_ListedElseUnlisted(t *testing.T) {
 	ix := slices.NewIndex([]slices.Design{
 		{Name: "live", IsMap: true, Slices: []slices.Entry{{Epic: "live-impl"}, {Epic: "live-b"}}},
