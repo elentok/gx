@@ -15,6 +15,21 @@ func TestToTicketsFileSizes(t *testing.T) {
 	}
 }
 
+// "Slice" is the implementation epic of a Design, never a ticket or a test cycle.
+func TestSliceMeansOnlyTheDesignSlice(t *testing.T) {
+	for _, file := range []string{
+		"gx-to-tickets/SKILL.md", "gx-to-tickets/publishing.md", "gx-to-tickets/wide-refactors.md",
+		"gx-tdd/SKILL.md", "gx-wayfinder/SKILL.md", "gx-design/SKILL.md", "judge_prompt.go",
+	} {
+		text := strings.ToLower(normalizeSpace(readFile(t, file)))
+		for _, bad := range []string{"vertical slice", "vertical-slice", "vertical slicing", "pre-slice", "slices of a build"} {
+			if strings.Contains(text, bad) {
+				t.Errorf("%s holds %q", file, bad)
+			}
+		}
+	}
+}
+
 // gx matches writers to subagents by name, so the names are exact.
 func TestToTicketsWriterLaunch(t *testing.T) {
 	publishing := normalizeSpace(readFile(t, "gx-to-tickets/publishing.md"))

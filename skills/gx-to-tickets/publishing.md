@@ -57,7 +57,7 @@ It prints the IDs it would assign, without writing. Skip the quiz unless one of 
 1. A ticket estimate is over 45K tokens.
 2. The breakdown has a prefactor or wide-refactor ticket.
 3. `publish --dry-run` prints a "consider splitting" line.
-4. The spec does not name the slices, so you guessed the split.
+4. The spec does not name the tickets, so you guessed the split.
 
 Always skip it when running unattended (e.g. inside ralph-loop): publish the breakdown as drafted
 and let the tickets themselves carry the record of what was decided.

@@ -35,7 +35,7 @@ func TestGxDesignInitiativeRules(t *testing.T) {
 			"why your original prompt is too big",
 			"a name and one line each",
 			"deletes this Design and starts a new session",
-			"vertical slice",
+			"deliverable result of its own",
 			"nothing is promoted until the person answers",
 			"gx designs promote <project:epic> --findings - --json",
 			"ask for a smaller goal",

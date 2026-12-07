@@ -8,7 +8,7 @@ disable-model-invocation: false
 
 # gx To Tickets
 
-Break a plan, spec, or conversation into a set of **tickets** — tracer-bullet vertical slices, each
+Break a plan, spec, or conversation into a set of **tracer-bullet tickets**, each
 declaring the tickets that **block** it — published to gx's local markdown tracker. See
 [gx-local-tracker.md](../gx-local-tracker.md) for the full layout, frontmatter, and CLI contract;
 this skill only covers how to break work up and what to put in each ticket.
@@ -54,7 +54,7 @@ lines can still blow the budget once you add:
   even if the ticket reads as "mostly implementation" rather than "mostly tests." Don't let a single
   `expected_context_window` number smooth over this; split by file group (or route through
   explore/implement, below) once a ticket's Test Seams section names 3+ files. `publish` warns on 5
-  or more acceptance criteria with 5 or more files; a warning means you re-check the slice first.
+  or more acceptance criteria with 5 or more files; a warning means you re-check the ticket first.
   The 3-or-more-test-files rule is not shown to predict overruns (precision 0.18, recall 0.31), so
   treat it as a prompt to look, not a limit.
 
@@ -83,7 +83,7 @@ path, a ticket address) as an argument, read its full body (`gx tickets show <ad
 
 When the input is follow-up bodies and no spec, the input is the bodies
 themselves. In this "no spec" mode: skip `verify-plan`, `ensure-verify` and the quiz (the "spec does
-not name the slices" trigger does not apply); no verify ticket is made. The plan and its `writer`
+not name the tickets" trigger does not apply); no verify ticket is made. The plan and its `writer`
 numbers work as in step 4. With no Design, `draft` and every `draft submit` take `--manifest <file>`.
 After the last `draft` run (a re-run drops it), give each manifest entry
 `from: <address of the follow-up>` (a list for a group). Run `ensure-code-review` for the ready epic, then
@@ -97,7 +97,7 @@ Ticket titles and descriptions should use the project's domain glossary vocabula
 in the area you're touching. Use no separate explore or draft subagent: you write the plan, and the writers (step 5) explore.
 
 **Code areas.** In a Design, first read the map: `gx tickets show <project:epic> --section "Code areas"`
-(the epic without `-impl`). With that section, slice tickets inside its areas, group them by area and
+(the epic without `-impl`). With that section, cut tickets inside its areas, group them by area and
 do not explore the whole code again. With no section, explore the code yourself, and name no `area`.
 
 Look for opportunities to prefactor the code: "Make the change easy, then make the easy change."
@@ -106,20 +106,20 @@ If a ticket will move code out of a package or free N lines or files, read
 conflict at cherry-pick. Name that file in each ticket and chain those tickets with `blocked_by`. If
 the chain would be longer than about 3, add a prefactor ticket first that splits the registration.
 
-### 3. Draft vertical slices
+### 3. Draft tracer-bullet tickets
 
 Break the work into **tracer bullet** tickets.
 
-<vertical-slice-rules>
+<tracer-bullet-rules>
 
-- Each slice cuts a narrow but COMPLETE path through every layer (schema, API, UI, tests) —
-  vertical, NOT a horizontal slice of one layer
-- A completed slice is demoable or verifiable on its own
-- Each slice is sized to fit in a single fresh context window
+- Each ticket cuts a narrow but COMPLETE path through every layer (schema, API, UI, tests) —
+  vertical, NOT a horizontal cut of one layer
+- A completed ticket is demoable or verifiable on its own
+- Each ticket is sized to fit in a single fresh context window
 - Any prefactoring should be done first
 - A pnpm scaffold ticket must commit `allowBuilds` for its build tools in `pnpm-workspace.yaml`
 
-</vertical-slice-rules>
+</tracer-bullet-rules>
 
 Give each ticket its **blocking edges** — the other tickets that must complete before it can start.
 A ticket with no blockers can start immediately.
@@ -136,8 +136,8 @@ together, each on its own branch, and cherry-picks them back one by one. Two rul
   it beside them: it can't see code that isn't merged yet, so it ships incomplete and code review
   spawns a follow-up to wire it in.
 
-**Wide refactors are the exception to vertical slicing.** When one mechanical change breaks so many
-call sites that no vertical slice can stay green, read [wide-refactors.md](wide-refactors.md)
+**Wide refactors are the exception to tracer bullets.** When one mechanical change breaks so many
+call sites that no tracer-bullet ticket can stay green, read [wide-refactors.md](wide-refactors.md)
 before drafting; it sequences the work as expand–contract.
 
 **Explore/implement split for foreseeably-wide test/e2e changes.** Trigger this whenever a ticket's

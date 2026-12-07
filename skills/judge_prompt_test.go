@@ -49,6 +49,7 @@ func TestJudgePromptContents(t *testing.T) {
 		"You must follow it",
 		"over 41000 tokens",
 		"{{part-N}}",
+		"tracer-bullet ticket",
 	} {
 		if !strings.Contains(normalizeSpace(prompt), want) {
 			t.Errorf("the Judge prompt lacks %q", want)

@@ -164,7 +164,7 @@ the ticket title during `resolve-tickets`.
        waits: nothing is promoted until the person answers.
      - **Card content.** Say why your original prompt is too big. List the suggested Milestones, a
        name and one line each. Say that Promote to Initiative deletes this Design and starts a new
-       session. Each Milestone is a vertical slice that brings a deliverable result of its own,
+       session. Each Milestone cuts through every layer and brings a deliverable result of its own,
        never one layer of the system.
      - **Promote to Initiative.** Do nothing else first, not even a commit. Write your findings with
        a file write to a temporary file outside `<worktree>`: why your original prompt is too big,

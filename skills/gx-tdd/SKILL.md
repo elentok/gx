@@ -86,10 +86,10 @@ on the critical paths and complex logic instead of every edge case.
   equal to itself), so it passes by construction and can never disagree with the code. Expected
   values must come from an independent source of truth — a known-good literal, a worked example, the
   spec.
-- **Horizontal slicing** — writing all tests first, then all implementation. Bulk tests verify
+- **Horizontal batching** — writing all tests first, then all implementation. Bulk tests verify
   _imagined_ behavior: you test the _shape_ of things rather than user-facing behavior, the tests go
   insensitive to real changes, and you commit to test structure before understanding the
-  implementation. Work in **vertical slices** instead — one test → one implementation → repeat, each
+  implementation. Work in **cycles** instead — one test → one implementation → repeat, each
   test a **tracer bullet** that responds to what the last cycle taught you.
 
 ## Rules of the loop
@@ -101,7 +101,7 @@ on the critical paths and complex logic instead of every edge case.
   test ([gx-go-tests](../gx-go-tests/SKILL.md), [gx-vitest-tests](../gx-vitest-tests/SKILL.md) or
   [gx-playwright-tests](../gx-playwright-tests/SKILL.md)), and the `.ai/index.md` "Testing" section
   for project rules.
-- **One slice at a time.** One seam, one test, one minimal implementation per cycle.
+- **One cycle at a time.** One seam, one test, one minimal implementation per cycle.
 - **Never leave the worktree root with a bare `cd`.** The shell keeps the new directory, so the
   next command runs in the wrong place. Run tests in a subshell, `(cd webui && pnpm exec vitest ...)`, or
   with absolute paths. Use the same worktree root for Bash and for Read/Edit paths.
