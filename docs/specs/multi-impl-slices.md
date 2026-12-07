@@ -87,6 +87,7 @@ Retros are on). A spec that fits one review stays one Slice, as today.
   - a split where a user story is in no Slice or in two;
   - a Slice with no story that is not marked as a pure refactor, and a marked one that lists a story.
 - It prints each Slice's name, ticket count, estimated code files and estimated lines.
+- `gx tickets draft` keeps a copy of the plan file next to the manifest, so that a later run can regroup the Slices after the session's own files are gone. `draft` and `draft resume` print its path as `plan: <path>`.
 - A plan with no split behaves as today.
 
 ### Slice rules
@@ -173,13 +174,13 @@ These are rules for the Agent, in the `gx-to-tickets` skill. gx checks only the 
 
 ### Release and base rule
 
-- When a blocked epic and its blocker are Slices of the same Design, the blocker releases it only once the blocker is merged into trunk. This holds under `on-done` and for any `auto_merge` setting. The stored `blocked_by` alone is not enough.
+- When the blocked epic is a Slice of a split (a Design that lists 2 or more Slices), every epic that blocks it releases it only once merged into trunk, an earlier Slice and an epic outside the Design alike. This holds under `on-done` and for any `auto_merge` setting. The stored `blocked_by` alone is not enough. So a Slice never stacks on unmerged work. An explicit `base:` still wins.
 - The rule lives in the one blocker release check that every reader uses (queue hold, ticket launch, the blocked state shown), not in each caller.
 - The later Slice's base is then trunk.
 - Under `pr` Delivery each Slice gets its own pull request against trunk, and the next Slice starts after gx sees that pull request merged, or the Person uses Mark as merged.
 - With no pull request, the held Slice shows today's "Waiting on <earlier Slice>", and the Merge button on the earlier Slice's web page releases it. There is no new screen.
 - A finished Slice that the Person merges with plain git also releases the next one. gx notices such a merge because another epic with open tickets waits on that Slice. This uses today's hand-merge check.
-- Blockers between epics that are not Slices of one Design behave as today.
+- When the blocked epic is not a Slice of a split, its blockers behave as today.
 
 ### Closing tickets per Slice
 
@@ -283,7 +284,7 @@ limit and neither Slice is.
 
 - Skill quote, stories 16, 17, 18: quote the rules for when the card is printed (after `draft`, before writers), what it shows per Slice, the answers "Use this split" and "Keep one Slice", the free-text note, and the card for one Slice over the limit.
 - CLI, story 19: in the split-design setup, draft, run `gx tickets draft confirm-split demo:big-impl`, change a ticket title and draft again. The output has `split card: not needed`. Move story 2 to the second Slice and draft again. The output has `split card: needed`.
-- CLI, story 20: draft without running `confirm-split`, then run `gx tickets draft resume demo:big-impl`. The output has `split card: needed`.
+- CLI, story 20: draft without running `confirm-split`, then run `gx tickets draft resume demo:big-impl`. The output has `split card: needed`, and a `plan:` line whose file exists and holds the drafted plan.
 - The card itself is an ordinary `gx-question` round, which existing question card flows cover. No new web flow.
 
 ### Split record (stories 21 to 23)
@@ -329,7 +330,7 @@ Surfaces: the `gx-design` skill text.
 Surfaces: the blocker release rule, the scheduler, the Queue and the Epics page. Existing scenario:
 `two-slice`.
 
-- Go tests, story 30: run the tickets package tests of the release and base rules. Under `on-done`, `on-landed` and each `auto_merge` setting, a completed but unmerged earlier Slice holds the later one, and once merged the later Slice's base is trunk. A blocker that is not a Slice of the same Design behaves as before.
+- Go tests, story 30: run the tickets package tests of the release and base rules. Under `on-done`, `on-landed` and each `auto_merge` setting, a completed but unmerged earlier Slice holds the later one, and once merged the later Slice's base is trunk. A blocker outside the Design also holds a Slice of a split until merged, under every policy. The blockers of an epic that is no Slice of a split behave as before.
 - Go tests, story 30: run the server's hand-merge tests. With auto-ff-merge off, a finished earlier Slice merged with plain git is stamped merged and releases the later Slice.
 - Go tests, story 30: with auto-ff-merge off, `POST /v1/epics/merge` (the web Merge button) on a finished earlier Slice releases the later one.
 - Go tests, story 31: run the scheduler base tests and the pull request flow tests. Under `pr` Delivery the later Slice is held until the earlier pull request is merged, and its branch starts from the fetched trunk.
