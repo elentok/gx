@@ -1,14 +1,35 @@
 package epicname_test
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/elentok/gx/config"
+	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets/epicname"
 	sliceslist "github.com/elentok/gx/tickets/slices"
 )
+
+func TestSliceNames_OneSliceRefusesTheDesignBranch(t *testing.T) {
+	repo := testutil.TempRepo(t)
+	testutil.MustGitExported(t, repo, "branch", "two-impl")
+	project := t.TempDir()
+	data, err := json.Marshal(config.ProjectFile{Repo: &repo})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(project, config.ProjectFileName), data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := epicname.SliceNames(project, "proj", epicname.Design{Name: "d", Branch: "two"}, 1)
+	if err == nil || !strings.Contains(err.Error(), `epic name "d-impl" is taken: branch "two-impl" exists`) {
+		t.Errorf("SliceNames = %q, %v, want a refusal naming branch two-impl", got, err)
+	}
+}
 
 func TestSliceNames(t *testing.T) {
 	entries := func(names ...string) (out []sliceslist.Entry) {

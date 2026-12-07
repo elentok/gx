@@ -70,7 +70,7 @@ func takenIn(projectDir, project, name string, archived map[string]bool, except 
 		return "", nil
 	}
 	if name != except.Branch {
-		if why := branchHeld(repo, name); why != "" {
+		if why := branchHeld(repo, name, name); why != "" {
 			return why, nil
 		}
 	}
@@ -104,15 +104,19 @@ func held(projectDir, name string, except Except) (string, error) {
 	return "", nil
 }
 
-// freeable is Taken narrowed to the causes a person can free: held, plus a
-// branch of that name.
-func freeable(projectDir, name string) (string, error) {
+// freeable is Taken narrowed to the causes a person can free: held, plus any of
+// the branches.
+func freeable(projectDir, name string, branches ...string) (string, error) {
 	why, err := held(projectDir, name, Except{})
 	if err != nil || why != "" {
 		return why, err
 	}
 	if repo := repoRoot(projectDir); repo != "" {
-		return branchHeld(repo, name), nil
+		for _, branch := range branches {
+			if why := branchHeld(repo, name, branch); why != "" {
+				return why, nil
+			}
+		}
 	}
 	return "", nil
 }
@@ -130,11 +134,12 @@ func repoRoot(projectDir string) string {
 	return repo.Root
 }
 
-func branchHeld(repo, name string) string {
-	if !ticketgit.BranchExists(repo, name) {
+// branchHeld says that branch takes the epic name, or "" when it doesn't exist.
+func branchHeld(repo, name, branch string) string {
+	if !ticketgit.BranchExists(repo, branch) {
 		return ""
 	}
-	return fmt.Sprintf("epic name %q is taken: branch %q exists in %s", name, name, repo)
+	return fmt.Sprintf("epic name %q is taken: branch %q exists in %s", name, branch, repo)
 }
 
 // Refuse is Taken as an error, naming the next free name.

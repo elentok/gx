@@ -6,7 +6,6 @@ import (
 
 	"github.com/elentok/gx/tickets"
 	sliceslist "github.com/elentok/gx/tickets/slices"
-	"github.com/elentok/gx/tickets/ticketgit"
 )
 
 // Design is what SliceNames needs to know about a Design.
@@ -34,7 +33,7 @@ func SliceNames(projectDir, project string, d Design, n int) ([]string, error) {
 		name := sliceslist.FirstEpic(d.Name)
 		// A cause a person can free refuses, even when another cause holds the
 		// name too. takenIn alone would report only the first.
-		why, err := freeable(projectDir, name)
+		why, err := freeable(projectDir, name, name, sliceslist.BranchFor(d.Name, d.Branch, name))
 		if err != nil {
 			return nil, err
 		}
@@ -80,9 +79,8 @@ func sliceTakenIn(projectDir, project string, d Design, name string, archived ma
 	if err != nil || why != "" {
 		return why, err
 	}
-	branch := sliceslist.BranchFor(d.Name, d.Branch, name)
-	if repo := repoRoot(projectDir); repo != "" && ticketgit.BranchExists(repo, branch) {
-		return fmt.Sprintf("epic name %q is taken: branch %q exists in %s", name, branch, repo), nil
+	if repo := repoRoot(projectDir); repo != "" {
+		return branchHeld(repo, name, sliceslist.BranchFor(d.Name, d.Branch, name)), nil
 	}
 	return "", nil
 }
