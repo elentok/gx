@@ -70,6 +70,15 @@ func (d Deps) publishTickets(epicArg, manifestPath string, opts publishOptions, 
 			return nil, err
 		}
 	}
+	// Held over the publish record, and taken before the epic lock. A missing
+	// manifest is left to the plan to report.
+	if _, err := os.Stat(manifestPath); err == nil {
+		unlock, err := ticketspec.LockProgress(manifestPath)
+		if err != nil {
+			return nil, err
+		}
+		defer unlock()
+	}
 	epicPath := filepath.Join(projectDir, name)
 	resolve := followUpResolver(d, cwd, project)
 
@@ -92,12 +101,20 @@ func (d Deps) publishTickets(epicArg, manifestPath string, opts publishOptions, 
 		}
 		defer unlock()
 	} else {
-		if err := epicname.Refuse(projectDir, project, name); err != nil {
+		plan, err = planFor(tickets.Epic{})
+		// A repeat run with nothing missing creates no epic, so its name is free
+		// to be refused.
+		if err != nil || len(plan.Tickets) > 0 {
+			if err := epicname.Refuse(projectDir, project, name); err != nil {
+				return nil, err
+			}
+		}
+		if err != nil {
 			return nil, err
 		}
-		if plan, err = planFor(tickets.Epic{}); err != nil {
-			return nil, err
-		}
+	}
+	if len(plan.Tickets) == 0 {
+		return nil, printPublished(w, plan.Rows, opts.JSON)
 	}
 
 	// The lint report goes to stderr when the table is JSON, so stdout stays parseable.
@@ -105,7 +122,7 @@ func (d Deps) publishTickets(epicArg, manifestPath string, opts publishOptions, 
 	if opts.JSON && d.Stderr != nil {
 		lintOut = d.Stderr
 	}
-	report, err := claimlint.LintEpic(commands, co, epicPath, manifestPath, nil, lintOut)
+	report, err := claimlint.LintEpic(commands, co, epicPath, "", plan.Lint, lintOut)
 	if err != nil {
 		return nil, err
 	}
@@ -115,7 +132,7 @@ func (d Deps) publishTickets(epicArg, manifestPath string, opts publishOptions, 
 	printBundledAdvisories(lintOut, co.TopDirs, plan)
 
 	if opts.DryRun {
-		return nil, printPublished(w, plan.rows(), opts.JSON)
+		return nil, printPublished(w, plan.Rows, opts.JSON)
 	}
 
 	if !epicExists {
@@ -145,7 +162,7 @@ func (d Deps) publishTickets(epicArg, manifestPath string, opts publishOptions, 
 	for _, t := range plan.Tickets {
 		ticketref.PingServer(d.Env, t.Path)
 	}
-	if err = printPublished(w, plan.rows(), opts.JSON); err != nil {
+	if err = printPublished(w, plan.Rows, opts.JSON); err != nil {
 		plan.remove()
 		return nil, err
 	}
@@ -191,9 +208,15 @@ func (d Deps) writeAll(projectDir string, plan *publishPlan) (err error) {
 		}
 	}()
 	write := d.fileWriter()
+	if err := plan.record(ticketspec.PublishedPlanned, plan.Tickets...); err != nil {
+		return err
+	}
 	for _, t := range plan.Tickets {
 		if err := write(t.Path, t.Draft, 0o644); err != nil {
 			return fmt.Errorf("writing ticket %s: %w", t.Path, err)
+		}
+		if err := plan.record(ticketspec.PublishedDraft, t); err != nil {
+			return err
 		}
 	}
 	if err := tickets.ValidateTickets(projectDir, plan.paths()); err != nil {
@@ -202,6 +225,9 @@ func (d Deps) writeAll(projectDir string, plan *publishPlan) (err error) {
 	for _, t := range plan.Tickets {
 		if err := write(t.Path, t.Open, 0o644); err != nil {
 			return fmt.Errorf("opening ticket %s: %w", t.Path, err)
+		}
+		if err := plan.record(ticketspec.PublishedOpened, t); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -232,7 +258,11 @@ func printPublished(w io.Writer, rows []publishedTicket, jsonOut bool) error {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "SLUG\tADDRESS\tWINDOW")
 	for _, r := range rows {
-		fmt.Fprintf(tw, "%s\t%s\t%d\n", r.Slug, r.Address, r.Window)
+		address := r.Address
+		if r.Deleted {
+			address = "deleted, skipped"
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%d\n", r.Slug, address, r.Window)
 	}
 	return tw.Flush()
 }

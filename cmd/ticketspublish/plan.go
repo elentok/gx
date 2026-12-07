@@ -22,6 +22,7 @@ type publishedTicket struct {
 	Slug    string `json:"slug"`
 	Address string `json:"address"`
 	Window  int    `json:"window"`
+	Deleted bool   `json:"deleted,omitempty"`
 }
 
 // plannedTicket is a manifest entry rendered in memory: its ID, path and the
@@ -37,6 +38,8 @@ type plannedTicket struct {
 	Report ticketspec.BodyReport
 	Draft  []byte
 	Open   []byte
+	// Record is this ticket's row of the publish record.
+	Record ticketspec.PublishedRow
 }
 
 // publishOptions are publish's boolean flags.
@@ -49,8 +52,15 @@ type publishOptions struct {
 type publishPlan struct {
 	EpicPath string
 	// Existing are the tickets the epic held before this publish.
-	Existing         []tickets.Ticket
-	Tickets          []plannedTicket
+	Existing []tickets.Ticket
+	// Tickets are the missing ones, the only ones checked and written.
+	Tickets []plannedTicket
+	// Rows is the output table: every manifest entry.
+	Rows []publishedTicket
+	// Lint is the missing entries as the claim lint reads them.
+	Lint             []ticketspec.LintEntry
+	ManifestPath     string
+	Record           ticketspec.Published
 	AllowCheckMisses bool
 	AllowFileOverlap bool
 	// Promoted maps each follow-up address the manifest names to the addresses
@@ -95,19 +105,25 @@ func (p *publishPlan) paths() []string {
 	return out
 }
 
-// remove deletes the plan's ticket files, so a retry assigns the same IDs.
+// remove deletes the plan's ticket files and their record rows, so a retry
+// assigns the same IDs.
 func (p *publishPlan) remove() {
-	for _, path := range p.paths() {
-		_ = os.Remove(path)
+	for _, t := range p.Tickets {
+		_ = os.Remove(t.Path)
+		p.Record.Remove(t.Record.Epic, t.Slug)
 	}
+	_ = ticketspec.WritePublished(p.ManifestPath, p.Record)
 }
 
-func (p *publishPlan) rows() []publishedTicket {
-	out := make([]publishedTicket, len(p.Tickets))
-	for i, t := range p.Tickets {
-		out[i] = t.publishedTicket
+// record sets the state of the given tickets' rows in one write.
+func (p *publishPlan) record(state string, planned ...plannedTicket) error {
+	for _, t := range planned {
+		row := t.Record
+		row.State = state
+		p.Record.Remove(row.Epic, row.Slug)
+		p.Record.Tickets = append(p.Record.Tickets, row)
 	}
-	return out
+	return ticketspec.WritePublished(p.ManifestPath, p.Record)
 }
 
 // planPublish reads and checks the manifest against the epic's current tickets
@@ -127,8 +143,22 @@ func planPublish(epicPath, manifestPath, commit string, opts publishOptions, epi
 	projectDir, epicName := filepath.Split(filepath.Clean(epicPath))
 	// The target may be the command address, which is no Slice of a split Design.
 	design, _ := ticketspec.DesignDrafts(filepath.Clean(projectDir), epicName)
+	record, err := ticketspec.ReadPublished(manifestPath)
+	if err != nil {
+		return nil, err
+	}
+	target, ok := tickets.AddressOfPath(filepath.Join(epicPath, "issues", "01-x.md"), "01")
+	if !ok {
+		return nil, fmt.Errorf("no address for epic %s", epicPath)
+	}
+	epicKey := target.Project + ":" + target.Epic
+	groups, err := sortEntries(record, []string{epicKey}, filepath.Clean(projectDir), epicPath, epic, entries)
+	if err != nil {
+		return nil, err
+	}
 	checker := ticketspec.BodyChecker{
-		Entries:    entries,
+		Entries:    groups.missingEntries(entries),
+		Written:    groups.done(),
 		Env:        env,
 		ProjectDir: filepath.Clean(projectDir),
 		MapName:    design,
@@ -147,8 +177,11 @@ func planPublish(epicPath, manifestPath, commit string, opts publishOptions, epi
 	if err := checkHandIns(manifestPath, progress, checker, opts.AllowClaimMisses); err != nil {
 		return nil, err
 	}
-	m, err := ticketspec.ParseManifest(manifestPath, epicIDs)
+	m, err := ticketspec.ParseManifestExcept(manifestPath, epicIDs, groups.done())
 	if err != nil {
+		return nil, err
+	}
+	if err := groups.refusals(m.Entries); err != nil {
 		return nil, err
 	}
 	first, err := ticketmove.NextTicketID(epic, "")
@@ -159,20 +192,23 @@ func planPublish(epicPath, manifestPath, commit string, opts publishOptions, epi
 	if err != nil {
 		return nil, err
 	}
-	ids := map[string]string{}
-	for i, e := range m.Entries {
-		ids[e.Slug] = fmt.Sprintf("%02d", start+i)
-	}
-
 	// The renderer's one pass also stamps {{commit}}; the slug "commit" is reserved.
+	ids := map[string]string{}
 	bodyIDs := map[string]string{ticketspec.CommitSlug: commit}
-	for slug, id := range ids {
-		bodyIDs[slug] = id
+	for slug, f := range groups.written {
+		ids[slug], bodyIDs[slug] = f.ID, f.ref()
+	}
+	missing := groups.missingEntries(m.Entries)
+	for i, e := range missing {
+		id := fmt.Sprintf("%02d", start+i)
+		ids[e.Slug], bodyIDs[e.Slug] = id, id
 	}
 
 	plan := &publishPlan{
 		EpicPath:         epicPath,
 		Existing:         epic.Tickets,
+		ManifestPath:     manifestPath,
+		Record:           record,
 		AllowCheckMisses: opts.AllowCheckMisses,
 		AllowFileOverlap: opts.AllowFileOverlap,
 		Promoted:         map[string][]string{},
@@ -187,6 +223,18 @@ func planPublish(epicPath, manifestPath, commit string, opts publishOptions, epi
 	var fromErrs []error
 	now := time.Now().UTC()
 	for _, e := range m.Entries {
+		if !groups.missing(e.Slug) {
+			row := publishedTicket{Slug: e.Slug, Window: e.ExpectedContextWindow}
+			if f, ok := groups.written[e.Slug]; ok {
+				row.Address = f.Address
+			} else {
+				row.Address, row.Deleted = groups.deleted[e.Slug], true
+			}
+			plan.Rows = append(plan.Rows, row)
+			continue
+		}
+		// The copy whose written blockers are already IDs.
+		e = missing[len(plan.Tickets)]
 		id := ids[e.Slug]
 		path := filepath.Join(epicPath, "issues", fmt.Sprintf("%s-%s.md", id, e.Slug))
 		address, ok := tickets.AddressOfPath(path, id)
@@ -234,8 +282,12 @@ func planPublish(epicPath, manifestPath, commit string, opts publishOptions, epi
 		if err != nil {
 			return nil, fmt.Errorf("marshaling %s: %w", e.Slug, err)
 		}
+		row := publishedTicket{Slug: e.Slug, Address: address.String(), Window: e.ExpectedContextWindow}
+		plan.Rows = append(plan.Rows, row)
+		plan.Lint = append(plan.Lint, ticketspec.LintEntry{Name: e.Slug, Type: e.Type, Body: e.Body, BlockedBy: e.BlockedBy})
 		plan.Tickets = append(plan.Tickets, plannedTicket{
-			publishedTicket: publishedTicket{Slug: e.Slug, Address: address.String(), Window: e.ExpectedContextWindow},
+			publishedTicket: row,
+			Record:          ticketspec.PublishedRow{Epic: epicKey, Slug: e.Slug, ID: id, CreatedAt: now, From: from},
 			ID:              id,
 			Path:            path,
 			Type:            e.Type,

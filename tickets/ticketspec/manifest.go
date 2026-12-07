@@ -50,11 +50,18 @@ type Manifest struct {
 // the tickets already in the target epic, which bare-ID blockers must name.
 // Every problem is reported; on any problem the manifest is nil.
 func ParseManifest(path string, epicIDs []string) (*Manifest, error) {
+	return ParseManifestExcept(path, epicIDs, nil)
+}
+
+// ParseManifestExcept is ParseManifest for a repeat publish: an entry in written
+// stays a blocker and reference target, but nothing else of it is checked and its
+// body is not read.
+func ParseManifestExcept(path string, epicIDs []string, written map[string]bool) (*Manifest, error) {
 	loaded, err := LoadManifest(path)
 	if err != nil {
 		return nil, err
 	}
-	m, err := buildManifest(loaded.Entries, filepath.Dir(path), epicIDs)
+	m, err := buildManifest(loaded.Entries, filepath.Dir(path), epicIDs, written)
 	if err != nil {
 		return nil, err
 	}
@@ -72,7 +79,18 @@ func LoadEntries(path string) ([]ManifestEntry, error) {
 	return m.Entries, nil
 }
 
-func buildManifest(entries []ManifestEntry, dir string, epicIDs []string) (*Manifest, error) {
+// BodyRefs are the slugs body names as {{slug}}.
+func BodyRefs(body string) []string {
+	var out []string
+	for _, m := range placeholderRe.FindAllStringSubmatch(body, -1) {
+		if s := m[1]; s != "" && s != CommitSlug {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func buildManifest(entries []ManifestEntry, dir string, epicIDs []string, written map[string]bool) (*Manifest, error) {
 	var errs []error
 	fail := func(format string, a ...any) { errs = append(errs, fmt.Errorf(format, a...)) }
 
@@ -90,6 +108,9 @@ func buildManifest(entries []ManifestEntry, dir string, epicIDs []string) (*Mani
 			fail("duplicate slug %q", e.Slug)
 		}
 		slugs[e.Slug] = true
+		if written[e.Slug] {
+			continue
+		}
 
 		if !schema.TicketType(e.Type).Valid() {
 			fail("%s: unknown type %q", e.Slug, e.Type)
@@ -107,8 +128,11 @@ func buildManifest(entries []ManifestEntry, dir string, epicIDs []string) (*Mani
 	}
 
 	for _, e := range entries {
-		for _, m := range placeholderRe.FindAllStringSubmatch(e.Body, -1) {
-			if s := m[1]; s != "" && s != CommitSlug && !slugs[s] {
+		if written[e.Slug] {
+			continue
+		}
+		for _, s := range BodyRefs(e.Body) {
+			if !slugs[s] {
 				fail("%s: body references unknown slug {{%s}}", e.Slug, s)
 			}
 		}

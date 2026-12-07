@@ -2,6 +2,7 @@ package ticketspec
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,6 +16,8 @@ import (
 type BodyChecker struct {
 	// Entries are the manifest's, with the bodies that exist (LoadBodies).
 	Entries []ManifestEntry
+	// Written are the slugs left out of Entries because their tickets exist.
+	Written map[string]bool
 	// Existing are the epic's tickets that a blocked_by ID can name.
 	Existing []LintEntry
 	Env      LintEnv
@@ -125,6 +128,7 @@ func validateBody(e ManifestEntry) error {
 // that does not block it.
 func (c BodyChecker) refProblems(e ManifestEntry) []string {
 	known := map[string]bool{CommitSlug: true}
+	maps.Copy(known, c.Written)
 	for _, o := range c.Entries {
 		known[o.Slug] = true
 	}
