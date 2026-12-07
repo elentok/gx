@@ -6,7 +6,9 @@ The extra spend is in the subagents, not the main session. The deep-readers (Son
 
 What changed is the input, not the instructions. The skill text, the models and the code of `gx evolve inputs` did not change near Nov 26. The digest text the subagents read is about 2.4x larger (median 57K to 136K characters per deep-reader). Only part of this is explained: an implement session holds about 30% more digest text than before, mostly more file reads, and a code-review session starts more subagents. Why larger digests make the readers search outside them is not known from the transcripts. A controlled replay would be needed to know, and the weekly limit does not allow one before shipping.
 
-The brief given to the deep-readers has no "digest only" rule and no call cap. The consultant has no pinned brief and no limit on searching or verifying code. Each digest is written whole, with a 50-line cap on a tool result as the only size limit.
+The brief given to the deep-readers has no "digest only" rule and no call cap. The consultant has no pinned brief and no limit on searching or verifying code. Each Claude digest is written whole, with a line cap on a tool result as the only size limit (50 lines, 100 for an error).
+
+Two related faults. A Codex digest holds message text only, so a reader limited to digests cannot see what a Codex session ran. The skill also says that a `huh-cluster` row's digest holds the skill text, and a Claude digest does not.
 
 ## Solution
 
@@ -20,7 +22,7 @@ This Design does not measure the result. A later Milestone of the Initiative (`c
 
 A full return to $2.4 is not expected. The best digest cut is worth about 12% of a run. The rest of the saving has to come from the readers no longer searching outside the digests, and that is not tested.
 
-The digest cuts cover the Claude path only. The skill text is shared with the Codex path.
+Codex digests change too: they gain the commands a session ran and their results, with cuts. This makes them bigger. It is the price of the digest-only rule on Codex sessions. The skill text is shared by both paths.
 
 ## User Stories
 
@@ -49,7 +51,7 @@ Stories 1 to 10 and 37 were about a one-off proof script. They were removed in r
 31. As a deep-reader, I want the tool call itself (its input) kept in every case, so that I still see what the agent ran, which is where most follow-up evidence sits.
 32. As a deep-reader, I want an error result kept as an error result, so that the digest still shows where a session failed.
 33. As a person who opens a transcript in the history or ticket views, I want the full result text I see today, so that a cut made for the Retro does not change what I read.
-34. As the Retro main session, I want the digests of Codex sessions left as they are, so that this change does not reach the path that is not measured.
+34. As a deep-reader, I want a Codex digest to hold the commands the session ran and their results, so that I can see what it did while I read digests only.
 35. As the maintainer, I want the cuts to cover subagent digests the same way as main digests, so that one rule explains every digest file.
 36. As the maintainer, I want secrets still redacted after the cuts, so that a cut never lets a secret through.
 38. As a later reader of this Milestone, I want the choices that were not decided by the person marked as the implementer's choice, so that I know which numbers are open to change.
@@ -58,6 +60,9 @@ Stories 1 to 10 and 37 were about a one-off proof script. They were removed in r
 41. As the person, I want at most 1 useful idea filed per run, the one with the highest impact, so that the follow-ups list does not fill with ideas.
 42. As the person, I want nits never filed, so that I do not triage them.
 43. As the person, I want every finding that was held back listed under "Not filed" in the run's report with its reason, so that I can still see it.
+44. As a deep-reader, I want Codex results cut and secrets removed as in Claude digests, so that the new text does not fill the digest or leak a secret.
+45. As a deep-reader, I want a skill that a Codex session loaded shown as one line with the skill's name, so that I know which skill ran without reading its text.
+46. As a deep-reader of a `huh-cluster` row, I want the skill to say that my digest names the skills used and does not hold their text, so that I report the question and the skill names and do not look for text that is not there.
 
 ## Implementation Decisions
 
@@ -74,6 +79,13 @@ Stories 1 to 10 and 37 were about a one-off proof script. They were removed in r
 - The brief carries a cap on tool calls: the reads needed for every digest part the reader is handed, plus a fixed allowance for other calls. The allowance is the implementer's choice, about 6. So the cap never blocks a handed digest. At the cap, the reader writes its report and lists the rest on `Not read:`.
 - The rule and the cap live in the brief text in the skill, so every run gets them and the main session does not reword them. The main session may still add flag rows and extra tasks, as it does today. It may not widen the reading rule.
 - The deep-readers get no command to read a raw transcript chunk. They lose the skill and Go `file:line` references that Retro follow-ups sometimes quote (7% of the quoted spans) and may skip follow-ups that rested on them. Nothing in this Design measures that loss. Only 21% of the outside calls went to raw transcripts, so the loss is smaller than the saving.
+
+### Evolve skill: `huh-cluster` rows
+
+- The sentence "that row's digest holds the skill text that wrote it" is replaced. The new text says that the digest names the skills the session used and does not hold their full text, and that the reader reports the Huh? question with those skill names.
+- A Claude digest already names them: it keeps every tool call input (a skill call, a read of a `SKILL.md` file) and slash commands that have arguments. The Claude exporter needs no change for this.
+- The follow-up carries the question, the skill names and the session id (the Source already holds session ids). The agent that fixes it reads the current skill. The session log holds the exact text for as long as the log is kept.
+- No gx version is stored. Skills are installed as their own copies, so a gx version does not say which skill text ran.
 
 ### Evolve skill: consultant brief
 
@@ -103,7 +115,7 @@ Stories 1 to 10 and 37 were about a one-off proof script. They were removed in r
 - Digests are the markdown the Claude transcript exporter renders, written whole per session and per subagent by `gx evolve inputs`. The cuts apply to these digests and to the subagent digests alike.
 - The cuts apply only when `gx evolve inputs` writes a digest. The transcript views the person opens (the history view and the ticket row's transcript view) keep rendering full result text as they do today. The cuts are a mode of the renderer chosen by the digest writer, not a change of the renderer's default.
 - A session read from gx's native agent log is rendered by the same Claude exporter, so its digest gets the same cuts. Digest mode is an option on the session lookup that only the digest writer sets, because the ticket transcript view shares that lookup.
-- Codex digests are not changed.
+- Codex digests are rendered by their own exporter. See "Codex digests" below.
 - A repeated result is judged on its full text, before any cap. Two results that differ only in a part a cap would drop are not the same.
 - The cuts, all applied:
   - A tool result (success or error) is cut to 30 lines, the first 15 and the last 15, with the current omitted-lines marker between them. Today the cap is 50 lines for a success and 100 for an error. Errors lose their larger allowance. The researcher measured this as one constant change: 18.8% of bytes saved, 1.0% of quoted spans lost.
@@ -117,6 +129,16 @@ Stories 1 to 10 and 37 were about a one-off proof script. They were removed in r
 - Digest mode takes the redactor and replaces secrets in a result's text before any cut. A cut after rendering could split a secret, and the replacer would then miss the half that is left. The writer still redacts the whole rendered digest, as now.
 - A cut helps cost directly, because the Sonnet deep-readers pull digest text through `Read` and pay about $0.145 to $0.156 per 100K characters pulled. Digest reads are about 22% of a mean run (about $1.14 of $5.11). The researcher estimates that the full bundle saves about $0.62 per run, 12% of a run. This alone does not bring the median to $2.4.
 
+### Codex digests
+
+- Today the Codex exporter renders user and assistant message text only. In digest mode it also renders each tool call with its input and its result. A Codex rollout records them as `custom_tool_call` (mostly `exec`) and `function_call` items, each with a matching `_output` item.
+- Digest mode is the same option on the session lookup as for Claude. The transcript views keep showing message text only.
+- An `exec` result can be a JSON object whose `output` field holds the command's output with escaped newlines. The digest renders that field as real lines, with the exit code, so that the line cap works on it. Any other result is rendered as it is.
+- Results get the 30-line cap, the 4,000-character cap and the marker for an identical repeated result. Secrets are replaced before any cut. Tool call inputs are kept whole.
+- Codex has no `Read`, `Edit` or `Write` tool, so the markers for those do not apply.
+- A user message that is a loaded skill (it starts with `<skill>` and holds a `<name>`) is rendered as one line with that name. This applies in digest mode only.
+- The size of a Codex digest with commands in it is not measured. The cost figures in this spec come from Claude digests.
+
 ### Sample texts
 
 No stored mock has a sample element. This block does not apply.
@@ -125,8 +147,8 @@ No stored mock has a sample element. This block does not apply.
 
 - A good test checks what a caller sees: the digest files that `gx evolve inputs` writes, and the text of the skill the helpers receive. It does not check the exporter's internal helpers or the order of the cuts.
 - Seam 1: the `gx evolve inputs` command, driven through its existing fixture (a fixture epic with a transcript on disk). The test writes a transcript with the cases from the cuts list, runs the verb, reads the written digest files, and asserts on them. Reason: this is the highest existing seam. It covers the exporter's digest mode, the writer and the redaction in one run, and the repo already tests the verb this way.
-- Cases for seam 1: a result of 31 or more lines is cut to 15 and 15 with a marker; a result of exactly 30 lines is not cut; an error result of 60 lines is cut; a single 5,000-character line is cut with head and tail; a second `Read` of the same path with the same body is a marker, and with a changed body is kept; an `Edit` result body is a marker and its input stays; two identical `Bash` results become one body and one marker; a secret in a cut-away part, in a kept part and across the 4,000-character cut leaves no trace in the file; a second `Read` that differs only in the middle of a long body is kept; a subagent digest gets the same cuts; a session read from the native agent log gets the same cuts; a Codex session's digest is unchanged; the follow-ups listing file exists and is named in the table and the JSON.
-- Seam 2: the transcript exporter's default render, through its existing tests. Reason: story 33 must hold. The existing tests stay unchanged, and a new test asserts that the default render still keeps 50 lines for a success and 100 for an error. This is the one existing seam that sees the default, so it is a second seam only for that reason.
+- Cases for seam 1: a result of 31 or more lines is cut to 15 and 15 with a marker; a result of exactly 30 lines is not cut; an error result of 60 lines is cut; a single 5,000-character line is cut with head and tail; a second `Read` of the same path with the same body is a marker, and with a changed body is kept; an `Edit` result body is a marker and its input stays; two identical `Bash` results become one body and one marker; a secret in a cut-away part, in a kept part and across the 4,000-character cut leaves no trace in the file; a second `Read` that differs only in the middle of a long body is kept; a subagent digest gets the same cuts; a session read from the native agent log gets the same cuts; a Codex session's digest holds each command and its result, cuts a 100-line `exec` output wrapped in JSON, marks a repeated result, leaves no trace of a secret and shows a loaded skill as one line with its name; the follow-ups listing file exists and is named in the table and the JSON.
+- Seam 2: the transcript exporter's default render, through its existing tests. Reason: story 33 must hold. The existing tests stay unchanged, and a new test asserts that the default render still keeps 50 lines for a success and 100 for an error. This is the one existing seam that sees the default, so it is a second seam only for that reason. The same holds for Codex: a test asserts that the default Codex render still holds message text only.
 - No test for the skill text brief wording. The skill is prose read by an agent. The verification step reads it.
 - Prior art: the existing tests of `gx evolve inputs` (a fixture epic, then a run of the verb and an assertion on its table or files), and the exporter's own tests for the line cap, head and tail, and the larger error cap.
 
@@ -141,8 +163,20 @@ Stories 11 to 22 (the instructions):
 Stories 23 to 36 (the digests):
 
 - Flow-catalog flows: none.
-- CLI checks: on a temporary gx server with a fixture epic whose transcript holds a 100-line `Bash` result, a 100-line error result, a 5,000-character line, a repeated `Read`, a second `Read` that differs only in the middle, an `Edit` result, a repeated identical result, a configured secret in a kept part, in a cut part and across the character cut, plus one native-log session and one Codex session, run `gx evolve inputs <epic>` and open the digest files it lists. Verify the long results are 15 lines, the omitted-lines marker and 15 lines. Verify the wide line is cut with head and tail. Verify the repeated `Read` and the `Edit` result and the repeated result are markers while the first `Read` is whole. Verify every tool call input is intact. Verify the secret value from the config is `[redacted]`. Verify a digest for a Codex session is unchanged. Open the same transcript in the history view and verify it still shows 50 lines of a success and 100 of an error.
+- CLI checks: on a temporary gx server with a fixture epic whose transcript holds a 100-line `Bash` result, a 100-line error result, a 5,000-character line, a repeated `Read`, a second `Read` that differs only in the middle, an `Edit` result, a repeated identical result, a configured secret in a kept part, in a cut part and across the character cut, plus one native-log session and one Codex session, run `gx evolve inputs <epic>` and open the digest files it lists. Verify the long results are 15 lines, the omitted-lines marker and 15 lines. Verify the wide line is cut with head and tail. Verify the repeated `Read` and the `Edit` result and the repeated result are markers while the first `Read` is whole. Verify every tool call input is intact. Verify the secret value from the config is `[redacted]`. Verify the Codex digest holds each command and its result. Open the same transcript in the history view and verify it still shows 50 lines of a success and 100 of an error.
 - New flows or scenarios to write: a fixture transcript with the cases above, used by the seam 1 test and by this check.
+
+Stories 44 and 45 (Codex digests):
+
+- Flow-catalog flows: none.
+- CLI checks: on a temporary gx server with a fixture epic that has a Codex session whose rollout holds a loaded `<skill>` message, an `exec` call with a 100-line output wrapped in JSON, the same call and output again, and a configured secret in a cut part of an output, run `gx evolve inputs <epic>` and open the Codex digest. Verify the long output is 15 lines, the omitted-lines marker and 15 lines. Verify the repeat is a marker. Verify the secret is absent. Verify the skill is one line with its name and none of its text.
+- New flows or scenarios to write: a fixture Codex rollout with the cases above, used by the seam 1 test and by this check.
+
+Story 46:
+
+- Flow-catalog flows: none.
+- CLI checks: read the skill's `huh-cluster` text. Verify it says the digest names the skills used and does not hold their full text, and tells the reader to report the question with those names.
+- New flows or scenarios to write: none.
 
 Story 38:
 
@@ -166,13 +200,17 @@ Stories 39 to 43 (the rating and the cap):
 - Is a secret redacted before or after a cut? Before, so a cut cannot split one.
 - Is a repeated result compared before or after a cut? Before, so a difference in a dropped part is not lost.
 - Does the 30-line cap run before or after the 4,000-character cut? The implementer's choice. Both caps hold either way.
+- Is the JSON wrapper of a Codex `exec` result removed? Yes. Otherwise the output is one long line and the line cap does nothing.
+- Which cuts apply to Codex? The two caps and the repeated-result marker. Codex has no `Read`, `Edit` or `Write` tool.
+- Does the Codex history view change? No. Only digest mode adds commands and drops skill text.
 
 ## Out of Scope
 
 - Measuring the result. There is no proof script. The `cost-per-run-warning` Milestone shows the average cost per session on the Stats page.
 - Moving repeated lookups into `gx evolve inputs`. Revisit it once the cost is visible. The follow-ups listing is not part of this and stays required.
 - Why implement sessions hold more digest text than before. Deferred to the `review-merge-cost` Milestone.
-- The Codex path: its digests, and measuring its Retros.
+- Measuring Codex Retros or the size of the new Codex digests.
+- Digests for Codex subagents. `gx evolve inputs` writes none today.
 - A replay of an old and a new `gx evolve` (a 2x2 test) before shipping.
 - A command that gives the deep-readers raw transcript chunks.
 - Judging follow-up quality. A person reads the follow-ups.
@@ -183,6 +221,7 @@ Stories 39 to 43 (the rating and the cap):
 
 ## Further Notes
 
+- The `huh-cluster` sentence fix was filed as `gx:follow-ups/1517` before it joined this Design. The ticket that makes the fix takes `from: gx:follow-ups/1517`, so publishing closes the follow-up as promoted.
 - Median run with 3 or more subagents: $2.35 over 68 runs, then $4.71 over 16 runs, then $5.89 over 18 runs. In the band of epics of the same size (about 8 flagged tickets) it was $2.30 over 24 runs and then $4.92 over 6 runs, which is a small group.
 - The first run after the step was on Nov 26 at 14:09. Claude Code moved from 2.1.331 to 2.1.332 on Nov 25, and the first run on 2.1.332 cost $2.54, so the version does not explain the step.
 - At equal digest size the readers still make about twice the tool calls (after the step: 5 to 9 calls on digests of 60K to 150K characters, 6 to 13 above 150K). So larger digests alone are not the whole cause.
