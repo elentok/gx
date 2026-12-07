@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets"
@@ -55,6 +56,78 @@ func TestHandMerged_PlainGitMergeReleasesAnOnMergedDependent(t *testing.T) {
 	if body := servertest.ReadFile(t, filepath.Join(store, "proj", "dep", "issues", "01-d.md")); !strings.Contains(body, "resolved_base: main@") {
 		t.Errorf("dependent not based on trunk:\n%s", body)
 	}
+}
+
+// twoSliceRig is a running on-done server with auto-ff-merge off over a Design
+// of two Slices: "first" is complete on its branch, and the queued ticket of
+// "second" waits for it. launched gets that ticket's turn.
+func twoSliceRig(t *testing.T) (h *servertest.Harness, store, repo string, launched chan *servertest.Turn) {
+	t.Helper()
+	store, repo = t.TempDir(), testutil.TempRepo(t)
+	commitOnBranch(t, repo, "first")
+	writeCompleteEpic(t, store, "first")
+	servertest.WriteTicketWith(t, store, "proj", "second", "01", "d", servertest.TicketOpts{})
+	servertest.WriteEpicBlockedBy(t, store, "proj", "second", "first")
+	rigs.WriteSlicedDesign(t, store, "proj", "first", "second")
+	if err := servertest.WriteProjectRepo(store, "proj", repo, `,"landing":"on-done"`); err != nil {
+		t.Fatal(err)
+	}
+	h = servertest.StartWithStore(t, store, func(c *server.Config) { c.PollInterval = 50 * time.Millisecond })
+	launched = make(chan *servertest.Turn, 1)
+	h.OnTurn(func(p *servertest.Turn) {
+		commitWork(t, p, "second")
+		launched <- p
+	})
+	if res, err := h.Client.Queue.Add(context.Background(), "proj:second/01", "claude"); err != nil || res.Refused {
+		t.Fatalf("add: %+v, %v", res, err)
+	}
+	return h, store, repo, launched
+}
+
+// assertSecondSliceReleased waits for the held ticket to launch and checks the
+// merge stamp on "first" and the base of "second".
+func assertSecondSliceReleased(t *testing.T, store string, launched <-chan *servertest.Turn) {
+	t.Helper()
+	select {
+	case <-launched:
+	case <-time.After(10 * time.Second):
+		t.Fatal("second Slice never launched after the first merged")
+	}
+	if md := servertest.ReadFile(t, filepath.Join(store, "proj", "first", "ticket.md")); !strings.Contains(md, "merged_at:") {
+		t.Errorf("first Slice has no merged_at:\n%s", md)
+	}
+	if body := servertest.ReadFile(t, filepath.Join(store, "proj", "second", "issues", "01-d.md")); !strings.Contains(body, "resolved_base: main@") {
+		t.Errorf("second Slice not based on trunk:\n%s", body)
+	}
+}
+
+func TestHandMerged_PlainGitMergeOfASliceReleasesTheNextUnderOnDone(t *testing.T) {
+	t.Parallel()
+	_, store, repo, launched := twoSliceRig(t)
+
+	select {
+	case p := <-launched:
+		t.Fatalf("second Slice launched before the first merged: %+v", p)
+	case <-time.After(500 * time.Millisecond): // negative wait: a release would launch within a few polls
+	}
+	runGitIn(t, repo, "merge", "-q", "--ff-only", "first")
+
+	assertSecondSliceReleased(t, store, launched)
+}
+
+func TestEpicMergeOfASliceReleasesTheNext(t *testing.T) {
+	t.Parallel()
+	h, store, _, launched := twoSliceRig(t)
+	detail, err := h.Client.Reads.EpicDetail(context.Background(), "proj:second")
+	if err != nil || len(detail.Blockers) != 1 || detail.Blockers[0].Name != "first" {
+		t.Fatalf("second Slice blockers = %+v, %v, want first", detail.Blockers, err)
+	}
+
+	if res, err := h.Client.Tickets.EpicMerge(context.Background(), "proj:first"); err != nil || !res.Merged {
+		t.Fatalf("merge: %+v, %v", res, err)
+	}
+
+	assertSecondSliceReleased(t, store, launched)
 }
 
 func TestHandMerged_AFollowUpsUnqueuedSourceEpicIsStampedWhenMergedByHand(t *testing.T) {

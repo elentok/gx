@@ -1,11 +1,13 @@
 package webflows
 
 import (
+	"encoding/json"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"testing"
 
+	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
 	sliceslist "github.com/elentok/gx/tickets/slices"
 )
@@ -58,6 +60,14 @@ func TestTwoSliceScenario(t *testing.T) {
 	}
 	if len(second.Tickets) != 2 || open != 2 {
 		t.Errorf("two-part-2 has %d tickets, %d open; want 2 and 2", len(second.Tickets), open)
+	}
+
+	var detail wire.EpicDetail
+	if err := json.Unmarshal([]byte(r.Gx(t, "server", "epics", "detail", "demo:two-part-2", "--json")), &detail); err != nil {
+		t.Fatal(err)
+	}
+	if len(detail.Blockers) != 1 || detail.Blockers[0].Name != "two-impl" {
+		t.Errorf("server blockers of two-part-2 = %+v, want two-impl", detail.Blockers)
 	}
 }
 
