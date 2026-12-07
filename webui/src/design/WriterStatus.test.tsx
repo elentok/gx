@@ -222,6 +222,30 @@ test("a failed card says how long it ran and how many tickets it did not write",
   expect(rowTexts("writer 2")).toEqual(["4Ticket 4not written · 1 problem"])
 })
 
+// The first row is published into a Slice; the second has no address.
+const sliceRows = () =>
+  writerOf(0, {
+    name: "Main agent",
+    tickets: [{ ...drafted("1", "published"), slice: "gx:a-impl-2" }, drafted("2", "published")],
+  })
+
+const checkSliceLink = async () => {
+  await renderCards(sliceRows())
+  const rows = card("Main agent")
+    .getAllByRole("row")
+    .filter((row) => within(row).queryAllByRole("cell").length > 0)
+  const links = rows.map((row) =>
+    within(row)
+      .queryAllByRole("link")
+      .map((l) => [l.textContent, l.getAttribute("href")]),
+  )
+  expect(links).toEqual([[["a-impl-2", "#/e/gx:a-impl-2"]], []])
+}
+
+test("a published row with a Slice address links to its Slice", checkSliceLink)
+
+test("on a phone a published row also links to its Slice", () => onPhone(checkSliceLink))
+
 test("a waiting card says Waiting, with no time, call or link", async () => {
   await renderCards(writerOf(4, { state: "waiting" }))
   expect(card("writer 4").getByText("Waiting")).toBeTruthy()

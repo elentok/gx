@@ -23,7 +23,7 @@ func init() {
 
 // TicketWritersShapes are the --shape values of the ticket-writers scenario, the
 // default first.
-var TicketWritersShapes = []string{"writing", "planning", "question", "failed", "waiting", "codex", "published", "main"}
+var TicketWritersShapes = []string{"writing", "planning", "question", "failed", "waiting", "codex", "published", "split", "main"}
 
 // ticketWritersSeeds is what each shape's session did; planning has nothing.
 var ticketWritersSeeds = map[string]bgtx.Subagent{
@@ -34,6 +34,7 @@ var ticketWritersSeeds = map[string]bgtx.Subagent{
 	"waiting":   bgtx.TicketWritersWaitingShape,
 	"codex":     bgtx.TicketWritersCodexShape,
 	"published": bgtx.TicketWritersPublishedShape,
+	"split":     bgtx.TicketWritersPublishedShape,
 }
 
 // publishedPlan is writingTickets with every ticket handed in and accepted.
@@ -128,8 +129,9 @@ var writingTickets = []draftTicket{
 // `draft submit` runs. Shape question is writing plus an open round. In shape
 // planning nothing is drafted yet. Shapes failed, waiting and codex (a Codex
 // session) hold the other writer states (see bgtx). Shape published runs a real
-// `publish` after every ticket is handed in. Shape main has no writer: the main
-// session writes three tickets itself.
+// `publish` after every ticket is handed in; shape split is the same with the
+// tickets planned as two Slices. Shape main has no writer: the main session
+// writes three tickets itself.
 func TicketWritersScenario(shape string) (spec.Scenario, bool) {
 	if !slices.Contains(TicketWritersShapes, shape) {
 		return spec.Scenario{}, false
@@ -169,12 +171,12 @@ func TicketWritersScenario(shape string) (spec.Scenario, bool) {
 			plan = failedPlan()
 		case "codex":
 			plan = codexPlan()
-		case "published":
+		case "published", "split":
 			plan = publishedPlan()
 		}
-		sc.Files = draftFiles(plan, ran)
+		sc.Files = draftFiles(plan, ran, shape == "split")
 		sc.PostStart = submitDrafts(plan)
-		if shape == "published" {
+		if shape == "published" || shape == "split" {
 			sc.PostStart = publishDrafts(plan)
 		}
 	}
@@ -182,17 +184,36 @@ func TicketWritersScenario(shape string) (spec.Scenario, bool) {
 	return sc, true
 }
 
+// splitSlices heads the split shape's manifest; each Slice gets half the plan.
+const splitSlices = `slices:
+- title: Write the tickets
+  delivers: The writers hand in checked tickets.
+  stories: ["1"]
+  epic: design-epic-impl-1
+- title: Show the progress
+  delivers: The Person follows the writing.
+  stories: ["2"]
+  epic: design-epic-impl-2
+tickets:
+`
+
 // draftFiles are the manifest, bodies and progress file `draft` would write.
 // They are written here because `draft` refuses a writer with this many tickets,
 // and because it would stamp the start as now; ran backdates it.
-func draftFiles(plan []draftTicket, ran time.Duration) map[string]string {
+func draftFiles(plan []draftTicket, ran time.Duration, split bool) map[string]string {
 	dir := "data/gx/tickets/" + project + "/design-epic/" + ticketspec.DraftsDir + "/"
 	files := map[string]string{}
 	var manifest strings.Builder
+	if split {
+		manifest.WriteString(splitSlices)
+	}
 	progress := ticketspec.Progress{StartedAt: time.Now().Add(-ran)}
 	for i, t := range plan {
 		body := fmt.Sprintf("%02d-%s.md", i+1, t.slug)
 		fmt.Fprintf(&manifest, "- slug: %s\n  type: implement\n  body: %s\n", t.slug, body)
+		if split {
+			fmt.Fprintf(&manifest, "  slice: %d\n", i*2/len(plan)+1)
+		}
 		files[dir+body] = draftBody
 		if t.body != "" {
 			files[dir+body] = t.body
@@ -210,8 +231,9 @@ func draftFiles(plan []draftTicket, ran time.Duration) map[string]string {
 	return files
 }
 
-// publishDrafts hands the plan in and publishes it into the map's -impl epic,
-// which publish creates as a draft. The drafts folder stays.
+// publishDrafts hands the plan in and publishes it to the map's -impl address,
+// which creates that epic, or the manifest's Slice epics, as drafts. The drafts
+// folder stays.
 func publishDrafts(plan []draftTicket) func(output.PostStartEnv) (*output.WorktreeDiffOutput, error) {
 	submit := submitDrafts(plan)
 	return func(env output.PostStartEnv) (*output.WorktreeDiffOutput, error) {

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"slices"
@@ -243,6 +244,33 @@ func TestTicketWriters_Published(t *testing.T) {
 	if w := got.Writers[0]; between(t, w.StartedAt, w.EndedAt) != 11*time.Minute+2*time.Second {
 		t.Errorf("writer 1 ran %s to %s, want 11m2s", w.StartedAt, w.EndedAt)
 	}
+	if rows := rowsPerSlice(got); !maps.Equal(rows, map[string]int{"": 14}) {
+		t.Errorf("rows per Slice of a one-Slice Design = %v, want none with an address", rows)
+	}
+}
+
+func rowsPerSlice(got wiretw.TicketWriting) map[string]int {
+	rows := map[string]int{}
+	for _, w := range got.Writers {
+		for _, ticket := range w.Tickets {
+			rows[ticket.Slice]++
+		}
+	}
+	return rows
+}
+
+func TestTicketWriters_Split(t *testing.T) {
+	t.Parallel()
+	r := startWith(t, "ticket-writers", nil, "--shape", "split")
+
+	got := r.ticketWriting(t)
+	if got.Total != 14 || got.Written != 14 || got.Published != 14 {
+		t.Errorf("totals = %d of %d written, %d published, want 14 of 14 and 14", got.Written, got.Total, got.Published)
+	}
+	want := map[string]int{"demo:design-epic-impl-1": 7, "demo:design-epic-impl-2": 7}
+	if rows := rowsPerSlice(got); !maps.Equal(rows, want) {
+		t.Errorf("rows per Slice = %v, want %v", rows, want)
+	}
 }
 
 func TestTicketWriters_Main(t *testing.T) {
@@ -266,7 +294,7 @@ func TestTicketWriters_Main(t *testing.T) {
 
 func TestTicketWriters_BadShapeFails(t *testing.T) {
 	t.Parallel()
-	const want = "known: writing, planning, question, failed, waiting, codex, published, main"
+	const want = "known: writing, planning, question, failed, waiting, codex, published, split, main"
 	out, err := exec.Command(fixturetest.FixtureBin, "--gx", fixturetest.GxBin, "--fakeclaude", fixturetest.FakeBin,
 		"--fakegh", fixturetest.FakeGHBin, "--shape", "bogus", "ticket-writers").CombinedOutput()
 	if err == nil || !strings.Contains(string(out), want) {

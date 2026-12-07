@@ -7,7 +7,8 @@ import type {
   TicketWriting,
   WriterState,
 } from "../generated/ticketwriting"
-import { subagentHref } from "../hrefs"
+import { epicHref, subagentHref } from "../hrefs"
+import { slugOf } from "../slug"
 import { allPublished, PLANNING_TICKETS, writtenLine } from "../stepped/model"
 import { Chip } from "../ui/chip/Chip"
 import { ProgressBar } from "../ui/progress-bar/ProgressBar"
@@ -80,6 +81,13 @@ function WriterMark({ state }: { state: WriterState }) {
   )
 }
 
+const LINK_LOOK = {
+  fontWeight: "600",
+  color: "tone.running.fg",
+  textDecoration: "none",
+  _hover: { textDecoration: "underline" },
+} as const
+
 function WriterName({ writer, origin }: { writer: TicketWriter; origin: string }) {
   // The main session's writer has no call, so it has no transcript page of its own.
   if (!writer.session_id || !writer.call_id) {
@@ -90,13 +98,7 @@ function WriterName({ writer, origin }: { writer: TicketWriter; origin: string }
     )
   }
   return (
-    <chakra.a
-      href={subagentHref(writer.session_id, writer.call_id, origin)}
-      fontWeight="600"
-      color="tone.running.fg"
-      textDecoration="none"
-      _hover={{ textDecoration: "underline" }}
-    >
+    <chakra.a href={subagentHref(writer.session_id, writer.call_id, origin)} {...LINK_LOOK}>
       {`${writer.name} ↗`}
     </chakra.a>
   )
@@ -106,9 +108,16 @@ function TicketTable({ tickets, wide }: { tickets: DraftedTicket[]; wide: boolea
   const cell = { py: "2", pr: "3", textAlign: "left", verticalAlign: "top" } as const
   const head = { ...cell, py: "1", fontSize: "sm", fontWeight: "400", color: "text.dim" } as const
   const pill = (ticket: DraftedTicket) => (
-    <Chip tone={TICKET_TONES[ticket.state]} outlined={false}>
-      {stateWords(ticket)}
-    </Chip>
+    <Box display="flex" flexWrap="wrap" alignItems="baseline" columnGap="2">
+      <Chip tone={TICKET_TONES[ticket.state]} outlined={false}>
+        {stateWords(ticket)}
+      </Chip>
+      {ticket.slice && (
+        <chakra.a href={epicHref(ticket.slice)} minW="0" overflowWrap="anywhere" {...LINK_LOOK}>
+          {slugOf(ticket.slice)}
+        </chakra.a>
+      )}
+    </Box>
   )
   return (
     <chakra.table w="100%" mt="2" fontSize="md" tableLayout="fixed" borderCollapse="collapse">
