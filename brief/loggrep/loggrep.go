@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -30,16 +29,13 @@ type logLine struct{ test, text string }
 // with none and 2 when the log cannot be read.
 func Run(dataDir, logPath, text string, w io.Writer) int {
 	if logPath == "" {
-		entries, err := brief.ReadIndex(dataDir)
+		last, _, err := brief.LastIndexEntry(dataDir, func(e brief.IndexEntry) bool {
+			return e.Exit != 0 && e.Tool == (brief.GoTest{}).Name()
+		})
 		if err != nil {
 			return brief.CantRun(w, err.Error())
 		}
-		for _, e := range slices.Backward(entries) {
-			if e.Exit != 0 && e.Tool == (brief.GoTest{}).Name() {
-				logPath = e.Log
-				break
-			}
-		}
+		logPath = last.Log
 		if logPath == "" {
 			return brief.CantRun(w, "no failed go-test run in the index")
 		}

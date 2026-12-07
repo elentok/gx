@@ -4,16 +4,12 @@
 package suitehealth
 
 import (
-	"bufio"
 	"bytes"
 	"cmp"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"maps"
-	"os"
-	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -185,32 +181,18 @@ type flip struct {
 // readIndex streams the index line by line: it can be hundreds of MB.
 func readIndex(o Options, runs []run) (*indexData, error) {
 	d := &indexData{flips: map[string]*flip{}, durations: map[string][]int64{}, origins: map[string]string{}}
-	f, err := os.Open(filepath.Join(o.DataDir, "brief", "index.jsonl"))
-	if errors.Is(err, os.ErrNotExist) {
-		return d, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
 	slowByRun := map[string]map[string]bool{}
 	for _, r := range runs {
 		slowByRun[r.id] = r.slow
 	}
 	failedTrees := map[string]map[string]bool{} // test -> trees where it failed
-	rd := bufio.NewReaderSize(f, 1<<20)
-	for {
-		line, err := rd.ReadBytes('\n')
-		if len(line) > 0 {
-			readLine(o, line, slowByRun, failedTrees, d)
-		}
-		if errors.Is(err, io.EOF) {
-			return d, nil
-		}
-		if err != nil {
-			return nil, err
-		}
+	err := brief.ScanIndexLines(o.DataDir, func(line []byte) {
+		readLine(o, line, slowByRun, failedTrees, d)
+	})
+	if err != nil {
+		return nil, err
 	}
+	return d, nil
 }
 
 var checkRunKey = []byte(`"check_run"`)

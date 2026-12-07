@@ -16,11 +16,12 @@ func writeIndex(t *testing.T, entries ...indexEntry) string {
 		b.Write(line)
 		b.WriteByte('\n')
 	}
-	path := filepath.Join(t.TempDir(), "index.jsonl")
+	dir := t.TempDir()
+	path := filepath.Join(dir, legacyIndexName)
 	if err := os.WriteFile(path, []byte(b.String()), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	return path
+	return dir
 }
 
 func TestIndexAttempt_Lookup(t *testing.T) {

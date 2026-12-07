@@ -200,13 +200,12 @@ func (r *runner) newRecord(opts Options, started time.Time, res Result, lock *Fu
 	}
 
 	failed := map[string][]string{}
-	if lines, err := brief.ReadIndex(r.dataDir); err == nil {
-		for _, l := range lines {
-			if l.CheckRun == r.runID {
-				failed[l.CheckKind] = append(failed[l.CheckKind], l.Failed...)
-			}
+	// A read error leaves the record without failed test names.
+	_ = brief.ScanIndex(r.dataDir, r.runID, func(l brief.IndexEntry) {
+		if l.CheckRun == r.runID {
+			failed[l.CheckKind] = append(failed[l.CheckKind], l.Failed...)
 		}
-	}
+	})
 	for _, k := range res.Kinds {
 		rec.Kinds = append(rec.Kinds, KindRecord{
 			Kind: k.Kind, Status: k.Status, SkipReason: k.Reason, DurationMS: k.Duration.Milliseconds(), Failed: append(failed[k.Kind], k.SlowTests...), Log: k.Log, Slow: k.SlowTests, Warnings: k.Warnings,

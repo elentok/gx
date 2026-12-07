@@ -397,14 +397,20 @@ func (r *runner) enforceSlow(res *KindResult, slow SlowLimits) {
 	if len(slow) == 0 {
 		return
 	}
-	lines, err := brief.ReadIndex(r.dataDir)
+	// Collected before the loop below: a re-run appends to the index.
+	var lines []brief.IndexEntry
+	err := brief.ScanIndex(r.dataDir, r.runID, func(l brief.IndexEntry) {
+		if l.CheckRun == r.runID && l.CheckKind == res.Kind {
+			lines = append(lines, l)
+		}
+	})
 	if err != nil {
 		return
 	}
 	var msgs []string
 	for _, l := range lines {
 		limit := slow[l.Tool]
-		if l.CheckRun != r.runID || l.CheckKind != res.Kind || limit <= 0 {
+		if limit <= 0 {
 			continue
 		}
 		for name, ms := range l.TestDurations {

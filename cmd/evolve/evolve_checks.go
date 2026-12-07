@@ -65,11 +65,6 @@ func buildEpicChecks(env evolveEnv, t evolveTarget) (epicChecks, error) {
 	if err != nil {
 		return epicChecks{}, err
 	}
-	index, err := brief.ReadIndex(env.dataDir)
-	if err != nil {
-		return epicChecks{}, err
-	}
-
 	branches := map[string]bool{t.name: true}
 	verifyBranches := map[string]bool{}
 	var firstClaim time.Time
@@ -84,10 +79,34 @@ func buildEpicChecks(env evolveEnv, t evolveTarget) (epicChecks, error) {
 		}
 	}
 
+	index, err := readTreeRuns(env.dataDir, recs, branches)
+	if err != nil {
+		return epicChecks{}, err
+	}
+
 	var out epicChecks
 	out.slower, out.baselineRuns = slowerRows(recs, verifyBranches, firstClaim)
 	out.flakes, out.flakesNoTree = flakeRows(recs, index, branches)
 	return out, nil
+}
+
+// readTreeRuns reads only the index lines flake detection can use: those on a
+// tree some check run of the epic's branches had.
+func readTreeRuns(dataDir string, recs []check.Record, branches map[string]bool) ([]brief.IndexEntry, error) {
+	trees := map[string]bool{}
+	for _, r := range recs {
+		if branches[r.Branch] && r.TreeID != "" {
+			trees[r.TreeID] = true
+		}
+	}
+	var out []brief.IndexEntry
+	err := brief.ScanIndex(dataDir, "", func(e brief.IndexEntry) {
+		if trees[e.TreeID] {
+			e.TestDurations = nil // the bulk of a line, and unused here
+			out = append(out, e)
+		}
+	})
+	return out, err
 }
 
 func isFullRun(r check.Record) bool { return r.Scope == "full" && r.KindFilter == "" }

@@ -15,27 +15,22 @@ import (
 // "count file" line per file instead, largest count first. It exits 1 when the
 // log holds failures, 0 when none.
 func Failures(dataDir, logPath, test string, byFile bool, w io.Writer) int {
-	entries, err := ReadIndex(dataDir)
+	// A log the index does not list keeps the zero entry, but for its tool.
+	entry, found, err := LastIndexEntry(dataDir, func(e IndexEntry) bool {
+		if logPath == "" {
+			return e.Exit != 0
+		}
+		return e.Log == logPath
+	})
 	if err != nil {
 		return CantRun(w, err.Error())
 	}
-	// A log the index does not list keeps the zero entry, but for its tool.
-	entry := IndexEntry{Tool: GoTest{}.Name()}
+	if !found {
+		entry = IndexEntry{Tool: GoTest{}.Name()}
+	}
 	if logPath == "" {
-		for _, e := range slices.Backward(entries) {
-			if e.Exit != 0 {
-				logPath, entry = e.Log, e
-				break
-			}
-		}
-		if logPath == "" {
+		if logPath = entry.Log; logPath == "" {
 			return CantRun(w, "no failed brief run in the index")
-		}
-	} else {
-		for _, e := range entries {
-			if e.Log == logPath {
-				entry = e
-			}
 		}
 	}
 	toolName := entry.Tool

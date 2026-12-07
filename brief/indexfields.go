@@ -65,40 +65,57 @@ const attemptTailBytes = 16 << 20
 
 // nextAttempt is one more than the newest earlier index line with the same
 // tool, tree and args; 1 when there is none within the tail budget.
-func nextAttempt(indexPath, tool, treeID string, args []string) int {
-	return nextAttemptWithin(indexPath, tool, treeID, args, attemptTailBytes)
+func nextAttempt(logDir, tool, treeID string, args []string) int {
+	return nextAttemptWithin(logDir, tool, treeID, args, attemptTailBytes)
 }
 
-func nextAttemptWithin(indexPath, tool, treeID string, args []string, budget int64) int {
+func nextAttemptWithin(logDir, tool, treeID string, args []string, budget int64) int {
 	if treeID == "" {
 		return 1
 	}
-	f, err := os.Open(indexPath)
+	files, err := indexFiles(logDir)
 	if err != nil {
 		return 1
+	}
+	for _, path := range slices.Backward(files) {
+		if budget <= 0 {
+			break
+		}
+		lines, read := tailLinesOf(path, budget)
+		budget -= read
+		for _, line := range slices.Backward(lines) {
+			var e indexEntry
+			if len(line) == 0 || json.Unmarshal(line, &e) != nil {
+				continue
+			}
+			if e.Tool == tool && e.TreeID == treeID && slices.Equal(e.Args, args) {
+				return max(e.Attempt, 1) + 1
+			}
+		}
+	}
+	return 1
+}
+
+// tailLinesOf returns the whole lines in the last budget bytes of path, and how
+// many bytes it read.
+func tailLinesOf(path string, budget int64) (lines [][]byte, read int64) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, 0
 	}
 	defer f.Close()
 	size, err := f.Seek(0, io.SeekEnd)
 	if err != nil {
-		return 1
+		return nil, 0
 	}
 	start := max(size-budget, 0)
 	buf := make([]byte, size-start)
 	if _, err := f.ReadAt(buf, start); err != nil && err != io.EOF {
-		return 1
+		return nil, 0
 	}
-	lines := bytes.Split(buf, []byte("\n"))
+	lines = bytes.Split(buf, []byte("\n"))
 	if start > 0 {
 		lines = lines[1:] // the first line is probably cut
 	}
-	for _, line := range slices.Backward(lines) {
-		var e indexEntry
-		if len(line) == 0 || json.Unmarshal(line, &e) != nil {
-			continue
-		}
-		if e.Tool == tool && e.TreeID == treeID && slices.Equal(e.Args, args) {
-			return max(e.Attempt, 1) + 1
-		}
-	}
-	return 1
+	return lines, int64(len(buf))
 }

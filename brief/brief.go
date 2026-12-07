@@ -5,7 +5,6 @@ package brief
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -228,7 +227,7 @@ const (
 	EnvArtifactPrefix = "GX_BRIEF_ARTIFACT_PREFIX"
 )
 
-// IndexEntry is one line of index.jsonl.
+// IndexEntry is one line of the index.
 type IndexEntry = indexEntry
 
 type indexEntry struct {
@@ -313,30 +312,6 @@ func (e *indexEntry) nameTests(tool, dir string) {
 	}
 }
 
-// ReadIndex returns the index lines under dataDir, oldest first, skipping any
-// that do not decode.
-func ReadIndex(dataDir string) ([]IndexEntry, error) {
-	data, err := os.ReadFile(filepath.Join(dataDir, "brief", indexName))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return parseIndex(data), nil
-}
-
-func parseIndex(data []byte) []IndexEntry {
-	var entries []IndexEntry
-	for line := range bytes.Lines(data) {
-		var e IndexEntry
-		if json.Unmarshal(line, &e) == nil {
-			entries = append(entries, e)
-		}
-	}
-	return entries
-}
-
 // Run executes the tool, prints its report to o.Out and returns the exit code.
 func Run(tool Tool, o Options) int {
 	exit, _ := RunOutcome(tool, o)
@@ -392,10 +367,9 @@ func RunOutcome(tool Tool, o Options) (int, Outcome) {
 	if sample == nil {
 		sample = machine.SystemSample
 	}
-	indexPath := filepath.Join(logDir, "index.jsonl")
 	attempt := o.Attempt
 	if attempt == 0 {
-		attempt = nextAttempt(indexPath, tool.Name(), treeID, o.Args)
+		attempt = nextAttempt(logDir, tool.Name(), treeID, o.Args)
 	}
 	before := sample()
 
@@ -486,7 +460,7 @@ func RunOutcome(tool Tool, o Options) (int, Outcome) {
 	if o.BaseRef != "" {
 		entry.BaseDir = resolvedDir(o.Dir)
 	}
-	if err := appendIndex(indexPath, entry); err != nil {
+	if err := appendIndex(logDir, entry); err != nil {
 		return fail("cannot write index: " + err.Error())
 	}
 	// Exit 1 under --against reads as "the test fails on the old code", so a run
@@ -759,24 +733,4 @@ func createLog(dir, stem string) (*os.File, string, error) {
 		}
 		name = fmt.Sprintf("%s-%d.log", stem, n)
 	}
-}
-
-// appendIndex writes the line in one O_APPEND write: concurrent runs never interleave.
-func appendIndex(path string, e indexEntry) error {
-	line, err := json.Marshal(e)
-	if err != nil {
-		return err
-	}
-	unlock, err := lockIndex(filepath.Dir(path))
-	if err != nil {
-		return err
-	}
-	defer unlock()
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	_, err = f.Write(append(line, '\n'))
-	return err
 }

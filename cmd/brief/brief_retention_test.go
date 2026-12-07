@@ -23,13 +23,22 @@ func fakeGo(t *testing.T, body string) {
 
 func briefDir(data string) string { return filepath.Join(data, "gx", "brief") }
 
+// indexLines are the lines of the day files, which a run writes to.
 func indexLines(t *testing.T, data string) []string {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(briefDir(data), "index.jsonl"))
-	if err != nil {
-		t.Fatal(err)
+	files, err := filepath.Glob(filepath.Join(briefDir(data), "index", "*.jsonl"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no index files: %v", err)
 	}
-	return strings.Split(strings.TrimRight(string(raw), "\n"), "\n")
+	var lines []string
+	for _, f := range files {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines = append(lines, strings.Split(strings.TrimRight(string(raw), "\n"), "\n")...)
+	}
+	return lines
 }
 
 func TestBrief_SweepRemovesOldLogsAndIndexLines(t *testing.T) {
@@ -50,9 +59,11 @@ func TestBrief_SweepRemovesOldLogsAndIndexLines(t *testing.T) {
 	if err := os.Chtimes(oldLog, past, past); err != nil {
 		t.Fatal(err)
 	}
-	oldLine := `{"time":"` + past.Format(time.RFC3339) + `","tool":"go-test","log":"old.log"}`
-	newLine := `{"time":"` + time.Now().Add(-time.Hour).Format(time.RFC3339) + `","tool":"go-test","log":"new.log"}`
-	if err := os.WriteFile(filepath.Join(dir, "index.jsonl"), []byte(oldLine+"\n"+newLine+"\n"), 0o644); err != nil {
+	oldDay := filepath.Join(dir, "index", past.UTC().Format("2006-01-02")+".jsonl")
+	if err := os.MkdirAll(filepath.Dir(oldDay), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(oldDay, []byte(`{"tool":"go-test","log":"old.log"}`+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -66,12 +77,11 @@ func TestBrief_SweepRemovesOldLogsAndIndexLines(t *testing.T) {
 	if _, err := os.Stat(newLog); err != nil {
 		t.Errorf("new log removed: %v", err)
 	}
-	all := strings.Join(indexLines(t, data), "\n")
-	if strings.Contains(all, "old.log") || !strings.Contains(all, "new.log") {
-		t.Errorf("index after sweep:\n%s", all)
+	if _, err := os.Stat(oldDay); !os.IsNotExist(err) {
+		t.Errorf("old index file still exists: %v", err)
 	}
-	if n := len(indexLines(t, data)); n != 2 { // surviving line + this run
-		t.Errorf("index has %d lines, want 2", n)
+	if n := len(indexLines(t, data)); n != 1 {
+		t.Errorf("index has %d lines, want this run only", n)
 	}
 }
 
@@ -79,18 +89,12 @@ func TestBrief_SweepErrorDoesNotFailRun(t *testing.T) {
 	t.Parallel()
 	data := cmdtest.EnvValue(cmdtest.EnvFor(t), "XDG_DATA_HOME")
 	dir := briefDir(data)
-	// A directory named like a log, an unparsable index line and an index
-	// that can only be rewritten through an unwritable temp path.
-	if err := os.MkdirAll(filepath.Join(dir, "odd.log"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Join(dir, "index.jsonl.tmp"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	past := time.Now().Add(-15 * 24 * time.Hour)
-	oldLine := `{"time":"` + past.Format(time.RFC3339) + `","tool":"go-test"}`
-	if err := os.WriteFile(filepath.Join(dir, "index.jsonl"), []byte("not json\n"+oldLine+"\n"), 0o644); err != nil {
-		t.Fatal(err)
+	// A directory named like a log, and an old index file that cannot be
+	// removed because it is a directory with content.
+	for _, p := range []string{"odd.log", "index/2000-01-01.jsonl/x"} {
+		if err := os.MkdirAll(filepath.Join(dir, p), 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	if out, code := runBriefCmd(t, goModule(t), "go-test", "./..."); code != 0 {

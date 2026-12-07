@@ -112,11 +112,7 @@ func TestBrief_GoTestPass(t *testing.T) {
 	}
 
 	// Seam 3: one index line with exactly the fixed fields.
-	idx, err := os.ReadFile(filepath.Join(data, "gx", "brief", "index.jsonl"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	lines := strings.Split(strings.TrimRight(string(idx), "\n"), "\n")
+	lines := indexLines(t, data)
 	if len(lines) != 1 {
 		t.Fatalf("index lines = %d", len(lines))
 	}
@@ -643,12 +639,8 @@ func TestBrief_GoTestFailures(t *testing.T) {
 	if !strings.Contains(string(raw), "long line 29") || !strings.Contains(string(raw), strings.Repeat("x", 1000)) {
 		t.Errorf("log lacks the cut text")
 	}
-	idx, err := os.ReadFile(filepath.Join(data, "gx", "brief", "index.jsonl"))
-	if err != nil {
-		t.Fatal(err)
-	}
 	var fields map[string]any
-	if err := json.Unmarshal([]byte(strings.TrimSpace(string(idx))), &fields); err != nil {
+	if err := json.Unmarshal([]byte(indexLines(t, data)[0]), &fields); err != nil {
 		t.Fatal(err)
 	}
 	if fields["exit"] != float64(1) || fields["units"] != float64(7) {
