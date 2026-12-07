@@ -52,13 +52,18 @@ func TestSplitDesign(t *testing.T) {
 			t.Errorf("draft of the big plan misses %q:\n%s", want, out)
 		}
 	}
-	verify := filepath.Join(t.TempDir(), "verify.yaml")
-	if err := os.WriteFile(verify, []byte("stories:\n"+
-		"  - {story: \"1\", cli_checks: 1}\n  - {story: \"2\", cli_checks: 1}\n"+
-		"  - {story: \"3\", cli_checks: 1}\n  - {story: \"4\", cli_checks: 1}\n"), 0o644); err != nil {
-		t.Fatal(err)
+	// verify-plan refuses a story of another Slice.
+	for slice, stories := range map[string][]string{"big-impl-1": {"1", "2"}, "big-impl-2": {"3", "4"}} {
+		plan := "stories:\n"
+		for _, story := range stories {
+			plan += "  - {story: \"" + story + "\", cli_checks: 1}\n"
+		}
+		verify := filepath.Join(t.TempDir(), "verify.yaml")
+		if err := os.WriteFile(verify, []byte(plan), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		run(worktree.Path, fixturetest.GxBin, "tickets", "verify-plan", "demo:"+slice, "--plan", verify)
 	}
-	run(worktree.Path, fixturetest.GxBin, "tickets", "verify-plan", "demo:big-impl-1", "--plan", verify)
 
 	draft("small-plan.yaml")
 	out = run(worktree.Path, "sh", filepath.Join(shipped, "hand-in.sh"))
