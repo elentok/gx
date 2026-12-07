@@ -52,6 +52,13 @@ stop and fix the ticket's frontmatter before doing anything else.
   spec: the digests hold them. Read one ticket in full with `gx tickets show <addr>` only when its
   digest says it was shortened or lacks what you need; never loop over the epic's tickets. Either
   way the spec resolves — the Spec axis always runs.
+- <a id="slice-rule"></a>**Slice rule.** An `index.md` with a `## Slice stories` section marks the
+  epic as one Slice of its Design, so the spec holds more than this epic builds. The Spec subagents
+  and the triage consultant each get this: "Read `## Slice stories` in `index.md`. Only the Slice's
+  own stories must be complete. A later Slice's stories are never "missing". Early parts built for
+  later stories are allowed, and are not scope creep, when nothing leads to them (no button, menu
+  entry or command). Judge a pure refactor Slice against its tickets and its one line." Without the
+  section, they judge against the whole spec.
 - M comes from `index.md`: the number of code-changing tickets, which are the epic's `implement`
   tickets plus their fix children, cancelled ones excluded. Verify, investigate and merge tickets
   never change code, so they stay out of M. Don't reuse a scope written into an older prompt or
@@ -185,6 +192,8 @@ reports yourself".
 
 - The path of the spec resolved in step 1 — `docs/specs/<epic-slug>.md` (or the legacy `spec.md`).
   When there is none, the digest stands in for it.
+- The `index.md` path and, when it applies, the [Slice rule](#slice-rule). It limits items (a) and
+  (b) of the brief below.
 - Its range's digest path. The digest holds the range's tickets and their deviation lines, so add:
   "Read the digest instead of looping `gx tickets show`. Do not read `deviations.md` more than
   once."
@@ -233,7 +242,8 @@ strongest tier — pass the output of `gx agent model strongest` as the subagent
 [Skill conventions](../gx-local-tracker.md#skill-conventions)).
 
 Brief it with the report file paths from step 3 (each file's first heading names its axis and skill
-or range). Pass the paths only: do not read the reviewer report files yourself (no Read, no `cat`). Add the epic's ticket list for context (what
+or range). Pass the paths only: do not read the reviewer report files yourself (no Read, no `cat`).
+When it applies, add the [Slice rule](#slice-rule) and the `index.md` path. Add the epic's ticket list for context (what
 already shipped, what the epic was for), as the digest paths, and the `deviations.md` path. Tell it
 to answer "already covered by a fix ticket?" from the late-ticket list in `deviations.md`, not by
 searching tickets. Also give

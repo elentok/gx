@@ -443,6 +443,20 @@ func TestPortableTestSkillsHoldNoGxOnlyText(t *testing.T) {
 	}
 }
 
+func TestClosingSkillsJudgeOnlySliceStories(t *testing.T) {
+	checkAnchors(t, "gx-code-review/SKILL.md",
+		"## Slice stories",
+		"Only the Slice's own stories must be complete",
+		`A later Slice's stories are never "missing"`,
+		"pure refactor Slice against its tickets and its one line",
+	)
+	checkAnchors(t, "gx-verify-epic/SKILL.md",
+		"gx tickets slices show",
+		"`design:` line",
+		"after the last Slice",
+	)
+}
+
 func TestPortableSkillGuardCatchesBadInput(t *testing.T) {
 	bad := "run `gx brief go-test ./x`\nthen gx check\nsee scripts/proc-cap\nsee .ai/index.md\nuse gx-only-e2es\nset GOMAXPROCS"
 	got := gxOnlyTextHits(map[string]string{"bad.md": bad})

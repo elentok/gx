@@ -119,6 +119,20 @@ the epic's other tickets stand in for the spec.
 - Note the spec's `## Out of Scope` section. A lone ticket without one in its own ticket copies it
   from the spec when it opens a collect ticket (step 6).
 
+**Lone with no story list** (added by hand, or the stub). Before you look for the spec, run
+`gx tickets slices show <project:epic>`. A non-zero exit means the epic is no Slice: continue as
+above. On a Slice:
+
+- Try `docs/specs/<design-slug>.md` before `<epic-dir>/spec.md`, where `<design-slug>` is the bare
+  slug of the `design:` line.
+- Judge only the stories on the `stories:` line, and their Verification entries. A later Slice's
+  story that does not work yet is no finding and no follow-up. `all (whole spec)` means every story.
+- `none (pure refactor)` leaves no story lines: run the full check, judge any failure as usual and
+  close.
+- Check a Mock states line only when a ticket of this Slice builds that state (its `## Mock check`).
+
+No step checks the whole spec after the last Slice.
+
 ## 2. Start the server
 
 **No gx fixture.** When `[ -d testutil/gxfixture ]` fails from the repo root, start no gx server and
