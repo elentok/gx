@@ -111,7 +111,9 @@ These are rules for the Agent, in the `gx-to-tickets` skill. gx checks only the 
 - A Slice that this Design's own earlier publish run created keeps its name: it is not "taken" for a repeat publish or for a new `draft`. When the name of a Slice not yet created was taken between draft and publish, publish refuses, suggests no other name, and the Agent drafts again. Only Slices not yet created can get a new number.
 - `<project:design>-impl` stays the address that `draft`, `draft confirm-split`, `draft resume` and `publish` take, before and after publish, whatever the Slices are named.
 - Nothing finds the first Slice by the name `<design>-impl`. After publish, gx and the skills read it from the `slices:` list. Before publish, gx reads the planned names from the draft manifest, the ticket hand-in included.
-- An epic named `<design>-impl` that no list holds belongs to the Design only when the Design's list is empty and its draft manifest plans no other name for the first Slice. This holds for every reader of that link, such as hold and the Initiative back-link.
+- So an empty list stands for the Slices the draft manifest plans, with their branches (the Design's branch plus the same suffix). It stands for `<design>-impl` only when there is no manifest or the manifest plans no Slice name. One shared lookup answers this for every reader of an empty list, such as the after-Branch check (and with it the design worktree and its cleanup), hold, auto-queue and the Initiative view.
+- An epic named `<design>-impl` that no list holds belongs to the Design only when the Design's list is empty and its draft manifest plans no other name for the first Slice. This holds for every reader of that link, such as hold, the Initiative back-link, `gx tickets epic add` and `gx tickets validate`. `validate` reports a first Slice missing from the list only in that case. Existing Migration steps keep their frozen name rule.
+- Archive and unarchive keep their rename of a name pair. When the Design must take a free name, they rename a listed epic named `<design>-impl` with it, to `<new design>-impl`. This is a naming rule and does not find the first Slice. A numbered Slice has no pair. It keeps its name, is renamed alone only when its own name is taken, and its entry keeps its branch.
 
 ### Split card
 
@@ -163,11 +165,11 @@ These are rules for the Agent, in the `gx-to-tickets` skill. gx checks only the 
 - For each Slice the Agent writes the Summary and runs `ensure-code-review`, and `ensure-verify` unless the Slice has no user-visible behaviour. Then it opens the Slices, the later ones first and the first Slice last.
 - The "Published but not opened" resume in `gx-to-tickets` becomes: run publish again, then do the steps that are left for each Slice, the `## Slices` section included. It no longer says that a second publish duplicates tickets, and no longer asks the Agent to check the epic first. The existing skip rules for `verify-plan` and `ensure-verify` stay: no user-visible behaviour, and a batch with no spec.
 - The Branch step creates only the first Slice's branch, with the design branch merged. A split Design starts it from trunk, and publish sets no `base:` on any Slice.
-- `gx-design` steps 7 to 9 take the first Slice's epic and branch from the `slices:` list, not from the name `<epic>-impl`.
+- No step of `gx-design` finds a Slice by the name `<epic>-impl`. Steps 7 to 9 take the first Slice's epic and branch from the `slices:` list. Step 1's After Branch check looks for the stored branch of each entry, and with an empty list for the branches the empty-list rule under "Slice names" gives. The `design_step` text at the top of `gx-design` and in `gx-tracker-epics.md` names "the first Slice's branch", not `<epic>-impl`.
 - A split Design never asks which branch to start from. When its first Slice needs another unmerged epic (it sets `base:` or is blocked by that epic), the Branch step asks the Person to merge that epic first, then creates the branch from trunk. A one-Slice Design keeps today's question.
 - gx creates a later Slice's branch from the current trunk when its first ticket starts.
 - The run-end line names every Slice epic in list order.
-- Auto-queue, Design Ready, hold, archive and the Epic card already handle several Slices and do not change.
+- Auto-queue, Design Ready, hold, archive and the Epic card already handle several listed Slices. The only change for them is the empty-list rule under "Slice names".
 
 ### Release and base rule
 
@@ -187,11 +189,12 @@ These are rules for the Agent, in the `gx-to-tickets` skill. gx checks only the 
 - `gx tickets verify-plan` runs once per Slice with that Slice's story numbers and refuses a story of another Slice. It finds the spec of a planned later Slice before publish, from the draft manifest. It accepts lettered story numbers. A run for one Slice replaces only that Slice's verify entries, and verify entry names are unique across the manifest.
 - A pure refactor Slice gets no verify ticket.
 - Verify part and lone tickets from `verify-plan` list their stories. A verify ticket with no story list (added by hand, or the `ensure-verify` stub) does not. The `gx-verify-epic` skill says that such a ticket on a Slice reads the Design's spec and judges only the Slice's own stories, taken from the `slices:` list. The new command `gx tickets slices show <project:epic>` prints a Slice's title and story numbers. A collect ticket checks nothing and needs no list.
-- Each Slice gets a Retro by the same rule as every epic: only when Retros (evolve) are on for the project. They are off by default. No step checks the whole spec after the last Slice.
+- gx files a Retro for each Slice on its own by the same rule as for every epic: when Retros (evolve) are on for the project. They are off by default. A Person can still file one by hand with `gx evolve run`, as for any epic. No step checks the whole spec after the last Slice.
 
 ### Design page ticket-writing list
 
 - The list marks a ticket as published when any Slice of the Design holds it.
+- The Design page takes those Slices from the shared lookup under "Slice names", not from the name `<design>-impl`. This holds for a one-Slice Design whose Slice is `<design>-impl-1` too.
 - In a Design with 2 or more Slices, each published row has a link, named after its Slice epic, that opens that Slice. The list is not grouped by Slice. A one-Slice Design looks as it does today.
 
 ### Slice wording in skills
@@ -263,7 +266,10 @@ limit and neither Slice is.
 - CLI, story 15: in a fresh split-design setup, commit to trunk with the trailer `Ralph-Loop-Ticket: demo:big-impl/01-old`, then draft a plan of 3 implement tickets with no Slices. It exits 0 and names the Slice `big-impl-1`. Hand in the bodies and run `gx tickets publish demo:big-impl`. The epic `big-impl-1` exists, there is no `big-impl` epic, the `slices:` list of `demo:big` holds only epic and branch for `big-impl-1`, and `demo:big` has `completed_at`.
 - CLI, story 15: in a fresh split-design setup, draft a plan of 3 implement tickets with no Slices, hand in the bodies, then create a branch `big-impl` and publish. It exits non-zero, names the branch, and the output suggests no other name.
 - Go tests, story 15: an archived epic `big-impl` with no branch gives the name `big-impl-1`. With a branch of that name too, `draft` refuses.
-- Go tests, story 14: with a split listed or planned, an epic `big-impl` is not linked to the Design `big` (Slice lookup, hold, Initiative back-link). A failed split publish leaves the `slices:` list as it was before the run.
+- Go tests, story 14: with a split listed or planned, an epic `big-impl` is not linked to the Design `big` (Slice lookup, hold, Initiative back-link, `gx tickets epic add`). A failed split publish leaves the `slices:` list as it was before the run.
+- CLI, story 14: in a fresh split-design setup, create a git branch `big-impl`, draft the split plan, then run `gx designs worktree demo:big --json`. `after_branch` is false and `path` is the design worktree.
+- Go tests, story 14: `gx tickets validate` reports no problem for a Design that lists only `big-impl-1` while an epic `big-impl` is in the same store, live or archived.
+- Go tests, story 14: archive a finished split Design whose name is already taken in the archive. The Design gets a new name, `big-impl-1` and `big-impl-2` keep their names and stored branches, and unarchive restores the Design with both Slices. The existing test of the `<design>` and `<design>-impl` pair rename still passes.
 
 ### Split card (stories 16 to 20)
 
@@ -316,7 +322,7 @@ limit and neither Slice is.
 
 Surfaces: the `gx-design` skill text.
 
-- Skill quote: quote the Branch step (only the first Slice's branch, from trunk, with the design branch merged), its rule that a split Design waits for a needed epic to merge and a one-Slice Design keeps today's question, that steps 7 to 9 take the first Slice from the `slices:` list, step 9 and the run-end example that names every Slice.
+- Skill quote: quote the Branch step (only the first Slice's branch, from trunk, with the design branch merged), its rule that a split Design waits for a needed epic to merge and a one-Slice Design keeps today's question, that steps 7 to 9 take the first Slice from the `slices:` list, step 1's After Branch check with its empty-list rule, step 9 and the run-end example that names every Slice. Show that no step of `gx-design` finds a Slice by the name `<epic>-impl`.
 
 ### Order and landing (stories 30 to 32)
 
@@ -357,6 +363,9 @@ scenario to write: a `split` shape of `ticket-writers`, a Design published as tw
 write: on that shape, at 1440px and 390px, every row reads published, the totals count both Slices,
 each row's Slice link opens its own Slice, the list has no group headings, and there is no sideways
 scroll. On the `published` shape, no row has a Slice link.
+
+Go tests, story 38: the epic detail of a Design whose one listed Slice is `big-impl-1` marks every
+drafted ticket of that Slice as published.
 
 ### Skill wording (story 39)
 
