@@ -9,3 +9,4 @@ own ticket blocked by the expand, keeping CI green batch to batch because the ol
 Finally contract: delete the old form once no caller remains, in a ticket blocked by every migrate
 batch. When even the batches can't stay green alone, keep the sequence but let them share an
 integration branch that all block a final integrate-and-verify ticket — green is promised only there.
+When a Design splits, expand, migrate and contract stay in one Slice.

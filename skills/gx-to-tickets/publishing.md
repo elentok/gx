@@ -17,6 +17,9 @@ paths and symbols the plan names, stamps the caller lists and prints the environ
 skeleton has TODO parts for its writer: "What to build", the acceptance criteria and, with
 `mock_states`, `### Styling facts` at the end of `## Mock check`.
 
+**Split card.** On `split card: needed`, follow [splitting.md](splitting.md) before you write a body
+or start a writer.
+
 **No `writer` in the plan**: follow [writer.md](writer.md) for every body, then hand in each one with
 `gx tickets draft submit <project:epic> <slug>` (a run with no Design adds `--manifest <file>`).
 

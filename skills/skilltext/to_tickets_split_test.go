@@ -1,8 +1,11 @@
 package skilltext
 
 import (
+	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/elentok/gx/tickets/ticketspec"
 )
 
 // The main session and a writer each read only their own files, so each stays
@@ -28,6 +31,28 @@ func TestSliceMeansOnlyTheDesignSlice(t *testing.T) {
 			}
 		}
 	}
+}
+
+// The keys, commands, printed lines and card answers are what gx and the Person
+// read, so the skill names them exactly.
+func TestToTicketsSplitRules(t *testing.T) {
+	checkAnchors(t, "gx-to-tickets/splitting.md",
+		"## When to split", "## Plan keys", "## Slice rules", "## The split card",
+		"`slices:`", "`delivers`", "`refactor: true`", "`no_split_reason`",
+		`"Use this split"`, `"Keep one Slice"`, `"Split it"`, "`gx-question`",
+		"`gx tickets draft confirm-split <project:epic>`",
+		"`split card: needed`", "`split card: not needed`",
+		fmt.Sprintf("%d estimated changed code files", ticketspec.SplitLimitFiles))
+
+	const pointer = "[splitting.md](splitting.md)"
+	publishing := normalizeSpace(readFile(t, "gx-to-tickets/publishing.md"))
+	requirePhrases(t, "publishing.md step 1",
+		sectionAfter(t, publishing, "## 1. Draft and hand in", "**No `writer` in the plan**"),
+		"`split card: needed`", pointer)
+	rules := normalizeSpace(readFile(t, "gx-to-tickets/retry-and-resume.md"))
+	requirePhrases(t, "retry-and-resume Resume a draft",
+		sectionAfter(t, rules, "## Resume a draft", "start writer N"),
+		"`split card: needed`", "(splitting.md)")
 }
 
 // gx matches writers to subagents by name, so the names are exact.
