@@ -16,7 +16,7 @@ Three changes.
 2. Smaller digests: a set of cuts that lose no text the readers can use (lossless cuts), plus a 30-line cap on a tool result. Together they save about 26% of digest bytes and lose about 1.9% of the text that follow-ups quote (4 of 154 follow-ups lose one quoted span).
 3. Fewer, better follow-ups: the consultant rates each finding. Real bugs and gaps are always filed, at most 1 useful idea is filed per run, and nits are not filed. This does not make a run cheaper. It cuts the work of fixing what a run files (today a mean of 5.4 follow-ups per run, about $0.48 each to fix).
 
-This Design does not measure the result. A later Milestone of the Initiative (`usage-by-group`) shows usage per Agent group on the Stats page, and the person reads the result there.
+This Design does not measure the result. A later Milestone of the Initiative (`cost-per-run-warning`) shows each Agent group's average cost per session on the Stats page. The person compares the `gx-evolve` average there with the Nov 14 to 21 level.
 
 A full return to $2.4 is not expected. The best digest cut is worth about 12% of a run. The rest of the saving has to come from the readers no longer searching outside the digests, and that is not tested.
 
@@ -31,7 +31,7 @@ Stories 1 to 10 and 37 were about a one-off proof script. They were removed in r
 13. As a deep-reader subagent, I want to say `Not read:` for anything I would have had to read outside the digests, so that a gap is stated and not hidden.
 14. As a deep-reader subagent, I want a clear cap on tool calls, so that I know when to stop and write the report.
 15. As the Retro main session, I want the brief for the deep-readers to carry the same rule and cap every time, so that the cost does not depend on how I word it.
-16. (Removed in review. Moving repeated lookups into `gx evolve inputs` is optional, see Implementation Decisions.)
+16. (Removed in review.)
 17. As the consultant subagent, I want a pinned brief in the skill, so that my scope does not change from run to run.
 18. As the consultant subagent, I want to dedupe findings against a pre-built listing of existing follow-ups (title and `## Problem` line), so that I do not search the tracker myself.
 19. As the consultant subagent, I want the rule that I never verify code, so that I do not read Go source to judge a finding.
@@ -65,7 +65,7 @@ Stories 1 to 10 and 37 were about a one-off proof script. They were removed in r
 
 - The cause is not proven. The transcripts show that searching outside the digests drives most of the extra spend, but no source shows what makes the readers start. This spec treats the fix as a bet that two changes bring the median down: tighter instructions and smaller digests.
 - The weekly limit is tight, so there is no replay before shipping. The correct fix would be proven by a replay first. A replay costs about $2 to $5 per old/new pair, and a 2x2 test (old or new brief, old or new digests, two runs per cell) needs several pairs.
-- There is no proof script either. The person chose to ship and to read the result on the Stats page once the `usage-by-group` Milestone has built it. Until then the bet is unproven. The Stats page shows cost, not whether a cheaper run finds fewer bugs.
+- There is no proof script either. The person chose to ship and to read the result on the Stats page once the `cost-per-run-warning` Milestone has built it. Until then the bet is unproven. The Stats page shows cost, not whether a cheaper run finds fewer bugs.
 
 ### Evolve skill: deep-reader brief
 
@@ -97,11 +97,6 @@ Stories 1 to 10 and 37 were about a one-off proof script. They were removed in r
 - A finding that becomes a "seen again" entry on an existing follow-up files nothing new and does not count toward the cap. This also holds for nits and for ideas over the cap that have a match: the entry is still added. When the follow-up filing skill turns the first idea into a "seen again" entry or drops it, the next idea in the order is handed to it.
 - A finding held back by these rules is listed under **Not filed** in the run's report, with the reason "nit" or "over the idea cap".
 - The cap is fixed in the skill text. There is no new setting.
-
-### Moving repeated lookups into `gx evolve inputs` (optional)
-
-- The implementer may move a lookup that readers keep doing into `gx evolve inputs`, such as a column or a short block in the table. Which lookups is the implementer's choice, picked from what readers still ask for, as seen in the pre-merge transcripts. It is not required, and nothing depends on it.
-- Any such addition follows the table's current form (the text table and the JSON output stay in step).
 
 ### Digest cuts (Claude path)
 
@@ -152,13 +147,14 @@ Stories 23 to 36 (the digests):
 Story 38:
 
 - Flow-catalog flows: none.
-- CLI checks: read the spec and verify that each value the person did not decide (call allowances, marker wording, the lookups moved into the inputs verb) is marked as the implementer's choice.
+- CLI checks: read the spec and verify that each value the person did not decide (call allowances, marker wording, the order of the cuts) is marked as the implementer's choice.
 - New flows or scenarios to write: none.
 
 Stories 39 to 43 (the rating and the cap):
 
 - Flow-catalog flows: none.
-- CLI checks: read the skill's triage and filing steps. Verify they state the three levels with their rules, file every real bug and gap, file no nit, file at most 1 useful idea per run in the consultant's impact order, keep "seen again" entries outside the cap, and list each held finding under **Not filed** with "nit" or "over the idea cap".- New flows or scenarios to write: none.
+- CLI checks: read the skill's triage and filing steps. Verify they state the three levels with their rules, file every real bug and gap, file no nit, file at most 1 useful idea per run in the consultant's impact order, keep "seen again" entries outside the cap, and list each held finding under **Not filed** with "nit" or "over the idea cap".
+- New flows or scenarios to write: none.
 
 ## Self-decided design questions
 
@@ -173,7 +169,8 @@ Stories 39 to 43 (the rating and the cap):
 
 ## Out of Scope
 
-- Measuring the result. There is no proof script. The `usage-by-group` Milestone shows the cost on the Stats page.
+- Measuring the result. There is no proof script. The `cost-per-run-warning` Milestone shows the average cost per session on the Stats page.
+- Moving repeated lookups into `gx evolve inputs`. Revisit it once the cost is visible. The follow-ups listing is not part of this and stays required.
 - Why implement sessions hold more digest text than before. Deferred to the `review-merge-cost` Milestone.
 - The Codex path: its digests, and measuring its Retros.
 - A replay of an old and a new `gx evolve` (a 2x2 test) before shipping.
