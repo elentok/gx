@@ -194,7 +194,7 @@ Stories 39 to 43 (the rating and the cap):
 - Judging follow-up quality. The proof counts follow-ups and costs, and a person reads them.
 - The other Agent groups that grew since Nov 26 (`gx-code-review`, `gx-merge`, interactive sessions), the Stats page and the weekly alert. They are other Milestones of the Initiative.
 - Skipping subagent digests, a 10-line cap, dropping `Read` bodies, dropping thinking.
-- Changing the deep-read cap (`evolve.deep-read-cap`, still 8) or the models of the helpers.
+- Changing the deep-read cap (`evolve.deep-read-cap`, still 8) or the models of the helpers. Haiku deep-readers were tested and found too few of the real bugs, so they stay on Sonnet. A Sonnet consultant was not tested.
 - Finding the trigger for the outside searching beyond what the transcripts showed.
 
 ## Further Notes
@@ -205,3 +205,4 @@ Stories 39 to 43 (the rating and the cap):
 - The research is on the branches `research/evolve-deepread-cost-cause` and `research/evolve-digest-safe-cuts`. Their probe commands re-run the measures.
 - The Person's wish: cut the cost, and lose little. The median need not return to $2.4.
 - The rating levels and the follow-up numbers come from the branch `research/evolve-value-and-cheaper-design`: the last 100 evolve follow-ups rated 40 real bugs or gaps, 50 useful ideas and 10 nits, by one rater.
+- The Haiku test is on the branch `research/evolve-haiku-deepread-probe`: on the same digests, Haiku deep-readers found 5 of 12 real bugs that a script or one judgement can find (8 with partial matches), Sonnet 11. The bar was 80%.
