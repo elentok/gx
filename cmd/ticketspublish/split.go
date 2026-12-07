@@ -90,16 +90,14 @@ func sameFile(a, b string) bool {
 }
 
 // checkSliceNames refuses each planned name that was taken since the draft. A
-// name the Design's list or the publish record shows as its own is not checked.
+// Slice that is listed or already created keeps its name unchecked.
 func checkSliceNames(projectDir, project string, record ticketspec.Published, targets []publishTarget) error {
 	var errs []error
 	for _, t := range targets {
 		if t.Planned == nil {
 			continue
 		}
-		key := project + ":" + t.Name
-		if listsEpic(t.Planned.Design.Listed, t.Name) || record.Epic(key) != nil ||
-			slices.ContainsFunc(record.Tickets, func(r ticketspec.PublishedRow) bool { return r.Epic == key }) {
+		if listsEpic(t.Planned.Design.Listed, t.Name) || record.SliceCreated(project+":"+t.Name, filepath.Join(projectDir, t.Name)) {
 			continue
 		}
 		if err := t.refuseName(projectDir, project); err != nil {

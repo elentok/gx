@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -21,6 +22,7 @@ import (
 	"github.com/elentok/gx/selfbuild"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/epicname"
+	designslices "github.com/elentok/gx/tickets/slices"
 	"github.com/elentok/gx/tickets/ticketspec"
 )
 
@@ -96,16 +98,47 @@ func (d Deps) draftManifest(cwd, epicArg, flag string) (manifest, project, desig
 	return manifest, project, base, nil
 }
 
+// ownSlices is the Design's list, extended by the Slices of the manifest's
+// publish that exist but a stopped run did not list.
+func ownSlices(listed []designslices.Entry, manifest, projectDir, project string) ([]designslices.Entry, error) {
+	// A first draft has no manifest, and AppendDraftManifest reports a bad one.
+	m, err := ticketspec.LoadManifest(manifest)
+	if err != nil {
+		return listed, nil
+	}
+	record, err := ticketspec.ReadPublished(manifest)
+	if err != nil {
+		return nil, err
+	}
+	var own []designslices.Entry
+	for _, s := range m.Slices {
+		isListed := slices.ContainsFunc(listed, func(e designslices.Entry) bool { return e.Epic == s.Epic })
+		if !isListed && !record.SliceCreated(project+":"+s.Epic, filepath.Join(projectDir, s.Epic)) {
+			break
+		}
+		own = append(own, designslices.Entry{Epic: s.Epic})
+	}
+	if len(own) > len(listed) {
+		return own, nil
+	}
+	return listed, nil
+}
+
 // namedSplit is the plan's split with the epic name of every Slice. mapDir is
 // the Design's folder; a plan with no `slices` is one Slice.
-func namedSplit(plan ticketspec.DraftPlan, mapDir, project, design string) (ticketspec.ManifestSplit, error) {
+func namedSplit(plan ticketspec.DraftPlan, manifest, mapDir, project, design string) (ticketspec.ManifestSplit, error) {
 	split := plan.Split()
 	if len(split.Slices) == 0 {
 		split.Slices = []ticketspec.SliceRecord{{}}
 	}
 	entry := tickets.LoadEpicTicketMD(mapDir)
-	names, err := epicname.SliceNames(filepath.Dir(mapDir), project, epicname.Design{
-		Name: design, Branch: cmp.Or(entry.BranchName, design), Listed: entry.Slices,
+	projectDir := filepath.Dir(mapDir)
+	listed, err := ownSlices(entry.Slices, manifest, projectDir, project)
+	if err != nil {
+		return split, err
+	}
+	names, err := epicname.SliceNames(projectDir, project, epicname.Design{
+		Name: design, Branch: cmp.Or(entry.BranchName, design), Listed: listed,
 	}, len(split.Slices))
 	if err != nil {
 		return split, err
@@ -191,7 +224,7 @@ func (d Deps) runDraft(o draftOptions, w io.Writer) error {
 	// A held name refuses here, before any file is written.
 	split := plan.Split()
 	if o.Design != "" {
-		if split, err = namedSplit(plan, filepath.Dir(dir), o.Project, o.Design); err != nil {
+		if split, err = namedSplit(plan, o.ManifestPath, filepath.Dir(dir), o.Project, o.Design); err != nil {
 			return err
 		}
 	}

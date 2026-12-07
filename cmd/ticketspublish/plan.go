@@ -254,11 +254,13 @@ func planPublish(epicPath, manifestPath, commit string, opts publishOptions, sco
 	if err := errors.Join(laterErrs...); err != nil {
 		return nil, err
 	}
-	for slug, row := range scope.Earlier {
-		if row.Deleted {
-			groups.deleted[slug] = row.Address
-		}
+	// The entries of the other Slices, later ones too. They are looked up apart:
+	// a written one is named by its address and never blocks by ID.
+	outer, err := sortEntries(record, scope.Keys, projectDir, epicPath, epic, otherEntries)
+	if err != nil {
+		return nil, err
 	}
+	maps.Copy(groups.deleted, outer.deleted)
 	if err := groups.refusals(m.Entries); err != nil {
 		return nil, err
 	}
@@ -275,6 +277,9 @@ func planPublish(epicPath, manifestPath, commit string, opts publishOptions, sco
 	bodyIDs := map[string]string{ticketspec.CommitSlug: commit}
 	for slug, row := range scope.Earlier {
 		bodyIDs[slug] = row.Address
+	}
+	for slug, f := range outer.written {
+		bodyIDs[slug] = f.Address
 	}
 	for slug, f := range groups.written {
 		ids[slug], bodyIDs[slug] = f.ID, f.ref()

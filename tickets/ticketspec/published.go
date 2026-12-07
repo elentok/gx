@@ -81,6 +81,20 @@ func (p *Published) Row(slug string, epics ...string) *PublishedRow {
 	return nil
 }
 
+// SliceCreated reports whether a run of this publish created the epic at
+// epicPath, so that its name is the Design's own. A note alone is not enough: a
+// run can stop before it creates the folder.
+func (p *Published) SliceCreated(epic, epicPath string) bool {
+	if note := p.Epic(epic); note != nil {
+		if note.Done {
+			return true
+		}
+		info, err := os.Stat(epicPath)
+		return err == nil && info.IsDir()
+	}
+	return slices.ContainsFunc(p.Tickets, func(r PublishedRow) bool { return r.Epic == epic })
+}
+
 // Remove drops the row of slug in epic.
 func (p *Published) Remove(epic, slug string) {
 	p.Tickets = slices.DeleteFunc(p.Tickets, func(r PublishedRow) bool { return r.Epic == epic && r.Slug == slug })
