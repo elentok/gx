@@ -3,7 +3,6 @@ package epics
 import (
 	"errors"
 	"io/fs"
-	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -14,17 +13,17 @@ import (
 	wiretw "github.com/elentok/gx/server/wire/ticketwriting"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/oneoff"
+	sliceslist "github.com/elentok/gx/tickets/slices"
 	"github.com/elentok/gx/tickets/ticketspec"
 )
 
-// publishedSlugs maps the slug of each ticket of impl to its ID.
-func publishedSlugs(impl tickets.Epic) map[string]string {
-	published := map[string]string{}
+// addPublished adds each ticket of impl to published, by its slug. slice is the
+// address the rows show, empty for none.
+func addPublished(published map[string]ticketwriting.Published, impl tickets.Epic, slice string) {
 	for _, t := range impl.Tickets {
 		_, slug, _ := strings.Cut(strings.TrimSuffix(filepath.Base(t.FilePath()), ".md"), "-")
-		published[slug] = t.DisplayNumber()
+		published[slug] = ticketwriting.Published{ID: t.DisplayNumber(), Slice: slice}
 	}
-	return published
 }
 
 // writtenCounts counts m's drafted tickets and those written, by the rules of
@@ -36,22 +35,36 @@ func writtenCounts(m tickets.Epic, impls ...tickets.Epic) (written, total int) {
 	if err != nil {
 		return 0, 0
 	}
-	published := map[string]string{}
+	published := map[string]ticketwriting.Published{}
 	for _, impl := range impls {
-		maps.Copy(published, publishedSlugs(impl))
+		addPublished(published, impl, "")
 	}
 	built := ticketwriting.Build(ticketwriting.Input{Rows: progress.Tickets, Published: published})
 	return built.Written, built.Total
 }
 
 // ticketWriting is the ticket-writing progress of the map at address, nil while
-// its drafts folder holds no manifest. impl is the zero Epic before publish.
-func (s *Epics) ticketWriting(address string, m, impl tickets.Epic) *wiretw.TicketWriting {
+// its drafts folder holds no manifest. byName holds the project's epics, which
+// lack a Slice before its publish.
+func (s *Epics) ticketWriting(address string, m tickets.Epic, byName map[string]tickets.Epic) *wiretw.TicketWriting {
 	path := ticketspec.DraftManifestPath(m.Path)
-	published := publishedSlugs(impl)
+	published := map[string]ticketwriting.Published{}
 	var implIDs []string
-	for _, t := range impl.Tickets {
-		implIDs = append(implIDs, t.Identifier)
+	project, _, _ := strings.Cut(address, ":")
+	names := sliceslist.EpicsOf(m.Name, m.Path, m.Slices)
+	for _, name := range names {
+		impl, ok := byName[name]
+		if !ok {
+			continue
+		}
+		slice := ""
+		if len(names) > 1 {
+			slice = project + ":" + name
+		}
+		addPublished(published, impl, slice)
+		for _, t := range impl.Tickets {
+			implIDs = append(implIDs, t.Identifier)
+		}
 	}
 
 	manifest, err := ticketspec.ParseManifest(path, implIDs)

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -51,6 +52,68 @@ func ticketWritingOf(t *testing.T, h *servertest.Harness, base, epic string) *wi
 		t.Fatal(err)
 	}
 	return d.TicketWriting
+}
+
+func TestEpicDetail_TicketWritingSlices(t *testing.T) {
+	t.Parallel()
+	const entries = "  - slug: first\n    type: implement\n    body: first.md\n  - slug: second\n    type: implement\n    body: second.md\n"
+	store := t.TempDir()
+	design := func(name, slicesList, manifest string) {
+		t.Helper()
+		rigs.WriteEpicFiles(t, store, name, "---\nstatus: open\nkind: map\ndesign_step: create-tickets\n"+slicesList+"---\n", nil)
+		writeDrafts(t, store, name)
+		if manifest != "" {
+			path := filepath.Join(store, "proj", name, "drafts", "manifest.yaml")
+			if err := os.WriteFile(path, []byte(manifest), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	slice := func(epic string, issues map[string]string) {
+		t.Helper()
+		rigs.WriteEpicFiles(t, store, epic, "---\nstatus: draft\n---\n", issues)
+	}
+	first := rigs.IssueMD("01", "open", "", "First")
+
+	design("big", "slices:\n  - epic: big-impl-1\n    branch: big-impl-1\n", "")
+	slice("big-impl-1", map[string]string{"01-first.md": first, "02-second.md": rigs.IssueMD("02", "open", "", "Second")})
+
+	design("two", "slices:\n  - epic: two-impl-1\n    branch: two-impl-1\n  - epic: two-impl-2\n    branch: two-impl-2\n",
+		"slices:\n  - title: One\n    delivers: A.\n  - title: Two\n    delivers: B.\ntickets:\n"+
+			"  - slug: first\n    type: implement\n    slice: 1\n    body: first.md\n"+
+			"  - slug: second\n    type: implement\n    slice: 2\n    body: second.md\n")
+	slice("two-impl-1", map[string]string{"01-first.md": first})
+	slice("two-impl-2", map[string]string{"01-second.md": rigs.IssueMD("01", "open", "", "Second")})
+
+	design("plan", "", "slices:\n  - epic: plan-impl-1\ntickets:\n"+entries)
+	slice("plan-impl-1", map[string]string{"01-first.md": first})
+
+	h := servertest.StartWithStore(t, store, func(c *server.Config) { c.WebAddr = "127.0.0.1:0" })
+	hs, err := h.Client.Handshake(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	published := func(number, title, slice string) wiretw.DraftedTicket {
+		return wiretw.DraftedTicket{Number: number, Title: title, State: wiretw.DraftStatePublished, Slice: slice}
+	}
+	for epic, want := range map[string][]wiretw.DraftedTicket{
+		"big":  {published("01", "First", ""), published("02", "Second", "")},
+		"two":  {published("01", "First", "proj:two-impl-1"), published("01", "Second", "proj:two-impl-2")},
+		"plan": {published("01", "First", ""), {Number: "02", Title: "Second", State: wiretw.DraftStateWaiting}},
+	} {
+		got := ticketWritingOf(t, h, hs.WebURL, epic)
+		if got == nil || len(got.Writers) != 1 {
+			t.Errorf("%s: ticket writing = %+v", epic, got)
+			continue
+		}
+		if rows := got.Writers[0].Tickets; !slices.Equal(rows, want) {
+			t.Errorf("%s: rows = %+v, want %+v", epic, rows, want)
+		}
+		if wantCount := len(want); epic != "plan" && got.Published != wantCount {
+			t.Errorf("%s: published = %d, want %d", epic, got.Published, wantCount)
+		}
+	}
 }
 
 func TestEpicDetail_TicketWriting(t *testing.T) {

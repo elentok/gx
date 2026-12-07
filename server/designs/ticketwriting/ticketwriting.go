@@ -29,13 +29,20 @@ type Main struct {
 	CurrentCall *wire.SessionInFlightTool
 }
 
+// Published is where a drafted ticket was published.
+type Published struct {
+	ID string
+	// Slice is the address of the Slice holding it, empty for none to show.
+	Slice string
+}
+
 // Input is what the state of ticket writing is derived from.
 type Input struct {
 	Rows []ticketspec.TicketProgress
 	// Order lists the manifest's slugs in publish order.
 	Order []string
-	// Published maps a published ticket's slug to its ID.
-	Published map[string]string
+	// Published holds each published ticket by its slug.
+	Published map[string]Published
 	// Runs are the runs of every Design session of the map.
 	Runs []Run
 	Main Main
@@ -67,7 +74,7 @@ func Build(in Input) wiretw.TicketWriting {
 		rows = rows[n:]
 
 		handedIn := !slices.ContainsFunc(own, func(r ticketspec.TicketProgress) bool {
-			return r.State != ticketspec.ProgressWritten && in.Published[r.Slug] == ""
+			return r.State != ticketspec.ProgressWritten && in.Published[r.Slug].ID == ""
 		})
 		var w wiretw.TicketWriter
 		if number == 0 {
@@ -176,14 +183,14 @@ func lastHandIn(rows []ticketspec.TicketProgress) time.Time {
 	return last
 }
 
-func draftedTicket(r ticketspec.TicketProgress, position int, publishedID string, writerFailed bool) wiretw.DraftedTicket {
+func draftedTicket(r ticketspec.TicketProgress, position int, published Published, writerFailed bool) wiretw.DraftedTicket {
 	t := wiretw.DraftedTicket{Title: r.Title, State: wiretw.DraftStateWaiting}
 	if position > 0 {
 		t.Number = fmt.Sprintf("%02d", position)
 	}
 	switch {
-	case publishedID != "":
-		t.Number, t.State = publishedID, wiretw.DraftStatePublished
+	case published.ID != "":
+		t.Number, t.State, t.Slice = published.ID, wiretw.DraftStatePublished, published.Slice
 		return t
 	case r.State == ticketspec.ProgressWritten:
 		t.State = wiretw.DraftStateWritten

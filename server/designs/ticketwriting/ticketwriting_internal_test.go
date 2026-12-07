@@ -207,7 +207,7 @@ func TestBuild_NumbersPublishedTicketsAndTotals(t *testing.T) {
 		},
 		// The manifest also holds an entry with no progress row.
 		Order:     []string{"r", "other", "w", "p", "n"},
-		Published: map[string]string{"p": "07"},
+		Published: map[string]Published{"p": {ID: "07"}},
 		Runs:      []Run{ended("s1", "c3", "writer 3", 0, "")},
 	})
 	var tickets [][]wiretw.DraftedTicket
@@ -241,7 +241,7 @@ func TestBuild_AllPublishedTotals(t *testing.T) {
 		// The progress rows may lag the publish.
 		Rows:      []ticketspec.TicketProgress{row("a", 1, ticketspec.ProgressWritten), row("b", 2, ticketspec.ProgressRefused, "x")},
 		Order:     []string{"a", "b"},
-		Published: map[string]string{"a": "01", "b": "02"},
+		Published: map[string]Published{"a": {ID: "01"}, "b": {ID: "02"}},
 	})
 	totals := []int{got.Total, got.Written, got.Refused, got.NotWritten, got.Published}
 	if want := []int{2, 2, 0, 0, 2}; !reflect.DeepEqual(totals, want) {

@@ -36,6 +36,9 @@ type DraftedTicket struct {
 	State  DraftState `json:"state"`
 	// Problems counts what the last hand-in was refused for.
 	Problems int `json:"problems,omitempty"`
+	// Slice is the `project:epic` address of the Slice holding a published
+	// ticket, set only in a Design of 2 or more Slices.
+	Slice string `json:"slice,omitempty"`
 }
 
 // TicketWriter is one writer and its tickets. The main session's writer has
