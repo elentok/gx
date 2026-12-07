@@ -56,16 +56,34 @@ type Session struct {
 // Subagent is one subagent transcript of a claude session.
 type Subagent struct{ Name, Markdown string }
 
+// Option changes how Lookup renders a session.
+type Option func(*exporter)
+
+// exporter renders one claude-format transcript.
+type exporter func(path string) (string, error)
+
+// Digest renders claude-format transcripts with tool results cut and secrets
+// replaced by redact. Codex rollouts are not affected.
+func Digest(redact *strings.Replacer) Option {
+	return func(e *exporter) {
+		*e = func(path string) (string, error) { return claudehistory.ExportDigest(path, redact) }
+	}
+}
+
 // Lookup tries the claude transcript, then the native agent directory at
 // agentDir ("" skips it), then the codex rollout.
-func Lookup(r Roots, agentDir, id string) (Session, error) {
+func Lookup(r Roots, agentDir, id string, opts ...Option) (Session, error) {
+	export := exporter(claudehistory.ExportMarkdown)
+	for _, opt := range opts {
+		opt(&export)
+	}
 	if r.Home != "" {
 		matches, err := transcript.FindByID(r.Home, id)
 		if err != nil {
 			return Session{}, err
 		}
 		if len(matches) > 0 {
-			return claudeSession(matches[0])
+			return claudeSession(matches[0], export)
 		}
 	}
 	if agentDir != "" {
@@ -75,7 +93,7 @@ func Lookup(r Roots, agentDir, id string) (Session, error) {
 		// transcript search above already missed, and its own log is raw
 		// terminal bytes.
 		case err == nil && d.Meta.SessionID == id && !d.ReadsTranscript() && !d.Pruned():
-			md, err := claudehistory.ExportMarkdown(d.Log())
+			md, err := export(d.Log())
 			if err != nil {
 				return Session{}, err
 			}
@@ -98,8 +116,8 @@ func Lookup(r Roots, agentDir, id string) (Session, error) {
 
 // claudeSession exports the transcript at path and the ones in
 // "<session>/subagents" next to it.
-func claudeSession(path string) (Session, error) {
-	md, err := claudehistory.ExportMarkdown(path)
+func claudeSession(path string, export exporter) (Session, error) {
+	md, err := export(path)
 	if err != nil {
 		return Session{}, err
 	}
@@ -109,7 +127,7 @@ func claudeSession(path string) (Session, error) {
 	}
 	s := Session{Source: Claude, Markdown: md}
 	for _, f := range files {
-		md, err := claudehistory.ExportMarkdown(f)
+		md, err := export(f)
 		if err != nil {
 			return Session{}, err
 		}

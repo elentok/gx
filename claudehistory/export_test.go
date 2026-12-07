@@ -198,6 +198,26 @@ func exportNumberedResult(t *testing.T, n int, isError bool) string {
 	return out
 }
 
+func TestExportMarkdownDefaultKeepsFullResults(t *testing.T) {
+	for _, c := range []struct {
+		lines   int
+		isError bool
+	}{{50, false}, {100, true}} {
+		if out := exportNumberedResult(t, c.lines, c.isError); strings.Contains(out, "omitted") {
+			t.Errorf("%d lines (error=%t) were cut:\n%s", c.lines, c.isError, out)
+		}
+	}
+
+	wide := strings.Repeat("a", 9000)
+	out, err := ExportMarkdown(writeFixture(t, `{"type":"user","message":{"role":"user","content":[{"type":"tool_result","content":"`+wide+`"}]}}`+"\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, wide) {
+		t.Errorf("wide line was cut: %d bytes out", len(out))
+	}
+}
+
 func TestExportMarkdownToolResultKeepsHeadAndTail(t *testing.T) {
 	out := exportNumberedResult(t, 80, false)
 	for _, want := range []string{"line 1\n", "line 25\n", "line 56\n", "line 80\n", "... (30 lines omitted)"} {

@@ -9,6 +9,8 @@ import (
 	"os"
 	"regexp"
 	"strings"
+
+	"github.com/elentok/gx/digestcut"
 )
 
 const (
@@ -20,6 +22,17 @@ const (
 // Noise records (system, isMeta, command wrappers) are stripped.
 // Sidechain turns are included and marked.
 func ExportMarkdown(path string) (string, error) {
+	return export(path, nil)
+}
+
+// ExportDigest is ExportMarkdown with tool results cut to digest size. redact
+// hides secrets in a result before it is cut.
+func ExportDigest(path string, redact *strings.Replacer) (string, error) {
+	return export(path, redact)
+}
+
+// export renders a digest when redact is set.
+func export(path string, redact *strings.Replacer) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return "", err
@@ -62,7 +75,7 @@ func ExportMarkdown(path string) (string, error) {
 			continue
 		}
 
-		rendered := renderTurn(rec, msg)
+		rendered := renderTurn(rec, msg, redact)
 		if rendered == "" {
 			continue
 		}
@@ -101,7 +114,7 @@ type exportBlock struct {
 	Source    ImageSource     `json:"source"`
 }
 
-func renderTurn(rec exportLine, msg exportMessage) string {
+func renderTurn(rec exportLine, msg exportMessage, redact *strings.Replacer) string {
 	role := msg.Role
 	if role == "" {
 		role = rec.Type
@@ -149,7 +162,7 @@ func renderTurn(rec exportLine, msg exportMessage) string {
 			return ""
 		}
 		for _, b := range blocks {
-			r := renderBlock(b)
+			r := renderBlock(b, redact)
 			if r != "" {
 				rendered = append(rendered, r)
 			}
@@ -198,7 +211,7 @@ func exportUserText(s string) string {
 	return strings.TrimSpace(strings.TrimSpace(name+" "+args) + "\n\n" + s)
 }
 
-func renderBlock(b exportBlock) string {
+func renderBlock(b exportBlock, redact *strings.Replacer) string {
 	switch b.Type {
 	case "text":
 		return strings.TrimSpace(b.Text)
@@ -213,7 +226,7 @@ func renderBlock(b exportBlock) string {
 		return renderToolUse(b)
 
 	case "tool_result":
-		return renderToolResult(b)
+		return renderToolResult(b, redact)
 
 	case "image":
 		return b.Source.Placeholder()
@@ -240,36 +253,23 @@ func renderToolUse(b exportBlock) string {
 	return fmt.Sprintf("**%s**\n```json\n%s\n```", b.Name, inputJSON)
 }
 
-func renderToolResult(b exportBlock) string {
+func renderToolResult(b exportBlock, redact *strings.Replacer) string {
 	text := extractToolResultText(b.Content)
 
 	prefix := "**Result:**"
-	if b.IsError {
-		prefix = "**Result (error):**"
-	}
-
 	limit := toolResultLineLimit
 	if b.IsError {
+		prefix = "**Result (error):**"
 		limit = errorResultLineLimit
 	}
 
-	return fmt.Sprintf("%s\n```\n%s\n```", prefix, headAndTail(text, limit))
-}
-
-// headAndTail keeps the first and last limit/2 lines of text and replaces the
-// middle with an omitted-lines marker. The end of a result (an error, a test
-// summary) is usually what matters, so a head-only cut is not enough.
-func headAndTail(text string, limit int) string {
-	lines := strings.Split(text, "\n")
-	if len(lines) <= limit {
-		return text
+	if redact != nil {
+		text = digestcut.Result(redact.Replace(text))
+	} else {
+		text = digestcut.HeadAndTail(text, limit)
 	}
-	keep := limit / 2
-	omitted := len(lines) - 2*keep
-	out := append([]string{}, lines[:keep]...)
-	out = append(out, fmt.Sprintf("... (%d lines omitted)", omitted))
-	out = append(out, lines[len(lines)-keep:]...)
-	return strings.Join(out, "\n")
+
+	return fmt.Sprintf("%s\n```\n%s\n```", prefix, text)
 }
 
 func extractToolResultText(raw json.RawMessage) string {

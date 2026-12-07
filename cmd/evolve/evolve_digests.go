@@ -93,7 +93,8 @@ func digestSession(env evolveEnv, t evolveTarget, dir string, row InputsRow, ses
 		label := worktree.IterationLabel(t.name, ticket)
 		agentDir = filepath.Join(nativerunner.AgentsRoot(env.stateDir, t.project), label)
 	}
-	s, err := sessionlookup.Lookup(sessionlookup.Roots{Home: env.homeDir, CodexHome: env.codexHome}, agentDir, session)
+	redact := secretRedactor(env.cfg)
+	s, err := sessionlookup.Lookup(sessionlookup.Roots{Home: env.homeDir, CodexHome: env.codexHome}, agentDir, session, sessionlookup.Digest(redact))
 	if err != nil {
 		return nil, err
 	}
@@ -101,7 +102,6 @@ func digestSession(env evolveEnv, t evolveTarget, dir string, row InputsRow, ses
 		return []InputsDigest{{Session: session, Kind: kind, Source: s.Source}}, nil
 	}
 	base := fmt.Sprintf("%s-%s", ticket, session)
-	redact := secretRedactor(env.cfg)
 	write := func(name, content string) (string, error) {
 		return name, os.WriteFile(filepath.Join(dir, name), []byte(redact.Replace(content)), 0o644)
 	}
