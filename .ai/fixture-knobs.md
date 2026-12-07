@@ -150,6 +150,15 @@ Each entry says what a shape seeds and where it is defined.
   - Seeds: every Retro state on Designs, archived and name-reusing epics, Retros blocking Cleanup Archive,
     broken Retro links the pending repair step removes (`PendingMigrations`)
   - Defined in: `spec/retrolinks.go`
+- `split-design`
+  - Seeds: the Design `demo:big` at Create tickets, its spec (user stories 1 to 4 and their Verification
+    entries) on `big-design`, and its design worktree. No draft and no Slice epic or branch
+  - Shipped in `$GXF_REPO/../split-design/`: `big-plan.yaml` (30 tickets, Slices `big-impl-1` and
+    `big-impl-2`), `small-plan.yaml` (3 tickets, no Slices) and `hand-in.sh` (run with `sh` in the
+    worktree after `draft`: writes each unwritten body and hands in every one)
+  - Worktree path: `"$GXF_GX" designs worktree demo:big --json`. Read it before a check creates any
+    `big-*` branch
+  - Defined in: `spec/splitdesign/`, `catalog/splitdesignscenarios.go`
 - `ticket-writers`
   - Seeds: a Design at Create tickets with three running writer subagents and seeded drafts, handed in by
     real `draft submit` runs (`PostStart` with `Gx`)
