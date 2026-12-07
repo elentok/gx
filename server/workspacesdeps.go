@@ -83,7 +83,7 @@ func (d workspacesDirectory) DesignSlices(design string) []string {
 		return nil
 	}
 	project, _, _ := tickets.ParseEpicAddress(design)
-	epics := sliceslist.Epics(name, ix.All(name))
+	epics := ix.EpicNames(name)
 	out := make([]string, len(epics))
 	for i, e := range epics {
 		out[i] = project + ":" + e

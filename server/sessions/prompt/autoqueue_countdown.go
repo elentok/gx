@@ -2,6 +2,7 @@ package prompt
 
 import (
 	"cmp"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -9,7 +10,6 @@ import (
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/sound"
 	"github.com/elentok/gx/tickets"
-	sliceslist "github.com/elentok/gx/tickets/slices"
 )
 
 // AutoQueueDeadline is when the session's auto-queue countdown ends; zero with
@@ -76,12 +76,16 @@ func (p *autoQueuer) startAutoQueue(id, ticket string) bool {
 // in order. Any failure names itself in a banner; a refusal of one Slice stops
 // there, so no later Slice queues.
 func (p *autoQueuer) queueAtCountdownEnd(id, project, mapName string) {
-	subject := sliceslist.FirstEpic(mapName)
+	design := tickets.Epic{Name: mapName}
+	if dir, err := p.projects.Dir(project); err == nil {
+		design.Path = filepath.Join(dir, mapName)
+	}
 	if epics, err := p.projects.Epics(project); err == nil {
 		if i := slices.IndexFunc(epics, func(e tickets.Epic) bool { return e.Name == mapName }); i >= 0 {
-			subject = strings.Join(slicesOf(epics[i]), ", ")
+			design = epics[i]
 		}
 	}
+	subject := strings.Join(slicesOf(design), ", ")
 	fail := func(why string) {
 		p.log.Info("auto-queue did not queue", "session", id, "epic", subject, "why", why)
 		p.sessions.Banners.Trigger(id, sound.Attention, "Auto-queue did not queue "+subject+": "+why)

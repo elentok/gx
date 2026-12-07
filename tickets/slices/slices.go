@@ -83,28 +83,22 @@ func BranchFor(design, designBranch, epic string) string {
 	return designBranch + strings.TrimPrefix(epic, design)
 }
 
-// Epics is the epic name of each Slice of a Design's list. An empty list is
-// the single first Slice, as for a Design that stores none.
-func Epics(design string, list []Entry) []string {
-	if len(list) == 0 {
-		return []string{FirstEpic(design)}
-	}
-	out := make([]string, len(list))
-	for i, e := range list {
+// EpicsOf is the epic name of each Slice of the Design, as Of answers them.
+func EpicsOf(design, designDir string, list []Entry) []string {
+	of := Of(design, designDir, "", list)
+	out := make([]string, len(of))
+	for i, e := range of {
 		out[i] = e.Epic
 	}
 	return out
 }
 
-// Branches is the stored branch of each Slice of a Design's list. An empty
-// list is the single first Slice, and a first Slice with no stored branch gets
-// the first-Slice branch of designBranch.
-func Branches(designBranch string, list []Entry) []string {
-	if len(list) == 0 {
-		return []string{FirstBranch(designBranch)}
-	}
-	out := make([]string, len(list))
-	for i, e := range list {
+// BranchesOf is the branch of each Slice of the Design, as Of answers them. A
+// first Slice with no stored branch gets the first-Slice branch of designBranch.
+func BranchesOf(design, designDir, designBranch string, list []Entry) []string {
+	of := Of(design, designDir, designBranch, list)
+	out := make([]string, len(of))
+	for i, e := range of {
 		out[i] = e.Branch
 	}
 	if out[0] == "" {
@@ -268,8 +262,7 @@ func (ix *Index) EpicNames(design string) []string {
 	if _, ok := ix.lists[k]; !ok {
 		k.archived = true
 	}
-	list := Of(design, ix.dirs[k], "", ix.lists[k])
-	return Epics(design, list)
+	return EpicsOf(design, ix.dirs[k], ix.lists[k])
 }
 
 // IsMap reports whether design is a `kind: map` Design of the index.

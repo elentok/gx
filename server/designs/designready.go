@@ -29,8 +29,9 @@ func ticketCounts(epics []tickets.Epic) map[string]int {
 // cannot be taken sends nothing: a message may be lost, never doubled. The
 // mark keeps it once across restarts, as the first scan of a run treats every
 // Design as moved.
-func (s *Designs) sendReady(project, epic string, list []sliceslist.Entry, counts map[string]int) {
-	epics := sliceslist.Epics(epic, list)
+func (s *Designs) sendReady(project string, design tickets.Epic, counts map[string]int) {
+	epic := filepath.Base(design.Path)
+	epics := sliceslist.EpicsOf(epic, design.Path, design.Slices)
 	first := epics[0]
 	if _, ok := counts[first]; !ok {
 		return
@@ -80,7 +81,7 @@ func (s *Designs) seedReady() {
 		epics, _ := s.idx.EpicsOf(dir)
 		for _, e := range epics {
 			if e.IsMap && pastBranchStep(tickets.DesignStep(tickets.LoadEpicTicketMD(e.Path).DesignStep)) {
-				first := sliceslist.Epics(filepath.Base(e.Path), e.Slices)[0]
+				first := sliceslist.EpicsOf(filepath.Base(e.Path), e.Path, e.Slices)[0]
 				if _, err := s.chat.MarkOnce(readyMark(tickets.ProjectName(dir), first)); err != nil {
 					s.log.Warn("design ready seed", "err", err)
 				}

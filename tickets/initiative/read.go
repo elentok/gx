@@ -44,7 +44,7 @@ type MilestoneView struct {
 	Slug, Name, Goal string
 	Number           int // 1-based, in list order
 	Design           string
-	ImplEpic         string // "<design>-impl", empty without a live design link
+	ImplEpic         string // the first Slice, listed or planned; empty without a live design link
 	State            string
 	Broken           bool
 	// ImplExists is whether the impl epic is in the store, live or archived;
@@ -103,7 +103,8 @@ func (v View) Unshaped() bool {
 }
 
 // Read derives the View of an Initiative epic. live and archived are the
-// project's epics; an archived epic counts as existing. It does no IO.
+// project's epics; an archived epic counts as existing. Its only IO is reading
+// the draft manifest of a linked Design with an empty Slice list.
 func Read(init tickets.Epic, live, archived []tickets.Epic) View {
 	body := ParseBody(init.Body)
 	v := View{Slug: init.Name, State: StateActive, Body: body}
@@ -128,6 +129,7 @@ func Read(init tickets.Epic, live, archived []tickets.Epic) View {
 				mv.State = MilestoneDesigning
 				_, designLive := findEpic(m.Design, live)
 				mv.DesignArchived = !designLive
+				mv.ImplEpic = ix.EpicNames(m.Design)[0]
 				mv.fillSlices(ix.All(m.Design), live, archived)
 			}
 		}
@@ -172,10 +174,6 @@ func Read(init tickets.Epic, live, archived []tickets.Epic) View {
 // Design's Slices imply. A listed Slice missing from the store is skipped for
 // the state.
 func (mv *MilestoneView) fillSlices(list []sliceslist.Entry, live, archived []tickets.Epic) {
-	mv.ImplEpic = sliceslist.FirstEpic(mv.Design)
-	if len(list) > 0 {
-		mv.ImplEpic = list[0].Epic
-	}
 	stored, merged := 0, 0
 	for i, entry := range list {
 		sv := SliceView{Epic: entry.Epic}

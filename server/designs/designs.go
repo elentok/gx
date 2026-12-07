@@ -64,12 +64,6 @@ type designCtx struct {
 	path          string
 }
 
-// sliceBranchesOf is the stored branch of each Slice of the Design. An empty
-// list is the single <branch>-impl Slice.
-func sliceBranchesOf(e tickets.Epic) []string {
-	return sliceslist.Branches(e.Branch(), e.Slices)
-}
-
 func (s *Designs) designCtxOf(project, epic string) (designCtx, error) {
 	return Worktrees{s.projects}.ctxOf(project, epic)
 }
@@ -95,7 +89,7 @@ func (w Worktrees) ctxOf(project, epic string) (designCtx, error) {
 	}
 	e := loadDesignEpic(projectDir, epic)
 	branch := tickets.DesignBranch(e)
-	branches := sliceBranchesOf(e)
+	branches := sliceslist.BranchesOf(epic, filepath.Join(projectDir, epic), e.Branch(), e.Slices)
 	return designCtx{projectDir, repo, epic, branch, branches[0], branches, filepath.Join(repo.LinkedWorktreeDir(), branch)}, nil
 }
 
@@ -154,7 +148,7 @@ func (s *Designs) resolveDesignDir(project, epic, excludeID string) (designDir, 
 
 // CleanupDesign removes the map's design worktree and branch once the Design is
 // past Branch, no design session of the map is live, the worktree has no
-// uncommitted edits and every design patch is in <map>-impl. Anything else
+// uncommitted edits and every design patch is in the first Slice's branch. Anything else
 // keeps both and logs a warning; the next trigger checks again.
 func (s *Designs) CleanupDesign(project, epic string) {
 	defer s.designCleanups.lock(project + ":" + epic)()
@@ -251,7 +245,7 @@ func (s *Designs) ScanCleanups() {
 				s.onBranch(project, epic)
 			}
 			if prev != step && step == tickets.StepBranch && readyOK {
-				s.sendReady(project, epic, e.Slices, counts)
+				s.sendReady(project, e, counts)
 			}
 			if prev == step || !pastBranchStep(step) {
 				continue

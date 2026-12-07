@@ -22,23 +22,10 @@ func index() *slices.Index {
 	})
 }
 
-func TestEpics_EmptyListFallsBackToTheFirstSlice(t *testing.T) {
-	if got := slices.Epics("d", nil); !reflect.DeepEqual(got, []string{"d-impl"}) {
-		t.Errorf("Epics(empty) = %v", got)
-	}
-	list := []slices.Entry{{Epic: "d-impl"}, {Epic: "d-b"}}
-	if got := slices.Epics("d", list); !reflect.DeepEqual(got, []string{"d-impl", "d-b"}) {
-		t.Errorf("Epics(list) = %v", got)
-	}
-}
-
-func TestBranches_FallbackAndBlankFirstBranch(t *testing.T) {
-	if got := slices.Branches("b", nil); !reflect.DeepEqual(got, []string{"b-impl"}) {
-		t.Errorf("Branches(empty) = %v", got)
-	}
+func TestBranchesOf_BlankFirstBranch(t *testing.T) {
 	list := []slices.Entry{{Epic: "d-impl"}, {Epic: "d-b", Branch: "x"}}
-	if got := slices.Branches("b", list); !reflect.DeepEqual(got, []string{"b-impl", "x"}) {
-		t.Errorf("Branches(blank first) = %v", got)
+	if got := slices.BranchesOf("d", "", "b", list); !reflect.DeepEqual(got, []string{"b-impl", "x"}) {
+		t.Errorf("BranchesOf(blank first) = %v", got)
 	}
 }
 
