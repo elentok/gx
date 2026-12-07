@@ -17,8 +17,11 @@ type VerifyTicket struct {
 	Body string
 }
 
+// verifyBodyPrefix marks the manifest rows that verify-plan owns.
+const verifyBodyPrefix = "verify-body-"
+
 // BodyFileName is the body file written next to the manifest.
-func (t VerifyTicket) BodyFileName() string { return "verify-body-" + t.Slug + ".md" }
+func (t VerifyTicket) BodyFileName() string { return verifyBodyPrefix + t.Slug + ".md" }
 
 // BuildVerifyTickets packs the plan and writes each ticket's body from the
 // spec. Verification entries, story texts and Mock states lines are copied word
@@ -150,14 +153,29 @@ func (bs sharedBlocks) write(w *strings.Builder) {
 	}
 }
 
-// isVerifySlug reports whether slug is one of the rows verify-plan owns.
-func isVerifySlug(slug string) bool {
-	return slug == "verify" || slug == "verify-collect" || strings.HasPrefix(slug, "verify-part-")
+// rowValue is the value of key in a manifest row, or nil.
+func rowValue(row *yaml.Node, key string) *yaml.Node {
+	for i := 0; i+1 < len(row.Content); i += 2 {
+		if row.Content[i].Value == key {
+			return row.Content[i+1]
+		}
+	}
+	return nil
 }
 
-// dropRows removes the rows of manifest that drop selects (it gets the row's
-// slug and body) and returns the body of each removed row.
-func dropRows(manifest []byte, drop func(slug, body string) bool) (out []byte, bodies []string, err error) {
+// rowSlice is the `slice` of a manifest row, or 0.
+func rowSlice(row *yaml.Node) int {
+	var n int
+	if v := rowValue(row, "slice"); v != nil {
+		_ = v.Decode(&n) // a bad value reads as no Slice
+	}
+	return n
+}
+
+// dropRows removes the rows of manifest that drop selects (it gets the row and
+// its body, and may edit a row it keeps) and returns the body of each removed
+// row.
+func dropRows(manifest []byte, drop func(row *yaml.Node, body string) bool) (out []byte, bodies []string, err error) {
 	doc, seq, err := parseEntryList(manifest)
 	if err != nil || seq == nil {
 		return manifest, nil, err
@@ -166,16 +184,11 @@ func dropRows(manifest []byte, drop func(slug, body string) bool) (out []byte, b
 		if item.Kind != yaml.MappingNode {
 			return false
 		}
-		var slug, body string
-		for i := 0; i+1 < len(item.Content); i += 2 {
-			switch item.Content[i].Value {
-			case "slug":
-				slug = item.Content[i+1].Value
-			case "body":
-				body = item.Content[i+1].Value
-			}
+		var body string
+		if v := rowValue(item, "body"); v != nil {
+			body = v.Value
 		}
-		if !drop(slug, body) {
+		if !drop(item, body) {
 			return false
 		}
 		bodies = append(bodies, body)
@@ -219,14 +232,20 @@ func appendRows(manifest []byte, rows []ManifestRow) ([]byte, error) {
 }
 
 // AppendManifest returns manifest (possibly empty) with one entry per ticket
-// added at the end. Existing verify rows are dropped first, so a re-run
-// replaces them instead of duplicating them.
+// added at the end. The verify rows of the same Slice are dropped first, so a
+// re-run replaces them instead of duplicating them. Without a split (Slice 0)
+// every verify row is replaced; in a split, so is a verify row with no Slice.
 func AppendManifest(manifest []byte, ts []VerifyTicket) ([]byte, error) {
 	rows := make([]ManifestRow, 0, len(ts))
+	slice := 0
 	for _, t := range ts {
-		rows = append(rows, ManifestRow{Slug: t.Slug, Type: t.Type, BlockedBy: t.BlockedBy, Window: t.ExpectedContextWindow, Body: t.BodyFileName()})
+		slice = t.Slice
+		rows = append(rows, ManifestRow{Slug: t.Slug, Type: t.Type, BlockedBy: t.BlockedBy, Slice: t.Slice, Window: t.ExpectedContextWindow, Body: t.BodyFileName()})
 	}
-	out, _, err := dropRows(manifest, func(slug, _ string) bool { return isVerifySlug(slug) })
+	out, _, err := dropRows(manifest, func(row *yaml.Node, body string) bool {
+		own := rowSlice(row)
+		return strings.HasPrefix(body, verifyBodyPrefix) && (slice == 0 || own == 0 || own == slice)
+	})
 	if err != nil {
 		return nil, err
 	}

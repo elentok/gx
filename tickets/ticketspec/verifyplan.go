@@ -2,6 +2,7 @@ package ticketspec
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"slices"
@@ -50,6 +51,7 @@ type VerifyEntry struct {
 	BlockedBy             []string
 	Stories               []string
 	Note                  string // set when a lone story is over the limit
+	Slice                 int    // 1-based position in the manifest's `slices`; 0 without a split
 }
 
 // ParseVerifyPlan reads a plan and rejects unknown fields, empty plans,
@@ -77,6 +79,40 @@ func ParseVerifyPlan(data []byte) (VerifyPlan, error) {
 		seen[s.Story] = true
 	}
 	return p, nil
+}
+
+// CheckSliceStories refuses a verify plan for the split's Slice at position
+// (1-based) that the Slice cannot have: any plan for a pure refactor, or a story
+// of another Slice.
+func (m ManifestSplit) CheckSliceStories(position int, plan VerifyPlan, project string) error {
+	own := m.Slices[position-1]
+	if own.Refactor {
+		return fmt.Errorf("Slice %s:%s is a pure refactor, so it gets no verify ticket", project, own.Epic)
+	}
+	var errs []error
+	for _, s := range plan.Stories {
+		for i, other := range m.Slices {
+			if i != position-1 && slices.Contains(other.Stories, s.Story) {
+				errs = append(errs, fmt.Errorf("story %s is a story of Slice %s:%s, not of %s:%s", s.Story, project, other.Epic, project, own.Epic))
+			}
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// InSlice makes ts the verify tickets of a split's Slice: its position in the
+// manifest, and names that carry the number of its epic name, so they are unique
+// across the manifest.
+func InSlice(ts []VerifyTicket, number, position int) {
+	name := func(slug string) string {
+		return fmt.Sprintf("verify-s%d%s", number, strings.TrimPrefix(slug, "verify"))
+	}
+	for i := range ts {
+		ts[i].Slug, ts[i].Slice = name(ts[i].Slug), position
+		for j, ref := range ts[i].BlockedBy {
+			ts[i].BlockedBy[j] = name(ref)
+		}
+	}
 }
 
 // DropFixtureItems removes what only the gx fixture can run: the scenario and

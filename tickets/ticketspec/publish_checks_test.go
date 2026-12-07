@@ -96,4 +96,20 @@ func TestAppendManifest_RerunReplacesVerifyRows(t *testing.T) {
 	if got := verifyRowSlugs(t, repacked); !slices.Equal(got, []string{"first", "verify"}) {
 		t.Fatalf("slugs after repack = %v", got)
 	}
+
+	inSlice := func(slice int, slug string) []VerifyTicket {
+		v := vt(slug)
+		v.Slice = slice
+		return []VerifyTicket{v}
+	}
+	split := base
+	for _, run := range [][]VerifyTicket{inSlice(1, "verify-s1"), inSlice(2, "verify-s2"), inSlice(1, "verify-s1-collect")} {
+		if split, err = AppendManifest(split, run); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want = []string{"first", "verify-s2", "verify-s1-collect"}
+	if got := verifyRowSlugs(t, split); !slices.Equal(got, want) {
+		t.Fatalf("slugs after a rerun of Slice 1 = %v, want %v", got, want)
+	}
 }

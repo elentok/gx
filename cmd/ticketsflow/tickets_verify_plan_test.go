@@ -1,12 +1,15 @@
 package ticketsflow
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/elentok/gx/testutil"
+	"github.com/elentok/gx/tickets/ticketspec"
 )
 
 const verifySpec = "## User Stories\n\n" +
@@ -215,6 +218,91 @@ func TestVerifyPlan_NoGxFixtureDropsMockStates(t *testing.T) {
 	body := readManifestFile(t, filepath.Join(dir, "verify-body-verify.md"))
 	wantLines(t, body, "Fixture scenario: none\n")
 	wantNoLines(t, body, "## Mock states")
+}
+
+// plannedDesign writes the demo Design's draft manifest with the given `slices`
+// records and one drafted ticket, and returns its path. The map lists no Slice.
+func plannedDesign(t *testing.T, project, records string) string {
+	t.Helper()
+	path := ticketspec.DraftManifestPath(filepath.Join(project, "demo"))
+	testutil.Mkdir(t, filepath.Dir(path))
+	testutil.WriteFile(t, filepath.Dir(path), filepath.Base(path),
+		"slices:\n"+records+"tickets:\n  - slug: a\n    type: implement\n    body: draft-body-a.md\n")
+	return path
+}
+
+const splitRecords = "  - {title: One, delivers: x, stories: [\"1\", \"2\"], epic: demo-impl-1}\n" +
+	"  - {title: Two, delivers: y, stories: [\"3\"], epic: demo-impl-2}\n"
+
+func TestVerifyPlan_SplitWritesEntriesPerSlice(t *testing.T) {
+	d, project, dir, plan, _ := verifyRepo(t, "stories:\n  - story: 1\n    web_flows: 8\n  - story: 2\n    web_flows: 8\n")
+	m := plannedDesign(t, project, splitRecords)
+	testutil.WriteFile(t, dir, "two.yaml", "stories:\n  - story: 3\n")
+	run := func(epic, planPath string) {
+		t.Helper()
+		if err := execute(t, []string{"tickets", "verify-plan", epic, "--plan", planPath, "--manifest", m}, d); err != nil {
+			t.Fatalf("verify-plan %s: %v", epic, err)
+		}
+	}
+	rows := func() (out []string) {
+		t.Helper()
+		loaded, err := ticketspec.LoadManifest(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range loaded.Entries {
+			out = append(out, fmt.Sprintf("%s %d %s", e.Slug, e.Slice, strings.Join(e.BlockedBy, ",")))
+		}
+		return out
+	}
+
+	run("mine:demo-impl-1", plan)
+	run("mine:demo-impl-2", filepath.Join(dir, "two.yaml"))
+	want := []string{"a 0 ", "verify-s1-part-1 1 ", "verify-s1-part-2 1 ", "verify-s1-collect 1 verify-s1-part-1,verify-s1-part-2", "verify-s2 2 "}
+	if got := rows(); !slices.Equal(got, want) {
+		t.Fatalf("rows = %q, want %q", got, want)
+	}
+
+	testutil.WriteFile(t, dir, "plan.yaml", "stories:\n  - story: 1\n")
+	run("mine:demo-impl-1", plan)
+	want = []string{"a 0 ", "verify-s2 2 ", "verify-s1 1 "}
+	if got := rows(); !slices.Equal(got, want) {
+		t.Fatalf("rows after a rerun = %q, want %q", got, want)
+	}
+}
+
+func TestVerifyPlan_SplitRefusals(t *testing.T) {
+	const refactor = "  - {title: One, delivers: x, refactor: true, epic: demo-impl-1}\n" +
+		"  - {title: Two, delivers: y, stories: [\"1\"], epic: demo-impl-2}\n"
+	for _, tc := range []struct{ name, records, epic, want string }{
+		{"story of another Slice", splitRecords, "demo-impl-2", "story 1 is a story of Slice mine:demo-impl-1, not of mine:demo-impl-2"},
+		{"pure refactor", refactor, "demo-impl-1", "mine:demo-impl-1 is a pure refactor, so it gets no verify ticket"},
+		{"command address", splitRecords, "demo-impl", "run verify-plan for each of demo-impl-1, demo-impl-2"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d, project, _, plan, _ := verifyRepo(t, "stories:\n  - story: 1\n")
+			m := plannedDesign(t, project, tc.records)
+			before := readManifestFile(t, m)
+			err := execute(t, []string{"tickets", "verify-plan", "mine:" + tc.epic, "--plan", plan, "--manifest", m}, d)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("err = %v, want %q", err, tc.want)
+			}
+			if after := readManifestFile(t, m); after != before {
+				t.Errorf("manifest changed:\n%s", after)
+			}
+		})
+	}
+}
+
+func TestVerifyPlan_OneSliceKeepsTheEntryNames(t *testing.T) {
+	d, project, _, plan, _ := verifyRepo(t, "stories:\n  - story: 1\n")
+	m := plannedDesign(t, project, "  - {epic: demo-impl-1}\n")
+	if err := execute(t, []string{"tickets", "verify-plan", "mine:demo-impl-1", "--plan", plan, "--manifest", m}, d); err != nil {
+		t.Fatalf("verify-plan: %v", err)
+	}
+	got := readManifestFile(t, m)
+	wantLines(t, got, "slug: verify\n")
+	wantNoLines(t, got, "slice: ")
 }
 
 // Seams 2 and 3:the copy is word for word after publish, {{commit}} is not

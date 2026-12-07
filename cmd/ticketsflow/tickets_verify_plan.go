@@ -1,16 +1,21 @@
 package ticketsflow
 
 import (
+	"cmp"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/slicelookup"
+	sliceslist "github.com/elentok/gx/tickets/slices"
 	"github.com/elentok/gx/tickets/ticketspec"
 )
 
@@ -29,6 +34,10 @@ fails with "has no entry in ## Verification".
 A story number may end in one lower-case letter ("36a"). A range holds it when its
 number is inside the range; a single "36" does not. A heading that names "36a", as a
 single or in its including list, holds it and wins over a range.
+
+For a Design split into Slices, run it once per Slice, with that Slice's epic
+name and story numbers. The entries are named verify-s<n>... and replace only
+that Slice's earlier ones. A pure refactor Slice gets no verify ticket.
 
 Without a testutil/gxfixture directory, the plan's scenario and mock states are
 dropped, with a note.`,
@@ -54,20 +63,59 @@ dropped, with a note.`,
 	return c
 }
 
-// specPathFor is the spec of a Slice epic: docs/specs/<design>.md.
-func specPathFor(d Deps, cwd, epicArg string) (string, error) {
-	projectDir, _, name, err := tickets.ResolveEpicTarget(d.dirs(), cwd, epicArg)
+// verifyTarget is the Slice epic that verify-plan runs for.
+type verifyTarget struct {
+	project, epic, design string
+	// position is the Slice's 1-based place in split, or 0 when the Design's
+	// draft manifest does not split it into this Slice.
+	position int
+	split    ticketspec.ManifestSplit
+}
+
+func resolveVerifyTarget(d Deps, cwd, epicArg string) (verifyTarget, error) {
+	var t verifyTarget
+	projectDir, project, name, err := tickets.ResolveEpicTarget(d.dirs(), cwd, epicArg)
 	if err != nil {
-		return "", err
+		return t, err
 	}
+	t.project, t.epic = project, name
 	design, ok, err := slicelookup.DesignOf(projectDir, name)
 	if err != nil {
-		return "", err
+		return t, err
 	}
 	if !ok {
-		return "", fmt.Errorf("epic %q is not a Slice of any Design, so it has no spec at docs/specs/<design>.md", name)
+		return t, notASlice(projectDir, name)
 	}
-	return ticketspec.SpecPath(design), nil
+	t.design = design
+	manifest, err := ticketspec.LoadManifest(ticketspec.DraftManifestPath(filepath.Join(projectDir, design)))
+	if errors.Is(err, fs.ErrNotExist) {
+		return t, nil
+	}
+	if err != nil {
+		return t, err
+	}
+	if len(manifest.Slices) > 1 {
+		t.split = manifest.ManifestSplit
+		t.position = 1 + slices.IndexFunc(t.split.Slices, func(s ticketspec.SliceRecord) bool { return s.Epic == name })
+	}
+	return t, nil
+}
+
+// notASlice is the refusal for an epic of no Design. For the command address of
+// a split Design it names the Slices to run instead.
+func notASlice(projectDir, name string) error {
+	if base, manifest := ticketspec.DesignDrafts(projectDir, name); manifest != "" && base != name {
+		dir := filepath.Join(projectDir, base)
+		entry := tickets.LoadEpicTicketMD(dir)
+		if list := sliceslist.Of(base, dir, cmp.Or(entry.BranchName, base), entry.Slices); len(list) > 1 {
+			names := make([]string, len(list))
+			for i, s := range list {
+				names[i] = s.Epic
+			}
+			return fmt.Errorf("epic %q is not a Slice of Design %q, which is split: run verify-plan for each of %s", name, base, strings.Join(names, ", "))
+		}
+	}
+	return fmt.Errorf("epic %q is not a Slice of any Design, so it has no spec at docs/specs/<design>.md", name)
 }
 
 func runVerifyPlan(d Deps, cwd, epicArg, planPath, manifestPath string, w io.Writer) error {
@@ -79,10 +127,16 @@ func runVerifyPlan(d Deps, cwd, epicArg, planPath, manifestPath string, w io.Wri
 	if err != nil {
 		return err
 	}
-	specPath, err := specPathFor(d, cwd, epicArg)
+	target, err := resolveVerifyTarget(d, cwd, epicArg)
 	if err != nil {
 		return err
 	}
+	if target.position > 0 {
+		if err := target.split.CheckSliceStories(target.position, plan, target.project); err != nil {
+			return err
+		}
+	}
+	specPath := ticketspec.SpecPath(target.design)
 	spec, err := os.ReadFile(filepath.Join(cwd, specPath))
 	if err != nil {
 		return err
@@ -95,6 +149,9 @@ func runVerifyPlan(d Deps, cwd, epicArg, planPath, manifestPath string, w io.Wri
 	built, err := ticketspec.BuildVerifyTickets(plan, string(spec), filepath.ToSlash(specPath))
 	if err != nil {
 		return err
+	}
+	if target.position > 0 {
+		ticketspec.InSlice(built, sliceslist.Number(target.design, target.epic), target.position)
 	}
 	if manifestPath != "" {
 		if err := writeVerifyManifest(manifestPath, built); err != nil {

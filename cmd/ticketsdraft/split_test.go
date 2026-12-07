@@ -159,6 +159,57 @@ func TestTicketsDraft_SplitManifest(t *testing.T) {
 	draft(big + strings.Replace(slicesOf(22, 23), "delivers: First.", "delivers: First.\n    reason: one rename", 1))
 }
 
+func TestTicketsDraft_RedraftKeepsOrDropsVerifyEntries(t *testing.T) {
+	split := sizedPlan(4, "") + twoSlices
+	d, plan, drafts := splitSetup(t, split, splitSpec+"\n## Verification\n\n1. a\n2. b\n3. c\n4. d\n")
+	manifest := filepath.Join(drafts, "manifest.yaml")
+	draftText(t, d, plan, split)
+	verify := func() {
+		t.Helper()
+		for n, story := range []string{"1", "3"} {
+			vplan := filepath.Join(t.TempDir(), "verify.yaml")
+			if err := os.WriteFile(vplan, []byte("stories:\n  - story: "+story+"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			args := []string{"tickets", "verify-plan", fmt.Sprintf("mine:demo-impl-%d", n+1), "--plan", vplan, "--manifest", manifest}
+			if err := execute(t, args, d); err != nil {
+				t.Fatalf("verify-plan: %v", err)
+			}
+		}
+	}
+	verify()
+
+	draftText(t, d, plan, split)
+	m := readFile(t, manifest)
+	for _, want := range []string{"slug: verify-s1\n", "slug: verify-s2\n"} {
+		if !strings.Contains(m, want) {
+			t.Errorf("unchanged Slices: manifest lacks %q:\n%s", want, m)
+		}
+	}
+	if one, two := strings.Count(m, "slice: 1\n"), strings.Count(m, "slice: 2\n"); one != 3 || two != 3 {
+		t.Errorf("slice keys = %d and %d, want 3 each:\n%s", one, two, m)
+	}
+
+	moved := strings.NewReplacer(`["1", "2"]`, `["1"]`, `["3", "4"]`, `["3", "4", "2"]`).Replace(split)
+	// Each change starts from a split that has verify entries for both Slices.
+	for _, next := range []string{moved, sizedPlan(4, "")} {
+		draftText(t, d, plan, split)
+		verify()
+		out := draftText(t, d, plan, next)
+		for _, epic := range []string{"demo-impl-1", "demo-impl-2"} {
+			if want := "Slice mine:" + epic + ", which the plan changed: run verify-plan again"; !strings.Contains(out, want) {
+				t.Errorf("output lacks %q:\n%s", want, out)
+			}
+		}
+		if m = readFile(t, manifest); strings.Contains(m, "verify") {
+			t.Errorf("manifest keeps verify entries:\n%s", m)
+		}
+		if left, _ := filepath.Glob(filepath.Join(drafts, "verify-body-*")); len(left) > 0 {
+			t.Errorf("body files left: %v", left)
+		}
+	}
+}
+
 func TestTicketsDraft_SplitSubmitsAndPublishes(t *testing.T) {
 	spec := strings.Replace(splitSpec, "3. c", "2a. e\n3. c", 1)
 	plan := sizedPlan(3, "") + strings.Replace(slicesOf(2, 3), `["1", "2"]`, `["1", "2", "2a"]`, 1)

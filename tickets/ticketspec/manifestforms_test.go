@@ -64,12 +64,12 @@ func TestManifest_MappingForm(t *testing.T) {
 		check(t, string(out), "alpha beta verify")
 	})
 	t.Run("append draft rows", func(t *testing.T) {
-		old, err := AppendManifest([]byte(splitManifest), []VerifyTicket{{VerifyEntry: VerifyEntry{Slug: "verify", Type: "verify"}}})
+		old, err := AppendManifest([]byte(splitManifest), []VerifyTicket{{VerifyEntry: VerifyEntry{Slug: "verify", Type: "verify", Slice: 1}}})
 		if err != nil {
 			t.Fatal(err)
 		}
 		split := load(t, splitManifest).ManifestSplit
-		out, removed, err := AppendDraftManifest(old, split, []ManifestRow{{Slug: "alpha", Type: "implement", Slice: 1, Body: "draft-body-alpha.md"}})
+		out, removed, _, err := AppendDraftManifest(old, split, []ManifestRow{{Slug: "alpha", Type: "implement", Slice: 1, Body: "draft-body-alpha.md"}})
 		if err != nil || len(removed) != 1 {
 			t.Fatalf("removed %v, err %v", removed, err)
 		}

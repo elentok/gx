@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -306,12 +308,31 @@ type ManifestRow struct {
 
 // AppendDraftManifest returns manifest with the draft rows of an earlier run
 // replaced by rows and its split by split, plus the body files of the dropped
-// rows that rows no longer name. Rows of other commands stay.
-func AppendDraftManifest(manifest []byte, split ManifestSplit, rows []ManifestRow) (out []byte, removedBodies []string, err error) {
-	isDraft := func(body string) bool { return strings.HasPrefix(body, DraftBodyPrefix) }
-	out, dropped, err := dropRows(manifest, func(_, body string) bool { return isDraft(body) })
+// rows that rows no longer name. Rows of other commands stay, except the verify
+// rows of a Slice that split changed: rerun lists those Slices' epics (empty for
+// an unnamed one).
+func AppendDraftManifest(manifest []byte, split ManifestSplit, rows []ManifestRow) (out []byte, removedBodies, rerun []string, err error) {
+	var old ManifestSplit
+	if doc, _, err := parseEntryList(manifest); err == nil && isMappingForm(doc) {
+		if err := doc.Content[0].Decode(&old); err != nil {
+			return nil, nil, nil, err
+		}
+	}
+	out, dropped, err := dropRows(manifest, func(row *yaml.Node, body string) bool {
+		if strings.HasPrefix(body, DraftBodyPrefix) {
+			return true
+		}
+		if !strings.HasPrefix(body, verifyBodyPrefix) {
+			return false
+		}
+		epic, keep := redraftVerifyRow(old, split, row)
+		if !keep && !slices.Contains(rerun, epic) {
+			rerun = append(rerun, epic)
+		}
+		return !keep
+	})
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	for _, d := range dropped {
 		keep := false
@@ -323,8 +344,37 @@ func AppendDraftManifest(manifest []byte, split ManifestSplit, rows []ManifestRo
 		}
 	}
 	if out, err = appendRows(out, rows); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	out, err = setSplit(out, split)
-	return out, removedBodies, err
+	return out, removedBodies, rerun, err
+}
+
+// redraftVerifyRow reports whether a verify row survives the change from old to
+// split, moving its `slice` to the Slice's new position. Between two plans of one
+// Slice it always does. In a split it needs a Slice with the same epic and
+// stories. epic names the row's old Slice.
+func redraftVerifyRow(old, split ManifestSplit, row *yaml.Node) (epic string, keep bool) {
+	wasSplit, isSplit := len(old.Slices) > 1, len(split.Slices) > 1
+	n := rowSlice(row)
+	switch {
+	case !wasSplit && len(old.Slices) == 1:
+		epic = old.Slices[0].Epic
+	case wasSplit && n > 0 && n <= len(old.Slices):
+		epic = old.Slices[n-1].Epic
+	}
+	if !wasSplit || !isSplit {
+		return epic, wasSplit == isSplit
+	}
+	if n < 1 || n > len(old.Slices) {
+		return epic, false
+	}
+	sorted := func(s []string) []string { return slices.Sorted(slices.Values(s)) }
+	for i, s := range split.Slices {
+		if s.Epic == epic && slices.Equal(sorted(s.Stories), sorted(old.Slices[n-1].Stories)) {
+			rowValue(row, "slice").Value = strconv.Itoa(i + 1)
+			return epic, true
+		}
+	}
+	return epic, false
 }

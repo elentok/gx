@@ -49,7 +49,14 @@ func DropEntries(manifestPath string, match func(ManifestEntry) bool) ([]string,
 	if err != nil {
 		return nil, err
 	}
-	out, _, err := dropRows(data, func(slug, _ string) bool { _, ok := dropped[slug]; return ok })
+	out, _, err := dropRows(data, func(row *yaml.Node, _ string) bool {
+		v := rowValue(row, "slug")
+		if v == nil {
+			return false
+		}
+		_, ok := dropped[v.Value]
+		return ok
+	})
 	if err != nil {
 		return nil, err
 	}

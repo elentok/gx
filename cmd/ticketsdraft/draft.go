@@ -231,7 +231,7 @@ func (d Deps) runDraft(o draftOptions, w io.Writer) error {
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	out, removed, err := ticketspec.AppendDraftManifest(existing, split, rows)
+	out, removed, rerun, err := ticketspec.AppendDraftManifest(existing, split, rows)
 	if err != nil {
 		return err
 	}
@@ -254,6 +254,9 @@ func (d Deps) runDraft(o draftOptions, w io.Writer) error {
 		}
 	}
 	fmt.Fprintf(w, "manifest: %s\n", o.ManifestPath)
+	for _, epic := range rerun {
+		fmt.Fprintf(w, "dropped the verify entries of Slice %s:%s, which the plan changed: run verify-plan again for it\n", o.Project, cmp.Or(epic, o.Design))
+	}
 	if o.Design != "" {
 		if err := printSplitState(w, o.ManifestPath); err != nil {
 			return err
