@@ -1,8 +1,10 @@
 package ticketsdraft
 
 import (
+	"cmp"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -24,6 +26,155 @@ func sizedPlan(n int, lastType string) string {
 		}
 	}
 	return b.String()
+}
+
+const twoSlices = `slices:
+  - title: One
+    delivers: First.
+    stories: ["1", "2"]
+    tickets: [t0, t1]
+  - title: Two
+    delivers: Second.
+    stories: ["3", "4"]
+    tickets: [t2, t3]
+`
+
+const splitSpec = "# demo\n\n## User Stories\n\n1. a\n2. b\n3. c\n4. d\n"
+
+// splitSetup is a Design with spec as its spec file, unless spec is empty.
+func splitSetup(t *testing.T, plan, spec string) (d Deps, planPath, drafts string) {
+	t.Helper()
+	d, planPath, drafts = areaSetup(t, plan, "")
+	if spec != "" {
+		writeRepoFiles(t, d, map[string]string{"docs/specs/demo.md": spec})
+	}
+	return d, planPath, drafts
+}
+
+// slicesOf is a two-Slice list over the first n tickets of a sized plan, cut
+// after the first cut tickets.
+func slicesOf(cut, n int) string {
+	slugs := make([]string, n)
+	for i := range slugs {
+		slugs[i] = fmt.Sprintf("t%d", i)
+	}
+	return strings.NewReplacer("[t0, t1]", "["+strings.Join(slugs[:cut], ", ")+"]",
+		"[t2, t3]", "["+strings.Join(slugs[cut:], ", ")+"]").Replace(twoSlices)
+}
+
+func TestTicketsDraft_SplitRefusals(t *testing.T) {
+	base := sizedPlan(4, "") + twoSlices
+	with := func(old, new string) string { return strings.Replace(base, old, new, 1) }
+	for _, tc := range []struct {
+		name, plan, spec string
+		want             []string
+	}{
+		{name: "big Slice", plan: sizedPlan(23, "") + slicesOf(22, 23), want: []string{`Slice 1 "One": 22 implement tickets, 51 code files`, "give its reason"}},
+		{name: "blocked by a later Slice", plan: with("title: Thing 0\n", "title: Thing 0\n    blocked_by: [t2]\n"), want: []string{"t0 is blocked by t2, a ticket of a later Slice"}},
+		{name: "every problem", plan: with(`["3", "4"]`, `["3", "1", "9"]`), want: []string{"story 4 is in no Slice", "story 1 is listed 2 times", "story 9 is not in the spec"}},
+		{name: "no story", plan: with("    stories: [\"3\", \"4\"]\n", ""), want: []string{`Slice 2 "Two": list its stories, or set refactor: true`}},
+		{name: "refactor with a story", plan: with("    stories: [\"3\"", "    refactor: true\n    stories: [\"3\""), want: []string{`Slice 2 "Two": a refactor Slice lists no story`}},
+		{name: "ticket in no Slice", plan: with("[t2, t3]", "[t2]"), want: []string{"t3 is in no Slice"}},
+		{name: "ticket in two", plan: with("[t2, t3]", "[t2, t3, t0]"), want: []string{"t0 is in 2 Slices"}},
+		{name: "unknown slug", plan: with("[t2, t3]", "[t2, t3, zz]"), want: []string{`Slice 2 "Two": the plan has no ticket "zz"`}},
+		{name: "no slug", plan: with("[t2, t3]", "[]"), want: []string{`Slice 2 "Two": names no ticket`}},
+		{name: "blank title", plan: with("title: Two", `title: " "`), want: []string{"Slice 2: title is required"}},
+		{name: "blank delivers", plan: with("delivers: Second.", `delivers: ""`), want: []string{`Slice 2 "Two": delivers is required`}},
+		{name: "one Slice", plan: sizedPlan(2, "") + "slices:\n  - {title: One, delivers: D, stories: [1, 2, 3, 4], tickets: [t0, t1]}\n", want: []string{"at least 2 Slices"}},
+		{name: "with no_split_reason", plan: "no_split_reason: one rename\n" + base, want: []string{"drop no_split_reason"}},
+		{name: "letter story left out", plan: base, spec: strings.Replace(splitSpec, "3. c", "2a. e\n3. c", 1), want: []string{"story 2a is in no Slice"}},
+		{name: "no spec", plan: base, spec: "-", want: []string{"docs/specs/demo.md"}},
+		{name: "no User Stories", plan: base, spec: "# demo\n", want: []string{"docs/specs/demo.md has no ## User Stories section"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			spec := cmp.Or(tc.spec, splitSpec)
+			if spec == "-" {
+				spec = ""
+			}
+			d, plan, drafts := splitSetup(t, tc.plan, spec)
+			out, err := designDraft(t, d, plan)
+			for _, want := range tc.want {
+				if err == nil || !strings.Contains(err.Error(), want) {
+					t.Errorf("want a refusal with %q, got %v\n%s", want, err, out)
+				}
+			}
+			if _, err := os.Stat(drafts); !os.IsNotExist(err) {
+				t.Errorf("drafts folder: want not-exist, got %v", err)
+			}
+		})
+	}
+
+	t.Run("no Design", func(t *testing.T) {
+		d, plan, manifest := draftSetup(t, base)
+		d.CommandTree = func() *cobra.Command { return &cobra.Command{Use: "gx"} }
+		out, err := draftOut(t, d, plan, manifest)
+		if err == nil || !strings.Contains(err.Error(), "only a Design's spec splits") {
+			t.Errorf("err = %v\n%s", err, out)
+		}
+		if _, err := os.Stat(manifest); !os.IsNotExist(err) {
+			t.Errorf("manifest: want not-exist, got %v", err)
+		}
+	})
+}
+
+func TestTicketsDraft_SplitManifest(t *testing.T) {
+	d, plan, drafts := splitSetup(t, sizedPlan(30, "")+slicesOf(15, 30), splitSpec)
+	manifest := filepath.Join(drafts, "manifest.yaml")
+	draft := func(text string) (out, written string) {
+		t.Helper()
+		if err := os.WriteFile(plan, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		out, err := designDraft(t, d, plan)
+		if err != nil {
+			t.Fatalf("draft: %v\n%s", err, out)
+		}
+		return out, readFile(t, manifest)
+	}
+
+	out, m := draft(sizedPlan(30, "") + slicesOf(15, 30))
+	for _, want := range []string{"slice 1: One: 15 tickets, 35 code files, 3900 changed lines\n", "slice 2: Two: 15 tickets, 35 code files, 3900 changed lines\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+	for _, want := range []string{"slices:\n", "title: One", "delivers: Second.", "tickets:\n"} {
+		if !strings.Contains(m, want) {
+			t.Errorf("manifest lacks %q:\n%s", want, m)
+		}
+	}
+	if one, two := strings.Count(m, "slice: 1\n"), strings.Count(m, "slice: 2\n"); one != 15 || two != 15 {
+		t.Errorf("slice keys = %d and %d, want 15 each:\n%s", one, two, m)
+	}
+
+	if _, m = draft("no_split_reason: one rename\n" + sizedPlan(3, "")); !strings.HasPrefix(m, "no_split_reason: one rename\ntickets:\n") {
+		t.Errorf("manifest with a reason:\n%s", m)
+	}
+	if _, m = draft(sizedPlan(3, "")); !strings.HasPrefix(m, "- slug: t0\n") {
+		t.Errorf("manifest of a plain plan:\n%s", m)
+	}
+	// A big Slice passes with a reason, and a bare ID is no Slice blocker.
+	big := strings.Replace(sizedPlan(23, ""), "title: Thing 0\n", "title: Thing 0\n    blocked_by: [\"07\"]\n", 1)
+	draft(big + strings.Replace(slicesOf(22, 23), "delivers: First.", "delivers: First.\n    reason: one rename", 1))
+}
+
+func TestTicketsDraft_SplitSubmitsAndPublishes(t *testing.T) {
+	spec := strings.Replace(splitSpec, "3. c", "2a. e\n3. c", 1)
+	plan := sizedPlan(3, "") + strings.Replace(slicesOf(2, 3), `["1", "2"]`, `["1", "2", "2a"]`, 1)
+	d, planPath, drafts := splitSetup(t, plan, spec)
+	if out, err := designDraft(t, d, planPath); err != nil {
+		t.Fatalf("draft: %v\n%s", err, out)
+	}
+	manifest := filepath.Join(drafts, "manifest.yaml")
+	for _, slug := range []string{"t0", "t1", "t2"} {
+		fillBody(t, manifest, slug)
+		if err := execute(t, []string{"tickets", "draft", "submit", "mine:demo-impl", slug}, d); err != nil {
+			t.Fatalf("submit %s: %v", slug, err)
+		}
+	}
+	if err := execute(t, []string{"tickets", "publish", "mine:demo-impl", "--dry-run"}, d); err != nil {
+		t.Fatalf("publish --dry-run: %v", err)
+	}
 }
 
 func TestTicketsDraft_SizeEstimateAndLimit(t *testing.T) {

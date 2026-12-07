@@ -158,14 +158,10 @@ func isVerifySlug(slug string) bool {
 // dropRows removes the rows of manifest that drop selects (it gets the row's
 // slug and body) and returns the body of each removed row.
 func dropRows(manifest []byte, drop func(slug, body string) bool) (out []byte, bodies []string, err error) {
-	var doc yaml.Node
-	if err := yaml.Unmarshal(manifest, &doc); err != nil {
-		return nil, nil, err
+	doc, seq, err := parseEntryList(manifest)
+	if err != nil || seq == nil {
+		return manifest, nil, err
 	}
-	if len(doc.Content) == 0 || doc.Content[0].Kind != yaml.SequenceNode {
-		return manifest, nil, nil
-	}
-	seq := doc.Content[0]
 	seq.Content = slices.DeleteFunc(seq.Content, func(item *yaml.Node) bool {
 		if item.Kind != yaml.MappingNode {
 			return false
@@ -185,15 +181,33 @@ func dropRows(manifest []byte, drop func(slug, body string) bool) (out []byte, b
 		bodies = append(bodies, body)
 		return true
 	})
-	if len(seq.Content) == 0 {
+	if len(seq.Content) == 0 && !isMappingForm(doc) {
 		return nil, bodies, nil
 	}
 	out, err = yaml.Marshal(&doc)
 	return out, bodies, err
 }
 
-// appendRows adds rows at the end of manifest (possibly empty).
+// appendRows adds rows at the end of the entry list of manifest (possibly
+// empty).
 func appendRows(manifest []byte, rows []ManifestRow) ([]byte, error) {
+	doc, seq, err := parseEntryList(manifest)
+	if err != nil {
+		return nil, err
+	}
+	if isMappingForm(doc) {
+		if seq == nil {
+			return nil, errors.New("manifest has no tickets list")
+		}
+		var add yaml.Node
+		if err := add.Encode(rows); err != nil {
+			return nil, err
+		}
+		seq.Content = append(seq.Content, add.Content...)
+		seq.Style = 0 // an emptied list reads back as `[]`
+		return yaml.Marshal(&doc)
+	}
+	// A bare list is extended as text, which leaves the earlier rows untouched.
 	add, err := yaml.Marshal(rows)
 	if err != nil {
 		return nil, err
@@ -210,7 +224,7 @@ func appendRows(manifest []byte, rows []ManifestRow) ([]byte, error) {
 func AppendManifest(manifest []byte, ts []VerifyTicket) ([]byte, error) {
 	rows := make([]ManifestRow, 0, len(ts))
 	for _, t := range ts {
-		rows = append(rows, ManifestRow{t.Slug, t.Type, t.BlockedBy, t.ExpectedContextWindow, t.BodyFileName()})
+		rows = append(rows, ManifestRow{Slug: t.Slug, Type: t.Type, BlockedBy: t.BlockedBy, Window: t.ExpectedContextWindow, Body: t.BodyFileName()})
 	}
 	out, _, err := dropRows(manifest, func(slug, _ string) bool { return isVerifySlug(slug) })
 	if err != nil {

@@ -63,7 +63,7 @@ func specPathFor(d Deps, cwd, epicArg string) (string, error) {
 	if !ok {
 		return "", fmt.Errorf("epic %q is not a Slice of any Design, so it has no spec at docs/specs/<design>.md", name)
 	}
-	return filepath.Join("docs", "specs", design+".md"), nil
+	return ticketspec.SpecPath(design), nil
 }
 
 func runVerifyPlan(d Deps, cwd, epicArg, planPath, manifestPath string, w io.Writer) error {

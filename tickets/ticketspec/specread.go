@@ -8,7 +8,8 @@ import (
 )
 
 var (
-	specItemRe = regexp.MustCompile(`^(\d+)\. `)
+	// A letter suffix (`36a.`) makes an item of its own.
+	specItemRe = regexp.MustCompile(`^(\d+[a-z]?)\. `)
 	// specHeadingRe matches any level-2 heading line.
 	specHeadingRe = regexp.MustCompile(`^## `)
 )

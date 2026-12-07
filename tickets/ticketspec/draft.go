@@ -29,6 +29,8 @@ type DraftPlan struct {
 	// NoSplitReason keeps a plan above the size limit in one epic.
 	NoSplitReason string        `yaml:"no_split_reason"`
 	Tickets       []DraftTicket `yaml:"tickets"`
+	// Slices splits the plan, in Slice order.
+	Slices []DraftSlice `yaml:"slices"`
 }
 
 // DraftTicket is one ticket of a draft plan. MockStates are lines such as
@@ -297,14 +299,15 @@ type ManifestRow struct {
 	Slug      string   `yaml:"slug"`
 	Type      string   `yaml:"type"`
 	BlockedBy []string `yaml:"blocked_by,omitempty"`
+	Slice     int      `yaml:"slice,omitempty"`
 	Window    int      `yaml:"expected_context_window"`
 	Body      string   `yaml:"body"`
 }
 
 // AppendDraftManifest returns manifest with the draft rows of an earlier run
-// replaced by rows, plus the body files of the dropped rows that rows no longer
-// name. Rows of other commands stay.
-func AppendDraftManifest(manifest []byte, rows []ManifestRow) (out []byte, removedBodies []string, err error) {
+// replaced by rows and its split by split, plus the body files of the dropped
+// rows that rows no longer name. Rows of other commands stay.
+func AppendDraftManifest(manifest []byte, split ManifestSplit, rows []ManifestRow) (out []byte, removedBodies []string, err error) {
 	isDraft := func(body string) bool { return strings.HasPrefix(body, DraftBodyPrefix) }
 	out, dropped, err := dropRows(manifest, func(_, body string) bool { return isDraft(body) })
 	if err != nil {
@@ -319,6 +322,9 @@ func AppendDraftManifest(manifest []byte, rows []ManifestRow) (out []byte, remov
 			removedBodies = append(removedBodies, d)
 		}
 	}
-	out, err = appendRows(out, rows)
+	if out, err = appendRows(out, rows); err != nil {
+		return nil, nil, err
+	}
+	out, err = setSplit(out, split)
 	return out, removedBodies, err
 }

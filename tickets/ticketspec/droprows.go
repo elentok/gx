@@ -75,14 +75,11 @@ func DropEntries(manifestPath string, match func(ManifestEntry) bool) ([]string,
 // rewriteBlockedBy replaces every blocked_by slug of manifest with replace(slug),
 // without duplicates, leaving the rest of the document as it is.
 func rewriteBlockedBy(manifest []byte, replace func(slug string) []string) ([]byte, error) {
-	var doc yaml.Node
-	if err := yaml.Unmarshal(manifest, &doc); err != nil {
-		return nil, err
+	doc, seq, err := parseEntryList(manifest)
+	if err != nil || seq == nil {
+		return manifest, err
 	}
-	if len(doc.Content) == 0 || doc.Content[0].Kind != yaml.SequenceNode {
-		return manifest, nil
-	}
-	for _, item := range doc.Content[0].Content {
+	for _, item := range seq.Content {
 		if item.Kind != yaml.MappingNode {
 			continue
 		}

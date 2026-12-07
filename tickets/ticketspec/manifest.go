@@ -1,7 +1,6 @@
 package ticketspec
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -9,8 +8,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 
 	"github.com/elentok/gx/tickets/schema"
 )
@@ -33,6 +30,8 @@ type ManifestEntry struct {
 	BlockedBy             []string `yaml:"blocked_by,omitempty"`
 	ExpectedContextWindow int      `yaml:"expected_context_window,omitempty"`
 	BodyFile              string   `yaml:"body"`
+	// Slice is the 1-based position of the entry's Slice, 0 outside a split.
+	Slice int `yaml:"slice,omitempty"`
 	// From is the follow-up address, or a list, this ticket promotes.
 	From schema.OriginalAddresses `yaml:"from,omitempty"`
 
@@ -43,6 +42,7 @@ type ManifestEntry struct {
 // Manifest is a checked publish manifest. Entries are in ID-assignment order:
 // manifest order, with each blocker moved up before its dependents.
 type Manifest struct {
+	ManifestSplit
 	Entries []ManifestEntry
 }
 
@@ -50,33 +50,26 @@ type Manifest struct {
 // the tickets already in the target epic, which bare-ID blockers must name.
 // Every problem is reported; on any problem the manifest is nil.
 func ParseManifest(path string, epicIDs []string) (*Manifest, error) {
-	data, err := os.ReadFile(path)
+	loaded, err := LoadManifest(path)
 	if err != nil {
 		return nil, err
 	}
-	var entries []ManifestEntry
-	dec := yaml.NewDecoder(bytes.NewReader(data))
-	dec.KnownFields(true)
-	if err := dec.Decode(&entries); err != nil {
-		return nil, fmt.Errorf("manifest %s: %w", path, err)
+	m, err := buildManifest(loaded.Entries, filepath.Dir(path), epicIDs)
+	if err != nil {
+		return nil, err
 	}
-	return buildManifest(entries, filepath.Dir(path), epicIDs)
+	m.ManifestSplit = loaded.ManifestSplit
+	return m, nil
 }
 
-// LoadEntries reads the manifest's entries as written, without checking them or
-// reading their bodies, for commands that edit the manifest in place.
+// LoadEntries is the entries of LoadManifest, for commands that edit the
+// manifest in place.
 func LoadEntries(path string) ([]ManifestEntry, error) {
-	data, err := os.ReadFile(path)
+	m, err := LoadManifest(path)
 	if err != nil {
 		return nil, err
 	}
-	var entries []ManifestEntry
-	dec := yaml.NewDecoder(bytes.NewReader(data))
-	dec.KnownFields(true)
-	if err := dec.Decode(&entries); err != nil {
-		return nil, fmt.Errorf("manifest %s: %w", path, err)
-	}
-	return entries, nil
+	return m.Entries, nil
 }
 
 func buildManifest(entries []ManifestEntry, dir string, epicIDs []string) (*Manifest, error) {
