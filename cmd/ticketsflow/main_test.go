@@ -8,8 +8,7 @@ import (
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/cmd/cmdtest"
 	ticketscmd "github.com/elentok/gx/cmd/tickets"
-
-	"github.com/spf13/cobra"
+	"github.com/elentok/gx/cmd/ticketspublish"
 )
 
 func TestMain(m *testing.M) { cmdtest.Main(m) }
@@ -52,26 +51,28 @@ func setupShowProject(t *testing.T) (repo, project string) {
 // testDeps builds Deps over the test's isolated env.
 func testDeps(t *testing.T, stdout, stderr io.Writer, getwd func() (string, error)) Deps {
 	t.Helper()
-	return Deps{Env: cmdbase.Env{Stdout: stdout, Stderr: stderr, Getwd: getwd, Env: envFor(t)}, CommandTree: fakeTree}
+	return Deps{Env: cmdbase.Env{Stdout: stdout, Stderr: stderr, Getwd: getwd, Env: envFor(t)}, CommandTree: cmdtest.FakeTree}
 }
 
-// fakeTree is the small command tree lint-claims checks claims against in
-// these tests: `gx tickets add --slug` and `gx tickets publish`.
-func fakeTree() *cobra.Command {
-	root := &cobra.Command{Use: "gx"}
-	tk := &cobra.Command{Use: "tickets"}
-	add := &cobra.Command{Use: "add"}
-	add.Flags().String("slug", "", "")
-	tk.AddCommand(add, &cobra.Command{Use: "publish"})
-	root.AddCommand(tk)
-	return root
+func setupPublish(t *testing.T) (d Deps, project, manifest string) {
+	t.Helper()
+	env, project, manifest := cmdtest.SetupPublish(t)
+	return Deps{Env: env, CommandTree: cmdtest.FakeTree}, project, manifest
 }
 
-// execute runs args against `gx tickets` built from the core verbs plus d's
-// flow verbs.
+func publishOut(d Deps) string { return d.Stdout.(*bytes.Buffer).String() }
+
+func issueNames(t *testing.T, project, epic string) []string {
+	t.Helper()
+	return cmdtest.IssueNames(t, project, epic)
+}
+
+// execute runs args against `gx tickets` built from the core verbs, d's flow
+// verbs and publish (verify-plan tests chain the two).
 func execute(t *testing.T, args []string, d Deps) error {
 	t.Helper()
-	return cmdtest.Run(t, d.Env, args, ticketscmd.New(ticketscmd.Deps{Env: d.Env}, Commands(d)...))
+	publish := ticketspublish.New(ticketspublish.Deps{Env: d.Env, CommandTree: d.CommandTree, Delegation: d.Delegation})
+	return cmdtest.Run(t, d.Env, args, ticketscmd.New(ticketscmd.Deps{Env: d.Env}, append(Commands(d), publish)...))
 }
 
 // runIn runs `gx <args>` with cwd as the working directory and returns stdout.

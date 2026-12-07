@@ -1,12 +1,9 @@
-// Package ticketsflow holds the workflow verbs of `gx tickets`: epic, publish,
+// Package ticketsflow holds the workflow verbs of `gx tickets`: epic,
 // follow-up, the ensure verbs, verify-plan, calibration, lint-claims and
 // filter-run-log. Root hands them to tickets.New as extra commands.
 package ticketsflow
 
 import (
-	"io"
-	"os"
-
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/selfbuild"
@@ -18,12 +15,6 @@ import (
 // Deps is the hooks of the flow verbs on top of the shared env.
 type Deps struct {
 	cmdbase.Env
-	// WriteFile writes ticket files in `tickets publish`; nil means
-	// os.WriteFile (tests inject a faulty one).
-	WriteFile func(path string, data []byte, perm os.FileMode) error
-	// CloseFollowUp archives a promoted follow-up in `tickets publish`; nil
-	// means `gx tickets close` (tests inject a failing one).
-	CloseFollowUp func(addr, reason, note string, w io.Writer) error
 	// ReadSession reads a gx session from the server, to find the epic a
 	// follow-up is filed from; nil means the real server.
 	ReadSession func(sessionID string) (wire.SessionInfo, error)

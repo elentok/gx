@@ -55,16 +55,19 @@ have a `DefaultDeps`).
 - `cmd/tickets`: `gx tickets` and edit verbs `set`, `add`, `section`, `summary add`, `schema`
   (hub helpers `BodyFrontmatter`, `CreateTicket`, `PrintTicketRef`, `RunEpicSet`).
   `New` registers `move` and `close` from `cmd/ticketsmove`;
-  root passes `ticketsmigrate`, `ticketsvalidate`, `ticketsreview`, `ticketsdraft`, `ask`,
-  `answer`, `block` and the `ticketsflow` verbs as extras
+  root passes `ticketsmigrate`, `ticketsvalidate`, `ticketsreview`, `ticketsdraft`,
+  `ticketspublish`, `ask`, `answer`, `block` and the `ticketsflow` verbs as extras
 - `cmd/ticketsmove`: `gx tickets move` and `close`
-  (`CloseFollowUp`, `ReasonPromoted`, `RefuseIfActive` also serve `ticketsflow`; never imports `cmd/tickets`)
+  (`CloseFollowUp`, `ReasonPromoted` also serve `ticketspublish`, `RefuseIfActive` serves
+  `ticketsflow`; never imports `cmd/tickets`)
 - `cmd/claimlint`: claim lint checks (`gx claim-commands`), for `cmd/tickets`
-  (`add --body`), `cmd/ticketsflow` (`publish`, `lint-claims`) and `cmd/ticketsdraft`
-- `cmd/ticketsflow`: workflow verbs `epic`, `publish`, `follow-up`, ensure verbs,
+  (`add --body`), `cmd/ticketsflow` (`lint-claims`), `cmd/ticketspublish` and `cmd/ticketsdraft`
+- `cmd/ticketsflow`: workflow verbs `epic`, `follow-up`, ensure verbs,
   `verify-plan`, `calibration`, `lint-claims`, `filter-run-log`
-  (`Commands`; `Deps` has `WriteFile` and a lazy `CommandTree`)
+  (`Commands`; `Deps` has a lazy `CommandTree`)
   - `cmd/ticketsflow/runlogview`: prints the filtered run log (`Filter`, `Print`, `IsSchedulerScan`)
+- `cmd/ticketspublish`: `gx tickets publish` (`New`; `Deps` has `WriteFile`, `CloseFollowUp`
+  and a lazy `CommandTree`)
 - `cmd/ticketsdraft`: `gx tickets draft` (publish manifest and body skeletons)
 - `cmd/ticketsmigrate`: `gx tickets migrate` (`gx restart-check` calls `DryRunChanges`)
 - `cmd/ticketsvalidate`: `gx tickets validate`

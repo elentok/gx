@@ -7,6 +7,7 @@ import (
 	"github.com/elentok/gx/cmd/ticketsdraft"
 	"github.com/elentok/gx/cmd/ticketsflow"
 	"github.com/elentok/gx/cmd/ticketsmigrate"
+	"github.com/elentok/gx/cmd/ticketspublish"
 	"github.com/elentok/gx/cmd/ticketsreview"
 	"github.com/elentok/gx/cmd/ticketsvalidate"
 
@@ -35,6 +36,11 @@ func newTicketsCmd(d Deps) *cobra.Command {
 		serverapi.NewAnswerCmd(d.serverapiDeps(), false),
 		serverapi.NewBlockCmd(d.serverapiDeps()),
 		ticketsdraft.New(ticketsdraft.Deps{
+			Env:         d.Env,
+			CommandTree: func() *cobra.Command { return newRootCmd(d) },
+			Delegation:  d.delegation,
+		}),
+		ticketspublish.New(ticketspublish.Deps{
 			Env:         d.Env,
 			CommandTree: func() *cobra.Command { return newRootCmd(d) },
 			Delegation:  d.delegation,

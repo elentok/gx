@@ -11,6 +11,7 @@ import (
 	"github.com/elentok/gx/cmd/cmdtest"
 	ticketscmd "github.com/elentok/gx/cmd/tickets"
 	"github.com/elentok/gx/cmd/ticketsflow"
+	"github.com/elentok/gx/cmd/ticketspublish"
 	"github.com/elentok/gx/cmd/ticketsvalidate"
 
 	"github.com/spf13/cobra"
@@ -30,16 +31,16 @@ func setupProject(t *testing.T) Deps {
 	}}
 }
 
-// execute runs args against `gx tickets` built from the core verbs, the flow
-// and validate verbs (some tests chain them with draft) and the draft verb.
+// execute runs args against `gx tickets` built from the core verbs, the flow,
+// publish and validate verbs (some tests chain them with draft) and the draft
+// verb.
 func execute(t *testing.T, args []string, d Deps) error {
 	t.Helper()
-	flow := ticketsflow.Commands(ticketsflow.Deps{
-		Env:         d.Env,
-		CommandTree: func() *cobra.Command { return &cobra.Command{Use: "gx"} },
-	})
+	tree := func() *cobra.Command { return &cobra.Command{Use: "gx"} }
+	flow := ticketsflow.Commands(ticketsflow.Deps{Env: d.Env, CommandTree: tree})
+	publish := ticketspublish.New(ticketspublish.Deps{Env: d.Env, CommandTree: tree})
 	validate := ticketsvalidate.New(ticketsvalidate.Deps{Env: d.Env})
-	return cmdtest.Run(t, d.Env, args, ticketscmd.New(ticketscmd.Deps{Env: d.Env}, append(flow, validate, New(d))...))
+	return cmdtest.Run(t, d.Env, args, ticketscmd.New(ticketscmd.Deps{Env: d.Env}, append(flow, publish, validate, New(d))...))
 }
 
 func readFile(t *testing.T, path string) string {
