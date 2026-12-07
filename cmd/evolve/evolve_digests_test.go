@@ -96,6 +96,44 @@ func numberedLines(prefix string, from, to int) string {
 	return strings.Join(lines, "\n")
 }
 
+func TestEvolveDigests_MarksRepeatedResults(t *testing.T) {
+	t.Parallel()
+	fixture, err := os.ReadFile(filepath.Join("testdata", "digest-cuts.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	digests := cutDigests(t, fixture)
+	for _, key := range []string{"claude/main", "claude/subagent", "native/main"} {
+		body := digests[key]
+		count := func(want string, n int) {
+			t.Helper()
+			if got := strings.Count(body, want); got != n {
+				t.Errorf("%s: %q appears %d times, want %d", key, want, got, n)
+			}
+		}
+		result := func(text string) string { return "**Result:**\n```\n" + text + "\n```" }
+
+		count(result("SAME-READ-BODY\nsecond line"), 1)
+		count(result("(same body as the earlier read of /src/same.go)"), 1)
+
+		// The two reads differ only in the line the cap drops.
+		count(result(numberedLines("mid", 1, 15)+"\n... (1 lines omitted)\n"+numberedLines("mid", 17, 31)), 2)
+
+		// The two Edit/Write successes, and the Write from the cap cases.
+		count(result("(file changed)"), 3)
+		count("WRITE-OK-BODY", 0)
+		count("EDIT-OLD", 1)
+		count("EDIT-NEW", 1)
+		count("WRITE-INPUT", 1)
+		count("**Result (error):**\n```\nEDIT-FAILED: string not found\n```", 1)
+		// A marked Edit body was never shown, so the same text later is.
+		count(result("EDIT-OK-BODY"), 1)
+
+		count(result("TWICE-HEAD\nTWICE-TAIL"), 1)
+		count(result("(same output as an earlier result that starts: TWICE-HEAD)"), 1)
+	}
+}
+
 func TestEvolveDigests_CutsToolResults(t *testing.T) {
 	t.Parallel()
 	fixture, err := os.ReadFile(filepath.Join("testdata", "digest-cuts.jsonl"))

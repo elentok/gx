@@ -10,12 +10,59 @@ import (
 const (
 	lineLimit = 30
 	charLimit = 4000
+
+	markerQuoteLimit = 80
 )
 
 // Result cuts one tool result to digest size. A caller redacts text first: a
 // cut can leave half a secret, which no replacer matches.
 func Result(text string) string {
 	return chars(HeadAndTail(text, lineLimit), charLimit)
+}
+
+// Seen remembers the tool results of one digest file, so a repeat can be a
+// one-line marker. The zero value has seen nothing. Results are compared by their
+// full text, before redaction and cuts.
+type Seen struct {
+	// results maps a full result to the line that finds its body in the digest.
+	results map[string]string
+	reads   map[fileRead]bool
+}
+
+type fileRead struct{ path, full string }
+
+// Repeat returns a marker when full was seen before. Otherwise it remembers it
+// as shown in the digest as shown.
+func (s *Seen) Repeat(full, shown string) (string, bool) {
+	if start, ok := s.results[full]; ok {
+		return "(same output as an earlier result that starts: " + start + ")", true
+	}
+	// A blank result has no line to point at, and nothing to save.
+	if strings.TrimSpace(full) == "" {
+		return "", false
+	}
+	if s.results == nil {
+		s.results = map[string]string{}
+	}
+	start, _, _ := strings.Cut(strings.TrimSpace(shown), "\n")
+	if runes := []rune(start); len(runes) > markerQuoteLimit {
+		start = string(runes[:markerQuoteLimit])
+	}
+	s.results[full] = start
+	return "", false
+}
+
+// RepeatRead returns a marker when this file was read with this body before.
+func (s *Seen) RepeatRead(path, full string) (string, bool) {
+	key := fileRead{path, full}
+	if s.reads[key] {
+		return "(same body as the earlier read of " + path + ")", true
+	}
+	if s.reads == nil {
+		s.reads = map[fileRead]bool{}
+	}
+	s.reads[key] = true
+	return "", false
 }
 
 // HeadAndTail keeps the first and last limit/2 lines of text and replaces the

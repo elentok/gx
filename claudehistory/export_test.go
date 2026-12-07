@@ -218,6 +218,26 @@ func TestExportMarkdownDefaultKeepsFullResults(t *testing.T) {
 	}
 }
 
+func TestExportMarkdownDefaultKeepsRepeatedResults(t *testing.T) {
+	call := func(id, name string) string {
+		return `{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"` + id + `","name":"` + name + `","input":{"file_path":"/a"}}]}}` + "\n"
+	}
+	result := func(id, text string) string {
+		return `{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"` + id + `","content":"` + text + `"}]}}` + "\n"
+	}
+	out, err := ExportMarkdown(writeFixture(t, call("1", "Read")+result("1", "same-body")+
+		call("2", "Read")+result("2", "same-body")+call("3", "Edit")+result("3", "edit-body")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(out, "same-body"); n != 2 {
+		t.Errorf("repeated body appears %d times, want 2:\n%s", n, out)
+	}
+	if !strings.Contains(out, "edit-body") {
+		t.Errorf("Edit result body is gone:\n%s", out)
+	}
+}
+
 func TestExportMarkdownToolResultKeepsHeadAndTail(t *testing.T) {
 	out := exportNumberedResult(t, 80, false)
 	for _, want := range []string{"line 1\n", "line 25\n", "line 56\n", "line 80\n", "... (30 lines omitted)"} {

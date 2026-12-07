@@ -25,14 +25,53 @@ func ExportMarkdown(path string) (string, error) {
 	return export(path, nil)
 }
 
-// ExportDigest is ExportMarkdown with tool results cut to digest size. redact
-// hides secrets in a result before it is cut.
+// ExportDigest is ExportMarkdown with tool results cut to digest size, and with
+// repeated and file-edit results replaced by markers. redact hides secrets in a
+// result before it is cut.
 func ExportDigest(path string, redact *strings.Replacer) (string, error) {
-	return export(path, redact)
+	return export(path, &digest{redact: redact, calls: map[string]toolCall{}})
 }
 
-// export renders a digest when redact is set.
-func export(path string, redact *strings.Replacer) (string, error) {
+// digest is the state of one digest file.
+type digest struct {
+	redact *strings.Replacer
+	seen   digestcut.Seen
+	// calls is keyed by tool_use id: a result names only its call's id.
+	calls map[string]toolCall
+}
+
+type toolCall struct{ name, path string }
+
+func (d *digest) addCall(b exportBlock) {
+	var input struct {
+		FilePath string `json:"file_path"`
+	}
+	// Only file tools have a path; any other input leaves it empty.
+	_ = json.Unmarshal(b.Input, &input)
+	d.calls[b.ID] = toolCall{b.Name, input.FilePath}
+}
+
+func (d *digest) result(b exportBlock, full string) string {
+	call := d.calls[b.ToolUseID]
+	isEdit := call.name == "Edit" || call.name == "Write"
+	if isEdit && !b.IsError {
+		return "(file changed)"
+	}
+	if call.name == "Read" && !b.IsError {
+		if marker, ok := d.seen.RepeatRead(call.path, full); ok {
+			return marker
+		}
+	}
+	shown := digestcut.Result(d.redact.Replace(full))
+	// A failed edit always shows why it failed.
+	if marker, ok := d.seen.Repeat(full, shown); ok && !isEdit {
+		return marker
+	}
+	return shown
+}
+
+// export renders a digest when d is set.
+func export(path string, d *digest) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return "", err
@@ -75,7 +114,7 @@ func export(path string, redact *strings.Replacer) (string, error) {
 			continue
 		}
 
-		rendered := renderTurn(rec, msg, redact)
+		rendered := renderTurn(rec, msg, d)
 		if rendered == "" {
 			continue
 		}
@@ -106,6 +145,7 @@ type exportBlock struct {
 	Type      string          `json:"type"`
 	Text      string          `json:"text"`
 	Thinking  string          `json:"thinking"`
+	ID        string          `json:"id"`
 	Name      string          `json:"name"`
 	Input     json.RawMessage `json:"input"`
 	ToolUseID string          `json:"tool_use_id"`
@@ -114,7 +154,7 @@ type exportBlock struct {
 	Source    ImageSource     `json:"source"`
 }
 
-func renderTurn(rec exportLine, msg exportMessage, redact *strings.Replacer) string {
+func renderTurn(rec exportLine, msg exportMessage, d *digest) string {
 	role := msg.Role
 	if role == "" {
 		role = rec.Type
@@ -162,7 +202,7 @@ func renderTurn(rec exportLine, msg exportMessage, redact *strings.Replacer) str
 			return ""
 		}
 		for _, b := range blocks {
-			r := renderBlock(b, redact)
+			r := renderBlock(b, d)
 			if r != "" {
 				rendered = append(rendered, r)
 			}
@@ -211,7 +251,7 @@ func exportUserText(s string) string {
 	return strings.TrimSpace(strings.TrimSpace(name+" "+args) + "\n\n" + s)
 }
 
-func renderBlock(b exportBlock, redact *strings.Replacer) string {
+func renderBlock(b exportBlock, d *digest) string {
 	switch b.Type {
 	case "text":
 		return strings.TrimSpace(b.Text)
@@ -223,10 +263,13 @@ func renderBlock(b exportBlock, redact *strings.Replacer) string {
 		return "<details>\n<summary>Thinking</summary>\n\n" + strings.TrimSpace(b.Thinking) + "\n</details>"
 
 	case "tool_use":
+		if d != nil {
+			d.addCall(b)
+		}
 		return renderToolUse(b)
 
 	case "tool_result":
-		return renderToolResult(b, redact)
+		return renderToolResult(b, d)
 
 	case "image":
 		return b.Source.Placeholder()
@@ -253,7 +296,7 @@ func renderToolUse(b exportBlock) string {
 	return fmt.Sprintf("**%s**\n```json\n%s\n```", b.Name, inputJSON)
 }
 
-func renderToolResult(b exportBlock, redact *strings.Replacer) string {
+func renderToolResult(b exportBlock, d *digest) string {
 	text := extractToolResultText(b.Content)
 
 	prefix := "**Result:**"
@@ -263,8 +306,8 @@ func renderToolResult(b exportBlock, redact *strings.Replacer) string {
 		limit = errorResultLineLimit
 	}
 
-	if redact != nil {
-		text = digestcut.Result(redact.Replace(text))
+	if d != nil {
+		text = d.result(b, text)
 	} else {
 		text = digestcut.HeadAndTail(text, limit)
 	}
