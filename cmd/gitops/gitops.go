@@ -73,7 +73,7 @@ func NewMerge(d Deps) *cobra.Command {
 	var jsonOut bool
 	cmd := &cobra.Command{
 		Use:   "merge <branch>",
-		Short: "fast-forward-only merge a branch/worktree onto trunk (deterministic core)",
+		Short: "squash ticket commits, then fast-forward-only merge a branch/worktree onto trunk",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			cwd, err := d.Getwd()

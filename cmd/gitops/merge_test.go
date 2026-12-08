@@ -315,6 +315,149 @@ func TestRunMerge_UnreadableTicketStoreMovesNothing(t *testing.T) {
 	}
 }
 
+// ticketCommit commits a new file with a Ralph-Loop-Ticket line.
+func ticketCommit(t *testing.T, dir, subject, ticket string) {
+	t.Helper()
+	testutil.WriteFile(t, dir, subject+".txt", subject)
+	testutil.MustGitExported(t, dir, "add", ".")
+	testutil.MustGitExported(t, dir, "commit", "-m", subject, "-m", "Ralph-Loop-Ticket: "+ticket)
+}
+
+func gitOut(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	out, stderr, err := git.Run(dir, nil, args...)
+	if err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, stderr)
+	}
+	return strings.TrimSpace(out)
+}
+
+func TestRunMerge_SquashesTicketCommits(t *testing.T) {
+	cases := []struct {
+		name    string
+		epics   map[string]string // nil: the repo has no project
+		branch  string
+		subject string
+		refs    []string // saved tips, under refs/gx/squashed/
+		stamped string   // the epic that gets merged_at
+		diverge bool
+	}{
+		{name: "epic", epics: map[string]string{"e": ""}, branch: "e", subject: "e: E", refs: []string{"e"}, stamped: "e"},
+		{name: "trunk ahead", epics: map[string]string{"e": ""}, branch: "e", subject: "e: E", refs: []string{"e"}, diverge: true},
+		{name: "renamed epic", epics: map[string]string{"new": "branch_name: old\n"}, branch: "old", subject: "new: E", refs: []string{"new", "old"}, stamped: "new"},
+		{name: "listed branch", epics: map[string]string{"des": "kind: map\nslices:\n  - {epic: des-2-impl, branch: des-impl}\n", "des-2-impl": ""}, branch: "des-impl", subject: "des-2-impl: E", refs: []string{"des-2-impl", "des-impl"}, stamped: "des-2-impl"},
+		{name: "no epic", branch: "feature", subject: "feature: squashed commits", refs: []string{"feature"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			repoDir, mainDir := cmdtest.MergeTestRepo(t, map[string]string{tc.branch: tc.branch})
+			projectDir := ""
+			if tc.epics != nil {
+				projectDir = writeEpics(t, repoDir, tc.epics)
+			} else {
+				cmdtest.IsolateTicketStore(t)
+			}
+			branchDir := filepath.Join(repoDir, tc.branch)
+			base := revParse(t, mainDir, "main")
+			ticketCommit(t, branchDir, "first", "x/01")
+			cmdtest.CommitFile(t, branchDir, "fixup.txt", "no ticket line")
+			ticketCommit(t, branchDir, "second", "x/02")
+			oldTip := revParse(t, mainDir, tc.branch)
+			if tc.diverge {
+				cmdtest.CommitFile(t, mainDir, "main-only.txt", "diverge")
+			}
+			mainBefore := revParse(t, mainDir, "main")
+			testutil.WriteFile(t, branchDir, "first.txt", "uncommitted")
+			testutil.WriteFile(t, branchDir, "untracked.txt", "new")
+			statusBefore := gitOut(t, branchDir, "status", "--porcelain")
+
+			var stdout bytes.Buffer
+			if err := runMerge(config.DirsFrom(cmdtest.EnvFor(t)), mainDir, tc.branch, true, &stdout); err != nil {
+				t.Fatalf("runMerge: %v", err)
+			}
+
+			wantStatus, wantMain := "merged", revParse(t, mainDir, tc.branch)
+			if tc.diverge {
+				wantStatus, wantMain = "needs_rebase", mainBefore
+			}
+			if got := decodeMergeResult(t, &stdout).Status; got != wantStatus {
+				t.Errorf("status = %q, want %q", got, wantStatus)
+			}
+			if got := revParse(t, mainDir, "main"); got != wantMain {
+				t.Errorf("main = %s, want %s", got, wantMain)
+			}
+			if got := revParse(t, mainDir, tc.branch+"^"); got != base {
+				t.Errorf("squash parent = %s, want %s", got, base)
+			}
+			wantMessage := tc.subject + "\n\nSquashed commits:\n- first\n- second\n\nRalph-Loop-Ticket: x/01\nRalph-Loop-Ticket: x/02"
+			if got := gitOut(t, mainDir, "log", "-1", "--format=%B", tc.branch); got != wantMessage {
+				t.Errorf("message = %q, want %q", got, wantMessage)
+			}
+			if got := gitOut(t, mainDir, "log", "-1", "--format=%(trailers:key=Ralph-Loop-Ticket,valueonly)", tc.branch); got != "x/01\nx/02" {
+				t.Errorf("trailers = %q, want x/01 and x/02", got)
+			}
+			for _, ref := range tc.refs {
+				if got := gitOut(t, mainDir, "for-each-ref", "--format=%(objectname)", "refs/gx/squashed/"+ref); got != oldTip {
+					t.Errorf("saved tip %s = %q, want %s", ref, got, oldTip)
+				}
+			}
+			if got := gitOut(t, branchDir, "status", "--porcelain"); got != statusBefore {
+				t.Errorf("status = %q, want %q", got, statusBefore)
+			}
+			if got, err := os.ReadFile(filepath.Join(branchDir, "first.txt")); err != nil || string(got) != "uncommitted" {
+				t.Errorf("first.txt = %q, %v; want the uncommitted content", got, err)
+			}
+			if tc.stamped != "" && tickets.LoadEpicTicketMD(filepath.Join(projectDir, tc.stamped)).MergedAt.IsZero() {
+				t.Errorf("epic %s merged_at not stamped", tc.stamped)
+			}
+		})
+	}
+}
+
+func TestRunMerge_KeepsCommitsOfOtherBranches(t *testing.T) {
+	cases := []struct {
+		name    string
+		epic    string // frontmatter of epic "e"
+		commits func(t *testing.T, dir string)
+		refused bool
+	}{
+		{name: "no ticket line", commits: func(t *testing.T, dir string) {
+			cmdtest.CommitFile(t, dir, "a.txt", "a")
+			cmdtest.CommitFile(t, dir, "b.txt", "b")
+		}},
+		{name: "one ticket commit", commits: func(t *testing.T, dir string) {
+			ticketCommit(t, dir, "only", "e/01")
+		}},
+		{name: "pull request epic", epic: "pr_number: 7\n", refused: true, commits: func(t *testing.T, dir string) {
+			ticketCommit(t, dir, "first", "e/01")
+			ticketCommit(t, dir, "second", "e/02")
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			repoDir, mainDir := cmdtest.MergeTestRepo(t, map[string]string{"e": "e"})
+			writeEpics(t, repoDir, map[string]string{"e": tc.epic})
+			tc.commits(t, filepath.Join(repoDir, "e"))
+			tip := revParse(t, mainDir, "e")
+
+			err := runMerge(config.DirsFrom(cmdtest.EnvFor(t)), mainDir, "e", true, &bytes.Buffer{})
+			if (err != nil) != tc.refused {
+				t.Fatalf("err = %v, want refused = %v", err, tc.refused)
+			}
+
+			if got := revParse(t, mainDir, "e"); got != tip {
+				t.Errorf("branch = %s, want %s", got, tip)
+			}
+			if !tc.refused && revParse(t, mainDir, "main") != tip {
+				t.Errorf("main did not fast-forward to %s", tip)
+			}
+			if got := gitOut(t, mainDir, "for-each-ref", "refs/gx/squashed"); got != "" {
+				t.Errorf("saved tips = %q, want none", got)
+			}
+		})
+	}
+}
+
 func TestRunMerge_LandsOnConfiguredTrunk(t *testing.T) {
 	repoDir, mainDir := cmdtest.MergeTestRepo(t, map[string]string{"feature": "feature"})
 	testutil.MustGitExported(t, mainDir, "branch", "develop")

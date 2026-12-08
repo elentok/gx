@@ -11,6 +11,7 @@ import (
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/git/history"
+	"github.com/elentok/gx/ralphloop/merge"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/epicstamp"
 	"github.com/elentok/gx/tickets/ticketgit"
@@ -25,11 +26,12 @@ type MergeResult struct {
 }
 
 // runMerge is the deterministic core of `gx merge <branch>` (see ADR 0015):
-// it resolves branchArg to a real branch name, attempts a fast-forward-only
-// merge of it into the repo's trunk — never cwd's current branch — and reports
-// the outcome to w. It never rebases, never pushes, and stops without further
-// mutation on a non-fast-forward refusal. An epic with a pull request is
-// refused: it is merged on GitHub.
+// it resolves branchArg to a real branch name, squashes a branch of ticket
+// commits into one (ADR 0055), attempts a fast-forward-only merge of it into
+// the repo's trunk — never cwd's current branch — and reports the outcome to w.
+// It never rebases, never pushes, and stops without further mutation on a
+// non-fast-forward refusal. An epic with a pull request is refused: it is
+// merged on GitHub.
 func runMerge(dirs config.Dirs, cwd, branchArg string, jsonOut bool, w io.Writer) error {
 	repo, err := ticketgit.OpenRepoDirs(dirs, cwd)
 	if repo == nil {
@@ -52,6 +54,10 @@ func runMerge(dirs config.Dirs, cwd, branchArg string, jsonOut bool, w io.Writer
 	}
 	if epic != nil && epic.PRNumber != 0 {
 		return fmt.Errorf("epic %s has pull request #%d (%s); merge it on GitHub", epic.Name, epic.PRNumber, epic.PRURL)
+	}
+
+	if err := merge.SquashEpicBranch(*repo, repo.Trunk, branch, epic); err != nil {
+		return err
 	}
 
 	outcome, err := history.MergeBranchInto(*repo, worktrees, branch, repo.Trunk)

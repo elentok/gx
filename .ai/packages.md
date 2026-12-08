@@ -307,7 +307,7 @@ import the root.
   (`ServerChat`, destinations, `NotificationState`, `SendMessage`, `RenderCountsLine`;
   imports `agent`, `runlog`, `schedule`, `ticketops`; no engine package imports it,
   the server wires it through `EventSink`)
-- `ralphloop/merge`: merge and landing mechanics
+- `ralphloop/merge`: merge and landing mechanics, and the epic squash
   (`MergeTicket`, `StampMerged`, `MergePreflight`, `RecoverMergeSession`, outcome constants,
   land lock and marker `AcquireMergeLock*`, trailer keys and readers; imports `agent`, `deps`, `metrics`, `runlog`)
 - `ralphloop/verify`: done-ticket verification

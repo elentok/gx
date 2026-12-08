@@ -57,14 +57,15 @@ func ReflogEntries(dir, target string) ([]ReflogEntry, error) {
 // TrailerCommit is a commit with every value of one trailer key. A squash
 // body can carry several lines of the same key.
 type TrailerCommit struct {
-	SHA    string
-	Values []string
+	SHA     string
+	Subject string
+	Values  []string
 }
 
 // TrailerCommitsIn lists every commit of rev (a ref or a range) that has a
 // key trailer, with all its trailer values.
 func TrailerCommitsIn(dir, rev, key string) ([]TrailerCommit, error) {
-	out, _, err := run.Exec(dir, []string{"log", "--format=%x00%H%n%(trailers:key=" + key + ",valueonly)", rev, "--"})
+	out, _, err := run.Exec(dir, []string{"log", "--format=%x00%H%n%s%n%(trailers:key=" + key + ",valueonly)", rev, "--"})
 	if err != nil {
 		return nil, err
 	}
@@ -76,13 +77,13 @@ func TrailerCommitsIn(dir, rev, key string) ([]TrailerCommit, error) {
 			continue
 		}
 		var values []string
-		for _, l := range lines[1:] {
+		for _, l := range lines[min(2, len(lines)):] {
 			if l = strings.TrimSpace(l); l != "" {
 				values = append(values, l)
 			}
 		}
 		if len(values) > 0 {
-			result = append(result, TrailerCommit{SHA: sha, Values: values})
+			result = append(result, TrailerCommit{SHA: sha, Subject: lines[1], Values: values})
 		}
 	}
 	return result, nil

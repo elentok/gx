@@ -14,3 +14,6 @@ resolve-and-attempt logic inline.
 **Amendment (configurable trunk):** the ff-only merge runs in the target's worktree, else in the
 repo root when its HEAD is the target, else as a direct `update-ref` of the target after an
 ancestor check. It never fast-forwards a branch other than the target.
+
+**Amendment (squash, ADR 0055):** `gx merge` now rewrites the epic branch into one commit before it
+merges it or reports that it needs a rebase. It still never rebases.
