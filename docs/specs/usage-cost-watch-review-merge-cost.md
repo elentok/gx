@@ -64,8 +64,8 @@ All quality checks stay.
     so that I can get them back.
 13. As the person, I want a branch with no ticket lines, or with one commit, to stay as it is.
 14. As the person, I want a pull request epic to keep its commits, `gx merge` to refuse to merge it
-    and `gx-cleanup` not to offer that merge, because other people may have pushed to it and I merge
-    it on GitHub.
+    and neither the web nor `gx-cleanup` to offer that merge, because other people may have pushed to
+    it and I merge it on GitHub.
 15. As the person, I want the branch squashed before a merge agent gets it, so that the agent
     resolves conflicts once.
 16. As the person, I want gx to still know that every ticket of a squashed epic is merged.
@@ -116,7 +116,7 @@ All quality checks stay.
 - `gx tickets review-bundle` writes, besides the whole diff, a diff per ticket digest range. It holds
   the files that the range's tickets changed, as they stand at the end of the epic (from the merge
   base to HEAD, not commit by commit). The files of a ticket are the files of its commits, found by
-  the ticket line.
+  the ticket line. A line counts when it names the epic by any of its names (see "Epic names" below).
 - Every changed file is in at least one range's diff. The implementer picks the range for a file that
   no ticket's commit changed.
 - A range diff keeps the area split and the chunk size limits of the whole diff, and the same
@@ -151,15 +151,27 @@ All quality checks stay.
   now rewrites the epic branch before it merges or reports that it needs a rebase.
 - It runs in every project, with no setting, and only for gx's own local merges. An epic with a pull
   request is never squashed, also not by its conflict merge ticket.
-- The server already never merges such an epic locally. `gx merge` reads no pull request number
-  today, so it now reads it and refuses that epic. It exits non-zero with a message that names the
-  pull request, squashes nothing, moves no branch and does not stamp `merged_at`. `gx-merge` in
-  manual mode stops on that error, as it does on any command error. The pull request's conflict merge
-  ticket never runs `gx merge`, so it still works.
-- `gx merge` finds a branch's epic as the server does, by matching the branch against the branch of
-  each loaded epic (`SliceBranch()`), not by taking the branch name as the epic's folder name. An
-  epic's branch can differ from its folder name. The epic it finds is used for the pull request
-  refusal, the squash subject, the saved tip ref and the `merged_at` stamp.
+- No gx path merges such an epic locally. The server's merge already skips it, with one gap that this
+  design closes: "Stash, merge and restore" on a stored `dirty-trunk` block, when the pull request
+  was opened or adopted after the pause.
+- So a `dirty-trunk` block counts only while the epic has no pull request. With one, the epic is not
+  "Merge blocked": it shows the state of its pull request, with "Mark as merged" and "Open on
+  GitHub", and no "Stash, merge and restore" or "Merge again". This is one rule where the server
+  decides that an epic is merge blocked, so it also covers an epic that already stores both. The
+  stored block stays until an existing path clears or replaces it.
+- The stash-merge request on a `dirty-trunk` block of an epic with a pull request is refused with the
+  `has-pr` reason and a message that names the pull request. It moves nothing and touches no file.
+- The `pr-dirty-trunk` block is not affected. It follows a merged pull request, its "Stash, merge and
+  restore" moves trunk to origin's trunk, and it keeps its buttons.
+- `gx merge` reads no pull request number today, so it now reads it and refuses that epic. It exits
+  non-zero with a message that names the pull request, squashes nothing, moves no branch and does not
+  stamp `merged_at`. `gx-merge` in manual mode stops on that error, as it does on any command error.
+  The pull request's conflict merge ticket never runs `gx merge`, so it still works.
+- `gx merge` finds a branch's epic among the loaded epics that hold loop work (not a map, a backlog
+  or an Initiative). It takes the epic whose folder name is the branch, because the server builds an
+  epic on that branch. With none, it takes the epic whose `SliceBranch()` is the branch, which covers
+  a renamed epic and a Design's listed branch. The epic it finds is used for the pull request
+  refusal, the squash subject, the saved tips and the `merged_at` stamp.
 - `gx cleanup scan` reports an epic's pull request. `gx-cleanup` lists a done, unmerged epic that
   has one as "waiting on its pull request", report only. It is never a merge candidate or a "merge,
   skip review" pick, and gets no other action for that merge.
@@ -174,22 +186,31 @@ All quality checks stay.
   more than one commit. Other branches keep their commits.
 - The files of the branch do not change, so the epic's worktree and its uncommitted files are not
   touched.
+- Epic names. An epic's folder name and its branch are usually the same, but not after a rename or
+  with a Design's listed branch. Its names are the folder name, `Branch()` and `SliceBranch()`. A
+  `Ralph-Loop-Ticket` value names the folder as it was when the commit was made, so every lookup by a
+  ticket line accepts any of the epic's names. In this spec `<epic>` is the folder name.
 - The commit message is `<epic>: <epic title>`, then the subjects of the ticket commits, then every
-  `Ralph-Loop-Ticket` line. The ticket lines together are the last paragraph of the message, with no
+  `Ralph-Loop-Ticket` line, with its value unchanged. The ticket lines together are the last paragraph of the message, with no
   other text and no blank line among them. Git reads trailers only from that last block, so a line
   anywhere else is lost to the merged-ticket lookup.
 - A second squash keeps the subjects and ticket lines of the first, and puts all ticket lines, old
   and new, into that one last block.
 - The other `Ralph-Loop-*` trailers are not copied; no gx code reads them. For a branch with no epic
   in the ticket store, the implementer picks the subject, which starts with the branch name.
-- gx saves the old branch tip in `refs/gx/squashed/<epic>` and never deletes or pushes it. No saved
-  tip is ever lost: a later squash keeps the earlier tip under another ref name, which the
-  implementer picks.
+- gx saves the old branch tip in `refs/gx/squashed/<name>` for each of the epic's names and for the
+  branch it squashed, and never deletes or pushes it. For most epics these are one ref,
+  `refs/gx/squashed/<epic>`. For a branch with no epic it is the branch name. A ticket line's epic
+  name then finds the saved tip with git alone.
+- No saved tip is ever lost: a later squash keeps the earlier tip under another ref name, which the
+  implementer picks and which no epic or branch name can equal.
 
 ### Stacked epics after a squash
 
 - A commit on a branch that is not on trunk belongs to a squashed epic when it is in a saved tip, or
-  when it has a `Ralph-Loop-Ticket` line of another epic that gx has squashed (one with a saved tip).
+  when it has a `Ralph-Loop-Ticket` line of another epic that gx has squashed: the line's epic name
+  has a saved tip and is not one of this branch's own names. Its own names are the branch and the
+  names of its epic, so a renamed epic's older lines are never taken for another epic's.
   The second test is needed because a merge agent can rebase a squashed commit after another branch
   was stacked on it, and then no saved tip holds the old copy.
 - A stacked branch is one that holds such commits. Its starting point is the newest of them.
@@ -266,7 +287,10 @@ All quality checks stay.
 ```
 
   The shape comes from the state join prototype. The `srcdoc` is single-quoted and escapes only `&`
-  and `'`, so part names stay readable to the ticket checks that search the file's text.
+  and `'`, and the document inside it quotes its attributes with `"`. So every `<` and attribute
+  quote stays literal in the file. Part names stay readable to the ticket checks that search the
+  file's text, and the mock lint sees the styles and scripts inside the `srcdoc`, which it cannot do
+  in entity-encoded text.
 - A hand-written section with its parts directly inside stays valid, and one file may hold both
   forms. Stored mocks need no conversion. Only the iframe form needs `data-mock-height`.
 - A scrolled state's document holds the line `<script data-mock-scroll>scrollTo(x, y)</script>`, with
@@ -307,8 +331,9 @@ function ran.
   the ticket lines as git's trailer lookup reads them, the saved tips, a second squash, a branch left
   alone, an epic with a pull request through both callers, the manual merge trigger, a landing over
   uncommitted files, "Stash, merge and restore", a stacked epic, and a stacked epic whose first epic
-  was rebased again after the stacking. Cover also an epic whose branch is not its folder name, with
-  and without a pull request.
+  was rebased again after the stacking. Cover also a `dirty-trunk` block on an epic that then gets a
+  pull request, and an epic whose branch is not its folder name: with and without a pull request, and
+  stacked on after its squash.
 - **The `gx cleanup scan` command.** Reason: existing tests read its JSON. Cover an epic with a pull
   request.
 - **The `gx tickets review-bundle` command.** Reason: the existing bundle tests read the written
@@ -339,6 +364,8 @@ Review bundle (stories 1 to 5)
   that is not excluded is in at least one range, the file of the commit with no ticket line
   included. The whole diff files are still there. The list for Spec reviewers names the tickets filed
   after the code-review ticket and no spec deviation.
+- CLI: in an epic whose `branch_name` differs from its folder name, with ticket lines that name the
+  branch, each ticket's files are in its own range's diff.
 - Skill text: the installed `gx-code-review` gives each Spec reviewer its range's diff files, keeps
   "each chunk of its own scope in full" and keeps the `Not read:` line.
 - New scenarios: a fixture epic with 13 or more tickets, ticket commits and one commit with no ticket
@@ -370,9 +397,12 @@ Squash on merge (stories 10 to 16)
 - CLI: for an epic whose ticket store entry has a pull request number, `gx merge <branch>` exits
   non-zero and names the pull request. Trunk and the branch do not move, no ref appears under
   `refs/gx/squashed/` and the epic gets no `merged_at`.
-- CLI: for an epic whose branch is not its folder name and that has a pull request number,
-  `gx merge <branch>` refuses it the same way. Without the number it merges: the subject starts with
-  the epic's name, the old tip is in `refs/gx/squashed/<epic>` and that epic gets `merged_at`.
+- CLI: for an epic whose `branch_name` or listed branch is not its folder name and that has a pull
+  request number, `gx merge <branch>` refuses it the same way. Without the number it merges: the
+  subject starts with `<epic>`, `refs/gx/squashed/<epic>` and `refs/gx/squashed/<branch>` both print
+  the old tip, the ticket lines keep their values and that epic gets `merged_at`.
+- CLI: for an epic with a listed branch that is not its folder name, `gx merge <folder name>` on a
+  branch with the folder's name also finds that epic. With a pull request number it refuses.
 - CLI: `gx cleanup scan --json` on a done, unmerged epic with a pull request number reports the pull
   request.
 - Skill text: the installed `gx-cleanup` lists such an epic as "waiting on its pull request", report
@@ -388,6 +418,12 @@ Squash on merge (stories 10 to 16)
   `refs/gx/squashed/`.
 - CLI: a branch with two commits and no ticket line merges with both commits.
 - Server: on an epic with a pull request, a merge attempt leaves the branch's commits as they are.
+- Server: on an epic paused on uncommitted files on trunk, record a pull request number. The Epics
+  page and the Epic page show the pull request's state with "Mark as merged" and "Open on GitHub",
+  and neither "Stash, merge and restore" nor "Merge again". A stash-merge request with no state token
+  is refused with `has-pr` and names the pull request; trunk, the branch and the uncommitted files do
+  not change, and no ref appears under `refs/gx/squashed/`.
+- Server: a `pr-dirty-trunk` block still offers "Stash, merge and restore", and it still works.
 - Server: the manual merge of an epic that is behind trunk forks a merge ticket, and its branch has
   one commit before the agent starts.
 - Server: after the web merge, `gx tickets show` shows each ticket of the epic as done and the epic
@@ -408,6 +444,9 @@ View diff and stacked epics (stories 17 to 20)
   second branch on the squashed commit, rebase the first branch onto trunk with a changed
   resolution and merge it. `gx merge <second branch> --json` names the old squashed commit as the
   starting point, and `git rebase --onto <trunk> <point>` replays only the second epic's commit.
+- CLI, in a temporary git repo: do the same with a first epic whose branch is not its folder name, so
+  that its ticket lines name the folder. The second branch gets the same starting point result. A
+  renamed epic's own older ticket lines do not give its branch a starting point.
 - New scenarios: `epic-diff` shapes for a squashed epic and for an epic stacked on a squashed epic.
 
 Launch note (story 21)
@@ -439,8 +478,10 @@ Mock commands (stories 25 to 38)
   screenshots: the menu is there, the phone state has the phone layout, and nothing is blank.
 - CLI: run the screenshot command on that file. The scrolled state opens at its place. A part name
   that does not exist exits non-zero and names the part.
-- CLI: `go run ./testutil/mocklint/cmd <file>` exits 0. Add a second `<script>` and it exits
-  non-zero.
+- CLI: `go run ./testutil/mocklint/cmd <file>` exits 0. Add a second `<script>` inside a `srcdoc`
+  and it exits non-zero.
+- CLI: in the saved file, `rg -F 'data-mock-part="'` and `rg -F '<script data-mock-scroll>'` find
+  their text, and `rg -e '&lt;' -e '&quot;'` finds nothing.
 - CLI: save a page that has an element with an inline color style. The lint exits 0 on the file. Add
   the same style to an element outside every `srcdoc` and it exits non-zero.
 - CLI: a page with two rendered parts of one name, and a page with a style sheet that answers 404,
