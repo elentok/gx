@@ -315,7 +315,7 @@ func TestRebaseOntoOrAbort_ConflictNamesTheConflictingFiles(t *testing.T) {
 	testutil.CommitAll(t, repo, "main")
 	testutil.MustGitExported(t, repo, "checkout", "side")
 
-	err := rebaseOntoOrAbort(repo, "main")
+	err := rebaseOntoOrAbort(repo, "main", "")
 	if err == nil || !strings.Contains(err.Error(), "aborted") || !strings.Contains(err.Error(), "a.txt") {
 		t.Fatalf("err = %v, want an aborted-rebase error naming a.txt", err)
 	}

@@ -372,6 +372,49 @@ func reviewBundleOutput(t *testing.T, repo string) (index, diffs string) {
 	return index, diffs
 }
 
+func TestExecute_TicketsReviewBundle_StackedEpicStartsAtItsStartingPoint(t *testing.T) {
+	t.Parallel()
+	repo, _ := reviewBundleRepo(t, nil)
+	env := cmdtest.EnvFor(t)
+	gitRun := func(args ...string) string {
+		t.Helper()
+		stdout, stderr, err := git.Run(repo, env, args...)
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, stderr)
+		}
+		return strings.TrimSpace(stdout)
+	}
+	commit := func(file, message string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(repo, file), []byte("package pkg\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		gitRun("add", ".")
+		gitRun("commit", "-m", message)
+	}
+	commit("first.go", "first work\n\nRalph-Loop-Ticket: first/01")
+	point := gitRun("rev-parse", "HEAD")
+	gitRun("update-ref", "refs/gx/squashed/first", point)
+	commit("own.go", "own work\n\nRalph-Loop-Ticket: epic/01")
+	tip := gitRun("rev-parse", "HEAD")
+
+	index, diffs := reviewBundleOutput(t, repo)
+
+	for _, want := range []string{"merge-base: " + point, "own work", "own.go"} {
+		if !strings.Contains(index, want) {
+			t.Errorf("index.md missing %q:\n%s", want, index)
+		}
+	}
+	for _, leftover := range []string{"first work", "first.go"} {
+		if strings.Contains(index+diffs, leftover) {
+			t.Errorf("bundle holds the first epic's %q:\n%s%s", leftover, index, diffs)
+		}
+	}
+	if got := gitRun("rev-parse", "HEAD"); got != tip {
+		t.Errorf("branch tip moved from %s to %s", tip, got)
+	}
+}
+
 func TestExecute_TicketsReviewBundle_RenameListsBothPaths(t *testing.T) {
 	t.Parallel()
 	repo, _ := reviewBundleRepo(t, nil)

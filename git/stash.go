@@ -130,6 +130,16 @@ func Rebase(dir string, onto string) (string, error) {
 	return run.JoinOutput(stdout, stderr), err
 }
 
+// RebaseOnto is Rebase of only the commits above from. An empty from is a plain
+// Rebase.
+func RebaseOnto(dir, onto, from string) (string, error) {
+	if from == "" {
+		return Rebase(dir, onto)
+	}
+	stdout, stderr, err := run.Exec(dir, []string{"rebase", "--onto", onto, from})
+	return run.JoinOutput(stdout, stderr), err
+}
+
 func isIndexLockBusyErr(err error, output string) bool {
 	if err == nil {
 		return false

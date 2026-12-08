@@ -151,10 +151,11 @@ type Deps struct {
 	// rev or range) to its commit; `merge --continue` reads it to tell its own
 	// unstamped pick from other tickets' merges.
 	TrailerMap func(dir, ref, key string) (map[string]string, error)
-	// RebaseOntoOrAbort rebases dir's checked-out branch onto onto. A rebase
-	// that conflicts is aborted, leaving the branch at its old tip, and
-	// returns an error. nil skips the rebase.
-	RebaseOntoOrAbort func(dir, onto string) error
+	// RebaseOntoOrAbort rebases dir's checked-out branch onto onto, replaying
+	// only the commits above from when from is set. A rebase that conflicts is
+	// aborted, leaving the branch at its old tip, and returns an error. nil
+	// skips the rebase.
+	RebaseOntoOrAbort func(dir, onto, from string) error
 	// WorktreeExists reports whether an iteration worktree still exists at
 	// path, used by startup reconciliation to detect leftover state a crash
 	// left uncleaned.
@@ -632,8 +633,8 @@ func worktreeExists(path string) (bool, error) {
 }
 
 // rebaseOntoOrAbort implements Deps.RebaseOntoOrAbort against the real git package.
-func rebaseOntoOrAbort(dir, onto string) error {
-	out, err := git.Rebase(dir, onto)
+func rebaseOntoOrAbort(dir, onto, from string) error {
+	out, err := git.RebaseOnto(dir, onto, from)
 	if err == nil {
 		return nil
 	}

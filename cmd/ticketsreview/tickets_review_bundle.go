@@ -15,11 +15,13 @@ import (
 
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/git"
+	"github.com/elentok/gx/ralphloop/merge"
 	"github.com/elentok/gx/skills"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/slicelookup"
 	sliceslist "github.com/elentok/gx/tickets/slices"
+	"github.com/elentok/gx/tickets/ticketgit"
 )
 
 // These cap each bundle file so a reviewer reads it in one Read, which refuses or
@@ -152,6 +154,24 @@ func loadReviewBundle(d Deps, cwd, arg string) (reviewData, error) {
 	if err != nil || base == "" {
 		return none, fmt.Errorf("cannot resolve the merge-base of %s and HEAD: %v", trunk, err)
 	}
+	epics, err := tickets.Load(projectDir)
+	if err != nil {
+		return none, err
+	}
+	i := slices.IndexFunc(epics, func(e tickets.Epic) bool { return e.Name == name })
+	if i < 0 {
+		return none, &tickets.AddressError{Code: tickets.CodeUnknownEpic, Msg: fmt.Sprintf("no epic %q in project %q", name, project)}
+	}
+	// A stacked epic (ADR 0055) is reviewed from its starting point.
+	projectTrunk, err := ticketgit.Trunk(projectDir, root)
+	if err != nil {
+		return none, err
+	}
+	point, err := merge.StartingPoint(root, projectTrunk, "HEAD", merge.EpicNames(epics[i]))
+	if err != nil {
+		return none, err
+	}
+	base = cmp.Or(point, base)
 	// --no-renames: a rename is reviewed as a delete and an add, each in its
 	// own area, and every diff header names one path twice.
 	names, _, err := git.RunRaw(root, env, "diff", "--name-only", "-z", "--no-renames", base+"...HEAD")
@@ -166,15 +186,6 @@ func loadReviewBundle(d Deps, cwd, arg string) (reviewData, error) {
 	commits, _, err := git.Run(root, env, "log", base+"..HEAD", "--oneline")
 	if err != nil {
 		return none, err
-	}
-
-	epics, err := tickets.Load(projectDir)
-	if err != nil {
-		return none, err
-	}
-	i := slices.IndexFunc(epics, func(e tickets.Epic) bool { return e.Name == name })
-	if i < 0 {
-		return none, &tickets.AddressError{Code: tickets.CodeUnknownEpic, Msg: fmt.Sprintf("no epic %q in project %q", name, project)}
 	}
 
 	// The flags pin the output splitReviewDiff parses against user git config.

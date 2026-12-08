@@ -475,7 +475,7 @@ func TestPrepareFeature_LaunchesOnTheOldTipWhenTheFirstRunRebaseConflicts(t *tes
 	d, _, o := prepareDepsFixture(t)
 	gitIn(t, o.RepoDir, "branch", o.Epic)
 	gitIn(t, o.RepoDir, "commit", "--allow-empty", "-m", "newer trunk commit")
-	d.RebaseOntoOrAbort = func(string, string) error { return errors.New("conflict") }
+	d.RebaseOntoOrAbort = func(string, string, string) error { return errors.New("conflict") }
 
 	if _, err := PrepareFeature(d, o); err != nil {
 		t.Fatalf("PrepareFeature err = %v, want the launch to go on", err)
@@ -502,7 +502,7 @@ func TestPrepare_LeavesTheEpicBranchAloneOnceTheEpicHasRun(t *testing.T) {
 				t.Fatal(err)
 			}
 			gitIn(t, o.RepoDir, "commit", "--allow-empty", "-m", "newer trunk commit")
-			d.RebaseOntoOrAbort = func(string, string) error {
+			d.RebaseOntoOrAbort = func(string, string, string) error {
 				t.Error("rebased an epic branch that has already run")
 				return nil
 			}

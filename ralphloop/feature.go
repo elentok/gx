@@ -10,9 +10,12 @@ import (
 	"slices"
 
 	"github.com/elentok/gx/events"
+	"github.com/elentok/gx/ralphloop/merge"
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/ralphloop/worktree"
+	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
+	"github.com/elentok/gx/tickets/ticketgit"
 )
 
 // PrepareFeature runs a ticket in the epic's feature worktree itself, on the
@@ -150,7 +153,8 @@ func claimTargetTip(o OneIteration) string {
 // addFeatureWorktree creates the epic's feature worktree (see Deps.AddWorktree).
 // Before the epic's first run, when the branch lacks the base's newer commits,
 // as for a design's <map>-impl branch cut when the design ended, it rebases the
-// branch onto the base, so the epic does not start from a stale tree. This
+// branch onto the base, so the epic does not start from a stale tree. A stacked
+// epic moves only its commits above its starting point (ADR 0055). This
 // holds whether the worktree was just attached or already existed. Once any
 // ticket of the epic has launched, the branch is never rebased here: that
 // would rewrite commits already merged onto it, and catching up with the base
@@ -179,7 +183,13 @@ func addFeatureWorktree(d deps.Deps, o OneIteration, path string) error {
 	if changes, err := d.UncommittedChanges(path); err != nil || len(changes) > 0 {
 		return nil
 	}
-	if err := d.RebaseOntoOrAbort(path, base); err != nil {
+	// A plain rebase of a stacked epic would replay the squashed epic's commits,
+	// so an unknown starting point skips the rebase.
+	point, err := startingPoint(o)
+	if err == nil {
+		err = d.RebaseOntoOrAbort(path, base, point)
+	}
+	if err != nil {
 		_ = runlog.AppendEvent(o.ScratchDir, o.Epic, runlog.Event{
 			Type:   string(events.EpicRebaseSkipped),
 			Ticket: o.Ticket.Identifier,
@@ -187,6 +197,23 @@ func addFeatureWorktree(d deps.Deps, o OneIteration, path string) error {
 		})
 	}
 	return nil
+}
+
+// startingPoint is merge.StartingPoint of the epic branch, "" when not stacked.
+func startingPoint(o OneIteration) (string, error) {
+	trunk, err := ticketgit.Trunk(o.ScratchDir, o.RepoDir)
+	if err != nil {
+		return "", err
+	}
+	epics, err := tickets.Load(o.ScratchDir)
+	if err != nil {
+		return "", err
+	}
+	var names []string
+	if i := slices.IndexFunc(epics, func(e tickets.Epic) bool { return e.Name == o.Epic }); i >= 0 {
+		names = merge.EpicNames(epics[i])
+	}
+	return merge.StartingPoint(o.RepoDir, trunk, o.Epic, names)
 }
 
 // epicHasRun reports whether any ticket of the epic has launched: its run log

@@ -50,13 +50,13 @@ func (e *ErrTrunkMissing) Error() string {
 }
 
 // Trunk resolves projectDir's trunk in repoRoot: project.json's trunk, else
-// the repo's detected default. project.json is read on every call, never
-// cached, so an edit applies at once; a detected value is never written back.
+// (also with no project.json) the repo's detected default. project.json is read
+// on every call, never cached, so an edit applies at once; a detected value is never written back.
 // The git reads are cached on the ref files they depend on (trunk_cache.go),
 // so a repo edit applies at once too.
 func Trunk(projectDir, repoRoot string) (string, error) {
 	pf, err := config.ReadProjectFile(projectDir)
-	if err != nil {
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return "", fmt.Errorf("resolve trunk: %w", err)
 	}
 	if pf.Trunk != nil && *pf.Trunk != "" {
