@@ -20,6 +20,8 @@ type DraftSlice struct {
 	Tickets []string `yaml:"tickets"`
 	// Reason keeps a Slice above the size limit whole.
 	Reason string `yaml:"reason"`
+	// Needs are the titles of the earlier Slices this one depends on.
+	Needs []string `yaml:"needs"`
 }
 
 // SpecPath is the spec of a Design, relative to the checkout root.
@@ -94,12 +96,27 @@ func (p DraftPlan) CheckSlices(stories []string) error {
 	}
 	inSlices := map[string]int{}
 	listed := map[string]int{}
+	titleAt := map[string]int{}
+	sliceName := func(i int) string {
+		if title := p.Slices[i].Title; strings.TrimSpace(title) != "" {
+			return fmt.Sprintf("Slice %d %q", i+1, title)
+		}
+		return fmt.Sprintf("Slice %d", i+1)
+	}
 	for i, s := range p.Slices {
-		name := fmt.Sprintf("Slice %d", i+1)
+		name := sliceName(i)
 		if strings.TrimSpace(s.Title) == "" {
 			fail("%s: title is required", name)
+		}
+		for _, need := range s.Needs {
+			if _, earlier := titleAt[need]; !earlier {
+				fail("%s: needs %q, which is no earlier Slice", name, need)
+			}
+		}
+		if at, taken := titleAt[s.Title]; taken {
+			fail("%s: Slice %d has the same title", name, at)
 		} else {
-			name += fmt.Sprintf(" %q", s.Title)
+			titleAt[s.Title] = i + 1
 		}
 		if strings.TrimSpace(s.Delivers) == "" || strings.Contains(strings.TrimSpace(s.Delivers), "\n") {
 			fail("%s: delivers is required, on one line", name)
@@ -146,8 +163,13 @@ func (p DraftPlan) CheckSlices(stories []string) error {
 			fail("%s is in %d Slices", t.Slug, n)
 		}
 		for _, ref := range t.BlockedBy {
-			if own := sliceOf[t.Slug]; own > 0 && sliceOf[ref] > own {
+			own, other := sliceOf[t.Slug], sliceOf[ref]
+			switch {
+			case own == 0 || other == 0 || other == own:
+			case other > own:
 				fail("%s is blocked by %s, a ticket of a later Slice", t.Slug, ref)
+			case !slices.Contains(p.Slices[own-1].Needs, p.Slices[other-1].Title):
+				fail("%s does not need %s, but its ticket %s is blocked by %s: add it to `needs`", sliceName(own-1), sliceName(other-1), t.Slug, ref)
 			}
 		}
 	}

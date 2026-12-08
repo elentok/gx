@@ -51,6 +51,7 @@ func TestToTicketsSplitRules(t *testing.T) {
 	checkAnchors(t, "gx-to-tickets/splitting.md",
 		"## When to split", "## Plan keys", "## Slice rules", "## The split card",
 		"`slices:`", "`delivers`", "`refactor: true`", "`no_split_reason`",
+		"`needs`", "titles of earlier Slices", "epic names it needs", "needs none",
 		`"Use this split"`, `"Keep one Slice"`, `"Split it"`, "`gx-question`",
 		"`gx tickets draft confirm-split <project:epic>`",
 		"`split card: needed`", "`split card: not needed`",

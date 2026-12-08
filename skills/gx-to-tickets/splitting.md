@@ -29,10 +29,15 @@ slices:
   - title: Move reports to the new query layer
     delivers: Reports read through one query layer.
     refactor: true
+    needs: [Export to CSV]
     tickets: [query-layer]
     reason: one mechanical move that cannot stay green in two halves
 ```
 
+- `title` is different for each Slice.
+- `needs` lists the titles of earlier Slices that this Slice depends on. Leave it out when there are
+  none. A later reorder trusts it, so list every real dependency, not only the ticket blockers.
+  `draft` refuses a list that misses a Slice holding a blocker of one of this Slice's tickets.
 - `delivers` is one line.
 - `tickets` holds ticket slugs.
 - A Slice has either `stories` (user story numbers of the spec, as strings) or `refactor: true`.
@@ -73,6 +78,8 @@ not apply: a split is never used unconfirmed.
 **A split.** For each Slice, the card shows:
 
 - its epic name (from the `slice N:` line of `draft`), title and one-line goal
+- the epic names it needs (from the same line), or that it needs none. The Person fixes a wrong list
+  with a note on this card, before publish: no command edits it after publish
 - what the user sees once it merges
 - its user stories by name
 - its ticket titles

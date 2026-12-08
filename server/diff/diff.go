@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/git/rangediff"
 	"github.com/elentok/gx/ralphloop/merge"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/diffwire"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/ticketgit"
 )
@@ -136,11 +137,11 @@ func (d *Diff) resolve(w http.ResponseWriter, r *http.Request) (req request, ok 
 	return req, ok
 }
 
-func (q request) rangeWire() wire.DiffRange {
+func (q request) rangeWire() diffwire.DiffRange {
 	if q.unavailable {
-		return wire.DiffRange{CommitsUnavailable: true}
+		return diffwire.DiffRange{CommitsUnavailable: true}
 	}
-	return wire.DiffRange{
+	return diffwire.DiffRange{
 		FirstSHA: q.rng.FirstSHA, SecondSHA: q.rng.SecondSHA, MergeBase: q.rng.MergeBase,
 		NoCommonHistory: q.rng.NoCommonHistory,
 	}
@@ -167,8 +168,8 @@ func fail(w http.ResponseWriter, err error) {
 	http.Error(w, err.Error(), http.StatusInternalServerError)
 }
 
-func fileWire(f rangediff.File) wire.DiffFile {
-	return wire.DiffFile{
+func fileWire(f rangediff.File) diffwire.DiffFile {
+	return diffwire.DiffFile{
 		Path: f.Path, OldPath: f.OldPath, Status: f.Status, Added: f.Added, Deleted: f.Deleted,
 		Large: f.Large, Binary: f.Binary, Generated: f.Generated,
 	}
@@ -187,7 +188,7 @@ func (d *Diff) Files(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	out := wire.DiffFiles{DiffRange: q.rangeWire(), Files: []wire.DiffFile{}}
+	out := diffwire.DiffFiles{DiffRange: q.rangeWire(), Files: []diffwire.DiffFile{}}
 	if !q.unavailable {
 		list, err := fileList(q.dir, q.rng, commitFilter(r))
 		if err != nil {
@@ -209,7 +210,7 @@ func (d *Diff) Patch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dir, rng := q.dir, q.rng
-	out := wire.DiffPatch{DiffRange: q.rangeWire()}
+	out := diffwire.DiffPatch{DiffRange: q.rangeWire()}
 	if q.unavailable {
 		wire.WriteJSON(w, out)
 		return
@@ -233,9 +234,9 @@ func (d *Diff) Patch(w http.ResponseWriter, r *http.Request) {
 			fail(w, err)
 			return
 		}
-		out.CommitPatches = []wire.DiffCommitPatch{}
+		out.CommitPatches = []diffwire.DiffCommitPatch{}
 		for _, p := range patches {
-			out.CommitPatches = append(out.CommitPatches, wire.DiffCommitPatch(p))
+			out.CommitPatches = append(out.CommitPatches, diffwire.DiffCommitPatch(p))
 		}
 	} else if out.Patch, err = rangediff.Patch(dir, rng, *entry); err != nil {
 		fail(w, err)
@@ -250,7 +251,7 @@ func (d *Diff) Commits(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	out := wire.DiffCommits{DiffRange: q.rangeWire(), Commits: []wire.DiffCommit{}}
+	out := diffwire.DiffCommits{DiffRange: q.rangeWire(), Commits: []diffwire.DiffCommit{}}
 	if !q.unavailable {
 		epics, err := d.Epics(q.project)
 		if err != nil {
@@ -271,7 +272,7 @@ func (d *Diff) Commits(w http.ResponseWriter, r *http.Request) {
 			if files == nil {
 				files = []string{}
 			}
-			out.Commits = append(out.Commits, wire.DiffCommit{
+			out.Commits = append(out.Commits, diffwire.DiffCommit{
 				SHA: c.SHA, Subject: c.Subject, Time: c.Time.Format(time.RFC3339),
 				Ticket: c.Ticket, SquashedTickets: c.SquashedTickets, Merge: c.Merge, Files: files,
 			})
@@ -290,7 +291,7 @@ func (d *Diff) Blob(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	base, tip := q.Get("base"), q.Get("tip")
-	out := wire.DiffBlobs{MergeBase: base, Tip: tip}
+	out := diffwire.DiffBlobs{MergeBase: base, Tip: tip}
 	if !rangediff.IsObjectID(base) || !rangediff.IsObjectID(tip) {
 		http.Error(w, "base and tip must be full commit SHAs", http.StatusBadRequest)
 		return
@@ -320,19 +321,19 @@ func (d *Diff) Blob(w http.ResponseWriter, r *http.Request) {
 	wire.WriteJSON(w, out)
 }
 
-func blobWire(b rangediff.Blob) wire.DiffBlob {
-	out := wire.DiffBlob{Size: b.Size}
+func blobWire(b rangediff.Blob) diffwire.DiffBlob {
+	out := diffwire.DiffBlob{Size: b.Size}
 	switch b.Kind {
 	case rangediff.BlobText:
-		out.Kind, out.Text = wire.DiffBlobText, b.Text
+		out.Kind, out.Text = diffwire.DiffBlobText, b.Text
 	case rangediff.BlobImage:
-		out.Kind, out.ImageBase64 = wire.DiffBlobImage, base64.StdEncoding.EncodeToString(b.Image)
+		out.Kind, out.ImageBase64 = diffwire.DiffBlobImage, base64.StdEncoding.EncodeToString(b.Image)
 	case rangediff.BlobBinary:
-		out.Kind = wire.DiffBlobBinary
+		out.Kind = diffwire.DiffBlobBinary
 	case rangediff.BlobTooLarge:
-		out.Kind = wire.DiffBlobTooLarge
+		out.Kind = diffwire.DiffBlobTooLarge
 	default:
-		out.Kind = wire.DiffBlobAbsent
+		out.Kind = diffwire.DiffBlobAbsent
 	}
 	return out
 }

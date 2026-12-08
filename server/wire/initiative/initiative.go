@@ -131,6 +131,7 @@ type InitiativeSlice struct {
 	Address  string `json:"address"`
 	Exists   bool   `json:"exists"`
 	Archived bool   `json:"archived"`
+	Merged   bool   `json:"merged"`
 }
 
 // InitiativeUnparsed is a body line that did not parse, verbatim, with the

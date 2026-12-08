@@ -242,7 +242,10 @@ import (
 //
 // Slice links of a split Design (+1): flow 252 needs a real split publish, a click through to the Slice page and a
 // 390px layout, which the component test and the Go tests cannot see together.
-const maxFlows = 219
+//
+// Archived pages of a split Design (+1): flow 253 needs a real cancel and archive, then navigation across three
+// archive pages, which the component test and the Go test cannot see together.
+const maxFlows = 220
 
 var flowStart = regexp.MustCompile(`(?m)^\s*test\(`)
 

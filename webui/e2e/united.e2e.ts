@@ -246,4 +246,8 @@ test("18. Joined card", async ({ page, start }) => {
   await expect(page).toHaveURL(/#\/e\/demo:design-epic$/)
   await page.getByRole("button", { name: "Open implementation epic", exact: true }).click()
   await expect(page).toHaveURL(/#\/e\/demo:design-epic-impl$/)
+  // A one-Slice Design has no Slice line.
+  await expect(page.getByRole("button", { name: "Open design", exact: true })).toBeVisible()
+  await expect(page.getByTestId("stats-line")).toBeVisible()
+  await expect(page.getByTestId("slice-line")).toHaveCount(0)
 })

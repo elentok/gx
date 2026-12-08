@@ -77,6 +77,9 @@ func TestTicketsDraft_SplitCard(t *testing.T) {
 		name, confirmed, changed, want string
 	}{
 		{name: "same plan", confirmed: base, changed: base, want: "not needed"},
+		{name: "added a need", confirmed: base, changed: with("title: Two,", "title: Two, needs: [One],"), want: "needed"},
+		{name: "removed a need", confirmed: with("title: Two,", "title: Two, needs: [One],"), changed: base, want: "needed"},
+		{name: "same needs", confirmed: with("title: Two,", "title: Two, needs: [One],"), changed: with("title: Two,", "title: Two, needs: [One],"), want: "not needed"},
 		{name: "ticket title", confirmed: base, changed: with("Thing 0", "Other"), want: "not needed"},
 		{name: "added ticket", confirmed: base, changed: slicesPlan(5, one, strings.Replace(two, "t3]", "t3, t4]", 1)), want: "not needed"},
 		{name: "removed ticket", confirmed: base, changed: slicesPlan(3, one, strings.Replace(two, ", t3]", "]", 1)), want: "not needed"},

@@ -120,6 +120,36 @@ func InitiativeTwoSliceScenario() scenario {
 	return combine(sc, two)
 }
 
+// InitiativeSliceListSlug is the Initiative of InitiativeSliceListScenario.
+const InitiativeSliceListSlug = "big-trip"
+
+// InitiativeSliceListScenario is an Initiative with no gate note whose third
+// Milestone has a Design split into the Slices, only the first of them merged.
+func InitiativeSliceListScenario(design string, sliceEpics ...string) scenario {
+	sc := initiativeScenario(InitiativeSliceListSlug, initiativeSections{
+		prompt: "Ship the big list.",
+		milestones: []initiative.Milestone{
+			{Slug: "model", Name: "Model the list", Goal: "The list has a shape"},
+			{Slug: "store", Name: "Store the list", Goal: "The list survives a restart"},
+			{Slug: "split", Name: "Split the list", Goal: "The list ships in six Slices", Design: design},
+		},
+	})
+	addDesignOf(&sc, InitiativeSliceListSlug, design, "split", string(tickets.StepDone), "")
+	sc.EpicMeta[project+":"+design] += spec.SlicesMeta(sliceEpics...)
+	for i, name := range sliceEpics {
+		meta := implOpenMeta
+		if i == 0 {
+			meta = implMergedMeta
+		}
+		sc.EpicMeta[project+":"+name] = meta
+		sc.Epics = append(sc.Epics, epic{
+			Project: project, Name: name,
+			Tickets: []ticket{{ID: "01", Slug: "build", Opts: servertest.TicketOpts{}}},
+		})
+	}
+	return sc
+}
+
 // combine puts the epics of two scenarios side by side.
 func combine(a, b scenario) scenario {
 	a.Epics = append(a.Epics, b.Epics...)

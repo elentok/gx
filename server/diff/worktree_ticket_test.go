@@ -14,7 +14,7 @@ import (
 	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/servertest/rigs"
-	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/diffwire"
 	"github.com/elentok/gx/testutil"
 )
 
@@ -79,7 +79,7 @@ func (r ticketRig) track(id, base string) {
 	r.h.Server.Registry().PutRunFrom(r.repo, runs.Run{Address: "proj:epic/" + id, Runner: "fake"}, base)
 }
 
-func filePaths(t *testing.T, h *servertest.Harness, got wire.DiffWorktree) map[string]bool {
+func filePaths(t *testing.T, h *servertest.Harness, got diffwire.DiffWorktree) map[string]bool {
 	t.Helper()
 	out := map[string]bool{}
 	for p := range statuses(t, h, got) {
@@ -193,8 +193,8 @@ func TestWorktreeTicketEmptyStates(t *testing.T) {
 
 	for _, id := range []string{"01", "02", "03", "98"} {
 		got := worktree(t, r.h, "ticket:proj:epic/"+id)
-		if got.Reason != wire.DiffNoWorktree || got.SnapshotSHA != "" {
-			t.Errorf("ticket %s = %+v, want reason %q", id, got, wire.DiffNoWorktree)
+		if got.Reason != diffwire.DiffNoWorktree || got.SnapshotSHA != "" {
+			t.Errorf("ticket %s = %+v, want reason %q", id, got, diffwire.DiffNoWorktree)
 		}
 	}
 }
@@ -220,7 +220,7 @@ func TestWorktreeQueueAgentWithoutRunHasNoDiff(t *testing.T) {
 	defer release()
 	h.Server.Registry().Delete(rigs.QueueRowTicket)
 
-	if got := worktree(t, h, "chat:"+row.ID); got.Reason != wire.DiffNoWorktree || got.SnapshotSHA != "" {
-		t.Errorf("untracked queue agent = %+v, want reason %q", got, wire.DiffNoWorktree)
+	if got := worktree(t, h, "chat:"+row.ID); got.Reason != diffwire.DiffNoWorktree || got.SnapshotSHA != "" {
+		t.Errorf("untracked queue agent = %+v, want reason %q", got, diffwire.DiffNoWorktree)
 	}
 }

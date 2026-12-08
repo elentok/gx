@@ -19,6 +19,7 @@ import (
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/gxfixture/historyseed"
+	"github.com/elentok/gx/testutil/gxfixture/imageseed"
 	"github.com/elentok/gx/testutil/gxfixture/questionseed"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
 	"github.com/elentok/gx/testutil/gxfixture/storeseed"
@@ -158,10 +159,10 @@ func (f *fixture) seed(sc scenario) error {
 			return err
 		}
 	}
-	if err := seedDrafts(f.stateD, sc.Drafts); err != nil {
+	if err := imageseed.Drafts(f.stateD, sc.Drafts); err != nil {
 		return err
 	}
-	if err := historyseed.Seed(f.stateD, sc.History, pngBase64); err != nil {
+	if err := historyseed.Seed(f.stateD, sc.History, imageseed.PNGBase64); err != nil {
 		return err
 	}
 	if sc.Conversations != nil {
@@ -231,7 +232,7 @@ func (f *fixture) seed(sc scenario) error {
 				return err
 			}
 		}
-		if err := seedEpicImages(filepath.Join(f.store, e.Project, e.Name, "images"), sc.EpicImages[addr]); err != nil {
+		if err := imageseed.EpicImages(filepath.Join(f.store, e.Project, e.Name, "images"), sc.EpicImages[addr]); err != nil {
 			return err
 		}
 		if kind, ok := sc.Recovered[addr]; ok {
@@ -320,7 +321,7 @@ func (f *fixture) seedArchived(archived []archivedEpic) error {
 		if err := writeEpicMD(f.root, filepath.Join(dir, "ticket.md"), a.Meta, a.Body); err != nil {
 			return err
 		}
-		if err := seedEpicImages(filepath.Join(dir, "images"), a.Images); err != nil {
+		if err := imageseed.EpicImages(filepath.Join(dir, "images"), a.Images); err != nil {
 			return err
 		}
 		for _, tk := range a.Tickets {

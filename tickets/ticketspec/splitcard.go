@@ -9,6 +9,8 @@ type ConfirmedSlice struct {
 	Stories   []string `json:"stories,omitempty"`
 	Refactor  bool     `json:"refactor,omitempty"`
 	OverLimit bool     `json:"over_limit,omitempty"`
+	// Needs are the 1-based positions of the needed Slices, in order.
+	Needs []int `json:"needs,omitempty"`
 }
 
 // SplitOf is the split of a Design's drafted manifest, in Slice order. A
@@ -29,6 +31,13 @@ func SplitOf(m Manifest) []ConfirmedSlice {
 		out[i] = ConfirmedSlice{
 			Title: r.Title, Stories: r.Stories, Refactor: r.Refactor,
 			OverLimit: EstimatePlanSize(own).Files > SplitLimitFiles,
+		}
+		if r.Needs != nil {
+			for j, earlier := range records[:i] {
+				if slices.Contains(*r.Needs, earlier.Epic) {
+					out[i].Needs = append(out[i].Needs, j+1)
+				}
+			}
 		}
 	}
 	return out
@@ -55,7 +64,7 @@ func SplitCardNeeded(confirmed, current []ConfirmedSlice) bool {
 	}
 	for i, s := range current {
 		old := confirmed[i]
-		if s.Refactor != old.Refactor || s.OverLimit && !old.OverLimit {
+		if s.Refactor != old.Refactor || s.OverLimit && !old.OverLimit || !slices.Equal(s.Needs, old.Needs) {
 			return true
 		}
 		if slices.ContainsFunc(s.Stories, func(story string) bool {

@@ -14,6 +14,10 @@ packages:
       export * from './migrationstate';
       export * from './claudelogin';
       export * from './checkstatus';
+      export * from './diffwire';
+      export * from './epicslice';
+      import type { EpicSlice, Retro, SliceMembership } from './epicslice';
+      import type { ViewDiff } from './diffwire';
       import type { MigrationFailure, MigrationProgress } from './migrationstate';
       import type { SessionSubagent } from './subagent';
       import type { TicketWriting } from './ticketwriting';
@@ -27,7 +31,6 @@ packages:
       - designs.go
       - detail.go
       - devstatus.go
-      - diff.go
       - diskwatch.go
       - epicdetail.go
       - epiclist.go
@@ -59,8 +62,22 @@ packages:
       claudelogin.ClaudeLogin: "ClaudeLogin"
       claudelogin.LoginHold: "LoginHold"
       initiative.UnfinishedPromote: "UnfinishedPromote"
+      diffwire.ViewDiff: "ViewDiff"
+      epicslice.EpicSlice: "EpicSlice"
+      epicslice.Retro: "Retro"
+      epicslice.SliceMembership: "SliceMembership"
       agent.ContextLevel: '"green" | "yellow" | "orange" | "red"'
       agent.Tier: '"light" | "worker" | "strongest"'
+    enum_style: "union"
+  - path: "github.com/elentok/gx/server/wire/diffwire"
+    output_path: "webui/src/generated/diffwire.ts"
+    include_files:
+      - diff.go
+    enum_style: "union"
+  - path: "github.com/elentok/gx/server/wire/epicslice"
+    output_path: "webui/src/generated/epicslice.ts"
+    include_files:
+      - epicslice.go
     enum_style: "union"
   - path: "github.com/elentok/gx/server/wire/subagent"
     output_path: "webui/src/generated/subagent.ts"

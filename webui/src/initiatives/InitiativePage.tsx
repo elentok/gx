@@ -7,13 +7,15 @@ import type {
   InitiativeGateNote,
   InitiativeMilestone,
   InitiativePage as InitiativeData,
+  InitiativeSlice,
   InitiativeUnparsed,
 } from "../generated/server"
-import { agentHref, agentPath, archiveHref, designHref, epicHref } from "../hrefs"
+import { agentHref, agentPath, archiveHref, designHref, sliceHref } from "../hrefs"
 import { DetailPage } from "../page/DetailPage"
 import { PageHeader } from "../page/PageHeader"
 import { PageIcon } from "../page/PageIcon"
 import { StateHeader } from "../page/StateHeader"
+import { slugOf } from "../slug"
 import { Button } from "../ui/button/Button"
 import { Chip } from "../ui/chip/Chip"
 import { EmptyState } from "../ui/empty-state/EmptyState"
@@ -171,23 +173,53 @@ function DataTable({
   )
 }
 
+function SliceLinks({ slices }: { slices: InitiativeSlice[] }) {
+  return (
+    <Box
+      as="span"
+      display="inline-flex"
+      flexWrap="wrap"
+      columnGap="3"
+      verticalAlign="top"
+      data-mock-part="slice-links"
+    >
+      <Text as="span" color="text.dim">
+        Slices:
+      </Text>
+      {slices.map((s) => (
+        <Box as="span" key={s.address} whiteSpace="nowrap">
+          {s.merged && (
+            <Text as="span" role="img" aria-label="merged" color="tone.done.fg">
+              {"✓ "}
+            </Text>
+          )}
+          <Link href={sliceHref(s)} color="tone.running.fg">
+            {slugOf(s.address)}
+          </Link>
+        </Box>
+      ))}
+    </Box>
+  )
+}
+
 function DesignLinks({ m }: { m: InitiativeMilestone }) {
   const link = (href: string, text: string) => (
     <Link href={href} color="tone.running.fg" mr="3">
       {text}
     </Link>
   )
+  const split = m.slices.length > 1
+  const existing = m.slices.filter((s) => s.exists)
   return (
     <>
       {link(
         m.design_archived ? archiveHref(m.design_address) : designHref(m.design_address),
         `Design: ${m.design}`,
       )}
-      {m.slices[0]?.exists &&
-        link(
-          m.slices[0].archived ? archiveHref(m.slices[0].address) : epicHref(m.slices[0].address),
-          `Impl epic: ${m.slices[0].address.slice(m.slices[0].address.indexOf(":") + 1)}`,
-        )}
+      {split && existing.length > 0 && <SliceLinks slices={existing} />}
+      {!split &&
+        existing.length > 0 &&
+        link(sliceHref(existing[0]), `Impl epic: ${slugOf(existing[0].address)}`)}
     </>
   )
 }
@@ -224,6 +256,7 @@ function MilestoneBlock({ m }: { m: InitiativeMilestone }) {
       py="2.5"
       mb="2"
       bg="surface.raised"
+      data-mock-part="milestone"
     >
       <Box display="flex" gap="2" alignItems="center" flexWrap="wrap">
         <Text as="span" fontWeight="600">
@@ -375,10 +408,10 @@ function InitiativeBody({ data, refetch }: { data: InitiativeData; refetch: () =
       <Section title="Gate notes">
         <SectionBody
           empty={
-            <>
-              No gate yet. The gate runs when the impl epic is merged: re-run{" "}
+            <span data-mock-part="gate-empty">
+              No gate yet. The gate runs when every Slice is merged: re-run{" "}
               <code>/gx-initiative {data.address}</code>.
-            </>
+            </span>
           }
           count={data.gate_notes.length}
           unparsed={unparsed("Gate notes")}

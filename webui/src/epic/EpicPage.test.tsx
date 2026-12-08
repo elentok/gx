@@ -311,8 +311,70 @@ test("a merged epic with no recorded range links with empty refs and the epic", 
   expect(await viewDiffHref()).toBe("#/diff?project=gx&epic=gx%3Ablog-impl")
 })
 
+const laterSlice: Partial<EpicDetail> = {
+  slice_of: "gx:big",
+  map: { address: "gx:big", archived: false },
+  slice_place: {
+    number: 3,
+    of: 4,
+    prev: { address: "gx:big-impl-2", archived: true },
+    next: { address: "gx:big-impl-4", archived: false },
+  },
+}
+// The card's first address is another Slice, so "the other epic of the card" is not the Design.
+const splitCard = row("big-impl-2", {
+  addresses: ["gx:big-impl-2", "gx:big-impl-3", "gx:big"],
+  card_kind: "design",
+})
+
+test.each([
+  ["a live Design", false, "/e/gx:big"],
+  ["an archived Design", true, "/archive/gx:big"],
+])("Open design on a later Slice opens %s", async (_n, archived, path) => {
+  const router = render("/e/gx:big-impl-3", [splitCard], "loop", {
+    detail: { ...laterSlice, map: { address: "gx:big", archived } },
+  })
+  fireEvent.click(await screen.findByRole("button", { name: "Open design" }))
+  expect(router.state.location.pathname).toBe(path)
+})
+
+test("a Slice page with no joined card has Open design", async () => {
+  const router = render("/e/gx:big-impl-3", [], "loop", { detail: laterSlice })
+  fireEvent.click(await screen.findByRole("button", { name: "Open design" }))
+  expect(router.state.location.pathname).toBe("/e/gx:big")
+})
+
+const sliceLinks = async () =>
+  within(await screen.findByTestId("slice-line"))
+    .getAllByRole("link")
+    .map((a) => a.getAttribute("href"))
+
+test.each([
+  ["a middle Slice", {}, ["#/d/gx:big", "#/archive/gx:big-impl-2", "#/e/gx:big-impl-4"]],
+  [
+    "a Slice with no neighbours, of an archived Design",
+    {
+      map: { address: "gx:big", archived: true },
+      slice_place: { number: 1, of: 2 },
+    },
+    ["#/archive/gx:big"],
+  ],
+] as [string, Partial<EpicDetail>, string[]][])(
+  "the Slice line of %s links what exists",
+  async (_n, over, hrefs) => {
+    render("/e/gx:big-impl-3", [], "loop", { detail: { ...laterSlice, ...over } })
+    expect(await sliceLinks()).toEqual(hrefs)
+  },
+)
+
+test("a one-Slice Design's Slice page has no Slice line", async () => {
+  render("/e/gx:blog-impl", [joined])
+  await screen.findByTestId("stats-line")
+  expect(screen.queryByTestId("slice-line")).toBeNull()
+})
+
 test("an -impl epic with no Design shows no partner button", async () => {
-  render("/e/gx:solo-impl", [row("solo-impl")])
+  render("/e/gx:solo-impl", [row("solo-impl")], "loop", { detail: { slice_of: undefined } })
   await screen.findByTestId("stats-line")
   expect(screen.queryByRole("button", { name: /Open (design|implementation epic)/ })).toBeNull()
 })

@@ -147,6 +147,15 @@ func namedSplit(plan ticketspec.DraftPlan, manifest, mapDir, project, design str
 	for i, name := range names {
 		split.Slices[i].Epic = name
 	}
+	for i, s := range plan.Slices {
+		needs := []string{}
+		for j, earlier := range plan.Slices[:i] {
+			if slices.Contains(s.Needs, earlier.Title) {
+				needs = append(needs, names[j])
+			}
+		}
+		split.Slices[i].Needs = &needs
+	}
 	return split, nil
 }
 
@@ -158,7 +167,11 @@ func printSlices(w io.Writer, plan ticketspec.DraftPlan, split ticketspec.Manife
 			name, own = s.Epic+": "+s.Title, plan.SliceTickets(i)
 		}
 		size := ticketspec.EstimatePlanSize(own)
-		fmt.Fprintf(w, "slice %d: %s: %d tickets, %d code files, %d changed lines\n", i+1, name, len(own), size.Files, size.Lines)
+		needs := ""
+		if s.Needs != nil && len(*s.Needs) > 0 {
+			needs = ", needs " + strings.Join(*s.Needs, ", ")
+		}
+		fmt.Fprintf(w, "slice %d: %s: %d tickets, %d code files, %d changed lines%s\n", i+1, name, len(own), size.Files, size.Lines, needs)
 	}
 }
 

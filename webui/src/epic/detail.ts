@@ -31,9 +31,9 @@ export function useEpicDetail(
   const slices = useRef<string[]>([])
   const accepts = useCallback(
     (a: string | undefined, type: string) =>
-      type === "ticket-changed" &&
       !!a &&
-      (a.startsWith(oneOffs) || slices.current.some((s) => a === s || a.startsWith(`${s}/`))),
+      ((type === "ticket-changed" && a.startsWith(oneOffs)) ||
+        slices.current.some((s) => a === s || a.startsWith(`${s}/`))),
     [oneOffs],
   )
   // The archive address can equal an active one later, so the two pages keep separate caches.

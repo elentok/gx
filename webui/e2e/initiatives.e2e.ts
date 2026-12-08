@@ -152,24 +152,32 @@ test("251. Slices on the wire and the web", async ({ page, start }) => {
   expect(cli.milestones.map((m) => m.slices.map((s) => s.address))).toEqual([[], [], [], slices])
   expect(cli.milestones[3].state).toBe("implementing")
   const detail = JSON.parse(await fixture.cli("server", "epics", "detail", "demo:two", "--json"))
-  expect(detail.slices).toEqual(slices.map((a) => ({ address: a, exists: true, archived: false })))
+  const listed = (address: string) => ({ address, exists: true, archived: false, state: "waiting" })
+  expect(detail.slices).toEqual([
+    { ...listed(slices[0]), done: 2, total: 3 },
+    { ...listed(slices[1]), total: 2 },
+  ])
   expect(Object.keys(detail).filter((k) => k.startsWith("impl_") || k === "slice_of")).toEqual([])
   for (const slice of slices) {
     const sliceDetail = JSON.parse(await fixture.cli("server", "epics", "detail", slice, "--json"))
     expect(sliceDetail.slice_of).toBe("demo:two")
   }
-  const { epics: rows }: { epics: { address: string; slices?: string[] }[] } = JSON.parse(
+  const { epics }: { epics: { address: string; slices?: string[] }[] } = JSON.parse(
     await fixture.cli("server", "epics", "--json"),
   )
-  expect(rows.filter((r) => r.address === "demo:two").map((r) => r.slices)).toEqual([slices])
-  expect(rows.filter((r) => slices.includes(r.address))).toEqual([])
+  expect(epics.filter((r) => r.address === "demo:two").map((r) => r.slices)).toEqual([slices])
+  expect(epics.filter((r) => slices.includes(r.address))).toEqual([])
 
-  // Initiative page: only the Milestone with Slices links an implementation epic, the first one.
+  // Initiative page: the split Milestone links both Slices and has no "Impl epic:" link.
   await goto(page, `#/initiatives/${address}`)
   const milestones = region(page, "Milestones")
-  await expect(milestones.getByRole("link", { name: /^Impl epic:/ })).toHaveCount(1)
-  const link = milestones.getByRole("link", { name: "Impl epic: two-impl" })
+  const link = milestones.getByRole("link", { name: "two-impl", exact: true })
   await expect(link).toHaveAttribute("href", "#/e/demo:two-impl")
+  await expect(milestones.getByRole("link", { name: "two-part-2", exact: true })).toHaveAttribute(
+    "href",
+    "#/e/demo:two-part-2",
+  )
+  await expect(milestones.getByRole("link", { name: /^Impl epic:/ })).toHaveCount(0)
   await link.click()
   await expect(page).toHaveURL(/#\/e\/demo:two-impl$/)
 
@@ -180,31 +188,157 @@ test("251. Slices on the wire and the web", async ({ page, start }) => {
   await expect(picker.getByRole("button", { name: /two-impl/ })).toBeVisible()
   await expect(picker.getByRole("button", { name: /two-part-2/ })).toBeVisible()
 
-  // Single-slot pages link only the first Slice.
+  // The Design page lists both Slices, and the map page has a button for each.
   await goto(page, "#/d/demo:two")
-  const designLink = page.getByRole("link", { name: "Open implementation epic →" })
-  await expect(designLink).toHaveCount(1)
-  await expect(designLink).toHaveAttribute("href", "#/e/demo:two-impl")
-  await goto(page, "#/map/demo:two")
-  const mapButton = page.getByRole("button", { name: "Open implementation epic" })
-  await expect(mapButton).toHaveCount(1)
-  await mapButton.click()
-  await expect(page).toHaveURL(/#\/e\/demo:two-impl$/)
+  const sliceRows = page.getByRole("list", { name: "Slices" }).getByRole("listitem")
+  await expect(sliceRows).toHaveCount(2)
+  await expect(sliceRows.nth(0).getByRole("link", { name: "two-impl" })).toHaveAttribute(
+    "href",
+    "#/e/demo:two-impl",
+  )
+  await expect(sliceRows.nth(1).getByRole("link", { name: "two-part-2" })).toHaveAttribute(
+    "href",
+    "#/e/demo:two-part-2",
+  )
+  await expect(page.getByRole("link", { name: "Open implementation epic →" })).toHaveCount(0)
+  for (const slice of ["two-impl", "two-part-2"]) {
+    await goto(page, "#/map/demo:two")
+    await expect(page.getByRole("button", { name: "Open implementation epic" })).toHaveCount(0)
+    await page.getByRole("button", { name: `Open ${slice}` }).click()
+    await expect(page).toHaveURL(new RegExp(`#/e/demo:${slice}$`))
+  }
 
   // Ticket event: a ticket of the second Slice changes the open Design page with no reload.
   await goto(page, "#/d/demo:two")
-  await expect(designLink).toBeVisible()
-  // No visible text depends on a second-Slice ticket, so the check is that the page survives the event:
-  // a window marker proves no reload, and the link still points at the first Slice.
+  await expect(sliceRows.nth(1)).toContainText("0/2")
   await page.evaluate(() => ((window as unknown as { noReload: boolean }).noReload = true))
-  await fixture.cli("tickets", "set", "demo:two-part-2/01", "--status", "draft")
-  await fixture.cli("tickets", "set", "demo:two-part-2/01", "--status", "open")
-  await expect(designLink).toHaveAttribute("href", "#/e/demo:two-impl")
-  await expect(page.getByRole("region", { name: "Progress" })).toContainText("Branch")
+  await fixture.cli("server", "tickets", "cancel", "demo:two-part-2/01")
+  await expect(sliceRows.nth(1)).toContainText("1/2")
   expect(await page.evaluate(() => (window as unknown as { noReload?: boolean }).noReload)).toBe(
     true,
   )
+
+  // A six-Slice Design: every row, no sideways scroll and a live state change.
+  const big = await start("slice-pages", { shape: "list" })
+  await goto(page, "#/d/demo:big")
+  const rows = page.getByRole("list", { name: "Slices" }).getByRole("listitem")
+  const expected = [
+    ["big-impl", "merged", "8/8"],
+    ["big-impl-2", "running", "3/7"],
+    ["big-impl-3", "queued", "0/6"],
+    ["big-impl-4", "waiting", "0/4"],
+    ["big-impl-5", "waiting", "0/3"],
+    ["big-impl-6", "waiting", "0/5"],
+  ]
+  await expect(rows).toHaveCount(expected.length)
+  // The held workers claim after the start, so "running" arrives late.
+  for (const [i, [name, state, count]] of expected.entries()) {
+    const row = rows.nth(i)
+    await expect(row.getByRole("link", { name, exact: true })).toHaveAttribute(
+      "href",
+      `#/e/demo:${name}`,
+    )
+    await expect(row.getByText(state, { exact: true })).toBeVisible()
+    await expect(row).toContainText(count)
+  }
+  await expect(rows).toContainText([
+    "Read the list",
+    /Change the list.*needs Slice 1/,
+    /Share the list.*needs Slice 1/,
+    /Export the list.*needs Slice 2/,
+    /Print the list.*needs Slice 4/,
+    /Archive old lists.*needs Slice 2/,
+  ])
+  await expect(rows.nth(0)).not.toContainText("needs")
+
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(rows).toHaveCount(expected.length)
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
+      .toBeLessThanOrEqual(0)
+  }
+  await page.setViewportSize({ width: 1440, height: 900 })
+
+  for (const [name] of expected) {
+    await goto(page, "#/d/demo:big")
+    await rows.getByRole("link", { name, exact: true }).click()
+    await expect(page.locator("[data-main-heading]")).toHaveText(name)
+  }
+
+  // The Slice line leads to the Design and to both neighbours.
+  const heading = page.locator("[data-main-heading]")
+  const sliceLine = page.getByTestId("slice-line")
+  for (const [link, href, title] of [
+    ["big", "#/d/demo:big", "big"],
+    ["← big-impl-2", "#/e/demo:big-impl-2", "big-impl-2"],
+    ["big-impl-4 →", "#/e/demo:big-impl-4", "big-impl-4"],
+  ]) {
+    await goto(page, "#/e/demo:big-impl-3")
+    await expect(heading).toHaveText("big-impl-3")
+    await expect(sliceLine).toContainText("Slice 3 of 6 of big")
+    await sliceLine.getByRole("link", { name: link, exact: true }).click()
+    await expect(page).toHaveURL(new RegExp(`${href}$`))
+    await expect(heading).toHaveText(title)
+  }
+  // The first and last Slice have no link past their end.
+  for (const [name, only] of [
+    ["big-impl", "big-impl-2 →"],
+    ["big-impl-6", "← big-impl-5"],
+  ]) {
+    await goto(page, `#/e/demo:${name}`)
+    await expect(heading).toHaveText(name)
+    await expect(sliceLine.getByRole("link")).toHaveText(["big", only])
+  }
+
+  await goto(page, "#/d/demo:big")
+  await expect(rows.nth(2).getByText("queued", { exact: true })).toBeVisible()
+  await page.evaluate(() => ((window as unknown as { noReload: boolean }).noReload = true))
+  await big.cli("server", "queue", "remove", "demo:big-impl-3")
+  await expect(rows.nth(2).getByText("waiting", { exact: true })).toBeVisible()
+  expect(await page.evaluate(() => (window as unknown as { noReload?: boolean }).noReload)).toBe(
+    true,
+  )
+
+  // A one-Slice Design keeps the single link.
+  const one = await start("design-joined")
+  await one.cli("tickets", "set", "demo:design-epic", "--design-step", "branch")
+  await goto(page, "#/d/demo:design-epic")
+  await expect(page.getByRole("link", { name: "Open implementation epic →" })).toBeVisible()
+  await expect(page.getByRole("list", { name: "Slices" })).toHaveCount(0)
+
+  await start("slice-pages", { shape: "initiative" })
+  await expectSixSliceMilestone(page)
 })
+
+/** The Initiative page of a six-Slice Design with only the first Slice merged: links, the one mark, no sideways scroll. */
+async function expectSixSliceMilestone(page: Page) {
+  await goto(page, "#/initiatives/demo:big-trip")
+  const names = ["big-impl", "big-impl-2", "big-impl-3", "big-impl-4", "big-impl-5", "big-impl-6"]
+  const slices = region(page, "Milestones").locator('[data-mock-part="slice-links"]')
+  await expect(slices.getByRole("link")).toHaveText(names)
+  for (const name of names) {
+    await expect(slices.getByRole("link", { name, exact: true })).toHaveAttribute(
+      "href",
+      `#/e/demo:${name}`,
+    )
+  }
+
+  // The one mark shares a span that cannot wrap with the merged Slice's link.
+  const mark = slices.getByRole("img", { name: "merged" })
+  await expect(mark).toHaveCount(1)
+  const pair = mark.locator("..")
+  await expect(pair.getByRole("link")).toHaveText("big-impl")
+  await expect(pair).toHaveCSS("white-space", "nowrap")
+
+  await expect(region(page, "Gate notes")).toContainText("The gate runs when every Slice is merged")
+
+  await page.setViewportSize({ width: 390, height: 900 })
+  await expect(slices.getByRole("link")).toHaveCount(names.length)
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
+    .toBeLessThanOrEqual(0)
+}
 
 test("211. Initiative on the Epics page", async ({ page, start }) => {
   const fixture = await start("initiative-epics-cards")
@@ -255,4 +389,48 @@ test("211. Initiative on the Epics page", async ({ page, start }) => {
   await expect(page.getByText("Milestone 2 of")).toBeVisible()
   await page.getByRole("link", { name: "ship-sync", exact: true }).click()
   await expect(page).toHaveURL(/#\/initiatives\/demo:ship-sync$/)
+})
+
+test("253. Retro step and archived pages of a split Design", async ({ page, start }) => {
+  const fixture = await start("retro-links-two-slice")
+  const heading = (name: string) => page.getByRole("heading", { level: 1, name, exact: true })
+  const button = (name: string) => page.getByRole("button", { name, exact: true })
+
+  await goto(page, "#/d/demo:rl-two")
+  const retro = page
+    .getByRole("region", { name: "Progress", exact: true })
+    .locator('li[data-step="retro"]')
+  await expect(retro).toContainText("Slice 1: done")
+  await expect(retro).toContainText("Slice 2: needs you")
+  await expect(retro).toHaveAttribute("data-state", "current")
+
+  // The draft Retro of the second Slice refuses the archive until it is cancelled.
+  await fixture.cli("server", "tickets", "cancel", "demo:one-offs/02")
+  await expect(retro).toContainText("Slice 2: skipped")
+  await expect(retro).toHaveAttribute("data-state", "done")
+  await fixture.cli("server", "epics", "archive", "demo:rl-two")
+
+  const line = page.getByTestId("slice-line")
+  await goto(page, "#/archive/demo:rl-two-impl")
+  await expect(line).toContainText("Slice 1 of 2 of rl-two")
+  await expect(button("Open design")).toBeVisible()
+  await line.getByRole("link", { name: "rl-two-part-2 →" }).click()
+  await expect(heading("rl-two-part-2")).toBeVisible()
+  await expect(page).toHaveURL(/#\/archive\/demo:rl-two-part-2$/)
+  await expect(line).toContainText("Slice 2 of 2 of rl-two")
+  await expect(button("Open design")).toBeVisible()
+  await line.getByRole("link", { name: "← rl-two-impl" }).click()
+  await expect(heading("rl-two-impl")).toBeVisible()
+  await button("Open design").click()
+  await expect(page).toHaveURL(/#\/archive\/demo:rl-two$/)
+  await expect(page.getByRole("button", { name: /retro/i })).toHaveText([
+    "rl-two-impl retro: done",
+    "rl-two-part-2 retro: skipped",
+  ])
+  await expect(page.getByRole("button", { name: /^Open / })).toHaveText([
+    "Open rl-two-impl",
+    "Open rl-two-part-2",
+  ])
+  await button("Open rl-two-part-2").click()
+  await expect(page).toHaveURL(/#\/archive\/demo:rl-two-part-2$/)
 })

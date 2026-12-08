@@ -192,6 +192,12 @@ func init() {
 	Default.Register(Step{Name: "slice-entry-fields", Run: func(e Env) ([]tickets.MigrationChange, error) {
 		return nil, nil
 	}})
+	// slice-entry-needs: a slices: entry gained needs. A split published before
+	// ran in order, so each of its Slices needs all earlier ones. Never rename
+	// this step.
+	Default.Register(Step{Name: "slice-entry-needs", Run: func(e Env) ([]tickets.MigrationChange, error) {
+		return ticketmigrate.BackfillSliceNeeds(e.Root)
+	}})
 }
 
 // backfillTicketTotals runs ticketmigrate.BackfillTicketTotals for the project

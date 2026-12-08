@@ -8,6 +8,7 @@ import (
 
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/diffwire"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/oneoff"
 	"github.com/elentok/gx/tickets/schema"
@@ -326,7 +327,7 @@ func (s *Epics) viewDiffOf(project string, epics []tickets.Epic, e tickets.Epic)
 }
 
 // applyViewDiff copies v onto a response's View diff part.
-func applyViewDiff(d *wire.ViewDiff, v viewDiff) {
+func applyViewDiff(d *diffwire.ViewDiff, v viewDiff) {
 	d.ShowsViewDiff = v.Shows
 	if v.Shows {
 		d.DiffBase, d.DiffTip = v.Base, v.Tip
@@ -334,6 +335,6 @@ func applyViewDiff(d *wire.ViewDiff, v viewDiff) {
 }
 
 // FillViewDiff sets d to the View diff part of e.
-func (s *Epics) FillViewDiff(d *wire.ViewDiff, project string, all []tickets.Epic, e tickets.Epic) {
+func (s *Epics) FillViewDiff(d *diffwire.ViewDiff, project string, all []tickets.Epic, e tickets.Epic) {
 	applyViewDiff(d, s.viewDiffOf(project, all, e))
 }

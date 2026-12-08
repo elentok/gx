@@ -224,6 +224,31 @@ test("a finished epic reads Merged, in the done tone", () => {
   })
 })
 
+const waitingSlice: EpicDetail = {
+  ...detailOf("loop", []),
+  state: "waiting-on-epic",
+  queued: true,
+  blockers: [{ ref: "e-impl-2", name: "e-impl-2" }],
+  slice_of: "gx:e",
+  slice_place: { number: 3, of: 3 },
+}
+
+test("a queued Slice that waits on another epic says it is queued and names that epic", () => {
+  const [status] = loopStatParts(waitingSlice)
+  expect(status?.text).toMatch(/queued.*e-impl-2/i)
+  expect(status?.tone).toBe("waiting")
+})
+
+test.each([
+  ["a Slice that is not queued", { queued: false }],
+  ["an epic that is not a Slice of a split", { slice_place: undefined }],
+] as [string, Partial<EpicDetail>][])("%s keeps the waiting words", (_n, over) => {
+  expect(loopStatParts({ ...waitingSlice, ...over })[0]).toEqual({
+    text: "Waiting on e-impl-2",
+    tone: "muted",
+  })
+})
+
 test("the Design step part is bright and has no tone", () => {
   const d = {
     ...detailOf("map", []),

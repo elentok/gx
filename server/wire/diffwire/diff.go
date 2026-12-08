@@ -1,4 +1,6 @@
-package wire
+// Package diffwire holds the wire types of the diff views. They sit in a package
+// of their own because server/wire is at its size limit.
+package diffwire
 
 // Blob kinds of a DiffBlob.
 const (

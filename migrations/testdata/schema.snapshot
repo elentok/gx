@@ -125,6 +125,7 @@ struct slices.Entry
   Stories []string yaml:"stories,omitempty"
   Refactor bool yaml:"refactor,omitempty"
   Delivers string yaml:"delivers,omitempty"
+  Needs []string yaml:"needs,omitempty"
 enum category: bug idea
 enum iteration_status:  asking blocked finished working
 enum judge_result: backlog closed-duplicate closed-fixed closed-obsolete question ready

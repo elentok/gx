@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/epicslice"
 	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/testutil"
 )
@@ -18,7 +19,7 @@ import (
 // "<state> <address>", empty for none.
 type retroPair struct{ own, impl string }
 
-func retroText(r *wire.Retro) string {
+func retroText(r *epicslice.Retro) string {
 	if r == nil {
 		return ""
 	}
@@ -31,7 +32,7 @@ func (r *running) retros(t *testing.T, verb, address string) retroPair {
 	if err := json.Unmarshal([]byte(r.Gx(t, "server", "epics", verb, address, "--json")), &d); err != nil {
 		t.Fatal(err)
 	}
-	var first *wire.Retro
+	var first *epicslice.Retro
 	if len(d.Slices) > 0 {
 		first = d.Slices[0].Retro
 	}

@@ -14,7 +14,7 @@ import (
 	"github.com/elentok/gx/git/history"
 	"github.com/elentok/gx/git/rangediff"
 	"github.com/elentok/gx/server/servertest"
-	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/diffwire"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets/epicstamp"
 )
@@ -202,7 +202,7 @@ func TestDiffRoutesFilesRenameAndFlags(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	byPath := map[string]wire.DiffFile{}
+	byPath := map[string]diffwire.DiffFile{}
 	for _, f := range got.Files {
 		byPath[f.Path] = f
 	}
@@ -304,7 +304,7 @@ func TestDiffRoutesCommitListCanonicalTickets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	bySubject := map[string]wire.DiffCommit{}
+	bySubject := map[string]diffwire.DiffCommit{}
 	for _, c := range got.Commits {
 		bySubject[c.Subject] = c
 	}
@@ -377,7 +377,7 @@ func TestDiffRoutesBlob(t *testing.T) {
 	write(t, repo, "text.txt", []byte("dirty on disk\n"))
 	ctx := context.Background()
 
-	blob := func(path string) wire.DiffBlobs {
+	blob := func(path string) diffwire.DiffBlobs {
 		t.Helper()
 		got, err := h.Client.Reads.DiffBlob(ctx, project, base, tip, path)
 		if err != nil {
@@ -385,16 +385,16 @@ func TestDiffRoutesBlob(t *testing.T) {
 		}
 		return got
 	}
-	if got := blob("small.png"); got.New.Kind != wire.DiffBlobImage || got.Old.Kind != wire.DiffBlobAbsent ||
+	if got := blob("small.png"); got.New.Kind != diffwire.DiffBlobImage || got.Old.Kind != diffwire.DiffBlobAbsent ||
 		got.New.ImageBase64 != base64.StdEncoding.EncodeToString(png) {
 		t.Errorf("small.png = %+v", got)
 	}
-	for path, kind := range map[string]string{"big.png": wire.DiffBlobBinary, "logo.svg": wire.DiffBlobBinary, "x.bin": wire.DiffBlobBinary} {
+	for path, kind := range map[string]string{"big.png": diffwire.DiffBlobBinary, "logo.svg": diffwire.DiffBlobBinary, "x.bin": diffwire.DiffBlobBinary} {
 		if got := blob(path); got.New.Kind != kind || got.New.ImageBase64 != "" {
 			t.Errorf("%s = %+v, want kind %s and no bytes", path, got.New, kind)
 		}
 	}
-	if got := blob("link"); got.New.Kind != wire.DiffBlobText || got.New.Text != "text.txt" {
+	if got := blob("link"); got.New.Kind != diffwire.DiffBlobText || got.New.Text != "text.txt" {
 		t.Errorf("symlink = %+v, want its target text", got.New)
 	}
 	if got := blob("text.txt"); got.Old.Text != "old text\n" || got.New.Text != "new text\n" {

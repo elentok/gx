@@ -3,6 +3,8 @@ package wire
 import (
 	"time"
 
+	"github.com/elentok/gx/server/wire/diffwire"
+	"github.com/elentok/gx/server/wire/epicslice"
 	"github.com/elentok/gx/server/wire/ticketwriting"
 )
 
@@ -12,38 +14,11 @@ const (
 	EpicKindMap  = "map"
 )
 
-// RetroState is what became of an epic's Retro.
-type RetroState string
-
-const (
-	RetroStateQueued   RetroState = "queued"
-	RetroStateRunning  RetroState = "running"
-	RetroStateNeedsYou RetroState = "needs-you"
-	RetroStateDone     RetroState = "done"
-	RetroStateSkipped  RetroState = "skipped"
-)
-
-// Retro is an epic's Retro. A skipped one has no Address.
-type Retro struct {
-	State   RetroState `json:"state"`
-	Address string     `json:"address,omitempty"`
-}
-
 // MapRef names the map a view pairs with. An archived map can share its address
 // with a live one, so Archived says which of the two it is.
 type MapRef struct {
 	Address  string `json:"address"`
 	Archived bool   `json:"archived"`
-}
-
-// EpicSlice is one Slice a Design lists. Exists is false only for a listed epic
-// missing from the store. Archived is set on an archived Design's detail, which
-// reads archived epics only. Retro is the Slice's own Retro, absent when it has none.
-type EpicSlice struct {
-	Address  string `json:"address"`
-	Exists   bool   `json:"exists"`
-	Archived bool   `json:"archived"`
-	Retro    *Retro `json:"retro,omitempty"`
 }
 
 // MapSection is one "## Heading" block of a map's body, its markdown as written.
@@ -172,7 +147,7 @@ type EpicDetail struct {
 	HasCommitsAhead bool `json:"has_commits_ahead,omitempty"`
 	// ViewDiff: DiffBase and DiffTip are base and branch for an unmerged epic,
 	// the stamped SHAs for a merged one (both empty when no range was recorded).
-	ViewDiff `tstype:",extends"`
+	diffwire.ViewDiff `tstype:",extends"`
 	// Queueable is set when the Queue action applies; see epicQueueable.
 	Queueable bool `json:"queueable"`
 	// Queued is set when the epic holds a queue item. A Waiting epic that is not
@@ -194,16 +169,15 @@ type EpicDetail struct {
 	ActionInfo map[string]ActionInfo `json:"action_info,omitempty"`
 	// Steps is a map epic's Progress, and Slices its Slice list in order. A Design
 	// with no Slice yet sends none.
-	Steps  []MapStep   `json:"steps,omitempty"`
-	Slices []EpicSlice `json:"slices,omitempty"`
-	// SliceOf is the Design's address, on a Slice epic only.
-	SliceOf string `json:"slice_of,omitempty"`
+	Steps                     []MapStep             `json:"steps,omitempty"`
+	Slices                    []epicslice.EpicSlice `json:"slices,omitempty"`
+	epicslice.SliceMembership `tstype:",extends"`
 	// Sections are a map epic's non-empty sections, in file order.
 	Sections []MapSection `json:"sections,omitempty"`
 	// Map is the map of this epic, absent when there is none.
 	Map *MapRef `json:"map,omitempty"`
 	// Retro is the epic's own Retro, absent when there is none.
-	Retro *Retro `json:"retro,omitempty"`
+	Retro *epicslice.Retro `json:"retro,omitempty"`
 	// Blockers are the epics this one waits on, as in EpicListRow.Blockers.
 	Blockers []EpicBlocker `json:"blockers,omitempty"`
 	// BackLink names the Milestone a Design or its -impl epic belongs to.

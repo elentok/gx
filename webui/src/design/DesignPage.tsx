@@ -26,6 +26,7 @@ import { ImplLink, Tickets, retroStep, showsImplLink } from "./Progress"
 import { awaitsPlan, designModel, writingOf } from "../stepped/model"
 import { SteppedPage } from "../stepped/SteppedPage"
 import type { FetchScreen } from "./screen"
+import { SliceList } from "./SliceList"
 import { SectionOnHold, type EpicListRow } from "../generated/server"
 import type { CodexRefusal } from "../shell/modelPickerOpen"
 import { slugOf } from "../slug"
@@ -181,9 +182,14 @@ function DesignBody({
               Promote to Initiative failed: {detail.promote_error}
             </Text>
           )}
-          {!questions && detail && showsImplLink(detail) && (
-            <ImplLink address={detail.slices![0].address} />
-          )}
+          {!questions &&
+            detail &&
+            showsImplLink(detail) &&
+            (detail.slices!.length >= 2 ? (
+              <SliceList slices={detail.slices!} wide={wide} />
+            ) : (
+              <ImplLink address={detail.slices![0].address} />
+            ))}
         </>
       )}
       ticketRows={model && <Tickets rows={model.tickets} />}

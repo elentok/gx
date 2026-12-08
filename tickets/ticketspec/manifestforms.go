@@ -29,6 +29,9 @@ type SliceRecord struct {
 	Refactor bool     `yaml:"refactor,omitempty"`
 	Reason   string   `yaml:"reason,omitempty"`
 	Epic     string   `yaml:"epic,omitempty"`
+	// Needs are the epics of the earlier Slices this one depends on. A split
+	// records it even when empty; nil marks a manifest made before gx did.
+	Needs *[]string `yaml:"needs,omitempty"`
 }
 
 const entriesKey = "tickets"

@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/epicslice"
 	"github.com/elentok/gx/tickets/oneoff"
 )
 
@@ -30,14 +31,14 @@ func retroIssue(id, status, epic string) string {
 }
 
 // firstSliceRetro is the Retro of the Design's first Slice, nil without one.
-func firstSliceRetro(d wire.EpicDetail) *wire.Retro {
+func firstSliceRetro(d wire.EpicDetail) *epicslice.Retro {
 	if len(d.Slices) == 0 {
 		return nil
 	}
 	return d.Slices[0].Retro
 }
 
-func retroText(r *wire.Retro) string {
+func retroText(r *epicslice.Retro) string {
 	if r == nil {
 		return "none"
 	}

@@ -383,6 +383,8 @@ type Scenario struct {
 	// EpicWaitingShaped marks the epic-waiting scenario, whose whole content comes
 	// from the --shape value (epicwaiting.Scenario).
 	EpicWaitingShaped bool
+	// SlicePagesShaped does the same for slicepages.Scenario.
+	SlicePagesShaped bool
 	// BgProgressShaped marks the bg-progress scenario, whose whole content comes
 	// from the --shape value (BgProgressScenario).
 	BgProgressShaped bool

@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/git/rangediff"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/diffwire"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/agentfake"
 )
@@ -45,7 +46,7 @@ func chatIn(t *testing.T, h *servertest.Harness, dir, fixOf string) string {
 	return res.Session.ID
 }
 
-func worktree(t *testing.T, h *servertest.Harness, target string) wire.DiffWorktree {
+func worktree(t *testing.T, h *servertest.Harness, target string) diffwire.DiffWorktree {
 	t.Helper()
 	got, err := h.Client.Reads.DiffWorktree(context.Background(), project, target)
 	if err != nil {
@@ -54,7 +55,7 @@ func worktree(t *testing.T, h *servertest.Harness, target string) wire.DiffWorkt
 	return got
 }
 
-func statuses(t *testing.T, h *servertest.Harness, got wire.DiffWorktree) map[string]string {
+func statuses(t *testing.T, h *servertest.Harness, got diffwire.DiffWorktree) map[string]string {
 	t.Helper()
 	files, err := h.Client.Reads.DiffFiles(context.Background(), project, got.BaseSHA, got.SnapshotSHA, nil)
 	if err != nil {
@@ -67,7 +68,7 @@ func statuses(t *testing.T, h *servertest.Harness, got wire.DiffWorktree) map[st
 	return out
 }
 
-func assertSnapshot(t *testing.T, h *servertest.Harness, got wire.DiffWorktree, base, wt string) {
+func assertSnapshot(t *testing.T, h *servertest.Harness, got diffwire.DiffWorktree, base, wt string) {
 	t.Helper()
 	if got.Reason != "" || got.BaseSHA != base || got.BaseLabel != "main@"+base[:7] ||
 		got.HeadSHA != mustGit(t, wt, "rev-parse", "HEAD") || got.SnapshotSHA == "" || !got.Uncommitted {
@@ -202,15 +203,15 @@ func TestWorktreeEmptyStates(t *testing.T) {
 	}
 
 	for target, reason := range map[string]string{
-		"chat:nope":                  wire.DiffNoWorktree,
-		"chat:" + foreign:            wire.DiffNoWorktree,
-		"chat:" + gone:               wire.DiffNoWorktree,
-		"chat:" + stepped:            wire.DiffNoDiff,
-		"chat:" + builder.Session.ID: wire.DiffNoDiff,
-		"design:epic":                wire.DiffNoWorktree,
-		"design:missing-map":         wire.DiffNoWorktree,
-		"ticket:proj:epic/01":        wire.DiffNoWorktree,
-		"other:x":                    wire.DiffNoDiff,
+		"chat:nope":                  diffwire.DiffNoWorktree,
+		"chat:" + foreign:            diffwire.DiffNoWorktree,
+		"chat:" + gone:               diffwire.DiffNoWorktree,
+		"chat:" + stepped:            diffwire.DiffNoDiff,
+		"chat:" + builder.Session.ID: diffwire.DiffNoDiff,
+		"design:epic":                diffwire.DiffNoWorktree,
+		"design:missing-map":         diffwire.DiffNoWorktree,
+		"ticket:proj:epic/01":        diffwire.DiffNoWorktree,
+		"other:x":                    diffwire.DiffNoDiff,
 	} {
 		got := worktree(t, h, target)
 		if got.Reason != reason || got.SnapshotSHA != "" {

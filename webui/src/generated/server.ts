@@ -10,6 +10,10 @@ export * from './spendlimit';
 export * from './migrationstate';
 export * from './claudelogin';
 export * from './checkstatus';
+export * from './diffwire';
+export * from './epicslice';
+import type { EpicSlice, Retro, SliceMembership } from './epicslice';
+import type { ViewDiff } from './diffwire';
 import type { MigrationFailure, MigrationProgress } from './migrationstate';
 import type { SessionSubagent } from './subagent';
 import type { TicketWriting } from './ticketwriting';
@@ -640,164 +644,6 @@ export interface DevStatus {
 }
 
 //////////
-// source: diff.go
-
-export const DiffBlobAbsent = "absent";
-export const DiffBlobText = "text";
-export const DiffBlobImage = "image";
-export const DiffBlobBinary = "binary";
-export const DiffBlobTooLarge = "too_large";
-/**
- * Blob kinds of a DiffBlob.
- */
-export type DiffBlob = typeof DiffBlobAbsent | typeof DiffBlobText | typeof DiffBlobImage | typeof DiffBlobBinary | typeof DiffBlobTooLarge;
-/**
- * ViewDiff is the View diff link of an epic or ticket response.
- */
-export interface ViewDiff {
-  /**
-   * ShowsViewDiff says whether the page shows the View diff link.
-   */
-  shows_view_diff?: boolean;
-  /**
-   * DiffBase and DiffTip are the two refs the link opens; set with ShowsViewDiff.
-   */
-  diff_base?: string;
-  diff_tip?: string;
-}
-/**
- * DiffRange is what every Diff response says about the range: the resolved
- * SHAs (the Diff page sends them back and never sends typed refs again).
- * CommitsUnavailable means a SHA or ref names a commit that is not in this
- * clone; every other field is then empty.
- */
-export interface DiffRange {
-  first_sha: string;
-  second_sha: string;
-  merge_base: string;
-  no_common_history?: boolean;
-  commits_unavailable?: boolean;
-}
-/**
- * DiffFile is one changed file. It is the entry shared by the list and patch calls.
- */
-export interface DiffFile {
-  path: string;
-  old_path?: string;
-  status: string;
-  added: number /* int */;
-  deleted: number /* int */;
-  large?: boolean;
-  binary?: boolean;
-  generated?: boolean;
-}
-/**
- * DiffFiles answers GET /v1/diff/files.
- */
-export interface DiffFiles {
-  DiffRange: DiffRange;
-  files: DiffFile[];
-  truncated?: boolean;
-}
-/**
- * DiffCommitPatch is one selected commit's patch of a file.
- */
-export interface DiffCommitPatch {
-  sha: string;
-  subject: string;
-  patch: string;
-}
-/**
- * DiffPatch answers GET /v1/diff/patch. Patch holds the whole-range patch;
- * CommitPatches holds one patch per selected commit when the request narrowed
- * by commits.
- */
-export interface DiffPatch {
-  DiffRange: DiffRange;
-  file: DiffFile;
-  patch?: string;
-  commit_patches?: DiffCommitPatch[];
-}
-/**
- * DiffCommit is one commit of the range; Ticket and SquashedTickets are as in rangediff.Commit.
- */
-export interface DiffCommit {
-  sha: string;
-  subject: string;
-  time: string;
-  ticket?: string;
-  squashed_tickets?: string[];
-  merge?: boolean;
-  files: string[];
-}
-/**
- * DiffCommits answers GET /v1/diff/commits.
- */
-export interface DiffCommits {
-  DiffRange: DiffRange;
-  commits: DiffCommit[];
-  truncated?: boolean;
-}
-/**
- * DiffBlob is one side of a file. ImageBase64 is set for Kind image only.
- */
-/**
- * DiffBlobs answers GET /v1/diff/blob. The call is made by SHA: MergeBase and
- * Tip are the values the file list returned.
- */
-export interface DiffBlobs {
-  merge_base: string;
-  tip: string;
-  commits_unavailable?: boolean;
-  old: DiffBlob;
-  new: DiffBlob;
-}
-/**
- * DiffNoWorktree: the target has no worktree of the project's repo.
- */
-export const DiffNoWorktree = "no_worktree";
-/**
- * DiffNoDiff: the target's entity has no Worktree diff (a Design, Triage or
- * builder session, or a target kind the server does not resolve yet).
- */
-export const DiffNoDiff = "no_diff";
-/**
- * Reasons a Worktree diff target has nothing to show.
- */
-export type DiffNo = typeof DiffNoWorktree | typeof DiffNoDiff;
-/**
- * DiffWorktree answers GET /v1/diff/worktree. The page calls files, patch and
- * blob with BaseSHA and SnapshotSHA. Reason is set, and every other field
- * empty except TargetLabel, when the target has nothing to show.
- */
-export interface DiffWorktree {
-  reason?: string;
-  /**
-   * TargetLabel names the target for the page: the chat name, the Design's
-   * map name or the ticket address. It falls back to the target id.
-   */
-  target_label?: string;
-  /**
-   * BaseSHA is the merge-base of HEAD with trunk; BaseLabel is "<trunk>@<short sha>".
-   */
-  base_sha?: string;
-  base_label?: string;
-  head_sha?: string;
-  /**
-   * SnapshotSHA is the commit of the worktree's tracked and untracked changes.
-   */
-  snapshot_sha?: string;
-  /**
-   * Uncommitted says whether the worktree differs from HEAD.
-   */
-  uncommitted?: boolean;
-  /**
-   * LeftOut counts the untracked files the snapshot does not hold.
-   */
-  left_out?: number /* int */;
-}
-
-//////////
 // source: diskwatch.go
 
 /**
@@ -900,39 +746,12 @@ export const EpicKindMap = "map";
  */
 export type EpicKind = typeof EpicKindLoop | typeof EpicKindMap;
 /**
- * RetroState is what became of an epic's Retro.
- */
-export const RetroStateQueued = "queued";
-export const RetroStateRunning = "running";
-export const RetroStateNeedsYou = "needs-you";
-export const RetroStateDone = "done";
-export const RetroStateSkipped = "skipped";
-export type RetroState = typeof RetroStateQueued | typeof RetroStateRunning | typeof RetroStateNeedsYou | typeof RetroStateDone | typeof RetroStateSkipped;
-/**
- * Retro is an epic's Retro. A skipped one has no Address.
- */
-export interface Retro {
-  state: RetroState;
-  address?: string;
-}
-/**
  * MapRef names the map a view pairs with. An archived map can share its address
  * with a live one, so Archived says which of the two it is.
  */
 export interface MapRef {
   address: string;
   archived: boolean;
-}
-/**
- * EpicSlice is one Slice a Design lists. Exists is false only for a listed epic
- * missing from the store. Archived is set on an archived Design's detail, which
- * reads archived epics only. Retro is the Slice's own Retro, absent when it has none.
- */
-export interface EpicSlice {
-  address: string;
-  exists: boolean;
-  archived: boolean;
-  retro?: Retro;
 }
 /**
  * MapSection is one "## Heading" block of a map's body, its markdown as written.
@@ -1073,7 +892,7 @@ export interface EpicFriction {
  * EpicDetail is the /v1/epics/detail payload. Seconds and dollars throughout;
  * the payload carries no token counts outside Stats.
  */
-export interface EpicDetail extends ViewDiff, BackLink {
+export interface EpicDetail extends ViewDiff, SliceMembership, BackLink {
   address: string;
   kind: string;
   /**
@@ -1143,10 +962,6 @@ export interface EpicDetail extends ViewDiff, BackLink {
    */
   steps?: MapStep[];
   slices?: EpicSlice[];
-  /**
-   * SliceOf is the Design's address, on a Slice epic only.
-   */
-  slice_of?: string;
   /**
    * Sections are a map epic's non-empty sections, in file order.
    */

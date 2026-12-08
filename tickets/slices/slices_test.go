@@ -286,6 +286,25 @@ func TestRename_KeepsTheCoverageFields(t *testing.T) {
 	}
 }
 
+func TestRename_NeedsFollowTheNewName(t *testing.T) {
+	dir := writeDesign(t, "kind: map\nslices: [{epic: a}, {epic: b, needs: [a]}, {epic: c, needs: [a, b]}]\n")
+	if err := slices.Rename(dir, "a", "z"); err != nil {
+		t.Fatal(err)
+	}
+	want := []slices.Entry{{Epic: "z"}, {Epic: "b", Needs: []string{"z"}}, {Epic: "c", Needs: []string{"z", "b"}}}
+	if raw, list := readList(t, dir); !reflect.DeepEqual(list, want) {
+		t.Errorf("list = %+v\n%s", list, raw)
+	}
+}
+
+func TestClone_NeedsShareNoMemory(t *testing.T) {
+	list := []slices.Entry{{Epic: "b", Needs: []string{"a"}}}
+	slices.Clone(list)[0].Needs[0] = "changed"
+	if list[0].Needs[0] != "a" {
+		t.Errorf("the input's needs = %q", list[0].Needs)
+	}
+}
+
 func TestValidate_CoverageRecords(t *testing.T) {
 	entry := func(epic string, e slices.Entry) slices.Entry {
 		e.Epic, e.Branch = epic, epic

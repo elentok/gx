@@ -10,15 +10,23 @@ import {
   type EpicListState,
 } from "../generated/server"
 
-// The line a Waiting epic shows: the first blocker's bare name, then a count of the rest.
-// The server sorts the list (invalid stored entries first, then not-moving, then by name), so the
-// first entry is the one to name. An invalid entry has no name, so it reads as its stored text.
-export function waitingWords(blockers: readonly EpicBlocker[]): string {
+// The first blocker's bare name, then a count of the rest. The server sorts the list (invalid
+// stored entries first, then not-moving, then by name), so the first entry is the one to name.
+// An invalid entry has no name, so it reads as its stored text.
+function blockerNames(blockers: readonly EpicBlocker[]): string {
   const head = blockers[0]
   const first = (head?.invalid ? head.ref : head?.name) ?? ""
   const more = blockers.length - 1
-  return more > 0 ? `Waiting on ${first} and ${more} more` : `Waiting on ${first}`
+  return more > 0 ? `${first} and ${more} more` : first
 }
+
+/** The line a Waiting epic shows. */
+export const waitingWords = (blockers: readonly EpicBlocker[]) =>
+  `Waiting on ${blockerNames(blockers)}`
+
+/** The line of a queued Slice that waits on another epic. */
+export const queuedAfterWords = (blockers: readonly EpicBlocker[]) =>
+  `Queued, after ${blockerNames(blockers)}`
 
 const STAYS_PUT = "This epic stays put until it is merged."
 

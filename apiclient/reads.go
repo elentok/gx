@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/diffwire"
 	"github.com/elentok/gx/server/wire/followuplist"
 	"github.com/elentok/gx/server/wire/initiative"
 	"github.com/elentok/gx/server/wire/oneofflist"
@@ -245,41 +246,41 @@ func diffQuery(project, first, second string, commits []string) url.Values {
 
 // DiffFiles lists the files the second ref changed since its merge base with
 // the first. commits, when set, narrows it to those commit SHAs.
-func (r *Reads) DiffFiles(ctx context.Context, project, first, second string, commits []string) (wire.DiffFiles, error) {
-	var d wire.DiffFiles
+func (r *Reads) DiffFiles(ctx context.Context, project, first, second string, commits []string) (diffwire.DiffFiles, error) {
+	var d diffwire.DiffFiles
 	err := r.t.get(ctx, "/v1/diff/files?"+diffQuery(project, first, second, commits).Encode(), &d)
 	return d, err
 }
 
 // DiffPatch returns one file's patch of the range, or one patch per selected
 // commit when commits is set.
-func (r *Reads) DiffPatch(ctx context.Context, project, first, second, path string, commits []string) (wire.DiffPatch, error) {
+func (r *Reads) DiffPatch(ctx context.Context, project, first, second, path string, commits []string) (diffwire.DiffPatch, error) {
 	q := diffQuery(project, first, second, commits)
 	q.Set("path", path)
-	var d wire.DiffPatch
+	var d diffwire.DiffPatch
 	err := r.t.get(ctx, "/v1/diff/patch?"+q.Encode(), &d)
 	return d, err
 }
 
 // DiffCommits lists the range's commits with their canonical ticket addresses.
-func (r *Reads) DiffCommits(ctx context.Context, project, first, second string) (wire.DiffCommits, error) {
-	var d wire.DiffCommits
+func (r *Reads) DiffCommits(ctx context.Context, project, first, second string) (diffwire.DiffCommits, error) {
+	var d diffwire.DiffCommits
 	err := r.t.get(ctx, "/v1/diff/commits?"+diffQuery(project, first, second, nil).Encode(), &d)
 	return d, err
 }
 
 // DiffBlob reads the old and new content of one file by the SHAs the file list echoed.
-func (r *Reads) DiffBlob(ctx context.Context, project, base, tip, path string) (wire.DiffBlobs, error) {
+func (r *Reads) DiffBlob(ctx context.Context, project, base, tip, path string) (diffwire.DiffBlobs, error) {
 	q := url.Values{"project": {project}, "base": {base}, "tip": {tip}, "path": {path}}
-	var d wire.DiffBlobs
+	var d diffwire.DiffBlobs
 	err := r.t.get(ctx, "/v1/diff/blob?"+q.Encode(), &d)
 	return d, err
 }
 
 // DiffWorktree resolves a "<kind>:<id>" target to its Worktree diff snapshot.
-func (r *Reads) DiffWorktree(ctx context.Context, project, target string) (wire.DiffWorktree, error) {
+func (r *Reads) DiffWorktree(ctx context.Context, project, target string) (diffwire.DiffWorktree, error) {
 	q := url.Values{"project": {project}, "target": {target}}
-	var d wire.DiffWorktree
+	var d diffwire.DiffWorktree
 	err := r.t.get(ctx, "/v1/diff/worktree?"+q.Encode(), &d)
 	return d, err
 }

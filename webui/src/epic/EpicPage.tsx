@@ -55,6 +55,8 @@ import { cardMeta, designStatParts, isNotStarted, loopStatParts, rowContext } fr
 import { FoldRow } from "./FoldRow"
 import { foldRows, toggleFold } from "./folds"
 import { NotStartedLine } from "./NotStartedLine"
+import { SliceLine } from "./SliceLine"
+import { sliceOpenButtons } from "./sliceButtons"
 
 function EpicBody({
   detail,
@@ -185,7 +187,11 @@ function StatsLine({
         <Fragment key={key}>
           {i > 0 && " · "}
           {p.tone || p.bright ? (
-            <Text as="span" color={p.tone ? `tone.${p.tone}.fg` : "text.muted"}>
+            <Text
+              as="span"
+              data-mock-part={i === 0 && p.tone ? "status" : undefined}
+              color={p.tone ? `tone.${p.tone}.fg` : "text.muted"}
+            >
               {p.text}
             </Text>
           ) : (
@@ -235,6 +241,8 @@ function EpicBar({
 }) {
   const navigate = useNavigate()
   const isImpl = !!detail.slice_of
+  // An archived Design has no live epic page.
+  const partnerHref = isImpl && detail.map?.archived ? archiveHref : epicHref
   return (
     <>
       <ActionRow wide={wide}>
@@ -243,7 +251,7 @@ function EpicBar({
           <Button
             tone="muted"
             emphasis="secondary"
-            onClick={() => navigate(epicHref(partner).slice(1))}
+            onClick={() => navigate(routePath(partnerHref(partner)))}
           >
             {isImpl ? "Open design" : "Open implementation epic"}
           </Button>
@@ -280,7 +288,7 @@ function EpicBar({
   )
 }
 
-// The archived page's bar: the stamp, the link to the Design's -impl archive page, and Unarchive. No other action.
+// The archived page's bar: the stamp, the Retros, the links between a Design and its Slices, and Unarchive. No other action.
 function ArchivedBar({
   address,
   detail,
@@ -291,24 +299,29 @@ function ArchivedBar({
   unarchive: { disabled: boolean; run: () => void }
 }) {
   const navigate = useNavigate()
+  const slices = (detail.kind === "map" && detail.slices) || []
+  const split = slices.length > 1
+  const link = (label: string, href: string) => (
+    <Button key={label} tone="muted" emphasis="secondary" onClick={() => navigate(routePath(href))}>
+      {label}
+    </Button>
+  )
   return (
     <Box display="flex" flexWrap="wrap" alignItems="center" justifyContent="flex-end" gap="3">
       {detail.archived_at && (
         <Badge data-testid="archived-stamp">{`Archived ${formatDate(detail.archived_at)}`}</Badge>
       )}
       <RetroButton label={detail.kind === "map" ? "Design retro" : "Retro"} retro={detail.retro} />
-      {detail.kind === "map" && (
-        <RetroButton label="Implementation retro" retro={detail.slices?.[0]?.retro} />
-      )}
-      {detail.kind === "map" && detail.slices?.[0]?.exists && (
-        <Button
-          tone="muted"
-          emphasis="secondary"
-          onClick={() => navigate(archiveHref(detail.slices?.[0]?.address ?? "").slice(1))}
-        >
-          Open implementation epic
-        </Button>
-      )}
+      {slices.map((s) => (
+        <RetroButton
+          key={s.address}
+          label={split ? `${slugOf(s.address)} retro` : "Implementation retro"}
+          retro={s.retro}
+        />
+      ))}
+      {sliceOpenButtons(slices).map((b) => link(b.label, archiveHref(b.address)))}
+      {detail.slice_of &&
+        link("Open design", (detail.map?.archived ? archiveHref : epicHref)(detail.slice_of))}
       {detail.shows_view_diff && (
         <ViewDiffLink epic={address} base={detail.diff_base} tip={detail.diff_tip} />
       )}
@@ -608,7 +621,8 @@ function EpicPageBody({
   useDetailReady({ detail, notFound, source })
   // The payload has no name field: the epic name is the address after the project.
   const name = slugOf(address)
-  const partner = joinedCard?.addresses?.find((a) => a !== address)
+  // A split Design's card also lists other Slices, so a Slice takes its Design from the detail.
+  const partner = detail?.slice_of ?? joinedCard?.addresses?.find((a) => a !== address)
   // The card speaks for this page only while its active (first) address is this epic.
   const card = joinedCard?.addresses?.[0] === address ? joinedCard : undefined
   // Opening an unread epic marks it seen. A later change to Needs you or Merged raises it again.
@@ -634,6 +648,7 @@ function EpicPageBody({
             subtitle={
               <>
                 <StatsLine detail={detail} now={now} designLive={designLive} />
+                <SliceLine detail={detail} />
                 <BackLinkLine link={detail} />
                 {detail.summary ? <DescriptionLine summary={detail.summary} /> : null}
               </>

@@ -3,12 +3,14 @@ package epics_test
 import (
 	"encoding/json"
 	"net/http"
+	"reflect"
 	"slices"
 	"testing"
 
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/epicslice"
 )
 
 func archivedLoopFile(extra string) string {
@@ -167,7 +169,7 @@ func TestEpicDetail_ArchivedDesignAnswersToEitherAddressOfThePair(t *testing.T) 
 	})
 
 	code, d, body := getArchivedDetail(t, h, base, "proj:design")
-	if code != http.StatusOK || d.Kind != wire.EpicKindMap || len(d.Slices) != 1 || d.Slices[0] != (wire.EpicSlice{Address: "proj:design-impl", Exists: true, Archived: true}) || d.ArchivedAt.IsZero() {
+	if code != http.StatusOK || d.Kind != wire.EpicKindMap || len(d.Slices) != 1 || !reflect.DeepEqual(d.Slices[0], epicslice.EpicSlice{Address: "proj:design-impl", Exists: true, Archived: true, Done: 1, Total: 1}) || d.ArchivedAt.IsZero() {
 		t.Fatalf("design detail = %d %+v (%s)", code, d, body)
 	}
 	if d.Deletable || d.Queueable || d.Queued {

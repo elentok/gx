@@ -143,7 +143,7 @@ func initiativePage(project string, e tickets.Epic, live, archived []tickets.Epi
 			wm.DesignAddress, wm.DesignArchived = addr(m.Design), m.DesignArchived
 		}
 		for _, sv := range m.Slices {
-			wm.Slices = append(wm.Slices, wireinitiative.InitiativeSlice{Address: addr(sv.Epic), Exists: sv.Exists, Archived: sv.Archived})
+			wm.Slices = append(wm.Slices, wireinitiative.InitiativeSlice{Address: addr(sv.Epic), Exists: sv.Exists, Archived: sv.Archived, Merged: sv.Merged})
 		}
 		p.Milestones = append(p.Milestones, wm)
 	}

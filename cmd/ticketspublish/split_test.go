@@ -38,7 +38,7 @@ func TestPublishSplit(t *testing.T) {
 	d, project := splitPublish(t, twoSlices)
 	want := []slices.Entry{
 		{Epic: "e-impl-1", Branch: "e-impl-1", Title: "First", Delivers: "one", Stories: []string{"1", "2"}},
-		{Epic: "e-impl-2", Branch: "e-impl-2", Title: "Second", Delivers: "two", Refactor: true},
+		{Epic: "e-impl-2", Branch: "e-impl-2", Title: "Second", Delivers: "two", Refactor: true, Needs: []string{"e-impl-1"}},
 	}
 	// The repeat run finds everything written and lists nothing twice.
 	for range 2 {
@@ -68,6 +68,28 @@ func TestPublishSplit(t *testing.T) {
 		t.Errorf("e-impl-2 blocked_by = %q", got)
 	}
 	noDir(t, project, "e-impl")
+}
+
+func TestPublishSplitWritesTheManifestNeeds(t *testing.T) {
+	d, project := splitPublish(t, `slices:
+  - {epic: e-impl-1, title: First, delivers: one, stories: ["1"], needs: []}
+  - {epic: e-impl-2, title: Second, delivers: two, refactor: true, needs: []}
+  - {epic: e-impl-3, title: Third, delivers: three, refactor: true, needs: [e-impl-1]}
+tickets:
+  - {slug: a, type: implement, body: a.md, slice: 1}
+  - {slug: b, type: implement, body: b.md, slice: 2}
+  - {slug: c, type: implement, body: c.md, slice: 3}
+`)
+	if err := execute(t, []string{"tickets", "publish", "mine:e-impl"}, d); err != nil {
+		t.Fatalf("publish: %v\n%s", err, publishOut(d))
+	}
+	var got [][]string
+	for _, e := range tickets.LoadEpicTicketMD(filepath.Join(project, "e")).Slices {
+		got = append(got, e.Needs)
+	}
+	if want := [][]string{nil, nil, {"e-impl-1"}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("needs = %q, want %q", got, want)
+	}
 }
 
 func TestPublishOneNumberedSlice(t *testing.T) {

@@ -6,6 +6,7 @@ import { DesignPageMenu } from "../design/DesignPageMenu"
 import { useRefetchOnLive } from "../design/useRefetchOnLive"
 import { designSession, liveSessions } from "../design/view"
 import { ActionRow, useEpicActions } from "../epic/EpicPage"
+import { sliceOpenButtons } from "../epic/sliceButtons"
 import { useEpicList, type FetchEpicList } from "../epics/list"
 import type { EpicDetail } from "../generated/server"
 import { archiveHref, epicHref, mapHref, routePath } from "../hrefs"
@@ -91,7 +92,12 @@ function MapHeader({
   const navigate = useNavigate()
   const wide = useWide()
   const open = (label: string, target: string) => (
-    <Button tone="muted" emphasis="secondary" onClick={() => navigate(href(target).slice(1))}>
+    <Button
+      key={target + label}
+      tone="muted"
+      emphasis="secondary"
+      onClick={() => navigate(href(target).slice(1))}
+    >
       {label}
     </Button>
   )
@@ -106,8 +112,7 @@ function MapHeader({
           <Box data-mock-part="open-buttons">
             <ActionRow wide={wide}>
               {open("Open design", address)}
-              {detail.slices?.[0]?.exists &&
-                open("Open implementation epic", detail.slices[0].address)}
+              {sliceOpenButtons(detail.slices ?? []).map((b) => open(b.label, b.address))}
             </ActionRow>
           </Box>
         }

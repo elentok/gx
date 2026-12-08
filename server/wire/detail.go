@@ -2,6 +2,8 @@ package wire
 
 import (
 	"time"
+
+	"github.com/elentok/gx/server/wire/diffwire"
 )
 
 // Actions the detail route offers. The server decides them; the UI renders them.
@@ -169,7 +171,7 @@ type TicketDetail struct {
 	// HasWorktree is set when a claimed or paused ticket's iteration worktree is on disk.
 	HasWorktree bool `json:"has_worktree,omitempty"`
 	// ViewDiff is set for a done, non-commitless ticket whose epic shows View diff.
-	ViewDiff `tstype:",extends"`
+	diffwire.ViewDiff `tstype:",extends"`
 	// Body is the whole body markdown, comments included.
 	Body string `json:"body,omitempty"`
 	// LatestSummary is unset when the body has no Iteration summaries entry.

@@ -3,6 +3,7 @@ package slices
 import (
 	"os"
 	"path/filepath"
+	stdslices "slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -37,10 +38,27 @@ func Of(design, designDir, designBranch string, list []Entry) []Entry {
 	return out
 }
 
+// ManifestRecordsNeeds reports that the draft manifest of the Design at
+// designDir has a `needs` key, `[]` included, on one of its Slice records.
+func ManifestRecordsNeeds(designDir string) bool {
+	return stdslices.ContainsFunc(draftSlices(designDir), func(e Entry) bool { return e.Needs != nil })
+}
+
 // plannedEpics is the Slice epic names the draft manifest plans, in plan order.
-// It ignores the rest of the manifest. A missing or unreadable manifest, and the
-// bare-list form, plan none.
 func plannedEpics(designDir string) []string {
+	var names []string
+	for _, e := range draftSlices(designDir) {
+		if e.Epic != "" {
+			names = append(names, e.Epic)
+		}
+	}
+	return names
+}
+
+// draftSlices is the Slice records of the draft manifest. It ignores the rest of
+// the manifest. A missing or unreadable manifest, and the bare-list form, have
+// none.
+func draftSlices(designDir string) []Entry {
 	if designDir == "" {
 		return nil
 	}
@@ -54,13 +72,7 @@ func plannedEpics(designDir string) []string {
 	if yaml.Unmarshal(data, &doc) != nil {
 		return nil
 	}
-	var names []string
-	for _, e := range doc.Slices {
-		if e.Epic != "" {
-			names = append(names, e.Epic)
-		}
-	}
-	return names
+	return doc.Slices
 }
 
 // designNamed is the Design name a Slice epic name is built from, numbered or

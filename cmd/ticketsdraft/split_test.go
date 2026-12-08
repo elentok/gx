@@ -85,6 +85,11 @@ func TestTicketsDraft_SplitRefusals(t *testing.T) {
 		{name: "letter story left out", plan: base, spec: strings.Replace(splitSpec, "3. c", "2a. e\n3. c", 1), want: []string{"story 2a is in no Slice"}},
 		{name: "no spec", plan: base, spec: "-", want: []string{"docs/specs/demo.md"}},
 		{name: "no User Stories", plan: base, spec: "# demo\n", want: []string{"docs/specs/demo.md has no ## User Stories section"}},
+		{name: "same title twice", plan: with("title: Two", "title: One"), want: []string{`Slice 2 "One": Slice 1 has the same title`}},
+		{name: "needs itself", plan: with("delivers: Second.", "delivers: Second.\n    needs: [Two]"), want: []string{`Slice 2 "Two": needs "Two", which is no earlier Slice`}},
+		{name: "needs a later Slice", plan: with("delivers: First.", "delivers: First.\n    needs: [Two]"), want: []string{`Slice 1 "One": needs "Two", which is no earlier Slice`}},
+		{name: "needs no Slice", plan: with("delivers: Second.", "delivers: Second.\n    needs: [Nope]"), want: []string{`Slice 2 "Two": needs "Nope", which is no earlier Slice`}},
+		{name: "missing need", plan: with("title: Thing 2\n", "title: Thing 2\n    blocked_by: [t1]\n"), want: []string{`Slice 2 "Two" does not need Slice 1 "One", but its ticket t2 is blocked by t1`}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			spec := cmp.Or(tc.spec, splitSpec)
@@ -145,6 +150,26 @@ func TestTicketsDraft_SplitManifest(t *testing.T) {
 	}
 	if one, two := strings.Count(m, "slice: 1\n"), strings.Count(m, "slice: 2\n"); one != 15 || two != 15 {
 		t.Errorf("slice keys = %d and %d, want 15 each:\n%s", one, two, m)
+	}
+	if got := strings.Count(m, "needs: []\n"); got != 2 {
+		t.Errorf("manifest holds %d empty needs lists, want 2:\n%s", got, m)
+	}
+
+	// A need named twice is recorded once.
+	needy := strings.Replace(slicesOf(15, 30), "delivers: Second.", "delivers: Second.\n    needs: [One, One]", 1)
+	out, m = draft(sizedPlan(30, "") + needy)
+	for _, want := range []string{"3900 changed lines\n", "slice 2: demo-impl-2: Two: 15 tickets, 35 code files, 3900 changed lines, needs demo-impl-1\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+	first, second, _ := strings.Cut(m, "title: Two")
+	if !strings.Contains(first, "needs: []\n") {
+		t.Errorf("first record lacks `needs: []`:\n%s", m)
+	}
+	record, _, _ := strings.Cut(second, "tickets:\n")
+	if !strings.Contains(record, "needs:\n        - demo-impl-1\n") || strings.Count(record, "demo-impl-1") != 1 {
+		t.Errorf("second record does not need demo-impl-1 once:\n%s", m)
 	}
 
 	const oneSlice = "slices:\n    - epic: demo-impl\ntickets:\n"

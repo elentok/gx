@@ -150,7 +150,7 @@ Most expose `Routes()`; the root implements their `Host` or `Deps`; they never i
 - `server/judges/`: a Judge's assignment in parts, the tickets it lists, its pinned git history,
   tools, ready and submit (`Judges`); its `Records`; its `FollowUps` (scan, retry, person actions)
 - `server/wire/judges/`: wire types of a Judge's calls, its tool names, result shape and the part size limit
-- `server/wire/ticketwriting/`: ticket-writing progress wire types (generated)
+- `server/wire/{ticketwriting,epicslice}/`: ticket-writing, Slice types
 - `server/wire/prompttext/`: typed-text checks
 - `server/wire/checkstatus/`: project check config types (generated)
 - `server/stats/`: read model behind `GET /v1/stats`: throughput, friction, cost, grilling, pins
@@ -411,7 +411,7 @@ New knob or scenario: `.ai/fixture-knobs.md`.
 - Per-ticket worker behaviour (finish/ask/fail) is in `.agentfake-worker.json`, see `catalog/scenarios.go`
 - `testutil/gxfixture/spec`: scenario data model
   (`Scenario`, `Epic`, `Ticket`, `SessionSpec`), the printed `Output`,
-  and scenarios needing nothing from the program (`epic-diff` in `spec/epicdiff`)
+  and scenarios needing nothing from the program (`spec/epicdiff`, `spec/slicepages`)
 - `limitstimed` wires the `limits-timed` scenario (reading fakes, seed, interval env)
 - `storeseed` seeds records before server start; `holderdiag` describes a session that did not start
 - `testutil/gxfixture/catalog`: scenario registry (`catalog.Scenarios`, `catalog.Names()`; data only)

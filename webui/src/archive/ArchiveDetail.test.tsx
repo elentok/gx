@@ -122,6 +122,56 @@ test("an archived Design's -impl button goes to the archive detail", async () =>
   await waitFor(() => expect(router.state.location.pathname).toBe("/archive/gx:blog-impl"))
 })
 
+test.each([
+  [true, "/archive/gx:blog"],
+  [false, "/e/gx:blog"],
+])("an archived Slice's Open design, Design archived %s", async (archived, path) => {
+  const router = render(
+    "/archive/gx:blog-impl",
+    detail({ slice_of: "gx:blog", map: { address: "gx:blog", archived } }),
+  )
+  fireEvent.click(await screen.findByRole("button", { name: "Open design" }))
+  await waitFor(() => expect(router.state.location.pathname).toBe(path))
+})
+
+test("an archived split Design has a Retro and an open button per Slice", async () => {
+  const slice = (name: string, exists: boolean, retro: boolean) => ({
+    address: `gx:${name}`,
+    exists,
+    archived: true,
+    ...(retro && { retro: { state: "done" as const, address: "gx:one-offs/01" } }),
+  })
+  const router = render(
+    "/archive/gx:blog",
+    detail({
+      address: "gx:blog",
+      kind: "map",
+      retro: { state: "done", address: "gx:one-offs/02" },
+      slices: [
+        slice("blog-impl", true, true),
+        slice("blog-part-2", true, false),
+        slice("blog-part-3", true, true),
+        slice("blog-part-4", false, false),
+      ],
+      rows: [],
+      total: 0,
+    }),
+  )
+  await screen.findByTestId("archived-stamp")
+  const names = screen.getAllByRole("button").map((b) => b.textContent)
+  expect(names.filter((n) => /^(Design retro|Open |blog-)/.test(n ?? ""))).toEqual([
+    "Design retro: done",
+    "blog-impl retro: done",
+    "blog-part-3 retro: done",
+    "Open blog-impl",
+    "Open blog-part-2",
+    "Open blog-part-3",
+  ])
+  expect(names.some((n) => n?.startsWith("Implementation retro"))).toBe(false)
+  fireEvent.click(screen.getByRole("button", { name: "Open blog-part-2" }))
+  await waitFor(() => expect(router.state.location.pathname).toBe("/archive/gx:blog-part-2"))
+})
+
 test("Unarchive posts and navigates to the renamed active epic", async () => {
   bulkUnarchive.mockResolvedValue([
     { target: "gx:blog-impl", status: "done", new_address: "gx:blog-impl-2" },

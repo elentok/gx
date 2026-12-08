@@ -22,6 +22,8 @@ type Entry struct {
 	Stories  []string `yaml:"stories,omitempty"`
 	Refactor bool     `yaml:"refactor,omitempty"`
 	Delivers string   `yaml:"delivers,omitempty"`
+	// Needs are the epics of the earlier Slices this one depends on.
+	Needs []string `yaml:"needs,omitempty"`
 }
 
 // WholeSpec reports that the entry records no part of the spec, so its Slice
@@ -35,6 +37,7 @@ func Clone(list []Entry) []Entry {
 	out := stdslices.Clone(list)
 	for i := range out {
 		out[i].Stories = stdslices.Clone(out[i].Stories)
+		out[i].Needs = stdslices.Clone(out[i].Needs)
 	}
 	return out
 }

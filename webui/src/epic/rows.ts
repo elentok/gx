@@ -5,7 +5,7 @@ import type { Tone } from "../ui/tone"
 import { ticketPath } from "../hrefs"
 import { tierLabel } from "../tiers"
 import { epicBadge } from "../view"
-import { waitingWords } from "./waiting"
+import { queuedAfterWords, waitingWords } from "./waiting"
 
 type Bucket = "done" | "running" | "asking" | "waiting" | "children" | "attention"
 
@@ -77,6 +77,9 @@ const STATE_TONES: Record<NonNullable<EpicDetail["state"]>, Tone> = {
 // A draft Slice epic is still being published into; a Waiting epic that holds no queue item is not waiting for a slot.
 function statePart(d: EpicDetail): StatPart | undefined {
   if (!d.state) return undefined
+  // A queued Slice of a split moves on its own, but the Person put it in the queue and should see that.
+  if (d.state === "waiting-on-epic" && d.queued && d.slice_place)
+    return { text: queuedAfterWords(d.blockers ?? []), tone: "waiting" }
   return { text: statePartText(d, d.state), tone: STATE_TONES[d.state] }
 }
 

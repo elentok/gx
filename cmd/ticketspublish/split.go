@@ -64,6 +64,7 @@ func publishTargets(projectDir, project, name, manifestPath string) (design stri
 		if split {
 			t.Slice = i + 1
 			p.Entry.Title, p.Entry.Stories, p.Entry.Refactor, p.Entry.Delivers = s.Title, s.Stories, s.Refactor, s.Delivers
+			p.Entry.Needs = needsOf(m.Slices, i)
 			if !slices.ContainsFunc(m.Entries, func(e ticketspec.ManifestEntry) bool { return e.Slice == t.Slice }) {
 				return "", nil, fmt.Errorf("manifest %s: Slice %d has no ticket", manifestPath, t.Slice)
 			}
@@ -81,6 +82,19 @@ func publishTargets(projectDir, project, name, manifestPath string) (design stri
 		}
 	}
 	return design, targets, nil
+}
+
+// needsOf is what the record at i needs. A record without the key comes from a
+// manifest drafted before needs, so it needs all earlier Slices.
+func needsOf(records []ticketspec.SliceRecord, i int) []string {
+	if records[i].Needs != nil {
+		return *records[i].Needs
+	}
+	var earlier []string
+	for _, s := range records[:i] {
+		earlier = append(earlier, s.Epic)
+	}
+	return earlier
 }
 
 func sameFile(a, b string) bool {

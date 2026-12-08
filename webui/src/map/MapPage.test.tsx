@@ -265,18 +265,32 @@ test.each([
   await waitFor(() => expect(router.state.location.pathname).toBe(target))
 })
 
-test("with two Slices Open implementation epic goes to the first; a missing first hides it", async () => {
-  const two = [
-    { address: "demo:m-impl", exists: true, archived: false },
-    { address: "demo:m-impl-2", exists: true, archived: false },
-  ]
-  const { router } = render("/map/demo:m", { live: map({ slices: two }) })
-  fireEvent.click(await screen.findByRole("button", { name: "Open implementation epic" }))
-  await waitFor(() => expect(router.state.location.pathname).toBe("/e/demo:m-impl"))
-  cleanup()
+const two = [
+  { address: "demo:m-impl", exists: true, archived: false },
+  { address: "demo:m-impl-2", exists: true, archived: false },
+]
+const buttons = () =>
+  within(document.querySelector<HTMLElement>('[data-mock-part="open-buttons"]')!)
+    .getAllByRole("button")
+    .map((b) => b.textContent)
+
+test.each([
+  ["/map/demo:m", "live", "Open m-impl", "/e/demo:m-impl"],
+  ["/map/demo:m", "live", "Open m-impl-2", "/e/demo:m-impl-2"],
+  ["/archive-map/demo:m", "archived", "Open m-impl", "/archive/demo:m-impl"],
+  ["/archive-map/demo:m", "archived", "Open m-impl-2", "/archive/demo:m-impl-2"],
+] as const)("two Slices, %s (%s): %s goes to %s", async (path, side, name, target) => {
+  const { router } = render(path, { [side]: map({ slices: two }) })
+  const button = await screen.findByRole("button", { name })
+  expect(buttons()).toEqual(["Open design", "Open m-impl", "Open m-impl-2"])
+  fireEvent.click(button)
+  await waitFor(() => expect(router.state.location.pathname).toBe(target))
+})
+
+test("a missing Slice of a split has no button and the other keeps its own", async () => {
   render("/map/demo:m", { live: map({ slices: [{ ...two[0], exists: false }, two[1]] }) })
   expect(await screen.findByRole("button", { name: "Open design" })).toBeTruthy()
-  expect(openButton("Open implementation epic")).toBeNull()
+  expect(buttons()).toEqual(["Open design", "Open m-impl-2"])
 })
 
 test("a map with no implementation epic has only Open design", async () => {

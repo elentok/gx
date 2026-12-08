@@ -366,6 +366,29 @@ func TestInitiativeScenario_TwoSliceHoldsFourMilestones(t *testing.T) {
 	findLive(t, live, InitiativeTwoSlicePlain)
 }
 
+func TestInitiativeScenario_SliceListHasOneMergedSliceAndNoGateNote(t *testing.T) {
+	t.Parallel()
+	names := []string{"d-impl", "d-impl-2", "d-impl-3", "d-impl-4", "d-impl-5", "d-impl-6"}
+	v, body, _ := readScenario(t, InitiativeSliceListScenario("d", names...), InitiativeSliceListSlug)
+	want := []string{initiative.MilestoneSketch, initiative.MilestoneSketch, initiative.MilestoneImplementing}
+	if got := milestoneStates(v); !slices.Equal(got, want) {
+		t.Fatalf("Milestone states = %v, want %v", got, want)
+	}
+	var got, merged []string
+	for _, s := range v.Milestones[2].Slices {
+		got = append(got, s.Epic)
+		if s.Merged {
+			merged = append(merged, s.Epic)
+		}
+	}
+	if !slices.Equal(got, names) || !slices.Equal(merged, names[:1]) {
+		t.Errorf("Slices %v merged %v, want %v with only the first merged", got, merged, names)
+	}
+	if len(body.GateNotes) != 0 {
+		t.Errorf("gate notes = %+v, want none", body.GateNotes)
+	}
+}
+
 // A seeded valid line that stops parsing back would show up as an unparsed
 // line, so every scenario but the broken-link one has none.
 func TestInitiativeScenario_SeededValidLinesParseBack(t *testing.T) {

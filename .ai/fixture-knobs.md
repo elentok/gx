@@ -150,6 +150,10 @@ Each entry says what a shape seeds and where it is defined.
   - Seeds: every Retro state on Designs, archived and name-reusing epics, Retros blocking Cleanup Archive,
     broken Retro links the pending repair step removes (`PendingMigrations`)
   - Defined in: `spec/retrolinks.go`
+- `retro-links-two-slice`
+  - Seeds: finished Design `demo:rl-two` with merged Slices `rl-two-impl` (done Retro) and
+    `rl-two-part-2` (draft Retro); no Retro of its own
+  - Defined in: `spec/retrolinks.go`
 - `split-design`
   - Seeds: the Design `demo:big` at Create tickets, its spec (user stories 1 to 4 and their Verification
     entries) on `big-design`, and its design worktree. No draft and no Slice epic or branch

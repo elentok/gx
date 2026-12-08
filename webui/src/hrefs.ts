@@ -38,6 +38,10 @@ export const ARCHIVE_HREF = "#/archive"
 /** An archived epic's read-only page; the address is the archive address. */
 export const archiveHref = (address: string) => `${ARCHIVE_HREF}/${address}`
 
+/** A Slice's own page, live or archived. */
+export const sliceHref = (s: { address: string; archived?: boolean }) =>
+  (s.archived ? archiveHref : epicHref)(s.address)
+
 /** The Map page. A live and an archived map can share an address, so each side has its own. */
 export const mapHref = (address: string, archived = false) =>
   `#/${archived ? "archive-map" : "map"}/${address}`

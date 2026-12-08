@@ -94,31 +94,62 @@ func Put(designPath string, pos int, entry Entry) error {
 	return Append(designPath, min(pos, length), entry)
 }
 
-// Rename changes the epic name of the entry for oldEpic to newEpic, under the
-// locked frontmatter editor. Its branch and its position stay. An epic the list
-// does not hold changes nothing.
+// Rename changes the epic name oldEpic to newEpic, in its entry and in every
+// `needs` list, under the locked frontmatter editor. Branches and positions
+// stay. An epic the list does not name changes nothing.
 func Rename(designPath, oldEpic, newEpic string) error {
 	return epicstamp.EditEpicFrontmatter(designPath, func(mapping *yaml.Node) (bool, error) {
 		i := epicstamp.MappingKeyIndex(mapping, frontmatterKey)
 		if i < 0 || mapping.Content[i+1].Kind != yaml.SequenceNode {
 			return false, nil
 		}
+		changed := false
+		rename := func(n *yaml.Node) {
+			if n.Value == oldEpic {
+				n.Value, changed = newEpic, true
+			}
+		}
+		for _, n := range mapping.Content[i+1].Content {
+			if k := epicstamp.MappingKeyIndex(n, "epic"); k >= 0 {
+				rename(n.Content[k+1])
+			}
+			if k := epicstamp.MappingKeyIndex(n, "needs"); k >= 0 {
+				for _, need := range n.Content[k+1].Content {
+					rename(need)
+				}
+			}
+		}
+		return changed, nil
+	})
+}
+
+// NeedAllEarlierInner records every Slice of the Design's list as needing all
+// the earlier ones. Like AppendInner it is for a migration step. No entry may
+// have `needs` yet.
+func NeedAllEarlierInner(designPath string) error {
+	return epicstamp.EditEpicFrontmatterInner(designPath, func(mapping *yaml.Node) (bool, error) {
+		i := epicstamp.MappingKeyIndex(mapping, frontmatterKey)
+		if i < 0 || mapping.Content[i+1].Kind != yaml.SequenceNode {
+			return false, nil
+		}
+		var earlier []string
+		changed := false
 		for _, n := range mapping.Content[i+1].Content {
 			var e Entry
 			if err := n.Decode(&e); err != nil {
 				return false, fmt.Errorf("%s: %w", frontmatterKey, err)
 			}
-			if e.Epic != oldEpic {
-				continue
+			if len(earlier) > 0 {
+				var needs yaml.Node
+				if err := needs.Encode(earlier); err != nil {
+					return false, err
+				}
+				n.Content = append(n.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "needs"}, &needs)
+				changed = true
 			}
-			k := epicstamp.MappingKeyIndex(n, "epic")
-			if k < 0 {
-				return false, nil
-			}
-			n.Content[k+1].Value = newEpic
-			return true, nil
+			earlier = append(earlier, e.Epic)
 		}
-		return false, nil
+		return changed, nil
 	})
 }
 

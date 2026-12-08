@@ -7,13 +7,14 @@ import (
 	"github.com/elentok/gx/server/epics"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/diffwire"
 	"github.com/elentok/gx/tickets"
 )
 
 // EpicViews is what the ticket detail takes from the epic read models.
 type EpicViews interface {
 	PermissionCard(addr tickets.Address) (*wire.PermissionCard, error)
-	FillViewDiff(d *wire.ViewDiff, project string, all []tickets.Epic, e tickets.Epic)
+	FillViewDiff(d *diffwire.ViewDiff, project string, all []tickets.Epic, e tickets.Epic)
 }
 
 // Screens finds a ticket's pty directory.

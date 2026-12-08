@@ -191,6 +191,18 @@ with its ticket paused: Paused, in Needs you; the waiting epics are not), `picke
 opens the picker), `cycle-refusal` (one blocker, plus the unqueued `waits-on-alignment-impl` blocked by
 `notification-alignment-impl`) and `release` (`deliver-primitive-impl` complete, unmerged and not queued;
 `gx server epics mark-merged demo:deliver-primitive-impl` releases the queued epic, so its ticket 03 is claimed).
+
+The `slice-pages` scenario (`start("slice-pages", { shape })`; default shape `list`; data in
+`testutil/gxfixture/spec/slicepages`). Shape `initiative` seeds the Initiative `demo:big-trip` with no gate note, whose
+third Milestone "Split the list" has the Design `demo:big` with the six Slices `big-impl` to `big-impl-6`, only
+`big-impl` merged. Shape `list` seeds the split Design `demo:big` at its Branch step, with six Slices in list
+order: `big-impl` ("Read the list", 8 tickets, all done, merged), `big-impl-2` ("Change the list", 7, 01 to 03 done,
+queued: 04 "Rename an item" and 05 "Delete an item" claimed by held workers, 06 blocked by 04), `big-impl-3` ("Share the
+list", 6, queued behind `big-impl-2`, 02 blocked by 01), `big-impl-4` ("Export the list", 4), `big-impl-5` ("Print the
+list", 3) and `big-impl-6` ("Archive old lists", 5, its 02 has `base: big-impl-5/01`), the last three not queued.
+`big-impl-2` and `big-impl-3` need `big-impl`, `big-impl-4` and `big-impl-6` need `big-impl-2`, and `big-impl-5` needs
+`big-impl-4`; each Slice's epic `blocked_by` is the Slice before it. The plain epic `demo:fix-login` is queued with 01
+done and 02 running.
 Workers are held. The `bg-progress` scenario seeds one Working Claude Design session of the map `design-epic` (so it
 opens on the Design page and the Agents page) whose transcript and task files hold background tasks
 (`start("bg-progress", { shape })`; default `claude`). All times are offsets before the seed time. Output keys:
@@ -659,9 +671,19 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     epic and Design links open headers that show the same line and link back.
 - **251. Slices on the wire and the web:**
   - scenario `initiative-two-slice`: only the Milestone whose Design has Slices sends them on the CLI wire, in list
-    order, and each Slice points back with `slice_of`; the Initiative page links the first Slice only;
-  - the blocker picker on a plain epic lists both Slices; the Design page link and the map button open the first
-    Slice; a Slice ticket change with the Design page open leaves it in place with no reload.
+    order, and each Slice points back with `slice_of`; the Initiative page links both Slices;
+  - the blocker picker on a plain epic lists both Slices; the Design page lists both Slices with a link each and
+    the map page has one "Open <Slice epic>" button each; a cancelled second-Slice ticket changes that row's
+    count with no reload;
+  - a second `start("slice-pages", { shape: "list" })`: six rows with link, title, needs, state and counts; no sideways
+    scroll at 1440px and 390px; each link opens its epic;
+  - the third Slice's page: its Slice line links open the Design and both neighbours; the first and last Slice
+    pages have no link past their end;
+  - `gx server queue remove` turns the third row from queued to waiting with no reload;
+  - a second `start("design-joined")` set to Branch: the single implementation link and no list;
+  - a second `start("slice-pages", { shape: "initiative" })`: the split Milestone of the Initiative page links all six
+    Slices in list order, only `big-impl` is marked merged, in a nowrap span with its link; the empty Gate notes say
+    the gate runs when every Slice is merged; no sideways scroll at 390px.
 
 ### `promote.e2e.ts`
 
@@ -956,7 +978,8 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - the sidebar word is "Fixing CI" with no attempt count, the card keeps "(attempt N of M)" and has no "...".
 - **18. Joined card.**
   - (scenario `design-joined`) one card for a Design and its `-impl` epic; its ⋯ offers View map as the Design card
-    and again after Branch as the `-impl` card, and the two epic pages link to each other.
+    and again after Branch as the `-impl` card, and the two epic pages link to each other;
+  - the one-Slice `-impl` page has no Slice line.
 
 ### `dirty-trunk.e2e.ts`
 
@@ -1704,6 +1727,12 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     group headings, every row's link named and addressed by its own Slice, no sideways scroll;
   - a link of each Slice opens that Slice's page;
   - shape `published`: no row has a link.
+- **`initiatives.e2e.ts`:** **253. Retro step and archived pages of a split Design**
+  - (scenario `retro-links-two-slice`): the Design page's Retro step has a row per Slice and is not Done;
+  - cancelling the draft Retro with the CLI marks its row skipped and the step Done with no reload;
+  - then archive the Design with the CLI;
+  - each archived Slice page has the Slice line and "Open design"; the next and previous links go between them;
+  - "Open design" opens the archived Design, with one Retro button and one open button per Slice.
 - **`model-switch.e2e.ts`:** **205. Model switch**
   - (scenario `model-switch`, 1280 px; the fixture's fake model lists are per harness, and its controls are
     `fixture.modelFakes`: `fake_config` (rewrite it to set a model's `behaviour`, e.g. `hold`, or `modelsFail`) and the

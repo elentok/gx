@@ -153,6 +153,36 @@ func TestInitiatives_PageUnknownOrNotInitiativeIs404(t *testing.T) {
 	}
 }
 
+func TestInitiatives_PageSaysWhichSlicesAreMerged(t *testing.T) {
+	t.Parallel()
+	const merged = "---\nstatus: open\ncompleted_at: 2026-01-01T10:00:00Z\nmerged_at: 2026-01-01T11:00:00Z\n---\n"
+	h, base := rigs.StartEpicDetail(t, func(store string) {
+		rigs.SeedInitiatives(t, store)
+		rigs.WriteEpicFiles(t, store, "split-init", "---\nstatus: open\nkind: initiative\n---\n\n## Milestones\n\n- s | s name | goal: gs | design: split\n", nil)
+		slices := "slices:\n"
+		for _, name := range []string{"live-merged", "arch-merged", "unmerged", "missing"} {
+			slices += "  - epic: " + name + "\n    branch: " + name + "\n"
+		}
+		rigs.WriteEpicFiles(t, store, "split", "---\nstatus: open\nkind: map\n"+slices+"---\n", nil)
+		rigs.WriteEpicFiles(t, store, "live-merged", merged, nil)
+		rigs.WriteEpicFiles(t, store, ".archive/arch-merged", merged, nil)
+		rigs.WriteEpicFiles(t, store, "unmerged", implLoopMD, nil)
+	})
+	code, p := getInitiative(t, h, base, "proj:split-init")
+	if code != http.StatusOK || len(p.Milestones) != 1 {
+		t.Fatalf("status %d, milestones %+v", code, p.Milestones)
+	}
+	want := []initiative.InitiativeSlice{
+		{Address: "proj:live-merged", Exists: true, Merged: true},
+		{Address: "proj:arch-merged", Exists: true, Archived: true, Merged: true},
+		{Address: "proj:unmerged", Exists: true},
+		{Address: "proj:missing"},
+	}
+	if got := p.Milestones[0].Slices; !reflect.DeepEqual(got, want) {
+		t.Errorf("slices = %+v, want %+v", got, want)
+	}
+}
+
 const implLoopMD = "---\nstatus: open\n---\n"
 
 func seedBackLinks(t *testing.T, store string) {

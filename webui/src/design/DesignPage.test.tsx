@@ -603,23 +603,117 @@ test("a skipped Retro has no link, and done with skipped marks the step done", a
   expect(within(region).queryByRole("link", { name: /Design/ })).toBeNull()
 })
 
-test("with two Slices the impl link and the Retro row read the first one", async () => {
-  const [first] = implSlices({ state: "needs-you", address: "gx:one-offs/08" })
-  const second: Slices[number] = {
-    address: "gx:a-impl-2",
-    exists: true,
-    archived: false,
-    retro: { state: "done", address: "gx:one-offs/09" },
-  }
-  render([map("a")], [], "/d/gx:a", detailOf({ steps: stepsAt(7), slices: [first, second] }))
+const IMPL_LINK = /Open implementation epic/
+const slice = (n: number, over: Partial<Slices[number]> = {}): Slices[number] => ({
+  address: `gx:a-impl-${n}`,
+  exists: true,
+  archived: false,
+  ...over,
+})
+const sliceRows = async () =>
+  within(await screen.findByRole("list", { name: "Slices" })).getAllByRole("listitem")
+
+test("two or more Slices list one row each, in place of the impl link", async () => {
+  const slices = [
+    slice(1, { title: "Read the list", state: "merged", done: 8, total: 8 }),
+    slice(2, { title: "Write it", needs: ["gx:a-impl-1"], state: "running", done: 3, total: 7 }),
+    slice(3, { title: "Ship it", needs: ["gx:a-impl-1", "gx:a-impl-2"], state: "queued" }),
+    slice(4, { exists: false }),
+  ]
+  render([map("a")], [], "/d/gx:a", detailOf({ steps: stepsAt(6), slices }))
+  const rows = await sliceRows()
+  expect(rows.map((r) => r.textContent)).toEqual([
+    "1a-impl-1Read the listmerged8/8",
+    "2a-impl-2Write itneeds Slice 1running3/7",
+    "3a-impl-3Ship itneeds Slices 1, 2queued0/0",
+    "4a-impl-40/0",
+  ])
+  expect(rows.map((r) => within(r).queryByRole("link")?.getAttribute("href"))).toEqual([
+    "#/e/gx:a-impl-1",
+    "#/e/gx:a-impl-2",
+    "#/e/gx:a-impl-3",
+    undefined,
+  ])
+  expect(screen.queryByRole("link", { name: IMPL_LINK })).toBeNull()
+})
+
+test.each([
+  ["merged", "merged"],
+  ["needs-you", "needs you"],
+  ["running", "running"],
+  ["pr-open", "PR open"],
+  ["queued", "queued"],
+  ["waiting", "waiting"],
+] as const)("a Slice in state %s reads %s", async (state, word) => {
+  const slices = [slice(1, { state }), slice(2)]
+  render([map("a")], [], "/d/gx:a", detailOf({ steps: stepsAt(6), slices }))
+  expect(within((await sliceRows())[0]).getByText(word)).toBeTruthy()
+})
+
+test("one Slice keeps the single link and shows no list", async () => {
+  render([map("a")], [], "/d/gx:a", detailOf({ steps: stepsAt(6), slices: implSlices() }))
+  await screen.findByRole("link", { name: IMPL_LINK })
+  expect(screen.queryByRole("list", { name: "Slices" })).toBeNull()
+})
+
+test("a split Design's Retro step has the Design's row and one row per Slice", async () => {
+  const slices = [
+    slice(1, { retro: { state: "needs-you", address: "gx:one-offs/08" } }),
+    slice(2),
+    slice(3, { exists: false }),
+    slice(4, { retro: { state: "skipped" } }),
+  ]
+  const retro = { state: "done", address: "gx:one-offs/07" } as const
+  render([map("a")], [], "/d/gx:a", detailOf({ retro, slices }))
   const region = await progressRegion()
   await within(region).findByText("Retro")
-  expect(retroStep(region)?.textContent).toBe("▶Retro·Implementation: needs you")
-  cleanup()
-  render([map("a")], [], "/d/gx:a", detailOf({ steps: stepsAt(6), slices: [first, second] }))
+  const step = retroStep(region) as HTMLElement
+  expect(step.textContent).toBe(
+    "▶Retro·Design: done·Slice 1: needs you·Slice 2: no Retro yet·Slice 3: no Retro yet·Slice 4: skipped",
+  )
   expect(
-    (await screen.findByRole("link", { name: /Open implementation epic/ })).getAttribute("href"),
-  ).toBe("#/e/gx:a-impl")
+    within(step)
+      .getAllByRole("link")
+      .map((l) => l.getAttribute("href")),
+  ).toEqual(["#/t/gx:one-offs/07", "#/t/gx:one-offs/08"])
+})
+
+const doneRetro = { state: "done", address: "gx:one-offs/09" } as const
+
+test.each([
+  ["done and skipped Retros", [{ retro: doneRetro }, { retro: { state: "skipped" } }], "done"],
+  ["a Slice with no Retro", [{ retro: doneRetro }, {}], "current"],
+  ["an unfinished second Retro", [{ retro: doneRetro }, { retro: { state: "queued" } }], "current"],
+] as const)("a split Design's Retro step with %s is %s", async (_, overs, state) => {
+  const slices = overs.map((over, i) => slice(i + 1, over))
+  render([map("a")], [], "/d/gx:a", detailOf({ slices }))
+  const region = await progressRegion()
+  await within(region).findByText("Retro")
+  expect(retroStep(region)?.getAttribute("data-state")).toBe(state)
+})
+
+test("the phone steps sheet follows a second Slice's Retro change", () =>
+  onPhone(async () => {
+    const detail = detailOf({
+      steps: stepsAt(STEPS.length),
+      slices: [slice(1, { retro: doneRetro }), slice(2)],
+    })
+    const page = render([map("a")], [], "/d/gx:a", detail, {
+      epic: async () => ({ kind: "ok", detail: { ...detail } }),
+    })
+    fireEvent.click(await screen.findByRole("button", { name: /^Done/ }))
+    const modal = sheet() as HTMLElement
+    await within(modal).findByText("Slice 2: no Retro yet")
+    detail.slices = [slice(1, { retro: doneRetro }), slice(2, { retro: { state: "skipped" } })]
+    page.emit("gx:a-impl-2", "ticket-changed", {})
+    expect(await within(modal).findByText("Slice 2: skipped")).toBeTruthy()
+  }))
+
+test("with two Slices the list's gate reads the first one", async () => {
+  const [first] = implSlices()
+  const second = slice(2)
+  render([map("a")], [], "/d/gx:a", detailOf({ steps: stepsAt(6), slices: [first, second] }))
+  expect(await sliceRows()).toHaveLength(2)
   cleanup()
   render(
     [map("a")],
@@ -628,7 +722,8 @@ test("with two Slices the impl link and the Retro row read the first one", async
     detailOf({ steps: stepsAt(6), slices: [{ ...first, exists: false }, second] }),
   )
   await progressRegion()
-  expect(screen.queryByRole("link", { name: /Open implementation epic/ })).toBeNull()
+  expect(screen.queryByRole("link", { name: IMPL_LINK })).toBeNull()
+  expect(screen.queryByRole("list", { name: "Slices" })).toBeNull()
 })
 
 test("a Design with no Retro shows no Retro step", async () => {
@@ -677,6 +772,19 @@ test("a change of the implementation epic's own record updates the open Design p
   await screen.findByRole("link", { name: "Implementation: queued" })
   detail.slices = implSlices({ state: "skipped" })
   page.emit("gx:a-impl", "ticket-changed", {})
+  expect(await screen.findByText("Implementation: skipped")).toBeTruthy()
+})
+
+test("a queue change of a listed Slice updates the open Design page", async () => {
+  const detail = detailOf({
+    slices: implSlices({ state: "queued", address: "gx:one-offs/08" }),
+  })
+  const page = render([map("a")], [], "/d/gx:a", detail, {
+    epic: async () => ({ kind: "ok", detail: { ...detail } }),
+  })
+  await screen.findByRole("link", { name: "Implementation: queued" })
+  detail.slices = implSlices({ state: "skipped" })
+  page.emit("gx:a-impl", "queue-changed", {})
   expect(await screen.findByText("Implementation: skipped")).toBeTruthy()
 })
 

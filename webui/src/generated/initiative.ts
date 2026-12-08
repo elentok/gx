@@ -151,6 +151,7 @@ export interface InitiativeSlice {
   address: string;
   exists: boolean;
   archived: boolean;
+  merged: boolean;
 }
 /**
  * InitiativeUnparsed is a body line that did not parse, verbatim, with the

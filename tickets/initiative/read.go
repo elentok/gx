@@ -55,10 +55,12 @@ type MilestoneView struct {
 	Slices []SliceView
 }
 
-// SliceView is one listed Slice: its epic name and where it sits in the store.
+// SliceView is one listed Slice: its epic name, where it sits in the store and
+// whether it is merged.
 type SliceView struct {
 	Epic             string
 	Exists, Archived bool
+	Merged           bool
 }
 
 // NamesSlug reports whether the Milestone's slug is named elsewhere, by a
@@ -179,9 +181,9 @@ func (mv *MilestoneView) fillSlices(list []sliceslist.Entry, live, archived []ti
 		sv := SliceView{Epic: entry.Epic}
 		if e, ok := findEpic(entry.Epic, live, archived); ok {
 			_, isLive := findEpic(entry.Epic, live)
-			sv.Exists, sv.Archived = true, !isLive
+			sv.Exists, sv.Archived, sv.Merged = true, !isLive, !e.MergedAt.IsZero()
 			stored++
-			if !e.MergedAt.IsZero() {
+			if sv.Merged {
 				merged++
 			}
 		}

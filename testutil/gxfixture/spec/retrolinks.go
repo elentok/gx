@@ -16,6 +16,42 @@ const RetroLinksQuietProject = "quiet"
 // repairs the broken links at start.
 const RetroLinkRepairStep = "retro-link-repair"
 
+// RetroLinksTwoSliceScenario is the retro-links-two-slice scenario: a finished
+// Design with two merged Slices, one with a done Retro and one with a draft Retro.
+func RetroLinksTwoSliceScenario() Scenario {
+	created := time.Now().Add(-time.Hour)
+	stamped := "evolved_at: " + stamp(created) + "\n"
+	merged := "status: open\ncompleted_at: " + stamp(created) + "\nmerged_at: " + stamp(created) + "\n" + stamped
+	const design, first, second = "rl-two", "rl-two-impl", "rl-two-part-2"
+	built := []Ticket{{"01", "built", servertest.TicketOpts{Status: "done", DoneAt: stamp(created)}}}
+
+	var retros oneOffs
+	retro := func(epicName string, opts servertest.TicketOpts) string {
+		opts.Type, opts.Unique = "evolve", oneoff.RetroKey(project, epicName)
+		return retros.add("evolve-"+epicName, opts)
+	}
+	firstRetro := retro(first, done("evolve", created, time.Minute, "Proposed one skill change."))
+	retro(second, pending("draft", "evolve", created))
+
+	return Scenario{
+		Epics: []Epic{
+			{project, design, nil},
+			{project, first, built},
+			{project, second, built},
+			{project, tickets.OneOffsEpic, retros.tickets},
+		},
+		EpicMeta: map[string]string{
+			project + ":" + design:              "status: open\nkind: map\n" + SlicesMeta(first, second) + stamped,
+			project + ":" + first:               merged + "evolve_ticket: " + project + ":" + tickets.OneOffsEpic + "/" + firstRetro + "\n",
+			project + ":" + second:              merged + "blocked_by: [" + first + "]\n",
+			project + ":" + tickets.OneOffsEpic: "status: open\n",
+		},
+		DesignSteps: map[string]string{project + ":" + design: string(tickets.StepDone)},
+		Hold:        true,
+		Chat:        true,
+	}
+}
+
 // RetroLinksScenario is the retro-links scenario: one epic per Retro case, and
 // one per broken Retro link. Every ticket finishes just now, so the age-out
 // sweep keeps them.

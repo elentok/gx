@@ -79,29 +79,34 @@ export function Tickets({ rows }: { rows: EpicDetailRow[] }) {
 
 const FINISHED_RETRO: RetroState[] = [RetroStateDone, RetroStateSkipped]
 
-/** The Retro step after Done: a row per Retro the Design and its implementation epic have. */
+/**
+ * The Retro step after Done. A split Design has a row per Slice, with or without a Retro, so one
+ * that is still to come keeps the step open.
+ */
 export function retroStep(detail: EpicDetail): ExtraStep | undefined {
-  const retros = [
-    { name: "Design", retro: detail.retro },
-    { name: "Implementation", retro: detail.slices?.[0]?.retro },
-  ].flatMap(({ name, retro }) => (retro ? [{ name, ...retro }] : []))
-  if (retros.length === 0) return undefined
+  const slices = detail.slices ?? []
+  const own = detail.retro ? [{ name: "Design", retro: detail.retro }] : []
+  const rows =
+    slices.length > 1
+      ? [...own, ...slices.map((s, i) => ({ name: `Slice ${i + 1}`, retro: s.retro }))]
+      : [...own, { name: "Implementation", retro: slices[0]?.retro }].filter((r) => r.retro)
+  if (!rows.some((r) => r.retro)) return undefined
   return {
     step: "retro",
     label: "Retro",
-    state: retros.every((r) => FINISHED_RETRO.includes(r.state)) ? DONE : "current",
+    state: rows.every((r) => r.retro && FINISHED_RETRO.includes(r.retro.state)) ? DONE : "current",
     rows: (
       <SubRows>
-        {retros.map(({ name, state, address }) => {
-          const text = `${name}: ${retroStateWords[state]}`
+        {rows.map(({ name, retro }) => {
+          const text = `${name}: ${retro ? retroStateWords[retro.state] : "no Retro yet"}`
           return (
             <Row key={name} glyph="·" tone="muted">
-              {state === RetroStateSkipped ? (
+              {!retro || retro.state === RetroStateSkipped ? (
                 <Text as="span" color="text.muted">
                   {text}
                 </Text>
               ) : (
-                <Link href={ticketHref(address ?? "")} color="text" display="inline">
+                <Link href={ticketHref(retro.address ?? "")} color="text" display="inline">
                   {text}
                 </Link>
               )}

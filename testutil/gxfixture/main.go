@@ -74,6 +74,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/spec"
 	"github.com/elentok/gx/testutil/gxfixture/spec/epicdiff"
 	"github.com/elentok/gx/testutil/gxfixture/spec/judgeseed"
+	"github.com/elentok/gx/testutil/gxfixture/spec/slicepages"
 	"github.com/elentok/gx/testutil/gxfixture/usageseed"
 )
 
@@ -149,6 +150,9 @@ func run(args []string) (err error) {
 	}
 	if sc.EpicWaitingShaped {
 		sc, _ = epicwaiting.Scenario(shape)
+	}
+	if sc.SlicePagesShaped {
+		sc, _ = slicepages.Scenario(shape)
 	}
 	if sc.BgProgressShaped {
 		var built bool

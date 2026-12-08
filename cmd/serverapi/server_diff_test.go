@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/diffwire"
 )
 
 func TestServerDiff_VerbsHaveTheirFlags(t *testing.T) {
@@ -43,9 +43,9 @@ func TestServerDiff_RefAfterDashDashIsAnArgumentNotAFlag(t *testing.T) {
 
 func TestServerDiff_FilesTextListsRenamesAndMarksTruncation(t *testing.T) {
 	var buf bytes.Buffer
-	f := wire.DiffFiles{
-		DiffRange: wire.DiffRange{MergeBase: "mb", SecondSHA: "tip"},
-		Files: []wire.DiffFile{
+	f := diffwire.DiffFiles{
+		DiffRange: diffwire.DiffRange{MergeBase: "mb", SecondSHA: "tip"},
+		Files: []diffwire.DiffFile{
 			{Path: "new.txt", OldPath: "old.txt", Status: "R"},
 			{Path: "a.txt", Status: "A", Added: 3},
 		},
@@ -63,7 +63,7 @@ func TestServerDiff_FilesTextListsRenamesAndMarksTruncation(t *testing.T) {
 
 func TestServerDiff_CommitsTextPrintsTheTrailerAddress(t *testing.T) {
 	var buf bytes.Buffer
-	c := wire.DiffCommits{Commits: []wire.DiffCommit{
+	c := diffwire.DiffCommits{Commits: []diffwire.DiffCommit{
 		{SHA: "abc", Subject: "one", Ticket: "proj:epic/01"},
 		{SHA: "def", Subject: "two"},
 	}}
@@ -77,12 +77,12 @@ func TestServerDiff_CommitsTextPrintsTheTrailerAddress(t *testing.T) {
 }
 
 func TestServerDiff_UnavailableCommitsAreTheirOwnNotice(t *testing.T) {
-	r := wire.DiffRange{CommitsUnavailable: true}
+	r := diffwire.DiffRange{CommitsUnavailable: true}
 	for name, print := range map[string]func(*bytes.Buffer) error{
-		"files":   func(b *bytes.Buffer) error { return printDiffFiles(b, wire.DiffFiles{DiffRange: r}) },
-		"patch":   func(b *bytes.Buffer) error { return printDiffPatch(b, wire.DiffPatch{DiffRange: r}) },
-		"commits": func(b *bytes.Buffer) error { return printDiffCommits(b, wire.DiffCommits{DiffRange: r}) },
-		"blob":    func(b *bytes.Buffer) error { return printDiffBlob(b, wire.DiffBlobs{CommitsUnavailable: true}) },
+		"files":   func(b *bytes.Buffer) error { return printDiffFiles(b, diffwire.DiffFiles{DiffRange: r}) },
+		"patch":   func(b *bytes.Buffer) error { return printDiffPatch(b, diffwire.DiffPatch{DiffRange: r}) },
+		"commits": func(b *bytes.Buffer) error { return printDiffCommits(b, diffwire.DiffCommits{DiffRange: r}) },
+		"blob":    func(b *bytes.Buffer) error { return printDiffBlob(b, diffwire.DiffBlobs{CommitsUnavailable: true}) },
 	} {
 		var buf bytes.Buffer
 		if err := print(&buf); err != nil || !strings.Contains(buf.String(), "commits not available") {

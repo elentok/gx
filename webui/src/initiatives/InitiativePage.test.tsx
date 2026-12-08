@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, expect, test, vi } from "vitest"
 import { App } from "../App"
-import type { InitiativeMilestone, InitiativePage } from "../generated/server"
+import type { InitiativeMilestone, InitiativePage, InitiativeSlice } from "../generated/server"
 import type { Snapshot } from "../snapshot"
 import { renderThemed } from "../ui/render"
 
@@ -59,7 +59,7 @@ const page: InitiativePage = {
       state: "implementing",
       design: "pay-core",
       design_address: "gx:pay-core",
-      slices: [{ address: "gx:pay-core-impl", exists: true, archived: false }],
+      slices: [{ address: "gx:pay-core-impl", exists: true, archived: false, merged: false }],
     }),
     ms({ number: 2, name: "Refunds", goal: "Refund a charge" }),
     ms({
@@ -69,7 +69,7 @@ const page: InitiativePage = {
       state: "designing",
       design: "inv",
       design_address: "gx:inv",
-      slices: [{ address: "gx:inv-impl", exists: false, archived: false }],
+      slices: [{ address: "gx:inv-impl", exists: false, archived: false, merged: false }],
     }),
     ms({
       number: 4,
@@ -78,7 +78,7 @@ const page: InitiativePage = {
       state: "merged",
       design: "old",
       design_address: "gx:old",
-      slices: [{ address: "gx:old-impl", exists: true, archived: true }],
+      slices: [{ address: "gx:old-impl", exists: true, archived: true, merged: true }],
       design_archived: true,
     }),
     ms({ number: 5, name: "Lost", goal: "Missing", state: "broken", broken: true, design: "gone" }),
@@ -279,7 +279,7 @@ const gated = (over: Partial<InitiativeMilestone>) =>
   ms({
     state: "gated",
     design_address: `gx:${over.design}`,
-    slices: [{ address: `gx:${over.design}-impl`, exists: true, archived: false }],
+    slices: [{ address: `gx:${over.design}-impl`, exists: true, archived: false, merged: true }],
     ...over,
   })
 
@@ -493,27 +493,64 @@ test("a failed load shows the failure line and Retry loads again", async () => {
   expect(await screen.findByRole("region", { name: "Milestones" })).toBeTruthy()
 })
 
-test("with two Slices a Milestone links the first, named from its address; a missing first hides the link", async () => {
-  const a = { address: "gx:pay-core-impl", exists: true, archived: false }
-  const b = { address: "gx:pay-core-impl-2", exists: true, archived: false }
+const slice = (name: string, over: Partial<InitiativeSlice> = {}): InitiativeSlice => ({
+  address: `gx:${name}`,
+  exists: true,
+  archived: false,
+  merged: false,
+  ...over,
+})
+
+test("a split Design links every existing Slice in order and marks the merged ones", async () => {
+  const slices = [
+    slice("pay-impl", { merged: true, archived: true }),
+    slice("pay-gone", { exists: false }),
+    slice("pay-impl-2"),
+  ]
+  renderPage(
+    ok({
+      ...page,
+      milestones: [ms({ design: "pay", design_address: "gx:pay", slices })],
+    }),
+  )
+  const region = await screen.findByRole("region", { name: "Milestones" })
+  expect(within(region).getByText("Slices:")).toBeTruthy()
+  const links = within(region).getAllByRole("link")
+  expect(links.map((l) => [l.textContent, l.getAttribute("href")])).toEqual([
+    ["Design: pay", "#/d/gx:pay"],
+    ["pay-impl", "#/archive/gx:pay-impl"],
+    ["pay-impl-2", "#/e/gx:pay-impl-2"],
+  ])
+  const marked = within(region)
+    .getAllByRole("img", { name: "merged" })
+    .map((mark) => mark.parentElement?.textContent)
+  expect(marked).toEqual(["✓ pay-impl"])
+})
+
+test("a one-Slice Design keeps its single Impl epic link and has no Slices line", async () => {
   renderPage(
     ok({
       ...page,
       milestones: [
-        ms({ number: 1, design: "pay-core", design_address: "gx:pay-core", slices: [a, b] }),
         ms({
-          number: 2,
-          design: "inv",
-          design_address: "gx:inv",
-          slices: [{ ...b, address: "gx:inv-impl", exists: false }, a],
+          design: "pay",
+          design_address: "gx:pay",
+          slices: [slice("pay-impl", { merged: true })],
         }),
       ],
     }),
   )
   const region = await screen.findByRole("region", { name: "Milestones" })
-  const href = (name: string) => within(region).getByRole("link", { name }).getAttribute("href")
-  expect(href("Impl epic: pay-core-impl")).toBe("#/e/gx:pay-core-impl")
-  expect(within(region).queryByRole("link", { name: "Impl epic: pay-core-impl-2" })).toBeNull()
-  expect(within(region).queryByRole("link", { name: "Impl epic: inv-impl" })).toBeNull()
-  expect(within(region).getAllByRole("link", { name: /^Impl epic:/ })).toHaveLength(1)
+  expect(within(region).getByRole("link", { name: "Impl epic: pay-impl" })).toBeTruthy()
+  expect(within(region).queryByText("Slices:")).toBeNull()
+  expect(within(region).queryByRole("img", { name: "merged" })).toBeNull()
+})
+
+test("the empty gate text says that the gate runs when every Slice is merged", async () => {
+  renderPage(ok({ ...page, gate_notes: [] }))
+
+  const region = await screen.findByRole("region", { name: "Gate notes" })
+  expect(region.textContent).toContain(
+    "No gate yet. The gate runs when every Slice is merged: re-run /gx-initiative gx:payments-rewrite.",
+  )
 })
