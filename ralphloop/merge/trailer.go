@@ -19,6 +19,16 @@ func EpicNames(e tickets.Epic) []string {
 	return names
 }
 
+// TicketIDIn is the ticket id of a TicketTrailerKey value that names one of
+// names (an epic's EpicNames).
+func TicketIDIn(value string, names []string) (id string, ok bool) {
+	epic, id, ok := tickets.SplitTrailerValue(value)
+	if !ok || !slices.Contains(names, epic) {
+		return "", false
+	}
+	return id, true
+}
+
 // TicketTrailerKey is the commit-message trailer a merging stamps onto every
 // merged commit and verify's last-resort fallback searches for.
 const TicketTrailerKey = "Ralph-Loop-Ticket"

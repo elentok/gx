@@ -19,12 +19,12 @@ import (
 	"github.com/elentok/gx/conversations"
 	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/git"
-	"github.com/elentok/gx/git/history"
 	"github.com/elentok/gx/ralphloop/merge"
 	"github.com/elentok/gx/ralphloop/metrics"
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
+	"github.com/elentok/gx/tickets/ticketgit"
 	"github.com/elentok/gx/tickets/ticketlog"
 	"github.com/elentok/gx/tickets/ticketspec"
 )
@@ -395,7 +395,7 @@ func runEvolveInputs(env evolveEnv, w io.Writer, arg string, asJSON bool) error 
 	var merged map[string]bool
 	if env.merged != nil {
 		// An unreadable repo only costs the merged column.
-		if merged, err = env.merged(t.project, t.name); err != nil {
+		if merged, err = env.merged(t.project, t.epic); err != nil {
 			merged = nil
 		}
 	}
@@ -493,9 +493,10 @@ func formatEventCounts(m map[string]int) string {
 }
 
 // defaultMerged reads the epic's Ralph-Loop-Ticket trailers off its branch.
+// A renamed epic may have no folder branch, so its other branches are tried.
 // A project with no repo reports nothing merged, not an error.
-func defaultMerged(storePath string) func(project, epic string) (map[string]bool, error) {
-	return func(project, epic string) (map[string]bool, error) {
+func defaultMerged(storePath string) func(project string, epic tickets.Epic) (map[string]bool, error) {
+	return func(project string, epic tickets.Epic) (map[string]bool, error) {
 		dir, err := tickets.ProjectDirByName(storePath, project)
 		if err != nil {
 			return nil, err
@@ -508,17 +509,14 @@ func defaultMerged(storePath string) func(project, epic string) (map[string]bool
 		if err != nil {
 			return nil, err
 		}
-		trailers, err := history.TrailerMap(repo.Root, epic, merge.TicketTrailerKey)
-		if err != nil {
-			return nil, err
-		}
-		merged := map[string]bool{}
-		for value := range trailers {
-			if e, id, ok := tickets.SplitTrailerValue(value); ok && e == epic {
-				merged[id] = true
+		ref := epic.Name
+		for _, b := range []string{epic.Name, epic.SliceBranch(), epic.Branch()} {
+			if ticketgit.BranchExists(repo.Root, b) {
+				ref = b
+				break
 			}
 		}
-		return merged, nil
+		return merge.MergedTickets(repo.Root, ref, merge.EpicNames(epic)...)
 	}
 }
 

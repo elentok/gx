@@ -82,6 +82,33 @@ func rangeOf(t *testing.T, ticketMD string) tickets.Epic {
 	return tickets.LoadEpicTicketMD(filepath.Dir(ticketMD))
 }
 
+func TestDefault_BackfillsAListedBranchEpic(t *testing.T) {
+	repo := testutil.TempRepo(t)
+	old, tip := mergeEpics(t, repo, "b", "listed")
+	root := rangeProject(t, repo)
+	design := writeRangeEpic(t, root, "design", "slices:\n  - epic: design-impl\n    branch: listed\n")
+	if err := os.WriteFile(design, []byte(strings.Replace(mustRead(t, design), "kind: loop", "kind: map", 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	impl := writeRangeEpic(t, root, "design-impl", "")
+	logEvent(t, root, "design-impl", events.CherryPicked)
+
+	if _, _, err := Default.Run(Env{
+		Dirs: config.DirsFrom([]string{"HOME=" + t.TempDir()}), Root: root, LookupRoot: root,
+		AppliedPath: filepath.Join(root, AppliedFile), SkipApplied: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	got := rangeOf(t, impl)
+	if got.RangeBase != old || got.RangeTip != tip {
+		t.Errorf("range = %q..%q, want %q..%q", got.RangeBase, got.RangeTip, old, tip)
+	}
+	if got.LinesAdded == nil || *got.LinesAdded != 1 {
+		t.Errorf("lines added = %v, want 1", got.LinesAdded)
+	}
+}
+
 func TestDefault_EpicRange(t *testing.T) {
 	repo := testutil.TempRepo(t)
 	exactOld, exactTip := mergeEpics(t, repo, "b-exact", "exact")

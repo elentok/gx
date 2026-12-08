@@ -67,7 +67,7 @@ func (s *Merger) syncTrunk(root queue.RootRef, notify bool) bool {
 func (s *Merger) stampAndDequeueMerged(root queue.RootRef, e tickets.Epic, repo, target string, unlock func()) {
 	// Read the stamp under the lock: a hand-merge detection racing us stamps first.
 	if tickets.LoadEpicTicketMD(e.Path).MergedAt.IsZero() {
-		added, deleted, cerr := rlmerge.EpicTrailerLines(repo, "refs/heads/"+e.Name, e.Name)
+		added, deleted, cerr := rlmerge.EpicTrailerLines(repo, "refs/heads/"+e.Name, e)
 		s.stampMergedEpic(root, e, added, deleted, cerr)
 		style := mergedByHand
 		if e.PRNumber != 0 {

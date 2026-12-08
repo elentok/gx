@@ -49,7 +49,7 @@ type evolveEnv struct {
 	now     func() time.Time
 	// merged reports the epic's tickets that carry a Ralph-Loop-Ticket trailer
 	// on its branch; nil when there is no way to ask.
-	merged func(project, epic string) (map[string]bool, error)
+	merged func(project string, epic tickets.Epic) (map[string]bool, error)
 	// homeDir (claude transcripts), stateDir (native agent logs) and codexHome
 	// (rollouts) are where `evolve inputs` finds sessions; "" skips that source.
 	// tempDir is where its digest dir goes ("" = the OS temp dir).

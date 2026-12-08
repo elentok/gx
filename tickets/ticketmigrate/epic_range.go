@@ -3,7 +3,6 @@ package ticketmigrate
 import (
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/elentok/gx/git/history"
 	"github.com/elentok/gx/tickets"
@@ -30,17 +29,14 @@ func BackfillEpicRange(root string, rangeOf func(tickets.Epic) (*history.CommitR
 }
 
 func backfillEpicRangeIn(dir string, rangeOf func(tickets.Epic) (*history.CommitRange, error)) ([]tickets.MigrationChange, error) {
-	entries, err := os.ReadDir(dir)
+	// Load, not LoadEpicTicketMD: only it sets the listed branch, which rangeOf
+	// needs to match the epic's commits.
+	epics, err := tickets.Load(dir)
 	if err != nil {
 		return nil, err
 	}
 	var changes []tickets.MigrationChange
-	for _, entry := range entries {
-		if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
-			continue
-		}
-		epic := tickets.LoadEpicTicketMD(filepath.Join(dir, entry.Name()))
-		epic.Name = entry.Name()
+	for _, epic := range epics {
 		if !epic.HasTicketMD || epic.IsMap || epic.MergedAt.IsZero() || epic.RangeBase != "" || epic.RangeTip != "" {
 			continue
 		}

@@ -201,7 +201,7 @@ func epicTrailerLinesUnder(dirs config.Dirs, root string) func(tickets.Epic) (in
 				ref = trunk
 			}
 		}
-		added, removed, err := merge.EpicTrailerLines(repoRoot, ref, e.Name)
+		added, removed, err := merge.EpicTrailerLines(repoRoot, ref, e)
 		return added, removed, err == nil, err
 	}
 }

@@ -229,6 +229,32 @@ func TestHandMerged_StampsLinesFromTheEpicsTrailerCommits(t *testing.T) {
 	}
 }
 
+func TestHandMerged_StampsLinesOfARenamedEpic(t *testing.T) {
+	t.Parallel()
+	store, repo := t.TempDir(), testutil.TempRepo(t)
+	runGitIn(t, repo, "checkout", "-q", "-b", "blocker")
+	testutil.WriteFile(t, repo, "a.txt", "1\n2\n3\n4\n5\n")
+	testutil.CommitAll(t, repo, "work\n\nRalph-Loop-Ticket: oldname/01")
+	runGitIn(t, repo, "checkout", "-q", "main")
+	writeCompleteEpic(t, store, "blocker")
+	if err := epicstamp.OverwriteEpicFields(filepath.Join(store, "proj", "blocker"), map[string]any{"branch_name": "oldname"}); err != nil {
+		t.Fatal(err)
+	}
+	servertest.WriteTicketWith(t, store, "proj", "dep", "01", "d", servertest.TicketOpts{})
+	servertest.WriteEpicBlockedBy(t, store, "proj", "dep", "blocker")
+	servertest.SetProjectRepoNoAutoMerge(t, store, "proj", repo)
+	servertest.StartWithStore(t, store, func(c *server.Config) { c.PollInterval = 50 * time.Millisecond })
+	runGitIn(t, repo, "merge", "-q", "--ff-only", "blocker")
+
+	waitUntil(t, "merged_at", func() bool {
+		return !tickets.LoadEpicTicketMD(filepath.Join(store, "proj", "blocker")).MergedAt.IsZero()
+	})
+	md := tickets.LoadEpicTicketMD(filepath.Join(store, "proj", "blocker"))
+	if md.LinesAdded == nil || *md.LinesAdded != 5 {
+		t.Errorf("lines added = %v, want 5", md.LinesAdded)
+	}
+}
+
 func revParse(t *testing.T, repo string) string {
 	t.Helper()
 	sha, err := git.RevParse(repo, "refs/heads/main")

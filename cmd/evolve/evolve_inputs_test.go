@@ -3,6 +3,7 @@ package evolve
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -14,6 +15,8 @@ import (
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/ralphloop/worktree"
+	"github.com/elentok/gx/testutil"
+	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/ticketlog"
 )
 
@@ -50,8 +53,34 @@ func inputsFixture(t *testing.T) *evolveFixture {
 			t.Fatal(err)
 		}
 	}
-	f.env.merged = func(string, string) (map[string]bool, error) { return map[string]bool{"01": true}, nil }
+	f.env.merged = func(string, tickets.Epic) (map[string]bool, error) { return map[string]bool{"01": true}, nil }
 	return f
+}
+
+func TestEvolveInputs_MergedColumnOfARenamedEpic(t *testing.T) {
+	t.Parallel()
+	f := newEvolveFixture(t, config.EvolveContributor, false, "branch_name: old\n")
+	repo := testutil.TempRepo(t)
+	testutil.MustGitExported(t, repo, "checkout", "-q", "-b", "old")
+	testutil.WriteFile(t, repo, "a.txt", "a\n")
+	testutil.CommitAll(t, repo, "work\n\nRalph-Loop-Ticket: old/01")
+	pj := fmt.Sprintf(`{"repo": %q}`, repo)
+	if err := os.WriteFile(filepath.Join(f.env.storePath, "proj", "project.json"), []byte(pj), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f.env.merged = defaultMerged(f.env.storePath)
+
+	var out bytes.Buffer
+	if err := runEvolveInputs(f.env, &out, "proj:epic", true); err != nil {
+		t.Fatal(err)
+	}
+	var table InputsTable
+	if err := json.Unmarshal(out.Bytes(), &table); err != nil {
+		t.Fatal(err)
+	}
+	if len(table.Rows) != 1 || !table.Rows[0].Merged {
+		t.Errorf("rows = %+v, want ticket 01 merged", table.Rows)
+	}
 }
 
 func TestEvolveInputs_FlagsAndSeverityOrder(t *testing.T) {

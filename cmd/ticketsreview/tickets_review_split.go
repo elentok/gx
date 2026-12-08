@@ -2,7 +2,6 @@ package ticketsreview
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/elentok/gx/git"
@@ -34,7 +33,7 @@ func rangeTrailerTickets(root string, env []string, base string, epic tickets.Ep
 	ids := map[string][]string{}
 	for _, c := range commits {
 		for _, v := range c.Values {
-			if e, id, ok := tickets.SplitTrailerValue(v); ok && slices.Contains(names, e) {
+			if id, ok := merge.TicketIDIn(v, names); ok {
 				ids[id] = append(ids[id], files[c.SHA]...)
 			}
 		}

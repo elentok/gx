@@ -247,8 +247,12 @@ func rejectResolvedPick(d deps.Deps, p iterationParams, pre string) (string, err
 	if err != nil {
 		return "", err
 	}
+	names, err := namesOfEpic(p.ScratchDir, p.FeatureBranch)
+	if err != nil {
+		return "", err
+	}
 	for value := range trailers {
-		if epic, id, ok := tickets.SplitTrailerValue(value); !ok || epic != p.FeatureBranch || id != p.Ticket.Identifier {
+		if id, ok := merge.TicketIDIn(value, names); !ok || id != p.Ticket.Identifier {
 			return "another ticket (" + value + ") merged since the conflict", nil
 		}
 	}

@@ -8,7 +8,20 @@ import (
 	"github.com/elentok/gx/git/history"
 	"github.com/elentok/gx/ralphloop/internal/fakes"
 	"github.com/elentok/gx/testutil"
+	"github.com/elentok/gx/tickets"
 )
+
+func TestTicketIDIn_AcceptsEveryEpicName(t *testing.T) {
+	names := EpicNames(tickets.Epic{Name: "new", BranchName: "mid", ListedBranch: "listed"})
+	for _, epic := range []string{"new", "mid", "listed", "proj:new", "proj:mid", "proj:listed"} {
+		if id, ok := TicketIDIn(epic+"/03", names); !ok || id != "03" {
+			t.Errorf("TicketIDIn(%s/03) = %q, %v, want 03", epic, id, ok)
+		}
+	}
+	if id, ok := TicketIDIn("proj:other/03", names); ok {
+		t.Errorf("TicketIDIn of another epic = %q, want nothing", id)
+	}
+}
 
 func TestMergeTicket_TicketInTrackerLayout_StampsCanonicalAddress(t *testing.T) {
 	dir, lp := mergeFixture(t, false)

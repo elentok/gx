@@ -116,7 +116,7 @@ func (s *Reconciler) stampMerged(root queue.RootRef, e tickets.Epic, repo, targe
 	if merged, err := s.mergedProbe(repo, "refs/heads/"+e.Name, target); err != nil || !merged {
 		return false
 	}
-	added, deleted, err := rlmerge.EpicTrailerLines(repo, "refs/heads/"+e.Name, e.Name)
+	added, deleted, err := rlmerge.EpicTrailerLines(repo, "refs/heads/"+e.Name, e)
 	s.merger.stampMergedEpic(root, e, added, deleted, err)
 	base, tip := rangeOf(s.log, root, e, repo, target, mergedByHand, "")
 	s.merger.StampEpicRange(root, e.Path, base, tip, "merged_at")

@@ -38,7 +38,7 @@ func TestSettleClaimedConflictChild(t *testing.T) {
 		"record beats lock owner":     {recorded: "pre", lockHead: "deadbeef", live: true, wantStart: "pre"},
 		"lock owner head":             {lockHead: "lockhead", live: true, wantStart: "lockhead"},
 		"marker fallback":             {marker: "markerhead", live: true, wantStart: "markerhead"},
-		"gone resolver accepted":      {recorded: "pre", trailers: map[string]string{"gx:main/03": "a", "main/03": "b"}, wantStart: "pre"},
+		"gone resolver accepted":      {recorded: "pre", trailers: map[string]string{"gx:main/03": "a", "main/03": "b", "gx:old/03": "c"}, wantStart: "pre"},
 		"nothing recorded":            {live: true},
 		"HEAD unmoved":                {recorded: "deadbeef"},
 		"not a descendant":            {recorded: "pre", unrelated: true},
@@ -63,8 +63,9 @@ func TestSettleClaimedConflictChild(t *testing.T) {
 			}
 			childPath := filepath.Join(issuesDir, "03a-conflict-resolution.md")
 			for path, body := range map[string]string{
-				filepath.Join(issuesDir, "03-c.md"): "---\nid: \"03\"\nstatus: claimed\ntype: implement\n---\n# C\n",
-				childPath:                           "---\nid: \"03a\"\nstatus: " + string(status) + "\ntype: conflict-resolution\nparent: \"03\"\n---\n# R\n",
+				filepath.Join(p.ScratchDir, "main", "ticket.md"): "---\nbranch_name: old\n---\n# M\n",
+				filepath.Join(issuesDir, "03-c.md"):              "---\nid: \"03\"\nstatus: claimed\ntype: implement\n---\n# C\n",
+				childPath:                                        "---\nid: \"03a\"\nstatus: " + string(status) + "\ntype: conflict-resolution\nparent: \"03\"\n---\n# R\n",
 			} {
 				if err := os.WriteFile(path, []byte(body), 0644); err != nil {
 					t.Fatal(err)

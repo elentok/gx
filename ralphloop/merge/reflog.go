@@ -2,6 +2,8 @@ package merge
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/elentok/gx/git/history"
 	"github.com/elentok/gx/tickets"
@@ -40,7 +42,7 @@ type ReflogRange struct{ Base, Tip string }
 
 type reflogEntry struct {
 	entry   history.ReflogEntry
-	commits map[string][]string // trailer commit SHA -> epic parts of its values
+	commits map[string][]string // trailer commit SHA -> its ticket lines
 }
 
 // ReflogMatcher matches epics against the reflog of one target branch. Build
@@ -70,35 +72,30 @@ func NewReflogMatcher(dir, target string) (*ReflogMatcher, error) {
 		}
 		info := reflogEntry{entry: e, commits: make(map[string][]string, len(commits))}
 		for _, c := range commits {
-			info.commits[c.SHA] = epicParts(c.Values)
+			info.commits[c.SHA] = ticketLines(c.Values)
 		}
 		m.entries = append(m.entries, info)
 	}
 	return m, nil
 }
 
-func epicParts(values []string) []string {
-	parts := make([]string, 0, len(values))
-	for _, v := range values {
-		if e, _, ok := tickets.SplitTrailerValue(v); ok {
-			parts = append(parts, e)
-		}
-	}
-	return parts
+// ticketLines drops the values that name no epic: they must not make an entry
+// look shared.
+func ticketLines(values []string) []string {
+	return slices.DeleteFunc(slices.Clone(values), func(v string) bool { return !strings.Contains(v, "/") })
 }
 
-// Match finds the one entry that holds every trailer commit of epic. The
-// epic's name and its effective branch (the old name of a renamed epic) both
-// count as naming it.
+// Match finds the one entry that holds every trailer commit of epic, under any
+// of its EpicNames.
 func (m *ReflogMatcher) Match(epic tickets.Epic) (ReflogRange, *ReflogRefusal) {
-	names := map[string]bool{epic.Name: true, epic.SliceBranch(): true}
+	names := EpicNames(epic)
 	refuse := func(r ReflogRefusalReason) (ReflogRange, *ReflogRefusal) {
 		return ReflogRange{}, &ReflogRefusal{Epic: epic.Name, Reason: r}
 	}
 	own := map[string]bool{}
 	for _, c := range m.tipCommits {
-		for _, p := range epicParts(c.Values) {
-			if names[p] {
+		for _, v := range c.Values {
+			if _, ok := TicketIDIn(v, names); ok {
 				own[c.SHA] = true
 			}
 		}
@@ -130,9 +127,9 @@ func (m *ReflogMatcher) Match(epic tickets.Epic) (ReflogRange, *ReflogRefusal) {
 	case len(full) == 0:
 		return refuse(ReasonNoEntry)
 	}
-	for _, parts := range full[0].commits {
-		for _, p := range parts {
-			if !names[p] {
+	for _, values := range full[0].commits {
+		for _, v := range values {
+			if _, ok := TicketIDIn(v, names); !ok {
 				return refuse(ReasonSharedEntry)
 			}
 		}

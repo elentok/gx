@@ -1,8 +1,6 @@
 package merge
 
 import (
-	"slices"
-
 	"github.com/elentok/gx/git/history"
 	"github.com/elentok/gx/tickets"
 )
@@ -10,10 +8,11 @@ import (
 // EpicTrailerLines counts the lines added and removed by the commits reachable
 // from ref whose Ralph-Loop-Ticket trailer names epic. It stamps an epic that
 // merged outside the server, where no trunk before/after pair exists.
-func EpicTrailerLines(dir, ref, epic string) (added, removed int, err error) {
+func EpicTrailerLines(dir, ref string, epic tickets.Epic) (added, removed int, err error) {
+	names := EpicNames(epic)
 	return history.TrailerLines(dir, ref, TicketTrailerKey, func(value string) bool {
-		e, _, ok := tickets.SplitTrailerValue(value)
-		return ok && e == epic
+		_, ok := TicketIDIn(value, names)
+		return ok
 	})
 }
 
@@ -45,9 +44,10 @@ func MergedTicketsSince(dir, base, featureBranch string, otherNames ...string) (
 		return nil, err
 	}
 	merged := make(map[string]bool, len(trailers))
+	names := append([]string{featureBranch}, otherNames...)
 	for value := range trailers {
-		epic, identifier, ok := tickets.SplitTrailerValue(value)
-		if !ok || (epic != featureBranch && !slices.Contains(otherNames, epic)) {
+		identifier, ok := TicketIDIn(value, names)
+		if !ok {
 			// Unscoped or cross-epic trailer value (see
 			// TicketTrailerValue's epic-scoping rationale) — never counts
 			// as this epic's ticket merging.
