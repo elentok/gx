@@ -5,8 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/elentok/gx/config"
@@ -29,7 +28,8 @@ type MergeResult struct {
 // it resolves branchArg to a real branch name, attempts a fast-forward-only
 // merge of it into the repo's trunk — never cwd's current branch — and reports
 // the outcome to w. It never rebases, never pushes, and stops without further
-// mutation on a non-fast-forward refusal.
+// mutation on a non-fast-forward refusal. An epic with a pull request is
+// refused: it is merged on GitHub.
 func runMerge(dirs config.Dirs, cwd, branchArg string, jsonOut bool, w io.Writer) error {
 	repo, err := ticketgit.OpenRepoDirs(dirs, cwd)
 	if repo == nil {
@@ -46,6 +46,14 @@ func runMerge(dirs config.Dirs, cwd, branchArg string, jsonOut bool, w io.Writer
 
 	branch := resolveMergeBranch(branchArg, worktrees)
 
+	epic, err := findBranchEpic(dirs, repo.Root, branch)
+	if err != nil {
+		return err
+	}
+	if epic != nil && epic.PRNumber != 0 {
+		return fmt.Errorf("epic %s has pull request #%d (%s); merge it on GitHub", epic.Name, epic.PRNumber, epic.PRURL)
+	}
+
 	outcome, err := history.MergeBranchInto(*repo, worktrees, branch, repo.Trunk)
 	if err != nil {
 		return err
@@ -53,7 +61,7 @@ func runMerge(dirs config.Dirs, cwd, branchArg string, jsonOut bool, w io.Writer
 
 	result := MergeResult{Status: "merged", Target: repo.Trunk}
 	if outcome.Merged {
-		if err := stampMergedEpic(dirs, repo.Root, branch); err != nil {
+		if err := stampMergedEpic(epic); err != nil {
 			return fmt.Errorf("merged %s onto %s, but stamping merged_at failed: %w", branch, repo.Trunk, err)
 		}
 	} else {
@@ -72,30 +80,44 @@ func runMerge(dirs config.Dirs, cwd, branchArg string, jsonOut bool, w io.Writer
 	return nil
 }
 
-// stampMergedEpic stamps merged_at on the epic whose feature branch is
-// branch (an epic's branch is named after its directory). A branch of no
-// epic, or a repo no project registers, stamps nothing. completed_at is left
-// alone: it records the epic's outcome, not its merge.
-func stampMergedEpic(dirs config.Dirs, repoRoot, branch string) error {
-	if branch == "" || filepath.Base(branch) != branch {
-		return nil
-	}
+// findBranchEpic returns the loop-work epic that branch belongs to, or nil for
+// a branch of no epic or a repo no project registers. The folder name wins
+// because the server builds an epic on that branch; the slice branch covers a
+// renamed epic and a Design's listed branch.
+func findBranchEpic(dirs config.Dirs, repoRoot, branch string) (*tickets.Epic, error) {
 	cfg, err := dirs.Load()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	projectDir, err := tickets.ProjectDir(cfg.TicketStore.Path, repoRoot)
 	if errors.Is(err, tickets.ErrNoProject) {
-		return nil
+		return nil, nil
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
-	epicPath := filepath.Join(projectDir, branch)
-	if _, err := os.Stat(filepath.Join(epicPath, "ticket.md")); err != nil {
+	epics, err := tickets.Load(projectDir)
+	if err != nil {
+		return nil, err
+	}
+	epics = slices.DeleteFunc(epics, func(e tickets.Epic) bool { return !e.HasTicketMD || !e.HoldsLoopWork() })
+	i := slices.IndexFunc(epics, func(e tickets.Epic) bool { return e.Name == branch })
+	if i < 0 {
+		i = slices.IndexFunc(epics, func(e tickets.Epic) bool { return e.SliceBranch() == branch })
+	}
+	if i < 0 {
+		return nil, nil
+	}
+	return &epics[i], nil
+}
+
+// stampMergedEpic stamps merged_at on epic, if any. completed_at is left
+// alone: it records the epic's outcome, not its merge.
+func stampMergedEpic(epic *tickets.Epic) error {
+	if epic == nil {
 		return nil
 	}
-	return epicstamp.StampEpicMerged(epicPath, time.Now().UTC())
+	return epicstamp.StampEpicMerged(epic.Path, time.Now().UTC())
 }
 
 // resolveMergeBranch follows the existing worktree listing when arg matches a

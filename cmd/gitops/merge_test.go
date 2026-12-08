@@ -220,6 +220,101 @@ func TestRunMerge_NonEpicBranchStampsNothing(t *testing.T) {
 	}
 }
 
+// writeEpics registers repoDir as a project holding one epic per entry of
+// frontmatter and returns the project directory. Not parallel-safe (sets env).
+func writeEpics(t *testing.T, repoDir string, frontmatter map[string]string) string {
+	t.Helper()
+	projectDir := cmdtest.AddProject(t, cmdtest.IsolateTicketStore(t), "p", repoDir)
+	for name, fm := range frontmatter {
+		dir := filepath.Join(projectDir, name)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		testutil.WriteFile(t, dir, "ticket.md", "---\nstatus: open\n"+fm+"---\n\n# E\n")
+	}
+	return projectDir
+}
+
+func TestRunMerge_FindsTheBranchsEpic(t *testing.T) {
+	const pr = "pr_number: 7\npr_url: https://example.test/pull/7\n"
+	const design = "kind: map\nslices:\n  - {epic: des-2-impl, branch: des-impl}\n"
+	cases := []struct {
+		name    string
+		epics   map[string]string
+		branch  string
+		refused bool
+		stamped string // the one epic that gets merged_at
+	}{
+		{name: "folder name with PR", epics: map[string]string{"e": pr}, branch: "e", refused: true},
+		{name: "renamed epic with PR", epics: map[string]string{"new": "branch_name: old\n" + pr}, branch: "old", refused: true},
+		{name: "listed branch with PR", epics: map[string]string{"des": design, "des-2-impl": pr}, branch: "des-impl", refused: true},
+		{name: "folder name of a listed-branch epic with PR", epics: map[string]string{"des": design, "des-2-impl": pr}, branch: "des-2-impl", refused: true},
+		{name: "renamed epic", epics: map[string]string{"new": "branch_name: old\n"}, branch: "old", stamped: "new"},
+		{name: "listed branch", epics: map[string]string{"des": design, "des-2-impl": ""}, branch: "des-impl", stamped: "des-2-impl"},
+		{name: "folder wins over branch_name", epics: map[string]string{"a": "branch_name: e\n" + pr, "e": ""}, branch: "e", stamped: "e"},
+		{name: "map is not matched", epics: map[string]string{"e": "kind: map\n"}, branch: "e"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			repoDir, mainDir := cmdtest.MergeTestRepo(t, map[string]string{tc.branch: tc.branch})
+			projectDir := writeEpics(t, repoDir, tc.epics)
+			cmdtest.CommitFile(t, filepath.Join(repoDir, tc.branch), "work.txt", "hi")
+			mainBefore, branchBefore := revParse(t, mainDir, "main"), revParse(t, mainDir, tc.branch)
+
+			var stdout bytes.Buffer
+			err := runMerge(config.DirsFrom(cmdtest.EnvFor(t)), mainDir, tc.branch, true, &stdout)
+
+			wantMain := branchBefore
+			if tc.refused {
+				wantMain = mainBefore
+				if err == nil || !strings.Contains(err.Error(), "#7") || !strings.Contains(err.Error(), "https://example.test/pull/7") || !strings.Contains(err.Error(), "GitHub") {
+					t.Errorf("err = %v, want a refusal naming pull request #7 and its URL", err)
+				}
+				if stdout.Len() != 0 {
+					t.Errorf("stdout = %q, want nothing", stdout.String())
+				}
+			} else if err != nil {
+				t.Fatalf("runMerge: %v", err)
+			}
+			if got := revParse(t, mainDir, "main"); got != wantMain {
+				t.Errorf("main = %s, want %s", got, wantMain)
+			}
+			if got := revParse(t, mainDir, tc.branch); got != branchBefore {
+				t.Errorf("branch moved from %s to %s", branchBefore, got)
+			}
+			for name := range tc.epics {
+				stamped := !tickets.LoadEpicTicketMD(filepath.Join(projectDir, name)).MergedAt.IsZero()
+				if want := name == tc.stamped; stamped != want {
+					t.Errorf("epic %s merged_at stamped = %v, want %v", name, stamped, want)
+				}
+			}
+		})
+	}
+}
+
+func TestRunMerge_UnreadableTicketStoreMovesNothing(t *testing.T) {
+	repoDir, mainDir := cmdtest.MergeTestRepo(t, map[string]string{"feature": "feature"})
+	projectDir := writeEpics(t, repoDir, nil)
+	cmdtest.CommitFile(t, filepath.Join(repoDir, "feature"), "feature.txt", "hi")
+	mainBefore := revParse(t, mainDir, "main")
+	// Traversable but not listable: the project is still found, its epics are not.
+	if err := os.Chmod(projectDir, 0o300); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chmod(projectDir, 0o755); err != nil {
+			t.Error(err)
+		}
+	})
+
+	if err := runMerge(config.DirsFrom(cmdtest.EnvFor(t)), mainDir, "feature", true, &bytes.Buffer{}); err == nil {
+		t.Error("runMerge succeeded, want an error")
+	}
+	if got := revParse(t, mainDir, "main"); got != mainBefore {
+		t.Errorf("main moved from %s to %s", mainBefore, got)
+	}
+}
+
 func TestRunMerge_LandsOnConfiguredTrunk(t *testing.T) {
 	repoDir, mainDir := cmdtest.MergeTestRepo(t, map[string]string{"feature": "feature"})
 	testutil.MustGitExported(t, mainDir, "branch", "develop")
