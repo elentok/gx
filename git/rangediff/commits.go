@@ -16,6 +16,10 @@ const MaxCommits = 500
 // ticketTrailerKey is the trailer ralphloop/merge stamps on every commit.
 const ticketTrailerKey = "Ralph-Loop-Ticket"
 
+// SquashedHeading opens the list of subjects a squash commit replaced, as
+// ralphloop/merge writes it.
+const SquashedHeading = "Squashed commits:"
+
 // EpicName is one epic's current name and the other names a trailer may hold:
 // a rename keeps the branch, and a Design may list another one.
 type EpicName struct {
@@ -31,8 +35,8 @@ type Commit struct {
 	// Ticket is the canonical "<project>:<epic>/<id>", or "" (null) when the
 	// commit has no usable trailer.
 	Ticket string
-	// SquashedTickets are the distinct addresses of a commit with more than one
-	// ticket line; Ticket is then "".
+	// SquashedTickets are the distinct addresses of a squash commit, or of a
+	// commit with more than one ticket line; Ticket is then "".
 	SquashedTickets []string
 	Merge           bool
 	// Files are the paths the commit changed; empty for a merge or an empty commit.
@@ -133,8 +137,9 @@ func parseCommit(rec, project string, epics []EpicName) (Commit, error) {
 
 // canonicalTicket maps the commit message's ticket lines to addresses. It scans
 // every line of the message rather than git's trailer block, so a squash body
-// with several stamped paragraphs counts all of them. One line gives ticket,
-// more give squashed.
+// with several stamped paragraphs counts all of them. One line gives ticket;
+// more, or a SquashedHeading paragraph, give squashed: a squash carries one line
+// when only one of the commits it replaced was stamped.
 func canonicalTicket(message, project string, epics []EpicName) (ticket string, squashed []string) {
 	var addresses []string
 	n := 0
@@ -148,7 +153,7 @@ func canonicalTicket(message, project string, epics []EpicName) (ticket string, 
 			addresses = append(addresses, a)
 		}
 	}
-	if n > 1 {
+	if n > 1 || strings.Contains(message, "\n\n"+SquashedHeading+"\n") {
 		return "", addresses
 	}
 	if len(addresses) == 1 {

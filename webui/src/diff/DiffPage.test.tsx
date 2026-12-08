@@ -580,6 +580,7 @@ test.each([
   ["a squash commit names it", "03", [squashOf("03", "07")]],
   ["a squash and a later commit name it", "03", [squashOf("03", "07"), COMMITS[3]]],
   ["no line in a squashed range names it", "09", [squashOf("03", "07")]],
+  ["a squash with one ticket line names another", "09", [squashOf("03")]],
 ])("a ticket key shows the whole diff when %s", async (_name, id, commits) => {
   const fetchFiles = vi.fn(filesForCommits)
   render(`${NARROW}&ticket=gx:e-impl/${id}`, fetchFiles, undefined, undefined, {

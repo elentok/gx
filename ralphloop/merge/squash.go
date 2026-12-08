@@ -7,15 +7,13 @@ import (
 
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/git/history"
+	"github.com/elentok/gx/git/rangediff"
 	"github.com/elentok/gx/tickets"
 )
 
 // squashedRefPrefix holds the tips saved before a squash. gx never deletes or
 // pushes them: a stacked epic is rebased from them (ADR 0055).
 const squashedRefPrefix = "refs/gx/squashed/"
-
-// squashedHeading opens the list of subjects a squash commit replaced.
-const squashedHeading = "Squashed commits:"
 
 // SquashEpicBranch replaces branch's own commits (those not on trunk, and after
 // its StartingPoint when it is stacked) with one commit of the same files, so no
@@ -111,7 +109,7 @@ func saveTipUpdates(dir string, names []string, tip string) ([]history.RefUpdate
 // rebased copy of it) lists them in its body.
 func squashedSubjects(c history.TrailerCommit) []string {
 	for paragraph := range strings.SplitSeq(c.Body, "\n\n") {
-		list, ok := strings.CutPrefix(strings.TrimSpace(paragraph), squashedHeading+"\n")
+		list, ok := strings.CutPrefix(strings.TrimSpace(paragraph), rangediff.SquashedHeading+"\n")
 		if !ok {
 			continue
 		}
@@ -144,5 +142,5 @@ func squashMessage(branch string, epic *tickets.Epic, commits []history.TrailerC
 			fmt.Fprintf(&trailers, "%s: %s\n", TicketTrailerKey, v)
 		}
 	}
-	return subject + "\n\n" + squashedHeading + "\n" + list.String() + "\n" + trailers.String()
+	return subject + "\n\n" + rangediff.SquashedHeading + "\n" + list.String() + "\n" + trailers.String()
 }

@@ -68,8 +68,13 @@ func TestCommitsSquashListsItsTickets(t *testing.T) {
 	mustGit(t, dir, "branch", "base")
 	stamped(t, dir, "a", "squash", "proj:epic/05", "epic/05", "oldname/06", "other/07", "listed/08")
 	stamped(t, dir, "b", "single", "epic/01")
+	mustGit(t, dir, "commit", "--allow-empty", "-m", "one-line squash",
+		"-m", "Squashed commits:\n- tagged\n- untagged", "-m", "Ralph-Loop-Ticket: epic/02")
 
 	commits := commitsOf(t, dir).Commits
+	if got := commits[2].SquashedTickets; !slices.Equal(got, []string{"proj:epic/02"}) || commits[2].Ticket != "" {
+		t.Errorf("one-line squash: tickets = %q, ticket = %q; want proj:epic/02 and none", got, commits[2].Ticket)
+	}
 	want := []string{"proj:epic/05", "proj:renamed/06", "proj:renamed/08"}
 	if got := commits[0].SquashedTickets; !slices.Equal(got, want) || commits[0].Ticket != "" {
 		t.Errorf("squash: tickets = %q, ticket = %q; want %q and none", got, commits[0].Ticket, want)
