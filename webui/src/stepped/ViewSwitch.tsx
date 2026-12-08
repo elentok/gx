@@ -4,12 +4,24 @@ import type { ReactNode } from "react"
 /** What the center column of a stepped page shows. */
 export type ChatView = "status" | "questions" | "chat"
 
+// An amber light that circles the border. The fill is a background too, so the gradient shows in the border only.
+const waitingLight = {
+  background:
+    "linear-gradient({colors.surface.raised}, {colors.surface.raised}) padding-box, " +
+    "conic-gradient(from var(--gx-orbit-angle), {colors.border} 0deg 200deg, " +
+    "{colors.tone.waiting.fg} 320deg, {colors.border} 360deg) border-box",
+  animation: "orbit 3s linear infinite",
+  _motionReduce: { animation: "none" },
+}
+
 function SegButton({
   on,
+  waiting,
   onClick,
   children,
 }: {
   on: boolean
+  waiting?: boolean
   onClick: () => void
   children: ReactNode
 }) {
@@ -17,11 +29,15 @@ function SegButton({
     <chakra.button
       type="button"
       aria-pressed={on}
+      data-waiting={waiting ? "" : undefined}
+      data-mock-part={waiting ? "waiting-tab" : undefined}
       onClick={onClick}
       flex="1"
       minH="40px"
       whiteSpace="nowrap"
       px="3"
+      // On every segment, so a lit one is no wider than the others.
+      border="1px solid transparent"
       borderRadius="control"
       fontWeight="semibold"
       bg={on ? "surface" : "transparent"}
@@ -29,6 +45,7 @@ function SegButton({
       boxShadow={on ? "0 0 0 1px {colors.border}" : "none"}
       fontSize="15px"
       cursor="pointer"
+      {...(waiting ? waitingLight : undefined)}
     >
       {children}
     </chakra.button>
@@ -40,6 +57,7 @@ export function ViewSwitch({
   onView,
   withStatus,
   round,
+  waiting,
   menu,
 }: {
   view: ChatView
@@ -47,6 +65,8 @@ export function ViewSwitch({
   withStatus: boolean
   /** The open round's counts, which add the Questions segment. */
   round?: { answered: number; total: number }
+  /** Lights the Questions segment: its card has not been seen. */
+  waiting?: boolean
   /** The ⋯ menu, here while the keyboard layout hides the title row. */
   menu?: ReactNode
 }) {
@@ -69,7 +89,7 @@ export function ViewSwitch({
         </SegButton>
       )}
       {round && (
-        <SegButton on={view === "questions"} onClick={() => onView("questions")}>
+        <SegButton on={view === "questions"} waiting={waiting} onClick={() => onView("questions")}>
           Questions ({round.answered} of {round.total})
         </SegButton>
       )}

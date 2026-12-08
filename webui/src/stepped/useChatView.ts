@@ -44,7 +44,7 @@ export function useChatView(
     (next: ChatView) => setPick({ key: viewKey, view: next, overNeed: need }),
     [viewKey, need],
   )
-  // Leaving the questions (a send, Escape) goes to Status where the page has one.
+  // Leaving the questions (a send) goes to Status where the page has one.
   const onQuestions = useCallback(
     (on: boolean) => onView(on ? "questions" : hasStatus ? "status" : "chat"),
     [onView, hasStatus],

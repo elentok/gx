@@ -1,7 +1,7 @@
 import { hasLayer } from "../ui/modal/layers"
 
 // Anything open that takes Esc first. The completion menu's own handler has not run when we judge, so it is
-// found by its DOM; the Questions view leaves on this same Escape.
+// found by its DOM; the Questions view takes the Escape and stays.
 const ON_TOP =
   '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"],[data-questions-view]'
 

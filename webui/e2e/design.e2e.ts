@@ -12,7 +12,7 @@ import {
   test,
   type Fixture,
 } from "./fixture"
-import { turnOnComposer } from "./agentsKit"
+import { turnOnComposer, WORKING_CARD } from "./agentsKit"
 import { startDesign } from "./draftKit"
 import { expectOption, HUH_MESSAGE } from "./question"
 
@@ -265,7 +265,7 @@ test.describe("14. Working row", () => {
     await page.getByRole("button", nav("Start design session")).click()
 
     // The Working row is the header of the working card.
-    const header = page.locator("[data-mock-part='card']").getByRole("status")
+    const header = page.locator(WORKING_CARD).getByRole("status")
     const row = header.filter({ hasText: "Working:" })
     await expect(row).toHaveText(/Working: Resolve tickets · first/)
     // A busy turn with no round has no View group and no sheet; the ring runs with the comet.
@@ -291,6 +291,7 @@ test.describe("14. Working row", () => {
     }
     await escOpensAndCloses()
     await page.evaluate((sid) => (location.hash = `#/agents/${sid}`), id)
+    await expect(page.getByRole("link", nav("Open design page →"))).toBeVisible()
     await expect(header.filter({ hasText: /^Working/ })).toBeVisible()
     // gx drives this session, so there is no Interrupt until the composer is turned on.
     await turnOnComposer(page)

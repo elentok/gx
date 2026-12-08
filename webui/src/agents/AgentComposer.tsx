@@ -17,7 +17,6 @@ import { useWide } from "../useWide"
 import { Button } from "../ui/button/Button"
 import { useSessionHistory, type HistoryCalls } from "../history/useSessionHistory"
 import { LockedComposer } from "./LockedComposer"
-import { usePromptFocus } from "./promptFocus"
 
 // Under the Agents page's chat: the box is always open with Send beside it. A refusal shows inline only, as in the mock.
 export function AgentComposer({
@@ -31,7 +30,10 @@ export function AgentComposer({
   onSent,
   historyCalls,
   onUnlock,
+  onInterruptConfirm,
 }: {
+  /** Told while the Interrupt confirm is open. */
+  onInterruptConfirm?: (open: boolean) => void
   session: SessionInfo
   lastMessage?: string
   connected: boolean
@@ -51,7 +53,6 @@ export function AgentComposer({
   // A phone's row of buttons is 44px tall.
   const phoneHeight = wide ? undefined : { h: "44px" }
   const box = useRef<HTMLDivElement>(null)
-  usePromptFocus(box)
   const [text, setText] = useComposerDraft(session.id)
   const images = useComposerImages(session.id)
   const { send, write, enabled, pending, refusal, error } = usePromptSend({
@@ -113,6 +114,7 @@ export function AgentComposer({
       gap="2"
       role="form"
       aria-label="Composer"
+      data-mock-part="composer"
     >
       {onUnlock ? (
         <LockedComposer session={session} onUnlock={onUnlock} />
@@ -128,6 +130,7 @@ export function AgentComposer({
                 connected={connected}
                 pending={pending}
                 buttonProps={phoneHeight}
+                onConfirmOpen={onInterruptConfirm}
                 onInterrupt={() =>
                   write(() => interrupt({ id: session.id, state: stateToken(session) }))
                 }

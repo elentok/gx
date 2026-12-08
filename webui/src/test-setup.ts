@@ -1,5 +1,6 @@
 import { cleanup, configure } from "@testing-library/react"
 import { afterEach } from "vitest"
+import { forgetRemembered } from "./agents/useRemembered"
 import { describePending, installTimerTracking, type TimerTarget } from "./pendingTimers"
 import { runTimerDisposers } from "./timerDisposers"
 
@@ -53,8 +54,9 @@ const timers = installTimerTracking(
   ...(typeof window === "undefined" ? [] : [window as unknown as TimerTarget]),
 )
 
-// A page cache entry or a stored filter must never leak into the next test.
+// A page cache entry, a stored filter or a view pick must never leak into the next test.
 afterEach(() => {
+  forgetRemembered()
   globalThis.sessionStorage?.clear()
   globalThis.localStorage?.clear()
 })

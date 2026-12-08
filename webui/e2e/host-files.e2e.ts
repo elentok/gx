@@ -4,7 +4,7 @@ import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import type { Page } from "@playwright/test"
 import { expect, test, touch, type Fixture } from "./fixture"
-import { ask, go } from "./agentsKit"
+import { ask, go, pickView, viewSwitch } from "./agentsKit"
 
 // The id of the session that runs in dir.
 async function sessionIn(fixture: Fixture, dir: string): Promise<string> {
@@ -109,6 +109,15 @@ test("204. Hosted files, wide", async ({ page, start }) => {
   // Back to back hash changes can render as none, and a chat that never unmounted resolves nothing.
   await expect(page.getByRole("heading", { name: "Claude Code", level: 1 })).toHaveCount(0)
   await go(page, `#/agents/${sessionId}`)
+  // The session has an open question card, so each visit starts in Questions. Each view resolves the paths it
+  // first shows in one call.
+  const card = page
+    .locator("p, div")
+    .filter({ hasText: /^Open docs\/plans\/host-files.md or/ })
+    .last()
+  await expect(card.getByRole("link", { name: "docs/plans/host-files.md" })).toBeVisible()
+  expect(resolves).toHaveLength(1)
+  await pickView(page, "Chat")
   await expect(page.getByText("I wrote the plan to")).toBeVisible()
   // Assistant message, code span, mock and screenshot paths.
   const message = page
@@ -119,7 +128,7 @@ test("204. Hosted files, wide", async ({ page, start }) => {
   await expect(message.getByRole("link", { name: "~/dev/gx/.scratch/flow.mmd" })).toBeVisible()
   await expect(message.getByRole("link", { name: "mocks/04-viewer.html" })).toBeVisible()
   await expect(message.getByRole("link", { name: `${hf.temp_dir}/shot-1.png` })).toBeVisible()
-  // Tool line, the person's prompt and the question card.
+  // Tool line and the person's prompt.
   await page.getByText("1 tool call").click()
   await expect(
     page.getByRole("link", { name: "server/files/handler.go", exact: true }),
@@ -129,12 +138,7 @@ test("204. Hosted files, wide", async ({ page, start }) => {
     .filter({ hasText: /^Please read docs/ })
     .last()
   await expect(prompt.getByRole("link", { name: "docs/plans/host-files.md" })).toBeVisible()
-  const card = page
-    .locator("p, div")
-    .filter({ hasText: /^Open docs\/plans\/host-files.md or/ })
-    .last()
-  await expect(card.getByRole("link", { name: "docs/plans/host-files.md" })).toBeVisible()
-  expect(resolves).toHaveLength(1)
+  expect(resolves).toHaveLength(2)
 
   // A new message adds one resolve call; .env and a missing path stay plain text.
   await ask(fixture, sessionId, "Also look at .env and nope/missing.md and docs/plans/other.md")
@@ -142,7 +146,7 @@ test("204. Hosted files, wide", async ({ page, start }) => {
   await expect(page.getByText("Also look at .env and nope/missing.md")).toBeVisible()
   await expect(page.getByRole("link", { name: ".env" })).toHaveCount(0)
   await expect(page.getByRole("link", { name: "nope/missing.md" })).toHaveCount(0)
-  expect(resolves).toHaveLength(2)
+  expect(resolves).toHaveLength(3)
 
   // Step 6 (before leaving the chat): a file deleted after the chat loaded shows as missing on hover.
   const gone = message.getByRole("link", { name: "notes/gone.md" })
@@ -401,6 +405,9 @@ test.describe("205. Hosted files, phone", () => {
 
     const sessionId = await sessionIn(fixture, hf.repo)
     await go(page, `#/agents/${sessionId}`)
+    // A tap, not `pickView`: its mouse click leaves a pointer where the toasts show, and a hovered toast never
+    // closes.
+    await viewSwitch(page).getByRole("button", { name: /^Chat/ }).tap()
     await expect(page.getByText("I wrote the plan to")).toBeVisible()
     const message = page
       .locator("p, div")

@@ -141,7 +141,23 @@ export async function turnOnComposer(page: Page) {
     .click()
 }
 
+/** The Working card: each page's mock gives it its own name. */
+export const WORKING_CARD = ":is([data-mock-part='card'], [data-mock-part='working-card'])"
+
+/** The Questions and Chat switch a chat with an open card shows. */
+export const viewSwitch = (page: Page) => page.getByRole("group", { name: "View" })
+export const pickView = (page: Page, name: "Questions" | "Chat") =>
+  viewSwitch(page)
+    .getByRole("button", { name: new RegExp(`^${name}`) })
+    .click()
+
 export const composer = (page: Page) => page.getByRole("form", { name: "Composer" })
+/** Where an accepted answer leaves the chat: no sheet, no switch, the composer showing. */
+export async function endsInChat(page: Page) {
+  await expect(page.getByRole("group", { name: "Questions" })).toHaveCount(0)
+  await expect(viewSwitch(page)).toHaveCount(0)
+  await expect(composer(page)).toBeVisible()
+}
 export const messageBox = (page: Page) => composer(page).getByRole("textbox", { name: "Message" })
 export const sendButton = (page: Page) =>
   composer(page).getByRole("button", { name: "Send", exact: true })

@@ -267,7 +267,7 @@ test.each(["auth", "stalled"])(
   },
 )
 
-test("a design session shows its plain chat with no sheet, and links to its map's design page", async () => {
+test("a design session shows its plain chat, and links to its map's design page", async () => {
   const round = [
     { id: "q1", header: "Pick", question: "Which one?", options: [] },
   ] as unknown as SessionRoundCard[]
@@ -277,8 +277,8 @@ test("a design session shows its plain chat with no sheet, and links to its map'
     true,
     chatOf(chat({ questions: roundCards(round) })),
   )
-  expect(await screen.findByText("hello there")).toBeTruthy()
-  expect(screen.queryByText("Which one?")).toBeNull()
+  fireEvent.click(await screen.findByRole("button", { name: "Chat" }))
+  expect(screen.getByText("hello there")).toBeTruthy()
   expect(screen.getByRole("link", { name: "Open design page →" }).getAttribute("href")).toBe(
     "#/d/gx:map",
   )

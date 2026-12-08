@@ -65,6 +65,9 @@ function write(key: string, value: string | null): void {
   }
 }
 
+/** The stored composer draft of one session, for a reader that does not follow its changes. */
+export const readComposerDraft = (sessionId: string): string => read(COMPOSER + sessionId) ?? ""
+
 /** The composer draft of one session and its setter. Empty text removes the stored draft. */
 export function useComposerDraft(sessionId: string): [string, (text: string) => void] {
   const key = COMPOSER + sessionId

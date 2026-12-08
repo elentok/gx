@@ -243,6 +243,7 @@ describe("RestartDialog during a Dev build", () => {
       const box = () => outputBox(ui)!
       const lines = (...output: string[]) => ui.answer(withOutput({ output }))
       const scrollTo = (v: number) => {
+        if (v < top) fireEvent.wheel(box(), { deltaY: -100 })
         top = v
         fireEvent.scroll(box())
       }
@@ -258,6 +259,46 @@ describe("RestartDialog during a Dev build", () => {
       expect(box().textContent).toBe("three\nfour\nfive")
     } finally {
       vi.restoreAllMocks()
+    }
+  })
+
+  it("takes new lines again when a size change leaves the output at the very bottom", async () => {
+    let top = 0
+    const observers: [Element, () => void][] = []
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private cb: () => void) {}
+        observe(el: Element) {
+          observers.push([el, this.cb])
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    )
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(1000)
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(180)
+    vi.spyOn(HTMLElement.prototype, "scrollTop", "get").mockImplementation(() => top)
+    vi.spyOn(HTMLElement.prototype, "scrollTop", "set").mockImplementation((v: number) => {
+      top = v
+    })
+    try {
+      const ui = await openRunning(withOutput())
+      fireEvent.click(toggle(ui)!)
+      const box = () => outputBox(ui)!
+      fireEvent.wheel(box(), { deltaY: -100 })
+      top = 0
+      fireEvent.scroll(box())
+      await ui.answer(withOutput({ output: ["two", "three"] }))
+      expect(box().textContent).toBe("one\ntwo")
+      top = 820
+      act(() => {
+        for (const [el, cb] of observers) if (el === box()) cb()
+      })
+      expect(box().textContent).toBe("two\nthree")
+    } finally {
+      vi.restoreAllMocks()
+      vi.unstubAllGlobals()
     }
   })
 

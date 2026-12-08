@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
-import { expect, test, vi } from "vitest"
+import { expect, onTestFinished, test, vi } from "vitest"
 import {
   LoginHoldError,
   LoginHoldKeychainLocked,
@@ -10,10 +10,14 @@ import {
   VerdictClaudeKeychainLocked,
   VerdictClaudeLoggedOut,
   VerdictClaudeLoginError,
+  type CardSource,
+  type QuestionCard,
   type SessionRoundCard,
 } from "../generated/server"
 import { roundCards } from "../design/roundFixture"
 import {
+  accepted,
+  refused,
   chat,
   chatOf,
   render,
@@ -22,6 +26,7 @@ import {
   sendButton,
   type,
 } from "./agentsTestKit"
+import { FOCUS_PROMPT_STATE } from "./promptFocus"
 import { actionableCount } from "./rules"
 
 installAgentsPageHooks()
@@ -152,15 +157,208 @@ test("a busy session shows a plain Working row, and an empty chat says so", asyn
   expect(await screen.findByText("No messages yet")).toBeTruthy()
 })
 
+const hidden = (start: Element) => {
+  for (let el: Element | null = start; el; el = el.parentElement)
+    if (getComputedStyle(el).display === "none") return true
+  return false
+}
+
 test("a round in the chat shows the question sheet with a Submit", async () => {
   const round = [
     { label: "Pick", title: "Which?", kind: "options", options: [{ id: "a", label: "A" }] },
   ] as unknown as SessionRoundCard[]
   render([session("s-1", "p")], "/agents/s-1", true, chatOf(chat({ questions: roundCards(round) })))
-  expect(await screen.findByText("hello there")).toBeTruthy()
   expect(await screen.findByRole("group", { name: "Questions" })).toBeTruthy()
   expect((screen.getByRole("button", { name: "Submit" }) as HTMLButtonElement).disabled).toBe(true)
-  expect(screen.queryByRole("group", { name: "View" })).toBeNull()
+  expect(screen.queryByText("hello there")).toBeNull()
+  const composer = screen.getByPlaceholderText("Message the agent")
+  expect(hidden(composer)).toBe(true)
+  fireEvent.click(screen.getByRole("button", { name: "Chat" }))
+  expect(screen.getByText("hello there")).toBeTruthy()
+  expect(screen.queryByRole("group", { name: "Questions" })).toBeNull()
+  expect(screen.getByPlaceholderText("Message the agent")).toBe(composer)
+  expect(hidden(composer)).toBe(false)
+})
+
+const optionCard = (source: CardSource, id: string, preview?: string): QuestionCard => ({
+  source,
+  id,
+  questions: [
+    {
+      kind: "options",
+      title: `Pick for ${id}?`,
+      body: "",
+      options: [{ id: "1", label: "Sidebar", preview }],
+    },
+  ],
+})
+const dialogCard = () => optionCard("claude-dialog", "d1", "side")
+
+// Answers each answer POST with the next of `answers`, and takes every prompt.
+const stubAnswers = (...answers: (() => Response | Promise<Response>)[]) =>
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      if (url === "/v1/sessions/answer") return answers.shift()!()
+      if (url === "/v1/sessions/prompt") return accepted()
+      return new Response("{}")
+    }),
+  )
+
+const heldResponse = () => {
+  const body = accepted()
+  const read = vi.spyOn(body, "text")
+  let release!: () => void
+  const response = new Promise<Response>((resolve) => {
+    release = () => resolve(body)
+  })
+  return { answer: () => response, release, read }
+}
+
+// A late accept may change nothing visible, so the read of its body is what shows it landed.
+const acceptLate = async (held: ReturnType<typeof heldResponse>) => {
+  held.release()
+  await waitFor(() => expect(held.read).toHaveBeenCalled())
+  await act(async () => {
+    await held.read.mock.results[0].value
+  })
+}
+
+const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }))
+const inViewSwitch = (name: RegExp) =>
+  fireEvent.click(within(screen.getByRole("group", { name: "View" })).getByRole("button", { name }))
+const sheet = () => screen.queryByRole("group", { name: "Questions" })
+const expectChat = () => {
+  expect(sheet()).toBeNull()
+  expect(screen.getByText("hello there")).toBeTruthy()
+  expect(hidden(screen.getByPlaceholderText("Message the agent"))).toBe(false)
+}
+
+const openSheet = async (card: QuestionCard) => {
+  render([session("s-1", "p")], "/agents/s-1", true, chatOf(chat({ questions: [card] })))
+  await screen.findByRole("group", { name: "Questions" })
+}
+
+test.each<[string, () => void]>([
+  [
+    "Submit",
+    () => {
+      click("Sidebar")
+      click("Submit")
+    },
+  ],
+  ["Dismiss", () => click("Dismiss")],
+  ["Answer on screen", () => click("Answer on screen")],
+  ["Chat about this", () => click("Chat about this")],
+])("an accepted %s ends in Chat while the card is still listed", async (name, answer) => {
+  stubAnswers(accepted)
+  await openSheet(dialogCard())
+  answer()
+  await waitFor(() => expect(sheet()).toBeNull())
+  if (name === "Answer on screen") {
+    expect(await screen.findByRole("dialog", { name: "Screen" })).toBeTruthy()
+    click("Close")
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  }
+  expectChat()
+  expect(screen.getByRole("group", { name: "View" })).toBeTruthy()
+})
+
+test("a refused or failed answer and Show screen stay in Questions", async () => {
+  stubAnswers(
+    refused("busy", "The agent moved on."),
+    () => Promise.reject(new Error("offline")),
+    accepted,
+  )
+  await openSheet(dialogCard())
+  click("Dismiss")
+  expect(await screen.findByText("The agent moved on.")).toBeTruthy()
+  expect(sheet()).toBeTruthy()
+  click("Dismiss")
+  expect(await screen.findByText("Could not send the answer. Try again.")).toBeTruthy()
+  click("Show screen")
+  expect(await screen.findByRole("dialog", { name: "Screen" })).toBeTruthy()
+  click("Close")
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  expect(sheet()).toBeTruthy()
+  click("Dismiss")
+  await waitFor(() => expect(sheet()).toBeNull())
+})
+
+test("an agent-not-ready ticket ask says to approve the prompt first", async () => {
+  const notReady = refused("agent-not-ready", "The agent is not ready.")
+  stubAnswers(notReady, notReady)
+  await openSheet(optionCard("ticket-ask", "t1"))
+  click("Sidebar")
+  click("Submit")
+  expect(
+    await screen.findByText(
+      "The agent is not ready. Approve the agent's prompt first, then send again.",
+    ),
+  ).toBeTruthy()
+  expect(sheet()).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Sidebar" }).ariaPressed).toBe("true")
+
+  cleanup()
+  await openSheet(dialogCard())
+  click("Dismiss")
+  expect(await screen.findByText("The agent is not ready.")).toBeTruthy()
+})
+
+test("an accepted prompt keeps Chat, the next card opens in Questions, and a gone card leaves Chat", async () => {
+  const prompt = heldResponse()
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) =>
+      url === "/v1/sessions/prompt" ? prompt.answer() : new Response("{}"),
+    ),
+  )
+  let questions = [dialogCard()]
+  const { emit } = render([session("s-1", "p")], "/agents/s-1", true, {
+    chat: async () => ({ kind: "ok" as const, detail: chat({ questions }) }),
+  })
+  await screen.findByRole("group", { name: "Questions" })
+  inViewSwitch(/^Chat/)
+  await type("why?")
+  await waitFor(() => expect(sendButton().disabled).toBe(false))
+  fireEvent.click(sendButton())
+  inViewSwitch(/^Questions/)
+  prompt.release()
+  await waitFor(() => expect(sheet()).toBeNull())
+
+  questions = [optionCard("claude-dialog", "d2")]
+  emit("s-1")
+  expect(await screen.findByText(/Pick for d2\?/)).toBeTruthy()
+
+  questions = []
+  emit("s-1")
+  await waitFor(() => expect(screen.queryByRole("group", { name: "View" })).toBeNull())
+  expectChat()
+})
+
+test.each([
+  ["a picked Chat", true],
+  ["no pick", false],
+])("a late accept leaves another session with %s as it was", async (_name, picked) => {
+  const held = heldResponse()
+  stubAnswers(held.answer)
+  const { router } = render([session("s-1", "p"), session("s-2", "p")], "/agents/s-1", true, {
+    chat: async (id: string) => ({
+      kind: "ok" as const,
+      detail: chat({ questions: [optionCard("claude-dialog", `card-${id}`)] }),
+    }),
+  })
+  const go = async (id: string) => {
+    await act(() => router.navigate(`/agents/${id}`))
+    expect(await screen.findByText(new RegExp(`Pick for card-${id}\\?`))).toBeTruthy()
+  }
+  await screen.findByText(/Pick for card-s-1\?/)
+  click("Dismiss")
+  await go("s-2")
+  if (picked) inViewSwitch(/^Chat/)
+  await acceptLate(held)
+  if (picked) expectChat()
+  else expect(sheet()).toBeTruthy()
 })
 
 test("the header has no model, no tier pill, and the menu's Agent block holds the tier", async () => {
@@ -303,78 +501,487 @@ test("a failed re-read keeps the last chat", async () => {
   expect(screen.getByText("hello there")).toBeTruthy()
 })
 
-test("on a phone the chat header goes while the keyboard is open and returns when it closes", async () => {
-  vi.stubGlobal("matchMedia", () => ({
-    matches: false,
+// A phone, or a tablet, whose keyboard opens when `resize` lowers the visual viewport under a focused field.
+const fakeKeyboard = (device: "phone" | "tablet" = "phone") => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: device === "tablet" && query === "(min-width: 40em)",
     addEventListener() {},
     removeEventListener() {},
   }))
   const vv = Object.assign(new EventTarget(), { height: 800, scale: 1 })
   Object.defineProperty(window, "visualViewport", { value: vv, configurable: true })
   Object.defineProperty(window, "innerHeight", { value: 800, configurable: true })
-  const resize = (h: number) =>
-    act(() => {
-      vv.height = h
-      vv.dispatchEvent(new Event("resize"))
-    })
-  try {
-    render([session("s-1", "p", { name: "one" })], "/agents/s-1", true, chatOf(chat()))
-    const heading = await screen.findByRole("heading", { name: /one/ })
-    act(() => screen.getByRole("textbox").focus())
-    resize(350)
-    await waitFor(() => expect(getComputedStyle(heading.closest("header")!).display).toBe("none"))
-    act(() => (document.activeElement as HTMLElement).blur())
-    resize(800)
-    await waitFor(() =>
-      expect(getComputedStyle(heading.closest("header")!).display).not.toBe("none"),
-    )
-  } finally {
+  onTestFinished(() => {
     Object.defineProperty(window, "visualViewport", { value: undefined, configurable: true })
     vi.unstubAllGlobals()
-  }
+  })
+  return (height: number) =>
+    act(() => {
+      vv.height = height
+      vv.dispatchEvent(new Event("resize"))
+    })
+}
+
+const roundCard: QuestionCard = {
+  id: "c1",
+  source: "round",
+  questions: [{ label: "1", title: "Which one?", body: "", kind: "text" }],
+}
+
+test("on a phone the chat header goes while the keyboard is open and returns when it closes", async () => {
+  const resize = fakeKeyboard()
+  render([session("s-1", "p", { name: "one" })], "/agents/s-1", true, chatOf(chat()))
+  const heading = await screen.findByRole("heading", { name: /one/ })
+  act(() => screen.getByRole("textbox").focus())
+  resize(350)
+  await waitFor(() => expect(hidden(heading)).toBe(true))
+  act(() => (document.activeElement as HTMLElement).blur())
+  resize(800)
+  await waitFor(() => expect(hidden(heading)).toBe(false))
 })
 
-test("on a phone the composer goes while typing in a question with the keyboard open", async () => {
-  vi.stubGlobal("matchMedia", () => ({
-    matches: false,
-    addEventListener() {},
-    removeEventListener() {},
-  }))
-  const vv = Object.assign(new EventTarget(), { height: 800, scale: 1 })
-  Object.defineProperty(window, "visualViewport", { value: vv, configurable: true })
-  Object.defineProperty(window, "innerHeight", { value: 800, configurable: true })
-  const resize = (h: number) =>
-    act(() => {
-      vv.height = h
-      vv.dispatchEvent(new Event("resize"))
-    })
-  const question = {
-    id: "c1",
-    source: "round",
-    questions: [{ label: "1", title: "Which one?", kind: "text" }],
+test("on a phone the composer stays hidden after typing in a question, until Chat", async () => {
+  const resize = fakeKeyboard()
+  render([session("s-1", "p")], "/agents/s-1", true, chatOf(chat({ questions: [roundCard] })))
+  const answer = await screen.findByRole("textbox", { name: "Answer to question 1" })
+  const composer = screen.getByPlaceholderText("Message the agent")
+  act(() => answer.focus())
+  resize(350)
+  act(() => answer.blur())
+  resize(800)
+  expect(hidden(composer)).toBe(true)
+  fireEvent.click(screen.getByRole("button", { name: "Chat" }))
+  expect(hidden(composer)).toBe(false)
+})
+
+const working = (extra: { background?: boolean } = {}) =>
+  session("s-1", "p", { name: "one", status: { state: "working", ...extra } })
+const idle = () => session("s-1", "p", { name: "one" })
+const submit = () => screen.getByRole("button", { name: "Submit" }) as HTMLButtonElement
+
+const answerRound = async () =>
+  fireEvent.change(await screen.findByRole("textbox", { name: "Answer to question 1" }), {
+    target: { value: "this one" },
+  })
+
+test("a printed round's Submit waits for the running turn and keeps the picks", async () => {
+  const { setSessions } = render(
+    [working()],
+    "/agents/s-1",
+    true,
+    chatOf(chat({ questions: [roundCard] })),
+  )
+  await answerRound()
+  expect(submit().disabled).toBe(true)
+  setSessions([idle()])
+  await waitFor(() => expect(submit().disabled).toBe(false))
+  expect(screen.getByDisplayValue("this one")).toBeTruthy()
+})
+
+test("a printed round's Submit stays on while only background tasks run", async () => {
+  render(
+    [working({ background: true })],
+    "/agents/s-1",
+    true,
+    chatOf(chat({ questions: [roundCard] })),
+  )
+  await answerRound()
+  expect(submit().disabled).toBe(false)
+})
+
+test.each<CardSource>(["ticket-ask", "permission", "claude-dialog"])(
+  "a %s card's Submit is on while the session is working",
+  async (source) => {
+    render([working()], "/agents/s-1", true, chatOf(chat({ questions: [optionCard(source, "c")] })))
+    await screen.findByRole("group", { name: "Questions" })
+    click("Sidebar")
+    expect(submit().disabled).toBe(false)
+  },
+)
+
+test("a working ticket ask refused as agent-not-ready keeps the card and picks with the hint", async () => {
+  stubAnswers(refused("agent-not-ready", "The agent is not ready."))
+  render(
+    [working()],
+    "/agents/s-1",
+    true,
+    chatOf(chat({ questions: [optionCard("ticket-ask", "t1")] })),
+  )
+  await screen.findByRole("group", { name: "Questions" })
+  click("Sidebar")
+  click("Submit")
+  expect(
+    await screen.findByText(
+      "The agent is not ready. Approve the agent's prompt first, then send again.",
+    ),
+  ).toBeTruthy()
+  expect(screen.getByText(/Pick for t1\?/)).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Sidebar" }).ariaPressed).toBe("true")
+})
+
+const idleChat = () =>
+  chat({
+    questions: [roundCard],
+    tasks: [{ kind: "shell", label: "tail -f", started_at: new Date().toISOString() }],
+  })
+const taskList = () => screen.getByRole("list", { name: "Tasks", hidden: true })
+const viewSwitch = () => screen.getByRole("group", { name: "View", hidden: true })
+
+const openKeyboard = async (device: "phone" | "tablet", running = false) => {
+  const resize = fakeKeyboard(device)
+  const view = render([running ? working() : idle()], "/agents/s-1", true, chatOf(idleChat()))
+  const heading = await screen.findByRole("heading", { name: /one/ })
+  const answer = await screen.findByRole("textbox", { name: "Answer to question 1" })
+  act(() => answer.focus())
+  resize(350)
+  await waitFor(() => expect(hidden(heading)).toBe(true))
+  return view
+}
+
+test.each<["phone" | "tablet", boolean]>([
+  ["phone", true],
+  ["tablet", false],
+])(
+  "on a %s with the keyboard open the idle round's Working card hides: %s",
+  async (device, gone) => {
+    await openKeyboard(device)
+    expect(hidden(taskList())).toBe(gone)
+    expect(hidden(viewSwitch())).toBe(false)
+  },
+)
+
+test("on a phone the Working card stays with the keyboard open until the turn ends", async () => {
+  const { setSessions } = await openKeyboard("phone", true)
+  expect(hidden(taskList())).toBe(false)
+  setSessions([idle()])
+  await waitFor(() => expect(hidden(taskList())).toBe(true))
+})
+
+test("on a phone the Chat view keeps its Working card with the keyboard open", async () => {
+  const resize = fakeKeyboard()
+  render([idle()], "/agents/s-1", true, chatOf(idleChat()))
+  const heading = await screen.findByRole("heading", { name: /one/ })
+  await screen.findByRole("group", { name: "Questions" })
+  inViewSwitch(/^Chat/)
+  act(() => screen.getByPlaceholderText("Message the agent").focus())
+  resize(350)
+  await waitFor(() => expect(hidden(heading)).toBe(true))
+  expect(hidden(taskList())).toBe(false)
+})
+
+// Opens a chat whose card can arrive later: `arrive` lists it and has the page read the chat again.
+const openWithCard = (card?: QuestionCard, s = idle(), state?: unknown) => {
+  let questions = card ? [card] : []
+  const view = render([s], { pathname: "/agents/s-1", state }, true, {
+    chat: async () => ({ kind: "ok" as const, detail: chat({ questions }) }),
+  })
+  const arrive = async (next: QuestionCard) => {
+    questions = [next]
+    view.emit("s-1")
+    await screen.findByRole("group", { name: "View" })
+    // Runs the new sheet's effects, so a focus move it should not make has happened by now.
+    await act(async () => {})
   }
-  try {
-    render(
-      [session("s-1", "p")],
-      "/agents/s-1",
-      true,
-      chatOf(chat({ questions: [question] as never })),
-    )
-    const answer = await screen.findByRole("textbox", { name: "Answer to question 1" })
-    const composer = screen.getByPlaceholderText("Message the agent")
-    const hidden = () => {
-      for (let el: Element | null = composer; el; el = el.parentElement)
-        if (getComputedStyle(el).display === "none") return true
-      return false
-    }
-    act(() => answer.focus())
-    resize(350)
-    await waitFor(() => expect(hidden()).toBe(true))
-    act(() => answer.blur())
-    resize(800)
-    await waitFor(() => expect(hidden()).toBe(false))
-  } finally {
-    Object.defineProperty(window, "visualViewport", { value: undefined, configurable: true })
-    vi.unstubAllGlobals()
+  const leave = async () => {
+    questions = []
+    view.emit("s-1")
+    await waitFor(() => expect(screen.queryByRole("group", { name: "View" })).toBeNull())
   }
+  return { ...view, arrive, leave }
+}
+const dialog = (id = "d1") => optionCard("claude-dialog", id)
+const firstAnswer = () => screen.getByRole("button", { name: /Sidebar/ })
+const box = () => screen.getByPlaceholderText("Message the agent")
+const confirm = () => screen.queryByRole("alertdialog", { name: "Interrupt the agent?" })
+const pressEscape = (on: Element = document.body) => fireEvent.keyDown(on, { key: "Escape" })
+// The button says so at once, while the confirm itself shows a tick later.
+const confirmAsked = () =>
+  screen.getByRole("button", { name: "Interrupt", hidden: true }).getAttribute("aria-expanded")
+const focused = (el: () => Element) => waitFor(() => expect(document.activeElement).toBe(el()))
+const blur = () => act(() => (document.activeElement as HTMLElement).blur())
+const requestFocus = (router: ReturnType<typeof render>["router"]) =>
+  act(async () => {
+    await router.navigate("/agents/s-1", { state: FOCUS_PROMPT_STATE })
+  })
+
+test("Escape in Questions keeps the view and opens no Interrupt confirm", async () => {
+  openWithCard(dialog(), working())
+  await screen.findByRole("group", { name: "Questions" })
+  pressEscape()
+  expect(sheet()).toBeTruthy()
+  expect(confirmAsked()).toBe("false")
+})
+
+test("Escape in Chat with an open card opens the Interrupt confirm", async () => {
+  openWithCard(dialog(), working())
+  await screen.findByRole("group", { name: "Questions" })
+  inViewSwitch(/^Chat/)
+  expect(document.querySelector("[data-questions-view]")).toBeNull()
+  pressEscape()
+  expect(await screen.findByRole("alertdialog", { name: "Interrupt the agent?" })).toBeTruthy()
+})
+
+test("Escape in an answer box leaves the box and keeps the view", async () => {
+  openWithCard(roundCard, working())
+  const answer = await screen.findByRole("textbox", { name: "Answer to question 1" })
+  act(() => answer.focus())
+  pressEscape(answer)
+  expect(document.activeElement).not.toBe(answer)
+  expect(sheet()).toBeTruthy()
+  expect(confirmAsked()).toBe("false")
+})
+
+test("a card that arrives while the composer has focus and text leaves the page in Chat", async () => {
+  const { arrive } = openWithCard()
+  await screen.findByText("hello there")
+  act(() => box().focus())
+  fireEvent.change(box(), { target: { value: "half a" } })
+  await arrive(dialog())
+  expectChat()
+  expect(document.activeElement).toBe(box())
+})
+
+test("a card that arrives while the empty composer has focus focuses the first answer", async () => {
+  const { arrive } = openWithCard()
+  await screen.findByText("hello there")
+  act(() => box().focus())
+  await arrive(dialog())
+  await focused(firstAnswer)
+})
+
+test("a card that arrives with focus elsewhere does not move it", async () => {
+  const { arrive } = openWithCard()
+  await screen.findByText("hello there")
+  act(() => box().focus())
+  blur()
+  await arrive(dialog())
+  expect(sheet()).toBeTruthy()
+  expect(document.activeElement).toBe(document.body)
+})
+
+test("a card that arrives while the Interrupt confirm is open leaves the page in Chat", async () => {
+  const { arrive } = openWithCard(undefined, working())
+  await screen.findByText("hello there")
+  click("Interrupt")
+  await arrive(dialog())
+  expectChat()
+  expect(confirm()).toBeTruthy()
+  click("Cancel")
+  await waitFor(() => expect(confirm()).toBeNull())
+  expectChat()
+})
+
+test("a prompt accepted after a card arrived leaves that card in Chat", async () => {
+  const prompt = heldResponse()
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) =>
+      url === "/v1/sessions/prompt" ? prompt.answer() : new Response("{}"),
+    ),
+  )
+  const { arrive } = openWithCard()
+  await screen.findByText("hello there")
+  act(() => box().focus())
+  await type("why?")
+  await waitFor(() => expect(sendButton().disabled).toBe(false))
+  fireEvent.click(sendButton())
+  await arrive(dialog())
+  await acceptLate(prompt)
+  expectChat()
+})
+
+test("a late answer accept leaves the view picked on the newer card", async () => {
+  const held = heldResponse()
+  stubAnswers(held.answer)
+  const { arrive } = openWithCard(dialog())
+  await screen.findByRole("group", { name: "Questions" })
+  click("Dismiss")
+  await arrive(dialog("d2"))
+  inViewSwitch(/^Chat/)
+  await acceptLate(held)
+  expectChat()
+})
+
+test("a late accept leaves the newer card's held sheet and stored draft alone", async () => {
+  const held = heldResponse()
+  stubAnswers(held.answer, () => new Promise<Response>(() => {}))
+  const blocked = session("s-1", "p", { status: { state: "blocked" } })
+  let questions = [dialog()]
+  let reads = 0
+  const { emit } = render([blocked], "/agents/s-1", true, {
+    chat: async () => {
+      reads++
+      return { kind: "ok" as const, detail: chat({ questions }) }
+    },
+  })
+  const reread = async () => {
+    const before = reads
+    emit("s-1")
+    await waitFor(() => expect(reads).toBeGreaterThan(before))
+    await act(async () => {})
+  }
+  await screen.findByRole("group", { name: "Questions" })
+  click("Dismiss")
+  questions = [dialog("d2")]
+  await reread()
+  click("Sidebar")
+  click("Submit")
+  // The server lists no card for a screen it cannot read, so only the hold keeps the sheet.
+  questions = []
+  await reread()
+  expect(screen.getByText(/Pick for d2\?/)).toBeTruthy()
+  await acceptLate(held)
+  expect(screen.getByText(/Pick for d2\?/)).toBeTruthy()
+
+  cleanup()
+  await openSheet(dialog("d2"))
+  expect(screen.getByRole("button", { name: "Sidebar" }).ariaPressed).toBe("true")
+})
+
+test("a focus request on a chat picked to Chat focuses the prompt box", async () => {
+  const { router } = openWithCard(dialog())
+  await screen.findByRole("group", { name: "Questions" })
+  inViewSwitch(/^Chat/)
+  await requestFocus(router)
+  await focused(box)
+})
+
+test("a focus request on a locked Queue agent focuses the first answer, and nothing in Chat", async () => {
+  const queued = session("s-1", "p", { queue: true })
+  const { router } = openWithCard(dialog(), queued, FOCUS_PROMPT_STATE)
+  await screen.findByRole("group", { name: "Questions" })
+  await focused(firstAnswer)
+  inViewSwitch(/^Chat/)
+  blur()
+  await requestFocus(router)
+  expect(document.activeElement).toBe(document.body)
+})
+
+test("a focus request waits for the chat, and a later card does not take its focus", async () => {
+  let release!: () => void
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  let questions = [dialog()]
+  const { emit } = render([idle()], { pathname: "/agents/s-1", state: FOCUS_PROMPT_STATE }, true, {
+    chat: async () => {
+      await held
+      return { kind: "ok", detail: chat({ questions }) }
+    },
+  })
+  expect(document.activeElement).toBe(document.body)
+  await act(async () => release())
+  await focused(firstAnswer)
+  blur()
+  questions = [dialog("d2")]
+  emit("s-1")
+  await screen.findByText(/Pick for d2\?/)
+  expect(document.activeElement).toBe(document.body)
+})
+
+const tabWaits = () =>
+  within(viewSwitch())
+    .getByRole("button", { name: /^Questions/ })
+    .hasAttribute("data-waiting")
+
+test("a card that arrives during typing marks the Questions tab until it shows once", async () => {
+  const { arrive, emit } = openWithCard()
+  await screen.findByText("hello there")
+  act(() => box().focus())
+  fireEvent.change(box(), { target: { value: "half a" } })
+  await arrive(dialog())
+  expect(tabWaits()).toBe(true)
+
+  inViewSwitch(/^Questions/)
+  expect(tabWaits()).toBe(false)
+  inViewSwitch(/^Chat/)
+  expect(tabWaits()).toBe(false)
+  emit("s-1")
+  await act(async () => {})
+  expect(tabWaits()).toBe(false)
+
+  act(() => box().focus())
+  await arrive(dialog("d2"))
+  await waitFor(() => expect(tabWaits()).toBe(true))
+})
+
+test("a card that opens in Questions never marks its tab", async () => {
+  openWithCard(dialog())
+  await screen.findByRole("group", { name: "Questions" })
+  expect(tabWaits()).toBe(false)
+  inViewSwitch(/^Chat/)
+  expect(tabWaits()).toBe(false)
+})
+
+const dismissAndLeave = async (beforeLeave?: () => void) => {
+  stubAnswers(accepted)
+  const view = openWithCard(dialog())
+  await screen.findByRole("group", { name: "Questions" })
+  click("Dismiss")
+  await waitFor(() => expect(sheet()).toBeNull())
+  beforeLeave?.()
+  await view.leave()
+  return view
+}
+
+test("an answered card that leaves and comes back opens in Questions", async () => {
+  const { arrive } = await dismissAndLeave()
+  await arrive(dialog())
+  expect(sheet()).toBeTruthy()
+})
+
+test.each<[string, () => void, () => void]>([
+  [
+    "the reader is typing",
+    () => {},
+    () => {
+      act(() => box().focus())
+      fireEvent.change(box(), { target: { value: "half a" } })
+    },
+  ],
+  ["the reader picked Chat on it", () => inViewSwitch(/^Chat/), () => {}],
+])(
+  "an answered card that comes back to Chat marks its tab when %s",
+  async (_name, beforeLeave, beforeReturn) => {
+    const { arrive } = await dismissAndLeave(beforeLeave)
+    beforeReturn()
+    await arrive(dialog())
+    expectChat()
+    expect(tabWaits()).toBe(true)
+  },
+)
+
+test("a seen card stays unmarked after a visit to another session's card", async () => {
+  const { router } = render([session("s-1", "p"), session("s-2", "p")], "/agents/s-1", true, {
+    chat: async (id: string) => ({
+      kind: "ok" as const,
+      detail: chat({ questions: [dialog(`card-${id}`)] }),
+    }),
+  })
+  const go = async (id: string) => {
+    await act(() => router.navigate(`/agents/${id}`))
+    await screen.findByRole("group", { name: "View" })
+  }
+  await screen.findByText(/Pick for card-s-1\?/)
+  inViewSwitch(/^Chat/)
+  await go("s-2")
+  await screen.findByText(/Pick for card-s-2\?/)
+  await go("s-1")
+  await screen.findByText("hello there")
+  expect(tabWaits()).toBe(false)
+})
+
+test.each<[string, string, unknown]>([
+  ["a new chat that is not listed yet", "/agents/s-new", { creating: true }],
+  ["a subagent page", "/agents/s-1/subagents/c1", null],
+])("a pick of Chat and the seen card survive a trip to %s", async (_name, away, state) => {
+  const { router } = openWithCard(dialog())
+  await screen.findByRole("group", { name: "Questions" })
+  inViewSwitch(/^Chat/)
+  await act(() => router.navigate(away, { state }))
+  expect(screen.queryByRole("group", { name: "View" })).toBeNull()
+  await act(() => router.navigate("/agents/s-1"))
+  await screen.findByRole("group", { name: "View" })
+  expectChat()
+  expect(tabWaits()).toBe(false)
 })

@@ -169,6 +169,9 @@ func run(args []string) (err error) {
 	if sc.OptionPreviewShaped {
 		sc, _ = catalog.OptionPreviewScenario(shape)
 	}
+	if sc.ChatQuestionsShaped {
+		sc, _ = catalog.ChatQuestionsScenario(shape)
+	}
 	if sc.ClaimCardsShaped {
 		sc, _ = catalog.ClaimCardsScenario(shape)
 	}

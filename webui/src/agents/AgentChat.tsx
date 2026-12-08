@@ -4,14 +4,11 @@ import { BlockingCard } from "../design/BlockingCard"
 import { DeliveryCard, tailCard } from "../design/DeliveryCard"
 import { ChatMessages } from "../design/ChatCore"
 import { WorkingCard } from "../design/WorkingCard"
-import { sheetCardsOf } from "../design/chat"
 import { FileLinkProvider } from "../files/FileLinkContext"
 import { FailureBanner, visibleFailure } from "../design/FailureBanner"
-import { postAnswer, type PostAnswer } from "../design/prompt"
 import { SwitchLine } from "../design/modelSwitch"
 import { QuestionSheet } from "../design/QuestionSheet"
 import { ScreenModal } from "../design/ScreenModal"
-import { useRoundDraft } from "../design/roundDraft"
 import { useTypingInSheet } from "../design/useTypingInSheet"
 import {
   CardSourceClaudeDialog,
@@ -19,53 +16,70 @@ import {
   CardSourcePermission,
   CardSourceRound,
   FailureKindBlocked,
-  ReasonCodexNotReady,
-  ReasonCodexStopped,
-  SessionBlocked,
   type QuestionCard,
-  type SessionAnswer,
   type SessionChatResponse,
   type SessionInfo,
 } from "../generated/server"
-import { ReasonStale } from "../ticket/answer"
+import { useOnChange } from "../hooks"
+import { useKeyboardOpen } from "../page/useKeyboardOpen"
+import { ViewSwitch } from "../stepped/ViewSwitch"
 import { Button } from "../ui/button/Button"
+import { useDevice } from "../useWide"
 import { SessionNotices } from "./SessionNotices"
+import type { AgentChatView } from "./useAgentChatView"
+import type { OpenCard } from "./useOpenCard"
 import { allAnswered, hasPreview, isAnswered, type QuestionMode } from "../ui/question-sheet/round"
 
-// Codex calls whose keys were partly typed. Module-level so leaving the page and coming back keeps Submit off.
-const stoppedCalls = new Set<string>()
+/** A turn is running, and not only background tasks. */
+const turnRuns = (session: SessionInfo) =>
+  session.status.state === "working" && !session.status.background
 
-/** The first open card, docked above the banner. The caller keys it by card id, so a new card starts a fresh draft. */
+/** The server refuses a printed round's answer until the turn ends. Other cards answer a prompt that is up now. */
+const waitsForTurn = (card: QuestionCard, session: SessionInfo) =>
+  card.source === CardSourceRound && turnRuns(session)
+
+/**
+ * The open card, filling the Questions view. The caller keys it by session and card, so a new card starts a fresh
+ * sheet. A fragment, so the sheet takes the column's free height.
+ */
 function CardSheet({
   session,
-  card,
-  lastMessage,
-  post,
-  refetch,
-  hold,
-  crowded,
+  open,
   onScreen,
+  answerWanted,
+  onAnswerFocused,
 }: {
   /** The chat owns the screen, as a released card unmounts this sheet. */
   onScreen: () => void
   session: SessionInfo
-  card: QuestionCard
-  /** A failure banner or the first-prompt row takes height beside the card. */
-  crowded: boolean
-  lastMessage?: string
-  post: PostAnswer
-  refetch: () => void
-  /** Asks the chat to keep this sheet when it stops listing the card, or to let it go. */
-  hold: (on: boolean) => void
+  open: OpenCard
+  /** Focus the first answer of the current question, then report it. */
+  answerWanted: boolean
+  onAnswerFocused: () => void
 }) {
-  const { draft, setAnswers, setIndex, clear } = useRoundDraft(session.id, card.id)
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState("")
-  // Codex typed some keys and stopped: another Submit would type the rest on top of them.
-  const [stopped, setStopped] = useState(() => stoppedCalls.has(card.id))
-  const cards = sheetCardsOf(card)
-  // With the composer hidden, the card takes what the keyboard leaves instead of half the layout viewport.
-  const typing = useTypingInSheet()
+  const {
+    card,
+    questions: cards,
+    draft,
+    setAnswers,
+    setIndex,
+    pending,
+    error,
+    stopped,
+    send,
+  } = open
+  // For its scroll of the focused field into view once the keyboard is up.
+  useTypingInSheet()
+  const [focus, setFocus] = useState<{ index: number }>()
+  useOnChange(
+    answerWanted,
+    () => {
+      if (!answerWanted) return
+      setFocus({ index: draft.index })
+      onAnswerFocused()
+    },
+    { immediate: true },
+  )
   // A round may go with gaps (as in the Design chat): any answer or note is enough. Dialogs and permissions need every answer.
   const ready =
     card.source === CardSourceRound
@@ -90,71 +104,24 @@ function CardSheet({
 
   const drafted = () => cards.map((c) => draft.answers[c.label] ?? {})
 
-  const send = async (
-    answers: SessionAnswer[],
-    extra?: { release?: boolean; chat_about?: boolean },
-  ) => {
-    if (pending) return
-    setPending(true)
-    setError("")
-    // From now, as the chat can drop the card while the keys are still being typed.
-    if (claude) hold(true)
-    try {
-      const res = await post({
-        id: session.id,
-        source: card.source,
-        card_id: card.id,
-        answers,
-        ...extra,
-        last_message: lastMessage,
-      })
-      if (res.refused) {
-        if (res.reason === ReasonCodexNotReady)
-          setError("Codex is not ready for the answer yet. Retry in a moment.")
-        else if (res.reason === ReasonCodexStopped) {
-          stoppedCalls.add(card.id)
-          setStopped(true)
-          setError("Codex took part of the answer and stopped. Open Screen to finish it.")
-        } else setError(res.message ?? "The answer was refused.")
-        if (res.reason === ReasonStale) {
-          hold(false)
-          refetch()
-        }
-      } else {
-        hold(false)
-        clear()
-        refetch()
-        if (extra?.release) onScreen()
-      }
-    } catch {
-      setError("Could not send the answer. Try again.")
-    } finally {
-      setPending(false)
-    }
-  }
-
   return (
-    <Box
-      display="flex"
-      flexDirection="column"
-      gap="2"
-      maxH={typing ? undefined : preview ? "70dvh" : "50dvh"}
-      minH="0"
-      // A preview card, or any card with a row or banner beside it, can push what follows under the composer, so it gives way on a short screen.
-      flex={typing || preview || crowded ? "0 1 auto" : "none"}
-    >
+    <>
       <QuestionSheet
+        questions
         round={cards}
         answers={draft.answers}
         onAnswers={setAnswers}
         initialIndex={draft.index}
         onIndex={setIndex}
+        focus={focus}
         mode={mode}
         onChatAbout={noted && preview ? () => send(drafted(), { chat_about: true }) : undefined}
       />
       {error && <Text role="alert">{error}</Text>}
       <Box
         data-mock-part="actions"
+        // Sits closer to its sheet than the column's other items do.
+        mt="-1"
         display="flex"
         gap="2"
         justifyContent="flex-end"
@@ -183,29 +150,14 @@ function CardSheet({
         )}
         <Button
           emphasis="main"
-          disabled={!ready || pending || stopped}
+          disabled={!ready || pending || stopped || waitsForTurn(card, session)}
           onClick={() => ready && send(drafted())}
         >
           Submit
         </Button>
       </Box>
-    </Box>
+    </>
   )
-}
-
-/**
- * The card the sheet shows: the first one listed, else a held dialog card while its session stays blocked. The server
- * lists no card for a screen it cannot read, so a refused answer would otherwise vanish with its error.
- */
-function useSheetCard(session: SessionInfo, listed?: QuestionCard) {
-  const [held, setHeld] = useState<{ session: string; card: QuestionCard }>()
-  const blocked = session.status.state === SessionBlocked
-  if (held && (held.session !== session.id || (listed ? listed.id !== held.card.id : !blocked)))
-    setHeld(undefined)
-  const kept = held?.session === session.id && blocked ? held.card : undefined
-  const card = listed ?? kept
-  const hold = (on: boolean) => setHeld(on && card ? { session: session.id, card } : undefined)
-  return { card, hold }
 }
 
 /** A blocked notice repeats a Claude dialog or permission sheet, so only one area acts. Codex question sheets keep the notice. */
@@ -217,83 +169,149 @@ function sheetCoversBlock(kind: string, card?: QuestionCard): boolean {
   )
 }
 
-/** The chat of a Claude or Codex session on the Agents page: the messages, a plain Working row, the question sheet and the failure notice. */
+/**
+ * The chat of a Claude or Codex session on the Agents page. An open card splits it into Questions (the sheet) and
+ * Chat (the messages); the notices and cards show in both.
+ */
 export function AgentChat({
   session,
   chat,
   refetch,
-  post = postAnswer,
+  view: {
+    open,
+    key,
+    view,
+    onView,
+    unseen,
+    screenOpen,
+    openScreen,
+    closeScreen,
+    answerWanted,
+    answerFocused,
+  },
 }: {
   session: SessionInfo
   chat: SessionChatResponse
   refetch: () => void
-  post?: PostAnswer
+  view: AgentChatView
 }) {
-  const busy = session.status.state === "working" && !session.status.background
+  const busy = turnRuns(session)
+  const device = useDevice()
+  const keyboard = useKeyboardOpen()
+  // On a phone the keyboard leaves no room for the card, unless it is the only sign of why Submit is off.
+  const hideWorking = device === "phone" && keyboard && !(open && waitsForTurn(open.card, session))
   const failure = visibleFailure(session.failure)
   const tail = tailCard(session)
-  const listed = chat.questions[0]
-  const { card, hold } = useSheetCard(session, listed)
-  // By session id, so switching chats does not carry an open screen over.
-  const [screenFor, setScreenFor] = useState<string>()
-  const banner = failure && !sheetCoversBlock(failure.kind, listed) ? failure : undefined
+  const banner = failure && !sheetCoversBlock(failure.kind, chat.questions[0]) ? failure : undefined
+  const questions = view === "questions"
+  const working = (
+    <WorkingCard
+      mockPart="working-card"
+      working={busy ? {} : undefined}
+      tasks={chat.tasks}
+      current={chat.current}
+      others={chat.others}
+      sessionId={session.id}
+    />
+  )
   return (
     <FileLinkProvider base={{ session: session.id }} recheckKey={chat.messages.at(-1)?.id}>
-      {/* Sized by its content first, so the "No messages yet" row beside it cannot squeeze a card and banner under the composer. */}
-      <Box display="flex" flexDirection="column" gap="3" flex="1 1 auto" minH="0">
-        <ChatMessages
-          chat={chat}
-          sessionId={session.id}
-          end={<SwitchLine session={session} />}
-          showTools
-          bottom={
-            <WorkingCard
-              working={busy ? {} : undefined}
-              tasks={chat.tasks}
-              current={chat.current}
-              others={chat.others}
-              sessionId={session.id}
+      {/* Each child keeps its slot, so the message list does not remount while the view stays Chat. */}
+      <Box
+        display="flex"
+        flexDirection="column"
+        gap="3"
+        flex="1 1 auto"
+        minH="0"
+        overflowY={questions ? "auto" : undefined}
+        // The composer is outside this column, so the column's gap does not reach it.
+        pb={questions ? undefined : "3"}
+        // With the session header hidden for the keyboard, the switch would touch the top of the screen.
+        pt={questions && keyboard && device !== "desktop" ? "3" : undefined}
+      >
+        {open && (
+          <Box data-mock-part="switch" flex="none">
+            <ViewSwitch
+              view={view}
+              onView={onView}
+              withStatus={false}
+              waiting={unseen}
+              round={{
+                answered: open.questions.filter((c) => isAnswered(open.draft.answers[c.label], c))
+                  .length,
+                total: open.questions.length,
+              }}
             />
-          }
-        />
-        {session.first_prompt_pending && (
-          <Text role="status" fontSize="sm" color="fg.muted">
-            Starting the agent. Your first prompt is sent as soon as it is ready.
-          </Text>
+          </Box>
         )}
-        {card && (
-          <CardSheet
-            key={card.id}
-            session={session}
-            card={card}
-            lastMessage={chat.messages.at(-1)?.id}
-            post={post}
-            refetch={refetch}
-            hold={hold}
-            crowded={!!banner || !!session.first_prompt_pending}
-            onScreen={() => setScreenFor(session.id)}
-          />
+        {questions ? (
+          <>
+            {/* Hidden, not unmounted, so the card keeps its open rows. */}
+            <Box display={hideWorking ? "none" : "contents"}>{working}</Box>
+            {open && (
+              <Box data-questions-view="" display="contents">
+                <CardSheet
+                  key={key}
+                  session={session}
+                  open={open}
+                  onScreen={openScreen}
+                  answerWanted={answerWanted}
+                  onAnswerFocused={answerFocused}
+                />
+              </Box>
+            )}
+          </>
+        ) : (
+          <>
+            {chat.messages.length === 0 && !chat.archived && !chat.unreadable && (
+              <Text
+                color="text.muted"
+                flex="1"
+                display="flex"
+                alignItems="center"
+                justifyContent="center"
+              >
+                No messages yet
+              </Text>
+            )}
+            <ChatMessages
+              chat={chat}
+              sessionId={session.id}
+              end={<SwitchLine session={session} />}
+              showTools
+              bottom={working}
+            />
+            {session.first_prompt_pending && (
+              <Text data-mock-part="starting" role="status" fontSize="sm" color="fg.muted">
+                Starting the agent. Your first prompt is sent as soon as it is ready.
+              </Text>
+            )}
+          </>
         )}
-        {screenFor === session.id && (
-          <ScreenModal
-            target={session.id}
-            session={session}
-            onClose={() => setScreenFor(undefined)}
-          />
-        )}
-        <SessionNotices session={session} onScreen={() => setScreenFor(session.id)} />
-        {!failure && tail === "blocking" && <BlockingCard session={session} onDone={refetch} />}
-        {!failure && tail === "delivery" && <DeliveryCard session={session} onDone={refetch} />}
-        {banner && (
-          <FailureBanner
-            failure={banner}
-            session={session}
-            lastMessage={chat.messages.at(-1)?.id}
-            onStale={refetch}
-            newSession={false}
-            address=""
-          />
-        )}
+        {screenOpen && <ScreenModal target={session.id} session={session} onClose={closeScreen} />}
+        {/* Hidden when empty, so it takes no gap of the column. */}
+        <Box
+          data-mock-part="notices"
+          display="flex"
+          flexDirection="column"
+          gap="3"
+          flex="none"
+          _empty={{ display: "none" }}
+        >
+          <SessionNotices session={session} onScreen={openScreen} />
+          {!failure && tail === "blocking" && <BlockingCard session={session} onDone={refetch} />}
+          {!failure && tail === "delivery" && <DeliveryCard session={session} onDone={refetch} />}
+          {banner && (
+            <FailureBanner
+              failure={banner}
+              session={session}
+              lastMessage={chat.messages.at(-1)?.id}
+              onStale={refetch}
+              newSession={false}
+              address=""
+            />
+          )}
+        </Box>
       </Box>
     </FileLinkProvider>
   )

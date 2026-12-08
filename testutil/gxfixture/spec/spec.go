@@ -394,6 +394,8 @@ type Scenario struct {
 	// OptionPreviewShaped marks the option-preview scenario, whose whole content
 	// comes from the --shape value (catalog.OptionPreviewScenario).
 	OptionPreviewShaped bool
+	// ChatQuestionsShaped does the same for catalog.ChatQuestionsScenario.
+	ChatQuestionsShaped bool
 	// ClaimCardsShaped does the same for catalog.ClaimCardsScenario.
 	ClaimCardsShaped bool
 	// TicketWritersShaped does the same for catalog.TicketWritersScenario.

@@ -29,7 +29,7 @@ export function SessionNotices({
   const shown = (session.notices ?? []).filter((k) => noticeText[k])
   if (shown.length === 0) return null
   return (
-    <Box display="flex" flexDirection="column" gap="1" flex="none">
+    <Box display="flex" flexDirection="column" gap="3" flex="none">
       {shown.map((kind) => (
         <Box key={kind} role="status" display="flex" alignItems="center" gap="2">
           <Text fontSize="sm" color="fg.muted" flex="1">

@@ -292,6 +292,14 @@ The `option-preview` scenario is one plain Claude chat holding a question with O
 has a preview; an answer ends the dialog). After an answer
 the chat shows `<question>: <answer>` and a `Note:` line. Data: `testutil/gxfixture/catalog/questionscenarios.go`.
 
+The `chat-questions` scenario is one plain Claude chat (`start("chat-questions", { shape })`). Default shape `round`: a
+printed Grilling round of two questions (options with one recommended, then yes or no), the turn over and one
+background shell running, so the session is Working with background only and has no notice. `notice`: the same plus
+the `untrusted-read` (resize) notice. `busy`: the same card and task while the turn still runs; end it with
+`fixture.controlClaude(conversation, { action: "shell" })` (`finish` would make the session Idle). `starting`: only
+the Person's first message, an Idle session whose first prompt gx still holds, no card. Data:
+`testutil/gxfixture/catalog/chatquestions.go` and `bgtx/chatquestions.go`.
+
 The `dev-mode` scenario
 runs a Dev checkout (`server.web.dev-dir`, with `webui/package.json`) against the fake `pnpm` (`testutil/vitefake`),
 first on the server's PATH, in the state its shape names (`start("dev-mode", { shape })`; default `running`). The
@@ -1420,7 +1428,8 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
   - (a second flow, split for the 45 s slow limit, holds every `agents-tools` step: from "on `agents-tools` a session
     with only a shell call" through the 390px steps, and renaming the Working chat; the first flow holds the rest; the
     first flow also starts a New chat on the claude trust dialog (`requireTrust()`): the chat shows a trust card with
-    "Yes, I trust this folder" and "No, exit", Yes and Submit answer it, and gx then types the first prompt once; the
+    "Yes, I trust this folder" and "No, exit"; the Chat view shows the "Starting the agent" line; back in Questions,
+    Yes and Submit answer it, and gx then types the first prompt once; the
     header has no standalone Promote button; its "..." menu holds "Promote to Design" and "Rename" (which opens the
     popup); renaming the Working `agents-tools` chat types `/rename <name>` into its input while its turn runs and the
     session stays Working; the shared sidebar has no Unread mark, so viewing a session is checked as the server's unread
@@ -1447,7 +1456,8 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
 - **`agents-composer.e2e.ts`:** **76. Send and draft (and Promote to Design; a `/cost` holding U+1BCA0 runs once)**;
   - **78. Send refused**;
   - **91. Removed session draft**;
-  - **93. Shared draft** (the second page, the Agents page of the Design session, turns the composer on first).
+  - **93. Shared draft** (the second page, the Agents page of the Design session, picks Chat and turns the composer on
+    first).
   - **76.**
     - Scenario: `agents-promote`. The chat header's ⋯ menu offers "Move to workspace". After the send, the Sent messages
       popup shows the sent text as its newest row with the pill "Chat · <session name>". After the send steps: on a
@@ -1458,8 +1468,8 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
   - (`agents`, 1280 px: one PNG, then three images in one paste; thumbnails in order, "4 of 10 images"; two files
     dropped on the composer; then at 390 px the Add button takes a multi-file pick, and a busy session still takes
     images);
-  - **194. Add image button, design composer** (`design`: after "Turn on composer" on the Agents page, the picked
-    thumbnails show there for the same session);
+  - **194. Add image button, design composer** (`design`: after Chat and "Turn on composer" on the Agents page, the
+    picked thumbnails show there for the same session);
   - **187. Remove image and image limits** (the thumbnail leaves and the file leaves `<DataDir>/sessions/<id>/images`;
     11 picked, ten kept and two failed tiles with Remove, "Max 10 images").
 - **`composer-images-upload.e2e.ts`:** **195. Upload states**
@@ -1513,14 +1523,16 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     unchanged and `/` lists Codex built-ins)
 - **`agents-preview.e2e.ts`:** **223. Option preview card**
   - (scenario `option-preview`, shape `all`, 390px then 1280px: the pane shows the first drawing and then each tapped
-    option's; the card's height limit is 70% of the screen with no sideways scroll; the pane is under the options on the
+    option's; the composer is hidden with no sideways scroll; the pane is under the options on the
     phone and beside them on the wide screen; a note and Submit reach `gx agents chat`; a plain question asked next
-    keeps the 50% limit and has no "Chat about this"; then shape `multi`: a pick stays on its question and can change,
+    has a sheet taller than half the screen and no "Chat about this"; then shape `multi`: a pick stays on its
+    question and can change,
     Submit stays off until all three are answered, and all answers reach `gx agents chat`; then shape `wide-long` at
     390px: the pane scrolls sideways and the page does not; "Show the preview full screen" opens a view named
     `A One function` that scrolls both ways, and Close returns with the pick kept; then shape `screen`: the card shows
     the highlighted preview; a pick without a preview shows "This preview is on the terminal screen." and no
-    full-screen button; a note and Submit reach `gx agents chat`).
+    full-screen button; a note and Submit reach `gx agents chat`). After each Submit that closes the card, the chat
+    ends in Chat: no sheet, no View switch, the composer shows.
 - **`subagent-page.e2e.ts`:** **216. Subagent page**
   - (scenarios `subagents` and `card-pages`, 1280px then 390px, one `subagents` start per shape: `claude` links the
     running subagent as `<description> ↗` from the working card only, with no log link, on the Agents page (folded tools
@@ -1612,7 +1624,9 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
 - **`agents-permission.e2e.ts`:** **157. Close dialog, Agents page and design page (+158 design Allow once on a
   readable prompt; an unreadable one has only Show screen, and Esc from it leaves Blocked)**;
   - **158. Allow once and Deny, readable Claude prompt; held rename of a Blocked chat; refused; ignored Allow key; Codex
-    screen.** "Answer on screen" releases the hook (exit 0, no output), opens the screen with its key bar and brings
+    screen.** Each card chat opens on the "Questions (0 of N)" | "Chat" switch with Questions pressed; on the hook card
+    an "Other" answer counts and a note does not, and Chat and back keeps both. "Answer on screen" releases the hook
+    (exit 0, no output), opens the screen with its key bar and brings
     back no fallback card, also for a question with Option previews. A Codex dialog, readable or not, shows no card and
     a notice with only Show screen; `gx agents keys` leaves Blocked. A readable Claude prompt is answered through the
     question sheet (Yes or No plus Submit sends the option digit; the blocked notice is hidden). The notice stays only
@@ -1621,6 +1635,8 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     The held rename shows the new name in the sidebar
     and `gx agents list` at once, types nothing into the dialog, and sends `/rename <name>` once after the sheet
     answer's digit.
+    The ticket ask's Submit, Dismiss on the fallback card, "Answer on screen" and a permission card's Submit each end
+    in Chat: no sheet, no View switch, the composer shows.
 - **`backlog.e2e.ts`:** **233. Backlog and Start Design**
   - (one test, scenario `backlog`: the Epics menu has a Backlog item and the sidebar has no Backlog
     row, backlogs show 11, 5 and 0 open and Start Design is disabled on the empty one, the 5-ticket backlog's chat
@@ -1654,9 +1670,10 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     `shot-1.png` gets a link; `mocks/04-viewer.html` runs in the sandboxed frame: CSS, script, image and
     `fetch('data.json')` work, the `/v1/snapshot` read and the second-origin `fetch` fail, the second origin's
     `<script src>` loads, a `/v1/` write with `Origin: null` answers 403, and the raw link as a top-level page in a
-    second page ends on `/v1/files/t/`; the session's chat links the assistant message, the code span, the tool line,
-    the prompt and the question card, one `resolve` request per load and one more after a new message, with `.env` and a
-    missing path left plain; a file deleted after the chat loaded shows "File not found" in its hover card and a dimmed
+    second page ends on `/v1/files/t/`; the session opens in Questions and links the question card, then Chat links
+    the assistant message, the code span, the tool line and the prompt, one `resolve` request per view first shown and
+    one more after a new message, with `.env` and a missing path left plain;
+    a file deleted after the chat loaded shows "File not found" in its hover card and a dimmed
     link with no underline; `handler.go:42` opens `?line=42` with line 42 marked; the ticket page of `files-epic` links
     its relative and absolute paths, hover cards of a new chat message open per kind (Markdown text, Mermaid svg, HTML
     placeholder with no frame, image, code with line 42 marked, "No preview" for `big.log` and `doc.pdf`), keyboard

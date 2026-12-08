@@ -510,13 +510,15 @@ test("224. Dev build runs", async ({ page, context, start }) => {
     await expect(output).toBeVisible()
     return output.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight <= 1)
   }
-  /** Scrolls the box and returns once the page has handled the scroll event. */
+  /** A real wheel over the box. Returns once the box is there and the page has handled the scroll. */
   const scrollOutput = async (to: "top" | "bottom") => {
-    await expect(output).toBeVisible()
-    await output.evaluate(async (el, to) => {
-      el.scrollTop = to === "top" ? 0 : el.scrollHeight
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
-    }, to)
+    await output.hover()
+    await page.mouse.wheel(0, to === "top" ? -100_000 : 100_000)
+    if (to === "bottom") await expect.poll(atBottom).toBe(true)
+    else await expect.poll(() => output.evaluate((el) => el.scrollTop)).toBe(0)
+    await output.evaluate(
+      () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+    )
   }
 
   await test.step("the output opens at the newest line and follows it", async () => {

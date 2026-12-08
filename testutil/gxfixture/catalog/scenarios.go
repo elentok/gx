@@ -920,6 +920,8 @@ var Scenarios = map[string]scenario{
 	"permission": permissionQuestion(),
 	// option-preview: a chat holding a question with Option previews (--shape).
 	"option-preview": {OptionPreviewShaped: true},
+	// chat-questions: a plain chat with an open question round (--shape).
+	"chat-questions": {ChatQuestionsShaped: true},
 	// edge: a project with no epics, an epic with no tickets, and a ticket
 	// blocked by a dependency that is not merged.
 	"edge": {

@@ -2,7 +2,7 @@ import { appendFileSync } from "node:fs"
 import type { Locator, Page } from "@playwright/test"
 import type { SessionChatResponse } from "../src/generated/server"
 import { expect, test } from "./fixture"
-import { appendSubagentCall, go, sessions } from "./agentsKit"
+import { appendSubagentCall, go, sessions, WORKING_CARD } from "./agentsKit"
 
 const DESIGN = "#/d/demo:design-epic"
 const FINISHED = "Check the wire types"
@@ -20,9 +20,9 @@ const namedLink = (page: Page, description: string) =>
   page.getByRole("link", { name: `${description} ↗`, exact: true })
 /** The chat entry's link; the working card links a running subagent by the same name. */
 const callLink = (page: Page, description: string) =>
-  namedLink(page, description).and(page.locator(":not([data-mock-part='card'] *)"))
+  namedLink(page, description).and(page.locator(`:not(${WORKING_CARD} *)`))
 const cardLink = (page: Page, description: string) =>
-  namedLink(page, description).and(page.locator("[data-mock-part='card'] *"))
+  namedLink(page, description).and(page.locator(`${WORKING_CARD} *`))
 const backLink = (page: Page) => page.getByRole("link", { name: "← Back to parent chat" })
 const title = (page: Page, text: string) =>
   expect(page.getByRole("heading", { level: 1, name: text })).toBeVisible()
@@ -150,7 +150,7 @@ test("216. Subagent page", async ({ page, start }) => {
   const two = await start("subagents", { shape: "card-two-running" })
   const ts = two.subagents!
   const chatUrl = new RegExp(`#/agents/${ts.sessionId}$`)
-  const card = page.locator("[data-mock-part='card']")
+  const card = page.locator(WORKING_CARD)
   const states = async () => {
     const chat: SessionChatResponse = JSON.parse(
       await two.cli("agents", "chat", ts.sessionId, "--json"),
@@ -347,7 +347,7 @@ test("216. Subagent page", async ({ page, start }) => {
 // the card over SSE, again after the tab is hidden and shown. focus.test.tsx and AgentsPage.subagent.test.tsx (vitest)
 // and the Go watch tests each see one half.
 test("222. Working card live updates", async ({ page, start }) => {
-  const card = page.locator("[data-mock-part='card']")
+  const card = page.locator(WORKING_CARD)
   // Only the subagent's file grows in this flow: the parent writes nothing.
   const two = await start("subagents", { shape: "card-two-running" })
   const tickets = two.taskFiles["subagent-card-tickets-file"]

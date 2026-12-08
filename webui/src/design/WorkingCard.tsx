@@ -206,13 +206,22 @@ function TaskRow({
 type WorkingCardProps = Pick<SessionChatResponse, "tasks" | "current" | "others"> & {
   working?: WorkingStep
   sessionId: string
+  /** The card's name in a page's mock. */
+  mockPart?: string
 }
 
 export function WorkingCard(props: WorkingCardProps) {
   return <SessionWorkingCard key={props.sessionId} {...props} />
 }
 
-function SessionWorkingCard({ working, tasks = [], current, others, sessionId }: WorkingCardProps) {
+function SessionWorkingCard({
+  working,
+  tasks = [],
+  current,
+  others,
+  sessionId,
+  mockPart = "card",
+}: WorkingCardProps) {
   const storageKey = `gx.working-card.v1.${sessionId}`
   const [collapsed, setCollapsed] = useState(() => {
     try {
@@ -241,12 +250,12 @@ function SessionWorkingCard({ working, tasks = [], current, others, sessionId }:
   if (!working && !hasTasks) return null
   let subagents = 0
   let finished = 0
-  const mockPart = (t: SessionTask) => {
+  const rowPart = (t: SessionTask) => {
     if (t.finished) return `done-row-${++finished}`
     return t.kind === "subagent" ? `subagent-row-${++subagents}` : undefined
   }
   return (
-    <Card tone="muted" live={!!working} maxHeight="40dvh" data-mock-part="card">
+    <Card tone="muted" live={!!working} maxHeight="40dvh" data-mock-part={mockPart}>
       {working && (
         <Box display="flex" alignItems="center" gap="2">
           <WorkingRow {...working} current={current} others={others} inCard />
@@ -309,7 +318,7 @@ function SessionWorkingCard({ working, tasks = [], current, others, sessionId }:
                 now={now}
                 open={openRows.has(key)}
                 onToggle={() => toggleRow(key)}
-                mockPart={mockPart(t)}
+                mockPart={rowPart(t)}
               />
             ))}
           </Box>

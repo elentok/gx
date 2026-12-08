@@ -1,14 +1,6 @@
 import type { Locator } from "@playwright/test"
-import { cardSession, chatOf, go } from "./agentsKit"
+import { cardSession, chatOf, endsInChat, go } from "./agentsKit"
 import { expect, test } from "./fixture"
-
-/** The sheet's height limit as a share of the screen; it sits on the box around the sheet. */
-const heightLimit = async (sheet: Locator) => {
-  await expect(sheet).toBeVisible()
-  return sheet
-    .locator("..")
-    .evaluate((el) => parseFloat(getComputedStyle(el).maxHeight) / innerHeight)
-}
 
 const boxesOf = async (options: Locator, pane: Locator) => ({
   options: (await options.boundingBox())!,
@@ -37,7 +29,10 @@ test("223. Option preview card: previews per pick, 390px layout, note and answer
     await expect(pane).toContainText(drawing)
   }
 
-  await expect.poll(() => heightLimit(sheet)).toBeCloseTo(0.7, 2)
+  // By attribute: a role query cannot tell a hidden composer from a missing one.
+  const composerBox = page.locator('[data-mock-part="composer"]')
+  await expect(composerBox).toHaveCount(1)
+  await expect(composerBox).toBeHidden()
   await expect
     .poll(() =>
       page.evaluate(
@@ -63,12 +58,12 @@ test("223. Option preview card: previews per pick, 390px layout, note and answer
   await sheet.getByRole("button", { name: "Note on question 1" }).click()
   await sheet.getByPlaceholder("Note on this question").fill("keep the nav short")
   await page.getByRole("button", { name: "Submit", exact: true }).click()
-  await expect(sheet).toHaveCount(0)
+  await endsInChat(page)
   await expect
     .poll(() => fixture.cli("agents", "chat", id))
     .toMatch(/Which layout\?: Stacked[\s\S]*Note: keep the nav short/)
 
-  // A card with no previews keeps the smaller limit.
+  // A card with no previews also fills the column.
   await fixture.controlClaude((await chatOf(fixture, id)).conversation_id, {
     action: "askquestion",
     ask: {
@@ -87,7 +82,7 @@ test("223. Option preview card: previews per pick, 390px layout, note and answer
     },
   })
   await expect(sheet).toContainText("Which color?")
-  await expect.poll(() => heightLimit(sheet)).toBeCloseTo(0.5, 2)
+  await expect.poll(async () => (await sheet.boundingBox())!.height).toBeGreaterThan(800 / 2)
   await expect(sheet.getByRole("button", { name: "Chat about this" })).toHaveCount(0)
 
   // Several questions: a pick stays on its question until Submit.
@@ -112,7 +107,7 @@ test("223. Option preview card: previews per pick, 390px layout, note and answer
   await expect(dot(3)).toHaveAttribute("aria-current", "step")
   await expect(sheet.getByText("3 of 3 answered")).toBeVisible()
   await submit.click()
-  await expect(sheet).toHaveCount(0)
+  await endsInChat(page)
   await expect
     .poll(() => multi.cli("agents", "chat", second.id))
     .toMatch(/Which layout\?: Grid[\s\S]*Which header\?: Tall[\s\S]*Which color\?: Blue/)
@@ -164,7 +159,7 @@ test("223. Option preview card: previews per pick, 390px layout, note and answer
   await sheet.getByRole("button", { name: "Note on question 1" }).click()
   await sheet.getByPlaceholder("Note on this question").fill("keep the nav short")
   await submit.click()
-  await expect(sheet).toHaveCount(0)
+  await endsInChat(page)
   await expect
     .poll(() => screen.cli("agents", "chat", fourth.id))
     .toMatch(/Which layout\?: Stacked[\s\S]*Note: keep the nav short/)

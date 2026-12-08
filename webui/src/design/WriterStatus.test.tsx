@@ -534,16 +534,14 @@ test("sending the answers returns to Status, also once the round is gone", async
   await waitFor(() => expect(pressedViews()).toEqual(statusShown))
 })
 
-test("Escape from Questions returns to Status", async () => {
+test("Escape from Questions stays in Questions", async () => {
   await renderAsking()
-  // The chat adds its Escape listener in an effect that may not have run yet, so press again until it answers.
-  await waitFor(() => {
-    fireEvent.keyDown(window, { key: "Escape" })
-    expect(screen.getByRole("region", { name: "writer 1" })).toBeTruthy()
-  })
-  expect(writingView().getByRole("button", { name: "Status" }).getAttribute("aria-pressed")).toBe(
-    "true",
-  )
+  fireEvent.keyDown(window, { key: "Escape" })
+  expect(
+    writingView()
+      .getByRole("button", { name: /^Questions/ })
+      .getAttribute("aria-pressed"),
+  ).toBe("true")
 })
 
 const blocked: Partial<SessionInfo> = {

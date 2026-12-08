@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -48,28 +49,87 @@ func isHintRow(t string) bool {
 	return strings.HasPrefix(t, "shift+tab ") || strings.HasPrefix(t, "ctrl+")
 }
 
-// headerAndBody reads the title and body between the last rule above the
+// headerAndBody reads the title and body rows between the last rule above the
 // question row q and the question.
-func headerAndBody(rows []string, q int) (header, body string) {
-	start := 0
-	for i := q - 1; i >= 0; i-- {
-		if isRule(rows[i]) {
-			start = i + 1
-			break
-		}
-	}
-	var lines []string
-	for _, row := range rows[start:q] {
+func headerAndBody(rows []string, q int) (header string, body []string) {
+	for _, row := range dialogTop(rows, q) {
 		t := strings.TrimSpace(row)
 		switch {
-		case t == "", isDashRule(t), strings.HasPrefix(t, "Tip:"), strings.HasPrefix(t, "cwd:"):
+		case isNoiseRow(t), isDashRule(t):
 		case header == "":
 			header = Normalize(t)
 		default:
-			lines = append(lines, t)
+			if line := Normalize(t); line != "" {
+				body = append(body, line)
+			}
 		}
 	}
-	return header, Normalize(lines...)
+	return header, body
+}
+
+// dialogTop is the rows between the last rule above the question row q and q.
+func dialogTop(rows []string, q int) []string {
+	for i := q - 1; i >= 0; i-- {
+		if isRule(rows[i]) {
+			return rows[i+1 : q]
+		}
+	}
+	return rows[:q]
+}
+
+func isNoiseRow(t string) bool {
+	return t == "" || strings.HasPrefix(t, "Tip:") || strings.HasPrefix(t, "cwd:")
+}
+
+// DialogBlock is a dialog that boxes its command or diff between ╌ rules.
+type DialogBlock struct {
+	// Before and After are the text rows around the box, without the header.
+	Before, After []string
+	// Lines is the boxed text as written, without the dialog's left margin.
+	Lines []string
+}
+
+// readBlock is nil for a dialog without a pair of ╌ rules.
+func readBlock(rows []string, q int) *DialogBlock {
+	top := dialogTop(rows, q)
+	first, last := slices.IndexFunc(top, isDashRule), -1
+	for i, row := range top {
+		if isDashRule(row) {
+			last = i
+		}
+	}
+	if first == last {
+		return nil
+	}
+	text := func(rows []string) (out []string) {
+		for _, row := range rows {
+			if t := strings.TrimSpace(row); !isNoiseRow(t) && !isDashRule(t) {
+				out = append(out, Normalize(t))
+			}
+		}
+		return out
+	}
+	b := &DialogBlock{After: text(top[last+1:])}
+	margin := 0
+	if before := text(top[:first]); len(before) > 0 {
+		b.Before = before[1:]
+		h := top[slices.IndexFunc(top, func(r string) bool { return !isNoiseRow(strings.TrimSpace(r)) })]
+		margin = len(h) - len(strings.TrimLeft(h, " "))
+	}
+	// A row that reaches the right margin was hard-wrapped by the dialog.
+	full := utf8.RuneCountInString(strings.TrimSpace(top[first])) - 1
+	wrapped := false
+	for _, row := range top[first+1 : last] {
+		row = strings.TrimRight(row, " ")
+		line := row[min(margin, len(row)-len(strings.TrimLeft(row, " "))):]
+		if wrapped {
+			b.Lines[len(b.Lines)-1] += line
+		} else {
+			b.Lines = append(b.Lines, line)
+		}
+		wrapped = utf8.RuneCountInString(row) >= full
+	}
+	return b
 }
 
 // countdown is the time left in claude's auto-block warning ("will
@@ -95,9 +155,13 @@ const (
 // DialogView is any numbered-option dialog on screen, whatever its header.
 // The zero value (Kind DialogUnreadable) means no such dialog was found.
 type DialogView struct {
-	Kind     DialogKind
-	Header   string
-	Body     string
+	Kind   DialogKind
+	Header string
+	Body   string
+	// BodyLines is Body with the screen's rows kept apart, for display.
+	BodyLines []string
+	// Block is the same text split around the ╌ box, or nil with no box.
+	Block    *DialogBlock
 	Question string
 	Options  []string
 	// Cursor is the 0-based index of the option the ❯ cursor is on, or -1.
@@ -148,20 +212,23 @@ func ReadDialog(rows []string) DialogView {
 		return DialogView{}
 	}
 
-	header, body := headerAndBody(rows, q)
+	header, lines := headerAndBody(rows, q)
+	body := Normalize(lines...)
 	kind := DialogPermission
 	if strings.HasPrefix(strings.TrimSpace(rows[q]), planQuestionPrefix) {
 		kind = DialogPlan
 	}
 	return DialogView{
-		Kind:     kind,
-		Header:   header,
-		Body:     body,
-		Question: Normalize(rows[q]),
-		Options:  options,
-		Cursor:   cursor,
-		PlainYes: options[0] == "Yes",
-		ID:       dialogID(header, body),
+		Kind:      kind,
+		Header:    header,
+		Body:      body,
+		BodyLines: lines,
+		Block:     readBlock(rows, q),
+		Question:  Normalize(rows[q]),
+		Options:   options,
+		Cursor:    cursor,
+		PlainYes:  options[0] == "Yes",
+		ID:        dialogID(header, body),
 	}
 }
 

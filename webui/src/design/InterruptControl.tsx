@@ -11,7 +11,10 @@ export function InterruptControl({
   pending,
   onInterrupt,
   buttonProps,
+  onConfirmOpen,
 }: {
+  /** Told while the confirm is open. Must be stable. */
+  onConfirmOpen?: (open: boolean) => void
   connected: boolean
   /** A write is in flight. */
   pending: boolean
@@ -24,6 +27,12 @@ export function InterruptControl({
   const ref = useRef<HTMLButtonElement>(null)
   const wide = useWide()
   const disabled = !connected || pending
+  const confirming = open !== false
+  useEffect(() => {
+    if (!confirming) return
+    onConfirmOpen?.(true)
+    return () => onConfirmOpen?.(false)
+  }, [confirming, onConfirmOpen])
   useEffect(() => {
     if (!wide || disabled) return
     // Capture phase, so we judge what is on top before this same Escape closes it. For the same reason a

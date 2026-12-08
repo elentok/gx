@@ -483,6 +483,7 @@ test("a new conversation sticks the scroller to the bottom again, even after the
     await screen.findByText("old talk")
     const scroller = sets.at(-1)![0]
     expect(sets.at(-1)![1]).toBe(1000)
+    fireEvent.wheel(scroller, { deltaY: -100 })
     top = 0
     fireEvent.scroll(scroller)
     sets.length = 0
@@ -530,6 +531,7 @@ test("the scroller follows content that grows without a new message, until the r
     height = 1400
     grew()
     expect(sets.at(-1)?.[1]).toBe(1400)
+    fireEvent.wheel(scroller, { deltaY: -100 })
     top = 0
     fireEvent.scroll(scroller)
     sets.length = 0
@@ -1070,12 +1072,27 @@ test("the Chat view has no sheet; the Questions view's sheet has no fold chevron
   expect(inQuestions()).toBe(true)
 })
 
-test("Escape shows the chat, also from the note field", async () => {
+const escapeKeepsQuestions = (target: Element = document.body) => {
+  fireEvent.keyDown(target, { key: "Escape" })
+  expect(inQuestions()).toBe(true)
+}
+
+test("Escape on the page and in the note field keeps Questions", async () => {
   renderChat([session()], focusChat())
   await screen.findByRole("group", { name: "Questions" })
   fireEvent.click(screen.getByRole("button", { name: "Note" }))
-  fireEvent.keyDown(screen.getByRole("textbox", { name: "Message" }), { key: "Escape" })
-  expect(await screen.findByText("earlier talk")).toBeTruthy()
+  escapeKeepsQuestions(screen.getByRole("textbox", { name: "Message" }))
+  escapeKeepsQuestions()
+})
+
+test("a Working session's Escape opens no Interrupt confirm in Questions, and does in Chat", async () => {
+  renderChat([session({ status: { state: "working" } })], focusChat())
+  await screen.findByRole("group", { name: "Questions" })
+  escapeKeepsQuestions()
+  expect(screen.queryByRole("alertdialog", { name: "Interrupt the agent?" })).toBeNull()
+  await showChat()
+  fireEvent.keyDown(document.body, { key: "Escape" })
+  expect(await screen.findByRole("alertdialog", { name: "Interrupt the agent?" })).toBeTruthy()
 })
 
 test("Escape with the Send popover open closes only the popover", async () => {
@@ -1089,8 +1106,7 @@ test("Escape with the Send popover open closes only the popover", async () => {
     expect(screen.queryByRole("alertdialog")).toBeNull()
   })
   expect(inQuestions()).toBe(true)
-  fireEvent.keyDown(document.body, { key: "Escape" })
-  expect(await screen.findByText("earlier talk")).toBeTruthy()
+  escapeKeepsQuestions()
 })
 
 test("Escape with the ⋯ menu open closes only the menu", async () => {
@@ -1104,8 +1120,7 @@ test("Escape with the ⋯ menu open closes only the menu", async () => {
     expect(screen.queryByRole("menu")).toBeNull()
   })
   expect(inQuestions()).toBe(true)
-  fireEvent.keyDown(document.body, { key: "Escape" })
-  expect(await screen.findByText("earlier talk")).toBeTruthy()
+  escapeKeepsQuestions()
 })
 
 test("Escape with the phone ⋯ sheet open closes only the sheet", async () => {
@@ -1125,8 +1140,7 @@ test("Escape with the phone ⋯ sheet open closes only the sheet", async () => {
       expect(screen.queryByRole("menu")).toBeNull()
     })
     expect(inQuestions()).toBe(true)
-    fireEvent.keyDown(document.body, { key: "Escape" })
-    expect(await screen.findByText("earlier talk")).toBeTruthy()
+    escapeKeepsQuestions()
   } finally {
     vi.unstubAllGlobals()
   }
@@ -1148,8 +1162,7 @@ test("Escape with the phone steps modal open closes only the modal", async () =>
       expect(screen.queryByRole("dialog", { name: "Design progress steps" })).toBeNull(),
     )
     expect(inQuestions()).toBe(true)
-    fireEvent.keyDown(document.body, { key: "Escape" })
-    expect(await screen.findByText("earlier talk")).toBeTruthy()
+    escapeKeepsQuestions()
   } finally {
     vi.unstubAllGlobals()
   }
@@ -1166,8 +1179,7 @@ test("Escape with the failure banner's screen modal open closes only the modal",
   fireEvent.keyDown(document.body, { key: "Escape" })
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Screen" })).toBeNull())
   expect(inQuestions()).toBe(true)
-  fireEvent.keyDown(document.body, { key: "Escape" })
-  expect(await screen.findByText("earlier talk")).toBeTruthy()
+  escapeKeepsQuestions()
 })
 
 test("a successful send shows the chat; a refused send keeps Questions and shows the error", async () => {

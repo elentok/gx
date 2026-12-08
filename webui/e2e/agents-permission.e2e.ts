@@ -8,11 +8,14 @@ import {
   cardSession,
   chatOf,
   claudeIdle,
+  endsInChat,
   go,
   moreActions,
+  pickView,
   row,
   sessions,
   sidebar,
+  viewSwitch,
 } from "./agentsKit"
 
 /** The Dismiss of a question sheet or card. A session notice (role status) has its own Dismiss, so it is left out. */
@@ -60,6 +63,12 @@ async function answerCard(
   await leavesBlocked(fixture, blocked.s.id)
 }
 const screenDialog = (page: Page) => page.getByRole("dialog", { name: "Screen" })
+
+const switchButtons = (page: Page) => viewSwitch(page).getByRole("button")
+async function opensOnQuestions(page: Page, total: number) {
+  await expect(switchButtons(page)).toHaveText([`Questions (0 of ${total})`, "Chat"])
+  await expect(switchButtons(page).first()).toHaveAttribute("aria-pressed", "true")
+}
 
 const BASH_DIALOG = (command: string) => [
   "────────────────────",
@@ -289,6 +298,7 @@ test("158. Allow once and Deny, readable Claude prompt; refused; Ignored Allow k
   await go(page, `#/agents/${hookCard.id}`)
   await expect(sheet).toBeVisible()
   await expect(sheet).toContainText("0 of 3 answered")
+  await opensOnQuestions(page, 3)
   // Submit, Dismiss and the screen button sit beside the group, not in it.
   await expect(page.getByRole("button", { name: "Submit", exact: true })).toBeDisabled()
   await expect(page.getByRole("button", { name: "Huh?" })).toHaveCount(0)
@@ -300,13 +310,24 @@ test("158. Allow once and Deny, readable Claude prompt; refused; Ignored Allow k
     .first()
     .fill("Postgres")
   await expect(sheet).toContainText("1 of 3 answered")
+  await expect(switchButtons(page)).toHaveText(["Questions (1 of 3)", "Chat"])
   // Picking an answer moves to the next question.
   await sheet.getByRole("button", { name: "Note on question 2" }).click()
-  await expect(sheet.getByPlaceholder("Note on this question")).toBeVisible()
+  await sheet.getByPlaceholder("Note on this question").fill("small")
+  await expect(switchButtons(page)).toHaveText(["Questions (1 of 3)", "Chat"])
+  await pickView(page, "Chat")
+  await expect(sheet).toHaveCount(0)
+  await pickView(page, "Questions")
+  await expect(switchButtons(page)).toHaveText(["Questions (1 of 3)", "Chat"])
+  await expect(sheet.getByPlaceholder("Note on this question")).toHaveValue("small")
+  await expect(
+    sheet.getByRole("textbox", { name: /^Answer to question/, includeHidden: true }).first(),
+  ).toHaveValue("Postgres")
 
   const fallback = await cardOf("claude-dialog", "Which color?")
   await go(page, `#/agents/${fallback.id}`)
-  await expect(sheet).toBeVisible()
+  await expect(sheet).toContainText("Which color?")
+  await opensOnQuestions(page, 1)
   await expect(sheet.getByRole("button", { name: /^Note on question/ })).toHaveCount(0)
   await expect(sheetDismiss(page)).toBeVisible()
   await expect(page.getByRole("button", { name: "Huh?" })).toHaveCount(0)
@@ -318,7 +339,8 @@ test("158. Allow once and Deny, readable Claude prompt; refused; Ignored Allow k
   // Permission and plan cards: exact labels, nothing preselected, no Huh?.
   const wrapped = await cardOf("permission", "ask again for this command")
   await go(page, `#/agents/${wrapped.id}`)
-  await expect(sheet).toBeVisible()
+  await expect(sheet).toContainText("ask again for this command")
+  await opensOnQuestions(page, 1)
   await expect(sheet.getByRole("button", { pressed: true })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Huh?" })).toHaveCount(0)
   await expect(sheetDismiss(page)).toBeVisible()
@@ -328,6 +350,7 @@ test("158. Allow once and Deny, readable Claude prompt; refused; Ignored Allow k
   await expect(page.getByText("second step")).toBeVisible()
   await expect(sheet.getByRole("button", { name: /Yes, and auto-accept edits/ })).toBeVisible()
   await expect(sheet.getByRole("button", { name: /Yes, and manually approve edits/ })).toBeVisible()
+  await opensOnQuestions(page, 1)
   await expect(page.getByRole("button", { name: "Submit", exact: true })).toBeDisabled()
   await sheet.getByRole("button", { name: /Tell Claude what to change/ }).click()
   await expect(page.getByRole("button", { name: "Submit", exact: true })).toBeDisabled()
@@ -339,18 +362,23 @@ test("158. Allow once and Deny, readable Claude prompt; refused; Ignored Allow k
   await go(page, `#/agents/${codexCard.id}`)
   await expect(sheet).toContainText("0 of 3 answered")
   await expect(sheet.getByRole("button", { name: "Note on question 1" })).toBeVisible()
+  await opensOnQuestions(page, 3)
   await expect(page.getByRole("button", { name: "Huh?" })).toHaveCount(0)
   const ticketAsk = await cardOf("ticket-ask", "")
   await go(page, `#/agents/${ticketAsk.id}`)
-  await expect(sheet).toBeVisible()
+  await opensOnQuestions(page, 1)
   await expect(page.getByRole("button", { name: "Submit", exact: true })).toBeDisabled()
   await expect(page.getByRole("button", { name: "Huh?" })).toHaveCount(0)
   await expect(sheetDismiss(page)).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Answer on screen" })).toHaveCount(0)
+  await sheet.getByRole("textbox", { name: /^Answer to question/ }).fill("the first one")
+  await submit(page).click()
+  await endsInChat(page)
   const round = await cardOf("round", "Which store?")
   await go(page, `#/agents/${round.id}`)
   await expect(sheet).toContainText("Which store?")
   await expect(sheet.getByRole("button", { name: "Huh?" }).first()).toBeVisible()
+  await opensOnQuestions(page, 2)
   await expect(sheetDismiss(page)).toHaveCount(0)
 
   // On a phone the sheet fits the width.
@@ -483,12 +511,13 @@ test("158. Allow once and Deny, readable Claude prompt; refused; Ignored Allow k
   await expect(sheet).toBeVisible()
   await sheetDismiss(page).click()
   await leavesBlocked(fixture, fallback.id)
-  await expect(sheet).toHaveCount(0)
+  await endsInChat(page)
   await go(page, `#/agents/${hookCard.id}`)
   await expect(sheet).toBeVisible()
   await page.getByRole("button", { name: "Answer on screen" }).click()
   await expect(sheet).toHaveCount(0)
   await closeScreen(page)
+  await endsInChat(page)
 
   // Answered at the terminal: the permission card clears with no click in the page.
   await go(page, `#/agents/${wrapped.id}`)
@@ -504,6 +533,7 @@ test("158. Allow once and Deny, readable Claude prompt; refused; Ignored Allow k
   await expect(sheet).toContainText("rg allow-me")
   await expect(failure(page)).toHaveCount(0)
   await answerCard(page, fixture, allow, before, "Yes", "1")
+  await endsInChat(page)
 
   const deny = await blockIdle(fixture, BASH_DIALOG("rg deny-me"))
   before = await fixture.input(deny.conv)

@@ -1,14 +1,20 @@
 import { type ComponentProps, useState } from "react"
 import { act, cleanup } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
+import { AgentChat } from "../agents/AgentChat"
+import { useAgentChatView } from "../agents/useAgentChatView"
 import { FileLinkProvider } from "../files/FileLinkContext"
 import type { ResolveBase } from "../files/resolve"
 import { stubResolver } from "../files/stubResolver.testutil"
-import type { SessionChatMessage, SessionChatResponse } from "../generated/server"
+import type { SessionChatMessage, SessionChatResponse, SessionInfo } from "../generated/server"
 import { renderThemed } from "../ui/render"
 import { ChatMessages } from "./ChatCore"
 
 afterEach(cleanup)
+
+function AgentsChat(props: Omit<ComponentProps<typeof AgentChat>, "view">) {
+  return <AgentChat {...props} view={useAgentChatView(props)} />
+}
 
 const bases: ResolveBase[] = []
 vi.mock("../files/resolve", async (orig) => {
@@ -133,16 +139,9 @@ describe("file links in the chat", () => {
 
   it("keeps the session id as the resolve base on the Design and Agents pages", async () => {
     bases.length = 0
-    const { AgentChat } = await import("../agents/AgentChat")
     renderThemed(
-      <AgentChat
-        session={
-          {
-            id: "s-a",
-            dir: "/x",
-            status: { state: "idle" },
-          } as unknown as Parameters<typeof AgentChat>[0]["session"]
-        }
+      <AgentsChat
+        session={{ id: "s-a", dir: "/x", status: { state: "idle" } } as unknown as SessionInfo}
         chat={chatOf(base)}
         refetch={() => {}}
       />,

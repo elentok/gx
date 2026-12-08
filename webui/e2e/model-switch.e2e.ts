@@ -3,7 +3,7 @@ import { join } from "node:path"
 import type { Page } from "@playwright/test"
 import type { SessionInfo } from "../src/generated/server"
 import { expect, nav, test, type Fixture } from "./fixture"
-import { go, moreActions, sessions } from "./agentsKit"
+import { go, moreActions, pickView, sessions } from "./agentsKit"
 
 const LEADER = "ControlOrMeta+e"
 
@@ -424,6 +424,8 @@ test("205. Model switch", async ({ page, start }) => {
   // leaves Settings alone, and the Models section notes the lagging alias but not a Codex model.
   const design0 = (await sessions(fixture)).find((s) => s.design)!
   await go(page, `#/agents/${design0.id}`)
+  // The design session has open questions, so its chat starts in Questions, with no composer.
+  await pickView(page, "Chat")
   await outdated.click()
   await expect(popover.getByTestId("tiers-note")).toContainText(
     /Settings use .* for the .* tiers?\./,
@@ -477,8 +479,10 @@ test("205. Model switch", async ({ page, start }) => {
     await page.getByRole("button", nav("Switch to Claude Fable 5.2")).click()
   }
   await switchDesign()
+  // Only a page that was open while the switch ran shows this line, so read it here, not after navigating.
+  await expect(page.getByTestId("switch-line")).toHaveText("Switched to Claude Fable 5.2.")
   await go(page, "#/d/demo:switch-design")
-  await expect(page.getByRole("region", nav("Chat"))).toContainText("Switched to Claude Fable 5.2.")
+  await expect(page.getByRole("region", nav("Chat"))).toContainText("the scripted run is over")
   await expect(advancing).toHaveCount(0)
   // Story 29: the switch changed the session only, not Settings.
   expect((await fixture.cli("config", "get", "agents.claude.model")).trim()).toBe("fable")

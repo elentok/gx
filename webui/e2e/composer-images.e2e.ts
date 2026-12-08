@@ -11,6 +11,7 @@ import {
   sendButton,
   sessions,
   thumbs,
+  pickView,
   turnOnComposer,
 } from "./agentsKit"
 
@@ -106,6 +107,7 @@ test("194. Add image button, design composer", async ({ page, start }) => {
 
   // The same session on the Agents page shows the same thumbnails.
   await go(page, `#/agents/${design.id}`)
+  await pickView(page, "Chat")
   await turnOnComposer(page)
   await expect(composer(page)).toBeVisible()
   await expect(thumbs(page)).toHaveCount(2)

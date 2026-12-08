@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test"
+import type { Locator, Page } from "@playwright/test"
 import { expect, nav, test } from "./fixture"
 import {
   ask,
@@ -9,6 +9,7 @@ import {
   messageBox,
   moreActions,
   openNewAgent,
+  pickView,
   promptBox,
   REPLY,
   sessions,
@@ -16,16 +17,10 @@ import {
   turnOnComposer,
 } from "./agentsKit"
 
-/** The chat's scroll box, found from a message in it. */
-const scrollBox = (page: Page, text: string) => page.getByText(text, { exact: true }).first()
-const scrollTo = async (page: Page, text: string, top: boolean) => {
-  const message = scrollBox(page, text)
-  await expect(message).toBeVisible()
-  await message.evaluate((el, toTop) => {
-    let box = el.parentElement
-    while (box && getComputedStyle(box).overflowY !== "auto") box = box.parentElement
-    box!.scrollTop = toTop ? 0 : box!.scrollHeight
-  }, top)
+/** A real wheel over a message in view: only the reader's own input stops the chat following. */
+const wheel = async (page: Page, over: Locator, deltaY: number) => {
+  await over.hover()
+  await page.mouse.wheel(0, deltaY)
 }
 
 test("75. Read a session", async ({ page, start }) => {
@@ -93,12 +88,14 @@ test("75. Read a session", async ({ page, start }) => {
   await ask(fixture, idle.id, "turn 9")
   await expect(page.getByText(REPLY)).toHaveCount(10)
   await expect(newest).toBeInViewport()
-  await scrollTo(page, "hello", true)
+  await wheel(page, newest, -100_000)
   await expect(page.getByText("hello", { exact: true })).toBeInViewport()
   await ask(fixture, idle.id, "turn 10")
   await expect(page.getByText(REPLY)).toHaveCount(11)
   await expect(newest).not.toBeInViewport()
-  await scrollTo(page, "hello", false)
+  await wheel(page, page.getByText("hello", { exact: true }), 100_000)
+  // The wheel call returns before the box has moved.
+  await expect(newest).toBeInViewport()
   // Content that grows with no new message (a narrower window re-wraps the text) keeps a pinned chat at the bottom.
   const wordy = `wordy ${"lorem ipsum dolor sit amet ".repeat(24)}`.trim()
   await ask(fixture, idle.id, wordy)
@@ -139,6 +136,9 @@ test("75. Read a session", async ({ page, start }) => {
   const trust = page.getByRole("group", { name: "Questions" })
   await expect(trust).toContainText("Trust /")
   await expect(trust.getByRole("button", { name: /No, exit/ })).toBeVisible()
+  await pickView(page, "Chat")
+  await expect(page.getByText(/^Starting the agent\./)).toBeVisible()
+  await pickView(page, "Questions")
   await trust.getByRole("button", { name: /Yes, I trust this folder/ }).click()
   await page.getByRole("button", { name: "Submit", exact: true }).click()
   // The card goes once the session leaves Blocked.

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { readRoundDraft, writeRoundDraft } from "../drafts"
 import { useLatest } from "../hooks"
 import type { Answers } from "../ui/question-sheet/round"
@@ -7,16 +7,15 @@ type RoundDraftData = { answers: Answers; index: number; scroll: number }
 
 const EMPTY: RoundDraftData = { answers: {}, index: 0, scroll: 0 }
 
-// Scrolls to `initial` on mount, then reports every scroll position. Pass a stable `onScroll`.
-function useScrollRestore(initial: number, onScroll: (y: number) => void) {
-  // The restore is for the first render only; later drafts must not yank the page back.
-  const first = useRef(initial)
-  useEffect(() => {
-    if (first.current > 0) window.scrollTo(0, first.current)
-    const listener = () => onScroll(window.scrollY)
-    window.addEventListener("scroll", listener, { passive: true })
-    return () => window.removeEventListener("scroll", listener)
-  }, [onScroll])
+// What belongs to one round and is dropped with it. The scroll and the sent flag are mutable boxes, not
+// state: every scroll event saving through state would repaint the page.
+function openRound(sessionId: string, roundKey: string | undefined) {
+  const draft: RoundDraftData = {
+    ...EMPTY,
+    ...(roundKey !== undefined && readRoundDraft<RoundDraftData>(sessionId, roundKey)),
+  }
+  const round = { sessionId, roundKey, scroll: { current: draft.scroll }, sent: { current: false } }
+  return { round, draft }
 }
 
 /** What useRoundDraft returns: the draft and its setters. */
@@ -24,46 +23,54 @@ export type RoundDraft = ReturnType<typeof useRoundDraft>
 
 // A half-answered round survives a reload: its answers, the open question and the page scroll.
 // drafts.ts keeps one entry per session, tagged with the round, so a new round never picks up an old draft.
-export function useRoundDraft(sessionId: string, roundKey: string) {
-  const [draft, setDraft] = useState<RoundDraftData>(() => ({
-    ...EMPTY,
-    ...readRoundDraft<RoundDraftData>(sessionId, roundKey),
-  }))
-  // The scroll lives in a ref: every scroll event saving through state would repaint the page.
-  const scroll = useRef(draft.scroll)
+// With no round key there is no round, and nothing is read or written.
+export function useRoundDraft(sessionId: string, roundKey: string | undefined) {
+  const [state, setState] = useState(() => openRound(sessionId, roundKey))
+  // During render, so the new round's children never see the old round's draft.
+  if (state.round.sessionId !== sessionId || state.round.roundKey !== roundKey)
+    setState(openRound(sessionId, roundKey))
+  const { round, draft } = state
   const latest = useLatest(draft)
-  const sent = useRef(false)
 
   const save = useCallback(
     (d: RoundDraftData) => {
-      if (!sent.current) writeRoundDraft(sessionId, roundKey, { ...d, scroll: scroll.current })
+      if (round.roundKey !== undefined && !round.sent.current)
+        writeRoundDraft(round.sessionId, round.roundKey, { ...d, scroll: round.scroll.current })
     },
-    [sessionId, roundKey],
+    [round],
   )
   useEffect(() => save(draft), [save, draft])
-  useScrollRestore(
-    draft.scroll,
-    useCallback(
-      (y: number) => {
-        scroll.current = y
-        save(latest.current)
-      },
-      [save],
-    ),
-  )
+  // Restores once per round; later drafts must not yank the page back.
+  useEffect(() => {
+    if (round.roundKey === undefined) return
+    if (round.scroll.current > 0) window.scrollTo(0, round.scroll.current)
+    const listener = () => {
+      round.scroll.current = window.scrollY
+      save(latest.current)
+    }
+    window.addEventListener("scroll", listener, { passive: true })
+    return () => window.removeEventListener("scroll", listener)
+  }, [round, save])
 
+  const update = useCallback(
+    (change: (d: RoundDraftData) => RoundDraftData) =>
+      setState((s) => ({ ...s, draft: change(s.draft) })),
+    [],
+  )
   return {
     draft,
     setAnswers: useCallback(
-      (update: (all: Answers) => Answers) =>
-        setDraft((d) => ({ ...d, answers: update(d.answers) })),
-      [],
+      (change: (all: Answers) => Answers) => update((d) => ({ ...d, answers: change(d.answers) })),
+      [update],
     ),
-    setIndex: useCallback((index: number) => setDraft((d) => ({ ...d, index })), []),
+    setIndex: useCallback((index: number) => update((d) => ({ ...d, index })), [update]),
     /** The round went out: drop the draft and stop saving until the round changes. */
     clear: useCallback(() => {
-      sent.current = true
-      writeRoundDraft(sessionId, roundKey, null)
-    }, [sessionId, roundKey]),
+      if (round.roundKey === undefined) return
+      round.sent.current = true
+      // The session has one entry, which a newer round may own by the time a late send lands.
+      if (readRoundDraft(round.sessionId, round.roundKey) !== null)
+        writeRoundDraft(round.sessionId, round.roundKey, null)
+    }, [round]),
   }
 }

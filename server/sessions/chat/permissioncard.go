@@ -141,7 +141,7 @@ func PermissionCard(rows []string, turn int, home string) []wire.QuestionCard {
 		return nil
 	}
 	q := wire.QuestionCardQuestion{
-		Kind: "options", Title: v.Question, Body: JoinDialogText(v.Header, v.Body),
+		Kind: "options", Title: v.Question, Body: cardBody(v),
 	}
 	for i, o := range v.Options {
 		q.Options = append(q.Options, wire.QuestionCardOption{ID: strconv.Itoa(i + 1), Label: o, Text: v.Kind == claudeui.DialogPlan && o == TextRowLabel})
@@ -161,6 +161,46 @@ func PermissionCard(rows []string, turn int, home string) []wire.QuestionCard {
 		DialogID:  v.ID,
 		Questions: []wire.QuestionCardQuestion{q},
 	}}
+}
+
+// cardBody is the dialog as Markdown: the header, then the command in a code
+// block, so it keeps its lines and nothing in it renders. A dialog that does not
+// box its command puts every row in the block.
+func cardBody(v claudeui.DialogView) string {
+	if v.Block == nil {
+		if len(v.BodyLines) == 0 {
+			return v.Header
+		}
+		return v.Header + "\n\n" + fenced(v.BodyLines)
+	}
+	parts := []string{v.Header}
+	if len(v.Block.Before) > 0 {
+		parts = append(parts, plainMarkdown(v.Block.Before))
+	}
+	parts = append(parts, fenced(v.Block.Lines))
+	if len(v.Block.After) > 0 {
+		parts = append(parts, plainMarkdown(v.Block.After))
+	}
+	return strings.Join(parts, "\n\n")
+}
+
+func fenced(lines []string) string {
+	text := strings.Join(lines, "\n")
+	fence := "```"
+	for strings.Contains(text, fence) {
+		fence += "`"
+	}
+	return fence + "\n" + text + "\n" + fence
+}
+
+var markdownEscaper = strings.NewReplacer(
+	`\`, `\\`, "`", "\\`", "*", `\*`, "_", `\_`, "[", `\[`, "<", `\<`, "~", `\~`, "#", `\#`,
+)
+
+// plainMarkdown is the dialog's prose rows as Markdown that shows them as they
+// are: a file name such as __init__.py must not turn bold.
+func plainMarkdown(lines []string) string {
+	return markdownEscaper.Replace(strings.Join(lines, " "))
 }
 
 // JoinDialogText is a dialog's header and body as one text.

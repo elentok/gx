@@ -1,5 +1,5 @@
 import { Box } from "@chakra-ui/react"
-import { useEffect, useState, type ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import { useConnectionContext, useConnectionState } from "../connection"
 import type { SessionChatResponse, SessionInfo } from "../generated/server"
 import { FileLinkProvider } from "../files/FileLinkContext"
@@ -24,7 +24,6 @@ import {
 import { NoChatNotice } from "./NoChatNotice"
 import type { PostAnswer, PostPrompt } from "./prompt"
 import { QuestionSheet } from "./QuestionSheet"
-import { PROMPT_BOX_SELECTOR } from "../ui/expandable-text/look"
 import type { RoundDraft } from "./roundDraft"
 import { useTypingInSheet } from "./useTypingInSheet"
 
@@ -134,9 +133,6 @@ function ChatTail({
   )
 }
 
-// Every dialog and popover (Send, jump menu, screen, steps) is one of these; Escape closes the top one first.
-const LAYERS = '[role="dialog"],[role="alertdialog"],[role="menu"]'
-
 // The chat of a Claude or Codex session. Other harnesses have no chat, so DesignChat never mounts this for them.
 function ChatLog({
   session,
@@ -173,23 +169,6 @@ function ChatLog({
 }) {
   const conn = useConnectionContext()
   const connected = useConnectionState(conn).connected
-  useEffect(() => {
-    if (!questions) return
-    // Capture phase: judge the layers as they were before this same Escape closes one of them.
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || document.querySelector(LAYERS)) return
-      // Esc in a sheet text box only leaves the box (the sheet moves focus); it does not close the view.
-      if (
-        (e.target as HTMLElement | null)?.closest?.(
-          `[aria-label=Questions] :is(${PROMPT_BOX_SELECTOR}, input)`,
-        )
-      )
-        return
-      onQuestions(false)
-    }
-    window.addEventListener("keydown", onKey, true)
-    return () => window.removeEventListener("keydown", onKey, true)
-  }, [questions, onQuestions])
   const busy = session.status.state === "working" && !session.status.background
   const card = (
     <WorkingCard
@@ -277,7 +256,7 @@ export function DesignChat({
   actions: FailureActions
   /** The page decides. Shown questions are only the sheet, the failure notices and the composer. */
   questions: boolean
-  /** Shows or leaves the questions; the page picks where leaving goes. Pass a stable one. */
+  /** Shows or leaves the questions; the page picks where leaving goes. */
   onQuestions: (on: boolean) => void
   /** The open round's draft (useRoundDraft); present once `chat` is, for a harness with a chat. */
   roundDraft?: RoundDraft

@@ -16,6 +16,7 @@ import {
   sendButton,
   sessions,
   thumbs,
+  pickView,
   turnOnComposer,
 } from "./agentsKit"
 import { sidebarKit } from "./sidebarKit"
@@ -194,6 +195,7 @@ test("93. Shared draft", async ({ page, start }) => {
   await page.getByRole("button", nav("Note")).click()
   const box = page.getByRole("textbox", { name: "Message" })
   await expect(box).toBeEnabled()
+  await pickView(agentsPage, "Chat")
   await turnOnComposer(agentsPage)
   await messageBox(agentsPage).fill("typed on Agents")
   await expect(box).toHaveValue("typed on Agents")

@@ -1,5 +1,5 @@
 import { Box, Link, Spinner, Text } from "@chakra-ui/react"
-import { useEffect, useState, type ComponentProps } from "react"
+import { useEffect, useRef, useState, type ComponentProps } from "react"
 import { useNavigate } from "react-router"
 import { useConnectionContext, useConnectionState } from "../connection"
 import { hasChat, useSessionChat, type FetchChat } from "../design/chat"
@@ -7,7 +7,6 @@ import { FailureBanner, needsTranscript, visibleFailure } from "../design/Failur
 import { NoChatNotice } from "../design/NoChatNotice"
 import type { FetchScreen } from "../design/screen"
 import { switchRunning } from "../design/modelSwitch"
-import { useTypingInSheet } from "../design/useTypingInSheet"
 import { designOf, isTriage, promptable } from "../design/view"
 import type { SessionInfo } from "../generated/server"
 import { designHref } from "../hrefs"
@@ -19,9 +18,11 @@ import { Modal } from "../ui/modal/Modal"
 import { PageHeader } from "../page/PageHeader"
 import { AgentChat } from "./AgentChat"
 import { AgentComposer } from "./AgentComposer"
+import { focusPrompt, useFocusRequest } from "./promptFocus"
 import { loginHoldLine, stateLabel, statusMark } from "./rules"
 import { StatusMark } from "./SessionGlyphs"
 import { SessionActions } from "./SessionActions"
+import { useAgentChatView } from "./useAgentChatView"
 
 function DesignLink({ map, ml }: { map: string; ml?: string }) {
   return (
@@ -50,7 +51,7 @@ function SessionHeader({
   const device = useDevice()
   const compact = keyboardOpen && device !== "desktop"
   return (
-    <Box as="header" display={compact ? "none" : undefined}>
+    <Box as="header" data-mock-part="session-header" display={compact ? "none" : undefined}>
       <PageHeader
         title={s.name || s.id}
         subtitle={wide ? `Chat · ${s.project}` : `Chat · ${s.project} · ${stateLabel(s)}`}
@@ -180,7 +181,6 @@ export function SessionView({
   const chatty = hasChat(session.harness)
   const { kind, locked, unlock } = useComposerUnlock(session)
   const [confirming, setConfirming] = useState(false)
-  const typingInSheet = useTypingInSheet()
   const {
     detail: chat,
     notFound,
@@ -210,6 +210,13 @@ export function SessionView({
     chat && (historyCleared || waiting.length > 0)
       ? { ...chat, messages: withEchoes(messages, waiting) }
       : chat
+  const chatView = useAgentChatView({ session, chat: shown ?? undefined, refetch })
+  const composer = useRef<HTMLDivElement>(null)
+  // Which one takes focus depends on the view, so the request waits for the chat, unless none will come.
+  useFocusRequest(!chatty || notFound || !!shown, () => {
+    if (chatView.view === "questions") chatView.wantAnswer()
+    else focusPrompt(composer)
+  })
   return (
     <Box display="flex" flexDirection="column" height="100%" minH="0">
       <SessionHeader
@@ -226,20 +233,9 @@ export function SessionView({
             : undefined
         }
       />
-      {chatty && chat && chat.messages.length === 0 && !chat.archived && !chat.unreadable && (
-        <Text
-          color="text.muted"
-          flex="1"
-          display="flex"
-          alignItems="center"
-          justifyContent="center"
-        >
-          No messages yet
-        </Text>
-      )}
       {chatty ? (
         shown ? (
-          <AgentChat session={session} chat={shown} refetch={refetch} />
+          <AgentChat session={session} chat={shown} refetch={refetch} view={chatView} />
         ) : (
           // Fills the chat area while it loads, so the composer stays at the bottom instead of jumping down.
           <Box
@@ -271,13 +267,19 @@ export function SessionView({
         />
       )}
       {/* Hidden, not unmounted, so the draft stays. */}
-      <Box display={typingInSheet ? "none" : "contents"}>
+      <Box
+        ref={composer}
+        display={chatView.view === "questions" ? "none" : "contents"}
+        {...chatView.composerEvents}
+      >
         <AgentComposer
           session={session}
+          onInterruptConfirm={chatView.onInterruptConfirm}
           connected={connected && chatty && !locked && !session.login_hold}
           lastMessage={chat?.messages.at(-1)?.id}
           onStale={refetch}
           onSent={(sent, images) => {
+            chatView.toChat()
             const echo = { text: stripChips(sent), images }
             if (session.harness === "codex" && echo.text === "/clear" && images.length === 0) {
               setCleared({ sessionId: session.id, conversationId: chat?.conversation_id ?? "" })

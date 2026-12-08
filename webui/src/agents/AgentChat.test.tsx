@@ -1,9 +1,5 @@
-import { useState } from "react"
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
-import { createMemoryRouter, RouterProvider } from "react-router"
-import { afterEach, expect, test, vi } from "vitest"
-import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
-import type { PostAnswer } from "../design/prompt"
+import { expect, test, vi } from "vitest"
 import {
   BlockingDraft,
   BlockingStarting,
@@ -12,116 +8,21 @@ import {
   CardSourcePermission,
   SessionNoticeNoComposerMarker,
   type QuestionCard,
-  type SessionChatResponse,
   type SessionFailure,
-  type SessionInfo,
   type SessionResult,
 } from "../generated/server"
 import { roundCards } from "../design/roundFixture"
-import { SubagentOriginContext } from "../subagentOrigin"
-import { renderThemed } from "../ui/render"
-import { AgentChat } from "./AgentChat"
-
-afterEach(() => {
-  cleanup()
-  localStorage.clear()
-})
-
-const session = (over: Partial<SessionInfo> = {}): SessionInfo => ({
-  id: "s-a",
-  project: "gx",
-  dir: "/x",
-  harness: "claude",
-  ticket: "gx:a/01",
-  design: true,
-  status: { state: "idle" },
-  status_changed_at: new Date().toISOString(),
-  run_started_at: new Date().toISOString(),
-  unread: {},
-  actionable: {},
-  auto_advance: true,
-  auto_queue: false,
-  ...over,
-})
-
-const chat = (over: Partial<SessionChatResponse> = {}): SessionChatResponse => ({
-  conversation_id: "c1",
-  messages: [
-    {
-      id: "m1",
-      role: "agent",
-      kind: "text",
-      text: "hello there",
-      at: new Date().toISOString(),
-    },
-  ],
-  questions: [],
-  ...over,
-})
-
-function Holder({
+import {
+  chat,
+  installAgentChatHooks,
+  pressed,
+  render,
+  round,
   session,
-  initial,
-  refetch,
-  post,
-  register,
-}: {
-  session: SessionInfo
-  initial: SessionChatResponse
-  refetch: () => void
-  post?: PostAnswer
-  register: (set: (next: SessionChatResponse) => void) => void
-}) {
-  const [now, set] = useState(initial)
-  register(set)
-  return <AgentChat session={session} chat={now} refetch={refetch} post={post} />
-}
+  submitButton,
+} from "./agentChatTestKit"
 
-function render(
-  s: SessionInfo,
-  c: SessionChatResponse,
-  post?: PostAnswer,
-  refetch: () => void = () => {},
-  origin?: string,
-) {
-  const state = {
-    snapshot: { sessions: [s] },
-    connected: true,
-    loadedOnce: true,
-    tick: 0,
-  } as unknown as ConnectionState
-  const conn = {
-    getState: () => state,
-    subscribe: () => () => {},
-    onEvent: () => () => {},
-  } as unknown as Connection
-  // One mounted tree whose chat changes in place, so a new card id exercises the key and not a fresh mount.
-  let setChat: (next: SessionChatResponse) => void = () => {}
-  const router = createMemoryRouter([
-    {
-      path: "/",
-      element: (
-        <SubagentOriginContext.Provider value={origin}>
-          <Holder
-            session={s}
-            initial={c}
-            refetch={refetch}
-            post={post}
-            register={(set) => {
-              setChat = set
-            }}
-          />
-        </SubagentOriginContext.Provider>
-      ),
-    },
-  ])
-  renderThemed(
-    <ConnectionContext.Provider value={conn}>
-      <RouterProvider router={router} />
-    </ConnectionContext.Provider>,
-  )
-  return { rerender: (next: SessionChatResponse) => act(() => setChat(next)) }
-}
+installAgentChatHooks()
 
 test("a busy session shows a plain Working row", async () => {
   render(session({ status: { state: "working" } }), chat())
@@ -142,24 +43,16 @@ test("an older Codex session names its shell call in flight", async () => {
   expect(screen.getByRole("button", { name: "(+1 more)" })).toBeTruthy()
 })
 
-const round = (title = "Which way?") => [
-  {
-    label: "1",
-    title,
-    body: title,
-    kind: "options" as const,
-    options: [{ id: "a", label: "Alpha" }],
-  },
-]
-const submitButton = () => screen.getByRole("button", { name: "Submit" }) as HTMLButtonElement
-
 test("a card shows the sheet, and Submit waits for every answer", async () => {
   render(session(), chat({ questions: roundCards(round()) }))
   expect(await screen.findByText("Which way?")).toBeTruthy()
-  expect(screen.queryByRole("group", { name: "View" })).toBeNull()
+  expect(pressed("Questions (0 of 1)")).toBe("true")
+  expect(screen.queryByText("hello there")).toBeNull()
   expect(submitButton().disabled).toBe(true)
   fireEvent.click(screen.getByRole("button", { name: /Alpha/ }))
   expect(submitButton().disabled).toBe(false)
+  expect(pressed("Questions (1 of 1)")).toBe("true")
+  expect(screen.getByText("1 of 1 answered")).toBeTruthy()
 })
 
 test("Huh? shows on a printed round only", async () => {
@@ -215,37 +108,6 @@ test("Submit posts the structured answer", async () => {
       last_message: "m1",
     }),
   )
-})
-
-test("a stale refusal shows its message and keeps the draft", async () => {
-  const post = vi.fn(
-    async () =>
-      ({
-        refused: true,
-        reason: "stale",
-        message: "The question changed.",
-      }) as SessionResult,
-  )
-  const refetch = vi.fn()
-  render(session(), chat({ questions: roundCards(round()) }), post, refetch)
-  await screen.findByText("Which way?")
-  fireEvent.click(screen.getByRole("button", { name: /Alpha/ }))
-  fireEvent.click(submitButton())
-  expect((await screen.findByRole("alert")).textContent).toBe("The question changed.")
-  expect(refetch).toHaveBeenCalled()
-  expect(submitButton().disabled).toBe(false)
-})
-
-test("a new card id drops the draft", async () => {
-  const state = { s: session(), post: vi.fn() }
-  const first = roundCards(round())
-  const view = render(state.s, chat({ questions: first }))
-  await screen.findByText("Which way?")
-  fireEvent.click(screen.getByRole("button", { name: /Alpha/ }))
-  expect(submitButton().disabled).toBe(false)
-  view.rerender(chat({ questions: roundCards(round("Another way?")) }))
-  await screen.findByText("Another way?")
-  expect(submitButton().disabled).toBe(true)
 })
 
 const sourceCard = (
@@ -403,14 +265,21 @@ test("a mixed card shows no Other on its preview question and keeps it on the ot
   expect(second.queryByRole("region", { name: "Option preview", hidden: true })).toBeNull()
 })
 
-test("a preview card may use 70% of the screen height, any other card 50%", async () => {
+const heightCaps = () => {
+  const caps: string[] = []
+  for (let el: Element | null = sheetBox(); el; el = el.parentElement)
+    if (getComputedStyle(el).maxHeight.endsWith("dvh")) caps.push(getComputedStyle(el).maxHeight)
+  return caps
+}
+
+test("no card has a height cap, preview or not", async () => {
   render(session(), chat({ questions: [previewCard()] }))
   await screen.findByText(/Which layout\?/)
-  expect(getComputedStyle(sheetBox()).maxHeight).toBe("70dvh")
+  expect(heightCaps()).toEqual([])
   cleanup()
   render(session(), chat({ questions: [sourceCard("claude-dialog")] }))
   await screen.findByText(/Pick one\?/)
-  expect(getComputedStyle(sheetBox()).maxHeight).toBe("50dvh")
+  expect(heightCaps()).toEqual([])
   expect(screen.queryByRole("button", { name: "Chat about this" })).toBeNull()
 })
 

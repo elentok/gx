@@ -286,7 +286,7 @@ test.describe("126. Vi editor: layers and focus", () => {
   test.use({ viewport: { width: 1280, height: 900 } })
 
   test("Escape in the editor over the question sheet closes neither", async ({ page, start }) => {
-    // Kept as e2e: the Escape routing between the editor and the page's Questions view needs the
+    // Kept as e2e: which layer takes Escape, with the editor over the Questions view, needs the
     // whole design page, which a component test would only imitate.
     await start("design", { autoAdvanceDelay: "1h" })
     await setViMode(page, true)
@@ -305,7 +305,7 @@ test.describe("126. Vi editor: layers and focus", () => {
     await page.keyboard.press("Escape")
     await expect(editor).toBeVisible()
     await expect(questions).toBeVisible()
-    // Escape in the Questions view would show the chat; it did not.
+    // The page still shows the Questions view.
     await expect(
       page.getByRole("group", nav("View")).getByRole("button", { name: /^Questions/ }),
     ).toHaveAttribute("aria-pressed", "true")
@@ -703,8 +703,8 @@ test.describe("207. Inline vi box in the Questions view", () => {
     page,
     start,
   }) => {
-    // Kept as e2e: vitest (PromptBox.test.tsx, QuestionSheet.test.tsx) cannot see the capture-phase
-    // window Esc handler in ChatLog, real focus after Esc, or a real server answer round trip.
+    // Kept as e2e: vitest (PromptBox.test.tsx, QuestionSheet.test.tsx) cannot see real focus after
+    // Esc or a real server answer round trip.
     test.setTimeout(120_000)
     const viewButton = (name: RegExp) =>
       page.getByRole("group", nav("View")).getByRole("button", { name })

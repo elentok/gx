@@ -40,6 +40,21 @@ func TestApproveDenyCard_OnlyAnApprovableDialogGetsACard(t *testing.T) {
 	}
 }
 
+func TestPermissionCard_BodyShowsTheDialogTextAsACodeBlock(t *testing.T) {
+	t.Parallel()
+	cards := PermissionCard([]string{
+		"────────────────────", "Bash command", "  cat <<EOF", "  ```", "  EOF",
+		"Do you want to proceed?", "❯ 1. Yes", "  2. No", "Esc to cancel",
+	}, 0, "")
+	if len(cards) != 1 {
+		t.Fatal("the screen did not parse")
+	}
+	want := "Bash command\n\n````\ncat <<EOF\n```\nEOF\n````"
+	if got := cards[0].Questions[0].Body; got != want {
+		t.Errorf("body = %q, want %q", got, want)
+	}
+}
+
 func TestPermissionCard_PlanIDBesideThePanelIgnoresWhatIsOutsideTheDialog(t *testing.T) {
 	t.Parallel()
 	// screen draws the diff panel beside above plus the plan dialog.

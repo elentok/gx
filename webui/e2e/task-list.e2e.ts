@@ -1,7 +1,7 @@
 import { appendFileSync } from "node:fs"
 import type { Locator, Page } from "@playwright/test"
 import { card, expect, test } from "./fixture"
-import { appendSubagentCall, chatOf, go, sessions, sidebar } from "./agentsKit"
+import { appendSubagentCall, chatOf, go, sessions, sidebar, WORKING_CARD } from "./agentsKit"
 
 const list = (scope: Page | Locator) => scope.getByRole("list", { name: "Tasks" })
 const rows = (scope: Page | Locator) => list(scope).getByRole("listitem")
@@ -164,12 +164,12 @@ test("208. Task list", async ({ page, start }) => {
   await turn.controlClaude(workerConv, { action: "finish" })
   // The turn is over and its subagent still runs: rows alone, with no header and no moving border.
   await go(page, `#/agents/${worker.id}`)
-  const waiting = page.locator("[data-mock-part='card']")
+  const waiting = page.locator(WORKING_CARD)
   await expect(rows(waiting).first()).toBeVisible()
   await expect(waiting.getByRole("status")).toHaveCount(0)
-  await expect(
-    page.locator("[data-mock-part='card'][data-live], [data-mock-part='card'] [data-live]"),
-  ).toHaveCount(0)
+  await expect(page.locator(`${WORKING_CARD}[data-live], ${WORKING_CARD} [data-live]`)).toHaveCount(
+    0,
+  )
   appendFileSync(
     turn.transcripts["subagent-with-inner-task"],
     `${JSON.stringify({
@@ -226,7 +226,7 @@ test("208. Task list", async ({ page, start }) => {
   await go(page, `#/agents/${oc.id}`)
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
   await old.cli("agents", "prompt", oc.id, "one more")
-  const oldCard = page.locator("[data-mock-part='card']")
+  const oldCard = page.locator(WORKING_CARD)
   await expect(oldCard.getByRole("status")).toContainText("Working")
   // The new turn drops the seeded open call, so the rollout gets another one, after the prompt's own line.
   await expect(page.getByText("one more", { exact: true })).toBeVisible()
@@ -258,7 +258,7 @@ test("217. Working card states", async ({ page, start }) => {
   const open = async (shape: string) => {
     const fixture = await start("subagents", { shape })
     await go(page, `#/agents/${fixture.subagents!.sessionId}`)
-    const working = page.locator("[data-mock-part='card']")
+    const working = page.locator(WORKING_CARD)
     await expect(working.getByRole("status")).toContainText("Working")
     return { fixture, working }
   }
@@ -315,7 +315,7 @@ test("218. Working card shapes", async ({ page, start }) => {
     const fixture = await start("subagents", { shape })
     const { sessionId, calls } = fixture.subagents!
     await go(page, `#/agents/${sessionId}`)
-    return { fixture, sessionId, calls, working: page.locator("[data-mock-part='card']") }
+    return { fixture, sessionId, calls, working: page.locator(WORKING_CARD) }
   }
 
   // Codex child (bgtx.CodexSubRunningCmd and CodexSubInheritedCmd): its own open call, none it inherited.
@@ -364,7 +364,7 @@ test("218. Working card shapes", async ({ page, start }) => {
 test("220. Working card pages", async ({ page, start }) => {
   const fixture = await start("card-pages")
   const plain = (await sessions(fixture)).find((s) => !s.flow)!
-  const working = page.locator("[data-mock-part='card']")
+  const working = page.locator(WORKING_CARD)
   const sameCard = async (header: RegExp) => {
     await expect(working).toHaveCount(1)
     await expect(working.getByRole("status")).toHaveText(header)
@@ -438,7 +438,7 @@ test("219. Working card height cap", async ({ page, start }) => {
   const fixture = await start("bg-progress", { shape: "many" })
   const claude = (await sessions(fixture)).find((s) => s.harness !== "codex")!
   await go(page, `#/agents/${claude.id}`)
-  const working = page.locator("[data-mock-part='card']")
+  const working = page.locator(WORKING_CARD)
   const header = working.getByRole("status")
   await expect(rows(working)).toHaveCount(50)
   await expect(header).toContainText("Working")
