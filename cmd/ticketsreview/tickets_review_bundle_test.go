@@ -345,8 +345,8 @@ func TestExecute_TicketsReviewBundle_CutsOnlyAnOversizedLine(t *testing.T) {
 	}
 }
 
-// reviewBundleOutput runs the command and returns index.md and every diff file
-// joined.
+// reviewBundleOutput runs the command and returns index.md and every whole diff
+// file joined.
 func reviewBundleOutput(t *testing.T, repo string) (index, diffs string) {
 	t.Helper()
 	out := filepath.Join(t.TempDir(), "bundle")
@@ -365,7 +365,7 @@ func reviewBundleOutput(t *testing.T, repo string) (index, diffs string) {
 		switch {
 		case filepath.Base(name) == "index.md":
 			index = string(data)
-		case strings.HasSuffix(name, ".diff"):
+		case strings.HasPrefix(filepath.Base(name), "diff-"):
 			diffs += string(data)
 		}
 	}

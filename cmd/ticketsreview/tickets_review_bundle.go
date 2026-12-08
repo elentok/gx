@@ -1,6 +1,7 @@
 package ticketsreview
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"os"
@@ -80,12 +81,13 @@ type reviewFile struct {
 }
 
 type diffChunk struct {
-	area string
-	body strings.Builder
-	n    int
+	prefix string
+	area   string
+	body   strings.Builder
+	n      int
 }
 
-func (c *diffChunk) file() string { return fmt.Sprintf("diff-%s-%d.diff", c.area, c.n) }
+func (c *diffChunk) file() string { return fmt.Sprintf("%s-%s-%d.diff", c.prefix, c.area, c.n) }
 
 // reviewTrunk names the branch the review diff is taken against: the repo's
 // default branch, then main, then master, whichever exists locally.
@@ -107,10 +109,10 @@ type reviewData struct {
 	spec    string
 	skills  []string
 	epic    tickets.Epic
-	trailer map[string]bool   // ids of the epic's tickets with a trailer commit in the range
-	changed []string          // sorted
-	diffs   map[string]string // changed name -> its diff
-	slice   sliceslist.Entry  // zero unless the epic is a Slice
+	trailer map[string][]string // ticket id -> files of its trailer commits in the range
+	changed []string            // sorted
+	diffs   map[string]string   // changed name -> its diff
+	slice   sliceslist.Entry    // zero unless the epic is a Slice
 }
 
 // reviewOutput describes the files the write step put in the bundle.
@@ -118,6 +120,7 @@ type reviewOutput struct {
 	files   []reviewFile
 	written []string // "<diff file> (<n> bytes, <n> lines)"
 	digests []string // "<digest file>: <first> to <last>, <n> tickets"
+	ranges  []string // "range <n> (<digest file>): <diff files>"
 	tickets int      // code-changing tickets across the digests
 }
 
@@ -185,7 +188,7 @@ func loadReviewBundle(d Deps, cwd, arg string) (reviewData, error) {
 		return none, err
 	}
 
-	trailer, err := rangeTrailerTickets(root, base, name)
+	trailer, err := rangeTrailerTickets(root, env, base, epics[i])
 	if err != nil {
 		return none, err
 	}
@@ -243,30 +246,49 @@ func splitReviewDiff(raw string, names []string) (map[string]string, error) {
 	return out, nil
 }
 
-// writeReviewBundle writes the diff files, the ticket digests and deviations.md.
+// writeReviewBundle writes the diff files, whole and per range, the ticket
+// digests, deviations.md and late-tickets.md.
 func writeReviewBundle(outDir string, data reviewData) (reviewOutput, error) {
 	var none reviewOutput
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return none, err
 	}
-	files, chunks := reviewDiffs(data.changed, data.diffs)
+	write := func(name, body string) error {
+		return os.WriteFile(filepath.Join(outDir, name), []byte(body), 0o644)
+	}
+	files, chunks := reviewDiffs("diff", data.changed, data.diffs)
 	out := reviewOutput{files: files}
 	for _, c := range chunks {
 		body := c.body.String()
-		if err := os.WriteFile(filepath.Join(outDir, c.file()), []byte(body), 0o644); err != nil {
+		if err := write(c.file(), body); err != nil {
 			return none, err
 		}
 		out.written = append(out.written, fmt.Sprintf("%s (%d bytes, %d lines)", c.file(), len(body), strings.Count(body, "\n")))
 	}
-	for i, d := range reviewDigests(data.address, data.epic) {
+	digests := reviewDigests(data.address, data.epic)
+	ranges := rangeFiles(data.changed, digests, data.trailer)
+	for i, d := range digests {
 		name := fmt.Sprintf("tickets-%d.md", i+1)
-		if err := os.WriteFile(filepath.Join(outDir, name), []byte(d.body.String()), 0o644); err != nil {
+		if err := write(name, d.body.String()); err != nil {
 			return none, err
 		}
-		out.digests = append(out.digests, fmt.Sprintf("- %s: %s to %s, %d tickets", name, d.first, d.last, d.n))
-		out.tickets += d.n
+		out.digests = append(out.digests, fmt.Sprintf("- %s: %s to %s, %d tickets", name, d.first, d.last, len(d.ids)))
+		out.tickets += len(d.ids)
+
+		_, rangeChunks := reviewDiffs(fmt.Sprintf("range-%d", i+1), ranges[i], data.diffs)
+		var parts []string
+		for _, c := range rangeChunks {
+			if err := write(c.file(), c.body.String()); err != nil {
+				return none, err
+			}
+			parts = append(parts, c.file())
+		}
+		out.ranges = append(out.ranges, fmt.Sprintf("- range %d (%s): %s", i+1, name, cmp.Or(strings.Join(parts, ", "), "no diff file")))
 	}
-	if err := os.WriteFile(filepath.Join(outDir, "deviations.md"), []byte(reviewDeviations(data.address, data.epic)), 0o644); err != nil {
+	if err := write("deviations.md", reviewDeviations(data.address, data.epic)); err != nil {
+		return none, err
+	}
+	if err := write("late-tickets.md", reviewLateTickets(data.address, data.epic)); err != nil {
 		return none, err
 	}
 	return out, nil
@@ -303,8 +325,8 @@ func renderReviewBundle(outDir string, data reviewData, out reviewOutput, w io.W
 	if lines := splitParentLines(data.address, data.epic, data.trailer); len(lines) > 0 {
 		split = "\n" + strings.Join(lines, "\n")
 	}
-	fmt.Fprintf(&idx, "\n## Diff files\n\n%s\n\n## Ticket digests\n\nCode-changing tickets (M): %d\n%s\n\nSplit parents with no commit of their own:%s\n\nSpec deviations and tickets filed after the code-review ticket: deviations.md\n",
-		strings.Join(out.written, "\n"), out.tickets, strings.Join(out.digests, "\n"), split)
+	fmt.Fprintf(&idx, "\n## Diff files\n\n%s\n\n## Range diff files\n\n%s\n\n## Ticket digests\n\nCode-changing tickets (M): %d\n%s\n\nSplit parents with no commit of their own:%s\n\nSpec deviations and tickets filed after the code-review ticket: deviations.md\nTickets filed after the code-review ticket, without deviations: late-tickets.md\n",
+		strings.Join(out.written, "\n"), cmp.Or(strings.Join(out.ranges, "\n"), "none"), out.tickets, strings.Join(out.digests, "\n"), split)
 	if err := os.WriteFile(filepath.Join(outDir, "index.md"), []byte(idx.String()), 0o644); err != nil {
 		return err
 	}
@@ -319,14 +341,14 @@ func renderReviewBundle(outDir string, data reviewData, out reviewOutput, w io.W
 }
 
 // reviewDiffs packs each reviewed file's diff pieces into per-area chunks that
-// are each safe to read in one Read.
-func reviewDiffs(changed []string, diffs map[string]string) ([]reviewFile, []*diffChunk) {
+// are each safe to read in one Read. prefix starts every chunk's file name.
+func reviewDiffs(prefix string, changed []string, diffs map[string]string) ([]reviewFile, []*diffChunk) {
 	var files []reviewFile
 	byArea := map[string][]*diffChunk{}
 	add := func(f *reviewFile, piece string) {
 		list := byArea[f.Area]
 		if len(list) == 0 || !fitsChunk(list[len(list)-1].body.String(), piece) {
-			list = append(list, &diffChunk{area: f.Area, n: len(list) + 1})
+			list = append(list, &diffChunk{prefix: prefix, area: f.Area, n: len(list) + 1})
 			byArea[f.Area] = list
 		}
 		c := list[len(list)-1]
@@ -504,39 +526,39 @@ func resolveSkill(roots []string, name string) string {
 	return fmt.Sprintf("unresolved (tried %s)", strings.Join(tried, ", "))
 }
 
-// reviewDeviations writes the epic's Spec deviations once, then the tickets
-// filed after the code-review ticket (higher number), so the spec axis does
-// not flag them as scope creep.
+// reviewDeviations writes the epic's Spec deviations once, then the late
+// tickets.
 func reviewDeviations(address string, e tickets.Epic) string {
+	var dev strings.Builder
+	for _, tk := range e.Tickets {
+		if tk.Type == string(schema.TypeCodeReview) {
+			continue
+		}
+		if sec := schema.Section(tk.Body, "Spec deviations"); sec != "" {
+			for line := range strings.SplitSeq(sec, "\n") {
+				if strings.TrimSpace(line) != "" {
+					fmt.Fprintf(&dev, "%s/%s: %s\n", address, tk.Identifier, strings.TrimSpace(line))
+				}
+			}
+		}
+	}
+	return "# Known spec deviations\n\n" + cmp.Or(dev.String(), "none\n") + "\n" + reviewLateTickets(address, e)
+}
+
+// reviewLateTickets lists the tickets filed after the code-review ticket (higher
+// number), so the spec axis does not flag them as scope creep.
+func reviewLateTickets(address string, e tickets.Epic) string {
 	reviewNum := -1
 	for _, tk := range e.Tickets {
 		if tk.Type == string(schema.TypeCodeReview) && (reviewNum < 0 || tk.Number < reviewNum) {
 			reviewNum = tk.Number
 		}
 	}
-	var dev, late strings.Builder
+	var late strings.Builder
 	for _, tk := range e.Tickets {
-		if tk.Type == string(schema.TypeCodeReview) {
-			continue
-		}
-		addr := fmt.Sprintf("%s/%s", address, tk.Identifier)
-		if sec := schema.Section(tk.Body, "Spec deviations"); sec != "" {
-			for line := range strings.SplitSeq(sec, "\n") {
-				if strings.TrimSpace(line) != "" {
-					fmt.Fprintf(&dev, "%s: %s\n", addr, strings.TrimSpace(line))
-				}
-			}
-		}
-		if reviewNum >= 0 && tk.Number > reviewNum {
-			fmt.Fprintf(&late, "- %s %s (%s)\n", addr, tk.Title, tk.Status)
+		if tk.Type != string(schema.TypeCodeReview) && reviewNum >= 0 && tk.Number > reviewNum {
+			fmt.Fprintf(&late, "- %s/%s %s (%s)\n", address, tk.Identifier, tk.Title, tk.Status)
 		}
 	}
-	none := func(s string) string {
-		if s == "" {
-			return "none\n"
-		}
-		return s
-	}
-	return "# Known spec deviations\n\n" + none(dev.String()) +
-		"\n# Tickets filed after the code-review ticket\n\nThese are follow-ups of the review, not scope creep.\n\n" + none(late.String())
+	return "# Tickets filed after the code-review ticket\n\nThese are follow-ups of the review, not scope creep.\n\n" + cmp.Or(late.String(), "none\n")
 }

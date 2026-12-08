@@ -17,8 +17,8 @@ const reviewDigestMaxTickets = 12
 // ticketDigest is one digest file: a range of tickets in ticket order.
 type ticketDigest struct {
 	body        strings.Builder
-	first, last string // ticket addresses
-	n           int
+	first, last string   // ticket addresses
+	ids         []string // ticket identifiers
 }
 
 // reviewDigests packs the code-changing tickets into non-overlapping ranges that
@@ -28,13 +28,13 @@ func reviewDigests(address string, e tickets.Epic) []*ticketDigest {
 	for _, tk := range typedticket.CodeChangingTickets(e) {
 		addr := fmt.Sprintf("%s/%s", address, tk.Identifier)
 		entry := digestEntry(addr, tk)
-		if len(out) == 0 || out[len(out)-1].n == reviewDigestMaxTickets || !fitsWithin(reviewDigestMaxBytes, out[len(out)-1].body.String(), entry) {
+		if len(out) == 0 || len(out[len(out)-1].ids) == reviewDigestMaxTickets || !fitsWithin(reviewDigestMaxBytes, out[len(out)-1].body.String(), entry) {
 			out = append(out, &ticketDigest{first: addr})
 		}
 		d := out[len(out)-1]
 		d.body.WriteString(entry)
 		d.last = addr
-		d.n++
+		d.ids = append(d.ids, tk.Identifier)
 	}
 	return out
 }
