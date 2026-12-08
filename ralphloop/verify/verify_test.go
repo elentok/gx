@@ -2,6 +2,7 @@ package verify
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/elentok/gx/agentrunner"
@@ -21,7 +22,24 @@ func verifyFixture() VerifyDeps {
 		RevParse:       func(dir, ref string) (string, error) { return "", errors.New("unknown revision") },
 		WorktreeExists: func(path string) (bool, error) { return false, nil },
 		ListSessions:   func(string) ([]agentrunner.Session, error) { return nil, nil },
-		MergedTickets:  func(dir, branch string) (map[string]bool, error) { return map[string]bool{}, nil },
+		MergedTickets:  func(dir, branch string, _ ...string) (map[string]bool, error) { return map[string]bool{}, nil },
+	}
+}
+
+func TestVerifyEpic_PassesTheEpicNamesToTheTrailerLookup(t *testing.T) {
+	vd := verifyFixture()
+	var got []string
+	vd.MergedTickets = func(dir, branch string, otherNames ...string) (map[string]bool, error) {
+		got = append([]string{branch}, otherNames...)
+		return nil, nil
+	}
+
+	if _, err := VerifyEpic(vd, VerifyParams{Epic: "epic", Names: []string{"old", "listed"}, Tickets: []tickets.Ticket{{Identifier: "01"}}}); err != nil {
+		t.Fatalf("VerifyEpic() error = %v", err)
+	}
+
+	if want := []string{"epic", "old", "listed"}; !slices.Equal(got, want) {
+		t.Errorf("trailer lookup names = %v, want %v", got, want)
 	}
 }
 
@@ -72,7 +90,9 @@ func TestVerifyEpic_PatchIDRung(t *testing.T) {
 func TestVerifyEpic_TrailerRung(t *testing.T) {
 	t.Parallel()
 	vd := verifyFixture()
-	vd.MergedTickets = func(dir, branch string) (map[string]bool, error) { return map[string]bool{"03": true}, nil }
+	vd.MergedTickets = func(dir, branch string, _ ...string) (map[string]bool, error) {
+		return map[string]bool{"03": true}, nil
+	}
 	v := verifyOne(t, vd, doneTicket(), nil)
 	if v.Merging != MergingMerged || v.Evidence != EvidenceTrailer {
 		t.Errorf("got %+v, want merged via trailer", v)
@@ -97,7 +117,9 @@ func TestVerifyEpic_NothingMerged(t *testing.T) {
 func TestVerifyEpic_UnknownWhenCheckCannotRun(t *testing.T) {
 	t.Parallel()
 	vd := verifyFixture()
-	vd.MergedTickets = func(dir, branch string) (map[string]bool, error) { return nil, errors.New("not a git repo") }
+	vd.MergedTickets = func(dir, branch string, _ ...string) (map[string]bool, error) {
+		return nil, errors.New("not a git repo")
+	}
 	v := verifyOne(t, vd, doneTicket(), nil)
 	if v.Merging != MergingUnknown || !v.Unknown {
 		t.Errorf("got %+v, want unknown when the trailer rung cannot run", v)
@@ -115,7 +137,9 @@ func TestVerifyEpic_EarlierRungAnswersDespiteTrailerFailure(t *testing.T) {
 	t.Parallel()
 	vd := verifyFixture()
 	vd.IsAncestor = func(dir, ancestor, descendant string) (bool, error) { return true, nil }
-	vd.MergedTickets = func(dir, branch string) (map[string]bool, error) { return nil, errors.New("not a git repo") }
+	vd.MergedTickets = func(dir, branch string, _ ...string) (map[string]bool, error) {
+		return nil, errors.New("not a git repo")
+	}
 	v := verifyOne(t, vd, doneTicket(), pickedEvent())
 	if v.Merging != MergingMerged || v.Unknown {
 		t.Errorf("got %+v, want merged and not unknown", v)

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -411,6 +412,50 @@ func TestRunMerge_SquashesTicketCommits(t *testing.T) {
 				t.Errorf("epic %s merged_at not stamped", tc.stamped)
 			}
 		})
+	}
+}
+
+func TestRunMerge_SquashAgainKeepsSubjectsAndSavedTips(t *testing.T) {
+	repoDir, mainDir := cmdtest.MergeTestRepo(t, map[string]string{"old": "old"})
+	writeEpics(t, repoDir, map[string]string{"new": "branch_name: old\n"})
+	branchDir := filepath.Join(repoDir, "old")
+	var oldTips []string
+	squash := func() {
+		t.Helper()
+		oldTips = append(oldTips, revParse(t, mainDir, "old"))
+		cmdtest.CommitFile(t, mainDir, fmt.Sprintf("main-%d.txt", len(oldTips)), "diverge")
+		var stdout bytes.Buffer
+		if err := runMerge(config.DirsFrom(cmdtest.EnvFor(t)), mainDir, "old", true, &stdout); err != nil {
+			t.Fatalf("runMerge: %v", err)
+		}
+		if got := decodeMergeResult(t, &stdout).Status; got != "needs_rebase" {
+			t.Fatalf("status = %q, want needs_rebase", got)
+		}
+	}
+
+	ticketCommit(t, branchDir, "first", "x/01")
+	ticketCommit(t, branchDir, "second", "x/02")
+	squash()
+	ticketCommit(t, branchDir, "third", "x/03")
+	squash()
+	// The rebased copy of the squash commit must give the same subjects.
+	testutil.MustGitExported(t, branchDir, "rebase", "main")
+	ticketCommit(t, branchDir, "fourth", "x/04")
+	squash()
+
+	wantMessage := "new: E\n\nSquashed commits:\n- first\n- second\n- third\n- fourth\n\n" +
+		"Ralph-Loop-Ticket: x/01\nRalph-Loop-Ticket: x/02\nRalph-Loop-Ticket: x/03\nRalph-Loop-Ticket: x/04"
+	if got := gitOut(t, mainDir, "log", "-1", "--format=%B", "old"); got != wantMessage {
+		t.Errorf("message = %q, want %q", got, wantMessage)
+	}
+	if got := gitOut(t, mainDir, "log", "-1", "--format=%(trailers:key=Ralph-Loop-Ticket,valueonly)", "old"); got != "x/01\nx/02\nx/03\nx/04" {
+		t.Errorf("trailers = %q, want x/01 to x/04", got)
+	}
+	saved := gitOut(t, mainDir, "for-each-ref", "--format=%(refname)", "refs/gx/squashed/")
+	for i, tip := range oldTips {
+		if got := gitOut(t, mainDir, "for-each-ref", "--contains", tip, "refs/gx/squashed/"); got == "" {
+			t.Errorf("old tip %d (%s) is not reachable from %q", i, tip, saved)
+		}
 	}
 }
 

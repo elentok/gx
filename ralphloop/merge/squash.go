@@ -14,6 +14,9 @@ import (
 // pushes them: a stacked epic is rebased from them (ADR 0055).
 const squashedRefPrefix = "refs/gx/squashed/"
 
+// squashedHeading opens the list of subjects a squash commit replaced.
+const squashedHeading = "Squashed commits:"
+
 // SquashEpicBranch replaces branch's own commits (those not on trunk) with one
 // commit of the same files, so no worktree changes. It leaves alone a branch
 // that is not local, has a single commit of its own or has no TicketTrailerKey
@@ -54,14 +57,57 @@ func SquashEpicBranch(repo git.Repo, trunk, branch string, epic *tickets.Epic) e
 			names = append(names, branch)
 		}
 	}
-	updates := []history.RefUpdate{{Ref: branchRef, New: squashed, Old: tip}}
-	for _, name := range names {
-		updates = append(updates, history.RefUpdate{Ref: squashedRefPrefix + name, New: tip})
+	saved, err := saveTipUpdates(repo.Root, names, tip)
+	if err != nil {
+		return err
 	}
+	updates := append([]history.RefUpdate{{Ref: branchRef, New: squashed, Old: tip}}, saved...)
 	if err := history.UpdateRefs(repo.Root, updates); err != nil {
 		return fmt.Errorf("squash %s: %w", branch, err)
 	}
 	return nil
+}
+
+// saveTipUpdates points the saved ref of each name at tip. A tip that a saved
+// ref moves away from is kept under "-earlier/": no branch or epic name can
+// start with "-".
+func saveTipUpdates(dir string, names []string, tip string) ([]history.RefUpdate, error) {
+	var updates []history.RefUpdate
+	kept := map[string]bool{tip: true}
+	for _, name := range names {
+		ref := squashedRefPrefix + name
+		var prev string
+		if git.RefExists(dir, ref) {
+			var err error
+			if prev, err = git.RevParse(dir, ref); err != nil {
+				return nil, err
+			}
+			// One transaction rejects two updates of the same ref.
+			if !kept[prev] {
+				kept[prev] = true
+				updates = append(updates, history.RefUpdate{Ref: squashedRefPrefix + "-earlier/" + prev, New: prev})
+			}
+		}
+		updates = append(updates, history.RefUpdate{Ref: ref, New: tip, Old: prev})
+	}
+	return updates, nil
+}
+
+// squashedSubjects is the subjects c stands for: an earlier squash commit (or a
+// rebased copy of it) lists them in its body.
+func squashedSubjects(c history.TrailerCommit) []string {
+	for paragraph := range strings.SplitSeq(c.Body, "\n\n") {
+		list, ok := strings.CutPrefix(strings.TrimSpace(paragraph), squashedHeading+"\n")
+		if !ok {
+			continue
+		}
+		var subjects []string
+		for line := range strings.SplitSeq(list, "\n") {
+			subjects = append(subjects, strings.TrimPrefix(line, "- "))
+		}
+		return subjects
+	}
+	return []string{c.Subject}
 }
 
 // squashMessage keeps the ticket lines as the last paragraph with nothing else
@@ -77,10 +123,12 @@ func squashMessage(branch string, epic *tickets.Epic, commits []history.TrailerC
 	}
 	var list, trailers strings.Builder
 	for _, c := range commits {
-		fmt.Fprintf(&list, "- %s\n", c.Subject)
+		for _, s := range squashedSubjects(c) {
+			fmt.Fprintf(&list, "- %s\n", s)
+		}
 		for _, v := range c.Values {
 			fmt.Fprintf(&trailers, "%s: %s\n", TicketTrailerKey, v)
 		}
 	}
-	return subject + "\n\nSquashed commits:\n" + list.String() + "\n" + trailers.String()
+	return subject + "\n\n" + squashedHeading + "\n" + list.String() + "\n" + trailers.String()
 }

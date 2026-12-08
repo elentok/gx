@@ -76,6 +76,24 @@ func TestMergedTicketsSince_SkipsTrailersReachableFromBase(t *testing.T) {
 	}
 }
 
+// After a squash the ticket lines are the only evidence, and a renamed epic's
+// lines name the folder while the lookup reads the branch.
+func TestMergedTickets_CountsTheEpicsOtherNames(t *testing.T) {
+	dir := testutil.TempRepo(t)
+	testutil.WriteFile(t, dir, "f.txt", "a")
+	testutil.CommitAll(t, dir, "squashed\n\n"+
+		"Ralph-Loop-Ticket: main/01\nRalph-Loop-Ticket: proj:folder/02\n"+
+		"Ralph-Loop-Ticket: listed/03\nRalph-Loop-Ticket: proj:other/04")
+
+	got, err := MergedTickets(dir, "main", "folder", "listed")
+	if err != nil {
+		t.Fatalf("MergedTickets: %v", err)
+	}
+	if len(got) != 3 || !got["01"] || !got["02"] || !got["03"] {
+		t.Errorf("MergedTickets = %v, want exactly 01, 02 and 03", got)
+	}
+}
+
 func TestMergedTickets_ReadsOldAndNewTrailerForms(t *testing.T) {
 	dir := testutil.TempRepo(t)
 	for i, value := range []string{

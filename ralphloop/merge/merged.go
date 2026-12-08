@@ -1,6 +1,8 @@
 package merge
 
 import (
+	"slices"
+
 	"github.com/elentok/gx/git/history"
 	"github.com/elentok/gx/tickets"
 )
@@ -17,14 +19,15 @@ func EpicTrailerLines(dir, ref, epic string) (added, removed int, err error) {
 
 // MergedTickets reports which tickets have a commit reachable from
 // featureBranch stamped with their Ralph-Loop-Ticket trailer (see
-// TicketTrailerValue), keyed by ticket identifier — a single history.TrailerMap
+// TicketTrailerValue) under featureBranch or one of otherNames (the epic's
+// EpicNames), keyed by ticket identifier — a single history.TrailerMap
 // call replacing what would otherwise be one TrailerCommitExists shell-out
 // per ticket. It is VerifyEpic's trailer rung. A returned error means the
 // check itself couldn't run (e.g. dir isn't a git repo, or featureBranch
 // doesn't exist) — callers must keep that "unknown" outcome distinct from a
 // ticket simply being absent from a successfully-computed map ("not merged").
-func MergedTickets(dir, featureBranch string) (map[string]bool, error) {
-	return MergedTicketsSince(dir, "", featureBranch)
+func MergedTickets(dir, featureBranch string, otherNames ...string) (map[string]bool, error) {
+	return MergedTicketsSince(dir, "", featureBranch, otherNames...)
 }
 
 // MergedTicketsSince is MergedTickets over the commits of base..featureBranch
@@ -32,7 +35,7 @@ func MergedTickets(dir, featureBranch string) (map[string]bool, error) {
 // iteration base: a trailer reachable from it predates the iteration, such as
 // one left on trunk by an earlier epic with the same slug, so it can't mean
 // this iteration merged.
-func MergedTicketsSince(dir, base, featureBranch string) (map[string]bool, error) {
+func MergedTicketsSince(dir, base, featureBranch string, otherNames ...string) (map[string]bool, error) {
 	ref := featureBranch
 	if base != "" {
 		ref = base + ".." + featureBranch
@@ -44,7 +47,7 @@ func MergedTicketsSince(dir, base, featureBranch string) (map[string]bool, error
 	merged := make(map[string]bool, len(trailers))
 	for value := range trailers {
 		epic, identifier, ok := tickets.SplitTrailerValue(value)
-		if !ok || epic != featureBranch {
+		if !ok || (epic != featureBranch && !slices.Contains(otherNames, epic)) {
 			// Unscoped or cross-epic trailer value (see
 			// TicketTrailerValue's epic-scoping rationale) — never counts
 			// as this epic's ticket merging.

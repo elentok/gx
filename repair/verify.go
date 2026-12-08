@@ -71,6 +71,7 @@ func Verify(run VerifyRun) (VerifyResult, error) {
 	}
 	verifications, err := verify.VerifyEpic(run.Deps, verify.VerifyParams{
 		Epic:            epicName,
+		Names:           merge.EpicNames(*epic),
 		FeatureWorktree: run.FeatureWorktree,
 		WorktreeDir:     run.WorktreeDir,
 		WorkspaceID:     run.WorkspaceID,

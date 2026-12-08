@@ -59,31 +59,34 @@ func ReflogEntries(dir, target string) ([]ReflogEntry, error) {
 type TrailerCommit struct {
 	SHA     string
 	Subject string
+	Body    string
 	Values  []string
 }
 
 // TrailerCommitsIn lists every commit of rev (a ref or a range) that has a
 // key trailer, with all its trailer values.
 func TrailerCommitsIn(dir, rev, key string) ([]TrailerCommit, error) {
-	out, _, err := run.Exec(dir, []string{"log", "--format=%x00%H%n%s%n%(trailers:key=" + key + ",valueonly)", rev, "--"})
+	out, _, err := run.Exec(dir, []string{"log", "--format=%x00%H%n%s%x01%b%x01%(trailers:key=" + key + ",valueonly)", rev, "--"})
 	if err != nil {
 		return nil, err
 	}
 	var result []TrailerCommit
 	for record := range strings.SplitSeq(out, "\x00") {
-		lines := strings.Split(record, "\n")
-		sha := strings.TrimSpace(lines[0])
-		if sha == "" {
+		head, rest, _ := strings.Cut(record, "\x01")
+		sha, subject, _ := strings.Cut(head, "\n")
+		// The last separator, so a body holding one cannot shift the trailers.
+		split := strings.LastIndex(rest, "\x01")
+		if split < 0 {
 			continue
 		}
 		var values []string
-		for _, l := range lines[min(2, len(lines)):] {
+		for l := range strings.SplitSeq(rest[split+1:], "\n") {
 			if l = strings.TrimSpace(l); l != "" {
 				values = append(values, l)
 			}
 		}
 		if len(values) > 0 {
-			result = append(result, TrailerCommit{SHA: sha, Subject: lines[1], Values: values})
+			result = append(result, TrailerCommit{SHA: strings.TrimSpace(sha), Subject: subject, Body: rest[:split], Values: values})
 		}
 	}
 	return result, nil

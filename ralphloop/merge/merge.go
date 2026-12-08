@@ -51,7 +51,7 @@ type MergeDeps struct {
 	CherryPickInProgress func(dir string) (bool, error)
 	AppendTrailers       func(dir string, trailers ...history.Trailer) error
 	StampTrailerRange    func(dir, start string, trailers ...history.Trailer) error
-	MergedTickets        func(dir, base, featureBranch string) (map[string]bool, error)
+	MergedTickets        func(dir, base, featureBranch string, otherNames ...string) (map[string]bool, error)
 	// SessionHomes are where the merging session's transcripts are read from.
 	SessionHomes metrics.SessionHomes
 }
@@ -192,7 +192,11 @@ func alreadyApplied(d MergeDeps, lp MergeParams) (bool, error) {
 	if applied {
 		return true, nil
 	}
-	merged, err := d.MergedTickets(lp.FeatureWorktree, lp.SourceRange.Base, lp.FeatureBranch)
+	var otherNames []string
+	if a, ok := tickets.AddressOfPath(lp.TicketPath, lp.TicketID); ok {
+		otherNames = []string{a.Epic}
+	}
+	merged, err := d.MergedTickets(lp.FeatureWorktree, lp.SourceRange.Base, lp.FeatureBranch, otherNames...)
 	if err != nil || !merged[lp.TicketID] {
 		return false, nil
 	}
