@@ -13,13 +13,19 @@ Claude Code 2.1.334, model `sonnet` (claude-sonnet-5-5), effort low, run on Dec 
 
 ## Suggested change
 
-Add `"skillListingMaxDescChars":1` instead of the `skillOverrides` name list.
+Use `"skillListingMaxDescChars":1` instead of both the `skillOverrides` name list and `skillListingBudgetFraction`.
 
-- With `skillListingBudgetFraction: 0.0001` and `skillListingMaxDescChars: 1` and no `skillOverrides`, a pty launch lists all 60 skills with no description text. The 18 bundled ones show as `- name: …` and the rest as `- name`. `gx-unslop` and `simplify` still load by name.
-- The first request is 16,315 tokens, 7,618 under today and 946 under the chosen settings.
+| Launch with the cap | Skills with description text | First request | Under today |
+| --- | --- | --- | --- |
+| `-p`, cap and budget fraction | 0 of 54 (12 show `…`) | 16,077 | 6,434 |
+| `-p`, cap only | 0 of 54 (all 54 show `…`) | 16,120 | 6,391 |
+| pty, cap and budget fraction | 0 of 60 (18 show `…`) | 16,315 | 7,618 |
+
+- `gx-unslop` and `simplify` load by name in all three.
+- The guard hook fires with the cap and the budget fraction in `-p`.
+- The budget fraction is not needed next to the cap. In `-p` it saves 43 tokens, because the other skills then show as `- name` instead of `- name: …`. Cap only was not run in a pty.
 - A name list goes stale when Claude Code adds a bundled skill. The cap does not.
-- A list of all 18 names as `name-only` also works (16,276 tokens, 39 fewer than the cap).
-- The cap was tested in a pty only, with the budget fraction set. A `-p` launch with the cap was not run. The pty list of bundled skills is a superset of the `-p` list.
+- A list of all 18 names as `name-only` with the budget fraction also works in a pty (16,276 tokens).
 - `disableBundledSkills` is the other documented setting. Its documented effect is to turn the bundled skills off, so they would not load by name. It was not tested.
 
 Docs: <https://code.claude.com/docs/en/skills> ("Skill descriptions are cut short", "Override skill visibility from settings", "Bundled skills") and the settings index at <https://code.claude.com/docs/en/settings-reference>. The docs do not say why bundled skills keep their descriptions under the budget. The per-key reference entries were past the part of the page that was read.
@@ -34,7 +40,7 @@ The listing cut probe says 9 bundled skills keep descriptions under the budget. 
 
 ## Results
 
-All launches used the same prompt (except the hook check) from one detached worktree of the repo, so `CLAUDE.md`, the project skills and memory load as in a real ticket. "First request" is `input + cache_read + cache_creation` of the first assistant message, which does not depend on what was already cached.
+All launches used the same first prompt (except the separate hook check) from a detached worktree of the repo, so `CLAUDE.md`, the project skills and memory load as in a real ticket. "First request" is `input + cache_read + cache_creation` of the first assistant message, which does not depend on what was already cached.
 
 | Launch | Session id | First request | Skill listing chars (skills with a description) | Agent types | Tool definitions chars | Cost USD |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -45,16 +51,18 @@ All launches used the same prompt (except the hook check) from one detached work
 | pty, 18 names `name-only` | `c139730b-10f4-4bd3-9e3b-0c6c62db1c31` | 16,276 | 913 (0 of 60) | 5 | 20,957 | about 0.04 to 0.05 |
 | pty, cap 1, no name list | `9672b460-7db6-4ce5-bd84-17d877781c76` | 16,315 | 974 (18 show `…`) | 5 | 20,957 | about 0.04 |
 | `-p`, chosen, hook check | `bb26b42a-eb68-4f69-ad5b-f62ab6dc27a5` | not compared | as chosen | as chosen | as chosen | 0.026 |
+| `-p`, cap and fraction, then hook check | `173af826-031b-41bb-a5a1-a316a85e2e84` | 16,077 | 842 (12 show `…`) | 5 | 21,688 | 0.043 |
+| `-p`, cap only | `8b080616-3dde-48d9-9231-9267169bdf54` | 16,120 | 968 (54 show `…`) | 5 | 21,688 | 0.033 |
 
-Total spend: about $0.41 to $0.45. The `-p` costs are `total_cost_usd`. The pty costs are computed from token usage at the prices the `-p` totals imply ($4 per million for a 1-hour cache write, $0.20 for a cache read, $10 for output). The upper ends allow for a second request that was in flight when the probe killed the process. Session title calls are not counted.
+Total spend: about $0.49 to $0.53. The `-p` costs are `total_cost_usd`. The pty costs are computed from token usage at the prices the `-p` totals imply ($4 per million for a 1-hour cache write, $0.20 for a cache read, $10 for output). The upper ends allow for a second request that was in flight when the probe killed the process. Session title calls are not counted.
 
-The `Bash` guard hook still fires beside the new settings: `PreToolUse:Bash hook error: [gx agent guard-bash]: sed -i edits files behind Edit's back.` The hook check ran in `-p` only.
+The `Bash` guard hook still fires beside the new settings: `PreToolUse:Bash hook error: [gx agent guard-bash]: sed -i edits files behind Edit's back.` Both hook checks ran in `-p`. No pty launch tried a `Bash` command.
 
 ## How the launches match gx
 
 - Flags follow `AgentArgs` (`ralphloop/agent/agent.go`), the headless runner's `launchArgs` (`nativerunner/headless.go`), and the pty path `ptyLaunchArgs` plus `claudeCommand` (`nativerunner/pty.go`, `harness/claude.go`), including `--append-system-prompt-file` with gx's cached loop prompt.
 - Today's `--disallowedTools` is `Artifact,ArtifactComments,ArtifactData,AskUserQuestion,EnterPlanMode,ExitPlanMode,CronCreate,CronDelete,CronList,RemoteTrigger,EnterWorktree,ExitWorktree`. The earlier probe also banned `ArtifactCheck`, which gx does not. No run showed that tool.
-- Differences from a real ticket launch: model `sonnet` at effort low, the prompt passed as an argument in the pty, no `PostToolUse` context hook (implement tickets only), no extra writable directories, no launch note. `--max-turns 1` stops the `-p` baseline after one request.
+- Differences from a real ticket launch: model `sonnet` at effort low, the prompt passed as an argument in the pty, no `PostToolUse` context hook (implement tickets only), no extra writable directories, no launch note. `--max-turns 1` stops the `-p` baseline and the cap-only launch after one request.
 
 ## Limits
 
@@ -74,10 +82,12 @@ Transcript claims are from local sessions on Dec 8, 2026 (Claude Code 2.1.334). 
 5. First request: 22,511 to 16,413 in `-p`, 23,933 to 17,261 in a pty. Proof: `USAGE 0` lines of `inspect.py` on the four sessions.
 6. 18 `name-only` entries give 0 descriptions. Proof: `inspect.py` on `c139730b`.
 7. `skillListingMaxDescChars: 1` cuts every bundled description to `…` with no name list. Proof: `inspect.py` on `9672b460`.
-8. The guard hook fires with the new settings. Proof: the result text of `bb26b42a`.
+8. The guard hook fires with the chosen settings and with the cap in `-p`. Proof: the result text of `bb26b42a` and the `RESULT` line of `inspect.py` on `173af826`.
 9. The earlier probe's budget session has 12 described skills. Proof: `inspect.py` on `89bf8b8a`.
 10. `ListAgents` is still named in the request after the ban, by gx's own loop prompt. Proof: `mentions.py` on `ceebd33c`; `harness/systemprompt.go` `GXWaitSentence` (`47ffce33f`).
 11. Today's ban list and merge behavior are as described above. Proof: `ralphloop/agent/agent.go`, `agentrunner/agentrunner.go`, `harness/claudesettings.go`, `nativerunner/headless.go`, `nativerunner/pty.go`, `harness/claude.go` (`47ffce33f`).
+12. In `-p`, the cap with the budget fraction leaves no description text, loads `gx-unslop` and `simplify`, and sends 16,077 tokens first. Proof: `inspect.py` on `173af826`.
+13. The cap without the budget fraction also leaves no description text and loads both skills, at 16,120 tokens (43 more). Proof: `inspect.py` on `8b080616`.
 
 ## Probe commands
 
@@ -94,6 +104,8 @@ python3 -I "$SP/launch.py" pty today first
 python3 -I "$SP/launch.py" pty fix first
 python3 -I "$SP/launch.py" headless new full hook
 python3 -I "$SP/launch.py" pty cap first
+python3 -I "$SP/launch.py" headless cap full then-hook
+python3 -I "$SP/launch.py" headless caponly first
 python3 -I "$SP/inspect.py" <session-id>
 python3 -I "$SP/mentions.py" <session-id>
 ```
@@ -105,11 +117,12 @@ In the first run of `pty today first` the script waited on the killed child befo
 ```python
 """Launch claude the way gx launches a ticket agent.
 
-Usage: launch.py <headless|pty> <today|new|fix|cap> <full|first> [hook]
+Usage: launch.py <headless|pty> <today|new|fix|cap|caponly> <full|first> [hook|then-hook]
   full  let the turn finish
   first stop after the first request
+  then-hook (headless only) checks the guard hook in a second turn
 """
-import glob, json, os, pty, select, signal, subprocess, sys, time, uuid
+import glob, json, os, pty, select, signal, subprocess, sys, threading, time, uuid
 
 SP = os.path.dirname(os.path.abspath(__file__))
 CWD = os.path.join(SP, "probewt")
@@ -143,13 +156,14 @@ settings = {
 }
 tools = list(TODAY_TOOLS)
 if variant != "today":
-    settings["skillListingBudgetFraction"] = 0.0001
     tools += EXTRA_TOOLS
+    if variant != "caponly":
+        settings["skillListingBudgetFraction"] = 0.0001
 if variant == "new":
     settings["skillOverrides"] = {s: "name-only" for s in NINE}
 if variant == "fix":
     settings["skillOverrides"] = {s: "name-only" for s in NINE + REST}
-if variant == "cap":
+if variant in ("cap", "caponly"):
     settings["skillListingMaxDescChars"] = 1
 if mode == "pty":
     agent_dir = os.path.join(SP, "agentdir-" + name)
@@ -190,20 +204,24 @@ if mode == "headless":
             "--session-id", sid, "--permission-mode", "auto", "--permission-prompt-tool", "stdio"] + common
     if stop == "first":
         argv += ["--max-turns", "1"]
-    msg = json.dumps({"type": "user", "message": {"role": "user", "content": PROMPT}}) + "\n"
-    out_path = os.path.join(SP, name + ".out")
-    with open(out_path, "w") as out:
-        p = subprocess.Popen(argv, cwd=CWD, env=env, stdin=subprocess.PIPE, stdout=out,
-                             stderr=subprocess.STDOUT, text=True)
-        print("pid", p.pid, flush=True)
-        try:
-            p.communicate(msg, timeout=150)
-        except subprocess.TimeoutExpired:
-            p.kill()
-            p.communicate()
-            print("timeout, killed")
-    print("exit", p.returncode)
-    for line in open(out_path, encoding="utf-8"):
+    # "then-hook" sends the guard hook check as a second turn, so the first request stays comparable
+    prompts = [PROMPT]
+    if sys.argv[4:] == ["then-hook"]:
+        prompts.append("Now a test of a shell guard hook. Run this exact command once with the Bash tool: "
+                       "sed -i 's/a/b/' gx-probe-no-such-file . Do not retry or change it. "
+                       "Reply with the first line of the result.")
+    p = subprocess.Popen(argv, cwd=CWD, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                         stderr=subprocess.STDOUT, text=True)
+    print("pid", p.pid, flush=True)
+    watchdog = threading.Timer(150, p.kill)
+    watchdog.start()
+
+    def send():
+        p.stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": prompts.pop(0)}}) + "\n")
+        p.stdin.flush()
+
+    send()
+    for line in p.stdout:
         try:
             d = json.loads(line)
         except ValueError:
@@ -212,6 +230,13 @@ if mode == "headless":
         if d.get("type") == "result":
             print("result", d.get("subtype"), "cost", d.get("total_cost_usd"), "turns", d.get("num_turns"))
             print((d.get("result") or "")[:300])
+            if prompts:
+                send()
+            else:
+                p.stdin.close()
+    p.wait()
+    watchdog.cancel()
+    print("exit", p.returncode)
 else:
     argv = ["claude", "--session-id", sid, PROMPT, "--permission-mode", "auto"] + common
     pid, fd = pty.fork()
