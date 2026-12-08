@@ -30,7 +30,7 @@ import { useViMode } from "../vimode"
 import { briefCommands, ChatDraftBrief } from "./ChatDraftBrief"
 import { realChatDrafts, type ChatDraftsClient } from "./chatDrafts"
 import type { FetchDefaults } from "./chatDraftDefaults"
-import { ChatDraftChips, ChatDraftCrumb, useLaunchDefaults, useTrees } from "./ChatDraftSettings"
+import { ChatDraftCrumb, DraftLaunchPicker, useLaunchDefaults, useTrees } from "./ChatDraftSettings"
 import { imageFiles } from "./ComposerImages"
 import { chatDraftImages } from "./draftImageApi"
 import { DraftImages } from "./DraftImages"
@@ -325,7 +325,8 @@ function ChatDraftForm({
           <Box display="flex" alignItems="center" gap="2" px="3" py="2" flexShrink="0">
             {viMode && <ModeText mode={viModeNow} />}
             <Box flex="1" />
-            <ChatDraftChips
+            <DraftLaunchPicker
+              label="Chat settings"
               settings={settings}
               tree={trees.find((p) => p.project === settings.project)}
               defaults={defaults}

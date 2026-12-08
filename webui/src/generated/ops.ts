@@ -324,10 +324,19 @@ export interface DesignDraft {
   images: string[];
   revision: number /* int */;
   edited_at: string;
+  launch?: DesignDraftLaunch;
   /**
    * Label is computed by the server on every read (never stored).
    */
   label: string;
+}
+/**
+ * DesignDraftLaunch holds the draft's overrides. Empty fields use the launch defaults.
+ */
+export interface DesignDraftLaunch {
+  harness: string;
+  model: string;
+  effort: string;
 }
 /**
  * DesignDraftItem is one row of the draft list: the inputs of its label and
@@ -343,7 +352,7 @@ export interface DesignDraftItem {
   edited_at: string;
 }
 /**
- * DesignDraftSaveRequest saves the prompt of a draft. Revision is the one the
+ * DesignDraftSaveRequest saves the prompt and any changed launch settings. Revision is the one the
  * caller last saw. It carries neither the slug, the project nor the image
  * list: those have their own writes, so a stale save cannot overwrite them. ID
  * names the draft on the save route; the store takes the id separately.
@@ -352,6 +361,10 @@ export interface DesignDraftSaveRequest {
   id?: string;
   idea: string;
   revision: number /* int */;
+  /**
+   * A missing Launch leaves it alone. An empty Launch resets all overrides.
+   */
+  launch?: DesignDraftLaunch;
   /**
    * KeepEditedAt saves without moving the edited-at time, for a change the
    * person did not make (the form moving a draft off a deleted project).

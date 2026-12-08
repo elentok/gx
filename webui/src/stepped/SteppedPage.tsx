@@ -6,7 +6,7 @@ import { DesignChat } from "../design/ChatLog"
 import { hasChat, roundKeyOf, useSessionChat, type FetchChat } from "../design/chat"
 import { type RoundDraft, useRoundDraft } from "../design/roundDraft"
 import { useFocusReport, type PostFocus } from "../design/focus"
-import type { OpenFlow, ResumeSession, StopSession } from "../design/open"
+import type { DesignStartOptions, OpenFlow, ResumeSession, StopSession } from "../design/open"
 import type { PostAnswer, PostPrompt } from "../design/prompt"
 import type { FetchScreen } from "../design/screen"
 import { Failure, StartDesignButton } from "../design/SessionControls"
@@ -65,6 +65,7 @@ export interface SteppedPageProps {
   startLabel: string
   startFailure?: string
   startRefused?: CodexRefusal
+  startOptions?: DesignStartOptions
   /** The shown session is over but the flow can go on: the header offers Continue. */
   resumable?: boolean
   /** Drops every control that starts or resumes a session; `designMenu` gets it for the ⋯ menu's. */
@@ -91,11 +92,18 @@ function SessionStrip({
   actions,
   startFailure,
   startRefused,
+  startOptions,
   startLabel,
   resumable,
 }: Pick<
   SteppedPageProps,
-  "address" | "actions" | "startFailure" | "startRefused" | "startLabel" | "resumable"
+  | "address"
+  | "actions"
+  | "startFailure"
+  | "startRefused"
+  | "startOptions"
+  | "startLabel"
+  | "resumable"
 > & {
   session?: SessionInfo
 }) {
@@ -110,6 +118,7 @@ function SessionStrip({
           open={actions.open}
           label={resumable ? "Continue" : startLabel}
           refused={startRefused}
+          startOptions={startOptions}
         />
       )}
     </Box>
@@ -145,6 +154,7 @@ export function SteppedPage({
   startLabel,
   startFailure,
   startRefused,
+  startOptions,
   resumable,
   noSessionStart,
   working,
@@ -188,6 +198,7 @@ export function SteppedPage({
       actions={actions}
       startFailure={startFailure}
       startRefused={startRefused}
+      startOptions={startOptions}
       startLabel={startLabel}
       resumable={resumable}
     />

@@ -1,4 +1,4 @@
-import { Box, Spinner, Text } from "@chakra-ui/react"
+import { Box, Flex, Spinner, Text } from "@chakra-ui/react"
 import { TextBox } from "../ui/text-box/TextBox"
 import { DraftHeader } from "./DraftHeader"
 import { DraftFooter } from "./DraftFooter"
@@ -46,7 +46,8 @@ import { useReadyWhen } from "../useReady"
 import { ModeText } from "../ui/expandable-text/ModeText"
 import type { ViMode } from "../ui/expandable-text/types"
 import { DraftBanner } from "./DraftBanner"
-import type { Fields } from "./draftFields"
+import { DraftLaunchPicker, useLaunchDefaults, useTrees } from "./ChatDraftSettings"
+import { defaultLaunch, hasLaunchOverrides, type Fields } from "./draftFields"
 import { slugProblem } from "./draftSlug"
 import { useDraftAutosave } from "./useDraftAutosave"
 import { useDraftLifecycle, useLeaveGone } from "./useDraftLifecycle"
@@ -101,6 +102,7 @@ interface PageProps {
 interface Loaded {
   draft: DesignDraft
   restored?: Restored
+  restoredLaunch?: boolean
   lastProject: string
 }
 
@@ -130,13 +132,24 @@ export function DraftPage({ drafts = realDrafts, ...props }: PageProps) {
         // A prompt the server never took replaces its copy; its revision is the one the save was made on.
         next = mine
           ? {
-              draft: { ...res.draft, idea: mine.draft.idea, revision: mine.draft.revision },
+              draft: {
+                ...res.draft,
+                idea: mine.draft.idea,
+                revision: mine.draft.revision,
+                launch: mine.draft.launch ?? res.draft.launch,
+              },
               restored: mine.state,
+              restoredLaunch: !!mine.draft.launch,
               lastProject,
             }
           : { draft: res.draft, lastProject }
       } else if (!res && mine) {
-        next = { draft: mine.draft, restored: mine.state, lastProject }
+        next = {
+          draft: mine.draft,
+          restored: mine.state,
+          restoredLaunch: !!mine.draft.launch,
+          lastProject,
+        }
       }
       if (!live) return
       // A bookmarked draft that was started or removed sends the person where it went.
@@ -187,7 +200,7 @@ function DraftForm({
   pickHistory = postDesignPick,
   listHistory,
   fetchDefaults,
-  loaded: { draft: initial, restored, lastProject },
+  loaded: { draft: initial, restored, restoredLaunch, lastProject },
 }: Omit<PageProps, "id" | "projects"> & {
   projects: string[]
   drafts: DraftsClient
@@ -198,7 +211,15 @@ function DraftForm({
   const slugInput = useRef<HTMLInputElement | null>(null)
   // An upload or failed tile stays with its draft.
   const slot = useRef(new DraftSlots()).current.current(initial.images)
-  const autosave = useDraftAutosave({ drafts, initial, restored, projects, lastProject, slot })
+  const autosave = useDraftAutosave({
+    drafts,
+    initial,
+    restored,
+    restoredLaunch,
+    projects,
+    lastProject,
+    slot,
+  })
   const {
     draft,
     label,
@@ -295,12 +316,21 @@ function DraftForm({
   )
 
   const { blocked, reason } = startBlocker(draft, imgs)
-  const gate = useClaudeGate(useDefaultHarness(draft.project, fetchDefaults))
+  const launch = draft.launch ?? defaultLaunch
+  const projectHarness = useDefaultHarness(draft.project, fetchDefaults)
+  const gate = useClaudeGate(launch.harness || projectHarness)
+  const { trees } = useTrees()
+  const defaults = useLaunchDefaults(
+    launch.harness === "codex" || (!launch.harness && projectHarness === "codex")
+      ? "codex"
+      : "claude",
+  )
   const submit = (e: FormEvent) => {
     e.preventDefault()
     // Start uses aria-disabled, so Enter in the slug field still submits the form.
     if (pending || blocked || banner || gate) return
     const slug = draft.slug.trim()
+    const startOptions = hasLaunchOverrides(launch) ? launch : undefined
     run(
       () =>
         autosave.start((draft_id) =>
@@ -310,6 +340,7 @@ function DraftForm({
             idea: draft.idea,
             project: draft.project,
             draft_id,
+            ...startOptions,
           }),
         ),
       {
@@ -323,6 +354,7 @@ function DraftForm({
               startFailure: res.start_error,
               // This answer holds the refusal's text in start_error, not in message.
               startRefused: isCodexV1(res) ? codexRefusal(res, res.start_error) : undefined,
+              ...(startOptions && res.start_error && { startOptions }),
             },
           })
           shell?.closeSliding()
@@ -449,6 +481,17 @@ function DraftForm({
         <Box flexShrink="0">
           <DraftImages state={imgs} />
         </Box>
+        <Flex justify="end" flexShrink="0">
+          <DraftLaunchPicker
+            label="Design settings"
+            settings={launch}
+            projectHarness={projectHarness}
+            tree={trees.find((tree) => tree.project === draft.project)}
+            defaults={defaults}
+            tier="strongest"
+            onChange={(edit) => patch({ launch: { ...launch, ...edit } })}
+          />
+        </Flex>
         <DraftFooter
           canAttach={attachIcon}
           startReason={reason}

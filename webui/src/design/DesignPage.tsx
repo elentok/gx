@@ -20,6 +20,7 @@ import {
   type OpenDesign,
   type ResumeSession,
   type StopSession,
+  type DesignStartOptions,
 } from "./open"
 import type { PostAnswer, PostPrompt } from "./prompt"
 import { ImplLink, Tickets, retroStep, showsImplLink } from "./Progress"
@@ -61,6 +62,7 @@ function useForgetFailedStart(stale: boolean) {
     const rest = { ...(location.state as Record<string, unknown>) }
     delete rest.startFailure
     delete rest.startRefused
+    delete rest.startOptions
     navigate(location, { replace: true, state: rest })
   }, [stale, location, navigate])
 }
@@ -93,6 +95,7 @@ function DesignBody({
   epics,
   startFailure,
   startRefused,
+  startOptions,
 }: {
   address: string
   wide: boolean
@@ -100,6 +103,7 @@ function DesignBody({
   epics: EpicListRow[]
   startFailure?: string
   startRefused?: CodexRefusal
+  startOptions?: DesignStartOptions
 }) {
   const conn = useConnectionContext()
   // The card speaks for this page only while its active (first) address is this Design.
@@ -153,6 +157,7 @@ function DesignBody({
       startLabel="Start design session"
       startFailure={startFailure}
       startRefused={startRefused}
+      startOptions={startOptions}
       resumable={!live.length && !!current && model?.current?.step === "create-tickets"}
       noSessionStart={unfinished}
       working={(session) => {
@@ -217,6 +222,7 @@ type DesignPageProps = {
   startFailure?: string
   /** That failure as a refusal, when a Codex v1 model caused it. */
   startRefused?: CodexRefusal
+  startOptions?: DesignStartOptions
 }
 
 // The body reads `useWide`, so it renders inside DetailPage's page mode. The list loads out here
@@ -235,6 +241,7 @@ function DesignPageBody({
   deps = {},
   startFailure,
   startRefused,
+  startOptions,
   list,
   failed,
 }: DesignPageProps & { list: EpicList | null; failed: boolean }) {
@@ -260,6 +267,7 @@ function DesignPageBody({
           epics={list.epics ?? []}
           startFailure={startFailure}
           startRefused={startRefused}
+          startOptions={startOptions}
         />
       )}
     </>

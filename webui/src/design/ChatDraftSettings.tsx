@@ -7,13 +7,13 @@ import { baseName, WorktreePicker, type Option } from "../agents/WorktreePicker"
 import type { ProjectWorktrees } from "../generated/server"
 import { useLatest } from "../hooks"
 import { modelName } from "../modelName"
-import { DEFAULT_TIER } from "../tiers"
+import { DEFAULT_TIER, type TierId } from "../tiers"
 import { dropdownLook } from "../ui/text-box/look"
 import { fetchLaunchDefaults, type FetchDefaults, type LaunchDefaults } from "./chatDraftDefaults"
 import type { ChatSettings } from "./useChatDraftAutosave"
 
 const TRUNK_NAMES = ["main", "master"]
-const harnessOf = (s: ChatSettings): Harness => (s.harness === "codex" ? "codex" : "claude")
+type LaunchSettings = Pick<ChatSettings, "harness" | "model" | "effort">
 
 export interface Trees {
   trees: ProjectWorktrees[]
@@ -145,40 +145,69 @@ function uniqueByLabel(list: Opt[], selected: string): Opt[] {
   return [...kept.values()]
 }
 
-/** The harness, model and effort choices. An unset model or effort is labelled with what the chat will launch with. */
-function useChoices(
-  settings: ChatSettings,
-  tree: ProjectWorktrees | undefined,
-  defaults: LaunchDefaults,
-  onChange: (patch: Partial<ChatSettings>) => void,
-) {
-  const harness = harnessOf(settings)
+type DraftLaunchPickerProps = {
+  settings: LaunchSettings
+  tree: ProjectWorktrees | undefined
+  defaults: LaunchDefaults
+  onChange: (patch: Partial<LaunchSettings>) => void
+  label: string
+  /** Omitted for Chat, which already stores its effective harness. */
+  projectHarness?: Harness
+  tier?: TierId
+}
+
+function launchChoices({
+  settings,
+  tree,
+  defaults,
+  onChange,
+  projectHarness,
+  tier = DEFAULT_TIER,
+}: DraftLaunchPickerProps) {
+  const harness =
+    settings.harness === "codex" || (!settings.harness && projectHarness === "codex")
+      ? "codex"
+      : "claude"
   const usingDefaultModel = settings.model === ""
   // An unset model launches on the default tier; the probe's default row only stands in when the project
   // configures no model for that tier.
-  const tierModel = tierOptions(tree, harness).find((t) => t.id === DEFAULT_TIER)?.model
+  const tiers = tierOptions(tree, harness)
+  const tierModel = tiers.find((t) => t.id === tier)?.model
   const defaultModel = tierModel || defaults.model
+  const defaultModelLabel = defaultModel ? String(modelName(defaultModel, harness)) : "Model"
   // A tier the server gave no model is not offered: its id is not a model name.
   const candidates: Opt[] = [
     {
       value: "",
-      label: defaultModel ? String(modelName(defaultModel, harness)) : "Model",
+      label: projectHarness && defaultModel ? `Default (${defaultModelLabel})` : defaultModelLabel,
     },
-    ...tierOptions(tree, harness).flatMap((t) =>
+    ...tiers.flatMap((t) =>
       t.model ? [{ value: t.model, label: String(modelName(t.model, harness)) }] : [],
     ),
   ]
+  if (projectHarness && defaultModel && !candidates.some((m) => m.value === defaultModel)) {
+    candidates.push({ value: defaultModel, label: defaultModelLabel })
+  }
   // A pinned or older model the list does not offer still shows by its name.
   if (settings.model && !candidates.some((m) => m.value === settings.model))
     candidates.push({ value: settings.model, label: String(modelName(settings.model, harness)) })
   const models = uniqueByLabel(candidates, settings.model)
   // The default effort belongs to the default model only.
-  const defaultEffort = usingDefaultModel ? defaults.effort : ""
+  const tierEffort = tree?.tier_efforts?.[harness]?.[tier]
+  const defaultEffort = usingDefaultModel
+    ? projectHarness
+      ? tierEffort || (defaultModel === defaults.model ? defaults.effort : "")
+      : defaults.effort
+    : ""
   const efforts: Opt[] = [
     { value: "", label: defaultEffort || "Auto" },
     ...EFFORTS[harness].map((e) => ({ value: e, label: e })),
   ]
   const harnesses: Opt[] = HARNESSES.map((h) => ({ value: h.id, label: h.label }))
+  if (projectHarness) {
+    const label = HARNESSES.find((h) => h.id === projectHarness)?.label
+    harnesses.unshift({ value: "", label: `Project default (${label})` })
+  }
   const labelOf = (list: Opt[], value: string) =>
     list.find((o) => o.value === value)?.label ?? value
   const choices = [
@@ -187,14 +216,16 @@ function useChoices(
       value: settings.harness,
       options: harnesses,
       disabled: false,
-      onChange: (next: string) => onChange({ harness: next }),
+      onChange: (next: string) =>
+        onChange(projectHarness ? { harness: next, model: "", effort: "" } : { harness: next }),
     },
     {
       label: "Model",
       value: settings.model,
       options: models,
       disabled: false,
-      onChange: (model: string) => onChange({ model }),
+      onChange: (model: string) =>
+        onChange(projectHarness && !model ? { model, effort: "" } : { model }),
     },
     {
       label: "Effort",
@@ -209,8 +240,8 @@ function useChoices(
   ]
   // The pill's text: the model and effort in use, led by the harness only when it is not Claude.
   const summary = [
-    ...(harness === "claude" ? [] : [labelOf(harnesses, settings.harness)]),
-    labelOf(models, settings.model),
+    ...(harness === "claude" ? [] : [labelOf(harnesses, harness)]),
+    usingDefaultModel ? defaultModelLabel : labelOf(models, settings.model),
     labelOf(efforts, settings.effort),
   ].join(" · ")
   return { choices, summary }
@@ -220,18 +251,8 @@ function useChoices(
  * The harness, model and effort controls: one pill that opens a popover with all three. An unset model or effort shows what the chat will launch
  * with (`defaults`), or its plain name when the server could not say. Never "Default".
  */
-export function ChatDraftChips(props: {
-  settings: ChatSettings
-  tree: ProjectWorktrees | undefined
-  defaults: LaunchDefaults
-  onChange: (patch: Partial<ChatSettings>) => void
-}) {
-  const { choices, summary } = useChoices(
-    props.settings,
-    props.tree,
-    props.defaults,
-    props.onChange,
-  )
+export function DraftLaunchPicker(props: DraftLaunchPickerProps) {
+  const { choices, summary } = launchChoices(props)
   const [open, setOpen] = useState(false)
   return (
     <Popover.Root
@@ -244,7 +265,7 @@ export function ChatDraftChips(props: {
       <Popover.Trigger asChild>
         <chakra.button
           type="button"
-          aria-label="Chat settings"
+          aria-label={props.label}
           display="flex"
           alignItems="center"
           gap="1.5"
@@ -271,7 +292,7 @@ export function ChatDraftChips(props: {
         <Popover.Positioner>
           <Popover.Content
             role="dialog"
-            aria-label="Chat settings"
+            aria-label={props.label}
             bg="surface.raised"
             borderWidth="1px"
             borderColor="border"

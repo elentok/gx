@@ -18,9 +18,10 @@ import { askForModel, codexRefusal, isCodexV1, type SwitchModel } from "../shell
 import { WriteError } from "../useWrite"
 
 export type OpenDesign = (body: DesignOpenRequest) => Promise<SessionResult>
+export type DesignStartOptions = Pick<DesignOpenRequest, "harness" | "model" | "effort">
 /** Opens a stepped flow's session. `epic` is the flow's key: a Design's map address, a Triage's project. */
 export type OpenFlow = (
-  body: Pick<DesignOpenRequest, "epic" | "new" | "state" | "model" | "effort">,
+  body: Pick<DesignOpenRequest, "epic" | "new" | "state"> & DesignStartOptions,
 ) => Promise<SessionResult>
 export type DeleteDesign = (body: DesignDeleteRequest) => Promise<SessionResult>
 export type StopSession = (body: SessionRequest) => Promise<SessionResult>

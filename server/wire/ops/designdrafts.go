@@ -17,15 +17,23 @@ const (
 // DesignDraft is one New Design form kept on the server. Slug may be empty;
 // Images lists image ids the server alone writes.
 type DesignDraft struct {
-	ID       string    `json:"id"`
-	Project  string    `json:"project"`
-	Slug     string    `json:"slug"`
-	Idea     string    `json:"idea"`
-	Images   []string  `json:"images"`
-	Revision int       `json:"revision"`
-	EditedAt time.Time `json:"edited_at"`
+	ID       string             `json:"id"`
+	Project  string             `json:"project"`
+	Slug     string             `json:"slug"`
+	Idea     string             `json:"idea"`
+	Images   []string           `json:"images"`
+	Revision int                `json:"revision"`
+	EditedAt time.Time          `json:"edited_at"`
+	Launch   *DesignDraftLaunch `json:"launch,omitempty"`
 	// Label is computed by the server on every read (never stored).
 	Label string `json:"label"`
+}
+
+// DesignDraftLaunch holds the draft's overrides. Empty fields use the launch defaults.
+type DesignDraftLaunch struct {
+	Harness string `json:"harness"`
+	Model   string `json:"model"`
+	Effort  string `json:"effort"`
 }
 
 // DesignDraftItem is one row of the draft list: the inputs of its label and
@@ -40,7 +48,7 @@ type DesignDraftItem struct {
 	EditedAt   time.Time `json:"edited_at"`
 }
 
-// DesignDraftSaveRequest saves the prompt of a draft. Revision is the one the
+// DesignDraftSaveRequest saves the prompt and any changed launch settings. Revision is the one the
 // caller last saw. It carries neither the slug, the project nor the image
 // list: those have their own writes, so a stale save cannot overwrite them. ID
 // names the draft on the save route; the store takes the id separately.
@@ -48,6 +56,8 @@ type DesignDraftSaveRequest struct {
 	ID       string `json:"id,omitempty"`
 	Idea     string `json:"idea"`
 	Revision int    `json:"revision"`
+	// A missing Launch leaves it alone. An empty Launch resets all overrides.
+	Launch *DesignDraftLaunch `json:"launch,omitempty"`
 	// KeepEditedAt saves without moving the edited-at time, for a change the
 	// person did not make (the form moving a draft off a deleted project).
 	KeepEditedAt bool `json:"keep_edited_at,omitempty"`

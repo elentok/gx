@@ -1,10 +1,11 @@
-import type { DesignDraft } from "../generated/server"
+import type { DesignDraft, DesignDraftLaunch } from "../generated/server"
 import type { SaveDraft } from "./drafts"
 
-/** The prompt a failed autosave could not put on the server, kept per draft id until a save, Start or Remove settles it. */
+/** The revisioned fields a save could not put on the server, kept until a save, Start or Remove settles them. */
 export interface UnsavedEntry {
   revision: number
   idea: string
+  launch?: DesignDraftLaunch
 }
 
 const KEY = "gx.newDesign.unsaved"
@@ -56,7 +57,7 @@ export async function saveUnsaved(
     }
     let state: Restored
     try {
-      const res = await save({ id, idea: e.idea, revision: e.revision })
+      const res = await save({ id, ...e })
       // A draft that is gone has nothing to keep the text for.
       if (res.kind === "ok" || res.kind === "gone") {
         clearUnsaved(id)
@@ -76,6 +77,7 @@ export async function saveUnsaved(
         slug: "",
         idea: e.idea,
         revision: e.revision,
+        launch: e.launch,
       },
       state,
     }

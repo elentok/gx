@@ -52,6 +52,8 @@ type ProjectWorktrees struct {
 	Tiers     map[string]string `json:"tiers"`
 	// TierModels holds configured models by harness and tier.
 	TierModels map[string]map[string]string `json:"tier_models,omitempty"`
+	// TierEfforts holds configured efforts by harness and tier.
+	TierEfforts map[string]map[string]string `json:"tier_efforts,omitempty"`
 }
 
 // Tip is one entry of the tips page. Folders is filled by the call for tips

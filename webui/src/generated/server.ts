@@ -166,6 +166,10 @@ export interface DesignOpenRequest {
    */
   model?: string;
   effort?: string;
+  /**
+   * Harness overrides the project's default when a new session is created.
+   */
+  harness?: string;
 }
 /**
  * DraftImageRequest is the body of POST /v1/designs/drafts/images/delete: ID is
@@ -4310,6 +4314,10 @@ export interface ProjectWorktrees {
    * TierModels holds configured models by harness and tier.
    */
   tier_models?: { [key: string]: { [key: string]: string}};
+  /**
+   * TierEfforts holds configured efforts by harness and tier.
+   */
+  tier_efforts?: { [key: string]: { [key: string]: string}};
 }
 /**
  * Tip is one entry of the tips page. Folders is filled by the call for tips

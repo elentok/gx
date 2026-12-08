@@ -4,7 +4,7 @@ import { ConfirmHost } from "../shell/ConfirmHost"
 import { afterEach, describe, expect, test, vi } from "vitest"
 import { MemoryRouter, Route, Routes, useLocation, useNavigationType } from "react-router"
 import { ConnectionContext, type Connection } from "../connection"
-import type { DesignDraft } from "../generated/server"
+import type { DesignDraft, DesignDraftSaveRequest } from "../generated/server"
 import type { ClaudeLoginState } from "../generated/claudelogin"
 import type { DefaultHarnesses } from "../agents/newSession"
 import { renderThemed } from "../ui/render"
@@ -41,9 +41,10 @@ function fakeDrafts(over: Partial<DesignDraft> = {}) {
     ...over,
   }
   let revision = stored.revision
-  const save = vi.fn(async (body: { id?: string; idea: string }): Promise<DraftResult> => {
+  const save = vi.fn(async (body: DesignDraftSaveRequest): Promise<DraftResult> => {
     revision++
     Object.assign(stored, { idea: body.idea, revision })
+    if (body.launch) stored.launch = body.launch
     return { kind: "ok", draft: { ...stored } }
   })
   const saveFields = vi.fn(
@@ -912,6 +913,32 @@ describe("History", () => {
 
 describe("Claude cannot start", () => {
   const draft = { slug: "fresh", idea: "an idea", images: ["img1"] }
+
+  test("a Codex pick is saved, restored and used to start while Claude is logged out", async () => {
+    vi.useFakeTimers()
+    const fake = fakeDrafts(draft)
+    const open = vi.fn<OpenDesign>(async () => ({ refused: false }))
+    const options = { open, login: "logged-out" } as const
+    const picker = () => screen.getByRole("button", { name: "Design settings" })
+    await mount(fake, options)
+    expect(startBlocked()).toBe(true)
+    await act(async () => void fireEvent.click(picker()))
+    fireEvent.change(screen.getByRole("combobox", { name: "Harness" }), {
+      target: { value: "codex" },
+    })
+    expect(startBlocked()).toBe(false)
+    await wait(800)
+    expect(fake.stored.launch).toEqual({ harness: "codex", model: "", effort: "" })
+
+    cleanup()
+    await mount(fake, options)
+    expect(picker().textContent).toContain("Codex")
+    expect(startBlocked()).toBe(false)
+    await act(async () => void fireEvent.click(start()))
+    expect(open).toHaveBeenCalledWith(
+      expect.objectContaining({ harness: "codex", model: "", effort: "" }),
+    )
+  })
 
   test.each([
     ["logged-out", "Claude is logged out", "Log in to Claude"],

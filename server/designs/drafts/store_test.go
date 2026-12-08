@@ -156,6 +156,32 @@ func TestSave_CurrentRevisionBumpsAndStamps(t *testing.T) {
 	}
 }
 
+func TestSave_LaunchOverridesSurviveTextEdits(t *testing.T) {
+	s := newStore(t)
+	d := mustCreate(t, s, "idea")
+	launch := ops.DesignDraftLaunch{Harness: "codex", Model: "gpt-6-sol", Effort: "high"}
+	save := func(pick *ops.DesignDraftLaunch) {
+		t.Helper()
+		res, err := s.Save(d.ID, ops.DesignDraftSaveRequest{Idea: "updated", Revision: d.Revision, Launch: pick})
+		if err != nil || res.Draft == nil {
+			t.Fatalf("save: %+v, %v", res, err)
+		}
+		d, err = s.Get(d.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	save(&launch)
+	save(nil)
+	if d.Launch == nil || *d.Launch != launch {
+		t.Fatalf("launch after text edit = %+v, want %+v", d.Launch, launch)
+	}
+	save(&ops.DesignDraftLaunch{})
+	if d.Launch != nil {
+		t.Errorf("launch after resetting = %+v, want defaults", d.Launch)
+	}
+}
+
 func TestSave_KeepEditedAtLeavesTimeAndBumpsRevision(t *testing.T) {
 	s := newStore(t)
 	d := mustCreate(t, s, "a")

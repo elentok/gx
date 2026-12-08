@@ -27,8 +27,8 @@ func (l *Launcher) codexV1Refusal(meta Meta) wire.SessionResult {
 // DesignLaunchRefusal is codexV1Refusal for a design launch on ticket that has
 // no session yet, so a caller can ask before it stops the live one. model is
 // the person's pick, empty for the tier's.
-func (l *Launcher) DesignLaunchRefusal(project, ticket, model string) wire.SessionResult {
-	meta := Meta{Harness: l.mg.projects.LaunchHarness(project), Project: project, Flow: tickets.FlowDesign}
+func (l *Launcher) DesignLaunchRefusal(project, ticket, harnessName, model string) wire.SessionResult {
+	meta := Meta{Harness: harnessName, Project: project, Flow: tickets.FlowDesign}
 	l.applyTier(&meta, l.mg.Maps.DesignLaunchTier(ticket))
 	applyChosenModel(&meta, model, "")
 	return l.codexV1Refusal(meta)

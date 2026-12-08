@@ -1,6 +1,7 @@
 package designs
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/fsutil"
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/git/history"
@@ -365,6 +367,14 @@ func (s *Designs) openHandler(web bool) http.HandlerFunc {
 // openDesign returns the Design's newest live session, or creates one. Calls
 // for one epic run one at a time, so a double click starts one session.
 func (s *Designs) openDesign(req wire.DesignOpenRequest, web bool) (wire.SessionResult, error) {
+	if req.Harness != "" {
+		if _, err := harness.Lookup(agentrunner.Kind(req.Harness)); err != nil {
+			return sessions.Refusal(wire.ReasonSessionUnknownHarness, err.Error()), nil
+		}
+	}
+	if req.Effort != "" && req.Model == "" {
+		return sessions.Refusal(wire.ReasonSessionBadRequest, "effort needs a model"), nil
+	}
 	if len(req.ImagePaths) > 0 {
 		switch {
 		case web:
@@ -403,7 +413,8 @@ func (s *Designs) openEpicDesign(req wire.DesignOpenRequest, web bool, sc sessio
 		return wire.SessionResult{Session: live}, true, nil
 	}
 	// Before the live session is stopped or a worktree made.
-	if res, refused := s.sessions.ClaudeStartRefusal(s.projects.LaunchHarness(project)); refused {
+	harnessName := cmp.Or(req.Harness, s.projects.LaunchHarness(project))
+	if res, refused := s.sessions.ClaudeStartRefusal(harnessName); refused {
 		return res, false, nil
 	}
 	if live != nil {
@@ -413,7 +424,7 @@ func (s *Designs) openEpicDesign(req wire.DesignOpenRequest, web bool, sc sessio
 		if web && req.State != sessions.SessionStateToken(*live) {
 			return sessions.Refusal(wire.ReasonStale, "the session changed; review its current state"), false, nil
 		}
-		if res := s.sessions.Launcher.DesignLaunchRefusal(project, epicAddr, req.Model); res.Refused {
+		if res := s.sessions.Launcher.DesignLaunchRefusal(project, epicAddr, harnessName, req.Model); res.Refused {
 			return res, false, nil
 		}
 		if res, err := s.sessions.Stopper.StopSession(wire.SessionRequest{ID: live.ID}); err != nil || (res.Refused && res.Reason != wire.ReasonSessionNotLive) {
@@ -432,8 +443,9 @@ func (s *Designs) openEpicDesign(req wire.DesignOpenRequest, web bool, sc sessio
 	if ticket != "" {
 		target += "/" + ticket
 	}
-	prompt := harness.SkillCommand(s.projects.LaunchHarness(project), "gx-design", target)
+	prompt := harness.SkillCommand(harnessName, "gx-design", target)
 	res, err = s.sessions.CreateSession(wire.CreateSessionRequest{
+		Harness:      req.Harness,
 		Project:      project,
 		Dir:          d.Path,
 		MadeWorktree: !d.Past,
@@ -523,7 +535,8 @@ func (s *Designs) openNewDesign(req wire.DesignOpenRequest) (wire.SessionResult,
 		return sessions.Refusal(wire.ReasonSessionBadRequest, err.Error()), nil
 	}
 	// A refusal, not a StartError: no map is made and the draft stays.
-	if res, refused := s.sessions.ClaudeStartRefusal(s.projects.LaunchHarness(req.Project)); refused {
+	harnessName := cmp.Or(req.Harness, s.projects.LaunchHarness(req.Project))
+	if res, refused := s.sessions.ClaudeStartRefusal(harnessName); refused {
 		return res, nil
 	}
 	addr := req.Project + ":" + slug
@@ -579,7 +592,7 @@ func (s *Designs) openNewDesign(req wire.DesignOpenRequest) (wire.SessionResult,
 	if err != nil {
 		return wire.SessionResult{EpicCreated: true, StartError: err.Error()}, nil
 	}
-	return s.startSession(req.Project, slug, d.Path, d.Note, designLaunchCtx(req)), nil
+	return s.startSession(req, d, harnessName), nil
 }
 
 // checkImagePaths says why paths cannot be copied into a new map, naming the
@@ -638,17 +651,18 @@ func createMap(conversationsDir, dir, slug, idea string, images []string) error 
 // startSession starts the design session for a map that now exists. A failure
 // is a result, not a refusal: the map is there, so the caller reports it as
 // created with the reason in StartError.
-func (s *Designs) startSession(project, slug, worktree, rebaseNote string, sc sessions.SessionCtx) wire.SessionResult {
-	addr := project + ":" + slug
+func (s *Designs) startSession(req wire.DesignOpenRequest, dir designDir, harnessName string) wire.SessionResult {
+	addr := req.Project + ":" + req.Epic
 	res, err := s.sessions.CreateSession(wire.CreateSessionRequest{
-		Project:      project,
-		Dir:          worktree,
+		Harness:      req.Harness,
+		Project:      req.Project,
+		Dir:          dir.Path,
 		MadeWorktree: true,
-		Name:         slug,
+		Name:         req.Epic,
 		Ticket:       addr,
-		Prompt:       harness.SkillCommand(s.projects.LaunchHarness(project), "gx-design", addr),
-		RebaseNote:   rebaseNote,
-	}, sc)
+		Prompt:       harness.SkillCommand(harnessName, "gx-design", addr),
+		RebaseNote:   dir.Note,
+	}, designLaunchCtx(req))
 	switch {
 	case err != nil:
 		return wire.SessionResult{EpicCreated: true, StartError: err.Error()}

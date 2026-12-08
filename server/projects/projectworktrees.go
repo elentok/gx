@@ -15,17 +15,18 @@ import (
 // tierModels resolves each tier's model for the harness a web-created session
 // launches.
 func (p *Registry) TierModels(project string) map[string]string {
-	return p.tierModelsFor(project, p.LaunchHarness(project))
+	models, _ := p.tierLaunchSettings(project, p.LaunchHarness(project))
+	return models
 }
 
-func (p *Registry) tierModelsFor(project, harness string) map[string]string {
+func (p *Registry) tierLaunchSettings(project, harness string) (models, efforts map[string]string) {
 	agents := p.AgentsConfig(project)
 	agentKind := agent.AgentFor(harness)
-	out := map[string]string{}
+	models, efforts = map[string]string{}, map[string]string{}
 	for _, t := range agent.AllTiers {
-		out[string(t)], _ = agent.ResolveTier(agents, agentKind, t)
+		models[string(t)], efforts[string(t)] = agent.ResolveTier(agents, agentKind, t)
 	}
-	return out
+	return models, efforts
 }
 
 // listProjectWorktrees lists each project that has a repo in project.json.
@@ -49,11 +50,17 @@ func (p *Registry) ListWorktrees() ([]wire.ProjectWorktrees, error) {
 			root = repo.Root
 		}
 		name := tickets.ProjectName(dir)
-		p := wire.ProjectWorktrees{Project: name, Root: root, Worktrees: []string{}, Tiers: p.TierModels(name),
-			TierModels: map[string]map[string]string{
-				"claude": p.tierModelsFor(name, "claude"),
-				"codex":  p.tierModelsFor(name, "codex"),
-			},
+		tierModels, tierEfforts := map[string]map[string]string{}, map[string]map[string]string{}
+		for _, harness := range []string{"claude", "codex"} {
+			tierModels[harness], tierEfforts[harness] = p.tierLaunchSettings(name, harness)
+		}
+		models := tierModels[p.LaunchHarness(name)]
+		if models == nil {
+			models = tierModels["claude"]
+		}
+		p := wire.ProjectWorktrees{
+			Project: name, Root: root, Worktrees: []string{}, Tiers: models,
+			TierModels: tierModels, TierEfforts: tierEfforts,
 		}
 		if repo != nil {
 			wts, _ := git.ListWorktrees(*repo)

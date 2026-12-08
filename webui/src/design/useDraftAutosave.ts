@@ -8,7 +8,7 @@ import { useLatest } from "../hooks"
 import { usePickHistory } from "../history/usePickHistory"
 import { defaultProject } from "../workspaces/defaultProject"
 import type { DraftsClient } from "./drafts"
-import { hasText, type Fields } from "./draftFields"
+import { defaultLaunch, hasLaunchOverrides, hasText, type Fields } from "./draftFields"
 import { slugProblem } from "./draftSlug"
 import { useDraftImages, type ImageSlot } from "./useDraftImages"
 import { clearUnsaved, stashUnsaved, type Restored } from "./unsaved"
@@ -24,6 +24,9 @@ type Phase = "editing" | "starting" | "finished" | "gone"
 
 const targetKey = (d: Fields) => JSON.stringify({ slug: d.slug, project: d.project })
 
+const launchKey = ({ harness, model, effort } = defaultLaunch) =>
+  JSON.stringify([harness, model, effort])
+
 /**
  * The open draft's fields, their autosave and the images that share its id. The prompt saves with the
  * draft's revision; the slug and project have their own revision-free write, so a stale prompt save
@@ -36,6 +39,7 @@ export function useDraftAutosave({
   projects,
   lastProject,
   slot,
+  restoredLaunch,
 }: {
   drafts: DraftsClient
   initial: DesignDraft
@@ -43,6 +47,7 @@ export function useDraftAutosave({
   projects: string[]
   lastProject: string
   slot: ImageSlot
+  restoredLaunch?: boolean
 }) {
   const { pathname } = useLocation()
   const sessions = useConnectionState(useConnectionContext()).snapshot?.sessions ?? []
@@ -51,6 +56,7 @@ export function useDraftAutosave({
   const [draft, setDraft] = useState<Fields>(() => ({
     slug: initial.slug,
     idea: initial.idea,
+    launch: initial.launch,
     project: keptProject ?? defaultProject({ pathname, sessions, projects, lastProject }),
   }))
   const [label, setLabel] = useState(initial.label)
@@ -59,7 +65,11 @@ export function useDraftAutosave({
   )
   const [moved, setMoved] = useState(movedFrom !== undefined)
   const [status, setStatus] = useState<SaveStatus>(
-    restored === "unsaved" ? "unsaved" : !restored && hasText(initial) ? "saved" : "none",
+    restored === "unsaved"
+      ? "unsaved"
+      : !restored && (hasText(initial) || hasLaunchOverrides(initial.launch))
+        ? "saved"
+        : "none",
   )
 
   const latest = useRef(draft)
@@ -67,10 +77,17 @@ export function useDraftAutosave({
   // prompt never reached the server. A moved draft starts out of sync, so its first save writes the
   // new project; `unedited` is the target as moved, which that save stamps without a new edited-at.
   const unedited = useRef(movedFrom !== undefined ? targetKey(draft) : undefined)
-  const server = useRef<{ id: string; revision: number; text?: string; target: string }>({
+  const server = useRef<{
+    id: string
+    revision: number
+    text?: string
+    launch?: string
+    target: string
+  }>({
     id: initial.id,
     revision: initial.revision,
     text: restored ? undefined : initial.idea,
+    launch: restoredLaunch ? undefined : launchKey(initial.launch),
     target: targetKey(movedFrom !== undefined ? { ...draft, project: movedFrom } : draft),
   })
   // Set after a failed text save until one succeeds; a leave then keeps the text in localStorage.
@@ -103,7 +120,12 @@ export function useDraftAutosave({
   /** Keeps the unsaved prompt in localStorage for the next open. */
   const stash = () => {
     const s = server.current
-    stashUnsaved(s.id, { revision: s.revision, idea: latest.current.idea })
+    const { idea, launch = defaultLaunch } = latest.current
+    stashUnsaved(s.id, {
+      revision: s.revision,
+      idea,
+      ...(launchKey(launch) !== s.launch && { launch }),
+    })
     stashed.current = true
   }
   /** The prompt reached the server, or Start or Remove took it over. */
@@ -129,15 +151,21 @@ export function useDraftAutosave({
   /** A request starts: "saving", except that a retry keeps the steady "unsaved" until a save works. */
   const beginSaving = () => setStatus((was) => (was === "unsaved" ? was : "saving"))
 
-  /** Saves the prompt; false when it did not settle. */
+  /** Saves the prompt and changed overrides; false when they did not settle. */
   const persistText = async () => {
     const s = server.current
-    const idea = latest.current.idea
-    if (idea === s.text) return true
+    const { idea, launch = defaultLaunch } = latest.current
+    const key = launchKey(launch)
+    if (idea === s.text && key === s.launch) return true
     let res: Awaited<ReturnType<typeof drafts.save>>
     beginSaving()
     try {
-      res = await drafts.save({ id: s.id, idea, revision: s.revision })
+      res = await drafts.save({
+        id: s.id,
+        idea,
+        revision: s.revision,
+        ...(key !== s.launch && { launch }),
+      })
     } catch {
       // The text stays in memory and is retried on the next keystroke and every RETRY_MS.
       failing.current = true
@@ -147,7 +175,15 @@ export function useDraftAutosave({
     }
     failing.current = false
     if (res.kind === "ok") {
-      Object.assign(s, { revision: res.draft.revision, text: idea })
+      Object.assign(s, {
+        revision: res.draft.revision,
+        text: idea,
+        launch: launchKey(res.draft.launch),
+      })
+      if (launchKey(latest.current.launch) === key) {
+        latest.current = { ...latest.current, launch: res.draft.launch }
+        setDraft(latest.current)
+      }
       setLabel(res.draft.label)
       settle()
       return true
@@ -192,7 +228,7 @@ export function useDraftAutosave({
     if (phase.current !== "editing") return
     const textOk = await persistText()
     const fieldsOk = await persistFields()
-    if (textOk && fieldsOk) setStatus(hasText(latest.current) || imgs.count > 0 ? "saved" : "none")
+    if (textOk && fieldsOk) setStatus(hasContent() ? "saved" : "none")
   }
 
   /** Reads the server's copy; a draft that is gone leaves the page instead. */
@@ -217,10 +253,16 @@ export function useDraftAutosave({
     loadTheirs: async () => {
       const theirs = await readServer()
       if (!theirs) return
-      const next = { slug: theirs.slug, idea: theirs.idea, project: theirs.project }
+      const next = {
+        slug: theirs.slug,
+        idea: theirs.idea,
+        project: theirs.project,
+        launch: theirs.launch,
+      }
       Object.assign(server.current, {
         revision: theirs.revision,
         text: theirs.idea,
+        launch: launchKey(theirs.launch),
         target: targetKey(next),
       })
       latest.current = next
@@ -241,7 +283,7 @@ export function useDraftAutosave({
     onConflict: raise,
     onGone: markGone,
     apply: (picked) => {
-      const next = { slug: picked.slug, idea: picked.idea, project: latest.current.project }
+      const next = { ...latest.current, slug: picked.slug, idea: picked.idea }
       Object.assign(server.current, {
         revision: picked.revision,
         text: picked.idea,
@@ -252,7 +294,11 @@ export function useDraftAutosave({
       setLabel(picked.label)
       imgs.reset(picked.images)
       settle()
-      setStatus(hasText(next) || picked.images.length > 0 ? "restored" : "none")
+      setStatus(
+        hasText(next) || hasLaunchOverrides(next.launch) || picked.images.length > 0
+          ? "restored"
+          : "none",
+      )
     },
   })
 
@@ -290,8 +336,8 @@ export function useDraftAutosave({
       // The save below may not finish before the page goes, so the fallback is written first.
       if (
         phase.current !== "finished" &&
-        (failing.current || blocked.current) &&
-        latest.current.idea !== server.current.text
+        (((failing.current || blocked.current) && latest.current.idea !== server.current.text) ||
+          launchKey(latest.current.launch) !== server.current.launch)
       )
         latestFns.current.stash()
       latestFns.current.flush()
@@ -333,7 +379,7 @@ export function useDraftAutosave({
   }, [status])
 
   const patch = (p: Partial<Fields>) => {
-    const next = { ...draft, ...p }
+    const next = { ...latest.current, ...p }
     setDraft(next)
     latest.current = next
     clearTimeout(timer.current)
@@ -341,7 +387,11 @@ export function useDraftAutosave({
   }
   const pickProject = (project: string) => {
     setMoved(false)
-    patch({ project })
+    patch(
+      project !== latest.current.project && !latest.current.launch?.harness
+        ? { project, launch: defaultLaunch }
+        : { project },
+    )
     drafts.setLastProject(project).catch(() => {})
   }
   /** Removes the draft: stops saving and deletes it once an in-flight save is done. */
@@ -376,7 +426,9 @@ export function useDraftAutosave({
   const imageCount = useRef(0)
   imageCount.current = imgs.count
   function hasContent() {
-    return hasText(latest.current) || imageCount.current > 0
+    return (
+      hasText(latest.current) || hasLaunchOverrides(latest.current.launch) || imageCount.current > 0
+    )
   }
 
   return {

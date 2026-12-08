@@ -64,6 +64,32 @@ func TestDesignsOpen_PickedModelReplacesARefusedTierModel(t *testing.T) {
 	}
 }
 
+func TestDesignsOpenNew_HarnessOverrideKeepsDefaultTierUntilModelIsPicked(t *testing.T) {
+	t.Parallel()
+	f := rigs.StartCodexPromptSessionAs(t, servertest.WithDefaultHarness("claude"), wire.CreateSessionRequest{})
+	for _, tc := range []struct {
+		slug, model, effort string
+	}{
+		{slug: "default-model"},
+		{slug: "picked-model", model: "new-model", effort: "high"},
+	} {
+		req := wire.DesignOpenRequest{Epic: tc.slug, NewDesign: true, Idea: "an idea", Project: "proj", Harness: "codex", Effort: tc.effort}
+		res := openOn(t, f, req, tc.model)
+		if res.Session == nil || res.Session.Harness != "codex" {
+			t.Fatalf("open %s = %+v, want Codex", tc.slug, res)
+		}
+		meta := servertest.ReadMeta(t, f.H, res.Session.ID)
+		pinned := meta["switched_by_hand"] == true
+		if tc.model == "" {
+			if pinned || meta["model"] != designModel {
+				t.Errorf("Codex without a model pick uses %+v, want the strongest model with automatic handoff", meta["model"])
+			}
+		} else if !pinned || meta["model"] != tc.model || meta["effort"] != tc.effort {
+			t.Errorf("Codex with a model pick has model %v, effort %v, pinned %v", meta["model"], meta["effort"], pinned)
+		}
+	}
+}
+
 func TestDesignsOpen_PickedV1ModelOverALiveSessionLeavesIt(t *testing.T) {
 	t.Parallel()
 	f := startCodexDesigns(t)

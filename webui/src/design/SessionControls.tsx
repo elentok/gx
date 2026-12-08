@@ -10,7 +10,7 @@ import { Button } from "../ui/button/Button"
 import type { MenuEntry } from "../ui/menu/Menu"
 import { agentDetails } from "./agentDetails"
 import { useWrite } from "../useWrite"
-import { postOpenDesign, stateToken, type OpenFlow } from "./open"
+import { postOpenDesign, stateToken, type DesignStartOptions, type OpenFlow } from "./open"
 
 /** The shared write hook, with a connection refresh after every accepted write. */
 export function useDesignWrite() {
@@ -41,6 +41,7 @@ export function StartDesignButton({
   onStarted,
   label = "Start design session",
   refused,
+  startOptions,
   fetchDefaults,
 }: {
   address: string
@@ -49,15 +50,17 @@ export function StartDesignButton({
   label?: string
   /** The v1 refusal of a start already tried. */
   refused?: CodexRefusal
+  startOptions?: DesignStartOptions
   fetchDefaults?: FetchDefaultHarnesses
 }) {
   const { run, pending } = useDesignWrite()
-  const gate = useProjectClaudeGate(projectOf(address), fetchDefaults)
+  const gate = useProjectClaudeGate(projectOf(address), fetchDefaults, startOptions?.harness)
   const start = () => {
     // Only the Design's own model can be picked here. A worker model is a Setting the person may
     // have changed since, so that one is just tried again.
-    if (refused?.role !== CodexRoleDesign) return open({ epic: address })
-    return askForModel(refused, (pick) => open({ epic: address, ...pick }))
+    const body = { epic: address, ...startOptions }
+    if (refused?.role !== CodexRoleDesign) return open(body)
+    return askForModel(refused, (pick) => open({ ...body, ...pick }))
   }
   return (
     <Box display="flex" alignItems="center" gap="2">

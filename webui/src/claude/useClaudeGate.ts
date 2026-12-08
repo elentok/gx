@@ -30,8 +30,9 @@ export function useClaudeGate(harness: string): ClaudeGate | undefined {
 export function useProjectClaudeGate(
   project: string,
   fetchDefaults?: FetchDefaultHarnesses,
+  override?: string,
 ): ClaudeGate | undefined {
   const claude = useClaudeGate("claude")
-  const harness = useDefaultHarness(project, fetchDefaults, claude !== undefined)
-  return harness === "claude" ? claude : undefined
+  const harness = useDefaultHarness(project, fetchDefaults, !override && claude !== undefined)
+  return (override || harness) === "claude" ? claude : undefined
 }

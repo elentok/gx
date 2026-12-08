@@ -80,9 +80,9 @@ func (s *Store) lock(id string) func() {
 	return mu.Unlock
 }
 
-// isEmpty: no prompt, no images and no slug. The project never counts.
+// isEmpty: no prompt, images, slug or launch overrides. The project never counts.
 func isEmpty(d *ops.DesignDraft) bool {
-	return d.Slug == "" && d.Idea == "" && len(d.Images) == 0
+	return d.Slug == "" && d.Idea == "" && len(d.Images) == 0 && d.Launch == nil
 }
 
 const (
@@ -198,6 +198,12 @@ func (s *Store) Save(id string, req ops.DesignDraftSaveRequest) (ops.DesignDraft
 	}
 	oldLabel := Label(d.Slug, d.Idea)
 	d.Idea = req.Idea
+	if req.Launch != nil {
+		d.Launch = req.Launch
+		if *d.Launch == (ops.DesignDraftLaunch{}) {
+			d.Launch = nil
+		}
+	}
 	d.Revision++
 	if !req.KeepEditedAt {
 		d.EditedAt = s.now().UTC()

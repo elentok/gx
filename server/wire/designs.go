@@ -40,6 +40,8 @@ type DesignOpenRequest struct {
 	// model; Effort needs a Model. A live session it returns keeps its own.
 	Model  string `json:"model,omitempty"`
 	Effort string `json:"effort,omitempty"`
+	// Harness overrides the project's default when a new session is created.
+	Harness string `json:"harness,omitempty"`
 }
 
 // DraftImageRequest is the body of POST /v1/designs/drafts/images/delete: ID is
