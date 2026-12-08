@@ -215,6 +215,10 @@ All quality checks stay.
   was stacked on it, and then no saved tip holds the old copy.
 - A stacked branch is one that holds such commits. Its starting point is the newest of them.
 - A ticket line of an epic that gx has not squashed does not count.
+- A branch's own work never counts, or its squash would drop it. A stacked branch's saved tip can
+  hold the first epic's work, so a saved tip does not count when it is stored under one of the
+  branch's own names, or holds above trunk a ticket line of one of them. No commit with an own ticket
+  line, or after the oldest such commit, can be the starting point.
 - Its squash takes only the commits after that point, and its commit message lists only its own
   tickets.
 - Every rebase of it starts from that point (`git rebase --onto <target> <point>`), both the rebase
@@ -447,6 +451,9 @@ View diff and stacked epics (stories 17 to 20)
 - CLI, in a temporary git repo: do the same with a first epic whose branch is not its folder name, so
   that its ticket lines name the folder. The second branch gets the same starting point result. A
   renamed epic's own older ticket lines do not give its branch a starting point.
+- CLI, in a temporary git repo: stack a second branch on a first epic, squash the second one first,
+  then run `gx merge <first branch> --json`. It names no starting point, and all the first epic's
+  changes reach trunk.
 - New scenarios: `epic-diff` shapes for a squashed epic and for an epic stacked on a squashed epic.
 
 Launch note (story 21)
