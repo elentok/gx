@@ -26,7 +26,10 @@ func TestMain(m *testing.M) { os.Exit(fixturetest.Run(m, nil)) }
 func startGx(t *testing.T, r *fixturetest.Running, args ...string) *vtterm.Term {
 	t.Helper()
 	cmd := exec.Command(fixturetest.GxBin, args...)
-	cmd.Env = append(append(os.Environ(), r.Env...), "TERM=xterm-256color")
+	env := append(os.Environ(), r.Env...)
+	// The virtual terminal supports true color regardless of the caller's preferences.
+	env = slices.DeleteFunc(env, func(entry string) bool { return strings.HasPrefix(entry, "NO_COLOR=") })
+	cmd.Env = append(env, "TERM=xterm-256color", "COLORTERM=truecolor")
 	cmd.Dir = r.Repo()
 	return vtterm.Start(t, cmd, 140, 40)
 }
