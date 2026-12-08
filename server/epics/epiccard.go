@@ -288,8 +288,9 @@ func sortCards(rows []wire.EpicListRow, queuePosition func(wire.EpicListRow) int
 
 // DiffRefs answers the two git questions behind an unmerged epic's View diff.
 type DiffRefs interface {
-	// EpicBranchAhead returns the epic's derived base and how many commits its
-	// branch has past that base. It errors when the project has no repo, the
+	// EpicBranchAhead returns the epic's derived base, or the starting point of a
+	// branch stacked on a squashed epic, and how many commits its branch has past
+	// it. It errors when the project has no repo, the
 	// base cannot be derived or the branch does not exist.
 	EpicBranchAhead(project string, epics []tickets.Epic, e tickets.Epic) (base string, ahead int, err error)
 }

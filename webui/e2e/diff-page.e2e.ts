@@ -434,6 +434,13 @@ test("Diff page", async ({ page, start }) => {
   }
   await expect(page.getByTestId("narrow-notice")).toHaveCount(0)
 
+  // An epic stacked on a squashed epic: its link starts at its starting point.
+  await start("epic-diff", { ...opts, shape: "stacked" })
+  await openDiff(page, "#/e/demo:beta-impl")
+  await expect(chipOf(page)).toHaveText(/^[0-9a-f]{40}→beta-impl$/)
+  await expect(treeFiles(page)).toHaveCount(1)
+  await expect(page.locator('[data-testid="tree-file"][data-path="src/beta.go"]')).toBeVisible()
+
   // Entry 3: each running epic's link opens its derived refs; the quiet epic has none.
   await start("epic-diff", { ...opts, shape: "running" })
   const refs: Array<[string, string, string]> = [

@@ -2,9 +2,11 @@ package server
 
 import (
 	"errors"
+	"path/filepath"
 	"time"
 
 	"github.com/elentok/gx/git"
+	rlmerge "github.com/elentok/gx/ralphloop/merge"
 	"github.com/elentok/gx/server/epics"
 	"github.com/elentok/gx/server/epics/ticketdetail"
 	"github.com/elentok/gx/server/followuplist"
@@ -30,6 +32,19 @@ func (d epicDiffRefs) EpicBranchAhead(project string, epics []tickets.Epic, e ti
 	_, base, _, err := d.s.merger.EpicRefs(project, epics, e.Name, repo)
 	if err != nil {
 		return "", 0, err
+	}
+	trunk, err := ticketgit.Trunk(filepath.Dir(e.Path), repo)
+	if err != nil {
+		return "", 0, err
+	}
+	// A stacked branch still holds the squashed epic's old commits, which any
+	// derived or explicit base would list as this epic's own.
+	point, err := rlmerge.StartingPoint(repo, trunk, e.Branch(), rlmerge.EpicNames(e))
+	if err != nil {
+		return "", 0, err
+	}
+	if point != "" {
+		base = point
 	}
 	ahead, err := git.CommitsAhead(repo, base, e.Branch())
 	return base, ahead, err

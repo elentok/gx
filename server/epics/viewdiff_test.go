@@ -8,6 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/git"
+	"github.com/elentok/gx/git/history"
+	"github.com/elentok/gx/ralphloop/merge"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil"
@@ -110,6 +113,61 @@ func TestEpicDetail_ViewDiffUnmerged(t *testing.T) {
 		{epic: "squashed", ahead: true, shows: true, base: "main", tip: "squashed"},
 	} {
 		checkEpicDetail(t, h, false, c)
+	}
+}
+
+// stackOnSquashed puts one branch per dependent, with that many own commits, on
+// top of first's branch, then squashes first onto main. It returns first's old tip.
+func stackOnSquashed(t *testing.T, repo, first string, dependents map[string]int) string {
+	t.Helper()
+	commit := func(epic, file string) {
+		testutil.WriteFile(t, repo, file, file)
+		testutil.CommitAll(t, repo, "work "+file)
+		if err := history.AppendTrailer(repo, merge.TicketTrailerKey, merge.TicketTrailerValue(epic, "01")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	servertest.RunGitIn(t, repo, "checkout", "-q", "-b", first)
+	commit(first, "a.txt")
+	commit(first, "b.txt")
+	tip, err := git.RevParse(repo, "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for epic, own := range dependents {
+		servertest.RunGitIn(t, repo, "checkout", "-q", "-b", epic, tip)
+		for range own {
+			commit(epic, epic+".txt")
+		}
+	}
+	servertest.RunGitIn(t, repo, "checkout", "-q", "main")
+	servertest.RunGitIn(t, repo, "merge", "-q", "--squash", first)
+	testutil.CommitAll(t, repo, "squash "+first)
+	servertest.RunGitIn(t, repo, "update-ref", "refs/gx/squashed/"+first, tip)
+	return tip
+}
+
+func TestEpicDetail_ViewDiffStackedOnSquashed(t *testing.T) {
+	t.Parallel()
+	var point string
+	h, _ := viewDiffRig(t, "", func(store, repo string) {
+		for _, e := range []string{"first", "second", "quiet"} {
+			servertest.WriteTicketWith(t, store, "proj", e, "01", "t", servertest.TicketOpts{})
+		}
+		servertest.WriteEpicBlockedBy(t, store, "proj", "second", "first")
+		servertest.WriteEpicBlockedBy(t, store, "proj", "quiet", "first")
+		setDone(t, store, "second", false)
+		point = stackOnSquashed(t, repo, "first", map[string]int{"second": 1, "quiet": 0})
+		stampEpic(t, store, "first", mergedFields(rangeBaseSHA, rangeTipSHA))
+	})
+	checkEpicDetail(t, h, false, viewDiffCase{epic: "second", ahead: true, shows: true, base: point, tip: "second"})
+	checkEpicDetail(t, h, false, viewDiffCase{epic: "quiet"})
+	d, err := h.Client.Reads.Detail(context.Background(), "proj:second/01")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !d.ShowsViewDiff || d.DiffBase != point || d.DiffTip != "second" {
+		t.Errorf("ticket: shows %v diff %q..%q, want %q..%q", d.ShowsViewDiff, d.DiffBase, d.DiffTip, point, "second")
 	}
 }
 

@@ -92,6 +92,18 @@ func TestEpicDiffScenario_Squashed(t *testing.T) {
 	}
 }
 
+func TestEpicDiffScenario_Stacked(t *testing.T) {
+	t.Parallel()
+	r := startWith(t, "epic-diff", nil, "--shape", "stacked")
+	d := r.epicDetail(t, "demo:"+epicdiff.EpicDiffStacked)
+	if len(d.DiffBase) != 40 || d.DiffTip != epicdiff.EpicDiffStacked {
+		t.Fatalf("diff %q..%q, want a full SHA and the branch", d.DiffBase, d.DiffTip)
+	}
+	if got := r.repoGit(t, "diff", "--name-only", d.DiffBase, d.DiffTip); got != epicdiff.EpicDiffStackedFile {
+		t.Errorf("files = %q, want only %q", got, epicdiff.EpicDiffStackedFile)
+	}
+}
+
 func TestEpicDiffScenario_Merged(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "epic-diff", nil, "--shape", "merged")

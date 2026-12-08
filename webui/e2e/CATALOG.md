@@ -166,6 +166,7 @@ project is on-done), `gamma-impl` (blocked by merged `shipped-impl`, based on tr
 and `quiet-impl` (no commits past its base). `unstamped` is a merged epic with no range and no branch; `empty` has a
 stamped range with base equal to tip; `missing-sha` has a tip SHA that was never committed. `squashed` is a merged
 `widgets-impl` whose range is the one squash commit of done tickets 01 and 02 (`src/list.go`, `src/store.go`).
+`stacked` has unmerged `beta-impl` (one own file, `src/beta.go`) on top of `alpha-impl`, which gx squashed and merged.
 `pr` (project on PR
 delivery, fake gh, bare origin) has four epics whose PRs are merged on origin only, so the server's trunk sync stamps
 their range after start-up: `pr-merge-impl` (merge commit), `pr-squash-impl` (squash commit whose body holds trailer
@@ -1809,7 +1810,8 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
   - the archived epic's link opens its range;
   - at 390 px the page is unified with Files and Diff tabs and no sideways scroll;
   - at 390 x 300 px the Files tab and the Diff tab each scroll on their own and the document does not. `squashed`: a
-    done ticket's View diff lists both files of the epic with no narrow notice. `running`: each
+    done ticket's View diff lists both files of the epic with no narrow notice. `stacked`: the second
+    epic's link opens a full SHA and its branch, and lists only its own file. `running`: each
     epic's link opens its derived base and branch (own branch, blocker's branch, trunk, explicit `base:`);
   - the quiet epic has no link. `unstamped`: empty ref fields, open from the start. `empty`: no link. `missing-sha`: a
     notice without "Reload", no tree, ref fields editable after the edit link.
