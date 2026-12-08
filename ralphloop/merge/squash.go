@@ -17,11 +17,12 @@ const squashedRefPrefix = "refs/gx/squashed/"
 // squashedHeading opens the list of subjects a squash commit replaced.
 const squashedHeading = "Squashed commits:"
 
-// SquashEpicBranch replaces branch's own commits (those not on trunk) with one
-// commit of the same files, so no worktree changes. It leaves alone a branch
-// that is not local, has a single commit of its own or has no TicketTrailerKey
-// line, and does nothing without a local trunk. epic is nil for a branch of no
-// epic. The caller refuses a pull request epic.
+// SquashEpicBranch replaces branch's own commits (those not on trunk, and after
+// its StartingPoint when it is stacked) with one commit of the same files, so no
+// worktree changes. It leaves alone a branch that is not local, has a single
+// commit of its own or has no TicketTrailerKey line, and does nothing without a
+// local trunk. epic is nil for a branch of no epic. The caller refuses a pull
+// request epic.
 func SquashEpicBranch(repo git.Repo, trunk, branch string, epic *tickets.Epic) error {
 	branchRef, trunkRef := "refs/heads/"+branch, "refs/heads/"+trunk
 	if !git.RefExists(repo.Root, branchRef) || !git.RefExists(repo.Root, trunkRef) {
@@ -31,31 +32,44 @@ func SquashEpicBranch(repo git.Repo, trunk, branch string, epic *tickets.Epic) e
 	if err != nil {
 		return err
 	}
-	subjects, err := git.CommitSubjects(repo.Root, trunkRef, tip)
-	if err != nil || len(subjects) < 2 {
+	var names []string
+	if epic != nil {
+		names = EpicNames(*epic)
+	}
+	base, err := StartingPoint(repo.Root, trunk, branch, names)
+	if err != nil {
+		return err
+	}
+	revs := []string{tip, "^" + trunkRef}
+	if base != "" {
+		revs = append(revs, "^"+base)
+	}
+	own, err := history.RevList(repo.Root, revs...)
+	if err != nil || len(own) < 2 {
 		return err
 	}
 	commits, err := history.TrailerCommitsIn(repo.Root, trunkRef+".."+tip, TicketTrailerKey)
-	if err != nil || len(commits) == 0 {
+	if err != nil {
 		return err
+	}
+	commits = slices.DeleteFunc(commits, func(c history.TrailerCommit) bool { return !slices.Contains(own, c.SHA) })
+	if len(commits) == 0 {
+		return nil
 	}
 	slices.Reverse(commits)
 
-	base, err := git.MergeBase(repo.Root, trunkRef, tip)
-	if err != nil {
-		return err
+	if base == "" {
+		if base, err = git.MergeBase(repo.Root, trunkRef, tip); err != nil {
+			return err
+		}
 	}
 	squashed, err := history.CommitTreeOnto(repo.Root, tip, base, squashMessage(branch, epic, commits))
 	if err != nil {
 		return err
 	}
 
-	names := []string{branch}
-	if epic != nil {
-		names = EpicNames(*epic)
-		if !slices.Contains(names, branch) {
-			names = append(names, branch)
-		}
+	if !slices.Contains(names, branch) {
+		names = append(names, branch)
 	}
 	saved, err := saveTipUpdates(repo.Root, names, tip)
 	if err != nil {

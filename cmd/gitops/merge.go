@@ -23,6 +23,9 @@ type MergeResult struct {
 	Branch       string `json:"branch,omitempty"`
 	Target       string `json:"target,omitempty"`
 	WorktreePath string `json:"worktree_path"`
+	// StartingPoint is where a stacked branch's own work starts: rebase it
+	// with `--onto <trunk> <point>`.
+	StartingPoint string `json:"starting_point,omitempty"`
 }
 
 // runMerge is the deterministic core of `gx merge <branch>` (see ADR 0015):
@@ -76,6 +79,13 @@ func runMerge(dirs config.Dirs, cwd, branchArg string, jsonOut bool, w io.Writer
 			Branch:       outcome.Branch,
 			Target:       outcome.Target,
 			WorktreePath: outcome.WorktreePath,
+		}
+		var names []string
+		if epic != nil {
+			names = merge.EpicNames(*epic)
+		}
+		if result.StartingPoint, err = merge.StartingPoint(repo.Root, repo.Trunk, branch, names); err != nil {
+			return err
 		}
 	}
 
@@ -156,6 +166,9 @@ func printMergeText(w io.Writer, result MergeResult) {
 		fmt.Fprintf(w, "needs rebase: %s onto %s\n", result.Branch, result.Target)
 		if result.WorktreePath != "" {
 			fmt.Fprintf(w, "worktree: %s\n", result.WorktreePath)
+		}
+		if result.StartingPoint != "" {
+			fmt.Fprintf(w, "starting point: %s\n", result.StartingPoint)
 		}
 	}
 }

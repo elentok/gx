@@ -503,6 +503,158 @@ func TestRunMerge_KeepsCommitsOfOtherBranches(t *testing.T) {
 	}
 }
 
+func mergeJSON(t *testing.T, mainDir, branch string) MergeResult {
+	t.Helper()
+	var stdout bytes.Buffer
+	if err := runMerge(config.DirsFrom(cmdtest.EnvFor(t)), mainDir, branch, true, &stdout); err != nil {
+		t.Fatalf("runMerge %s: %v", branch, err)
+	}
+	return decodeMergeResult(t, &stdout)
+}
+
+// assertRebaseReplaysOwnCommit runs the rebase a stacked result asks for.
+func assertRebaseReplaysOwnCommit(t *testing.T, branchDir, point, subject string) {
+	t.Helper()
+	testutil.MustGitExported(t, branchDir, "rebase", "--onto", "main", point)
+	if got := gitOut(t, branchDir, "log", "--format=%s", "main..HEAD"); got != subject {
+		t.Errorf("replayed commits = %q, want %q", got, subject)
+	}
+}
+
+func TestRunMerge_StackedBranchAfterTheFirstMerged(t *testing.T) {
+	repoDir, mainDir := cmdtest.MergeTestRepo(t, map[string]string{"a": "a", "b": "b"})
+	writeEpics(t, repoDir, map[string]string{"a": "", "b": ""})
+	aDir, bDir := filepath.Join(repoDir, "a"), filepath.Join(repoDir, "b")
+	ticketCommit(t, aDir, "a1", "a/01")
+	ticketCommit(t, aDir, "a2", "a/02")
+	aTip := revParse(t, mainDir, "a")
+	testutil.MustGitExported(t, bDir, "reset", "--hard", "a")
+	ticketCommit(t, bDir, "b1", "b/01")
+	ticketCommit(t, bDir, "b2", "b/02")
+	bTip := revParse(t, mainDir, "b")
+	if got := mergeJSON(t, mainDir, "a").Status; got != "merged" {
+		t.Fatalf("a status = %q, want merged", got)
+	}
+
+	result := mergeJSON(t, mainDir, "b")
+
+	if result.Status != "needs_rebase" || result.StartingPoint != aTip {
+		t.Errorf("result = %+v, want needs_rebase with starting point %s", result, aTip)
+	}
+	if got := revParse(t, mainDir, "b^"); got != aTip {
+		t.Errorf("squash parent = %s, want %s", got, aTip)
+	}
+	wantMessage := "b: E\n\nSquashed commits:\n- b1\n- b2\n\nRalph-Loop-Ticket: b/01\nRalph-Loop-Ticket: b/02"
+	if got := gitOut(t, mainDir, "log", "-1", "--format=%B", "b"); got != wantMessage {
+		t.Errorf("message = %q, want %q", got, wantMessage)
+	}
+	if got := gitOut(t, mainDir, "for-each-ref", "--format=%(objectname)", "refs/gx/squashed/b"); got != bTip {
+		t.Errorf("saved tip = %q, want %s", got, bTip)
+	}
+	var text bytes.Buffer
+	if err := runMerge(config.DirsFrom(cmdtest.EnvFor(t)), mainDir, "b", false, &text); err != nil {
+		t.Fatalf("runMerge: %v", err)
+	}
+	if want := "starting point: " + aTip + "\n"; !strings.Contains(text.String(), want) {
+		t.Errorf("text output = %q, want it to hold %q", text.String(), want)
+	}
+	assertRebaseReplaysOwnCommit(t, bDir, aTip, "b: E")
+}
+
+func TestRunMerge_StackedOnASquashThatWasRebasedLater(t *testing.T) {
+	cases := []struct {
+		name, folder, frontmatter string // the first epic, on branch "a"
+	}{
+		{name: "branch is the folder name", folder: "a"},
+		{name: "branch is not the folder name", folder: "first", frontmatter: "branch_name: a\n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			repoDir, mainDir := cmdtest.MergeTestRepo(t, map[string]string{"a": "a", "b": "b"})
+			writeEpics(t, repoDir, map[string]string{tc.folder: tc.frontmatter, "b": ""})
+			aDir, bDir := filepath.Join(repoDir, "a"), filepath.Join(repoDir, "b")
+			ticketCommit(t, aDir, "a1", tc.folder+"/01")
+			ticketCommit(t, aDir, "a2", tc.folder+"/02")
+			cmdtest.CommitFile(t, mainDir, "main-only.txt", "diverge")
+			mergeJSON(t, mainDir, "a")
+			squash := revParse(t, mainDir, "a")
+			testutil.MustGitExported(t, bDir, "reset", "--hard", "a")
+			ticketCommit(t, bDir, "b1", "b/01")
+			ticketCommit(t, bDir, "b2", "b/02")
+			testutil.MustGitExported(t, aDir, "rebase", "main")
+			testutil.WriteFile(t, aDir, "a1.txt", "resolved differently")
+			testutil.MustGitExported(t, aDir, "commit", "-a", "--amend", "--no-edit")
+			if got := mergeJSON(t, mainDir, "a").Status; got != "merged" {
+				t.Fatalf("a status = %q, want merged", got)
+			}
+
+			result := mergeJSON(t, mainDir, "b")
+
+			if result.Status != "needs_rebase" || result.StartingPoint != squash {
+				t.Errorf("result = %+v, want needs_rebase with starting point %s", result, squash)
+			}
+			assertRebaseReplaysOwnCommit(t, bDir, squash, "b: E")
+		})
+	}
+}
+
+func TestRunMerge_OwnTicketLinesAndSavedTipsAreNoStartingPoint(t *testing.T) {
+	repoDir, mainDir := cmdtest.MergeTestRepo(t, map[string]string{"old": "old"})
+	writeEpics(t, repoDir, map[string]string{"new": "branch_name: old\n"})
+	branchDir := filepath.Join(repoDir, "old")
+	ticketCommit(t, branchDir, "first", "old/01")
+	ticketCommit(t, branchDir, "second", "old/02")
+	firstTip := revParse(t, mainDir, "old")
+	cmdtest.CommitFile(t, mainDir, "main-only.txt", "diverge")
+	base := revParse(t, mainDir, "old~2")
+	mergeJSON(t, mainDir, "old")
+	ticketCommit(t, branchDir, "third", "new/03")
+
+	assertSquashedWhole := func(files string) {
+		t.Helper()
+		if got := mergeJSON(t, mainDir, "old").StartingPoint; got != "" {
+			t.Errorf("starting point = %s, want none", got)
+		}
+		if got := revParse(t, mainDir, "old^"); got != base {
+			t.Errorf("squash parent = %s, want %s", got, base)
+		}
+		if got := gitOut(t, mainDir, "diff", "--name-only", base, "old"); got != files {
+			t.Errorf("files = %q, want %q", got, files)
+		}
+	}
+	assertSquashedWhole("first.txt\nsecond.txt\nthird.txt")
+
+	// firstTip is now also saved under "-earlier/", by commit id only.
+	testutil.MustGitExported(t, branchDir, "reset", "--hard", firstTip)
+	assertSquashedWhole("first.txt\nsecond.txt")
+}
+
+func TestRunMerge_StackedOnAnUnsquashedEpic(t *testing.T) {
+	repoDir, mainDir := cmdtest.MergeTestRepo(t, map[string]string{"a": "a", "b": "b"})
+	writeEpics(t, repoDir, map[string]string{"a": "", "b": ""})
+	aDir, bDir := filepath.Join(repoDir, "a"), filepath.Join(repoDir, "b")
+	ticketCommit(t, aDir, "a1", "a/01")
+	ticketCommit(t, aDir, "a2", "a/02")
+	testutil.MustGitExported(t, bDir, "reset", "--hard", "a")
+	ticketCommit(t, bDir, "b1", "b/01")
+	base := revParse(t, mainDir, "main")
+	cmdtest.CommitFile(t, mainDir, "main-only.txt", "diverge")
+
+	if got := mergeJSON(t, mainDir, "b").StartingPoint; got != "" {
+		t.Errorf("b starting point = %s, want none", got)
+	}
+	// b's saved tip now holds a's commits too.
+	if got := mergeJSON(t, mainDir, "a").StartingPoint; got != "" {
+		t.Errorf("a starting point = %s, want none", got)
+	}
+	if got := revParse(t, mainDir, "a^"); got != base {
+		t.Errorf("a squash parent = %s, want %s", got, base)
+	}
+	if got := gitOut(t, mainDir, "diff", "--name-only", base, "a"); got != "a1.txt\na2.txt" {
+		t.Errorf("a files = %q, want a1.txt and a2.txt", got)
+	}
+}
+
 func TestRunMerge_LandsOnConfiguredTrunk(t *testing.T) {
 	repoDir, mainDir := cmdtest.MergeTestRepo(t, map[string]string{"feature": "feature"})
 	testutil.MustGitExported(t, mainDir, "branch", "develop")
