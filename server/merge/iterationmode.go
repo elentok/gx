@@ -33,6 +33,9 @@ type IterationMode struct {
 	// target is where a feature-mode epic merges, resolved at finish so the check
 	// sees the trunk current then.
 	target func() (string, error)
+	// squash, when set, runs once the Feature worktree is ready; only a merge
+	// ticket's branch is squashed, dir being that worktree.
+	squash func(o ralphloop.OneIteration, dir string) error
 	// ScratchDir is a kept directory the agent runs in directly, with no worktree:
 	// the scratch dir of a scratch-project ticket, or the target checkout of a
 	// trunk-conflict ticket.
@@ -54,7 +57,13 @@ type IterationMode struct {
 func (s *Landing) IterationModeFor(addr tickets.Address, t tickets.Ticket) IterationMode {
 	typ := schema.TicketType(t.Type)
 	if typ == schema.TypeMerge || prflow.RunsInFeature(typ) {
-		return IterationMode{Feature: true, target: func() (string, error) { return s.host.MergeTarget(addr) }}
+		m := IterationMode{Feature: true, target: func() (string, error) { return s.host.MergeTarget(addr) }}
+		if typ == schema.TypeMerge {
+			m.squash = func(o ralphloop.OneIteration, dir string) error {
+				return squashForAgent(addr.Project, o, dir, m.target)
+			}
+		}
+		return m
 	}
 	if typ == schema.TypeTrunkConflict {
 		dir, err := s.targetCheckout(addr)
@@ -179,7 +188,14 @@ func (m IterationMode) Prepare(d deps.Deps, o ralphloop.OneIteration) (ralphloop
 	case m.err != nil:
 		return ralphloop.IterationWorktree{}, m.err
 	case m.Feature:
-		return ralphloop.PrepareFeature(d, o)
+		w, err := ralphloop.PrepareFeature(d, o)
+		if err != nil || m.squash == nil {
+			return w, err
+		}
+		if err := m.squash(o, w.Path); err != nil {
+			return ralphloop.IterationWorktree{}, fmt.Errorf("squashing %s: %w", o.Epic, err)
+		}
+		return w, nil
 	case m.Commitless:
 		return ralphloop.PrepareCommitless(d, o, m.ScratchDir, m.Ref)
 	}

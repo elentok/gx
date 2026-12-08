@@ -277,6 +277,29 @@ func TestMergeFork_AnEpicWithAPRKeepsItsCommits(t *testing.T) {
 	}
 }
 
+func TestMergeFork_AnEpicWithAPRKeepsItsCommitsThroughItsMergeTicket(t *testing.T) {
+	t.Parallel()
+	var turns atomic.Int32
+	extra := map[string]servertest.TicketOpts{"03": {Type: "merge", BlockedBy: []string{"01", "02"}}}
+	f := newSquashFixture(t, extra, func(f *schedFixture, p *servertest.Turn) {
+		turns.Add(1)
+		assertAheadOfMain(t, p, "2")
+		rebaseAndFinish(t, f.Store, p)
+	})
+	if err := epicstamp.StampEpicFields(filepath.Join(f.Store, "proj", schedEpic), map[string]any{"pr_number": 5, "pr_url": "https://github.com/o/r/pull/5"}); err != nil {
+		t.Fatal(err)
+	}
+	f.H.Server.Rescan()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	evs := f.QueueEpic(ctx, t, "01")
+	servertest.WaitForEvent(ctx, t, evs, wire.EventRootCompleted, "proj:"+schedEpic)
+
+	if got := turns.Load(); got != 1 {
+		t.Errorf("merge turns = %d, want 1", got)
+	}
+}
+
 func TestMergeFork_TrunkMovingTwiceForksAThirdThenPausesAtTheCap(t *testing.T) {
 	t.Parallel()
 	f := newForkFixture(t, nil)

@@ -2,7 +2,9 @@ package mergeflows_test
 
 import (
 	"context"
+	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -554,6 +556,115 @@ func TestEpicMerge_TrunkMovingDuringTheMergeAtTheCapPauses(t *testing.T) {
 		t.Errorf("forked merge tickets = %v, want none past the cap", files)
 	}
 	f.AssertRootQueued(t)
+}
+
+// newSquashFixture is an epic of two work tickets, since a squash needs two
+// commits, plus extra's tickets. merging is the merge agent's turn.
+func newSquashFixture(t *testing.T, extra map[string]servertest.TicketOpts, merging func(f *schedFixture, p *servertest.Turn)) *schedFixture {
+	t.Helper()
+	opts := map[string]servertest.TicketOpts{"01": {}, "02": {}}
+	maps.Copy(opts, extra)
+	return newSchedFixture(t, opts, func(f *schedFixture, p *servertest.Turn, id string) {
+		if isMergeTurn(p) {
+			merging(f, p)
+			return
+		}
+		commitWork(t, p, id)
+	})
+}
+
+// assertAheadOfMain checks how many commits the branch in the turn's directory has.
+func assertAheadOfMain(t *testing.T, p *servertest.Turn, want string) {
+	t.Helper()
+	if got := gitOut(t, p.Cwd, "rev-list", "--count", "main..HEAD"); got != want {
+		t.Errorf("commits on the branch in the merge turn = %s, want %s", got, want)
+	}
+}
+
+func TestEpicMerge_ManualMergeOfAnEpicBehindTrunkGivesTheAgentOneCommit(t *testing.T) {
+	t.Parallel()
+	var turns atomic.Int32
+	f := newSquashFixture(t, nil, func(f *schedFixture, p *servertest.Turn) {
+		turns.Add(1)
+		assertAheadOfMain(t, p, "1")
+		rebaseAndFinish(t, f.Store, p)
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	evs := completedUnmerged(ctx, t, f)
+	moveMain(t, f.Repo, "after")
+
+	res, err := f.H.Client.Tickets.EpicMerge(ctx, "proj:"+schedEpic)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.assertManualTicket(t, res, "03")
+	servertest.WaitForEvent(ctx, t, evs, wire.EventRootCompleted, "proj:"+schedEpic)
+
+	if got := turns.Load(); got != 1 {
+		t.Errorf("merge turns = %d, want 1", got)
+	}
+}
+
+func TestEpicMerge_AMergeTicketAPersonAddedGivesItsAgentOneCommit(t *testing.T) {
+	t.Parallel()
+	var turns atomic.Int32
+	extra := map[string]servertest.TicketOpts{"03": {Type: "merge", BlockedBy: []string{"01", "02"}}}
+	f := newSquashFixture(t, extra, func(f *schedFixture, p *servertest.Turn) {
+		turns.Add(1)
+		assertAheadOfMain(t, p, "1")
+		rebaseAndFinish(t, f.Store, p)
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	evs := f.QueueEpic(ctx, t, "01")
+	servertest.WaitForEvent(ctx, t, evs, wire.EventRootCompleted, "proj:"+schedEpic)
+
+	if got := turns.Load(); got != 1 {
+		t.Errorf("merge turns = %d, want 1", got)
+	}
+}
+
+func TestEpicMerge_AMergeTicketLaunchedDuringARebaseSquashesNothing(t *testing.T) {
+	t.Parallel()
+	var turns atomic.Int32
+	var tip string
+	f := newSquashFixture(t, nil, func(f *schedFixture, p *servertest.Turn) {
+		turns.Add(1)
+		if got := gitOut(t, p.Cwd, "rev-parse", schedEpic); got != tip {
+			t.Errorf("branch moved under the rebase: %s, want %s", got, tip)
+		}
+		if got := gitOut(t, p.Cwd, "for-each-ref", "refs/gx/squashed/"); got != "" {
+			t.Errorf("squashed refs = %s, want none", got)
+		}
+		gitOut(t, p.Cwd, "rebase", "--abort")
+		gitOut(t, p.Cwd, "rebase", "-q", "-Xtheirs", "main")
+		reportIteration(t, f.TicketFile(t, "03"), "finished")
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	evs := completedUnmerged(ctx, t, f)
+	testutil.WriteFile(t, f.Repo, "01.txt", "main")
+	testutil.CommitAll(t, f.Repo, "main takes 01.txt")
+	tip = strings.TrimSpace(f.Git(t, "rev-parse", schedEpic))
+	wt := f.FeatureWorktree(t)
+	if out, err := exec.Command("git", "-C", wt, "rebase", "main").CombinedOutput(); err == nil {
+		t.Fatalf("rebase did not conflict:\n%s", out)
+	}
+	if busy, err := history.RebaseInProgress(wt); err != nil || !busy {
+		t.Fatalf("rebase in progress = %v, %v", busy, err)
+	}
+
+	res, err := f.H.Client.Tickets.EpicMerge(ctx, "proj:"+schedEpic)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.assertManualTicket(t, res, "03")
+	servertest.WaitForEvent(ctx, t, evs, wire.EventRootCompleted, "proj:"+schedEpic)
+
+	if got := turns.Load(); got != 1 {
+		t.Errorf("merge turns = %d, want 1", got)
+	}
 }
 
 // assertManualTicket checks the merge returned the one manual merge ticket.
