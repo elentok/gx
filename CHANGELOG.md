@@ -1,5 +1,35 @@
 # Changelog
 
+## v0.59.0 - 2026-12-08
+
+### Breaking
+
+- A local epic merge now puts one commit on trunk, so `git blame`, `git bisect` and reverts work on whole epics, not single tickets.
+- Squashed merge commits no longer carry the `Ralph-Loop-Tokens`, `Ralph-Loop-Elapsed` or `Ralph-Loop-Cost` lines. Update any script that reads them from trunk.
+- `gx merge` can now rewrite a branch even when it then asks for a rebase. A copy you pushed earlier will no longer match.
+- gx now refuses to merge an epic that has a pull request locally, including "Stash, merge and restore". Merge it on GitHub.
+- `gx tickets review-bundle` now fails when it cannot find the project's trunk. Correct the `trunk` setting.
+- Run `gx skills install` after you upgrade, so the skills match the new commands.
+
+### Features
+
+- The new `gx mock save` command saves approved UI states from a running web app as an HTML mock with screenshots.
+- The new `gx mock shot` command takes screenshots of a stored mock, including one written by hand.
+
+### Changes
+
+- Code reviews and merges now use less of your usage limit, with smaller diffs for Spec reviewers and subagents doing merge fixes.
+- Planning a Design should now cost less, because ticket drafts hold more facts and ticket writers hand in only their own text.
+- "View diff" on a ticket in a squashed epic now shows the whole epic's diff.
+- Stacked epics now rebase without replaying their squashed parent's commits, and "View diff" shows only their own work.
+
+### Fixes
+
+- Renamed epics and listed branches are now recognised as merged.
+- Cleanup now shows an epic with a pull request as waiting on it, and no longer offers to merge it.
+- An epic paused on a dirty trunk now shows its pull request state once it has one.
+- Plus a smaller fix for projects with no `project.json`.
+
 ## v0.58.0 - 2026-12-08
 
 ### Breaking
