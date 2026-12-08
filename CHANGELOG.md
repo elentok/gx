@@ -1,14 +1,37 @@
 # Changelog
 
-## Unreleased
+## v0.58.0 - 2026-12-08
+
+### Breaking
+
+- `gx tickets draft` now refuses a Design plan over 50 estimated code files. Split it into Slices or write a reason.
+- A ticket with Test seams can no longer use Red-first `no:` unless the reason names an allowed case.
+- gx now refuses missing mock files, and `## Mock check` part or state names that the mock does not have. Correct the names.
+- Agents run by gx can no longer use `killall`, `pkill` without `-P`, `rg -h` or `rg` without a path.
+- Run `gx skills install` after you upgrade, so the skills match these rules.
+
+### Features
+
+- A big Design can now be split into ordered Slices. You confirm the split, and each Slice is built, reviewed and merged before the next starts.
+- Sidebar rows and the ⌘K jump list now show each item's project on a second line, and you can search the list by project.
 
 ### Changes
 
-- gx now refuses a `## Mock check` part or state name that the named mock does not carry, and the refusal lists the mock's real names. The mock-check skill lists a mock's names first and records a missing one as `unchecked` without asking, and tells subagents never to pipe `gx brief` or `gx check`. Run `gx skills install` to update.
-- `gx agent context-window` and the 90K fork note now count tool output the newest turn's usage does not hold yet: the turn's output tokens, the tool results written after it, and the current Bash or Read result. Before, the note could arrive about 15K late.
-- gx now refuses more missing mocks. A mock file named under `## Mock states` is checked like one under `## Mock check` (publish, draft submit and validate), and `gx tickets add --body` refuses a body that names a missing mock under either section and writes nothing.
-- Agents run by gx can no longer `killall` or `pkill` by name without `-P`, because a kill by name can end your own processes. The refusal tells them to save the PID of what they start and kill that. `gx-research` now says the same, and asks for the exact commands of a probe in a `Probe commands` section of the findings file. Run `gx skills install` to update `gx-research`.
-- `gx-research` now files a follow-up for a gx tool fault or an unexplained mismatch between gx data sources it finds, and writes the address next to the finding. Run `gx skills install` to update `gx-research`.
+- `gx evolve` now reads shorter digests, always files real bugs, files at most one idea per run and drops nits.
+- `gx tickets follow-up search` now ranks hits by relevance.
+- gx now stops an agent that is over the context limit even while it has a background task running.
+- The 90K context note now counts recent tool output, so it no longer arrives late.
+- Follow-up decisions in Ready epics are now collapsed by default.
+- `gx-research` now files a follow-up when it finds a gx tool fault or gx data that does not match.
+
+### Fixes
+
+- A Login hold now survives an unreachable session, and ends when the held agent reports back.
+- Stopping or cancelling now also ends a merge-conflict agent that is waiting for you to sign in.
+- `gx tickets add` now creates a missing epic in the project's tracker, not under the current folder.
+- A running Judge is no longer stopped after its own result closes or moves the follow-up.
+- A held agent no longer stays marked as rate-limited once it is working again.
+- Plus smaller fixes to spend charts, file watching and Claude sign-in.
 
 ## v0.57.1 - 2026-12-06
 
