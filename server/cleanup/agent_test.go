@@ -2,6 +2,7 @@ package cleanup_test
 
 import (
 	"context"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/testutil"
+	"github.com/elentok/gx/tickets/epicstamp"
 )
 
 // idleCommit commits a file with a date outside the scan's active window.
@@ -85,6 +87,38 @@ func TestCleanupAgent_ARepeatPressDoesNotStartASecond(t *testing.T) {
 	res, err := h.Client.Reads.StartCleanupAgent(ctx, ops.CleanupWriteRequest{Project: "proj"})
 	if err != nil || !res.Refused || res.Reason != wire.ReasonDuplicateLive {
 		t.Fatalf("second: %+v, %v", res, err)
+	}
+}
+
+func TestCleanupAgent_ReportLeavesAPullRequestEpicAlone(t *testing.T) {
+	repo, store := testutil.TempRepo(t), t.TempDir()
+	trunk := strings.TrimSpace(gitIn(t, repo, "branch", "--show-current"))
+	gitIn(t, repo, "switch", "-c", "pending")
+	idleCommit(t, repo, "p.txt")
+	gitIn(t, repo, "switch", trunk)
+	servertest.WriteCompleteEpic(t, store, "pending")
+	if err := epicstamp.StampEpicFields(filepath.Join(store, "proj", "pending"), map[string]any{
+		"pr_number": 7, "pr_url": "https://github.com/o/r/pull/7",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	servertest.SetProjectRepo(t, store, "proj", repo)
+	h := servertest.StartWithStore(t, store)
+
+	rep, err := h.Client.Reads.Cleanup(context.Background(), "proj")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, e := range rep.Epics {
+		got["epic "+e.Name] = e.Action
+	}
+	for _, wt := range rep.Worktrees {
+		got["branch "+wt.Branch] = wt.Action
+	}
+	want := map[string]string{"epic pending": "", "branch pending": ""}
+	if !maps.Equal(got, want) {
+		t.Errorf("actions = %q, want %q", got, want)
 	}
 }
 

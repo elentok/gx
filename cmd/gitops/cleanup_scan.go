@@ -33,6 +33,13 @@ func printCleanupScanJSON(w io.Writer, result cleanupscan.Result) error {
 	return err
 }
 
+func prSuffix(number int) string {
+	if number == 0 {
+		return ""
+	}
+	return fmt.Sprintf(" pr=#%d", number)
+}
+
 func printCleanupScanText(w io.Writer, result cleanupscan.Result) {
 	fmt.Fprintln(w, "Epics:")
 	if len(result.Epics) == 0 {
@@ -46,7 +53,7 @@ func printCleanupScanText(w io.Writer, result cleanupscan.Result) {
 				codeReview = "code-review pending"
 			}
 		}
-		fmt.Fprintf(w, "  %s: done=%t merged=%t %s\n", e.Name, e.AllDone, e.MergedToTrunk, codeReview)
+		fmt.Fprintf(w, "  %s: done=%t merged=%t %s%s\n", e.Name, e.AllDone, e.MergedToTrunk, codeReview, prSuffix(e.PRNumber))
 	}
 
 	fmt.Fprintln(w, "Worktrees:")
@@ -59,7 +66,7 @@ func printCleanupScanText(w io.Writer, result cleanupscan.Result) {
 		case "iteration":
 			detail = fmt.Sprintf("iteration epic=%s ticket=%s done=%t merged=%t", ws.Epic, ws.TicketID, ws.TicketDone, ws.Merged)
 		case "feature":
-			detail = fmt.Sprintf("feature epic=%s merged=%t", ws.Epic, ws.MergedToTrunk)
+			detail = fmt.Sprintf("feature epic=%s merged=%t%s", ws.Epic, ws.MergedToTrunk, prSuffix(ws.PRNumber))
 		case "other":
 			detail = fmt.Sprintf("other merged=%t", ws.MergedToTrunk)
 		}

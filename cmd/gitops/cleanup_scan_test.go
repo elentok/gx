@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -131,6 +133,62 @@ func scanJSON(t *testing.T, dir string) cleanupscan.Result {
 		t.Fatalf("unmarshal: %v\noutput: %s", err, stdout.String())
 	}
 	return result
+}
+
+func TestExecute_CleanupScan_ReportsAnEpicsPullRequest(t *testing.T) {
+	dir := testutil.TempRepo(t)
+	project := cmdtest.StoreProjectFor(t, dir)
+	url := "https://github.com/o/r/pull/7"
+	for epic, fields := range map[string]map[string]any{
+		"with-pr":    {"pr_number": 7, "pr_url": url},
+		"renamed-pr": {"pr_number": 8, "pr_url": url, "branch_name": "old-name"},
+		"no-pr":      nil,
+	} {
+		writeCleanupScanTicket(t, project, epic, "01-work.md", "01", "done", "implement")
+		if fields == nil {
+			continue
+		}
+		if err := epicstamp.StampEpicFields(filepath.Join(project, epic), fields); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, branch := range []string{"with-pr", "old-name", "no-pr"} {
+		testutil.MustGitExported(t, dir, "checkout", "-b", branch, "main")
+		testutil.WriteFile(t, dir, branch+".txt", "wip")
+		testutil.MustGitExported(t, dir, "add", branch+".txt")
+		testutil.MustGitExported(t, dir, "commit", "-m", "unmerged "+branch)
+	}
+	testutil.MustGitExported(t, dir, "checkout", "main")
+
+	result := scanJSON(t, dir)
+
+	gotEpics := map[string]string{}
+	for _, e := range result.Epics {
+		gotEpics[e.Name] = fmt.Sprintf("%d %s", e.PRNumber, e.PRURL)
+	}
+	wantEpics := map[string]string{"with-pr": "7 " + url, "renamed-pr": "8 " + url, "no-pr": "0 "}
+	if !maps.Equal(gotEpics, wantEpics) {
+		t.Errorf("epic pull requests = %v, want %v", gotEpics, wantEpics)
+	}
+	gotBranches := map[string]int{}
+	for _, ws := range result.Worktrees {
+		gotBranches[ws.Branch] = ws.PRNumber
+	}
+	wantBranches := map[string]int{"with-pr": 7, "old-name": 8, "no-pr": 0}
+	if !maps.Equal(gotBranches, wantBranches) {
+		t.Errorf("branch pull requests = %v, want %v", gotBranches, wantBranches)
+	}
+
+	var stdout bytes.Buffer
+	env := scanEnv(t, dir, &stdout)
+	if err := cmdtest.Run(t, env, []string{"cleanup", "scan"}, NewCleanup(Deps{Env: env})); err != nil {
+		t.Fatalf("execute cleanup scan: %v", err)
+	}
+	for _, want := range []string{"with-pr: done=true merged=false no code-review ticket pr=#7", "feature epic=with-pr merged=false pr=#7"} {
+		if !strings.Contains(stdout.String(), want) {
+			t.Errorf("text output lacks %q:\n%s", want, stdout.String())
+		}
+	}
 }
 
 func TestExecute_CleanupScan_ArchivedEpicIterationBranchIsDeletable(t *testing.T) {

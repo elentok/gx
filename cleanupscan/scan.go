@@ -23,6 +23,8 @@ type EpicScan struct {
 	MergedToTrunk       bool   `json:"merged_to_main"`
 	HasCodeReviewTicket bool   `json:"has_code_review_ticket"`
 	CodeReviewDone      bool   `json:"code_review_done"`
+	PRNumber            int    `json:"pr_number,omitempty"`
+	PRURL               string `json:"pr_url,omitempty"`
 }
 
 // HousekeepingScan is the repo-wide, once-per-run housekeeping report.
@@ -226,6 +228,9 @@ func scanEpic(repo git.Repo, epic tickets.Epic) (EpicScan, error) {
 	scan := EpicScan{
 		Name:    epic.Name,
 		AllDone: epic.AllDone(),
+
+		PRNumber: epic.PRNumber,
+		PRURL:    epic.PRURL,
 	}
 
 	for _, t := range epic.Tickets {

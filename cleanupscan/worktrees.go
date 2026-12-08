@@ -36,6 +36,8 @@ type WorktreeScan struct {
 	// Epic is set for "iteration" (the epic the iteration belongs to) and
 	// "feature" (the epic itself) kinds.
 	Epic string `json:"epic,omitempty"`
+	// PRNumber is the pull request of a "feature" branch's unmerged epic.
+	PRNumber int `json:"pr_number,omitempty"`
 
 	// TicketID/TicketDone/Merged are set only for Kind == "iteration".
 	TicketID   string `json:"ticket_id,omitempty"`
@@ -211,9 +213,12 @@ func classifyBranch(repo git.Repo, branch, path string, epicByName map[string]ti
 		return scan, nil
 	}
 
-	if _, ok := epicByName[branch]; ok {
+	if epic, ok := epicByName[branch]; ok {
 		scan.Kind = "feature"
 		scan.Epic = branch
+		if epic.MergedAt.IsZero() {
+			scan.PRNumber = epic.PRNumber
+		}
 	} else {
 		scan.Kind = "other"
 	}

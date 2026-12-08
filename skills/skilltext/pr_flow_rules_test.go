@@ -17,6 +17,8 @@ func TestPRFlowSkillRules(t *testing.T) {
 	checkAnchors(t, "gx-cleanup/SKILL.md",
 		"`gx server epics mark-merged <project:epic>`",
 		"never writes `merged_at` itself",
+		"waiting on its pull request",
+		"`pr_number`",
 	)
 	checkAnchors(t, "gx-pr-text/SKILL.md", "`Title:`", "`Body:`", "`skills.pr-text`")
 }

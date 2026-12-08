@@ -166,12 +166,15 @@ func (c *Cleanup) Report(project string) (ops.CleanupReport, error) {
 }
 
 // epicAction: a done epic archives once landed on trunk, else the agent decides it.
+// The person merges a pull request on GitHub, so nothing here offers that merge.
 func epicAction(e cleanupscan.EpicScan) string {
 	switch {
 	case !e.AllDone:
 		return ""
 	case e.MergedToTrunk:
 		return ops.CleanupActionArchive
+	case e.PRNumber != 0:
+		return ""
 	}
 	return ops.CleanupActionAgent
 }
@@ -189,7 +192,7 @@ func worktreeAction(wt cleanupscan.WorktreeScan, live bool) string {
 		return ops.CleanupActionMergedRemove
 	case wt.Path != "" && !wt.Dirty && !live:
 		return ops.CleanupActionUnmergedRemove
-	case wt.Path != "" || wt.Active:
+	case wt.Path != "" || wt.Active || wt.PRNumber != 0:
 		return ""
 	}
 	return ops.CleanupActionAgent

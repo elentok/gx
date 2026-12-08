@@ -42,7 +42,8 @@ whose branch is already deleted still reads as merged — archive it, never offe
 The result has three parts:
 
 - **`epics`** — one entry per non-`.archive` directory under the ticket store root (`gx tickets root`): `all_done`,
-  `merged_to_main`, `has_code_review_ticket`, `code_review_done`.
+  `merged_to_main`, `has_code_review_ticket`, `code_review_done`, and `pr_number`/`pr_url` when the
+  epic has a pull request.
 - **`worktrees`** — one entry per local branch other than trunk, plus one per detached-HEAD
   worktree: `kind`
   (`"iteration"` | `"feature"` | `"other"` | `"detached"`), `active` (recent commit or uncommitted changes —
@@ -51,7 +52,8 @@ The result has three parts:
   (whether the commits already reached the target; iteration branches only), `merged_to_main` (feature/other branches only), `delete_mode`
   (`"-d"` or `"-D"`, the `git branch` flag the scan proved safe; empty when not proven merged), and `recommendation`
   (`"delete"`, `"merge"`, or `""` when the scan itself can't call it — always `""` when `active`
-  is true). A `"detached"` entry has no `branch` (it has `path` and `head`) and never a
+  is true), and `pr_number` on the feature branch of an unmerged epic with a pull request (match on
+  this field, not on `epic`, which holds the branch name). A `"detached"` entry has no `branch` (it has `path` and `head`) and never a
   recommendation: report it, and never propose a branch delete for it. Iteration branches of
   archived epics are scanned too, so they can read `"delete"`. The standing `one-offs` epic
   never appears in `epics`.
@@ -66,9 +68,10 @@ The result has three parts:
 |---|---|
 | `all_done && merged_to_main` | archive — unambiguous |
 | `!all_done` | still in progress — report only, no action |
-| `all_done && !merged_to_main && has_code_review_ticket && !code_review_done` | waiting on review — report only, no action yet |
-| `all_done && !merged_to_main && has_code_review_ticket && code_review_done` | merge candidate, review already satisfied ("case 2.1") — unambiguous |
-| `all_done && !merged_to_main && !has_code_review_ticket` | **ambiguous ("case 2.2")** — needs both investigation (Step 3) and your pick between adding a review ticket or merging ff-only skipping review (Step 4) |
+| `all_done && !merged_to_main && pr_number` | waiting on its pull request (name `pr_url`) — report only. The person merges it on GitHub: no merge, no investigation, no other action for that merge |
+| `all_done && !merged_to_main && !pr_number && has_code_review_ticket && !code_review_done` | waiting on review — report only, no action yet |
+| `all_done && !merged_to_main && !pr_number && has_code_review_ticket && code_review_done` | merge candidate, review already satisfied ("case 2.1") — unambiguous |
+| `all_done && !merged_to_main && !pr_number && !has_code_review_ticket` | **ambiguous ("case 2.2")** — needs both investigation (Step 3) and your pick between adding a review ticket or merging ff-only skipping review (Step 4) |
 
 **Worktrees/branches:**
 
@@ -76,13 +79,14 @@ The result has three parts:
 |---|---|
 | `active` | in-progress work — report only, no action, regardless of `recommendation` |
 | `!active && recommendation == "delete"` | safe delete — unambiguous |
-| `!active && recommendation == ""` | **ambiguous** — not cleanly cherry-picked/merged; needs investigation |
+| `!active && recommendation == "" && pr_number` | waiting on its pull request — report only: no investigation, no drafted rebase or cherry-pick commands |
+| `!active && recommendation == "" && !pr_number` | **ambiguous** — not cleanly cherry-picked/merged; needs investigation |
 
 ## Step 3: investigate ambiguous items
 
 For every ambiguous item from Step 2 (case-2.2 epics, and non-active branches the scan left
-unrecommended), dispatch one investigation sub-agent per item — independent items, so run them in
-parallel. Give each sub-agent:
+unrecommended that carry no `pr_number`), dispatch one investigation sub-agent per item —
+independent items, so run them in parallel. Give each sub-agent:
 
 - the item's scan fields from Step 1
 - for a case-2.2 epic: the diff between the epic's feature branch and trunk
@@ -113,7 +117,7 @@ worktree when the agent is done. Or run the check inline.
 
 ## Step 4: two-way choice for case-2.2 epics
 
-For every case-2.2 epic (done, unmerged, no code-review ticket), ask: add a code-review ticket
+For every case-2.2 epic (done, unmerged, no pull request, no code-review ticket), ask: add a code-review ticket
 (`gx tickets ensure-code-review <epic>`) before merging, or merge ff-only and skip review. Collect
 every pick in this same round, alongside the rest of the report — don't interleave one confirm per
 epic with the summary table in Step 5.
