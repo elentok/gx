@@ -19,8 +19,18 @@ import (
 // removes a note file an earlier launch left behind.
 func TestLaunch_NoNoteKeepsSharedPromptAndRemovesStaleFiles(t *testing.T) {
 	t.Parallel()
+	for _, typ := range []string{"merge", "implement", "verify"} {
+		t.Run(typ, func(t *testing.T) {
+			t.Parallel()
+			assertNoNoteLaunch(t, typ)
+		})
+	}
+}
+
+func assertNoNoteLaunch(t *testing.T, typ string) {
+	t.Helper()
 	store, repo := t.TempDir(), testutil.TempRepo(t)
-	servertest.WriteTicketWith(t, store, "proj", "epic-a", "01", "first", servertest.TicketOpts{Type: "merge"})
+	servertest.WriteTicketWith(t, store, "proj", "epic-a", "01", "first", servertest.TicketOpts{Type: typ})
 	servertest.SetProjectRepo(t, store, "proj", repo)
 	dir := filepath.Join(store, "proj", "epic-a", "launch")
 	if err := os.MkdirAll(dir, 0o755); err != nil {

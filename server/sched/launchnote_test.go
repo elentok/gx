@@ -51,30 +51,22 @@ func TestApplyLaunchNote_TrunkConflictNoteIsWrittenToTheStore(t *testing.T) {
 	}
 }
 
-// Only the skills that finish by report are told how a ticket gets closed.
-func TestLaunchNote_CloseVerbRule(t *testing.T) {
+// The skills already say how a ticket gets closed, so no note repeats it.
+func TestLaunchNote_NeverRepeatsTheCloseVerbRule(t *testing.T) {
 	t.Parallel()
-	for typ, want := range map[schema.TicketType]bool{
-		schema.TypeImplement:     true,
-		schema.TypeVerify:        true,
-		schema.TypeTrunkConflict: false,
-		schema.TypePrompt:        false,
-		schema.TypeCodeReview:    false,
-		schema.TypeMerge:         false,
-		schema.TypeCIFix:         false,
-		schema.TypePRText:        false,
-		schema.TypeEvolve:        false,
-		schema.TypeInvestigate:   false,
-		schema.TypeDiagnose:      false,
+	for _, typ := range []schema.TicketType{
+		schema.TypeImplement, schema.TypeVerify, schema.TypeTrunkConflict, schema.TypePrompt,
+		schema.TypeCodeReview, schema.TypeMerge, schema.TypeCIFix, schema.TypePRText,
+		schema.TypeEvolve, schema.TypeInvestigate, schema.TypeDiagnose,
 	} {
 		t.Run(string(typ), func(t *testing.T) {
 			t.Parallel()
 			note := launchNote(tickets.Ticket{Type: string(typ)}, t.TempDir())
-			if got := strings.Contains(note, "gx tickets close"); got != want {
-				t.Errorf("note has the close-verb rule = %v, want %v:\n%s", got, want, note)
+			if strings.Contains(note, "gx tickets close") {
+				t.Errorf("note has the close-verb rule:\n%s", note)
 			}
-			if typ == schema.TypeTrunkConflict && note != trunkConflictNote {
-				t.Errorf("note = %q, want exactly the trunk-conflict note", note)
+			if (typ == schema.TypeImplement || typ == schema.TypeVerify) && note != "" {
+				t.Errorf("note = %q, want none", note)
 			}
 		})
 	}
