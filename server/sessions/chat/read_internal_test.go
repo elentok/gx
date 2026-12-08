@@ -699,8 +699,9 @@ func TestRead_TasksListMonitorsAndSubagents(t *testing.T) {
 		return fmt.Sprintf(`{"type":"queue-operation","operation":"enqueue","timestamp":%q,"content":%q}`, ts(ago), body)
 	}
 	agent := []string{
-		use("Agent", "a1", 5*time.Minute, `{"description":"explore","prompt":"p"}`),
-		result("a1", 5*time.Minute, `{"status":"async_launched","agentId":"ag1","resolvedModel":"m","outputFile":"/o/ag1.output"}`),
+		use("Agent", "a1", 3*time.Hour, `{"description":"explore","prompt":"p"}`),
+		result("a1", 3*time.Hour, `{"status":"async_launched","agentId":"ag1","resolvedModel":"m","outputFile":"/o/ag1.output"}`),
+		strings.Replace(note("ag1", "completed", 5*time.Minute), "</task-notification>", "<note>the result below may be interim</note></task-notification>", 1),
 	}
 	monitor := []string{
 		use("Monitor", "m1", 4*time.Minute, `{"command":"tail","description":"watch","timeout_ms":600000}`),
@@ -719,11 +720,11 @@ func TestRead_TasksListMonitorsAndSubagents(t *testing.T) {
 	}
 
 	// The subagent alone holds the group; its final notice clears it.
-	writeLines(t, f.path, append(append([]string{}, agent...), note("ag1", "", time.Minute))...)
+	writeLines(t, f.path, agent...)
 	if got := f.chat(t, "/v1/sessions/chat").Tasks; len(got) != 1 {
 		t.Errorf("running subagent = %v", taskLabels(got))
 	}
-	writeLines(t, f.path, append(append([]string{}, agent...), note("ag1", "", time.Minute), note("ag1", "completed", time.Minute))...)
+	writeLines(t, f.path, append(agent, note("ag1", "completed", time.Minute))...)
 	if got := f.chat(t, "/v1/sessions/chat").Tasks; len(got) != 0 {
 		t.Errorf("after final notice = %v", taskLabels(got))
 	}

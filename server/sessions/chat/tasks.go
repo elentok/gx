@@ -16,7 +16,7 @@ type taskState struct {
 	outcome    string
 	noDuration bool
 	// groupEnd is when the task stops counting as running for grouping. A
-	// no-duration row ends at: start+cap for age-out, RunStartedAt for an
+	// no-duration row ends at: the activity deadline for age-out, RunStartedAt for an
 	// earlier run, now for an exited session (its group is closed).
 	groupEnd time.Time
 }
@@ -74,6 +74,7 @@ func resolveTask(r transcript.TaskRecord, meta Meta, now time.Time) taskState {
 	noDuration := func(groupEnd time.Time) {
 		s.finished, s.noDuration, s.groupEnd = true, true, groupEnd
 	}
+	staleAt := r.StaleAt(transcript.BackgroundTaskAgedOutCap)
 	switch {
 	case r.End != nil:
 		finish(r.End.At, taskOutcome(r.End.Outcome))
@@ -87,8 +88,8 @@ func resolveTask(r transcript.TaskRecord, meta Meta, now time.Time) taskState {
 		noDuration(now)
 	case r.StartedAt.Before(meta.RunStartedAt):
 		noDuration(meta.RunStartedAt)
-	case now.Sub(r.StartedAt) > transcript.BackgroundTaskAgedOutCap:
-		noDuration(r.StartedAt.Add(transcript.BackgroundTaskAgedOutCap))
+	case now.After(staleAt):
+		noDuration(staleAt)
 	}
 	return s
 }

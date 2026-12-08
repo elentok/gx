@@ -289,15 +289,20 @@ func resumeAgent(recs []*TaskRecord, agentID string, at time.Time, byTask map[st
 	}
 }
 
-// applyNotification ends the shell a final task-notification names. A
-// notification with no status (a Monitor event) or an interim one ends nothing.
+// applyNotification records final outcomes and activity on the named task.
 func applyNotification(text string, at time.Time, byTask map[string]*TaskRecord) {
 	notice, isNotice := classifyNotification(text)
-	if !isNotice || notice.Interim {
+	if !isNotice {
 		return
 	}
 	r := byTask[tagValue(text, "task-id")]
 	if r == nil {
+		return
+	}
+	if notice.Interim {
+		if r.Kind == TaskKindSubagent && r.End == nil && !r.Reported && at.After(r.interimAt) {
+			r.interimAt = at
+		}
 		return
 	}
 	outcome := notice.Outcome

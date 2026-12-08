@@ -139,12 +139,13 @@ type PidWatcher struct {
 		nextSearch time.Time
 	}
 
-	// transcript is read only when its size changes; poll alone touches it.
+	// poll alone touches the transcript cache.
 	transcript struct {
 		conversationID, path string
 		size                 int64
 		// bgSize is the size the background cross-check last read; -1 reads again.
-		bgSize int64
+		bgSize       int64
+		bgValidUntil time.Time
 		// A session left idle with no prompt never writes its transcript, so
 		// the search for it backs off rather than globbing every poll.
 		searchID   string
@@ -321,8 +322,8 @@ func (w *PidWatcher) pollAsk() {
 // pollBackground cross-checks a pid-file `shell` against the transcript: a
 // transcript that reads cleanly with no outstanding task clears it as stale
 // (backgroundtask.Resolve decides), logged once per session. The read happens
-// only while the pid file says shell, and again only when the transcript's
-// size changes.
+// only while the pid file says shell, when the transcript grows or the
+// previous reading can age out.
 func (w *PidWatcher) pollBackground(conversationID string) {
 	t := &w.transcript
 	w.mu.Lock()
@@ -337,11 +338,13 @@ func (w *PidWatcher) pollBackground(conversationID string) {
 		return
 	}
 	info, err := os.Stat(t.path)
-	if err != nil || info.Size() == t.bgSize {
+	now := w.now()
+	if err != nil || (info.Size() == t.bgSize && (t.bgValidUntil.IsZero() || !now.After(t.bgValidUntil))) {
 		return
 	}
 	t.bgSize = info.Size()
-	tr, rerr := transcript.ReadBackgroundTasks(t.path, transcript.BackgroundTaskAgedOutCap, w.now())
+	tr, rerr := transcript.ReadBackgroundTasks(t.path, transcript.BackgroundTaskAgedOutCap, now)
+	t.bgValidUntil = tr.ValidUntil
 	reading := backgroundtask.Resolve(backgroundtask.PidShell, tr, rerr)
 	if reading.Disagree && !w.disagreeLogged {
 		w.disagreeLogged = true
@@ -524,6 +527,7 @@ func (w *PidWatcher) pollTranscript(conversationID string) (changed bool) {
 			return false
 		}
 		t.conversationID, t.path, t.size = conversationID, paths[0], -1
+		t.bgSize = -1
 	}
 	info, err := os.Stat(t.path)
 	if err != nil || info.Size() == t.size {

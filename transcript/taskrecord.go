@@ -70,6 +70,9 @@ type TaskRecord struct {
 	Reported        bool
 	ReportedAt      time.Time
 	AwaitingTurnEnd bool
+	// interimAt is the latest notice that an async subagent is still
+	// waiting on background work of its own.
+	interimAt time.Time
 
 	// Details by kind; zero values are absent.
 	Command string
@@ -98,4 +101,13 @@ type TaskRecord struct {
 	LastCallAt  time.Time
 	EventCount  int
 	LastEventAt time.Time
+}
+
+// StaleAt is the last instant at which an outstanding task counts as fresh.
+func (r TaskRecord) StaleAt(cap time.Duration) time.Time {
+	lastActivity := r.StartedAt
+	if r.interimAt.After(lastActivity) {
+		lastActivity = r.interimAt
+	}
+	return lastActivity.Add(cap)
 }

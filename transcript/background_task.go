@@ -15,12 +15,11 @@ const (
 	// task id was found later in the transcript. Its reported <status>
 	// (completed/failed/killed) doesn't matter — only that one exists.
 	BackgroundTaskResolved BackgroundTaskStatus = "resolved"
-	// BackgroundTaskOutstandingFresh means no matching notification has
-	// landed yet, and the marker is younger than the cap passed to
-	// ReadBackgroundTasks.
+	// BackgroundTaskOutstandingFresh means the task is unresolved and its
+	// last activity falls within the cap passed to ReadBackgroundTasks.
 	BackgroundTaskOutstandingFresh BackgroundTaskStatus = "outstanding-fresh"
-	// BackgroundTaskOutstandingAgedOut means no matching notification has
-	// landed, and the marker has exceeded the cap. Neutral: callers must not
+	// BackgroundTaskOutstandingAgedOut means the task is unresolved and
+	// has shown no activity within the cap. Neutral: callers must not
 	// treat this as evidence of anything, gating or disproving.
 	BackgroundTaskOutstandingAgedOut BackgroundTaskStatus = "outstanding-aged-out"
 	// BackgroundTaskUnreadable means the transcript file exists but every
@@ -44,7 +43,7 @@ type BackgroundTaskMarker struct {
 	TaskID    string
 	Status    BackgroundTaskStatus
 	StartedAt time.Time
-	// Cap is how long the marker may stay outstanding before it ages out.
+	// Cap is how long the marker may stay outstanding without activity.
 	Cap time.Duration
 	// Kind is BackgroundTaskShell, BackgroundTaskMonitor or BackgroundTaskAgent.
 	Kind string
@@ -111,7 +110,7 @@ var backgroundKinds = map[string]string{
 // background launch becomes a marker, resolved once a CLI report line names
 // its task id. The records carry the parse facts; this view applies the cap.
 //
-// now is compared against each marker's own timestamp to decide
+// now is compared against each marker's last activity to decide
 // outstanding-fresh vs outstanding-aged-out against cap — passed explicitly
 // (rather than time.Now()) so callers and tests get a deterministic read. A
 // Monitor expires on its own timeout, so its cap is that timeout plus a minute
@@ -159,14 +158,15 @@ func ReadBackgroundTasks(path string, cap time.Duration, now time.Time) (Backgro
 		if r.Kind == TaskKindMonitor {
 			markerCap = min(cap, r.Timeout+time.Minute)
 		}
+		staleAt := r.StaleAt(markerCap)
 		status := BackgroundTaskOutstandingFresh
 		switch {
 		case r.Reported:
 			status = BackgroundTaskResolved
-		case now.Sub(r.StartedAt) > markerCap:
+		case now.After(staleAt):
 			status = BackgroundTaskOutstandingAgedOut
 		default:
-			expireAt(r.StartedAt.Add(markerCap))
+			expireAt(staleAt)
 		}
 		reading.Markers = append(reading.Markers, BackgroundTaskMarker{
 			TaskID:    r.TaskID,

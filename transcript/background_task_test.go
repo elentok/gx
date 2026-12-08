@@ -442,12 +442,22 @@ func TestReadBackgroundTasks_AsyncAgentHoldsThroughInterimNotification(t *testin
 	}
 }
 
-func TestReadBackgroundTasks_AsyncAgentAgesOutAtTheCap(t *testing.T) {
+func TestReadBackgroundTasks_AsyncAgentAgesOutAfterLastInterimNotice(t *testing.T) {
+	lastNotice := "2026-08-12T16:10:00.000000000Z"
 	path := writeTranscript(t,
 		asyncAgentLaunchLine("agent-1", "2026-08-12T15:00:00.000000000Z"),
 		interimAgentNotificationLine("agent-1", "2026-08-12T15:20:00.000000000Z"),
+		interimAgentNotificationLine("agent-1", lastNotice),
 	)
+	deadline := mustParseTime(lastNotice).Add(capDuration)
 	reading, err := ReadBackgroundTasks(path, capDuration, readAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(reading.Markers) != 1 || reading.Markers[0].Status != BackgroundTaskOutstandingFresh || !reading.ValidUntil.Equal(deadline) {
+		t.Fatalf("at %v: reading = %+v, want a fresh marker until %v", readAt, reading, deadline)
+	}
+	reading, err = ReadBackgroundTasks(path, capDuration, deadline.Add(time.Second))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elentok/gx/transcript"
 )
 
 func writePidFile(t *testing.T, dir string, startedAt time.Time, fields string) {
@@ -559,14 +561,21 @@ func TestPidWatcher_CleanTranscriptClearsStaleShell(t *testing.T) {
 }
 
 func TestPidWatcher_ShellWithOutstandingTaskStaysBackground(t *testing.T) {
-	spawned := time.Now()
+	spawned := time.Date(2026, time.August, 12, 17, 0, 0, 0, time.UTC)
 	w, sessions, path := rateLimitWatcher(t, spawned)
-	appendLine(t, path, `{"isSidechain":false,"timestamp":"`+time.Now().Format(time.RFC3339Nano)+`","toolUseResult":{"backgroundTaskId":"task-1"}}`)
+	clock := spawned
+	w.now = func() time.Time { return clock }
+	appendLine(t, path, `{"isSidechain":false,"timestamp":"`+spawned.Format(time.RFC3339)+`","toolUseResult":{"backgroundTaskId":"task-1"}}`)
 
 	writePidFile(t, sessions, spawned, `,"status":"shell"`)
 	w.poll()
 	if got := w.Status(); got.State != Working || !got.Background {
 		t.Fatalf("shell with an outstanding task: Status = %+v, want Working +bg", got)
+	}
+	clock = spawned.Add(transcript.BackgroundTaskAgedOutCap + time.Second)
+	w.poll()
+	if got := w.Status(); got.State != Idle || got.Background {
+		t.Errorf("shell after the task ages out without a new transcript line: Status = %+v, want Idle", got)
 	}
 }
 
