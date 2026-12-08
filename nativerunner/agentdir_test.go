@@ -192,7 +192,7 @@ func TestAgentDir_PruneKeepsLivePtyAgent(t *testing.T) {
 		t.Errorf("Inspect = %v, %v; want live", live, err)
 	}
 	procs := ptyAgentProcs()
-	procs.kill(holderPID)
+	procs.Remove(holderPID)
 	r.Procs = procs
 	if _, live, err := r.Inspect("p"); err != nil || live {
 		t.Errorf("Inspect with the holder gone = %v, %v; want dead", live, err)

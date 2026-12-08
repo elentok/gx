@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -15,25 +14,10 @@ import (
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/nativerunner"
 	"github.com/elentok/gx/nativerunner/proctable"
+	"github.com/elentok/gx/nativerunner/proctable/proctest"
 )
 
-type fakeProcs struct {
-	mu    sync.Mutex
-	procs map[int]proctable.Process
-}
-
-func (f *fakeProcs) Lookup(pid int) (proctable.Process, bool, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	p, ok := f.procs[pid]
-	return p, ok, nil
-}
-
-func (f *fakeProcs) kill(pid int) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	delete(f.procs, pid)
-}
+type fakeProcs = proctest.Table
 
 const (
 	agentPID   = 4242
@@ -42,9 +26,14 @@ const (
 )
 
 func agentProcs() *fakeProcs {
-	return &fakeProcs{procs: map[int]proctable.Process{
+	return proctest.New(map[int]proctable.Process{
 		agentPID: {Start: agentStart, Cmdline: "claude -p --session-id " + agentSID},
-	}}
+	})
+}
+
+func fakeLaunchProcs(t *testing.T) *fakeProcs {
+	t.Helper()
+	return proctest.ForLaunch(t, proctable.Process{Start: agentStart, Cmdline: "claude --resume " + agentSID})
 }
 
 // prepareAgent writes an agent directory as a previous server left it:
@@ -100,7 +89,7 @@ func TestReattach_DeadAgentVerdicts(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			root := t.TempDir()
 			prepareAgent(t, root, "epic-10", tt.before, tt.after)
-			r := &nativerunner.Headless{Root: root, Procs: &fakeProcs{procs: tt.procs}}
+			r := &nativerunner.Headless{Root: root, Procs: proctest.New(tt.procs)}
 			_, got, err := r.Reattach("epic-10")
 			if err != nil {
 				t.Fatal(err)
@@ -149,7 +138,7 @@ func TestReattach_LiveAgentReplaysIdempotentlyByUUID(t *testing.T) {
 		t.Errorf("second Reattach = %+v %v, want the adopted session", again, verdict)
 	}
 
-	procs.kill(agentPID)
+	procs.Remove(agentPID)
 	if st, err := r.Wait(s, []agentrunner.State{agentrunner.StateDone}, 5*time.Second); err != nil {
 		t.Fatalf("Wait done after exit: %v (status %+v)", err, st)
 	}

@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -121,29 +120,30 @@ func TestInstallDependencies_EachManager_RunsExpectedCommand(t *testing.T) {
 	}
 }
 
-func TestInstallDependencies_NiceOnPath_RunsManagerNiced(t *testing.T) {
-	t.Parallel()
-	if _, err := exec.LookPath("nice"); err != nil {
-		t.Skip("nice not on PATH")
-	}
+func TestInstallDependencies_NiceOnPath_WrapsManagerWithLowerPriority(t *testing.T) {
 	repo := installRepo(t, map[string]string{"package.json": pkgJSON, "package-lock.json": "{}"}, nil)
 	binDir, logPath := stubManagers(t, 0, "npm")
+	gitPath, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(gitPath, filepath.Join(binDir, "git")); err != nil {
+		t.Fatal(err)
+	}
+	writeScriptStub(t, binDir, "nice", `printf '%s\n' "$@" > "$0.log"
+shift 2
+exec "$@"`)
+	t.Setenv("PATH", binDir)
 
 	if _, err := installDependenciesWith(repo, binDir, ""); err != nil {
 		t.Fatalf("installDependenciesWith() error = %v", err)
 	}
+	if got, want := readLog(t, filepath.Join(binDir, "nice.log")), []string{"-n", "10", filepath.Join(binDir, "npm"), "ci"}; !equalStrings(got, want) {
+		t.Errorf("nice arguments = %q, want %q", got, want)
+	}
 	got := readLog(t, logPath)
 	if len(got) != 1 {
 		t.Fatalf("invocations = %v, want exactly one", got)
-	}
-	var niceValue int
-	for field := range strings.FieldsSeq(got[0]) {
-		if v, ok := strings.CutPrefix(field, "nice="); ok {
-			niceValue, _ = strconv.Atoi(v)
-		}
-	}
-	if niceValue < 10 {
-		t.Errorf("manager nice value = %d, want >= 10 (log %q)", niceValue, got[0])
 	}
 	if !strings.HasSuffix(got[0], " ci") {
 		t.Errorf("manager args lost: %q", got[0])

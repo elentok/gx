@@ -100,7 +100,8 @@ func fakeClaude() {
 		}
 	}
 
-	sessionID := os.Args[slices.Index(os.Args, "--session-id")+1]
+	sessionFlagIndex := slices.IndexFunc(os.Args, func(arg string) bool { return arg == "--session-id" || arg == "--resume" })
+	sessionID := os.Args[sessionFlagIndex+1]
 	emit("claude: some stray log line")
 	initSent := false
 	scanner := bufio.NewScanner(os.Stdin)
@@ -234,9 +235,21 @@ func newHarness(t *testing.T) *harness {
 
 func (h *harness) start(t *testing.T, label string) agentrunner.Session {
 	t.Helper()
+	return h.startSession(t, label, "")
+}
+
+func (h *harness) startWithFakeProcs(t *testing.T, label string) agentrunner.Session {
+	t.Helper()
+	h.runner.Procs = fakeLaunchProcs(t)
+	return h.startSession(t, label, agentSID)
+}
+
+func (h *harness) startSession(t *testing.T, label, resumeID string) agentrunner.Session {
+	t.Helper()
 	s, err := h.runner.Start(agentrunner.StartOptions{
 		Label: label, Epic: "epic", Cwd: h.cwd, Kind: "claude", TurnStartTimeout: h.turnStart,
-		Args: []string{"--model", "opus"}, Env: []string{fakeClaudeEnv + "=1", fakeClaudeRecord + "=" + h.record},
+		ResumeSessionID: resumeID,
+		Args:            []string{"--model", "opus"}, Env: []string{fakeClaudeEnv + "=1", fakeClaudeRecord + "=" + h.record},
 	})
 	if err != nil {
 		t.Fatalf("Start: %v", err)
@@ -425,7 +438,7 @@ func TestHeadless_StartLaunchesClaudeUnderTheProcCap(t *testing.T) {
 
 func TestHeadless_PromptRunsATurnAndSkipsUnknownLines(t *testing.T) {
 	h := newHarness(t)
-	s := h.start(t, "epic-07")
+	s := h.startWithFakeProcs(t, "epic-07")
 
 	for turn := 1; turn <= 2; turn++ {
 		if err := h.runner.Prompt(s, "hello"); err != nil {
@@ -542,7 +555,7 @@ func TestHeadless_PromptWaitsTheLongerTimeoutForATurn(t *testing.T) {
 		t.Run(text, func(t *testing.T) {
 			h := newHarness(t)
 			h.runner.PromptTimeout, h.turnStart = 50*time.Millisecond, time.Second
-			s := h.start(t, "epic-07")
+			s := h.startWithFakeProcs(t, "epic-07")
 			if err := h.runner.Prompt(s, text); !errors.Is(err, want) {
 				t.Fatalf("Prompt = %v, want %v", err, want)
 			}
@@ -557,7 +570,7 @@ func TestHeadless_LaunchPromptThatStartsNoTurnIsNotDelivered(t *testing.T) {
 		t.Run(text, func(t *testing.T) {
 			h := newHarness(t)
 			h.runner.N = 100 * time.Millisecond
-			s := h.start(t, "epic-07")
+			s := h.startWithFakeProcs(t, "epic-07")
 
 			if err := h.runner.PromptLaunch(context.Background(), s, text, nil); !errors.Is(err, agentrunner.ErrNotDelivered) {
 				t.Fatalf("PromptLaunch = %v, want ErrNotDelivered", err)
@@ -571,7 +584,7 @@ func TestHeadless_LaunchPromptThatStartsNoTurnIsNotDelivered(t *testing.T) {
 
 func TestHeadless_InitWithoutRequiredCapabilityFailsPrompt(t *testing.T) {
 	h := newHarness(t)
-	s := h.start(t, "epic-07")
+	s := h.startWithFakeProcs(t, "epic-07")
 
 	for range 2 {
 		err := h.runner.Prompt(s, "nocaps")

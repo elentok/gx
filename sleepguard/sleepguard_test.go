@@ -57,7 +57,6 @@ var allowed = map[string]int{
 	"cmd/serverapi/server_disk_status_test.go":                         1,
 	"cmd/serverctl/server_logs_test.go":                                1,
 	"harness/harness_test.go":                                          1,
-	"nativerunner/answer_test.go":                                      1,
 	"nativerunner/conformance_test.go":                                 1,
 	"nativerunner/headless_test.go":                                    3,
 	"nativerunner/holder/holder_test.go":                               1,

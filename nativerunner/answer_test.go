@@ -9,6 +9,7 @@ import (
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/nativerunner"
+	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/agentfake"
 )
 
@@ -20,9 +21,9 @@ func blockedHeadless(t *testing.T) (*nativerunner.Headless, agentrunner.Session,
 	}
 	t.Setenv(agentfake.ClaudeEnv, "1")
 	root := t.TempDir()
+	h := &nativerunner.Headless{Root: root, Claude: exe, Procs: fakeLaunchProcs(t), PollInterval: 5 * time.Millisecond, PromptTimeout: time.Second}
 	t.Cleanup(func() { killAgents(root) })
-	h := &nativerunner.Headless{Root: root, Claude: exe, PollInterval: 5 * time.Millisecond, PromptTimeout: time.Second}
-	s, err := h.Start(agentrunner.StartOptions{Label: "e-01", Epic: "e", Cwd: t.TempDir(), Kind: "claude"})
+	s, err := h.Start(agentrunner.StartOptions{Label: "e-01", Epic: "e", Cwd: t.TempDir(), Kind: "claude", ResumeSessionID: agentSID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +67,7 @@ func TestHeadless_PendingRequestAnswerableAfterRestart(t *testing.T) {
 	if _, err := h.Wait(s, []agentrunner.State{agentrunner.StateBlocked}, 5*time.Second); err != nil {
 		t.Fatal(err)
 	}
-	r := &nativerunner.Headless{Root: root, Claude: h.Claude, PollInterval: 5 * time.Millisecond}
+	r := &nativerunner.Headless{Root: root, Claude: h.Claude, Procs: h.Procs, PollInterval: 5 * time.Millisecond}
 	s2, _, err := r.Reattach(s.Label)
 	if err != nil {
 		t.Fatal(err)
@@ -86,12 +87,8 @@ func TestHeadless_PendingRequestAnswerableAfterRestart(t *testing.T) {
 
 func waitForOut(t *testing.T, path, want string) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		if data, _ := os.ReadFile(path); strings.Contains(string(data), want) {
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	t.Fatalf("%s never contained %q", path, want)
+	testutil.WaitFor(t, 5*time.Second, path+" to contain "+want, func() bool {
+		data, err := os.ReadFile(path)
+		return err == nil && strings.Contains(string(data), want)
+	})
 }

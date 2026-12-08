@@ -20,7 +20,7 @@ func (h *harness) blockedOn(t *testing.T, r *nativerunner.Headless, s agentrunne
 
 func TestHeadless_StatusPendingFromOpenRequest(t *testing.T) {
 	h := newHarness(t)
-	s := h.start(t, "epic-07")
+	s := h.startWithFakeProcs(t, "epic-07")
 
 	if st, _ := h.runner.Status(s); st.Pending != nil {
 		t.Fatalf("Pending on an idle agent = %+v, want nil", st.Pending)
@@ -37,7 +37,7 @@ func TestHeadless_StatusPendingFromOpenRequest(t *testing.T) {
 func TestHeadless_PlanAndQuestionAreNotApprovableByToolName(t *testing.T) {
 	for _, tool := range []string{"ExitPlanMode", "AskUserQuestion"} {
 		h := newHarness(t)
-		s := h.start(t, "epic-07")
+		s := h.startWithFakeProcs(t, "epic-07")
 		if err := h.runner.Prompt(s, "permit:"+tool); err != nil {
 			t.Fatal(err)
 		}
@@ -49,7 +49,7 @@ func TestHeadless_PlanAndQuestionAreNotApprovableByToolName(t *testing.T) {
 
 func TestHeadless_AnswerRefusesRequestIDThatIsNotOpen(t *testing.T) {
 	h := newHarness(t)
-	s := h.start(t, "epic-07")
+	s := h.startWithFakeProcs(t, "epic-07")
 	if err := h.runner.Prompt(s, "permit:Bash"); err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestHeadless_AnswerRefusesRequestIDThatIsNotOpen(t *testing.T) {
 
 func TestHeadless_AnswerWithoutRequestIDAnswersTheOpenRequest(t *testing.T) {
 	h := newHarness(t)
-	s := h.start(t, "epic-07")
+	s := h.startWithFakeProcs(t, "epic-07")
 	if err := h.runner.Prompt(s, "permit:Bash"); err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +84,7 @@ func TestHeadless_AnswerWithoutRequestIDAnswersTheOpenRequest(t *testing.T) {
 
 func TestHeadless_ReplayAfterRestartSkipsAnsweredRequest(t *testing.T) {
 	h := newHarness(t)
-	s := h.start(t, "epic-07")
+	s := h.startWithFakeProcs(t, "epic-07")
 	if err := h.runner.Prompt(s, "permit:Bash"); err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +96,7 @@ func TestHeadless_ReplayAfterRestartSkipsAnsweredRequest(t *testing.T) {
 	// The fake never moves on after the answer, so out.jsonl still ends with
 	// the open request, as it does for a real claude that has not written yet.
 	restarted := &nativerunner.Headless{
-		Root: h.root, Claude: h.runner.Claude, PollInterval: 5 * time.Millisecond,
+		Root: h.root, Claude: h.runner.Claude, Procs: h.runner.Procs, PollInterval: 5 * time.Millisecond,
 		StopGrace: 2 * time.Second, PromptTimeout: 5 * time.Second,
 	}
 	got, verdict, err := restarted.Reattach("epic-07")

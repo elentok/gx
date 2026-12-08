@@ -705,12 +705,12 @@ func TestPty_ReattachDeadAgentDied(t *testing.T) {
 		procs  func(*fakeProcs)
 		silent bool
 	}{
-		{name: "holder gone", procs: func(f *fakeProcs) { f.kill(holderPID) }},
-		{name: "claude gone", procs: func(f *fakeProcs) { f.kill(agentPID) }},
-		{name: "holder pid reused", procs: func(f *fakeProcs) { f.procs[holderPID] = reused }},
-		{name: "claude pid reused", procs: func(f *fakeProcs) { f.procs[agentPID] = reused }},
+		{name: "holder gone", procs: func(f *fakeProcs) { f.Remove(holderPID) }},
+		{name: "claude gone", procs: func(f *fakeProcs) { f.Remove(agentPID) }},
+		{name: "holder pid reused", procs: func(f *fakeProcs) { f.Set(holderPID, reused) }},
+		{name: "claude pid reused", procs: func(f *fakeProcs) { f.Set(agentPID, reused) }},
 		{name: "holder lacks session id", procs: func(f *fakeProcs) {
-			f.procs[holderPID] = proctable.Process{Start: holderStart, Cmdline: "vim notes.md"}
+			f.Set(holderPID, proctable.Process{Start: holderStart, Cmdline: "vim notes.md"})
 		}},
 		{name: "socket silent", silent: true},
 	}
@@ -770,7 +770,7 @@ func TestPty_FindAdoptsUntrackedLiveHolder(t *testing.T) {
 func TestPty_FindDeadHolderIsNotFound(t *testing.T) {
 	t.Parallel()
 	procs := ptyAgentProcs()
-	procs.kill(holderPID)
+	procs.Remove(holderPID)
 	p, _ := preparePtyAgent(t, procs)
 	if _, ok, err := p.Find("e-01"); ok || err != nil {
 		t.Errorf("Find = %v, %v; want not found", ok, err)
@@ -789,7 +789,7 @@ func TestPty_FindForgetsAdoptedHolderThatWasKilled(t *testing.T) {
 		t.Fatalf("Find = %v, %v; want found", ok, err)
 	}
 
-	procs.kill(holderPID)
+	procs.Remove(holderPID)
 
 	testutil.WaitFor(t, 10*time.Second, "Find to forget the killed holder", func() bool {
 		_, ok, _ := p.Find("e-01")
@@ -834,7 +834,7 @@ func TestPty_ListAdoptsUntrackedAgentsOfTheEpic(t *testing.T) {
 func TestPty_ListSkipsDeadHolder(t *testing.T) {
 	t.Parallel()
 	procs := ptyAgentProcs()
-	procs.kill(holderPID)
+	procs.Remove(holderPID)
 	p, _ := preparePtyAgent(t, procs)
 	if got, err := p.List("e"); err != nil || len(got) != 0 {
 		t.Errorf("List = %+v, %v; want none", got, err)
@@ -849,10 +849,10 @@ const (
 // ptyAgentProcs is a process table where the holder and claude both still run.
 func ptyAgentProcs() *fakeProcs {
 	procs := agentProcs()
-	procs.procs[holderPID] = proctable.Process{
+	procs.Set(holderPID, proctable.Process{
 		Start:   holderStart,
 		Cmdline: "gx agent-holder --session-id " + agentSID + " -- claude --session-id " + agentSID,
-	}
+	})
 	return procs
 }
 
