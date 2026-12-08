@@ -1,6 +1,8 @@
-import { Box } from "@chakra-ui/react"
+import { Box, Flex } from "@chakra-ui/react"
 import { useConnectionContext, useConnectionState } from "../connection"
 import type { SessionInfo } from "../generated/server"
+import { useClaimHeader } from "../page/useClaimHeader"
+import { MascotToggle } from "../shell/MascotToggle"
 import { FullScreenLoader } from "../ui/loader/FullScreenLoader"
 import { SubagentMissing, SubagentPage } from "./SubagentPage"
 import { useSubagentWatch, type PostSubagentWatch } from "./subagentWatch"
@@ -18,12 +20,17 @@ export function SubagentView({
   fetchSubagentChat?: FetchSubagentChat
   postWatch?: PostSubagentWatch
 }) {
+  // Keep the sidebar toggle inside the height the Agents page reserves for this view.
+  useClaimHeader()
   const conn = useConnectionContext()
   const { streams } = useConnectionState(conn)
   const { detail, notFound, message } = useSubagentChat(session.id, callId, conn, fetchSubagentChat)
   useSubagentWatch(conn, session.id, callId, streams, postWatch)
   return (
-    <Box h="100%" display="flex" flexDirection="column" overflowY="auto">
+    <Flex h="100%" direction="column" overflowY="auto">
+      <Box px="4" pt="2" flexShrink="0" _empty={{ display: "none" }}>
+        <MascotToggle />
+      </Box>
       {detail ? (
         <SubagentPage session={session} chat={detail} />
       ) : notFound ? (
@@ -31,6 +38,6 @@ export function SubagentView({
       ) : (
         <FullScreenLoader label="Loading subagent" />
       )}
-    </Box>
+    </Flex>
   )
 }
