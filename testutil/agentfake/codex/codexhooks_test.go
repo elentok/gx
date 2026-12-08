@@ -161,8 +161,8 @@ func TestCodexHooks_RealGuardBashReadsTheFakesPayload(t *testing.T) {
 	p.startTurn("fix it")
 	p.send(agentfake.Control{Action: agentfake.ActionToolCall, Tool: "Bash", Command: "sed -i s/a/b/ f.txt"})
 	p.waitOut("sed -i")
-	p.send(agentfake.Control{Action: agentfake.ActionToolCall, Tool: "Bash", Command: "rg foo"})
-	p.waitOut("ran: rg foo")
+	p.send(agentfake.Control{Action: agentfake.ActionToolCall, Tool: "Bash", Command: "rg foo ."})
+	p.waitOut("ran: rg foo .")
 	if strings.Contains(p.out.String(), "ran: sed") {
 		t.Fatalf("guard let sed -i run:\n%s", p.out.String())
 	}
