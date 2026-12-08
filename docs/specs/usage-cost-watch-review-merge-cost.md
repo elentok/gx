@@ -63,8 +63,8 @@ All quality checks stay.
 12. As the person, I want gx to keep the old commits and never lose them, also after a second squash,
     so that I can get them back.
 13. As the person, I want a branch with no ticket lines, or with one commit, to stay as it is.
-14. As the person, I want a pull request epic to keep its commits, because other people may have
-    pushed to it.
+14. As the person, I want a pull request epic to keep its commits, and `gx merge` to refuse to merge
+    it, because other people may have pushed to it and I merge it on GitHub.
 15. As the person, I want the branch squashed before a merge agent gets it, so that the agent
     resolves conflicts once.
 16. As the person, I want gx to still know that every ticket of a squashed epic is merged.
@@ -103,8 +103,8 @@ All quality checks stay.
 35. As an agent that checks a built page against a mock, I want the same screenshot command, so that
     I write no code to read a state out of a stored mock.
 36. As the person, I want hand-written mocks and the mocks already stored to stay valid.
-37. As the person, I want the mock lint to accept the one scroll script the command writes and to
-    refuse every other script.
+37. As the person, I want the mock lint to accept what the command saves, the app's own colors and
+    the one scroll script included, and to refuse every other script.
 38. As an agent in a project without the gx fixture, I want the render check to run, so that a mock
     there is checked too.
 
@@ -151,8 +151,10 @@ All quality checks stay.
 - It runs in every project, with no setting, and only for gx's own local merges. An epic with a pull
   request is never squashed, also not by its conflict merge ticket.
 - The server already never merges such an epic locally. `gx merge` reads no pull request number
-  today, so it now reads it and skips the squash for that epic. The rest of `gx merge` stays as it
-  is.
+  today, so it now reads it and refuses that epic. It exits non-zero with a message that names the
+  pull request, squashes nothing, moves no branch and does not stamp `merged_at`. `gx-merge` in
+  manual mode stops on that error, as it does on any command error. The pull request's conflict merge
+  ticket never runs `gx merge`, so it still works.
 - The squash is its own step on the epic branch, run before anything moves trunk to that branch, also
   when no rebase is needed. It is not part of the shared fast-forward function, because the server
   also fast-forwards without it: the landing over uncommitted files on trunk and "Stash, merge and
@@ -178,8 +180,12 @@ All quality checks stay.
 
 ### Stacked epics after a squash
 
-- A stacked branch is one that holds commits of a saved tip that are not on trunk. Its starting point
-  is the last commit it shares with the saved tips.
+- A commit on a branch that is not on trunk belongs to a squashed epic when it is in a saved tip, or
+  when it has a `Ralph-Loop-Ticket` line of another epic that gx has squashed (one with a saved tip).
+  The second test is needed because a merge agent can rebase a squashed commit after another branch
+  was stacked on it, and then no saved tip holds the old copy.
+- A stacked branch is one that holds such commits. Its starting point is the newest of them.
+- A ticket line of an epic that gx has not squashed does not count.
 - Its squash takes only the commits after that point, and its commit message lists only its own
   tickets.
 - Every rebase of it starts from that point (`git rebase --onto <target> <point>`), both the rebase
@@ -258,6 +264,9 @@ All quality checks stay.
 - A scrolled state's document holds the line `<script data-mock-scroll>scrollTo(x, y)</script>`, with
   the position the page had at the save. The mock lint allows exactly this line, with any two
   numbers, and refuses every other script.
+- The mock lint skips its color and `system-ui` rules inside the `srcdoc` of an iframe section,
+  because a captured page invents no values. Its script and variant switcher rules still apply there.
+  Everything outside a `srcdoc`, hand-written sections included, is checked as today.
 
 ### Mock screenshot command
 
@@ -289,7 +298,8 @@ function ran.
   they are the two callers of the squash, and the command and merge tests exist. Cover the message,
   the ticket lines as git's trailer lookup reads them, the saved tips, a second squash, a branch left
   alone, an epic with a pull request through both callers, the manual merge trigger, a landing over
-  uncommitted files, "Stash, merge and restore" and a stacked epic.
+  uncommitted files, "Stash, merge and restore", a stacked epic, and a stacked epic whose first epic
+  was rebased again after the stacking.
 - **The `gx tickets review-bundle` command.** Reason: the existing bundle tests read the written
   files. Cover a range's diff, a file with no ticket and an epic with one range.
 - **The `gx tickets draft` and `draft submit` commands.** Reason: existing tests cover both.
@@ -302,7 +312,8 @@ function ran.
 - **The page capture script in a real Chromium**, as steps in an existing Playwright flow that load
   the script on a fixture page. Reason: portals, form values, frozen styles and part markers only
   exist in a browser. Add no new flow.
-- **The mock lint tests**, for the scroll line and the iframe form.
+- **The mock lint tests**, for the scroll line, the iframe form and a color inside and outside a
+  `srcdoc`.
 - **The skill text tests**, one shared file per skill area, for the review, merge, writer and mock
   rules. Reason: this is the only check that skill text has.
 
@@ -345,8 +356,12 @@ Squash on merge (stories 10 to 16)
 - CLI: on that commit, `git log -1 --format='%(trailers:key=Ralph-Loop-Ticket,valueonly)' <trunk>`
   prints both ticket values. After a second squash it prints the values of the first and of the new
   commits.
-- CLI: for an epic whose ticket store entry has a pull request number, `gx merge <branch>` leaves the
-  branch's commits as they are and writes no ref under `refs/gx/squashed/`.
+- CLI: for an epic whose ticket store entry has a pull request number, `gx merge <branch>` exits
+  non-zero and names the pull request. Trunk and the branch do not move, no ref appears under
+  `refs/gx/squashed/` and the epic gets no `merged_at`.
+- Server: on an epic with two ticket commits, put an uncommitted file on trunk that does not
+  conflict and press Merge, so that it lands over the dirty trunk. Trunk gets one new commit,
+  `refs/gx/squashed/<epic>` holds the old tip and the uncommitted file is still there.
 - Server: on an epic paused on uncommitted files on trunk, add a second commit to its branch and run
   "Stash, merge and restore" with a file that conflicts. Trunk gets one new commit.
 - CLI: the same with trunk moved ahead prints `"status": "needs_rebase"`, and the branch has one
@@ -371,6 +386,10 @@ View diff and stacked epics (stories 17 to 20)
   `"status": "needs_rebase"` and names the starting point. `git rebase --onto <trunk> <point>` in the
   branch's worktree replays one commit.
 - Server: the merge ticket body of the stacked epic names the starting point.
+- CLI, in a temporary git repo: squash a first epic with `gx merge` while trunk is ahead, stack a
+  second branch on the squashed commit, rebase the first branch onto trunk with a changed
+  resolution and merge it. `gx merge <second branch> --json` names the old squashed commit as the
+  starting point, and `git rebase --onto <trunk> <point>` replays only the second epic's commit.
 - New scenarios: `epic-diff` shapes for a squashed epic and for an epic stacked on a squashed epic.
 
 Launch note (story 21)
@@ -404,6 +423,8 @@ Mock commands (stories 25 to 38)
   that does not exist exits non-zero and names the part.
 - CLI: `go run ./testutil/mocklint/cmd <file>` exits 0. Add a second `<script>` and it exits
   non-zero.
+- CLI: save a page that has an element with an inline color style. The lint exits 0 on the file. Add
+  the same style to an element outside every `srcdoc` and it exits non-zero.
 - CLI: a page with two rendered parts of one name, and a page with a style sheet that answers 404,
   each make the save command exit non-zero with a message that names the part or the URL.
 - CLI: a saved page with the variant switcher and a `data-mock-sample` element gives a file with no
