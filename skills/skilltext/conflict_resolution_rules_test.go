@@ -14,3 +14,13 @@ func TestResolvingMergeConflictsVerifiesKeptSide(t *testing.T) {
 		"gx brief conflicts --check",
 	)
 }
+
+func TestMergeDelegatesConflictsAndFixesToSubagents(t *testing.T) {
+	checkAnchors(t, "gx-merge/SKILL.md",
+		"`gx agent model worker`",
+		"`git rebase --continue`",
+		"](../gx-local-tracker.md#skill-conventions)",
+		"a new subagent per conflict stop",
+		"Subagents make every fix",
+	)
+}

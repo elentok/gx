@@ -512,6 +512,7 @@ func TestCheckRulesAbsences(t *testing.T) {
 		{"merge", "gx-merge/SKILL.md", []string{
 			"touches neither the test file", "Any other branch-fault test", "Small test drift", "10 lines or fewer",
 			"gx tickets section <addr> \"Spec deviations\"", "then rerun **all** checks from the start",
+			"not a detached sub-agent",
 		}},
 		{"verify-epic", "gx-verify-epic/SKILL.md", []string{"CI does that", "gofmt -l"}},
 		{"index", "../.ai/index.md", []string{"make test-server", "-timeout 60s"}},

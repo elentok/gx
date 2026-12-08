@@ -2,10 +2,10 @@
 name: gx-merge
 description:
   Merge a branch/worktree onto the repo's trunk. Tries gx's deterministic
-  ff-only merge, and on non-fast-forward, rebases, resolves conflicts, runs
-  the repo's checks (fixes the branch's own guard and test failures and
-  mechanical guard failures from the target, one fixer pass, flaky-test
-  triage), then retries the merge. With
+  ff-only merge, and on non-fast-forward, rebases, runs the repo's checks,
+  then retries the merge. Subagents resolve the conflicts and fix the failed
+  checks (the branch's own guard and test failures and mechanical guard
+  failures from the target, one fixer pass, flaky-test triage). With
   `--ticket <addr>` it runs as a merge ticket, never runs `gx merge`, and
   leaves the ff to the server. It never pauses for confirmation.
 disable-model-invocation: true
@@ -36,6 +36,19 @@ Change files with a file edit (Edit) or file write (Write) only, never `sed -i`,
   reporting `finished`. Ticket mode never runs `gx merge`: the server owns
   trunk, so it does the ff under its own per-trunk lock and dirty-trunk check.
   Never edit the ticket's `status`; report through `--iteration-status` only.
+
+## Subagents
+
+Keep the main session small. It runs the commands, reads short reports, files and closes follow-ups,
+writes to the ticket, asks the person and finishes. Subagents resolve conflicts and fix failed
+checks.
+
+For every subagent of this skill, the triage one included:
+
+- Start a subagent on the worker tier: pass the output of `gx agent model worker` as the call's
+  model; a second word is its `reasoning_effort`. Passing the effort and waiting for the report
+  follow [Skill conventions](../gx-local-tracker.md#skill-conventions).
+- Run one subagent at a time in `worktree_path`, so two never write to it together.
 
 ## Stopping
 
@@ -114,16 +127,22 @@ only runs when one is checked out for `branch`:
 
 Run `git rebase <target>` in `worktree_path`.
 
-If it reports conflicts, resolve them **inline** with the
-[gx-resolving-merge-conflicts](../gx-resolving-merge-conflicts/SKILL.md)
-skill — same conversation/context, not a detached sub-agent, matching
-`gx-cleanup`'s Step 7 convention for this same step. Two overrides:
+Each time the rebase stops on a conflict, start a new subagent per conflict stop to resolve that
+stop's files, however small the conflict is. Its prompt says:
 
-- Skip its checks step; Step 4 below runs them once the rebase is done.
-- When a hunk can't be resolved without inventing behaviour, don't force it:
-  note the conflicting files (`git diff --name-only --diff-filter=U`), run
-  `git rebase --abort` **first** so the worktree is clean on the pre-rebase
-  branch, then **stop: `unresolvable rebase conflict in <files>`**.
+- Follow the [gx-resolving-merge-conflicts](../gx-resolving-merge-conflicts/SKILL.md) skill in
+  `worktree_path`.
+- Resolve and stage the files, then stop. This overrides the skill: do not commit, do not continue
+  the rebase and do not run the checks. Step 4 runs them once the rebase is done.
+- This also overrides "Always resolve": when a hunk can't be resolved without inventing behaviour,
+  do not force it. Report it back.
+- Report in a few lines.
+
+Then run `git rebase --continue` yourself. The next stop gets another new subagent.
+
+When a subagent reports a hunk it can't resolve, note the conflicting files
+(`git diff --name-only --diff-filter=U`), run `git rebase --abort` **first** so the worktree is
+clean on the pre-rebase branch, then **stop: `unresolvable rebase conflict in <files>`**.
 
 ## Step 4: run checks
 
@@ -133,11 +152,21 @@ rebased diff.
 Run `gx check --since <target>`. Each failure kind in its output has its own
 path; all paths run in both modes.
 
-While you fix a failure, run `gx check --kind guards` after each batch of edits
-(seconds), before you commit and [rerun](#rerun-after-a-fix-commit). A `test` kind skipped
-with `guards failed` has run no tests: fix the guards first, then rerun. For
-guards that are red for a reason the ticket does not own, run
-`gx check --since <target> --tests-on-red-guards`.
+Subagents make every fix for a failed check: guard failures (those also on `<target>` included),
+test failures and flake fixes, format, lint and typecheck failures, a regenerate command, and a fix
+a person picked in an answer. The sections below say what each fix is. Each fix subagent gets:
+
+- the failing output
+- the commit subject for its kind, to commit on the rebased branch
+- the "When to ask" rules and "Never weaken, skip or delete an assertion to get green"
+
+A fix subagent never asks. It reports a "When to ask" case back, and you stop with that reason. It
+also reports what you have to log, such as a changed test expectation or a regenerate command it ran.
+
+A fix subagent runs `gx check --kind guards` after each batch of edits (seconds), before it commits.
+Then you [rerun](#rerun-after-a-fix-commit). A `test` kind skipped with `guards failed` has run no
+tests: have the guards fixed first, then rerun. For guards that are red for a reason the ticket does
+not own, run `gx check --since <target> --tests-on-red-guards`.
 
 A relaunched merge (ticket mode, a previous `## Handoff` that lists failing
 tests) reruns those tests before it reports `finished`.
