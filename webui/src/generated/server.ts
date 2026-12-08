@@ -719,14 +719,14 @@ export interface DiffPatch {
   commit_patches?: DiffCommitPatch[];
 }
 /**
- * DiffCommit is one commit of the range. Ticket is the canonical
- * "<project>:<epic>/<id>" and empty when the commit has no usable trailer.
+ * DiffCommit is one commit of the range; Ticket and SquashedTickets are as in rangediff.Commit.
  */
 export interface DiffCommit {
   sha: string;
   subject: string;
   time: string;
   ticket?: string;
+  squashed_tickets?: string[];
   merge?: boolean;
   files: string[];
 }

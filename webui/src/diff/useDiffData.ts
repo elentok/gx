@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import type { FetchEpicDetail } from "../epic/detail"
+import type { DiffCommit } from "../generated/server"
 import { useLatest } from "../hooks"
 import { useKeyedFetch } from "../useKeyedFetch"
 import type { FetchDiffCommits, FetchDiffFiles, FetchDiffWorktree } from "./api"
@@ -44,6 +45,18 @@ function useHeld<T>(fetched: T | undefined, scope: string | null): T | undefined
   }, [fetched, scope])
   if (fetched !== undefined || scope === null) return fetched
   return held?.scope === scope ? held.value : undefined
+}
+
+/**
+ * The commits a `ticket` key narrows to, or undefined for the whole diff: a squash of the ticket's
+ * epic holds work that no narrowing can pick out, unless all of this ticket's work came after it.
+ */
+function ticketShas(commits: DiffCommit[], ticket: string): string[] | undefined {
+  const own = commits.filter((c) => c.ticket === ticket).map((c) => c.sha)
+  const epic = ticket.slice(0, ticket.lastIndexOf("/") + 1)
+  const squashed = commits.flatMap((c) => c.squashed_tickets ?? [])
+  if (!squashed.some((a) => a.startsWith(epic))) return own
+  return squashed.includes(ticket) || !own.length ? undefined : own
 }
 
 /** What the page shows for the diff's source: a ref range, or a worktree against its base. */
@@ -125,7 +138,7 @@ export function useDiffData(
   // are held back so the file call is not made with a set that may be dropped.
   const returned = commitsFetch && "value" in commitsFetch ? commitsFetch.value : undefined
   const commitsPending = !!(url.commits || url.ticket) && !commitsFetch
-  // A `ticket` key expands to the SHAs of the returned commits that carry that address.
+  // A `ticket` key expands to the SHAs `ticketShas` picks from the returned commits.
   // `url.commits` is a fresh array on every parse, so it is rebuilt from its content to keep one identity.
   const commitsKey = url.commits?.join(",")
   const urlCommits = useMemo(
@@ -133,11 +146,7 @@ export function useDiffData(
     [commitsKey],
   )
   const wanted = useMemo(
-    () =>
-      urlCommits ??
-      (url.ticket
-        ? (returned?.commits ?? []).filter((c) => c.ticket === url.ticket).map((c) => c.sha)
-        : undefined),
+    () => urlCommits ?? (url.ticket ? ticketShas(returned?.commits ?? [], url.ticket) : undefined),
     [returned, urlCommits, url.ticket],
   )
   const narrowing = useMemo(

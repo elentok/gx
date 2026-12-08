@@ -79,6 +79,19 @@ func TestEpicDiffScenario_UnknownShapeListsTheKnownOnes(t *testing.T) {
 	}
 }
 
+func TestEpicDiffScenario_Squashed(t *testing.T) {
+	t.Parallel()
+	r := startWith(t, "epic-diff", nil, "--shape", "squashed")
+	base, tip := r.rangeFields(t, diffEpicAddr)
+	if n := r.repoGit(t, "rev-list", "--count", base+".."+tip); n != "1" {
+		t.Errorf("%s commits in the range, want 1", n)
+	}
+	lines := r.repoGit(t, "log", "-1", "--format=%(trailers:key=Ralph-Loop-Ticket,valueonly)", tip)
+	if n := len(strings.Fields(lines)); n < 2 {
+		t.Errorf("trailers = %q, want at least two ticket lines", lines)
+	}
+}
+
 func TestEpicDiffScenario_Merged(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "epic-diff", nil, "--shape", "merged")

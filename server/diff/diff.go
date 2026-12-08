@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/git/rangediff"
+	"github.com/elentok/gx/ralphloop/merge"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/ticketgit"
@@ -258,7 +259,7 @@ func (d *Diff) Commits(w http.ResponseWriter, r *http.Request) {
 		}
 		names := make([]rangediff.EpicName, len(epics))
 		for i, e := range epics {
-			names[i] = rangediff.EpicName{Name: e.Name, Branch: e.Branch()}
+			names[i] = rangediff.EpicName{Name: e.Name, Aliases: merge.EpicNames(e)}
 		}
 		list, err := rangediff.ListCommits(q.dir, q.rng, q.project, names)
 		if err != nil {
@@ -272,7 +273,7 @@ func (d *Diff) Commits(w http.ResponseWriter, r *http.Request) {
 			}
 			out.Commits = append(out.Commits, wire.DiffCommit{
 				SHA: c.SHA, Subject: c.Subject, Time: c.Time.Format(time.RFC3339),
-				Ticket: c.Ticket, Merge: c.Merge, Files: files,
+				Ticket: c.Ticket, SquashedTickets: c.SquashedTickets, Merge: c.Merge, Files: files,
 			})
 		}
 		out.Truncated = list.Truncated

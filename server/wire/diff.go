@@ -66,15 +66,15 @@ type DiffPatch struct {
 	CommitPatches []DiffCommitPatch `json:"commit_patches,omitempty"`
 }
 
-// DiffCommit is one commit of the range. Ticket is the canonical
-// "<project>:<epic>/<id>" and empty when the commit has no usable trailer.
+// DiffCommit is one commit of the range; Ticket and SquashedTickets are as in rangediff.Commit.
 type DiffCommit struct {
-	SHA     string   `json:"sha"`
-	Subject string   `json:"subject"`
-	Time    string   `json:"time"`
-	Ticket  string   `json:"ticket,omitempty"`
-	Merge   bool     `json:"merge,omitempty"`
-	Files   []string `json:"files"`
+	SHA             string   `json:"sha"`
+	Subject         string   `json:"subject"`
+	Time            string   `json:"time"`
+	Ticket          string   `json:"ticket,omitempty"`
+	SquashedTickets []string `json:"squashed_tickets,omitempty"`
+	Merge           bool     `json:"merge,omitempty"`
+	Files           []string `json:"files"`
 }
 
 // DiffCommits answers GET /v1/diff/commits.

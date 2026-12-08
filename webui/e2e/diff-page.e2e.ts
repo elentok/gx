@@ -424,6 +424,16 @@ test("Diff page", async ({ page, start }) => {
   await expect(treeFiles(page)).toHaveCount(narrowed)
   await expect(page).toHaveURL(/commits=/)
 
+  // A squashed epic: a done ticket's link shows every file of the epic, narrowed to nothing.
+  await start("epic-diff", { ...opts, shape: "squashed" })
+  await go(page, `#/t/${EPIC}/01`)
+  await page.getByRole("link", { name: "View diff" }).click()
+  await expect(treeFiles(page)).toHaveCount(2)
+  for (const path of ["src/list.go", "src/store.go"]) {
+    await expect(page.locator(`[data-testid="tree-file"][data-path="${path}"]`)).toBeVisible()
+  }
+  await expect(page.getByTestId("narrow-notice")).toHaveCount(0)
+
   // Entry 3: each running epic's link opens its derived refs; the quiet epic has none.
   await start("epic-diff", { ...opts, shape: "running" })
   const refs: Array<[string, string, string]> = [

@@ -58,6 +58,12 @@ test("the Design match takes the name of the Design address, cutting no suffix",
   expect(shas(groupCommits(commits, "gx:e-impl", titles)[0])).toEqual(["2"])
 })
 
+test("a squash commit is under Other commits, though its subject has the Design prefix", () => {
+  const squash = c("1", "e: The epic", { squashed_tickets: ["gx:e/01", "gx:e/02"] })
+  const groups = groupCommits([squash], "gx:e", titles)
+  expect(groups.map((g) => g.label)).toEqual(["Other commits"])
+})
+
 test("there is no Design group without an epic", () => {
   const groups = groupCommits([c("1", "e: plan")], undefined, titles)
   expect(groups.map((g) => g.label)).toEqual(["Other commits"])

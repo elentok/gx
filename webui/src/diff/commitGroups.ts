@@ -36,7 +36,7 @@ export function groupCommits(
         tickets.set(c.ticket, g)
       }
       g.commits.push(c)
-    } else if (designPrefix && c.subject.startsWith(designPrefix)) {
+    } else if (designPrefix && !c.squashed_tickets && c.subject.startsWith(designPrefix)) {
       design.push(c)
     } else {
       other.push(c)

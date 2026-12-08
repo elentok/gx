@@ -23,7 +23,7 @@ type (
 )
 
 // EpicDiffShapes are the --shape names of the epic-diff scenario; the first is the default.
-var EpicDiffShapes = []string{"merged", "running", "unstamped", "empty", "missing-sha", "pr", "backfill"}
+var EpicDiffShapes = []string{"merged", "running", "unstamped", "empty", "missing-sha", "pr", "backfill", "squashed"}
 
 // Names the Diff page flows look at.
 const (
@@ -140,6 +140,8 @@ func EpicDiffScenario(shape string) (spec.Scenario, bool) {
 		return epicDiffPRScenario(), true
 	case "backfill":
 		return epicDiffBackfillScenario(), true
+	case "squashed":
+		return epicDiffSquashedScenario(), true
 	default:
 		return scenario{}, false
 	}

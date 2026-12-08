@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
 import { afterEach, expect, test, vi } from "vitest"
-import type { DiffRange, DiffWorktree } from "../generated/server"
+import type { DiffCommit, DiffRange, DiffWorktree } from "../generated/server"
 import type { Device } from "../useWide"
 import type {
   DiffFilesResult,
@@ -566,6 +566,38 @@ test("a ticket key narrows to that ticket's commits and highlights its row", asy
   expect(fetchFiles).toHaveBeenCalledWith("gx", "main", "dev", ["c2", "c4"])
   fireEvent.click(screen.getByRole("button", { expanded: false, name: /commits$/ }))
   expect(screen.getByRole("button", { current: true }).textContent).toContain("Ticket 03")
+})
+
+/** A squash commit of the given tickets of gx:e-impl; `sha` is one `filesForCommits` knows. */
+const squashOf = (...ids: string[]): DiffCommit => ({
+  ...COMMITS[1],
+  ticket: undefined,
+  subject: "e-impl: The epic",
+  squashed_tickets: ids.map((id) => `gx:e-impl/${id}`),
+})
+
+test.each([
+  ["a squash commit names it", "03", [squashOf("03", "07")]],
+  ["a squash and a later commit name it", "03", [squashOf("03", "07"), COMMITS[3]]],
+  ["no line in a squashed range names it", "09", [squashOf("03", "07")]],
+])("a ticket key shows the whole diff when %s", async (_name, id, commits) => {
+  const fetchFiles = vi.fn(filesForCommits)
+  render(`${NARROW}&ticket=gx:e-impl/${id}`, fetchFiles, undefined, undefined, {
+    diffCommits: async () => ({ commits, truncated: false }),
+  })
+  await waitFor(() => expect(screen.getAllByTestId("tree-file")).toHaveLength(3))
+  expect(screen.queryByTestId("narrow-notice")).toBeNull()
+  fireEvent.click(screen.getByRole("button", { expanded: false, name: /commits?$/ }))
+  expect(screen.getByRole("button", { current: true }).textContent).not.toContain("Ticket")
+})
+
+test("a ticket with only separate commits after another ticket's squash stays narrowed", async () => {
+  const fetchFiles = vi.fn(filesForCommits)
+  render(`${NARROW}&ticket=gx:e-impl/03`, fetchFiles, undefined, undefined, {
+    diffCommits: async () => ({ commits: [squashOf("07", "08"), COMMITS[3]], truncated: false }),
+  })
+  await waitFor(() => expect(screen.getAllByTestId("tree-file")).toHaveLength(1))
+  expect(fetchFiles).toHaveBeenCalledWith("gx", "main", "dev", ["c4"])
 })
 
 const focus = () => act(() => void window.dispatchEvent(new Event("focus")))

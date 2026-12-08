@@ -2,6 +2,7 @@ package rangediff
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -15,11 +16,11 @@ const MaxCommits = 500
 // ticketTrailerKey is the trailer ralphloop/merge stamps on every commit.
 const ticketTrailerKey = "Ralph-Loop-Ticket"
 
-// EpicName is one epic's current name and its branch name. A rename keeps the
-// branch, so an old trailer holds the branch name.
+// EpicName is one epic's current name and the other names a trailer may hold:
+// a rename keeps the branch, and a Design may list another one.
 type EpicName struct {
-	Name   string
-	Branch string
+	Name    string
+	Aliases []string
 }
 
 // Commit is one commit of the range.
@@ -30,7 +31,10 @@ type Commit struct {
 	// Ticket is the canonical "<project>:<epic>/<id>", or "" (null) when the
 	// commit has no usable trailer.
 	Ticket string
-	Merge  bool
+	// SquashedTickets are the distinct addresses of a commit with more than one
+	// ticket line; Ticket is then "".
+	SquashedTickets []string
+	Merge           bool
 	// Files are the paths the commit changed; empty for a merge or an empty commit.
 	Files []string
 }
@@ -117,8 +121,8 @@ func parseCommit(rec, project string, epics []EpicName) (Commit, error) {
 		Subject: f[3],
 		Time:    time.Unix(at, 0).UTC(),
 		Merge:   len(strings.Fields(f[1])) > 1,
-		Ticket:  canonicalTicket(f[4], project, epics),
 	}
+	c.Ticket, c.SquashedTickets = canonicalTicket(f[4], project, epics)
 	for p := range strings.SplitSeq(rest, "\x00") {
 		if p = strings.TrimPrefix(p, "\n"); p != "" {
 			c.Files = append(c.Files, p)
@@ -127,22 +131,34 @@ func parseCommit(rec, project string, epics []EpicName) (Commit, error) {
 	return c, nil
 }
 
-// canonicalTicket maps the commit message's ticket trailer to one address. It
-// scans every line of the message rather than git's trailer block, so a
-// squash body with several stamped paragraphs counts all of them. More than
-// one line or an unknown epic gives "".
-func canonicalTicket(message, project string, epics []EpicName) string {
-	var value string
+// canonicalTicket maps the commit message's ticket lines to addresses. It scans
+// every line of the message rather than git's trailer block, so a squash body
+// with several stamped paragraphs counts all of them. One line gives ticket,
+// more give squashed.
+func canonicalTicket(message, project string, epics []EpicName) (ticket string, squashed []string) {
+	var addresses []string
 	n := 0
 	for line := range strings.SplitSeq(message, "\n") {
-		if v, ok := strings.CutPrefix(line, ticketTrailerKey+":"); ok {
-			value = v
-			n++
+		v, ok := strings.CutPrefix(line, ticketTrailerKey+":")
+		if !ok {
+			continue
+		}
+		n++
+		if a := ticketAddress(v, project, epics); a != "" && !slices.Contains(addresses, a) {
+			addresses = append(addresses, a)
 		}
 	}
-	if n != 1 {
-		return ""
+	if n > 1 {
+		return "", addresses
 	}
+	if len(addresses) == 1 {
+		return addresses[0], nil
+	}
+	return "", nil
+}
+
+// ticketAddress is the address a ticket line's value names, or "" for an unknown epic.
+func ticketAddress(value, project string, epics []EpicName) string {
 	v := strings.TrimSpace(value)
 	if i := strings.IndexByte(v, ':'); i >= 0 {
 		v = v[i+1:]
@@ -153,7 +169,7 @@ func canonicalTicket(message, project string, epics []EpicName) string {
 	}
 	epic, id := v[:i], v[i+1:]
 	for _, e := range epics {
-		if epic == e.Name || epic == e.Branch {
+		if epic == e.Name || slices.Contains(e.Aliases, epic) {
 			return project + ":" + e.Name + "/" + id
 		}
 	}

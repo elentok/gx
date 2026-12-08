@@ -164,7 +164,9 @@ adjacent), a design commit, an Other commit, the design merge commit, a rename, 
 `running` has `alpha-impl` (commits past trunk), `beta-impl` (blocked by `alpha-impl`, so based on its branch; the
 project is on-done), `gamma-impl` (blocked by merged `shipped-impl`, based on trunk), `custom-impl` (`base: release`)
 and `quiet-impl` (no commits past its base). `unstamped` is a merged epic with no range and no branch; `empty` has a
-stamped range with base equal to tip; `missing-sha` has a tip SHA that was never committed. `pr` (project on PR
+stamped range with base equal to tip; `missing-sha` has a tip SHA that was never committed. `squashed` is a merged
+`widgets-impl` whose range is the one squash commit of done tickets 01 and 02 (`src/list.go`, `src/store.go`).
+`pr` (project on PR
 delivery, fake gh, bare origin) has four epics whose PRs are merged on origin only, so the server's trunk sync stamps
 their range after start-up: `pr-merge-impl` (merge commit), `pr-squash-impl` (squash commit whose body holds trailer
 lines for tickets 01 and 02; done ticket 03 has none), `pr-rebase-impl` (commits re-created with the same headlines) and
@@ -1782,7 +1784,7 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
 ### `diff-page.e2e.ts`
 
 - **Diff page:**
-  - scenario `epic-diff`, one declared reload, five shapes in turn. `merged` at 1200 px: a first load forced to answer
+  - scenario `epic-diff`, one declared reload, six shapes in turn. `merged` at 1200 px: a first load forced to answer
     500 shows the failed notice with "Try again", and the button (route released) loads the tree;
   - the epic's View diff opens the stamped range in the range chip;
   - a different base ref typed through the edit link and Enter move the tree and the URL;
@@ -1806,7 +1808,8 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
   - a done ticket's View diff opens the Diff page narrowed to it and the commitless ticket has no link;
   - the archived epic's link opens its range;
   - at 390 px the page is unified with Files and Diff tabs and no sideways scroll;
-  - at 390 x 300 px the Files tab and the Diff tab each scroll on their own and the document does not. `running`: each
+  - at 390 x 300 px the Files tab and the Diff tab each scroll on their own and the document does not. `squashed`: a
+    done ticket's View diff lists both files of the epic with no narrow notice. `running`: each
     epic's link opens its derived base and branch (own branch, blocker's branch, trunk, explicit `base:`);
   - the quiet epic has no link. `unstamped`: empty ref fields, open from the start. `empty`: no link. `missing-sha`: a
     notice without "Reload", no tree, ref fields editable after the edit link.

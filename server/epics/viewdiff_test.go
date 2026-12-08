@@ -94,7 +94,10 @@ func TestEpicDetail_ViewDiffUnmerged(t *testing.T) {
 		servertest.WriteEpicBlockedBy(t, store, "proj", "after-merge", "after-merge-blocker")
 		servertest.WriteTicketWith(t, store, "proj", "explicit", "01", "t", servertest.TicketOpts{Base: "ahead"})
 		stampEpic(t, store, "after-merge-blocker", mergedFields(rangeBaseSHA, rangeTipSHA))
-		for _, b := range []string{"ahead", "stacked", "after-merge", "explicit"} {
+		// A squashed epic that waits for its merge: one commit, its ticket done.
+		servertest.WriteTicketWith(t, store, "proj", "squashed", "01", "t", servertest.TicketOpts{})
+		setDone(t, store, "squashed", false)
+		for _, b := range []string{"ahead", "stacked", "after-merge", "explicit", "squashed"} {
 			commitOnBranch(t, repo, b)
 		}
 	})
@@ -104,6 +107,7 @@ func TestEpicDetail_ViewDiffUnmerged(t *testing.T) {
 		{epic: "stacked", ahead: true, shows: true, base: "ahead", tip: "stacked"},
 		{epic: "after-merge", ahead: true, shows: true, base: "main", tip: "after-merge"},
 		{epic: "explicit", ahead: true, shows: true, base: "ahead", tip: "explicit"},
+		{epic: "squashed", ahead: true, shows: true, base: "main", tip: "squashed"},
 	} {
 		checkEpicDetail(t, h, false, c)
 	}

@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -314,6 +315,28 @@ func TestDiffRoutesCommitListCanonicalTickets(t *testing.T) {
 	}
 	if m := bySubject["merge side"]; !m.Merge || len(m.Files) != 0 {
 		t.Errorf("merge commit = %+v, want a merge marker and no files", m)
+	}
+}
+
+func TestDiffRoutesCommitListSquashedTickets(t *testing.T) {
+	t.Parallel()
+	h, repo := start(t, map[string]string{"epic": ""})
+	mustGit(t, repo, "branch", "base")
+	commit(t, repo, "a.txt", "a\n", "squash\n\nRalph-Loop-Ticket: epic/01\nRalph-Loop-Ticket: epic/02")
+	commit(t, repo, "b.txt", "b\n", "single\n\nRalph-Loop-Ticket: epic/03")
+
+	got, err := h.Client.Reads.DiffCommits(context.Background(), project, "base", "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Commits) != 2 {
+		t.Fatalf("commits = %+v, want 2", got.Commits)
+	}
+	if want := []string{"proj:epic/01", "proj:epic/02"}; !slices.Equal(got.Commits[0].SquashedTickets, want) {
+		t.Errorf("squash: squashed tickets = %q, want %q", got.Commits[0].SquashedTickets, want)
+	}
+	if s := got.Commits[1].SquashedTickets; s != nil {
+		t.Errorf("single-ticket commit: squashed tickets = %q, want none", s)
 	}
 }
 

@@ -2,6 +2,7 @@ package rangediff_test
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/elentok/gx/git/history"
@@ -11,7 +12,7 @@ import (
 
 const trailerKey = "Ralph-Loop-Ticket"
 
-var testEpics = []rangediff.EpicName{{Name: "renamed", Branch: "oldname"}, {Name: "epic", Branch: "epic"}}
+var testEpics = []rangediff.EpicName{{Name: "renamed", Aliases: []string{"oldname", "listed"}}, {Name: "epic"}}
 
 func stamped(t *testing.T, dir, file, subject string, trailers ...string) {
 	t.Helper()
@@ -58,6 +59,23 @@ func TestCommitsTrailersAreCanonical(t *testing.T) {
 	}
 	if list.Commits[0].Subject != "modern" || len(list.Commits[0].Files) != 1 || list.Commits[0].Time.IsZero() {
 		t.Errorf("first commit = %+v", list.Commits[0])
+	}
+}
+
+func TestCommitsSquashListsItsTickets(t *testing.T) {
+	t.Parallel()
+	dir := testutil.TempRepo(t)
+	mustGit(t, dir, "branch", "base")
+	stamped(t, dir, "a", "squash", "proj:epic/05", "epic/05", "oldname/06", "other/07", "listed/08")
+	stamped(t, dir, "b", "single", "epic/01")
+
+	commits := commitsOf(t, dir).Commits
+	want := []string{"proj:epic/05", "proj:renamed/06", "proj:renamed/08"}
+	if got := commits[0].SquashedTickets; !slices.Equal(got, want) || commits[0].Ticket != "" {
+		t.Errorf("squash: tickets = %q, ticket = %q; want %q and none", got, commits[0].Ticket, want)
+	}
+	if got := commits[1].SquashedTickets; got != nil {
+		t.Errorf("single-ticket commit: squashed tickets = %q, want none", got)
 	}
 }
 
