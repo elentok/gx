@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.59.1 - 2026-12-08
+
+### Breaking
+
+- `gx tickets draft` now requires unique Slice titles and explicit `needs` entries for ticket dependencies on earlier Slices.
+- Requests to `/v1/designs/open` that set `effort` now require `model`.
+
+### Features
+
+- Design drafts save your choice of Claude or Codex, model, and effort. A model you choose stays pinned when you click Continue.
+- The Agents page gives questions and permission prompts their own Questions tab and returns you to Chat after you submit an answer.
+- Split Designs list every Slice with its dependencies and progress, and you can open each Slice from the Map and Milestone pages.
+
+### Changes
+
+- Pressing Escape on the Design page keeps you in Questions, and the Chat tab takes you back to the conversation.
+
+### Fixes
+
+- Chats keep following the newest line when the layout changes, until you scroll up.
+- Subagent pages show a single scrollbar for long transcripts.
+
 ## v0.59.0 - 2026-12-08
 
 ### Breaking
