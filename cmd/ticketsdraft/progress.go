@@ -41,7 +41,7 @@ func (d Deps) recordDraft(o draftOptions, plan []ticketspec.DraftTicket, w io.Wr
 				}
 				checker = &c
 			}
-			if _, err := handIn(*checker, o.ManifestPath, &row); err != nil {
+			if _, err := handIn(*checker, o.ManifestPath, &row, len(t.MockStates) > 0); err != nil {
 				return false, err
 			}
 		}

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en" data-theme="dark" style="--gap: 4px">
+  <head>
+    <meta charset="utf-8" />
+    <title>Capture: full page</title>
+    <link rel="stylesheet" href="css/app.css" />
+    <style>
+      .mk-sw {
+        position: fixed;
+        bottom: 8px;
+      }
+    </style>
+  </head>
+  <body class="app" data-input="pointer">
+    <main>
+      <header>
+        <button id="hover" onclick="void 0">Hover me</button>
+        <input id="field" aria-label="Field" />
+      </header>
+      <div class="hero">Hero</div>
+      <input id="secret" type="password" value="preset-secret" aria-label="Secret" />
+      <select id="pick" aria-label="Pick">
+        <option value="a">A</option>
+        <option value="b">B</option>
+      </select>
+      <input id="agree" type="checkbox" aria-label="Agree" />
+      <textarea id="notes" aria-label="Notes"></textarea>
+      <div id="closed" class="menu" data-mock-part="menu" style="display: none">Closed menu</div>
+      <picture>
+        <source srcset="img/dot.svg" />
+        <img id="dot" src="img/dot.svg" srcset="img/dot.svg 1x" sizes="20px" alt="dot" />
+      </picture>
+      <p id="joined"></p>
+      <p data-mock-sample>Sample row</p>
+      <p id="ink" style="color: #070809">Inline color</p>
+      <div class="tall"></div>
+    </main>
+    <div class="mk-sw" role="group" aria-label="Mock variants">MOCK</div>
+    <script>
+      document.getElementById("joined").append("Hello ", "world")
+      const menu = document.createElement("div")
+      menu.id = "open"
+      menu.className = "menu"
+      menu.dataset.mockPart = "menu"
+      menu.textContent = "Open menu"
+      document.body.insertBefore(menu, document.querySelector(".mk-sw"))
+    </script>
+  </body>
+</html>

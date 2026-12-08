@@ -6,23 +6,6 @@ import (
 	"testing"
 )
 
-func TestSaveScriptAnchors(t *testing.T) {
-	const path = "gx-prototype/gx/save-route-to-html.js"
-	checkAnchors(t, path,
-		"<style data-mock-inlined>", "data:font/woff2;base64,",
-		`querySelectorAll("script").forEach((s) => s.remove())`,
-	)
-	text := readFile(t, path)
-	if !strings.HasPrefix(text, "async page =>") {
-		t.Errorf("%s must start with the async page function", path)
-	}
-	for _, gone := range []string{"<script", "import ", "export ", "require("} {
-		if strings.Contains(text, gone) {
-			t.Errorf("%s still has %q", path, gone)
-		}
-	}
-}
-
 func TestMockGuideAnchors(t *testing.T) {
 	checkAnchors(t, "gx-prototype/MOCK.md",
 		"Try the in-app route first (UI.md sub-shape A or B)", "one HTML file",
@@ -34,8 +17,8 @@ func TestMockGuideAnchors(t *testing.T) {
 		"Never redraw an icon", "switcher-snippet.html",
 		"<style data-mock-inlined>", "That is the only block the helper exempts",
 		"`?variant=` param in every project", "The `#v=` hash is only for a standalone file",
-		"same `data-mock-inlined` marker", "## In gx",
-		"gx/tokens.css", "gx/base.css", "gx/fonts.css", "gx/save-route-to-html.js", "gx/README.md",
+		"## In gx",
+		"gx/tokens.css", "gx/base.css", "gx/fonts.css", "gx/README.md",
 	)
 	checkAnchors(t, "gx-prototype/gx/README.md",
 		"webui/src/ui/<name>/", "webui/src/gallery/registry.tsx",

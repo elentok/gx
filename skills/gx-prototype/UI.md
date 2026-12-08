@@ -119,29 +119,36 @@ Copy the approved rows and states from the mock file into a new standalone file,
 
 #### From a route
 
-Open the approved variant of the in-repo `?variant=` route in playwright-cli at each approved state and width, and save one self-contained HTML file. The save inlines every CSS rule from `document.styleSheets` and drops all scripts. In gx, use `skills/gx-prototype/gx/save-route-to-html.js`; other projects write their own.
+Store the approved variant of the in-repo `?variant=` route with `gx mock save`, in every project. Do not write your own save script or frame handling.
+
+1. Mark the parts in the route's own code (see below).
+2. Open a playwright-cli session on the running app, and sign in if the app needs it. Run this and every later command from the same directory.
+3. Write the state list to a JSON file, one entry per approved state: `name`, `width`, `url`, and optionally `height` (default 800) and `clicks` (Playwright selectors, clicked in order).
+4. Run `gx mock save <states.json> --out <mock.html> [--shots <dir>] [-s <session>]`.
+
+The state list takes clicks only. For a state that needs typed text, a hover or a scroll position, make the prototype route render it from its URL, or write the state by hand.
 
 A variant route made for a design map never folds into main, so step 6's fold does not apply to it. It stays on the throwaway branch; the stored mock and that branch are the outputs.
 
 #### Mark up the stored file
 
-Either way:
+A mock state is one `<section>`: one name at one width. State names are unique within the file.
 
-- Wrap each approved state in a `<section>` with `data-mock-state="<name>"` and `data-mock-width="<px>"`, drawn inside a box of that width. A mock state is one section: one name at one width. State names are unique within the file.
-- Mark each part with `data-mock-part="<kebab-name>"`, unique within its state section. The same part keeps the same name in every state.
+- `gx mock save` writes the sections itself, each holding the state's page in an iframe. Do not wrap or edit them.
+- In a hand-written mock, wrap each approved state in a `<section>` with `data-mock-state="<name>"` and `data-mock-width="<px>"`, drawn inside a box of that width.
+- Mark each part with `data-mock-part="<kebab-name>"` in the mock's source: the route's code, or the hand-written file. A part name is unique within its state, and the same part keeps the same name in every state.
 - The Resolution links the stored file.
 - The stored file is the approved mock until a map ticket approves a change.
 - A ticket that replaces an earlier approved look says so in its Resolution and deletes the old file.
 
 #### Render check
 
-Required, after the file is stored and marked up, and before the Resolution.
+The render check runs in every web project. It is required before the Resolution.
 
-- Open the stored file in playwright-cli. For each state, at its `data-mock-width` and device scale factor 1, screenshot each `[data-mock-state=<s>] [data-mock-part=<p>]` crop and view the PNG.
-- A part that is blank or has no size means the mock is broken. Fix the stored file (for example, give a collapsed container a real height) and check that state again.
-- State the result per state in the Resolution.
-- `file:` URLs are blocked in playwright-cli, and the block is never lifted. Do not start your own http server. In gx, serve the mock directory with the fixture's `--mock-dir` (see [gx-ui-check](../gx-ui-check/SKILL.md)).
-- Where the file cannot be opened that way (a project without the gx fixture), say in the Resolution that the render check was not run, and why.
+- A saved mock: `gx mock save` takes the images itself and prints their paths.
+- A hand-written mock: after you store and mark up the file, open a playwright-cli session and run `gx mock shot <mock.html> --out <dir> [-s <session>]`.
+- View each PNG and state the result per state in the Resolution.
+- A command failure or a blank image means the mock is not stored yet. Fix the route or the hand-written file (for example, give a collapsed container a real height) and run the command again.
 
 ### 6. Capture the answer and clean up
 

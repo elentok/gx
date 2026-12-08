@@ -37,6 +37,7 @@ func draftFacts(plan *ticketspec.DraftPlan, root string, finder *callerFinder, r
 				t.SeamFacts = append(t.SeamFacts, fmt.Sprintf("test environment of `%s`: %s", f, env))
 			}
 		}
+		t.SeamFacts = append(t.SeamFacts, testNameFacts(root, t.TestFiles)...)
 		for _, name := range t.MakeTargets {
 			if targets == nil {
 				targets = makeTargets(root)

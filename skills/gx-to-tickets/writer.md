@@ -9,19 +9,19 @@ The implementing agent starts cold and runs unattended. Check each claim against
 
 For each of your tickets:
 
-1. Open its body file. Explore only the code that ticket needs. Start from `## Area pointers`, if
-   present, and check each pointer against the code before relying on it.
-2. Replace each `<!-- TODO -->` marker. Under `### Styling facts`, write one line per part, and add
-   nothing else to `## Mock check`: `draft` rewrites the rest.
-3. Add what the seam and map rules below ask for, under a `### Details` heading at the end of
-   `## Test seams` and of `## Where to look`.
-4. Hand it in from the repo checkout: `gx tickets draft submit <project:epic> <slug>` (a run with no
+1. Read its body file once, for the facts, and never edit it. Explore only the code that ticket
+   needs. Start from `## Area pointers`, if present, and check each pointer first.
+2. Write `draft-parts-<slug>.md` next to it, in one go, with these template parts only:
+   `## What to build`, `## Acceptance criteria`, `### Details` under `## Test seams` and under
+   `## Where to look` (what the rules below ask for) and, with a Mock check, `### Styling facts`
+   under `## Mock check`, one line per part.
+3. Hand it in from the repo checkout: `gx tickets draft submit <project:epic> <slug>` (a run with no
    Design adds `--manifest <file>`).
-5. Fix each problem it prints and submit again, until it prints `written`.
+4. Fix each problem it prints in that file and submit again, until it prints `written`.
 
 - Change files with a file edit (Edit) or file write (Write) only, never `sed -i`, `cat >` or a
   heredoc. Write the file first, then use it. Run one command per call: a blocked call runs nothing.
-- A writer never edits slugs or `blocked_by`, windows or generated lines.
+- A writer never edits slugs or `blocked_by`, or windows.
 - Report each missing or wrong plan fact (an edge, entry symbol, test file, mock state, a cost the
   window lacks) in your final answer, and any body submit still refuses, with why.
 
@@ -62,8 +62,6 @@ The end-to-end behaviour this ticket makes work, from the user's view, not a lay
 - Seam 1: the public interface and the behavior it should demonstrate.
 - Seam 2: ...
 
-(Or, when no automated seam applies: `none — <rationale>`.)
-
 A Run line or acceptance criterion never acts on the live server (restart, stop, start, queue or any
 other server write). Name a fixture server, or leave the step out: tests cover it.
 
@@ -72,8 +70,6 @@ other server write). Name a fixture server, or leave the step out: tests cover i
 - Entry points: `file:func` ...
 - Test helpers: ...
 - Shared contract (callers, tests, fixtures): ...
-
-(Or: `none — <rationale>`.)
 
 ## Mock check
 
@@ -88,8 +84,7 @@ other server write). Name a fixture server, or leave the step out: tests cover i
 
 A part with a `data-mock-sample` element says its text is a sample, not final, never matched or asserted.
 
-(Only on an implement ticket that builds part of a stored mock. A UI ticket that builds no mock
-part has no `## Mock check`. A fix ticket for a look or layout finding also gets this section.)
+(Only on an implement or look-fix ticket that builds part of a stored mock.)
 
 ## Acceptance criteria
 

@@ -1,11 +1,17 @@
 // Package mocklint checks a stored mock file for values a mock must not
 // invent: raw colors, system-ui, scripts and switcher markup, plus the
 // state and width markup a mock check needs.
+//
+// A saved state keeps a captured page in an iframe srcdoc. That page invents no
+// values, so only the script and switcher rules apply inside it, and it may hold
+// one scroll line script.
 package mocklint
 
 import (
 	"fmt"
+	"html"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -46,11 +52,37 @@ var (
 	switcher   = regexp.MustCompile(`(?:^|[\s"'.])` + SwitcherClass + `(?:[\s"'{.:\[,>]|$)`)
 	stateTag   = regexp.MustCompile(`(?is)<[a-z][^>]*\sdata-mock-state\b[^>]*>`)
 	widthAttr  = regexp.MustCompile(`\sdata-mock-width\b`)
+	// A saved state: a state section that holds only an iframe. The group is its
+	// single-quoted srcdoc.
+	savedState = regexp.MustCompile(`(?is)<section\b[^>]*\sdata-mock-state\b[^>]*>\s*<iframe\b[^>]*?\ssrcdoc\s*=\s*'([^']*)'[^>]*>\s*</iframe>\s*</section>`)
+	scrollLine = regexp.MustCompile(`<script data-mock-scroll>scrollTo\(-?\d+(?:\.\d+)?, -?\d+(?:\.\d+)?\)</script>`)
 )
+
+// cutSaved takes the srcdoc of each saved state section out of text. It returns
+// the rest of the file and the documents as the browser runs them.
+func cutSaved(text string) (rest string, docs []string) {
+	var b strings.Builder
+	end := 0
+	for _, m := range savedState.FindAllStringSubmatchIndex(text, -1) {
+		b.WriteString(text[end:m[2]])
+		docs = append(docs, exemptStyle.ReplaceAllString(html.UnescapeString(text[m[2]:m[3]]), ""))
+		end = m[3]
+	}
+	b.WriteString(text[end:])
+	return exemptStyle.ReplaceAllString(b.String(), ""), docs
+}
+
+// dropScrollLine removes the one script a saved document may hold.
+func dropScrollLine(doc string) string {
+	if m := scrollLine.FindStringIndex(doc); m != nil {
+		return doc[:m[0]] + doc[m[1]:]
+	}
+	return doc
+}
 
 // Lint returns one finding per problem in the mock file's text.
 func Lint(file, text string) []Finding {
-	text = exemptStyle.ReplaceAllString(text, "")
+	text, docs := cutSaved(text)
 	var out []Finding
 	add := func(rule, msg string) { out = append(out, Finding{file, rule, msg}) }
 
@@ -68,10 +100,12 @@ func Lint(file, text string) []Finding {
 	if systemUI.MatchString(text) {
 		add(RuleSystemUI, "system-ui outside the data-mock-inlined style")
 	}
-	if scriptTag.MatchString(text) {
-		add(RuleScript, "a stored mock holds no <script> element")
+	if scriptTag.MatchString(text) || slices.ContainsFunc(docs, func(d string) bool {
+		return scriptTag.MatchString(dropScrollLine(d))
+	}) {
+		add(RuleScript, "a stored mock holds no <script> element, except one scroll line in a saved state's srcdoc")
 	}
-	if switcher.MatchString(text) {
+	if switcher.MatchString(text) || slices.ContainsFunc(docs, switcher.MatchString) {
 		add(RuleSwitcher, "switcher markup ("+SwitcherClass+") in a stored mock")
 	}
 	states := stateTag.FindAllString(text, -1)

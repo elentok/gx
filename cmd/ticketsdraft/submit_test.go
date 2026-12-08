@@ -513,6 +513,173 @@ func TestDraftSubmit_RequiresStylingFacts(t *testing.T) {
 	requireState(t, manifest, "alpha", "written")
 }
 
+const writerFile = `## What to build
+
+Build the alpha.
+
+## Test seams
+
+### Details
+
+- Seam 1: the alpha command.
+
+## Where to look
+
+### Details
+
+- Start at ` + "`cmd/sym.go`" + `.
+
+## Acceptance criteria
+
+- [ ] The alpha works.
+`
+
+func writeParts(t *testing.T, manifest, slug, content string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(filepath.Dir(manifest), "draft-parts-"+slug+".md"), []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func draftBody(t *testing.T, manifest, slug string) string {
+	t.Helper()
+	return readFile(t, filepath.Join(filepath.Dir(manifest), "draft-body-"+slug+".md"))
+}
+
+func requireContains(t *testing.T, text string, wants ...string) {
+	t.Helper()
+	for _, want := range wants {
+		if !strings.Contains(text, want) {
+			t.Errorf("lacks %q:\n%s", want, text)
+		}
+	}
+}
+
+func TestDraftSubmit_MergesTheWriterFile(t *testing.T) {
+	d, plan, manifest := submitSetup(t)
+	writeParts(t, manifest, "alpha", writerFile)
+	writeParts(t, manifest, "beta", writerFile)
+	for _, slug := range []string{"alpha", "beta"} {
+		out, _, err := submitOut(t, d, manifest, slug)
+		if err != nil {
+			t.Fatalf("submit %s: %v\n%s", slug, err, out)
+		}
+		requireContains(t, out, slug+": written")
+	}
+	body := draftBody(t, manifest, "alpha")
+	requireContains(t, body, "# Alpha thing", "`cmd/alpha_test.go`", "`runAlpha`",
+		"Build the alpha.", "- Seam 1: the alpha command.", "- Start at `cmd/sym.go`.", "- [ ] The alpha works.")
+	if err := execute(t, []string{"tickets", "publish", "mine:e", "--manifest", manifest, "--dry-run"}, d); err != nil {
+		t.Errorf("publish --dry-run: %v", err)
+	}
+
+	runDraftCmd(t, d, plan, manifest)
+	if got := draftBody(t, manifest, "alpha"); got != body {
+		t.Errorf("draft changed the body:\n%s\nwas:\n%s", got, body)
+	}
+}
+
+func TestDraftSubmit_ChecksTheMergedBodyAndWritesItWhenRefused(t *testing.T) {
+	d, _, manifest := submitSetup(t)
+	writeParts(t, manifest, "alpha", "## What to build\n\nBuild it.\n\n## Test seams\n\n### Details\n\nSee `docs/nowhere.md`.\n")
+
+	out, _, err := submitOut(t, d, manifest, "alpha")
+	requireExit1(t, err, out)
+	requireContains(t, out, "alpha: refused, 2 problem(s)", "docs/nowhere.md", "marker")
+	requireContains(t, draftBody(t, manifest, "alpha"), "Build it.", "docs/nowhere.md")
+	requireState(t, manifest, "alpha", "refused")
+}
+
+func TestDraftSubmit_TheWriterFileIsTheOnlySourceOfTheParts(t *testing.T) {
+	d, plan, manifest := draftSetup(t, "tickets:\n  - slug: alpha\n    title: Alpha thing\n    window: 40000\n")
+	d.CommandTree = func() *cobra.Command { return &cobra.Command{Use: "gx"} }
+	runDraftCmd(t, d, plan, manifest)
+	writeParts(t, manifest, "alpha", writerFile)
+	if out, _, err := submitOut(t, d, manifest, "alpha"); err != nil {
+		t.Fatalf("submit: %v\n%s", err, out)
+	}
+	if body := draftBody(t, manifest, "alpha"); strings.Contains(body, "none —") {
+		t.Errorf("body has a none line beside its details:\n%s", body)
+	}
+
+	writeParts(t, manifest, "alpha", "## What to build\n\nBuild less.\n\n## Acceptance criteria\n\n- [ ] Less works.\n")
+	if out, _, err := submitOut(t, d, manifest, "alpha"); err != nil {
+		t.Fatalf("second submit: %v\n%s", err, out)
+	}
+	body := draftBody(t, manifest, "alpha")
+	requireContains(t, body, "Build less.", "none — the plan names no test files.", "none — the plan names no entry symbols.")
+	for _, gone := range []string{"Build the alpha.", "### Details"} {
+		if strings.Contains(body, gone) {
+			t.Errorf("body keeps %q:\n%s", gone, body)
+		}
+	}
+}
+
+func TestDraftSubmit_RefusesTextThatWouldBeDropped(t *testing.T) {
+	for name, tc := range map[string]struct{ old, new, want string }{
+		"another heading":     {"## Acceptance criteria", "## Notes\n\nA note.\n\n## Acceptance criteria", "`## Notes`"},
+		"a second heading":    {"## Test seams", "## What to build\n\nMore.\n\n## Test seams", "second `## What to build`"},
+		"before any heading":  {"## What to build", "# My title\n\n## What to build", "`# My title`"},
+		"outside the details": {"## Where to look\n", "## Where to look\n\n- A stray line.\n", "`- A stray line.`"},
+		"styling facts":       {"## Acceptance criteria", "## Mock check\n\n### Styling facts\n\n- grey\n\n## Acceptance criteria", "no mock states"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d, plan, manifest := submitSetup(t)
+			writeParts(t, manifest, "alpha", strings.Replace(writerFile, tc.old, tc.new, 1))
+
+			out, _, err := submitOut(t, d, manifest, "alpha")
+			requireExit1(t, err, out)
+			requireContains(t, out, tc.want)
+
+			// The re-check of draft must not accept what submit refused.
+			out, err = draftOut(t, d, plan, manifest)
+			requireExit1(t, err, out)
+			requireState(t, manifest, "alpha", "refused")
+		})
+	}
+}
+
+func TestDraftSubmit_NamesTheWriterFileItExpected(t *testing.T) {
+	d, _, manifest := submitSetup(t)
+
+	out, _, err := submitOut(t, d, manifest, "alpha")
+	requireExit1(t, err, out)
+	requireContains(t, out, filepath.Join(filepath.Dir(manifest), "draft-parts-alpha.md"))
+}
+
+func TestDraftSubmit_WithoutRenderDataChangesNothing(t *testing.T) {
+	d, _, manifest := submitSetup(t)
+	writeParts(t, manifest, "alpha", writerFile)
+	if err := os.Remove(strings.TrimSuffix(manifest, ".yaml") + ".render.json"); err != nil {
+		t.Fatal(err)
+	}
+	body, progress := draftBody(t, manifest, "alpha"), readFile(t, progressPath(manifest))
+
+	_, _, err := submitOut(t, d, manifest, "alpha")
+	if err == nil || !strings.Contains(err.Error(), "run `gx tickets draft` again") {
+		t.Fatalf("err = %v", err)
+	}
+	if draftBody(t, manifest, "alpha") != body || readFile(t, progressPath(manifest)) != progress {
+		t.Error("submit changed the body or the progress file")
+	}
+}
+
+func TestTicketsDraft_KeepsWriterFilesAndDeletesThoseOfDroppedSlugs(t *testing.T) {
+	d, plan, manifest := submitSetup(t)
+	writeParts(t, manifest, "alpha", writerFile)
+	writeParts(t, manifest, "beta", writerFile)
+	onlyAlpha, _, _ := strings.Cut(submitPlan, "  - slug: beta")
+	if err := os.WriteFile(plan, []byte(onlyAlpha), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	runDraftCmd(t, d, plan, manifest)
+	requireContains(t, draftBody(t, manifest, "alpha"), "Build the alpha.")
+	if _, err := os.Stat(filepath.Join(filepath.Dir(manifest), "draft-parts-beta.md")); !os.IsNotExist(err) {
+		t.Errorf("beta's writer file is still there: %v", err)
+	}
+}
+
 func TestDraftSubmit_UnwrittenBlockerMakesAMissAWarning(t *testing.T) {
 	d, _, manifest := submitSetup(t)
 	fillBody(t, manifest, "beta")

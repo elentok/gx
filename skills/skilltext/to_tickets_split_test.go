@@ -163,6 +163,9 @@ func TestToTicketsRetryAndResume(t *testing.T) {
 func TestToTicketsWriterFile(t *testing.T) {
 	checkAnchors(t, "gx-to-tickets/writer.md",
 		"<ticket-template>", "</ticket-template>", "`pnpm exec <bin>`", "`rg <pattern>", "`fd <name>`", "`proc-cap`")
+	if got := strings.Count(readFile(t, "gx-to-tickets/writer.md"), "`draft-parts-<slug>.md`"); got != 1 {
+		t.Errorf("gx-to-tickets/writer.md names the writer file %d times, want 1", got)
+	}
 	if !strings.Contains(readFile(t, "gx-to-tickets/SKILL.md"), "](writer.md)") {
 		t.Error("gx-to-tickets/SKILL.md does not link writer.md")
 	}

@@ -4,7 +4,7 @@ Use this when a prototype must look like the project's real UI. A mock that only
 
 ## Pick the shape
 
-- Try the in-app route first (UI.md sub-shape A or B). Run the real app and save the approved variant to one HTML file.
+- Try the in-app route first (UI.md sub-shape A or B). Run the real app and save the approved variant to one HTML file with `gx mock save` ([UI.md](UI.md#from-a-route)).
 - Use a standalone file only when the app cannot run.
 
 ## Take the look from the project
@@ -26,8 +26,6 @@ Use this when a prototype must look like the project's real UI. A mock that only
 ## Inlined styles
 
 - A standalone mock pastes tokens, base layer and fonts into one `<style data-mock-inlined>`. That is the only block the helper exempts.
-- A save script outside gx must write the same `data-mock-inlined` marker on the `<style>` element.
-
 ## Check a page under the hosted limits
 
 A hosted page runs with the [Hosted page limits](SKILL.md#hosted-page-limits). Check a standalone page under them before you send its link.
@@ -55,7 +53,7 @@ Run `playwright-cli open`, then `playwright-cli run-code --filename=<absolute pa
 A mock may show a message, error line or dialog text that a program outside the project prints (an error line from a CLI tool, the output of a version control command).
 
 - Look for the real wording first, in the research and as gx-grilling's [Sourced facts](../gx-grilling/SKILL.md#sourced-facts) says. When a source exists, copy the text word for word.
-- With no source, the text may be a sample. Mark the element that holds it with the attribute `data-mock-sample`. Add a visible note "Sample text, not final" on the mock page, outside every `data-mock-state` section, so state and part screenshots do not change.
+- With no source, the text may be a sample. Mark the element that holds it with the attribute `data-mock-sample`. In a hand-written mock, add a visible note "Sample text, not final" on the mock page, outside every `data-mock-state` section, so state and part screenshots do not change. `gx mock save` writes that note itself.
 - The Resolution of the prototype ticket lists each such text with its source, or the word sample.
 - Unknown wording alone holds no question and files no probe. A behaviour that depends on the exact wording (code that matches or parses it) is still a fact that needs a source.
 
@@ -64,5 +62,4 @@ A mock may show a message, error line or dialog text that a program outside the 
 - Token file: [gx/tokens.css](gx/tokens.css)
 - Base layer: [gx/base.css](gx/base.css)
 - Fonts: [gx/fonts.css](gx/fonts.css)
-- Save script: [gx/save-route-to-html.js](gx/save-route-to-html.js)
 - Component, icon and font pointers: [gx/README.md](gx/README.md)

@@ -1,5 +1,8 @@
-import { rm } from "node:fs/promises"
-import { join } from "node:path"
+import { existsSync } from "node:fs"
+import { readFile, rm } from "node:fs/promises"
+import { dirname, join, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
+import type { Page } from "@playwright/test"
 import { expect, test, touch, type Fixture } from "./fixture"
 import { ask, go } from "./agentsKit"
 
@@ -308,7 +311,80 @@ test("204. Hosted files, wide", async ({ page, start }) => {
   await expect(ticketLink("docs/plans/host-files.md")).toHaveCount(0)
   await go(page, `#/agents/${await sessionIn(bare, bareFiles.second_worktree)}`)
   await expect(page.getByRole("link", { name: bareFiles.second_only, exact: true })).toBeVisible()
+
+  await checkMockCapture(await page.context().newPage())
 })
+
+// Runs mockcapture/capture.js on static test pages, then reads the saved document as a person would.
+async function checkMockCapture(page: Page) {
+  const dir = resolve(dirname(fileURLToPath(import.meta.url)), "../../mockcapture")
+  const capture = `(${await readFile(join(dir, "capture.js"), "utf8")})()`
+  let doc = ""
+  await page.route("http://capture.test/**", async (route) => {
+    const path = join(dir, "testdata", new URL(route.request().url()).pathname)
+    if (!existsSync(path)) return route.fulfill({ status: 404, body: "not found" })
+    return route.fulfill({ path })
+  })
+  await page.route("http://saved.test/**", (route) =>
+    route.fulfill({ contentType: "text/html; charset=utf-8", body: doc }),
+  )
+  await page.setViewportSize({ width: 800, height: 600 })
+
+  await page.goto("http://capture.test/full.html")
+  await page.getByLabel("Field").fill("typed text")
+  await page.getByLabel("Secret").fill("hunter2")
+  await page.getByLabel("Pick").selectOption("b")
+  await page.getByLabel("Agree").check()
+  await page.getByLabel("Notes").fill("two\nlines")
+  await page.getByLabel("Field").focus()
+  await page.evaluate(() => window.scrollTo({ top: 300, behavior: "instant" }))
+  await page.getByRole("button", { name: "Hover me" }).hover()
+  const saved = await page.evaluate<{ doc: string; sample: boolean }>(capture)
+  doc = saved.doc
+
+  // The live page is untouched.
+  await expect(page.locator("[data-mock-part='menu']")).toHaveCount(2)
+  const marks = ["hover", "focus", "focus-visible", "focus-within", "active"]
+  await expect(page.locator(marks.map((m) => `[data-mock-ps-${m}]`).join())).toHaveCount(0)
+
+  expect(saved.sample).toBe(true)
+  expect(doc).toMatch(/^<!doctype html><html /)
+  expect(doc).toContain("Hello <!---->world")
+  expect(doc).not.toMatch(/mk-sw|onclick|hunter2|preset-secret/)
+  expect(doc.match(/<script/g)).toHaveLength(1)
+  expect(doc).toContain("<script data-mock-scroll>scrollTo(0, 300)</script></body>")
+
+  await page.mouse.move(790, 590)
+  const requests: string[] = []
+  page.on("request", (r) => requests.push(r.url()))
+  await page.goto("http://saved.test/doc.html")
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(300)
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark")
+  await expect(page.locator("html")).toHaveAttribute("style", /--gap: 4px/)
+  await expect(page.locator("body")).toHaveAttribute("data-input", "pointer")
+  await expect(page.locator("body")).toHaveClass("app")
+  await expect(page.locator("body > #open")).toHaveAttribute("data-mock-part", "menu")
+  await expect(page.locator("#closed")).not.toHaveAttribute("data-mock-part")
+  await expect(page.locator("#ink")).toHaveCSS("color", "rgb(7, 8, 9)")
+  await expect(page.getByRole("button", { name: "Hover me" })).toHaveCSS("color", "rgb(1, 2, 3)")
+  await expect(page.getByLabel("Field")).toHaveCSS("outline-color", "rgb(4, 5, 6)")
+  await expect(page.getByLabel("Field")).toHaveValue("typed text")
+  await expect(page.getByLabel("Secret")).toHaveValue("")
+  await expect(page.getByLabel("Pick")).toHaveValue("b")
+  await expect(page.getByLabel("Agree")).toBeChecked()
+  await expect(page.getByLabel("Notes")).toHaveValue("two\nlines")
+  await expect(page.locator("#dot")).toHaveAttribute("src", /^data:image\/svg\+xml/)
+  await expect(page.locator("#dot")).not.toHaveAttribute("srcset")
+  await expect(page.locator("source")).toHaveCount(0)
+  await expect(page.locator(".hero")).toHaveCSS("background-image", /^url\("data:image\/svg/)
+  expect(requests.filter((url) => !url.startsWith("data:"))).toEqual(["http://saved.test/doc.html"])
+
+  await page.goto("http://capture.test/duplicate-part.html")
+  await expect(page.evaluate(capture)).rejects.toThrow('"card"')
+  await page.goto("http://capture.test/missing-sheet.html")
+  await expect(page.evaluate(capture)).rejects.toThrow("http://capture.test/css/nope.css")
+  await page.close()
+}
 
 // The bottom sheet needs the real (hover: none) media query, so this flow gets its own touch context.
 test.describe("205. Hosted files, phone", () => {

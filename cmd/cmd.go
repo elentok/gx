@@ -21,6 +21,7 @@ import (
 	"github.com/elentok/gx/cmd/initiatives"
 	"github.com/elentok/gx/cmd/judgemcp"
 	"github.com/elentok/gx/cmd/limits"
+	mockcmd "github.com/elentok/gx/cmd/mock"
 	"github.com/elentok/gx/cmd/project"
 	"github.com/elentok/gx/cmd/rest"
 	"github.com/elentok/gx/cmd/schedules"
@@ -286,6 +287,7 @@ Run without a command to open the status UI.`,
 		schedules.New(schedules.Deps{Env: d.Env}),
 		initiatives.New(initiatives.Deps{Env: d.Env}),
 		files.New(files.Deps{Env: d.Env}),
+		mockcmd.New(mockcmd.Deps{Env: d.Env}),
 		gitops.NewMerge(d.gitopsDeps()),
 		gitops.NewCleanup(d.gitopsDeps()),
 		skillscmd.New(d.skillsDeps()),

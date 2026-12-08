@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -250,8 +251,12 @@ func (d Deps) runDraft(o draftOptions, w io.Writer) error {
 	sliceOf := plan.SliceOf()
 	for _, t := range plan.Tickets {
 		var parts ticketspec.WriterParts
-		if old, err := os.ReadFile(filepath.Join(dir, t.BodyFileName())); err == nil {
-			parts = ticketspec.ParseWriterParts(string(old))
+		// The writer file, when there is one, is the only source of the parts.
+		for _, name := range []string{ticketspec.PartsFileName(t.Slug), t.BodyFileName()} {
+			if old, err := os.ReadFile(filepath.Join(dir, name)); err == nil {
+				parts = ticketspec.ParseWriterParts(string(old))
+				break
+			}
 		}
 		bodies[t.BodyFileName()] = ticketspec.RenderDraftBody(t, plan.Scenario, parts)
 		skeletons[t.BodyFileName()] = ticketspec.RenderDraftBody(t, plan.Scenario, ticketspec.WriterParts{})
@@ -276,6 +281,9 @@ func (d Deps) runDraft(o draftOptions, w io.Writer) error {
 	if err := os.WriteFile(o.ManifestPath, out, 0o644); err != nil {
 		return err
 	}
+	if err := ticketspec.WriteRenderData(o.ManifestPath, ticketspec.RenderData{Scenario: plan.Scenario, Tickets: plan.Tickets}); err != nil {
+		return err
+	}
 	if o.Design != "" {
 		if err := os.WriteFile(filepath.Join(dir, ticketspec.DraftPlanName), data, 0o644); err != nil {
 			return err
@@ -284,6 +292,11 @@ func (d Deps) runDraft(o draftOptions, w io.Writer) error {
 	for _, name := range removed {
 		if err := os.Remove(filepath.Join(dir, name)); err != nil && !os.IsNotExist(err) {
 			return err
+		}
+		if slug, ok := strings.CutPrefix(strings.TrimSuffix(name, ".md"), ticketspec.DraftBodyPrefix); ok {
+			if err := os.Remove(filepath.Join(dir, ticketspec.PartsFileName(slug))); err != nil && !os.IsNotExist(err) {
+				return err
+			}
 		}
 	}
 	fmt.Fprintf(w, "manifest: %s\n", o.ManifestPath)

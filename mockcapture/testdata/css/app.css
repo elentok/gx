@@ -1,0 +1,37 @@
+html {
+  scroll-behavior: smooth;
+}
+
+header {
+  position: fixed;
+  top: 0;
+  left: 0;
+
+  /* Nested, so the capture has to rewrite selectors inside a rule too. */
+  & button:hover {
+    color: rgb(1, 2, 3);
+  }
+}
+
+#field:focus {
+  outline: 3px solid rgb(4, 5, 6);
+}
+
+main {
+  padding-top: 40px;
+}
+
+.hero {
+  height: 40px;
+  background-image: url("../img/dot.svg");
+}
+
+.menu {
+  position: absolute;
+  top: 40px;
+  right: 8px;
+}
+
+.tall {
+  height: 3000px;
+}

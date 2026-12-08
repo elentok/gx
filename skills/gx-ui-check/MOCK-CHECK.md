@@ -34,8 +34,8 @@ steps below cannot work. That is not a tool failure and not a question for a per
   carries your whole context into a check that needs little of it. Use the model from
   `gx agent model worker` ([Skill conventions](../gx-local-tracker.md#skill-conventions)).
 - The brief holds only what the check needs: the worktree path, the mock file path, each state with
-  its width, the parts and their selectors, the fixture scenario, where to write PNGs, and the
-  instruction to follow this file.
+  its width (and its `data-mock-height` when the section has one), the parts and their selectors, the
+  fixture scenario, where to write PNGs, and the instruction to follow this file.
 - If you are that subagent, run the steps yourself and delegate no further. With no subagent tool,
   run the steps inline.
 - The subagent returns the result lines of the "Write the result lines" step, with the PNG paths and
@@ -54,16 +54,15 @@ steps below cannot work. That is not a tool failure and not a question for a per
    `<state>: unchecked part <name> is not in the mock (mock has: <names>)`, ask no question, and do
    not run the rest of the check for it. It does not block `finished`, like a
    fixture-unrenderable state.
-2. Start the fixture scenario as [FIXTURE.md](FIXTURE.md) says, adding `--mock-dir "$mocks"`.
+2. Start the fixture scenario as [FIXTURE.md](FIXTURE.md) says.
    A New Design mock with several drafts (several-drafts, naming, switcher-open) uses the `drafts`
    scenario, which seeds three drafts: do not script the UI to create them.
    That includes its build step: always run `gx brief web-build` before the fixture starts. Sign in
-   once with `go run ./testutil/gxfixture open <scenario|pid>` (SKILL.md section 2). The fixture
-   serves the mock directory over local http and reports the base URL as
-   `mock_url`: open `<mock_url><NN>-<slug>.html`. `playwright-cli` blocks `file:` URLs, and the block
-   is not to be lifted: never set `allowUnrestrictedFileAccess` or pass a `--config` for it. Never
-   start `python3 -m http.server` yourself. Use `waitUntil: "domcontentloaded"` for a mock page
-   (its fonts and images may never settle).
+   once with `go run ./testutil/gxfixture open <scenario|pid>` (SKILL.md section 2). Do not open the
+   mock in the browser yourself: `gx mock shot` reads the file (step 6) and needs no server.
+   `playwright-cli` blocks `file:` URLs, and the block is not to be lifted: never set
+   `allowUnrestrictedFileAccess` or pass a `--config` for it. Never start `python3 -m http.server`
+   yourself.
 3. Run every `playwright-cli` call from inside the repo worktree. Outside a git repo it fails with
    "not inside a git repo". Never `cd $TMPDIR &&` before a call. Give `--filename` an absolute path in
    your scratchpad directory, and file-read (Read) the PNG from that same path. Pass the fixture's
@@ -73,6 +72,12 @@ steps below cannot work. That is not a tool failure and not a question for a per
    - State selector: `[data-mock-state=<s>]`
 
    gx-implement compares by the part selector, gx-verify-epic by the state selector.
+
+   A mock has one of two forms, and both are valid. In a hand-written mock the state's markup sits
+   inside its section. In a mock saved by `gx mock save`, the section holds an iframe whose `srcdoc`
+   is the state's document: its own page at the state's width and height, so media queries fire
+   there. A CSS selector does not cross into the frame. For that form the selectors above are the
+   labels you write in a result line, not something to run against the file.
 
    Mock files have single lines of inline CSS and markup up to about 40 KB, and some embed base64
    images. A plain `rg -n` or `cat` prints whole lines and floods the context. Search a mock with
@@ -86,9 +91,13 @@ steps below cannot work. That is not a tool failure and not a question for a per
    - Whole-state check (gx-verify-epic, or a mock state with no parts, such as one that shows an
      element is absent): pick any real selector of the built page. A built page with no hooks at all
      can pass only a whole-state check.
-6. Resize the viewport to the state's width before each state. Screenshot the mock and the built
-   page at that width, at device scale factor 1, cropped to the selector. Never take a full page at retina scale.
-   Save one crop per part and state, named `<state>-<part>-mock.png` and `<state>-<part>-built.png`.
+6. Shoot the mock first, because the command moves the session to its own page:
+   `gx mock shot <mock> --out <dir> -s <browser_session> --state <s>`, plus `--part <p>` for a part
+   check. It writes `<state>-mock.png` and `<state>-<part>-mock.png`, one image pixel per CSS pixel.
+   Then go to the built page again. Resize the viewport to the state's width, and to its
+   `data-mock-height` when the section has one. Screenshot the built page at device scale factor 1,
+   cropped to the selector. Never take a full page at retina scale. Save one crop per part and state,
+   named `<state>-<part>-built.png`.
 7. File-read (Read) both PNGs and compare them side by side by eye. List each difference. A read that returns
    an empty result means the state is unchecked: do not infer the look from computed styles.
    A blank image (all one colour, or no picture came back) counts as an empty read: the state is
@@ -96,8 +105,8 @@ steps below cannot work. That is not a tool failure and not a question for a per
    After the first empty read of a state, stop: record `unchecked` for that state, with no retry,
    no other crop and no recheck. Never write `pass` for a state whose PNGs you did not see.
 
-   Broken mock: the file loaded, but the mock-side crop returns an image with no content, or the
-   part has no size. This replaces the blank-image reason above for the mock side. The state's line is
+   Broken mock: `gx mock shot` reports a part as missing, hidden or duplicated, or a mock-side image
+   has no content. This replaces the blank-image reason above for the mock side. The state's line is
    `<state>: unchecked mock is broken: <part and what was seen>`. Do not retry, do not write browser
    scripts to work around it, do not edit the stored mock, and never mark it `fail` or `pass`. File
    one follow-up through the [`gx-follow-up`](../gx-follow-up/SKILL.md) skill, naming the mock
@@ -132,8 +141,8 @@ under `## Spec deviations` and finish without asking. It does not block `finishe
 
 ## Phone states
 
-A phone state is a fixed-width box in the mock, where media queries do not fire. Compare it with the
-built page at that viewport width, not at the desktop width.
+A saved phone state is its own page at the phone width, so media queries fire there. A hand-written
+one is a fixed-width box, where they do not. Either way, compare it with the built page at that
+viewport width, not at the desktop width.
 
-[Stop the fixture](FIXTURE.md#stop-the-fixture) when you are done, even when the check failed. That
-also stops the mock's http server.
+[Stop the fixture](FIXTURE.md#stop-the-fixture) when you are done, even when the check failed.

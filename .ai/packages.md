@@ -5,8 +5,7 @@ parent package of the entry. "Leaf" means it imports no sibling. "Test-only" mea
 
 ## `cmd/`: CLI commands (`gx tickets`, `gx agent`, ...)
 
-A command package exports `New...` constructors and a `Deps` struct holding its test hooks (some
-have a `DefaultDeps`).
+A command package exports `New...` and a `Deps` of test hooks (some have `DefaultDeps`).
 
 - `cmd/` (root): `Execute`, `newRootCmd`, `Deps` (embeds `cmdbase.Env`), help groups, `gx recovery`, `gx version`,
   the `RoutePatterns` parity test (`server_parity_test.go`)
@@ -22,14 +21,15 @@ have a `DefaultDeps`).
 - `cmd/check`: `gx check`
 - `cmd/claude`: `gx claude` statusline, history, session-path, doctor, report-limits
   (root keeps `UserHomeDir` because `gx evolve` reads it too)
-- `cmd/config`: `gx config` and `gx notify` (`New`, `NewNotify`)
-- `cmd/codex`: `gx codex` doctor and setup
+- `cmd/config`: `gx config|notify` (`New`, `NewNotify`)
+- `cmd/codex`: `gx codex doctor|setup`
 - `cmd/doctor`: `gx doctor`
 - `cmd/evolve`: `gx evolve` run, skip, all, inputs, export
 - `cmd/skills`: `gx skills install|uninstall` (`Refresh` for `gx server start`)
 - `cmd/term`: `gx term`
-- `cmd/schedules`: `gx schedules list` and `show <project:slug>`
-- `cmd/limits`: `gx budget`, `gx usage`, `gx afk`, `gx vimode` (`gx server status` calls `BudgetLine`)
+- `cmd/mock`: `gx mock save|shot`
+- `cmd/schedules`: `gx schedules list|show`
+- `cmd/limits`: `gx budget|usage|afk|vimode` (`gx server status` calls `BudgetLine`)
 - `cmd/agent`: `gx agent`, `gx agents`, `gx designs`, hidden `agent-holder`
 - `cmd/gitops`: `gx push`, `merge`, `cleanup`, `bump`, `stashify`, hidden `run`,
   and `gx worktrees list|abs-path|clone` (`WorktreeCommands`). Not `ui/gitops`
@@ -97,8 +97,7 @@ have a `DefaultDeps`).
 
 ## `server/`: the gx server
 
-Most packages expose `Routes()`. The root implements their `Host` or `Deps` interface; they never
-import the root.
+Most expose `Routes()`; the root implements their `Host` or `Deps`; they never import the root.
 
 - `server/serverflows/`: black-box tests of `server` (dev mode, heartbeat, runner options, unavailable, parallel)
 - `server/servertest/`: test helpers; `server/servertest/rigs/`:
@@ -329,6 +328,7 @@ import the root.
 
 ## Agents, tools and git
 
+- `mockcapture/`: stored mocks (`Save`, `Parse`, `Shoot`, `Browser`)
 - `agentrunner/`: the agent-runner interface
 - `nativerunner/`: PTY and headless runners
   - `nativerunner/typedprompt`: the prompt gx last typed into a session, on disk

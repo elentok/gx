@@ -20,8 +20,8 @@ however it ended. As each writer ends, run `resume`: a line with one of its slug
 is not handed in. While other writers or a retry are still running, ignore their lines.
 
 1. **First failure.** Run `retry` with the unsubmitted slugs, then start a fresh writer, in that
-   order. It takes only those tickets, reuses their body files and keeps the writer number, with the
-   launch rules and prompt of [publishing.md](publishing.md). On Codex its name may be `writer_N_2`,
+   order. It takes only those tickets, takes over each writer file the first one left and keeps the
+   writer number, with the launch rules and prompt of [publishing.md](publishing.md). On Codex its name may be `writer_N_2`,
    which counts as writer N.
 2. **The retry fails too.** Run `takeover` with the remaining slugs, then write those tickets
    yourself as [writer.md](writer.md) says, and hand each one in. The page shows them as

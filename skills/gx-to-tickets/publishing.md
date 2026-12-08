@@ -13,14 +13,14 @@ For an epic with no Design, add `--manifest <manifest.yaml>`; the bodies go next
 printed `manifest:` path as `<file>` in the commands below.
 
 `draft` refuses a plan that breaks the writer rules, writes a body skeleton per ticket, checks the
-paths and symbols the plan names, stamps the caller lists and prints the environment facts. Each
-skeleton has TODO parts for its writer: "What to build", the acceptance criteria and, with
-`mock_states`, `### Styling facts` at the end of `## Mock check`.
+paths and symbols the plan names, stamps the caller lists and prints the environment facts. Nobody
+edits a body: its writer parts ("What to build", the acceptance criteria, the `### Details` blocks
+and `### Styling facts`) go into `draft-parts-<slug>.md`, and `submit` renders the body from it.
 
 **Split card.** On `split card: needed`, follow [splitting.md](splitting.md) before you write a body
 or start a writer.
 
-**No `writer` in the plan**: follow [writer.md](writer.md) for every body, then hand in each one with
+**No `writer` in the plan**: follow [writer.md](writer.md) for every ticket, then hand in each one with
 `gx tickets draft submit <project:epic> <slug>` (a run with no Design adds `--manifest <file>`).
 
 **Writers in the plan**: start one writer subagent per `writer` number of the plan, as a subagent of
@@ -50,7 +50,8 @@ writer leaves a ticket not handed in, when the person asks to stop one, or when 
 earlier run exists, follow [retry-and-resume.md](retry-and-resume.md).
 
 **After all writers finish**, fix the plan facts they reported, then run `draft` once more. It keeps
-the writers' parts and checks every handed-in body again.
+the writers' parts and checks every handed-in body again. A later fix to a handed-in ticket (also for
+a claim lint miss) goes into its writer file and is submitted again: a submit overwrites the body.
 
 ## 2. Quiz the user (only when a trigger fires)
 

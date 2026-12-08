@@ -62,13 +62,18 @@ func (d Deps) runSubmit(cwd, epicArg, manifest, slug string, w io.Writer) error 
 	if row == nil {
 		return fmt.Errorf("%q is not a drafted ticket of %s; run `gx tickets draft` first", slug, manifest)
 	}
+	partsPath := filepath.Join(filepath.Dir(manifest), ticketspec.PartsFileName(slug))
+	ticket, err := mergeParts(manifest, slug, partsPath)
+	if err != nil {
+		return err
+	}
 	commands := d.commandChecker(cwd)
 	defer commands.Close()
 	checker, err := d.bodyChecker(cwd, epicArg, manifest, commands)
 	if err != nil {
 		return err
 	}
-	report, err := handIn(checker, manifest, row)
+	report, err := handIn(checker, manifest, row, len(ticket.MockStates) > 0)
 	if err != nil {
 		return err
 	}
@@ -93,7 +98,33 @@ func (d Deps) runSubmit(cwd, epicArg, manifest, slug string, w io.Writer) error 
 		return nil
 	}
 	printRefused(w, *row)
+	if _, err := os.Stat(partsPath); report.Marker && os.IsNotExist(err) {
+		fmt.Fprintf(w, "expected the writer file: %s\n", partsPath)
+	}
 	return &cmdbase.ExitError{Code: 1}
+}
+
+// mergeParts renders the body of slug again with the parts of its writer file,
+// and returns the ticket it rendered. With no writer file it does nothing.
+func mergeParts(manifest, slug, partsPath string) (ticketspec.DraftTicket, error) {
+	var none ticketspec.DraftTicket
+	parts, err := os.ReadFile(partsPath)
+	if os.IsNotExist(err) {
+		return none, nil
+	}
+	if err != nil {
+		return none, err
+	}
+	data, err := ticketspec.ReadRenderData(manifest)
+	if err != nil && !os.IsNotExist(err) {
+		return none, err
+	}
+	t, ok := data.Ticket(slug)
+	if !ok {
+		return none, fmt.Errorf("%s: no saved render data for this draft; run `gx tickets draft` again", slug)
+	}
+	body := ticketspec.RenderDraftBody(t, data.Scenario, ticketspec.ParseWriterParts(string(parts)))
+	return t, os.WriteFile(filepath.Join(filepath.Dir(manifest), t.BodyFileName()), []byte(body), 0o644)
 }
 
 // bodyChecker reads the manifest's bodies and what they are checked against.
@@ -142,8 +173,9 @@ func (d Deps) bodyChecker(cwd, epicArg, manifest string, commands *claimlint.Com
 	return checker, nil
 }
 
-// handIn checks the body of row and records the verdict in it.
-func handIn(c ticketspec.BodyChecker, manifest string, row *ticketspec.TicketProgress) (ticketspec.BodyReport, error) {
+// handIn checks the body of row and records the verdict in it. Text its writer
+// file would lose refuses it too, so a re-check cannot accept that loss.
+func handIn(c ticketspec.BodyChecker, manifest string, row *ticketspec.TicketProgress, mockStates bool) (ticketspec.BodyReport, error) {
 	for _, e := range c.Entries {
 		if e.Slug != row.Slug {
 			continue
@@ -152,7 +184,13 @@ func handIn(c ticketspec.BodyChecker, manifest string, row *ticketspec.TicketPro
 			return ticketspec.BodyReport{}, fmt.Errorf("%s: %w", row.Slug, err)
 		}
 		report := c.Check(e)
-		row.Problems = report.Problems()
+		var dropped []string
+		if parts, err := os.ReadFile(filepath.Join(filepath.Dir(manifest), ticketspec.PartsFileName(row.Slug))); err == nil {
+			dropped = ticketspec.DroppedWriterText(string(parts), mockStates)
+		} else if !os.IsNotExist(err) {
+			return ticketspec.BodyReport{}, err
+		}
+		row.Problems = append(dropped, report.Problems()...)
 		row.State = ticketspec.ProgressWritten
 		if len(row.Problems) > 0 {
 			row.State = ticketspec.ProgressRefused

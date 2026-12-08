@@ -1646,6 +1646,11 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     with no second fetch of the file, and `other.md#install` opens that file at its heading; Copy link in the viewer bar
     puts the same stable link the CLI printed on the clipboard; and a second
     `start("host-files", { shape: "no-main-worktree" })` in the same test still links the absolute path).
+  - (last, `mockcapture/capture.js` on the `mockcapture/testdata` pages in a second page, no gx app: the capture of
+    `full.html` leaves the live page untouched; the saved document opens at the saved scroll with the root and `body`
+    attributes, the portal menu, the form values (no password), the frozen hover and focus styles, `data:` images, an
+    empty comment between text nodes, no switcher and no script but the scroll line, and requests only itself; two
+    rendered parts of one name and a missing style sheet make the capture throw).
 - **`host-files.e2e.ts`, phone:** **205. Hosted files, phone**
   - (scenario `host-files`, 390 px with touch, so `(hover: none)` matches; in the session's chat a tap on
     `docs/plans/host-files.md` opens the bottom sheet with the Markdown preview, Open and Copy link, with no navigation

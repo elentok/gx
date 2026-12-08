@@ -13,6 +13,13 @@ func page(head, body string) string {
 	return "<html><head>" + head + "</head><body>" + body + "</body></html>"
 }
 
+// saved is a section in the iframe form; srcdoc is already escaped.
+func saved(srcdoc string) string {
+	return `<section data-mock-state="s" data-mock-width="1280" data-mock-height="800">
+  <iframe title="s" width="1280" height="800" srcdoc='<!doctype html><html><body>` + srcdoc + `</body></html>'></iframe>
+</section>`
+}
+
 func rules(fs []Finding) []string {
 	var r []string
 	for _, f := range fs {
@@ -23,11 +30,25 @@ func rules(fs []Finding) []string {
 
 func TestLint(t *testing.T) {
 	inlined := `<style data-mock-inlined>:root{--c:#fff;--f:system-ui;color:white;background:rgb(0,0,0)}</style>`
+	const scroll = `<script data-mock-scroll>scrollTo(0, 2000)</script>`
 	cases := []struct {
 		name string
 		text string
 		want string // rule of the single finding, "" for none
 	}{
+		{"saved colors and system-ui", page("", saved(`<style>p{color:#abc;font-family:system-ui}</style><p style="color:red">hi</p>`)), ""},
+		{"color outside the srcdoc", page("", saved(`<p></p>`)+`<p style="color:#abc"></p>`), RuleColor},
+		{"saved scroll line", page("", saved(scroll)), ""},
+		{"saved scroll line decimal and negative", page("", saved(`<script data-mock-scroll>scrollTo(-1.5, 20.25)</script>`)), ""},
+		{"saved second script", page("", saved(scroll+`<script>1</script>`)), RuleScript},
+		{"saved scroll line twice", page("", saved(scroll+scroll)), RuleScript},
+		{"saved scroll line with other code", page("", saved(`<script data-mock-scroll>scrollTo(0, 0);alert(1)</script>`)), RuleScript},
+		{"saved entity-encoded script", page("", saved(`&lt;script>1&lt;/script>`)), RuleScript},
+		{"scroll line outside a srcdoc", page("", saved("")+scroll), RuleScript},
+		{"saved switcher", page("", saved(`<div class="mk-sw"></div>`)), RuleSwitcher},
+		{"saved state markup without width", page("", saved(`<div data-mock-state="app"></div>`)), ""},
+		{"both forms", page("", okBody+saved(`<p></p>`)), ""},
+		{"srcdoc outside a state section", page("", okBody+`<iframe srcdoc='<p style="color:#abc"></p>'></iframe>`), RuleColor},
 		{"clean with exempt block", page(inlined, okBody), ""},
 		{"tokens in var()", page(`<style>p{color:var(--c)}</style>`, okBody), ""},
 		{"class named like a color", page(`<style>.red,#add{margin:0}</style>`, okBody), ""},

@@ -24,6 +24,13 @@ func TestMisses_Names(t *testing.T) {
 			check: "- Mock file: `{root}/demo/mocks/01.html`\n- States: `hold-phone` at `390px`\n- Parts this ticket builds: strip-spend, `close-spend`\n",
 		},
 		{
+			name: "names in the saved iframe form",
+			files: map[string]string{"01.html": `<section data-mock-state="gear-menu" data-mock-width="1280" data-mock-height="800">
+  <iframe title="gear-menu" srcdoc='<!doctype html><html><b data-mock-part="x"></b></html>'></iframe>
+</section>`},
+			check: "- Mock file: `{root}/demo/mocks/01.html`\n- States: `gear-menu` at `1280px`\n- Parts this ticket builds: x\n",
+		},
+		{
 			name:  "wrong part",
 			files: map[string]string{"01.html": namesMockHTML},
 			check: "- Mock file: `{root}/demo/mocks/01.html`\n- Parts this ticket builds: banner\n",
