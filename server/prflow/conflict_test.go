@@ -70,6 +70,25 @@ func TestConflict_ConflictingPRForksOnePRModeMergeTicket(t *testing.T) {
 	}
 }
 
+func TestConflict_StackedEpicsPRMergeTicketRebasesOntoTrunkFromTheStartingPoint(t *testing.T) {
+	f := rigs.StartPRFlow(t, rigs.PRFlowOpts{Paused: true})
+	repo := f.Origin.Local
+	point := mustGitOut(t, repo, "commit-tree", "main^{tree}", "-p", "main", "-m", "first epic\n\nRalph-Loop-Ticket: first/01")
+	mustGitOut(t, repo, "update-ref", "refs/heads/epic-a", point)
+	mustGitOut(t, repo, "update-ref", "refs/gx/squashed/first", point)
+	conflictingPR(t, f, "CONFLICTING")
+	f.Tick(t)
+
+	got := mergeTickets(f)
+	if len(got) != 1 {
+		t.Fatalf("merge tickets = %d, want 1", len(got))
+	}
+	body := servertest.ReadFile(t, got[0].Path)
+	if want := "git rebase --onto origin/main " + point; !strings.Contains(body, want) {
+		t.Errorf("ticket lacks %q:\n%s", want, body)
+	}
+}
+
 // Guards the tests that finish merge tickets by writing their files.
 func TestConflict_ForkedMergeTicketStaysUnclaimed(t *testing.T) {
 	f := rigs.StartPRFlow(t, rigs.PRFlowOpts{Paused: true})

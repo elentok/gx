@@ -220,7 +220,7 @@ func (s *Merger) mergeEpic(root queue.RootRef, one ralphloop.OneIteration, repo 
 		// epic not all-done, so the root stays queued and its finish merges again.
 		// The ticket is never manual, even under force: it counts against the cap.
 		if pause.reason != "" && pause.kind == events.NeedsRebase {
-			if id := s.forkMergeTicket(root, e, target, false); id != "" {
+			if id := s.forkMergeTicket(root, repo, e, target, false); id != "" {
 				return mergeDecision{result: wire.QueueResult{MergeTicket: tickets.Address{Project: project, Epic: root.Epic, ID: id}.String()}, outcome: outcomeMergeTicket}
 			}
 		}

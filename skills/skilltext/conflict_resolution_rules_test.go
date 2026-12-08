@@ -22,5 +22,8 @@ func TestMergeDelegatesConflictsAndFixesToSubagents(t *testing.T) {
 		"](../gx-local-tracker.md#skill-conventions)",
 		"a new subagent per conflict stop",
 		"Subagents make every fix",
+		"`git rebase --onto <target> <point>`",
+		"`starting_point`",
+		"`Starting point:`",
 	)
 }

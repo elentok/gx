@@ -168,7 +168,7 @@ func (s *Merger) epicMergeLocked(root queue.RootRef, one ralphloop.OneIteration,
 			return s.mergeEpic(root, one, repo, epics, e, target, true), nil
 		}
 	}
-	id := s.forkMergeTicket(root, e, target, true)
+	id := s.forkMergeTicket(root, repo, e, target, true)
 	if id == "" {
 		return mergeDecision{}, errors.New("fork manual merge ticket for " + root.String())
 	}

@@ -82,7 +82,8 @@ Branch it three ways on `status`:
 
 - **`"merged"`** — done. Report it (`target` names the branch it merged into)
   and stop.
-- **`"needs_rebase"`** — continue to Step 2.
+- **`"needs_rebase"`** — continue to Step 2. A `starting_point` in the JSON is
+  the point Step 3 rebases from.
 - anything else (a plain command error, e.g. trunk is missing) — **stop:
   `gx merge failed: <error>`**.
 
@@ -92,7 +93,8 @@ Don't run `gx merge`. Instead:
 
 1. Read `target` from the ticket: `gx tickets show <addr>`. Its title reads
    `Merge <branch> onto <target>`. If no target is there, **stop: `merge
-   ticket names no target`**.
+   ticket names no target`**. A `Starting point:` line in the ticket names the
+   point Step 3 rebases from.
 2. `worktree_path` is the current worktree (`git rev-parse --show-toplevel`);
    the server launches the agent in the feature worktree.
 3. Run `git merge-base --is-ancestor <target> <branch>`:
@@ -125,7 +127,11 @@ only runs when one is checked out for `branch`:
 
 ## Step 3: rebase
 
-Run `git rebase <target>` in `worktree_path`.
+In `worktree_path`, when Step 1 named a point and
+`git merge-base --is-ancestor <point> HEAD` exits 0, run
+`git rebase --onto <target> <point>`. The branch is stacked, and this leaves out
+the other epic's old commits. Otherwise run `git rebase <target>`: a point that
+is no longer on the branch means an earlier run already rebased it.
 
 Each time the rebase stops on a conflict, start a new subagent per conflict stop to resolve that
 stop's files, however small the conflict is. Its prompt says:

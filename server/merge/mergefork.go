@@ -51,7 +51,12 @@ func hasManualMergeTicket(e tickets.Epic) bool {
 // prMergeBody is the body of a PR-mode merge ticket: the branch is on GitHub,
 // so the ticket rebases onto the remote branch first (keeping foreign commits),
 // then onto trunk, and pushes with a lease. Nothing merges locally afterwards.
-func prMergeBody(id, epic, target string) string {
+// point is the starting point of a stacked epic, else "".
+func prMergeBody(id, epic, target, point string) string {
+	onto := fmt.Sprintf("`git rebase origin/%[1]s`: resolve the conflicts with %[1]s.", target)
+	if point != "" {
+		onto = fmt.Sprintf("`git rebase --onto origin/%[1]s %[2]s`: the branch is stacked, so replay only the commits above %[2]s, and resolve the conflicts with %[1]s. If `git merge-base --is-ancestor %[2]s HEAD` does not exit 0, run `git rebase origin/%[1]s` instead.", target, point)
+	}
 	return fmt.Sprintf(`
 # %[1]s — Rebase %[2]s onto %[3]s for its pull request
 
@@ -61,11 +66,11 @@ The pull request of %[2]s conflicts with %[3]s. Fix that on the epic's branch; a
 
 1. `+"`git fetch origin`"+`
 2. `+"`git rebase origin/%[2]s`"+`: keep every commit someone else pushed to the remote branch.
-3. `+"`git rebase origin/%[3]s`"+`: resolve the conflicts with %[3]s.
+3. %[4]s
 4. `+"`git push --force-with-lease origin %[2]s`"+`. Never a plain force.
 
 If step 2 conflicts with commits you did not make, run `+"`git rebase --abort`"+`, push nothing, and write a Resolution that has the line `+"`Outcome: foreign-conflict`"+` and says what conflicts.
-`, id, epic, target)
+`, id, epic, target, onto)
 }
 
 // ForkPRMerge forks a PR-mode merge ticket for root's conflicting pull request
@@ -92,7 +97,7 @@ func (s *Merger) ForkPRMerge(root queue.RootRef) error {
 	if err != nil {
 		return err
 	}
-	id := s.forkMergeTicket(root, e, target, false)
+	id := s.forkMergeTicket(root, repo, e, target, false)
 	if id == "" {
 		if mergeTicketsThisRun(e) < maxMergeTickets {
 			return fmt.Errorf("fork merge ticket for %s", root)
@@ -106,16 +111,25 @@ func (s *Merger) ForkPRMerge(root queue.RootRef) error {
 // forkMergeTicket forks a merge ticket into e for its non-ff onto target and
 // returns its id. At the cap, or when the write fails, it forks none and the
 // caller pauses the root. A manual ticket, the manual trigger's, skips the cap.
-func (s *Merger) forkMergeTicket(root queue.RootRef, e tickets.Epic, target string, manual bool) string {
+func (s *Merger) forkMergeTicket(root queue.RootRef, repo string, e tickets.Epic, target string, manual bool) string {
 	if !manual && mergeTicketsThisRun(e) >= maxMergeTickets {
 		return ""
+	}
+	// Without it the ticket is still worth forking: a local one gets the line
+	// when it launches.
+	point, err := startingPoint(repo, e)
+	if err != nil {
+		s.log.Warn("starting point", "root", root, "err", err)
 	}
 	_, id, err := ticketwrite.WriteNewTicket(e.Path, "", "merge", func(id string) (schema.Ticket, string) {
 		tk := schema.Ticket{ID: schema.TicketID(id), Status: schema.StatusOpen, Type: schema.TypeMerge, Manual: manual}
 		body := fmt.Sprintf("\n# %s — Merge %s onto %s\n\n## What to build\n\nRebase %s onto %s so it can fast-forward. The server merges it once this ticket is done.\n",
 			id, root.Epic, target, root.Epic, target)
-		if e.PRNumber != 0 {
-			body = prMergeBody(id, root.Epic, target)
+		switch {
+		case e.PRNumber != 0:
+			body = prMergeBody(id, root.Epic, target, point)
+		case point != "":
+			body += startingPointNote(target, point)
 		}
 		return tk, body
 	})
