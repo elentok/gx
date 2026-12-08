@@ -245,6 +245,32 @@ func TestDirtyTrunkScenario_RootPausedOnADirtyCheckout(t *testing.T) {
 	r.Stop(t)
 }
 
+func TestSquashMergeScenario_MergeGivesMainOneCommit(t *testing.T) {
+	t.Parallel()
+	r := start(t, "squash-merge")
+	repo := filepath.Join(filepath.Dir(filepath.Dir(r.StateDir)), "repo")
+	rev := func(args ...string) string {
+		t.Helper()
+		out, err := exec.Command("git", append([]string{"-C", repo}, args...)...).Output()
+		if err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	cards := r.cardsOf(t)
+	if len(cards) != 1 || cards[0].State != wire.EpicListAwaitingMerge {
+		t.Fatalf("cards = %+v, want one awaiting merge", cards)
+	}
+	main := rev("rev-parse", "main")
+
+	r.Web(t).Post(t, "/v1/epics/merge", map[string]string{"address": "demo:squash-epic", "state": string(wire.EpicStateAwaitingMerge)})
+
+	if got := rev("rev-list", "--count", main+"..main"); got != "1" {
+		t.Errorf("new commits on main = %s, want 1", got)
+	}
+	r.Stop(t)
+}
+
 func TestPausedScenario_WebRecoveryClearsEachPause(t *testing.T) {
 	t.Parallel()
 	r := start(t, "paused")

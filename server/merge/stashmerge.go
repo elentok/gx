@@ -149,6 +149,10 @@ func (s *Landing) stashMergeLocked(m mergeEpicRef, one ralphloop.OneIteration, t
 		d, err := s.merger.epicMergeLocked(root, one, m.repo, m.epics, e, target)
 		return wire.QueueResult{}, &d, err
 	}
+	// The squash keeps the branch's files, so tree still holds.
+	if err := squashEpic(repo, m.epics, epic, target); err != nil {
+		return wire.QueueResult{}, nil, err
+	}
 	ref, now, _, err := s.landWithRestore(repo.Root, dir, epic, epic, target, snapshot, tree, clashing,
 		"restore after failed stash-merge", "fast-forwarded")
 	if err != nil {

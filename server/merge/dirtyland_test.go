@@ -22,11 +22,22 @@ import (
 // clean. With conflict set, the local same.txt differs, so it would conflict.
 func dirtyLandFixture(t *testing.T, conflict bool, setup func(f *schedFixture)) *schedFixture {
 	t.Helper()
+	return dirtyLandFixtureWith(t, map[string]servertest.TicketOpts{"01": {}}, conflict, setup)
+}
+
+// dirtyLandFixtureWith is dirtyLandFixture over the epic's tickets opts: each
+// ticket but 01 commits a file of its own.
+func dirtyLandFixtureWith(t *testing.T, opts map[string]servertest.TicketOpts, conflict bool, setup func(f *schedFixture)) *schedFixture {
+	t.Helper()
 	local := "same"
 	if conflict {
 		local = "different"
 	}
-	f := newSchedFixture(t, map[string]servertest.TicketOpts{"01": {}}, func(f *schedFixture, p *servertest.Turn, _ string) {
+	f := newSchedFixture(t, opts, func(f *schedFixture, p *servertest.Turn, id string) {
+		if id != "01" {
+			commitFiles(t, p, id+".txt")
+			return
+		}
 		testutil.WriteFile(t, p.Cwd, "shared.txt", "A\nb\nc\n")
 		testutil.WriteFile(t, p.Cwd, "same.txt", "same")
 		testutil.CommitAll(t, p.Cwd, "work")
@@ -90,6 +101,23 @@ func TestDirtyLand_CleanRestoreLandsWithoutAPauseAndKeepsTheLocalContent(t *test
 		t.Errorf("a pause was stored:\n%s", md)
 	}
 	f.AssertStamps(t, true)
+}
+
+func TestDirtyLand_SquashesTheBranchAndKeepsTheUncommittedFile(t *testing.T) {
+	t.Parallel()
+	f := dirtyLandFixtureWith(t, map[string]servertest.TicketOpts{"01": {}, "02": {}}, false, nil)
+	main := f.Git(t, "rev-parse", "main")
+
+	f.runEpic(t, wire.EventRootCompleted)
+
+	f.assertSquashedOnto(t, main)
+	saved := strings.TrimSpace(main) + "..refs/gx/squashed/" + schedEpic
+	if got := f.commitsIn(t, saved); got != "2" {
+		t.Errorf("commits under the saved tip = %s, want 2", got)
+	}
+	if got := f.read(t, "shared.txt"); got != "A\nb\nC\n" {
+		t.Errorf("shared.txt = %q", got)
+	}
 }
 
 func TestDirtyLand_BackupRefHoldsTheFilesAndRefsStashIsUntouched(t *testing.T) {

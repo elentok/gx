@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/elentok/gx/server/wire"
@@ -27,6 +28,74 @@ func TestEpicMerge_RefusesAnInitiative(t *testing.T) {
 	if err != nil || !res.Refused || res.Reason != wire.ReasonInitiativeEpic {
 		t.Fatalf("res = %+v, err %v; want refusal %s", res, err, wire.ReasonInitiativeEpic)
 	}
+}
+
+// ticketLines counts the Ralph-Loop-Ticket lines in the commits of revRange.
+func (f *schedFixture) ticketLines(t *testing.T, revRange string) int {
+	t.Helper()
+	return strings.Count(f.Git(t, "log", "--format=%B", revRange), "Ralph-Loop-Ticket:")
+}
+
+func (f *schedFixture) commitsIn(t *testing.T, revRange string) string {
+	t.Helper()
+	return strings.TrimSpace(f.Git(t, "rev-list", "--count", revRange))
+}
+
+func (f *schedFixture) squashedRefs(t *testing.T) []string {
+	t.Helper()
+	return strings.Fields(f.Git(t, "for-each-ref", "--format=%(refname)", "refs/gx/squashed/"))
+}
+
+// assertSquashedOnto checks that main got one commit over before, with both
+// ticket lines.
+func (f *schedFixture) assertSquashedOnto(t *testing.T, before string) {
+	t.Helper()
+	rng := strings.TrimSpace(before) + "..main"
+	if got := f.commitsIn(t, rng); got != "1" {
+		t.Errorf("new commits on main = %s, want 1", got)
+	}
+	if got := f.ticketLines(t, rng); got != 2 {
+		t.Errorf("ticket lines on main = %d, want 2", got)
+	}
+}
+
+func TestWeb_EpicMergeSquashesTheBranch(t *testing.T) {
+	t.Parallel()
+	f := newSchedFixture(t, map[string]servertest.TicketOpts{"01": {}, "02": {}},
+		func(_ *schedFixture, p *servertest.Turn, id string) { commitFiles(t, p, id+".txt") },
+		func(c *server.Config) { c.WebAddr = "127.0.0.1:0" })
+	servertest.SetProjectRepoNoAutoMerge(t, f.Store, "proj", f.Repo)
+	f.runEpic(t, wire.EventRootCompleted)
+
+	// Left unmerged, so not squashed.
+	if got := f.commitsIn(t, "main.."+schedEpic); got != "2" || f.ticketLines(t, "main.."+schedEpic) != 2 {
+		t.Fatalf("branch has %s commits and %d ticket lines, want 2 and 2", got, f.ticketLines(t, "main.."+schedEpic))
+	}
+	if refs := f.squashedRefs(t); len(refs) != 0 {
+		t.Fatalf("squashed refs = %v, want none before the merge", refs)
+	}
+	main, tip := f.Git(t, "rev-parse", "main"), f.Git(t, "rev-parse", schedEpic)
+
+	hs, err := f.H.Client.Handshake(t.Context())
+	if err != nil || hs.WebURL == "" {
+		t.Fatalf("handshake web_url = %q (err %v)", hs.WebURL, err)
+	}
+	body := `{"address":"proj:` + schedEpic + `","state":"` + string(wire.EpicStateAwaitingMerge) + `"}`
+	code, res := servertest.WebPostJSON(t, hs.WebURL+"/v1/epics/merge", body, servertest.Login(t, f.H.StateDir, hs.WebURL), "", servertest.JSONPost(hs.WebURL))
+	if code != http.StatusOK || servertest.ReasonOf(t, res) != "" {
+		t.Fatalf("merge = %d %s", code, res)
+	}
+
+	f.assertSquashedOnto(t, main)
+	if got := f.Git(t, "rev-parse", "refs/gx/squashed/"+schedEpic); got != tip {
+		t.Errorf("saved tip = %s, want %s", got, tip)
+	}
+	for _, id := range []string{"01", "02"} {
+		if md := servertest.ReadFile(t, f.TicketFile(t, id)); !strings.Contains(md, "status: done") {
+			t.Errorf("ticket %s is not done:\n%s", id, md)
+		}
+	}
+	f.AssertStamps(t, true)
 }
 
 func TestWeb_EpicMergeChecksTheShownState(t *testing.T) {

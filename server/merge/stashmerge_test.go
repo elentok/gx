@@ -194,6 +194,29 @@ func TestStashMerge_RecordsTheBackupOnTheRootAndTheRunLogAndKeepsTheRootUnmerged
 	}
 }
 
+func TestStashMerge_SquashesACommitAddedAfterThePause(t *testing.T) {
+	t.Parallel()
+	f := stashMergeFixture(t)
+	main := f.Git(t, "rev-parse", "main")
+	dir := filepath.Join(t.TempDir(), "late")
+	f.Git(t, "worktree", "add", "--force", dir, schedEpic)
+	testutil.WriteFile(t, dir, "second.txt", "second")
+	testutil.CommitAll(t, dir, "second")
+	tip := f.Git(t, "rev-parse", schedEpic)
+
+	res, err := f.H.Client.Tickets.EpicStashMerge(context.Background(), "proj:"+schedEpic)
+	if err != nil || res.Refused || res.TrunkConflict == "" {
+		t.Fatalf("stash-merge = %+v, %v; want a trunk-conflict ticket", res, err)
+	}
+
+	if got := f.commitsIn(t, strings.TrimSpace(main)+"..main"); got != "1" {
+		t.Errorf("new commits on main = %s, want 1", got)
+	}
+	if got := f.Git(t, "rev-parse", "refs/gx/squashed/"+schedEpic); got != tip {
+		t.Errorf("saved tip = %s, want %s", got, tip)
+	}
+}
+
 func TestStashMerge_RefusesAnEpicWithAPullRequestAndTouchesNothing(t *testing.T) {
 	t.Parallel()
 	f := stashMergeFixture(t)

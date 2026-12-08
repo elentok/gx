@@ -732,6 +732,7 @@ var Scenarios = map[string]scenario{
 	// dirty-trunk: a complete epic whose merge is paused because trunk's checkout
 	// holds an uncommitted same.txt that the epic's branch also adds, so
 	// restoring the stash after the merge conflicts.
+	"squash-merge": squashMergeScenario(),
 	"dirty-trunk": {
 		Epics: []epic{{Project: project, Name: "dirty-epic", Tickets: []ticket{
 			{ID: "01", Slug: "built", Opts: servertest.TicketOpts{Status: "done"}},

@@ -254,6 +254,29 @@ func TestMergeFork_AnEpicWithAPRIsNeverMergedLocally(t *testing.T) {
 	}
 }
 
+func TestMergeFork_AnEpicWithAPRKeepsItsCommits(t *testing.T) {
+	t.Parallel()
+	f := newForkFixtureWith(t, map[string]servertest.TicketOpts{"01": {}, "02": {}}, nil)
+	if err := epicstamp.StampEpicFields(filepath.Join(f.Store, "proj", schedEpic), map[string]any{"pr_number": 5, "pr_url": "https://github.com/o/r/pull/5"}); err != nil {
+		t.Fatal(err)
+	}
+	f.H.Server.Rescan()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	evs := f.QueueEpic(ctx, t, "01")
+	servertest.WaitForEvent(ctx, t, evs, wire.EventRootCompleted, "proj:"+schedEpic)
+
+	if got := strings.Count(f.Git(t, "log", "--format=%B", "main.."+schedEpic), "Ralph-Loop-Ticket:"); got != 2 {
+		t.Errorf("ticket lines on the branch = %d, want 2", got)
+	}
+	if got := strings.TrimSpace(f.Git(t, "rev-list", "--count", "main.."+schedEpic)); got != "2" {
+		t.Errorf("commits on the branch = %s, want 2", got)
+	}
+	if got := strings.TrimSpace(f.Git(t, "for-each-ref", "refs/gx/squashed/")); got != "" {
+		t.Errorf("squashed refs = %s, want none", got)
+	}
+}
+
 func TestMergeFork_TrunkMovingTwiceForksAThirdThenPausesAtTheCap(t *testing.T) {
 	t.Parallel()
 	f := newForkFixture(t, nil)
