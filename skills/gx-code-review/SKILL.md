@@ -39,8 +39,10 @@ stop and fix the ticket's frontmatter before doing anything else.
   list, spec path, review skill paths, per-file index), the per-area diff files
   (`diff-<area>-<n>.diff`, each at most 32 KB and under 2000 lines; docs, fixtures and lockfiles
   stay out of the code diffs), the ticket digests (`tickets-<n>.md`, each a range of at most 12
-  code-changing tickets with their title, status, scope and `## Spec deviations`) and
-  `deviations.md`. It prints `bundle:`, `index:`, `spec:` and `merge-base:`, the commit count and
+  code-changing tickets with their title, status, scope and `## Spec deviations`), the range diff
+  files (`range-<n>-<area>-<m>.diff`, the part of the diff that belongs to the tickets of digest
+  `<n>`, listed per range under `## Range diff files` in `index.md`), `deviations.md` and
+  `late-tickets.md` (the tickets filed after this code-review ticket, without deviations). It prints `bundle:`, `index:`, `spec:` and `merge-base:`, the commit count and
   the review skill paths; the commit list is only in `index.md`. It fails here — not inside a
   subagent — if the merge-base can't be resolved or the diff is empty. Do not run `git diff` or
   `git log` yourself.
@@ -95,16 +97,18 @@ and the tried paths its line lists for each, and end your turn.
 
 ### Size gate
 
-Count the changed lines from the bundle's diff files (insertions plus deletions). At
-or under about 50 changed lines, skip the Quality subagents: a configured review skill costs far more
+Count the changed lines (insertions plus deletions) in the whole diff files
+(`diff-<area>-<n>.diff`) only. The range files repeat the same changes, so counting them would count a
+line twice or more. At or under about 50 changed lines, skip the Quality subagents: a configured review skill costs far more
 than it finds on a diff that small. The Spec subagent still runs. Note the skip in the ticket body at
 step 7.
 
 ### Shared review file
 
 Reviewers must not each re-run the diff and the same searches. The bundle from step 1 is the shared
-review file: pass every subagent the `index.md` path and the area files for its own scope (go, tests,
-web, docs). They read those files instead of running `git diff` themselves. They may Read a changed
+review file: pass every subagent the `index.md` path and the diff files for its own scope. A Quality
+reviewer and the consultant get the whole area files (go, tests, web, docs). A Spec reviewer gets its
+range's diff files instead (see **Spec subagents** below). They read those files instead of running `git diff` themselves. They may Read a changed
 file for more context, but not re-run the diff or a search a file already holds. For the output of
 any search you ran yourself (say, a `rg` for a symbol the diff changes), write one more file in your
 scratchpad directory (with a file write) and pass its path too.
@@ -194,12 +198,15 @@ reports yourself".
   When there is none, the digest stands in for it.
 - The `index.md` path and, when it applies, the [Slice rule](#slice-rule). It limits items (a) and
   (b) of the brief below.
+- Its range's diff files, as `index.md` lists them under `## Range diff files`. Give it no whole
+  `diff-<area>-<n>.diff` file. Add: "Your scope is these range files. Other ranges' files are not in
+  your diff, so check the worktree before you report a requirement as missing."
 - Its range's digest path. The digest holds the range's tickets and their deviation lines, so add:
-  "Read the digest instead of looping `gx tickets show`. Do not read `deviations.md` more than
-  once."
-- The `deviations.md` path, for the tickets filed after this one.
-- With the deviations: "These are claims to check, not exclusions. Verify each deviation against the
-  code before skipping it. Report a stale or wrong one as a finding."
+  "Read the digest instead of looping `gx tickets show`." Do not pass it `deviations.md`.
+- The `late-tickets.md` path, for the tickets filed after this one. They are follow-ups of the
+  review, not scope creep.
+- With the digest's deviation lines: "These are claims to check, not exclusions. Verify each
+  deviation against the code before skipping it. Report a stale or wrong one as a finding."
 - The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour
   in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where
   the implementation looks wrong. Quote the spec line — or the ticket address and line — for each
@@ -217,11 +224,11 @@ reports yourself".
   `head`."
 
 A Spec subagent's range is its digest's range, so ranges never overlap. `<R>` is the ticket count of
-that range; `<M>` is only the epic total. With no digest (M is 0), run one Spec subagent on the spec alone. The Spec calls
-go in the same message as the quality calls.
+that range; `<M>` is only the epic total. With no digest (M is 0), run one Spec subagent with the spec
+and the whole diff files. The Spec calls go in the same message as the quality calls.
 
 **Coverage.** After the results return, check each `Covered:` line. When a range is only partly
-covered, re-dispatch a Spec subagent for the tickets left out, with a new report path, before triage; it follows the same wave rule. Never let a partial
+covered, re-dispatch a Spec subagent for the tickets left out, with a new report path and the diff files of the same range, before triage; it follows the same wave rule. Never let a partial
 review read as a full one: step 7 records `Spec reviewed N of M code-changing tickets`, with N counted from the
 `Covered:` lines.
 
@@ -248,7 +255,7 @@ already shipped, what the epic was for), as the digest paths, and the `deviation
 to answer "already covered by a fix ticket?" from the late-ticket list in `deviations.md`, not by
 searching tickets. Also give
 it the paths it would otherwise hunt for: the output of `gx tickets root`, the spec path (when there
-is one), the review file paths from step 3, and, for a finding that touches
+is one), the review file paths from step 3 (the whole diff files, not the range files), and, for a finding that touches
 `webui/e2e/*.e2e.ts`, the `gx-playwright-tests` skill and the `.ai/index.md` Testing section. Tell it to verify a claim with one grep or one read, not to
 re-run searches the reviewers already ran. The reachability proof of a bug below is the exception: it
 reads as much of the call path as the proof needs. Give it the same test rules as the Quality

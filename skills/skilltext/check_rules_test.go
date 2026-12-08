@@ -101,6 +101,9 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"code-review per-area files, spec path and coverage", "gx-code-review/SKILL.md", []string{
 			"at most 32 KB and under 2000 lines", "several chunks", "`offset` and `limit`", "`Not read: <diff files, or none>`", "listed under `Not read:`", "`gx tickets epic design <epic address>`", "`Covered:", "Spec reviewed N of M code-changing tickets", "Covered: <addresses reviewed> of <R> code-changing tickets", "`<R>` is the ticket count of that range", "`<M>` is only the epic total", "split parents with no commit of their own", "split-parent list", "nested splits", "must be in a `Covered:` line", "`implement` tickets plus their fix children", "`gx tickets root`", "**deferred**, never **approved**",
 		}},
+		{"code-review range diffs", "gx-code-review/SKILL.md", []string{
+			"`range-<n>-<area>-<m>.diff`", "`late-tickets.md`", "each chunk of its own scope in full",
+		}},
 		{"code-review report files", "gx-code-review/SKILL.md", []string{
 			"### Report files", "`###` or deeper", "Reply with the report path", "`Covered:` and `Not read:`",
 			"verdict lines", "report file paths",
