@@ -2,12 +2,14 @@ package scripts_test
 
 import (
 	"bufio"
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -28,7 +30,9 @@ func watchCmd(t *testing.T, args ...string) *exec.Cmd {
 	t.Helper()
 	bin := t.TempDir()
 	writeExe(t, filepath.Join(bin, "probe"), watchProbe)
-	cmd := exec.Command("bash", append([]string{"watch-changes.sh"}, args...)...)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	t.Cleanup(cancel)
+	cmd := exec.CommandContext(ctx, "bash", append([]string{"watch-changes.sh"}, args...)...)
 	cmd.Env = []string{"PATH=" + bin + ":/usr/bin:/bin", "PROBE_CALLS=" + filepath.Join(bin, "calls")}
 	cmd.Stderr = os.Stderr
 	return cmd
@@ -57,7 +61,8 @@ func TestWatchChanges_OneStampedLinePerChange(t *testing.T) {
 		}
 		lines = append(lines, text)
 		if text == "last word" {
-			if err := cmd.Process.Signal(os.Interrupt); err != nil {
+			// A background shell can leave SIGINT ignored in the watcher.
+			if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -66,7 +71,7 @@ func TestWatchChanges_OneStampedLinePerChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := cmd.Wait(); err != nil {
-		t.Errorf("interrupted watch: %v, want a clean exit", err)
+		t.Errorf("watch exited with %v after changes %q, want a clean exit", err, lines)
 	}
 	if want := []string{"b", `c\nd`, "last word"}; !slices.Equal(lines, want) {
 		t.Errorf("lines = %q, want %q", lines, want)
