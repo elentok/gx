@@ -110,7 +110,8 @@ func TestSchedulingPort_ABlocksBAndCAndTheyMergeInOrder(t *testing.T) {
 		t.Errorf("turns = %v, want 01 before 02 and 03", order)
 	}
 	f.AssertMerged(t, "01", "02", "03")
-	if n := strings.Count(f.Git(t, "log", "--format=%s", schedEpic), "work "); n != 3 {
+	// %B: the epic's merge squashes the commits and lists their subjects in the body.
+	if n := strings.Count(f.Git(t, "log", "--format=%B", schedEpic), "work "); n != 3 {
 		t.Errorf("feature branch has %d work commits, want exactly 3", n)
 	}
 }
@@ -172,7 +173,7 @@ func TestSchedulingPort_PauseThenResumeReusesBranchAndMergesBothCommitsOnce(t *t
 			t.Errorf("feature branch lacks %s.txt (got %q)", name, got)
 		}
 	}
-	if n := strings.Count(f.Git(t, "log", "--format=%s", schedEpic), "work "); n != 2 {
+	if n := strings.Count(f.Git(t, "log", "--format=%B", schedEpic), "work "); n != 2 {
 		t.Errorf("feature branch has %d work commits, want pre and post exactly once", n)
 	}
 	if left := strings.TrimSpace(f.Git(t, "branch", "--list", "ralph-loop/*")); left != "" {
