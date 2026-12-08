@@ -3,6 +3,7 @@ package merge
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 
 	"github.com/elentok/gx/git/history"
@@ -51,7 +52,7 @@ type MergeDeps struct {
 	CherryPickInProgress func(dir string) (bool, error)
 	AppendTrailers       func(dir string, trailers ...history.Trailer) error
 	StampTrailerRange    func(dir, start string, trailers ...history.Trailer) error
-	MergedTickets        func(dir, base, featureBranch string, otherNames ...string) (map[string]bool, error)
+	MergedTickets        func(dir, base, featureBranch string, names []string) (map[string]bool, error)
 	// SessionHomes are where the merging session's transcripts are read from.
 	SessionHomes metrics.SessionHomes
 }
@@ -192,11 +193,15 @@ func alreadyApplied(d MergeDeps, lp MergeParams) (bool, error) {
 	if applied {
 		return true, nil
 	}
-	var otherNames []string
+	names := []string{lp.FeatureBranch}
 	if a, ok := tickets.AddressOfPath(lp.TicketPath, lp.TicketID); ok {
-		otherNames = []string{a.Epic}
+		// TicketPath is <scratch dir>/<epic>/issues/<file>.
+		scratchDir := filepath.Dir(filepath.Dir(filepath.Dir(lp.TicketPath)))
+		if names, err = NamesOfEpic(scratchDir, a.Epic); err != nil {
+			return false, fmt.Errorf("reading the epic names of ticket %s: %w", lp.TicketID, err)
+		}
 	}
-	merged, err := d.MergedTickets(lp.FeatureWorktree, lp.SourceRange.Base, lp.FeatureBranch, otherNames...)
+	merged, err := d.MergedTickets(lp.FeatureWorktree, lp.SourceRange.Base, lp.FeatureBranch, names)
 	if err != nil || !merged[lp.TicketID] {
 		return false, nil
 	}

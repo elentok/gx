@@ -74,7 +74,7 @@ type VerifyDeps struct {
 	// ListSessions may be nil (no runner): every Leftovers.Tab is then nil.
 	ListSessions func(epic string) ([]agentrunner.Session, error)
 	// MergedTickets defaults to mergedTickets (the trailer rung).
-	MergedTickets func(dir, featureBranch string, otherNames ...string) (map[string]bool, error)
+	MergedTickets func(dir, featureBranch string, names []string) (map[string]bool, error)
 }
 
 func verifyDepsOf(d deps.Deps) VerifyDeps {
@@ -103,7 +103,7 @@ func DefaultVerifyDeps(runner agentrunner.Runner) VerifyDeps {
 // branch name.
 type VerifyParams struct {
 	Epic string
-	// Names are the other names a ticket trailer may use (merge.EpicNames).
+	// Names are all the names a ticket trailer may use (merge.EpicNames).
 	Names           []string
 	FeatureWorktree string
 	WorktreeDir     string
@@ -146,7 +146,7 @@ func VerifyEpic(vd VerifyDeps, p VerifyParams) ([]TicketVerification, error) {
 	if mergedFn == nil {
 		mergedFn = merge.MergedTickets
 	}
-	merged, mergedErr := mergedFn(p.FeatureWorktree, p.Epic, p.Names...)
+	merged, mergedErr := mergedFn(p.FeatureWorktree, p.Epic, p.Names)
 
 	paths := reconcilePaths{FeatureWorktree: p.FeatureWorktree, WorktreeDir: p.WorktreeDir}
 	out := make([]TicketVerification, 0, len(p.Tickets))

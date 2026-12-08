@@ -207,15 +207,15 @@ func TestMergeTicket_TrailerOnly_IsAmbiguousNamingTheSHAs(t *testing.T) {
 	d.IsAncestor = func(dir, ancestor, descendant string) (bool, error) { return false, nil }
 	d.PatchesApplied = func(dir, upstream, base, branch string) (bool, error) { return false, nil }
 	lp.TicketPath = filepath.Join(t.TempDir(), "proj", "folder", "issues", "03-x.md")
-	var names []string
-	d.MergedTickets = func(dir, base, branch string, otherNames ...string) (map[string]bool, error) {
-		names = otherNames
+	var got []string
+	d.MergedTickets = func(dir, base, branch string, names []string) (map[string]bool, error) {
+		got = names
 		return map[string]bool{"03": true}, nil
 	}
 
 	res, err := MergeTicket(d, lp)
-	if !slices.Equal(names, []string{"folder"}) {
-		t.Errorf("other names = %v, want the epic folder", names)
+	if !slices.Equal(got, []string{"folder"}) {
+		t.Errorf("names = %v, want the epic folder", got)
 	}
 	var amb *AmbiguousMergeError
 	if !errors.As(err, &amb) {
@@ -228,11 +228,41 @@ func TestMergeTicket_TrailerOnly_IsAmbiguousNamingTheSHAs(t *testing.T) {
 	}
 }
 
+// The epic folder is the feature branch, while the ticket line on it names the
+// epic's stored or listed branch.
+func TestMergeTicket_TrailerUnderAnotherEpicName_IsAmbiguous(t *testing.T) {
+	for name, files := range map[string]map[string]string{
+		"stored branch": {"main/ticket.md": "---\nbranch_name: other\n---\n# E\n"},
+		"listed branch": {
+			"main/ticket.md":   "---\nstatus: open\n---\n# E\n",
+			"design/ticket.md": "---\nkind: map\nslices:\n  - {epic: main, branch: other}\n---\n# D\n",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, lp := mergeFixture(t, false)
+			testutil.WriteFile(t, dir, "earlier.txt", "x\n")
+			testutil.CommitAll(t, dir, "earlier merge\n\n"+TicketTrailerKey+": proj:other/03")
+			store := t.TempDir()
+			for path, body := range files {
+				testutil.WriteFile(t, store, "proj/"+path, body)
+			}
+			lp.TicketPath = filepath.Join(store, "proj", "main", "issues", "03-x.md")
+
+			res, err := MergeTicket(MergeDepsOf(fakes.TestDeps()), lp)
+
+			var amb *AmbiguousMergeError
+			if !errors.As(err, &amb) {
+				t.Fatalf("MergeTicket = (%+v, %v), want an ambiguous-merge error", res, err)
+			}
+		})
+	}
+}
+
 func TestMergeTicket_TrailerOnlyWithoutRecordedSHA_SaysNone(t *testing.T) {
 	_, lp := mergeFixture(t, false)
 	d := MergeDepsOf(fakes.TestDeps())
 	d.PatchesApplied = func(dir, upstream, base, branch string) (bool, error) { return false, nil }
-	d.MergedTickets = func(dir, base, branch string, _ ...string) (map[string]bool, error) {
+	d.MergedTickets = func(dir, base, branch string, _ []string) (map[string]bool, error) {
 		return map[string]bool{"03": true}, nil
 	}
 

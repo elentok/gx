@@ -247,7 +247,7 @@ func rejectResolvedPick(d deps.Deps, p iterationParams, pre string) (string, err
 	if err != nil {
 		return "", err
 	}
-	names, err := namesOfEpic(p.ScratchDir, p.FeatureBranch)
+	names, err := merge.NamesOfEpic(p.ScratchDir, p.FeatureBranch)
 	if err != nil {
 		return "", err
 	}

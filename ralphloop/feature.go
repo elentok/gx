@@ -13,7 +13,6 @@ import (
 	"github.com/elentok/gx/ralphloop/merge"
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/ralphloop/worktree"
-	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketgit"
 )
@@ -205,24 +204,11 @@ func startingPoint(o OneIteration) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	names, err := namesOfEpic(o.ScratchDir, o.Epic)
+	names, err := merge.NamesOfEpic(o.ScratchDir, o.Epic)
 	if err != nil {
 		return "", err
 	}
 	return merge.StartingPoint(o.RepoDir, trunk, o.Epic, names)
-}
-
-// namesOfEpic is merge.EpicNames of the epic folder, or the folder name alone
-// when there is no such epic.
-func namesOfEpic(scratchDir, folder string) ([]string, error) {
-	epics, err := tickets.Load(scratchDir)
-	if err != nil {
-		return nil, err
-	}
-	if i := slices.IndexFunc(epics, func(e tickets.Epic) bool { return e.Name == folder }); i >= 0 {
-		return merge.EpicNames(epics[i]), nil
-	}
-	return []string{folder}, nil
 }
 
 // epicHasRun reports whether any ticket of the epic has launched: its run log

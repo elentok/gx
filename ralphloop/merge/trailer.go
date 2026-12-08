@@ -19,6 +19,20 @@ func EpicNames(e tickets.Epic) []string {
 	return names
 }
 
+// NamesOfEpic is EpicNames of the epic folder under scratchDir, or the folder
+// name alone when there is no such epic. It loads the whole project, because
+// only that sets the listed branch.
+func NamesOfEpic(scratchDir, folder string) ([]string, error) {
+	epics, err := tickets.Load(scratchDir)
+	if err != nil {
+		return nil, err
+	}
+	if i := slices.IndexFunc(epics, func(e tickets.Epic) bool { return e.Name == folder }); i >= 0 {
+		return EpicNames(epics[i]), nil
+	}
+	return []string{folder}, nil
+}
+
 // TicketIDIn is the ticket id of a TicketTrailerKey value that names one of
 // names (an epic's EpicNames).
 func TicketIDIn(value string, names []string) (id string, ok bool) {

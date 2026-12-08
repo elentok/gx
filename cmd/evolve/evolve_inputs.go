@@ -516,7 +516,7 @@ func defaultMerged(storePath string) func(project string, epic tickets.Epic) (ma
 				break
 			}
 		}
-		return merge.MergedTickets(repo.Root, ref, merge.EpicNames(epic)...)
+		return merge.MergedTickets(repo.Root, ref, merge.EpicNames(epic))
 	}
 }
 

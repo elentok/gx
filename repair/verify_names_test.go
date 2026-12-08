@@ -24,8 +24,8 @@ func TestVerify_PassesEveryEpicNameToTheTrailerLookup(t *testing.T) {
 			RevParse:       func(string, string) (string, error) { return "", missing },
 			MergeBase:      func(string, string, string) (string, error) { return "", missing },
 			WorktreeExists: func(string) (bool, error) { return false, nil },
-			MergedTickets: func(dir, branch string, otherNames ...string) (map[string]bool, error) {
-				got = append([]string{branch}, otherNames...)
+			MergedTickets: func(dir, branch string, names []string) (map[string]bool, error) {
+				got = names
 				return nil, nil
 			},
 		},

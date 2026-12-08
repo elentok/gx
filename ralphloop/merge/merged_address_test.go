@@ -80,7 +80,7 @@ func TestMergedTicketsSince_SkipsTrailersReachableFromBase(t *testing.T) {
 		t.Fatalf("AppendTrailer: %v", err)
 	}
 
-	got, err := MergedTicketsSince(dir, base, "main")
+	got, err := MergedTicketsSince(dir, base, "main", []string{"main"})
 	if err != nil {
 		t.Fatalf("MergedTicketsSince: %v", err)
 	}
@@ -98,7 +98,7 @@ func TestMergedTickets_CountsTheEpicsOtherNames(t *testing.T) {
 		"Ralph-Loop-Ticket: main/01\nRalph-Loop-Ticket: proj:folder/02\n"+
 		"Ralph-Loop-Ticket: listed/03\nRalph-Loop-Ticket: proj:other/04")
 
-	got, err := MergedTickets(dir, "main", "folder", "listed")
+	got, err := MergedTickets(dir, "main", []string{"main", "folder", "listed"})
 	if err != nil {
 		t.Fatalf("MergedTickets: %v", err)
 	}
@@ -123,7 +123,7 @@ func TestMergedTickets_ReadsOldAndNewTrailerForms(t *testing.T) {
 		}
 	}
 
-	got, err := MergedTickets(dir, "main")
+	got, err := MergedTickets(dir, "main", []string{"main"})
 	if err != nil {
 		t.Fatalf("MergedTickets: %v", err)
 	}

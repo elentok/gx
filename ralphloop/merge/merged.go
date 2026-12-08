@@ -18,15 +18,15 @@ func EpicTrailerLines(dir, ref string, epic tickets.Epic) (added, removed int, e
 
 // MergedTickets reports which tickets have a commit reachable from
 // featureBranch stamped with their Ralph-Loop-Ticket trailer (see
-// TicketTrailerValue) under featureBranch or one of otherNames (the epic's
-// EpicNames), keyed by ticket identifier — a single history.TrailerMap
+// TicketTrailerValue) under one of names (the epic's EpicNames, the whole
+// list), keyed by ticket identifier — a single history.TrailerMap
 // call replacing what would otherwise be one TrailerCommitExists shell-out
 // per ticket. It is VerifyEpic's trailer rung. A returned error means the
 // check itself couldn't run (e.g. dir isn't a git repo, or featureBranch
 // doesn't exist) — callers must keep that "unknown" outcome distinct from a
 // ticket simply being absent from a successfully-computed map ("not merged").
-func MergedTickets(dir, featureBranch string, otherNames ...string) (map[string]bool, error) {
-	return MergedTicketsSince(dir, "", featureBranch, otherNames...)
+func MergedTickets(dir, featureBranch string, names []string) (map[string]bool, error) {
+	return MergedTicketsSince(dir, "", featureBranch, names)
 }
 
 // MergedTicketsSince is MergedTickets over the commits of base..featureBranch
@@ -34,7 +34,7 @@ func MergedTickets(dir, featureBranch string, otherNames ...string) (map[string]
 // iteration base: a trailer reachable from it predates the iteration, such as
 // one left on trunk by an earlier epic with the same slug, so it can't mean
 // this iteration merged.
-func MergedTicketsSince(dir, base, featureBranch string, otherNames ...string) (map[string]bool, error) {
+func MergedTicketsSince(dir, base, featureBranch string, names []string) (map[string]bool, error) {
 	ref := featureBranch
 	if base != "" {
 		ref = base + ".." + featureBranch
@@ -44,7 +44,6 @@ func MergedTicketsSince(dir, base, featureBranch string, otherNames ...string) (
 		return nil, err
 	}
 	merged := make(map[string]bool, len(trailers))
-	names := append([]string{featureBranch}, otherNames...)
 	for value := range trailers {
 		identifier, ok := TicketIDIn(value, names)
 		if !ok {
