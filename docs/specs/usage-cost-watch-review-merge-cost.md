@@ -529,3 +529,12 @@ Mock commands (stories 25 to 38)
   up to about 15% of mock cost.
 - We accept that `git blame` and `git bisect` on trunk point to a whole epic, and that one ticket
   cannot be reverted alone (ADR 0055).
+
+## Slices
+
+- `usage-cost-watch-review-merge-cost-impl-1`, "Cheaper code review, merge sessions and launches",
+  stories 1 to 9 and 21. Reviews and merge sessions use less of the usage limit.
+- `usage-cost-watch-review-merge-cost-impl-2`, "One commit per epic merge", stories 10 to 20. A local
+  epic merge puts one commit on trunk.
+- `usage-cost-watch-review-merge-cost-impl-3`, "Cheaper ticket writers and UI mocks", stories 22 to
+  38. Drafts hold more facts, and gx commands save and screenshot UI mocks.
