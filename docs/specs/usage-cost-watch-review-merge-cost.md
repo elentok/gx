@@ -63,8 +63,9 @@ All quality checks stay.
 12. As the person, I want gx to keep the old commits and never lose them, also after a second squash,
     so that I can get them back.
 13. As the person, I want a branch with no ticket lines, or with one commit, to stay as it is.
-14. As the person, I want a pull request epic to keep its commits, and `gx merge` to refuse to merge
-    it, because other people may have pushed to it and I merge it on GitHub.
+14. As the person, I want a pull request epic to keep its commits, `gx merge` to refuse to merge it
+    and `gx-cleanup` not to offer that merge, because other people may have pushed to it and I merge
+    it on GitHub.
 15. As the person, I want the branch squashed before a merge agent gets it, so that the agent
     resolves conflicts once.
 16. As the person, I want gx to still know that every ticket of a squashed epic is merged.
@@ -155,6 +156,13 @@ All quality checks stay.
   pull request, squashes nothing, moves no branch and does not stamp `merged_at`. `gx-merge` in
   manual mode stops on that error, as it does on any command error. The pull request's conflict merge
   ticket never runs `gx merge`, so it still works.
+- `gx merge` finds a branch's epic as the server does, by matching the branch against the branch of
+  each loaded epic (`SliceBranch()`), not by taking the branch name as the epic's folder name. An
+  epic's branch can differ from its folder name. The epic it finds is used for the pull request
+  refusal, the squash subject, the saved tip ref and the `merged_at` stamp.
+- `gx cleanup scan` reports an epic's pull request. `gx-cleanup` lists a done, unmerged epic that
+  has one as "waiting on its pull request", report only. It is never a merge candidate or a "merge,
+  skip review" pick, and gets no other action for that merge.
 - The squash is its own step on the epic branch, run before anything moves trunk to that branch, also
   when no rebase is needed. It is not part of the shared fast-forward function, because the server
   also fast-forwards without it: the landing over uncommitted files on trunk and "Stash, merge and
@@ -299,7 +307,10 @@ function ran.
   the ticket lines as git's trailer lookup reads them, the saved tips, a second squash, a branch left
   alone, an epic with a pull request through both callers, the manual merge trigger, a landing over
   uncommitted files, "Stash, merge and restore", a stacked epic, and a stacked epic whose first epic
-  was rebased again after the stacking.
+  was rebased again after the stacking. Cover also an epic whose branch is not its folder name, with
+  and without a pull request.
+- **The `gx cleanup scan` command.** Reason: existing tests read its JSON. Cover an epic with a pull
+  request.
 - **The `gx tickets review-bundle` command.** Reason: the existing bundle tests read the written
   files. Cover a range's diff, a file with no ticket and an epic with one range.
 - **The `gx tickets draft` and `draft submit` commands.** Reason: existing tests cover both.
@@ -359,6 +370,13 @@ Squash on merge (stories 10 to 16)
 - CLI: for an epic whose ticket store entry has a pull request number, `gx merge <branch>` exits
   non-zero and names the pull request. Trunk and the branch do not move, no ref appears under
   `refs/gx/squashed/` and the epic gets no `merged_at`.
+- CLI: for an epic whose branch is not its folder name and that has a pull request number,
+  `gx merge <branch>` refuses it the same way. Without the number it merges: the subject starts with
+  the epic's name, the old tip is in `refs/gx/squashed/<epic>` and that epic gets `merged_at`.
+- CLI: `gx cleanup scan --json` on a done, unmerged epic with a pull request number reports the pull
+  request.
+- Skill text: the installed `gx-cleanup` lists such an epic as "waiting on its pull request", report
+  only, and keeps it out of the merge candidates and the "merge, skip review" pick.
 - Server: on an epic with two ticket commits, put an uncommitted file on trunk that does not
   conflict and press Merge, so that it lands over the dirty trunk. Trunk gets one new commit,
   `refs/gx/squashed/<epic>` holds the old tip and the uncommitted file is still there.
