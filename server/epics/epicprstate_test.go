@@ -41,6 +41,8 @@ func TestPRStates_SummaryListAndNeedsYou(t *testing.T) {
 		{"pr text failed", tickets.Epic{MergeBlockKind: "pr-text-failed", MergeBlockReason: "no text", Tickets: []tickets.Ticket{done}}, "pr", wire.EpicStatePaused, wire.EpicListPRTextFailed, PillPRTextFailed, wire.SectionNeedsYou, "Implemented", "no text"},
 		{"awaiting merge unchanged", tickets.Epic{Tickets: []tickets.Ticket{done}}, "merge", wire.EpicStateAwaitingMerge, wire.EpicListAwaitingMerge, "", wire.SectionImplementing, "Implemented", ""},
 		{"merge blocked unchanged", tickets.Epic{MergeBlockKind: "needs-rebase", MergeBlockReason: "behind", Tickets: []tickets.Ticket{done}}, "merge", wire.EpicStatePaused, wire.EpicListMergeBlocked, PillMergeBlocked, wire.SectionNeedsYou, "Implemented", "behind"},
+		{"dirty trunk with a pr", tickets.Epic{PRNumber: 3, MergeBlockKind: "dirty-trunk", MergeBlockReason: "a.txt", Tickets: []tickets.Ticket{done}}, "merge", wire.EpicStatePROpen, wire.EpicListPROpen, "", wire.SectionImplementing, "Implemented", ""},
+		{"needs rebase with a pr stays blocked", tickets.Epic{PRNumber: 3, MergeBlockKind: "needs-rebase", MergeBlockReason: "behind", Tickets: []tickets.Ticket{done}}, "merge", wire.EpicStatePaused, wire.EpicListMergeBlocked, PillMergeBlocked, wire.SectionNeedsYou, "Implemented", "behind"},
 		{"merging unchanged", tickets.Epic{Tickets: []tickets.Ticket{done, mergeSummaryTicket("02", "open")}}, "pr", wire.EpicStateMerging, wire.EpicListMerging, "", wire.SectionImplementing, "Merging...", ""},
 	}
 	for _, tc := range cases {

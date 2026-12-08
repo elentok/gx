@@ -17,6 +17,7 @@ import (
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 )
 
 // stashMergeFixture pauses the epic on a dirty trunk: the branch adds same.txt,
@@ -190,6 +191,40 @@ func TestStashMerge_RecordsTheBackupOnTheRootAndTheRunLogAndKeepsTheRootUnmerged
 		if row.Name == "waiter" && (len(row.Blockers) != 1 || row.Blockers[0].Address != "proj:"+schedEpic) {
 			t.Errorf("waiter blockers = %+v, want [proj:%s]", row.Blockers, schedEpic)
 		}
+	}
+}
+
+func TestStashMerge_RefusesAnEpicWithAPullRequestAndTouchesNothing(t *testing.T) {
+	t.Parallel()
+	f := stashMergeFixture(t)
+	if err := epicstamp.StampEpicFields(filepath.Join(f.Store, "proj", schedEpic), map[string]any{"pr_number": 5, "pr_url": "https://github.com/o/r/pull/5"}); err != nil {
+		t.Fatal(err)
+	}
+	f.H.Server.Rescan()
+	main, branch := f.Git(t, "rev-parse", "main"), f.Git(t, "rev-parse", schedEpic)
+
+	res, err := f.H.Client.Tickets.EpicStashMerge(context.Background(), "proj:"+schedEpic)
+
+	if err != nil || res.Reason != wire.ReasonHasPR || !strings.Contains(res.Message, "#5") {
+		t.Errorf("stash-merge = %+v, %v, want the has-pr refusal naming PR #5", res, err)
+	}
+	if got := f.Git(t, "rev-parse", "main"); got != main {
+		t.Errorf("main moved to %s", got)
+	}
+	if got := f.Git(t, "rev-parse", schedEpic); got != branch {
+		t.Errorf("epic branch moved to %s", got)
+	}
+	if got := f.read(t, "same.txt"); got != "local" {
+		t.Errorf("same.txt = %q, want the local edit", got)
+	}
+	if refs := f.backupRefs(t); len(refs) != 0 {
+		t.Errorf("backup refs = %v, want none", refs)
+	}
+	if got := f.Git(t, "for-each-ref", "refs/gx/squashed/"); got != "" {
+		t.Errorf("squashed refs = %q, want none", got)
+	}
+	if got := tickets.LoadEpicTicketMD(filepath.Join(f.Store, "proj", schedEpic)).MergeBlockKind; got != string(events.DirtyTrunk) {
+		t.Errorf("stored block = %q, want dirty-trunk kept", got)
 	}
 }
 

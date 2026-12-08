@@ -27,6 +27,10 @@ func (s *Landing) EpicStashMerge(req wire.QueueRequest) (wire.QueueResult, error
 	if err != nil {
 		return mergeVerbError(err)
 	}
+	// The stored block outlives the pull request (see epics.EpicMergeBlocked).
+	if m.epic.PRNumber != 0 && m.epic.MergeBlockKind == string(events.DirtyTrunk) {
+		return queue.Refusal(wire.ReasonHasPR, fmt.Sprintf("%s has PR #%d: merge it on GitHub", m.root, m.epic.PRNumber)), nil
+	}
 	prKind := m.epic.MergeBlockKind == string(events.PRDirtyTrunk)
 	if m.epic.MergeBlockKind != string(events.DirtyTrunk) && !prKind {
 		return queue.Refusal(wire.ReasonNotDirtyTrunk, m.root.String()+" is not paused on a dirty trunk"), nil

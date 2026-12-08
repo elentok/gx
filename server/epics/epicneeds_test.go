@@ -49,6 +49,35 @@ func TestEpicList_DirtyTrunkCardHasBothActions(t *testing.T) {
 	}
 }
 
+func TestEpicList_DirtyTrunkBlockEndsWithAPullRequest(t *testing.T) {
+	t.Parallel()
+	done := map[string]string{"01-a.md": rigs.IssueMD("01", "done", "", "A")}
+	url := "https://github.com/o/r/pull/412"
+	h, base := rigs.StartEpicDetail(t, func(store string) {
+		rigs.WriteEpicFiles(t, store, "dirty", "---\nstatus: open\ncompleted_at: 2026-01-01T11:00:00Z\nland_block_kind: dirty-trunk\nland_block_reason: uncommitted changes on main clash with a.txt\npr_number: 412\npr_url: "+url+"\n---\n", done)
+	})
+	want := []wire.CardAction{
+		{Kind: wire.CardActionMarkMerged, Label: "Mark as merged", Target: "proj:dirty"},
+		{Kind: wire.CardActionOpenPR, Label: "Open on GitHub", Target: "proj:dirty", Link: url},
+	}
+
+	code, body := servertest.WebDo(t, h, http.MethodGet, base+"/v1/epics")
+	var row wire.EpicListRow
+	for _, r := range rigs.GetEpicList(t, code, body).Epics {
+		if r.Address == "proj:dirty" {
+			row = r
+		}
+	}
+	if row.State != wire.EpicListPROpen || !slices.Equal(row.Actions, want) {
+		t.Errorf("row = state %q actions %v, want PR open with only the PR buttons (%s)", row.State, row.Actions, body)
+	}
+
+	_, d, body := rigs.GetEpicDetail(t, h, base, "proj:dirty")
+	if d.State != wire.EpicStatePROpen || d.MergeBlockKind != "" || len(d.Actions) != 0 || !slices.Equal(d.PRActions, want) {
+		t.Errorf("detail = state %q kind %q actions %v pr actions %v, want PR open (%s)", d.State, d.MergeBlockKind, d.Actions, d.PRActions, body)
+	}
+}
+
 func TestEpicList_PRTrunkCardsShowTheirButtons(t *testing.T) {
 	t.Parallel()
 	done := map[string]string{"01-a.md": rigs.IssueMD("01", "done", "", "A")}
@@ -57,6 +86,7 @@ func TestEpicList_PRTrunkCardsShowTheirButtons(t *testing.T) {
 	}
 	h, base := rigs.StartEpicDetail(t, func(store string) {
 		rigs.WriteEpicFiles(t, store, "dirty", block("pr-dirty-trunk"), done)
+		rigs.WriteEpicFiles(t, store, "withpr", strings.Replace(block("pr-dirty-trunk"), "status: open\n", "status: open\npr_number: 412\npr_url: https://github.com/o/r/pull/412\n", 1), done)
 		rigs.WriteEpicFiles(t, store, "update", block("pr-trunk-update"), done)
 	})
 
@@ -68,6 +98,9 @@ func TestEpicList_PRTrunkCardsShowTheirButtons(t *testing.T) {
 	dirty, update := rows["proj:dirty"], rows["proj:update"]
 	if dirty.Reason != "Trunk has local changes" || len(dirty.Actions) != 2 || dirty.Actions[0].Kind != wire.CardActionStashMerge {
 		t.Errorf("pr-dirty-trunk row = reason %q actions %v", dirty.Reason, dirty.Actions)
+	}
+	if withPR := rows["proj:withpr"]; len(withPR.Actions) == 0 || withPR.Actions[0].Kind != wire.CardActionStashMerge {
+		t.Errorf("pr-dirty-trunk row with a PR number = actions %v, want stash-merge", withPR.Actions)
 	}
 	if !strings.HasPrefix(update.Reason, "PR #412 merged") || len(update.Actions) != 1 || update.Actions[0].Kind != wire.CardActionMerge {
 		t.Errorf("pr-trunk-update row = reason %q actions %v", update.Reason, update.Actions)
