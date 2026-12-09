@@ -220,6 +220,9 @@ type Epic struct {
 	// and DesignStepStats those numbers; empty and nil when never saved.
 	DesignGxVersion string
 	DesignStepStats *schema.DesignStepStats
+	// ImplStepStats splits a loop epic's done tickets by implementation part;
+	// zero when never saved.
+	ImplStepStats schema.ImplStepStats
 	// DesignWriterStats and DesignFaults are saved with them.
 	DesignWriterStats schema.DesignWriterStats
 	DesignFaults      *schema.DesignFaults

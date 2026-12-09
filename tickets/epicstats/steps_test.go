@@ -1,0 +1,42 @@
+package epicstats
+
+import (
+	"testing"
+
+	"github.com/elentok/gx/tickets"
+)
+
+func TestSumEpicSplitsPartsByTypeAndParent(t *testing.T) {
+	tok := func(n int64) *int64 { return &n }
+	str := func(s string) *string { return &s }
+	done := func(num int, id, typ string, parent *string, cost float64, secs int) tickets.Ticket {
+		return tickets.Ticket{Number: num, Identifier: id, Type: typ, Parent: parent, Status: "done", TotalTokens: tok(10), ActualCost: cost, ElapsedTime: secs}
+	}
+	e := tickets.Epic{Tickets: []tickets.Ticket{
+		done(1, "01", "implement", nil, 1, 10),
+		done(2, "02", "code-review", nil, 2, 20),
+		done(2, "02a", "implement", str("02"), 3, 30),
+		done(3, "03", "verify", nil, 4, 40),
+		done(3, "03a", "implement", str("03"), 5, 50),
+		done(4, "04", "merge", nil, 6, 60),
+		done(5, "05", "judge", nil, 7, 70),
+	}}
+	stats := SumEpic(e)
+	s := stats.Steps
+	got := map[string]float64{
+		"impl": s.Implementation.Cost, "review": s.CodeReview.Cost, "reviewfix": s.CodeReviewFixes.Cost,
+		"verify": s.Verify.Cost, "verifyfix": s.VerifyFixes.Cost, "merge": s.Merge.Cost,
+	}
+	want := map[string]float64{"impl": 1, "review": 2, "reviewfix": 3, "verify": 4, "verifyfix": 5, "merge": 6}
+	for k, w := range want {
+		if got[k] != w {
+			t.Errorf("%s cost = %v, want %v", k, got[k], w)
+		}
+	}
+	if s.CIFix != nil || s.ConflictResolution != nil {
+		t.Errorf("parts with no ticket must be nil: %+v", s)
+	}
+	if _, ok := stats.Fields()["impl_step_stats"]; !ok {
+		t.Error("Fields must carry impl_step_stats")
+	}
+}

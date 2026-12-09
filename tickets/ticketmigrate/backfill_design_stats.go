@@ -143,3 +143,54 @@ func fillDesignStats(m tickets.Epic, numbers schema.DesignStats) (bool, error) {
 	}
 	return true, epicstamp.OverwriteEpicFieldsInner(m.Path, fields)
 }
+
+// BackfillDesignGrilling adds the steps measured later (chart, tickets,
+// spec grilling and findings grilling) to the past Designs under root that
+// saved their stats before. The measure also cuts the grilling out of the spec
+// and the review, so those two are replaced when it measured them; otherwise
+// the grilling would count twice. A Design whose transcripts are gone, or that
+// already has any of the new steps, stays as it is.
+func BackfillDesignGrilling(
+	root string,
+	measure func(mapName, mapDir string) (schema.DesignStats, error),
+) ([]tickets.MigrationChange, error) {
+	var changes []tickets.MigrationChange
+	_, err := forEachEpic(root, func(e *tickets.Epic) ([]tickets.MigrationChange, error) {
+		step := tickets.DesignStep(e.DesignStep)
+		if !e.IsMap || e.DesignStepStats == nil || (step != tickets.StepBranch && step != tickets.StepDone) {
+			return nil, nil
+		}
+		saved := *e.DesignStepStats
+		if saved.Chart != nil || saved.Tickets != nil || saved.SpecGrilling != nil || saved.FindingsGrilling != nil {
+			return nil, nil
+		}
+		numbers, err := measure(e.Name, e.Path)
+		if err != nil {
+			return nil, fmt.Errorf("measuring %s: %w", e.Path, err)
+		}
+		if !numbers.Timed {
+			return nil, nil
+		}
+		next := saved
+		next.Chart, next.Tickets, next.TicketTypes = numbers.Steps.Chart, numbers.Steps.Tickets, numbers.Steps.TicketTypes
+		next.SpecGrilling, next.FindingsGrilling = numbers.Steps.SpecGrilling, numbers.Steps.FindingsGrilling
+		if numbers.Steps.Spec != nil {
+			next.Spec = numbers.Steps.Spec
+		}
+		if numbers.Steps.Review != nil {
+			next.Review = numbers.Steps.Review
+		}
+		if reflect.DeepEqual(next, saved) {
+			return nil, nil
+		}
+		if err := epicstamp.OverwriteEpicFieldsInner(e.Path, map[string]any{"design_step_stats": next}); err != nil {
+			return nil, err
+		}
+		changes = append(changes, tickets.MigrationChange{
+			Path:  filepath.Join(e.Path, "ticket.md"),
+			Notes: []string{"Design chart, tickets and grilling steps backfilled"},
+		})
+		return nil, nil
+	})
+	return changes, err
+}

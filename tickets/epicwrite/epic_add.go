@@ -43,7 +43,7 @@ type EpicFields struct {
 
 // EpicServerStamped are the epic fields only the server writes.
 // The land_block_* keys are stored epic frontmatter the server still writes.
-var EpicServerStamped = []string{"created_at", "completed_at", "merged_at", "queued_at", "design_started_at", "design_gx_version", "design_step_stats", "design_writer_stats", "design_faults", "design_build_cost", "land_block_kind", "land_block_reason", "land_block_files", "trunk_fast_forwarded_at", "trunk_conflict_backup", "trunk_conflict_files", "evolved_at", "evolve_skipped", "evolve_ticket", "lines_added", "lines_removed", "total_tokens", "actual_cost", "had_codex", "friction", "pr_number", "pr_url", "archived_at", "archived_workspace", "branch_name", "range_base", "range_tip", "ready_follow_ups", "gx_blocked_by"}
+var EpicServerStamped = []string{"created_at", "completed_at", "merged_at", "queued_at", "design_started_at", "design_gx_version", "design_step_stats", "design_writer_stats", "design_faults", "design_build_cost", "impl_step_stats", "land_block_kind", "land_block_reason", "land_block_files", "trunk_fast_forwarded_at", "trunk_conflict_backup", "trunk_conflict_files", "evolved_at", "evolve_skipped", "evolve_ticket", "lines_added", "lines_removed", "total_tokens", "actual_cost", "had_codex", "friction", "pr_number", "pr_url", "archived_at", "archived_workspace", "branch_name", "range_base", "range_tip", "ready_follow_ups", "gx_blocked_by"}
 
 const epicSettableList = "kind, status, destination_unconfirmed, initiative, milestone"
 

@@ -16,6 +16,55 @@ type Stats struct {
 	ActualCost  float64
 	HadCodex    bool
 	Friction    schema.FrictionSummary
+	// Steps splits the done tickets by implementation part. SumEpic fills it;
+	// Sum leaves it empty.
+	Steps schema.ImplStepStats
+}
+
+// SumEpic is Sum plus the per-part split, which needs the epic's fork parents
+// to tell a code-review fix and a verify fix from an implementation ticket.
+func SumEpic(e tickets.Epic) Stats {
+	stats := Sum(e.Tickets)
+	parents := e.ForkParents()
+	for _, t := range e.Tickets {
+		if !t.IsDone() {
+			continue
+		}
+		part, ok := partOf(parents, t)
+		if !ok {
+			continue
+		}
+		var tokens int64
+		if t.TotalTokens != nil {
+			tokens = *t.TotalTokens
+		}
+		stats.Steps.Add(part, t.ElapsedTime, t.ActualCost, tokens)
+	}
+	return stats
+}
+
+func partOf(parents tickets.ForkParents, t tickets.Ticket) (schema.ImplPart, bool) {
+	switch schema.TicketType(t.Type) {
+	case schema.TypeImplement:
+		switch {
+		case parents.IsReviewFix(t):
+			return schema.PartCodeReviewFixes, true
+		case parents.IsVerifyFix(t):
+			return schema.PartVerifyFixes, true
+		}
+		return schema.PartImplementation, true
+	case schema.TypeCodeReview:
+		return schema.PartCodeReview, true
+	case schema.TypeVerify:
+		return schema.PartVerify, true
+	case schema.TypeMerge:
+		return schema.PartMerge, true
+	case schema.TypeConflictResolution:
+		return schema.PartConflictResolution, true
+	case schema.TypeCIFix:
+		return schema.PartCIFix, true
+	}
+	return 0, false
 }
 
 // Sum adds up the stamps of the done tickets in ts. Friction also
@@ -63,6 +112,9 @@ func (s Stats) Fields() map[string]any {
 	}
 	if s.HadCodex {
 		fields["had_codex"] = true
+	}
+	if !s.Steps.IsZero() {
+		fields["impl_step_stats"] = s.Steps
 	}
 	return fields
 }

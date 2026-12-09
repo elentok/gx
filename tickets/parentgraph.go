@@ -44,6 +44,13 @@ func (p ForkParents) IsReviewFix(t Ticket) bool {
 	return ok && schema.TicketType(parent.Type) == schema.TypeCodeReview
 }
 
+// IsVerifyFix reports whether t was forked from a verify ticket, which makes
+// it a fix for what verification found.
+func (p ForkParents) IsVerifyFix(t Ticket) bool {
+	parent, ok := p.Of(t)
+	return ok && schema.TicketType(parent.Type) == schema.TypeVerify
+}
+
 // ValidateParentGraph checks every Parent edge in e at once: each Parent must
 // name a ticket in the epic or an aged-out one-off, and following Parent hops
 // from any ticket must terminate rather than loop back onto a ticket already on the

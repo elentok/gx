@@ -448,6 +448,7 @@ func loadEpicEvolveFields(epic *Epic, fm string) {
 	decode("design_step", &epic.DesignStep)
 	decode("design_gx_version", &epic.DesignGxVersion)
 	decode("design_step_stats", &epic.DesignStepStats)
+	decode("impl_step_stats", &epic.ImplStepStats)
 	decode("design_writer_stats", &epic.DesignWriterStats)
 	decode("design_faults", &epic.DesignFaults)
 	decode("design_build_cost", &epic.DesignBuildCost)

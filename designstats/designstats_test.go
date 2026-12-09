@@ -210,3 +210,53 @@ func TestMeasure_SubagentsAndMarks(t *testing.T) {
 	assertStep(t, "writing", got.Steps.TicketWriting, 302, 5)
 	assertAbsent(t, "claim check", got.Steps.ClaimCheck)
 }
+
+func TestMeasure_ChartTicketsAndGrilling(t *testing.T) {
+	t.Parallel()
+	homes := newHomes(t)
+	designMain(t, homes, "a",
+		prompt(0),
+		response(10, "m1"), // the chart
+		response(100, "m2", bash("c2", "gx tickets set demo:shiny --design-step resolve-tickets")),
+		result(101, "c2"),
+		response(200, "m3"), // a ticket being resolved
+		response(300, "m4", bash("c4", "gx agent step spec")),
+		result(310, "c4"),
+		response(400, "m5", bash("c5", "gx tickets set demo:shiny --design-step review")),
+		result(401, "c5"),
+		response(500, "m6", bash("c6", "gx tickets set demo:shiny --design-step grill-findings")),
+		result(501, "c6"),
+		response(520, "m7"),
+		response(540, "m8"),
+		response(600, "m9", bash("c9", "gx tickets set demo:shiny --design-step create-tickets")),
+		result(601, "c9"),
+		response(700, "m10", bash("c10", "gx tickets publish demo:shiny-impl")),
+		result(705, "c10"),
+	)
+
+	got := measureDesign(t, homes)
+
+	tokens := func(s *schema.DesignStepStat) int {
+		if s == nil {
+			return -1
+		}
+		return s.Tokens / responseTokens
+	}
+	for name, want := range map[string]struct {
+		got  *schema.DesignStepStat
+		want int
+	}{
+		"chart":             {got.Steps.Chart, 1},
+		"tickets":           {got.Steps.Tickets, 2},
+		"spec":              {got.Steps.Spec, 1},
+		"review":            {got.Steps.Review, 1},
+		"findings grilling": {got.Steps.FindingsGrilling, 3},
+	} {
+		if n := tokens(want.got); n != want.want {
+			t.Errorf("%s has %d responses, want %d", name, n, want.want)
+		}
+	}
+	if other := got.Steps.TicketTypes["other"]; other == nil || other.Tokens != 2*responseTokens {
+		t.Errorf("ticket types = %+v, want the 2 unwindowed responses under other", got.Steps.TicketTypes)
+	}
+}

@@ -119,7 +119,7 @@ func (s *StatsStamper) write(project, epic string) error {
 	}
 	// A field with nothing measured and nothing saved stays off the map.
 	fields := map[string]any{}
-	if stats != (schema.DesignStepStats{}) {
+	if !stats.IsZero() {
 		fields["design_step_stats"] = stats
 	}
 	if len(writers) > 0 {

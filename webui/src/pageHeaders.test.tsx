@@ -537,6 +537,20 @@ const rows: Row[] = [
     marker: "Epic not found",
   },
   {
+    name: "costs loading",
+    pattern: "/costs/*",
+    path: "/costs/gx:map",
+    fetchers: { epicCosts: never },
+    marker: "Loading costs",
+  },
+  {
+    name: "costs not found",
+    pattern: "/costs/*",
+    path: "/costs/gx:map",
+    fetchers: { epicCosts: notFound },
+    marker: "Epic not found",
+  },
+  {
     name: "map loading",
     pattern: "/map/*",
     path: "/map/gx:map",

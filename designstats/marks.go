@@ -13,6 +13,14 @@ import (
 // each zero when no transcript shows it.
 type marks struct {
 	spec, review, writing, end time.Time
+	// start is the first line of the Design's main session, and resolve the
+	// first time the Design moved to resolving tickets; both zero when no
+	// transcript shows them.
+	start, resolve time.Time
+	// grills are the spans of the Person's answers, cut out of the steps they
+	// fall in. tickets are the Design's own tickets' windows.
+	grills  []window
+	tickets []typedWindow
 	// timed says whether the marks bound the steps. Without a publish or branch
 	// mark, end is the last transcript line, which unrelated later work moves.
 	timed bool
@@ -21,11 +29,24 @@ type marks struct {
 // seen holds every time a transcript shows each kind of mark.
 type seen struct {
 	specAgent, specCommand, review, writing, publish, branch []time.Time
+	// stepSets is every design step the main sessions set, in call order.
+	stepSets []stepSet
+}
+
+type stepSet struct {
+	at   time.Time
+	step string
+}
+
+// typedWindow is the time one of a Design's tickets was open.
+type typedWindow struct {
+	typ string
+	span
 }
 
 func findMarks(agents []agent, project, mapName string) marks {
 	var s seen
-	var last time.Time
+	var last, start time.Time
 	refs := []string{mapName, project + ":" + mapName}
 	for _, a := range agents {
 		if a.end().After(last) {
@@ -33,6 +54,9 @@ func findMarks(agents []agent, project, mapName string) marks {
 		}
 		switch a.kind {
 		case mainAgent:
+			if start.IsZero() || a.start().Before(start) {
+				start = a.start()
+			}
 			for _, c := range a.calls {
 				s.addCall(c, a.results, refs)
 			}
@@ -59,6 +83,15 @@ func findMarks(agents []agent, project, mapName string) marks {
 	if !m.writing.IsZero() && !m.review.Before(m.writing) {
 		m.review = time.Time{}
 	}
+	if start.Before(m.spec) {
+		m.start = start
+		for _, set := range s.stepSets {
+			if set.step == "resolve-tickets" && set.at.Before(m.spec) && (m.resolve.IsZero() || set.at.Before(m.resolve)) {
+				m.resolve = set.at
+			}
+		}
+	}
+	m.grills = grillWindows(agents, s.stepSets, m)
 	return m
 }
 
@@ -90,7 +123,95 @@ func (m marks) windows() []window {
 		w.to = m.end
 		out = append(out, w)
 	}
+	if len(out) > 0 && !m.start.IsZero() {
+		chartTo := cmp.Or(m.resolve, m.spec)
+		pre := []window{{chartStep, span{m.start, chartTo}}}
+		if !m.resolve.IsZero() {
+			pre = append(pre, window{ticketsStep, span{m.resolve, m.spec}})
+		}
+		out = append(pre, out...)
+	}
+	return carve(out, m.grills)
+}
+
+// carve cuts the spans of extra out of base, and adds them as windows of their
+// own. The result is in time order.
+func carve(base, extra []window) []window {
+	var out []window
+	for _, w := range base {
+		pieces := []window{w}
+		for _, x := range extra {
+			var next []window
+			for _, p := range pieces {
+				if !x.to.After(p.from) || !x.from.Before(p.to) {
+					next = append(next, p)
+					continue
+				}
+				if x.from.After(p.from) {
+					next = append(next, window{p.step, span{p.from, x.from}})
+				}
+				if x.to.Before(p.to) {
+					next = append(next, window{p.step, span{x.to, p.to}})
+				}
+			}
+			pieces = next
+		}
+		out = append(out, pieces...)
+		for _, x := range extra {
+			if in := x.within(w.span); in.to.After(in.from) {
+				out = append(out, window{x.step, in})
+			}
+		}
+	}
+	slices.SortStableFunc(out, func(a, b window) int { return a.from.Compare(b.from) })
 	return out
+}
+
+// grillWindows finds the spans where the Person answered: the gaps between the
+// spec writer's runs, before the review, and the time the design step was
+// grill-findings.
+func grillWindows(agents []agent, sets []stepSet, m marks) []window {
+	var out []window
+	if m.spec.IsZero() {
+		return out
+	}
+	specEnd := cmp.Or(m.review, m.writing, m.end)
+	var runs []span
+	for _, a := range agents {
+		if a.kind != specAgent {
+			continue
+		}
+		runs = append(runs, span{a.start(), a.end()})
+		for i := 1; i < len(a.lines); i++ {
+			if a.lines[i].afterWait {
+				out = append(out, window{specGrillStep, span{a.lines[i-1].at, a.lines[i].at}.within(span{m.spec, specEnd})})
+			}
+		}
+	}
+	slices.SortFunc(runs, func(a, b span) int { return a.from.Compare(b.from) })
+	for i := 1; i < len(runs); i++ {
+		if runs[i].from.After(runs[i-1].to) {
+			out = append(out, window{specGrillStep, span{runs[i-1].to, runs[i].from}.within(span{m.spec, specEnd})})
+		}
+	}
+	sorted := slices.Clone(sets)
+	slices.SortStableFunc(sorted, func(a, b stepSet) int { return a.at.Compare(b.at) })
+	for i, set := range sorted {
+		if set.step != "grill-findings" {
+			continue
+		}
+		to := cmp.Or(m.writing, m.end)
+		for _, next := range sorted[i+1:] {
+			if next.step != "grill-findings" {
+				to = next.at
+				break
+			}
+		}
+		if in := (span{set.at, to}).within(span{m.spec, m.end}); in.to.After(in.from) {
+			out = append(out, window{findingsGrillStep, in})
+		}
+	}
+	return slices.DeleteFunc(out, func(w window) bool { return !w.to.After(w.from) })
 }
 
 // addCall records the marks one main-session tool call shows.
@@ -118,6 +239,9 @@ func (s *seen) addCall(c toolCall, results map[string]toolResult, refs []string)
 				s.publish = append(s.publish, result.at)
 			}
 		case words[1] == "set" && slices.Contains(refs, words[2]) && !result.failed:
+			if step := designStep(words); step != "" {
+				s.stepSets = append(s.stepSets, stepSet{c.at, step})
+			}
 			switch designStep(words) {
 			case "review":
 				s.review = append(s.review, c.at)

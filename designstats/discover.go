@@ -79,6 +79,7 @@ func (s *Scanner) Measure(project, mapName, mapDir string) (schema.DesignStats, 
 	}
 	agents = append(agents, codex...)
 	m := findMarks(agents, project, mapName)
+	m.tickets = ticketWindows(mapDir)
 	out := measureAgents(agents, m)
 
 	progress, err := ticketspec.ReadProgress(ticketspec.DraftManifestPath(mapDir))

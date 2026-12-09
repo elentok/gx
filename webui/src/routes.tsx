@@ -1,3 +1,5 @@
+import { EpicCostsPage } from "./epiccosts/EpicCostsPage"
+import type { FetchEpicCosts } from "./epiccosts/fetch"
 import { RestKindBedtime, RestKindBreak } from "./generated/server"
 import { RestDemoPage } from "./RestDemoPage"
 import { lazy, type ComponentProps } from "react"
@@ -200,6 +202,11 @@ function EpicRoute({
   )
 }
 
+function CostsRoute({ fetchers }: { fetchers: RouteFetchers }) {
+  const address = useParams()["*"] ?? ""
+  return <EpicCostsPage key={address} address={address} fetchCosts={fetchers.epicCosts} />
+}
+
 function MapRoute({ fetchers, archived }: { fetchers: RouteFetchers; archived: boolean }) {
   const address = useParams()["*"] ?? ""
   return (
@@ -298,6 +305,7 @@ export interface RouteFetchers {
   runNowSchedule?: PostRunNow
   deleteSchedule?: PostDelete
   archivedEpic?: FetchEpicDetail
+  epicCosts?: FetchEpicCosts
   checksStatus?: FetchChecksStatus
   saveChecks?: SaveChecks
   stats?: FetchStats
@@ -372,6 +380,7 @@ function pageRoutes(fetchers: RouteFetchers): RouteObject[] {
         <EpicRoute readOnly fetchDetail={fetchers.archivedEpic} fetchList={fetchers.epicList} />
       ),
     },
+    { path: "/costs/*", element: <CostsRoute fetchers={fetchers} /> },
     { path: "/map/*", element: <MapRoute fetchers={fetchers} archived={false} /> },
     { path: "/archive-map/*", element: <MapRoute fetchers={fetchers} archived /> },
     // "/agents/*" also matches "/agents"; the splat is the session label.

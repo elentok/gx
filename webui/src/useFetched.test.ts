@@ -96,6 +96,7 @@ const READY_WIRING: Record<
   "/archive": "useFetched",
   "/archive/*": "useDetailReady",
   "/map/*": "useDetailReady",
+  "/costs/*": "useReadyWhen",
   "/archive-map/*": "useDetailReady",
   "/agents/*": "useReadyWhen",
   "/stats": "useFetched",

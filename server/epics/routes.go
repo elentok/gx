@@ -23,6 +23,7 @@ func Routes(get func() *Epics) []wire.Route {
 		read("GET /v1/initiatives", (*Epics).Initiatives),
 		read("GET /v1/initiatives/detail", (*Epics).InitiativeDetail),
 		read("GET /v1/epics/detail", (*Epics).EpicDetail),
+		read("GET /v1/epics/costs", (*Epics).EpicCosts),
 		read("GET /v1/epics/archived", (*Epics).ArchivedList),
 		read("GET /v1/epics/archived/detail", (*Epics).ArchivedDetail),
 		{Pattern: "POST /v1/epics/mark-seen", Web: wire.WebWrite, Handler: func(w http.ResponseWriter, r *http.Request) {

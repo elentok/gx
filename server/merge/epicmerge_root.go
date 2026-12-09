@@ -471,7 +471,7 @@ func reflogRange(log *slog.Logger, root queue.RootRef, e tickets.Epic, repo, tar
 // stampTotals records the epic's summed tokens, cost, Codex marker and friction.
 // A failed stamp is logged, never fatal, like stampEpic's.
 func (s *Merger) stampTotals(root queue.RootRef, e tickets.Epic) {
-	if err := epicstamp.StampEpicFields(e.Path, epicstats.Sum(e.Tickets).Fields()); err != nil {
+	if err := epicstamp.StampEpicFields(e.Path, epicstats.SumEpic(e).Fields()); err != nil {
 		s.log.Warn("stamp epic totals", "root", root, "err", err)
 	}
 }

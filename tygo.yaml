@@ -33,6 +33,7 @@ packages:
       - devstatus.go
       - diskwatch.go
       - epicdetail.go
+      - epiccosts.go
       - epiclist.go
       - fixagent.go
       - healthreport.go

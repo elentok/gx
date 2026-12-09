@@ -198,6 +198,17 @@ func init() {
 	Default.Register(Step{Name: "slice-entry-needs", Run: func(e Env) ([]tickets.MigrationChange, error) {
 		return ticketmigrate.BackfillSliceNeeds(e.Root)
 	}})
+	// impl-step-stats: a loop epic gained impl_step_stats, its done tickets'
+	// time, cost and tokens by implementation part. Past merged epics are filled
+	// from their ticket stamps. Never rename this step.
+	Default.Register(Step{Name: "impl-step-stats", Run: func(e Env) ([]tickets.MigrationChange, error) {
+		return ticketmigrate.BackfillImplSteps(e.Root)
+	}})
+	// design-grilling-stats: design_step_stats gained chart, tickets, ticket_types,
+	// spec_grilling and findings_grilling, and the spec and review no longer count
+	// the grilling inside them. Past Designs are re-measured from their transcripts.
+	// Never rename this step.
+	Default.Register(Step{Name: "design-grilling-stats", Run: backfillDesignGrilling})
 }
 
 // backfillTicketTotals runs ticketmigrate.BackfillTicketTotals for the project

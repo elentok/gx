@@ -1,0 +1,218 @@
+package epics
+
+import (
+	"errors"
+	"maps"
+	"net/http"
+	"slices"
+	"time"
+
+	"github.com/elentok/gx/server/queue"
+	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstats"
+	"github.com/elentok/gx/tickets/schema"
+)
+
+// EpicCosts serves the costs page of one Design and its Slices, or of one loop
+// epic that has no Design.
+func (s *Epics) EpicCosts(w http.ResponseWriter, r *http.Request) {
+	address := r.URL.Query().Get("address")
+	root, err := queue.ParseRootRef(address)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusNotFound)
+		return
+	}
+	live, err := s.Projects.Epics(root.Project)
+	var addrErr *tickets.AddressError
+	if errors.As(err, &addrErr) {
+		http.Error(w, "no epic "+address, http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	archived := s.archivedOrNone(root.Project)
+	all := slices.Concat(live, archived)
+	i := slices.IndexFunc(all, func(e tickets.Epic) bool { return e.Name == root.Epic })
+	if i < 0 {
+		http.Error(w, "no epic "+address, http.StatusNotFound)
+		return
+	}
+	wire.WriteJSON(w, buildEpicCosts(root.Project, all[i], all, time.Now()))
+}
+
+// buildEpicCosts joins e with its Design (or, for a map, its Slices).
+func buildEpicCosts(project string, e tickets.Epic, all []tickets.Epic, now time.Time) wire.EpicCosts {
+	ref, design := findMap(project, e, all, nil, false)
+	out := wire.EpicCosts{Address: queue.RootRef{Project: project, Epic: e.Name}.String(), Slices: []wire.SliceCosts{}}
+	var members []tickets.Epic
+	if ref == nil {
+		members = []tickets.Epic{e}
+	} else {
+		out.Address = ref.Address
+		d := designCosts(ref.Address, design, now)
+		out.Design = &d
+		out.TotalCost, out.TotalAgentTime, out.TotalWallClock = d.Cost, d.AgentTime, d.WallClock
+		out.Partial = d.Partial
+		for _, entry := range design.Slices {
+			if i := slices.IndexFunc(all, func(x tickets.Epic) bool { return x.Name == entry.Epic }); i >= 0 {
+				members = append(members, all[i])
+			}
+		}
+	}
+	for _, m := range members {
+		sc := sliceCosts(project, m, now)
+		if ref != nil {
+			for _, entry := range design.Slices {
+				if entry.Epic == m.Name {
+					sc.Title = entry.Title
+				}
+			}
+		}
+		out.Slices = append(out.Slices, sc)
+		out.TotalCost += sc.Cost
+		out.TotalAgentTime += sc.AgentTime
+		out.TotalWallClock += sc.WallClock
+		out.HadCodex = out.HadCodex || sc.HadCodex
+		out.Partial = out.Partial || sc.Tokens == nil
+	}
+	return out
+}
+
+func designCosts(address string, m tickets.Epic, now time.Time) wire.DesignCosts {
+	d := wire.DesignCosts{Address: address}
+	var stats schema.DesignStepStats
+	if m.DesignStepStats != nil {
+		stats = *m.DesignStepStats
+	}
+	// The parts gx cannot measure yet stay in the list with no numbers.
+	parts := []struct {
+		key, label string
+		stat       *schema.DesignStepStat
+	}{
+		{"chart", "Charting", stats.Chart},
+		{"tickets", "Tickets by type", stats.Tickets},
+		{"spec", "Spec", stats.Spec},
+		{"spec_grilling", "Spec grilling", stats.SpecGrilling},
+		{"claim_check", "Claim check", stats.ClaimCheck},
+		{"review", "Spec review", stats.Review},
+		{"findings_grilling", "Findings grilling", stats.FindingsGrilling},
+		{"ticket_writing", "Creating tickets", stats.TicketWriting},
+	}
+	for _, p := range parts {
+		step := wire.CostStep{Key: p.key, Label: p.label}
+		if p.stat == nil {
+			d.Partial = true
+		} else {
+			cost, tokens := p.stat.Cost, int64(p.stat.Tokens)
+			step.Cost, step.Tokens, step.Seconds = &cost, &tokens, p.stat.Seconds
+			d.Cost += cost
+			if p.stat.Seconds != nil {
+				d.AgentTime += *p.stat.Seconds
+			}
+		}
+		d.Steps = append(d.Steps, step)
+		if p.key == "tickets" {
+			d.Steps = append(d.Steps, ticketTypeSteps(stats.TicketTypes)...)
+		}
+	}
+	if !m.DesignStartedAt.IsZero() {
+		end := m.CompletedAt
+		if end.IsZero() {
+			end = now
+		}
+		d.WallClock = int(end.Sub(m.DesignStartedAt).Seconds())
+	}
+	if f := m.DesignFaults; f != nil {
+		d.Faults = map[string]int{}
+		for k, v := range map[string]*int{
+			"failed_writers": f.FailedWriters, "restarted_writers": f.RestartedWriters,
+			"refused_hand_ins": f.RefusedHandIns, "spec_redrafts": f.SpecRedrafts,
+			"review_findings": f.ReviewFindings, "scope_findings": f.ScopeFindings, "wrong_claims": f.WrongClaims,
+		} {
+			if v != nil {
+				d.Faults[k] = *v
+			}
+		}
+	}
+	return d
+}
+
+func sliceCosts(project string, e tickets.Epic, now time.Time) wire.SliceCosts {
+	sc := wire.SliceCosts{Address: queue.RootRef{Project: project, Epic: e.Name}.String(), Merged: !e.MergedAt.IsZero(), HadCodex: e.HadCodex}
+	// A saved block is used when there is one; a running epic is summed live.
+	steps := e.ImplStepStats
+	live := epicstats.SumEpic(e)
+	if steps.IsZero() {
+		steps = live.Steps
+	}
+	sc.Tokens = e.TotalTokens
+	sc.Cost = e.ActualCost
+	if e.TotalTokens == nil {
+		sc.Tokens, sc.Cost = live.TotalTokens, live.ActualCost
+	}
+	parts := []struct {
+		key, label string
+		stat       *schema.ImplStepStat
+	}{
+		{"implementation", "Implementation", steps.Implementation},
+		{"code_review", "Code review", steps.CodeReview},
+		{"code_review_fixes", "Code review fixes", steps.CodeReviewFixes},
+		{"verify", "Verify", steps.Verify},
+		{"verify_fixes", "Verify fixes", steps.VerifyFixes},
+		{"merge", "Merge", steps.Merge},
+		{"conflict_resolution", "Conflict resolution", steps.ConflictResolution},
+		{"ci_fix", "CI fix", steps.CIFix},
+	}
+	for _, p := range parts {
+		step := wire.CostStep{Key: p.key, Label: p.label}
+		if p.stat != nil {
+			n, secs, cost, tokens := p.stat.Tickets, p.stat.Seconds, p.stat.Cost, p.stat.Tokens
+			step.Tickets, step.Seconds, step.Cost, step.Tokens = &n, &secs, &cost, &tokens
+			sc.AgentTime += secs
+		}
+		sc.Steps = append(sc.Steps, step)
+	}
+	if impl := steps.Implementation; impl != nil && impl.Cost > 0 {
+		var fixes float64
+		for _, f := range []*schema.ImplStepStat{steps.CodeReviewFixes, steps.VerifyFixes} {
+			if f != nil {
+				fixes += f.Cost
+			}
+		}
+		ratio := fixes / impl.Cost
+		sc.ReworkRatio = &ratio
+	}
+	if e.LinesAdded != nil && e.LinesRemoved != nil {
+		changed := *e.LinesAdded + *e.LinesRemoved
+		sc.LinesChanged = &changed
+		if changed > 0 && sc.Cost > 0 {
+			per := sc.Cost / (float64(changed) / 1000)
+			sc.CostPer1kLines = &per
+		}
+	}
+	if !e.QueuedAt.IsZero() {
+		end := e.MergedAt
+		if end.IsZero() {
+			end = now
+		}
+		sc.WallClock = int(end.Sub(e.QueuedAt).Seconds())
+	}
+	return sc
+}
+
+// ticketTypeSteps lists the per-type estimates under the tickets step, in name
+// order. They are part of the tickets step, so the totals leave them out.
+func ticketTypeSteps(types map[string]*schema.DesignStepStat) []wire.CostStep {
+	var out []wire.CostStep
+	for _, typ := range slices.Sorted(maps.Keys(types)) {
+		stat := types[typ]
+		cost, tokens := stat.Cost, int64(stat.Tokens)
+		out = append(out, wire.CostStep{
+			Key: "tickets:" + typ, Label: typ, Cost: &cost, Tokens: &tokens, Seconds: stat.Seconds, Estimate: true,
+		})
+	}
+	return out
+}

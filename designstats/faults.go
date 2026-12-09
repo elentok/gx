@@ -8,6 +8,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/elentok/gx/tickets"
@@ -136,4 +137,24 @@ func add(to *int, n int) *int {
 		n += *to
 	}
 	return &n
+}
+
+// ticketWindows are the windows of the map's research, prototype and grilling
+// tickets that have both a claim and a done time, in claim order. The rounds
+// of grilling the spec and claim steps hold are left out: the step grilling
+// windows cover them.
+func ticketWindows(mapDir string) []typedWindow {
+	var out []typedWindow
+	for _, t := range tickets.LoadEpicAt(mapDir).Tickets {
+		name := filepath.Base(t.Path)
+		if t.ClaimedAt.IsZero() || t.DoneAt.IsZero() || strings.Contains(name, "spec-round-") || strings.Contains(name, "claim-round-") {
+			continue
+		}
+		switch schema.TicketType(t.Type) {
+		case schema.TypeResearch, schema.TypePrototype, schema.TypeGrilling:
+			out = append(out, typedWindow{t.Type, span{t.ClaimedAt, t.DoneAt}})
+		}
+	}
+	slices.SortFunc(out, func(a, b typedWindow) int { return a.from.Compare(b.from) })
+	return out
 }

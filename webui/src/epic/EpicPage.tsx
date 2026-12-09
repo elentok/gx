@@ -28,6 +28,7 @@ import { EpicRing } from "./EpicRing"
 import { MergeButton, StashMergeButton } from "../epics/MergeButton"
 import { archiveHref, designHref, epicHref, EPICS_HREF, routePath } from "../hrefs"
 import { ViewDiffLink } from "../diff/ViewDiffLink"
+import { CostsLink } from "../epiccosts/CostsLink"
 import { formatDate } from "../formatDate"
 import { QueueButton } from "../epics/QueueButton"
 import { postEpicMarkMerged, postEpicMarkSeen } from "../epics/queue"
@@ -266,6 +267,7 @@ function EpicBar({
         {detail.shows_view_diff && (
           <ViewDiffLink epic={address} base={detail.diff_base} tip={detail.diff_tip} />
         )}
+        <CostsLink address={detail.map?.address ?? address} />
         {detail.kind === "map" && <DesignSessionButton detail={detail} open={openDesign} />}
         {detail.queueable && (
           <QueueButton address={address} state={detail.state ?? ""} onQueued={onChanged} />

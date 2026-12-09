@@ -741,6 +741,102 @@ export interface CleanNowResult {
 }
 
 //////////
+// source: epiccosts.go
+
+/**
+ * CostStep is one part of a Design or of a Slice. A number is absent when the
+ * part could not be measured, never zero by default.
+ */
+export interface CostStep {
+  key: string;
+  label: string;
+  /**
+   * Tickets counts the part's done tickets; absent for a Design part.
+   */
+  tickets?: number /* int */;
+  /**
+   * Seconds is agent time.
+   */
+  seconds?: number /* int */;
+  cost?: number /* float64 */;
+  tokens?: number /* int64 */;
+  /**
+   * Estimate marks a number taken from a time window, not from a stamp.
+   */
+  estimate?: boolean;
+}
+/**
+ * DesignCosts is the Design half of an epic's costs page.
+ */
+export interface DesignCosts {
+  address: string;
+  steps: CostStep[];
+  /**
+   * AgentTime and Cost add up the measured steps; Partial is set when a step
+   * is missing, so they undercount.
+   */
+  agent_time: number /* int */;
+  cost: number /* float64 */;
+  partial?: boolean;
+  /**
+   * WallClock runs from design_started_at to completed_at, or to now.
+   */
+  wall_clock?: number /* int */;
+  /**
+   * Faults holds the Design's fault counts that are saved.
+   */
+  faults?: { [key: string]: number /* int */};
+}
+/**
+ * SliceCosts is one implementation epic's costs.
+ */
+export interface SliceCosts {
+  address: string;
+  title?: string;
+  steps: CostStep[];
+  agent_time: number /* int */;
+  cost: number /* float64 */;
+  tokens?: number /* int64 */;
+  /**
+   * WallClock runs from queued_at to merged_at, or to now while it runs.
+   */
+  wall_clock?: number /* int */;
+  lines_changed?: number /* int */;
+  /**
+   * CostPer1kLines is absent without a line count.
+   */
+  cost_per_1k_lines?: number /* float64 */;
+  /**
+   * ReworkRatio is fix cost over implementation cost; absent without both.
+   */
+  rework_ratio?: number /* float64 */;
+  /**
+   * HadCodex means Codex subagents are not in Cost.
+   */
+  had_codex?: boolean;
+  merged?: boolean;
+}
+/**
+ * EpicCosts is the /v1/epics/costs payload.
+ */
+export interface EpicCosts {
+  address: string;
+  design?: DesignCosts;
+  slices: SliceCosts[];
+  /**
+   * Total adds the Design and every Slice.
+   */
+  total_cost: number /* float64 */;
+  total_agent_time: number /* int */;
+  total_wall_clock?: number /* int */;
+  had_codex?: boolean;
+  /**
+   * Partial is set when any Design step is missing or any Slice lacks stamps.
+   */
+  partial?: boolean;
+}
+
+//////////
 // source: epicdetail.go
 
 export const EpicKindLoop = "loop";

@@ -17,6 +17,11 @@ const (
 	specStep
 	reviewStep
 	writingStep
+	chartStep
+	ticketsStep
+	specGrillStep
+	findingsGrillStep
+	numSteps
 )
 
 type span struct{ from, to time.Time }
@@ -30,9 +35,11 @@ type window struct {
 func measureAgents(agents []agent, m marks) schema.DesignStats {
 	windows := m.windows()
 
-	var steps [writingStep + 1]schema.DesignStepStat
+	var steps [numSteps]schema.DesignStepStat
+	types := map[string]*schema.DesignStepStat{}
 	var claim schema.DesignStepStat
-	var has [writingStep + 1]bool
+	var has [numSteps]bool
+	var mainBusy []span
 	var hasClaim bool
 	var busy, claimBusy []span
 	seen := map[string]bool{}
@@ -52,6 +59,9 @@ func measureAgents(agents []agent, m marks) schema.DesignStats {
 			continue
 		}
 		busy = append(busy, a.busy()...)
+		if a.kind == mainAgent {
+			mainBusy = append(mainBusy, a.busy()...)
+		}
 		own := a.step(windows)
 		for _, r := range a.responses {
 			at := own
@@ -67,10 +77,18 @@ func measureAgents(agents []agent, m marks) schema.DesignStats {
 			}
 			has[at] = true
 			addResponse(&steps[at], r)
+			if at == ticketsStep {
+				typ := m.ticketType(r.at)
+				if types[typ] == nil {
+					types[typ] = &schema.DesignStepStat{}
+				}
+				addResponse(types[typ], r)
+			}
 		}
 	}
 
 	claimSeconds := unionSeconds(claimBusy)
+	var secs [numSteps]float64
 	for _, w := range windows {
 		// The union with the claim check, less the claim check, is the window's
 		// time outside it.
@@ -82,17 +100,40 @@ func measureAgents(agents []agent, m marks) schema.DesignStats {
 		for _, b := range busy {
 			cut = append(cut, b.within(w.span))
 		}
-		seconds := int(math.Round(unionSeconds(cut) - inClaim))
-		steps[w.step].Seconds, has[w.step] = &seconds, true
+		secs[w.step] += unionSeconds(cut) - inClaim
+		has[w.step] = true
+	}
+	for step := range secs {
+		if containsStep(windows, stepName(step)) {
+			seconds := int(math.Round(secs[step]))
+			steps[step].Seconds = &seconds
+		}
+	}
+	for typ, stat := range types {
+		var cut []span
+		for _, tw := range m.tickets {
+			if tw.typ == typ {
+				for _, b := range mainBusy {
+					cut = append(cut, b.within(tw.span))
+				}
+			}
+		}
+		seconds := int(math.Round(unionSeconds(cut)))
+		stat.Seconds = &seconds
 	}
 
 	out := schema.DesignStats{Timed: m.timed}
 	for name, dst := range map[stepName]**schema.DesignStepStat{
 		specStep: &out.Steps.Spec, reviewStep: &out.Steps.Review, writingStep: &out.Steps.TicketWriting,
+		chartStep: &out.Steps.Chart, ticketsStep: &out.Steps.Tickets,
+		specGrillStep: &out.Steps.SpecGrilling, findingsGrillStep: &out.Steps.FindingsGrilling,
 	} {
 		if has[name] {
 			*dst = &steps[name]
 		}
+	}
+	if len(types) > 0 {
+		out.Steps.TicketTypes = types
 	}
 	if hasClaim {
 		seconds := int(math.Round(claimSeconds))
@@ -169,4 +210,19 @@ func stepAt(windows []window, t time.Time) stepName {
 func addResponse(s *schema.DesignStepStat, r response) {
 	s.Cost += r.cost
 	s.Tokens += r.tokens
+}
+
+func containsStep(windows []window, step stepName) bool {
+	return slices.ContainsFunc(windows, func(w window) bool { return w.step == step })
+}
+
+// ticketType is the type of the Design ticket that was open at t, "other" when
+// none was. Where tickets overlap, the one claimed first wins.
+func (m marks) ticketType(t time.Time) string {
+	for _, tw := range m.tickets {
+		if tw.contains(t) {
+			return tw.typ
+		}
+	}
+	return "other"
 }
