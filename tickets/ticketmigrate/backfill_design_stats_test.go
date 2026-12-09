@@ -183,3 +183,82 @@ func TestBackfillDesignStats_BuildCostPerTicket(t *testing.T) {
 		t.Errorf("build cost after the rerun = %v, want 2.5", got)
 	}
 }
+
+func TestBackfillDesignGrilling_FillsPastDesignsOnce(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	testutil.WriteFile(t, root, "past/ticket.md",
+		"---\nkind: map\nstatus: done\ndesign_step: done\ndesign_step_stats:\n  spec: {seconds: 90, cost: 5, tokens: 50}\n---\n")
+	testutil.WriteFile(t, root, "filled/ticket.md",
+		"---\nkind: map\nstatus: done\ndesign_step: done\ndesign_step_stats:\n  chart: {seconds: 1, cost: 0, tokens: 0}\n---\n")
+	testutil.WriteFile(t, root, "nostats/ticket.md", "---\nkind: map\nstatus: done\ndesign_step: done\n---\n")
+	testutil.WriteFile(t, root, "early/ticket.md",
+		"---\nkind: map\nstatus: open\ndesign_step: spec\ndesign_step_stats:\n  spec: {cost: 1, tokens: 1}\n---\n")
+
+	numbers := schema.DesignStats{
+		Timed: true,
+		Steps: schema.DesignStepStats{
+			Chart:            &schema.DesignStepStat{Seconds: new(30)},
+			Spec:             &schema.DesignStepStat{Seconds: new(60), Cost: 4, Tokens: 40},
+			SpecGrilling:     &schema.DesignStepStat{Seconds: new(20)},
+			FindingsGrilling: &schema.DesignStepStat{Seconds: new(10)},
+		},
+	}
+	var names []string
+	measure := func(name, dir string) (schema.DesignStats, error) {
+		names = append(names, name)
+		return numbers, nil
+	}
+	changes, err := ticketmigrate.BackfillDesignGrilling(root, measure)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(names, []string{"past"}) || len(changes) != 1 {
+		t.Fatalf("measured = %q, changes = %+v, want only the past Design", names, changes)
+	}
+
+	got := tickets.LoadEpicTicketMD(filepath.Join(root, "past")).DesignStepStats
+	if got == nil || got.Chart == nil || got.SpecGrilling == nil || got.FindingsGrilling == nil {
+		t.Fatalf("steps = %+v, want chart and both grilling lines", got)
+	}
+	if got.Spec == nil || *got.Spec.Seconds != 60 || got.Spec.Cost != 4 {
+		t.Errorf("spec = %+v, want the carved-out measurement", got.Spec)
+	}
+
+	before, err := os.ReadFile(filepath.Join(root, "past", "ticket.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	names = nil
+	changes, err = ticketmigrate.BackfillDesignGrilling(root, measure)
+	if err != nil || len(changes) != 0 || len(names) != 0 {
+		t.Fatalf("rerun changes = %+v, measured = %q, err = %v, want none", changes, names, err)
+	}
+	after, err := os.ReadFile(filepath.Join(root, "past", "ticket.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(after) != string(before) {
+		t.Errorf("rerun rewrote the map:\n%s", after)
+	}
+}
+
+func TestBackfillDesignGrilling_KeepsValuesWhenNotTimed(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	testutil.WriteFile(t, root, "past/ticket.md",
+		"---\nkind: map\nstatus: done\ndesign_step: done\ndesign_step_stats:\n  spec: {cost: 5, tokens: 50}\n---\n")
+	changes, err := ticketmigrate.BackfillDesignGrilling(root, func(string, string) (schema.DesignStats, error) {
+		return schema.DesignStats{}, nil
+	})
+	if err != nil || len(changes) != 0 {
+		t.Fatalf("changes = %+v, err = %v, want none", changes, err)
+	}
+	failed := errors.New("boom")
+	_, err = ticketmigrate.BackfillDesignGrilling(root, func(string, string) (schema.DesignStats, error) {
+		return schema.DesignStats{}, failed
+	})
+	if !errors.Is(err, failed) {
+		t.Errorf("err = %v, want the measuring error", err)
+	}
+}
