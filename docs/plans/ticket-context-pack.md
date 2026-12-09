@@ -43,3 +43,11 @@ answers "who uses this symbol" from the CLI, so usages come from rg, not a new d
 
 - [x] The finder runs `gopls references` in-process. `-remote=auto` never started a daemon (gopls v0.23.0): the dial failed after about 4s, so the attempt and its `noRemote` fallback are gone, for `draft`, `submit` and `context`
 - [x] Every gopls call is appended to `<gx state dir>/logs/gopls-calls.jsonl` (`~/.local/state/gx/logs/`), best-effort. Fields: `time` (UTC start), `tool`, `subcommand`, `position` (`file:line:col`), `duration_ms`, `status` (`ok`, `error`, `timeout`), `error`, `fallback_rg` (callers then came from rg), `cwd` (the checkout root), `commit`. Cached positions run no gopls and log nothing. rg lookups are not logged.
+
+## TypeScript language server
+
+- [x] `.ts`/`.tsx` usages come from TypeScript 7's native server (`<tsc> --lsp --stdio`), labelled `verified at <commit>`, with `includeDeclaration: false`. Signatures stay on the regex scanner (it also gives the declaration position)
+- [x] Binary discovery (`findTsc`): from the pointed-at file up to the checkout root, in each `node_modules`, `.pnpm/@typescript+typescript-<os>-<arch>@*/.../lib/tsc` (highest version) or hoisted `@typescript/typescript-<os>-<arch>/lib/tsc`. No node, no package manager. Nothing found: rg, plus `note: no native TypeScript binary under node_modules (TypeScript 7); used rg for N TypeScript symbol(s)`
+- [x] One server per project directory per run, started on first use, killed at the end of the run. Budgets `contextLSPFirst` 20s (the first call, with the handshake) and `contextLSPTotal` 40s. A failure (timeout, crash) turns the server off for the run, falls back to rg and prints `note: tsc language server failed (<reason>); used rg for N TypeScript symbol(s)`
+- [x] `--no-gopls` also skips the TypeScript server
+- [x] The call log (`gopls-calls.jsonl`) takes these calls with `tool: "tsc-lsp"` and `subcommand` set to the LSP method (`initialize`, `textDocument/references`); `position` is `file:line:col`, or the project directory for `initialize`

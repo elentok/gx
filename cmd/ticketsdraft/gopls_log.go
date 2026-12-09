@@ -11,7 +11,7 @@ import (
 	"github.com/elentok/gx/config"
 )
 
-// goplsCallLog is the file name, under the logs directory of gx's state dir
+// goplsCallLog (gopls-calls.jsonl, for the TypeScript server too) is the file name, under the logs directory of gx's state dir
 // (~/.local/state/gx/logs), that every gopls call of draft, submit and context is
 // appended to as one JSON line.
 const goplsCallLog = "gopls-calls.jsonl"
@@ -35,8 +35,14 @@ type goplsCall struct {
 // logGoplsCall appends one line to the log. It is best-effort: a failure to
 // write never reaches the command.
 func (f *callerFinder) logGoplsCall(sub, position string, start time.Time, err error) {
+	f.logLSPCall("gopls", sub, position, start, err)
+}
+
+// logLSPCall is logGoplsCall for any language server: tool is "gopls" or
+// "tsc-lsp", sub the gopls subcommand or the LSP method.
+func (f *callerFinder) logLSPCall(tool, sub, position string, start time.Time, err error) {
 	call := goplsCall{
-		Time: start.UTC(), Tool: "gopls", Subcommand: sub, Position: position,
+		Time: start.UTC(), Tool: tool, Subcommand: sub, Position: position,
 		DurationMS: time.Since(start).Milliseconds(), Status: "ok",
 		Cwd: f.root, Commit: f.commit,
 	}

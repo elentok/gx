@@ -158,11 +158,18 @@ func (p *contextPack) tsSymbol(ptr pointer, data []byte) string {
 	for l := range strings.SplitSeq(text, "\n") {
 		fmt.Fprintf(p.w, "    %s\n", l)
 	}
+	name := lastSegment(ptr.Symbol)
+	if col := nameColumn(data, line, name); col > 0 {
+		if list, ok := p.ts.usages(ptr.File, data, line, col); ok {
+			fmt.Fprintf(p.w, "  usages: %s\n", list)
+			return ""
+		}
+		p.ts.fallbacks++
+	}
 	if !p.rgOK {
 		fmt.Fprintln(p.w, "  usages: not read (rg is not on PATH)")
 		return ""
 	}
-	name := lastSegment(ptr.Symbol)
 	var uses []string
 	decl := fmt.Sprintf("%s:%d", ptr.File, line)
 	for _, l := range p.finder.rgLines(name) {
@@ -199,4 +206,18 @@ func tsContinues(lines []string, j int) bool {
 		return next != "" && strings.ContainsAny(next[:1], "|&.?")
 	}
 	return false
+}
+
+// nameColumn is the 1-based column of the first whole-word name on the 1-based
+// line of src, or 0.
+func nameColumn(src []byte, line int, name string) int {
+	lines := strings.Split(string(src), "\n")
+	if line < 1 || line > len(lines) {
+		return 0
+	}
+	m := regexp.MustCompile(`\b` + regexp.QuoteMeta(name) + `\b`).FindStringIndex(lines[line-1])
+	if m == nil {
+		return 0
+	}
+	return len([]rune(lines[line-1][:m[0]])) + 1
 }

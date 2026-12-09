@@ -72,7 +72,7 @@ arguments print only those tickets.`,
 	}
 	c.Flags().StringVar(&pointersPath, "pointers", "", "the pointers file: one `<slug>:` block per ticket")
 	c.Flags().StringVar(&manifestFlag, "manifest", "", "the manifest `draft` wrote; only for an epic with no Design")
-	c.Flags().BoolVar(&noGopls, "no-gopls", false, "find callers with rg only, never gopls")
+	c.Flags().BoolVar(&noGopls, "no-gopls", false, "find callers with rg only, never gopls or the TypeScript server")
 	return c
 }
 
@@ -162,6 +162,8 @@ func (d Deps) runContext(cwd, manifest, pointersPath string, slugs []string, noG
 		seen:   map[string]string{},
 	}
 	_, pack.rgOK = lookRg()
+	pack.ts = newTSServers(pack.finder, noGopls)
+	defer pack.ts.Close()
 	fmt.Fprintf(w, "context pack at %s\n", co.Commit)
 	for _, b := range blocks {
 		if len(slugs) == 0 || slices.Contains(slugs, b.Slug) {
@@ -169,6 +171,9 @@ func (d Deps) runContext(cwd, manifest, pointersPath string, slugs []string, noG
 		}
 	}
 	if note := pack.finder.goplsNote(); note != "" {
+		fmt.Fprintf(w, "note: %s\n", note)
+	}
+	if note := pack.ts.note(); note != "" {
 		fmt.Fprintf(w, "note: %s\n", note)
 	}
 	return nil
@@ -186,6 +191,7 @@ type contextPack struct {
 	w      io.Writer
 	finder *callerFinder
 	rgOK   bool
+	ts     *tsServers
 	seen   map[string]string
 	// headed is the files whose size line the current ticket printed.
 	headed map[string]bool
