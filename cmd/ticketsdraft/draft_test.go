@@ -572,27 +572,6 @@ func TestTicketsDraft_RunLinesAtRootAndForMissingDirs(t *testing.T) {
 	}
 }
 
-func TestTicketsDraft_VerifiedAtAfterDaemonDialError(t *testing.T) {
-	d, plan, manifest := draftSetup(t, factsPlan)
-	factsFixture(t, d)
-	onlyTools(t, true, "rg", "git")
-	gopls, err := exec.LookPath("gopls")
-	if err != nil {
-		t.Fatal(err)
-	}
-	script := "#!/bin/sh\n" +
-		"if [ \"$1\" = -remote=auto ]; then echo 'dialing remote: connect: no such file or directory'; exit 1; fi\n" +
-		"echo \"$PWD/cmd/sym.go:8:22-30\"\n"
-	if err := os.WriteFile(gopls, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	mustDraft(t, d, plan, manifest)
-	body := readFile(t, filepath.Join(filepath.Dir(manifest), "draft-body-facts.md"))
-	if !strings.Contains(body, "callers (verified at ") {
-		t.Errorf("body:\n%s", body)
-	}
-}
-
 // loggingGopls installs a fake gopls that appends one line per call to the
 // returned log file, then runs body.
 func loggingGopls(t *testing.T, body string) string {
@@ -600,6 +579,10 @@ func loggingGopls(t *testing.T, body string) string {
 	gopls, err := exec.LookPath("gopls")
 	if err != nil {
 		t.Fatal(err)
+	}
+	// It rewrites the gopls it finds: refuse one outside the test's own PATH dir.
+	if !strings.HasPrefix(gopls, os.TempDir()) && !strings.HasPrefix(gopls, "/var/folders/") && !strings.HasPrefix(gopls, "/tmp/") {
+		t.Fatalf("loggingGopls would overwrite %s: call onlyTools first", gopls)
 	}
 	log := filepath.Join(t.TempDir(), "gopls.log")
 	script := "#!/bin/sh\necho \"$*\" >> " + log + "\n" + body
@@ -721,7 +704,7 @@ func TestTicketsDraft_FileEntries(t *testing.T) {
 			t.Errorf("%s has callers = %v, want %v:\n%s", e.entry, got, e.callers, body)
 		}
 	}
-	if calls := readFile(t, log); calls != "-remote=auto references cmd/sym.go:4:6\n" {
+	if calls := readFile(t, log); calls != "references cmd/sym.go:4:6\n" {
 		t.Errorf("gopls calls:\n%s", calls)
 	}
 }

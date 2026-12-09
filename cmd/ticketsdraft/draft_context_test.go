@@ -1,8 +1,12 @@
 package ticketsdraft
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
+
+	"github.com/elentok/gx/cmd/cmdtest"
+	"github.com/elentok/gx/config"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -397,5 +401,93 @@ func TestCallerFinder_FirstGoplsCallHasItsOwnBudget(t *testing.T) {
 	}
 	if f := newCallerFinder(t.TempDir(), "abc", nil, false); f.goplsFirst != 0 || f.goplsTotal != 0 || f.dropDecl {
 		t.Errorf("draft finder changed: %+v", f)
+	}
+}
+
+func goplsLogPath(t *testing.T, env []string) string {
+	t.Helper()
+	state, err := config.DirsFrom(env).StateDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(state, "logs", goplsCallLog)
+}
+
+func readGoplsLog(t *testing.T, env []string) []goplsCall {
+	t.Helper()
+	var calls []goplsCall
+	for l := range strings.SplitSeq(strings.TrimSpace(readFile(t, goplsLogPath(t, env))), "\n") {
+		var c goplsCall
+		if err := json.Unmarshal([]byte(l), &c); err != nil {
+			t.Fatalf("log line %q: %v", l, err)
+		}
+		calls = append(calls, c)
+	}
+	return calls
+}
+
+func TestCallerFinder_RunsGoplsInProcessAndLogsEachCall(t *testing.T) {
+	onlyTools(t, true, "rg", "git") // the fake that loggingGopls rewrites, never the real gopls
+	log := loggingGopls(t, "echo \"$PWD/cmd/sym.go:8:22-30\"\n")
+	env := cmdtest.EnvFor(t)
+	f := newCallerFinder(t.TempDir(), "abc123", env, false)
+	for _, pos := range []position{{"cmd/sym.go", 3, 6}, {"cmd/sym.go", 4, 6}} {
+		if _, err := f.cachedReferences(pos); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A cached position runs no gopls and adds no line.
+	if _, err := f.cachedReferences(position{"cmd/sym.go", 3, 6}); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, log); got != "references cmd/sym.go:3:6\nreferences cmd/sym.go:4:6\n" {
+		t.Errorf("gopls args:\n%s", got)
+	}
+	calls := readGoplsLog(t, env)
+	if len(calls) != 2 {
+		t.Fatalf("log has %d lines, want 2: %+v", len(calls), calls)
+	}
+	c := calls[0]
+	if c.Tool != "gopls" || c.Subcommand != "references" || c.Position != "cmd/sym.go:3:6" || c.Status != "ok" ||
+		c.FallbackRg || c.Cwd != f.root || c.Commit != "abc123" || c.Time.IsZero() || c.DurationMS < 0 {
+		t.Errorf("log line = %+v", c)
+	}
+}
+
+func TestCallerFinder_LogsATimeoutAsAFallbackToRg(t *testing.T) {
+	slowGopls(t, "2")
+	env := cmdtest.EnvFor(t)
+	f := newCallerFinder(t.TempDir(), "abc", env, false)
+	f.goplsFirst, f.goplsTotal = 200*time.Millisecond, time.Second
+	if _, ok := f.goplsCallers(position{"cmd/sym.go", 3, 6}); ok {
+		t.Fatal("gopls answered inside 200ms")
+	}
+	calls := readGoplsLog(t, env)
+	if len(calls) != 1 || calls[0].Status != "timeout" || !calls[0].FallbackRg || calls[0].Error == "" {
+		t.Errorf("log = %+v", calls)
+	}
+	if f.gopls {
+		t.Error("gopls stays on after a timeout")
+	}
+}
+
+func TestCallerFinder_AGoplsLogWriteErrorIsIgnored(t *testing.T) {
+	onlyTools(t, true, "rg", "git")
+	loggingGopls(t, "echo \"$PWD/cmd/sym.go:8:22-30\"\n")
+	env := cmdtest.EnvFor(t)
+	// A file where the logs directory belongs makes every write fail.
+	state, err := config.DirsFrom(env).StateDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(state, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(state, "logs"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f := newCallerFinder(t.TempDir(), "abc", env, false)
+	if _, err := f.cachedReferences(position{"cmd/sym.go", 3, 6}); err != nil {
+		t.Errorf("a log write error failed the call: %v", err)
 	}
 }

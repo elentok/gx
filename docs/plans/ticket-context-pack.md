@@ -38,3 +38,8 @@ answers "who uses this symbol" from the CLI, so usages come from rg, not a new d
 
 - [x] `draft context` only: first gopls call may take 30s, the run 45s (`contextGoplsFirst`, `contextGoplsTotal`); `draft` keeps 8s
 - [x] rg caller lists in the pack leave out the declaration line
+
+## gopls in-process and call log
+
+- [x] The finder runs `gopls references` in-process. `-remote=auto` never started a daemon (gopls v0.23.0): the dial failed after about 4s, so the attempt and its `noRemote` fallback are gone, for `draft`, `submit` and `context`
+- [x] Every gopls call is appended to `<gx state dir>/logs/gopls-calls.jsonl` (`~/.local/state/gx/logs/`), best-effort. Fields: `time` (UTC start), `tool`, `subcommand`, `position` (`file:line:col`), `duration_ms`, `status` (`ok`, `error`, `timeout`), `error`, `fallback_rg` (callers then came from rg), `cwd` (the checkout root), `commit`. Cached positions run no gopls and log nothing. rg lookups are not logged.

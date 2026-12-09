@@ -99,7 +99,6 @@ type callerFinder struct {
 	root, commit string
 	env          []string
 	gopls        bool
-	noRemote     bool
 	// goplsDeadline is one time budget for every gopls call of the run, set
 	// at the first call. refs caches output by definition, so symbols that
 	// share a declaration cost one process.
@@ -156,8 +155,8 @@ func (f *callerFinder) command(ctx context.Context, name string, args ...string)
 }
 
 // callers returns the labelled caller list of symbol and whether the symbol
-// exists at all. Go symbols go through gopls when it is on PATH; every `gopls
-// -remote=auto` call of a run shares one daemon, so that is one session.
+// exists at all. Go symbols go through gopls when it is on PATH; refs caches
+// the output per declaration.
 func (f *callerFinder) callers(symbol string) (string, bool) {
 	name := lastSegment(symbol)
 	if f.gopls {
@@ -256,9 +255,9 @@ func (f *callerFinder) rgCallers(name string) (string, bool) {
 	return "rg result, not verified: " + f.summarize(lines) + checkWith(name), true
 }
 
-// goplsReferences prefers the shared daemon. When the daemon cannot be dialed
-// (seen even unsandboxed) it runs in-process and stays there for the rest of
-// the run, so the dial failure is paid once.
+// goplsReferences runs gopls in-process. `gopls -remote=auto` never started a
+// daemon on the machines measured: the dial failed after about 4s, so it is not
+// tried. Every call is logged to gopls-calls.jsonl.
 func (f *callerFinder) goplsReferences(pos position) (string, error) {
 	if f.goplsDeadline.IsZero() {
 		total := cmp.Or(f.goplsTotal, goplsTimeout)
@@ -266,27 +265,19 @@ func (f *callerFinder) goplsReferences(pos position) (string, error) {
 		f.firstDeadline = time.Now().Add(min(cmp.Or(f.goplsFirst, total), total))
 	}
 	defer func() { f.firstDone = true }()
-	run := func(args ...string) (string, error) {
-		deadline := f.goplsDeadline
-		if !f.firstDone {
-			deadline = f.firstDeadline
-		}
-		ctx, cancel := context.WithDeadline(context.Background(), deadline)
-		defer cancel()
-		out, err := f.command(ctx, "gopls", args...).CombinedOutput()
-		if ctx.Err() != nil {
-			err = ctx.Err()
-		}
-		return string(out), err
+	deadline := f.goplsDeadline
+	if !f.firstDone {
+		deadline = f.firstDeadline
 	}
-	if !f.noRemote {
-		out, err := run("-remote=auto", "references", pos.String())
-		if err == nil {
-			return out, nil
-		}
-		f.noRemote = true
+	ctx, cancel := context.WithDeadline(context.Background(), deadline)
+	defer cancel()
+	start := time.Now()
+	out, err := f.command(ctx, "gopls", "references", pos.String()).CombinedOutput()
+	if ctx.Err() != nil {
+		err = ctx.Err()
 	}
-	return run("references", pos.String())
+	f.logGoplsCall("references", pos.String(), start, err)
+	return string(out), err
 }
 
 // cachedReferences runs gopls once per declaration.
