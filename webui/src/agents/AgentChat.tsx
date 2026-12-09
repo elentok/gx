@@ -296,6 +296,9 @@ export function AgentChat({
           flexDirection="column"
           gap="3"
           flex="none"
+          // A tall card (a long prompt in a send failure) must scroll, or its Dismiss button is cut off.
+          maxH="55dvh"
+          overflowY="auto"
           _empty={{ display: "none" }}
         >
           <SessionNotices session={session} onScreen={openScreen} />
