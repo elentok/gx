@@ -226,10 +226,14 @@ func (p *contextPack) ticket(b ticketPointers) {
 }
 
 func (p *contextPack) addDir(dirs map[string]bool, file string) {
-	if strings.HasSuffix(file, ".go") {
-		if _, err := os.Stat(filepath.Join(p.root, file)); err == nil {
-			dirs[filepath.Dir(file)] = true
-		}
+	kind := "go"
+	if isTS(file) {
+		kind = "ts"
+	} else if !strings.HasSuffix(file, ".go") {
+		return
+	}
+	if _, err := os.Stat(filepath.Join(p.root, file)); err == nil {
+		dirs[kind+":"+filepath.Dir(file)] = true
 	}
 }
 
@@ -274,6 +278,9 @@ func (p *contextPack) lineRange(ptr pointer, data []byte, total int) string {
 }
 
 func (p *contextPack) symbol(ptr pointer, data []byte) string {
+	if isTS(ptr.File) {
+		return p.tsSymbol(ptr, data)
+	}
 	if !strings.HasSuffix(ptr.File, ".go") {
 		return p.textSymbol(ptr)
 	}
@@ -322,13 +329,17 @@ func (p *contextPack) textSymbol(ptr pointer) string {
 
 // packageDigest prints the test files and test helpers of a Go package once per
 // run.
-func (p *contextPack) packageDigest(slug, dir string) {
-	key := "pkg:" + dir
+func (p *contextPack) packageDigest(slug, key string) {
+	kind, dir, _ := strings.Cut(key, ":")
 	if first, ok := p.seen[key]; ok {
 		fmt.Fprintf(p.w, "package %s: tests and helpers as in ticket %s above\n", dir, first)
 		return
 	}
 	p.seen[key] = slug
+	if kind == "ts" {
+		p.tsDirDigest(dir)
+		return
+	}
 	entries, err := os.ReadDir(filepath.Join(p.root, dir))
 	if err != nil {
 		return

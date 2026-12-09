@@ -163,3 +163,139 @@ func TestGoDeclHead(t *testing.T) {
 		t.Error("U.Run found")
 	}
 }
+
+const tsFixture = `import { useState } from "react"
+
+export interface RowProps {
+  id: string
+  onPick(id: string): void
+}
+
+export function Row({ id, onPick }: RowProps) {
+  return <button onClick={() => onPick(id)}>{id}</button>
+}
+
+export const formatId = (id: string,
+  width = 8): string => {
+  return id.padStart(width)
+}
+
+export type Mode = "a" | "b"
+
+export class Store {
+  private items: string[] = []
+  async load(
+    key: string,
+  ): Promise<void> {
+    this.items.push(key)
+  }
+}
+`
+
+const tsTest = `import { Row } from "./Row"
+
+function renderRow(id: string) {
+  return Row({ id, onPick: () => {} })
+}
+
+const makeProps = (id: string) => ({ id })
+
+describe("Row", () => {})
+`
+
+func tsContextFixture(t *testing.T) (Deps, string) {
+	t.Helper()
+	d, manifest := contextFixture(t)
+	cwd, _ := d.Getwd()
+	dir := filepath.Join(cwd, "webui", "src")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{
+		"Row.tsx":      tsFixture,
+		"Row.test.tsx": tsTest,
+		"List.tsx":     "import { Row, formatId } from \"./Row\"\nexport const List = () => <Row id={formatId(\"x\")} onPick={() => {}} />\n",
+	}
+	for name, content := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return d, manifest
+}
+
+func TestTicketsDraftContext_TypeScriptSymbols(t *testing.T) {
+	d, manifest := tsContextFixture(t)
+	out, err := runContext(t, d, manifest, `
+alpha:
+  webui/src/Row.tsx:Row
+  webui/src/Row.tsx:formatId
+  webui/src/Row.tsx:Mode
+  webui/src/Row.tsx:Store.load
+  webui/src/Row.tsx:Store
+  webui/src/Row.tsx:9-10
+`)
+	if err != nil {
+		t.Fatalf("context: %v\n%s", err, out)
+	}
+	for _, want := range []string{
+		"Row (webui/src/Row.tsx:8):\n    export function Row({ id, onPick }: RowProps)\n    export interface RowProps {\n      id: string\n      onPick(id: string): void\n    }\n",
+		"usages: rg result, not verified: ",
+		"webui/src/List.tsx:",
+		"formatId (webui/src/Row.tsx:12):\n    export const formatId = (id: string,\n      width = 8): string =>\n",
+		"Mode (webui/src/Row.tsx:17):\n    export type Mode = \"a\" | \"b\"\n",
+		"Store.load (webui/src/Row.tsx:21):\n    async load(\n        key: string,\n      ): Promise<void>\n",
+		"Store (webui/src/Row.tsx:19):\n    export class Store {",
+		"    9|   return <button",
+		"directory webui/src: test files: Row.test.tsx (",
+		"helper function renderRow(id: string) (webui/src/Row.test.tsx:3)",
+		"helper const makeProps = (id: string) =>",
+		"Not read: none\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "Mode (webui/src/Row.tsx:17):\n    export type Mode = \"a\" | \"b\"\n    \n") {
+		t.Errorf("a type with no semicolon runs on into the next declaration:\n%s", out)
+	}
+	if strings.Contains(out, "describe") {
+		t.Errorf("describe is not a helper:\n%s", out)
+	}
+	// The declaration line is not its own usage.
+	if strings.Contains(out, "usages: rg result, not verified: webui/src/Row.tsx:12,") {
+		t.Errorf("usages lists the declaration:\n%s", out)
+	}
+}
+
+func TestTicketsDraftContext_TypeScriptNotReadAndSharedOnce(t *testing.T) {
+	d, manifest := tsContextFixture(t)
+	out, err := runContext(t, d, manifest, "alpha:\n  webui/src/Row.tsx:Missing\n  webui/src/Row.tsx:Store.nope\n  webui/src/Row.tsx:formatId\nbeta:\n  webui/src/Row.tsx:formatId\n  webui/src/Gone.ts\n")
+	if err != nil {
+		t.Fatalf("context: %v\n%s", err, out)
+	}
+	for _, want := range []string{
+		"- webui/src/Row.tsx:Missing: no declaration of `Missing`\n",
+		"- webui/src/Row.tsx:Store.nope: no declaration of `Store.nope`\n",
+		"- webui/src/Row.tsx:formatId: same as ticket alpha above",
+		"- webui/src/Gone.ts: no such file\n",
+		"package webui/src: tests and helpers as in ticket alpha above",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+	if n := strings.Count(out, "usages:"); n != 1 {
+		t.Errorf("usages built %d times:\n%s", n, out)
+	}
+}
+
+func TestTsDeclHead(t *testing.T) {
+	src := []byte(tsFixture)
+	if _, _, ok := tsDeclHead(src, "RowProps.nope"); ok {
+		t.Error("a missing member was found")
+	}
+	if line, got, ok := tsDeclHead(src, "RowProps.onPick"); !ok || line != 5 || got != "onPick(id: string): void" {
+		t.Errorf("RowProps.onPick = %d %q %v", line, got, ok)
+	}
+}

@@ -15,3 +15,15 @@ set is checked against the draft's saved render data, so a wrong slug fails fast
 - [x] SKILL.md, publishing.md, writer.md, gx-writer.md: read the pack first, lower the call cap
 - [x] Size limits: no change needed (writer.md 15,077 of 15,500, publishing.md 12,108 of 12,500)
 - [x] Run ticketsdraft, tickets, skilltext and ticketspec tests
+
+## TypeScript
+
+Tool check: `webui/package.json` has `typescript` (7.x), `vitest` and `@playwright/test`. None of them
+answers "who uses this symbol" from the CLI, so usages come from rg, not a new dependency.
+
+- [x] `draft_context_ts.go`: declaration finder for .ts/.tsx (functions, arrow consts, components with their `...Props` type, types, interfaces, classes, `Type.member`)
+- [x] Usages: rg word match, `.ts`/`.tsx` only, declaration line excluded, labelled "rg result, not verified" with the check command
+- [x] Directory digest: sibling test files with line counts, top-level helper functions (cap 15)
+- [x] Shared-once and `Not read:` through the existing machinery
+- [x] Tests with TS and TSX fixtures
+- [x] Skill text: no Go-only wording to change
