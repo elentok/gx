@@ -11,6 +11,7 @@ import (
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/epicstats"
+	"github.com/elentok/gx/tickets/oneoff"
 	"github.com/elentok/gx/tickets/schema"
 )
 
@@ -53,6 +54,7 @@ func buildEpicCosts(project string, e tickets.Epic, all []tickets.Epic, now time
 	} else {
 		out.Address = ref.Address
 		d := designCosts(ref.Address, design, now)
+		addRetro(&d.Steps, &d.Cost, &d.AgentTime, &d.Partial, retroStat(project, design, all))
 		out.Design = &d
 		out.TotalCost, out.TotalAgentTime, out.TotalWallClock = d.Cost, d.AgentTime, d.WallClock
 		out.Partial = d.Partial
@@ -64,6 +66,14 @@ func buildEpicCosts(project string, e tickets.Epic, all []tickets.Epic, now time
 	}
 	for _, m := range members {
 		sc := sliceCosts(project, m, now)
+		retro := retroStat(project, m, all)
+		var unstamped bool
+		addRetro(&sc.Steps, &sc.Cost, &sc.AgentTime, &unstamped, retro)
+		if sc.Tokens != nil && retro.stat.Tokens > 0 {
+			tokens := *sc.Tokens + retro.stat.Tokens
+			sc.Tokens = &tokens
+		}
+		out.Partial = out.Partial || unstamped
 		if ref != nil {
 			for _, entry := range design.Slices {
 				if entry.Epic == m.Name {
@@ -215,4 +225,61 @@ func ticketTypeSteps(types map[string]*schema.DesignStepStat) []wire.CostStep {
 		})
 	}
 	return out
+}
+
+// retroStats is the sum of an epic's done Retros. Unstamped counts the ones
+// with no token stamp, whose cost is unknown.
+type retroStats struct {
+	stat      schema.ImplStepStat
+	unstamped int
+}
+
+// retroStat sums the done Retros of e. A Retro is a one-off, so it is found by
+// its dedupe key in the one-offs epics, live or archived. A Retro run again
+// with --force counts each time; a cancelled one does not count.
+func retroStat(project string, e tickets.Epic, all []tickets.Epic) retroStats {
+	keys := []string{oneoff.RetroKey(project, e.Name)}
+	if e.BranchName != "" && e.BranchName != e.Name {
+		keys = append(keys, oneoff.RetroKey(project, e.BranchName))
+	}
+	var r retroStats
+	for _, o := range all {
+		if !oneoff.IsOneOffsEpicName(o.Name) {
+			continue
+		}
+		for _, t := range o.Tickets {
+			if !t.IsDone() || !slices.Contains(keys, t.Unique) {
+				continue
+			}
+			r.stat.Tickets++
+			r.stat.Seconds += t.ElapsedTime
+			if t.TotalTokens == nil {
+				r.unstamped++
+				continue
+			}
+			r.stat.Cost += t.ActualCost
+			r.stat.Tokens += *t.TotalTokens
+		}
+	}
+	return r
+}
+
+// addRetro appends the Retro step and adds it to the totals. With no Retro the
+// step stays empty, like any part with no ticket. An unstamped Retro shows its
+// count and time only, and sets partial.
+func addRetro(steps *[]wire.CostStep, cost *float64, agentTime *int, partial *bool, r retroStats) {
+	step := wire.CostStep{Key: "retro", Label: "Retro"}
+	if r.stat.Tickets > 0 {
+		n, secs := r.stat.Tickets, r.stat.Seconds
+		step.Tickets, step.Seconds = &n, &secs
+		*agentTime += secs
+		if r.unstamped == 0 {
+			c, tok := r.stat.Cost, r.stat.Tokens
+			step.Cost, step.Tokens = &c, &tok
+		} else {
+			*partial = true
+		}
+		*cost += r.stat.Cost
+	}
+	*steps = append(*steps, step)
 }

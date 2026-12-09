@@ -49,11 +49,11 @@ func prActions(root queue.RootRef, e tickets.Epic, state wire.EpicListState, del
 }
 
 // ciFixWords are e's status words for state, counting ci-fix attempts from the
-// newest Try again against the configured cap.
-func (s *Epics) ciFixWords(state wire.EpicListState, info *wire.PRInfo, live *prstate.Live, e tickets.Epic) string {
+// newest Try again against the configured cap. A nil prCIFix uses the default cap.
+func ciFixWords(prCIFix func(tickets.Epic) (time.Time, int), state wire.EpicListState, info *wire.PRInfo, live *prstate.Live, e tickets.Epic) string {
 	since, perCheck := time.Time{}, config.DefaultPRConfig().CIFixAttemptsPerCheck
-	if s.PRCIFix != nil {
-		since, perCheck = s.PRCIFix(e)
+	if prCIFix != nil {
+		since, perCheck = prCIFix(e)
 	}
 	return prstate.Words(state, info, live, prstate.CIFixAttempt(e, since), perCheck)
 }
@@ -65,7 +65,7 @@ func (s *Epics) decoratePR(row *wire.EpicListRow, root queue.RootRef, e tickets.
 	if s.PRReason != nil {
 		row.PRReason = s.PRReason(root)
 	}
-	if w := s.ciFixWords(row.State, row.PR, live, e); w != "" {
+	if w := ciFixWords(s.PRCIFix, row.State, row.PR, live, e); w != "" {
 		row.StatusWords = w
 	}
 	more := prActions(root, e, row.State, s.Delivery(root.Project), row.PR)
@@ -91,7 +91,7 @@ func (s *Epics) decoratePRDetail(d *wire.EpicDetail, root queue.RootRef, e ticke
 	if s.PRReason != nil {
 		d.PRReason = s.PRReason(root)
 	}
-	d.StatusWords = s.ciFixWords(state, d.PR, live, e)
+	d.StatusWords = ciFixWords(s.PRCIFix, state, d.PR, live, e)
 	d.PRActions = prActions(root, e, state, s.Delivery(root.Project), d.PR)
 	if prstate.Blocked(e) {
 		d.PRNotice = e.MergeBlockReason

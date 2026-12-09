@@ -5,7 +5,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/oneoff"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/slices"
 )
@@ -57,5 +59,43 @@ func TestDesignCostsListsTicketTypesUnderTickets(t *testing.T) {
 	}
 	if d.Cost != 3 {
 		t.Errorf("cost = %v, the per-type rows must not be counted twice", d.Cost)
+	}
+}
+
+func TestBuildEpicCostsCountsRetros(t *testing.T) {
+	design := tickets.Epic{Name: "feat", IsMap: true, Slices: []slices.Entry{{Epic: "feat-impl"}}}
+	tok := int64(50)
+	impl := tickets.Epic{Name: "feat-impl", TotalTokens: &tok, ActualCost: 10}
+	rt := int64(20)
+	retro := func(epic, status string) tickets.Ticket {
+		return tickets.Ticket{Status: status, Unique: oneoff.RetroKey("gx", epic), ElapsedTime: 30, ActualCost: 1, TotalTokens: &rt}
+	}
+	oneOffs := tickets.Epic{Name: tickets.OneOffsEpic, Tickets: []tickets.Ticket{
+		retro("feat", "done"), retro("feat-impl", "done"), retro("feat-impl", "cancelled"),
+	}}
+	archived := tickets.Epic{Name: tickets.ArchivedOneOffsEpic, Tickets: []tickets.Ticket{retro("feat-impl", "done")}}
+	got := buildEpicCosts("gx", design, []tickets.Epic{design, impl, oneOffs, archived}, time.Unix(0, 0))
+	stepOf := func(steps []wire.CostStep) wire.CostStep { return steps[len(steps)-1] }
+	if d := stepOf(got.Design.Steps); d.Key != "retro" || *d.Tickets != 1 || *d.Cost != 1 {
+		t.Errorf("design retro = %+v", d)
+	}
+	s := got.Slices[0]
+	if r := stepOf(s.Steps); r.Key != "retro" || *r.Tickets != 2 || *r.Cost != 2 || *r.Seconds != 60 {
+		t.Errorf("slice retro = %+v", r)
+	}
+	if s.Cost != 12 || *s.Tokens != 90 || got.TotalCost != 13 {
+		t.Errorf("slice cost %v tokens %v total %v", s.Cost, *s.Tokens, got.TotalCost)
+	}
+}
+
+func TestBuildEpicCostsUnstampedRetroIsPartial(t *testing.T) {
+	impl := tickets.Epic{Name: "loop"}
+	oneOffs := tickets.Epic{Name: tickets.OneOffsEpic, Tickets: []tickets.Ticket{
+		{Status: "done", Unique: oneoff.RetroKey("gx", "loop"), ElapsedTime: 10},
+	}}
+	got := buildEpicCosts("gx", impl, []tickets.Epic{impl, oneOffs}, time.Unix(0, 0))
+	r := got.Slices[0].Steps[len(got.Slices[0].Steps)-1]
+	if r.Cost != nil || *r.Tickets != 1 || !got.Partial {
+		t.Errorf("retro = %+v, partial = %v", r, got.Partial)
 	}
 }

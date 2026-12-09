@@ -751,7 +751,8 @@ export interface CostStep {
   key: string;
   label: string;
   /**
-   * Tickets counts the part's done tickets; absent for a Design part.
+   * Tickets counts the part's done tickets; absent for a Design part other
+   * than the Retro.
    */
   tickets?: number /* int */;
   /**

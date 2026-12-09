@@ -5,7 +5,8 @@ package wire
 type CostStep struct {
 	Key   string `json:"key"`
 	Label string `json:"label"`
-	// Tickets counts the part's done tickets; absent for a Design part.
+	// Tickets counts the part's done tickets; absent for a Design part other
+	// than the Retro.
 	Tickets *int `json:"tickets,omitempty"`
 	// Seconds is agent time.
 	Seconds *int     `json:"seconds,omitempty"`

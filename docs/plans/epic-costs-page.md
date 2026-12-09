@@ -13,7 +13,8 @@ Numbers are stamped into the epic files. A new migration backfills past epics.
 - Spec grilling and findings grilling are two lines. Spec grilling is the `spec-round-N` tickets (design questions the spec writer returned). Findings grilling is the `grill-findings` step. `claim-round-` tickets count as findings grilling.
 - Tickets by type: cost and agent time are estimates, taken from the transcript turns between each ticket's `claimed_at` and `done_at`. The page labels them as estimates.
 - Implementation parts: implementation, code review, code review fixes (implement ticket with a `code-review` parent), verify, verify fixes (implement ticket with a `verify` parent), merge, conflict resolution, CI fix. Each is its own line, so the parts add up to the Slice cost.
-- Excluded: cancelled and started-over tickets (ADR 0041), and the `evolve` ticket (lives in the one-offs epic).
+- Excluded: cancelled and started-over tickets (ADR 0041).
+- Retro: the Design and each Slice get a "Retro" line. Their done Retro one-offs are found by dedupe key (`oneoff.RetroKey`) in the live and archived one-offs epics, and summed on load. An unstamped Retro shows count and time only and marks the page partial.
 - Extras: tokens, rework ratio (fix cost / implementation cost), cost per Slice, cost per 1,000 changed lines, Design fault counts.
 - Codex: show the cost with the note "Codex subagents not counted".
 - Open epics: the page computes figures from stamped tickets while the epic runs. The stamp is written when the Design completes and when a Slice merges. (Default, not yet confirmed.)
