@@ -67,7 +67,7 @@ func (r *running) draft(t *testing.T, addr, plan string) {
 			t.Fatal(err)
 		}
 	}
-	cmd := exec.Command(fixturetest.GxBin, "tickets", "draft", addr, "--plan", planPath, "--no-gopls")
+	cmd := exec.Command(fixturetest.GxBin, "tickets", "draft", addr, "--plan", planPath, "--no-lsp")
 	cmd.Dir = filepath.Join(filepath.Dir(filepath.Dir(r.StateDir)), "repo")
 	cmd.Env = append(slices.Clone(r.Env), "PATH="+tools)
 	if out, err := cmd.CombinedOutput(); err != nil {

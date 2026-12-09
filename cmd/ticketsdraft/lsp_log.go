@@ -11,14 +11,15 @@ import (
 	"github.com/elentok/gx/config"
 )
 
-// goplsCallLog (gopls-calls.jsonl, for the TypeScript server too) is the file name, under the logs directory of gx's state dir
-// (~/.local/state/gx/logs), that every gopls call of draft, submit and context is
-// appended to as one JSON line.
-const goplsCallLog = "gopls-calls.jsonl"
+// lspCallLog is the file name, under the logs directory of gx's state dir
+// (~/.local/state/gx/logs), that every language-server call (gopls, the
+// TypeScript server) of draft, submit and context is appended to as one JSON
+// line.
+const lspCallLog = "lsp-calls.jsonl"
 
-// goplsCall is one line of the log: when the call started, what ran, for how
+// lspCall is one line of the log: when the call started, what ran, for how
 // long, how it ended, and whether the caller list then came from rg.
-type goplsCall struct {
+type lspCall struct {
 	Time       time.Time `json:"time"`
 	Tool       string    `json:"tool"`
 	Subcommand string    `json:"subcommand"`
@@ -41,7 +42,7 @@ func (f *callerFinder) logGoplsCall(sub, position string, start time.Time, err e
 // logLSPCall is logGoplsCall for any language server: tool is "gopls" or
 // "tsc-lsp", sub the gopls subcommand or the LSP method.
 func (f *callerFinder) logLSPCall(tool, sub, position string, start time.Time, err error) {
-	call := goplsCall{
+	call := lspCall{
 		Time: start.UTC(), Tool: tool, Subcommand: sub, Position: position,
 		DurationMS: time.Since(start).Milliseconds(), Status: "ok",
 		Cwd: f.root, Commit: f.commit,
@@ -64,7 +65,7 @@ func (f *callerFinder) logLSPCall(tool, sub, position string, start time.Time, e
 	if os.MkdirAll(dir, 0o755) != nil {
 		return
 	}
-	out, oerr := os.OpenFile(filepath.Join(dir, goplsCallLog), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	out, oerr := os.OpenFile(filepath.Join(dir, lspCallLog), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if oerr != nil {
 		return
 	}

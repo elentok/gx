@@ -5,6 +5,8 @@ import (
 	"os"
 	"os/exec"
 
+	"github.com/spf13/cobra"
+
 	"github.com/elentok/gx/cmd/cmdtest"
 	"github.com/elentok/gx/config"
 	"path/filepath"
@@ -404,20 +406,20 @@ func TestCallerFinder_FirstGoplsCallHasItsOwnBudget(t *testing.T) {
 	}
 }
 
-func goplsLogPath(t *testing.T, env []string) string {
+func lspLogPath(t *testing.T, env []string) string {
 	t.Helper()
 	state, err := config.DirsFrom(env).StateDir()
 	if err != nil {
 		t.Fatal(err)
 	}
-	return filepath.Join(state, "logs", goplsCallLog)
+	return filepath.Join(state, "logs", lspCallLog)
 }
 
-func readGoplsLog(t *testing.T, env []string) []goplsCall {
+func readLSPLog(t *testing.T, env []string) []lspCall {
 	t.Helper()
-	var calls []goplsCall
-	for l := range strings.SplitSeq(strings.TrimSpace(readFile(t, goplsLogPath(t, env))), "\n") {
-		var c goplsCall
+	var calls []lspCall
+	for l := range strings.SplitSeq(strings.TrimSpace(readFile(t, lspLogPath(t, env))), "\n") {
+		var c lspCall
 		if err := json.Unmarshal([]byte(l), &c); err != nil {
 			t.Fatalf("log line %q: %v", l, err)
 		}
@@ -443,7 +445,7 @@ func TestCallerFinder_RunsGoplsInProcessAndLogsEachCall(t *testing.T) {
 	if got := readFile(t, log); got != "references cmd/sym.go:3:6\nreferences cmd/sym.go:4:6\n" {
 		t.Errorf("gopls args:\n%s", got)
 	}
-	calls := readGoplsLog(t, env)
+	calls := readLSPLog(t, env)
 	if len(calls) != 2 {
 		t.Fatalf("log has %d lines, want 2: %+v", len(calls), calls)
 	}
@@ -462,7 +464,7 @@ func TestCallerFinder_LogsATimeoutAsAFallbackToRg(t *testing.T) {
 	if _, ok := f.goplsCallers(position{"cmd/sym.go", 3, 6}); ok {
 		t.Fatal("gopls answered inside 200ms")
 	}
-	calls := readGoplsLog(t, env)
+	calls := readLSPLog(t, env)
 	if len(calls) != 1 || calls[0].Status != "timeout" || !calls[0].FallbackRg || calls[0].Error == "" {
 		t.Errorf("log = %+v", calls)
 	}
@@ -489,5 +491,31 @@ func TestCallerFinder_AGoplsLogWriteErrorIsIgnored(t *testing.T) {
 	f := newCallerFinder(t.TempDir(), "abc", env, false)
 	if _, err := f.cachedReferences(position{"cmd/sym.go", 3, 6}); err != nil {
 		t.Errorf("a log write error failed the call: %v", err)
+	}
+}
+
+func TestNoLSPFlagAndItsDeprecatedAlias(t *testing.T) {
+	for _, c := range []*cobra.Command{New(Deps{}), newContextCmd(Deps{})} {
+		for _, args := range [][]string{{"--no-lsp"}, {"--no-gopls"}} {
+			if err := c.ParseFlags(args); err != nil {
+				t.Fatalf("%s %v: %v", c.Name(), args, err)
+			}
+			for _, name := range []string{"no-lsp", "no-gopls"} {
+				if got, _ := c.Flags().GetBool(name); !got {
+					t.Errorf("%s %v leaves --%s false", c.Name(), args, name)
+				}
+			}
+			_ = c.Flags().Set("no-lsp", "false")
+		}
+		alias := c.Flags().Lookup("no-gopls")
+		if alias == nil || !alias.Hidden || alias.Deprecated == "" {
+			t.Errorf("%s: --no-gopls = %+v, want hidden and deprecated", c.Name(), alias)
+		}
+		if strings.Contains(c.UsageString(), "no-gopls") {
+			t.Errorf("%s help lists the hidden alias:\n%s", c.Name(), c.UsageString())
+		}
+		if !strings.Contains(c.UsageString(), "never a language server") {
+			t.Errorf("%s help:\n%s", c.Name(), c.UsageString())
+		}
 	}
 }

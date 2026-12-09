@@ -46,7 +46,7 @@ func (d Deps) commandChecker(cwd string) *claimlint.Commands {
 // New returns `gx tickets draft`.
 func New(d Deps) *cobra.Command {
 	var planPath, manifestPath string
-	var noGopls bool
+	var noLSP bool
 	c := &cobra.Command{
 		Use:   "draft <project:epic> --plan <plan.yaml> [--manifest <manifest.yaml>]",
 		Short: "write a publish manifest and body skeletons from a draft plan",
@@ -65,7 +65,7 @@ func New(d Deps) *cobra.Command {
 			}
 			err = d.runDraft(draftOptions{
 				Cwd: cwd, Env: d.Env.Env, EpicArg: args[0], PlanPath: planPath, ManifestPath: manifest,
-				Project: project, Design: design, NoGopls: noGopls,
+				Project: project, Design: design, NoLSP: noLSP,
 			}, c.OutOrStdout())
 			ticketref.PingServer(d.Env, manifest)
 			return err
@@ -75,7 +75,7 @@ func New(d Deps) *cobra.Command {
 	c.AddCommand(newResumeCmds(d)...)
 	c.Flags().StringVar(&planPath, "plan", "", "the draft plan (YAML)")
 	c.Flags().StringVar(&manifestPath, "manifest", "", "publish manifest to write or extend, body files go next to it; only for an epic with no Design")
-	c.Flags().BoolVar(&noGopls, "no-gopls", false, "find callers with rg only, never gopls")
+	addNoLSPFlag(c, &noLSP)
 	return c
 }
 
@@ -200,8 +200,8 @@ type draftOptions struct {
 	Project      string
 	// Design is set when ManifestPath sits in the drafts folder of its map: gx
 	// creates that folder and reads the map's code areas.
-	Design  string
-	NoGopls bool
+	Design string
+	NoLSP  bool
 }
 
 // runDraft renders every ticket of the plan. A re-run keeps the writer parts
@@ -242,7 +242,7 @@ func (d Deps) runDraft(o draftOptions, w io.Writer) error {
 			return err
 		}
 	}
-	finder := newCallerFinder(root, co.Commit, o.Env, o.NoGopls)
+	finder := newCallerFinder(root, co.Commit, o.Env, o.NoLSP)
 	misses, callers := draftMisses(&plan, root, finder)
 	for i := range plan.Tickets {
 		plan.Tickets[i].Callers = callers
@@ -347,4 +347,13 @@ func (d Deps) runDraft(o draftOptions, w io.Writer) error {
 		return &cmdbase.ExitError{Code: 1}
 	}
 	return nil
+}
+
+// addNoLSPFlag adds --no-lsp, and --no-gopls as a hidden, deprecated alias that
+// sets the same value.
+func addNoLSPFlag(c *cobra.Command, v *bool) {
+	c.Flags().BoolVar(v, "no-lsp", false, "find callers and usages with rg only, never a language server")
+	c.Flags().BoolVar(v, "no-gopls", false, "use --no-lsp")
+	_ = c.Flags().MarkHidden("no-gopls")
+	_ = c.Flags().MarkDeprecated("no-gopls", "use --no-lsp")
 }

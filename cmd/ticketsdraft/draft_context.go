@@ -41,7 +41,7 @@ var (
 
 func newContextCmd(d Deps) *cobra.Command {
 	var pointersPath, manifestFlag string
-	var noGopls bool
+	var noLSP bool
 	c := &cobra.Command{
 		Use:   "context <project:epic> --pointers <file> [--manifest <manifest.yaml>] [<slug>...]",
 		Short: "print a code digest for each drafted ticket from its pointers",
@@ -67,12 +67,12 @@ arguments print only those tickets.`,
 			if err != nil {
 				return err
 			}
-			return d.runContext(cwd, manifest, pointersPath, args[1:], noGopls, c.OutOrStdout())
+			return d.runContext(cwd, manifest, pointersPath, args[1:], noLSP, c.OutOrStdout())
 		},
 	}
 	c.Flags().StringVar(&pointersPath, "pointers", "", "the pointers file: one `<slug>:` block per ticket")
 	c.Flags().StringVar(&manifestFlag, "manifest", "", "the manifest `draft` wrote; only for an epic with no Design")
-	c.Flags().BoolVar(&noGopls, "no-gopls", false, "find callers with rg only, never gopls or the TypeScript server")
+	addNoLSPFlag(c, &noLSP)
 	return c
 }
 
@@ -129,7 +129,7 @@ func parsePointer(s string) pointer {
 // runContext prints the digest of every ticket in the pointers file, limited to
 // slugs when given. A slug the draft does not know is an error: a writer that
 // reads another ticket's pack by mistake would work from the wrong code.
-func (d Deps) runContext(cwd, manifest, pointersPath string, slugs []string, noGopls bool, w io.Writer) error {
+func (d Deps) runContext(cwd, manifest, pointersPath string, slugs []string, noLSP bool, w io.Writer) error {
 	data, err := os.ReadFile(pointersPath)
 	if err != nil {
 		return err
@@ -158,11 +158,11 @@ func (d Deps) runContext(cwd, manifest, pointersPath string, slugs []string, noG
 	}
 	pack := &contextPack{
 		root: co.Root, w: w,
-		finder: newContextFinder(co.Root, co.Commit, d.Env.Env, noGopls),
+		finder: newContextFinder(co.Root, co.Commit, d.Env.Env, noLSP),
 		seen:   map[string]string{},
 	}
 	_, pack.rgOK = lookRg()
-	pack.ts = newTSServers(pack.finder, noGopls)
+	pack.ts = newTSServers(pack.finder, noLSP)
 	defer pack.ts.Close()
 	fmt.Fprintf(w, "context pack at %s\n", co.Commit)
 	for _, b := range blocks {
@@ -559,8 +559,8 @@ func squashSig(sig string) string {
 
 // newContextFinder is the caller finder of `draft context`: a longer gopls
 // budget, and no declaration line among the rg callers.
-func newContextFinder(root, commit string, env []string, noGopls bool) *callerFinder {
-	f := newCallerFinder(root, commit, env, noGopls)
+func newContextFinder(root, commit string, env []string, noLSP bool) *callerFinder {
+	f := newCallerFinder(root, commit, env, noLSP)
 	f.goplsFirst, f.goplsTotal, f.dropDecl = contextGoplsFirst, contextGoplsTotal, true
 	return f
 }

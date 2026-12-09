@@ -435,7 +435,7 @@ func TestTicketsDraft_GoodPlanStampsCallersFromGopls(t *testing.T) {
 	}
 }
 
-func TestTicketsDraft_NoGoplsFallsBackToRg(t *testing.T) {
+func TestTicketsDraft_NoLSPFallsBackToRg(t *testing.T) {
 	d, plan, manifest := draftSetup(t, draftPlan)
 	onlyTools(t, false, "rg", "git")
 	out := mustDraft(t, d, plan, manifest)
@@ -709,14 +709,14 @@ func TestTicketsDraft_FileEntries(t *testing.T) {
 	}
 }
 
-func TestTicketsDraft_NoGoplsFlagSkipsGoplsSilently(t *testing.T) {
+func TestTicketsDraft_NoLSPFlagSkipsGoplsSilently(t *testing.T) {
 	d, plan, manifest := draftSetup(t, factsPlan)
 	factsFixture(t, d)
 	onlyTools(t, true, "rg", "git")
 	log := loggingGopls(t, "exit 1\n")
 	var buf bytes.Buffer
 	d.Env.Stdout = &buf
-	if err := execute(t, []string{"tickets", "draft", "mine:demo-impl", "--plan", plan, "--manifest", manifest, "--no-gopls"}, d); err != nil {
+	if err := execute(t, []string{"tickets", "draft", "mine:demo-impl", "--plan", plan, "--manifest", manifest, "--no-lsp"}, d); err != nil {
 		t.Fatalf("draft: %v\n%s", err, buf.String())
 	}
 	if strings.Contains(buf.String(), "note:") {

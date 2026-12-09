@@ -118,9 +118,9 @@ type callerFinder struct {
 	rgFallbacks  int
 }
 
-func newCallerFinder(root, commit string, env []string, noGopls bool) *callerFinder {
+func newCallerFinder(root, commit string, env []string, noLSP bool) *callerFinder {
 	_, err := exec.LookPath("gopls")
-	return &callerFinder{root: root, commit: commit, env: env, gopls: err == nil && !noGopls}
+	return &callerFinder{root: root, commit: commit, env: env, gopls: err == nil && !noLSP}
 }
 
 // goplsNote is the one-line notice that gopls failed and rg stood in, or "".
@@ -257,7 +257,7 @@ func (f *callerFinder) rgCallers(name string) (string, bool) {
 
 // goplsReferences runs gopls in-process. `gopls -remote=auto` never started a
 // daemon on the machines measured: the dial failed after about 4s, so it is not
-// tried. Every call is logged to gopls-calls.jsonl.
+// tried. Every call is logged to lsp-calls.jsonl.
 func (f *callerFinder) goplsReferences(pos position) (string, error) {
 	if f.goplsDeadline.IsZero() {
 		total := cmp.Or(f.goplsTotal, goplsTimeout)

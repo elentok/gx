@@ -237,8 +237,8 @@ func TestTicketsDraftContext_TypeScriptUsagesFromTheLanguageServer(t *testing.T)
 	}
 	waitGone(t, serverPID(t, log))
 
-	var tsc []goplsCall
-	for _, c := range readGoplsLog(t, env) {
+	var tsc []lspCall
+	for _, c := range readLSPLog(t, env) {
 		if c.Tool == "tsc-lsp" {
 			tsc = append(tsc, c)
 		}
@@ -302,8 +302,8 @@ func TestTSServers_AHungServerTimesOutAndIsKilled(t *testing.T) {
 		t.Errorf("note = %q", s.note())
 	}
 	waitGone(t, serverPID(t, log))
-	var last goplsCall
-	for _, c := range readGoplsLog(t, env) {
+	var last lspCall
+	for _, c := range readLSPLog(t, env) {
 		last = c
 	}
 	if last.Tool != "tsc-lsp" || last.Subcommand != "textDocument/references" || last.Status != "timeout" || !last.FallbackRg {
