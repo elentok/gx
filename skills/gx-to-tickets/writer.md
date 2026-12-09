@@ -9,8 +9,9 @@ The implementing agent starts cold and runs unattended. Check each claim against
 
 For each of your tickets:
 
-1. Read its body file once, for the facts, and never edit it. Explore only the code that ticket
-   needs. Start from `## Area pointers`, if present, and check each pointer first.
+1. Read its body file once, for the facts, and never edit it. Start from the pointers in your prompt
+   and `## Area pointers`, if present: verify each one (below) and explore only what is still
+   missing for that ticket. Your prompt holds the user stories, so read no more of the spec.
 2. Write `draft-parts-<slug>.md` next to it, in one go, with these template parts only:
    `## What to build`, `## Acceptance criteria`, `### Details` under `## Test seams` and under
    `## Where to look` (what the rules below ask for) and, with a Mock check, `### Styling facts`
@@ -24,6 +25,22 @@ For each of your tickets:
 - A writer never edits slugs or `blocked_by`, or windows.
 - Report each missing or wrong plan fact (an edge, entry symbol, test file, mock state, a cost the
   window lacks) in your final answer, and any body submit still refuses, with why.
+
+## Read once, within the cap
+
+You verify the pointers, you do not rediscover the code. Your prompt names a cap on tool calls: this
+file, each body file, the pointers, the parts write and the submits, plus 6 spare.
+
+- Read this file once, whole, and never again. Read the spec only through the user stories in your
+  prompt; if a story is cut off, read that section by `rg -n` and a ranged Read.
+- Find with `rg -n '<symbol>' <path>`, then Read with `offset` and `limit` around the hit. Read a
+  whole file only when it is under about 150 lines.
+- Read no path twice, unless you edited it since or the first read was a different range. Take
+  what you need from each read in one pass: signature, callers, helper needs.
+- Another writer reads the same area. Read only what your tickets need, as ranges.
+- At the cap, write the parts and submit with what you have. End your final answer with
+  `Not read: <each pointer or check you skipped, or none>`. Say it there when the cap blocks a read
+  the template asks for (a caller list, a seam dry-run). Never guess a path, symbol or caller.
 
 ## Your shell calls
 

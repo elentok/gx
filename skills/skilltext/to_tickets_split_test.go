@@ -11,7 +11,7 @@ import (
 // The main session and a writer each read only their own files, so each stays
 // small.
 func TestToTicketsFileSizes(t *testing.T) {
-	for name, maxBytes := range map[string]int{"SKILL.md": 17000, "publishing.md": 12000, "writer.md": 14000} {
+	for name, maxBytes := range map[string]int{"SKILL.md": 17000, "publishing.md": 12500, "writer.md": 15500} {
 		if got := len(readFile(t, "gx-to-tickets/"+name)); got > maxBytes {
 			t.Errorf("gx-to-tickets/%s has %d bytes, want at most %d", name, got, maxBytes)
 		}

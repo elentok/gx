@@ -94,7 +94,13 @@ the epic it already made). `expected_context_window` is the follow-up's estimate
 
 If you have not already explored the codebase, do so to understand the current state of the code.
 Ticket titles and descriptions should use the project's domain glossary vocabulary, and respect ADRs
-in the area you're touching. Use no separate explore or draft subagent: you write the plan, and the writers (step 5) explore.
+in the area you're touching. Use no separate explore or draft subagent: you write the plan, and the writers (step 5) verify
+your pointers.
+
+**Keep pointers.** While you explore, note per ticket the file paths, symbols and line ranges (or an `rg -n`
+pattern) a writer needs: entry points, test helpers, callers, the function that decides the current
+behaviour. The writers get them in their prompt (step 4, Writers), so a writer verifies and does not
+discover. Code you read once here is not read again by seven writers.
 
 **Code areas.** In a Design, first read the map: `gx tickets show <project:epic> --section "Code areas"`
 (the epic without `-impl`). With that section, cut tickets inside its areas, group them by area and
@@ -229,6 +235,10 @@ section with `gx tickets section <project:epic> "Code areas" -` and re-run `draf
 - **4 or more**: name a `writer` (1, 2, ...) on every agent-written ticket. Group the tickets by code
   area, so that one writer explores one area: tickets with the same `area` share a writer where the
   cap allows. A writer gets at most 3 tickets. Pick the groups yourself, with no subagent.
+
+The plan file takes no pointer keys, so hand each writer its tickets' pointers and user stories in its
+prompt (step 5). Where the Design left a ticket's code unexplored, say so in
+the prompt: that writer searches for it, within its cap.
 
 Every ticket body follows [writer.md](writer.md), including bodies you write yourself. Code-review fix
 tickets follow [fix-tickets.md](fix-tickets.md) instead.
