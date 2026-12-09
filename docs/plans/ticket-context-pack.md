@@ -27,3 +27,9 @@ answers "who uses this symbol" from the CLI, so usages come from rg, not a new d
 - [x] Shared-once and `Not read:` through the existing machinery
 - [x] Tests with TS and TSX fixtures
 - [x] Skill text: no Go-only wording to change
+
+## Fixes after a real run
+
+- [x] Helpers come only from the test file of each pointed-at file (cap 8); the directory still lists all test files
+- [x] Function and helper signatures print on one line, cut at 120 characters with ` ...`; type bodies keep the 30-line cut
+- [x] A file's size line prints once per file per ticket

@@ -40,6 +40,7 @@ func TestTicketsDraftContext_DigestsSymbolsRangesAndPackage(t *testing.T) {
 alpha:
   cmd/sym.go:runAlpha
   cmd/sym.go:3-4
+  cmd/alpha_test.go
 `)
 	if err != nil {
 		t.Fatalf("context: %v\n%s", err, out)
@@ -47,6 +48,7 @@ alpha:
 	for _, want := range []string{
 		"## alpha\n",
 		"- cmd/sym.go: 8 lines,",
+		"package cmd: test files: alpha_test.go (",
 		"runAlpha (cmd/sym.go:3):\n    func runAlpha()\n",
 		"callers: rg result, not verified: ",
 		"cmd/sym.go:8",
@@ -242,9 +244,9 @@ alpha:
 		"Row (webui/src/Row.tsx:8):\n    export function Row({ id, onPick }: RowProps)\n    export interface RowProps {\n      id: string\n      onPick(id: string): void\n    }\n",
 		"usages: rg result, not verified: ",
 		"webui/src/List.tsx:",
-		"formatId (webui/src/Row.tsx:12):\n    export const formatId = (id: string,\n      width = 8): string =>\n",
+		"formatId (webui/src/Row.tsx:12):\n    export const formatId = (id: string, width = 8): string =>\n",
 		"Mode (webui/src/Row.tsx:17):\n    export type Mode = \"a\" | \"b\"\n",
-		"Store.load (webui/src/Row.tsx:21):\n    async load(\n        key: string,\n      ): Promise<void>\n",
+		"Store.load (webui/src/Row.tsx:21):\n    async load(key: string): Promise<void>\n",
 		"Store (webui/src/Row.tsx:19):\n    export class Store {",
 		"    9|   return <button",
 		"directory webui/src: test files: Row.test.tsx (",
@@ -297,5 +299,51 @@ func TestTsDeclHead(t *testing.T) {
 	}
 	if line, got, ok := tsDeclHead(src, "RowProps.onPick"); !ok || line != 5 || got != "onPick(id: string): void" {
 		t.Errorf("RowProps.onPick = %d %q %v", line, got, ok)
+	}
+}
+
+func TestTicketsDraftContext_HelpersComeFromTheOwnTestFileOnly(t *testing.T) {
+	d, manifest := tsContextFixture(t)
+	cwd, _ := d.Getwd()
+	other := "function renderOther(x: number) { return x }\n"
+	if err := os.WriteFile(filepath.Join(cwd, "webui", "src", "Other.test.tsx"), []byte(other), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err := runContext(t, d, manifest, "alpha:\n  webui/src/Row.tsx\n  webui/src/List.tsx\n  cmd/sym.go\n")
+	if err != nil {
+		t.Fatalf("context: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "Other.test.tsx (") || !strings.Contains(out, "helper function renderRow") {
+		t.Errorf("want the test file list and Row's helpers:\n%s", out)
+	}
+	for _, bad := range []string{"renderOther", "newAlphaFixture"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("%s is no helper of a pointed-at file:\n%s", bad, out)
+		}
+	}
+}
+
+func TestTicketsDraftContext_FileHeaderOncePerTicketAndLongSignaturesOneLine(t *testing.T) {
+	d, manifest := tsContextFixture(t)
+	cwd, _ := d.Getwd()
+	long := "export function render(\n" + strings.Repeat("  parameterNumberOne: string,\n", 8) + "): void {}\n"
+	if err := os.WriteFile(filepath.Join(cwd, "webui", "src", "Long.tsx"), []byte(long), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err := runContext(t, d, manifest, "alpha:\n  webui/src/Row.tsx:Row\n  webui/src/Row.tsx:formatId\n  webui/src/Long.tsx:render\nbeta:\n  webui/src/Row.tsx:Mode\n")
+	if err != nil {
+		t.Fatalf("context: %v\n%s", err, out)
+	}
+	if n := strings.Count(out, "- webui/src/Row.tsx: 26 lines"); n != 2 {
+		t.Errorf("Row.tsx header printed %d times, want once per ticket (2):\n%s", n, out)
+	}
+	var sig string
+	for l := range strings.SplitSeq(out, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(l), "export function render(") {
+			sig = l
+		}
+	}
+	if !strings.HasSuffix(sig, " ...") || len(sig) > 140 || !strings.Contains(sig, "render(parameterNumberOne: string, parameterNumberOne") {
+		t.Errorf("long signature = %q", sig)
 	}
 }

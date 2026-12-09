@@ -1,9 +1,7 @@
 package ticketsdraft
 
 import (
-	"bytes"
 	"fmt"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -51,10 +49,15 @@ func tsDeclHead(src []byte, name string) (line int, text string, ok bool) {
 			return 0, "", false
 		}
 		text = tsHead(lines, i)
-		if m := tsPropsRe.FindStringSubmatch(text); m != nil && !tsIsBlockHead(lines[i]) {
-			if j := findTSLine(lines, 0, len(lines), tsDeclRe(m[1])); j >= 0 && j != i {
-				text += "\n" + tsHead(lines, j)
+		var props string
+		if !tsIsBlockHead(lines[i]) {
+			if m := tsPropsRe.FindStringSubmatch(text); m != nil {
+				props = m[1]
 			}
+			text = squashSig(text)
+		}
+		if j := findTSLine(lines, 0, len(lines), tsDeclRe(props)); props != "" && j >= 0 && j != i {
+			text += "\n" + tsHead(lines, j)
 		}
 		return i + 1, text, true
 	}
@@ -69,7 +72,7 @@ func tsDeclHead(src []byte, name string) (line int, text string, ok bool) {
 	if i < 0 {
 		return 0, "", false
 	}
-	return i + 1, strings.TrimSpace(tsSignature(lines, i)), true
+	return i + 1, squashSig(tsSignature(lines, i)), true
 }
 
 func findTSLine(lines []string, from, to int, re *regexp.Regexp) int {
@@ -171,38 +174,6 @@ func (p *contextPack) tsSymbol(ptr pointer, data []byte) string {
 	return ""
 }
 
-// tsDirDigest prints the test files and test helpers next to a TypeScript file.
-func (p *contextPack) tsDirDigest(dir string) {
-	entries, err := os.ReadDir(filepath.Join(p.root, dir))
-	if err != nil {
-		return
-	}
-	var files, helpers []string
-	for _, e := range entries {
-		name := e.Name()
-		if e.IsDir() || !testFileRe.MatchString(name) || !isTS(name) {
-			continue
-		}
-		data, err := os.ReadFile(filepath.Join(p.root, dir, name))
-		if err != nil {
-			continue
-		}
-		files = append(files, fmt.Sprintf("%s (%d lines)", name, bytes.Count(data, []byte("\n"))))
-		helpers = append(helpers, tsHelpers(dir, name, data)...)
-	}
-	if len(files) == 0 {
-		fmt.Fprintf(p.w, "directory %s: no test files\n", dir)
-		return
-	}
-	fmt.Fprintf(p.w, "directory %s: test files: %s\n", dir, strings.Join(files, ", "))
-	for _, h := range helpers[:min(len(helpers), maxHelpers)] {
-		fmt.Fprintf(p.w, "  helper %s\n", h)
-	}
-	if len(helpers) > maxHelpers {
-		fmt.Fprintf(p.w, "  ... and %d more helpers\n", len(helpers)-maxHelpers)
-	}
-}
-
 // tsHelpers is one line per top-level function or arrow-function const of a
 // test file: `signature (file:line)`.
 func tsHelpers(dir, name string, data []byte) []string {
@@ -210,7 +181,7 @@ func tsHelpers(dir, name string, data []byte) []string {
 	var out []string
 	for i, l := range lines {
 		if tsHelperRe.MatchString(l) {
-			out = append(out, fmt.Sprintf("%s (%s:%d)", tsSignature(lines, i), filepath.Join(dir, name), i+1))
+			out = append(out, fmt.Sprintf("%s (%s:%d)", squashSig(tsSignature(lines, i)), filepath.Join(dir, name), i+1))
 		}
 	}
 	return out

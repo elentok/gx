@@ -9,6 +9,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -28,7 +29,7 @@ const (
 	// writer reads what the pack lacks, so the pack never repeats a file.
 	maxRangeLines = 80
 	maxTypeLines  = 30
-	maxHelpers    = 15
+	maxHelpers    = 8
 	maxTextHits   = 5
 )
 
@@ -186,12 +187,15 @@ type contextPack struct {
 	finder *callerFinder
 	rgOK   bool
 	seen   map[string]string
+	// headed is the files whose size line the current ticket printed.
+	headed map[string]bool
 }
 
 func (p *contextPack) ticket(b ticketPointers) {
 	fmt.Fprintf(p.w, "\n## %s\n", b.Slug)
 	var notRead []string
-	dirs := map[string]bool{}
+	dirs := map[string][]string{}
+	p.headed = map[string]bool{}
 	for _, raw := range b.Pointers {
 		ptr := parsePointer(raw)
 		if first, ok := p.seen[raw]; ok {
@@ -206,14 +210,8 @@ func (p *contextPack) ticket(b ticketPointers) {
 		}
 		p.addDir(dirs, ptr.File)
 	}
-	for _, dir := range slices.Sorted(func(yield func(string) bool) {
-		for k := range dirs {
-			if !yield(k) {
-				return
-			}
-		}
-	}) {
-		p.packageDigest(b.Slug, dir)
+	for _, key := range slices.Sorted(maps.Keys(dirs)) {
+		p.packageDigest(b.Slug, key, dirs[key])
 	}
 	if len(notRead) == 0 {
 		fmt.Fprintln(p.w, "Not read: none")
@@ -225,7 +223,7 @@ func (p *contextPack) ticket(b ticketPointers) {
 	}
 }
 
-func (p *contextPack) addDir(dirs map[string]bool, file string) {
+func (p *contextPack) addDir(dirs map[string][]string, file string) {
 	kind := "go"
 	if isTS(file) {
 		kind = "ts"
@@ -233,7 +231,10 @@ func (p *contextPack) addDir(dirs map[string]bool, file string) {
 		return
 	}
 	if _, err := os.Stat(filepath.Join(p.root, file)); err == nil {
-		dirs[kind+":"+filepath.Dir(file)] = true
+		key := kind + ":" + filepath.Dir(file)
+		if !slices.Contains(dirs[key], file) {
+			dirs[key] = append(dirs[key], file)
+		}
 	}
 }
 
@@ -251,7 +252,10 @@ func (p *contextPack) pointer(ptr pointer, raw string) string {
 	if len(data) > 0 && data[len(data)-1] != '\n' {
 		lines++
 	}
-	fmt.Fprintf(p.w, "- %s: %d lines, %d bytes\n", ptr.File, lines, len(data))
+	if !p.headed[ptr.File] {
+		p.headed[ptr.File] = true
+		fmt.Fprintf(p.w, "- %s: %d lines, %d bytes\n", ptr.File, lines, len(data))
+	}
 	switch {
 	case ptr.Symbol != "":
 		return p.symbol(ptr, data)
@@ -327,27 +331,58 @@ func (p *contextPack) textSymbol(ptr pointer) string {
 	return ""
 }
 
-// packageDigest prints the test files and test helpers of a Go package once per
-// run.
-func (p *contextPack) packageDigest(slug, key string) {
+// packageDigest prints the test files of a directory once per run, and the
+// helpers of the test file that belongs to each pointed-at file, once per
+// file. A directory's other test files hold other tickets' helpers, so they
+// are listed and not read.
+func (p *contextPack) packageDigest(slug, key string, pointed []string) {
 	kind, dir, _ := strings.Cut(key, ":")
 	if first, ok := p.seen[key]; ok {
 		fmt.Fprintf(p.w, "package %s: tests and helpers as in ticket %s above\n", dir, first)
-		return
+	} else {
+		p.seen[key] = slug
+		p.listTests(kind, dir)
 	}
-	p.seen[key] = slug
-	if kind == "ts" {
-		p.tsDirDigest(dir)
-		return
+	for _, file := range pointed {
+		if first, ok := p.seen["helpers:"+file]; ok {
+			if first != slug {
+				fmt.Fprintf(p.w, "helpers of %s: as in ticket %s above\n", file, first)
+			}
+			continue
+		}
+		p.seen["helpers:"+file] = slug
+		own := ownTestFiles(p.root, kind, file)
+		for _, test := range own {
+			data, err := os.ReadFile(filepath.Join(p.root, test))
+			if err != nil {
+				continue
+			}
+			var helpers []string
+			if kind == "ts" {
+				helpers = tsHelpers(filepath.Dir(test), filepath.Base(test), data)
+			} else {
+				helpers = testHelpers(filepath.Dir(test), filepath.Base(test), data)
+			}
+			for _, h := range helpers[:min(len(helpers), maxHelpers)] {
+				fmt.Fprintf(p.w, "  helper %s\n", h)
+			}
+			if len(helpers) > maxHelpers {
+				fmt.Fprintf(p.w, "  ... and %d more helpers in %s\n", len(helpers)-maxHelpers, test)
+			}
+		}
 	}
+}
+
+// listTests prints the test files of dir with their line counts.
+func (p *contextPack) listTests(kind, dir string) {
 	entries, err := os.ReadDir(filepath.Join(p.root, dir))
 	if err != nil {
 		return
 	}
-	var files, helpers []string
+	var files []string
 	for _, e := range entries {
 		name := e.Name()
-		if e.IsDir() || !strings.HasSuffix(name, "_test.go") {
+		if e.IsDir() || !isTestFile(kind, name) {
 			continue
 		}
 		data, err := os.ReadFile(filepath.Join(p.root, dir, name))
@@ -355,19 +390,46 @@ func (p *contextPack) packageDigest(slug, key string) {
 			continue
 		}
 		files = append(files, fmt.Sprintf("%s (%d lines)", name, bytes.Count(data, []byte("\n"))))
-		helpers = append(helpers, testHelpers(dir, name, data)...)
+	}
+	label := "package"
+	if kind == "ts" {
+		label = "directory"
 	}
 	if len(files) == 0 {
-		fmt.Fprintf(p.w, "package %s: no test files\n", dir)
+		fmt.Fprintf(p.w, "%s %s: no test files\n", label, dir)
 		return
 	}
-	fmt.Fprintf(p.w, "package %s: test files: %s\n", dir, strings.Join(files, ", "))
-	for _, h := range helpers[:min(len(helpers), maxHelpers)] {
-		fmt.Fprintf(p.w, "  helper %s\n", h)
+	fmt.Fprintf(p.w, "%s %s: test files: %s\n", label, dir, strings.Join(files, ", "))
+}
+
+func isTestFile(kind, name string) bool {
+	if kind == "ts" {
+		return isTS(name) && testFileRe.MatchString(name)
 	}
-	if len(helpers) > maxHelpers {
-		fmt.Fprintf(p.w, "  ... and %d more helpers\n", len(helpers)-maxHelpers)
+	return strings.HasSuffix(name, "_test.go")
+}
+
+// ownTestFiles are the test files of file that exist: the file itself when it
+// is a test, else `x_test.go` for `x.go`, `x.test.ts(x)` or `x.e2e.ts` for `x.ts(x)`.
+func ownTestFiles(root, kind, file string) []string {
+	base := file
+	var names []string
+	switch {
+	case isTestFile(kind, file):
+		return []string{file}
+	case kind == "ts":
+		base = strings.TrimSuffix(strings.TrimSuffix(file, ".tsx"), ".ts")
+		names = []string{base + ".test.ts", base + ".test.tsx", base + ".e2e.ts"}
+	default:
+		names = []string{strings.TrimSuffix(file, ".go") + "_test.go"}
 	}
+	var out []string
+	for _, n := range names {
+		if _, err := os.Stat(filepath.Join(root, n)); err == nil {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 // testHelpers is one line per top-level function of a test file that is not a
@@ -384,7 +446,7 @@ func testHelpers(dir, name string, data []byte) []string {
 		if !ok || fn.Recv != nil || testEntryRe.MatchString(fn.Name.Name) {
 			continue
 		}
-		out = append(out, fmt.Sprintf("%s (%s:%d)", declSource(fset, data, fn.Pos(), fn.Type.End()), filepath.Join(dir, name), fset.Position(fn.Pos()).Line))
+		out = append(out, fmt.Sprintf("%s (%s:%d)", squashSig(declSource(fset, data, fn.Pos(), fn.Type.End())), filepath.Join(dir, name), fset.Position(fn.Pos()).Line))
 	}
 	return out
 }
@@ -412,7 +474,7 @@ func goDeclHead(data []byte, name string) (line int, text string, ok bool) {
 			if d.Name.Name != name || dotted && recvName(d) != typ {
 				continue
 			}
-			return fset.Position(d.Pos()).Line, declSource(fset, data, d.Pos(), d.Type.End()), true
+			return fset.Position(d.Pos()).Line, squashSig(declSource(fset, data, d.Pos(), d.Type.End())), true
 		case *ast.GenDecl:
 			if dotted {
 				continue
@@ -470,4 +532,21 @@ func recvName(fn *ast.FuncDecl) string {
 			return ""
 		}
 	}
+}
+
+const maxSigChars = 120
+
+var (
+	spacesRe  = regexp.MustCompile(`\s+`)
+	paddingRe = regexp.MustCompile(`([(\[]) | ([)\]])|,\s*([)\]])`)
+)
+
+// squashSig joins a signature onto one line and cuts it at maxSigChars.
+func squashSig(sig string) string {
+	sig = strings.TrimSpace(spacesRe.ReplaceAllString(sig, " "))
+	sig = paddingRe.ReplaceAllString(sig, "$1$2$3")
+	if len(sig) > maxSigChars {
+		sig = strings.TrimSpace(sig[:maxSigChars]) + " ..."
+	}
+	return sig
 }
