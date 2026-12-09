@@ -105,6 +105,9 @@ func runFakeLSP() {
 			}
 			var locs []map[string]any
 			for _, r := range strings.Split(os.Getenv("FAKE_LSP_REFS"), ",") {
+				if r == "" {
+					continue
+				}
 				file, line, _ := strings.Cut(r, ":")
 				l, _ := strconv.Atoi(line)
 				locs = append(locs, map[string]any{
@@ -321,5 +324,80 @@ func TestNameColumn(t *testing.T) {
 	}
 	if got := nameColumn(src, 9, "Row"); got != 0 {
 		t.Errorf("line out of range column = %d", got)
+	}
+}
+
+func TestTicketsDraftContext_EmptyTypeScriptAnswerFallsBackToRgAndIsLogged(t *testing.T) {
+	plat := tscOrSkip(t)
+	d, manifest := tsContextFixture(t)
+	cwd, _ := d.Getwd()
+	fakeTsc(t, hoistedLib(cwd, plat), "ok", "")
+	onlyTools(t, false, "rg", "git")
+	env := cmdtest.EnvFor(t)
+	d.Env.Env = env
+	// Row has a user, Mode has none: rg answers both, and Mode reads as no usages.
+	out, err := runContext(t, d, manifest, "alpha:\n  webui/src/Row.tsx:Row\n  webui/src/Row.tsx:Mode\n")
+	if err != nil {
+		t.Fatalf("context: %v\n%s", err, out)
+	}
+	for _, want := range []string{
+		"usages: rg result, not verified: webui/src/List.tsx:1",
+		"usages: rg result, not verified: none found; check:",
+		"note: tsc language server returned no references; used rg for 2 TypeScript symbol(s)\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "verified at") || strings.Contains(out, "failed") {
+		t.Errorf("an empty answer is not verified, and not a failure:\n%s", out)
+	}
+	var refs []lspCall
+	for _, c := range readLSPLog(t, env) {
+		if c.Subcommand == "textDocument/references" {
+			refs = append(refs, c)
+		}
+	}
+	if len(refs) != 2 {
+		t.Fatalf("references log lines = %+v", refs)
+	}
+	for _, c := range refs {
+		if c.Tool != "tsc-lsp" || c.Status != "empty" || c.Error != "empty result" || !c.FallbackRg {
+			t.Errorf("log line = %+v", c)
+		}
+	}
+}
+
+func TestTicketsDraftContext_EmptyGoplsAnswerFallsBackToRgAndIsLogged(t *testing.T) {
+	d, manifest := contextFixture(t)
+	onlyTools(t, true, "rg", "git") // the fake that loggingGopls rewrites, never the real gopls
+	loggingGopls(t, "")
+	env := cmdtest.EnvFor(t)
+	d.Env.Env = env
+	// runAlpha has a caller; runBeta has none.
+	out, err := runContext(t, d, manifest, "alpha:\n  cmd/sym.go:runAlpha\n  cmd/sym.go:runBeta\n")
+	if err != nil {
+		t.Fatalf("context: %v\n%s", err, out)
+	}
+	for _, want := range []string{
+		"callers: rg result, not verified: cmd/sym.go:8;",
+		"callers: rg result, not verified: none found; check:",
+		"note: gopls returned no references; used rg for 2 symbol(s)\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "verified at") || strings.Contains(out, "gopls failed") {
+		t.Errorf("an empty answer is not verified, and not a failure:\n%s", out)
+	}
+	calls := readLSPLog(t, env)
+	if len(calls) != 2 {
+		t.Fatalf("log = %+v", calls)
+	}
+	for _, c := range calls {
+		if c.Tool != "gopls" || c.Status != "empty" || c.Error != "empty result" || !c.FallbackRg {
+			t.Errorf("log line = %+v", c)
+		}
 	}
 }

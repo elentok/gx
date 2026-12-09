@@ -56,3 +56,9 @@ answers "who uses this symbol" from the CLI, so usages come from rg, not a new d
 
 - [x] The log is `lsp-calls.jsonl` (same directory), since gopls and the TypeScript server share it. The old `gopls-calls.jsonl` is no longer written and is not migrated
 - [x] `--no-gopls` is now `--no-lsp` ("find callers and usages with rg only, never a language server"). The old name is removed, with no alias
+
+## Empty answers
+
+- [x] A server that answers `references` with no locations is treated as a failed answer for that symbol: the log line has `status: "empty"`, `error: "empty result"` and `fallback_rg: true`, and rg answers. `status` is now `ok`, `error`, `timeout` or `empty`
+- [x] The note reads `note: gopls returned no references; used rg for N symbol(s)` and `note: tsc language server returned no references; used rg for N TypeScript symbol(s)`. An empty answer does not switch the server off (unlike a failure)
+- [x] A symbol with no callers still reads sensibly: the server's empty answer logs as `empty`, rg finds none, and the pack prints `callers: rg result, not verified: none found; check: ...` plus the note. So a real "no callers" case costs one note line and an `empty` log line, which is the price of catching a broken workspace

@@ -284,6 +284,8 @@ type tsServers struct {
 	firstDone           bool
 	first, total        time.Duration
 	disabled            bool
+	// empties counts the symbols the server answered with no references.
+	empties int
 }
 
 func newTSServers(finder *callerFinder, noLSP bool) *tsServers {
@@ -303,10 +305,14 @@ func (s *tsServers) Close() {
 // note is the one-line notice that the TypeScript server was missing or failed
 // and rg stood in, or "".
 func (s *tsServers) note() string {
-	if s.failure == "" {
-		return ""
+	var notes []string
+	if s.failure != "" {
+		notes = append(notes, fmt.Sprintf("%s; used rg for %d TypeScript symbol(s)", s.failure, s.fallbacks-s.empties))
 	}
-	return fmt.Sprintf("%s; used rg for %d TypeScript symbol(s)", s.failure, s.fallbacks)
+	if s.empties > 0 {
+		notes = append(notes, fmt.Sprintf("tsc language server returned no references; used rg for %d TypeScript symbol(s)", s.empties))
+	}
+	return strings.Join(notes, "; ")
 }
 
 // usages is the verified usage list of the symbol declared at line and col of
@@ -351,9 +357,19 @@ func (s *tsServers) usages(file string, text []byte, line, col int) (string, boo
 		inProject = file
 	}
 	refs, err := client.references(ctx, inProject, string(text), line, col)
-	s.finder.logLSPCall("tsc-lsp", "textDocument/references", pos, start, err)
+	logged := err
+	if err == nil && len(refs) == 0 {
+		logged = errEmptyResult
+	}
+	s.finder.logLSPCall("tsc-lsp", "textDocument/references", pos, start, logged)
 	if err != nil {
 		s.fail("tsc language server failed ("+lspReason(err)+")", true)
+		return "", false
+	}
+	if len(refs) == 0 {
+		// A project that failed to load, or tsconfig project references the
+		// server did not follow, answers like this; so does an unused symbol.
+		s.empties++
 		return "", false
 	}
 	for i, r := range refs {

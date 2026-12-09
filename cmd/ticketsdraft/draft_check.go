@@ -116,6 +116,10 @@ type callerFinder struct {
 	// the symbols answered by rg after it.
 	goplsFailure string
 	rgFallbacks  int
+	// emptyAnswers counts the symbols gopls answered with no references at all.
+	// That is legal for a symbol nobody calls, but also what a broken workspace
+	// returns, so rg answers instead and the note says so.
+	emptyAnswers int
 }
 
 func newCallerFinder(root, commit string, env []string, noLSP bool) *callerFinder {
@@ -123,12 +127,17 @@ func newCallerFinder(root, commit string, env []string, noLSP bool) *callerFinde
 	return &callerFinder{root: root, commit: commit, env: env, gopls: err == nil && !noLSP}
 }
 
-// goplsNote is the one-line notice that gopls failed and rg stood in, or "".
+// goplsNote is the one-line notice that gopls failed or answered nothing and rg
+// stood in, or "".
 func (f *callerFinder) goplsNote() string {
-	if f.goplsFailure == "" {
-		return ""
+	var notes []string
+	if f.goplsFailure != "" {
+		notes = append(notes, fmt.Sprintf("gopls failed (%s); used rg for %d symbol(s)", f.goplsFailure, f.rgFallbacks))
 	}
-	return fmt.Sprintf("gopls failed (%s); used rg for %d symbol(s)", f.goplsFailure, f.rgFallbacks)
+	if f.emptyAnswers > 0 {
+		notes = append(notes, fmt.Sprintf("gopls returned no references; used rg for %d symbol(s)", f.emptyAnswers))
+	}
+	return strings.Join(notes, "; ")
 }
 
 // failGopls turns gopls off for the rest of the run and remembers why.
@@ -226,18 +235,20 @@ func (f *callerFinder) dropLine(name, skip string) string {
 			lines = append(lines, l)
 		}
 	}
-	if len(lines) == 0 {
-		return ""
-	}
 	return "rg result, not verified: " + f.summarize(lines) + checkWith(name)
 }
 
 // goplsCallers is the verified caller list of the declaration at pos. A failure
-// turns gopls off.
+// turns gopls off. An empty answer does not: the caller falls back to rg for
+// this symbol only.
 func (f *callerFinder) goplsCallers(pos position) (string, bool) {
 	out, err := f.cachedReferences(pos)
 	if err != nil {
 		f.failGopls(out, err)
+		return "", false
+	}
+	if len(refLines(out)) == 0 {
+		f.emptyAnswers++
 		return "", false
 	}
 	return fmt.Sprintf("verified at %s: %s", f.commit, f.summarize(refLines(out))), true
@@ -276,7 +287,11 @@ func (f *callerFinder) goplsReferences(pos position) (string, error) {
 	if ctx.Err() != nil {
 		err = ctx.Err()
 	}
-	f.logGoplsCall("references", pos.String(), start, err)
+	logged := err
+	if err == nil && len(refLines(string(out))) == 0 {
+		logged = errEmptyResult
+	}
+	f.logGoplsCall("references", pos.String(), start, logged)
 	return string(out), err
 }
 

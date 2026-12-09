@@ -17,6 +17,9 @@ import (
 // line.
 const lspCallLog = "lsp-calls.jsonl"
 
+// errEmptyResult is the "error" of a call that succeeded with no references.
+var errEmptyResult = errors.New("empty result")
+
 // lspCall is one line of the log: when the call started, what ran, for how
 // long, how it ended, and whether the caller list then came from rg.
 type lspCall struct {
@@ -25,7 +28,8 @@ type lspCall struct {
 	Subcommand string    `json:"subcommand"`
 	Position   string    `json:"position"`
 	DurationMS int64     `json:"duration_ms"`
-	// Status is "ok", "error" or "timeout".
+	// Status is "ok", "error", "timeout" or "empty" (the server answered with no
+	// references; rg answered instead).
 	Status     string `json:"status"`
 	Error      string `json:"error,omitempty"`
 	FallbackRg bool   `json:"fallback_rg"`
@@ -49,8 +53,11 @@ func (f *callerFinder) logLSPCall(tool, sub, position string, start time.Time, e
 	}
 	if err != nil {
 		call.Status, call.Error, call.FallbackRg = "error", err.Error(), true
-		if errors.Is(err, context.DeadlineExceeded) {
+		switch {
+		case errors.Is(err, context.DeadlineExceeded):
 			call.Status = "timeout"
+		case errors.Is(err, errEmptyResult):
+			call.Status = "empty"
 		}
 	}
 	line, merr := json.Marshal(call)
