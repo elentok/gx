@@ -887,16 +887,23 @@ describe("the menu on a card outside every workspace", () => {
     expect(await menuItems()).toEqual(["Copy ID"])
   })
 
+  test("Costs in the menu opens the costs page of the epic", async () => {
+    renderThemed(<EpicCard row={row({ workspace: "", address: "gx:blog" })} />)
+    await menuItems()
+    fireEvent.click(screen.getByRole("menuitem", { name: "Costs" }))
+    expect(window.location.hash).toBe("#/costs/gx:blog")
+  })
+
   test("an implementation card with no workspace has a menu with Copy ID", async () => {
     renderThemed(<EpicCard row={row({ workspace: "" })} />)
-    expect(await menuItems()).toEqual(["Copy ID"])
+    expect(await menuItems()).toEqual(["Costs", "Copy ID"])
   })
 
   test("Open PR leads the menu when the row has a PR URL, and opens it in a new tab", async () => {
     const open = vi.spyOn(window, "open").mockReturnValue(null)
     const pr = { number: 12, url: "https://github.com/o/r/pull/12", checks: "" }
     renderThemed(<EpicCard row={row({ pr } as Partial<EpicListRow>)} />)
-    expect(await menuItems()).toEqual(["Open PR", "Copy ID"])
+    expect(await menuItems()).toEqual(["Costs", "Open PR", "Copy ID"])
     fireEvent.click(screen.getByRole("menuitem", { name: "Open PR" }))
     expect(open).toHaveBeenCalledWith(pr.url, "_blank", "noopener")
     open.mockRestore()

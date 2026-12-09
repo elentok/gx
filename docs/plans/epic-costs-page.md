@@ -28,5 +28,5 @@ Numbers are stamped into the epic files. A new migration backfills past epics.
 - [x] Add the per-step fields to loop epics. Stamp them in `epicstats` when a Slice merges.
 - [x] Register the backfill migration (`impl-step-stats` and `design-grilling-stats`). Update the schema snapshot with `go test ./migrations -update-schema-snapshot`.
 - [x] Add the API endpoint and wire types (`GET /v1/epics/costs`).
-- [x] Build the web page (`#/costs/<address>`) and the link from the epic page. (The epic card link is still open.)
+- [x] Build the web page (`#/costs/<address>`) and the link from the epic page. The epic card has a Costs entry in its menu.
 - [ ] Test for `BackfillDesignGrilling` (the `designstats` and API tests are done). (Step classifier, API join and page tests are done.)

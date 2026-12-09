@@ -19,6 +19,7 @@ import {
   CardActionTryAgain,
   CardActionUnhold,
   CardKindDesign,
+  CardKindOneOff,
   CardKindFollowUps,
   CardKindImplementation,
   SectionNeedsYou,
@@ -33,7 +34,7 @@ import { PAGE_ATTR, PAGE_OPEN_ATTR } from "../select/pageKeys"
 import { SelectBox } from "../shell/SidebarSelect"
 import { followUpsFocus } from "../workspaces/followUpsBadge"
 import { ItemMenu, itemOfAnyCard, postUnhold, type ItemWriters } from "../workspaces/itemActions"
-import { designHref, epicHref, followUpsProjectHref, ticketHref } from "../hrefs"
+import { costsHref, designHref, epicHref, followUpsProjectHref, ticketHref } from "../hrefs"
 import { postOpenDesign, type OpenDesign } from "../design/open"
 import { Button } from "../ui/button/Button"
 import { useWrite } from "../useWrite"
@@ -427,6 +428,17 @@ export function EpicCard({
             writers={menuWriters}
             hide={menuHide}
             state={row.state}
+            lead={
+              row.card_kind === CardKindOneOff || followUps
+                ? undefined
+                : [
+                    {
+                      value: "costs",
+                      label: "Costs",
+                      onSelect: () => goTo(costsHref(row.address)),
+                    },
+                  ]
+            }
             roving
           />
         </Box>
