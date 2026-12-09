@@ -248,7 +248,7 @@ func TestTicketsDraftContext_TypeScriptUsagesFromTheLanguageServer(t *testing.T)
 		}
 	}
 	if len(tsc) != 3 || tsc[0].Subcommand != "initialize" || tsc[1].Subcommand != "textDocument/references" ||
-		tsc[1].Position != "webui/src/Row.tsx:8:17" || tsc[1].Status != "ok" || tsc[1].FallbackRg {
+		tsc[1].Position != "webui/src/Row.tsx:8:17" || tsc[1].Status != "ok" || tsc[1].FallbackRg || tsc[1].Epic != "mine:demo-impl" {
 		t.Errorf("log lines = %+v", tsc)
 	}
 }
@@ -397,8 +397,20 @@ func TestTicketsDraftContext_EmptyGoplsAnswerFallsBackToRgAndIsLogged(t *testing
 		t.Fatalf("log = %+v", calls)
 	}
 	for _, c := range calls {
-		if c.Tool != "gopls" || c.Status != "empty" || c.Error != "empty result" || !c.FallbackRg {
+		if c.Tool != "gopls" || c.Status != "empty" || c.Error != "empty result" || !c.FallbackRg || c.Epic != "mine:demo-impl" {
 			t.Errorf("log line = %+v", c)
+		}
+	}
+}
+
+func TestLogEpic(t *testing.T) {
+	for _, c := range []struct{ project, design, arg, want string }{
+		{"mine", "demo", "mine:demo-impl", "mine:demo"},
+		{"mine", "", "mine:demo-impl", "mine:demo-impl"},
+		{"mine", "", "demo-impl", "mine:demo-impl"},
+	} {
+		if got := logEpic(c.project, c.design, c.arg); got != c.want {
+			t.Errorf("logEpic(%q, %q, %q) = %q, want %q", c.project, c.design, c.arg, got, c.want)
 		}
 	}
 }

@@ -160,8 +160,8 @@ Both go through triage (step 5), and their level decides whether step 6 hands th
 ### LSP calls
 
 The `### LSP calls` block (`lsp` in the JSON) is code's digest of the language-server log
-(`lsp-calls.jsonl`, gopls and the TypeScript server) in the epic's window: calls, outcomes, timings
-and the slowest calls per tool. Never read the log itself.
+(`lsp-calls.jsonl`, gopls and the TypeScript server) for the epic and, for a Slice, its Design:
+calls, outcomes, timings and the slowest calls per tool. Never read the log itself.
 
 - Each `lsp anomaly:` line is a finding with category `bug`: name the tool, the subcommand and the
   numbers, and quote the `error:` samples when there are any. Don't deep-read a session for it.

@@ -42,7 +42,7 @@ answers "who uses this symbol" from the CLI, so usages come from rg, not a new d
 ## gopls in-process and call log
 
 - [x] The finder runs `gopls references` in-process. `-remote=auto` never started a daemon (gopls v0.23.0): the dial failed after about 4s, so the attempt and its `noRemote` fallback are gone, for `draft`, `submit` and `context`
-- [x] Every gopls call is appended to `<gx state dir>/logs/lsp-calls.jsonl` (`~/.local/state/gx/logs/`), best-effort. Fields: `time` (UTC start), `tool`, `subcommand`, `position` (`file:line:col`), `duration_ms`, `status` (`ok`, `error`, `timeout`), `error`, `fallback_rg` (callers then came from rg), `cwd` (the checkout root), `commit`. Cached positions run no gopls and log nothing. rg lookups are not logged.
+- [x] Every gopls call is appended to `<gx state dir>/logs/lsp-calls.jsonl` (`~/.local/state/gx/logs/`), best-effort. Fields: `time` (UTC start), `tool`, `subcommand`, `position` (`file:line:col`), `duration_ms`, `status` (`ok`, `error`, `timeout`), `error`, `fallback_rg` (callers then came from rg), `cwd` (the checkout root), `commit`, `epic` (the `project:epic` the command ran for; the Design's map epic for a Design's drafts; absent in older records). Cached positions run no gopls and log nothing. rg lookups are not logged.
 
 ## TypeScript language server
 
@@ -68,3 +68,8 @@ answers "who uses this symbol" from the CLI, so usages come from rg, not a new d
 - [x] Shared `lspcalls` package (record, path, append, windowed read), used by `ticketsdraft` and `evolve`
 - [x] `gx evolve inputs` prints an `### LSP calls` block (`lsp` in the JSON) built by code; no new command, because `evolve inputs` is already the bounded code step the model reads
 - [x] gx-evolve skill and `docs/specs/gx-evolve.md`: anomalies are `bug` findings; the model never reads the log
+
+## Epic in the log
+
+- [x] Every record carries `epic`: the Design (map epic) for a Design's `draft` and `draft context`, else the epic argument with its project
+- [x] Evolve counts the records of the epic and, for a Slice, its Design (`slicelookup.DesignOf`). The time window is gone: a Slice is created at publish, after its Design's drafts ran, so a window from its `created_at` would miss them. Records with no `epic` are skipped and counted, not an anomaly

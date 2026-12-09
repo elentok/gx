@@ -420,11 +420,7 @@ func runEvolveInputs(env evolveEnv, w io.Writer, arg string, asJSON bool) error 
 	table.FlakesNoTree = checks.flakesNoTree
 	table.Launches = buildLaunchRows(evs)
 	flagSlowLaunches(&table)
-	now := time.Now
-	if env.now != nil {
-		now = env.now
-	}
-	table.LSP = buildLSPDigest(env.stateDir, t.epic.CreatedAt, t.epic.CompletedAt, now())
+	table.LSP = buildLSPDigest(env.stateDir, lspEpics(env, t))
 	if table.DigestDir, err = os.MkdirTemp(env.tempDir, "gx-evolve-digests-"); err != nil {
 		return err
 	}

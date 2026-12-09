@@ -24,7 +24,7 @@ func (f *callerFinder) logLSPCall(tool, sub, position string, start time.Time, e
 	call := lspcalls.Record{
 		Time: start.UTC(), Tool: tool, Subcommand: sub, Position: position,
 		DurationMS: time.Since(start).Milliseconds(), Status: lspcalls.StatusOK,
-		Cwd: f.root, Commit: f.commit,
+		Cwd: f.root, Commit: f.commit, Epic: f.epic,
 	}
 	if err != nil {
 		call.Status, call.Error, call.FallbackRg = lspcalls.StatusError, err.Error(), true

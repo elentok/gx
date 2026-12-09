@@ -243,6 +243,7 @@ func (d Deps) runDraft(o draftOptions, w io.Writer) error {
 		}
 	}
 	finder := newCallerFinder(root, co.Commit, o.Env, o.NoLSP)
+	finder.epic = logEpic(o.Project, o.Design, o.EpicArg)
 	misses, callers := draftMisses(&plan, root, finder)
 	for i := range plan.Tickets {
 		plan.Tickets[i].Callers = callers
@@ -347,4 +348,17 @@ func (d Deps) runDraft(o draftOptions, w io.Writer) error {
 		return &cmdbase.ExitError{Code: 1}
 	}
 	return nil
+}
+
+// logEpic is the address language-server calls are logged under: the Design
+// (the map epic) when the draft belongs to one, else the epic argument with
+// its project.
+func logEpic(project, design, epicArg string) string {
+	if design != "" {
+		return project + ":" + design
+	}
+	if _, name, ok := tickets.ParseEpicAddress(epicArg); ok {
+		return project + ":" + name
+	}
+	return project + ":" + epicArg
 }

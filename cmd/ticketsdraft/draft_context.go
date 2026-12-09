@@ -63,11 +63,15 @@ arguments print only those tickets.`,
 			if err != nil {
 				return err
 			}
-			manifest, _, _, err := d.draftManifest(cwd, args[0], manifestFlag)
+			manifest, project, design, err := d.draftManifest(cwd, args[0], manifestFlag)
 			if err != nil {
 				return err
 			}
-			return d.runContext(cwd, manifest, pointersPath, args[1:], noLSP, c.OutOrStdout())
+			o := contextOptions{
+				Cwd: cwd, Manifest: manifest, Pointers: pointersPath, Slugs: args[1:], NoLSP: noLSP,
+				Epic: logEpic(project, design, args[0]),
+			}
+			return d.runContext(o, c.OutOrStdout())
 		},
 	}
 	c.Flags().StringVar(&pointersPath, "pointers", "", "the pointers file: one `<slug>:` block per ticket")
@@ -129,7 +133,17 @@ func parsePointer(s string) pointer {
 // runContext prints the digest of every ticket in the pointers file, limited to
 // slugs when given. A slug the draft does not know is an error: a writer that
 // reads another ticket's pack by mistake would work from the wrong code.
-func (d Deps) runContext(cwd, manifest, pointersPath string, slugs []string, noLSP bool, w io.Writer) error {
+// contextOptions is everything one `draft context` run needs besides its
+// output writer. Epic is the address its language-server calls are logged
+// under.
+type contextOptions struct {
+	Cwd, Manifest, Pointers, Epic string
+	Slugs                         []string
+	NoLSP                         bool
+}
+
+func (d Deps) runContext(o contextOptions, w io.Writer) error {
+	cwd, manifest, pointersPath, slugs, noLSP := o.Cwd, o.Manifest, o.Pointers, o.Slugs, o.NoLSP
 	data, err := os.ReadFile(pointersPath)
 	if err != nil {
 		return err
@@ -161,6 +175,7 @@ func (d Deps) runContext(cwd, manifest, pointersPath string, slugs []string, noL
 		finder: newContextFinder(co.Root, co.Commit, d.Env.Env, noLSP),
 		seen:   map[string]string{},
 	}
+	pack.finder.epic = o.Epic
 	_, pack.rgOK = lookRg()
 	pack.ts = newTSServers(pack.finder, noLSP)
 	defer pack.ts.Close()

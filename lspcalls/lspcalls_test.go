@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-func TestAppendAndReadAWindow(t *testing.T) {
+func TestAppendAndRead(t *testing.T) {
 	state := t.TempDir()
 	base := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 	for i := range 3 {
@@ -19,14 +19,14 @@ func TestAppendAndReadAWindow(t *testing.T) {
 	}
 	_, _ = f.WriteString("not json\n")
 	_ = f.Close()
-	recs, bad, err := Read(state, base.Add(time.Hour), base.Add(3*time.Hour))
-	if err != nil || bad != 1 || len(recs) != 2 || !recs[0].Time.Equal(base.Add(time.Hour)) {
+	recs, bad, err := Read(state)
+	if err != nil || bad != 1 || len(recs) != 3 || !recs[1].Time.Equal(base.Add(time.Hour)) {
 		t.Errorf("Read = %+v, bad %d, err %v", recs, bad, err)
 	}
 }
 
 func TestReadMissingLog(t *testing.T) {
-	if _, _, err := Read(t.TempDir(), time.Time{}, time.Now()); !os.IsNotExist(err) {
+	if _, _, err := Read(t.TempDir()); !os.IsNotExist(err) {
 		t.Errorf("err = %v, want not exist", err)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -18,15 +19,20 @@ func lspRecord(i int, tool, sub, status string, ms int64) lspcalls.Record {
 	return lspcalls.Record{
 		Time: lspBase.Add(time.Duration(i) * time.Minute), Tool: tool, Subcommand: sub,
 		Position: fmt.Sprintf("a.go:%d:1", i), DurationMS: ms, Status: status,
-		FallbackRg: status != lspcalls.StatusOK, Cwd: "/repo", Commit: "abc",
+		FallbackRg: status != lspcalls.StatusOK, Cwd: "/repo", Commit: "abc", Epic: "proj:epic",
 	}
 }
 
 func TestBuildLSPDigest_CountsTimingsAndAnomalies(t *testing.T) {
 	t.Parallel()
 	state := t.TempDir()
-	// Outside the window: never counted.
-	lspcalls.Append(state, lspRecord(-10, "gopls", "references", lspcalls.StatusTimeout, 99_000))
+	// Another epic's call, and an old record with no epic: never counted.
+	other := lspRecord(-10, "gopls", "references", lspcalls.StatusTimeout, 99_000)
+	other.Epic = "proj:other"
+	lspcalls.Append(state, other)
+	old := lspRecord(-9, "gopls", "references", lspcalls.StatusTimeout, 99_000)
+	old.Epic = ""
+	lspcalls.Append(state, old)
 	// gopls: 6 calls, 1 timeout, 2 empty, 1 error with a long message.
 	for i, s := range []string{"ok", "ok", "timeout", "empty", "empty", "error"} {
 		r := lspRecord(i, "gopls", "references", s, int64(1000*(i+1)))
@@ -38,8 +44,8 @@ func TestBuildLSPDigest_CountsTimingsAndAnomalies(t *testing.T) {
 	// tsc-lsp: one empty answer, under the minimum call count, so no rate anomaly.
 	lspcalls.Append(state, lspRecord(10, "tsc-lsp", "textDocument/references", lspcalls.StatusEmpty, 200))
 
-	d := buildLSPDigest(state, lspBase, lspBase.Add(time.Hour), time.Time{})
-	if d.NotRead != "" || len(d.Rows) != 2 || d.Checkouts != 1 || d.Commits != 1 {
+	d := buildLSPDigest(state, []string{"proj:epic"})
+	if d.NotRead != "" || len(d.Rows) != 2 || d.Checkouts != 1 || d.Commits != 1 || d.NoEpic != 1 {
 		t.Fatalf("digest = %+v", d)
 	}
 	g := d.Rows[0]
@@ -67,26 +73,19 @@ func TestBuildLSPDigest_SlowP95IsAnAnomaly(t *testing.T) {
 	t.Parallel()
 	state := t.TempDir()
 	lspcalls.Append(state, lspRecord(1, "tsc-lsp", "initialize", lspcalls.StatusOK, lspP95LimitMS+1))
-	d := buildLSPDigest(state, lspBase, time.Time{}, lspBase.Add(time.Hour))
+	d := buildLSPDigest(state, []string{"proj:epic"})
 	if len(d.Anomalies) != 1 || !strings.Contains(d.Anomalies[0], "tsc-lsp initialize: p95 10001ms is over 10000ms") {
 		t.Errorf("anomalies = %q", d.Anomalies)
-	}
-	if !d.To.Equal(lspBase.Add(time.Hour)) {
-		t.Errorf("an open epic's window ends now, got %v", d.To)
 	}
 }
 
 func TestBuildLSPDigest_NotRead(t *testing.T) {
 	t.Parallel()
-	if d := buildLSPDigest("", lspBase, time.Time{}, lspBase); d != nil {
+	if d := buildLSPDigest("", []string{"proj:epic"}); d != nil {
 		t.Errorf("no state dir: %+v", d)
 	}
-	state := t.TempDir()
-	if d := buildLSPDigest(state, lspBase, time.Time{}, lspBase); !strings.HasPrefix(d.NotRead, "no log at ") {
+	if d := buildLSPDigest(t.TempDir(), []string{"proj:epic"}); !strings.HasPrefix(d.NotRead, "no log at ") {
 		t.Errorf("missing log: %+v", d)
-	}
-	if d := buildLSPDigest(state, time.Time{}, time.Time{}, lspBase); !strings.Contains(d.NotRead, "no created_at") {
-		t.Errorf("no window: %+v", d)
 	}
 	var out bytes.Buffer
 	if err := printLSPDigest(&out, &LSPDigest{NotRead: "no log at /x"}); err != nil || out.String() != "\n### LSP calls\nNot read: lsp log (no log at /x)\n" {
@@ -98,15 +97,6 @@ func TestEvolveInputs_PrintsTheLSPDigest(t *testing.T) {
 	t.Parallel()
 	f := inputsFixture(t)
 	f.env.stateDir = t.TempDir()
-	ticket := f.epic + "/ticket.md"
-	body, err := os.ReadFile(ticket)
-	if err != nil {
-		t.Fatal(err)
-	}
-	withWindow := strings.Replace(string(body), "status: open\n", "status: open\ncreated_at: 2026-03-01T08:00:00Z\n", 1)
-	if err := os.WriteFile(ticket, []byte(withWindow), 0o644); err != nil {
-		t.Fatal(err)
-	}
 	lspcalls.Append(f.env.stateDir, lspRecord(1, "gopls", "references", lspcalls.StatusTimeout, 8000))
 
 	var out bytes.Buffer
@@ -114,7 +104,7 @@ func TestEvolveInputs_PrintsTheLSPDigest(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"\n### LSP calls\nlsp window: 2026-03-01T08:00:00Z to 2026-03-04T05:06:00Z, 1 calls, 1 checkouts, 1 commits\n",
+		"\n### LSP calls\nlsp epics: proj:epic; 1 calls, 1 checkouts, 1 commits\n",
 		"lsp: gopls references: 1 calls, ok 0, error 0, timeout 1, empty 0, fallback_rg 1, p50 8000ms, p95 8000ms, max 8000ms\n",
 		"lsp anomaly: gopls references: 1 of 1 calls timed out\n",
 	} {
@@ -133,5 +123,34 @@ func TestEvolveInputs_PrintsTheLSPDigest(t *testing.T) {
 	}
 	if table.LSP == nil || len(table.LSP.Rows) != 1 || len(table.LSP.Anomalies) != 1 {
 		t.Errorf("json lsp = %+v", table.LSP)
+	}
+}
+
+func TestLSPEpics_ASliceAddsItsDesign(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	for path, content := range map[string]string{
+		"proj/project.json":       "{}",
+		"proj/des/ticket.md":      "---\nkind: map\nstatus: open\n---\n\n# des\n",
+		"proj/des-impl/ticket.md": "---\nstatus: open\n---\n\n# des-impl\n",
+		"proj/plain/ticket.md":    "---\nstatus: open\n---\n\n# plain\n",
+	} {
+		full := filepath.Join(store, path)
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	env := evolveEnv{storePath: store}
+	for name, want := range map[string]string{
+		"des-impl": "proj:des-impl,proj:des",
+		"des":      "proj:des",
+		"plain":    "proj:plain",
+	} {
+		if got := strings.Join(lspEpics(env, evolveTarget{project: "proj", name: name}), ","); got != want {
+			t.Errorf("lspEpics(%s) = %s, want %s", name, got, want)
+		}
 	}
 }

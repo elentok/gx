@@ -456,13 +456,15 @@ Contract from the map's research, with its open questions settled:
     `events.SlowLaunch`. The ticket gets a `slow-launch` flag at severity `rest`; launch rows are
     `idea` findings and spend none of the deep-read cap.
   - **LSP calls**: an `### LSP calls` block (`lsp` in the JSON) digests the language-server log
-    (`lsp-calls.jsonl` under gx's state dir, written by `gx tickets draft` and its verbs) between
-    the epic's `created_at` and its `completed_at` (or now). Per tool and subcommand: calls, ok,
+    (`lsp-calls.jsonl` under gx's state dir, written by `gx tickets draft` and its verbs). It counts
+    the records whose `epic` is the epic or, for a Slice, its Design (a Design's drafts log under
+    the map epic, before any Slice exists, so every Slice of a Design sees the same calls). Records
+    with no `epic` (written before the field) are skipped and counted. Per tool and subcommand: calls, ok,
     error, timeout and empty counts, rg fallbacks, p50/p95/max duration, the 3 slowest calls and up
     to 3 error samples (each cut at 120 characters), plus the distinct checkout and commit counts.
     Code flags `lsp anomaly:` lines: any timeout; over 20% empty answers or over 20% rg fallbacks
-    in a group of 5 or more calls; a p95 over 10 s. A missing or unreadable log, or an epic with no
-    `created_at`, prints `Not read: lsp log (<reason>)`. The model reads only this block, never the
+    in a group of 5 or more calls; a p95 over 10 s. A missing or unreadable log prints
+    `Not read: lsp log (<reason>)`. The model reads only this block, never the
     log. Anomalies are `bug` findings at no deep-read cost.
   - **Severity order** for the cap: needs-repair/park > conflict > overrun > the rest.
   - If the table ever gets too big, add `--summary`, not a subagent.

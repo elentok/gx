@@ -7,9 +7,10 @@ import (
 	"os"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/elentok/gx/lspcalls"
+	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/slicelookup"
 )
 
 // Thresholds of the language-server digest. A rate is only judged on a group
@@ -46,33 +47,30 @@ type LSPRow struct {
 // (lsp-calls.jsonl): counts and timings per tool and subcommand, and the
 // anomalies code found. The model reads this, never the log.
 type LSPDigest struct {
-	From      time.Time `json:"from"`
-	To        time.Time `json:"to"`
-	Checkouts int       `json:"checkouts"`
-	Commits   int       `json:"commits"`
-	BadLines  int       `json:"bad_lines,omitempty"`
-	Rows      []LSPRow  `json:"rows,omitempty"`
+	// Epics are the project:epic addresses whose records count: the epic, and
+	// the Design whose drafts made its tickets.
+	Epics []string `json:"epics"`
+	// NoEpic counts records written before records carried an epic; they are
+	// skipped.
+	NoEpic    int      `json:"no_epic,omitempty"`
+	Checkouts int      `json:"checkouts"`
+	Commits   int      `json:"commits"`
+	BadLines  int      `json:"bad_lines,omitempty"`
+	Rows      []LSPRow `json:"rows,omitempty"`
 	// Anomalies are findings, one line each.
 	Anomalies []string `json:"anomalies,omitempty"`
 	// NotRead says why the log was not read, "" when it was.
 	NotRead string `json:"not_read,omitempty"`
 }
 
-// buildLSPDigest digests the calls between the epic's creation and its
-// completion (or now). It is nil when there is no state dir to read.
-func buildLSPDigest(stateDir string, created, completed, now time.Time) *LSPDigest {
+// buildLSPDigest digests the calls logged under any of epics. It is nil when
+// there is no state dir to read.
+func buildLSPDigest(stateDir string, epics []string) *LSPDigest {
 	if stateDir == "" {
 		return nil
 	}
-	d := &LSPDigest{From: created, To: completed}
-	if d.To.IsZero() {
-		d.To = now
-	}
-	if created.IsZero() {
-		d.NotRead = "the epic has no created_at, so it has no window"
-		return d
-	}
-	recs, bad, err := lspcalls.Read(stateDir, d.From, d.To)
+	d := &LSPDigest{Epics: epics}
+	all, bad, err := lspcalls.Read(stateDir)
 	switch {
 	case os.IsNotExist(err):
 		d.NotRead = "no log at " + lspcalls.Path(stateDir)
@@ -80,6 +78,15 @@ func buildLSPDigest(stateDir string, created, completed, now time.Time) *LSPDige
 	case err != nil:
 		d.NotRead = err.Error()
 		return d
+	}
+	var recs []lspcalls.Record
+	for _, r := range all {
+		switch {
+		case r.Epic == "":
+			d.NoEpic++
+		case slices.Contains(epics, r.Epic):
+			recs = append(recs, r)
+		}
 	}
 	d.BadLines = bad
 	cwds, commits := map[string]bool{}, map[string]bool{}
@@ -181,8 +188,11 @@ func printLSPDigest(w io.Writer, d *LSPDigest) error {
 	for _, r := range d.Rows {
 		calls += r.Calls
 	}
-	fmt.Fprintf(&b, "lsp window: %s to %s, %d calls, %d checkouts, %d commits\n",
-		d.From.UTC().Format(time.RFC3339), d.To.UTC().Format(time.RFC3339), calls, d.Checkouts, d.Commits)
+	fmt.Fprintf(&b, "lsp epics: %s; %d calls, %d checkouts, %d commits\n",
+		strings.Join(d.Epics, ", "), calls, d.Checkouts, d.Commits)
+	if d.NoEpic > 0 {
+		fmt.Fprintf(&b, "lsp log: skipped %d records with no epic\n", d.NoEpic)
+	}
 	if d.BadLines > 0 {
 		fmt.Fprintf(&b, "lsp log: skipped %d unreadable lines\n", d.BadLines)
 	}
@@ -199,4 +209,19 @@ func printLSPDigest(w io.Writer, d *LSPDigest) error {
 	}
 	_, err := io.WriteString(w, b.String())
 	return err
+}
+
+// lspEpics is the epic and, for a Slice, its Design: a Design's drafts run under
+// the map epic, before any Slice exists. Every Slice of a Design so shares the
+// Design's calls.
+func lspEpics(env evolveEnv, t evolveTarget) []string {
+	out := []string{t.project + ":" + t.name}
+	dir, err := tickets.ProjectDirByName(env.storePath, t.project)
+	if err != nil {
+		return out
+	}
+	if design, ok, err := slicelookup.DesignOf(dir, t.name); err == nil && ok && design != t.name {
+		out = append(out, t.project+":"+design)
+	}
+	return out
 }

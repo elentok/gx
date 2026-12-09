@@ -109,6 +109,8 @@ type callerFinder struct {
 	goplsFirst, goplsTotal time.Duration
 	firstDeadline          time.Time
 	firstDone              bool
+	// epic is the project:epic address every logged call carries.
+	epic string
 	// dropDecl leaves the declaration line out of an rg caller list.
 	dropDecl bool
 	refs     map[position]string

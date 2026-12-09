@@ -38,6 +38,9 @@ type Record struct {
 	FallbackRg bool      `json:"fallback_rg"`
 	Cwd        string    `json:"cwd"`
 	Commit     string    `json:"commit"`
+	// Epic is the project:epic address the command ran for: the Design (map
+	// epic) for a Design's drafts. Records written before it existed have none.
+	Epic string `json:"epic,omitempty"`
 }
 
 // Path is the log file under stateDir.
@@ -62,10 +65,9 @@ func Append(stateDir string, r Record) {
 	_, _ = out.Write(append(line, '\n'))
 }
 
-// Read returns the records whose Time is in [from, to), and how many lines
-// were not valid records. A missing file is an error the caller can test with
-// os.IsNotExist.
-func Read(stateDir string, from, to time.Time) (records []Record, bad int, err error) {
+// Read returns every record of the log and how many lines were not valid
+// records. A missing file is an error the caller can test with os.IsNotExist.
+func Read(stateDir string) (records []Record, bad int, err error) {
 	f, err := os.Open(Path(stateDir))
 	if err != nil {
 		return nil, 0, err
@@ -79,9 +81,7 @@ func Read(stateDir string, from, to time.Time) (records []Record, bad int, err e
 			bad++
 			continue
 		}
-		if !r.Time.Before(from) && r.Time.Before(to) {
-			records = append(records, r)
-		}
+		records = append(records, r)
 	}
 	return records, bad, sc.Err()
 }
