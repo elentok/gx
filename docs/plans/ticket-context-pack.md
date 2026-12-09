@@ -55,4 +55,4 @@ answers "who uses this symbol" from the CLI, so usages come from rg, not a new d
 ## Rename to lsp
 
 - [x] The log is `lsp-calls.jsonl` (same directory), since gopls and the TypeScript server share it. The old `gopls-calls.jsonl` is no longer written and is not migrated
-- [x] `--no-gopls` is now `--no-lsp` ("find callers and usages with rg only, never a language server"). `--no-gopls` stays as a hidden, deprecated alias with the same effect
+- [x] `--no-gopls` is now `--no-lsp` ("find callers and usages with rg only, never a language server"). The old name is removed, with no alias

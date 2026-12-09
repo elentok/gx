@@ -494,28 +494,22 @@ func TestCallerFinder_AGoplsLogWriteErrorIsIgnored(t *testing.T) {
 	}
 }
 
-func TestNoLSPFlagAndItsDeprecatedAlias(t *testing.T) {
+func TestNoLSPFlag(t *testing.T) {
 	for _, c := range []*cobra.Command{New(Deps{}), newContextCmd(Deps{})} {
-		for _, args := range [][]string{{"--no-lsp"}, {"--no-gopls"}} {
-			if err := c.ParseFlags(args); err != nil {
-				t.Fatalf("%s %v: %v", c.Name(), args, err)
-			}
-			for _, name := range []string{"no-lsp", "no-gopls"} {
-				if got, _ := c.Flags().GetBool(name); !got {
-					t.Errorf("%s %v leaves --%s false", c.Name(), args, name)
-				}
-			}
-			_ = c.Flags().Set("no-lsp", "false")
+		if err := c.ParseFlags([]string{"--no-lsp"}); err != nil {
+			t.Fatalf("%s: %v", c.Name(), err)
 		}
-		alias := c.Flags().Lookup("no-gopls")
-		if alias == nil || !alias.Hidden || alias.Deprecated == "" {
-			t.Errorf("%s: --no-gopls = %+v, want hidden and deprecated", c.Name(), alias)
-		}
-		if strings.Contains(c.UsageString(), "no-gopls") {
-			t.Errorf("%s help lists the hidden alias:\n%s", c.Name(), c.UsageString())
+		if got, _ := c.Flags().GetBool("no-lsp"); !got {
+			t.Errorf("%s: --no-lsp leaves the flag false", c.Name())
 		}
 		if !strings.Contains(c.UsageString(), "never a language server") {
 			t.Errorf("%s help:\n%s", c.Name(), c.UsageString())
+		}
+	}
+	// The old name is gone, not an alias.
+	for _, c := range []*cobra.Command{New(Deps{}), newContextCmd(Deps{})} {
+		if err := c.ParseFlags([]string{"--no-gopls"}); err == nil || !strings.Contains(err.Error(), "unknown flag: --no-gopls") {
+			t.Errorf("%s: --no-gopls error = %v, want unknown flag", c.Name(), err)
 		}
 	}
 }

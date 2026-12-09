@@ -72,7 +72,7 @@ arguments print only those tickets.`,
 	}
 	c.Flags().StringVar(&pointersPath, "pointers", "", "the pointers file: one `<slug>:` block per ticket")
 	c.Flags().StringVar(&manifestFlag, "manifest", "", "the manifest `draft` wrote; only for an epic with no Design")
-	addNoLSPFlag(c, &noLSP)
+	c.Flags().BoolVar(&noLSP, "no-lsp", false, "find callers and usages with rg only, never a language server")
 	return c
 }
 

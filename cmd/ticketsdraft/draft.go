@@ -75,7 +75,7 @@ func New(d Deps) *cobra.Command {
 	c.AddCommand(newResumeCmds(d)...)
 	c.Flags().StringVar(&planPath, "plan", "", "the draft plan (YAML)")
 	c.Flags().StringVar(&manifestPath, "manifest", "", "publish manifest to write or extend, body files go next to it; only for an epic with no Design")
-	addNoLSPFlag(c, &noLSP)
+	c.Flags().BoolVar(&noLSP, "no-lsp", false, "find callers and usages with rg only, never a language server")
 	return c
 }
 
@@ -347,13 +347,4 @@ func (d Deps) runDraft(o draftOptions, w io.Writer) error {
 		return &cmdbase.ExitError{Code: 1}
 	}
 	return nil
-}
-
-// addNoLSPFlag adds --no-lsp, and --no-gopls as a hidden, deprecated alias that
-// sets the same value.
-func addNoLSPFlag(c *cobra.Command, v *bool) {
-	c.Flags().BoolVar(v, "no-lsp", false, "find callers and usages with rg only, never a language server")
-	c.Flags().BoolVar(v, "no-gopls", false, "use --no-lsp")
-	_ = c.Flags().MarkHidden("no-gopls")
-	_ = c.Flags().MarkDeprecated("no-gopls", "use --no-lsp")
 }
