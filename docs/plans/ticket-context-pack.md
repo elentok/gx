@@ -1,0 +1,17 @@
+# Ticket context pack
+
+Goal: idea 1 of `docs/research/cheaper-design-ideas.md`. `gx tickets draft context` prints a code digest
+per ticket, so writers stop reading the same files about 80 times each.
+
+Input choice: a pointers file passed with `--pointers`, not a new plan key. The plan YAML refuses unknown
+keys, and a plan key would change the plan parser, the spec and every plan the main session writes. The
+main session already collects pointers while it explores, so the file costs it one write. The slug
+set is checked against the draft's saved render data, so a wrong slug fails fast.
+
+- [x] Read the research doc, the earlier plan and the gx-to-tickets skill files
+- [x] `cmd/ticketsdraft/draft_context.go`: pointers parser, digest (signatures, callers, tests, helpers, sizes), `Not read:`
+- [x] Reuse `callerFinder` (gopls, rg fallback) and build shared pointers and packages once
+- [x] Tests in `cmd/ticketsdraft/draft_context_test.go`
+- [x] SKILL.md, publishing.md, writer.md, gx-writer.md: read the pack first, lower the call cap
+- [x] Size limits: no change needed (writer.md 15,077 of 15,500, publishing.md 12,108 of 12,500)
+- [x] Run ticketsdraft, tickets, skilltext and ticketspec tests

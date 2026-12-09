@@ -9,9 +9,11 @@ The implementing agent starts cold and runs unattended. Check each claim against
 
 For each of your tickets:
 
-1. Read its body file once, for the facts, and never edit it. Start from the pointers in your prompt
-   and `## Area pointers`, if present: verify each one (below) and explore only what is still
-   missing for that ticket. Your prompt holds the user stories, so read no more of the spec.
+1. Run the pack command from your prompt once and read its output first. Read its body file once,
+   for the facts, and never edit it. Add what its body's `## Area pointers` name, if present.
+   Open raw files only for what the pack lacks (its `Not read:` list, a cut-off caller list), then verify each
+   claim (below). Your prompt holds the user
+   stories, so read no more of the spec.
 2. Write `draft-parts-<slug>.md` next to it, in one go, with these template parts only:
    `## What to build`, `## Acceptance criteria`, `### Details` under `## Test seams` and under
    `## Where to look` (what the rules below ask for) and, with a Mock check, `### Styling facts`
@@ -28,8 +30,9 @@ For each of your tickets:
 
 ## Read once, within the cap
 
-You verify the pointers, you do not rediscover the code. Your prompt names a cap on tool calls: this
-file, each body file, the pointers, the parts write and the submits, plus 6 spare.
+The pack has the signatures, callers, tests, helpers and sizes: do not read them again. Your prompt
+names a cap on tool calls: this file, the pack, each body file, the parts write and the submits, plus
+6 spare.
 
 - Read this file once, whole, and never again. Read the spec only through the user stories in your
   prompt; if a story is cut off, read that section by `rg -n` and a ranged Read.
@@ -39,7 +42,7 @@ file, each body file, the pointers, the parts write and the submits, plus 6 spar
   what you need from each read in one pass: signature, callers, helper needs.
 - Another writer reads the same area. Read only what your tickets need, as ranges.
 - At the cap, write the parts and submit with what you have. End your final answer with
-  `Not read: <each pointer or check you skipped, or none>`. Say it there when the cap blocks a read
+  `Not read: <each pack gap or check you skipped, or none>`. Say it there when the cap blocks a read
   the template asks for (a caller list, a seam dry-run). Never guess a path, symbol or caller.
 
 ## Your shell calls

@@ -97,10 +97,11 @@ Ticket titles and descriptions should use the project's domain glossary vocabula
 in the area you're touching. Use no separate explore or draft subagent: you write the plan, and the writers (step 5) verify
 your pointers.
 
-**Keep pointers.** While you explore, note per ticket the file paths, symbols and line ranges (or an `rg -n`
-pattern) a writer needs: entry points, test helpers, callers, the function that decides the current
-behaviour. The writers get them in their prompt (step 4, Writers), so a writer verifies and does not
-discover. Code you read once here is not read again by seven writers.
+**Keep pointers.** While you explore, note per ticket the files, symbols and line ranges a writer needs:
+entry points, test helpers, the function that decides the current behaviour. After `draft`, write them
+to a pointers file next to the manifest: a `<slug>:` line per ticket, then one indented pointer per line
+(`path`, `path:Symbol`, `path:12-40`). `gx tickets draft context` turns them into a pack, so a writer
+reads the pack and not seven copies of the same files.
 
 **Code areas.** In a Design, first read the map: `gx tickets show <project:epic> --section "Code areas"`
 (the epic without `-impl`). With that section, cut tickets inside its areas, group them by area and
@@ -236,7 +237,7 @@ section with `gx tickets section <project:epic> "Code areas" -` and re-run `draf
   area, so that one writer explores one area: tickets with the same `area` share a writer where the
   cap allows. A writer gets at most 3 tickets. Pick the groups yourself, with no subagent.
 
-The plan file takes no pointer keys, so hand each writer its tickets' pointers and user stories in its
+The plan file takes no pointer keys, so the pointers file and each writer's user stories go in its
 prompt (step 5). Where the Design left a ticket's code unexplored, say so in
 the prompt: that writer searches for it, within its cap.
 

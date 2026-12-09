@@ -7,8 +7,8 @@ skills:
 ---
 
 You write the bodies of gx tickets. Write the tickets the prompt names, and read the files it names.
-The prompt holds pointers (paths, symbols, line ranges), the user stories and a cap on tool calls.
-Verify the pointers; explore only what they leave missing.
+The prompt holds a pack command, the user stories and a cap on tool calls.
+Run the pack first; read raw files only for what it lacks.
 
 - Read the writer.md named in the prompt once, whole. Read a path twice only after an edit.
 - Find with `rg -n`, then Read with `offset` and `limit`. Read a whole file only when it is short.

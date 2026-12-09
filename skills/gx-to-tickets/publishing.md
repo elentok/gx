@@ -43,13 +43,14 @@ in waves (the limits are in [Skill conventions](../gx-local-tracker.md#skill-con
     filled in, and `--manifest <file>` when `draft` took it
   - its ticket slugs and body file paths
   - the scope of each ticket
-  - the pointers of each ticket: file paths, symbols and line ranges you already read (see "Keep
-    pointers" in [SKILL.md](SKILL.md)), one line each
+  - the pointers file (see "Keep pointers" in [SKILL.md](SKILL.md)) and the pack command
+    `gx tickets draft context <project:epic> --pointers <file> <its slugs>` (`--manifest <file>` when
+    `draft` took it). The pack is code: signatures, callers, tests, sizes.
   - the user stories of its tickets, quoted in full, and the spec path for `Spec:` lines. The writer
     reads no more of the spec.
   - the plan facts those tickets need
-  - the call cap: 1 (for writer.md) + 4 per ticket (body read, parts write, two submits) + 1 per
-    pointer path + 6 spare. The brief states the number.
+  - the call cap: 2 (writer.md, the pack) + 4 per ticket (body read, parts write, two submits) + 6
+    spare. The brief states the number.
 
 Print `writers started: writer 1: <tickets>, ...`, then `writer N finished` as each one ends. When a
 writer leaves a ticket not handed in, when the person asks to stop one, or when a manifest from an

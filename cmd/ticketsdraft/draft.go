@@ -71,7 +71,7 @@ func New(d Deps) *cobra.Command {
 			return err
 		},
 	}
-	c.AddCommand(newSubmitCmd(d), newConfirmSplitCmd(d))
+	c.AddCommand(newSubmitCmd(d), newConfirmSplitCmd(d), newContextCmd(d))
 	c.AddCommand(newResumeCmds(d)...)
 	c.Flags().StringVar(&planPath, "plan", "", "the draft plan (YAML)")
 	c.Flags().StringVar(&manifestPath, "manifest", "", "publish manifest to write or extend, body files go next to it; only for an epic with no Design")

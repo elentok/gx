@@ -1,0 +1,462 @@
+package ticketsdraft
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/elentok/gx/cmd/claimlint"
+	"github.com/elentok/gx/tickets/ticketspec"
+)
+
+const (
+	// maxRangeLines, maxTypeLines and maxHelpers keep one digest small: a
+	// writer reads what the pack lacks, so the pack never repeats a file.
+	maxRangeLines = 80
+	maxTypeLines  = 30
+	maxHelpers    = 15
+	maxTextHits   = 5
+)
+
+var (
+	pointerRangeRe = regexp.MustCompile(`^(\d+)(?:-(\d+))?$`)
+	// Not a helper: the entry points a test runner calls.
+	testEntryRe = regexp.MustCompile(`^(Test|Benchmark|Fuzz|Example)`)
+)
+
+func newContextCmd(d Deps) *cobra.Command {
+	var pointersPath, manifestFlag string
+	var noGopls bool
+	c := &cobra.Command{
+		Use:   "context <project:epic> --pointers <file> [--manifest <manifest.yaml>] [<slug>...]",
+		Short: "print a code digest for each drafted ticket from its pointers",
+		Long: `Print, for each ticket of the pointers file, the signatures of its named
+symbols, their callers, the package's tests and test helpers, and file sizes.
+A file two tickets share is digested once. Pointers that could not be resolved
+end each ticket's digest under "Not read:".
+
+The pointers file has one block per ticket: a "<slug>:" line, then one pointer
+per line, indented. A pointer is "path", "path:Symbol" (or "path:Type.Method")
+or "path:12-40". Blank lines and lines that start with # are ignored. Slug
+arguments print only those tickets.`,
+		Args: cobra.MinimumNArgs(1),
+		RunE: func(c *cobra.Command, args []string) error {
+			if pointersPath == "" {
+				return fmt.Errorf("context needs --pointers <file>")
+			}
+			cwd, err := d.Getwd()
+			if err != nil {
+				return err
+			}
+			manifest, _, _, err := d.draftManifest(cwd, args[0], manifestFlag)
+			if err != nil {
+				return err
+			}
+			return d.runContext(cwd, manifest, pointersPath, args[1:], noGopls, c.OutOrStdout())
+		},
+	}
+	c.Flags().StringVar(&pointersPath, "pointers", "", "the pointers file: one `<slug>:` block per ticket")
+	c.Flags().StringVar(&manifestFlag, "manifest", "", "the manifest `draft` wrote; only for an epic with no Design")
+	c.Flags().BoolVar(&noGopls, "no-gopls", false, "find callers with rg only, never gopls")
+	return c
+}
+
+// ticketPointers is the pointers of one ticket.
+type ticketPointers struct {
+	Slug     string
+	Pointers []string
+}
+
+// parsePointers reads the pointers file. The order of the file is the order of
+// the digest.
+func parsePointers(data []byte) ([]ticketPointers, error) {
+	var out []ticketPointers
+	sc := bufio.NewScanner(bytes.NewReader(data))
+	for n := 1; sc.Scan(); n++ {
+		line := strings.TrimSpace(sc.Text())
+		switch {
+		case line == "" || strings.HasPrefix(line, "#"):
+		case strings.HasSuffix(line, ":") && !strings.HasPrefix(sc.Text(), " ") && !strings.HasPrefix(sc.Text(), "\t"):
+			out = append(out, ticketPointers{Slug: strings.TrimSuffix(line, ":")})
+		case len(out) == 0:
+			return nil, fmt.Errorf("pointers line %d: %q comes before any `<slug>:` line", n, line)
+		default:
+			line = strings.TrimSpace(strings.TrimPrefix(line, "- "))
+			last := &out[len(out)-1]
+			last.Pointers = append(last.Pointers, strings.Trim(line, "`"))
+		}
+	}
+	return out, sc.Err()
+}
+
+// pointer is one parsed pointer: a file, plus a symbol or a line range.
+type pointer struct {
+	File, Symbol string
+	From, To     int
+}
+
+func parsePointer(s string) pointer {
+	file, tail, ok := strings.Cut(s, ":")
+	if !ok || tail == "" {
+		return pointer{File: s}
+	}
+	if m := pointerRangeRe.FindStringSubmatch(tail); m != nil {
+		from, _ := strconv.Atoi(m[1])
+		to := from
+		if m[2] != "" {
+			to, _ = strconv.Atoi(m[2])
+		}
+		return pointer{File: file, From: from, To: to}
+	}
+	return pointer{File: file, Symbol: tail}
+}
+
+// runContext prints the digest of every ticket in the pointers file, limited to
+// slugs when given. A slug the draft does not know is an error: a writer that
+// reads another ticket's pack by mistake would work from the wrong code.
+func (d Deps) runContext(cwd, manifest, pointersPath string, slugs []string, noGopls bool, w io.Writer) error {
+	data, err := os.ReadFile(pointersPath)
+	if err != nil {
+		return err
+	}
+	blocks, err := parsePointers(data)
+	if err != nil {
+		return err
+	}
+	render, err := ticketspec.ReadRenderData(manifest)
+	if err != nil {
+		return fmt.Errorf("no draft for this epic; run `gx tickets draft` first: %w", err)
+	}
+	for _, b := range blocks {
+		if _, ok := render.Ticket(b.Slug); !ok {
+			return fmt.Errorf("pointers name %q, which is not a drafted ticket", b.Slug)
+		}
+	}
+	for _, s := range slugs {
+		if !slices.ContainsFunc(blocks, func(b ticketPointers) bool { return b.Slug == s }) {
+			return fmt.Errorf("the pointers file has no block for %q", s)
+		}
+	}
+	co, err := claimlint.CheckoutAt(cwd)
+	if err != nil {
+		return err
+	}
+	pack := &contextPack{
+		root: co.Root, w: w,
+		finder: newCallerFinder(co.Root, co.Commit, d.Env.Env, noGopls),
+		seen:   map[string]string{},
+	}
+	_, pack.rgOK = lookRg()
+	fmt.Fprintf(w, "context pack at %s\n", co.Commit)
+	for _, b := range blocks {
+		if len(slugs) == 0 || slices.Contains(slugs, b.Slug) {
+			pack.ticket(b)
+		}
+	}
+	if note := pack.finder.goplsNote(); note != "" {
+		fmt.Fprintf(w, "note: %s\n", note)
+	}
+	return nil
+}
+
+func lookRg() (string, bool) {
+	p, err := exec.LookPath("rg")
+	return p, err == nil
+}
+
+// contextPack builds the digests of one run. seen maps a digest key (a pointer
+// or a package directory) to the ticket that printed it first.
+type contextPack struct {
+	root   string
+	w      io.Writer
+	finder *callerFinder
+	rgOK   bool
+	seen   map[string]string
+}
+
+func (p *contextPack) ticket(b ticketPointers) {
+	fmt.Fprintf(p.w, "\n## %s\n", b.Slug)
+	var notRead []string
+	dirs := map[string]bool{}
+	for _, raw := range b.Pointers {
+		ptr := parsePointer(raw)
+		if first, ok := p.seen[raw]; ok {
+			fmt.Fprintf(p.w, "- %s: same as ticket %s above\n", raw, first)
+			p.addDir(dirs, ptr.File)
+			continue
+		}
+		p.seen[raw] = b.Slug
+		if reason := p.pointer(ptr, raw); reason != "" {
+			notRead = append(notRead, raw+": "+reason)
+			continue
+		}
+		p.addDir(dirs, ptr.File)
+	}
+	for _, dir := range slices.Sorted(func(yield func(string) bool) {
+		for k := range dirs {
+			if !yield(k) {
+				return
+			}
+		}
+	}) {
+		p.packageDigest(b.Slug, dir)
+	}
+	if len(notRead) == 0 {
+		fmt.Fprintln(p.w, "Not read: none")
+		return
+	}
+	fmt.Fprintln(p.w, "Not read:")
+	for _, n := range notRead {
+		fmt.Fprintf(p.w, "- %s\n", n)
+	}
+}
+
+func (p *contextPack) addDir(dirs map[string]bool, file string) {
+	if strings.HasSuffix(file, ".go") {
+		if _, err := os.Stat(filepath.Join(p.root, file)); err == nil {
+			dirs[filepath.Dir(file)] = true
+		}
+	}
+}
+
+// pointer prints the digest of one pointer and returns why it could not, or "".
+func (p *contextPack) pointer(ptr pointer, raw string) string {
+	if filepath.IsAbs(ptr.File) || strings.Contains(ptr.File, "..") {
+		return "path leaves the checkout"
+	}
+	path := filepath.Join(p.root, ptr.File)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "no such file"
+	}
+	lines := bytes.Count(data, []byte("\n"))
+	if len(data) > 0 && data[len(data)-1] != '\n' {
+		lines++
+	}
+	fmt.Fprintf(p.w, "- %s: %d lines, %d bytes\n", ptr.File, lines, len(data))
+	switch {
+	case ptr.Symbol != "":
+		return p.symbol(ptr, data)
+	case ptr.From > 0:
+		return p.lineRange(ptr, data, lines)
+	}
+	return ""
+}
+
+func (p *contextPack) lineRange(ptr pointer, data []byte, total int) string {
+	if ptr.From > total || ptr.To < ptr.From {
+		return fmt.Sprintf("range %d-%d is outside the file (%d lines)", ptr.From, ptr.To, total)
+	}
+	src := strings.Split(string(data), "\n")
+	to := min(ptr.To, total)
+	shown := min(to, ptr.From+maxRangeLines-1)
+	for i := ptr.From; i <= shown; i++ {
+		fmt.Fprintf(p.w, "    %d| %s\n", i, src[i-1])
+	}
+	if shown < to {
+		fmt.Fprintf(p.w, "    ... %d more lines, read %s:%d-%d\n", to-shown, ptr.File, shown+1, to)
+	}
+	return ""
+}
+
+func (p *contextPack) symbol(ptr pointer, data []byte) string {
+	if !strings.HasSuffix(ptr.File, ".go") {
+		return p.textSymbol(ptr)
+	}
+	line, text, ok := goDeclHead(data, ptr.Symbol)
+	if !ok {
+		return "no declaration of `" + ptr.Symbol + "`"
+	}
+	fmt.Fprintf(p.w, "  %s (%s:%d):\n", ptr.Symbol, ptr.File, line)
+	for l := range strings.SplitSeq(text, "\n") {
+		fmt.Fprintf(p.w, "    %s\n", l)
+	}
+	callers, miss := p.finder.fileCallers(ticketspec.FileEntry{File: ptr.File, Func: ptr.Symbol}, p.rgOK)
+	switch {
+	case miss != "":
+		return miss
+	case callers == "" && !p.rgOK:
+		fmt.Fprintln(p.w, "  callers: not read (no gopls result and rg is not on PATH)")
+	case callers == "":
+		fmt.Fprintln(p.w, "  callers: none found")
+	default:
+		fmt.Fprintf(p.w, "  callers: %s\n", callers)
+	}
+	return ""
+}
+
+// textSymbol is the symbol of a file gopls cannot read: the first rg hits.
+func (p *contextPack) textSymbol(ptr pointer) string {
+	if !p.rgOK {
+		return "rg is not on PATH"
+	}
+	name := lastSegment(ptr.Symbol)
+	cmd := p.finder.command(context.Background(), "rg", "-n", "--no-heading", "-w", "-F", "-e", name, ptr.File)
+	out, _ := cmd.Output()
+	hits := strings.Split(strings.TrimSpace(string(out)), "\n")
+	if len(hits) == 0 || hits[0] == "" {
+		return "no `" + name + "` in the file"
+	}
+	for _, h := range hits[:min(len(hits), maxTextHits)] {
+		fmt.Fprintf(p.w, "  %s\n", strings.TrimSpace(h))
+	}
+	if len(hits) > maxTextHits {
+		fmt.Fprintf(p.w, "  ... and %d more hits (rg -n -w -F '%s' %s)\n", len(hits)-maxTextHits, name, ptr.File)
+	}
+	return ""
+}
+
+// packageDigest prints the test files and test helpers of a Go package once per
+// run.
+func (p *contextPack) packageDigest(slug, dir string) {
+	key := "pkg:" + dir
+	if first, ok := p.seen[key]; ok {
+		fmt.Fprintf(p.w, "package %s: tests and helpers as in ticket %s above\n", dir, first)
+		return
+	}
+	p.seen[key] = slug
+	entries, err := os.ReadDir(filepath.Join(p.root, dir))
+	if err != nil {
+		return
+	}
+	var files, helpers []string
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || !strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(p.root, dir, name))
+		if err != nil {
+			continue
+		}
+		files = append(files, fmt.Sprintf("%s (%d lines)", name, bytes.Count(data, []byte("\n"))))
+		helpers = append(helpers, testHelpers(dir, name, data)...)
+	}
+	if len(files) == 0 {
+		fmt.Fprintf(p.w, "package %s: no test files\n", dir)
+		return
+	}
+	fmt.Fprintf(p.w, "package %s: test files: %s\n", dir, strings.Join(files, ", "))
+	for _, h := range helpers[:min(len(helpers), maxHelpers)] {
+		fmt.Fprintf(p.w, "  helper %s\n", h)
+	}
+	if len(helpers) > maxHelpers {
+		fmt.Fprintf(p.w, "  ... and %d more helpers\n", len(helpers)-maxHelpers)
+	}
+}
+
+// testHelpers is one line per top-level function of a test file that is not a
+// test entry point: `signature (file:line)`.
+func testHelpers(dir, name string, data []byte) []string {
+	fset := token.NewFileSet()
+	file, _ := parser.ParseFile(fset, "", data, parser.SkipObjectResolution)
+	if file == nil {
+		return nil
+	}
+	var out []string
+	for _, decl := range file.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok || fn.Recv != nil || testEntryRe.MatchString(fn.Name.Name) {
+			continue
+		}
+		out = append(out, fmt.Sprintf("%s (%s:%d)", declSource(fset, data, fn.Pos(), fn.Type.End()), filepath.Join(dir, name), fset.Position(fn.Pos()).Line))
+	}
+	return out
+}
+
+func declSource(fset *token.FileSet, data []byte, from, to token.Pos) string {
+	return string(data[fset.Position(from).Offset:fset.Position(to).Offset])
+}
+
+// goDeclHead is the 1-based line and the head of a declaration: a function's
+// signature without its body, a type declaration cut at maxTypeLines, the first
+// line of a var or const. "Type.Method" matches a method of Type.
+func goDeclHead(data []byte, name string) (line int, text string, ok bool) {
+	fset := token.NewFileSet()
+	file, _ := parser.ParseFile(fset, "", data, parser.SkipObjectResolution)
+	if file == nil {
+		return 0, "", false
+	}
+	typ, method, dotted := strings.Cut(name, ".")
+	if dotted {
+		name = method
+	}
+	for _, decl := range file.Decls {
+		switch d := decl.(type) {
+		case *ast.FuncDecl:
+			if d.Name.Name != name || dotted && recvName(d) != typ {
+				continue
+			}
+			return fset.Position(d.Pos()).Line, declSource(fset, data, d.Pos(), d.Type.End()), true
+		case *ast.GenDecl:
+			if dotted {
+				continue
+			}
+			for _, spec := range d.Specs {
+				if text, ok := specHead(fset, data, d, spec, name); ok {
+					return fset.Position(spec.Pos()).Line, text, true
+				}
+			}
+		}
+	}
+	return 0, "", false
+}
+
+func specHead(fset *token.FileSet, data []byte, d *ast.GenDecl, spec ast.Spec, name string) (string, bool) {
+	switch s := spec.(type) {
+	case *ast.TypeSpec:
+		if s.Name.Name != name {
+			return "", false
+		}
+		text := "type " + declSource(fset, data, s.Pos(), s.End())
+		lines := strings.Split(text, "\n")
+		if len(lines) > maxTypeLines {
+			lines = append(lines[:maxTypeLines], "...")
+		}
+		return strings.Join(lines, "\n"), true
+	case *ast.ValueSpec:
+		for _, n := range s.Names {
+			if n.Name == name {
+				first, _, _ := strings.Cut(declSource(fset, data, s.Pos(), s.End()), "\n")
+				return d.Tok.String() + " " + first, true
+			}
+		}
+	}
+	return "", false
+}
+
+// recvName is the receiver type name of a method, or "".
+func recvName(fn *ast.FuncDecl) string {
+	if fn.Recv == nil || len(fn.Recv.List) == 0 {
+		return ""
+	}
+	t := fn.Recv.List[0].Type
+	for {
+		switch x := t.(type) {
+		case *ast.StarExpr:
+			t = x.X
+		case *ast.IndexExpr:
+			t = x.X
+		case *ast.IndexListExpr:
+			t = x.X
+		case *ast.Ident:
+			return x.Name
+		default:
+			return ""
+		}
+	}
+}
