@@ -33,3 +33,8 @@ answers "who uses this symbol" from the CLI, so usages come from rg, not a new d
 - [x] Helpers come only from the test file of each pointed-at file (cap 8); the directory still lists all test files
 - [x] Function and helper signatures print on one line, cut at 120 characters with ` ...`; type bodies keep the 30-line cut
 - [x] A file's size line prints once per file per ticket
+
+## gopls budget and declaration line
+
+- [x] `draft context` only: first gopls call may take 30s, the run 45s (`contextGoplsFirst`, `contextGoplsTotal`); `draft` keeps 8s
+- [x] rg caller lists in the pack leave out the declaration line

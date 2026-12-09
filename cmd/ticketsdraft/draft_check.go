@@ -1,6 +1,7 @@
 package ticketsdraft
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -20,6 +21,12 @@ const (
 	maxCallerLines = 12
 	// A slow gopls falls back to rg rather than stalling the draft.
 	goplsTimeout = 8 * time.Second
+	// `draft context` gives gopls more room: its first call loads the
+	// workspace (a failed daemon dial and an in-process start took about 6s on
+	// gx), and later calls take about 2s each. The first call may use
+	// contextGoplsFirst, and the whole run contextGoplsTotal.
+	contextGoplsFirst = 30 * time.Second
+	contextGoplsTotal = 45 * time.Second
 )
 
 // claimMisses runs the claim lint on each ticket's rendered body, keyed by
@@ -97,7 +104,15 @@ type callerFinder struct {
 	// at the first call. refs caches output by definition, so symbols that
 	// share a declaration cost one process.
 	goplsDeadline time.Time
-	refs          map[position]string
+	// goplsFirst and goplsTotal override goplsTimeout, for the first call and
+	// for the run; zero means goplsTimeout. firstDeadline bounds the first call
+	// until it returns.
+	goplsFirst, goplsTotal time.Duration
+	firstDeadline          time.Time
+	firstDone              bool
+	// dropDecl leaves the declaration line out of an rg caller list.
+	dropDecl bool
+	refs     map[position]string
 	// goplsFailure is the first gopls failure of the run; rgFallbacks counts
 	// the symbols answered by rg after it.
 	goplsFailure string
@@ -177,12 +192,14 @@ func (f *callerFinder) fileCallers(e ticketspec.FileEntry, rgOK bool) (list, mis
 		return "", ""
 	}
 	name := lastSegment(e.Func)
+	var decl string
 	if strings.HasSuffix(e.File, ".go") {
 		// The claim lint reports a missing declaration.
 		line, col, ok := ticketspec.FindGoDecl(data, e.Func)
 		if !ok {
 			return "", ""
 		}
+		decl = fmt.Sprintf("%s:%d", e.File, line)
 		if f.gopls {
 			if list, ok := f.goplsCallers(position{e.File, line, col}); ok {
 				return list, ""
@@ -193,11 +210,28 @@ func (f *callerFinder) fileCallers(e ticketspec.FileEntry, rgOK bool) (list, mis
 	}
 	if rgOK {
 		list, _ = f.rgCallers(name)
+		if f.dropDecl && decl != "" {
+			list = f.dropLine(name, decl)
+		}
 	}
 	return list, ""
 }
 
 func lastSegment(symbol string) string { return symbol[strings.LastIndex(symbol, ".")+1:] }
+
+// dropLine is the rg caller list of name without the file:line skip.
+func (f *callerFinder) dropLine(name, skip string) string {
+	var lines []string
+	for _, l := range f.rgLines(name) {
+		if l != skip {
+			lines = append(lines, l)
+		}
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	return "rg result, not verified: " + f.summarize(lines) + checkWith(name)
+}
 
 // goplsCallers is the verified caller list of the declaration at pos. A failure
 // turns gopls off.
@@ -227,10 +261,17 @@ func (f *callerFinder) rgCallers(name string) (string, bool) {
 // the run, so the dial failure is paid once.
 func (f *callerFinder) goplsReferences(pos position) (string, error) {
 	if f.goplsDeadline.IsZero() {
-		f.goplsDeadline = time.Now().Add(goplsTimeout)
+		total := cmp.Or(f.goplsTotal, goplsTimeout)
+		f.goplsDeadline = time.Now().Add(total)
+		f.firstDeadline = time.Now().Add(min(cmp.Or(f.goplsFirst, total), total))
 	}
+	defer func() { f.firstDone = true }()
 	run := func(args ...string) (string, error) {
-		ctx, cancel := context.WithDeadline(context.Background(), f.goplsDeadline)
+		deadline := f.goplsDeadline
+		if !f.firstDone {
+			deadline = f.firstDeadline
+		}
+		ctx, cancel := context.WithDeadline(context.Background(), deadline)
 		defer cancel()
 		out, err := f.command(ctx, "gopls", args...).CombinedOutput()
 		if ctx.Err() != nil {

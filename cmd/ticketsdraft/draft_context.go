@@ -158,7 +158,7 @@ func (d Deps) runContext(cwd, manifest, pointersPath string, slugs []string, noG
 	}
 	pack := &contextPack{
 		root: co.Root, w: w,
-		finder: newCallerFinder(co.Root, co.Commit, d.Env.Env, noGopls),
+		finder: newContextFinder(co.Root, co.Commit, d.Env.Env, noGopls),
 		seen:   map[string]string{},
 	}
 	_, pack.rgOK = lookRg()
@@ -549,4 +549,12 @@ func squashSig(sig string) string {
 		sig = strings.TrimSpace(sig[:maxSigChars]) + " ..."
 	}
 	return sig
+}
+
+// newContextFinder is the caller finder of `draft context`: a longer gopls
+// budget, and no declaration line among the rg callers.
+func newContextFinder(root, commit string, env []string, noGopls bool) *callerFinder {
+	f := newCallerFinder(root, commit, env, noGopls)
+	f.goplsFirst, f.goplsTotal, f.dropDecl = contextGoplsFirst, contextGoplsTotal, true
+	return f
 }

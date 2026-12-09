@@ -2,9 +2,11 @@ package ticketsdraft
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // contextFixture drafts draftPlan and adds a helper to cmd/alpha_test.go.
@@ -50,8 +52,7 @@ alpha:
 		"- cmd/sym.go: 8 lines,",
 		"package cmd: test files: alpha_test.go (",
 		"runAlpha (cmd/sym.go:3):\n    func runAlpha()\n",
-		"callers: rg result, not verified: ",
-		"cmd/sym.go:8",
+		"callers: rg result, not verified: cmd/sym.go:8;",
 		"    3| func runAlpha() {}\n    4| func runBeta() {}\n",
 		"package cmd: test files: alpha_test.go (",
 		"helper func newAlphaFixture(t *testing.T, n int) string (cmd/alpha_test.go:",
@@ -60,6 +61,9 @@ alpha:
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in:\n%s", want, out)
 		}
+	}
+	if strings.Contains(out, "callers: rg result, not verified: cmd/sym.go:3") {
+		t.Errorf("the declaration line is not a caller:\n%s", out)
 	}
 	if strings.Contains(out, "TestAlpha") {
 		t.Errorf("a test entry point is not a helper:\n%s", out)
@@ -345,5 +349,53 @@ func TestTicketsDraftContext_FileHeaderOncePerTicketAndLongSignaturesOneLine(t *
 	}
 	if !strings.HasSuffix(sig, " ...") || len(sig) > 140 || !strings.Contains(sig, "render(parameterNumberOne: string, parameterNumberOne") {
 		t.Errorf("long signature = %q", sig)
+	}
+}
+
+// slowGopls puts a gopls on PATH that waits for delay, then prints one reference.
+func slowGopls(t *testing.T, delay string) {
+	t.Helper()
+	dir := t.TempDir()
+	script := "#!/bin/sh\nsleep " + delay + "\necho \"$PWD/cmd/sym.go:8:22-30\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "gopls"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range []string{"sleep", "echo"} {
+		if p, err := exec.LookPath(tool); err == nil {
+			_ = os.Symlink(p, filepath.Join(dir, tool))
+		}
+	}
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+}
+
+func TestCallerFinder_FirstGoplsCallHasItsOwnBudget(t *testing.T) {
+	slowGopls(t, "1")
+	pos := position{"cmd/sym.go", 3, 6}
+	newFinder := func(first, total time.Duration) *callerFinder {
+		f := newCallerFinder(t.TempDir(), "abc", os.Environ(), false)
+		f.goplsFirst, f.goplsTotal = first, total
+		return f
+	}
+	// A short first budget fails the first call.
+	short := newFinder(200*time.Millisecond, 10*time.Second)
+	if _, err := short.cachedReferences(pos); err == nil {
+		t.Error("first call finished inside a 200ms first-call budget")
+	}
+	// A long first budget lets it finish, and the next call runs on the run's total.
+	long := newFinder(10*time.Second, 20*time.Second)
+	if _, err := long.cachedReferences(pos); err != nil {
+		t.Fatalf("first call: %v", err)
+	}
+	if _, err := long.cachedReferences(position{"cmd/sym.go", 4, 6}); err != nil {
+		t.Errorf("second call: %v", err)
+	}
+	if !long.firstDeadline.Before(long.goplsDeadline) {
+		t.Errorf("first deadline %v is not before the run deadline %v", long.firstDeadline, long.goplsDeadline)
+	}
+	if f := newContextFinder(t.TempDir(), "abc", nil, false); f.goplsFirst != contextGoplsFirst || f.goplsTotal != contextGoplsTotal || !f.dropDecl {
+		t.Errorf("context finder = %+v", f)
+	}
+	if f := newCallerFinder(t.TempDir(), "abc", nil, false); f.goplsFirst != 0 || f.goplsTotal != 0 || f.dropDecl {
+		t.Errorf("draft finder changed: %+v", f)
 	}
 }
