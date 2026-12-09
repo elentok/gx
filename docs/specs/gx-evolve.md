@@ -456,7 +456,7 @@ Contract from the map's research, with its open questions settled:
     `events.SlowLaunch`. The ticket gets a `slow-launch` flag at severity `rest`; launch rows are
     `idea` findings and spend none of the deep-read cap.
   - **LSP calls**: an `### LSP calls` block (`lsp` in the JSON) digests the language-server log
-    (`lsp-calls.jsonl` under gx's state dir, written by `gx tickets draft` and its verbs). It counts
+    (`lsp-calls.jsonl` under gx's state dir and its rotated `.1` and `.2`, written by `gx tickets draft` and its verbs). It counts
     the records whose `epic` is the epic or, for a Slice, its Design (a Design's drafts log under
     the map epic, before any Slice exists, so every Slice of a Design sees the same calls). Records
     with no `epic` (written before the field) are skipped and counted. Per tool and subcommand: calls, ok,

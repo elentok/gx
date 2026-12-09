@@ -73,3 +73,9 @@ answers "who uses this symbol" from the CLI, so usages come from rg, not a new d
 
 - [x] Every record carries `epic`: the Design (map epic) for a Design's `draft` and `draft context`, else the epic argument with its project
 - [x] Evolve counts the records of the epic and, for a Slice, its Design (`slicelookup.DesignOf`). The time window is gone: a Slice is created at publish, after its Design's drafts ran, so a window from its `created_at` would miss them. Records with no `epic` are skipped and counted, not an anomaly
+
+## Log rotation
+
+- [x] `lspcalls` reuses the server log's `lifecycle.RotatingFile`: past `MaxBytes` (5 MB) the live file moves to `lsp-calls.jsonl.1`, `.1` to `.2`, and the oldest is dropped (`MaxFiles` 3, about 15 MB in all)
+- [x] Each append holds an exclusive `flock` on `lsp-calls.jsonl.lock`, so two gx processes never rotate at once or interleave a line. A failed lock still appends; a failed rotation appends to the live file unrotated. Nothing fails the command
+- [x] `lspcalls.Read` (used by `gx evolve inputs`) reads `.2`, `.1`, then the live file, so a span across a rotation is read whole; an unreadable rotated file is skipped
