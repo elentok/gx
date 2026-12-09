@@ -62,3 +62,9 @@ answers "who uses this symbol" from the CLI, so usages come from rg, not a new d
 - [x] A server that answers `references` with no locations is treated as a failed answer for that symbol: the log line has `status: "empty"`, `error: "empty result"` and `fallback_rg: true`, and rg answers. `status` is now `ok`, `error`, `timeout` or `empty`
 - [x] The note reads `note: gopls returned no references; used rg for N symbol(s)` and `note: tsc language server returned no references; used rg for N TypeScript symbol(s)`. An empty answer does not switch the server off (unlike a failure)
 - [x] A symbol with no callers still reads sensibly: the server's empty answer logs as `empty`, rg finds none, and the pack prints `callers: rg result, not verified: none found; check: ...` plus the note. So a real "no callers" case costs one note line and an `empty` log line, which is the price of catching a broken workspace
+
+## Evolve digest of the LSP log
+
+- [x] Shared `lspcalls` package (record, path, append, windowed read), used by `ticketsdraft` and `evolve`
+- [x] `gx evolve inputs` prints an `### LSP calls` block (`lsp` in the JSON) built by code; no new command, because `evolve inputs` is already the bounded code step the model reads
+- [x] gx-evolve skill and `docs/specs/gx-evolve.md`: anomalies are `bug` findings; the model never reads the log

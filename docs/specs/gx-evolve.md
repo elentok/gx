@@ -455,6 +455,15 @@ Contract from the map's research, with its open questions settled:
     step) and one row when the epic's median launch is over 15 s. The threshold is
     `events.SlowLaunch`. The ticket gets a `slow-launch` flag at severity `rest`; launch rows are
     `idea` findings and spend none of the deep-read cap.
+  - **LSP calls**: an `### LSP calls` block (`lsp` in the JSON) digests the language-server log
+    (`lsp-calls.jsonl` under gx's state dir, written by `gx tickets draft` and its verbs) between
+    the epic's `created_at` and its `completed_at` (or now). Per tool and subcommand: calls, ok,
+    error, timeout and empty counts, rg fallbacks, p50/p95/max duration, the 3 slowest calls and up
+    to 3 error samples (each cut at 120 characters), plus the distinct checkout and commit counts.
+    Code flags `lsp anomaly:` lines: any timeout; over 20% empty answers or over 20% rg fallbacks
+    in a group of 5 or more calls; a p95 over 10 s. A missing or unreadable log, or an epic with no
+    `created_at`, prints `Not read: lsp log (<reason>)`. The model reads only this block, never the
+    log. Anomalies are `bug` findings at no deep-read cost.
   - **Severity order** for the cap: needs-repair/park > conflict > overrun > the rest.
   - If the table ever gets too big, add `--summary`, not a subagent.
 - `gx evolve export [-o <file>] [--again]`: reads `gx:follow-ups` drafts with no `exported_at`,

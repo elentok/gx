@@ -120,6 +120,9 @@ type InputsTable struct {
 	MapFlags []string `json:"map_flags,omitempty"`
 	// HuhClusters lists the Huh? questions of each map row flagged huh-cluster.
 	HuhClusters []HuhCluster `json:"huh_clusters,omitempty"`
+	// LSP digests the language-server log in the epic's window; nil when there
+	// is no state dir.
+	LSP *LSPDigest `json:"lsp,omitempty"`
 }
 
 // buildInputsTable derives every row from frontmatter, the run log and the
@@ -417,6 +420,11 @@ func runEvolveInputs(env evolveEnv, w io.Writer, arg string, asJSON bool) error 
 	table.FlakesNoTree = checks.flakesNoTree
 	table.Launches = buildLaunchRows(evs)
 	flagSlowLaunches(&table)
+	now := time.Now
+	if env.now != nil {
+		now = env.now
+	}
+	table.LSP = buildLSPDigest(env.stateDir, t.epic.CreatedAt, t.epic.CompletedAt, now())
 	if table.DigestDir, err = os.MkdirTemp(env.tempDir, "gx-evolve-digests-"); err != nil {
 		return err
 	}
@@ -440,6 +448,9 @@ func runEvolveInputs(env evolveEnv, w io.Writer, arg string, asJSON bool) error 
 		return err
 	}
 	if err := printLaunchRows(w, table); err != nil {
+		return err
+	}
+	if err := printLSPDigest(w, table.LSP); err != nil {
 		return err
 	}
 	if _, err := fmt.Fprintf(w, "digests: %s\n", table.DigestDir); err != nil {

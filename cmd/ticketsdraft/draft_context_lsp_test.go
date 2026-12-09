@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/cmd/cmdtest"
+	"github.com/elentok/gx/lspcalls"
 )
 
 // The fake TypeScript server is this test binary, started through a tsc script
@@ -240,7 +241,7 @@ func TestTicketsDraftContext_TypeScriptUsagesFromTheLanguageServer(t *testing.T)
 	}
 	waitGone(t, serverPID(t, log))
 
-	var tsc []lspCall
+	var tsc []lspcalls.Record
 	for _, c := range readLSPLog(t, env) {
 		if c.Tool == "tsc-lsp" {
 			tsc = append(tsc, c)
@@ -305,7 +306,7 @@ func TestTSServers_AHungServerTimesOutAndIsKilled(t *testing.T) {
 		t.Errorf("note = %q", s.note())
 	}
 	waitGone(t, serverPID(t, log))
-	var last lspCall
+	var last lspcalls.Record
 	for _, c := range readLSPLog(t, env) {
 		last = c
 	}
@@ -352,7 +353,7 @@ func TestTicketsDraftContext_EmptyTypeScriptAnswerFallsBackToRgAndIsLogged(t *te
 	if strings.Contains(out, "verified at") || strings.Contains(out, "failed") {
 		t.Errorf("an empty answer is not verified, and not a failure:\n%s", out)
 	}
-	var refs []lspCall
+	var refs []lspcalls.Record
 	for _, c := range readLSPLog(t, env) {
 		if c.Subcommand == "textDocument/references" {
 			refs = append(refs, c)

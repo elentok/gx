@@ -9,6 +9,7 @@ import (
 
 	"github.com/elentok/gx/cmd/cmdtest"
 	"github.com/elentok/gx/config"
+	"github.com/elentok/gx/lspcalls"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -412,14 +413,14 @@ func lspLogPath(t *testing.T, env []string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return filepath.Join(state, "logs", lspCallLog)
+	return lspcalls.Path(state)
 }
 
-func readLSPLog(t *testing.T, env []string) []lspCall {
+func readLSPLog(t *testing.T, env []string) []lspcalls.Record {
 	t.Helper()
-	var calls []lspCall
+	var calls []lspcalls.Record
 	for l := range strings.SplitSeq(strings.TrimSpace(readFile(t, lspLogPath(t, env))), "\n") {
-		var c lspCall
+		var c lspcalls.Record
 		if err := json.Unmarshal([]byte(l), &c); err != nil {
 			t.Fatalf("log line %q: %v", l, err)
 		}

@@ -541,3 +541,11 @@ func TestCodeReviewTestGapRulesSayHowToReadVerifyTickets(t *testing.T) {
 		}
 	}
 }
+
+// The language-server log reaches evolve only as code's digest, and its
+// anomalies are findings.
+func TestEvolveReadsTheLSPDigestNotTheLog(t *testing.T) {
+	checkAnchors(t, "gx-evolve/SKILL.md",
+		"### LSP calls", "`lsp-calls.jsonl`", "Never read the log itself", "`lsp anomaly:`",
+		"`Not read: lsp log (...)`", "LSP anomalies")
+}

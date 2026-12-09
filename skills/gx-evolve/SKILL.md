@@ -33,8 +33,8 @@ directory `<dir>` in your scratchpad:
 { echo '```text'; gx evolve inputs <epic>; echo '```'; } | tee <dir>/inputs.md
 ```
 
-It prints the per-ticket flag table, a `### Launch rows` block and the directory holding one text
-digest per session. The pipeline hides a failed exit code, so check that the table is there. Never
+It prints the per-ticket flag table, a `### Launch rows` block, an `### LSP calls` block and the
+directory holding one text digest per session. The pipeline hides a failed exit code, so check that the table is there. Never
 read transcripts or raw JSONL in the main session; only subagents read digests, and only for tickets
 you pick in step 3.
 
@@ -157,12 +157,24 @@ failing-tests rule already filed for the flake.
 Both go through triage (step 5), and their level decides whether step 6 hands them to
 [gx-follow-up](../gx-follow-up/SKILL.md).
 
+### LSP calls
+
+The `### LSP calls` block (`lsp` in the JSON) is code's digest of the language-server log
+(`lsp-calls.jsonl`, gopls and the TypeScript server) in the epic's window: calls, outcomes, timings
+and the slowest calls per tool. Never read the log itself.
+
+- Each `lsp anomaly:` line is a finding with category `bug`: name the tool, the subcommand and the
+  numbers, and quote the `error:` samples when there are any. Don't deep-read a session for it.
+- A `Not read: lsp log (...)` line is not a finding. Note it in `## Result`.
+
+Anomalies go through triage (step 5) like launch rows.
+
 ## 4. Join by symptom
 
 Read the report files and group them by symptom across tickets: one cause seen in five tickets is one
 finding listing all five. Write the joined list once, to `joined.md` in `<dir>` (file write): each
 finding's id, ticket ids, quoted evidence and fix. It also holds the check rows, the launch rows, the
-verify-part findings, the map flags and a plain table row (ticket, flags, "not read: past cap") for
+LSP anomalies, the verify-part findings, the map flags and a plain table row (ticket, flags, "not read: past cap") for
 every flagged ticket you did not deep-read, so nothing flagged disappears.
 
 ### Map flags
@@ -176,8 +188,8 @@ review finding changed stories or scope. Report each flag as a finding. Read its
 ### Duplicate search
 
 When `joined.md` is complete, write `queries.txt` in `<dir>` (file write) with one query per finding
-in it: a line `=== <finding id>`, then the finding's full text. Check rows, launch rows, verify-part
-findings and map flags are findings too. The "not read: past cap" table rows are not.
+in it: a line `=== <finding id>`, then the finding's full text. Check rows, launch rows, LSP anomalies,
+verify-part findings and map flags are findings too. The "not read: past cap" table rows are not.
 
 Then run the search once for each target project (`gx`, and the epic's project when it is not `gx`),
 each run with its own candidates file:
