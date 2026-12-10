@@ -204,15 +204,13 @@ func TestFindTsc(t *testing.T) {
 	}
 }
 
-// waitGone fails the test when pid still runs after a few seconds.
+// waitGone fails the test when pid still runs. The client's Close kills the
+// server and waits for it before the command returns, so no polling is needed.
 func waitGone(t *testing.T, pid int) {
 	t.Helper()
-	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
-		if syscall.Kill(pid, 0) != nil {
-			return
-		}
+	if syscall.Kill(pid, 0) == nil {
+		t.Errorf("server %d still runs after the run", pid)
 	}
-	t.Errorf("server %d still runs after the run", pid)
 }
 
 func serverPID(t *testing.T, log string) int {
