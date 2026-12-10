@@ -33,8 +33,11 @@ when step 5 below says so.
    - **Prototype.** Follow [gx-prototype](../gx-prototype/SKILL.md) and link the prototype from the
      ticket. For a UI prototype, run the "Store the approved mock" step in
      [UI.md](../gx-prototype/UI.md) before you record the Resolution.
-4. **Record.** Follow the Close operation in [gx-tracker-maps.md](../gx-tracker-maps.md): the
-   Resolution, the close and the Decisions so far line. When the Resolution supersedes a Note in
+4. **Record.** Follow the Close operation in [gx-tracker-maps.md](../gx-tracker-maps.md): write one
+   scratchpad file with a `## Resolution` and a `## Decisions` section (`## Out of scope` instead
+   when the answer rules the ticket out of scope), then run
+   `gx tickets resolve <project:epic/NN> <file>`. That one command writes the Resolution, adds the
+   map line and closes the ticket. When the Resolution supersedes a Note in
    `## Notes`, rewrite that Note in place.
    - Each map ticket Resolution ends with a claim list: each claim, its proof (a file, a command or
      a probe) and the commit it was read at. A claim is a statement about current code or behaviour
@@ -46,4 +49,6 @@ when step 5 below says so.
    the answer adds a ticket, makes a `## Not yet specified` patch specific enough to ticket, puts a
    ticket past the Destination, or changes the decision of a closed ticket.
 6. **End the run.** Follow "After every run" in SKILL.md, without the `--fits` check: the run ends
-   after this ticket. gx claims the next ticket and starts it in a fresh run.
+   after this ticket. gx claims the next ticket and starts it in a fresh run. When
+   `docs/specs/<epic>.md` does not exist, skip detection and the `--design-step` call (step 1 set
+   `resolve-tickets`, which stays right for the next run): only commit, then print the run-end line.

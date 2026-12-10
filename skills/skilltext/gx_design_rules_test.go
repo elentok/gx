@@ -674,7 +674,15 @@ func TestSkillsNameSectionAppendAndGather(t *testing.T) {
 	replaceDecisions := regexp.MustCompile(`tickets section [^-\s]\S* "Decisions so far" -`)
 
 	maps := doc("gx-tracker-maps.md")
-	requirePhrases(t, "tracker Close", sectionAfter(t, maps, "- **Close**: ", "## "), appendDecision)
+	requirePhrases(t, "tracker Close", sectionAfter(t, maps, "- **Close**: ", "- **Amend**"), appendDecision,
+		"every map ticket closes with `gx tickets resolve <addr> <file>`",
+		"`## Resolution`", "exactly one of", "`## Decisions`", "`## Out of scope`",
+		"appended to the map's Out of scope. Nothing goes to Decisions so far")
+	if strings.Contains(maps, "--status done --commitless true") {
+		t.Error("gx-tracker-maps.md still closes a map ticket with `set --status done`")
+	}
+	requirePhrases(t, "wayfinder Forked out", doc("gx-wayfinder/SKILL.md"),
+		"close it with `gx tickets resolve` and an `## Out of scope` input")
 	// Amend is the one operation that replaces a line, so only its bullet may
 	// hold the command.
 	amend := amendBullet(t, maps)

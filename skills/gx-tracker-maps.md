@@ -11,8 +11,8 @@ always empty, and `gx server queue add` refuses its tickets with `map-epic`. So 
 writes the statuses directly:
 
 - **Claim** before any work: `gx tickets set <addr> --status claimed`.
-- **Close** once resolved: write the answer with `gx tickets section <addr> Resolution -`, then
-  `gx tickets set <addr> --status done --commitless true` (a decision makes no commits).
+- **Close** once resolved: `gx tickets resolve <addr> <file>`, as **Close** below says (a decision
+  makes no commits).
 
 `paused` and `cancelled` stay server-only, even here.
 
@@ -55,9 +55,16 @@ that drives it.
 - **Frontier**: the [frontier rule](gx-local-tracker.md#frontier), applied by hand: the lowest-numbered `open` ticket
   whose `blocked_by` tokens have all resolved. The server never computes one for a map epic.
 - **Claim**: `gx tickets set <addr> --status claimed`.
-- **Close**: `gx tickets section <addr> Resolution -`, then
-  `gx tickets set <addr> --status done --commitless true`, then append a gist + link to the map's
-  Decisions so far with `gx tickets section --append <project:epic> "Decisions so far" -`.
+- **Close**: every map ticket closes with `gx tickets resolve <addr> <file>`. The file has
+  `## Resolution` (the answer) and exactly one of:
+  - `## Decisions`: one `- <gist>` line, appended to the map's Decisions so far.
+  - `## Out of scope`: one `- <gist>` line (why it is out of scope, or "forked to <kind> <name>"),
+    appended to the map's Out of scope. Nothing goes to Decisions so far.
+
+  Under the epic lock it writes the Resolution, appends the line as `- [<title>](<addr>): <gist>`,
+  and sets the ticket done and commitless. It refuses a done ticket: change a decision with
+  **Amend**. To append a Decisions so far line with no ticket to close (a promoted or forked
+  brief), use `gx tickets section --append <project:epic> "Decisions so far" -`.
 - **Amend**: when a later answer changes a closed map ticket's decision, before or after the spec
   exists.
   1. Rewrite the ticket's Resolution so it states the new decision, not a correction under the old

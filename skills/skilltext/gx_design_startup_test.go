@@ -17,7 +17,11 @@ func TestGxDesignResolveStartupReads(t *testing.T) {
 		"**Reads for one ticket.**", "`gx tickets show <project:epic> --section Resolution --tickets <ids>`",
 		"read [gx-wayfinder](../gx-wayfinder/SKILL.md) only when step 5 below says so",
 		"claim the other research tickets on the frontier and run them in parallel",
-		"without the `--fits` check: the run ends after this ticket")
+		"without the `--fits` check: the run ends after this ticket",
+		"write one scratchpad file with a `## Resolution` and a `## Decisions` section",
+		"`## Out of scope` instead when the answer rules the ticket out of scope",
+		"`gx tickets resolve <project:epic/NN> <file>`",
+		"skip detection and the `--design-step` call")
 	requirePhrases(t, "gx-design Asking questions", sectionAfter(t, design, "## Asking questions", "Never run `gx tickets ask`"),
 		"when a question turns on what a domain term means")
 

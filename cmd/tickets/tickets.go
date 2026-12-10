@@ -56,6 +56,7 @@ func New(d Deps, extra ...*cobra.Command) *cobra.Command {
 		newTicketsSchemaCmd(),
 		newTicketsAddCmd(d),
 		newTicketsSectionCmd(d),
+		newTicketsResolveCmd(d),
 		newTicketsSummaryCmd(d),
 		newTicketsVerifiedCmd(d),
 		ticketsmove.NewMoveCmd(d.Env),

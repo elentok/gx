@@ -101,7 +101,7 @@ Fog only ever gathers _toward_ the destination. The destination fixes the scope,
 
 Out-of-scope work never graduates (the frontier stops at the destination), so it returns only if the destination is redrawn, and then as a fresh effort, not a resumption.
 
-Ruling something out of scope is a scoping act, not a step on the route. When a ticket that already exists turns out to sit past the destination (mis-scoped in while charting, or exposed by a resolution), **close it** (a closed ticket is unambiguously off the frontier) and leave one line in the **Out of scope** section: the gist plus why it's out of scope, linking the closed ticket. It stays out of **Decisions so far**, which records the route actually walked; a scope boundary isn't a step on it.
+Ruling something out of scope is a scoping act, not a step on the route. When a ticket that already exists turns out to sit past the destination (mis-scoped in while charting, or exposed by a resolution), **close it** (a closed ticket is unambiguously off the frontier) with an `## Out of scope` input to the Close operation in [gx-tracker-maps.md](../gx-tracker-maps.md): it writes one line in the **Out of scope** section, the gist plus why it's out of scope, linking the closed ticket. It stays out of **Decisions so far**, which records the route actually walked; a scope boundary isn't a step on it.
 
 In a map with `initiative:`, ask the three-value scope question first: in this Milestone, later in a
 named Milestone with a reason, or out with a reason. Record "later" with
@@ -114,7 +114,7 @@ Never format an Initiative line by hand.
 
 A Design source map can carry an optional `## Forked out` section, after **Out of scope**: one free-text line per fork (topic, kind, new session name, no link). Each forked topic is out of scope for Chart and the spec. A forked topic is not a decision: it never goes to **Decisions so far**.
 
-- Right after a fork, the forking Design session updates its own map for each forked topic: add one **Out of scope** line (gist, "forked to <kind> <name>"), close the topic's open ticket if it has one (the Close operation in [gx-tracker-maps.md](../gx-tracker-maps.md)), remove the topic from **Not yet specified** and trim the Destination. Write the sections with `gx tickets section <project:epic> <heading> -`.
+- Right after a fork, the forking Design session updates its own map for each forked topic: add one **Out of scope** line (gist, "forked to <kind> <name>"), remove the topic from **Not yet specified** and trim the Destination. When the topic has an open ticket, close it with `gx tickets resolve` and an `## Out of scope` input holding that line (the Close operation in [gx-tracker-maps.md](../gx-tracker-maps.md)): it writes the Out of scope line. Write the other sections with `gx tickets section <project:epic> <heading> -`.
 - Later runs (Chart and "Work through the map") read `## Forked out` and repeat those steps for any forked topic that still lacks an **Out of scope** line.
 - Chart leaves forked topics out of the Destination and the frontier.
 

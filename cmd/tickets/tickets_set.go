@@ -419,6 +419,12 @@ func mapDoneStamp(dirs config.Dirs, c *cobra.Command, path string) (*conversatio
 	if v, _ := c.Flags().GetString("status"); !c.Flags().Changed("status") || schema.Status(v) != schema.StatusDone || !inMapEpic(path) {
 		return nil, nil
 	}
+	return mapTicketTotals(dirs, path)
+}
+
+// mapTicketTotals sums the recorded conversations of the map ticket at path;
+// nil when none count, so nothing is stamped.
+func mapTicketTotals(dirs config.Dirs, path string) (*conversations.Totals, error) {
 	current, err := schema.ParseTicket(path)
 	if err != nil {
 		return nil, err
