@@ -49,6 +49,8 @@ type Spike struct {
 	PID     int      `json:"pid"`
 	Build   string   `json:"build,omitempty"`
 	Samples []Sample `json:"samples"`
+	// HotFrame identifies a gx frame that accounted for most of the captured CPU.
+	HotFrame string `json:"hot_frame,omitempty"`
 	// Dir holds cpu.pprof, goroutines.txt and summary.md.
 	Dir string `json:"dir"`
 }
@@ -162,6 +164,7 @@ func (w *Watcher) fire(ctx context.Context, samples []Sample) {
 			profileFor = DefaultProfileFor
 		}
 		errs := capture(ctx, dir, profileFor)
+		spike.HotFrame = profileHotFrame(filepath.Join(dir, "cpu.pprof"))
 		_ = os.WriteFile(filepath.Join(dir, "summary.md"), []byte(summary(spike, errs)), 0o644)
 	}
 	if w.Report != nil {
@@ -202,6 +205,9 @@ func summary(s Spike, errs []error) string {
 	fmt.Fprintf(&b, "# CPU spike: gx %s (pid %d)\n\n", s.Source, s.PID)
 	if s.Build != "" {
 		fmt.Fprintf(&b, "Build: %s\n\n", s.Build)
+	}
+	if s.HotFrame != "" {
+		fmt.Fprintf(&b, "Hot frame: `%s`\n\n", s.HotFrame)
 	}
 	b.WriteString("Children is the lifetime CPU of subprocesses that exited in that interval (git, ...), credited all at once. It is not load and does not count toward the threshold. `cpu.pprof` does not show it: look in `goroutines.txt` for loops that start processes.\n\n")
 	b.WriteString("| time | self % | children % (lifetime CPU of exited children) |\n|---|---|---|\n")

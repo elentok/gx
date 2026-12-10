@@ -2,7 +2,6 @@ package health_test
 
 import (
 	"context"
-	"github.com/elentok/gx/server/servertest/rigs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,6 +14,7 @@ import (
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/testutil"
 )
 
@@ -82,6 +82,42 @@ func TestCPUSpike_OnlyLoggedOutsideMaintainerMode(t *testing.T) {
 				t.Fatalf("cpu-spike tickets = %v, want none", issues)
 			}
 		})
+	}
+}
+
+func TestCPUSpike_MatchingHotFrameSurvivesRestart(t *testing.T) {
+	t.Parallel()
+	h, store := cpuSpikeServer(t, rigs.WithEvolve(config.EvolveMaintainer))
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	first := testSpike
+	first.HotFrame = "github.com/elentok/gx/config.read"
+	res, err := h.Client.Admin.CPUSpike(ctx, first)
+	if err != nil || res.Address == "" {
+		t.Fatalf("first spike = %+v, %v; want a filed ticket", res, err)
+	}
+	if cancelled, err := h.Client.Tickets.Cancel(ctx, res.Address, true); err != nil || cancelled.Refused {
+		t.Fatalf("close first ticket = %+v, %v", cancelled, err)
+	}
+
+	h.Restart(t)
+	repeat := first
+	repeat.PID++
+	repeat.Build = "different-build"
+	repeat.Dir = "/another-capture"
+	again, err := h.Client.Admin.CPUSpike(ctx, repeat)
+	if err != nil || again.Address != "" || !strings.Contains(again.Message, res.Address) {
+		t.Fatalf("repeat spike = %+v, %v; want a match to %s", again, err, res.Address)
+	}
+	issues, err := filepath.Glob(filepath.Join(store, projects.OutboxProject, queue.OneOffsEpic, "issues", "*-cpu-spike-tui-*.md"))
+	if err != nil || len(issues) != 1 {
+		t.Fatalf("issues = %v, %v; want one", issues, err)
+	}
+	// A different profile still passes through to filing after a restart.
+	repeat.HotFrame = "github.com/elentok/gx/ralphloop/runlog.ReadEvents"
+	other, err := h.Client.Admin.CPUSpike(ctx, repeat)
+	if err != nil || other.Address == "" || other.Address == res.Address {
+		t.Fatalf("different spike = %+v, %v; want a different ticket", other, err)
 	}
 }
 

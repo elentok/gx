@@ -2,9 +2,12 @@ package health
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -12,6 +15,7 @@ import (
 
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/cpuwatch"
+	"github.com/elentok/gx/fsutil"
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets/oneoff"
@@ -49,9 +53,8 @@ func (s *Health) KeepCPUWatched(ctx context.Context) {
 	w.Run(ctx)
 }
 
-// cpuSpike logs a spike and, in evolve maintainer mode, files a diagnose ticket
-// in the gx project: gx-investigate finds the cause. The cooldown and the one-off's
-// dedupe key keep a busy gx from filing more than one at a time.
+// cpuSpike logs every capture and files a diagnose ticket for a new hot frame
+// in maintainer mode. The cooldown also covers captures without a hot frame.
 func (s *Health) cpuSpike(sp cpuwatch.Spike, now time.Time) wire.CPUSpikeResult {
 	s.log.Warn("cpu spike", "source", sp.Source, "pid", sp.PID, "avg_percent", avgCPU(sp.Samples), "evidence", sp.Dir)
 	set := s.settings.Load()
@@ -66,6 +69,19 @@ func (s *Health) cpuSpike(sp cpuwatch.Spike, now time.Time) wire.CPUSpikeResult 
 	}
 	s.cpuSpikes.mu.Lock()
 	defer s.cpuSpikes.mu.Unlock()
+	var receipt string
+	if sp.HotFrame != "" {
+		key := sha256.Sum256([]byte(sp.Source + "\x00" + sp.HotFrame))
+		receipt = filepath.Join(s.cfg.StateDir, "cpu-spike-diagnoses", fmt.Sprintf("%x", key))
+		address, err := os.ReadFile(receipt)
+		switch {
+		case err == nil && len(address) > 0:
+			s.log.Info("cpu spike: matched previous diagnosis", "hot_frame", sp.HotFrame, "first_filed_as", string(address), "evidence", sp.Dir)
+			return wire.CPUSpikeResult{Message: "matching CPU spike first filed as " + string(address)}
+		case err != nil && !errors.Is(err, os.ErrNotExist):
+			s.log.Warn("cpu spike: read diagnosis receipt", "err", err)
+		}
+	}
 	if last := s.cpuSpikes.lastFiled; !last.IsZero() && now.Sub(last) < set.CPUWatchdog.Cooldown {
 		return wire.CPUSpikeResult{Message: fmt.Sprintf("cooling down: last ticket filed %s ago", now.Sub(last).Round(time.Second))}
 	}
@@ -87,8 +103,20 @@ func (s *Health) cpuSpike(sp cpuwatch.Spike, now time.Time) wire.CPUSpikeResult 
 		return wire.CPUSpikeResult{Message: res.Message}
 	}
 	s.cpuSpikes.lastFiled = now
+	if receipt != "" {
+		if err := saveCPUSpikeDiagnosis(receipt, res.Address); err != nil {
+			s.log.Warn("cpu spike: save diagnosis receipt", "address", res.Address, "err", err)
+		}
+	}
 	s.log.Info("cpu spike: ticket filed", "address", res.Address)
 	return wire.CPUSpikeResult{Address: res.Address}
+}
+
+func saveCPUSpikeDiagnosis(path, address string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return fsutil.WriteFileAtomic(path, []byte(address))
 }
 
 func cpuSpikePrompt(sp cpuwatch.Spike, c config.CPUWatchdogConfig) string {
@@ -107,6 +135,9 @@ func cpuSpikePrompt(sp cpuwatch.Spike, c config.CPUWatchdogConfig) string {
 	}
 	fmt.Fprintf(&b, "). It used %.0f%% of a core on average for %s, above the cpu-watchdog threshold of %.0f%%. Separately, %.0f%% lifetime CPU of exited children was credited in those intervals; that is accounting, not load.\n\n",
 		self, spikeLength(sp.Samples), c.ThresholdPercent, children)
+	if sp.HotFrame != "" {
+		fmt.Fprintf(&b, "Hot frame: %s\n\n", sp.HotFrame)
+	}
 	if sp.Dir == "" {
 		b.WriteString("No evidence was captured; reproduce the load and profile it.\n\n")
 	} else {
