@@ -3,6 +3,7 @@ package ptycodex
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,6 +17,7 @@ import (
 	"github.com/elentok/gx/agentrunner/claudeui"
 	"github.com/elentok/gx/agentrunner/codexui"
 	"github.com/elentok/gx/agentrunner/deliver"
+	"github.com/elentok/gx/codexsession"
 	gxharness "github.com/elentok/gx/harness"
 	"github.com/elentok/gx/testutil/agentfake/codex"
 )
@@ -74,12 +76,113 @@ func TestPtyCodex_NoNoteKeepsTheLoopPromptAlone(t *testing.T) {
 
 func TestPtyCodex_LaunchPromptIsDeliveredByTheRolloutsUserRecord(t *testing.T) {
 	t.Parallel()
-	p, _ := codexRunner(t)
-	p.LaunchTimings = deliver.LaunchTimings{Grace: 10 * time.Second, RetypeEvery: time.Hour}
-	s := startCodex(t, p, realDir(t))
+	const prompt = "$gx-implement x/1"
+	for _, changePath := range []bool{false, true} {
+		name := "reused label"
+		if changePath {
+			name = "rollout path changes after send"
+		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			const label, oldID, newID = "e-01", "thread-old", "thread-new"
+			p, home := codexRunner(t, codex.CodexIDEnv+"="+newID)
+			p.LaunchTimings = deliver.LaunchTimings{Grace: 2 * time.Second, RetypeEvery: time.Hour}
+			cwd := realDir(t)
+			seedCodexLaunchRollout(t, home, cwd, oldID, prompt)
+			dir := filepath.Join(p.Root, label)
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			recordSession := func(id string) {
+				t.Helper()
+				path := filepath.Join(dir, gxharness.CodexSessionFile)
+				if err := os.WriteFile(path+".tmp", fmt.Appendf(nil, `{"session_id":%q}`, id), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Rename(path+".tmp", path); err != nil {
+					t.Fatal(err)
+				}
+			}
+			recordSession(oldID)
+			// OwnArgs leaves the hook under the test's control.
+			s, err := p.Start(agentrunner.StartOptions{Label: label, Epic: "e", Cwd: cwd, Kind: gxharness.Codex, OwnArgs: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = p.Stop(s) })
+			if got := gxharness.ReadCodexSessionID(dir); got != "" {
+				t.Errorf("session marker after Start = %q; want no leftover marker", got)
+			}
+			ctx := context.Background()
+			if changePath {
+				recordSession(oldID)
+				ctx = agentrunner.WithLaunchMark(ctx, func(mark string) {
+					if mark == agentrunner.MarkTyped {
+						recordSession(newID)
+					}
+				})
+			}
 
-	if err := p.PromptLaunch(context.Background(), s, "$gx-implement x/1", nil); err != nil {
-		t.Fatalf("PromptLaunch = %v; want nil once the rollout holds the prompt", err)
+			if err := p.PromptLaunch(ctx, s, prompt, nil); err != nil {
+				t.Fatalf("PromptLaunch = %v; want nil once the new rollout holds the prompt", err)
+			}
+			path, ok, err := codexsession.RolloutPathIn(home, newID)
+			if err != nil || !ok {
+				t.Fatalf("new rollout path = %q, %t, %v; want a path", path, ok, err)
+			}
+			got, ok, err := codexsession.FirstPrompt(path, 0)
+			if err != nil || !ok || got.Text != prompt {
+				t.Fatalf("first prompt in %s = %q, %t, %v; want %q", path, got.Text, ok, err, prompt)
+			}
+		})
+	}
+}
+
+func seedCodexLaunchRollout(t *testing.T, home, cwd, id, prompt string) {
+	t.Helper()
+	dir := filepath.Join(home, "sessions")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	meta := fmt.Sprintf(`{"type":"session_meta","timestamp":"2000-01-01T00:00:00Z","payload":{"cwd":%q,"source":"cli"}}`, cwd)
+	user := fmt.Sprintf(`{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":%q}]}}`, prompt)
+	// The old offset is past the end of the new rollout's first prompt.
+	data := meta + "\n" + user + strings.Repeat(" ", 32<<10) + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "rollout-"+id+".jsonl"), []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPtyCodex_ResumedLaunchOnlyProvesNewUserRecords(t *testing.T) {
+	t.Parallel()
+	const id, prompt = "thread-resume", "$gx-implement x/1"
+	for _, tc := range []struct {
+		name, previousPrompt, drop string
+		want                       error
+	}{
+		{"append to same rollout", "the previous prompt", "0", nil},
+		{"ignore matching old prompt", prompt, "1", agentrunner.ErrNotDelivered},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			p, home := codexRunner(t, codex.CodexDropPromptEnv+"="+tc.drop)
+			p.LaunchTimings = deliver.LaunchTimings{Grace: 1500 * time.Millisecond, RetypeEvery: time.Hour}
+			cwd := realDir(t)
+			seedCodexLaunchRollout(t, home, cwd, id, tc.previousPrompt)
+			// Start without a SessionStart hook. The resume id identifies the
+			// existing rollout before the next prompt is sent.
+			s, err := p.Start(agentrunner.StartOptions{
+				Label: "e-01", Epic: "e", Cwd: cwd, Kind: gxharness.Codex, OwnArgs: true, ResumeSessionID: id,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = p.Stop(s) })
+
+			if err := p.PromptLaunch(context.Background(), s, prompt, nil); !errors.Is(err, tc.want) {
+				t.Fatalf("PromptLaunch = %v; want %v", err, tc.want)
+			}
+		})
 	}
 }
 

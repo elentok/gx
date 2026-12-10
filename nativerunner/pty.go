@@ -108,6 +108,8 @@ type ptySession struct {
 	// the spawn. A reattached session has neither.
 	codexHome string
 	spawnedAt time.Time
+	// resumeSessionID identifies the existing Codex rollout before SessionStart runs.
+	resumeSessionID string
 	// folder answers the launch's Codex folder dialogs.
 	folder harness.FolderAccess
 	// exited closes once the holder process is gone.
@@ -147,9 +149,9 @@ func (p *Pty) Start(opts agentrunner.StartOptions) (agentrunner.Session, error) 
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return agentrunner.Session{}, err
 	}
-	// Leftovers of an earlier run would stop the holder listening, pass for this
-	// claude's exit, or match a prompt this session never got.
-	if err := removeAll(dir, []string{holder.HolderSocketFile, holder.ExitCodeFile, typedprompt.File}); err != nil {
+	// Clear the previous launch's socket, exit code, prompt, and Codex session
+	// marker before the new holder starts.
+	if err := removeAll(dir, []string{holder.HolderSocketFile, holder.ExitCodeFile, typedprompt.File, harness.CodexSessionFile}); err != nil {
 		return agentrunner.Session{}, err
 	}
 	sessionID := opts.ResumeSessionID
@@ -179,6 +181,7 @@ func (p *Pty) Start(opts agentrunner.StartOptions) (agentrunner.Session, error) 
 		turnStartTimeout: opts.TurnStartTimeout,
 		codexHome:        harness.CodexHomeIn(cmd.Env),
 		spawnedAt:        spawnedAt,
+		resumeSessionID:  opts.ResumeSessionID,
 		folder:           harness.FolderAccess{OpenRestricted: opts.OpenRestricted},
 	}
 	go func() {

@@ -187,35 +187,39 @@ func (ss *ptySession) codexHomeOr(runnerEnv []string) string {
 	return cmp.Or(ss.codexHome, harness.CodexHomeIn(runnerEnv))
 }
 
-// codexFirstUser returns the Codex proof's FirstUser: the first user record of
-// the launch's rollout after the offset taken now. The rollout is found by
-// session id once the SessionStart hook saved it, else by cwd and start time.
-// With inArgs the prompt may be there already, so the whole rollout counts,
-// and so does one started since the spawn.
+// codexFirstUser returns the first user record written after we send the prompt.
+// It locates the rollout by SessionStart id, resume id, or cwd and spawn time.
+// With inArgs the prompt may be there already, so the whole rollout counts.
 func (p *Pty) codexFirstUser(ss *ptySession, inArgs bool) func() (string, bool, error) {
 	codexHome := ss.codexHomeOr(p.Env)
 	dir := filepath.Join(p.Root, ss.session.Label)
-	since := time.Now()
-	if inArgs {
-		since = ss.spawnedAt
+	since := ss.spawnedAt
+	if since.IsZero() {
+		since = time.Now().Add(-time.Second)
 	}
-	since = since.Add(-time.Second)
 	locate := func() (string, bool, error) {
-		if id := harness.ReadCodexSessionID(dir); id != "" {
+		if id := cmp.Or(harness.ReadCodexSessionID(dir), ss.resumeSessionID); id != "" {
 			return codexsession.RolloutPathIn(codexHome, id)
 		}
 		return codexsession.LocateRollout(codexHome, ss.cwd, since)
 	}
-	var offset int64
-	if path, ok, err := locate(); !inArgs && err == nil && ok {
-		if info, err := os.Stat(path); err == nil {
-			offset = info.Size()
+	var baselinePath string
+	var baselineOffset int64
+	if !inArgs {
+		if path, ok, err := locate(); err == nil && ok {
+			if info, err := os.Stat(path); err == nil {
+				baselinePath, baselineOffset = path, info.Size()
+			}
 		}
 	}
 	return func() (string, bool, error) {
 		path, ok, err := locate()
 		if err != nil || !ok {
 			return "", false, err
+		}
+		var offset int64
+		if path == baselinePath {
+			offset = baselineOffset
 		}
 		prompt, ok, err := codexsession.FirstPrompt(path, offset)
 		return prompt.Text, ok, err
