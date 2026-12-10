@@ -168,20 +168,23 @@ test("a Milestone shows its state, goal and links; a sketch has none and a missi
   expect(within(region).getByText(/Design: gone/)).toBeTruthy()
 })
 
-test("the Assumptions and Deferred tables show every column", async () => {
+test("Assumption cards show each assumption and its evidence, and Deferred shows every column", async () => {
   renderPage(ok(page))
 
-  const cells = (name: string) =>
-    within(screen.getByRole("region", { name }))
-      .getAllByRole("row")
-      .map((r) => [...r.querySelectorAll("th,td")].map((c) => c.textContent))
-  await screen.findByRole("region", { name: "Assumptions" })
-  expect(cells("Assumptions")).toEqual([
-    ["#", "Assumption", "Tested by", "State", "Evidence"],
-    ["A1", "Keys work", "pay-core", "confirmed", "PR 812"],
-    ["A2", "Ordered", "refunds", "broken", "seen twice"],
-  ])
-  expect(cells("Deferred")).toEqual([
+  const assumptions = within(await screen.findByRole("region", { name: "Assumptions" }))
+  const cards = assumptions.getAllByRole("article")
+  expect(cards.map((card) => within(card).getByRole("heading").textContent)).toEqual(["A1", "A2"])
+  for (const [index, assumption] of page.assumptions.entries()) {
+    const card = within(cards[index])
+    expect(card.getByText(assumption.text)).toBeTruthy()
+    expect(card.getByText(`Tested by ${assumption.tested_by}`)).toBeTruthy()
+    expect(card.getByText(assumption.state)).toBeTruthy()
+    expect(card.getByText("Evidence")).toBeTruthy()
+    expect(card.getByText(assumption.evidence)).toBeTruthy()
+  }
+
+  const rows = within(screen.getByRole("region", { name: "Deferred" })).getAllByRole("row")
+  expect(rows.map((r) => [...r.querySelectorAll("th,td")].map((c) => c.textContent))).toEqual([
     ["Item", "To", "Why", "From", "State"],
     ["Retry queue", "refunds", "sandbox", "pay-core", "open"],
     ["Receipts", "unplaced", "no fit", "pay-core", "taken"],
@@ -342,7 +345,8 @@ test("a stopped Initiative shows the Stopped pill, a gated Milestone with links,
   expect(ms.getByText("gated")).toBeTruthy()
   expect(ms.getAllByRole("link")).toHaveLength(2)
   expect(ms.getAllByText("Sketch only: no Design yet")).toHaveLength(2)
-  expect(screen.getByText("broken", { selector: "td span" })).toBeTruthy()
+  const assumptions = within(screen.getByRole("region", { name: "Assumptions" }))
+  expect(assumptions.getByText("broken")).toBeTruthy()
   expect(screen.getByText("dropped", { selector: "td span" })).toBeTruthy()
   const notes = screen.getByRole("region", { name: "Gate notes" })
   expect(notes.textContent).toContain("core · outcome stop")
@@ -357,7 +361,8 @@ test("a finished Initiative shows the Finished pill, both Milestones gated, the 
   const ms = within(screen.getByRole("region", { name: "Milestones" }))
   expect(ms.getAllByText("gated")).toHaveLength(2)
   expect(ms.getAllByRole("link")).toHaveLength(4)
-  expect(screen.getAllByText("confirmed", { selector: "td span" })).toHaveLength(2)
+  const assumptions = within(screen.getByRole("region", { name: "Assumptions" }))
+  expect(assumptions.getAllByText("confirmed")).toHaveLength(2)
   expect(screen.getByText("Nothing deferred.")).toBeTruthy()
   const notes = screen.getByRole("region", { name: "Gate notes" }).textContent ?? ""
   expect(notes.indexOf("core · outcome continue")).toBeGreaterThanOrEqual(0)

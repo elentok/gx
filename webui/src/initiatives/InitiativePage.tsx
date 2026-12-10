@@ -4,6 +4,7 @@ import { useNavigate, useParams } from "react-router"
 import { useConnectionContext } from "../connection"
 import { Failure } from "../design/SessionControls"
 import type {
+  InitiativeAssumption,
   InitiativeGateNote,
   InitiativeMilestone,
   InitiativePage as InitiativeData,
@@ -51,6 +52,16 @@ const VALUE_TONE: Record<string, Tone> = {
   dropped: "muted",
 }
 
+const cardStyle = {
+  borderWidth: "1px",
+  borderColor: "hairline",
+  borderRadius: "box",
+  px: "3",
+  py: "2.5",
+  mb: "2",
+  bg: "surface.raised",
+} as const
+
 const headCell = {
   textAlign: "left",
   fontWeight: "500",
@@ -60,6 +71,7 @@ const headCell = {
   px: "2",
   borderBottomWidth: "1px",
   borderColor: "hairline",
+  overflowWrap: "anywhere",
 } as const
 
 const bodyCell = {
@@ -68,6 +80,7 @@ const bodyCell = {
   verticalAlign: "top",
   borderBottomWidth: "1px",
   borderColor: "hairline",
+  overflowWrap: "anywhere",
 } as const
 
 function StateText({ value }: { value: string }) {
@@ -248,16 +261,7 @@ function MilestoneLinks({ m }: { m: InitiativeMilestone }) {
 function MilestoneBlock({ m }: { m: InitiativeMilestone }) {
   const tone = MILESTONE_TONE[m.state] ?? "muted"
   return (
-    <Box
-      borderWidth="1px"
-      borderColor="hairline"
-      borderRadius="box"
-      px="3"
-      py="2.5"
-      mb="2"
-      bg="surface.raised"
-      data-mock-part="milestone"
-    >
+    <Box {...cardStyle} data-mock-part="milestone">
       <Box display="flex" gap="2" alignItems="center" flexWrap="wrap">
         <Text as="span" fontWeight="600">
           {m.number}. {m.name}
@@ -271,6 +275,30 @@ function MilestoneBlock({ m }: { m: InitiativeMilestone }) {
       </Box>
       <Box>
         <MilestoneLinks m={m} />
+      </Box>
+    </Box>
+  )
+}
+
+function AssumptionCard({ assumption }: { assumption: InitiativeAssumption }) {
+  const id = `A${assumption.n}`
+  return (
+    <Box as="article" aria-label={id} {...cardStyle} overflowWrap="anywhere">
+      <Box display="flex" alignItems="center" flexWrap="wrap" gap="2">
+        <Text as="h3" fontWeight="600">
+          {id}
+        </Text>
+        <Chip tone={VALUE_TONE[assumption.state] ?? "muted"}>{assumption.state}</Chip>
+      </Box>
+      <Text mt="2">{assumption.text}</Text>
+      <Text mt="2" color="text.muted">
+        Tested by {assumption.tested_by}
+      </Text>
+      <Box as="dl" mt="2">
+        <Text as="dt" color="text.muted">
+          Evidence
+        </Text>
+        <Text as="dd">{assumption.evidence}</Text>
       </Box>
     </Box>
   )
@@ -373,19 +401,9 @@ function InitiativeBody({ data, refetch }: { data: InitiativeData; refetch: () =
           count={data.assumptions.length}
           unparsed={unparsed("Assumptions")}
         >
-          <DataTable
-            heads={["#", "Assumption", "Tested by", "State", "Evidence"]}
-            rows={withKeys(data.assumptions, (a) => String(a.n)).map(({ key, item: a }) => ({
-              key,
-              cells: [
-                `A${a.n}`,
-                a.text,
-                a.tested_by,
-                <StateText key="state" value={a.state} />,
-                a.evidence,
-              ],
-            }))}
-          />
+          {withKeys(data.assumptions, (a) => String(a.n)).map(({ key, item }) => (
+            <AssumptionCard key={key} assumption={item} />
+          ))}
         </SectionBody>
       </Section>
       <Section title="Deferred">
