@@ -652,12 +652,14 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     its epic, unpicking brings the rest back; `addResults(60)` shows "Show 50 more" (51 then 65 result buttons, the
     button gone);
   - at 390 px the button sits in the filter row, the list and the detail show one at a time, "‹ All follow-ups" returns;
-  - sidebar, Epics and One-offs: shape `board`. The sidebar judge rows in order (questions, failed, judging, the
+  - sidebar, Epics and One-offs: shape `board`. The sidebar judge rows in order (failed, judging, the
     waiting row), the footer "Follow-ups · N open" badge is not the amber of the Epics badge and its menu has a gx line
     and no Triage line; the Epics page card says "2 questions · 1 failed" with a "Follow-ups" button and shows no judge,
-    and the expanded "Finished" list holds the research one-off and no judge; One-offs lists judge-1056 and judge-2001;
-    `gx agents fix gx:one-offs/04` opens the sidebar "Other" section with only that Fix row, the six judge rows stay;
-    `gx tickets close gx:follow-ups/1052 --reason fixed` removes its row and the card reads "1 question · 1 failed";
+    and the expanded "Finished" list holds the research one-off and no judge; the sidebar Queued row and the
+    Epics card both open the project's Follow-ups page, where the questions appear under "Needs you";
+    One-offs lists judge-1056 and judge-2001;
+    `gx agents fix gx:one-offs/04` opens the sidebar "Other" section with only that Fix row, the four judge rows stay;
+    `gx tickets close gx:follow-ups/1052 --reason fixed` updates the card to "1 question · 1 failed";
   - empty page: shape `empty` shows "No follow-ups yet." and no Ready epic button.
 
 ### `initiatives.e2e.ts`

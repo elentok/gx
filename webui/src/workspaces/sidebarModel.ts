@@ -23,7 +23,6 @@ import {
 import { isActionable, isUnread, isWorking, stateLabel } from "../agents/rules"
 import { RING_KIND, isLive, ringArc, ringProgress } from "../epics/ring"
 import {
-  FollowUpStateAsking,
   FollowUpStateFailed,
   FollowUpStateJudging,
   type FollowUpList,
@@ -121,7 +120,7 @@ export interface SidebarRow {
   addresses?: string[]
 }
 
-/** A judge row (a question, a failure or a running judge) or a project's one waiting row. */
+/** A failed or running judge, or a project's waiting follow-ups. */
 export interface JudgeRow {
   key: string
   title: string
@@ -130,7 +129,7 @@ export interface JudgeRow {
   /** `words` with `tone`, built once for the row's second line. */
   status: { words: string; tone: JudgeRow["tone"] }
   line2: Line2
-  tone: Extract<Tone, "waiting" | "paused" | "running" | "muted">
+  tone: Extract<Tone, "paused" | "running" | "muted">
   href: string
   /** The project; the By project sort's group of this row. */
   project: string
@@ -138,8 +137,6 @@ export interface JudgeRow {
   group?: string
   /** A judge is running: the gavel taps. */
   working?: boolean
-  /** A question title is drawn bold. */
-  bold?: boolean
 }
 
 export interface Sidebar {
@@ -197,7 +194,6 @@ export interface SidebarInput {
 }
 
 const JUDGE_STATES = [
-  { state: FollowUpStateAsking, words: "Question", tone: "waiting" },
   { state: FollowUpStateFailed, words: "Failed", tone: "paused" },
   { state: FollowUpStateJudging, words: "Judging", tone: "running" },
 ] as const
@@ -227,7 +223,7 @@ function waitingTitle(rows: FollowUpRow[]): string {
   return `${rows.length} ${rows.length === 1 ? "follow-up" : "follow-ups"} waiting${forEpic}`
 }
 
-/** Question, failed and judging rows, then one waiting row per project, in every workspace. */
+/** Failed and judging rows, then one waiting row per project, in every workspace. */
 function judgeRows(list: FollowUpList | undefined, byProject: boolean): JudgeRow[] {
   if (!list) return []
   const open = JUDGE_STATES.flatMap(({ state, words, tone }) =>
@@ -242,7 +238,6 @@ function judgeRows(list: FollowUpList | undefined, byProject: boolean): JudgeRow
         href: followUpHref(r.address),
         project: r.project,
         ...(state === FollowUpStateJudging ? { working: true } : {}),
-        ...(state === FollowUpStateAsking ? { bold: true } : {}),
       }),
     ),
   )

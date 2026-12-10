@@ -30,13 +30,7 @@ export function JudgeRows({ judges }: { judges: JudgeRow[] }) {
             <IconSlot>
               <JudgeIcon color={color} size={18} strokeWidth={1.6} tap={j.working} label="Judge" />
             </IconSlot>
-            <TwoLineText
-              title={j.title}
-              bold={j.bold}
-              status={j.status}
-              project={j.project}
-              line2={j.line2}
-            />
+            <TwoLineText title={j.title} status={j.status} project={j.project} line2={j.line2} />
           </chakra.a>
           <Box w="24px" flex="none" />
         </RowFrame>

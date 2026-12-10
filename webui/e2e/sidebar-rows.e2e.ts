@@ -439,7 +439,6 @@ test("Sidebar rows", async ({ page, start }) => {
     await expect(lineTwo("row-blog-untitled-chat")).toHaveText("Draft·blog")
     // Judge rows: status, dot, project; 46px; no menu. The waiting row reads Queued, not the project name.
     for (const [name, status] of [
-      ["row-blog-add-a-retry-limit-to-the-pol", "Question"],
       ["row-blog-stats-page-shows-the-cost-tw", "Failed"],
       ["row-blog-archive-filter-resets-on-bac", "Judging"],
       ["row-blog-3-follow-ups-waiting-for-rea", "Queued"],
@@ -501,7 +500,7 @@ test("Sidebar rows", async ({ page, start }) => {
       "row-gx-untitled-design",
       "row-blog-untitled-chat",
       "row-dotfiles-why-does-the-rebase-stall",
-      "row-blog-add-a-retry-limit-to-the-pol",
+      "row-blog-stats-page-shows-the-cost-tw",
       "row-blog-3-follow-ups-waiting-for-rea",
       "row-gx-web-performance-regression-a",
       "row-none-quick-question-about-tmux",
@@ -520,7 +519,7 @@ test("Sidebar rows", async ({ page, start }) => {
       ["row-gx-ready-follow-ups", "gx", "Not started"],
       ["row-gx-untitled-design", "gx", "Draft"],
       ["row-blog-untitled-chat", "blog", "Draft"],
-      ["row-blog-add-a-retry-limit-to-the-pol", "blog", "Question"],
+      ["row-blog-stats-page-shows-the-cost-tw", "blog", "Failed"],
       ["row-blog-3-follow-ups-waiting-for-rea", "blog", "Queued"],
       ["row-gx-web-performance-regression-a", "gx", "Implementing"],
     ] as const) {
@@ -545,8 +544,8 @@ test("Sidebar rows", async ({ page, start }) => {
     await expect(tmux).toHaveText("quick question about tmux")
     await expect(header("row-none-quick-question-about-tmux")).toHaveCount(1)
     // Judge rows have no header, and still read status, a dot and the project.
-    await expect(header("row-blog-add-a-retry-limit-to-the-pol")).toHaveCount(0)
-    await expect(lineTwo("row-blog-add-a-retry-limit-to-the-pol")).toHaveText("Question·blog")
+    await expect(header("row-blog-stats-page-shows-the-cost-tw")).toHaveCount(0)
+    await expect(lineTwo("row-blog-stats-page-shows-the-cost-tw")).toHaveText("Failed·blog")
     await expect(lineTwo("row-gx-on-hold-epic")).toHaveText(/\S·gx$/)
     await heights()
     await sort("name")

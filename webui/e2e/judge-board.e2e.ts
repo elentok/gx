@@ -118,12 +118,9 @@ test("245. Judge board: sidebar, Epics and One-offs", async ({ page, start }) =>
   await goto(page, "#/epics", /\/epics/, "Epics")
   const sidebar = page.getByRole("complementary", { name: "Sidebar" })
 
-  // Reads first. The judge rows come in order: questions, failed, then judging.
-  const row = (title: RegExp) => sidebar.getByRole("link", { name: title })
+  // Failed and judging rows precede the queued summary.
   const judgeRows = sidebar.getByRole("link", { name: /^Judge / })
   await expect(judgeRows).toHaveText([
-    /Stats page counts.*Question·gx$/,
-    /A Waiting epic hides.*Question·gx$/,
     /Archive page loses.*Failed·gx$/,
     /Backup script skips.*Judging·dotfiles$/,
     /Question card loses.*Judging·gx$/,
@@ -153,10 +150,20 @@ test("245. Judge board: sidebar, Epics and One-offs", async ({ page, start }) =>
   await expect(page.getByRole("menu").getByText("Triage")).toHaveCount(0)
   await page.keyboard.press("Escape")
 
+  const questions = group(page, "Needs you").getByRole("button", { name: /^Stats page counts/ })
+  await sidebar.getByRole("link", { name: /3 follow-ups waiting for web-perf/ }).click()
+  await landed(page, /\/follow-ups\?project=gx/, "Follow-ups")
+  await expect(questions).toBeVisible()
+  await goto(page, "#/epics", /\/epics/, "Epics")
+
   // The Epics page: the follow-ups card under "Needs you" with its line and button.
   const card = page.getByRole("region", { name: "Needs you" })
   await expect(card).toContainText("2 questions · 1 failed")
-  await expect(card.getByRole("button", { name: "Follow-ups" })).toBeVisible()
+  await card.getByRole("button", { name: "Follow-ups" }).click()
+  await landed(page, /\/follow-ups\?project=gx/, "Follow-ups")
+  await questions.click()
+  await expect(detail(page).getByRole("button", { name: "Send answer" })).toBeVisible()
+  await goto(page, "#/epics", /\/epics/, "Epics")
   await expect(page.getByText(/^judge-\d+$/)).toHaveCount(0)
 
   // Finished holds the done research one-off, and none of the done judges.
@@ -178,11 +185,10 @@ test("245. Judge board: sidebar, Epics and One-offs", async ({ page, start }) =>
   if ((await otherToggle.getAttribute("aria-expanded")) === "false") await otherToggle.click()
   await expect(otherToggle).toHaveAttribute("aria-expanded", "true")
   await expect(other.getByRole("link")).toHaveText([/fix-gx_cone-offs_s04/])
-  await expect(judgeRows).toHaveCount(6)
+  await expect(judgeRows).toHaveCount(4)
 
-  // Closing an asking follow-up removes its row and its "Needs you".
+  // Closing an asking follow-up updates the count on the Epics card.
   await fixture.cli("tickets", "close", "gx:follow-ups/1052", "--reason", "fixed")
-  await expect(row(/^Judge Stats page counts/)).toHaveCount(0)
   await goto(page, "#/epics", /\/epics/, "Epics")
   await expect(page.getByText("1 question · 1 failed")).toBeVisible()
 })

@@ -58,16 +58,15 @@ describe("judge rows", () => {
       ...over,
     })
 
-  it("lists question, failed, judging, then one waiting row per project", () => {
+  it("lists failed, judging, then one waiting row per project and omits questions", () => {
     const m = build()
     expect(m.judges.map((j) => [j.title, j.words])).toEqual([
-      ["T p:follow-ups/01", "Question"],
       ["T q:follow-ups/02", "Failed"],
       ["T p:follow-ups/03", "Judging"],
       ["2 follow-ups waiting for blog and 1 more", "Queued"],
       ["1 follow-up waiting", "Queued"],
     ])
-    expect(m.judges.map((j) => j.project)).toEqual(["p", "q", "p", "p", "r"])
+    expect(m.judges.map((j) => j.project)).toEqual(["q", "p", "p", "r"])
     expect(m.judges.every((j) => j.group === undefined)).toBe(true)
   })
 
@@ -99,7 +98,7 @@ describe("judge rows", () => {
     expect(
       projectGroups(m).map((g) => [g.group, g.judges.length, g.rows.map((r) => r.title)]),
     ).toEqual([
-      ["p", 3, ["A", "B"]],
+      ["p", 2, ["A", "B"]],
       ["q", 1, []],
       ["r", 1, []],
     ])
@@ -132,8 +131,8 @@ describe("line 2 parts", () => {
         },
       ],
       followUps: {
-        asking: [fu("p:follow-ups/01", "p", "asking")],
-        failed: [],
+        asking: [],
+        failed: [fu("p:follow-ups/01", "p", "failed")],
         judging: [],
         waiting: [fu("p:follow-ups/02", "p", "waiting")],
       } as unknown as FollowUpList,
