@@ -1,5 +1,28 @@
 # Changelog
 
+## v0.59.3 - 2026-12-10
+
+### Breaking
+
+- Invoke `gx-unslop` explicitly with `$gx-unslop` in Codex or `/gx-unslop` in Claude Code.
+- Queued Claude tickets no longer have `ListAgents`, `ReportFindings`, or the `Plan`, `claude-code-guide`, and `statusline-setup` agent types.
+
+### Features
+
+- Web chat shows the running estimated cost beside context usage.
+- Enable the Codex App Server pilot in Settings to make web Interrupt target the active turn in new Codex chats.
+- Run `gx mock look` to compare a live page with a saved mock and report differences between matching parts.
+- Use `gx-implement-subagent` to delegate a small implementation request from chat and review the result before handing it back.
+
+### Changes
+
+- Verify parts use a shorter Claude prompt cache, queued Claude tickets start with less context, and gx generates next-round verification tickets from the saved plan.
+
+### Fixes
+
+- Multi-step Codex actions keep the current worktree when starting a new conversation and surface the rate-limit model chooser when it blocks the session.
+- Codex launch retries and resumed sessions now recognize when the first prompt reaches the conversation.
+
 ## v0.59.2 - 2026-12-10
 
 ### Breaking
