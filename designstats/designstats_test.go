@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/designstats"
 	"github.com/elentok/gx/tickets/schema"
 )
 
@@ -258,5 +259,54 @@ func TestMeasure_ChartTicketsAndGrilling(t *testing.T) {
 	}
 	if other := got.Steps.TicketTypes["other"]; other == nil || other.Tokens != 2*responseTokens {
 		t.Errorf("ticket types = %+v, want the 2 unwindowed responses under other", got.Steps.TicketTypes)
+	}
+}
+
+func TestMeasure_OtherTicketTypeTimeIsOutsideTheTickets(t *testing.T) {
+	t.Parallel()
+	homes := newHomes(t)
+	designMain(t, homes, "a",
+		prompt(0),
+		response(10, "m1"),
+		response(100, "m2", bash("c2", "gx tickets set demo:shiny --design-step resolve-tickets")),
+		result(101, "c2"),
+		response(140, "m3"), // before the ticket is claimed
+		response(200, "m4"), // the ticket being resolved
+		response(280, "m5"), // after it is done
+		response(300, "m6", bash("c6", "gx agent step spec")),
+		result(310, "c6"),
+		response(700, "m7", bash("c7", "gx tickets publish demo:shiny-impl")),
+		result(705, "c7"),
+	)
+	mapDir := seedMap(t, map[string]string{
+		"ticket.md": "---\nkind: map\n---\n",
+		"issues/01-look.md": "---\nid: \"01\"\nstatus: done\ntype: research\nclaimed_at: " + stamp(150) +
+			"\ndone_at: " + stamp(250) + "\n---\n",
+	})
+
+	got, err := designstats.Measure(homes, "demo", "shiny", mapDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	types := got.Steps.TicketTypes
+	if types["research"] == nil || types["other"] == nil {
+		t.Fatalf("ticket types = %+v, want research and other", types)
+	}
+	seconds := func(s *schema.DesignStepStat) int {
+		if s == nil || s.Seconds == nil {
+			return -1
+		}
+		return *s.Seconds
+	}
+	// The ticket was open 150..250; the step runs 100..300.
+	if n := seconds(types["research"]); n != 100 {
+		t.Errorf("research time = %d, want 100", n)
+	}
+	if n := seconds(types["other"]); n != 100 {
+		t.Errorf("other time = %d, want 100", n)
+	}
+	if n := types["other"].Tokens / responseTokens; n != 3 {
+		t.Errorf("other has %d responses, want 3", n)
 	}
 }

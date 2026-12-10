@@ -121,6 +121,10 @@ func measureAgents(agents []agent, m marks) schema.DesignStats {
 		seconds := int(math.Round(unionSeconds(cut)))
 		stat.Seconds = &seconds
 	}
+	if other := types[otherType]; other != nil {
+		seconds := int(math.Round(m.outsideTickets(windows, mainBusy)))
+		other.Seconds = &seconds
+	}
 
 	out := schema.DesignStats{Timed: m.timed}
 	for name, dst := range map[stepName]**schema.DesignStepStat{
@@ -217,13 +221,39 @@ func containsStep(windows []window, step stepName) bool {
 	return slices.ContainsFunc(windows, func(w window) bool { return w.step == step })
 }
 
-// ticketType is the type of the Design ticket that was open at t, "other" when
-// none was. Where tickets overlap, the one claimed first wins.
+// otherType holds the tickets step's work done while no Design ticket was open.
+const otherType = "other"
+
+// ticketType is the type of the Design ticket that was open at t, otherType
+// when none was. Where tickets overlap, the one claimed first wins.
 func (m marks) ticketType(t time.Time) string {
 	for _, tw := range m.tickets {
 		if tw.contains(t) {
 			return tw.typ
 		}
 	}
-	return "other"
+	return otherType
+}
+
+// outsideTickets is the seconds of busy in the tickets step while no Design
+// ticket was open.
+func (m marks) outsideTickets(windows []window, busy []span) float64 {
+	var secs float64
+	for _, w := range windows {
+		if w.step != ticketsStep {
+			continue
+		}
+		var open []span
+		for _, tw := range m.tickets {
+			open = append(open, tw.within(w.span))
+		}
+		// The union with the open tickets, less the open tickets, is the time
+		// outside them.
+		all := slices.Clone(open)
+		for _, b := range busy {
+			all = append(all, b.within(w.span))
+		}
+		secs += unionSeconds(all) - unionSeconds(open)
+	}
+	return secs
 }
