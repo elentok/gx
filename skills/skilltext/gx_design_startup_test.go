@@ -10,7 +10,14 @@ func TestGxDesignResolveStartupReads(t *testing.T) {
 	design := collapseSpace(readFile(t, "gx-design/SKILL.md"))
 	requirePhrases(t, "gx-design step 3",
 		sectionAfter(t, design, "3. **Open tickets, or a non-empty", "4. **No `docs/specs/<epic>.md`**"),
-		"**Reads for one ticket.**", "`gx tickets show <project:epic> --section Resolution --tickets <ids>`")
+		"read [ticket.md](ticket.md)", "gx starts each Continue run on the address of a ticket it just claimed")
+	ticket := collapseSpace(readFile(t, "gx-design/ticket.md"))
+	requirePhrases(t, "gx-design ticket.md", ticket,
+		"a `claimed` ticket named by the address is this run's claim",
+		"**Reads for one ticket.**", "`gx tickets show <project:epic> --section Resolution --tickets <ids>`",
+		"read [gx-wayfinder](../gx-wayfinder/SKILL.md) only when step 5 below says so",
+		"claim the other research tickets on the frontier and run them in parallel",
+		"without the `--fits` check: the run ends after this ticket")
 	requirePhrases(t, "gx-design Asking questions", sectionAfter(t, design, "## Asking questions", "Never run `gx tickets ask`"),
 		"when a question turns on what a domain term means")
 

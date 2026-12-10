@@ -27,7 +27,7 @@ func designStep(t *testing.T, file, step string) string {
 func designAll(t *testing.T) string {
 	t.Helper()
 	var b strings.Builder
-	for _, f := range []string{"SKILL.md", "spec.md", "review.md", "slices.md", "claims.md", "amend-spec.md"} {
+	for _, f := range []string{"SKILL.md", "spec.md", "review.md", "slices.md", "claims.md", "amend-spec.md", "ticket.md"} {
 		b.WriteString(readFile(t, "gx-design/"+f))
 		b.WriteString("\n")
 	}

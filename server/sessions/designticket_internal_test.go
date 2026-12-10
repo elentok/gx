@@ -1,0 +1,74 @@
+package sessions
+
+import (
+	"testing"
+
+	"github.com/elentok/gx/tickets"
+)
+
+func mapTicket(id string, n int, status string, blockedBy ...string) tickets.Ticket {
+	return tickets.Ticket{Number: n, Identifier: id, Status: status, BlockedBy: blockedBy}
+}
+
+func TestNextDesignTicket(t *testing.T) {
+	t.Parallel()
+	waiting := mapTicket("02", 2, "open")
+	waiting.Body = "## Question\n\nq\n\n## Waiting for the Person\n\nrun it\n"
+	base := []tickets.Ticket{
+		mapTicket("01", 1, "done"),
+		waiting,
+		mapTicket("03", 3, "open", "05"),
+		mapTicket("04", 4, "claimed"),
+		mapTicket("05", 5, "open"),
+		mapTicket("06", 6, "open"),
+	}
+	for name, tc := range map[string]struct {
+		prev, want string
+	}{
+		"first open unblocked ticket": {"", "05"},
+		"prev still claimed":          {"04", "04"},
+		"prev closed since":           {"01", "05"},
+		"prev not claimed":            {"06", "05"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e := tickets.Epic{IsMap: true, Tickets: base}
+			got, ok := nextDesignTicket(e, tc.prev)
+			if !ok || got.Identifier != tc.want {
+				t.Errorf("next = %q, %v; want %q", got.Identifier, ok, tc.want)
+			}
+		})
+	}
+	t.Run("none ready", func(t *testing.T) {
+		t.Parallel()
+		e := tickets.Epic{IsMap: true, Tickets: []tickets.Ticket{mapTicket("01", 1, "done"), mapTicket("02", 2, "claimed")}}
+		if got, ok := nextDesignTicket(e, ""); ok {
+			t.Errorf("next = %q, want none", got.Identifier)
+		}
+	})
+}
+
+func TestResolvesTickets(t *testing.T) {
+	t.Parallel()
+	charted := "## Destination\n\nA place.\n"
+	for name, tc := range map[string]struct {
+		epic tickets.Epic
+		want bool
+	}{
+		"charted map":       {tickets.Epic{IsMap: true, Body: charted, DesignStep: "resolve-tickets"}, true},
+		"after the spec":    {tickets.Epic{IsMap: true, Body: charted, DesignStep: "review"}, true},
+		"no Destination":    {tickets.Epic{IsMap: true, Body: "## Initial prompt\n\nidea\n"}, false},
+		"empty Destination": {tickets.Epic{IsMap: true, Body: "## Destination\n\n"}, false},
+		"unconfirmed":       {tickets.Epic{IsMap: true, Body: charted, DestinationUnconfirmed: true}, false},
+		"past Branch":       {tickets.Epic{IsMap: true, Body: charted, DesignStep: "branch"}, false},
+		"done":              {tickets.Epic{IsMap: true, Body: charted, DesignStep: "done"}, false},
+		"not a map":         {tickets.Epic{Body: charted}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if got := resolvesTickets(tc.epic); got != tc.want {
+				t.Errorf("resolvesTickets = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

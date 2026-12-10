@@ -221,42 +221,25 @@ the ticket title during `resolve-tickets`.
    flag with `gx tickets set <project:epic> --destination-unconfirmed false`. Then end the run with
    the run-end line: never chain into step 3 in this run. If the grilling changed the Destination
    enough that seeded tickets must change, rework them first.
-3. **Open tickets, or a non-empty `## Not yet specified`** → follow gx-wayfinder's "Work through the
-   map", resolving one frontier ticket at a time. Skip claimed tickets.
-   **Reads for one ticket.** Once you claim it, read the ticket (`gx tickets show
-   <project:epic/NN>`) and the Resolutions of the tickets it names or is blocked by, in one call:
-   `gx tickets show <project:epic> --section Resolution --tickets <ids>`. The map's Decisions so far
-   line is the gist of every other closed ticket; read one in full only when the answer turns on it.
-   For a `grilling` ticket, load the skills named under "Asking questions" before the first
-   question. Each ticket keeps its own grilling round, Resolution and Decisions so far line.
-   When you record a Resolution, rewrite any Note it supersedes, as that section says.
+3. **Open tickets, or a non-empty `## Not yet specified`** → resolve one map ticket: read
+   [ticket.md](ticket.md) and follow it. Pick the ticket first:
+   - Given a ticket address, resolve that ticket. gx starts each Continue run on the address of a
+     ticket it just claimed. If the ticket is done, or its `blocked_by` are not all closed, say so
+     and stop. When step 1 or 2 matches first, run that step instead and name the ticket in the
+     "Next:" line.
+   - Otherwise take the first frontier ticket. Skip claimed tickets.
    - When no map ticket is open and `## Not yet specified` is non-empty, turn its questions into map
      tickets before you ask the person anything. File one ticket per decision with `gx tickets add`,
      as the Child ticket operation in [gx-tracker-maps.md](../gx-tracker-maps.md) says. Take
      `--type` and the `wayfinder:<type>` label from gx-wayfinder
      [Ticket Types](../gx-wayfinder/SKILL.md#ticket-types). Give each a short slug that names the
      question and does not start with `spec-round-`. Remove each graduated patch from the section.
-     Remove a patch that Decisions so far already answers, with no ticket. Then resolve the tickets
-     as normal frontier tickets, so each keeps its own grilling round, Resolution and Decisions so
-     far line.
-   Each map ticket Resolution ends with a claim list: each claim, its proof (a file, a command or a
-   probe) and the commit it was read at. A claim is a statement about current code or behaviour that
-   the decision rests on. With none, write "none".
-   Given a ticket address, resolve that ticket instead of the first frontier ticket. If it is not
-   open, or its `blocked_by` are not all closed, say so and stop. A ticket address picks only the first ticket;
-   after it closes, the run chains to the frontier. When step 1 or 2 matches first, run that step instead and
-   name the ticket in the "Next:" line. Set `--design-step resolve-tickets` before resolving the ticket.
-   - When `docs/specs/<epic>.md` exists, the ticket was opened after the spec: add `--allow-backward`
-     to that command. After you record the Resolution, amend the spec with the answer before the run
-     moves on, as [amend-spec.md](amend-spec.md) says. When the map has a `## Claim list`,
-     add the ticket's claims to it, and settle the claim whose probe this ticket was. Detection then
-     picks the next step.
-   - After a map ticket closes, chain to the next frontier ticket while the `--fits` check passes
-     with the map-ticket growth (see "After every run").
-   - Grilling and research tickets chain. A checklist grilling ticket is one whose `## Question`
-     names manual work the person must do. A chain never enters a prototype or checklist grilling ticket:
-     end with the run-end line just before it. A run that starts on one ends after it.
-   - The last map ticket closing chains into the spec step (step 4) when the budget allows.
+     Remove a patch that Decisions so far already answers, with no ticket. Then end the run: later
+     runs resolve the tickets as normal frontier tickets, so each keeps its own grilling round,
+     Resolution and Decisions so far line.
+   - Each map ticket resolves in its own run: a run never chains into a second map ticket, except
+     the research tickets [ticket.md](ticket.md) lets it take together. After the last map ticket
+     closes, the next run starts the spec step (step 4).
 4. **No `docs/specs/<epic>.md`** → read [spec.md](spec.md) and follow "Step 4".
 4a. **The map has a `## Claim list`, no `pass-1.md` and no `## Review findings`** → read
    [spec.md](spec.md) and follow "Step 4a".
@@ -316,12 +299,13 @@ guess from the source, and don't invoke it as a skill by name (Skill tool).
 Start a fresh session between runs (`/clear` in Claude, `/new` in Codex). The run that just ended
 is not the place for the next one, except where a step says to continue.
 
-Every step except charting and Destination confirmation (steps 1 and 2 end the run) chains by the same check. After a step finishes, run detection to find the next step,
-then run `gx agent context-window --fits <next step>`. On exit 0, chain: go back to "Detecting the
+Steps 1, 2 and 3 (charting, Destination confirmation and a map ticket) end the run. Every other
+step chains by the same check. After a step finishes, run detection to find the next step. When it
+is a map ticket, end the run: gx claims the ticket and starts it in a fresh session. Otherwise run
+`gx agent context-window --fits <next step>`. On exit 0, chain: go back to "Detecting the
 next step" in the same session. On exit 1 or an error, end the run with the run-end line below;
-the server's auto-advance starts the next step in a fresh session. For a map ticket, use
-`resolve-tickets` as the next step. The last output line of the check is the verdict word, `fits`
-or `stop`, so no `echo` of the exit code is needed.
+the server's auto-advance starts the next step in a fresh session. The last output line of the
+check is the verdict word, `fits` or `stop`, so no `echo` of the exit code is needed.
 
 Set `--design-step` to the step the next run starts, with
 `gx tickets set <project:epic> --design-step <step>`, before printing the run-end line. When

@@ -99,6 +99,7 @@ var requiredFiles = []string{
 	"gx-design/review.md",
 	"gx-design/slices.md",
 	"gx-design/spec.md",
+	"gx-design/ticket.md",
 	"gx-design/review-rubric.md",
 	"gx-design/agents/openai.yaml",
 	"gx-promote-to-design/SKILL.md",

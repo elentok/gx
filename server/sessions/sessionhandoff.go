@@ -21,7 +21,12 @@ func (rs *Resumer) StartContinue(dir string, meta Meta, label string, action []s
 		rs.mg.Watches.Start(func() { rs.chartingHandoff(dir, meta.ID) })
 		return
 	}
-	rs.mg.Watches.Start(func() { rs.mg.prompter.SendAction(dir, label, action) })
+	rs.mg.Watches.Start(func() {
+		if isContinue {
+			action = rs.withDesignTicket(dir, meta, action)
+		}
+		rs.mg.prompter.SendAction(dir, label, action)
+	})
 }
 
 // chartingHandoffDue reports whether a Continue of a strongest-tier session
@@ -121,6 +126,9 @@ func (rs *Resumer) restartOnWorker(dir string, meta *Meta, old string) error {
 		rs.mg.Launcher.applyTier(meta, agent.TierWorker)
 		meta.HandoffTier = true
 		meta.FirstPrompt = harness.SkillCommand(meta.Harness, "gx-design", chat.TicketEpic(meta.Ticket))
+		if prompt, ok := rs.designTicketPrompt(meta); ok {
+			meta.FirstPrompt = prompt
+		}
 	})
 }
 

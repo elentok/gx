@@ -79,6 +79,10 @@ type Meta struct {
 	// yet run well. A Resume of a crash resolves it again from the config, so a
 	// fixed slug takes effect; any other Resume keeps the launch's model.
 	HandoffTier bool `json:"handoff_tier,omitempty"`
+	// DesignTicket is the id of the map ticket gx last claimed for this Design
+	// session's next run. A Continue while it is still claimed hands it over
+	// again instead of claiming another.
+	DesignTicket string `json:"design_ticket,omitempty"`
 	// VimRelaunchRun is the Run a Resumer.RestartFresh produced, so a caller
 	// restarts once per launch; a later resume has a new Run and a fresh budget.
 	VimRelaunchRun int `json:"vim_relaunch_run,omitempty"`

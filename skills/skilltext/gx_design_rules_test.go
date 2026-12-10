@@ -147,7 +147,7 @@ func TestGxDesignPhrases(t *testing.T) {
 		// Ends the run after the chart and the Destination.
 		"After charting, end the run with the run-end line",
 		"end the run with the run-end line: never chain into step 3",
-		"steps 1 and 2 end the run",
+		"Steps 1, 2 and 3 (charting, Destination confirmation and a map ticket) end the run",
 		// Questions go through grilling rounds, and `recommended` is an option id.
 		"Never run `gx tickets ask` in this session",
 		"`recommended` must be the option's `id` exactly as written",
@@ -213,10 +213,10 @@ func TestGxDesignChainingRules(t *testing.T) {
 		"before printing the run-end line",
 		"`--allow-backward` only for a review finding that becomes a map ticket",
 		"Skip claimed tickets",
-		"never enters a prototype or checklist grilling ticket",
-		"A run that starts on one ends after it",
-		"picks only the first ticket",
-		"last map ticket",
+		"a run never chains into a second map ticket",
+		"is a map ticket, end the run: gx claims the ticket",
+		"After the last map ticket",
+		"the next run starts the spec step (step 4)",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("gx-design/SKILL.md lacks %q", want)
@@ -371,8 +371,7 @@ func TestGxDesignMapTicketAfterSpec(t *testing.T) {
 	requirePhrases(t, "--design-step rules",
 		sectionAfter(t, design, "- A move to an earlier step", "## Prefer the correct fix"),
 		"for a map ticket opened after the spec exists (step 3)")
-	requirePhrases(t, "gx-design resolve step",
-		sectionAfter(t, design, "3. **Open tickets, or a non-empty", "4. **No `docs/specs/<epic>.md`**"),
+	requirePhrases(t, "gx-design ticket.md", collapseSpace(readFile(t, "gx-design/ticket.md")),
 		"`docs/specs/<epic>.md` exists", "`--allow-backward`",
 		"amend the spec with the answer before the run moves on")
 	requirePhrases(t, "After every run", design[strings.Index(design, "## After every run"):],
@@ -382,8 +381,7 @@ func TestGxDesignMapTicketAfterSpec(t *testing.T) {
 func TestGxDesignFindingAmendments(t *testing.T) {
 	design := collapseSpace(readFile(t, "gx-design/SKILL.md"))
 	pointer := "[amend-spec.md](amend-spec.md)"
-	requirePhrases(t, "gx-design step 3",
-		sectionAfter(t, design, "3. **Open tickets, or a non-empty", "4. **No `docs/specs/<epic>.md`**"), pointer)
+	requirePhrases(t, "gx-design ticket.md", collapseSpace(readFile(t, "gx-design/ticket.md")), pointer)
 
 	step6 := designStep(t, "review.md", "6")
 	requirePhrases(t, "gx-design step 6", step6, pointer,
@@ -751,9 +749,8 @@ func TestMapNotesStayTrue(t *testing.T) {
 	requirePhrases(t, "record the resolution", sectionAfter(t, wayfinder, "4. Record the resolution", "5. Add newly-surfaced"),
 		"supersedes a Note", "rewrite that Note in place in this same step", "never append a correction under it")
 
-	design := collapseSpace(readFile(t, "gx-design/SKILL.md"))
-	requirePhrases(t, "gx-design resolve step", sectionAfter(t, design, "3. **Open tickets, or a non-empty", "4. **No `docs/specs/<epic>.md`**"),
-		"rewrite any Note it supersedes")
+	requirePhrases(t, "gx-design ticket.md", collapseSpace(readFile(t, "gx-design/ticket.md")),
+		"supersedes a Note", "rewrite that Note in place")
 }
 
 func TestChartingAwaitsResearchBeforeClosing(t *testing.T) {
@@ -820,14 +817,12 @@ func TestSpecWriterNotes(t *testing.T) {
 }
 
 func TestGxDesignClaimRules(t *testing.T) {
-	design := collapseSpace(readFile(t, "gx-design/SKILL.md"))
 	claims := collapseSpace(readFile(t, "gx-design/claims.md"))
 	requirePhrases(t, "gx-design Claim cards", sectionAfter(t, claims, "## Claim cards", "## Scope answers"),
 		"at the end of the first question card's body", "recommendation line", "`gx-question` block",
 		"`**Not verified** (information, no answer needed)`", `"Accept these defaults?"`,
 		"nowhere else", "no `---` line", `"Decided unless you object" heading`, "With no not verified claim")
-	requirePhrases(t, "gx-design step 3",
-		sectionAfter(t, design, "3. **Open tickets, or a non-empty", "4. **No `docs/specs/<epic>.md`**"),
+	requirePhrases(t, "gx-design ticket.md", collapseSpace(readFile(t, "gx-design/ticket.md")),
 		"claim list: each claim, its proof (a file, a command or a probe) and the commit")
 	requirePhrases(t, "gx-design claim check", sectionAfter(t, claims, "## Claim check", "## Claim cards"),
 		"`## Claim list`", "`gx agent model worker`",
