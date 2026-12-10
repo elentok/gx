@@ -250,7 +250,7 @@ The fork guard's interrupt can reject a `gx check` that is running, and the tool
 as if a person refused it. gx interrupted it, and `gx check` is still required:
 
 1. Say so: gx interrupted `gx check` automatically, and it is still required.
-2. Run `gx check` again, then finish.
+2. Rerun the interrupted changed-file check, then finish.
 3. If the rerun is denied, run `gx tickets ask`
    (see [When only a person can answer](#when-only-a-person-can-answer)).
 
@@ -443,16 +443,30 @@ Run Go tests with `gx brief go-test`, not raw `go test`. While iterating, always
 
 Run `gx check --kind guards` after each batch of edits (seconds), and always after you add lines
 to a package near its size limit, or add a wait. The project's `.ai/index.md` says which guards it
-runs. A `test` kind that `gx check` skipped with `guards failed` has run no tests, and the finish is
-refused: fix the guards first, then rerun. For guards that are red for a reason the ticket does not
-own, run `gx check --tests-on-red-guards`.
+runs.
 
-Before every commit, and before `--iteration-status finished`, run `gx check` once (changed files).
-It is the only package-wide run. Run it in the foreground, unpiped: no `tail`, no background.
+### Required changed-file check
+
+Before every commit and before `--iteration-status finished`, run the unfiltered changed-file
+check. This includes a clean ticket worktree where gx selects changes from the merge base.
+
+- Start with `gx check --tests-on-red-guards` when evidence already identifies at least one red
+  guard and shows why every known guard failure falls outside the ticket's changes. For example,
+  an available epic-base check record shows the same violation and the ticket's edits leave the
+  affected inputs untouched. A guard name or matching check-time HEAD alone is insufficient.
+- Start with plain `gx check` when there is no known guard failure, or when any known failure is
+  ticket-owned or of unknown ownership. This includes mixed failures. Use the evidence already in
+  hand and go straight to the check without ownership lookups or a base rebuild.
+
+When the `test` kind is skipped with `guards failed`, the finish gate refuses the run. Fix
+ticket-owned guard failures and rerun. If evidence becomes available that shows every remaining
+guard failure is outside the ticket's changes, rerun with `gx check --tests-on-red-guards`.
+
+The required changed-file check is the only package-wide run. Run it in the foreground, unpiped.
 Set the shell call's time limit to 600000 ms (see the Tool names table in
 [gx-local-tracker](../gx-local-tracker.md)): the default 120s moves it to the background.
-Iterate with `gx brief go-test -run <Test>`, then run `gx check` once at the
-end. Do not run a slow package separately first. If the call still moves to the background, follow
+Iterate with `gx brief go-test -run <Test>`, then run the required check at the end. Do not run a
+slow package separately first. If the call still moves to the background, follow
 [A check that outlasts the shell limit](../gx-local-tracker.md#a-check-that-outlasts-the-shell-limit).
 
 A ticket finishes only after a green `gx check`, or with
@@ -522,7 +536,8 @@ in the `gx-only-e2es` skill.
 5. **Repeat runs.** `--repeat-each 20`, on new or rewritten flows only
    ([repeat runs](../gx-test-guidelines/SKILL.md#repeat-runs)). Run other flow files, as neighbours,
    at this step or later.
-6. **`gx check`.** The final run, as [Other notes](#other-notes) says.
+6. **`gx check`.** Choose the command for the final run using the
+   [first-run rule](#required-changed-file-check).
 7. **Commit.**
 
 ## Check the diff against the ticket
