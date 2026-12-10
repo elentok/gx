@@ -2,7 +2,7 @@
 
 ## Decision
 
-Keep the current implementation instruction while the metered replay is pending. Five scripted CLI pairs preserved coverage and finish behavior. The Agent usage comparison remains blocked. The supported claim is that the targeted flag can remove one check invocation on a fixed snapshot when the Agent would otherwise run a plain check and then override the same unrelated guard. The net Agent usage, elapsed time, compliance with the instruction, and finish outcomes in matched runs remain unmeasured. [Baseline, `ea104b6a9`](https://github.com/elentok/gx/blob/ea104b6a9/docs/research/changed-file-check-cost.md)
+Adopt the targeted first-run instruction as a small change to the implementation skill. Use `gx check --tests-on-red-guards` only when evidence already shows a red guard is outside the ticket's changes. Keep the normal first check for green, ticket-owned or unknown guards, and keep the existing retry path when proof appears later. The cheap path removes one call in each eligible fixture without changing test coverage or finish decisions. The replay does not justify a production savings target or extra work to hunt for advance evidence.
 
 The historical cohort had 34 consecutive same-HEAD, same-tree override pairs. All 34 retries entered tests and two exposed failing tests. The first launches cost $0.30 in total. Only two pairs had an earlier matching failure on check-time HEAD, which can differ from the epic's base. These counts leave the prevalence of trustworthy pre-launch evidence and net savings unknown. [Baseline, `ea104b6a9`](https://github.com/elentok/gx/blob/ea104b6a9/docs/research/changed-file-check-cost.md#the-clearest-redundant-work)
 
@@ -29,6 +29,24 @@ env -i PATH="$(getconf PATH):$PATH" HOME="$GX_REPLAY_ROOT/home" CODEX_HOME="$GX_
 scripts/scratch-server.sh stop "$GX_REPLAY_ROOT"
 ```
 
+## Metered Agent replay
+
+The approved outer launcher ran outside the parent sandbox. Each child Codex Agent kept its workspace-write sandbox and used scratch state. All ten arms completed on GPT-6.2 Sol at low effort. The Agents used the expected check sequence and attempted finish once. The wrapper and model transcripts show no additional shell calls, ownership investigation, or test runs. Each pair selected the same files and used the same check plan. The final check's kinds, failures and exit status matched, as did the finish decision and final clean tree.
+
+| Fixture | Check calls | Input/cached input/output tokens | Agent cost | Local check seconds | Agent wall seconds |
+| --- | --- | --- | --- | --- | --- |
+| Green guards | 1 → 1 | 49639/46464/182 → 52634/44672/169 | $0.01282 → $0.02208 | 0.626 → 0.453 | 16.36 → 12.38 |
+| Known unrelated red guard | 2 → 1 | 67104/57344/256 → 52985/44672/206 | $0.02781 → $0.02315 | 0.790 → 0.516 | 17.51 → 15.08 |
+| Known red guard and failing test | 2 → 1 | 71232/62720/263 → 53160/45184/228 | $0.02593 → $0.02275 | 0.623 → 0.592 | 17.33 → 14.28 |
+| Ticket-owned red guard | 1 → 1 | 52713/44928/203 → 52797/48512/193 | $0.02209 → $0.01535 | 0.183 → 0.160 | 12.63 → 14.20 |
+| Red guard, ownership unknown | 1 → 1 | 52719/48512/216 → 52790/48512/199 | $0.01542 → $0.01540 | 0.161 → 0.152 | 13.50 → 12.15 |
+
+Current → first-run rule. Input counts include cached input. Cache-write counts were zero. List-price costs use the standard GPT-6.2 Sol rates in gx at `9cf73efc2`, per million tokens $2 uncached input, $0.10 cached input and $10 output. Usage covers the turn that chose the first check through the final response after finish. Local check times sum only the changed-file invocations and exclude base setup and finish. Agent wall time includes tool calls and model latency. [Pricing source](../../ralphloop/metrics/codex_pricing.go)
+
+Advance evidence was provided in two of five fixtures. In both, the candidate removed one changed-file check call while running the tests once. With passing tests, the finish gate waived the unrelated guard. With a failing test, both arms reported `example.invalid/fixture.TestTicketValue` and the finish gate rejected the new failure. Green guards finished successfully. Ticket-owned and unknown red guards kept the existing test skip and finish refusal. The controls made identical tool calls in each pair.
+
+The two eligible pairs cost $0.05374 under current instructions and $0.04590 under the proposed instruction, a 14.6% reduction. Across all five pairs, cost was $0.10407 and $0.09873. The three controls alone rose from $0.05033 to $0.05283 despite making identical calls. Cached and uncached tokens varied, so the measured dollar reductions describe this replay only. There is one paired run per synthetic fixture, and the historical cohort used Claude. The two earlier matching records in 34 historical retries are a weak proxy for advance ownership evidence on real tickets.
+
 ## Scripted CLI pairs
 
 After the Person authorized the replay, the script and scratch server started. Under the parent sandbox, the child Codex shell returned `sandbox-exec: sandbox_apply: Operation not permitted` before either the changed-file check or finish command could run. Six arms reported usage but none had completed a measured check-to-finish interval. The run was interrupted and the scratch server stopped. Automatic review declined a separate launch outside the parent sandbox because the Person's approval covered the isolated replay, without separately authorizing an outer process outside the parent sandbox.
@@ -47,7 +65,7 @@ The two known-red cases were the only fixtures supplied advance evidence. In eac
 
 ### Reproduce the scripted pairs
 
-Save the Python from Pending replay as `replay-direct.py`. Keep its setup, fixture construction, and reporting functions. Replace everything starting at `def run(name, arm):` with the following code. It calls the existing CLI and omits all model launches.
+Save the Python from Reproduce the metered replay as `replay-direct.py`. Keep its setup, fixture construction, and reporting functions. Replace everything starting at `def run(name, arm):` with the following code. It calls the existing CLI and omits all model launches.
 
 ```python
 def run(name, arm):
@@ -77,7 +95,7 @@ with ThreadPoolExecutor(max_workers=2) as workers:
     list(workers.map(pair, cases))
 ```
 
-From the source checkout, start the scratch server as in Pending replay. Use a fresh separate directory for the direct arms and reuse the scratch-built gx binary.
+From the source checkout, start the scratch server as in Reproduce the metered replay. Use a fresh separate directory for the direct arms and reuse the scratch-built gx binary.
 
 ```sh
 GX_DIRECT_ROOT="$(mktemp -d /private/tmp/gx-ckr.XXXXXX)"
@@ -86,9 +104,9 @@ ln -s "$GX_REPLAY_ROOT/bin/gx" "$GX_DIRECT_ROOT/bin/gx"
 python3 -I "$GX_REPLAY_ROOT/replay-direct.py" "$GX_DIRECT_ROOT" "$(command -v codex)" direct-pairs
 ```
 
-## Pending replay
+## Reproduce the metered replay
 
-The paired Agent replay still needs a launcher in which the child Codex sandbox can initialize. Automatic approval review rejected the file write for the replay harness. It treated the corrected temporary path as a retry after an earlier incorrect-path write failed, and cited the planned Agent and fixture launches. The script did run after approval. The child Codex sandbox failure described above prevented a complete metered pair. The scripted CLI observations are recorded separately.
+The smoke test and first metered launch documented above preceded the approved outer launcher. For the successful run, the Python command below ran with automatic approval outside the parent sandbox. Codex itself kept workspace-write sandboxing. Automatic approval review rejected the file write for the replay harness. It treated the corrected temporary path as a retry after an earlier incorrect-path write failed, and cited the planned Agent and fixture launches. The first launch after approval hit the child sandbox error. The subsequent approved outer launch completed all five metered pairs.
 
 From a gx checkout at `9cf73efc2`, use an empty short directory. Start the repository's scratch server and save the Python below as `$GX_REPLAY_ROOT/replay.py` with a file editor. Run the Python command, then stop the scratch server. The server's scratch Codex home supplies login and the scratch-built binary supplies check and finish behavior. The replay uses separate local tracker, state, data, repo and worktree directories for each arm. Its fixture registration has no ticket-store push remote.
 
