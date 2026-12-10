@@ -403,18 +403,32 @@ func (f *fixture) openDesign(ctx context.Context, sc scenario, addr string) erro
 	}
 	// The opening prompt is still running when `designs open` returns. A control the test sends
 	// meanwhile (Block) is overwritten when that turn ends.
-	if err := sessionsOf(f).waitFor(res.Session.ID, "past its opening turn", func(si wire.SessionInfo, _ wire.SessionChatResponse) bool {
-		return si.Status.State != wire.SessionStarting && si.Status.State != wire.SessionWorking
-	}); err != nil {
+	seeder := sessionsOf(f)
+	id := res.Session.ID
+	if sc.ClaudeLogin {
+		// The fixture sends another prompt, so wait for the opening reply and the fake's turn end.
+		err = seeder.waitTurn(id, "idle after its opening Grilling round", true, idleWithGrillingRound)
+	} else {
+		err = seeder.waitFor(id, "past its opening turn", func(si wire.SessionInfo, _ wire.SessionChatResponse) bool {
+			return si.Status.State != wire.SessionStarting && si.Status.State != wire.SessionWorking
+		})
+	}
+	if err != nil {
 		return fmt.Errorf("open design %s: %w", addr, err)
 	}
 	if slices.Contains(sc.AutoAdvanceOff, addr) {
 		// Not the CLI verb: its on|off arg validation rejects the session id.
-		if res, err := apiclient.New(server.SocketPath(f.stateD)).Sessions.SetAutoAdvance(ctx, res.Session.ID, false); err != nil || res.Refused {
+		if res, err := apiclient.New(server.SocketPath(f.stateD)).Sessions.SetAutoAdvance(ctx, id, false); err != nil || res.Refused {
 			return fmt.Errorf("auto-advance off for %s: %v %+v", addr, err, res)
 		}
 	}
 	return nil
+}
+
+func idleWithGrillingRound(si wire.SessionInfo, chat wire.SessionChatResponse) bool {
+	return si.Status.State == wire.SessionIdle && slices.ContainsFunc(chat.Questions, func(card wire.QuestionCard) bool {
+		return card.Source == wire.CardSourceRound
+	})
 }
 
 // buildOutput assembles what the fixture prints.

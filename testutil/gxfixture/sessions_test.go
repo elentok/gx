@@ -12,9 +12,33 @@ import (
 	"time"
 
 	"github.com/elentok/gx/server/sessions"
+	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/gxfixture/output"
 )
+
+func TestIdleWithGrillingRound_WaitsForTheOpeningReply(t *testing.T) {
+	t.Parallel()
+	round := wire.QuestionCard{Source: wire.CardSourceRound}
+	for _, tt := range []struct {
+		name      string
+		state     string
+		questions []wire.QuestionCard
+		want      bool
+	}{
+		{name: "idle before the opening prompt", state: wire.SessionIdle},
+		{name: "working with questions visible", state: wire.SessionWorking, questions: []wire.QuestionCard{round}},
+		{name: "idle after the opening reply", state: wire.SessionIdle, questions: []wire.QuestionCard{round}, want: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			si := wire.SessionInfo{Status: wire.SessionStatus{State: tt.state}}
+			chat := wire.SessionChatResponse{Questions: tt.questions}
+			if got := idleWithGrillingRound(si, chat); got != tt.want {
+				t.Errorf("opening turn done = %t, want %t", got, tt.want)
+			}
+		})
+	}
+}
 
 // mkControlFIFO makes the control FIFO of conv and holds its read end, as the
 // fake does, returning a read of what was sent so far.
