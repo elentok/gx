@@ -1,10 +1,11 @@
-import { Box, Link, Spinner, Text } from "@chakra-ui/react"
+import { Box, Flex, Link, Spinner, Text } from "@chakra-ui/react"
 import type { ReactNode } from "react"
 import { useNavigate, useParams } from "react-router"
 import { useConnectionContext } from "../connection"
 import { Failure } from "../design/SessionControls"
 import type {
   InitiativeAssumption,
+  InitiativeDeferred,
   InitiativeGateNote,
   InitiativeMilestone,
   InitiativePage as InitiativeData,
@@ -60,27 +61,6 @@ const cardStyle = {
   py: "2.5",
   mb: "2",
   bg: "surface.raised",
-} as const
-
-const headCell = {
-  textAlign: "left",
-  fontWeight: "500",
-  fontSize: "12px",
-  color: "text.muted",
-  py: "1",
-  px: "2",
-  borderBottomWidth: "1px",
-  borderColor: "hairline",
-  overflowWrap: "anywhere",
-} as const
-
-const bodyCell = {
-  py: "1",
-  px: "2",
-  verticalAlign: "top",
-  borderBottomWidth: "1px",
-  borderColor: "hairline",
-  overflowWrap: "anywhere",
 } as const
 
 function StateText({ value }: { value: string }) {
@@ -149,40 +129,6 @@ function SectionBody({
       {children}
       <UnparsedLines lines={unparsed} />
     </>
-  )
-}
-
-function DataTable({
-  heads,
-  rows,
-}: {
-  heads: string[]
-  rows: { key: string; cells: ReactNode[] }[]
-}) {
-  if (rows.length === 0) return null
-  return (
-    <Box as="table" w="100%" borderCollapse="collapse">
-      <Box as="thead">
-        <Box as="tr">
-          {heads.map((h) => (
-            <Box as="th" key={h} {...headCell}>
-              {h}
-            </Box>
-          ))}
-        </Box>
-      </Box>
-      <Box as="tbody">
-        {rows.map(({ key, cells }) => (
-          <Box as="tr" key={key}>
-            {cells.map((cell, c) => (
-              <Box as="td" key={heads[c]} {...bodyCell}>
-                {cell}
-              </Box>
-            ))}
-          </Box>
-        ))}
-      </Box>
-    </Box>
   )
 }
 
@@ -304,6 +250,36 @@ function AssumptionCard({ assumption }: { assumption: InitiativeAssumption }) {
   )
 }
 
+function DeferredCard({ deferred }: { deferred: InitiativeDeferred }) {
+  const fields = [
+    { label: "To", value: deferred.to },
+    { label: "From", value: deferred.from },
+    { label: "Why", value: deferred.why },
+  ]
+  return (
+    <Box as="article" aria-label={deferred.item} {...cardStyle} overflowWrap="anywhere">
+      <Flex align="center" wrap="wrap" gap="2">
+        <Text as="h3" fontWeight="600" minW="0">
+          {deferred.item}
+        </Text>
+        <Chip tone={VALUE_TONE[deferred.state] ?? "muted"}>{deferred.state}</Chip>
+      </Flex>
+      <Box as="dl" mt="2">
+        {fields.map(({ label, value }) => (
+          <Box key={label}>
+            <Text as="dt" display="inline" color="text.muted">
+              {label}
+            </Text>{" "}
+            <Text as="dd" display="inline">
+              {value}
+            </Text>
+          </Box>
+        ))}
+      </Box>
+    </Box>
+  )
+}
+
 function GateNoteBlock({ g }: { g: InitiativeGateNote }) {
   const label = (text: string) => (
     <Text as="span" color="text.muted">
@@ -412,15 +388,9 @@ function InitiativeBody({ data, refetch }: { data: InitiativeData; refetch: () =
           count={data.deferred.length}
           unparsed={unparsed("Deferred")}
         >
-          <DataTable
-            heads={["Item", "To", "Why", "From", "State"]}
-            rows={withKeys(data.deferred, (d) => `${d.item}|${d.to}|${d.from}`).map(
-              ({ key, item: d }) => ({
-                key,
-                cells: [d.item, d.to, d.why, d.from, <StateText key="state" value={d.state} />],
-              }),
-            )}
-          />
+          {withKeys(data.deferred, (d) => `${d.item}|${d.to}|${d.from}`).map(({ key, item }) => (
+            <DeferredCard key={key} deferred={item} />
+          ))}
         </SectionBody>
       </Section>
       <Section title="Gate notes">

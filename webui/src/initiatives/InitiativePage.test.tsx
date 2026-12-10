@@ -168,7 +168,7 @@ test("a Milestone shows its state, goal and links; a sketch has none and a missi
   expect(within(region).getByText(/Design: gone/)).toBeTruthy()
 })
 
-test("Assumption cards show each assumption and its evidence, and Deferred shows every column", async () => {
+test("Assumption and Deferred cards show each item's state and details", async () => {
   renderPage(ok(page))
 
   const assumptions = within(await screen.findByRole("region", { name: "Assumptions" }))
@@ -183,12 +183,20 @@ test("Assumption cards show each assumption and its evidence, and Deferred shows
     expect(card.getByText(assumption.evidence)).toBeTruthy()
   }
 
-  const rows = within(screen.getByRole("region", { name: "Deferred" })).getAllByRole("row")
-  expect(rows.map((r) => [...r.querySelectorAll("th,td")].map((c) => c.textContent))).toEqual([
-    ["Item", "To", "Why", "From", "State"],
-    ["Retry queue", "refunds", "sandbox", "pay-core", "open"],
-    ["Receipts", "unplaced", "no fit", "pay-core", "taken"],
-  ])
+  const deferred = within(screen.getByRole("region", { name: "Deferred" }))
+  const deferredCards = deferred.getAllByRole("article")
+  expect(deferredCards).toHaveLength(page.deferred.length)
+  for (const [index, item] of page.deferred.entries()) {
+    const card = within(deferredCards[index])
+    expect(card.getByRole("heading", { name: item.item })).toBeTruthy()
+    expect(card.getByText(item.state)).toBeTruthy()
+    expect(card.getAllByRole("term").map((term) => term.textContent)).toEqual(["To", "From", "Why"])
+    expect(card.getAllByRole("definition").map((definition) => definition.textContent)).toEqual([
+      item.to,
+      item.from,
+      item.why,
+    ])
+  }
 })
 
 test("a gate note shows the outcome, Assumption lines, taught and placements", async () => {
@@ -347,7 +355,9 @@ test("a stopped Initiative shows the Stopped pill, a gated Milestone with links,
   expect(ms.getAllByText("Sketch only: no Design yet")).toHaveLength(2)
   const assumptions = within(screen.getByRole("region", { name: "Assumptions" }))
   expect(assumptions.getByText("broken")).toBeTruthy()
-  expect(screen.getByText("dropped", { selector: "td span" })).toBeTruthy()
+  const deferred = within(screen.getByRole("region", { name: "Deferred" }))
+  const receipts = within(deferred.getByRole("article", { name: "Receipts" }))
+  expect(receipts.getByText("dropped")).toBeTruthy()
   const notes = screen.getByRole("region", { name: "Gate notes" })
   expect(notes.textContent).toContain("core · outcome stop")
   expect(notes.textContent).toContain("A1 · broken · twice")
