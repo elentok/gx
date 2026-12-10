@@ -11,6 +11,7 @@ import (
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/schedule"
+	harnesschoice "github.com/elentok/gx/server/harness"
 	"github.com/elentok/gx/server/index"
 	"github.com/elentok/gx/server/merge"
 	"github.com/elentok/gx/server/queue"
@@ -104,11 +105,16 @@ type queuedJudge struct {
 // returns the new running count. A held judge stays open and does not hold up
 // the next one.
 func (s *Scheduler) claimJudges(items []wire.QueueItem, running, limit int) int {
-	for _, j := range s.queuedJudges(items) {
+	judges := s.queuedJudges(items)
+	if len(judges) == 0 {
+		return running
+	}
+	resolve := s.Harness.Labeler().ResolveTicket
+	for _, j := range judges {
 		if running >= limit || s.Registry.CountJudges() >= s.JudgeLimit() {
 			break
 		}
-		launched, err := s.claimAfterAdoption(func() (*claimed, error) { return s.claimJudge(j) })
+		launched, err := s.claimAfterAdoption(func() (*claimed, error) { return s.claimJudge(j, resolve) })
 		if err != nil {
 			s.Log.Warn("claim judge", "ticket", j.addr, "err", err)
 		}
@@ -359,7 +365,7 @@ func (s *Scheduler) claimRoot(item wire.QueueItem) (*claimed, error) {
 	if s.Registry.CountRootTickets(root.String()) >= s.PerRootLimit(root) {
 		return nil, nil
 	}
-	return s.claimInRoot(addr, func(projectDir, repo string, e tickets.Epic, loaded []tickets.Epic) (tickets.Ticket, bool) {
+	return s.claimInRoot(addr, s.Harness.ResolveTicket, func(projectDir, repo string, e tickets.Epic, loaded []tickets.Epic) (tickets.Ticket, bool) {
 		s.CheckDeadlock(root, projectDir, e)
 		t, ok := s.NextUntracked(addr.Project, e)
 		if !ok {
@@ -372,12 +378,12 @@ func (s *Scheduler) claimRoot(item wire.QueueItem) (*claimed, error) {
 
 // claimJudge claims j, unless the frontier no longer offers it. No root cap
 // applies to a judge.
-func (s *Scheduler) claimJudge(j queuedJudge) (*claimed, error) {
+func (s *Scheduler) claimJudge(j queuedJudge, resolve func(tickets.Address, tickets.Ticket) harnesschoice.TicketHarness) (*claimed, error) {
 	addr, err := tickets.ParseQueuedAddress(j.item.Address)
 	if err != nil {
 		return nil, err
 	}
-	return s.claimInRoot(addr, func(_, _ string, e tickets.Epic, _ []tickets.Epic) (tickets.Ticket, bool) {
+	return s.claimInRoot(addr, resolve, func(_, _ string, e tickets.Epic, _ []tickets.Epic) (tickets.Ticket, bool) {
 		for _, t := range schedule.Frontier(e) {
 			if t.Identifier == j.ticket.Identifier && isJudge(t) && !s.Registry.Has(j.addr) {
 				return t, true
@@ -391,7 +397,11 @@ func (s *Scheduler) claimJudge(j queuedJudge) (*claimed, error) {
 // the root's queued address, and returns it, or nil when a project check or a
 // hold stops it. A claim that paused instead (ambiguous base) launches nothing,
 // so it used no slot.
-func (s *Scheduler) claimInRoot(addr tickets.Address, pick func(projectDir, repo string, e tickets.Epic, loaded []tickets.Epic) (tickets.Ticket, bool)) (*claimed, error) {
+func (s *Scheduler) claimInRoot(
+	addr tickets.Address,
+	resolve func(tickets.Address, tickets.Ticket) harnesschoice.TicketHarness,
+	pick func(projectDir, repo string, e tickets.Epic, loaded []tickets.Epic) (tickets.Ticket, bool),
+) (*claimed, error) {
 	if _, _, atCap := s.ProjectAtCap(addr.Project); atCap {
 		return nil, nil
 	}
@@ -437,7 +447,7 @@ func (s *Scheduler) claimInRoot(addr tickets.Address, pick func(projectDir, repo
 			return nil, nil
 		}
 		s.Guards.Refused.Set(ticketAddr, false)
-		resolved := s.Harness.ResolveTicket(tickets.Address{Project: addr.Project, Epic: addr.Epic, ID: t.Identifier}, t)
+		resolved := resolve(tickets.Address{Project: addr.Project, Epic: addr.Epic, ID: t.Identifier}, t)
 		if _, held := s.Explain.ClaimHold(addr.Project, t, resolved.ResolvedHarness); held {
 			return nil, nil
 		}
