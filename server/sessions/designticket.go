@@ -5,7 +5,9 @@ import (
 
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/server/sessions/chat"
+	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/oneoff"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketmove"
 )
@@ -28,8 +30,10 @@ func (c DesignClaim) WaitsForPerson() bool {
 // at a step that resolves tickets (no Destination yet, an unconfirmed
 // Destination, past Branch) or no ticket is ready; that run then detects its
 // own step. prev is the ticket this session claimed last: a run that ended
-// without closing it gets it again, so no claim is orphaned.
-func (me *MapEpics) ClaimDesignTicket(mapAddr, prev string) (c DesignClaim, ok bool, err error) {
+// without closing it gets it again, so no claim is orphaned. held lists the
+// claims a live session may hold; any other claim is stale and is handed to
+// this run before an open ticket.
+func (me *MapEpics) ClaimDesignTicket(mapAddr, prev string, held ClaimHolders) (c DesignClaim, ok bool, err error) {
 	dir, ok, err := me.epicDir(mapAddr)
 	if err != nil || !ok {
 		return DesignClaim{}, false, err
@@ -43,7 +47,7 @@ func (me *MapEpics) ClaimDesignTicket(mapAddr, prev string) (c DesignClaim, ok b
 	if !resolvesTickets(e) {
 		return DesignClaim{}, false, nil
 	}
-	t, ok := nextDesignTicket(e, prev)
+	t, ok := nextDesignTicket(e, prev, held)
 	if !ok {
 		return DesignClaim{}, false, nil
 	}
@@ -67,26 +71,79 @@ func resolvesTickets(e tickets.Epic) bool {
 		step != tickets.StepBranch && step != tickets.StepDone
 }
 
-// nextDesignTicket is prev while it is still claimed, else the lowest open,
-// unblocked ticket. A ticket waiting for the Person's probe output is left
-// for the run's own detection, which asks again.
-func nextDesignTicket(e tickets.Epic, prev string) (tickets.Ticket, bool) {
-	var next *tickets.Ticket
+// ClaimHolders says which claimed map tickets a live session may hold. A
+// claimed ticket that no live session may hold is stale: its session exited,
+// or saving the session failed after the pick.
+type ClaimHolders struct {
+	// All is set while another live Design session runs on the map. Its run
+	// may claim more than the ticket on its meta, so every claim may be its.
+	All bool
+	// IDs are the map tickets live sessions name.
+	IDs map[string]bool
+}
+
+func (h ClaimHolders) holds(id string) bool { return h.All || h.IDs[id] }
+
+// nextDesignTicket is prev while it is still claimed and no live session holds
+// it, else the lowest stale claim, else the lowest open, unblocked ticket. A
+// ticket waiting for the Person's probe output is left for the run's own
+// detection, which asks again.
+func nextDesignTicket(e tickets.Epic, prev string, held ClaimHolders) (tickets.Ticket, bool) {
+	var stale, next *tickets.Ticket
+	lower := func(t tickets.Ticket, than *tickets.Ticket) bool {
+		return than == nil || t.Number < than.Number || (t.Number == than.Number && t.Identifier < than.Identifier)
+	}
 	for i, t := range e.Tickets {
-		if prev != "" && t.Identifier == prev && t.Status == string(schema.StatusClaimed) {
-			return t, true
+		if t.Status == string(schema.StatusClaimed) && !held.holds(t.Identifier) {
+			if prev != "" && t.Identifier == prev {
+				return t, true
+			}
+			if schema.Section(t.Body, "Waiting for the Person") == "" && lower(t, stale) {
+				stale = &e.Tickets[i]
+			}
+			continue
 		}
 		if e.RenderedStatus(t) != tickets.StatusOpen || schema.Section(t.Body, "Waiting for the Person") != "" {
 			continue
 		}
-		if next == nil || t.Number < next.Number || (t.Number == next.Number && t.Identifier < next.Identifier) {
+		if lower(t, next) {
 			next = &e.Tickets[i]
 		}
 	}
-	if next == nil {
-		return tickets.Ticket{}, false
+	switch {
+	case stale != nil:
+		return *stale, true
+	case next != nil:
+		return *next, true
 	}
-	return *next, true
+	return tickets.Ticket{}, false
+}
+
+// claimHolders lists the map tickets that live sessions other than self may
+// hold on the map at mapAddr. A session is live until its meta records an
+// exit. An unreadable session list counts every claim as held, so a pick never
+// takes a ticket from a live session.
+func (mg *Manager) claimHolders(mapAddr, self string) ClaimHolders {
+	metas, err := mg.ListSessionMetas()
+	if err != nil {
+		mg.log.Warn("design run: list sessions for map claims", "map", mapAddr, "err", err)
+		return ClaimHolders{All: true}
+	}
+	h := ClaimHolders{IDs: map[string]bool{}}
+	for _, m := range metas {
+		if m.ID == self || m.Status.State == wire.SessionExited {
+			continue
+		}
+		for _, addr := range []string{m.Ticket, m.FixOf} {
+			if epic, id, ok := strings.Cut(addr, "/"); ok && epic == mapAddr {
+				h.IDs[id] = true
+			}
+		}
+		if m.IsDesign() && oneoff.EpicAddress(m.Ticket) == mapAddr {
+			h.All = true
+		}
+	}
+	return h
 }
 
 // designTicketPrompt claims the ticket the next run of the Design session
@@ -103,7 +160,7 @@ func (mg *Manager) designTicketPrompt(meta *Meta, epic string) (string, bool) {
 	if !meta.IsDesign() {
 		return "", false
 	}
-	c, ok, err := mg.Maps.ClaimDesignTicket(meta.Ticket, meta.DesignTicket)
+	c, ok, err := mg.Maps.ClaimDesignTicket(meta.Ticket, meta.DesignTicket, mg.claimHolders(meta.Ticket, meta.ID))
 	if err != nil {
 		mg.log.Warn("design run: claim map ticket", "session", meta.ID, "map", meta.Ticket, "err", err)
 		return "", false

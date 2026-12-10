@@ -85,3 +85,44 @@ func TestDesignsOpen_ChosenTicketIsNotClaimed(t *testing.T) {
 		t.Errorf("ticket 03 status = %s, want open", tk.Status)
 	}
 }
+
+// A ticket left claimed by a session that has exited goes to the next Open
+// before any open ticket, so the Design does not stall on it.
+func TestDesignsOpen_ReclaimsTheTicketOfAnExitedSession(t *testing.T) {
+	t.Parallel()
+	f := startChartedDesign(t)
+	old := f.open(t, "proj:map", false).Session
+	waitForHolder(t, filepath.Join(f.h.SessionsDir, old.ID))
+	f.stop(t, old.ID)
+	res := f.open(t, "proj:map", false)
+	if res.Refused || res.Session == nil || res.Session.ID == old.ID {
+		t.Fatalf("open = %+v, old %s", res, old.ID)
+	}
+	if p := readMeta(t, f.h, res.Session.ID)["first_prompt"]; p != "/gx-design proj:map/03" {
+		t.Errorf("first prompt = %v, want /gx-design proj:map/03", p)
+	}
+}
+
+// A claim with no session at all (saving the session failed after the pick)
+// is not stuck: the next Open takes it before the open ticket.
+func TestDesignsOpen_ReclaimsAClaimWithNoSession(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	servertest.WriteTicketWith(t, store, "proj", "map", "01", "first", servertest.TicketOpts{Type: "grilling", Status: "open"})
+	servertest.WriteTicketWith(t, store, "proj", "map", "02", "second", servertest.TicketOpts{Type: "grilling", Status: "claimed"})
+	md := "---\nkind: map\ndesign_step: resolve-tickets\n---\n\n## Destination\n\nA place.\n"
+	if err := os.WriteFile(filepath.Join(store, "proj", "map", "ticket.md"), []byte(md), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f := startDesignsIn(t, store)
+	res := f.open(t, "proj:map", false)
+	if res.Refused || res.Session == nil {
+		t.Fatalf("open = %+v", res)
+	}
+	if p := readMeta(t, f.h, res.Session.ID)["first_prompt"]; p != "/gx-design proj:map/02" {
+		t.Errorf("first prompt = %v, want /gx-design proj:map/02", p)
+	}
+	if tk := mapTicket(t, f, "01-first.md"); tk.Status != schema.StatusOpen {
+		t.Errorf("ticket 01 status = %s, want open", tk.Status)
+	}
+}

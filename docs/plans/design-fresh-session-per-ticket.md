@@ -46,11 +46,32 @@ ends after it.
 - [x] Run gx-verify in working-changes mode (all pass except the known untracked `Trace-*.json.gz`
       filesize failure)
 
+## Stale claims
+
+A ticket stayed `claimed` after its session exited (a crash, a stop, or a fresh Open). The pick
+skipped claimed tickets, so that ticket never ran again and the Design could stall. Saving a new
+session after the pick could also fail and leave a claim with no session.
+
+- `Manager.claimHolders` reads every session meta. A session is live until its meta records
+  `exited` (the session watch writes this when the holder's stream ends). It skips the picking
+  session itself.
+- A live session holds the ticket its `ticket` or `fix_of` names on the map. A live Design session
+  on the map holds every claim, because its run may claim more than `design_ticket`.
+- `nextDesignTicket` order: `prev` if it is claimed and no live session holds it, then the lowest
+  claim no live session holds (skipping `## Waiting for the Person`), then the lowest open ticket.
+- A failed save needs no release. Its claim has no live holder, so the next pick takes it.
+- If the session list cannot be read, every claim counts as held.
+
+- [x] Pick stale claims before open tickets; never take a live session's claim
+- [x] Tests: `TestNextDesignTicket`, `TestClaimHolders`,
+      `TestDesignsOpen_ReclaimsTheTicketOfAnExitedSession`, `TestDesignsOpen_ReclaimsAClaimWithNoSession`
+
 ## Not done here
 
 - The first run that the web "Open" starts still types `/gx-design <epic>` (or the address the
   person chose). Only Continue picks.
 - Not run in a real Design yet.
+- A claim taken by hand (`gx tickets set --status claimed`) with no live session counts as stale.
 - The charting handoff path (`restartOnWorker`) uses the same pick, but no test covers it.
 - Auto-advance stops after 5 sends in a row (`MaxAutoSends`). With one ticket per run, a long
   stretch of research tickets reaches that cap sooner.
