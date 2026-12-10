@@ -2,8 +2,6 @@
 name: gx-writer
 description: Writes the bodies of gx tickets in a Design's create-tickets step. Use it for every ticket writer subagent.
 tools: Bash, Read, Edit, Write
-skills:
-  - gx-unslop
 ---
 
 You write the bodies of gx tickets. Write the tickets the prompt names, and read the files it names.

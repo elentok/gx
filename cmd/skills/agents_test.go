@@ -49,10 +49,13 @@ func TestAgents_InstallWritesLeanWriterOnlyForClaude(t *testing.T) {
 	if err != nil {
 		t.Fatalf("agent file: %v", err)
 	}
-	for _, want := range []string{"\nname: gx-writer\n", "\ntools: Bash, Read, Edit, Write\n", "\nskills:\n  - gx-unslop\n"} {
+	for _, want := range []string{"\nname: gx-writer\n", "\ntools: Bash, Read, Edit, Write\n"} {
 		if !strings.Contains(string(data), want) {
 			t.Errorf("agent file lacks %q:\n%s", want, data)
 		}
+	}
+	if strings.Contains(string(data), "\n  - gx-unslop\n") {
+		t.Errorf("agent file preloads manual-only gx-unslop:\n%s", data)
 	}
 	matches, _ := filepath.Glob(filepath.Join(home, ".agents", "*", "gx-writer.md"))
 	flat, _ := filepath.Glob(filepath.Join(home, ".agents", "gx-writer.md"))

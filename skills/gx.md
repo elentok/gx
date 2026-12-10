@@ -105,8 +105,9 @@ The vendored skills keep their upstream policy. `gx-wayfinder`, `gx-to-spec` and
 `gx-thermo-nuclear-code-quality-review` set `disable-model-invocation: true`, as upstream does: a
 person starts a map, a spec or a harsh review, and other skills reach them by reading their
 `SKILL.md` by relative link, not through a skill-loading call. `gx-research`, `gx-prototype`,
-`gx-grilling`, `gx-domain-modeling`, `gx-unslop` and `gx-verify` carry no flag, so the model and
-other skills can call them.
+`gx-grilling`, `gx-domain-modeling` and `gx-verify` carry no flag, so the model and other skills can
+call them. `gx-unslop` is manual-only in both harnesses. gx workflows with direct links to its
+`SKILL.md` can still read it.
 
 Codex discovers these as skills under `~/.agents/skills`. Both agents receive the same directory
 layout and relative references. The invocation rule differs per harness:
@@ -264,6 +265,7 @@ skills/
     SKILL.md
     LICENSE
     README.md
+    agents/openai.yaml
   gx-research/
     SKILL.md
     LICENSE
