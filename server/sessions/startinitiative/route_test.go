@@ -41,7 +41,7 @@ func requireRefused(t *testing.T, f rigs.DesignsFixture, address string) {
 }
 
 func startError(f rigs.DesignsFixture) string {
-	return server.InitiativeStarter(f.H.Server).StartError("proj", "finisher")
+	return server.InitiativeStarter(f.H.Server).StartError("proj", "finisher", "")
 }
 
 // breakTrunk makes every start fail: the project file loses its repo.
@@ -117,7 +117,7 @@ func TestStartSessionRoute_RefusesWhatIsNotAnUnshapedInitiative(t *testing.T) {
 	if live := f.Live(t); len(live) != 0 {
 		t.Errorf("live sessions = %+v, want none", live)
 	}
-	if msg := server.InitiativeStarter(f.H.Server).StartError("proj", "alpha"); msg != "" {
+	if msg := server.InitiativeStarter(f.H.Server).StartError("proj", "alpha", ""); msg != "" {
 		t.Errorf("start error of proj:alpha = %q, want none", msg)
 	}
 }
@@ -147,6 +147,60 @@ func TestStartSessionRoute_FindsAnInitiativeWrittenAfterTheStart(t *testing.T) {
 	rigs.WriteEpicFiles(t, store, "fresh", initiativeMD+"- m | m name | goal: gm\n", nil)
 	servertest.SetProjectRepoNoAutoMerge(t, store, "proj", f.Repo)
 	sessionID(t, call(t, f, "proj:fresh"))
+}
+
+func TestStartSessionRoute_PlansInANewSessionAfterReview(t *testing.T) {
+	t.Parallel()
+	f, store := start(t)
+	const milestones = "- first | First | goal: prove it | design: first-design\n- second | Second | goal: ship it\n"
+	const address = "proj:next"
+	rigs.WriteEpicFiles(t, store, "next", initiativeMD+milestones, nil)
+	rigs.WriteEpicFiles(t, store, "first-design", "---\nstatus: open\nkind: map\ninitiative: next\nmilestone: first\nslices:\n  - epic: first-design-impl\n    branch: first-design-impl\n---\n", nil)
+	rigs.WriteEpicFiles(t, store, ".archive/first-design-impl", "---\nstatus: open\nmerged_at: 2026-01-01T10:00:00Z\n---\n", nil)
+	servertest.SetProjectRepoNoAutoMerge(t, store, "proj", f.Repo)
+
+	review := wireinitiative.MilestoneAction{Kind: "review", Milestone: "first"}
+	plan := wireinitiative.MilestoneAction{Kind: "plan", Milestone: "second"}
+	launch := func(action wireinitiative.MilestoneAction) wire.SessionResult {
+		t.Helper()
+		res, err := f.H.Client.Sessions.StartInitiative(f.Ctx, wireinitiative.StartSessionRequest{Address: address, MilestoneAction: &action})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	checkPage := func(action wireinitiative.MilestoneAction, id string) {
+		t.Helper()
+		p, err := f.H.Client.Reads.InitiativeDetail(f.Ctx, address)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.MilestoneAction == nil || *p.MilestoneAction != action || p.SessionID != id {
+			t.Errorf("page action = %+v, session = %q, want %+v and %q", p.MilestoneAction, p.SessionID, action, id)
+		}
+	}
+
+	if res := launch(plan); !res.Refused {
+		t.Fatalf("plan before Gate = %+v, want refusal", res)
+	}
+	checkPage(review, "")
+	reviewID := sessionID(t, launch(review))
+	checkPage(review, reviewID)
+
+	rigs.WriteEpicFiles(t, store, "next", initiativeMD+milestones+"\n## Gate notes\n\n### first\noutcome: continue\n", nil)
+	servertest.SetProjectRepoNoAutoMerge(t, store, "proj", f.Repo)
+	if res := launch(review); !res.Refused {
+		t.Fatalf("review after Gate = %+v, want refusal", res)
+	}
+	checkPage(plan, "")
+	planID := sessionID(t, launch(plan))
+	checkPage(plan, planID)
+	if planID == reviewID {
+		t.Fatal("planning reused the review session")
+	}
+	if again := sessionID(t, launch(plan)); again != planID {
+		t.Errorf("second planning request = %s, want %s", again, planID)
+	}
 }
 
 func TestStartError_IsKeptUntilAStartSucceeds(t *testing.T) {

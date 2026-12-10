@@ -98,15 +98,18 @@ func (s *Epics) InitiativeDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	page := initiativePage(root.Project, live[i], live, archived)
-	running, err := s.InitiativeStarts.Running(root.Project, root.Epic)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	if page.Unshaped || page.MilestoneAction != nil {
+		step := page.MilestoneAction.Key()
+		running, err := s.InitiativeStarts.Running(root.Project, root.Epic, step)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		if running != nil {
+			page.SessionID = running.ID
+		}
+		page.StartError = s.InitiativeStarts.StartError(root.Project, root.Epic, step)
 	}
-	if running != nil {
-		page.SessionID = running.ID
-	}
-	page.StartError = s.InitiativeStarts.StartError(root.Project, root.Epic)
 	wire.WriteJSON(w, page)
 }
 
@@ -133,6 +136,9 @@ func initiativePage(project string, e tickets.Epic, live, archived []tickets.Epi
 		Unshaped: v.Unshaped(), Destination: schema.Section(e.Body, "Destination"),
 		Milestones: []wireinitiative.InitiativeMilestone{}, Assumptions: []wireinitiative.InitiativeAssumption{},
 		Deferred: []wireinitiative.InitiativeDeferred{}, GateNotes: []wireinitiative.InitiativeGateNote{}, Unparsed: []wireinitiative.InitiativeUnparsed{},
+	}
+	if kind, milestone := v.MilestoneAction(); kind != "" {
+		p.MilestoneAction = &wireinitiative.MilestoneAction{Kind: kind, Milestone: milestone}
 	}
 	for _, m := range v.Milestones {
 		wm := wireinitiative.InitiativeMilestone{

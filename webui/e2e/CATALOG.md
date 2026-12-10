@@ -675,7 +675,7 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
 - **211. Initiative on the Epics page:**
   - scenario `initiative-epics-cards`: the Implementation and Design cards show "Milestone N of ship-sync" inside the
     card, a plain Design card has none and the Initiative has no card;
-  - the link opens the implementing Initiative page (CLI agrees, empty Gate notes naming `/gx-initiative`), its Impl
+  - the link opens the implementing Initiative page (CLI agrees and Gate notes are empty), its Impl
     epic and Design links open headers that show the same line and link back.
 - **251. Slices on the wire and the web:**
   - scenario `initiative-two-slice`: only the Milestone whose Design has Slices sends them on the CLI wire, in list

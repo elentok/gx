@@ -376,7 +376,7 @@ test("211. Initiative on the Epics page", async ({ page, start }) => {
   const cli = await expectPageMatchesCli(page, fixture, ADDRESS, "Active")
   expect(cli.milestones[0].state).toBe("implementing")
   await expectOneColumn(page)
-  await expect(region(page, "Gate notes")).toContainText("/gx-initiative demo:ship-sync")
+  await expect(region(page, "Gate notes")).toContainText("No gate yet")
 
   // The Milestone links lead to the epic and Design headers, which show the same line and lead back.
   await region(page, "Milestones").getByRole("link", { name: "Impl epic: sync-core-impl" }).click()

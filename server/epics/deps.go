@@ -114,10 +114,10 @@ type Deps struct {
 	DesignUncharted func(epicAddr string, e tickets.Epic) (bool, error)
 	// PromoteState is Promoter.State.
 	PromoteState func(epicAddr string) (running bool, session, failure string)
-	// Initiatives holds what the Initiative page says about its Start session.
+	// InitiativeStarts holds what the Initiative page says about its session.
 	InitiativeStarts interface {
-		Running(project, slug string) (*wire.SessionInfo, error)
-		StartError(project, slug string) string
+		Running(project, slug, step string) (*wire.SessionInfo, error)
+		StartError(project, slug, step string) string
 	}
 	// SubagentRuns is a session's subagent runs and its current call.
 	SubagentRuns func(id string) ([]chat.SubagentRun, *wire.SessionInFlightTool, error)

@@ -10,10 +10,19 @@ at its size limit.
 
 /**
  * StartSessionRequest names the Initiative, as `project:slug`, whose session to
- * start. POST /v1/initiatives/start-session, answered by a wire.SessionResult.
+ * start. A missing MilestoneAction starts initial shaping.
+ * POST /v1/initiatives/start-session, answered by a wire.SessionResult.
  */
 export interface StartSessionRequest {
   address: string;
+  milestone_action?: MilestoneAction;
+}
+/**
+ * MilestoneAction identifies the review or planning session the person selected.
+ */
+export interface MilestoneAction {
+  kind: string;
+  milestone: string;
 }
 /**
  * UnfinishedPromote is a promote that removed the Design and then failed to
@@ -62,9 +71,9 @@ export interface InitiativeRow {
 }
 /**
  * InitiativePage is one Initiative's page data. GET /v1/initiatives/detail.
- * Unshaped means no Milestone has a Design. SessionID is the session gx started
- * for the Initiative that has not exited, and StartError the message of its last
- * failed start; both are empty when there is none.
+ * Unshaped means no Milestone has a Design. MilestoneAction, when present, is
+ * the next session action after shaping. SessionID and StartError describe
+ * the current step's running session and last failed start, respectively.
  */
 export interface InitiativePage {
   address: string;
@@ -73,6 +82,7 @@ export interface InitiativePage {
   state: string;
   stopped_at: number /* int */;
   unshaped: boolean;
+  milestone_action?: MilestoneAction;
   session_id: string;
   start_error: string;
   destination: string;

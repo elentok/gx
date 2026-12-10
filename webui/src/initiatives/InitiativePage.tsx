@@ -204,7 +204,7 @@ function MilestoneLinks({ m }: { m: InitiativeMilestone }) {
   return <DesignLinks m={m} />
 }
 
-function MilestoneBlock({ m }: { m: InitiativeMilestone }) {
+function MilestoneBlock({ m, children }: { m: InitiativeMilestone; children?: ReactNode }) {
   const tone = MILESTONE_TONE[m.state] ?? "muted"
   return (
     <Box {...cardStyle} data-mock-part="milestone">
@@ -222,6 +222,7 @@ function MilestoneBlock({ m }: { m: InitiativeMilestone }) {
       <Box>
         <MilestoneLinks m={m} />
       </Box>
+      {children}
     </Box>
   )
 }
@@ -306,21 +307,27 @@ function GateNoteBlock({ g }: { g: InitiativeGateNote }) {
   )
 }
 
-/** The controls of an unshaped Initiative: start its shaping session, or open the running one. */
-function Shaping({ data, refetch }: { data: InitiativeData; refetch: () => void }) {
+function InitiativeSession({
+  data,
+  label,
+  refetch,
+}: {
+  data: InitiativeData
+  label: string
+  refetch: () => void
+}) {
   const navigate = useNavigate()
   const { run, pending } = useWrite()
-  if (!data.unshaped) return null
   const start = async () => {
-    await run(() => postStartSession({ address: data.address }), {
-      onDone: (res) => res.session && navigate(agentPath(res.session.id)),
-    })
+    await run(
+      () => postStartSession({ address: data.address, milestone_action: data.milestone_action }),
+      { onDone: (res) => res.session && navigate(agentPath(res.session.id)) },
+    )
     // Also after a refusal: the page data holds the start error.
     refetch()
   }
   return (
-    <Box mt="6" display="flex" flexDirection="column" alignItems="flex-start" gap="2">
-      <Text color="text.muted">Not shaped yet.</Text>
+    <>
       <Failure>{data.start_error ? `The session did not start: ${data.start_error}` : ""}</Failure>
       {data.session_id ? (
         <Link href={agentHref(data.session_id)} color="tone.running.fg">
@@ -329,10 +336,10 @@ function Shaping({ data, refetch }: { data: InitiativeData; refetch: () => void 
       ) : (
         <Button tone="running" disabled={pending} onClick={start}>
           {pending && <Spinner size="sm" />}
-          Start session
+          {label}
         </Button>
       )}
-    </Box>
+    </>
   )
 }
 
@@ -340,6 +347,7 @@ function InitiativeBody({ data, refetch }: { data: InitiativeData; refetch: () =
   const state = INITIATIVE_STATE[data.state] ?? { label: data.state, tone: "muted" as Tone }
   const unparsed = (section: string) => data.unparsed.filter((u) => u.section === section)
   const paragraphs = data.destination.split(/\n\s*\n/).filter((p) => p.trim())
+  const action = data.milestone_action
   return (
     <Box maxW="860px" mx="auto" w="100%">
       <PageHeader
@@ -352,7 +360,12 @@ function InitiativeBody({ data, refetch }: { data: InitiativeData; refetch: () =
         }
         subtitle={`${data.project} · initiative`}
       />
-      <Shaping data={data} refetch={refetch} />
+      {data.unshaped && (
+        <Box mt="6" display="flex" flexDirection="column" alignItems="flex-start" gap="2">
+          <Text color="text.muted">Not shaped yet.</Text>
+          <InitiativeSession data={data} label="Start session" refetch={refetch} />
+        </Box>
+      )}
       <Section title="Destination">
         <SectionBody empty="No Destination written yet." count={paragraphs.length} unparsed={[]}>
           {withKeys(paragraphs, (p) => p).map(({ key, item }) => (
@@ -367,7 +380,18 @@ function InitiativeBody({ data, refetch }: { data: InitiativeData; refetch: () =
           unparsed={unparsed("Milestones")}
         >
           {withKeys(data.milestones, (m) => String(m.number)).map(({ key, item }) => (
-            <MilestoneBlock key={key} m={item} />
+            <MilestoneBlock key={key} m={item}>
+              {action?.milestone === item.slug && (
+                <Box mt="2">
+                  <InitiativeSession
+                    key={action.kind}
+                    data={data}
+                    label={action.kind === "review" ? "Review milestone" : "Plan this milestone"}
+                    refetch={refetch}
+                  />
+                </Box>
+              )}
+            </MilestoneBlock>
           ))}
         </SectionBody>
       </Section>
@@ -397,8 +421,7 @@ function InitiativeBody({ data, refetch }: { data: InitiativeData; refetch: () =
         <SectionBody
           empty={
             <span data-mock-part="gate-empty">
-              No gate yet. The gate runs when every Slice is merged: re-run{" "}
-              <code>/gx-initiative {data.address}</code>.
+              No gate yet. The gate runs when every Slice is merged.
             </span>
           }
           count={data.gate_notes.length}

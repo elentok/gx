@@ -18,6 +18,14 @@ func (h initiativeHost) Epics(project string) ([]tickets.Epic, error) {
 	return h.projects.Epics(project)
 }
 
+func (h initiativeHost) ArchivedEpics(project string) ([]tickets.Epic, error) {
+	dir, err := h.projects.Dir(project)
+	if err != nil {
+		return nil, err
+	}
+	return tickets.LoadArchivedMeta(dir)
+}
+
 func (h initiativeHost) SessionMetas() ([]sessions.Meta, error) {
 	return h.sessions.ListSessionMetas()
 }
@@ -30,8 +38,8 @@ func (h initiativeHost) TrunkCheckout(project string) string {
 	return ticketgit.TrunkCheckout(h.cfg.TicketStore, project)
 }
 
-func (h initiativeHost) CreateSession(req wire.CreateSessionRequest, initiative string) (wire.SessionResult, error) {
-	return h.sessions.CreateSession(req, sessions.SessionCtx{Initiative: initiative})
+func (h initiativeHost) CreateSession(req wire.CreateSessionRequest, initiative, step string) (wire.SessionResult, error) {
+	return h.sessions.CreateSession(req, sessions.SessionCtx{Initiative: initiative, InitiativeStep: step})
 }
 
 func (h initiativeHost) Workspace(key string) string { return h.workspaces.Workspace(key) }

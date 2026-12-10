@@ -209,13 +209,13 @@ test("a gate note shows the outcome, Assumption lines, taught and placements", a
   expect(region.textContent).toContain("Placements: Retry queue to refunds")
 })
 
-test("empty lists show empty-state lines, and Gate notes names /gx-initiative with the address", async () => {
+test("empty sections show empty-state lines", async () => {
   renderPage(ok({ ...page, destination: "", assumptions: [], deferred: [], gate_notes: [] }))
 
   expect(await screen.findByText("Nothing deferred.")).toBeTruthy()
   expect(screen.getByText("No Assumptions yet.")).toBeTruthy()
   expect(screen.getByText("No Destination written yet.")).toBeTruthy()
-  expect(screen.getByText("/gx-initiative gx:payments-rewrite")).toBeTruthy()
+  expect(screen.getByText(/No gate yet/)).toBeTruthy()
 })
 
 test("an unparsed line shows verbatim in each section and drops nothing", async () => {
@@ -446,6 +446,34 @@ test("a press posts once and goes to the new session", async () => {
   expect(JSON.parse(String(startPosts()[0][1]?.body))).toEqual({ address: "gx:payments-rewrite" })
 })
 
+test.each([
+  { kind: "review", label: "Review milestone" },
+  { kind: "plan", label: "Plan this milestone" },
+])("$label opens the session for the selected Milestone", async ({ kind, label }) => {
+  const action = { kind, milestone: "refunds" }
+  const detail = {
+    ...page,
+    milestones: [page.milestones[0], ms({ number: 2, slug: "refunds", name: "Refunds" })],
+    milestone_action: action,
+  }
+  renderPage((url) =>
+    url === "/v1/initiatives/start-session"
+      ? new Response(JSON.stringify({ session: { id: "s-9" } }))
+      : new Response(JSON.stringify(detail)),
+  )
+
+  const button = await screen.findByRole("button", { name: label })
+  expect(button.closest('[data-mock-part="milestone"]')?.textContent).toContain("2. Refunds")
+  fireEvent.click(button)
+
+  await waitFor(() => expect(window.location.hash).toBe("#/agents/s-9"))
+  expect(startPosts()).toHaveLength(1)
+  expect(JSON.parse(String(startPosts()[0][1]?.body))).toEqual({
+    address: page.address,
+    milestone_action: action,
+  })
+})
+
 test("a refused press keeps the page and reads the start error again", async () => {
   let failed = false
   renderPage((url) => {
@@ -565,7 +593,5 @@ test("the empty gate text says that the gate runs when every Slice is merged", a
   renderPage(ok({ ...page, gate_notes: [] }))
 
   const region = await screen.findByRole("region", { name: "Gate notes" })
-  expect(region.textContent).toContain(
-    "No gate yet. The gate runs when every Slice is merged: re-run /gx-initiative gx:payments-rewrite.",
-  )
+  expect(region.textContent).toContain("No gate yet. The gate runs when every Slice is merged.")
 })

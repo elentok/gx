@@ -16,8 +16,9 @@ type fakeHost struct {
 	created []wire.CreateSessionRequest
 }
 
-func (h *fakeHost) Epics(string) ([]tickets.Epic, error)   { return nil, nil }
-func (h *fakeHost) SessionMetas() ([]sessions.Meta, error) { return nil, nil }
+func (h *fakeHost) Epics(string) ([]tickets.Epic, error)         { return nil, nil }
+func (h *fakeHost) ArchivedEpics(string) ([]tickets.Epic, error) { return nil, nil }
+func (h *fakeHost) SessionMetas() ([]sessions.Meta, error)       { return nil, nil }
 
 func (h *fakeHost) LaunchHarness(string) string { return h.harness }
 func (h *fakeHost) TrunkCheckout(string) string { return "/trunk" }
@@ -25,7 +26,7 @@ func (h *fakeHost) Workspace(string) string     { return "default" }
 func (h *fakeHost) SetMember(_, _ string) error { return nil }
 func (h *fakeHost) Changed(string)              {}
 
-func (h *fakeHost) CreateSession(req wire.CreateSessionRequest, _ string) (wire.SessionResult, error) {
+func (h *fakeHost) CreateSession(req wire.CreateSessionRequest, _, _ string) (wire.SessionResult, error) {
 	h.created = append(h.created, req)
 	return wire.SessionResult{Session: &wire.SessionInfo{ID: "new"}}, h.err
 }

@@ -4,9 +4,25 @@
 package initiative
 
 // StartSessionRequest names the Initiative, as `project:slug`, whose session to
-// start. POST /v1/initiatives/start-session, answered by a wire.SessionResult.
+// start. A missing MilestoneAction starts initial shaping.
+// POST /v1/initiatives/start-session, answered by a wire.SessionResult.
 type StartSessionRequest struct {
-	Address string `json:"address"`
+	Address         string           `json:"address"`
+	MilestoneAction *MilestoneAction `json:"milestone_action,omitempty"`
+}
+
+// MilestoneAction identifies the review or planning session the person selected.
+type MilestoneAction struct {
+	Kind      string `json:"kind"`
+	Milestone string `json:"milestone"`
+}
+
+// Key distinguishes the session for this step from prior sessions of the Initiative.
+func (a *MilestoneAction) Key() string {
+	if a == nil {
+		return ""
+	}
+	return a.Kind + "/" + a.Milestone
 }
 
 // UnfinishedPromote is a promote that removed the Design and then failed to
@@ -51,24 +67,25 @@ type InitiativeRow struct {
 }
 
 // InitiativePage is one Initiative's page data. GET /v1/initiatives/detail.
-// Unshaped means no Milestone has a Design. SessionID is the session gx started
-// for the Initiative that has not exited, and StartError the message of its last
-// failed start; both are empty when there is none.
+// Unshaped means no Milestone has a Design. MilestoneAction, when present, is
+// the next session action after shaping. SessionID and StartError describe
+// the current step's running session and last failed start, respectively.
 type InitiativePage struct {
-	Address     string                 `json:"address"`
-	Project     string                 `json:"project"`
-	Slug        string                 `json:"slug"`
-	State       string                 `json:"state"`
-	StoppedAt   int                    `json:"stopped_at"`
-	Unshaped    bool                   `json:"unshaped"`
-	SessionID   string                 `json:"session_id"`
-	StartError  string                 `json:"start_error"`
-	Destination string                 `json:"destination"`
-	Milestones  []InitiativeMilestone  `json:"milestones"`
-	Assumptions []InitiativeAssumption `json:"assumptions"`
-	Deferred    []InitiativeDeferred   `json:"deferred"`
-	GateNotes   []InitiativeGateNote   `json:"gate_notes"`
-	Unparsed    []InitiativeUnparsed   `json:"unparsed"`
+	Address         string                 `json:"address"`
+	Project         string                 `json:"project"`
+	Slug            string                 `json:"slug"`
+	State           string                 `json:"state"`
+	StoppedAt       int                    `json:"stopped_at"`
+	Unshaped        bool                   `json:"unshaped"`
+	MilestoneAction *MilestoneAction       `json:"milestone_action,omitempty"`
+	SessionID       string                 `json:"session_id"`
+	StartError      string                 `json:"start_error"`
+	Destination     string                 `json:"destination"`
+	Milestones      []InitiativeMilestone  `json:"milestones"`
+	Assumptions     []InitiativeAssumption `json:"assumptions"`
+	Deferred        []InitiativeDeferred   `json:"deferred"`
+	GateNotes       []InitiativeGateNote   `json:"gate_notes"`
+	Unparsed        []InitiativeUnparsed   `json:"unparsed"`
 }
 
 // InitiativeAssumption is one parsed Assumption.

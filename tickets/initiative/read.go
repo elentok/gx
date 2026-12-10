@@ -104,6 +104,32 @@ func (v View) Unshaped() bool {
 	return !slices.ContainsFunc(v.Milestones, func(m MilestoneView) bool { return m.Design != "" })
 }
 
+// MilestoneAction is the next session the Initiative can start after shaping.
+// It returns the action and its Milestone slug, or two empty strings.
+func (v View) MilestoneAction() (action, slug string) {
+	if v.State != StateActive || len(v.Problems) > 0 {
+		return "", ""
+	}
+	for i, m := range slices.Backward(v.Milestones) {
+		if m.Design == "" {
+			continue
+		}
+		switch m.State {
+		case MilestoneMerged:
+			if !slices.ContainsFunc(m.Slices, func(s SliceView) bool { return !s.Merged }) {
+				return "review", m.Slug
+			}
+		case MilestoneGated:
+			_, outcome, gated := gateInfo(v.Body.GateNotes)
+			if gated == m.Slug && (outcome == OutcomeContinue || outcome == OutcomeReshape) && i+1 < len(v.Milestones) {
+				return "plan", v.Milestones[i+1].Slug
+			}
+		}
+		break
+	}
+	return "", ""
+}
+
 // Read derives the View of an Initiative epic. live and archived are the
 // project's epics; an archived epic counts as existing. Its only IO is reading
 // the draft manifest of a linked Design with an empty Slice list.

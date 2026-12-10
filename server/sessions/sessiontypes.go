@@ -13,9 +13,7 @@ import (
 	"github.com/elentok/gx/server/wire"
 )
 
-// sessionCtx is what the server's own callers set on a session create that the
-// body does not carry. It travels beside the CreateSessionRequest, never
-// inside it.
+// SessionCtx carries server-only options beside a CreateSessionRequest.
 type SessionCtx struct {
 	// design marks the session Design although Ticket has no map epic yet.
 	design bool
@@ -44,9 +42,9 @@ type SessionCtx struct {
 	// PrevDesignTicket is the map ticket the session this one replaces
 	// claimed last; while it is still claimed, the pick hands it over again.
 	PrevDesignTicket string
-	// Initiative is the `project:slug` the session was started to shape. It is
-	// not a flow: the session stays a plain chat.
-	Initiative string
+	// Initiative identifies the `project:slug` of this plain chat.
+	Initiative     string
+	InitiativeStep string // Empty for initial shaping.
 	// webChat marks the web's new plain chat path.
 	webChat bool
 }
@@ -77,8 +75,9 @@ type Meta struct {
 	FlowKey string       `json:"flow_key,omitempty"`
 	// FixOf is the ticket address (or project name) a Fix agent fixes.
 	FixOf string `json:"fix_of,omitempty"`
-	// Initiative is SessionCtx.Initiative.
-	Initiative string `json:"initiative,omitempty"`
+	// Initiative and InitiativeStep come from SessionCtx.
+	Initiative     string `json:"initiative,omitempty"`
+	InitiativeStep string `json:"initiative_step,omitempty"`
 	// RunTicket is the ticket a Queue agent works on; only ReadableSession sets it.
 	RunTicket string `json:"-"`
 	// LaunchDesign is set only by a design launch path. Design alone (set by
