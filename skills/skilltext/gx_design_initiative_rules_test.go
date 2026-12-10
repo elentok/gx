@@ -13,7 +13,8 @@ func TestGxDesignInitiativeRules(t *testing.T) {
 			"not a numbered step", "start of every run", "Destination", "Milestone entry", "Assumptions",
 			"deferred items", "stop, name the broken link", "is not this map's own slug",
 			"not the other Milestones", "never edits the Destination, the Milestone list or any Assumption",
-			"never formats an Initiative line")
+			"never formats an Initiative line",
+			"`gx tickets section <project:initiative> <heading>`", "never the whole Initiative")
 		requirePhrases(t, "gx-design", text,
 			"1. **The map has no `## Destination`**", "2. **`destination_unconfirmed: true`**")
 	})
@@ -72,7 +73,7 @@ func TestGxDesignInitiativeRules(t *testing.T) {
 		requirePhrases(t, "Item states", states,
 			"after the spec is written (step 4)", "steps 6 and 6b", "gx initiatives deferred set",
 			"--state taken", "re-defer")
-		rubric := sectionAfter(t, text, "## Design-review rubric (step 5)", "## After every run")
+		rubric := collapseSpace(readFile(t, "gx-design/review-rubric.md"))
 		requirePhrases(t, "rubric", rubric,
 			"every open deferred item for this Milestone appear in the spec as in, later or out",
 			"A missing one is a finding", "Does the spec change the ticket or epic schema")

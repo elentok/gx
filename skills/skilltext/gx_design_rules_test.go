@@ -199,13 +199,8 @@ func TestGxDesignChartAndRubric(t *testing.T) {
 	})
 
 	t.Run("RubricFlagsSchemaChangeWithoutMigrationStep", func(t *testing.T) {
-		text := collapseSpace(readFile(t, "gx-design/SKILL.md"))
-		start := strings.Index(text, "## Design-review rubric (step 5)")
-		end := strings.Index(text, "## After every run")
-		if start < 0 || end < start {
-			t.Fatal("gx-design/SKILL.md lacks the rubric section")
-		}
-		if !strings.Contains(text[start:end], "without a new migration step") {
+		text := collapseSpace(readFile(t, "gx-design/review-rubric.md"))
+		if !strings.Contains(text, "without a new migration step") {
 			t.Error("rubric lacks the migration step line")
 		}
 	})
@@ -270,13 +265,15 @@ func TestGxDesignSpecStepGrillsInPlace(t *testing.T) {
 		"Before each redraft**, run `gx agent context-window --fits spec-redraft`", "The last output line of the check is the verdict word, `fits`",
 		"From the third draft on",
 		"## Self-decided design questions",
-		"disagree with, or one that changes user\n  stories or scope",
 		"then stop\n     without a redraft",
 		"Set `--design-step spec` only after the draft is written",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("gx-design/SKILL.md lacks %q", want)
 		}
+	}
+	if !strings.Contains(readFile(t, "gx-design/review-rubric.md"), "disagree with, or one that changes user\n  stories or scope") {
+		t.Error("gx-design/review-rubric.md lacks the self-decided questions line")
 	}
 	for _, banned := range []string{"and stop, without chaining", "file them as `grilling` map tickets"} {
 		if strings.Contains(text, banned) {
@@ -529,10 +526,10 @@ func TestGxGrillingOptionsBlockRules(t *testing.T) {
 }
 
 func TestDesignSettlesConfirmationsBeforeSpec(t *testing.T) {
+	checkAnchors(t, "gx-design/review-rubric.md", "Does the spec say the implementer confirms, checks or verifies something?")
 	design := normalizeSpace(readFile(t, "gx-design/SKILL.md"))
 	for _, want := range []string{
 		"a design question, never an implementer's choice",
-		"Does the spec say the implementer confirms, checks or verifies something?",
 	} {
 		if !strings.Contains(design, normalizeSpace(want)) {
 			t.Errorf("gx-design/SKILL.md lacks %q", want)
@@ -755,7 +752,7 @@ func TestSkillConventionConfigFileRule(t *testing.T) {
 
 func TestMapNotesStayTrue(t *testing.T) {
 	wayfinder := collapseSpace(readFile(t, "gx-wayfinder/SKILL.md"))
-	requirePhrases(t, "Chart the map", sectionAfter(t, wayfinder, "### Chart the map", "### Work through the map"),
+	requirePhrases(t, "Chart the map", collapseSpace(readFile(t, "gx-wayfinder/CHART.md")),
 		"Check each factual Note against the code", "does not confirm it, file a `research` ticket")
 	requirePhrases(t, "record the resolution", sectionAfter(t, wayfinder, "4. Record the resolution", "5. Add newly-surfaced"),
 		"supersedes a Note", "rewrite that Note in place in this same step", "never append a correction under it")
@@ -766,8 +763,7 @@ func TestMapNotesStayTrue(t *testing.T) {
 }
 
 func TestChartingAwaitsResearchBeforeClosing(t *testing.T) {
-	wayfinder := collapseSpace(readFile(t, "gx-wayfinder/SKILL.md"))
-	chart := sectionAfter(t, wayfinder, "### Chart the map", "### Work through the map")
+	chart := collapseSpace(readFile(t, "gx-wayfinder/CHART.md"))
 	fire := strings.Index(chart, "Fire the research subagents")
 	wait := strings.Index(chart, "[Skill conventions](../gx-local-tracker.md#skill-conventions), wait for every research subagent")
 	closing := strings.Index(chart, "Ask the closing round once")
@@ -789,8 +785,7 @@ func TestChartCreatesEmptyDecisionsSection(t *testing.T) {
 	requirePhrases(t, "tracker Chart operation", sectionAfter(t, tracker, "- **Chart**: ", "- **Child ticket**"),
 		`gx tickets section --clear <project:epic> "Decisions so far"`,
 		"Never run the clear form on an existing section")
-	wayfinder := collapseSpace(readFile(t, "gx-wayfinder/SKILL.md"))
-	requirePhrases(t, "Chart the map", sectionAfter(t, wayfinder, "### Chart the map", "### Work through the map"),
+	requirePhrases(t, "Chart the map", collapseSpace(readFile(t, "gx-wayfinder/CHART.md")),
 		"[gx-tracker-maps.md](../gx-tracker-maps.md)")
 }
 
@@ -849,7 +844,7 @@ func TestGxDesignClaimRules(t *testing.T) {
 	if _, err := os.Stat("gx-design/claim-check.md"); err != nil {
 		t.Errorf("claim-check.md link does not resolve: %v", err)
 	}
-	requirePhrases(t, "rubric", sectionAfter(t, design, "## Design-review rubric (step 5)", "## After every run"),
+	requirePhrases(t, "rubric", collapseSpace(readFile(t, "gx-design/review-rubric.md")),
 		"Read the map's `## Claim list`", "rest on a claim that is missing from it or weak",
 		"Do not check a verified claim again")
 }

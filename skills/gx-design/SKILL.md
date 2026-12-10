@@ -13,9 +13,9 @@ disable-model-invocation: true
 always gx's local tracker, and the destination is always a spec: this skill never implements or
 touches code. `<epic>` is `<project:epic>`, or a bare epic slug in the current project. A ticket
 address (`<project:epic/NN>`, or `<epic/NN>`) names the epic plus one map ticket to work: see step 3.
-Read
-[gx-local-tracker.md](../gx-local-tracker.md) for the ticket commands and
-[gx-tracker-maps.md](../gx-tracker-maps.md) for the Map epics section; don't restate them here.
+Read [gx-tracker-maps.md](../gx-tracker-maps.md) (the Map epics section) before your first write to
+the map or a map ticket. [gx-local-tracker.md](../gx-local-tracker.md) is the lookup for a ticket
+command this skill does not name; skip it otherwise. Don't restate either here.
 
 Each run inspects tracker and disk state and runs the next step: the detection list below is the
 state machine. The map's `design_step` field is what Progress shows. This skill moves it with
@@ -53,9 +53,11 @@ or "follow gx-to-spec's…", that means [gx-wayfinder](../gx-wayfinder/SKILL.md)
 
 Whenever you grill the person (gx-wayfinder's Destination and frontier grilling, a HITL ticket
 (a prototype ticket is one, though it is not a grilling ticket), the
-provisional Destination, the review, the create-tickets quiz of step 7, when it runs), read [gx-grilling](../gx-grilling/SKILL.md),
-[gx-domain-modeling](../gx-domain-modeling/SKILL.md) and [gx-unslop](../gx-unslop/SKILL.md) first,
-and print each round in the format `gx-grilling` defines. gx marks the session
+provisional Destination, the review, the create-tickets quiz of step 7, when it runs), read [gx-grilling](../gx-grilling/SKILL.md)
+and [gx-unslop](../gx-unslop/SKILL.md) first, and print each round in the format `gx-grilling`
+defines. Read [gx-domain-modeling](../gx-domain-modeling/SKILL.md) first too for the Destination
+grilling (steps 1 and 2). In any other round, read it when a question turns on what a domain term
+means, or before you edit `GLOSSARY.md` or record an ADR. gx marks the session
 Actionable itself when it sees a round, so call nothing to raise it.
 
 Never run `gx tickets ask` in this session, even on a HITL map ticket, and ignore the
@@ -133,11 +135,16 @@ From here on, **never `cd` and never edit the trunk checkout**:
 - The server does not see a plain session, so it can remove the worktree mid-run. Before the run-end
   commit, run `gx designs worktree <project:epic> --json` again if `<worktree>` is gone. There is no lease.
 
-Read the map with `gx tickets show <project:epic>`.
+Read the map with `gx tickets show <project:epic>`. Its output ends with the ticket list (number,
+status, title), so detection needs no `--brief` call. Run `gx tickets epics --maps` only when this
+print finds no epic (step 1's "No map epic").
 
 **Initiative check** (a lead-in, not a numbered step). For a map with `initiative:`, at the start of
-every run read the Initiative with `gx tickets show <project:initiative>`: its Destination, this
-map's own Milestone entry (the map's `milestone:` slug), the Assumptions and the deferred items. If
+every run read the Initiative's Destination, this map's own Milestone entry (the map's `milestone:`
+slug), the Assumptions and the deferred items. Read each with its own
+`gx tickets section <project:initiative> <heading>` call (`Destination`, `Milestones`,
+`Assumptions`, `Deferred`), never the whole Initiative: its `## Initial prompt` is long and no step
+here uses it. If
 the link does not resolve (the Initiative is missing, the Milestone slug is unknown, or the
 Milestone's linked Design is not this map's own slug), stop, name the broken link and do nothing
 else. Check only this map's own link, not the other Milestones. gx-design never edits the
@@ -153,9 +160,9 @@ the ticket title during `resolve-tickets`.
 
 1. **The map has no `## Destination`** → report the step as `chart`. Read `## Initial prompt` as the
    loose idea. Read every image listed under `Images:` in `## Initial prompt` before charting, then
-   follow gx-wayfinder's "Chart the map" into the existing map, including its
-   Destination grilling. After charting, end the run with the run-end line: never chain into a later
-   step in this run.
+   follow gx-wayfinder's "Chart the map" ([CHART.md](../gx-wayfinder/CHART.md), after gx-wayfinder's
+   SKILL.md) into the existing map, including its Destination grilling. After charting, end the run
+   with the run-end line: never chain into a later step in this run.
    - **Seeded prompt.** In a map with `initiative:`, the Milestone goal, tested Assumptions and open
      deferred items seeded into `## Initial prompt` are candidates, not decisions.
    - **Too big.** Judge the size during Chart, before anything is written into the map, so no
@@ -214,6 +221,10 @@ the ticket title during `resolve-tickets`.
    enough that seeded tickets must change, rework them first.
 3. **Open tickets, or a non-empty `## Not yet specified`** → follow gx-wayfinder's "Work through the
    map", resolving one frontier ticket at a time. Skip claimed tickets.
+   **Reads for one ticket.** Once you claim it, read the ticket (`gx tickets show
+   <project:epic/NN>`) and the Resolutions of the tickets it names or is blocked by, in one call:
+   `gx tickets show <project:epic> --section Resolution --tickets <ids>`. The map's Decisions so far
+   line is the gist of every other closed ticket; read one in full only when the answer turns on it.
    For a `grilling` ticket, load the skills named under "Asking questions" before the first
    question. Each ticket keeps its own grilling round, Resolution and Decisions so far line.
    When you record a Resolution, rewrite any Note it supersedes, as that section says.
@@ -327,8 +338,9 @@ the ticket title during `resolve-tickets`.
    `grilling` map ticket with the slug prefix `claim-round-` plus a Decisions so far line, as the
    Close operation says. Check off the accepted boxes. Other fixes wait for the review round.
 5. **No `## Review findings` section on the map** → dispatch a design-review subagent (model from `gx agent model strongest`) against the
-   spec (rubric below). It writes the findings as a markdown checklist (`- [ ] …`) to
-   `design-review-1.md` (new) in your scratchpad directory, then pipes that file into
+   spec. Its brief gives the absolute path of [review-rubric.md](review-rubric.md) and tells it to
+   review with that rubric; you do not read the rubric yourself. It writes the findings as a
+   markdown checklist (`- [ ] …`) to `design-review-1.md` (new) in your scratchpad directory, then pipes that file into
    `gx tickets section <project:epic> "Review findings" -`. Write `- [x] No findings` if there are none. Then set `--design-step review`.
    Name its commands in the brief: `gx tickets show <project:epic>` for the map,
    `gx tickets show <project:epic> --section Resolution` for the ticket resolutions and that section
@@ -539,52 +551,6 @@ reason>`. The item states then match the spec's last version.
 When a map ticket or the spec depends on how the web UI behaves today, read
 [gx-ui-check](../gx-ui-check/SKILL.md) and follow it inline to see it in a running fixture. Don't
 guess from the source, and don't invoke it as a skill by name (Skill tool).
-
-## Design-review rubric (step 5)
-
-Review the spec against the map it came from and its own template, not in the abstract:
-
-- Read the map's `## Claim list` when it has one. Does the design rest on a claim that is missing
-  from it or weak (not verified, or wrong with a fix the spec does not follow)? Each one is a
-  finding. Do not check a verified claim again.
-- Does every user story trace back to the map's Destination and Decisions so far?
-- Is each user story testable?
-- Does every user story have an entry in the spec's `## Verification` section? A story with no
-  entry is a finding. An epic with no user-visible behavior may say so in one line instead.
-- Does each state of each stored mock have a Mock states line in `## Verification`? A missing line
-  is a finding, like a story with no entry.
-- Does a `## Verification` entry run something under load? One that does not state the measured
-  durations of a run and of the load window, or whose runs cannot fit the window, is a finding.
-- Does a `## Verification` entry point elsewhere for its surfaces or lists (another story, "the pages
-  above", another spec section)? Each one is a finding. A group block's own lines and a Mock states
-  line named by its state are allowed.
-- Does each stored mock follow `MOCK.md` (real tokens and fonts, no invented values), and does the
-  ticket's Resolution hold the comparison pairs (or the source-only note) and a clean helper result?
-  A mock that does not is a finding. Check the Resolution and the helper result, not the design session.
-- Does a stored mock show text that another program prints? Each of these is a finding: text with
-  neither a source in the Resolution nor the sample mark; a sourced text that differs from its
-  source; a sample with no line in `### Sample texts`; a spec that treats a sample as final or has
-  code depend on it.
-- Does anything creep past the map's `## Out of scope` or the Destination's boundary?
-- The map's `## Forked out` lists topics now owned by other sessions. Each forked topic still in the
-  spec (a user story, a decision or a Verification entry) is a finding.
-- What did the spec silently assume that the map never decided?
-- What holes remain, or what question does the spec raise but not answer?
-- Does Further Notes hold an open design question? Each one is a finding: step 4 should have sent
-  it back to the map.
-- Does `## Self-decided design questions` hold a choice you disagree with, or one that changes user
-  stories or scope? Each one is a finding. File none otherwise.
-- Does the spec say the implementer confirms, checks or verifies something? Each one is a finding:
-  a fact that needs a real run or a proof of concept belongs to a map ticket that runs before the spec.
-- Does the spec pick a quick fix where a clean, correct fix exists, without a reason from the
-  person? Each one is a finding (see "Prefer the correct fix").
-- Does the spec add a pause kind, or a new way into an existing one? Each one is a finding unless
-  the spec says why gx cannot recover on its own and which web button ends the pause (see
-  [ADR 0042](../../docs/adr/0042-few-pauses-all-recoverable-from-the-web.md)).
-- Does the spec change the ticket or epic schema (a field, an enum value, a section name) without
-  a new migration step? Each one is a finding.
-- Only for a map with `initiative:`: does every open deferred item for this Milestone appear in the
-  spec as in, later or out? A missing one is a finding.
 
 ## After every run
 

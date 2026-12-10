@@ -14,3 +14,6 @@ denied stays open with a `Waiting for the Person` section until the Person sends
 
 gx removed upstream's Task ticket type. Manual work that the agent can do alone is now a `research`
 ticket. Manual work that the person must do is a `grilling` ticket that hands them a checklist.
+
+gx moved the "Chart the map" steps into `CHART.md`, so a session that resolves one ticket does not
+load them.

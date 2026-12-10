@@ -13,20 +13,14 @@ var fixedLines = []struct {
 	prefix string
 	files  []string
 }{
-	{"Promoted", []string{"gx-handoff.md", "gx-promote-to-design/SKILL.md", "gx-wayfinder/SKILL.md"}},
-	{"Forked", []string{"gx-handoff.md", "gx-wayfinder/SKILL.md", "gx-fork/SKILL.md"}},
+	{"Promoted", []string{"gx-handoff.md", "gx-promote-to-design/SKILL.md", "gx-wayfinder/CHART.md"}},
+	{"Forked", []string{"gx-handoff.md", "gx-wayfinder/CHART.md", "gx-fork/SKILL.md"}},
 }
 
 func TestForkedOutAnchors(t *testing.T) {
-	wf := collapseSpace(readFile(t, "gx-wayfinder/SKILL.md"))
-	for _, want := range []string{"## Forked out", "](../gx-handoff.md)"} {
-		if !strings.Contains(wf, want) {
-			t.Errorf("gx-wayfinder/SKILL.md lacks %q", want)
-		}
-	}
-	if !strings.Contains(collapseSpace(readFile(t, "gx-design/SKILL.md")), "## Forked out") {
-		t.Error("gx-design/SKILL.md rubric lacks ## Forked out")
-	}
+	checkAnchors(t, "gx-wayfinder/SKILL.md", "## Forked out")
+	checkAnchors(t, "gx-wayfinder/CHART.md", "](../gx-handoff.md)")
+	checkAnchors(t, "gx-design/review-rubric.md", "## Forked out")
 }
 
 func fixedLineRe(prefix string) *regexp.Regexp {
@@ -223,7 +217,7 @@ func TestGxPromoteToDesignSkill(t *testing.T) {
 	if strings.Contains(text, "Handled elsewhere") {
 		t.Error("gx-promote-to-design/SKILL.md names Handled elsewhere; a Promote brief leaves it out")
 	}
-	if !strings.Contains(collapseSpace(readFile(t, "gx-wayfinder/SKILL.md")), "[gx-promote-to-design](../gx-promote-to-design/SKILL.md)") {
-		t.Error("gx-wayfinder/SKILL.md does not link the promote skill")
+	if !strings.Contains(collapseSpace(readFile(t, "gx-wayfinder/CHART.md")), "[gx-promote-to-design](../gx-promote-to-design/SKILL.md)") {
+		t.Error("gx-wayfinder/CHART.md does not link the promote skill")
 	}
 }

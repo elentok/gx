@@ -129,6 +129,8 @@ func TestMockRulesAnchors(t *testing.T) {
 		{"design", "gx-design/SKILL.md", []string{
 			"`<root>/<map-slug>/mocks/`",
 			"Mock states line",
+		}},
+		{"design rubric", "gx-design/review-rubric.md", []string{
 			"point elsewhere for its surfaces or lists",
 		}},
 		{"to-tickets writer", "gx-to-tickets/writer.md", []string{

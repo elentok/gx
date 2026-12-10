@@ -1,0 +1,23 @@
+package skilltext
+
+import (
+	"strings"
+	"testing"
+)
+
+// A fresh session that resolves one map ticket loads only what that ticket needs.
+func TestGxDesignResolveStartupReads(t *testing.T) {
+	design := collapseSpace(readFile(t, "gx-design/SKILL.md"))
+	requirePhrases(t, "gx-design step 3",
+		sectionAfter(t, design, "3. **Open tickets, or a non-empty", "4. **No `docs/specs/<epic>.md`**"),
+		"**Reads for one ticket.**", "`gx tickets show <project:epic> --section Resolution --tickets <ids>`")
+	requirePhrases(t, "gx-design Asking questions", sectionAfter(t, design, "## Asking questions", "Never run `gx tickets ask`"),
+		"when a question turns on what a domain term means")
+
+	wayfinder := collapseSpace(readFile(t, "gx-wayfinder/SKILL.md"))
+	requirePhrases(t, "wayfinder Chart pointer", sectionAfter(t, wayfinder, "### Chart the map", "### Work through the map"),
+		"[CHART.md](CHART.md)")
+	if strings.Contains(wayfinder, "Always follow both") {
+		t.Error("gx-wayfinder/SKILL.md still loads gx-domain-modeling for every grilling ticket")
+	}
+}
