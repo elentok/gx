@@ -2,7 +2,7 @@
 
 ## Decision
 
-Keep the current implementation instruction while the paired replay is pending. The supported claim is that the targeted flag can remove one check invocation on a fixed snapshot when the Agent would otherwise run a plain check and then override the same unrelated guard. The net Agent usage, elapsed time, compliance with the instruction, and finish outcomes in matched runs remain unmeasured. [Baseline, `ea104b6a9`](https://github.com/elentok/gx/blob/ea104b6a9/docs/research/changed-file-check-cost.md)
+Keep the current implementation instruction while the metered replay is pending. Five scripted CLI pairs preserved coverage and finish behavior. The Agent usage comparison remains blocked. The supported claim is that the targeted flag can remove one check invocation on a fixed snapshot when the Agent would otherwise run a plain check and then override the same unrelated guard. The net Agent usage, elapsed time, compliance with the instruction, and finish outcomes in matched runs remain unmeasured. [Baseline, `ea104b6a9`](https://github.com/elentok/gx/blob/ea104b6a9/docs/research/changed-file-check-cost.md)
 
 The historical cohort had 34 consecutive same-HEAD, same-tree override pairs. All 34 retries entered tests and two exposed failing tests. The first launches cost $0.30 in total. Only two pairs had an earlier matching failure on check-time HEAD, which can differ from the epic's base. These counts leave the prevalence of trustworthy pre-launch evidence and net savings unknown. [Baseline, `ea104b6a9`](https://github.com/elentok/gx/blob/ea104b6a9/docs/research/changed-file-check-cost.md#the-clearest-redundant-work)
 
@@ -29,9 +29,66 @@ env -i PATH="$(getconf PATH):$PATH" HOME="$GX_REPLAY_ROOT/home" CODEX_HOME="$GX_
 scripts/scratch-server.sh stop "$GX_REPLAY_ROOT"
 ```
 
+## Scripted CLI pairs
+
+After the Person authorized the replay, the script and scratch server started. Under the parent sandbox, the child Codex shell returned `sandbox-exec: sandbox_apply: Operation not permitted` before either the changed-file check or finish command could run. Six arms reported usage but none had completed a measured check-to-finish interval. The run was interrupted and the scratch server stopped. Automatic review declined a separate launch outside the parent sandbox because the Person's approval covered the isolated replay, without separately authorizing an outer process outside the parent sandbox.
+
+The fallback ran both command sequences directly against the same five pairs of isolated fixtures. This measures check and finish behavior and local CLI time. It measures neither Agent compliance nor Agent usage or investigation. Both arms selected the same files, used the same configured plan, left the same clean tree, and returned the same final changed-file check and finish exit statuses.
+
+| Fixture | Selected files | Checks, current → first-run rule | Final check and finish |
+| --- | --- | --- | --- |
+| Green | `value.txt` | 1 → 1 | Check 0, tests pass, finish accepts |
+| Known unrelated red guard | `value.txt` | 2 → 1 | Check 1, tests pass, finish waives the pre-existing guard and accepts |
+| Known unrelated red guard plus failing test | `value.txt` | 2 → 1 | Check 1, both runs report `example.invalid/fixture.TestTicketValue`, finish rejects the fresh failure |
+| Ticket-owned red guard | `guard.cfg`, `value.txt` | 1 → 1 | Check 1, tests skip, finish rejects |
+| Red guard of unknown ownership | `value.txt` | 1 → 1 | Check 1, tests skip, finish rejects |
+
+The two known-red cases were the only fixtures supplied advance evidence. In each, the first-run rule skipped one complete CLI invocation. Both arms ran the test kind once in those fixtures. Format, lint, and typecheck passed everywhere. No extra fixture tests ran. Changed-file check time, excluding base setup and finish, went from 0.966 to 0.609 seconds with passing tests and from 0.829 to 0.638 seconds with the failing test. The synthetic checks, shared caches, and overlapping runs limit those timings to this replay.
+
+### Reproduce the scripted pairs
+
+Save the Python from Pending replay as `replay-direct.py`. Keep its setup, fixture construction, and reporting functions. Replace everything starting at `def run(name, arm):` with the following code. It calls the existing CLI and omits all model launches.
+
+```python
+def run(name, arm):
+    case, wt, wrapper, trees, ticket = prepare(name)
+    result = {'case': name, 'arm': arm, 'trees': trees}
+    actions = [('check',)]
+    if cases[name][3]:
+        if arm == 'direct-candidate':
+            actions = [('check', '--tests-on-red-guards')]
+        else:
+            actions += [('check', '--tests-on-red-guards')]
+    actions += [('tickets', 'set', 'p:e/01', '--iteration-status', 'finished')]
+    for args in actions:
+        subprocess.run([str(wrapper), *args], cwd=wt, capture_output=True, text=True)
+    report(case, wt, ticket, result)
+    case.rename(root / 'results' / f'{name}-{arm}')
+    print(json.dumps(paste_safe(result)), flush=True)
+
+
+def pair(name):
+    order = ('direct-current', 'direct-candidate')
+    for arm in order if name in ('known', 'owned', 'green') else order[::-1]:
+        run(name, arm)
+
+
+with ThreadPoolExecutor(max_workers=2) as workers:
+    list(workers.map(pair, cases))
+```
+
+From the source checkout, start the scratch server as in Pending replay. Use a fresh separate directory for the direct arms and reuse the scratch-built gx binary.
+
+```sh
+GX_DIRECT_ROOT="$(mktemp -d /private/tmp/gx-ckr.XXXXXX)"
+mkdir "$GX_DIRECT_ROOT/bin" "$GX_DIRECT_ROOT/home" "$GX_DIRECT_ROOT/results"
+ln -s "$GX_REPLAY_ROOT/bin/gx" "$GX_DIRECT_ROOT/bin/gx"
+python3 -I "$GX_REPLAY_ROOT/replay-direct.py" "$GX_DIRECT_ROOT" "$(command -v codex)" direct-pairs
+```
+
 ## Pending replay
 
-Waiting for the Person to run the paired replay. Automatic approval review rejected the file write for the replay harness. It treated the corrected temporary path as a retry after an earlier incorrect-path write failed, and cited the planned Agent and fixture launches. The harness was never executed. No check result, finish result, paired usage or elapsed time in this section was observed.
+The paired Agent replay still needs a launcher in which the child Codex sandbox can initialize. Automatic approval review rejected the file write for the replay harness. It treated the corrected temporary path as a retry after an earlier incorrect-path write failed, and cited the planned Agent and fixture launches. The script did run after approval. The child Codex sandbox failure described above prevented a complete metered pair. The scripted CLI observations are recorded separately.
 
 From a gx checkout at `9cf73efc2`, use an empty short directory. Start the repository's scratch server and save the Python below as `$GX_REPLAY_ROOT/replay.py` with a file editor. Run the Python command, then stop the scratch server. The server's scratch Codex home supplies login and the scratch-built binary supplies check and finish behavior. The replay uses separate local tracker, state, data, repo and worktree directories for each arm. Its fixture registration has no ticket-store push remote.
 
