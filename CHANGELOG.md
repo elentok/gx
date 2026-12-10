@@ -1,5 +1,31 @@
 # Changelog
 
+## v0.59.2 - 2026-12-10
+
+### Breaking
+
+- Replace `--no-gopls` with `--no-lsp` in scripts that run `gx tickets draft`.
+- Run `gx skills install` after upgrading so the Design and ticket-writing skills match the new workflow.
+
+### Features
+
+- The epic Costs page shows time, spend, token counts and model shares for Design, implementation Slices and Retros.
+- Run `gx server epics costs <project:epic> --json` to get the full cost breakdown from the CLI.
+- `gx tickets resolve` records a map ticket's Resolution, updates its map and closes the ticket in one command.
+- `gx tickets draft context` gives ticket writers Go, TypeScript and Python signatures, usages and nearby tests from a list of code pointers.
+
+### Changes
+
+- Each Design run picks and claims one map ticket, and research tickets no longer count toward the automatic Continue limit.
+- `gx evolve inputs` reports language-server timings, failures and search fallbacks for the epic it is reviewing.
+
+### Fixes
+
+- Designs can reclaim map tickets left claimed by sessions that closed or crashed.
+- A repeat click on Start cleanup agent no longer fails while gx creates the first agent's worktree.
+- Active Claude background subagents stay visible in the sidebar and Working card beyond two hours.
+- Long notices in Agent chat scroll so the Dismiss button stays reachable.
+
 ## v0.59.1 - 2026-12-08
 
 ### Breaking
