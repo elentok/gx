@@ -31,6 +31,7 @@ const CHART_TITLES = [
   "Codex 5-hour quota",
   "Tokens",
   "Spend (est.)",
+  "One-off spend (est.)",
   "Words read",
   "Questions asked",
   "Pauses",

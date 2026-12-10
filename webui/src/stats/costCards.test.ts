@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import { exactCount, shortCount } from "../ui/stat-card/format"
-import { costCardProps } from "./costCards"
+import { costCardProps, oneOffSpendCard } from "./costCards"
 import { axisOf, type Stats } from "./stats"
 
 const amount = (value: number, no_data = false) => ({ value, no_data })
@@ -15,6 +15,43 @@ const tokens = (stats: Stats) =>
     { short: shortCount, exact: exactCount },
     (stamps) => (stamps ? " · stamps" : ""),
   )
+
+test("one-off spend excludes other groups and distinguishes quiet days from missing prices", () => {
+  const stats = statsOf(
+    {
+      groups: [
+        {
+          group: "Queue",
+          spend: [amount(90)],
+          harness: [{ claude: { tokens: 100, dollars: 90 } }],
+        },
+        {
+          group: "One-off",
+          spend: [amount(0), amount(3), amount(2), amount(0)],
+          harness: [
+            {},
+            { claude: { tokens: 10, dollars: 1 }, codex: { tokens: 20, dollars: 2 } },
+            { claude: { tokens: 20, dollars: 2 }, codex: { tokens: 10, dollars: 0 } },
+            {},
+          ],
+        },
+      ],
+      sources: ["stamp", "rebuilt", "live", "live"],
+      partial: true,
+    },
+    ["a", "b", "c", "d"],
+  )
+  const card = oneOffSpendCard(stats, axisOf(stats))
+
+  expect(card.headline).toBe("$5.00")
+  expect(card.partial).toBe(true)
+  expect(card.series.map((entry) => [entry.key, entry.values])).toEqual([
+    ["claude", [null, 1, 2, 0]],
+    ["codex", [null, 2, null, 0]],
+  ])
+  expect(card.dayStyles).toEqual([undefined, "dim", undefined, undefined])
+  expect(card.dayNotes?.[2]).toEqual(["Codex usage has no recorded price"])
+})
 
 test("one no-data group nulls the whole day and the card is partial", () => {
   const cost = {

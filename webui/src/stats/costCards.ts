@@ -2,7 +2,8 @@ import type { ComponentProps } from "react"
 import type { StatsAmount, StatsCostGroup, StatsHarnessAmount } from "../generated/server"
 import type { ChartColor, DaySeries } from "../ui/day-chart/DayChart"
 import type { DayAxis } from "../ui/day-chart/dayAxis"
-import type { StatCard } from "../ui/stat-card/StatCard"
+import { exactMoney, shortMoney } from "../ui/stat-card/format"
+import type { ChartCard, StatCard } from "../ui/stat-card/StatCard"
 import type { Stats } from "./stats"
 
 type CardProps = ComponentProps<typeof StatCard>
@@ -25,6 +26,53 @@ export function formatDuration(secs: number) {
   if (secs < 60) return `${secs}s`
   if (secs < 3600) return `${Math.round(secs / 60)}m`
   return `${Math.floor(secs / 3600)}h ${Math.round((secs % 3600) / 60)}m`
+}
+
+export function oneOffSpendCard(stats: Stats, axis: DayAxis): ChartCard {
+  const { cost } = stats
+  const oneOff = cost.groups.find((group) => group.group === "One-off")
+  const harnesses = [
+    { key: "claude", label: "Claude", color: "orange" },
+    { key: "codex", label: "Codex", color: "cyan" },
+  ] as const
+  const series = harnesses.map((harness) => ({
+    ...harness,
+    values: axis.days.map((_, i) => {
+      const spend = oneOff?.spend[i]
+      if (!spend || spend.no_data || cost.sources[i] === "stamp") return null
+      const amount = oneOff?.harness[i]?.[harness.key]
+      if (amount && amount.tokens > 0 && amount.dollars === 0) return null
+      return amount?.dollars ?? 0
+    }),
+  }))
+  const dayNotes = axis.days.map((_, i) => {
+    if (cost.sources[i] === "stamp") return ["No one-off costs in ticket stamps"]
+    const notes = cost.sources[i] === "rebuilt" ? ["Rebuilt from transcripts"] : []
+    for (const harness of harnesses) {
+      const amount = oneOff?.harness[i]?.[harness.key]
+      if (amount && amount.tokens > 0 && amount.dollars === 0) {
+        notes.push(`${harness.label} usage has no recorded price`)
+      }
+    }
+    return notes
+  })
+  const recorded = sum(series.map((entry) => sumNullable(entry.values)))
+  const hasData =
+    recorded > 0 || axis.days.some((_, i) => series.every((entry) => entry.values[i] !== null))
+  return {
+    id: "one-off-spend",
+    "data-mock-part": "one-off-spend",
+    title: "One-off spend (est.)",
+    axis,
+    series,
+    chart: "stacked",
+    headline: hasData ? shortMoney(recorded) : "—",
+    small: "Recorded spend · Codex subagents excluded",
+    partial: cost.partial || series.some((entry) => entry.values.includes(null)),
+    dayStyles: axis.days.map((_, i) => (cost.sources[i] === "rebuilt" ? "dim" : undefined)),
+    dayNotes,
+    formatValue: exactMoney,
+  }
 }
 
 export function costCardProps(
