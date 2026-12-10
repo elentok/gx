@@ -27,6 +27,18 @@ func (t VerifyTicket) BodyFileName() string { return verifyBodyPrefix + t.Slug +
 // spec. Verification entries, story texts and Mock states lines are copied word
 // for word with `{{` escaped. Every problem is reported.
 func BuildVerifyTickets(plan VerifyPlan, spec, specPath string) ([]VerifyTicket, error) {
+	return BuildVerifyTicketBodies(plan, PackVerifyPlan(plan), spec, specPath, 1, nil)
+}
+
+// VerifyRecheck is the finding and fix ticket a story must recheck.
+type VerifyRecheck struct {
+	Finding   string `yaml:"finding"`
+	FixTicket string `yaml:"fix_ticket"`
+}
+
+// BuildVerifyTicketBodies renders packed entries using the original spec text.
+// Rechecks, when present, are keyed by story number.
+func BuildVerifyTicketBodies(plan VerifyPlan, entries []VerifyEntry, spec, specPath string, round int, rechecks map[string]VerifyRecheck) ([]VerifyTicket, error) {
 	stories, _ := SpecSection(spec, "User Stories")
 	verification, ok := SpecSection(spec, "Verification")
 	if !ok {
@@ -55,9 +67,9 @@ func BuildVerifyTickets(plan VerifyPlan, spec, specPath string) ([]VerifyTicket,
 		scenario = "none"
 	}
 	var out []VerifyTicket
-	for _, e := range PackVerifyPlan(plan) {
+	for _, e := range entries {
 		var b strings.Builder
-		b.WriteString("Round: 1\n")
+		fmt.Fprintf(&b, "Round: %d\n", round)
 		// A lone ticket's body has no Role line.
 		if e.Role != RoleLone {
 			fmt.Fprintf(&b, "Role: %s\n", e.Role)
@@ -83,8 +95,13 @@ func BuildVerifyTickets(plan VerifyPlan, spec, specPath string) ([]VerifyTicket,
 				} else {
 					verify = fmt.Sprintf("Verification: Block %d in `%s`.", shared.add(entry, schema.StoryKey(n)), verificationBlocksHeading)
 				}
-				fmt.Fprintf(&blocks, "\n## Story %s (estimate %s)\n\nStory:\n\n%s\n\n%s\n\nRecord this story now, before the next one:\n\n%s\n",
-					n, tokensK(storyTokens(s)), fence(text), verify, fence(schema.VerifiedAddUnitCommand(schema.StoryKey(n), false)))
+				fmt.Fprintf(&blocks, "\n## Story %s (estimate %s)\n\nStory:\n\n%s\n\n%s\n", n, tokensK(storyTokens(s)), fence(text), verify)
+				if recheck, ok := rechecks[n]; ok {
+					finding := strings.ReplaceAll(EscapePlaceholders(recheck.Finding), "\n", "\n    ")
+					fmt.Fprintf(&blocks, "\nFinding: %s\n\nFix ticket: %s\n", finding, recheck.FixTicket)
+				}
+				fmt.Fprintf(&blocks, "\nRecord this story now, before the next one:\n\n%s\n",
+					fence(schema.VerifiedAddUnitCommand(schema.StoryKey(n), false)))
 				for _, m := range s.MockStates {
 					if !slices.Contains(states, m) {
 						states = append(states, m)

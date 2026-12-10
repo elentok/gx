@@ -1,6 +1,9 @@
 {
   "checks": {
     "setup": ["pnpm -C webui exec playwright install chromium webkit"],
+    "large-files": {
+      "allow": ["mockcapture/testdata/shipgate/mocks/16-judge-web-mock.html"]
+    },
     "lint": {
       "changed": "go run . brief -C webui biome",
       "full": "go run . brief -C webui biome"

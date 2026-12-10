@@ -27,7 +27,7 @@ A command package exports `New...` and a `Deps` of test hooks (some have `Defaul
 - `cmd/evolve`: `gx evolve` run, skip, all, inputs, export
 - `cmd/skills`: `gx skills install|uninstall` (`Refresh` for `gx server start`)
 - `cmd/term`: `gx term`
-- `cmd/mock`: `gx mock save|shot`
+- `cmd/mock`: `gx mock save|shot|look`
 - `cmd/schedules`: `gx schedules list|show`
 - `cmd/limits`: `gx budget|usage|afk|vimode` (`gx server status` calls `BudgetLine`)
 - `cmd/agent`: `gx agent`, `gx agents`, `gx designs`, hidden `agent-holder`

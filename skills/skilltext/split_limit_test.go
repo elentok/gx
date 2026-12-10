@@ -164,7 +164,7 @@ func TestToTicketsSplitLimit(t *testing.T) {
 }
 
 func TestVerifyEpicSplitLimit(t *testing.T) {
-	checkSplitLimit(t, "gx-verify-epic/SKILL.md", `at most (\d+)K tokens`, ticketspec.VerifySplitLimitTokens)
+	checkSplitLimit(t, verifyEpicPartBody, `at most (\d+)K tokens`, ticketspec.VerifySplitLimitTokens)
 }
 
 func checkSplitLimit(t *testing.T, path, pattern string, want int) {

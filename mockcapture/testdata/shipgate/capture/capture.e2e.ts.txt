@@ -1,0 +1,125 @@
+// Copy to webui/e2e/zz-capture.e2e.ts in a throw-away worktree. Never commit it there (playwrightguard caps flows).
+// Set CAPTURE_FLOW, CAPTURE_MOCK, CAPTURE_STATE, CAPTURE_SERIALIZER, and CAPTURE_OUT (absolute snapshot path).
+// Optional CAPTURE_HOOK is JSON with part and selector. CAPTURE_GROUP defaults to "Needs you" for detail.
+// Run gx brief -C <worktree>/webui playwright zz-capture.e2e.ts --workers=1.
+import { readFileSync, writeFileSync } from "node:fs"
+import { pathToFileURL } from "node:url"
+import type { Page } from "@playwright/test"
+import { expect, nav, openEpics, test } from "./fixture"
+
+function required(name: string) {
+  const value = process.env[name]
+  if (!value) throw new Error("Set " + name + " before running capture")
+  return value
+}
+
+const CASE = required("CAPTURE_FLOW")
+const OUT = required("CAPTURE_OUT")
+const MOCK = required("CAPTURE_MOCK")
+const STATE = required("CAPTURE_STATE")
+const SERIALIZER = required("CAPTURE_SERIALIZER")
+const HOOK = JSON.parse(process.env.CAPTURE_HOOK ?? "null")
+
+const settle = (page: Page) =>
+  page.evaluate(async () => {
+    await document.fonts.ready
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+  })
+
+const hash = (page: Page, h: string) => page.evaluate((value) => (window.location.hash = value), h)
+
+async function closeDuplicate(page: Page) {
+  await hash(page, "#/e/gx:ready-follow-ups")
+  const line = page.locator('li[data-follow-up$="1039"]').first()
+  await line.getByRole("button", { name: "Close", exact: true }).click()
+  const dialog = page.getByRole("dialog", { name: "Close follow-up" })
+  await dialog.getByRole("radio", { name: "Duplicate" }).click()
+  await expect(dialog.getByTestId("kept-picker").getByRole("button").first()).toBeVisible()
+}
+
+test("capture snapshot", async ({ page, start }) => {
+  const mock = await page.context().newPage()
+  const phone = /-phone$|-390$/.test(STATE)
+  await mock.setViewportSize(phone ? { width: 390, height: 844 } : { width: 1280, height: 900 })
+  await mock.goto(pathToFileURL(MOCK).href)
+  const state = mock.locator('[data-mock-state="' + STATE + '"]')
+  await expect(state).toBeVisible()
+  await settle(mock)
+  // Widen the mock's scroll box so the state renders at its full width.
+  const short = await state.evaluate((el) => (el as HTMLElement).offsetWidth - el.parentElement!.clientWidth)
+  if (short > 0) {
+    const size = mock.viewportSize()!
+    await mock.setViewportSize({ width: size.width + short, height: size.height })
+    await settle(mock)
+  }
+  const box = await state.evaluate((el) => ({ width: el.clientWidth, height: el.clientHeight }))
+  await mock.close()
+
+  await page.setViewportSize(box)
+  if (CASE === "hold") {
+    await start("spend-limit", { shape: "hold" })
+    if (phone) await page.getByRole("button", nav("Show sidebar")).click()
+    await openEpics(page)
+    await expect(page.getByText("Claude spend limit reached").first()).toBeVisible()
+    if (!phone) {
+      await page.getByRole("button", nav("Usage limits")).click()
+      await expect(page.getByText("Spend limit", { exact: true }).first()).toBeVisible()
+    }
+  } else if (CASE === "low") {
+    await start("spend-limit", { shape: "low" })
+    await openEpics(page)
+    await page.getByRole("button", nav("Usage limits")).click()
+    await expect(page.getByText("Spend limit", { exact: true }).first()).toBeVisible()
+  } else if (CASE === "empty") {
+    await start("judge", { shape: "empty" })
+    await hash(page, "#/follow-ups")
+    await expect(page.getByText("No follow-ups yet.")).toBeVisible()
+  } else if (CASE === "queued") {
+    await start("judge", { shape: "queued" })
+    await hash(page, "#/e/gx:ready-follow-ups")
+    await expect(page.getByRole("heading", { name: /ready-follow-ups/ })).toBeVisible()
+  } else if (CASE === "detail") {
+    await start("judge", { shape: "board" })
+    await hash(page, "#/follow-ups")
+    await expect(page.getByRole("heading", { name: "Follow-ups", level: 1 })).toBeVisible()
+    await page.getByRole("region", { name: process.env.CAPTURE_GROUP ?? "Needs you", exact: true }).getByRole("button").first().click()
+    await expect(page.locator('[data-mock-part="detail"]')).toBeVisible()
+  } else if (CASE === "byproject") {
+    const fx = await start("judge", { shape: "board" })
+    await fx.cli("server", "workspaces", "sort", "Default workspace", "project")
+    await hash(page, "#/epics")
+    await expect(page.getByRole("heading", { name: "Epics", level: 1 })).toBeVisible()
+    await page.getByRole("button", nav("Show sidebar")).click()
+    await expect(page.getByRole("complementary", { name: "Sidebar" })).toBeVisible()
+  } else if (CASE === "slices") {
+    await start("slice-pages", { shape: "list" })
+    await hash(page, "#/d/demo:big")
+    await expect(page.getByRole("list", { name: "Slices" }).getByRole("listitem")).toHaveCount(6)
+    // This mock state is the page area only, with no sidebar, so a window as wide as the state hides the sidebar.
+    if (!phone) await page.getByRole("button", nav("Hide sidebar")).click()
+  } else if (CASE === "dup") {
+    await start("judge", { shape: "board" })
+    await closeDuplicate(page)
+  } else {
+    throw new Error("Unknown capture flow: " + CASE)
+  }
+
+  await page.mouse.move(box.width - 1, box.height - 1)
+  await settle(page)
+  await page.evaluate(async () => {
+    const finite = document.getAnimations().filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().endTime))
+    await Promise.allSettled(finite.map((animation) => animation.finished))
+  })
+  const snapshot = await page.evaluate("(" + readFileSync(SERIALIZER, "utf8") + ")(" + JSON.stringify({ hook: HOOK }) + ")")
+  writeFileSync(OUT, snapshot as string)
+  console.log("Captured " + STATE + " at " + box.width + "x" + box.height)
+
+  if (process.env.CAPTURE_PREVIEW) {
+    const preview = await page.context().newPage()
+    await preview.setViewportSize(box)
+    await preview.goto(pathToFileURL(OUT).href)
+    await settle(preview)
+    await preview.screenshot({ path: process.env.CAPTURE_PREVIEW, animations: "disabled" })
+    await preview.close()
+  }
+})

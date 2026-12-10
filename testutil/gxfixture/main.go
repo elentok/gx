@@ -4,7 +4,7 @@
 // after two hours, and it runs the server with OS notifications off. It never reads or writes the real HOME, config
 // or state: the server and every CLI verb run in a temp HOME and temp XDG dirs.
 //
-//	gxfixture [--gx <gx binary>] [--fakeclaude <binary>] [--fakecodex <binary>] [--auto-advance-delay <duration>] [--command-list-age <duration>] [--stall-threshold <duration>] <scenario>
+//	gxfixture [--web-build | --gx <gx binary>] [--fakeclaude <binary>] [--fakecodex <binary>] [--auto-advance-delay <duration>] [--command-list-age <duration>] [--stall-threshold <duration>] <scenario>
 //
 // --auto-advance-delay shortens the server's run-end countdown (default 10s).
 // --command-list-age sets how long the server serves a command list from its cache (GX_COMMAND_LIST_AGE).
@@ -69,6 +69,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/catalog"
 	"github.com/elentok/gx/testutil/gxfixture/epicwaiting"
 	"github.com/elentok/gx/testutil/gxfixture/evidence"
+	"github.com/elentok/gx/testutil/gxfixture/fakebin"
 	"github.com/elentok/gx/testutil/gxfixture/fixturectl"
 	"github.com/elentok/gx/testutil/gxfixture/output"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
@@ -118,6 +119,9 @@ func run(args []string) (err error) {
 	}
 	if o.usageTarget != "" {
 		return fixturectl.JudgeUsage(o.usageTarget, o.judgeUsage)
+	}
+	if err := checkBuildFlags(o); err != nil {
+		return err
 	}
 	sc, ok := catalog.Scenarios[o.scenario]
 	if !ok {
@@ -214,6 +218,11 @@ func run(args []string) (err error) {
 		return err
 	}
 	defer removePid()
+	if o.webBuild {
+		if err := fakebin.BuildWeb("", os.Stderr, ctx.Done()); err != nil {
+			return err
+		}
+	}
 	gxBin, binDir, codex, err := installBinaries(root, o, sc)
 	if err != nil {
 		return err

@@ -1,0 +1,37 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Delivery failure cards (approved mock)</title>
+<style>
+:root{--bg:#14161a;--panel:#1c1f25;--bd:#333943;--fg:#e6e8eb;--mu:#98a0ab;--warn:#e5b34a;--red:#e5604d}
+body{background:var(--bg);color:var(--fg);font:14px/1.45 system-ui;margin:0;padding:16px}
+section{width:640px;max-width:100%;margin:0 0 24px}
+.chat{background:var(--panel);border:1px solid var(--bd);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.msg{align-self:flex-end;background:var(--bd);border-radius:8px;padding:6px 10px;font-family:ui-monospace,monospace}
+.card{border:1px solid var(--warn);border-radius:6px;padding:10px;display:flex;flex-direction:column;gap:6px}
+.card.red{border-color:var(--red)}.card b.t{color:var(--warn)}.card.red b.t{color:var(--red)}
+.copy{display:flex;gap:8px;align-items:center;background:var(--bg);border:1px solid var(--bd);border-radius:4px;padding:4px 8px;font-family:ui-monospace,monospace}
+.copy code{flex:1;white-space:pre-wrap}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+button{background:none;color:var(--fg);border:1px solid var(--bd);border-radius:4px;padding:3px 10px;font:inherit}
+.tui{background:#0d0e10;color:#d7d7d7;font:13px/1.35 ui-monospace,monospace;border:1px solid var(--bd);border-radius:4px;padding:8px;white-space:pre-wrap}
+.r{color:#e5604d}.y{color:#e5b34a}.s{color:#8a8f98}
+</style></head><body>
+<section data-mock-state="web-may-not-be-sent" data-mock-width="640"><div class="chat"><div class="msg">/model opus</div>
+<div class="card" data-mock-part="card"><b class="t">May not have been sent</b>
+<span data-mock-part="reason">gx could not tell if <code>/model opus</code> ran. The agent's input still shows it. See the screen. gx does not resend: the command could run twice.</span>
+<div class="copy" data-mock-part="copy"><code>/model opus</code><button>Copy</button></div>
+<div class="row" data-mock-part="buttons"><button>Show screen</button><button>Dismiss</button></div></div></div></section>
+
+<section data-mock-state="web-send-failed" data-mock-width="640"><div class="chat"><div class="msg">hello there</div>
+<div class="card red" data-mock-part="card"><b class="t">Send failed</b>
+<span data-mock-part="reason">The prompt did not start a turn.</span>
+<div class="copy" data-mock-part="copy"><code>hello there</code><button>Copy</button></div>
+<div class="row" data-mock-part="buttons"><button>Show screen</button><button>Dismiss</button></div></div></div></section>
+
+<section data-mock-state="web-unknown-command" data-mock-width="640"><div class="chat"><div class="msg">/my-skill</div>
+<div class="card red" data-mock-part="card"><b class="t">Send failed</b>
+<span data-mock-part="reason">Unknown command: /my-skill. It did not run.</span>
+<div class="copy" data-mock-part="copy"><code>/my-skill</code><button>Copy</button></div>
+<div class="row" data-mock-part="buttons"><button>Resend</button><button>Restart agent</button><button>Show screen</button><button>Dismiss</button></div></div></div></section>
+
+<section data-mock-state="tui-not-sent" data-mock-width="640"><div class="tui" data-mock-part="row"><span class="y">May not have been sent: /model opus</span><span class="s">  see the screen · &lt;leader&gt; y: copy · no resend</span></div></section>
+</body></html>

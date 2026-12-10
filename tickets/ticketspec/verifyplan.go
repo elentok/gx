@@ -63,22 +63,30 @@ func ParseVerifyPlan(data []byte) (VerifyPlan, error) {
 	if err := dec.Decode(&p); err != nil && err != io.EOF {
 		return VerifyPlan{}, fmt.Errorf("parse plan: %w", err)
 	}
+	if err := p.Validate(); err != nil {
+		return VerifyPlan{}, err
+	}
+	return p, nil
+}
+
+// Validate checks story numbers and counts before the plan is packed.
+func (p VerifyPlan) Validate() error {
 	if len(p.Stories) == 0 {
-		return VerifyPlan{}, fmt.Errorf("plan has no stories")
+		return fmt.Errorf("plan has no stories")
 	}
 	seen := map[string]bool{}
 	for _, s := range p.Stories {
 		switch {
 		case !epicslices.IsStoryNumber(s.Story):
-			return VerifyPlan{}, fmt.Errorf("plan story needs a positive number with an optional lower-case letter, got %q", s.Story)
+			return fmt.Errorf("plan story needs a positive number with an optional lower-case letter, got %q", s.Story)
 		case seen[s.Story]:
-			return VerifyPlan{}, fmt.Errorf("story %s appears twice", s.Story)
+			return fmt.Errorf("story %s appears twice", s.Story)
 		case min(s.WebFlows, s.CLIChecks, s.GoTests, s.SkillQuotes) < 0:
-			return VerifyPlan{}, fmt.Errorf("story %s has a negative count", s.Story)
+			return fmt.Errorf("story %s has a negative count", s.Story)
 		}
 		seen[s.Story] = true
 	}
-	return p, nil
+	return nil
 }
 
 // CheckSliceStories refuses a verify plan for the split's Slice at position
@@ -159,12 +167,10 @@ func partTokens(stories []PlanStory) int {
 	return total + len(states)*MockStateTokens
 }
 
-// PackVerifyPlan packs stories greedily, in story order, into parts at or
+// PackVerifyParts packs stories greedily, in story order, into parts at or
 // under VerifySplitLimitTokens. Stories sharing a group stay together unless the
-// group alone is over the limit; a lone story over the limit gets its own part
-// with a note. One part gives a lone `verify` entry; more give `verify-part-N`
-// entries plus a `verify-collect` blocked by all of them.
-func PackVerifyPlan(plan VerifyPlan) []VerifyEntry {
+// group alone is over the limit. An over-budget story gets its own part with a note.
+func PackVerifyParts(plan VerifyPlan) []VerifyEntry {
 	var parts [][]PlanStory
 	var cur []PlanStory
 	flush := func() {
@@ -192,12 +198,9 @@ func PackVerifyPlan(plan VerifyPlan) []VerifyEntry {
 
 	var out []VerifyEntry
 	for i, p := range parts {
-		e := VerifyEntry{Role: RoleLone, Slug: "verify", Type: "verify", ExpectedContextWindow: partTokens(p)}
+		e := VerifyEntry{Role: RolePart, Slug: fmt.Sprintf("verify-part-%d", i+1), Type: "verify", ExpectedContextWindow: partTokens(p)}
 		for _, s := range p {
 			e.Stories = append(e.Stories, s.Story)
-		}
-		if len(parts) > 1 {
-			e.Role, e.Slug = RolePart, fmt.Sprintf("verify-part-%d", i+1)
 		}
 		if len(p) == 1 && e.ExpectedContextWindow > VerifySplitLimitTokens {
 			e.Note = fmt.Sprintf("over budget: story %s alone needs %d tokens, limit %d",
@@ -205,7 +208,18 @@ func PackVerifyPlan(plan VerifyPlan) []VerifyEntry {
 		}
 		out = append(out, e)
 	}
-	if len(out) > 1 {
+	return out
+}
+
+// PackVerifyPlan adds the round-one roles: a lone ticket for one part, or a
+// collect ticket blocked by all parts when there are several.
+func PackVerifyPlan(plan VerifyPlan) []VerifyEntry {
+	out := PackVerifyParts(plan)
+	switch len(out) {
+	case 0:
+	case 1:
+		out[0].Role, out[0].Slug = RoleLone, "verify"
+	default:
 		collect := VerifyEntry{Role: RoleCollect, Slug: "verify-collect", Type: "verify", ExpectedContextWindow: collectTokens(len(out))}
 		for _, e := range out {
 			collect.BlockedBy = append(collect.BlockedBy, e.Slug)
@@ -233,33 +247,4 @@ func groupUnits(stories []PlanStory) [][]PlanStory {
 		units = append(units, []PlanStory{s})
 	}
 	return units
-}
-
-// formatK prints tokens in thousands, keeping one decimal only when needed.
-func formatK(n int) string {
-	if n%1000 == 0 {
-		return fmt.Sprintf("%dK", n/1000)
-	}
-	return fmt.Sprintf("%.1fK", float64(n)/1000)
-}
-
-// WriteEstimateTable prints every estimate verify-plan uses.
-func WriteEstimateTable(w io.Writer) {
-	collectLine := fmt.Sprintf("%-18s %s + %s/part\n", "collect estimate", formatK(VerifyCollectBaseTokens), formatK(VerifyCollectPartTokens))
-	rows := []struct {
-		name   string
-		tokens int
-		after  string // printed after the row
-	}{
-		{"web flow", WebFlowTokens, ""},
-		{"CLI check", CLICheckTokens, ""},
-		{"Go test run", GoTestRunTokens, ""},
-		{"skill quote", SkillQuoteTokens, ""},
-		{"mock state", MockStateTokens, ""},
-		{"part base", VerifyPartBaseTokens, collectLine},
-		{"split limit", VerifySplitLimitTokens, ""},
-	}
-	for _, r := range rows {
-		fmt.Fprintf(w, "%-18s %dK\n%s", r.name, r.tokens/1000, r.after)
-	}
 }

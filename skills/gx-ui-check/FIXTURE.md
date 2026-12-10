@@ -5,17 +5,26 @@ in a browser, follow [gx-ui-check](SKILL.md).
 
 ## Build and start a scenario
 
-Build, then start the scenario, from the repo root. The `gx` binary embeds `webui/dist`; without
-it the page shows "This build has no web UI", and with a stale one you check old UI. The fixture
-rebuilds neither. Always run `gx brief web-build` first, even when `webui/dist` exists:
+From the repo root, build the UI and start the fixture in one call:
+
+```
+go run ./testutil/gxfixture --web-build [--hold] <scenario>
+```
+
+The flag rebuilds `webui/dist` before the fixture builds the gx binary that embeds it. It prints
+`web UI built` to stderr. With `--gx <binary>`, use a binary that already embeds the current UI.
+
+To build and start separately, always build first. The page shows "This build has no web UI" if
+the bundle is missing, and shows old UI if the bundle is stale.
+Always run `gx brief web-build` first, even when `webui/dist` exists:
 
 ```
 gx brief web-build
 go run ./testutil/gxfixture [--hold] <scenario>
 ```
 
-`gx brief web-build` must finish before any Go test or `go run ./testutil/gxfixture` starts. Never
-run it in parallel with `gx brief go-test`: a racing build makes every package fail to build.
+`gx brief web-build` must finish before any Go test or `go run ./testutil/gxfixture` starts.
+Never run either web build in parallel with a Go test. The web build replaces files that Go embeds.
 
 Never pipe `gx brief` or `gx check` into `tail`, `head` or `cut`, and never add a stderr redirect plus pipe after them. Run the command alone: it already prints the failing names, the first assertion and the log path, and the exit code stays visible. Read the log path it prints if you need more. Do not fall back to a raw package-runner or raw `go test` run: use the matching `gx brief` verb (`gx brief -C webui vitest <paths>`, `gx brief go-test`).
 

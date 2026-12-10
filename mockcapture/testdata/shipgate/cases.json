@@ -1,0 +1,304 @@
+[
+  {
+    "id": "d1",
+    "mock": "10-tray-and-banner-mock.html",
+    "state": "hold",
+    "snapshot": "d1.html",
+    "width": 1280,
+    "height": 760,
+    "commit": "b522db0cb",
+    "flow": "hold",
+    "hook_injected": null,
+    "expect": [{"part": "panel", "property": "box-x", "verdict": "diff"}]
+  },
+  {
+    "id": "d2",
+    "mock": "16-judge-web-mock.html",
+    "state": "followups-empty-desktop",
+    "snapshot": "d2.html",
+    "width": 1280,
+    "height": 480,
+    "commit": "f14b3f6a5",
+    "flow": "empty",
+    "hook_injected": null,
+    "expect": [{"part": "page", "property": "part", "verdict": "missing"}]
+  },
+  {
+    "id": "d3",
+    "mock": "16-judge-web-mock.html",
+    "state": "epic-close-duplicate-desktop",
+    "snapshot": "d3.html",
+    "width": 1280,
+    "height": 960,
+    "commit": "f14b3f6a5",
+    "flow": "dup",
+    "hook_injected": null,
+    "expect": [],
+    "not_caught": "The reason labels have no matched hooks. The enclosing parts report font-weight 400 on both pages."
+  },
+  {
+    "id": "d4",
+    "mock": "16-judge-web-mock.html",
+    "state": "epic-close-duplicate-desktop",
+    "snapshot": "d4.html",
+    "width": 1280,
+    "height": 960,
+    "commit": "d6e07018f",
+    "flow": "dup",
+    "hook_injected": null,
+    "expect": [],
+    "not_caught": "The space between the card and its follow-up list has no matching gap row. The hooked member boxes have the same heights, and their position differences also appear in d3."
+  },
+  {
+    "id": "p12b",
+    "mock": "02-slice-list-look.html",
+    "state": "list-390",
+    "snapshot": "p12b.html",
+    "width": 390,
+    "height": 767,
+    "commit": "551785ec8",
+    "flow": "slices",
+    "hook_injected": null,
+    "expect": [{"part": "slices", "property": "box", "verdict": "diff"}]
+  },
+  {
+    "id": "p74",
+    "mock": "16-judge-web-mock.html",
+    "state": "epic-queued-desktop",
+    "snapshot": "p74.html",
+    "width": 1280,
+    "height": 900,
+    "commit": "f14b3f6a5",
+    "flow": "queued",
+    "hook_injected": null,
+    "expect": [{"part": "page", "property": "text", "verdict": "diff"}],
+    "not_caught": "The extra heading is inside the list. The page has three direct children in both views, so its child-count row stays ok."
+  },
+  {
+    "id": "p84",
+    "mock": "16-judge-web-mock.html",
+    "state": "followups-detail-phone",
+    "snapshot": "p84.html",
+    "width": 390,
+    "height": 1090,
+    "commit": "f14b3f6a5",
+    "flow": "detail",
+    "hook_injected": {
+      "part": "page",
+      "selector": "[data-page-container]:has(> [data-mock-part=header])"
+    },
+    "expect": [{"part": "detail", "property": "text", "verdict": "diff"}],
+    "not_caught": "The back link has no matched hook. The missing paragraph is visible in detail/text, but detail has six direct children instead of five and page has three in both views, so neither count shows a removal."
+  },
+  {
+    "id": "p94a17",
+    "mock": "16-judge-web-mock.html",
+    "state": "followups-detail-phone",
+    "snapshot": "p94a17.html",
+    "width": 390,
+    "height": 1090,
+    "commit": "22784fbe8",
+    "flow": "detail",
+    "hook_injected": null,
+    "expect": [],
+    "not_caught": "The hint paragraph has no matched hook and no hooked ancestor reports its color change."
+  },
+  {
+    "id": "p94a20",
+    "mock": "16-judge-web-mock.html",
+    "state": "sidebar-by-project-phone",
+    "snapshot": "p94a20.html",
+    "width": 390,
+    "height": 844,
+    "commit": "22784fbe8",
+    "flow": "byproject",
+    "hook_injected": null,
+    "expect": [],
+    "not_caught": "The waiting row's gavel has no matched hook. The row's color, fill and stroke are unchanged."
+  },
+  {
+    "id": "p94a28",
+    "mock": "16-judge-web-mock.html",
+    "state": "epic-close-duplicate-desktop",
+    "snapshot": "p94a28.html",
+    "width": 1280,
+    "height": 960,
+    "commit": "fc11e5e8e",
+    "flow": "dup",
+    "hook_injected": null,
+    "expect": [{"part": "ticket-picker", "property": "text", "verdict": "diff"}]
+  },
+  {
+    "id": "p29",
+    "mock": "10-tray-and-banner-mock.html",
+    "state": "low",
+    "snapshot": "p29.html",
+    "width": 1280,
+    "height": 760,
+    "commit": "b522db0cb",
+    "flow": "low",
+    "hook_injected": null,
+    "expect": [
+      {"part": "panel", "property": "box-x", "verdict": "diff"},
+      {"part": "spend-row", "property": "child-count", "verdict": "diff"}
+    ]
+  },
+  {
+    "id": "46a13",
+    "mock": "06-conversation-page-look.html",
+    "state": "card-write-desktop",
+    "snapshot": "46a13.html",
+    "width": 420,
+    "height": 122,
+    "commit": "997523177",
+    "flow": "triage",
+    "hook_injected": {
+      "part": "followups-card",
+      "selector": "[data-focus=\"follow-ups:demo\"]"
+    },
+    "ticket": "gx:better-triage-impl/46a13",
+    "shape": "writing",
+    "parts": [
+      "followups-card"
+    ],
+    "known_gap": [
+      {"part": "followups-card", "property": "stroke", "required": true, "reason": "The hook is on the card. Both cards have stroke none and the ring arc has no hook."}
+    ]
+  },
+  {
+    "id": "30a",
+    "mock": "04-prototype-calmer-diff-page.html",
+    "state": "a-desktop-worktree",
+    "snapshot": "30a.html",
+    "width": 1280,
+    "height": 800,
+    "commit": "f2830fece",
+    "flow": "worktree-diff",
+    "hook_injected": {
+      "part": "commits-button",
+      "selector": "[data-testid=\"commits-disclosure\"] > button[aria-expanded=\"true\"]"
+    },
+    "ticket": "gx:better-diff-impl/30a",
+    "shape": "default",
+    "parts": [
+      "commits-list",
+      "commits-button"
+    ],
+    "additional_hooks": [
+      {
+        "part": "commits-list",
+        "selector": "[data-testid=\"commits-disclosure\"] > button[aria-expanded=\"true\"] + div"
+      }
+    ],
+    "expect": [
+      {"part": "commits-list", "property": "background", "verdict": "diff"},
+      {"part": "commits-list", "property": "radius", "verdict": "diff"}
+    ]
+  },
+  {
+    "id": "37d",
+    "mock": "06-not-sent-card.html",
+    "state": "web-may-not-be-sent",
+    "snapshot": "37d.html",
+    "width": 640,
+    "height": 234,
+    "commit": "348a41ef5",
+    "flow": "deliver-cards",
+    "hook_injected": null,
+    "ticket": "gx:deliver-primitive-impl/37d",
+    "shape": "default",
+    "parts": [
+      "reason"
+    ],
+    "expect": [
+      {"part": "reason", "property": "child-count", "verdict": "diff", "expected": "1", "actual": "0"}
+    ]
+  },
+  {
+    "id": "35f4",
+    "mock": "04-picker-and-popover-look.html",
+    "state": "popover-busy",
+    "snapshot": "35f4.html",
+    "width": 390,
+    "height": 560,
+    "commit": "209f52c11",
+    "flow": "model-switch",
+    "hook_injected": {
+      "part": "switch-disabled",
+      "selector": "[role=\"dialog\"][aria-label=\"Newer model\"] button:disabled"
+    },
+    "ticket": "gx:model-switch-impl/35f4",
+    "shape": "default",
+    "parts": [
+      "switch-disabled"
+    ],
+    "expect": [
+      {
+        "part": "switch-disabled",
+        "property": "background",
+        "verdict": "diff",
+        "expected": "rgb(37, 44, 54) none repeat scroll 0% 0% / auto padding-box border-box",
+        "actual": "rgb(10, 13, 17) none repeat scroll 0% 0% / auto padding-box border-box"
+      },
+      {
+        "part": "switch-disabled",
+        "property": "border",
+        "verdict": "diff",
+        "expected": "none | none | none | none",
+        "actual": "1px solid rgb(10, 13, 17) | 1px solid rgb(10, 13, 17) | 1px solid rgb(10, 13, 17) | 1px solid rgb(10, 13, 17)"
+      },
+      {
+        "part": "switch-disabled",
+        "property": "color",
+        "verdict": "diff",
+        "expected": "rgb(107, 117, 132)",
+        "actual": "rgb(163, 172, 186)"
+      }
+    ]
+  },
+  {
+    "id": "30f1",
+    "mock": "04-prototype-calmer-diff-page.html",
+    "state": "a-phone-diff",
+    "snapshot": "30f1.html",
+    "width": 390,
+    "height": 760,
+    "commit": "34d46d79e",
+    "flow": "epic-diff",
+    "hook_injected": {
+      "part": "range",
+      "selector": "[data-testid=\"range-chip\"]"
+    },
+    "ticket": "gx:better-diff-impl/30f1",
+    "shape": "merged",
+    "parts": [
+      "range"
+    ],
+    "expect": [
+      {"part": "range", "property": "box", "verdict": "diff"}
+    ]
+  },
+  {
+    "id": "94a3",
+    "mock": "16-judge-web-mock.html",
+    "state": "followups-desktop",
+    "snapshot": "94a3.html",
+    "width": 1280,
+    "height": 1286,
+    "commit": "ffb51563d",
+    "flow": "judge",
+    "hook_injected": null,
+    "ticket": "gx:optimize-triage-impl/94a3",
+    "shape": "board",
+    "parts": [
+      "page",
+      "show-more",
+      "judge-stats-page-counts-",
+      "judge-a-waiting-epic-hid",
+      "judge-archive-page-loses",
+      "judge-question-card-lose",
+      "judge-backup-script-skip",
+      "judge-3-follow-ups-waiti"
+    ]
+  }
+]

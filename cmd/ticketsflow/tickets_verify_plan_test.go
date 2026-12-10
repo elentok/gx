@@ -1,12 +1,15 @@
 package ticketsflow
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets/ticketspec"
@@ -29,6 +32,144 @@ const (
 	smallPlan = "scenario: demo\nstories:\n  - story: 1\n    cli_checks: 1\n  - story: 2\n    mock_states: [calm]\n  - story: 3\n    skill_quotes: 1\n"
 	bigPlan   = "scenario: demo\nstories:\n  - story: 1\n    web_flows: 8\n  - story: 2\n    web_flows: 8\n  - story: 3\n    web_flows: 8\n"
 )
+
+func TestVerifyPlan_FollowOnParts(t *testing.T) {
+	const fixPlan = `scenario: demo
+stories:
+  - story: 1
+    cli_checks: 1
+    finding: Wrong result
+    fix_ticket: "01"
+  - story: 2
+    mock_states: [calm]
+    finding: Tray is empty
+    fix_ticket: mine:demo-impl/02
+  - story: 3
+    skill_quotes: 1
+    finding: Missing example
+    fix_ticket: "01"
+`
+	for _, tc := range []struct {
+		name, plan, round string
+		capStop           bool
+		windows           []int
+		blockers          [][]string
+	}{
+		{"next round", fixPlan, "2", false, []int{44_000}, [][]string{{"01", "02"}}},
+		{"split", strings.Replace(fixPlan, "cli_checks: 1", "web_flows: 2", 1), "2", false,
+			[]int{45_000, 41_000}, [][]string{{"01"}, {"02", "01"}}},
+		{"cap stop", smallPlan, "1", true, []int{44_000}, [][]string{nil}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d, project, _, plan, _ := verifyRepo(t, tc.plan)
+			epic := filepath.Join(project, "demo-impl")
+			testutil.Mkdir(t, filepath.Join(epic, "issues"))
+			testutil.WriteFile(t, epic, "ticket.md", "---\nstatus: open\n---\n")
+			for _, id := range []string{"01", "02", "03"} {
+				testutil.WriteFile(t, filepath.Join(epic, "issues"), id+"-test.md",
+					ticketFrontmatter(id, "")+"\n# Ticket "+id+"\n")
+			}
+			args := []string{"tickets", "verify-parts", "mine:demo-impl", "--plan", plan, "--round", tc.round}
+			if tc.capStop {
+				args = append(args, "--cap-stop")
+			}
+			if err := execute(t, args, d); err != nil {
+				t.Fatalf("generate verify part drafts: %v", err)
+			}
+			var parts []struct {
+				Type      string   `yaml:"type"`
+				Window    int      `yaml:"expected_context_window"`
+				BlockedBy []string `yaml:"blocked_by"`
+				Body      string   `yaml:"body"`
+			}
+			if err := yaml.Unmarshal([]byte(publishOut(d)), &parts); err != nil {
+				t.Fatalf("decode part drafts: %v", err)
+			}
+			if len(parts) != len(tc.windows) {
+				t.Fatalf("got %d drafts, want %d", len(parts), len(tc.windows))
+			}
+			var all strings.Builder
+			for i, p := range parts {
+				if p.Type != "verify" || p.Window != tc.windows[i] || !slices.Equal(p.BlockedBy, tc.blockers[i]) {
+					t.Errorf("part %d: type = %q, window = %d, blockers = %v; want verify, %d, %v", i+1, p.Type, p.Window, p.BlockedBy, tc.windows[i], tc.blockers[i])
+				}
+				wantLines(t, p.Body, "Round: "+tc.round+"\nRole: part", "Spec: docs/specs/demo.md", "Fixture scenario: demo")
+				all.WriteString(p.Body)
+			}
+			body := all.String()
+			firstEstimate := "3K"
+			if tc.name == "split" {
+				firstEstimate = "20K"
+			}
+			wantLines(t, body, "## Story 1 (estimate "+firstEstimate+")", "## Story 2 (estimate 0K)", "## Story 3 (estimate 2K)",
+				"1. As an agent, I want a, so that b.", "2. As an agent, I want c, so that\n   d.", "3. As an agent, I want e, so that f.",
+				"1. Run `echo \\{{b}}` and check `\\{{commit}}` is kept.", "2. Flow \"x\" at 1100px.\n   Second line.\n\n   After a blank line.", "3. Run `go test`.",
+				"(estimate 14K)", "- `$(gx tickets root)/demo/mocks/01.html`, calm, 1100px,\n  parts: top-bar.")
+			for _, unit := range []string{"Story 1", "Story 2", "Story 3", "Mock states: calm"} {
+				cmd := "gx tickets verified add <addr> --unit '" + unit + "'"
+				if n := strings.Count(body, cmd); n != 1 {
+					t.Errorf("record command for %s occurs %d times, want once\n%s", unit, n, body)
+				}
+			}
+			if tc.capStop {
+				if strings.Contains(body, "Finding:") || strings.Contains(body, "Fix ticket:") {
+					t.Errorf("cap-stop part has fix metadata:\n%s", body)
+				}
+			} else {
+				wantLines(t, body, "Finding: Wrong result", "Finding: Tray is empty", "Finding: Missing example",
+					"Fix ticket: mine:demo-impl/01", "Fix ticket: mine:demo-impl/02")
+			}
+		})
+	}
+}
+
+func TestVerifyParts_LoneSpecLookup(t *testing.T) {
+	for _, tc := range []struct {
+		name, epic string
+		tracker    bool
+	}{
+		{name: "non-Slice repo spec", epic: "standalone"},
+		{name: "Slice tracker spec", epic: "demo-impl", tracker: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d, project, manifest := setupPublish(t)
+			cwd, err := d.Getwd()
+			if err != nil {
+				t.Fatal(err)
+			}
+			epic := filepath.Join(project, tc.epic)
+			testutil.Mkdir(t, epic)
+			testutil.WriteFile(t, epic, "ticket.md", "---\nstatus: open\n---\n")
+			specPath := filepath.Join("docs", "specs", tc.epic+".md")
+			specFile := filepath.Join(cwd, specPath)
+			if tc.tracker {
+				writeMapDesign(t, project, "demo", tc.epic)
+				specPath = filepath.Join(epic, "spec.md")
+				specFile = specPath
+			}
+			testutil.Mkdir(t, filepath.Dir(specFile))
+			testutil.WriteFile(t, filepath.Dir(specFile), filepath.Base(specFile), verifySpec)
+			plan := filepath.Join(filepath.Dir(manifest), "plan.yaml")
+			testutil.WriteFile(t, filepath.Dir(plan), filepath.Base(plan), smallPlan)
+
+			args := []string{"tickets", "verify-parts", "mine:" + tc.epic, "--plan", plan, "--round", "1", "--cap-stop"}
+			if err := execute(t, args, d); err != nil {
+				t.Fatalf("render lone follow-on parts: %v", err)
+			}
+			var parts []struct {
+				Body string `yaml:"body"`
+			}
+			if err := yaml.Unmarshal([]byte(publishOut(d)), &parts); err != nil {
+				t.Fatalf("decode part drafts: %v", err)
+			}
+			if len(parts) != 1 {
+				t.Fatalf("got %d drafts, want 1", len(parts))
+			}
+			wantLines(t, parts[0].Body, "Spec: "+filepath.ToSlash(specPath), "Round: 1\nRole: part",
+				"## Story 2 (estimate 0K)", "2. Flow \"x\" at 1100px.", "calm, 1100px")
+		})
+	}
+}
 
 // writeMapDesign writes the `kind: map` epic name in project, listing the
 // given Slice epics (each its own branch) when there are any.
@@ -233,6 +374,103 @@ func plannedDesign(t *testing.T, project, records string) string {
 
 const splitRecords = "  - {title: One, delivers: x, stories: [\"1\", \"2\"], epic: demo-impl-1}\n" +
 	"  - {title: Two, delivers: y, stories: [\"3\"], epic: demo-impl-2}\n"
+
+func TestVerifyPlan_RetainsSlicePlansForFollowOnParts(t *testing.T) {
+	const first = `scenario: demo
+stories:
+  - {story: 1, group: shared, cli_checks: 1, mock_states: [calm]}
+  - {story: 2, web_flows: 2}
+  - {story: 4, group: shared, cli_checks: 1}
+`
+	const second = "scenario: demo\nstories:\n  - {story: 3, skill_quotes: 1, mock_states: [busy]}\n"
+	d, project, dir, _, _ := verifyRepo(t, first)
+	cwd, err := d.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec := strings.Replace(verifySpec, "\n\n## Verification", "\n4. As an agent, I want g, so that h.\n\n## Verification", 1)
+	spec = strings.Replace(spec, "\n\n**Mock states**", "\n4. Run another CLI check.\n\n**Mock states**", 1)
+	testutil.WriteFile(t, filepath.Join(cwd, "docs", "specs"), "demo.md", spec)
+	records := strings.Replace(splitRecords, `"2"]`, `"2", "4"]`, 1)
+	manifest := plannedDesign(t, project, records)
+	manifestBody := "slices:\n" + records + "tickets:\n" +
+		"  - {slug: a, type: implement, body: a.md, slice: 1}\n" +
+		"  - {slug: b, type: implement, body: b.md, slice: 2, blocked_by: [a]}\n"
+	testutil.WriteFile(t, filepath.Dir(manifest), filepath.Base(manifest), manifestBody)
+	for _, name := range []string{"a.md", "b.md"} {
+		testutil.WriteFile(t, filepath.Dir(manifest), name, readManifestFile(t, filepath.Join(dir, name)))
+	}
+	testutil.Mkdir(t, filepath.Join(project, "demo", "mocks"))
+	testutil.WriteFile(t, filepath.Join(project, "demo", "mocks"), "01.html", "<html></html>")
+	plan := func(epic, body, output string) {
+		t.Helper()
+		path := filepath.Join(dir, "plan.yaml")
+		testutil.WriteFile(t, dir, "plan.yaml", body)
+		if err := execute(t, []string{"tickets", "verify-plan", epic, "--plan", path, "--manifest", output}, d); err != nil {
+			t.Fatalf("plan %s: %v", epic, err)
+		}
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const one, two = "mine:demo-impl-1", "mine:demo-impl-2"
+	plan(one, first, manifest)
+	if err := os.Remove(filepath.Join(cwd, "testutil", "gxfixture")); err != nil {
+		t.Fatal(err)
+	}
+	plan(two, second, manifest)
+	if err := execute(t, []string{"tickets", "publish", "mine:demo-impl", "--manifest", manifest, "--allow-check-misses"}, d); err != nil {
+		t.Fatalf("publish both Slices: %v", err)
+	}
+
+	followOn := func(epic, body string, roundArgs ...string) []verifyPartDraft {
+		t.Helper()
+		selectionDir := t.TempDir()
+		testutil.WriteFile(t, selectionDir, "selection.yaml", body)
+		path := filepath.Join(selectionDir, "selection.yaml")
+		fresh := d
+		fresh.Stdout = &bytes.Buffer{}
+		args := append([]string{"tickets", "verify-parts", epic, "--selection", path}, roundArgs...)
+		if err := execute(t, args, fresh); err != nil {
+			t.Fatalf("generate follow-on parts from retained plan for %s: %v", epic, err)
+		}
+		var parts []verifyPartDraft
+		if err := yaml.Unmarshal([]byte(publishOut(fresh)), &parts); err != nil {
+			t.Fatalf("decode part drafts: %v", err)
+		}
+		return parts
+	}
+
+	plan(two, second, filepath.Join(dir, "replan-two.yaml"))
+	capParts := followOn(one, "stories: [{story: 4}, {story: 2}, {story: 1}]\n", "--round", "1", "--cap-stop")
+	if len(capParts) != 2 {
+		t.Fatalf("cap stop produced %d parts, want 2", len(capParts))
+	}
+	for _, part := range capParts {
+		if part.ExpectedContextWindow != 45_000 || len(part.BlockedBy) != 0 {
+			t.Errorf("cap part %s: window = %d, blockers = %v", part.Slug, part.ExpectedContextWindow, part.BlockedBy)
+		}
+	}
+	wantLines(t, capParts[0].Body, "stories 1, 4", "## Story 1 (estimate 3K)", "## Story 4 (estimate 3K)", "calm, 1100px")
+	wantLines(t, capParts[1].Body, "## Story 2 (estimate 20K)")
+	if strings.Contains(capParts[1].Body, "calm, 1100px") {
+		t.Error("story 2 received the other part's mock state")
+	}
+	selected := followOn(one, "stories: [{story: 4}]\n", "--round", "1", "--cap-stop")
+	if len(selected) != 1 || selected[0].ExpectedContextWindow != 28_000 || !strings.Contains(selected[0].Body, "## Story 4 (estimate 3K)") {
+		t.Fatalf("single-story selection = %+v, want just story 4 in a 28K part", selected)
+	}
+
+	plan(one, "stories: [{story: 1}]\n", filepath.Join(dir, "replan-one.yaml"))
+	fixParts := followOn(two, "stories: [{story: 3, finding: Missing example, fix_ticket: '01'}]\n", "--round", "2")
+	if len(fixParts) != 1 || fixParts[0].ExpectedContextWindow != 27_000 || !slices.Equal(fixParts[0].BlockedBy, []string{"01"}) {
+		t.Fatalf("fix parts = %+v, want one 27K part blocked by 01", fixParts)
+	}
+	wantLines(t, fixParts[0].Body, "Round: 2", "## Story 3 (estimate 2K)", "Finding: Missing example", "Fix ticket: mine:demo-impl-2/01")
+	if strings.Contains(fixParts[0].Body, "busy, 1100px") || strings.Contains(fixParts[0].Body, "Fixture scenario: demo") {
+		t.Errorf("retained plan kept fixture-only items after normalization:\n%s", fixParts[0].Body)
+	}
+}
 
 func TestVerifyPlan_SplitWritesEntriesPerSlice(t *testing.T) {
 	d, project, dir, plan, _ := verifyRepo(t, "stories:\n  - story: 1\n    web_flows: 8\n  - story: 2\n    web_flows: 8\n")

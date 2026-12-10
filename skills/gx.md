@@ -321,6 +321,8 @@ skills/
     SKILL.md
   gx-verify-epic/
     SKILL.md
+    collect-and-lone.md
+    part-body.md
     agents/openai.yaml
 ```
 

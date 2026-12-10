@@ -81,10 +81,16 @@ func TestGXLoopPrompt_TellsClaudeToWaitForTheNotice(t *testing.T) {
 	if strings.ContainsAny(harness.GXWaitSentence, "\r\n") {
 		t.Error("GXWaitSentence contains a newline")
 	}
-	for _, want := range []string{"completion notice", "ListAgents"} {
+	for _, want := range []string{"completion notice", "Do not poll the task"} {
 		if !strings.Contains(harness.GXLoopPrompt, want) {
 			t.Errorf("GXLoopPrompt lacks %q", want)
 		}
+	}
+	if strings.Contains(harness.GXLoopPrompt, "ListAgents") {
+		t.Error("GXLoopPrompt contains ListAgents")
+	}
+	if strings.Contains(harness.GXWaitSentence, "ListAgents") {
+		t.Error("GXWaitSentence contains ListAgents")
 	}
 }
 

@@ -1,0 +1,111 @@
+package mockcapture
+
+import (
+	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestLook_TolerancesAndRows(t *testing.T) {
+	for _, tc := range []struct {
+		name, property, expected, actual, verdict string
+	}{
+		{"one pixel", "font-size", "12px", "13px", "ok"},
+		{"two pixels", "font-size", "12px", "14px", "diff"},
+		{"left moved", "box-x", "8px", "215px", "diff"},
+		{"left one pixel", "box-x", "8px", "9px", "ok"},
+		{"top moved", "box-y", "215px", "8px", "diff"},
+		{"top one pixel", "box-y", "8px", "7px", "ok"},
+		{"second box dimension", "box", "40px 20px", "40px 22px", "diff"},
+		{"color channel", "color", "rgb(0, 0, 0)", "rgb(1, 0, 0)", "diff"},
+		{"equivalent color", "color", "rgb(0, 0, 0)", "rgba(0,0,0,1)", "ok"},
+		{"text spacing", "text", "Open   menu", "  Open menu  ", "ok"},
+		{"changed word", "text", "Open menu", "Close menu", "diff"},
+		{"extra child", "child-count", "3", "4", "diff"},
+		{"fewer children", "child-count", "4", "3", "diff"},
+		{"matrix tolerance", "transform", "matrix(1, 0, 0, 1, 0, 0)", "matrix(1.01, 0, 0, 1, 0, 0)", "ok"},
+		{"matrix difference", "transform", "matrix(1, 0, 0, 1, 0, 0)", "matrix(1.02, 0, 0, 1, 0, 0)", "diff"},
+		{"font fallback", "font-family", "'Open Sans', serif", "\"open sans\", sans-serif", "ok"},
+		{"escaped value", "text", "This\\path\tand\nnewline", "Other text", "diff"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			file := filepath.Join(dir, "mock.html")
+			if err := os.WriteFile(file, []byte(
+				"<section data-mock-state='a' data-mock-width='400'><div data-mock-part='card'></div></section>",
+			), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			mock, built := lookTestValues(), lookTestValues()
+			mock[tc.property], built[tc.property] = tc.expected, tc.actual
+			b := Browser{Run: func(_ string, _ ...string) ([]byte, []byte, error) {
+				part := func(values map[string]string) map[string]any {
+					return map[string]any{"status": "present", "values": values}
+				}
+				result, err := json.Marshal(map[string]any{"parts": map[string]any{
+					"card": map[string]any{"mock": part(mock), "built": part(built)},
+				}})
+				if err != nil {
+					return nil, nil, err
+				}
+				reply, err := json.Marshal(map[string]any{"isError": false, "result": string(result)})
+				return reply, nil, err
+			}}
+			if err := Look(b, LookRequest{File: file, Out: dir}, io.Discard); err != nil {
+				t.Fatalf("Look returned an error: %v", err)
+			}
+			data, err := os.ReadFile(filepath.Join(dir, "look.tsv"))
+			if err != nil {
+				t.Fatalf("Look did not write look.tsv: %v", err)
+			}
+			header, rows, _ := strings.Cut(string(data), "\n")
+			if header != "# gx-mock-look 2" {
+				t.Fatalf("header = %q", header)
+			}
+			coverage, rows, _ := strings.Cut(rows, "\n")
+			if coverage != "\tstate\ta\tcomplete" {
+				t.Fatalf("state coverage = %q", coverage)
+			}
+			seen := make(map[string]bool)
+			for _, line := range strings.Split(strings.TrimSuffix(rows, "\n"), "\n") {
+				fields := strings.Split(line, "\t")
+				if len(fields) != 6 || fields[0] != "a" || fields[1] != "card" {
+					t.Fatalf("invalid row: %q", line)
+				}
+				seen[fields[2]] = true
+				if fields[2] != tc.property {
+					if fields[5] != "ok" {
+						t.Errorf("unchanged property: %q", line)
+					}
+					continue
+				}
+				if fields[5] != tc.verdict {
+					t.Errorf("row %q, want verdict %s", line, tc.verdict)
+				}
+				if tc.name == "escaped value" && fields[3] != "This\\\\path\\tand\\nnewline" {
+					t.Errorf("escaped expected value = %q", fields[3])
+				}
+			}
+			for property := range mock {
+				if !seen[property] {
+					t.Errorf("missing %s row", property)
+				}
+			}
+		})
+	}
+}
+
+func lookTestValues() map[string]string {
+	return map[string]string{
+		"box": "40px 20px", "box-x": "8px", "box-y": "8px",
+		"color": "rgb(0, 0, 0)", "background": "none",
+		"border": "0px none rgb(0, 0, 0)", "outline": "rgb(0, 0, 0) none 0px",
+		"box-shadow": "none", "fill": "rgb(0, 0, 0)", "stroke": "none",
+		"transform": "none", "font-family": "serif", "font-size": "12px", "font-weight": "400",
+		"padding": "0px", "margin": "0px", "gap": "8px", "radius": "0px",
+		"child-count": "3", "text": "Open menu",
+	}
+}

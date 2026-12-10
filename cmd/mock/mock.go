@@ -18,6 +18,6 @@ type Deps struct {
 // New builds `gx mock`.
 func New(d Deps) *cobra.Command {
 	cmd := &cobra.Command{Use: "mock", Short: "work with stored mock files"}
-	cmd.AddCommand(newSave(d), newShot(d))
+	cmd.AddCommand(newSave(d), newShot(d), newLook(d))
 	return cmd
 }

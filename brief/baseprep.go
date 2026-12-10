@@ -1,7 +1,6 @@
 package brief
 
 import (
-	"bytes"
 	"fmt"
 	"os"
 	"os/exec"
@@ -48,19 +47,7 @@ func installDeps(dir string, o Options) error {
 	cmd := exec.Command(bin, argv[1:]...)
 	cmd.Dir = lockDir
 	cmd.Env = envOrEmpty(o.Env)
-	return runQuiet(cmd, lock.Install, o.Stop)
-}
-
-// runQuiet runs cmd without showing its output, unless it fails: then the error
-// holds the last lines.
-func runQuiet(cmd *exec.Cmd, name string, stop <-chan struct{}) error {
-	var out bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &out
-	if err := childproc.RunForwardingSignals(cmd, stop); err != nil {
-		lines := strings.Split(strings.TrimSpace(out.String()), "\n")
-		return fmt.Errorf("%s failed: %v\n%s", name, err, strings.Join(lines[max(0, len(lines)-10):], "\n"))
-	}
-	return nil
+	return childproc.RunQuiet(cmd, lock.Install, o.Stop)
 }
 
 // missingFiles is MissingOnBase for the named test files, each looked up in

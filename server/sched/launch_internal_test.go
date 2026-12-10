@@ -30,6 +30,35 @@ func TestAgentEnv_SetsTheRunsAgent(t *testing.T) {
 	}
 }
 
+func TestAgentEnv_PartTicketsGetTheShortCacheLifetime(t *testing.T) {
+	t.Parallel()
+	const partBody = "Round: 2\nRole: part\n"
+	for _, tc := range []struct {
+		name      string
+		ticket    tickets.Ticket
+		kind      agent.AgentKind
+		wantShort bool
+	}{
+		{"Claude verify part", tickets.Ticket{Type: "verify", Body: partBody}, agent.AgentClaude, true},
+		{"Claude lone verify", tickets.Ticket{Type: "verify", Body: "## Results\n"}, agent.AgentClaude, false},
+		{"Claude collect", tickets.Ticket{Type: "verify", Body: "Round: 2\nRole: collect\n"}, agent.AgentClaude, false},
+		{"Claude implement", tickets.Ticket{Type: "implement"}, agent.AgentClaude, false},
+		{"Claude Judge", tickets.Ticket{Type: "judge", Body: partBody}, agent.AgentClaude, false},
+		{"Codex verify part", tickets.Ticket{Type: "verify", Body: partBody}, agent.AgentCodex, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := agentEnv([]string{"A=1"}, tc.ticket, tickets.Address{}, tc.kind)
+			want := []string{"A=1", projects.AgentEnv + "=" + string(tc.kind)}
+			if tc.wantShort {
+				want = append(want, "CLAUDE_CODE_PROMPT_CACHE_TTL=5m", "CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL=5m")
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("agentEnv = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
 func TestSetLaunchStep_PublishesOneTicketChangedPerChange(t *testing.T) {
 	t.Parallel()
 	const addr = "proj:epic-a/01"
@@ -132,6 +161,31 @@ func TestWithContextNote_HooksOnlyClaudeImplementLaunches(t *testing.T) {
 		}
 		if !strings.Contains(settings, "gx agent guard-bash") || !strings.Contains(settings, `"disableClaudeAiConnectors":true`) {
 			t.Errorf("type %q: settings lost the launch's own: %s", tc.ticketType, settings)
+		}
+	}
+}
+
+func TestWithContextNote_KeepsTheLeanSettingsForEveryQueuedKind(t *testing.T) {
+	t.Parallel()
+	base := agent.AgentArgs(agent.AgentClaude, t.TempDir(), "scratch", "epic", "", "")
+	for _, kind := range []string{"", "implement", "code-review", "merge", "evolve", "investigate", "verify", "conflict-resolution"} {
+		args := withContextNote(slices.Clone(base), agent.AgentClaude, kind)
+		at := slices.Index(args, "--settings")
+		if at < 0 || at+1 == len(args) || slices.Contains(args[at+1:], "--settings") {
+			t.Fatalf("type %q: args = %v, want one --settings with a value", kind, args)
+		}
+		settings := args[at+1]
+		for _, want := range []string{
+			`"skillListingMaxDescChars":1,`,
+			`"skillListingBudgetFraction":0.0001,`,
+			`"PreToolUse":[{"hooks":[{"command":"gx agent guard-bash","type":"command"}],"matcher":"Bash"}]`,
+		} {
+			if !strings.Contains(settings, want) {
+				t.Errorf("type %q: --settings missing %s in %s", kind, want, settings)
+			}
+		}
+		if kind == "implement" && !strings.Contains(settings, `"PostToolUse":[{"hooks":[{"command":"gx agent context-note","type":"command"}]}]`) {
+			t.Errorf("type %q: --settings missing the context-note hook in %s", kind, settings)
 		}
 	}
 }

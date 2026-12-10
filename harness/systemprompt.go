@@ -17,7 +17,7 @@ const GXAskText = "Never use the AskUserQuestion tool. To ask a person, run `gx 
 
 // GXWaitSentence is Claude only: Claude gets a completion notice when a
 // background task ends. Codex gets none, so the line would stall it.
-const GXWaitSentence = "After you start a background task, wait for its completion notice. Do not poll the task and do not call `ListAgents` in a loop."
+const GXWaitSentence = "After you start a background task, wait for its completion notice. Do not poll the task."
 
 // GXShellSentence repeats the guard hook's rules up front: a rejected call
 // costs a turn and drops every command chained in it. It does not ban all

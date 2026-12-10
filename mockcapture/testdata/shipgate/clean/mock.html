@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; font: 16px sans-serif; }
+  section { display: flow-root; }
+  .card { width: 120px; padding: 8px; background: #eee; color: #333; }
+  .label { color: #555; }
+</style>
+<section data-mock-state="same-markup" data-mock-width="320" data-mock-height="200">
+  <div class="card" data-mock-part="card">Usage summary</div>
+</section>
+<section data-mock-state="different-wrapper" data-mock-width="320" data-mock-height="200">
+  <div class="card" data-mock-part="card">Usage summary</div>
+</section>
+<section data-mock-state="within-tolerance" data-mock-width="320" data-mock-height="200">
+  <div class="card" data-mock-part="card">Usage summary</div>
+</section>
+<section data-mock-state="nested" data-mock-width="320" data-mock-height="200">
+  <div class="card" data-mock-part="card"><span class="label" data-mock-part="label">Usage summary</span></div>
+</section>

@@ -12,9 +12,13 @@ an implement ticket.
 **On a split** it runs once per Slice, before publish too: it takes the planned epic names from the
 draft manifest. It refuses a story of another Slice. A rerun replaces only that Slice's entries.
 
+With `--manifest`, gx also saves the normalized round-one plan at
+`$(gx tickets root)/<design>/verify-plans/<slice-epic>.yaml`. Replanning replaces that Slice's
+saved plan. Collect and lone tickets use `gx tickets verify-parts --selection` to read it later.
+
 gx gives one lone `verify` entry when every story fits one part. Otherwise it gives top-level
 `verify-part-N` entries and one `verify-collect` entry blocked by every part. The body formats
-follow [gx-verify-epic](../gx-verify-epic/SKILL.md) ("The verify part body"). Every entry sets
+follow [The verify part body](../gx-verify-epic/part-body.md#the-verify-part-body). Every entry sets
 `expected_context_window`. Do not restate the formats here.
 
 **No gx fixture.** When `[ -d testutil/gxfixture ]` fails from the repo root, list no `scenario` and

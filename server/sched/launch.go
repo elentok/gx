@@ -159,13 +159,14 @@ func pnpmDirs(cwd string, tabEnv []string, home string) []string {
 	return nil
 }
 
-// agentEnv is the tab env, plus the run's agent (see AgentEnv) and, for an
-// investigate agent, its ticket's address so its CLI calls identify it (see
-// InvestigateEnv).
+// agentEnv adds ticket and agent settings to the tab env for a launch.
 func agentEnv(tabEnv []string, t tickets.Ticket, addr tickets.Address, agentKind agent.AgentKind) []string {
 	env := append(slices.Clone(tabEnv), projects.AgentEnv+"="+string(agentKind))
 	if t.Type == string(schema.TypeInvestigate) {
 		env = append(env, wire.InvestigateEnv+"="+addr.String())
+	}
+	if agentKind == agent.AgentClaude && t.Type == string(schema.TypeVerify) && schema.IsPartBody(t.Body) {
+		env = append(env, agent.ShortCacheEnv()...)
 	}
 	return env
 }

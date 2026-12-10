@@ -12,7 +12,9 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"gopkg.in/yaml.v3"
 
+	"github.com/elentok/gx/fsutil"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/slicelookup"
 	sliceslist "github.com/elentok/gx/tickets/slices"
@@ -40,11 +42,12 @@ name and story numbers. The entries are named verify-s<n>... and replace only
 that Slice's earlier ones. A pure refactor Slice gets no verify ticket.
 
 Without a testutil/gxfixture directory, the plan's scenario and mock states are
-dropped, with a note.`,
+dropped, with a note. When --manifest is set, the normalized plan is saved in
+the Design's tracker directory for verify-parts --selection.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			if table {
-				ticketspec.WriteEstimateTable(c.OutOrStdout())
+				writeVerifyEstimateTable(c.OutOrStdout())
 				return nil
 			}
 			if len(args) != 1 || planPath == "" {
@@ -63,13 +66,44 @@ dropped, with a note.`,
 	return c
 }
 
-// verifyTarget is the Slice epic that verify-plan runs for.
+func writeVerifyEstimateTable(w io.Writer) {
+	collectLine := fmt.Sprintf("%-18s %s + %s/part\n", "collect estimate", formatK(ticketspec.VerifyCollectBaseTokens), formatK(ticketspec.VerifyCollectPartTokens))
+	rows := []struct {
+		name   string
+		tokens int
+		after  string
+	}{
+		{"web flow", ticketspec.WebFlowTokens, ""},
+		{"CLI check", ticketspec.CLICheckTokens, ""},
+		{"Go test run", ticketspec.GoTestRunTokens, ""},
+		{"skill quote", ticketspec.SkillQuoteTokens, ""},
+		{"mock state", ticketspec.MockStateTokens, ""},
+		{"part base", ticketspec.VerifyPartBaseTokens, collectLine},
+		{"split limit", ticketspec.VerifySplitLimitTokens, ""},
+	}
+	for _, r := range rows {
+		fmt.Fprintf(w, "%-18s %dK\n%s", r.name, r.tokens/1000, r.after)
+	}
+}
+
+func formatK(n int) string {
+	if n%1000 == 0 {
+		return fmt.Sprintf("%dK", n/1000)
+	}
+	return fmt.Sprintf("%.1fK", float64(n)/1000)
+}
+
+// verifyTarget is the epic that verification runs for. design is set for a Slice.
 type verifyTarget struct {
-	project, epic, design string
+	projectDir, project, epic, design string
 	// position is the Slice's 1-based place in split, or 0 when the Design's
 	// draft manifest does not split it into this Slice.
 	position int
 	split    ticketspec.ManifestSplit
+}
+
+func (t verifyTarget) retainedPlanPath() string {
+	return filepath.Join(t.projectDir, t.design, "verify-plans", t.epic+".yaml")
 }
 
 func resolveVerifyTarget(d Deps, cwd, epicArg string) (verifyTarget, error) {
@@ -78,13 +112,13 @@ func resolveVerifyTarget(d Deps, cwd, epicArg string) (verifyTarget, error) {
 	if err != nil {
 		return t, err
 	}
-	t.project, t.epic = project, name
+	t.projectDir, t.project, t.epic = projectDir, project, name
 	design, ok, err := slicelookup.DesignOf(projectDir, name)
 	if err != nil {
 		return t, err
 	}
 	if !ok {
-		return t, notASlice(projectDir, name)
+		return t, nil
 	}
 	t.design = design
 	manifest, err := ticketspec.LoadManifest(ticketspec.DraftManifestPath(filepath.Join(projectDir, design)))
@@ -133,6 +167,9 @@ func runVerifyPlan(d Deps, cwd, epicArg, planPath, manifestPath string, w io.Wri
 	if err != nil {
 		return err
 	}
+	if target.design == "" {
+		return notASlice(target.projectDir, target.epic)
+	}
 	if target.position > 0 {
 		if err := target.split.CheckSliceStories(target.position, plan, target.project); err != nil {
 			return err
@@ -159,6 +196,9 @@ func runVerifyPlan(d Deps, cwd, epicArg, planPath, manifestPath string, w io.Wri
 		if err := writeVerifyManifest(manifestPath, built); err != nil {
 			return err
 		}
+		if err := retainVerifyPlan(target, plan); err != nil {
+			return fmt.Errorf("retain verify plan: %w", err)
+		}
 	}
 	for _, e := range built {
 		fmt.Fprintf(w, "%s: window=%dK", e.Slug, e.ExpectedContextWindow/1000)
@@ -174,6 +214,18 @@ func runVerifyPlan(d Deps, cwd, epicArg, planPath, manifestPath string, w io.Wri
 		fmt.Fprintln(w)
 	}
 	return nil
+}
+
+func retainVerifyPlan(target verifyTarget, plan ticketspec.VerifyPlan) error {
+	data, err := yaml.Marshal(plan)
+	if err != nil {
+		return err
+	}
+	path := target.retainedPlanPath()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return fsutil.WriteFileAtomic(path, data)
 }
 
 // writeVerifyManifest writes the body files next to the manifest, then appends

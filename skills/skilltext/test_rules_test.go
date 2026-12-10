@@ -5,11 +5,17 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/elentok/gx/skills"
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/parser"
+	"github.com/yuin/goldmark/text"
 )
 
 // checkRuleHeadings fails when the skill has no `##` rule heading or when a
@@ -39,27 +45,120 @@ func checkRuleHeadings(t *testing.T, path string) {
 	}
 }
 
+const (
+	verifyEpicMain     = "gx-verify-epic/SKILL.md"
+	verifyEpicCollect  = "gx-verify-epic/collect-and-lone.md"
+	verifyEpicPartBody = "gx-verify-epic/part-body.md"
+)
+
+var verifyEpicPaths = []string{verifyEpicMain, verifyEpicCollect, verifyEpicPartBody}
+
+func checkVerifyEpicAnchors(t *testing.T, wants ...string) {
+	t.Helper()
+	var parts []string
+	for _, path := range verifyEpicPaths {
+		parts = append(parts, normalizeSpace(readFile(t, path)))
+	}
+	for _, want := range wants {
+		anchor := normalizeSpace(want)
+		if !slices.ContainsFunc(parts, func(part string) bool { return strings.Contains(part, anchor) }) {
+			t.Errorf("verify skill lacks %q", want)
+		}
+	}
+}
+
+func TestVerifyEpicSplitMainHoldsNoCollectStep(t *testing.T) {
+	main := readFile(t, verifyEpicMain)
+	normalized := normalizeSpace(main)
+	for _, anchor := range []string{
+		"## 5. Merge the results into one table",
+		"## 6. Decide and open the work",
+		"## 7. Close out",
+		"### Lone and collect cap stops",
+		"gx check --full --require-quiet",
+	} {
+		if strings.Contains(normalized, normalizeSpace(anchor)) {
+			t.Errorf("%s still holds %q", verifyEpicMain, anchor)
+		}
+	}
+	if size := utf8.RuneCountInString(main); size > 14000 {
+		t.Errorf("%s has %d characters, want at most 14000", verifyEpicMain, size)
+	}
+	checkAnchors(t, verifyEpicCollect,
+		"gx check --full --require-quiet",
+		"## 5. Merge the results into one table",
+		"## 6. Decide and open the work",
+		"## 7. Close out",
+		"### Lone and collect cap stops",
+	)
+	checkAnchors(t, verifyEpicPartBody, "## The verify part body", "at most 45K tokens")
+}
+
+func TestVerifyEpicSplitHeadingLinks(t *testing.T) {
+	checkAnchors(t, "gx-to-tickets/verify-planning.md", "](../gx-verify-epic/part-body.md#the-verify-part-body)")
+
+	md := goldmark.New(goldmark.WithParserOptions(parser.WithAutoHeadingID()))
+	links := make(map[string][]string)
+	headings := make(map[string]map[string]bool)
+	for _, path := range verifyEpicPaths {
+		headings[path] = make(map[string]bool)
+		source := []byte(readFile(t, path))
+		doc := md.Parser().Parse(text.NewReader(source))
+		if err := ast.Walk(doc, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
+			if !entering {
+				return ast.WalkContinue, nil
+			}
+			switch node := node.(type) {
+			case *ast.Link:
+				links[path] = append(links[path], string(node.Destination))
+			case *ast.Heading:
+				if id, ok := node.AttributeString("id"); ok {
+					headings[path][string(id.([]byte))] = true
+				}
+			}
+			return ast.WalkContinue, nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, source := range verifyEpicPaths {
+		for _, destination := range links[source] {
+			file, anchor, hasAnchor := strings.Cut(destination, "#")
+			if !hasAnchor {
+				continue
+			}
+			target := source
+			if file != "" {
+				target = filepath.Join(filepath.Dir(source), file)
+			}
+			if ids, inSkill := headings[target]; inSkill && !ids[anchor] {
+				t.Errorf("%s links to %q, but %s has no heading with anchor %q", source, destination, target, anchor)
+			}
+		}
+	}
+}
+
 func TestVerifyEpicRunsFullCheckRequireQuiet(t *testing.T) {
-	checkAnchors(t, "gx-verify-epic/SKILL.md", "gx check --full --require-quiet")
+	checkVerifyEpicAnchors(t, "`--require-quiet`")
 }
 
 // A shared host is never quiet, so a timing story records the load instead.
 func TestVerifyEpicLoadedHostTimingRule(t *testing.T) {
-	checkAnchors(t, "gx-verify-epic/SKILL.md",
+	checkVerifyEpicAnchors(t,
 		"**Timing runs on a loaded host.**", "1-minute load average", "report the result anyway",
 		"scripts/timing.sh <package> <base-ref>", "covers timing runs only")
 }
 
 // The paragraph names the launch note's groups.
 func TestVerifyEpicNamesUnrecordedGroup(t *testing.T) {
-	checkAnchors(t, "gx-verify-epic/SKILL.md", "Not yet checked")
+	checkVerifyEpicAnchors(t, "Not yet checked")
 }
 
 // A check that cannot fit the load window made a verify part rerun it for ever.
 func TestLoadWindowCheckRules(t *testing.T) {
 	checkAnchors(t, "gx-to-spec/SKILL.md", "runs times duration must fit inside the window with a margin")
 	checkAnchors(t, "gx-design/review-rubric.md", "cannot fit the window, is a finding")
-	checkAnchors(t, "gx-verify-epic/SKILL.md",
+	checkVerifyEpicAnchors(t,
 		"cannot pass as written", "do not rerun it", "no new part repeats the same wording")
 }
 
@@ -69,12 +168,13 @@ func TestToSpecRecordsSeams(t *testing.T) {
 }
 
 func TestVerifyEpicRoundCapRule(t *testing.T) {
-	const path = "gx-verify-epic/SKILL.md"
-	checkAnchors(t, path,
+	checkVerifyEpicAnchors(t,
 		"**Round cap.**", "`Round: 3` or `Round: 4`", "clear fix ticket", "load-only",
 		"`Round: 5`", "never open round 6", "`gx tickets ask`")
-	if strings.Contains(normalizeSpace(readFile(t, path)), "**Round 3**") {
-		t.Errorf("%s still stops at round 3", path)
+	for _, path := range verifyEpicPaths {
+		if strings.Contains(normalizeSpace(readFile(t, path)), "**Round 3**") {
+			t.Errorf("%s still stops at round 3", path)
+		}
 	}
 }
 
@@ -291,7 +391,7 @@ func TestGxImplementTestRules(t *testing.T) {
 		"use `gx tickets close`",
 		"`gx brief -C <web dir> tsc`",
 	)
-	checkAnchors(t, "gx-verify-epic/SKILL.md",
+	checkVerifyEpicAnchors(t,
 		"`gx tickets set --status done` is refused",
 		"use `gx tickets close`",
 	)
@@ -357,7 +457,7 @@ func TestPlaywrightRerunRuleAgrees(t *testing.T) {
 		"A flow file you touched is the exception", "](../gx-failing-tests.md#what-to-do)")
 	checkAnchors(t, gxOnlySkill,
 		"A flow file you touched is the exception", "](../../../skills/gx-failing-tests.md#what-to-do)", "both logs")
-	checkAnchors(t, "gx-verify-epic/SKILL.md", "](../gx-failing-tests.md#sorting-a-failing-test)")
+	checkVerifyEpicAnchors(t, "](../gx-failing-tests.md#sorting-a-failing-test)")
 }
 
 func TestPlaywrightE2esRunsGuardBeforeFirstBrowserRun(t *testing.T) {
@@ -450,7 +550,7 @@ func TestClosingSkillsJudgeOnlySliceStories(t *testing.T) {
 		`A later Slice's stories are never "missing"`,
 		"pure refactor Slice against its tickets and its one line",
 	)
-	checkAnchors(t, "gx-verify-epic/SKILL.md",
+	checkVerifyEpicAnchors(t,
 		"gx tickets slices show",
 		"`design:` line",
 		"after the last Slice",

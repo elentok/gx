@@ -8,6 +8,7 @@ import (
 
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/harness"
+	"github.com/elentok/gx/ralphloop/internal/launchtest"
 	"github.com/elentok/gx/tickets"
 )
 
@@ -47,9 +48,7 @@ func TestSkillPrompt_MatchesTheHarnessSkillCommand(t *testing.T) {
 	}
 }
 
-// launchSettings is the one --settings claude gets: the guard hook, the lean
-// context keys plus normal editor mode.
-const launchSettings = `{"disableClaudeAiConnectors":true,"editorMode":"normal","hooks":{"PreToolUse":[{"hooks":[{"command":"gx agent guard-bash","type":"command"}],"matcher":"Bash"}]},"syncClaudeAiSkills":false}`
+const launchSettings = `{"disableClaudeAiConnectors":true,"editorMode":"normal","hooks":{"PreToolUse":[{"hooks":[{"command":"gx agent guard-bash","type":"command"}],"matcher":"Bash"}]},"skillListingBudgetFraction":0.0001,"skillListingMaxDescChars":1,"syncClaudeAiSkills":false}`
 
 // notARepo is a cwd git cannot read, so AgentArgs adds no git roots.
 const notARepo = "/nonexistent/not-a-repo"
@@ -122,6 +121,42 @@ func TestAgentArgs_ModelAndEffort(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestAgentArgs_QueuedLaunchStartsLean(t *testing.T) {
+	t.Parallel()
+	args := AgentArgs(AgentClaude, notARepo, "scratch", "epic", "", "")
+	launchtest.AssertLeanSettings(t, args)
+	denied := launchtest.AssertQueuedDenials(t, args)
+	for _, tool := range []string{"AskUserQuestion", "EnterPlanMode", "ExitPlanMode"} {
+		if !slices.Contains(denied, tool) {
+			t.Errorf("disallowed tools %v missing %s", denied, tool)
+		}
+	}
+	launchtest.AssertPermittedAgents(t, denied)
+}
+
+func TestAgentArgs_LeanSettingsSurviveBothRunners(t *testing.T) {
+	t.Parallel()
+	base := AgentArgs(AgentClaude, notARepo, "scratch", "epic", "", "")
+	t.Run("headless", func(t *testing.T) {
+		launchtest.AssertLeanSettings(t, base)
+	})
+	t.Run("pty", func(t *testing.T) {
+		h, err := harness.Lookup(harness.Claude)
+		if err != nil {
+			t.Fatal(err)
+		}
+		const ptySettings = `{"tui":"default","syncClaudeAiSkills":false,"statusLine":{"type":"command","command":"gx claude statusline --agent-dir scratch"}}`
+		cmd := h.Launch(harness.LaunchOptions{SessionID: "s", Args: append([]string{"--settings", ptySettings}, base...)})
+		if tui := launchtest.AssertLeanSettings(t, cmd.Args); tui != "default" {
+			t.Errorf("tui = %q, want default", tui)
+		}
+		denied := launchtest.AssertQueuedDenials(t, cmd.Args)
+		if !slices.Contains(denied, "Artifact") {
+			t.Errorf("disallowed tools %v missing Artifact", denied)
+		}
+	})
 }
 
 // Every Queue agent launch (conflict and doctor agents included) keeps the

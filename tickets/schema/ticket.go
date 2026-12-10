@@ -478,8 +478,17 @@ func (t Ticket) IsCommitless() bool {
 // IsCollectBody reports whether a verify ticket's body marks it as the collect
 // ticket of its round.
 func IsCollectBody(body string) bool {
+	return hasBodyRole(body, "Role: collect")
+}
+
+// IsPartBody reports whether a verify ticket's body marks it as a part of its round.
+func IsPartBody(body string) bool {
+	return hasBodyRole(body, "Role: part")
+}
+
+func hasBodyRole(body, roleLine string) bool {
 	for line := range strings.SplitSeq(body, "\n") {
-		if strings.TrimSpace(line) == "Role: collect" {
+		if strings.TrimSpace(line) == roleLine {
 			return true
 		}
 	}

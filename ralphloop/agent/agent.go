@@ -138,19 +138,17 @@ func SkillPrompt(agent AgentKind, skill, ticketAddr string) string {
 	return harness.SkillCommand(string(agent), skill, ticketAddr)
 }
 
-// claudeGuardSettings adds a PreToolUse hook that rejects shell file edits
-// (sed -i, heredoc writes), which agents keep using despite the gx-implement
-// skill forbidding them. See `gx agent guard-bash`.
-//
-// It also keeps the loop agent's context lean: no claude.ai synced skills and
-// no claude.ai connectors (Claude Docs). Together they cut about 5k tokens
-// from every turn's prefix. Design and regular agents are launched elsewhere
-// and keep both, because they use the Docs connector.
-const claudeGuardSettings = `{"syncClaudeAiSkills":false,"disableClaudeAiConnectors":true,"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"` + harness.ClaudeGuardBashCommand + `"}]}]}}`
+// claudeGuardSettings blocks shell file edits and saves context by disabling
+// synced claude.ai skills and connectors. The listing cap and budget together
+// keep skill names available without including descriptions.
+const claudeGuardSettings = `{"syncClaudeAiSkills":false,"disableClaudeAiConnectors":true,` +
+	`"skillListingMaxDescChars":1,"skillListingBudgetFraction":0.0001,` +
+	`"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"` + harness.ClaudeGuardBashCommand + `"}]}]}}`
 
 // loopDisallowedTools is LoopDisallowedTools plus tools a loop agent never
 // uses. Banning them also drops their names from the deferred-tool list.
-const loopDisallowedTools = agentrunner.LoopDisallowedTools + ",CronCreate,CronDelete,CronList,RemoteTrigger,EnterWorktree,ExitWorktree"
+const loopDisallowedTools = agentrunner.LoopDisallowedTools + ",CronCreate,CronDelete,CronList,RemoteTrigger,EnterWorktree,ExitWorktree" +
+	",ReportFindings,ListAgents,Agent(Plan),Agent(claude-code-guide),Agent(statusline-setup)"
 
 // AgentArgs is the launch argument list for agent. cwd is the agent's
 // worktree; extraDirs are further writable dirs for a Codex sandbox. Claude
@@ -201,14 +199,18 @@ type JudgeLaunch struct {
 // judgeServer is the name of the MCP server that gives a Judge its gx tools.
 const judgeServer = "gx_judge"
 
-// JudgeEnv is what a Judge's launch adds to the environment.
-func JudgeEnv() []string {
+// ShortCacheEnv sets Claude's short prompt cache lifetime for a session and its subagents.
+func ShortCacheEnv() []string {
 	return []string{
-		// How long claude waits for the Judge's tools to start.
-		"MCP_TIMEOUT=120000",
-		// A Judge is one short run, so the longer cache lifetime does not pay.
-		"CLAUDE_CODE_PROMPT_CACHE_TTL=5m", "CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL=5m",
+		"CLAUDE_CODE_PROMPT_CACHE_TTL=5m",
+		"CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL=5m",
 	}
+}
+
+// JudgeEnv is what a Claude Judge's launch adds to the environment.
+func JudgeEnv() []string {
+	// Give the Judge's tools time to start. Its short run uses the short cache lifetime.
+	return append([]string{"MCP_TIMEOUT=120000"}, ShortCacheEnv()...)
 }
 
 // JudgeArgs is the whole Claude argument list of a Judge: it reads its

@@ -22,9 +22,14 @@ type session struct {
 
 func startSession(t *testing.T) *session {
 	t.Helper()
+	return startSessionFor(t, "proj")
+}
+
+func startSessionFor(t *testing.T, project string) *session {
+	t.Helper()
 	store, repo := t.TempDir(), testutil.TempRepo(t)
-	servertest.WriteTicket(t, store, "proj", "epic-a", "01", "root", "")
-	servertest.SetProjectRepo(t, store, "proj", repo)
+	servertest.WriteTicket(t, store, project, "epic-a", "01", "root", "")
+	servertest.SetProjectRepo(t, store, project, repo)
 	return &session{t: t, h: servertest.StartWithStore(t, store)}
 }
 

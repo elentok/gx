@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/elentok/gx/brief/childproc"
 )
 
 const playwrightConfig = "e2e/playwright.config.ts"
@@ -33,7 +35,7 @@ var buildWeb = func(env []string, root string, stop <-chan struct{}) error {
 	cmd := exec.Command("make", "web-build")
 	cmd.Dir = root
 	cmd.Env = envOrEmpty(env)
-	return runQuiet(cmd, "make web-build", stop)
+	return childproc.RunQuiet(cmd, "make web-build", stop)
 }
 
 // listTests is a variable so tests do not run Playwright.
@@ -41,7 +43,7 @@ var listTests = func(env []string, dir, bin string, argv []string, report string
 	cmd := exec.Command(bin, argv...)
 	cmd.Dir = dir
 	cmd.Env = append(envOrEmpty(env), "PLAYWRIGHT_JSON_OUTPUT_NAME="+report)
-	return runQuiet(cmd, "playwright test --list", nil)
+	return childproc.RunQuiet(cmd, "playwright test --list", nil)
 }
 
 // buildMissingDist builds the web UI when dir has no dist/index.html.

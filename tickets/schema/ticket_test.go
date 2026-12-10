@@ -6,6 +6,29 @@ import (
 	"testing"
 )
 
+func TestIsPartBody(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		body string
+		want bool
+	}{
+		{"role alone", "Role: part", true},
+		{"role among other lines", "Round: 2\nRole: part\n\n## Results\n", true},
+		{"surrounding blanks", "  Role: part  ", true},
+		{"collect", "Role: collect", false},
+		{"partial", "Role: partial", false},
+		{"empty", "", false},
+		{"inside a sentence", "The line Role: part marks a verify part.", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := IsPartBody(tc.body); got != tc.want {
+				t.Errorf("IsPartBody(%q) = %v, want %v", tc.body, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestStatus_DraftIsValid(t *testing.T) {
 	if !StatusDraft.Valid() {
 		t.Error("draft is not accepted as a status")

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,6 +15,7 @@ import (
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/cmd/cmdtest"
 	"github.com/elentok/gx/mockcapture"
+	"github.com/elentok/gx/testutil/mockcheck"
 )
 
 const (
@@ -92,6 +94,16 @@ type shotRun struct {
 
 func shoot(t *testing.T, f *fakeBrowser, html string, args ...string) shotRun {
 	t.Helper()
+	return runMock(t, f, html, "shot", "shots", args...)
+}
+
+func look(t *testing.T, f *fakeBrowser, html string, args ...string) shotRun {
+	t.Helper()
+	return runMock(t, f, html, "look", "looks", args...)
+}
+
+func runMock(t *testing.T, f *fakeBrowser, html, verb, out string, args ...string) shotRun {
+	t.Helper()
 	f.t = t
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "m.html"), []byte(html), 0o644); err != nil {
@@ -99,9 +111,9 @@ func shoot(t *testing.T, f *fakeBrowser, html string, args ...string) shotRun {
 	}
 	var stdout bytes.Buffer
 	env := cmdbase.Env{Stdout: &stdout, Stderr: &stdout, Getwd: func() (string, error) { return dir, nil }}
-	err := cmdtest.Run(t, env, append([]string{"mock", "shot", "m.html", "--out", "shots"}, args...),
+	err := cmdtest.Run(t, env, append([]string{"mock", verb, "m.html", "--out", out}, args...),
 		New(Deps{Env: env, Run: mockcapture.Runner(f.run)}))
-	return shotRun{dir: dir, out: filepath.Join(dir, "shots"), stdout: stdout.String(), err: err}
+	return shotRun{dir: dir, out: filepath.Join(dir, out), stdout: stdout.String(), err: err}
 }
 
 func (r shotRun) lines(names ...string) string {
@@ -118,6 +130,224 @@ func partNames(j job) []string {
 		names = append(names, p.Name)
 	}
 	return names
+}
+
+type lookReading struct {
+	Status string            `json:"status"`
+	Values map[string]string `json:"values,omitempty"`
+}
+
+type lookPair struct {
+	Mock  lookReading `json:"mock"`
+	Built lookReading `json:"built"`
+}
+
+func lookReply(t *testing.T, parts map[string]lookPair) *fakeBrowser {
+	t.Helper()
+	result, err := json.Marshal(map[string]any{"parts": parts})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := json.Marshal(map[string]any{"isError": false, "result": string(result)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &fakeBrowser{answer: func() ([]byte, []byte, error) { return out, nil, nil }}
+}
+
+func lookValues() map[string]string {
+	return map[string]string{
+		"box": "40px 20px", "box-x": "8px", "box-y": "16px",
+		"color": "rgba(0, 0, 0, 1)", "background": "rgba(0, 0, 0, 0)",
+		"border": "none", "outline": "none", "box-shadow": "none",
+		"fill": "none", "stroke": "none", "transform": "none",
+		"font-family": "sans-serif", "font-size": "16px", "font-weight": "400",
+		"padding": "0px", "margin": "0px", "gap": "8px", "radius": "0px",
+		"child-count": "3", "text": "Title",
+	}
+}
+
+func lookRows(t *testing.T, r shotRun) []string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(r.out, "look.tsv"))
+	if err != nil {
+		t.Fatalf("look.tsv was not written: %v", err)
+	}
+	header, rows, _ := strings.Cut(string(data), "\n")
+	if header != "# gx-mock-look 2" {
+		t.Fatalf("look.tsv header = %q", header)
+	}
+	coverage, rows, _ := strings.Cut(rows, "\n")
+	if !strings.HasPrefix(coverage, "\tstate\t") {
+		t.Fatalf("look.tsv state coverage = %q", coverage)
+	}
+	if rows == "" {
+		return nil
+	}
+	return strings.Split(strings.TrimSuffix(rows, "\n"), "\n")
+}
+
+func TestLook_BothForms(t *testing.T) {
+	for _, tc := range []struct {
+		name, html, state, part, children string
+	}{
+		{"hand-written", handSection, "list", "title", "4"},
+		{"saved", savedSection, "menu", "head", "2"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			expected := lookValues()
+			changes := map[string]string{
+				"color": "rgba(200, 0, 0, 1)", "gap": "16px",
+				"text": "Titel", "child-count": tc.children,
+			}
+			actual := maps.Clone(expected)
+			maps.Copy(actual, changes)
+			f := lookReply(t, map[string]lookPair{
+				tc.part: {Mock: lookReading{"present", expected}, Built: lookReading{"present", actual}},
+			})
+			r := look(t, f, tc.html, "--state", tc.state, "--part", tc.part, "-s", "look-test")
+			if r.err != nil {
+				t.Fatal(r.err)
+			}
+			rows := lookRows(t, r)
+			if len(rows) != len(expected) {
+				t.Fatalf("look.tsv rows = %q, want one row for each of %d properties", rows, len(expected))
+			}
+			for property, value := range expected {
+				got, verdict := value, "ok"
+				if change, changed := changes[property]; changed {
+					got, verdict = change, "diff"
+				}
+				want := strings.Join([]string{tc.state, tc.part, property, value, got, verdict}, "\t")
+				if !slices.Contains(rows, want) {
+					t.Errorf("look.tsv rows = %q, want row %q", rows, want)
+				}
+			}
+			if len(f.calls) != 1 || !slices.Contains(f.calls[0].args, "-s=look-test") ||
+				!slices.Equal(partNames(f.calls[0].job), []string{tc.part}) {
+				t.Errorf("browser calls = %+v, want one for %q in session look-test", f.calls, tc.part)
+			}
+		})
+	}
+}
+
+func TestLook_MissingBuiltPart(t *testing.T) {
+	for _, status := range []string{"missing", "hidden"} {
+		t.Run(status, func(t *testing.T) {
+			f := lookReply(t, map[string]lookPair{
+				"title": {Mock: lookReading{"present", lookValues()}, Built: lookReading{Status: status}},
+			})
+			r := look(t, f, handSection, "--part", "title")
+			if r.err != nil {
+				t.Fatal(r.err)
+			}
+			want := "list\ttitle\tpart\tpresent\tabsent\tmissing"
+			if rows := lookRows(t, r); !slices.Equal(rows, []string{want}) {
+				t.Errorf("look.tsv rows = %q, want [%q]", rows, want)
+			}
+			if !strings.Contains(r.stdout, want) {
+				t.Errorf("stdout = %q, want row %q", r.stdout, want)
+			}
+		})
+	}
+}
+
+func TestLook_BadMockParts(t *testing.T) {
+	const html = `<section data-mock-state="a" data-mock-width="300">
+<p data-mock-part="ok">x</p><p data-mock-part="gone">x</p>
+<p data-mock-part="twice">x</p><p data-mock-part="twice">y</p>
+</section>`
+	values := lookReading{"present", lookValues()}
+	f := lookReply(t, map[string]lookPair{
+		"ok":   {Mock: values, Built: values},
+		"gone": {Mock: lookReading{Status: "hidden"}, Built: values},
+	})
+	r := look(t, f, html, "--part", "ok", "--part", "gone", "--part", "twice", "--part", "nosuch")
+	if r.err == nil {
+		t.Fatal("want an error for missing, hidden and duplicated mock parts")
+	}
+	for _, want := range []string{
+		`state "a": part "gone" is hidden`,
+		`state "a": part "twice" is duplicated`,
+		`state "a": part "nosuch" is missing`,
+	} {
+		if !strings.Contains(r.err.Error(), want) {
+			t.Errorf("error = %q, want %q", r.err, want)
+		}
+	}
+	rows := lookRows(t, r)
+	for _, want := range []string{
+		"a\tok\ttext\tTitle\tTitle\tok",
+		"a\tgone\tmock-part\tpresent\thidden\tinvalid-mock",
+		"a\ttwice\tmock-part\tpresent\tduplicated\tinvalid-mock",
+		"a\tnosuch\tmock-part\tpresent\tmissing\tinvalid-mock",
+	} {
+		if !slices.Contains(rows, want) {
+			t.Errorf("look.tsv rows = %q, want row %q", rows, want)
+		}
+	}
+}
+
+func TestLook_WholeStateEvidence(t *testing.T) {
+	for _, tc := range []struct {
+		name, mockStatus, wantProblem string
+		args                          []string
+	}{
+		{name: "complete", mockStatus: "present", args: []string{"--state", "list"}},
+		{name: "filtered", mockStatus: "present", args: []string{"--part", "title"}, wantProblem: "part-filtered"},
+		{name: "missing", mockStatus: "missing", wantProblem: "missing"},
+		{name: "hidden", mockStatus: "hidden", wantProblem: "hidden"},
+		{name: "duplicated", mockStatus: "duplicated", wantProblem: "duplicated"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			values := lookReading{"present", lookValues()}
+			r := look(t, lookReply(t, map[string]lookPair{
+				"title": {Mock: values, Built: values},
+				"rows":  {Mock: lookReading{tc.mockStatus, values.Values}, Built: values},
+			}), handSection, tc.args...)
+			if tc.mockStatus == "present" {
+				if r.err != nil {
+					t.Fatal(r.err)
+				}
+			} else if want := `state "list": part "rows" is ` + tc.mockStatus; r.err == nil || !strings.Contains(r.err.Error(), want) {
+				t.Fatalf("mock look error = %v, want %q", r.err, want)
+			}
+
+			citation := "list: pass helper " + filepath.Join(r.out, "look.tsv")
+			problems, viewed := mockcheck.Validate(citation + " | [data-mock-part=title] | [data-mock-part=title]")
+			if len(problems) != 0 || len(viewed) != 1 {
+				t.Errorf("clean title citation got problems %v and confirmations %v", problems, viewed)
+			}
+			problems, viewed = mockcheck.Validate(citation + " | [data-mock-state=list] | main")
+			if tc.wantProblem == "" {
+				if len(problems) != 0 || len(viewed) != 1 {
+					t.Errorf("complete state citation got problems %v and confirmations %v", problems, viewed)
+				}
+			} else if len(problems) != 1 || !strings.Contains(problems[0], tc.wantProblem) || len(viewed) != 0 {
+				t.Errorf("whole-state citation got problems %v and confirmations %v, want rejection containing %q", problems, viewed, tc.wantProblem)
+			}
+			if tc.mockStatus != "present" {
+				problems, viewed = mockcheck.Validate(citation + " | [data-mock-part=rows] | [data-mock-part=rows]")
+				if len(problems) != 1 || !strings.Contains(problems[0], tc.mockStatus) || len(viewed) != 0 {
+					t.Errorf("invalid rows citation got problems %v and confirmations %v, want rejection containing %q", problems, viewed, tc.mockStatus)
+				}
+			}
+		})
+	}
+}
+
+func TestLook_NoParts(t *testing.T) {
+	const html = `<section data-mock-state="a" data-mock-width="300"><p>Text</p></section>`
+	r := look(t, lookReply(t, nil), html)
+	if r.err != nil {
+		t.Fatal(r.err)
+	}
+	if rows := lookRows(t, r); len(rows) != 0 {
+		t.Errorf("look.tsv rows = %q, want no rows", rows)
+	}
+	if want := `state "a": no data-mock-part elements`; !strings.Contains(r.stdout, want) {
+		t.Errorf("stdout = %q, want %q", r.stdout, want)
+	}
 }
 
 func TestShot_BothForms(t *testing.T) {

@@ -19,7 +19,7 @@ type opts struct {
 	mockDir, shape, now                         string
 	limitsReadInterval, evidenceDir             string
 	configs                                     []string
-	hold, shellEnv, hideCodex, help             bool
+	hold, shellEnv, hideCodex, help, webBuild   bool
 	// stop and open are the name or pid after that subcommand; empty without it.
 	stop, open string
 	// replaceQuestion is the name or pid of `replace-question`, and ticket its address.
@@ -58,6 +58,7 @@ var flagDefs = []flagDef{
 	{name: "--stall-threshold", arg: "<duration>", help: "shorten the stalled-session threshold", value: func(o *opts) *string { return &o.stallThreshold }},
 	{name: "--limits-read-interval", arg: "<duration>", help: "how often the server reads the limits", value: func(o *opts) *string { return &o.limitsReadInterval }},
 	{name: "--gx", arg: "<binary>", help: "use this gx instead of building one", value: func(o *opts) *string { return &o.gx }},
+	{name: "--web-build", help: "build the web UI before building gx", on: func(o *opts) *bool { return &o.webBuild }},
 	{name: "--fakeclaude", arg: "<binary>", help: "use this fake claude instead of building one", value: func(o *opts) *string { return &o.fakeClaude }},
 	{name: "--fakecodex", arg: "<binary>", help: "install this executable as codex on PATH", value: func(o *opts) *string { return &o.fakeCodex }},
 	{name: "--fakegh", arg: "<binary>", help: "use this fake gh instead of building one", value: func(o *opts) *string { return &o.fakeGH }},
@@ -152,4 +153,11 @@ func parseArgs(args []string) (opts, error) {
 		return opts{}, fmt.Errorf("--judge-usage only applies to the judge scenario, not %q", o.scenario)
 	}
 	return o, nil
+}
+
+func checkBuildFlags(o opts) error {
+	if o.webBuild && o.gx != "" {
+		return errors.New("--web-build cannot be used with --gx because the supplied binary already embeds its UI")
+	}
+	return nil
 }

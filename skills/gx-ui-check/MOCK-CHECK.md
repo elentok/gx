@@ -111,6 +111,20 @@ steps below cannot work. That is not a tool failure and not a question for a per
    scripts to work around it, do not edit the stored mock, and never mark it `fail` or `pass`. File
    one follow-up through the [`gx-follow-up`](../gx-follow-up/SKILL.md) skill, naming the mock
    file, state and part. A Read that returns nothing still follows the empty-read rule above.
+
+   Include the following checks when the mock shows these details.
+
+   - Hover and keyboard focus. Hover the matching control on the built page for a hover state.
+     Use Tab or Shift+Tab to reach it for a keyboard-focus state. Capture each active state and
+     compare its visible treatment with the matching mock, including any outline, highlight or tooltip.
+   - Text clipped by overflow. At the mock's viewport size, compare where the text ends and wraps.
+     Look for cut-off letters, hidden lines and missing or misplaced ellipses.
+   - Pictures. Check that the built picture shows the same subject and crop as the mock. Report a
+     wrong picture, a broken-image icon or an empty image slot on the built side as a difference.
+     If the mock picture fails to render, use the broken-mock rule above.
+   - Terminal (TUI) mocks. Bring the running TUI to the mocked state at the same terminal width and
+     height in character cells. Compare the rendered frame with the mock by eye, including alignment,
+     wrapping, clipped text and the highlighted selection or cursor.
 8. Give every listed state a result line: `pass`, `fail` (with the differences) or `unchecked`
    (with the reason). A part check has one line per part of the state. A whole-state check has one
    line per state.

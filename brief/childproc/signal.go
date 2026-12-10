@@ -2,9 +2,12 @@
 package childproc
 
 import (
+	"bytes"
+	"fmt"
 	"os"
 	"os/exec"
 	"os/signal"
+	"strings"
 	"syscall"
 )
 
@@ -49,4 +52,16 @@ func RunForwardingSignals(cmd *exec.Cmd, stop <-chan struct{}) error {
 	err := cmd.Wait()
 	close(done)
 	return err
+}
+
+// RunQuiet runs cmd without showing its output. On failure the error includes
+// the last lines from stdout and stderr.
+func RunQuiet(cmd *exec.Cmd, name string, stop <-chan struct{}) error {
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	if err := RunForwardingSignals(cmd, stop); err != nil {
+		lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+		return fmt.Errorf("%s failed: %v\n%s", name, err, strings.Join(lines[max(0, len(lines)-10):], "\n"))
+	}
+	return nil
 }

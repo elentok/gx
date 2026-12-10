@@ -172,7 +172,7 @@ func TestMockRulesAnchors(t *testing.T) {
 			"`## Person-only checks`",
 			"`[ -d testutil/gxfixture ]` fails from the repo root, list no `scenario` and no `mock_states`",
 		}},
-		{"verify-epic", "gx-verify-epic/SKILL.md", []string{
+		{"verify-epic", verifyEpicMain, []string{
 			"**Mock states lines.**",
 			"[gx-ui-check/MOCK-CHECK.md](../gx-ui-check/MOCK-CHECK.md)",
 			"estimate from `gx tickets verify-plan --table`",
@@ -192,8 +192,23 @@ func TestMockRulesAnchors(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			checkAnchors(t, tc.path, tc.wants...)
+			if tc.path == verifyEpicMain {
+				checkVerifyEpicAnchors(t, tc.wants...)
+			} else {
+				checkAnchors(t, tc.path, tc.wants...)
+			}
 		})
+	}
+}
+
+func TestMockCheckOmitsLookHelper(t *testing.T) {
+	for _, path := range []string{"gx-ui-check/MOCK-CHECK.md", verifyEpicMain} {
+		text := normalizeSpace(readFile(t, path))
+		for _, banned := range []string{"gx mock look", "look helper"} {
+			if strings.Contains(text, banned) {
+				t.Errorf("%s contains %q before the ship gate passes", path, banned)
+			}
+		}
 	}
 }
 

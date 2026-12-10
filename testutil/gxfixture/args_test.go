@@ -18,6 +18,8 @@ func TestParseArgs(t *testing.T) {
 		wantErr string
 	}{
 		{name: "scenario only", args: []string{"ready"}, want: opts{scenario: "ready"}},
+		{name: "web build with scenario", args: []string{"--web-build", "ready"}, want: opts{scenario: "ready", webBuild: true}},
+		{name: "web build without scenario", args: []string{"--web-build"}, want: opts{webBuild: true}},
 		{name: "bool flags", args: []string{"--hide-codex", "--hold", "--env", "ready"}, want: opts{scenario: "ready", hideCodex: true, hold: true, shellEnv: true}},
 		{name: "value flags", args: []string{
 			"--auto-advance-delay", "1s", "--command-list-age", "2s", "--stall-threshold", "3s",
@@ -87,10 +89,21 @@ func TestParseArgs(t *testing.T) {
 
 func TestUsage_ListsFlagsAndScenarios(t *testing.T) {
 	got := usage()
-	for _, want := range []string{"--fakecodex <binary>", "--config <dotted.key>=<json>", "--hold", "--help", "stop <scenario|pid>", "dirty-trunk", "--judge-usage <source>:<window>=<percent>", "judge-usage <scenario|pid> <value>..."} {
+	for _, want := range []string{"--fakecodex <binary>", "--config <dotted.key>=<json>", "--hold", "--help", "--web-build", "stop <scenario|pid>", "dirty-trunk", "--judge-usage <source>:<window>=<percent>", "judge-usage <scenario|pid> <value>..."} {
 		if !strings.Contains(got, want) {
 			t.Errorf("usage lacks %q:\n%s", want, got)
 		}
+	}
+}
+
+func TestCheckBuildFlags(t *testing.T) {
+	o := opts{gx: "/gx", webBuild: true}
+	want := "--web-build cannot be used with --gx"
+	if err := checkBuildFlags(o); err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("checkBuildFlags error = %v, want %q", err, want)
+	}
+	if err := run([]string{"--web-build", "--gx", "/gx", "unknown-scenario"}); err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("run error = %v, want flag refusal before scenario lookup or builds", err)
 	}
 }
 

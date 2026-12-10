@@ -180,6 +180,8 @@ var requiredFiles = []string{
 	"gx-verify/SKILL.md",
 	"gx-verify-epic/SKILL.md",
 	"gx-verify-epic/agents/openai.yaml",
+	"gx-verify-epic/collect-and-lone.md",
+	"gx-verify-epic/part-body.md",
 	"gx-ci-fix/SKILL.md",
 	"gx-ci-fix/agents/openai.yaml",
 	"gx-pr-text/SKILL.md",

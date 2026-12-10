@@ -402,10 +402,15 @@ func TestLaunchArgs_ClaudeBashGuardOnDesignLaunchAndResumeOnly(t *testing.T) {
 		for name, cmd := range map[string]harness.Command{"launch": h.Launch(opts), "resume": resume} {
 			var got []string
 			for i, a := range cmd.Args {
+				for _, denied := range []string{"Agent(", "ReportFindings", "ListAgents"} {
+					if strings.Contains(a, denied) {
+						t.Errorf("%s %s: unexpected deny entry %s in %q", tc.name, name, denied, a)
+					}
+				}
 				if a != "--settings" {
 					continue
 				}
-				for _, lean := range []string{"syncClaudeAiSkills", "disableClaudeAiConnectors"} {
+				for _, lean := range []string{"syncClaudeAiSkills", "disableClaudeAiConnectors", "skillListingMaxDescChars", "skillListingBudgetFraction"} {
 					if strings.Contains(cmd.Args[i+1], lean) {
 						t.Errorf("%s %s: settings hold %s", tc.name, name, lean)
 					}

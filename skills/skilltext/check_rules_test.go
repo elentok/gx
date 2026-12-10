@@ -14,6 +14,24 @@ var inlinedSummaryFormat = []string{
 
 var editOnlyRule = []string{"`sed -i`", "Write the file first", "one command per call"}
 
+func TestVerifyEpicHandWrittenFollowOnParts(t *testing.T) {
+	text := normalizeSpace(readFile(t, verifyEpicCollect))
+	const link = "](#write-follow-on-parts-by-hand)"
+	if !strings.Contains(text, "### Write follow-on parts by hand") {
+		t.Errorf("%s lacks the hand-written part instructions", verifyEpicCollect)
+	}
+	for _, section := range []struct{ start, end string }{
+		{"**Cap-stop leftovers.**", "**Checks that cannot pass as written.**"},
+		{"**Next round.**", "**Round cap.**"},
+	} {
+		_, rest, _ := strings.Cut(text, section.start)
+		body, _, found := strings.Cut(rest, section.end)
+		if !found || !strings.Contains(body, link) {
+			t.Errorf("%s lacks %q in %s", verifyEpicCollect, link, section.start)
+		}
+	}
+}
+
 func TestCheckRulesAnchors(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -30,7 +48,10 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"Always run `gx brief web-build`", "`gx brief web-build` must finish before any Go test", "GXF_REPO",
 		}},
 		{"index links fixture start", "../.ai/index.md", []string{"`skills/gx-ui-check/FIXTURE.md`"}},
-		{"verify-epic links fixture start", "gx-verify-epic/SKILL.md", []string{"](../gx-ui-check/FIXTURE.md)"}},
+		{"verify-epic links fixture start", verifyEpicMain, []string{"](../gx-ui-check/FIXTURE.md)"}},
+		{"verify-epic follow-on parts", verifyEpicCollect, []string{
+			"gx tickets verify-parts", "corrected", "](part-body.md#the-verify-part-body)",
+		}},
 		{"to-tickets names fixture start", "gx-to-tickets/writer.md", []string{"`skills/gx-ui-check/FIXTURE.md`"}},
 		{"mock-check web build", "gx-ui-check/MOCK-CHECK.md", []string{"always run `gx brief web-build`"}},
 		{"flake tickets", "gx-flake-tickets.md", []string{"`uptime`", "shared state", "`-run '^TestX$' -count=20`"}},
@@ -79,7 +100,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"mock-check bounded search", "gx-ui-check/MOCK-CHECK.md", []string{"`rg -o '.{0,80}PATTERN.{0,80}' <mock>`"}},
 		{"follow-up edit-only", "gx-follow-up/SKILL.md", editOnlyRule},
 		{"flake tickets edit-only", "gx-flake-tickets.md", editOnlyRule},
-		{"verify-epic edit-only", "gx-verify-epic/SKILL.md", editOnlyRule},
+		{"verify-epic edit-only", verifyEpicMain, editOnlyRule},
 		{"to-tickets edit-only", "gx-to-tickets/SKILL.md", editOnlyRule},
 		{"design edit-only", "gx-design/SKILL.md", editOnlyRule},
 		{"design amends with Edit", "gx-design/amend-spec.md", []string{"Amend the spec with a file edit (Edit), never by regenerating it through a script"}},
@@ -211,16 +232,16 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"the ticket itself allows a fallback", "could be answered with \"agree\"",
 			"your own diff causes", "before raising a limit", "still blocks `finished`",
 		}},
-		{"verify-epic", "gx-verify-epic/SKILL.md", []string{
+		{"verify-epic", verifyEpicMain, []string{
 			"gx check --full", "](../gx-failing-tests.md)", "git merge-base main HEAD", "playwright --base main", "pre-existing, <addr of the follow-up>",
 		}},
-		{"verify-epic inline fix", "gx-verify-epic/SKILL.md", []string{
+		{"verify-epic inline fix", verifyEpicMain, []string{
 			"**Findings.**", "1. Edit the code. 2. Rerun the check that failed.",
 			"3. Run `gx check` on the changed files: no `--full`, no `--kind`", "600000 ms",
 			"4. Commit everything", "5. Report `finished`", "needs another `gx check` before its commit",
 			"Never ask a person to accept an unchecked inline fix", "revert it and open a fix ticket",
 		}},
-		{"verify-epic no other runs during background check", "gx-verify-epic/SKILL.md", []string{
+		{"verify-epic no other runs during background check", verifyEpicMain, []string{
 			"start no other test, build or e2e run", "Do not `sleep` and poll",
 		}},
 		{"tracker slow check", "gx-local-tracker.md", []string{
@@ -229,20 +250,20 @@ func TestCheckRulesAnchors(t *testing.T) {
 		}},
 		{"implement slow check", "gx-implement/SKILL.md", []string{"](../gx-local-tracker.md#a-check-that-outlasts-the-shell-limit)"}},
 		{"verify slow check", "gx-verify/SKILL.md", []string{"](../gx-local-tracker.md#a-check-that-outlasts-the-shell-limit)"}},
-		{"verify-epic slow check", "gx-verify-epic/SKILL.md", []string{"](../gx-local-tracker.md#a-check-that-outlasts-the-shell-limit)"}},
-		{"verify-epic look fix mock check", "gx-verify-epic/SKILL.md", []string{
+		{"verify-epic slow check", verifyEpicMain, []string{"](../gx-local-tracker.md#a-check-that-outlasts-the-shell-limit)"}},
+		{"verify-epic look fix mock check", verifyEpicMain, []string{
 			"look or layout", "`## Mock check` section", "mock path plus the width",
 		}},
-		{"verify-epic verified", "gx-verify-epic/SKILL.md", []string{
+		{"verify-epic verified", verifyEpicMain, []string{
 			"### Verified section", "`## Verified`", "`- <story> — <verdict> @ <commit>`", "equals the current HEAD",
 			"gx tickets verified add <addr>", "--mock-label",
 			"ends with its own record command", "Run the block's own record command before you read the next story",
 		}},
-		{"verify-epic blocked preconditions", "gx-verify-epic/SKILL.md", []string{
+		{"verify-epic blocked preconditions", verifyEpicMain, []string{
 			"### Blocked preconditions", "short timeout", "`- Story <n>: unchecked, blocked: <reason>`",
 			"gx tickets show <epic> --section Results`", "unchanged blocker",
 		}},
-		{"verify-epic copied table", "gx-verify-epic/SKILL.md", []string{
+		{"verify-epic copied table", verifyEpicMain, []string{
 			"Write your own final `## Table` before you open", "gx copies your table", "Only a lone cap stop",
 		}},
 		{"to-tickets runnable script", "gx-to-tickets/writer.md", []string{"runnable script", "run it once"}},
@@ -255,7 +276,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"implement red-first quote", "gx-implement/SKILL.md", []string{"`yes: <the failing assertion line>`"}},
 		{"iteration summaries context overrun", "gx-local-tracker.md", []string{"above 2x `expected_context_window`", "`--overrun`", "what cost the tokens"}},
 		{"implement context overrun", "gx-implement/SKILL.md", []string{"above 2x `expected_context_window`", "`--overrun`", "what cost the tokens"}},
-		{"verify-epic iteration summaries", "gx-verify-epic/SKILL.md", inlinedSummaryFormat},
+		{"verify-epic iteration summaries", verifyEpicMain, inlinedSummaryFormat},
 		{"merge iteration summaries", "gx-merge/SKILL.md", inlinedSummaryFormat},
 		{"code-review iteration summaries", "gx-code-review/SKILL.md", inlinedSummaryFormat},
 		{"research", "gx-research/SKILL.md", []string{
@@ -309,8 +330,8 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"red-first no cases gx-implement", "gx-implement/SKILL.md", []string{"`premise rejected`, `interrupted` or `test-only`"}},
 		{"red-first no cases gx-tdd", "gx-tdd/SKILL.md", []string{"`premise rejected`, `interrupted` or `test-only`"}},
 		{"red-first no cases tracker", "gx-local-tracker.md", []string{"`premise rejected`, `interrupted` or `test-only`"}},
-		{"verify-epic interrupted commands", "gx-verify-epic/SKILL.md", []string{
-			"**Interrupted commands.**", "](#part-cap-stop)",
+		{"verify-epic interrupted commands", verifyEpicMain, []string{
+			"**Interrupted commands.**", "](SKILL.md#part-cap-stop)",
 		}},
 		{"wayfinder links research push rule", "gx-wayfinder/SKILL.md", []string{"](../gx-research/SKILL.md#map-research)"}},
 		{"investigate", "gx-investigate/SKILL.md", []string{
@@ -329,7 +350,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"to-tickets premises", "gx-to-tickets/writer.md", []string{"name the flow number or test name"}},
 		{"to-tickets reused setup is run", "gx-to-tickets/writer.md", []string{"run it once for the behaviour", "`seam not verified: <why>", "Only when running is impractical", "`lint-claims` warns"}},
 		{"to-tickets file overlap", "gx-to-tickets/SKILL.md", []string{"--allow-file-overlap"}},
-		{"verify-epic file overlap", "gx-verify-epic/SKILL.md", []string{"--allow-file-overlap"}},
+		{"verify-epic file overlap", verifyEpicMain, []string{"--allow-file-overlap"}},
 		{"implement claim passes file overlap", "gx-implement/SKILL.md", []string{"gx tickets validate <addr> --allow-file-overlap"}},
 		{"to-tickets premises rules", "gx-to-tickets/writer.md", []string{"### Premises", "Run it on the base", "`unverified`", "Search strings, not line numbers", "Shared file ordering", "](../../.ai/fixture-knobs.md", "`test.limits.slow`", "planned split", "`not verified` label", "exact command that checks the claim"}},
 		{"to-tickets assertion removal and related tickets", "gx-to-tickets/writer.md", []string{"Removing an assertion", "root cause", "`<project:epic>/<ID>`"}},
@@ -403,7 +424,13 @@ func TestCheckRulesAnchors(t *testing.T) {
 		}},
 	}
 	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) { checkAnchors(t, c.path, c.wants...) })
+		t.Run(c.name, func(t *testing.T) {
+			if c.path == verifyEpicMain {
+				checkVerifyEpicAnchors(t, c.wants...)
+			} else {
+				checkAnchors(t, c.path, c.wants...)
+			}
+		})
 	}
 }
 
@@ -439,7 +466,7 @@ func TestEvolveVerifyPartDefinition(t *testing.T) {
 }
 
 func TestSectionReadUsesTicketsFlag(t *testing.T) {
-	checkAnchors(t, "gx-verify-epic/SKILL.md",
+	checkVerifyEpicAnchors(t,
 		"gx tickets show <epic> --section Results --tickets 31-46", "hand-built `sed` or `head` loops over",
 		"`--tickets 31-46,18b,21c1`")
 	checkAnchors(t, "gx-code-review/SKILL.md",
@@ -516,15 +543,21 @@ func TestCheckRulesAbsences(t *testing.T) {
 			"gx tickets section <addr> \"Spec deviations\"", "then rerun **all** checks from the start",
 			"not a detached sub-agent",
 		}},
-		{"verify-epic", "gx-verify-epic/SKILL.md", []string{"CI does that", "gofmt -l"}},
+		{"verify-epic", verifyEpicMain, []string{"CI does that", "gofmt -l"}},
 		{"index", "../.ai/index.md", []string{"make test-server", "-timeout 60s"}},
 		{"code-review diff files no longer 50 KB", "gx-code-review/SKILL.md", []string{"each at most 50 KB"}},
 	}
 	for _, c := range cases {
-		text := normalizeSpace(readFile(t, c.path))
-		for _, bad := range c.unwant {
-			if strings.Contains(text, bad) {
-				t.Errorf("%s still holds %q", c.path, bad)
+		paths := []string{c.path}
+		if c.path == verifyEpicMain {
+			paths = verifyEpicPaths
+		}
+		for _, path := range paths {
+			text := normalizeSpace(readFile(t, path))
+			for _, bad := range c.unwant {
+				if strings.Contains(text, normalizeSpace(bad)) {
+					t.Errorf("%s still holds %q", path, bad)
+				}
 			}
 		}
 	}

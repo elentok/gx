@@ -20,6 +20,7 @@ import (
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/deps"
 	"github.com/elentok/gx/ralphloop/internal/fakes"
+	"github.com/elentok/gx/ralphloop/internal/launchtest"
 	"github.com/elentok/gx/ralphloop/merge"
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/ralphloop/supervise"
@@ -106,15 +107,6 @@ func (r *conflictResolver) onPrompt(s agentrunner.Session, text string) error {
 		return fmt.Errorf("git cherry-pick --continue in %s: %w", cwd, err)
 	}
 	return nil
-}
-
-func flagValue(args []string, flag string) string {
-	for i, a := range args {
-		if a == flag && i+1 < len(args) {
-			return args[i+1]
-		}
-	}
-	return ""
 }
 
 func conflictedFiles(dir string) ([]string, error) {
@@ -255,7 +247,11 @@ func TestCherryPickWithConflictResolution_ProductionRealConflict(t *testing.T) {
 	d := realMergingDeps()
 	d.Sleep = func(time.Duration) {}
 	d.Now = func() time.Time { return time.Unix(0, 0) }
-	fakes.OnRunnerStart(d, resolver.onStart)
+	var resolverArgs []string
+	fakes.OnRunnerStart(d, func(opts agentrunner.StartOptions) error {
+		resolverArgs = slices.Clone(opts.Args)
+		return resolver.onStart(opts)
+	})
 	fakes.OnRunnerPrompt(d, resolver.onPrompt)
 	runner := fakes.FakeRunner(d)
 	runner.IDs = func(label string) (string, string) { return "pane-" + label, resolutionSessionID }
@@ -273,6 +269,8 @@ func TestCherryPickWithConflictResolution_ProductionRealConflict(t *testing.T) {
 	if gotResolutionSessionID != resolutionSessionID {
 		t.Errorf("resolution session = %q, want %q", gotResolutionSessionID, resolutionSessionID)
 	}
+	launchtest.AssertLeanSettings(t, resolverArgs)
+	launchtest.AssertPermittedAgents(t, launchtest.AssertQueuedDenials(t, resolverArgs))
 
 	inProgress, err := history.CherryPickInProgress(dir)
 	if err != nil {

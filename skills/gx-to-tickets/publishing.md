@@ -156,9 +156,12 @@ behavior is verified. The spec of every Slice is the Design's, `docs/specs/<desi
 
 **Plan the verify tickets** with `gx tickets verify-plan <project:slice-epic> --plan <file> --manifest
 <manifest>`; the plan format and entry shapes are in [verify-planning.md](verify-planning.md).
-Take `<slice-epic>` from the `slice 1:` line that `draft` printed, not from the command's
-`<design>-impl`. Publish the manifest once, together with the implement tickets. `gx tickets
-verify-plan --table` prints the estimates. Do not copy them into the skill or the tickets.
+Use the Slice epic names from the `slice 1:` and subsequent Slice lines that `draft` printed.
+Publish the manifest once, together with the implement tickets. With `--manifest`, `verify-plan`
+saves the normalized plan at
+`$(gx tickets root)/<design>/verify-plans/<slice-epic>.yaml` for follow-on parts. The input plan
+files can be discarded after publishing. `gx tickets verify-plan --table` prints the estimates.
+Do not copy them into the skill or the tickets.
 
 **Verify acceptance criteria must apply.** An autonomous verify ticket gets no acceptance criterion
 that cannot apply to the epic's project, such as "checked in a running gx" on a non-gx epic.

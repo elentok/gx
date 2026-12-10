@@ -12,7 +12,7 @@ import (
 )
 
 // Commands returns the flow-side verbs of `gx tickets`: epic, follow-up, the
-// ensure verbs, verify-plan, calibration, lint-claims and filter-run-log.
+// ensure verbs, verify-plan, verify-parts, calibration, lint-claims and filter-run-log.
 func Commands(d Deps) []*cobra.Command {
 	return []*cobra.Command{
 		newTicketsCalibrationCmd(d),
@@ -28,6 +28,7 @@ func Commands(d Deps) []*cobra.Command {
 			}),
 		newTicketsLintClaimsCmd(d),
 		newTicketsVerifyPlanCmd(d),
+		newTicketsVerifyPartsCmd(d),
 		newTicketsFollowUpCmd(d),
 		newTicketsEpicCmd(d),
 		newTicketsFilterRunLogCmd(d),

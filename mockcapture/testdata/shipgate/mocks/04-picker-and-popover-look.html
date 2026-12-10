@@ -1,0 +1,196 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Model Switch Mock</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: tabs (Picker, Popover) -> each state drawn in a fixed-width box, like gx's stored mocks. gx is dark-only. */
+:root{--surface:#0a0d11;--raised:#141920;--sidebar:#11161d;--hover:rgba(255,255,255,.06);--border:#3d4654;--hairline:#252c36;--text:#fff;--muted:#c9d0da;--dim:#a3acba;--faint:#6b7584;--blue:#6cb4ff;--blue-bg:rgba(108,180,255,.16);--amber:#f2b845;--red:#ff7066;--red-bg:rgba(255,112,102,.14);--green:#55d996;--font:'Saira',system-ui,sans-serif;--mono:ui-monospace,Menlo,monospace;color-scheme:dark}
+html,body{background:var(--surface);color:var(--text);font-family:var(--font)}
+body{margin:0;padding-block:20px 60px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+*{box-sizing:border-box}
+h2,h4{margin:0;font-weight:600}
+.intro{max-width:74ch;color:var(--muted);line-height:1.5;font-size:15px;margin-bottom:14px}.intro h2{font-size:22px;color:var(--text);margin-bottom:6px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--hairline);margin-bottom:16px}
+.tabs button{font:inherit;font-size:14px;font-weight:600;color:var(--dim);background:var(--raised);border:1px solid var(--hairline);border-radius:8px;padding:8px 14px;cursor:pointer}
+.tabs button[aria-pressed=true]{color:var(--text);border-color:var(--blue);background:var(--blue-bg)}
+.tabs button:focus-visible{outline:2px solid var(--blue)}
+.blurb{max-width:74ch;margin:0 0 14px;color:var(--muted);line-height:1.5;font-size:14px}
+.state{margin-bottom:26px}.state h4{font-size:14px;color:var(--muted);margin-bottom:8px}.state h4 small{color:var(--faint);font-weight:400}
+.scroll{overflow-x:auto;padding-bottom:4px}
+.pair{display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap}
+.frame{background:var(--surface);border:1px solid var(--border);border-radius:10px;overflow:hidden;flex:none;position:relative;display:flex;flex-direction:column}
+.frame.desk{width:760px;height:430px}.frame.ph{width:390px;height:560px}
+.phead{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--hairline)}.ti{font-weight:600;font-size:16px}.stl{color:var(--dim);font-size:13px}
+.log{flex:1;min-height:0;overflow:hidden;padding:14px;display:flex;flex-direction:column;gap:10px;font-size:14px;line-height:1.5;color:var(--muted)}
+.log .u{align-self:flex-end;background:var(--blue-bg);color:var(--text);padding:8px 12px;border-radius:10px;max-width:80%}
+.dimmed{opacity:.35}
+.composer{margin:0 12px 12px;border:1px solid var(--border);border-radius:10px;background:var(--raised);padding:10px 12px;display:flex;flex-direction:column;gap:10px;position:relative}
+.composer .ph-txt{color:var(--faint);font-size:14px}
+.foot{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:var(--dim)}
+.model{font:inherit;font-size:12px;color:var(--dim);background:none;border:0;padding:2px 4px;margin:-2px -4px;border-radius:4px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.model.old{color:var(--red);font-weight:600;text-decoration:underline dotted;text-underline-offset:3px}
+.model.old.open{background:var(--red-bg)}
+.ctx{display:inline-flex;gap:5px;align-items:center;color:var(--green)}.ring{width:12px;height:12px;border-radius:50%;border:2.5px solid var(--green);border-right-color:var(--hairline)}
+.pop{position:absolute;background:var(--raised);border:1px solid var(--border);border-radius:8px;box-shadow:0 12px 32px rgba(0,0,0,.55);padding:12px;font-size:12.5px;color:var(--text)}
+.pop.up{left:0;bottom:calc(100% + 8px);width:330px;max-width:calc(100vw - 2rem)}
+.pop h5{margin:0 0 4px;font-size:13px;font-weight:700}.pop p{margin:0 0 8px;color:var(--muted);line-height:1.45}.pop .note{color:var(--dim);font-size:12px;margin:8px 0 0;line-height:1.4}
+.pop a{color:var(--blue);text-decoration:none;border-bottom:1px solid rgba(108,180,255,.4)}
+.btn{font:inherit;font-weight:600;font-size:13px;height:34px;padding:0 14px;border-radius:8px;border:0;background:var(--blue);color:#06121f;cursor:pointer;width:100%}
+.btn:disabled{background:var(--hairline);color:var(--faint);cursor:not-allowed}
+.btn.ghost{background:var(--raised);color:var(--text);border:1px solid var(--hairline);width:auto}
+.arrow{color:var(--faint);padding:0 4px}
+.mono{font-family:var(--mono);font-size:12px}
+/* picker dialog (variant A: centered modal) */
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:12px}
+.dlg{width:100%;max-width:440px;max-height:100%;overflow:hidden;background:var(--raised);border:1px solid var(--border);border-radius:10px;box-shadow:0 18px 48px rgba(0,0,0,.6);display:flex;flex-direction:column}
+.dlg header{padding:12px 14px;border-bottom:1px solid var(--hairline);display:flex;justify-content:space-between;align-items:baseline}.dlg header b{font-size:15px}.dlg header span{font-size:12px;color:var(--faint)}
+.dlg .busy{margin:10px 14px 0;padding:8px 10px;border-radius:6px;background:rgba(242,184,69,.12);color:var(--amber);font-size:12.5px}
+.grp{padding:8px 6px 2px}.grp .g{padding:4px 10px;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--faint)}
+.opt{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:6px;font-size:14px;cursor:pointer}
+.opt .r{width:14px;height:14px;border-radius:50%;border:2px solid var(--border);flex:none}
+.opt.sel{background:var(--blue-bg)}.opt.sel .r{border-color:var(--blue);background:radial-gradient(var(--blue) 40%,transparent 45%)}
+.opt.cur .tag{margin-left:auto}
+.opt.old{color:var(--faint)}.opt .tag{font-size:11px;color:var(--faint);margin-left:auto}.opt .tag.cur{color:var(--dim);border:1px solid var(--hairline);border-radius:4px;padding:0 5px}.opt .tag.out{color:var(--red)}
+.opt.off{opacity:.5;cursor:not-allowed}
+.eff{padding:10px 14px;border-top:1px solid var(--hairline);display:flex;align-items:center;gap:10px;flex-wrap:wrap}.eff label{font-size:12px;color:var(--dim);width:48px}
+.seg{display:flex;border:1px solid var(--hairline);border-radius:8px;overflow:hidden}.seg span{padding:5px 10px;font-size:12.5px;color:var(--dim);border-right:1px solid var(--hairline)}.seg span:last-child{border:0}.seg span.on{background:var(--blue-bg);color:var(--text);font-weight:600}.seg.off{opacity:.5}
+.dlg footer{padding:10px 14px;border-top:1px solid var(--hairline);display:flex;justify-content:flex-end;align-items:center;gap:10px}.dlg footer .hint{margin-right:auto;font-size:12px;color:var(--faint)}
+.dlg footer .btn{width:auto}
+.err{margin:10px 14px 0;padding:8px 10px;border-radius:6px;background:var(--red-bg);color:var(--red);font-size:12.5px;line-height:1.4}
+.sys{align-self:center;font-size:12.5px;color:var(--dim);border:1px solid var(--hairline);border-radius:999px;padding:3px 12px}
+.sys.bad{color:var(--red);border-color:rgba(255,112,102,.4)}
+[hidden]{display:none!important}
+.find{margin:10px 14px 2px;display:flex;align-items:center;gap:8px;border:1px solid var(--blue);border-radius:8px;padding:7px 10px;font-size:14px;background:var(--surface)}.find .ph{color:var(--faint)}.find .q{color:var(--text)}.find .caret{width:1px;height:16px;background:var(--blue)}.find.off{border-color:var(--hairline);opacity:.5}.keys{font-size:11.5px;color:var(--faint);display:flex;gap:10px;flex-wrap:wrap;margin-right:auto}.keys kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--hairline);border-radius:4px;padding:0 4px;color:var(--dim)}
+</style>
+
+<div class="intro"><h2>Model switch: picker and outdated-model popover</h2>
+Two things to approve. <b>Picker</b> (<code>{leader} m</code>, chat pages only) as an approved dialog (A). <b>Popover</b> on the red footer model name, in chat and design sessions. Each tab shows desktop (760px) and phone (390px) states. Model names are examples.</div>
+<div class="tabs" id="tabs">
+  <button data-t="a" aria-pressed="true">Picker</button>
+  <button data-t="p" aria-pressed="false">Popover</button>
+</div>
+
+<!-- ============ PICKER A ============ -->
+<div id="t-a">
+<p class="blurb">A centered dialog over the chat with a fuzzy filter at the top. Typing filters the list; arrows up/down change the model, left/right change the effort, Enter switches, Esc closes. Outdated models are dimmed with "newer available". Switch is disabled when nothing changed.</p>
+
+<div class="state"><h4>picker-open <small>desktop, idle session, current model selected</small></h4><div class="scroll"><div class="pair">
+<div class="frame desk" data-mock-state="a-open" data-mock-width="760">
+  <div class="phead"><span class="ti">Fix flaky scope test</span><span class="stl">chat · idle</span></div>
+  <div class="log dimmed"><div class="u">can you rerun the failing package?</div><div>Sure. Running <code>go test ./ralphloop/...</code> with the cap.</div></div>
+  <div class="composer dimmed"><div class="ph-txt">Message…</div><div class="foot"><span>GPT-5.5 Sol · high</span><span class="ctx"><i class="ring"></i>84K</span></div></div>
+  <div class="scrim"><div class="dlg" data-mock-part="picker-dialog">
+    <header><b>Switch model</b><span>Codex · this chat only</span></header>
+    <div class="find" data-mock-part="search"><span class="ph">Filter models…</span><i class="caret"></i></div>
+    <div class="grp"><div class="g">Sol</div>
+      <div class="opt"><i class="r"></i>GPT-6.1 Sol</div>
+      <div class="opt sel cur old"><i class="r"></i>GPT-5.5 Sol <span class="tag out">newer available</span><span class="tag cur">current</span></div></div>
+    <div class="grp"><div class="g">Luna</div>
+      <div class="opt"><i class="r"></i>GPT-6 Luna</div></div>
+    <div class="eff" data-mock-part="effort"><label>Effort</label><div class="seg"><span>low</span><span>medium</span><span class="on">high</span><span>xhigh</span></div></div>
+    <footer><span class="keys" data-mock-part="key-hints"><span><kbd>↑↓</kbd> model</span><span><kbd>←→</kbd> effort</span><span><kbd>↵</kbd> switch</span><span><kbd>esc</kbd> close</span></span><button class="btn ghost">Cancel</button><button class="btn" disabled>Switch</button></footer>
+  </div></div>
+</div>
+</div></div></div>
+
+<div class="state"><h4>picker-changed <small>desktop, filter "sol" typed, new model chosen, Switch enabled</small></h4><div class="scroll"><div class="pair">
+<div class="frame desk" data-mock-state="a-changed" data-mock-width="760">
+  <div class="phead"><span class="ti">Fix flaky scope test</span><span class="stl">chat · idle</span></div>
+  <div class="log dimmed"><div class="u">can you rerun the failing package?</div></div>
+  <div class="composer dimmed"><div class="ph-txt">Message…</div><div class="foot"><span>GPT-5.5 Sol · high</span><span class="ctx"><i class="ring"></i>84K</span></div></div>
+  <div class="scrim"><div class="dlg">
+    <header><b>Switch model</b><span>Codex · this chat only</span></header>
+    <div class="find"><span class="q">sol</span><i class="caret"></i></div>
+    <div class="grp"><div class="g">Sol</div>
+      <div class="opt sel"><i class="r"></i>GPT-6.1 Sol</div>
+      <div class="opt old"><i class="r"></i>GPT-5.5 Sol <span class="tag out">newer available</span><span class="tag cur">current</span></div></div>
+    <div class="eff"><label>Effort</label><div class="seg"><span>low</span><span>medium</span><span class="on">high</span><span>xhigh</span></div></div>
+    <footer><span class="keys"><span><kbd>↑↓</kbd> model</span><span><kbd>←→</kbd> effort</span><span><kbd>↵</kbd> switch</span><span><kbd>esc</kbd> close</span></span><button class="btn ghost">Cancel</button><button class="btn" data-mock-part="switch-button">Switch</button></footer>
+  </div></div>
+</div>
+</div></div></div>
+
+<div class="state"><h4>picker-busy <small>phone, agent is working: list and effort disabled</small></h4><div class="scroll"><div class="pair">
+<div class="frame ph" data-mock-state="a-busy" data-mock-width="390">
+  <div class="phead"><span class="ti">Fix flaky scope test</span><span class="stl">working</span></div>
+  <div class="log dimmed"><div class="u">rerun it</div></div>
+  <div class="composer dimmed"><div class="ph-txt">Message…</div><div class="foot"><span>GPT-5.5 Sol</span><span class="ctx"><i class="ring"></i>84K</span></div></div>
+  <div class="scrim"><div class="dlg">
+    <header><b>Switch model</b><span>Codex</span></header>
+    <div class="find off"><span class="ph">Filter models…</span></div>
+    <div class="busy" data-mock-part="busy-note">The agent is working. Wait until it is idle to switch.</div>
+    <div class="grp"><div class="opt sel off"><i class="r"></i>GPT-5.5 Sol <span class="tag cur">current</span></div><div class="opt off"><i class="r"></i>GPT-6.1 Sol</div></div>
+    <div class="eff"><label>Effort</label><div class="seg off"><span>low</span><span>medium</span><span class="on">high</span></div></div>
+    <footer><button class="btn ghost">Close</button><button class="btn" disabled>Switch</button></footer>
+  </div></div>
+</div>
+<div class="frame ph" data-mock-state="a-failed" data-mock-width="390">
+  <div class="phead"><span class="ti">Fix flaky scope test</span><span class="stl">chat · idle</span></div>
+  <div class="log"><div class="u">rerun it</div><div class="sys bad" data-mock-part="fail-line">Switch to GPT-6.1 Sol failed. Still on GPT-5.5 Sol.</div></div>
+  <div class="composer"><div class="ph-txt">Message…</div><div class="foot"><span>GPT-5.5 Sol · high</span><span class="ctx"><i class="ring"></i>84K</span></div></div>
+</div>
+</div></div>
+<p class="blurb" style="margin-top:8px">Right: after a failed resume the chat keeps the old model and logs one line. Meta stays as it was. Reopening the picker retries.</p></div>
+</div>
+
+<!-- ============ POPOVER ============ -->
+<div id="t-p" hidden>
+<p class="blurb">The model name in the composer footer turns red with a dotted underline when a newer model of the same family exists. Click it for the popover. One button switches to the latest model in one click and keeps the effort (or uses the new model's default effort if the level is missing). When Settings name the outdated model for a tier, the popover says so and links to the Models settings. The button is disabled while the agent works.</p>
+
+<div class="state"><h4>popover-open <small>desktop, chat, idle</small></h4><div class="scroll"><div class="pair">
+<div class="frame desk" data-mock-state="popover-open" data-mock-width="760">
+  <div class="phead"><span class="ti">Fix flaky scope test</span><span class="stl">chat · idle</span></div>
+  <div class="log"><div class="u">can you rerun the failing package?</div><div>Done. All green.</div></div>
+  <div class="composer"><div class="ph-txt">Message…</div>
+    <div class="foot"><button class="model old open" data-mock-part="model-name">GPT-5.5 Sol · high</button><span class="ctx"><i class="ring"></i>84K</span></div>
+    <div class="pop up" role="dialog" data-mock-part="popover">
+      <h5>A newer Sol model is available</h5>
+      <p>This chat uses GPT-5.5 Sol. GPT-6.1 Sol replaces it.</p>
+      <button class="btn">Switch to GPT-6.1 Sol</button>
+      <p class="note">Keeps effort high. Only this chat changes.</p>
+    </div>
+  </div>
+</div></div></div></div>
+
+<div class="state"><h4>popover-settings-link <small>phone, Settings name this model for the worker tier</small></h4><div class="scroll"><div class="pair">
+<div class="frame ph" data-mock-state="popover-settings" data-mock-width="390">
+  <div class="phead"><span class="ti">model-switch design</span><span class="stl">design · idle</span></div>
+  <div class="log"><div>Spec draft is ready for review.</div></div>
+  <div class="composer"><div class="ph-txt">Message…</div>
+    <div class="foot"><button class="model old open">GPT-5.5 Sol</button><span class="ctx"><i class="ring"></i>84K</span></div>
+    <div class="pop up">
+      <h5>A newer Sol model is available</h5>
+      <p>This design uses GPT-5.5 Sol. GPT-6.1 Sol replaces it.</p>
+      <button class="btn">Switch to GPT-6.1 Sol</button>
+      <p class="note" data-mock-part="settings-link">Settings use GPT-5.5 Sol for the worker tier. <a href="#">Open Models settings</a>. This switch does not change Settings.</p>
+    </div>
+  </div>
+</div>
+<div class="frame ph" data-mock-state="popover-busy" data-mock-width="390">
+  <div class="phead"><span class="ti">Fix flaky scope test</span><span class="stl">working</span></div>
+  <div class="log"><div class="u">rerun it</div><div class="work">Agent is working…</div></div>
+  <div class="composer"><div class="ph-txt">Message…</div>
+    <div class="foot"><button class="model old open">GPT-5.5 Sol · high</button><span class="ctx"><i class="ring"></i>84K</span></div>
+    <div class="pop up">
+      <h5>A newer Sol model is available</h5>
+      <p>This chat uses GPT-5.5 Sol. GPT-6.1 Sol replaces it.</p>
+      <button class="btn" disabled data-mock-part="switch-disabled">Switch to GPT-6.1 Sol</button>
+      <p class="note">Wait until the agent is idle to switch.</p>
+    </div>
+  </div>
+</div>
+</div></div></div>
+
+<div class="state"><h4>footer-closed <small>the red state at rest, and the normal state for comparison</small></h4><div class="scroll"><div class="pair">
+<div class="frame" style="width:360px" data-mock-state="footer-red" data-mock-width="360"><div class="composer" style="margin:12px"><div class="foot"><button class="model old">GPT-5.5 Sol · high</button><span class="ctx"><i class="ring"></i>84K</span></div></div></div>
+<div class="frame" style="width:360px" data-mock-state="footer-normal" data-mock-width="360"><div class="composer" style="margin:12px"><div class="foot"><button class="model" style="cursor:default">GPT-6.1 Sol · high</button><span class="ctx"><i class="ring"></i>84K</span></div></div></div>
+</div></div></div>
+</div>
+
+<script>
+const tabs=document.querySelectorAll('#tabs button');
+tabs.forEach(b=>b.addEventListener('click',()=>{
+  tabs.forEach(x=>{x.setAttribute('aria-pressed',x===b);document.getElementById('t-'+x.dataset.t).hidden=x!==b});
+}));
+</script>
+</html>

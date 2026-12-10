@@ -1,6 +1,7 @@
 package ticketspec
 
 import (
+	"math/rand/v2"
 	"slices"
 	"strconv"
 	"strings"
@@ -36,6 +37,56 @@ func TestVerifyPlan_PackSetsEntryRoles(t *testing.T) {
 		}
 		if !slices.Equal(got, tc.want) {
 			t.Errorf("%s: roles = %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
+func TestVerifyPlan_PackPartsKeepsEveryStoryWithinBudget(t *testing.T) {
+	t.Parallel()
+	random := rand.New(rand.NewPCG(67, 2))
+	for trial := range 200 {
+		var plan VerifyPlan
+		byNumber := map[string]PlanStory{}
+		for n := range 1 + random.IntN(18) {
+			group := []string{"", "", "a", "b"}[random.IntN(4)]
+			s := story(n+1, group, random.IntN(3))
+			s.CLIChecks, s.GoTests, s.SkillQuotes = random.IntN(2), random.IntN(2), random.IntN(2)
+			for _, state := range []string{"calm", "busy"} {
+				if random.IntN(4) == 0 {
+					s.MockStates = append(s.MockStates, state)
+				}
+			}
+			plan.Stories = append(plan.Stories, s)
+			byNumber[s.Story] = s
+		}
+		seen := map[string]bool{}
+		for _, p := range PackVerifyParts(plan) {
+			if p.Role != RolePart || len(p.Stories) == 0 {
+				t.Fatalf("trial %d: invalid part %+v", trial, p)
+			}
+			want := 25_000
+			states := map[string]bool{}
+			for _, n := range p.Stories {
+				s, ok := byNumber[n]
+				if !ok || seen[n] {
+					t.Fatalf("trial %d: unexpected or duplicate story %s", trial, n)
+				}
+				seen[n] = true
+				want += 10_000*s.WebFlows + 3_000*s.CLIChecks + 4_000*s.GoTests + 2_000*s.SkillQuotes
+				for _, state := range s.MockStates {
+					states[state] = true
+				}
+			}
+			want += 14_000 * len(states)
+			if p.ExpectedContextWindow != want {
+				t.Fatalf("trial %d: part %+v, want estimate %d", trial, p, want)
+			}
+			if want > 45_000 && (len(p.Stories) != 1 || !strings.Contains(p.Note, "over budget")) {
+				t.Fatalf("trial %d: invalid over-budget part %+v", trial, p)
+			}
+		}
+		if len(seen) != len(plan.Stories) {
+			t.Fatalf("trial %d: packed %d stories, want %d", trial, len(seen), len(plan.Stories))
 		}
 	}
 }
