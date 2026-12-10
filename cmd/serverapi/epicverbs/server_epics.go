@@ -8,6 +8,7 @@ import (
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/server/wire"
 	"io"
+	"time"
 
 	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/tickets"
@@ -186,6 +187,33 @@ func NewCmd(d cmdbase.Env) *cobra.Command {
 	}
 	detail.Flags().BoolVar(&detailJSON, "json", false, "emit structured JSON instead of human-readable text")
 	cmd.AddCommand(detail)
+
+	var costsJSON bool
+	costs := &cobra.Command{
+		Use:   "costs <project:epic>",
+		Short: "show an epic's recorded spend and agent time",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(c *cobra.Command, args []string) error {
+			if _, _, ok := tickets.ParseEpicAddress(args[0]); !ok {
+				return fmt.Errorf("%s is not an epic address (want project:epic)", args[0])
+			}
+			return cmdbase.ServerRead(d.Dial(), c.Context(), costsJSON, c.OutOrStdout(),
+				func(ctx context.Context, cl *apiclient.Client) (wire.EpicCosts, error) {
+					return cl.Reads.EpicCosts(ctx, args[0])
+				},
+				func(w io.Writer, costs wire.EpicCosts) error {
+					coverage := ""
+					if costs.Partial {
+						coverage = " (partial)"
+					}
+					_, err := fmt.Fprintf(w, "%s\t$%.2f\t%s agent time%s\n", costs.Address, costs.TotalCost,
+						time.Duration(costs.TotalAgentTime)*time.Second, coverage)
+					return err
+				})
+		},
+	}
+	costs.Flags().BoolVar(&costsJSON, "json", false, "emit the full cost breakdown as JSON")
+	cmd.AddCommand(costs)
 	return cmd
 }
 

@@ -161,6 +161,13 @@ func (r *Reads) EpicDetail(ctx context.Context, address string) (wire.EpicDetail
 	return d, err
 }
 
+// EpicCosts returns the measured costs of an epic and its related Slices.
+func (r *Reads) EpicCosts(ctx context.Context, address string) (wire.EpicCosts, error) {
+	var costs wire.EpicCosts
+	err := r.t.get(ctx, "/v1/epics/costs?address="+url.QueryEscape(address), &costs)
+	return costs, err
+}
+
 // Backlog returns each project's epics with their open counts.
 func (r *Reads) Backlog(ctx context.Context) (wire.BacklogList, error) {
 	var l wire.BacklogList

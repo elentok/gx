@@ -3,6 +3,7 @@ package epicverbs
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"path/filepath"
 	"strings"
@@ -12,8 +13,27 @@ import (
 	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/cmd/cmdtest"
+	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
 )
+
+func TestServerEpicsCosts_ReadsTheEpicCosts(t *testing.T) {
+	store := t.TempDir()
+	servertest.WriteCompleteEpic(t, store, "one")
+	h := servertest.StartWithStore(t, store)
+
+	out, err := runServer(t, h, "epics", "costs", "proj:one", "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var costs wire.EpicCosts
+	if err := json.Unmarshal([]byte(out), &costs); err != nil {
+		t.Fatalf("decode costs %q: %v", out, err)
+	}
+	if costs.Address != "proj:one" || len(costs.Slices) != 1 || costs.Slices[0].Address != "proj:one" {
+		t.Errorf("costs = %+v, want the standalone epic's cost breakdown", costs)
+	}
+}
 
 func TestPrintEpicDetail_ShowsQueueable(t *testing.T) {
 	var out bytes.Buffer
