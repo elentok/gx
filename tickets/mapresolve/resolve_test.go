@@ -262,3 +262,17 @@ func TestResolve_OutOfScopeCreatesSectionInItsPlace(t *testing.T) {
 		}
 	}
 }
+
+func TestResolve_OutOfScopeGoesBeforeForkedOutWithoutNotYetSpecified(t *testing.T) {
+	t.Parallel()
+	mapPath, path := newMap(t, "map", "claimed")
+	noNYS := strings.Replace(mapMD, "\n## Not yet specified\n\nNothing.\n", "", 1)
+	write(t, mapPath, noNYS+"\n## Forked out\n\n- dark mode\n")
+	if _, err := resolve(t, path, outOfScope); err != nil {
+		t.Fatal(err)
+	}
+	want := "- [Earlier](m/01): kept.\n\n## Out of scope\n\n- [Pick a color](p:m/03): forked to design dark-mode\n\n## Forked out\n\n- dark mode\n"
+	if m := read(t, mapPath); !strings.HasSuffix(m, want) {
+		t.Errorf("Out of scope not before Forked out:\n%s", m)
+	}
+}
