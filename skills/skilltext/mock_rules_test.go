@@ -126,8 +126,13 @@ func TestMockRulesAnchors(t *testing.T) {
 			"`$(gx tickets root)/<map-slug>/mocks/<NN>-<slug>.html`",
 			"Each entry stands alone",
 		}},
-		{"design", "gx-design/SKILL.md", []string{
+		{"design spec step", "gx-design/spec.md", []string{
 			"`<root>/<map-slug>/mocks/`",
+		}},
+		{"design review steps", "gx-design/review.md", []string{
+			"`<root>/<map-slug>/mocks/`",
+		}},
+		{"design amend", "gx-design/amend-spec.md", []string{
 			"Mock states line",
 		}},
 		{"design rubric", "gx-design/review-rubric.md", []string{

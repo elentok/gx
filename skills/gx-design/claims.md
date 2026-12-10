@@ -1,0 +1,66 @@
+# Claims
+
+Part of [gx-design](SKILL.md). Steps 4a, 6 and 6c read this file.
+
+## Claim check
+
+The map's `## Claim list` section, next to `## Review findings`, holds every claim about current code
+or behaviour that the design rests on. A map with no such section (an older Design) skips every
+claim step. The pass files are `<root>/<map-slug>/claim-check/pass-1.md` and `pass-2.md` in the ticket
+store, with `<root>` from `gx tickets root`. Update the list with
+`gx tickets section <project:epic> "Claim list" -`.
+
+Steps 4a and 6c each run one pass, in this order:
+
+1. **Real runs first.** A claim that needs a real run is not sent to the checker. File an open
+   `research` or `prototype` map ticket for it, write its address as the claim's proof, and end the
+   run: step 3 resolves it first.
+2. **Nothing to check.** In pass 2, when no claim is new or its text differs from `pass-1.md`, start
+   no subagent: write that into `pass-2.md`, and the pass is done.
+3. **Checker.** Start a separate subagent, never you and never the spec writer, on Claude and Codex.
+   Its model is the exact output of `gx agent model worker` (first word `model`, second word
+   `reasoning_effort`). The Stats page finds its cost by these exact names:
+
+   | Pass | Claude `description` | Codex `task_name` |
+   | ---- | -------------------- | ----------------- |
+   | 1    | `claim check pass 1` | `claim_check_1`   |
+   | 2    | `claim check pass 2` | `claim_check_2`   |
+
+   Its prompt holds only the absolute path of [claim-check.md](claim-check.md) with the instruction
+   to follow it, `<worktree>` and the epic address, so nothing steers its verdicts.
+4. **Statuses.** When the checker replied with the pass file text because its write was refused
+   (claim-check.md says to), save that text to the pass path with a file write (Write), unchanged,
+   and change no verdict. Then set each checked claim's status in the list from the pass file.
+5. **Fixes.** Have the spec writer fix each wrong claim in the spec: continue its subagent, or
+   dispatch a new one (model as in step 4), with the pass file's path. Turn the claim into a box, in
+   the format of gx-to-spec's "Save the claim list" step:
+
+   ```markdown
+   - [ ] C2 (wrong): <the claim>
+     - Proof: <its proof>
+     - Found: <what the checker found>
+     - Fix: <the fix applied to the spec>
+   ```
+
+   The box stays unchecked until the person accepts the fix. The server does not count these boxes:
+   detection does. A corrected statement that the design rests on is added as a new claim.
+
+## Claim cards
+
+Each unchecked box of `## Claim list` is its own question card, never a default: the claim, the proof
+it had, what the checker found, the applied fix, and a request to accept the fix
+(`type: yes-no`, `recommended: yes`). On "Yes", check the box. On another answer, change the spec and
+the `Fix:` line to match it, then check the box.
+
+In the same round, list the claims marked not verified at the end of the first question card's body:
+after that card's own text, and before its recommendation line and its `gx-question` block. Give the
+list the label `**Not verified** (information, no answer needed)`. The Person reads the cards, not
+the text above them.
+
+- The first card is the first question card of the round, whatever it asks: a claim card, a review
+  finding card or the "Accept these defaults?" card.
+- The list appears there and nowhere else, neither above the cards nor in another card.
+- It needs no answer and does not change what that card asks.
+- Put no `---` line and no "Decided unless you object" heading in the list. Either one cuts the card
+  there.
+- With no not verified claim, add nothing.

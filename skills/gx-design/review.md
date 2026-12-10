@@ -1,0 +1,85 @@
+# Review steps (steps 5 to 6c)
+
+Part of [gx-design](SKILL.md). SKILL.md's detection list sends you here; its rules (the
+worktree rule, "Asking questions", "After every run") still apply. Pass a `gx agent model`
+output to a subagent as [Skill conventions](../gx-local-tracker.md#skill-conventions) says.
+
+## Step 5: first review
+
+Dispatch a design-review subagent (model from `gx agent model strongest`) against the
+spec. Its brief gives the absolute path of [review-rubric.md](review-rubric.md) and tells it to
+review with that rubric; you do not read the rubric yourself. It writes the findings as a
+markdown checklist (`- [ ] …`) to `design-review-1.md` (new) in your scratchpad directory, then pipes that file into
+`gx tickets section <project:epic> "Review findings" -`. Write `- [x] No findings` if there are none. Then set `--design-step review`.
+Name its commands in the brief: `gx tickets show <project:epic>` for the map,
+`gx tickets show <project:epic> --section Resolution` for the ticket resolutions and that section
+command. Tell it to read large files one at a time with Read, not a shell command. Add the
+[review file rule](#review-file-rule) to the brief.
+
+## Step 6: grill the findings
+
+Set `--design-step grill-findings`, then run a `gx-grilling` session on the unchecked findings,
+resident in this same run. Each unchecked
+claim box adds its [claim card](claims.md#claim-cards); with no unchecked finding, the round holds only the
+claim cards. A fix that rests on a new fact adds it to the claim list as a new claim. Amend
+`docs/specs/<epic>.md` as each finding resolves, as [amend-spec.md](amend-spec.md) says.
+A finding with no objection to its "(default)"
+resolution is checked off after the person's next reply. Check each finding off with
+`gx tickets section <project:epic> "Review findings" -`. Write a one-line resolution after each
+checked finding. Add the marker `(stories/scope changed)` when the fix added or removed user
+stories or changed scope. Do not `/clear` between rounds. When every finding is checked, go back
+to "Detecting the next step", unless the mock rule below ends the run.
+
+**Mock rule.** Stored mocks are the files under `<root>/<map-slug>/mocks/`. The rule applies when a
+finding changes what a stored mock shows (any visible change to a state or part, wording
+included), or adds a screen element to a mocked screen that the mock lacks.
+
+- Do not edit the stored mock in this step. The person approves the new look in a `prototype` map
+  ticket, with `--type prototype` and the `wayfinder:prototype` label.
+- File one ticket per affected mock file, after all findings of the batch are grilled and
+  recorded. Its `## Question` names the findings, the stored mock path, and the states and
+  elements that change.
+- The `## Question` also says that the replacement mock keeps every approved state of the old
+  file, changed or not. [UI.md](../gx-prototype/UI.md) deletes the old file when a new one
+  replaces it.
+- Still amend the behaviour part of the finding in the spec now. Check the finding off with a
+  resolution that names the filed ticket.
+- Then set `--design-step resolve-tickets --allow-backward` and end the run with the run-end
+  line. The next run matches step 3. Never resolve that ticket in the run that filed it.
+
+## Step 6a: second review
+
+Run `gx agent context-window --fits review`; on
+stop, end the run. Otherwise move back with `gx tickets set <project:epic> --design-step review
+--allow-backward` and dispatch the second design-review subagent (model from `gx agent model strongest`). Give it the first checklist
+with its resolutions and the full spec. It checks only the changed stories and scope and what
+they affect, and writes the findings as a checklist to `design-review-2.md` (new) in your
+scratchpad directory, then pipes that file into `gx tickets section <project:epic>
+"Re-review findings" -`. It may write `- [x] No findings`.
+Name its commands in the brief: `gx tickets show <project:epic>` for the map (it holds the first
+checklist) and that section command. Tell it to read large files one at a time with Read, not a
+shell command. Add the [review file rule](#review-file-rule) to the brief.
+
+## Step 6b: grill the re-review findings
+
+Set `--design-step grill-findings`, then run
+one `gx-grilling` round on the unchecked re-review findings, resident in this same run, checking each off as in step 6, its
+mock rule included. Every amendment follows [amend-spec.md](amend-spec.md). When this
+round filed a `prototype` ticket, end the run as the mock rule says, so the ticket resolves before
+step 7. Otherwise go back to detection, even if this round changes stories again.
+Never run a third review.
+
+## Step 6c: claim check, pass 2
+
+Every review fix is in, so check the claims they
+added or changed: report the step as `grill-findings`, leave `design_step` as it is, and run
+pass 2 as [claims.md](claims.md) says. Its wrong claims are unchecked boxes, so detection then matches
+step 6 for one more round before create-tickets. There are never more than two passes.
+
+## Review file rule
+
+Each design-review brief (steps 5 and 6a) says: "If the write is refused, do not retry under another
+name and do not write through the shell. Reply with the whole checklist as text." When a reply holds
+the checklist, save that reply to the step's review file with a file write (Write), unchanged: no
+trimming, rewording, summarizing or reordering. Then pipe that file into the section the step names
+("Review findings" or "Re-review findings").

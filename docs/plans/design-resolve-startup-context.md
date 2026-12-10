@@ -37,10 +37,18 @@ does not need, and keep the other Design steps working.
       passes; `gx check` still fails on two things outside this change: a `time.Sleep` in the
       committed `cmd/ticketsdraft/draft_context_lsp_test.go`, and the untracked `Trace-*.json.gz` files)
 
+## Split gx-design steps 4 to 8 out of SKILL.md
+
+- [x] Move steps 4 and 4a into `gx-design/spec.md`, steps 5 to 6c and the review file rule into
+      `gx-design/review.md`, steps 7 and 8 into `gx-design/slices.md`
+- [x] Move "Claim check" and "Claim cards" into `gx-design/claims.md`, and "Amending the spec" into
+      `gx-design/amend-spec.md`
+- [x] SKILL.md keeps each step's detection condition plus a pointer to its file; step 9 stays inline
+- [x] Point the skilltext tests at the new files, keeping every assertion
+- [x] Run gx-verify in working-changes mode and `go test ./skills/...` (only the known sleepguard
+      and Trace-file failures remain)
+
 ## Not done here
 
-- Split gx-design steps 4 to 9 (spec, review, claim check, create-tickets, branch) into their own
-  files. That is about 25 KB, roughly 7k tokens, loaded on every run. Many skilltext tests pin that
-  text in `gx-design/SKILL.md`, so it needs its own change.
 - Hide `design_step_stats`, `design_faults` and `design_writer_stats` from the text output of
   `gx tickets show <map>`. They are a few KB late in a Design and no agent step reads them.

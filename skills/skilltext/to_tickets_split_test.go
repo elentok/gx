@@ -153,10 +153,10 @@ func TestToTicketsRetryAndResume(t *testing.T) {
 			t.Errorf("gx-to-tickets/retry-and-resume.md has %d copies of %q, want 1", got, anchor)
 		}
 	}
-	design := normalizeSpace(readFile(t, "gx-design/SKILL.md"))
-	step := sectionAfter(t, design, "7. **No first Slice epic", "8. **No first Slice branch**")
-	requirePhrases(t, "gx-design step 7", step,
-		"`design_step` is `create-tickets` and the first Slice epic is still `draft`",
+	design := collapseSpace(readFile(t, "gx-design/SKILL.md"))
+	requirePhrases(t, "gx-design step 7 condition", sectionAfter(t, design, "7. **No first Slice epic", "8. **No first Slice branch**"),
+		"`design_step` is `create-tickets` and the first Slice epic is still `draft`", "[slices.md](slices.md)")
+	requirePhrases(t, "gx-design step 7", designStep(t, "slices.md", "7"),
 		"(../gx-to-tickets/retry-and-resume.md)")
 }
 

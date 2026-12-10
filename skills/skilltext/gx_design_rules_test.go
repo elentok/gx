@@ -139,17 +139,15 @@ func TestSkillConventionSubagentWaitRule(t *testing.T) {
 }
 
 func TestGxDesignPhrases(t *testing.T) {
+	// A question in a card note waits for the reply.
+	checkAnchors(t, "gx-design/spec.md", "A question in a note waits for the reply",
+		"answer it in this same session", "never with a `Next:` line", "This holds in the last round too")
 	text := collapseSpace(readFile(t, "gx-design/SKILL.md"))
 	for _, want := range []string{
 		// Ends the run after the chart and the Destination.
 		"After charting, end the run with the run-end line",
 		"end the run with the run-end line: never chain into step 3",
 		"steps 1 and 2 end the run",
-		// A question in a card note waits for the reply.
-		"A question in a note waits for the reply",
-		"answer it in this same session",
-		"never with a `Next:` line",
-		"This holds in the last round too",
 		// Questions go through grilling rounds, and `recommended` is an option id.
 		"Never run `gx tickets ask` in this session",
 		"`recommended` must be the option's `id` exactly as written",
@@ -224,8 +222,9 @@ func TestGxDesignChainingRules(t *testing.T) {
 			t.Errorf("gx-design/SKILL.md lacks %q", want)
 		}
 	}
+	all := designAll(t)
 	for _, banned := range []string{"50K", "Never chain out of steps 1", "exactly **one** ticket"} {
-		if strings.Contains(text, banned) {
+		if strings.Contains(all, banned) {
 			t.Errorf("gx-design/SKILL.md still has %q", banned)
 		}
 	}
@@ -255,35 +254,38 @@ func TestGxDesignStepNumbersMatchGxGrilling(t *testing.T) {
 }
 
 func TestGxDesignSpecStepGrillsInPlace(t *testing.T) {
-	text := readFile(t, "gx-design/SKILL.md")
+	text := collapseSpace(readFile(t, "gx-design/spec.md"))
 	for _, want := range []string{
 		"grill the person in this same session",
 		"One round = one closed ticket",
 		"`spec-round-`",
 		"2-round cap",
 		"A detour never resets it",
-		"Before each redraft**, run `gx agent context-window --fits spec-redraft`", "The last output line of the check is the verdict word, `fits`",
+		"Before each redraft**, run `gx agent context-window --fits spec-redraft`",
 		"From the third draft on",
 		"## Self-decided design questions",
-		"then stop\n     without a redraft",
+		"then stop without a redraft",
 		"Set `--design-step spec` only after the draft is written",
 	} {
 		if !strings.Contains(text, want) {
-			t.Errorf("gx-design/SKILL.md lacks %q", want)
+			t.Errorf("gx-design/spec.md lacks %q", want)
 		}
 	}
+	checkAnchors(t, "gx-design/SKILL.md", "The last output line of the check is the verdict word, `fits`")
 	if !strings.Contains(readFile(t, "gx-design/review-rubric.md"), "disagree with, or one that changes user\n  stories or scope") {
 		t.Error("gx-design/review-rubric.md lacks the self-decided questions line")
 	}
 	for _, banned := range []string{"and stop, without chaining", "file them as `grilling` map tickets"} {
-		if strings.Contains(text, banned) {
-			t.Errorf("gx-design/SKILL.md still has %q", banned)
+		for _, path := range []string{"gx-design/SKILL.md", "gx-design/spec.md"} {
+			if strings.Contains(collapseSpace(readFile(t, path)), banned) {
+				t.Errorf("%s still has %q", path, banned)
+			}
 		}
 	}
 }
 
 func TestGxDesignProbeTicketType(t *testing.T) {
-	design := collapseSpace(readFile(t, "gx-design/SKILL.md"))
+	design := collapseSpace(readFile(t, "gx-design/spec.md"))
 	step := sectionAfter(t, design, "**Research or prototype.**", "A spec never carries open design questions")
 	requirePhrases(t, "gx-design step 4", step,
 		"needs research or a prototype becomes an open probe map ticket",
@@ -326,20 +328,23 @@ func TestGxWayfinderTicketTypes(t *testing.T) {
 
 func TestGxDesignSecondReview(t *testing.T) {
 	text := readFile(t, "gx-design/SKILL.md")
-	for _, want := range []string{
-		"go back\n   to \"Detecting the next step\"",
+	checkAnchors(t, "gx-design/review.md",
+		"go back to \"Detecting the next step\"",
 		"`(stories/scope changed)`",
-		"`## Re-review findings`",
-		"--design-step review\n   --allow-backward",
-		"the first checklist\n   with its resolutions and the full spec",
-		"only the changed stories and scope and what\n   they affect",
+		"--design-step review --allow-backward",
+		"the first checklist with its resolutions and the full spec",
+		"only the changed stories and scope and what they affect",
 		"`- [x] No findings`",
-		"Never run a third review",
-		"neither findings section has an unchecked finding",
-	} {
-		if !strings.Contains(text, want) {
-			t.Errorf("gx-design/SKILL.md lacks %q", want)
+		"Never run a third review")
+	checkAnchors(t, "gx-design/SKILL.md", "`## Re-review findings`", "neither findings section has an unchecked finding")
+	review := readFile(t, "gx-design/review.md")
+	prev := -1
+	for _, marker := range []string{"## Step 6:", "## Step 6a:", "## Step 6b:", "## Step 6c:"} {
+		i := strings.Index(review, marker)
+		if i <= prev {
+			t.Errorf("gx-design/review.md: %q missing or out of order", marker)
 		}
+		prev = i
 	}
 	order := []string{"\n6. **", "\n6a. **", "\n6b. **", "\n7. **"}
 	last := -1
@@ -350,7 +355,7 @@ func TestGxDesignSecondReview(t *testing.T) {
 		}
 		last = i
 	}
-	if strings.Contains(text, "continue to step 7 in the same run.\n7.") {
+	if strings.Contains(review, "continue to step 7 in the same run.") {
 		t.Error("step 6 still continues straight to step 7")
 	}
 	if n := strings.Count(text, "--allow-backward` only for"); n != 1 {
@@ -376,11 +381,11 @@ func TestGxDesignMapTicketAfterSpec(t *testing.T) {
 
 func TestGxDesignFindingAmendments(t *testing.T) {
 	design := collapseSpace(readFile(t, "gx-design/SKILL.md"))
-	pointer := "[Amending the spec](#amending-the-spec)"
+	pointer := "[amend-spec.md](amend-spec.md)"
 	requirePhrases(t, "gx-design step 3",
 		sectionAfter(t, design, "3. **Open tickets, or a non-empty", "4. **No `docs/specs/<epic>.md`**"), pointer)
 
-	step6 := sectionAfter(t, design, "6. **Unchecked findings**", "6a. **")
+	step6 := designStep(t, "review.md", "6")
 	requirePhrases(t, "gx-design step 6", step6, pointer,
 		"`<root>/<map-slug>/mocks/`",
 		"wording included",
@@ -395,7 +400,7 @@ func TestGxDesignFindingAmendments(t *testing.T) {
 		"end the run with the run-end line",
 		"Never resolve that ticket in the run that filed it")
 
-	requirePhrases(t, "gx-design step 6b", sectionAfter(t, design, "6b. **", "6c. **"), pointer,
+	requirePhrases(t, "gx-design step 6b", designStep(t, "review.md", "6b"), pointer,
 		"filed a `prototype` ticket, end the run", "resolves before step 7")
 
 	requirePhrases(t, "--design-step rules",
@@ -403,7 +408,7 @@ func TestGxDesignFindingAmendments(t *testing.T) {
 		"(steps 5, 6 and 6b)")
 
 	requirePhrases(t, "gx-design Amending the spec",
-		sectionAfter(t, design, "## Amending the spec", "## Claim check"),
+		collapseSpace(readFile(t, "gx-design/amend-spec.md")),
 		"before the finding is checked off",
 		"before the run moves on",
 		"`## Verification` entry for each changed or added rule or story",
@@ -427,7 +432,7 @@ func TestGxDesignSpecRoundSlugScope(t *testing.T) {
 		"Decisions so far already answers, with no ticket",
 		"resolve the tickets as normal frontier tickets")
 	requirePhrases(t, "gx-design spec round",
-		sectionAfter(t, design, "**One round = one closed ticket.**", "**2-round cap.**"),
+		sectionAfter(t, designStep(t, "spec.md", "4"), "**One round = one closed ticket.**", "**2-round cap.**"),
 		"`spec-round-` prefix is only for a round on design questions the spec writer returned",
 		"never uses it")
 }
@@ -449,8 +454,8 @@ func TestGxGrillingLowRiskDefaults(t *testing.T) {
 			t.Errorf("gx-grilling/SKILL.md lacks %q", want)
 		}
 	}
-	if !strings.Contains(readFile(t, "gx-design/SKILL.md"), `"(default)"`) {
-		t.Error("gx-design/SKILL.md step 6 lacks the (default) rule")
+	if !strings.Contains(designStep(t, "review.md", "6"), `"(default)"`) {
+		t.Error("gx-design/review.md step 6 lacks the (default) rule")
 	}
 }
 
@@ -527,14 +532,7 @@ func TestGxGrillingOptionsBlockRules(t *testing.T) {
 
 func TestDesignSettlesConfirmationsBeforeSpec(t *testing.T) {
 	checkAnchors(t, "gx-design/review-rubric.md", "Does the spec say the implementer confirms, checks or verifies something?")
-	design := normalizeSpace(readFile(t, "gx-design/SKILL.md"))
-	for _, want := range []string{
-		"a design question, never an implementer's choice",
-	} {
-		if !strings.Contains(design, normalizeSpace(want)) {
-			t.Errorf("gx-design/SKILL.md lacks %q", want)
-		}
-	}
+	checkAnchors(t, "gx-design/spec.md", "a design question, never an implementer's choice")
 	rawWayfinder := readFile(t, "gx-wayfinder/SKILL.md")
 	if !strings.Contains(rawWayfinder, "unless the calling skill allows more") {
 		t.Error("gx-wayfinder/SKILL.md lacks the calling-skill exception")
@@ -560,8 +558,7 @@ func TestGroundedGrillingFacts(t *testing.T) {
 	wayfinder := collapseSpace(readFile(t, "gx-wayfinder/SKILL.md"))
 	requirePhrases(t, "gx-wayfinder 3a", sectionAfter(t, wayfinder, "3a. ", "4. Record the resolution"), pointer)
 
-	design := collapseSpace(readFile(t, "gx-design/SKILL.md"))
-	step := sectionAfter(t, design, "4. **No `docs/specs/<epic>.md`**", "5. **No `## Review findings`")
+	step := designStep(t, "spec.md", "4")
 	requirePhrases(t, "gx-design step 4", step, pointer)
 	list := strings.Index(step, "list the unrun behaviours")
 	if dispatch := strings.Index(step, "dispatch a subagent"); list < 0 || list > dispatch {
@@ -594,8 +591,7 @@ func TestPlainWordQuestionCards(t *testing.T) {
 		"the card says why that thing exists", "finds out first", "Never guess it",
 		"the card says who does each such step, the Person or the Agent")
 
-	design := collapseSpace(readFile(t, "gx-design/SKILL.md"))
-	step := sectionAfter(t, design, "4. **No `docs/specs/<epic>.md`**", "5. **No `## Review findings`")
+	step := designStep(t, "spec.md", "4")
 	requirePhrases(t, "gx-design step 4", step,
 		"returned questions are raw input", "[self-contained card rule](../gx-grilling/SKILL.md)", "before you print it")
 }
@@ -703,11 +699,10 @@ func TestSkillsNameSectionAppendAndGather(t *testing.T) {
 	requirePhrases(t, "wayfinder record the resolution",
 		sectionAfter(t, work, "4. Record the resolution", "5. Add newly-surfaced"), closePointer)
 
-	design := doc("gx-design/SKILL.md")
 	requirePhrases(t, "gx-design spec round",
-		sectionAfter(t, design, "**One round = one closed ticket.**", "**2-round cap.**"), closePointer)
+		sectionAfter(t, designStep(t, "spec.md", "4"), "**One round = one closed ticket.**", "**2-round cap.**"), closePointer)
 	requirePhrases(t, "gx-design review step",
-		sectionAfter(t, design, "5. **No `## Review findings`", "6. **Unchecked findings**"), gather)
+		designStep(t, "review.md", "5"), gather)
 
 	requirePhrases(t, "gx-code-review Close out",
 		sectionAfter(t, doc("gx-code-review/SKILL.md"), "## 7. Close out", "## 8."), appendFile)
@@ -734,13 +729,12 @@ func TestSubagentsReadLargeDocsWithRead(t *testing.T) {
 	requirePhrases(t, "Skill conventions", sectionAfter(t, tracker, "## Skill conventions", "## Tool names"),
 		"Read large docs with the file read tool (Read), one at a time", "not a shell command")
 
-	design := collapseSpace(readFile(t, "gx-design/SKILL.md"))
 	const readRule = "read large files one at a time with Read"
-	requirePhrases(t, "spec writer brief", sectionAfter(t, design, "4. **No `docs/specs/<epic>.md`**", "5. **No `## Review findings`"),
+	requirePhrases(t, "spec writer brief", designStep(t, "spec.md", "4"),
 		readRule, "`gx tickets show <project:epic>`", "`gx tickets root`")
-	requirePhrases(t, "first review brief", sectionAfter(t, design, "5. **No `## Review findings`", "6. **Unchecked findings**"),
+	requirePhrases(t, "first review brief", designStep(t, "review.md", "5"),
 		readRule, "`gx tickets show <project:epic>`", `gx tickets section <project:epic> "Review findings" -`)
-	requirePhrases(t, "second review brief", sectionAfter(t, design, "6a. **", "6b. **"),
+	requirePhrases(t, "second review brief", designStep(t, "review.md", "6a"),
 		readRule, "`gx tickets show <project:epic>`", `gx tickets section <project:epic> "Re-review findings" -`)
 }
 
@@ -790,8 +784,7 @@ func TestChartCreatesEmptyDecisionsSection(t *testing.T) {
 }
 
 func TestGxDesignSpecWriterReadsClosedTickets(t *testing.T) {
-	design := collapseSpace(readFile(t, "gx-design/SKILL.md"))
-	step := sectionAfter(t, design, "4. **No `docs/specs/<epic>.md`**", "5. **No `## Review findings`")
+	step := designStep(t, "spec.md", "4")
 	requirePhrases(t, "gx-design step 4", step,
 		"`gx tickets show <project:epic> --brief`",
 		"`gx tickets show <project:epic/NN>`",
@@ -805,8 +798,7 @@ func TestGxDesignSpecWriterReadsClosedTickets(t *testing.T) {
 }
 
 func TestCodeAreasSavedBySpecStep(t *testing.T) {
-	design := collapseSpace(readFile(t, "gx-design/SKILL.md"))
-	step := sectionAfter(t, design, "4. **No `docs/specs/<epic>.md`**", "5. **No `## Review findings`")
+	step := designStep(t, "spec.md", "4")
 	requirePhrases(t, "gx-design step 4", step,
 		`"Code areas"`, "no ticket plan file", "no `blocked_by`", "writes neither")
 	requirePhrases(t, "gx-to-spec", collapseSpace(readFile(t, "gx-to-spec/SKILL.md")),
@@ -817,8 +809,7 @@ func TestCodeAreasSavedBySpecStep(t *testing.T) {
 }
 
 func TestSpecWriterNotes(t *testing.T) {
-	design := collapseSpace(readFile(t, "gx-design/SKILL.md"))
-	step := sectionAfter(t, design, "4. **No `docs/specs/<epic>.md`**", "5. **No `## Review findings`")
+	step := designStep(t, "spec.md", "4")
 	requirePhrases(t, "gx-design step 4", step,
 		"`## Writer notes`", "](../gx-to-spec/SKILL.md)", "writes neither", "the one thing it does write", "Closed map tickets are still read in full")
 	requirePhrases(t, "gx-to-spec", collapseSpace(readFile(t, "gx-to-spec/SKILL.md")),
@@ -830,14 +821,15 @@ func TestSpecWriterNotes(t *testing.T) {
 
 func TestGxDesignClaimRules(t *testing.T) {
 	design := collapseSpace(readFile(t, "gx-design/SKILL.md"))
-	requirePhrases(t, "gx-design Claim cards", sectionAfter(t, design, "## Claim cards", "## Scope answers"),
+	claims := collapseSpace(readFile(t, "gx-design/claims.md"))
+	requirePhrases(t, "gx-design Claim cards", sectionAfter(t, claims, "## Claim cards", "## Scope answers"),
 		"at the end of the first question card's body", "recommendation line", "`gx-question` block",
 		"`**Not verified** (information, no answer needed)`", `"Accept these defaults?"`,
 		"nowhere else", "no `---` line", `"Decided unless you object" heading`, "With no not verified claim")
 	requirePhrases(t, "gx-design step 3",
 		sectionAfter(t, design, "3. **Open tickets, or a non-empty", "4. **No `docs/specs/<epic>.md`**"),
 		"claim list: each claim, its proof (a file, a command or a probe) and the commit")
-	requirePhrases(t, "gx-design claim check", sectionAfter(t, design, "## Claim check", "## Claim cards"),
+	requirePhrases(t, "gx-design claim check", sectionAfter(t, claims, "## Claim check", "## Claim cards"),
 		"`## Claim list`", "`gx agent model worker`",
 		"`claim check pass 1`", "`claim check pass 2`", "`claim_check_1`", "`claim_check_2`",
 		"`<root>/<map-slug>/claim-check/pass-1.md`", "`pass-2.md`", "[claim-check.md](claim-check.md)")
@@ -858,14 +850,13 @@ func TestGxDesignImplBranchCheck(t *testing.T) {
 	} {
 		requirePhrases(t, "gx-design "+branch, text, "branch --list "+branch, "empty output means", "is missing")
 	}
-	if strings.Contains(design, "rev-parse --verify refs/heads/<epic>-impl") {
+	if strings.Contains(designAll(t), "rev-parse --verify refs/heads/<epic>-impl") {
 		t.Error("gx-design still checks the branch with a command that fails when it is missing")
 	}
 }
 
 func TestGxDesignMovesToCreateTicketsBeforePlanning(t *testing.T) {
-	design := collapseSpace(readFile(t, "gx-design/SKILL.md"))
-	step := sectionAfter(t, design, "7. **No first Slice epic", "8. **No first Slice branch**")
+	step := designStep(t, "slices.md", "7")
 	move := strings.Index(step, "--design-step create-tickets")
 	plan := strings.Index(step, "(../gx-to-tickets/SKILL.md)")
 	if move < 0 || plan < 0 || move > plan {

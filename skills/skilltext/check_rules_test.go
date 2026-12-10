@@ -82,7 +82,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"verify-epic edit-only", "gx-verify-epic/SKILL.md", editOnlyRule},
 		{"to-tickets edit-only", "gx-to-tickets/SKILL.md", editOnlyRule},
 		{"design edit-only", "gx-design/SKILL.md", editOnlyRule},
-		{"design amends with Edit", "gx-design/SKILL.md", []string{"Amend the spec with a file edit (Edit), never by regenerating it through a script"}},
+		{"design amends with Edit", "gx-design/amend-spec.md", []string{"Amend the spec with a file edit (Edit), never by regenerating it through a script"}},
 		{"to-spec edit-only", "gx-to-spec/SKILL.md", editOnlyRule},
 		{"research edit-only", "gx-research/SKILL.md", editOnlyRule},
 		{"code-review shared diff", "gx-code-review/SKILL.md", []string{
@@ -119,10 +119,12 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"If the write is refused, do not retry under another name and do not write through the shell",
 			"save that reply to the path with a file write (Write), unchanged",
 		}},
-		{"design refused review write", "gx-design/SKILL.md", []string{
+		{"design refused review write", "gx-design/review.md", []string{
 			"`design-review-1.md` (new)", "`design-review-2.md` (new)", "## Review file rule",
 			"If the write is refused, do not retry under another name and do not write through the shell",
 			"save that reply to the step's review file with a file write (Write), unchanged",
+		}},
+		{"design refused pass write", "gx-design/claims.md", []string{
 			"save that text to the pass path with a file write (Write), unchanged",
 		}},
 		{"claim checker refused write", "gx-design/claim-check.md", []string{
@@ -262,7 +264,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"`git show <branch>:<path> > <scratchpad file>`", "then opens that file with Read", "Do not print the file to the shell",
 			"This redirect is allowed", "second-level headings", "without the `##` marks",
 		}},
-		{"design research branch read", "gx-design/SKILL.md", []string{
+		{"design research branch read", "gx-design/spec.md", []string{
 			"`git show <branch>:<path> > <scratchpad file>`", "opens that file with Read", "Never print the file to the shell",
 		}},
 		{"wayfinder research branch read", "gx-wayfinder/SKILL.md", []string{

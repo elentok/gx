@@ -34,18 +34,15 @@ func TestPrototypeHostedPageLimits(t *testing.T) {
 	)
 }
 
-// gx-design hands over a spec or mock in three places: the question round, step 4 and step 9.
+// gx-design hands over a spec or mock in three places: the question round and step 9 (SKILL.md),
+// and step 4 (spec.md).
 func TestFilesURLNotesGxDesignHandovers(t *testing.T) {
-	if n := strings.Count(readFile(t, "gx-design/SKILL.md"), "gx files url"); n < 3 {
-		t.Errorf("gx-design/SKILL.md mentions gx files url %d times, want at least 3", n)
+	if n := strings.Count(readFile(t, "gx-design/SKILL.md"), "gx files url"); n < 2 {
+		t.Errorf("gx-design/SKILL.md mentions gx files url %d times, want at least 2", n)
 	}
 
 	// Step 4: the note is the orchestrator's, on its own line after the bullets, not in the lead-in.
-	text := collapseSpace(readFile(t, "gx-design/SKILL.md"))
-	_, step, ok := strings.Cut(text, "**No `docs/specs/<epic>.md`**")
-	if !ok {
-		t.Fatal("gx-design/SKILL.md lacks step 4")
-	}
+	step := designStep(t, "spec.md", "4")
 	leadIn, _, _ := strings.Cut(step, "**Implementer's choice**")
 	if strings.Contains(leadIn, "gx files url") {
 		t.Error("step 4 lead-in must not carry the gx files url note")

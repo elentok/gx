@@ -129,7 +129,7 @@ From here on, **never `cd` and never edit the trunk checkout**:
 - Detection checks `docs/specs/<epic>.md` and the ADRs under `<worktree>`, not the trunk checkout.
 - Every subagent (gx-to-spec, the design reviews, gx-to-tickets) gets `<worktree>`'s absolute path,
   this rule, and the "Prefer the correct fix" section. The claim checker's prompt is the exception:
-  see "Claim check".
+  see "Claim check" in [claims.md](claims.md).
 - When the worktree is outside the start folder (bare repos), Claude may ask for permission on the
   first edits. Tell the person to allow them.
 - The server does not see a plain session, so it can remove the worktree mid-run. Before the run-end
@@ -152,7 +152,9 @@ Destination, the Milestone list or any Assumption, never edits the Initiative's 
 never formats an Initiative line or edits the Initiative with `gx tickets section`: it uses the
 `gx initiatives` verbs only. A map with no `initiative:` behaves as it always did.
 
-Evaluate in order; run the first match.
+Evaluate in order; run the first match. Steps 4 to 8 keep their instructions in files next to
+this one (`spec.md`, `review.md`, `slices.md`). Read a step's file only when detection picks that
+step, then follow it.
 
 At each detection, including after a chain, report the step it starts with
 `gx agent step <step> [--title "<ticket title>"]`. Use the step name from the list above; pass
@@ -246,7 +248,7 @@ the ticket title during `resolve-tickets`.
    name the ticket in the "Next:" line. Set `--design-step resolve-tickets` before resolving the ticket.
    - When `docs/specs/<epic>.md` exists, the ticket was opened after the spec: add `--allow-backward`
      to that command. After you record the Resolution, amend the spec with the answer before the run
-     moves on, as [Amending the spec](#amending-the-spec) says. When the map has a `## Claim list`,
+     moves on, as [amend-spec.md](amend-spec.md) says. When the map has a `## Claim list`,
      add the ticket's claims to it, and settle the claim whose probe this ticket was. Detection then
      picks the next step.
    - After a map ticket closes, chain to the next frontier ticket while the `--fits` check passes
@@ -255,269 +257,26 @@ the ticket title during `resolve-tickets`.
      names manual work the person must do. A chain never enters a prototype or checklist grilling ticket:
      end with the run-end line just before it. A run that starts on one ends after it.
    - The last map ticket closing chains into the spec step (step 4) when the budget allows.
-4. **No `docs/specs/<epic>.md`** → first list the unrun behaviours: each behaviour a decision rests
-   on that has no source, as [Sourced facts](../gx-grilling/SKILL.md#sourced-facts) says. Print the
-   list, or "none". When it has entries, file their probe tickets and end the run with the run-end
-   line, so the next run matches step 3. Otherwise dispatch a subagent (model from `gx agent model worker`) to read [gx-to-spec](../gx-to-spec/SKILL.md) and follow it. Seed it with
-   the map body (Destination, Decisions so far), the map epic and the address of every closed map
-   ticket. List the addresses with `gx tickets show <project:epic> --brief`; do not paste ticket
-   bodies into the brief.
-   Also seed it with the list of stored mocks under `<root>/<map-slug>/mocks/`. `<map-slug>` is the
-   map's bare epic slug, with no `project:` part: `<root>` already ends in the project folder.
-   Name its commands in the brief: `gx tickets show <project:epic>` for the map,
-   `gx tickets show <project:epic/NN>` for a ticket and `gx tickets root` for `<root>`. Tell it to
-   read every closed map ticket in full, because a decision lives only in its ticket. When a
-   Resolution points to a linked research file, it reads that file too. For a file on a
-   `research/<name>` branch it runs `git show <branch>:<path> > <scratchpad file>` in one call,
-   without a checkout, then opens that file with Read (to read one section, find the heading's
-   line in the saved file and Read from there). Never print the file to the shell. This redirect
-   only copies a committed file, so the edit-only rule allows it. Tell it to
-   read large files one at a time with Read, not a shell command.
-   Also tell it about the map's `## Writer notes` section: when the map has one, it reads that
-   first and follows [gx-to-spec](../gx-to-spec/SKILL.md) for what it may skip. Closed map tickets
-   are still read in full.
-   The spec is where the map's gaps first show, so tell the subagent to sort
-   every fact the map never decided:
-   - **Implementer's choice** (a name, a config key, an internal marker only): the spec says the
-     implementer picks it, and moves on.
-   - **Design question** (behaviour, scope, parity, which runners or harnesses it covers): the
-     subagent writes no spec and returns the questions instead.
-   - **Fact that needs a real run, a probe, a prototype or a proof of concept** (how a tool or
-     process behaves): a design question, never an implementer's choice. The spec never says the
-     implementer confirms, checks or verifies it; the impl epic starts with no open question.
-   - **Sample text** (the wording of a `data-mock-sample` element in a stored mock): not a design
-     question. The wording is a sample and not final. A behaviour that depends on the exact wording
-     is still a fact that needs a real run, as the bullet above says.
-
-   After it writes the spec, the subagent also saves the map's "Code areas" section and claim list,
-   as gx-to-spec's "Save the code areas" and "Save the claim list" steps say. A redraft replaces
-   both. A subagent that returns design questions writes neither the spec nor those sections; the one
-   thing it does write is the `Writer notes` section, as gx-to-spec says. It
-   plans no ticket list and no sizes, and writes no ticket plan file and no `blocked_by`.
-
-   You, not the spec subagent, hand the spec to the person: give its path as a `gx files url <path>` link, and never start an HTTP server.
-
-   If it returns design questions with suggested answers, grill the person in this same session
-   (`gx-grilling`), then dispatch the subagent again with the answers. Continuing the same subagent
-   is fine where the harness allows it. The returned questions are raw input: rewrite each under the
-   [self-contained card rule](../gx-grilling/SKILL.md) before you print it.
-   - **One round = one closed ticket.** Record each grilling round as one closed `grilling` map
-     ticket with the slug prefix `spec-round-` (Question is the questions, Resolution is the
-     answers) plus a Decisions so far line, appended as the Close operation in
-     [gx-tracker-maps.md](../gx-tracker-maps.md) says. The next dispatch names these tickets
-     with the other closed ones, so the writer reads the answers there. The `spec-round-` prefix is
-     only for a round on design questions the spec writer returned. A grilling round on anything
-     else, `## Not yet specified` questions included, never uses it.
-   - **2-round cap.** Count the `spec-round-` tickets, so the count survives `/clear`,
-     auto-advance and detours. A detour never resets it. A question too big for one round becomes
-     the next round.
-   - **A question in a note waits for the reply.** If a card's note asks a question instead of
-     picking an option, answer it in this same session. The answer ends the turn with a new round
-     or a confirm card, never with a `Next:` line: auto-advance would start the next session before
-     the person reads the reply. This holds in the last round too. Only a reply that settles every
-     open question may end the run.
-   - **Before each redraft**, run `gx agent context-window --fits spec-redraft`. On a stop, end the run
-     with the run-end line.
-   - **From the third draft on**, the subagent decides new design questions itself and lists each
-     in a `## Self-decided design questions` section of the spec: the question, the choice and
-     the reason.
-   - **Research or prototype.** Only a question that needs research or a prototype becomes an open
-     probe map ticket, never a `grilling` one. Choose `research` or `prototype` by gx-wayfinder
-     [Ticket Types](../gx-wayfinder/SKILL.md#ticket-types), for both `--type` and the
-     `wayfinder:<type>` label. File it after the rest of its batch is grilled and recorded, then stop
-     without a redraft: the next run matches step 3 and resumes the map. The held question follows
-     [Sourced facts](../gx-grilling/SKILL.md#sourced-facts).
-   - A spec never carries open design questions to the review.
-   - Set `--design-step spec` only after the draft is written.
-   - In a map with `initiative:`, after the spec is written follow "Item states" below. The
-     spec-round questions use "Scope answers" below.
-4a. **The map has a `## Claim list`, no `pass-1.md` and no `## Review findings`** → this is still the
-   spec step: report it as `spec` and leave `design_step` at `spec`. Run pass 1 as "Claim check"
-   says. A fix that changes a design decision is asked of the person now, before the review: a
-   grilling round with the [claim cards](#claim-cards) of those fixes, recorded as one closed
-   `grilling` map ticket with the slug prefix `claim-round-` plus a Decisions so far line, as the
-   Close operation says. Check off the accepted boxes. Other fixes wait for the review round.
-5. **No `## Review findings` section on the map** → dispatch a design-review subagent (model from `gx agent model strongest`) against the
-   spec. Its brief gives the absolute path of [review-rubric.md](review-rubric.md) and tells it to
-   review with that rubric; you do not read the rubric yourself. It writes the findings as a
-   markdown checklist (`- [ ] …`) to `design-review-1.md` (new) in your scratchpad directory, then pipes that file into
-   `gx tickets section <project:epic> "Review findings" -`. Write `- [x] No findings` if there are none. Then set `--design-step review`.
-   Name its commands in the brief: `gx tickets show <project:epic>` for the map,
-   `gx tickets show <project:epic> --section Resolution` for the ticket resolutions and that section
-   command. Tell it to read large files one at a time with Read, not a shell command. Add the
-   [review file rule](#review-file-rule) to the brief.
-6. **Unchecked findings** or an unchecked box in the map's `## Claim list` → set `--design-step grill-findings`, then run a `gx-grilling` session on them, resident in this same run. Each unchecked
-claim box adds its [claim card](#claim-cards); with no unchecked finding, the round holds only the
-claim cards. A fix that rests on a new fact adds it to the claim list as a new claim. Amend
-   `docs/specs/<epic>.md` as each finding resolves, as [Amending the spec](#amending-the-spec) says.
-   A finding with no objection to its "(default)"
-   resolution is checked off after the person's next reply. Check each finding off with
-   `gx tickets section <project:epic> "Review findings" -`. Write a one-line resolution after each
-   checked finding. Add the marker `(stories/scope changed)` when the fix added or removed user
-   stories or changed scope. Do not `/clear` between rounds. When every finding is checked, go back
-   to "Detecting the next step", unless the mock rule below ends the run.
-
-   **Mock rule.** Stored mocks are the files under `<root>/<map-slug>/mocks/`. The rule applies when a
-   finding changes what a stored mock shows (any visible change to a state or part, wording
-   included), or adds a screen element to a mocked screen that the mock lacks.
-
-   - Do not edit the stored mock in this step. The person approves the new look in a `prototype` map
-     ticket, with `--type prototype` and the `wayfinder:prototype` label.
-   - File one ticket per affected mock file, after all findings of the batch are grilled and
-     recorded. Its `## Question` names the findings, the stored mock path, and the states and
-     elements that change.
-   - The `## Question` also says that the replacement mock keeps every approved state of the old
-     file, changed or not. [UI.md](../gx-prototype/UI.md) deletes the old file when a new one
-     replaces it.
-   - Still amend the behaviour part of the finding in the spec now. Check the finding off with a
-     resolution that names the filed ticket.
-   - Then set `--design-step resolve-tickets --allow-backward` and end the run with the run-end
-     line. The next run matches step 3. Never resolve that ticket in the run that filed it.
+4. **No `docs/specs/<epic>.md`** → read [spec.md](spec.md) and follow "Step 4".
+4a. **The map has a `## Claim list`, no `pass-1.md` and no `## Review findings`** → read
+   [spec.md](spec.md) and follow "Step 4a".
+5. **No `## Review findings` section on the map** → read [review.md](review.md) and follow
+   "Step 5".
+6. **Unchecked findings** or an unchecked box in the map's `## Claim list` → read
+   [review.md](review.md) and follow "Step 6".
 6a. **Every review finding is checked, at least one has the `(stories/scope changed)` marker, and the
-   map has no `## Re-review findings` section** → run `gx agent context-window --fits review`; on
-   stop, end the run. Otherwise move back with `gx tickets set <project:epic> --design-step review
-   --allow-backward` and dispatch the second design-review subagent (model from `gx agent model strongest`). Give it the first checklist
-   with its resolutions and the full spec. It checks only the changed stories and scope and what
-   they affect, and writes the findings as a checklist to `design-review-2.md` (new) in your
-   scratchpad directory, then pipes that file into `gx tickets section <project:epic>
-   "Re-review findings" -`. It may write `- [x] No findings`.
-   Name its commands in the brief: `gx tickets show <project:epic>` for the map (it holds the first
-   checklist) and that section command. Tell it to read large files one at a time with Read, not a
-   shell command. Add the [review file rule](#review-file-rule) to the brief.
-6b. **Unchecked findings in `## Re-review findings`** → set `--design-step grill-findings`, then run
-   one `gx-grilling` round on them, resident in this same run, checking each off as in step 6, its
-   mock rule included. Every amendment follows [Amending the spec](#amending-the-spec). When this
-   round filed a `prototype` ticket, end the run as the mock rule says, so the ticket resolves before
-   step 7. Otherwise go back to detection, even if this round changes stories again.
-   Never run a third review.
-6c. **`pass-1.md` exists and no `pass-2.md`** → every review fix is in, so check the claims they
-   added or changed: report the step as `grill-findings`, leave `design_step` as it is, and run
-   pass 2 as "Claim check" says. Its wrong claims are unchecked boxes, so detection then matches
-   step 6 for one more round before create-tickets. There are never more than two passes.
+   map has no `## Re-review findings` section** → read [review.md](review.md) and follow "Step 6a".
+6b. **Unchecked findings in `## Re-review findings`** → read [review.md](review.md) and follow
+   "Step 6b".
+6c. **`pass-1.md` exists and no `pass-2.md`** → read [review.md](review.md) and follow "Step 6c".
 7. **No first Slice epic, and neither findings section has an unchecked finding**, or
-   `design_step` is `create-tickets` and the first Slice epic is still `draft` → first set
-   `--design-step create-tickets`, before any planning, so the page shows that tickets are being
-   planned. For a `draft` first Slice epic, finish only the publishing steps that are left, as
-   "Published but not opened" in [retry-and-resume.md](../gx-to-tickets/retry-and-resume.md) says,
-   then continue to step 8. Otherwise follow [gx-to-tickets](../gx-to-tickets/SKILL.md) inline on the amended
-   spec (no separate explore or draft subagent: the main agent writes the plan and the writers
-   explore; `gx-to-tickets` names the draft command). The publish address is `<epic>-impl`,
-   whatever the Slices are named. Never publish into the map epic: its tickets are
-   hand-resolved decisions, and implementation tickets belong to ralph-loop. Then read the Slices
-   again (item 1) and continue to step 8 in the same run.
+   `design_step` is `create-tickets` and the first Slice epic is still `draft` → read
+   [slices.md](slices.md) and follow "Step 7".
 8. **No first Slice branch** (`git -C <worktree> branch --list <first-branch>`, where
    `<first-branch>` is the first Slice's branch: empty output means the
-   branch is missing; any line, even with `*` or `+`, means it exists) →
-   put the design branch into a new `<first-branch>`, so that implementation agents see the design
-   docs in their worktrees. The server adopts a branch that already exists, so creating it here is safe.
-   Create only this branch: gx creates a later Slice's branch from trunk when its first ticket starts.
-   - Commit pending edits in `<worktree>` on `<epic>-design` first.
-   - **Split Design:** the base is trunk (the repo's default branch), and never ask which branch to
-     start from. When the first Slice needs another epic that is not merged yet (it sets `base:` or
-     is blocked by that epic), ask the Person to merge that epic first, as a
-     [question card](#asking-questions). Create the branch from trunk after the merge.
-   - **One-Slice Design:** start from trunk, or from the base the person names. If the first Slice
-     epic sets `base:` or is blocked by another epic, stop and ask which branch to start from.
-   - Create it in a temporary worktree: `git -C <worktree> worktree add -b <first-branch> <tmp-dir> <base>`.
-   - With trunk as base, merge `<epic>-design` there: `git -C <tmp-dir> merge <epic>-design`.
-   - With another base, rebase a detached copy of the design tip and merge that copy. Never rewrite
-     `<epic>-design`, and never detach the design worktree. Run the rebase in the temporary worktree:
-     `git -C <tmp-dir> rebase --onto <base> <trunk> <design-tip-sha>` (this detaches `<tmp-dir>` only),
-     then `git -C <tmp-dir> merge <the rebased sha>`.
-   - On a conflict, follow [gx-resolving-merge-conflicts](../gx-resolving-merge-conflicts/SKILL.md).
-   - Then `git -C <worktree> worktree remove <tmp-dir>` and set `--design-step branch`.
-   - Step 8 removes neither the design worktree nor the `<epic>-design` branch: the server does,
-     once it sees the Design is past Branch.
+   branch is missing; any line, even with `*` or `+`, means it exists) → read
+   [slices.md](slices.md) and follow "Step 8".
 9. **Otherwise** → report each Slice in list order (item 1) and stop. The person queues them from the web Queue. Give the spec or mock path as a `gx files url <path>` link, and never start an HTTP server.
-
-## Amending the spec
-
-Every spec amendment follows this section before the finding is checked off. For a map ticket opened
-after the spec exists, follow it before the run moves on.
-
-Amend the spec with a file edit (Edit), never by regenerating it through a script. Tell every
-subagent that amends it the same.
-
-- Update the `## Verification` entry for each changed or added rule or story. A new story gets a new
-  entry. Entries follow the format of the spec template in [gx-to-spec](../gx-to-spec/SKILL.md), its
-  Mock states list included.
-- Search the whole spec for other lines that state the old rule, and fix each one.
-- When the spec has a `Source:` line, update it so it covers every map ticket the spec now rests on.
-
-When the ticket you resolved is a `prototype` ticket filed by step 6's mock rule, also update the
-look's `## Verification` entries. Replace its Mock states lines with the new mock path, state names
-and part names.
-
-## Review file rule
-
-Each design-review brief (steps 5 and 6a) says: "If the write is refused, do not retry under another
-name and do not write through the shell. Reply with the whole checklist as text." When a reply holds
-the checklist, save that reply to the step's review file with a file write (Write), unchanged: no
-trimming, rewording, summarizing or reordering. Then pipe that file into the section the step names
-("Review findings" or "Re-review findings").
-
-## Claim check
-
-The map's `## Claim list` section, next to `## Review findings`, holds every claim about current code
-or behaviour that the design rests on. A map with no such section (an older Design) skips every
-claim step. The pass files are `<root>/<map-slug>/claim-check/pass-1.md` and `pass-2.md` in the ticket
-store, with `<root>` from `gx tickets root`. Update the list with
-`gx tickets section <project:epic> "Claim list" -`.
-
-Steps 4a and 6c each run one pass, in this order:
-
-1. **Real runs first.** A claim that needs a real run is not sent to the checker. File an open
-   `research` or `prototype` map ticket for it, write its address as the claim's proof, and end the
-   run: step 3 resolves it first.
-2. **Nothing to check.** In pass 2, when no claim is new or its text differs from `pass-1.md`, start
-   no subagent: write that into `pass-2.md`, and the pass is done.
-3. **Checker.** Start a separate subagent, never you and never the spec writer, on Claude and Codex.
-   Its model is the exact output of `gx agent model worker` (first word `model`, second word
-   `reasoning_effort`). The Stats page finds its cost by these exact names:
-
-   | Pass | Claude `description` | Codex `task_name` |
-   | ---- | -------------------- | ----------------- |
-   | 1    | `claim check pass 1` | `claim_check_1`   |
-   | 2    | `claim check pass 2` | `claim_check_2`   |
-
-   Its prompt holds only the absolute path of [claim-check.md](claim-check.md) with the instruction
-   to follow it, `<worktree>` and the epic address, so nothing steers its verdicts.
-4. **Statuses.** When the checker replied with the pass file text because its write was refused
-   (claim-check.md says to), save that text to the pass path with a file write (Write), unchanged,
-   and change no verdict. Then set each checked claim's status in the list from the pass file.
-5. **Fixes.** Have the spec writer fix each wrong claim in the spec: continue its subagent, or
-   dispatch a new one (model as in step 4), with the pass file's path. Turn the claim into a box, in
-   the format of gx-to-spec's "Save the claim list" step:
-
-   ```markdown
-   - [ ] C2 (wrong): <the claim>
-     - Proof: <its proof>
-     - Found: <what the checker found>
-     - Fix: <the fix applied to the spec>
-   ```
-
-   The box stays unchecked until the person accepts the fix. The server does not count these boxes:
-   detection does. A corrected statement that the design rests on is added as a new claim.
-
-## Claim cards
-
-Each unchecked box of `## Claim list` is its own question card, never a default: the claim, the proof
-it had, what the checker found, the applied fix, and a request to accept the fix
-(`type: yes-no`, `recommended: yes`). On "Yes", check the box. On another answer, change the spec and
-the `Fix:` line to match it, then check the box.
-
-In the same round, list the claims marked not verified at the end of the first question card's body:
-after that card's own text, and before its recommendation line and its `gx-question` block. Give the
-list the label `**Not verified** (information, no answer needed)`. The Person reads the cards, not
-the text above them.
-
-- The first card is the first question card of the round, whatever it asks: a claim card, a review
-  finding card or the "Accept these defaults?" card.
-- The list appears there and nowhere else, neither above the cards nor in another card.
-- It needs no answer and does not change what that card asks.
-- Put no `---` line and no "Decided unless you object" heading in the list. Either one cuts the card
-  there.
-- With no not verified claim, add nothing.
 
 ## Scope answers
 

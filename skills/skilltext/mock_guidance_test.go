@@ -39,7 +39,7 @@ func TestMockSampleTextRules(t *testing.T) {
 		"add a `### Sample texts` block", "no product code matches or parses a sample",
 		"never asserted as the program's real wording",
 	)
-	checkAnchors(t, "gx-design/SKILL.md", "**Sample text** (the wording of a `data-mock-sample` element")
+	checkAnchors(t, "gx-design/spec.md", "**Sample text** (the wording of a `data-mock-sample` element")
 	checkAnchors(t, "gx-design/review-rubric.md", "a sample with no line in `### Sample texts`")
 	checkAnchors(t, "gx-to-tickets/writer.md", "with a `data-mock-sample` element says its text is a sample, not final")
 	checkAnchors(t, "gx-to-tickets/fix-tickets.md", "A part or state that holds a `data-mock-sample` element says its text is a sample")

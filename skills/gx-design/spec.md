@@ -1,0 +1,93 @@
+# Spec step (steps 4 and 4a)
+
+Part of [gx-design](SKILL.md). SKILL.md's detection list sends you here; its rules (the
+worktree rule, "Asking questions", "After every run") still apply. Pass a `gx agent model`
+output to a subagent as [Skill conventions](../gx-local-tracker.md#skill-conventions) says.
+
+## Step 4: draft the spec
+
+First list the unrun behaviours: each behaviour a decision rests
+on that has no source, as [Sourced facts](../gx-grilling/SKILL.md#sourced-facts) says. Print the
+list, or "none". When it has entries, file their probe tickets and end the run with the run-end
+line, so the next run matches step 3. Otherwise dispatch a subagent (model from `gx agent model worker`) to read [gx-to-spec](../gx-to-spec/SKILL.md) and follow it. Seed it with
+the map body (Destination, Decisions so far), the map epic and the address of every closed map
+ticket. List the addresses with `gx tickets show <project:epic> --brief`; do not paste ticket
+bodies into the brief.
+Also seed it with the list of stored mocks under `<root>/<map-slug>/mocks/`. `<map-slug>` is the
+map's bare epic slug, with no `project:` part: `<root>` already ends in the project folder.
+Name its commands in the brief: `gx tickets show <project:epic>` for the map,
+`gx tickets show <project:epic/NN>` for a ticket and `gx tickets root` for `<root>`. Tell it to
+read every closed map ticket in full, because a decision lives only in its ticket. When a
+Resolution points to a linked research file, it reads that file too. For a file on a
+`research/<name>` branch it runs `git show <branch>:<path> > <scratchpad file>` in one call,
+without a checkout, then opens that file with Read (to read one section, find the heading's
+line in the saved file and Read from there). Never print the file to the shell. This redirect
+only copies a committed file, so the edit-only rule allows it. Tell it to
+read large files one at a time with Read, not a shell command.
+Also tell it about the map's `## Writer notes` section: when the map has one, it reads that
+first and follows [gx-to-spec](../gx-to-spec/SKILL.md) for what it may skip. Closed map tickets
+are still read in full.
+The spec is where the map's gaps first show, so tell the subagent to sort
+every fact the map never decided:
+- **Implementer's choice** (a name, a config key, an internal marker only): the spec says the
+  implementer picks it, and moves on.
+- **Design question** (behaviour, scope, parity, which runners or harnesses it covers): the
+  subagent writes no spec and returns the questions instead.
+- **Fact that needs a real run, a probe, a prototype or a proof of concept** (how a tool or
+  process behaves): a design question, never an implementer's choice. The spec never says the
+  implementer confirms, checks or verifies it; the impl epic starts with no open question.
+- **Sample text** (the wording of a `data-mock-sample` element in a stored mock): not a design
+  question. The wording is a sample and not final. A behaviour that depends on the exact wording
+  is still a fact that needs a real run, as the bullet above says.
+
+After it writes the spec, the subagent also saves the map's "Code areas" section and claim list,
+as gx-to-spec's "Save the code areas" and "Save the claim list" steps say. A redraft replaces
+both. A subagent that returns design questions writes neither the spec nor those sections; the one
+thing it does write is the `Writer notes` section, as gx-to-spec says. It
+plans no ticket list and no sizes, and writes no ticket plan file and no `blocked_by`.
+
+You, not the spec subagent, hand the spec to the person: give its path as a `gx files url <path>` link, and never start an HTTP server.
+
+If it returns design questions with suggested answers, grill the person in this same session
+(`gx-grilling`), then dispatch the subagent again with the answers. Continuing the same subagent
+is fine where the harness allows it. The returned questions are raw input: rewrite each under the
+[self-contained card rule](../gx-grilling/SKILL.md) before you print it.
+- **One round = one closed ticket.** Record each grilling round as one closed `grilling` map
+  ticket with the slug prefix `spec-round-` (Question is the questions, Resolution is the
+  answers) plus a Decisions so far line, appended as the Close operation in
+  [gx-tracker-maps.md](../gx-tracker-maps.md) says. The next dispatch names these tickets
+  with the other closed ones, so the writer reads the answers there. The `spec-round-` prefix is
+  only for a round on design questions the spec writer returned. A grilling round on anything
+  else, `## Not yet specified` questions included, never uses it.
+- **2-round cap.** Count the `spec-round-` tickets, so the count survives `/clear`,
+  auto-advance and detours. A detour never resets it. A question too big for one round becomes
+  the next round.
+- **A question in a note waits for the reply.** If a card's note asks a question instead of
+  picking an option, answer it in this same session. The answer ends the turn with a new round
+  or a confirm card, never with a `Next:` line: auto-advance would start the next session before
+  the person reads the reply. This holds in the last round too. Only a reply that settles every
+  open question may end the run.
+- **Before each redraft**, run `gx agent context-window --fits spec-redraft`. On a stop, end the run
+  with the run-end line.
+- **From the third draft on**, the subagent decides new design questions itself and lists each
+  in a `## Self-decided design questions` section of the spec: the question, the choice and
+  the reason.
+- **Research or prototype.** Only a question that needs research or a prototype becomes an open
+  probe map ticket, never a `grilling` one. Choose `research` or `prototype` by gx-wayfinder
+  [Ticket Types](../gx-wayfinder/SKILL.md#ticket-types), for both `--type` and the
+  `wayfinder:<type>` label. File it after the rest of its batch is grilled and recorded, then stop
+  without a redraft: the next run matches step 3 and resumes the map. The held question follows
+  [Sourced facts](../gx-grilling/SKILL.md#sourced-facts).
+- A spec never carries open design questions to the review.
+- Set `--design-step spec` only after the draft is written.
+- In a map with `initiative:`, after the spec is written follow [Item states](SKILL.md#item-states). The
+  spec-round questions use [Scope answers](SKILL.md#scope-answers).
+
+## Step 4a: claim check, pass 1
+
+This is still the
+spec step: report it as `spec` and leave `design_step` at `spec`. Run pass 1 as [claims.md](claims.md)
+says. A fix that changes a design decision is asked of the person now, before the review: a
+grilling round with the [claim cards](claims.md#claim-cards) of those fixes, recorded as one closed
+`grilling` map ticket with the slug prefix `claim-round-` plus a Decisions so far line, as the
+Close operation says. Check off the accepted boxes. Other fixes wait for the review round.

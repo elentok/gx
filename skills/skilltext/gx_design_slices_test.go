@@ -12,7 +12,7 @@ func TestGxDesignFindsSlicesFromList(t *testing.T) {
 	tracker := collapseSpace(readFile(t, "gx-tracker-epics.md"))
 	top := sectionAfter(t, design, "# gx Design", "## Prefer the correct fix")
 	item1 := sectionAfter(t, design, "1. **After Branch.**", "2. **No map yet.**")
-	branch := sectionAfter(t, design, "8. **No first Slice branch**", "9. **Otherwise**")
+	branch := designStep(t, "slices.md", "8")
 	end := sectionAfter(t, design, "## After every run", "`Next:` only marks")
 
 	for _, c := range []struct{ name, text, anchor string }{
@@ -37,7 +37,8 @@ func TestGxDesignFindsSlicesFromList(t *testing.T) {
 			t.Errorf("%s still says <epic>-impl", name)
 		}
 	}
-	if got := strings.Count(design, "<epic>-impl`"); got != 2 {
+	slices := collapseSpace(readFile(t, "gx-design/slices.md"))
+	if got := strings.Count(design, "<epic>-impl`") + strings.Count(slices, "<epic>-impl`"); got != 2 {
 		t.Errorf("gx-design names <epic>-impl %d times, want the publish address and the fallback", got)
 	}
 }
@@ -45,16 +46,17 @@ func TestGxDesignFindsSlicesFromList(t *testing.T) {
 func TestGxDesignReportsSlicesFromWebQueue(t *testing.T) {
 	raw := readFile(t, "gx-design/SKILL.md")
 	design := collapseSpace(raw)
-	step := sectionAfter(t, design, "9. **Otherwise**", "## Amending the spec")
+	step := sectionAfter(t, design, "9. **Otherwise**", "## Scope answers")
 	requirePhrases(t, "gx-design step 9", step, "each Slice in list order", "web Queue", "gx files url <path>")
 	requirePhrases(t, "gx-design item 1", sectionAfter(t, design, "1. **After Branch.**", "2. **No map yet.**"),
 		"any of the Design's Slices has its stored branch", "no Slice epic exists",
 		"$(gx tickets root)/<epic>/ticket.md")
-	if strings.Contains(design, "slices:` field from `gx tickets show") {
+	all := designAll(t)
+	if strings.Contains(collapseSpace(all), "slices:` field from `gx tickets show") {
 		t.Error("gx-design reads slices with gx tickets show --json, which refuses an epic address")
 	}
 	for _, banned := range []string{"TUI Queue", "Queue tab"} {
-		if strings.Contains(raw, banned) {
+		if strings.Contains(all, banned) {
 			t.Errorf("gx-design still says %q", banned)
 		}
 	}
