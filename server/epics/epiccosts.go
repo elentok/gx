@@ -1,10 +1,12 @@
 package epics
 
 import (
+	"cmp"
 	"errors"
 	"maps"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/elentok/gx/server/queue"
@@ -118,6 +120,7 @@ func designCosts(address string, m tickets.Epic, now time.Time) wire.DesignCosts
 		} else {
 			cost, tokens := p.stat.Cost, int64(p.stat.Tokens)
 			step.Cost, step.Tokens, step.Seconds = &cost, &tokens, p.stat.Seconds
+			step.Models = modelCosts(p.stat.Models)
 			d.Cost += cost
 			if p.stat.Seconds != nil {
 				d.AgentTime += *p.stat.Seconds
@@ -181,6 +184,7 @@ func sliceCosts(project string, e tickets.Epic, now time.Time) wire.SliceCosts {
 		if p.stat != nil {
 			n, secs, cost, tokens := p.stat.Tickets, p.stat.Seconds, p.stat.Cost, p.stat.Tokens
 			step.Tickets, step.Seconds, step.Cost, step.Tokens = &n, &secs, &cost, &tokens
+			step.Models = modelCosts(p.stat.Models)
 			sc.AgentTime += secs
 		}
 		sc.Steps = append(sc.Steps, step)
@@ -222,6 +226,7 @@ func ticketTypeSteps(types map[string]*schema.DesignStepStat) []wire.CostStep {
 		cost, tokens := stat.Cost, int64(stat.Tokens)
 		out = append(out, wire.CostStep{
 			Key: "tickets:" + typ, Label: typ, Cost: &cost, Tokens: &tokens, Seconds: stat.Seconds, Estimate: true,
+			Models: modelCosts(stat.Models),
 		})
 	}
 	return out
@@ -259,6 +264,7 @@ func retroStat(project string, e tickets.Epic, all []tickets.Epic) retroStats {
 			}
 			r.stat.Cost += t.ActualCost
 			r.stat.Tokens += *t.TotalTokens
+			r.stat.Models = r.stat.Models.Merge(t.ModelCosts)
 		}
 	}
 	return r
@@ -276,10 +282,26 @@ func addRetro(steps *[]wire.CostStep, cost *float64, agentTime *int, partial *bo
 		if r.unstamped == 0 {
 			c, tok := r.stat.Cost, r.stat.Tokens
 			step.Cost, step.Tokens = &c, &tok
+			step.Models = modelCosts(r.stat.Models)
 		} else {
 			*partial = true
 		}
 		*cost += r.stat.Cost
 	}
 	*steps = append(*steps, step)
+}
+
+// modelCosts lists m by cost, the biggest first, and by name on a tie.
+func modelCosts(m schema.ModelCosts) []wire.ModelCost {
+	var out []wire.ModelCost
+	for model, cost := range m {
+		out = append(out, wire.ModelCost{Model: model, Cost: cost})
+	}
+	slices.SortFunc(out, func(a, b wire.ModelCost) int {
+		if c := cmp.Compare(b.Cost, a.Cost); c != 0 {
+			return c
+		}
+		return strings.Compare(a.Model, b.Model)
+	})
+	return out
 }

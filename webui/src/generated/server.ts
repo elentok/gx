@@ -765,6 +765,18 @@ export interface CostStep {
    * Estimate marks a number taken from a time window, not from a stamp.
    */
   estimate?: boolean;
+  /**
+   * Models splits Cost by model, the biggest first. Their sum can be below
+   * Cost: a recorded conversation, or a ticket with no split, is in none.
+   */
+  models?: ModelCost[];
+}
+/**
+ * ModelCost is one model's part of a step's cost.
+ */
+export interface ModelCost {
+  model: string;
+  cost: number /* float64 */;
 }
 /**
  * DesignCosts is the Design half of an epic's costs page.

@@ -38,6 +38,29 @@ func backfillDesignGrilling(e Env) ([]tickets.MigrationChange, error) {
 	return ticketmigrate.BackfillDesignGrilling(e.Root, measure)
 }
 
+// backfillDesignModels runs ticketmigrate.BackfillDesignModels for the project
+// at e.Root.
+func backfillDesignModels(e Env) ([]tickets.MigrationChange, error) {
+	measure, err := designMeasure(e)
+	if err != nil {
+		return nil, err
+	}
+	return ticketmigrate.BackfillDesignModels(e.Root, measure)
+}
+
+// backfillTicketModels runs ticketmigrate.BackfillTicketModels for the project
+// at e.Root, finding each session's Claude transcript by id.
+func backfillTicketModels(e Env) ([]tickets.MigrationChange, error) {
+	home, err := e.Dirs.Home()
+	if err != nil {
+		return nil, err
+	}
+	find := e.Pass.transcripts(home).Find
+	return ticketmigrate.BackfillTicketModels(e.Root, func(ids []string) (schema.ModelCosts, error) {
+		return metrics.SessionIDsModels(find, ids)
+	})
+}
+
 // backfillDesignStats runs ticketmigrate.BackfillDesignStats for the project
 // at e.Root.
 func backfillDesignStats(e Env) ([]tickets.MigrationChange, error) {

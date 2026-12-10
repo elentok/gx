@@ -209,6 +209,19 @@ func init() {
 	// the grilling inside them. Past Designs are re-measured from their transcripts.
 	// Never rename this step.
 	Default.Register(Step{Name: "design-grilling-stats", Run: backfillDesignGrilling})
+	// ticket-model-costs: a done ticket gained model_costs, its cost split by
+	// model. Past tickets are filled from their transcripts. Never rename this
+	// step.
+	Default.Register(Step{Name: "ticket-model-costs", Run: backfillTicketModels})
+	// impl-step-models: impl_step_stats parts gained models, summed from the
+	// tickets' model_costs, so it runs after ticket-model-costs. Never rename
+	// this step.
+	Default.Register(Step{Name: "impl-step-models", Run: func(e Env) ([]tickets.MigrationChange, error) {
+		return ticketmigrate.BackfillImplStepModels(e.Root)
+	}})
+	// design-step-models: design_step_stats steps gained models. Past Designs
+	// are re-measured from their transcripts. Never rename this step.
+	Default.Register(Step{Name: "design-step-models", Run: backfillDesignModels})
 }
 
 // backfillTicketTotals runs ticketmigrate.BackfillTicketTotals for the project

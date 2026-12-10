@@ -93,6 +93,7 @@ type response struct {
 	// cannot be repeated.
 	id     string
 	cost   float64
+	model  string
 	tokens int
 	// context is the request's input, cache read and cache write.
 	context int
@@ -212,6 +213,7 @@ func readAgent(path string) (agent, error) {
 				at:      l.Timestamp,
 				id:      l.MessageID(),
 				cost:    metrics.TurnCost(l.Usage),
+				model:   l.Usage.Model,
 				tokens:  l.Usage.Occupancy() + l.Usage.OutputTokens,
 				context: l.Usage.Occupancy(),
 			})

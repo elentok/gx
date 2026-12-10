@@ -1,6 +1,7 @@
 package epics
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -68,7 +69,8 @@ func TestBuildEpicCostsCountsRetros(t *testing.T) {
 	impl := tickets.Epic{Name: "feat-impl", TotalTokens: &tok, ActualCost: 10}
 	rt := int64(20)
 	retro := func(epic, status string) tickets.Ticket {
-		return tickets.Ticket{Status: status, Unique: oneoff.RetroKey("gx", epic), ElapsedTime: 30, ActualCost: 1, TotalTokens: &rt}
+		return tickets.Ticket{Status: status, Unique: oneoff.RetroKey("gx", epic), ElapsedTime: 30, ActualCost: 1, TotalTokens: &rt,
+			ModelCosts: schema.ModelCosts{"haiku": 0.5, "opus": 1}}
 	}
 	oneOffs := tickets.Epic{Name: tickets.OneOffsEpic, Tickets: []tickets.Ticket{
 		retro("feat", "done"), retro("feat-impl", "done"), retro("feat-impl", "cancelled"),
@@ -82,6 +84,9 @@ func TestBuildEpicCostsCountsRetros(t *testing.T) {
 	s := got.Slices[0]
 	if r := stepOf(s.Steps); r.Key != "retro" || *r.Tickets != 2 || *r.Cost != 2 || *r.Seconds != 60 {
 		t.Errorf("slice retro = %+v", r)
+	}
+	if m := stepOf(s.Steps).Models; !reflect.DeepEqual(m, []wire.ModelCost{{Model: "opus", Cost: 2}, {Model: "haiku", Cost: 1}}) {
+		t.Errorf("slice retro models = %+v", m)
 	}
 	if s.Cost != 12 || *s.Tokens != 90 || got.TotalCost != 13 {
 		t.Errorf("slice cost %v tokens %v total %v", s.Cost, *s.Tokens, got.TotalCost)

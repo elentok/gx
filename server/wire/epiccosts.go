@@ -14,6 +14,15 @@ type CostStep struct {
 	Tokens  *int64   `json:"tokens,omitempty"`
 	// Estimate marks a number taken from a time window, not from a stamp.
 	Estimate bool `json:"estimate,omitempty"`
+	// Models splits Cost by model, the biggest first. Their sum can be below
+	// Cost: a recorded conversation, or a ticket with no split, is in none.
+	Models []ModelCost `json:"models,omitempty"`
+}
+
+// ModelCost is one model's part of a step's cost.
+type ModelCost struct {
+	Model string  `json:"model"`
+	Cost  float64 `json:"cost"`
 }
 
 // DesignCosts is the Design half of an epic's costs page.

@@ -25,6 +25,7 @@ type ticketYAML struct {
 	PrefixTokens          int               `yaml:"prefix_tokens,omitempty"`
 	ElapsedTime           int               `yaml:"elapsed_time,omitempty"`
 	ActualCost            float64           `yaml:"actual_cost,omitempty"`
+	ModelCosts            ModelCosts        `yaml:"model_costs,omitempty"`
 	Compactions           int               `yaml:"compactions,omitempty"`
 	Commitless            bool              `yaml:"commitless,omitempty"`
 	Notify                bool              `yaml:"notify,omitempty"`
@@ -105,6 +106,7 @@ func (w ticketYAML) toTicket() Ticket {
 		PrefixTokens:          w.PrefixTokens,
 		ElapsedTime:           w.ElapsedTime,
 		ActualCost:            w.ActualCost,
+		ModelCosts:            w.ModelCosts,
 		Compactions:           w.Compactions,
 		Commitless:            w.Commitless,
 		Notify:                w.Notify,
@@ -169,6 +171,7 @@ func ticketToYAML(t Ticket) ticketYAML {
 		PrefixTokens:          t.PrefixTokens,
 		ElapsedTime:           t.ElapsedTime,
 		ActualCost:            t.ActualCost,
+		ModelCosts:            t.ModelCosts,
 		Compactions:           t.Compactions,
 		Commitless:            t.Commitless,
 		Notify:                t.Notify,

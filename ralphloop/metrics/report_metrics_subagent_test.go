@@ -49,6 +49,9 @@ func TestReadSessionStats_SubagentTranscripts(t *testing.T) {
 		if math.Abs(got.cost-want) > 1e-9 {
 			t.Errorf("cost = %v, want %v", got.cost, want)
 		}
+		if len(got.models) != 1 || math.Abs(got.models["claude-sonnet-4-5"]-want) > 1e-9 {
+			t.Errorf("models = %v, want all %v on claude-sonnet-4-5", got.models, want)
+		}
 	})
 
 	t.Run("no subagents dir leaves cost unchanged", func(t *testing.T) {

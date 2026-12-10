@@ -185,6 +185,7 @@ func loadTicketFile(ticketPath string, number int, identifier, title string, isM
 	ticket.ExpectedContextWindow = parsed.ExpectedContextWindow
 	ticket.ElapsedTime = parsed.ElapsedTime
 	ticket.ActualCost = parsed.ActualCost
+	ticket.ModelCosts = parsed.ModelCosts
 	ticket.Compactions = parsed.Compactions
 	ticket.Commitless = parsed.IsCommitless()
 	ticket.Category = string(parsed.Category)

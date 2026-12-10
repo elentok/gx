@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/elentok/gx/codexsession"
+	"github.com/elentok/gx/tickets/schema"
 )
 
 // codexRate is USD per million tokens.
@@ -64,17 +65,31 @@ func codexPriceFor(model string) codexPrice {
 func CodexCost(requests []codexsession.Request) float64 {
 	var cost float64
 	for _, r := range requests {
-		price := codexPriceFor(r.Model)
-		rate := price.normal
-		if r.Prompt > codexLongPromptOver {
-			rate = price.long
-		}
-		// Codex input includes the cached and written tokens.
-		uncached := max(r.Input-r.Cached-r.Written, 0)
-		cost += (float64(uncached)*rate.input +
-			float64(r.Cached)*rate.cached +
-			float64(r.Written)*rate.input*codexCacheWriteFactor +
-			float64(r.Output)*rate.output) / 1_000_000
+		cost += CodexRequestCost(r)
 	}
 	return cost
+}
+
+// CodexModelCosts is CodexCost split by each request's model.
+func CodexModelCosts(requests []codexsession.Request) schema.ModelCosts {
+	var models schema.ModelCosts
+	for _, r := range requests {
+		models = models.Add(r.Model, CodexRequestCost(r))
+	}
+	return models
+}
+
+// CodexRequestCost is the USD cost of one Codex request.
+func CodexRequestCost(r codexsession.Request) float64 {
+	price := codexPriceFor(r.Model)
+	rate := price.normal
+	if r.Prompt > codexLongPromptOver {
+		rate = price.long
+	}
+	// Codex input includes the cached and written tokens.
+	uncached := max(r.Input-r.Cached-r.Written, 0)
+	return (float64(uncached)*rate.input +
+		float64(r.Cached)*rate.cached +
+		float64(r.Written)*rate.input*codexCacheWriteFactor +
+		float64(r.Output)*rate.output) / 1_000_000
 }

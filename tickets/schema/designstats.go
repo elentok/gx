@@ -45,6 +45,8 @@ type DesignStepStat struct {
 	// Tokens counts input, output, cache read and cache write. A Codex input
 	// already includes both cache counts.
 	Tokens int `yaml:"tokens" json:"tokens"`
+	// Models splits Cost by model.
+	Models ModelCosts `yaml:"models,omitempty" json:"models,omitempty"`
 }
 
 // Over is s laid over saved: what s measured replaces the saved value, and what

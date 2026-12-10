@@ -38,7 +38,7 @@ func SumEpic(e tickets.Epic) Stats {
 		if t.TotalTokens != nil {
 			tokens = *t.TotalTokens
 		}
-		stats.Steps.Add(part, t.ElapsedTime, t.ActualCost, tokens)
+		stats.Steps.Add(part, t.ElapsedTime, t.ActualCost, tokens, t.ModelCosts)
 	}
 	return stats
 }

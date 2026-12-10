@@ -1,9 +1,11 @@
 package epicstats
 
 import (
+	"maps"
 	"testing"
 
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/schema"
 )
 
 func TestSumEpicSplitsPartsByTypeAndParent(t *testing.T) {
@@ -38,5 +40,20 @@ func TestSumEpicSplitsPartsByTypeAndParent(t *testing.T) {
 	}
 	if _, ok := stats.Fields()["impl_step_stats"]; !ok {
 		t.Error("Fields must carry impl_step_stats")
+	}
+}
+
+func TestSumEpicMergesModelSplits(t *testing.T) {
+	tok := int64(1)
+	impl := func(id string, models schema.ModelCosts) tickets.Ticket {
+		return tickets.Ticket{Identifier: id, Type: "implement", Status: "done", TotalTokens: &tok, ActualCost: 3, ModelCosts: models}
+	}
+	s := SumEpic(tickets.Epic{Tickets: []tickets.Ticket{
+		impl("01", schema.ModelCosts{"opus": 2, "haiku": 1}),
+		impl("02", schema.ModelCosts{"opus": 3}),
+		impl("03", nil),
+	}}).Steps
+	if want := (schema.ModelCosts{"opus": 5, "haiku": 1}); !maps.Equal(s.Implementation.Models, want) {
+		t.Errorf("models = %v, want %v", s.Implementation.Models, want)
 	}
 }

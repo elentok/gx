@@ -210,6 +210,7 @@ func stepAt(windows []window, t time.Time) stepName {
 func addResponse(s *schema.DesignStepStat, r response) {
 	s.Cost += r.cost
 	s.Tokens += r.tokens
+	s.Models = s.Models.Add(r.model, r.cost)
 }
 
 func containsStep(windows []window, step stepName) bool {

@@ -63,6 +63,8 @@ type Ticket struct {
 	// session(s) that finished this ticket. Zero for a ticket that's never run,
 	// or one finished before this field existed.
 	ActualCost float64
+	// ModelCosts mirrors schema.Ticket.ModelCosts: ActualCost split by model.
+	ModelCosts schema.ModelCosts
 	// Compactions mirrors schema.Ticket.Compactions: how many compaction
 	// boundaries the final iteration's session crossed.
 	Compactions int

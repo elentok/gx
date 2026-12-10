@@ -37,9 +37,11 @@ type sessionStats struct {
 	firstOccupancy int
 	totalTokens    int
 	cost           float64
-	compactions    int
-	start, end     time.Time
-	ok             bool // false if the transcript couldn't be read/found
+	// models splits cost by model.
+	models      schema.ModelCosts
+	compactions int
+	start, end  time.Time
+	ok          bool // false if the transcript couldn't be read/found
 }
 
 // sessionKey identifies one agent session an event referenced.
@@ -99,15 +101,18 @@ func readTranscriptStats(path string) (sessionStats, error) {
 		if occ := l.Usage.Occupancy(); occ > stats.peakOccupancy {
 			stats.peakOccupancy = occ
 		}
-		stats.cost += TurnCost(l.Usage)
+		cost := TurnCost(l.Usage)
+		stats.cost += cost
+		stats.models = stats.models.Add(l.Usage.Model, cost)
 		stats.totalTokens += turnTokens(l.Usage)
 	}
-	subTokens, subCost, err := subagentUsage(path)
+	subTokens, subCost, subModels, err := subagentUsage(path)
 	if err != nil {
 		return sessionStats{}, err
 	}
 	stats.totalTokens += subTokens
 	stats.cost += subCost
+	stats.models = stats.models.Merge(subModels)
 	return stats, nil
 }
 
@@ -138,15 +143,15 @@ func ReadTranscriptUsage(path string) (usage TranscriptUsage, ok bool, err error
 // the "<session>/subagents" directory next to the main transcript at path.
 // They feed totals only: a subagent's context is its own, so it never counts
 // towards the session's peak occupancy.
-func subagentUsage(path string) (tokens int, cost float64, err error) {
+func subagentUsage(path string) (tokens int, cost float64, models schema.ModelCosts, err error) {
 	files, err := filepath.Glob(filepath.Join(strings.TrimSuffix(path, ".jsonl"), "subagents", "*.jsonl"))
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, nil, err
 	}
 	for _, f := range files {
 		lines, ok, err := transcript.ReadAll(f)
 		if err != nil {
-			return 0, 0, err
+			return 0, 0, nil, err
 		}
 		if !ok {
 			continue
@@ -154,11 +159,13 @@ func subagentUsage(path string) (tokens int, cost float64, err error) {
 		for _, l := range lines {
 			if l.Type == "assistant" {
 				tokens += turnTokens(l.Usage)
-				cost += TurnCost(l.Usage)
+				turn := TurnCost(l.Usage)
+				cost += turn
+				models = models.Add(l.Usage.Model, turn)
 			}
 		}
 	}
-	return tokens, cost, nil
+	return tokens, cost, models, nil
 }
 
 // SessionRef names one agent session: the agent that ran it, the directory it
@@ -186,6 +193,7 @@ func SessionsTotals(homes SessionHomes, refs []SessionRef) (tokens int64, cost f
 type sessionSum struct {
 	tokens   int64
 	cost     float64
+	models   schema.ModelCosts
 	hadCodex bool
 }
 
@@ -206,6 +214,7 @@ func sumSessions(refs []SessionRef, notFound error, resolve func(SessionRef) (st
 		}
 		sum.tokens += int64(stats.totalTokens)
 		sum.cost += stats.cost
+		sum.models = sum.models.Merge(stats.models)
 		sum.hadCodex = sum.hadCodex || agentKind == agent.AgentCodex
 	}
 	return sum, nil
@@ -217,6 +226,18 @@ func sumSessions(refs []SessionRef, notFound error, resolve func(SessionRef) (st
 // with several, wraps ticketmigrate.ErrUnreadable; so does one that cannot be parsed.
 // Any other error is a real I/O failure.
 func SessionIDsTotals(find func(sessionID string) ([]string, error), ids []string) (tokens int64, cost float64, err error) {
+	sum, err := sessionIDsSum(find, ids)
+	return sum.tokens, sum.cost, err
+}
+
+// SessionIDsModels is SessionIDsTotals' cost split by model, with the same
+// errors.
+func SessionIDsModels(find func(sessionID string) ([]string, error), ids []string) (schema.ModelCosts, error) {
+	sum, err := sessionIDsSum(find, ids)
+	return sum.models, err
+}
+
+func sessionIDsSum(find func(sessionID string) ([]string, error), ids []string) (sessionSum, error) {
 	refs := make([]SessionRef, len(ids))
 	for i, id := range ids {
 		refs[i] = SessionRef{Agent: agent.AgentClaude, SessionID: id}
@@ -235,8 +256,7 @@ func SessionIDsTotals(find func(sessionID string) ([]string, error), ids []strin
 		}
 		return stats, ref.Agent, stats.ok, nil
 	}
-	sum, err := sumSessions(refs, ticketmigrate.ErrUnreadable, resolveByID)
-	return sum.tokens, sum.cost, err
+	return sumSessions(refs, ticketmigrate.ErrUnreadable, resolveByID)
 }
 
 // SessionCost returns the estimated API-equivalent cost of the Claude Code
@@ -272,6 +292,7 @@ func readAgentSessionStats(homes SessionHomes, key sessionKey) (sessionStats, er
 		firstOccupancy: stats.FirstContext,
 		totalTokens:    stats.TotalTokens,
 		cost:           CodexCost(stats.Requests),
+		models:         CodexModelCosts(stats.Requests),
 		ok:             true,
 	}, nil
 }
@@ -329,6 +350,7 @@ func WriteMergedMetrics(homes SessionHomes, agentKind agent.AgentKind, cwd, sess
 			total := sum.tokens
 			t.TotalTokens = &total
 			t.ActualCost = sum.cost
+			t.ModelCosts = sum.models
 			t.HadCodex = sum.hadCodex
 		}
 	})

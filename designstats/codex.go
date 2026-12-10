@@ -173,7 +173,8 @@ func readCodexAgent(file string) (agent, error) {
 	for _, r := range t.Requests {
 		a.responses = append(a.responses, response{
 			at:     r.At,
-			cost:   metrics.CodexCost([]codexsession.Request{r}),
+			cost:   metrics.CodexRequestCost(r),
+			model:  r.Model,
 			tokens: int(r.Input + r.Output),
 			// A Codex input already includes both cache counts.
 			context: int(r.Input),

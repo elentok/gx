@@ -9,6 +9,7 @@ struct schema.Ticket
   PrefixTokens int 
   ElapsedTime int 
   ActualCost float64 
+  ModelCosts schema.ModelCosts 
   Compactions int 
   SessionIDs []string 
   Commitless bool 

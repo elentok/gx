@@ -38,6 +38,10 @@ test("shows the design and slice parts, and a dash for an unmeasured part", asyn
                   cost: 8,
                   seconds: 30,
                   tokens: 5,
+                  models: [
+                    { model: "claude-opus-4-8", cost: 6 },
+                    { model: "claude-haiku-4-5-20251001", cost: 2 },
+                  ],
                 },
               ],
             },
@@ -50,4 +54,5 @@ test("shows the design and slice parts, and a dash for an unmeasured part", asyn
   expect(screen.getByText("Implementation")).toBeTruthy()
   expect(screen.getAllByText("$2.00").length).toBeGreaterThan(0)
   expect(screen.getByText(/not measured yet/)).toBeTruthy()
+  expect(screen.getByText("opus-4-8 75% · haiku-4-5 25%")).toBeTruthy()
 })

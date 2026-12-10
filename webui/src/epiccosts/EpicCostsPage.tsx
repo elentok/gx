@@ -9,11 +9,23 @@ import { EmptyState } from "../ui/empty-state/EmptyState"
 import { FullScreenLoader } from "../ui/loader/FullScreenLoader"
 import { useReadyWhen } from "../useReady"
 import { fetchEpicCosts, type EpicCosts, type FetchEpicCosts } from "./fetch"
+import { modelShares } from "./modelSplit"
 
 const formatTokens = (n: number) =>
   n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n)
 
 const DASH = "–"
+
+/** Models is the step's cost split, e.g. "opus-4-8 80% · haiku-4-5 20%"; hover shows each cost. */
+function Models({ step }: { step: CostStep }) {
+  const shares = modelShares(step.models, step.cost)
+  if (shares.length === 0) return <>{DASH}</>
+  return (
+    <Text as="span" title={shares.map((m) => `${m.label} ${formatCost(m.cost)}`).join("\n")}>
+      {shares.map((m) => `${m.label} ${m.percent}%`).join(" · ")}
+    </Text>
+  )
+}
 
 function StepTable({ steps }: { steps: CostStep[] }) {
   return (
@@ -25,6 +37,9 @@ function StepTable({ steps }: { steps: CostStep[] }) {
               {h}
             </Box>
           ))}
+          <Box as="th" textAlign="left" py="4px" pl="16px" color="text.dim">
+            Models
+          </Box>
         </tr>
       </thead>
       <tbody>
@@ -53,6 +68,9 @@ function StepTable({ steps }: { steps: CostStep[] }) {
             </Box>
             <Box as="td" textAlign="right">
               {s.tokens != null ? formatTokens(s.tokens) : DASH}
+            </Box>
+            <Box as="td" pl="16px">
+              <Models step={s} />
             </Box>
           </tr>
         ))}

@@ -277,7 +277,10 @@ type Ticket struct {
 	// summed across every assistant turn and priced by each turn's own model
 	// (see ralphloop's turnCost). Zero for tickets finished before this field
 	// existed, or when the transcript's cost couldn't be computed.
-	ActualCost  float64
+	ActualCost float64
+	// ModelCosts splits ActualCost by model. It is stamped with ActualCost; a
+	// recorded conversation's share is in no entry.
+	ModelCosts  ModelCosts
 	Compactions int
 	// SessionIDs accumulates the native session id of every claude/codex
 	// instance ever launched or reattached for this ticket, oldest first —
