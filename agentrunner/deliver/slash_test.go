@@ -90,6 +90,50 @@ func (f *slashFake) deliver(text string) error {
 	return deliver.Deliver(f, text, deliver.PolicyFor(text))
 }
 
+func TestCodexSlashWorktreePicker(t *testing.T) {
+	current := []string{
+		"Where should the new conversation run?", "",
+		"› 1. Use current Git worktree  Keep using the current working directory",
+		"  2. Create new Git worktree   Create a separate checkout", "", "enter select · esc back",
+	}
+	other := append([]string(nil), current...)
+	other[2] = "  1. Use current Git worktree  Keep using the current working directory"
+	other[3] = "› 2. Create new Git worktree   Create a separate checkout"
+	for _, tc := range []struct {
+		name       string
+		picker     []string
+		newSession bool
+		confirms   int
+		wantErr    error
+	}{
+		{"current worktree opens a conversation", current, true, 1, nil},
+		{"current option stays open", current, false, 1, deliver.ErrMaybeUnsent},
+		{"other worktree is selected", other, false, 0, deliver.ErrMaybeUnsent},
+		{"unrelated confirmation", []string{"Select a model", "› 1. Use current Git worktree"}, false, 0, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := &slashFake{reads: []read{ok(nil), ok(tc.picker)}}
+			if tc.newSession {
+				f.starts = []bool{true}
+			}
+			policy := deliver.PolicyFor("/new")
+			caps := deliver.SlashCapsFor("codex", 0, 0, time.Second)
+			confirms := 0
+			caps.UseCurrentWorktree = func() (bool, error) {
+				confirms++
+				return true, nil
+			}
+			policy.Slash = &caps
+			if err := deliver.Deliver(f, "/new", policy); !errors.Is(err, tc.wantErr) {
+				t.Fatalf("delivery error = %v, want %v", err, tc.wantErr)
+			}
+			if confirms != tc.confirms || f.enters != 1 {
+				t.Errorf("picker confirmations = %d, slash submissions = %d, want %d and 1", confirms, f.enters, tc.confirms)
+			}
+		})
+	}
+}
+
 func TestSlash_Enters(t *testing.T) {
 	menu := []string{"❯ /xyz", "  /xyz        runs it"}
 	tests := []struct {

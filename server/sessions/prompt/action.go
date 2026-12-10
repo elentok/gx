@@ -115,6 +115,8 @@ type actionRun struct {
 	convChanged bool
 	// personTyped is set once a person's own key or paste reaches the session.
 	personTyped bool
+	// resetWorktree allows a /new step to keep its worktree before another step.
+	resetWorktree bool
 	// gate, when set, runs under the typing lock before typeStepWith types; an
 	// error stops the step.
 	gate func() error
@@ -177,6 +179,7 @@ func (p *Prompt) runAction(dir string, action []string) (int, error) {
 		if !run.Promptable() {
 			return i, fmt.Errorf("step %d: %w (%s)", i, errNotIdle, run.State())
 		}
+		run.resetWorktree = prompt == "/new" && i+1 < len(action)
 		if err := run.Step(i, prompt); err != nil {
 			return i, err
 		}
@@ -257,6 +260,9 @@ func (r *actionRun) typeStepWith(i int, prompt string, imgs imageSet) (stepStart
 		r.convChanged = false
 		r.p.log.Info("action step typing", "session", id, "step", i, "len", len(prompt), "head", PromptHead(prompt))
 		policy := r.p.deliverPolicy(r.dir, prompt, r.started, policyOpts{report: "action step nudge"})
+		if r.resetWorktree && policy.Slash != nil && policy.Slash.Settle == 0 {
+			policy.Slash.UseCurrentWorktree = t.ConfirmCurrentWorktree
+		}
 		if err := deliver.Deliver(t, prompt, policy); err != nil {
 			return err
 		}

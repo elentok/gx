@@ -203,9 +203,27 @@ func (h codexHarness) Watch(_ int, _ time.Time, scr Screen, _ <-chan struct{}) (
 	w := newCodexWatcher(os.Getenv(CodexSessionFileEnv), func() bool {
 		return scr != nil && h.StartupScreen(scr.ScrollbackTail(startupScrollback), scr.Rows()).Dialog != NoDialog
 	})
+	if scr != nil {
+		w.rateLimitReminder = func() bool { return codexRateLimitReminder(scr.Rows()) }
+	}
 	w.home = codexHomeFrom(os.Environ())
 	w.switchedAt, _ = time.Parse(time.RFC3339Nano, os.Getenv(CodexSwitchedAtEnv))
 	return w, nil
+}
+
+// codexRateLimitReminder is the interactive model offer, not a turn error.
+// Only the visible menu counts, since a transcript can mention its wording.
+func codexRateLimitReminder(rows []string) bool {
+	for i, row := range rows {
+		if strings.TrimSpace(row) != "Approaching rate limits" {
+			continue
+		}
+		menu := strings.Join(rows[i+1:], "\n")
+		return strings.Contains(menu, "2. Keep current model") &&
+			strings.Contains(menu, "3. Keep current model (never show again)") &&
+			strings.Contains(menu, "enter select · esc back")
+	}
+	return false
 }
 
 // CodexHomeIn is Codex's home as a child with env reads it: CODEX_HOME, else

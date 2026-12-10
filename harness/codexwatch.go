@@ -28,6 +28,8 @@ type codexWatcher struct {
 	switchedAt time.Time
 	// startup reports a startup dialog on screen.
 	startup func() bool
+	// rateLimitReminder reports a visible model-choice dialog at any point.
+	rateLimitReminder func() bool
 
 	mu sync.Mutex
 	// state, kind and message are the last report other than clear; state is
@@ -48,6 +50,9 @@ func newCodexWatcher(sessionFile string, startup func() bool) *codexWatcher {
 func (w *codexWatcher) Status() Status {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if w.state != "blocked" && w.state != "error" && w.rateLimitReminder != nil && w.rateLimitReminder() {
+		return Status{State: Blocked, Blocked: BlockedDialog, Message: "Codex asks whether to switch models because it is approaching rate limits."}
+	}
 	switch w.state {
 	case "":
 		if w.startup() {

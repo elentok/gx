@@ -41,6 +41,9 @@ type SlashCaps struct {
 	// after the Enter, polling every WatchPoll (50ms when zero). Codex draws its
 	// marker on screen only. Zero watches nothing.
 	Watch, WatchPoll time.Duration
+	// UseCurrentWorktree confirms Codex's selected current-worktree option.
+	// It rechecks the live screen while holding input. Nil leaves the picker alone.
+	UseCurrentWorktree func() (bool, error)
 	// IgnoreUnknown never fails the send on Marker: a launch send's retype
 	// window decides instead.
 	IgnoreUnknown bool
@@ -246,11 +249,29 @@ func errUnknown(text, marker string) error {
 // watch reads the pane for Marker for caps.Watch after the Enter.
 func (s *slashSend) watch() error {
 	poll := cmp.Or(s.caps.WatchPoll, 50*time.Millisecond)
+	sawPicker, confirmed := false, false
 	for waited := time.Duration(0); s.caps.Watch > 0; waited += poll {
-		rows, _, err := s.t.ReadRows()
+		rows, resized, err := s.t.ReadRows()
 		if err == nil {
 			if err := s.unknown(rows); err != nil {
 				return err
+			}
+			if s.caps.UseCurrentWorktree != nil && !resized {
+				picker, current := codexWorktreePicker(rows)
+				sawPicker = sawPicker || picker
+				if current && !confirmed {
+					confirmed, err = s.caps.UseCurrentWorktree()
+					if err != nil {
+						return err
+					}
+				}
+				if sawPicker && !picker {
+					if input, ok := s.t.(InputChecker); ok {
+						if state, err := input.CheckInput(); err == nil && state == CheckEmpty {
+							return nil
+						}
+					}
+				}
 			}
 		}
 		if waited >= s.caps.Watch {
@@ -260,7 +281,25 @@ func (s *slashSend) watch() error {
 			return err
 		}
 	}
+	if sawPicker {
+		return fmt.Errorf("%w: Codex still needs a worktree choice or a fresh conversation", ErrMaybeUnsent)
+	}
 	return nil
+}
+
+// codexWorktreePicker checks the visible prompt, both options and its footer.
+// Only the selected current-worktree row may be confirmed by gx.
+func codexWorktreePicker(rows []string) (shown, current bool) {
+	for i, row := range rows {
+		if strings.TrimSpace(row) != "Where should the new conversation run?" {
+			continue
+		}
+		menu := rows[i+1:]
+		shown = screenHas(menu, "1. Use current Git worktree") &&
+			screenHas(menu, "2. Create new Git worktree") && screenHas(menu, "enter select · esc back")
+		return shown, shown && screenHas(menu, "› 1. Use current Git worktree")
+	}
+	return false, false
 }
 
 // settled is one trusted-or-not read of the screen.

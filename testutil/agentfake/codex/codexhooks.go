@@ -488,6 +488,9 @@ func (c *codexFake) submit(text string) error {
 			fmt.Fprintf(c.out, "\r\nUnrecognized command '%s'. Type \"/\" for a list of supported commands.\r\n", strings.Fields(text)[0])
 			return nil
 		}
+		if text == "/new" && os.Getenv(CodexWorktreePickerEnv) == "1" {
+			c.showWorktreePicker()
+		}
 		return c.writeLine("response_item", c.message("user", "input_text", text))
 	}
 	if agentfake.IsDesignPrompt(text) || (c.design.Active && !strings.HasPrefix(text, "$")) {
@@ -527,6 +530,22 @@ func (c *codexFake) submit(text string) error {
 	}
 	go c.work(cfg, address)
 	return nil
+}
+
+const CodexWorktreePickerEnv = "GX_AGENTFAKE_CODEX_WORKTREE_PICKER"
+
+func (c *codexFake) showWorktreePicker() {
+	fmt.Fprint(c.out, "\x1b[2J\x1b[HWhere should the new conversation run?\r\n\r\n"+
+		"› 1. Use current Git worktree  Keep using the current working directory\r\n"+
+		"  2. Create new Git worktree   Create a separate checkout\r\n\r\nenter select · esc back\r\n")
+	c.onKey = func(key byte) error {
+		if key == '\r' {
+			c.onKey = nil
+			fmt.Fprint(c.out, "\x1b[2J\x1b[H")
+			c.box.Draw()
+		}
+		return nil
+	}
 }
 
 // designTurn plays the next scripted gx-design turn: its message is the reply

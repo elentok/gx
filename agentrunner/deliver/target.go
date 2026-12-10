@@ -281,6 +281,27 @@ func (t *Target) SendEnter() error {
 	return holderErr(t.C.Batch(t.submitKey))
 }
 
+// ConfirmCurrentWorktree presses Enter only while Codex's worktree picker
+// still has its current-worktree option selected.
+func (t *Target) ConfirmCurrentWorktree() (bool, error) {
+	release, err := t.acquire()
+	if err != nil {
+		return false, err
+	}
+	defer release()
+	rows, resized, err := t.ReadRows()
+	if err != nil || resized {
+		return false, err
+	}
+	if _, current := codexWorktreePicker(rows); !current {
+		return false, nil
+	}
+	if err := t.cancelled(); err != nil {
+		return false, err
+	}
+	return true, holderErr(t.C.SendKeys("\r"))
+}
+
 // WaitStart is the caller's start signal.
 func (t *Target) WaitStart(timeout time.Duration) (bool, error) { return t.Start(timeout) }
 

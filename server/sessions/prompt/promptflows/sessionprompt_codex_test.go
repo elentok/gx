@@ -21,6 +21,20 @@ func TestSessionPrompt_CodexDaemonDialogIsAnsweredAtStartup(t *testing.T) {
 	startCodexPromptSession(t, codex.CodexDaemonEnv+"=1")
 }
 
+func TestActionDeliver_CodexNewKeepsTheWorktree(t *testing.T) {
+	t.Parallel()
+	f := startCodexPromptSession(t, codex.CodexWorktreePickerEnv+"=1")
+	steps := []string{"/new", "$gx-x next step"}
+	if res, err := f.h.Client.Sessions.MarkActionable(f.ctx, wire.MarkActionableRequest{ID: f.id, Reason: "ready", Action: steps}); err != nil || res.Refused {
+		t.Fatalf("mark actionable = %+v, %v", res, err)
+	}
+	if res, err := f.h.Client.Sessions.RunAction(f.ctx, f.id); err != nil || res.Refused {
+		t.Fatalf("run action = %+v, %v", res, err)
+	}
+	want := strconv.Quote(steps[0]) + "\n" + strconv.Quote(steps[1]) + "\n"
+	waitForSubmitted(t, f.conv, want)
+}
+
 // startCodexPromptSession runs a session on the fake Codex, Idle, with extraEnv
 // added to the env it runs in. The conversation id is per test: the fake's
 // control FIFO is keyed by it, so parallel tests sharing one id would steal

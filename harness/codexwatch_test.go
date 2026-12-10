@@ -34,6 +34,38 @@ func osc(state, kind, msg string) harness.ProgramReport {
 	return harness.ProgramReport{State: state, App: "codex", Kind: kind, Message: msg, Progress: -1}
 }
 
+type codexReminderScreen struct {
+	visible, history []string
+}
+
+func (s *codexReminderScreen) Rows() []string              { return s.visible }
+func (s *codexReminderScreen) ScrollbackTail(int) []string { return s.history }
+
+func TestCodexWatcher_RateLimitReminderUsesVisibleScreen(t *testing.T) {
+	t.Parallel()
+	h, err := harness.Lookup(harness.Codex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scr := &codexReminderScreen{visible: []string{
+		"  Approaching rate limits", "  Switch to gpt-6-luna for lower credit usage?",
+		"› 1. Switch to gpt-6-luna", "  2. Keep current model",
+		"  3. Keep current model (never show again)", "  enter select · esc back",
+	}}
+	w, err := h.Watch(0, time.Time{}, scr, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Program(osc("idle", "", ""))
+	if got := w.Status(); got.State != harness.Blocked || got.Blocked != harness.BlockedDialog {
+		t.Fatalf("watcher on the model offer = %+v, want a blocked dialog", got)
+	}
+	scr.history, scr.visible = scr.visible, []string{"› Ask Codex to do anything"}
+	if got := w.Status(); got.State != harness.Idle {
+		t.Fatalf("watcher after closing the model offer = %+v, want idle", got)
+	}
+}
+
 func TestCodexWatcher_ReportsMapToStatus(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
