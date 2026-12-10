@@ -159,6 +159,13 @@ func (mg *Manager) CreateSession(req wire.CreateSessionRequest, sc SessionCtx) (
 		meta.Dir = dir
 		meta.Name = cmp.Or(meta.Name, req.Worktree)
 	}
+	// After every refusal, so that none leaves an orphan claim.
+	if sc.PickDesignTicket {
+		meta.DesignTicket = sc.PrevDesignTicket
+		if prompt, ok := mg.designTicketPrompt(&meta, meta.Ticket); ok {
+			meta.FirstPrompt = prompt
+		}
+	}
 	dir, err := mg.saveNewSession(&meta, req.UniqueName)
 	if errors.Is(err, errSessionNameTaken) {
 		return Refusal(wire.ReasonSessionNameTaken, fmt.Sprintf("a live session is already named %q", meta.Name)), nil

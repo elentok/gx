@@ -427,6 +427,9 @@ func (s *Designs) openEpicDesign(req wire.DesignOpenRequest, web bool, sc sessio
 		if res := s.sessions.Launcher.DesignLaunchRefusal(project, epicAddr, harnessName, req.Model); res.Refused {
 			return res, false, nil
 		}
+		if _, liveMeta, _, err := s.sessions.SessionDir(live.ID); err == nil && sc.PrevDesignTicket == "" {
+			sc.PrevDesignTicket = liveMeta.DesignTicket
+		}
 		if res, err := s.sessions.Stopper.StopSession(wire.SessionRequest{ID: live.ID}); err != nil || (res.Refused && res.Reason != wire.ReasonSessionNotLive) {
 			return res, false, err
 		}
@@ -443,6 +446,9 @@ func (s *Designs) openEpicDesign(req wire.DesignOpenRequest, web bool, sc sessio
 	if ticket != "" {
 		target += "/" + ticket
 	}
+	// With no ticket chosen, the first run starts on the next map ticket, as a
+	// Continue does.
+	sc.PickDesignTicket = ticket == ""
 	prompt := harness.SkillCommand(harnessName, "gx-design", target)
 	res, err = s.sessions.CreateSession(wire.CreateSessionRequest{
 		Harness:      req.Harness,

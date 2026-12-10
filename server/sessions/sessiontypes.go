@@ -37,6 +37,13 @@ type SessionCtx struct {
 	ImagePaths []string
 	// AutoSends carries the count of the session this one replaces.
 	AutoSends int
+	// PickDesignTicket makes a Design launch claim the next map ticket and
+	// start its first run on that ticket's address, as a Continue does. With
+	// no ticket ready, the first prompt stays as asked.
+	PickDesignTicket bool
+	// PrevDesignTicket is the map ticket the session this one replaces
+	// claimed last; while it is still claimed, the pick hands it over again.
+	PrevDesignTicket string
 	// Initiative is the `project:slug` the session was started to shape. It is
 	// not a flow: the session stays a plain chat.
 	Initiative string

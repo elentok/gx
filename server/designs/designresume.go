@@ -60,6 +60,7 @@ func (s *Designs) resumeDesign(addr string, ended sessions.Meta) (id, reason str
 	req := wire.DesignOpenRequest{Epic: addr}
 	sc := designLaunchCtx(req)
 	sc.AutoSends = ended.AutoSends + 1
+	sc.PrevDesignTicket = ended.DesignTicket
 	res, existing, err := s.openEpicDesign(req, false, sc)
 	switch {
 	case err != nil:

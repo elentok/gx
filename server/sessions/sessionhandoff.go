@@ -126,7 +126,7 @@ func (rs *Resumer) restartOnWorker(dir string, meta *Meta, old string) error {
 		rs.mg.Launcher.applyTier(meta, agent.TierWorker)
 		meta.HandoffTier = true
 		meta.FirstPrompt = harness.SkillCommand(meta.Harness, "gx-design", chat.TicketEpic(meta.Ticket))
-		if prompt, ok := rs.designTicketPrompt(meta); ok {
+		if prompt, ok := rs.mg.designTicketPrompt(meta, chat.TicketEpic(meta.Ticket)); ok {
 			meta.FirstPrompt = prompt
 		}
 	})

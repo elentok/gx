@@ -10,38 +10,52 @@ import (
 	"github.com/elentok/gx/tickets/ticketmove"
 )
 
+// DesignClaim is the map ticket gx claimed for a Design's next run.
+type DesignClaim struct {
+	ID string
+	// Type is the ticket's type: research, grilling or prototype.
+	Type string
+}
+
+// WaitsForPerson reports whether a run on the ticket stops to wait for the
+// person. Only a research ticket runs to its end alone.
+func (c DesignClaim) WaitsForPerson() bool {
+	return c.Type != string(schema.TypeResearch)
+}
+
 // ClaimDesignTicket picks the map ticket the next run of a Design resolves and
-// claims it, so its claimed_at is always set. It returns the ticket's id, or
-// "" when the map is not at a step that resolves tickets (no Destination yet,
-// an unconfirmed Destination, past Branch) or no ticket is ready; that run
-// then detects its own step. prev is the ticket this session claimed last: a
-// run that ended without closing it gets it again, so no claim is orphaned.
-func (me *MapEpics) ClaimDesignTicket(mapAddr, prev string) (string, error) {
+// claims it, so its claimed_at is always set. ok is false when the map is not
+// at a step that resolves tickets (no Destination yet, an unconfirmed
+// Destination, past Branch) or no ticket is ready; that run then detects its
+// own step. prev is the ticket this session claimed last: a run that ended
+// without closing it gets it again, so no claim is orphaned.
+func (me *MapEpics) ClaimDesignTicket(mapAddr, prev string) (c DesignClaim, ok bool, err error) {
 	dir, ok, err := me.epicDir(mapAddr)
 	if err != nil || !ok {
-		return "", err
+		return DesignClaim{}, false, err
 	}
 	unlock, err := ticketmove.LockEpic(dir)
 	if err != nil {
-		return "", err
+		return DesignClaim{}, false, err
 	}
 	defer unlock()
 	e := tickets.LoadEpicAt(dir)
 	if !resolvesTickets(e) {
-		return "", nil
+		return DesignClaim{}, false, nil
 	}
 	t, ok := nextDesignTicket(e, prev)
 	if !ok {
-		return "", nil
+		return DesignClaim{}, false, nil
 	}
+	c = DesignClaim{ID: t.Identifier, Type: t.Type}
 	if t.Status == string(schema.StatusClaimed) {
-		return t.Identifier, nil
+		return c, true, nil
 	}
 	err = schema.UpdateTicket(t.Path, func(st *schema.Ticket) { st.Status = schema.StatusClaimed })
 	if err != nil {
-		return "", err
+		return DesignClaim{}, false, err
 	}
-	return t.Identifier, nil
+	return c, true, nil
 }
 
 // resolvesTickets reports whether a run of map e would resolve map tickets:
@@ -77,22 +91,31 @@ func nextDesignTicket(e tickets.Epic, prev string) (tickets.Ticket, bool) {
 
 // designTicketPrompt claims the ticket the next run of the Design session
 // resolves, records it on meta, and returns the skill command that starts the
-// run on it. ok is false when no ticket was claimed, so the caller keeps its
-// plain `/gx-design <epic>` command. The caller saves meta.
-func (rs *Resumer) designTicketPrompt(meta *Meta) (string, bool) {
+// run on it, naming the map as epic (the form the caller's plain command uses).
+// ok is false when no ticket was claimed, so the caller keeps its plain
+// `/gx-design <epic>` command. The caller saves meta.
+//
+// A run on a ticket that does not wait for the person (research) is not
+// counted as an auto-send: the send that starts it is taken back off
+// AutoSends, so a stretch of research tickets does not reach MaxAutoSends.
+// A send the person made left AutoSends at 0, so there is nothing to take off.
+func (mg *Manager) designTicketPrompt(meta *Meta, epic string) (string, bool) {
 	if !meta.IsDesign() {
 		return "", false
 	}
-	id, err := rs.mg.Maps.ClaimDesignTicket(meta.Ticket, meta.DesignTicket)
+	c, ok, err := mg.Maps.ClaimDesignTicket(meta.Ticket, meta.DesignTicket)
 	if err != nil {
-		rs.mg.log.Warn("design continue: claim map ticket", "session", meta.ID, "map", meta.Ticket, "err", err)
+		mg.log.Warn("design run: claim map ticket", "session", meta.ID, "map", meta.Ticket, "err", err)
 		return "", false
 	}
-	if id == "" {
+	if !ok {
 		return "", false
 	}
-	meta.DesignTicket = id
-	return harness.SkillCommand(meta.Harness, "gx-design", chat.TicketEpic(meta.Ticket)+"/"+id), true
+	meta.DesignTicket = c.ID
+	if !c.WaitsForPerson() && meta.AutoSends > 0 {
+		meta.AutoSends--
+	}
+	return harness.SkillCommand(meta.Harness, "gx-design", epic+"/"+c.ID), true
 }
 
 // withDesignTicket is a Design Continue's action with its skill command
@@ -105,7 +128,7 @@ func (rs *Resumer) withDesignTicket(dir string, meta Meta, action []string) []st
 	var prompt string
 	var claimed bool
 	rs.mg.UpdateSessionMetaOrWarn(dir, meta.ID, func(m *Meta) bool {
-		prompt, claimed = rs.designTicketPrompt(m)
+		prompt, claimed = rs.mg.designTicketPrompt(m, chat.TicketEpic(m.Ticket))
 		return claimed
 	})
 	if !claimed {

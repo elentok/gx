@@ -4,7 +4,8 @@ Source: the map `gx:faster-design` and its tickets 01 to 10. Evidence from 318 `
 is in `docs/research/faster-design-evidence.md`. Where tickets disagree, the later one wins: 08
 removes the "map runs never chain" rule that 05 kept; 09 settles Codex, the busy-turn display and
 `--allow-backward`; 10 settles the spinner source, defaulted questions, prototype and HITL task
-tickets, and the Codex toggle.
+tickets, and the Codex toggle. Commit 82530eb9e ("run one design map ticket per session") later
+replaced 08's map-ticket chaining: each map ticket now gets its own run.
 
 ## Problem Statement
 
@@ -37,8 +38,8 @@ it does not fit, the run ends with its run-end line, and the server sends Contin
 a 10-second countdown the person can cancel. A per-session switch turns auto-advance off. With it
 off, chaining also stops at the next step, so the person can step through a design by hand.
 
-Map runs chain too: after a map ticket closes, the run moves to the next frontier ticket while the
-budget allows. Each grilling round marks low-risk questions "decided unless you object", so one
+Map runs do not chain into another map ticket. gx picks and claims the next map ticket and starts a
+fresh run on its address, so each run loads only what its ticket needs. Each grilling round marks low-risk questions "decided unless you object", so one
 reply covers a round of easy answers.
 
 The spec step grills its design questions in the same session and redrafts. After 2 grilling
@@ -85,13 +86,13 @@ Chaining budget
 
 Map runs
 
-25. As the person running gx, I want a map run to chain to the next frontier ticket while `--fits` passes, so that I resolve more tickets per session.
+25. As the person running gx, I want gx to pick and claim the next map ticket and start a fresh run on it, so that each run loads only what its ticket needs and every claim has a `claimed_at`.
 26. As the person running gx, I want each ticket to keep its own grilling round, its own Resolution and its own Decisions so far line, so that the record stays one decision per ticket.
-27. As the person running gx, I want a chain never to enter a prototype or HITL task ticket, and the run to end with the run-end line just before it, so that heavy work and work outside the chat start in a fresh session.
-28. As the person running gx, I want a run that starts on a prototype or HITL task ticket to end after it, so that it never chains on from one.
-29. As the person running gx, I want `/gx-design <epic>/NN` to pick only the first ticket and then chain to the frontier, so that a ticket address does not limit the run to one ticket.
+27. As the person running gx, I want every map ticket run to end after its ticket, so that the context never grows across tickets.
+28. As the person running gx, I want a research run to be allowed to take the other research tickets on the frontier in parallel, so that independent research does not wait for a run each.
+29. As the person running gx, I want Continue, auto-advance, the charting handoff and the web Open button to start the run on the address of the ticket gx just claimed, so that the agent never picks or claims a map ticket itself.
 30. As the person running gx, I want parallel sessions to skip claimed tickets, so that two sessions never work the same ticket.
-31. As the person running gx, I want the last map ticket closing to chain into the spec step when the budget allows, so that no step boundary forces a fresh session by rule.
+31. As the person running gx, I want a run on a research ticket not to count toward the auto-advance cap, so that a stretch of research tickets does not stop auto-advance.
 
 Low-risk defaults
 
@@ -129,7 +130,7 @@ Skill rules
 
 52. As the design agent, I want gx-design to tell me to set `--design-step` before printing the run-end line, so that the server reads the right step at idle.
 53. As the design agent, I want `--allow-backward` allowed only for a review finding sent back to the map and for the move back to Review, so that Progress never moves back by accident.
-54. As a skill author, I want gx-wayfinder's rule to read "one ticket per session unless the calling skill allows more", so that gx-design can chain map tickets and other callers keep one ticket.
+54. As a skill author, I want gx-wayfinder's rule to read "one ticket per session unless the calling skill allows more", so that gx-design can let a research run take the other research tickets and other callers keep one ticket.
 
 ## Implementation Decisions
 
@@ -219,18 +220,23 @@ Skill rules
 
 ### Map runs and low-risk defaults (tickets 08, 10)
 
-- After a map ticket closes, the run chains to the next frontier ticket while `--fits` passes with
-  the map-ticket growth. Each ticket keeps its own grilling round. No combined round over several
-  tickets.
-- Grilling, research and AFK task tickets chain. A chain never goes into a prototype or HITL task
-  ticket: the run ends with the run-end line just before it, and auto-advance starts it in a fresh
-  session. A run that starts on such a ticket ends after it.
-- Each ticket gets its own Resolution and its own Decisions so far line.
-- gx-design drops "Never chain out of steps 1 to 3". Every step uses the same `--fits` check.
-- A ticket address (`/gx-design <epic>/NN`) picks only the first ticket. After it, the run chains to
-  the frontier like any other run. Parallel sessions skip claimed tickets.
+- Superseded by commit 82530eb9e: a run resolves one map ticket and ends. It never chains into a
+  second map ticket. Only a research run may take the other research tickets on the frontier, in
+  parallel. Steps 1, 2 and 3 end the run. The other steps still chain by the `--fits` check.
+- The server picks the map ticket (`MapEpics.ClaimDesignTicket`). The pick is the ticket this
+  session claimed last while it is still claimed, else the first open, unblocked ticket without a
+  `## Waiting for the Person` section. The server claims it under the epic lock and types
+  `/gx-design <epic>/<id>`. It picks only when the map has a confirmed Destination and is before
+  Branch. Otherwise it types `/gx-design <epic>` and the skill runs detection.
+- Continue, auto-advance, the charting handoff and the web Open button all pick this way. Open
+  picks only when the person chose no ticket address. A chosen address is typed as given.
+- The session meta keeps the claimed ticket (`design_ticket`). A run that ended without closing it
+  gets it again, so no claim is orphaned.
+- A Continue that starts a run on a research ticket does not count toward `MaxAutoSends`. A
+  research run never waits for the person. Grilling and prototype runs still count.
+- Each ticket gets its own grilling round, its own Resolution and its own Decisions so far line.
 - gx-wayfinder's "never resolve more than one ticket per session" becomes "one ticket per session
-  unless the calling skill allows more". gx-design sets the chain rules above.
+  unless the calling skill allows more". gx-design allows only the parallel research tickets.
 - Low-risk defaults live in gx-grilling, so they cover map tickets (step 3), the spec step's design
   questions (step 4) and review findings (step 6). In each round the agent marks low-risk questions
   "decided unless you object" and asks the rest. A question is low-risk only when it changes no
@@ -308,10 +314,10 @@ Skill rules
 
 ### gx-design skill text
 
-- "After every run" replaces the 50K rule with the `--fits` rule, and drops "Never chain out of
-  steps 1 to 3".
+- "After every run" replaces the 50K rule with the `--fits` rule. Steps 1, 2 and 3 end the run.
 - A rule: set `--design-step` before printing the run-end line. Today's steps already do this.
-- Step 3 loses "resolving exactly one ticket" and gains the map-run chain rules.
+- Step 3 points to `gx-design/ticket.md`, the one-ticket procedure: claim check, reads, type rules,
+  record, end. A run on a map ticket ends after it.
 - Step 4 replaces "file the questions as map tickets and stop" with the in-place grilling, the
   round cap and the self-decided section.
 - Step 6 goes back to detection instead of continuing to step 7.
@@ -322,8 +328,7 @@ Skill rules
 ### Glossary
 
 - GLOSSARY.md gains "Auto-advance" (the server sends a Design session's Continue by itself after a
-  countdown) and "Chain" (a design run moving on to the next step or map ticket in the same
-  session). Exact wording is the implementer's choice.
+  countdown) and "Chain" (a design run moving on to the next step in the same session). Exact wording is the implementer's choice.
 
 ## Testing Decisions
 

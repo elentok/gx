@@ -1,10 +1,12 @@
 package promptflows_test
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil/agentfake"
 )
@@ -79,6 +81,39 @@ func TestAutoAdvance_InputAndSwitchFlipResetTheCount(t *testing.T) {
 			}
 			input(t, f)
 			waitUntil(t, "the count reset", func() bool { return autoSends(t, f) == 0 })
+		})
+	}
+}
+
+// A Continue that starts a run on a research ticket is not counted against the
+// cap: that run never waits for the person. One on a grilling ticket is.
+func TestAutoAdvance_ResearchTicketRunsAreNotCounted(t *testing.T) {
+	t.Parallel()
+	for typ, want := range map[string]int{"research": 0, "grilling": 1} {
+		t.Run(typ, func(t *testing.T) {
+			t.Parallel()
+			store := t.TempDir()
+			md := "---\nkind: map\ndesign_step: resolve-tickets\n---\n\n## Destination\n\nA place.\n"
+			if err := os.MkdirAll(filepath.Join(store, "proj", "map"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(store, "proj", "map", "ticket.md"), []byte(md), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			f := startHeldAdvancing(t, store)
+			servertest.WriteTicketWith(t, store, "proj", "map", "01", "first", servertest.TicketOpts{Type: typ})
+			waitForHolder(t, filepath.Join(f.H.SessionsDir, f.ID))
+			writeAssistantMessage(t, f.Path, runEndText)
+			endTurn(t, f)
+			waitForSession(f.Ctx, t, f.H, f.Evs, f.ID, func(s wire.SessionInfo) bool { return s.AutoAdvanceAt != nil })
+			if !f.H.Server.Prompt().ReleaseAutoAdvance(f.ID) {
+				t.Fatal("no countdown to release")
+			}
+			// gx takes the send back off the count before it types the ticket's address.
+			waitForSent(t, f, "/clear", "/gx-design map/01")
+			if n := autoSends(t, f); n != want {
+				t.Errorf("auto sends = %d, want %d", n, want)
+			}
 		})
 	}
 }
