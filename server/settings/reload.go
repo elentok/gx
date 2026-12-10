@@ -204,6 +204,7 @@ func changedKeys(old, next Settings) []string {
 		{"agents.claude-args", old.AgentsClaudeArgs, next.AgentsClaudeArgs},
 		{"agents.writable-directories", old.AgentsWritableDirectories, next.AgentsWritableDirectories},
 		{"agents.fix-agent-remote-control", old.AgentsFixAgentRemoteControl, next.AgentsFixAgentRemoteControl},
+		{"agents.codex.app-server-pilot", old.CodexAppServerPilot, next.CodexAppServerPilot},
 		{"agents.claude", old.AgentsClaude, next.AgentsClaude},
 		{"agents.codex", old.AgentsCodex, next.AgentsCodex},
 		{"agents.default-harness", old.AgentsDefaultHarness, next.AgentsDefaultHarness},

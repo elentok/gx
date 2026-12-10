@@ -87,6 +87,8 @@ type HolderOptions struct {
 	ProcCap int
 	// HoldInput makes gx own the input from launch until the first batch ends.
 	HoldInput bool
+	// CodexAppServer runs the Codex TUI against a private App Server.
+	CodexAppServer bool
 	// Env (KEY=VALUE) is appended to the child's env.
 	Env []string
 	// readHook is the server's, for test holders; see EnableResizeBeforeRead.
@@ -187,6 +189,20 @@ func runHolder(dir string, h harness.Harness, opts HolderOptions, argv []string)
 	if opts.GXSession != "" {
 		cmd.Env = append(cmd.Env, AgentSessionEnv+"="+opts.GXSession)
 	}
+	var appDone <-chan struct{}
+	stopApp := func() {}
+	if opts.CodexAppServer {
+		stop, done, err := startCodexAppServer(dir, cmd, logFile)
+		if err != nil {
+			_ = tty.Close()
+			_, _ = fmt.Fprintln(logFile, err)
+			_ = os.WriteFile(filepath.Join(dir, ExitCodeFile), []byte("1\n"), 0o600)
+			return err
+		}
+		defer stop()
+		stopApp = stop
+		appDone = done
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
 	spawned := time.Now()
 	if err := cmd.Start(); err != nil {
@@ -197,6 +213,7 @@ func runHolder(dir string, h harness.Harness, opts HolderOptions, argv []string)
 	// its own session leader, so its group is its pid).
 	syshealth.WatchOwnerFromEnv(func() {
 		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		stopApp()
 		os.Exit(1)
 	})
 	// A failed read leaves the start unset; ping still answers.
@@ -241,6 +258,19 @@ func runHolder(dir string, h harness.Harness, opts HolderOptions, argv []string)
 		exited:   exited,
 		finished: make(chan struct{}),
 	}
+	var appWatchDone chan struct{}
+	if appDone != nil {
+		appWatchDone = make(chan struct{})
+		go func() {
+			defer close(appWatchDone)
+			select {
+			case <-exited:
+			case <-appDone:
+				_ = os.WriteFile(filepath.Join(dir, CodexAppLostFile), nil, 0o600)
+				srv.stop()
+			}
+		}()
+	}
 	watcher.OnChange(srv.changes.notify)
 	if opts.HoldInput {
 		srv.frames.holdLaunch()
@@ -263,6 +293,16 @@ func runHolder(dir string, h harness.Harness, opts HolderOptions, argv []string)
 	exitCode, waitErr := waitChild(cmd.Process.Pid)
 	srv.exitCode = exitCode
 	close(srv.exited)
+	if appWatchDone != nil {
+		<-appWatchDone
+		// The TUI can exit before the watcher sees the lost socket.
+		select {
+		case <-appDone:
+			_ = os.WriteFile(filepath.Join(dir, CodexAppLostFile), nil, 0o600)
+		default:
+		}
+	}
+	stopApp()
 	holderAfterExit()
 	// The holder keeps its own tty fd open until now: on macOS the child's
 	// last output is dropped once every tty fd is closed, so it is read out

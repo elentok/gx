@@ -1,31 +1,49 @@
 package sessions
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/elentok/gx/server/queue"
+	"github.com/elentok/gx/server/sessions/codexapp"
 	"github.com/elentok/gx/server/wire"
 
 	"github.com/elentok/gx/nativerunner/holder"
 )
 
-// InterruptSession ends a Working session's current turn and keeps the session,
-// with the harness's own interrupt key (Esc for Codex, Ctrl+C for Claude).
-// The holder protocol has no interrupt verb: its keys reach the harness as
-// typed.
+// InterruptSession ends a Working session's current turn and keeps the session.
 func (mg *Manager) InterruptSession(req wire.SessionRequest) (wire.SessionResult, error) {
 	mg.Watches.MetaMu.Lock()
-	defer mg.Watches.MetaMu.Unlock()
 	dir, meta, res, err := mg.SessionDir(req.ID)
 	if res.Refused || err != nil {
+		mg.Watches.MetaMu.Unlock()
 		return res, err
 	}
+	if req.State != "" && req.State != SessionStateToken(meta.Info()) {
+		mg.Watches.MetaMu.Unlock()
+		return Refusal(wire.ReasonStale, "the session changed; review its current state"), nil
+	}
 	if st := meta.Info().Status; st.State != wire.SessionWorking {
+		mg.Watches.MetaMu.Unlock()
 		return Refusal(wire.ReasonSessionNotWorking, fmt.Sprintf("session %s is %s, not working", req.ID, st.State)), nil
 	}
+	if meta.CodexAppServer {
+		mg.Watches.MetaMu.Unlock()
+		err := codexapp.Interrupt(context.Background(), holder.CodexAppSocket(dir), meta.ConversationID, meta.CodexTurnID)
+		if errors.Is(err, codexapp.ErrStaleTurn) {
+			return Refusal(wire.ReasonStale, "the selected Codex turn is no longer available to interrupt"), nil
+		}
+		if err != nil {
+			return wire.SessionResult{}, fmt.Errorf("interrupt session %s: %w", req.ID, err)
+		}
+		info := meta.Info()
+		return wire.SessionResult{Session: &info}, nil
+	}
+	defer mg.Watches.MetaMu.Unlock()
 	c, err := holder.DialHolder(dir)
 	if err == nil {
 		err = c.SendKeys(mg.projects.TypingFor(meta.Harness).InterruptKey())
@@ -38,10 +56,13 @@ func (mg *Manager) InterruptSession(req wire.SessionRequest) (wire.SessionResult
 }
 
 // SessionStateToken is the web's proof of which session state it acted on: the
-// id, the status and when the status last changed. A stop or Restore carrying
-// an older one is refused as stale.
+// id, the status and when it last changed, plus the App Server turn ID.
 func SessionStateToken(s wire.SessionInfo) string {
-	return fmt.Sprintf("%s:%s:%d", s.ID, s.Status.State, s.StatusChangedAt.UnixNano())
+	token := fmt.Sprintf("%s:%s:%d", s.ID, s.Status.State, s.StatusChangedAt.UnixNano())
+	if s.CodexTurnID != "" {
+		return token + ":" + s.CodexTurnID
+	}
+	return token
 }
 
 // SessionWriteDesignWeb is sessionWrite for the web mux: only a design session,

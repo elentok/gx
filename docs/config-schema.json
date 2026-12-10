@@ -104,6 +104,10 @@
         "codex": {
           "additionalProperties": false,
           "properties": {
+            "app-server-pilot": {
+              "description": "Use the Codex App Server pilot for new plain Codex chats started on the web. Default: false.",
+              "type": "boolean"
+            },
             "effort": {
               "default": "medium",
               "description": "The effort level codex uses for the standard tier. Empty keeps the agent's own setting.",

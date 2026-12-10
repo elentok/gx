@@ -3392,6 +3392,10 @@ export interface SessionInfo {
   status: SessionStatus;
   status_changed_at: string;
   /**
+   * CodexTurnID binds the web Interrupt to a turn observed by App Server.
+   */
+  codex_turn_id?: string;
+  /**
    * RunStartedAt is when the current run began: the last Restore, else the
    * creation. Unlike StatusChangedAt it ignores Idle/Working flips.
    */
@@ -3612,9 +3616,13 @@ export const SessionNoticeUntrustedRead = "untrusted-read";
  */
 export const SessionNoticeNoComposerMarker = "no-composer-marker";
 /**
+ * SessionNoticeCodexAppLost: the private server exited before the terminal.
+ */
+export const SessionNoticeCodexAppLost = "codex-app-server-lost";
+/**
  * The kinds of a session's non-blocking terminal issue.
  */
-export type SessionNotice = typeof SessionNoticeUntrustedRead | typeof SessionNoticeNoComposerMarker;
+export type SessionNotice = typeof SessionNoticeUntrustedRead | typeof SessionNoticeNoComposerMarker | typeof SessionNoticeCodexAppLost;
 /**
  * SessionActionableQueue is the Kind of an Actionable that queues Target.
  */

@@ -1,6 +1,7 @@
 import { Box, Text } from "@chakra-ui/react"
 import { postDismissNotice } from "../design/open"
 import {
+  SessionNoticeCodexAppLost,
   SessionNoticeNoComposerMarker,
   SessionNoticeUntrustedRead,
   type SessionInfo,
@@ -14,6 +15,8 @@ export const noticeText: Record<string, string> = {
     "gx typed while the terminal was still redrawing after a resize. Check that the prompt landed as you meant it.",
   [SessionNoticeNoComposerMarker]:
     "The first prompt was sent without seeing the agent's input box. If it looks wrong, see the screen.",
+  [SessionNoticeCodexAppLost]:
+    "Codex App Server exited. If Codex was working, the turn may be incomplete.",
 }
 
 /** The session's non-blocking terminal issues. Dismiss removes one on the server, so the session data alone decides what shows. */

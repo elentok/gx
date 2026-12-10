@@ -387,7 +387,8 @@ func parseWith(data []byte, dataDir func() (string, error)) (Config, error) {
 			applyAgentConfig(&cfg.Agents.Claude, raw.Agents.Claude)
 		}
 		if raw.Agents.Codex != nil {
-			applyAgentConfig(&cfg.Agents.Codex, raw.Agents.Codex)
+			applyAgentConfig(&cfg.Agents.Codex, &raw.Agents.Codex.rawAgentConfig)
+			cfg.Agents.CodexAppServerPilot = raw.Agents.Codex.AppServerPilot
 		}
 		if h := raw.Agents.DefaultHarness; h != nil && *h != "" {
 			if err := validateDefaultHarness(*h); err != nil {

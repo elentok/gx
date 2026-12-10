@@ -145,6 +145,7 @@ func (mg *Manager) CreateSession(req wire.CreateSessionRequest, sc SessionCtx) (
 	if sc.Flow != "" {
 		meta.Flow, meta.FlowKey = sc.Flow, sc.FlowKey
 	}
+	meta.CodexAppServer = sc.webChat && isPlainCodex(&meta) && mg.settings.Load().CodexAppServerPilot
 	mg.Launcher.applyTier(&meta, tier)
 	applyChosenModel(&meta, sc.Model, sc.Effort)
 	if res := mg.Launcher.codexV1Refusal(meta); res.Refused {
@@ -342,6 +343,8 @@ func (l *Launcher) startSessionHolderAs(dir string, meta *Meta, override *launch
 		cols, rows = holder.HolderCols, holder.HolderRows
 	}
 	meta.Cols, meta.Rows = cols, rows
+	meta.CodexTurnID = ""
+	meta.CodexAppServer = meta.CodexAppServer && !resume // Remote resume requires hook review.
 	prefill := !resume && override == nil && mg.canPrefill(meta)
 	claudeArgs := mg.settings.Load().AgentsClaudeArgs // read once: record and launch agree
 	meta.FirstPrefilled, meta.AddDirs = prefill, harness.AddDirValues(agentrunner.Kind(meta.Harness), claudeArgs)
@@ -402,9 +405,12 @@ func (l *Launcher) startSessionHolderAs(dir string, meta *Meta, override *launch
 		},
 		l.procCapArgs(),
 		trustFlag(meta.MadeWorktree || projects.InScratchWorkspace(mg.cfg.TicketStore, meta.Dir)),
-		holdInputFlag(meta.FirstPrompt != ""),
-		[]string{"--", launch.Name},
-		launch.Args)
+		holdInputFlag(meta.FirstPrompt != ""))
+	if meta.CodexAppServer {
+		args = append(args, "--codex-app-server")
+	}
+	args = append(args, "--", launch.Name)
+	args = append(args, launch.Args...)
 	cmd := exec.Command(holder[0], args...)
 	cmd.Dir = meta.Dir
 	cmd.Env = launch.Env

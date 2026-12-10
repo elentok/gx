@@ -47,6 +47,8 @@ type SessionCtx struct {
 	// Initiative is the `project:slug` the session was started to shape. It is
 	// not a flow: the session stays a plain chat.
 	Initiative string
+	// webChat marks the web's new plain chat path.
+	webChat bool
 }
 
 // SwitchTarget is the model, effort and by-hand flag a rollback restores.
@@ -123,6 +125,8 @@ type Meta struct {
 	// ConversationID is the newest one the harness reported; a resume
 	// continues it.
 	ConversationID string    `json:"conversation_id"`
+	CodexAppServer bool      `json:"codex_app_server,omitempty"`
+	CodexTurnID    string    `json:"codex_turn_id,omitempty"`
 	CreatedAt      time.Time `json:"created_at"`
 	// Run counts the session's resumes. A watch records only for the run it
 	// was started for, so a stopped holder's late stream end cannot exit the
@@ -265,6 +269,7 @@ func (m Meta) Info() wire.SessionInfo {
 		OffersHistory:      m.OffersHistory(),
 		Status:             m.Status,
 		StatusChangedAt:    m.StatusChangedAt,
+		CodexTurnID:        m.CodexTurnID,
 		RunStartedAt:       cmp.Or(m.RestoredAt, m.CreatedAt),
 		Exit:               m.Exit,
 		Stopped:            m.Stopped,

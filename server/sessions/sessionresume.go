@@ -150,8 +150,10 @@ func clearOldHolder(dir string) error {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	if err := os.Remove(filepath.Join(dir, holder.ExitCodeFile)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
+	for _, file := range []string{holder.ExitCodeFile, holder.CodexAppLostFile} {
+		if err := os.Remove(filepath.Join(dir, file)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
 	}
 	return holder.RemoveSocket(dir)
 }
@@ -189,7 +191,7 @@ func (rs *Resumer) RestoreSessions() {
 		}
 		if _, err := os.Stat(filepath.Join(dir, holder.ExitCodeFile)); err == nil || info.Stopped {
 			exit := savedSessionExit(dir)
-			rs.mg.UpdateSessionMetaOrWarn(dir, info.ID, func(m *Meta) bool { return rs.mg.recordSessionExit(m, exit) })
+			rs.mg.UpdateSessionMetaOrWarn(dir, info.ID, func(m *Meta) bool { return rs.mg.recordHolderExit(dir, m, exit) })
 			continue
 		}
 		dead = append(dead, info.ID)

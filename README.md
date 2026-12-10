@@ -377,6 +377,7 @@ Optional config file at `~/.config/gx/config.json` (run `gx config edit` to open
 | `execution-queue.judge-weekly-stop-mark` | integer (1–98) | `80` | When the weekly usage window is at or above this percent, no new Judge starts. Global only. |
 | `agents.<claude\|codex>.judge.model` | string | `""` | Model of the Judge agent. Empty uses the agent's worker model (`agents.<claude\|codex>.model`). A project's `project.json` can override it. |
 | `agents.<claude\|codex>.judge.effort` | string | `"medium"` | Effort of the Judge agent. Empty passes no effort flag. A project's `project.json` can override it. |
+| `agents.codex.app-server-pilot` | boolean | `false` | Use a private Codex App Server for new plain web Codex chats. Also available in Settings under Agents → Agents → Sessions. Restoring an exited pilot chat continues its history using the regular Codex terminal launch. |
 | `fix-batch.max-follow-ups` | integer (≥1) | `4` | Maximum follow-ups in one Fix batch. A project's `project.json` can override it. |
 | `fix-batch.max-work-tokens` | integer (≥1) | `77000` | Maximum estimated real-work tokens in one Fix batch. A project's `project.json` can override it. |
 | `execution-queue.retry-storm-launches` | integer (≥1) | `3` | Consecutive failed launches of one ticket before it is paused as `retry-exhausted`. |

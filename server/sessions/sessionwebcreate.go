@@ -104,7 +104,7 @@ func (mg *Manager) CreateWebSession(req WebCreateSessionRequest) (wire.SessionRe
 		Prompt:   prompt,
 		Tier:     req.Tier,
 		Harness:  req.Harness,
-	}, SessionCtx{Model: req.Model, Effort: req.Effort, ImagePaths: req.ImagePaths})
+	}, SessionCtx{Model: req.Model, Effort: req.Effort, ImagePaths: req.ImagePaths, webChat: true})
 	if err == nil && res.Session != nil && req.Workspace != "" && mg.workspaces != nil {
 		// An unknown name is refused by SetMember and the chat stays in Default.
 		if err := mg.workspaces.SetMember(res.Session.ID, req.Workspace); err != nil {

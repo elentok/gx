@@ -108,6 +108,8 @@ type SessionInfo struct {
 	LoginHold       claudelogin.LoginHold `json:"login_hold,omitempty"`
 	Status          SessionStatus         `json:"status"`
 	StatusChangedAt time.Time             `json:"status_changed_at"`
+	// CodexTurnID binds the web Interrupt to a turn observed by App Server.
+	CodexTurnID string `json:"codex_turn_id,omitempty"`
 	// RunStartedAt is when the current run began: the last Restore, else the
 	// creation. Unlike StatusChangedAt it ignores Idle/Working flips.
 	RunStartedAt time.Time `json:"run_started_at"`
@@ -274,6 +276,8 @@ const (
 	SessionNoticeUntrustedRead = "untrusted-read"
 	// SessionNoticeNoComposerMarker: the first prompt started without the composer marker.
 	SessionNoticeNoComposerMarker = "no-composer-marker"
+	// SessionNoticeCodexAppLost: the private server exited before the terminal.
+	SessionNoticeCodexAppLost = "codex-app-server-lost"
 )
 
 // SessionActionableQueue is the Kind of an Actionable that queues Target.

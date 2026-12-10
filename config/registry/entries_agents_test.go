@@ -19,6 +19,7 @@ func TestAgentsEntries(t *testing.T) {
 	cases := []want{
 		{key: Key("agents", "default-harness"), typ: TypeEnum, section: a, projectOv: true},
 		{key: Key("agents", "restore-sessions-on-start"), typ: TypeBool, section: a},
+		{key: Key("agents", "codex", "app-server-pilot"), typ: TypeBool, section: a},
 		{key: Key("agents", "claude-args"), typ: TypeStringList, section: a},
 		{key: Key("agents", "writable-directories"), typ: TypeStringList, section: a, projectOv: true},
 		{key: Key("agents", "fix-agent-remote-control"), typ: TypeBool, section: a},

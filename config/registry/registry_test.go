@@ -262,7 +262,7 @@ func TestPlacementPinsTable(t *testing.T) {
 		}
 	}
 	pin("Agents/Agents/Defaults", "agents.default-harness")
-	pin("Agents/Agents/Sessions", "agents.restore-sessions-on-start", "agents.fix-agent-remote-control")
+	pin("Agents/Agents/Sessions", "agents.restore-sessions-on-start", "agents.fix-agent-remote-control", "agents.codex.app-server-pilot")
 	pin("Agents/Agents/Launch", "agents.claude-args", "agents.writable-directories")
 	pin("Agents/Agents/Runner", "agent-runner", "runner-wait")
 	for _, a := range []string{"claude", "codex"} {

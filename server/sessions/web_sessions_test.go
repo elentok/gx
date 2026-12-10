@@ -141,6 +141,16 @@ func TestSessionRowToken(t *testing.T) {
 	}
 }
 
+func TestSessionStateTokenBindsCodexTurn(t *testing.T) {
+	s := wire.SessionInfo{ID: "chat", Status: wire.SessionStatus{State: wire.SessionWorking}}
+	s.CodexTurnID = "turn-1"
+	old := sessions.SessionStateToken(s)
+	s.CodexTurnID = "turn-2"
+	if old == sessions.SessionStateToken(s) {
+		t.Fatal("changing only the turn ID kept the web interrupt token")
+	}
+}
+
 // The web's rowToken embeds run_started_at as the raw JSON string, so it
 // matches SessionRowToken only while the server's wire time keeps RFC3339Nano.
 // webui/src/design/rowToken.test.ts reads the same fixture.

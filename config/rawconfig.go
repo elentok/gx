@@ -63,7 +63,7 @@ type rawConfig struct {
 	} `json:"pr"`
 	Agents *struct {
 		Claude          *rawAgentConfig `json:"claude"`
-		Codex           *rawAgentConfig `json:"codex"`
+		Codex           *rawCodexConfig `json:"codex"`
 		DefaultHarness  *string         `json:"default-harness"`
 		LeaderKey       json.RawMessage `json:"leader-key"`
 		FocusSidebarKey json.RawMessage `json:"focus-sidebar-key"`
@@ -155,4 +155,9 @@ type rawAgentConfig struct {
 	Light     *rawTierConfig `json:"light"`
 	Strongest *rawTierConfig `json:"strongest"`
 	Judge     *rawTierConfig `json:"judge"`
+}
+
+type rawCodexConfig struct {
+	rawAgentConfig
+	AppServerPilot bool `json:"app-server-pilot"`
 }

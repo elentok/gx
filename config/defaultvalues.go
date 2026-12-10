@@ -12,9 +12,10 @@ import (
 // hiddenDefaults are the keys the file accepts but Config does not marshal
 // (`json:"-"`), each read from Default() as the value the file would hold.
 var hiddenDefaults = map[string]func(Config) any{
-	"runner-wait":          func(c Config) any { return durationText(c.RunnerWait) },
-	"recovery.notify-hold": func(c Config) any { return durationText(c.Recovery.NotifyHold) },
-	"pr.no-checks-grace":   func(c Config) any { return durationText(c.PR.NoChecksGrace) },
+	"agents.codex.app-server-pilot": func(c Config) any { return c.Agents.CodexAppServerPilot },
+	"runner-wait":                   func(c Config) any { return durationText(c.RunnerWait) },
+	"recovery.notify-hold":          func(c Config) any { return durationText(c.Recovery.NotifyHold) },
+	"pr.no-checks-grace":            func(c Config) any { return durationText(c.PR.NoChecksGrace) },
 	// Zero means the runner's own default, which is what the page shows.
 	"server.log-retention": func(c Config) any {
 		if c.Server.LogRetention == 0 {

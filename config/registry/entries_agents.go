@@ -60,6 +60,8 @@ func agentsEntries() []Entry {
 	}
 	add(agents("Sessions"), Entry{Key: Key("agents", "restore-sessions-on-start"), Type: TypeBool,
 		Description: "Resume every interactive session that was running when the server last stopped. Default: false."})
+	add(agents("Sessions"), Entry{Key: Key("agents", "codex", "app-server-pilot"), Type: TypeBool, Label: "Codex App Server pilot",
+		Description: "Use the Codex App Server pilot for new plain Codex chats started on the web. Default: false."})
 	add(agents("Sessions"), Entry{Key: Key("agents", "fix-agent-remote-control"), Type: TypeBool,
 		Description: "Start Claude fix-agent sessions with remote control on."})
 	add(agents("Launch"), Entry{Key: Key("agents", "claude-args"), Type: TypeStringList,

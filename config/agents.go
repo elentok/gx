@@ -68,6 +68,8 @@ type AgentsConfig struct {
 	// FixAgentRemoteControl starts Claude fix-agent sessions with
 	// --remote-control.
 	FixAgentRemoteControl bool `json:"fix-agent-remote-control"`
+	// CodexAppServerPilot applies to new plain web chats only.
+	CodexAppServerPilot bool `json:"-"`
 }
 
 // AgentsBannersConfig switches interactive-session OS banners.

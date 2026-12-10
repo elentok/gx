@@ -111,12 +111,13 @@ export type SetAutoQueue = (body: AutoQueueRequest) => Promise<SessionResult>
 export const postAutoQueue: SetAutoQueue = postJson("/v1/sessions/auto-queue")
 export const postCancelAutoQueue: CancelAutoAdvance = postJson("/v1/sessions/auto-queue/cancel")
 
-/** The server's SessionStateToken: id, state and the status time in Unix nanoseconds. */
+/** The server's SessionStateToken, including the App Server turn when present. */
 export function stateToken(s: SessionInfo): string {
   const at = s.status_changed_at
   const nanos = (/\.(\d+)/.exec(at)?.[1] ?? "").padEnd(9, "0").slice(0, 9)
   const seconds = Math.floor(Date.parse(at.replace(/\.\d+/, "")) / 1000)
-  return `${s.id}:${s.status.state}:${BigInt(seconds) * 1_000_000_000n + BigInt(nanos)}`
+  const state = `${s.id}:${s.status.state}:${BigInt(seconds) * 1_000_000_000n + BigInt(nanos)}`
+  return s.codex_turn_id ? `${state}:${s.codex_turn_id}` : state
 }
 
 /** The server's SessionRowToken, sent with a stop or remove: id, run_started_at as the page holds it, and live or exited. A Working/Idle flip leaves it alone. */

@@ -95,6 +95,7 @@ func NewHolder() *cobra.Command {
 	cmd.Flags().BoolVar(&opts.Trust, "trust", false, "answer the harness's trust dialog")
 	cmd.Flags().IntVar(&opts.ProcCap, "proc-cap", 0, "cap the agent's process tree at this many processes of the uid (default none)")
 	cmd.Flags().BoolVar(&opts.HoldInput, "hold-input", false, "gx owns the input from launch until its first batch ends")
+	cmd.Flags().BoolVar(&opts.CodexAppServer, "codex-app-server", false, "host a private Codex App Server for the terminal")
 	_ = cmd.MarkFlagRequired("session-id")
 	_ = cmd.MarkFlagRequired("dir")
 	return cmd

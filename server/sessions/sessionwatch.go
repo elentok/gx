@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -94,6 +95,9 @@ func (mg *Manager) watchSession(dir, id string, run int, crashUntil time.Time, r
 	update := func(change func(*Meta) bool) {
 		mg.UpdateSessionMetaOrWarn(dir, id, func(m *Meta) bool { return m.Run == run && change(m) })
 	}
+	var codexThread string
+	stopCodex := func() {}
+	defer func() { stopCodex() }()
 	recordExit := func(exit string) {
 		// A switched agent that ends before idle has failed its switch.
 		if sw, ok := mg.switches.take(id, run); ok {
@@ -103,7 +107,7 @@ func (mg *Manager) watchSession(dir, id string, run int, crashUntil time.Time, r
 		if time.Now().Before(crashUntil) {
 			exit = wire.SessionExitCrashed
 		}
-		update(func(m *Meta) bool { return mg.recordSessionExit(m, exit) })
+		update(func(m *Meta) bool { return mg.recordHolderExit(dir, m, exit) })
 		NoteLoginError(mg, dir, id)
 	}
 	// A switch that never reached idle ends with its run.
@@ -155,6 +159,7 @@ func (mg *Manager) watchSession(dir, id string, run int, crashUntil time.Time, r
 		switch msg.Type {
 		case holder.StreamStatus:
 			st := SessionStatusOf(msg.Status)
+			var newCodexThread string
 			var prompt, signal string
 			var design chat.DesignRef
 			idleEdge, unconfirmed, published := false, false, false
@@ -239,8 +244,14 @@ func (mg *Manager) watchSession(dir, id string, run int, crashUntil time.Time, r
 					mg.Conv.SaveTotals(m.ConvSession(), m.ConversationID)
 					harness.CarryEditorOverride(m.ConversationID, msg.ConversationID)
 					m.ConversationID = msg.ConversationID
+					m.CodexTurnID = ""
 					mg.Conv.Record(m.ConvSession())
 					changed = true
+				}
+				if m.CodexAppServer && msg.ConversationID != "" && msg.ConversationID != codexThread {
+					newCodexThread = msg.ConversationID
+					changed = changed || m.CodexTurnID != ""
+					m.CodexTurnID = ""
 				}
 				if m.AutoName && msg.DisplayName != "" && msg.DisplayName != m.Name {
 					m.Name = msg.DisplayName
@@ -255,6 +266,11 @@ func (mg *Manager) watchSession(dir, id string, run int, crashUntil time.Time, r
 				published = changed
 				return changed
 			})
+			if newCodexThread != "" {
+				stopCodex()
+				codexThread = newCodexThread
+				stopCodex = mg.watchCodexApp(dir, id, codexThread, run)
+			}
 			// A dialog-only change leaves the meta equal, and the page reads the
 			// cards again only on a session update.
 			if msg.Dialog != dialog && !published {
@@ -390,6 +406,20 @@ func (mg *Manager) dialNewHolder(dir string) (*holder.HolderClient, error) {
 	}
 }
 
+// recordHolderExit carries the holder's App Server loss marker into the chat,
+// including when gx sees the exit after a restart.
+func (mg *Manager) recordHolderExit(dir string, m *Meta, exit string) bool {
+	if m.CodexAppServer && !m.Stopped && m.Status.State != wire.SessionExited {
+		if _, err := os.Stat(filepath.Join(dir, holder.CodexAppLostFile)); err == nil {
+			exit = wire.SessionExitCrashed
+			if !slices.Contains(m.Notices, wire.SessionNoticeCodexAppLost) {
+				m.Notices = append(m.Notices, wire.SessionNoticeCodexAppLost)
+			}
+		}
+	}
+	return mg.recordSessionExit(m, exit)
+}
+
 // recordSessionExit records the first exit seen and drops an untyped first
 // prompt; a stopped session exits clean whatever the signal left as its code.
 func (mg *Manager) recordSessionExit(m *Meta, exit string) bool {
@@ -407,6 +437,7 @@ func (mg *Manager) recordSessionExit(m *Meta, exit string) bool {
 	}
 	mg.markExited(m, exit)
 	m.FirstPrompt = ""
+	m.CodexTurnID = ""
 	// The unknown-command card outlives the person's Stop so Resend works after a restart.
 	if !m.Stopped || m.Actionable.Kind != wire.DeliveryUnknownCommand {
 		m.Actionable = wire.SessionActionable{}

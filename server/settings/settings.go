@@ -124,6 +124,8 @@ type Settings struct {
 	AgentsWritableDirectories []string
 	// AgentsFixAgentRemoteControl is read at each fix-agent start.
 	AgentsFixAgentRemoteControl bool
+	// CodexAppServerPilot is read when the web opens a new chat.
+	CodexAppServerPilot bool
 
 	// NotifyChannels is config notification-channels: each channel's switch and
 	// kind list. Read with holder.Load() on every send. Kept out of
@@ -236,6 +238,7 @@ func FromConfig(cfg config.Config) Settings {
 		AgentsClaudeArgs:            cfg.Agents.ClaudeArgs,
 		AgentsWritableDirectories:   cfg.Agents.WritableDirectories,
 		AgentsFixAgentRemoteControl: cfg.Agents.FixAgentRemoteControl,
+		CodexAppServerPilot:         cfg.Agents.CodexAppServerPilot,
 		NotifyChannels:              notifyChannelsFrom(cfg.NotificationChannels),
 		CPUWatchdog:                 cfg.CPUWatchdog,
 		Watchdog:                    cfg.Watchdog,

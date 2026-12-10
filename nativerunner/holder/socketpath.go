@@ -24,7 +24,11 @@ const aliasRoot = "/tmp"
 // Otherwise it is a short path derived only from dir, so the holder, a
 // restarted server and the CLI all compute the same one without extra state.
 func SocketPath(dir string) string {
-	direct := filepath.Join(dir, HolderSocketFile)
+	return socketPath(dir, HolderSocketFile)
+}
+
+func socketPath(dir, file string) string {
+	direct := filepath.Join(dir, file)
 	if len(direct) <= maxSocketPath {
 		return direct
 	}

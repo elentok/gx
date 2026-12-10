@@ -214,6 +214,19 @@ func TestLoadAgentsConfigDefaultsWhenBlockAbsent(t *testing.T) {
 	if cfg.Agents.Codex.Model != "gpt-6.1-sol" || cfg.Agents.Codex.Effort != "medium" {
 		t.Fatalf("Agents.Codex = %+v, want gpt-6.1-sol/medium", cfg.Agents.Codex)
 	}
+	if cfg.Agents.CodexAppServerPilot {
+		t.Fatal("Codex App Server pilot must be off by default")
+	}
+}
+
+func TestCodexAppServerPilotOptIn(t *testing.T) {
+	cfg, err := Parse([]byte(`{"agents":{"codex":{"app-server-pilot":true,"model":"gpt-test"}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.Agents.CodexAppServerPilot || cfg.Agents.Codex.Model != "gpt-test" {
+		t.Fatalf("app server pilot = %t, model = %q", cfg.Agents.CodexAppServerPilot, cfg.Agents.Codex.Model)
+	}
 }
 
 func TestLoadAgentsConfigPartialFillsMissingKeysFromDefaults(t *testing.T) {
