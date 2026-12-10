@@ -3,6 +3,7 @@ package livereads
 import (
 	"fmt"
 	"log/slog"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -48,13 +49,12 @@ func writeLines(t *testing.T, path string, lines ...string) {
 func TestConversationUsageCodexCategories(t *testing.T) {
 	src := fakeSource{codexHome: t.TempDir()}
 	path := filepath.Join(src.codexHome, "sessions", "rollout-"+testConv+".jsonl")
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	model := `{"type":"turn_context","payload":{"model":"gpt-6.2-sol"}}`
 	data := `{"type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":100,"cached_input_tokens":60,"cache_write_input_tokens":10},"total_token_usage":{"input_tokens":300,"cached_input_tokens":200,"cache_write_input_tokens":20,"output_tokens":50,"reasoning_output_tokens":30,"total_tokens":350},"model_context_window":475000}}}`
-	writeLines(t, path, data)
+	writeLines(t, path, model, data)
 	r := newReads(src, chat.Config{})
-	got := r.ConversationUsage(chat.Meta{ID: "s1", Harness: "codex", ConversationID: testConv})
+	m := chat.Meta{ID: "s1", Harness: "codex", ConversationID: testConv}
+	got := r.ConversationUsage(m)
 	if got == nil {
 		t.Fatal("no usage")
 	}
@@ -64,8 +64,32 @@ func TestConversationUsageCodexCategories(t *testing.T) {
 	if *got.Totals.InputTokens != 80 || *got.Totals.CacheReadTokens != 200 || *got.Totals.CacheCreationTokens != 20 || *got.Totals.OutputTokens != 50 || *got.Totals.ReasoningTokens != 30 {
 		t.Fatalf("categories = %+v", got.Totals)
 	}
-	if got.MainTokens != nil || got.SubagentTokens != nil || got.EstimatedCost != nil {
+	if got.MainTokens != nil || got.SubagentTokens != nil {
 		t.Fatalf("invented accounting: %+v", got)
+	}
+	assertEstimatedCost(t, got, 0.00073)
+
+	// Repeated counts add nothing. The next increment uses the new model's rate.
+	switched := `{"type":"turn_context","payload":{"model":"gpt-6.1-terra"}}`
+	next := `{"type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":100},"total_token_usage":{"input_tokens":400,"cached_input_tokens":200,"cache_write_input_tokens":20,"output_tokens":50,"total_tokens":450}}}}`
+	writeLines(t, path, model, data, data, switched, next)
+	assertEstimatedCost(t, r.ConversationUsage(m), 0.00083)
+
+	m.ConversationID = "019f7c18-0000-7382-a353-e80c020defdb"
+	if got := r.ConversationUsage(m); got != nil {
+		t.Fatalf("usage after /clear = %+v, want none", got)
+	}
+	writeLines(t, filepath.Join(filepath.Dir(path), "rollout-"+m.ConversationID+".jsonl"), switched, data)
+	assertEstimatedCost(t, r.ConversationUsage(m), 0.000365)
+}
+
+func assertEstimatedCost(t *testing.T, usage *wire.SessionUsage, want float64) {
+	t.Helper()
+	if usage == nil || usage.EstimatedCost == nil {
+		t.Fatalf("no estimated cost in %+v", usage)
+	}
+	if got := *usage.EstimatedCost; math.Abs(got-want) > 1e-9 {
+		t.Fatalf("estimated cost = %f, want %f", got, want)
 	}
 }
 

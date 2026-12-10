@@ -273,7 +273,7 @@ export function SessionView({
         {...chatView.composerEvents}
       >
         <AgentComposer
-          session={session}
+          session={historyCleared ? { ...session, usage: undefined } : session}
           onInterruptConfirm={chatView.onInterruptConfirm}
           connected={connected && chatty && !locked && !session.login_hold}
           lastMessage={chat?.messages.at(-1)?.id}

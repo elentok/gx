@@ -1,4 +1,5 @@
-import { Box, chakra } from "@chakra-ui/react"
+import { Box, chakra, Flex } from "@chakra-ui/react"
+import { formatCost } from "../epic/rows"
 import { useWide } from "../useWide"
 import type { SessionInfo } from "../generated/server"
 import { modelName } from "../modelName"
@@ -7,7 +8,7 @@ import { ContextBadge } from "./ContextBadge"
 import { switchRunning } from "./modelSwitch"
 import { ModelName } from "./ModelName"
 
-/** The line inside a composer's box: the model on the left, the context badge on the right. */
+/** The line inside a composer's box, with the model and conversation usage. */
 export function FooterLine({ session }: { session: SessionInfo }) {
   const wide = useWide()
   const switching = switchRunning(session)
@@ -21,6 +22,7 @@ export function FooterLine({ session }: { session: SessionInfo }) {
   const text = wide && effort ? `${model} · ${effort}` : model
   // The server sends no context reading for a harness other than Claude or Codex.
   const { context_tokens: tokens, context_level: level, context_ceiling: ceiling } = session
+  const cost = session.usage?.estimated_cost
   return (
     <Box
       data-testid="footer-line"
@@ -35,9 +37,16 @@ export function FooterLine({ session }: { session: SessionInfo }) {
         <ModelName session={session} text={text} switching={switching} />
         {switching && <chakra.span data-testid="switching-hint"> · switching</chakra.span>}
       </chakra.span>
-      {tokens != null && level && ceiling && (
-        <ContextBadge tokens={tokens} level={level} ceiling={ceiling} usage={session.usage} />
-      )}
+      <Flex align="center" gap="2" flexShrink="0">
+        {cost != null ? (
+          <chakra.span title="Estimated chat cost" fontVariantNumeric="tabular-nums">
+            ≈{formatCost(cost)}
+          </chakra.span>
+        ) : null}
+        {tokens != null && level && ceiling && (
+          <ContextBadge tokens={tokens} level={level} ceiling={ceiling} usage={session.usage} />
+        )}
+      </Flex>
     </Box>
   )
 }

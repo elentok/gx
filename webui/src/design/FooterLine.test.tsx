@@ -97,6 +97,7 @@ test("the popover splits Claude context and shows cumulative usage", async () =>
       },
     }),
   )
+  expect(screen.getByTitle("Estimated chat cost").textContent).toBe("≈$4.72")
   fireEvent.click(badge()!)
   const details = within(await screen.findByRole("dialog", { name: "Context usage" }))
   expect(details.getByText("Reused cache")).toBeTruthy()
@@ -113,6 +114,7 @@ test("Codex total tokens render without an estimated cost", async () => {
   render(
     session({ context_tokens: 70_000, context_level: "green", usage: { total_tokens: 300_000 } }),
   )
+  expect(screen.queryByTitle("Estimated chat cost")).toBeNull()
   fireEvent.click(badge()!)
   const details = within(await screen.findByRole("dialog", { name: "Context usage" }))
   expect(details.getByText("300K")).toBeTruthy()

@@ -35,6 +35,9 @@ func (l *Reads) readUsage(agent, path string) *wire.SessionUsage {
 			Compactions: usage.Compactions, ContextStale: usage.Stale,
 			ModelContextWindow: usage.Capacity, Scope: "thread",
 		}
+		if usage.EstimatedCost > 0 {
+			result.EstimatedCost = &usage.EstimatedCost
+		}
 		if current.InputTokens != nil {
 			result.InputTokens = int(*current.InputTokens)
 			if current.CacheReadTokens != nil {

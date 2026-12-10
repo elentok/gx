@@ -715,15 +715,25 @@ test("a /clear echo leaves with the old conversation, though the old one began w
 test("Codex /clear hides the old conversation before Codex reports the new conversation id", async () => {
   stubPrompt(accepted)
   let next = chat()
-  const { emit } = render([session("s-1", "p", { harness: "codex" })], "/agents/s-1", true, {
-    chat: async () => ({ kind: "ok", detail: next }),
-  })
+  const { emit } = render(
+    [
+      session("s-1", "p", {
+        harness: "codex",
+        usage: { total_tokens: 5000, estimated_cost: 0.08 },
+      }),
+    ],
+    "/agents/s-1",
+    true,
+    { chat: async () => ({ kind: "ok", detail: next }) },
+  )
   await screen.findByText("hello there")
+  expect(screen.getByTitle("Estimated chat cost").textContent).toBe("≈$0.08")
 
   await type("/clear ")
   fireEvent.click(sendButton())
   await vi.waitFor(() => expect(screen.queryByText("hello there")).toBeNull())
   expect(screen.queryByText("/clear")).toBeNull()
+  expect(screen.queryByTitle("Estimated chat cost")).toBeNull()
 
   await vi.waitFor(async () => expect((await composerBox()).value).toBe(""))
   await type("first prompt")

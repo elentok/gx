@@ -293,15 +293,23 @@ func (c *requestCounter) count(line sessionLine) (Request, bool) {
 		c.model = line.Payload.Model
 		return Request{}, false
 	}
+	if !line.isTokenCount() {
+		return Request{}, false
+	}
+	r, grew := c.advance(line.Payload.Info.TotalTokenUsage, line.Payload.Info.LastTokenUsage.InputTokens)
+	r.At = line.Timestamp
+	return r, grew
+}
+
+func (c *requestCounter) advance(next TokenBreakdown, prompt int) (Request, bool) {
 	// A total without input_tokens is skipped: taking it as zeros would make
 	// the next difference the whole session.
-	next := line.Payload.Info.TotalTokenUsage
-	if !line.isTokenCount() || next.Input == nil {
+	if next.Input == nil {
 		return Request{}, false
 	}
 	r, grew := requestSince(c.total, next)
 	c.total = next
-	r.At, r.Model, r.Prompt = line.Timestamp, c.model, line.Payload.Info.LastTokenUsage.InputTokens
+	r.Model, r.Prompt = c.model, prompt
 	return r, grew
 }
 

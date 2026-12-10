@@ -107,7 +107,7 @@ func newFollowers(t *testing.T) *followers {
 	t.Helper()
 	f := &followers{t: t, path: filepath.Join(t.TempDir(), "rollout.jsonl")}
 	chat := NewChatFollower("", newShape, func() { f.lines++ })
-	usage := NewUsageFollower()
+	usage := NewUsageFollower(nil)
 	f.chat = func() FollowedChat {
 		t.Helper()
 		got, err := chat.Read(f.path)

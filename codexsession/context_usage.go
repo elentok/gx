@@ -19,13 +19,15 @@ type ContextUsage struct {
 	Stale                    bool
 	Capacity                 int
 	Latest, Total            TokenBreakdown
+	EstimatedCost            float64
 }
 
 type usageLine struct {
 	Type    string `json:"type"`
 	Payload struct {
-		Type string `json:"type"`
-		Info *struct {
+		Type  string `json:"type"`
+		Model string `json:"model"`
+		Info  *struct {
 			Latest   TokenBreakdown `json:"last_token_usage"`
 			Total    TokenBreakdown `json:"total_token_usage"`
 			Capacity int            `json:"model_context_window"`
@@ -43,12 +45,18 @@ func ReadContextUsage(path string) (ContextUsage, error) {
 
 // usageState builds a ContextUsage one rollout line at a time.
 type usageState struct {
-	result ContextUsage
+	result       ContextUsage
+	priceRequest func(Request) float64
+	requests     requestCounter
 	// previous is the signature of the last request reading.
 	previous string
 }
 
 func (s *usageState) add(line usageLine) {
+	if line.Type == "turn_context" {
+		s.requests.model = line.Payload.Model
+		return
+	}
 	if line.Type == "compacted" {
 		s.result.Compactions++
 		s.result.Stale = true
@@ -63,6 +71,15 @@ func (s *usageState) add(line usageLine) {
 	}
 	if info.Total.Total > 0 {
 		s.result.Total = info.Total
+	}
+	if s.priceRequest != nil {
+		var prompt int
+		if info.Latest.Input != nil {
+			prompt = int(*info.Latest.Input)
+		}
+		if r, grew := s.requests.advance(info.Total, prompt); grew {
+			s.result.EstimatedCost += s.priceRequest(r)
+		}
 	}
 	// Codex can emit a local estimate with input=0 after compaction. Keep the
 	// last request reading and its stale marker until a fresh request arrives.

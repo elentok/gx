@@ -53,7 +53,7 @@ func New(d Deps) *Reads {
 		cfg: d.Config, src: d.Source, chat: d.Chat,
 		commandLists: commandlist.NewCache(d.Config.CommandListAge, nil),
 		claudeUsage:  metrics.NewUsageFollower(),
-		codexUsage:   codexsession.NewUsageFollower(),
+		codexUsage:   codexsession.NewUsageFollower(metrics.CodexRequestCost),
 	}
 	l.claudeUsage.Clock, l.codexUsage.Clock = l.now, l.now
 	return l
