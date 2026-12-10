@@ -14,6 +14,7 @@ import (
 	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets/epicstamp"
+	"github.com/elentok/gx/tickets/ticketgit"
 )
 
 // idleCommit commits a file with a date outside the scan's active window.
@@ -81,11 +82,27 @@ func TestCleanupAgent_ARepeatPressDoesNotStartASecond(t *testing.T) {
 	h := startAgentFixture(t, true)
 	ctx := context.Background()
 
-	if res, err := h.Client.Reads.StartCleanupAgent(ctx, ops.CleanupWriteRequest{Project: "proj"}); err != nil || res.Refused {
-		t.Fatalf("first: %+v, %v", res, err)
+	// Keep the first ticket queued while we reproduce a partially written
+	// commondir file without racing the real worktree setup.
+	if res, err := h.Client.Queue.Pause(ctx); err != nil || res.Refused {
+		t.Fatalf("pause queue: %+v, %v", res, err)
+	}
+	first, err := h.Client.Reads.StartCleanupAgent(ctx, ops.CleanupWriteRequest{Project: "proj"})
+	if err != nil || first.Refused || first.Address == "" {
+		t.Fatalf("first: %+v, %v", first, err)
+	}
+	repo := ticketgit.ProjectRepoRoot(h.TicketStore, "proj")
+	worktree := filepath.Join(t.TempDir(), "starting")
+	gitIn(t, repo, "worktree", "add", "--detach", worktree)
+	commonDir := filepath.Join(repo, ".git", "worktrees", "starting", "commondir")
+	if err := os.Truncate(commonDir, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.Client.Reads.Cleanup(ctx, "proj"); err == nil || !strings.Contains(err.Error(), "commondir") {
+		t.Fatalf("cleanup scan: %v, want the incomplete worktree error", err)
 	}
 	res, err := h.Client.Reads.StartCleanupAgent(ctx, ops.CleanupWriteRequest{Project: "proj"})
-	if err != nil || !res.Refused || res.Reason != wire.ReasonDuplicateLive {
+	if err != nil || !res.Refused || res.Reason != wire.ReasonDuplicateLive || res.Address != first.Address {
 		t.Fatalf("second: %+v, %v", res, err)
 	}
 }

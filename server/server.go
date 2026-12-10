@@ -507,8 +507,9 @@ func New(cfg Config) (*Server, error) {
 		s.log.Error("rest engine start failed", "err", err)
 	}
 	s.cleanup = cleanup.New(cleanup.Deps{TicketStore: cfg.TicketStore, Env: cfg.Env, Events: events,
-		Sessions:     func() ([]wire.SessionInfo, error) { return s.sessions.ListSessions() },
-		SubmitOneOff: s.oneOffs.Submit,
+		Sessions:               func() ([]wire.SessionInfo, error) { return s.sessions.ListSessions() },
+		SubmitOneOff:           s.oneOffs.Submit,
+		DuplicateOneOffRefusal: queue.DuplicateOneOffRefusal,
 		StartRefusal: func(project string) (wire.SessionResult, bool) {
 			return s.sessions.ClaudeStartRefusal(s.projects.LaunchHarness(project))
 		},

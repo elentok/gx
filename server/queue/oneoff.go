@@ -171,10 +171,8 @@ func (o *OneOffs) oneOffValidate(req wire.OneOffRequest, scheduledFor time.Time,
 	if _, err := tickets.ParseAddress(tickets.Address{Project: project, Epic: slug, ID: "01"}.String(), tickets.AddressContext{}); err != nil {
 		return oneOffRefusal(wire.ReasonInvalidAddress, "name "+slug+" is not usable in a ticket address"), nil
 	}
-	if dup, err := liveDuplicate(dir, req.Unique); err != nil {
-		return wire.OneOffResult{}, err
-	} else if dup != nil {
-		return dup.refusal(project, dir)
+	if res, err := DuplicateOneOffRefusal(dir, req.Unique); err != nil || res.Refused {
+		return res, err
 	}
 	tk := schema.Ticket{Status: schema.StatusOpen, Type: typ, Notify: req.Notify, Unique: req.Unique, ScheduledFor: scheduledFor, ExpectedContextWindow: req.ExpectedContextWindow}
 	if refused := o.oneOffOptionsRefusal(project, req); refused != nil {
@@ -283,6 +281,16 @@ func (q *Queue) queueRaise(root RootRef, front bool) (wire.QueueResult, error) {
 // duplicate is the live ticket a submit's dedupe key collides with.
 type duplicate struct {
 	epic, id string
+}
+
+// DuplicateOneOffRefusal reports and records a live duplicate. Callers can
+// use it before preparing a prompt, and Submit checks again before writing.
+func DuplicateOneOffRefusal(projectDir, key string) (wire.OneOffResult, error) {
+	dup, err := liveDuplicate(projectDir, key)
+	if err != nil || dup == nil {
+		return wire.OneOffResult{}, err
+	}
+	return dup.refusal(tickets.ProjectName(projectDir), projectDir)
 }
 
 // liveDuplicate finds a ticket of the project carrying key that is not done or

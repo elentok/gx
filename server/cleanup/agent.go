@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
+	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/oneoff"
 )
 
@@ -20,6 +22,21 @@ func (c *Cleanup) agentWrite(w http.ResponseWriter, r *http.Request) {
 // branches and epics no button can decide. A repeat press while one is live
 // is refused by the one-off's Unique key.
 func (c *Cleanup) StartAgent(project string) (wire.OneOffResult, error) {
+	dir, err := tickets.ProjectDirByName(c.d.TicketStore, project)
+	if err != nil {
+		return wire.OneOffResult{}, err
+	}
+	lock, _ := c.agentStarts.LoadOrStore(project, &sync.Mutex{})
+	mu := lock.(*sync.Mutex)
+	mu.Lock()
+	defer mu.Unlock()
+
+	// The first ticket can already be creating its worktree. Refuse a repeat
+	// before scanning Git, which can see the worktree's incomplete metadata.
+	key := "cleanup-agent:" + project
+	if res, err := c.d.DuplicateOneOffRefusal(dir, key); err != nil || res.Refused {
+		return res, err
+	}
 	rep, err := c.Report(project)
 	if err != nil {
 		return wire.OneOffResult{}, err
@@ -46,7 +63,7 @@ func (c *Cleanup) StartAgent(project string) (wire.OneOffResult, error) {
 		Project: project,
 		Name:    oneoff.Slug("cleanup-agent"),
 		Type:    "prompt",
-		Unique:  "cleanup-agent:" + project,
+		Unique:  key,
 		Notify:  true,
 	})
 }
