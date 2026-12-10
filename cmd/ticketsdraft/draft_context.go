@@ -179,6 +179,8 @@ func (d Deps) runContext(o contextOptions, w io.Writer) error {
 	_, pack.rgOK = lookRg()
 	pack.ts = newTSServers(pack.finder, noLSP)
 	defer pack.ts.Close()
+	pack.py = newLSPServers(pyLang, pack.finder, noLSP)
+	defer pack.py.Close()
 	fmt.Fprintf(w, "context pack at %s\n", co.Commit)
 	for _, b := range blocks {
 		if len(slugs) == 0 || slices.Contains(slugs, b.Slug) {
@@ -188,8 +190,10 @@ func (d Deps) runContext(o contextOptions, w io.Writer) error {
 	if note := pack.finder.goplsNote(); note != "" {
 		fmt.Fprintf(w, "note: %s\n", note)
 	}
-	if note := pack.ts.note(); note != "" {
-		fmt.Fprintf(w, "note: %s\n", note)
+	for _, s := range []*lspServers{pack.ts, pack.py} {
+		if note := s.note(); note != "" {
+			fmt.Fprintf(w, "note: %s\n", note)
+		}
 	}
 	return nil
 }
@@ -206,7 +210,7 @@ type contextPack struct {
 	w      io.Writer
 	finder *callerFinder
 	rgOK   bool
-	ts     *tsServers
+	ts, py *lspServers
 	seen   map[string]string
 	// headed is the files whose size line the current ticket printed.
 	headed map[string]bool
@@ -245,10 +249,15 @@ func (p *contextPack) ticket(b ticketPointers) {
 }
 
 func (p *contextPack) addDir(dirs map[string][]string, file string) {
-	kind := "go"
-	if isTS(file) {
+	var kind string
+	switch {
+	case isTS(file):
 		kind = "ts"
-	} else if !strings.HasSuffix(file, ".go") {
+	case isPy(file):
+		kind = "py"
+	case strings.HasSuffix(file, ".go"):
+		kind = "go"
+	default:
 		return
 	}
 	if _, err := os.Stat(filepath.Join(p.root, file)); err == nil {
@@ -303,8 +312,11 @@ func (p *contextPack) lineRange(ptr pointer, data []byte, total int) string {
 }
 
 func (p *contextPack) symbol(ptr pointer, data []byte) string {
-	if isTS(ptr.File) {
-		return p.tsSymbol(ptr, data)
+	switch {
+	case isTS(ptr.File):
+		return p.lspSymbol(ptr, data, p.ts, tsDeclHead)
+	case isPy(ptr.File):
+		return p.lspSymbol(ptr, data, p.py, pyDeclHead)
 	}
 	if !strings.HasSuffix(ptr.File, ".go") {
 		return p.textSymbol(ptr)
@@ -379,9 +391,12 @@ func (p *contextPack) packageDigest(slug, key string, pointed []string) {
 				continue
 			}
 			var helpers []string
-			if kind == "ts" {
+			switch kind {
+			case "ts":
 				helpers = tsHelpers(filepath.Dir(test), filepath.Base(test), data)
-			} else {
+			case "py":
+				helpers = pyHelpers(filepath.Dir(test), filepath.Base(test), data)
+			default:
 				helpers = testHelpers(filepath.Dir(test), filepath.Base(test), data)
 			}
 			for _, h := range helpers[:min(len(helpers), maxHelpers)] {
@@ -413,7 +428,7 @@ func (p *contextPack) listTests(kind, dir string) {
 		files = append(files, fmt.Sprintf("%s (%d lines)", name, bytes.Count(data, []byte("\n"))))
 	}
 	label := "package"
-	if kind == "ts" {
+	if kind != "go" {
 		label = "directory"
 	}
 	if len(files) == 0 {
@@ -424,14 +439,19 @@ func (p *contextPack) listTests(kind, dir string) {
 }
 
 func isTestFile(kind, name string) bool {
-	if kind == "ts" {
+	switch kind {
+	case "ts":
 		return isTS(name) && testFileRe.MatchString(name)
+	case "py":
+		return pyTestFileRe.MatchString(filepath.Base(name))
 	}
 	return strings.HasSuffix(name, "_test.go")
 }
 
 // ownTestFiles are the test files of file that exist: the file itself when it
-// is a test, else `x_test.go` for `x.go`, `x.test.ts(x)` or `x.e2e.ts` for `x.ts(x)`.
+// is a test, else `x_test.go` for `x.go`, `x.test.ts(x)` or `x.e2e.ts` for
+// `x.ts(x)`, and for `d/x.py` `d/test_x.py`, `d/x_test.py`, `d/tests/test_x.py`
+// or `tests/test_x.py`.
 func ownTestFiles(root, kind, file string) []string {
 	base := file
 	var names []string
@@ -441,6 +461,8 @@ func ownTestFiles(root, kind, file string) []string {
 	case kind == "ts":
 		base = strings.TrimSuffix(strings.TrimSuffix(file, ".tsx"), ".ts")
 		names = []string{base + ".test.ts", base + ".test.tsx", base + ".e2e.ts"}
+	case kind == "py":
+		names = pyTestNames(file)
 	default:
 		names = []string{strings.TrimSuffix(file, ".go") + "_test.go"}
 	}

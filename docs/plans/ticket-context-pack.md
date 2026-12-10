@@ -52,6 +52,21 @@ answers "who uses this symbol" from the CLI, so usages come from rg, not a new d
 - [x] `--no-lsp` also skips the TypeScript server
 - [x] The call log (`lsp-calls.jsonl`) takes these calls with `tool: "tsc-lsp"` and `subcommand` set to the LSP method (`initialize`, `textDocument/references`); `position` is `file:line:col`, or the project directory for `initialize`
 
+## Python
+
+Proof of concept with pyrefly 1.4.0 (`pyrefly lsp`, stdio): `initialize` takes 3-8ms, the first
+`references` 70-190ms on a 227-file, 65k-line project, later ones about 1ms. Two findings shape the
+code: with no `pyproject.toml` or `pyrefly.toml` it indexes nothing and answers with the open file's
+uses only, and with the default `--indexing-mode lazy-non-blocking-background` the first answers miss
+other files (indexing runs behind them). `lazy-blocking` waits for the index.
+
+- [x] `draft_context_py.go`: declaration finder for `.py`/`.pyi` (def, async def, class with its decorators and body cut at 30 lines, top-level assignments, `Class.method` and `Class.attribute` at the class body's indent)
+- [x] Helpers: top-level defs of the own test file that do not start with `test`. Own test files of `d/x.py`: `d/test_x.py`, `d/x_test.py`, `d/tests/test_x.py`, `tests/test_x.py`. The directory lists `test_*.py`, `*_test.py` and `conftest.py`
+- [x] Usages from `pyrefly lsp --indexing-mode lazy-blocking`, one server per project directory (the nearest one holding `pyrefly.toml` or `pyproject.toml`), same budgets, same client, `includeDeclaration: false`. A line with two uses is listed once
+- [x] Binary discovery (`findPyrefly`): `.venv/bin/pyrefly` or `venv/bin/pyrefly` from the file's directory up to the checkout root, then `PATH`. Missing binary or config: rg, plus `note: no pyrefly in .venv/bin, venv/bin or on PATH; ...` or `note: no pyproject.toml or pyrefly.toml from the file up to the checkout root; used rg for N Python symbol(s)`. No config means no server: its partial answer would read as verified
+- [x] Log tool `pyrefly-lsp`; empty, failed and timed-out answers log and note as for the TypeScript server. `--no-lsp` skips it
+- [x] The TypeScript server code is now per-language (`lspLang`, `lspServers`); `gx evolve` groups by tool, so it needs no change
+
 ## Rename to lsp
 
 - [x] The log is `lsp-calls.jsonl` (same directory), since gopls and the TypeScript server share it. The old `gopls-calls.jsonl` is no longer written and is not migrated

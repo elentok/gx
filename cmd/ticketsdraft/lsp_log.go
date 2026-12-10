@@ -18,8 +18,8 @@ func (f *callerFinder) logGoplsCall(sub, position string, start time.Time, err e
 	f.logLSPCall("gopls", sub, position, start, err)
 }
 
-// logLSPCall is logGoplsCall for any language server: tool is "gopls" or
-// "tsc-lsp", sub the gopls subcommand or the LSP method.
+// logLSPCall is logGoplsCall for any language server: tool is "gopls",
+// "tsc-lsp" or "pyrefly-lsp", sub the gopls subcommand or the LSP method.
 func (f *callerFinder) logLSPCall(tool, sub, position string, start time.Time, err error) {
 	call := lspcalls.Record{
 		Time: start.UTC(), Tool: tool, Subcommand: sub, Position: position,

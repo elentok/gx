@@ -17,8 +17,8 @@ import (
 	"github.com/elentok/gx/lspcalls"
 )
 
-// The fake TypeScript server is this test binary, started through a tsc script
-// that sets fakeLSPEnv. No real tsc, node or gopls runs.
+// The fake language server is this test binary, started through a tsc or
+// pyrefly script that sets fakeLSPEnv. No real tsc, node, pyrefly or gopls runs.
 const fakeLSPEnv = "TICKETSDRAFT_FAKE_LSP"
 
 func init() {
@@ -35,6 +35,7 @@ func runFakeLSP() {
 	logf, _ := os.OpenFile(os.Getenv("FAKE_LSP_LOG"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	record := func(format string, a ...any) { fmt.Fprintf(logf, format+"\n", a...) }
 	record("pid %d", os.Getpid())
+	record("args %s", strings.Join(os.Args[1:], " "))
 	in := bufio.NewReader(os.Stdin)
 	write := func(v any) {
 		b, _ := json.Marshal(v)
@@ -123,20 +124,38 @@ func runFakeLSP() {
 	}
 }
 
-// fakeTsc writes the tsc script of the fake server into dir/lib/tsc and returns
+// fakeTsc writes the tsc script of the fake server into libDir and returns
 // the server's event log.
 func fakeTsc(t *testing.T, libDir, mode, refs string) string {
 	t.Helper()
+	return fakeServer(t, filepath.Join(libDir, "tsc"), mode, refs)
+}
+
+// fakeServer writes a script at path that starts the fake server, and returns
+// the server's event log. It refuses a path outside the temp directory and a
+// file that exists, so it never overwrites a real binary.
+func fakeServer(t *testing.T, path, mode, refs string) string {
+	t.Helper()
+	tmp, err := filepath.EvalSymlinks(os.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(path, os.TempDir()) && !strings.HasPrefix(path, tmp) {
+		t.Fatalf("fake server at %s: not under the temp directory", path)
+	}
+	if _, err := os.Lstat(path); err == nil {
+		t.Fatalf("fake server at %s: the file exists", path)
+	}
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
 	log := filepath.Join(t.TempDir(), "lsp.log")
 	script := fmt.Sprintf("#!/bin/sh\n%s=1 FAKE_LSP_LOG=%q FAKE_LSP_MODE=%q FAKE_LSP_REFS=%q exec %q \"$@\"\n", fakeLSPEnv, log, mode, refs, exe)
-	if err := os.MkdirAll(libDir, 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(libDir, "tsc"), []byte(script), 0o755); err != nil {
+	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	return log

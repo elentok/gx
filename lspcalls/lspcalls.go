@@ -1,5 +1,5 @@
 // Package lspcalls is the log of language-server calls (gopls, the TypeScript
-// server) that `gx tickets draft` and its verbs append to, and that
+// server, pyrefly) that `gx tickets draft` and its verbs append to, and that
 // `gx evolve inputs` digests.
 package lspcalls
 

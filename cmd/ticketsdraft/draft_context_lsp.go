@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,7 +22,8 @@ import (
 
 const (
 	// The TypeScript server loaded a 1,000-file project in under a second on
-	// gx, so these are loose: a hung server costs at most contextLSPTotal.
+	// gx, and pyrefly a 227-file one in 0.2s, so these are loose: a hung server
+	// costs at most contextLSPTotal.
 	contextLSPFirst = 20 * time.Second
 	contextLSPTotal = 40 * time.Second
 )
@@ -98,9 +100,9 @@ type lspMessage struct {
 	} `json:"error,omitempty"`
 }
 
-// startLSP starts bin as `bin --lsp --stdio` in dir and does the handshake.
-func startLSP(ctx context.Context, bin, dir string, env []string) (*lspClient, error) {
-	cmd := exec.Command(bin, "--lsp", "--stdio")
+// startLSP starts `bin args...` in dir and does the handshake.
+func startLSP(ctx context.Context, bin string, args []string, dir string, env []string) (*lspClient, error) {
+	cmd := exec.Command(bin, args...)
 	cmd.Dir = dir
 	cmd.Env = append([]string{}, env...)
 	in, err := cmd.StdinPipe()
@@ -230,17 +232,14 @@ type lspLocation struct {
 	} `json:"range"`
 }
 
-// references opens file (a path relative to the server's root) and asks for the
-// references of the symbol at the 1-based line and column, without its
-// declaration. It returns absolute-path:line text.
-func (c *lspClient) references(ctx context.Context, file, text string, line, col int) ([]string, error) {
+// references opens file (a path relative to the server's root) as language
+// lang and asks for the references of the symbol at the 1-based line and
+// column, without its declaration. It returns absolute-path:line text, each
+// line once.
+func (c *lspClient) references(ctx context.Context, file, lang, text string, line, col int) ([]string, error) {
 	uri := fileURI(filepath.Join(c.root, file))
 	if !c.opened[uri] {
 		c.opened[uri] = true
-		lang := "typescript"
-		if strings.HasSuffix(file, ".tsx") {
-			lang = "typescriptreact"
-		}
 		err := c.send(map[string]any{"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": map[string]any{
 			"textDocument": map[string]any{"uri": uri, "languageId": lang, "version": 1, "text": text},
 		}})
@@ -266,14 +265,51 @@ func (c *lspClient) references(ctx context.Context, file, text string, line, col
 		if err != nil {
 			continue
 		}
-		out = append(out, fmt.Sprintf("%s:%d", filepath.FromSlash(u.Path), l.Range.Start.Line+1))
+		// pyrefly answers once per use, so a line with two uses comes twice.
+		if ref := fmt.Sprintf("%s:%d", filepath.FromSlash(u.Path), l.Range.Start.Line+1); !slices.Contains(out, ref) {
+			out = append(out, ref)
+		}
 	}
 	return out, nil
 }
 
-// tsServers are the TypeScript servers of one run, one per project directory,
-// started on first use and killed by Close.
-type tsServers struct {
+// lspLang is what the servers of one language need.
+type lspLang struct {
+	// tool is the call log's tool name; server names it in notes.
+	tool, server string
+	// name is the language in notes: "used rg for N <name> symbol(s)".
+	name string
+	args []string
+	// globs narrow the rg check command to the language's files.
+	globs  []string
+	isFile func(file string) bool
+	// find is the binary and the project directory the server runs in for
+	// file, or why there is none.
+	find       func(root, file string) (bin, dir, missing string)
+	languageID func(file string) string
+}
+
+var tsLang = lspLang{
+	tool: "tsc-lsp", server: "tsc language server", name: "TypeScript",
+	args: []string{"--lsp", "--stdio"}, globs: []string{"*.ts", "*.tsx"}, isFile: isTS,
+	find: func(root, file string) (string, string, string) {
+		if bin, dir := findTsc(root, file); bin != "" {
+			return bin, dir, ""
+		}
+		return "", "", "no native TypeScript binary under node_modules (TypeScript 7)"
+	},
+	languageID: func(file string) string {
+		if strings.HasSuffix(file, ".tsx") {
+			return "typescriptreact"
+		}
+		return "typescript"
+	},
+}
+
+// lspServers are the servers of one language in one run, one per project
+// directory, started on first use and killed by Close.
+type lspServers struct {
+	lang                lspLang
 	env                 []string
 	root, commit        string
 	finder              *callerFinder
@@ -288,42 +324,46 @@ type tsServers struct {
 	empties int
 }
 
-func newTSServers(finder *callerFinder, noLSP bool) *tsServers {
-	return &tsServers{
-		env: finder.env, root: finder.root, commit: finder.commit, finder: finder, clients: map[string]*lspClient{},
+func newTSServers(finder *callerFinder, noLSP bool) *lspServers {
+	return newLSPServers(tsLang, finder, noLSP)
+}
+
+func newLSPServers(lang lspLang, finder *callerFinder, noLSP bool) *lspServers {
+	return &lspServers{
+		lang: lang, env: finder.env, root: finder.root, commit: finder.commit, finder: finder, clients: map[string]*lspClient{},
 		first: contextLSPFirst, total: contextLSPTotal, disabled: noLSP,
 	}
 }
 
 // Close kills every server.
-func (s *tsServers) Close() {
+func (s *lspServers) Close() {
 	for _, c := range s.clients {
 		c.Close()
 	}
 }
 
-// note is the one-line notice that the TypeScript server was missing or failed
-// and rg stood in, or "".
-func (s *tsServers) note() string {
+// note is the one-line notice that the server was missing or failed and rg
+// stood in, or "".
+func (s *lspServers) note() string {
 	var notes []string
 	if s.failure != "" {
-		notes = append(notes, fmt.Sprintf("%s; used rg for %d TypeScript symbol(s)", s.failure, s.fallbacks-s.empties))
+		notes = append(notes, fmt.Sprintf("%s; used rg for %d %s symbol(s)", s.failure, s.fallbacks-s.empties, s.lang.name))
 	}
 	if s.empties > 0 {
-		notes = append(notes, fmt.Sprintf("tsc language server returned no references; used rg for %d TypeScript symbol(s)", s.empties))
+		notes = append(notes, fmt.Sprintf("%s returned no references; used rg for %d %s symbol(s)", s.lang.server, s.empties, s.lang.name))
 	}
 	return strings.Join(notes, "; ")
 }
 
 // usages is the verified usage list of the symbol declared at line and col of
 // file, and whether the server answered. It records why when it did not.
-func (s *tsServers) usages(file string, text []byte, line, col int) (string, bool) {
+func (s *lspServers) usages(file string, text []byte, line, col int) (string, bool) {
 	if s.disabled {
 		return "", false
 	}
-	bin, dir := findTsc(s.root, file)
-	if bin == "" {
-		s.fail("no native TypeScript binary under node_modules (TypeScript 7)", false)
+	bin, dir, missing := s.lang.find(s.root, file)
+	if missing != "" {
+		s.fail(missing, false)
 		return "", false
 	}
 	if s.deadline.IsZero() {
@@ -338,13 +378,14 @@ func (s *tsServers) usages(file string, text []byte, line, col int) (string, boo
 	defer cancel()
 	defer func() { s.firstDone = true }()
 
+	tool := s.lang.tool
 	client := s.clients[dir]
 	if client == nil {
 		start := time.Now()
-		c, err := startLSP(ctx, bin, dir, s.env)
-		s.finder.logLSPCall("tsc-lsp", "initialize", dir, start, err)
+		c, err := startLSP(ctx, bin, s.lang.args, dir, s.env)
+		s.finder.logLSPCall(tool, "initialize", dir, start, err)
 		if err != nil {
-			s.fail("tsc language server failed ("+lspReason(err)+")", true)
+			s.fail(s.lang.server+" failed ("+lspReason(err)+")", true)
 			return "", false
 		}
 		client = c
@@ -356,14 +397,14 @@ func (s *tsServers) usages(file string, text []byte, line, col int) (string, boo
 	if relErr != nil {
 		inProject = file
 	}
-	refs, err := client.references(ctx, inProject, string(text), line, col)
+	refs, err := client.references(ctx, inProject, s.lang.languageID(file), string(text), line, col)
 	logged := err
 	if err == nil && len(refs) == 0 {
 		logged = errEmptyResult
 	}
-	s.finder.logLSPCall("tsc-lsp", "textDocument/references", pos, start, logged)
+	s.finder.logLSPCall(tool, "textDocument/references", pos, start, logged)
 	if err != nil {
-		s.fail("tsc language server failed ("+lspReason(err)+")", true)
+		s.fail(s.lang.server+" failed ("+lspReason(err)+")", true)
 		return "", false
 	}
 	if len(refs) == 0 {
@@ -382,7 +423,7 @@ func (s *tsServers) usages(file string, text []byte, line, col int) (string, boo
 }
 
 // fail turns the servers off for the rest of the run and remembers why.
-func (s *tsServers) fail(reason string, kill bool) {
+func (s *lspServers) fail(reason string, kill bool) {
 	if s.failure == "" {
 		s.failure = reason
 	}

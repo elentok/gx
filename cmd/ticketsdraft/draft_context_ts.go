@@ -147,10 +147,11 @@ func tsSignature(lines []string, i int) string {
 	return strings.TrimSpace(b.String())
 }
 
-// tsSymbol prints the digest of a TypeScript symbol pointer and returns why it
-// could not, or "".
-func (p *contextPack) tsSymbol(ptr pointer, data []byte) string {
-	line, text, ok := tsDeclHead(data, ptr.Symbol)
+// lspSymbol prints the digest of a symbol pointer of a language the servers
+// read (TypeScript, Python), and returns why it could not, or "". declHead
+// finds the declaration; usages come from the server, else from rg.
+func (p *contextPack) lspSymbol(ptr pointer, data []byte, servers *lspServers, declHead func([]byte, string) (int, string, bool)) string {
+	line, text, ok := declHead(data, ptr.Symbol)
 	if !ok {
 		return "no declaration of `" + ptr.Symbol + "`"
 	}
@@ -160,11 +161,11 @@ func (p *contextPack) tsSymbol(ptr pointer, data []byte) string {
 	}
 	name := lastSegment(ptr.Symbol)
 	if col := nameColumn(data, line, name); col > 0 {
-		if list, ok := p.ts.usages(ptr.File, data, line, col); ok {
+		if list, ok := servers.usages(ptr.File, data, line, col); ok {
 			fmt.Fprintf(p.w, "  usages: %s\n", list)
 			return ""
 		}
-		p.ts.fallbacks++
+		servers.fallbacks++
 	}
 	if !p.rgOK {
 		fmt.Fprintln(p.w, "  usages: not read (rg is not on PATH)")
@@ -173,11 +174,11 @@ func (p *contextPack) tsSymbol(ptr pointer, data []byte) string {
 	var uses []string
 	decl := fmt.Sprintf("%s:%d", ptr.File, line)
 	for _, l := range p.finder.rgLines(name) {
-		if isTS(strings.SplitN(l, ":", 2)[0]) && l != decl {
+		if servers.lang.isFile(strings.SplitN(l, ":", 2)[0]) && l != decl {
 			uses = append(uses, l)
 		}
 	}
-	fmt.Fprintf(p.w, "  usages: rg result, not verified: %s%s\n", p.finder.summarize(uses), checkWith(name, "*.ts", "*.tsx"))
+	fmt.Fprintf(p.w, "  usages: rg result, not verified: %s%s\n", p.finder.summarize(uses), checkWith(name, servers.lang.globs...))
 	return ""
 }
 

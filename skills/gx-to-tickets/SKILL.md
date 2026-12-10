@@ -101,7 +101,8 @@ your pointers.
 entry points, test helpers, the function that decides the current behaviour. After `draft`, write them
 to a pointers file next to the manifest: a `<slug>:` line per ticket, then one indented pointer per line
 (`path`, `path:Symbol`, `path:12-40`). `gx tickets draft context` turns them into a pack, so a writer
-reads the pack and not seven copies of the same files.
+reads the pack and not seven copies of the same files. It reads symbols of Go, TypeScript and Python
+files; for other files a symbol gets rg hits.
 
 **Code areas.** In a Design, first read the map: `gx tickets show <project:epic> --section "Code areas"`
 (the epic without `-impl`). With that section, cut tickets inside its areas, group them by area and
