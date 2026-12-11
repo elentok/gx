@@ -32,6 +32,7 @@ const CHART_TITLES = [
   "Tokens",
   "Spend (est.)",
   "One-off spend (est.)",
+  "Judge spend (est.)",
   "Words read",
   "Questions asked",
   "Pauses",

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import { exactCount, shortCount } from "../ui/stat-card/format"
-import { costCardProps, oneOffSpendCard } from "./costCards"
+import { costCardProps, groupSpendCard } from "./costCards"
 import { axisOf, type Stats } from "./stats"
 
 const amount = (value: number, no_data = false) => ({ value, no_data })
@@ -16,17 +16,17 @@ const tokens = (stats: Stats) =>
     (stamps) => (stamps ? " · stamps" : ""),
   )
 
-test("one-off spend excludes other groups and distinguishes quiet days from missing prices", () => {
+test.each(["One-off", "Judge"] as const)("%s spend keeps missing prices distinct", (group) => {
   const stats = statsOf(
     {
       groups: [
         {
-          group: "Queue",
+          group: group === "Judge" ? "One-off" : "Judge",
           spend: [amount(90)],
           harness: [{ claude: { tokens: 100, dollars: 90 } }],
         },
         {
-          group: "One-off",
+          group,
           spend: [amount(0), amount(3), amount(2), amount(0)],
           harness: [
             {},
@@ -41,7 +41,7 @@ test("one-off spend excludes other groups and distinguishes quiet days from miss
     },
     ["a", "b", "c", "d"],
   )
-  const card = oneOffSpendCard(stats, axisOf(stats))
+  const card = groupSpendCard(stats, axisOf(stats), group)
 
   expect(card.headline).toBe("$5.00")
   expect(card.partial).toBe(true)

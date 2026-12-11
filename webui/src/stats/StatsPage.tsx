@@ -16,7 +16,7 @@ import { PinButton } from "../ui/stat-card/PinButton"
 import { StatCard, type ChartCard } from "../ui/stat-card/StatCard"
 import { exactCount, exactMoney, shortCount, shortMoney } from "../ui/stat-card/format"
 import type { Tone } from "../ui/tone"
-import { amounts, costCardProps, formatDuration, oneOffSpendCard } from "./costCards"
+import { amounts, costCardProps, formatDuration, groupSpendCard } from "./costCards"
 import { DesignStats } from "./DesignStats"
 import { limitBurnCards } from "./LimitBurnCards"
 import { quotaCards } from "./QuotaCards"
@@ -196,7 +196,8 @@ function costCards(stats: Stats, axis: DayAxis, project: string): PageCard[] {
         () => " · older days count Codex as $0",
       ),
     },
-    oneOffSpendCard(stats, axis),
+    groupSpendCard(stats, axis, "One-off"),
+    groupSpendCard(stats, axis, "Judge"),
   ]
 }
 

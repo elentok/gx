@@ -28,9 +28,10 @@ export function formatDuration(secs: number) {
   return `${Math.floor(secs / 3600)}h ${Math.round((secs % 3600) / 60)}m`
 }
 
-export function oneOffSpendCard(stats: Stats, axis: DayAxis): ChartCard {
+export function groupSpendCard(stats: Stats, axis: DayAxis, group: "One-off" | "Judge"): ChartCard {
   const { cost } = stats
-  const oneOff = cost.groups.find((group) => group.group === "One-off")
+  const groupCost = cost.groups.find((entry) => entry.group === group)
+  const id = `${group.toLowerCase()}-spend`
   const harnesses = [
     { key: "claude", label: "Claude", color: "orange" },
     { key: "codex", label: "Codex", color: "cyan" },
@@ -38,18 +39,18 @@ export function oneOffSpendCard(stats: Stats, axis: DayAxis): ChartCard {
   const series = harnesses.map((harness) => ({
     ...harness,
     values: axis.days.map((_, i) => {
-      const spend = oneOff?.spend[i]
+      const spend = groupCost?.spend[i]
       if (!spend || spend.no_data || cost.sources[i] === "stamp") return null
-      const amount = oneOff?.harness[i]?.[harness.key]
+      const amount = groupCost?.harness[i]?.[harness.key]
       if (amount && amount.tokens > 0 && amount.dollars === 0) return null
       return amount?.dollars ?? 0
     }),
   }))
   const dayNotes = axis.days.map((_, i) => {
-    if (cost.sources[i] === "stamp") return ["No one-off costs in ticket stamps"]
+    if (cost.sources[i] === "stamp") return [`No ${group.toLowerCase()} costs in ticket stamps`]
     const notes = cost.sources[i] === "rebuilt" ? ["Rebuilt from transcripts"] : []
     for (const harness of harnesses) {
-      const amount = oneOff?.harness[i]?.[harness.key]
+      const amount = groupCost?.harness[i]?.[harness.key]
       if (amount && amount.tokens > 0 && amount.dollars === 0) {
         notes.push(`${harness.label} usage has no recorded price`)
       }
@@ -60,9 +61,9 @@ export function oneOffSpendCard(stats: Stats, axis: DayAxis): ChartCard {
   const hasData =
     recorded > 0 || axis.days.some((_, i) => series.every((entry) => entry.values[i] !== null))
   return {
-    id: "one-off-spend",
-    "data-mock-part": "one-off-spend",
-    title: "One-off spend (est.)",
+    id,
+    "data-mock-part": id,
+    title: `${group} spend (est.)`,
     axis,
     series,
     chart: "stacked",
