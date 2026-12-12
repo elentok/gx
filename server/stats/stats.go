@@ -45,6 +45,9 @@ type Deps struct {
 	Rest             RestRecords
 	Pins             *Pins
 	Claude           ClaudeUsage
+	// Readings and StateDir feed the Spend read: limit readings and spend.db.
+	Readings SpendReadings
+	StateDir string
 }
 
 // Stats serves the stats payload.

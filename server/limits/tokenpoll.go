@@ -2,7 +2,7 @@ package limits
 
 import (
 	"context"
-	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -20,6 +20,8 @@ import (
 	"github.com/elentok/gx/ralphloop/metrics"
 	"github.com/elentok/gx/ralphloop/worktree"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/spendcollect"
+	"github.com/elentok/gx/spendstore"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tokenledger"
@@ -75,8 +77,8 @@ type tokenPoller struct {
 	sigs    map[string]transcriptSig // session key -> last polled signature
 	rollout map[string]string        // Codex session id -> rollout path
 	groups  map[string]string        // interactive session key -> group, fixed at first sight
-	// storeSig is the transcript store's signature at the last collection.
-	storeSig string
+	// recovered is set once the start-up recovery scan of every transcript ran.
+	recovered bool
 }
 
 // tokenSession is one iteration session to meter.
@@ -208,16 +210,56 @@ func (p *tokenPoller) changed(ts tokenSession) bool {
 // time only stores its total.
 func (l *Limits) PollTokensAt(now time.Time) {
 	day := now.Format(tokenledger.DayLayout)
+	groups := map[string]string{}
 	for _, t := range l.tokenHost.Snapshot().Tickets {
 		if t.Status != "claimed" && !l.registry.Has(t.Address) {
 			continue
 		}
 		if ts, ok := l.tokenSessionOf(t.Address, t.Type); ok {
+			groups[ts.ref.SessionID] = ts.group
 			l.pollSession(ts, day)
 		}
 	}
-	l.pollInteractiveTokens(day)
+	l.pollInteractiveTokens(day, groups)
 	collectClaude(l, now)
+	collectCodex(l, groups)
+}
+
+// collectCodex writes every Codex rollout on the machine to the spend store.
+// groups names the gx sessions' root thread ids; any other root is Other.
+// An idle rollout costs a stat, and a rollout is counted once per request id,
+// so a stopped server catches up on the next poll.
+func collectCodex(l *Limits, groups map[string]string) {
+	home, err := l.projects.CodexHome()
+	if err != nil || home == "" {
+		return
+	}
+	st, err := spendstore.Open(filepath.Join(l.cfg.StateDir, spendstore.FileName))
+	if err != nil {
+		l.log.Error("open spend store", "err", err)
+		return
+	}
+	defer st.Close()
+	// Live groups win: they are the session's launch as it runs now.
+	merged := map[string]string{}
+	if l.cfg.TicketStore != "" {
+		roots, err := tickets.ProjectDirs(l.cfg.TicketStore)
+		if err != nil {
+			l.log.Error("list projects for codex evidence", "err", err)
+		} else if merged, err = migrations.CodexEvidence(config.DirsFrom(l.env), roots); err != nil {
+			l.log.Error("read codex evidence", "err", err)
+			merged = map[string]string{}
+		}
+	}
+	maps.Copy(merged, groups)
+	groups = merged
+	if err := spendcollect.FillCodex(home, st, time.Local, groups); err != nil {
+		l.log.Error("collect codex usage", "err", err)
+		return
+	}
+	if err := spendcollect.RewriteCodexGroups(st, groups); err != nil {
+		l.log.Error("rewrite codex groups", "err", err)
+	}
 }
 
 // collectClaude feeds the corrected response-level store. The transcripts are
@@ -225,51 +267,32 @@ func (l *Limits) PollTokensAt(now time.Time) {
 // is the recovery scan); an idle tick only extends the observed interval.
 func collectClaude(l *Limits, now time.Time) {
 	dirs := config.DirsFrom(l.env)
-	home, err := dirs.Home()
-	if err != nil {
-		return
-	}
 	var roots []string
+	var err error
 	if l.cfg.TicketStore != "" {
 		if roots, err = tickets.ProjectDirs(l.cfg.TicketStore); err != nil {
 			l.log.Error("list projects for claude collection", "err", err)
 			return
 		}
 	}
-	sig := storeSignature(filepath.Join(home, ".claude", "projects"))
 	p := &l.tokenPoll
 	p.mu.Lock()
-	rescan := sig != p.storeSig
+	full := !p.recovered
 	p.mu.Unlock()
 	interval := l.cfg.TokenPollInterval
 	if interval <= 0 {
 		interval = DefaultPoll
 	}
-	err = migrations.CollectClaude(migrations.ClaudeCollect{
-		Dirs: dirs, Roots: roots, StateDir: l.cfg.StateDir, Now: now, Interval: interval, Rescan: rescan,
+	_, err = migrations.CollectClaude(migrations.ClaudeCollect{
+		Dirs: dirs, Roots: roots, StateDir: l.cfg.StateDir, Now: now, Interval: interval, Full: full,
 	})
 	if err != nil {
 		l.log.Error("collect claude usage", "err", err)
 		return
 	}
 	p.mu.Lock()
-	p.storeSig = sig
+	p.recovered = true
 	p.mu.Unlock()
-}
-
-// storeSignature stats every transcript under dir, so a change shows.
-func storeSignature(dir string) string {
-	var b strings.Builder
-	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".jsonl") {
-			return nil
-		}
-		if fi, err := d.Info(); err == nil {
-			b.WriteString(path + "|" + fi.ModTime().String() + "|" + strconv.FormatInt(fi.Size(), 10) + ";")
-		}
-		return nil
-	})
-	return b.String()
 }
 
 // pollSession adds one session's change since its last poll to the ledger.
@@ -303,8 +326,8 @@ func (l *Limits) pollSession(ts tokenSession, day string) {
 }
 
 // pollInteractiveTokens meters every live interactive session. Its group is
-// fixed at first sight: Design when its Session ticket is on a map, else Other.
-func (l *Limits) pollInteractiveTokens(day string) {
+// fixed at first sight: Design when its Session ticket is on a map, else Chat.
+func (l *Limits) pollInteractiveTokens(day string, groups map[string]string) {
 	infos, err := l.tokenHost.Sessions()
 	if err != nil {
 		l.log.Error("list sessions for token poll", "err", err)
@@ -316,6 +339,7 @@ func (l *Limits) pollInteractiveTokens(day string) {
 		}
 		ts, ok := l.interactiveTokenSession(m)
 		if ok {
+			groups[m.ConversationID] = ts.group
 			l.pollSession(ts, day)
 		}
 	}
@@ -352,7 +376,7 @@ func (l *Limits) interactiveTokenSession(m InteractiveSession) (tokenSession, bo
 		if m.Ticket != "" && l.tokenHost.OnMapEpic(m.Ticket) {
 			return tokenledger.GroupDesign
 		}
-		return tokenledger.GroupOther
+		return tokenledger.GroupChat
 	})
 	return ts, true
 }

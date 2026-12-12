@@ -11,8 +11,10 @@ import (
 	"github.com/elentok/gx/server/wire"
 
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/spendstore"
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/gxfixture/limitseed"
+	"github.com/elentok/gx/testutil/spendseed"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tokenledger"
 	"github.com/elentok/gx/transcript"
@@ -49,6 +51,8 @@ func limitBurnLive() scenario {
 		DesignByMap: map[string][]string{project + ":" + liveMapEpic: {agentfake.DesignTurnPlain}},
 		OpenDesigns: []string{project + ":" + liveMapEpic},
 		Sessions:    []sessionSpec{{Project: project, Prompt: "hello", Read: true}},
+		// The seeded claude-usage.json goes through the real import at start.
+		PendingMigrations: []string{"spend-store-import"},
 	}
 }
 
@@ -104,7 +108,7 @@ func (f *fixture) seedLimitBurn(shape string) error {
 	if err := limits.SeedState(f.stateD, seed.Report); err != nil {
 		return err
 	}
-	if err := limits.SeedHistory(f.stateD, seed.Samples); err != nil {
+	if err := limits.SeedHistory(f.stateD, seed.Samples, seed.Lost...); err != nil {
 		return err
 	}
 	if seed.Claude != nil {
@@ -112,10 +116,40 @@ func (f *fixture) seedLimitBurn(shape string) error {
 			return err
 		}
 	}
+	if seed.Codex != nil {
+		if err := seed.Codex.Seed(filepath.Join(f.root, "home", ".codex")); err != nil {
+			return err
+		}
+	}
+	if seed.Spend != nil {
+		if err := seedSpendMachine(*seed.Spend, f.root, f.stateD); err != nil {
+			return err
+		}
+	}
+	if len(seed.OldUsage) > 0 {
+		if err := tokenledger.OpenClaude(f.stateD).Commit(tokenledger.ClaudeCommit{Responses: seed.OldUsage}); err != nil {
+			return err
+		}
+	}
 	if seed.Ledger != nil {
 		return f.seedLedger(seed.Ledger)
 	}
 	return nil
+}
+
+// seedSpendMachine writes a generated machine: transcripts and rollouts under
+// the fixture home, and the filler records in the spend store.
+func seedSpendMachine(cfg spendseed.Config, root, stateDir string) error {
+	if _, err := cfg.WriteFiles(filepath.Join(root, "home")); err != nil {
+		return err
+	}
+	st, err := spendstore.Open(filepath.Join(stateDir, spendstore.FileName))
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	_, err = cfg.FillStore(st)
+	return err
 }
 
 // seedLedger writes the token ledger through the tokenledger package, rebuilt

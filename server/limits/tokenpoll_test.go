@@ -2,13 +2,16 @@ package limits_test
 
 import (
 	"context"
-	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/klauspost/compress/zstd"
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/events"
@@ -19,10 +22,10 @@ import (
 	"github.com/elentok/gx/ralphloop/worktree"
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/spendstore"
 	"github.com/elentok/gx/testutil/runnerfake"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tokenledger"
-	"github.com/elentok/gx/transcript"
 )
 
 var pollDay1 = time.Date(2026, 10, 6, 12, 0, 0, 0, time.Local)
@@ -318,6 +321,20 @@ func TestTokenPoll_IdlePollReadsNothing(t *testing.T) {
 	}
 }
 
+func TestTokenPoll_WaitsForTheMigrationsToEnd(t *testing.T) {
+	t.Parallel()
+	hold, entered, release := servertest.HeldMigration(t)
+	f := newTokenFixture(t, "epic-a", hold, func(c *server.Config) { c.TokenPollInterval = 10 * time.Millisecond })
+	<-entered
+	f.grow(t, 100, 1)
+	time.Sleep(200 * time.Millisecond)
+	if got := f.readCount(); got != 0 {
+		t.Fatalf("polled %d times while migrations were running", got)
+	}
+	release()
+	servertest.WaitFor(t, 5*time.Second, "polling to start after the migrations end", func() bool { return f.readCount() > 0 })
+}
+
 // codexPollFixture is a token fixture whose ticket runs Codex, with the path of
 // its rollout, which is not written yet.
 func codexPollFixture(t *testing.T) (*tokenFixture, string) {
@@ -373,188 +390,6 @@ func TestTokenPoll_CodexSeenWithoutDollarsAddsNoneOnFirstPricedPoll(t *testing.T
 	wantRow(t, f.day(t, pollDay1), tokenledger.GroupQueue, "codex", 400, 0.5)
 }
 
-// sessionFixture meters interactive sessions written straight to the sessions dir.
-type sessionFixture struct {
-	h      *servertest.Harness
-	mu     sync.Mutex
-	totals map[string]int64 // conversation id -> cumulative tokens
-}
-
-func newSessionFixture(t *testing.T) *sessionFixture {
-	t.Helper()
-	store := t.TempDir()
-	servertest.WriteTicket(t, store, "proj", "epic-a", "01", "first", "")
-	if err := os.MkdirAll(filepath.Join(store, "proj", "design", "issues"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(store, "proj", "design", "ticket.md"), []byte("---\nkind: map\nstatus: open\n---\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	h := servertest.StartWithStore(t, store, func(c *server.Config) { c.TokenPollInterval = time.Hour })
-	// The socket answers only after the startup restore of sessions, which would
-	// end the holderless sessions written below.
-	if _, err := h.Client.Snapshot(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	f := &sessionFixture{h: h, totals: map[string]int64{}}
-	h.Server.Limits().SetTokensOf(func(ref metrics.SessionRef) (int64, float64, error) {
-		f.mu.Lock()
-		defer f.mu.Unlock()
-		return f.totals[ref.SessionID], 0, nil
-	})
-	return f
-}
-
-// add writes a session's meta; its transcript starts empty.
-func (f *sessionFixture) add(t *testing.T, id, harnessName, project, ticket string, extra map[string]any) {
-	t.Helper()
-	dir := t.TempDir()
-	meta := map[string]any{
-		"id": id, "harness": harnessName, "project": project, "dir": dir, "ticket": ticket,
-		"conversation_id": "conv-" + id, "created_at": pollDay1,
-	}
-	for k, v := range extra {
-		meta[k] = v
-	}
-	data, err := json.Marshal(meta)
-	if err != nil {
-		t.Fatal(err)
-	}
-	sdir := filepath.Join(f.h.SessionsDir, id)
-	if err := os.MkdirAll(sdir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(sdir, "meta.json"), data, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if harnessName == "codex" {
-		appendLine(t, filepath.Join(f.h.Env("HOME"), ".codex", "sessions", "2026", "10", "06", "rollout-2026-10-06T00-00-00-conv-"+id+".jsonl"))
-		return
-	}
-	appendLine(t, transcript.PathIn(f.h.Env("HOME"), dir, "conv-"+id))
-}
-
-// grow sets the session's total and touches its transcript.
-func (f *sessionFixture) grow(t *testing.T, id, harnessName string, tokens int64) {
-	t.Helper()
-	f.mu.Lock()
-	f.totals["conv-"+id] = tokens
-	f.mu.Unlock()
-	meta := map[string]any{}
-	data, err := os.ReadFile(filepath.Join(f.h.SessionsDir, id, "meta.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal(data, &meta); err != nil {
-		t.Fatal(err)
-	}
-	if harnessName == "codex" {
-		appendLine(t, filepath.Join(f.h.Env("HOME"), ".codex", "sessions", "2026", "10", "06", "rollout-2026-10-06T00-00-00-conv-"+id+".jsonl"))
-		return
-	}
-	appendLine(t, transcript.PathIn(f.h.Env("HOME"), meta["dir"].(string), "conv-"+id))
-}
-
-func (f *sessionFixture) rows(t *testing.T) map[string]tokenledger.Row {
-	t.Helper()
-	l, err := tokenledger.Open(f.h.StateDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	rows, err := l.Day(pollDay1.Format(tokenledger.DayLayout))
-	if err != nil {
-		t.Fatal(err)
-	}
-	out := map[string]tokenledger.Row{}
-	for _, r := range rows {
-		out[r.Project+"/"+r.Group+"/"+r.Harness] = r
-	}
-	return out
-}
-
-func (f *sessionFixture) poll(t *testing.T, id, harnessName string, first, second int64) {
-	t.Helper()
-	f.grow(t, id, harnessName, first)
-	f.h.Server.Limits().PollTokensAt(pollDay1)
-	f.grow(t, id, harnessName, second)
-	f.h.Server.Limits().PollTokensAt(pollDay1)
-}
-
-func TestTokenPoll_InteractiveSessionGroups(t *testing.T) {
-	t.Parallel()
-	f := newSessionFixture(t)
-	f.add(t, "d", "claude", "proj", "proj:design", nil)
-	f.add(t, "dt", "claude", "proj", "proj:design/01", nil)
-	f.add(t, "o", "claude", "proj", "proj:epic-a/01", nil)
-	f.add(t, "n", "claude", "proj", "", nil)
-	f.add(t, "np", "claude", "", "", nil)
-	f.add(t, "cx", "codex", "proj", "", nil)
-	for _, id := range []string{"d", "dt", "o", "n", "np"} {
-		f.grow(t, id, "claude", 100)
-	}
-	f.grow(t, "cx", "codex", 100)
-	f.h.Server.Limits().PollTokensAt(pollDay1)
-	for _, id := range []string{"d", "dt", "o", "n", "np"} {
-		f.grow(t, id, "claude", 130)
-	}
-	f.grow(t, "cx", "codex", 150)
-	f.h.Server.Limits().PollTokensAt(pollDay1)
-
-	rows := f.rows(t)
-	want := map[string]int64{
-		"proj/Design/claude": 60,
-		"proj/Other/claude":  60,
-		"/Other/claude":      30,
-		"proj/Other/codex":   50,
-	}
-	if len(rows) != len(want) {
-		t.Fatalf("rows = %+v", rows)
-	}
-	for k, tokens := range want {
-		if r, ok := rows[k]; !ok || r.Tokens != tokens || r.Dollars != 0 {
-			t.Errorf("%s = %+v (found %v), want %d tokens, $0", k, r, ok, tokens)
-		}
-	}
-}
-
-func TestTokenPoll_TriageSessionLandsInTriage(t *testing.T) {
-	t.Parallel()
-	f := newSessionFixture(t)
-	f.add(t, "t", "claude", "proj", "", map[string]any{"flow": "triage", "flow_key": "proj"})
-	f.poll(t, "t", "claude", 100, 150)
-	rows := f.rows(t)
-	if r := rows["proj/Triage/claude"]; r.Tokens != 50 || len(rows) != 1 {
-		t.Fatalf("rows = %+v, want 50 Triage tokens only", rows)
-	}
-}
-
-func TestTokenPoll_InteractiveGroupIsFixedAtFirstSight(t *testing.T) {
-	t.Parallel()
-	f := newSessionFixture(t)
-	f.add(t, "s", "claude", "proj", "", nil)
-	f.poll(t, "s", "claude", 100, 150)
-	// The person links the session to a map ticket later.
-	f.add(t, "s", "claude", "proj", "proj:design/01", map[string]any{"conversation_id": "conv-s"})
-	f.grow(t, "s", "claude", 200)
-	f.h.Server.Limits().PollTokensAt(pollDay1)
-	rows := f.rows(t)
-	if r := rows["proj/Other/claude"]; r.Tokens != 100 || len(rows) != 1 {
-		t.Fatalf("rows = %+v, want 100 Other tokens only", rows)
-	}
-}
-
-func TestTokenPoll_ExitedSessionsAreNotPolled(t *testing.T) {
-	t.Parallel()
-	f := newSessionFixture(t)
-	f.add(t, "x", "claude", "proj", "", map[string]any{"exit": "exited"})
-	f.add(t, "st", "claude", "proj", "", map[string]any{"stopped": true})
-	f.poll(t, "x", "claude", 100, 200)
-	f.poll(t, "st", "claude", 100, 200)
-	if rows := f.rows(t); len(rows) != 0 {
-		t.Fatalf("rows = %+v, want none", rows)
-	}
-}
-
 // Seam: nothing is polled before the migrations end, and polling starts after.
 func TestTokenPoll_WaitsForMigrations(t *testing.T) {
 	t.Parallel()
@@ -601,5 +436,107 @@ func TestTokenPoll_WaitsForMigrations(t *testing.T) {
 			t.Fatal("no poll after the migrations ended")
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// rollout builds a Codex rollout whose requests grow the input total by each of sizes.
+func rollout(id, parent string, sizes ...int64) []string {
+	const stamp = "2026-10-06T12:00:00Z"
+	extra := ""
+	if parent != "" {
+		extra = `,"parent_thread_id":"` + parent + `"`
+	}
+	lines := []string{
+		fmt.Sprintf(`{"timestamp":%q,"type":"session_meta","payload":{"id":%q,"cwd":"/work"%s}}`, stamp, id, extra),
+		fmt.Sprintf(`{"timestamp":%q,"type":"turn_context","payload":{"model":"gpt-5.5"}}`, stamp),
+	}
+	var total int64
+	for _, n := range sizes {
+		total += n
+		lines = append(lines, fmt.Sprintf(`{"timestamp":%q,"type":"event_msg","payload":{"type":"token_count","info":{`+
+			`"total_token_usage":{"input_tokens":%d,"total_tokens":%d},"last_token_usage":{"input_tokens":%d,"total_tokens":%d}}}}`,
+			stamp, total, total, n, n))
+	}
+	return lines
+}
+
+func writeRollout(t *testing.T, path string, lines []string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := []byte(strings.Join(lines, "\n") + "\n")
+	if strings.HasSuffix(path, ".zst") {
+		enc, err := zstd.NewWriter(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body = enc.EncodeAll(body, nil)
+	}
+	if err := os.WriteFile(path, body, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func spendStore(t *testing.T, stateDir string) *spendstore.Store {
+	t.Helper()
+	st, err := spendstore.Open(filepath.Join(stateDir, spendstore.FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	return st
+}
+
+func TestTokenPoll_CodexRolloutOutsideGxIsOtherAndCountedOnce(t *testing.T) {
+	t.Parallel()
+	f := newTokenFixture(t, "epic-a")
+	path := filepath.Join(f.h.Env("HOME"), ".codex", "sessions", "2026", "10", "06", "rollout-x.jsonl")
+	writeRollout(t, path, rollout("x", "", 100))
+	f.h.Server.Limits().PollTokensAt(pollDay1)
+	st := spendStore(t, f.h.StateDir)
+	if r, ok, _ := st.Get("x#100"); !ok || r.Group != "Other" {
+		t.Fatalf("record = %+v (found %v), want group Other", r, ok)
+	}
+	f.h.Server.Limits().PollTokensAt(pollDay1) // idle
+	// Grown without a poll in between: the next poll catches up, once.
+	writeRollout(t, path, rollout("x", "", 100, 50, 40))
+	f.h.Server.Limits().PollTokensAt(pollDay1)
+	f.h.Server.Limits().PollTokensAt(pollDay1)
+	if n, _ := st.Count(); n != 3 {
+		t.Fatalf("records = %d, want 3", n)
+	}
+}
+
+func TestTokenPoll_CodexSubagentOfQueueSessionIsQueue(t *testing.T) {
+	t.Parallel()
+	f, parent := codexPollFixture(t)
+	writeRollout(t, parent, rollout("codex-conv-1", "", 100))
+	writeRollout(t, filepath.Join(filepath.Dir(parent), "rollout-child.jsonl"), rollout("child-1", "codex-conv-1", 40))
+	f.h.Server.Limits().PollTokensAt(pollDay1)
+	st := spendStore(t, f.h.StateDir)
+	for _, id := range []string{"codex-conv-1#100", "child-1#40"} {
+		if r, ok, _ := st.Get(id); !ok || r.Group != "Queue" {
+			t.Errorf("%s = %+v (found %v), want group Queue", id, r, ok)
+		}
+	}
+}
+
+func TestTokenPoll_CodexRolloutMovedToZstAddsNothing(t *testing.T) {
+	t.Parallel()
+	f := newTokenFixture(t, "epic-a")
+	home := filepath.Join(f.h.Env("HOME"), ".codex")
+	plain := filepath.Join(home, "sessions", "2026", "10", "06", "rollout-z.jsonl")
+	writeRollout(t, plain, rollout("z", "", 100, 60))
+	f.h.Server.Limits().PollTokensAt(pollDay1)
+	if err := os.Remove(plain); err != nil {
+		t.Fatal(err)
+	}
+	// The same thread id in both trees counts once too.
+	writeRollout(t, filepath.Join(home, "archived_sessions", "rollout-z.jsonl.zst"), rollout("z", "", 100, 60))
+	writeRollout(t, filepath.Join(home, "archived_sessions", "rollout-z2.jsonl"), rollout("z", "", 100, 60))
+	f.h.Server.Limits().PollTokensAt(pollDay1)
+	if n, _ := spendStore(t, f.h.StateDir).Count(); n != 2 {
+		t.Fatalf("records = %d, want 2", n)
 	}
 }

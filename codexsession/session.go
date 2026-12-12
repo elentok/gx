@@ -212,7 +212,11 @@ type sessionLine struct {
 		Model string `json:"model"`
 		Info  struct {
 			LastTokenUsage struct {
-				InputTokens int `json:"input_tokens"`
+				InputTokens int    `json:"input_tokens"`
+				Cached      *int64 `json:"cached_input_tokens"`
+				Written     *int64 `json:"cache_write_input_tokens"`
+				Output      *int64 `json:"output_tokens"`
+				Total       int64  `json:"total_tokens"`
 			} `json:"last_token_usage"`
 			TotalTokenUsage TokenBreakdown `json:"total_token_usage"`
 		} `json:"info"`

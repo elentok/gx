@@ -92,6 +92,37 @@ func ClaudeObservations(home string) ([]ClaudeObservation, error) {
 	return out, nil
 }
 
+// ClaudeFileObservations reads one transcript under home/.claude/projects with
+// the same root evidence ClaudeObservations gives it. A file outside that
+// layout, or one that is gone, has none.
+func ClaudeFileObservations(home, path string) ([]ClaudeObservation, error) {
+	rel, err := filepath.Rel(filepath.Join(home, ".claude", "projects"), path)
+	if err != nil {
+		return nil, nil
+	}
+	parts := strings.Split(rel, string(filepath.Separator))
+	if len(parts) < 2 || !strings.HasSuffix(path, ".jsonl") {
+		return nil, nil
+	}
+	root, child := parts[1], len(parts) > 2
+	if !child {
+		root = strings.TrimSuffix(root, ".jsonl")
+	}
+	obs, ok, err := transcript.ReadClaudeResponseObservations(path)
+	if err != nil || !ok {
+		return nil, err
+	}
+	var out []ClaudeObservation
+	for _, o := range obs {
+		roots := []string{root}
+		if child && o.SessionID != "" && o.SessionID != root {
+			roots = append(roots, o.SessionID)
+		}
+		out = append(out, ClaudeObservation{Source: path, Observation: o, Roots: roots})
+	}
+	return out, nil
+}
+
 // Lineage is how a reconciled response's root is established.
 func (r ClaudeResponse) Lineage() Lineage {
 	switch len(r.Roots) {

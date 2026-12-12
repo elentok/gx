@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/server/limits/spendlimit"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil"
 )
@@ -411,5 +412,39 @@ func TestRefresh_ReadStateSurvivesRestart(t *testing.T) {
 	}
 	if got := r.server().readStatus().state; got != seeded {
 		t.Errorf("seeded state = %+v, want %+v", got, seeded)
+	}
+}
+
+func TestDueAfter_ClaudeSpendRate(t *testing.T) {
+	now := time.Unix(1796000000, 0)
+	at := func(ago time.Duration) func() (time.Time, bool) {
+		return func() (time.Time, bool) { return now.Add(-ago), true }
+	}
+	tests := []struct {
+		name         string
+		spendAt      func() (time.Time, bool)
+		window, hold float64
+		want         time.Duration
+	}{
+		{"recent spend", at(5 * time.Minute), 0, 0, 15 * time.Minute},
+		{"old spend", at(20 * time.Minute), 0, 0, 30 * time.Minute},
+		{"exactly 15 minutes is not recent", at(15 * time.Minute), 0, 0, 30 * time.Minute},
+		{"unset", nil, 0, 0, 30 * time.Minute},
+		{"near limit without spend", nil, 90, 0, 15 * time.Minute},
+		{"near limit with spend", at(time.Minute), 90, 0, 15 * time.Minute},
+		{"spend hold with spend", at(time.Minute), 0, 250, 5 * time.Minute},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			l := newUsageRig(t).server()
+			l.cfg.ReadNow, l.cfg.ClaudeSpendAt = func() time.Time { return now }, tc.spendAt
+			l.store.state.FiveHour = &wire.LimitWindow{UsedPercentage: tc.window}
+			if _, err := l.spend.Apply(&spendlimit.Limit{Used: tc.hold, Limit: 250}, now.Unix()); err != nil {
+				t.Fatal(err)
+			}
+			if got := l.dueAfter(now).Sub(now); got != tc.want {
+				t.Errorf("due after %v, want %v", got, tc.want)
+			}
+		})
 	}
 }

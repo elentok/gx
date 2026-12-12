@@ -2,10 +2,46 @@ package limits
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/spendstore"
 )
+
+// recentSpendWithin is how new Claude spend must be for the middle rate. Exactly
+// this old counts as not recent.
+const recentSpendWithin = 15 * time.Minute
+
+// storeClaudeSpendAt reads the newest Claude record time from the spend store.
+// A missing file or an error means no recent spend; it never creates the file.
+func storeClaudeSpendAt(stateDir string) func() (time.Time, bool) {
+	if stateDir == "" {
+		return nil
+	}
+	path := filepath.Join(stateDir, spendstore.FileName)
+	return func() (time.Time, bool) {
+		if _, err := os.Stat(path); err != nil {
+			return time.Time{}, false
+		}
+		st, err := spendstore.Open(path)
+		if err != nil {
+			return time.Time{}, false
+		}
+		defer st.Close()
+		t, ok, err := st.NewestAt(spendstore.HarnessClaude)
+		return t, ok && err == nil
+	}
+}
+
+func recentClaudeSpend(spendAt func() (time.Time, bool), now time.Time) bool {
+	if spendAt == nil {
+		return false
+	}
+	at, ok := spendAt()
+	return ok && now.Sub(at) < recentSpendWithin
+}
 
 // defaultReadInterval is the slow rate of the reading timer; the fast rate is
 // half of it.
@@ -70,6 +106,8 @@ func (l *Limits) dueAfter(from time.Time) time.Time {
 	case l.spendHoldOn(now):
 		interval /= 6
 	case nearLimit(l.store.read()) || nearLimit(l.codexWindows()) || l.nearSpend(now):
+		interval /= 2
+	case recentClaudeSpend(l.cfg.ClaudeSpendAt, now):
 		interval /= 2
 	}
 	return from.Add(interval)

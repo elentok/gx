@@ -43,6 +43,9 @@ type Config struct {
 	ReadNow func() time.Time
 	// ReadAfter is the timer's wake-up; nil means time.After.
 	ReadAfter func(time.Duration) <-chan time.Time
+	// ClaudeSpendAt is when Claude spend was last recorded (false: none). Nil
+	// means the newest Claude record in the spend store.
+	ClaudeSpendAt func() (time.Time, bool)
 }
 
 // Deps is what the limits need from the root. SpendDays returns a copy of the
@@ -110,6 +113,9 @@ func New(d Deps) *Limits {
 	if d.Config.ReadAfter == nil {
 		d.Config.ReadAfter = time.After
 	}
+	if d.Config.ClaudeSpendAt == nil {
+		d.Config.ClaudeSpendAt = storeClaudeSpendAt(d.Config.StateDir)
+	}
 	l := &Limits{
 		env: d.Env, lookPath: d.LookPath, refresher: openRefresher(d.Config.StateDir),
 		cfg: d.Config, settings: d.Settings, projects: d.Projects, events: d.Events, guards: d.Guards, log: d.Log,
@@ -124,7 +130,7 @@ func New(d Deps) *Limits {
 		throttle: broker.NewThrottle(broker.LimitsInterval(d.Config.LimitsEventInterval),
 			func() { d.Events.Publish(wire.EventLimitsChanged, "") }),
 	}
-	l.spendStats = spendStats{l.spend, l.spendHist, func() float64 { return l.settings.Load().SpendWarnBelow }}
+	l.spendStats = spendStats{l.spend, l.spendHist, func() float64 { return l.settings.Load().SpendWarnBelow }, l.history}
 	if d.Registry != nil {
 		runs.SetSpendLimitSource(d.Registry, func() *spendwire.SpendLimit { return l.spend.Block(l.cfg.ReadNow(), 0) })
 	}

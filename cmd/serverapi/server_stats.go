@@ -10,6 +10,7 @@ import (
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
+	"github.com/elentok/gx/server/wire/statsspend"
 	"github.com/spf13/cobra"
 )
 
@@ -36,7 +37,50 @@ func newServerStatsCmd(d Deps) *cobra.Command {
 	cmd.Flags().StringVar(&project, "project", "", "only this project (default: all projects)")
 	cmd.Flags().BoolVar(&includeDev, "include-dev", false, "count dev web performance samples too")
 	cmd.AddCommand(newServerStatsPinsCmd(d))
+	cmd.AddCommand(newServerStatsSpendCmd(d))
 	return cmd
+}
+
+// newServerStatsSpendCmd prints what the Spend page draws: the limit windows
+// with their bars, coverage per day and limit samples.
+func newServerStatsSpendCmd(d Deps) *cobra.Command {
+	var jsonOut bool
+	var group string
+	cmd := &cobra.Command{
+		Use:   "spend",
+		Short: "show the Spend page data: windows, bars, coverage and limit samples",
+		Args:  cobra.NoArgs,
+		RunE: func(c *cobra.Command, args []string) error {
+			return cmdbase.ServerRead(d.Dial(), c.Context(), jsonOut, c.OutOrStdout(),
+				func(ctx context.Context, cl *apiclient.Client) (statsspend.Spend, error) {
+					return cl.Reads.StatsSpend(ctx, group)
+				},
+				printStatsSpend)
+		},
+	}
+	cmd.Flags().BoolVar(&jsonOut, "json", false, "emit structured JSON instead of human-readable text")
+	cmd.Flags().StringVar(&group, "group", "", "only this exact group name (default: every group)")
+	return cmd
+}
+
+func printStatsSpend(w io.Writer, s statsspend.Spend) error {
+	for _, l := range s.Lines {
+		if _, err := fmt.Fprintln(w, l); err != nil {
+			return err
+		}
+	}
+	for _, win := range s.Windows {
+		if !win.Open {
+			if _, err := fmt.Fprintf(w, "%s\t%s\tnot open\n", win.Harness, win.LimitID); err != nil {
+				return err
+			}
+			continue
+		}
+		if _, err := fmt.Fprintf(w, "%s\t%s\t$%.2f\t%d bars\n", win.Harness, win.LimitID, win.Total, len(win.Bars)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // newServerStatsPinsCmd lists the charts pinned on the web UI's Stats page.

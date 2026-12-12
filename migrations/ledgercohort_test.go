@@ -90,7 +90,7 @@ func TestCorrectedClaudeBaselineCohorts(t *testing.T) {
 			continue
 		}
 		switch attr.Of(id).Group {
-		case tokenledger.GroupInteractive:
+		case tokenledger.GroupChat:
 			inter[c].n++
 			inter[c].sum += cost
 		case tokenledger.GroupDesign:

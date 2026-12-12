@@ -129,8 +129,8 @@ func Scenario(now time.Time) spec.Scenario {
 		LimitBurn:  true,
 		LimitShape: "stats-page",
 		ClaudePoll: true,
-		// The seeded transcripts go through the real rebuild at start.
-		PendingMigrations: []string{"claude-usage-backfill"},
+		// The seeded transcripts go through the real import and fill at start.
+		PendingMigrations: []string{"spend-store-import"},
 		Restart:           &spec.RestartSpec{StartsUp: true},
 	}
 }

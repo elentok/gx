@@ -68,12 +68,12 @@ func TestClaudeLedgerReplayAndCorrectionReplace(t *testing.T) {
 	if !reflect.DeepEqual(got[0].Buckets, want) {
 		t.Fatalf("replay: %+v", got[0].Buckets)
 	}
-	r.Day, r.Group, r.Reason, r.Output = "2026-12-11", GroupInteractive, "", 9
+	r.Day, r.Group, r.Reason, r.Output = "2026-12-11", GroupChat, "", 9
 	if err := a.Commit(ClaudeCommit{Store: "store", Responses: []Response{r}}); err != nil {
 		t.Fatal(err)
 	}
 	got = claudeRange(t, a, "2026-12-10", "2026-12-11")
-	if len(got[0].Buckets) != 0 || len(got[1].Buckets) != 1 || got[1].Buckets[0].Group != GroupInteractive || got[1].Buckets[0].Output != 9 {
+	if len(got[0].Buckets) != 0 || len(got[1].Buckets) != 1 || got[1].Buckets[0].Group != GroupChat || got[1].Buckets[0].Output != 9 {
 		t.Fatalf("correction: %+v", got)
 	}
 }
@@ -82,7 +82,7 @@ func TestClaudeLedgerCoverageStates(t *testing.T) {
 	dir := t.TempDir()
 	c := OpenClaude(dir)
 	resp := func(id, day string) Response {
-		return Response{ID: id, Day: day, Group: GroupInteractive, Output: 1}
+		return Response{ID: id, Day: day, Group: GroupChat, Output: 1}
 	}
 	// Historical scan: detail on the 8th, no evidence anywhere.
 	if err := c.Commit(ClaudeCommit{Store: "store", Responses: []Response{resp("a", "2026-12-08")}}); err != nil {
@@ -142,7 +142,7 @@ func TestClaudeLedgerTwoWritersLoseNothing(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			id := string(rune('a' + i))
-			if err := OpenClaude(dir).Commit(ClaudeCommit{Store: "store", Responses: []Response{{ID: id, Day: "2026-12-10", Group: GroupInteractive, Output: 1}}}); err != nil {
+			if err := OpenClaude(dir).Commit(ClaudeCommit{Store: "store", Responses: []Response{{ID: id, Day: "2026-12-10", Group: GroupChat, Output: 1}}}); err != nil {
 				t.Error(err)
 			}
 		}()

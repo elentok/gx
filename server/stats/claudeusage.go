@@ -1,11 +1,12 @@
 package stats
 
 import (
+	"path/filepath"
 	"sort"
-	"time"
 
 	"github.com/elentok/gx/server/limits"
 	"github.com/elentok/gx/server/wire/claudeusage"
+	"github.com/elentok/gx/spendstore"
 	"github.com/elentok/gx/tokenledger"
 )
 
@@ -59,7 +60,7 @@ func claudeGroups(buckets []tokenledger.ClaudeBucket, project string) []claudeus
 			groups[b.Group] = g
 		}
 		g.Add(amountOf(b))
-		if b.Group != tokenledger.GroupOther {
+		if b.Group != tokenledger.GroupOther || b.Reason == "" {
 			continue
 		}
 		r := reasons[b.Reason]
@@ -83,13 +84,46 @@ func claudeGroups(buckets []tokenledger.ClaudeBucket, project string) []claudeus
 	return out
 }
 
-// ClaudeStore adapts the persisted ledger to ClaudeUsage for one store.
-type ClaudeStore struct {
-	Ledger *tokenledger.ClaudeLedger
-	Store  string
-}
+// SpendClaude reads the Claude days from spend.db in the state dir.
+type SpendClaude struct{ StateDir string }
 
-// Range reads the days in local time.
-func (c ClaudeStore) Range(from, to string) ([]tokenledger.ClaudeDay, error) {
-	return c.Ledger.Range(c.Store, from, to, time.Local)
+// Range sums the stored records with one grouped query. A day's coverage is its
+// stored state, else observed when it holds records, else unavailable.
+func (c SpendClaude) Range(from, to string) ([]tokenledger.ClaudeDay, error) {
+	st, err := spendstore.Open(filepath.Join(c.StateDir, spendstore.FileName))
+	if err != nil {
+		return nil, err
+	}
+	defer st.Close()
+	sums, err := st.SumDays(spendstore.HarnessClaude, from, to)
+	if err != nil {
+		return nil, err
+	}
+	stored, err := st.Coverages(spendstore.HarnessClaude, from, to)
+	if err != nil {
+		return nil, err
+	}
+	cov := spendstore.ClaudeCoverage(stored, sums)
+	at := map[string]int{}
+	var out []tokenledger.ClaudeDay
+	day := func(d string) int {
+		i, ok := at[d]
+		if !ok {
+			i = len(out)
+			at[d] = i
+			out = append(out, tokenledger.ClaudeDay{Day: d, Coverage: cov[d]})
+		}
+		return i
+	}
+	for _, s := range sums {
+		i := day(s.Day)
+		out[i].Buckets = append(out[i].Buckets, tokenledger.ClaudeBucket{
+			Project: s.Project, Group: s.Group, Reason: s.Reason,
+			Input: s.Input, CacheWrite: s.CacheWrite, CacheRead: s.CacheRead, Output: s.Output, Dollars: s.Dollars,
+		})
+	}
+	for d := range stored {
+		day(d)
+	}
+	return out, nil
 }

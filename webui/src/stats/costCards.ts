@@ -20,7 +20,7 @@ export const GROUP_COLORS: Record<string, ChartColor> = {
   Judge: "sand",
   "One-off": "cyan",
   Other: "gray",
-  Interactive: "green",
+  Chat: "green",
   "Queue implement": "blue-green",
   "Queue verify": "amber",
   "Queue CI fix": "orange",

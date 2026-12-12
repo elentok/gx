@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/elentok/gx/fsutil"
 	"github.com/elentok/gx/nativerunner"
@@ -17,11 +18,12 @@ func SeedState(stateDir string, report wire.LimitsReport) error {
 }
 
 // SeedHistory is SeedState for the limit history: each limit's samples, oldest
-// first, with the newest one as its latest reading.
-func SeedHistory(stateDir string, samples map[string][]wire.LimitSample) error {
+// first, with the newest one as its latest reading. A lost limit keeps its
+// samples but has no latest reading: the newest response no longer holds it.
+func SeedHistory(stateDir string, samples map[string][]wire.LimitSample, lost ...string) error {
 	latest := map[string]wire.LimitSample{}
 	for id, s := range samples {
-		if len(s) > 0 {
+		if len(s) > 0 && !slices.Contains(lost, id) {
 			latest[id] = s[len(s)-1]
 		}
 	}

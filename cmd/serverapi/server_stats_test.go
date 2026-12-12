@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/server/wire/claudeusage"
+	"github.com/elentok/gx/spendstore"
 	"github.com/elentok/gx/tokenledger"
 
 	"github.com/elentok/gx/apiclient"
@@ -20,6 +22,7 @@ import (
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/server/wire/spendlimit"
+	"github.com/elentok/gx/server/wire/statsspend"
 )
 
 func TestServerTips_HasJSONFlag(t *testing.T) {
@@ -70,24 +73,49 @@ func runStatsPins(t *testing.T, h *servertest.Harness, args ...string) string {
 	return out.String()
 }
 
+func TestServerStatsSpend_JSONCarriesTheGroupFilter(t *testing.T) {
+	t.Parallel()
+	h, _ := servertest.StartWeb(t)
+	for _, group := range []string{"", "Design"} {
+		var out bytes.Buffer
+		d := Deps{Env: cmdbase.Env{Stdout: &out, NewClient: func() (*apiclient.Client, error) { return h.Client, nil }}}
+		args := []string{"server", "stats", "spend", "--json"}
+		if group != "" {
+			args = append(args, "--group", group)
+		}
+		if err := execute(t, args, d); err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+		var got statsspend.Spend
+		if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+			t.Fatalf("output is not the route's JSON: %v\n%s", err, out.String())
+		}
+		if got.Group != group || got.Windows == nil || got.Coverage == nil || got.Groups == nil {
+			t.Errorf("--group %q: got %+v", group, got)
+		}
+	}
+}
+
 func TestServerStats_JSONHoldsClaudeUsageLikeTheEndpoint(t *testing.T) {
 	t.Parallel()
 	h, _ := servertest.StartWeb(t)
 	day := time.Now().AddDate(0, 0, -2)
 	start := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, time.Local)
-	resp := func(id, project, group, reason string, out int64, dollars float64) tokenledger.Response {
-		return tokenledger.Response{ID: id, Day: start.Format(tokenledger.DayLayout), Project: project, Group: group, Reason: reason, Output: out, Dollars: dollars}
-	}
-	err := tokenledger.OpenClaude(h.StateDir).Commit(tokenledger.ClaudeCommit{
-		Store: h.Env("HOME"),
-		Responses: []tokenledger.Response{
-			resp("a", "demo", tokenledger.GroupInteractive, "", 5, 0.25),
-			resp("b", "demo", tokenledger.GroupOther, "unknown launch", 1, 0.125),
-			resp("c", "", tokenledger.GroupOther, "missing opening", 2, 0.5),
-		},
-		Observed: []tokenledger.Interval{{Start: start, End: start.AddDate(0, 0, 1)}},
-	})
+	st, err := spendstore.Open(filepath.Join(h.StateDir, spendstore.FileName))
 	if err != nil {
+		t.Fatal(err)
+	}
+	resp := func(id, project, group, reason string, out int64, dollars float64) {
+		t.Helper()
+		err := st.Upsert(spendstore.Record{ID: id, Harness: spendstore.HarnessClaude, At: start.Add(time.Hour), Day: start.Format(tokenledger.DayLayout), Project: project, Group: group, Reason: reason, Output: out, Dollars: dollars})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	resp("a/1", "demo", tokenledger.GroupChat, "", 5, 0.25)
+	resp("b/1", "demo", tokenledger.GroupOther, "unknown launch", 1, 0.125)
+	resp("c/1", "", tokenledger.GroupOther, "missing opening", 2, 0.5)
+	if err := st.Close(); err != nil {
 		t.Fatal(err)
 	}
 	for _, project := range []string{"", "demo"} {

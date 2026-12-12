@@ -6,10 +6,12 @@ package limitseed
 
 import (
 	"fmt"
+	"maps"
 	"time"
 
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/testutil/spendseed"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tokenledger"
 )
@@ -25,12 +27,22 @@ const StatsHistoryEpic = "stats-history"
 type Seed struct {
 	Report  wire.LimitsReport
 	Samples map[string][]wire.LimitSample
+	// Lost are limits that keep their samples but have no latest reading.
+	Lost []string
 	// Ledger is the token ledger and the stamped tickets behind it; nil leaves
 	// both empty.
 	Ledger *Ledger
 	// Claude is the recorded-format transcripts and coverage behind the corrected
 	// Claude usage; nil writes none.
 	Claude *ClaudeUsage
+	// Codex is the rollouts written under the Codex home; nil writes none.
+	Codex *CodexUsage
+	// OldUsage are records of the old usage-by-group file (claude-usage.json)
+	// that the startup migration imports.
+	OldUsage []tokenledger.Response
+	// Spend is a seeded machine of transcripts, rollouts and store records, for
+	// the speed shape; nil seeds none.
+	Spend *spendseed.Config
 }
 
 // Ledger is the cost data of a shape. Rebuilt rows are written first, as the
@@ -122,6 +134,14 @@ var Shapes = map[string]func(now time.Time) Seed{
 	},
 	// stats-page: the data of the stats-page scenario (see statsPageSeed).
 	"stats-page": statsPageSeed,
+}
+
+func init() {
+	// The spend-page scenario's shapes (see spendPageShapes).
+	maps.Copy(Shapes, spendPageShapes)
+	for _, name := range SpendSpeedShapes {
+		Shapes[name] = spendSpeedSeed(name)
+	}
 }
 
 // claudeReport is the limits file that agrees with the newest Claude samples.

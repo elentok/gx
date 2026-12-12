@@ -136,8 +136,8 @@ test("the share pie divides each group by the total and stays put when Day or We
 })
 
 const NEW_GROUPS = [
-  usageDay("2026-10-24", "observed", { Interactive: 6, "Queue implement": 3 }),
-  usageDay("2026-10-25", "observed", { Interactive: 1 }),
+  usageDay("2026-10-24", "observed", { Chat: 6, "Queue implement": 3 }),
+  usageDay("2026-10-25", "observed", { Chat: 1 }),
 ]
 
 test("the trend and the pie list the new Agent groups and the pie total adds them all", async () => {
@@ -146,11 +146,11 @@ test("the trend and the pie list the new Agent groups and the pie total adds the
   const share = within(card).getByRole("group", { name: "Claude Agent group share" })
   expect(share.textContent).toContain("$10.00 recovered")
   expect(within(share).getByRole("img").getAttribute("aria-label")).toBe(
-    "Interactive 70.0%, Queue implement 30.0%",
+    "Chat 70.0%, Queue implement 30.0%",
   )
   expect(card.textContent).toContain("$10.00")
   const tip = await tooltipOf(card, "2026-10-24")
-  expect(tip).toContain("Interactive")
+  expect(tip).toContain("Chat")
   expect(tip).toContain("Queue implement")
   expect(share.textContent).not.toContain("No recovered usage")
 })

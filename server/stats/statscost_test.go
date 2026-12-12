@@ -2,12 +2,14 @@ package stats
 
 import (
 	"math"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/elentok/gx/server/limits"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/spendstore"
 	"github.com/elentok/gx/tokenledger"
 )
 
@@ -73,6 +75,59 @@ func TestBuildClaudeUsage(t *testing.T) {
 	g := a.Days[2].Groups
 	if len(g) != 2 || !near(g[0].Dollars, 0.5) || len(g[0].Reasons) != 2 || g[1].Dollars != 0.1 || g[1].Output != 3 {
 		t.Errorf("project a = %+v, want unassigned and other projects excluded", g)
+	}
+}
+
+func TestBuildClaudeUsage_ReadsTheSpendStore(t *testing.T) {
+	dir := t.TempDir() // no claude-usage.json here
+	st, err := spendstore.Open(filepath.Join(dir, spendstore.FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	win := limits.NewStatsWindow(wire.StatsRangeMonth, time.Date(2026, 12, 12, 9, 0, 0, 0, time.Local))
+	days := win.Labels()
+	add := func(id, day, project, group string, out int64, dollars float64) {
+		t.Helper()
+		err := st.Upsert(spendstore.Record{ID: id, Harness: spendstore.HarnessClaude, At: time.Now(), Day: day, Project: project, Group: group, Output: out, Dollars: dollars})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("a/1", days[1], "p", tokenledger.GroupQueue, 3, 0.25)
+	add("a/2", days[1], "p", tokenledger.GroupQueue, 4, 0.5)
+	err = st.Upsert(spendstore.Record{ID: "a/3", Harness: spendstore.HarnessClaude, At: time.Now(), Day: days[1], Project: "p", Group: tokenledger.GroupOther, Reason: "no project file", Output: 1, Dollars: 0.125})
+	if err != nil {
+		t.Fatal(err)
+	}
+	add("a/4", days[2], "q", tokenledger.GroupQueue, 2, 1)
+	if err := st.SetCoverage(spendstore.HarnessClaude, days[2], spendstore.CoveragePartial); err != nil {
+		t.Fatal(err)
+	}
+	st.Close()
+
+	u, err := buildClaudeUsage(SpendClaude{StateDir: dir}, win, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := u.Days[1]; d.Coverage != "observed" || len(d.Groups) != 2 || d.Groups[0].Group != tokenledger.GroupOther ||
+		d.Groups[0].Dollars != 0.125 || d.Groups[1].Dollars != 0.75 || d.Groups[1].Output != 7 {
+		t.Errorf("day with records = %+v", d)
+	}
+	if r := u.Days[1].Groups[0].Reasons; len(r) != 1 || r[0].Reason != "no project file" || r[0].Dollars != 0.125 {
+		t.Errorf("Other reasons = %+v", r)
+	}
+	if d := u.Days[2]; d.Coverage != "partial" || len(d.Groups) != 1 || d.Groups[0].Dollars != 1 {
+		t.Errorf("partial day = %+v", d)
+	}
+	if d := u.Days[0]; d.Coverage != "unavailable" || len(d.Groups) != 0 {
+		t.Errorf("day before the first record = %+v", d)
+	}
+	q, err := buildClaudeUsage(SpendClaude{StateDir: dir}, win, "q")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(q.Days[1].Groups) != 0 || q.Days[2].Groups[0].Dollars != 1 {
+		t.Errorf("project q = %+v", q.Days[1:3])
 	}
 }
 

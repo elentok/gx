@@ -86,6 +86,17 @@ test("the Triage group has its own colour", () => {
   expect(series.color).toBe("pink")
 })
 
+test("the Chat group is named Chat and has a colour; Interactive is gone", () => {
+  const cost = {
+    groups: [{ group: "Chat", tokens: [amount(7)], spend: [], harness: [] }],
+    sources: [],
+    partial: false,
+  }
+  const [series] = tokens(statsOf(cost, ["a"])).series
+  expect(series.label).toBe("Chat")
+  expect(series.color).toBe("green")
+})
+
 test("the Judge group has a colour no other group has", () => {
   const names = ["Queue", "Design", "Triage", "Judge", "One-off", "Other"]
   const cost = {

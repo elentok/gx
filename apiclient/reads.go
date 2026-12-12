@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/server/wire/initiative"
 	"github.com/elentok/gx/server/wire/oneofflist"
 	"github.com/elentok/gx/server/wire/ops"
+	"github.com/elentok/gx/server/wire/statsspend"
 )
 
 // Reads is the sub-client for project, budget, history, epic and stats reads
@@ -241,6 +242,18 @@ func (r *Reads) StatsPins(ctx context.Context) (ops.StatsPins, error) {
 	var p ops.StatsPins
 	err := r.t.get(ctx, "/v1/stats/pins", &p)
 	return p, err
+}
+
+// StatsSpend reads what the Spend page draws. group is one exact group name;
+// empty means every group.
+func (r *Reads) StatsSpend(ctx context.Context, group string) (statsspend.Spend, error) {
+	q := url.Values{}
+	if group != "" {
+		q.Set("group", group)
+	}
+	var s statsspend.Spend
+	err := r.t.get(ctx, "/v1/stats/spend?"+q.Encode(), &s)
+	return s, err
 }
 
 func diffQuery(project, first, second string, commits []string) url.Values {

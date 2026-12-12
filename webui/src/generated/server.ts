@@ -6,6 +6,7 @@ export * from './oneofflist';
 export * from './followuplist';
 export * from './ticketwriting';
 export * from './statsdesigns';
+export * from './statsspend';
 export * from './spendlimit';
 export * from './migrationstate';
 export * from './claudelogin';

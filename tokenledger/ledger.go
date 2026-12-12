@@ -44,7 +44,7 @@ const (
 	GroupCodeReview     = "Code review"
 	GroupEvolve         = "Evolve"
 	GroupInitiative     = "Initiative"
-	GroupInteractive    = "Interactive"
+	GroupChat           = "Chat"
 	GroupInvestigate    = "Investigate"
 	GroupMerge          = "Merge"
 	GroupQueueCIFix     = "Queue CI fix"

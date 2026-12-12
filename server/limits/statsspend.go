@@ -13,6 +13,12 @@ type spendStats struct {
 	store     *spendlimit.Store
 	hist      *spendlimit.History
 	warnBelow func() float64
+	readings  limitReadings
+}
+
+// SpendWindows answers the Spend page from the live reading history.
+func (s spendStats) SpendWindows(now time.Time, spend func(harness string, from, to time.Time) (float64, error)) ([]SpendHarness, error) {
+	return SpendWindows(s.readings, now, spend)
 }
 
 // SpendStats is the claude_spend block over the window; now drives the

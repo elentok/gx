@@ -1,4 +1,4 @@
-package limits_test
+package spendlimit_test
 
 import (
 	"fmt"
@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/spendstore"
 	"github.com/elentok/gx/tokenledger"
 	"github.com/elentok/gx/transcript"
 )
@@ -42,6 +43,28 @@ func collectedDays(t *testing.T, f *sessionFixture, from, to time.Time) []tokenl
 	return days
 }
 
+// collectedTotals is the spend store's whole-day sum over every group.
+func collectedTotals(t *testing.T, f *sessionFixture, day time.Time) spendstore.GroupSum {
+	t.Helper()
+	s, err := spendstore.Open(filepath.Join(f.h.StateDir, spendstore.FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	sums, err := s.SumDay(day.Format(tokenledger.DayLayout))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var total spendstore.GroupSum
+	for _, g := range sums {
+		total.Records += g.Records
+		total.Input += g.Input
+		total.Output += g.Output
+		total.Dollars += g.Dollars
+	}
+	return total
+}
+
 func TestClaudeCollect_NewRootChildAndMoreCompleteCopy(t *testing.T) {
 	f := newSessionFixture(t)
 	home := f.h.Env("HOME")
@@ -52,27 +75,27 @@ func TestClaudeCollect_NewRootChildAndMoreCompleteCopy(t *testing.T) {
 	f.h.Server.Limits().PollTokensAt(collectDay)
 	writeCollect(t, root, collectTurn(at, "a", 1000, 10))
 	f.h.Server.Limits().PollTokensAt(collectDay.Add(time.Minute))
-	got := collectedDays(t, f, collectDay, collectDay)[0]
-	if len(got.Buckets) != 1 || got.Buckets[0].Input != 1000 || got.Buckets[0].Output != 10 || got.Buckets[0].Dollars <= 0 {
-		t.Fatalf("new root = %+v", got.Buckets)
+	got := collectedTotals(t, f, collectDay)
+	if got.Records != 1 || got.Input != 1000 || got.Output != 10 || got.Dollars <= 0 {
+		t.Fatalf("new root = %+v", got)
 	}
 
-	// A child response joins its root's bucket once, however often it is polled.
+	// A child response joins its root once, however often it is polled.
 	writeCollect(t, child, collectTurn(at.Add(time.Minute), "c", 500, 5))
 	for i := range 2 {
 		f.h.Server.Limits().PollTokensAt(collectDay.Add(time.Duration(2+i) * time.Minute))
 	}
-	got = collectedDays(t, f, collectDay, collectDay)[0]
-	if len(got.Buckets) != 1 || got.Buckets[0].Input != 1500 || got.Buckets[0].Output != 15 {
-		t.Fatalf("with child = %+v", got.Buckets)
+	got = collectedTotals(t, f, collectDay)
+	if got.Records != 2 || got.Input != 1500 || got.Output != 15 {
+		t.Fatalf("with child = %+v", got)
 	}
 
 	// A more complete copy replaces the earlier contribution.
 	writeCollect(t, root, collectTurn(at, "a", 1000, 40))
 	f.h.Server.Limits().PollTokensAt(collectDay.Add(5 * time.Minute))
-	got = collectedDays(t, f, collectDay, collectDay)[0]
-	if got.Buckets[0].Input != 1500 || got.Buckets[0].Output != 45 {
-		t.Fatalf("replaced = %+v", got.Buckets)
+	got = collectedTotals(t, f, collectDay)
+	if got.Input != 1500 || got.Output != 45 {
+		t.Fatalf("replaced = %+v", got)
 	}
 
 	// Pruned sources keep their saved usage across a restart.
@@ -81,9 +104,9 @@ func TestClaudeCollect_NewRootChildAndMoreCompleteCopy(t *testing.T) {
 	}
 	f.h.Restart(t)
 	f.h.Server.Limits().PollTokensAt(collectDay.Add(6 * time.Minute))
-	got = collectedDays(t, f, collectDay, collectDay)[0]
-	if got.Buckets[0].Input != 1500 || got.Buckets[0].Output != 45 {
-		t.Fatalf("after prune and restart = %+v", got.Buckets)
+	got = collectedTotals(t, f, collectDay)
+	if got.Input != 1500 || got.Output != 45 {
+		t.Fatalf("after prune and restart = %+v", got)
 	}
 }
 
@@ -105,8 +128,8 @@ func TestClaudeCollect_QuietDayObservedZeroAndInterruptionIncomplete(t *testing.
 	writeCollect(t, transcript.PathIn(home, "/work/r2", "r2"), collectTurn(next.Add(6*time.Hour), "d", 70, 7))
 	l.PollTokensAt(next.Add(12 * time.Hour))
 	days = collectedDays(t, f, next, next)
-	if len(days[0].Buckets) != 1 || days[0].Buckets[0].Input != 70 || days[0].Coverage != tokenledger.CoveragePartial {
-		t.Fatalf("interrupted day = %+v", days[0])
+	if got := collectedTotals(t, f, next); got.Input != 70 || days[0].Coverage != tokenledger.CoveragePartial {
+		t.Fatalf("interrupted day = %+v, %+v", got, days[0])
 	}
 
 	// Later polls do not cover the interruption, and a restart keeps the evidence.
@@ -114,7 +137,7 @@ func TestClaudeCollect_QuietDayObservedZeroAndInterruptionIncomplete(t *testing.
 	f.h.Restart(t)
 	f.h.Server.Limits().PollTokensAt(next.Add(14 * time.Hour))
 	days = collectedDays(t, f, collectDay, next)
-	if days[0].Coverage != tokenledger.CoverageObserved || days[1].Coverage != tokenledger.CoveragePartial || days[1].Buckets[0].Input != 70 {
+	if days[0].Coverage != tokenledger.CoverageObserved || days[1].Coverage != tokenledger.CoveragePartial || collectedTotals(t, f, next).Input != 70 {
 		t.Fatalf("after restart = %+v", days)
 	}
 }

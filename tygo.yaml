@@ -10,6 +10,7 @@ packages:
       export * from './followuplist';
       export * from './ticketwriting';
       export * from './statsdesigns';
+      export * from './statsspend';
       export * from './spendlimit';
       export * from './migrationstate';
       export * from './claudelogin';
@@ -99,6 +100,11 @@ packages:
     output_path: "webui/src/generated/statsdesigns.ts"
     include_files:
       - statsdesigns.go
+    enum_style: "union"
+  - path: "github.com/elentok/gx/server/wire/statsspend"
+    output_path: "webui/src/generated/statsspend.ts"
+    include_files:
+      - statsspend.go
     enum_style: "union"
   - path: "github.com/elentok/gx/server/wire/spendlimit"
     output_path: "webui/src/generated/spendlimit.ts"

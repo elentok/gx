@@ -18,6 +18,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/perfdata"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
 	initiativespec "github.com/elentok/gx/testutil/gxfixture/spec/initiative"
+	"github.com/elentok/gx/testutil/gxfixture/spec/spendpage"
 	"github.com/elentok/gx/testutil/gxfixture/spec/statspage"
 	"github.com/elentok/gx/testutil/gxfixture/spec/wtd"
 	"github.com/elentok/gx/tickets"
@@ -98,6 +99,10 @@ var Scenarios = map[string]scenario{
 	},
 	// stats-page: data on every Throughput and Cost and effort card of the Stats page.
 	"stats-page": statspage.Scenario(time.Now()),
+	// spend-page: Spend page readings and fill data (--shape, see spendpage.Scenario).
+	"spend-page": spendpage.Scenario(),
+	// spend-page-codex: the fill shape with a held Codex Queue agent and a Codex chat.
+	"spend-page-codex": spendpage.CodexScenario(),
 	// ready: an epic that is not queued yet.
 	"ready": {
 		Epics: []epic{{Project: project, Name: "ready-epic", Tickets: []ticket{

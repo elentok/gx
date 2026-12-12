@@ -11,6 +11,7 @@ import (
 	"github.com/elentok/gx/migrations"
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/spendstore"
 	"github.com/elentok/gx/tokenledger"
 	"github.com/elentok/gx/transcript"
 )
@@ -40,15 +41,18 @@ func seedLedgerTranscript(t *testing.T, stateDir string) {
 
 func ledgerDayTokens(t *testing.T, stateDir, day string) int64 {
 	t.Helper()
-	rs, err := tokenledger.OpenClaude(stateDir).Responses()
+	st, err := spendstore.Open(filepath.Join(stateDir, spendstore.FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	sums, err := st.SumDay(day)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var total int64
-	for _, r := range rs {
-		if r.Day == day {
-			total += r.Input + r.CacheWrite + r.CacheRead + r.Output
-		}
+	for _, g := range sums {
+		total += g.Input + g.CacheWrite + g.CacheRead + g.Output
 	}
 	return total
 }

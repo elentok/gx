@@ -785,7 +785,11 @@ Budget ledger it holds tokens as well as dollars, and its totals still differ fr
 usage table, token log.
 
 **Agent group** — the label that says what a session's work was for in the Token ledger: Queue,
-Design, Judge, One-off or Other (Triage is old data). _Avoid_: kind, agent kind (**Harness** keeps those words), category.
+Design, Judge, One-off, Chat or Other (Triage is old data). Chat is plain agent sessions; it was
+called Interactive before. _Avoid_: kind, agent kind (**Harness** keeps those words), category, Interactive.
+
+**Outside gx** — the display label for the Codex Other group: Codex usage that gx did not launch.
+_Avoid_: Codex Other (in the UI).
 
 ## Ticket Forking
 

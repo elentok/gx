@@ -231,7 +231,7 @@ func TestAttributeOtherReasons(t *testing.T) {
 		"Other|unmarked automation|": 4 + 8 + 128,
 		"Other|unknown launch|":      16,
 		"Other|unknown launch|proj":  32, // Other keeps its project
-		"Interactive||":              64,
+		"Chat||":                     64,
 	}
 	if g := contributionTotals(cs); !reflect.DeepEqual(g, want) {
 		t.Errorf("contributions = %v, want %v", g, want)
@@ -312,12 +312,12 @@ func TestAttributeClaudeRoots(t *testing.T) {
 		"conf-opposed":   tokenledger.GroupMerge,
 		"conv-new":       tokenledger.GroupDesign, // current native ID of the session
 		"mention-wt":     tokenledger.GroupOther,  // shared worktree and ticket join nothing
-		"quote-later":    tokenledger.GroupInteractive,
-		"continue-old":   tokenledger.GroupInteractive,
+		"quote-later":    tokenledger.GroupChat,
+		"continue-old":   tokenledger.GroupChat,
 		"continue-clear": tokenledger.GroupDesign,
 		"chart-handoff":  tokenledger.GroupDesign,
 		"judge":          tokenledger.GroupJudge,
-		"ordinary-home":  tokenledger.GroupInteractive,
+		"ordinary-home":  tokenledger.GroupChat,
 		"outside-home":   tokenledger.GroupOther,
 		"no-opening":     tokenledger.GroupOther,
 		"skips-noise":    tokenledger.GroupQueueImplement,

@@ -5,11 +5,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/elentok/gx/cmd/cmdtest"
 	"github.com/elentok/gx/config"
+	"github.com/elentok/gx/spendstore"
 	"github.com/elentok/gx/tokenledger"
 	"github.com/elentok/gx/transcript"
 )
@@ -50,17 +53,45 @@ func ledgerCmdFixture(t *testing.T) (dirs config.Dirs, root, state string) {
 
 func ledgerCmdDayTokens(t *testing.T, state, day string) int64 {
 	t.Helper()
-	rs, err := tokenledger.OpenClaude(state).Responses()
+	st := openSpend(t, state)
+	defer st.Close()
+	sums, err := st.SumDay(day)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var total int64
-	for _, r := range rs {
-		if r.Day == day {
-			total += r.Input + r.CacheWrite + r.CacheRead + r.Output
-		}
+	for _, g := range sums {
+		total += g.Input + g.CacheWrite + g.CacheRead + g.Output
 	}
 	return total
+}
+
+func openSpend(t *testing.T, state string) *spendstore.Store {
+	t.Helper()
+	if err := os.MkdirAll(state, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	st, err := spendstore.Open(filepath.Join(state, spendstore.FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return st
+}
+
+// ledgerCmdSnapshot is every Jan 1 and Jan 2 group sum in the spend store.
+func ledgerCmdSnapshot(t *testing.T, state string) []spendstore.GroupSum {
+	t.Helper()
+	st := openSpend(t, state)
+	defer st.Close()
+	var all []spendstore.GroupSum
+	for _, day := range []string{"2026-01-01", "2026-01-02"} {
+		sums, err := st.SumDay(day)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all = append(all, sums...)
+	}
+	return all
 }
 
 func TestMigrateLedger_RebuildsThenRerunChangesNothing(t *testing.T) {
@@ -72,28 +103,25 @@ func TestMigrateLedger_RebuildsThenRerunChangesNothing(t *testing.T) {
 	if got := ledgerCmdDayTokens(t, state, "2026-01-01"); got != 500 {
 		t.Errorf("Jan 1 tokens = %d, want 500", got)
 	}
-	before, err := os.ReadFile(filepath.Join(state, tokenledger.ClaudeFileName))
-	if err != nil {
-		t.Fatal(err)
-	}
+	before := ledgerCmdSnapshot(t, state)
 	if err := runTicketsMigrate(dirs, root, false, &out); err != nil {
 		t.Fatal(err)
 	}
-	after, _ := os.ReadFile(filepath.Join(state, tokenledger.ClaudeFileName))
-	if !bytes.Equal(before, after) {
-		t.Errorf("rerun changed the ledger")
+	if after := ledgerCmdSnapshot(t, state); !reflect.DeepEqual(before, after) {
+		t.Errorf("rerun changed the ledger:\n%+v\n%+v", before, after)
 	}
 }
 
 func TestMigrateLedger_SkipsDaysTheLivePollWrote(t *testing.T) {
 	dirs, root, state := ledgerCmdFixture(t)
-	if err := os.MkdirAll(state, 0o755); err != nil {
-		t.Fatal(err)
-	}
 	// A response the live collector saved with more output than the transcript
 	// copy is more complete, so the backfill leaves it alone.
-	live := tokenledger.Response{ID: "req-700|msg-700", Day: "2026-01-02", Project: "proj", Group: "Queue", Input: 7, Output: 9, Dollars: 0.5}
-	if err := tokenledger.OpenClaude(state).Commit(tokenledger.ClaudeCommit{Responses: []tokenledger.Response{live}}); err != nil {
+	st := openSpend(t, state)
+	live := spendstore.Record{ID: "req-700/msg-700", Harness: spendstore.HarnessClaude, At: time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC), Day: "2026-01-02", Project: "proj", Group: "Queue", Input: 7, Output: 9, Dollars: 0.5}
+	if err := st.Upsert(live); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer

@@ -1,0 +1,51 @@
+# Spend records live in one SQLite file
+
+gx's first database is `spend.db` in the state dir (package `spendstore`). It holds one record per
+Claude response and one per Codex request, a per-file progress map and day coverage. A collector
+fills it once; pages read it fast. There is no stored 15-minute or hourly aggregate: windows are
+summed from the records at read time.
+
+## Why SQLite
+
+We measured three options over a year of records. SQLite wins on the numbers that matter:
+
+- Poll update: 0.1 ms.
+- 5-hour window query: 0.3 ms.
+- Weekly query: 36 ms.
+- File size after a year: 495 MB.
+- A per-response JSON file fails within a year: one update pass takes 7.0 s.
+
+## Settings
+
+- Driver: `modernc.org/sqlite`, pure Go, so the build needs no cgo.
+- WAL journal, so readers do not block the writer.
+- `synchronous=NORMAL`: safe with WAL, and the data is a rebuildable cache.
+- A busy timeout and immediate write transactions. Several processes may open the file.
+
+## Rules
+
+- A record id is stable (Claude: request id + message id; Codex: `<thread id>#<cumulative
+  total_tokens>`). Writes upsert by id, so a re-read never adds a second record.
+- A Claude replace keeps the earlier `at` and the copy with more output.
+- Group and project are set at first sight; only the group rewrite API changes a group.
+- A record may have no time. It stays in day totals and is left out of window sums.
+
+## Licenses of the modules added to `go.mod`
+
+| Module                              | License      |
+| ----------------------------------- | ------------ |
+| `modernc.org/sqlite`                | BSD-3-Clause |
+| `modernc.org/libc`                  | BSD-3-Clause |
+| `modernc.org/memory`                | BSD-3-Clause |
+| `modernc.org/mathutil`              | BSD-3-Clause |
+| `github.com/remyoudompheng/bigfft`  | BSD-3-Clause |
+| `github.com/google/uuid`            | BSD-3-Clause |
+| `github.com/ncruces/go-strftime`    | MIT          |
+
+`go get` also raised `github.com/dustin/go-humanize` (MIT) and `github.com/mattn/go-isatty` (MIT),
+which were already dependencies.
+
+## Relation to ADR 0046
+
+The token ledger of ADR 0046 (`token-ledger.json`) stays. It keeps feeding the old Stats cards. The
+spend store is separate and is not a replacement yet.

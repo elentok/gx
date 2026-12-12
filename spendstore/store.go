@@ -1,0 +1,526 @@
+// Package spendstore owns spend.db: one SQLite file in the state dir with one
+// record per Claude response and per Codex request (ADR 0056). Several
+// processes may open the file; WAL keeps readers off the writer.
+package spendstore
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"maps"
+	"net/url"
+	"time"
+
+	_ "modernc.org/sqlite" // pure-Go driver, registers "sqlite"
+)
+
+// FileName is the store file inside the state dir.
+const FileName = "spend.db"
+
+// Harness names.
+const (
+	HarnessClaude = "claude"
+	HarnessCodex  = "codex"
+)
+
+// Coverage of one local day.
+const (
+	CoverageObserved    = "observed"
+	CoveragePartial     = "partial"
+	CoverageUnavailable = "unavailable"
+)
+
+// Record is one response (Claude) or request (Codex).
+//
+// ID is stable: Claude "<request id>/<message id>", Codex
+// "<thread id>#<cumulative total_tokens>". Root, Project and Group are set at
+// first sight and persist; a later upsert never changes them.
+type Record struct {
+	ID      string
+	Harness string
+	// At is the zero time for a record whose transcript is gone.
+	At time.Time
+	// Day is the local day (YYYY-MM-DD) the record counts in. Day totals use
+	// it, so a record without At stays in its day.
+	Day     string
+	Root    string
+	Project string
+	Group   string
+	// Reason says why a Claude record is in the Other group; "" elsewhere.
+	Reason string
+	Model  string // Codex only
+
+	Input      int64
+	Output     int64
+	CacheRead  int64
+	CacheWrite int64
+	Prompt     int64
+	Dollars    float64
+}
+
+// GroupSum is the sum of one Agent group.
+type GroupSum struct {
+	Group      string
+	Records    int64
+	Input      int64
+	Output     int64
+	CacheRead  int64
+	CacheWrite int64
+	Dollars    float64
+}
+
+// FileProgress is the checkpoint of one transcript or rollout.
+type FileProgress struct {
+	Size    int64
+	ModTime time.Time
+	Offset  int64
+}
+
+// Settings are the connection settings, read back from the file.
+type Settings struct {
+	JournalMode string
+	Synchronous string // "NORMAL" when the mode is normal
+	BusyTimeout time.Duration
+}
+
+const busyTimeout = 5 * time.Second
+
+var bg = context.Background()
+
+// Store is an open spend file. It is safe for concurrent use.
+type Store struct {
+	db *sql.DB
+}
+
+// Open opens (and creates) the store at path.
+func Open(path string) (*Store, error) {
+	q := url.Values{}
+	q.Add("_pragma", "journal_mode(WAL)")
+	q.Add("_pragma", "synchronous(NORMAL)")
+	q.Add("_pragma", fmt.Sprintf("busy_timeout(%d)", busyTimeout.Milliseconds()))
+	// Immediate transactions take the write lock up front, so the busy
+	// timeout applies instead of a deadlock-style SQLITE_BUSY on upgrade.
+	q.Set("_txlock", "immediate")
+	u := url.URL{Scheme: "file", Opaque: escapePath(path), RawQuery: q.Encode()}
+	db, err := sql.Open("sqlite", u.String())
+	if err != nil {
+		return nil, err
+	}
+	s := &Store{db: db}
+	if _, err := db.Exec(schema); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("spendstore: create schema: %w", err)
+	}
+	return s, nil
+}
+
+func escapePath(p string) string {
+	return (&url.URL{Path: p}).EscapedPath()
+}
+
+// Close closes the file.
+func (s *Store) Close() error { return s.db.Close() }
+
+const schema = `
+CREATE TABLE IF NOT EXISTS record (
+	id          TEXT PRIMARY KEY,
+	harness     TEXT NOT NULL,
+	at          INTEGER, -- unix nanoseconds, NULL when unknown
+	day         TEXT NOT NULL,
+	root        TEXT NOT NULL,
+	project     TEXT NOT NULL,
+	grp         TEXT NOT NULL,
+	reason      TEXT NOT NULL DEFAULT '',
+	model      TEXT NOT NULL,
+	input       INTEGER NOT NULL,
+	output      INTEGER NOT NULL,
+	cache_read  INTEGER NOT NULL,
+	cache_write INTEGER NOT NULL,
+	prompt      INTEGER NOT NULL,
+	dollars     REAL NOT NULL
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS record_at ON record(at);
+CREATE INDEX IF NOT EXISTS record_day ON record(day);
+CREATE INDEX IF NOT EXISTS record_root ON record(root);
+-- Covering indexes: the grouped reads (SumDays, SumWindow, SpentWindow) are
+-- answered from the index alone, with no lookup of each row in the table.
+CREATE INDEX IF NOT EXISTS record_sum_day ON record(harness, day, project, grp, reason, input, output, cache_read, cache_write, dollars);
+CREATE INDEX IF NOT EXISTS record_sum_at ON record(harness, at, grp, input, output, cache_read, cache_write, dollars);
+CREATE TABLE IF NOT EXISTS progress (
+	path   TEXT PRIMARY KEY,
+	size   INTEGER NOT NULL,
+	mtime  INTEGER NOT NULL,
+	off    INTEGER NOT NULL
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS coverage (
+	harness TEXT NOT NULL,
+	day     TEXT NOT NULL,
+	state   TEXT NOT NULL,
+	PRIMARY KEY (harness, day)
+) WITHOUT ROWID;
+`
+
+// Settings reads the journal mode, synchronous mode and busy timeout back
+// from a pooled connection.
+func (s *Store) Settings() (Settings, error) {
+	var out Settings
+	conn, err := s.db.Conn(bg)
+	if err != nil {
+		return out, err
+	}
+	defer conn.Close()
+	if err := conn.QueryRowContext(bg, "PRAGMA journal_mode").Scan(&out.JournalMode); err != nil {
+		return out, err
+	}
+	var sync int
+	if err := conn.QueryRowContext(bg, "PRAGMA synchronous").Scan(&sync); err != nil {
+		return out, err
+	}
+	out.Synchronous = map[int]string{0: "OFF", 1: "NORMAL", 2: "FULL", 3: "EXTRA"}[sync]
+	var ms int64
+	if err := conn.QueryRowContext(bg, "PRAGMA busy_timeout").Scan(&ms); err != nil {
+		return out, err
+	}
+	out.BusyTimeout = time.Duration(ms) * time.Millisecond
+	return out, nil
+}
+
+func nullableAt(t time.Time) any {
+	if t.IsZero() {
+		return nil
+	}
+	return t.UnixNano()
+}
+
+// Upsert writes r, replacing an earlier copy with the same ID.
+//
+// Claude: the replace keeps the earlier At and the copy with more output
+// (a streamed response is re-logged with a growing output count), and the
+// Day of the earlier copy. Codex replaces the counts. Root, Project and Group
+// stay as first seen.
+func (s *Store) Upsert(r Record) error {
+	if r.ID == "" {
+		return errors.New("spendstore: record without id")
+	}
+	tx, err := s.db.BeginTx(bg, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	var (
+		old    Record
+		oldAt  sql.NullInt64
+		exists = true
+	)
+	err = tx.QueryRow(`SELECT harness, at, day, root, project, grp, reason, model,
+		input, output, cache_read, cache_write, prompt, dollars FROM record WHERE id = ?`, r.ID).
+		Scan(&old.Harness, &oldAt, &old.Day, &old.Root, &old.Project, &old.Group, &old.Reason, &old.Model,
+			&old.Input, &old.Output, &old.CacheRead, &old.CacheWrite, &old.Prompt, &old.Dollars)
+	if errors.Is(err, sql.ErrNoRows) {
+		exists = false
+	} else if err != nil {
+		return err
+	}
+
+	merged := r
+	if exists {
+		merged.Day, merged.Root, merged.Project, merged.Group, merged.Reason = old.Day, old.Root, old.Project, old.Group, old.Reason
+		merged.At = mergeAt(oldAt, r.At)
+		// The earliest copy of a streamed response sets its day.
+		if r.Harness == HarnessClaude && oldAt.Valid && !r.At.IsZero() && r.At.UnixNano() < oldAt.Int64 && r.Day != "" {
+			merged.Day = r.Day
+		}
+		if r.Harness == HarnessClaude && old.Output > r.Output {
+			merged.Input, merged.Output, merged.CacheRead, merged.CacheWrite = old.Input, old.Output, old.CacheRead, old.CacheWrite
+			merged.Prompt, merged.Dollars = old.Prompt, old.Dollars
+		}
+	}
+	_, err = tx.Exec(`INSERT OR REPLACE INTO record
+		(id, harness, at, day, root, project, grp, reason, model, input, output, cache_read, cache_write, prompt, dollars)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		merged.ID, merged.Harness, nullableAt(merged.At), merged.Day, merged.Root, merged.Project, merged.Group, merged.Reason, merged.Model,
+		merged.Input, merged.Output, merged.CacheRead, merged.CacheWrite, merged.Prompt, merged.Dollars)
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// mergeAt keeps the earlier known time.
+func mergeAt(old sql.NullInt64, next time.Time) time.Time {
+	switch {
+	case !old.Valid:
+		return next
+	case next.IsZero() || old.Int64 <= next.UnixNano():
+		return time.Unix(0, old.Int64)
+	default:
+		return next
+	}
+}
+
+// Get returns the record with id.
+func (s *Store) Get(id string) (Record, bool, error) {
+	var (
+		r  Record
+		at sql.NullInt64
+	)
+	err := s.db.QueryRow(`SELECT id, harness, at, day, root, project, grp, reason, model,
+		input, output, cache_read, cache_write, prompt, dollars FROM record WHERE id = ?`, id).
+		Scan(&r.ID, &r.Harness, &at, &r.Day, &r.Root, &r.Project, &r.Group, &r.Reason, &r.Model,
+			&r.Input, &r.Output, &r.CacheRead, &r.CacheWrite, &r.Prompt, &r.Dollars)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Record{}, false, nil
+	}
+	if err != nil {
+		return Record{}, false, err
+	}
+	if at.Valid {
+		r.At = time.Unix(0, at.Int64)
+	}
+	return r, true, nil
+}
+
+// NewestAt is the latest known time of a record of harness; ok is false when
+// there is none.
+func (s *Store) NewestAt(harness string) (t time.Time, ok bool, err error) {
+	var at sql.NullInt64
+	if err := s.db.QueryRow(`SELECT MAX(at) FROM record WHERE harness = ?`, harness).Scan(&at); err != nil {
+		return time.Time{}, false, err
+	}
+	if !at.Valid {
+		return time.Time{}, false, nil
+	}
+	return time.Unix(0, at.Int64), true, nil
+}
+
+// Count returns the number of stored records.
+func (s *Store) Count() (int, error) {
+	var n int
+	err := s.db.QueryRow(`SELECT COUNT(*) FROM record`).Scan(&n)
+	return n, err
+}
+
+// SumWindow sums records of one harness with from <= At < to by Agent group,
+// ordered by group. Records without At are never in a window.
+func (s *Store) SumWindow(harness string, from, to time.Time) ([]GroupSum, error) {
+	return s.sums(`WHERE harness = ? AND at >= ? AND at < ?`, harness, from.UnixNano(), to.UnixNano())
+}
+
+// SumDay sums every record of the local day, including those without At.
+func (s *Store) SumDay(day string) ([]GroupSum, error) {
+	return s.sums(`WHERE day = ?`, day)
+}
+
+func (s *Store) sums(where string, args ...any) ([]GroupSum, error) {
+	rows, err := s.db.Query(`SELECT grp, COUNT(*), SUM(input), SUM(output), SUM(cache_read), SUM(cache_write), SUM(dollars)
+		FROM record `+where+` GROUP BY grp ORDER BY grp`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []GroupSum
+	for rows.Next() {
+		var g GroupSum
+		if err := rows.Scan(&g.Group, &g.Records, &g.Input, &g.Output, &g.CacheRead, &g.CacheWrite, &g.Dollars); err != nil {
+			return nil, err
+		}
+		out = append(out, g)
+	}
+	return out, rows.Err()
+}
+
+// DaySum is the sum of one Agent group and project on one local day.
+type DaySum struct {
+	Day     string
+	Project string
+	Reason  string
+	GroupSum
+}
+
+// SumDays sums the records of one harness for the local days from..to
+// (inclusive) by day, project, group and reason, in one query.
+func (s *Store) SumDays(harness, from, to string) ([]DaySum, error) {
+	rows, err := s.db.Query(`SELECT day, project, grp, reason, COUNT(*), SUM(input), SUM(output), SUM(cache_read), SUM(cache_write), SUM(dollars)
+		FROM record WHERE harness = ? AND day >= ? AND day <= ? GROUP BY day, project, grp, reason ORDER BY day, project, grp, reason`, harness, from, to)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []DaySum
+	for rows.Next() {
+		var d DaySum
+		if err := rows.Scan(&d.Day, &d.Project, &d.Group, &d.Reason, &d.Records, &d.Input, &d.Output, &d.CacheRead, &d.CacheWrite, &d.Dollars); err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
+// Coverages returns the stored coverage state of harness for the local days
+// from..to.
+func (s *Store) Coverages(harness, from, to string) (map[string]string, error) {
+	rows, err := s.db.Query(`SELECT day, state FROM coverage WHERE harness = ? AND day >= ? AND day <= ?`, harness, from, to)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var d, st string
+		if err := rows.Scan(&d, &st); err != nil {
+			return nil, err
+		}
+		out[d] = st
+	}
+	return out, rows.Err()
+}
+
+// UntimedDays lists the days that hold a record without At, so a caller can
+// mark them partial.
+func (s *Store) UntimedDays() ([]string, error) {
+	rows, err := s.db.Query(`SELECT DISTINCT day FROM record WHERE at IS NULL ORDER BY day`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var d string
+		if err := rows.Scan(&d); err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
+// RewriteGroup sets the group of every record of root and returns how many
+// records changed. A second identical call returns 0.
+func (s *Store) RewriteGroup(root, group string) (int64, error) {
+	res, err := s.db.Exec(`UPDATE record SET grp = ? WHERE root = ? AND grp <> ?`, group, root, group)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+// RenameGroup gives every record of group the name to.
+func (s *Store) RenameGroup(from, to string) error {
+	_, err := s.db.Exec(`UPDATE record SET grp = ? WHERE grp = ?`, to, from)
+	return err
+}
+
+// RootGroup returns the group and project the store holds for root, so a
+// later record of the same session keeps what the first one was given.
+func (s *Store) RootGroup(root string) (group, project string, ok bool, err error) {
+	err = s.db.QueryRow(`SELECT grp, project FROM record WHERE root = ? LIMIT 1`, root).Scan(&group, &project)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", false, nil
+	}
+	return group, project, err == nil, err
+}
+
+// SetProgress stores the checkpoint of one file.
+func (s *Store) SetProgress(path string, p FileProgress) error {
+	_, err := s.db.Exec(`INSERT OR REPLACE INTO progress (path, size, mtime, off) VALUES (?,?,?,?)`,
+		path, p.Size, p.ModTime.UnixNano(), p.Offset)
+	return err
+}
+
+// Progresses returns the checkpoint of every file, in one query.
+func (s *Store) Progresses() (map[string]FileProgress, error) {
+	rows, err := s.db.Query(`SELECT path, size, mtime, off FROM progress`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]FileProgress{}
+	for rows.Next() {
+		var (
+			path  string
+			p     FileProgress
+			mtime int64
+		)
+		if err := rows.Scan(&path, &p.Size, &mtime, &p.Offset); err != nil {
+			return nil, err
+		}
+		p.ModTime = time.Unix(0, mtime)
+		out[path] = p
+	}
+	return out, rows.Err()
+}
+
+// Progress returns the checkpoint of one file.
+func (s *Store) Progress(path string) (FileProgress, bool, error) {
+	var (
+		p     FileProgress
+		mtime int64
+	)
+	err := s.db.QueryRow(`SELECT size, mtime, off FROM progress WHERE path = ?`, path).Scan(&p.Size, &mtime, &p.Offset)
+	if errors.Is(err, sql.ErrNoRows) {
+		return FileProgress{}, false, nil
+	}
+	if err != nil {
+		return FileProgress{}, false, err
+	}
+	p.ModTime = time.Unix(0, mtime)
+	return p, true, nil
+}
+
+// SetCoverage stores the coverage state of harness for one local day.
+func (s *Store) SetCoverage(harness, day, state string) error {
+	switch state {
+	case CoverageObserved, CoveragePartial, CoverageUnavailable:
+	default:
+		return fmt.Errorf("spendstore: unknown coverage %q", state)
+	}
+	_, err := s.db.Exec(`INSERT OR REPLACE INTO coverage (harness, day, state) VALUES (?,?,?)`, harness, day, state)
+	return err
+}
+
+// CoverageFirstDay is the earliest day with a stored coverage of harness, ""
+// when none.
+func (s *Store) CoverageFirstDay(harness string) (string, error) {
+	var day *string
+	if err := s.db.QueryRow(`SELECT MIN(day) FROM coverage WHERE harness = ?`, harness).Scan(&day); err != nil {
+		return "", err
+	}
+	if day == nil {
+		return "", nil
+	}
+	return *day, nil
+}
+
+// ClaudeCoverage is the Claude coverage rule: the stored state, else observed
+// when the day holds records. A day absent from the result is unavailable.
+func ClaudeCoverage(stored map[string]string, sums []DaySum) map[string]string {
+	out := map[string]string{}
+	for _, s := range sums {
+		out[s.Day] = CoverageObserved
+	}
+	maps.Copy(out, stored)
+	return out
+}
+
+// RootReason returns the Other reason the store holds for root.
+func (s *Store) RootReason(root string) (string, error) {
+	var reason string
+	err := s.db.QueryRow(`SELECT reason FROM record WHERE root = ? LIMIT 1`, root).Scan(&reason)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return reason, err
+}
+
+// Coverage returns the coverage state of harness for one local day.
+func (s *Store) Coverage(harness, day string) (string, bool, error) {
+	var state string
+	err := s.db.QueryRow(`SELECT state FROM coverage WHERE harness = ? AND day = ?`, harness, day).Scan(&state)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	return state, err == nil, err
+}

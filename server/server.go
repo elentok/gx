@@ -556,6 +556,7 @@ func New(cfg Config) (*Server, error) {
 		TicketStore: cfg.TicketStore, ConversationsDir: cfg.ConversationsDir,
 		Tokens: s.tokens, Burns: s.limits, MapEpics: tokenHost{s}, WebPerf: s.webPerf,
 		Rest: s.rest.Records(), Pins: s.statsPins, Claude: claudeStatsStore(cfg),
+		Readings: s.limits, StateDir: cfg.StateDir,
 	})
 	s.tips = tips.New(tips.Deps{
 		Projects: func() []string {

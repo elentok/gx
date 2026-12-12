@@ -112,7 +112,7 @@ func Classify(in Input) Result {
 		SDK:             strings.HasPrefix(op.Entrypoint, "sdk"),
 	}
 	if op.Found && ev.InHome && !ev.InQueueWorktree && !ev.SDK {
-		return Result{Group: tokenledger.GroupInteractive, Source: SourceScope, Evidence: ev}
+		return Result{Group: tokenledger.GroupChat, Source: SourceScope, Evidence: ev}
 	}
 	return Result{Group: tokenledger.GroupOther, Source: SourceNone, Evidence: ev}
 }

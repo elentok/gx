@@ -166,6 +166,28 @@ func (c *ClaudeLedger) Responses() (map[string]Response, error) {
 	return d.Responses, err
 }
 
+// CoverageSpan returns the first and last local day touched by the observed
+// intervals and gaps of store, or "" when it has none.
+func (c *ClaudeLedger) CoverageSpan(store string, loc *time.Location) (first, last string, err error) {
+	d, err := c.load()
+	if err != nil {
+		return "", "", err
+	}
+	cov := d.Coverage[store]
+	for _, iv := range append(append([]Interval{}, cov.Observed...), cov.Gaps...) {
+		s := iv.Start.In(loc).Format(DayLayout)
+		// End is exclusive: an interval ending at midnight does not touch that day.
+		e := iv.End.Add(-time.Nanosecond).In(loc).Format(DayLayout)
+		if first == "" || s < first {
+			first = s
+		}
+		if e > last {
+			last = e
+		}
+	}
+	return first, last, nil
+}
+
 // Range reads every local day from..to (inclusive, "2006-01-02") together
 // with its coverage in store, so one read gives a consistent answer.
 func (c *ClaudeLedger) Range(store, from, to string, loc *time.Location) ([]ClaudeDay, error) {

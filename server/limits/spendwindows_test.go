@@ -1,8 +1,11 @@
 package limits
 
 import (
+	"errors"
 	"testing"
 	"time"
+
+	"github.com/elentok/gx/server/wire"
 )
 
 func TestSpendWindows(t *testing.T) {
@@ -158,5 +161,224 @@ func TestSpendWindows(t *testing.T) {
 				t.Fatalf("got %+v, want %+v", got, tc.want)
 			}
 		})
+	}
+}
+
+type fakeReadings map[string][]wire.LimitSample
+
+func (f fakeReadings) Samples(id string) []wire.LimitSample { return f[id] }
+
+func (f fakeReadings) Latest(id string) (wire.LimitSample, bool) {
+	s := f[id]
+	if len(s) == 0 {
+		return wire.LimitSample{}, false
+	}
+	return s[len(s)-1], true
+}
+
+var winNow = time.Unix(1_000_000, 0)
+
+func smp(id string, pct float64, reset, recv time.Time) wire.LimitSample {
+	return wire.LimitSample{LimitID: id, UsedPercentage: pct, ResetsAt: reset.Unix(), ReceivedAt: recv.Unix()}
+}
+
+func noSpend(_ string, _, _ time.Time) (float64, error) { return 0, nil }
+
+func mustSpendWindows(t *testing.T, r limitReadings, spend spendSumFunc) []SpendHarness {
+	t.Helper()
+	hs, err := SpendWindows(r, winNow, spend)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return hs
+}
+
+func claude5h(t *testing.T, r fakeReadings, spend spendSumFunc) SpendLimit {
+	t.Helper()
+	if spend == nil {
+		spend = noSpend
+	}
+	h := mustSpendWindows(t, r, spend)[0]
+	if len(h.Limits) == 0 {
+		t.Fatalf("no cards, line %q", h.Line)
+	}
+	return h.Limits[0]
+}
+
+func TestSpendWindows_BoundsAndOpen(t *testing.T) {
+	reset := winNow.Add(2 * time.Hour)
+	r := fakeReadings{wire.LimitIDClaude5h: {smp(wire.LimitIDClaude5h, 10, reset, winNow.Add(-time.Hour))}}
+	l := claude5h(t, r, nil)
+	if !l.Open || !l.Start.Equal(reset.Add(-5*time.Hour)) || !l.End.Equal(reset) {
+		t.Fatalf("got %+v", l)
+	}
+	r[wire.LimitIDClaude5h] = []wire.LimitSample{smp(wire.LimitIDClaude5h, 10, winNow.Add(-time.Minute), winNow.Add(-time.Hour))}
+	if claude5h(t, r, nil).Open {
+		t.Fatal("past reset must not be open")
+	}
+}
+
+func TestSpendWindows_HarnessLines(t *testing.T) {
+	reset := winNow.Add(time.Hour)
+	r := fakeReadings{wire.LimitIDClaudeWeekly: {smp(wire.LimitIDClaudeWeekly, 3, reset, winNow)}}
+	hs := mustSpendWindows(t, r, noSpend)
+	if hs[0].Line != "Claude has no 5-hour limit on this account, so only the weekly window shows." || len(hs[0].Limits) != 1 {
+		t.Fatalf("claude: %+v", hs[0])
+	}
+	if hs[1].Line != "No limit readings yet for Codex." || len(hs[1].Limits) != 0 {
+		t.Fatalf("codex: %+v", hs[1])
+	}
+}
+
+func TestSpendWindows_LostLimitHasNoCard(t *testing.T) {
+	reset := winNow.Add(time.Hour)
+	r := fakeReadings{
+		wire.LimitIDCodex5h:     {smp(wire.LimitIDCodex5h, 40, reset, winNow.Add(-3*time.Hour))},
+		wire.LimitIDCodexWeekly: {smp(wire.LimitIDCodexWeekly, 3, reset, winNow)},
+	}
+	lost := lostHistory{r}
+	hs := mustSpendWindows(t, lost, noSpend)
+	if len(hs[1].Limits) != 1 || hs[1].Limits[0].ID != wire.LimitIDCodexWeekly ||
+		hs[1].Line != "Codex has no 5-hour limit on this account, so only the weekly window shows." {
+		t.Fatalf("got %+v", hs[1])
+	}
+}
+
+type lostHistory struct{ fakeReadings }
+
+func (l lostHistory) Latest(id string) (wire.LimitSample, bool) {
+	if id == wire.LimitIDCodex5h {
+		return wire.LimitSample{}, false
+	}
+	return l.fakeReadings.Latest(id)
+}
+
+func TestSpendWindows_ResetMovedStartsNewWindow(t *testing.T) {
+	id := wire.LimitIDClaude5h
+	old := winNow.Add(3 * time.Hour)
+	moved := winNow.Add(4 * time.Hour) // more than 5 minutes later, old still ahead
+	r := fakeReadings{id: {
+		smp(id, 50, old, winNow.Add(-90*time.Minute)),
+		smp(id, 2, moved, winNow.Add(-time.Hour)),
+	}}
+	l := claude5h(t, r, nil)
+	if len(l.Segments) != 1 || len(l.Segments[0].Points) != 1 || len(l.ResetEarly) != 0 {
+		t.Fatalf("old window must be gone: %+v", l)
+	}
+}
+
+func TestSpendWindows_DropInsideOneResetIsResetEarly(t *testing.T) {
+	id := wire.LimitIDClaude5h
+	reset := winNow.Add(3 * time.Hour)
+	dropAt := winNow.Add(-time.Hour)
+	r := fakeReadings{id: {
+		smp(id, 50, reset, winNow.Add(-90*time.Minute)),
+		smp(id, 5, reset, dropAt),
+	}}
+	l := claude5h(t, r, nil)
+	if len(l.ResetEarly) != 1 || !l.ResetEarly[0].Equal(dropAt) || len(l.Segments) != 2 {
+		t.Fatalf("got %+v", l)
+	}
+}
+
+func TestSpendWindows_JitterIsNotAReset(t *testing.T) {
+	id := wire.LimitIDClaude5h
+	reset := winNow.Add(3 * time.Hour)
+	r := fakeReadings{id: {
+		smp(id, 10, reset, winNow.Add(-90*time.Minute)),
+		smp(id, 20, reset.Add(85*time.Second), winNow.Add(-time.Hour)),
+	}}
+	l := claude5h(t, r, nil)
+	if len(l.Segments) != 1 || len(l.Segments[0].Points) != 2 || len(l.ResetEarly) != 0 {
+		t.Fatalf("got %+v", l)
+	}
+}
+
+func TestSpendWindows_UnstartedCodexNotOpen(t *testing.T) {
+	id := wire.LimitIDCodexWeekly
+	recv := winNow.Add(-time.Minute)
+	r := fakeReadings{id: {smp(id, 0, recv.Add(7*24*time.Hour), recv)}}
+	h := mustSpendWindows(t, r, noSpend)[1]
+	if len(h.Limits) != 1 || h.Limits[0].Open {
+		t.Fatalf("got %+v", h)
+	}
+}
+
+func TestSpendWindows_FirstReadingGapMark(t *testing.T) {
+	id := wire.LimitIDClaude5h
+	reset := winNow.Add(3 * time.Hour)
+	for pct, want := range map[float64]bool{12: true, 5: false} {
+		r := fakeReadings{id: {smp(id, pct, reset, winNow.Add(-time.Hour))}}
+		if got := claude5h(t, r, nil).GapMark; got != want {
+			t.Errorf("first reading %v%%: gap mark %v, want %v", pct, got, want)
+		}
+	}
+}
+
+func TestSpendWindows_OutageBreaksLine(t *testing.T) {
+	id := wire.LimitIDClaude5h
+	reset := winNow.Add(time.Hour)
+	r := fakeReadings{id: {
+		smp(id, 10, reset, winNow.Add(-4*time.Hour)),
+		smp(id, 20, reset, winNow.Add(-time.Hour)),
+	}}
+	l := claude5h(t, r, nil)
+	if len(l.Outages) != 1 || len(l.Segments) != 2 || len(l.ResetEarly) != 0 {
+		t.Fatalf("got %+v", l)
+	}
+}
+
+func TestSpendWindows_OutageThenDropIsResetEarly(t *testing.T) {
+	id := wire.LimitIDClaude5h
+	reset := winNow.Add(3 * time.Hour)
+	dropAt := winNow.Add(-time.Hour)
+	var from time.Time
+	spend := func(_ string, f, _ time.Time) (float64, error) { from = f; return 10, nil }
+	r := fakeReadings{id: {
+		smp(id, 50, reset, winNow.Add(-4*time.Hour)),
+		smp(id, 5, reset, dropAt),
+	}}
+	l := claude5h(t, r, spend)
+	if len(l.Outages) != 1 || len(l.Segments) != 2 || len(l.ResetEarly) != 1 || !l.ResetEarly[0].Equal(dropAt) {
+		t.Fatalf("got %+v", l)
+	}
+	if !from.Equal(dropAt) {
+		t.Fatalf("dollars per point start at %v, want the drop %v", from, dropAt)
+	}
+}
+
+func TestSpendWindows_SpendErrorIsReturned(t *testing.T) {
+	id := wire.LimitIDClaude5h
+	r := fakeReadings{id: {smp(id, 10, winNow.Add(time.Hour), winNow.Add(-time.Minute))}}
+	boom := errors.New("boom")
+	if _, err := SpendWindows(r, winNow, func(string, time.Time, time.Time) (float64, error) { return 0, boom }); !errors.Is(err, boom) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestSpendWindows_DollarsPerPoint(t *testing.T) {
+	id := wire.LimitIDClaude5h
+	reset := winNow.Add(3 * time.Hour)
+	dropAt := winNow.Add(-time.Hour)
+	var from time.Time
+	spend := func(_ string, f, _ time.Time) (float64, error) { from = f; return 10, nil }
+
+	r := fakeReadings{id: {
+		smp(id, 50, reset, winNow.Add(-90*time.Minute)),
+		smp(id, 5, reset, dropAt),
+	}}
+	l := claude5h(t, r, spend)
+	if !l.ShowDollars || l.Dollars != 2 || !from.Equal(dropAt) {
+		t.Fatalf("after marker: %+v from %v", l, from)
+	}
+
+	r = fakeReadings{id: {smp(id, 0, reset, winNow.Add(-time.Hour))}}
+	if claude5h(t, r, spend).ShowDollars {
+		t.Fatal("0% must hide dollars")
+	}
+
+	r = fakeReadings{id: {smp(id, 30, winNow.Add(-time.Minute), winNow.Add(-time.Hour))}}
+	if claude5h(t, r, spend).ShowDollars {
+		t.Fatal("no open window must hide dollars")
 	}
 }
