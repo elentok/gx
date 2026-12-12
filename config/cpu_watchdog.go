@@ -21,5 +21,5 @@ type CPUWatchdogConfig struct {
 
 // DefaultCPUWatchdogConfig is cpu-watchdog's default.
 func DefaultCPUWatchdogConfig() CPUWatchdogConfig {
-	return CPUWatchdogConfig{Enabled: true, ThresholdPercent: 15, Sustain: time.Minute, Cooldown: 6 * time.Hour}
+	return CPUWatchdogConfig{Enabled: true, ThresholdPercent: 15, Sustain: time.Minute, Cooldown: 24 * time.Hour}
 }

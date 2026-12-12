@@ -165,6 +165,9 @@ func (w *Watcher) fire(ctx context.Context, samples []Sample) {
 		}
 		errs := capture(ctx, dir, profileFor)
 		spike.HotFrame = profileHotFrame(filepath.Join(dir, "cpu.pprof"))
+		if top := profileTop(filepath.Join(dir, "cpu.pprof")); top != "" {
+			_ = os.WriteFile(filepath.Join(dir, TopFile), []byte(top), 0o644)
+		}
 		_ = os.WriteFile(filepath.Join(dir, "summary.md"), []byte(summary(spike, errs)), 0o644)
 	}
 	if w.Report != nil {

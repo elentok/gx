@@ -129,3 +129,72 @@ func TestCPUSpike_OffFilesNothing(t *testing.T) {
 		t.Fatalf("CPUSpike = %+v, %v; want it refused as off", res, err)
 	}
 }
+
+func TestCPUSpike_RuntimeOnlyFilesNothing(t *testing.T) {
+	t.Parallel()
+	h, store := cpuSpikeServer(t, rigs.WithEvolve(config.EvolveMaintainer))
+	sp := testSpike
+	sp.HotFrame = cpuwatch.RuntimeOnlyFrame
+	res, err := h.Client.Admin.CPUSpike(context.Background(), sp)
+	if err != nil || res.Address != "" || !strings.Contains(res.Message, "known noise") {
+		t.Fatalf("CPUSpike = %+v, %v; want known noise, no ticket", res, err)
+	}
+	issues, _ := filepath.Glob(filepath.Join(store, projects.OutboxProject, queue.OneOffsEpic, "issues", "*-cpu-spike-*.md"))
+	if len(issues) != 0 {
+		t.Fatalf("issues = %v, want none", issues)
+	}
+}
+
+func TestCPUSpike_OldDiagnosisNoLongerCoversRepeats(t *testing.T) {
+	t.Parallel()
+	h, _ := cpuSpikeServer(t, rigs.WithEvolve(config.EvolveMaintainer), func(c *server.Config) { c.CPUWatchdog.Cooldown = 0 })
+	ctx := context.Background()
+	sp := testSpike
+	sp.HotFrame = "github.com/elentok/gx/config.read"
+	first, err := h.Client.Admin.CPUSpike(ctx, sp)
+	if err != nil || first.Address == "" {
+		t.Fatalf("first spike = %+v, %v; want a filed ticket", first, err)
+	}
+	if cancelled, err := h.Client.Tickets.Cancel(ctx, first.Address, true); err != nil || cancelled.Refused {
+		t.Fatalf("close first ticket = %+v, %v", cancelled, err)
+	}
+	if again, err := h.Client.Admin.CPUSpike(ctx, sp); err != nil || again.Address != "" {
+		t.Fatalf("fresh repeat = %+v, %v; want a match, no ticket", again, err)
+	}
+	receipts, _ := filepath.Glob(filepath.Join(h.StateDir, "cpu-spike-diagnoses", "*"))
+	if len(receipts) != 1 {
+		t.Fatalf("receipts = %v, want one", receipts)
+	}
+	old := time.Now().Add(-8 * 24 * time.Hour)
+	if err := os.Chtimes(receipts[0], old, old); err != nil {
+		t.Fatal(err)
+	}
+	if again, err := h.Client.Admin.CPUSpike(ctx, sp); err != nil || again.Address == "" || again.Address == first.Address {
+		t.Fatalf("repeat after a week = %+v, %v; want a new ticket", again, err)
+	}
+}
+
+func TestCPUSpikePromptCarriesProfileDigest(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, cpuwatch.TopFile), []byte("  80.0%  config.read\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sp := testSpike
+	sp.Dir = dir
+	h, store := cpuSpikeServer(t, rigs.WithEvolve(config.EvolveMaintainer))
+	res, err := h.Client.Admin.CPUSpike(context.Background(), sp)
+	if err != nil || res.Address == "" {
+		t.Fatalf("CPUSpike = %+v, %v; want a filed ticket", res, err)
+	}
+	issues, _ := filepath.Glob(filepath.Join(store, projects.OutboxProject, queue.OneOffsEpic, "issues", "*-cpu-spike-tui-*.md"))
+	if len(issues) != 1 {
+		t.Fatalf("issues = %v, want one", issues)
+	}
+	body, _ := os.ReadFile(issues[0])
+	for _, want := range []string{"80.0%  config.read", "10 tool calls"} {
+		if !strings.Contains(string(body), want) {
+			t.Errorf("ticket lacks %q:\n%s", want, body)
+		}
+	}
+}

@@ -21,7 +21,7 @@ the server files a ticket for an agent to find the cause.
 - **Ticket:** only in evolve maintainer mode with a registered `gx` project. A front-queued,
   commitless one-off in `gx` (`cpu-spike-<source>-<time>`), deduped per source, with chat notify.
   Otherwise the spike is only logged.
-- **Limits:** `cooldown` (6h) between evidence captures in each process and between filed tickets,
+- **Limits:** `cooldown` (24h) between evidence captures in each process and between filed tickets,
   kept in memory (a restart resets it).
 - **Config:** `cpu-watchdog.{enabled,threshold-percent,sustain,cooldown}`, reloadable for the
   server; a TUI reads it at start.

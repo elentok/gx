@@ -34,6 +34,16 @@ func CPUWatchConfig(c config.CPUWatchdogConfig) cpuwatch.Config {
 	return cpuwatch.Config{Threshold: c.ThresholdPercent, Sustain: c.Sustain, Cooldown: c.Cooldown}
 }
 
+// diagnosisTTL is how long a filed diagnosis covers repeats of its hot frame.
+// After that a repeat files again: the fix may have shipped and failed.
+const diagnosisTTL = 7 * 24 * time.Hour
+
+// ignoredHotFrames are profiles an agent can't act on: the CPU went to work
+// with no gx frame on the stack (GC, scheduler), so there is no code to
+// read. They are logged with their evidence and file no ticket. Add a frame
+// here once a diagnosis shows it is benign.
+var ignoredHotFrames = map[string]bool{cpuwatch.RuntimeOnlyFrame: true}
+
 // cpuSpikes holds when the last CPU ticket was filed, for the cooldown. It
 // lives in memory: a restart lets one more through.
 type cpuSpikes struct {
@@ -67,6 +77,10 @@ func (s *Health) cpuSpike(sp cpuwatch.Spike, now time.Time) wire.CPUSpikeResult 
 	if _, err := s.projects.Dir(projects.OutboxProject); err != nil {
 		return wire.CPUSpikeResult{Message: "filing a ticket needs a gx project: " + err.Error()}
 	}
+	if ignoredHotFrames[sp.HotFrame] {
+		s.log.Info("cpu spike: known noise, no ticket", "hot_frame", sp.HotFrame, "evidence", sp.Dir)
+		return wire.CPUSpikeResult{Message: "known noise, no ticket: " + sp.HotFrame}
+	}
 	s.cpuSpikes.mu.Lock()
 	defer s.cpuSpikes.mu.Unlock()
 	var receipt string
@@ -74,6 +88,9 @@ func (s *Health) cpuSpike(sp cpuwatch.Spike, now time.Time) wire.CPUSpikeResult 
 		key := sha256.Sum256([]byte(sp.Source + "\x00" + sp.HotFrame))
 		receipt = filepath.Join(s.cfg.StateDir, "cpu-spike-diagnoses", fmt.Sprintf("%x", key))
 		address, err := os.ReadFile(receipt)
+		if info, statErr := os.Stat(receipt); err == nil && statErr == nil && now.Sub(info.ModTime()) > diagnosisTTL {
+			address = nil
+		}
 		switch {
 		case err == nil && len(address) > 0:
 			s.log.Info("cpu spike: matched previous diagnosis", "hot_frame", sp.HotFrame, "first_filed_as", string(address), "evidence", sp.Dir)
@@ -143,8 +160,11 @@ func cpuSpikePrompt(sp cpuwatch.Spike, c config.CPUWatchdogConfig) string {
 	} else {
 		fmt.Fprintf(&b, "Evidence in %s:\n\n", sp.Dir)
 		fmt.Fprintf(&b, "- summary.md: the samples\n- cpu.pprof: a CPU profile (`go tool pprof -top %s`)\n- goroutines.txt: every goroutine's stack during the spike\n\n", filepath.Join(sp.Dir, "cpu.pprof"))
+		if top, err := os.ReadFile(filepath.Join(sp.Dir, cpuwatch.TopFile)); err == nil && len(top) > 0 {
+			fmt.Fprintf(&b, "Profile digest (already computed, don't rerun pprof for it):\n\n%s\n", top)
+		}
 	}
-	b.WriteString("Follow the skill's \"CPU spikes\" section.")
+	b.WriteString("Follow the skill's \"CPU spikes\" section. Keep it short: start from the digest, read only the few source files it points at, and stop after about 10 tool calls.")
 	return b.String()
 }
 

@@ -111,6 +111,12 @@ holds:
   hot functions. `-top` sorts by own time, `-cum` by time including callees.
 - `goroutines.txt`: every goroutine's stack at the same moment.
 
+The prompt usually carries a **profile digest** (also in `<dir>/top.txt`): the gx functions by time
+including callees, and all functions by own time. Start from it; only run `pprof -list` on the one
+or two functions it names. **Keep the session short**: these tickets run on every spike, so aim for
+about 10 tool calls: the digest, the source at the top gx frame, a conclusion. Don't survey the repo
+or reread the evidence you already have.
+
 Read the split first; it decides where to look:
 
 1. **Self is high** → the profile shows the code. Typical gx shapes: a loop that rereads or hashes
