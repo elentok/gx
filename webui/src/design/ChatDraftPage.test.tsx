@@ -341,6 +341,34 @@ test("an unset model shows the worker tier's model, not the probe's default", as
   expect(chipText("Model")).toBe("Claude Opus")
 })
 
+test("a Codex draft shows the worker effort once and starts with the project defaults", async () => {
+  const fake = fakeDrafts({ harness: "codex", model: "", effort: "" })
+  const model = "gpt-6.2-sol"
+  await mountOpen(fake, false, { model, effort: "low" }, false, {
+    fetchTrees: async () => [
+      {
+        project: "gx",
+        root: "/r/gx",
+        worktrees: [],
+        tiers: {},
+        tier_models: { codex: { worker: model } },
+        tier_efforts: { codex: { worker: "medium" } },
+      },
+    ],
+  })
+
+  expect(screen.getByRole("button", { name: "Chat settings" }).textContent).toContain("· medium")
+  expect(chipText("Effort")).toBe("medium")
+  expect(
+    within(control("Effort"))
+      .getAllByRole("option")
+      .map((option) => option.textContent),
+  ).toEqual(["medium", "low", "high", "xhigh"])
+  expect(control("Effort").value).toBe("")
+  await clickStart()
+  expect(fake.start).toHaveBeenCalledWith("c1", undefined)
+})
+
 test("picking an effort with no model also saves the default model", async () => {
   vi.useFakeTimers()
   const fake = fakeDrafts({ model: "", effort: "" })

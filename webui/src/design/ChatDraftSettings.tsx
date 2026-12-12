@@ -132,9 +132,8 @@ export function ChatDraftCrumb({
 type Opt = { value: string; label: string }
 
 /**
- * One row per label, in the order labels first appear. The tiers can name the same model as the default
- * row, or as each other. Of equal rows the selected one stays, else the first, so the select always has the
- * value it holds.
+ * One row per label, in the order labels first appear. When the default and an explicit choice
+ * have the same label, keep the selected value, or the first row if neither is selected.
  */
 function uniqueByLabel(list: Opt[], selected: string): Opt[] {
   const kept = new Map<string, Opt>()
@@ -192,17 +191,22 @@ function launchChoices({
   if (settings.model && !candidates.some((m) => m.value === settings.model))
     candidates.push({ value: settings.model, label: String(modelName(settings.model, harness)) })
   const models = uniqueByLabel(candidates, settings.model)
-  // The default effort belongs to the default model only.
+  // A draft without a model override launches with the tier's model and effort.
+  // The probe's effort is for its default model. For Claude chats it can also
+  // come from the CLI's global effort setting, which applies to model aliases.
   const tierEffort = tree?.tier_efforts?.[harness]?.[tier]
+  const useProbeEffort =
+    defaultModel === defaults.model || (!projectHarness && harness === "claude")
   const defaultEffort = usingDefaultModel
-    ? projectHarness
-      ? tierEffort || (defaultModel === defaults.model ? defaults.effort : "")
-      : defaults.effort
+    ? tierEffort || (useProbeEffort ? defaults.effort : "")
     : ""
-  const efforts: Opt[] = [
-    { value: "", label: defaultEffort || "Auto" },
-    ...EFFORTS[harness].map((e) => ({ value: e, label: e })),
-  ]
+  const efforts = uniqueByLabel(
+    [
+      { value: "", label: defaultEffort || "Auto" },
+      ...EFFORTS[harness].map((e) => ({ value: e, label: e })),
+    ],
+    settings.effort,
+  )
   const harnesses: Opt[] = HARNESSES.map((h) => ({ value: h.id, label: h.label }))
   if (projectHarness) {
     const label = HARNESSES.find((h) => h.id === projectHarness)?.label
