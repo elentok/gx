@@ -12,6 +12,7 @@ import {
   FailureKindBlocked,
   FailureKindCrashed,
   FailureKindEnded,
+  FailureKindRateLimit,
   FailureKindStalled,
   ReasonSessionDirGone,
   ReasonSessionNoResume,
@@ -57,6 +58,9 @@ const BUTTONS: Record<string, ButtonName[]> = {
   [FailureKindStalled]: ["Screen", "New session"],
   [FailureKindBlocked]: ["Show screen"],
 }
+
+export const canRetryRateLimit = (failure: SessionFailure | undefined, session: SessionInfo) =>
+  failure?.kind === FailureKindRateLimit && session.harness === "codex" && !!session.design
 
 export interface FailureActions {
   /** The Design's epic address, for New session. */
@@ -133,7 +137,13 @@ function FailureRow({
 
   const retry = () =>
     run(async () => {
-      const res = await post({ id: sessionId, text: "continue", last_message: lastMessage })
+      const res = await post({
+        id: sessionId,
+        last_message: lastMessage,
+        ...(canRetryRateLimit(failure, session)
+          ? { text: "", retry_rate_limit: stateToken(session) }
+          : { text: "continue" }),
+      })
       if (res.refused && res.reason === ReasonStale) onStale?.()
       return res
     })
@@ -158,7 +168,10 @@ function FailureRow({
         break
     }
   }
-  const buttons = (BUTTONS[failure.kind] ?? []).filter(
+  const choices: ButtonName[] = canRetryRateLimit(failure, session)
+    ? ["Retry"]
+    : (BUTTONS[failure.kind] ?? [])
+  const buttons = choices.filter(
     (name) =>
       (canRestore || (name !== "Restore" && name !== "New session")) &&
       (canNewSession || name !== "New session") &&
