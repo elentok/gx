@@ -107,6 +107,11 @@ func (f *fixture) seedLimitBurn(shape string) error {
 	if err := limits.SeedHistory(f.stateD, seed.Samples); err != nil {
 		return err
 	}
+	if seed.Claude != nil {
+		if err := seed.Claude.Seed(filepath.Join(f.root, "home"), f.stateD); err != nil {
+			return err
+		}
+	}
 	if seed.Ledger != nil {
 		return f.seedLedger(seed.Ledger)
 	}

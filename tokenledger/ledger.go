@@ -39,6 +39,19 @@ const (
 	GroupJudge  = "Judge"
 	GroupOneOff = "One-off"
 	GroupOther  = "Other"
+
+	// The finer groups of the Claude Agent group section.
+	GroupCodeReview     = "Code review"
+	GroupEvolve         = "Evolve"
+	GroupInitiative     = "Initiative"
+	GroupInteractive    = "Interactive"
+	GroupInvestigate    = "Investigate"
+	GroupMerge          = "Merge"
+	GroupQueueCIFix     = "Queue CI fix"
+	GroupQueueImplement = "Queue implement"
+	GroupQueuePRText    = "Queue PR text"
+	GroupQueueVerify    = "Queue verify"
+	GroupScheduledSkill = "Scheduled skill"
 )
 
 // Key identifies one bucket. Project may be empty ("no project").

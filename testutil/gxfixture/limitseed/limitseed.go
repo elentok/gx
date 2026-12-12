@@ -28,6 +28,9 @@ type Seed struct {
 	// Ledger is the token ledger and the stamped tickets behind it; nil leaves
 	// both empty.
 	Ledger *Ledger
+	// Claude is the recorded-format transcripts and coverage behind the corrected
+	// Claude usage; nil writes none.
+	Claude *ClaudeUsage
 }
 
 // Ledger is the cost data of a shape. Rebuilt rows are written first, as the
@@ -135,6 +138,7 @@ func claudeReport(samples map[string][]wire.LimitSample) wire.LimitsReport {
 func liveSeed(now time.Time) Seed {
 	s := menuSeed(now)
 	s.Ledger = &Ledger{}
+	s.Claude = ClaudeSeed(now)
 	for i, ago := range []int{5, 4, 3, 2} {
 		s.Ledger.Stamped = append(s.Ledger.Stamped, Stamped{fmt.Sprintf("%02d", i+1), fmt.Sprintf("launched-%d-days-ago", ago), servertest.TicketOpts{
 			Status: "done",

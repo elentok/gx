@@ -32,7 +32,7 @@ func seedLedgerTranscript(t *testing.T, stateDir string) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	turn := fmt.Sprintf(`{"type":"assistant","timestamp":%q,"message":{"model":"claude-sonnet-4-5","usage":{"input_tokens":%d,"output_tokens":%d}}}`+"\n", "2026-01-01T12:00:00Z", 500, 5)
+	turn := fmt.Sprintf(`{"type":"assistant","timestamp":%q,"requestId":"req-1","message":{"id":"msg-1","model":"claude-sonnet-4-5","usage":{"input_tokens":%d,"output_tokens":%d}}}`+"\n", "2026-01-01T12:00:00Z", 500, 5)
 	if err := os.WriteFile(path, []byte(turn), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -40,17 +40,15 @@ func seedLedgerTranscript(t *testing.T, stateDir string) {
 
 func ledgerDayTokens(t *testing.T, stateDir, day string) int64 {
 	t.Helper()
-	l, err := tokenledger.Open(stateDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	rows, err := l.Day(day)
+	rs, err := tokenledger.OpenClaude(stateDir).Responses()
 	if err != nil {
 		t.Fatal(err)
 	}
 	var total int64
-	for _, r := range rows {
-		total += r.Tokens
+	for _, r := range rs {
+		if r.Day == day {
+			total += r.Input + r.CacheWrite + r.CacheRead + r.Output
+		}
 	}
 	return total
 }

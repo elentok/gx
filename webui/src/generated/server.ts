@@ -12,6 +12,7 @@ export * from './claudelogin';
 export * from './checkstatus';
 export * from './diffwire';
 export * from './epicslice';
+export * from './claudeusage';
 import type { EpicSlice, Retro, SliceMembership } from './epicslice';
 import type { ViewDiff } from './diffwire';
 import type { MigrationFailure, MigrationProgress } from './migrationstate';
@@ -20,6 +21,7 @@ import type { TicketWriting } from './ticketwriting';
 import type { StatsDesigns } from './statsdesigns';
 import type { SpendLimit, StatsSpend } from './spendlimit';
 import type { ClaudeLogin, LoginHold } from './claudelogin';
+import type { Usage } from './claudeusage';
 import type { UnfinishedPromote } from './initiative';
 
 //////////
@@ -3898,6 +3900,10 @@ export interface Stats {
    */
   claude_spend: StatsSpend;
   designs: StatsDesigns;
+  /**
+   * ClaudeUsage is the corrected, recovered local Claude usage by Agent group.
+   */
+  claude_usage: Usage;
   web_performance: StatsWebPerformance;
   mental_health: StatsMentalHealth;
 }

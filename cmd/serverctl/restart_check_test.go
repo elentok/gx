@@ -167,7 +167,7 @@ func TestRestartCheck_ProjectsShareOneMigrationPass(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(loose), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	turn := `{"type":"assistant","timestamp":"2026-01-01T12:00:00Z","message":{"model":"claude-sonnet-4-5","usage":{"input_tokens":500}}}` + "\n"
+	turn := `{"type":"assistant","timestamp":"2026-01-01T12:00:00Z","requestId":"req-1","message":{"id":"msg-1","model":"claude-sonnet-4-5","usage":{"input_tokens":500}}}` + "\n"
 	if err := os.WriteFile(loose, []byte(turn), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +176,7 @@ func TestRestartCheck_ProjectsShareOneMigrationPass(t *testing.T) {
 
 	var listing []string
 	for _, p := range got.Projects {
-		if slices.ContainsFunc(p.Files, func(f string) bool { return filepath.Base(f) == tokenledger.FileName }) {
+		if slices.ContainsFunc(p.Files, func(f string) bool { return filepath.Base(f) == tokenledger.ClaudeFileName }) {
 			listing = append(listing, p.Name)
 		}
 	}

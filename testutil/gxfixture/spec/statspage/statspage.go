@@ -112,6 +112,7 @@ func Scenario(now time.Time) spec.Scenario {
 		b.history(docs, 16),
 	}
 	addLaunches(epics)
+	addClaudeSessions(epics, limitseed.ClaudeSeed(now))
 	return spec.Scenario{
 		Epics:         epics,
 		Conversations: func(time.Time) (time.Time, []conversations.Record) { return b.conversationRecords() },
@@ -127,6 +128,9 @@ func Scenario(now time.Time) spec.Scenario {
 		},
 		LimitBurn:  true,
 		LimitShape: "stats-page",
-		Restart:    &spec.RestartSpec{StartsUp: true},
+		ClaudePoll: true,
+		// The seeded transcripts go through the real rebuild at start.
+		PendingMigrations: []string{"claude-usage-backfill"},
+		Restart:           &spec.RestartSpec{StartsUp: true},
 	}
 }

@@ -26,6 +26,11 @@ const ledgerStepName = "token-ledger-backfill"
 type Pass struct {
 	noProjectDone     atomic.Bool
 	noProjectRepriced atomic.Bool
+	noProjectClaude   atomic.Bool
+
+	claudeOnce sync.Once
+	claudeRec  metrics.ClaudeReconciliation
+	claudeErr  error
 
 	scanOnce sync.Once
 	claude   []metrics.SessionDay
@@ -187,24 +192,24 @@ func ledgerChange(e Env, note string) []tickets.MigrationChange {
 // rows. The sessions that belong to no project are included when noProject.
 func ledgerRows(attr Attributions, project string, noProject bool, claude []metrics.SessionDay, codex []codexsession.DayUsage) []tokenledger.Row {
 	sums := map[tokenledger.Key]tokenledger.Row{}
-	add := func(id, day, h string, tokens int64, dollars float64) {
-		at := attr.Of(id)
-		if at.Project != project && !(noProject && at.Project == "") {
+	add := func(c Contribution) {
+		if c.Project != project && !(noProject && c.Project == "") {
 			return
 		}
-		k := tokenledger.Key{Day: day, Project: at.Project, Group: at.Group, Harness: h}
+		k := tokenledger.Key{Day: c.Day, Project: c.Project, Group: c.Group, Harness: c.Harness}
 		r := sums[k]
 		r.Key = k
-		r.Tokens += tokens
-		r.Dollars += dollars
+		r.Tokens += c.Tokens
+		r.Dollars += c.Dollars
 		r.Rebuilt = true
 		sums[k] = r
 	}
-	for _, d := range claude {
-		add(d.SessionID, d.Day, string(harness.Claude), int64(d.Tokens), d.Cost)
+	for _, c := range claudeContributions(attr, claude) {
+		add(c)
 	}
 	for _, d := range codex {
-		add(d.SessionID, d.Day, string(harness.Codex), int64(d.Tokens), 0)
+		at := attr.Of(d.SessionID)
+		add(Contribution{Day: d.Day, Group: at.Group, Project: at.Project, Harness: string(harness.Codex), Tokens: int64(d.Tokens)})
 	}
 	out := make([]tokenledger.Row, 0, len(sums))
 	for _, r := range sums {

@@ -2,11 +2,17 @@ package serverapi
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/elentok/gx/server/wire/claudeusage"
+	"github.com/elentok/gx/tokenledger"
 
 	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/cmd/cmdbase"
@@ -62,6 +68,69 @@ func runStatsPins(t *testing.T, h *servertest.Harness, args ...string) string {
 		t.Fatalf("server stats pins %v: %v", args, err)
 	}
 	return out.String()
+}
+
+func TestServerStats_JSONHoldsClaudeUsageLikeTheEndpoint(t *testing.T) {
+	t.Parallel()
+	h, _ := servertest.StartWeb(t)
+	day := time.Now().AddDate(0, 0, -2)
+	start := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, time.Local)
+	resp := func(id, project, group, reason string, out int64, dollars float64) tokenledger.Response {
+		return tokenledger.Response{ID: id, Day: start.Format(tokenledger.DayLayout), Project: project, Group: group, Reason: reason, Output: out, Dollars: dollars}
+	}
+	err := tokenledger.OpenClaude(h.StateDir).Commit(tokenledger.ClaudeCommit{
+		Store: h.Env("HOME"),
+		Responses: []tokenledger.Response{
+			resp("a", "demo", tokenledger.GroupInteractive, "", 5, 0.25),
+			resp("b", "demo", tokenledger.GroupOther, "unknown launch", 1, 0.125),
+			resp("c", "", tokenledger.GroupOther, "missing opening", 2, 0.5),
+		},
+		Observed: []tokenledger.Interval{{Start: start, End: start.AddDate(0, 0, 1)}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, project := range []string{"", "demo"} {
+		args := []string{"server", "stats", "--json", "--range", "30"}
+		if project != "" {
+			args = append(args, "--project", project)
+		}
+		var out bytes.Buffer
+		d := Deps{Env: cmdbase.Env{Stdout: &out, NewClient: func() (*apiclient.Client, error) { return h.Client, nil }}}
+		if err := execute(t, args, d); err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+		var got wire.Stats
+		if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+			t.Fatal(err)
+		}
+		want, err := h.Client.Reads.Stats(context.Background(), 30, project, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got.ClaudeUsage, want.ClaudeUsage) {
+			t.Errorf("project %q: CLI claude_usage differs from the endpoint:\n%+v\n%+v", project, got.ClaudeUsage, want.ClaudeUsage)
+		}
+		var seen claudeusage.Day
+		for _, d := range got.ClaudeUsage.Days {
+			if d.Day == start.Format(tokenledger.DayLayout) {
+				seen = d
+			}
+		}
+		other := claudeusage.Group{}
+		for _, g := range seen.Groups {
+			if g.Group == tokenledger.GroupOther {
+				other = g
+			}
+		}
+		wantReasons, wantOther := 2, 0.625
+		if project == "demo" {
+			wantReasons, wantOther = 1, 0.125
+		}
+		if seen.Coverage != claudeusage.CoverageObserved || len(other.Reasons) != wantReasons || other.Dollars != wantOther {
+			t.Errorf("project %q: day = %+v, want observed Other of %v over %d reasons", project, seen, wantOther, wantReasons)
+		}
+	}
 }
 
 func TestServerStats_BadRangeReadsAsTheServersMessage(t *testing.T) {

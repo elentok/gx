@@ -314,6 +314,9 @@ type Scenario struct {
 	// TokenPoll shortens the token ledger poll and prints the four live
 	// transcripts (the limit-burn live shape).
 	TokenPoll bool
+	// ClaudePoll only turns the token poll on, with the short interval, so a
+	// transcript written later is collected. Unlike TokenPoll it holds no agents.
+	ClaudePoll bool
 	// Migrate turns on the migration test hooks and the bare-server control script (see migrate.go).
 	Migrate bool
 	// MigrateHold also holds the start-up migration open until the hold file is removed.

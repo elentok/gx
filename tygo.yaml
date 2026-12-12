@@ -16,6 +16,7 @@ packages:
       export * from './checkstatus';
       export * from './diffwire';
       export * from './epicslice';
+      export * from './claudeusage';
       import type { EpicSlice, Retro, SliceMembership } from './epicslice';
       import type { ViewDiff } from './diffwire';
       import type { MigrationFailure, MigrationProgress } from './migrationstate';
@@ -24,6 +25,7 @@ packages:
       import type { StatsDesigns } from './statsdesigns';
       import type { SpendLimit, StatsSpend } from './spendlimit';
       import type { ClaudeLogin, LoginHold } from './claudelogin';
+      import type { Usage } from './claudeusage';
       import type { UnfinishedPromote } from './initiative';
     include_files:
       - archivedlist.go
@@ -62,6 +64,7 @@ packages:
       migrationstate.MigrationProgress: "MigrationProgress"
       claudelogin.ClaudeLogin: "ClaudeLogin"
       claudelogin.LoginHold: "LoginHold"
+      claudeusage.Usage: "Usage"
       initiative.UnfinishedPromote: "UnfinishedPromote"
       diffwire.ViewDiff: "ViewDiff"
       epicslice.EpicSlice: "EpicSlice"
@@ -119,6 +122,11 @@ packages:
       - claudelogin.go
     type_mappings:
       time.Time: "string"
+    enum_style: "union"
+  - path: "github.com/elentok/gx/server/wire/claudeusage"
+    output_path: "webui/src/generated/claudeusage.ts"
+    include_files:
+      - claudeusage.go
     enum_style: "union"
   - path: "github.com/elentok/gx/server/wire/checkstatus"
     output_path: "webui/src/generated/checkstatus.ts"

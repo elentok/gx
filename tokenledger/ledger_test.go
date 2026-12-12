@@ -36,6 +36,124 @@ func mustDay(t *testing.T, l *Ledger, day string) []Row {
 	return rows
 }
 
+func claudeAt(h, m int) time.Time {
+	return time.Date(2026, 12, 10, h, m, 0, 0, time.UTC)
+}
+
+func fullDay(day int) Interval {
+	return Interval{time.Date(2026, 12, day, 0, 0, 0, 0, time.UTC), time.Date(2026, 12, day+1, 0, 0, 0, 0, time.UTC)}
+}
+
+func claudeRange(t *testing.T, c *ClaudeLedger, from, to string) []ClaudeDay {
+	t.Helper()
+	days, err := c.Range("store", from, to, time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return days
+}
+
+func TestClaudeLedgerReplayAndCorrectionReplace(t *testing.T) {
+	dir := t.TempDir()
+	a := OpenClaude(dir)
+	r := Response{ID: "req1/msg1", Day: "2026-12-10", Project: "p", Group: GroupOther, Reason: "unknown launch", Input: 1, CacheWrite: 2, CacheRead: 3, Output: 4, Dollars: 0.5}
+	if err := a.Commit(ClaudeCommit{Store: "store", Responses: []Response{r}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := OpenClaude(dir).Commit(ClaudeCommit{Store: "store", Responses: []Response{r}}); err != nil {
+		t.Fatal(err)
+	}
+	got := claudeRange(t, OpenClaude(dir), "2026-12-10", "2026-12-11")
+	want := []ClaudeBucket{{Project: "p", Group: GroupOther, Reason: "unknown launch", Input: 1, CacheWrite: 2, CacheRead: 3, Output: 4, Dollars: 0.5}}
+	if !reflect.DeepEqual(got[0].Buckets, want) {
+		t.Fatalf("replay: %+v", got[0].Buckets)
+	}
+	r.Day, r.Group, r.Reason, r.Output = "2026-12-11", GroupInteractive, "", 9
+	if err := a.Commit(ClaudeCommit{Store: "store", Responses: []Response{r}}); err != nil {
+		t.Fatal(err)
+	}
+	got = claudeRange(t, a, "2026-12-10", "2026-12-11")
+	if len(got[0].Buckets) != 0 || len(got[1].Buckets) != 1 || got[1].Buckets[0].Group != GroupInteractive || got[1].Buckets[0].Output != 9 {
+		t.Fatalf("correction: %+v", got)
+	}
+}
+
+func TestClaudeLedgerCoverageStates(t *testing.T) {
+	dir := t.TempDir()
+	c := OpenClaude(dir)
+	resp := func(id, day string) Response {
+		return Response{ID: id, Day: day, Group: GroupInteractive, Output: 1}
+	}
+	// Historical scan: detail on the 8th, no evidence anywhere.
+	if err := c.Commit(ClaudeCommit{Store: "store", Responses: []Response{resp("a", "2026-12-08")}}); err != nil {
+		t.Fatal(err)
+	}
+	// Collector watched the whole 9th and, until an interruption, the 10th.
+	err := c.Commit(ClaudeCommit{
+		Store:     "store",
+		Responses: []Response{resp("b", "2026-12-10")},
+		Observed:  []Interval{fullDay(9), {fullDay(10).Start, claudeAt(12, 0)}},
+		Gaps:      []Interval{{claudeAt(12, 0), claudeAt(13, 0)}},
+		Progress:  map[string]string{"f": "42"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c = OpenClaude(dir)
+	state := func() []string {
+		var s []string
+		for _, d := range claudeRange(t, c, "2026-12-07", "2026-12-10") {
+			s = append(s, d.Coverage)
+		}
+		return s
+	}
+	want := []string{CoverageUnavailable, CoveragePartial, CoverageObserved, CoveragePartial}
+	if got := state(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v want %v", got, want)
+	}
+	if v, ok, _ := c.Progress("f"); !ok || v != "42" {
+		t.Fatalf("progress %q %v", v, ok)
+	}
+	// A replayed scan without evidence leaves the gap; one covering it resolves it.
+	if err := c.Commit(ClaudeCommit{Store: "store", Responses: []Response{resp("b", "2026-12-10")}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := state(); got[3] != CoveragePartial {
+		t.Fatalf("replay resolved the gap: %v", got)
+	}
+	if err := c.Commit(ClaudeCommit{Store: "store", Observed: []Interval{fullDay(10)}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := state(); got[3] != CoverageObserved {
+		t.Fatalf("not resolved: %v", got)
+	}
+	// Another store's evidence does not count.
+	days, _ := c.Range("other", "2026-12-09", "2026-12-09", time.UTC)
+	if days[0].Coverage != CoverageUnavailable {
+		t.Fatalf("other store: %v", days[0].Coverage)
+	}
+}
+
+func TestClaudeLedgerTwoWritersLoseNothing(t *testing.T) {
+	dir := t.TempDir()
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			id := string(rune('a' + i))
+			if err := OpenClaude(dir).Commit(ClaudeCommit{Store: "store", Responses: []Response{{ID: id, Day: "2026-12-10", Group: GroupInteractive, Output: 1}}}); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	got := claudeRange(t, OpenClaude(dir), "2026-12-10", "2026-12-10")
+	if got[0].Buckets[0].Output != 8 {
+		t.Fatalf("output %d", got[0].Buckets[0].Output)
+	}
+}
+
 func TestTokenLedgerRangeMatchesDays(t *testing.T) {
 	l := openAt(t, t.TempDir(), "2026-05-12")
 	for _, day := range []string{"2026-05-09", "2026-05-10", "2026-05-11", "2026-05-12"} {

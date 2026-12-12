@@ -13,13 +13,31 @@ const sum = (values: number[]) => values.reduce((a, v) => a + v, 0)
 export const amounts = (a: StatsAmount[]) => a.map((d) => (d.no_data ? null : d.value))
 export const sumNullable = (values: (number | null)[]) => sum(values.map((v) => v ?? 0))
 
-const GROUP_COLORS: Record<string, ChartColor> = {
+export const GROUP_COLORS: Record<string, ChartColor> = {
   Queue: "blue",
   Design: "purple",
   Triage: "pink",
   Judge: "sand",
   "One-off": "cyan",
   Other: "gray",
+  Interactive: "green",
+  "Queue implement": "blue-green",
+  "Queue verify": "amber",
+  "Queue CI fix": "orange",
+  "Queue PR text": "light-gray",
+  "Code review": "red",
+  Evolve: "green",
+  Initiative: "purple",
+  Investigate: "cyan",
+  Merge: "amber",
+  "Scheduled skill": "sand",
+}
+
+// Known groups keep the order above; a group the payload adds later follows them, gray.
+export const orderedGroups = (present: Iterable<string>) => {
+  const seen = new Set(present)
+  const known = Object.keys(GROUP_COLORS).filter((g) => seen.has(g))
+  return [...known, ...[...seen].filter((g) => !(g in GROUP_COLORS))]
 }
 
 export function formatDuration(secs: number) {

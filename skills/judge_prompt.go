@@ -33,8 +33,12 @@ func JudgePrompt(maxPartTokens int) (string, error) {
 	return strings.Join(sections, "\n\n") + "\n", nil
 }
 
+// JudgeSignature is the start of every Judge's first prompt. Usage grouping
+// recognizes a historical Judge root by it.
+const JudgeSignature = "You are a gx Judge. You judge one filed follow-up and save exactly one result with the"
+
 // judgeRules takes the two marker lines and the part limit.
-const judgeRules = `You are a gx Judge. You judge one filed follow-up and save exactly one result with the
+const judgeRules = JudgeSignature + `
 submit_result tool. You never change code. No person reads your work before gx acts on it.
 
 # Your assignment

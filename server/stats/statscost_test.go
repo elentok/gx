@@ -1,9 +1,13 @@
 package stats
 
 import (
+	"math"
 	"slices"
 	"testing"
+	"time"
 
+	"github.com/elentok/gx/server/limits"
+	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tokenledger"
 )
 
@@ -12,6 +16,63 @@ func costRow(day, project, group, harness string, tokens int64, dollars float64)
 		Key:     tokenledger.Key{Day: day, Project: project, Group: group, Harness: harness},
 		Tokens:  tokens,
 		Dollars: dollars,
+	}
+}
+
+type fakeClaude []tokenledger.ClaudeDay
+
+func (f fakeClaude) Range(from, to string) ([]tokenledger.ClaudeDay, error) { return f, nil }
+
+func TestBuildClaudeUsage(t *testing.T) {
+	win := limits.NewStatsWindow(wire.StatsRangeMonth, time.Date(2026, 12, 12, 9, 0, 0, 0, time.Local))
+	days := win.Labels()
+	b := func(project, group, reason string, out int64, dollars float64) tokenledger.ClaudeBucket {
+		return tokenledger.ClaudeBucket{Project: project, Group: group, Reason: reason, Output: out, Dollars: dollars}
+	}
+	src := fakeClaude{
+		{Day: days[0], Coverage: tokenledger.CoverageObserved},
+		{Day: days[1], Coverage: tokenledger.CoverageUnavailable},
+		{Day: days[2], Coverage: tokenledger.CoveragePartial, Buckets: []tokenledger.ClaudeBucket{
+			b("a", tokenledger.GroupQueue, "", 3, 0.1),
+			b("b", tokenledger.GroupQueue, "", 4, 0.2),
+			b("", tokenledger.GroupOther, "lineage", 1, 0.1),
+			b("a", tokenledger.GroupOther, "lineage", 1, 0.2),
+			b("a", tokenledger.GroupOther, "unknown launch", 1, 0.3),
+		}},
+	}
+	all, err := buildClaudeUsage(src, win, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(all.Days) != len(days) {
+		t.Fatalf("%d days, want one per Stats day (%d)", len(all.Days), len(days))
+	}
+	if d := all.Days[0]; d.Coverage != "observed" || len(d.Groups) != 0 {
+		t.Errorf("zero day = %+v, want observed and empty", d)
+	}
+	if d := all.Days[1]; d.Coverage != "unavailable" || len(d.Groups) != 0 {
+		t.Errorf("gap day = %+v, want unavailable and empty", d)
+	}
+	if d := all.Days[len(days)-1]; d.Coverage != "unavailable" {
+		t.Errorf("day missing from the store = %+v, want unavailable", d)
+	}
+	d := all.Days[2]
+	if d.Coverage != "partial" || len(d.Groups) != 2 || d.Groups[0].Group != tokenledger.GroupOther || d.Groups[1].Group != tokenledger.GroupQueue {
+		t.Fatalf("all-projects day = %+v", d)
+	}
+	other := d.Groups[0]
+	near := func(a, b float64) bool { return math.Abs(a-b) < 1e-9 }
+	if !near(other.Dollars, 0.6) || len(other.Reasons) != 2 || !near(other.Reasons[0].Dollars, 0.3) || !near(other.Reasons[1].Dollars, 0.3) ||
+		!near(other.Reasons[0].Dollars+other.Reasons[1].Dollars, other.Dollars) {
+		t.Errorf("Other = %+v, want one amount reconciling with its reasons", other)
+	}
+	a, err := buildClaudeUsage(src, win, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := a.Days[2].Groups
+	if len(g) != 2 || !near(g[0].Dollars, 0.5) || len(g[0].Reasons) != 2 || g[1].Dollars != 0.1 || g[1].Output != 3 {
+		t.Errorf("project a = %+v, want unassigned and other projects excluded", g)
 	}
 }
 

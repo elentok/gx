@@ -48,6 +48,7 @@ func init() {
 		return nil, nil
 	}})
 	Default.Register(Step{Name: ledgerStepName, Append: true, Run: rebuildLedger})
+	Default.Register(Step{Name: claudeStepName, Append: true, Run: backfillClaude})
 	// prefix-tokens: PrefixTokens is optional and an older ticket reads as zero,
 	// so there is nothing to rewrite.
 	Default.Register(Step{Name: "prefix-tokens", Run: func(e Env) ([]tickets.MigrationChange, error) {

@@ -24,7 +24,8 @@ func ledgerRegistry() *Registry {
 }
 
 func ledgerTurn(ts string, in, out int) string {
-	return fmt.Sprintf(`{"type":"assistant","timestamp":%q,"message":{"model":"claude-sonnet-4-5","usage":{"input_tokens":%d,"output_tokens":%d}}}`+"\n", ts, in, out)
+	id := fmt.Sprintf("%s_%d", ts, in)
+	return fmt.Sprintf(`{"type":"assistant","timestamp":%q,"requestId":"req_%s","message":{"id":"msg_%s","model":"claude-sonnet-4-5","usage":{"input_tokens":%d,"output_tokens":%d}}}`+"\n", ts, id, id, in, out)
 }
 
 func writeLedgerTranscript(t *testing.T, dirs config.Dirs, session string, turns ...string) {
@@ -87,7 +88,7 @@ func TestLedgerStepRebuildsThenChangesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	r, ok := ledgerRow(t, state, "2026-01-01", "proj")
-	if !ok || !r.Rebuilt || r.Tokens != 1010 || r.Group != tokenledger.GroupQueue || r.Harness != "claude" {
+	if !ok || !r.Rebuilt || r.Tokens != 1010 || r.Group != tokenledger.GroupQueueImplement || r.Harness != "claude" {
 		t.Errorf("Jan 1 proj row = %+v, ok=%v", r, ok)
 	}
 	if len(changes) != 1 || len(changes[0].Notes) != 1 || !strings.Contains(changes[0].Notes[0], "2 days written") {
@@ -223,5 +224,98 @@ func TestLedgerStepNotAStoreProjectOrNoTranscripts(t *testing.T) {
 	none, _, err = ledgerRegistry().Run(Env{Dirs: dirs, Root: root, LookupRoot: root, StateDir: state})
 	if err != nil || len(none) != 0 || ledgerBytes(t, state) != nil {
 		t.Errorf("no transcripts: %+v, %v", none, err)
+	}
+}
+
+func claudeRegistry() *Registry {
+	r := &Registry{}
+	r.Register(Step{Name: claudeStepName, Append: true, Run: backfillClaude})
+	return r
+}
+
+func claudeDays(t *testing.T, env Env, from, to string) []tokenledger.ClaudeDay {
+	t.Helper()
+	home, _ := env.Dirs.Home()
+	days, err := tokenledger.OpenClaude(env.StateDir).Range(home, from, to, time.Local)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return days
+}
+
+func TestClaudeStepRecoversLegacyLiveDayAndSurvivesPruning(t *testing.T) {
+	env, state := ledgerFixture(t)
+	env.AppliedPath = filepath.Join(t.TempDir(), "applied.json")
+	testutil.WriteFile(t, state, tokenledger.FileName, `{"rows":[{"day":"2026-01-02","project":"proj","group":"Queue","harness":"claude","tokens":7,"dollars":0.5}],"seen":{},"firstLiveDay":"2026-01-02"}`)
+	// The legacy step is already applied; this registry runs only the new one.
+	if err := recordApplied(env.AppliedPath, ledgerStepName); err != nil {
+		t.Fatal(err)
+	}
+	legacy := ledgerBytes(t, state)
+
+	if _, _, err := claudeRegistry().Run(env); err != nil {
+		t.Fatal(err)
+	}
+	days := claudeDays(t, env, "2026-01-01", "2026-01-03")
+	if len(days[1].Buckets) != 1 || days[1].Buckets[0].Project != "proj" || days[1].Buckets[0].Input != 2000 || days[1].Buckets[0].Output != 20 {
+		t.Errorf("Jan 2 buckets = %+v", days[1].Buckets)
+	}
+	if days[2].Coverage != tokenledger.CoverageUnavailable {
+		t.Errorf("empty day coverage = %q", days[2].Coverage)
+	}
+	if days[0].Coverage == tokenledger.CoverageObserved {
+		t.Errorf("a scan alone observed Jan 1")
+	}
+	if !bytes.Equal(legacy, ledgerBytes(t, state)) {
+		t.Error("legacy ledger changed")
+	}
+
+	// Replay after the sources are pruned: the saved detail stays.
+	home, _ := env.Dirs.Home()
+	if err := os.RemoveAll(filepath.Join(home, ".claude")); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := claudeRegistry().Run(env); err != nil {
+		t.Fatal(err)
+	}
+	if got := claudeDays(t, env, "2026-01-02", "2026-01-02"); len(got[0].Buckets) != 1 || got[0].Buckets[0].Input != 2000 {
+		t.Errorf("pruned detail = %+v", got)
+	}
+}
+
+func TestClaudeStepIncompleteIdentityLeavesGap(t *testing.T) {
+	env, _ := ledgerFixture(t)
+	writeLedgerTranscript(t, env.Dirs, "q1", ledgerTurn("2026-01-01T12:00:00Z", 1000, 10),
+		`{"type":"assistant","timestamp":"2026-01-03T12:00:00Z","message":{"model":"claude-sonnet-4-5","usage":{"input_tokens":9,"output_tokens":1}}}`+"\n")
+	if _, _, err := claudeRegistry().Run(env); err != nil {
+		t.Fatal(err)
+	}
+	days := claudeDays(t, env, "2026-01-03", "2026-01-03")
+	if len(days[0].Buckets) != 0 || days[0].Coverage != tokenledger.CoveragePartial {
+		t.Errorf("incomplete day = %+v", days[0])
+	}
+}
+
+func TestClaudeStepDryRunAndFailure(t *testing.T) {
+	env, state := ledgerFixture(t)
+	env.DryRun = true
+	changes, _, err := claudeRegistry().Run(env)
+	if err != nil || len(changes) == 0 {
+		t.Fatalf("dry run: %+v, %v", changes, err)
+	}
+	if _, err := os.Stat(filepath.Join(state, tokenledger.ClaudeFileName)); !os.IsNotExist(err) {
+		t.Errorf("dry run wrote the corrected store: %v", err)
+	}
+
+	env.DryRun = false
+	env.AppliedPath = filepath.Join(t.TempDir(), "applied.json")
+	blocker := filepath.Join(t.TempDir(), "file")
+	testutil.WriteFile(t, filepath.Dir(blocker), "file", "x")
+	env.StateDir = filepath.Join(blocker, "state")
+	if _, _, err := claudeRegistry().Run(env); err == nil {
+		t.Fatal("want an error from the unwritable store")
+	}
+	if got, _ := readApplied(env.AppliedPath); slices.Contains(got, claudeStepName) {
+		t.Errorf("failed step recorded: %v", got)
 	}
 }

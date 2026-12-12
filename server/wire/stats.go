@@ -1,6 +1,7 @@
 package wire
 
 import (
+	"github.com/elentok/gx/server/wire/claudeusage"
 	"github.com/elentok/gx/server/wire/spendlimit"
 	"github.com/elentok/gx/server/wire/statsdesigns"
 )
@@ -106,6 +107,8 @@ type Stats struct {
 	// ClaudeSpend is account-wide: the project filter does not change it.
 	ClaudeSpend spendlimit.StatsSpend     `json:"claude_spend"`
 	Designs     statsdesigns.StatsDesigns `json:"designs"`
+	// ClaudeUsage is the corrected, recovered local Claude usage by Agent group.
+	ClaudeUsage claudeusage.Usage `json:"claude_usage"`
 
 	WebPerformance StatsWebPerformance `json:"web_performance"`
 	MentalHealth   StatsMentalHealth   `json:"mental_health"`

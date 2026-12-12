@@ -44,6 +44,7 @@ type Deps struct {
 	WebPerf          WebPerf
 	Rest             RestRecords
 	Pins             *Pins
+	Claude           ClaudeUsage
 }
 
 // Stats serves the stats payload.
@@ -99,6 +100,10 @@ func (s *Stats) read(w http.ResponseWriter, r *http.Request) {
 		Records: recs, IsDesign: s.MapEpics.OnMapEpic, Burn: s.Burns.BurnStats(win, now),
 		Spend: s.Burns.SpendStats(win, now),
 	})
+	if out.ClaudeUsage, err = buildClaudeUsage(s.Claude, win, project); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 	if out.WebPerformance, err = buildWebPerformance(s.WebPerf, win, includeDev); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

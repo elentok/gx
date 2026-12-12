@@ -34,8 +34,9 @@ func ledgerCmdFixture(t *testing.T) (dirs config.Dirs, root, state string) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	// Lines without a request id and a message id are not Claude responses.
 	turn := func(ts string, in int) string {
-		return fmt.Sprintf(`{"type":"assistant","timestamp":%q,"message":{"model":"claude-sonnet-4-5","usage":{"input_tokens":%d,"output_tokens":0}}}`+"\n", ts, in)
+		return fmt.Sprintf(`{"type":"assistant","timestamp":%q,"requestId":"req-%d","message":{"id":"msg-%d","model":"claude-sonnet-4-5","usage":{"input_tokens":%d,"output_tokens":0}}}`+"\n", ts, in, in, in)
 	}
 	data := turn("2026-01-01T12:00:00Z", 500) + turn("2026-01-02T12:00:00Z", 700)
 	if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
@@ -49,17 +50,15 @@ func ledgerCmdFixture(t *testing.T) (dirs config.Dirs, root, state string) {
 
 func ledgerCmdDayTokens(t *testing.T, state, day string) int64 {
 	t.Helper()
-	l, err := tokenledger.Open(state)
-	if err != nil {
-		t.Fatal(err)
-	}
-	rows, err := l.Day(day)
+	rs, err := tokenledger.OpenClaude(state).Responses()
 	if err != nil {
 		t.Fatal(err)
 	}
 	var total int64
-	for _, r := range rows {
-		total += r.Tokens
+	for _, r := range rs {
+		if r.Day == day {
+			total += r.Input + r.CacheWrite + r.CacheRead + r.Output
+		}
 	}
 	return total
 }
@@ -73,14 +72,14 @@ func TestMigrateLedger_RebuildsThenRerunChangesNothing(t *testing.T) {
 	if got := ledgerCmdDayTokens(t, state, "2026-01-01"); got != 500 {
 		t.Errorf("Jan 1 tokens = %d, want 500", got)
 	}
-	before, err := os.ReadFile(filepath.Join(state, tokenledger.FileName))
+	before, err := os.ReadFile(filepath.Join(state, tokenledger.ClaudeFileName))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := runTicketsMigrate(dirs, root, false, &out); err != nil {
 		t.Fatal(err)
 	}
-	after, _ := os.ReadFile(filepath.Join(state, tokenledger.FileName))
+	after, _ := os.ReadFile(filepath.Join(state, tokenledger.ClaudeFileName))
 	if !bytes.Equal(before, after) {
 		t.Errorf("rerun changed the ledger")
 	}
@@ -91,16 +90,18 @@ func TestMigrateLedger_SkipsDaysTheLivePollWrote(t *testing.T) {
 	if err := os.MkdirAll(state, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	live := `{"rows":[{"day":"2026-01-02","project":"proj","group":"Queue","harness":"claude","tokens":7,"dollars":0.5}],"seen":{},"firstLiveDay":"2026-01-02"}`
-	if err := os.WriteFile(filepath.Join(state, tokenledger.FileName), []byte(live), 0o644); err != nil {
+	// A response the live collector saved with more output than the transcript
+	// copy is more complete, so the backfill leaves it alone.
+	live := tokenledger.Response{ID: "req-700|msg-700", Day: "2026-01-02", Project: "proj", Group: "Queue", Input: 7, Output: 9, Dollars: 0.5}
+	if err := tokenledger.OpenClaude(state).Commit(tokenledger.ClaudeCommit{Responses: []tokenledger.Response{live}}); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
 	if err := runTicketsMigrate(dirs, root, false, &out); err != nil {
 		t.Fatal(err)
 	}
-	if got := ledgerCmdDayTokens(t, state, "2026-01-02"); got != 7 {
-		t.Errorf("live day tokens = %d, want 7 (untouched)", got)
+	if got := ledgerCmdDayTokens(t, state, "2026-01-02"); got != 16 {
+		t.Errorf("live day tokens = %d, want 16 (untouched)", got)
 	}
 	if got := ledgerCmdDayTokens(t, state, "2026-01-01"); got != 500 {
 		t.Errorf("Jan 1 tokens = %d, want 500", got)
@@ -113,10 +114,10 @@ func TestMigrateLedger_DryRunWritesNothingAndPrintsSummary(t *testing.T) {
 	if err := runTicketsMigrate(dirs, root, true, &out); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(state, tokenledger.FileName)); !os.IsNotExist(err) {
-		t.Errorf("dry run wrote the ledger: %v", err)
+	if _, err := os.Stat(filepath.Join(state, tokenledger.ClaudeFileName)); !os.IsNotExist(err) {
+		t.Errorf("dry run wrote the usage store: %v", err)
 	}
-	if !strings.Contains(out.String(), "days would be written") {
+	if !strings.Contains(out.String(), "2 Claude responses would be written") {
 		t.Errorf("output lacks the summary:\n%s", out.String())
 	}
 }

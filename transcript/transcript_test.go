@@ -737,3 +737,43 @@ func TestLastAssistantOccupancyIn_FindsTranscriptUnderAnotherProjectFolder(t *te
 		t.Errorf("occupancy = %d, want 22 (newest match)", occ)
 	}
 }
+
+func TestReadClaudeResponseObservations(t *testing.T) {
+	path := writeTranscript(t,
+		`{"type":"user","timestamp":"2026-12-01T23:58:00Z","message":{}}`,
+		`{"type":"assistant","timestamp":"2026-12-01T23:59:00Z","requestId":"req_1","message":{"id":"msg_1","model":"claude-sonnet-4-5","usage":{"input_tokens":10,"cache_creation_input_tokens":70,"cache_read_input_tokens":20,"output_tokens":5,"cache_creation":{"ephemeral_5m_input_tokens":30,"ephemeral_1h_input_tokens":40}}}}`,
+		`{"type":"assistant","timestamp":"2026-12-02T00:01:00Z","requestId":"req_1","message":{"id":"msg_1","model":"claude-sonnet-4-5","usage":{"input_tokens":10,"cache_creation_input_tokens":70,"cache_read_input_tokens":20,"output_tokens":9}}}`,
+		`{"type":"assistant","timestamp":"2026-12-02T00:02:00Z","requestId":"req_2","message":{"id":"msg_1","model":"claude-sonnet-4-5","usage":{"input_tokens":1,"output_tokens":2}}}`,
+		`{"type":"assistant","timestamp":"2026-12-02T00:03:00Z","message":{"id":"msg_3","model":"m","usage":{"input_tokens":3}}}`,
+		`{"type":"assistant","timestamp":"2026-12-02T00:04:00Z","requestId":"req_4","message":{"model":"m","usage":{"output_tokens":4}}}`,
+		`{"type":"assistant","timestamp":"2026-12-02T00:05:00Z","message":{"model":"m","usage":{"output_tokens":5}}}`,
+		`{"type":"assistant","timestamp":"2026-12-02T00:06:00Z","requestId":"req_6","message":{"id":"msg_6","model":"m"}}`,
+		`{"type":"assistant","timestamp":"2026-12-02T00:07:00Z","message":{"usage":{"input_tokens":`,
+	)
+	got, ok, err := ReadClaudeResponseObservations(path)
+	if err != nil || !ok {
+		t.Fatalf("ok=%v err=%v", ok, err)
+	}
+	at := func(s string) time.Time {
+		ts, _ := time.Parse(time.RFC3339, s)
+		return ts
+	}
+	want := []ClaudeResponseObservation{
+		{"req_1", "msg_1", "", Usage{Model: "claude-sonnet-4-5", At: at("2026-12-01T23:59:00Z"), InputTokens: 10, OutputTokens: 5, CacheReadInputTokens: 20, CacheCreationInputTokens: 70, CacheCreation5mInputTokens: 30, CacheCreation1hInputTokens: 40}},
+		{"req_1", "msg_1", "", Usage{Model: "claude-sonnet-4-5", At: at("2026-12-02T00:01:00Z"), InputTokens: 10, OutputTokens: 9, CacheReadInputTokens: 20, CacheCreationInputTokens: 70}},
+		{"req_2", "msg_1", "", Usage{Model: "claude-sonnet-4-5", At: at("2026-12-02T00:02:00Z"), InputTokens: 1, OutputTokens: 2}},
+		{"", "msg_3", "", Usage{Model: "m", At: at("2026-12-02T00:03:00Z"), InputTokens: 3}},
+		{"req_4", "", "", Usage{Model: "m", At: at("2026-12-02T00:04:00Z"), OutputTokens: 4}},
+		{"", "", "", Usage{Model: "m", At: at("2026-12-02T00:05:00Z"), OutputTokens: 5}},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("observations = %+v\nwant %+v", got, want)
+	}
+}
+
+func TestReadClaudeResponseObservations_MissingFile_NotOKNoError(t *testing.T) {
+	got, ok, err := ReadClaudeResponseObservations(filepath.Join(t.TempDir(), "nope.jsonl"))
+	if len(got) != 0 || ok || err != nil {
+		t.Errorf("got %v ok=%v err=%v", got, ok, err)
+	}
+}

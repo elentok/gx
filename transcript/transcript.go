@@ -206,6 +206,8 @@ type transcriptLine struct {
 	Type      string `json:"type"`
 	Subtype   string `json:"subtype"`
 	Timestamp string `json:"timestamp"`
+	RequestID string `json:"requestId"`
+	SessionID string `json:"sessionId"`
 	Message   struct {
 		ID    string `json:"id"`
 		Model string `json:"model"`

@@ -1229,6 +1229,12 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
   - a second page of the same login loads both under "Pinned" in pin order, and shows an unpin after it gets focus;
   - layout on the default range: 3, 2 and 1 card columns at 1160px, 800px and 390px, charts 110px high, no bar wider
     than 22px and no sideways scroll;
+  - "Claude Agent groups" card on `range=30` (the live seed has no ticket, so all spend is unassigned Other; the CLI is
+    the oracle): Day tooltips for the boundary date, the observed zero (no coverage flag), the unavailable date and the
+    interrupted date (spend and "Incomplete coverage"); one "Other 100.0%" share with its reason disclosure; Week
+    (Sunday start) keeps the interrupted and unavailable weeks flagged with their sums and leaves the pie unchanged;
+    one project shows the empty share with its coverage; the "2 weeks" range follows the CLI's first date and total;
+    on a phone the card and share stay inside 375px in Day and Week with no sideways scroll;
   - **57. Stats, Grilling and Design sections, phone and wide.**
     - (scenario `design-stats`: the Grilling cards stack on a phone; the five Design boxes show in one column on a
       phone and three at 1440px, with no sideways scroll).

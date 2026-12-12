@@ -32,7 +32,7 @@ func TestRepriceStepRepricesLedgerOnce(t *testing.T) {
 	env.Pass.claimNoProject()
 	testutil.WriteFile(t, state, tokenledger.FileName, `{"rows":[`+
 		`{"day":"2026-01-01","project":"","group":"Other","harness":"claude","tokens":505,"dollars":9},`+
-		`{"day":"2026-01-01","project":"proj","group":"Queue","harness":"claude","tokens":1010,"dollars":9}`+
+		`{"day":"2026-01-01","project":"proj","group":"Queue implement","harness":"claude","tokens":1010,"dollars":9}`+
 		`],"seen":{}}`)
 	before := ledgerBytes(t, state)
 

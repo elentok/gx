@@ -18,7 +18,7 @@ func statsPageSeed(now time.Time) Seed {
 		wire.LimitIDCodexWeekly:  burnHistory(wire.LimitIDCodexWeekly, now, 3, week, []int{1}, 5),
 		wire.LimitIDCodex5h:      burnHistory(wire.LimitIDCodex5h, now, 3, fiveHours, []int{2}, 4),
 	}
-	return Seed{Samples: samples, Report: claudeReport(samples), Ledger: statsPageLedger(now)}
+	return Seed{Samples: samples, Report: claudeReport(samples), Ledger: statsPageLedger(now), Claude: ClaudeSeedWithOpenings(now)}
 }
 
 // statsPageLedger has rebuilt days 7 and 6 and live days from 5 on, with no rows

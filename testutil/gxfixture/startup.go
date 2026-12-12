@@ -412,7 +412,7 @@ func (f *fixture) seedBeforeStart(sc scenario, shape string) (err error) {
 	if sc.PromptGrace != "" {
 		f.env = append(f.env, "GX_PROMPT_GRACE="+sc.PromptGrace)
 	}
-	if sc.TokenPoll {
+	if sc.TokenPoll || sc.ClaudePoll {
 		f.env = append(f.env, "GX_TOKEN_POLL_INTERVAL="+liveTokenPollInterval)
 	}
 	if sc.Spend {

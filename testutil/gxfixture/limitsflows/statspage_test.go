@@ -214,10 +214,9 @@ func TestStatsPageFixture_FrictionLaunchGrillingAndHealthHaveData(t *testing.T) 
 	}
 }
 
-func TestStatsPageFixture_DataSurvivesWebRestart(t *testing.T) {
-	r := start(t, "stats-page")
-	defer r.Stop(t)
-
+// restartWeb restarts the web server and waits for the new instance.
+func (r *running) restartWeb(t *testing.T) {
+	t.Helper()
 	instance := func() string {
 		var snap struct {
 			Instance string `json:"instance"`
@@ -232,8 +231,6 @@ func TestStatsPageFixture_DataSurvivesWebRestart(t *testing.T) {
 	if old == "" {
 		t.Fatal("the snapshot has no instance")
 	}
-	before := r.stats(t, "--range", "30")
-
 	var report ops.RestartCheckReport
 	out := r.Gx(t, "server", "restart-check", "--json")
 	if err := json.Unmarshal([]byte(out), &report); err != nil {
@@ -244,7 +241,14 @@ func TestStatsPageFixture_DataSurvivesWebRestart(t *testing.T) {
 		got := instance()
 		return got != "" && got != old
 	})
+}
 
+func TestStatsPageFixture_DataSurvivesWebRestart(t *testing.T) {
+	r := start(t, "stats-page")
+	defer r.Stop(t)
+
+	before := r.stats(t, "--range", "30")
+	r.restartWeb(t)
 	after := r.stats(t, "--range", "30")
 	if !reflect.DeepEqual(before.Cost, after.Cost) {
 		t.Errorf("cost changed over the restart:\n%+v\n%+v", before.Cost, after.Cost)

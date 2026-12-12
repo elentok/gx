@@ -10,6 +10,7 @@ import (
 	"github.com/elentok/gx/conversations"
 	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/server/rest"
+	"github.com/elentok/gx/testutil/gxfixture/limitseed"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketlog"
 )
@@ -34,6 +35,12 @@ func (b builder) conversationRecords() (time.Time, []conversations.Record) {
 			ID: id, Dir: "/tmp/" + id, Harness: "claude", Ticket: owner, Design: true,
 			Grilling: []conversations.GrillingItem{{MessageID: id, At: b.time(d.ago), Questions: d.questions, Words: d.words}},
 		})
+	}
+	// Roots that name only their project, so their opening decides the group.
+	for _, t := range limitseed.ClaudeSeed(b.now).Transcripts {
+		if t.ViaConversation {
+			recs = append(recs, conversations.Record{ID: t.Session, Dir: "/tmp/" + t.Session, Harness: "claude", Ticket: project + ":checkout/01"})
+		}
 	}
 	return b.time(7), recs
 }
@@ -104,6 +111,24 @@ func addLaunches(epics []epic) {
 				ClaimedAt: claimed, TotalMs: ms,
 				WorktreeMs: ms / 10, DepsMs: ms * 4 / 10, AgentMs: ms * 3 / 10, PromptMs: ms * 2 / 10,
 			}}
+		}
+	}
+}
+
+// addClaudeSessions names each seeded Claude root on its ticket's session_ids.
+// A transcript's Ticket is "epic/id" in its project; Project is the expected
+// one, except for the root no ticket names.
+func addClaudeSessions(epics []epic, usage *limitseed.ClaudeUsage) {
+	for _, tr := range usage.Transcripts {
+		if tr.Ticket == "" || tr.Child != "" {
+			continue
+		}
+		for _, e := range epics {
+			for i, t := range e.Tickets {
+				if e.Project == tr.Project && e.Name+"/"+t.ID == tr.Ticket {
+					e.Tickets[i].Opts.SessionIDs = append(e.Tickets[i].Opts.SessionIDs, tr.Session)
+				}
+			}
 		}
 	}
 }

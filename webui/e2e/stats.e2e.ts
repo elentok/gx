@@ -259,6 +259,125 @@ test("184. Live token ledger (and 182. Stats limit burn, phone)", async ({ page,
   await other.close()
   await expect(page.getByRole("region", nav("Pinned"))).toHaveCount(0)
 
+  // Claude Agent groups: the live shape seeds corrected usage (limitseed.ClaudeSeed) that no ticket maps, so all of
+  // it is Other and unassigned: all projects shows it, any one project shows an empty selection. The CLI is the
+  // oracle for dollars; the seed's day offsets (29 boundary, 20 observed zero, 12 interrupted; the
+  // unavailable day is read from the CLI) pick the days. Exact arithmetic and further states are in StatsPage.test.tsx.
+  type UsageDay = {
+    day: string
+    coverage: string
+    groups: { dollars: number; reasons?: { reason: string; dollars: number }[] }[]
+  }
+  const usageDays = async (range: number) =>
+    (
+      JSON.parse(await fixture.cli("server", "stats", "--json", "--range", String(range))) as {
+        claude_usage: { days: UsageDay[] }
+      }
+    ).claude_usage.days
+  const money = (n: number) => `$${n.toFixed(2)}`
+  const spend = (d: UsageDay) => d.groups.reduce((a, g) => a + g.dollars, 0)
+  const weekOf = (key: string) => {
+    const t = new Date(`${key}T00:00:00Z`)
+    t.setUTCDate(t.getUTCDate() - t.getUTCDay())
+    return t.toISOString().slice(0, 10)
+  }
+  const claude = costCard(page, /^Claude Agent groups/)
+  const share = claude.getByTestId("claude-share")
+  const claudeRange = async (range: number, project = "") => {
+    await page.evaluate(
+      (h) => (location.hash = h),
+      `#/stats?range=${range}${project ? `&project=${project}` : ""}`,
+    )
+    await claude.waitFor()
+  }
+
+  await claudeRange(30)
+  const days = await usageDays(30)
+  const at = (ago: number) => days[days.length - 1 - ago]
+  await expect.poll(() => tip(claude, 0)).toContain(at(29).day)
+  // Day: the boundary date has spend, the observed zero has no coverage flag, the unavailable date is flagged and
+  // has no data, the interrupted date shows its recovered spend and is flagged.
+  expect(await tip(claude, 0)).toContain(`Other: ${money(spend(at(29)))}`)
+  expect(at(20).coverage).toBe("observed")
+  expect(await tip(claude, 9)).toBe(`${at(20).day}\n\nOther: $0.00`)
+  const unavailableDays = days.filter((d) => d.coverage === "unavailable")
+  expect(unavailableDays).toHaveLength(1)
+  const unavailableAt = days.indexOf(unavailableDays[0])
+  const unavailable = await tip(claude, unavailableAt)
+  expect(unavailable).toContain("no data")
+  expect(unavailable).toContain("Usage unavailable")
+  expect(at(12).coverage).toBe("partial")
+  const interrupted = await tip(claude, 17)
+  expect(interrupted).toContain(`Other: ${money(spend(at(12)))}`)
+  expect(interrupted).toContain("Incomplete coverage")
+
+  // The pie is one Other share and its reasons add up to the CLI's.
+  const pie = await renderedText(share)
+  expect(pie).toContain(
+    `Share of ${money(days.reduce((a, d) => a + spend(d), 0))} recovered estimated USD`,
+  )
+  expect(pie).toContain("Other 100.0%")
+  expect(pie).toContain("Incomplete coverage: some dates partial or unavailable")
+  await share.getByRole("button", { name: "Other 100.0%" }).click()
+  const reasons = new Map<string, number>()
+  for (const d of days)
+    for (const g of d.groups)
+      for (const r of g.reasons ?? [])
+        reasons.set(r.reason, (reasons.get(r.reason) ?? 0) + r.dollars)
+  const disclosure = await renderedText(
+    claude.getByRole("region", { name: "Other attribution reasons" }),
+  )
+  expect([...reasons.keys()].length).toBeGreaterThan(1)
+  for (const [reason, dollars] of reasons)
+    expect(disclosure).toContain(`${reason}\n${money(dollars)}`)
+
+  // Week starts on Sunday. The interrupted date's week keeps its summed spend with the plain flag, the unavailable
+  // date's week names the unavailable dates, the zero date's week has no flag, and the sliced first week of the
+  // range (its Sunday may precede the range) is complete. The pie does not change.
+  await claude.getByRole("button", { name: "Week", exact: true }).click()
+  const weeks = [...new Set(days.map((d) => weekOf(d.day)))]
+  const weekTip = async (ago: number) => {
+    const key = weekOf(at(ago).day)
+    const sum = days.filter((d) => weekOf(d.day) === key).reduce((a, d) => a + spend(d), 0)
+    const week = await tip(claude, weeks.indexOf(key))
+    expect(week).toContain(`Week of ${key}`)
+    if (sum > 0) expect(week).toContain(`Other: ${money(sum)}`)
+    return week
+  }
+  expect(weeks.indexOf(weekOf(at(29).day))).toBe(0)
+  expect(await weekTip(29)).not.toContain("Incomplete coverage")
+  expect(await weekTip(20)).not.toContain("Incomplete coverage")
+  const interruptedWeek = await weekTip(12)
+  expect(interruptedWeek).toContain("Incomplete coverage")
+  expect(interruptedWeek).not.toContain("some dates unavailable")
+  expect(await weekTip(29 - unavailableAt)).toContain("Incomplete coverage: some dates unavailable")
+  expect(await renderedText(share)).toContain(pie)
+
+  // A project with no recovered usage shows an empty share and its coverage.
+  const projectSelect = page.getByRole("combobox", { name: "Project", exact: true })
+  await projectSelect.selectOption({ index: 1 })
+  await expect(page).toHaveURL(/[?&]project=/)
+  await expect(share).toContainText("No recovered usage in this selection")
+  await expect(share).toContainText("Share of $0.00 recovered estimated USD")
+  await expect(share).toContainText("Incomplete coverage: some dates partial or unavailable")
+  await expect(share).not.toContainText("Other 100.0%")
+
+  // A date change loads the two-week range from the server: its first date and total follow the CLI.
+  await projectSelect.selectOption({ index: 0 })
+  await expect(page).not.toHaveURL(/[?&]project=/)
+  await claude.getByRole("button", { name: "Day", exact: true }).click()
+  await page
+    .getByRole("combobox", { name: "Range", exact: true })
+    .selectOption({ label: "2 weeks" })
+  await expect(page).toHaveURL(/[?&]range=14/)
+  const twoWeeks = await usageDays(14)
+  await expect.poll(() => tip(claude, 0)).toContain(twoWeeks[0].day)
+  await expect(share).toContainText(
+    `Share of ${money(twoWeeks.reduce((a, d) => a + spend(d), 0))} recovered estimated USD`,
+  )
+  await expect(share).toContainText("Other 100.0%")
+  await claudeRange(30)
+
   for (const [width, columns] of [
     [1160, 3],
     [800, 2],
@@ -286,6 +405,22 @@ test("184. Live token ledger (and 182. Stats limit burn, phone)", async ({ page,
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   )
   expect(overflow).toBeLessThanOrEqual(0)
+
+  // The Claude card measured on its own, in both granularities: inside the phone width, no sideways scroll.
+  for (const name of ["Week", "Day"]) {
+    await claude.getByRole("button", { name, exact: true }).click()
+    await expect(claude.getByRole("button", { name, exact: true, pressed: true })).toBeVisible()
+    const box = (await claude.boundingBox())!
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(375)
+    const shareBox = (await share.boundingBox())!
+    expect(shareBox.x + shareBox.width).toBeLessThanOrEqual(375)
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      ),
+    ).toBeLessThanOrEqual(0)
+  }
 })
 
 const DESIGN_BOXES = [

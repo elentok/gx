@@ -2,6 +2,7 @@ package limits
 
 import (
 	"context"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -11,7 +12,9 @@ import (
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/codexsession"
+	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/harness"
+	"github.com/elentok/gx/migrations"
 	"github.com/elentok/gx/nativerunner"
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/metrics"
@@ -72,6 +75,8 @@ type tokenPoller struct {
 	sigs    map[string]transcriptSig // session key -> last polled signature
 	rollout map[string]string        // Codex session id -> rollout path
 	groups  map[string]string        // interactive session key -> group, fixed at first sight
+	// storeSig is the transcript store's signature at the last collection.
+	storeSig string
 }
 
 // tokenSession is one iteration session to meter.
@@ -212,6 +217,59 @@ func (l *Limits) PollTokensAt(now time.Time) {
 		}
 	}
 	l.pollInteractiveTokens(day)
+	collectClaude(l, now)
+}
+
+// collectClaude feeds the corrected response-level store. The transcripts are
+// reread only when a file changed (or on the first tick after a start, which
+// is the recovery scan); an idle tick only extends the observed interval.
+func collectClaude(l *Limits, now time.Time) {
+	dirs := config.DirsFrom(l.env)
+	home, err := dirs.Home()
+	if err != nil {
+		return
+	}
+	var roots []string
+	if l.cfg.TicketStore != "" {
+		if roots, err = tickets.ProjectDirs(l.cfg.TicketStore); err != nil {
+			l.log.Error("list projects for claude collection", "err", err)
+			return
+		}
+	}
+	sig := storeSignature(filepath.Join(home, ".claude", "projects"))
+	p := &l.tokenPoll
+	p.mu.Lock()
+	rescan := sig != p.storeSig
+	p.mu.Unlock()
+	interval := l.cfg.TokenPollInterval
+	if interval <= 0 {
+		interval = DefaultPoll
+	}
+	err = migrations.CollectClaude(migrations.ClaudeCollect{
+		Dirs: dirs, Roots: roots, StateDir: l.cfg.StateDir, Now: now, Interval: interval, Rescan: rescan,
+	})
+	if err != nil {
+		l.log.Error("collect claude usage", "err", err)
+		return
+	}
+	p.mu.Lock()
+	p.storeSig = sig
+	p.mu.Unlock()
+}
+
+// storeSignature stats every transcript under dir, so a change shows.
+func storeSignature(dir string) string {
+	var b strings.Builder
+	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".jsonl") {
+			return nil
+		}
+		if fi, err := d.Info(); err == nil {
+			b.WriteString(path + "|" + fi.ModTime().String() + "|" + strconv.FormatInt(fi.Size(), 10) + ";")
+		}
+		return nil
+	})
+	return b.String()
 }
 
 // pollSession adds one session's change since its last poll to the ledger.
