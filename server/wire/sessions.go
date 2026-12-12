@@ -389,6 +389,9 @@ type SessionPromptRequest struct {
 	ID          string `json:"id"`
 	Text        string `json:"text"`
 	LastMessage string `json:"last_message,omitempty"`
+	// RetryRateLimit is the session state token of a failed Codex Design turn.
+	// The server reads the text to replay from that turn.
+	RetryRateLimit string `json:"retry_rate_limit,omitempty"`
 	// Continue replaces Text: the server types /clear and /gx-design <epic>.
 	Continue bool `json:"continue,omitempty"`
 	// Promote replaces Text with the gx-promote-to-design skill command. It is

@@ -50,6 +50,9 @@ func (p *Prompt) promptHandler(source string) http.HandlerFunc {
 // answer sets req.SentText to the note the person typed, which is saved in
 // place of the round text the server built; nil saves the validated text.
 func (p *Prompt) promptSession(req wire.SessionPromptRequest, source string) (wire.SessionResult, error) {
+	if req.RetryRateLimit != "" {
+		return retryRateLimited(p, req, source)
+	}
 	p.sessions.Watches.MetaMu.Lock()
 	defer p.sessions.Watches.MetaMu.Unlock()
 	dir, meta, res, err := p.sessions.SessionDir(req.ID)

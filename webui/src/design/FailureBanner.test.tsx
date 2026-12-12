@@ -31,7 +31,7 @@ import { FailureBanner } from "./FailureBanner"
 import type { PostKeys } from "./keys"
 import { roundCards } from "./roundFixture"
 import type { FetchPermission } from "./permission"
-import type { OpenDesign, ResumeSession } from "./open"
+import { stateToken, type OpenDesign, type ResumeSession } from "./open"
 import type { PostPrompt } from "./prompt"
 import type { FetchScreen } from "./screen"
 
@@ -181,6 +181,21 @@ test("a rate limit without text shows its label alone", async () => {
   render(session("blocked", { kind: "rate-limit", label: "Rate limited" }))
   const el = await banner()
   expect(el.textContent).toBe("Rate limited")
+})
+
+test("Retry on a rate-limited Codex Design requests the failed turn", async () => {
+  const row = session("rate-limited", { kind: "rate-limit", label: "Rate limited" }, "codex")
+  const post = vi.fn<PostPrompt>(async () => ok)
+  render(row, { post })
+  fireEvent.click(within(await banner()).getByRole("button", { name: "Retry" }))
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith({
+      id: row.id,
+      text: "",
+      last_message: "m9",
+      retry_rate_limit: stateToken(row),
+    }),
+  )
 })
 
 test("Retry sends continue with the last message id", async () => {

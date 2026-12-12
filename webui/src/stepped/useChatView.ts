@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react"
 import { roundKeyOf, roundOf } from "../design/chat"
 import { tailCard } from "../design/DeliveryCard"
-import { visibleFailure } from "../design/FailureBanner"
+import { canRetryRateLimit, visibleFailure } from "../design/FailureBanner"
 import {
   FailureKindRateLimit,
   type SessionChatResponse,
@@ -9,10 +9,13 @@ import {
 } from "../generated/server"
 import type { ChatView } from "./ViewSwitch"
 
-// A rate limit leaves the person nothing to press.
 function needsPerson(session: SessionInfo, done?: boolean) {
   const failure = visibleFailure(session.failure, done)
-  return (!!failure && failure.kind !== FailureKindRateLimit) || tailCard(session) !== null
+  return (
+    (!!failure && failure.kind !== FailureKindRateLimit) ||
+    canRetryRateLimit(failure, session) ||
+    tailCard(session) !== null
+  )
 }
 
 /** Which of Status, Questions and Chat the page shows, and how the reader changes it. */

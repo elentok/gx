@@ -3000,6 +3000,11 @@ export interface SessionPromptRequest {
   text: string;
   last_message?: string;
   /**
+   * RetryRateLimit is the session state token of a failed Codex Design turn.
+   * The server reads the text to replay from that turn.
+   */
+  retry_rate_limit?: string;
+  /**
    * Continue replaces Text: the server types /clear and /gx-design <epic>.
    */
   continue?: boolean;
