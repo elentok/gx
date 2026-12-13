@@ -4,7 +4,7 @@ Ticket `gx:spend-stats-stats-sections/03`. Read at commit `ebec6a2851c8fe71977e7
 
 ## Answer
 
-Yes. Every case is far under 250 ms, with and without a group, fresh process and warm. The slowest is the 90-date Claude read at about 102 ms (fresh process) and 101 ms (warm), which is 41 percent of the budget. A6 holds on the seeded database. One caveat: the OS file cache could not be emptied (see Cold and warm), so "cold" here means a fresh process and connection, which is what the server does on every request.
+Yes for a fresh process and warm, no for an OS-cold read of the seeded 821 MB file. Every case is far under 250 ms, with and without a group, fresh process and warm. The slowest is the 90-date Claude read at about 102 ms (fresh process) and 101 ms (warm), which is 41 percent of the budget. After `sudo purge` (run by the Person) the same read took 5.8 ms to open plus 700.6 ms for the first read, which is 2.8 times the budget. So A6 holds only while the OS file cache holds the index pages. In the earlier runs "cold" meant a fresh process and connection, which is what the server does on every request, with a warm OS cache (see Cold and warm).
 
 ## Setup measured
 
@@ -69,12 +69,14 @@ Spread: in the raw output the 5 fresh-process runs of a case differ by under 2 m
 ## Cold and warm
 
 - Fresh process: every cold number is a new process (the probe re-runs its own binary), a new SQLite connection and an empty SQLite page cache. This matches the server, which opens the store per request.
-- OS file cache: not emptied. `purge` failed with `Unable to purge disk buffers: Operation not permitted` (it needs root). The research did not retry it with `sudo`. So the true "first read after a reboot" case, with the 821 MB file read from disk, is waiting for the Person. The fresh-process numbers equal the warm numbers within about 2 ms because the OS had the file cached; a read from disk will be slower. For scale: the earlier cold `sqlite3` sum of 0.43 s on the live copy named in the ticket is not the server code path (the ticket says so) and was not re-run here, so it is not compared.
-- Command for the Person to get the OS-cold number (needs sudo, empties the OS file cache for the whole machine, so run it when nothing else matters): `sudo purge`, then `$PROBE one $DB claude 90 - 0`, then read `open_ms` plus `first_ms` from the JSON line. Output needed: that one JSON line. Remove nothing; it holds no secrets.
+- OS file cache, emptied by the Person: the researcher's `purge` failed (it needs root). The Person then ran `sudo purge && $PROBE one $DB claude 90 - 0` and pasted this line (no secrets):
+  `{"case":"claude dates=90 group=\"\"","rows":360,"total":1049870.0599999994,"open_ms":5.804,"first_ms":700.584}`
+  So the OS-cold 90-date Claude read is about 706 ms (open 5.8 ms plus first read 700.6 ms), against about 102 ms with a warm OS cache. The work is the same; the extra 600 ms is reading the `record_sum_day` index range (about 530,000 records, 0.19 µs each warm) from disk. It is one run, not a median.
+- Scale: the seeded file is 821 MB and the 90-day range holds about 530,000 Claude records. The live database had about 225k records (ticket), so a live OS-cold read is expected to be smaller, but that was not measured here. The earlier cold `sqlite3` sum of 0.43 s on the live copy is not the server code path and was not re-run, so it is not compared.
 
 ## Not covered
 
-- The OS-cold read (above).
+- OS-cold reads of the other cases (1, 14 and 15 dates), and of a live-sized database: only the 90-date Claude read was run OS-cold, once.
 - The real transcripts' 21,320 records (`WriteFiles` plus a collect pass) are not in the database; the effect on the read is under 1 percent of the records.
 - The time of the rest of the page (limits, coverage, JSON, HTTP). Only the spend reads were timed. The spec's own speed check (spec `spend-stats-hourly-spend.md` line 158) times the whole `gx server stats` commands.
 - A day with no `at` (NULL) is in `SumDays` and not in `SpentWindow`; the seeded data has none.
