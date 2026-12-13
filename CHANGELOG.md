@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.59.4 - 2026-12-13
+
+### Features
+
+- A new Spend page charts hourly Claude and Codex spend as stacked bars against your usage limit, with reset markers, coverage bands and an agent-group filter.
+- The Stats page now charts estimated Judge and one-off spend, and has a Spend button in its header.
+- The initiative page now has milestone actions, and shows assumptions and deferred items as responsive cards.
+
+### Changes
+
+- Spend data now lives in a SQLite store. Claude usage is imported on upgrade, and the import is faster. Plain agent sessions are now called Chat, not Interactive.
+- Codex usage that gx did not launch now shows as "Outside gx", and past Codex sessions are grouped from their history.
+- Codex chat drafts now show the launch effort.
+- CPU spike diagnoses are cheaper and no longer repeat for the same hot frame.
+- The sidebar no longer lists individual follow-up questions.
+
+### Fixes
+
+- Rate-limited Codex Design turns now retry instead of failing.
+- Plus smaller fixes to Spend page layout and phone view, and to Claude limit reads.
+
 ## v0.59.3 - 2026-12-10
 
 ### Breaking
