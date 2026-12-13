@@ -152,6 +152,29 @@ test.each([
   await waitFor(() => expect(title()).toBe(expected))
 })
 
+test("/stats/spend shows the Spend header, the back link and the subtitle", async () => {
+  const spend = async () => ({ windows: [], lines: [], coverage: [], groups: [] })
+  renderAt("/stats/spend", okFor, undefined, undefined, { spend })
+  expect(await screen.findByRole("heading", { name: "Spend" })).toBeTruthy()
+  expect(screen.getByRole("link", { name: "← Stats" }).getAttribute("href")).toBe("#/stats")
+  expect(
+    screen.getByText("Estimated dollars · all projects · times on your local clock"),
+  ).toBeTruthy()
+})
+
+test("/stats/spend?group=Design keeps the choice and reaches the read", async () => {
+  const spend = vi.fn(async () => ({ windows: [], lines: [], coverage: [], groups: ["Design"] }))
+  renderAt("/stats/spend?group=Design", okFor, undefined, undefined, { spend })
+  expect(await screen.findByRole("button", { name: "Design" })).toBeTruthy()
+  expect(spend).toHaveBeenCalledWith("Design")
+})
+
+test("/stats links to the Spend page", async () => {
+  renderAt("/stats", okFor, undefined, undefined, { stats: pending, statsPins: pending })
+  const link = await screen.findByRole("link", { name: /Spend/ })
+  expect(link.getAttribute("href")).toBe("#/stats/spend")
+})
+
 test("/diff renders the Diff page through the lazy chunk and asks for the file list", async () => {
   const diffFiles = vi.fn(async () => ({
     kind: "files" as const,

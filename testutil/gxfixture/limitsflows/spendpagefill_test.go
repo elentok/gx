@@ -113,7 +113,7 @@ func TestSpendPageFill_BarTotalsCountEachResponseOnce(t *testing.T) {
 	}
 	// A window total counts only its own harness's records.
 	claude := window(t, s, wire.LimitIDClaudeWeekly)
-	want := claudeDollarsIn(limitseed.ClaudeSeed(now), claude)
+	want := claudeDollarsIn(limitseed.SpendPageClaudeSeed(now), claude)
 	if !closeTo(claude.Total, want) {
 		t.Errorf("claude weekly total = %v, want %v", claude.Total, want)
 	}

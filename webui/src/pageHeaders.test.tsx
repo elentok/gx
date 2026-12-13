@@ -436,6 +436,20 @@ const rows: Row[] = [
     marker: "Could not load stats",
   },
   {
+    name: "spend loading",
+    pattern: "/stats/spend",
+    path: "/stats/spend",
+    fetchers: { spend: never },
+    marker: "Loading spend",
+  },
+  {
+    name: "spend failed",
+    pattern: "/stats/spend",
+    path: "/stats/spend",
+    fetchers: { spend: failing },
+    marker: "Could not load spend",
+  },
+  {
     name: "tips loading",
     pattern: "/tips",
     path: "/tips",

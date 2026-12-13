@@ -110,6 +110,30 @@ func barSum(w statsspend.Window) float64 {
 	return sum
 }
 
+func TestSpendRead_BarsCarryPerGroupDollars(t *testing.T) {
+	five := getSpend(t, spendRig(t), "").Windows[0]
+	got := map[string]float64{}
+	for _, b := range five.Bars {
+		var sum float64
+		for g, d := range b.Groups {
+			got[g] += d
+			sum += d
+		}
+		if sum != b.Dollars {
+			t.Errorf("bar %v: group sum %v != dollars %v", b.At, sum, b.Dollars)
+		}
+	}
+	want := map[string]float64{"Design": 1, "Other": 2, "Queue": 8, "Queue implement": 16}
+	if len(got) != len(want) {
+		t.Fatalf("group dollars = %v, want %v", got, want)
+	}
+	for g, d := range want {
+		if got[g] != d {
+			t.Errorf("group %s = %v, want %v", g, got[g], d)
+		}
+	}
+}
+
 func TestSpendRead_BoundsBarsAndTotals(t *testing.T) {
 	out := getSpend(t, spendRig(t), "")
 	if len(out.Windows) != 3 {
@@ -136,6 +160,31 @@ func TestSpendRead_BoundsBarsAndTotals(t *testing.T) {
 	}
 	if closed.Open || len(closed.Bars) != 0 || closed.Total != 0 {
 		t.Errorf("a window past its reset must be not open with no bars: %+v", closed)
+	}
+	if closed.BarMinutes != 60 {
+		t.Errorf("a window past its reset has %d-minute bars, want 60 (the page names the card by it)", closed.BarMinutes)
+	}
+}
+
+// resetEarly marks the open 5-hour window as dropped 30 minutes ago.
+type resetEarly struct{ fakeReadings }
+
+func (r resetEarly) SpendWindows(now time.Time, spend func(harness string, from, to time.Time) (float64, error)) ([]limits.SpendHarness, error) {
+	hs, err := r.fakeReadings.SpendWindows(now, spend)
+	if err == nil {
+		hs[0].Limits[0].ResetEarly = []time.Time{r.now.Add(-30 * time.Minute)}
+	}
+	return hs, err
+}
+
+// Story 22: a window that reset early keeps the spend from before the drop in its total.
+func TestSpendRead_ResetEarlyWindowTotalHoldsPreDropSpend(t *testing.T) {
+	s := spendRig(t)
+	s.Readings = resetEarly{s.Readings.(fakeReadings)}
+	five := getSpend(t, s, "").Windows[0]
+	// c1 (1h ago) and c2 (30 min ago, at the drop) are at or before the drop; c3 and c4 are after it.
+	if len(five.ResetEarly) != 1 || five.Total != 27 || barSum(five) != 27 {
+		t.Errorf("reset-early marks %d, total %v, bar sum %v, want 1, 27 and 27", len(five.ResetEarly), five.Total, barSum(five))
 	}
 }
 

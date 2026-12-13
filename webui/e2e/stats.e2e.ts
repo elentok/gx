@@ -112,6 +112,14 @@ test("184. Live token ledger (and 182. Stats limit burn, phone)", async ({ page,
   }
   await check(afterFirst)
 
+  // The old Tokens and Spend cards say their Codex totals undercount and link to the Spend page; the
+  // tooltip totals checked above are the CLI's, so the numbers are unchanged.
+  for (const title of [/^Tokens/, /^Spend \(est\.\)/]) {
+    const note = costCard(page, title).getByTestId("codex-undercount-note")
+    await expect(note).toContainText("undercount")
+    await expect(note.getByRole("link")).toHaveAttribute("href", "#/stats/spend")
+  }
+
   // Only the delta is added.
   await append(100_000)
   const afterSecond = await waitFor((t) =>

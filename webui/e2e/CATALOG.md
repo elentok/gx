@@ -729,6 +729,23 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - `no-period`: popup row and card say "of $250.00" with no period words, no forecast, no "resets", no dashed line;
   - `no-limit`: neither spend card shows; the weekly and 5-hour burn cards still do.
 
+- **`spend.e2e.ts` Spend page** (scenario `spend-page`, one server per shape)
+  - **254. Spend page: cards, bars, limit line, group picker and phone** (shape `desktop`)
+    - Stats "Spend →" link, heading, subtitle, "← Stats"; the three cards, 15-minute and hourly bars, money total and
+      "Limit at N% · resets in … per limit point"; the one-line "Codex has no 5-hour limit" note;
+    - legend groups (Design and Judge, no Triage or "Interactive", "Outside gx" on Codex); limit line, gap mark,
+      "Reset early", "No limit reading", bar tooltip;
+    - picker: "All", one "Judge", `?group=Judge`, Design (URL, "No Design spend in this window"), kept by reload,
+      "Judge", "All";
+    - 390 px: subtitle, "Reset early", "No reading", picker on one line, no sideways scroll.
+  - **255. Spend page: Codex 5-hour window** (shape `codex-5h`): the card with 15-minute bars, no "no 5-hour" line.
+  - **256. Spend page: lost 5-hour limit** (shape `lost-limit`): no Codex 5-hour card, the line shows.
+  - **257. Spend page: fresh machine** (shape `fresh-machine`): "No limit readings yet for" Claude and Codex, no card.
+  - **258. Spend page: windows not open yet** (shape `not-open`): each window "No open window yet" with its line and
+    no bars, total or limit line.
+  - **259. Spend page: coverage gaps** (shape `gaps`): "No spend data" band, partial day overlay and note, "at least $",
+    the Codex 5-hour window "at least $0.00" with a partial day, marks kept under a group filter.
+
 ### `design.e2e.ts`
 
 - **First step, ids, answer, Continue and a fresh round:**
@@ -1225,6 +1242,8 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
   - (declares one reload, on the stats route, so the Web performance counts start from a real hard load; also: web
     performance counts rise after a click and a hidden page, the Web performance region sits after Launch, the Include
     dev toggle round trip, and the Hard loads and Route changes tabs with their cards);
+  - the old Tokens and "Spend (est.)" cards show a Codex undercount note with a link to `#/stats/spend`, and the
+    tooltip totals still match the CLI;
   - pin round trip: "Tickets merged" then "Pause endings" are pinned through the real server;
   - a second page of the same login loads both under "Pinned" in pin order, and shows an unpin after it gets focus;
   - layout on the default range: 3, 2 and 1 card columns at 1160px, 800px and 390px, charts 110px high, no bar wider

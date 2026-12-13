@@ -42,8 +42,9 @@ export const orderedGroups = (present: Iterable<string>) => {
 
 export function formatDuration(secs: number) {
   if (secs < 60) return `${secs}s`
-  if (secs < 3600) return `${Math.round(secs / 60)}m`
-  return `${Math.floor(secs / 3600)}h ${Math.round((secs % 3600) / 60)}m`
+  const mins = Math.round(secs / 60)
+  if (mins < 60) return `${mins}m`
+  return `${Math.floor(mins / 60)}h ${mins % 60}m`
 }
 
 export function groupSpendCard(stats: Stats, axis: DayAxis, group: "One-off" | "Judge"): ChartCard {

@@ -8,6 +8,7 @@ export function Section({
   title,
   tone,
   mockPart,
+  single,
   children,
 }: {
   id: string
@@ -15,23 +16,29 @@ export function Section({
   tone: Tone
   /** Names the heading's box for the mock check. */
   mockPart?: string
+  /** One column at every width, for cards that need the full width. */
+  single?: boolean
   children: ReactNode
 }) {
   return (
     <Box mt="6" role="region" aria-labelledby={id}>
       <Box w="fit-content" data-mock-part={mockPart}>
-        <SectionHeading id={id} tone={tone}>
+        <SectionHeading id={id} tone={tone} compact={mockPart !== undefined}>
           {title}
         </SectionHeading>
       </Box>
       <Box
         display="grid"
         // A zero minimum, so that a long headline or label cannot widen a column.
-        gridTemplateColumns={{
-          base: "minmax(0, 1fr)",
-          sm: "repeat(2, minmax(0, 1fr))",
-          lg: "repeat(3, minmax(0, 1fr))",
-        }}
+        gridTemplateColumns={
+          single
+            ? "minmax(0, 1fr)"
+            : {
+                base: "minmax(0, 1fr)",
+                sm: "repeat(2, minmax(0, 1fr))",
+                lg: "repeat(3, minmax(0, 1fr))",
+              }
+        }
         gap="4"
       >
         {children}

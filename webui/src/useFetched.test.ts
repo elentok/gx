@@ -100,6 +100,7 @@ const READY_WIRING: Record<
   "/archive-map/*": "useDetailReady",
   "/agents/*": "useReadyWhen",
   "/stats": "useFetched",
+  "/stats/spend": "useFetched",
   "/cleanup": "useFetched",
   "/backlog": "useFetched",
   "/one-offs": "useFetched",

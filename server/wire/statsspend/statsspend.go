@@ -47,6 +47,8 @@ type Window struct {
 type Bar struct {
 	At      time.Time `json:"at"`
 	Dollars float64   `json:"dollars"`
+	// Groups splits Dollars by Agent group; only groups that spent are keys.
+	Groups map[string]float64 `json:"groups"`
 }
 
 // Point is one limit reading.

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/skills"
 	"github.com/elentok/gx/testutil/spendseed"
 	"github.com/elentok/gx/tokenledger"
 )
@@ -191,7 +192,26 @@ func desktopEdges(samples map[string][]wire.LimitSample, now time.Time) {
 // Claude transcripts are the stats-page ones, so the fill has several groups,
 // days and responses to read.
 func pageSeed(now time.Time, samples map[string][]wire.LimitSample) Seed {
-	return Seed{Samples: samples, Claude: ClaudeSeed(now), Codex: CodexSeed(now), OldUsage: spendPageOldUsage(now)}
+	return Seed{Samples: samples, Claude: SpendPageClaudeSeed(now), Codex: CodexSeed(now), OldUsage: spendPageOldUsage(now)}
+}
+
+// SpendPageClaudeSeed is ClaudeSeed plus one transcript dated today that is not
+// late. The seed's own days depend on the weekday and can all fall before the
+// Claude weekly window (on a Sunday they do), so this keeps that window's data
+// the same on every day.
+func SpendPageClaudeSeed(now time.Time) *ClaudeUsage {
+	u := ClaudeSeed(now)
+	const cwd = "/work/fixture"
+	// No ticket exists in this scenario, so the groups come from the opening text alone.
+	today := func(session, opening, group string, output int) ClaudeTranscript {
+		turn := ClaudeTurn{At: claudeAt(now, 0), ID: session, Model: "claude-sonnet-4-5", Input: 900, CacheWrite: 6_000, CacheRead: 30_000, Output: output}
+		return ClaudeTranscript{Session: session, Cwd: cwd, Opening: opening, OpeningCwd: cwd, Project: Project, Group: group, Turns: []ClaudeTurn{turn}}
+	}
+	u.Transcripts = append(u.Transcripts,
+		today("seed-today-design", "/gx-design", tokenledger.GroupDesign, 800),
+		today("seed-today-judge", skills.JudgeSignature+"\nsubmit_result tool.", tokenledger.GroupJudge, 600),
+	)
+	return u
 }
 
 // withReport adds the Claude report the readings give.

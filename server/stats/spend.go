@@ -63,6 +63,8 @@ func (s *Stats) buildSpend(group string, now time.Time) (statsspend.Spend, error
 				Harness: h.Name, LimitID: l.ID, Start: l.Start, End: l.End, Open: l.Open, Percent: l.Percent,
 				Bars: []statsspend.Bar{}, Segments: []statsspend.Segment{}, Outages: []statsspend.Outage{}, ResetEarly: []time.Time{},
 				GapMark: l.GapMark, ShowDollars: l.ShowDollars, Dollars: l.Dollars,
+				// Set for a closed window too: the page names its card by the bar size.
+				BarMinutes: int(l.Bar / time.Minute),
 			}
 			if l.Open {
 				spent, err := st.SpentWindow(h.Key, l.Start, l.End)
@@ -100,7 +102,7 @@ func fillBars(win *statsspend.Window, unit time.Duration, spent []spendstore.Spe
 	// Aligned on the local clock: Truncate would align on UTC.
 	first := win.Start.Add(-(localSinceMidnight(win.Start) % unit))
 	for b := first; b.Before(win.End); b = b.Add(unit) {
-		win.Bars = append(win.Bars, statsspend.Bar{At: b})
+		win.Bars = append(win.Bars, statsspend.Bar{At: b, Groups: map[string]float64{}})
 	}
 	for _, r := range spent {
 		groups[r.Group] = true
@@ -108,7 +110,9 @@ func fillBars(win *statsspend.Window, unit time.Duration, spent []spendstore.Spe
 			continue
 		}
 		win.Total += r.Dollars
-		win.Bars[int(r.At.Sub(first)/unit)].Dollars += r.Dollars
+		bar := &win.Bars[int(r.At.Sub(first)/unit)]
+		bar.Dollars += r.Dollars
+		bar.Groups[r.Group] += r.Dollars
 	}
 }
 

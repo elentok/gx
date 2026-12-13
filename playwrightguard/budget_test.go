@@ -245,7 +245,12 @@ import (
 //
 // Archived pages of a split Design (+1): flow 253 needs a real cancel and archive, then navigation across three
 // archive pages, which the component test and the Go test cannot see together.
-const maxFlows = 220
+//
+// Spend page flows (+6): flows 254 to 259, one per spend-page shape that needs its own server. The vitest tests
+// (SpendPage, SpendChart, SpendCoverage, SpendGroup) cover what the page renders for given props, and the Go tests
+// cover the read. They cannot see the real read through the server, the URL write and the reload of the group
+// picker, or the layout at 390 px.
+const maxFlows = 226
 
 var flowStart = regexp.MustCompile(`(?m)^\s*test\(`)
 

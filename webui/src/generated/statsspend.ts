@@ -69,6 +69,10 @@ export interface Window {
 export interface Bar {
   at: any /* time.Time */;
   dollars: number /* float64 */;
+  /**
+   * Groups splits Dollars by Agent group; only groups that spent are keys.
+   */
+  groups: { [key: string]: number /* float64 */};
 }
 /**
  * Point is one limit reading.

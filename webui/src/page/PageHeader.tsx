@@ -16,6 +16,7 @@ export function PageHeader({
   inline,
   meta,
   metaFlush,
+  wrapSubtitle,
   children,
 }: {
   title: string
@@ -31,6 +32,8 @@ export function PageHeader({
   meta?: ReactNode
   /** Drops the room under the hairline, for a meta bar that has nothing to show. */
   metaFlush?: boolean
+  /** Lets a long subtitle wrap instead of being cut off. */
+  wrapSubtitle?: boolean
   children?: ReactNode
 }) {
   const wide = useWide()
@@ -88,9 +91,9 @@ export function PageHeader({
                 mt="2px"
                 color="text.dim"
                 fontSize={wide ? "15px" : "14px"}
-                whiteSpace="nowrap"
+                whiteSpace={wrapSubtitle ? "normal" : "nowrap"}
                 overflow="hidden"
-                textOverflow="ellipsis"
+                textOverflow={wrapSubtitle ? undefined : "ellipsis"}
               >
                 {subtitle}
               </Box>

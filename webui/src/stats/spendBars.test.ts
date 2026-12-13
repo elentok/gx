@@ -1,0 +1,67 @@
+import { expect, test } from "vitest"
+import type { Window } from "../generated/server"
+import { spendWindow } from "./spend.testutil"
+import { barSlots, groupLabel, groupTotals } from "./spendBars"
+
+const MIN = 60_000
+const t0 = Date.parse("2026-12-13T10:00:00Z")
+
+function win(
+  barMinutes: number,
+  count: number,
+  startOffsetMin: number,
+  groups: Record<number, Record<string, number>>,
+): Window {
+  const unit = barMinutes * MIN
+  const bars = Array.from({ length: count }, (_, i) => {
+    const g = groups[i] ?? {}
+    return {
+      at: new Date(t0 + i * unit).toISOString(),
+      dollars: Object.values(g).reduce((a, v) => a + v, 0),
+      groups: g,
+    }
+  })
+  const total = bars.reduce((a, b) => a + b.dollars, 0)
+  return spendWindow({
+    start: new Date(t0 + startOffsetMin * MIN).toISOString(),
+    end: new Date(
+      t0 + startOffsetMin * MIN + (barMinutes === 15 ? 300 : 168 * 60) * MIN,
+    ).toISOString(),
+    percent: 0,
+    total,
+    bar_minutes: barMinutes,
+    bars,
+    show_dollars: false,
+    dollars: 0,
+  })
+}
+
+test("a 5-hour window gives 20 slots and a weekly one 168", () => {
+  expect(barSlots(win(15, 20, 0, {}))).toHaveLength(20)
+  expect(barSlots(win(60, 168, 0, {}))).toHaveLength(168)
+})
+
+test("a window starting inside a slot clips the first slot and marks it partial", () => {
+  const slots = barSlots(win(15, 21, 5, {}))
+  expect(slots[0].partial).toBe(true)
+  expect(slots[0].from).toBe(t0 + 5 * MIN)
+  expect(slots[1].partial).toBe(false)
+})
+
+test("an empty slot has no groups and slot dollars sum to the window total", () => {
+  const w = win(15, 20, 0, { 1: { Chat: 1.5, Queue: 2 }, 3: { Design: 4 } })
+  const slots = barSlots(w)
+  expect(slots[0].groups).toEqual({})
+  expect(slots[0].total).toBe(0)
+  expect(slots.reduce((a, s) => a + s.total, 0)).toBe(w.total)
+  expect(groupTotals(w)).toEqual([
+    ["Queue", 2],
+    ["Design", 4],
+    ["Chat", 1.5],
+  ])
+})
+
+test("Codex shows Other as Outside gx and Claude keeps Other", () => {
+  expect(groupLabel("Codex", "Other")).toBe("Outside gx")
+  expect(groupLabel("Claude", "Other")).toBe("Other")
+})

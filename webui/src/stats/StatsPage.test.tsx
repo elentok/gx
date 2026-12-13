@@ -156,6 +156,17 @@ test("the Cost cards mark a no-data day and say partial", async () => {
   expect(spend).toContain("Queue")
 })
 
+test("the Tokens and Spend cards note the Codex undercount and link to the Spend page", async () => {
+  renderStats(async () => statsOf())
+  for (const title of ["Tokens", "Spend (est.)"]) {
+    const card = await cardEl(title)
+    const note = within(card).getByTestId("codex-undercount-note")
+    expect(note.textContent, title).toContain("undercount")
+    expect(note.textContent, title).toContain("compressed rollouts")
+    expect(within(note).getByRole("link").getAttribute("href"), title).toBe("#/stats/spend")
+  }
+})
+
 test("a stamp day where only one group is no-data is marked whole", async () => {
   const zero = [amount(0), amount(0)]
   const cost = costOf({

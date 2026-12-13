@@ -1,4 +1,4 @@
-import { Box, chakra, Text } from "@chakra-ui/react"
+import { Box, chakra, Link, Text } from "@chakra-ui/react"
 import { Fragment, useLayoutEffect, useRef, type ReactNode } from "react"
 import { useSearchParams } from "react-router"
 import { useConnectionContext } from "../connection"
@@ -148,6 +148,16 @@ function mentalHealthCards(stats: Stats, axis: DayAxis): ChartCard[] {
 type NodeCard = { id: string; title: string; render: (titleControl: ReactNode) => ReactNode }
 type PageCard = ChartCard | NodeCard
 
+/** The old ledger undercounts Codex; the Spend page has the full figure. */
+function CodexUndercountNote() {
+  return (
+    <Text data-testid="codex-undercount-note" fontSize="xs" color="text.muted" mt="1">
+      Codex totals here undercount: the old token ledger counts only sessions gx launched and misses
+      compressed rollouts. <Link href="#/stats/spend">Full figure on the Spend page →</Link>
+    </Text>
+  )
+}
+
 function costCards(stats: Stats, axis: DayAxis, project: string): PageCard[] {
   const spend = stats.claude_spend
   const limitCard: NodeCard[] = spend.limit
@@ -183,6 +193,7 @@ function costCards(stats: Stats, axis: DayAxis, project: string): PageCard[] {
         { short: shortCount, exact: exactCount },
         (stamps) => (stamps ? " · older days from ticket stamps (lighter)" : ""),
       ),
+      footer: <CodexUndercountNote />,
     },
     {
       id: "spend-est",
@@ -196,6 +207,7 @@ function costCards(stats: Stats, axis: DayAxis, project: string): PageCard[] {
         { short: shortMoney, exact: exactMoney },
         () => " · older days count Codex as $0",
       ),
+      footer: <CodexUndercountNote />,
     },
     groupSpendCard(stats, axis, "One-off"),
     groupSpendCard(stats, axis, "Judge"),
@@ -571,6 +583,9 @@ export function StatsPage({
           subtitle={`${project || "All projects"} · ${rangeSubtitle(range)}`}
         />
       </Box>
+      <Link href="#/stats/spend" display="inline-block" mt="2">
+        Spend →
+      </Link>
       <Box
         data-mock-part="filters"
         display="flex"

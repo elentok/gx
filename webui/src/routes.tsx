@@ -49,6 +49,7 @@ import { EpicsPage } from "./epics/EpicsPage"
 import type { FetchEpicList } from "./epics/list"
 import type { FetchCleanup, PostCleanup } from "./cleanup/cleanup"
 import type { FetchTips } from "./tips/tips"
+import type { FetchSpend } from "./stats/spend"
 import type { FetchStats } from "./stats/stats"
 import type { FetchStatsPins, PostStatsPin } from "./stats/statsPins"
 import type { FetchDetail } from "./ticket/detail"
@@ -110,6 +111,9 @@ const SchedulesPage = lazy(() =>
 )
 const StatsPage = lazy(() =>
   import("./stats/StatsPage").then(({ StatsPage }) => ({ default: StatsPage })),
+)
+const SpendPage = lazy(() =>
+  import("./stats/SpendPage").then(({ SpendPage }) => ({ default: SpendPage })),
 )
 const AnswerPage = lazy(() =>
   import("./ticket/AnswerPage").then(({ AnswerPage }) => ({ default: AnswerPage })),
@@ -309,6 +313,7 @@ export interface RouteFetchers {
   checksStatus?: FetchChecksStatus
   saveChecks?: SaveChecks
   stats?: FetchStats
+  spend?: FetchSpend
   statsPins?: FetchStatsPins
   postStatsPin?: PostStatsPin
   cleanup?: FetchCleanup
@@ -411,6 +416,7 @@ function pageRoutes(fetchers: RouteFetchers): RouteObject[] {
         />
       ),
     },
+    { path: "/stats/spend", element: <SpendPage fetchSpend={fetchers.spend} /> },
     {
       path: "/cleanup",
       element: (

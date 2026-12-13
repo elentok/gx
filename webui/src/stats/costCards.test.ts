@@ -1,7 +1,14 @@
 import { expect, test } from "vitest"
 import { exactCount, shortCount } from "../ui/stat-card/format"
-import { costCardProps, groupSpendCard } from "./costCards"
+import { costCardProps, formatDuration, groupSpendCard } from "./costCards"
 import { axisOf, type Stats } from "./stats"
+
+test("formatDuration carries rounded-up minutes into hours", () => {
+  expect(formatDuration(255570)).toBe("71h 0m")
+  expect(formatDuration(3600 + 29 * 60)).toBe("1h 29m")
+  expect(formatDuration(3599)).toBe("1h 0m")
+  expect(formatDuration(3510)).toBe("59m")
+})
 
 const amount = (value: number, no_data = false) => ({ value, no_data })
 const statsOf = (cost: unknown, days = ["a", "b", "c"]) => ({ days, cost }) as unknown as Stats
