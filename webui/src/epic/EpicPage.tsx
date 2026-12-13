@@ -252,6 +252,7 @@ function EpicBar({
           <Button
             tone="muted"
             emphasis="secondary"
+            size="sm"
             onClick={() => navigate(routePath(partnerHref(partner)))}
           >
             {isImpl ? "Open design" : "Open implementation epic"}
@@ -304,7 +305,13 @@ function ArchivedBar({
   const slices = (detail.kind === "map" && detail.slices) || []
   const split = slices.length > 1
   const link = (label: string, href: string) => (
-    <Button key={label} tone="muted" emphasis="secondary" onClick={() => navigate(routePath(href))}>
+    <Button
+      key={label}
+      tone="muted"
+      emphasis="secondary"
+      size="sm"
+      onClick={() => navigate(routePath(href))}
+    >
       {label}
     </Button>
   )
