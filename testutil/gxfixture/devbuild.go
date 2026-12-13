@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 
 	"github.com/elentok/gx/testutil/gxfixture/devbuildseed"
+	"github.com/elentok/gx/testutil/gxfixture/envvarsseed"
 	"github.com/elentok/gx/testutil/gxfixture/serverscript"
 	"github.com/elentok/gx/testutil/vitefake"
 )
@@ -61,7 +62,7 @@ func setupDevBuild(f *fixture, shape string) (config []string, err error) {
 	if err := installFakePnpm(f, dir, bin, vitefake.Control{Install: "hold"}); err != nil {
 		return nil, err
 	}
-	path := hidePathNames(envPath(f.env), filepath.Join(f.root, "hostbin-devbuild"), "make", "go")
+	path := envvarsseed.HidePathNames(envPath(f.env), filepath.Join(f.root, "hostbin-devbuild"), "make", "go")
 	f.env = prependPath(append(f.env, "PATH="+path), bin)
 	// A bare `gx server restart` from the printed env must not reach a real make.
 	f.cliEnv = append(f.cliEnv,

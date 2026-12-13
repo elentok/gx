@@ -1,5 +1,6 @@
-// Package headlessresume_test covers the headless runner's resume. It sits
-// outside nativerunner, whose tests are at their size limit.
+// Package headlessresume_test covers the headless runner's resume and its
+// lookup of claude on the launch PATH. It sits outside nativerunner, whose
+// tests are at their size limit.
 package headlessresume_test
 
 import (
@@ -10,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -45,6 +47,7 @@ func fakeClaude() {
 	}
 	data, _ := json.Marshal(os.Args[1:])
 	record := os.Getenv(recordEnv)
+	_ = os.WriteFile(record+".env", []byte(strings.Join(os.Environ(), "\n")), 0o644)
 	_ = os.WriteFile(record+".tmp", data, 0o644)
 	_ = os.Rename(record+".tmp", record)
 	for in := json.NewDecoder(os.Stdin); ; {
@@ -109,6 +112,40 @@ func TestHeadless_StartResumesTheNamedSession(t *testing.T) {
 	}
 	if s.SessionID != "sess-old" || meta.SessionID != "sess-old" {
 		t.Errorf("session id = %q, meta = %q; want sess-old", s.SessionID, meta.SessionID)
+	}
+}
+
+func TestHeadless_StartHidesTheSessionNamesFromTheAgent(t *testing.T) {
+	names := []string{"CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"}
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	record := filepath.Join(t.TempDir(), "args.json")
+	env := []string{fakeEnv + "=1", recordEnv + "=" + record, "KEEP_ME=1"}
+	for _, n := range names {
+		t.Setenv(n, "process")
+		env = append(env, n+"=caller")
+	}
+	runner := &nativerunner.Headless{Root: t.TempDir(), Claude: exe, PollInterval: 5 * time.Millisecond, StopGrace: 2 * time.Second}
+	s, err := runner.Start(agentrunner.StartOptions{Label: "epic-env", Epic: "epic", Cwd: t.TempDir(), Kind: "claude", Env: env})
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	t.Cleanup(func() { _ = runner.Stop(s) })
+	waitRecord(t, record)
+	raw, err := os.ReadFile(record + ".env")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Split(string(raw), "\n")
+	for _, n := range names {
+		if slices.ContainsFunc(got, func(kv string) bool { return strings.HasPrefix(kv, n+"=") }) {
+			t.Errorf("the agent saw %s", n)
+		}
+	}
+	if !slices.Contains(got, "KEEP_ME=1") || !slices.Contains(got, "DISABLE_AUTOUPDATER=1") {
+		t.Errorf("the agent lost KEEP_ME or DISABLE_AUTOUPDATER: %q", got)
 	}
 }
 

@@ -38,3 +38,21 @@ func TestParseWritableDirectories(t *testing.T) {
 		t.Fatalf("project directories = %+v, %v", pf.Agents, err)
 	}
 }
+
+func TestWithProject_EnvListsStayApart(t *testing.T) {
+	cfg, err := Parse([]byte(`{"agents":{"env":["A=1"]}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pf, err := ParseProjectFile([]byte(`{"agents":{"env":["A=2","B=3"]}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := cfg.WithProject(pf).Agents
+	if !slices.Equal(got.Env, []string{"A=1"}) || !slices.Equal(got.ProjectEnv, []string{"A=2", "B=3"}) {
+		t.Fatalf("Env = %v, ProjectEnv = %v", got.Env, got.ProjectEnv)
+	}
+	if none := cfg.Agents; none.ProjectEnv != nil {
+		t.Fatalf("no project: ProjectEnv = %v", none.ProjectEnv)
+	}
+}

@@ -80,6 +80,9 @@ func CheckValue(e Entry, raw json.RawMessage, parseSize SizeParser) error {
 			}
 		}
 		return nil
+	case TypeEnvList:
+		var v []string
+		return decode(raw, &v, "Not a list of text values.")
 	case TypeNumberList:
 		var v []float64
 		if err := decode(raw, &v, "Not a list of numbers."); err != nil {

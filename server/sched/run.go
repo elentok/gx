@@ -168,8 +168,10 @@ func (l *Launcher) launchClaimed(c *claimed) (launched bool, err error) {
 	// Cancelled at the server's stop: it cuts the install and the prompt wait short.
 	ctx, release := l.Sessions.Watches.Context()
 	defer release()
+	agentsCfg := l.Projects.AgentsConfig(ticket.Project)
 	one := ralphloop.OneIteration{
-		WritableDirectories: l.Projects.AgentsConfig(ticket.Project).WritableDirectories,
+		WritableDirectories: agentsCfg.WritableDirectories,
+		CodexPassEnv:        agentsCfg.CodexPassEnvOn(),
 		Context:             ctx,
 		RepoDir:             repo, Epic: queued.Epic, ScratchDir: dir, Agent: agentKind, Ticket: t, RootBase: c.rootBase, LeafBase: c.leafBase,
 		Model: model, Effort: effort, Sink: l.Writer.FinishSink(ticket, t.Path), StallNudgeDelay: l.Host.StalledNudgeDelay(),

@@ -111,7 +111,7 @@ func (mg *Manager) CreateSession(req wire.CreateSessionRequest, sc SessionCtx) (
 	if res, refused := mg.ClaudeStartRefusal(req.Harness); refused {
 		return res, nil
 	}
-	if msg := mg.harness.InteractiveMissingReason(req.Harness, from); msg != "" {
+	if msg := mg.harness.InteractiveMissingReason(req.Harness, req.Project, from); msg != "" {
 		return Refusal(wire.ReasonSessionHarnessMissing, msg), nil
 	}
 	conv, err := nativerunner.NewUUID()
@@ -359,25 +359,26 @@ func (l *Launcher) startSessionHolderAs(dir string, meta *Meta, override *launch
 	if err != nil {
 		return err
 	}
-	env := mg.cfg.Env
+	vars, agentsCfg := mg.projects.LaunchVariablesLogged(meta.Project), mg.projects.AgentsConfig(meta.Project) // vars win over the server env, lose to what gx sets below
+	env := slices.Concat(mg.cfg.Env, vars)
 	if meta.Harness == string(harness.Codex) {
 		// The SessionStart hook writes Codex's own session id here; without it
 		// the meta keeps gx's UUID and the chat misses the rollout.
-		env = append(slices.Clone(env), harness.CodexSessionEnv(dir)...)
+		env = append(env, harness.CodexSessionEnv(dir)...)
 		if !launchMeta.SwitchedAt.IsZero() {
 			env = append(env, harness.CodexSwitchedAtEnv+"="+launchMeta.SwitchedAt.Format(time.RFC3339Nano))
 		}
 	}
 	opts := harness.LaunchOptions{
 		SessionID: meta.ConversationID,
-		Args:      launchArgs(&launchMeta, claudeArgs, l.codexRoots(meta), harness.GXFilesPromptFile()),
+		Args:      launchArgs(&launchMeta, claudeArgs, l.codexRoots(meta, vars...), harness.GXFilesPromptFile(), agentsCfg.CodexPassEnvOn()),
 		Env:       env,
 		Cwd:       meta.Dir,
 		// Only loop agents get the `gx tickets ask` text.
 		FilesOnly: true,
 	}
 	home := harness.LookupEnv(env, "HOME")
-	opts.Args = harness.WritableDirectoryArgs(agentrunner.Kind(meta.Harness), opts.Args, mg.projects.AgentsConfig(meta.Project).WritableDirectories, home, harness.CodexHomeIn(env), meta.Dir)
+	opts.Args = harness.WritableDirectoryArgs(agentrunner.Kind(meta.Harness), opts.Args, agentsCfg.WritableDirectories, home, harness.CodexHomeIn(env), meta.Dir)
 	launch := h.Launch(opts)
 	if resume {
 		var ok bool
@@ -437,10 +438,10 @@ func (l *Launcher) procCapArgs() []string {
 // launchArgs is the extra harness args of a launch or resume. Only Claude and
 // Codex get any. The model, effort and remote-control name come from the meta,
 // never the settings, so a resume keeps what the launch used.
-func launchArgs(meta *Meta, claudeArgs, codexRoots []string, filesPromptFile string) []string {
+func launchArgs(meta *Meta, claudeArgs, codexRoots []string, filesPromptFile string, codexPassEnv bool) []string {
 	switch meta.Harness {
 	case string(harness.Codex):
-		return harness.CodexArgs(harness.CodexArgsInput{Model: meta.Model, Effort: meta.Effort, WritableRoots: codexRoots, QuestionTool: isPlainCodex(meta)})
+		return harness.CodexArgs(harness.CodexArgsInput{Model: meta.Model, Effort: meta.Effort, WritableRoots: codexRoots, QuestionTool: isPlainCodex(meta), PassEnv: codexPassEnv})
 	case string(harness.Claude):
 		return claudeLaunchArgs(meta, claudeArgs, filesPromptFile)
 	default:
@@ -502,7 +503,7 @@ func isPlainCodex(meta *Meta) bool {
 // the project's ticket-store dir, which holds every epic dir, and the roots
 // every Codex launch gets (see projects.Registry.CodexRoots). Other harnesses
 // get none.
-func (l *Launcher) codexRoots(meta *Meta) []string {
+func (l *Launcher) codexRoots(meta *Meta, env ...string) []string {
 	if meta.Harness != string(harness.Codex) {
 		return nil
 	}
@@ -511,7 +512,7 @@ func (l *Launcher) codexRoots(meta *Meta) []string {
 	if d, err := mg.projects.Dir(meta.Project); err == nil {
 		extra = append(extra, d)
 	}
-	extra = append(extra, mg.projects.CodexRoots(meta.Project)...)
+	extra = append(extra, mg.projects.CodexRoots(meta.Project, env...)...)
 	return harness.CodexWritableRoots(meta.Dir, extra...)
 }
 
@@ -878,5 +879,5 @@ func (mg *Manager) canPrefill(meta *Meta) bool {
 	return meta.Harness == string(harness.Claude) &&
 		p != "" && !strings.HasPrefix(p, "/") && len(p) <= harness.PrefillMaxBytes &&
 		len(meta.FirstImages) == 0 &&
-		claudeSupportsPrefill(mg.cfg.Env)
+		claudeSupportsPrefill(mg.projects.LaunchEnv(meta.Project))
 }

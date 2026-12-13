@@ -53,7 +53,7 @@ func (rs *Resumer) HandoffRefusal(meta Meta, isContinue bool) (wire.SessionResul
 	if !rs.chartingHandoffDue(meta, isContinue) {
 		return wire.SessionResult{}, false
 	}
-	msg := rs.mg.harness.InteractiveMissingReason(meta.Harness, "the session's harness")
+	msg := rs.mg.harness.InteractiveMissingReason(meta.Harness, meta.Project, "the session's harness")
 	if msg != "" {
 		return Refusal(wire.ReasonSessionHarnessMissing, msg), true
 	}

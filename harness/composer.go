@@ -18,11 +18,13 @@ func CodexVersion(env []string) string { return cliVersion(env, "codex") }
 func cliVersion(env []string, name string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	// exec finds a bare name on this process's PATH, not on env's.
-	if p := lookPathIn(name, LookupEnv(env, "PATH")); p != "" {
-		name = p
+	// exec finds a bare name on this process's PATH, not on env's: a program
+	// the launch PATH does not hold is unknown, as it is at a launch.
+	p := lookPathIn(name, LookupEnv(env, "PATH"))
+	if p == "" {
+		return "unknown"
 	}
-	cmd := exec.CommandContext(ctx, name, "--version")
+	cmd := exec.CommandContext(ctx, p, "--version")
 	cmd.Env = env
 	out, err := cmd.Output()
 	if err != nil {

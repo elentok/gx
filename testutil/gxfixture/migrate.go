@@ -62,6 +62,9 @@ func (f *fixture) setupMigrate(hold bool) error {
 // script, once the environment is final.
 func (f *fixture) writeServerControl(pid int, logPath string) error {
 	dir := f.migrateDir()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
 	if err := os.WriteFile(filepath.Join(dir, "pid"), []byte(strconv.Itoa(pid)+"\n"), 0o644); err != nil {
 		return err
 	}

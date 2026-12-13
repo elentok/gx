@@ -543,17 +543,21 @@ func conflictPrompt(p iterationParams) string {
 // startConflictResolver starts the conflict-resolution agent label in the
 // feature worktree, resuming resumeID when set.
 func startConflictResolver(d deps.Deps, p iterationParams, label, resumeID, prompt string) (startprompt.Launched, error) {
-	var codexRoots []string
+	var vars, codexRoots []string
+	if d.LaunchVariables != nil {
+		vars = d.LaunchVariables(p.ScratchDir)
+	}
 	if p.Agent == agent.AgentCodex && d.CodexRoots != nil {
-		codexRoots = d.CodexRoots(p.ScratchDir)
+		codexRoots = d.CodexRoots(p.ScratchDir, vars)
 	}
 	return startprompt.StartAndPrompt(context.Background(), d.Runner, agentrunner.StartOptions{
 		Label:           label,
+		Env:             vars,
 		Epic:            p.FeatureBranch,
 		Cwd:             p.FeatureWorktree,
 		Kind:            agentrunner.Kind(p.Agent),
 		ResumeSessionID: resumeID,
-		Args:            harness.WritableDirectoryArgs(agentrunner.Kind(p.Agent), agent.AgentArgs(p.Agent, p.FeatureWorktree, p.ScratchDir, p.FeatureBranch, p.Model, p.Effort, codexRoots...), p.WritableDirectories, d.SessionHomes.Claude, d.SessionHomes.Codex, p.FeatureWorktree),
+		Args:            harness.WritableDirectoryArgs(agentrunner.Kind(p.Agent), agent.AgentArgs(p.Agent, p.FeatureWorktree, p.ScratchDir, p.FeatureBranch, p.Model, p.Effort, p.CodexPassEnv, codexRoots...), p.WritableDirectories, d.SessionHomes.Claude, d.SessionHomes.Codex, p.FeatureWorktree),
 	}, prompt, startprompt.Hooks{
 		OnFail: func(attempt int, kind events.Kind, err error) {
 			p.logLaunchFailed(label, attempt, kind, err)

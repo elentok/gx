@@ -35,6 +35,32 @@ func TestReadProjectFile_RejectsNonWhitelistedKeysByName(t *testing.T) {
 	}
 }
 
+func TestWithProject_CodexPassEnv(t *testing.T) {
+	for _, tc := range []struct {
+		name, global, project string
+		want                  bool
+	}{
+		{"unset everywhere", `{}`, `{}`, false},
+		{"global on, project silent", `{"agents":{"codex-pass-env":true}}`, `{"agents":{"env":["A=1"]}}`, true},
+		{"global on, project off", `{"agents":{"codex-pass-env":true}}`, `{"agents":{"codex-pass-env":false}}`, false},
+		{"global off, project on", `{"agents":{"codex-pass-env":false}}`, `{"agents":{"codex-pass-env":true}}`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, err := Parse([]byte(tc.global))
+			if err != nil {
+				t.Fatal(err)
+			}
+			pf, err := ParseProjectFile([]byte(tc.project))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := cfg.WithProject(pf).Agents.CodexPassEnvOn(); got != tc.want {
+				t.Errorf("CodexPassEnvOn = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestReadProjectFile_AcceptsWhitelist(t *testing.T) {
 	dir := writeProjectJSON(t, `{
 		"$schema": "s",

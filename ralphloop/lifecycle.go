@@ -57,6 +57,8 @@ type FinishOutcome struct {
 // of the same helpers Run uses, so both orchestrators leave identical state.
 type OneIteration struct {
 	WritableDirectories []string
+	// CodexPassEnv adds the Codex shell-environment overrides to the launch.
+	CodexPassEnv bool
 
 	RepoDir     string
 	WorkspaceID string
@@ -246,6 +248,7 @@ func DiscardIteration(d deps.Deps, o OneIteration, w IterationWorktree) error {
 func FinishIteration(d deps.Deps, o OneIteration, w IterationWorktree, pane string) (FinishOutcome, error) {
 	p := iterationParams{
 		WritableDirectories: o.WritableDirectories,
+		CodexPassEnv:        o.CodexPassEnv,
 		WorkspaceID:         o.WorkspaceID,
 		RepoDir:             o.RepoDir,
 		WorktreeDir:         w.worktreeDir,
@@ -722,6 +725,7 @@ func askedInRun(run []runlog.Event) time.Time {
 func mergeBuilt(d deps.Deps, p iterationParams, built *builtAwaitingMergeError) error {
 	lp := mergeQueueParams{
 		WritableDirectories: p.WritableDirectories,
+		CodexPassEnv:        p.CodexPassEnv,
 		WorkspaceID:         p.WorkspaceID, RepoDir: p.RepoDir, WorktreeDir: p.WorktreeDir,
 		FeatureWorktree: p.FeatureWorktree, FeatureBranch: p.FeatureBranch, Agent: p.Agent,
 		Model: p.Model, Effort: p.Effort, Skill: p.Skill, ScratchDir: p.ScratchDir,

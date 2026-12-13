@@ -69,5 +69,11 @@ export function useWrite<Refused extends Refusable = Refusable>({
     }
   }
 
-  return { run, pending, refusal, error }
+  /** Forgets the last refusal and failure, for a caller whose inline text should go away. */
+  const clear = () => {
+    setRefusal(undefined)
+    setError(undefined)
+  }
+
+  return { run, clear, pending, refusal, error }
 }

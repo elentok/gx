@@ -17,7 +17,8 @@ func TestParseMatchesLoad(t *testing.T) {
 	data := []byte(`{
 		"execution-queue": {"max-agents": 7, "max-agents-per-epic": 0},
 		"budget": {"soft-limit": 50, "hard-limit": 40},
-		"server": {"log-retention": "48h", "tab-env": ["A=1"]},
+		"server": {"log-retention": "48h"},
+		"agents": {"claude-args": ["--a"]},
 		"recovery": {"disabled": ["R1"], "notify-hold": "2m"},
 		"evolve": "maintainer"
 	}`)

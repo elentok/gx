@@ -104,6 +104,17 @@ Each entry says what a shape seeds and where it is defined.
   - Seeds: One-offs in every status, old ones for the first age-out sweep, an old Schedule's runs
   - Shapes: `full` (default), `empty`
   - Defined in: `spec/oneoffspage.go`
+- `env-vars`
+  - Seeds: global and `web-app` `agents.env` lists, `web-app` epics (build and clash per harness,
+    spare), an `other-app` epic, a Codex login; nothing queued
+  - Fake agents append each launch (harness, cwd, argv, env) to `env_vars.launch_log`; output also
+    has `claude_bin`, `codex_bin`, `path_without_agents`, `gocache_dir`
+  - Queueing `web-app:clash-claude` or `web-app:clash-codex` (one at a time) makes a ticket whose work
+    conflicts with its epic, so a merge-conflict agent runs and logs a launch (`agentfake/conflict.go`)
+  - `ServerControl`: output has `migrate_dir` with a `server pid|kill|start` script; `start` sources
+    `<migrate_dir>/override` (shell `export` lines) after the fixture env
+  - A fake `claude` started with `--input-format` and a session flag logs a launch and runs headless
+  - Defined in: `spec/envvars.go`, `catalog/envvars.go`, `envvarsseed/`, `agentfake/envlog.go`
 - `judge`
   - Seeds: the Follow-ups page (2 asking, 1 failed, 2 judging, 3 waiting, 5 results), judge One-offs held
     or queued, a Ready epic of 6 follow-ups

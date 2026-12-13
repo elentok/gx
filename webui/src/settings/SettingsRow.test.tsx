@@ -227,7 +227,7 @@ describe("SettingsRow", () => {
   describe("lists", () => {
     const listEntry = (over: Partial<SettingsEntry>) =>
       entry({
-        key: "server.tab-env",
+        key: "agents.claude-args",
         type: "string-list",
         set: true,
         value: ["A=1", "B=2"],
@@ -240,11 +240,11 @@ describe("SettingsRow", () => {
       fireEvent.click(getByRole("button", { name: "Add" }))
       await flush()
       expect(onWrite).toHaveBeenLastCalledWith([
-        { key: "server.tab-env", value: ["A=1", "B=2", "C=3"] },
+        { key: "agents.claude-args", value: ["A=1", "B=2", "C=3"] },
       ])
       fireEvent.click(getByRole("button", { name: "Remove A=1" }))
       await flush()
-      expect(onWrite).toHaveBeenLastCalledWith([{ key: "server.tab-env", value: ["B=2"] }])
+      expect(onWrite).toHaveBeenLastCalledWith([{ key: "agents.claude-args", value: ["B=2"] }])
     })
 
     it("a number list refuses abc before the write and accepts 90", async () => {
@@ -268,7 +268,7 @@ describe("SettingsRow", () => {
       const { getByRole, onWrite } = setup(listEntry({ value: ["x"] }))
       fireEvent.click(getByRole("button", { name: "Remove x" }))
       await flush()
-      expect(onWrite).toHaveBeenCalledWith([{ key: "server.tab-env", value: [] }])
+      expect(onWrite).toHaveBeenCalledWith([{ key: "agents.claude-args", value: [] }])
     })
 
     it("an empty set list is an empty tag list with its dot and a Reset", () => {
@@ -615,5 +615,11 @@ describe("SettingsRow", () => {
       await flush()
       expect(global.onWrite).toHaveBeenCalledWith([{ key: "project.evolve", remove: true }])
     })
+  })
+
+  it("a plain description still prints one paragraph", () => {
+    const view = setup(entry({ description: "Live agents." }))
+    expect(view.queryAllByRole("listitem")).toHaveLength(0)
+    expect(view.getByText("Live agents.")).toBeTruthy()
   })
 })

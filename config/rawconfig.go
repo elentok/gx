@@ -80,7 +80,9 @@ type rawConfig struct {
 		} `json:"sounds"`
 		ClaudeArgs            []string `json:"claude-args"`
 		WritableDirectories   []string `json:"writable-directories"`
+		Env                   []string `json:"env"`
 		FixAgentRemoteControl *bool    `json:"fix-agent-remote-control"`
+		CodexPassEnv          *bool    `json:"codex-pass-env"`
 	} `json:"agents"`
 	Subscription *struct {
 		SuppressExtraUsageWarning *bool `json:"suppress-extra-usage-warning"`
@@ -91,9 +93,8 @@ type rawConfig struct {
 		PushRemote     *string `json:"push-remote"`
 	} `json:"ticket-store"`
 	Server *struct {
-		TabEnv       []string `json:"tab-env"`
-		LogRetention *string  `json:"log-retention"`
-		WatchConfig  *bool    `json:"watch-config"`
+		LogRetention *string `json:"log-retention"`
+		WatchConfig  *bool   `json:"watch-config"`
 
 		RecentlyFinished *int `json:"recently-finished"`
 		Web              *struct {

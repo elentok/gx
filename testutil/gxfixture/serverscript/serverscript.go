@@ -29,6 +29,7 @@ kill)
 	;;
 start)
 	. "$dir/vars"
+	[ -f "$dir/override" ] && . "$dir/override"
 	nohup %q server >>%q 2>&1 </dev/null &
 	echo $! >"$dir/pid"
 	;;

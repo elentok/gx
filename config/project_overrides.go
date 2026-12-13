@@ -96,6 +96,10 @@ func (c Config) WithProject(pf ProjectFile) Config {
 	}
 	if a := pf.Agents; a != nil {
 		c.Agents.WritableDirectories = append(slices.Clone(c.Agents.WritableDirectories), a.WritableDirectories...)
+		c.Agents.ProjectEnv = slices.Clone(a.Env)
+		if a.CodexPassEnv != nil {
+			c.Agents.CodexPassEnv = a.CodexPassEnv
+		}
 		c.Agents.Claude = overlayAgent(c.Agents.Claude, a.Claude)
 		c.Agents.Codex = overlayAgent(c.Agents.Codex, a.Codex)
 		c.Agents.DefaultHarness = firstNonEmpty(a.DefaultHarness, c.Agents.DefaultHarness)

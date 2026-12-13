@@ -60,7 +60,7 @@ func (k *settingsHook) Before(t settingsapi.Target, changes []settingsapi.Change
 	if err := json.Unmarshal(c.Value, &name); err != nil {
 		return nil // Apply refuses a bad value
 	}
-	if program, missing := k.h.MissingProgram(name); missing {
+	if program, missing := k.h.MissingProgram(name, t.Project); missing {
 		return &settingsapi.Refusal{Keys: []registry.KeyPath{defaultHarnessPath}, Reason: program + " is not on PATH"}
 	}
 	return nil

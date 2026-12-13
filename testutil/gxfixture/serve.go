@@ -71,7 +71,7 @@ func (f *fixture) startServer(ctx context.Context, sc scenario) (*runningServer,
 	if err := rs.cmd.Start(); err != nil {
 		return rs, err
 	}
-	if sc.Migrate {
+	if sc.Migrate || sc.ServerControl {
 		if err := f.writeServerControl(rs.cmd.Process.Pid, rs.logPath); err != nil {
 			_ = rs.cmd.Process.Kill()
 			return rs, err
@@ -474,7 +474,7 @@ func (f *fixture) waitForEnd(ctx context.Context, sc scenario, exited <-chan err
 	case err := <-exited:
 		// A migrate scenario's flow kills and starts the server itself (migrate.go);
 		// a cache-gate flow stops it to run gx brief go-clean-cache without one.
-		if sc.Restart == nil && !sc.Migrate && !sc.FakeGo && !sc.ServerStops {
+		if sc.Restart == nil && !sc.Migrate && !sc.ServerControl && !sc.FakeGo && !sc.ServerStops {
 			return fmt.Errorf("server exited: %v\n%s", err, f.serverOutput())
 		}
 		f.restarted = true

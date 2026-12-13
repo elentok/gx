@@ -9,6 +9,9 @@ import { withKeys } from "../uniqueKeys"
 import { refusalText, useWrite } from "../useWrite"
 import { modelKeyHarness, useModelNames } from "./aliasNote"
 import { entryLabel, numberListHint, removeChange, setChange } from "./settingsApi"
+import { Description } from "./Description"
+import { EnvEditor } from "./EnvEditor"
+import { ProjectEnvEditor } from "./ProjectEnvEditor"
 import { ChangedDot, Highlight, SaveStatus, Segmented, TagChip } from "./parts"
 
 function valueText(e: SettingsEntry): string {
@@ -35,8 +38,12 @@ export interface ControlProps {
   /** The control is switched off for a reason shown beside it. */
   locked: boolean
   setDraft: (d: string | undefined) => void
-  save: (value: unknown) => void
+  /** `onSaved` runs only after the server accepts the write. */
+  save: (value: unknown, onSaved?: () => void) => void
   remove: () => void
+  /** "Not saved: why" for a control that draws its own error line. */
+  errorText?: string
+  clearError?: () => void
 }
 
 const HINTS: Record<string, string> = {
@@ -51,6 +58,18 @@ const rangeHint = ({ min, max }: SettingsEntry) => {
 }
 
 // The width of a text box that shares its row with the buttons.
+const ENV_BULLET_PARTS = ["", "", "", "override-note", "codex-path-note"]
+const PROJECT_ENV_BULLET_PARTS = ["", "", "override-note", "codex-path-note", ""]
+const projectEnvDescription = (project: string) =>
+  [
+    `Added to the global variables for agents of \`${project}\`.`,
+    "A project value wins on a clash.",
+    "Your shell startup files and agent config files can override these values.",
+    "In Codex, folders you add to `PATH` move behind the system folders.",
+    "Each row shows the value that applies to this project.",
+  ]
+    .map((l) => `- ${l}`)
+    .join("\n")
 const rowBox = { minW: "0", maxW: "220px" } as const
 
 // The browser sends text for a number; a draft that is not one goes as typed so the server refuses it with its reason.
@@ -427,10 +446,11 @@ export function SettingsRow({
   const { refused, text: errorText } = writeErrorText(write, entry.key)
 
   const [confirming, setConfirming] = useState<SettingChange>()
-  const run = (change: SettingChange) => {
+  const run = (change: SettingChange, onSaved?: () => void) => {
     setNotices([])
     void write.run(() => onWrite([change]), {
       onDone: (res) => {
+        onSaved?.()
         setDraft(dropSent(draft))
         setSaved(true)
         setNotices(res.notices ?? [])
@@ -438,18 +458,36 @@ export function SettingsRow({
       },
     })
   }
-  const send = (change: SettingChange) =>
-    needsConfirm(entry, change) ? setConfirming(change) : run(change)
+  const send = (change: SettingChange, onSaved?: () => void) =>
+    needsConfirm(entry, change) ? setConfirming(change) : run(change, onSaved)
 
-  const Control = CONTROLS[entry.type]
-  const defaultText = displayValue(entry.default)
+  // Both env editors draw their own error line.
+  const isEnv = entry.type === "env-list"
+  const ownsError = isEnv
+  const Control = isEnv
+    ? project === undefined
+      ? EnvEditor
+      : ProjectEnvEditor
+    : CONTROLS[entry.type]
+  const defaultText = isEnv ? "none" : displayValue(entry.default)
   const overridable = project !== undefined && !!entry.global_key && !entry.read_only
-  const texts = overridable ? projectTexts(entry, project) : undefined
-  const inherited = overridable && !entry.set
+  // A type with no editor shows its value only, so the inherit line and its button (which write a value) stay away.
+  // The env list shows the merged rows at once, so it has only the link that removes the project list.
+  const texts = !overridable
+    ? undefined
+    : isEnv
+      ? { inherit: null, start: "", back: "Remove project variables" }
+      : entry.type in CONTROLS
+        ? projectTexts(entry, project)
+        : undefined
+  const inherited = overridable && !entry.set && !isEnv
   // Turning a project's evolve switch back on removes the key: unset follows the global mode.
   const followsGlobal = entry.override === "follows-global"
-  const saveValue = (value: unknown) =>
-    send(followsGlobal && value === true ? removeChange(entry.key) : setChange(entry.key, value))
+  const saveValue = (value: unknown, onSaved?: () => void) =>
+    send(
+      followsGlobal && value === true ? removeChange(entry.key) : setChange(entry.key, value),
+      onSaved,
+    )
   return (
     <Box
       px="3.5"
@@ -495,9 +533,12 @@ export function SettingsRow({
           </chakra.button>
         )}
       </Box>
-      <Text fontSize="13px" color="text.muted" maxW="62ch">
-        {entry.description}
-      </Text>
+      <Description
+        text={isEnv && project !== undefined ? projectEnvDescription(project) : entry.description}
+        parts={
+          isEnv ? (project === undefined ? ENV_BULLET_PARTS : PROJECT_ENV_BULLET_PARTS) : undefined
+        }
+      />
       {inherited && texts ? (
         <Box display="flex" gap="3" alignItems="center" flexWrap="wrap">
           <Text
@@ -537,6 +578,8 @@ export function SettingsRow({
             setDraft={setDraft}
             save={saveValue}
             remove={() => send(removeChange(entry.key))}
+            errorText={errorText}
+            clearError={write.clear}
           />
         </Box>
       ) : (
@@ -549,7 +592,7 @@ export function SettingsRow({
           {lockReason}
         </Text>
       )}
-      <SaveStatus errorText={errorText || undefined} saved={saved} />
+      <SaveStatus errorText={ownsError ? undefined : errorText || undefined} saved={saved} />
       {[...(entry.notice ? [entry.notice] : []), ...notices].map((n) => (
         <Text
           key={n}

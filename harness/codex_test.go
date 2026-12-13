@@ -261,9 +261,31 @@ func TestCodexArgs_QuestionTool(t *testing.T) {
 	if !strings.Contains(joined, "guard-bash") {
 		t.Errorf("args %q lost the Bash guard", args)
 	}
-	guarded := strings.Join(harness.CodexArgs(harness.CodexArgsInput{}), " ")
-	if strings.Contains(guarded, "--no-daemon") || strings.Contains(guarded, harness.CodexQuestionToolFlag) {
+	guardedArgs := harness.CodexArgs(harness.CodexArgsInput{})
+	guarded := strings.Join(guardedArgs, " ")
+	if strings.Contains(guarded, harness.CodexQuestionToolFlag) {
 		t.Errorf("guarded args carry the question tool: %q", guarded)
+	}
+	if !slices.Contains(guardedArgs, "--no-daemon") {
+		t.Errorf("guarded args lack --no-daemon: %q", guarded)
+	}
+}
+
+func TestCodexHarness_GuardedArgsPinNoDaemonOnLaunchAndResume(t *testing.T) {
+	t.Parallel()
+	h, err := harness.Lookup(harness.Codex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts := harness.LaunchOptions{Args: harness.CodexArgs(harness.CodexArgsInput{})}
+	resume, ok := h.Resume("abc", opts)
+	if !ok {
+		t.Fatal("Resume not supported")
+	}
+	for name, args := range map[string][]string{"Launch": h.Launch(opts).Args, "Resume": resume.Args} {
+		if !slices.Contains(args, "--no-daemon") {
+			t.Errorf("guarded %s args %q lack --no-daemon", name, args)
+		}
 	}
 }
 
@@ -285,6 +307,41 @@ func TestCodexHarness_PlainChatArgsReachLaunchAndResume(t *testing.T) {
 		joined := strings.Join(args, " ")
 		if !slices.Contains(args, "--no-daemon") || !strings.Contains(joined, "-c "+harness.CodexQuestionToolFlag) {
 			t.Errorf("%s args %q lack --no-daemon or the question flag", name, args)
+		}
+	}
+}
+
+func TestCodexArgs_PassEnvPolicy(t *testing.T) {
+	t.Parallel()
+	h, err := harness.Lookup(harness.Codex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(harness.CodexArgs(harness.CodexArgsInput{}), " "); strings.Contains(got, "shell_environment_policy") {
+		t.Errorf("args without PassEnv carry the policy: %s", got)
+	}
+	for _, questionTool := range []bool{false, true} {
+		opts := harness.LaunchOptions{Args: harness.CodexArgs(harness.CodexArgsInput{PassEnv: true, QuestionTool: questionTool})}
+		resume, ok := h.Resume("abc", opts)
+		if !ok {
+			t.Fatal("Resume not supported")
+		}
+		for name, args := range map[string][]string{"Launch": h.Launch(opts).Args, "Resume": resume.Args} {
+			joined := strings.Join(args, " ")
+			for _, want := range []string{
+				"-c shell_environment_policy.inherit=all",
+				"-c shell_environment_policy.ignore_default_excludes=true",
+				"-c shell_environment_policy.exclude=[]",
+				"-c shell_environment_policy.include_only=[]",
+				"--dangerously-bypass-hook-trust",
+			} {
+				if !strings.Contains(joined, want) {
+					t.Errorf("%s (QuestionTool %v) args lack %q: %s", name, questionTool, want, joined)
+				}
+			}
+			if !slices.Contains(args, "--no-daemon") {
+				t.Errorf("%s (QuestionTool %v) args lack --no-daemon: %s", name, questionTool, joined)
+			}
 		}
 	}
 }

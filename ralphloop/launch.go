@@ -15,6 +15,8 @@ import (
 // iterationParams are the per-ticket inputs to an iteration's launch and finish.
 type iterationParams struct {
 	WritableDirectories []string
+	// CodexPassEnv adds the Codex shell-environment overrides to the launch.
+	CodexPassEnv bool
 
 	WorkspaceID string
 	RepoDir     string

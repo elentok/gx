@@ -105,7 +105,8 @@ The looks and sizes in both tables have no iOS reason. The one iOS rule here is 
 - A textarea takes its height from `rows` or the layout. `size` has no effect on it. No iOS reason.
 - `page` is the roomy spacing of a page that is one big textarea. Prose with `look="bare"` only. No
   iOS reason.
-- Use `mono` only for the diff file filter, the diff refs and the setup dialog command. No iOS reason.
+- Use `mono` only for the diff file filter, the diff refs, the setup dialog command and the two boxes of the environment variable editor
+  (`setting-env-key`, `setting-env-value`). No iOS reason.
 - Pass anything drawn inside the end edge, such as a picker caret or an expand button, as
   `endElement`. `TextBox` places it with `TextBoxEndSlot`, which `TextBox.tsx` exports, and
   reserves the room, so set no padding. Clicks pass through it, except on a button. A control that is

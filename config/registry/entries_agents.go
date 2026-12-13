@@ -68,6 +68,15 @@ func agentsEntries() []Entry {
 		Description: "Extra command-line arguments passed to every Claude session."})
 	add(agents("Launch"), Entry{Key: Key("agents", "writable-directories"), Type: TypeStringList, ProjectOverridable: true, Override: OverrideAdd,
 		Description: "Additional directories agents may write. Project directories are added to the global list. Supports ~/ paths; relative paths use the agent's working directory. Applies on launch or resume. pnpm projects always get the pnpm home on top of this list. Codex also keeps the writable_roots listed in its own config.toml."})
+	add(agents("Launch"), Entry{Key: Key("agents", "env"), Type: TypeEnvList, ProjectOverridable: true, Override: OverrideAdd,
+		Description: "- Set on every agent gx starts.\n" +
+			"- They win over the server's own env.\n" +
+			"- `${NAME}` expands to a variable set earlier.\n" +
+			"- Your shell startup files and agent config files can override these values.\n" +
+			"- In Codex, folders you add to `PATH` move behind the system folders.\n" +
+			"- Tap a row to edit it."})
+	add(agents("Launch"), Entry{Key: Key("agents", "codex-pass-env"), Type: TypeBool, ProjectOverridable: true,
+		Description: "Codex passes every variable to its shell commands. This overrides the shell environment policy in your config.toml, for gx launches only."})
 	add(agents("Runner"), Entry{Key: Key("agent-runner"), Type: TypeEnum, Enum: runnerChoices(), Restart: true,
 		Description: "How gx runs agents: auto picks for you, or choose headless or pty."})
 	add(agents("Runner"), Entry{Key: Key("runner-wait"), Type: TypeDuration, Restart: true,

@@ -421,6 +421,14 @@ func (t *tui) workerPrompt(text string) (string, WorkerConfig, bool) {
 		address, ok := UncheckedAddress(cfg)
 		return address, cfg, ok
 	}
+	if ResolvingConflict(text) {
+		// Without a worker config the turn belongs to a scripted test (servertest),
+		// which decides what the resolver does.
+		if _, err := LoadWorkerConfig(t.pid.Cwd); err != nil {
+			return "", WorkerConfig{}, false
+		}
+		return ResolveConflictAddress, WorkerConfig{}, true
+	}
 	fields := strings.Fields(text)
 	if len(fields) < 2 || !strings.HasPrefix(fields[0], "/") {
 		return "", WorkerConfig{}, false

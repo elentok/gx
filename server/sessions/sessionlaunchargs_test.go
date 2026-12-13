@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/server/projects"
@@ -21,6 +22,14 @@ import (
 // environment to a FIFO, and returns the GX_CODEX_SWITCHED_AT value it saw.
 func startCodexAndReadEnv(t *testing.T, meta *Meta, override *launchOverride) string {
 	t.Helper()
+	meta.Harness = string(harness.Codex)
+	return harness.LookupEnv(startHolderAndReadEnv(t, meta, override, nil), harness.CodexSwitchedAtEnv)
+}
+
+// startHolderAndReadEnv starts the holder of meta's harness through a stand-in
+// that writes its environment to a FIFO, and returns that environment.
+func startHolderAndReadEnv(t *testing.T, meta *Meta, override *launchOverride, serverEnv []string) []string {
+	t.Helper()
 	dir := t.TempDir()
 	envFile := filepath.Join(dir, "env.fifo")
 	if err := syscall.Mkfifo(envFile, 0o600); err != nil {
@@ -31,9 +40,8 @@ func startCodexAndReadEnv(t *testing.T, meta *Meta, override *launchOverride) st
 	mg := &Manager{
 		settings: set,
 		projects: projects.NewRegistry(func() projects.Env { return projects.Env{} }, nil, nil, set, nil, nil),
-		cfg:      SessionsConfig{Holder: []string{"/bin/sh", "-c", `env > "$1"`, "sh", envFile}},
+		cfg:      SessionsConfig{Holder: []string{"/bin/sh", "-c", `env > "$1"`, "sh", envFile}, Env: serverEnv},
 	}
-	meta.Harness = string(harness.Codex)
 	meta.Dir = dir
 	if err := (&Launcher{mg}).startSessionHolderAs(dir, meta, override, 80, 24, false); err != nil {
 		t.Fatal(err)
@@ -42,12 +50,31 @@ func startCodexAndReadEnv(t *testing.T, meta *Meta, override *launchOverride) st
 	if err != nil {
 		t.Fatal(err)
 	}
-	for line := range strings.SplitSeq(string(raw), "\n") {
-		if v, ok := strings.CutPrefix(line, harness.CodexSwitchedAtEnv+"="); ok {
-			return v
+	return strings.Split(string(raw), "\n")
+}
+
+// The server's env can carry the session names of the shell it started in; an
+// interactive session never passes them on, new or resumed, Claude or Codex.
+func TestStartSessionHolderAs_AgentGetsNoSessionNames(t *testing.T) {
+	t.Parallel()
+	names := []string{"CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"}
+	serverEnv := []string{"KEEP_ME=1"}
+	for _, n := range names {
+		serverEnv = append(serverEnv, n+"=server")
+	}
+	for _, h := range []agentrunner.Kind{harness.Claude, harness.Codex} {
+		for _, convID := range []string{"", "c"} {
+			env := startHolderAndReadEnv(t, &Meta{ID: "s", Harness: string(h), ConversationID: convID}, nil, serverEnv)
+			for _, n := range names {
+				if v := harness.LookupEnv(env, n); v != "" {
+					t.Errorf("%s session (conversation %q) carries %s=%s", h, convID, n, v)
+				}
+			}
+			if harness.LookupEnv(env, "KEEP_ME") != "1" || harness.LookupEnv(env, "DISABLE_AUTOUPDATER") != "1" {
+				t.Errorf("%s session (conversation %q) lost KEEP_ME or DISABLE_AUTOUPDATER", h, convID)
+			}
 		}
 	}
-	return ""
 }
 
 // A switch launch carries its own time: the saved record still holds the
@@ -93,7 +120,7 @@ func TestLaunchArgs_FilesPromptReachesClaudeLaunchAndResume(t *testing.T) {
 		{Harness: "claude", Ticket: "gx:e/01"},
 		{Harness: "claude", FixOf: "gx:e/01"},
 	} {
-		opts := harness.LaunchOptions{SessionID: "s", Args: launchArgs(&meta, nil, nil, testFilesPrompt)}
+		opts := harness.LaunchOptions{SessionID: "s", Args: launchArgs(&meta, nil, nil, testFilesPrompt, false)}
 		resume, _ := h.Resume("s", opts)
 		for name, cmd := range map[string]harness.Command{"launch": h.Launch(opts), "resume": resume} {
 			i := slices.Index(cmd.Args, "--append-system-prompt-file")
@@ -105,7 +132,7 @@ func TestLaunchArgs_FilesPromptReachesClaudeLaunchAndResume(t *testing.T) {
 			}
 		}
 	}
-	args := launchArgs(&Meta{Harness: "codex"}, nil, nil, testFilesPrompt)
+	args := launchArgs(&Meta{Harness: "codex"}, nil, nil, testFilesPrompt, false)
 	if slices.Contains(args, "--append-system-prompt-file") {
 		t.Errorf("codex args %q carry a Claude prompt flag", args)
 	}
@@ -119,7 +146,7 @@ func TestLaunchArgs_SwitchedCopyLeavesTheRecordAlone(t *testing.T) {
 	meta := Meta{Harness: "claude", Tier: "worker", Model: "sonnet", Effort: "medium"}
 	launch := meta
 	RecordSwitch(&launch, "opus", "high", "sonnet", nil, time.Now())
-	got := launchArgs(&launch, []string{"--verbose", "--model", "x"}, nil, "")
+	got := launchArgs(&launch, []string{"--verbose", "--model", "x"}, nil, "", false)
 	if want := []string{"--verbose", "--model", "opus", "--effort", "high"}; !slices.Equal(got[:len(want)], want) {
 		t.Errorf("switched args = %q, want them to start with %q", got, want)
 	}
@@ -222,7 +249,7 @@ func TestLaunchArgs(t *testing.T) {
 		if tc.meta.Harness == "claude" && !slices.Contains(tc.claudeArgs, "--append-system-prompt") {
 			want = append(slices.Clone(want), "--append-system-prompt-file", testFilesPrompt)
 		}
-		got := launchArgs(&tc.meta, tc.claudeArgs, roots, testFilesPrompt)
+		got := launchArgs(&tc.meta, tc.claudeArgs, roots, testFilesPrompt, false)
 		if !slices.Equal(got, want) {
 			t.Errorf("%s: args = %v, want %v", tc.name, got, want)
 		}
@@ -256,7 +283,7 @@ func TestLaunchArgs_HandSwitchWinsOverConfiguredFlags(t *testing.T) {
 	} {
 		want := append(slices.Clone(tc.want), harness.ClaudeAskHookArgs()...)
 		want = append(want, "--append-system-prompt-file", testFilesPrompt)
-		if got := launchArgs(&tc.meta, tc.claudeArgs, nil, testFilesPrompt); !slices.Equal(got, want) {
+		if got := launchArgs(&tc.meta, tc.claudeArgs, nil, testFilesPrompt, false); !slices.Equal(got, want) {
 			t.Errorf("%s: args = %v, want %v", tc.name, got, want)
 		}
 	}
@@ -282,7 +309,7 @@ func TestLaunchArgs_CodexRootsIncludeLocksFollowUpsAndCheckData(t *testing.T) {
 	mg := &Manager{settings: set, projects: projects.NewRegistry(env, nil, nil, set, nil, nil)}
 	meta := &Meta{Harness: "codex", Project: "proj", Dir: t.TempDir()}
 
-	got := strings.Join(launchArgs(meta, nil, (&Launcher{mg}).codexRoots(meta), testFilesPrompt), " ")
+	got := strings.Join(launchArgs(meta, nil, (&Launcher{mg}).codexRoots(meta), testFilesPrompt, false), " ")
 
 	locks := filepath.Join(state, "gx", "locks")
 	checkLogs := filepath.Join(data, "gx", "check")
@@ -310,6 +337,27 @@ func TestLaunchArgs_CodexRootsIncludeLocksFollowUpsAndCheckData(t *testing.T) {
 	}
 }
 
+func TestLaunchArgs_CodexPassEnvPolicyOnlyWhenOnAndOnlyForCodex(t *testing.T) {
+	t.Parallel()
+	for _, meta := range []Meta{{Harness: "codex"}, {Harness: "codex", Ticket: "gx:e/01"}} {
+		off := strings.Join(launchArgs(&meta, nil, nil, testFilesPrompt, false), " ")
+		if strings.Contains(off, "shell_environment_policy") {
+			t.Errorf("%+v off: args carry the policy: %s", meta, off)
+		}
+		on := strings.Join(launchArgs(&meta, nil, nil, testFilesPrompt, true), " ")
+		for _, want := range []string{
+			"-c shell_environment_policy.inherit=all",
+			"-c shell_environment_policy.ignore_default_excludes=true",
+			"-c shell_environment_policy.exclude=[]",
+			"-c shell_environment_policy.include_only=[]",
+		} {
+			if !strings.Contains(on, want) {
+				t.Errorf("%+v on: args lack %q", meta, want)
+			}
+		}
+	}
+}
+
 // A plain Codex chat, new or resumed (both run launchArgs), turns the question
 // tool on and drops its guard. Every other Codex launch (conflict and doctor
 // agents among them run as a Queue ticket or a Fix session) keeps the guard
@@ -332,12 +380,12 @@ func TestLaunchArgs_CodexQuestionToolOnPlainChatOnly(t *testing.T) {
 		{"design", Meta{Harness: "codex", Flow: tickets.FlowDesign}, false},
 		{"triage", Meta{Harness: "codex", Flow: tickets.FlowTriage, FlowKey: "proj"}, false},
 	} {
-		args := launchArgs(&tc.meta, nil, []string{"/repo/.git"}, testFilesPrompt)
+		args := launchArgs(&tc.meta, nil, []string{"/repo/.git"}, testFilesPrompt, false)
 		if got := slices.Contains(args, harness.CodexQuestionToolFlag); got != tc.plain {
 			t.Errorf("%s: question tool flag = %v, want %v", tc.name, got, tc.plain)
 		}
-		if got := slices.Contains(args, "--no-daemon"); got != tc.plain {
-			t.Errorf("%s: --no-daemon = %v, want %v", tc.name, got, tc.plain)
+		if !slices.Contains(args, "--no-daemon") {
+			t.Errorf("%s: args lack --no-daemon", tc.name)
 		}
 		if got := guard(args); got == tc.plain {
 			t.Errorf("%s: question guard hook = %v, want %v", tc.name, got, !tc.plain)
@@ -397,7 +445,7 @@ func TestLaunchArgs_ClaudeBashGuardOnDesignLaunchAndResumeOnly(t *testing.T) {
 		{"queue ticket", Meta{Harness: "claude", Ticket: "gx:e/01"}, nil, nil},
 		{"fix", Meta{Harness: "claude", FixOf: "gx:e/01"}, nil, nil},
 	} {
-		opts := harness.LaunchOptions{SessionID: "s", Args: launchArgs(&tc.meta, tc.claudeArgs, nil, testFilesPrompt)}
+		opts := harness.LaunchOptions{SessionID: "s", Args: launchArgs(&tc.meta, tc.claudeArgs, nil, testFilesPrompt, false)}
 		resume, _ := h.Resume("s", opts)
 		for name, cmd := range map[string]harness.Command{"launch": h.Launch(opts), "resume": resume} {
 			var got []string
@@ -455,7 +503,7 @@ func TestLaunchArgs_ClaudeAskHookOnPlainAndFixLaunchOnly(t *testing.T) {
 		{"queue ticket", Meta{Harness: "claude", Ticket: "gx:e/01"}, false},
 		{"fix", Meta{Harness: "claude", FixOf: "gx:e/01"}, true},
 	} {
-		if got := askHookInSettings(t, launchArgs(&tc.meta, []string{"--verbose"}, nil, testFilesPrompt)); got != tc.want {
+		if got := askHookInSettings(t, launchArgs(&tc.meta, []string{"--verbose"}, nil, testFilesPrompt, false)); got != tc.want {
 			t.Errorf("%s: ask hook installed = %v, want %v", tc.name, got, tc.want)
 		}
 	}

@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -271,9 +272,12 @@ func (f *firstPrompt) logMissingMarker(signal string) {
 	if c.Supports(holder.OpScreenStyled) {
 		_, read, _ = c.StyledScreenRead()
 	}
-	f.log.Info("first prompt started without the composer marker", "signal", signal, "claude_version", harness.ClaudeVersion(f.p.cfg.Env),
+	meta, metaErr := sessions.ReadMeta(f.dir)
+	// The version is of the claude the session runs: the launch env of its project.
+	env := slices.Concat(f.p.cfg.Env, f.p.projects.LaunchVariables(meta.Project))
+	f.log.Info("first prompt started without the composer marker", "signal", signal, "claude_version", harness.ClaudeVersion(env),
 		"pty_size", read.PTY, "attach_sizes", read.Attaches)
-	if meta, err := sessions.ReadMeta(f.dir); err == nil && meta.Harness == string(harness.Codex) {
+	if metaErr == nil && meta.Harness == string(harness.Codex) {
 		select {
 		case <-f.turnStarted:
 			return

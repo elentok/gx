@@ -6,8 +6,10 @@
 package main
 
 import (
+	"fmt"
 	"os"
 
+	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/agentfake/tuiclaude"
 	"github.com/elentok/gx/testutil/claudefake"
 )
@@ -15,6 +17,13 @@ import (
 func main() {
 	if code, handled := claudefake.RunClaude(os.Args[1:], os.Stdin, os.Stdout, os.Stderr); handled {
 		os.Exit(code)
+	}
+	if agentfake.IsHeadlessClaude(os.Args[1:]) {
+		if err := agentfake.LogEnvLaunch("claude", os.Args[1:]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		agentfake.Claude()
 	}
 	tuiclaude.TUIClaude()
 }

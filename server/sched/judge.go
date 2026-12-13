@@ -101,7 +101,7 @@ func (l *Launcher) codexJudgeAnswered(rc runContext, addr tickets.Address) (bool
 
 // judgeSpec is a Judge's launch in cwd: locked-down arguments of its own and a
 // fixed prompt. It takes no loop flags, extra dirs or launch note, and never resumes.
-func (l *Launcher) judgeSpec(ticket tickets.Address, one ralphloop.OneIteration, cwd string, tabEnv []string) (agentrunner.StartOptions, string, error) {
+func (l *Launcher) judgeSpec(ticket tickets.Address, one ralphloop.OneIteration, cwd string, vars []string) (agentrunner.StartOptions, string, error) {
 	var none agentrunner.StartOptions
 	exe, err := os.Executable()
 	if err != nil {
@@ -123,7 +123,7 @@ func (l *Launcher) judgeSpec(ticket tickets.Address, one ralphloop.OneIteration,
 		Model: one.Model, Effort: one.Effort, Exe: exe,
 		Judge: ticket.String(), FollowUp: followUp, Socket: l.Socket,
 	}
-	env := agentEnv(tabEnv, one.Ticket, ticket, one.Agent)
+	env := agentEnv(vars, one.Ticket, ticket, one.Agent)
 	var spec agentrunner.StartOptions
 	if one.Agent == agent.AgentCodex {
 		spec, err = l.codexJudgeSpec(ticket, launch, cwd, env)

@@ -2,6 +2,8 @@ package harness
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/brief"
@@ -15,22 +17,30 @@ func DefaultLookPath(env []string) func(string) (string, error) {
 }
 
 // MissingProgram is the program a launch of kind runs and whether it is off
-// the server's PATH. An unregistered kind is not missing: its own refusal
-// names it.
-func (h *Harness) MissingProgram(kind string) (program string, missing bool) {
+// the launch PATH of project ("" is the global list). An unregistered kind is
+// not missing: its own refusal names it. With no PATH variable set, the
+// server's lookup applies.
+func (h *Harness) MissingProgram(kind, project string) (program string, missing bool) {
 	hr, err := agentharness.Lookup(agentrunner.Kind(kind))
 	if err != nil {
 		return "", false
 	}
 	program = hr.Launch(agentharness.LaunchOptions{Env: h.cfg.Env}).Name
-	_, err = h.cfg.LookPath(program)
+	lookPath := h.cfg.LookPath
+	if h.projects != nil {
+		vars := h.projects.LaunchVariables(project)
+		if slices.ContainsFunc(vars, func(kv string) bool { return strings.HasPrefix(kv, "PATH=") }) {
+			lookPath = DefaultLookPath(vars)
+		}
+	}
+	_, err = lookPath(program)
 	return program, err != nil
 }
 
 // harnessMissingStem is the one message stem of every missing-harness block:
 // the program and what chose the harness. Empty when the program is found.
-func (h *Harness) harnessMissingStem(kind, from string) string {
-	program, missing := h.MissingProgram(kind)
+func (h *Harness) harnessMissingStem(kind, project, from string) string {
+	program, missing := h.MissingProgram(kind, project)
 	if !missing {
 		return ""
 	}
@@ -58,7 +68,7 @@ func (h *Harness) QueueMissingReason(project string, rh ResolvedHarness) string 
 	if rh.Source == HarnessFromDefault {
 		from = h.DefaultHarnessSource(project)
 	}
-	stem := h.harnessMissingStem(string(rh.Harness), from)
+	stem := h.harnessMissingStem(string(rh.Harness), project, from)
 	if stem == "" {
 		return ""
 	}
@@ -69,9 +79,9 @@ func (h *Harness) QueueMissingReason(project string, rh ResolvedHarness) string 
 }
 
 // InteractiveMissingReason is the refusal message of an interactive launch of
-// kind whose program is not on PATH; empty when it is found.
-func (h *Harness) InteractiveMissingReason(kind, from string) string {
-	stem := h.harnessMissingStem(kind, from)
+// kind in project whose program is not on PATH; empty when it is found.
+func (h *Harness) InteractiveMissingReason(kind, project, from string) string {
+	stem := h.harnessMissingStem(kind, project, from)
 	if stem == "" {
 		return ""
 	}

@@ -16,7 +16,7 @@ import (
 // the write routes.
 func (mg *Manager) SessionModelsRead(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	harnessName, shown, effort := q.Get("harness"), "", ""
+	harnessName, shown, effort, project := q.Get("harness"), "", "", ""
 	// The settings page has no session: "harness" alone reads that harness's
 	// list with no current model.
 	if q.Get("session") != "" || !hasModelList(harnessName) {
@@ -34,13 +34,13 @@ func (mg *Manager) SessionModelsRead(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		info := mg.SessionInfo(meta)
-		harnessName, shown, effort = meta.Harness, info.Model, info.Effort
+		harnessName, shown, effort, project = meta.Harness, info.Model, info.Effort, meta.Project
 	}
 	mg.Models.Refresh(harnessName)
 	res := modelrows.Response(mg.Models, harnessName, shown, effort)
 	// The probe reports no Claude effort default: the config's effortLevel is what a bare launch uses.
 	if harnessName == string(harness.Claude) && res.DefaultEffort == "" {
-		res.DefaultEffort = harness.ClaudeEffortLevel(harness.LaunchEnv(os.Environ(), mg.cfg.Env))
+		res.DefaultEffort = harness.ClaudeEffortLevel(harness.LaunchEnv(os.Environ(), mg.projects.LaunchEnv(project)))
 	}
 	wire.WriteJSON(w, res)
 }

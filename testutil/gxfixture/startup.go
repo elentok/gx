@@ -16,6 +16,7 @@ import (
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/agentfake/codex"
 	"github.com/elentok/gx/testutil/gxfixture/devbuildseed"
+	"github.com/elentok/gx/testutil/gxfixture/envvarsseed"
 	"github.com/elentok/gx/testutil/gxfixture/fakebin"
 	"github.com/elentok/gx/testutil/gxfixture/limitstimed"
 	"github.com/elentok/gx/testutil/gxfixture/output"
@@ -186,7 +187,7 @@ func (f *fixture) applyScenarioEnv(o opts, sc scenario) (err error) {
 	if name := sc.HiddenCommand; name != "" {
 		// The last PATH wins over isolatedEnv's.
 		f.env = append(f.env, "PATH="+filepath.Join(f.root, "bin")+string(os.PathListSeparator)+
-			hidePathNames(hostPathWithoutCodex(f.root), filepath.Join(f.root, "hostbin-no"+name), name))
+			envvarsseed.HidePathNames(hostPathWithoutCodex(f.root), filepath.Join(f.root, "hostbin-no"+name), name))
 	}
 	return nil
 }
@@ -325,7 +326,7 @@ func (f *fixture) addScenarioOutput(res *output.Output, sc scenario, transcripts
 	if sc.Restart != nil {
 		res.RestartDir = restartDir(f.root)
 	}
-	if sc.Migrate {
+	if sc.Migrate || sc.ServerControl {
 		res.MigrateDir = f.migrateDir()
 	}
 	if sc.Judge != nil && sc.Judge.Text != nil {
@@ -346,6 +347,9 @@ func (f *fixture) addScenarioOutput(res *output.Output, sc scenario, transcripts
 			ClaudeDir:  filepath.Dir(agentfake.TUILaunchLogPath(home, "x")),
 			CodexDir:   filepath.Dir(codex.CodexLaunchLogPath(filepath.Join(home, ".codex"), "x")),
 		}
+	}
+	if sc.EnvVars {
+		res.EnvVars, _ = envvarsseed.Output(f.root, hostPathWithoutCodex(f.root))
 	}
 	if sc.ClaudeLogin {
 		res.ClaudeLogin = spec.ClaudeLoginOutput(f.root)

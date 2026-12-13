@@ -83,14 +83,21 @@ func (claudeHarness) DisplayName(raw []byte) (string, bool) {
 	return name, name != ""
 }
 
-// LaunchEnv drops only the vars that make claude think it is nested inside
-// another claude session, which would stop it saving its transcript and its
-// pid status file.
+// LaunchEnv merges base and extra, then drops the vars that make an agent
+// think it is nested inside another session: the first three stop claude
+// saving its transcript and its pid status file. The two session ids go too,
+// because gx reads them to find the agent's session
+// (cmd/agentsession/agentsession.go) and an inherited one would point at the
+// wrong session. Every launch goes through here, so this is the one place.
 func LaunchEnv(base, extra []string) []string {
-	env := slices.DeleteFunc(slices.Clone(base), func(kv string) bool {
+	env := append(slices.Clone(base), "DISABLE_AUTOUPDATER=1")
+	env = append(env, extra...)
+	return slices.DeleteFunc(env, func(kv string) bool {
 		name, _, _ := strings.Cut(kv, "=")
-		return name == "CLAUDECODE" || name == "CLAUDE_CODE_ENTRYPOINT" || name == "CLAUDE_CODE_CHILD_SESSION"
+		switch name {
+		case "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID":
+			return true
+		}
+		return false
 	})
-	env = append(env, "DISABLE_AUTOUPDATER=1")
-	return append(env, extra...)
 }

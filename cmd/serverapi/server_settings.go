@@ -56,8 +56,22 @@ func runServerSettings(ctx context.Context, cl *apiclient.Client, w io.Writer, t
 		default:
 			fmt.Fprintf(w, "%s: %s\n", e.Key, e.Value)
 		}
+		printSkipReasons(w, e)
 	}
 	return nil
+}
+
+// printSkipReasons prints one line per skipped item of an env-list value.
+func printSkipReasons(w io.Writer, e ops.SettingsEntry) {
+	var items []string
+	if len(e.SkipReasons) == 0 || json.Unmarshal(e.Value, &items) != nil {
+		return
+	}
+	for i, reason := range e.SkipReasons {
+		if reason != "" && i < len(items) {
+			fmt.Fprintf(w, "  skipped %q: %s\n", items[i], reason)
+		}
+	}
 }
 
 func newServerSettingsSetCmd(d Deps) *cobra.Command {

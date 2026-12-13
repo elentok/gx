@@ -336,18 +336,18 @@ Most expose `Routes()`; the root implements their `Host` or `Deps`; they never i
   - `nativerunner/proctable`: process table and holder-exit watcher (stdlib only)
 - `harness/`: what runs inside an interactive agent session
 - `modelrules/`: pure model-switch rules:
-  `ParseID` (family, version), `Latest` (latest of a family in the discovered list), `Effort` (carry-over);
+  `ParseID` (family, version), `Latest` (latest of a family in the list), `Effort` (carry-over);
   stdlib only
-- `herdr/`: herdr CLI client: multiplexer workspace calls and `Ping` (TUI split launch, worktrees tab)
+- `herdr/`: herdr CLI client: multiplexer workspace calls and `Ping`
 - `notifykind/`: catalog of 16 notification kinds (stable id, name, hint, default flag);
   stdlib only, so `config`, the registry and the server all import it
+- `agentenv/`: agent env variable rules and expansion; stdlib only
 - `runner/`: runs a child command with inherited stdio
 - `git/`: git operations. Sub-packages may import it, never the reverse
   - `git/internal/run`: runs git children
     (`Run`, `RunWith`, `RunRaw`, `RunError`, `Exec`/`AllowFail`); `git` re-exports the public names
   - `git/stage`: staging, unstaging, patch apply, delta/commit diffs, `StagedFiles`
-  - `git/history`: fast-forward merge (`MergeBranchInto`, `MergeFastForward`), `TreeID`, cherry-pick, trailers,
-    reword, amend
+  - `git/history`: fast-forward merge, `TreeID`, cherry-pick, trailers, reword, amend
   - `git/pr`: GitHub PRs via `gh` (list open/closed, comments, facets, URLs)
 
 ## `ui/`: TUI

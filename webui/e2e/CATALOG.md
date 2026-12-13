@@ -1397,7 +1397,18 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     hand-written notifications block survives another save, a Checks edit lands in `checks`; a Models project cell
     sets and resets, and an empty save removes the key, against project.json; the unset judge model reads as the
     project's worker model and sets and resets;
-    `/settings/p/<project>/s/cpu-watchdog` and `.../s/web-ui` land on the Project section).
+    `/settings/p/<project>/s/cpu-watchdog` and `.../s/web-ui` land on the Project section);
+  - **260. Environment variables, global** (scenario `env-vars`, 390 px): Add writes `agents.env` to config.json;
+    a tap opens a row with its name and value; a change saves, Cancel writes nothing; a second tap leaves one editor;
+    a long value is cut on its row and whole in its box; Delete removes the row; `GX_AGENT`, `1BAD` and a repeated
+    name are refused with "Not saved:" and the file stays the same; `XDG_RUNTIME_DIR=/x` saves; "Reset to default
+    (none)" leaves no `agents.env` key.
+  - **261. Environment variables, project** (scenario `env-vars`, 390 px, project `web-app`): rows show Global,
+    Overrides and Project chips; a changed Global row writes an override and "Use global" drops it; "+ Add variable"
+    with a global name overrides it; a name already in the project list is refused with "Not saved:" and the file
+    stays the same; an emptied Global row writes `PATH=`; Delete removes a Project row; "Remove project variables"
+    removes the list and closes the editor; deleting the only entry leaves no `agents.env` key, no "Added" chip and
+    no link.
 
 ## Claude login (`claude-login`)
 
@@ -1955,3 +1966,7 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
   - Epics page, Queue agent and Fix agent (no button, no `h` row, `h` opens nothing);
   - phone at 390 px (icon-only buttons, a 44 x 44 px button in the Design composer, the sheet at x 0, top 90 and 390
     wide on a 750 px tall viewport, a tap marks without restoring, Close, Restore).
+
+- **262. Environment variables reach agents** (`env-vars-agents.e2e.ts`; scenario `env-vars`)
+  - `GXF_GLOBAL` globally and `GXF_PROJECT` on `web-app`. A Claude queue ticket (`build-claude`), a Claude chat and
+    the merge-conflict agent (`clash-claude`) each log both variables in the fixture's env launch log.

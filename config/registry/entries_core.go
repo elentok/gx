@@ -169,8 +169,6 @@ func coreEntries() []Entry {
 	runtime := system(SectionServer, "Runtime")
 	add(runtime, Entry{Key: Key("server", "watch-config"), Type: TypeBool,
 		Description: "Reload the config automatically when config.json changes."})
-	add(runtime, Entry{Key: Key("server", "tab-env"), Type: TypeStringList,
-		Description: "Environment variable names copied into every new terminal tab."})
 	add(system(SectionServer, "Logs"), dur(Key("server", "log-retention"), "How long server logs are kept before they are deleted."))
 
 	disk := system(SectionDiskSpace, "Thresholds")

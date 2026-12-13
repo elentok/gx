@@ -112,6 +112,8 @@ func (e *builtAwaitingMergeError) Error() string {
 // supply instead.
 type mergeQueueParams struct {
 	WritableDirectories []string
+	// CodexPassEnv adds the Codex shell-environment overrides to the launch.
+	CodexPassEnv bool
 
 	WorkspaceID     string
 	RepoDir         string
@@ -142,6 +144,7 @@ type mergeQueueParams struct {
 func (lp mergeQueueParams) iterationParamsFor(job mergeJob) iterationParams {
 	return iterationParams{
 		WritableDirectories: lp.WritableDirectories,
+		CodexPassEnv:        lp.CodexPassEnv,
 		WorkspaceID:         lp.WorkspaceID,
 		RepoDir:             lp.RepoDir,
 		WorktreeDir:         lp.WorktreeDir,

@@ -29,8 +29,11 @@ type Deps struct {
 	// Delay is zero for DefaultDelay.
 	Delay time.Duration
 	Env   []string
-	Log   *slog.Logger
-	Chat  *chat.Chat
+	// LaunchEnv is the whole env of a launch in project, for the version probes;
+	// nil means Env.
+	LaunchEnv func(project string) []string
+	Log       *slog.Logger
+	Chat      *chat.Chat
 	// Session finds a session or a Queue agent by its id.
 	Session func(id string) (dir string, m chat.Meta, ok bool)
 	// Released says whether the screen shows a dialog of the session that the
@@ -104,7 +107,7 @@ func (r *Reporter) check(id string) {
 		return
 	}
 	err := r.d.File(recovery.UnreadableBlock{
-		Session: id, Harness: m.Harness, Version: r.version(m.Harness), Kind: m.Status.Kind, Rows: rows,
+		Session: id, Harness: m.Harness, Version: r.version(m.Harness, m.Project), Kind: m.Status.Kind, Rows: rows,
 	})
 	if err != nil {
 		r.d.Log.Warn("file blocked prompt report", "session", id, "err", err)
@@ -124,12 +127,16 @@ func (r *Reporter) screen(dir, id string) []string {
 	return nil
 }
 
-func (r *Reporter) version(name string) string {
+func (r *Reporter) version(name, project string) string {
+	env := r.d.Env
+	if r.d.LaunchEnv != nil {
+		env = r.d.LaunchEnv(project)
+	}
 	switch agentrunner.Kind(name) {
 	case harness.Claude:
-		return harness.ClaudeVersion(r.d.Env)
+		return harness.ClaudeVersion(env)
 	case harness.Codex:
-		return harness.CodexVersion(r.d.Env)
+		return harness.CodexVersion(env)
 	}
 	return "unknown"
 }

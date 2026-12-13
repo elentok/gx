@@ -34,6 +34,10 @@ func (h reclaimHost) WritableDirectories(project string) []string {
 	return h.s.projects.AgentsConfig(project).WritableDirectories
 }
 
+func (h reclaimHost) CodexPassEnv(project string) bool {
+	return h.s.projects.AgentsConfig(project).CodexPassEnvOn()
+}
+
 func (h reclaimHost) ConfiguredRunner() string { return h.s.cfg.Runner.Name() }
 
 func (h reclaimHost) RunnerFor(run runs.Run) agentrunner.Runner { return h.s.harness.RunnerForRun(run) }

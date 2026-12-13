@@ -4,7 +4,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -13,46 +12,14 @@ import (
 	"github.com/elentok/gx/syshealth"
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/claudeenv"
+	"github.com/elentok/gx/testutil/gxfixture/envvarsseed"
 	"github.com/elentok/gx/testutil/gxfixture/serverenv"
 )
 
 // hostPathWithoutCodex is the caller's PATH with a real codex hidden, so a fixture
 // without --fakecodex looks like a host without Codex.
 func hostPathWithoutCodex(root string) string {
-	return hidePathNames(os.Getenv("PATH"), filepath.Join(root, "hostbin"), "codex")
-}
-
-// hidePathNames is path with no command of those names on it. A directory that
-// holds one is replaced by a directory under shadowRoot of symlinks to
-// everything else in it, which keeps git and the other tools beside it
-// reachable.
-func hidePathNames(path, shadowRoot string, names ...string) string {
-	var out []string
-	for i, dir := range filepath.SplitList(path) {
-		holds := slices.ContainsFunc(names, func(name string) bool {
-			_, err := os.Lstat(filepath.Join(dir, name))
-			return err == nil
-		})
-		if !holds {
-			out = append(out, dir)
-			continue
-		}
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			continue
-		}
-		shadow := filepath.Join(shadowRoot, strconv.Itoa(i))
-		if os.MkdirAll(shadow, 0o755) != nil {
-			continue
-		}
-		for _, e := range entries {
-			if !slices.Contains(names, e.Name()) {
-				_ = os.Symlink(filepath.Join(dir, e.Name()), filepath.Join(shadow, e.Name()))
-			}
-		}
-		out = append(out, shadow)
-	}
-	return strings.Join(out, string(os.PathListSeparator))
+	return envvarsseed.HidePathNames(os.Getenv("PATH"), filepath.Join(root, "hostbin"), "codex")
 }
 
 // isolatedEnv is the process environment with every variable that could reach

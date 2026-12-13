@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/elentok/gx/notifykind"
@@ -235,6 +236,147 @@ func TestMigrateNotificationKindsFailedWriteStillReturnsUpgradeLists(t *testing.
 	}
 	if b, _ := os.ReadFile(path); string(b) != "{}" {
 		t.Errorf("file changed: %s", b)
+	}
+}
+
+func agentsEnvOf(t *testing.T, data []byte) (env []string, tabEnvLeft bool) {
+	t.Helper()
+	var doc struct {
+		Server map[string]json.RawMessage `json:"server"`
+		Agents struct {
+			Env []string `json:"env"`
+		} `json:"agents"`
+	}
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatalf("parse %s: %v", data, err)
+	}
+	_, tabEnvLeft = doc.Server["tab-env"]
+	return doc.Agents.Env, tabEnvLeft
+}
+
+func TestMigrateTabEnvRules(t *testing.T) {
+	for name, tc := range map[string]struct {
+		in          string
+		wantEnv     []string
+		wantSkipped []string
+	}{
+		"skips bad entries and keeps last of a repeat": {
+			in:          `{"server":{"tab-env":["A=1","NOEQ","GX_X=1","A=2","1B=x","HOME=/x","C=a=b"]}}`,
+			wantEnv:     []string{"A=2", "C=a=b"},
+			wantSkipped: []string{"NOEQ", "GX_X=1", "1B=x", "HOME=/x"},
+		},
+		"existing entries stay in front and win": {
+			in:      `{"agents":{"env":["Z=1","A=keep"]},"server":{"tab-env":["A=old","B=2"]}}`,
+			wantEnv: []string{"Z=1", "A=keep", "B=2"},
+		},
+		"nothing survives and no agents.env": {
+			in: `{"server":{"tab-env":["NOEQ"]}}`, wantSkipped: []string{"NOEQ"},
+		},
+		"value expansion is kept": {
+			in: `{"server":{"tab-env":["P=${HOME}/x"]}}`, wantEnv: []string{"P=${HOME}/x"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			out, skipped, changed := MigrateTabEnv([]byte(tc.in))
+			if !changed {
+				t.Fatal("not changed")
+			}
+			env, left := agentsEnvOf(t, out)
+			if left || !slices.Equal(env, tc.wantEnv) {
+				t.Errorf("env = %v (tab-env left %v), want %v\n%s", env, left, tc.wantEnv, out)
+			}
+			var got []string
+			for _, s := range skipped {
+				got = append(got, s.Entry)
+			}
+			if !slices.Equal(got, tc.wantSkipped) {
+				t.Errorf("skipped = %v, want %v", got, tc.wantSkipped)
+			}
+			if tc.wantEnv == nil && strings.Contains(string(out), `"env"`) {
+				t.Errorf("wrote an empty agents.env: %s", out)
+			}
+		})
+	}
+}
+
+func TestMigrateTabEnvLeavesOtherShapesAlone(t *testing.T) {
+	for _, in := range []string{`{"server":{"tab-env":"A=1"}}`, `{"server":{"tab-env":[1]}}`, `[1]`, `{"server":{}}`, `not json`} {
+		if out, _, changed := MigrateTabEnv([]byte(in)); changed || string(out) != in {
+			t.Errorf("%s: changed=%v out=%s", in, changed, out)
+		}
+	}
+}
+
+func TestLoadAppliesTabEnvInMemoryAndLeavesTheFile(t *testing.T) {
+	path := useConfigDir(t)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(`{"server":{"tab-env":["A=1","NOEQ"]}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(cfg.Agents.Env, []string{"A=1"}) {
+		t.Errorf("Agents.Env = %v", cfg.Agents.Env)
+	}
+	env, left := agentsEnvOf(t, mustRead(t, path))
+	if !left || env != nil {
+		t.Errorf("file changed: env=%v tab-env left=%v", env, left)
+	}
+}
+
+func mustRead(t *testing.T, path string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func TestReadMigratedForServerWritesAndKeepsASymlink(t *testing.T) {
+	dir := t.TempDir()
+	real := filepath.Join(dir, "real.json")
+	link := filepath.Join(dir, "config.json")
+	if err := os.WriteFile(real, []byte(`{"server":{"tab-env":["A=1","NOEQ"]}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	_, skipped, err := ReadMigratedForServer(link)
+	if err != nil || len(skipped) != 1 || skipped[0].Entry != "NOEQ" {
+		t.Fatalf("skipped = %v, err = %v", skipped, err)
+	}
+	if fi, err := os.Lstat(link); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Errorf("config.json is no longer a symlink: %v %v", fi, err)
+	}
+	env, left := agentsEnvOf(t, mustRead(t, real))
+	if left || !slices.Equal(env, []string{"A=1"}) {
+		t.Errorf("file env=%v tab-env left=%v", env, left)
+	}
+}
+
+func TestReadMigratedForServerCheckoutBuildLeavesTheFile(t *testing.T) {
+	checkoutBuild = "1"
+	t.Cleanup(func() { checkoutBuild = "" })
+	path := filepath.Join(t.TempDir(), "config.json")
+	in := `{"server":{"tab-env":["A=1"]}}`
+	if err := os.WriteFile(path, []byte(in), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, _, err := ReadMigratedForServer(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if env, left := agentsEnvOf(t, out); left || !slices.Equal(env, []string{"A=1"}) {
+		t.Errorf("returned env=%v tab-env left=%v", env, left)
+	}
+	if string(mustRead(t, path)) != in {
+		t.Error("file changed")
 	}
 }
 

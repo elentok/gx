@@ -158,7 +158,7 @@ func TestPlacementGuardNamesTheKey(t *testing.T) {
 // textBoxTypes are the types the settings page draws as a text box.
 var textBoxTypes = map[ValueType]bool{
 	TypeString: true, TypeNumber: true, TypeDuration: true, TypeSize: true,
-	TypeStringList: true, TypeNumberList: true, TypeSecret: true,
+	TypeStringList: true, TypeNumberList: true, TypeSecret: true, TypeEnvList: true,
 }
 
 // nameRuleProblems names every editable text setting whose row label holds
@@ -263,7 +263,7 @@ func TestPlacementPinsTable(t *testing.T) {
 	}
 	pin("Agents/Agents/Defaults", "agents.default-harness")
 	pin("Agents/Agents/Sessions", "agents.restore-sessions-on-start", "agents.fix-agent-remote-control", "agents.codex.app-server-pilot")
-	pin("Agents/Agents/Launch", "agents.claude-args", "agents.writable-directories")
+	pin("Agents/Agents/Launch", "agents.claude-args", "agents.writable-directories", "agents.env", "agents.codex-pass-env")
 	pin("Agents/Agents/Runner", "agent-runner", "runner-wait")
 	for _, a := range []string{"claude", "codex"} {
 		group := map[string]string{"claude": "Claude", "codex": "Codex"}[a]
@@ -302,7 +302,7 @@ func TestPlacementPinsTable(t *testing.T) {
 	pin("Web UI/Keybindings/Editors", "server.web.vi-escape")
 	pin("Web UI/Display and development/Display", "server.recently-finished")
 	pin("Web UI/Display and development/Development", "server.web.dev-frontend", "server.web.dev-dir")
-	pin("System/Server/Runtime", "server.watch-config", "server.tab-env")
+	pin("System/Server/Runtime", "server.watch-config")
 	pin("System/Server/Logs", "server.log-retention")
 	pin("System/Ticket store/Location", "ticket-store.path")
 	pin("System/Ticket store/Git sync", "ticket-store.commit-debounce", "ticket-store.push-remote")

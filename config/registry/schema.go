@@ -66,6 +66,9 @@ func entrySchema(e Entry) map[string]any {
 	case TypeNumberList:
 		s["type"] = "array"
 		s["items"] = map[string]any{"type": "number", "minimum": 0}
+	case TypeEnvList:
+		s["type"] = "array"
+		s["items"] = map[string]any{"type": "string"}
 	case TypeStringList:
 		s["type"] = "array"
 		items := map[string]any{"type": "string"}

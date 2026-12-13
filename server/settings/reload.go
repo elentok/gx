@@ -48,7 +48,8 @@ func (h *Holder) reloadLocked() (wire.ReloadResult, func()) {
 	if h.opts.ConfigPath == "" {
 		return refuseReload(wire.ReasonReloadUnavailable, "this server has no config file to reload"), nil
 	}
-	data, err := config.ReadMigrated(h.opts.ConfigPath)
+	data, skipped, err := config.ReadMigratedForServer(h.opts.ConfigPath)
+	logSkippedTabEnv(h.opts.Log, skipped)
 	if errors.Is(err, fs.ErrNotExist) {
 		return refuseReload(wire.ReasonConfigMissing, "config file "+h.opts.ConfigPath+" does not exist; settings unchanged"), nil
 	}
@@ -162,7 +163,6 @@ func changedKeys(old, next Settings) []string {
 		{"mental-health.break.work-minutes", old.MentalHealth.Break.WorkMinutes, next.MentalHealth.Break.WorkMinutes},
 		{"mental-health.break.break-minutes", old.MentalHealth.Break.BreakMinutes, next.MentalHealth.Break.BreakMinutes},
 		{"mental-health.break.message", old.MentalHealth.Break.Message, next.MentalHealth.Break.Message},
-		{"server.tab-env", old.TabEnv, next.TabEnv},
 		{"server.log-retention", old.LogRetention, next.LogRetention},
 		{"server.watch-config", old.WatchConfig, next.WatchConfig},
 		{"server.recently-finished", old.RecentlyFinished, next.RecentlyFinished},
@@ -203,6 +203,8 @@ func changedKeys(old, next Settings) []string {
 		{"agents.sounds", old.AgentsSounds, next.AgentsSounds},
 		{"agents.claude-args", old.AgentsClaudeArgs, next.AgentsClaudeArgs},
 		{"agents.writable-directories", old.AgentsWritableDirectories, next.AgentsWritableDirectories},
+		{"agents.env", old.AgentsEnv, next.AgentsEnv},
+		{"agents.codex-pass-env", old.AgentsCodexPassEnv, next.AgentsCodexPassEnv},
 		{"agents.fix-agent-remote-control", old.AgentsFixAgentRemoteControl, next.AgentsFixAgentRemoteControl},
 		{"agents.codex.app-server-pilot", old.CodexAppServerPilot, next.CodexAppServerPilot},
 		{"agents.claude", old.AgentsClaude, next.AgentsClaude},

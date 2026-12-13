@@ -106,6 +106,7 @@ interface FixtureOutput {
   /** The server's `GX_FORK_HOOK_DIR`; only the scenarios with `ForkHooks` print it. */
   fork_hook_dir?: string
   /** Only the `limits-timed` and `spend-limit` scenarios print their fake files. */
+  env_vars?: EnvVars
   limits_timed?: LimitsTimedFiles
   /** Only the scenarios with a fake Claude login print its files. */
   claude_login?: { state_dir: string; clock_file: string; calls_file: string; bin_dir: string }
@@ -339,6 +340,17 @@ export interface Fixture {
   readonly modelFakes?: ModelFakes
   /** The reading fake files of `limits-timed` and `spend-limit`. Undefined elsewhere. */
   readonly limitsTimed?: LimitsTimedFiles
+  /** The `env-vars` scenario's launch log and folders. Undefined elsewhere. */
+  readonly envVars?: EnvVars
+}
+
+/** The `env-vars` scenario: the log every fake agent launch appends to, the fakes, and an empty GOCACHE folder. */
+export interface EnvVars {
+  launch_log: string
+  claude_bin: string
+  codex_bin: string
+  path_without_agents: string
+  gocache_dir: string
 }
 
 /** The `model-switch` scenario's fake files: the config the fakes read, and a launch log dir per harness. */
@@ -539,6 +551,7 @@ async function startFixture(
     hostFiles: out.host_files,
     worktreeDiff: out.worktree_diff,
     modelFakes: out.model_fakes,
+    envVars: out.env_vars,
     limitsTimed: out.limits_timed,
     async cli(...args) {
       // A CLI call that blocks would otherwise eat the whole test timeout with no hint of which call hung.

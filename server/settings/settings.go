@@ -34,7 +34,6 @@ func (s *Settings) FollowUpsTarget(fromProject string) (project, epic string) {
 // Settings are the Config fields a config reload may change. The server reads
 // them through an atomic snapshot (Holder.Load), never from Config.
 type Settings struct {
-	TabEnv []string // KEY=VALUE entries set on each iteration tab
 	// Evolve is the global evolve mode (config.Evolve*); empty means off.
 	Evolve string
 
@@ -122,6 +121,8 @@ type Settings struct {
 	AgentsSounds              config.AgentsSoundsConfig
 	AgentsClaudeArgs          []string
 	AgentsWritableDirectories []string
+	AgentsEnv                 []string
+	AgentsCodexPassEnv        bool
 	// AgentsFixAgentRemoteControl is read at each fix-agent start.
 	AgentsFixAgentRemoteControl bool
 	// CodexAppServerPilot is read when the web opens a new chat.
@@ -202,7 +203,6 @@ type Settings struct {
 // Startup and reload both use it, so the two never disagree.
 func FromConfig(cfg config.Config) Settings {
 	return Settings{
-		TabEnv:                cfg.Server.TabEnv,
 		Evolve:                cfg.Evolve,
 		LogRetention:          cfg.Server.LogRetention,
 		BudgetSoftLimit:       cfg.Budget.SoftLimit,
@@ -237,6 +237,8 @@ func FromConfig(cfg config.Config) Settings {
 		AgentsSounds:                cfg.Agents.Sounds,
 		AgentsClaudeArgs:            cfg.Agents.ClaudeArgs,
 		AgentsWritableDirectories:   cfg.Agents.WritableDirectories,
+		AgentsEnv:                   cfg.Agents.Env,
+		AgentsCodexPassEnv:          cfg.Agents.CodexPassEnvOn(),
 		AgentsFixAgentRemoteControl: cfg.Agents.FixAgentRemoteControl,
 		CodexAppServerPilot:         cfg.Agents.CodexAppServerPilot,
 		NotifyChannels:              notifyChannelsFrom(cfg.NotificationChannels),

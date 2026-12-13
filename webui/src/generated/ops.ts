@@ -1420,6 +1420,15 @@ export interface SettingsEntry {
    */
   global_key?: string;
   global_value?: unknown;
+  /**
+   * SkipReasons (env-list only): one reason per item of Value, by index,
+   * empty for an item a launch applies. Absent when no item is skipped.
+   */
+  skip_reasons?: string[];
+  /**
+   * GlobalSkipReasons is SkipReasons for GlobalValue, in a project read.
+   */
+  global_skip_reasons?: string[];
 }
 /**
  * SettingChange sets Key to Value, or removes Key when Remove is set. Key is

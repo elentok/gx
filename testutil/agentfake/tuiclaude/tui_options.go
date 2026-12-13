@@ -305,6 +305,9 @@ func runTUIClaude() (int, error) {
 	if err := AppendLaunch(TUILaunchLogPath(home, opts.sessionID), os.Args[1:]); err != nil {
 		return 0, err
 	}
+	if err := LogEnvLaunch("claude", os.Args[1:]); err != nil {
+		return 0, err
+	}
 	if opts.model == StaleModel {
 		return 0, fmt.Errorf("agentfake: model %q is not available", opts.model)
 	}

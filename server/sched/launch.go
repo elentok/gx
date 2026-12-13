@@ -149,19 +149,22 @@ func (l *Launcher) evolveDirs(ticket tickets.Address) []string {
 // pnpmDirs is pnpm's home when the worktree at cwd uses pnpm, else nothing.
 // pnpm writes there during installs and runs, and claude asks about the dir on
 // every new session unless the launch adds it up front.
-func pnpmDirs(cwd string, tabEnv []string, home string) []string {
+// PNPM_HOME is read from the whole launch env (server env, then launchEnv), so
+// an empty row is not skipped past.
+func pnpmDirs(cwd string, serverEnv, launchEnv []string, home string) []string {
 	if !deps.UsesPnpm(cwd) {
 		return nil
 	}
-	if d := deps.PnpmHome(tabEnv, home, runtime.GOOS); d != "" {
+	pnpmHome := []string{"PNPM_HOME=" + harness.LookupEnv(slices.Concat(serverEnv, launchEnv), "PNPM_HOME")}
+	if d := deps.PnpmHome(pnpmHome, home, runtime.GOOS); d != "" {
 		return []string{d}
 	}
 	return nil
 }
 
-// agentEnv adds ticket and agent settings to the tab env for a launch.
-func agentEnv(tabEnv []string, t tickets.Ticket, addr tickets.Address, agentKind agent.AgentKind) []string {
-	env := append(slices.Clone(tabEnv), projects.AgentEnv+"="+string(agentKind))
+// agentEnv adds ticket and agent settings after the agent env variables.
+func agentEnv(vars []string, t tickets.Ticket, addr tickets.Address, agentKind agent.AgentKind) []string {
+	env := append(slices.Clone(vars), projects.AgentEnv+"="+string(agentKind))
 	if t.Type == string(schema.TypeInvestigate) {
 		env = append(env, wire.InvestigateEnv+"="+addr.String())
 	}
@@ -175,7 +178,7 @@ func agentEnv(tabEnv []string, t tickets.Ticket, addr tickets.Address, agentKind
 // project dir where the epic's tickets live.
 func (l *Launcher) launch(deps deps.Deps, ticket tickets.Address, one ralphloop.OneIteration, cwd string) (runs.Run, error) {
 	t, agentKind := one.Ticket, one.Agent
-	tabEnv := l.Settings.Load().TabEnv
+	vars := l.Projects.LaunchVariablesLogged(ticket.Project)
 	// Every runner lookup uses the iteration label, not the ticket address.
 	label, _, _ := worktree.IterationIdentity(ticket.Epic, ticket.ID, "")
 	// A server stop ends the launch prompt's wait, which Serve would otherwise
@@ -185,9 +188,9 @@ func (l *Launcher) launch(deps deps.Deps, ticket tickets.Address, one ralphloop.
 	var prompt string
 	var err error
 	if isJudge(t) {
-		spec, prompt, err = l.judgeSpec(ticket, one, cwd, tabEnv)
+		spec, prompt, err = l.judgeSpec(ticket, one, cwd, vars)
 	} else {
-		spec, prompt, err = l.loopSpec(deps, ticket, one, cwd, tabEnv)
+		spec, prompt, err = l.loopSpec(deps, ticket, one, cwd, vars)
 	}
 	if err != nil {
 		return runs.Run{}, err
@@ -307,23 +310,24 @@ func (l *Launcher) launch(deps deps.Deps, ticket tickets.Address, one ralphloop.
 
 // loopSpec is the launch of a loop agent: the launch options of its own, which
 // launch completes, and the skill command it is prompted with.
-func (l *Launcher) loopSpec(deps deps.Deps, ticket tickets.Address, one ralphloop.OneIteration, cwd string, tabEnv []string) (agentrunner.StartOptions, string, error) {
+func (l *Launcher) loopSpec(deps deps.Deps, ticket tickets.Address, one ralphloop.OneIteration, cwd string, vars []string) (agentrunner.StartOptions, string, error) {
 	t, agentKind := one.Ticket, one.Agent
 	var extraDirs []string
 	if t.Type == string(schema.TypeEvolve) {
 		extraDirs = l.evolveDirs(ticket)
 	}
 	if agentKind == agent.AgentCodex {
-		extraDirs = append(extraDirs, l.Projects.CodexRoots(ticket.Project, tabEnv...)...)
+		extraDirs = append(extraDirs, l.Projects.CodexRoots(ticket.Project, vars...)...)
 	}
-	extraDirs = append(extraDirs, pnpmDirs(cwd, tabEnv, deps.SessionHomes.Claude)...)
+	extraDirs = append(extraDirs, pnpmDirs(cwd, l.Projects.ServerEnv(), vars, deps.SessionHomes.Claude)...)
 	resumeID := one.ResumeSessionID
 	if agentKind == agent.AgentCodex && !l.CodexRolloutExists(cwd, resumeID) {
 		resumeID = ""
 	}
-	args := agent.AgentArgs(agentKind, cwd, one.ScratchDir, ticket.Epic, one.Model, one.Effort, extraDirs...)
+	agentsCfg := l.Projects.AgentsConfig(ticket.Project)
+	args := agent.AgentArgs(agentKind, cwd, one.ScratchDir, ticket.Epic, one.Model, one.Effort, agentsCfg.CodexPassEnvOn(), extraDirs...)
 	args = withContextNote(args, agentKind, t.Type)
-	args = harness.WritableDirectoryArgs(agentrunner.Kind(agentKind), args, l.Projects.AgentsConfig(ticket.Project).WritableDirectories, deps.SessionHomes.Claude, deps.SessionHomes.Codex, cwd)
+	args = harness.WritableDirectoryArgs(agentrunner.Kind(agentKind), args, agentsCfg.WritableDirectories, deps.SessionHomes.Claude, deps.SessionHomes.Codex, cwd)
 	prompt := srvrecovery.LaunchPrompt(agentKind, srvrecovery.LaunchSkill(t), ticket.String())
 	args, noteFile, err := l.applyLaunchNote(ticket, launchNote(t, cwd), agentKind == agent.AgentCodex, args)
 	if err != nil {
@@ -335,7 +339,7 @@ func (l *Launcher) loopSpec(deps deps.Deps, ticket tickets.Address, one ralphloo
 	}
 	return agentrunner.StartOptions{
 		Args:            args,
-		Env:             agentEnv(tabEnv, t, ticket, agentKind),
+		Env:             agentEnv(vars, t, ticket, agentKind),
 		ResumeSessionID: resumeID,
 		NoteFile:        noteFile,
 	}, prompt, nil

@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 
+	"github.com/elentok/gx/config/agentenv"
 	"github.com/elentok/gx/config/keyedit"
 	"github.com/elentok/gx/fsutil"
 	"github.com/elentok/gx/notifykind"
@@ -75,23 +78,105 @@ func MigrateNotificationKinds(data []byte) (out []byte, changed bool) {
 	return out, true
 }
 
+// MigrateTabEnv moves server.tab-env into agents.env. Entries that agentenv
+// refuses are returned as skipped. Existing agents.env entries stay in front
+// and win over an old entry of the same name; for a name repeated in the old
+// list the last entry wins. Data that is not a JSON object, or a tab-env or
+// agents.env of another shape, is returned unchanged with changed=false.
+func MigrateTabEnv(data []byte) (out []byte, skipped []agentenv.Skipped, changed bool) {
+	var top struct {
+		Server map[string]json.RawMessage `json:"server"`
+		Agents map[string]json.RawMessage `json:"agents"`
+	}
+	if json.Unmarshal(data, &top) != nil {
+		return data, nil, false
+	}
+	rawOld, ok := top.Server["tab-env"]
+	if !ok {
+		return data, nil, false
+	}
+	var old, existing []string
+	if json.Unmarshal(rawOld, &old) != nil || old == nil {
+		return data, nil, false
+	}
+	rawEnv, hadEnv := top.Agents["env"]
+	if hadEnv && json.Unmarshal(rawEnv, &existing) != nil {
+		return data, nil, false
+	}
+	taken := map[string]bool{}
+	for _, e := range existing {
+		name, _, _ := strings.Cut(e, "=")
+		taken[name] = true
+	}
+	last := map[string]int{}
+	for i, e := range old {
+		name, _, err := agentenv.Parse(e)
+		if err != nil {
+			skipped = append(skipped, agentenv.Skipped{Entry: e, Reason: err.Error()})
+			continue
+		}
+		last[name] = i
+	}
+	merged := slices.Clone(existing)
+	for i, e := range old {
+		if name, _, err := agentenv.Parse(e); err == nil && last[name] == i && !taken[name] {
+			merged = append(merged, e)
+		}
+	}
+	out, err := keyedit.Remove(data, []string{"server", "tab-env"})
+	if err != nil {
+		return data, nil, false
+	}
+	if len(merged) > 0 {
+		if out, err = keyedit.Set(out, []string{"agents", "env"}, merged); err != nil {
+			return data, nil, false
+		}
+	}
+	return out, skipped, true
+}
+
 // ReadMigrated reads the config file at path and migrates it in place when it
 // is an upgrade. A missing file is a new install: nothing is written and the
 // read error is returned as is. A failed write is not fatal: the upgraded
 // bytes are returned anyway, and the next load tries again. A checkout build
-// never writes (see checkoutBuild).
+// never writes (see checkoutBuild). Only the notification kinds result is
+// written: the server.tab-env move is applied to the returned bytes only, and
+// the server writes it (ReadMigratedForServer).
 func ReadMigrated(path string) ([]byte, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
 	out, changed := MigrateNotificationKinds(data)
-	if !changed || bytes.Equal(out, data) {
-		return data, nil
+	if changed && !bytes.Equal(out, data) && checkoutBuild == "" {
+		_ = fsutil.WriteFileAtomic(path, out) // not fatal, see above
 	}
-	if checkoutBuild != "" {
-		return out, nil
+	if !changed {
+		out = data
 	}
-	_ = fsutil.WriteFileAtomic(path, out) // not fatal, see above
+	out, _, _ = MigrateTabEnv(out)
 	return out, nil
+}
+
+// ReadMigratedForServer is ReadMigrated for the server process: it writes both
+// migrations and returns the skipped server.tab-env entries for its log. A
+// failed write is not fatal. A checkout build never writes.
+func ReadMigratedForServer(path string) ([]byte, []agentenv.Skipped, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	out, changed := MigrateNotificationKinds(data)
+	if !changed {
+		out = data
+	}
+	out, skipped, _ := MigrateTabEnv(out)
+	if !bytes.Equal(out, data) && checkoutBuild == "" {
+		target := path
+		if resolved, err := filepath.EvalSymlinks(path); err == nil {
+			target = resolved
+		}
+		_ = fsutil.WriteFileAtomic(target, out) // not fatal, see above
+	}
+	return out, skipped, nil
 }

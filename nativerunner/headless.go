@@ -20,6 +20,7 @@ import (
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/agentrunner/deliver"
+	"github.com/elentok/gx/brief"
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/nativerunner/proctable"
 	"github.com/elentok/gx/proccap"
@@ -254,10 +255,19 @@ func (h *Headless) spawn(opts agentrunner.StartOptions, sessionID string, f agen
 	if opts.ResumeSessionID != "" {
 		sessionFlag = "--resume"
 	}
+	env := withoutEnv(LaunchEnv(os.Environ(), opts.Env), opts.UnsetEnv)
+	// A bare name is found on the launch PATH, never the server's.
+	if !strings.Contains(claude, "/") {
+		path, err := brief.LookPath(env, claude)
+		if err != nil {
+			return nil, fmt.Errorf("%s is not on PATH", claude)
+		}
+		claude = path
+	}
 	name, args := proccap.CappedCommand(h.ProcCap.Limit(h.logger()), claude, launchArgs(sessionFlag, sessionID, opts.Args, opts.OwnArgs))
 	cmd := exec.Command(name, args...)
 	cmd.Dir = opts.Cwd
-	cmd.Env = withoutEnv(LaunchEnv(os.Environ(), opts.Env), opts.UnsetEnv)
+	cmd.Env = env
 	cmd.Stdin = f.stdin
 	cmd.Stdout = f.out
 	cmd.Stderr = f.stderr

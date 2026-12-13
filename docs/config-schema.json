@@ -169,6 +169,11 @@
           },
           "type": "object"
         },
+        "codex-pass-env": {
+          "default": false,
+          "description": "Codex passes every variable to its shell commands. This overrides the shell environment policy in your config.toml, for gx launches only.",
+          "type": "boolean"
+        },
         "default-harness": {
           "default": "claude",
           "description": "The coding agent that new sessions start with.",
@@ -177,6 +182,13 @@
             "codex"
           ],
           "type": "string"
+        },
+        "env": {
+          "description": "- Set on every agent gx starts.\n- They win over the server's own env.\n- `${NAME}` expands to a variable set earlier.\n- Your shell startup files and agent config files can override these values.\n- In Codex, folders you add to `PATH` move behind the system folders.\n- Tap a row to edit it.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         },
         "fix-agent-remote-control": {
           "default": false,
@@ -931,13 +943,6 @@
           "description": "How many recently finished tickets stay listed. 0 hides them.",
           "minimum": 0,
           "type": "integer"
-        },
-        "tab-env": {
-          "description": "Environment variable names copied into every new terminal tab.",
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
         },
         "watch-config": {
           "default": true,

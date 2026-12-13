@@ -115,7 +115,7 @@ func TestAgentArgs_ModelAndEffort(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got := AgentArgs(tc.agent, notARepo, "scratch", "epic", tc.model, tc.effort)
+			got := AgentArgs(tc.agent, notARepo, "scratch", "epic", tc.model, tc.effort, false)
 			if !slices.Equal(got, tc.want) {
 				t.Errorf("AgentArgs() = %v, want %v", got, tc.want)
 			}
@@ -125,7 +125,7 @@ func TestAgentArgs_ModelAndEffort(t *testing.T) {
 
 func TestAgentArgs_QueuedLaunchStartsLean(t *testing.T) {
 	t.Parallel()
-	args := AgentArgs(AgentClaude, notARepo, "scratch", "epic", "", "")
+	args := AgentArgs(AgentClaude, notARepo, "scratch", "epic", "", "", false)
 	launchtest.AssertLeanSettings(t, args)
 	denied := launchtest.AssertQueuedDenials(t, args)
 	for _, tool := range []string{"AskUserQuestion", "EnterPlanMode", "ExitPlanMode"} {
@@ -138,7 +138,7 @@ func TestAgentArgs_QueuedLaunchStartsLean(t *testing.T) {
 
 func TestAgentArgs_LeanSettingsSurviveBothRunners(t *testing.T) {
 	t.Parallel()
-	base := AgentArgs(AgentClaude, notARepo, "scratch", "epic", "", "")
+	base := AgentArgs(AgentClaude, notARepo, "scratch", "epic", "", "", false)
 	t.Run("headless", func(t *testing.T) {
 		launchtest.AssertLeanSettings(t, base)
 	})
@@ -163,9 +163,12 @@ func TestAgentArgs_LeanSettingsSurviveBothRunners(t *testing.T) {
 // Codex question guard and never turns the question tool on.
 func TestAgentArgs_CodexKeepsTheQuestionGuard(t *testing.T) {
 	t.Parallel()
-	args := AgentArgs(AgentCodex, notARepo, "scratch", "epic", "", "")
-	if slices.Contains(args, harness.CodexQuestionToolFlag) || slices.Contains(args, "--no-daemon") {
+	args := AgentArgs(AgentCodex, notARepo, "scratch", "epic", "", "", false)
+	if slices.Contains(args, harness.CodexQuestionToolFlag) {
 		t.Errorf("args = %v, want no question tool flag", args)
+	}
+	if !slices.Contains(args, "--no-daemon") {
+		t.Errorf("args = %v, want --no-daemon", args)
 	}
 	if !slices.ContainsFunc(args, func(a string) bool {
 		return strings.HasPrefix(a, "hooks.PreToolUse=") && strings.Contains(a, harness.CodexQuestionTool)
@@ -198,7 +201,7 @@ func TestResolveTier(t *testing.T) {
 			if model != tc.wantModel || effort != tc.wantEffort {
 				t.Fatalf("ResolveTier = %q, %q; want %q, %q", model, effort, tc.wantModel, tc.wantEffort)
 			}
-			args := AgentArgs(tc.agent, notARepo, "scratch", "epic", model, effort)
+			args := AgentArgs(tc.agent, notARepo, "scratch", "epic", model, effort, false)
 			if !slices.Equal(args[len(args)-len(tc.wantFlagTail):], tc.wantFlagTail) {
 				t.Errorf("args = %v, want tail %v", args, tc.wantFlagTail)
 			}
@@ -211,7 +214,7 @@ func TestResolveTier(t *testing.T) {
 		if model != "" || effort != "" {
 			t.Fatalf("ResolveTier = %q, %q; want empty", model, effort)
 		}
-		args := AgentArgs(AgentClaude, notARepo, "scratch", "epic", model, effort)
+		args := AgentArgs(AgentClaude, notARepo, "scratch", "epic", model, effort, false)
 		if slices.Contains(args, "--model") || slices.Contains(args, "--effort") {
 			t.Errorf("args = %v, want no model or effort flag", args)
 		}

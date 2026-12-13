@@ -60,9 +60,10 @@ func TestConfigReload_AgentsSessionKeysApply(t *testing.T) {
 		"claude-args":               []string{"--verbose"},
 		"fix-agent-remote-control":  true,
 		"default-harness":           "codex",
+		"env":                       []string{"A=1"},
 	}})
 	res := reload(t, h)
-	want := []string{"agents.restore-sessions-on-start", "agents.banners.enabled", "agents.sounds", "agents.claude-args", "agents.fix-agent-remote-control", "agents.default-harness"}
+	want := []string{"agents.restore-sessions-on-start", "agents.banners.enabled", "agents.sounds", "agents.claude-args", "agents.fix-agent-remote-control", "agents.default-harness", "agents.env"}
 	for _, key := range want {
 		if !slices.Contains(res.Changed, key) {
 			t.Errorf("reload = %+v, want %s changed", res, key)

@@ -211,6 +211,8 @@ func readJSONLines(path string, each func([]byte) error) error {
 	}
 	defer f.Close()
 	sc := bufio.NewScanner(f)
+	// An env line can pass the default 64 KB.
+	sc.Buffer(nil, 16<<20)
 	for sc.Scan() {
 		if strings.TrimSpace(sc.Text()) == "" {
 			continue

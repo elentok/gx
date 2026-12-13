@@ -104,7 +104,7 @@ func (rs *Resumer) resumeRefusal(meta Meta) wire.SessionResult {
 	if agentrunner.Kind(meta.Harness) == harness.Codex && !rs.mg.rollouts.CodexRolloutExists(meta.Dir, meta.ConversationID) {
 		return Refusal(wire.ReasonSessionNoResume, fmt.Sprintf("no Codex rollout for conversation %q in %s", meta.ConversationID, meta.Dir))
 	}
-	if msg := rs.mg.harness.InteractiveMissingReason(meta.Harness, "the session's harness"); msg != "" {
+	if msg := rs.mg.harness.InteractiveMissingReason(meta.Harness, meta.Project, "the session's harness"); msg != "" {
 		return Refusal(wire.ReasonSessionHarnessMissing, msg)
 	}
 	return rs.mg.Launcher.codexV1Refusal(meta)

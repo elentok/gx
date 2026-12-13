@@ -468,7 +468,13 @@ function SectionRows({
             title={g.name}
             changed={g.entries.filter(isChanged).length}
             dimmed={channel !== undefined && !channelOn(entries, channel)}
-            part={channel && "channel-settings"}
+            part={
+              channel
+                ? "channel-settings"
+                : g.entries.some((e) => e.key === "agents.env")
+                  ? "settings-card"
+                  : undefined
+            }
           >
             {g.table ? (
               <>

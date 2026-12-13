@@ -256,7 +256,16 @@ import (
 //
 // Spend custom range (+1): flow 261 needs the typed From and To, the URL and reload, the real range read with a
 // seeded gap, and the group picker keeping the range, which the vitest and Go tests cannot see together.
-const maxFlows = 229
+//
+// Environment variables, global (+1): the config.json round trip, the server's refusals and a value cut at 390px
+// need a real server and browser; SettingsRow.test.tsx covers each state alone.
+//
+// Environment variables, project (+1): the project file round trip, the duplicate refusal and the removal of an
+// empty agents.env key need a real server; the component tests fake the server and cannot see the file.
+//
+// Environment variables reach agents (+1): the three launch paths (queue agent, chat, merge-conflict agent) need a
+// real built server and real launches; the server tests of each launch ticket run one path at a time.
+const maxFlows = 232
 
 var flowStart = regexp.MustCompile(`(?m)^\s*test\(`)
 

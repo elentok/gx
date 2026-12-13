@@ -65,12 +65,24 @@ type AgentsConfig struct {
 	// WritableDirectories extends each agent's writable paths. Project entries
 	// are added to the global list, rather than replacing it.
 	WritableDirectories []string `json:"writable-directories"`
+	// Env is the NAME=value list set on every agent. In a project's file it
+	// is the project's own list, which WithProject moves to ProjectEnv: the
+	// rules need the two lists apart.
+	Env        []string `json:"env,omitempty"`
+	ProjectEnv []string `json:"-"`
+	// CodexPassEnv makes Codex pass every variable to its shell commands. A
+	// pointer, so a project file can say "off" as well as "on"; never nil after
+	// DefaultAgentsConfig.
+	CodexPassEnv *bool `json:"codex-pass-env,omitempty"`
 	// FixAgentRemoteControl starts Claude fix-agent sessions with
 	// --remote-control.
 	FixAgentRemoteControl bool `json:"fix-agent-remote-control"`
 	// CodexAppServerPilot applies to new plain web chats only.
 	CodexAppServerPilot bool `json:"-"`
 }
+
+// CodexPassEnvOn reads CodexPassEnv, where nil is off.
+func (a AgentsConfig) CodexPassEnvOn() bool { return a.CodexPassEnv != nil && *a.CodexPassEnv }
 
 // AgentsBannersConfig switches interactive-session OS banners.
 type AgentsBannersConfig struct {
@@ -128,6 +140,7 @@ func DefaultAgentsConfig() AgentsConfig {
 		ResumeOnStart:   false,
 		Banners:         AgentsBannersConfig{Enabled: true},
 		Sounds:          AgentsSoundsConfig{Enabled: true},
+		CodexPassEnv:    new(bool),
 	}
 }
 

@@ -16,6 +16,38 @@ func set(v string, key ...string) Change {
 
 func remove(key ...string) Change { return Change{Key: registry.Key(key...), Remove: true} }
 
+func TestApplyAgentsEnv(t *testing.T) {
+	reg := registry.Default()
+	doc := []byte(`{"agents":{"env":["HOME=/tmp","OK=1"]}}`)
+
+	if _, err := Apply(reg, ScopeGlobal, doc, []Change{set(`["HOME=/tmp","OK=1","B=2"]`, "agents", "env")}); err != nil {
+		t.Fatalf("keeping the stored entry: %v", err)
+	}
+	_, err := Apply(reg, ScopeGlobal, doc, []Change{set(`["HOME=/x","OK=1"]`, "agents", "env")})
+	if err == nil || !strings.Contains(err.Error(), "agents.env: gx needs") {
+		t.Fatalf("changed bad entry: %v", err)
+	}
+	if _, err := Apply(reg, ScopeGlobal, nil, []Change{set(`["GX_AGENT=x"]`, "agents", "env")}); err == nil {
+		t.Fatal("GX_ name saved")
+	}
+
+	changes, _ := normaliseChanges([]Change{set(`[]`, "agents", "env")})
+	if !changes[0].Remove {
+		t.Fatalf("empty list is not a removal: %+v", changes[0])
+	}
+	if _, err := Apply(reg, ScopeGlobal, doc, []Change{set(`null`, "agents", "env")}); err == nil {
+		t.Fatal("null saved")
+	}
+	out, err := Apply(reg, ScopeGlobal, doc, []Change{set(`[]`, "agents", "env")})
+	if err != nil || strings.Contains(string(out), "env") {
+		t.Fatalf("empty list: %q, %v", out, err)
+	}
+	proj := []byte(`{"agents":{"env":["A=1"]}}`)
+	if _, err := Apply(reg, ScopeProject, proj, []Change{set(`["A=1","B=2"]`, "agents", "env")}); err != nil {
+		t.Fatalf("project write: %v", err)
+	}
+}
+
 func TestApplySetAndRemoveKeepOrder(t *testing.T) {
 	reg := registry.Default()
 	doc := []byte(`{"disk-space":{"warn-below":"1G","clean-below":"1G"},"agent-runner":"pty"}`)

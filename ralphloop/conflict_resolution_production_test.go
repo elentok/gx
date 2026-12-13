@@ -415,18 +415,20 @@ func TestResolveCherryPickConflict_CodexLaunchGetsTheCodexRoots(t *testing.T) {
 	d, _, _ := fakes.FakeDeps()
 	p := conflictParams(t, t.TempDir())
 	p.Agent = agent.AgentCodex
-	d.CodexRoots = func(projectDir string) []string { return []string{filepath.Join(projectDir, "granted")} }
+	d.LaunchVariables = func(string) []string { return []string{"GOCACHE=/x"} }
+	d.CodexRoots = func(dir string, v []string) []string { return []string{filepath.Join(dir, "granted", v[0][:7])} }
 	var args []string
 	fakes.OnRunnerStart(d, func(opts agentrunner.StartOptions) error {
-		args = opts.Args
+		args = append(opts.Args, opts.Env...) // the roots come from the variables the launch env holds
 		return errors.New("stop at launch")
 	})
 
 	_, _ = resolveCherryPickConflict(d, p, nil, nil)
 
-	want := `"` + filepath.Join(p.ScratchDir, "granted") + `"`
-	if got := strings.Join(args, " "); !strings.Contains(got, want) {
-		t.Errorf("root %s missing from %q", want, got)
+	for _, want := range []string{`"` + filepath.Join(p.ScratchDir, "granted", "GOCACHE") + `"`, " GOCACHE=/x"} {
+		if got := strings.Join(args, " "); !strings.Contains(got, want) {
+			t.Errorf("%s missing from %q", want, got)
+		}
 	}
 }
 

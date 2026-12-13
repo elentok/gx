@@ -566,3 +566,167 @@ test("201. Settings page, project journey", async ({ page, start }) => {
   await go(page, projectHash("demo", "execution-queue"), "Execution queue")
   await go(page, projectHash("demo", "web-ui"), "Project")
 })
+
+test("260. Environment variables, global", async ({ page, start }) => {
+  const fixture: Fixture = await start("env-vars")
+  await page.setViewportSize({ width: 390, height: 844 })
+  await go(page, globalHash("agents"), "Agents")
+  const env = async () => (await fixture.globalConfig()).agents?.env
+  const list = page.locator('[data-mock-part="env-editor"]')
+  const row = (name: string) => list.getByRole("button").filter({ hasText: name }).first()
+  const nameBox = page.getByRole("textbox", { name: "Variable", exact: true })
+  const valueBox = page.getByRole("textbox", { name: "Value", exact: true })
+  const editor = list.locator('[data-mock-part="env-editor-open"]')
+  const submit = editor.getByRole("button", { name: "Save", exact: true })
+  const cancel = editor.getByRole("button", { name: "Cancel", exact: true })
+  const refusal = page.getByRole("alert").filter({ hasText: "Not saved:" })
+  const add = async (name: string, value: string) => {
+    await list.getByRole("button", { name: "+ Add variable" }).click()
+    await nameBox.fill(name)
+    await valueBox.fill(value)
+    await submit.click()
+  }
+  // The scenario starts with three entries; each write keeps them in front.
+  const seed = [
+    "HTTPS_PROXY=http://proxy.corp:3128",
+    "NODE_OPTIONS=--max-old-space-size=4096",
+    ["PATH=$", "{HOME}/.local/bin:$", "{PATH}"].join(""),
+  ]
+  const mine = (...rest: string[]) => [...seed, ...rest]
+  expect(await env()).toEqual(seed)
+
+  // Add writes the list; a long value is cut on its row and whole in its box.
+  const long = "v".repeat(300)
+  await add("FOO", "bar")
+  await expect.poll(env).toEqual(mine("FOO=bar"))
+  await add("LONG", long)
+  await expect.poll(env).toEqual(mine("FOO=bar", `LONG=${long}`))
+  const cut = await row("LONG")
+    .locator("p")
+    .nth(1)
+    .evaluate((p) => p.scrollWidth > p.clientWidth)
+  expect(cut).toBe(true)
+  await noSideScroll(page)
+
+  // A tap opens one row; another tap leaves one editor, and Cancel writes nothing.
+  await row("LONG").click()
+  await expect(valueBox).toHaveValue(long)
+  await row("FOO").click()
+  await expect(nameBox).toHaveCount(1)
+  await expect(nameBox).toHaveValue("FOO")
+  await valueBox.fill("changed")
+  await cancel.click()
+  await expect(nameBox).toHaveCount(0)
+  expect(await env()).toEqual(mine("FOO=bar", `LONG=${long}`))
+
+  // A change saves in place; Delete removes the row.
+  await row("FOO").click()
+  await valueBox.fill("baz")
+  await submit.click()
+  await expect.poll(env).toEqual(mine("FOO=baz", `LONG=${long}`))
+  await row("LONG").click()
+  await editor.getByRole("button", { name: "Delete", exact: true }).click()
+  await expect.poll(env).toEqual(mine("FOO=baz"))
+
+  // The server refuses a reserved name, a bad name and a repeated one; the file stays the same.
+  for (const bad of ["GX_AGENT", "1BAD", "FOO"]) {
+    await add(bad, "mine")
+    await expect(refusal).toHaveCount(1)
+    await expect(nameBox).toHaveAttribute("aria-invalid", "true")
+    expect(await env()).toEqual(mine("FOO=baz"))
+    await cancel.click()
+    await expect(refusal).toHaveCount(0)
+  }
+  await add("XDG_RUNTIME_DIR", "/x")
+  await expect.poll(env).toEqual(mine("FOO=baz", "XDG_RUNTIME_DIR=/x"))
+
+  // Reset removes the key.
+  await page.getByRole("button", { name: "Reset to default (none)" }).click()
+  await expect.poll(env).toBeUndefined()
+  expect(Object.keys((await fixture.globalConfig()).agents ?? {})).not.toContain("env")
+})
+
+test("261. Environment variables, project", async ({ page, start }) => {
+  const fixture: Fixture = await start("env-vars")
+  await page.setViewportSize({ width: 390, height: 844 })
+  await go(page, projectHash("web-app", "agents"), "Agents")
+  const env = async () => (await fixture.projectConfig("web-app")).agents?.env
+  const list = page.locator('[data-mock-part="env-editor"]')
+  const row = (name: string) => list.getByRole("button").filter({ hasText: name }).first()
+  const nameBox = list.getByRole("textbox", { name: "Variable", exact: true })
+  const valueBox = list.getByRole("textbox", { name: "Value", exact: true })
+  const button = (name: string) => list.getByRole("button", { name, exact: true })
+  const refusal = page.getByRole("alert").filter({ hasText: "Not saved:" })
+  const seed = [
+    "NODE_OPTIONS=--max-old-space-size=8192",
+    "DATABASE_URL=postgres://localhost/web_dev",
+  ]
+  const proxy = "HTTPS_PROXY=http://proxy.corp:3128"
+  expect(await env()).toEqual(seed)
+
+  // The list shows each row's source.
+  await expect(row("HTTPS_PROXY")).toContainText("Global")
+  await expect(row("NODE_OPTIONS")).toContainText("Overrides")
+  await expect(row("DATABASE_URL")).toContainText("Project")
+
+  // A changed Global row becomes an override; Use global drops it.
+  await row("HTTPS_PROXY").click()
+  await expect(nameBox).toHaveValue("HTTPS_PROXY")
+  await valueBox.fill("http://mine")
+  await button("Save").click()
+  await expect.poll(env).toEqual([...seed, "HTTPS_PROXY=http://mine"])
+  await expect(row("HTTPS_PROXY")).toContainText("Overrides")
+  await row("HTTPS_PROXY").click()
+  await button("Use global").click()
+  await expect.poll(env).toEqual(seed)
+
+  // Adding a global name overrides it, also with the global value.
+  const add = async (name: string, value: string) => {
+    await button("+ Add variable").click()
+    await nameBox.fill(name)
+    await valueBox.fill(value)
+    await button("Save").click()
+  }
+  await add("HTTPS_PROXY", "http://proxy.corp:3128")
+  await expect.poll(env).toEqual([...seed, proxy])
+  await expect(row("HTTPS_PROXY")).toContainText("Overrides")
+
+  // A name already in the project list is refused and the file stays the same.
+  await add("DATABASE_URL", "x")
+  await expect(refusal).toHaveCount(1)
+  await expect(nameBox).toHaveValue("DATABASE_URL")
+  await expect(valueBox).toHaveValue("x")
+  expect(await env()).toEqual([...seed, proxy])
+  await button("Cancel").click()
+  await expect(refusal).toHaveCount(0)
+
+  // An emptied value is a change: the file holds NAME=.
+  await row("PATH").click()
+  await valueBox.fill("")
+  await button("Save").click()
+  await expect.poll(env).toEqual([...seed, proxy, "PATH="])
+
+  // Delete removes a Project row.
+  await row("DATABASE_URL").click()
+  await button("Delete").click()
+  await expect.poll(env).toEqual([seed[0], proxy, "PATH="])
+
+  // Removing the list goes back to the global rows with no editor open.
+  await row("NODE_OPTIONS").click()
+  await expect(nameBox).toHaveCount(1)
+  await page.getByRole("button", { name: "Remove project variables" }).click()
+  await expect.poll(env).toBeUndefined()
+  await expect(nameBox).toHaveCount(0)
+  await expect(row("NODE_OPTIONS")).toContainText("Global")
+
+  // Deleting the only entry removes the key, the Added chip and the link.
+  await add("FOO", "bar")
+  await expect.poll(env).toEqual(["FOO=bar"])
+  await expect(page.getByText("Added", { exact: true })).toHaveCount(1)
+  await row("FOO").click()
+  await button("Delete").click()
+  await expect.poll(env).toBeUndefined()
+  expect(Object.keys((await fixture.projectConfig("web-app")).agents ?? {})).not.toContain("env")
+  await expect(page.getByText("Added", { exact: true })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Remove project variables" })).toHaveCount(0)
+})

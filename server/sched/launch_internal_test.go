@@ -2,6 +2,10 @@ package sched
 
 import (
 	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -13,6 +17,7 @@ import (
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/runnerfake"
 	"github.com/elentok/gx/tickets"
 )
@@ -26,6 +31,37 @@ func TestAgentEnv_SetsTheRunsAgent(t *testing.T) {
 		}
 		if !slices.Contains(env, "A=1") {
 			t.Errorf("agentEnv for %s = %v, lost the tab env", agent, env)
+		}
+	}
+}
+
+// pnpm's home is read from the whole launch env: a row moves it, and an empty
+// row does not fall back to the server's value.
+func TestPnpmDirs_ReadsTheLaunchEnv(t *testing.T) {
+	t.Parallel()
+	cwd := testutil.TempRepo(t)
+	if err := os.WriteFile(filepath.Join(cwd, "pnpm-lock.yaml"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("git", "-C", cwd, "add", "pnpm-lock.yaml").CombinedOutput(); err != nil {
+		t.Fatalf("git add: %v\n%s", err, out)
+	}
+	server := []string{"PNPM_HOME=/server"}
+	for _, tc := range []struct {
+		name   string
+		launch []string
+		want   []string
+	}{
+		{"server value", nil, []string{"/server"}},
+		{"row moves it", []string{"PNPM_HOME=/row"}, []string{"/row"}},
+		{"empty row", []string{"PNPM_HOME="}, []string{filepath.Join("/home/me", ".local", "share", "pnpm")}},
+	} {
+		got := pnpmDirs(cwd, server, tc.launch, "/home/me")
+		if runtime.GOOS == "darwin" && tc.name == "empty row" {
+			tc.want = []string{filepath.Join("/home/me", "Library", "pnpm")}
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s: pnpmDirs = %q, want %q", tc.name, got, tc.want)
 		}
 	}
 }
@@ -140,7 +176,7 @@ func TestDropReservation_PublishesOnlyWhenItRemovedTheRun(t *testing.T) {
 
 func TestWithContextNote_HooksOnlyClaudeImplementLaunches(t *testing.T) {
 	t.Parallel()
-	base := agent.AgentArgs(agent.AgentClaude, t.TempDir(), "scratch", "epic", "", "")
+	base := agent.AgentArgs(agent.AgentClaude, t.TempDir(), "scratch", "epic", "", "", false)
 	for _, tc := range []struct {
 		ticketType string
 		want       bool
@@ -167,7 +203,7 @@ func TestWithContextNote_HooksOnlyClaudeImplementLaunches(t *testing.T) {
 
 func TestWithContextNote_KeepsTheLeanSettingsForEveryQueuedKind(t *testing.T) {
 	t.Parallel()
-	base := agent.AgentArgs(agent.AgentClaude, t.TempDir(), "scratch", "epic", "", "")
+	base := agent.AgentArgs(agent.AgentClaude, t.TempDir(), "scratch", "epic", "", "", false)
 	for _, kind := range []string{"", "implement", "code-review", "merge", "evolve", "investigate", "verify", "conflict-resolution"} {
 		args := withContextNote(slices.Clone(base), agent.AgentClaude, kind)
 		at := slices.Index(args, "--settings")

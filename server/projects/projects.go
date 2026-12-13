@@ -277,7 +277,7 @@ func (p *Registry) ChatOverride(project string) *notify.ServerChatConfig {
 // top.
 func (p *Registry) AgentsConfig(project string) config.AgentsConfig {
 	set := p.settings.Load()
-	cfg := config.Config{Agents: config.AgentsConfig{Claude: set.AgentsClaude, Codex: set.AgentsCodex, DefaultHarness: set.AgentsDefaultHarness, WritableDirectories: set.AgentsWritableDirectories}}
+	cfg := config.Config{Agents: config.AgentsConfig{Claude: set.AgentsClaude, Codex: set.AgentsCodex, DefaultHarness: set.AgentsDefaultHarness, WritableDirectories: set.AgentsWritableDirectories, Env: set.AgentsEnv, CodexPassEnv: &set.AgentsCodexPassEnv}}
 	if pf, ok := p.cachedProjectFile(project); ok {
 		cfg = cfg.WithProject(pf)
 	}

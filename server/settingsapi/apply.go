@@ -9,6 +9,7 @@ import (
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/check"
 	"github.com/elentok/gx/config"
+	"github.com/elentok/gx/config/agentenv"
 	"github.com/elentok/gx/config/keyedit"
 	"github.com/elentok/gx/config/registry"
 	"github.com/elentok/gx/notifykind"
@@ -39,7 +40,7 @@ func parseSize(s string) (int64, error) {
 func Apply(reg *registry.Registry, scope Scope, doc []byte, changes []Change) ([]byte, error) {
 	changes, _ = normaliseChanges(changes)
 	for _, c := range changes {
-		if err := checkChange(reg, scope, c); err != nil {
+		if err := checkChange(reg, scope, doc, c); err != nil {
 			return nil, err
 		}
 	}
@@ -68,15 +69,29 @@ func Apply(reg *registry.Registry, scope Scope, doc []byte, changes []Change) ([
 	return out, nil
 }
 
-const agentRunnerKey = "agent-runner"
+const (
+	agentRunnerKey = "agent-runner"
+	agentsEnvKey   = "agents.env"
+)
 
-// normaliseChanges stores a removed agent-runner value (herdr) as auto. It
-// returns the warning when it did, and never edits the caller's slice.
+// normaliseChanges stores a removed agent-runner value (herdr) as auto, and
+// turns a write of an empty agents.env list into a removal. It returns the
+// warning when it changed a value, and never edits the caller's slice.
 func normaliseChanges(changes []Change) ([]Change, []string) {
 	var notices []string
 	out := append([]Change(nil), changes...)
 	for i, c := range out {
-		if c.Remove || c.Key.String() != agentRunnerKey {
+		if c.Remove {
+			continue
+		}
+		if c.Key.String() == agentsEnvKey {
+			var list []string
+			if json.Unmarshal(c.Value, &list) == nil && c.Value[0] == '[' && len(list) == 0 {
+				out[i] = Change{Key: c.Key, Remove: true}
+			}
+			continue
+		}
+		if c.Key.String() != agentRunnerKey {
 			continue
 		}
 		v, notice := normaliseRunnerValue(c.Value)
@@ -111,7 +126,7 @@ func reasonOf(err error) string {
 	return err.Error()
 }
 
-func checkChange(reg *registry.Registry, scope Scope, c Change) error {
+func checkChange(reg *registry.Registry, scope Scope, doc []byte, c Change) error {
 	e, ok := reg.Lookup(c.Key)
 	if !ok {
 		return refuse("Unknown setting.", c.Key)
@@ -130,6 +145,21 @@ func checkChange(reg *registry.Registry, scope Scope, c Change) error {
 	}
 	if err := registry.CheckValue(e, c.Value, parseSize); err != nil {
 		return refuse(err.Error(), c.Key)
+	}
+	if e.Type == registry.TypeEnvList {
+		path := []string(e.Key)
+		if scope == ScopeProject {
+			path = e.ProjectPath()
+		}
+		// A missing or unreadable stored value is an empty list.
+		var stored, next []string
+		if raw, ok := lookup(doc, path); ok {
+			_ = json.Unmarshal(raw, &stored)
+		}
+		_ = json.Unmarshal(c.Value, &next)
+		if err := agentenv.CheckWrite(stored, next); err != nil {
+			return refuse(err.Error(), c.Key)
+		}
 	}
 	return nil
 }

@@ -168,14 +168,9 @@ func (codexHarness) Resume(conversationID string, opts LaunchOptions) (Command, 
 }
 
 func codexCommand(args, env []string, ownArgs bool) Command {
-	// A server started inside a Claude shell carries a stale Claude session id,
-	// which would make `gx agent context-window` see two harnesses.
-	launch := slices.DeleteFunc(LaunchEnv(os.Environ(), nil), func(kv string) bool {
-		return strings.HasPrefix(kv, "CLAUDE_CODE_SESSION_ID=")
-	})
 	sessionFile := LookupEnv(env, CodexSessionFileEnv)
 	managed := env != nil && filepath.IsAbs(sessionFile)
-	env = append(launch, env...)
+	env = LaunchEnv(os.Environ(), env)
 	if managed && !ownArgs {
 		dir := filepath.Dir(sessionFile)
 		bins := filepath.Join(dir, "checkout-bin")
@@ -350,10 +345,12 @@ type CodexArgsInput struct {
 	// Hooks replaces DefaultCodexHookCommands; `gx codex doctor` passes a
 	// recording script. Nil means the defaults.
 	Hooks *CodexHookCommands
-	// QuestionTool is for a plain chat: the question tool is on (the flag and
-	// --no-daemon) and its guard hook group is left out. The zero value is
+	// QuestionTool is for a plain chat: the question tool is on (the flag) and its guard hook group is left out. The zero value is
 	// the guarded launch every other caller keeps.
 	QuestionTool bool
+	// PassEnv makes Codex pass every variable to its shell commands, over the
+	// person's shell_environment_policy.
+	PassEnv bool
 }
 
 // CodexQuestionToolFlag is the feature key that turns the question tool on in
@@ -380,10 +377,19 @@ func CodexArgs(in CodexArgsInput) []string {
 		hooks = *in.Hooks
 	}
 	args = append(args, codexHookArgs(hooks, !in.QuestionTool)...)
+	// --no-daemon keeps every launch off Codex's shared background server: that
+	// server refuses the question flag, shows a dialog on resume, and runs shell
+	// commands with its own env instead of the launch env and the pass-env policy.
+	args = append(args, "--no-daemon")
 	if in.QuestionTool {
-		// --no-daemon keeps Codex off the shared background server, which
-		// refuses the flag (and, on resume, shows a dialog).
-		args = append(args, "--no-daemon", "-c", CodexQuestionToolFlag)
+		args = append(args, "-c", CodexQuestionToolFlag)
+	}
+	if in.PassEnv {
+		args = append(args,
+			"-c", "shell_environment_policy.inherit=all",
+			"-c", "shell_environment_policy.ignore_default_excludes=true",
+			"-c", "shell_environment_policy.exclude=[]",
+			"-c", "shell_environment_policy.include_only=[]")
 	}
 	if roots := dedupe(in.WritableRoots); len(roots) > 0 {
 		args = append(args, "-c", "sandbox_workspace_write.writable_roots="+tomlStringArray(roots))

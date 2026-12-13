@@ -93,8 +93,11 @@ type Deps struct {
 	// is an error when a lock dir is resolved.
 	MergeLockStateDir string
 	// CodexRoots are the extra writable dirs of a Codex agent launched for the
-	// project at projectDir; nil adds none.
-	CodexRoots func(projectDir string) []string
+	// project at projectDir, computed from its launch variables; nil adds none.
+	CodexRoots func(projectDir string, variables []string) []string
+	// LaunchVariables are the agent environment variables for a launch in the
+	// project at projectDir, read at each start; nil adds none.
+	LaunchVariables func(projectDir string) []string
 	// SessionHomes are where the report metrics read session transcripts from;
 	// an empty one reports its sessions as not found.
 	SessionHomes metrics.SessionHomes

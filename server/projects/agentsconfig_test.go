@@ -3,6 +3,7 @@ package projects
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -41,6 +42,23 @@ func projectFileFixture(t *testing.T) (*Registry, func(harness string, mtime tim
 	hold.Store(&settings.Settings{AgentsDefaultHarness: "global"})
 	reg := &Registry{cfg: func() Env { return Env{TicketStore: store} }, settings: hold}
 	return reg, write, &reads
+}
+
+func TestAgentsConfig_CarriesBothEnvLists(t *testing.T) {
+	reg, _, _ := projectFileFixture(t)
+	reg.settings.Store(&settings.Settings{AgentsEnv: []string{"A=1"}})
+	pjson := filepath.Join(reg.cfg().TicketStore, "proj", config.ProjectFileName)
+	if err := os.WriteFile(pjson, []byte(`{"agents":{"env":["A=2"]}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got := reg.AgentsConfig("proj")
+	if !slices.Equal(got.Env, []string{"A=1"}) || !slices.Equal(got.ProjectEnv, []string{"A=2"}) {
+		t.Fatalf("Env = %v, ProjectEnv = %v", got.Env, got.ProjectEnv)
+	}
+	got = reg.AgentsConfig("")
+	if !slices.Equal(got.Env, []string{"A=1"}) || got.ProjectEnv != nil {
+		t.Fatalf("no project: Env = %v, ProjectEnv = %v", got.Env, got.ProjectEnv)
+	}
 }
 
 func TestAgentsConfig_ParsesUnchangedProjectFileOnce(t *testing.T) {

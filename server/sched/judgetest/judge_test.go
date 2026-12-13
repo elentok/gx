@@ -64,7 +64,8 @@ func queueJudgesAt(t *testing.T, repo, projectJSON string, ids []string, agentNa
 		servertest.WriteTicketWith(t, store, "proj", "epic-a", id, "judge", servertest.TicketOpts{Type: "judge"})
 	}
 	if err := servertest.WriteProjectRepo(store, "proj", repo,
-		projectJSON+`,"agents":{"claude":{"judge":{"model":"judge-model","effort":"high"}},`+
+		projectJSON+`,"agents":{"env":["JUDGE_VAR=row","MCP_TIMEOUT=1","CLAUDE_CODE_PLUGIN_DIRS=/rows","CODEX_SQLITE_HOME=/rows"],`+
+			`"claude":{"judge":{"model":"judge-model","effort":"high"}},`+
 			`"codex":{"judge":{"model":"codex-judge","effort":"medium"}}}`); err != nil {
 		t.Fatal(err)
 	}
@@ -230,6 +231,40 @@ func TestJudgeCheckout_WithoutGitRunsInTheProjectFolderAndKeepsIt(t *testing.T) 
 	if _, err := os.Stat(kept); err != nil {
 		t.Errorf("project folder after the judge ended: %v", err)
 	}
+}
+
+// A Judge holds the agent env variables ahead of gx's own entries, so its tool
+// timeout wins over a row, and a name gx removes stays removed.
+func TestJudgeLaunch_GetsTheVariablesAheadOfItsOwnEntries(t *testing.T) {
+	t.Parallel()
+	t.Run("claude", func(t *testing.T) {
+		t.Parallel()
+		_, fake, _ := queueJudge(t, "claude", "2.1.328 (Claude Code)")
+		servertest.WaitFor(t, 10*time.Second, "the judge start", func() bool { return len(fake.StartOptions(judgeLabel)) == 1 })
+		got := fake.StartOptions(judgeLabel)[0]
+		if !slices.Contains(got.Env, "JUDGE_VAR=row") {
+			t.Errorf("env %q lacks the row", got.Env)
+		}
+		if v := harness.LookupEnv(got.Env, "MCP_TIMEOUT"); v != "120000" {
+			t.Errorf("MCP_TIMEOUT = %q, want gx's 120000 to win over the row", v)
+		}
+		if !slices.Equal(got.UnsetEnv, []string{"CLAUDE_CODE_PLUGIN_DIRS"}) {
+			t.Errorf("UnsetEnv = %q, want the plugin dirs removed", got.UnsetEnv)
+		}
+	})
+	t.Run("codex", func(t *testing.T) {
+		t.Parallel()
+		_, withLogin := withCodexLogin(t, true)
+		_, fake, _ := queueJudge(t, "codex", "2.1.328 (Claude Code)", withLogin)
+		servertest.WaitFor(t, 10*time.Second, "the judge start", func() bool { return len(fake.StartOptions(judgeLabel)) == 1 })
+		got := fake.StartOptions(judgeLabel)[0]
+		if !slices.Contains(got.Env, "JUDGE_VAR=row") {
+			t.Errorf("env %q lacks the row", got.Env)
+		}
+		if !slices.Equal(got.UnsetEnv, []string{"CODEX_SQLITE_HOME"}) {
+			t.Errorf("UnsetEnv = %q, want the sqlite home removed", got.UnsetEnv)
+		}
+	})
 }
 
 func judgeGit(t *testing.T, dir string, args ...string) string {

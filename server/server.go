@@ -372,6 +372,7 @@ func New(cfg Config) (*Server, error) {
 	}
 	log := slog.New(slog.NewJSONHandler(logf, &slog.HandlerOptions{Level: cfg.LogLevel}))
 	warnIgnoredDevURL(log, cfg.ConfigPath)
+	settings.MigrateConfigFile(log, cfg.ConfigPath)
 	idx := index.New(cfg.TicketStore, events, log)
 	vapid, err := webpush.LoadOrCreate(cfg.StateDir, log)
 	if err != nil {

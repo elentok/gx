@@ -1,6 +1,8 @@
 package sessions
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -8,6 +10,7 @@ import (
 
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/harness"
+	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/settings"
 )
 
@@ -36,6 +39,27 @@ func TestCanPrefill(t *testing.T) {
 				t.Errorf("canPrefill = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestCanPrefill_ProbesWithTheProjectsLaunchEnv(t *testing.T) {
+	old := claudeSupportsPrefill
+	t.Cleanup(func() { claudeSupportsPrefill = old })
+	var got []string
+	claudeSupportsPrefill = func(env []string) bool { got = env; return true }
+	store, set := t.TempDir(), &settings.Holder{}
+	err := os.MkdirAll(filepath.Join(store, "proj"), 0o755)
+	if err == nil {
+		err = os.WriteFile(filepath.Join(store, "proj", "project.json"), []byte(`{"agents":{"env":["PATH=/project/bin"]}}`), 0o644)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	set.Store(&settings.Settings{})
+	reg := projects.NewRegistry(func() projects.Env { return projects.Env{TicketStore: store} }, nil, nil, set, nil, nil)
+	(&Manager{settings: set, projects: reg}).canPrefill(&Meta{Harness: string(harness.Claude), Project: "proj", FirstPrompt: "fix the bug"})
+	if v := harness.LookupEnv(got, "PATH"); v != "/project/bin" {
+		t.Errorf("probe PATH = %q, want the project's row (env %v)", v, got)
 	}
 }
 

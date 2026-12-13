@@ -124,6 +124,11 @@ type SettingsEntry struct {
 	// entry overrides or caps and that key's current effective value.
 	GlobalKey   string          `json:"global_key,omitempty"`
 	GlobalValue json.RawMessage `json:"global_value,omitempty"`
+	// SkipReasons (env-list only): one reason per item of Value, by index,
+	// empty for an item a launch applies. Absent when no item is skipped.
+	SkipReasons []string `json:"skip_reasons,omitempty"`
+	// GlobalSkipReasons is SkipReasons for GlobalValue, in a project read.
+	GlobalSkipReasons []string `json:"global_skip_reasons,omitempty"`
 }
 
 // SettingChange sets Key to Value, or removes Key when Remove is set. Key is

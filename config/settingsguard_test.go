@@ -119,7 +119,7 @@ var typeNames = map[registry.ValueType]string{
 	registry.TypeBool: "bool", registry.TypeNumber: "number", registry.TypeDuration: "duration",
 	registry.TypeSize: "size", registry.TypeEnum: "enum", registry.TypeString: "string",
 	registry.TypeStringList: "string list", registry.TypeNumberList: "number list",
-	registry.TypeSecret: "secret", registry.TypeChecks: "checks",
+	registry.TypeSecret: "secret", registry.TypeChecks: "checks", registry.TypeEnvList: "env list",
 }
 
 func typeName(v registry.ValueType) string { return typeNames[v] }
@@ -139,7 +139,7 @@ func allowedTypes(t reflect.Type, path registry.KeyPath, loaded map[string]regis
 		}
 		return []registry.ValueType{registry.TypeString, registry.TypeEnum, registry.TypeSecret}
 	case t.Kind() == reflect.Slice && t.Elem().Kind() == reflect.String:
-		return []registry.ValueType{registry.TypeStringList}
+		return []registry.ValueType{registry.TypeStringList, registry.TypeEnvList}
 	case t.Kind() == reflect.Slice && t.Elem().Kind() == reflect.Float64:
 		return []registry.ValueType{registry.TypeNumberList}
 	}

@@ -238,6 +238,9 @@ func runCodex() (int, error) {
 	if err := agentfake.AppendLaunch(CodexLaunchLogPath(home, id), args); err != nil {
 		return 0, err
 	}
+	if err := agentfake.LogEnvLaunch("codex", args); err != nil {
+		return 0, err
+	}
 	row, _ := agentfake.LaunchModel(opts.model)
 	switch row.Behaviour {
 	case agentfake.ModelExitAtStart:

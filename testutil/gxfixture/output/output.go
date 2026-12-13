@@ -145,6 +145,8 @@ type Output struct {
 	WorktreeDiff *WorktreeDiffOutput `json:"worktree_diff,omitempty"`
 	// ModelFakes is the model-switch scenario's fake files; nil elsewhere.
 	ModelFakes *ModelFakesOutput `json:"model_fakes,omitempty"`
+	// EnvVars is the env-vars scenario's launch log and folders; nil elsewhere.
+	EnvVars *EnvVarsOutput `json:"env_vars,omitempty"`
 	// LimitsTimed is the limits-timed scenario's fake files; nil elsewhere.
 	LimitsTimed *LimitsTimedOutput `json:"limits_timed,omitempty"`
 	// ClaudeLogin is the claude-login scenario's fake login files; nil elsewhere.

@@ -239,6 +239,9 @@ type Scenario struct {
 	Restart *RestartSpec
 	// ServerStops lets a flow stop the server and start another itself, without the fixture ending.
 	ServerStops bool
+	// ServerControl writes the `server` script and Output.MigrateDir like Migrate
+	// does, without the migration hooks, and lets the first server exit.
+	ServerControl bool
 	// Chat turns the fake's chat knob on, so a plain prompt is a chat turn.
 	Chat bool
 	// ChatCapture points the server's Slack webhook and Telegram base URL at a
@@ -273,6 +276,8 @@ type Scenario struct {
 	// ModelFakes logs the fakes' model queries and prints where the fakes' config and
 	// per-session launch and release files are (Output.ModelFakes).
 	ModelFakes bool
+	// EnvVars prints Output.EnvVars (the env log's path, fakes, GOCACHE folder).
+	EnvVars bool
 	// Codex installs the fake codex on PATH without the --fakecodex flag, for a
 	// scenario that runs a Codex session.
 	Codex bool

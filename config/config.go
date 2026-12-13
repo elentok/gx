@@ -95,9 +95,6 @@ const DefaultRecoveryNotifyHold = 10 * time.Minute
 
 // ServerConfig configures the orchestrator server.
 type ServerConfig struct {
-	// TabEnv is KEY=VALUE entries set on every iteration tab's shell, for
-	// overriding what the user's shell rc would otherwise decide (e.g. PATH).
-	TabEnv []string `json:"tab-env"`
 	// LogRetention is how long a headless agent's logs outlive its last
 	// activity. Zero means the runner's default.
 	LogRetention time.Duration `json:"-"`
@@ -428,6 +425,12 @@ func parseWith(data []byte, dataDir func() (string, error)) (Config, error) {
 		if raw.Agents.WritableDirectories != nil {
 			cfg.Agents.WritableDirectories = raw.Agents.WritableDirectories
 		}
+		if raw.Agents.Env != nil {
+			cfg.Agents.Env = raw.Agents.Env
+		}
+		if raw.Agents.CodexPassEnv != nil {
+			cfg.Agents.CodexPassEnv = raw.Agents.CodexPassEnv
+		}
 		if raw.Agents.FixAgentRemoteControl != nil {
 			cfg.Agents.FixAgentRemoteControl = *raw.Agents.FixAgentRemoteControl
 		}
@@ -487,9 +490,6 @@ func parseWith(data []byte, dataDir func() (string, error)) (Config, error) {
 		if w.PushContactEmail != nil {
 			cfg.Server.Web.PushContactEmail = *w.PushContactEmail
 		}
-	}
-	if raw.Server != nil && raw.Server.TabEnv != nil {
-		cfg.Server.TabEnv = raw.Server.TabEnv
 	}
 	if raw.AgentRunner != nil {
 		cfg.AgentRunner, cfg.AgentRunnerDeprecated = agentrunner.Normalise(*raw.AgentRunner)

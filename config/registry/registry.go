@@ -18,6 +18,8 @@ const (
 	TypeNumberList
 	TypeSecret
 	TypeChecks
+	// TypeEnvList is a list of NAME=value texts, with its own editor.
+	TypeEnvList
 )
 
 // OverrideMode is how a project row relates to its global key.

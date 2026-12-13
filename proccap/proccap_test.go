@@ -4,9 +4,24 @@ import (
 	"bytes"
 	"errors"
 	"log/slog"
+	"os/exec"
 	"strings"
 	"testing"
 )
+
+func TestCappedCommand_LimitAboveTheHardLimitFallsBackToIt(t *testing.T) {
+	t.Parallel()
+	name, args := CappedCommand(1_000_000, "sh", []string{"-c", "ulimit -S -u"})
+	// The outer shell lowers the hard limit, as a capped test run does.
+	cmd := exec.Command("sh", append([]string{"-c", `ulimit -S -u 500 && ulimit -H -u 1000 && exec "$@"`, "sh", name}, args...)...)
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("capped command failed under a lower hard limit: %v", err)
+	}
+	if got := strings.TrimSpace(string(out)); got != "1000" {
+		t.Errorf("soft limit = %q, want the hard limit 1000", got)
+	}
+}
 
 func TestCap(t *testing.T) {
 	t.Parallel()

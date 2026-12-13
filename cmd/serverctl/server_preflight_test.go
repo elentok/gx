@@ -15,7 +15,7 @@ import (
 func TestPreflightAgentRunnerWarnsOnceWhenDeprecated(t *testing.T) {
 	found := func(string) (string, error) { return "/bin/x", nil }
 	logPath := filepath.Join(t.TempDir(), "state", "server.log")
-	if _, err := preflightAgentRunner("auto", true, "", agentrunner.Probe{LookPath: found}, logPath); err != nil {
+	if _, err := preflightAgentRunner("auto", true, "", nil, agentrunner.Probe{LookPath: found}, logPath); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(logPath)
@@ -58,7 +58,7 @@ func TestPreflightAgentRunner(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			logPath := filepath.Join(t.TempDir(), "state", "server.log")
-			_, err := preflightAgentRunner(tt.setting, false, tt.harness, tt.probe, logPath)
+			_, err := preflightAgentRunner(tt.setting, false, tt.harness, nil, tt.probe, logPath)
 			if tt.wantErr == "" {
 				if err != nil {
 					t.Fatalf("err = %v, want nil", err)
@@ -90,4 +90,36 @@ func TestPreflightAgentRunner(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestPreflightAgentRunner_FindsProgramsOnTheGlobalListPath(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"claude", "codex"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	missing := func(string) (string, error) { return "", errors.New("not found") }
+	vars := []string{"PATH=" + dir}
+	tests := []struct{ name, setting, harness string }{
+		{"auto", "auto", ""},
+		{"headless", "headless", ""},
+		{"codex default", "auto", "codex"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			logPath := filepath.Join(t.TempDir(), "state", "server.log")
+			if _, err := preflightAgentRunner(tt.setting, false, tt.harness, vars, agentrunner.Probe{LookPath: missing}, logPath); err != nil {
+				t.Fatalf("err = %v, want nil", err)
+			}
+		})
+	}
+	t.Run("a PATH row that hides the program", func(t *testing.T) {
+		logPath := filepath.Join(t.TempDir(), "state", "server.log")
+		found := func(string) (string, error) { return "/bin/x", nil }
+		_, err := preflightAgentRunner("headless", false, "", []string{"PATH=" + t.TempDir()}, agentrunner.Probe{LookPath: found}, logPath)
+		if err == nil || !strings.Contains(err.Error(), "claude is not on PATH") {
+			t.Fatalf("err = %v, want claude is not on PATH", err)
+		}
+	})
 }

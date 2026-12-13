@@ -256,6 +256,9 @@ func LoadWorkerConfig(dir string) (WorkerConfig, error) {
 // marks the prompt received, holds the finish while the Hold file exists, then
 // finishes, asks or fails.
 func WorkTicket(cfg WorkerConfig, address string) error {
+	if address == ResolveConflictAddress {
+		return ResolveCherryPick()
+	}
 	if cfg.Hold != "" {
 		if err := os.WriteFile(cfg.Hold+StartedSuffix, nil, 0o644); err != nil {
 			return err
@@ -264,6 +267,9 @@ func WorkTicket(cfg WorkerConfig, address string) error {
 	switch cfg.Behaviour[address] {
 	case BehaviourFail:
 		return nil
+	case BehaviourConflict:
+		WaitHold(cfg)
+		return conflictWork(cfg, address)
 	case BehaviourUncheckedFinish, BehaviourUncheckedForever:
 		return uncheckedTurn(cfg, address)
 	case BehaviourLoginTurns:

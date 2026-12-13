@@ -206,7 +206,7 @@ func NewManager(d ManagerDeps) *Manager {
 	})
 	b := d.Blocked
 	b.Env, b.Log, b.Chat, b.Released = d.Cfg.Env, d.Log, d.Chat, mg.askHolds.ReleasedOnScreen
-	b.Start, b.Stop = mg.Watches.Start, mg.Watches.Stop
+	b.Start, b.Stop, b.LaunchEnv = mg.Watches.Start, mg.Watches.Stop, func(project string) []string { return mg.projects.LaunchEnv(project) }
 	b.Session = func(id string) (string, chat.Meta, bool) {
 		dir, m, res, err := mg.ReadableSession(id)
 		return dir, m.ChatMeta(), !res.Refused && err == nil

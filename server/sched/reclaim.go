@@ -32,6 +32,7 @@ import (
 // ReclaimHost is what the reclaim needs from the server.
 type ReclaimHost interface {
 	WritableDirectories(project string) []string
+	CodexPassEnv(project string) bool
 	// ConfiguredRunner is the name of the runner new launches use.
 	ConfiguredRunner() string
 	// RunnerFor is the runner that started run, or nil when unavailable.
@@ -472,6 +473,7 @@ func (r *Reclaimer) ResolveRun(t runs.TrackedRun) (ralphloop.OneIteration, ralph
 	}
 	one := ralphloop.OneIteration{
 		WritableDirectories: r.host.WritableDirectories(addr.Project),
+		CodexPassEnv:        r.host.CodexPassEnv(addr.Project),
 		RepoDir:             t.Repo, WorkspaceID: t.Workspace, Epic: addr.Epic, ScratchDir: dir, Agent: agent.AgentKind(t.Agent),
 		// The model the run launched under, so the guard on its finish path still
 		// has an expected model to check.

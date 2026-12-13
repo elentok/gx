@@ -9,6 +9,7 @@ import (
 
 	"github.com/elentok/gx/check"
 	"github.com/elentok/gx/config"
+	"github.com/elentok/gx/config/agentenv"
 	"github.com/elentok/gx/config/registry"
 	"github.com/elentok/gx/notifykind"
 	"github.com/elentok/gx/server/wire/ops"
@@ -146,6 +147,9 @@ func buildEntry(e registry.Entry, project bool, targetDoc, globalDoc []byte) ops
 			}
 		}
 	}
+	if e.Type == registry.TypeEnvList {
+		out.SkipReasons = skipReasons(out.Value)
+	}
 	if v, ok := config.DefaultValue(e.Key); ok {
 		out.Default, _ = json.Marshal(v)
 	}
@@ -154,6 +158,9 @@ func buildEntry(e registry.Entry, project bool, targetDoc, globalDoc []byte) ops
 	}
 	if project {
 		out.GlobalKey, out.GlobalValue = globalValue(e, globalDoc)
+		if e.Type == registry.TypeEnvList {
+			out.GlobalSkipReasons = skipReasons(out.GlobalValue)
+		}
 		if e.Override == registry.OverrideAdd {
 			out.Default = json.RawMessage(`[]`)
 		}
@@ -163,6 +170,22 @@ func buildEntry(e registry.Entry, project bool, targetDoc, globalDoc []byte) ops
 		}
 	}
 	return out
+}
+
+// skipReasons is agentenv.SkipReasons over a stored list, or nil when the value
+// is not a list of text or no item is skipped.
+func skipReasons(raw json.RawMessage) []string {
+	var items []string
+	if json.Unmarshal(raw, &items) != nil {
+		return nil
+	}
+	reasons := agentenv.SkipReasons(items)
+	for _, r := range reasons {
+		if r != "" {
+			return reasons
+		}
+	}
+	return nil
 }
 
 // judgeModelDefault is the worker model an unset judge model resolves to. An
@@ -257,7 +280,7 @@ var typeNames = map[registry.ValueType]string{
 	registry.TypeBool: "bool", registry.TypeNumber: "number", registry.TypeDuration: "duration",
 	registry.TypeSize: "size", registry.TypeEnum: "enum", registry.TypeString: "string",
 	registry.TypeStringList: "string-list", registry.TypeNumberList: "number-list",
-	registry.TypeSecret: "secret", registry.TypeChecks: "checks",
+	registry.TypeSecret: "secret", registry.TypeChecks: "checks", registry.TypeEnvList: "env-list",
 }
 
 func typeName(t registry.ValueType) string { return typeNames[t] }

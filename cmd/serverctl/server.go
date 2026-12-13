@@ -19,6 +19,7 @@ import (
 	"github.com/elentok/gx/cmd/limits"
 	skillscmd "github.com/elentok/gx/cmd/skills"
 	"github.com/elentok/gx/config"
+	"github.com/elentok/gx/config/agentenv"
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/migratefail"
 	"github.com/elentok/gx/projectlock"
@@ -167,7 +168,8 @@ func runServer(ctx context.Context, d Deps) error {
 	if err != nil {
 		return err
 	}
-	choice, err := preflightAgentRunner(cfg.AgentRunner, cfg.AgentRunnerDeprecated, cfg.Agents.DefaultHarness, LiveProbe, server.LogPath(stateDir))
+	agentVars, _ := agentenv.Build(os.Environ(), cfg.Agents.Env, nil)
+	choice, err := preflightAgentRunner(cfg.AgentRunner, cfg.AgentRunnerDeprecated, cfg.Agents.DefaultHarness, agentVars, LiveProbe, server.LogPath(stateDir))
 	if err != nil {
 		return err
 	}

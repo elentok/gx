@@ -16,7 +16,14 @@ import { textBoxLook } from "./look"
 
 type NamingAria = "aria-label" | "aria-labelledby"
 
-type PassedKey = "value" | "defaultValue" | "placeholder" | "disabled" | "required" | "autoFocus"
+type PassedKey =
+  | "value"
+  | "defaultValue"
+  | "placeholder"
+  | "disabled"
+  | "readOnly"
+  | "required"
+  | "autoFocus"
 
 /** Place the whole component: label, box and hint. */
 const layoutKeys = [
