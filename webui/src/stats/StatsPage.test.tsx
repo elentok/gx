@@ -167,6 +167,14 @@ test("the Tokens and Spend cards note the Codex undercount and link to the Spend
   }
 })
 
+test("the header has a Spend button that opens the Spend page", async () => {
+  renderStats(async () => statsOf())
+  const actions = await screen.findByTestId("page-header-actions")
+  expect(within(actions).getByRole("link", { name: "Spend" }).getAttribute("href")).toBe(
+    "#/stats/spend",
+  )
+})
+
 test("a stamp day where only one group is no-data is marked whole", async () => {
   const zero = [amount(0), amount(0)]
   const cost = costOf({

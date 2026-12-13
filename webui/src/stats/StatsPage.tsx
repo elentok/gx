@@ -581,11 +581,13 @@ export function StatsPage({
           title="Stats"
           icon={<PageIcon kind="stats" />}
           subtitle={`${project || "All projects"} · ${rangeSubtitle(range)}`}
+          actions={
+            <Button asChild emphasis="secondary" size="sm">
+              <a href="#/stats/spend">Spend</a>
+            </Button>
+          }
         />
       </Box>
-      <Link href="#/stats/spend" display="inline-block" mt="2">
-        Spend →
-      </Link>
       <Box
         data-mock-part="filters"
         display="flex"
