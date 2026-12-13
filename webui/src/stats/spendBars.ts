@@ -13,6 +13,12 @@ export type BarSlot = {
   total: number
 }
 
+/** The bar size a card names: 15 and 60 minutes, or a day for a custom range over 14 dates. */
+export function barSizeName(barMinutes: number): string {
+  if (barMinutes === 15) return "15-minute bars"
+  return barMinutes === 60 ? "Hourly bars" : "Daily bars"
+}
+
 /** Turns a Spend window into one slot per clock-aligned bar. */
 export function barSlots(w: Window): BarSlot[] {
   const start = ms(w.start)
@@ -25,7 +31,7 @@ export function barSlots(w: Window): BarSlot[] {
     return {
       from,
       to,
-      partial: from > at || to < at + size,
+      partial: b.partial === true || from > at || to < at + size,
       groups: b.groups ?? {},
       total: b.dollars,
     }

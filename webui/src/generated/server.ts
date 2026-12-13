@@ -3848,6 +3848,30 @@ export interface StatsCost {
   partial: boolean;
 }
 /**
+ * StatsTokenSpendDay is one day of the Tokens and Spend (est.) cards.
+ * Claude and Codex are each harness's coverage: observed, partial or
+ * unavailable. NoBar is set when both are unavailable. Incomplete names the
+ * harnesses with a gap ("claude", "codex") on a day that still has a bar.
+ */
+export interface StatsTokenSpendDay {
+  claude: string;
+  codex: string;
+  no_bar?: boolean;
+  incomplete?: string[];
+}
+/**
+ * StatsTokenSpend is the data of the Tokens and Spend (est.) cards, read from
+ * spend.db. Groups holds only the Agent groups with spend in the range, and
+ * each has one point per entry of Stats.Days; Harness splits a point by
+ * harness. Unassigned is set only when a project is picked: the total of the
+ * records with no project.
+ */
+export interface StatsTokenSpend {
+  days: StatsTokenSpendDay[];
+  groups: StatsCostGroup[];
+  unassigned?: StatsHarnessAmount;
+}
+/**
  * StatsFriction is the Friction section. The per-day maps are keyed by
  * reason, event type or ending source.
  */
@@ -3892,6 +3916,10 @@ export interface Stats {
   coming_days?: string[];
   throughput: StatsThroughput;
   cost: StatsCost;
+  /**
+   * TokensSpend feeds the Tokens and Spend (est.) cards, from spend.db.
+   */
+  tokens_spend: StatsTokenSpend;
   friction: StatsFriction;
   launch: StatsLaunch;
   grilling: StatsGrilling;

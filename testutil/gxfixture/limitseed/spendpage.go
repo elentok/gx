@@ -112,6 +112,44 @@ func gapsSeed(now time.Time) Seed {
 	return withReport(seed)
 }
 
+// historySeed is the gaps shape plus older windows to step back through: see the
+// readings below. Claude weekly has one real older window (it holds the gaps
+// shape's days); Claude 5-hour has an early-reset cut and idle time before it.
+func historySeed(now time.Time) Seed {
+	seed := gapsSeed(now)
+	s := seed.Samples
+	ago := func(d time.Duration) time.Time { return now.Add(-d) }
+	h := time.Hour
+
+	// Claude weekly: the current window starts 2 days ago.
+	resetWeek := now.Add(5 * 24 * h)
+	s[wire.LimitIDClaudeWeekly] = []wire.LimitSample{
+		sample(wire.LimitIDClaudeWeekly, 20, ago(48*h), ago(6*24*h)),
+		sample(wire.LimitIDClaudeWeekly, 55, ago(48*h), ago(49*h)),
+		sample(wire.LimitIDClaudeWeekly, 30, resetWeek, ago(90*time.Minute)),
+		sample(wire.LimitIDClaudeWeekly, 44, resetWeek, ago(time.Minute)),
+	}
+
+	// Claude 5-hour: A resets at now-9h and drops (Reset early); B's window
+	// starts at now-10h, which cuts A there. The base readings follow.
+	s[wire.LimitIDClaude5h] = append([]wire.LimitSample{
+		sample(wire.LimitIDClaude5h, 10, ago(9*h), ago(13*h)),
+		sample(wire.LimitIDClaude5h, 30, ago(9*h), ago(11*h)),
+		sample(wire.LimitIDClaude5h, 6, ago(9*h), ago(10*h+30*time.Minute)),
+		sample(wire.LimitIDClaude5h, 15, ago(5*h), ago(9*h+30*time.Minute)),
+		sample(wire.LimitIDClaude5h, 25, ago(5*h), ago(6*h)),
+	}, spendPageSamples(now)[wire.LimitIDClaude5h]...)
+
+	// Codex weekly: an unstarted reading and one with no reset time, both older
+	// than the base readings. Neither makes a window.
+	received := ago(60 * h)
+	s[wire.LimitIDCodexWeekly] = append([]wire.LimitSample{
+		{LimitID: wire.LimitIDCodexWeekly, UsedPercentage: 0, ReceivedAt: received.Unix(), ResetsAt: received.Add(7 * 24 * h).Unix()},
+		{LimitID: wire.LimitIDCodexWeekly, UsedPercentage: 5, ReceivedAt: ago(55 * h).Unix(), ResetsAt: 0},
+	}, s[wire.LimitIDCodexWeekly]...)
+	return withReport(seed)
+}
+
 // notOpenEdges makes every window expired: the reset times have passed. The
 // Codex weekly one is read as unstarted by the test's second step.
 func notOpenEdges(samples map[string][]wire.LimitSample, now time.Time) {
@@ -264,7 +302,13 @@ var spendPageShapes = map[string]func(now time.Time) Seed{
 		notOpenEdges(samples, now)
 		return withReport(pageSeed(now, samples))
 	},
-	"gaps": gapsSeed,
+	"gaps":    gapsSeed,
+	"history": historySeed,
+	// range: the gaps shape's days again. The range tests choose their dates from
+	// GapDays: the unavailable, partial and no-time days all sit a week back, and
+	// the Codex spend starts 5 days ago, so a range from 30 days ago starts before
+	// that first coverage day.
+	"range": gapsSeed,
 }
 
 // SpendPageShapes are the --shape values of the spend-page scenario.

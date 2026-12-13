@@ -245,9 +245,14 @@ func (r *Reads) StatsPins(ctx context.Context) (ops.StatsPins, error) {
 }
 
 // StatsSpend reads what the Spend page draws. group is one exact group name;
-// empty means every group.
-func (r *Reads) StatsSpend(ctx context.Context, group string) (statsspend.Spend, error) {
-	q := url.Values{}
+// empty means every group. steps are "<limit id>@<window start in unix
+// seconds>" values: each shows that past window instead of the limit's current one.
+func (r *Reads) StatsSpend(ctx context.Context, group string, steps []string, from, to string) (statsspend.Spend, error) {
+	q := url.Values{"step": steps}
+	if from != "" || to != "" {
+		q.Set("from", from)
+		q.Set("to", to)
+	}
 	if group != "" {
 		q.Set("group", group)
 	}

@@ -26,6 +26,11 @@ export const spendWindow = (over: Partial<Window> = {}): Window => ({
   reset_early: [],
   show_dollars: true,
   dollars: 0.31,
+  has_previous: false,
+  has_next: false,
+  previous_start: 0,
+  next_start: 0,
+  no_reading: false,
   ...over,
 })
 

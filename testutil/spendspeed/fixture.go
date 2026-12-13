@@ -184,7 +184,7 @@ func (f *Fixture) Poll() func() (time.Duration, error) {
 		if err != nil {
 			return 0, err
 		}
-		if err := spendcollect.FillCodex(filepath.Join(f.env("HOME"), ".codex"), st, time.Local, nil); err != nil {
+		if err := spendcollect.FillCodex(filepath.Join(f.env("HOME"), ".codex"), st, time.Local, nil, spendcollect.ProjectEvidence{}); err != nil {
 			return 0, err
 		}
 		return time.Since(start), nil

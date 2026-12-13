@@ -224,6 +224,7 @@ func init() {
 	// design-step-models: design_step_stats steps gained models. Past Designs
 	// are re-measured from their transcripts. Never rename this step.
 	Default.Register(Step{Name: "design-step-models", Run: backfillDesignModels})
+	Default.Register(Step{Name: codexCwdStepName, Append: true, Run: fixCodexCwd})
 }
 
 // backfillTicketTotals runs ticketmigrate.BackfillTicketTotals for the project

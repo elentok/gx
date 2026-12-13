@@ -1,9 +1,13 @@
 package stats
 
 import (
+	"errors"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"sort"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/elentok/gx/server/limits"
@@ -16,20 +20,98 @@ import (
 // SpendReadings is the limit side of the Spend page.
 type SpendReadings interface {
 	SpendWindows(now time.Time, spend func(harness string, from, to time.Time) (float64, error)) ([]limits.SpendHarness, error)
+	// PastSpendBounds lists one limit's past windows, newest first, without
+	// lines or dollars; FillPastSpend adds those to the one window shown.
+	PastSpendBounds(id string, firstSpend, now time.Time) []limits.SpendLimit
+	FillPastSpend(l limits.SpendLimit, spend func(from, to time.Time) (float64, error)) (limits.SpendLimit, error)
 }
+
+// stepError is a step that names no window: the person can read it.
+type stepError string
+
+func (e stepError) Error() string { return string(e) }
 
 func (s *Stats) readSpend(w http.ResponseWriter, r *http.Request) {
-	out, err := s.buildSpend(r.URL.Query().Get("group"), time.Now())
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	q := r.URL.Query()
+	var out statsspend.Spend
+	var err error
+	if q.Has("from") || q.Has("to") {
+		out, err = s.buildSpendRange(q.Get("group"), q.Get("from"), q.Get("to"), time.Now())
+	} else {
+		out, err = s.buildSpend(q.Get("group"), q["step"], time.Now())
 	}
-	wire.WriteJSON(w, out)
+	var bad stepError
+	switch {
+	case errors.As(err, &bad):
+		http.Error(w, err.Error(), http.StatusBadRequest)
+	case err != nil:
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	default:
+		wire.WriteJSON(w, out)
+	}
 }
 
-// buildSpend is the Spend page read. group filters bars and totals only.
-func (s *Stats) buildSpend(group string, now time.Time) (statsspend.Spend, error) {
+// parseSteps reads "<limit id>@<window start, unix seconds>" values. The start
+// names a window for good: new readings never move it.
+func parseSteps(values []string) (map[string]int64, error) {
+	steps := map[string]int64{}
+	for _, v := range values {
+		id, at, ok := strings.Cut(v, "@")
+		n, err := strconv.ParseInt(at, 10, 64)
+		if !ok || id == "" || err != nil {
+			return nil, stepError("step " + strconv.Quote(v) + " is not <limit id>@<window start in unix seconds>")
+		}
+		steps[id] = n
+	}
+	return steps, nil
+}
+
+// firstSpendTime is the start of the first local day with spend data for the
+// harness, zero when it has none.
+func firstSpendTime(st *spendstore.Store, harness string, now time.Time) (time.Time, error) {
+	day, err := st.FirstSpendDay(harness)
+	if err != nil || day == "" {
+		return time.Time{}, err
+	}
+	return time.ParseInLocation(time.DateOnly, day, now.Location())
+}
+
+// pickWindow is the window one limit shows: its current card, or the past
+// window its step names. A window past its reset is the current card, so it is
+// not also a past one.
+func pickWindow(cur limits.SpendLimit, step *int64, past []limits.SpendLimit) (win limits.SpendLimit, previous, next int64, err error) {
+	past = slices.DeleteFunc(past, func(p limits.SpendLimit) bool { return !p.Start.Before(cur.Start) })
+	if step == nil || *step == cur.Start.Unix() {
+		if len(past) > 0 {
+			previous = past[0].Start.Unix()
+		}
+		return cur, previous, 0, nil
+	}
+	for i, p := range past {
+		if p.Start.Unix() == *step {
+			p.Open = p.Open || p.NoReading // a window with no reading still has bars
+			next = cur.Start.Unix()
+			if i > 0 {
+				next = past[i-1].Start.Unix()
+			}
+			if i+1 < len(past) {
+				previous = past[i+1].Start.Unix()
+			}
+			return p, previous, next, nil
+		}
+	}
+	return cur, 0, 0, stepError("no " + cur.ID + " window starts at " + time.Unix(*step, 0).Format(time.RFC3339))
+}
+
+// buildSpend is the Spend page read. group filters bars and totals only. steps
+// holds "<limit id>@<window start>" values: that limit shows the named past
+// window instead of its current one.
+func (s *Stats) buildSpend(group string, stepValues []string, now time.Time) (statsspend.Spend, error) {
 	out := statsspend.Spend{Group: group, Windows: []statsspend.Window{}, Lines: []string{}, Coverage: []statsspend.DayCoverage{}, Groups: []string{}}
+	steps, err := parseSteps(stepValues)
+	if err != nil {
+		return out, err
+	}
 	if s.Readings == nil {
 		return out, nil
 	}
@@ -58,8 +140,27 @@ func (s *Stats) buildSpend(group string, now time.Time) (statsspend.Spend, error
 		if h.Line != "" {
 			out.Lines = append(out.Lines, h.Line)
 		}
-		for _, l := range h.Limits {
+		firstSpend, err := firstSpendTime(st, h.Key, now)
+		if err != nil {
+			return out, err
+		}
+		for _, cur := range h.Limits {
+			past := s.Readings.PastSpendBounds(cur.ID, firstSpend, now)
+			var step *int64
+			if n, ok := steps[cur.ID]; ok {
+				step = &n
+			}
+			l, previous, next, err := pickWindow(cur, step, past)
+			if err != nil {
+				return out, err
+			}
+			if !l.Start.Equal(cur.Start) {
+				if l, err = s.Readings.FillPastSpend(l, func(from, to time.Time) (float64, error) { return total(h.Key, from, to) }); err != nil {
+					return out, err
+				}
+			}
 			win := statsspend.Window{
+				HasPrevious: previous != 0, HasNext: next != 0, PreviousStart: previous, NextStart: next, NoReading: l.NoReading,
 				Harness: h.Name, LimitID: l.ID, Start: l.Start, End: l.End, Open: l.Open, Percent: l.Percent,
 				Bars: []statsspend.Bar{}, Segments: []statsspend.Segment{}, Outages: []statsspend.Outage{}, ResetEarly: []time.Time{},
 				GapMark: l.GapMark, ShowDollars: l.ShowDollars, Dollars: l.Dollars,

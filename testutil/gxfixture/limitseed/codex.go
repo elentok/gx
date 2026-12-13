@@ -28,6 +28,9 @@ type CodexRollout struct {
 	// Unreadable writes a file whose first line is not a rollout, so the fill
 	// cannot read it. Its ID starts with the date the file name carries.
 	Unreadable bool
+	// ModTime is the file's last write when set: an unreadable rollout makes
+	// every day from its name to its last write partial, which is today otherwise.
+	ModTime time.Time
 	// Parent makes this a fork: its first Replay lines are the parent's first
 	// requests, written again at Start.
 	Parent string
@@ -88,6 +91,11 @@ func (u *CodexUsage) Seed(home string) error {
 		}
 		if err := os.WriteFile(path, body, 0o644); err != nil {
 			return err
+		}
+		if !r.ModTime.IsZero() {
+			if err := os.Chtimes(path, r.ModTime, r.ModTime); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

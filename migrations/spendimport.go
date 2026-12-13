@@ -236,11 +236,8 @@ func fillClaude(e Env, home string, spend *spendstore.Store) (int, error) {
 // fillCodex stores every Codex rollout with the groups the data of the
 // projects names. FillCodex also sets the Codex day coverage.
 func fillCodex(e Env, spend *spendstore.Store) error {
-	groups, err := CodexEvidence(e.Dirs, spendRoots(e))
-	if err != nil {
-		return err
-	}
-	return fillCodexRollouts(e.Dirs.CodexHome(), spend, time.Local, groups)
+	groups, projects := CodexSpendEvidence(e.Dirs, spendRoots(e))
+	return fillCodexRollouts(e.Dirs.CodexHome(), spend, time.Local, groups, projects)
 }
 
 // spendRoots are the projects of the ticket store that holds e.Root, so each

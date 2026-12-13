@@ -83,7 +83,7 @@ func TestCodexImport_PastQueueRolloutReadsItsGroupFromEvidence(t *testing.T) {
 
 func TestCodexImport_MarkerWaitsForTheCodexFill(t *testing.T) {
 	env, state := ledgerFixture(t)
-	fillCodexRollouts = func(string, *spendstore.Store, *time.Location, map[string]string) error {
+	fillCodexRollouts = func(string, *spendstore.Store, *time.Location, map[string]string, spendcollect.ProjectEvidence) error {
 		return errors.New("codex fill failed")
 	}
 	t.Cleanup(func() { fillCodexRollouts = spendcollect.FillCodex })

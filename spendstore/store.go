@@ -46,7 +46,10 @@ type Record struct {
 	Day     string
 	Root    string
 	Project string
-	Group   string
+	// Cwd is the root rollout's working folder as the rollout names it. Codex
+	// only; "" for Claude and imported rows. Kept as first seen, like Project.
+	Cwd   string
+	Group string
 	// Reason says why a Claude record is in the Other group; "" elsewhere.
 	Reason string
 	Model  string // Codex only
@@ -112,7 +115,29 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("spendstore: create schema: %w", err)
 	}
+	if err := s.addCwdColumn(); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("spendstore: add cwd column: %w", err)
+	}
 	return s, nil
+}
+
+// addCwdColumn upgrades a file made before the cwd column existed. It is safe
+// to run on every open.
+func (s *Store) addCwdColumn() error {
+	var n int
+	err := s.db.QueryRow(`SELECT count(*) FROM pragma_table_info('record') WHERE name = 'cwd'`).Scan(&n)
+	if err != nil || n > 0 {
+		return err
+	}
+	_, err = s.db.Exec(`ALTER TABLE record ADD COLUMN cwd TEXT NOT NULL DEFAULT ''`)
+	if err != nil {
+		// A second handle may have added it between the check and the alter.
+		if err2 := s.db.QueryRow(`SELECT count(*) FROM pragma_table_info('record') WHERE name = 'cwd'`).Scan(&n); err2 == nil && n > 0 {
+			return nil
+		}
+	}
+	return err
 }
 
 func escapePath(p string) string {
@@ -130,6 +155,7 @@ CREATE TABLE IF NOT EXISTS record (
 	day         TEXT NOT NULL,
 	root        TEXT NOT NULL,
 	project     TEXT NOT NULL,
+	cwd         TEXT NOT NULL DEFAULT '',
 	grp         TEXT NOT NULL,
 	reason      TEXT NOT NULL DEFAULT '',
 	model      TEXT NOT NULL,
@@ -214,9 +240,9 @@ func (s *Store) Upsert(r Record) error {
 		oldAt  sql.NullInt64
 		exists = true
 	)
-	err = tx.QueryRow(`SELECT harness, at, day, root, project, grp, reason, model,
+	err = tx.QueryRow(`SELECT harness, at, day, root, project, cwd, grp, reason, model,
 		input, output, cache_read, cache_write, prompt, dollars FROM record WHERE id = ?`, r.ID).
-		Scan(&old.Harness, &oldAt, &old.Day, &old.Root, &old.Project, &old.Group, &old.Reason, &old.Model,
+		Scan(&old.Harness, &oldAt, &old.Day, &old.Root, &old.Project, &old.Cwd, &old.Group, &old.Reason, &old.Model,
 			&old.Input, &old.Output, &old.CacheRead, &old.CacheWrite, &old.Prompt, &old.Dollars)
 	if errors.Is(err, sql.ErrNoRows) {
 		exists = false
@@ -226,7 +252,7 @@ func (s *Store) Upsert(r Record) error {
 
 	merged := r
 	if exists {
-		merged.Day, merged.Root, merged.Project, merged.Group, merged.Reason = old.Day, old.Root, old.Project, old.Group, old.Reason
+		merged.Day, merged.Root, merged.Project, merged.Cwd, merged.Group, merged.Reason = old.Day, old.Root, old.Project, old.Cwd, old.Group, old.Reason
 		merged.At = mergeAt(oldAt, r.At)
 		// The earliest copy of a streamed response sets its day.
 		if r.Harness == HarnessClaude && oldAt.Valid && !r.At.IsZero() && r.At.UnixNano() < oldAt.Int64 && r.Day != "" {
@@ -238,9 +264,9 @@ func (s *Store) Upsert(r Record) error {
 		}
 	}
 	_, err = tx.Exec(`INSERT OR REPLACE INTO record
-		(id, harness, at, day, root, project, grp, reason, model, input, output, cache_read, cache_write, prompt, dollars)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		merged.ID, merged.Harness, nullableAt(merged.At), merged.Day, merged.Root, merged.Project, merged.Group, merged.Reason, merged.Model,
+		(id, harness, at, day, root, project, cwd, grp, reason, model, input, output, cache_read, cache_write, prompt, dollars)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		merged.ID, merged.Harness, nullableAt(merged.At), merged.Day, merged.Root, merged.Project, merged.Cwd, merged.Group, merged.Reason, merged.Model,
 		merged.Input, merged.Output, merged.CacheRead, merged.CacheWrite, merged.Prompt, merged.Dollars)
 	if err != nil {
 		return err
@@ -266,9 +292,9 @@ func (s *Store) Get(id string) (Record, bool, error) {
 		r  Record
 		at sql.NullInt64
 	)
-	err := s.db.QueryRow(`SELECT id, harness, at, day, root, project, grp, reason, model,
+	err := s.db.QueryRow(`SELECT id, harness, at, day, root, project, cwd, grp, reason, model,
 		input, output, cache_read, cache_write, prompt, dollars FROM record WHERE id = ?`, id).
-		Scan(&r.ID, &r.Harness, &at, &r.Day, &r.Root, &r.Project, &r.Group, &r.Reason, &r.Model,
+		Scan(&r.ID, &r.Harness, &at, &r.Day, &r.Root, &r.Project, &r.Cwd, &r.Group, &r.Reason, &r.Model,
 			&r.Input, &r.Output, &r.CacheRead, &r.CacheWrite, &r.Prompt, &r.Dollars)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Record{}, false, nil
@@ -407,6 +433,44 @@ func (s *Store) RewriteGroup(root, group string) (int64, error) {
 	return res.RowsAffected()
 }
 
+// RewriteProject sets the project of every Codex record of root and returns how
+// many records changed. A second identical call returns 0.
+func (s *Store) RewriteProject(root, project string) (int64, error) {
+	res, err := s.db.Exec(`UPDATE record SET project = ? WHERE harness = ? AND root = ? AND project <> ?`,
+		project, HarnessCodex, root, project)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+// OldCodexRoots maps each root of the Codex records that have no cwd yet to the
+// project they hold, which before the cwd column was the working folder.
+func (s *Store) OldCodexRoots() (map[string]string, error) {
+	rows, err := s.db.Query(`SELECT root, project FROM record WHERE harness = ? AND cwd = '' GROUP BY root`, HarnessCodex)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var root, project string
+		if err := rows.Scan(&root, &project); err != nil {
+			return nil, err
+		}
+		out[root] = project
+	}
+	return out, rows.Err()
+}
+
+// SetCodexCwd gives every Codex record of root that has no cwd the cwd and the
+// project. Records that already have a cwd are left alone.
+func (s *Store) SetCodexCwd(root, cwd, project string) error {
+	_, err := s.db.Exec(`UPDATE record SET cwd = ?, project = ? WHERE harness = ? AND root = ? AND cwd = ''`,
+		cwd, project, HarnessCodex, root)
+	return err
+}
+
 // RenameGroup gives every record of group the name to.
 func (s *Store) RenameGroup(from, to string) error {
 	_, err := s.db.Exec(`UPDATE record SET grp = ? WHERE grp = ?`, to, from)
@@ -490,6 +554,17 @@ func (s *Store) CoverageFirstDay(harness string) (string, error) {
 	}
 	if day == nil {
 		return "", nil
+	}
+	return *day, nil
+}
+
+// FirstSpendDay is the earliest local day with a record or a stored coverage
+// of harness, "" when there is none.
+func (s *Store) FirstSpendDay(harness string) (string, error) {
+	var day *string
+	err := s.db.QueryRow(`SELECT MIN(d) FROM (SELECT MIN(day) AS d FROM record WHERE harness = ? UNION ALL SELECT MIN(day) FROM coverage WHERE harness = ?)`, harness, harness).Scan(&day)
+	if err != nil || day == nil {
+		return "", err
 	}
 	return *day, nil
 }

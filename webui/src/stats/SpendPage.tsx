@@ -1,20 +1,23 @@
-import { Box, Link, Text } from "@chakra-ui/react"
+import { Box, Text } from "@chakra-ui/react"
+import { useEffect, useState } from "react"
 import { useSearchParams } from "react-router"
 import { useConnectionContext } from "../connection"
 import type { DayCoverage, Window } from "../generated/server"
-import { DetailPage } from "../page/DetailPage"
 import { PageHeader } from "../page/PageHeader"
 import { PageIcon } from "../page/PageIcon"
 import { Button } from "../ui/button/Button"
 import { Card } from "../ui/card/Card"
 import { FullScreenLoader } from "../ui/loader/FullScreenLoader"
 import { GxMenu, type MenuEntry } from "../ui/menu/Menu"
+import { TextBox } from "../ui/text-box/TextBox"
 import { exactMoney } from "../ui/stat-card/format"
 import { useFetchedReady } from "../useReady"
 import { useDevice } from "../useWide"
 import { formatDuration } from "./costCards"
 import { Section } from "./Section"
+import { barSizeName } from "./spendBars"
 import { gapLine, notOpenLine, windowCoverage } from "./spendCoverage"
+import { type DateRange, localDay, rangeError } from "./spendRange"
 import { SpendChart } from "./SpendChart"
 import { useSpend, type FetchSpend } from "./spend"
 import { clockOf, isFiveHour, windowLength } from "./spendWindow"
@@ -27,6 +30,7 @@ const cardPart = (w: Window) => `${w.harness.toLowerCase()}-${isFiveHour(w) ? "5
 
 /** `short` is the phone line: the big amount above it already says "at least", and it must fit one row. */
 export function limitLine(w: Window, now: number, atLeast = false, short = false): string {
+  if (w.no_reading) return "No limit reading"
   const head = `Limit at ${Math.round(w.percent)}%`
   if (w.percent <= 0) return head
   const secs = Math.max(0, Math.round((new Date(w.end as string).getTime() - now) / 1000))
@@ -35,7 +39,49 @@ export function limitLine(w: Window, now: number, atLeast = false, short = false
       ? ` · ${exactMoney(w.dollars)} per point`
       : ` · ${atLeast ? "at least " : ""}${exactMoney(w.dollars)} per limit point`
     : ""
-  return `${head} · resets in ${formatDuration(secs)}${perPoint}`
+  // A past window (it has a next one) already reset.
+  const resets = w.has_next ? "" : ` · resets in ${formatDuration(secs)}`
+  return `${head}${resets}${perPoint}`
+}
+
+/** "<limit id>@<window start>": the value of one `step` URL param. */
+const stepValue = (limitId: string, start: number) => `${limitId}@${start}`
+
+function StepButtons({
+  w,
+  onStep,
+}: {
+  w: Window
+  onStep: (limitId: string, start: number | null) => void
+}) {
+  return (
+    <Box display="flex" gap="2" mt="2" data-testid="spend-step">
+      <Button
+        emphasis="secondary"
+        size="sm"
+        disabled={!w.has_previous}
+        onClick={() => onStep(w.limit_id, w.previous_start)}
+      >
+        Previous
+      </Button>
+      <Button
+        emphasis="secondary"
+        size="sm"
+        disabled={!w.has_next}
+        onClick={() => onStep(w.limit_id, w.next_start)}
+      >
+        Next
+      </Button>
+      <Button
+        emphasis="ghost"
+        size="sm"
+        disabled={!w.has_next}
+        onClick={() => onStep(w.limit_id, null)}
+      >
+        Current
+      </Button>
+    </Box>
+  )
 }
 
 function GroupPicker({
@@ -73,8 +119,151 @@ function GroupPicker({
   )
 }
 
-function WindowCard({ w, days, group }: { w: Window; days: DayCoverage[]; group: string }) {
+const DAY_TEXT = /^\d{4}-\d{2}-\d{2}$/
+
+/** A "YYYY-MM-DD" text box: the URL changes only when the typed day is whole (or emptied). */
+function DateField({
+  label,
+  value,
+  onChange,
+}: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+}) {
+  const [draft, setDraft] = useState(value)
+  useEffect(() => setDraft(value), [value])
+  return (
+    <TextBox
+      kind="line"
+      label={label}
+      name={label.toLowerCase()}
+      placeholder="YYYY-MM-DD"
+      verbatim
+      value={draft}
+      onChange={(e) => {
+        const text = e.currentTarget.value.trim()
+        setDraft(text)
+        if (text === "" || DAY_TEXT.test(text)) onChange(text)
+      }}
+      w="150px"
+    />
+  )
+}
+
+function RangeInputs({
+  range,
+  onChange,
+  onCurrent,
+}: {
+  range: Partial<DateRange>
+  onChange: (key: "from" | "to", value: string) => void
+  onCurrent: () => void
+}) {
+  const field = (key: "from" | "to", label: string) => (
+    <DateField label={label} value={range[key] ?? ""} onChange={(v) => onChange(key, v)} />
+  )
+  return (
+    <Box
+      display="flex"
+      alignItems="center"
+      flexWrap="wrap"
+      gap="3"
+      mt="3"
+      data-testid="spend-range"
+    >
+      {field("from", "From")}
+      {field("to", "To")}
+      <Button emphasis="ghost" size="sm" disabled={!range.from && !range.to} onClick={onCurrent}>
+        Current
+      </Button>
+    </Box>
+  )
+}
+
+/** A custom range card: the whole range, stacked by Agent group, dollars only. */
+function RangeCard({
+  w,
+  days,
+  group,
+  phone,
+}: {
+  w: Window
+  days: DayCoverage[]
+  group: string
+  phone: boolean
+}) {
+  const now = Date.now()
+  const coverage = windowCoverage(w, days, now)
+  const note = [
+    w.at_least && w.gap_line,
+    group && `Showing ${group} only.`,
+    coverage.partial.length > 0 &&
+      `Spend may be incomplete on ${coverage.partial.map((p) => p.label).join(", ")}.`,
+  ]
+    .filter((line): line is string => typeof line === "string" && line !== "")
+    .map((line) => (/[.!?]$/.test(line) ? line : `${line}.`))
+    .join(" ")
+  return (
+    <Card data-mock-part={`${w.harness.toLowerCase()}-range-card`}>
+      <Box
+        display="flex"
+        justifyContent="space-between"
+        alignItems="baseline"
+        flexWrap="wrap"
+        columnGap="2"
+        mb="1"
+      >
+        <Text fontFamily="condensed" fontSize="17px" fontWeight="600">
+          {w.harness} · custom range
+        </Text>
+        <Text color="text.dim" fontSize="13px">
+          {barSizeName(w.bar_minutes)}
+        </Text>
+      </Box>
+      <Box display="flex" alignItems="baseline" gap="2">
+        <Text fontSize="30px" fontWeight="600" lineHeight="1.2" whiteSpace="nowrap">
+          {w.at_least && (
+            <Text as="span" fontSize="13px" fontWeight="400" color="text.dim">
+              at least{" "}
+            </Text>
+          )}
+          {exactMoney(w.total)}
+        </Text>
+        <Text color="text.dim" fontSize="13px" whiteSpace={phone ? "nowrap" : undefined}>
+          estimated {group ? `${group} ` : ""}spend in this range
+        </Text>
+      </Box>
+      {w.empty && (
+        <Text color="text.muted" fontSize="13px">
+          {w.empty}
+        </Text>
+      )}
+      <SpendChart w={w} now={now} coverage={coverage} group={group} range />
+      {note && (
+        <Text color="text.dim" fontSize="13px" mt="2">
+          {note}
+        </Text>
+      )}
+    </Card>
+  )
+}
+
+function WindowCard({
+  w,
+  days,
+  group,
+  onStep,
+  range,
+}: {
+  w: Window
+  days: DayCoverage[]
+  group: string
+  onStep: (limitId: string, start: number | null) => void
+  range: boolean
+}) {
   const phone = useDevice() === "phone"
+  if (range) return <RangeCard w={w} days={days} group={group} phone={phone} />
   if (!w.open) {
     return (
       <Card title={titleOf(w)} data-mock-part={cardPart(w)}>
@@ -82,6 +271,7 @@ function WindowCard({ w, days, group }: { w: Window; days: DayCoverage[]; group:
         <Text color="text.dim" fontSize="sm">
           {notOpenLine(w)}
         </Text>
+        {(w.has_previous || w.has_next) && <StepButtons w={w} onStep={onStep} />}
       </Card>
     )
   }
@@ -138,32 +328,63 @@ function WindowCard({ w, days, group }: { w: Window; days: DayCoverage[]; group:
           {note}
         </Text>
       )}
+      <StepButtons w={w} onStep={onStep} />
     </Card>
   )
 }
 
-export function SpendPage({ fetchSpend }: { fetchSpend?: FetchSpend }) {
-  const conn = useConnectionContext()
+/** The Spend URL params: group, custom range and past-window steps, each change replacing history. */
+function useSpendParams() {
   const [params, setParams] = useSearchParams()
-  const group = params.get("group") ?? ""
-  const { spend, failed, source, retry } = useSpend(fetchSpend, conn, group)
-  useFetchedReady({ failed, source })
-  const pick = (value: string) =>
+  const edit = (change: (next: URLSearchParams) => void) =>
     setParams(
       (prev) => {
         const next = new URLSearchParams(prev)
-        if (value) next.set("group", value)
-        else next.delete("group")
+        change(next)
         return next
       },
       { replace: true },
     )
+  const group = params.get("group") ?? ""
+  const from = params.get("from") ?? ""
+  const to = params.get("to") ?? ""
+  const range: DateRange | undefined = from && to ? { from, to } : undefined
+  const setValue = (key: string, value: string) => (next: URLSearchParams) => {
+    if (value) next.set(key, value)
+    else next.delete(key)
+  }
+  return {
+    group,
+    from,
+    to,
+    range,
+    // A custom range has no past-window steps.
+    steps: range ? [] : params.getAll("step"),
+    setGroup: (value: string) => edit(setValue("group", value)),
+    setRange: (key: "from" | "to", value: string) => edit(setValue(key, value)),
+    clearRange: () =>
+      edit((next) => {
+        next.delete("from")
+        next.delete("to")
+      }),
+    // `start` null returns that limit to its current window; other limits keep their step.
+    step: (limitId: string, start: number | null) =>
+      edit((next) => {
+        const kept = next.getAll("step").filter((s) => !s.startsWith(`${limitId}@`))
+        next.delete("step")
+        for (const s of kept) next.append("step", s)
+        if (start !== null) next.append("step", stepValue(limitId, start))
+      }),
+  }
+}
+
+export function SpendPage({ fetchSpend }: { fetchSpend?: FetchSpend }) {
+  const { group, from, to, range, setGroup: pick, setRange, clearRange: current } = useSpendParams()
+  // Decided here, before any fetch: a range the page rejects never reaches the server.
+  const error = range ? rangeError(range, localDay(Date.now())) : ""
   return (
-    <DetailPage title={{ kind: "Stats" }}>
+    <>
       <Box data-mock-part="header">
-        <Link href="#/stats" display="inline-block" mb="2" color="text.dim" opacity="1">
-          ← Stats
-        </Link>
         <PageHeader
           title="Spend"
           wrapSubtitle
@@ -171,7 +392,29 @@ export function SpendPage({ fetchSpend }: { fetchSpend?: FetchSpend }) {
           subtitle="Estimated dollars · all projects · times on your local clock"
         />
       </Box>
-      <GroupPicker groups={spend?.groups ?? []} group={group} onPick={pick} />
+      <RangeInputs range={{ from, to }} onChange={setRange} onCurrent={current} />
+      {error ? (
+        <>
+          <GroupPicker groups={[]} group={group} onPick={pick} />
+          <Text role="alert" color="text.muted" mt="6" data-testid="spend-range-error">
+            {error}
+          </Text>
+        </>
+      ) : (
+        <SpendBody fetchSpend={fetchSpend} />
+      )}
+    </>
+  )
+}
+
+function SpendBody({ fetchSpend }: { fetchSpend?: FetchSpend }) {
+  const conn = useConnectionContext()
+  const { group, range, steps, setGroup, step } = useSpendParams()
+  const { spend, failed, source, retry } = useSpend(fetchSpend, conn, group, steps, range)
+  useFetchedReady({ failed, source })
+  return (
+    <>
+      <GroupPicker groups={spend?.groups ?? []} group={group} onPick={setGroup} />
       {failed ? (
         <Box mt="6" display="flex" alignItems="center" gap="3">
           <Text color="text.muted">Could not load spend</Text>
@@ -181,6 +424,10 @@ export function SpendPage({ fetchSpend }: { fetchSpend?: FetchSpend }) {
         </Box>
       ) : !spend ? (
         <FullScreenLoader label="Loading spend" />
+      ) : spend.error ? (
+        <Text role="alert" color="text.muted" mt="6" data-testid="spend-range-error">
+          {spend.error}
+        </Text>
       ) : (
         HARNESSES.map((name) => (
           <Section
@@ -194,7 +441,14 @@ export function SpendPage({ fetchSpend }: { fetchSpend?: FetchSpend }) {
             {spend.windows
               .filter((w) => w.harness === name)
               .map((w) => (
-                <WindowCard key={w.limit_id} w={w} days={spend.coverage} group={group} />
+                <WindowCard
+                  key={w.limit_id || w.harness}
+                  w={w}
+                  days={spend.coverage}
+                  group={group}
+                  onStep={step}
+                  range={range !== undefined}
+                />
               ))}
             {spend.lines
               .filter((line) => line.includes(name))
@@ -206,6 +460,6 @@ export function SpendPage({ fetchSpend }: { fetchSpend?: FetchSpend }) {
           </Section>
         ))
       )}
-    </DetailPage>
+    </>
   )
 }

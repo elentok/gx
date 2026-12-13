@@ -473,7 +473,7 @@ worker outcome maps to ticket status, why fixture CLI writes land late, how to s
 and "read `test-results/**/error-context.md` first on a locator failure".
 
 The suite is capped by `maxFlows` in `playwrightguard/budget_test.go`, which equals the number of
-`test(` calls in `*.e2e.ts` (218). Before you add a flow, add a step to a flow on the same scenario
+`test(` calls in `*.e2e.ts` (227). Before you add a flow, add a step to a flow on the same scenario
 (see `gx-only-e2es`) and keep this file and `maxFlows` in step with the code.
 
 A flow's title starts with its plan number. A flow that absorbed others lists their numbers in its
@@ -731,7 +731,8 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
 
 - **`spend.e2e.ts` Spend page** (scenario `spend-page`, one server per shape)
   - **254. Spend page: cards, bars, limit line, group picker and phone** (shape `desktop`)
-    - Stats "Spend →" link, heading, subtitle, "← Stats"; the three cards, 15-minute and hourly bars, money total and
+    - Stats section switcher opens Spend (current entry marked), heading, subtitle;
+    - the three cards, 15-minute and hourly bars, money total and
       "Limit at N% · resets in … per limit point"; the one-line "Codex has no 5-hour limit" note;
     - legend groups (Design and Judge, no Triage or "Interactive", "Outside gx" on Codex); limit line, gap mark,
       "Reset early", "No limit reading", bar tooltip;
@@ -745,6 +746,14 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     no bars, total or limit line.
   - **259. Spend page: coverage gaps** (shape `gaps`): "No spend data" band, partial day overlay and note, "at least $",
     the Codex 5-hour window "at least $0.00" with a partial day, marks kept under a group filter.
+  - **262. Spend page: previous windows** (shape `history`): Claude 5-hour Previous twice to the early-reset cut
+    window ("Reset early", no Now, no shaded future), reload of the `?step=` URL, group picker keeps the step,
+    Previous to the first spend day ("No limit reading", no per-point figure, Previous disabled), Next and Current
+    back; the weekly card steps back to its first spend day.
+  - **261. Spend page: custom range** (shape `range`): typed From and To in the URL and the same range after a reload,
+    the "Now" marker with nothing shaded after it, "No data" and partial bands, "at least $" and the gap line, "No
+    Codex spend in this range", "15-minute", "Hourly" and "Daily" bars, the group picker keeping From and To, the
+    three inline errors with no chart, and Current back to the windows.
 
 ### `design.e2e.ts`
 
@@ -1238,21 +1247,37 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
 
 ## Stats, health, disk and checks (`stats`, `health`, `disk`, `check-lock`, `checks`)
 
+- **`stats-sections.e2e.ts`:** **260. Stats section switcher: URLs, Pinned, shared params and phone** (scenario
+  `limit-burn`, one declared reload for the request count)
+  - 1100 px: sidebar with the nine entries and the current one marked, no Spend header button; each entry opens
+    `#/stats/<slug>` and its section; `#/stats` lands on throughput; an unknown slug ends on throughput and Back leaves
+    to the previous page;
+  - Pinned: no entry with nothing pinned; an open empty `#/stats/pinned` shows "Nothing pinned. Pin a card to see it
+    here."; a pin adds the entry and moves the card; the last unpin keeps the URL and entry until the Person leaves;
+  - Project and Range carry between old sections; the Spend URL has neither; no `group` reaches Cost; one `/v1/stats`
+    request across Throughput, Cost and Friction;
+  - 390 px: no sidebar, a "Section" dropdown with the same entries.
 - **`stats.e2e.ts`:** **184. Live token ledger (and 182. Stats limit burn, phone)**
   - (declares one reload, on the stats route, so the Web performance counts start from a real hard load; also: web
-    performance counts rise after a click and a hidden page, the Web performance region sits after Launch, the Include
+    performance counts rise after a click and a hidden page, the Include
     dev toggle round trip, and the Hard loads and Route changes tabs with their cards);
-  - the old Tokens and "Spend (est.)" cards show a Codex undercount note with a link to `#/stats/spend`, and the
-    tooltip totals still match the CLI;
+  - the Tokens card tooltip totals match the CLI's `tokens_spend` groups after each live append (the lines carry
+    request ids, spend.db counts a response once per request id); the groups are spend.db's (Chat, Design, Other,
+    Queue, Queue implement), so One-off and Judge do not show;
+  - the "Spend (est.)" card shows the seeded Codex spend (Chat $1.25 on the no-project day, Queue $1.25 for a
+    checkout plus a worktree session on the next day); a $0.25 Chat record on a day with an unreadable rollout
+    and the day with the Claude interval cut say "may be incomplete: <Harness>"; the no-bar day 15 days ago has
+    no bar; "Unassigned (whole range)" shows only with a project picked;
   - pin round trip: "Tickets merged" then "Pause endings" are pinned through the real server;
   - a second page of the same login loads both under "Pinned" in pin order, and shows an unpin after it gets focus;
   - layout on the default range: 3, 2 and 1 card columns at 1160px, 800px and 390px, charts 110px high, no bar wider
     than 22px and no sideways scroll;
   - "Claude Agent groups" card on `range=30` (the live seed has no ticket, so all spend is unassigned Other; the CLI is
     the oracle): Day tooltips for the boundary date, the observed zero (no coverage flag), the unavailable date and the
-    interrupted date (spend and "Incomplete coverage"); one "Other 100.0%" share with its reason disclosure; Week
-    (Sunday start) keeps the interrupted and unavailable weeks flagged with their sums and leaves the pie unchanged;
-    one project shows the empty share with its coverage; the "2 weeks" range follows the CLI's first date and total;
+    interrupted date (spend and "Incomplete coverage"), all groups listed at $0.00 on the zero day; the CLI's
+    Other share beside the live lines' groups, with its reason disclosure; Week (Sunday start) keeps the interrupted
+    and unavailable weeks flagged with their sums and leaves the pie unchanged; one project shows its own share
+    without Other and keeps the coverage note; the "2 weeks" range follows the CLI's first date and total;
     on a phone the card and share stay inside 375px in Day and Week with no sideways scroll;
   - **57. Stats, Grilling and Design sections, phone and wide.**
     - (scenario `design-stats`: the Grilling cards stack on a phone; the five Design boxes show in one column on a

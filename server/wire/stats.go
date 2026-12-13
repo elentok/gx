@@ -63,6 +63,28 @@ type StatsCost struct {
 	Partial bool             `json:"partial"`
 }
 
+// StatsTokenSpendDay is one day of the Tokens and Spend (est.) cards.
+// Claude and Codex are each harness's coverage: observed, partial or
+// unavailable. NoBar is set when both are unavailable. Incomplete names the
+// harnesses with a gap ("claude", "codex") on a day that still has a bar.
+type StatsTokenSpendDay struct {
+	Claude     string   `json:"claude"`
+	Codex      string   `json:"codex"`
+	NoBar      bool     `json:"no_bar,omitempty"`
+	Incomplete []string `json:"incomplete,omitempty"`
+}
+
+// StatsTokenSpend is the data of the Tokens and Spend (est.) cards, read from
+// spend.db. Groups holds only the Agent groups with spend in the range, and
+// each has one point per entry of Stats.Days; Harness splits a point by
+// harness. Unassigned is set only when a project is picked: the total of the
+// records with no project.
+type StatsTokenSpend struct {
+	Days       []StatsTokenSpendDay `json:"days"`
+	Groups     []StatsCostGroup     `json:"groups"`
+	Unassigned *StatsHarnessAmount  `json:"unassigned,omitempty"`
+}
+
 // StatsFriction is the Friction section. The per-day maps are keyed by
 // reason, event type or ending source.
 type StatsFriction struct {
@@ -100,10 +122,12 @@ type Stats struct {
 	ComingDays []string        `json:"coming_days,omitempty"`
 	Throughput StatsThroughput `json:"throughput"`
 	Cost       StatsCost       `json:"cost"`
-	Friction   StatsFriction   `json:"friction"`
-	Launch     StatsLaunch     `json:"launch"`
-	Grilling   StatsGrilling   `json:"grilling"`
-	LimitBurn  StatsLimitBurns `json:"limit_burn"`
+	// TokensSpend feeds the Tokens and Spend (est.) cards, from spend.db.
+	TokensSpend StatsTokenSpend `json:"tokens_spend"`
+	Friction    StatsFriction   `json:"friction"`
+	Launch      StatsLaunch     `json:"launch"`
+	Grilling    StatsGrilling   `json:"grilling"`
+	LimitBurn   StatsLimitBurns `json:"limit_burn"`
 	// ClaudeSpend is account-wide: the project filter does not change it.
 	ClaudeSpend spendlimit.StatsSpend     `json:"claude_spend"`
 	Designs     statsdesigns.StatsDesigns `json:"designs"`

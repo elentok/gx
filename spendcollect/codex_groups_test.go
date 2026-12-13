@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/spendcollect"
+	"github.com/elentok/gx/spendstore"
 )
 
 // writeFamily writes a root rollout "r" and a child "c" of it, plus an
@@ -40,6 +41,93 @@ func TestFillCodexChildTakesRootGroup(t *testing.T) {
 	g.fill()
 	if got := g.get("c#550").Group; got != "Other" {
 		t.Errorf("child of an Other root = %q, want Other", got)
+	}
+}
+
+func checkoutOf(folder, project string) func(string) string {
+	return func(cwd string) string {
+		if cwd == folder {
+			return project
+		}
+		return ""
+	}
+}
+
+func TestFillCodexProjectOrderAndCwd(t *testing.T) {
+	// Evidence wins over the checkout.
+	f := newFixture(t)
+	writeFamily(f)
+	f.fillProjects(nil, spendcollect.ProjectEvidence{Roots: map[string]string{"r": "gx"}, Checkout: checkoutOf("/work", "other")})
+	for _, id := range []string{"r#1100", "c#550"} {
+		if r := f.get(id); r.Project != "gx" || r.Cwd != "/work" {
+			t.Errorf("%s project=%q cwd=%q, want gx and /work (child takes the root's)", id, r.Project, r.Cwd)
+		}
+	}
+
+	// No evidence: the checkout holding the folder.
+	g := newFixture(t)
+	writeFamily(g)
+	g.fillProjects(nil, spendcollect.ProjectEvidence{Checkout: checkoutOf("/work", "gx")})
+	if r := g.get("o#11"); r.Project != "gx" || r.Cwd != "/work" {
+		t.Errorf("checkout project=%q cwd=%q, want gx and /work", r.Project, r.Cwd)
+	}
+
+	// Neither: "", never the folder's base name.
+	h := newFixture(t)
+	writeFamily(h)
+	h.fillProjects(nil, spendcollect.ProjectEvidence{Checkout: checkoutOf("/elsewhere", "gx")})
+	if r := h.get("o#11"); r.Project != "" || r.Cwd != "/work" {
+		t.Errorf("unassigned project=%q cwd=%q, want empty and /work", r.Project, r.Cwd)
+	}
+}
+
+func TestFillCodexReReadKeepsProjectAndCwd(t *testing.T) {
+	f := newFixture(t)
+	f.write("sessions/r.jsonl", metaLine("r", "", false), turn("gpt-5.5"), tc(time.Second, 1000, 100, 1000, 100))
+	f.fillProjects(nil, spendcollect.ProjectEvidence{Checkout: checkoutOf("/work", "guess")})
+
+	f.write("sessions/r.jsonl", metaLine("r", "", false), turn("gpt-5.5"),
+		tc(time.Second, 1000, 100, 1000, 100), tc(2*time.Second, 2000, 200, 1000, 100))
+	f.fillProjects(nil, spendcollect.ProjectEvidence{Roots: map[string]string{"r": "gx"}})
+	for _, id := range []string{"r#1100", "r#2200"} {
+		if r := f.get(id); r.Project != "guess" || r.Cwd != "/work" {
+			t.Errorf("%s project=%q cwd=%q, want guess and /work until the rewrite pass", id, r.Project, r.Cwd)
+		}
+	}
+}
+
+func TestRewriteCodexProjects(t *testing.T) {
+	f := newFixture(t)
+	writeFamily(f)
+	f.fillProjects(nil, spendcollect.ProjectEvidence{Checkout: checkoutOf("/work", "guess")})
+	claudeRec := spendstore.Record{ID: "cl", Harness: spendstore.HarnessClaude, Day: "2026-03-06", Root: "r", Project: "keep", Group: "Queue"}
+	if err := f.st.Upsert(claudeRec); err != nil {
+		t.Fatal(err)
+	}
+
+	for range 2 {
+		if err := spendcollect.RewriteCodexProjects(f.st, spendcollect.ProjectEvidence{Roots: map[string]string{"r": "gx"}}); err != nil {
+			t.Fatal(err)
+		}
+		for _, id := range []string{"r#1100", "c#550"} {
+			if p := f.get(id).Project; p != "gx" {
+				t.Errorf("%s project = %q, want gx (second run must change nothing)", id, p)
+			}
+		}
+		if p := f.get("o#11").Project; p != "guess" {
+			t.Errorf("unrelated rollout project = %q, want guess", p)
+		}
+		if p := f.get("cl").Project; p != "keep" {
+			t.Errorf("claude project = %q, want keep", p)
+		}
+	}
+
+	// A guess or less evidence never replaces evidence.
+	if err := spendcollect.RewriteCodexProjects(f.st, spendcollect.ProjectEvidence{Roots: map[string]string{"r": ""}, Checkout: checkoutOf("/work", "guess")}); err != nil {
+		t.Fatal(err)
+	}
+	if p := f.get("r#1100").Project; p != "gx" {
+		t.Errorf("project = %q, want gx kept", p)
 	}
 }
 

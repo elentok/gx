@@ -1,6 +1,24 @@
 import { Box, chakra, Link, Text } from "@chakra-ui/react"
-import { Fragment, useLayoutEffect, useRef, type ReactNode } from "react"
-import { useSearchParams } from "react-router"
+import { Fragment, useLayoutEffect, useMemo, useRef, type ReactNode } from "react"
+import {
+  Link as RouterLink,
+  Navigate,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router"
+import { useWide } from "../useWide"
+import type { FetchSpend } from "./spend"
+import { SpendPage } from "./SpendPage"
+import {
+  DEFAULT_SECTION,
+  isSectionSlug,
+  PINNED_SECTION,
+  sectionSearch,
+  STATS_SECTIONS,
+  type StatsSlug,
+} from "./sections"
 import { useConnectionContext } from "../connection"
 import { useFetchedReady } from "../useReady"
 import { useEpicList, type FetchEpicList } from "../epics/list"
@@ -148,16 +166,6 @@ function mentalHealthCards(stats: Stats, axis: DayAxis): ChartCard[] {
 type NodeCard = { id: string; title: string; render: (titleControl: ReactNode) => ReactNode }
 type PageCard = ChartCard | NodeCard
 
-/** The old ledger undercounts Codex; the Spend page has the full figure. */
-function CodexUndercountNote() {
-  return (
-    <Text data-testid="codex-undercount-note" fontSize="xs" color="text.muted" mt="1">
-      Codex totals here undercount: the old token ledger counts only sessions gx launched and misses
-      compressed rollouts. <Link href="#/stats/spend">Full figure on the Spend page →</Link>
-    </Text>
-  )
-}
-
 function costCards(stats: Stats, axis: DayAxis, project: string): PageCard[] {
   const spend = stats.claude_spend
   const limitCard: NodeCard[] = spend.limit
@@ -191,9 +199,8 @@ function costCards(stats: Stats, axis: DayAxis, project: string): PageCard[] {
         (g) => g.tokens,
         (h) => h.tokens,
         { short: shortCount, exact: exactCount },
-        (stamps) => (stamps ? " · older days from ticket stamps (lighter)" : ""),
+        project,
       ),
-      footer: <CodexUndercountNote />,
     },
     {
       id: "spend-est",
@@ -205,9 +212,8 @@ function costCards(stats: Stats, axis: DayAxis, project: string): PageCard[] {
         (g) => g.spend,
         (h) => h.dollars,
         { short: shortMoney, exact: exactMoney },
-        () => " · older days count Codex as $0",
+        project,
       ),
-      footer: <CodexUndercountNote />,
     },
     groupSpendCard(stats, axis, "One-off"),
     groupSpendCard(stats, axis, "Judge"),
@@ -404,19 +410,40 @@ function LaunchSteps({ stats }: { stats: Stats }) {
   )
 }
 
+function sectionCards(stats: Stats, project: string) {
+  const axis = axisOf(stats)
+  const throughput = throughputCards(stats, axis)
+  const cost = costCards(stats, axis, project)
+  const grilling = grillingCards(stats, axis)
+  const friction = frictionCards(stats, axis)
+  const launch = launchCards(stats, axis)
+  const mentalHealth = mentalHealthCards(stats, axis)
+  const byId = new Map(
+    [throughput, cost, grilling, friction, launch, mentalHealth].flat().map((c) => [c.id, c]),
+  )
+  return { throughput, cost, grilling, friction, launch, mentalHealth, byId }
+}
+type SectionCards = ReturnType<typeof sectionCards>
+
+// Pinned ids with no card drawn for these stats are skipped.
+const pinnedCardsOf = (byId: Map<string, PageCard>, pins: string[]) =>
+  pins.flatMap((id) => byId.get(id) ?? [])
+
 // The sections' cards, and "Pinned" which takes them out of their sections.
 function ChartSections({
+  slug,
   stats,
-  project,
+  cards,
   pins,
   onToggle,
   children,
 }: {
+  slug: StatsSlug
   stats: Stats
-  project: string
+  cards: SectionCards
   pins: string[]
   onToggle: (id: string, pinned: boolean, onRevert: () => void) => void
-  // Drawn between "Launch" and "Mental health".
+  // The Design or Web performance section, drawn when that one is open.
   children: ReactNode
 }) {
   const root = useRef<HTMLDivElement>(null)
@@ -428,16 +455,7 @@ function ChartSections({
     toFocus.current = null
   })
 
-  const axis = axisOf(stats)
-  const throughput = throughputCards(stats, axis)
-  const cost = costCards(stats, axis, project)
-  const grilling = grillingCards(stats, axis)
-  const friction = frictionCards(stats, axis)
-  const launch = launchCards(stats, axis)
-  const mentalHealth = mentalHealthCards(stats, axis)
-  const byId = new Map(
-    [throughput, cost, grilling, friction, launch, mentalHealth].flat().map((c) => [c.id, c]),
-  )
+  const { throughput, cost, grilling, friction, launch, mentalHealth, byId } = cards
 
   const draw = (card: PageCard) => {
     const pinned = pins.includes(card.id)
@@ -448,9 +466,15 @@ function ChartSections({
         pinned={pinned}
         onToggle={() => {
           toFocus.current = card.id
+          const hadFocus = document.activeElement?.getAttribute("data-pin-id") === card.id
           onToggle(card.id, !pinned, () => {
-            // The person may have moved on while the save was pending.
-            if (document.activeElement?.getAttribute("data-pin-id") === card.id)
+            // The person may have moved on while the save was pending. A card that left this
+            // section took the focus to the body, and comes back with it.
+            const now = document.activeElement
+            if (
+              hadFocus &&
+              (!now || now === document.body || now.getAttribute("data-pin-id") === card.id)
+            )
               toFocus.current = card.id
           })
         }}
@@ -476,29 +500,38 @@ function ChartSections({
       </Section>
     )
   }
-  const pinnedCards = pins.flatMap((id) => byId.get(id) ?? [])
+  const pinnedCards = pinnedCardsOf(byId, pins)
 
   return (
     <Box ref={root}>
-      {pinnedCards.length > 0 && (
+      {slug === "pinned" && (
         <Section id="stats-pinned" mockPart="heading-pinned" title="Pinned" tone="muted">
-          {pinnedCards.map(draw)}
+          {pinnedCards.length === 0 ? (
+            <Text color="text.muted">Nothing pinned. Pin a card to see it here.</Text>
+          ) : (
+            pinnedCards.map(draw)
+          )}
         </Section>
       )}
-      {section("stats-throughput", "heading-throughput", "Throughput", "running", throughput)}
-      {section("stats-cost", "heading-cost", "Cost and effort", "waiting", cost)}
-      {section("stats-grilling", "heading-grilling", "Grilling", "done", grilling)}
-      {section("stats-friction", "heading-friction", "Friction", "paused", friction)}
-      {section(
-        "stats-launch",
-        "heading-launch",
-        "Launch",
-        "running",
-        launch,
-        <LaunchSteps stats={stats} />,
-      )}
-      {children}
-      {section("stats-mental-health", "heading-mental", "Mental health", "waiting", mentalHealth)}
+      {slug === "throughput" &&
+        section("stats-throughput", "heading-throughput", "Throughput", "running", throughput)}
+      {slug === "cost" && section("stats-cost", "heading-cost", "Cost and effort", "waiting", cost)}
+      {slug === "grilling" &&
+        section("stats-grilling", "heading-grilling", "Grilling", "done", grilling)}
+      {slug === "friction" &&
+        section("stats-friction", "heading-friction", "Friction", "paused", friction)}
+      {slug === "launch" &&
+        section(
+          "stats-launch",
+          "heading-launch",
+          "Launch",
+          "running",
+          launch,
+          <LaunchSteps stats={stats} />,
+        )}
+      {(slug === "design" || slug === "web-performance") && children}
+      {slug === "mental-health" &&
+        section("stats-mental-health", "heading-mental", "Mental health", "waiting", mentalHealth)}
     </Box>
   )
 }
@@ -523,17 +556,21 @@ function LoadError({ onRetry }: { onRetry: () => void }) {
   )
 }
 
-export function StatsPage({
-  fetchStats,
-  fetchEpics,
-  fetchPins,
-  postPin,
-}: {
+type StatsProps = {
   fetchStats?: FetchStats
   fetchEpics?: FetchEpicList
   fetchPins?: FetchStatsPins
   postPin?: PostStatsPin
-}) {
+}
+
+// The fetch, the filters and the error sit here, above the section switch, so a section change keeps them.
+function OldSections({
+  slug,
+  fetchStats,
+  fetchEpics,
+  fetchPins,
+  postPin,
+}: StatsProps & { slug: StatsSlug }) {
   const conn = useConnectionContext()
   const [params, setParams] = useSearchParams()
   const range = parseRange(params.get("range"))
@@ -574,18 +611,16 @@ export function StatsPage({
       return next
     })
 
+  const cards = useMemo(() => (stats ? sectionCards(stats, project) : undefined), [stats, project])
+  const hasPinned = !!cards && !!pins.pins && pinnedCardsOf(cards.byId, pins.pins).length > 0
+
   return (
-    <DetailPage title={{ kind: "Stats" }}>
+    <Layout slug={slug} hasPinned={hasPinned}>
       <Box data-mock-part="header">
         <PageHeader
           title="Stats"
           icon={<PageIcon kind="stats" />}
           subtitle={`${project || "All projects"} · ${rangeSubtitle(range)}`}
-          actions={
-            <Button asChild emphasis="secondary" size="sm">
-              <a href="#/stats/spend">Spend</a>
-            </Button>
-          }
         />
       </Box>
       <Box
@@ -624,25 +659,129 @@ export function StatsPage({
       </Box>
       {loadFailed ? (
         <LoadError onRetry={retryFailed} />
-      ) : !stats || !pins.pins ? (
+      ) : !stats || !cards || !pins.pins ? (
         <FullScreenLoader label="Loading stats" />
       ) : (
         <Box aria-busy={stale} opacity={stale ? 0.5 : 1} transition="opacity 0.15s">
           {refetchFailed && <LoadError onRetry={retryFailed} />}
-          <ChartSections stats={stats} project={project} pins={pins.pins} onToggle={pins.toggle}>
-            <DesignStats designs={stats.designs} />
-            <WebPerformance
-              data={stats.web_performance}
-              days={stats.days}
-              range={range}
-              tab={perfTab}
-              onTab={(t) => set("perf", t === "hard" ? "" : t)}
-              includeDev={includeDev}
-              onIncludeDev={(on) => set("dev", on ? "1" : "")}
-            />
+          <ChartSections
+            slug={slug}
+            stats={stats}
+            cards={cards}
+            pins={pins.pins}
+            onToggle={pins.toggle}
+          >
+            {slug === "design" ? (
+              <DesignStats designs={stats.designs} />
+            ) : (
+              <WebPerformance
+                data={stats.web_performance}
+                days={stats.days}
+                range={range}
+                tab={perfTab}
+                onTab={(t) => set("perf", t === "hard" ? "" : t)}
+                includeDev={includeDev}
+                onIncludeDev={(on) => set("dev", on ? "1" : "")}
+              />
+            )}
           </ChartSections>
         </Box>
       )}
+    </Layout>
+  )
+}
+
+function Layout({
+  slug,
+  hasPinned,
+  children,
+}: {
+  slug: StatsSlug
+  hasPinned: boolean
+  children: ReactNode
+}) {
+  const wide = useWide()
+  return (
+    <DetailPage title={{ kind: "Stats" }}>
+      <Box display="flex" flexDirection={wide ? "row" : "column"} gap="6" alignItems="flex-start">
+        {/* Open Pinned stays listed after its last unpin, until the person leaves it. */}
+        <Switcher slug={slug} showPinned={hasPinned || slug === "pinned"} />
+        <Box flex="1" minW="0" w="full">
+          {children}
+        </Box>
+      </Box>
     </DetailPage>
+  )
+}
+
+function Switcher({ slug, showPinned }: { slug: StatsSlug; showPinned: boolean }) {
+  const wide = useWide()
+  const { search } = useLocation()
+  const navigate = useNavigate()
+  const entries = showPinned ? [PINNED_SECTION, ...STATS_SECTIONS] : STATS_SECTIONS
+  const to = (next: StatsSlug) =>
+    `/stats/${next}${sectionSearch(new URLSearchParams(search), slug, next)}`
+  if (!wide) {
+    return (
+      <chakra.select
+        aria-label="Section"
+        value={slug}
+        onChange={(e) => navigate(to(e.target.value as StatsSlug))}
+        mt="2"
+        {...selectProps}
+      >
+        {entries.map((s) => (
+          <option key={s.slug} value={s.slug}>
+            {s.label}
+          </option>
+        ))}
+      </chakra.select>
+    )
+  }
+  return (
+    <Box
+      as="nav"
+      aria-label="Sections"
+      flex="none"
+      w="44"
+      mt="2"
+      display="flex"
+      flexDirection="column"
+      gap="1"
+    >
+      {entries.map((s) => (
+        <Link
+          key={s.slug}
+          asChild
+          px="2"
+          py="1"
+          borderRadius="control"
+          fontWeight={s.slug === slug ? "600" : "400"}
+          bg={s.slug === slug ? "surface.raised" : undefined}
+        >
+          <RouterLink to={to(s.slug)} aria-current={s.slug === slug ? "page" : undefined}>
+            {s.label}
+          </RouterLink>
+        </Link>
+      ))}
+    </Box>
+  )
+}
+
+export function StatsPage(props: StatsProps & { fetchSpend?: FetchSpend }) {
+  const { section } = useParams()
+  const { search } = useLocation()
+  if (section === undefined || !isSectionSlug(section)) {
+    return (
+      <Navigate replace to={`/stats/${DEFAULT_SECTION}${section === undefined ? search : ""}`} />
+    )
+  }
+  // Spend has no pins loaded, so its switcher lists no Pinned entry.
+  return section === "spend" ? (
+    <Layout slug={section} hasPinned={false}>
+      <SpendPage fetchSpend={props.fetchSpend} />
+    </Layout>
+  ) : (
+    <OldSections slug={section} {...props} />
   )
 }

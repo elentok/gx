@@ -152,6 +152,7 @@ const statsAnswer = {
     forks_other: [0],
   },
   cost: { groups: [], sources: [], partial: false },
+  tokens_spend: { days: [], groups: [] },
   friction: { pause_reasons: [], pauses_by_reason: [], run_events: [], pause_endings: [] },
   launch: { count: 0, target_ms: 15000, days: [], step_median_ms: {} },
   grilling: { words: [], questions: [] },

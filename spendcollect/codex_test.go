@@ -83,7 +83,12 @@ func (f *fixture) fill() { f.fillWith(nil) }
 
 func (f *fixture) fillWith(groups map[string]string) {
 	f.t.Helper()
-	if err := spendcollect.FillCodex(f.home, f.st, time.UTC, groups); err != nil {
+	f.fillProjects(groups, spendcollect.ProjectEvidence{})
+}
+
+func (f *fixture) fillProjects(groups map[string]string, projects spendcollect.ProjectEvidence) {
+	f.t.Helper()
+	if err := spendcollect.FillCodex(f.home, f.st, time.UTC, groups, projects); err != nil {
 		f.t.Fatal(err)
 	}
 }

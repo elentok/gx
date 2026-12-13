@@ -1,7 +1,8 @@
 import { expect, test } from "vitest"
 import type { Window } from "../generated/server"
 import { spendWindow } from "./spend.testutil"
-import { barSlots, groupLabel, groupTotals } from "./spendBars"
+import { barSizeName, barSlots, groupLabel, groupTotals } from "./spendBars"
+import { rangeDates, rangeError } from "./spendRange"
 
 const MIN = 60_000
 const t0 = Date.parse("2026-12-13T10:00:00Z")
@@ -59,6 +60,22 @@ test("an empty slot has no groups and slot dollars sum to the window total", () 
     ["Design", 4],
     ["Chat", 1.5],
   ])
+})
+
+test("the card names its bar size: 15-minute, hourly or daily", () => {
+  expect(barSizeName(15)).toBe("15-minute bars")
+  expect(barSizeName(60)).toBe("Hourly bars")
+  expect(barSizeName(1440)).toBe("Daily bars")
+})
+
+test("a range checks the 90-day cap, To before From and To after today", () => {
+  const today = "2026-12-13"
+  expect(rangeError({ from: "2026-12-13", to: "2026-12-13" }, today)).toBe("")
+  expect(rangeError({ from: "2026-09-15", to: "2026-12-13" }, today)).toBe("")
+  expect(rangeError({ from: "2026-09-14", to: "2026-12-13" }, today)).toMatch(/longer than 90/)
+  expect(rangeError({ from: "2026-12-05", to: "2026-12-01" }, today)).toBe("To is before From")
+  expect(rangeError({ from: "2026-12-01", to: "2026-12-14" }, today)).toBe("To is after today")
+  expect(rangeDates({ from: "2026-03-01", to: "2026-03-02" })).toBe(2)
 })
 
 test("Codex shows Other as Outside gx and Claude keeps Other", () => {

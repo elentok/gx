@@ -39,8 +39,9 @@ type rollout struct {
 //
 // groups is the evidence: root thread id to the group of the gx session that
 // started it. A root it does not name is Other, never guessed from its cwd; a
-// child takes its root's stored group.
-func FillCodex(home string, st *spendstore.Store, loc *time.Location, groups map[string]string) error {
+// child takes its root's stored group. projects sets the project the same way
+// (see projectOf); the record's cwd is the root rollout's working folder.
+func FillCodex(home string, st *spendstore.Store, loc *time.Location, groups map[string]string, projects ProjectEvidence) error {
 	start := time.Now()
 	rollouts, unreadable, err := listRollouts(home)
 	if err != nil {
@@ -61,7 +62,7 @@ func FillCodex(home string, st *spendstore.Store, loc *time.Location, groups map
 		if ok && done.Size == info.Size() && done.ModTime.Equal(info.ModTime()) {
 			continue
 		}
-		n, started, err := fillRollout(st, rollouts, id, loc, groups)
+		n, started, err := fillRollout(st, rollouts, id, loc, groups, projects)
 		if errors.Is(err, errUnreadable) {
 			slog.Error("codex rollout unreadable", "path", r.path, "err", err)
 			unreadable = append(unreadable, r.path)
@@ -111,6 +112,49 @@ func RewriteCodexGroups(st *spendstore.Store, groups map[string]string) error {
 	return nil
 }
 
+// RewriteCodexProjects sets the project of each root that projects.Roots names
+// on its stored records, so evidence that arrives after the records were
+// written replaces "" or a checkout guess. A second run changes nothing.
+func RewriteCodexProjects(st *spendstore.Store, projects ProjectEvidence) error {
+	for _, root := range slices.Sorted(maps.Keys(projects.Roots)) {
+		if project := projects.Roots[root]; project != "" {
+			if _, err := st.RewriteProject(root, project); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// ProjectEvidence says which gx project a Codex record belongs to.
+type ProjectEvidence struct {
+	// Roots maps a root thread id to the gx project of the session that started
+	// it. Wins over Checkout.
+	Roots map[string]string
+	// Checkout returns the gx project whose checkout or worktree holds the
+	// working folder, or "" when none does. Nil means no guess.
+	Checkout func(cwd string) string
+}
+
+// projectOf is the project a new record of root gets: what the store already
+// holds for the root (only RewriteCodexProjects changes it), else the evidence,
+// else the checkout holding cwd, else "".
+func projectOf(st *spendstore.Store, p ProjectEvidence, root, cwd string) (string, error) {
+	_, stored, ok, err := st.RootGroup(root)
+	if err != nil {
+		return "", err
+	}
+	switch {
+	case ok:
+		return stored, nil
+	case p.Roots[root] != "":
+		return p.Roots[root], nil
+	case p.Checkout != nil && cwd != "":
+		return p.Checkout(cwd), nil
+	}
+	return "", nil
+}
+
 // groupOf is the group a new record of root gets: the evidence, else what the
 // store already holds for the root, else Other.
 func groupOf(st *spendstore.Store, groups map[string]string, root string) (string, error) {
@@ -128,7 +172,7 @@ func groupOf(st *spendstore.Store, groups map[string]string, root string) (strin
 var errUnreadable = errors.New("rollout unreadable")
 
 // fillRollout also returns the rollout's first timestamp.
-func fillRollout(st *spendstore.Store, rollouts map[string]rollout, id string, loc *time.Location, groups map[string]string) (int, time.Time, error) {
+func fillRollout(st *spendstore.Store, rollouts map[string]rollout, id string, loc *time.Location, groups map[string]string, projects ProjectEvidence) (int, time.Time, error) {
 	r := rollouts[id]
 	rows, err := codexsession.ReadRows(r.path)
 	if err != nil {
@@ -146,6 +190,11 @@ func fillRollout(st *spendstore.Store, rollouts map[string]rollout, id string, l
 	}
 	root := rootOf(rollouts, id)
 	group, err := groupOf(st, groups, root)
+	if err != nil {
+		return 0, time.Time{}, err
+	}
+	cwd := rollouts[root].meta.Cwd
+	project, err := projectOf(st, projects, root, cwd)
 	if err != nil {
 		return 0, time.Time{}, err
 	}
@@ -170,7 +219,8 @@ func fillRollout(st *spendstore.Store, rollouts map[string]rollout, id string, l
 			At:      row.At,
 			Day:     row.At.In(loc).Format(time.DateOnly),
 			Root:    root,
-			Project: rollouts[root].meta.Cwd,
+			Project: project,
+			Cwd:     cwd,
 			Group:   group,
 			Model:   req.Model,
 

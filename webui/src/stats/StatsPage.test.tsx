@@ -3,15 +3,7 @@ import { afterEach, expect, test, vi } from "vitest"
 import type { StatsFriction } from "../generated/server"
 import { toaster } from "../ui/toaster"
 import type { FetchStats, Stats } from "./stats"
-import {
-  amount,
-  cardEl,
-  costOf,
-  eventConn,
-  never,
-  renderStats,
-  statsOf,
-} from "./StatsPage.testutil"
+import { amount, cardEl, eventConn, never, renderStats, statsOf } from "./StatsPage.testutil"
 
 afterEach(() => {
   cleanup()
@@ -24,7 +16,7 @@ const cardText = async (title: string) => {
 }
 
 test("the page has a Stats heading whose subtitle names the project and range", async () => {
-  renderStats(async () => statsOf(), "/stats?range=30&project=gx")
+  renderStats(async () => statsOf(), "/stats/throughput?range=30&project=gx")
   expect(await screen.findByRole("heading", { level: 1, name: "Stats" })).toBeTruthy()
   expect(screen.getByTestId("page-header-subtitle").textContent).toBe("gx · last 30 days")
 })
@@ -60,15 +52,20 @@ test("Claude spend comes before the burn cards, and only with spend data", async
     amount: 5,
     no_data: false,
   }))
-  renderStats(async () =>
-    statsOf({}, { claude_spend: { has_samples: true, currency: "$", days, sum: 15, average: 5 } }),
+  renderStats(
+    async () =>
+      statsOf(
+        {},
+        { claude_spend: { has_samples: true, currency: "$", days, sum: 15, average: 5 } },
+      ),
+    "/stats/cost",
   )
   const spend = await cardEl("Claude spend")
   const burn = await cardEl("Claude weekly burn")
   expect(spend.compareDocumentPosition(burn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(spend.getAttribute("data-mock-part")).toBe("spend-daily-card")
   cleanup()
-  renderStats(async () => statsOf())
+  renderStats(async () => statsOf(), "/stats/cost")
   await cardEl("Claude weekly burn")
   expect(screen.queryByText("Claude spend")).toBeNull()
 })
@@ -78,159 +75,218 @@ test.each([
   [30, "tickets-merged-30d"],
   [90, "tickets-merged-90d"],
 ])("on range %s the Tickets merged card carries the mock part %s", async (range, name) => {
-  renderStats(async () => statsOf({}, { range }), `/stats?range=${range}`)
+  renderStats(async () => statsOf({}, { range }), `/stats/throughput?range=${range}`)
   const card = await cardEl("Tickets merged")
   expect(card.getAttribute("data-mock-part")).toBe(name)
 })
 
 test("with no pins, each part of the mock carries its name", async () => {
-  renderStats(async () => statsOf({}, { range: 14 }))
   const part = (name: string) => document.querySelector(`[data-mock-part="${name}"]`)
-  const cards = {
-    "tickets-merged": "Tickets merged",
-    "epics-merged": "Epics merged",
-    "designs-completed": "Designs completed",
-    "lines-of-code": "Lines of code",
-    "follow-ups": "Follow-ups",
-    "forked-tickets": "Forked tickets",
-    "waiting-for-design": "Waiting for design",
-    "claude-weekly-burn": "Claude weekly burn",
-    "codex-weekly-burn": "Codex weekly burn",
-    "claude-5-hour-burn": "Claude 5-hour burn",
-    "codex-5-hour-burn": "Codex 5-hour burn",
-    tokens: "Tokens",
-    "spend-est": "Spend (est.)",
-    "words-read": "Words read",
-    "questions-asked": "Questions asked",
-    pauses: "Pauses",
-    "run-events": "Run events",
-    "pause-endings": "Pause endings",
-    "launch-time": "Launch time",
-    "breaks-and-unlocks": "Breaks and unlocks",
-  }
-  for (const [name, title] of Object.entries(cards)) {
-    const card = await cardEl(title)
-    expect(part(name), name).toBe(card)
-  }
+  // Each section is opened by its own path; its cards and heading carry the mock parts.
+  const sections: {
+    slug: string
+    heading: [string, string]
+    cards: Record<string, string>
+  }[] = [
+    {
+      slug: "throughput",
+      heading: ["heading-throughput", "Throughput"],
+      cards: {
+        "tickets-merged": "Tickets merged",
+        "epics-merged": "Epics merged",
+        "designs-completed": "Designs completed",
+        "lines-of-code": "Lines of code",
+        "follow-ups": "Follow-ups",
+        "forked-tickets": "Forked tickets",
+        "waiting-for-design": "Waiting for design",
+      },
+    },
+    {
+      slug: "cost",
+      heading: ["heading-cost", "Cost and effort"],
+      cards: {
+        "claude-weekly-burn": "Claude weekly burn",
+        "codex-weekly-burn": "Codex weekly burn",
+        "claude-5-hour-burn": "Claude 5-hour burn",
+        "codex-5-hour-burn": "Codex 5-hour burn",
+        tokens: "Tokens",
+        "spend-est": "Spend (est.)",
+      },
+    },
+    {
+      slug: "grilling",
+      heading: ["heading-grilling", "Grilling"],
+      cards: { "words-read": "Words read", "questions-asked": "Questions asked" },
+    },
+    {
+      slug: "friction",
+      heading: ["heading-friction", "Friction"],
+      cards: { pauses: "Pauses", "run-events": "Run events", "pause-endings": "Pause endings" },
+    },
+    {
+      slug: "launch",
+      heading: ["heading-launch", "Launch"],
+      cards: { "launch-time": "Launch time" },
+    },
+    {
+      slug: "mental-health",
+      heading: ["heading-mental", "Mental health"],
+      cards: { "breaks-and-unlocks": "Breaks and unlocks" },
+    },
+  ]
+  for (const {
+    slug,
+    heading: [headingPart, headingTitle],
+    cards,
+  } of sections) {
+    renderStats(async () => statsOf({}, { range: 14 }), `/stats/${slug}`)
+    for (const [name, title] of Object.entries(cards)) {
+      const card = await cardEl(title)
+      expect(part(name), name).toBe(card)
+    }
+    const heading = screen.getByRole("heading", { level: 2, name: headingTitle })
+    expect(part(headingPart), headingPart).toBe(heading.parentElement)
+    expect(part(headingPart)?.children, headingPart).toHaveLength(1)
 
-  const headings = {
-    "heading-throughput": "Throughput",
-    "heading-cost": "Cost and effort",
-    "heading-grilling": "Grilling",
-    "heading-friction": "Friction",
-    "heading-launch": "Launch",
-    "heading-mental": "Mental health",
+    expect(part("header")?.contains(screen.getByRole("heading", { level: 1 }))).toBe(true)
+    expect(part("header")?.contains(screen.getByTestId("page-header-subtitle"))).toBe(true)
+    expect(part("filters")).toBe(screen.getByLabelText("Project").parentElement)
+    if (slug === "launch") expect(part("median-per-step")).toBe(screen.getByTestId("launch-steps"))
+    cleanup()
+    sessionStorage.clear()
   }
-  for (const [name, title] of Object.entries(headings)) {
-    const heading = screen.getByRole("heading", { level: 2, name: title })
-    expect(part(name), name).toBe(heading.parentElement)
-    expect(part(name)?.children, name).toHaveLength(1)
-  }
-
-  expect(part("header")?.contains(screen.getByRole("heading", { level: 1 }))).toBe(true)
-  expect(part("header")?.contains(screen.getByTestId("page-header-subtitle"))).toBe(true)
-  expect(part("filters")).toBe(screen.getByLabelText("Project").parentElement)
-  expect(part("median-per-step")).toBe(screen.getByTestId("launch-steps"))
 })
 
-test("the Cost cards mark a no-data day and say partial", async () => {
-  const cost = costOf({
-    Design: {
-      tokens: [amount(100), amount(0, true), amount(300)],
-      spend: [amount(1), amount(0, true), amount(2)],
-    },
-    Queue: {
-      tokens: [amount(1000), amount(0, true), amount(2000)],
-      spend: [amount(3), amount(0, true), amount(4.5)],
-    },
-  })
-  renderStats(async () => statsOf({}, { cost }))
+const seen = { claude: "observed", codex: "observed" }
+const none = { claude: "unavailable", codex: "unavailable", no_bar: true }
+const tsGroup = (group: string, tokens: number[], dollars: number[]) => ({
+  group,
+  tokens: tokens.map((v) => amount(v)),
+  spend: dollars.map((v) => amount(v)),
+  harness: [],
+})
+
+test("the Tokens and Spend cards read spend.db: no-bar days are marked and the card says partial", async () => {
+  const tokens_spend = {
+    days: [seen, none, seen],
+    groups: [
+      tsGroup("Design", [100, 0, 300], [1, 0, 2]),
+      tsGroup("Queue", [1000, 0, 2000], [3, 0, 4.5]),
+    ],
+  }
+  renderStats(async () => statsOf({}, { tokens_spend }), "/stats/cost")
   const tokens = await cardText("Tokens")
   expect(tokens).toContain("3.4K")
   expect(tokens).toContain("partial")
   expect((await cardEl("Tokens")).querySelectorAll("[data-nodata]")).toHaveLength(1)
   const spend = await cardText("Spend (est.)")
   expect(spend).toContain("$10.50")
-  expect(spend).toContain("older days count Codex as $0")
   expect(spend).toContain("Design")
   expect(spend).toContain("Queue")
 })
 
-test("the Tokens and Spend cards note the Codex undercount and link to the Spend page", async () => {
-  renderStats(async () => statsOf())
+test("the Tokens and Spend cards have no undercount note, stamp or rebuilt text", async () => {
+  renderStats(async () => statsOf(), "/stats/cost")
   for (const title of ["Tokens", "Spend (est.)"]) {
     const card = await cardEl(title)
-    const note = within(card).getByTestId("codex-undercount-note")
-    expect(note.textContent, title).toContain("undercount")
-    expect(note.textContent, title).toContain("compressed rollouts")
-    expect(within(note).getByRole("link").getAttribute("href"), title).toBe("#/stats/spend")
+    expect(within(card).queryByTestId("codex-undercount-note"), title).toBeNull()
+    expect(card.textContent, title).not.toContain("undercount")
+    expect(card.textContent, title).not.toContain("older days")
+    expect(card.querySelector("a[href='#/stats/spend']"), title).toBeNull()
   }
 })
 
-test("the header has a Spend button that opens the Spend page", async () => {
-  renderStats(async () => statsOf())
-  const actions = await screen.findByTestId("page-header-actions")
-  expect(within(actions).getByRole("link", { name: "Spend" }).getAttribute("href")).toBe(
-    "#/stats/spend",
-  )
+test("with a project picked the Tokens and Spend cards show an Unassigned line, never a bar", async () => {
+  const tokens_spend = {
+    days: [seen, seen, seen],
+    groups: [tsGroup("Queue", [10, 20, 30], [1, 2, 3]), tsGroup("Design", [1, 1, 1], [1, 1, 1])],
+    unassigned: { tokens: 400, dollars: 7 },
+  }
+  renderStats(async () => statsOf({}, { tokens_spend }), "/stats/cost?project=gx")
+  const tokens = await cardEl("Tokens")
+  expect(tokens.textContent).toContain("Unassigned 400")
+  fireEvent.mouseEnter(tokens.querySelector("[data-hit='0']") as Element)
+  expect(within(tokens).getByRole("tooltip").textContent).toContain("Unassigned")
+  expect(within(tokens).getByLabelText("Legend").textContent).toBe("QueueDesign")
 })
 
-test("a stamp day where only one group is no-data is marked whole", async () => {
-  const zero = [amount(0), amount(0)]
-  const cost = costOf({
-    Queue: { tokens: [amount(5), amount(0, true)], spend: [amount(1), amount(0, true)] },
-    Design: { tokens: zero, spend: zero },
-    "One-off": { tokens: zero, spend: zero },
-    Other: { tokens: zero, spend: zero },
-  })
-  renderStats(async () => statsOf({}, { cost }))
-  const card = await cardEl("Tokens")
-  expect(card.querySelectorAll("[data-nodata]")).toHaveLength(1)
-  expect(card.querySelectorAll("[data-nodata='1']")).toHaveLength(1)
+test("with All projects the Tokens and Spend cards have no Unassigned line", async () => {
+  const tokens_spend = {
+    days: [seen, seen, seen],
+    groups: [tsGroup("Queue", [10, 20, 30], [1, 2, 3])],
+  }
+  renderStats(async () => statsOf({}, { tokens_spend }), "/stats/cost")
+  const tokens = await cardEl("Tokens")
+  fireEvent.mouseEnter(tokens.querySelector("[data-hit='0']") as Element)
+  expect(tokens.textContent).not.toContain("Unassigned")
 })
 
-test("Cost cards with data on every day are not partial", async () => {
-  const full = [amount(1), amount(1), amount(1)]
-  renderStats(async () =>
-    statsOf(
-      {},
-      {
-        cost: costOf({
-          Design: { tokens: full, spend: full },
-          Queue: { tokens: full, spend: full },
-        }),
-      },
-    ),
-  )
-  expect(await cardText("Tokens")).not.toContain("partial")
-})
-
-test("the Cost cards draw rebuilt and stamp days lighter, say partial and split Claude and Codex in the tooltip", async () => {
-  const claudeCodex = { claude: { tokens: 700, dollars: 2 }, codex: { tokens: 300, dollars: 0 } }
+test("the One-off and Judge spend cards keep drawing the old cost data", async () => {
+  const quiet = [amount(0), amount(0), amount(0)]
   const cost = {
     groups: [
       {
-        group: "Queue",
-        tokens: [amount(1000), amount(500), amount(0, true)],
-        spend: [amount(2), amount(1), amount(0, true)],
-        harness: [claudeCodex, {}, {}],
+        group: "One-off",
+        tokens: quiet,
+        spend: [amount(1), amount(2), amount(0)],
+        harness: [
+          { claude: { tokens: 10, dollars: 1 } },
+          { claude: { tokens: 10, dollars: 2 } },
+          {},
+        ],
       },
       {
-        group: "Design",
-        tokens: [amount(0), amount(0), amount(0, true)],
-        spend: [amount(0), amount(0), amount(0, true)],
-        harness: [{}, {}, {}],
+        group: "Judge",
+        tokens: quiet,
+        spend: [amount(0), amount(0), amount(4)],
+        harness: [{}, {}, { claude: { tokens: 10, dollars: 4 } }],
       },
     ],
-    sources: ["live", "rebuilt", "stamp"],
-    partial: true,
+    sources: ["live", "live", "live"],
+    partial: false,
+  } as unknown as Stats["cost"]
+  renderStats(
+    async () => statsOf({}, { cost, tokens_spend: { days: [none, none, none], groups: [] } }),
+    "/stats/cost",
+  )
+  expect(await cardText("One-off spend (est.)")).toContain("$3.00")
+  expect(await cardText("Judge spend (est.)")).toContain("$4.00")
+})
+
+test("the header has no Spend button", async () => {
+  renderStats(async () => statsOf())
+  await screen.findByRole("heading", { level: 1, name: "Stats" })
+  await cardEl("Tickets merged")
+  expect(screen.queryByTestId("page-header-actions")).toBeNull()
+  const header = document.querySelector<HTMLElement>('[data-mock-part="header"]')!
+  expect(within(header).queryByRole("link", { name: "Spend" })).toBeNull()
+})
+
+test("Tokens and Spend cards with full coverage on every day are not partial", async () => {
+  const tokens_spend = {
+    days: [seen, seen, seen],
+    groups: [tsGroup("Queue", [1, 1, 1], [1, 1, 1])],
   }
-  renderStats(async () => statsOf({}, { cost }))
+  renderStats(async () => statsOf({}, { tokens_spend }), "/stats/cost")
+  expect(await cardText("Tokens")).not.toContain("partial")
+})
+
+test("the Tokens and Spend cards draw gap days lighter, name the harness and split Claude and Codex", async () => {
+  const claudeCodex = { claude: { tokens: 700, dollars: 2 }, codex: { tokens: 300, dollars: 0 } }
+  const tokens_spend = {
+    days: [
+      seen,
+      { claude: "observed", codex: "partial", incomplete: ["codex"] },
+      { claude: "unavailable", codex: "observed", incomplete: ["claude"] },
+    ],
+    groups: [{ ...tsGroup("Queue", [1000, 500, 200], [2, 1, 1]), harness: [claudeCodex, {}, {}] }],
+  }
+  renderStats(async () => statsOf({}, { tokens_spend }), "/stats/cost")
   expect(await cardText("Tokens")).toContain("partial")
   const card = await cardEl("Tokens")
-  expect(card.querySelectorAll("[data-style='dim']").length).toBeGreaterThan(0)
   expect(card.querySelectorAll("[data-bar='0'][data-style='dim']")).toHaveLength(0)
-  expect(card.querySelectorAll("[data-nodata]")).toHaveLength(1)
+  expect(card.querySelectorAll("[data-style='dim']").length).toBeGreaterThan(0)
+  expect(card.querySelectorAll("[data-nodata]")).toHaveLength(0)
   fireEvent.mouseEnter(card.querySelector("[data-hit='0']") as Element)
   const tooltip = within(card).getByRole("tooltip")
   expect(within(tooltip).getByText("Queue: 1,000")).toBeTruthy()
@@ -238,9 +294,9 @@ test("the Cost cards draw rebuilt and stamp days lighter, say partial and split 
   expect(within(tooltip).getByText("Claude: 700")).toBeTruthy()
   expect(within(tooltip).getByText("Codex: 300")).toBeTruthy()
   fireEvent.mouseEnter(card.querySelector("[data-hit='1']") as Element)
-  expect(within(card).getByRole("tooltip").textContent).toContain("rebuilt from transcripts")
+  expect(within(card).getByRole("tooltip").textContent).toContain("may be incomplete: Codex")
   fireEvent.mouseEnter(card.querySelector("[data-hit='2']") as Element)
-  expect(within(card).getByRole("tooltip").textContent).toContain("ticket stamps only")
+  expect(within(card).getByRole("tooltip").textContent).toContain("may be incomplete: Claude")
   const spend = await cardEl("Spend (est.)")
   fireEvent.mouseEnter(spend.querySelector("[data-hit='0']") as Element)
   expect(within(spend).getByRole("tooltip").textContent).toContain("Claude: $2.00")
@@ -248,18 +304,14 @@ test("the Cost cards draw rebuilt and stamp days lighter, say partial and split 
 
 // Replaces e2e flow 183: the legend follows the server's group order, and a quiet live day is a zero bar.
 test("the Cost legend lists the groups in order and a quiet live day is a zero bar, not marked no-data", async () => {
-  const live = [amount(900), amount(0)]
-  const quiet = [amount(0), amount(0)]
-  const cost = costOf({
-    Queue: { tokens: live, spend: live },
-    Design: { tokens: quiet, spend: quiet },
-    "One-off": { tokens: quiet, spend: quiet },
-    Other: { tokens: quiet, spend: quiet },
-  })
-  renderStats(async () => statsOf({}, { cost }))
+  const tokens_spend = {
+    days: [seen, seen],
+    groups: [tsGroup("Design", [0, 5], [0, 5]), tsGroup("Queue", [900, 0], [900, 0])],
+  }
+  renderStats(async () => statsOf({}, { tokens_spend }), "/stats/cost")
   for (const title of ["Tokens", "Spend (est.)"]) {
     const card = await cardEl(title)
-    expect(within(card).getByLabelText("Legend").textContent).toBe("QueueDesignOne-offOther")
+    expect(within(card).getByLabelText("Legend").textContent).toBe("QueueDesign")
   }
   const tokens = await cardEl("Tokens")
   expect(tokens.querySelectorAll("[data-nodata]")).toHaveLength(0)
@@ -269,30 +321,31 @@ test("the Cost legend lists the groups in order and a quiet live day is a zero b
   expect(tip).not.toContain("no data")
 })
 
-test("the Grilling section sits between Cost and effort and Friction", async () => {
-  renderStats(async () => statsOf())
-  await screen.findByText("Words read")
+test.each([
+  ["throughput", "stats-throughput", "Tickets merged"],
+  ["cost", "stats-cost", "Tokens"],
+  ["grilling", "stats-grilling", "Words read"],
+  ["friction", "stats-friction", "Pauses"],
+  ["launch", "stats-launch", "Launch time"],
+  ["design", "stats-design", "Design"],
+  ["web-performance", "stats-web-performance", "Web performance"],
+  ["mental-health", "stats-mental-health", "Breaks and unlocks"],
+])("/stats/%s draws only its own section", async (slug, id, text) => {
+  renderStats(async () => statsOf(), `/stats/${slug}`)
+  // The switcher also names each section, so the text can match more than once.
+  await screen.findAllByText(text)
   // The toaster's own container is a region too; only the sections name themselves.
   const names = screen
     .getAllByRole("region")
     .map((r) => r.getAttribute("aria-labelledby"))
     .filter((n) => n !== null)
-  expect(names).toEqual([
-    "stats-throughput",
-    "stats-cost",
-    "stats-grilling",
-    "stats-friction",
-    "stats-launch",
-    "stats-design",
-    "stats-web-performance",
-    "stats-mental-health",
-  ])
-  expect(screen.getByText("Questions asked")).toBeTruthy()
+  expect(names).toEqual([id])
+  if (slug === "grilling") expect(screen.getByText("Questions asked")).toBeTruthy()
 })
 
 test("the Mental health card totals Breaks and unlocks and splits unlocks in the legend", async () => {
   const mh = { break_starts: [2, 3, 1], break_unlocks: [1, 0, 1], bedtime_unlocks: [0, 2, 0] }
-  renderStats(async () => statsOf({}, { mental_health: mh }))
+  renderStats(async () => statsOf({}, { mental_health: mh }), "/stats/mental-health")
   const text = await cardText("Breaks and unlocks")
   expect(text).toContain("6 Breaks · 4 unlocks")
   expect(text).toContain("2/day Breaks · 1.3/day unlocks · 2 Break, 2 Bedtime")
@@ -304,7 +357,7 @@ test("the Mental health card totals Breaks and unlocks and splits unlocks in the
 
 test("the Mental health card ignores the project filter", async () => {
   const mh = { break_starts: [1, 1, 1], break_unlocks: [0, 0, 0], bedtime_unlocks: [0, 0, 0] }
-  renderStats(async () => statsOf({}, { mental_health: mh }), "/stats?project=gx")
+  renderStats(async () => statsOf({}, { mental_health: mh }), "/stats/mental-health?project=gx")
   expect(await cardText("Breaks and unlocks")).toContain("3 Breaks · 0 unlocks")
 })
 
@@ -313,7 +366,7 @@ test("the Grilling cards skip no-data days in the total and average and mark the
     words: [amount(1000), amount(0, true), amount(2500)],
     questions: [amount(4), amount(0, true), amount(6)],
   }
-  renderStats(async () => statsOf({}, { grilling }))
+  renderStats(async () => statsOf({}, { grilling }), "/stats/grilling")
   const words = await cardText("Words read")
   expect(words).toContain("3.5K")
   expect(words).toContain("1.8K/day")
@@ -330,8 +383,8 @@ test("the Grilling cards skip no-data days in the total and average and mark the
 })
 
 test("money from $1,000 is compact in the headline and exact with cents in the popup", async () => {
-  const cost = costOf({ Queue: { tokens: [amount(1)], spend: [amount(1234.56)] } })
-  renderStats(async () => statsOf({}, { cost }))
+  const tokens_spend = { days: [seen], groups: [tsGroup("Queue", [1], [1234.56])] }
+  renderStats(async () => statsOf({}, { tokens_spend }), "/stats/cost")
   const spend = await cardText("Spend (est.)")
   expect(spend).toContain("$1.2K")
   const card = await cardEl("Spend (est.)")
@@ -361,15 +414,20 @@ test("composed headlines and a folded pause reason use compact and exact counts"
     run_events: [{}, {}, {}],
     pause_endings: [{}, {}, {}],
   }
-  renderStats(async () => statsOf({}, { throughput, mental_health, friction }))
+  const fetchStats = async () => statsOf({}, { throughput, mental_health, friction })
+  renderStats(fetchStats, "/stats/throughput")
   expect(await cardText("Lines of code")).toContain("+179.4K −31.2K")
   const followUps = await cardText("Follow-ups")
   expect(followUps).toContain("1.5K created · 1.2K finished")
   expect(followUps).toContain("500/day created · 400/day finished")
   expect(await cardText("Waiting for design")).toContain("999")
+  cleanup()
+  renderStats(fetchStats, "/stats/mental-health")
   const breaks = await cardText("Breaks and unlocks")
   expect(breaks).toContain("3K Breaks · 3K unlocks")
   expect(breaks).toContain("1K/day Breaks · 1K/day unlocks · 2K Break, 1K Bedtime")
+  cleanup()
+  renderStats(fetchStats, "/stats/friction")
   const pauses = await cardEl("Pauses")
   fireEvent.mouseEnter(pauses.querySelector("[data-hit='0']") as Element)
   expect(within(screen.getByRole("tooltip")).getByText("stalled: 1,500")).toBeTruthy()
@@ -382,7 +440,7 @@ test("the Pauses tooltip lists a reason folded into other", async () => {
     run_events: [{}, {}, {}],
     pause_endings: [{}, {}, {}],
   }
-  renderStats(async () => statsOf({}, { friction }))
+  renderStats(async () => statsOf({}, { friction }), "/stats/friction")
   const card = await cardEl("Pauses")
   expect(card.textContent).toContain("other")
   fireEvent.mouseEnter(card.querySelector("[data-hit='0']") as Element)
@@ -402,7 +460,7 @@ test("Pause endings headline is the web share with the median on the small line"
     web_share: 0.625,
     median_resume_secs: 270,
   }
-  renderStats(async () => statsOf({}, { friction }))
+  renderStats(async () => statsOf({}, { friction }), "/stats/friction")
   const ending = await cardText("Pause endings")
   expect(ending).toContain("63% web")
   expect(ending).toContain("median 5m to resume")
@@ -418,7 +476,7 @@ test("the Launch section shows the median, share under target, per-day chart and
     days: [amount(12000), amount(0, true), amount(13000)],
     step_median_ms: { worktree: 800, agent: 9000 },
   }
-  renderStats(async () => statsOf({}, { launch }))
+  renderStats(async () => statsOf({}, { launch }), "/stats/launch")
   const card = await cardText("Launch time")
   expect(card).toContain("12.5s")
   expect(card).toContain("75% under 15.0s")
@@ -432,7 +490,7 @@ test("the Launch section shows the median, share under target, per-day chart and
 })
 
 test("the Launch section shows a dash with no launches", async () => {
-  renderStats(async () => statsOf())
+  renderStats(async () => statsOf(), "/stats/launch")
   const card = await cardText("Launch time")
   expect(card).toContain("—")
   expect(card).not.toContain("0.0s")
@@ -441,7 +499,7 @@ test("the Launch section shows a dash with no launches", async () => {
 
 test("the URL filters drive the fetch and the controls", async () => {
   const fetchStats = vi.fn<FetchStats>(async () => statsOf())
-  renderStats(fetchStats, "/stats?range=90&project=gx")
+  renderStats(fetchStats, "/stats/throughput?range=90&project=gx")
   await screen.findByText("Tickets merged")
   expect(fetchStats).toHaveBeenCalledWith({ range: 90, project: "gx", includeDev: false })
   expect((screen.getByLabelText("Range") as HTMLSelectElement).value).toBe("90")
@@ -482,8 +540,12 @@ const perfCard = (
 const perfStats = (wp: Partial<Stats["web_performance"]> = {}) =>
   statsOf({}, { web_performance: { ...statsOf().web_performance, ...wp } })
 
+// Opens the Web performance section.
+const renderPerf = (fetchStats: FetchStats, path = "/stats/web-performance") =>
+  renderStats(fetchStats, path)
+
 test("the Web performance cards show value, pill, the server's change and the definition", async () => {
-  renderStats(
+  renderPerf(
     async () =>
       perfStats({
         hard_loads: [
@@ -494,7 +556,7 @@ test("the Web performance cards show value, pill, the server's change and the de
           perfCard("fcp", 14, { p75: 1120, status: "good", change_pct: -11 }),
         ],
       }),
-    "/stats?range=30",
+    "/stats/web-performance?range=30",
   )
   const lcp = (await screen.findByTestId("perf-card-lcp")).textContent ?? ""
   expect(lcp).toContain("2.31 s")
@@ -521,12 +583,12 @@ test("the Web performance cards show value, pill, the server's change and the de
 })
 
 test("a Web performance sample count of 1,000 or more is compact", async () => {
-  renderStats(async () => perfStats({ hard_loads: [perfCard("lcp", 1412, { p75: 2310 })] }))
+  renderPerf(async () => perfStats({ hard_loads: [perfCard("lcp", 1412, { p75: 2310 })] }))
   expect((await screen.findByTestId("perf-card-lcp")).textContent).toContain("1.4K samples")
 })
 
 test("a card's has_threshold flag decides whether it says there is no standard threshold", async () => {
-  renderStats(async () =>
+  renderPerf(async () =>
     perfStats({
       hard_loads: [
         perfCard("lcp", 412, { p75: 2310, has_threshold: false }),
@@ -552,22 +614,30 @@ test("a project filter leaves the Web performance values unchanged and the scope
   )
   const sectionText = async () => (await screen.findByTestId("perf-card-lcp")).textContent ?? ""
 
-  renderStats(fetchStats, "/stats")
+  renderPerf(fetchStats, "/stats/web-performance")
   const unfiltered = await sectionText()
-  expect(await cardText("Tickets merged")).toContain("6")
   cleanup()
   sessionStorage.clear()
 
-  renderStats(fetchStats, "/stats?project=gx")
+  renderPerf(fetchStats, "/stats/web-performance?project=gx")
   expect(await sectionText()).toBe(unfiltered)
   expect(unfiltered).toContain("2.31 s")
-  expect(await cardText("Tickets merged")).toContain("27")
   expect(fetchStats).toHaveBeenLastCalledWith({ range: 14, project: "gx", includeDev: false })
   expect(screen.getByText(/All projects, ignores the project filter/)).toBeTruthy()
+  cleanup()
+  sessionStorage.clear()
+
+  // The project does narrow the other sections.
+  renderStats(fetchStats, "/stats/throughput")
+  expect(await cardText("Tickets merged")).toContain("6")
+  cleanup()
+  sessionStorage.clear()
+  renderStats(fetchStats, "/stats/throughput?project=gx")
+  expect(await cardText("Tickets merged")).toContain("27")
 })
 
 test("the Route changes tab shows its cards and round-trips through the URL", async () => {
-  const router = renderStats(async () =>
+  const router = renderPerf(async () =>
     perfStats({
       hard_loads: [perfCard("lcp", 30, { p75: 2000, status: "good" })],
       route_changes: [perfCard("route_ready", 50, { p75: 420 })],
@@ -585,9 +655,8 @@ test("the Route changes tab shows its cards and round-trips through the URL", as
 
 test("Include dev refetches with includeDev and lives in the URL", async () => {
   const fetchStats = vi.fn<FetchStats>(async () => perfStats())
-  const router = renderStats(fetchStats)
-  await screen.findByText("Web performance")
-  const toggle = screen.getByLabelText("Include dev") as HTMLInputElement
+  const router = renderStats(fetchStats, "/stats/web-performance")
+  const toggle = (await screen.findByLabelText("Include dev")) as HTMLInputElement
   expect(toggle.checked).toBe(false)
   fireEvent.click(toggle)
   await waitFor(() =>
@@ -615,14 +684,13 @@ function heldSecondFetch() {
 
 test("Include dev keeps the same checkbox mounted while the new numbers load (story 39a)", async () => {
   const { fetchStats, release } = heldSecondFetch()
-  renderStats(fetchStats)
-  await screen.findByText("Web performance")
-  const toggle = screen.getByLabelText("Include dev") as HTMLInputElement
+  renderStats(fetchStats, "/stats/web-performance")
+  const toggle = (await screen.findByLabelText("Include dev")) as HTMLInputElement
   fireEvent.click(toggle)
   await waitFor(() => expect(fetchStats).toHaveBeenCalledTimes(2))
   expect(toggle.isConnected).toBe(true)
   expect(screen.queryByRole("status", { name: "Loading stats" })).toBeNull()
-  const body = screen.getByText("Web performance").closest("[aria-busy]")
+  const body = toggle.closest("[aria-busy]")
   expect(body?.getAttribute("aria-busy")).toBe("true")
   release(perfStats())
   await waitFor(() => expect(body?.getAttribute("aria-busy")).toBe("false"))
@@ -633,7 +701,7 @@ test("a range or project change keeps the previous cards while the new fetch loa
   const { fetchStats, release } = heldSecondFetch()
   const router = renderStats(fetchStats)
   await screen.findByText("Tickets merged")
-  await router.navigate("/stats?range=30&project=gx")
+  await router.navigate("/stats/throughput?range=30&project=gx")
   await waitFor(() => expect(fetchStats).toHaveBeenCalledTimes(2))
   expect(screen.getByText("Tickets merged")).toBeTruthy()
   expect(screen.queryByRole("status", { name: "Loading stats" })).toBeNull()
@@ -650,7 +718,7 @@ test("a failed filter-change refetch keeps the old numbers undimmed, with an err
   fetchStats.mockResolvedValue(perfStats())
   const router = renderStats(fetchStats)
   await screen.findByText("Tickets merged")
-  await router.navigate("/stats?range=30")
+  await router.navigate("/stats/throughput?range=30")
   await waitFor(() => expect(fetchStats).toHaveBeenCalledTimes(2))
   fail(new Error("boom"))
   await screen.findByText("Could not load stats")
@@ -664,7 +732,7 @@ test("a failed filter-change refetch keeps the old numbers undimmed, with an err
 })
 
 test("with no samples the section shows the empty state, and says dev samples are hidden", async () => {
-  renderStats(async () => perfStats({ dev_hidden: true }))
+  renderPerf(async () => perfStats({ dev_hidden: true }))
   const empty = (await screen.findByTestId("perf-empty")).textContent ?? ""
   expect(empty).toContain("No web performance samples in this range.")
   expect(empty).toContain("Dev samples are hidden.")
@@ -672,7 +740,7 @@ test("with no samples the section shows the empty state, and says dev samples ar
 })
 
 test("the empty state leaves out the dev line when no dev samples are hidden", async () => {
-  renderStats(async () => perfStats())
+  renderPerf(async () => perfStats())
   const empty = (await screen.findByTestId("perf-empty")).textContent ?? ""
   expect(empty).not.toContain("Dev samples")
 })
@@ -706,7 +774,7 @@ const trendStats = () =>
   )
 
 test("the trend shades low-sample days, skips empty days and ignores the tab", async () => {
-  renderStats(async () => trendStats())
+  renderPerf(async () => trendStats())
   const svg = await screen.findByRole("img", { name: "daily p75 LCP" })
   expect(svg.textContent).toContain("fewer than 20 samples")
   expect(svg.querySelectorAll("[data-testid=trend-low-day]").length).toBe(2)
@@ -718,7 +786,7 @@ test("the trend shades low-sample days, skips empty days and ignores the tab", a
 
 test("the trend draws the data days only, with no places for coming days", async () => {
   const s = trendStats()
-  renderStats(async () => ({ ...s, coming_days: ["2026-11-15", "2026-11-16"] }))
+  renderPerf(async () => ({ ...s, coming_days: ["2026-11-15", "2026-11-16"] }))
   const svg = await screen.findByRole("img", { name: "daily p75 LCP" })
   const labels = [...svg.querySelectorAll("text")].map((t) => t.textContent)
   expect(labels.slice(-2)).toEqual(["Nov 12", "Nov 14"])
@@ -726,11 +794,11 @@ test("the trend draws the data days only, with no places for coming days", async
 })
 
 test.each([
-  ["/stats", "vs previous 2 weeks"],
-  ["/stats?range=30", "vs previous 30d"],
-  ["/stats?range=90", "vs previous 90d"],
+  ["/stats/web-performance", "vs previous 2 weeks"],
+  ["/stats/web-performance?range=30", "vs previous 30d"],
+  ["/stats/web-performance?range=90", "vs previous 90d"],
 ])("a Web performance change on %s reads %s", async (url, text) => {
-  renderStats(
+  renderPerf(
     async () => perfStats({ hard_loads: [perfCard("lcp", 30, { p75: 2000, change_pct: -7 })] }),
     url,
   )
@@ -739,7 +807,7 @@ test.each([
 })
 
 test("the trend picker shows one metric with its own unit and is not in the URL", async () => {
-  const router = renderStats(async () => trendStats())
+  const router = renderPerf(async () => trendStats())
   expect((await screen.findByRole("img", { name: "daily p75 LCP" })).textContent).toContain(" s")
   fireEvent.click(screen.getByRole("button", { name: "CLS" }))
   const cls = screen.getByRole("img", { name: "daily p75 CLS" })
@@ -752,7 +820,7 @@ test("the trend picker shows one metric with its own unit and is not in the URL"
 })
 
 test("the slowest routes table keeps the server's order and dims routes under 20 samples", async () => {
-  renderStats(async () => trendStats())
+  renderPerf(async () => trendStats())
   const table = await screen.findByTestId("slowest-routes")
   expect([...table.querySelectorAll("tbody tr")].map((r) => r.getAttribute("data-testid"))).toEqual(
     ["route-row-ticket", "route-row-epic", "route-row-stats"],
@@ -765,7 +833,7 @@ test("the slowest routes table keeps the server's order and dims routes under 20
 
 test("with no slowest routes the section shows a dash and no table", async () => {
   const s = trendStats()
-  renderStats(async () => ({ ...s, web_performance: { ...s.web_performance, slowest_routes: [] } }))
+  renderPerf(async () => ({ ...s, web_performance: { ...s.web_performance, slowest_routes: [] } }))
   const box = await screen.findByTestId("slowest-routes")
   expect(box.querySelector("table")).toBeNull()
   expect(box.textContent).toContain("—")
@@ -773,7 +841,7 @@ test("with no slowest routes the section shows a dash and no table", async () =>
 
 test("an old 7-day link opens the two-week view", async () => {
   const fetchStats = vi.fn<FetchStats>(async () => statsOf())
-  renderStats(fetchStats, "/stats?range=7")
+  renderStats(fetchStats, "/stats/throughput?range=7")
   await screen.findByText("Tickets merged")
   expect(fetchStats).toHaveBeenCalledWith({ range: 14, project: "", includeDev: false })
   expect((screen.getByLabelText("Range") as HTMLSelectElement).value).toBe("14")
@@ -794,7 +862,9 @@ test("repaints from the page cache before the fetch lands", async () => {
   renderStats(async () => statsOf())
   await screen.findByText("Tickets merged")
   cleanup()
-  renderStats(() => new Promise<Stats>(() => {}), "/stats", undefined, { statsPins: never })
+  renderStats(() => new Promise<Stats>(() => {}), "/stats/throughput", undefined, {
+    statsPins: never,
+  })
   expect(screen.queryByRole("status", { name: "Loading stats" })).toBeNull()
   expect(screen.getByText("Tickets merged")).toBeTruthy()
 })
@@ -803,7 +873,7 @@ test("server events trigger one refetch, once the 5 minute limit has passed", as
   vi.useFakeTimers()
   const { conn, emit } = eventConn()
   const fetchStats = vi.fn<FetchStats>(async () => statsOf())
-  renderStats(fetchStats, "/stats", conn)
+  renderStats(fetchStats, "/stats/throughput", conn)
   await act(async () => {})
   const before = fetchStats.mock.calls.length
   act(() => {
@@ -834,7 +904,7 @@ const buildStats = (wp: Partial<Stats["web_performance"]> = {}) =>
   })
 
 test("the build strip names both builds and shows the changes, a null change as a dash", async () => {
-  renderStats(async () => buildStats())
+  renderPerf(async () => buildStats())
   const strip = (await screen.findByTestId("perf-build-strip")).textContent ?? ""
   expect(strip).toContain("Current build0.14.2 · a91c")
   expect(strip).toContain("Compared with0.14.1 · 5be0")
@@ -842,7 +912,7 @@ test("the build strip names both builds and shows the changes, a null change as 
 })
 
 test("with no previous build the strip shows only the current build", async () => {
-  renderStats(async () =>
+  renderPerf(async () =>
     buildStats({ build_strip: { current: { build_id: "b-a91cdead", web_version: "0.14.2" } } }),
   )
   const strip = (await screen.findByTestId("perf-build-strip")).textContent ?? ""
@@ -853,7 +923,7 @@ test("with no previous build the strip shows only the current build", async () =
 })
 
 test("Why slow? is collapsed, then shows rows that dim under 20 samples and dash per the rule", async () => {
-  renderStats(async () =>
+  renderPerf(async () =>
     buildStats({
       why_slow: [
         { metric: "ttfb", count: 50, p75: 210, previous_p75: 240, change_pct: -12 },
@@ -894,7 +964,7 @@ test("Why slow? is collapsed, then shows rows that dim under 20 samples and dash
 
 test("JSON nulls from the server render as dashes, not 0%", async () => {
   const nulls = (v: object) => v as never
-  renderStats(async () =>
+  renderPerf(async () =>
     perfStats({
       hard_loads: [nulls(perfCard("lcp", 9, { p75: 3840, change_pct: null as never }))],
       build_strip: nulls({
@@ -925,17 +995,17 @@ test("JSON nulls from the server render as dashes, not 0%", async () => {
 })
 
 test("the trend picker goes back to LCP on a new render", async () => {
-  renderStats(async () => trendStats())
+  renderPerf(async () => trendStats())
   await screen.findByRole("img", { name: "daily p75 LCP" })
   fireEvent.click(screen.getByRole("button", { name: "CLS" }))
   expect(screen.getByRole("img", { name: "daily p75 CLS" })).toBeTruthy()
   cleanup()
-  renderStats(async () => trendStats())
+  renderPerf(async () => trendStats())
   expect(await screen.findByRole("img", { name: "daily p75 LCP" })).toBeTruthy()
 })
 
 test("the poor-INP block dims with not enough below 20 poor samples", async () => {
-  renderStats(async () =>
+  renderPerf(async () =>
     buildStats({ poor_inp: { count: 6, top_actions: [], processing_p75: 100 } }),
   )
   await screen.findByTestId("perf-build-strip")
@@ -959,4 +1029,101 @@ test.each([
     // The last data day, not a coming one.
     expect(card.querySelector("[data-today]")!.textContent).toBe("23")
   }
+})
+
+const LABELS = [
+  "Spend",
+  "Throughput",
+  "Cost and effort",
+  "Grilling",
+  "Friction",
+  "Launch",
+  "Design",
+  "Web performance",
+  "Mental health",
+]
+
+test("/stats opens Throughput", async () => {
+  const router = renderStats(async () => statsOf(), "/stats")
+  expect(await screen.findByText("Tickets merged")).toBeTruthy()
+  expect(router.state.location.pathname).toBe("/stats/throughput")
+})
+
+test("an unknown slug is replaced by Throughput, so Back does not return to it", async () => {
+  const router = renderStats(async () => statsOf(), "/stats/cost")
+  await screen.findByText("Tokens")
+  await act(async () => {
+    await router.navigate("/stats/nope")
+  })
+  await screen.findByText("Tickets merged")
+  expect(router.state.location.pathname).toBe("/stats/throughput")
+  await act(async () => {
+    await router.navigate(-1)
+  })
+  expect(router.state.location.pathname).toBe("/stats/cost")
+})
+
+test("the sidebar lists the nine sections and marks the current one", async () => {
+  renderStats(async () => statsOf(), "/stats/friction")
+  const nav = await screen.findByRole("navigation", { name: "Sections" })
+  const links = within(nav).getAllByRole("link")
+  expect(links.map((l) => l.textContent)).toEqual(LABELS)
+  const current = links.filter((l) => l.getAttribute("aria-current") === "page")
+  expect(current.map((l) => l.textContent)).toEqual(["Friction"])
+})
+
+test("on a phone the switcher is a Section dropdown with the same nine entries", async () => {
+  const original = window.matchMedia
+  window.matchMedia = ((query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  })) as unknown as typeof window.matchMedia
+  try {
+    const router = renderStats(async () => statsOf(), "/stats/friction")
+    const select = (await screen.findByLabelText("Section")) as HTMLSelectElement
+    expect(select.value).toBe("friction")
+    expect([...select.options].map((o) => o.textContent)).toEqual(LABELS)
+    expect(screen.queryByRole("navigation", { name: "Sections" })).toBeNull()
+    fireEvent.change(select, { target: { value: "launch" } })
+    await waitFor(() => expect(router.state.location.pathname).toBe("/stats/launch"))
+  } finally {
+    window.matchMedia = original
+  }
+})
+
+test("a section change carries project and range and drops dev, perf and group", async () => {
+  const router = renderStats(
+    async () => statsOf(),
+    "/stats/web-performance?project=gx&range=30&dev=1&perf=route&group=x",
+  )
+  const nav = await screen.findByRole("navigation", { name: "Sections" })
+  fireEvent.click(within(nav).getByRole("link", { name: "Cost and effort" }))
+  await waitFor(() => expect(router.state.location.pathname).toBe("/stats/cost"))
+  expect(router.state.location.search).toBe("?project=gx&range=30")
+  fireEvent.click(within(nav).getByRole("link", { name: "Spend" }))
+  await waitFor(() => expect(router.state.location.pathname).toBe("/stats/spend"))
+  expect(router.state.location.search).toBe("")
+})
+
+test("a Throughput to Cost to Friction walk fetches once", async () => {
+  const fetchStats = vi.fn<FetchStats>(async () => statsOf())
+  renderStats(fetchStats)
+  const nav = await screen.findByRole("navigation", { name: "Sections" })
+  await screen.findByText("Tickets merged")
+  fireEvent.click(within(nav).getByRole("link", { name: "Cost and effort" }))
+  await screen.findByText("Tokens")
+  fireEvent.click(within(nav).getByRole("link", { name: "Friction" }))
+  await screen.findByText("Pauses")
+  expect(fetchStats).toHaveBeenCalledTimes(1)
+})
+
+test("Spend shows no Project select and no back link", async () => {
+  const fetchStats = vi.fn<FetchStats>(async () => statsOf())
+  renderStats(fetchStats, "/stats/spend")
+  await screen.findByRole("heading", { level: 1, name: "Spend" })
+  expect(screen.queryByLabelText("Project")).toBeNull()
+  expect(screen.queryByRole("link", { name: "← Stats" })).toBeNull()
+  expect(fetchStats).not.toHaveBeenCalled()
 })

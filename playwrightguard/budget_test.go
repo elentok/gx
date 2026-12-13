@@ -250,7 +250,13 @@ import (
 // (SpendPage, SpendChart, SpendCoverage, SpendGroup) cover what the page renders for given props, and the Go tests
 // cover the read. They cannot see the real read through the server, the URL write and the reload of the group
 // picker, or the layout at 390 px.
-const maxFlows = 226
+//
+// Spend previous windows (+1): flow 260 needs the real step read through the server, the URL write, a reload of a
+// step URL and the group picker keeping the step, which the vitest and Go tests cannot see together.
+//
+// Spend custom range (+1): flow 261 needs the typed From and To, the URL and reload, the real range read with a
+// seeded gap, and the group picker keeping the range, which the vitest and Go tests cannot see together.
+const maxFlows = 229
 
 var flowStart = regexp.MustCompile(`(?m)^\s*test\(`)
 

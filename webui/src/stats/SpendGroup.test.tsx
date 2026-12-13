@@ -71,7 +71,7 @@ test("Other filters through the read, and All removes the parameter", async () =
   const router = renderAt("/stats/spend", seen)
   let items = await openPicker()
   fireEvent.click(items.find((i) => i.textContent === "Other")!)
-  await waitFor(() => expect(seen).toHaveBeenCalledWith("Other"))
+  await waitFor(() => expect(seen).toHaveBeenCalledWith("Other", [], undefined))
   expect(search(router)).toBe("?group=Other")
   await waitFor(() => expect(screen.queryAllByRole("menuitem")).toHaveLength(0))
   items = await openPicker()

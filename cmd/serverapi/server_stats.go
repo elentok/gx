@@ -46,6 +46,8 @@ func newServerStatsCmd(d Deps) *cobra.Command {
 func newServerStatsSpendCmd(d Deps) *cobra.Command {
 	var jsonOut bool
 	var group string
+	var steps []string
+	var from, to string
 	cmd := &cobra.Command{
 		Use:   "spend",
 		Short: "show the Spend page data: windows, bars, coverage and limit samples",
@@ -53,17 +55,25 @@ func newServerStatsSpendCmd(d Deps) *cobra.Command {
 		RunE: func(c *cobra.Command, args []string) error {
 			return cmdbase.ServerRead(d.Dial(), c.Context(), jsonOut, c.OutOrStdout(),
 				func(ctx context.Context, cl *apiclient.Client) (statsspend.Spend, error) {
-					return cl.Reads.StatsSpend(ctx, group)
+					return cl.Reads.StatsSpend(ctx, group, steps, from, to)
 				},
 				printStatsSpend)
 		},
 	}
 	cmd.Flags().BoolVar(&jsonOut, "json", false, "emit structured JSON instead of human-readable text")
 	cmd.Flags().StringVar(&group, "group", "", "only this exact group name (default: every group)")
+	cmd.Flags().StringArrayVar(&steps, "step", nil, "show a past window: <limit id>@<window start in unix seconds> (repeat for several limits)")
+	cmd.Flags().StringVar(&from, "from", "", "first local day of a custom range, YYYY-MM-DD (use with --to)")
+	cmd.Flags().StringVar(&to, "to", "", "last local day of a custom range, YYYY-MM-DD, inclusive")
 	return cmd
 }
 
 func printStatsSpend(w io.Writer, s statsspend.Spend) error {
+	if s.Error != "" {
+		if _, err := fmt.Fprintln(w, s.Error); err != nil {
+			return err
+		}
+	}
 	for _, l := range s.Lines {
 		if _, err := fmt.Fprintln(w, l); err != nil {
 			return err

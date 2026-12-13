@@ -80,6 +80,7 @@ export const statsOf = (
   },
   claude_spend: { has_samples: false, currency: "", days: [], sum: 0, average: 0 },
   claude_usage: { days: [] },
+  tokens_spend: { days: [], groups: [] },
   limit_burn: {
     claude_5h: { days: [], sum: 0, average: 0 },
     claude_weekly: { days: [], sum: 0, average: 0 },
@@ -152,7 +153,7 @@ export const costOf = (groups: Record<string, Series>) => ({
 
 export function renderStats(
   fetchStats: FetchStats,
-  path = "/stats",
+  path = "/stats/throughput",
   conn: Connection = eventConn().conn,
   {
     statsPins = pinsOf(),

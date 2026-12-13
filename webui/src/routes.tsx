@@ -112,9 +112,6 @@ const SchedulesPage = lazy(() =>
 const StatsPage = lazy(() =>
   import("./stats/StatsPage").then(({ StatsPage }) => ({ default: StatsPage })),
 )
-const SpendPage = lazy(() =>
-  import("./stats/SpendPage").then(({ SpendPage }) => ({ default: SpendPage })),
-)
 const AnswerPage = lazy(() =>
   import("./ticket/AnswerPage").then(({ AnswerPage }) => ({ default: AnswerPage })),
 )
@@ -406,9 +403,10 @@ function pageRoutes(fetchers: RouteFetchers): RouteObject[] {
       element: <FileViewerPage fetchResolve={fetchers.fileResolve} fetchText={fetchers.fileText} />,
     },
     {
-      path: "/stats",
+      path: "/stats/:section?",
       element: (
         <StatsPage
+          fetchSpend={fetchers.spend}
           fetchStats={fetchers.stats}
           fetchEpics={fetchers.epicList}
           fetchPins={fetchers.statsPins}
@@ -416,7 +414,6 @@ function pageRoutes(fetchers: RouteFetchers): RouteObject[] {
         />
       ),
     },
-    { path: "/stats/spend", element: <SpendPage fetchSpend={fetchers.spend} /> },
     {
       path: "/cleanup",
       element: (

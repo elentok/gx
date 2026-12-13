@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/server/limits/spendlimit"
+	"github.com/elentok/gx/server/wire"
 	spendwire "github.com/elentok/gx/server/wire/spendlimit"
 )
 
@@ -19,6 +20,22 @@ type spendStats struct {
 // SpendWindows answers the Spend page from the live reading history.
 func (s spendStats) SpendWindows(now time.Time, spend func(harness string, from, to time.Time) (float64, error)) ([]SpendHarness, error) {
 	return SpendWindows(s.readings, now, spend)
+}
+
+// PastSpendBounds lists the past windows of one limit, newest first, without
+// lines or dollars.
+func (s spendStats) PastSpendBounds(id string, firstSpend, now time.Time) []SpendLimit {
+	span, bar := limitWeeklySpan, limitWeeklyBar
+	if id == wire.LimitIDClaude5h || id == wire.LimitIDCodex5h {
+		span, bar = limitFiveHourSpan, limitFiveHourBar
+	}
+	return PastSpendBounds(s.readings, id, span, bar, firstSpend, now)
+}
+
+// FillPastSpend adds the line and dollars to one past window.
+func (s spendStats) FillPastSpend(l SpendLimit, spend func(from, to time.Time) (float64, error)) (SpendLimit, error) {
+	err := l.FillPast(spend)
+	return l, err
 }
 
 // SpendStats is the claude_spend block over the window; now drives the

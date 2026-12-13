@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/cmd/cmdbase"
+	"github.com/elentok/gx/server/limits"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
@@ -93,6 +95,80 @@ func TestServerStatsSpend_JSONCarriesTheGroupFilter(t *testing.T) {
 		if got.Group != group || got.Windows == nil || got.Coverage == nil || got.Groups == nil {
 			t.Errorf("--group %q: got %+v", group, got)
 		}
+	}
+}
+
+func TestServerStatsSpend_JSONRangeTotalsTheStoredDollars(t *testing.T) {
+	t.Parallel()
+	h, _ := servertest.StartWeb(t)
+	day := time.Now().AddDate(0, 0, -2)
+	start := time.Date(day.Year(), day.Month(), day.Day(), 10, 0, 0, 0, time.Local)
+	st, err := spendstore.Open(filepath.Join(h.StateDir, spendstore.FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, dollars := range []float64{0.25, 0.5} {
+		r := spendstore.Record{ID: "r/" + strconv.Itoa(i), Harness: spendstore.HarnessClaude, At: start.Add(time.Duration(i) * time.Hour), Day: start.Format(time.DateOnly), Group: "Design", Dollars: dollars}
+		if err := st.Upsert(r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	d := Deps{Env: cmdbase.Env{Stdout: &out, NewClient: func() (*apiclient.Client, error) { return h.Client, nil }}}
+	args := []string{"server", "stats", "spend", "--json", "--from", start.Format(time.DateOnly), "--to", time.Now().Format(time.DateOnly)}
+	if err := execute(t, args, d); err != nil {
+		t.Fatalf("%v: %v", args, err)
+	}
+	var got statsspend.Spend
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+		t.Fatalf("output is not the route's JSON: %v\n%s", err, out.String())
+	}
+	if got.Error != "" || len(got.Windows) != 2 || got.Windows[0].Harness != "Claude" || got.Windows[0].Total != 0.75 || got.Windows[1].Empty != "No Codex spend in this range" {
+		t.Errorf("want Claude $0.75 and an empty Codex card, got %+v", got)
+	}
+}
+
+func TestServerStatsSpend_JSONStepReturnsThePreviousWindow(t *testing.T) {
+	t.Parallel()
+	h, _ := servertest.StartWeb(t)
+	now := time.Now()
+	at := func(d time.Duration) int64 { return now.Add(d).Unix() }
+	sample := func(received, resets time.Duration) wire.LimitSample {
+		return wire.LimitSample{LimitID: wire.LimitIDClaude5h, UsedPercentage: 20, ResetsAt: at(resets), ReceivedAt: at(received)}
+	}
+	// One finished window (reset 3h ago) and the current one (reset in 2h).
+	err := limits.SeedHistory(h.StateDir, map[string][]wire.LimitSample{wire.LimitIDClaude5h: {sample(-4*time.Hour, -3*time.Hour), sample(-10*time.Minute, 2*time.Hour)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.Restart(t)
+
+	run := func(args ...string) (statsspend.Spend, error) {
+		var out bytes.Buffer
+		d := Deps{Env: cmdbase.Env{Stdout: &out, NewClient: func() (*apiclient.Client, error) { return h.Client, nil }}}
+		err := execute(t, append([]string{"server", "stats", "spend", "--json"}, args...), d)
+		var got statsspend.Spend
+		if err == nil {
+			if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+				t.Fatalf("output is not the route's JSON: %v\n%s", err, out.String())
+			}
+		}
+		return got, err
+	}
+	step := wire.LimitIDClaude5h + "@" + strconv.FormatInt(at(-3*time.Hour)-5*3600, 10)
+	got, err := run("--step", step)
+	if err != nil {
+		t.Fatalf("--step %s: %v", step, err)
+	}
+	w := got.Windows[0]
+	if w.LimitID != wire.LimitIDClaude5h || w.End.Unix() != at(-3*time.Hour) || !w.HasNext || w.BarMinutes != 15 || w.NoReading {
+		t.Errorf("--step %s returned %+v, want the finished window with a next one", step, w)
+	}
+	if _, err := run("--step", wire.LimitIDClaude5h+"@1"); err == nil || !strings.Contains(err.Error(), "window") {
+		t.Errorf("a step with no window: err %v, want a readable error", err)
 	}
 }
 

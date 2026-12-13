@@ -6,6 +6,7 @@ import {
   renderHook,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react"
 import { resetBuildBaseline, useBuildChanged } from "./restart/NewVersionStrip"
 import { useState } from "react"
@@ -152,11 +153,11 @@ test.each([
   await waitFor(() => expect(title()).toBe(expected))
 })
 
-test("/stats/spend shows the Spend header, the back link and the subtitle", async () => {
+test("/stats/spend shows the Spend header and the subtitle, with no back link", async () => {
   const spend = async () => ({ windows: [], lines: [], coverage: [], groups: [] })
   renderAt("/stats/spend", okFor, undefined, undefined, { spend })
   expect(await screen.findByRole("heading", { name: "Spend" })).toBeTruthy()
-  expect(screen.getByRole("link", { name: "← Stats" }).getAttribute("href")).toBe("#/stats")
+  expect(screen.queryByRole("link", { name: "← Stats" })).toBeNull()
   expect(
     screen.getByText("Estimated dollars · all projects · times on your local clock"),
   ).toBeTruthy()
@@ -166,13 +167,17 @@ test("/stats/spend?group=Design keeps the choice and reaches the read", async ()
   const spend = vi.fn(async () => ({ windows: [], lines: [], coverage: [], groups: ["Design"] }))
   renderAt("/stats/spend?group=Design", okFor, undefined, undefined, { spend })
   expect(await screen.findByRole("button", { name: "Design" })).toBeTruthy()
-  expect(spend).toHaveBeenCalledWith("Design")
+  expect(spend).toHaveBeenCalledWith("Design", [], undefined)
 })
 
-test("/stats links to the Spend page", async () => {
-  renderAt("/stats", okFor, undefined, undefined, { stats: pending, statsPins: pending })
-  const link = await screen.findByRole("link", { name: /Spend/ })
-  expect(link.getAttribute("href")).toBe("#/stats/spend")
+test("the Stats header has no Spend button", async () => {
+  renderAt("/stats/throughput", okFor, undefined, undefined, {
+    stats: pending,
+    statsPins: pending,
+  })
+  await screen.findByText("Loading stats")
+  const header = document.querySelector<HTMLElement>('[data-mock-part="header"]')!
+  expect(within(header).queryByRole("link", { name: "Spend" })).toBeNull()
 })
 
 test("/diff renders the Diff page through the lazy chunk and asks for the file list", async () => {
@@ -1257,7 +1262,7 @@ function renderSpans(initial: string) {
       { path: "/e/*", element: <Ready key="e" /> },
       { path: "/slow", element: <p>slow</p> },
       { path: "/settings/agents", element: <Navigate to="/tips" replace /> },
-      { path: "/stats", element: <Late /> },
+      { path: "/stats/:section?", element: <Late /> },
       catchAllRoute,
     ],
     { initialEntries: [initial] },

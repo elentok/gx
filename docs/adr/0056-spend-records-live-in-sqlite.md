@@ -45,7 +45,31 @@ We measured three options over a year of records. SQLite wins on the numbers tha
 `go get` also raised `github.com/dustin/go-humanize` (MIT) and `github.com/mattn/go-isatty` (MIT),
 which were already dependencies.
 
+## Read timing (assumption A6)
+
+A6 is the assumption that a custom range of up to 90 days reads from `spend.db` in under 250 ms,
+with no stored aggregate. It was measured on a seeded store of 2,378,680 records (821 MB). About
+530,000 Claude records fall in the 90-day range, 12.9 times the last 7 days.
+
+| Read (warm OS file cache)   | Time              |
+| --------------------------- | ----------------- |
+| Claude, 1 date              | 1.4 to 1.8 ms     |
+| Claude, 14 dates            | about 18 ms       |
+| Claude, 15 dates            | about 17 ms       |
+| Claude, 90 dates            | about 102 ms      |
+| Codex, 90 dates             | about 12 ms       |
+| Both harnesses, 90 dates    | about 114 ms      |
+
+- After `sudo purge` (cold OS file cache), the 90-date Claude read took about 706 ms (one run).
+- A6 holds while the index pages are in the OS file cache. The first 90-day read after a reboot or
+  a long idle can pass 250 ms at that scale.
+- The live db has 224,871 records, about 10 times fewer. It was not measured cold.
+- Cost follows the records in the index range, about 0.19 microseconds per record warm. It does not
+  follow the index choice, the bucketing or the rows returned.
+- Revisit rule: if the cold read matters in practice, add a stored aggregate then.
+
 ## Relation to ADR 0046
 
-The token ledger of ADR 0046 (`token-ledger.json`) stays. It keeps feeding the old Stats cards. The
-spend store is separate and is not a replacement yet.
+The token ledger of ADR 0046 (`token-ledger.json`) stays. The Tokens and Spend (est.) cards under
+Cost and effort now read `spend.db`. The ledger keeps feeding the other cards: One-off spend, Judge
+spend, Claude Agent groups, and limit burn and quota. The spend store is not a full replacement yet.

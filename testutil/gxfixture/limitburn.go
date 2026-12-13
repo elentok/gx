@@ -126,6 +126,16 @@ func (f *fixture) seedLimitBurn(shape string) error {
 			return err
 		}
 	}
+	if seed.Store != nil {
+		st, err := spendstore.Open(filepath.Join(f.stateD, spendstore.FileName))
+		if err != nil {
+			return err
+		}
+		defer st.Close()
+		if err := seed.Store.Write(st); err != nil {
+			return err
+		}
+	}
 	if len(seed.OldUsage) > 0 {
 		if err := tokenledger.OpenClaude(f.stateD).Commit(tokenledger.ClaudeCommit{Responses: seed.OldUsage}); err != nil {
 			return err

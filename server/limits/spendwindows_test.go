@@ -382,3 +382,85 @@ func TestSpendWindows_DollarsPerPoint(t *testing.T) {
 		t.Fatal("no open window must hide dollars")
 	}
 }
+
+func pastWindows(t *testing.T, id string, span time.Duration, r fakeReadings, firstSpend time.Time) []SpendLimit {
+	t.Helper()
+	ws, err := PastSpendWindows(r, id, span, time.Hour, firstSpend, winNow, func(_, _ time.Time) (float64, error) { return 0, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ws
+}
+
+func TestPastSpendWindows_NewestFirstForBothSpans(t *testing.T) {
+	for id, span := range map[string]time.Duration{wire.LimitIDClaude5h: limitFiveHourSpan, wire.LimitIDClaudeWeekly: limitWeeklySpan} {
+		r1, r2 := winNow.Add(-3*span), winNow.Add(-span)
+		r := fakeReadings{id: {
+			smp(id, 10, r1, r1.Add(-span/2)),
+			smp(id, 20, r2, r2.Add(-span/2)),
+			smp(id, 30, winNow.Add(span), winNow.Add(-time.Minute)), // current window
+		}}
+		ws := pastWindows(t, id, span, r, time.Time{})
+		if len(ws) != 2 || !ws[0].End.Equal(r2) || !ws[0].Start.Equal(r2.Add(-span)) || !ws[1].End.Equal(r1) || !ws[0].Open || ws[0].NoReading || ws[0].Percent != 20 {
+			t.Fatalf("%s: got %+v", id, ws)
+		}
+	}
+}
+
+func TestPastSpendWindows_JitterIsOneWindow(t *testing.T) {
+	id := wire.LimitIDClaude5h
+	reset := winNow.Add(-time.Hour)
+	r := fakeReadings{id: {smp(id, 10, reset, reset.Add(-2*time.Hour)), smp(id, 20, reset.Add(85*time.Second), reset.Add(-time.Hour))}}
+	if ws := pastWindows(t, id, limitFiveHourSpan, r, time.Time{}); len(ws) != 1 || len(ws[0].Segments[0].Points) != 2 {
+		t.Fatalf("got %+v", ws)
+	}
+}
+
+func TestPastSpendWindows_UnstartedAndNoResetAddNone(t *testing.T) {
+	id := wire.LimitIDCodexWeekly
+	recv := winNow.Add(-10 * 24 * time.Hour)
+	r := fakeReadings{id: {smp(id, 0, recv.Add(7*24*time.Hour), recv), {LimitID: id, UsedPercentage: 40, ReceivedAt: recv.Unix()}}}
+	if ws := pastWindows(t, id, limitWeeklySpan, r, time.Time{}); len(ws) != 0 {
+		t.Fatalf("got %+v", ws)
+	}
+}
+
+func TestPastSpendWindows_EarlyResetCutsWindow(t *testing.T) {
+	id := wire.LimitIDClaude5h
+	r1, r2 := winNow.Add(-2*time.Hour), winNow.Add(-5*time.Hour) // r1 starts at -7h, cutting r2
+	r := fakeReadings{id: {smp(id, 10, r2, r2.Add(-3*time.Hour)), smp(id, 20, r1, r1.Add(-time.Hour))}}
+	ws := pastWindows(t, id, limitFiveHourSpan, r, time.Time{})
+	if len(ws) != 2 || !ws[1].Cut || !ws[1].End.Equal(ws[0].Start) || ws[0].Cut || !ws[1].End.Before(r2) {
+		t.Fatalf("got %+v", ws)
+	}
+}
+
+func TestPastSpendWindows_GapIsSkippedAndBackToBackStopsAtFirstReading(t *testing.T) {
+	id := wire.LimitIDClaude5h
+	span := limitFiveHourSpan
+	r1, r2 := winNow.Add(-2*time.Hour), winNow.Add(-30*time.Hour)
+	r := fakeReadings{id: {smp(id, 10, r2, r2.Add(-time.Hour)), smp(id, 20, r1, r1.Add(-time.Hour))}}
+	first := r2.Add(-span).Add(-12 * time.Hour)
+	ws := pastWindows(t, id, span, r, first)
+	if len(ws) != 5 || ws[0].NoReading || ws[1].NoReading || !ws[0].Start.Equal(r1.Add(-span)) || !ws[1].End.Equal(r2) {
+		t.Fatalf("gap between real windows must stay: %+v", ws)
+	}
+	for i := 3; i < len(ws); i++ {
+		w := ws[i]
+		if !w.NoReading || w.Open || w.ShowDollars || len(w.Segments) != 0 || !w.End.Equal(ws[i-1].Start) || !w.End.Add(-span).Equal(w.Start) {
+			t.Fatalf("window %d: %+v", i, w)
+		}
+	}
+	if last := ws[4]; !last.Start.Before(first) || last.End.Before(first) {
+		t.Fatalf("last window does not hold the first spend day: %+v", last)
+	}
+}
+
+func TestPastSpendWindows_SpendErrorIsReturned(t *testing.T) {
+	id := wire.LimitIDClaude5h
+	reset := winNow.Add(-time.Hour)
+	r := fakeReadings{id: {smp(id, 10, reset, reset.Add(-time.Hour))}}
+	if _, err := PastSpendWindows(r, id, limitFiveHourSpan, time.Hour, time.Time{}, winNow, func(_, _ time.Time) (float64, error) { return 0, errors.New("boom") }); err == nil {
+		t.Fatal("want error")
+	}
+}

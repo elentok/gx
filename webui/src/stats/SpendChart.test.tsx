@@ -29,6 +29,36 @@ function win(harness: string, groups: Record<string, number>[]): Window {
   })
 }
 
+test("a range chart has dollars only: no limit axis, line, reading or legend entry", () => {
+  const w = win("Claude", [{ Chat: 2 }, { Chat: 1, Queue: 3 }])
+  w.now = true
+  w.end = new Date(t0 + 300 * MIN).toISOString()
+  const now = t0 + 30 * MIN
+  renderThemed(<SpendChart w={w} now={now} range />)
+  expect(screen.queryByText("100%")).toBeNull()
+  expect(screen.queryByText(/Limit used/)).toBeNull()
+  expect(screen.queryByTestId("spend-limit-line")).toBeNull()
+  expect(screen.queryByTestId("spend-after-now")).toBeNull()
+  expect(screen.getByText("Now")).toBeTruthy()
+  const legend = within(screen.getByTestId("spend-legend"))
+  expect(legend.getByText("Chat").parentElement?.textContent).toContain("$3.00")
+  expect(legend.getByText("Queue").parentElement?.textContent).toContain("$3.00")
+  fireEvent.mouseEnter(screen.getAllByTestId("spend-bar-slot")[1])
+  const tip = within(screen.getByRole("tooltip"))
+  expect(tip.getByText("Total $4.00")).toBeTruthy()
+  expect(screen.queryByText(/^Limit /)).toBeNull()
+})
+
+test("a daily range bar is named by its day in the tooltip and marks a partial last bar", () => {
+  const w = win("Codex", [{ Chat: 2 }])
+  w.bar_minutes = 1440
+  w.bars = w.bars.map((b) => ({ ...b, partial: true }))
+  renderThemed(<SpendChart w={w} now={t0 - MIN} range />)
+  fireEvent.mouseEnter(screen.getByTestId("spend-bar-slot"))
+  expect(screen.getByRole("tooltip").textContent).not.toMatch(/ – /)
+  expect(screen.getByTestId("spend-chart").querySelector("[data-partial]")).toBeTruthy()
+})
+
 const inWindow = t0 + 60 * MIN
 const spent: Record<string, number>[] = [
   { Chat: 1, "Queue implement": 2, Other: 3 },

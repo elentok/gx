@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { exactCount, shortCount } from "../ui/stat-card/format"
+import { exactCount, exactMoney, shortCount, shortMoney } from "../ui/stat-card/format"
 import { costCardProps, formatDuration, groupSpendCard } from "./costCards"
 import { axisOf, type Stats } from "./stats"
 
@@ -12,7 +12,29 @@ test("formatDuration carries rounded-up minutes into hours", () => {
 
 const amount = (value: number, no_data = false) => ({ value, no_data })
 const statsOf = (cost: unknown, days = ["a", "b", "c"]) => ({ days, cost }) as unknown as Stats
-const tokens = (stats: Stats) =>
+
+type Day = { claude?: string; codex?: string; no_bar?: boolean; incomplete?: string[] }
+const seen: Day = { claude: "observed", codex: "observed" }
+const spendStatsOf = (
+  groups: unknown[],
+  days: Day[],
+  unassigned?: { tokens: number; dollars: number },
+) =>
+  ({
+    days: days.map((_, i) => String(i)),
+    tokens_spend: { days, groups, unassigned },
+  }) as unknown as Stats
+const group = (
+  name: string,
+  tokens: number[],
+  harness: Record<string, { tokens: number; dollars: number }>[] = [],
+) => ({
+  group: name,
+  tokens: tokens.map((value) => amount(value)),
+  spend: tokens.map((value) => amount(value / 100)),
+  harness,
+})
+const tokens = (stats: Stats, project = "") =>
   costCardProps(
     stats,
     axisOf(stats),
@@ -20,7 +42,17 @@ const tokens = (stats: Stats) =>
     (g) => g.tokens,
     (h) => h.tokens,
     { short: shortCount, exact: exactCount },
-    (stamps) => (stamps ? " · stamps" : ""),
+    project,
+  )
+const spend = (stats: Stats) =>
+  costCardProps(
+    stats,
+    axisOf(stats),
+    "Spend (est.)",
+    (g) => g.spend,
+    (h) => h.dollars,
+    { short: shortMoney, exact: exactMoney },
+    "",
   )
 
 test.each(["One-off", "Judge"] as const)("%s spend keeps missing prices distinct", (group) => {
@@ -60,90 +92,86 @@ test.each(["One-off", "Judge"] as const)("%s spend keeps missing prices distinct
   expect(card.dayNotes?.[2]).toEqual(["Codex usage has no recorded price"])
 })
 
-test("one no-data group nulls the whole day and the card is partial", () => {
-  const cost = {
-    groups: [
-      {
-        group: "Queue",
-        tokens: [amount(1000), amount(0, true), amount(2000)],
-        spend: [],
-        harness: [],
-      },
-      { group: "Other", tokens: [amount(5), amount(0), amount(0)], spend: [], harness: [] },
-    ],
-    sources: [],
-    partial: false,
-  }
-  const props = tokens(statsOf(cost))
-  expect(props.series.map((s) => s.values)).toEqual([
-    [1000, null, 2000],
-    [5, null, 0],
-  ])
+test("a day has no bar only when both harnesses are unavailable", () => {
+  const stats = spendStatsOf(
+    [group("Queue", [1000, 7, 2000])],
+    [seen, { claude: "unavailable", codex: "unavailable", no_bar: true }, seen],
+  )
+  const props = tokens(stats)
+  expect(props.series.map((s) => s.values)).toEqual([[1000, null, 2000]])
   expect(props.headline).toBe("3K")
   expect(props.partial).toBe(true)
 })
 
+test("a partial or mixed day keeps lighter bars and a note naming the harness with the gap", () => {
+  const stats = spendStatsOf(
+    [group("Queue", [5, 6, 7])],
+    [
+      seen,
+      { claude: "observed", codex: "partial", incomplete: ["codex"] },
+      { claude: "unavailable", codex: "observed", incomplete: ["claude"] },
+    ],
+  )
+  const props = tokens(stats)
+  expect(props.series[0].values).toEqual([5, 6, 7])
+  expect(props.dayStyles).toEqual([undefined, "dim", "dim"])
+  expect(props.dayNotes).toEqual([
+    undefined,
+    ["may be incomplete: Codex"],
+    ["may be incomplete: Claude"],
+  ])
+  expect(props.partial).toBe(true)
+})
+
+test("days with full coverage are plain and the card is not partial", () => {
+  const props = tokens(spendStatsOf([group("Queue", [5, 6])], [seen, seen]))
+  expect(props.dayStyles).toEqual([undefined, undefined])
+  expect(props.dayNotes).toEqual([undefined, undefined])
+  expect(props.partial).toBe(false)
+})
+
+test("Tokens sums what the server gives and Spend (est.) the stored dollars", () => {
+  const stats = spendStatsOf([group("Queue", [1000, 500])], [seen, seen])
+  expect(tokens(stats).headline).toBe("1.5K")
+  expect(spend(stats).headline).toBe("$15.00")
+})
+
 test("the Triage group has its own colour", () => {
-  const cost = {
-    groups: [{ group: "Triage", tokens: [amount(7)], spend: [], harness: [] }],
-    sources: [],
-    partial: false,
-  }
-  const [series] = tokens(statsOf(cost, ["a"])).series
+  const [series] = tokens(spendStatsOf([group("Triage", [7])], [seen])).series
   expect(series.color).toBe("pink")
 })
 
 test("the Chat group is named Chat and has a colour; Interactive is gone", () => {
-  const cost = {
-    groups: [{ group: "Chat", tokens: [amount(7)], spend: [], harness: [] }],
-    sources: [],
-    partial: false,
-  }
-  const [series] = tokens(statsOf(cost, ["a"])).series
+  const [series] = tokens(spendStatsOf([group("Chat", [7])], [seen])).series
   expect(series.label).toBe("Chat")
   expect(series.color).toBe("green")
 })
 
 test("the Judge group has a colour no other group has", () => {
   const names = ["Queue", "Design", "Triage", "Judge", "One-off", "Other"]
-  const cost = {
-    groups: names.map((group) => ({ group, tokens: [amount(7)], spend: [], harness: [] })),
-    sources: [],
-    partial: false,
-  }
-  const colors = tokens(statsOf(cost, ["a"])).series.map((s) => s.color)
+  const groups = names.map((name) => group(name, [7]))
+  const colors = tokens(spendStatsOf(groups, [seen])).series.map((s) => s.color)
   expect(colors[3]).toBe("sand")
   expect(new Set(colors).size).toBe(names.length)
 })
 
-test("sources dim rebuilt and stamp days and note them; live and missing stay plain", () => {
-  const cost = { groups: [], sources: ["live", "rebuilt", "stamp"], partial: false }
-  const props = tokens(statsOf(cost, ["a", "b", "c", "d"]))
-  expect(props.dayStyles).toEqual([undefined, "dim", "dim", undefined])
-  expect(props.dayNotes).toEqual([
-    undefined,
-    ["rebuilt from transcripts"],
-    ["ticket stamps only"],
-    undefined,
-  ])
-  expect(props.small).toBe("0/day · stamps")
+test("only the groups the server sends are drawn", () => {
+  const props = tokens(spendStatsOf([group("Chat", [7])], [seen]))
+  expect(props.series.map((s) => s.label)).toEqual(["Chat"])
 })
 
 test("each day has a total, and the harness split is omitted when both are zero", () => {
-  const cost = {
-    groups: [
-      {
-        group: "Queue",
-        tokens: [amount(1), amount(0)],
-        spend: [],
-        harness: [{ claude: { tokens: 700, dollars: 2 }, codex: { tokens: 300, dollars: 0 } }, {}],
-      },
+  const stats = spendStatsOf(
+    [
+      group(
+        "Queue",
+        [1, 0],
+        [{ claude: { tokens: 700, dollars: 2 }, codex: { tokens: 300, dollars: 0 } }, {}],
+      ),
     ],
-    sources: [],
-    partial: true,
-  }
-  const props = tokens(statsOf(cost, ["a", "b"]))
-  expect(props.extraRows).toEqual([
+    [seen, seen],
+  )
+  expect(tokens(stats).extraRows).toEqual([
     [
       { label: "Total", value: "1" },
       { label: "Claude", value: "700" },
@@ -151,5 +179,16 @@ test("each day has a total, and the harness split is omitted when both are zero"
     ],
     [{ label: "Total", value: "0" }],
   ])
-  expect(props.partial).toBe(true)
+})
+
+test("a picked project shows an Unassigned line, never a bar; All projects has none", () => {
+  const stats = spendStatsOf([group("Queue", [10])], [seen], { tokens: 40, dollars: 1 })
+  const picked = tokens(stats, "gx")
+  expect(picked.series.map((s) => s.label)).toEqual(["Queue"])
+  expect(picked.headline).toBe("10")
+  expect(picked.small).toBe("10/day · Unassigned 40")
+  expect(picked.extraRows?.[0]).toContainEqual({ label: "Unassigned (whole range)", value: "40" })
+  const all = tokens(stats)
+  expect(all.small).toBe("10/day")
+  expect(JSON.stringify(all.extraRows)).not.toContain("Unassigned")
 })

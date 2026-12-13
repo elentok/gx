@@ -14,7 +14,7 @@ const periodCard = (page: Page) => page.locator("[data-mock-part=spend-period-ca
 const burnCard = (page: Page, title: RegExp) =>
   page.getByRole("region", nav("Cost and effort")).locator("[data-tone]").filter({ hasText: title })
 
-const toStats = async (page: Page, hash = "#/stats") => {
+const toStats = async (page: Page, hash = "#/stats/cost") => {
   await page.evaluate((h) => (window.location.hash = h), hash)
 }
 
@@ -45,8 +45,10 @@ test("250. Spend history: popup, Stats and edge shapes", async ({ page, start })
 
   const pinned = page.getByRole("region", nav("Pinned"))
   await period.getByRole("button", { name: "Pin Claude spend limit" }).click()
+  await toStats(page, "#/stats/pinned")
   await expect(pinned.locator("[data-mock-part=spend-period-card]")).toBeVisible()
   await pinned.getByRole("button", { name: "Unpin Claude spend limit" }).click()
+  await toStats(page)
   await expect(pinned).toHaveCount(0)
   await expect(page.getByRole("region", nav("Cost and effort")).locator(period)).toBeVisible()
 

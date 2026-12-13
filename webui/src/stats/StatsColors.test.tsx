@@ -46,6 +46,10 @@ const colorStats = () => {
     {},
     {
       cost: costOf(Object.fromEntries(groups.map((g) => [g, { tokens: full, spend: full }]))),
+      tokens_spend: {
+        days: full.map(() => ({ claude: "observed", codex: "observed" })),
+        groups: groups.map((group) => ({ group, tokens: full, spend: full, harness: [] })),
+      },
       limit_burn: {
         claude_weekly: burnDays,
         codex_weekly: burnDays,
@@ -101,54 +105,75 @@ const endingColors = {
   unknown: "gray",
 }
 
-const SERIES_COLORS: [string, Record<string, string>][] = [
-  ["Tickets merged", { tickets: "blue" }],
-  ["Epics merged", { epics: "blue" }],
-  ["Designs completed", { designs: "blue" }],
-  ["Words read", { count: "blue" }],
-  ["Questions asked", { count: "blue" }],
-  ["Lines of code", { added: "blue", removed: "purple" }],
-  ["Follow-ups", { created: "blue", finished: "green" }],
-  ["Forked tickets", { "code-review": "pink", verify: "cyan", other: "gray" }],
-  ["Claude weekly burn", { burn: "blue" }],
-  ["Claude 5-hour burn", { burn: "blue" }],
-  ["Codex weekly burn", { burn: "purple" }],
-  ["Codex 5-hour burn", { burn: "purple" }],
-  ["Tokens", groupColors],
-  ["Spend (est.)", groupColors],
-  ["Pauses", { r1: "blue", r2: "purple", r3: "pink", r4: "cyan", r5: "light-gray", other: "gray" }],
-  ["Run events", eventColors],
-  ["Pause endings", endingColors],
-  ["Breaks and unlocks", { breaks: "green", "break-unlocks": "amber", "bedtime-unlocks": "red" }],
+const SERIES_COLORS: [string, string, Record<string, string>][] = [
+  ["Tickets merged", "throughput", { tickets: "blue" }],
+  ["Epics merged", "throughput", { epics: "blue" }],
+  ["Designs completed", "throughput", { designs: "blue" }],
+  ["Words read", "grilling", { count: "blue" }],
+  ["Questions asked", "grilling", { count: "blue" }],
+  ["Lines of code", "throughput", { added: "blue", removed: "purple" }],
+  ["Follow-ups", "throughput", { created: "blue", finished: "green" }],
+  ["Forked tickets", "throughput", { "code-review": "pink", verify: "cyan", other: "gray" }],
+  ["Claude weekly burn", "cost", { burn: "blue" }],
+  ["Claude 5-hour burn", "cost", { burn: "blue" }],
+  ["Codex weekly burn", "cost", { burn: "purple" }],
+  ["Codex 5-hour burn", "cost", { burn: "purple" }],
+  ["Tokens", "cost", groupColors],
+  ["Spend (est.)", "cost", groupColors],
+  [
+    "Pauses",
+    "friction",
+    { r1: "blue", r2: "purple", r3: "pink", r4: "cyan", r5: "light-gray", other: "gray" },
+  ],
+  ["Run events", "friction", eventColors],
+  ["Pause endings", "friction", endingColors],
+  [
+    "Breaks and unlocks",
+    "mental-health",
+    { breaks: "green", "break-unlocks": "amber", "bedtime-unlocks": "red" },
+  ],
 ]
 
-test.each(SERIES_COLORS)("%s draws its series in their chart colors", async (title, colors) => {
-  renderStats(async () => colorStats())
-  expect(await barColors(title)).toEqual(colors)
-  if (Object.keys(colors).length > 1) {
-    const swatches = (await legendOf(title)).map(([, color]) => color)
-    expect([...swatches].sort()).toEqual(Object.values(colors).sort())
-  }
-})
+test.each(SERIES_COLORS)(
+  "%s draws its series in their chart colors",
+  async (title, slug, colors) => {
+    renderStats(async () => colorStats(), `/stats/${slug}`)
+    expect(await barColors(title)).toEqual(colors)
+    if (Object.keys(colors).length > 1) {
+      const swatches = (await legendOf(title)).map(([, color]) => color)
+      expect([...swatches].sort()).toEqual(Object.values(colors).sort())
+    }
+  },
+)
 
 test("Waiting for design draws its line and points in blue", async () => {
-  renderStats(async () => colorStats())
+  renderStats(async () => colorStats(), "/stats/throughput")
   const card = await cardEl("Waiting for design")
   expect(chartColor(card.querySelector("[data-segment]")?.getAttribute("stroke"))).toBe("blue")
   expect(chartColor(card.querySelector("[data-point]")?.getAttribute("fill"))).toBe("blue")
 })
 
-test("green, amber and red bars appear only on cards that judge good or bad", async () => {
-  renderStats(async () => colorStats())
-  const judged = ["Follow-ups", "Pause endings", "Launch time", "Breaks and unlocks"]
-  const judging = new Set<Element>()
-  for (const title of judged) judging.add(await cardEl(title))
-  const loud = [...document.querySelectorAll("[data-bar], [data-point]")].filter((mark) =>
-    ["green", "amber", "red"].includes(chartColor(mark.getAttribute("fill")) ?? ""),
-  )
-  expect(loud.length).toBeGreaterThan(0)
-  expect(loud.filter((m) => !judging.has(m.closest("[data-tone]")!))).toEqual([])
-})
+test.each([
+  ["throughput", "Follow-ups"],
+  ["cost", undefined],
+  ["grilling", undefined],
+  ["friction", "Pause endings"],
+  ["launch", "Launch time"],
+  ["mental-health", "Breaks and unlocks"],
+])(
+  "green, amber and red bars appear only on cards that judge good or bad (%s)",
+  async (slug, judged) => {
+    renderStats(async () => colorStats(), `/stats/${slug}`)
+    const judging = new Set<Element>()
+    if (judged) judging.add(await cardEl(judged))
+    else await cardEl(slug === "cost" ? "Tokens" : "Words read")
+    const loud = [...document.querySelectorAll("[data-bar], [data-point]")].filter((mark) =>
+      ["green", "amber", "red"].includes(chartColor(mark.getAttribute("fill")) ?? ""),
+    )
+    if (judged) expect(loud.length).toBeGreaterThan(0)
+    expect(loud.filter((m) => !judging.has(m.closest("[data-tone]")!))).toEqual([])
+  },
+)
 
 test("a run event type keeps its color when other types are absent", async () => {
   const friction: StatsFriction = {
@@ -157,12 +182,12 @@ test("a run event type keeps its color when other types are absent", async () =>
     run_events: [ones(["paused-rate-limit"]), {}, {}],
     pause_endings: [{}, {}, {}],
   }
-  renderStats(async () => statsOf({}, { friction }))
+  renderStats(async () => statsOf({}, { friction }), "/stats/friction")
   expect(await barColors("Run events")).toEqual({ "paused-rate-limit": "light-gray" })
 })
 
 test("Pause endings lists Web, gx, TUI, CLI, Unknown and stacks Web on the baseline", async () => {
-  renderStats(async () => colorStats())
+  renderStats(async () => colorStats(), "/stats/friction")
   expect((await legendOf("Pause endings")).map(([label]) => label)).toEqual([
     "Web",
     "gx",
@@ -178,7 +203,7 @@ test("Pause endings lists Web, gx, TUI, CLI, Unknown and stacks Web on the basel
 })
 
 test("Launch time judges each day against the target, with its own two-item legend", async () => {
-  renderStats(async () => colorStats())
+  renderStats(async () => colorStats(), "/stats/launch")
   const card = await cardEl("Launch time")
   expect(
     [...card.querySelectorAll("[data-bar]")].map((r) => chartColor(r.getAttribute("fill"))),

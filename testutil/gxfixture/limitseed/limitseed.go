@@ -43,6 +43,9 @@ type Seed struct {
 	// Spend is a seeded machine of transcripts, rollouts and store records, for
 	// the speed shape; nil seeds none.
 	Spend *spendseed.Config
+	// Store is records and coverage written into spend.db after the files; nil
+	// writes none.
+	Store *StoreSeed
 }
 
 // Ledger is the cost data of a shape. Rebuilt rows are written first, as the
@@ -159,6 +162,9 @@ func liveSeed(now time.Time) Seed {
 	s := menuSeed(now)
 	s.Ledger = &Ledger{}
 	s.Claude = ClaudeSeed(now)
+	s.Claude.Observed = withoutDay(s.Claude.Observed, LocalMidnight(now).AddDate(0, 0, -CodexStatsDaysAt(now).NoBar))
+	s.Store = CodexStatsSeed(now)
+	s.Codex = CodexStatsRollouts(now)
 	for i, ago := range []int{5, 4, 3, 2} {
 		s.Ledger.Stamped = append(s.Ledger.Stamped, Stamped{fmt.Sprintf("%02d", i+1), fmt.Sprintf("launched-%d-days-ago", ago), servertest.TicketOpts{
 			Status: "done",

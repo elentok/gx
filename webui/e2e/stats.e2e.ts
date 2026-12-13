@@ -63,27 +63,37 @@ test("184. Live token ledger (and 182. Stats limit burn, phone)", async ({ page,
   test.setTimeout(120_000)
   const fixture = await start("limit-burn", { shape: "live", reloads: 1 })
   const groups = { queue: "Queue", design: "Design", one_off: "One-off", other: "Other" }
+  let appended = 0
   const append = async (tokens: number) => {
-    for (const path of Object.values(fixture.transcripts)) {
+    for (const [group, path] of Object.entries(fixture.transcripts)) {
       await mkdir(dirname(path), { recursive: true })
+      appended++
+      // The spend.db collector counts a response once per request id.
       const line = {
         type: "assistant",
         timestamp: new Date().toISOString(),
-        message: { model: "claude-sonnet-4-5", usage: { input_tokens: tokens, output_tokens: 0 } },
+        requestId: `req_live_${group}_${appended}`,
+        message: {
+          id: `msg_live_${group}_${appended}`,
+          model: "claude-sonnet-4-5",
+          usage: { input_tokens: tokens, output_tokens: 0 },
+        },
       }
       await appendFile(path, `${JSON.stringify(line)}\n`)
     }
   }
-  // Today's tokens per group from the CLI, the same numbers the page reads.
+  // Today's tokens per group from the CLI's tokens_spend (the spend.db data the cards read). The groups are
+  // the collector's own (launch groups such as Chat, Design, Queue implement), not the transcript keys.
   const today = async () => {
     const stats = JSON.parse(await fixture.cli("server", "stats", "--json", "--range", "14"))
     return Object.fromEntries(
-      stats.cost.groups.map((g: { group: string; tokens: { value: number }[] }) => [
+      stats.tokens_spend.groups.map((g: { group: string; tokens: { value: number }[] }) => [
         g.group,
         g.tokens[g.tokens.length - 1].value,
       ]),
     ) as Record<string, number>
   }
+  const total = (t: Record<string, number>) => Object.values(t).reduce((a, n) => a + n, 0)
   const waitFor = async (want: (t: Record<string, number>) => boolean) => {
     await expect.poll(async () => want(await today()), { timeout: 60_000 }).toBe(true)
     return today()
@@ -96,43 +106,96 @@ test("184. Live token ledger (and 182. Stats limit burn, phone)", async ({ page,
   const before = await today()
 
   await append(250_000)
-  const afterFirst = await waitFor((t) =>
-    Object.values(groups).every((g) => t[g] - before[g] === 250_000),
-  )
+  const perPoll = Object.keys(groups).length * 250_000
+  const afterFirst = await waitFor((t) => total(t) - total(before) === perPoll)
 
   // Navigate by hash: the one reload this flow declares comes later, before the Web performance counts.
-  await page.evaluate(() => (location.hash = "#/stats?range=30"))
+  await page.evaluate(() => (location.hash = "#/stats/cost?range=30"))
   const tokens = costCard(page, /^Tokens/)
   await tokens.waitFor()
   const check = async (totals: Record<string, number>) => {
     const tooltip = await tip(tokens, 29)
-    for (const g of Object.values(groups)) {
-      expect(tooltip).toContain(`${g}: ${totals[g].toLocaleString("en-US")}`)
+    for (const [g, n] of Object.entries(totals)) {
+      if (n > 0) expect(tooltip).toContain(`${g}: ${n.toLocaleString("en-US")}`)
     }
   }
   await check(afterFirst)
 
-  // The old Tokens and Spend cards say their Codex totals undercount and link to the Spend page; the
-  // tooltip totals checked above are the CLI's, so the numbers are unchanged.
-  for (const title of [/^Tokens/, /^Spend \(est\.\)/]) {
-    const note = costCard(page, title).getByTestId("codex-undercount-note")
-    await expect(note).toContainText("undercount")
-    await expect(note.getByRole("link")).toHaveAttribute("href", "#/stats/spend")
+  // The cards draw tokens_spend (spend.db), with the seeded Codex records (limitseed.CodexStatsSeed).
+  // Every expectation comes from the CLI's days, not from weekday guesses.
+  type SpendDay = { claude: string; codex: string; no_bar?: boolean; incomplete?: string[] }
+  type SpendGroup = { group: string; harness: Record<string, { dollars: number }>[] }
+  const tokensSpend = async (project = "") => {
+    const args = ["server", "stats", "--json", "--range", "30"]
+    const stats = JSON.parse(await fixture.cli(...args, ...(project ? ["--project", project] : [])))
+    return stats.tokens_spend as {
+      days: SpendDay[]
+      groups: SpendGroup[]
+      unassigned?: { dollars: number }
+    }
   }
+  const spendCard = costCard(page, /^Spend \(est\.\)/)
+  const PROJECT = "demo" // limitseed.Project
+  const ts = await tokensSpend()
+  const codexSpend = (group: string, i: number) =>
+    ts.groups.find((g) => g.group === group)?.harness[i]?.codex?.dollars ?? 0
+  // The seeded Codex sessions: Chat (no project) on one day, Queue (a checkout and a worktree of one
+  // project) on another.
+  const chatDay = ts.days.findIndex((_, i) => codexSpend("Chat", i) === 1.25)
+  const queueDay = ts.days.findIndex((_, i) => codexSpend("Queue", i) === 1.25)
+  expect(chatDay).toBeGreaterThan(-1)
+  expect(queueDay).toBeGreaterThan(-1)
+  expect(await tip(spendCard, chatDay)).toContain("Codex: $1.25")
+  expect(await tip(spendCard, queueDay)).toContain("Codex: $1.25")
+
+  // A day with one harness short is lighter and names it; the day with both unavailable has no bar.
+  const lighter = ts.days.flatMap((d, i) =>
+    !d.no_bar && d.incomplete?.length ? [[i, d] as const] : [],
+  )
+  expect(lighter.some(([, d]) => d.incomplete?.includes("codex"))).toBe(true)
+  expect(lighter.some(([, d]) => d.incomplete?.includes("claude"))).toBe(true)
+  for (const [i, d] of lighter) {
+    const names = d.incomplete!.map((n) => (n === "claude" ? "Claude" : "Codex")).join(", ")
+    expect(await tip(spendCard, i)).toContain(`may be incomplete: ${names}`)
+  }
+  const noBarDays = ts.days.flatMap((d, i) => (d.no_bar ? [i] : []))
+  expect(noBarDays).toContain(
+    ts.days.findIndex((d) => d.claude === "unavailable" && d.codex === "unavailable"),
+  )
+  for (const i of noBarDays) {
+    await expect(spendCard.locator(`[data-bar="${i}"]`)).toHaveCount(0)
+  }
+  await expect(spendCard.locator(`[data-bar="${chatDay}"]`)).not.toHaveCount(0)
+
+  // Unassigned shows only with a project picked, as a whole-range total.
+  await expect(spendCard).not.toContainText("Unassigned")
+  const picked = await tokensSpend(PROJECT)
+  expect(picked.unassigned?.dollars).toBeGreaterThanOrEqual(1.25)
+  await page.evaluate((p) => (location.hash = `#/stats/cost?range=30&project=${p}`), PROJECT)
+  await spendCard.waitFor()
+  await expect(spendCard).toContainText("Unassigned")
+  expect(await tip(spendCard, chatDay)).toContain("Unassigned (whole range)")
+  await page.evaluate(() => (location.hash = "#/stats/cost?range=30"))
+  await spendCard.waitFor()
+
+  // The groups come from spend.db: One-off and Judge have no spend in this seed, so they do not show.
+  expect(ts.groups.map((g) => g.group)).not.toContain("One-off")
+  expect(ts.groups.map((g) => g.group)).not.toContain("Judge")
 
   // Only the delta is added.
   await append(100_000)
-  const afterSecond = await waitFor((t) =>
-    Object.values(groups).every((g) => t[g] - afterFirst[g] === 100_000),
+  const afterSecond = await waitFor(
+    (t) => total(t) - total(afterFirst) === Object.keys(groups).length * 100_000,
   )
   await page.evaluate(() => (location.hash = "#/"))
-  await page.evaluate(() => (location.hash = "#/stats?range=30"))
+  await page.evaluate(() => (location.hash = "#/stats/cost?range=30"))
   await tokens.waitFor()
   // The pointer still rests on the old bar; move it off so the new bar sees a fresh hover.
   await page.mouse.move(0, 0)
   await check(afterSecond)
 
   // The limit-burn scenario seeds finished launches: a median, a share under target and per-step medians, no "—".
+  await page.evaluate(() => (location.hash = "#/stats/launch?range=30"))
   const launch = page.getByRole("region", nav("Launch"))
   const launchCard = launch.locator("[data-tone]").filter({ hasText: "Launch time" })
   await expect(launchCard).toContainText(/\d+(\.\d+)?s/)
@@ -161,7 +224,7 @@ test("184. Live token ledger (and 182. Stats limit burn, phone)", async ({ page,
   }
   // The fixture's first load lands on "/", which redirects to /epics and uses up the hard span, so no app_ready is
   // ever queued. Reload on the stats route (the one declared reload) to get a real hard load.
-  await page.evaluate(() => (location.hash = "#/stats?range=30"))
+  await page.evaluate(() => (location.hash = "#/stats/web-performance?range=30"))
   await page.reload()
   await expect(page.getByRole("region", nav("Web performance"))).toBeVisible()
   const perfBefore = await perfCounts()
@@ -206,12 +269,9 @@ test("184. Live token ledger (and 182. Stats limit burn, phone)", async ({ page,
     .toBe("all rose")
   await setHidden(false)
 
-  await page.evaluate(() => (location.hash = "#/stats?range=30"))
+  await page.evaluate(() => (location.hash = "#/stats/web-performance?range=30"))
   const perf = page.getByRole("region", nav("Web performance"))
   await expect(perf).toBeVisible()
-  const launchBox = (await launch.boundingBox())!
-  const perfBox = (await perf.boundingBox())!
-  expect(perfBox.y).toBeGreaterThan(launchBox.y)
 
   const dev = perf.getByRole("checkbox", { name: "Include dev" })
   await expect(dev).not.toBeChecked()
@@ -244,9 +304,13 @@ test("184. Live token ledger (and 182. Stats limit burn, phone)", async ({ page,
     expect((await saved).ok()).toBe(true)
   }
   await clickPin("Pin Tickets merged")
+  await page.evaluate(() => (location.hash = "#/stats/friction"))
   await clickPin("Pin Pause endings")
+  await page.evaluate(() => (location.hash = "#/stats/pinned"))
+  await expect(page.getByRole("region", nav("Pinned"))).toBeVisible()
   const other = await page.context().newPage()
   await other.goto(page.url())
+  await other.evaluate(() => (location.hash = "#/stats/pinned"))
   const pinned = other.getByRole("region", nav("Pinned"))
   const pinnedCards = chartCards(pinned)
   await expect(pinnedCards).toHaveText([/Tickets merged/, /Pause endings/])
@@ -257,6 +321,7 @@ test("184. Live token ledger (and 182. Stats limit burn, phone)", async ({ page,
   await clickPin("Unpin Tickets merged")
   await focusOther()
   await expect(pinnedCards).toHaveText([/Pause endings/])
+  await other.evaluate(() => (location.hash = "#/stats/throughput"))
   await expect(
     other
       .getByRole("region", nav("Throughput"))
@@ -265,7 +330,10 @@ test("184. Live token ledger (and 182. Stats limit burn, phone)", async ({ page,
   // Later steps read cards inside their own sections, so no pin stays behind.
   await clickPin("Unpin Pause endings")
   await other.close()
-  await expect(page.getByRole("region", nav("Pinned"))).toHaveCount(0)
+  await page.evaluate(() => (location.hash = "#/stats/throughput"))
+  await expect(
+    page.getByRole("navigation", nav("Sections")).getByRole("link", { name: "Pinned" }),
+  ).toHaveCount(0)
 
   // Claude Agent groups: the live shape seeds corrected usage (limitseed.ClaudeSeed) that no ticket maps, so all of
   // it is Other and unassigned: all projects shows it, any one project shows an empty selection. The CLI is the
@@ -274,7 +342,7 @@ test("184. Live token ledger (and 182. Stats limit burn, phone)", async ({ page,
   type UsageDay = {
     day: string
     coverage: string
-    groups: { dollars: number; reasons?: { reason: string; dollars: number }[] }[]
+    groups: { group: string; dollars: number; reasons?: { reason: string; dollars: number }[] }[]
   }
   const usageDays = async (range: number) =>
     (
@@ -294,7 +362,7 @@ test("184. Live token ledger (and 182. Stats limit burn, phone)", async ({ page,
   const claudeRange = async (range: number, project = "") => {
     await page.evaluate(
       (h) => (location.hash = h),
-      `#/stats?range=${range}${project ? `&project=${project}` : ""}`,
+      `#/stats/cost?range=${range}${project ? `&project=${project}` : ""}`,
     )
     await claude.waitFor()
   }
@@ -307,8 +375,21 @@ test("184. Live token ledger (and 182. Stats limit burn, phone)", async ({ page,
   // has no data, the interrupted date shows its recovered spend and is flagged.
   expect(await tip(claude, 0)).toContain(`Other: ${money(spend(at(29)))}`)
   expect(at(20).coverage).toBe("observed")
-  expect(await tip(claude, 9)).toBe(`${at(20).day}\n\nOther: $0.00`)
-  const unavailableDays = days.filter((d) => d.coverage === "unavailable")
+  // The live lines above add groups (Design, Chat, Queue implement), so the zero day lists them all at $0.00.
+  const zeroDay = await tip(claude, 9)
+  expect(zeroDay).toContain(`${at(20).day}\n\n`)
+  expect(zeroDay).toContain("Other: $0.00")
+  expect(
+    zeroDay
+      .split("\n\n")[1]
+      .split("\n")
+      .every((l) => l.endsWith(": $0.00")),
+  ).toBe(true)
+  // The no-bar day (12a1's seed cuts the Claude interval there) is unavailable too; this check keeps the original one.
+  // tokens_spend days line up with claude_usage days (same range).
+  const unavailableDays = days.filter(
+    (d, i) => d.coverage === "unavailable" && !noBarDays.includes(i),
+  )
   expect(unavailableDays).toHaveLength(1)
   const unavailableAt = days.indexOf(unavailableDays[0])
   const unavailable = await tip(claude, unavailableAt)
@@ -319,17 +400,24 @@ test("184. Live token ledger (and 182. Stats limit burn, phone)", async ({ page,
   expect(interrupted).toContain(`Other: ${money(spend(at(12)))}`)
   expect(interrupted).toContain("Incomplete coverage")
 
-  // The pie is one Other share and its reasons add up to the CLI's.
+  // The pie's Other share and its reasons add up to the CLI's. The live lines add launch groups to the pie, so
+  // the Other share is the CLI's Other dollars over its total.
+  const sumOver = (ds: UsageDay[], group?: string) =>
+    ds.reduce(
+      (a, d) =>
+        a + d.groups.filter((g) => !group || g.group === group).reduce((b, g) => b + g.dollars, 0),
+      0,
+    )
+  const otherShare = (ds: UsageDay[]) =>
+    `Other ${((100 * sumOver(ds, "Other")) / sumOver(ds)).toFixed(1)}%`
   const pie = await renderedText(share)
-  expect(pie).toContain(
-    `Share of ${money(days.reduce((a, d) => a + spend(d), 0))} recovered estimated USD`,
-  )
-  expect(pie).toContain("Other 100.0%")
+  expect(pie).toContain(`Share of ${money(sumOver(days))} recovered estimated USD`)
+  expect(pie).toContain(otherShare(days))
   expect(pie).toContain("Incomplete coverage: some dates partial or unavailable")
-  await share.getByRole("button", { name: "Other 100.0%" }).click()
+  await share.getByRole("button", { name: otherShare(days) }).click()
   const reasons = new Map<string, number>()
   for (const d of days)
-    for (const g of d.groups)
+    for (const g of d.groups.filter((g) => g.group === "Other"))
       for (const r of g.reasons ?? [])
         reasons.set(r.reason, (reasons.get(r.reason) ?? 0) + r.dollars)
   const disclosure = await renderedText(
@@ -354,21 +442,40 @@ test("184. Live token ledger (and 182. Stats limit burn, phone)", async ({ page,
   }
   expect(weeks.indexOf(weekOf(at(29).day))).toBe(0)
   expect(await weekTip(29)).not.toContain("Incomplete coverage")
-  expect(await weekTip(20)).not.toContain("Incomplete coverage")
+  // The no-bar day can share the zero day's week; then that week is flagged unavailable instead.
+  const zeroWeek = await weekTip(20)
+  if (
+    days.some(
+      (d, i) =>
+        i !== unavailableAt && d.coverage === "unavailable" && weekOf(d.day) === weekOf(at(20).day),
+    )
+  )
+    expect(zeroWeek).toContain("Incomplete coverage: some dates unavailable")
+  else expect(zeroWeek).not.toContain("Incomplete coverage")
   const interruptedWeek = await weekTip(12)
   expect(interruptedWeek).toContain("Incomplete coverage")
   expect(interruptedWeek).not.toContain("some dates unavailable")
   expect(await weekTip(29 - unavailableAt)).toContain("Incomplete coverage: some dates unavailable")
   expect(await renderedText(share)).toContain(pie)
 
-  // A project with no recovered usage shows an empty share and its coverage.
+  // A picked project shows only its own usage: the seeded Other usage is unassigned, so Other drops out. (The
+  // live lines, which carry the project, make the share non-empty; the empty state is in StatsPage.test.tsx.)
   const projectSelect = page.getByRole("combobox", { name: "Project", exact: true })
   await projectSelect.selectOption({ index: 1 })
   await expect(page).toHaveURL(/[?&]project=/)
-  await expect(share).toContainText("No recovered usage in this selection")
-  await expect(share).toContainText("Share of $0.00 recovered estimated USD")
+  const project = new URL(page.url().replace("#", "")).searchParams.get("project") ?? ""
+  const projectDays = (
+    JSON.parse(
+      await fixture.cli("server", "stats", "--json", "--range", "30", "--project", project),
+    ) as {
+      claude_usage: { days: UsageDay[] }
+    }
+  ).claude_usage.days
+  await expect(share).toContainText(
+    `Share of ${money(sumOver(projectDays))} recovered estimated USD`,
+  )
   await expect(share).toContainText("Incomplete coverage: some dates partial or unavailable")
-  await expect(share).not.toContainText("Other 100.0%")
+  await expect(share).not.toContainText("Other")
 
   // A date change loads the two-week range from the server: its first date and total follow the CLI.
   await projectSelect.selectOption({ index: 0 })
@@ -383,9 +490,11 @@ test("184. Live token ledger (and 182. Stats limit burn, phone)", async ({ page,
   await expect(share).toContainText(
     `Share of ${money(twoWeeks.reduce((a, d) => a + spend(d), 0))} recovered estimated USD`,
   )
-  await expect(share).toContainText("Other 100.0%")
+  await expect(share).toContainText(otherShare(twoWeeks))
   await claudeRange(30)
 
+  await page.evaluate(() => (location.hash = "#/stats/throughput?range=30"))
+  await expect(page.getByRole("region", nav("Throughput"))).toBeVisible()
   for (const [width, columns] of [
     [1160, 3],
     [800, 2],
@@ -405,6 +514,7 @@ test("184. Live token ledger (and 182. Stats limit burn, phone)", async ({ page,
   // The sidebar slides away on the way to phone width; measure after it has.
   await expect(page.getByRole("button", { name: "Show sidebar", exact: true })).toBeVisible()
   await expect(page.getByRole("complementary", { name: "Sidebar", exact: true })).toBeHidden()
+  await claudeRange(30)
   const boxes = []
   for (const t of LIMIT_CARDS) boxes.push((await costCard(page, t).boundingBox())!)
   for (const b of boxes.slice(1)) expect(b.x).toBe(boxes[0].x)
@@ -465,12 +575,13 @@ test.describe("phone", () => {
 
   test("57. Stats, Grilling and Design sections, phone and wide", async ({ page, start }) => {
     await start("design-stats")
-    await page.evaluate(() => (location.hash = "#/stats?range=30"))
+    await page.evaluate(() => (location.hash = "#/stats/grilling?range=30"))
     const first = (await statCard(page, "Words read").boundingBox())!
     const second = (await statCard(page, "Questions asked").boundingBox())!
     expect(second.x).toBe(first.x)
     expect(second.y).toBeGreaterThan(first.y)
 
+    await page.evaluate(() => (location.hash = "#/stats/design?range=30"))
     const design = page.getByRole("region", nav("Design"))
     for (const name of DESIGN_BOXES)
       await expect(design.getByRole("group", nav(name))).toBeVisible()

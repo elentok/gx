@@ -37,7 +37,7 @@ func TestSpendSeed(t *testing.T) {
 		if err := runSpendImport(t, env); err != nil {
 			t.Fatal(err)
 		}
-		if err := spendcollect.FillCodex(filepath.Join(home, ".codex"), s, time.Local, nil); err != nil {
+		if err := spendcollect.FillCodex(filepath.Join(home, ".codex"), s, time.Local, nil, spendcollect.ProjectEvidence{}); err != nil {
 			t.Fatal(err)
 		}
 		n, err := s.Count()

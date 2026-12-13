@@ -3,7 +3,10 @@ import { afterEach, expect, test, vi } from "vitest"
 import type { Day, Group } from "../generated/claudeusage"
 import { toaster } from "../ui/toaster"
 import type { FetchStats } from "./stats"
-import { cardEl, renderStats, statsOf } from "./StatsPage.testutil"
+import { cardEl, renderStats as renderStatsAt, statsOf } from "./StatsPage.testutil"
+
+// Every card here is in the Cost and effort section.
+const renderStats = (fetchStats: FetchStats) => renderStatsAt(fetchStats, "/stats/cost")
 
 afterEach(() => {
   cleanup()

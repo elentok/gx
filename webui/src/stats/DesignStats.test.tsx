@@ -56,7 +56,7 @@ const designEntry = async (section: string, name: string) => {
 }
 
 test("the Design section shows each sub-section per Design, with not available for no value", async () => {
-  renderStats(async () => statsOf({}, { designs }))
+  renderStats(async () => statsOf({}, { designs }), "/stats/design")
   const region = await screen.findByRole("region", { name: "Design" })
   expect(region.textContent).not.toContain("No Design data")
 
@@ -82,7 +82,7 @@ test("the Design section shows each sub-section per Design, with not available f
 })
 
 test("past Designs show as before the change, with their own median apart from the new one", async () => {
-  renderStats(async () => statsOf({}, { designs }))
+  renderStats(async () => statsOf({}, { designs }), "/stats/design")
   const section = "Speed and cost per ticket"
   expect(await designEntry(section, "gx:alpha")).toContain("gx v1.2.3")
   expect(await designEntry(section, "gx:past")).toContain("before the change")
@@ -102,13 +102,13 @@ test("past Designs show as before the change, with their own median apart from t
 
 test("a before the change median of one Design says Design, not Designs", async () => {
   const one = { ...designs, before_change: { ...designs.before_change, designs: 1 } }
-  renderStats(async () => statsOf({}, { designs: one }))
+  renderStats(async () => statsOf({}, { designs: one }), "/stats/design")
   const baseline = await designEntry("Speed and cost per ticket", "Median before the change")
   expect(baseline).toContain("1 Design that ran writer subagents, any day")
 })
 
 test("the Design section is one muted line with no Design data", async () => {
-  renderStats(async () => statsOf())
+  renderStats(async () => statsOf(), "/stats/design")
   const region = await screen.findByRole("region", { name: "Design" })
   expect(within(region).getByText("No Design data in this range")).toBeTruthy()
   expect(within(region).queryByRole("group")).toBeNull()

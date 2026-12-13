@@ -103,6 +103,10 @@ func (s *Stats) read(w http.ResponseWriter, r *http.Request) {
 		Records: recs, IsDesign: s.MapEpics.OnMapEpic, Burn: s.Burns.BurnStats(win, now),
 		Spend: s.Burns.SpendStats(win, now),
 	})
+	if out.TokensSpend, err = s.readTokenSpend(win, project); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 	if out.ClaudeUsage, err = buildClaudeUsage(s.Claude, win, project); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

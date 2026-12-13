@@ -57,7 +57,8 @@ test("102. Login (+103 rate limit, +104 certificate help)", async ({ page, start
 
   await signIn(page, fixture.password, await fixture.nextTotpCode())
   await expect(page.getByRole("heading", { name: "Sign in" })).toHaveCount(0)
-  expect(page.url()).toMatch(/#\/stats$/)
+  // /stats opens its first section, so the hash may carry the section slug.
+  expect(page.url()).toMatch(/#\/stats(\/[a-z-]+)?$/)
   await expect(page.getByRole("link", { name: "Stats and health", exact: true })).toBeVisible()
 
   // PWA: a 401 from a data route still signs the page out with the worker active.

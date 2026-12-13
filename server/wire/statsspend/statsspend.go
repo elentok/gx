@@ -14,6 +14,9 @@ type Spend struct {
 	Coverage []DayCoverage `json:"coverage"`
 	// Groups are every group that spent in a shown window, unfiltered.
 	Groups []string `json:"groups"`
+	// Error is a custom range the page cannot draw (too long, To before From,
+	// To after today): shown inline, with no windows.
+	Error string `json:"error,omitempty"`
 }
 
 // Window is one limit window: Claude 5-hour or weekly, Codex weekly or 5-hour.
@@ -40,6 +43,27 @@ type Window struct {
 	// ShowDollars is set when Dollars (spend per limit point) has a value.
 	ShowDollars bool    `json:"show_dollars"`
 	Dollars     float64 `json:"dollars"`
+
+	// HasPrevious and HasNext say whether a step back or forward from this
+	// window lands on a window. Previous is off at the first spend day, Next on
+	// the current window.
+	HasPrevious bool `json:"has_previous"`
+	HasNext     bool `json:"has_next"`
+	// PreviousStart and NextStart are the start (unix seconds) of the windows
+	// a step lands on: the value of a step "<limit id>@<start>". 0 when none.
+	PreviousStart int64 `json:"previous_start"`
+	NextStart     int64 `json:"next_start"`
+	// NoReading marks a past window with no limit reading: no line and no
+	// Dollars.
+	NoReading bool `json:"no_reading"`
+
+	// Custom range results only. BarMinutes is 15, 60 or 1440. Now is set when
+	// the range ends today. AtLeast marks a total with a coverage gap, and
+	// GapLine names it. Empty is the "No <harness> spend in this range" text.
+	Now     bool   `json:"now,omitempty"`
+	AtLeast bool   `json:"at_least,omitempty"`
+	GapLine string `json:"gap_line,omitempty"`
+	Empty   string `json:"empty,omitempty"`
 }
 
 // Bar is the filtered spend of one clock-aligned slot starting at At. The
@@ -47,6 +71,8 @@ type Window struct {
 type Bar struct {
 	At      time.Time `json:"at"`
 	Dollars float64   `json:"dollars"`
+	// Partial is the last bar of a range that ends today: spend up to now.
+	Partial bool `json:"partial,omitempty"`
 	// Groups splits Dollars by Agent group; only groups that spent are keys.
 	Groups map[string]float64 `json:"groups"`
 }

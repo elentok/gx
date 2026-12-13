@@ -86,6 +86,114 @@ test("a 0% window reads Limit at 0% with no per-point part", () => {
   )
 })
 
+test("a past window with no reading says so and drops the per-point figure", () => {
+  const past = win("Claude", 15, { has_next: true, no_reading: true, show_dollars: false })
+  expect(limitLine(past, Date.now())).toBe("No limit reading")
+  expect(limitLine(win("Claude", 15, { has_next: true }), Date.now())).toBe(
+    "Limit at 40% · $0.31 per limit point",
+  )
+})
+
+test("Previous, Next and Current step one limit in the URL beside group", async () => {
+  const current = win("Claude", 15, { has_previous: true, previous_start: 1000 })
+  const older = win("Claude", 15, {
+    has_previous: false,
+    has_next: true,
+    next_start: 5000,
+    no_reading: true,
+  })
+  const fetchSpend = vi.fn<FetchSpend>(async (_group, steps = []) =>
+    spendOf(steps.length > 0 ? [older, win("Codex", 60)] : [current, win("Codex", 60)]),
+  )
+  const { router } = renderSpend(fetchSpend, "desktop", "/stats/spend?group=Design")
+  await screen.findByText("Claude · 5-hour window")
+  // The range inputs have their own "Current"; these are the cards' step buttons.
+  const buttons = (name: string) =>
+    (screen.getAllByRole("button", { name }) as HTMLButtonElement[]).filter((b) =>
+      b.closest('[data-testid="spend-step"]'),
+    )
+  expect(buttons("Previous").map((b) => b.disabled)).toEqual([false, true])
+  expect(buttons("Next").every((b) => b.disabled)).toBe(true)
+  expect(buttons("Current").every((b) => b.disabled)).toBe(true)
+
+  fireEvent.click(buttons("Previous")[0])
+  await waitFor(() =>
+    expect(fetchSpend).toHaveBeenLastCalledWith("Design", ["Claude-15@1000"], undefined),
+  )
+  expect(router.state.location.search).toBe("?group=Design&step=Claude-15%401000")
+  await screen.findByTestId("spend-no-reading")
+  expect(buttons("Previous")[0].disabled).toBe(true)
+
+  fireEvent.click(buttons("Next")[0])
+  await waitFor(() => expect(router.state.location.search).toContain("step=Claude-15%405000"))
+
+  fireEvent.click(buttons("Current")[0])
+  await waitFor(() => expect(router.state.location.search).toBe("?group=Design"))
+})
+
+test("a URL with a step loads that window", async () => {
+  const fetchSpend = vi.fn<FetchSpend>(async () => spendOf(three))
+  renderSpend(fetchSpend, "desktop", "/stats/spend?step=Claude-15%401000&step=Codex-60%402000")
+  await screen.findByText("Claude · 5-hour window")
+  expect(fetchSpend).toHaveBeenCalledWith("", ["Claude-15@1000", "Codex-60@2000"], undefined)
+})
+
+const rangeWin = (harness: string, over: Partial<Window> = {}) =>
+  win(harness, 60, { limit_id: "", bar_minutes: 60, show_dollars: false, ...over })
+
+test("From and To put the range and group in the URL, fetch it and draw one card per harness", async () => {
+  const fetchSpend = vi.fn<FetchSpend>(async (_g, _s, range) =>
+    range
+      ? spendOf([
+          rangeWin("Claude"),
+          rangeWin("Codex", { empty: "No Codex spend in this range", total: 0 }),
+        ])
+      : spendOf(three),
+  )
+  const { router } = renderSpend(fetchSpend, "desktop", "/stats/spend?group=Design")
+  await screen.findByText("Claude · 5-hour window")
+  fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-12-01" } })
+  expect(fetchSpend).toHaveBeenCalledTimes(1)
+  fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-12-03" } })
+  await screen.findByText("Claude · custom range")
+  expect(fetchSpend).toHaveBeenLastCalledWith("Design", [], {
+    from: "2026-12-01",
+    to: "2026-12-03",
+  })
+  expect(router.state.location.search).toBe("?group=Design&from=2026-12-01&to=2026-12-03")
+  expect(screen.getAllByText("Hourly bars")).toHaveLength(2)
+  expect(screen.getByText("Codex · custom range")).toBeTruthy()
+  expect(screen.getByText("No Codex spend in this range")).toBeTruthy()
+  expect(screen.queryByText(/Limit at/)).toBeNull()
+  expect(screen.queryByRole("button", { name: "Previous" })).toBeNull()
+
+  fireEvent.click(screen.getByRole("button", { name: "Current" }))
+  await screen.findByText("Claude · 5-hour window")
+  expect(router.state.location.search).toBe("?group=Design")
+})
+
+test("a reload with from and to in the URL shows the same range", async () => {
+  const fetchSpend = vi.fn<FetchSpend>(async () =>
+    spendOf([rangeWin("Claude", { bar_minutes: 1440 })]),
+  )
+  renderSpend(fetchSpend, "desktop", "/stats/spend?from=2026-10-01&to=2026-10-30")
+  await screen.findByText("Claude · custom range")
+  expect(screen.getByText("Daily bars")).toBeTruthy()
+  expect((screen.getByLabelText("From") as HTMLInputElement).value).toBe("2026-10-01")
+})
+
+test.each([
+  ["a range over 90 days", "2026-01-01", "2026-04-02", "The range is longer than 90 days"],
+  ["a To before From", "2026-12-05", "2026-12-01", "To is before From"],
+  ["a To after today", "2026-12-01", "2999-01-01", "To is after today"],
+])("%s shows an inline error, no chart and no fetch", async (_n, from, to, message) => {
+  const fetchSpend = vi.fn<FetchSpend>(async () => spendOf(three))
+  renderSpend(fetchSpend, "desktop", `/stats/spend?from=${from}&to=${to}`)
+  await screen.findByText(message)
+  expect(screen.queryByTestId("spend-chart")).toBeNull()
+  expect(fetchSpend).not.toHaveBeenCalled()
+})
+
 test("a failed first load shows Retry, and a retry loads the cards", async () => {
   const fetchSpend = vi
     .fn<FetchSpend>()

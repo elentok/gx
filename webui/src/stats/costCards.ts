@@ -95,6 +95,9 @@ export function groupSpendCard(stats: Stats, axis: DayAxis, group: "One-off" | "
   }
 }
 
+const HARNESS_NAMES: Record<string, string> = { claude: "Claude", codex: "Codex" }
+
+/** The Tokens and Spend (est.) cards, drawn from the spend.db data in `tokens_spend`. */
 export function costCardProps(
   stats: Stats,
   axis: DayAxis,
@@ -102,34 +105,32 @@ export function costCardProps(
   pick: (g: StatsCostGroup) => StatsAmount[],
   share: (h: StatsHarnessAmount) => number,
   fmt: { short: (n: number) => string; exact: (n: number) => string },
-  note: (stampDays: boolean) => string,
+  project: string,
 ): CardProps {
   const { days } = axis
-  const { cost: c } = stats
-  // The server marks only the groups that stamps cover (Queue, Design); the other groups read 0 that day. One no-data group makes the whole day no-data.
-  const noData = days.map((_, i) => c.groups.some((g) => pick(g)[i]?.no_data))
-  const series: DaySeries[] = c.groups.map((g) => ({
-    key: g.group,
-    label: g.group,
-    color: GROUP_COLORS[g.group] ?? "gray",
-    values: amounts(pick(g)).map((v, i) => (noData[i] ? null : v)),
-  }))
+  const { tokens_spend: ts } = stats
+  // A day the server does not describe counts as unavailable.
+  const noBar = days.map((_, i) => (ts.days[i] ? !!ts.days[i].no_bar : true))
+  const incomplete = days.map((_, i) => (noBar[i] ? [] : (ts.days[i]?.incomplete ?? [])))
+  const byGroup = new Map(ts.groups.map((g) => [g.group, g]))
+  const series: DaySeries[] = orderedGroups(byGroup.keys()).map((name) => {
+    const g = byGroup.get(name)!
+    return {
+      key: name,
+      label: name,
+      color: GROUP_COLORS[name] ?? "gray",
+      values: amounts(pick(g)).map((v, i) => (noBar[i] ? null : (v ?? 0))),
+    }
+  })
   const total = sum(series.map((s) => sumNullable(s.values)))
-  const dataDays = days.filter((_, i) => series.some((s) => s.values[i] !== null)).length
-  // Rebuilt and stamp-only days are drawn lighter; a stamp day with no data gets the no-data mark through the null values.
-  const dayStyles = days.map((_, i) =>
-    c.sources[i] === "live" || c.sources[i] === undefined ? undefined : ("dim" as const),
-  )
-  const dayNotes = days.map((_, i) =>
-    c.sources[i] === "rebuilt"
-      ? ["rebuilt from transcripts"]
-      : c.sources[i] === "stamp"
-        ? ["ticket stamps only"]
-        : undefined,
-  )
+  const dataDays = noBar.filter((n) => !n).length
+  const unassigned = project && ts.unassigned ? share(ts.unassigned) : undefined
   const extraRows = days.map((_, i) => {
     const split = (harness: string) =>
-      c.groups.reduce((a, g) => a + (g.harness[i]?.[harness] ? share(g.harness[i][harness]) : 0), 0)
+      ts.groups.reduce(
+        (a, g) => a + (g.harness[i]?.[harness] ? share(g.harness[i][harness]) : 0),
+        0,
+      )
     const claude = split("claude")
     const codex = split("codex")
     const rows = [{ label: "Total", value: fmt.exact(sumNullable(series.map((s) => s.values[i]))) }]
@@ -139,6 +140,10 @@ export function costCardProps(
         { label: "Codex", value: fmt.exact(codex) },
       )
     }
+    // The server sums Unassigned over the whole range, so each day's line says so.
+    if (unassigned !== undefined && !noBar[i]) {
+      rows.push({ label: "Unassigned (whole range)", value: fmt.exact(unassigned) })
+    }
     return rows
   })
   return {
@@ -147,10 +152,16 @@ export function costCardProps(
     chart: "stacked",
     series,
     headline: fmt.short(total),
-    small: `${fmt.short(dataDays === 0 ? 0 : total / dataDays)}/day${note(c.sources.includes("stamp"))}`,
-    partial: c.partial || dataDays < days.length,
-    dayStyles,
-    dayNotes,
+    small: `${fmt.short(dataDays === 0 ? 0 : total / dataDays)}/day${
+      unassigned === undefined ? "" : ` · Unassigned ${fmt.short(unassigned)}`
+    }`,
+    partial: noBar.includes(true) || incomplete.some((names) => names.length > 0),
+    dayStyles: incomplete.map((names) => (names.length > 0 ? ("dim" as const) : undefined)),
+    dayNotes: incomplete.map((names) =>
+      names.length > 0
+        ? [`may be incomplete: ${names.map((n) => HARNESS_NAMES[n] ?? n).join(", ")}`]
+        : undefined,
+    ),
     extraRows,
     formatValue: fmt.exact,
   }

@@ -19,7 +19,7 @@ const AMBER = "var(--chakra-colors-tone-waiting-fg)"
 const Svg = chakra("svg")
 const SvgText = chakra("text")
 
-const range = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" })
+const rangeClock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" })
 const hourLabel = new Intl.DateTimeFormat(undefined, { hour: "numeric" })
 const dayParts = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric" })
 
@@ -68,12 +68,15 @@ export function SpendChart({
   now,
   coverage,
   group,
+  range = false,
 }: {
   w: Window
   now: number
   coverage?: WindowCoverage
   /** The Agent group filter; its legend entry stays even with no spend. */
   group?: string
+  /** A custom range card: dollars only, no limit line, axis or reading. */
+  range?: boolean
 }) {
   const [hover, setHover] = useState<number | null>(null)
   const phone = useDevice() === "phone"
@@ -81,10 +84,14 @@ export function SpendChart({
   const W = phone ? 342 : 1044
   const H = phone ? 193 : 250
   const LEFT = phone ? 38 : 48
-  const RIGHT = phone ? 36 : 44
+  const RIGHT = range ? 12 : phone ? 36 : 44
+  const daily = w.bar_minutes >= 1440
   const labelled = thinTicks(TICKS + 1, false)
   const hatch = useId()
-  const line = limitModel(w)
+  // A range card has no limit, so its line model is empty and draws nothing.
+  const line = range
+    ? { segments: [], outages: [], resets: [], gapMark: false, firstAt: undefined }
+    : limitModel(w)
   const slots = barSlots(w)
   const start = ms(w.start)
   const end = ms(w.end)
@@ -118,6 +125,7 @@ export function SpendChart({
           overflow="visible"
           role="img"
           aria-label={`${w.harness} spend by Agent group`}
+          data-bar-minutes={w.bar_minutes}
           data-testid="spend-chart"
         >
           {Array.from({ length: TICKS + 1 }, (_, i) => {
@@ -144,21 +152,23 @@ export function SpendChart({
                         {shortMoney((max * i) / TICKS)}
                       </SvgText>
                     )}
-                    <SvgText
-                      x={W - RIGHT + 6}
-                      y={py + 4}
-                      fontSize={FONT}
-                      fill="var(--chakra-colors-text-dim)"
-                    >
-                      {`${(100 * i) / TICKS}%`}
-                    </SvgText>
+                    {!range && (
+                      <SvgText
+                        x={W - RIGHT + 6}
+                        y={py + 4}
+                        fontSize={FONT}
+                        fill="var(--chakra-colors-text-dim)"
+                      >
+                        {`${(100 * i) / TICKS}%`}
+                      </SvgText>
+                    )}
                   </>
                 )}
               </g>
             )
           })}
           {timeTicks(start, end, isFiveHour(w))
-            .filter((_, i) => !phone || i % 2 === 0)
+            .filter((_, i, all) => i % Math.max(phone ? 2 : 1, Math.ceil(all.length / 14)) === 0)
             .map((t) => {
               const hourly = isFiveHour(w)
               // Day labels start at their midnight tick; hour labels centre on theirs.
@@ -190,7 +200,7 @@ export function SpendChart({
                 </g>
               )
             })}
-          {showNow && (
+          {showNow && !range && (
             <rect
               data-testid="spend-after-now"
               x={x(now)}
@@ -321,6 +331,20 @@ export function SpendChart({
               )}
             </g>
           ))}
+          {w.no_reading && (
+            <g data-testid="spend-no-reading">
+              <rect x={LEFT} y={TOP} width={plotW} height={plotH} fill={`url(#${hatch})`} />
+              <SvgText
+                x={LEFT + plotW / 2}
+                y={TOP + 12}
+                fontSize={FONT}
+                textAnchor="middle"
+                fill="var(--chakra-colors-text-dim)"
+              >
+                No limit reading
+              </SvgText>
+            </g>
+          )}
           {line.resets.map((r) => (
             <g key={`reset-${r}`} data-testid="spend-reset-early">
               <line
@@ -348,9 +372,9 @@ export function SpendChart({
               strokeDasharray="2 3"
             />
           )}
-          {line.segments.map((s, i) => {
+          {line.segments.map((s, i, segments) => {
             const corners = stepCorners(s)
-            const last = i === line.segments.length - 1 ? corners[corners.length - 1] : undefined
+            const last = i === segments.length - 1 ? corners[corners.length - 1] : undefined
             return (
               <g key={`seg-${s.points[0]?.at}`}>
                 <polyline
@@ -421,7 +445,9 @@ export function SpendChart({
             pointerEvents="none"
           >
             <Text>
-              {range.format(slot.from)} – {range.format(slot.to)}
+              {daily
+                ? dayLabel.format(slot.from)
+                : `${rangeClock.format(slot.from)} – ${rangeClock.format(slot.to)}`}
             </Text>
             {order
               .filter((g) => (slot.groups[g] ?? 0) > 0)
@@ -431,7 +457,7 @@ export function SpendChart({
                 </Text>
               ))}
             <Text>Total {exactMoney(slot.total)}</Text>
-            <Text>Limit {reading === undefined ? "—" : `${Math.round(reading)}%`}</Text>
+            {!range && <Text>Limit {reading === undefined ? "—" : `${Math.round(reading)}%`}</Text>}
           </Box>
         )}
       </Box>
@@ -452,10 +478,12 @@ export function SpendChart({
             </Text>
           </Box>
         ))}
-        <Box display="inline-flex" alignItems="center" gap="1">
-          <Box w="14px" borderTopWidth="2px" borderColor="text" />
-          <span>Limit used (right axis)</span>
-        </Box>
+        {!range && (
+          <Box display="inline-flex" alignItems="center" gap="1">
+            <Box w="14px" borderTopWidth="2px" borderColor="text" />
+            <span>Limit used (right axis)</span>
+          </Box>
+        )}
       </Box>
     </Box>
   )

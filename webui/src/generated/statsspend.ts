@@ -25,6 +25,11 @@ export interface Spend {
    * Groups are every group that spent in a shown window, unfiltered.
    */
   groups: string[];
+  /**
+   * Error is a custom range the page cannot draw (too long, To before From,
+   * To after today): shown inline, with no windows.
+   */
+  error?: string;
 }
 /**
  * Window is one limit window: Claude 5-hour or weekly, Codex weekly or 5-hour.
@@ -61,6 +66,33 @@ export interface Window {
    */
   show_dollars: boolean;
   dollars: number /* float64 */;
+  /**
+   * HasPrevious and HasNext say whether a step back or forward from this
+   * window lands on a window. Previous is off at the first spend day, Next on
+   * the current window.
+   */
+  has_previous: boolean;
+  has_next: boolean;
+  /**
+   * PreviousStart and NextStart are the start (unix seconds) of the windows
+   * a step lands on: the value of a step "<limit id>@<start>". 0 when none.
+   */
+  previous_start: number /* int64 */;
+  next_start: number /* int64 */;
+  /**
+   * NoReading marks a past window with no limit reading: no line and no
+   * Dollars.
+   */
+  no_reading: boolean;
+  /**
+   * Custom range results only. BarMinutes is 15, 60 or 1440. Now is set when
+   * the range ends today. AtLeast marks a total with a coverage gap, and
+   * GapLine names it. Empty is the "No <harness> spend in this range" text.
+   */
+  now?: boolean;
+  at_least?: boolean;
+  gap_line?: string;
+  empty?: string;
 }
 /**
  * Bar is the filtered spend of one clock-aligned slot starting at At. The
@@ -69,6 +101,10 @@ export interface Window {
 export interface Bar {
   at: any /* time.Time */;
   dollars: number /* float64 */;
+  /**
+   * Partial is the last bar of a range that ends today: spend up to now.
+   */
+  partial?: boolean;
   /**
    * Groups splits Dollars by Agent group; only groups that spent are keys.
    */

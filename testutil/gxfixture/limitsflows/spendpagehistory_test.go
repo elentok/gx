@@ -1,0 +1,116 @@
+package limitsflows
+
+import (
+	"fmt"
+	"testing"
+
+	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/statsspend"
+)
+
+func stepArg(id string, start int64) string { return fmt.Sprintf("%s@%d", id, start) }
+
+// stepBack walks Previous from the current window until it is disabled and
+// returns the windows, newest first (the current one first).
+func stepBack(t *testing.T, r *running, id string) []statsspend.Window {
+	t.Helper()
+	w := window(t, r.spend(t), id)
+	out := []statsspend.Window{w}
+	for w.HasPrevious && len(out) < 200 {
+		w = window(t, r.spend(t, "--step", stepArg(id, w.PreviousStart)), id)
+		out = append(out, w)
+	}
+	return out
+}
+
+func TestSpendPageHistory_Claude5hStepsBackThroughTheCutWindow(t *testing.T) {
+	r := startWith(t, "spend-page", nil, "--shape", "history")
+	defer r.Stop(t)
+	r.waitMigrated(t)
+	id := wire.LimitIDClaude5h
+	ws := stepBack(t, r, id)
+	if len(ws) < 4 {
+		t.Fatalf("got %d windows stepping back, want the current one, B, A and older ones", len(ws))
+	}
+	if ws[0].HasNext || !ws[0].HasPrevious {
+		t.Errorf("current window has_next=%v has_previous=%v, want false and true", ws[0].HasNext, ws[0].HasPrevious)
+	}
+
+	var cut *statsspend.Window
+	for i := range ws {
+		if i > 0 && len(ws[i].ResetEarly) > 0 {
+			cut = &ws[i]
+			break
+		}
+	}
+	if cut == nil {
+		t.Fatalf("no past window with a Reset early in %d windows", len(ws))
+	}
+	// A is cut at B's start: the window after the cut one starts where it ends.
+	var next *statsspend.Window
+	for i := range ws {
+		if ws[i].PreviousStart == cut.Start.Unix() {
+			next = &ws[i]
+		}
+	}
+	if next == nil || !cut.End.Equal(next.Start) {
+		t.Errorf("cut window ends %v, want it to end at the start of the window after it", cut.End)
+	}
+
+	// Next from the cut window comes back to the one it was reached from.
+	back := window(t, r.spend(t, "--step", stepArg(id, cut.Start.Unix())), id)
+	if !back.Start.Equal(cut.Start) || !back.HasNext {
+		t.Errorf("step to %v gave start %v has_next=%v", cut.Start, back.Start, back.HasNext)
+	}
+	if w := window(t, r.spend(t, "--step", stepArg(id, cut.NextStart)), id); w.Start.Unix() != cut.NextStart {
+		t.Errorf("next_start %d reached start %v", cut.NextStart, w.Start)
+	}
+
+	// The oldest windows are back-to-back with no reading.
+	last := ws[len(ws)-1]
+	if !last.NoReading || last.HasPrevious {
+		t.Errorf("oldest window no_reading=%v has_previous=%v, want true and false", last.NoReading, last.HasPrevious)
+	}
+	for _, w := range ws {
+		if w.NoReading && w.ShowDollars {
+			t.Errorf("window %v with no reading shows dollars per point", w.Start)
+		}
+	}
+}
+
+func TestSpendPageHistory_ClaudeWeeklyHasOneOlderWindow(t *testing.T) {
+	r := startWith(t, "spend-page", nil, "--shape", "history")
+	defer r.Stop(t)
+	r.waitMigrated(t)
+	ws := stepBack(t, r, wire.LimitIDClaudeWeekly)
+	if len(ws) < 2 {
+		t.Fatalf("got %d claude weekly windows, want the current one and older ones", len(ws))
+	}
+	// The older real window (reset 2 days ago) is the first step back; it holds the
+	// gaps shape's days. The oldest window is the first spend day.
+	if first := ws[1]; first.Total <= 0 || !first.HasNext {
+		t.Errorf("older window total=%v has_next=%v, want the spend of its days and a Next", first.Total, first.HasNext)
+	}
+	if oldest := ws[len(ws)-1]; oldest.HasPrevious || !oldest.NoReading {
+		t.Errorf("oldest window has_previous=%v no_reading=%v, want false and true", oldest.HasPrevious, oldest.NoReading)
+	}
+}
+
+func TestSpendPageHistory_CodexWeeklyGetsNoExtraWindow(t *testing.T) {
+	r := startWith(t, "spend-page", nil, "--shape", "history")
+	defer r.Stop(t)
+	r.waitMigrated(t)
+	id := wire.LimitIDCodexWeekly
+	ws := stepBack(t, r, id)
+	for _, w := range ws[1:] {
+		if !w.NoReading {
+			t.Errorf("codex weekly window %v has a reading: the unstarted and no-reset readings made a window", w.Start)
+		}
+	}
+	base := startWith(t, "spend-page", nil, "--shape", "gaps")
+	defer base.Stop(t)
+	base.waitMigrated(t)
+	if want := len(stepBack(t, base, id)); len(ws) != want {
+		t.Errorf("history has %d codex weekly windows, gaps has %d: want the same", len(ws), want)
+	}
+}

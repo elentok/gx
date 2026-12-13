@@ -1,6 +1,7 @@
 package spendstore_test
 
 import (
+	"database/sql"
 	"path/filepath"
 	"testing"
 	"time"
@@ -101,6 +102,56 @@ func TestStoreUpsertKeepsGroupAndProjectFromFirstSight(t *testing.T) {
 	must(t, err)
 	if got.Group != "Queue" || got.Project != "gx" || got.Output != 2 {
 		t.Fatalf("got %+v", got)
+	}
+
+	first := claude("c", base, 1)
+	first.Harness, first.Cwd = spendstore.HarnessCodex, "/work/a"
+	must(t, s.Upsert(first))
+	again := first
+	again.Cwd, again.Output = "/work/b", 2
+	must(t, s.Upsert(again))
+	got, _, err = s.Get("c")
+	must(t, err)
+	if got.Cwd != "/work/a" || got.Output != 2 {
+		t.Fatalf("cwd = %q output = %d, want /work/a kept and output 2", got.Cwd, got.Output)
+	}
+	if n, err := s.RewriteProject("root-a", "gx2"); err != nil || n != 1 {
+		t.Fatalf("RewriteProject = %d, %v; want 1 (codex only)", n, err)
+	}
+	if n, _ := s.RewriteProject("root-a", "gx2"); n != 0 {
+		t.Fatalf("second RewriteProject = %d, want 0", n)
+	}
+}
+
+func TestStoreOpensFileMadeBeforeCwdColumn(t *testing.T) {
+	path := filepath.Join(t.TempDir(), spendstore.FileName)
+	db, err := sql.Open("sqlite", "file:"+path)
+	must(t, err)
+	_, err = db.Exec(`CREATE TABLE record (
+		id TEXT PRIMARY KEY, harness TEXT NOT NULL, at INTEGER, day TEXT NOT NULL, root TEXT NOT NULL,
+		project TEXT NOT NULL, grp TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '', model TEXT NOT NULL,
+		input INTEGER NOT NULL, output INTEGER NOT NULL, cache_read INTEGER NOT NULL, cache_write INTEGER NOT NULL,
+		prompt INTEGER NOT NULL, dollars REAL NOT NULL) WITHOUT ROWID;
+		INSERT INTO record VALUES ('old', 'codex', NULL, '2026-12-01', 'r', 'p', 'g', '', 'm', 1, 2, 0, 0, 0, 0)`)
+	must(t, err)
+	must(t, db.Close())
+
+	for range 2 {
+		s := openAt(t, path)
+		old, ok, err := s.Get("old")
+		must(t, err)
+		if !ok || old.Project != "p" || old.Cwd != "" || old.Output != 2 {
+			t.Fatalf("old record = %+v ok=%v", old, ok)
+		}
+		next := claude("new", base, 1)
+		next.Cwd = "/work"
+		must(t, s.Upsert(next))
+		got, _, err := s.Get("new")
+		must(t, err)
+		if got.Cwd != "/work" {
+			t.Fatalf("cwd = %q, want /work", got.Cwd)
+		}
+		must(t, s.Close())
 	}
 }
 

@@ -242,23 +242,26 @@ func collectCodex(l *Limits, groups map[string]string) {
 	defer st.Close()
 	// Live groups win: they are the session's launch as it runs now.
 	merged := map[string]string{}
+	var projects spendcollect.ProjectEvidence
 	if l.cfg.TicketStore != "" {
 		roots, err := tickets.ProjectDirs(l.cfg.TicketStore)
 		if err != nil {
 			l.log.Error("list projects for codex evidence", "err", err)
-		} else if merged, err = migrations.CodexEvidence(config.DirsFrom(l.env), roots); err != nil {
-			l.log.Error("read codex evidence", "err", err)
-			merged = map[string]string{}
+		} else {
+			merged, projects = migrations.CodexSpendEvidence(config.DirsFrom(l.env), roots)
 		}
 	}
 	maps.Copy(merged, groups)
 	groups = merged
-	if err := spendcollect.FillCodex(home, st, time.Local, groups); err != nil {
+	if err := spendcollect.FillCodex(home, st, time.Local, groups, projects); err != nil {
 		l.log.Error("collect codex usage", "err", err)
 		return
 	}
 	if err := spendcollect.RewriteCodexGroups(st, groups); err != nil {
 		l.log.Error("rewrite codex groups", "err", err)
+	}
+	if err := spendcollect.RewriteCodexProjects(st, projects); err != nil {
+		l.log.Error("rewrite codex projects", "err", err)
 	}
 }
 
