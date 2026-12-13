@@ -68,6 +68,37 @@ type ClaudeCollect struct {
 	// Full reads every transcript whatever its checkpoint: the recovery scan at
 	// start. Without it only a transcript whose size or mtime changed is read.
 	Full bool
+	// Since, when set, skips transcripts last modified before it: the backfill
+	// reads only recent history.
+	Since time.Time
+	// attrs, when set, is shared by every upsertClaudeFiles call of one run, so
+	// a backfill that stores files one at a time builds the attribution once.
+	attrs *attributionCache
+}
+
+// attributionCache builds the attribution of every project at most once.
+type attributionCache struct {
+	built bool
+	attrs []Attributions
+}
+
+func (a *attributionCache) get(c ClaudeCollect) []Attributions {
+	if a.built {
+		return a.attrs
+	}
+	for _, root := range c.Roots {
+		if _, err := config.ReadProjectFile(root); err != nil {
+			continue
+		}
+		attr, err := Attribute(c.Dirs, root)
+		if err != nil {
+			// Another project's broken tickets must not fail this project's run.
+			continue
+		}
+		a.attrs = append(a.attrs, attr)
+	}
+	a.built = true
+	return a.attrs
 }
 
 // ClaudeCollectResult reports what one tick did.
@@ -169,6 +200,9 @@ func changedClaudeFiles(c ClaudeCollect, home string, spend *spendstore.Store) (
 		if err != nil {
 			return nil
 		}
+		if !c.Since.IsZero() && fi.ModTime().Before(c.Since) {
+			return nil
+		}
 		cur := spendstore.FileProgress{Size: fi.Size(), ModTime: fi.ModTime()}
 		if old, ok := known[path]; ok && old.Size == cur.Size && old.ModTime.Equal(cur.ModTime) {
 			return nil
@@ -203,26 +237,11 @@ func upsertClaudeFiles(c ClaudeCollect, home string, spend *spendstore.Store, fi
 	rec := metrics.ReconcileClaudeResponses(obs, time.Local)
 	// Attribution globs every transcript per project, so it is built only when
 	// a response belongs to a session the store has not grouped yet.
-	var attrs []Attributions
-	attrsBuilt := false
-	attrsOf := func() ([]Attributions, error) {
-		if attrsBuilt {
-			return attrs, nil
-		}
-		for _, root := range c.Roots {
-			if _, err := config.ReadProjectFile(root); err != nil {
-				continue
-			}
-			attr, err := Attribute(c.Dirs, root)
-			if err != nil {
-				// Another project's broken tickets must not fail this project's run.
-				continue
-			}
-			attrs = append(attrs, attr)
-		}
-		attrsBuilt = true
-		return attrs, nil
+	cache := c.attrs
+	if cache == nil {
+		cache = &attributionCache{}
 	}
+	attrsOf := func() ([]Attributions, error) { return cache.get(c), nil }
 	for _, r := range rec.Responses {
 		if r.Day == "" {
 			continue

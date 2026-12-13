@@ -19,6 +19,9 @@ const spendStepName = "spend-store-import"
 // once per project, the import once per machine.
 const spendDoneFile = "spend-import-done"
 
+// spendBackfillDays is how far back the migration reads transcripts.
+const spendBackfillDays = 90
+
 const legacyInteractiveGroup = "Interactive"
 
 // afterSpendFile is a test seam: it runs after each transcript of the fill is
@@ -199,10 +202,12 @@ func claudeSpendID(id string) string {
 	return id
 }
 
-// fillClaude stores the responses of every transcript on the machine, one file
+// fillClaude stores the responses of every transcript of the last
+// spendBackfillDays days, one file
 // at a time with its checkpoint, so a crash keeps the finished files.
 func fillClaude(e Env, home string, spend *spendstore.Store) (int, error) {
-	c := ClaudeCollect{Dirs: e.Dirs, Roots: spendRoots(e), StateDir: e.StateDir, Now: time.Now()}
+	c := ClaudeCollect{Dirs: e.Dirs, Roots: spendRoots(e), StateDir: e.StateDir, Now: time.Now(), attrs: &attributionCache{}}
+	c.Since = c.Now.AddDate(0, 0, -spendBackfillDays)
 	files, err := changedClaudeFiles(c, home, spend)
 	if err != nil {
 		return 0, err

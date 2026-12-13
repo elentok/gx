@@ -170,3 +170,44 @@ func TestClaudeCollect_TwoCopiesKeepEarlierTimeAndLargerOutput(t *testing.T) {
 		t.Fatalf("record = at %v output %d, want 09:00 and 50", r.At, r.Output)
 	}
 }
+
+func TestChangedClaudeFiles_SinceSkipsOldTranscripts(t *testing.T) {
+	env, _ := ledgerFixture(t)
+	old := time.Now().AddDate(0, 0, -200)
+	if err := os.Chtimes(claudeTranscriptPath(t, env, "loose"), old, old); err != nil {
+		t.Fatal(err)
+	}
+	home, err := env.Dirs.Home()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(env.StateDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	spend := openSpend(t, env)
+	c := ClaudeCollect{Dirs: env.Dirs, Roots: []string{env.Root}, StateDir: env.StateDir}
+	all, err := changedClaudeFiles(c, home, spend)
+	if err != nil || len(all) != 2 {
+		t.Fatalf("without Since: %d files, err %v, want 2", len(all), err)
+	}
+	c.Since = time.Now().AddDate(0, 0, -spendBackfillDays)
+	recent, err := changedClaudeFiles(c, home, spend)
+	if err != nil || len(recent) != 1 {
+		t.Fatalf("with Since: %d files, err %v, want 1", len(recent), err)
+	}
+}
+
+func TestAttributionCache_BuildsOnce(t *testing.T) {
+	env, _ := ledgerFixture(t)
+	c := ClaudeCollect{Dirs: env.Dirs, Roots: []string{env.Root}}
+	cache := &attributionCache{}
+	first := cache.get(c)
+	if len(first) != 1 {
+		t.Fatalf("attributions = %d, want 1", len(first))
+	}
+	// A second call must not rebuild: with no roots it would return nothing.
+	c.Roots = nil
+	if again := cache.get(c); len(again) != 1 {
+		t.Fatalf("second call rebuilt: %d attributions, want the cached 1", len(again))
+	}
+}
