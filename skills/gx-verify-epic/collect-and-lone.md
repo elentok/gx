@@ -60,8 +60,8 @@ catalog:
 Read the verify toggle `affected-verify`: the `project.json` field wins, then the same key in the check
 config `.gx/config.json`, else `full`. Read the two files; no CLI verb prints it.
 
-- `full` or unset: the check command is `gx check --full --require-quiet`.
-- `affected`: the check command is `gx check --affected --since main --require-quiet`, in its place.
+- `full` or unset: the check command is `gx check --full`.
+- `affected`: the check command is `gx check --affected --since main`, in its place.
 
 Run the check command once per epic: in the lone ticket, or in the collect ticket when there are
 parts. Pick one, and say which in your ticket. Send each failure through
@@ -70,17 +70,20 @@ parts. Pick one, and say which in your ticket. Send each failure through
 The one command, run in the background (`run_in_background`):
 
 ```
-gx check --full --require-quiet
+gx check --full
 ```
 
 or, with the toggle on `affected`:
 
 ```
-gx check --affected --since main --require-quiet
+gx check --affected --since main
 ```
 
-`--require-quiet` makes a loaded machine fail in seconds (exit 2, naming the load) instead of after a
-long run. If it stops the run, wait for the load to drop and run it again; do not drop the flag.
+Do not pass `--require-quiet`, and never wait for the machine to go quiet: it is rarely quiet, and a
+waiting ticket gets paused. On a loaded machine `gx check` warns and runs on. It also re-runs each
+failing test once, alone; a test that then passes is a flake, listed as a warning, and the run is
+not red for it. A test that fails again is a real failure: sort it with
+[the failing-tests rule](../gx-failing-tests.md).
 
 - Plain command: no pipe, no `|| gx check --full` fallback. A failing check exits non-zero too, so a
   fallback starts a second run.

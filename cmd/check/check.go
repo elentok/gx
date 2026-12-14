@@ -83,6 +83,10 @@ missing key turns that limit off. A malformed duration or an unknown key exits 2
 --since runs ignore it. When the 1-minute load average per core is above
 1.5 (check.HighLoadPerCore) it only warns and the run keeps exit 0.
 
+The test kind re-runs each failing test once, alone (at most 10 failing tests).
+A test that then passes is a flake: it prints as a warning, the kind passes and
+the record leaves it out of the failed tests. A test that fails again fails the run.
+
 --full first prints the load average, the busiest process and the orphan fixture
 process count. Above the load threshold it warns and runs on; with --require-quiet
 it exits 2 without running any kind. --require-quiet acts on a full run (--full, or

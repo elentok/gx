@@ -358,7 +358,8 @@ func TestCheck_BriefCalledByConfiguredCommandNamesFailingTests(t *testing.T) {
 		t.Errorf("failed = %v", k.Failed)
 	}
 	lines, err := brief.ReadIndex(data)
-	if err != nil || len(lines) != 1 || lines[0].CheckRun != recs[0].Run {
+	// The failing test is re-run once, alone: a second line of the same run.
+	if err != nil || len(lines) != 2 || lines[0].CheckRun != recs[0].Run || lines[1].CheckKind != "test-rerun" {
 		t.Errorf("index = %+v, err %v; run %q", lines, err, recs[0].Run)
 	}
 }
@@ -460,11 +461,11 @@ func TestCheck_SlowTestRerunUnderHighLoad(t *testing.T) {
 			t.Errorf("kind took %d ms, first run %d ms, re-run %d ms: the re-run is in the kind's time", k.DurationMS, first, rerun)
 		}
 	})
-	t.Run("slow and failed: the warning says the failure counts", func(t *testing.T) {
+	t.Run("slow and failed once: the re-run clears the failure", func(t *testing.T) {
 		repo, _ := flakySlowRepo(t, false, `t.Error("boom")`)
 		out, code := runCheckCmdLoad(t, high, repo, "--full", "--kind", "test")
-		if code != 1 || !strings.Contains(out, "under the time limit when re-run alone; the failure still counts") {
-			t.Fatalf("exit %d; want 1 with a warning that the failure counts\n%s", code, out)
+		if code != 0 || !strings.Contains(out, "flaky test example.com/tiny.TestSlow failed, then passed when re-run alone") || strings.Contains(out, "the failure still counts") {
+			t.Fatalf("exit %d; want 0 with a flaky warning\n%s", code, out)
 		}
 	})
 	t.Run("stays slow: exits 1 and names the test", func(t *testing.T) {
@@ -600,4 +601,47 @@ func TestCheck_SlowLimit(t *testing.T) {
 			}
 		})
 	}
+}
+
+// flakyFailRepo has one Go test that fails the first time it runs (it creates
+// the file `state`) and passes afterwards; with always it fails every time.
+func flakyFailRepo(t *testing.T, always bool) (repo, data string) {
+	t.Helper()
+	cmdtest.PrependPath(t, cmdtest.SharedGx(t))
+	repo, data = registeredCheckRepo(t, `{"test":{"full":"gx brief go-test ./..."}}`)
+	state := filepath.Join(t.TempDir(), "state")
+	body := "_, err := os.Stat(" + strconv.Quote(state) + ")\n\tif err != nil {\n\t\tos.WriteFile(" + strconv.Quote(state) + ", nil, 0o644)\n\t\tt.Error(\"boom\")\n\t}"
+	if always {
+		body = `t.Error("boom")`
+	}
+	testutil.WriteFile(t, repo, "go.mod", "module example.com/tiny\n\ngo 1.21\n")
+	testutil.WriteFile(t, repo, "a_test.go", "package tiny\n\nimport (\n\t\"os\"\n\t\"testing\"\n)\n\nfunc TestFlaky(t *testing.T) {\n\t"+body+"\n\t_ = os.Stat\n}\n")
+	testutil.CommitAll(t, repo, "flaky")
+	return repo, data
+}
+
+func TestCheck_FailedTestIsRerunAlone(t *testing.T) {
+	t.Parallel()
+	if testing.Short() {
+		t.Skip("builds the gx binary")
+	}
+	t.Run("passes on the re-run: exits 0, warns, record keeps the warning", func(t *testing.T) {
+		repo, data := flakyFailRepo(t, false)
+		out, code := runCheckCmd(t, repo, "--full", "--kind", "test")
+		if code != 0 || !strings.Contains(out, "flaky test example.com/tiny.TestFlaky failed, then passed when re-run alone") {
+			t.Fatalf("exit %d; want 0 with a flaky warning\n%s", code, out)
+		}
+		recs, _ := check.ReadRecords(data, "p")
+		k := kindRecord(t, recs[0], "test")
+		if len(k.Warnings) != 1 || len(k.Failed) != 0 {
+			t.Errorf("record = %+v; want one warning and no failures", k)
+		}
+	})
+	t.Run("fails again: exits 1 and names the test", func(t *testing.T) {
+		repo, _ := flakyFailRepo(t, true)
+		out, code := runCheckCmd(t, repo, "--full", "--kind", "test")
+		if code != 1 || !strings.Contains(out, "example.com/tiny.TestFlaky") || strings.Contains(out, "flaky test") {
+			t.Fatalf("exit %d; want 1 naming the test\n%s", code, out)
+		}
+	})
 }

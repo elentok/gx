@@ -231,8 +231,9 @@ func (r *runner) newRecord(opts Options, started time.Time, res Result, lock *Fu
 		}
 	})
 	for _, k := range res.Kinds {
+		kindFailed := slices.DeleteFunc(slices.Clone(failed[k.Kind]), func(n string) bool { return slices.Contains(k.Flaky, n) })
 		rec.Kinds = append(rec.Kinds, KindRecord{
-			Kind: k.Kind, Status: k.Status, SkipReason: k.Reason, DurationMS: k.Duration.Milliseconds(), Failed: append(failed[k.Kind], k.SlowTests...), Log: k.Log, Slow: k.SlowTests, Warnings: k.Warnings,
+			Kind: k.Kind, Status: k.Status, SkipReason: k.Reason, DurationMS: k.Duration.Milliseconds(), Failed: append(kindFailed, k.SlowTests...), Log: k.Log, Slow: k.SlowTests, Warnings: k.Warnings,
 		})
 	}
 	return rec

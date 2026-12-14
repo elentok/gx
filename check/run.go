@@ -128,6 +128,9 @@ type KindResult struct {
 	Causes []string
 	// SlowTests name the tests that passed the kind's slow limit.
 	SlowTests []string
+	// Flaky names the tests that failed and then passed when re-run alone. They
+	// are not failures: the record leaves them out of Failed.
+	Flaky []string
 	// Notes are lines printed under the kind: a skipped row of a gx default,
 	// what format rewrote.
 	Notes []string
@@ -330,7 +333,7 @@ func (r *runner) childEnv(kind string) []string {
 	if kind != "" {
 		env = append(env, brief.EnvCheckKind+"="+kind)
 	}
-	if hang := r.cfg[kind].Limits.Hang; kind == kindTest && hang > 0 {
+	if hang := r.cfg[strings.TrimSuffix(kind, rerunKindSuffix)].Limits.Hang; strings.TrimSuffix(kind, rerunKindSuffix) == kindTest && hang > 0 {
 		env = append(env, brief.EnvCheckHang+"="+hang.String())
 	}
 	return env
@@ -436,6 +439,7 @@ func (r *runner) runKind(kind string) KindResult {
 		res.Unfinished = withUnfinished(nil, units)
 	}
 	if kind == kindTest {
+		r.retryFailures(&res)
 		r.enforceSlow(&res, c.Limits.Slow)
 		if r.mode == ModeFull {
 			r.enforceSuite(&res, c.Limits.Suite)
@@ -507,7 +511,7 @@ func (r *runner) enforceSlow(res *KindResult, slow SlowLimits) {
 			msg := fmt.Sprintf("slow test %s took %.2fs, over the %s limit", name, d.Seconds(), limit)
 			if r.rerunUnderLimit(l, name, limit) {
 				note := "machine under high load; under the time limit when re-run alone"
-				if slices.Contains(l.Failed, name) {
+				if res.Status == StatusFail && slices.Contains(l.Failed, name) {
 					note += "; the failure still counts"
 				}
 				res.Warnings = append(res.Warnings, msg+" ("+note+")")

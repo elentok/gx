@@ -75,7 +75,7 @@ func TestVerifyEpicSplitMainHoldsNoCollectStep(t *testing.T) {
 		"## 6. Decide and open the work",
 		"## 7. Close out",
 		"### Lone and collect cap stops",
-		"gx check --full --require-quiet",
+		"gx check --full",
 	} {
 		if strings.Contains(normalized, normalizeSpace(anchor)) {
 			t.Errorf("%s still holds %q", verifyEpicMain, anchor)
@@ -85,8 +85,8 @@ func TestVerifyEpicSplitMainHoldsNoCollectStep(t *testing.T) {
 		t.Errorf("%s has %d characters, want at most 14000", verifyEpicMain, size)
 	}
 	checkAnchors(t, verifyEpicCollect,
-		"gx check --full --require-quiet",
-		"gx check --affected --since main --require-quiet",
+		"gx check --full",
+		"gx check --affected --since main",
 		"`affected-verify`",
 		"runs no e2e flow",
 		"## 5. Merge the results into one table",
