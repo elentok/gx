@@ -185,11 +185,20 @@ review finding changed stories or scope. Report each flag as a finding. Read its
 `gx tickets section <project:epic> "Review findings"` and
 `gx tickets section <project:epic> "Re-review findings"`; a section may be absent.
 
+### Writer refusals
+
+For a map, `gx evolve inputs` can also print `writer-refusal <slug>` blocks (`writer_refusals` in the
+JSON): the text of the last hand-in refusal of a ticket writer, kept after the ticket was written.
+Group them by check (unknown file, command or flag; empty section; unknown `{{slug}}`; leftover
+`draft` marker) across tickets. A cause that repeats (for example claims about files the epic itself
+creates, worded without a creation word) is a finding about the writer prompt or the lint, with the
+slugs and the quoted refusal text as evidence. One-off refusals are not findings.
+
 ### Duplicate search
 
 When `joined.md` is complete, write `queries.txt` in `<dir>` (file write) with one query per finding
 in it: a line `=== <finding id>`, then the finding's full text. Check rows, launch rows, LSP anomalies,
-verify-part findings and map flags are findings too. The "not read: past cap" table rows are not.
+verify-part findings, map flags and repeated writer refusals are findings too. The "not read: past cap" table rows are not.
 
 Then run the search once for each target project (`gx`, and the epic's project when it is not `gx`),
 each run with its own candidates file:

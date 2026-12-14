@@ -16,6 +16,7 @@ import (
 
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/ticketspec"
 
 	"github.com/spf13/cobra"
 )
@@ -135,6 +136,18 @@ func TestDraftSubmit_RefusesWithEveryProblemThenAccepts(t *testing.T) {
 		t.Errorf("output:\n%s", out)
 	}
 	requireState(t, manifest, "alpha", "written")
+
+	progress, err := ticketspec.ReadProgress(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := progress.Ticket("alpha")
+	if len(row.Problems) != 0 {
+		t.Errorf("Problems = %v, want none once written", row.Problems)
+	}
+	if got := strings.Join(row.LastProblems, "\n"); !strings.Contains(got, "## Acceptance criteria is empty") || !strings.Contains(got, "docs/nowhere.md") {
+		t.Errorf("LastProblems = %q, want the refusal text kept", got)
+	}
 }
 
 func TestDraftSubmitAndPublish_RefuseBannedCommands(t *testing.T) {

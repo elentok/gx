@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -194,6 +195,7 @@ func handIn(c ticketspec.BodyChecker, manifest string, row *ticketspec.TicketPro
 		row.State = ticketspec.ProgressWritten
 		if len(row.Problems) > 0 {
 			row.State = ticketspec.ProgressRefused
+			row.LastProblems = slices.Clone(row.Problems)
 		}
 		return report, nil
 	}

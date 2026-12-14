@@ -120,6 +120,9 @@ type InputsTable struct {
 	MapFlags []string `json:"map_flags,omitempty"`
 	// HuhClusters lists the Huh? questions of each map row flagged huh-cluster.
 	HuhClusters []HuhCluster `json:"huh_clusters,omitempty"`
+	// WriterRefusals lists the tickets whose writers were refused at hand-in,
+	// with the text of the last refusal. Maps only.
+	WriterRefusals []WriterRefusal `json:"writer_refusals,omitempty"`
 	// LSP digests the language-server log in the epic's window; nil when there
 	// is no state dir.
 	LSP *LSPDigest `json:"lsp,omitempty"`
@@ -214,6 +217,7 @@ func buildInputsTable(t evolveTarget, homes metrics.SessionHomes, evs []runlog.E
 	}
 	if e.IsMap {
 		applyMapFlags(t, &table, recs)
+		table.WriterRefusals = writerRefusals(t.epic.Path)
 	} else {
 		sort.SliceStable(table.Rows, func(i, j int) bool { return table.Rows[i].Severity > table.Rows[j].Severity })
 	}
@@ -438,6 +442,9 @@ func runEvolveInputs(env evolveEnv, w io.Writer, arg string, asJSON bool) error 
 		return err
 	}
 	if err := printHuhClusters(w, table); err != nil {
+		return err
+	}
+	if err := printWriterRefusals(w, table); err != nil {
 		return err
 	}
 	if err := printEpicChecks(w, table); err != nil {

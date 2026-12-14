@@ -36,6 +36,9 @@ type TicketProgress struct {
 	Writer   int           `json:"writer"`
 	State    ProgressState `json:"state"`
 	Problems []string      `json:"problems,omitempty"`
+	// LastProblems is the text of the last refusal. A later hand-in that passes
+	// clears Problems but keeps this, so a retro can read why the writer was refused.
+	LastProblems []string `json:"last_problems,omitempty"`
 	// Tries holds the writer number of each try, the planned one first.
 	Tries []int `json:"tries,omitempty"`
 	// HandedInAt is the time of the last `draft submit`. A recheck by `draft`
