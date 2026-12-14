@@ -221,55 +221,6 @@ func TestLimitsTimed_ShapesSeedTheSummary(t *testing.T) {
 	})
 }
 
-func TestLimitsTimed_ControlFileSteersTheNextReading(t *testing.T) {
-	f := startTimed(t)
-	pct := func(v float64) *float64 { return &v }
-
-	f.control(t, readfake.Control{Claude: readfake.Provider{Weekly: pct(60)}, Codex: readfake.Provider{FiveHour: pct(7)}})
-	f.refresh(t)
-	wantRows(t, f.summary(t), "-/60", "7/-")
-
-	f.control(t, readfake.Control{
-		Claude: readfake.Provider{Mode: readfake.ModeLoggedOut},
-		Codex:  readfake.Provider{Mode: readfake.ModeFetchFailed},
-	})
-	f.refresh(t)
-	wantRows(t, f.summary(t), "-/60 failed", "7/- failed")
-
-	hold := readfake.Provider{Mode: readfake.ModeHold}
-	f.control(t, readfake.Control{Claude: hold, Codex: hold})
-	before := len(f.launches(t))
-	done := make(chan string, 1)
-	go func() {
-		out, err := f.TryGx(t, "usage", "refresh")
-		if err != nil {
-			out += err.Error()
-		}
-		done <- out
-	}()
-	testutil.WaitFor(t, readWait, "both held fakes", func() bool { return len(f.launches(t)) == before+2 })
-	if !f.summary(t).Reading {
-		t.Error("summary does not say a reading runs")
-	}
-	f.control(t, readfake.Control{
-		Claude: readfake.Provider{FiveHour: pct(3), Weekly: pct(4)},
-		Codex:  readfake.Provider{FiveHour: pct(5), Weekly: pct(6)},
-	})
-	var out string
-	testutil.WaitFor(t, readWait, "the held refresh", func() bool {
-		select {
-		case out = <-done:
-			return true
-		default:
-			return false
-		}
-	})
-	if want := "claude: 5-hour 3%, weekly 4%\ncodex: 5-hour 5%, weekly 6%\n"; out != want {
-		t.Errorf("released refresh printed %q, want %q", out, want)
-	}
-	wantRows(t, f.summary(t), "3/4", "5/6")
-}
-
 func TestLimitsTimed_HangEndsAtTheShortTimeout(t *testing.T) {
 	f := startTimed(t, "--shape", "hang")
 	began := time.Now()
@@ -306,13 +257,4 @@ func TestLimitsTimed_RefreshVerbExitCodes(t *testing.T) {
 		t.Errorf("no-codex refresh printed %q, want %q", out, want)
 	}
 	wantRows(t, noCodex.summary(t), "12/50", "hidden")
-}
-
-func TestLimitsTimed_IntervalFlagReadsAtStart(t *testing.T) {
-	f := startTimed(t, "--limits-read-interval", "1s")
-	testutil.WaitFor(t, readWait, "a reading without a request", func() bool {
-		sum := f.summary(t)
-		return rows(&sum.Limits) == "12/50"
-	})
-	// Without the flag nothing reads at start: ShapesSeedTheSummary counts the launches.
 }

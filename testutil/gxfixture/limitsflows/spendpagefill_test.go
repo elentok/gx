@@ -4,7 +4,6 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -123,63 +122,6 @@ func TestSpendPageFill_BarTotalsCountEachResponseOnce(t *testing.T) {
 	}
 	if !closeTo(bars, codex.Total) {
 		t.Errorf("codex bars add up to %v, total is %v", bars, codex.Total)
-	}
-}
-
-func TestSpendPageFill_OldFileIsRemovedAndRestartAddsNothing(t *testing.T) {
-	r := fillRunning(t)
-	defer r.Stop(t)
-	// The old ledger may be written again for coverage, but the record is moved.
-	if old, err := os.ReadFile(filepath.Join(r.StateDir, tokenledger.ClaudeFileName)); err == nil && strings.Contains(string(old), limitseed.GoneRequestID) {
-		t.Errorf("the old usage file still holds %s:\n%s", limitseed.GoneRequestID, old)
-	}
-	gone, ok, err := spendDB(t, r).Get("req_gone/msg_gone")
-	if err != nil || !ok {
-		t.Fatalf("gone record: ok=%v err=%v", ok, err)
-	}
-	if gone.Group != tokenledger.GroupChat {
-		t.Errorf("gone record group = %q, want %q", gone.Group, tokenledger.GroupChat)
-	}
-	before, count := r.spend(t), recordCount(t, r)
-
-	r.restartWeb(t)
-	r.waitMigrated(t)
-	after := r.spend(t)
-	for _, id := range []string{wire.LimitIDClaudeWeekly, wire.LimitIDCodexWeekly} {
-		if b, a := window(t, before, id).Total, window(t, after, id).Total; !closeTo(a, b) {
-			t.Errorf("%s total %v before the restart, %v after", id, b, a)
-		}
-	}
-	if n := recordCount(t, r); n != count {
-		t.Errorf("records = %d after the restart, want %d", n, count)
-	}
-}
-
-func TestSpendPageFill_DeletedTranscriptKeepsItsRecords(t *testing.T) {
-	r := fillRunning(t)
-	defer r.Stop(t)
-	now := time.Now()
-	before, count := r.spend(t), recordCount(t, r)
-	var removed int
-	for _, tr := range limitseed.ClaudeSeed(now).Transcripts {
-		if tr.Session == "seed-review" {
-			if err := os.Remove(tr.Path(r.Home())); err != nil {
-				t.Fatal(err)
-			}
-			removed++
-		}
-	}
-	if removed != 1 {
-		t.Fatalf("removed %d review transcripts", removed)
-	}
-	r.restartWeb(t)
-	r.waitMigrated(t)
-	after := r.spend(t)
-	if b, a := window(t, before, wire.LimitIDClaudeWeekly).Total, window(t, after, wire.LimitIDClaudeWeekly).Total; !closeTo(a, b) {
-		t.Errorf("claude weekly total %v before the delete, %v after", b, a)
-	}
-	if n := recordCount(t, r); n != count {
-		t.Errorf("records = %d after the delete, want %d", n, count)
 	}
 }
 

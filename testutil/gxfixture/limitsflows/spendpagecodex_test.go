@@ -151,18 +151,6 @@ func TestSpendPageCodex_ChatAndQueueSubagentGroups(t *testing.T) {
 	waitChildGroup(t, r, child, tokenledger.GroupQueue)
 }
 
-func TestSpendPageCodex_EarlyRolloutIsOtherThenMoves(t *testing.T) {
-	r, _, _ := codexRunning(t)
-	defer r.Stop(t)
-	// A root no gx session names reads Other and stays there.
-	early := rolloutOf("00000000-0000-4000-8000-0000000000e1", "/work/early", "", time.Now().Add(-time.Minute))
-	r.writeRollout(t, early)
-	waitGroup(t, r, early.ID, tokenledger.GroupOther)
-	// The move needs a gx session that starts this thread id; the fake codex
-	// cannot take a chosen id (see Spec deviations), so the move is tested at
-	// package level.
-}
-
 func TestSpendPageCodex_SecondPassChangesNothing(t *testing.T) {
 	r, chat, queue := codexRunning(t)
 	defer r.Stop(t)

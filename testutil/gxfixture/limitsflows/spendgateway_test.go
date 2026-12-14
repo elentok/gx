@@ -3,6 +3,7 @@ package limitsflows
 import (
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -26,6 +27,7 @@ type gatewayWant struct {
 	start, end     string // fixed-date shapes only, UTC
 	prevUsed       float64
 	prevEndsAtCur  bool
+	weekThenMonth  bool // the current period is a week, the older one a month before it
 }
 
 var gatewayCases = map[string]gatewayWant{
@@ -49,7 +51,7 @@ var gatewayCases = map[string]gatewayWant{
 	"gateway-monthly-gap":                 {period: "monthly", symbol: "$", used: 215.13, limit: 250, bar: 1440, older: 1, gap: true, share: true, prevUsed: 200},
 	"gateway-monthly-cut-short":           {period: "monthly", symbol: "$", used: 215.13, limit: 250, bar: 1440, older: 1, gap: true, share: true, prevUsed: 160, prevEndsAtCur: true},
 	"gateway-monthly-before-first-sample": {period: "monthly", symbol: "$", used: 215.13, limit: 250, bar: 1440, gap: true, share: true},
-	"gateway-monthly-to-weekly":           {period: "weekly", symbol: "$", used: 20, limit: 50, bar: 60, older: 1, gap: true, share: true},
+	"gateway-monthly-to-weekly":           {period: "weekly", symbol: "$", used: 20, limit: 50, bar: 60, older: 1, gap: true, share: true, weekThenMonth: true},
 	"gateway-monthly-partial-days":        {period: "monthly", symbol: "$", used: 215.13, limit: 250, bar: 1440, older: 1, gap: true, share: true, gxTotal: true},
 	"gateway-groups":                      {period: "weekly", symbol: "$", used: 20, limit: 50, bar: 60, older: 4, gap: true, share: true, gxTotal: true},
 	"gateway-codex":                       {period: "weekly", symbol: "$", used: 20, limit: 50, bar: 60, older: 4, gap: true, share: true, gxTotal: true},
@@ -59,6 +61,16 @@ var gatewayCases = map[string]gatewayWant{
 var noGatewayCard = []string{"gateway-period-no-reset", "gateway-reset-no-period", "gateway-no-limit", "no-period"}
 
 func TestSpendGateway_ShapeReadsWhatItsNamePromises(t *testing.T) {
+	// Codex records must not change the gx total: compare the two shapes
+	// once every parallel subtest has finished.
+	var mu sync.Mutex
+	totals := map[string]float64{}
+	t.Cleanup(func() {
+		g, c := totals["gateway-groups"], totals["gateway-codex"]
+		if g <= 0 || !near(g, c) {
+			t.Errorf("gx total %v with Codex records, %v without: want the same", c, g)
+		}
+	})
 	for _, name := range spendlimitseed.GatewayShapes {
 		want, ok := gatewayCases[name]
 		if !ok {
@@ -89,6 +101,21 @@ func TestSpendGateway_ShapeReadsWhatItsNamePromises(t *testing.T) {
 			if want.gxTotal && w.GxTotal <= 0 {
 				t.Errorf("gx total %v, want the records' spend", w.GxTotal)
 			}
+			mu.Lock()
+			totals[name] = w.GxTotal
+			mu.Unlock()
+			if want.weekThenMonth && len(ws) > 1 {
+				old := ws[1]
+				if got := w.End.Sub(w.Start); got != 7*24*time.Hour {
+					t.Errorf("current period %v long, want a week", got)
+				}
+				if got := old.End.Sub(old.Start); got < 28*24*time.Hour || !old.End.Before(w.Start) {
+					t.Errorf("older period %v long, ends %v: want a month before the weekly one", got, old.End)
+				}
+				if old.GatewayPeriod != "monthly" || old.BarMinutes != 1440 {
+					t.Errorf("older period %q with %d-minute bars, want monthly and 1440", old.GatewayPeriod, old.BarMinutes)
+				}
+			}
 			if want.start != "" {
 				const layout = "2006-01-02T15:04"
 				if got := w.Start.UTC().Format(layout); got != want.start {
@@ -106,39 +133,6 @@ func TestSpendGateway_ShapeReadsWhatItsNamePromises(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-func TestSpendGateway_CodexDoesNotCount(t *testing.T) {
-	t.Parallel()
-	total := func(name string) float64 {
-		r := startWith(t, "spend-limit", nil, "--shape", name)
-		defer r.Stop(t)
-		r.waitMigrated(t)
-		return window(t, r.spend(t), wire.LimitIDClaudeGateway).GxTotal
-	}
-	if g, c := total("gateway-groups"), total("gateway-codex"); g <= 0 || !near(g, c) {
-		t.Errorf("gx total %v with Codex records, %v without: want the same", c, g)
-	}
-}
-
-func TestSpendGateway_MonthlyToWeeklyKeepsBothPeriods(t *testing.T) {
-	t.Parallel()
-	r := startWith(t, "spend-limit", nil, "--shape", "gateway-monthly-to-weekly")
-	defer r.Stop(t)
-	ws := stepBack(t, r, wire.LimitIDClaudeGateway)
-	if len(ws) != 2 {
-		t.Fatalf("got %d windows, want the weekly one and the monthly one", len(ws))
-	}
-	cur, old := ws[0], ws[1]
-	if got := cur.End.Sub(cur.Start); got != 7*24*time.Hour {
-		t.Errorf("current period %v long, want a week", got)
-	}
-	if got := old.End.Sub(old.Start); got < 28*24*time.Hour || !old.End.Before(cur.Start) {
-		t.Errorf("older period %v long, ends %v: want a month before the weekly one", got, old.End)
-	}
-	if old.GatewayPeriod != "monthly" || old.BarMinutes != 1440 {
-		t.Errorf("older period %q with %d-minute bars, want monthly and 1440", old.GatewayPeriod, old.BarMinutes)
 	}
 }
 

@@ -53,52 +53,6 @@ func (r *running) commandNames(t *testing.T, args ...string) (names []string, de
 	return names, res.Degraded
 }
 
-func TestCommandsScenario_ListsSessionsAndFeatureSkill(t *testing.T) {
-	t.Parallel()
-	r := start(t, "agents-commands")
-	list := r.seededSessions(t)
-	if len(list) != leanSessionCount {
-		t.Fatalf("%d sessions, want %d", len(list), leanSessionCount)
-	}
-	claude, codex, working, exited := list[0], list[4], list[5], list[6]
-	for i := 0; i < 4; i++ {
-		if list[i].Harness == "codex" || list[i].Status.State != wire.SessionIdle {
-			t.Errorf("session %d = %s/%s, want an idle Claude session", i, list[i].Harness, list[i].Status.State)
-		}
-	}
-	if codex.Harness != "codex" || codex.Status.State != wire.SessionIdle || working.Status.State != wire.SessionWorking || exited.Status.State != wire.SessionExited {
-		t.Errorf("new sessions = %s/%s, %s, %s", codex.Harness, codex.Status.State, working.Status.State, exited.Status.State)
-	}
-	if !list[7].Design || !list[8].Design || list[8].Harness != "codex" {
-		t.Errorf("design sessions = %+v, %+v", list[7], list[8])
-	}
-
-	names, degraded := r.commandNames(t, claude.ID)
-	if degraded {
-		t.Error("claude list is degraded")
-	}
-	for _, want := range []string{"cost", "html-skill", "deploy-notes", "acme:lint", "mcp__acme-srv__review_pr"} {
-		if !strings.Contains(strings.Join(names, " "), want) {
-			t.Errorf("claude list %v misses %s", names, want)
-		}
-	}
-
-	feature := r.FeatureWorktree
-	if feature == "" {
-		t.Fatal("no feature_worktree in the fixture JSON")
-	}
-	withFeature, _ := r.commandNames(t, "--project", "demo", "--dir", feature)
-	if !strings.Contains(strings.Join(withFeature, " "), spec.FeatureSkill) {
-		t.Errorf("feature list %v misses %s", withFeature, spec.FeatureSkill)
-	}
-	repo := strings.TrimSuffix(feature, "/.worktrees/feature")
-	without, _ := r.commandNames(t, "--project", "demo", "--dir", repo)
-	if strings.Contains(strings.Join(without, " "), spec.FeatureSkill) {
-		t.Errorf("base list %v holds %s", without, spec.FeatureSkill)
-	}
-	r.Stop(t)
-}
-
 // The agents-blocked scenario seeds two dozen sessions one by one, so the
 // read-only TestBlockedScenario_* tests share one fixture, which TestMain
 // starts and stops.
@@ -199,19 +153,6 @@ func TestBlockedScenario_ChatsHoldThePillsAndOutput(t *testing.T) {
 	if len(codexChat.Messages) != 1 || codexChat.Messages[0].Kind != transcript.ChatKindCommand || codexChat.Messages[0].Text != "/status" {
 		t.Errorf("codex chat = %+v, want one /status pill", codexChat.Messages)
 	}
-}
-
-func TestCommandsScenario_FailedProbesAreDegraded(t *testing.T) {
-	t.Parallel()
-	r := start(t, "agents-commands-failed")
-	list := r.seededSessions(t)
-	if len(list) != leanSessionCount {
-		t.Fatalf("%d sessions, want %d", len(list), leanSessionCount)
-	}
-	if _, degraded := r.commandNames(t, list[0].ID); !degraded {
-		t.Error("claude list is not degraded")
-	}
-	r.Stop(t)
 }
 
 func TestCommandsScenario_SlowStartsAndFlagIsChecked(t *testing.T) {

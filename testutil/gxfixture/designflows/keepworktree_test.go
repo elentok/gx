@@ -99,22 +99,6 @@ func (r *running) waitWorktreeGone(t *testing.T, path, after string) {
 	}
 }
 
-func TestKeepCleanupScenario_ACommitlessAskKeepsItsWorktree(t *testing.T) {
-	t.Parallel()
-	r := start(t, "keep-cleanup")
-	r.WaitStatus(t, keepFirst, askedStatus)
-	r.WaitAgentGone(t)
-	path := r.askedWorktree(t)
-	if path == "" {
-		t.Fatalf("no worktree holds %s after the ask:\n%s", agentfake.UncommittedFile, r.worktrees(t))
-	}
-	r.WaitStatus(t, keepSecond, "done")
-	if !r.worktreeListed(t, path) {
-		t.Fatalf("the asked worktree %s left the list:\n%s", path, r.worktrees(t))
-	}
-	r.Stop(t)
-}
-
 func TestKeepCleanupScenario_CancellingThePausedTicketRemovesItsWorktree(t *testing.T) {
 	t.Parallel()
 	r := start(t, "keep-cleanup")

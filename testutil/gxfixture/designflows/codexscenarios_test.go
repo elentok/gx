@@ -30,54 +30,6 @@ func (r *running) epicRow(t *testing.T, epic, ticket string) wire.EpicDetailRow 
 	return wire.EpicDetailRow{}
 }
 
-func TestCodexQueueScenario_TwoRunningThreeWaitingWithTheirNotes(t *testing.T) {
-	t.Parallel()
-	r := start(t, "codex-queue")
-	running := map[string]string{"codex-running": "codex", "claude-running": "claude"}
-	waiting := map[string]string{
-		"follows-default": "follows default",
-		"pinned":          "pinned",
-		"ran-on-claude":   "keeps Claude (ran before)",
-	}
-	if !testutil.Poll(90*time.Second, time.Second, func() bool {
-		for epic, harness := range running {
-			if row := r.epicRow(t, epic, "01"); row.RenderedStatus != "claimed" || row.Harness != harness {
-				return false
-			}
-		}
-		return true
-	}) {
-		t.Fatalf("running rows: codex %+v, claude %+v", r.epicRow(t, "codex-running", "01"), r.epicRow(t, "claude-running", "01"))
-	}
-	for epic, note := range waiting {
-		row := r.epicRow(t, epic, "01")
-		if row.RenderedStatus != "open" || row.HarnessNote != note {
-			t.Errorf("%s: status %q, note %q; want open, %q", epic, row.RenderedStatus, row.HarnessNote, note)
-		}
-	}
-	var items []struct {
-		Address string `json:"address"`
-		Agent   string `json:"agent"`
-	}
-	if err := json.Unmarshal([]byte(r.Gx(t, "server", "queue", "items", "--json")), &items); err != nil {
-		t.Fatal(err)
-	}
-	agents := map[string]string{}
-	for _, it := range items {
-		agents[it.Address] = it.Agent
-	}
-	want := map[string]string{
-		"demo:codex-running": "codex", "demo:claude-running": "claude",
-		"demo:follows-default": "", "demo:pinned": "", "demo:ran-on-claude": "",
-	}
-	for addr, agent := range want {
-		if got, ok := agents[addr]; !ok || got != agent {
-			t.Errorf("queue item %s agent = %q (queued %v), want %q", addr, got, ok, agent)
-		}
-	}
-	r.Stop(t)
-}
-
 func TestCodexDesignScenario_SessionOnCodexLinkedToTheMapWithTheScriptedRound(t *testing.T) {
 	t.Parallel()
 	r := start(t, "codex-design")

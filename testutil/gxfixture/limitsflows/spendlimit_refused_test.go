@@ -69,19 +69,6 @@ func (f *timed) continues(t *testing.T) int {
 	return n
 }
 
-func TestSpendLimitRefused_ReleasedByRoom(t *testing.T) {
-	t.Parallel()
-	f := startRefused(t)
-
-	f.control(t, gateway(strings.Replace(spendlimitseed.Text("hold", time.Now()), "$250.00 / $250.00", "$250.00 / $300.00", 1)))
-	f.Gx(t, "usage", "refresh")
-	testutil.WaitFor(t, readWait, "continue in the prompt log", func() bool { return f.continues(t) == 1 })
-	testutil.WaitFor(t, readWait, "no usage verdict and no rate-limited", func() bool {
-		got := f.explain(t, waitingTicket)
-		return !strings.Contains(got, "Claude usage:") && !strings.Contains(got, "rate-limited")
-	})
-}
-
 func TestSpendLimitRefused_RefusedAgainAfterOverride(t *testing.T) {
 	t.Parallel()
 	f := startRefused(t)

@@ -76,23 +76,19 @@ func TestSpendPageHistory_Claude5hStepsBackThroughTheCutWindow(t *testing.T) {
 			t.Errorf("window %v with no reading shows dollars per point", w.Start)
 		}
 	}
-}
 
-func TestSpendPageHistory_ClaudeWeeklyHasOneOlderWindow(t *testing.T) {
-	r := startWith(t, "spend-page", nil, "--shape", "history")
-	defer r.Stop(t)
-	r.waitMigrated(t)
-	ws := stepBack(t, r, wire.LimitIDClaudeWeekly)
-	if len(ws) < 2 {
-		t.Fatalf("got %d claude weekly windows, want the current one and older ones", len(ws))
+	// Claude weekly steps back too. The older real window (reset 2 days ago) is
+	// the first step back; it holds the gaps shape's days. The oldest window is
+	// the first spend day.
+	wk := stepBack(t, r, wire.LimitIDClaudeWeekly)
+	if len(wk) < 2 {
+		t.Fatalf("got %d claude weekly windows, want the current one and older ones", len(wk))
 	}
-	// The older real window (reset 2 days ago) is the first step back; it holds the
-	// gaps shape's days. The oldest window is the first spend day.
-	if first := ws[1]; first.Total <= 0 || !first.HasNext {
-		t.Errorf("older window total=%v has_next=%v, want the spend of its days and a Next", first.Total, first.HasNext)
+	if first := wk[1]; first.Total <= 0 || !first.HasNext {
+		t.Errorf("older weekly window total=%v has_next=%v, want the spend of its days and a Next", first.Total, first.HasNext)
 	}
-	if oldest := ws[len(ws)-1]; oldest.HasPrevious || !oldest.NoReading {
-		t.Errorf("oldest window has_previous=%v no_reading=%v, want false and true", oldest.HasPrevious, oldest.NoReading)
+	if oldest := wk[len(wk)-1]; oldest.HasPrevious || !oldest.NoReading {
+		t.Errorf("oldest weekly window has_previous=%v no_reading=%v, want false and true", oldest.HasPrevious, oldest.NoReading)
 	}
 }
 

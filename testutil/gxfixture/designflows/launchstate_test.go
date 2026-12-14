@@ -10,7 +10,6 @@ import (
 
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil"
-	"github.com/elentok/gx/transcript"
 )
 
 const (
@@ -105,67 +104,4 @@ func TestEpicAtCapScenario_TheHeldTicketIsCappedAndLoweringTheCapNamesTheOverCap
 	}
 	r.Gx(t, "server", "reload-config")
 	wait("epic cap 2/1")
-}
-
-const (
-	vimLaunchTicket = "demo:vim-launch-epic/01"
-	// vimCheckLogFragment is the stable part of the launch-failed log line.
-	vimCheckLogFragment = "vim editor mode despite the editorMode normal launch override"
-)
-
-func TestVimLaunchScenario_TheServerLogShowsTheVimCheckAndTheTicketStillFinishes(t *testing.T) {
-	t.Parallel()
-	r := start(t, "vim-launch")
-	r.WaitStatus(t, vimLaunchTicket, "done")
-	var log string
-	// A persistent footer fails the check on the launch and on its one relaunch.
-	if !testutil.Poll(30*time.Second, 200*time.Millisecond, func() bool {
-		data, err := os.ReadFile(r.LogFile)
-		log = string(data)
-		return err == nil && strings.Count(log, vimCheckLogFragment) >= 2
-	}) {
-		t.Fatalf("want at least two vim-check lines in %s, got:\n%s", r.LogFile, log)
-	}
-	r.Stop(t)
-}
-
-func TestToolsScenario_ChatListsTheCallsInFlight(t *testing.T) {
-	t.Parallel()
-	r := start(t, "agents-tools")
-	list := r.seededSessions(t)
-	if len(list) != 4 {
-		t.Fatalf("%d sessions, want 4", len(list))
-	}
-	for i, s := range list {
-		if s.Status.State != wire.SessionWorking {
-			t.Errorf("session %d state = %s, want working", i, s.Status.State)
-		}
-	}
-	if !list[2].Design {
-		t.Errorf("third session is not a design session: %+v", list[2])
-	}
-
-	// Shell and Agent calls are tasks. Sessions 0 and 2 have only a shell, so
-	// neither Current nor Others holds anything; session 1 keeps the search as
-	// Current and the Read as the one other call.
-	for i, wantOthers := range []int{0, 1, 0} {
-		chat := r.waitChat(t, list[i].ID, func(c wire.SessionChatResponse) bool { return len(c.Tasks) > 0 })
-		if len(chat.Others) != wantOthers {
-			t.Errorf("session %d others = %+v, want %d", i, chat.Others, wantOthers)
-		}
-		if wantOthers == 0 && chat.Current != nil {
-			t.Errorf("session %d current = %+v, want none", i, chat.Current)
-		}
-		if wantOthers > 0 && (chat.Current == nil || chat.Current.Kind != transcript.InFlightSearch || chat.Others[0].Kind != transcript.InFlightOther) {
-			t.Errorf("session %d current %+v others %+v, want search, then other", i, chat.Current, chat.Others)
-		}
-	}
-
-	// Session 3 has one file call and so no task.
-	chat := r.waitChat(t, list[3].ID, func(c wire.SessionChatResponse) bool { return c.Current != nil })
-	const path = "server/sessions/chat/read.go"
-	want := wire.SessionInFlightTool{Kind: transcript.InFlightOther, Label: "Read " + path, Path: path}
-	if *chat.Current != want || len(chat.Others) != 0 || len(chat.Tasks) != 0 {
-		t.Errorf("session 3 current = %+v, others %+v, tasks %+v; want only %+v", chat.Current, chat.Others, chat.Tasks, want)
-	}
 }

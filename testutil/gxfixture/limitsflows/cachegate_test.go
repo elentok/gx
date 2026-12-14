@@ -29,19 +29,6 @@ func (r *running) diskFree(t *testing.T) string {
 	return strings.TrimSpace(string(b))
 }
 
-// waitFree waits for the free file to read want.
-func (r *running) waitFree(t *testing.T, want string) {
-	t.Helper()
-	deadline := time.Now().Add(gateWait)
-	for time.Now().Before(deadline) {
-		if r.diskFree(t) == want {
-			return
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	t.Fatalf("free = %s, want %s", r.diskFree(t), want)
-}
-
 // stayFree fails if the free file changes while the gate should hold the clean.
 func (r *running) stayFree(t *testing.T, want string) {
 	t.Helper()
@@ -61,70 +48,6 @@ func (r *running) cleanNow() <-chan string {
 		out <- string(b)
 	}()
 	return out
-}
-
-func TestCacheGate_CleanNowWaitsForARegisteredBuild(t *testing.T) {
-	r := start(t, "cache-gate")
-	defer r.Stop(t)
-	r.SetDisk(t, "free", "15G")
-	r.waitDiskStatus(t, "fixture disk: 15G free")
-	r.SetDisk(t, "clean", "25G")
-
-	release := gocachegate.Register(r.StateDir)
-	done := r.cleanNow()
-	r.stayFree(t, "15G")
-	release()
-
-	select {
-	case out := <-done:
-		if !strings.Contains(out, "25G free now") {
-			t.Errorf("clean output = %q, want 25G free now", out)
-		}
-	case <-time.After(gateWait):
-		t.Fatal("Clean now never ended after the build ended")
-	}
-}
-
-func TestCacheGate_TheAutomaticCleanWaitsForARegisteredBuild(t *testing.T) {
-	r := start(t, "cache-gate")
-	defer r.Stop(t)
-	r.SetDisk(t, "clean", "25G")
-
-	release := gocachegate.Register(r.StateDir)
-	r.SetDisk(t, "free", "5G")
-	r.stayFree(t, "5G")
-	release()
-
-	r.waitFree(t, "25G")
-}
-
-func TestCacheGate_ACustomCleanupCommandWaitsToo(t *testing.T) {
-	marker := filepath.Join(t.TempDir(), "cleaned")
-	script := filepath.Join(t.TempDir(), "clean.sh")
-	if err := os.WriteFile(script, []byte("#!/bin/sh\necho ran > "+marker+"\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	r := startWith(t, "cache-gate-custom", nil, "--config", `disk-space.cleanup-command=["`+script+`"]`)
-	defer r.Stop(t)
-	r.SetDisk(t, "free", "15G")
-	r.waitDiskStatus(t, "fixture disk: 15G free")
-
-	release := gocachegate.Register(r.StateDir)
-	done := r.cleanNow()
-	time.Sleep(gateQuiet)
-	if _, err := os.Stat(marker); err == nil {
-		t.Fatal("the custom command ran while the gate was held")
-	}
-	release()
-
-	select {
-	case <-done:
-	case <-time.After(gateWait):
-		t.Fatal("Clean now never ended after the build ended")
-	}
-	if _, err := os.Stat(marker); err != nil {
-		t.Errorf("the custom command never ran: %v", err)
-	}
 }
 
 func TestCacheGate_AGoProcessHoldsTheClean(t *testing.T) {

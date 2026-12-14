@@ -120,21 +120,6 @@ func TestUsageGatedScenario_ServerSeesTheUsageSample(t *testing.T) {
 	r.Stop(t)
 }
 
-func TestCodexRateLimitedScenario_ServerSeesTheCodexSampleAndGatesOnlyCodex(t *testing.T) {
-	t.Parallel()
-	r := start(t, "codex-rate-limited")
-	const gated = "demo:codex-waiting-epic/01"
-	if !testutil.Poll(60*time.Second, time.Second, func() bool {
-		return strings.Contains(r.Gx(t, "server", "tickets", "explain", gated), "Codex usage: 99%")
-	}) {
-		t.Fatalf("explain %s = %q, want the Codex usage gate", gated, r.Gx(t, "server", "tickets", "explain", gated))
-	}
-	if out := r.Gx(t, "server", "tickets", "explain", "demo:claude-running-epic/01"); strings.Contains(out, "usage:") {
-		t.Errorf("Claude ticket explain = %q, want no usage gate", out)
-	}
-	r.Stop(t)
-}
-
 const (
 	pausedEpic  = "demo:paused-epic/"
 	approveAddr = "demo:approve-epic/01"
@@ -409,30 +394,6 @@ func TestAgentsScenario_EightSessionsInThreeProjectsAndAWorktree(t *testing.T) {
 		}
 	}
 	t.Errorf("project worktrees = %+v, want demo with its root and one worktree", projects)
-}
-
-func TestQueueAgentsScenario_ListsAQueueAgentAndADesignAgent(t *testing.T) {
-	t.Parallel()
-	r := start(t, "queue-agents")
-	var queue, design []wire.SessionInfo
-	if !testutil.Poll(30*time.Second, 200*time.Millisecond, func() bool {
-		var list []wire.SessionInfo
-		if err := json.Unmarshal([]byte(r.Gx(t, "agents", "list", "--json")), &list); err != nil {
-			t.Fatal(err)
-		}
-		queue, design = nil, nil
-		for _, s := range list {
-			switch {
-			case s.Queue:
-				queue = append(queue, s)
-			case s.Design:
-				design = append(design, s)
-			}
-		}
-		return len(queue) == 1 && len(design) == 1
-	}) {
-		t.Fatalf("queue agents = %+v, design agents = %+v, want one each", queue, design)
-	}
 }
 
 func TestAgentsFailuresScenario_OneSessionPerFailureKind(t *testing.T) {

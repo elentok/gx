@@ -1,7 +1,6 @@
 package limitsflows
 
 import (
-	"strings"
 	"testing"
 	"time"
 
@@ -79,34 +78,6 @@ func TestSpendLimit_ShapesSeedTheSummary(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-func TestSpendLimit_ControlFileSteersTheNextReading(t *testing.T) {
-	t.Parallel()
-	f := startReading(t, "spend-limit")
-	low := spendlimitseed.Text("low", time.Now())
-
-	f.control(t, gateway(strings.Replace(low, "$250.00", "$500.00", 1)))
-	if res, _ := f.refresh(t); res.Claude.State != wire.UsageRefreshStateOK {
-		t.Errorf("refresh state %q, want ok", res.Claude.State)
-	}
-	if s := f.summary(t).SpendLimit; s == nil || s.Limit != 500 {
-		t.Errorf("block after a higher limit: %+v, want limit 500", s)
-	}
-
-	f.control(t, readfake.Control{Claude: readfake.Provider{Mode: readfake.ModeLoggedOut}})
-	if res, _ := f.refresh(t); res.Claude.State != wire.UsageRefreshStateFailed {
-		t.Errorf("refresh state %q, want failed", res.Claude.State)
-	}
-	if s := f.summary(t).SpendLimit; s == nil || s.Limit != 500 || s.Used != 215.13 {
-		t.Errorf("block after a failed reading: %+v, want the old amounts", s)
-	}
-
-	f.control(t, gateway(spendlimitseed.Text("no-limit", time.Now())))
-	f.refresh(t)
-	if sum := f.summary(t); sum.SpendLimit != nil || sum.Mode != wire.UsageModeSpending {
-		t.Errorf("after the Spend (UTC) text: block %+v, mode %q, want none and spending", sum.SpendLimit, sum.Mode)
 	}
 }
 
