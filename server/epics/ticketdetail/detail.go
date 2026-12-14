@@ -117,6 +117,7 @@ func (s *Details) TicketDetail(ref queue.TicketRef) (wire.TicketDetail, error) {
 	if at := ticketlog.LastPrompt(evs, last.Question.Seq); !at.IsZero() && last.End == nil {
 		latest.PromptedAt = &at
 		latest.Prompt = "Prompt sent to the running agent at " + at.Local().Format("15:04")
+		d.AgentRunning = s.PromptsOnRetry != nil && s.PromptsOnRetry(ref.Addr.String())
 	}
 	d.Latest = &latest
 	d.Answered = t.Status == schema.StatusOpen && latest.Outcome == wire.RoundAnswered

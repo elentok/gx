@@ -55,6 +55,8 @@ type Deps struct {
 
 	CheckWaitingLabel func(address string) string
 	AgentGone         func(address string) (bool, error)
+	// PromptsOnRetry reports whether a paused ticket still has a live agent a Retry prompts.
+	PromptsOnRetry    func(address string) bool
 	LiveTask          func(address string) (BackgroundTask, error)
 	TaskCard          func(address string) (*wire.BackgroundTaskCard, error)
 	AmbiguousBlockers func(addr tickets.Address) []string

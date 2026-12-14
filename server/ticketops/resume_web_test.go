@@ -169,6 +169,9 @@ func TestWebResume_ZeroCommitPromptKeepsTheRoundOpenAndIsLogged(t *testing.T) {
 	if d.Latest == nil || d.Latest.Outcome != wire.RoundOpen || d.Latest.Prompt != want {
 		t.Errorf("latest = %+v; want an open round with prompt %q", d.Latest, want)
 	}
+	if !d.AgentRunning {
+		t.Errorf("agent_running = false; want true while the prompted agent is alive")
+	}
 
 	runLog, err := os.ReadFile(filepath.Join(e.H.TicketStore, "proj", "epic-a", "run-log.jsonl"))
 	if err != nil || !strings.Contains(string(runLog), `"type":"`+string(events.PausePrompted)+`"`) {

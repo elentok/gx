@@ -585,7 +585,8 @@ func (o *Ops) promptLiveAgent(dir string, addr tickets.Address, text string) (bo
 	case errors.Is(err, agentrunner.ErrNotFound), errors.Is(err, agentrunner.ErrSessionDied):
 		return false, nil
 	case errors.Is(err, agentrunner.ErrNotReady):
-		return false, &repair.RefusalError{Reason: wire.ReasonAgentNotReady, Message: err.Error()}
+		msg := "The agent is busy right now, so the prompt was not sent. Try again in a moment. (" + err.Error() + ")"
+		return false, &repair.RefusalError{Reason: wire.ReasonAgentNotReady, Message: msg}
 	case err != nil:
 		return false, fmt.Errorf("prompt %s: %w", addr, err)
 	}

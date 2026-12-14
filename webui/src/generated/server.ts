@@ -467,6 +467,11 @@ export interface TicketDetail extends ViewDiff {
    */
   has_screen?: boolean;
   /**
+   * AgentRunning is set when a paused ticket's agent got a Retry prompt and is
+   * still alive, so it is working while the ticket keeps its paused status.
+   */
+  agent_running?: boolean;
+  /**
    * State is the token an answer or resume sends back; empty without a round.
    */
   state?: string;

@@ -46,6 +46,11 @@ export function TicketHeader({ detail, now }: { detail: TicketDetail; now: numbe
             {detail.waiting_label}
           </Badge>
         )}
+        {detail.agent_running && (
+          <Badge tone="running" data-agent-running maxW="100%">
+            Agent working
+          </Badge>
+        )}
         <LongRunningBadge of={detail} />
         {isRunning(detail) && <Arc label="Running" />}
       </Box>

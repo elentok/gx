@@ -122,6 +122,7 @@ func ticketDetailDeps(s *Server) ticketdetail.Deps {
 
 		CheckWaitingLabel: func(address string) string { return s.explain.CheckWaitingLabel(address) },
 		AgentGone:         func(address string) (bool, error) { return s.ops.AgentGone(address) },
+		PromptsOnRetry:    func(address string) bool { return s.ops.PromptsOnRetry(address) },
 		LiveTask: func(address string) (ticketdetail.BackgroundTask, error) {
 			live, stoppable, err := s.ops.LiveTask(address)
 			return ticketdetail.BackgroundTask{Live: live, Stoppable: stoppable}, err

@@ -194,6 +194,9 @@ type TicketDetail struct {
 	// HasScreen is set when the latest run's agent ran in a pty, so
 	// /v1/sessions/screen?ticket= has a screen to show.
 	HasScreen bool `json:"has_screen,omitempty"`
+	// AgentRunning is set when a paused ticket's agent got a Retry prompt and is
+	// still alive, so it is working while the ticket keeps its paused status.
+	AgentRunning bool `json:"agent_running,omitempty"`
 	// State is the token an answer or resume sends back; empty without a round.
 	State string `json:"state,omitempty"`
 	// Bases are the competing blockers an ambiguous-base pause chooses between;
