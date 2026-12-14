@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.59.6 - 2026-12-14
+
+### Features
+
+- The Spend section now has a gateway period card. It follows your stored spend limit and shows head numbers, your share and the period windows, on desktop and phone.
+- `gx check --affected` runs only the tests that your changes touch. Go uses the import graph, web uses `vitest related`, and it falls back to a full run when it cannot tell. Turn it on in the check config or `project.json`.
+
+### Changes
+
+- `gx check` now warns about config keys it does not know instead of failing. An older gx no longer blocks on a repo config that a newer gx wrote.
+- A paused ticket now shows an "Agent working" badge after Retry prompts its live agent. A busy agent gets a try-again message, not a raw error.
+- `gx evolve` now reports why a writer was refused, so a retro can see the reason.
+
 ## v0.59.5 - 2026-12-14
 
 ### Features
