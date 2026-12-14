@@ -50,8 +50,26 @@ index lines of this run as release runs.
 3. A discernible Go module (e.g. a `go.mod` file) - run `go test ./... -timeout=2m`.
 4. None of the above apply - ask the user for the command to run.
 
-Wait for both to finish. If the test suite fails, stop the whole flow immediately and drop the
-drafted entry - nothing after this step runs, and nothing was written to disk.
+Wait for both to finish. If the test suite fails, don't stop yet - check for flakiness first:
+
+1. Re-run only the failed tests, on their own, with `GX_CHECK_ORIGIN=release` set. `gx brief`
+   prints the exact "re-run only the failing tests" command; use it. Otherwise run the project's
+   runner filtered to the failed tests.
+2. If every failed test passes on its own, treat the failures as flaky: continue to Step 3. Keep a
+   list of the flaky test names for the final report.
+3. If any failed test fails again on its own, it is a real failure: stop the whole flow
+   immediately and drop the drafted entry. Nothing after this step runs, and nothing was written
+   to disk. Send a failure notification (see "Notifications").
+
+## Notifications
+
+Send a notification with `gx notify "<message>"` (Bash) when:
+
+- the bump is done (after Step 4 succeeds): say the new version, and name any tests that were
+  flaky.
+- the flow fails: a non-flaky test failure, or `gx bump` failing. Say what failed.
+
+Don't notify for flaky failures that passed on re-run.
 
 ## Step 3: commit the changelog
 
@@ -69,3 +87,6 @@ gx bump <type> --yes
 ```
 
 This creates the tag and pushes the branch and tag to `origin`.
+
+Then send the "done" notification. In the final report, list any tests that were flaky so the user
+can file a follow-up.
