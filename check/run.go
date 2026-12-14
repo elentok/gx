@@ -112,6 +112,8 @@ type Result struct {
 	Summary string // path of the summary file
 	Kinds   []KindResult
 	Exit    int
+	// Warnings are the config keys this gx ignored, from a newer gx's config.
+	Warnings []string
 }
 
 // Run selects files, runs the configured kinds and writes the logs and the
@@ -220,7 +222,7 @@ func Run(opts Options) (Result, error) {
 	}
 	r.loadEnd = r.loadAvg()
 
-	res := Result{Summary: filepath.Join(runDir, "summary.txt"), Kinds: results, Exit: exitCode(results)}
+	res := Result{Summary: filepath.Join(runDir, "summary.txt"), Kinds: results, Exit: exitCode(results), Warnings: extra.warnings}
 	if err := os.WriteFile(res.Summary, []byte(res.Render()), 0o644); err != nil {
 		return Result{}, err
 	}

@@ -121,7 +121,7 @@ func TestCheck_LargeFilesConfig(t *testing.T) {
 }
 
 func TestCheck_LargeFilesBadConfigExits2(t *testing.T) {
-	for _, value := range []string{`false`, `null`, `{"max-bytes":0}`, `{"allow":[""]}`, `{"allowed":[]}`} {
+	for _, value := range []string{`false`, `null`, `{"max-bytes":0}`, `{"allow":[""]}`} {
 		repo := checkRepo(t, `{"large-files":`+value+`}`)
 		out, code := runCheckCmd(t, repo)
 		if code != 2 || !strings.Contains(out, "large-files: ") {

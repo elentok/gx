@@ -22,7 +22,8 @@ func TestLoadSetupResolution(t *testing.T) {
 		{name: "main without checks, legacy", main: `{"$schema":"s"}`, legacy: legacy, want: "legacy"},
 		{name: "main without checks, project", main: `{"size-limits":{}}`, want: "project"},
 		{name: "both", main: main, legacy: legacy, wantErr: ".gx/config.json has checks and .gx/checks.json also exists"},
-		{name: "unknown key", main: `{"lint":"l"}`, wantErr: RebuildHint},
+		{name: "unknown top key", main: `{"lint":"l"}`, want: "project"},
+		{name: "unknown checks field", main: `{"checks":{"setup":["main"],"test":{"full":"t","newer":1}}}`, want: "main"},
 		{name: "bad checks", main: `{"checks":{"setup":"x"}}`, wantErr: ".gx/config.json: checks: "},
 	}
 	for _, tc := range cases {
@@ -45,6 +46,27 @@ func TestLoadSetupResolution(t *testing.T) {
 				t.Errorf("setup = %v, %v, want %s", got, err, tc.want)
 			}
 		})
+	}
+}
+
+func TestLoadParsedWarnsWhereTheKeyIs(t *testing.T) {
+	root := t.TempDir()
+	testutil.WriteFile(t, root, MainConfigPath, `{"extra":1,"checks":{"test":{"full":"t","newer":1}}}`)
+	_, extra, err := loadParsed(root, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{`.gx/config.json: unknown key "extra"`, `.gx/config.json: checks: test: unknown field "newer"`}
+	if len(extra.warnings) != len(want) {
+		t.Fatalf("warnings = %q, want %q", extra.warnings, want)
+	}
+	for i, w := range want {
+		if !strings.HasPrefix(extra.warnings[i], w) {
+			t.Errorf("warning %d = %q, want it to start with %q", i, extra.warnings[i], w)
+		}
+	}
+	if out := (Result{Warnings: extra.warnings}).Render(); !strings.Contains(out, "warning: ignored config key: "+extra.warnings[1]+"\n") {
+		t.Errorf("render = %q, want the warning line", out)
 	}
 }
 

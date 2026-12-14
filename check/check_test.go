@@ -152,7 +152,7 @@ func TestParseConfig(t *testing.T) {
 		`{"test":{"full":"t","always":"a"}}`, `{"test":{"full":"t","always":[1]}}`, `{"test":{"full":"t","always":[""]}}`,
 		`{"test":{"full":"t","always":[{"files":["a"]}]}}`, `{"test":{"full":"t","always":[{"command":"","files":["a"]}]}}`,
 		`{"test":{"full":"t","always":[{"command":"a"}]}}`, `{"test":{"full":"t","always":[{"command":"a","files":[]}]}}`,
-		`{"test":{"full":"t","always":[{"command":"a","files":[""]}]}}`, `{"test":{"full":"t","always":[{"command":"a","files":["a"],"x":1}]}}`,
+		`{"test":{"full":"t","always":[{"command":"a","files":[""]}]}}`,
 	} {
 		if _, err := ParseConfig([]byte(bad)); err == nil {
 			t.Errorf("%s: want an error", bad)
@@ -161,7 +161,7 @@ func TestParseConfig(t *testing.T) {
 	if _, err := ParseConfig([]byte(`{}`)); err != nil {
 		t.Errorf("{} must be valid: %v", err)
 	}
-	for _, bad := range []string{`nope`, `{"build":"x"}`, `{"lint":true}`, `{"lint":1}`, `{"lint":{"changed":"x"}}`, `{"lint":{"full":"x","extra":1}}`, `{"lint":""}`} {
+	for _, bad := range []string{`nope`, `{"lint":true}`, `{"lint":1}`, `{"lint":{"changed":"x"}}`, `{"lint":""}`} {
 		if _, err := ParseConfig([]byte(bad)); err == nil {
 			t.Errorf("%s: want an error", bad)
 		}
@@ -170,13 +170,38 @@ func TestParseConfig(t *testing.T) {
 
 func TestParseConfigUnknownFieldNamesRebuild(t *testing.T) {
 	for _, bad := range []string{
-		`{"test":{"full":"t","newfield":1}}`, `{"newkind":"x"}`,
 		`{"test":{"full":"t","always":"x"}}`, `{"test":{"full":"t","always":[1]}}`,
 		`{"setup":"x"}`, `{"setup":[1]}`, `{"test":1}`,
 	} {
 		_, err := ParseConfig([]byte(bad))
 		if err == nil || !strings.Contains(err.Error(), RebuildHint) {
 			t.Errorf("%s: err = %v, want it to contain %q", bad, err, RebuildHint)
+		}
+	}
+}
+
+// A key from a newer gx is ignored with a warning, so a repo ahead of the
+// installed gx still loads (its setup still runs).
+func TestParseConfigUnknownKeysWarn(t *testing.T) {
+	cases := map[string]string{
+		`{"test":{"full":"t","newfield":1}}`:                                   `test: unknown field "newfield"`,
+		`{"newkind":"x"}`:                                                      `unknown kind "newkind"`,
+		`{"test":{"full":"t","limits":{"speed":"1s"}}}`:                        `test: limits: unknown key "speed"`,
+		`{"test":{"full":"t","always":[{"command":"a","files":["a"],"x":1}]}}`: `test: always: unknown field "x"`,
+		`{"large-files":{"allow":["a"],"x":1}}`:                                `large-files: unknown field "x"`,
+		`{"setup":["s"],"test":{"full":"t","binary-tests":{"a":"b"}}}`:         `test: unknown field "binary-tests"`,
+	}
+	for in, want := range cases {
+		cfg, extra, err := parseConfig([]byte(in))
+		if err != nil {
+			t.Errorf("%s: err = %v, want a warning", in, err)
+			continue
+		}
+		if len(extra.warnings) != 1 || !strings.Contains(extra.warnings[0], want) || !strings.Contains(extra.warnings[0], RebuildHint) {
+			t.Errorf("%s: warnings = %q, want one naming %q with the rebuild hint", in, extra.warnings, want)
+		}
+		if strings.Contains(in, `"full":"t"`) && cfg["test"].Full != "t" {
+			t.Errorf("%s: test = %+v, want the known fields kept", in, cfg["test"])
 		}
 	}
 }
@@ -298,7 +323,6 @@ func TestParseConfigLimits(t *testing.T) {
 		`{"test":{"full":"t","limits":{"slow":"x"}}}`:           "slow",
 		`{"test":{"full":"t","limits":{"slow":{"go":"x"}}}}`:    "slow",
 		`{"test":{"full":"t","limits":{"slow":{"rust":"1s"}}}}`: "rust",
-		`{"test":{"full":"t","limits":{"speed":"1s"}}}`:         "speed",
 		`{"lint":{"full":"l","limits":{"suite":"1m"}}}`:         "lint",
 		`{"lint":{"full":"l","limits":{}}}`:                     "limits",
 	}

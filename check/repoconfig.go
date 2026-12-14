@@ -27,54 +27,62 @@ const (
 	mainChecksWhere   = "the " + mainChecksKey + " key of " + MainConfigPath
 )
 
-// parseMainFile returns the top-level keys of the main file.
-func parseMainFile(data []byte) (map[string]json.RawMessage, error) {
+// parseMainFile returns the top-level keys of the main file. A key this gx does
+// not know is a warning, not an error: the file may come from a newer gx.
+func parseMainFile(data []byte) (map[string]json.RawMessage, warnings, error) {
 	var top map[string]json.RawMessage
 	if err := json.Unmarshal(data, &top); err != nil {
-		return nil, fmt.Errorf("%s: invalid JSON: %v", MainConfigPath, err)
+		return nil, nil, fmt.Errorf("%s: invalid JSON: %v", MainConfigPath, err)
 	}
 	// `null` unmarshals cleanly into a nil map, which a save cannot write to.
 	if top == nil {
-		return nil, fmt.Errorf("%s: want a JSON object; %s", MainConfigPath, RebuildHint)
+		return nil, nil, fmt.Errorf("%s: want a JSON object; %s", MainConfigPath, RebuildHint)
 	}
+	var w warnings
 	for _, key := range slices.Sorted(maps.Keys(top)) {
 		switch key {
 		case "$schema", mainChecksKey, mainSizeLimitsKey:
 		default:
-			return nil, fmt.Errorf("%s: unknown key %q (want $schema, %s, %s); %s", MainConfigPath, key, mainChecksKey, mainSizeLimitsKey, RebuildHint)
+			w = append(w, fmt.Sprintf("%s: unknown key %q (want $schema, %s, %s); %s", MainConfigPath, key, mainChecksKey, mainSizeLimitsKey, RebuildHint))
 		}
 	}
-	return top, nil
+	return top, w, nil
 }
 
 // RepoChecks finds the repo's checks in root: the checks key of the main file,
 // else the old file. path is the file in force, or "" when the repo has none.
 func RepoChecks(root string) (path string, checks json.RawMessage, err error) {
+	path, checks, _, err = repoChecks(root)
+	return path, checks, err
+}
+
+// repoChecks is RepoChecks plus the warnings of the main file.
+func repoChecks(root string) (path string, checks json.RawMessage, w warnings, err error) {
 	legacy, err := os.ReadFile(filepath.Join(root, LegacyChecksPath))
 	hasLegacy := err == nil
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return "", nil, err
+		return "", nil, nil, err
 	}
 	main, err := os.ReadFile(filepath.Join(root, MainConfigPath))
 	switch {
 	case err == nil:
-		top, err := parseMainFile(main)
-		if err != nil {
-			return "", nil, err
+		var top map[string]json.RawMessage
+		if top, w, err = parseMainFile(main); err != nil {
+			return "", nil, nil, err
 		}
 		if raw, ok := top[mainChecksKey]; ok {
 			if hasLegacy {
-				return "", nil, fmt.Errorf("%s has checks and %s also exists; keep only one", MainConfigPath, LegacyChecksPath)
+				return "", nil, nil, fmt.Errorf("%s has checks and %s also exists; keep only one", MainConfigPath, LegacyChecksPath)
 			}
-			return MainConfigPath, raw, nil
+			return MainConfigPath, raw, w, nil
 		}
 	case !errors.Is(err, os.ErrNotExist):
-		return "", nil, err
+		return "", nil, nil, err
 	}
 	if hasLegacy {
-		return LegacyChecksPath, legacy, nil
+		return LegacyChecksPath, legacy, w, nil
 	}
-	return "", nil, nil
+	return "", nil, w, nil
 }
 
 // MainFileWithChecks returns the main file prev (nil when there is none) with
@@ -83,8 +91,13 @@ func RepoChecks(root string) (path string, checks json.RawMessage, err error) {
 func MainFileWithChecks(prev []byte, checks json.RawMessage) (body []byte, changed bool, err error) {
 	top := map[string]json.RawMessage{}
 	if prev != nil {
-		if top, err = parseMainFile(prev); err != nil {
+		var w warnings
+		if top, w, err = parseMainFile(prev); err != nil {
 			return nil, false, err
+		}
+		// A save must not keep a key this gx cannot vouch for.
+		if len(w) > 0 {
+			return nil, false, errors.New(w[0])
 		}
 	}
 	var want, have bytes.Buffer

@@ -162,7 +162,6 @@ func TestRequireQuiet_WithoutFullIsAUsageError(t *testing.T) {
 func TestCheck_Limits(t *testing.T) {
 	for _, c := range []struct{ name, limits, key string }{
 		{"bad duration", `"suite":"fast"`, "suite"},
-		{"unknown key", `"speed":"1s"`, "speed"},
 	} {
 		repo := checkRepo(t, `{"test":{"full":"true","limits":{`+c.limits+`}}}`)
 		out, code := runCheckCmd(t, repo, "--full", "--kind", "test")
@@ -170,7 +169,12 @@ func TestCheck_Limits(t *testing.T) {
 			t.Errorf("%s: code %d, out %q; want exit 2 naming %q", c.name, code, out, c.key)
 		}
 	}
-	repo := checkRepo(t, `{"test":{"full":"true","limits":{"suite":"4m","slow":"20s","hang":"60s"}}}`)
+	// An unknown key, from a newer gx, warns and the run goes on.
+	repo := checkRepo(t, `{"test":{"full":"true","limits":{"speed":"1s"}}}`)
+	if out, code := runCheckCmd(t, repo, "--full", "--kind", "test"); code != 0 || !strings.Contains(out, `warning: ignored config key: .gx/checks.json: test: limits: unknown key "speed"`) {
+		t.Errorf("unknown key: code %d, out %q; want exit 0 and a warning", code, out)
+	}
+	repo = checkRepo(t, `{"test":{"full":"true","limits":{"suite":"4m","slow":"20s","hang":"60s"}}}`)
 	if out, code := runCheckCmd(t, repo, "--full", "--kind", "test"); code != 0 {
 		t.Errorf("valid limits: code %d, out %q", code, out)
 	}
@@ -430,8 +434,9 @@ func TestCheck_ExitCodes(t *testing.T) {
 		t.Errorf("invalid JSON: exit %d, want one line\n%s", code, out)
 	}
 	testutil.WriteFile(t, repo, ".gx/checks.json", `{"build":"true"}`)
-	if out, code = runCheckCmd(t, repo, "--full"); code != 2 || !strings.Contains(out, "build") {
-		t.Errorf("unknown config kind: exit %d\n%s", code, out)
+	// A kind from a newer gx warns and the run goes on.
+	if out, code = runCheckCmd(t, repo, "--full"); code == 2 || !strings.Contains(out, `warning: ignored config key: .gx/checks.json: unknown kind "build"`) {
+		t.Errorf("unknown config kind: exit %d, want a warning and a run\n%s", code, out)
 	}
 }
 

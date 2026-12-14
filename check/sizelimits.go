@@ -44,7 +44,7 @@ func SizeLimitsAt(root string) (*SizeLimits, error) {
 	if err != nil {
 		return nil, err
 	}
-	top, err := parseMainFile(data)
+	top, _, err := parseMainFile(data)
 	if err != nil {
 		return nil, err
 	}

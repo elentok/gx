@@ -31,16 +31,15 @@ type LargeFiles struct {
 
 var errLargeFilesShape = errors.New(LargeFilesKey + `: want {"max-bytes": positive number, "allow": [globs]}; ` + RebuildHint)
 
-func parseLargeFiles(raw json.RawMessage) (LargeFiles, error) {
+func parseLargeFiles(raw json.RawMessage, w *warnings) (LargeFiles, error) {
 	var v struct {
 		MaxBytes *int64   `json:"max-bytes"`
 		Allow    []string `json:"allow"`
 	}
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if !bytes.HasPrefix(bytes.TrimSpace(raw), []byte("{")) || dec.Decode(&v) != nil || slices.Contains(v.Allow, "") {
+	if !bytes.HasPrefix(bytes.TrimSpace(raw), []byte("{")) || json.Unmarshal(raw, &v) != nil || slices.Contains(v.Allow, "") {
 		return LargeFiles{}, errLargeFilesShape
 	}
+	w.unknown(LargeFilesKey+": ", raw, "max-bytes", "allow")
 	l := LargeFiles{MaxBytes: defaultMaxFileBytes, Allow: v.Allow}
 	if v.MaxBytes != nil {
 		if *v.MaxBytes <= 0 {

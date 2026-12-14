@@ -34,6 +34,9 @@ func dominantCause(causes []string) (string, int) {
 func (r Result) Render() string {
 	var b strings.Builder
 	fmt.Fprintln(&b, r.Summary)
+	for _, w := range r.Warnings {
+		fmt.Fprintf(&b, "warning: ignored config key: %s\n", w)
+	}
 	for _, k := range r.Kinds {
 		detail := k.Reason
 		if k.Status != StatusSkip {

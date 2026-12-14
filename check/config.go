@@ -56,7 +56,25 @@ const kindTest = "test"
 // kindGuards is the check kind whose failure skips the tests of an incremental run.
 const kindGuards = "guards"
 
-func parseLimits(raw json.RawMessage) (Limits, error) {
+// warnings collects config problems that do not stop a run: a field or kind
+// this gx does not know, usually from a repo newer than the installed gx.
+type warnings []string
+
+// unknown notes each key of the object raw that is not in known. raw that is
+// not an object notes nothing; the caller reports its shape.
+func (w *warnings) unknown(where string, raw json.RawMessage, known ...string) {
+	var m map[string]json.RawMessage
+	if json.Unmarshal(raw, &m) != nil {
+		return
+	}
+	for _, key := range slices.Sorted(maps.Keys(m)) {
+		if !slices.Contains(known, key) {
+			*w = append(*w, fmt.Sprintf("%sunknown field %q; %s", where, key, RebuildHint))
+		}
+	}
+}
+
+func parseLimits(raw json.RawMessage, w *warnings) (Limits, error) {
 	var m map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &m); err != nil {
 		return Limits{}, errors.New(`limits: want an object {"suite", "slow", "hang"}`)
@@ -72,7 +90,7 @@ func parseLimits(raw json.RawMessage) (Limits, error) {
 		case "slow":
 			l.Slow, err = parseSlow(m[key])
 		default:
-			err = fmt.Errorf("limits: unknown key %q (want suite, slow, hang)", key)
+			*w = append(*w, fmt.Sprintf("limits: unknown key %q (want suite, slow, hang); %s", key, RebuildHint))
 		}
 		if err != nil {
 			return Limits{}, err
@@ -131,9 +149,14 @@ const RebuildHint = "this gx may be older than the repo; rebuild it with `go ins
 // Config maps a kind to its command; a missing kind is unconfigured.
 type Config map[string]Command
 
-// ParseConfig reads the checks JSON. The error is one line naming the problem.
+// ParseConfig validates the checks JSON a person writes: a key this gx does
+// not know is an error here. The error is one line naming the problem.
+// Loading for a run (LoadConfig, LoadSetup, Run) only warns about such a key.
 func ParseConfig(data []byte) (Config, error) {
-	cfg, _, err := parseConfig(data)
+	cfg, extra, err := parseConfig(data)
+	if err == nil && len(extra.warnings) > 0 {
+		return nil, errors.New(extra.warnings[0])
+	}
 	return cfg, err
 }
 
@@ -143,6 +166,8 @@ type reserved struct {
 	largeFiles LargeFiles
 	// where names the place that holds the checks in force, for messages.
 	where string
+	// warnings are the ignored keys of the checks in force.
+	warnings warnings
 }
 
 // noReserved is what a config without reserved keys means. Its where is the
@@ -180,13 +205,17 @@ func parseConfig(data []byte) (Config, reserved, error) {
 		case key == SetupKey:
 			extra.setup, err = parseSetup(top[key])
 		case key == LargeFilesKey:
-			extra.largeFiles, err = parseLargeFiles(top[key])
+			extra.largeFiles, err = parseLargeFiles(top[key], &extra.warnings)
 		case !slices.Contains(Kinds, key):
-			err = fmt.Errorf("unknown kind %q (want %s); %s", key, strings.Join(Kinds, ", "), RebuildHint)
+			extra.warnings = append(extra.warnings, fmt.Sprintf("unknown kind %q (want %s); %s", key, strings.Join(Kinds, ", "), RebuildHint))
 		default:
 			var c Command
-			if c, err = parseCommand(key, top[key]); err != nil {
+			var w warnings
+			if c, err = parseCommand(key, top[key], &w); err != nil {
 				err = fmt.Errorf("%s: %w", key, err)
+			}
+			for _, msg := range w {
+				extra.warnings = append(extra.warnings, key+": "+msg)
 			}
 			cfg[key] = c
 		}
@@ -197,7 +226,7 @@ func parseConfig(data []byte) (Config, reserved, error) {
 	return cfg, extra, nil
 }
 
-func parseCommand(kind string, raw json.RawMessage) (Command, error) {
+func parseCommand(kind string, raw json.RawMessage, w *warnings) (Command, error) {
 	raw = bytes.TrimSpace(raw)
 	switch {
 	case string(raw) == "false":
@@ -215,14 +244,10 @@ func parseCommand(kind string, raw json.RawMessage) (Command, error) {
 			Limits  json.RawMessage `json:"limits"`
 			Always  json.RawMessage `json:"always"`
 		}
-		dec := json.NewDecoder(bytes.NewReader(raw))
-		dec.DisallowUnknownFields()
-		if err := dec.Decode(&pair); err != nil {
-			if strings.Contains(err.Error(), "unknown field") {
-				return Command{}, fmt.Errorf("%v; %s", err, RebuildHint)
-			}
+		if err := json.Unmarshal(raw, &pair); err != nil {
 			return Command{}, fmt.Errorf("want {\"changed\": string, \"full\": string}: %v; %s", err, RebuildHint)
 		}
+		w.unknown("", raw, "changed", "full", "limits", "always")
 		if pair.Full == nil || *pair.Full == "" {
 			return Command{}, errors.New(`"full" is required`)
 		}
@@ -237,7 +262,7 @@ func parseCommand(kind string, raw json.RawMessage) (Command, error) {
 			if kind != kindTest {
 				return Command{}, fmt.Errorf("limits: only the %q kind takes limits", kindTest)
 			}
-			l, err := parseLimits(pair.Limits)
+			l, err := parseLimits(pair.Limits, w)
 			if err != nil {
 				return Command{}, err
 			}
@@ -249,7 +274,7 @@ func parseCommand(kind string, raw json.RawMessage) (Command, error) {
 				return Command{}, errAlwaysShape
 			}
 			for _, item := range items {
-				e, err := parseAlwaysEntry(item)
+				e, err := parseAlwaysEntry(item, w)
 				if err != nil {
 					return Command{}, err
 				}
@@ -263,7 +288,7 @@ func parseCommand(kind string, raw json.RawMessage) (Command, error) {
 
 var errAlwaysShape = errors.New(`"always" must be a list of command strings or {"command", "files"} objects; ` + RebuildHint)
 
-func parseAlwaysEntry(raw json.RawMessage) (AlwaysEntry, error) {
+func parseAlwaysEntry(raw json.RawMessage, w *warnings) (AlwaysEntry, error) {
 	var s string
 	if json.Unmarshal(raw, &s) == nil {
 		if s == "" {
@@ -275,11 +300,10 @@ func parseAlwaysEntry(raw json.RawMessage) (AlwaysEntry, error) {
 		Command string   `json:"command"`
 		Files   []string `json:"files"`
 	}
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&obj); err != nil {
+	if err := json.Unmarshal(raw, &obj); err != nil {
 		return AlwaysEntry{}, errAlwaysShape
 	}
+	w.unknown("always: ", raw, "command", "files")
 	if obj.Command == "" {
 		return AlwaysEntry{}, errors.New(`"always" object needs a non-empty "command"`)
 	}
@@ -306,9 +330,13 @@ func LoadSetup(root string, projectChecks func() (json.RawMessage, error)) ([]st
 }
 
 func loadParsed(root string, projectChecks func() (json.RawMessage, error)) (Config, reserved, error) {
-	path, data, err := RepoChecks(root)
+	path, data, fileWarns, err := repoChecks(root)
 	if err != nil {
 		return nil, reserved{}, err
+	}
+	withFileWarns := func(extra reserved) reserved {
+		extra.warnings = append(fileWarns, extra.warnings...)
+		return extra
 	}
 	if path != "" {
 		where, prefix := path, path
@@ -320,22 +348,32 @@ func loadParsed(root string, projectChecks func() (json.RawMessage, error)) (Con
 			return nil, reserved{}, fmt.Errorf("%s: %w", prefix, err)
 		}
 		extra.where = where
-		return cfg, extra, nil
+		extra.warnings = prefixed(prefix+": ", extra.warnings)
+		return cfg, withFileWarns(extra), nil
 	}
 	if projectChecks == nil {
-		return Config{}, noReserved(), nil
+		return Config{}, withFileWarns(noReserved()), nil
 	}
 	raw, err := projectChecks()
 	if err != nil {
 		return nil, reserved{}, err
 	}
 	if len(raw) == 0 {
-		return Config{}, noReserved(), nil
+		return Config{}, withFileWarns(noReserved()), nil
 	}
 	cfg, extra, err := parseConfig(raw)
 	if err != nil {
 		return nil, reserved{}, fmt.Errorf("project.json checks: %w", err)
 	}
 	extra.where = "the checks key of project.json"
-	return cfg, extra, nil
+	extra.warnings = prefixed("project.json checks: ", extra.warnings)
+	return cfg, withFileWarns(extra), nil
+}
+
+func prefixed(prefix string, w warnings) warnings {
+	out := make(warnings, len(w))
+	for i, msg := range w {
+		out[i] = prefix + msg
+	}
+	return out
 }

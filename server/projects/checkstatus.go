@@ -92,15 +92,21 @@ func (c *Checks) Project(dir string) checkstatus.ProjectChecks {
 // hasConfig is true when either exists, even when it is invalid or empty.
 // repoPath is the repo file in force, if one is.
 func loadChecks(root string, pf config.ProjectFile) (cfg check.Config, repoPath string, hasConfig bool, err error) {
+	var repoData []byte
 	if root != "" {
-		repoPath, _, err = check.RepoChecks(root)
+		repoPath, repoData, err = check.RepoChecks(root)
 		if err != nil {
 			return nil, "", true, err
 		}
 	}
 	switch {
 	case repoPath != "":
-		cfg, err = check.LoadConfig(root, nil)
+		// ParseConfig, not LoadConfig: the settings page shows a key this gx
+		// does not know as an error, where a run only warns.
+		cfg, err = check.ParseConfig(repoData)
+		if err != nil {
+			err = errors.New(repoPath + ": " + err.Error())
+		}
 	case len(pf.Checks) > 0:
 		cfg, err = check.ParseConfig(pf.Checks)
 		if err != nil {
