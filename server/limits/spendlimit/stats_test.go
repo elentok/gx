@@ -103,15 +103,15 @@ func TestBuildStats_WeekAverageNeedsThreeFullDays(t *testing.T) {
 }
 
 func TestBuildStats_AxisByPeriod(t *testing.T) {
-	reset := time.Date(2026, 7, 1, 0, 0, 0, 0, time.Local)
+	reset := time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC)
 	samples := []Sample{stSample(3, 5, "", reset.Unix()), stSample(0, 40, "", reset.Unix())}
 	tests := []struct {
 		period wire.SpendPeriod
 		start  time.Time
 	}{
-		{wire.SpendPeriodDaily, reset.AddDate(0, 0, -1)},
-		{wire.SpendPeriodWeekly, reset.AddDate(0, 0, -7)},
-		{wire.SpendPeriodMonthly, time.Date(2026, 6, 1, 0, 0, 0, 0, time.Local)},
+		{wire.SpendPeriodDaily, time.Date(2026, 6, 30, 0, 0, 0, 0, time.UTC)},
+		{wire.SpendPeriodWeekly, time.Date(2026, 6, 24, 0, 0, 0, 0, time.UTC)},
+		{wire.SpendPeriodMonthly, time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)},
 	}
 	for _, tc := range tests {
 		t.Run(string(tc.period), func(t *testing.T) {
@@ -126,16 +126,68 @@ func TestBuildStats_AxisByPeriod(t *testing.T) {
 	}
 }
 
+func withNewYorkLocal(t *testing.T) {
+	t.Helper()
+	ny, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Skip("no tzdata:", err)
+	}
+	old := time.Local
+	time.Local = ny
+	t.Cleanup(func() { time.Local = old })
+}
+
+func TestBuildStats_AxisStartIsTheUTCBoundaryInADaylightSavingZone(t *testing.T) {
+	withNewYorkLocal(t)
+	reset := time.Date(2026, 3, 15, 12, 0, 0, 0, time.UTC)
+	samples := []Sample{stSample(3, 5, "", reset.Unix()), stSample(0, 40, "", reset.Unix())}
+
+	got := BuildStats(samples, stBlock(wire.SpendPeriodMonthly, reset.Unix()), stDays(7), fcNow)
+
+	want := time.Date(2026, 2, 15, 12, 0, 0, 0, time.UTC).Unix()
+	if got.AxisStart != want {
+		t.Errorf("axis start = %d, want %d", got.AxisStart, want)
+	}
+}
+
+func TestPeriodStart(t *testing.T) {
+	withNewYorkLocal(t)
+	utc := func(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 9, 30, 15, 0, time.UTC) }
+	tests := []struct {
+		name   string
+		period wire.SpendPeriod
+		reset  time.Time
+		want   time.Time
+	}{
+		{"daily", wire.SpendPeriodDaily, utc(2026, 3, 9), utc(2026, 3, 8)},
+		{"default is daily", "", utc(2026, 3, 9), utc(2026, 3, 8)},
+		{"weekly", wire.SpendPeriodWeekly, utc(2026, 3, 15), utc(2026, 3, 8)},
+		{"monthly", wire.SpendPeriodMonthly, utc(2026, 3, 15), utc(2026, 2, 15)},
+		{"Mar 31 non-leap", wire.SpendPeriodMonthly, utc(2027, 3, 31), utc(2027, 2, 28)},
+		{"Mar 31 leap", wire.SpendPeriodMonthly, utc(2028, 3, 31), utc(2028, 2, 29)},
+		{"May 31", wire.SpendPeriodMonthly, utc(2027, 5, 31), utc(2027, 4, 30)},
+		{"Jan 31", wire.SpendPeriodMonthly, utc(2027, 1, 31), utc(2026, 12, 31)},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := PeriodStart(tc.period, tc.reset)
+			if !got.Equal(tc.want) || got.Location() != time.UTC {
+				t.Errorf("PeriodStart = %v, want %v in UTC", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestBuildStats_MonthlyAxisClampsToTheShorterMonth(t *testing.T) {
 	tests := []struct {
 		name         string
 		reset, start time.Time
 	}{
-		{"Mar 31 non-leap", time.Date(2027, 3, 31, 9, 30, 0, 0, time.Local), time.Date(2027, 2, 28, 9, 30, 0, 0, time.Local)},
-		{"Mar 31 leap", time.Date(2028, 3, 31, 9, 30, 0, 0, time.Local), time.Date(2028, 2, 29, 9, 30, 0, 0, time.Local)},
-		{"May 31", time.Date(2027, 5, 31, 9, 30, 0, 0, time.Local), time.Date(2027, 4, 30, 9, 30, 0, 0, time.Local)},
-		{"Mar 29 non-leap", time.Date(2027, 3, 29, 9, 30, 0, 0, time.Local), time.Date(2027, 2, 28, 9, 30, 0, 0, time.Local)},
-		{"Jul 1", time.Date(2027, 7, 1, 9, 30, 0, 0, time.Local), time.Date(2027, 6, 1, 9, 30, 0, 0, time.Local)},
+		{"Mar 31 non-leap", time.Date(2027, 3, 31, 9, 30, 0, 0, time.UTC), time.Date(2027, 2, 28, 9, 30, 0, 0, time.UTC)},
+		{"Mar 31 leap", time.Date(2028, 3, 31, 9, 30, 0, 0, time.UTC), time.Date(2028, 2, 29, 9, 30, 0, 0, time.UTC)},
+		{"May 31", time.Date(2027, 5, 31, 9, 30, 0, 0, time.UTC), time.Date(2027, 4, 30, 9, 30, 0, 0, time.UTC)},
+		{"Mar 29 non-leap", time.Date(2027, 3, 29, 9, 30, 0, 0, time.UTC), time.Date(2027, 2, 28, 9, 30, 0, 0, time.UTC)},
+		{"Jul 1", time.Date(2027, 7, 1, 9, 30, 0, 0, time.UTC), time.Date(2027, 6, 1, 9, 30, 0, 0, time.UTC)},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

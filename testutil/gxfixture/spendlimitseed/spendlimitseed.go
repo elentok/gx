@@ -20,7 +20,7 @@ import (
 
 // Shapes are the --shape values of the spend-limit scenario; the first is the
 // default.
-var Shapes = []string{"low", "hold", "past-reset", "no-period", "no-limit", RefusedShape, HistoryShape}
+var Shapes = append([]string{"low", "hold", "past-reset", "no-period", "no-limit", RefusedShape, HistoryShape}, GatewayShapes...)
 
 // RefusedShape is the shape with a refused Claude session; see RefusedPostStart.
 const RefusedShape = "refused"
@@ -35,6 +35,9 @@ const resetLayout = "Jan 2, 2006 at 3pm (UTC)"
 // Text is the gateway's answer for a shape. The reset is computed from now,
 // truncated to the hour, and printed in UTC.
 func Text(shape string, now time.Time) string {
+	if g, ok := gateways[shape]; ok {
+		return g.text(now)
+	}
 	reset := func(days int) string {
 		return now.AddDate(0, 0, days).Truncate(time.Hour).UTC().Format(resetLayout)
 	}
@@ -69,6 +72,9 @@ func Seed(stateDir, root, shape string, env []string) ([]string, *output.LimitsT
 		return nil, nil, err
 	}
 	if err := seedHistory(stateDir, shape, now); err != nil {
+		return nil, nil, err
+	}
+	if err := seedRecords(stateDir, root, shape, now); err != nil {
 		return nil, nil, err
 	}
 	out := &output.LimitsTimedOutput{

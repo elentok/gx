@@ -119,6 +119,8 @@ type SpendLimit struct {
 	NoReading bool
 	Cut       bool
 
+	Gateway *GatewayInfo // set on gateway periods only
+
 	GapMark    bool // first reading is above the gap threshold
 	Segments   []LimitSegment
 	Outages    []LimitOutage
@@ -136,12 +138,16 @@ type SpendHarness struct {
 	Key    string // spendstore harness name
 	Limits []SpendLimit
 	Line   string
+	Reason string // why the Claude row has no gateway card, shown after Line
 }
 
 // SpendWindows answers both harnesses.
-func SpendWindows(h limitReadings, now time.Time, spend spendSumFunc) ([]SpendHarness, error) {
+func SpendWindows(h limitReadings, g Gateway, now time.Time, spend spendSumFunc) ([]SpendHarness, error) {
 	claude, err := harnessWindows("Claude", "claude", wire.LimitIDClaude5h, wire.LimitIDClaudeWeekly, h, now, spend)
 	if err != nil {
+		return nil, err
+	}
+	if err := addGateway(&claude, g, now, func(from, to time.Time) (float64, error) { return spend("claude", from, to) }); err != nil {
 		return nil, err
 	}
 	codex, err := harnessWindows("Codex", "codex", wire.LimitIDCodex5h, wire.LimitIDCodexWeekly, h, now, spend)
@@ -149,6 +155,24 @@ func SpendWindows(h limitReadings, now time.Time, spend spendSumFunc) ([]SpendHa
 		return nil, err
 	}
 	return []SpendHarness{claude, codex}, nil
+}
+
+// addGateway appends the gateway card to the Claude row. A stored limit that
+// cannot make a card adds the reason next to the row's own line.
+func addGateway(out *SpendHarness, g Gateway, now time.Time, spend func(from, to time.Time) (float64, error)) error {
+	card, reason, err := gatewayCard(g, now, spend)
+	if err != nil {
+		return err
+	}
+	if card != nil {
+		out.Limits = append(out.Limits, *card)
+		if len(out.Limits) == 1 {
+			out.Line = ""
+		}
+	} else if reason != "" {
+		out.Reason = reason
+	}
+	return nil
 }
 
 func harnessWindows(name, key, id5h, idWeekly string, h limitReadings, now time.Time, spend spendSumFunc) (SpendHarness, error) {
@@ -160,11 +184,11 @@ func harnessWindows(name, key, id5h, idWeekly string, h limitReadings, now time.
 			continue
 		}
 		has5h = has5h || id == id5h
-		span, bar := limitWeeklySpan, limitWeeklyBar
+		startOf, bar := spanStart(limitWeeklySpan), limitWeeklyBar
 		if id == id5h {
-			span, bar = limitFiveHourSpan, limitFiveHourBar
+			startOf, bar = spanStart(limitFiveHourSpan), limitFiveHourBar
 		}
-		l, err := spendLimit(id, span, bar, h.Samples(id), latest, now, func(from, to time.Time) (float64, error) { return spend(key, from, to) })
+		l, err := spendLimit(id, startOf, bar, h.Samples(id), latest, now, func(from, to time.Time) (float64, error) { return spend(key, from, to) })
 		if err != nil {
 			return out, err
 		}
@@ -179,12 +203,21 @@ func harnessWindows(name, key, id5h, idWeekly string, h limitReadings, now time.
 	return out, nil
 }
 
-func spendLimit(id string, span, bar time.Duration, samples []wire.LimitSample, latest wire.LimitSample, now time.Time, spend func(from, to time.Time) (float64, error)) (SpendLimit, error) {
+// PeriodStart maps a window's reset time to the start of the window that ends
+// at it.
+type PeriodStart func(reset time.Time) time.Time
+
+// spanStart is the rule "reset minus a fixed span".
+func spanStart(span time.Duration) PeriodStart {
+	return func(reset time.Time) time.Time { return reset.Add(-span) }
+}
+
+func spendLimit(id string, startOf PeriodStart, bar time.Duration, samples []wire.LimitSample, latest wire.LimitSample, now time.Time, spend func(from, to time.Time) (float64, error)) (SpendLimit, error) {
 	if n := len(samples); n == 0 || samples[n-1].ReceivedAt < latest.ReceivedAt {
 		samples = append(samples, latest)
 	}
 	reset := time.Unix(latest.ResetsAt, 0)
-	l := SpendLimit{ID: id, Bar: bar, End: reset, Start: reset.Add(-span), Percent: latest.UsedPercentage}
+	l := SpendLimit{ID: id, Bar: bar, End: reset, Start: startOf(reset), Percent: latest.UsedPercentage}
 	if !reset.After(now) || unstartedReading(id, latest) {
 		return l, nil
 	}
@@ -256,15 +289,16 @@ func fillLine(l *SpendLimit, win []wire.LimitSample, end time.Time, spend func(f
 }
 
 // PastSpendWindows lists one limit's past real windows, newest first. A real
-// window is [reset - span, reset) built from the readings whose reset times
+// window is [startOf(reset), reset) built from the readings whose reset times
 // agree within the merge tolerance. A window an early reset cut short ends at
 // the next window's start, so none overlap. Gaps between real windows are
 // skipped. Before the first reading, back-to-back windows go down to the one
 // holding firstSpend (a zero time adds none); they carry NoReading.
 //
-// The span is a parameter and nothing here assumes 5 hours or 7 days.
-func PastSpendWindows(h limitReadings, id string, span, bar time.Duration, firstSpend, now time.Time, spend func(from, to time.Time) (float64, error)) ([]SpendLimit, error) {
-	out := PastSpendBounds(h, id, span, bar, firstSpend, now)
+// The start rule is a parameter and nothing here assumes 5 hours, 7 days or a
+// fixed length.
+func PastSpendWindows(h limitReadings, id string, startOf PeriodStart, bar time.Duration, firstSpend, now time.Time, spend func(from, to time.Time) (float64, error)) ([]SpendLimit, error) {
+	out := PastSpendBounds(h, id, startOf, bar, firstSpend, now)
 	for i := range out {
 		if err := out[i].FillPast(spend); err != nil {
 			return nil, err
@@ -285,7 +319,7 @@ func (l *SpendLimit) FillPast(spend func(from, to time.Time) (float64, error)) e
 // PastSpendBounds is PastSpendWindows without the lines: every window has its
 // bounds, Cut, NoReading and Percent, and FillPast adds the line to the one the
 // caller shows. It runs no spend query.
-func PastSpendBounds(h limitReadings, id string, span, bar time.Duration, firstSpend, now time.Time) []SpendLimit {
+func PastSpendBounds(h limitReadings, id string, startOf PeriodStart, bar time.Duration, firstSpend, now time.Time) []SpendLimit {
 	groups := realWindows(id, h.Samples(id))
 	if len(groups) == 0 {
 		return nil
@@ -295,9 +329,9 @@ func PastSpendBounds(h limitReadings, id string, span, bar time.Duration, firstS
 	var out []SpendLimit
 	for i := range slices.Backward(groups) {
 		reset := resetOf(groups[i])
-		l := SpendLimit{ID: id, Bar: bar, Start: reset.Add(-span), End: reset, Percent: groups[i][len(groups[i])-1].UsedPercentage}
+		l := SpendLimit{ID: id, Bar: bar, Start: startOf(reset), End: reset, Percent: groups[i][len(groups[i])-1].UsedPercentage}
 		if i+1 < len(groups) {
-			if next := resetOf(groups[i+1]).Add(-span); next.Before(reset) {
+			if next := startOf(resetOf(groups[i+1])); next.Before(reset) {
 				l.End, l.Cut = next, true
 			}
 		}
@@ -315,8 +349,8 @@ func PastSpendBounds(h limitReadings, id string, span, bar time.Duration, firstS
 	// Stepping back stops at the first spend day: a real window that ends
 	// before it has no spend to show.
 	out = slices.DeleteFunc(out, func(l SpendLimit) bool { return !l.End.After(firstSpend) })
-	for end := resetOf(groups[0]).Add(-span); end.After(firstSpend); end = end.Add(-span) {
-		out = append(out, SpendLimit{ID: id, Bar: bar, Start: end.Add(-span), End: end, NoReading: true})
+	for end := startOf(resetOf(groups[0])); end.After(firstSpend); end = startOf(end) {
+		out = append(out, SpendLimit{ID: id, Bar: bar, Start: startOf(end), End: end, NoReading: true})
 	}
 	return out
 }

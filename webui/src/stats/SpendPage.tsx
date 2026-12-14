@@ -24,13 +24,66 @@ import { clockOf, isFiveHour, windowLength } from "./spendWindow"
 
 const HARNESSES = ["Claude", "Codex"]
 
-const titleOf = (w: Window) => `${w.harness} · ${windowLength(w)} window`
+const titleOf = (w: Window) =>
+  w.gateway
+    ? `${w.harness} · ${w.gateway_period} gateway period`
+    : `${w.harness} · ${windowLength(w)} window`
 
-const cardPart = (w: Window) => `${w.harness.toLowerCase()}-${isFiveHour(w) ? "5h" : "weekly"}-card`
+const cardPart = (w: Window) =>
+  `${w.harness.toLowerCase()}-${w.gateway ? "gateway" : isFiveHour(w) ? "5h" : "weekly"}-card`
+
+/** A gateway amount in its own currency: the symbol the gateway reports, not always `$`. */
+const gatewayMoney = (symbol: string | undefined, n: number) =>
+  !symbol || symbol === "$"
+    ? exactMoney(n)
+    : `${symbol}${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+
+/** "at 14:05" for a sample from today, "on Dec 12" for an older one. */
+function sampleWhen(at: string | undefined, now: number): string {
+  if (!at) return ""
+  const d = new Date(at)
+  if (d.toDateString() === new Date(now).toDateString()) {
+    return ` at ${d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false })}`
+  }
+  return ` on ${d.toLocaleDateString("en-US", { month: "short", day: "numeric" })}`
+}
+
+/** "gx counted $201.40 · 94%": the share is dropped when it cannot be told. */
+function gxCountedLine(w: Window): string {
+  const total = `${w.at_least ? "at least " : ""}${exactMoney(w.gx_total ?? 0)}`
+  if (!w.has_share) return `gx counted ${total}`
+  const pct = `${w.at_least ? "at least " : ""}${w.gateway_early ? "about " : ""}${w.share ?? 0}%`
+  return `gx counted ${total} · ${pct}${w.gateway_early ? " since early reset" : ""}`
+}
+
+function GatewayHead({ w }: { w: Window }) {
+  const now = Date.now()
+  return (
+    <Box mb="1">
+      {!w.no_gateway_reading && (
+        <Text fontSize="30px" fontWeight="600" lineHeight="1.2">
+          {gatewayMoney(w.gateway_symbol, w.gateway_used ?? 0)}
+          <Text as="span" fontSize="13px" fontWeight="400" color="text.dim">
+            {` of ${gatewayMoney(w.gateway_symbol, w.gateway_limit ?? 0)}${sampleWhen(w.span_end ?? w.sample_at, now)}`}
+          </Text>
+        </Text>
+      )}
+      <Text color="text.dim" fontSize="13px">
+        {gxCountedLine(w)}
+      </Text>
+    </Box>
+  )
+}
+
+/** A monthly period resets days away: "12d 4h" for a day or more, else the usual short form. */
+function gatewayCountdown(secs: number): string {
+  const hours = Math.floor(secs / 3600)
+  return hours >= 24 ? `${Math.floor(hours / 24)}d ${hours % 24}h` : formatDuration(secs)
+}
 
 /** `short` is the phone line: the big amount above it already says "at least", and it must fit one row. */
 export function limitLine(w: Window, now: number, atLeast = false, short = false): string {
-  if (w.no_reading) return "No limit reading"
+  if (w.no_reading || w.no_gateway_reading) return "No limit reading"
   const head = `Limit at ${Math.round(w.percent)}%`
   if (w.percent <= 0) return head
   const secs = Math.max(0, Math.round((new Date(w.end as string).getTime() - now) / 1000))
@@ -40,7 +93,9 @@ export function limitLine(w: Window, now: number, atLeast = false, short = false
       : ` · ${atLeast ? "at least " : ""}${exactMoney(w.dollars)} per limit point`
     : ""
   // A past window (it has a next one) already reset.
-  const resets = w.has_next ? "" : ` · resets in ${formatDuration(secs)}`
+  const resets = w.has_next
+    ? ""
+    : ` · resets in ${w.gateway ? gatewayCountdown(secs) : formatDuration(secs)}`
   return `${head}${resets}${perPoint}`
 }
 
@@ -267,9 +322,11 @@ function WindowCard({
   if (!w.open) {
     return (
       <Card title={titleOf(w)} data-mock-part={cardPart(w)}>
-        <Text fontWeight="600">No open window yet</Text>
+        <Text fontWeight="600">{w.gateway ? "No open period yet" : "No open window yet"}</Text>
         <Text color="text.dim" fontSize="sm">
-          {notOpenLine(w)}
+          {w.gateway
+            ? "The next gateway period starts when the gateway limit resets"
+            : notOpenLine(w)}
         </Text>
         {(w.has_previous || w.has_next) && <StepButtons w={w} onStep={onStep} />}
       </Card>
@@ -279,8 +336,9 @@ function WindowCard({
   const coverage = windowCoverage(w, days, now)
   const note = [
     gapLine(coverage),
-    group && `Showing ${group} only. The limit line still counts every group.`,
-    group && w.total === 0 && `No ${group} spend in this window`,
+    group &&
+      `Showing ${group} only. ${w.gateway ? "The head numbers" : "The limit line"} still count${w.gateway ? "" : "s"} every group.`,
+    group && w.total === 0 && `No ${group} spend in this ${w.gateway ? "period" : "window"}`,
     coverage.none && "No spend data for this window",
     coverage.partial.length > 0 &&
       `Spend may be incomplete on ${coverage.partial.map((p) => p.label).join(", ")}.`,
@@ -302,23 +360,26 @@ function WindowCard({
           {titleOf(w)}
         </Text>
         <Text color="text.dim" fontSize="13px">
-          {isFiveHour(w) ? "15-minute bars" : "Hourly bars"} · {clockOf(w.start)} to{" "}
-          {clockOf(w.end)}
+          {barSizeName(w.bar_minutes)} · {clockOf(w.start)} to {clockOf(w.end)}
         </Text>
       </Box>
-      <Box display="flex" alignItems="baseline" gap="2">
-        <Text fontSize="30px" fontWeight="600" lineHeight="1.2" whiteSpace="nowrap">
-          {coverage.atLeast && (
-            <Text as="span" fontSize="13px" fontWeight="400" color="text.dim">
-              at least{" "}
-            </Text>
-          )}
-          {exactMoney(w.total)}
-        </Text>
-        <Text color="text.dim" fontSize="13px">
-          estimated {group ? `${group} ` : ""}spend in this window
-        </Text>
-      </Box>
+      {w.gateway ? (
+        <GatewayHead w={w} />
+      ) : (
+        <Box display="flex" alignItems="baseline" gap="2">
+          <Text fontSize="30px" fontWeight="600" lineHeight="1.2" whiteSpace="nowrap">
+            {coverage.atLeast && (
+              <Text as="span" fontSize="13px" fontWeight="400" color="text.dim">
+                at least{" "}
+              </Text>
+            )}
+            {exactMoney(w.total)}
+          </Text>
+          <Text color="text.dim" fontSize="13px">
+            estimated {group ? `${group} ` : ""}spend in this window
+          </Text>
+        </Box>
+      )}
       <Text color="text.muted" fontSize="13px" whiteSpace={phone ? "nowrap" : undefined}>
         {limitLine(w, now, coverage.atLeast, phone)}
       </Text>

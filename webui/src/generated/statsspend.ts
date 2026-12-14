@@ -85,6 +85,33 @@ export interface Window {
    */
   no_reading: boolean;
   /**
+   * Gateway periods only. Gateway is the flag; the rest are the stored
+   * limit's numbers (Used, Limit and SampleAt only on the current period).
+   */
+  gateway?: boolean;
+  gateway_used?: number /* float64 */;
+  gateway_limit?: number /* float64 */;
+  gateway_symbol?: string;
+  gateway_period?: string;
+  sample_at?: any /* time.Time */;
+  /**
+   * NoGatewayReading marks a period with no sample: no amount, no share.
+   */
+  no_gateway_reading?: boolean;
+  /**
+   * The share span is [SpanStart, SpanEnd). GxTotal is the Claude spend of
+   * every Agent group over it, whatever Group says. GatewayEarly says an
+   * early reset moved SpanStart (the share is "about"). AtLeast marks a
+   * coverage gap inside the span. HasShare is false when no share can be
+   * told; Share is a whole percent of GxTotal over GatewayUsed.
+   */
+  span_start?: any /* time.Time */;
+  span_end?: any /* time.Time */;
+  gx_total?: number /* float64 */;
+  gateway_early?: boolean;
+  has_share?: boolean;
+  share?: number /* int */;
+  /**
    * Custom range results only. BarMinutes is 15, 60 or 1440. Now is set when
    * the range ends today. AtLeast marks a total with a coverage gap, and
    * GapLine names it. Empty is the "No <harness> spend in this range" text.

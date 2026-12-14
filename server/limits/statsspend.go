@@ -19,17 +19,24 @@ type spendStats struct {
 
 // SpendWindows answers the Spend page from the live reading history.
 func (s spendStats) SpendWindows(now time.Time, spend func(harness string, from, to time.Time) (float64, error)) ([]SpendHarness, error) {
-	return SpendWindows(s.readings, now, spend)
+	return SpendWindows(s.readings, s.gateway(now), now, spend)
+}
+
+func (s spendStats) gateway(now time.Time) Gateway {
+	return Gateway{Limit: s.store.Block(now, s.warnBelow()), Samples: s.hist.Samples()}
 }
 
 // PastSpendBounds lists the past windows of one limit, newest first, without
 // lines or dollars.
 func (s spendStats) PastSpendBounds(id string, firstSpend, now time.Time) []SpendLimit {
-	span, bar := limitWeeklySpan, limitWeeklyBar
-	if id == wire.LimitIDClaude5h || id == wire.LimitIDCodex5h {
-		span, bar = limitFiveHourSpan, limitFiveHourBar
+	if id == wire.LimitIDClaudeGateway {
+		return PastGatewayBounds(s.gateway(now), firstSpend, now)
 	}
-	return PastSpendBounds(s.readings, id, span, bar, firstSpend, now)
+	startOf, bar := spanStart(limitWeeklySpan), limitWeeklyBar
+	if id == wire.LimitIDClaude5h || id == wire.LimitIDCodex5h {
+		startOf, bar = spanStart(limitFiveHourSpan), limitFiveHourBar
+	}
+	return PastSpendBounds(s.readings, id, startOf, bar, firstSpend, now)
 }
 
 // FillPastSpend adds the line and dollars to one past window.

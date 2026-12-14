@@ -57,6 +57,28 @@ type Window struct {
 	// Dollars.
 	NoReading bool `json:"no_reading"`
 
+	// Gateway periods only. Gateway is the flag; the rest are the stored
+	// limit's numbers (Used, Limit and SampleAt only on the current period).
+	Gateway       bool      `json:"gateway,omitempty"`
+	GatewayUsed   float64   `json:"gateway_used,omitempty"`
+	GatewayLimit  float64   `json:"gateway_limit,omitempty"`
+	GatewaySymbol string    `json:"gateway_symbol,omitempty"`
+	GatewayPeriod string    `json:"gateway_period,omitempty"`
+	SampleAt      time.Time `json:"sample_at,omitzero"`
+	// NoGatewayReading marks a period with no sample: no amount, no share.
+	NoGatewayReading bool `json:"no_gateway_reading,omitempty"`
+	// The share span is [SpanStart, SpanEnd). GxTotal is the Claude spend of
+	// every Agent group over it, whatever Group says. GatewayEarly says an
+	// early reset moved SpanStart (the share is "about"). AtLeast marks a
+	// coverage gap inside the span. HasShare is false when no share can be
+	// told; Share is a whole percent of GxTotal over GatewayUsed.
+	SpanStart    time.Time `json:"span_start,omitzero"`
+	SpanEnd      time.Time `json:"span_end,omitzero"`
+	GxTotal      float64   `json:"gx_total,omitempty"`
+	GatewayEarly bool      `json:"gateway_early,omitempty"`
+	HasShare     bool      `json:"has_share,omitempty"`
+	Share        int       `json:"share,omitempty"`
+
 	// Custom range results only. BarMinutes is 15, 60 or 1440. Now is set when
 	// the range ends today. AtLeast marks a total with a coverage gap, and
 	// GapLine names it. Empty is the "No <harness> spend in this range" text.

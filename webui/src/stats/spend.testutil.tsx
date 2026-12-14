@@ -34,6 +34,30 @@ export const spendWindow = (over: Partial<Window> = {}): Window => ({
   ...over,
 })
 
+/** A current monthly gateway period with a reading; `over` replaces any field. */
+export const gatewayWindow = (over: Partial<Window> = {}): Window =>
+  spendWindow({
+    limit_id: "gateway",
+    start: hoursFromNow(-24 * 18),
+    // Half an hour over, so "12d 4h" survives the time the test takes.
+    end: hoursFromNow(24 * 12 + 4.5),
+    percent: 86,
+    total: 201.4,
+    bar_minutes: 1440,
+    show_dollars: false,
+    dollars: 0,
+    gateway: true,
+    gateway_period: "monthly",
+    gateway_used: 215.13,
+    gateway_limit: 250,
+    gateway_symbol: "$",
+    sample_at: new Date().toISOString(),
+    gx_total: 201.4,
+    has_share: true,
+    share: 94,
+    ...over,
+  })
+
 export const spendOf = (windows: Window[], over: Partial<Spend> = {}): Spend => ({
   group: "",
   windows,

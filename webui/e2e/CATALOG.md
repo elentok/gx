@@ -38,6 +38,34 @@ has the same samples with no reset; it can stop and start the server through `mi
 it). `refused` also prints `prompt_log` (a JSON line per prompt a session gets) and `refuse_file` (while it exists,
 the session refuses its next prompt again; without it, the prompt finishes the ticket).
 Each starts with one reading made at start and gx spend of $4.82 today; the reading timer is off.
+The gateway-period shapes seed stored samples (some also Claude and Codex records, imported at start) for the gateway
+card on the Spend page:
+
+- `gateway-weekly`: weekly $20 of $50, three samples this week.
+- `gateway-daily`: daily $5 of $10, 15-minute bars.
+- `gateway-euro`: daily € 5 of 10, no share.
+- `gateway-used-zero`: weekly $0 of $50, no share.
+- `gateway-past-reset-no-reading`: the weekly reset passed a day ago and no reading came since.
+- `gateway-limit-raised`: the limit went from $50 to $100 inside the period, no early reset.
+- `gateway-early-reset`: used drops with the reset time unchanged, so one "Reset early" mark.
+- `gateway-last-sample-before-reset`: the previous weekly period's last sample is days before its reset.
+- `gateway-moved-reset-late-sample`: the reset moved later, and a sample of the old period came after the new start.
+- `gateway-reset-31st`: monthly reset on 2026-03-31 UTC (a fixed past date); the period is Feb 28 to Mar 31.
+- `gateway-dst-month`: monthly reset on 2026-11-01 UTC (a fixed past date); the period is Oct 1 to Nov 1, 744 hours.
+- `gateway-period-no-reset`: a stored limit with a period and no reset time, so no card.
+- `gateway-reset-no-period`: a stored limit with a reset time and no period, so no card.
+- `gateway-no-limit`: the `Spend (UTC):` text and no stored limit, so no card.
+- `gateway-mixed-symbol`: € samples, then $ samples in the same period.
+- `gateway-monthly`: the current monthly period only, with three samples.
+- `gateway-monthly-past`: as `gateway-monthly` plus a past monthly period with three samples.
+- `gateway-monthly-gap`: the past monthly period has two early samples, then 18 days of silence.
+- `gateway-monthly-cut-short`: the past monthly period's reset moved earlier, so it ends at the current start.
+- `gateway-monthly-before-first-sample`: one sample, taken yesterday, in the current monthly period.
+- `gateway-monthly-to-weekly`: monthly samples, then the gateway switched to a weekly limit (two periods).
+- `gateway-monthly-partial-days`: `gateway-monthly` with Claude records that leave partial and unavailable days.
+- `gateway-groups`: weekly with Claude records in several Agent groups.
+- `gateway-codex`: as `gateway-groups` plus Codex rollouts, which must not count.
+
 `ready-epic` is not queued. It prints `limits_timed` like `limits-timed`: rewrite `control_file` with
 `{ claude: { mode: "gateway", text } }` to change the next reading. To change amounts, rewrite the text and
 keep its reset part. Use `mode: "logged-out"` for a failed reading.
@@ -473,7 +501,7 @@ worker outcome maps to ticket status, why fixture CLI writes land late, how to s
 and "read `test-results/**/error-context.md` first on a locator failure".
 
 The suite is capped by `maxFlows` in `playwrightguard/budget_test.go`, which equals the number of
-`test(` calls in `*.e2e.ts` (127). Before you add a flow, add a step to a flow on the same scenario
+`test(` calls in `*.e2e.ts` (129). Before you add a flow, add a step to a flow on the same scenario
 (see `gx-only-e2es`) and keep this file and `maxFlows` in step with the code.
 
 A flow's title starts with its plan number. A flow that absorbed others lists their numbers in its
@@ -651,6 +679,16 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     - picker: "All", one "Judge", `?group=Judge`, Design (URL, "No Design spend in this window"), kept by reload,
       "Judge", "All";
     - 390 px: subtitle, "Reset early", "No reading", picker on one line, no sideways scroll.
+  - **263. Spend gateway: card, head, share and phone** (`spend-gateway.e2e.ts`; scenario `spend-limit`, one start per
+    `gateway-*` shape): the monthly, weekly and daily cards with title, start and end and bar size, the gateway amount,
+    "gx counted" and the share, "since early reset", `€` amounts with no share, used 0 with no share, "No open period
+    yet", the group picker keeping the head total and share, Codex records ignored, and 390 px with one column and no
+    sideways scroll.
+  - **264. Spend gateway: previous periods and no card** (`spend-gateway.e2e.ts`; shapes `gateway-monthly-past`,
+    `-cut-short`, `-before-first-sample`, `gateway-no-limit`, `-period-no-reset`, `-reset-no-period`): Previous, the
+    step in the URL kept after a reload, Next and Current, a cut-short period ending at the current start, Previous
+    off with no earlier spend, and no gateway card in the three no-card shapes (the no-limit shape keeps "No limit
+    readings yet for Claude.").
 
 ### `design.e2e.ts`
 

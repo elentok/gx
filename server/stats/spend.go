@@ -2,6 +2,7 @@ package stats
 
 import (
 	"errors"
+	"math"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -140,6 +141,9 @@ func (s *Stats) buildSpend(group string, stepValues []string, now time.Time) (st
 		if h.Line != "" {
 			out.Lines = append(out.Lines, h.Line)
 		}
+		if h.Reason != "" {
+			out.Lines = append(out.Lines, h.Reason)
+		}
 		firstSpend, err := firstSpendTime(st, h.Key, now)
 		if err != nil {
 			return out, err
@@ -167,12 +171,28 @@ func (s *Stats) buildSpend(group string, stepValues []string, now time.Time) (st
 				// Set for a closed window too: the page names its card by the bar size.
 				BarMinutes: int(l.Bar / time.Minute),
 			}
-			if l.Open {
-				spent, err := st.SpentWindow(h.Key, l.Start, l.End)
-				if err != nil {
+			if g := l.Gateway; g != nil {
+				win.Gateway, win.GatewayUsed, win.GatewayLimit, win.GatewaySymbol, win.GatewayPeriod = true, g.Used, g.Limit, g.Symbol, string(g.Period)
+				win.SampleAt = g.SampleAt
+				// Period bounds are UTC; the bars follow the local calendar day.
+				win.Start, win.End = l.Start.In(now.Location()), l.End.In(now.Location())
+				if err := fillShare(&win, g, st, h.Key, total); err != nil {
 					return out, err
 				}
-				fillBars(&win, l.Bar, spent, group, groups)
+			}
+			if l.Open {
+				if l.Gateway != nil {
+					win.Now = l.Start.Equal(cur.Start)
+					if _, err := fillRangeBars(&win, st, h.Key, l.Bar, now, win.Now, true, group, groups); err != nil {
+						return out, err
+					}
+				} else {
+					spent, err := st.SpentWindow(h.Key, l.Start, l.End)
+					if err != nil {
+						return out, err
+					}
+					fillBars(&win, l.Bar, spent, group, groups)
+				}
 				copyLine(&win, l)
 				if l.Start.Before(first) {
 					first = l.Start
@@ -194,6 +214,31 @@ func (s *Stats) buildSpend(group string, stepValues []string, now time.Time) (st
 		out.Coverage = append(out.Coverage, statsspend.DayCoverage{Day: c.Day, Claude: c.Claude, Codex: c.Codex})
 	}
 	return out, nil
+}
+
+// fillShare sets the gateway head numbers. The total counts every Agent group:
+// the group picker filters bars only.
+func fillShare(win *statsspend.Window, g *limits.GatewayInfo, st *spendstore.Store, harness string, total func(harness string, from, to time.Time) (float64, error)) error {
+	win.NoGatewayReading = !g.HasReading
+	win.SpanStart, win.SpanEnd, win.GatewayEarly = g.SpanStart, g.SpanEnd, g.EarlyReset
+	var err error
+	if win.GxTotal, err = total(harness, g.SpanStart, g.SpanEnd); err != nil {
+		return err
+	}
+	loc := win.Start.Location()
+	// The span end is exclusive: its own day only counts when it has time in it.
+	cov, err := spendcollect.Coverage(st, g.SpanStart.In(loc).Format(time.DateOnly), g.SpanEnd.Add(-time.Nanosecond).In(loc).Format(time.DateOnly))
+	if err != nil {
+		return err
+	}
+	for _, c := range cov {
+		win.AtLeast = win.AtLeast || c.Claude != spendstore.CoverageObserved
+	}
+	if g.HasReading && g.Used > 0 && g.Symbol == "$" {
+		win.HasShare = true
+		win.Share = int(math.Round(win.GxTotal / g.Used * 100))
+	}
+	return nil
 }
 
 // fillBars sums the records into clock-aligned bars of the given size.

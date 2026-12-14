@@ -33,6 +33,10 @@ func SpendLimitScenario(shape string) (spec.Scenario, bool) {
 	}
 	// history can stop and start the server on the same state.
 	sc.Migrate, sc.ServerStops = shape == spendlimitseed.HistoryShape, shape == spendlimitseed.HistoryShape
+	// Shapes with Claude or Codex records import them through the real startup fill.
+	if spendlimitseed.HasRecords(shape) {
+		sc.PendingMigrations, sc.ClaudePoll = []string{"spend-store-import"}, true
+	}
 	return sc, true
 }
 

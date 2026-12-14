@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from "vitest"
 import type { Window } from "../generated/server"
 import { limitLine } from "./SpendPage"
 import type { FetchSpend, Spend } from "./spend"
-import { renderSpend, spendOf, spendWindow } from "./spend.testutil"
+import { byContent, gatewayWindow, renderSpend, spendOf, spendWindow } from "./spend.testutil"
 
 afterEach(() => {
   cleanup()
@@ -219,4 +219,98 @@ test("old numbers stay on screen while a refetch is held", async () => {
   await waitFor(() => expect(fetchSpend).toHaveBeenCalledTimes(2))
   expect(screen.getByText("Claude · 5-hour window")).toBeTruthy()
   release(spendOf(three))
+})
+
+const at1405 = () => {
+  const d = new Date()
+  d.setHours(14, 5, 0, 0)
+  return d.toISOString()
+}
+
+const showGateway = async (w: Window, path = "/stats/spend", lines: string[] = []) => {
+  const fetchSpend = vi.fn<FetchSpend>(async () => spendOf([w], { lines }))
+  const view = renderSpend(fetchSpend, "desktop", path)
+  await screen.findByText(`Claude · ${w.gateway_period} gateway period`)
+  return { ...view, fetchSpend }
+}
+
+test.each(["monthly", "weekly", "daily"])("a %s gateway period gets its title", async (period) => {
+  await showGateway(gatewayWindow({ gateway_period: period }))
+  expect(screen.queryByText(/No limit readings yet/)).toBeNull()
+})
+
+test("the gateway head shows the amount, sample time, gx total, share, bars and limit line", async () => {
+  await showGateway(gatewayWindow({ sample_at: at1405() }))
+  expect(screen.getByText(byContent("$215.13 of $250.00 at 14:05"))).toBeTruthy()
+  expect(screen.getByText("gx counted $201.40 · 94%")).toBeTruthy()
+  expect(screen.getByText(/^Daily bars · /)).toBeTruthy()
+  expect(screen.getByText("Limit at 86% · resets in 12d 4h")).toBeTruthy()
+})
+
+test("an older sample shows a date instead of the time", async () => {
+  const old = new Date(Date.now() - 3 * 86_400_000)
+  await showGateway(gatewayWindow({ sample_at: old.toISOString() }))
+  const date = old.toLocaleDateString("en-US", { month: "short", day: "numeric" })
+  expect(screen.getByText(byContent(`$215.13 of $250.00 on ${date}`))).toBeTruthy()
+})
+
+test("the head shows the span end, not the later sample time", async () => {
+  const end = new Date(Date.now() - 3 * 86_400_000)
+  await showGateway(gatewayWindow({ sample_at: at1405(), span_end: end.toISOString() }))
+  const date = end.toLocaleDateString("en-US", { month: "short", day: "numeric" })
+  expect(screen.getByText(byContent(`$215.13 of $250.00 on ${date}`))).toBeTruthy()
+})
+
+test("an early reset says so, a gap says at least", async () => {
+  await showGateway(gatewayWindow({ gateway_early: true, at_least: true }))
+  expect(
+    screen.getByText("gx counted at least $201.40 · at least about 94% since early reset"),
+  ).toBeTruthy()
+})
+
+test.each([
+  ["a zero gateway amount", { gateway_used: 0, has_share: false }],
+  ["a non-dollar symbol", { gateway_symbol: "€", has_share: false }],
+])("%s drops the share and keeps each currency", async (_name, over) => {
+  await showGateway(gatewayWindow(over))
+  expect(screen.getByText("gx counted $201.40")).toBeTruthy()
+  expect(screen.queryByText(/%\s*$/, { selector: "p" })).toBeNull()
+})
+
+test("a period with no reading shows gx's total and No limit reading, no gateway amount", async () => {
+  await showGateway(gatewayWindow({ no_gateway_reading: true, has_share: false, no_reading: true }))
+  expect(screen.getByText("gx counted $201.40")).toBeTruthy()
+  expect(screen.getAllByText("No limit reading").length).toBeGreaterThan(0)
+  expect(screen.queryByText(/of \$250\.00/)).toBeNull()
+})
+
+test("a picked group is named while the head keeps every group", async () => {
+  await showGateway(gatewayWindow({ total: 5 }), "/stats/spend?group=Design")
+  expect(screen.getByText(/Showing Design only\./)).toBeTruthy()
+  expect(screen.getByText("gx counted $201.40 · 94%")).toBeTruthy()
+})
+
+test("an ended gateway period says No open period yet and still offers Previous", async () => {
+  await showGateway(gatewayWindow({ open: false, has_previous: true, previous_start: 900 }))
+  expect(screen.getByText("No open period yet")).toBeTruthy()
+  expect((screen.getByRole("button", { name: "Previous" }) as HTMLButtonElement).disabled).toBe(
+    false,
+  )
+})
+
+test("Previous steps the gateway limit in the URL with replaced history", async () => {
+  const { router, fetchSpend } = await showGateway(
+    gatewayWindow({ has_previous: true, previous_start: 900 }),
+  )
+  fireEvent.click(screen.getByRole("button", { name: "Previous" }))
+  await waitFor(() => expect(router.state.location.search).toBe("?step=gateway%40900"))
+  expect(router.state.historyAction).toBe("REPLACE")
+  await waitFor(() => expect(fetchSpend).toHaveBeenLastCalledWith("", ["gateway@900"], undefined))
+})
+
+test("a machine with a gateway limit that has no card shows its line and no card", async () => {
+  const line = "The Claude gateway limit has no period."
+  renderSpend(async () => spendOf([], { lines: [line] }))
+  await screen.findByText(line)
+  expect(screen.queryByText(/gateway period/)).toBeNull()
 })

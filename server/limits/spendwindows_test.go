@@ -41,12 +41,7 @@ func TestSpendWindows(t *testing.T) {
 			name: "today is Sunday: week starts today",
 			now:  at(utc, 2026, 10, 11, 9, 0),
 			days: map[string]float64{"2026-10-10": 2, "2026-10-11": 4, "2026-10-01": 1},
-			want: spendWindows{
-				First: "2026-10-01",
-				Today: spendWindow{Total: 4},
-				Week:  spendWindow{Total: 4},
-				Month: spendWindow{Total: 7},
-			},
+			want: spendWindows{First: "2026-10-01", Today: spendWindow{Total: 4}, Week: spendWindow{Total: 4}, Month: spendWindow{Total: 7}},
 		},
 		{
 			name: "today is the 1st: month starts today",
@@ -85,34 +80,19 @@ func TestSpendWindows(t *testing.T) {
 			name: "ledger starts mid-window",
 			now:  at(utc, 2026, 10, 14, 12, 0),
 			days: map[string]float64{"2026-10-13": 8, "2026-10-14": 16},
-			want: spendWindows{
-				First: "2026-10-13",
-				Today: spendWindow{Total: 16},
-				Week:  spendWindow{Total: 24, Short: true},
-				Month: spendWindow{Total: 24, Short: true},
-			},
+			want: spendWindows{First: "2026-10-13", Today: spendWindow{Total: 16}, Week: spendWindow{Total: 24, Short: true}, Month: spendWindow{Total: 24, Short: true}},
 		},
 		{
 			name: "first day equal to window start is not short",
 			now:  at(utc, 2026, 10, 14, 12, 0),
 			days: map[string]float64{"2026-10-11": 4, "2026-10-14": 16},
-			want: spendWindows{
-				First: "2026-10-11",
-				Today: spendWindow{Total: 16},
-				Week:  spendWindow{Total: 20},
-				Month: spendWindow{Total: 20, Short: true},
-			},
+			want: spendWindows{First: "2026-10-11", Today: spendWindow{Total: 16}, Week: spendWindow{Total: 20}, Month: spendWindow{Total: 20, Short: true}},
 		},
 		{
 			name: "ledger with gaps",
 			now:  at(utc, 2026, 10, 14, 12, 0),
 			days: map[string]float64{"2026-10-01": 1, "2026-10-12": 2},
-			want: spendWindows{
-				First: "2026-10-01",
-				Today: spendWindow{},
-				Week:  spendWindow{Total: 2},
-				Month: spendWindow{Total: 3},
-			},
+			want: spendWindows{First: "2026-10-01", Today: spendWindow{}, Week: spendWindow{Total: 2}, Month: spendWindow{Total: 3}},
 		},
 		{
 			name: "empty ledger",
@@ -146,12 +126,7 @@ func TestSpendWindows(t *testing.T) {
 			name: "future keys are excluded",
 			now:  at(utc, 2026, 10, 14, 12, 0),
 			days: map[string]float64{"2026-10-14": 1, "2026-10-15": 50},
-			want: spendWindows{
-				First: "2026-10-14",
-				Today: spendWindow{Total: 1},
-				Week:  spendWindow{Total: 1, Short: true},
-				Month: spendWindow{Total: 1, Short: true},
-			},
+			want: spendWindows{First: "2026-10-14", Today: spendWindow{Total: 1}, Week: spendWindow{Total: 1, Short: true}, Month: spendWindow{Total: 1, Short: true}},
 		},
 	}
 	for _, tc := range cases {
@@ -186,7 +161,12 @@ func noSpend(_ string, _, _ time.Time) (float64, error) { return 0, nil }
 
 func mustSpendWindows(t *testing.T, r limitReadings, spend spendSumFunc) []SpendHarness {
 	t.Helper()
-	hs, err := SpendWindows(r, winNow, spend)
+	return mustSpendWindowsWith(t, r, Gateway{}, spend)
+}
+
+func mustSpendWindowsWith(t *testing.T, r limitReadings, g Gateway, spend spendSumFunc) []SpendHarness {
+	t.Helper()
+	hs, err := SpendWindows(r, g, winNow, spend)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -351,7 +331,7 @@ func TestSpendWindows_SpendErrorIsReturned(t *testing.T) {
 	id := wire.LimitIDClaude5h
 	r := fakeReadings{id: {smp(id, 10, winNow.Add(time.Hour), winNow.Add(-time.Minute))}}
 	boom := errors.New("boom")
-	if _, err := SpendWindows(r, winNow, func(string, time.Time, time.Time) (float64, error) { return 0, boom }); !errors.Is(err, boom) {
+	if _, err := SpendWindows(r, Gateway{}, winNow, func(string, time.Time, time.Time) (float64, error) { return 0, boom }); !errors.Is(err, boom) {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -385,7 +365,12 @@ func TestSpendWindows_DollarsPerPoint(t *testing.T) {
 
 func pastWindows(t *testing.T, id string, span time.Duration, r fakeReadings, firstSpend time.Time) []SpendLimit {
 	t.Helper()
-	ws, err := PastSpendWindows(r, id, span, time.Hour, firstSpend, winNow, func(_, _ time.Time) (float64, error) { return 0, nil })
+	return pastWindowsBy(t, id, spanStart(span), r, firstSpend)
+}
+
+func pastWindowsBy(t *testing.T, id string, startOf PeriodStart, r fakeReadings, firstSpend time.Time) []SpendLimit {
+	t.Helper()
+	ws, err := PastSpendWindows(r, id, startOf, time.Hour, firstSpend, winNow, func(_, _ time.Time) (float64, error) { return 0, nil })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -460,7 +445,26 @@ func TestPastSpendWindows_SpendErrorIsReturned(t *testing.T) {
 	id := wire.LimitIDClaude5h
 	reset := winNow.Add(-time.Hour)
 	r := fakeReadings{id: {smp(id, 10, reset, reset.Add(-time.Hour))}}
-	if _, err := PastSpendWindows(r, id, limitFiveHourSpan, time.Hour, time.Time{}, winNow, func(_, _ time.Time) (float64, error) { return 0, errors.New("boom") }); err == nil {
+	if _, err := PastSpendWindows(r, id, spanStart(limitFiveHourSpan), time.Hour, time.Time{}, winNow, func(_, _ time.Time) (float64, error) { return 0, errors.New("boom") }); err == nil {
 		t.Fatal("want error")
+	}
+}
+
+func TestPastSpendWindows_StartRuleIsNotASpan(t *testing.T) {
+	id := wire.LimitIDClaude5h
+	monthBack := func(reset time.Time) time.Time { return reset.AddDate(0, -1, 0) }
+	r1 := time.Date(1970, 1, 10, 0, 0, 0, 0, time.UTC) // before winNow
+	first := time.Date(1969, 10, 15, 0, 0, 0, 0, time.UTC)
+	r := fakeReadings{id: {smp(id, 10, r1, r1.Add(-time.Hour))}}
+	ws := pastWindowsBy(t, id, monthBack, r, first)
+	end := r1
+	if len(ws) != 3 {
+		t.Fatalf("got %d windows: %+v", len(ws), ws)
+	}
+	for i, w := range ws {
+		if !w.End.Equal(end) || !w.Start.Equal(monthBack(end)) || w.NoReading != (i > 0) {
+			t.Fatalf("window %d: %+v, want end %v", i, w, end)
+		}
+		end = monthBack(end)
 	}
 }

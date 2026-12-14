@@ -13,8 +13,11 @@ type LimitSample struct {
 const (
 	LimitIDClaude5h     = "claude-5h"
 	LimitIDClaudeWeekly = "claude-weekly"
-	LimitIDCodex5h      = "codex-5h"
-	LimitIDCodexWeekly  = "codex-weekly"
+	// LimitIDClaudeGateway is the gateway Spend limit's card on the Spend page;
+	// it has no samples of its own in the limit history.
+	LimitIDClaudeGateway = "claude-gateway"
+	LimitIDCodex5h       = "codex-5h"
+	LimitIDCodexWeekly   = "codex-weekly"
 )
 
 // LimitsReportResult answers a limits report: the server ignores the report and

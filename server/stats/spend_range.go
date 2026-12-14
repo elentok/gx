@@ -75,7 +75,7 @@ func (s *Stats) buildSpendRange(group, from, to string, now time.Time) (statsspe
 			Harness: h.name, Start: start, End: end, Open: true, Now: endsToday,
 			BarMinutes: int(unit / time.Minute), Bars: []statsspend.Bar{}, Segments: []statsspend.Segment{}, Outages: []statsspend.Outage{}, ResetEarly: []time.Time{},
 		}
-		all, err := fillRangeBars(&win, st, h.key, from, to, unit, now, endsToday, group, groups)
+		all, err := fillRangeBars(&win, st, h.key, unit, now, endsToday, false, group, groups)
 		if err != nil {
 			return out, err
 		}
@@ -108,14 +108,24 @@ func (s *Stats) buildSpendRange(group, from, to string, now time.Time) (statsspe
 	return out, nil
 }
 
-// fillRangeBars sums one harness into bars. Daily bars use the record's local
-// day, which holds records without a time; shorter bars use the record time.
-// A range ending today stops at the bar that holds now, and that bar is partial.
+// fillRangeBars sums one harness into bars. Daily bars of a whole-day range use
+// the record's local day, which holds records without a time; shorter bars use
+// the record time. An exact window (a gateway period, which starts and ends at
+// its reset time) counts records by time only, inside [Start, End), and its
+// first and last bars are partial when the window cuts them.
+// A window ending now stops at the bar that holds now, and that bar is partial.
 // It returns the harness's spend over every group, which group does not filter.
-func fillRangeBars(win *statsspend.Window, st *spendstore.Store, harness, from, to string, unit time.Duration, now time.Time, endsToday bool, group string, groups map[string]bool) (float64, error) {
+func fillRangeBars(win *statsspend.Window, st *spendstore.Store, harness string, unit time.Duration, now time.Time, endsToday, exact bool, group string, groups map[string]bool) (float64, error) {
 	var all float64
 	index := map[string]*statsspend.Bar{}
-	for at := win.Start; at.Before(win.End); {
+	at := win.Start
+	if unit == 24*time.Hour {
+		y, m, d := at.Date()
+		at = time.Date(y, m, d, 0, 0, 0, 0, at.Location())
+	} else {
+		at = at.Add(-(localSinceMidnight(at) % unit))
+	}
+	for at.Before(win.End) {
 		next := at.Add(unit)
 		if unit == 24*time.Hour {
 			next = at.AddDate(0, 0, 1)
@@ -123,9 +133,11 @@ func fillRangeBars(win *statsspend.Window, st *spendstore.Store, harness, from, 
 		if endsToday && at.After(now) {
 			break
 		}
-		win.Bars = append(win.Bars, statsspend.Bar{At: at, Groups: map[string]float64{}, Partial: endsToday && now.Before(next)})
+		cut := exact && (at.Before(win.Start) || next.After(win.End))
+		win.Bars = append(win.Bars, statsspend.Bar{At: at, Groups: map[string]float64{}, Partial: cut || endsToday && now.Before(next)})
 		at = next
 	}
+	barsEnd := at // the end of the last bar
 	add := func(bar *statsspend.Bar, g string, dollars float64) {
 		groups[g] = true
 		all += dollars
@@ -136,10 +148,11 @@ func fillRangeBars(win *statsspend.Window, st *spendstore.Store, harness, from, 
 		bar.Dollars += dollars
 		bar.Groups[g] += dollars
 	}
-	if unit == 24*time.Hour {
+	if unit == 24*time.Hour && !exact {
 		for i := range win.Bars {
 			index[win.Bars[i].At.Format(time.DateOnly)] = &win.Bars[i]
 		}
+		from, to := win.Start.Format(time.DateOnly), win.End.AddDate(0, 0, -1).Format(time.DateOnly)
 		sums, err := st.SumDays(harness, from, to)
 		if err != nil {
 			return 0, err
@@ -156,7 +169,12 @@ func fillRangeBars(win *statsspend.Window, st *spendstore.Store, harness, from, 
 		return 0, err
 	}
 	for _, r := range spent {
-		if i := int(r.At.Sub(win.Start) / unit); i >= 0 && i < len(win.Bars) {
+		if r.At.Before(win.Start) || !r.At.Before(barsEnd) {
+			continue
+		}
+		// The last bar that starts at or before the record.
+		i := sort.Search(len(win.Bars), func(i int) bool { return win.Bars[i].At.After(r.At) }) - 1
+		if i >= 0 {
 			add(&win.Bars[i], r.Group, r.Dollars)
 		}
 	}

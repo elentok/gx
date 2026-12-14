@@ -51,7 +51,7 @@ func BuildStats(samples []Sample, block *wire.SpendLimit, days []time.Time, now 
 	}
 	if limit.Period != "" && limit.ResetsAt != 0 {
 		out.AxisEnd = limit.ResetsAt
-		out.AxisStart = periodStart(limit.Period, time.Unix(limit.ResetsAt, 0).In(time.Local)).Unix()
+		out.AxisStart = PeriodStart(limit.Period, time.Unix(limit.ResetsAt, 0).UTC()).Unix()
 	} else if len(out.Samples) > 0 {
 		out.AxisStart = out.Samples[0].ReceivedAt
 	}
@@ -95,8 +95,9 @@ func currentPeriod(samples []Sample) []Sample {
 	return cur
 }
 
-// periodStart is one period before the reset time.
-func periodStart(p wire.SpendPeriod, reset time.Time) time.Time {
+// PeriodStart is the start of the period that ends at reset, in UTC.
+func PeriodStart(p wire.SpendPeriod, reset time.Time) time.Time {
+	reset = reset.UTC()
 	switch p {
 	case wire.SpendPeriodWeekly:
 		return reset.AddDate(0, 0, -7)

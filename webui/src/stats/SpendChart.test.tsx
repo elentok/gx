@@ -4,7 +4,7 @@ import type { Window } from "../generated/server"
 import { renderThemed } from "../ui/render"
 import { DeviceContext } from "../useWide"
 import { SpendChart, thinTicks } from "./SpendChart"
-import { spendWindow } from "./spend.testutil"
+import { gatewayWindow, spendWindow } from "./spend.testutil"
 
 afterEach(cleanup)
 
@@ -103,6 +103,29 @@ test("an open window shows Now and the shaded rest; an ended one shows neither",
   expect(screen.getByTestId("spend-after-now")).toBeTruthy()
   unmount()
   renderThemed(<SpendChart w={win("Claude", spent)} now={t0 + 400 * MIN} />)
+  expect(screen.queryByText("Now")).toBeNull()
+  expect(screen.queryByTestId("spend-after-now")).toBeNull()
+})
+
+test("a gateway period draws daily bars; only the current one shows Now and the shaded rest", () => {
+  const day = 1440 * MIN
+  const w = gatewayWindow({
+    start: new Date(t0 - 2 * day).toISOString(),
+    end: new Date(t0 + 28 * day).toISOString(),
+    bars: [0, 1].map((i) => ({
+      at: new Date(t0 - (2 - i) * day).toISOString(),
+      dollars: 3,
+      groups: { Chat: 3 },
+    })),
+  })
+  const { unmount } = renderThemed(<SpendChart w={w} now={t0} />)
+  expect(screen.getByTestId("spend-chart").getAttribute("data-bar-minutes")).toBe("1440")
+  expect(screen.getAllByTestId("spend-bar-slot")).toHaveLength(2)
+  expect(screen.getAllByTestId("spend-time-tick").length).toBeGreaterThan(0)
+  expect(screen.getByText("Now")).toBeTruthy()
+  expect(screen.getByTestId("spend-after-now")).toBeTruthy()
+  unmount()
+  renderThemed(<SpendChart w={w} now={t0 + 40 * day} />)
   expect(screen.queryByText("Now")).toBeNull()
   expect(screen.queryByTestId("spend-after-now")).toBeNull()
 })
