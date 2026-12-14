@@ -913,6 +913,26 @@ test("a fold row reads N more tickets closed and Hide N tickets open, and toggle
   expect(shownIds()).toEqual(["01", "05", "06", "06a", "06d"])
 })
 
+// jsdom does not move focus on Tab and user-event is not a dependency, so this steps the DOM order by hand.
+test("Tab from the ticket link above a fold reaches the fold button, and Enter toggles it", async () => {
+  live(foldable())
+  const fold = await foldButton("3 more tickets")
+  const link = fold.previousElementSibling?.querySelector<HTMLElement>("a[href]")
+  expect(link).not.toBeNull()
+  link!.focus()
+  const order = Array.from(document.querySelectorAll<HTMLElement>("a[href], button"))
+  expect(order[order.indexOf(link!) + 1]).toBe(fold)
+  fold.focus()
+  expect(document.activeElement).toBe(fold)
+
+  // A native button turns Enter into a click.
+  fireEvent.keyDown(fold, { key: "Enter" })
+  fireEvent.click(fold)
+  expect(fold.getAttribute("aria-expanded")).toBe("true")
+  fireEvent.click(fold)
+  expect(fold.getAttribute("aria-expanded")).toBe("false")
+})
+
 test.each([
   ["wide", "28px"],
   ["phone", "20px"],
@@ -1253,6 +1273,36 @@ test("the stash button posts to its route with the state token", async () => {
     const [path, init] = stashCall()!
     expect(path).toBe("/v1/epics/stash-merge")
     expect(JSON.parse(init.body)).toEqual({ address: "gx:blog-impl", state: "paused" })
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+test("Merge again on a dirty trunk posts, then the page shows the fresh paused list, not Awaiting merge", async () => {
+  const fetchMock = vi.fn().mockImplementation(async () => answer({ merged: false }))
+  vi.stubGlobal("fetch", fetchMock)
+  const detail: Partial<EpicDetail> = { ...dirtyTrunk, land_block_files: ["same.txt"] }
+  const onDetailFetch = vi.fn()
+  try {
+    render("/e/gx:blog-impl", [], "loop", { detail, onDetailFetch })
+    const again = await screen.findByRole("button", { name: "Merge again" })
+    // The re-paused merge finds one more clashing file: the refetch must show the new list.
+    detail.land_block_files = ["same.txt", "other.txt"]
+    fireEvent.click(again)
+    const mergeCall = () => fetchMock.mock.calls.find(([url]) => url === "/v1/epics/merge")
+    await waitFor(() => expect(mergeCall()).toBeTruthy())
+    expect(JSON.parse(mergeCall()![1].body)).toEqual({ address: "gx:blog-impl", state: "paused" })
+    await waitFor(() => expect(onDetailFetch.mock.calls.length).toBeGreaterThanOrEqual(2))
+    await waitFor(() =>
+      expect(
+        Array.from(
+          screen.getByTestId("merge-block-files").querySelectorAll("li"),
+          (li) => li.textContent,
+        ),
+      ).toEqual(["same.txt", "other.txt"]),
+    )
+    expect(await statsOf()).toMatch(/^Paused · /)
+    expect(screen.queryByText("Awaiting merge")).toBeNull()
   } finally {
     vi.unstubAllGlobals()
   }

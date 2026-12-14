@@ -26,8 +26,6 @@ import {
 import { expect, flag, holdRoute, nav, test, touch, type Fixture } from "./fixture"
 import { goto, sidebarKit, stillMotion } from "./sidebarKit"
 
-const removedNote = "This draft was removed."
-
 const draftPage = (page: Page) => ({
   brief: page.getByRole("textbox", nav("Brief")),
   start: page.getByRole("button", nav("Start chat")),
@@ -57,11 +55,10 @@ test("209. Chat draft page", async ({ page, start }) => {
   test.setTimeout(120_000)
   const fx = await start("chat-draft", { reloads: 1 })
   await stillMotion(page)
-  const { sidebar, closeMenus } = sidebarKit(page)
+  const { sidebar } = sidebarKit(page)
   // A draft row is found by its link: the chat it becomes keeps the draft's name.
   const draftRow = (id: string) => sidebar.locator(`a[href$="/chat-drafts/${id}"]`)
   const d = draftPage(page)
-  const before = (await sessions(fx)).length
 
   // The Claude draft: edit the brief, wait for the save, then Start.
   const claudeId = await draftId(fx, "claude-draft")
@@ -69,15 +66,12 @@ test("209. Chat draft page", async ({ page, start }) => {
   await expect(d.brief).toHaveValue("Brief of the Claude draft")
   await expect(d.start).toBeVisible()
   await expect(d.remove).toBeVisible()
-  // The ⋯ is the far-right control of the title row, right of the Title field, and lists Rename, Move to workspace, Remove.
+  // The ⋯ is the far-right control of the title row, right of the Title field; its items are ChatDraftPage.test.tsx's.
   // The sidebar rows have their own ⋯ buttons; the page's comes last in the document.
   const more = page.getByRole("button", nav("More actions")).last()
   const titleBox = (await page.getByRole("textbox", nav("Title")).boundingBox())!
   const moreBox = (await more.boundingBox())!
   expect(moreBox.x).toBeGreaterThan(titleBox.x + titleBox.width - 1)
-  await more.click()
-  await expect(page.getByRole("menuitem")).toHaveText([/^Rename/, /^Move to workspace/, /^Remove/])
-  await closeMenus()
   // Type a new last sentence and press Start at once: Start carries the latest text without waiting for a save.
   const lastSentence = "The last sentence, typed just before Start."
   await d.brief.fill(`Edited brief of the Claude draft. ${lastSentence}`)
@@ -130,98 +124,14 @@ test("209. Chat draft page", async ({ page, start }) => {
   )
   await expect(draftRow(worktreeId)).toHaveCount(0)
 
-  // Remove deletes the draft and starts no chat.
-  const removeMe = (
-    await fx.cliInput(
-      "Brief of a draft to remove",
-      "agents",
-      "drafts",
-      "create",
-      "--project",
-      "demo",
-      "--name",
-      "remove-me",
-      "--brief",
-      "-",
-    )
-  ).trim()
-  const count = (await sessions(fx)).length
-  await goto(page, `#/chat-drafts/${removeMe}`)
-  await expect(d.brief).toHaveValue("Brief of a draft to remove")
-  await d.remove.click()
-  // The footer's Remove opens a popover with its own Remove; it is the one inside the dialog.
-  await page
-    .getByRole("alertdialog")
-    .getByRole("button", { name: /^Remove/ })
-    .click()
-  await expect(page).toHaveURL(/#\/epics/)
-  await expect(page.getByText(removedNote)).toBeVisible()
-  await expect(draftRow(removeMe)).toHaveCount(0)
-  expect((await drafts(fx)).map((x) => x.id)).not.toContain(removeMe)
-  expect((await sessions(fx)).length).toBe(count)
-  expect(count).toBe(before + 2)
-
-  // An empty draft removes at once, with no popover.
-  const emptyId = (
-    await fx.cliInput(
-      "x",
-      "agents",
-      "drafts",
-      "create",
-      "--project",
-      "demo",
-      "--name",
-      "empty-me",
-      "--brief",
-      "-",
-    )
-  ).trim()
-  await goto(page, `#/chat-drafts/${emptyId}`)
-  const emptyWas = await editedAt(fx, emptyId)
-  await d.brief.fill("")
-  await expect.poll(() => editedAt(fx, emptyId)).not.toBe(emptyWas)
-  await d.remove.click()
-  await expect(page).toHaveURL(/#\/epics/)
-  await expect(page.getByText(removedNote)).toBeVisible()
-  await expect(page.getByRole("alertdialog")).toHaveCount(0)
-  expect((await drafts(fx)).map((x) => x.id)).not.toContain(emptyId)
-
-  // Leader then x is the same Remove: an empty draft goes at once, with no dialog.
-  const chordId = (
-    await fx.cliInput(
-      "x",
-      "agents",
-      "drafts",
-      "create",
-      "--project",
-      "demo",
-      "--name",
-      "chord-me",
-      "--brief",
-      "-",
-    )
-  ).trim()
-  await goto(page, `#/chat-drafts/${chordId}`)
-  const chordWas = await editedAt(fx, chordId)
-  await d.brief.fill("")
-  await expect.poll(() => editedAt(fx, chordId)).not.toBe(chordWas)
-  await page.keyboard.press("ControlOrMeta+e")
-  await expect(page.getByRole("menuitem", { name: /^x\s*Remove$/ })).toBeVisible()
-  await page.keyboard.press("x")
-  await expect(page).toHaveURL(/#\/epics/)
-  await expect(page.getByText(removedNote)).toBeVisible()
-  await expect(page.getByRole("dialog")).toHaveCount(0)
-  expect((await drafts(fx)).map((x) => x.id)).not.toContain(chordId)
-
   // Codex: the same Start journey launches codex on the draft's model and effort.
   const codexId = await draftId(fx, "codex-draft")
   await goto(page, `#/chat-drafts/${codexId}`)
   await expect(page).toHaveURL(new RegExp(`#/chat-drafts/${codexId}$`))
   await expect(d.brief).toBeVisible()
-  // The Remove above added one row with its brief, newest first; the failed Start added none.
+  // The two started drafts are the two History rows; the failed Start added none.
   await popup.open()
-  await expect(popup.rows).toHaveCount(3)
-  await expect(popup.rows.first()).toContainText("Brief of a draft to remove")
+  await expect(popup.rows).toHaveCount(2)
   await popup.close()
   const codexWas = await editedAt(fx, codexId)
   await d.brief.fill("Edited brief of the Codex draft")

@@ -1,4 +1,4 @@
-import { expect, test } from "./fixture"
+import { clickPastToasts, expect, test } from "./fixture"
 import type { Fixture } from "./fixture"
 import type { Page } from "@playwright/test"
 import { execFile } from "node:child_process"
@@ -123,6 +123,8 @@ test("235. Judge question and failure: questions", async ({ page, start }) => {
   await trunk("commit", "-m", "drop export.go")
   await send(page, "Do the small fix")
   await expect.poll(() => judgeCount(fixture, "whiskey")).toBe(2)
+
+  await personActions(page, fixture)
 })
 
 const gone = async (page: Page, tag: string) => {
@@ -163,30 +165,14 @@ const setStatus = async (fixture: Fixture, address: string, status: string) => {
 const hook = (fixture: Fixture, lines: string[]) =>
   writeFile(fixture.judgeHook, `${lines.join("\n")}\n`)
 
-test("235. Judge question and failure: failures and person actions", async ({ page, start }) => {
-  const fixture = await start("judge", {
-    shape: "run",
-    config: {
-      "execution-queue.max-judges": "8",
-      "execution-queue.judge-starts-per-hour": "100",
-    },
-  })
-  await openFollowUps(page)
+// The person-action steps of flow 235, run on the same fixture after the questions.
+const personActions = async (page: Page, fixture: Fixture) => {
   // Follow-up numbers are sequential, so hooks name the follow-ups before they are filed.
   const base = await file(fixture, "demo", "alpha", "ready")
   const at = (n: number) => `demo:follow-ups/${Number(/\d+$/.exec(base)![0]) + n}`
-  // bravo, kilo (the kept ticket), charlie and the claimed one hold; delta fails; the cancelled one holds.
-  const holds = [1, 2, 3, 5, 6].map((n) => `${at(n)} hold`)
-  await hook(fixture, [...holds, `${at(4)} fail`, `${at(7)} fail`])
-  await expect(results(page).getByRole("button", { name: /^alpha export/i })).toBeVisible({
-    timeout: 30_000,
-  })
-  // Ready and Backlog results are final.
-  await results(page)
-    .getByRole("button", { name: /^alpha export/i })
-    .click()
-  await expect(detail(page).getByRole("link", { name: /^Open ticket / })).toBeVisible()
-  await expect(detail(page).getByRole("button", { name: "Reopen" })).toHaveCount(0)
+  // bravo, the claimed one and the cancelled one hold; the retried one fails.
+  const holds = [1, 2, 3].map((n) => `${at(n)} hold`)
+  await hook(fixture, [...holds, `${at(4)} fail`])
 
   // Close while a judge works leaves no row and no result.
   expect(await file(fixture, "demo", "bravo", "close fixed")).toBe(at(1))
@@ -196,42 +182,10 @@ test("235. Judge question and failure: failures and person actions", async ({ pa
   await gone(page, "bravo")
   await expect.poll(() => fixture.cli("tickets", "show", at(1))).toContain("cancelled")
 
-  // Duplicate cannot be sent before a kept ticket is picked.
-  const kept = await file(fixture, "demo", "kilo", "close fixed")
-  expect(kept).toBe(at(2))
-  expect(await file(fixture, "demo", "charlie", "close fixed")).toBe(at(3))
-  await expect(row(page, "charlie")).toBeVisible()
-  await openPage(page, "charlie")
-  await page.getByRole("button", { name: "Close", exact: true }).click()
-  const dialog = page.getByRole("dialog", { name: "Close follow-up" })
-  await dialog.getByRole("radio", { name: "Duplicate" }).click()
-  await expect(dialog.getByRole("button", { name: "Close follow-up" })).toBeDisabled()
-  await dialog.getByRole("searchbox", { name: "Search tickets" }).fill("kilo")
-  await expect(dialog.getByTestId("kept-picker").getByRole("button").first()).toHaveCSS(
-    "align-items",
-    "center",
-  )
-  await dialog.getByTestId("kept-picker").getByRole("button").first().click()
-  await dialog.getByRole("button", { name: "Close follow-up" }).click()
-  await expect(dialog).toHaveCount(0)
-  await backToList(page)
-  await gone(page, "charlie")
-  const shown = await fixture.cli("tickets", "show", at(3))
-  expect(shown).toContain("cancelled")
-  expect(shown).toMatch(new RegExp(`^- reason: duplicate\\n- note: ${kept}$`, "m"))
-
-  // A failed follow-up closes too.
-  expect(await file(fixture, "demo", "delta", "close fixed")).toBe(at(4))
-  await row(page, "delta").click()
-  await expect(detail(page).getByRole("button", { name: "Retry" })).toBeVisible({ timeout: 30_000 })
-  await openPage(page, "delta")
-  await closeFromPage(page)
-  await gone(page, "delta")
-
   // Claiming a judging follow-up ends its judge; releasing it starts another, and no Retry shows.
-  expect(await file(fixture, "demo", "echo", "close fixed")).toBe(at(5))
+  expect(await file(fixture, "demo", "echo", "close fixed")).toBe(at(2))
   await expect.poll(() => judgeCount(fixture, "echo")).toBe(1)
-  await setStatus(fixture, at(5), "claimed")
+  await setStatus(fixture, at(2), "claimed")
   await expect(row(page, "echo")).toHaveCount(0)
   // The old judge ends before the release, so the release starts the second one.
   await expect
@@ -242,14 +196,14 @@ test("235. Judge question and failure: failures and person actions", async ({ pa
         .map((o: { status: string }) => o.status)
     })
     .toEqual(["cancelled"])
-  await setStatus(fixture, at(5), "open")
+  await setStatus(fixture, at(2), "open")
   await expect.poll(() => judgeCount(fixture, "echo")).toBe(2)
   await row(page, "echo").click()
   await expect(detail(page)).toContainText("Open the judge")
   await expect(detail(page).getByRole("button", { name: "Retry" })).toHaveCount(0)
 
   // Cancelling a judge from its page leaves a failed follow-up with Retry.
-  expect(await file(fixture, "demo", "golf", "close fixed")).toBe(at(6))
+  expect(await file(fixture, "demo", "golf", "close fixed")).toBe(at(3))
   await row(page, "golf").click()
   await detail(page).getByRole("link", { name: "Open the judge" }).click()
   await page
@@ -258,14 +212,14 @@ test("235. Judge question and failure: failures and person actions", async ({ pa
     .click()
   await page.getByRole("menuitem", { name: "Cancel run" }).click()
   const cancel = page.getByRole("alertdialog", { name: /^Cancel run of / })
-  await cancel.getByRole("button", { name: /^Cancel run/ }).click()
+  await clickPastToasts(page, cancel.getByRole("button", { name: /^Cancel run/ }))
   await expect(cancel).toHaveCount(0)
   await backToList(page)
   await row(page, "golf").click()
   await expect(detail(page).getByRole("button", { name: "Retry" })).toBeVisible()
 
   // A hooked failure shows its reason and Retry. With the hook gone, Retry saves a result.
-  expect(await file(fixture, "demo", "hotel", "close obsolete")).toBe(at(7))
+  expect(await file(fixture, "demo", "hotel", "close obsolete")).toBe(at(4))
   await row(page, "hotel").click()
   await expect(detail(page).getByRole("button", { name: "Retry" })).toBeVisible({ timeout: 30_000 })
   await expect(detail(page)).toContainText("launch failed")
@@ -277,18 +231,6 @@ test("235. Judge question and failure: failures and person actions", async ({ pa
     .getByRole("button", { name: /^hotel export/i })
     .click()
   await expect(detail(page)).toContainText("Closed as obsolete")
-
-  // A question closes from its page, and a Backlog result has no Reopen.
-  await ask(page, fixture, "india")
-  await openPage(page, "india")
-  await closeFromPage(page)
-  await gone(page, "india")
-  await file(fixture, "demo", "lima", "backlog grilling")
-  await results(page)
-    .getByRole("button", { name: /^lima export/i })
-    .click()
-  await expect(detail(page)).toContainText("In a backlog")
-  await expect(detail(page).getByRole("button", { name: "Reopen" })).toHaveCount(0)
 
   // Reopen with a note starts a judge that does not close it again.
   await file(fixture, "demo", "juliet", "close fixed")
@@ -309,4 +251,4 @@ test("235. Judge question and failure: failures and person actions", async ({ pa
   await expect(detail(page).getByRole("link", { name: /^Open ticket / })).toBeVisible()
   await expect(detail(page)).not.toContainText("Closed as")
   await expect(detail(page).getByRole("button", { name: "Reopen" })).toHaveCount(0)
-})
+}

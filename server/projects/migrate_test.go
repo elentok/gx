@@ -174,6 +174,108 @@ func TestMigrate_StartRunsPendingStepsAndRecords(t *testing.T) {
 	}
 }
 
+// startWith starts a server over store with the steps and waits for its migration.
+func startWith(t *testing.T, store string, steps ...migrations.Step) *servertest.Harness {
+	t.Helper()
+	reg := &migrations.Registry{}
+	for _, s := range steps {
+		reg.Register(s)
+	}
+	h := servertest.StartWithStore(t, store, func(c *server.Config) { c.Migrations = reg })
+	waitMigrations(t, h)
+	return h
+}
+
+// Replaces flow 161: a second start runs no step and leaves each list alone.
+func TestMigrate_SecondStartRunsNoStepAndKeepsTheList(t *testing.T) {
+	t.Parallel()
+	store := migrateStore(t, "a", "b")
+	var ran []string
+	startWith(t, store, okStep("one", &ran), okStep("two", &ran))
+	ran = nil
+	startWith(t, store, okStep("one", &ran), okStep("two", &ran))
+	if len(ran) != 0 {
+		t.Errorf("second start ran %v", ran)
+	}
+	for _, p := range []string{"a", "b"} {
+		if got := appliedOf(t, store, p); got != "one\ntwo\n" {
+			t.Errorf("%s applied = %q", p, got)
+		}
+	}
+}
+
+// Replaces flow 161: a step added after the first start runs on every project, alone.
+func TestMigrate_AddedStepRunsOnEveryProjectAlone(t *testing.T) {
+	t.Parallel()
+	store := migrateStore(t, "a", "b")
+	var ran []string
+	startWith(t, store, okStep("one", &ran))
+	ran = nil
+	startWith(t, store, okStep("one", &ran), okStep("added", &ran))
+	if len(ran) != 2 || ran[0] != "added" || ran[1] != "added" {
+		t.Errorf("ran = %v, want the added step once per project", ran)
+	}
+	for _, p := range []string{"a", "b"} {
+		if got := appliedOf(t, store, p); got != "one\nadded\n" {
+			t.Errorf("%s applied = %q", p, got)
+		}
+	}
+}
+
+// Replaces flow 161: a project with no list runs every step; the others run none.
+func TestMigrate_NewProjectWithNoListRunsItsStepsAlone(t *testing.T) {
+	t.Parallel()
+	store := migrateStore(t, "old")
+	var ran []string
+	startWith(t, store, okStep("one", &ran), okStep("two", &ran))
+	ran = nil
+	fresh := migrateStore(t, "new")
+	if err := os.Rename(filepath.Join(fresh, "new"), filepath.Join(store, "new")); err != nil {
+		t.Fatal(err)
+	}
+	startWith(t, store, okStep("one", &ran), okStep("two", &ran))
+	if len(ran) != 2 {
+		t.Errorf("ran = %v, want both steps once, for the new project only", ran)
+	}
+	if got := appliedOf(t, store, "new"); got != "one\ntwo\n" {
+		t.Errorf("new applied = %q", got)
+	}
+	if got := appliedOf(t, store, "old"); got != "one\ntwo\n" {
+		t.Errorf("old applied = %q", got)
+	}
+}
+
+// Replaces flow 161: a failing step is left out of the list, the steps before it stay in.
+func TestMigrate_FailingStepIsLeftOutOfTheList(t *testing.T) {
+	t.Parallel()
+	store := migrateStore(t, "p")
+	var ran []string
+	boom := migrations.Step{Name: "boom", Run: func(migrations.Env) ([]tickets.MigrationChange, error) {
+		return nil, errors.New("exploded")
+	}}
+	startWith(t, store, okStep("before", &ran), boom)
+	if got := appliedOf(t, store, "p"); got != "before\n" {
+		t.Errorf("applied = %q, want only the step before the failure", got)
+	}
+}
+
+// Replaces flow 161: a step's skip notes reach the server log.
+func TestMigrate_SkipNotesReachTheServerLog(t *testing.T) {
+	t.Parallel()
+	store := migrateStore(t, "p")
+	noted := migrations.Step{Name: "noted", Run: func(migrations.Env) ([]tickets.MigrationChange, error) {
+		return []tickets.MigrationChange{{Path: "x", Notes: []string{"e2e skip note"}}}, nil
+	}}
+	h := startWith(t, store, noted)
+	data, err := os.ReadFile(server.LogPath(h.StateDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "e2e skip note") {
+		t.Errorf("log lacks the skip note:\n%s", data)
+	}
+}
+
 // Seam: the handshake answers while a step is held open.
 func TestMigrate_HandshakeAnswersWhileStepHeld(t *testing.T) {
 	t.Parallel()

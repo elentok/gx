@@ -83,7 +83,7 @@ shape (`start("judge", { shape: "upgrade" })`) is a store as the gx before the J
 follow-ups 1001, 1002 (claimed), 1003 and 1004 (distinct `created_at`, no source), a version 2 Triage record under
 `.triage/`, two stopped Triage sessions (`filers` `triage-old`, `triage-older`) with Triage cost rows, the old ready
 epic `triage-ready` (open, no Ready epic mark) and the `follow-up-judge-fields` migration still pending. Judges start
-held: remove `hold_file` to let them end. Flow 161 (`migration.e2e.ts`) covers the migration step. The
+held: remove `hold_file` to let them end. The migration step is covered by a Go test. The
 `web-performance` scenario
 seeds 28 days of web performance samples in two builds, with dev samples, and `web-performance-low` seeds one build with
 under 20 samples of every metric and one route with 6. `fork-source` seeds workspace `fork-ws`
@@ -473,7 +473,7 @@ worker outcome maps to ticket status, why fixture CLI writes land late, how to s
 and "read `test-results/**/error-context.md` first on a locator failure".
 
 The suite is capped by `maxFlows` in `playwrightguard/budget_test.go`, which equals the number of
-`test(` calls in `*.e2e.ts` (227). Before you add a flow, add a step to a flow on the same scenario
+`test(` calls in `*.e2e.ts` (127). Before you add a flow, add a step to a flow on the same scenario
 (see `gx-only-e2es`) and keep this file and `maxFlows` in step with the code.
 
 A flow's title starts with its plan number. A flow that absorbed others lists their numbers in its
@@ -556,12 +556,6 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - a CLI `epic set --blocked-by` adds a chip;
   - a stale ticket ref is an error chip cleared by ×;
   - the cycle refusal shows inside the open picker and writes nothing.
-- **232. Epic order folds**
-  - (scenario `epic-order`, declares one reload): the closed folds "5 more tickets" and "3 more tickets" in place; the
-    top one opens and closes by click and by keyboard (Tab from the `01a` link, Enter);
-  - at 390px both fold rows are at least 44px tall with no sideways scroll, closed and open;
-  - a CLI reopen of `04` leaves the top fold open at "Hide 4 tickets" and moves `04` among the unstarted rows;
-  - the reload closes both folds.
 
 ### `judge.e2e.ts`
 
@@ -592,42 +586,8 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - two `ready-question` follow-ups give one grouped notice (two posts, one per transport), still two after both
     are answered;
   - the recommended answer links "Open ticket" and adds no judge; another answer, and the recommended one with a
-    note, each add one judge that ends ready; a cited file removed from trunk before the recommended answer adds one.
-- **235. Judge question and failure: failures and person actions**
-  - own fixture, scenario `judge`, shape `run`, judge limit 8; `fixture.judgeHook` names follow-ups by predicted number;
-  - "Close" on the follow-up's ticket page while judging, asking and failed removes its rows and leaves no result
-    (239 covers waiting); as Duplicate it stays disabled until a kept ticket is picked, the picker row centers its
-    title and label, and `gx tickets show` says cancelled with reason duplicate and the kept address as the note;
-  - a person's claim ends the judge and no row shows; the release starts a second judge and no "Retry";
-  - "Cancel run" on a judge's page leaves its follow-up failed with "Retry"; a hooked `fail` shows the reason and
-    "Retry" after two launches (one automatic retry), and "Retry" saves a result once the hook is gone;
-  - "Reopen" with a note gives a ready result with no "Reopen"; ready and Backlog results show no "Reopen".
-
-### `ready-epic.e2e.ts`
-
-- **236. Ready epic: batching and waiting**
-  - scenario `judge`, shape `batch`, agents held, no reload; ready follow-ups sharing `src/a.go` (`estimate=2000`):
-    four join `demo:ready-follow-ups/02`
-    ("Alpha export misbehaves judge ready files src a go and 3 more", four `From` sections,
-    `original_address`, plain estimate 8000, window 16000, harness),
-    the fifth is ticket 03 with `blocked_by: 02` and an "Older fix";
-  - `fix-batch.max-follow-ups` 1 gives a ticket of its own: a folder-only follow-up has no blocker, a shared file
-    is blocked by 02 and 03; `fix-batch.max-work-tokens` of one window does the same; both settings are removed;
-  - `gx server queue add demo:ready-follow-ups/04` makes the next ready follow-up open `ready-follow-ups-2`
-    with no blocker, and after `queue remove` nothing joins 04; queueing the whole epic and filing a file-sharing
-    follow-up gives the newer epic the blocker `ready-follow-ups` (state `waiting-on-epic`);
-  - every Ready ticket validates and none is blocked by a ticket of another epic.
-- **237. Ready epic: Close and Move** (238 repeats it at 390px, where the buttons sit in the "More actions" menu)
-  - scenario `judge`, shape `batch` (projects `demo` with a Backlog and `side` with none), agents held; the older
-    epic is queued and a file-sharing follow-up makes `ready-follow-ups-2` wait; "Close" on it removes the blocker
-    from `gx server epics detail`;
-  - Close with Already fixed, Obsolete and Not worth it shows the reason in `gx tickets show <follow-up>` and drops
-    the emptied ticket; Duplicate stays disabled until a kept ticket is picked, and its note is the kept address;
-  - "Move to a backlog" with a note puts the note on the original follow-up, which becomes an open grilling ticket in
-    the Backlog; in `side` it offers the default Backlog, and the emptied epic leaves with its review ticket;
-  - Close on a split follow-up (`parts=2`) empties both tickets; the queued epic has no buttons;
-  - a repeat (`close duplicate unbuilt`) adds "Seen again in <follow-up>" to `demo:fixes/01` with no new heading and
-    files nothing new.
+    note, each add one judge that ends ready; a cited file removed from trunk before the recommended answer adds one;
+  - person actions (claim/release, Cancel run, Retry, Reopen), run in `judge-question.e2e.ts` `personActions`.
 
 ### `source-wait.e2e.ts`
 
@@ -643,91 +603,43 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
 
 ### `judge-board.e2e.ts`
 
-- **245. Judge board** (three tests under one number)
-  - page and Ready epic button: scenario `judge`, shape `board`, no reload. Groups with counts and the header line
-    "2 questions · 1 failed · 5 in progress", a result's detail; one row's detail in each other group (the question and
-    "Send answer", the failure reason and "Retry", "Open the judge", "Waits for gx:web-perf"), nothing sent;
-    "Ready epic · 6" opens `gx:ready-follow-ups`; `addReadyEpic("dotfiles")` makes it "Ready epic · 12" with a menu of
-    gx 6 and dotfiles 6; picking dotfiles in the "Project" filter leaves its judging row and a "Ready epic · 6" link to
-    its epic, unpicking brings the rest back; `addResults(60)` shows "Show 50 more" (51 then 65 result buttons, the
-    button gone);
-  - at 390 px the button sits in the filter row, the list and the detail show one at a time, "‹ All follow-ups" returns;
-  - sidebar, Epics and One-offs: shape `board`. The sidebar judge rows in order (failed, judging, the
+- **245. Judge board: sidebar, Epics and One-offs**
+  - shape `board`. The sidebar judge rows in order (failed, judging, the
     waiting row), the footer "Follow-ups · N open" badge is not the amber of the Epics badge and its menu has a gx line
     and no Triage line; the Epics page card says "2 questions · 1 failed" with a "Follow-ups" button and shows no judge,
     and the expanded "Finished" list holds the research one-off and no judge; the sidebar Queued row and the
     Epics card both open the project's Follow-ups page, where the questions appear under "Needs you";
     One-offs lists judge-1056 and judge-2001;
     `gx agents fix gx:one-offs/04` opens the sidebar "Other" section with only that Fix row, the four judge rows stay;
-    `gx tickets close gx:follow-ups/1052 --reason fixed` updates the card to "1 question · 1 failed";
-  - empty page: shape `empty` shows "No follow-ups yet." and no Ready epic button.
+    `gx tickets close gx:follow-ups/1052 --reason fixed` updates the card to "1 question · 1 failed".
 
 ### `initiatives.e2e.ts`
 
 - **210. Initiatives journey:**
-  - scenario `initiative-list`: Epics menu "Initiatives" opens the list with no reload;
-  - Active row "1 of 3 done" with its current Milestone, Stopped row "Stopped at Milestone 1 gate", no Start button, and
-    `gx server initiatives` agrees. A row opens the gated page (Milestone states and pill equal `gx server initiative`,
-    one column about 860px wide, links only where a Design or impl epic exists), Back returns to the list, the Stopped
-    row opens the Stopped page (dropped Deferred row, `stop` note). A second `start("initiative-finished")` checks the
-    Finished page (empty Deferred state, `continue` and `done` notes).
-  - A third `start("initiative-fresh")`: "Not shaped yet." and Start session, which opens the one new session. Back on
+  - scenario `initiative-list`: Epics menu "Initiatives" opens the list with no reload and no Start button; a row
+    opens the gated page (Milestone links, Gate notes), Back returns to the list. (The CLI agreeing with the pages is a
+    Go test in `initiativeflows`.)
+  - A second `start("initiative-fresh")`: "Not shaped yet." and Start session, which opens the one new session. Back on
     the page, Open session stands in place of the button and leads to it. `gx agents stop` brings the button back with
     no reload.
-- **211. Initiative on the Epics page:**
-  - scenario `initiative-epics-cards`: the Implementation and Design cards show "Milestone N of ship-sync" inside the
-    card, a plain Design card has none and the Initiative has no card;
-  - the link opens the implementing Initiative page (CLI agrees and Gate notes are empty), its Impl
-    epic and Design links open headers that show the same line and link back.
 - **251. Slices on the wire and the web:**
-  - scenario `initiative-two-slice`: only the Milestone whose Design has Slices sends them on the CLI wire, in list
-    order, and each Slice points back with `slice_of`; the Initiative page links both Slices;
-  - the blocker picker on a plain epic lists both Slices; the Design page lists both Slices with a link each and
-    the map page has one "Open <Slice epic>" button each; a cancelled second-Slice ticket changes that row's
-    count with no reload;
-  - a second `start("slice-pages", { shape: "list" })`: six rows with link, title, needs, state and counts; no sideways
-    scroll at 1440px and 390px; each link opens its epic;
-  - the third Slice's page: its Slice line links open the Design and both neighbours; the first and last Slice
-    pages have no link past their end;
-  - `gx server queue remove` turns the third row from queued to waiting with no reload;
-  - a second `start("design-joined")` set to Branch: the single implementation link and no list;
-  - a second `start("slice-pages", { shape: "initiative" })`: the split Milestone of the Initiative page links all six
-    Slices in list order, only `big-impl` is marked merged, in a nowrap span with its link; the empty Gate notes say
-    the gate runs when every Slice is merged; no sideways scroll at 390px.
+  - scenario `initiative-two-slice`: a cancelled second-Slice ticket changes that Design row's count with no reload;
+  - a second `start("slice-pages", { shape: "list" })`: six rows, no sideways scroll at 1440px and 390px;
+    `gx server queue remove` turns the third row from queued to waiting with no reload.
 
-### `promote.e2e.ts`
+### `spend-limit.e2e.ts`
 
-- **247. Promote to Initiative:**
-  - scenario `promote-web`: with the Design page open, `gx designs promote` moves it to the new session with no
-    reload, Back lands on Epics (the page before), and the old Design address then leads to the Initiative page;
-  - a second `start("promote-no-agent", { fakecodex: false })`: the new session cannot start, the open Design page
-    goes to the Initiative page, and "The session did not start:" with the error stands above Start session.
-- **248. A failed promote and Try again:**
-  - scenario `promote-hooks` with the `promote-create-fail` hook armed: after `gx designs promote` fails, the
-    "Promote to Initiative did not finish" strip with the error, the Initiative address, the saved copy and Try again
-    shows on Epics, Agents, the old Design page and after a reload;
-  - the old Design page offers no Start design session, Continue, Restore or New session, also in "More actions";
-  - Try again with the hook armed keeps the strip; disarmed, Try again on Epics moves to the new session and the
-    strip is gone.
-- **249. Spend limit** (`spend-limit.e2e.ts`, three tests under one number)
-  - tray (`low`): C bar 86 amber titled "Claude spend limit"; the "Spend limit" row shows 86%, the amounts and a
-    resets date, with "GX spend (est.)" $4.82 below it; a new limit in the control file shows after Refresh with no
-    reload; a failed reading keeps the numbers and the title row says failed; `past-reset` says "waiting", empty
-    bar, no strip;
-  - strip (`low`, one reload): the amber strip with Resets and an X close on Epics and Settings; the X survives a
-    reload; a new limit brings it back; Settings "Budget" shows both groups; "Warn below" 0 hides it and 50 returns
-    it with no reload; it shows at 390 px;
-  - hold (`hold`): the red strip with no X close; queue `ready-epic`, its ticket 01 shows the spend verdict with
+- **249. Spend limit: tray**
+  - (`low`): C bar 86 amber titled "Claude spend limit"; the "Spend limit" row shows 86%, the amounts and a
+    resets date, with "GX spend (est.)" $4.82 below it; the strip shows the amounts left and stays on other pages,
+    its Close survives a reload; a new limit in the control file shows after Refresh with no reload and updates
+    the strip; the Warn below save (0 hides the strip, 50 shows it); a 390px step keeps the strip; then a failed
+    reading keeps the numbers and the title row says failed; `past-reset` says "waiting", empty bar, no strip.
+- **249. Spend limit: hold**
+  - (`hold`): the red strip with no X close; queue `ready-epic`, its ticket 01 shows the spend verdict with
     "Override"; Override clears it and the strip says the hold is overridden.
-- **250. Spend history** (`spend-history.e2e.ts`)
-  - `history`: the popup row "Spend limit" shows "▼ $8.33 vs $21.00", "today so far" and the forecast;
-  - Stats "Claude spend" shows total, per day, "7-day average: $10.09 a day" and the forecast; "Claude spend limit"
-    shows $215.13 of $250.00 this month, the forecast, the limit line and the dashed forecast line;
-  - Pin "Claude spend limit": it moves to "Pinned"; unpin puts it back under "Cost and effort";
-  - 30d gives 30 days; a project pick marks both cards "All projects" and keeps the numbers; no sideways scroll
-    at 390 px;
-  - `no-period`: popup row and card say "of $250.00" with no period words, no forecast, no "resets", no dashed line;
-  - `no-limit`: neither spend card shows; the weekly and 5-hour burn cards still do.
+
+### `spend.e2e.ts`
 
 - **`spend.e2e.ts` Spend page** (scenario `spend-page`, one server per shape)
   - **254. Spend page: cards, bars, limit line, group picker and phone** (shape `desktop`)
@@ -739,31 +651,12 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     - picker: "All", one "Judge", `?group=Judge`, Design (URL, "No Design spend in this window"), kept by reload,
       "Judge", "All";
     - 390 px: subtitle, "Reset early", "No reading", picker on one line, no sideways scroll.
-  - **255. Spend page: Codex 5-hour window** (shape `codex-5h`): the card with 15-minute bars, no "no 5-hour" line.
-  - **256. Spend page: lost 5-hour limit** (shape `lost-limit`): no Codex 5-hour card, the line shows.
-  - **257. Spend page: fresh machine** (shape `fresh-machine`): "No limit readings yet for" Claude and Codex, no card.
-  - **258. Spend page: windows not open yet** (shape `not-open`): each window "No open window yet" with its line and
-    no bars, total or limit line.
-  - **259. Spend page: coverage gaps** (shape `gaps`): "No spend data" band, partial day overlay and note, "at least $",
-    the Codex 5-hour window "at least $0.00" with a partial day, marks kept under a group filter.
-  - **262. Spend page: previous windows** (shape `history`): Claude 5-hour Previous twice to the early-reset cut
-    window ("Reset early", no Now, no shaded future), reload of the `?step=` URL, group picker keeps the step,
-    Previous to the first spend day ("No limit reading", no per-point figure, Previous disabled), Next and Current
-    back; the weekly card steps back to its first spend day.
-  - **261. Spend page: custom range** (shape `range`): typed From and To in the URL and the same range after a reload,
-    the "Now" marker with nothing shaded after it, "No data" and partial bands, "at least $" and the gap line, "No
-    Codex spend in this range", "15-minute", "Hourly" and "Daily" bars, the group picker keeping From and To, the
-    three inline errors with no chart, and Current back to the windows.
 
 ### `design.e2e.ts`
 
 - **First step, ids, answer, Continue and a fresh round:**
   - the first design step and an answered round;
   - then the session reports flow `design`.
-- **1440px: the Progress region and the ring show each step in turn.**
-- **Cancel stops the send and Continue stays.**
-- **An all-defaulted round:**
-  - one "Accept these defaults" card and a grilling Actionable.
 - **Shows the step and ticket, then follows the step report.**
 - **Auto-advance:**
   - shows while working and idle;
@@ -775,18 +668,6 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - live asks first, a stopped card moves to Ready to design, the menu and the banner start a new session;
   - the menu's "New session" item is named just that, asks in an `alertdialog` popover with Cancel focused (Cancel
     leaves the session), and its "New session" button confirms.
-- **Delete design:**
-  - appears when the session stops with the page open;
-  - Delete opens an `alertdialog` with Cancel focused (Cancel closes it), its "Delete design" button removes the design,
-    and focus lands on the page heading.
-- **50. Design epic page.**
-  - The last steps start `retro-links` with a second `start` call.
-  - Live epic pages: "Retro: queued", "running", "needs you" and "done" open the Retro's ticket page, "Retro: skipped"
-    is disabled, and an epic with no Retro has no Retro button.
-  - The second-run, done-then-cancelled, Retros-off (`quiet`) and namesake seeds open their own Retro.
-  - The archived Design shows "Design retro: done" and "Implementation retro: done".
-  - "Cancel run" on the draft Retro's ticket page turns its epic's button to "Retro: skipped", and the ⋯ menu's
-    Archive then archives the epic.
 - **Header shape:**
   - the Design and Epic pages share the ring's and title's left edge and row at 1440px;
   - neither scrolls sideways at 375px.
@@ -794,41 +675,11 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - in flow 2, the ⋯ menu holds Move to workspace, Hold, Archive and Copy ID with Hold and Archive in the same neutral
     color, and Copy ID puts `demo:mixed-epic` on the clipboard;
   - a ticket card's ⋯ holds Copy ID only (`demo:mixed-epic/02`).
-- **128. Copy ID (Design):**
-  - the Design page's ⋯ menu shows View map, and Copy ID (once) puts `demo:design-epic` on the clipboard.
-- **Epic description popover:**
-  - click, Enter and Space open the full summary and Escape closes it;
-  - at 375px it stays inside the viewport.
-- **`gx designs open` and `gx designs delete`:**
-  - open refuses an existing epic;
-  - delete removes an uncharted design and refuses a charted one.
-
-### `claim-cards.e2e.ts`
-
-- **241. Claim cards** (scenario `claim-cards`):
-  - the findings round shows one card for the wrong claim, with the claim, the proof, what was found and the fix;
-  - the not verified claim is listed in the first question card, with no card of its own and no switch to Chat;
-  - Yes and "Send answers" send the answer, which the chat shows as the person's message.
 
 ### `design-page.e2e.ts`
 
-- **Two live sessions:**
-  - the ⋯ is the last child of the header actions, right of the status ring;
-  - the popover under ⋯ at 1440px lists the shown one, switches and stops (Stop closes the menu and asks in a shared
-    confirm naming the session);
-  - the page's own Stop asks with Cancel focused, Esc keeps the session, Stop ends it, and with the shown session exited
-    the menu offers Open design epic and no Stop;
-  - the live Design session reports flow `design`.
-- **The ⋯ menu before Start**
-  - lists Open design epic, View map, Move to workspace, Hold, Archive and Copy ID, and Copy ID puts
-    `<project>:<name>` on the clipboard.
-  - Flow 72b then starts `retro-links`: the done Design `rl-done` shows the "Retro" step after "Done" with ▶ and a link
-    per Retro, the ring stays at 100%, the steps sheet at 390px shows the same rows, and
-    `gx server tickets cancel` of the queued Retro turns its row to "skipped" with no reload.
-- **A move starts at the title:**
-  - rows stay put, the popover sits above Send.
-- **Chat, prompt, choice, titles, body and meta text**
-  - (text size).
+- **74. Question sheet layout (+75):**
+  - (75's steps are merged in) a move starts at the title, rows stay put, the popover sits above Send.
 
 ### `newdesign.e2e.ts`
 
@@ -858,7 +709,6 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     Design (text and slug) as its newest row, and a Remove of a non-empty draft from the footer, from the sidebar row
     menu (an `alertdialog` popover) and with Leader then `x` (a modal dialog, since a chord has no button to anchor on)
     each adds a row with that draft's text.
-- **94. New Design launches at the strongest tier.**
 - **27. Design a not-started Design.**
 
 ### `workspaces.e2e.ts`
@@ -1012,14 +862,9 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     `gx server epics` shows PR 412. The One-off card's ⋯ holds Copy ID only. Then the working Implementation reads blue,
     not Design purple: the card and the sidebar row run the comet with `data-tone="running"` and no `data-arc`;
   - the sidebar word is "Fixing CI" with no attempt count, the card keeps "(attempt N of M)" and has no "...".
-- **18. Joined card.**
-  - (scenario `design-joined`) one card for a Design and its `-impl` epic; its ⋯ offers View map as the Design card
-    and again after Branch as the `-impl` card, and the two epic pages link to each other;
-  - the one-Slice `-impl` page has no Slice line.
 
 ### `dirty-trunk.e2e.ts`
 
-- **58. Dirty trunk on the Epic page (and 60. Merge again).**
 - **59. Stash, merge and restore.**
 
 ### `nav.e2e.ts`
@@ -1045,14 +890,6 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
       new tab, `k` opens the last row and scrolls it into view. There, with the list scrolled to the top and the sidebar
       hidden, `k` then `j` step away and back; Cmd/Ctrl+B shows the sidebar with the last row in view and focused. In
       "gx bugs" the closed "On hold (1)" section is skipped and stays closed.
-  - **Nav current row**
-    - (scenario `workspaces`, declares one reload): on a ticket page of `paused-epic` (the top row) Leader then `k`
-      offers nothing and `j` opens the next row;
-    - on a chat's Diff page `j` and `k` open the neighbours of that chat's row. With a nested agent's page open and
-      `paused-epic` collapsed again, `k` opens the epic and, from the agent's address again, `j` the row after it. From
-      Settings `j` continues from the last row, also after a reload;
-    - in a new tab on Settings `j` opens the first visible row and `k` the last;
-    - after a switch to "research" removes the last row, `j` opens the first.
 
 ## Pause, queue and Codex (`pause`, `codex`)
 
@@ -1063,26 +900,10 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - Start over from the ⋯ anchors under the ⋯ and from the footer on the footer button, and its confirm stays off until
     a reason is typed. Ends with a snapshot check (no `herdr_unavailable` or `herdr_text` key, no "herdr unavailable"
     text), then starts the `herdr-leftover-work` scenario: the "Session mismatch" pause names the removed herdr runner,
-    offers Retry and Start over, and Retry ends it with the ticket running on PTY. Also starts the `hung-pane-twice`
-    scenario: the pause says the pane stopped taking keys twice, offers Retry and Start over, and Retry ends it. Also
-    starts the `process-storm` scenario: the card is labelled "Too many processes", says gx cannot recover alone, names
-    the rule that fired and the biggest process names with counts, offers Retry and Start over, and Retry ends the
-    pause.
-- **A verify finish with an unchecked story pauses**
-  - (scenario `verify-unchecked`): the agent reports finished without recording its story and again after each block
-    message;
-  - the pause says "unchecked units: Story 1", offers Retry and Start over, and Retry ends it until the agent is blocked
-    twice more and the pause returns.
-- **Herdr removal states.**
-  - Scenarios `herdr-leftover-empty` (a claimed ticket on a removed herdr run, clean worktree: reopened and claimed
-    again), `herdr-leftover-work` (the same with one commit: paused `handle-mismatch`, offers Retry and Start over) and
-    `agent-pane-busy` (a ticket paused `agent_pane_busy` before the migration: shows the `iteration-error` recovery
-    verbs). Scenario `old-run-log` holds removed run-log event types;
-  - the Queue tab renders.
-- **Unknown skill.**
-- **A model-mismatch pause resumes on the worker tier.**
-  - No "Answer question" button, "Resume on worker" is main, and `#/answer/demo:mismatch-epic/01` shows "This question
-    is answered on the ticket page." with Back to ticket.
+    offers Retry and Start over, and Retry ends it with the ticket running on PTY.
+- **A process storm recovers.**
+  - (scenario `process-storm`): the card is labelled "Too many processes", says gx cannot recover alone, names the rule
+    that fired and the biggest process names with counts, offers Retry and Start over, and Retry ends the pause.
 - **213. Question card, long question and One-off Cancel**
   - (scenarios `long-question`, `one-off-question`): the long title clamps to three lines in a static card with "Answer
     question" main and "Resume without answering" secondary at 1100 px and 390 px (both buttons inside the viewport);
@@ -1116,28 +937,17 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     the ticket page's Show screen. Both offer Enable typing with no Keys group before the confirm; a reopened screen
     asks again; from the ticket page, after the confirm a typed digit moves the agent on and the typing controls go
     while the screen stays open.
-- **Copy, start, and refuse a second agent.**
 - **Retry lifts the pause.**
-- **Names the Claude app.**
 
 ### `codex.e2e.ts`
 
 - **117. Default harness setting.**
-- **118. Codex queue rows,** and **118. codex missing from PATH.**
+- **118. Codex queue rows.**
 - **120. Codex rate-limit wait.**
-- **121. Codex error pause.**
-- **122. Codex design run.**
-- **119. Codex approval card** (the ticket page offers only "Show screen"; `gx server agents answer` allows and
-  denies), then a web answer to a plain chat's one-question card.
-
-### `codex-v1.e2e.ts`
-
-- **240. Codex v1 model refusal**
-  - (scenario `codex-v1`, 1280 px): "Restore" on the exited Design on the v1 model opens "Pick another model" with an
-    alert naming it, and "Use model" with another one resumes it;
-  - "Start design session" on the ready map does the same and starts no session before the pick;
-  - on the live Design the footer's "Switch to Codex GPT-5.6-Codex" opens "Switch model" with the alert, the same pick
-    there is refused again with the old model kept, and another model switches it.
+- **119. Codex approval card (+121, +122)** (the ticket page offers only "Show screen";
+  `gx server agents answer` allows and denies), then a web answer to a plain chat's one-question card;
+  also the error-pause Retry (121) and the Codex
+  design run (122).
 
 ## Layout and navigation (`jump`, `phone`, `modes`, `menu`)
 
@@ -1196,14 +1006,7 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     Advance and Queue and Queue flips; at Branch the Queuing countdown strip sits above the footer with a Cancel at
     least 40px tall; Cmd/Ctrl+K opens a full-screen jump sheet).
 - **`modes.e2e.ts`:**
-  - at 760px the Epic page gets the wide layout and Cmd/Ctrl+K opens a popover jump menu (and 62. Card columns);
-  - at 390px the Design page's jump menu is a full-screen sheet.
-- **`menu.e2e.ts`:**
-  - the sidebar footer's limits tray (between the health meter and the gear; the bars read C and X, fill and tone follow
-    the tighter of the 5h and weekly windows) and its popover: a statusline report is ignored, so a reload shows
-    the seeded numbers, and the hook output matches the no-server run;
-  - the amount rises while the popover is open;
-  - the narrow popover fits. The tray keeps its bars fresh while closed, so a closed popover still fetches.
+  - at 760px the Epic page gets the wide layout and Cmd/Ctrl+K opens a popover jump menu (and 62. Card columns).
 
 ### `limits-timed.e2e.ts`
 
@@ -1216,9 +1019,6 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     the old numbers; the release shows the lower numbers and a green `just now`;
   - a Codex press reads both providers too;
   - shape `high`: a Claude press shows a Claude weekly number of 90%.
-- **241. Two tabs**
-  - scenario `limits-timed`, shape `fresh`, two pages of one browser context with the panel open;
-  - a press in the first page shows `reading…` and disabled icons in both, and both get the new numbers.
 
 ### `limits-failures.e2e.ts`
 
@@ -1233,10 +1033,6 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
   - shape `no-codex`: the first press drops the "Codex limits" section, nothing is red and Claude reads `just now`;
   - shape `no-number`: after a failed `gx usage refresh` the panel has no title row, read time, red text or refresh
     icon.
-- **243. Reading windows**
-  - scenario `limits-timed`, shape `plus`. The Claude 5-hour row shows `waiting` and
-    `reset passed · waiting for the next reading`;
-  - a press reads weekly windows only: both 5-hour rows disappear and both weekly rows show the new numbers.
 
 - **`cleanup.e2e.ts` 198. Cleanup:**
   - scenario `cleanup`. The gear menu lists More settings, Cleanup and Tips and Tips opens its page;
@@ -1245,17 +1041,14 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     leaves the group without a reload, the branch stays;
   - "Start cleanup agent" files a one-off whose prompt names only the unresolved branches and done-but-unmerged epics.
 
-## Stats, health, disk and checks (`stats`, `health`, `disk`, `check-lock`, `checks`)
+## Stats, health, disk and checks (`stats`, `health`, `disk`, `checks`)
 
-- **`stats-sections.e2e.ts`:** **260. Stats section switcher: URLs, Pinned, shared params and phone** (scenario
-  `limit-burn`, one declared reload for the request count)
+- **`stats.e2e.ts`:** **260. Stats section switcher: URLs, shared params and phone** (scenario `limit-burn`, one
+  declared reload; pins and the one-request rule are in vitest)
   - 1100 px: sidebar with the nine entries and the current one marked, no Spend header button; each entry opens
     `#/stats/<slug>` and its section; `#/stats` lands on throughput; an unknown slug ends on throughput and Back leaves
     to the previous page;
-  - Pinned: no entry with nothing pinned; an open empty `#/stats/pinned` shows "Nothing pinned. Pin a card to see it
-    here."; a pin adds the entry and moves the card; the last unpin keeps the URL and entry until the Person leaves;
-  - Project and Range carry between old sections; the Spend URL has neither; no `group` reaches Cost; one `/v1/stats`
-    request across Throughput, Cost and Friction;
+  - Project and Range carry between old sections; the Spend URL has neither; no `group` reaches Cost;
   - 390 px: no sidebar, a "Section" dropdown with the same entries.
 - **`stats.e2e.ts`:** **184. Live token ledger (and 182. Stats limit burn, phone)**
   - (declares one reload, on the stats route, so the Web performance counts start from a real hard load; also: web
@@ -1283,22 +1076,17 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     - (scenario `design-stats`: the Grilling cards stack on a phone; the five Design boxes show in one column on a
       phone and three at 1440px, with no sideways scroll).
 - **`health.e2e.ts` 81. Tray popover (and 82. Tray offline).**
-- **`disk.e2e.ts`:** **76. Disk banner and Clean now (and 78. Clean now fails)**; **77. Disk hold.**
-- **`check-lock.e2e.ts`:**
-  - the waiting label and holder show, then clear.
+- **`disk.e2e.ts`:** **76. Disk banner and Clean now (and 78. Clean now fails).**
 - **`checks.e2e.ts` 67. Set up checks, save to repo (and 68. save to project.json, 69. refused commit, 70. phone).**
 
 ## Rest screen (`rest`)
 
-- **`rest.e2e.ts`:** **206. Rest screen, Break (R1)**
+- **`rest.e2e.ts`:** **206. Rest screen, Break (R1) (+127)** (127's steps are merged in)
   - (shape `break`: the Rest screen shows an `mm:ss` countdown and a second page of the same server shows the same
     message; at 900px the mascot, message, sub-message, label, time, rule note and "Unlock anyway" are in order and the
     app behind is inert, at 375px the same order with a smaller mascot; "Unlock anyway" opens the input with its hint, a
     matching sentence enables the button, the click clears both pages and `gx rest --json` shows no period;
-    `#/stats` shows one Break and one Break unlock in "Mental health");
-  - **207. Rest screen, Bedtime (R2)** (shape `bedtime`: "Back at" with the End time, `gx rest --json` shows the Bedtime
-    period, the same order at 375px without a sub-message, a second page shows the same screen, and an unlock clears
-    both and the period).
+    `#/stats` shows one Break and one Break unlock in "Mental health").
 
 ## Editor (`vi-editor`)
 
@@ -1311,13 +1099,9 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
   - 1280px touch is at most 680px high.
 - 390px: `j` moves one screen line inside a wrapped paragraph;
   - a click resets the column `j` keeps.
-- Escape in the editor over the question sheet closes neither.
 - Tab and Shift-Tab never leave the editor;
   - Tab leaves no tab character;
   - touch cycles editor, Esc, Done.
-- Escape closes the start-over popover (opened from the footer button), focus returns to that button, and the editor
-  over it keeps both open.
-- Flipping the setting with the editor open shows and hides vi at once.
 - Inline vi box and big prompt box (flow A, scenario `workspaces`, 1280px mouse): with vi on the Message box is the
   editor named "Message" and its mode pill reads INSERT;
   - Esc gives NORMAL, `v` VISUAL, Esc then `i` INSERT, and `dd` empties the text with the pill staying NORMAL;
@@ -1340,14 +1124,13 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
   - in the `design-text` scenario's text question Q13 "Name the migration" the answer box shows the pill, Esc in NORMAL
     blurs the box and focuses the question's own row with the view still open, and Cmd-Enter sends the answers.
 
-## Auth and settings (`setup`, `login`, `reload`, `settings`)
+## Auth and settings (`setup`, `login`, `settings`)
 
-- **`setup.e2e.ts`:** **99. First-run setup**; **100. Setup from the QR link**; **101. Setup and login with TOTP off.**
-- **`login.e2e.ts` 102. Login (+103 rate limit, +104 certificate help).**
+- **`setup.e2e.ts`:** **99. First-run setup (+100)** (the merged 100 steps run in the same flow).
+- **`login.e2e.ts` 102. Login (+104 certificate help).** (The rate-limit hold, 103, lives in `LoginPage.test.tsx` and
+  `server/webauth`.)
   - Also two PWA steps with a registered worker: a signed-out reload shows the sign-in screen, and a 401 still signs the
     page out (one declared reload).
-- **`reload.e2e.ts`:**
-  - one allowed reload passes and is counted.
 - **`dev-mode.e2e.ts` Dev mode (menu flip, status journey, settings row, PWA)**
   - (scenario `dev-mode`): the Menu's Dev mode row reloads two open pages onto Vite's page (the fake's, `vitefake`,
     which has no gx UI and no event stream, so the way back is `gx server settings-set` and a hand reload; two loads
@@ -1359,16 +1142,14 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
   - the Settings row for `server.web.dev-frontend` (Web UI, Display and development) turns it on with no confirm dialog;
   - PWA step (declares three reloads): Dev mode on leaves no registration and no `gx-shell-` cache, off lets a fresh
     worker activate.
-- **`settings.e2e.ts`:** **106. Sign out another device**; **107. Sign out of this device (+111 CLI revoke)**;
-  - **108. Change password**;
-  - **109. Reset authenticator**;
-  - **110. Web reset from the CLI**;
-  - **112. Add the authenticator after a CLI reset.**
+- **`settings.e2e.ts`:** **106. Sign out another device (+107, +111)** (the merged 107 and 111 steps run in the same
+  flow); **110. Web reset from the CLI.**
 - **`settings-page.e2e.ts`**
   - (scenario `settings`; the herdr step uses scenario `herdr-config`, whose config says `agent-runner: herdr`, so the
     Agent runner control, started first, shows `auto` pressed with the removal notice under it and its options are
-    `auto`, `headless` and `pty`, no `herdr`): **200. Settings page, global journey** (the sidebar lists the seven
-    global categories; a number and a duration reach config.json with the other keys intact and a newly set key raises
+    `auto`, `headless` and `pty`, no `herdr`): **200. Settings page, global journey (+201)** (201's steps are merged in;
+    the sidebar lists the seven global categories;
+    a number and a duration reach config.json with the other keys intact and a newly set key raises
     its group's chip by one; one declared reload shows them; a refused save keeps the draft with "Not saved:"; Reset
     removes the key; the judge limit and the two Fix batch limits show 2, 4 and 77000 and save to config.json;
     the Desktop section holds OS banners and Sounds; at 900 px the Notifications section shows five
@@ -1390,14 +1171,6 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     second open page with no reload (`alt+j` opens its box with the header `⌥J`, the old `alt+e` does not), at 390 px a
     section, the phone home with the scope picker and the project's section list have no sideways scroll, and picking
     the project lands on `/settings/p/<project>` with no Account);
-  - **201. Settings page, project journey** (the project sidebar starts with Project, ends with Checks and has no
-    Notifications or Account; an unset key shows "Uses the global value" and Override; the Project section's Repository
-    and Delivery groups show and edit into project.json; Override and "Use global value" add and remove the key in
-    project.json, a Fix batch limit is overridden and the judge limit is not listed, Remove cap and Set a cap, the
-    hand-written notifications block survives another save, a Checks edit lands in `checks`; a Models project cell
-    sets and resets, and an empty save removes the key, against project.json; the unset judge model reads as the
-    project's worker model and sets and resets;
-    `/settings/p/<project>/s/cpu-watchdog` and `.../s/web-ui` land on the Project section);
   - **260. Environment variables, global** (scenario `env-vars`, 390 px): Add writes `agents.env` to config.json;
     a tap opens a row with its name and value; a change saves, Cancel writes nothing; a second tap leaves one editor;
     a long value is cut on its row and whole in its box; Delete removes the row; `GX_AGENT`, `1BAD` and a repeated
@@ -1443,19 +1216,13 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     shows the link step, or the success state when the login works;
   - a keychain that locks during a sign-in kills the process and shows the locked dialog.
 
-## Restart and migration (`restart`, `restart-run`, `migration`)
+## Restart and migration (`restart-run`, `migration`)
 
-- **`restart.e2e.ts`:** **129. Restart server keyboard**; **130. Restart dialog confirms**; **134. unreadable version**;
-  - 134 also covers a bad config, an old binary that a fix and "Check again" recover, and a missing binary;
-  - **137. running agents**;
-  - **138. dry run.**
-- **`restart-run.e2e.ts`:** **139. Restart with a failed migration**; **141. tab reloads**; **142. other tab**;
-  - **143. server does not return**;
-  - **145. two tabs**;
-  - **146. launchd binary.**
-- **`migration.e2e.ts`:** **169. Migrating state holds scheduling**; **171. Writes wait for the migration**;
-  - **173. Failed start and Migration block**;
-  - **161. Server migrates on start.**
+- **`restart-run.e2e.ts`:** **139. Restart with a failed migration**; **141. Restart server, tab reloads (+130, +142)**
+  - (also covers the merged 130 and 142 steps: Escape keeps the pid and the confirm changes it;
+    the other tab shows "New version" and keeps its unsent text).
+- **`migration.e2e.ts`:** **169. Migrating state holds scheduling**;
+  - **173. Failed start and Migration block.**
   - 169's banner reads "Migrating tickets: <project> (1 of <m> projects), step 1 of <k>" while held.
 - **`dev-build.e2e.ts`** (scenario `dev-build`): **223. Dev build card** (the card's place and checkout path, 390 px,
   Build during a held restart check and after a failed one, a bad config, Dev mode on, no card on `no-checkout`);
@@ -1467,10 +1234,6 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     "Restarting..." has no card);
   - **226. Dev build fails** (a failing `make` opens the output with the exit code and the CLI's log path, also on a
     reopened dialog and at 390 px; a missing `make` is named);
-  - **227. Dev build cancel** (cancel stops `make` and a child that ignores SIGTERM, a reopened dialog shows the same
-    line, "Build again" starts a new build);
-  - **228. Dev build off** (shape `mismatch` names both of the CLI's paths with Build off and `target-mismatch` on
-    `gx server build`; on `ready`, a broken `go` shows its reason with the failed line and output below);
   - **229. Dev build changed checkout** (a running build keeps its path and "Cancel build" while `server.web.dev-dir`
     is removed or set to `checkout-2`; after the cancel `checkout-2` shows no result or output, and `checkout` brings
     both back; a cancel with no checkout removes the card).
@@ -1486,7 +1249,7 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     which focuses Title; then the sidebar footer "+ New" > "New chat");
   - **88. Phone, Agents page** (the page alone with the sidebar slid away; "Show sidebar" and a row open a session; the
     footer "+ New" is an anchored popover that flips above, and its "New chat" opens the form as a bottom sheet).
-- **`agents-tiers.e2e.ts`:** **95. New Agents tab session tiers**; **97. Session model label follows the handoff.**
+- **`agents-tiers.e2e.ts`:** **95. New Agents tab session tiers.**
 - **`agents-session.e2e.ts`:** **75. Read a session** and **75. Tools in flight and Interrupt**
   - (a second flow, split for the 45 s slow limit, holds every `agents-tools` step: from "on `agents-tools` a session
     with only a shell call" through the 390px steps, and renaming the Working chat; the first flow holds the rest; the
@@ -1514,43 +1277,21 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     the shell is a task list row `make test`, and interrupts the Working Design session: Esc on the Design page and on
     the session's Agents page (after "Turn on composer") opens the confirm with Interrupt focused and Esc closes it with
     the session still Working, then the Interrupt button on the Design page confirms and the session leaves Working);
-  - **103. Rate-limit hold**;
-  - **104. Usage gate and override.**
+  - **103. Rate-limit hold.**
 - **`agents-composer.e2e.ts`:** **76. Send and draft (and Promote to Design; a `/cost` holding U+1BCA0 runs once)**;
   - **78. Send refused**;
-  - **91. Removed session draft**;
-  - **93. Shared draft** (the second page, the Agents page of the Design session, picks Chat and turns the composer on
-    first).
+  - **93. Shared draft (+189, +194)** (the merged 189 and 194 steps run in it;
+    the second page, the Agents page of the Design session, picks Chat and turns the composer on first).
   - **76.**
     - Scenario: `agents-promote`. The chat header's ⋯ menu offers "Move to workspace". After the send, the Sent messages
       popup shows the sent text as its newest row with the pill "Chat · <session name>". After the send steps: on a
       Claude and a Codex session with one message, type a draft and click Promote to Design. Pass: the fake agent
       receives `/gx-promote-to-design` (Codex: `$gx-promote-to-design`), the draft stays, no dialog opens. The button's
       disabled states and its absence on Design and Queue agents are in `AgentsPage.promote.test.tsx`.
-- **`composer-images.e2e.ts`:** **193. Paste, drop and add images**
-  - (`agents`, 1280 px: one PNG, then three images in one paste; thumbnails in order, "4 of 10 images"; two files
-    dropped on the composer; then at 390 px the Add button takes a multi-file pick, and a busy session still takes
-    images);
-  - **194. Add image button, design composer** (`design`: after Chat and "Turn on composer" on the Agents page, the
-    picked thumbnails show there for the same session);
-  - **187. Remove image and image limits** (the thumbnail leaves and the file leaves `<DataDir>/sessions/<id>/images`;
-    11 picked, ten kept and two failed tiles with Remove, "Max 10 images").
-- **`composer-images-upload.e2e.ts`:** **195. Upload states**
-  - (`agents`, uploads steered with `page.route`: a spinner while held, "1 failed · 1 uploading", Send off until a retry
-    makes every image ready);
-  - **186. Upload failures** (21 MB, SVG, HEIC and a renamed text file are refused with their message; a refused upload
-    shows "Upload failed, tap to retry" and retrying readies it; a held-then-failed upload; the good images send once
-    the failed one is removed);
-  - **192. Image draft** (a second tab shows the ready thumbnails; an upload still held in the first tab shows "Upload
-    cut off" in a new tab, and turns ready there once released).
 - **`chat-images.e2e.ts`:** **189. Send images**
   - (`agents`, 1280 px: one image with no text, then three images and text with Cmd+Enter; the chat shows grids and no
     `[Image #N]` or path, `gx agents chat` lists the messages; the same on a Codex session; a `/compact foo` prompt
-    holding U+1BCA0 with two images pastes both images before the command and runs once);
-  - **189. Send images, design composer round** (`design`: "Send answers" delivers both pasted images to the agent);
-  - **191. Chat images on the agents-images scenario** (ten images show three thumbnails and "+7"; the viewer opens at
-    "2 of 3" with Prev, Next and Close, Next reaches "10 of 10"; the outside-folder line shows a placeholder; a second
-    tab and a resumed session still show the thumbnails).
+    holding U+1BCA0 with two images pastes both images before the command and runs once).
 - **`chat-draft.e2e.ts`:** **209. Chat draft page**
   - (scenario `chat-draft`: `#/chat-drafts/<id>` shows the brief with Start and Remove, and the page's ⋯ is the
     far-right control of the title row, right of the Title field, listing Rename, Move to workspace and Remove; a new
@@ -1620,11 +1361,9 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     chat pages the card link and the finished call's log link carry the page as `?from=` and the back link returns
     there; a reload keeps the target; a URL with no origin and one with an outside address go to the chat page.
     `file-gone` (log link) and `parent-gone` (typed URL with an origin, no header): back returns to the Design page.)
-    **221. Subagent call with no record** (scenario `subagents`, shape `codex-old-call`: the CLI chat
-    read marks the call `no_record`; the Agents page shows nothing while the tools entry is folded and the plain line
-    `Agent · review` when open; the Design page of `demo:design-epic` shows the same plain line; no subagent link
-    anywhere). **222. Working card live updates** (scenario `subagents`, shapes `card-two-running` and
-    `codex-running-call`, the parent transcript quiet throughout: a call appended to a running subagent's file shows in
+    **222. Working card live updates (+217)** (217's steps are merged in;
+    scenario `subagents`, shapes `card-two-running` and `codex-running-call`,
+    the parent transcript quiet throughout: a call appended to a running subagent's file shows in
     the working card with no reload on the chat page and on the Design page; after the tab reports unfocused (hidden by
     a `visibilityState` override) and is shown again, a call appended while hidden shows and so does the next one; on
     the Codex chat page a call appended to the child's rollout shows).
@@ -1641,30 +1380,17 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     comet, the word is the map's step "Researching" until `gx agent step spec` makes it "Writing spec" (card "...",
     sidebar none); a second start of `subagent-with-inner-task` ends a turn (the card then has rows, no Working header
     and no `data-live`) plus its subagent (the card goes) and starts a turn again, flipping the card and row to grey and
-    back to purple and the header to purple with no arc or comet in between). **217. Working card states** (scenario
-    `subagents`, one start per shape on the Agents page, all checks inside the working card: `card-two-running` shows
-    each running name as a link with its current call, the finished row grey with no link and each name once;
-    `card-no-tasks` shows the Working header and no task list; `card-one-subagent` shows one two-line row that drops to
-    one line after a result for its open `Read` is appended to the subagent file alone). **218. Working card shapes**
-    (scenario `subagents`, one start per shape on the Agents page, inside the working card: `codex-running-call` shows
-    the child's `go vet ./...` and no inherited `git log --oneline`, no Working header, and the chat read's
-    `current_call` matches; `string-background` links the subagent description to `#/agents/<id>/subagents/<call id>`
-    beside the shell row; `file-call` at 920px and 390px shows the relative path on the first row and
-    `Edit …/decisions/server/sessions/current-call-labels.md` on the second with the tool and file name inside the
-    viewport and no sideways scroll). **219. Working card height cap** (scenario `bg-progress`, shape `many`, 50 task
-    rows, Agents page at 390x844: the working card is at most 40% of the viewport height, the task list scrolls, the log
-    stays visible above it and the header stays in view after a scroll to the last row; an appended 60-line background
-    shell opens, "Show all" scrolls to its last line inside the capped card; no sideways scroll). **220. Working card
-    pages** (scenario `card-pages`: the Design page of `demo:design-epic` and the plain chat each show one card with its
-    Working header, a running subagent row linking to its subagent page and a grey finished row with no link).
+    back to purple and the header to purple with no arc or comet in between). **219. Working card height cap**
+    (scenario `bg-progress`, shape `many`, 50 task rows, Agents page at 390x844: the working card is at most 40% of the
+    viewport height, the task list scrolls, the log stays visible above it and the header stays in view after a scroll
+    to the last row; an appended 60-line background shell opens, "Show all" scrolls to its last line inside the capped
+    card; no sideways scroll).
 - **`agents-keys.e2e.ts`:** **156. Key bar and Type field in the screen view**
   - (the screen settles after Type and each key with no Refresh and no extra read, "Screen unchanged", Refresh is one
     plain read);
-  - **156. Type refuses !x**;
-  - **156. Error-blocked session, Type and Enter get out** (typed text shows as a marked row);
   - **160. Phone, key input and Blocked notices** (settled rows with "Screen unchanged" at 390px; a readable permission
     prompt is a question sheet whose Yes, No, Dismiss and Submit fit the width, with no notice).
-- **`agents-commands.e2e.ts`:** **149. Command list freshness and failure, refresh**; **152. Phone, command menu.**
+- **`agents-commands.e2e.ts`:** **152. Phone, command menu.**
   - (The New session form opens from the footer "+ New" > "New chat".)
 - **`agents-commands-send.e2e.ts`:** **153. Send a command, typed once or nudged, and /clear**
   - (also renames the Codex chat from its "..." menu: `gx agents list` shows the name and no "Send failed" card; the
@@ -1754,11 +1480,6 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     attributes, the portal menu, the form values (no password), the frozen hover and focus styles, `data:` images, an
     empty comment between text nodes, no switcher and no script but the scroll line, and requests only itself; two
     rendered parts of one name and a missing style sheet make the capture throw).
-- **`host-files.e2e.ts`, phone:** **205. Hosted files, phone**
-  - (scenario `host-files`, 390 px with touch, so `(hover: none)` matches; in the session's chat a tap on
-    `docs/plans/host-files.md` opens the bottom sheet with the Markdown preview, Open and Copy link, with no navigation
-    and no hover card; Copy link puts the stable viewer link (`#/files/...`) on the clipboard; a tap outside closes the
-    sheet; a tap on `flow.mmd` opens the same sheet with a diagram; Open goes to the viewer for that file).
 - **`context-window.e2e.ts`:** **202. Context badge (stories 1 to 28)**
   - (scenario `context-window`, 1280 px: the badge on Agents and Design composers; "70K" after a usage line with
     no reload, the ring fill grows, a tone per level, the popover (click) reading "N of 130K smart zone"; a fresh
@@ -1783,16 +1504,6 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     a real `draft` replaces it with the "Main agent" card, no reload.
   - Last, shape `question` (`writing` plus one open round, the main agent's turn ended), 1440px: the switch shows
     "Questions (0 of 1)" selected with the count line; picking an option and "Send answers" returns to Status.
-- **`ticket-writers.e2e.ts`:** **243. Ticket writers that failed, wait or run on Codex**
-  - (scenario `ticket-writers` shapes `failed`, `waiting`, `codex` and `main`, 1440px). `failed`: the totals end
-    "3 not written"; writer 2 reads "failed · 6m 28s" and "Stopped with 3 tickets not written." with
-    "not written" rows; writer 3 is done;
-  - `waiting`: one card per number (writer 2 spawned twice), writer 3 "Waiting" with its tickets, writer 1 quiet for
-    30 minutes still running, no Stop button;
-  - "Last activity N min ago" grows with the page clock and, after a new line in the writer's subagent file,
-    reads 0 or 1 with no reload (the working main session's transcript events make the page read again);
-  - `codex`: cards named `writer_N`, one card checked per state.
-  - `main`: one "Main agent" card with no transcript link, totals "1 of 3 written · 1 refused".
 - **`ticket-writers.e2e.ts`:** **244. Resume a Design at Create tickets**
   - (scenario `ticket-writers-resume`: shape `writing` with the fake restart binary and a resume turn, 1440px).
   - "Restart server" while writers run: the dialog says "1 agent is running. Agents keep running through the
@@ -1802,31 +1513,14 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     all 14; the manifest and the 5 handed-in bodies keep their checksum.
   - A fresh server, writer 1's retry already recorded, auto-advance on: the stop alone publishes all 14 with the
     same checksums, start time and tries; the three retried tickets move to the Main agent, as the reply lists.
-- **`ticket-writers.e2e.ts`:** **252. Slice links of a split Design**
-  - (scenario `ticket-writers` shape `split`, 1440px then 390px): 14 of 14 published, three writer cards and no
-    group headings, every row's link named and addressed by its own Slice, no sideways scroll;
-  - a link of each Slice opens that Slice's page;
-  - shape `published`: no row has a link.
-- **`initiatives.e2e.ts`:** **253. Retro step and archived pages of a split Design**
-  - (scenario `retro-links-two-slice`): the Design page's Retro step has a row per Slice and is not Done;
-  - cancelling the draft Retro with the CLI marks its row skipped and the step Done with no reload;
-  - then archive the Design with the CLI;
-  - each archived Slice page has the Slice line and "Open design"; the next and previous links go between them;
-  - "Open design" opens the archived Design, with one Retro button and one open button per Slice.
 - **`model-switch.e2e.ts`:** **205. Model switch**
   - (scenario `model-switch`, 1280 px; the fixture's fake model lists are per harness, and its controls are
     `fixture.modelFakes`: `fake_config` (rewrite it to set a model's `behaviour`, e.g. `hold`, or `modelsFail`) and the
-    launch log dirs `claude_dir` and `codex_dir`). On the Codex chat with the outdated model: `{leader} m` opens the
-    picker with the filter focused;
-  - the list holds Codex's own models only, grouped by family, newest first, the outdated ones dimmed with "newer
-    available", the current one tagged "current", the hidden model absent and the unparseable id last in "Other";
-  - "sol" filters;
-  - Down changes the model, Right the effort, and Switch is disabled until the choice differs;
-  - Esc closes with no new launch in the fake's log;
+    launch log dirs `claude_dir` and `codex_dir`). The picker's rows, filter, keys and Esc are in
+    `ModelPickerHost.test.tsx`. On the Codex chat with the outdated model, `{leader} m` opens the picker;
   - Enter on a changed choice logs the relaunch (the held launch keeps the chat Working);
   - the picker then shows the busy note with the filter, models and Switch disabled and the switch route answers a 4xx;
-  - after `gx agents stop` the note reads "Resume the session to switch." On a Claude chat: resolved ids (no `opus`
-    alias, no `default`), a 4.6 model has no `xhigh` button and Haiku has no effort control. Switch feedback and
+  - after `gx agents stop` the note reads "Resume the session to switch." Switch feedback and
     rollback on the Claude chat, the fake's launch log keyed by its own conversation id (found as the log that grows)
     and a held launch freed by writing `<id>.release`: a held switch logs "Switching to <model>…", the footer shows the
     target with a "switching" hint and Send is off;
@@ -1937,18 +1631,6 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     files, a reload keeps the worktree, and the worktree's `git status --porcelain`, index mtime and sha are unchanged);
   - a Design and a claimed ticket (chip and tree, the ticket's narrowing to its one uncommitted file);
   - 390 px on the claimed ticket (Files and Diff tabs, chip and commits row inside the viewport, no sideways scroll).
-- **Worktree diff edge states:**
-  - scenario `worktree-diff`, no reload. Steps: paused tickets (tracked run base, the blocker's address and the feature
-    branch name as the chip's base, a stacked ticket without its blocker's commits);
-  - an unclaimed ticket (empty state naming it, no ref inputs) and `GET /v1/diff/worktree` for a missing chat id (status
-    below 500, reason `no_worktree`);
-  - the clean worktree ("No changes since main@<sha>");
-  - the capped and oversize worktrees (the "Untracked files not shown (N)" notice with its own N, tracked changes still
-    listed).
-- **Worktree diff from the Show diff action:**
-  - scenario `worktree-diff`, no reload. The Queue agent chat's "More actions" > Show diff opens the chip with the
-    iteration's own base;
-  - the Fix agent chat's opens it with the trunk merge-base.
 
 - **`draft-history.e2e.ts` Draft history popup:**
   - scenario `draft-history` (one flow, one reload). Parts, in order, each a `test.step`: Design draft page (the History

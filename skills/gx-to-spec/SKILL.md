@@ -119,6 +119,14 @@ A list of testing decisions that were made. Include:
 - The seams you picked, each with the reason for it
 - Prior art for the tests (i.e. similar types of tests in the codebase)
 
+## New e2e flows
+
+The first line is fixed: `New e2e flows: N`. N=0 when the spec adds no Playwright flow. The guard
+reads N from this line, so spell it exactly.
+
+For each flow, list a title, the scenario, and why vitest or a Go test cannot cover it. The Person
+approves this list in the spec rounds and the review round, not in the create-tickets quiz.
+
 ## Verification
 
 One entry per user story, by number. Or one block per group of stories, under a heading line

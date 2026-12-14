@@ -326,6 +326,26 @@ func TestWebAttach_QueueAgentTakesInputOnlyWhenEnabledAndBlocked(t *testing.T) {
 	wantReadOnly("left Blocked, same attach", send(true))
 }
 
+func TestWebAttach_BangPasteRefusedAndNotTyped(t *testing.T) {
+	t.Parallel()
+	f := rigs.StartCodexPromptSession(t)
+	c, err := holder.DialHolder(filepath.Join(f.H.SessionsDir, f.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := post(t, f, "/v1/sessions/attach/input", wire.SessionAttachRequest{ID: f.ID, Client: "tab-a", Paste: "!x"})
+	if !res.Refused || res.Reason != wire.ReasonPromptPrefixNotAllowed || res.Message != "text may not start with !" {
+		t.Fatalf("refusal = %+v", res)
+	}
+	// A later key shows the screen took input again, so "!x" being absent is
+	// not just the screen not having redrawn yet.
+	typeKey(t, f, "tab-a", 'q')
+	servertest.WaitForScreen(t, c, "q")
+	if servertest.ScreenHas(t, c, "!x") {
+		t.Error("the refused paste reached the session")
+	}
+}
+
 func TestWebAttach_Refusals(t *testing.T) {
 	t.Parallel()
 	f := rigs.StartCodexPromptSession(t)

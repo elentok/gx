@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test"
-import { card, expect, holdRoute, nav, test } from "./fixture"
+import { expect, holdRoute, nav, test } from "./fixture"
 
 const DISK = "fixture disk"
 
@@ -37,27 +37,4 @@ test("76. Disk banner and Clean now (and 78. Clean now fails)", async ({ page, s
 
   await fixture.setDiskFree("23G")
   await expect(strip(page)).toHaveCount(0)
-})
-
-test("77. Disk hold", async ({ page, start }) => {
-  const fixture = await start("disk-low", { hold: true })
-  await fixture.setDiskClean("6G")
-  await fixture.setDiskFree("5G")
-  await expect(strip(page)).toContainText("new tickets held")
-  // The auto-clean frees 1G and sets free space to 6G; a free-space write before it lands would be overwritten.
-  await expect(strip(page)).toContainText("6.0 GB free")
-
-  await card(page, "disk-epic").getByRole("button", nav("Queue")).click()
-  await card(page, "disk-epic").getByRole("link", { name: "disk-epic", exact: true }).click()
-  const row = page.locator('a[href$="/t/demo:disk-epic/01"]')
-  await expect(row.locator("[data-verdict]")).toContainText("disk low")
-  await expect(row.locator("[data-meta]")).not.toHaveText(/^running · /)
-  const explain = await fixture.cli("server", "tickets", "explain", "demo:disk-epic/01")
-  expect(explain).toContain("disk low")
-  expect(explain).toContain(DISK)
-
-  await fixture.setDiskFree("11G")
-  await expect(strip(page)).toContainText(`${DISK} is low`)
-  await expect(strip(page)).not.toContainText("new tickets held")
-  await expect(row.locator("[data-meta]")).toHaveText(/^running · /)
 })

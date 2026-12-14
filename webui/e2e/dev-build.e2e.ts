@@ -103,27 +103,7 @@ test("223. Dev build card", async ({ page, start }) => {
     await closeDialog(page)
   })
 
-  await test.step("Build works after a failed check, and shows with a bad config", async () => {
-    await fixture.clearRestartControl("check.json")
-    await openDialog(page)
-    await expect(dialog(page).getByRole("alert")).toContainText(/check\.json/)
-    await expect(title(page)).toBeVisible()
-    await runBuild(page, fixture)
-    await closeDialog(page)
-
-    await fixture.setRestartControl(
-      "check.json",
-      passing("fixture-next", { ok: false, error: "bad toml in config" }),
-    )
-    await openDialog(page)
-    await expect(dialog(page).getByRole("alert")).toContainText("bad toml in config")
-    await expect(title(page)).toBeVisible()
-    await expect(buildButton(page)).toBeEnabled()
-    await closeDialog(page)
-  })
-
   await test.step("Dev mode on changes nothing", async () => {
-    await fixture.setRestartControl("check.json", passing("fixture-next"))
     await fixture.cli("server", "settings-set", "--set", "server.web.dev-frontend=true")
     await openDialog(page)
     await expect(title(page)).toBeVisible()
@@ -156,47 +136,6 @@ function isAlive(pid: number) {
     return false
   }
 }
-
-// A real server stops a real process group and its event moves the open dialog; RestartDialog.test.tsx
-// covers each status line alone.
-test("227. Dev build cancel", async ({ page, start }) => {
-  const fixture = await start("dev-build")
-  // A child that ignores SIGTERM, so the stop takes until SIGKILL.
-  await fixture.setBuildControl("make.stubborn", "")
-  const button = (name: string) => dialog(page).getByRole("button", { name, exact: true })
-  const cancelledLine = dialog(page).getByText(/^Build cancelled after \d+:\d\d\.$/)
-  let line = ""
-
-  await test.step("cancel stops the build and its processes", async () => {
-    await openDialog(page)
-    await button("Build").click()
-    await expect(buildingLine(page)).toBeVisible()
-    // `make` records its call after it has started the child.
-    await expect.poll(() => liveBuildPids(fixture.devBuildDir).catch(() => [])).toHaveLength(2)
-    await button("Cancel build").click()
-    await expect(cancelledLine).toBeVisible()
-    line = (await cancelledLine.textContent())!
-    await expect(button("Build again")).toBeEnabled()
-    await expectEnded(page)
-    await expect.poll(() => buildState(fixture)).toBe("cancelled")
-    await expect.poll(() => liveBuildPids(fixture.devBuildDir)).toEqual([])
-  })
-
-  await test.step("a reopened dialog shows the same result", async () => {
-    await closeDialog(page)
-    await openDialog(page)
-    await expect(cancelledLine).toHaveText(line)
-  })
-
-  await test.step("Build again starts a new build", async () => {
-    await fixture.clearBuildControl("make.stubborn")
-    await button("Build again").click()
-    await expectRunning(page)
-    await expect(cancelledLine).toHaveCount(0)
-    await button("Cancel build").click()
-    await expect(cancelledLine).toBeVisible()
-  })
-})
 
 // A real failed process, the log file path the CLI reports and a phone's layout need a real server and
 // browser; RestartDialog.test.tsx covers each auto-open rule alone.
@@ -247,6 +186,21 @@ test("226. Dev build fails", async ({ page, start }) => {
     await expect(
       dialog(page).getByText(/^Build failed after \d+:\d\d \(make not found\)\.$/),
     ).toBeVisible()
+  })
+
+  // Only a real server holds this: it kills the whole process group, including a child that ignores SIGTERM.
+  await test.step("cancel kills the build's processes, even a stubborn child", async () => {
+    await fixture.setMakeMissing(false)
+    // Absent again, so the fake `make` holds until it is cancelled.
+    await fixture.clearBuildControl("make.exit")
+    await fixture.setBuildControl("make.stubborn", "")
+    await button("Build again").click()
+    await expect(buildingLine(page)).toBeVisible()
+    // `make` records its call after it has started the child.
+    await expect.poll(() => liveBuildPids(fixture.devBuildDir).catch(() => [])).toHaveLength(2)
+    await button("Cancel build").click()
+    await expect.poll(() => buildState(fixture)).toBe("cancelled")
+    await expect.poll(() => liveBuildPids(fixture.devBuildDir)).toEqual([])
   })
 })
 
@@ -335,49 +289,6 @@ test("225. Dev build succeeds", async ({ page, start }) => {
     await restartButton(page).click()
     await expect(dialog(page).getByText("Restarting...")).toBeVisible()
     await expect(title(page)).toHaveCount(0)
-  })
-})
-
-// The server runs a real `go list` call (the fixture's fake `go`) for the target check;
-// DevBuildOff.test.tsx covers the texts alone.
-test("228. Dev build off", async ({ page, start }) => {
-  const offLine = () => dialog(page).getByRole("alert").filter({ hasText: "Build is off." })
-
-  await test.step("a differing target names both paths and keeps Build off", async () => {
-    const fixture = await start("dev-build", { shape: "mismatch" })
-    await openDialog(page)
-    const status = JSON.parse(await fixture.cli("server", "build", "status", "--json"))
-    expect(status.install_target).not.toBe(status.restart_binary)
-    await expect(offLine()).toHaveText(
-      `Build is off. make install writes to ${status.install_target}, but a restart starts ${status.restart_binary}.`,
-    )
-    await expect(buildButton(page)).toBeDisabled()
-    await expect(restartButton(page)).toBeEnabled()
-    const run = await fixture.cliStart("server", "build", "--json").done
-    expect(JSON.parse(run.stdout)).toMatchObject({ refused: true, reason: "target-mismatch" })
-  })
-
-  await test.step("an unknown target keeps the failed build readable below the reason", async () => {
-    const fixture = await start("dev-build")
-    await fixture.setBuildControl("make.out", "compile boom")
-    await openDialog(page)
-    await buildButton(page).click()
-    await expect.poll(() => buildState(fixture)).toBe("running")
-    await fixture.setBuildControl("make.exit", "2")
-    const failed = dialog(page).getByText(/^Build failed after .*\(exit code 2\)\.$/)
-    await expect(failed).toBeVisible()
-    await closeDialog(page)
-
-    // The break sends no event, so the dialog learns it when it reads on open.
-    await fixture.setBuildControl("go.fail", "go: broken go.mod")
-    await openDialog(page)
-    await expect(offLine()).toContainText("gx cannot find where make install writes")
-    await expect(offLine()).toContainText("go: broken go.mod")
-    await expect(dialog(page).getByRole("button", nav("Build again"))).toBeDisabled()
-    await expect(failed).toBeVisible()
-    await expect(dialog(page).getByRole("region", { name: "Build output" })).toContainText(
-      "compile boom",
-    )
   })
 })
 

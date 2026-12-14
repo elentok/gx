@@ -71,12 +71,16 @@ const everything = (): FollowUpList =>
     results: [result(6, { ticket: "gx:issues/12", decided_by_agent: true })],
   })
 
-function fakeConnection() {
+// `heard` collects the listeners the page registers, so a test can fire a server event.
+function fakeConnection(heard: Array<() => void> = []) {
   const state = { tick: 0, connected: true } as unknown as ConnectionState
   return {
     subscribe: () => () => {},
     getState: () => state,
-    onEvent: () => () => {},
+    onEvent: (l: () => void) => {
+      heard.push(l)
+      return () => {}
+    },
   } as unknown as Connection
 }
 
@@ -85,10 +89,15 @@ function UrlProbe() {
   return <output data-testid="url" data-query={search} />
 }
 
-function renderPage(fetchList: FetchFollowUps, url = "/follow-ups", writes: FollowUpWrites = {}) {
+function renderPage(
+  fetchList: FetchFollowUps,
+  url = "/follow-ups",
+  writes: FollowUpWrites = {},
+  heard: Array<() => void> = [],
+) {
   renderThemed(
     <MemoryRouter initialEntries={[url]}>
-      <ConnectionContext.Provider value={fakeConnection()}>
+      <ConnectionContext.Provider value={fakeConnection(heard)}>
         <FollowUpsPage fetchList={fetchList} writes={writes} />
         <UrlProbe />
       </ConnectionContext.Provider>
@@ -232,6 +241,28 @@ test("a waiting detail names its source epic", async () => {
   renderPage(async () => list({ waiting: [waitsForEpic] }))
   await advance(0)
   expect(within(detail()).getByText("Waits for other:big-epic")).toBeTruthy()
+})
+
+test("a server event refetches the list after 500 ms and a row leaves Waiting", async () => {
+  const lists = [
+    list({ waiting: [waitsForEpic] }),
+    list({ judging: [{ ...waitsForEpic, state: "judging" }] }),
+  ]
+  const fetchList = vi.fn<FetchFollowUps>(async () => lists.shift() ?? list())
+  const heard: Array<() => void> = []
+  renderPage(fetchList, "/follow-ups", {}, heard)
+  await advance(0)
+  expect(fetchList).toHaveBeenCalledTimes(1)
+  expect(screen.getByText("Waiting 1")).toBeTruthy()
+
+  act(() => {
+    for (const l of heard) l()
+  })
+  await advance(499)
+  expect(fetchList).toHaveBeenCalledTimes(1)
+  await advance(1)
+  expect(fetchList).toHaveBeenCalledTimes(2)
+  expect(screen.queryByText("Waiting 1")).toBeNull()
 })
 
 const today = new Date(2026, 10, 28, 22, 5).toISOString()

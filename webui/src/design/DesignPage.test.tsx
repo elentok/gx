@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, expect, onTestFinished, test, vi } from "vitest"
 import { closeConfirm } from "../actions/confirmRequest"
+import { setViMode } from "../vimode"
 import {
   askCard,
   detailOf,
@@ -692,6 +693,25 @@ test.each([
   expect(retroStep(region)?.getAttribute("data-state")).toBe(state)
 })
 
+test("new detail turns a Slice's Retro from needs you to skipped and the Retro step done", async () => {
+  const detail = detailOf({
+    slices: [
+      slice(1, { retro: doneRetro }),
+      slice(2, { retro: { state: "needs-you", address: "gx:one-offs/02" } }),
+    ],
+  })
+  const page = render([map("a")], [], "/d/gx:a", detail, {
+    epic: async () => ({ kind: "ok", detail: { ...detail } }),
+  })
+  const region = await progressRegion()
+  await within(region).findByText("Slice 2: needs you")
+  expect(retroStep(region)?.getAttribute("data-state")).toBe("current")
+  detail.slices = [slice(1, { retro: doneRetro }), slice(2, { retro: { state: "skipped" } })]
+  page.emit("gx:a-impl-2", "ticket-changed", {})
+  await within(region).findByText("Slice 2: skipped")
+  expect(retroStep(region)?.getAttribute("data-state")).toBe("done")
+})
+
 test("the phone steps sheet follows a second Slice's Retro change", () =>
   onPhone(async () => {
     const detail = detailOf({
@@ -946,6 +966,21 @@ test("with the keyboard open the header goes, the tabs stay and carry the ⋯ me
     expect(screen.getByRole("heading", { level: 1 })).toBeTruthy()
     expect(screen.getAllByRole("button", { name: "More actions" })).toHaveLength(1)
   }))
+
+test("vi on: Esc in the note's large editor leaves the editor open and the page on the Questions view", async () => {
+  setViMode(true)
+  onTestFinished(() => setViMode(false))
+  await renderRound()
+  fireEvent.click(await screen.findByRole("button", { name: "Note on question 1" }))
+  fireEvent.click(screen.getByLabelText("Open the note in a large editor"))
+  const editor = await screen.findByRole("textbox", { name: "Note on Q1 - T1 text" })
+  fireEvent.keyDown(editor, { key: "Escape" })
+  expect(screen.getByRole("dialog")).toBeTruthy()
+  expect(screen.getByRole("group", { name: "Questions" })).toBeTruthy()
+  expect(
+    within(screen.getByRole("group", { name: "View" })).getByRole("button", { name: /^Questions/ }),
+  ).toHaveProperty("ariaPressed", "true")
+})
 
 test("with no round open the ⋯ goes with the header and returns when the keyboard closes", () =>
   withKeyboard(async (kb) => {

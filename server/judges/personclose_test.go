@@ -33,6 +33,18 @@ func archivedSlowScan(t *testing.T, store string) []string {
 	return got
 }
 
+func TestPersonClose_AWaitingFollowUpClosesAndALaterMergeStartsNoJudge(t *testing.T) {
+	store := t.TempDir()
+	write(t, store, "src", "01", "work", servertest.TicketOpts{})
+	write(t, store, tickets.FollowUpsEpic, "01", "judged", servertest.TicketOpts{SourceEpics: []string{"proj:src"}})
+	h := holdingJudges(t, store, "01")
+	closed, refused, _ := closeCall(t, h, followUp("01").String(), "obsolete", "", "")
+	stampSource(t, store, "src", map[string]any{"merged_at": "2026-01-01T00:00:00Z"})
+	if rows, kept := listJudges(t, h), archivedPaths(t, store); refused || closed == "" || len(rows) != 0 || len(kept) != 1 {
+		t.Errorf("refused=%v closed=%q judges=%v archived=%q; want a close, no judge", refused, closed, rows, kept)
+	}
+}
+
 func TestPersonClose_EachReasonClosesARunningFollowUpAndItsJudge(t *testing.T) {
 	t.Parallel()
 	const kept = "proj:later/01"

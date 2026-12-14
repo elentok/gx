@@ -865,16 +865,25 @@ var Scenarios = map[string]scenario{
 		Epics: []epic{
 			{Project: project, Name: "codex-blocked-epic", Tickets: []ticket{{ID: "01", Slug: "approve", Opts: servertest.TicketOpts{}}}},
 			{Project: project, Name: "codex-denied-epic", Tickets: []ticket{{ID: "01", Slug: "deny", Opts: servertest.TicketOpts{}}}},
+			{Project: project, Name: "codex-error-epic", Tickets: []ticket{{ID: "01", Slug: "fail", Opts: servertest.TicketOpts{}}}},
+			{Project: project, Name: "design-epic"},
 		},
 		Behaviour: map[string]string{
 			project + ":codex-blocked-epic/01": agentfake.BehaviourPermission,
 			project + ":codex-denied-epic/01":  agentfake.BehaviourPermission,
+			project + ":codex-error-epic/01":   agentfake.BehaviourError,
 		},
-		Queue: []string{project + ":codex-blocked-epic", project + ":codex-denied-epic"},
+		Queue: []string{project + ":codex-blocked-epic", project + ":codex-denied-epic", project + ":codex-error-epic"},
 		QueueAgents: map[string]string{
 			project + ":codex-blocked-epic": "codex",
 			project + ":codex-denied-epic":  "codex",
+			project + ":codex-error-epic":   "codex",
 		},
+		// The codex-design seed: a Codex design session with a scripted round, for flow 119's last steps.
+		DesignSteps:  map[string]string{project + ":design-epic": string(tickets.StepResolveTickets)},
+		ProjectExtra: map[string]string{project: `,"agents":{"default-harness":"codex"}`},
+		Design:       []string{agentfake.DesignTurnRound, agentfake.DesignTurnRunEnd},
+		OpenDesigns:  []string{project + ":design-epic"},
 	},
 	// codex-error: one Codex ticket whose first turn ends in a model error with no
 	// usage-limit signal, so the ticket pauses after the dwell. The Retry prompt

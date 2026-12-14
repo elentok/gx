@@ -223,6 +223,24 @@ describe("LimitsTray", () => {
     expect(await screen.findByText(/GX spend \(est\.\)/)).toBeTruthy()
   })
 
+  it("the open popover shows a higher spend after the 60 s tick refetches", async () => {
+    vi.useFakeTimers()
+    let today = 4.82
+    const fetcher = vi.fn<FetchSummary>(async () => ({
+      ...summary(UsageModeSpending, 90),
+      spend: { today, since_sunday: 9, since_first: 20 },
+    }))
+    await setup(fetcher)
+    fireEvent.click(screen.getByRole("button", { name: "Usage limits" }))
+    await act(async () => {})
+    const todayRow = () => screen.getByRole("group", { name: "Today" })
+    expect(todayRow().textContent).toContain("$4.82")
+
+    today = 7.82
+    await act(() => vi.advanceTimersByTimeAsync(60_000))
+    expect(todayRow().textContent).toContain("$7.82")
+  })
+
   it.each([
     {
       name: "spending mode with no windows",

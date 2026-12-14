@@ -9,6 +9,7 @@ import { session } from "../agents/agentsTestKit"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import { Modal } from "../ui/modal/Modal"
 import { renderThemed } from "../ui/render"
+import { toaster } from "../ui/toaster"
 import { ChordHost } from "./ChordHost"
 import { installFakeNavigation } from "./fakeNavigation.testutil"
 import { getBigPrompt, setBigPrompt } from "../ui/expandable-text/bigPromptStore"
@@ -471,6 +472,20 @@ describe("epic and Design pages", () => {
     leaderKey()
     expect(menuKeys()).toEqual(["y"])
   })
+})
+
+test("{leader} y on a chat page copies the chat's ID and toasts it", async () => {
+  const writeText = vi.fn(async () => {})
+  vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { clipboard: { writeText } }))
+  const create = vi.spyOn(toaster, "create")
+  setupChats("/agents/s2")
+  leaderKey()
+  press("KeyY")
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith("s2"))
+  await waitFor(() =>
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ title: "Copied s2" })),
+  )
+  vi.unstubAllGlobals()
 })
 
 test("{leader} r on a chat page renames that chat only", () => {

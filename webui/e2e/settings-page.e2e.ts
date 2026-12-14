@@ -48,7 +48,7 @@ const noSideScroll = async (page: Page) => {
     .toBe(true)
 }
 
-test("200. Settings page, global journey", async ({ page, start }) => {
+test("200. Settings page, global journey (+201)", async ({ page, start }) => {
   // A config that still holds the removed `agent-runner: herdr` reads as auto, with a notice under the row.
   // This start comes first so the `reloads: 1` below still guards the reload at the end.
   await start("herdr-config")
@@ -417,6 +417,11 @@ test("200. Settings page, global journey", async ({ page, start }) => {
   await mac.close()
   await other.close()
 
+  // A project save reaches that project's project.json over the real server (the rest of the project page is vitest).
+  await go(page, projectHash("demo", "project"), "Project")
+  await saveText(page, "Trunk", "develop")
+  expect((await fixture.projectConfig("demo")).trunk).toBe("develop")
+
   // The phone layout has no sideways scroll on a section, the home and the project's section list.
   await page.setViewportSize({ width: 390, height: 844 })
   await noSideScroll(page)
@@ -447,124 +452,6 @@ test("200. Settings page, global journey", async ({ page, start }) => {
   await page.getByRole("link", { name: /^Checks/ }).click()
   await expect(page.getByRole("heading", { name: "Checks", exact: true })).toBeVisible()
   await noSideScroll(page)
-})
-
-test("201. Settings page, project journey", async ({ page, start }) => {
-  const fixture = await start("settings")
-
-  // The project tree starts with Project, ends with Checks and has no Notifications or Account.
-  await go(page, projectHash("plain", "execution-queue"), "Execution queue")
-  const categories = page.locator('nav[data-mock-part="sidebar"] button[aria-expanded]')
-  await expect(categories.first()).toContainText("Project")
-  await expect(categories.last()).toContainText("Checks")
-  await expect(categories.filter({ hasText: "Notifications" })).toHaveCount(0)
-  await expect(categories.filter({ hasText: "Account" })).toHaveCount(0)
-
-  // A key the project does not set shows the global value and an Override button.
-  await expect(page.getByText("Max agents per epic").first()).toBeVisible()
-  await expect(page.getByText("Uses the global value").first()).toBeVisible()
-  await expect(page.getByRole("button", { name: "Override for plain" }).first()).toBeVisible()
-
-  // The Project section's Repository and Delivery groups: read-only facts, and editable rows that reach project.json.
-  await go(page, projectHash("demo", "project"), "Project")
-  await expect(page.getByTestId("group-Repository")).toBeVisible()
-  await expect(page.getByTestId("group-Delivery")).toBeVisible()
-  await saveText(page, "Trunk", "develop")
-  expect((await fixture.projectConfig("demo")).trunk).toBe("develop")
-  const autoFf = (await fixture.projectConfig("demo"))["auto-ff-merge"]
-  await page.getByRole("switch", { name: "Auto ff merge" }).click()
-  await expect
-    .poll(async () => (await fixture.projectConfig("demo"))["auto-ff-merge"])
-    .not.toBe(autoFf)
-
-  await go(page, projectHash("demo", "execution-queue"), "Execution queue")
-
-  // Override a cap for the project, then go back to the global value.
-  await page.getByRole("button", { name: "Override for demo" }).first().click()
-  await expect(saved(page)).toBeVisible()
-  const overridden = await fixture.projectConfig("demo")
-  expect(overridden["execution-queue"]).toBeDefined()
-  await page
-    .getByRole("button", { name: /^Use global value/ })
-    .first()
-    .click()
-  await expect(page.getByRole("button", { name: "Override for demo" }).first()).toBeVisible()
-
-  // A project overrides a Fix batch limit; the judge limit is global only.
-  const batches = page.getByTestId("group-Fix batches")
-  await batches.getByRole("button", { name: "Override for demo" }).first().click()
-  await expect(text(page, "Follow-ups per Fix batch")).toHaveValue("4")
-  await text(page, "Follow-ups per Fix batch").fill("6")
-  await save(page).click()
-  await expect
-    .poll(async () => (await fixture.projectConfig("demo"))["fix-batch"])
-    .toEqual({ "max-follow-ups": 6 })
-  await expect(page.getByText("Judge limit")).toHaveCount(0)
-
-  // The per-project cap (demo starts with one) is removed and set again.
-  expect((await fixture.projectConfig("demo"))["max-agents"]).toBe(1)
-  await page.getByRole("button", { name: "Remove cap" }).click()
-  await expect(page.getByRole("button", { name: "Set a cap for demo" })).toBeVisible()
-  expect((await fixture.projectConfig("demo"))["max-agents"]).toBeUndefined()
-  await page.getByRole("button", { name: "Set a cap for demo" }).click()
-  await expect(page.getByRole("button", { name: "Remove cap" })).toBeVisible()
-  expect((await fixture.projectConfig("demo"))["max-agents"]).toBeDefined()
-
-  // A hand-written notifications block survives saving another key.
-  await go(page, projectHash("notes", "execution-queue"), "Execution queue")
-  await page.getByRole("button", { name: "Override for notes" }).first().click()
-  await expect(saved(page)).toBeVisible()
-  const notes = await fixture.projectConfig("notes")
-  expect(notes.notifications.telegram["bot-token"]).toBe("notes-token")
-
-  // A Checks card edit lands in project.json.
-  await go(page, projectHash("demo", "checks"), "Checks")
-  await page
-    .getByRole("group", { name: "format mode" })
-    .getByRole("button", { name: "off", exact: true })
-    .click()
-  await save(page).click()
-  await expect.poll(async () => (await fixture.projectConfig("demo")).checks.format).toBeDefined()
-  expect((await fixture.projectConfig("demo")).checks.test.full).toBe("true")
-
-  // Models: a project cell sets and resets against project.json, and an empty save removes the key.
-  await go(page, projectHash("demo", "models"), "Models")
-  const model = async (tier: string) =>
-    (await fixture.projectConfig("demo")).agents?.claude?.[tier]?.model
-  const light = cell(page, "agents.claude.light.model")
-  expect(await model("light")).toBeUndefined()
-  await light.getByRole("button").first().click()
-  await light.getByRole("textbox").fill("haiku")
-  await light.getByRole("textbox").press("Enter")
-  await expect.poll(() => model("light")).toBe("haiku")
-  await light.getByRole("button", { name: "Reset agents.claude.light.model" }).click()
-  await expect.poll(() => model("light")).toBeUndefined()
-  const strongest = cell(page, "agents.claude.strongest.model")
-  expect(await model("strongest")).toBe("opus")
-  await strongest.getByRole("button", { name: "opus", exact: true }).click()
-  await strongest.getByRole("textbox").fill("")
-  await strongest.getByRole("textbox").press("Enter")
-  await expect.poll(() => model("strongest")).toBeUndefined()
-  // An unset judge model shows the project's worker model, not labelled as a global value.
-  const worker = cell(page, "agents.claude.model")
-  await worker.getByRole("button").first().click()
-  await worker.getByRole("textbox").fill("haiku")
-  await worker.getByRole("textbox").press("Enter")
-  const judge = cell(page, "agents.claude.judge.model")
-  const inheritedJudge = judge.getByRole("button", { name: "haiku", exact: true })
-  await expect(inheritedJudge).toHaveCSS("font-style", "italic")
-  await inheritedJudge.click()
-  await judge.getByRole("textbox").fill("opus")
-  await judge.getByRole("textbox").press("Enter")
-  await expect.poll(() => model("judge")).toBe("opus")
-  await judge.getByRole("button", { name: "Reset agents.claude.judge.model" }).click()
-  await expect.poll(() => model("judge")).toBeUndefined()
-  await expect(inheritedJudge).toHaveCSS("font-style", "italic")
-
-  // Retired slugs land on the project's first section.
-  await go(page, projectHash("demo", "cpu-watchdog"), "Project")
-  await go(page, projectHash("demo", "execution-queue"), "Execution queue")
-  await go(page, projectHash("demo", "web-ui"), "Project")
 })
 
 test("260. Environment variables, global", async ({ page, start }) => {

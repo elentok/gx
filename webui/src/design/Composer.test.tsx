@@ -1,5 +1,5 @@
 import { setViMode } from "../vimode"
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { createMemoryRouter, RouterProvider } from "react-router"
 import { afterEach, expect, test, vi } from "vitest"
 import { clearCommandListCache } from "../commands/useCommandList"
@@ -123,11 +123,26 @@ function render(opts: {
     loadedOnce: true,
     tick: 0,
   } as unknown as ConnectionState
+  let current = state
+  const listeners = new Set<() => void>()
   const conn = {
-    getState: () => state,
-    subscribe: () => () => {},
+    getState: () => current,
+    subscribe: (fn: () => void) => {
+      listeners.add(fn)
+      return () => listeners.delete(fn)
+    },
     onEvent: () => () => {},
   } as unknown as Connection
+  // A later snapshot, as the server sends after an event: the session with these fields changed.
+  const pushSession = (auto: Partial<SessionInfo>) => {
+    current = {
+      ...state,
+      snapshot: { ...state.snapshot, sessions: [session(opts.state, opts.background, auto)] },
+    } as unknown as ConnectionState
+    act(() => {
+      for (const fn of listeners) fn()
+    })
+  }
   const router = createMemoryRouter(
     appRoutes({
       epicList: async () => ({
@@ -185,6 +200,7 @@ function render(opts: {
       </DeviceContext.Provider>
     ),
   )
+  return { pushSession }
 }
 
 const openNote = async () => {
@@ -521,8 +537,10 @@ test("a countdown shows the seconds left and Cancel posts to the cancel route", 
   const fetchSpy = vi
     .spyOn(globalThis, "fetch")
     .mockResolvedValue(new Response(JSON.stringify(ok), { status: 200 }))
-  render({
+  const { pushSession } = render({
     auto: { auto_advance_at: new Date(Date.now() + 9500).toISOString() },
+    chat: chatOf({ next: runEnd }),
+    steps: stepsAt("spec"),
   })
   // The seconds depend on render time, so the test waits for the text, not for a number.
   expect(await screen.findByText(/Continuing in \d+s/)).toBeTruthy()
@@ -534,6 +552,10 @@ test("a countdown shows the seconds left and Cancel posts to the cancel route", 
     ),
   )
   expect(postedTo(fetchSpy, "/v1/sessions/auto-advance/cancel").id).toBe("s-a")
+  // The server's cancel event clears the deadline: the strip goes and Continue stays.
+  pushSession({})
+  await waitFor(() => expect(screen.queryByText(/Continuing in/)).toBeNull())
+  expect(screen.getByRole("button", { name: /Continue/ })).toBeTruthy()
   fetchSpy.mockRestore()
 })
 

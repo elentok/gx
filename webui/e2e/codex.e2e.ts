@@ -10,7 +10,7 @@ import {
   promptBox,
   sessions,
 } from "./agentsKit"
-import { expect, nav, openMenu, renderedText, test } from "./fixture"
+import { expect, nav, openMenu, test } from "./fixture"
 
 async function openAgentsSettings(page: Page) {
   await openMenu(page)
@@ -180,20 +180,6 @@ test("118. Codex queue rows", async ({ page, start }) => {
   await expectRows()
 })
 
-test("118. Codex queue rows, codex missing from PATH", async ({ page, start }) => {
-  const fixture = await start("codex-queue", { fakecodex: false })
-  // The global cap is 4: take the other waiting tickets off the queue so the pinned one is judged on its harness.
-  await fixture.patchProjectConfig("demo", { "max-agents": 5 })
-  await fixture.cli("server", "queue", "remove", "demo:follows-default")
-  await fixture.cli("server", "queue", "remove", "demo:ran-on-claude")
-  await go(page, "#/e/demo:pinned")
-  await expect(verdict(page, "pinned")).toContainText("codex is not on PATH")
-  const text = (await renderedText(verdict(page, "pinned"))).trim()
-  const explained = await fixture.cli("server", "tickets", "explain", "demo:pinned/01")
-  expect(explained).toContain("codex is not on PATH")
-  expect(explained).toContain(text.replace(/^.*?(codex is not on PATH)/s, "$1"))
-})
-
 test("120. Codex rate-limit wait", async ({ page, start }) => {
   await start("codex-rate-limited")
   const reason = /Codex usage: 99% of the (5h|5-hour|weekly) limit, resets /
@@ -236,8 +222,45 @@ async function openBlockedTicket(page: Page, epic: string) {
   await expect(page.getByRole("group", { name: "Permission request" })).toBeVisible()
 }
 
-test("121. Codex error pause", async ({ page, start }) => {
-  await start("codex-error")
+// 121 (error pause with Retry) and 122 (Codex design run) are the last steps of 119: the `codex-blocked` scenario seeds
+// their error ticket and their design session.
+test("119. Codex approval card (+121, +122)", async ({ page, start }) => {
+  test.setTimeout(240_000)
+  const fixture = await start("codex-blocked", { autoAdvanceDelay: "1h" })
+  const card = page.getByRole("group", { name: "Permission request" })
+
+  await openBlockedTicket(page, "codex-blocked-epic")
+  await expect(card.getByRole("button")).toHaveText(["Show screen"])
+  await card.getByRole("button", { name: "Show screen" }).click()
+  const screen = page.getByRole("dialog", { name: "Screen" })
+  await expect(screen).toBeVisible()
+  await screen.getByRole("button", { name: "Close", exact: true }).click()
+  await expect(screen).toHaveCount(0)
+  await fixture.cli("server", "agents", "answer", "demo:codex-blocked-epic/01", "allow")
+  await expect(stuck(page)).toHaveCount(0)
+
+  await go(page, "#/")
+  await openBlockedTicket(page, "codex-denied-epic")
+  await fixture.cli(
+    "server",
+    "agents",
+    "answer",
+    "demo:codex-denied-epic/01",
+    "deny",
+    "not on my machine",
+  )
+  await expect(stuck(page)).toHaveCount(0)
+
+  // A plain chat's call with one question is answered from the web.
+  const chat = await cardSession(page, fixture, "codex-question", "Which store?")
+  await go(page, `#/agents/${chat.id}`)
+  const sheet = page.getByRole("group", { name: "Questions" })
+  await sheet.getByRole("button", { name: /SQLite/ }).click()
+  await page.getByRole("button", { name: "Submit", exact: true }).click()
+  await expect(sheet).toHaveCount(0)
+
+  // 121: a model error pauses the ticket, and Retry resumes it.
+  await go(page, "#/")
   await page.getByRole("link", { name: "codex-error-epic", exact: true }).click()
   await expect(page.getByText("needs answer").first()).toBeVisible(dwell) // oldword:ok the kept legacy rendered status
   await page.locator('a[href$="/t/demo:codex-error-epic/01"]').filter({ hasNotText: "→" }).click()
@@ -252,12 +275,9 @@ test("121. Codex error pause", async ({ page, start }) => {
     .getByRole("button", nav("Retry"))
     .click()
   await expect(stuck(page)).toHaveCount(0)
-  await expect(page.getByText(/^(Paused|needs-answer)/)).toHaveCount(0) // oldword:ok the kept legacy rendered status
-})
 
-test("122. Codex design run", async ({ page, start }) => {
-  const fixture = await start("codex-design", { autoAdvanceDelay: "1h" })
-  await page.evaluate(() => (location.hash = "#/d/demo:design-epic"))
+  // 122: the Codex design run.
+  await go(page, "#/d/demo:design-epic")
 
   // The header meta line holds no agent; the footer line names the harness and the model, the menu's Agent block the tier.
   await expect(page.getByTestId("page-header-meta")).not.toContainText(
@@ -305,41 +325,4 @@ test("122. Codex design run", async ({ page, start }) => {
       return stats.grilling.questions.reduce((n, d) => n + d.value, 0)
     })
     .toBeGreaterThan(0)
-})
-
-// 119a and 119b: one server, two blocked tickets (allow, then deny with a note), both from the command line.
-test("119. Codex approval card", async ({ page, start }) => {
-  test.setTimeout(180_000)
-  const fixture = await start("codex-blocked")
-  const card = page.getByRole("group", { name: "Permission request" })
-
-  await openBlockedTicket(page, "codex-blocked-epic")
-  await expect(card.getByRole("button")).toHaveText(["Show screen"])
-  await card.getByRole("button", { name: "Show screen" }).click()
-  const screen = page.getByRole("dialog", { name: "Screen" })
-  await expect(screen).toBeVisible()
-  await screen.getByRole("button", { name: "Close", exact: true }).click()
-  await expect(screen).toHaveCount(0)
-  await fixture.cli("server", "agents", "answer", "demo:codex-blocked-epic/01", "allow")
-  await expect(stuck(page)).toHaveCount(0)
-
-  await go(page, "#/")
-  await openBlockedTicket(page, "codex-denied-epic")
-  await fixture.cli(
-    "server",
-    "agents",
-    "answer",
-    "demo:codex-denied-epic/01",
-    "deny",
-    "not on my machine",
-  )
-  await expect(stuck(page)).toHaveCount(0)
-
-  // A plain chat's call with one question is answered from the web.
-  const chat = await cardSession(page, fixture, "codex-question", "Which store?")
-  await go(page, `#/agents/${chat.id}`)
-  const sheet = page.getByRole("group", { name: "Questions" })
-  await sheet.getByRole("button", { name: /SQLite/ }).click()
-  await page.getByRole("button", { name: "Submit", exact: true }).click()
-  await expect(sheet).toHaveCount(0)
 })

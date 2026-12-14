@@ -272,6 +272,13 @@ test("a blocked Start with a reason opens a tooltip on focus; with no reason it 
   expect(document.querySelector("[role=tooltip]")).toBeNull()
 })
 
+test("opening a draft page starts no design", async () => {
+  const open = vi.fn<OpenDesign>(async () => ({ refused: false }) as never)
+  await mount(fakeDrafts({ slug: "fresh", idea: "an idea" }), { open })
+  expect(start().getAttribute("aria-disabled")).not.toBe("true")
+  expect(open).not.toHaveBeenCalled()
+})
+
 test("Start posts new_design with the draft's fields", async () => {
   const fake = fakeDrafts({ slug: "fresh", idea: "an idea" })
   const open = vi.fn<OpenDesign>(async () => ({ refused: false }) as never)

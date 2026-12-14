@@ -66,11 +66,3 @@ test("95. New Agents tab session tiers", async ({ page, start }) => {
   await go(page, `#/agents/${resumed}`)
   await expect(page.getByText("Claude Opus · max").first()).toBeVisible()
 })
-
-test("97. Session model label follows the handoff", async ({ page, start }) => {
-  const fixture = await start("charting-handoff", { autoAdvanceDelay: "1s" })
-  await page.setViewportSize({ width: 1280, height: 800 })
-  const auto = (await sessions(fixture)).find((s) => s.ticket?.includes("handoff-auto"))!
-  await go(page, `#/agents/${auto.id}`)
-  await expect(page.getByText("Claude Sonnet 5.5 · medium", { exact: true })).toBeVisible()
-})

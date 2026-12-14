@@ -11,6 +11,7 @@ import (
 
 	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/ralphloop/runlog"
+	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil"
@@ -50,17 +51,29 @@ func assertScreenOnlyInField(t *testing.T, harness string, ev runlog.Event) {
 // or codex whose first hangs launches stop taking keys.
 func hungLaunch(t *testing.T, harness string, hangs int) (*servertest.Harness, string, <-chan wire.Event) {
 	t.Helper()
-	store, repo := t.TempDir(), testutil.TempRepo(t)
-	servertest.WriteTicket(t, store, "proj", "epic-a", "01", "first", "")
-	servertest.SetProjectRepo(t, store, "proj", repo)
 	counter := filepath.Join(t.TempDir(), "launches")
 	env := []string{fmt.Sprintf("%s=%d:%s", agentfake.TUIHangLaunchesEnv, hangs, counter)}
+	return launchWithEnv(t, harness, env)
+}
+
+// launchWithEnv queues proj:epic-a/01 on the real PTY runner over the fake claude or
+// codex, which reads env's knobs, with the launch proof's grace cut to seconds.
+func launchWithEnv(t *testing.T, harness string, env []string, opts ...func(*server.Config)) (*servertest.Harness, string, <-chan wire.Event) {
+	t.Helper()
+	return launchIn(t, testutil.TempRepo(t), harness, env, opts...)
+}
+
+// launchIn is launchWithEnv over a repo the caller prepared.
+func launchIn(t *testing.T, repo, harness string, env []string, opts ...func(*server.Config)) (*servertest.Harness, string, <-chan wire.Event) {
+	t.Helper()
+	store := t.TempDir()
+	servertest.WriteTicket(t, store, "proj", "epic-a", "01", "first", "")
+	servertest.SetProjectRepo(t, store, "proj", repo)
 	if harness == "codex" {
 		env = append(env, "PATH="+servertest.FakeCodexDir(t)+string(os.PathListSeparator)+os.Getenv("PATH"))
 	}
 	h := servertest.StartWithStore(t, store,
-		servertest.WithEnv(env...),
-		servertest.WithLaunchGrace(3*time.Second))
+		append([]func(*server.Config){servertest.WithEnv(env...), servertest.WithLaunchGrace(3 * time.Second)}, opts...)...)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	t.Cleanup(cancel)
 	snap, err := h.Client.Snapshot(ctx)
@@ -146,4 +159,23 @@ func hungTwice(t *testing.T, harness string) {
 	if runs := h.Server.Runs(); len(runs) != 0 {
 		t.Errorf("runs = %+v, want no live agent", runs)
 	}
+}
+
+// Retry lifts the hung-pane pause: the fake hangs only its first two launches, so the
+// relaunch Retry starts runs a live agent.
+func TestLaunch_HungPaneRetryLiftsThePause(t *testing.T) {
+	t.Parallel()
+	h, ticketPath, _ := hungLaunch(t, "claude", 2)
+	servertest.WaitStatus(t, ticketPath, schema.StatusPaused)
+	servertest.WaitFor(t, 10*time.Second, "the run to leave the registry", func() bool { return len(h.Server.Runs()) == 0 })
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if res, err := h.Client.Tickets.Retry(ctx, "proj:epic-a/01", false); err != nil || res.Refused {
+		t.Fatalf("retry = %+v, %v; want accepted", res, err)
+	}
+	servertest.WaitFor(t, 60*time.Second, "the pause to lift and an agent to run", func() bool {
+		tk, err := schema.ParseTicket(ticketPath)
+		return err == nil && tk.Status != schema.StatusPaused && len(h.Server.Runs()) == 1
+	})
 }

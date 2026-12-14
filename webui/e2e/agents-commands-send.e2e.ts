@@ -181,6 +181,8 @@ const openNote = async (page: Page) => {
 
 const countdownText = (page: Page) => page.getByText(/^Continuing in \d+s$/)
 
+// Kept (borderline): only this flow checks that the countdown deadline moves after /clear and /compact and stays
+// the same through a Blocked dialog answered with Close dialog, Allow once or Deny.
 test("154. Commands in a design session, /clear and /compact; keys and Type; Close dialog, Allow once and Deny", async ({
   page,
   start,
@@ -257,6 +259,8 @@ test("154. Commands in a design session, /clear and /compact; keys and Type; Clo
   }
 })
 
+// Not merged into 154: the /clear commands there rename the conversation, and this flow counts the `/clear` and
+// `/gx-design` lines the fake of its first conversation read, so it needs a fresh fixture.
 test("154. Commands in a design session, Continue with the countdown off", async ({
   page,
   start,

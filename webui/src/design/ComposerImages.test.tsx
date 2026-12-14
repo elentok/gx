@@ -196,3 +196,30 @@ test("each refused file keeps its own reason on its thumbnail while another imag
   expect(result.current.uploading).toBe(1)
   expect(result.current.failed).toBe(0)
 })
+
+test("removing a ready image deletes the saved file", async () => {
+  localStorage.clear()
+  vi.mocked(deleteSessionImage).mockClear()
+  vi.mocked(uploadSessionImage).mockResolvedValue("img-r")
+  const { result } = renderHook(() => useComposerImages("s3"))
+  await act(() => result.current.addFiles([realPng()]))
+  await waitFor(() => expect(result.current.images[0].state).toBe("ready"))
+  act(() => result.current.remove(result.current.images[0].key))
+  await waitFor(() => expect(deleteSessionImage).toHaveBeenCalledExactlyOnceWith("s3", "img-r"))
+  expect(result.current.images).toHaveLength(0)
+})
+
+test("eleven files added to a draft with one keep ten and show two Max 10 images tiles", async () => {
+  localStorage.clear()
+  let n = 0
+  vi.mocked(uploadSessionImage).mockImplementation(async () => `img-${n++}`)
+  const { result } = renderHook(() => useComposerImages("s4"))
+  await act(() => result.current.addFiles([realPng()]))
+  await act(() => result.current.addFiles(Array.from({ length: 11 }, realPng)))
+  await waitFor(() =>
+    expect(result.current.images.filter((i) => i.state === "ready")).toHaveLength(10),
+  )
+  expect(result.current.images.filter((i) => i.state === "failed")).toHaveLength(2)
+  render(result.current)
+  expect(screen.getAllByText("Max 10 images")).toHaveLength(3)
+})

@@ -57,6 +57,18 @@ async function chartLayout(page: Page) {
   }
 }
 
+const SECTIONS = [
+  ["spend", "Spend"],
+  ["throughput", "Throughput"],
+  ["cost", "Cost and effort"],
+  ["grilling", "Grilling"],
+  ["friction", "Friction"],
+  ["launch", "Launch"],
+  ["design", "Design"],
+  ["web-performance", "Web performance"],
+  ["mental-health", "Mental health"],
+] as const
+
 // Moved to vitest: 57 (Grilling section, StatsPage.test.tsx), 182 (limit burn, LimitBurnCards.test.tsx and
 // the Go shaping tests), 183 (tokens and spend by group, StatsPage.test.tsx). Also covers 182 phone.
 test("184. Live token ledger (and 182. Stats limit burn, phone)", async ({ page, start }) => {
@@ -541,6 +553,76 @@ test("184. Live token ledger (and 182. Stats limit burn, phone)", async ({ page,
   }
 })
 
+// Merged here from stats-sections.e2e.ts. A separate flow because the ledger flow alone is near the slow-test limit.
+// URLs, the browser's Back after a replaced route, shared params and the phone dropdown; pins and the one-request
+// rule are in StatsPins.test.tsx and StatsPage.test.tsx.
+test("260. Stats section switcher: URLs, shared params and phone", async ({ page, start }) => {
+  await start("limit-burn", { reloads: 1 })
+  await page.setViewportSize({ width: 1100, height: 900 })
+  const sidebar = page.getByRole("navigation", nav("Sections"))
+  const picker = page.getByRole("combobox", nav("Section"))
+  const sectionLink = (label: string) => sidebar.getByRole("link", { name: label, exact: true })
+  const go = (hash: string) => page.evaluate((h) => (location.hash = h), hash)
+  // The section shows once its own content is on screen; Spend has a heading, the others a labelled region.
+  const shown = (label: string) =>
+    expect(
+      label === "Spend"
+        ? page.getByRole("heading", { name: "Spend", exact: true })
+        : page.getByRole("region", nav(label)),
+    ).toBeVisible()
+
+  await go("#/stats")
+  await expect(page).toHaveURL(/#\/stats\/throughput$/)
+  await shown("Throughput")
+  await expect(sidebar.getByRole("link")).toHaveText(SECTIONS.map(([, label]) => label))
+  await expect(sectionLink("Throughput")).toHaveAttribute("aria-current", "page")
+  await expect(picker).toHaveCount(0)
+  for (const [slug, label] of SECTIONS) {
+    await sectionLink(label).click()
+    await expect(page).toHaveURL(new RegExp(`#/stats/${slug}$`))
+    await shown(label)
+    await expect(sectionLink(label)).toHaveAttribute("aria-current", "page")
+  }
+
+  await go("#/epics")
+  await expect(page).toHaveURL(/#\/epics/)
+  await go("#/stats/nope")
+  await expect(page).toHaveURL(/#\/stats\/throughput$/)
+  await shown("Throughput")
+  await page.goBack()
+  await expect(page).toHaveURL(/#\/epics/)
+
+  await go("#/stats/throughput")
+  await shown("Throughput")
+  await page.getByRole("combobox", nav("Project")).selectOption({ index: 1 })
+  await page.getByRole("combobox", nav("Range")).selectOption({ label: "2 weeks" })
+  await expect(page).toHaveURL(/range=14/)
+  await expect(page).toHaveURL(/project=/)
+  await sectionLink("Cost and effort").click()
+  await shown("Cost and effort")
+  await expect(page).toHaveURL(/#\/stats\/cost\?/)
+  await expect(page).toHaveURL(/range=14/)
+  await expect(page).toHaveURL(/project=/)
+  await expect(page.getByRole("combobox", nav("Range"))).toHaveValue("14")
+  await sectionLink("Spend").click()
+  await shown("Spend")
+  await expect(page).toHaveURL(/#\/stats\/spend$/)
+  await go("#/stats/spend?group=Judge")
+  await shown("Spend")
+  await sectionLink("Cost and effort").click()
+  await shown("Cost and effort")
+  await expect(page).toHaveURL(/#\/stats\/cost$/)
+
+  await go("#/stats/throughput")
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(sidebar).toHaveCount(0)
+  await expect(picker).toHaveValue("throughput")
+  await expect(picker.locator("option")).toHaveText(SECTIONS.map(([, label]) => label))
+  await picker.selectOption({ label: "Friction" })
+  await expect(page).toHaveURL(/#\/stats\/friction/)
+  await shown("Friction")
+})
+
 const DESIGN_BOXES = [
   "Speed and cost per ticket",
   "Per step",
@@ -569,7 +651,8 @@ async function designGrid(page: Page) {
   }
 }
 
-// Kept as its own flow: the Grilling and Design sections only have values in design-stats, not in 184's.
+// Kept as its own flow: only it checks the column and row layout of the Design boxes at 390px and 1440px, with no
+// sideways scroll (the design-stats seeds cannot be added to limit-burn cheaply).
 test.describe("phone", () => {
   test.use({ viewport: { width: 390, height: 844 } })
 

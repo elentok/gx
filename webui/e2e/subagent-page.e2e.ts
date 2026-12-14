@@ -9,6 +9,7 @@ const FINISHED = "Check the wire types"
 const TICKETS = "Explore tickets package"
 const NAMES = "Find where task rows lose the name"
 const PROBE = "Probe Codex rollout format"
+const READ = "Read tickets/frontier.go"
 const RUNNING = "Survey the sessions code"
 const MISSING = "Read the old notes"
 const NESTED = "Map the server packages"
@@ -346,7 +347,7 @@ test("216. Subagent page", async ({ page, start }) => {
 // Why a flow: the page's focus report makes the real server watch the subagent file and send the event that reloads
 // the card over SSE, again after the tab is hidden and shown. focus.test.tsx and AgentsPage.subagent.test.tsx (vitest)
 // and the Go watch tests each see one half.
-test("222. Working card live updates", async ({ page, start }) => {
+test("222. Working card live updates (+217)", async ({ page, start }) => {
   const card = page.locator(WORKING_CARD)
   // Only the subagent's file grows in this flow: the parent writes nothing.
   const two = await start("subagents", { shape: "card-two-running" })
@@ -409,35 +410,27 @@ test("222. Working card live updates", async ({ page, start }) => {
     })}\n`,
   )
   await expect(card).toContainText("go test ./live")
-})
 
-// Why a flow: an old Codex rollout reaches the chat read and two pages through the server, which decides that the call
-// has no record. ChatLog.test.tsx, AgentChat.test.tsx and codexchild_internal_test.go each cover one half with given
-// input.
-test("221. Subagent call with no record", async ({ page, start }) => {
-  const fixture = await start("subagents", { shape: "codex-old-call" })
-  const { sessionId, calls } = fixture.subagents!
-  const line = page.getByText(/^Agent · /)
-
-  const chat: SessionChatResponse = JSON.parse(
-    await fixture.cli("agents", "chat", sessionId, "--json"),
+  // A result appended to the subagent's file drops its row's call line.
+  const one = await start("subagents", { shape: "card-one-subagent" })
+  await go(page, `#/agents/${one.subagents!.sessionId}`)
+  const row = card.getByRole("listitem")
+  await expect(row).toContainText(READ)
+  await expect(row.locator(":scope > *")).toHaveCount(2)
+  appendFileSync(
+    one.taskFiles["subagent-card-tickets-file"],
+    `${JSON.stringify({
+      type: "user",
+      isSidechain: true,
+      timestamp: new Date().toISOString(),
+      message: {
+        role: "user",
+        content: [
+          { type: "tool_result", tool_use_id: "toolu_card_read", content: "package tickets" },
+        ],
+      },
+    })}\n`,
   )
-  expect(chat.messages.flatMap((m) => m.subagent_calls ?? [])).toMatchObject([
-    { call_id: calls.spawn, state: "no_record" },
-  ])
-
-  await go(page, `#/agents/${sessionId}`)
-  await expect(page).toHaveURL(new RegExp(`#/agents/${sessionId}$`))
-  await expect(page.getByTestId("tool-calls")).toBeVisible()
-  await expect(line).toHaveCount(0)
-  await openTools(page)
-  await expect(line).toHaveText("Agent · review")
-  await expect(line.getByRole("link")).toHaveCount(0)
-  await expect(page.getByRole("link", { name: /↗/ })).toHaveCount(0)
-
-  await go(page, DESIGN)
-  await expect(page).toHaveURL(new RegExp(`${DESIGN}$`))
-  await expect(line).toHaveText("Agent · review")
-  await expect(page.getByTestId("tool-calls")).toHaveCount(0)
-  await expect(page.getByRole("link", { name: /↗/ })).toHaveCount(0)
+  await expect(row.locator(":scope > *")).toHaveCount(1)
+  await expect(row).not.toContainText(READ)
 })

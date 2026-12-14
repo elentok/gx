@@ -418,6 +418,12 @@ func TestGxImplementTestRules(t *testing.T) {
 	checkAnchors(t, "../.ai/index.md", "start it with `run_in_background` from the first call", "TaskStop")
 }
 
+func TestNewE2eFlowsApprovalRule(t *testing.T) {
+	checkAnchors(t, "gx-to-spec/SKILL.md", "## New e2e flows", "New e2e flows: N", "N=0")
+	checkAnchors(t, "gx-implement/SKILL.md", "## New e2e flows", "`maxFlows` unchanged", "45 s", "raises the cap by 0")
+	checkAnchors(t, gxOnlySkill, "## New e2e flows", "`maxFlows` unchanged", "45 s", "raises the cap by 0")
+}
+
 func TestUnrelatedFlakyFlowRule(t *testing.T) {
 	checkAnchors(t, gxOnlySkill,
 		"## An unrelated failing flow: rerun once, file it, stop",

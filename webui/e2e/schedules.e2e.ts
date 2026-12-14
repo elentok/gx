@@ -1,6 +1,7 @@
 import { epicsButton, expect, test } from "./fixture"
 
-// Part 1: menu and the list in each fixture shape. Titled "N. " flat (no describe) so `gx brief playwright` can filter by number.
+// Only this flow checks: Run now on a held worker makes a live One-off with a link, and the paused One-off page and Cancel run work, as a journey across pages.
+// Titled "N. " flat (no describe) so `gx brief playwright` can filter by number.
 test("203. Schedules journey", async ({ page, start }) => {
   const fixture = await start("schedules", { shape: "list" })
   const row = (name: string) => page.getByRole("listitem", { name, exact: true })

@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto"
-import { appendFile, readdir, readFile, writeFile } from "node:fs/promises"
+import { readdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import type { Page } from "@playwright/test"
 import type { EpicList } from "../src/generated/server"
-import { card, expect, type Fixture, landed, nav, test } from "./fixture"
+import { card, expect, type Fixture, nav, test } from "./fixture"
 import { freshVisit, go } from "./agentsKit"
 import { dialog, expectReloaded, openDialog, pidLine, restartButton } from "./restart-helpers"
 
@@ -240,79 +240,6 @@ test("242. Ticket writers' status", async ({ page, start }, testInfo) => {
   await questionThenStatus(page)
 })
 
-/** Writer 1 makes one more tool call, now by the page's clock. */
-async function writerCalls(page: Page, fixture: Fixture) {
-  const timestamp = await page.evaluate(() => new Date().toISOString())
-  await appendFile(
-    fixture.taskFiles["toolu_writer_1-file"],
-    `${JSON.stringify({
-      type: "assistant",
-      isSidechain: true,
-      timestamp,
-      message: {
-        id: "msg_next",
-        role: "assistant",
-        content: [{ type: "tool_use", id: "toolu_next", name: "Bash", input: { command: "ls" } }],
-      },
-    })}\n`,
-  )
-}
-
-async function failedWriters(page: Page) {
-  await go(page, DESIGN)
-  await expect(status(page).getByRole("region")).toHaveCount(3)
-  await expect(status(page).getByText("10 of 14 written · 3 not written")).toBeVisible()
-  await expect(writer(page, 2)).toContainText("failed · 6m 28s")
-  await expect(writer(page, 2)).toContainText("Stopped with 3 tickets not written.")
-  await expect(row(page, 2, WAITING).getByRole("cell")).toHaveText([
-    "07",
-    WAITING,
-    "not written · 2 problems",
-  ])
-  await expect(writer(page, 2).getByRole("cell", nav("not written"))).toHaveCount(2)
-  await expect(writer(page, 1)).toContainText("4 of 5")
-  await expect(writer(page, 3)).toContainText("4 of 4")
-  await expect(writer(page, 3)).toContainText("7m 44s")
-}
-
-/** Writer 2 was spawned twice and writer 3 never: one card each, and a quiet writer is running. */
-async function waitingAndQuietWriters(page: Page, fixture: Fixture) {
-  await go(page, DESIGN)
-  await expect(status(page).getByRole("region")).toHaveCount(3)
-  await expect(writer(page, 3)).toContainText("Waiting")
-  await expect(writer(page, 3).getByRole("row")).toHaveCount(5)
-  await expect(writer(page, 2)).toContainText("Last activity 10 min ago")
-  await expect(writer(page, 1)).toContainText("Last activity 30 min ago")
-  await expect(writer(page, 1)).not.toContainText("failed ·")
-  await expect(page.getByRole("button", { name: /stop/i })).toHaveCount(0)
-
-  await page.clock.fastForward("02:00")
-  await expect(writer(page, 1)).toContainText("Last activity 32 min ago")
-  await writerCalls(page, fixture)
-  // The page reads it on the working main session's next transcript event.
-  await expect(writer(page, 1)).toContainText(/Last activity [01] min ago/)
-}
-
-async function codexWriters(page: Page) {
-  const card = (name: string) => status(page).getByRole("region", nav(name))
-  await go(page, DESIGN)
-  await expect(status(page).getByRole("region")).toHaveCount(7)
-  await expect(card("writer_1")).toContainText("Last activity")
-  await expect(card("writer_4")).toContainText("Waiting")
-  await expect(card("writer_5")).toContainText("2 of 2")
-  await expect(card("writer_6")).toContainText("Stopped with 1 ticket not written.")
-}
-
-/** No writer was spawned: the main session's own card has no transcript page to link to. */
-async function mainAgentWriter(page: Page) {
-  await go(page, DESIGN)
-  await expect(status(page).getByRole("region")).toHaveCount(1)
-  const card = status(page).getByRole("region", nav("Main agent"))
-  await expect(card).toBeVisible()
-  await expect(card.getByRole("link")).toHaveCount(0)
-  await expect(status(page).getByText("1 of 3 written · 1 refused")).toBeVisible()
-}
-
 /** Handed in before the resume: the resumed session must leave these bodies alone. */
 const HANDED_IN = ["01", "02", "03", "04", "06"]
 const RETRIED = ["run-state", "failed-writer", "skill-text"]
@@ -437,79 +364,4 @@ test("244. Resume a Design at Create tickets", async ({ page, start }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   const auto = await start("ticket-writers-resume")
   await autoResumes(page, auto, auto.filers.writing.session)
-})
-
-// The split shape's Slice of each ticket, by writer card: the first seven planned tickets are Slice 1.
-const SPLIT_ROWS = [
-  [1, 1, 1, 2, 2],
-  [1, 1, 1, 2, 2],
-  [1, 2, 2, 2],
-]
-const sliceName = (slice: number) => `design-epic-impl-${slice}`
-
-/** Every row links to its own Slice, in the same three writer cards, with nothing scrolling sideways. */
-async function expectSliceLinks(page: Page, headers: string[]) {
-  await expect(status(page).getByRole("region")).toHaveCount(3)
-  await expect(status(page).getByText("14 of 14 published")).toBeVisible()
-  await expect(status(page).getByText("published", { exact: true })).toHaveCount(14)
-  for (const [i, slices] of SPLIT_ROWS.entries()) {
-    const card = writer(page, i + 1)
-    const links = card.getByRole("row").getByRole("link")
-    await expect(links).toHaveText(slices.map(sliceName))
-    for (const [row, slice] of slices.entries()) {
-      await expect(links.nth(row)).toHaveAttribute("href", `#/e/demo:${sliceName(slice)}`)
-    }
-    await expect(card.getByRole("columnheader")).toHaveText(headers)
-  }
-  expect(await sideways(page)).toBe(false)
-}
-
-/** Writer 1's first row is in Slice 1 and its last in Slice 2. */
-async function opensEachSlice(page: Page) {
-  const links = writer(page, 1).getByRole("row").getByRole("link")
-  for (const [slice, link] of [links.first(), links.last()].entries()) {
-    const name = sliceName(slice + 1)
-    await link.click()
-    await landed(page, new RegExp(`#/e/demo:${name}$`), name)
-    await page.goBack()
-    await expect(status(page).getByRole("region")).toHaveCount(3)
-  }
-}
-
-// Why a flow: the links come from a real split publish, have to open the Slice page and fit a 390px
-// layout. DesignPage.test.tsx and the Go tests each see one of these alone.
-test("252. Slice links of a split Design", async ({ page, start }) => {
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await start("ticket-writers", { shape: "split" })
-  await go(page, DESIGN)
-  await expectSliceLinks(page, ["#", "Ticket", "State"])
-  await opensEachSlice(page)
-
-  await page.setViewportSize({ width: 390, height: 844 })
-  await expectSliceLinks(page, [])
-  await opensEachSlice(page)
-
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await start("ticket-writers", { shape: "published" })
-  await go(page, DESIGN)
-  await expect(status(page).getByText("published", { exact: true })).toHaveCount(14)
-  await expect(status(page).getByRole("row").getByRole("link")).toHaveCount(0)
-})
-
-// Why a flow: these states come from the server's reading of real subagent files, and the open page has
-// to read a running card's age again. DesignPage.test.tsx and the Go tests cover each side alone.
-test("243. Ticket writers that failed, wait or run on Codex", async ({ page, start }) => {
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await start("ticket-writers", { shape: "failed" })
-  await failedWriters(page)
-
-  // The clock goes in before the load, so the card's timer is a fake one too.
-  await page.clock.install()
-  await waitingAndQuietWriters(page, await start("ticket-writers", { shape: "waiting" }))
-
-  await start("ticket-writers", { shape: "codex" })
-  await codexWriters(page)
-
-  await start("ticket-writers", { shape: "main" })
-  await mainAgentWriter(page)
 })

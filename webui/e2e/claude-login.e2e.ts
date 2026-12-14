@@ -49,6 +49,7 @@ async function recover(fixture: Fixture) {
   await fixture.claude("advance", "30s")
 }
 
+// Only this flow checks that a ticket claimed after login recovers and reaches `main`, after the fake claude login errors on two servers.
 test("245. Claude logout and recovery", async ({ page, start }) => {
   test.setTimeout(200_000)
   const fixture = await start("claude-login")

@@ -12,9 +12,9 @@ async function signIn(page: Page, password: string, code: string) {
 // The PWA steps need a registered worker, which only registers with the fixture's untrusted root ignored.
 test.use({ serviceWorkers: "allow", launchOptions: { args: ["--ignore-certificate-errors"] } })
 
-// Flows 103 (rate limit) and 104 (certificate help) run as steps of 102: same web-login scenario.
-// The rate limit runs last, in a second browser context, because the lockout would block the sign-in.
-test("102. Login (+103 rate limit, +104 certificate help)", async ({ page, start, browser }) => {
+// Flow 104 (certificate help) runs as a step of 102: same web-login scenario.
+// The rate limit lives in LoginPage.test.tsx and server/webauth.
+test("102. Login (+104 certificate help)", async ({ page, start }) => {
   const fixture = await start("web-login", { reloads: 1 })
   await page.evaluate(() => (window.location.hash = "#/stats"))
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible()
@@ -65,20 +65,4 @@ test("102. Login (+103 rate limit, +104 certificate help)", async ({ page, start
   await page.context().clearCookies()
   await page.evaluate(() => (window.location.hash = "#/"))
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible()
-
-  // 103: rate limit, last
-  const context = await browser.newContext({ ignoreHTTPSErrors: true })
-  try {
-    const other = await context.newPage()
-    await other.goto(page.url())
-    for (let i = 0; i < 5; i++) {
-      await signIn(other, fixture.password, "000000")
-      await expect(other.getByText("Wrong password or code")).toBeVisible()
-    }
-    await signIn(other, fixture.password, "000000")
-    await expect(other.getByText(/^Too many tries\. Try again in \d+ minutes?\.$/)).toBeVisible()
-    await expect(other.getByRole("button", { name: "Sign in" })).toBeDisabled()
-  } finally {
-    await context.close()
-  }
 })

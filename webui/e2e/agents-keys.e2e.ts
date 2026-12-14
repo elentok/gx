@@ -126,47 +126,9 @@ test("156. Key bar and Type field in the screen view", async ({ page, start }) =
   await expect.poll(() => stateOf(fixture, stalled.id)).toBe("idle")
 })
 
-test("156. Type refuses !x in the screen view", async ({ page, start }) => {
-  const fixture = await start("agents-failures")
-  await page.setViewportSize({ width: 1280, height: 800 })
-  await expect
-    .poll(async () => (await sessions(fixture)).some((s) => s.failure?.kind === "stalled"))
-    .toBe(true)
-  const stalled = (await sessions(fixture)).find((s) => s.failure?.kind === "stalled")!
-  const conv = await conversationOf(fixture, stalled.id)
-  await openScreen(page, stalled.id)
-
-  const before = await fixture.input(conv)
-  await typeBox(page).fill("!x")
-  await typeButton(page).click()
-  await expect(screenDialog(page).getByRole("alert")).toContainText("text may not start with !")
-  expect(await readSince(fixture, conv, before)).toBe("")
-})
-
 // 156 "Keys by session state" moved to the Go test TestSessionKeys_KeysAndTextReachALiveSessionInEveryReachableState;
-// 156 "Queue agent session shows no Screen" moved to AgentsPage.sessionView.test.tsx.
-
-test("156. Error-blocked session, Type and Enter get out", async ({ page, start }) => {
-  const fixture = await start("agents-blocked")
-  await page.setViewportSize({ width: 1280, height: 800 })
-  const errored = (await sessions(fixture)).find((s) => s.failure?.label === "Agent hit an error")!
-  await openScreen(page, errored.id, "Show screen")
-
-  // Show screen is the notice's only button. The composer stays off while the session is Blocked, with no
-  // reason line of its own: the notice explains.
-  await screenDialog(page).getByRole("button", { name: "Close", exact: true }).click()
-  await expect(failure(page).getByRole("button")).toHaveText(["Show screen"])
-  await expect(sendButton(page)).toBeDisabled()
-  await expect(composer(page).getByText(/^Blocked\./)).toHaveCount(0)
-
-  await page.getByRole("button", { name: "Show screen", exact: true }).click()
-  await typeBox(page).fill("go on")
-  await typeButton(page).click()
-  // The typed text shows on the settled screen, marked, with no Refresh.
-  await expectMarkedRow(page, "go on")
-  await keyButton(page, "Enter").click()
-  await expect.poll(() => stateOf(fixture, errored.id)).not.toBe("blocked")
-})
+// 156 "Queue agent session shows no Screen" moved to AgentsPage.sessionView.test.tsx;
+// 156 "Type refuses !x" moved to the Go test TestWebAttach_BangPasteRefusedAndNotTyped.
 
 const BASH_DIALOG = [
   "────────────────────",
@@ -258,4 +220,22 @@ test("160. Phone, key input and Blocked notices", async ({ page, start }) => {
     expect(box.x + box.width, name).toBeLessThanOrEqual(390)
   }
   expect(await pageFits()).toBe(true)
+
+  // 156 "Error-blocked session, Type and Enter get out", at the phone width: last, since it ends the block.
+  const errored = (await sessions(fixture)).find((s) => s.failure?.label === "Agent hit an error")!
+  await openScreen(page, errored.id, "Show screen")
+  // Show screen is the notice's only button. The composer stays off while the session is Blocked, with no
+  // reason line of its own: the notice explains.
+  await screenDialog(page).getByRole("button", { name: "Close", exact: true }).click()
+  await expect(failure(page).getByRole("button")).toHaveText(["Show screen"])
+  await expect(sendButton(page)).toBeDisabled()
+  await expect(composer(page).getByText(/^Blocked\./)).toHaveCount(0)
+
+  await page.getByRole("button", { name: "Show screen", exact: true }).click()
+  await typeBox(page).fill("go on")
+  await typeButton(page).click()
+  // The typed text shows on the settled screen, marked, with no Refresh.
+  await expectMarkedRow(page, "go on")
+  await keyButton(page, "Enter").click()
+  await expect.poll(() => stateOf(fixture, errored.id)).not.toBe("blocked")
 })

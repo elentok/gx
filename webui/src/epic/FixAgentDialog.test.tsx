@@ -7,6 +7,7 @@ import type { FixAgentRequest } from "../generated/server"
 import { focusTopDialog } from "../ui/modal/layers"
 import { renderThemed } from "../ui/render"
 import { FixAgentDialog } from "./FixAgentDialog"
+import type { FixAgent } from "./fixAgent"
 
 afterEach(() => {
   cleanup()
@@ -86,6 +87,73 @@ test("a Codex project keeps Start gx agent enabled while Claude is logged out", 
   await renderGated("logged-out", "codex")
   await waitFor(() => expect(button("Start gx agent").disabled).toBe(false))
   expect(screen.queryByText("Claude is logged out")).toBeNull()
+})
+
+const FIX_PROMPT = "/gx-investigate demo:paused-epic/07 is paused for repair: Run failed"
+
+async function renderWithFix(fixAgent: FixAgent) {
+  vi.stubGlobal("fetch", async () => Response.json({ default: "claude", projects: [] }))
+  const conn = loginConnection("logged-in")
+  const router = createMemoryRouter(
+    [
+      {
+        path: "/",
+        element: (
+          <FixAgentDialog
+            prompt={FIX_PROMPT}
+            request={{ address: "demo:paused-epic/07" }}
+            fixAgent={fixAgent}
+            onClose={() => {}}
+          />
+        ),
+      },
+      { path: "/agents/*", element: <p>agent page</p> },
+    ],
+    { initialEntries: ["/"] },
+  )
+  renderThemed(
+    <conn.wrapper>
+      <RouterProvider router={router} />
+    </conn.wrapper>,
+  )
+  await act(async () => {})
+  return router
+}
+
+test("the dialog shows the prompt, and Copy writes it to the clipboard and reads Copied", async () => {
+  const writeText = vi.fn(async () => {})
+  vi.stubGlobal("navigator", { clipboard: { writeText } })
+  await renderWithFix(async () => ({ remote_control: false }))
+  expect(screen.getByText(FIX_PROMPT)).toBeTruthy()
+  await act(async () => button("Copy").click())
+  await waitFor(() => expect(button("Copied")).toBeTruthy())
+  expect(writeText).toHaveBeenCalledWith(FIX_PROMPT)
+})
+
+test("Start gx agent sends the request and opens the new agent's page", async () => {
+  const fixAgent = vi.fn(async () => ({
+    remote_control: false,
+    session: { id: "s-1" } as never,
+  }))
+  const router = await renderWithFix(fixAgent)
+  await act(async () => button("Start gx agent").click())
+  await waitFor(() => expect(router.state.location.pathname).toBe("/agents/s-1"))
+  expect(fixAgent).toHaveBeenCalledWith({ address: "demo:paused-epic/07" })
+})
+
+test("a refused Start shows the refusal in the dialog's alert and stays put", async () => {
+  const router = await renderWithFix(async () => ({
+    remote_control: false,
+    refused: true,
+    message: "an agent is already fixing demo:paused-epic/07",
+  }))
+  await act(async () => button("Start gx agent").click())
+  await waitFor(() =>
+    expect(screen.getByRole("alert").textContent).toContain(
+      "an agent is already fixing demo:paused-epic/07",
+    ),
+  )
+  expect(router.state.location.pathname).toBe("/")
 })
 
 test("Start gx agent turns off when the login blocks while the dialog is open", async () => {

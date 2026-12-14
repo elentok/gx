@@ -214,33 +214,18 @@ test("75. Tools in flight and Interrupt", async ({ page, start }) => {
   await expect(titleHeading(page)).toContainText("busy-renamed")
   await expect.poll(() => toolsFixture.input(toolsConv)).toContain("/rename busy-renamed")
   await expect(row).toHaveText("Working")
-  // A session whose only call is a file tool: the header shows the tool and the path.
-  await go(page, `#/agents/${tools[3].id}`)
-  await expect(row).toHaveText("Working · Read server/sessions/chat/read.go")
+  // The file-tool header and the "(+1 more)" popover on click, focus and Escape are in WorkingRow.test.tsx.
   await go(page, `#/agents/${tools[1].id}`)
   await expect(row).toContainText("searching: InFlightTool")
   const more = row.getByRole("button", { name: "(+1 more)" })
   await expect(more).toBeVisible()
   const popover = page.getByLabel("Other tools in flight")
-  await more.hover()
-  await expect(popover.getByRole("listitem")).toHaveText([
-    /tool\s*Read server\/sessions\/chat\/read\.go/,
-  ])
-  await page.mouse.move(0, 0)
-  await expect(popover).toHaveCount(0)
-  // Tab to the button opens it; Escape closes it.
-  await more.focus()
-  await expect(popover).toBeVisible()
-  await page.keyboard.press("Escape")
-  await expect(popover).toHaveCount(0)
   const confirm = page.getByRole("alertdialog", nav("Interrupt the agent?"))
   const interrupt = page.getByRole("button", { name: "Interrupt", exact: true })
   const isWorking = async (id: string) =>
     (await sessions(toolsFixture)).find((s) => s.id === id)!.status.state === "working"
   await expect(confirm).toHaveCount(0)
-  // The tooltip names the key on a wide screen.
-  await interrupt.hover()
-  await expect(interrupt).toHaveAttribute("title", /Esc/)
+  // The tooltip naming Esc, wide and phone, is in InterruptControl.test.tsx.
 
   // Esc closes the command palette first; no confirm opens.
   await page.keyboard.press("ControlOrMeta+p")
@@ -330,9 +315,7 @@ test("75. Tools in flight and Interrupt", async ({ page, start }) => {
   await more.dispatchEvent("click")
   await expect(popover).toBeVisible()
   await expect(popover.getByRole("listitem")).toHaveCount(1)
-  // A phone has no key: the tooltip does not name Esc and Esc opens nothing.
-  await expect(interrupt).toBeVisible()
-  await expect(interrupt).not.toHaveAttribute("title", /Esc/)
+  // A phone has no key: Esc opens nothing.
   // Esc closes the popover first; close it so the next Esc reaches the phone guard.
   await expect(async () => {
     await page.keyboard.press("Escape")
@@ -385,17 +368,4 @@ test("103. Rate-limit hold", async ({ page, start }) => {
   await expect(mark).toHaveCount(0, holdEnds)
   await go(page, "#/e/demo:waiting-epic")
   await afterTick(() => expect(verdict("waiting-epic")).toHaveCount(0, { timeout: 1_000 }))
-})
-
-test("104. Usage gate and override", async ({ page, start }) => {
-  await start("usage-gated")
-  const verdict = page
-    .locator('a[href$="/t/demo:gated-epic/01"]')
-    .filter({ hasNotText: "→" })
-    .locator("[data-verdict]")
-
-  await go(page, "#/e/demo:gated-epic")
-  await expect(verdict).toContainText(/Claude usage: 99% of the weekly limit, resets /)
-  await verdict.locator("..").getByRole("button", { name: "Override" }).click()
-  await expect(verdict).toHaveCount(0)
 })

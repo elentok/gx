@@ -1,238 +1,12 @@
 import type { Locator, Page } from "@playwright/test"
-import { card, expect, nav, renderedText, sessionRows, test, type Fixture } from "./fixture"
+import { expect, nav, renderedText, test } from "./fixture"
 
 const openDesign = async (page: Page) => {
   await page.evaluate(() => (location.hash = "#/d/demo:design-epic"))
   await expect(page.getByRole("button", nav("Start design session"))).toBeVisible()
 }
 
-const moreActions = (page: Page) =>
-  page.getByTestId("page-header-actions").getByRole("button", nav("More actions"))
-const actionsMenu = (page: Page) => page.getByRole("menu", nav("More actions"))
-
-test.describe("72. Design actions menu", () => {
-  test("two live sessions: popover under ⋯ at 1440px, the list shows the shown one, switches and stops", async ({
-    page,
-    start,
-  }) => {
-    const fixture = await start("design-two-live")
-    await page.setViewportSize({ width: 1440, height: 900 })
-    await expect(card(page, "design-epic")).toBeVisible()
-    await page.evaluate(() => (location.hash = "#/d/demo:design-epic"))
-    await expect(page.getByRole("group", nav("Questions"))).toBeVisible()
-
-    // The footer reads Add image, Note, Auto, Send left to right, with no separator and 12px above, none below.
-    const footer = page.getByRole("form", nav("Composer"))
-    await expect(footer).toHaveCSS("border-top-width", "0px")
-    await expect(footer).toHaveCSS("padding-top", "12px")
-    await expect(footer).toHaveCSS("padding-bottom", "0px")
-    const names = [/^Add image$/, /^Note$/, /^Auto:/, /^Send/]
-    const xs: number[] = []
-    for (const name of names) {
-      const b = footer.getByRole("button", { name })
-      await expect(b).toBeVisible()
-      xs.push((await b.boundingBox())!.x)
-    }
-    expect(xs).toEqual([...xs].sort((a, b) => a - b))
-
-    const trigger = (await moreActions(page).boundingBox())!
-    // A round ghost button: 36px on desktop, no square border at rest.
-    expect(trigger.width).toBe(36)
-    expect(trigger.height).toBe(36)
-    await expect(moreActions(page)).toHaveCSS("border-top-width", "0px")
-    await expect(moreActions(page)).toHaveCSS("border-top-left-radius", "9999px")
-    // Level with the title row, not below it: the Progress sidebar starts under the header.
-    const title = (await page.getByRole("heading", { level: 1 }).first().boundingBox())!
-    expect(trigger.y).toBeLessThan(title.y + title.height)
-    // The last child of the header actions, right of the status ring.
-    const slot = page.getByTestId("page-header-actions")
-    await expect(slot).toBeVisible()
-    expect(
-      await slot.evaluate(
-        (el) => el.lastElementChild?.querySelector("button[aria-label='More actions']") !== null,
-      ),
-    ).toBe(true)
-    const ring = (await slot.locator("[data-kind][data-tone]").first().boundingBox())!
-    expect(ring.x + ring.width).toBeLessThanOrEqual(trigger.x)
-
-    // Menu button states: hover fills, Tab shows an outline, open shows a border.
-    const rest = await moreActions(page).evaluate((el) => getComputedStyle(el).backgroundColor)
-    await moreActions(page).hover()
-    await expect
-      .poll(() => moreActions(page).evaluate((el) => getComputedStyle(el).backgroundColor))
-      .not.toBe(rest)
-    await page.mouse.move(0, 0)
-    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
-    await expect(async () => {
-      await page.keyboard.press("Tab")
-      await expect(moreActions(page)).toBeFocused({ timeout: 300 })
-    }).toPass()
-    // The global focus ring is a box-shadow, not an outline.
-    expect(await moreActions(page).evaluate((el) => getComputedStyle(el).boxShadow)).not.toBe(
-      "none",
-    )
-
-    await moreActions(page).click()
-    const menu = actionsMenu(page)
-    await expect(moreActions(page)).not.toHaveCSS("box-shadow", "none")
-    await expect(menu.getByTestId("grab-handle")).toHaveCount(0)
-    // The positioner places the popover after it mounts, so wait for it to leave the origin.
-    await expect
-      .poll(async () => (await menu.boundingBox())!.y)
-      .toBeGreaterThanOrEqual(trigger.y + trigger.height)
-    const box = (await menu.boundingBox())!
-    expect(box.x).toBeLessThan(trigger.x + trigger.width)
-    expect(box.x + box.width).toBeGreaterThan(trigger.x)
-
-    await expect(menu.getByText("Live sessions · 2")).toBeVisible()
-    // The model lives in the composer footer, so the Agent block holds no Model row at any width.
-    await expect(menu.getByText("Agent", { exact: true })).toBeVisible()
-    await expect(menu.getByText("Tier", { exact: true })).toBeVisible()
-    await expect(menu.getByText("Model", { exact: true })).toHaveCount(0)
-    await page.keyboard.press("Escape")
-    await expect(menu).toHaveCount(0)
-    await page.setViewportSize({ width: 375, height: 800 })
-    await moreActions(page).click()
-    await expect(menu.getByText("Tier", { exact: true })).toBeVisible()
-    await expect(menu.getByText("Effort", { exact: true })).toBeVisible()
-    await expect(menu.getByText("Model", { exact: true })).toHaveCount(0)
-    // Escape goes to the menu once focus is inside it.
-    await expect(async () => {
-      await page.keyboard.press("Escape")
-      await expect(menu).toHaveCount(0, { timeout: 500 })
-    }).toPass()
-    await page.setViewportSize({ width: 1440, height: 900 })
-    await moreActions(page).click()
-    const shown = menu.getByRole("menuitem", { name: /^design-epic/ })
-    await expect(shown).toHaveAttribute("aria-current", "true")
-    await expect(shown).toContainText("✓")
-    // On the shared stepped-session model a Design is labelled Design, never Triage, and links to no Triage page.
-    await expect(page.getByRole("img", nav("Triage"))).toHaveCount(0)
-    await expect(page.locator("a[href^='#/triage/']")).toHaveCount(0)
-    expect(
-      JSON.parse(await fixture.cli("agents", "list", "--json")).some(
-        (s: { design?: boolean; flow?: string }) => s.design && s.flow === "design",
-      ),
-    ).toBe(true)
-    await expect(menu.getByRole("menuitem", nav("Stop design-epic"))).toHaveCount(0)
-    const other = menu.getByRole("menuitem", { name: /^Claude Code/ })
-    await expect(other).toHaveAttribute("aria-current", "false")
-    await expect(menu.getByRole("menuitem", nav("Stop Claude Code"))).toBeVisible()
-
-    // Picking the other row shows it: it has no round, so the Questions sheet goes.
-    await other.click()
-    await expect(page.getByRole("group", nav("Questions"))).toHaveCount(0)
-
-    await moreActions(page).click()
-    await expect(menu.getByRole("menuitem", { name: /^Claude Code/ })).toHaveAttribute(
-      "aria-current",
-      "true",
-    )
-    const before = await sessionRows(fixture, "design-epic")
-    expect(before.filter((r) => /exited/.test(r))).toHaveLength(0)
-    await menu.getByRole("menuitem", nav("Stop design-epic")).click()
-    // The menu closes and the shared Stop confirm names that session.
-    const confirm = page.getByRole("alertdialog")
-    await expect(menu).toHaveCount(0)
-    await expect(confirm).toContainText("Stop design-epic")
-    // The shown "Claude Code" session's row does not name the epic, so count every exited row.
-    const exitedCount = async () =>
-      (await fixture.cli("agents", "list")).split("\n").filter((r) => /exited/.test(r)).length
-    expect(await exitedCount()).toBe(0)
-    await confirm.getByRole("button", { name: /^Stop/ }).click()
-    await expect.poll(exitedCount).toBe(1)
-
-    // The page's own Stop ends the shown live session after a confirm: Cancel is focused, Esc keeps it.
-    await moreActions(page).click()
-    await menu.getByRole("menuitem", { name: "Stop", exact: true }).click()
-    await expect(confirm.getByRole("button", { name: /^Cancel/ })).toBeFocused()
-    await page.keyboard.press("Escape")
-    await expect(confirm).toHaveCount(0)
-    expect(await exitedCount()).toBe(1)
-    await moreActions(page).click()
-    await menu.getByRole("menuitem", { name: "Stop", exact: true }).click()
-    await confirm.getByRole("button", { name: /^Stop/ }).click()
-    await expect.poll(exitedCount).toBe(2)
-    // The Design stays, and with the shown session exited the page offers no Stop.
-    await expect(moreActions(page)).toBeVisible()
-    await moreActions(page).click()
-    await expect(menu.getByRole("menuitem", { name: "Open design epic" })).toBeVisible()
-    await expect(menu.getByRole("menuitem", { name: "Stop", exact: true })).toHaveCount(0)
-  })
-})
-
-test.describe("72b. Design menu before Start", () => {
-  test("the button exists before Start and the menu holds Open design epic, View map, Move, Hold, Archive and Copy ID", async ({
-    page,
-    start,
-  }) => {
-    await start("design")
-    await openDesign(page)
-    await moreActions(page).click()
-    const menu = actionsMenu(page)
-    await expect(menu.getByRole("menuitem").first()).toHaveText("Open design epic")
-    await expect(menu.getByRole("menuitem")).toHaveText([
-      "Open design epic",
-      "View map",
-      /^Show diff/,
-      /^Move to workspace/,
-      "Hold",
-      "Archive",
-      "Copy ID",
-    ])
-    await page.keyboard.press("Escape")
-
-    // Last step: a second start() moves the page to the new fixture's origin.
-    await retroStepOfDoneDesign(page, await start("retro-links"))
-  })
-})
-
-// The Retro step of a done Design whose implementation epic's Retro is still queued.
-async function retroStepOfDoneDesign(page: Page, fixture: Fixture) {
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await page.evaluate(() => (location.hash = "#/d/demo:rl-done"))
-  const progress = page.getByRole("region", nav("Progress"))
-  const retro = progress.locator('li[data-step="retro"]')
-  await expect(progress.locator('li[data-step="done"] + li[data-step="retro"]')).toBeVisible()
-  await expect(retro).toHaveAttribute("data-state", "current")
-  await expect(retro).toContainText("▶")
-  await expect(retro.getByRole("link", nav("Design: done"))).toHaveAttribute(
-    "href",
-    "#/t/demo:one-offs/07",
-  )
-  await expect(retro.getByRole("link", nav("Implementation: queued"))).toHaveAttribute(
-    "href",
-    "#/t/demo:one-offs/04",
-  )
-  // The Retro step does not count towards the ring.
-  await expect(
-    page.getByTestId("page-header-actions").locator("[data-kind][data-tone]"),
-  ).toContainText("100%")
-
-  await page.setViewportSize({ width: 390, height: 844 })
-  await page.getByRole("button", nav("Show progress steps")).click()
-  const sheet = page.getByRole("dialog", nav("Design progress steps"))
-  await expect(sheet.getByText("Progress · 100%")).toBeVisible()
-  await expect(sheet.getByRole("link", nav("Implementation: queued"))).toBeVisible()
-
-  // The open sheet follows a CLI cancel without a reload.
-  await fixture.cli("server", "tickets", "cancel", "demo:one-offs/04")
-  await expect(sheet.getByText("Implementation: skipped")).toBeVisible()
-  await expect(sheet.getByRole("link", nav("Implementation: queued"))).toHaveCount(0)
-}
-
-test.describe("128. Copy ID (Design)", () => {
-  test("Copy ID puts <project>:<name> on the clipboard", async ({ page, start, context }) => {
-    await context.grantPermissions(["clipboard-read", "clipboard-write"])
-    await start("design")
-    await openDesign(page)
-    await moreActions(page).click()
-    await expect(actionsMenu(page).getByRole("menuitem", nav("View map"))).toBeVisible()
-    await actionsMenu(page).getByRole("menuitem", nav("Copy ID")).click()
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("demo:design-epic")
-  })
-})
-
+// The font-size tokens are CSS variables that jsdom does not resolve, so the text-size reads stay in a real engine.
 const fontSize = async (el: Locator) => {
   await expect(el).toBeVisible()
   return el.evaluate((node) => getComputedStyle(node).fontSize)
@@ -240,7 +14,7 @@ const fontSize = async (el: Locator) => {
 
 // One Design at a short viewport: a move starts at the question's title, the header and Prev/Next stay put
 // while the body scrolls, and the Send popover sits above Send.
-test.describe("74. Question sheet layout", () => {
+test.describe("74. Question sheet layout (+75)", () => {
   test.use({ viewport: { width: 1280, height: 600 } })
 
   test("a move starts at the title, the rows stay put, the popover sits above Send", async ({
@@ -256,6 +30,19 @@ test.describe("74. Question sheet layout", () => {
     const popover = page.getByRole("alertdialog", nav("Unanswered questions"))
     const composer = page.locator('[aria-label="Composer"]')
     await expect(questions.getByText("Q8 - Which store?")).toBeVisible()
+
+    // Text size (flow 75, merged here): the font size does not depend on this viewport.
+    expect(await fontSize(questions.getByText("Q8 - Which store?"))).toBe("24px")
+    expect(await fontSize(questions.getByText("SQLite or files?"))).toBe("17px")
+    expect(await fontSize(questions.getByText("0 of 2 answered"))).toBe("13px")
+    expect(
+      await fontSize(
+        questions
+          .getByRole("button", { name: /SQLite/ })
+          .locator(":scope > *")
+          .first(),
+      ),
+    ).toBe("16px")
 
     const dot = questions.getByRole("button", { name: /^Question 8(, answered)?$/ })
     const dot8b = questions.getByRole("button", nav("Question 8b"))
@@ -389,33 +176,14 @@ test.describe("74. Question sheet layout", () => {
       )
         expect(box.x + box.width, "Send is right-most").toBeLessThanOrEqual(sendBox.x + 1)
     }
-  })
-})
 
-// The font-size tokens are CSS variables that jsdom does not resolve, so this stays a real-engine flow.
-test.describe("75. Text size", () => {
-  test("chat, prompt, choice, titles, body and meta text", async ({ page, start }) => {
-    await start("design", { autoAdvanceDelay: "1h" })
-    await openDesign(page)
-    await page.getByRole("button", nav("Start design session")).click()
-
-    // Questions view.
-    const questions = page.getByRole("group", nav("Questions"))
-    await expect(questions.getByText("Q8 - Which store?")).toBeVisible()
-    expect(await fontSize(questions.getByText("Q8 - Which store?"))).toBe("24px")
-    expect(await fontSize(questions.getByText("SQLite or files?"))).toBe("17px")
-    expect(await fontSize(questions.getByText("0 of 2 answered"))).toBe("13px")
-    const choice = questions.getByRole("button", { name: /SQLite/ })
-    expect(await fontSize(choice.locator(":scope > *").first())).toBe("16px")
-
-    // Send a round with a note, so the chat has a prompt.
+    // Send a round with a note, so the chat has a prompt (flow 75, merged here).
     await page.getByRole("button", nav("Note")).click()
     await page.getByRole("textbox", nav("Message")).fill("prompt size probe")
-    await choice.click()
+    // Q8 is already answered by the passes above; answer Q8b.
+    await dot8b.click()
     await questions.getByRole("button", { name: /Yes/ }).click()
-    await page.getByRole("button", nav("Send answers")).click()
-
-    // Chat view: the message and the prompt. Send already shows the chat.
+    await send.click()
     await expect(page.getByText("Two questions before the spec.")).toBeVisible()
     expect(await fontSize(page.getByText("Two questions before the spec."))).toBe("16px")
     expect(await fontSize(page.getByText("prompt size probe"))).toBe("16px")

@@ -3,14 +3,15 @@ import type { SessionInfo } from "../src/generated/server"
 import { history } from "./draftKit"
 import { expect, nav, test, type Fixture } from "./fixture"
 import {
+  addInput,
   ask,
   chatOf,
   composer,
-  created,
   freshVisit,
   go,
   messageBox,
   moreActions,
+  png,
   PNG,
   REPLY,
   sendButton,
@@ -135,44 +136,7 @@ test("78. Send refused", async ({ page, start }) => {
 
 // 79 "Keyboard send" (x3) moved to AgentComposer.test.tsx and design/Composer.test.tsx ("design page: the key ...").
 
-test("91. Removed session draft", async ({ page, start }) => {
-  const fixture = await start("agents")
-  const exited = (await sessions(fixture)).find((s) => s.status.state === "exited")!
-  await page.setViewportSize({ width: 1280, height: 800 })
-  const draftKey = `gx.draft.composer.${exited.id}`
-  const stored = () => page.evaluate((k) => localStorage.getItem(k), draftKey)
-
-  // The draft is written in a tab that is then closed.
-  const tab = await freshVisit(page, `/#/agents/${exited.id}`)
-  await messageBox(tab).fill("a draft for a dead session")
-  await expect(composer(tab).getByText("Exited. Restore it to send.")).toBeVisible()
-  await expect.poll(stored).toBe("a draft for a dead session")
-  await tab.close()
-
-  // Removing the session and opening the Epics page drops the draft.
-  await fixture.cli("agents", "remove", exited.id)
-  await go(page, "#/")
-  await expect.poll(stored).toBeNull()
-
-  // A new session starts empty. Ids are random, so it cannot reuse the removed one's label.
-  const before = await sessions(fixture)
-  await fixture.cli(
-    "agents",
-    "create",
-    "--project",
-    "demo",
-    "--name",
-    exited.id,
-    "--prompt",
-    "hello",
-  )
-  const made = await created(fixture, before)
-  await go(page, `#/agents/${made.id}`)
-  await expect(messageBox(page)).toHaveValue("")
-  await expect(composer(page).getByText("Draft saved in this browser")).toHaveCount(0)
-})
-
-test("93. Shared draft", async ({ page, start }) => {
+test("93. Shared draft (+189, +194)", async ({ page, start }) => {
   const fixture = await start("design", { autoAdvanceDelay: "1h" })
   await page.setViewportSize({ width: 1280, height: 800 })
   await go(page, "#/d/demo:design-epic")
@@ -202,11 +166,24 @@ test("93. Shared draft", async ({ page, start }) => {
   await box.fill("typed on Design")
   await expect(messageBox(agentsPage)).toHaveValue("typed on Design")
 
+  // Two images added on the design page show on the Agents page of the same session.
+  await addInput(page).setInputFiles([png(1), png(2)])
+  await expect(thumbs(page)).toHaveCount(2)
+  await expect(thumbs(agentsPage)).toHaveCount(2)
+
   // Send answers sends it as the note, and both boxes are empty after.
   await questions.getByRole("button", { name: /Yes/ }).click()
   await page.getByRole("button", nav("Send answers")).click()
   await expect.poll(() => fixture.cli("agents", "chat", design.id)).toContain("typed on Design")
   await expect(messageBox(agentsPage)).toHaveValue("")
+  await expect(thumbs(page)).toHaveCount(0)
+
+  // The answers reach the agent with both images pasted before them.
+  const conv = (await chatOf(fixture, design.id)).conversation_id
+  await expect.poll(async () => fixture.input(conv)).toContain("Q8 - Which store?")
+  const input = await fixture.input(conv)
+  expect(input.split("/images/").length - 1).toBe(2)
+  expect(input.lastIndexOf("/images/")).toBeLessThan(input.indexOf("Q8 - Which store?"))
   await page.getByRole("button", nav("Note")).click()
   await expect(box).toHaveValue("")
   await agentsPage.close()

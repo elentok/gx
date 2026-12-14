@@ -518,6 +518,17 @@ it instead. Don't re-run the test to get raw output.
 
 Claiming already writes `status: claimed` for you — never write it yourself.
 
+## New e2e flows
+
+- Try vitest or a Go test first.
+- Need a flow the spec did not approve? Leave `maxFlows` unchanged and pause the ticket with
+  `gx tickets ask`. Name the flow title, the scenario and the reason. The Person ends the pause with
+  Answer or Resume. No flow is added inside a running Design; it waits for the next Design.
+- A flow split only for the 45 s limit counts as a new flow.
+- A fix ticket with no Design raises the cap by 0.
+- The guard counts only the approved N in the spec's `New e2e flows: N` line. Edits of N on the
+  branch count for nothing.
+
 ## E2e work: one order
 
 For a new or changed Playwright flow, do these steps in this order. Run a step again only when a

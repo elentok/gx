@@ -3,8 +3,8 @@ import { readFile, rm } from "node:fs/promises"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import type { Page } from "@playwright/test"
-import { expect, test, touch, type Fixture } from "./fixture"
-import { ask, go, pickView, viewSwitch } from "./agentsKit"
+import { expect, test, type Fixture } from "./fixture"
+import { ask, go, pickView } from "./agentsKit"
 
 // The id of the session that runs in dir.
 async function sessionIn(fixture: Fixture, dir: string): Promise<string> {
@@ -174,57 +174,15 @@ test("204. Hosted files, wide", async ({ page, start }) => {
 
   // Step 8: hover cards, one per kind.
   await go(page, `#/agents/${sessionId}`)
-  await ask(
-    fixture,
-    sessionId,
-    "Previews: docs/plans/host-files.md .scratch/flow.mmd mocks/04-viewer.html docs/plans/pic.png server/files/handler.go:42 big.log doc.pdf blob.bin logo.svg",
-  )
+  await ask(fixture, sessionId, "Previews: docs/plans/pic.png")
   const previews = page
     .locator("p, div")
     .filter({ hasText: /^Previews:/ })
     .last()
-  // The cards of every chat link stay mounted, closed; only the open one counts.
+  // The cards of every chat link stay mounted, closed; only the open one counts. The other kinds are in vitest.
   const hoverCard = page.locator("[data-file-hover-card][data-state='open']")
-  const body = hoverCard.locator("[data-preview-body]")
-  const previewLink = (name: string) => previews.getByRole("link", { name, exact: true })
-  const hoverOver = async (name: string) => {
-    const l = previewLink(name)
-    await expect(l).toBeVisible()
-    await l.hover()
-    await expect(hoverCard).toBeVisible()
-    return l
-  }
-  const leave = async () => {
-    await page.mouse.move(0, 0)
-    await expect(hoverCard).toHaveCount(0)
-  }
-  await hoverOver("docs/plans/host-files.md")
-  await expect(body).toContainText("Host files plan")
-  await leave()
-  await hoverOver(".scratch/flow.mmd")
-  await expect(body.locator("svg")).toBeVisible()
-  await leave()
-  await hoverOver("mocks/04-viewer.html")
-  await expect(body).toHaveAttribute("data-preview-body", "html")
-  await expect(body).toContainText("No live preview")
-  await expect(hoverCard.locator("iframe")).toHaveCount(0)
-  await leave()
-  await hoverOver("docs/plans/pic.png")
-  await expect(body.locator("img")).toBeVisible()
-  await leave()
-  await hoverOver("server/files/handler.go:42")
-  await expect(body.locator("[data-line='42']")).toHaveAttribute("aria-current", "true")
-  await leave()
-  for (const name of ["big.log", "doc.pdf"]) {
-    await hoverOver(name)
-    await expect(body).toContainText("No preview")
-    await leave()
-  }
-  // Keyboard focus opens the card; Escape closes it.
-  await previewLink("big.log").focus()
-  await expect(hoverCard).toBeVisible()
-  await page.keyboard.press("Escape")
-  await expect(hoverCard).toHaveCount(0)
+  await previews.getByRole("link", { name: "docs/plans/pic.png", exact: true }).hover()
+  await expect(hoverCard.locator("[data-preview-body] img")).toBeVisible()
 
   // Step 9: the viewer, one kind at a time.
   const bar = page.getByTestId("viewer-bar")
@@ -232,28 +190,9 @@ test("204. Hosted files, wide", async ({ page, start }) => {
   const source = bar.getByRole("button", { name: "Source" })
   const rawLink = bar.getByRole("link", { name: "Raw" })
   const download = bar.getByRole("link", { name: "Download" })
-  await view("docs/plans/other.md")
-  await expect(page.getByRole("heading", { name: "Other", level: 1 })).toBeVisible()
-  await expect(source).toHaveAttribute("aria-pressed", "false")
-  await source.click()
-  await expect(source).toHaveAttribute("aria-pressed", "true")
-  await expect(page.getByTestId("code-view")).toContainText("## Install")
   await view(".scratch/flow.mmd")
   await expect(page.getByTestId("mermaid-view").locator("svg")).toBeVisible()
   expect(bundleRequests.length).toBeGreaterThan(0)
-  await view("mocks/04-viewer.html")
-  await expect(page.getByText("Sandboxed page, scripts allowed, no access to gx")).toBeVisible()
-  await view("server/files/handler.go")
-  await expect(page.getByTestId("code-view").locator("[data-line='42']")).toBeVisible()
-  await view("logo.svg")
-  await expect(page.locator("img[src*='logo.svg']")).toBeVisible()
-  expect(await page.evaluate(() => (window as { svgRan?: boolean }).svgRan)).toBeUndefined()
-  for (const name of ["big.log", "blob.bin"]) {
-    await view(name)
-    await expect(rawLink).toBeVisible()
-    await expect(download).toBeVisible()
-    await expect(source).toHaveCount(0)
-  }
 
   // Step 10: doc.pdf has Raw and Download, no Source; Raw is a PDF with the sandbox header.
   await view("doc.pdf")
@@ -277,25 +216,12 @@ test("204. Hosted files, wide", async ({ page, start }) => {
   await view("docs/plans/host-files.md")
   const md = page.getByTestId("markdown-view")
   await expect(md.getByRole("heading", { name: "Host files plan", level: 1 })).toBeVisible()
-  await expect(md.locator("svg[aria-roledescription='flowchart']")).toBeVisible()
-  const handlerLink = md.getByRole("link", { name: "the handler" })
-  await expect(handlerLink).toHaveAttribute("href", /#\/files\/.*\/server\/files\/handler\.go$/)
-  const picture = md.getByRole("img", { name: "pic" })
-  await expect(picture).toHaveAttribute("src", /\/v1\/files\//)
-  await expect
-    .poll(() => picture.evaluate((i: HTMLImageElement) => i.naturalWidth))
-    .toBeGreaterThan(0)
   const fetchedBefore = fileFetches.length
   const install = md.getByRole("heading", { name: "Install steps" })
   await expect(install).not.toBeInViewport()
   await md.getByRole("link", { name: "the install steps" }).click()
-  await expect(page).toHaveURL(/heading=install-steps/)
   await expect(install).toBeInViewport()
   expect(fileFetches).toHaveLength(fetchedBefore)
-  await md.getByRole("link", { name: "other.md#install" }).click()
-  await expect(page).toHaveURL(/docs\/plans\/other\.md\?heading=install/)
-  // The link's own hover card renders other.md too, so look in the page's Markdown only.
-  await expect(md.getByRole("heading", { name: "Install", level: 2, exact: true })).toBeInViewport()
 
   // Step 12: Copy link puts the stable viewer link on the clipboard.
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
@@ -389,73 +315,3 @@ async function checkMockCapture(page: Page) {
   await expect(page.evaluate(capture)).rejects.toThrow("http://capture.test/css/nope.css")
   await page.close()
 }
-
-// The bottom sheet needs the real (hover: none) media query, so this flow gets its own touch context.
-test.describe("205. Hosted files, phone", () => {
-  test.use({ ...touch, viewport: { width: 390, height: 844 } })
-
-  test("a tap opens the bottom sheet, Copy link copies the viewer link, Open goes to the viewer", async ({
-    page,
-    start,
-  }) => {
-    const fixture = await start("host-files")
-    const hf = fixture.hostFiles!
-    await go(page, "#/")
-    expect(await page.evaluate(() => matchMedia("(hover: none)").matches)).toBe(true)
-
-    const sessionId = await sessionIn(fixture, hf.repo)
-    await go(page, `#/agents/${sessionId}`)
-    // A tap, not `pickView`: its mouse click leaves a pointer where the toasts show, and a hovered toast never
-    // closes.
-    await viewSwitch(page).getByRole("button", { name: /^Chat/ }).tap()
-    await expect(page.getByText("I wrote the plan to")).toBeVisible()
-    const message = page
-      .locator("p, div")
-      .filter({ hasText: /^I wrote the plan to/ })
-      .last()
-    const sheet = page.locator("[data-file-sheet]")
-    const hoverCard = page.locator("[data-file-hover-card][data-state='open']")
-
-    // Story 38: a tap opens the sheet with the preview, Open and Copy link; the page does not navigate.
-    const before = page.url()
-    await message.getByRole("link", { name: "docs/plans/host-files.md" }).tap()
-    await expect(sheet).toBeVisible()
-    await expect(sheet).toContainText("Host files plan")
-    await expect(sheet.getByRole("link", { name: "Open" })).toBeVisible()
-    await expect(sheet.getByRole("button", { name: "Copy link" })).toBeVisible()
-    await expect(hoverCard).toHaveCount(0)
-    expect(page.url()).toBe(before)
-
-    // Story 39: Copy link puts the stable viewer link on the clipboard.
-    await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
-    await sheet.getByRole("button", { name: "Copy link" }).tap()
-    await expect(page.getByText("Link copied")).toBeVisible()
-    const copied = await page.evaluate(() => navigator.clipboard.readText())
-    const stable = (
-      await fixture.cli("files", "url", join(hf.repo, "docs/plans/host-files.md"))
-    ).trim()
-    expect(copied).toBe(stable)
-    expect(copied).toContain("#/files/")
-
-    // Tap outside closes the sheet; a Mermaid file shows the same sheet with its own preview.
-    // Toasts cover the tap point: "Link copied", and the chat's "Done", which takes taps even while it
-    // fades out. So every toast must be gone, found by CSS as the open modal hides them from role
-    // queries. No close button is used, as that press could close the sheet.
-    await expect(page.locator("[data-scope='toast'][data-part='root']")).toHaveCount(0)
-    await page.touchscreen.tap(195, 40)
-    await expect(sheet).toHaveCount(0)
-    await message.getByRole("link", { name: "~/dev/gx/.scratch/flow.mmd" }).tap()
-    await expect(sheet).toBeVisible()
-    await expect(sheet.locator("svg")).toBeVisible()
-    await expect(sheet.getByRole("link", { name: "Open" })).toBeVisible()
-    await page.touchscreen.tap(195, 40)
-    await expect(sheet).toHaveCount(0)
-
-    // Open goes to the viewer for that file.
-    await message.getByRole("link", { name: "docs/plans/host-files.md" }).tap()
-    await expect(sheet).toBeVisible()
-    await sheet.getByRole("link", { name: "Open" }).tap()
-    await expect(page).toHaveURL(/#\/files\/.*\/docs\/plans\/host-files\.md/)
-    await expect(page.getByRole("heading", { name: "Host files plan", level: 1 })).toBeVisible()
-  })
-})

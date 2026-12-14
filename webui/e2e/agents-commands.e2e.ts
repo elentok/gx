@@ -1,11 +1,8 @@
-import { writeFile } from "node:fs/promises"
-import { join } from "node:path"
 import type { Page } from "@playwright/test"
-import { expect, holdRoute, nav, test, touch } from "./fixture"
+import { expect, nav, test, touch } from "./fixture"
 import {
   claudeIdle,
   commandMenu,
-  commandNames,
   commandRows,
   go,
   messageBox,
@@ -13,52 +10,8 @@ import {
   promptBox,
 } from "./agentsKit"
 
-/** Whether a command of that name is in the open menu. */
-const hasName = (page: Parameters<typeof commandRows>[0], name: string) =>
-  commandNames(page).then((names) => names.includes(name))
-
-test("149. Command list freshness and failure, refresh", async ({ page, start }) => {
-  // The server serves a list from its cache for a second; the page keeps its own for a minute.
-  const fixture = await start("agents-commands", { commandListAge: "1s" })
-  const session = await claudeIdle(fixture)
-  const other = await claudeIdle(fixture, 1)
-  await page.setViewportSize({ width: 1280, height: 800 })
-  await page.clock.install()
-  await go(page, `#/agents/${session.id}`)
-  const box = messageBox(page)
-  await box.fill("/")
-  await expect.poll(() => hasName(page, "/html-skill")).toBe(true)
-
-  // Escaped text shows plain, and a skill only a person can run shows. The fake never lists a
-  // user-invocable:false skill, so its absence has no row to check.
-  await expect(commandRows(page).filter({ hasText: "Turn a <template> into a page" })).toHaveCount(
-    1,
-  )
-  expect(await hasName(page, "/deploy-notes")).toBe(true)
-
-  // A skill added to the directory shows after the refresh; the cached rows show at once.
-  await writeFile(
-    join(session.dir, ".agentfake-commands.json"),
-    JSON.stringify({
-      entries: [
-        { name: "html-skill", description: "Turn a <template> into a page" },
-        { name: "late-skill", description: "Added after the first read" },
-      ],
-    }),
-  )
-  await go(page, `#/agents/${other.id}`)
-  await new Promise((resolve) => setTimeout(resolve, 1500))
-  await page.clock.fastForward(61_000)
-  const release = await holdRoute(page, "**/v1/sessions/commands*")
-  await go(page, `#/agents/${session.id}`)
-  await box.fill("/")
-  await expect.poll(() => hasName(page, "/deploy-notes")).toBe(true)
-  expect(await hasName(page, "/late-skill")).toBe(false)
-  release()
-  await expect.poll(() => hasName(page, "/late-skill")).toBe(true)
-  expect(await hasName(page, "/deploy-notes")).toBe(false)
-})
-
+// 149 (command list freshness and failure) moved to the Go tests TestSessionCommands_* (sessioncommands_test.go)
+// and useCommandList.test.tsx.
 // 150 (Codex command menu) and 151 (menu on the design page and First prompt) moved to vitest:
 // AgentsPage.composer.test.tsx "completion menu", NewSessionForm.test.tsx, design/Composer.test.tsx.
 

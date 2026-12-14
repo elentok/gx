@@ -592,108 +592,34 @@ test("Worktree diff targets", async ({ page, start }) => {
     const box = await chip.boundingBox()
     expect(box!.x + box!.width).toBeLessThanOrEqual(390)
   })
-})
 
-test("Worktree diff edge states", async ({ page, start }) => {
-  await page.setViewportSize({ width: 1200, height: 900 })
-  const fixture = await start("worktree-diff", {})
-  const wt = fixture.worktreeDiff!
-  const chip = chipOf(page)
-  const notice = page.getByTestId("notice")
+  await test.step("the Show diff action opens each agent's worktree", async () => {
+    await page.setViewportSize({ width: 1200, height: 900 })
+    const showDiff = async (id: string) => {
+      await go(page, `#/agents/${id}`)
+      const trigger = page
+        .locator("header")
+        .getByRole("button", { name: "More actions", exact: true })
+      const menu = page.getByRole("menu", { name: "More actions" })
+      // Toasts cover this menu. Closing one can close it, and a click on an open menu's trigger does too.
+      await expect(async () => {
+        await dismissToasts(page)
+        if (!(await menu.isVisible())) await trigger.click({ timeout: 1_000 })
+        await menu.getByRole("menuitem", { name: "Show diff" }).click({ timeout: 1_000 })
+      }).toPass({ timeout: 20_000 })
+      await expect(chip).toBeVisible()
+    }
 
-  await test.step("a paused ticket's base: tracked run, blocker, feature branch", async () => {
-    await openWorktree(page, `ticket:${wt.paused_run.address}`)
+    await showDiff(wt.ticket.id!)
     await expect(chip).toHaveText(
-      new RegExp(`^Worktree · ${wt.paused_run.address} since wtd-ask-impl@[0-9a-f]{7}$`),
+      new RegExp(`^Worktree · ${wt.ticket.address} since wtd-claimed-impl@[0-9a-f]{7}$`),
     )
-    await expect(treeFiles(page).first()).toBeVisible()
+    await expect(treeFile(page, "work/wtd-claimed-impl.txt")).toBeVisible()
 
-    await openWorktree(page, `ticket:${wt.paused_stacked.address}`)
+    await showDiff(wt.fix_agent.id!)
     await expect(chip).toHaveText(
-      new RegExp(
-        `^Worktree · ${wt.paused_stacked.address} since demo:wtd-pstack-impl/01@[0-9a-f]{7}$`,
-      ),
+      new RegExp(`^Worktree · (?!${wt.fix_agent.id} )\\S.* since main@[0-9a-f]{7}$`),
     )
-    await expect(baseRef(page)).toHaveCount(0)
-    // A stacked ticket hides its blocker's commits.
-    await expect(treeFile(page, "work/wtd-pstack-impl-02.txt")).toBeVisible()
-    await expect(treeFile(page, "work/wtd-pstack-impl-01.txt")).toHaveCount(0)
-
-    await openWorktree(page, `ticket:${wt.paused_feature.address}`)
-    await expect(chip).toHaveText(
-      new RegExp(
-        `^Worktree · ${wt.paused_feature.address} since ${wt.feature_branch}@[0-9a-f]{7}$`,
-      ),
-    )
+    await expect(treeFile(page, WT_MODIFIED)).toBeVisible()
   })
-
-  await test.step("a ticket with no worktree and a missing chat show the empty state", async () => {
-    await openWorktree(page, `ticket:${wt.unclaimed}`)
-    await expect(notice).toHaveAttribute("data-kind", "no-worktree")
-    await expect(notice).toContainText(wt.unclaimed)
-    await expect(baseRef(page)).toHaveCount(0)
-    await expect(page.getByRole("button", { name: "Edit refs" })).toHaveCount(0)
-    await expect(treeFiles(page)).toHaveCount(0)
-
-    const url = new URL("/v1/diff/worktree?project=demo&target=chat:no-such-chat", page.url())
-    const res = await page.request.get(url.href)
-    expect(res.status()).toBeLessThan(500)
-    expect(await res.json()).toEqual({ reason: "no_worktree", target_label: "no-such-chat" })
-  })
-
-  await test.step("a clean worktree has no changes", async () => {
-    await openWorktree(page, `chat:${wt.clean.id}`)
-    await expect(notice).toHaveAttribute("data-kind", "no-changes")
-    await expect(notice).toHaveText(/No changes since main@[0-9a-f]{7}/)
-  })
-
-  await test.step("untracked files left out give a notice and keep the tracked changes", async () => {
-    await openWorktree(page, `chat:${wt.capped.id}`)
-    const skipped = page.locator('[data-testid="notice"][data-kind="untracked-skipped"]')
-    await expect(skipped).toContainText(
-      /Untracked files not shown \(\d+\)\. Add them to \.gitignore or commit them\./,
-    )
-    const capped = (await skipped.textContent())!.match(/\((\d+)\)/)![1]
-    await expect(treeFile(page, "src/capped.txt")).toBeVisible()
-
-    await openWorktree(page, `chat:${wt.oversize.id}`)
-    await expect(skipped).toContainText(
-      "Untracked files not shown (1). Add them to .gitignore or commit them.",
-    )
-    expect(capped).not.toBe("1")
-    await expect(treeFile(page, "big/small.txt")).toBeVisible()
-    await expect(treeFile(page, "big/huge.txt")).toHaveCount(0)
-  })
-})
-
-test("Worktree diff from the Show diff action", async ({ page, start }) => {
-  await page.setViewportSize({ width: 1200, height: 900 })
-  const fixture = await start("worktree-diff", {})
-  const wt = fixture.worktreeDiff!
-  const showDiff = async (id: string) => {
-    await go(page, `#/agents/${id}`)
-    const trigger = page
-      .locator("header")
-      .getByRole("button", { name: "More actions", exact: true })
-    const menu = page.getByRole("menu", { name: "More actions" })
-    // Toasts cover this menu. Closing one can close it, and a click on an open menu's trigger does too.
-    await expect(async () => {
-      await dismissToasts(page)
-      if (!(await menu.isVisible())) await trigger.click({ timeout: 1_000 })
-      await menu.getByRole("menuitem", { name: "Show diff" }).click({ timeout: 1_000 })
-    }).toPass({ timeout: 20_000 })
-    await expect(page.getByTestId("range-chip")).toBeVisible()
-  }
-
-  await showDiff(wt.ticket.id!)
-  await expect(page.getByTestId("range-chip")).toHaveText(
-    new RegExp(`^Worktree · ${wt.ticket.address} since wtd-claimed-impl@[0-9a-f]{7}$`),
-  )
-  await expect(treeFile(page, "work/wtd-claimed-impl.txt")).toBeVisible()
-
-  await showDiff(wt.fix_agent.id!)
-  await expect(page.getByTestId("range-chip")).toHaveText(
-    new RegExp(`^Worktree · (?!${wt.fix_agent.id} )\\S.* since main@[0-9a-f]{7}$`),
-  )
-  await expect(treeFile(page, WT_MODIFIED)).toBeVisible()
 })

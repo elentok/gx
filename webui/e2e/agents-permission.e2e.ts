@@ -301,7 +301,6 @@ test("158. Allow once and Deny, readable Claude prompt; refused; Ignored Allow k
   await opensOnQuestions(page, 3)
   // Submit, Dismiss and the screen button sit beside the group, not in it.
   await expect(page.getByRole("button", { name: "Submit", exact: true })).toBeDisabled()
-  await expect(page.getByRole("button", { name: "Huh?" })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Answer on screen" })).toBeVisible()
   await sheet.getByRole("button", { name: "Other", exact: true }).first().click()
   // The pick has already moved the sheet on, so the picked row's slide is aria-hidden.
@@ -328,9 +327,7 @@ test("158. Allow once and Deny, readable Claude prompt; refused; Ignored Allow k
   await go(page, `#/agents/${fallback.id}`)
   await expect(sheet).toContainText("Which color?")
   await opensOnQuestions(page, 1)
-  await expect(sheet.getByRole("button", { name: /^Note on question/ })).toHaveCount(0)
   await expect(sheetDismiss(page)).toBeVisible()
-  await expect(page.getByRole("button", { name: "Huh?" })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Answer on screen" })).toHaveCount(0)
   // The question sheet has its own Dismiss and screen buttons, so it covers
   // the blocked notice (sheetCoversBlock in AgentChat).
@@ -341,8 +338,6 @@ test("158. Allow once and Deny, readable Claude prompt; refused; Ignored Allow k
   await go(page, `#/agents/${wrapped.id}`)
   await expect(sheet).toContainText("ask again for this command")
   await opensOnQuestions(page, 1)
-  await expect(sheet.getByRole("button", { pressed: true })).toHaveCount(0)
-  await expect(page.getByRole("button", { name: "Huh?" })).toHaveCount(0)
   await expect(sheetDismiss(page)).toBeVisible()
   const plan = await cardOf("permission", "auto-accept edits")
   await go(page, `#/agents/${plan.id}`)
@@ -361,14 +356,11 @@ test("158. Allow once and Deny, readable Claude prompt; refused; Ignored Allow k
   const codexCard = await cardOf("codex-question", "Which store?")
   await go(page, `#/agents/${codexCard.id}`)
   await expect(sheet).toContainText("0 of 3 answered")
-  await expect(sheet.getByRole("button", { name: "Note on question 1" })).toBeVisible()
   await opensOnQuestions(page, 3)
-  await expect(page.getByRole("button", { name: "Huh?" })).toHaveCount(0)
   const ticketAsk = await cardOf("ticket-ask", "")
   await go(page, `#/agents/${ticketAsk.id}`)
   await opensOnQuestions(page, 1)
   await expect(page.getByRole("button", { name: "Submit", exact: true })).toBeDisabled()
-  await expect(page.getByRole("button", { name: "Huh?" })).toHaveCount(0)
   await expect(sheetDismiss(page)).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Answer on screen" })).toHaveCount(0)
   await sheet.getByRole("textbox", { name: /^Answer to question/ }).fill("the first one")

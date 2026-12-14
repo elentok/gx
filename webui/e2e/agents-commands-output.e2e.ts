@@ -118,6 +118,8 @@ test("155. Command output in the chat, cut at 12 lines", async ({ page, start })
   await expect.poll(async () => (await infoOf(fixture, exiting.id)).status.state).not.toBe("exited")
 })
 
+// Not merged into 154 (agents-commands-send.e2e.ts): its last step leaves the session working on an unsent
+// second slash step, so the run-end this flow needs never comes, and /exit ends the session.
 test("155. Command output in the chat, design page; 159. /exit, design page", async ({
   page,
   start,

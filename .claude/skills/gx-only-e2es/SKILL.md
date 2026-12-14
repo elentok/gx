@@ -35,11 +35,22 @@ Rules when you do add a flow:
 - **Extend before adding.** Look in `CATALOG.md` for a flow on the same scenario and add steps to
   it. A new flow needs a scenario no existing flow starts.
 - **One flow per scenario and user journey,** not per assertion. Assert the whole journey in order.
-- **Budget.** `playwrightguard` fails when the suite has more flows than `maxFlows`. Raise it only in
-  a ticket whose title says why, and only after you tried moving the check to vitest. Lower it
+- **Budget.** `playwrightguard` fails when the suite has more flows than `maxFlows`. Raise it only by the
+  spec's approved count (see [New e2e flows](#new-e2e-flows)). Lower it
   whenever you remove flows.
 - **Say why in the PR or commit:** name the vitest or Go test you considered and what it cannot see.
 - **No flow for a bug fix** unless the bug was in the server/browser seam. Pin the fix with a unit test.
+
+## New e2e flows
+
+- Try vitest or a Go test first.
+- Need a flow the spec did not approve? Leave `maxFlows` unchanged and pause the ticket with
+  `gx tickets ask`. Name the flow title, the scenario and the reason. The Person ends the pause with
+  Answer or Resume. No flow is added inside a running Design; it waits for the next Design.
+- A flow split only for the 45 s limit counts as a new flow.
+- A fix ticket with no Design raises the cap by 0.
+- The guard counts only the approved N in the spec's `New e2e flows: N` line. Edits of N on the
+  branch count for nothing.
 
 ## Before the first browser run
 

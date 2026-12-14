@@ -140,6 +140,16 @@ test("numbers show while Alt is held, only on own rows, and vanish on keyup and 
   expect(body().queryAllByTestId("row-number")).toHaveLength(0)
 })
 
+test("holding Alt sends no request", async () => {
+  setup()
+  await body().findByRole("link", { name: /Blog/ })
+  const calls = vi.mocked(fetch).mock.calls.length
+  await pressUntil({ key: "Alt", code: "AltLeft", altKey: true }, () =>
+    expect(body().getAllByTestId("row-number")).toHaveLength(2),
+  )
+  expect(vi.mocked(fetch).mock.calls.length).toBe(calls)
+})
+
 test("Alt changes only the menu slot: status words stay and no page component re-renders", async () => {
   setup()
   await body().findByRole("link", { name: /Blog/ })

@@ -85,32 +85,12 @@ test("223. Option preview card: previews per pick, 390px layout, note and answer
   await expect.poll(async () => (await sheet.boundingBox())!.height).toBeGreaterThan(800 / 2)
   await expect(sheet.getByRole("button", { name: "Chat about this" })).toHaveCount(0)
 
-  // Several questions: a pick stays on its question until Submit.
-  const multi = await start("option-preview", { shape: "multi" })
-  const second = await cardSession(page, multi, "claude-dialog", "Which layout?")
-  await go(page, `#/agents/${second.id}`)
+  // Several questions (a pick stays on its question, Submit waits for every answer) are in
+  // design/QuestionSheet.test.tsx: "an Option preview card stays on the question, also on one without previews"
+  // and "a card is answered only when every question is".
   const submit = page.getByRole("button", { name: "Submit", exact: true })
   const dot = (n: number) => sheet.getByRole("button", { name: new RegExp(`^Question ${n}`) })
   const pick = (name: string) => sheet.getByRole("button", { name, exact: true }).click()
-  const next = () => sheet.getByRole("button", { name: "Next →" }).click()
-
-  await pick("Sidebar")
-  await pick("Grid")
-  await expect(dot(1)).toHaveAttribute("aria-current", "step")
-  await expect(submit).toBeDisabled()
-  await next()
-  await pick("Tall")
-  await expect(dot(2)).toHaveAttribute("aria-current", "step")
-  await expect(submit).toBeDisabled()
-  await next()
-  await pick("Blue")
-  await expect(dot(3)).toHaveAttribute("aria-current", "step")
-  await expect(sheet.getByText("3 of 3 answered")).toBeVisible()
-  await submit.click()
-  await endsInChat(page)
-  await expect
-    .poll(() => multi.cli("agents", "chat", second.id))
-    .toMatch(/Which layout\?: Grid[\s\S]*Which header\?: Tall[\s\S]*Which color\?: Blue/)
 
   // A wide, long preview scrolls inside the pane and opens full screen.
   const wide = await start("option-preview", { shape: "wide-long" })

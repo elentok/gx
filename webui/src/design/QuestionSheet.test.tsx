@@ -166,6 +166,17 @@ test("the question note's large editor is titled with the question and its text 
   expect(seen.at(-1)?.["2"]?.note).toBe("hello")
 })
 
+test("vi on: Esc in the note's large editor closes neither the editor nor the sheet", async () => {
+  vi_state.on = true
+  renderThemed(<NoteHarness seen={[]} />)
+  fireEvent.click(screen.getByLabelText("Note on question 2"))
+  fireEvent.click(screen.getAllByLabelText("Open the note in a large editor")[1])
+  const editor = await screen.findByRole("textbox", { name: "Note on Q2 - Pick one text" })
+  fireEvent.keyDown(editor, { key: "Escape" })
+  expect(screen.getByRole("dialog")).toBeTruthy()
+  expect(screen.getByRole("group", { name: "Questions" })).toBeTruthy()
+})
+
 function HuhHarness({ kind }: { kind: string }) {
   const [answers, setAnswers] = useState<Answers>({})
   return (
@@ -484,4 +495,39 @@ describe("keyboard", () => {
     expect(document.body.getAttribute("data-sent")).toBe("1")
     document.body.removeAttribute("data-sent")
   })
+})
+
+test("a claim card shows the four claim lines and the Not verified information, and Yes is an answer", () => {
+  const seen: ((all: Answers) => Answers)[] = []
+  const body = [
+    "- Claim: The server counts the unchecked claim boxes.",
+    "- Proof it had: server/epics",
+    "- The checker found: The server counts only the review findings.",
+    "- Applied fix: The spec now says the skill's detection reads the claim boxes.",
+    "",
+    "**Not verified** (information, no answer needed)",
+    "",
+    "- C3: A restarted server keeps an open round. Proof: demo:claim-epic/01",
+  ].join("\n")
+  renderThemed(
+    <QuestionSheet
+      round={[card({ label: "Q14", title: "Accept the fix for C2?", kind: "yes-no", body })]}
+      answers={{}}
+      onAnswers={(u) => seen.push(u)}
+    />,
+  )
+  expect(screen.getAllByRole("group", { name: /^Question / })).toHaveLength(1)
+  for (const line of [
+    "Claim: The server counts the unchecked claim boxes.",
+    "Proof it had: server/epics",
+    "The checker found: The server counts only the review findings.",
+    "Applied fix: The spec now says the skill's detection reads the claim boxes.",
+    "C3: A restarted server keeps an open round. Proof: demo:claim-epic/01",
+  ])
+    expect(screen.getByText(line)).toBeTruthy()
+  expect(screen.getByText("Not verified").parentElement?.textContent).toBe(
+    "Not verified (information, no answer needed)",
+  )
+  fireEvent.click(screen.getByRole("button", { name: /^Yes/ }))
+  expect(seen.at(-1)?.({}).Q14.choice).toBe("yes")
 })

@@ -30,15 +30,19 @@ test("240. Refresh now", async ({ page, start }) => {
   const files = fixture.limitsTimed!
   const panel = await openSeeded(page)
   const { claude, codex } = titleRows(panel)
+  // A second page in the same context shares the reading: one refresh shows on both.
+  const tab = await page.context().newPage()
+  await tab.goto(page.url())
+  const second = await openSeeded(tab)
 
   await setReading(files, held)
   await claude.refresh.click()
-  await expectReading(panel)
+  await Promise.all([expectReading(panel), expectReading(second)])
   await expectNumbers(panel, seededNumbers)
   await expect(panel).not.toContainText("TUI")
 
   await setReading(files, lower)
-  await expectDone(panel)
+  await Promise.all([expectDone(panel), expectDone(second)])
   await expect(panel).not.toContainText("TUI")
 
   await setReading(files, held)
@@ -47,26 +51,5 @@ test("240. Refresh now", async ({ page, start }) => {
   await setReading(files, lower)
   await expectDone(panel)
 
-  // The high shape's own control file answers a weekly Claude number near the limit.
-  await start("limits-timed", { shape: "high" })
-  const high = await openSeeded(page)
-  await titleRows(high).claude.refresh.click()
-  await expect(titleRows(high).claude.readTime).toHaveText("just now")
-  await expectNumbers(high, ["12%", "90%", "8%", "25%"])
-})
-
-test("241. Two tabs", async ({ page, start }) => {
-  const fixture = await start("limits-timed", { shape: "fresh" })
-  const files = fixture.limitsTimed!
-  const first = await openSeeded(page)
-  const tab = await page.context().newPage()
-  await tab.goto(page.url())
-  const second = await openSeeded(tab)
-
-  await setReading(files, held)
-  await titleRows(first).claude.refresh.click()
-  await Promise.all([expectReading(first), expectReading(second)])
-  await setReading(files, lower)
-  await Promise.all([expectDone(first), expectDone(second)])
   await tab.close()
 })

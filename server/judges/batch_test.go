@@ -114,6 +114,20 @@ func TestSubmit_TwoRelatedReadyResultsEndAsOneTicket(t *testing.T) {
 	}
 }
 
+func TestSubmit_TheFixBatchSettingsLimitHowManyFollowUpsShareATicket(t *testing.T) {
+	r, _ := judging(t, nil)
+	r.judgeSecond(t)
+	project := filepath.Join(r.h.TicketStore, "proj", "project.json")
+	if err := os.WriteFile(project, []byte(`{"name":"proj","fix-batch":{"max-follow-ups":1}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r.submit(t, judge, judged, onePart("first", 3000))
+	r.submit(t, secondJudge, secondFollowUp, onePart("second", 4000))
+	if made := readyTickets(t, r); len(made) != 2 {
+		t.Errorf("tickets = %q, want two with fix-batch.max-follow-ups 1", made)
+	}
+}
+
 func TestSubmit_ReadyResultsOfDifferentHarnessesEndAsTwoTickets(t *testing.T) {
 	r, _ := judging(t, nil)
 	r.judgeSecond(t)

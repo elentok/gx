@@ -62,6 +62,7 @@ func TestLimitsStoreApplyTimed(t *testing.T) {
 	}{
 		{"a missing window is cleared", five(10, 2000)},
 		{"an empty report clears both", wire.LimitsReport{}},
+		{"a weekly-only report drops the 5h window", wire.LimitsReport{SevenDay: lw(50, 9000, 0)}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -76,12 +77,12 @@ func TestLimitsStoreApplyTimed(t *testing.T) {
 				t.Fatal(err)
 			}
 			cleared := wire.LimitResult{Outcome: wire.LimitChanged, PrevReceivedAt: 500}
-			if res.SevenDay == nil || *res.SevenDay != cleared {
-				t.Errorf("seven day result = %+v, want %+v", res.SevenDay, cleared)
-			}
 			got := openLimitsStore(dir).read()
-			if got.SevenDay != nil {
-				t.Errorf("seven day = %+v, want cleared", got.SevenDay)
+			if tc.report.SevenDay == nil && (res.SevenDay == nil || *res.SevenDay != cleared || got.SevenDay != nil) {
+				t.Errorf("seven day = %+v / %+v, want cleared", res.SevenDay, got.SevenDay)
+			}
+			if tc.report.SevenDay != nil && got.SevenDay == nil {
+				t.Errorf("seven day dropped by %+v", tc.report)
 			}
 			if (got.FiveHour == nil) != (tc.report.FiveHour == nil) {
 				t.Errorf("five hour = %+v, report %+v", got.FiveHour, tc.report.FiveHour)

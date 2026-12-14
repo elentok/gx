@@ -1,7 +1,7 @@
 import { type BrowserContext, type Page, webkit } from "@playwright/test"
 import { sessions } from "./agentsKit"
 import { chordKit } from "./chordKit"
-import { expect, nav, test } from "./fixture"
+import { expect, type Fixture, nav, test } from "./fixture"
 import { goto, sidebarKit, STEP_ROWS, stillMotion } from "./sidebarKit"
 
 const LEADER_TOOLTIP = /^Back \((⌘E|Ctrl\+E) ,\)$/
@@ -95,7 +95,7 @@ async function walk(page: Page, key: "j" | "k", from: string) {
 test("Nav keys", async ({ page, start }) => {
   test.setTimeout(120_000)
   await page.setViewportSize({ width: 1280, height: 800 })
-  await start("workspaces")
+  const fixture = await start("workspaces", { reloads: 1 })
   await stillMotion(page)
   const { sidebar, row, nestedLinks, pick } = sidebarKit(page)
   const chords = chordKit(page)
@@ -221,6 +221,8 @@ test("Nav keys", async ({ page, start }) => {
   await expect(lastLink).toBeFocused()
   await low.close()
 
+  await currentRowSteps(page, fixture)
+
   // Another workspace: its held section is skipped and stays closed.
   await pick("gx bugs")
   await goto(page, "#/epics")
@@ -257,19 +259,16 @@ async function neighbours(page: Page, row: string) {
   return { j: order[at + 1], k: order[at - 1] }
 }
 
-// How the next and previous chords find the current row, over the `workspaces` scenario.
-test("Nav current row", async ({ page, start }) => {
-  test.setTimeout(120_000)
-  await page.setViewportSize({ width: 1280, height: 800 })
-  const fixture = await start("workspaces", { reloads: 1 })
-  await stillMotion(page)
+/** How the next and previous chords find the current row; the last steps of "Nav keys", in its first workspace. */
+async function currentRowSteps(page: Page, fixture: Fixture) {
   const { sidebar, row, nestedLinks, pick } = sidebarKit(page)
   const link = (hash: string) => sidebar.locator(`a[data-nav][href="${hash}"]`)
   const current = (hash: string) => expect(link(hash)).toHaveAttribute("aria-current", "page")
   const settings = () => visit(page, "#/settings", "Agents")
   const paused = "#/e/demo:paused-epic"
 
-  await expect(page).toHaveURL(/#\/epics$/)
+  await goto(page, "#/epics")
+  await atHash(page, "#/epics")
   await knownRows(page)
 
   // A ticket page counts as its epic's row, here the top one: `k` has nowhere to go, where a page no
@@ -338,7 +337,7 @@ test("Nav current row", async ({ page, start }) => {
   await expect(row("ws-impl-epic")).toBeVisible()
   await expect(row("ready-epic")).toHaveCount(0)
   await step(page, "j", (await rowOrder(page))[0])
-})
+}
 
 // The sidebar header's Back and Forward buttons against real session history, over the `workspaces` scenario.
 test("Nav buttons", async ({ page, start, browser }) => {

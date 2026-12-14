@@ -164,6 +164,9 @@ func TestTarget_Unknown(t *testing.T) {
 			if !strings.Contains(st.OffReason, tc.want) {
 				t.Errorf("reason = %q, want it to hold %q", st.OffReason, tc.want)
 			}
+			if tc.name != "empty restart binary" && !strings.HasPrefix(st.OffReason, "Build is off. gx cannot find where make install writes: ") {
+				t.Errorf("reason = %q, want it to start with the unknown-target text", st.OffReason)
+			}
 		})
 	}
 }

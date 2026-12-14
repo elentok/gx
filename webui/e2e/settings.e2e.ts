@@ -11,7 +11,7 @@ const loginIds = async (fixture: Fixture) =>
 /** Account is a collapsed sidebar category: expand it before clicking its entries. */
 async function openAccountCategory(page: Page) {
   const category = page.getByRole("button", { name: /^Account/ })
-  await category.click()
+  if ((await category.getAttribute("aria-expanded")) !== "true") await category.click()
   await expect(category).toHaveAttribute("aria-expanded", "true")
 }
 
@@ -40,19 +40,15 @@ async function signInElsewhere(browser: Browser, url: string, password: string, 
 const signedInPage = (other: Page) =>
   expect(other.getByRole("heading", { name: "Sign in" })).toHaveCount(0)
 
-async function openAccountPage(page: Page, link: RegExp) {
-  await menuButton(page).click()
-  await page.getByRole("menuitem", nav("More settings...")).click()
-  await expect(page).toHaveURL(/#\/settings\/s\//)
-  await openAccountCategory(page)
-  await page.getByRole("link", { name: link }).click()
-}
+// 105 (Settings and web logins) moved to SettingsPage.test.tsx. 108, 109 and 112 moved to
+// server/webauth/web_account_test.go and web_totp_test.go.
 
-// 105 (Settings and web logins) moved to SettingsPage.test.tsx.
-
-test("106. Sign out another device", async ({ page, start }) => {
+// Only here: signing out another device reaches that device's open page with no reload.
+// Then this device signs out, and a CLI revoke signs out a third browser (old flows 107 and 111).
+test("106. Sign out another device (+107, +111)", async ({ page, start }) => {
   const fixture = await start("web-logins")
   const before = await loginIds(fixture)
+  expect(before).toHaveLength(4)
 
   const browser = await chromium.launch()
   const second = await browser.newContext({ ignoreHTTPSErrors: true })
@@ -84,141 +80,29 @@ test("106. Sign out another device", async ({ page, start }) => {
       "the second page was not reloaded",
     ).toBe(true)
     expect(await loginIds(fixture)).not.toContain(id)
-  } finally {
-    await browser.close()
-  }
-})
 
-// 111 (CLI revoke) is the second step: same web-logins scenario, same "signed out" end state.
-test("107. Sign out of this device (+111 CLI revoke)", async ({ page, start }) => {
-  const fixture = await start("web-logins")
-  const before = await loginIds(fixture)
-  expect(before).toHaveLength(4)
+    // Sign out of this device (old flow 107).
+    await menuButton(page).click()
+    await page.getByRole("menuitem", nav("More settings...")).click()
+    await openAccountCategory(page)
+    await page.getByRole("button", { name: "Sign out of this device" }).click()
+    await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible()
+    expect(await loginIds(fixture)).toHaveLength(3)
 
-  await menuButton(page).click()
-  await page.getByRole("menuitem", nav("More settings...")).click()
-  await openAccountCategory(page)
-  await page.getByRole("button", { name: "Sign out of this device" }).click()
-  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible()
-  expect(await loginIds(fixture)).toHaveLength(3)
-
-  // 111: the page above is signed out, so sign in again in a second browser and revoke that login from the CLI.
-  const browser = await chromium.launch()
-  try {
-    const other = await signInElsewhere(
+    // CLI revoke (old flow 111): sign in again in a third browser and revoke that login from the CLI.
+    const third = await signInElsewhere(
       browser,
       page.url(),
       fixture.password,
       await fixture.nextTotpCode(),
     )
-    await signedInPage(other)
-    const [id] = (await loginIds(fixture)).filter((i) => !before.includes(i))
-    expect(id, "the second sign-in has a web login").toBeTruthy()
+    await signedInPage(third)
+    const [thirdId] = (await loginIds(fixture)).filter((i) => !before.includes(i))
+    expect(thirdId, "the third sign-in has a web login").toBeTruthy()
 
-    await fixture.cli("server", "web-revoke", id)
-    await expect(other.getByRole("heading", { name: "Sign in" })).toBeVisible()
-    expect(await loginIds(fixture)).not.toContain(id)
-  } finally {
-    await browser.close()
-  }
-})
-
-test("108. Change password", async ({ page, start }) => {
-  const fixture = await start("web-logins")
-  const newPassword = "a brand new passphrase"
-
-  await openAccountPage(page, /^Password/)
-  await expect(page.getByText("The 3 other devices will be signed out.")).toBeVisible()
-  await page.getByLabel("Current password").fill(fixture.password)
-  await page.getByLabel("Code from your authenticator app").fill(await fixture.nextTotpCode())
-  await page.locator('[data-mock-part="new-password"] input').fill(newPassword)
-  await page.locator('[data-mock-part="new-password-again"] input').fill(newPassword)
-  await page.getByRole("button", { name: "Change password" }).click()
-  await expect(page).toHaveURL(/#\/settings\/s\/agents$/)
-
-  await openWebLogins(page)
-  await expect(loginRows(page)).toHaveCount(1)
-
-  const browser = await chromium.launch()
-  try {
-    const other = await signInElsewhere(
-      browser,
-      page.url(),
-      newPassword,
-      await fixture.nextTotpCode(),
-    )
-    await signedInPage(other)
-  } finally {
-    await browser.close()
-  }
-})
-
-test("109. Reset authenticator", async ({ page, start }) => {
-  // Three codes for the old secret; the third can wait for a new 30 second TOTP step.
-  test.setTimeout(240_000)
-  const fixture = await start("web-logins")
-  const oldSecret = fixture.totpSecret
-
-  const begin = async () => {
-    await openAccountPage(page, /^Authenticator/)
-    await page.getByLabel("Current password").fill(fixture.password)
-    await page.getByLabel("Code from the current app").fill(await fixture.nextTotpCode())
-    await page.getByRole("button", { name: "Next" }).click()
-    await expect(page.locator('[data-mock-part="totp-qr"] svg')).toBeVisible()
-    await expect(page.getByRole("link", { name: "Add to authenticator app" })).toHaveAttribute(
-      "href",
-      /^otpauth:\/\/totp\//,
-    )
-    await expect(
-      page.getByText("The old app keeps working until this code checks out."),
-    ).toBeVisible()
-    return renderedText(page.locator('[data-mock-part="totp-key"] code'))
-  }
-
-  const abandoned = await begin()
-  expect(abandoned.replace(/\s/g, "")).not.toBe(oldSecret)
-  await page.getByRole("link", { name: "‹ Settings" }).click()
-
-  const browser = await chromium.launch()
-  try {
-    const stillOld = await signInElsewhere(
-      browser,
-      page.url(),
-      fixture.password,
-      await fixture.nextTotpCode(),
-    )
-    await signedInPage(stillOld)
-
-    const newKey = await begin()
-    await page.getByLabel("Code from the new app").fill("000000")
-    await page.getByRole("button", { name: "Save new authenticator" }).click()
-    await expect(page.getByText("That code doesn't match.")).toBeVisible()
-
-    fixture.setTotpSecret(newKey)
-    await page.getByLabel("Code from the new app").fill(await fixture.nextTotpCode())
-    await page.getByRole("button", { name: "Save new authenticator" }).click()
-    await expect(page).toHaveURL(/#\/settings\/s\//)
-
-    await openWebLogins(page)
-    await expect(loginRows(page)).toHaveCount(1)
-
-    fixture.setTotpSecret(oldSecret)
-    const rejected = await signInElsewhere(
-      browser,
-      page.url(),
-      fixture.password,
-      fixture.staleTotpCode(),
-    )
-    await expect(rejected.getByRole("heading", { name: "Sign in" })).toBeVisible()
-
-    fixture.setTotpSecret(newKey)
-    const accepted = await signInElsewhere(
-      browser,
-      page.url(),
-      fixture.password,
-      await fixture.nextTotpCode(),
-    )
-    await signedInPage(accepted)
+    await fixture.cli("server", "web-revoke", thirdId)
+    await expect(third.getByRole("heading", { name: "Sign in" })).toBeVisible()
+    expect(await loginIds(fixture)).not.toContain(thirdId)
   } finally {
     await browser.close()
   }
@@ -231,6 +115,7 @@ const printedSetupCode = (out: string) => {
   return code
 }
 
+// Only here: the CLI `server web-reset --yes` moves an open signed-in page to the setup flow with no reload.
 test("110. Web reset from the CLI", async ({ page, start }) => {
   const fixture = await start("web-logins")
   await expect(page.getByRole("heading", { name: "Sign in" })).toHaveCount(0)
@@ -252,76 +137,4 @@ test("110. Web reset from the CLI", async ({ page, start }) => {
       .or(page.getByRole("heading", { name: "Epics" }))
       .first(),
   ).toBeVisible()
-})
-
-test("112. Add the authenticator after a CLI reset", async ({ page: first, start }) => {
-  test.setTimeout(180_000)
-  const fixture = await start("web-login")
-  const oldSecret = fixture.totpSecret
-
-  const out = await fixture.cli("server", "web-reset-authenticator")
-  const code = printedSetupCode(out)
-  expect(out, "the CLI prints no key").not.toContain(oldSecret)
-
-  // The login page reads its flags on load, and the fixture fails a flow whose first page reloads, so it opens in a new page.
-  const page = await first.context().newPage()
-  await page.goto(first.url())
-  await expect(page.getByLabel("Setup code")).toBeVisible()
-  const order = await page.locator("label").allInnerTexts()
-  expect(order.findIndex((t) => t.startsWith("Setup code"))).toBeLessThan(
-    order.findIndex((t) => t.startsWith("Password")),
-  )
-
-  const submit = async (setupCode: string) => {
-    await page.getByLabel("Setup code").fill(setupCode)
-    await page.getByLabel("Password").fill(fixture.password)
-    const totp = page.getByLabel(/Code from your authenticator app/)
-    if (await totp.count()) await totp.fill("000000")
-    await page.getByRole("button", { name: "Sign in" }).click()
-  }
-
-  await submit("")
-  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible()
-  await expect(page.getByRole("heading", { name: "Add gx to your authenticator app" })).toHaveCount(
-    0,
-  )
-
-  await submit(code)
-  await expect(
-    page.getByRole("heading", { name: "Add gx to your authenticator app" }),
-  ).toBeVisible()
-  await expect(page.locator('[data-mock-part="totp-qr"] svg')).toBeVisible()
-  await expect(page.getByRole("link", { name: "Add to authenticator app" })).toHaveAttribute(
-    "href",
-    /^otpauth:\/\/totp\//,
-  )
-  const key = await renderedText(page.locator('[data-mock-part="totp-key"] code'))
-  expect(key.replace(/\s/g, "")).not.toBe(oldSecret)
-
-  await page.getByLabel("Enter the code it shows").fill("000000")
-  await page.getByRole("button", { name: "Sign in" }).click()
-  await expect(page.getByRole("alert")).toHaveText("Wrong password or code")
-
-  fixture.setTotpSecret(key)
-  await page.getByLabel("Enter the code it shows").fill(await fixture.nextTotpCode())
-  await page.getByRole("button", { name: "Sign in" }).click()
-  await expect(
-    epicsButton(page)
-      .or(page.getByRole("heading", { name: "Epics" }))
-      .first(),
-  ).toBeVisible()
-
-  const browser = await chromium.launch()
-  try {
-    fixture.setTotpSecret(oldSecret)
-    const rejected = await signInElsewhere(
-      browser,
-      page.url(),
-      fixture.password,
-      fixture.staleTotpCode(),
-    )
-    await expect(rejected.getByRole("heading", { name: "Sign in" })).toBeVisible()
-  } finally {
-    await browser.close()
-  }
 })

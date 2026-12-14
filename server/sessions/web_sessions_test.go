@@ -51,6 +51,28 @@ func TestWebSessions_StopAndRestoreNeedAFreshTokenOnADesignSession(t *testing.T)
 	}
 }
 
+// A refused switch is refused before it touches the session, so the countdown
+// that a real switch would cancel keeps running.
+func TestWebSessions_SwitchWithAStaleTokenIsRefusedAndChangesNothing(t *testing.T) {
+	t.Parallel()
+	h, base, cookie, ctx, _, design, _ := startWebDesign(t)
+	waitForHolder(t, filepath.Join(h.SessionsDir, design))
+	before := readMeta(t, h, design)
+
+	body := fmt.Sprintf(`{"id":%q,"state":%q,"model":"opus","effort":"medium"}`, design, design+":idle:1")
+	code, raw := servertest.WebPostJSON(t, base+"/v1/sessions/switch", body, cookie, "", servertest.JSONPost(base))
+	if code != http.StatusOK || servertest.ReasonOf(t, raw) != wire.ReasonStale {
+		t.Fatalf("switch with a stale token = %d %s, want stale", code, raw)
+	}
+	after := readMeta(t, h, design)
+	if after["run"] != before["run"] || after["model"] != before["model"] {
+		t.Errorf("meta after the refusal = %v, want run and model as before %v", after, before)
+	}
+	if s := waitForSnapshot(ctx, t, h, design, func(wire.SessionInfo) bool { return true }); s.SwitchingModel != "" {
+		t.Errorf("session = %+v, want no switch pending", s)
+	}
+}
+
 func TestWebSessions_StopThenRemoveAPlainSession(t *testing.T) {
 	t.Parallel()
 	h, base, cookie, ctx, evs, _, plain := startWebDesign(t)

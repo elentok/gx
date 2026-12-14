@@ -38,7 +38,8 @@ async function restPeriod(fixture: { cli: (...args: string[]) => Promise<string>
   return out.status.period
 }
 
-test("206. Rest screen, Break (R1)", async ({ page, start }) => {
+// Kept: a second page of one server shows and clears the same screen over SSE, with real layout at 900px and 375px.
+test("206. Rest screen, Break (R1) (+127)", async ({ page, start }) => {
   const fixture = await start("rest", { shape: "break" })
   await expect(restDialog(page)).toBeVisible()
   await expect(part(page, "time")).toHaveText(/^\d\d:\d\d$/)
@@ -80,36 +81,4 @@ test("206. Rest screen, Break (R1)", async ({ page, start }) => {
   const section = page.getByRole("region", { name: "Mental health" })
   await expect(section).toContainText("1 Breaks · 1 unlocks")
   await expect(section).toContainText("1 Break, 0 Bedtime")
-})
-
-test("207. Rest screen, Bedtime (R2)", async ({ page, start }) => {
-  const fixture = await start("rest", { shape: "bedtime" })
-  await expect(restDialog(page)).toBeVisible()
-  await expect(part(page, "time-label")).toHaveText("Back at")
-  await expect(part(page, "time")).toHaveText(/^\d\d:\d\d$/)
-  expect((await restPeriod(fixture)).kind).toBe("bedtime")
-
-  // The server splits the default message into a message and a sub-message that names the End time.
-  await expect(part(page, "message")).toHaveText("That's enough AI for today.")
-  await expect(part(page, "submessage")).toHaveText(
-    `Go to sleep and come back tomorrow at ${await renderedText(part(page, "time"))}.`,
-  )
-
-  await page.setViewportSize({ width: 375, height: 812 })
-  await expect(part(page, "mascot-image")).toBeVisible()
-  const narrow = await layout(page, PARTS)
-  expectOrder(narrow.tops)
-
-  const other = await freshVisit(page, "#/")
-  await expect(restDialog(other)).toBeVisible()
-  await expect(part(other, "message")).toHaveText(await renderedText(part(page, "message")))
-
-  await part(page, "unlock-link").click()
-  await page.getByLabel("Unlock sentence").fill("I'm up late and I'm addicted to AI")
-  const button = page.getByRole("button", { name: /^Unlock until/ })
-  await expect(button).toBeEnabled()
-  await button.click()
-  await expect(restDialog(page)).toHaveCount(0)
-  await expect(restDialog(other)).toHaveCount(0)
-  expect(await restPeriod(fixture)).toBeFalsy()
 })

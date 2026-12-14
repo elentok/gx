@@ -71,65 +71,14 @@ test("205. Model switch", async ({ page, start }) => {
   const claudeWorking = chats.find((s) => s.harness !== "codex" && s.status.state === "working")!
   await page.setViewportSize({ width: 1280, height: 800 })
 
-  // Stories 1, 3, 8 to 12: the chord opens the picker with the filter focused. It lists only Codex's own
-  // models, grouped by family, newest first; the outdated ones are dimmed, the unparseable id is last in Other.
-  let dialog = await openPicker(page, codex, 5)
-  const filter = dialog.getByRole("searchbox", nav("Filter models"))
-  await expect(filter).toBeFocused()
-  const group = dialog.getByRole("radiogroup", nav("Model"))
-  const rows = group.getByRole("radio")
-  await expect(group.locator("p")).toHaveText(["mini", "codex", "Other"])
-  await expect(rows).toHaveText([
-    /^Codex GPT-6-Mini$/,
-    /^Codex GPT-5\.6-Codex$/,
-    /^Codex GPT-5\.5-Codex\s*newer available$/,
-    /^Codex GPT-5\.4-Codex\s*newer available\s*current$/,
-    /^Codex mystery-model$/,
-  ])
-  const color = (n: number) => rows.nth(n).evaluate((el) => getComputedStyle(el).color)
-  const plain = await color(4)
-  expect(await color(0)).toBe(plain)
-  expect(await color(2)).not.toBe(plain)
-  expect(await color(3)).not.toBe(plain)
-  await expect(group).not.toContainText("hidden")
-  await expect(dialog.getByRole("radio", { name: /5\.3/ })).toHaveCount(0)
-
-  // Stories 4, 5, 6, 14: typing filters; Down changes the model and Right the effort; Switch waits for a change.
-  const switchButton = dialog.getByRole("button", nav("Switch"))
-  const checked = group.getByRole("radio", { checked: true })
-  const effortOf = (name: string) => dialog.getByRole("radio", nav(name))
-  await filter.fill("sol")
-  await expect(rows).toHaveText([/^Codex mystery-model$/])
-  await filter.fill("")
-  await expect(rows).toHaveCount(5)
-  await expect(checked).toHaveText(/GPT-5\.4-Codex/)
-  await expect(switchButton).toBeDisabled()
-  await page.keyboard.press("ArrowDown")
-  await expect(checked).toHaveText(/mystery-model/)
-  await expect(switchButton).toBeEnabled()
-  await page.keyboard.press("ArrowUp")
-  await expect(checked).toHaveText(/GPT-5\.4-Codex/)
-  await expect(switchButton).toBeDisabled()
-  await expect(effortOf("medium")).toBeChecked()
-  await page.keyboard.press("ArrowRight")
-  await expect(effortOf("high")).toBeChecked()
-  await expect(switchButton).toBeEnabled()
-  await page.keyboard.press("ArrowLeft")
-  await expect(effortOf("medium")).toBeChecked()
-  await expect(switchButton).toBeDisabled()
-
-  // Story 7: Esc closes and nothing changes.
-  await page.keyboard.press("ArrowRight")
-  await page.keyboard.press("Escape")
-  await expect(dialog).toHaveCount(0)
-  expect(Object.values(await launches(fakes.codex_dir)).map((l) => l.length)).toEqual([1])
-
-  // Story 7 again: Enter on a changed choice starts the switch, and the fake agent logs the relaunch.
-  // The held launch keeps the chat busy for the next steps.
+  // The picker's rows, filter, keys and Esc are pinned in ModelPickerHost.test.tsx. Here: Enter on a changed
+  // choice starts the switch, and the fake agent logs the relaunch. The held launch keeps the chat busy for the next steps.
   await editFakes(fixture, (cfg) => {
     for (const m of cfg.models) if (m.value === "gpt-5.4-codex") m.behaviour = "hold"
   })
-  dialog = await openPicker(page, codex, 5)
+  let dialog = await openPicker(page, codex, 5)
+  const filter = dialog.getByRole("searchbox", nav("Filter models"))
+  const switchButton = dialog.getByRole("button", nav("Switch"))
   await page.keyboard.press("ArrowRight")
   await page.keyboard.press("Enter")
   await expect(dialog).toHaveCount(0)
@@ -169,28 +118,6 @@ test("205. Model switch", async ({ page, start }) => {
   dialog = await openPicker(page, codex, 5)
   await expect(dialog.getByRole("status")).toHaveText("Resume the session to switch.")
   await expect(switchButton).toBeDisabled()
-  await page.keyboard.press("Escape")
-  await expect(dialog).toHaveCount(0)
-
-  // Story 13, 9: on a Claude chat the list shows resolved ids, a 4.6 model has no xhigh and Haiku has no effort control.
-  dialog = await openPicker(page, claude, 6)
-  const claudeRows = dialog.getByRole("radiogroup", nav("Model")).getByRole("radio")
-  await expect(claudeRows).toHaveText([
-    /^Claude Haiku 5\.5$/,
-    /^Claude Opus 5\.5$/,
-    /^Claude Opus 4\.6$/,
-    /^Claude Fable 5\.2$/,
-    /^Claude Fable 5\.1\s*newer available\s*current$/,
-    /^Claude mystery-model$/,
-  ])
-  await expect(dialog.getByText("Claude Opus", { exact: true })).toHaveCount(0)
-  await expect(dialog.getByRole("radio", { name: /default/i })).toHaveCount(0)
-  await expect(effortOf("xhigh")).toBeVisible()
-  await claudeRows.filter({ hasText: "Opus 4.6" }).click()
-  await expect(effortOf("high")).toBeVisible()
-  await expect(effortOf("xhigh")).toHaveCount(0)
-  await claudeRows.filter({ hasText: "Haiku" }).click()
-  await expect(dialog.getByText("Effort", { exact: true })).toHaveCount(0)
   await page.keyboard.press("Escape")
   await expect(dialog).toHaveCount(0)
 

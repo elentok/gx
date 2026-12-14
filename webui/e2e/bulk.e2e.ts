@@ -1,8 +1,9 @@
-import { epicsButton, expect, nav, openEpics, test } from "./fixture"
+import { epicsButton, expect, nav, test } from "./fixture"
 
 // Select mode's rendering and keys are vitest's (SidebarSelect, EpicsPage and ArchivePage tests); this flow covers
 // what needs the server and real layout: Move, Hold, Stop and the Archive confirm through the bar, a CLI archive
-// leaving the selection, and the two ways into the Archive page.
+// leaving the selection, the footer width, and the bar's fit at phone widths. The Archive page's list, detail and
+// menus are ArchivePage.test.tsx, ArchiveDetail.test.tsx and TestEpicDetail_ArchivedListOrdersNewestFirstAndJoinsAPair.
 test("Bulk actions", async ({ page, start }) => {
   test.setTimeout(120_000)
   const fx = await start("bulk-actions")
@@ -187,153 +188,14 @@ test("Bulk actions", async ({ page, start }) => {
   expect(await fx.cli("agents", "list")).not.toContain("Claude Code")
   await expect(bar).toHaveCount(0)
 
-  // Entry 26: the footer keeps its width while the Epics menu is open, and Archive opens the Archive page.
+  // Entry 26: the footer keeps its width while the Epics menu is open.
   const footer = page.locator('[data-part="sidebar-footer"]')
   const width = async () => (await footer.boundingBox())!.width
   const before = await width()
   await epicsButton(page).click()
-  const epicsMenu = page.getByRole("menuitem", { name: /^Archive/ })
-  await expect(epicsMenu).toBeVisible()
+  await expect(page.getByRole("menuitem", { name: /^Archive/ })).toBeVisible()
   expect(await width()).toBe(before)
-  await epicsMenu.click()
-  await expect(page).toHaveURL(/#\/archive$/)
-  await expect(page.getByRole("heading", nav("Archive"))).toBeVisible()
-
-  // Entry 25: the Epics page header's Archive link opens the Archive page.
-  await openEpics(page)
-  await expect(page).toHaveURL(/#\/epics$/)
-  await page.getByRole("link", nav("Archive")).click()
-  await expect(page).toHaveURL(/#\/archive$/)
-  await expect(page.getByRole("heading", nav("Archive"))).toBeVisible()
-
-  // Entry 27: "← Epics" returns to the Epics page.
-  await page.getByRole("link", nav("← Epics")).click()
-  await expect(page).toHaveURL(/#\/epics$/)
-  await page.getByRole("link", nav("Archive")).click()
-  await expect(page).toHaveURL(/#\/archive$/)
-
-  // Entry 28: newest first, with project, kind, date and workspace; the order and fields match the CLI.
-  const rows = page.locator("li[aria-label]")
-  const cliRows = async (): Promise<
-    { title: string; address: string; workspace: string; kind: string; archived_at?: string }[]
-  > => JSON.parse(await fx.cli("server", "epics", "archived", "--json")).epics
-  const listed = await cliRows()
-  expect(listed.length).toBeGreaterThan(3)
-  await expect(rows).toHaveCount(listed.length)
-  await expect(rows).toHaveText(listed.map((r) => new RegExp(`^${r.title}`)))
-  for (const r of listed) {
-    const row = rows.filter({ hasText: r.title }).first()
-    await expect(row).toContainText(`demo · ${r.kind === "map" ? "Design" : "Epic"} ·`)
-    await expect(row).toContainText(r.workspace)
-    if (r.archived_at) {
-      const date = await page.evaluate(
-        (iso) =>
-          new Date(iso).toLocaleDateString(undefined, {
-            year: "numeric",
-            month: "short",
-            day: "numeric",
-          }),
-        r.archived_at,
-      )
-      await expect(row).toContainText(date)
-    }
-  }
-  const rowOf = (title: string) => rows.filter({ has: page.getByText(title, { exact: true }) })
-
-  // Entry 36: a click on a row, and Enter on the focused row, open the read-only detail.
-  await rowOf("arch-bare").click()
-  await expect(page).toHaveURL(/#\/archive\/demo:arch-bare$/)
-  await expect(page.getByTestId("archived-stamp")).toHaveCount(0)
-  await page.goBack()
-  await expect(page).toHaveURL(/#\/archive$/)
-  await rowOf("arch-stamped").focus()
-  await page.keyboard.press("Enter")
-  await expect(page).toHaveURL(/#\/archive\/demo:arch-stamped$/)
-
-  // Entry 37: the detail has summary, tickets, cost and times, and Unarchive as the only action; tickets are not links.
-  await expect(page.getByRole("heading", nav("arch-stamped"))).toBeVisible()
-  await expect(page.getByTestId("archived-stamp")).toContainText("Archived")
-  await expect(page.getByRole("button", nav("Unarchive"))).toBeVisible()
-  await expect(page.getByRole("button", { name: /^Retro/ })).toHaveCount(0)
-  await expect(page.locator('a[href^="#/t/"]')).toHaveCount(0)
-  for (const name of ["Queue", "Hold", "Merge", "Fix", "Open design"]) {
-    await expect(page.getByRole("button", nav(name))).toHaveCount(0)
-    await expect(page.getByRole("link", nav(name))).toHaveCount(0)
-  }
-  await expect(page.getByText("built", { exact: true })).toBeVisible()
-  // The ⋯ sits last in the title row and holds Unarchive and Copy ID only.
-  const archivedMore = page
-    .getByTestId("page-header-actions")
-    .getByRole("button", nav("More actions"))
-  const actionsBox = (await page.getByTestId("page-header-actions").boundingBox())!
-  const moreBox = (await archivedMore.boundingBox())!
-  expect(moreBox.x + moreBox.width).toBeCloseTo(actionsBox.x + actionsBox.width, 0)
-  await archivedMore.click()
-  await expect(page.getByRole("menuitem")).toHaveText([/^Unarchive/, /^Copy ID/])
-  await archivedMore.click()
-  await expect(page.getByRole("menu")).toHaveCount(0)
-
-  // A plain ticket card in the archive still has a ⋯, holding Copy ID only.
-  await page.locator("[data-indent]").first().getByRole("button", nav("More actions")).click()
-  await expect(page.getByRole("menu", nav("More actions")).getByRole("menuitem")).toHaveText([
-    "Copy ID",
-  ])
   await page.keyboard.press("Escape")
-  await expect(page.locator('a[href^="#/t/"]')).toHaveCount(0)
-
-  // Entry 32 and 38: Unarchive from the detail puts the epic back in its named workspace, active on the Epics page.
-  const membersBefore =
-    JSON.parse(await fx.cli("server", "workspaces", "list", "--json")).workspaces.find(
-      (w: { name: string }) => w.name === "bulk",
-    ).members + 1
-  await page.getByRole("button", nav("Unarchive")).click()
-  await expect(page).toHaveURL(/#\/e\/demo:arch-stamped$/)
-  await epicsButton(page).click()
-  await page.getByRole("menuitem", { name: /^Archive/ }).click()
-  await expect(rowOf("arch-stamped")).toHaveCount(0)
-  const bulkMembers = async () => {
-    const all: { name: string; members: number }[] = JSON.parse(
-      await fx.cli("server", "workspaces", "list", "--json"),
-    ).workspaces
-    return all.find((w) => w.name === "bulk")!.members
-  }
-  await expect.poll(bulkMembers).toBe(membersBefore)
-  await openEpics(page)
-  await expect(page.getByRole("link", nav("arch-stamped")).first()).toBeVisible()
-  await page.getByRole("link", nav("Archive")).click()
-
-  // An archived Design's row menu also opens its map.
-  const pairMore = rowOf("arch-pair").getByRole("button", { name: /actions/i })
-  await pairMore.click()
-  await expect(page.getByRole("menuitem")).toHaveText(["View map", "Unarchive"])
-  await pairMore.click()
-  await expect(page.getByRole("menu")).toHaveCount(0)
-
-  // Entry 39: Unarchive from a row menu.
-  await rowOf("arch-stale")
-    .getByRole("button", { name: /actions/i })
-    .click()
-  await page.getByRole("menuitem", nav("Unarchive")).click()
-  await expect(rowOf("arch-stale")).toHaveCount(0)
-
-  // Entry 41: an epic archived through the CLI appears without a reload, and leaves after a CLI Unarchive.
-  const cliArchived = await fx.cli("server", "epics", "archive", "demo:bulk-unmerged", "--json")
-  expect(JSON.parse(cliArchived).results).toHaveLength(1)
-  await expect(rowOf("bulk-unmerged")).toHaveCount(1)
-  const address = (await cliRows()).find((r) => r.title === "bulk-unmerged")!.address
-  await fx.cli("server", "epics", "unarchive", address, "--json")
-  await expect(rowOf("bulk-unmerged")).toHaveCount(0)
-
-  // Entry 34: the Fix agent Exited by the Archive shows nowhere while archived, and under its row after Unarchive.
-  const fixLinks = sidebar.getByRole("link", { name: /^Fix agent / })
-  const fixBefore = await fixLinks.count()
-  await rowOf("bulk-agents")
-    .getByRole("button", { name: /actions/i })
-    .click()
-  await page.getByRole("menuitem", nav("Unarchive")).click()
-  await expect(rowOf("bulk-agents")).toHaveCount(0)
-  await sidebar.getByRole("button", nav("Expand bulk-agents")).click()
-  await expect(fixLinks).toHaveCount(fixBefore + 1)
 
   // Entry 57: at 744 px and 390 px the checkboxes and the bar work and nothing scrolls sideways, on both pages.
   const pageSelect = page.getByTestId("page-header-actions").getByRole("button", nav("Select"))
@@ -369,14 +231,4 @@ test("Bulk actions", async ({ page, start }) => {
     await done.click()
     await expect(bar).toHaveCount(0)
   }
-  await page.setViewportSize({ width: 1280, height: 720 })
-
-  // Entry 30: after the last row is unarchived the page shows the empty state.
-  await page.evaluate(() => (location.hash = "#/archive"))
-  await expect(page.getByRole("heading", nav("Archive"))).toBeVisible()
-  await pageSelect.click()
-  for (const r of await cliRows())
-    await page.getByRole("checkbox", nav(`Select ${r.title}`)).check()
-  await barButton("Unarchive").click()
-  await expect(page.getByText("Nothing is archived")).toBeVisible()
 })

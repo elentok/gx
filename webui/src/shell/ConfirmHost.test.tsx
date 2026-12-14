@@ -264,6 +264,48 @@ describe("an input body", () => {
     fireEvent.keyDown(field(), { key: "Escape" })
     expect(screen.queryByRole("alertdialog")).toBeNull()
   })
+
+  describe("with vi mode on", () => {
+    async function openWithVi() {
+      const req = request({ body: input })
+      renderThemed(
+        <ConnectionContext.Provider value={viConnection()}>
+          <ConfirmHost />
+        </ConnectionContext.Provider>,
+      )
+      act(() => openConfirm(req))
+      await expectViEditor("Reason")
+      return req
+    }
+
+    async function openLarge(req: ConfirmRequest) {
+      fireEvent.click(screen.getByLabelText("Open the note in a large editor"))
+      return findLargeEditor(`${req.title} reason`)
+    }
+
+    test("Esc closes the popover and focus returns to its opener", async () => {
+      await openWithVi()
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" })
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+      await waitFor(() => expect(document.activeElement).toBe(anchor))
+    })
+
+    test("Esc in the large editor keeps the editor and the popover open", async () => {
+      const large = await openLarge(await openWithVi())
+      fireEvent.keyDown(large, { key: "Escape" })
+      expect(screen.getByRole("dialog")).toBeTruthy()
+      expect(screen.getByRole("alertdialog")).toBeTruthy()
+    })
+
+    test("a backdrop press closes only the editor", async () => {
+      await openLarge(await openWithVi())
+      const backdrop = screen.getByRole("dialog").parentElement!
+      fireEvent.mouseDown(backdrop)
+      fireEvent.click(backdrop)
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+      expect(screen.getByRole("alertdialog")).toBeTruthy()
+    })
+  })
 })
 
 describe("an async confirm", () => {

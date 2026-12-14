@@ -176,30 +176,17 @@ test("139. Restart with a failed migration", async ({ page, context, start }) =>
   })
 })
 
-test("141. Restart server, tab reloads", async ({ page, start }) => {
-  const fixture = await start("restart-projects", { reloads: 1 })
-  await fixture.setRestartControl("check.json", passing("fixture-next"))
-  await fixture.setRestartControl("start", "up")
-  await fixture.setRestartControl("gx", process.env.GX_E2E_GX_NEXT!)
-  expect(await buildText(page)).not.toContain("fixture-next")
-
-  await openDialog(page)
-  await restartButton(page).click()
-  await expect(dialog(page)).toContainText("Restarting...")
-  await expect(dialog(page)).toHaveCount(0, { timeout: 45_000 })
-  // A fresh page can show the menu button before React attaches its handler, which drops a click.
-  await expect(async () => expect(await buildText(page)).toContain("fixture-next")).toPass({
-    timeout: 30_000,
-  })
-})
-
-test("142. Restart server, other tab", async ({ page, context, start }) => {
+// Also covers 130 (Escape keeps the pid, confirm changes it) and 142 (the other tab shows "New version"
+// and keeps its unsent text). One restart for both: tab 1 stays on the old build, tab 2 restarts.
+test("141. Restart server, tab reloads (+130, +142)", async ({ page, context, start }) => {
   const fixture = await start("restart-projects", { reloads: 2 })
   await fixture.setRestartControl("check.json", passing("fixture-next"))
   await fixture.setRestartControl("start", "up")
   await fixture.setRestartControl("gx", process.env.GX_E2E_GX_NEXT!)
   await fixture.cli("agents", "create", "--project", "demo", "--prompt", "hello")
   const session = (await sessions(fixture)).at(-1)!
+  expect(await buildText(page)).not.toContain("fixture-next")
+  const before = await pidLine(fixture)
 
   await page.evaluate((h) => (location.hash = h), `#/agents/${session.id}`)
   await messageBox(page).fill("unsent words")
@@ -207,103 +194,26 @@ test("142. Restart server, other tab", async ({ page, context, start }) => {
 
   const other = await context.newPage()
   await other.goto(new URL(page.url()).origin)
-  await restartNow(other)
+
+  await openDialog(other)
+  await expect(restartButton(other)).toBeEnabled()
+  await other.keyboard.press("Escape")
+  await expect(dialog(other)).toHaveCount(0)
+  expect(await pidLine(fixture)).toBe(before)
+
+  await openDialog(other)
+  await restartButton(other).click()
+  await expect(dialog(other)).toContainText("Restarting...")
+  await expect(dialog(other)).toHaveCount(0, { timeout: 45_000 })
+  await expect.poll(() => pidLine(fixture)).not.toBe(before)
+  // A fresh page can show the menu button before React attaches its handler, which drops a click.
+  await expect(async () => expect(await buildText(other)).toContain("fixture-next")).toPass({
+    timeout: 30_000,
+  })
 
   const newVersion = page.getByRole("status").filter({ hasText: "New version, reload" })
   await expect(newVersion).toBeVisible({ timeout: 30_000 })
   await expect(messageBox(page)).toHaveValue("unsent words")
   await newVersion.getByRole("button", nav("Reload")).click()
   await expect(newVersion).toHaveCount(0, { timeout: 30_000 })
-})
-
-test("143. Restart server, server does not return", async ({ page, start }) => {
-  test.setTimeout(180_000)
-  const fixture = await start("restart-projects", { reloads: 1 })
-  await fixture.setRestartControl("check.json", passing("fixture-next"))
-  const logs: string[] = []
-  page.on("response", async (res) => {
-    if (!/\/v1\/restart(\/check)?$/.test(new URL(res.url()).pathname)) return
-    const log = (await res.json().catch(() => ({})))?.restart_log
-    if (log) logs.push(log)
-  })
-
-  await openDialog(page)
-  await page.clock.install()
-  await restartButton(page).click()
-  await expect(dialog(page)).toContainText("Restarting...")
-  // The dialog gives up after 60 seconds on the page clock.
-  await page.clock.fastForward(61_000)
-  await expect(dialog(page)).toContainText(
-    "The server did not return. It may have failed to start.",
-  )
-  await expect(dialog(page)).toContainText("gx server start")
-  expect(logs.length).toBeGreaterThan(0)
-  const shown = (await dialog(page).textContent())!.match(/restart log at (.+?), or run/)![1]
-  for (const log of logs) expect(log).toBe(shown)
-
-  await fixture.setRestartControl("start", "up")
-  // The fake start refused, so the old server still runs: start by hand brings up the new one.
-  await fixture.cli("server", "restart", "--continue")
-  await expect(dialog(page)).toHaveCount(0, { timeout: 45_000 })
-  await expect(page.getByText("Restarting...")).toHaveCount(0)
-})
-
-// 144 (binary changed: the dialog shows the new values after a refusal) moved to RestartDialog.test.tsx.
-
-test("145. Restart server, two tabs", async ({ page, context, start }) => {
-  const fixture = await start("restart-projects")
-  await fixture.setRestartControl("check.json", passing("fixture-next"))
-  const origin = new URL(page.url()).origin
-  const open = async () => {
-    const tab = await context.newPage()
-    await tab.goto(origin)
-    await openDialog(tab)
-    await expect(restartButton(tab)).toBeEnabled()
-    return tab
-  }
-  const during = await open()
-  const after = await open()
-  await openDialog(page)
-
-  await restartButton(page).click()
-  await expect(dialog(page)).toContainText("Restarting...")
-  await restartButton(during).click()
-  await expect(dialog(during)).toContainText("Restarting...")
-
-  // The fake start fails, so the old server stays up; stop it as a real restart would.
-  await fixture.stopServer()
-  await restartButton(after).click()
-  await expect(dialog(after)).toContainText("Restarting...")
-})
-
-// Also covers 133 (a binary at another install path, same version as the running build).
-test("146. Restart dialog, launchd binary", async ({ page, start }) => {
-  const fixture = await start("restart-launchd")
-  const build = await buildText(page)
-  await fixture.setRestartControl(
-    "check.json",
-    JSON.stringify({
-      version: "launchd-version",
-      config: { ok: true },
-      projects: [{ name: "demo", ok: true, files: [] }],
-    }),
-  )
-
-  await openDialog(page)
-  await expect(dialog(page)).toContainText("Next version: launchd-version")
-  await expect(restartButton(page)).toBeEnabled()
-
-  await page.keyboard.press("Escape")
-  await expect(dialog(page)).toHaveCount(0)
-  await fixture.setRestartControl(
-    "check.json",
-    JSON.stringify({
-      version: build,
-      config: { ok: true },
-      projects: [{ name: "demo", ok: true, files: [] }],
-    }),
-  )
-  await openDialog(page)
-  await expect(dialog(page)).toContainText("Versions match")
-  await expect(restartButton(page)).toBeEnabled()
 })

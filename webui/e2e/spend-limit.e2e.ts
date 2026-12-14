@@ -24,7 +24,7 @@ async function setLimit(files: LimitsTimedFiles, limit: string, percent: string)
 }
 
 test("249. Spend limit: tray", async ({ page, start }) => {
-  const fixture = await start("spend-limit", { shape: "low" })
+  const fixture = await start("spend-limit", { shape: "low", reloads: 1 })
   const files = fixture.limitsTimed!
   await expect(cBar(page)).toHaveAttribute("data-percent", "86")
   await expect(cBar(page)).toHaveAttribute("data-tone", "waiting")
@@ -43,30 +43,9 @@ test("249. Spend limit: tray", async ({ page, start }) => {
       return r && g ? g.y >= r.y + r.height : false
     })
     .toBe(true)
-
-  const { claude } = titleRows(panel)
-  await setLimit(files, "$260.00", "83%")
-  await claude.refresh.click()
-  await expect(row).toContainText("$215.13 of $260.00 spent this month")
-
-  await setReading(files, { claude: { mode: "logged-out" }, codex: {} })
-  await claude.refresh.click()
-  await expect(claude.readTime).toHaveText(/^failed · /)
-  await expect(row).toContainText("$215.13 of $260.00 spent this month")
-
   await page.keyboard.press("Escape")
-  await start("spend-limit", { shape: "past-reset" })
-  await expect(cBar(page)).toHaveAttribute("data-percent", "0")
-  const waiting = await openLimitsPanel(page)
-  await expect(limitRow(waiting, "Spend limit")).toContainText("waiting")
-  await page.keyboard.press("Escape")
-  await expect(strip(page)).toHaveCount(0)
-})
 
-test("249. Spend limit: strip", async ({ page, start }) => {
-  const fixture = await start("spend-limit", { shape: "low", reloads: 1 })
-  const files = fixture.limitsTimed!
-  await expect(cBar(page)).toHaveAttribute("data-percent", "86")
+  // The strip: amounts, staying on other pages, dismissal across a reload, a new limit.
   const amber = strip(page)
   await expect(amber).toContainText("$34.87 left of the $250.00 Claude spend limit")
   await expect(amber).toContainText("Ask for a higher limit now.")
@@ -84,8 +63,12 @@ test("249. Spend limit: strip", async ({ page, start }) => {
   await expect(strip(page)).toHaveCount(0)
 
   await setLimit(files, "$260.00", "83%")
-  const panel = await openLimitsPanel(page)
-  await titleRows(panel).claude.refresh.click()
+  const refreshed = await openLimitsPanel(page)
+  const { claude } = titleRows(refreshed)
+  await claude.refresh.click()
+  await expect(limitRow(refreshed, "Spend limit")).toContainText(
+    "$215.13 of $260.00 spent this month",
+  )
   await page.keyboard.press("Escape")
   await expect(strip(page)).toContainText("$44.87 left of the $260.00 Claude spend limit")
 
@@ -106,9 +89,27 @@ test("249. Spend limit: strip", async ({ page, start }) => {
   await saveWarn("50")
   await expect(strip(page)).toBeVisible()
 
+  const wide = page.viewportSize()!
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(page.getByRole("button", nav("Show sidebar"))).toBeVisible()
   await expect(strip(page)).toBeVisible()
+  await page.setViewportSize(wide)
+
+  // A failed read keeps the amount.
+  const failing = await openLimitsPanel(page)
+  const failedRow = limitRow(failing, "Spend limit")
+  await setReading(files, { claude: { mode: "logged-out" }, codex: {} })
+  await titleRows(failing).claude.refresh.click()
+  await expect(titleRows(failing).claude.readTime).toHaveText(/^failed · /)
+  await expect(failedRow).toContainText("$215.13 of $260.00 spent this month")
+
+  await page.keyboard.press("Escape")
+  await start("spend-limit", { shape: "past-reset" })
+  await expect(cBar(page)).toHaveAttribute("data-percent", "0")
+  const waiting = await openLimitsPanel(page)
+  await expect(limitRow(waiting, "Spend limit")).toContainText("waiting")
+  await page.keyboard.press("Escape")
+  await expect(strip(page)).toHaveCount(0)
 })
 
 test("249. Spend limit: hold", async ({ page, start }) => {

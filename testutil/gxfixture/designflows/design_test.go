@@ -342,9 +342,15 @@ func (r *running) designSessions(t *testing.T, tickets []string, ok func(wire.Se
 	return got
 }
 
-// launchModels is the --model of every fake agent started so far, sorted. The
-// fake logs its argv under the session's home.
+// launchModels is the --model of every fake agent started so far, sorted.
 func (r *running) launchModels(t *testing.T) []string {
+	t.Helper()
+	return r.launchFlags(t, "--model")
+}
+
+// launchFlags is the value of flag for every fake agent started so far that
+// has it, sorted. The fake logs its argv under the session's home.
+func (r *running) launchFlags(t *testing.T, flag string) []string {
 	t.Helper()
 	home := filepath.Join(filepath.Dir(filepath.Dir(r.StateDir)), "home")
 	paths, _ := filepath.Glob(agentfake.TUIArgsPath(home, "*"))
@@ -354,7 +360,7 @@ func (r *running) launchModels(t *testing.T) []string {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if i := slices.Index(args, "--model"); i >= 0 {
+		if i := slices.Index(args, flag); i >= 0 {
 			models = append(models, args[i+1])
 		}
 	}
@@ -392,6 +398,10 @@ func TestDesignModelTiersScenario_TierPerMapAndLaunchArgs(t *testing.T) {
 		}
 	}
 	r.waitLaunchModels(t, []string{spec.WorkerModel, spec.StrongestModel, spec.StrongestModel, spec.StrongestModel})
+	// Each strongest launch passes --effort max, the worker one its own effort.
+	if efforts := r.launchFlags(t, "--effort"); !slices.Equal(efforts, []string{"max", "max", "max", "medium"}) {
+		t.Errorf("launch efforts = %v, want three max and one medium", efforts)
+	}
 	// The session list shows the model the fake reports on its replies.
 	r.designSessions(t, tickets, func(s wire.SessionInfo) bool {
 		if s.Ticket == "plain:tier-empty" {
@@ -420,6 +430,10 @@ func TestChartingHandoffScenario_ContinueRestartsOnWorkerOrFailsOnStaleSlug(t *t
 	}
 	// The auto-advance countdown restarts the first session by itself.
 	r.designSessions(t, tickets[:2], func(s wire.SessionInfo) bool { return s.Tier == "worker" })
+	// After the restart the session reports the worker model and its effort.
+	r.designSessions(t, tickets[:1], func(s wire.SessionInfo) bool {
+		return s.Tier == "worker" && s.Model == spec.WorkerModel && s.Effort == "medium"
+	})
 	r.designSessions(t, tickets[2:], func(s wire.SessionInfo) bool { return s.Status.State == wire.SessionExited })
 	if models := r.launchModels(t); !slices.Contains(models, agentfake.StaleModel) {
 		t.Errorf("launch models = %v, want the stale one among them", models)

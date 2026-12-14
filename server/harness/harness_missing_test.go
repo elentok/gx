@@ -4,6 +4,7 @@ import (
 	"context"
 	"github.com/elentok/gx/server/servertest/rigs"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -65,6 +66,15 @@ func TestClaimHold_HarnessMissingHoldsTicket(t *testing.T) {
 			}
 			if got := pty.Prompts("epic-a-iter-01"); len(got) != 0 {
 				t.Errorf("held ticket launched: %v", got)
+			}
+			// The page shows the queue row's reason, so it must be the text explain gives.
+			snap, err := h.Client.Snapshot(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			i := slices.IndexFunc(snap.Pending, func(r wire.PendingRow) bool { return r.Address == "proj:epic-a/01" })
+			if i < 0 || snap.Pending[i].Reason != ex.Reason || snap.Pending[i].Verdict != wire.VerdictHarnessMissing {
+				t.Errorf("queue row = %+v, want verdict %q and reason %q", snap.Pending, wire.VerdictHarnessMissing, ex.Reason)
 			}
 
 			h.Programs.Install(tc.missing)

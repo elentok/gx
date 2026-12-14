@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test"
 import { composer, go, messageBox, sessions } from "./agentsKit"
-import { card, expect, flipViMode, menu, menuButton, nav, openMenu, test, touch } from "./fixture"
+import { card, expect, flipViMode, menu, nav, openMenu, test, touch } from "./fixture"
 
 // Most vi-editor behaviour (open keys, closers, Done, backdrop, mode text, bar, vim motions and
 // edits) is covered in vitest under src/ui/expandable-text. These flows keep what needs a real
@@ -259,57 +259,8 @@ const expectFocusStays = async (page: Page, layer: Locator, key: string, times: 
   }
 }
 
-const PAUSED_TICKET = "#/t/demo:paused-epic/08"
-const START_OVER = "Start over reason"
-
-// Opens the start-over popover on the paused ticket from the footer button; returns it.
-const openStartOver = async (page: Page) => {
-  await page.evaluate((hash) => (location.hash = hash), PAUSED_TICKET)
-  const footer = page
-    .getByRole("form", { name: "Recovery actions" })
-    .getByRole("button", nav("Start over"))
-  await footer.click()
-  const dialog = page.getByRole("alertdialog", nav("Start over"))
-  await expect(dialog).toBeVisible()
-  return { dialog, footer }
-}
-
-// Opens the large editor over the Reason field of the start-over dialog.
-const openReasonEditor = async (page: Page, dialog: Locator) => {
-  await dialog.getByRole("button", nav("Open the note in a large editor")).click()
-  const editor = page.getByRole("dialog", nav(START_OVER))
-  await expect(editor.getByRole("textbox", nav(`${START_OVER} text`))).toBeFocused()
-  return editor
-}
-
 test.describe("126. Vi editor: layers and focus", () => {
   test.use({ viewport: { width: 1280, height: 900 } })
-
-  test("Escape in the editor over the question sheet closes neither", async ({ page, start }) => {
-    // Kept as e2e: which layer takes Escape, with the editor over the Questions view, needs the
-    // whole design page, which a component test would only imitate.
-    await start("design", { autoAdvanceDelay: "1h" })
-    await setViMode(page, true)
-    await expect(card(page, "design-epic")).toBeVisible()
-    await page.evaluate(() => (location.hash = "#/d/demo:design-epic"))
-    await page.getByRole("button", nav("Start design session")).click()
-    const questions = page.getByRole("group", nav("Questions"))
-    // Answering Q8 moves the sheet on to Q8b.
-    await questions.getByRole("button", { name: /SQLite/ }).click()
-    await questions.getByRole("button", nav("Note on question 8b")).click()
-    await questions.getByRole("button", nav("Open the note in a large editor")).click()
-    const editor = page.getByRole("dialog", nav("Note on Q8b - Migrate at startup?"))
-    await expect(
-      editor.getByRole("textbox", nav("Note on Q8b - Migrate at startup? text")),
-    ).toBeFocused()
-    await page.keyboard.press("Escape")
-    await expect(editor).toBeVisible()
-    await expect(questions).toBeVisible()
-    // The page still shows the Questions view.
-    await expect(
-      page.getByRole("group", nav("View")).getByRole("button", { name: /^Questions/ }),
-    ).toHaveAttribute("aria-pressed", "true")
-  })
 
   // Also covers the touch Tab flows: Tab cycles editor, Esc and Done; Shift-Tab wraps to Done.
   test("Tab and Shift-Tab never leave the editor; Tab leaves no tab character; touch cycles editor, Esc, Done", async ({
@@ -370,96 +321,15 @@ test.describe("126. Vi editor: layers and focus", () => {
     await expect(touchedEditable).toBeFocused()
     await phone.close()
   })
-
-  // Also covers "a backdrop press closes only the editor over the start-over popover".
-  test("Escape closes the start-over popover, focus returns to its button, and the editor over it keeps both open", async ({
-    page,
-    start,
-  }) => {
-    await start("paused")
-    await setViMode(page, true)
-    const first = await openStartOver(page)
-    await page.keyboard.press("Escape")
-    await expect(first.dialog).toHaveCount(0)
-    await expect(first.footer).toBeFocused()
-
-    const { dialog: again } = await openStartOver(page)
-    const editor = await openReasonEditor(page, again)
-    await page.keyboard.press("Escape")
-    await expect(editor).toBeVisible()
-    await expect(again).toBeVisible()
-
-    // Last, so a failure here hides nothing above. The press lands beside the 860px panel, mid-height,
-    // on the right edge: the docked sidebar covers the left one.
-    await page.mouse.click(page.viewportSize()!.width - 5, 450)
-    await expect(editor).toHaveCount(0)
-    await expect(again).toBeVisible()
-  })
 })
 
 const menuSwitch = (page: Page) => menu(page).getByRole("menuitemcheckbox", nav("Vi mode"))
 
-test.describe("127. Vi editor: setting", () => {
-  test.use({ viewport: { width: 1280, height: 900 } })
-
-  // Also covers "the menu has a Vi mode switch that turns on" and "a second page of the same login
-  // shows the switch on".
-  test("flipping the setting with the editor open shows and hides vi at once", async ({
-    page,
-    start,
-  }) => {
-    await start("design-working")
-    await expect(card(page, "design-epic")).toBeVisible()
-    await menuButton(page).click()
-    const item = menuSwitch(page)
-    await expect(item).toHaveAttribute("aria-checked", "false")
-    await item.click()
-    await expect(item).toHaveAttribute("aria-checked", "true")
-    const second = await page.context().newPage()
-    await second.goto(page.url())
-    await expect(card(second, "design-epic")).toBeVisible()
-    await menuButton(second).click()
-    await expect(menuSwitch(second)).toHaveAttribute("aria-checked", "true")
-    await second.close()
-    await menuButton(page).click()
-    await expect(menu(page)).toHaveCount(0)
-
-    const { dialog } = await openWith(page, "hello", 2)
-    const editable = dialog.getByRole("textbox", nav(`${MESSAGE} text`))
-    const mode = dialog.getByTestId("vi-mode-text")
-    const same = async () => {
-      expect(await editorText(editable)).toBe("hello")
-      expect(await editorSelection(editable)).toEqual([2, 2])
-    }
-    await expect(mode).toHaveText("INSERT")
-    await same()
-
-    await flipViMode(page, false)
-    await expect(mode).toHaveCount(0)
-    await expect(editable).toBeFocused()
-    await same()
-    // Without vi, Escape does nothing and `x` types a letter.
-    await page.keyboard.press("Escape")
-    await page.keyboard.press("x")
-    await expect(dialog).toBeVisible()
-    expect(await editorText(editable)).toBe("hexllo")
-    await page.keyboard.press("Backspace")
-    await same()
-
-    await flipViMode(page, true)
-    await expect(mode).toHaveText("INSERT")
-    await same()
-    await page.keyboard.press("Escape")
-    await expect(mode).toHaveText("NORMAL")
-    await page.keyboard.press("x")
-    // Vi `x` deletes the character under the caret instead of typing.
-    expect(await editorText(editable)).toBe("hllo")
-  })
-})
-
 test.describe("206. Inline vi box and big prompt box", () => {
   test.use({ viewport: { width: 1280, height: 900 } })
 
+  // Borderline keep: the real focus ring, the box height after Leader b, a second page opening
+  // already big, a touch context and Cmd-Enter sending are checked here and nowhere else.
   test("the Message box is a vi editor with a mode pill; Leader b doubles it in every page; Cmd-G hands it to the large editor and back; vi off gives the textarea back", async ({
     page,
     start,
@@ -467,6 +337,12 @@ test.describe("206. Inline vi box and big prompt box", () => {
     test.setTimeout(120_000)
     await start("workspaces")
     await flipViMode(page, true)
+    // A second page of the same login shows the Vi mode switch on.
+    const other = await page.context().newPage()
+    await other.goto(page.url())
+    await openMenu(other)
+    await expect(menuSwitch(other)).toHaveAttribute("aria-checked", "true")
+    await other.close()
     const sidebar = page.getByRole("complementary", nav("Sidebar"))
     const chatRow = sidebar.locator("a[data-chat]").first()
     await expect(chatRow).toBeVisible()
@@ -687,6 +563,41 @@ test.describe("206. Inline vi box and big prompt box", () => {
     await expect(area).toBeVisible()
     await expect(composer(page).locator("textarea")).toHaveCount(0)
     await page.setViewportSize({ width: 1280, height: 900 })
+
+    // Flipping the setting with the large editor open: text, focus and selection stay.
+    await box.click()
+    await page.keyboard.press("ControlOrMeta+g")
+    await expect(dialogText).toBeFocused()
+    await expect(dialogMode).toHaveText("INSERT")
+    const at = await editorSelection(dialogText)
+    const same = async () => {
+      expect(await editorText(dialogText)).toBe("keep this text")
+      expect(await editorSelection(dialogText)).toEqual(at)
+    }
+    await same()
+    await flipViMode(page, false)
+    await expect(dialogMode).toHaveCount(0)
+    await expect(dialogText).toBeFocused()
+    await same()
+    // Without vi, Escape does nothing and `x` types a letter.
+    await page.keyboard.press("Escape")
+    await page.keyboard.press("x")
+    await expect(dialog).toBeVisible()
+    expect(await editorText(dialogText)).not.toBe("keep this text")
+    await page.keyboard.press("Backspace")
+    await same()
+    await flipViMode(page, true)
+    await expect(dialogMode).toHaveText("INSERT")
+    await same()
+    // Vi `x` deletes the character under the caret instead of typing; `p` puts it back.
+    await page.keyboard.press("Escape")
+    await expect(dialogMode).toHaveText("NORMAL")
+    await page.keyboard.press("x")
+    expect((await editorText(dialogText)).length).toBe("keep this text".length - 1)
+    await page.keyboard.press("p")
+    await expect.poll(() => editorText(dialogText)).toBe("keep this text")
+    await page.keyboard.press("ControlOrMeta+g")
+    await expect(dialog).toHaveCount(0)
 
     // Vi off turns the box back into a textarea with the same text.
     await flipViMode(page, false)

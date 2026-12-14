@@ -1,5 +1,4 @@
 import type { Locator, Page } from "@playwright/test"
-import { realpath } from "node:fs/promises"
 import { chatOf } from "./agentsKit"
 import { withState } from "./diagnostics"
 import { card, expect, nav, renderedText, test, toasts, type Fixture } from "./fixture"
@@ -276,42 +275,6 @@ test.describe("3. Pause reasons and recovery", () => {
   const cleared = (page: Page) => expect(recovery(page)).toHaveCount(0, { timeout: 30_000 })
   const gate = "Background task still running"
 
-  // 6: the relaunch hangs too; the pause names the cause and Retry ends it.
-  test("a hung relaunch recovers", async ({ page, start }) => {
-    await recover(
-      { page, start },
-      "hung-pane-twice",
-      "hung-epic",
-      "Could not start the agent",
-      ["Retry", "Start over"],
-      async () => {
-        await expect(page.getByText(/pane stopped taking keys, twice/).first()).toBeVisible()
-        await retry(page)
-        await cleared(page)
-      },
-    )
-  })
-
-  // A verify agent that reports finished with an unchecked story is told twice, then the ticket pauses
-  // iteration-error naming the story. Retry ends the pause and starts the count again, so the same
-  // agent is blocked twice more and pauses again.
-  test("a verify finish with an unchecked story pauses", async ({ page, start }) => {
-    test.setTimeout(150_000)
-    await recover(
-      { page, start },
-      "verify-unchecked",
-      "unchecked-epic",
-      "unchecked units: Story 1",
-      ["Retry", "Start over"],
-      async () => {
-        await retry(page)
-        await cleared(page)
-        await expect(page.getByText("unchecked units: Story 1").first()).toBeVisible(gateWait())
-        await expect(recovery(page)).toBeVisible(gateWait())
-      },
-    )
-  })
-
   // 70, 64, 28: a live Claude task. Keep waiting lifts the pause (the short hold cap pauses it again),
   // and Retry keeps the commits and ends it.
   test("a live task recovers", async ({ page, start }) => {
@@ -332,44 +295,6 @@ test.describe("3. Pause reasons and recovery", () => {
     )
   })
 
-  // 64: with a dirty worktree a live task still offers all four, and once the task's process exits
-  // the card drops to Retry and Start over.
-  test("a live task with a dirty worktree recovers", async ({ page, start }) => {
-    await recover(
-      { page, start },
-      "live-task-gate-dirty",
-      "live-task-dirty-epic",
-      gate,
-      ["Keep waiting", "Stop task", "Retry", "Start over"],
-      async (fx) => {
-        await fx.releaseTask()
-        await expect(recovery(page).getByRole("button")).toHaveText(
-          [/^Retry(\s*Recommended)?$/, /^Start over$/],
-          gateWait(),
-        )
-      },
-    )
-  })
-
-  // 65: a Codex task cannot be stopped; Start over states the discard and ends the pause.
-  test("a Codex task recovers", async ({ page, start }) => {
-    await recover(
-      { page, start },
-      "live-task-gate-codex",
-      "live-task-codex-epic",
-      gate,
-      ["Keep waiting", "Retry", "Start over"],
-      async () => {
-        await recovery(page).getByRole("button", nav("Start over")).click()
-        const dialog = page.getByRole("alertdialog", nav("Start over"))
-        await expect(dialog.getByText(/Start over discards the branch's commits/)).toBeVisible()
-        await dialog.getByRole("textbox", { name: "Reason" }).fill("drop the task")
-        await dialog.getByRole("button", confirmName).click()
-        await cleared(page)
-      },
-    )
-  })
-
   // 41: every turn ends on a "no verdict" error until the re-sends run out; Retry prompts the live
   // agent. When that agent finishes, the late-finish adoption ends the ticket with no person step.
   test("a classifier outage recovers", async ({ page, start }) => {
@@ -384,14 +309,6 @@ test.describe("3. Pause reasons and recovery", () => {
         await expect(toasts(page).getByText(/refused|stale/i)).toHaveCount(0)
       },
     )
-  })
-
-  // 16/68: the holder is alive but never answers; the run fails with Retry and Start over.
-  test("an unreachable holder recovers", async ({ page, start }) => {
-    await recover({ page, start }, "holder-unreachable", "holder-dead-epic", "Run failed", [
-      "Retry",
-      "Start over",
-    ])
   })
 
   // The watchdog killed a run whose process tree passed the threshold; the pause says gx cannot
@@ -413,51 +330,9 @@ test.describe("3. Pause reasons and recovery", () => {
       },
     )
   })
-
-  // The fake agent rejects the skill however often gx refreshes, so the pause says gx already
-  // refreshed. Once the fake knows the skill, Retry (which refreshes again) ends the pause.
-  test("Unknown skill", async ({ page, start }) => {
-    const fixture = await start("unknown-skill")
-    await page.evaluate((hash) => (location.hash = hash), "#/t/demo:unknown-epic/01")
-
-    await expect(page.getByText("Could not start the agent").first()).toBeVisible(gateWait())
-    await expect(page.getByText(/does not know the skill \/gx-implement/).first()).toBeVisible()
-    await expect(page.getByText(/even after gx refreshed the skill install/).first()).toBeVisible()
-    await expect(page.getByText(/gx skills install/).first()).toBeVisible()
-    await expect(recovery(page).getByRole("button")).toHaveText([/^Retry$/, /^Start over$/])
-
-    await fixture.learnSkill()
-    await recovery(page).getByRole("button", nav("Retry")).click()
-    await expect(page.getByText("Could not start the agent")).toHaveCount(0)
-  })
 })
 
-test.describe("147. Resume on worker", () => {
-  test("a model-mismatch pause resumes on the worker tier", async ({ page, start }) => {
-    await start("model-mismatch")
-    await page.evaluate((hash) => (location.hash = hash), "#/t/demo:mismatch-epic/01")
-
-    await expect(page.getByText("Wrong model").first()).toBeVisible()
-    await expect(
-      recovery(page).getByText("Ran on Claude Opus 4, expected Claude Sonnet 4."),
-    ).toBeVisible()
-    await expect(recovery(page).getByRole("button")).toHaveText([/^Resume on worker$/])
-    await expect(page.getByRole("button", nav("Answer question"))).toHaveCount(0)
-    await expect(recovery(page).getByRole("button", nav("Resume on worker"))).toHaveAttribute(
-      "data-emphasis",
-      "main",
-    )
-    await page.evaluate((hash) => (location.hash = hash), "#/answer/demo:mismatch-epic/01")
-    await expect(page.getByText("This question is answered on the ticket page.")).toBeVisible()
-    await expect(page.getByRole("button", nav("Back to ticket"))).toBeVisible()
-    await page.getByRole("button", nav("Back to ticket")).click()
-    await expect(recovery(page)).toBeVisible()
-
-    await recovery(page).getByRole("button", nav("Resume on worker")).click()
-    await expect(page.getByText("Wrong model")).toHaveCount(0)
-  })
-})
-
+// Only this flow checks that a long title clamps in a 390px static card and a One-off's Cancel ends the run.
 test.describe("213. Question card, long question and One-off Cancel", () => {
   test("a long title clamps in a static card and a One-off's Cancel ends the run", async ({
     page,
@@ -542,6 +417,8 @@ const QUESTION_TITLE = "Should the queue card clamp a long question title"
 // `questionseed.Replacement`, what `replaceQuestion` asks.
 const REPLACED_TITLE = "Should the replaced question keep the old layout"
 
+// Only this flow checks real history back and forward, the sticky answer footer while the scroller
+// scrolls, a reload clearing the note, and a deep-link send replacing the entry.
 test.describe("214. Answer page, history, note and Send", () => {
   test("a long question is answered on its own page", async ({ page, start }) => {
     test.setTimeout(120_000)
@@ -915,75 +792,7 @@ test.describe("215. Answer page, stale and permission refusal", () => {
   })
 })
 
-const fixDialog = (page: Page) => page.getByRole("dialog", { name: "Fix it with an agent" })
-const fixPrompt = "/gx-investigate demo:paused-epic/07 is paused for repair: Run failed"
-
-const openFixDialog = async (page: Page) => {
-  const row = page
-    .locator('a[href$="/t/demo:paused-epic/07"]')
-    .locator("xpath=ancestor::*[.//button][1]")
-  // The running fix ticket's timer re-renders the page every second, so the button is never "stable".
-  // A fresh page can show the button before React attaches its handler, which drops the first click.
-  await expect(async () => {
-    await row.getByRole("button", { name: "Fix it with an agent" }).dispatchEvent("click")
-    await expect(fixDialog(page)).toBeVisible({ timeout: 1_000 })
-  }).toPass({ timeout: 10_000 })
-}
-
-// The Fix-it agent is a session of its own; the queued epic's Queue agents are not.
-const sessions = async (fixture: Fixture) =>
-  (
-    JSON.parse(await fixture.cli("agents", "list", "--json")) as Array<{
-      dir: string
-      harness: string
-      queue?: boolean
-    }>
-  ).filter((s) => !s.queue)
-
-// The fixture keeps the store at <root>/data/gx/tickets and the project's trunk checkout at <root>/repo.
-const trunkDir = async (fixture: Fixture) => {
-  const path = (await fixture.cli("tickets", "show", "demo:paused-epic/07")).match(
-    /^path: (.+)$/m,
-  )![1]
-  return realpath(`${path.split("/data/gx/tickets")[0]}/repo`)
-}
-
-test.describe("55. Fix it with an agent", () => {
-  test("copy, start, and refuse a second agent", async ({ page, context, start }) => {
-    await context.grantPermissions(["clipboard-read", "clipboard-write"])
-    const fixture = await start("paused")
-    await fixture.cli("server", "queue", "add", "demo:paused-epic")
-    const before = (await sessions(fixture)).length
-
-    await page.getByRole("link", { name: "paused-epic", exact: true }).click()
-    await openFixDialog(page)
-    await expect(fixDialog(page).getByText(fixPrompt)).toBeVisible()
-    await fixDialog(page).getByRole("button", nav("Copy")).click()
-    await expect(fixDialog(page).getByRole("button", nav("Copied"))).toBeVisible()
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(fixPrompt)
-
-    const epicUrl = page.url()
-    await fixDialog(page).getByRole("button", nav("Start gx agent")).click()
-    await expect(page).toHaveURL(/#\/agents\//)
-    await expect(fixDialog(page)).toHaveCount(0)
-    await expect.poll(async () => (await sessions(fixture)).length).toBe(before + 1)
-    const started = (await sessions(fixture)).at(-1)!
-    expect(started.harness).toBe("claude")
-    expect(await realpath(started.dir)).toBe(await trunkDir(fixture))
-
-    // A reload would fail the test, so the second visit is a fresh page on the same server.
-    const second = await context.newPage()
-    await second.goto(epicUrl)
-    await openFixDialog(second)
-    await fixDialog(second).getByRole("button", nav("Start gx agent")).click()
-    // The refusal stays in the dialog.
-    await expect(fixDialog(second).getByRole("alert")).toContainText(
-      "an agent is already fixing demo:paused-epic/07",
-    )
-    expect((await sessions(fixture)).length).toBe(before + 1)
-  })
-})
-
+// Only this flow checks that an agent left on a question menu pauses as stuck after the real dwell.
 test.describe("116. Retry on a question menu", () => {
   test("Retry lifts the pause", async ({ page, start }) => {
     await start("blocked-menu")
@@ -998,18 +807,5 @@ test.describe("116. Retry on a question menu", () => {
     await expect(stuck(page)).toHaveCount(0)
     // The agent left the menu and the ticket went on.
     await expect(page.getByText(/^(Paused|needs-answer)/)).toHaveCount(0)
-  })
-})
-
-test.describe("56. Fix it with an agent, remote control", () => {
-  test("opens the new agent's page", async ({ page, start }) => {
-    const fixture = await start("paused", { config: { "agents.fix-agent-remote-control": "true" } })
-    await fixture.cli("server", "queue", "add", "demo:paused-epic")
-
-    await page.getByRole("link", { name: "paused-epic", exact: true }).click()
-    await openFixDialog(page)
-    await fixDialog(page).getByRole("button", nav("Start gx agent")).click()
-    await expect(page).toHaveURL(/#\/agents\//)
-    await expect(fixDialog(page)).toHaveCount(0)
   })
 })
