@@ -124,6 +124,19 @@ func TestLoadSetupBadShapeNamesFile(t *testing.T) {
 	}
 }
 
+func TestParseConfigAffected(t *testing.T) {
+	cfg, err := ParseConfig([]byte(`{"test":{"full":"t","affected":"a {files}"}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg["test"].Affected; got != "a {files}" {
+		t.Errorf("Affected = %q", got)
+	}
+	if _, err := ParseConfig([]byte(`{"test":{"full":"t","affected":""}}`)); err == nil || !strings.Contains(err.Error(), `"affected" must not be empty`) {
+		t.Errorf("empty affected: err = %v", err)
+	}
+}
+
 func TestParseConfig(t *testing.T) {
 	cfg, err := ParseConfig([]byte(`{"$schema":"x","format":"f {files}","lint":false,"test":{"full":"t"},"typecheck":{"changed":"c","full":"t"}}`))
 	if err != nil {
@@ -189,7 +202,7 @@ func TestParseConfigUnknownKeysWarn(t *testing.T) {
 		`{"test":{"full":"t","limits":{"speed":"1s"}}}`:                        `test: limits: unknown key "speed"`,
 		`{"test":{"full":"t","always":[{"command":"a","files":["a"],"x":1}]}}`: `test: always: unknown field "x"`,
 		`{"large-files":{"allow":["a"],"x":1}}`:                                `large-files: unknown field "x"`,
-		`{"setup":["s"],"test":{"full":"t","binary-tests":{"a":"b"}}}`:         `test: unknown field "binary-tests"`,
+		`{"setup":["s"],"test":{"full":"t","future-key":{"a":"b"}}}`:           `test: unknown field "future-key"`,
 	}
 	for in, want := range cases {
 		cfg, extra, err := parseConfig([]byte(in))

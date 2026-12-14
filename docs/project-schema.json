@@ -7,6 +7,14 @@
     "$schema": {
       "type": "string"
     },
+    "affected-verify": {
+      "description": "How the verify skill tests: full runs every test, affected runs the tests of the changed code. Unset follows the affected-verify key of .gx/config.json, else full.",
+      "enum": [
+        "full",
+        "affected"
+      ],
+      "type": "string"
+    },
     "agents": {
       "additionalProperties": false,
       "properties": {

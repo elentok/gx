@@ -53,9 +53,17 @@ catalog:
 - `git merge-base main HEAD` is the fixed point. `git diff --stat <fixed-point>...HEAD` lists what changed.
 - For each changed web, CLI or server area, find the catalog flows that cover it. Add any the
   Verification section missed.
-- Run these flows and the feature checks, then the full check below.
+- Exception: a spec that names no flows (no Verification section, or one without flows) runs no e2e
+  flow, and the backstop adds none. Report this under Spec deviations.
+- Run the Verification section's e2e flows and the feature checks first, then the check command below.
 
-Run `gx check --full` once per epic: in the lone ticket, or in the collect ticket when there are
+Read the verify toggle `affected-verify`: the `project.json` field wins, then the same key in the check
+config `.gx/config.json`, else `full`. Read the two files; no CLI verb prints it.
+
+- `full` or unset: the check command is `gx check --full --require-quiet`.
+- `affected`: the check command is `gx check --affected --since main --require-quiet`, in its place.
+
+Run the check command once per epic: in the lone ticket, or in the collect ticket when there are
 parts. Pick one, and say which in your ticket. Send each failure through
 [the failing-tests rule](../gx-failing-tests.md). A branch fault is a finding.
 
@@ -65,11 +73,17 @@ The one command, run in the background (`run_in_background`):
 gx check --full --require-quiet
 ```
 
+or, with the toggle on `affected`:
+
+```
+gx check --affected --since main --require-quiet
+```
+
 `--require-quiet` makes a loaded machine fail in seconds (exit 2, naming the load) instead of after a
 long run. If it stops the run, wait for the load to drop and run it again; do not drop the flag.
 
 - Plain command: no pipe, no `|| gx check --full` fallback. A failing check exits non-zero too, so a
-  fallback starts a second full run.
+  fallback starts a second run.
 - Do not wrap it in `scripts/proc-cap`. `gx check` already caps its own test processes, and the
   header of `scripts/proc-cap` says not to wrap `gx check`.
 - Wait for the harness to say the background task ended. Do not start a Monitor for it.

@@ -227,6 +227,15 @@ func (r *runner) defaultSteps(kind string) (steps []step, notes []string) {
 		// main package into the repo.
 		goSteps(brief.GoBuild{}, "build", []string{"-o", os.DevNull}, r.packageDirsWithFiles(goDirs(g.golang), false))
 	case "test":
+		if r.affected && r.mode != ModeFull {
+			binarySteps, picked, binaryRuns, note := r.affectedGoSteps(kind, goSteps)
+			if note == "" {
+				steps = append(steps, binarySteps...)
+				r.affectedPkgs, r.binaryRuns = picked, binaryRuns
+				break
+			}
+			notes = append(notes, note)
+		}
 		goSteps(brief.GoTest{}, "test", nil, goDirs(g.golang))
 	}
 	for _, p := range g.packages {
@@ -237,6 +246,49 @@ func (r *runner) defaultSteps(kind string) (steps []step, notes []string) {
 		}
 	}
 	return steps, notes
+}
+
+// affectedGoSteps adds the affected packages' go test steps through goSteps and
+// returns the binary-tests steps, the picked packages and the binary runs. A
+// non-empty note means go list failed: nothing was added and the caller falls
+// back to the changed packages.
+func (r *runner) affectedGoSteps(kind string, goSteps func(brief.Tool, string, []string, []string)) (binarySteps []step, picked []string, binaryRuns [][]string, note string) {
+	tags := r.cfg[kindTest].GoTags
+	pkgs, binary, err := affectedGoPackages(r.root, r.childEnv(kind), tags, r.files, r.cfg[kindTest].BinaryTests)
+	if err != nil {
+		return nil, nil, nil, "affected: " + err.Error() + "; testing the changed packages only"
+	}
+	for _, p := range mappedPackages(r.cfg[kindTest].AffectedMap, r.files) {
+		if !slices.Contains(pkgs, p) {
+			pkgs = append(pkgs, p)
+		}
+	}
+	slices.Sort(pkgs)
+	var flags []string
+	if len(tags) > 0 {
+		flags = []string{"-tags", strings.Join(tags, ",")}
+	}
+	goSteps(brief.GoTest{}, "test", flags, pkgs)
+	for _, argv := range binary {
+		binarySteps = append(binarySteps, step{name: "go", dir: r.root, brief: brief.GoTest{}, argv: slices.Concat(flags, argv)})
+	}
+	return binarySteps, pkgs, binary, ""
+}
+
+// changesVitestPackage reports whether a changed JS file sits in a package that
+// lists vitest: the web default of the affected command (`vitest related`).
+func changesVitestPackage(root string, files []string) bool {
+	for _, f := range files {
+		if !slices.Contains(jsExts, filepath.Ext(f)) {
+			continue
+		}
+		abs := filepath.Join(root, f)
+		dir := nearestUp(root, filepath.Dir(abs), func(d string) bool { return fileExists(filepath.Join(d, "package.json")) })
+		if dir != "" && (listed(dir, "vitest") || listed(root, "vitest")) {
+			return true
+		}
+	}
+	return false
 }
 
 func (r *runner) jsSteps(kind string, p *jsPackage) ([]step, string) {
@@ -292,6 +344,11 @@ func (r *runner) jsSteps(kind string, p *jsPackage) ([]step, string) {
 			return nil, missing("vitest")
 		}
 		var out []step
+		if r.affected && r.mode != ModeFull {
+			for _, f := range p.files {
+				r.affectedPkgs = append(r.affectedPkgs, filepath.Join(r.rel(p.dir), f))
+			}
+		}
 		for _, batch := range chunkFiles(p.files, r.limit) {
 			out = append(out, step{dir: p.dir, brief: brief.Vitest{}, argv: append([]string{"related"}, batch...), install: need})
 		}
@@ -374,9 +431,18 @@ func chunkFiles(files []string, limit int) [][]string {
 	return out
 }
 
+// announceAffected prints the affected pick to the progress writer, once the
+// test kind knows it and before its steps run.
+func (r *runner) announceAffected(kind string) {
+	if r.progress != nil && kind == kindTest && r.affected && r.mode != ModeFull {
+		fmt.Fprintln(r.progress, affectedSummary(true, "", r.affectedPkgs, r.binaryRuns))
+	}
+}
+
 // runDefault runs kind's gx default into log and sets res.
 func (r *runner) runDefault(kind string, log io.Writer, res *KindResult) {
 	steps, notes := r.defaultSteps(kind)
+	r.announceAffected(kind)
 	ran := 0
 	for _, s := range steps {
 		sr := r.runStep(kind, s, log)

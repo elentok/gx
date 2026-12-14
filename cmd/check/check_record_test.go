@@ -30,6 +30,100 @@ func registeredCheckRepo(t *testing.T, checksJSON string) (repo, data string) {
 	return repo, filepath.Join(cmdtest.EnvValue(cmdtest.EnvFor(t), "XDG_DATA_HOME"), "gx")
 }
 
+// affectedRecordRepo is a registered Go module with a leaf and a mid package
+// (mid imports leaf), and a commit on top that changes change.
+func affectedRecordRepo(t *testing.T, change map[string]string) (repo, data string) {
+	t.Helper()
+	repo, data = registeredCheckRepo(t, `{"test":{"full":"true"}}`)
+	testutil.WriteFile(t, repo, "go.mod", "module example.com/m\n\ngo 1.21\n")
+	testutil.WriteFile(t, repo, "leaf/leaf.go", "package leaf\n\nfunc L() int { return 1 }\n")
+	testutil.WriteFile(t, repo, "mid/mid.go", "package mid\n\nimport \"example.com/m/leaf\"\n\nfunc M() int { return leaf.L() }\n")
+	testutil.CommitAll(t, repo, "module")
+	for name, body := range change {
+		testutil.WriteFile(t, repo, name, body)
+	}
+	testutil.CommitAll(t, repo, "change")
+	return repo, data
+}
+
+func TestCheck_RecordHasAffectedPickedPackages(t *testing.T) {
+	repo, data := affectedRecordRepo(t, map[string]string{"leaf/leaf.go": "package leaf\n\nfunc L() int { return 2 }\n"})
+	if out, code := runCheckCmd(t, repo, "--affected", "--since", "HEAD~1", "--kind", "test"); code != 0 {
+		t.Fatalf("exit %d\n%s", code, out)
+	}
+	recs, err := check.ReadRecords(data, "p")
+	if err != nil || len(recs) != 1 {
+		t.Fatalf("records = %+v, err %v", recs, err)
+	}
+	a := recs[0].Affected
+	if a == nil || !slices.Equal(a.Picked, []string{"./leaf", "./mid"}) || a.Fallback != nil {
+		t.Errorf("affected = %+v, want picked ./leaf ./mid and no fallback", a)
+	}
+}
+
+func TestCheck_RecordPickedHoldsNoBinaryRuns(t *testing.T) {
+	repo, data := registeredCheckRepo(t, `{"test":{"full":"true","binary-tests":["./bin:^TestBuildsBinary$"]}}`)
+	testutil.WriteFile(t, repo, "go.mod", "module example.com/m\n\ngo 1.21\n")
+	testutil.WriteFile(t, repo, "bin/bin_test.go", "package bin\n\nimport \"testing\"\n\nfunc TestBuildsBinary(t *testing.T) {}\n")
+	testutil.WriteFile(t, repo, "leaf/leaf.go", "package leaf\n\nfunc L() int { return 1 }\n")
+	testutil.CommitAll(t, repo, "module")
+	testutil.WriteFile(t, repo, "leaf/leaf.go", "package leaf\n\nfunc L() int { return 2 }\n")
+	testutil.CommitAll(t, repo, "change")
+	out, code := runCheckCmd(t, repo, "--affected", "--since", "HEAD~1", "--kind", "test")
+	if code != 0 {
+		t.Fatalf("exit %d\n%s", code, out)
+	}
+	recs, err := check.ReadRecords(data, "p")
+	if err != nil || len(recs) != 1 || recs[0].Affected == nil {
+		t.Fatalf("records = %+v, err %v", recs, err)
+	}
+	a := recs[0].Affected
+	if !slices.Equal(a.Picked, []string{"./leaf"}) {
+		t.Errorf("picked = %q, want only ./leaf", a.Picked)
+	}
+	if len(a.BinaryRuns) != 1 || !strings.Contains(out, "["+strings.Join(a.BinaryRuns[0], " ")+"]") {
+		t.Errorf("binary runs = %q, want one, shown in the affected line:\n%s", a.BinaryRuns, out)
+	}
+}
+
+func TestCheck_RecordHasAffectedFallbackReasonAndFile(t *testing.T) {
+	repo, data := affectedRecordRepo(t, map[string]string{"go.mod": "module example.com/m\n\ngo 1.22\n"})
+	if out, code := runCheckCmd(t, repo, "--affected", "--since", "HEAD~1", "--kind", "test"); code != 0 {
+		t.Fatalf("exit %d\n%s", code, out)
+	}
+	recs, err := check.ReadRecords(data, "p")
+	if err != nil || len(recs) != 1 {
+		t.Fatalf("records = %+v, err %v", recs, err)
+	}
+	a := recs[0].Affected
+	if a == nil || len(a.Picked) != 0 || a.Fallback == nil || a.Fallback.File != "go.mod" || !strings.Contains(a.Fallback.Reason, "go.mod changed") {
+		t.Errorf("affected = %+v, want a go.mod fallback and nothing picked", a)
+	}
+}
+
+func TestCheck_RecordWithoutAffectedHasNoAffectedKey(t *testing.T) {
+	repo, data := registeredCheckRepo(t, `{"test":"true"}`)
+	if out, code := runCheckCmd(t, repo, "--full", "--kind", "test"); code != 0 {
+		t.Fatalf("exit %d\n%s", code, out)
+	}
+	raw, err := os.ReadFile(check.RecordPath(data, "p"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), `"affected"`) {
+		t.Errorf("a plain run wrote an affected key:\n%s", raw)
+	}
+	// A line written before the block existed still decodes.
+	old := `{"run":"r","time":"t","kinds":[],"exit":0,"scope":"full","branch":"main","head":"h","tree_id":"x","link":"other"}` + "\n"
+	if err := os.WriteFile(check.RecordPath(data, "p"), []byte(old), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	recs, err := check.ReadRecords(data, "p")
+	if err != nil || len(recs) != 1 || recs[0].Affected != nil {
+		t.Errorf("old line: records = %+v, err %v", recs, err)
+	}
+}
+
 func kindRecord(t *testing.T, rec check.Record, kind string) check.KindRecord {
 	t.Helper()
 	for _, k := range rec.Kinds {

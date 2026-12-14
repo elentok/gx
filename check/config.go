@@ -21,11 +21,24 @@ var Kinds = []string{"format", "lint", "typecheck", "guards", "test"}
 type Command struct {
 	Off     bool
 	Changed string
-	Full    string
-	Limits  Limits
+	// Affected is the command of an --affected run; empty means the kind has none.
+	Affected string
+	Full     string
+	Limits   Limits
 	// Always are extra commands that run in every non-full run, next to the
 	// scoped command. A --full run already covers them.
 	Always []AlwaysEntry
+	// BinaryTests are tests that build the project's binary, as `./pkg` or
+	// `./pkg:regexp`. The Go affected default adds them on any Go file change.
+	BinaryTests []string
+	// GoTags are the build tags of the Go affected default's package graph.
+	GoTags []string
+	// Fallback are globs of files that make an --affected run run Full, next to
+	// the file defaults (see fallbackReason).
+	Fallback []string
+	// AffectedMap maps a glob to extra packages (`./pkg`) a matching changed file
+	// adds to the affected set: the reads a package makes outside itself.
+	AffectedMap map[string][]string
 }
 
 // AlwaysEntry is one extra command. With Files set it runs only when a changed
@@ -239,15 +252,23 @@ func parseCommand(kind string, raw json.RawMessage, w *warnings) (Command, error
 		return Command{Changed: s, Full: s}, nil
 	case bytes.HasPrefix(raw, []byte("{")):
 		var pair struct {
-			Changed *string         `json:"changed"`
-			Full    *string         `json:"full"`
-			Limits  json.RawMessage `json:"limits"`
-			Always  json.RawMessage `json:"always"`
+			Changed  *string         `json:"changed"`
+			Affected *string         `json:"affected"`
+			Full     *string         `json:"full"`
+			Limits   json.RawMessage `json:"limits"`
+			Always   json.RawMessage `json:"always"`
+
+			BinaryTests []string `json:"binary-tests"`
+			GoTags      []string `json:"go-tags"`
+
+			Fallback    []string            `json:"fallback"`
+			AffectedMap map[string][]string `json:"affected-map"`
 		}
 		if err := json.Unmarshal(raw, &pair); err != nil {
 			return Command{}, fmt.Errorf("want {\"changed\": string, \"full\": string}: %v; %s", err, RebuildHint)
 		}
-		w.unknown("", raw, "changed", "full", "limits", "always")
+		w.unknown("", raw, "changed", "affected", "full", "limits", "always",
+			"binary-tests", "go-tags", "fallback", "affected-map")
 		if pair.Full == nil || *pair.Full == "" {
 			return Command{}, errors.New(`"full" is required`)
 		}
@@ -257,6 +278,35 @@ func parseCommand(kind string, raw json.RawMessage, w *warnings) (Command, error
 				return Command{}, errors.New(`"changed" must not be empty`)
 			}
 			c.Changed = *pair.Changed
+		}
+		if pair.Affected != nil {
+			if *pair.Affected == "" {
+				return Command{}, errors.New(`"affected" must not be empty`)
+			}
+			c.Affected = *pair.Affected
+		}
+		if pair.BinaryTests != nil || pair.GoTags != nil {
+			if kind != kindTest {
+				return Command{}, fmt.Errorf(`"binary-tests" and "go-tags": only the %q kind takes them`, kindTest)
+			}
+			if slices.Contains(pair.BinaryTests, "") || slices.Contains(pair.GoTags, "") {
+				return Command{}, errors.New(`"binary-tests" and "go-tags" must not hold an empty string`)
+			}
+			c.BinaryTests, c.GoTags = pair.BinaryTests, pair.GoTags
+		}
+		if pair.Fallback != nil || pair.AffectedMap != nil {
+			if kind != kindTest {
+				return Command{}, fmt.Errorf(`"fallback" and "affected-map": only the %q kind takes them`, kindTest)
+			}
+			if slices.Contains(pair.Fallback, "") {
+				return Command{}, errors.New(`"fallback" must not hold an empty glob`)
+			}
+			for glob, pkgs := range pair.AffectedMap {
+				if glob == "" || slices.Contains(pkgs, "") {
+					return Command{}, errors.New(`"affected-map" needs non-empty globs and packages`)
+				}
+			}
+			c.Fallback, c.AffectedMap = pair.Fallback, pair.AffectedMap
 		}
 		if pair.Limits != nil {
 			if kind != kindTest {

@@ -2,10 +2,13 @@ package check
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/testutil"
 )
 
@@ -90,5 +93,55 @@ func TestMainFileWithChecks(t *testing.T) {
 	}
 	if _, changed, err := MainFileWithChecks(body, json.RawMessage(`{"lint":"a && b"}`)); err != nil || changed {
 		t.Errorf("same checks: changed = %v, err = %v", changed, err)
+	}
+}
+
+func TestEffectiveAffectedVerify(t *testing.T) {
+	str := func(s string) *string { return &s }
+	cases := []struct {
+		name, main string
+		project    *string
+		noRepo     bool
+		want, err  string
+	}{
+		{name: "unset everywhere", want: "full"},
+		{name: "check config alone", main: `{"affected-verify":"affected"}`, want: "affected"},
+		{name: "project wins", main: `{"affected-verify":"affected"}`, project: str("full"), want: "full"},
+		{name: "no repo file", noRepo: true, project: str("affected"), want: "affected"},
+		{name: "bad check config", main: `{"affected-verify":"some"}`, err: "affected-verify"},
+		{name: "bad project", project: str("some"), err: "affected-verify"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			root := t.TempDir()
+			if c.main != "" {
+				if err := os.MkdirAll(filepath.Join(root, ".gx"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(root, MainConfigPath), []byte(c.main), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if c.noRepo {
+				root = ""
+			}
+			got, err := EffectiveAffectedVerify(root, config.ProjectFile{AffectedVerify: c.project})
+			if c.err != "" {
+				if err == nil || !strings.Contains(err.Error(), c.err) {
+					t.Fatalf("err = %v, want %q", err, c.err)
+				}
+				return
+			}
+			if err != nil || got != c.want {
+				t.Errorf("got %q, %v; want %q", got, err, c.want)
+			}
+		})
+	}
+}
+
+func TestMainFileWithChecksKeepsAffectedVerify(t *testing.T) {
+	body, _, err := MainFileWithChecks([]byte(`{"affected-verify":"affected"}`), json.RawMessage(`{"lint":"a"}`))
+	if err != nil || !strings.Contains(string(body), `"affected-verify": "affected"`) {
+		t.Errorf("body = %q, err = %v", body, err)
 	}
 }

@@ -37,6 +37,9 @@ func (r Result) Render() string {
 	for _, w := range r.Warnings {
 		fmt.Fprintf(&b, "warning: ignored config key: %s\n", w)
 	}
+	if r.Affected != "" {
+		fmt.Fprintln(&b, r.Affected)
+	}
 	for _, k := range r.Kinds {
 		detail := k.Reason
 		if k.Status != StatusSkip {

@@ -86,6 +86,9 @@ func TestVerifyEpicSplitMainHoldsNoCollectStep(t *testing.T) {
 	}
 	checkAnchors(t, verifyEpicCollect,
 		"gx check --full --require-quiet",
+		"gx check --affected --since main --require-quiet",
+		"`affected-verify`",
+		"runs no e2e flow",
 		"## 5. Merge the results into one table",
 		"## 6. Decide and open the work",
 		"## 7. Close out",

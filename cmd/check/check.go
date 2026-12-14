@@ -29,10 +29,10 @@ type Deps struct {
 
 // New builds the `check` command.
 func New(d Deps) *cobra.Command {
-	var staged, full, requireQuiet, testsOnRed bool
+	var staged, full, affected, requireQuiet, testsOnRed bool
 	var since, kinds string
 	cmd := &cobra.Command{
-		Use:   "check [--staged | --since <ref> | --full] [--kind <list>] [--tests-on-red-guards]",
+		Use:   "check [--staged | --since <ref> [--affected] | --full] [--kind <list>] [--tests-on-red-guards]",
 		Short: "run the project's format, lint, typecheck and test checks",
 		Long: `Run the commands in the checks key of .gx/config.json (or the old
 .gx/checks.json, or the checks key of the project's project.json) on the files
@@ -45,6 +45,17 @@ the epic branch>, so a run after committing still has files to check.
 --staged selects the staged files, --since <ref> the files changed in
 <ref>...HEAD, --full runs each kind's full command on every tracked file. They
 exclude each other. --kind format,lint runs only the named kinds.
+
+--affected --since <ref> selects files as --since does and prints an "affected:"
+line. A test kind with an "affected" command runs it on the --since files under
+the shared lock. A test kind without one, or with a custom "changed" command
+and none, falls back to its full command on every tracked file and prints the
+reason. A Go module at the root and vitest packages have affected defaults;
+other languages need an "affected" command or fall back. The other kinds stay
+on the --since files. --affected needs --since and excludes --staged and --full.
+
+Every run of the test kind holds the check lock shared; a --full run and a
+fallback run hold it exclusive and wait for the others.
 
 format always runs first, then the other kinds in parallel. Changed (the
 default) and --since runs also finish guards before they start the rest: when
@@ -74,7 +85,8 @@ missing key turns that limit off. A malformed duration or an unknown key exits 2
 
 --full first prints the load average, the busiest process and the orphan fixture
 process count. Above the load threshold it warns and runs on; with --require-quiet
-it exits 2 without running any kind. --require-quiet without --full exits 2.
+it exits 2 without running any kind. --require-quiet acts on a full run (--full, or
+a --affected run that fell back); without either it exits 2.
 
 Exit 0 pass, 1 fail, 2 gx could not run, 3 no applicable checks. gx cannot run
 when it cannot resolve the repo's project (a config that does not load, an unset
@@ -84,13 +96,14 @@ recorded. A repo that is not registered is not such a failure.
 ` + selfbuild.Help,
 		Args: cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
-			return runCheck(c, d, check.Options{TestsOnRedGuards: testsOnRed}, staged, full, requireQuiet, since, kinds)
+			return runCheck(c, d, check.Options{TestsOnRedGuards: testsOnRed}, staged, full, affected, requireQuiet, since, kinds)
 		},
 	}
 	cmd.Flags().BoolVar(&staged, "staged", false, "check the staged files")
 	cmd.Flags().StringVar(&since, "since", "", "check the files changed in <ref>...HEAD")
 	cmd.Flags().BoolVar(&full, "full", false, "run the full command on every tracked file")
-	cmd.Flags().BoolVar(&requireQuiet, "require-quiet", false, "with --full, exit 2 before running when the machine is loaded")
+	cmd.Flags().BoolVar(&affected, "affected", false, "with --since, test the affected packages (falls back to the full test command)")
+	cmd.Flags().BoolVar(&requireQuiet, "require-quiet", false, "with --full or a full --affected run, exit 2 before running when the machine is loaded")
 	cmd.Flags().StringVar(&kinds, "kind", "", "comma-separated kinds to run (default: all)")
 	cmd.Flags().BoolVar(&testsOnRed, "tests-on-red-guards", false, "run test although guards fail")
 	cmd.SetFlagErrorFunc(func(c *cobra.Command, err error) error {
@@ -106,7 +119,14 @@ func checkUsageError(c *cobra.Command, msg string) error {
 	return &cmdbase.ExitError{Code: check.ExitCantRun}
 }
 
-func runCheck(c *cobra.Command, d Deps, opts check.Options, staged, full, requireQuiet bool, since, kinds string) error {
+func runCheck(c *cobra.Command, d Deps, opts check.Options, staged, full, affected, requireQuiet bool, since, kinds string) error {
+	if affected && (staged || full) {
+		return checkUsageError(c, "--affected, --staged and --full exclude each other")
+	}
+	if affected && since == "" {
+		return checkUsageError(c, "--affected needs --since <ref>")
+	}
+	opts.Affected = affected
 	modes := 0
 	if staged {
 		opts.Mode = check.ModeStaged
@@ -123,8 +143,8 @@ func runCheck(c *cobra.Command, d Deps, opts check.Options, staged, full, requir
 	if modes > 1 {
 		return checkUsageError(c, "--staged, --since and --full exclude each other")
 	}
-	if requireQuiet && !full {
-		return checkUsageError(c, "--require-quiet needs --full")
+	if requireQuiet && !full && !affected {
+		return checkUsageError(c, "--require-quiet needs --full or --affected")
 	}
 	if kinds != "" {
 		opts.Kinds = strings.Split(kinds, ",")
@@ -146,6 +166,7 @@ func runCheck(c *cobra.Command, d Deps, opts check.Options, staged, full, requir
 	}
 	opts.Env = d.Env.Env
 	opts.Wait = c.ErrOrStderr()
+	opts.Progress = c.OutOrStdout()
 	opts.LoadAvg = d.LoadAvg
 	if opts.DataDir, err = d.Dirs().DataDir(); err != nil {
 		return err
@@ -158,7 +179,7 @@ func runCheck(c *cobra.Command, d Deps, opts check.Options, staged, full, requir
 		opts.TicketStore = cfg.TicketStore.Path
 	}
 
-	if full {
+	preflight := func() string {
 		sample := d.Machine
 		if sample == nil {
 			sample = func() check.Machine {
@@ -169,9 +190,16 @@ func runCheck(c *cobra.Command, d Deps, opts check.Options, staged, full, requir
 				return check.SampleMachine(tmp, d.Env.Env)
 			}
 		}
-		if msg := check.Preflight(c.OutOrStdout(), sample(), requireQuiet); msg != "" {
+		return check.Preflight(c.OutOrStdout(), sample(), requireQuiet)
+	}
+	if full {
+		if msg := preflight(); msg != "" {
 			return checkUsageError(c, msg)
 		}
+	}
+	// A fallback run is known full only inside Run, so it calls this itself.
+	if affected {
+		opts.OnFull = preflight
 	}
 	if d.Getenv != nil {
 		check.SweepOrphansNow(c.OutOrStdout(), d.Getenv("TMPDIR"), d.Env.Env)

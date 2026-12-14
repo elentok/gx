@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+
+	"github.com/elentok/gx/config/registry"
 )
 
 // ProjectFileName is the file that makes a ticket-store directory a project.
@@ -64,7 +67,10 @@ type ProjectFile struct {
 	Evolve *bool `json:"evolve,omitempty"`
 	// Checks is the `gx check` config, kept raw so config does not import the
 	// check package; check.ParseConfig validates it.
-	Checks         json.RawMessage `json:"checks,omitempty"`
+	Checks json.RawMessage `json:"checks,omitempty"`
+	// AffectedVerify is "full" or "affected"; check.EffectiveAffectedVerify
+	// layers it over the check config's value.
+	AffectedVerify *string `json:"affected-verify,omitempty"`
 	ExecutionQueue *struct {
 		MaxAgentsPerEpic *int `json:"max-agents-per-epic,omitempty"`
 		MaxOneOffAgents  *int `json:"max-one-off-agents,omitempty"`
@@ -163,6 +169,9 @@ func ValidateProjectFile(pf ProjectFile) error {
 	}
 	if pf.Delivery != nil && *pf.Delivery != "" && *pf.Delivery != "merge" && *pf.Delivery != DeliveryPR {
 		return fmt.Errorf("delivery: %q is not allowed (want %q or %q)", *pf.Delivery, "merge", DeliveryPR)
+	}
+	if pf.AffectedVerify != nil && !slices.Contains(registry.AffectedVerifyChoices, *pf.AffectedVerify) {
+		return fmt.Errorf("affected-verify: %q is not allowed (want %q or %q)", *pf.AffectedVerify, "full", "affected")
 	}
 	if pf.Agents != nil {
 		if err := validateDefaultHarness(pf.Agents.DefaultHarness); err != nil {

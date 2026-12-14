@@ -315,7 +315,7 @@ func TestPlacementPinsTable(t *testing.T) {
 	pin("Mental health/Mental health/Break", "mental-health.break.enabled", "mental-health.break.work-minutes", "mental-health.break.break-minutes", "mental-health.break.message")
 	pin("Project/Project/Repository", "name", "repo", "vcs")
 	pin("Project/Project/Delivery", "trunk", "landing", "delivery", "auto-ff-merge", "auto-pr")
-	pin("Checks/Checks/Checks", "checks")
+	pin("Checks/Checks/Checks", "checks", "affected-verify")
 
 	got := map[string]string{}
 	for _, e := range Default().All() {

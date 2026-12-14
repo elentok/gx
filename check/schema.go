@@ -2,6 +2,8 @@ package check
 
 import (
 	"encoding/json"
+
+	"github.com/elentok/gx/config/registry"
 )
 
 // obj is one JSON object of the generated schema; encoding/json sorts its keys,
@@ -70,6 +72,10 @@ func checksSchema() (props, definitions obj) {
 				"type": "string", "minLength": 1,
 				"description": "Command for a changed-files run. Absent: the gx default.",
 			},
+			"affected": obj{
+				"type": "string", "minLength": 1,
+				"description": "Command for an --affected --since run, with {files} set to the changed files. It must also test their dependents. Absent: the run falls back to the full command.",
+			},
 			"full": obj{
 				"type": "string", "minLength": 1,
 				"description": "Command for a --full run, with {files} set to every tracked file.",
@@ -90,6 +96,22 @@ func checksSchema() (props, definitions obj) {
 					},
 				}}},
 				"description": "Commands that also run in every non-full run (changed, staged, --since), through the same path as the scoped command. A command string always runs; a {command, files} object runs only when a changed file matches a glob. A --full run covers them already.",
+			},
+			"binary-tests": obj{
+				"type": "array", "items": obj{"type": "string", "minLength": 1},
+				"description": "Test kind only. Tests that build the project's binary, as ./pkg or ./pkg:regexp. The Go affected default runs them on any Go file change.",
+			},
+			"fallback": obj{
+				"type": "array", "items": obj{"type": "string", "minLength": 1},
+				"description": "Test kind only. Globs of files that make an --affected run run the full test command, next to go.mod, go.sum, the check config file and the script the full command runs.",
+			},
+			"affected-map": obj{
+				"type":        "object",
+				"description": "Test kind only. Maps a glob of files to a list of extra Go packages (./pkg) that an --affected run adds when a changed file matches it.",
+			},
+			"go-tags": obj{
+				"type": "array", "items": obj{"type": "string", "minLength": 1},
+				"description": "Test kind only. Build tags of the package graph the Go affected default reads, and of its test run.",
 			},
 			"limits": limits,
 		},
@@ -127,6 +149,7 @@ func MainSchemaJSON() []byte {
 			"$schema":         obj{"type": "string"},
 			mainChecksKey:     obj{"type": "object", "additionalProperties": false, "properties": props, "description": "The commands `gx check` runs. {files} in a command is replaced by the selected files."},
 			mainSizeLimitsKey: sizeLimitsSchema(),
+			AffectedVerifyKey: obj{"enum": registry.AffectedVerifyChoices, "default": "full", "description": "How the verify skill tests: full runs every test, affected runs the tests of the changed code. project.json wins over this."},
 		}, definitions)
 }
 

@@ -9,6 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+
+	"github.com/elentok/gx/config"
+	"github.com/elentok/gx/config/registry"
 )
 
 const (
@@ -25,7 +28,52 @@ const (
 	// mainSizeLimitsKey is read by SizeLimitsAt alone; the checks ignore it.
 	mainSizeLimitsKey = "size-limits"
 	mainChecksWhere   = "the " + mainChecksKey + " key of " + MainConfigPath
+	// AffectedVerifyKey is the toggle's name in .gx/config.json and project.json.
+	AffectedVerifyKey = "affected-verify"
 )
+
+// AffectedVerifyAt reads the affected-verify key of the main file in root:
+// "" when the file or the key is absent, an error naming the key for a value
+// other than full or affected.
+func AffectedVerifyAt(root string) (string, error) {
+	data, err := os.ReadFile(filepath.Join(root, MainConfigPath))
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	top, _, err := parseMainFile(data)
+	if err != nil {
+		return "", err
+	}
+	raw, ok := top[AffectedVerifyKey]
+	if !ok {
+		return "", nil
+	}
+	var v string
+	if err := json.Unmarshal(raw, &v); err != nil || !slices.Contains(registry.AffectedVerifyChoices, v) {
+		return "", fmt.Errorf("%s: %s: want %q or %q", MainConfigPath, AffectedVerifyKey, "full", "affected")
+	}
+	return v, nil
+}
+
+// EffectiveAffectedVerify is the toggle in force: project.json, else the check
+// config at root, else full. A project with no repo gx file passes root "".
+func EffectiveAffectedVerify(root string, pf config.ProjectFile) (string, error) {
+	if err := config.ValidateProjectFile(pf); err != nil {
+		return "", err
+	}
+	if pf.AffectedVerify != nil {
+		return *pf.AffectedVerify, nil
+	}
+	if root != "" {
+		if v, err := AffectedVerifyAt(root); err != nil || v != "" {
+			return v, err
+		}
+	}
+	return "full", nil
+}
 
 // parseMainFile returns the top-level keys of the main file. A key this gx does
 // not know is a warning, not an error: the file may come from a newer gx.
@@ -41,9 +89,9 @@ func parseMainFile(data []byte) (map[string]json.RawMessage, warnings, error) {
 	var w warnings
 	for _, key := range slices.Sorted(maps.Keys(top)) {
 		switch key {
-		case "$schema", mainChecksKey, mainSizeLimitsKey:
+		case "$schema", mainChecksKey, mainSizeLimitsKey, AffectedVerifyKey:
 		default:
-			w = append(w, fmt.Sprintf("%s: unknown key %q (want $schema, %s, %s); %s", MainConfigPath, key, mainChecksKey, mainSizeLimitsKey, RebuildHint))
+			w = append(w, fmt.Sprintf("%s: unknown key %q (want $schema, %s, %s, %s); %s", MainConfigPath, key, mainChecksKey, mainSizeLimitsKey, AffectedVerifyKey, RebuildHint))
 		}
 	}
 	return top, w, nil

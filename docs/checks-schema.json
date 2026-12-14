@@ -16,6 +16,15 @@
         {
           "additionalProperties": false,
           "properties": {
+            "affected": {
+              "description": "Command for an --affected --since run, with {files} set to the changed files. It must also test their dependents. Absent: the run falls back to the full command.",
+              "minLength": 1,
+              "type": "string"
+            },
+            "affected-map": {
+              "description": "Test kind only. Maps a glob of files to a list of extra Go packages (./pkg) that an --affected run adds when a changed file matches it.",
+              "type": "object"
+            },
             "always": {
               "description": "Commands that also run in every non-full run (changed, staged, --since), through the same path as the scoped command. A command string always runs; a {command, files} object runs only when a changed file matches a glob. A --full run covers them already.",
               "items": {
@@ -51,15 +60,39 @@
               },
               "type": "array"
             },
+            "binary-tests": {
+              "description": "Test kind only. Tests that build the project's binary, as ./pkg or ./pkg:regexp. The Go affected default runs them on any Go file change.",
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "array"
+            },
             "changed": {
               "description": "Command for a changed-files run. Absent: the gx default.",
               "minLength": 1,
               "type": "string"
             },
+            "fallback": {
+              "description": "Test kind only. Globs of files that make an --affected run run the full test command, next to go.mod, go.sum, the check config file and the script the full command runs.",
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "array"
+            },
             "full": {
               "description": "Command for a --full run, with {files} set to every tracked file.",
               "minLength": 1,
               "type": "string"
+            },
+            "go-tags": {
+              "description": "Test kind only. Build tags of the package graph the Go affected default reads, and of its test run.",
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "array"
             },
             "limits": {
               "additionalProperties": false,

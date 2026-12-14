@@ -16,18 +16,16 @@ func TestCheck_FullTestRunWaitsForTheLock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lock, err := check.AcquireFullLock(stateDir, "", nil)
+	lock, err := check.AcquireFullLock(stateDir, "", check.LockExclusive, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	lock.SetRun("HOLDER-RUN")
 
-	// Runs that never lock start at once, while the lock is held.
+	// Runs without the test kind never lock, so they start at once.
 	for _, args := range [][]string{
 		{"--full", "--kind", "lint"},
-		{"--kind", "test"},
-		{"--staged", "--kind", "test"},
-		{"--since", "HEAD", "--kind", "test"},
+		{"--affected", "--since", "HEAD", "--kind", "lint"},
 	} {
 		done := make(chan int, 1)
 		go func() { _, code := runCheckCmd(t, repo, args...); done <- code }()

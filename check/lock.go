@@ -7,8 +7,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -23,6 +23,7 @@ import (
 // only information for the user and the server; the flock decides who runs.
 const (
 	checkLockName   = "check-full.lock"
+	checkIntentName = "check-full.intent.lock"
 	checkHolderName = "check-full.holder"
 	checkWaitingDir = "check-waiting"
 )
@@ -42,82 +43,171 @@ type Waiting struct {
 	Root string `json:"root,omitempty"`
 }
 
+// LockMode is how a run holds the check lock.
+type LockMode int
+
+const (
+	// LockExclusive runs alone: it waits for every holder and keeps the intent
+	// lock until it releases.
+	LockExclusive LockMode = iota
+	// LockShared runs together with other shared holders.
+	LockShared
+)
+
 // FullLock is a held check lock.
 type FullLock struct {
 	stateDir string
+	mode     LockMode
 	f        *os.File
+	intent   *os.File // held by an exclusive holder only
 	// Waited is how long acquiring took; zero when the lock was free.
 	Waited time.Duration
 }
 
-// AcquireFullLock takes the check lock in stateDir, waiting for the holder. While
-// it waits it prints a line to wait (nil means none), clears it when done and
-// keeps a waiting file in stateDir for readers. root is the worktree the run
-// checks, recorded in the waiting file.
-func AcquireFullLock(stateDir, root string, wait io.Writer) (*FullLock, error) {
+// waitSeq makes the waiting file of each acquire unique within a process.
+var waitSeq atomic.Int64
+
+// AcquireFullLock takes the check lock in stateDir, waiting for the holders.
+// Both modes first take the intent lock (blocking), so a stream of new shared
+// holders cannot starve an exclusive waiter: flock gives a waiting writer no
+// priority. A shared holder drops the intent lock once it holds the check lock.
+// While it waits it prints a line to wait (nil means none), clears it when done
+// and keeps a waiting file in stateDir for readers. root is the worktree the
+// run checks, recorded in the waiting file.
+func AcquireFullLock(stateDir, root string, mode LockMode, wait io.Writer) (*FullLock, error) {
 	if err := os.MkdirAll(filepath.Join(stateDir, checkWaitingDir), 0o755); err != nil {
 		return nil, err
 	}
-	f, err := os.OpenFile(filepath.Join(stateDir, checkLockName), os.O_CREATE|os.O_RDWR, 0o644)
+	w := &waiter{stateDir: stateDir, root: root, wait: wait}
+	defer w.done()
+
+	intent, err := w.flock(checkIntentName, syscall.LOCK_EX)
 	if err != nil {
 		return nil, err
 	}
-	l := &FullLock{stateDir: stateDir, f: f}
-	err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
-	if err == nil {
-		return l, nil
+	how := syscall.LOCK_EX
+	if mode == LockShared {
+		how = syscall.LOCK_SH
 	}
-	if !errors.Is(err, syscall.EWOULDBLOCK) {
+	f, err := w.flock(checkLockName, how)
+	if err != nil {
+		intent.Close()
+		return nil, err
+	}
+	l := &FullLock{stateDir: stateDir, mode: mode, f: f, Waited: w.waited()}
+	if mode == LockShared {
+		intent.Close()
+	} else {
+		l.intent = intent
+	}
+	return l, nil
+}
+
+// waiter opens and locks the lock files, and shows the wait the first time a
+// lock is busy.
+type waiter struct {
+	stateDir, root string
+	wait           io.Writer
+	start          time.Time
+	file           string
+}
+
+// flock opens name in the state dir and locks it with its own descriptor.
+func (w *waiter) flock(name string, how int) (*os.File, error) {
+	f, err := os.OpenFile(filepath.Join(w.stateDir, name), os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		return nil, err
+	}
+	err = syscall.Flock(int(f.Fd()), how|syscall.LOCK_NB)
+	if errors.Is(err, syscall.EWOULDBLOCK) {
+		if err = w.begin(); err == nil {
+			err = syscall.Flock(int(f.Fd()), how)
+		}
+	}
+	if err != nil {
 		f.Close()
 		return nil, err
 	}
+	return f, nil
+}
 
-	held := readHolder(stateDir)
+// begin starts the wait display once.
+func (w *waiter) begin() error {
+	if w.file != "" {
+		return nil
+	}
+	held := readHolder(w.stateDir)
 	by := "another run"
 	if held.Run != "" {
 		by = "run " + held.Run
 	}
-	if wait != nil {
-		fmt.Fprintf(wait, "check: waiting for the check lock held by %s", by)
+	if w.wait != nil {
+		fmt.Fprintf(w.wait, "check: waiting for the check lock held by %s", by)
 	}
-	wf := filepath.Join(stateDir, checkWaitingDir, strconv.Itoa(os.Getpid())+".json")
-	start := time.Now()
-	data, _ := json.Marshal(Waiting{PID: os.Getpid(), HeldBy: held.Run, Since: start.UTC().Format(time.RFC3339), Root: root})
-	if err := os.WriteFile(wf, data, 0o644); err != nil {
-		f.Close()
-		return nil, err
+	w.start = time.Now()
+	name := fmt.Sprintf("%d-%d.json", os.Getpid(), waitSeq.Add(1))
+	data, _ := json.Marshal(Waiting{PID: os.Getpid(), HeldBy: held.Run, Since: w.start.UTC().Format(time.RFC3339), Root: w.root})
+	path := filepath.Join(w.stateDir, checkWaitingDir, name)
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		return err
 	}
-	err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX)
-	os.Remove(wf)
-	if wait != nil {
-		fmt.Fprint(wait, "\r\x1b[K")
-	}
-	if err != nil {
-		f.Close()
-		return nil, err
-	}
-	l.Waited = time.Since(start)
-	return l, nil
+	w.file = path
+	return nil
 }
 
-// SetRun records which run holds the lock, for the lines waiters print.
+// done clears the wait display, if one was shown.
+func (w *waiter) done() {
+	if w.file == "" {
+		return
+	}
+	os.Remove(w.file)
+	if w.wait != nil {
+		fmt.Fprint(w.wait, "\r\x1b[K")
+	}
+}
+
+func (w *waiter) waited() time.Duration {
+	if w.file == "" {
+		return 0
+	}
+	return time.Since(w.start)
+}
+
+// SetRun records which run holds the lock, for the lines waiters print. With
+// several shared holders it names any one of them.
 func (l *FullLock) SetRun(run string) {
 	data, _ := json.Marshal(holder{PID: os.Getpid(), Run: run})
 	_ = os.WriteFile(filepath.Join(l.stateDir, checkHolderName), data, 0o644)
 }
 
-// Release gives the lock up.
+// Release gives the lock up: the check lock first, the intent lock after it.
+// A shared release removes the holder file only if it names this process.
 func (l *FullLock) Release() {
-	os.Remove(filepath.Join(l.stateDir, checkHolderName))
+	path := filepath.Join(l.stateDir, checkHolderName)
+	if l.mode == LockExclusive || readHolderFile(path).PID == os.Getpid() {
+		os.Remove(path)
+	}
 	l.f.Close()
+	if l.intent != nil {
+		l.intent.Close()
+	}
 }
 
 // readHolder returns the recorded holder, or the zero value when the file is
 // missing or names a process that is gone (a stale file of a killed run).
 func readHolder(stateDir string) holder {
+	h := readHolderFile(filepath.Join(stateDir, checkHolderName))
+	if !syshealth.PidAlive(h.PID) {
+		return holder{}
+	}
+	return h
+}
+
+// readHolderFile parses the holder file; the zero value when it is unreadable.
+func readHolderFile(path string) holder {
 	var h holder
-	data, err := os.ReadFile(filepath.Join(stateDir, checkHolderName))
-	if err != nil || json.Unmarshal(data, &h) != nil || !syshealth.PidAlive(h.PID) {
+	data, err := os.ReadFile(path)
+	if err != nil || json.Unmarshal(data, &h) != nil {
 		return holder{}
 	}
 	return h

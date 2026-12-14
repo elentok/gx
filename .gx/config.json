@@ -36,6 +36,31 @@
     },
     "test": {
       "full": "GX_TEST_E2E=1 scripts/test.sh",
+      "binary-tests": [
+        "./scripts",
+        "./selfbuild",
+        "./testutil/agentfake/codex",
+        "./server/sessions/askflows",
+        "./nativerunner"
+      ],
+      "affected-map": {
+        "docs/adr/**": ["./adrguard"],
+        "docs/specs/codex-support-fixtures/**": ["./agentlog", "./codexsession", "./harness"],
+        "docs/checks-schema.json": ["./check"],
+        "docs/repo-config-schema.json": ["./check"],
+        "docs/config-schema.json": ["./config", "./config/registry"],
+        "docs/project-schema.json": ["./config/registry"],
+        "brief/testdata/**": ["./check", "./cmd/brief"],
+        "scripts/after-ship-watch.prompt.md": ["./cmd/schedules"],
+        "scripts/authoring-cost.py": ["./ralphloop/metrics"],
+        "webui/e2e/**": ["./playwrightguard"],
+        "webui/package.json": ["./playwrightguard"],
+        "Makefile": ["./playwrightguard"],
+        ".github/workflows/ci.yml": ["./playwrightguard"],
+        ".ai/index.md": ["./config"],
+        "agentrunner/claudeui/testdata/**": ["./harness", "./nativerunner/holder"],
+        "server/wire/epiclist.go": ["./server/epics"]
+      },
       "always": [
         "gx brief go-test -run '^TestSchemaSnapshot$' ./migrations"
       ],

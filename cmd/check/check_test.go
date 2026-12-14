@@ -159,6 +159,119 @@ func TestRequireQuiet_WithoutFullIsAUsageError(t *testing.T) {
 	}
 }
 
+func TestAffected_UsageErrors(t *testing.T) {
+	repo := checkRepo(t, `{"test":"touch ran"}`)
+	for _, args := range [][]string{
+		{"--affected"},
+		{"--affected", "--full"},
+		{"--affected", "--staged"},
+		{"--affected", "--since", "HEAD", "--full"},
+	} {
+		out, code := runCheckMachine(t, quietMachine, repo, args...)
+		if code != 2 || !strings.Contains(out, "check: --affected") {
+			t.Errorf("%v: exit %d, want 2 with a usage message\n%s", args, code, out)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(repo, "ran")); err == nil {
+		t.Error("a kind ran despite the usage error")
+	}
+}
+
+func TestAffected_SelectsLikeSinceAndPrintsTheFallbackLine(t *testing.T) {
+	repo := checkRepo(t, `{"test":{"full":"touch full-ran","changed":"touch changed-ran"}}`)
+	testutil.WriteFile(t, repo, "a.txt", "a")
+	testutil.CommitAll(t, repo, "a")
+	out, code := runCheckMachine(t, quietMachine, repo, "--affected", "--since", "HEAD~1")
+	if code != 0 {
+		t.Fatalf("exit %d\n%s", code, out)
+	}
+	if !strings.Contains(out, "affected: fell back to the full test command (custom changed command and no affected command)") {
+		t.Errorf("no fallback line:\n%s", out)
+	}
+	if _, err := os.Stat(filepath.Join(repo, "full-ran")); err != nil {
+		t.Error("fallback did not run the full test command")
+	}
+	for _, args := range [][]string{nil, {"--since", "HEAD~1"}} {
+		out, _ := runCheckMachine(t, quietMachine, repo, args...)
+		if strings.Contains(out, "affected:") {
+			t.Errorf("%v printed an affected line:\n%s", args, out)
+		}
+	}
+}
+
+func TestAffected_NoAffectedCommandFallsBackToFullWithItsReason(t *testing.T) {
+	// A test kind with no changed and no affected command: the gx default has no affected variant.
+	repo := checkRepo(t, `{"test":{"full":"touch full-ran"}}`)
+	testutil.WriteFile(t, repo, "a.txt", "a")
+	testutil.CommitAll(t, repo, "a")
+	out, code := runCheckMachine(t, quietMachine, repo, "--affected", "--since", "HEAD~1")
+	if code != 0 || !strings.Contains(out, "fell back to the full test command (no affected command)") {
+		t.Errorf("exit %d, want a fallback naming its reason\n%s", code, out)
+	}
+	if _, err := os.Stat(filepath.Join(repo, "full-ran")); err != nil {
+		t.Error("fallback did not run the full test command")
+	}
+}
+
+func TestAffected_AffectedCommandRunsOnSinceFilesAndOtherKindsKeepSince(t *testing.T) {
+	repo := checkRepo(t, `{
+		"format":"echo {files} > format-files",
+		"test":{"full":"touch full-ran","changed":"touch changed-ran","affected":"echo {files} > affected-files","always":["touch always-ran"]}}`)
+	testutil.WriteFile(t, repo, "a.txt", "a")
+	testutil.CommitAll(t, repo, "a")
+	out, code := runCheckMachine(t, quietMachine, repo, "--affected", "--since", "HEAD~1")
+	if code != 0 {
+		t.Fatalf("exit %d\n%s", code, out)
+	}
+	if strings.Contains(out, "fell back") {
+		t.Errorf("fell back despite an affected command:\n%s", out)
+	}
+	for _, name := range []string{"full-ran", "changed-ran"} {
+		if _, err := os.Stat(filepath.Join(repo, name)); err == nil {
+			t.Errorf("%s ran under --affected", name)
+		}
+	}
+	for _, name := range []string{"affected-files", "format-files", "always-ran"} {
+		if _, err := os.Stat(filepath.Join(repo, name)); err != nil {
+			t.Errorf("%s was not written", name)
+		}
+	}
+	// A plain and a --since run never use the affected command.
+	for _, name := range []string{"affected-files", "always-ran"} {
+		os.Remove(filepath.Join(repo, name))
+	}
+	if _, code := runCheckMachine(t, quietMachine, repo, "--since", "HEAD~1"); code != 0 {
+		t.Fatalf("--since exit %d", code)
+	}
+	if _, err := os.Stat(filepath.Join(repo, "affected-files")); err == nil {
+		t.Error("a --since run used the affected command")
+	}
+	if _, err := os.Stat(filepath.Join(repo, "changed-ran")); err != nil {
+		t.Error("a --since run did not use the changed command")
+	}
+}
+
+func TestAffected_RequireQuietActsOnlyOnAFallback(t *testing.T) {
+	repo := checkRepo(t, `{"test":"touch ran"}`)
+	testutil.WriteFile(t, repo, "a.txt", "a")
+	testutil.CommitAll(t, repo, "a")
+	args := []string{"--affected", "--since", "HEAD~1", "--require-quiet"}
+	out, code := runCheckMachine(t, loadedMachine, repo, args...)
+	if code != 2 || !strings.Contains(out, "machine is loaded") {
+		t.Errorf("loaded: exit %d, want 2 naming the load\n%s", code, out)
+	}
+	if _, err := os.Stat(filepath.Join(repo, "ran")); err == nil {
+		t.Error("a kind ran despite --require-quiet")
+	}
+	if out, code := runCheckMachine(t, quietMachine, repo, args...); code != 0 {
+		t.Errorf("quiet: exit %d\n%s", code, out)
+	}
+	// No test kind, so no fallback: the load is ignored.
+	if out, code := runCheckMachine(t, loadedMachine, repo, append(args, "--kind", "lint")...); code == 2 {
+		t.Errorf("non-fallback run refused on load:\n%s", out)
+	}
+}
+
 func TestCheck_Limits(t *testing.T) {
 	for _, c := range []struct{ name, limits, key string }{
 		{"bad duration", `"suite":"fast"`, "suite"},

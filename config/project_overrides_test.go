@@ -159,6 +159,23 @@ func TestParseProjectFile_AcceptsChecks(t *testing.T) {
 	}
 }
 
+func TestAffectedVerifyInProjectFile(t *testing.T) {
+	pf, err := ParseProjectFile([]byte(`{"affected-verify": "affected"}`))
+	if err != nil || pf.AffectedVerify == nil || *pf.AffectedVerify != "affected" {
+		t.Fatalf("pf = %+v, err = %v", pf, err)
+	}
+	if err := ValidateProjectFile(pf); err != nil {
+		t.Errorf("valid value refused: %v", err)
+	}
+	bad, err := ParseProjectFile([]byte(`{"affected-verify": "some"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateProjectFile(bad); err == nil || !strings.Contains(err.Error(), "affected-verify") {
+		t.Errorf("err = %v, want one naming affected-verify", err)
+	}
+}
+
 func TestReadProjectFile_UnknownEnumsLoadWithDefaults(t *testing.T) {
 	pf, err := ReadProjectFile(writeProjectJSON(t, `{"landing": "bogus", "vcs": "hg"}`))
 	if err != nil {

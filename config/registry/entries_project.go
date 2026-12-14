@@ -41,8 +41,14 @@ func projectEntries() []Entry {
 			Description: "Turn evolve off for this project. Leaving it unset follows the global setting."}),
 		at(Place{CategoryChecks, SectionChecks, "Checks"}, Entry{Key: Key("checks"), Type: TypeChecks, ProjectOnly: true,
 			Description: "The commands gx check runs for this project."}),
+		at(Place{CategoryChecks, SectionChecks, "Checks"}, Entry{Key: Key("affected-verify"), Type: TypeEnum, Enum: AffectedVerifyChoices, ProjectOnly: true,
+			Description: "How the verify skill tests: full runs every test, affected runs the tests of the changed code. Unset follows the affected-verify key of .gx/config.json, else full."}),
 	}
 }
+
+// AffectedVerifyChoices repeats the affected-verify values config and check
+// validate against.
+var AffectedVerifyChoices = []string{"full", "affected"}
 
 // LandingChoices repeats the landing values config validates against.
 var LandingChoices = []string{"on-landed", "on-done"}

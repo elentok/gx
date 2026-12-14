@@ -3,6 +3,7 @@ package check
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -77,6 +78,33 @@ type Options struct {
 	Env []string
 	// LoadAvg reads the 1-minute load average; nil means SystemLoad. Tests inject it.
 	LoadAvg func() float64
+	// Affected selects files as ModeSince does and lets the test kind fall back
+	// to its full command (see fallbackReason).
+	Affected bool
+	// OnFull is called once, when the run is full (ModeFull, or an affected run
+	// that fell back), before the exclusive lock. A non-empty return refuses the
+	// run: Run returns it as an error.
+	OnFull func() string
+	// Progress receives the `affected:` line of an --affected run as soon as the
+	// pick is known, before the first test step starts; nil prints none. The line
+	// stays in the summary too.
+	Progress io.Writer
+}
+
+// forKind is the runner a kind runs on: the full-file one for the test kind
+// when a fallback applies, r otherwise.
+func (r *runner) forKind(kind string) *runner {
+	if kind == kindTest && r.fullRunner != nil {
+		return r.fullRunner
+	}
+	return r
+}
+
+// shareTree gives the full-file runner the tree r recorded.
+func (r *runner) shareTree() {
+	if r.fullRunner != nil {
+		r.fullRunner.treeID, r.fullRunner.treeErr = r.treeID, r.treeErr
+	}
 }
 
 // KindResult is one kind's line of the result.
@@ -114,6 +142,8 @@ type Result struct {
 	Exit    int
 	// Warnings are the config keys this gx ignored, from a newer gx's config.
 	Warnings []string
+	// Affected is the `affected:` line of an --affected run; empty otherwise.
+	Affected string
 }
 
 // Run selects files, runs the configured kinds and writes the logs and the
@@ -140,11 +170,27 @@ func Run(opts Options) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	// Only a full run of the test kind locks. The lock is taken before started
-	// is read, so the wait is not part of any duration.
+	// Only a run of the test kind locks: shared, or exclusive when it is full.
+	// The lock is taken before started is read, so the wait is not part of any
+	// duration.
+	testRuns := slices.Contains(kinds, kindTest) && !cfg[kindTest].Off
+	fallback, fallbackFile := "", ""
+	if opts.Affected && testRuns {
+		fallback, fallbackFile = fallbackReason(cfg[kindTest], root, files, opts.Env)
+	}
+	full := opts.Mode == ModeFull || fallback != ""
+	if full && opts.OnFull != nil {
+		if msg := opts.OnFull(); msg != "" {
+			return Result{}, errors.New(msg)
+		}
+	}
 	var lock *FullLock
-	if opts.Mode == ModeFull && opts.StateDir != "" && slices.Contains(kinds, kindTest) && !cfg[kindTest].Off {
-		if lock, err = AcquireFullLock(opts.StateDir, root, opts.Wait); err != nil {
+	if testRuns && opts.StateDir != "" {
+		mode := LockShared
+		if full {
+			mode = LockExclusive
+		}
+		if lock, err = AcquireFullLock(opts.StateDir, root, mode, opts.Wait); err != nil {
 			return Result{}, err
 		}
 		defer lock.Release()
@@ -158,14 +204,32 @@ func Run(opts Options) (Result, error) {
 	if err := os.MkdirAll(runDir, 0o755); err != nil {
 		return Result{}, err
 	}
-	r := &runner{root: root, runDir: runDir, runID: runID, dataDir: opts.DataDir, stateDir: opts.StateDir, files: files, mode: opts.Mode, cfg: cfg, checksIn: extra.where, limit: opts.ArgLimit, env: opts.Env, ticketStore: opts.TicketStore, installs: map[string]*installEntry{}, loadAvg: opts.LoadAvg}
-	if r.loadAvg == nil {
-		r.loadAvg = machine.SystemLoad
+	loadAvg, limit := opts.LoadAvg, opts.ArgLimit
+	if loadAvg == nil {
+		loadAvg = machine.SystemLoad
 	}
+	if limit <= 0 {
+		limit = DefaultArgLimit
+	}
+	newRunner := func(files []string, mode Mode) *runner {
+		return &runner{root: root, runDir: runDir, runID: runID, dataDir: opts.DataDir, stateDir: opts.StateDir, files: files, mode: mode, cfg: cfg, checksIn: extra.where, limit: limit, env: opts.Env, ticketStore: opts.TicketStore, installs: map[string]*installEntry{}, loadAvg: loadAvg}
+	}
+	r := newRunner(files, opts.Mode)
+	r.affected = opts.Affected
+	r.progress = opts.Progress
+	if fallback != "" && opts.Progress != nil {
+		fmt.Fprintln(opts.Progress, affectedSummary(testRuns, fallback, nil, nil))
+	}
+	r.fallback, r.fallbackFile = fallback, fallbackFile
 	r.loadStart = r.loadAvg()
-	if r.limit <= 0 {
-		r.limit = DefaultArgLimit
+	if fallback != "" {
+		all, err := selectFiles(root, ModeFull, "")
+		if err != nil {
+			return Result{}, err
+		}
+		r.fullRunner = newRunner(all, ModeFull)
 	}
+	runKind := func(k string) KindResult { return r.forKind(k).runKind(k) }
 
 	// Kinds in Kinds order, whatever order --kind named them.
 	var ordered []string
@@ -185,6 +249,7 @@ func Run(opts Options) (Result, error) {
 	if r.treeID, err = history.TreeID(root); err != nil {
 		r.treeErr = err.Error()
 	}
+	r.shareTree()
 	// Guards take seconds and tests minutes, so an incremental run reports the
 	// guards before it spends time on tests.
 	guardsAt := -1
@@ -194,10 +259,13 @@ func Run(opts Options) (Result, error) {
 	if guardsAt >= 0 {
 		results[guardsAt] = r.runKind(kindGuards)
 		r.skipTests = results[guardsAt].Status == StatusFail && !opts.TestsOnRedGuards
+		if r.fullRunner != nil {
+			r.fullRunner.skipTests = r.skipTests
+		}
 	}
 	for i, k := range ordered {
 		if k != "format" && i != guardsAt {
-			wg.Go(func() { results[i] = r.runKind(k) })
+			wg.Go(func() { results[i] = runKind(k) })
 		}
 	}
 	wg.Wait()
@@ -223,6 +291,9 @@ func Run(opts Options) (Result, error) {
 	r.loadEnd = r.loadAvg()
 
 	res := Result{Summary: filepath.Join(runDir, "summary.txt"), Kinds: results, Exit: exitCode(results), Warnings: extra.warnings}
+	if opts.Affected {
+		res.Affected = affectedSummary(testRuns, fallback, r.affectedPkgs, r.binaryRuns)
+	}
 	if err := os.WriteFile(res.Summary, []byte(res.Render()), 0o644); err != nil {
 		return Result{}, err
 	}
@@ -279,7 +350,16 @@ type runner struct {
 	ticketStore           string
 	loadAvg               func() float64
 	loadStart, loadEnd    float64
-	skipTests             bool // for red guards; set before the parallel kinds start
+	skipTests             bool       // for red guards; set before the parallel kinds start
+	affected              bool       // an --affected run: the test kind runs its affected command
+	progress              io.Writer  // receives the affected pick before the tests run
+	affectedPkgs          []string   // the packages (and vitest files) the affected default picked
+	binaryRuns            [][]string // the binary-tests argv the Go affected default ran
+	fallback              string     // why an --affected run ran the full test command
+	fallbackFile          string     // the changed file behind fallback, when one is
+	// fullRunner runs the test kind on every tracked file when a fallback applies;
+	// nil otherwise. The other kinds stay on files.
+	fullRunner *runner
 
 	groupsOnce sync.Once
 	grp        *groups
@@ -304,6 +384,9 @@ func (r *runner) runKind(kind string) KindResult {
 			return skip("no changed files")
 		}
 		cmd = c.Changed
+		if r.affected && kind == kindTest {
+			cmd = c.Affected
+		}
 	}
 	if kind == kindTest && r.skipTests {
 		return skip(SkipGuardsFailed)
@@ -332,6 +415,7 @@ func (r *runner) runKind(kind string) KindResult {
 			return res
 		}
 	} else {
+		r.announceAffected(kind)
 		for _, batch := range expandBatches(cmd, r.files, r.limit) {
 			r.runShell(kind, batch, logFile, &res)
 		}

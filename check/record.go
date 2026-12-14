@@ -71,6 +71,24 @@ type Record struct {
 	// LockWaitMS is how long the run waited for the check lock; it is not part
 	// of any kind's duration. Zero when it did not wait.
 	LockWaitMS int64 `json:"lock_wait_ms"`
+	// Affected is set only by an --affected run.
+	Affected *AffectedRecord `json:"affected,omitempty"`
+}
+
+// AffectedRecord is what an --affected run picked. A package missing from
+// Picked was skipped, so no skipped list is stored.
+type AffectedRecord struct {
+	Picked []string `json:"picked"`
+	// BinaryRuns are the argv of the binary-tests runs, kept apart from Picked.
+	BinaryRuns [][]string      `json:"binary_runs,omitempty"`
+	Fallback   *FallbackRecord `json:"fallback,omitempty"`
+}
+
+// FallbackRecord is why the run fell back to the full test command, and the
+// changed file that caused it when one did.
+type FallbackRecord struct {
+	Reason string `json:"reason"`
+	File   string `json:"file,omitempty"`
 }
 
 func (m Mode) scope() string {
@@ -190,6 +208,12 @@ func (r *runner) newRecord(opts Options, started time.Time, res Result, lock *Fu
 	}
 	if lock != nil {
 		rec.LockWaitMS = lock.Waited.Milliseconds()
+	}
+	if r.affected {
+		rec.Affected = &AffectedRecord{Picked: append([]string{}, r.affectedPkgs...), BinaryRuns: r.binaryRuns}
+		if r.fallback != "" {
+			rec.Affected.Fallback = &FallbackRecord{Reason: r.fallback, File: r.fallbackFile}
+		}
 	}
 	rec.Branch, _ = git.CurrentBranch(r.root)
 	rec.Head, _ = git.RevParse(r.root, "HEAD")
