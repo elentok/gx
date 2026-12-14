@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.59.5 - 2026-12-14
+
+### Features
+
+- You can now set environment variables (`NAME=value`) on the web Settings page, globally and per project, and gx passes them to every agent it starts. This replaces `server.tab-env`.
+- The Stats page now has a section switcher (sidebar on wide screens, dropdown on narrow ones), with its own URL for each section, including Spend.
+- The Spend section lets you step back through previous 5-hour and weekly windows, and pick a custom range of up to 90 days.
+
+### Changes
+
+- The Tokens and Spend (est.) cards on the Stats page now read `spend.db`, so they count all Codex spend and the undercount note is gone.
+
+### Fixes
+
+- The "Open design" button on the epic page is now the same size as its neighbours.
+
 ## v0.59.4 - 2026-12-13
 
 ### Features
