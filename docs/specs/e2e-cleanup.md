@@ -26,25 +26,25 @@ Part 2, no regrowth: from now on a Design approves its new flows. The spec of ev
 12. As a maintainer, I want the agents-to-composer group cleaned up in one ticket, so that its 56 flows get one consistent review.
 13. As a maintainer, I want the context-to-health, host-files-to-pause, phone-to-spend-history and spend-limit-to-workspaces groups each cleaned up in their own ticket, so that the five tickets run in parallel.
 14. As a maintainer, I want flows 260 and 57 merged into flow 184 inside one ticket (all three are in the spend-limit-to-workspaces group), so that the merge has no cross-ticket ordering.
-15. As a maintainer, I want the long flows 75, 158, 209, Bulk actions, 223 and 234 slimmed, so that the biggest run-time costs shrink.
+15. As a maintainer, I want the long flows 75, 158, 209, Bulk actions, 223, 234 and Chords slimmed, so that the biggest run-time costs shrink.
 16. As a maintainer, I want a step to leave a long flow only when a named vitest or Go test asserts the same thing, so that slimming loses no coverage.
 17. As a maintainer, I want a slimmed flow to keep the steps that need the real server and a real browser, so that its unique value stays.
 18. As a maintainer, I want each slimming ticket to list the steps it moves and the test that replaces each, so that a reviewer can check them.
-19. As a maintainer, I want flow 234 under the 45 s per-flow limit, so that it is not the slowest flow of the run.
+19. As a maintainer, I want flow 234 "Judge journey: ready, Backlog and restart" under the 45 s per-flow limit, or a follow-up filed when it is still over, so that its cost is tracked. The other flow numbered 234, "Judge journey: closes", is untouched.
 20. As a maintainer, I want flows 121 and 122 merged into 119, flow 7 into 6, and flows 260 and 57 into 184, so that each shared scenario starts once.
 21. As a maintainer, I want flows 231, 249, 239, both parts of 126, 81/82 and 228 moved to vitest or Go tests when a replacement can hold their fact, so that the render and server checks sit at the right level.
 22. As a maintainer, I want a flow to stay when its replacement cannot hold the fact, so that no real coverage is lost.
 23. As a maintainer, I want the replacement for flow 239 to drive a refetch on the epic-merged event in vitest, so that the move keeps the live update check.
-24. As a maintainer, I want a Go test on the health sampler (fake process table and 5 s update) for flows 81/82, and the existing install-target Go tests confirmed for flow 228, so that these moves keep their server-side rule.
+24. As a maintainer, I want a Go test on the health sampler (fake process table and 5 s update) for flows 81/82, and the install-target Go tests named for flow 228, so that these moves keep their server-side rule.
 25. As a maintainer, I want the borderline keeps (214, 230, 245, 203, 213, 59, 110, 106, 206, 116, 154 and a trimmed Chords) to stay, each with a one-line comment naming the one fact it alone checks, so that nobody deletes them by mistake later.
-26. As a maintainer, I want Chords trimmed to its three real-layout steps, so that vitest covers the rest.
-27. As a maintainer, I want flow 116 to move to a Go test if a scheduler Go test can take it, so that the retry rule sits in the server tests.
-28. As a maintainer, I want the missing replacement tests listed by the triage (for the composer, context, judge settings, web password, sidebar and design draft cases) confirmed or written first, so that each deleted flow has a proven twin.
+26. As a maintainer, I want Chords trimmed to its three real-layout steps, under the same replacement-first rule as the other slimmed flows, so that vitest covers the rest.
+27. As a maintainer, I want flow 116 to stay an e2e flow with its comment, so that the verdict is settled and the count is known.
+28. As a maintainer, I want the replacement tests listed by the triage (for the composer, context, judge settings, web password, sidebar and design draft cases) settled per item as "exists" or "write" before the cleanup tickets are written, so that each deleted flow has a proven twin.
 29. As a Person who approves designs, I want each Design spec to list its new e2e flows in one section with a count, so that I approve the exact number.
 30. As a Person who approves designs, I want each listed flow to name its scenario and why vitest or a Go test cannot cover it, so that I can judge whether it needs a browser.
 31. As a Person who approves designs, I want to approve the list and the count in the spec rounds and the review round, so that I need no extra step.
 32. As a maintainer, I want a guard test that fails when the flow cap rises by more than the approved sum, so that the cap cannot creep up again.
-33. As a maintainer, I want the guard to fail when the cap rises and no changed spec carries an approved line, so that a quiet raise is caught.
+33. As a maintainer, I want the guard to count only the N that the Design approved, so that an agent cannot raise N and the cap in the same commit. "Approved" means the `New e2e flows` line as committed in the owning epic's spec at the base commit of the branch. Later edits of N count for nothing. Raising N later needs a Person step (a design amend, which gives a new base).
 34. As a maintainer, I want the guard to skip when git history is missing (a shallow clone), so that it never fails for a reason unrelated to the change.
 35. As an implementation agent, I want a clear rule for what to do when I need a flow that the spec did not approve, so that I stop instead of raising the cap.
 36. As an implementation agent, I want to try vitest or a Go test first, so that a flow is the last choice.
@@ -54,7 +54,7 @@ Part 2, no regrowth: from now on a Design approves its new flows. The spec of ev
 40. As a maintainer, I want the spec-writing, ticket-implementing and e2e-writing skills to explain the limit, so that agents learn it before they hit the guard.
 41. As a maintainer, I want the flow catalog updated once, in the last ticket, so that parallel cleanup tickets do not collide on it.
 42. As a maintainer, I want the cap lowered to the exact flow count after all cleanup tickets merge, so that no spare room invites growth.
-43. As a maintainer, I want two full runs on an idle machine at the end, judged on the slower, so that the run-time goal rests on a fair measurement.
+43. As a maintainer, I want two full runs at the end, after a bounded wait for an idle machine, judged on the slower, with the machine load recorded next to each total, so that the run-time goal rests on a measurement whose load is known.
 44. As a maintainer, I want every flow to pass in both final runs, so that a failing flow does not give a false time.
 45. As a maintainer, I want a miss of the 11 minute goal reported with the slowest flows and a follow-up for runner tuning, so that the epic still closes and the next step is clear.
 
@@ -73,7 +73,7 @@ Part 2, no regrowth: from now on a Design approves its new flows. The spec of ev
 
 ### Rules for every cleanup ticket
 
-- A flow leaves the suite only after its named replacement is confirmed to exist and to assert the same thing. If the replacement is missing, the ticket writes it first. The ticket deletes or moves the flow in the same ticket, only after the replacement passes.
+- A flow leaves the suite only after its named replacement exists and asserts the same thing. Map ticket 13 settles, per replacement, whether it exists or must be written (pending its result). If the replacement must be written, the ticket writes it first. The ticket deletes or moves the flow in the same ticket, only after the replacement passes.
 - The Agent runs the replacement alone and the touched flow files alone. It never runs the whole suite in a cleanup ticket.
 - Flows keep their numbers.
 - Each commit lists kept, moved, merged or deleted per flow.
@@ -84,13 +84,13 @@ Part 2, no regrowth: from now on a Design approves its new flows. The spec of ev
 
 - The real triage count replaces the earlier target of about 150.
 - Merges: 121 and 122 into 119, 7 into 6, 260 and 57 into 184. A flow stays as it is when its scenario cannot take the extra seeds.
-- Moves, each only after its replacement exists or is written: 231, 249, 239, both parts of 126 (vitest first), 81/82 and 228. The replacement for 239 is a vitest that drives a refetch on the epic-merged event. The replacement for 228 is the existing Go tests of the install-target check (a target mismatch is already asserted in the dev-build server tests and the fixture web flow tests), so 228 moves once the ticket confirms they assert the same fact. The replacement for 81/82 is a Go test on the health sampler that drives the fixture's fake process table and the 5 s update. No such test exists today, so the ticket writes it first. If it cannot hold the fact, 81/82 stays.
-- Stays, each with a one-line comment naming the unique fact it checks: 214, 230, 245, 203, 213, 59, 110, 106, 206, 154, a trimmed Chords (three real-layout steps) and 116. Flow 116 may move to a Go test if a scheduler Go test takes it.
-- Write-first replacements named by the triage: for group one, tests for flows 91, 241, 187, 97, the second 156 and 149. For group two, the `waiting` ring tone, the footer button order, and the Retro cancel then Archive case. For group four, a judge-settings case for the `fix-batch` keys, a "new password signs in" check in the web account tests, sidebar vitest cases (Alt numbers send no request, bad-slug Rename refusal, Cancel focus on the Remove confirm) and a "starts no design" check for the design draft page. Each is confirmed to exist first and written only if missing.
+- Moves, each only after its replacement exists or is written: 231, 249, 239, both parts of 126 (vitest first), 81/82 and 228. The replacement for 239 is a vitest that drives a refetch on the epic-merged event. The replacement for 228 is the install-target Go tests (a target mismatch is asserted in the dev-build server tests and the fixture web flow tests). Map ticket 13 settles whether they assert the flow's whole fact (pending its result). The replacement for 81/82 is a Go test on the health sampler that drives the fixture's fake process table and the 5 s update. No such test exists today, so the ticket writes it first. If it cannot hold the fact, 81/82 stays.
+- Stays, each with a one-line comment naming the unique fact it checks: 214, 230, 245, 203, 213, 59, 110, 106, 206, 154 and 116. Flow 116 stays an e2e flow and does not move to Go. Chords stays too, slimmed to its three real-layout steps (see the slimming section).
+- Write-first replacements named by the triage: for group one, tests for flows 91, 241, 187, 97, the second 156 and 149. For group two, the `waiting` ring tone, the footer button order, and the Retro cancel then Archive case. For group four, a judge-settings case for the `fix-batch` keys, a "new password signs in" check in the web account tests, sidebar vitest cases (Alt numbers send no request, bad-slug Rename refusal, Cancel focus on the Remove confirm) and a "starts no design" check for the design draft page. For each item, map ticket 13 settles "exists: <test>" or "write: <test>" (pending its result). Each "write" item is written first by its cleanup ticket.
 
 ### Slimming named long flows
 
-- Only flows 75 (Tools in flight and Interrupt), 158, 209 (Chat draft page), Bulk actions, 223 and 234 (Judge journey) are slimmed in this Design. Other kept flows that the triage marks as slimmable wait for a later Design.
+- Only flows 75 (Tools in flight and Interrupt), 158, 209 (Chat draft page), Bulk actions, 223, 234 (Judge journey: ready, Backlog and restart) and Chords are slimmed in this Design. Chords is trimmed to its three real-layout steps by its group's ticket under the same replacement-first rule. The other flow numbered 234, "Judge journey: closes", is untouched. Other kept flows that the triage marks as slimmable wait for a later Design.
 - A step leaves a long flow only when a named vitest or Go test asserts the same thing. If no such test exists, the ticket writes it first, and the step leaves only after that test passes.
 - The flow keeps the steps that need the real server and a real browser. The flow count does not change.
 - The ticket for each flow lists the steps it moves and the test that replaces each.
@@ -100,8 +100,8 @@ Part 2, no regrowth: from now on a Design approves its new flows. The spec of ev
 
 - One Slice.
 - The guard and skill ticket comes first and runs alone.
-- Five cleanup tickets follow in parallel, one per triage group. Each owns its files, its replacement tests and the slimming of the named long flows in its files (75, 158, 209, Bulk actions and 223 in group one, 234 in group three).
-- Flows 184, 260 and 57 all belong to the spend-limit-to-workspaces group, so their merge stays inside one cleanup ticket and needs no ordering between tickets. (The earlier map notes called it a cross-group merge. The triage shows it is not.)
+- Five cleanup tickets follow in parallel, one per triage group. Each owns its files, its replacement tests and the slimming of the named long flows in its files (75, 158, 209, Bulk actions, 223 and Chords in group one, 234 in group three). Each ticket writes the replacement tests for its own flows, group three's included.
+- The merge of flows 260 and 57 into flow 184 stays inside one cleanup ticket, because the three flows are in the same group. No ordering between tickets is needed.
 - The last ticket is blocked by all the others. It updates the flow catalog, lowers the flow cap to the real count, and confirms the run time as described below.
 - This spec plans no ticket list with sizes or blockers. The ticket writer step does that.
 
@@ -109,21 +109,21 @@ Part 2, no regrowth: from now on a Design approves its new flows. The spec of ev
 
 - Every spec has a `New e2e flows` section. Its first line is the fixed line `New e2e flows: N`, where N is 0 when there are none. Each listed flow holds a title, its scenario, and why vitest or a Go test cannot cover it.
 - The Person approves the list and N in the spec rounds and in the review round of the Design. The create-tickets quiz is not used.
-- A guard test in the flow budget package reads N from the specs changed on the branch (a diff against trunk). It fails when the flow cap rose by more than the sum of those N values, and when the cap rose and no changed spec carries an approved line. It skips when there is no git history, as in a shallow clone. A lowered cap never fails it.
+- A guard test in the flow budget package counts only the N that the Design approved. It reads the `New e2e flows` line from the owning epic's spec as committed at the base commit of the branch, so it works for a later Slice (whose branch starts from trunk) and for a branch that starts after the design has merged. Later edits of N on the branch count for nothing, so an agent cannot raise N and the cap in the same commit. Raising N later needs a Person step (a design amend), which produces a new base. The guard fails when the flow cap rose by more than that N, and when the cap rose and the base spec has no `New e2e flows` line. It skips when there is no git history, as in a shallow clone. A lowered cap never fails it. How the guard finds the owning epic's spec is the implementer's choice.
 - A flow split only for the 45 s limit counts as a new flow and needs an approved entry, because the guard counts flows and cannot tell the reason.
-- An agent that needs a flow the spec did not approve first tries vitest or a Go test. If neither can cover the case, it leaves the flow cap unchanged and blocks its ticket with the flow's title, scenario and reason. The Person approves it, and the next run edits N in the spec.
-- A fix ticket with no Design changes no spec, so its approved sum is 0, and it raises the cap by 0. A fix that needs a flow follows the unapproved-flow rule and is blocked until a Person approves it.
+- An agent that needs a flow the spec did not approve first tries vitest or a Go test. If neither can cover the case, it leaves the flow cap unchanged and blocks its ticket with the flow's title, scenario and reason. The Person approves it through a design amend, which edits N in the spec and gives a new base. An edit of N on the Agent's own branch counts for nothing.
+- A fix ticket with no Design has no owning spec, so its approved N is 0, and it raises the cap by 0. A fix that needs a flow follows the unapproved-flow rule and is blocked until a Person approves it.
 - The skills that write specs, implement tickets and write e2e flows each get a short rule that explains the section, the fixed line, the guard and the stop-and-block rule. The skill text is the implementer's wording.
 - The spec-writing skill's template gains the `New e2e flows` section, so every later spec carries it.
 
 ### Confirming the run time
 
 - The last ticket makes two full runs back to back, each of the whole suite. This is the one place a cleanup ticket may run the whole suite. The goal is judged on the slower total, which Playwright prints on its last line.
-- Before each run the Agent checks that no other gx session or Playwright run is active, and records the result next to each total. If other work is active, it waits and runs later. It does not tune the runner.
+- Before the runs the Agent checks for an idle machine by listing processes for `playwright` and `gx brief`. If other work is active, it waits, with a bound of 30 minutes in total. After that it runs anyway. It records the load check next to each total. It does not tune the runner.
 - Every flow passes in both runs (no retries). Any failure blocks the ticket.
-- If the slower run is above about 11 minutes, the ticket still closes. It writes both totals and the five slowest flows into its commit message and files a follow-up for runner tuning. It adds no cleanup ticket and does not block.
+- If the slower run is above about 11 minutes, the ticket still closes. It writes both totals and the five slowest flows into its commit message and files a follow-up for runner tuning. If the load check showed other work, the follow-up says the miss may be caused by load. It adds no cleanup ticket and does not block. The source of the per-flow times (for the five slowest flows and for flow 234) is settled by map ticket 12 (pending its result). The full run's progress lines carry no per-flow times, so the spec does not assume them.
 - The flow cap becomes the exact flow count the guard test finds after all cleanup tickets merge, with no spare room, even when the time misses the goal. The run time is only checked, never a cap.
-- The ticket reads the time of flow 234 from the same run. Over 45 s, it is slimmed further.
+- The ticket reads the time of flow 234 ("Judge journey: ready, Backlog and restart", about 90 s today) from the same run, using the source from map ticket 12. If it is still over 45 s, the ticket files a follow-up, like a time miss. It does not slim again and does not rerun.
 
 ### Sample texts
 
@@ -138,21 +138,21 @@ This Design only removes, merges and slims flows. No new flow is approved. Clean
 ## Testing Decisions
 
 - A good test asserts external behavior: what a user or a caller sees. It does not assert internal structure. A replacement test must assert the same fact as the flow it replaces.
-- Seam for the guard: the existing flow budget test package, where the count rule already lives. One new Go test there reads the cap and the approved lines of changed specs from a git history. Reason: the rule is about the same two numbers the existing test compares, so one package and one seam suffice. The test builds a small temporary git repository to check the cases (raise within N, raise above N, raise with no approved line, lowered cap, no history).
+- Seam for the guard: the existing flow budget test package, where the count rule already lives. One new Go test there reads the cap and the approved line of the owning epic's spec at the branch's base commit from a git history. Reason: the rule is about the same two numbers the existing test compares, so one package and one seam suffice. The test builds a small temporary git repository to check the cases (raise within N, raise above N, raise with no approved line, N edited on the branch, a later Slice branch, lowered cap, no history).
 - Seams for the cleanup: each flow's replacement sits at the highest existing seam that holds its fact: a vitest test beside the component for render logic, a Go test in the owning server package or the fixture-based Go tests for server rules. No new seam is created.
 - Prior art: the 2026-11-03 slim and its triage tables, the existing vitest component tests and the fixture Go tests named in the group triage notes.
-- Seam for the run time: a real full run, with the Playwright list output as evidence.
+- Seam for the run time: a real full run, with the per-flow time source settled by map ticket 12 (pending its result).
 
 ## Verification
 
-Cleanup and slimming (stories 1 to 28, 41 to 45)
+Cleanup and slimming (stories 1 to 28, 41 to 45, including 15 to 19 and 23 to 28)
 - Flow-catalog flows to run: none by catalog id. The touched flow files run alone with the project brief command for one file and its flows. The full run happens once, in the last ticket.
-- Checks: the flow budget Go test passes. A search of the flow files shows the count that matches the lowered flow cap. For every deleted or moved flow, its named replacement test passes when run alone, and the commit lists the flow as kept, moved, merged or deleted. Flows 237 and 238 are absent. The flow catalog lists no removed flow. Flow 234 reads under 45 s in the full run list output. Two full runs pass with every flow green, the slower total is recorded with the idle-machine check, and a miss of about 11 minutes has a commit message with both totals, the five slowest flows and a filed follow-up.
+- Checks: the flow budget Go test passes. A search of the flow files shows the count that matches the lowered flow cap. For every deleted or moved flow, its named replacement test passes when run alone, and the commit lists the flow as kept, moved, merged or deleted. Flows 237 and 238 are absent. The flow catalog lists no removed flow. Surviving flows keep their numbers (story 11). Flows 260 and 57 are absent and flow 184 holds their steps (stories 14 and 20). For each slimmed flow (75, 158, 209, Bulk actions, 223, 234 and Chords), each moved step has a named replacement test that passes when run alone, and the commit lists the moved steps with their tests (stories 15 to 18). Flow 234 "Judge journey: ready, Backlog and restart" reads under 45 s using the per-flow time source from map ticket 12, or a follow-up is filed (story 19). The vitest for flow 239 drives a refetch on the epic-merged event (story 23). A Go test of the health sampler drives the fixture's fake process table and the 5 s update (story 24). Each borderline keep (214, 230, 245, 203, 213, 59, 110, 106, 206, 116, 154 and Chords) carries a one-line comment naming its unique fact, and Chords has three steps (stories 25 to 27). Each replacement the triage names is marked "exists" or "write" by map ticket 13, and each "write" item has its test (story 28). Two full runs pass with every flow green. The slower total is recorded with the load check and the bounded wait, and a miss of about 11 minutes has a commit message with both totals, the five slowest flows and a filed follow-up that says when load may be the cause.
 - New flows or scenarios to write: none.
 
 Approval of new flows and the guard (stories 29 to 40)
 - Flow-catalog flows to run: none.
-- Checks: the flow budget Go test passes on the branch. In a temporary branch, a raise of the cap with no changed spec makes the guard fail. A raise of 1 with a changed spec carrying `New e2e flows: 0` fails. A raise of 1 with a changed spec carrying `New e2e flows: 1` passes. A lowered cap passes. The guard skips in a shallow clone. The spec-writing skill's template contains the `New e2e flows` section with the fixed line. The three skills (spec writing, ticket implementing, e2e writing) each state the stop-and-block rule, the split-flow rule and the fix-ticket rule.
+- Checks: the flow budget Go test passes on the branch. In a temporary branch whose base spec carries `New e2e flows: 0`, a raise of the cap fails the guard. A raise of 1 with N edited to 1 on the branch also fails. In a temporary branch whose base spec carries `New e2e flows: 1`, a raise of 1 passes and a raise of 2 fails. A branch that starts from trunk for a later Slice finds the owning epic's spec at its base. A lowered cap passes. The guard skips in a shallow clone. The spec-writing skill's template contains the `New e2e flows` section with the fixed line. The three skills (spec writing, ticket implementing, e2e writing) each state the stop-and-block rule, the split-flow rule and the fix-ticket rule.
 - New flows or scenarios to write: none.
 
 ## Out of Scope
