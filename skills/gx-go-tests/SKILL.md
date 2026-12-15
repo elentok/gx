@@ -158,6 +158,41 @@ tool or the Go trap, and the general point stays in the guidelines.
   that raises `RLIMIT_NPROC` for itself carries a comment that sibling test binaries do not get the
   raise.
 
+## Spawn few processes
+
+- **Why:** every process a test starts costs far more than the code it checks, and the cost adds up
+  across the whole suite. The `spawnguard` package counts process spawns per test file by static
+  analysis. The count per file may only shrink, so a new spawn fails the guard.
+- **Fix:** test the logic in process, with a fake or an injected function, and keep real spawns for
+  the one test that needs a real binary. When a file's count drops, lower its seed entry in the same
+  change. Never raise a seed to make the guard pass. See also [Process limits](#process-limits).
+
+## Share read-only fixtures
+
+- **Why:** a fixture built per test pays its start cost again and again, but a fixture shared as a
+  plain value lets one test change it for the next.
+- **Fix:** build the fixture once and hand tests a view that has named read methods only (for
+  example `Path()`, `Contents(name)`), with no setter and no exported field. A test that must change
+  state builds its own fixture. A shared fixture that can be written is not allowed.
+
+## Test the seed layer directly
+
+- **Why:** a test that starts a full fixture to check seed data pays for the server, the sockets and
+  the processes when the data is all it needs.
+- **Fix:** call the seed layer (the code that writes the starting data) directly in a temp dir and
+  assert on what it wrote. Start the full fixture only for a test that checks behaviour after start.
+
+## Package budgets only rise with a spec line
+
+- **Why:** the per-package budget gate sums the test times of each package and fails a package that
+  is over its budget. The budget is a default with per-package overrides. A budget that anyone can
+  raise stops the suite from getting faster.
+- **Fix:** make the tests faster first. To raise a budget, add a `## Test budgets` section to a spec
+  added on the same branch. Write one `<package>: <seconds>, <reason>` line for each raised or new
+  override, and a `default: <seconds>, <reason>` line for a raised default. The `budgetguard`
+  package fails a raise that has no such line. For test size tiers and the `// Large:` comment, see
+  [gx-test-guidelines](../gx-test-guidelines/SKILL.md).
+
 ## Wire fields
 
 - **Why:** a change to a field that other code reads breaks a reader in another package. One commit

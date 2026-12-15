@@ -45,6 +45,26 @@ List the files in the diff. A test file is one named `*_test.go`, `*.test.ts`, `
 - **Diagnostics:** a failure that does not print the state it waited for (last value read, child
   stderr, log path).
 - **Guideline rules:** a new or changed test that breaks a rule in the lists you read. Name the rule.
+- **Cost rules** (a new or changed test that breaks one; name it, quote the rule heading):
+  - **What not to test:**
+  - **One test per behavior:**
+  - **State over interactions:**
+  - **Real fast objects over mocks:**
+  - **Test through the public API:**
+  - **The smallest test that can fail for the bug:**
+  - **Size tiers:**
+  - **Spawn few processes:**
+  - **Share read-only fixtures:**
+  - **Test the seed layer directly:**
+  - **Package budgets only rise with a spec line:**
+- **Delete verdict:** say "delete" for a new test that is one of: a change-detector test, a
+  duplicate of a named existing test (name it), a seed-only test (it only checks that the seed ran),
+  or a test of a scenario nobody uses. Never give it to an incident regression test, a security
+  check, or the only test of a public contract.
+- **Large tests:** flag a new test of 1 second or more with no `// Large:` comment, or whose stated
+  reason an existing test already covers (name that test).
+- **Budget raise:** flag a diff that raises `.gx/test-budgets.json` when no spec on the branch has a
+  `## Test budgets` line that names the new number.
 - **Duplicate coverage:** the new test asserts what an existing test already asserts. Point at both.
 - **Test level:** the behaviour is tested at a higher level (e2e, server) than needed, or at a level
   that cannot observe it. Say which level fits, using the levels in the project's test docs.

@@ -443,6 +443,7 @@ func (r *runner) runKind(kind string) KindResult {
 		r.enforceSlow(&res, c.Limits.Slow)
 		if r.mode == ModeFull {
 			r.enforceSuite(&res, c.Limits.Suite)
+			r.enforceBudget(&res)
 		}
 	}
 	if before != nil {

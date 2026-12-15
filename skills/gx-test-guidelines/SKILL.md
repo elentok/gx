@@ -87,6 +87,58 @@ own docs.
   read) so the failure is deterministic. Then the fix goes from failing to passing in a few runs.
   Use repeats under load to find the shape of a failure, not to prove a fix.
 
+## What not to test
+
+- **Why:** these tests cost run time and edit time and catch no bug: a change-detector test (it
+  repeats the code, so it fails on every refactor), a test that only verifies a mock was called, and
+  a helper with one caller that its caller's tests already reach.
+- **Fix:** do not write them. Assert the observable result and let the caller's test cover the helper.
+
+## One test per behavior
+
+- **Why:** a test per method mirrors the code layout, so a refactor breaks tests and a behavior can
+  be half covered.
+- **Fix:** write one test per behavior, named for it. Several methods may take part in one test.
+
+## State over interactions
+
+- **Why:** a test of calls made breaks when the way changes and the result does not.
+- **Fix:** assert the resulting state or output. Assert a call only when the call is the behavior.
+
+## Real fast objects over mocks
+
+- **Why:** a mock tests the mock, and it drifts from the real thing.
+- **Fix:** use the real object when it is small tier (see Size tiers). Fake only a slow or
+  external edge.
+
+## Test through the public API
+
+- **Why:** a test of private parts pins the layout and breaks on a safe refactor.
+- **Fix:** call what a user of the package calls.
+
+## The smallest test that can fail for the bug
+
+- **Why:** a larger test is slower, flakes more and points less at the cause.
+- **Fix:** write the lowest test that fails for the bug. Go up a tier only when the lower one cannot
+  see it.
+
+## Size tiers
+
+- **Why:** the tiers are this project's own choice, not a cited rule. Without them, slow tests grow unseen.
+- **Fix:** put each test in one tier, with no gap:
+  - small: under 0.1 s, with no process spawn and no fixture.
+  - medium: under 1 s.
+  - large: 1 s or more. Aim for 5 s. The hard limit is 20 s: a test over 20 s is a gate failure.
+- A large test carries one comment above it: `// Large: <the bug a smaller test cannot see>`. No
+  static guard checks it. The per-package budget gate is the hard stop.
+
+## Tests never retry themselves
+
+- **Why:** a retry loop or a skip on failure hides a flake, and nobody sees the bug.
+- **Fix:** no retry loops and no skip on failure inside a test. The check run's own re-run stays: it
+  prints a flake warning and does not hide it. A flake warning is a bug to fix, not a pass. For
+  proving a fix, see Repeat runs.
+
 ## Repeat runs
 
 - **Why:** one green run of a time or concurrency test can be luck. Each hand-made way to repeat

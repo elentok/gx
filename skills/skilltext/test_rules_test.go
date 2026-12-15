@@ -183,6 +183,24 @@ func TestVerifyEpicRoundCapRule(t *testing.T) {
 
 func TestTestGuidelinesHeadings(t *testing.T) {
 	checkRuleHeadings(t, "gx-test-guidelines/SKILL.md")
+	checkAnchors(t, "gx-test-guidelines/SKILL.md",
+		"## What not to test",
+		"## One test per behavior",
+		"## State over interactions",
+		"## Real fast objects over mocks",
+		"## Test through the public API",
+		"## The smallest test that can fail for the bug",
+		"## Size tiers",
+		"small",
+		"medium",
+		"large",
+		"0.1 s",
+		"1 s",
+		"5 s",
+		"20 s",
+		"// Large: <the bug a smaller test cannot see>",
+		"## Tests never retry themselves",
+	)
 }
 
 func TestGoTestsSkill(t *testing.T) {
@@ -194,6 +212,13 @@ func TestGoTestsSkill(t *testing.T) {
 		"## Process limits",
 		"## Cleanups",
 		"## Wire fields",
+		"## Spawn few processes",
+		"## Share read-only fixtures",
+		"## Test the seed layer directly",
+		"## Package budgets only rise with a spec line",
+		"`spawnguard`",
+		"`budgetguard`",
+		"`## Test budgets`",
 	)
 }
 
@@ -263,6 +288,31 @@ func TestTestReviewSkill(t *testing.T) {
 		"**Cleanup:**",
 		"**Diagnostics:**",
 		"needs a disposer",
+		// Rule checks mirror the rule headings of the two skills.
+		"**What not to test:**",
+		"**One test per behavior:**",
+		"**State over interactions:**",
+		"**Real fast objects over mocks:**",
+		"**Test through the public API:**",
+		"**The smallest test that can fail for the bug:**",
+		"**Size tiers:**",
+		"**Spawn few processes:**",
+		"**Share read-only fixtures:**",
+		"**Test the seed layer directly:**",
+		"**Package budgets only rise with a spec line:**",
+		// Delete verdict.
+		"**Delete verdict:**",
+		"a change-detector test",
+		"a duplicate of a named existing test",
+		"a seed-only test",
+		"a test of a scenario nobody uses",
+		"incident regression test",
+		"security check",
+		"only test of a public contract",
+		// Flags.
+		"`// Large:`",
+		".gx/test-budgets.json",
+		"`## Test budgets`",
 	)
 	text := normalizeSpace(readFile(t, "gx-test-review/SKILL.md"))
 	for _, bad := range []string{"go test", "gx check", "gx brief", "gx-playwright-e2es"} {

@@ -22,6 +22,7 @@ import (
 	"github.com/elentok/gx/ralphloop/worktree"
 	harnesschoice "github.com/elentok/gx/server/harness"
 	"github.com/elentok/gx/server/limits/spendlimit"
+	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
 )
@@ -310,7 +311,7 @@ func (l *Limits) scanUsage() {
 	for _, dir := range dirs {
 		project := tickets.ProjectName(dir)
 		readCodex := func(agentDir string) (nativerunner.UsageRecord, bool) {
-			sample, ok := l.readCodexSample(project, agentDir)
+			sample, ok := readCodexSample(l.projects, project, agentDir)
 			if !ok {
 				return nativerunner.UsageRecord{}, false
 			}
@@ -326,7 +327,7 @@ func (l *Limits) scanUsage() {
 	}
 	if l.cfg.SessionsDir != "" {
 		if err := l.usageCodex.scan(l.cfg.SessionsDir, func(sessionDir string) (nativerunner.UsageRecord, bool) {
-			sample, ok := l.readCodexSessionSample(sessionDir)
+			sample, ok := readCodexSessionSample(l.projects, sessionDir)
 			if !ok {
 				return nativerunner.UsageRecord{}, false
 			}
@@ -339,7 +340,7 @@ func (l *Limits) scanUsage() {
 
 // readCodexSample is the usage sample of a Codex agent dir, read from its
 // rollout; Codex agents write no usage.json. A dir of another harness has none.
-func (l *Limits) readCodexSample(project, agentDir string) (codexsession.UsageSample, bool) {
+func readCodexSample(reg *projects.Registry, project, agentDir string) (codexsession.UsageSample, bool) {
 	d, err := nativerunner.OpenDir(agentDir)
 	if err != nil || agentrunner.Kind(d.Meta.Harness) != harness.Codex {
 		return codexsession.UsageSample{}, false
@@ -349,7 +350,7 @@ func (l *Limits) readCodexSample(project, agentDir string) (codexsession.UsageSa
 	if saved := harness.ReadCodexSessionID(agentDir); saved != "" {
 		sessionID = saved
 	}
-	home, err := l.agentCodexHome(project, d.Meta)
+	home, err := agentCodexHome(reg, project, d.Meta)
 	if err != nil {
 		return codexsession.UsageSample{}, false
 	}
@@ -358,17 +359,17 @@ func (l *Limits) readCodexSample(project, agentDir string) (codexsession.UsageSa
 
 // agentCodexHome is the Codex home of a Queue agent: its ticket's, or the
 // person's for an agent that is no ticket iteration.
-func (l *Limits) agentCodexHome(project string, meta nativerunner.Meta) (string, error) {
+func agentCodexHome(reg *projects.Registry, project string, meta nativerunner.Meta) (string, error) {
 	id, ok := worktree.IterationID(meta.Label)
 	if !ok || meta.Epic == "" {
-		return l.projects.CodexHome()
+		return reg.CodexHome()
 	}
-	return l.projects.CodexHomeOf(tickets.Address{Project: project, Epic: meta.Epic, ID: id})
+	return reg.CodexHomeOf(tickets.Address{Project: project, Epic: meta.Epic, ID: id})
 }
 
 // readCodexSessionSample reads an interactive Codex session. Interactive
 // session metadata has a different layout from Queue agent metadata.
-func (l *Limits) readCodexSessionSample(sessionDir string) (codexsession.UsageSample, bool) {
+func readCodexSessionSample(reg *projects.Registry, sessionDir string) (codexsession.UsageSample, bool) {
 	var meta struct {
 		Harness        agentrunner.Kind `json:"harness"`
 		Dir            string           `json:"dir"`
@@ -382,7 +383,7 @@ func (l *Limits) readCodexSessionSample(sessionDir string) (codexsession.UsageSa
 	if saved := harness.ReadCodexSessionID(sessionDir); saved != "" {
 		sessionID = saved
 	}
-	home, err := l.projects.CodexHome()
+	home, err := reg.CodexHome()
 	if err != nil {
 		return codexsession.UsageSample{}, false
 	}
