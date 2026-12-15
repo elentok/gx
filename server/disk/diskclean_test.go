@@ -31,6 +31,8 @@ type fakeCleaner struct {
 	block chan struct{} // nil: do not block
 	err   error
 	after func() // runs inside each call, before it returns
+	// stopOnCancel makes a blocked call return when its context ends.
+	stopOnCancel bool
 
 	release func() // releases block; set by blockUntilCleanup
 }
@@ -58,7 +60,14 @@ func (f *fakeCleaner) run(ctx context.Context, argv []string, dir string) ([]byt
 		after()
 	}
 	if block != nil {
-		<-block
+		select {
+		case <-block:
+		case <-ctx.Done():
+			if f.stopOnCancel {
+				return nil, ctx.Err()
+			}
+			<-block
+		}
 	}
 	return []byte("some output"), err
 }

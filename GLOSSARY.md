@@ -1205,12 +1205,29 @@ existing ticket.
 
 ## Schedules
 
-**Schedule** — a prompt a person wrote, plus the days of the week and times of day it runs, in the
-machine's local time. It belongs to one project (`scratch` by default) and lives in the ticket
-store, so every machine that shares the store sees it. _Avoid_: cron job, timer, recurring task.
+**Schedule** — an action a person set up, plus the days of the week and times of day it runs, in the
+machine's local time. The action is a prompt for an agent, a Shell command, a Cleanup or a Daily
+full check. It belongs to one project (`scratch` by default) and lives in the ticket store, so every
+machine that shares the store sees it. _Avoid_: cron job, timer, recurring task.
 
-**Scheduled run** — one One-off that a Schedule started, at a set time or from "Run now". Its agent
-may notify the person; nothing is sent unless it does. _Avoid_: job, execution.
+**Scheduled run** — one run that a Schedule started, at a set time or from "Run now". For a prompt
+action it is a One-off, and its agent may notify the person; nothing is sent unless it does. For the
+other actions it runs without an agent. _Avoid_: job, execution.
+
+**Shell command** — a Schedule action that runs one command line on the machine and records its
+output and exit status.
+
+**Cleanup** — a Schedule action that cleans every watched disk, one line of output per disk. It
+takes the Check lock before a `go clean -cache` command.
+
+**Daily full check** — a Schedule action that runs the full check on the newest commit. It skips
+the run when the Last green commit is already that commit.
+
+**Daily run** — the Scheduled run of the Daily full check action.
+
+**Last green commit** — the newest commit whose full check passed.
+
+**Affected verify** — a verify that checks only what changed since the Last green commit.
 
 **Late limit** — how late a missed run of a Schedule may still start. Only the latest missed time
 runs, and only within this limit; past it, the run is skipped.
@@ -1558,7 +1575,7 @@ suits a copy gx has largely rewritten.
 on the changed files or as a full run. It comes from the gx defaults or from the project's check
 config. _Avoid_: suite, task, test target.
 
-**Check lock** — the machine-wide lock a `gx check --full` run takes when it runs the test kind. A second full run waits for it, and a ticket whose agent waits shows a waiting label.
+**Check lock** — the machine-wide lock a check run takes when it runs the test kind. It has two holds. A shared hold lets many runs go on together: a normal `gx check` takes it. An exclusive hold runs alone: a `gx check --full` run and the disk cleaner (before `go clean -cache`) take it. A run that needs a hold waits for the lock, and a ticket whose agent waits shows a waiting label.
 
 **Flake** — a test that fails and then passes on a rerun with no code change. A flake counts as a
 failure: a pass on retry is not a pass. This holds for gx's own test runs. A PR check that passes on

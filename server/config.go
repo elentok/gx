@@ -142,6 +142,9 @@ type Config struct {
 	// lists real processes. Both are test hooks.
 	CacheGateCap  time.Duration
 	CacheGateScan func() (bool, error)
+	// CheckLockNoticeAfter is how long a clean waits for the Check lock before
+	// it sends its one wait notice; zero means 30 minutes. A test hook.
+	CheckLockNoticeAfter time.Duration
 	// ForkHookDir arms the test hooks: a save-fail or start-fail file in it
 	// makes that draft step fail, a promote-create-fail file the create of a
 	// promoted Initiative, a promote-halt file stops a promote after it removed

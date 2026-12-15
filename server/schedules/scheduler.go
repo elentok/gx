@@ -39,6 +39,8 @@ type Scheduler struct {
 	Load func() float64
 	// RunShell runs a Shell command and waits for it; nil runs it with sh -c.
 	RunShell func(ShellRequest) (exitCode int, err error)
+	// Cleaner runs the Cleanup action; the server sets it once the disk watcher exists.
+	Cleaner Cleaner
 	// ProjectDir maps a project name to its directory.
 	ProjectDir func(project string) (string, error)
 	// TrunkUnchanged reports whether the project's trunk tip is the Schedule's
@@ -105,10 +107,6 @@ func (sc *Scheduler) now() time.Time {
 }
 
 func (sc *Scheduler) checkOne(s schedrec.Schedule, registered bool, now time.Time) {
-	// Cleanup Schedules are not started yet.
-	if s.Action.IsCleanup() {
-		return
-	}
 	k := Key{Project: s.Project, Slug: s.Slug}
 	if !sc.State.Enabled(k) {
 		return
@@ -137,7 +135,7 @@ func (sc *Scheduler) handleDue(s schedrec.Schedule, k Key, registered bool, due,
 	if !registered {
 		return sc.skipMissingProject(s, k, due, now)
 	}
-	if s.Action.IsShellLike() {
+	if s.Action.IsShellLike() || s.Action.IsCleanup() {
 		return sc.handleShellDue(s, k, due, now)
 	}
 	if limit := time.Duration(s.LateLimitHours * float64(time.Hour)); now.Sub(due) >= limit {

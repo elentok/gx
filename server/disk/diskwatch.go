@@ -45,9 +45,12 @@ type Config struct {
 	CacheGateCap time.Duration
 	// CacheGateScan replaces the `go` process scan; nil scans the real processes.
 	CacheGateScan func() (bool, error)
-	StateDir      string
-	TicketStore   string
-	Env           []string
+	// CheckLockNoticeAfter is how long a clean waits for the Check lock before
+	// it sends its one wait notice; zero means 30 minutes.
+	CheckLockNoticeAfter time.Duration
+	StateDir             string
+	TicketStore          string
+	Env                  []string
 }
 
 // Deps is what the watcher needs from the root. HealthSink, when set, is called
@@ -98,6 +101,7 @@ type diskState struct {
 	held      bool // dispatch is held: free space dropped under the clean threshold
 	spent     bool // the automatic clean ran; it re-arms once free space climbs well above the line
 	cleaning  bool // a clean is running; it alone clears the hold
+	lockWait  bool // the clean waits for the Check lock; dispatch is not held meanwhile
 	cleanFree uint64
 	lastClean string
 	probe     string // a path on the disk, read again when a clean ends
@@ -105,7 +109,7 @@ type diskState struct {
 
 func (st *diskState) status(id string) wire.DiskStatus {
 	return wire.DiskStatus{ID: id, Name: st.reading.Name, FreeBytes: st.reading.Free,
-		TotalBytes: st.reading.Total, Projects: slices.Clone(st.projects), Warned: st.warned, Held: st.held, ReadAt: st.at,
+		TotalBytes: st.reading.Total, Projects: slices.Clone(st.projects), Warned: st.warned, Held: st.held && !st.lockWait, ReadAt: st.at,
 		Cleaning: st.cleaning, LastClean: st.lastClean}
 }
 
@@ -224,7 +228,7 @@ func (s *Disk) transition(r wire.DiskReading, probe string, projects []string, n
 		st.projects = projects
 	}
 	c := fn(st, uint64(ds.WarnBelow), uint64(ds.CleanBelow))
-	return c, diskSnapshot{held: st.held, projects: slices.Clone(st.projects), lastClean: st.lastClean}
+	return c, diskSnapshot{held: st.held && !st.lockWait, projects: slices.Clone(st.projects), lastClean: st.lastClean}
 }
 
 // observe applies one ordinary reading to the state machine and reports

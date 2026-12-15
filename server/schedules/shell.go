@@ -3,6 +3,7 @@ package schedules
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -30,6 +31,11 @@ func lastLine(path string) string {
 	}
 	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
 	return strings.TrimSpace(lines[len(lines)-1])
+}
+
+// Cleaner cleans every watched disk for the Cleanup action.
+type Cleaner interface {
+	CleanAll(ctx context.Context, w io.Writer, onWait func(waiting bool)) (failed bool)
 }
 
 // ShellRequest is one Shell command run.
@@ -124,8 +130,52 @@ func (sc *Scheduler) startShell(s schedrec.Schedule, k Key, rec ShellRun, load f
 	}
 	sc.limits[rec.ID] = lim
 	sc.limitMu.Unlock()
-	go sc.runShell(ShellRequest{Ctx: ctx, Dir: dir, Command: command, Env: os.Environ(), OutputPath: out}, lim)
+	run := sc.RunShell
+	switch {
+	case s.Action.IsCleanup():
+		run = sc.cleanAll(lim)
+	case run == nil:
+		run = execShell
+	}
+	go sc.runShell(ShellRequest{Ctx: ctx, Dir: dir, Command: command, Env: os.Environ(), OutputPath: out}, lim, run)
 	return true
+}
+
+// cleanAll is the run of a Cleanup Schedule: every watched disk is cleaned in
+// this process. The Check lock wait moves the limit's start, so it never counts.
+func (sc *Scheduler) cleanAll(l *runLimit) func(ShellRequest) (int, error) {
+	return func(req ShellRequest) (int, error) {
+		if sc.Cleaner == nil {
+			return -1, errors.New("no disk cleaner")
+		}
+		f, err := openOutput(req.OutputPath)
+		if err != nil {
+			return -1, err
+		}
+		defer f.Close()
+		failed := sc.Cleaner.CleanAll(req.Ctx, f, func(waiting bool) {
+			sc.limitMu.Lock()
+			defer sc.limitMu.Unlock()
+			if waiting {
+				l.waitSince = sc.now()
+				return
+			}
+			l.started = l.started.Add(sc.now().Sub(l.waitSince))
+			l.waitSince = time.Time{}
+		})
+		if failed {
+			return 1, nil
+		}
+		return 0, nil
+	}
+}
+
+// openOutput creates the output file of a run, and its directory.
+func openOutput(path string) (*os.File, error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, err
+	}
+	return os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 }
 
 // dailyCommand is the verb of a Daily full check run. The scheduler passes the
@@ -139,12 +189,15 @@ func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''
 // runLimit is the time limit of one running shell run. It counts from started,
 // the moment the run holds its locks, so the wait before it never counts.
 type runLimit struct {
-	id       string
-	key      Key
-	started  time.Time
-	limit    time.Duration
-	cancel   context.CancelFunc
-	timedOut atomic.Bool
+	id      string
+	key     Key
+	started time.Time
+	// waitSince is when a Cleanup run began waiting for the Check lock; the
+	// limit does not tick until the wait ends. limitMu guards it and started.
+	waitSince time.Time
+	limit     time.Duration
+	cancel    context.CancelFunc
+	timedOut  atomic.Bool
 	// daily marks a Daily full check run, the only action whose skip exit code
 	// means Skipped.
 	daily bool
@@ -166,17 +219,13 @@ func (sc *Scheduler) killOverdue(now time.Time) {
 	sc.limitMu.Lock()
 	defer sc.limitMu.Unlock()
 	for _, l := range sc.limits {
-		if now.Sub(l.started) >= l.limit && l.timedOut.CompareAndSwap(false, true) {
+		if l.waitSince.IsZero() && now.Sub(l.started) >= l.limit && l.timedOut.CompareAndSwap(false, true) {
 			l.cancel()
 		}
 	}
 }
 
-func (sc *Scheduler) runShell(req ShellRequest, l *runLimit) {
-	run := sc.RunShell
-	if run == nil {
-		run = execShell
-	}
+func (sc *Scheduler) runShell(req ShellRequest, l *runLimit, run func(ShellRequest) (int, error)) {
 	code, err := run(req)
 	l.cancel()
 	sc.limitMu.Lock()
@@ -228,10 +277,7 @@ func (sc *Scheduler) projectDir(project string) (string, error) {
 
 // execShell runs the command with sh -c and writes its combined output to the file.
 func execShell(req ShellRequest) (int, error) {
-	if err := os.MkdirAll(filepath.Dir(req.OutputPath), 0o700); err != nil {
-		return -1, err
-	}
-	f, err := os.OpenFile(req.OutputPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	f, err := openOutput(req.OutputPath)
 	if err != nil {
 		return -1, err
 	}

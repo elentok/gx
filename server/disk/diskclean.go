@@ -11,6 +11,7 @@ import (
 
 	"github.com/dustin/go-humanize"
 
+	"github.com/elentok/gx/check"
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/gocachegate"
 	"github.com/elentok/gx/ralphloop/deps"
@@ -85,13 +86,15 @@ func (s *Disk) startClean(id, probe string, projects []string) {
 		return
 	}
 	s.guards.GoSettle(func() {
-		s.endClean(id, probe, cleanEnd{failed: s.runCleanWork(work)})
+		s.endClean(id, probe, cleanEnd{failed: s.runCleanWork(context.Background(), id, work, nil)})
 	})
 }
 
 // runCleanWork runs every command, each under its own time limit, and returns
 // the first failed command ("" when none failed).
-func (s *Disk) runCleanWork(work []cleanCmd) (failed string) {
+// onWait, when set, gets true when the Check lock wait starts and false when it ends.
+// runCtx ends the gate wait and the commands; the Check lock wait ignores it.
+func (s *Disk) runCleanWork(runCtx context.Context, id string, work []cleanCmd, onWait func(waiting bool)) (failed string) {
 	limit := s.cfg.CleanupTimeout
 	if limit <= 0 {
 		limit = defaultCleanTimeout
@@ -100,12 +103,17 @@ func (s *Disk) runCleanWork(work []cleanCmd) (failed string) {
 	if run == nil {
 		run = RunCleanupCommand
 	}
+	if slices.ContainsFunc(work, cleanCmd.cleansGoCache) {
+		// Check lock first, then the gate: a full run that holds the lock still
+		// needs a second Go build, which only the gate would block.
+		defer s.waitForCheckLock(id, onWait)()
+	}
 	if len(work) > 0 {
 		// The gate wraps whatever the commands are, so a custom command waits too.
 		gate := gocachegate.Deps{Cap: s.cfg.CacheGateCap, Scan: s.cfg.CacheGateScan, Logf: func(format string, args ...any) {
 			s.log.Info(fmt.Sprintf(format, args...))
 		}}
-		release, capPassed, err := gate.WaitExclusive(context.Background(), s.cfg.StateDir)
+		release, capPassed, err := gate.WaitExclusive(runCtx, s.cfg.StateDir)
 		if err != nil {
 			s.log.Warn("disk clean runs ungated", "err", err)
 		}
@@ -116,7 +124,7 @@ func (s *Disk) runCleanWork(work []cleanCmd) (failed string) {
 	}
 	s.sweepLeftovers()
 	for _, c := range work {
-		ctx, cancel := context.WithTimeout(context.Background(), limit)
+		ctx, cancel := context.WithTimeout(runCtx, limit)
 		out, err := run(ctx, c.argv, c.dir)
 		timedOut := ctx.Err() != nil
 		cancel()
@@ -138,6 +146,52 @@ func (s *Disk) runCleanWork(work []cleanCmd) (failed string) {
 		}
 	}
 	return failed
+}
+
+// cleansGoCache reports whether the command runs `go clean -cache`.
+func (c cleanCmd) cleansGoCache() bool {
+	s := c.String()
+	return strings.Contains(s, "go clean") && strings.Contains(s, "-cache")
+}
+
+// waitForCheckLock takes the intent lock and then the exclusive Check lock,
+// with no limit. Dispatch is not held while it waits. One notice goes out when
+// the wait passes the threshold. The returned func releases the lock.
+func (s *Disk) waitForCheckLock(id string, onWait func(waiting bool)) (release func()) {
+	after := s.cfg.CheckLockNoticeAfter
+	if after <= 0 {
+		after = 30 * time.Minute
+	}
+	if onWait != nil {
+		onWait(true)
+	}
+	s.setLockWait(id, true)
+	timer := time.AfterFunc(after, func() {
+		s.chat.Notice(notify.ServerNotice{Kind: NoticeDiskClean, Emoji: "🧹", Title: "disk clean is waiting for a test run",
+			Detail: "The clean waits for the Check lock for over " + after.String() + "; it runs when the test run ends."})
+	})
+	lock, err := check.AcquireFullLock(s.cfg.StateDir, "", check.LockExclusive, nil)
+	timer.Stop()
+	s.setLockWait(id, false)
+	if onWait != nil {
+		onWait(false)
+	}
+	if err != nil {
+		s.log.Warn("disk clean runs without the check lock", "err", err)
+		return func() {}
+	}
+	return lock.Release
+}
+
+// setLockWait marks whether the disk's clean waits for the Check lock.
+func (s *Disk) setLockWait(id string, on bool) {
+	d := &s.disks
+	d.mu.Lock()
+	if st := d.disks[id]; st != nil {
+		st.lockWait = on
+	}
+	d.mu.Unlock()
+	s.events.Publish(wire.EventDiskWarnChanged, "")
 }
 
 // RunCleanupCommand is the default CleanupRunner. It is exported so a test

@@ -1,6 +1,7 @@
 package disk
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 
@@ -11,6 +12,10 @@ import (
 // same rule as the automatic clean. It never touches armed/spent and never sets
 // the hold at its start.
 func (s *Disk) cleanNow(id string) wire.CleanNowResult {
+	return s.cleanDisk(context.Background(), id, nil)
+}
+
+func (s *Disk) cleanDisk(ctx context.Context, id string, onWait func(waiting bool)) wire.CleanNowResult {
 	d := &s.disks
 	d.mu.Lock()
 	st := d.disks[id]
@@ -38,7 +43,7 @@ func (s *Disk) cleanNow(id string) wire.CleanNowResult {
 	}
 
 	work := s.cleanWork(projects)
-	end := cleanEnd{failed: s.runCleanWork(work), noWork: len(work) == 0}
+	end := cleanEnd{failed: s.runCleanWork(ctx, id, work, onWait), noWork: len(work) == 0}
 	r, held := s.endClean(id, probe, end)
 	return wire.CleanNowResult{FreedBytes: max(r.Free, before) - before, FreeBytes: r.Free, Held: held, Failure: end.failed, NoCleanupCommand: end.noWork}
 }

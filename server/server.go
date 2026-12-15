@@ -532,11 +532,13 @@ func New(cfg Config) (*Server, error) {
 			CleanupRunner: cfg.CleanupRunner, CleanupTimeout: cfg.CleanupTimeout,
 			TempSweepDir: cfg.TempSweepDir, TempSweepMinAge: cfg.TempSweepMinAge,
 			CacheGateCap: cfg.CacheGateCap, CacheGateScan: cfg.CacheGateScan,
-			StateDir: cfg.StateDir, TicketStore: cfg.TicketStore, Env: cfg.Env,
+			CheckLockNoticeAfter: cfg.CheckLockNoticeAfter,
+			StateDir:             cfg.StateDir, TicketStore: cfg.TicketStore, Env: cfg.Env,
 		},
 		Settings: &s.settings, Projects: s.projects, Events: events, Chat: s.chat, Guards: s.guards, Log: log,
 		HealthSink: func(now time.Time) { s.health.ObserveDisk(now) },
 	})
+	s.schedRunner.Cleaner = s.disks
 	s.health = health.New(health.Deps{
 		Config: health.Config{
 			Build: cfg.Build, StateDir: cfg.StateDir, SessionsDir: cfg.SessionsDir,

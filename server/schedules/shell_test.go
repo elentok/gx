@@ -1,6 +1,8 @@
 package schedules_test
 
 import (
+	"context"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -218,14 +220,78 @@ func TestShell_HighLoadToTheLateLimitSkipsTheDay(t *testing.T) {
 	}
 }
 
-func TestShell_CleanupSchedulesAreNotStarted(t *testing.T) {
-	t.Parallel()
+// fakeCleaner stands in for the disk watcher: it writes its lines, optionally
+// reports a Check lock wait, and fails when asked.
+type fakeCleaner struct {
+	lines  string
+	failed bool
+	block  chan struct{}
+	calls  chan struct{}
+}
+
+func (c *fakeCleaner) CleanAll(ctx context.Context, w io.Writer, onWait func(bool)) bool {
+	if c.block != nil {
+		onWait(true)
+		c.calls <- struct{}{}
+		<-c.block
+		onWait(false)
+	} else {
+		c.calls <- struct{}{}
+	}
+	io.WriteString(w, c.lines)
+	return c.failed
+}
+
+func newCleanupRig(t *testing.T, c *fakeCleaner) *shellRig {
+	t.Helper()
 	r := newShellRig(t, schedrec.ActionCleanup)
+	c.calls = make(chan struct{}, 4)
+	r.sc.Cleaner = c
+	r.sc.RunShell = func(schedules.ShellRequest) (int, error) { panic("a Cleanup run must not use the shell") }
+	return r
+}
+
+func TestShell_CleanupStartsAtTheSetTimeOnLowLoad(t *testing.T) {
+	t.Parallel()
+	c := &fakeCleaner{lines: "A: freed 5 bytes, 9 bytes free now\n"}
+	r := newCleanupRig(t, c)
+	r.load = highLoad()
+
+	r.checkAt(at(8, 59))
+	if len(c.calls) != 0 || len(r.records()) != 0 {
+		t.Fatal("started before the set time")
+	}
+	r.checkAt(at(9, 0))
+	if len(c.calls) != 0 || r.records()[0].Status != schedules.RunWaiting {
+		t.Fatalf("records = %+v, want waiting on high load", r.records())
+	}
+	r.load = lowLoad()
+	r.checkAt(at(9, 1))
+	rec := r.waitStatus(t, schedules.RunPassed)
+	got, err := os.ReadFile(rec.OutputPath)
+	if err != nil || string(got) != c.lines {
+		t.Errorf("output = %q, %v, want the cleaner's lines", got, err)
+	}
+}
+
+func TestShell_CleanupFailedCommandFailsTheRun(t *testing.T) {
+	t.Parallel()
+	r := newCleanupRig(t, &fakeCleaner{lines: "A: failed\n", failed: true})
+	r.load = lowLoad()
 
 	r.checkAt(at(9, 0))
-	r.checkAt(at(9, 1))
+	r.waitStatus(t, schedules.RunFailed)
+}
 
-	if len(r.records()) != 0 || len(r.reqs) != 0 || len(r.sub.attempts) != 0 {
-		t.Error("a Cleanup Schedule was started")
-	}
+func TestShell_CleanupLockWaitDoesNotCountForTheLimit(t *testing.T) {
+	t.Parallel()
+	c := &fakeCleaner{lines: "A: ok\n", block: make(chan struct{})}
+	r := newCleanupRig(t, c)
+	r.load = lowLoad()
+
+	r.checkAt(at(9, 0))
+	<-c.calls
+	r.checkAt(at(16, 0)) // the lock wait is past the 6 hour limit
+	close(c.block)
+	r.waitStatus(t, schedules.RunPassed)
 }
