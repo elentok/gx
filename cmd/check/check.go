@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -29,10 +30,10 @@ type Deps struct {
 
 // New builds the `check` command.
 func New(d Deps) *cobra.Command {
-	var staged, full, affected, requireQuiet, testsOnRed bool
+	var staged, full, affected, auto, requireQuiet, testsOnRed bool
 	var since, kinds string
 	cmd := &cobra.Command{
-		Use:   "check [--staged | --since <ref> [--affected] | --full] [--kind <list>] [--tests-on-red-guards]",
+		Use:   "check [--auto | --staged | --since <ref> [--affected] | --full] [--kind <list>] [--tests-on-red-guards]",
 		Short: "run the project's format, lint, typecheck and test checks",
 		Long: `Run the commands in the checks key of .gx/config.json (or the old
 .gx/checks.json, or the checks key of the project's project.json) on the files
@@ -53,6 +54,12 @@ and none, falls back to its full command on every tracked file and prints the
 reason. A Go module at the root and vitest packages have affected defaults;
 other languages need an "affected" command or fall back. The other kinds stay
 on the --since files. --affected needs --since and excludes --staged and --full.
+
+--auto is the run the project's verify toggle asks for: with affected-verify
+"affected" (project.json, else the key of .gx/config.json) it runs
+--affected --since <trunk>, otherwise --full. It prints an "auto:" line naming
+the choice and where it came from. --auto excludes --staged, --since, --affected
+and --full.
 
 Every run of the test kind holds the check lock shared; a --full run and a
 fallback run hold it exclusive and wait for the others.
@@ -100,13 +107,14 @@ recorded. A repo that is not registered is not such a failure.
 ` + selfbuild.Help,
 		Args: cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
-			return runCheck(c, d, check.Options{TestsOnRedGuards: testsOnRed}, staged, full, affected, requireQuiet, since, kinds)
+			return runCheck(c, d, check.Options{TestsOnRedGuards: testsOnRed}, staged, full, affected, auto, requireQuiet, since, kinds)
 		},
 	}
 	cmd.Flags().BoolVar(&staged, "staged", false, "check the staged files")
 	cmd.Flags().StringVar(&since, "since", "", "check the files changed in <ref>...HEAD")
 	cmd.Flags().BoolVar(&full, "full", false, "run the full command on every tracked file")
 	cmd.Flags().BoolVar(&affected, "affected", false, "with --since, test the affected packages (falls back to the full test command)")
+	cmd.Flags().BoolVar(&auto, "auto", false, "run what the project's affected-verify toggle asks for: --affected --since <trunk>, else --full")
 	cmd.Flags().BoolVar(&requireQuiet, "require-quiet", false, "with --full or a full --affected run, exit 2 before running when the machine is loaded")
 	cmd.Flags().StringVar(&kinds, "kind", "", "comma-separated kinds to run (default: all)")
 	cmd.Flags().BoolVar(&testsOnRed, "tests-on-red-guards", false, "run test although guards fail")
@@ -123,7 +131,22 @@ func checkUsageError(c *cobra.Command, msg string) error {
 	return &cmdbase.ExitError{Code: check.ExitCantRun}
 }
 
-func runCheck(c *cobra.Command, d Deps, opts check.Options, staged, full, affected, requireQuiet bool, since, kinds string) error {
+func runCheck(c *cobra.Command, d Deps, opts check.Options, staged, full, affected, auto, requireQuiet bool, since, kinds string) error {
+	if auto {
+		if staged || full || affected || since != "" {
+			return checkUsageError(c, "--auto, --staged, --since, --affected and --full exclude each other")
+		}
+		dir, err := d.Getwd()
+		if err != nil {
+			return err
+		}
+		pick, err := autoPick(d, dir)
+		if err != nil {
+			return checkUsageError(c, err.Error())
+		}
+		fmt.Fprintf(c.OutOrStdout(), "auto: %s\n", pick.line)
+		full, affected, since = pick.full, pick.affected, pick.since
+	}
 	if affected && (staged || full) {
 		return checkUsageError(c, "--affected, --staged and --full exclude each other")
 	}
@@ -256,4 +279,54 @@ func projectChecks(dirs config.Dirs, dir string) (json.RawMessage, error) {
 		return nil, err
 	}
 	return pf.Checks, nil
+}
+
+type autoChoice struct {
+	full, affected bool
+	since          string
+	line           string
+}
+
+// autoPick reads the affected-verify toggle for the repo at dir (project.json,
+// else the repo's .gx/config.json, else full) and turns it into a run.
+func autoPick(d Deps, dir string) (autoChoice, error) {
+	repo, err := git.FindRepo(dir)
+	if err != nil {
+		return autoChoice{}, fmt.Errorf("--auto: not inside a git repo: %w", err)
+	}
+	var pf config.ProjectFile
+	source := ""
+	if projectDir, err := tickets.RootForDirs(d.Dirs(), repo.Root); err == nil {
+		pf, err = config.ReadProjectFile(projectDir)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return autoChoice{}, err
+		}
+		if pf.AffectedVerify != nil {
+			source = "project.json"
+		}
+	} else if !errors.Is(err, tickets.ErrNoProject) {
+		return autoChoice{}, err
+	}
+	toggle, err := check.EffectiveAffectedVerify(repo.Root, pf)
+	if err != nil {
+		return autoChoice{}, err
+	}
+	if source == "" {
+		source = check.MainConfigPath
+		if v, _ := check.AffectedVerifyAt(repo.Root); v == "" {
+			source = "default"
+		}
+	}
+	if toggle != "affected" {
+		return autoChoice{full: true, line: "full (" + source + ")"}, nil
+	}
+	cfg, err := d.Dirs().Load()
+	if err != nil {
+		return autoChoice{}, err
+	}
+	trunk, err := ticketgit.TrunkIn(cfg.TicketStore.Path, dir)
+	if err != nil {
+		return autoChoice{}, fmt.Errorf("--auto: %w", err)
+	}
+	return autoChoice{affected: true, since: trunk, line: fmt.Sprintf("affected since %s (%s)", trunk, source)}, nil
 }

@@ -57,26 +57,19 @@ catalog:
   flow, and the backstop adds none. Report this under Spec deviations.
 - Run the Verification section's e2e flows and the feature checks first, then the check command below.
 
-Read the verify toggle `affected-verify`: the `project.json` field wins, then the same key in the check
-config `.gx/config.json`, else `full`. Read the two files; no CLI verb prints it.
-
-- `full` or unset: the check command is `gx check --full`.
-- `affected`: the check command is `gx check --affected --since main`, in its place.
+The check command is `gx check --auto`. It reads the verify toggle `affected-verify` itself (the
+`project.json` field wins, then the key in the repo's `.gx/config.json`, else `full`) and prints one
+`auto:` line naming the run it picked: `gx check --full`, or `gx check --affected --since <trunk>`.
+Do not look for the toggle yourself, and never pick `--full` or `--affected` by hand.
 
 Run the check command once per epic: in the lone ticket, or in the collect ticket when there are
-parts. Pick one, and say which in your ticket. Send each failure through
+parts. Pick one, and say which in your ticket, with the `auto:` line the run printed. Send each failure through
 [the failing-tests rule](../gx-failing-tests.md). A branch fault is a finding.
 
 The one command, run in the background (`run_in_background`):
 
 ```
-gx check --full
-```
-
-or, with the toggle on `affected`:
-
-```
-gx check --affected --since main
+gx check --auto
 ```
 
 Do not pass `--require-quiet`, and never wait for the machine to go quiet: it is rarely quiet, and a
@@ -103,7 +96,7 @@ ticket, so its Playwright exception does not apply. The base run there is
 flow that fails there too is not the epic's fault: record it as
 `pre-existing, <addr of the follow-up>`.
 
-When the spec names a time target for a check kind, compare the `gx check --full` line's time with it.
+When the spec names a time target for a check kind, compare the check line's time with it.
 Read the Resolution the spec names, and write the result as a story line.
 
 ### Lone and collect cap stops
@@ -183,11 +176,11 @@ In both cases no new part repeats the same wording.
   below. Name the commit in the table row. A small missing flow or scenario follows the same size
   rule.
   1. Edit the code.
-  2. Rerun the check that failed. When that was `gx check --full`, rerun only the failing test, flow
+  2. Rerun the check that failed. When that was `gx check --auto`, rerun only the failing test, flow
      or guard.
   3. Run `gx check` on the changed files: no `--full`, no `--kind`, in the foreground, unpiped, with
      a shell time limit of 600000 ms. It must pass. It rewrites format. Run it only after the
-     background `gx check --full` has ended. If the call moves to the background, follow
+     background `gx check --auto` has ended. If the call moves to the background, follow
      [A check that outlasts the shell limit](../gx-local-tracker.md#a-check-that-outlasts-the-shell-limit).
   4. Commit everything, including what `gx check` rewrote, with the subject
      `<epic>/<ticket id>: <what changed>`.

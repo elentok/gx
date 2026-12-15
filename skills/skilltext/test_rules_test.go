@@ -85,8 +85,8 @@ func TestVerifyEpicSplitMainHoldsNoCollectStep(t *testing.T) {
 		t.Errorf("%s has %d characters, want at most 14000", verifyEpicMain, size)
 	}
 	checkAnchors(t, verifyEpicCollect,
-		"gx check --full",
-		"gx check --affected --since main",
+		"gx check --auto",
+		"gx check --affected --since <trunk>",
 		"`affected-verify`",
 		"runs no e2e flow",
 		"## 5. Merge the results into one table",

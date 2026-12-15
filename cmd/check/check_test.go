@@ -589,3 +589,51 @@ func TestCheck_SummaryFileSurvivesDiscardedOutput(t *testing.T) {
 		t.Errorf("summary file differs from output:\n%s\n--\n%s", data, out)
 	}
 }
+
+func TestAuto_UsageErrors(t *testing.T) {
+	repo := checkRepo(t, `{"test":"touch ran"}`)
+	for _, args := range [][]string{
+		{"--auto", "--full"},
+		{"--auto", "--staged"},
+		{"--auto", "--since", "HEAD"},
+		{"--auto", "--affected"},
+	} {
+		out, code := runCheckMachine(t, quietMachine, repo, args...)
+		if code != 2 || !strings.Contains(out, "check: --auto") {
+			t.Errorf("%v: exit %d, want 2 with a usage message\n%s", args, code, out)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(repo, "ran")); err == nil {
+		t.Error("a kind ran despite the usage error")
+	}
+}
+
+func TestAuto_UnsetToggleRunsFull(t *testing.T) {
+	repo := checkRepo(t, `{"test":{"full":"touch full-ran","changed":"touch changed-ran"}}`)
+	out, code := runCheckMachine(t, quietMachine, repo, "--auto")
+	if code != 0 || !strings.Contains(out, "auto: full (default)") {
+		t.Fatalf("exit %d, want an auto: full line\n%s", code, out)
+	}
+	if _, err := os.Stat(filepath.Join(repo, "full-ran")); err != nil {
+		t.Error("--auto did not run the full test command")
+	}
+}
+
+func TestAuto_RepoToggleAffectedRunsAffectedSinceTrunk(t *testing.T) {
+	repo := checkRepo(t, `{"test":{"full":"touch full-ran","affected":"echo {files} > affected-files"}}`)
+	testutil.WriteFile(t, repo, ".gx/config.json", `{"affected-verify":"affected"}`)
+	testutil.CommitAll(t, repo, "toggle")
+	testutil.MustGitExported(t, repo, "checkout", "-b", "work")
+	testutil.WriteFile(t, repo, "a.txt", "a")
+	testutil.CommitAll(t, repo, "a")
+	out, code := runCheckMachine(t, quietMachine, repo, "--auto")
+	if code != 0 || !strings.Contains(out, "auto: affected since ") || !strings.Contains(out, "(.gx/config.json)") {
+		t.Fatalf("exit %d, want an auto: affected line naming its source\n%s", code, out)
+	}
+	if _, err := os.Stat(filepath.Join(repo, "full-ran")); err == nil {
+		t.Error("--auto ran the full test command despite the affected toggle")
+	}
+	if _, err := os.Stat(filepath.Join(repo, "affected-files")); err != nil {
+		t.Error("--auto did not run the affected test command")
+	}
+}
