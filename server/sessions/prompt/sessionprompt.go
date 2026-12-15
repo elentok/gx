@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/conversations"
+	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/sessions/chat"
 	"github.com/elentok/gx/server/wire"
@@ -52,6 +53,9 @@ func (p *Prompt) promptHandler(source string) http.HandlerFunc {
 func (p *Prompt) promptSession(req wire.SessionPromptRequest, source string) (wire.SessionResult, error) {
 	if req.RetryRateLimit != "" {
 		return retryRateLimited(p, req, source)
+	}
+	if strings.HasPrefix(req.ID, queue.AgentIDPrefix) {
+		return p.promptQueueAgent(req, source)
 	}
 	p.sessions.Watches.MetaMu.Lock()
 	defer p.sessions.Watches.MetaMu.Unlock()
@@ -221,4 +225,41 @@ func renameCommandArg(text string) (string, bool) {
 		return "", false
 	}
 	return validName(arg)
+}
+
+// promptQueueAgent types a person's text into a live Queue agent. The person
+// took the agent over on purpose (the web composer asks first), so ralph-loop
+// is not told. A Queue agent has no sessions-dir state, so only plain text
+// goes: no images, Continue or Promote, and nothing is saved beside the agent.
+func (p *Prompt) promptQueueAgent(req wire.SessionPromptRequest, source string) (wire.SessionResult, error) {
+	if req.Continue || req.Promote || len(req.Images) > 0 {
+		return sessions.Refusal(wire.ReasonSessionQueue, fmt.Sprintf("session %s is a Queue agent; it takes plain text only", req.ID)), nil
+	}
+	text, refusal := prompttext.ValidatePromptText(req.Text, "text")
+	if refusal != nil {
+		return *refusal, nil
+	}
+	if text == "" {
+		return sessions.Refusal(wire.ReasonEmptyPrompt, "text to type is required"), nil
+	}
+	row, send, ok := p.sessions.QueueAgentPrompter(req.ID)
+	if !ok {
+		return sessions.Refusal(wire.ReasonSessionUnknown, fmt.Sprintf("Queue agent %s not found; it may have finished or been stopped", req.ID)), nil
+	}
+	if !row.Status.Promptable() {
+		return sessions.Refusal(wire.ReasonSessionNotIdle, fmt.Sprintf("session %s is %s, not idle", req.ID, row.Status.State)), nil
+	}
+	p.sessions.Watches.Start(func() {
+		if err := send(text); err != nil {
+			p.log.Warn("prompt to Queue agent failed", "session", req.ID, "err", err)
+		}
+	})
+	ev := runlog.Event{
+		Time: time.Now(), Type: string(events.SessionPrompted),
+		Session: req.ID, Source: source, Action: "text", Bytes: len(text),
+	}
+	if err := runlog.AppendServerEvent(p.cfg.TicketStore, ev); err != nil {
+		p.log.Warn("logging session prompt", "session", req.ID, "err", err)
+	}
+	return wire.SessionResult{Session: &row}, nil
 }

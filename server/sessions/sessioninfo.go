@@ -17,6 +17,14 @@ import (
 // as sessions.
 type agentRows interface {
 	AgentRows() []wire.SessionInfo
+	AgentPrompter(id string) (wire.SessionInfo, func(text string) error, bool)
+}
+
+// QueueAgentPrompter is the row of the live Queue agent id and a send into it;
+// false when none is live. A person's prompt reaches a Queue agent through
+// this, not through a sessions-dir session.
+func (mg *Manager) QueueAgentPrompter(id string) (wire.SessionInfo, func(text string) error, bool) {
+	return mg.queue.AgentPrompter(id)
 }
 
 // SessionInfo is m.Info() plus the failure that needs a transcript read, the

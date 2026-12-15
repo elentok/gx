@@ -51,6 +51,25 @@ func (q *Queue) AgentRows() []wire.SessionInfo {
 	return rows
 }
 
+// AgentPrompter finds the live PTY Queue agent id and returns its row and a
+// send that types text into it through its own runner, as ralph-loop does. It
+// reports false for an id no live agent has. The send leaves the run's state
+// to ralph-loop: the caller only checks the row's status first.
+func (q *Queue) AgentPrompter(id string) (wire.SessionInfo, func(text string) error, bool) {
+	for _, t := range q.registry.List() {
+		if t.Runner != string(agentrunner.ChoicePTY) || t.Watched || AgentID(t.Address) != id {
+			continue
+		}
+		row, ok := q.queueAgentRow(t)
+		if !ok {
+			continue
+		}
+		runner := q.host.RunnerForRun(t.Run)
+		return row, func(text string) error { return runner.Prompt(t.Session, text) }, true
+	}
+	return wire.SessionInfo{}, nil, false
+}
+
 func (q *Queue) queueAgentRow(t runs.TrackedRun) (wire.SessionInfo, bool) {
 	addr, err := tickets.ParseAddress(t.Address, tickets.AddressContext{})
 	if err != nil {

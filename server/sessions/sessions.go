@@ -665,7 +665,7 @@ func (mg *Manager) SessionDir(id string) (string, Meta, wire.SessionResult, erro
 	dir := filepath.Join(mg.cfg.SessionsDir, id)
 	meta, err := ReadMeta(dir)
 	if errors.Is(err, fs.ErrNotExist) {
-		return "", Meta{}, Refusal(wire.ReasonSessionUnknown, fmt.Sprintf("no session %s", id)), nil
+		return "", Meta{}, Refusal(wire.ReasonSessionUnknown, fmt.Sprintf("session %s not found; it may have ended or been removed", id)), nil
 	}
 	return dir, meta, wire.SessionResult{}, err
 }

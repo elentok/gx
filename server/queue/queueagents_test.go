@@ -175,14 +175,60 @@ func TestQueueAgentChat_WriteRoutesRefuseAQueueAgentAsUnknown(t *testing.T) {
 		"stop":      func() (wire.SessionResult, error) { return h.Client.Sessions.Stop(ctx, row.ID) },
 		"interrupt": func() (wire.SessionResult, error) { return h.Client.Sessions.Interrupt(ctx, row.ID) },
 		"remove":    func() (wire.SessionResult, error) { return h.Client.Sessions.Remove(ctx, row.ID) },
-		"prompt": func() (wire.SessionResult, error) {
-			return h.Client.Sessions.Prompt(ctx, wire.SessionPromptRequest{ID: row.ID, Text: "hi"})
-		},
 	} {
 		res, err := call()
 		if err != nil || !res.Refused || res.Reason != wire.ReasonSessionUnknown {
 			t.Errorf("%s = %+v, %v; want a refusal as unknown session", name, res, err)
 		}
+	}
+}
+
+func TestQueueAgentPrompt_TypesIntoAnIdleAgentThroughItsRunner(t *testing.T) {
+	t.Parallel()
+	h, fake := rigs.StartQueueRows(t, "pty")
+	fake.SetState(rigs.ResumeLabel, agentrunner.StateIdle, "")
+	var row wire.SessionInfo
+	servertest.WaitFor(t, 10*time.Second, "an idle row", func() bool {
+		rows := rigs.QueueRows(t, h)
+		if len(rows) != 1 || rows[0].Status.State != wire.SessionIdle {
+			return false
+		}
+		row = rows[0]
+		return true
+	})
+	before := len(fake.Prompts(rigs.ResumeLabel))
+
+	res, err := h.Client.Sessions.Prompt(context.Background(), wire.SessionPromptRequest{ID: row.ID, Text: "take over"})
+	if err != nil || res.Refused {
+		t.Fatalf("prompt = %+v, %v; want accepted", res, err)
+	}
+	servertest.WaitFor(t, 10*time.Second, "the runner to get the text", func() bool {
+		p := fake.Prompts(rigs.ResumeLabel)
+		return len(p) > before && p[len(p)-1] == "take over"
+	})
+}
+
+func TestQueueAgentPrompt_RefusesAWorkingAgentAndAGoneOne(t *testing.T) {
+	t.Parallel()
+	h, fake := rigs.StartQueueRows(t, "pty")
+	fake.SetState(rigs.ResumeLabel, agentrunner.StateWorking, "")
+	var row wire.SessionInfo
+	servertest.WaitFor(t, 10*time.Second, "a working row", func() bool {
+		rows := rigs.QueueRows(t, h)
+		if len(rows) != 1 || rows[0].Status.State != wire.SessionWorking {
+			return false
+		}
+		row = rows[0]
+		return true
+	})
+	ctx := context.Background()
+	res, err := h.Client.Sessions.Prompt(ctx, wire.SessionPromptRequest{ID: row.ID, Text: "hi"})
+	if err != nil || !res.Refused || res.Reason != wire.ReasonSessionNotIdle {
+		t.Errorf("working prompt = %+v, %v; want refused %s", res, err, wire.ReasonSessionNotIdle)
+	}
+	res, err = h.Client.Sessions.Prompt(ctx, wire.SessionPromptRequest{ID: "queue-proj~nope~99", Text: "hi"})
+	if err != nil || !res.Refused || res.Reason != wire.ReasonSessionUnknown {
+		t.Errorf("gone prompt = %+v, %v; want refused %s", res, err, wire.ReasonSessionUnknown)
 	}
 }
 
