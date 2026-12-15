@@ -27,6 +27,7 @@ type DesignDraftRow struct {
 	Workspace string    `json:"workspace"`
 	// MemberKey is the workspace membership key of this draft.
 	MemberKey string `json:"member_key"`
+	Starred   bool   `json:"starred,omitempty"`
 }
 
 // ChatDraftRow is one chat draft in the snapshot: what the sidebar row shows.
@@ -40,6 +41,7 @@ type ChatDraftRow struct {
 	Workspace string    `json:"workspace"`
 	// MemberKey is the workspace membership key of this draft.
 	MemberKey string `json:"member_key"`
+	Starred   bool   `json:"starred,omitempty"`
 }
 
 // ProjectWorktrees is one project in the /v1/projects/worktrees payload: its
@@ -110,6 +112,8 @@ type SessionPlacement struct {
 	Kind      string `json:"kind"`
 	Workspace string `json:"workspace,omitempty"`
 	Epic      string `json:"epic,omitempty"`
+	// Starred is set on a chat placement only.
+	Starred bool `json:"starred,omitempty"`
 }
 
 // WorkspaceResult is a workspace write: the list after it, or a refusal.
@@ -150,6 +154,7 @@ const (
 	ReasonWorkspaceFollowsEpic  = "workspace-follows-epic"
 	ReasonWorkspaceNotJoinable  = "workspace-not-joinable"
 	ReasonWorkspaceBadSort      = "workspace-bad-sort"
+	ReasonWorkspaceNotStarrable = "workspace-not-starrable"
 )
 
 // Sort values of a workspace. The labels live in the web.

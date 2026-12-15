@@ -86,6 +86,7 @@ function setup({
   sessions = [session("s1", "gamma")],
   workspaces = [] as unknown[],
   design_drafts = [] as unknown[],
+  placements = [] as unknown[],
 } = {}) {
   vi.spyOn(navigator, "platform", "get").mockReturnValue(mac ? "MacIntel" : "Linux x86_64")
   vi.stubGlobal(
@@ -109,7 +110,7 @@ function setup({
       removeEventListener() {},
     }))
   const state = {
-    snapshot: { sessions, placements: [], workspaces, design_drafts, afk },
+    snapshot: { sessions, placements, workspaces, design_drafts, afk },
     connected: true,
     loadedOnce: true,
     tick: 0,
@@ -193,6 +194,18 @@ const hintOf = (name: string) =>
   within(screen.getByRole("option", { name: new RegExp(`^${name}`) })).queryByText(/^[a-z]$/)
     ?.textContent
 
+test("a Starred open chat lists Unstar in place of Star", () => {
+  setup({
+    path: "/agents/s2",
+    sessions: [session("s1", "gamma"), session("s2", "gamma")],
+    workspaces: [{ name: "Default" }, { name: "Work" }],
+    placements: [{ session: "s2", kind: "chat", workspace: "Default", starred: true }],
+  })
+  press({ key: "p", ctrlKey: true })
+  expect(names()).toContain("Unstar")
+  expect(names()).not.toContain("Star")
+})
+
 test("a chat's page lists its registry actions above the commands, with chord hints, and Rename opens the popup", () => {
   setup({
     path: "/agents/s2",
@@ -204,6 +217,7 @@ test("a chat's page lists its registry actions above the commands, with chord hi
   expect(list).toEqual([
     "Rename",
     "Move to workspace",
+    "Star",
     "Switch model",
     "Promote to Design",
     "Stop",
@@ -214,12 +228,13 @@ test("a chat's page lists its registry actions above the commands, with chord hi
   expect([
     hintOf("Rename"),
     hintOf("Move to workspace"),
+    hintOf("Star"),
     hintOf("Switch model"),
     hintOf("Promote to Design"),
     hintOf("Stop"),
     hintOf("Copy ID"),
     hintOf("Remove"),
-  ]).toEqual(["r", "w", "m", undefined, undefined, "y", "x"])
+  ]).toEqual(["r", "w", "s", "m", undefined, undefined, "y", "x"])
   const remove = screen.getByRole("option", { name: /^Remove/ })
   expect(within(remove).getByText("Remove").getAttribute("data-danger")).toBe("true")
   fireEvent.click(screen.getByRole("option", { name: /^Rename/ }))
@@ -323,7 +338,7 @@ test("on a design draft page the list offers Rename, Move to workspace and Remov
     ],
   })
   press({ key: "p", ctrlKey: true })
-  expect(names()).toEqual(["Rename", "Move to workspace", "Remove", ...NAV])
+  expect(names()).toEqual(["Rename", "Move to workspace", "Star", "Remove", ...NAV])
 })
 
 test("never stacks with Cmd+K, in either order", async () => {

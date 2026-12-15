@@ -762,7 +762,7 @@ func (mg *Manager) RemoveSession(req wire.SessionRequest) (wire.SessionResult, e
 	}
 	mg.events.Publish(wire.EventSessionChanged, req.ID)
 	mg.diffDirs.Forget(meta.Dir)
-	mg.sessionGone(req.ID)
+	mg.sessionGone(req.ID, true)
 	info := meta.Info()
 	return wire.SessionResult{Session: &info}, nil
 }
@@ -794,9 +794,9 @@ func (mg *Manager) RemoveExitedSessions(req wire.RemoveExitedRequest) (wire.Remo
 	return out, nil
 }
 
-func (mg *Manager) sessionGone(id string) {
+func (mg *Manager) sessionGone(id string, removed bool) {
 	if mg.OnSessionGone != nil {
-		mg.OnSessionGone(id)
+		mg.OnSessionGone(id, removed)
 	}
 }
 
@@ -807,7 +807,7 @@ func (mg *Manager) sessionGone(id string) {
 func (mg *Manager) UpdateSessionMeta(dir, id string, change func(*Meta) bool) error {
 	meta, exited, err := mg.saveSessionMetaUpdate(dir, id, change)
 	if exited {
-		mg.sessionGone(id)
+		mg.sessionGone(id, false)
 	}
 	if exited && meta.IsDesign() {
 		if project, epic, ok := strings.Cut(oneoff.EpicAddress(meta.Ticket), ":"); ok {

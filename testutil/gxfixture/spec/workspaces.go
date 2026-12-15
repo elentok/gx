@@ -46,6 +46,8 @@ func WorkspacesScenario() scenario {
 	return scenario{
 		Epics: []epic{
 			{project, "ws-design", nil},
+			// The live Design's one Slice epic: the Starred rows flow sees the Design's star on it.
+			{project, "ws-design-impl", open},
 			{project, "held-design", nil},
 			{project, "ws-impl-epic", open},
 			{project, "held-epic", open},
@@ -82,7 +84,8 @@ func WorkspacesScenario() scenario {
 		},
 		Drafts: []Draft{{Project: project, Slug: DraftSlugWorkspaces, Idea: "A draft in no workspace"}},
 		EpicMeta: map[string]string{
-			project + ":ws-design":       "status: open\nkind: map\n",
+			project + ":ws-design":       "status: open\nkind: map\n" + ImplSlicesMeta("ws-design"),
+			project + ":ws-design-impl":  "status: open\nstarted_at: 2026-01-01T10:00:00Z\n",
 			project + ":held-design":     "status: open\nkind: map\n",
 			project + ":design-new":      "status: open\nkind: map\n",
 			sideProject + ":side-design": "status: open\nkind: map\n",
@@ -106,7 +109,9 @@ func WorkspacesScenario() scenario {
 		Hold:        true,
 		Chat:        true,
 		Limits:      true,
-		Queue:       []string{implEpic, project + ":one-offs/01", project + ":inv-epic/02"},
+		// The Starred rows flow kills and starts the server to see a star survive a restart.
+		ServerControl: true,
+		Queue:         []string{implEpic, project + ":one-offs/01", project + ":inv-epic/02"},
 
 		// The fake agent shows no sign of taking an Investigate prompt, so the
 		// default grace would hold those agents' launch for 45 seconds.

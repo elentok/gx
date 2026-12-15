@@ -840,6 +840,24 @@ test("a card with a workspace shows its name and a menu; one without shows the m
   expect(screen.getByRole("button", { name: "More actions" })).toBeTruthy()
 })
 
+test("a Starred card shows the star in the menu slot; the one button opens a menu with Unstar", async () => {
+  const workspaces = [{ name: "Default", default: true }, { name: "Side" }] as never
+  renderThemed(<EpicCard row={row({ workspace: "Side", starred: true })} workspaces={workspaces} />)
+  expect(screen.getAllByRole("button", { name: "More actions" })).toHaveLength(1)
+  expect(screen.getByTestId("row-star")).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "More actions" }))
+  expect(await screen.findByRole("menuitem", { name: "Unstar" })).toBeTruthy()
+  expect(screen.queryByRole("menuitem", { name: "Star" })).toBeNull()
+})
+
+test("an unstarred card and a card outside every workspace show no star", () => {
+  const { unmount } = renderThemed(<EpicCard row={row({ workspace: "Side" })} />)
+  expect(screen.queryByTestId("row-star")).toBeNull()
+  unmount()
+  renderThemed(<EpicCard row={row({ card_kind: "one-off", addresses: ["gx:one-offs/03"] })} />)
+  expect(screen.queryByTestId("row-star")).toBeNull()
+})
+
 test.each([
   ["queued", { state: "queued", section: "implementing", queued: true }],
   ["unqueued", { state: "ready", section: "ready-to-queue", queued: false }],

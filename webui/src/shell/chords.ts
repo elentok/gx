@@ -219,10 +219,11 @@ function appChords(history: () => void): Chord[] {
       run: () => void startNewDesign(),
       available: () => true,
     },
-    { key: "s", label: () => "Focus sidebar", run: focusSidebar, available: () => true },
+    // An app chord never reuses an entity chord letter, so `s` stays free for Star.
+    { key: "b", label: () => "Focus sidebar", run: focusSidebar, available: () => true },
     // Global on purpose: the big prompt box toggle works on every page (see GLOSSARY, prompt-box-vi-mode spec).
     {
-      key: "b",
+      key: "B",
       label: () => (getBigPrompt() ? "Normal prompt box" : "Big prompt box"),
       run: toggleBigPrompt,
       available: () => true,

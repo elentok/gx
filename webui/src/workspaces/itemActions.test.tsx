@@ -15,6 +15,12 @@ vi.mock("../agents/sessionWrites", async (importOriginal) => ({
   postRemoveSession,
 }))
 
+const { showToast } = vi.hoisted(() => ({ showToast: vi.fn() }))
+vi.mock("../ui/toaster", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../ui/toaster")>()),
+  showToast,
+}))
+
 const { chatRead, chatRemove } = vi.hoisted(() => ({ chatRead: vi.fn(), chatRemove: vi.fn() }))
 vi.mock("../design/chatDrafts", async (importOriginal) => {
   const original = await importOriginal<typeof import("../design/chatDrafts")>()
@@ -50,6 +56,8 @@ const writers = (over: Partial<ItemWriters> = {}): ItemWriters => ({
   move: vi.fn(async () => ({})),
   hold: vi.fn(async () => ({})),
   unhold: vi.fn(async () => ({})),
+  star: vi.fn(async () => ({})),
+  unstar: vi.fn(async () => ({})),
   ...over,
 })
 
@@ -79,6 +87,7 @@ test("a Design offers Move, Hold, Archive and Copy ID in group order, never Remo
     "View map",
     "Show diff",
     "Move to workspace›",
+    "Star",
     "Hold",
     "Archive",
     "Copy ID",
@@ -186,6 +195,36 @@ test("Take off hold posts with no confirmation", async () => {
   await waitFor(() => expect(w.unhold).toHaveBeenCalledWith("p:shop"))
 })
 
+test.each([
+  ["a Design", design],
+  ["a chat", { ...design, kind: "chat", key: "s3", name: "talk" }],
+  ["a chat draft", { key: "chat-draft/c1", name: "Chat", kind: "chat-draft", workspace: "Work" }],
+] satisfies [string, ItemRef][])(
+  "%s: Star posts its key; a Starred one lists Unstar only",
+  async (_, item) => {
+    const w = writers()
+    await open(item, w)
+    fireEvent.click(screen.getByRole("menuitem", { name: "Star" }))
+    await waitFor(() => expect(w.star).toHaveBeenCalledExactlyOnceWith(item.key))
+    cleanup()
+    const w2 = writers()
+    await open({ ...item, starred: true }, w2)
+    expect(labels()).toContain("Unstar")
+    expect(labels()).not.toContain("Star")
+    fireEvent.click(screen.getByRole("menuitem", { name: "Unstar" }))
+    await waitFor(() => expect(w2.unstar).toHaveBeenCalledExactlyOnceWith(item.key))
+  },
+)
+
+test("a refused Star shows the refusal as a refused Move does", async () => {
+  const star = vi.fn(async () => ({ refused: true, message: "not starrable" }))
+  await open(design, writers({ star }))
+  fireEvent.click(screen.getByRole("menuitem", { name: "Star" }))
+  await waitFor(() =>
+    expect(showToast).toHaveBeenCalledWith({ type: "error", title: "not starrable" }),
+  )
+})
+
 test("a chat can be moved but not held", async () => {
   await open({ ...design, kind: "chat" }, writers())
   expect(labels()).toContain("Move to workspace›")
@@ -214,6 +253,7 @@ test("a live chat's menu is in registry order; Stop asks, then posts the stop", 
   expect(labels()).toEqual([
     "Rename",
     "Move to workspace›",
+    "Star",
     "Switch model",
     "Promote to Design",
     "Stop",
@@ -315,7 +355,7 @@ test("a draft offers Rename, Move to workspace and Remove in that order, and pos
     },
   }
   await open(draft, w)
-  expect(labels()).toEqual(["Rename", "Move to workspace›", "Remove"])
+  expect(labels()).toEqual(["Rename", "Move to workspace›", "Star", "Remove"])
   fireEvent.click(screen.getByRole("menuitem", { name: "Move to workspace" }))
   fireEvent.click(await screen.findByRole("menuitem", { name: "Default" }))
   await waitFor(() => expect(w.move).toHaveBeenCalledExactlyOnceWith("draft/d1", "Default"))
@@ -324,7 +364,7 @@ test("a draft offers Rename, Move to workspace and Remove in that order, and pos
 test("a chat draft offers Rename, Move to workspace and Remove, and posts the move with its key", async () => {
   const w = writers()
   await open({ key: "chat-draft/c1", name: "Chat", kind: "chat-draft", workspace: "Work" }, w)
-  expect(labels()).toEqual(["Rename", "Move to workspace›", "Remove"])
+  expect(labels()).toEqual(["Rename", "Move to workspace›", "Star", "Remove"])
   fireEvent.click(screen.getByRole("menuitem", { name: "Move to workspace" }))
   fireEvent.click(await screen.findByRole("menuitem", { name: "Default" }))
   await waitFor(() => expect(w.move).toHaveBeenCalledExactlyOnceWith("chat-draft/c1", "Default"))

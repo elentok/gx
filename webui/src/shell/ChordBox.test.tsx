@@ -75,6 +75,7 @@ test("lists the real chord table: the entity group, a separator, then the app gr
   expect(sequence).toEqual([
     "rRename",
     "wMove to workspace",
+    "sStar",
     "mSwitch model",
     "yCopy ID",
     "xRemove",
@@ -82,8 +83,8 @@ test("lists the real chord table: the entity group, a separator, then the app gr
     "cNew chat draft",
     "CNew chat",
     "dNew design",
-    "sFocus sidebar",
-    "bBig prompt box",
+    "bFocus sidebar",
+    "BBig prompt box",
   ])
 })
 
@@ -158,7 +159,7 @@ test("Remove is in the danger color and the rest are not", () => {
   expect(colorOf("r")).toBe(colorOf("c"))
 })
 
-test("labels the b row Normal prompt box after big mode is on, and has no Gear control", () => {
+test("labels the B row Normal prompt box after big mode is on, and has no Gear control", () => {
   const table = chordTable({ actions: [], history: noop })
   const open = () => {
     renderThemed(<ChordBox leader="cmd+e" ctx={ctx} chords={table} onClose={() => {}} />)
@@ -168,7 +169,7 @@ test("labels the b row Normal prompt box after big mode is on, and has no Gear c
   }
   try {
     setBigPrompt(true)
-    expect(open()).toContain("bNormal prompt box")
+    expect(open()).toContain("BNormal prompt box")
     expect(screen.queryByRole("button")).toBeNull()
   } finally {
     setBigPrompt(false)

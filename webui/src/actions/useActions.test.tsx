@@ -160,6 +160,7 @@ test("a Design offers Move and Hold, never Remove, in registry order with Hold o
     "View map",
     "Show diff",
     "Move to workspace",
+    "Star",
     "New session",
     "Hold",
     "Archive",
@@ -201,6 +202,7 @@ test("an epic, a chat, a draft and a ticket each offer their own actions", () =>
   expect(setup({ ...epic, prUrl: "http://pr" }).labels()).toEqual([
     "Open PR",
     "Move to workspace",
+    "Star",
     "Hold",
     "Mark as merged",
     "Archive",
@@ -210,6 +212,7 @@ test("an epic, a chat, a draft and a ticket each offer their own actions", () =>
   expect(setup(chat).labels()).toEqual([
     "Rename",
     "Move to workspace",
+    "Star",
     "Switch model",
     "Promote to Design",
     "Stop",
@@ -219,6 +222,7 @@ test("an epic, a chat, a draft and a ticket each offer their own actions", () =>
   expect(setup({ kind: "design-draft", key: "d1", name: "Draft" }).labels()).toEqual([
     "Rename",
     "Move to workspace",
+    "Star",
     "Remove",
   ])
   const ticket: Entity = {

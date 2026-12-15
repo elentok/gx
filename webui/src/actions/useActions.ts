@@ -463,6 +463,10 @@ export function useActions(entity: Entity | undefined, ctx: ActionContext) {
         return runHold(decl, e, ask)
       case "unhold":
         return void run(() => w.unhold(e.key))
+      case "star":
+        return void run(() => w.star(e.key))
+      case "unstar":
+        return void run(() => w.unstar(e.key))
       case "stop":
         return runStop(decl, e, ask)
       case "mark-merged":

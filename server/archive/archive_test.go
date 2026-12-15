@@ -75,6 +75,24 @@ func (r rig) epic(t *testing.T, name string) tickets.Epic {
 	return tickets.Epic{}
 }
 
+func TestArchive_ClearsTheStarWithTheHoldAndUnarchiveDoesNotRestoreIt(t *testing.T) {
+	r := start(t, "done")
+	if res, err := r.H.Client.Admin.HoldEpics(r.Ctx, []string{"proj:done"}, true, false); err != nil || res.Results[0].Refused() {
+		t.Fatalf("hold = %+v, %v", res, err)
+	}
+	r.Star(t, "proj:done")
+	r.archive(t, false, false, "proj:done")
+	if got := r.StarredKeys(t); len(got) != 0 {
+		t.Fatalf("starred after archive = %v", got)
+	}
+	if res, err := r.H.Client.Admin.UnarchiveEpics(r.Ctx, []string{"proj:done"}); err != nil || res.Results[0].Status != wire.TargetDone {
+		t.Fatalf("unarchive = %+v, %v", res, err)
+	}
+	if got := r.StarredKeys(t); len(got) != 0 {
+		t.Fatalf("starred after unarchive = %v", got)
+	}
+}
+
 func TestArchive_DoneEpicMovesIntoTheArchiveAndIsStamped(t *testing.T) {
 	r := start(t, "done")
 	if _, err := r.H.Client.Admin.CreateWorkspace(r.Ctx, "Bugs"); err != nil {

@@ -17,6 +17,8 @@ interface Props {
   status: SaveStatus
   /** The ⋯ menu, last in the title row. */
   menu: ReactNode
+  /** The Starred title mark, after the title. */
+  mark?: ReactNode
   onRename: () => void
   onHistory: () => void
   onPickProject: (project: string) => void
@@ -33,6 +35,7 @@ export function DraftHeader({
   slugInput,
   status,
   menu,
+  mark,
   onRename,
   onHistory,
   onPickProject,
@@ -55,6 +58,7 @@ export function DraftHeader({
         >
           {label}
         </Text>
+        {mark}
         <chakra.button
           type="button"
           aria-label="Rename"

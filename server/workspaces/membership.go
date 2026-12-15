@@ -143,7 +143,7 @@ func (s *Store) place(si wire.SessionInfo) wire.SessionPlacement {
 		return wire.SessionPlacement{Session: si.ID, Kind: wire.PlacementOther}
 	}
 	if !si.Design && !si.Queue && si.FixOf == "" {
-		return wire.SessionPlacement{Session: si.ID, Kind: wire.PlacementChat, Workspace: s.Workspace(si.ID)}
+		return wire.SessionPlacement{Session: si.ID, Kind: wire.PlacementChat, Workspace: s.Workspace(si.ID), Starred: s.IsStarred(si.ID)}
 	}
 	other := wire.SessionPlacement{Session: si.ID, Kind: wire.PlacementOther}
 	addr := cmp.Or(si.FixOf, si.Ticket)

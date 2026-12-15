@@ -30,6 +30,8 @@ type Workspaces interface {
 	Remove(key string) error
 	// Workspace is the workspace a member key belongs to.
 	Workspace(key string) string
+	IsStarred(key string) bool
+	Star(key string) error
 }
 
 // Deps is what ChatDrafts is built from.

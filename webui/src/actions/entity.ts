@@ -18,6 +18,8 @@ export interface Entity {
   surface?: Surface
   workspace?: string
   held?: boolean
+  /** The item carries the Starred mark. */
+  starred?: boolean
   queued?: boolean
   prUrl?: string
   /** The map an epic pairs with; a Design is its own, so read it through `mapOf`. */

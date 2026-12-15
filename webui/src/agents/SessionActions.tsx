@@ -10,7 +10,7 @@ import { GxMenu, menuGroups, type MenuEntry } from "../ui/menu/Menu"
 import { MoreActionsButton } from "../ui/menu/MoreActionsButton"
 import { useWide } from "../useWide"
 import { chatEntity } from "../actions/entity"
-import { useSnapshotField } from "../connection"
+import { placementOf, useSnapshotField } from "../connection"
 import { useEntityActions } from "../workspaces/itemActions"
 
 /** The "⋯" menu: the Agent block, then the registry's actions for the chat, confirming on the ⋯. */
@@ -35,14 +35,13 @@ export function SessionActions({
   }
 }) {
   const workspaces = useSnapshotField((s) => s.workspaces) ?? []
-  const workspace = useSnapshotField(
-    (s) => s.placements?.find((p) => p.session === session.id)?.workspace,
-  )
+  const placement = useSnapshotField((s) => placementOf(s, session.id))
+  const workspace = placement?.workspace
   const wrap = useRef<HTMLSpanElement>(null)
   // The registry supplies every item, in its order and on its anchor; only the Agent block and
   // Promote's disabled reasons are built here.
   const registry = useEntityActions(
-    { ...chatEntity(session), surface: "page", workspace },
+    { ...chatEntity(session), surface: "page", workspace, starred: placement?.starred },
     workspaces,
     {
       // Rename is offered only where the menu already offers it (not to Design or ticket sessions).

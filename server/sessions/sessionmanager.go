@@ -68,14 +68,12 @@ type Manager struct {
 	settings *settings.Holder
 	harness  *harnesschoice.Harness
 	idx      *index.Index
-	// askHolds are the AskUserQuestion calls held by Claude's hook; their
-	// methods are the Manager's.
+	// askHolds are the AskUserQuestion calls held by Claude's hook.
 	askHolds
 	// chat reads the sessions' transcripts for the watch loop.
-	chat  *chat.Chat
-	reads *livereads.Reads
-	// Pages holds the focus reports and the watches of the open web pages.
-	Pages    *PageWatches
+	chat     *chat.Chat
+	reads    *livereads.Reads
+	Pages    *PageWatches // focus reports and watches of the open web pages
 	Launcher *Launcher
 	Stopper  *Stopper
 	afk      *queue.AFK
@@ -85,16 +83,12 @@ type Manager struct {
 	Banners *alerting.Banners
 	host    Host
 	Watches *sessionWatches
-	// Logs prunes the agent logs; Maps answers for the map epic of an address.
-	Logs *agentlogs.AgentLogs
-	Maps *MapEpics
-	// OnSessionGone is told the id of a session that just exited or was
-	// removed. Nil is a no-op.
-	OnSessionGone func(id string)
-	// Conv keeps the sessions' conversations on the record.
-	Conv *convrecord.Recorder
-	// Blocks reports a block that no card answers.
-	Blocks *blockreport.Reporter
+	Logs    *agentlogs.AgentLogs // prunes the agent logs
+	Maps    *MapEpics            // answers for the map epic of an address
+	// OnSessionGone is told the id of a session that exited or was removed; nil is a no-op.
+	OnSessionGone func(id string, removed bool)
+	Conv          *convrecord.Recorder  // keeps the sessions' conversations on the record
+	Blocks        *blockreport.Reporter // reports a block that no card answers
 	// prompter is the prompt, turn and auto-advance side the watch loop calls.
 	prompter Prompter
 	// designs is the design cleanup the remove path calls back.
@@ -107,10 +101,8 @@ type Manager struct {
 	login ClaudeLogin
 	// Gate refuses new Claude sessions while the login blocks.
 	claudegate.Gate
-	// switches are the hand switches that have not reached idle yet.
-	switches switchStates
-	// diffDirs marks the chats whose directory can show a diff.
-	diffDirs *diffdir.Checker
+	switches switchStates     // hand switches that have not reached idle yet
+	diffDirs *diffdir.Checker // marks the chats whose directory can show a diff
 	// Models caches the harnesses' model lists; Serve runs it to keep them fresh.
 	Models *commandlist.ModelCache
 }

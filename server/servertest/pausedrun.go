@@ -73,6 +73,19 @@ func StampRun(t *testing.T, h *Harness, runner string, session agentrunner.Sessi
 	if runner == "" {
 		t.Fatal("StampRun needs a runner")
 	}
+	editRun(t, h, func(run map[string]any) {
+		run["runner"] = runner
+		run["session"] = session
+		if _, ok := run["agent"]; !ok {
+			run["agent"] = "claude" // a real launch always records it
+		}
+		delete(run, "pane")
+	})
+}
+
+// editRun rewrites the first staged handle in runs.json through edit.
+func editRun(t *testing.T, h *Harness, edit func(run map[string]any)) {
+	t.Helper()
 	path := filepath.Join(h.StateDir, "runs.json")
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -82,12 +95,7 @@ func StampRun(t *testing.T, h *Harness, runner string, session agentrunner.Sessi
 	if err := json.Unmarshal(data, &runs); err != nil {
 		t.Fatal(err)
 	}
-	runs[0]["runner"] = runner
-	runs[0]["session"] = session
-	if _, ok := runs[0]["agent"]; !ok {
-		runs[0]["agent"] = "claude" // a real launch always records it
-	}
-	delete(runs[0], "pane")
+	edit(runs[0])
 	if data, err = json.Marshal(runs); err != nil {
 		t.Fatal(err)
 	}
@@ -99,44 +107,14 @@ func StampRun(t *testing.T, h *Harness, runner string, session agentrunner.Sessi
 // setRunAgent rewrites the staged handle's agent.
 func setRunAgent(t *testing.T, h *Harness, agent string) {
 	t.Helper()
-	path := filepath.Join(h.StateDir, "runs.json")
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var runs []map[string]any
-	if err := json.Unmarshal(data, &runs); err != nil {
-		t.Fatal(err)
-	}
-	runs[0]["agent"] = agent
-	if data, err = json.Marshal(runs); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, data, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	editRun(t, h, func(run map[string]any) { run["agent"] = agent })
 }
 
 // MarkWaiting stamps the staged handle as waiting for an answer, as a server
 // that was stopped while the agent waited would have saved it.
 func MarkWaiting(t *testing.T, h *Harness, since time.Time) {
 	t.Helper()
-	path := filepath.Join(h.StateDir, "runs.json")
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var runs []map[string]any
-	if err := json.Unmarshal(data, &runs); err != nil {
-		t.Fatal(err)
-	}
-	runs[0]["waiting_since"] = since
-	if data, err = json.Marshal(runs); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, data, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	editRun(t, h, func(run map[string]any) { run["waiting_since"] = since })
 }
 
 // StartWaitingRestartFake restarts a server over a run that was waiting for an

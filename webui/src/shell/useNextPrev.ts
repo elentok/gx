@@ -88,7 +88,7 @@ export function useNextPrev(fetcher: FetchEpicList | undefined, active: string):
       const row = anchor(target.id)
       if (!hidden) return reveal(row)
       unseen.current = target.id
-      // Cmd/Ctrl+B and the `s` chord focus the tab stop as they show the sidebar.
+      // Cmd/Ctrl+B and the `b` chord focus the tab stop as they show the sidebar.
       if (row) setSidebarStop(row)
     })
   return { next: step(found?.next), prev: step(found?.prev) }

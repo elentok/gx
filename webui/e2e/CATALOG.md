@@ -868,16 +868,19 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     page's project) and d opens a draft page with the Prompt focused and no dialog;
   - on an empty draft Leader then x removes it at once and leaves for the Epics page, and on a non-empty one r focuses
     the slug field and x opens a modal dialog "Remove <name>?" with Cancel and Remove (`gx designs drafts list` agrees);
-  - on a live chat the Chord box lists the chat's own chords (r, m, w, y, x), a separator, then the app-level group;
+  - on a live chat the Chord box lists the chat's own chords (r, w, s, m, y, x), a separator, then the app-level group
+    (c, C, d, b Focus sidebar, B Big prompt box);
   - y copies the chat's ID and toasts "Copied <id>", w opens the "Move to workspace" picker and m the "Switch model"
     picker (Esc closes each);
   - Leader then x asks "Stop and remove ...?" in a modal (a chord has no button to anchor on) with Cancel focused, n
     cancels and leaves the chat, y confirms and deletes it (`gx agents list`) and shows the agents list;
   - the x row is red and reads "Remove" on a chat and on a Fix agent page (which opens the same confirm);
-  - a Design page and a Queue agent show y "Copy ID" but no r, m or x, and x does nothing;
-  - Leader then b is offered on every page: the row reads "Big prompt box" when big mode is off and "Normal prompt box"
-    when it is on, it doubles every prompt box's rows (also from inside a vi box, keeping text, caret and mode), and it
-    does nothing while any layer, the large editor included, is open;
+  - a Design page shows s "Star" and y "Copy ID" but no r, m or x, a Queue agent shows y "Copy ID" and never Star, and x
+    does nothing on either;
+  - Leader then Shift+`B` is offered on every page: the row reads "Big prompt box" when big mode is off and
+    "Normal prompt box" when it is on, it doubles every prompt box's rows (also from
+    inside a vi box, keeping text, caret and mode), and it does nothing
+    while any layer, the large editor included, is open;
   - on a chat page Leader then r opens the Rename chat popup (the c, r, x rows show; the row reads "Rename"; the Message
     box draft stays) with focus in the Title field and the current name selected, Tab reaches Cancel then Rename, an
     empty name disables Rename, Esc keeps the name, Enter renames: the sidebar row and the page heading show it with no
@@ -1145,10 +1148,10 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
   - Esc gives NORMAL, `v` VISUAL, Esc then `i` INSERT, and `dd` empties the text with the pill staying NORMAL;
   - `/` opens the panel inside the box and `:q` shows "Not an editor command";
   - on a Working chat Esc in INSERT opens no confirm and the next Esc in NORMAL opens the Interrupt confirm;
-  - Leader then `b` doubles the box height with text, caret and mode unchanged, and the Chord box then reads "Normal
-    prompt box";
+  - Leader then Shift+`B` doubles the box height with text, caret and mode unchanged, and the Chord box then
+    reads "Normal prompt box";
   - a second page in the same context opens already big, with no reload;
-  - Leader then `b` over the large editor changes nothing;
+  - Leader then Shift+`B` over the large editor changes nothing;
   - Cmd-G opens the large editor in INSERT and Cmd-G closes it with caret and selection back (a NORMAL box stays NORMAL,
     a VISUAL selection comes back as the caret in NORMAL);
   - the focus ring shows on focus and is gone on blur;
@@ -1690,3 +1693,18 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
 - **262. Environment variables reach agents** (`env-vars-agents.e2e.ts`; scenario `env-vars`)
   - `GXF_GLOBAL` globally and `GXF_PROJECT` on `web-app`. A Claude queue ticket (`build-claude`), a Claude chat and
     the merge-conflict agent (`clash-claude`) each log both variables in the fixture's env launch log.
+
+- **263. Starred rows** (`starred-rows.e2e.ts`; scenario `workspaces`)
+  - Later steps of the same flow: the Jump palette lists Starred first, in order, once; each page (Design, Map, epic,
+    chat, drafts) shows the small star and offers Unstar; unstarred pages show no star; the multi-select bar offers no
+    Star; an archived epic shows no star; a started Design draft and a started chat draft stay Starred; a chat turned
+    into a Design keeps its star and stars the Design; Promote runs on a starred Design.
+  - Star from the "..." menu, right after Move to workspace, on a Design, an epic, a chat, a Design draft and a chat
+    draft: each row shows the star, keeps its place and has no border or shadow; the menu then offers Unstar, not Star.
+  - Pointer over a row swaps the star for "..."; Alt shows the row number. A starred held Design stays On hold; the
+    current row and a row in select mode show the star with no ring. A nested agent offers no Star.
+  - The Chord box on a chat lists r, w, s, m, y, x, c, C, d, b "Focus sidebar", B "Big prompt box"; Leader then `s`
+    unstars (the box then reads Star) and stars again.
+  - A second browser context sees the Unstar without a reload; Star sent from two stale menus succeeds twice and the
+    row is Starred once; the star survives a server kill and start (`serverCtl`, `ServerControl` on the scenario).
+  - A 390px touch context shows the star always, and the button is named "More actions" and offers Unstar.

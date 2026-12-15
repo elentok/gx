@@ -593,6 +593,17 @@ func (s *Designs) openNewDesign(req wire.DesignOpenRequest) (wire.SessionResult,
 				s.log.Warn("place new design in its workspace", "design", addr, "err", err)
 			}
 		}
+		// A chat's star is copied (the chat keeps its own); a Design, Queue or
+		// Fix session id is no star key, so it reads as not starred.
+		starred := draft.starred
+		if req.DraftID == "" && req.FromSession != "" {
+			starred = s.workspaces.IsStarred(req.FromSession)
+		}
+		if starred {
+			if err := s.workspaces.Star(addr); err != nil {
+				s.log.Warn("star new design", "design", addr, "err", err)
+			}
+		}
 	}
 	d, err := s.resolveDesignDir(req.Project, slug, "")
 	if err != nil {

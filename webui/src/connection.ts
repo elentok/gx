@@ -370,6 +370,11 @@ export function useSnapshotField<T>(sel: (snap: Snapshot) => T): T | undefined {
   return state?.snapshot ? sel(state.snapshot) : undefined
 }
 
+/** A session's placement (Starred flag, workspace slot) in the snapshot, if it has one. */
+export function placementOf(snap: Snapshot | null | undefined, sessionId: string) {
+  return snap?.placements?.find((p) => p.session === sessionId)
+}
+
 // crypto.randomUUID exists only in secure contexts (HTTPS or localhost), and the
 // web UI is often opened over plain HTTP from another device.
 export function randomId(): string {

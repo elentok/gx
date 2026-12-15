@@ -328,9 +328,9 @@ const menuSwitch = (page: Page) => menu(page).getByRole("menuitemcheckbox", nav(
 test.describe("206. Inline vi box and big prompt box", () => {
   test.use({ viewport: { width: 1280, height: 900 } })
 
-  // Borderline keep: the real focus ring, the box height after Leader b, a second page opening
+  // Borderline keep: the real focus ring, the box height after Leader Shift+B, a second page opening
   // already big, a touch context and Cmd-Enter sending are checked here and nowhere else.
-  test("the Message box is a vi editor with a mode pill; Leader b doubles it in every page; Cmd-G hands it to the large editor and back; vi off gives the textarea back", async ({
+  test("the Message box is a vi editor with a mode pill; Leader Shift+B doubles it in every page; Cmd-G hands it to the large editor and back; vi off gives the textarea back", async ({
     page,
     start,
   }) => {
@@ -425,7 +425,7 @@ test.describe("206. Inline vi box and big prompt box", () => {
     await confirm.getByRole("button", nav("Cancel")).click()
     await expect(confirm).toHaveCount(0)
 
-    // Back to the idle chat. Leader then b in INSERT doubles the box; text, caret and mode stay.
+    // Back to the idle chat. Leader then Shift+B in INSERT doubles the box; text, caret and mode stay.
     await go(page, chatHash)
     await expect(box).toBeVisible()
     await box.click()
@@ -437,8 +437,8 @@ test.describe("206. Inline vi box and big prompt box", () => {
     const big = (small - PADDING) * 2 + PADDING
     await expect.poll(() => editorSelection(box)).toEqual([16, 16])
     await page.keyboard.press(leader)
-    await expect(chordBox.getByRole("menuitem", { name: /^b\s*Big prompt box/ })).toBeVisible()
-    await page.keyboard.press("b")
+    await expect(chordBox.getByRole("menuitem", { name: /^B\s*Big prompt box/ })).toBeVisible()
+    await page.keyboard.press("Shift+B")
     await expect(chordBox).toHaveCount(0)
     await expectHeight(big)
     await expect(box).toHaveText("alpha beta gamma")
@@ -446,7 +446,7 @@ test.describe("206. Inline vi box and big prompt box", () => {
     await expect(box).toBeFocused()
     expect(await editorSelection(box)).toEqual([16, 16])
     await page.keyboard.press(leader)
-    await expect(chordBox.getByRole("menuitem", { name: /^b\s*Normal prompt box/ })).toBeVisible()
+    await expect(chordBox.getByRole("menuitem", { name: /^B\s*Normal prompt box/ })).toBeVisible()
     await page.keyboard.press("Escape")
     await expect(chordBox).toHaveCount(0)
 
@@ -461,14 +461,14 @@ test.describe("206. Inline vi box and big prompt box", () => {
       .toBeLessThanOrEqual(TOLERANCE)
     await second.close()
 
-    // The large editor opens in INSERT. Leader then b over it changes nothing.
+    // The large editor opens in INSERT. Leader then Shift+B over it changes nothing.
     await page.keyboard.press("ControlOrMeta+g")
     await expect(dialogText).toBeFocused()
     await expect(dialogMode).toHaveText("INSERT")
     await page.keyboard.press("Escape")
     await expect(dialogMode).toHaveText("NORMAL")
     await page.keyboard.press(leader)
-    await page.keyboard.press("b")
+    await page.keyboard.press("Shift+B")
     await expect(chordBox).toHaveCount(0)
     await expect(dialog).toBeVisible()
     await expect(dialogText).toHaveText("alpha beta gamma")

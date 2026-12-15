@@ -309,7 +309,12 @@ test("Sidebar rows", async ({ page, start }) => {
   await goto(page, "#/epics")
   await rowMenu("ws-draft").click()
   await menuFocused()
-  await expect(page.getByRole("menuitem")).toHaveText([/^Rename/, /^Move to workspace/, /^Remove/])
+  await expect(page.getByRole("menuitem")).toHaveText([
+    /^Rename/,
+    /^Move to workspace/,
+    /^Star/,
+    /^Remove/,
+  ])
   await closeMenus()
 
   // Rename opens the chat popup for the slug: a bad slug is refused with the page field's message, an empty one clears it.
@@ -348,7 +353,12 @@ test("Sidebar rows", async ({ page, start }) => {
   const chatDraftLink = sidebar.locator(`a[href$="/chat-drafts/${chatDraftId}"]`)
   await expect(chatDraftLink).toBeVisible()
   await frameButton(chatDraftLink).click()
-  await expect(page.getByRole("menuitem")).toHaveText([/^Rename/, /^Move to workspace/, /^Remove/])
+  await expect(page.getByRole("menuitem")).toHaveText([
+    /^Rename/,
+    /^Move to workspace/,
+    /^Star/,
+    /^Remove/,
+  ])
   await page.getByRole("menuitem", nav("Rename")).click()
   const chatRename = page.getByRole("dialog", { name: /^Rename/ })
   const nameField = chatRename.getByRole("textbox").first()

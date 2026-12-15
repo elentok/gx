@@ -1380,6 +1380,10 @@ export interface EpicListRow extends BackLink {
    */
   workspace?: string;
   /**
+   * Starred is set on Design and epic cards only.
+   */
+  starred?: boolean;
+  /**
    * Workspaces is set on a Follow-ups card only: the workspaces of its project.
    */
   workspaces?: string[];
@@ -4445,6 +4449,7 @@ export interface DesignDraftRow {
    * MemberKey is the workspace membership key of this draft.
    */
   member_key: string;
+  starred?: boolean;
 }
 /**
  * ChatDraftRow is one chat draft in the snapshot: what the sidebar row shows.
@@ -4461,6 +4466,7 @@ export interface ChatDraftRow {
    * MemberKey is the workspace membership key of this draft.
    */
   member_key: string;
+  starred?: boolean;
 }
 /**
  * ProjectWorktrees is one project in the /v1/projects/worktrees payload: its
@@ -4545,6 +4551,10 @@ export interface SessionPlacement {
   kind: string;
   workspace?: string;
   epic?: string;
+  /**
+   * Starred is set on a chat placement only.
+   */
+  starred?: boolean;
 }
 /**
  * WorkspaceResult is a workspace write: the list after it, or a refusal.
@@ -4595,10 +4605,11 @@ export const ReasonWorkspaceUnknownKey = "workspace-unknown-key";
 export const ReasonWorkspaceFollowsEpic = "workspace-follows-epic";
 export const ReasonWorkspaceNotJoinable = "workspace-not-joinable";
 export const ReasonWorkspaceBadSort = "workspace-bad-sort";
+export const ReasonWorkspaceNotStarrable = "workspace-not-starrable";
 /**
  * Refusal reasons of the workspace writes.
  */
-export type ReasonWorkspace = typeof ReasonWorkspaceBlankName | typeof ReasonWorkspaceNameTaken | typeof ReasonWorkspaceUnknown | typeof ReasonWorkspaceDefaultFixed | typeof ReasonWorkspaceBadOrder | typeof ReasonWorkspaceBlankKey | typeof ReasonWorkspaceUnknownKey | typeof ReasonWorkspaceFollowsEpic | typeof ReasonWorkspaceNotJoinable | typeof ReasonWorkspaceBadSort;
+export type ReasonWorkspace = typeof ReasonWorkspaceBlankName | typeof ReasonWorkspaceNameTaken | typeof ReasonWorkspaceUnknown | typeof ReasonWorkspaceDefaultFixed | typeof ReasonWorkspaceBadOrder | typeof ReasonWorkspaceBlankKey | typeof ReasonWorkspaceUnknownKey | typeof ReasonWorkspaceFollowsEpic | typeof ReasonWorkspaceNotJoinable | typeof ReasonWorkspaceBadSort | typeof ReasonWorkspaceNotStarrable;
 export const SortNeedsYou = "needs-you";
 export const SortActivity = "activity";
 export const SortName = "name";

@@ -61,6 +61,7 @@ type Sessions interface {
 type Workspaces interface {
 	Workspace(key string) string
 	IsHeld(key string) bool
+	IsStarred(key string) bool
 	Listed() []wire.Workspace
 }
 

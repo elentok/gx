@@ -75,6 +75,35 @@ func TestWorkspacesCleanup_StoppedAndRemovedChatsDropTheirMembership(t *testing.
 	servertest.WaitFor(t, 20*time.Second, "removed chat dropped", func() bool { return bugsMembers(f.Ctx, f) == 0 })
 }
 
+func TestWorkspacesCleanup_OnlyRemovingAChatClearsItsStar(t *testing.T) {
+	f, _ := startMembership(t)
+	exited, removed, swept := newChat(t, f), newChat(t, f), newChat(t, f)
+	for _, id := range []string{exited, removed, swept} {
+		f.Star(t, id)
+	}
+	for _, id := range []string{exited, removed, swept} {
+		if _, err := f.H.Client.Sessions.Stop(f.Ctx, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	servertest.WaitFor(t, 20*time.Second, "chats exited", func() bool { return len(f.Live(t)) == 0 })
+	if got := f.StarredKeys(t); len(got) != 3 {
+		t.Fatalf("starred after exit = %v, want all three", got)
+	}
+	if res, err := f.H.Client.Sessions.Remove(f.Ctx, removed); err != nil || res.Refused {
+		t.Fatalf("remove = %+v, %v", res, err)
+	}
+	servertest.WaitFor(t, 20*time.Second, "removed chat unstarred", func() bool { return len(f.StarredKeys(t)) == 2 })
+	f.H.Restart(t)
+	if got := f.StarredKeys(t); len(got) != 2 {
+		t.Fatalf("starred after restart = %v, want the two Exited chats", got)
+	}
+	if _, err := f.H.Client.Sessions.RemoveExited(f.Ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	servertest.WaitFor(t, 20*time.Second, "swept chats unstarred", func() bool { return len(f.StarredKeys(t)) == 0 })
+}
+
 func TestWorkspacesCleanup_AFinishedEpicKeepsItsMembership(t *testing.T) {
 	store := t.TempDir()
 	servertest.WriteCompleteEpic(t, store, "done-epic")

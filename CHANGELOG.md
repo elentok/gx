@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- You can now star a sidebar row, card or draft with Leader then `s`. The star is kept by the server, so every machine shows it.
+
+### Changes
+
+- Two chords moved, on purpose, and this breaks muscle memory: Focus sidebar is now Leader then `b` and Big prompt box is now Leader then Shift+`B`.
+
 ## v0.59.6 - 2026-12-14
 
 ### Features

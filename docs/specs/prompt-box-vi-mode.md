@@ -12,7 +12,7 @@ The prompt box is also small. There is no quick way to give it more room while w
 
 With vi mode on and a main pointer that is not coarse (not touch), the prompt box itself becomes a vi editor (CodeMirror 6 with the vim keymap, the same engine as the large editor). It has INSERT, NORMAL and VISUAL modes, and a mode pill at the bottom left of the box's bottom line shows the current mode. With vi mode off, or on a touch device, the prompt box stays a plain textarea. Touch devices still get vi through the large editor.
 
-A new chord, the Leader key then `b`, switches a "big prompt box": every prompt box in the app gets twice the rows. The state is kept in this browser and survives a reload. The chord is the only way to switch it.
+A new chord, the Leader key then Shift+`B`, switches a "big prompt box": every prompt box in the app gets twice the rows. The state is kept in this browser and survives a reload. The chord is the only way to switch it.
 
 The stored mock is `$(gx tickets root)/prompt-box-vi-mode/mocks/02-inline-vi-mode-text-look.html`. It is not pixel-exact. Only the pill's place (bottom left of the box's bottom line) and its text are binding. Every other measure comes from the real prompt box.
 
@@ -56,7 +56,7 @@ The stored mock is `$(gx tickets root)/prompt-box-vi-mode/mocks/02-inline-vi-mod
 36. As a user with a disabled box, I want it read-only and dimmed, with the pill dimmed, so that it looks and acts disabled like the textarea.
 37. As a user, I want Tab and Shift-Tab to keep moving focus out of the inline box, so that I never get trapped.
 38. As a user, I want the expand button to stay at the top right and the text to stay clear of it, so that nothing hides under it.
-39. As a user, I want the Leader key then `b` to switch the big prompt box, so that I can make every box taller from the keyboard, even from inside a vi box.
+39. As a user, I want the Leader key then Shift+`B` to switch the big prompt box, so that I can make every box taller from the keyboard, even from inside a vi box.
 40. As a user, I want the Chord box to list "Big prompt box" when it is off and "Normal prompt box" when it is on, so that the row says what it will do.
 41. As a user, I want the chord offered on every page, so that I never wonder where it works.
 42. As a user, I want the chord to do nothing while any layer (including the large editor) is open, so that it follows the Leader key's rule.
@@ -99,7 +99,7 @@ The stored mock is `$(gx tickets root)/prompt-box-vi-mode/mocks/02-inline-vi-mod
 - **Preload seam.** The large editor's chunk is a bare `lazy()` import today. The implementer adds a named chunk-preload function, called when vi is on and the pointer is not coarse, as the test seam for story 34.
 - **Big prompt box store.** One per-browser store holds the flag, read from local storage at start under a key named like the other `gx.<area>.<name>` keys (the implementer picks the name). Reads and writes are guarded, so blocked storage leaves big mode for the page only. Every prompt box reads it live. The `storage` event keeps other tabs in step. Switching it does not remount the inline editor.
 - **Rows.** The effective rows are the box's rows (default 2) times 2 in big mode, for the textarea and the inline editor. Gallery states that use `rows` follow the same rule. The large editor ignores the flag.
-- **Chord.** The chord table gets one entry with key `b`, available on every page. Its label reads the store at render time: "Big prompt box" when off, "Normal prompt box" when on. Running it flips the store. The Leader key is already ignored while any layer is open, so the chord does nothing then, and it works from inside the inline editor, since the Leader key listener is on the window in the capture phase. There is no Gear menu or other button.
+- **Chord.** The chord table gets one entry with key `B` (Shift+`b`), available on every page. Its label reads the store at render time: "Big prompt box" when off, "Normal prompt box" when on. Running it flips the store. The Leader key is already ignored while any layer is open, so the chord does nothing then, and it works from inside the inline editor, since the Leader key listener is on the window in the capture phase. There is no Gear menu or other button.
 - **Docs.** The Chords section and the vi mode entries of the flow catalog and glossary (Leader key, Chord box, prompt box, large editor) say the new things in the repo's words. No ADR applies.
 
 ## Testing Decisions
@@ -132,9 +132,9 @@ Run against a temporary gx server after the epic is built. Vi mode is turned on 
   - Esc gives NORMAL, `v` gives VISUAL, Esc then `i` gives INSERT; typed text appears; `dd` empties it and the pill stays NORMAL.
   - Esc, then `/` opens the panel inside the box; `:q` shows "Not an editor command" and nothing else changes.
   - With the chat Working, Esc in INSERT opens no confirm; the next Esc in NORMAL opens the Interrupt confirm.
-  - Leader then `b` in INSERT doubles the box height; the Chord box reads "Normal prompt box" the next time; the text, caret and mode are unchanged.
+  - Leader then Shift+`B` in INSERT doubles the box height; the Chord box reads "Normal prompt box" the next time; the text, caret and mode are unchanged.
   - A second page in the same context opens with the box already big, no reload.
-  - Leader then `b` while the large editor is open changes nothing.
+  - Leader then Shift+`B` while the large editor is open changes nothing.
   - Cmd-G opens the large editor in INSERT; Cmd-G closes it with caret and selection back in the box. With the box in NORMAL before Cmd-G, the pill reads NORMAL after; with a VISUAL selection before, it reads NORMAL after and the selection is the caret.
   - The focus ring shows while the editor has focus and is gone after blur (a real browser check, not against the mock).
   - Sending (Cmd-Enter) empties the box and the pill returns to INSERT.
@@ -190,7 +190,7 @@ Small rules (stories 32 to 32, 36 to 38, 51 to 51, 53 to 53)
 - vitest seam 1 (escape sequence, read-only and dimmed, Tab and Shift-Tab leave the box, expand button place, accessible name and status role, the focus-ring rule and `data-focus-ring="none"` present, not a computed `box-shadow`). The ring's look (shown on focus, gone on blur) is checked in flow A, never against the mock.
 
 Chord (stories 39 to 42)
-- flow A (Leader then `b`, label flip, layer step); vitest for the chord table and label. Existing `chords.e2e.ts` still passes (the Chord box now has one more row on every page; update any step that counts rows).
+- flow A (Leader then Shift+`B`, label flip, layer step); vitest for the chord table and label. Existing `chords.e2e.ts` still passes (the Chord box now has one more row on every page; update any step that counts rows).
 
 Big mode rows (stories 43 to 45)
 - flow A height step (about double, within the usual 1 px tolerance of the row maths); vitest for the rows table and no remount. Mock state chat-normal-big shows 6 rows for a 3-row box.

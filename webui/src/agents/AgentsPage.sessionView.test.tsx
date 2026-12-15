@@ -459,12 +459,33 @@ test("a chat's menu lists Move to workspace after Rename, with the Agent block a
   expect(items.slice(items.indexOf("Rename"))).toEqual([
     "Rename",
     "Move to workspace›",
+    "Star",
     "Switch model",
     "Promote to Design",
     "Stop",
     "Copy ID",
     "Remove",
   ])
+})
+
+test("a Starred chat shows the title mark and its menu lists Unstar; an unstarred one shows neither", async () => {
+  const s = session("s-1", "p", { name: "c", tier: "worker" })
+  const { update } = render([s], "/agents/s-1", true, chatOf(chat()))
+  const withPlacement = (starred?: boolean) =>
+    update({
+      snapshot: {
+        sessions: [s],
+        workspaces: [{ name: "Default", order: 0 }],
+        placements: [{ session: "s-1", kind: "chat", workspace: "Default", starred }],
+      },
+    } as never)
+  withPlacement()
+  await screen.findByRole("heading", { name: /c/ })
+  expect(screen.queryByTestId("title-star")).toBeNull()
+  withPlacement(true)
+  expect(await screen.findByTestId("title-star")).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "More actions" }))
+  expect(await screen.findByRole("menuitem", { name: "Unstar" })).toBeTruthy()
 })
 
 test("a Queue agent's session offers no Screen and no Type field", async () => {

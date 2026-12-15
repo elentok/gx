@@ -246,6 +246,31 @@ describe("buildSidebar", () => {
     expect(s.rows[0].status.tone).not.toBe("running")
   })
 
+  it.each(["needs-you", "name", "activity", "project", "status"])(
+    "a Starred card keeps its order, group and section under %s",
+    (sort) => {
+      const mk = (starred: boolean) =>
+        buildSidebar({
+          ...base,
+          rows: [
+            row("p:a", { name: "Alpha" }),
+            row("p:b", { name: "Beta", section: SectionNeedsYou, ...(starred ? { starred } : {}) }),
+            row("p:c", { name: "Gamma" }),
+          ],
+          sessions: [],
+          placements: [],
+          sort,
+        })
+      const plain = mk(false)
+      const marked = mk(true)
+      const strip = (m: ReturnType<typeof mk>) => m.rows.map(({ starred: _s, ...r }) => r)
+      expect(strip(marked)).toEqual(strip(plain))
+      expect(marked.rows.find((r) => r.key.includes("p:b"))?.starred).toBe(true)
+      expect(plain.rows.some((r) => r.starred)).toBe(false)
+      expect(marked.rows.flatMap((r) => r.agents).some((a) => "starred" in a)).toBe(false)
+    },
+  )
+
   it("a Needs you row still reads Needs you", () => {
     const s = buildSidebar({
       ...base,

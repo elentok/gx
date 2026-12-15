@@ -11,15 +11,17 @@ import {
   SectionNeedsYou,
   SectionOnHold,
   SectionReadyToDesign,
+  type ChatDraftRow,
   type DesignDraftRow,
   type EpicListRow,
   type SessionInfo,
   type SessionPlacement,
+  type Workspace,
 } from "../generated/server"
 import { closeConfirm, currentConfirm } from "../actions/confirmRequest"
 import { Modal } from "../ui/modal/Modal"
 import { renderThemed } from "../ui/render"
-import { JumpPalette } from "./JumpPalette"
+import { buildPalette, JumpPalette } from "./JumpPalette"
 
 afterEach(() => {
   cleanup()
@@ -184,6 +186,68 @@ test("Ctrl+K and ⌘K toggle the menu on any page, Escape closes it", async () =
   expect(screen.queryByRole("dialog")).toBeNull()
 })
 
+test("Starred is the first section: active workspace first, old section order, each row once", () => {
+  const starredRows = [
+    row("s-epic", { starred: true }),
+    row("s-design", { card_kind: CardKindDesign, starred: true }),
+    row("s-held", { section: SectionOnHold, starred: true }),
+    row("s-away", { workspace: "Work", starred: true }),
+    row("s-finished", { workspace: "Work", section: SectionFinished, starred: true }),
+  ]
+  const sections = buildPalette({
+    rows: [...rows, ...starredRows],
+    sessions,
+    placements: placements.map((p) => (p.session === "chat2" ? { ...p, starred: true } : p)),
+    drafts: [{ ...drafts[0], starred: true }, drafts[1]],
+    chatDrafts: chatDrafts.map((d) => ({ ...d, starred: d.id === "c1" })) as ChatDraftRow[],
+    workspaces: [
+      { name: "Work", members: 2 },
+      { name: "Default", members: 3 },
+    ] as Workspace[],
+    workspace: "Default",
+    current: "",
+  })
+  expect(sections[0].key).toBe("starred")
+  expect(sections[0].hiddenUntilSearch).toBeFalsy()
+  expect(sections[0].rows.map((r) => r.key)).toEqual([
+    "p:s-design",
+    "draft/d1",
+    "chat-draft/c1",
+    "p:s-epic",
+    "p:s-held",
+    "p:s-away",
+    "chat2",
+    "p:s-finished",
+  ])
+  expect(sections[0].rows.find((r) => r.key === "p:s-away")?.subtitle).toContain("Work")
+  const all = sections.flatMap((s) => s.rows.map((r) => r.key))
+  expect(new Set(all).size).toBe(all.length)
+  expect(sections.find((s) => s.key === "on-hold")?.rows.map((r) => r.key)).not.toContain(
+    "p:s-held",
+  )
+})
+
+test("with nothing Starred there is no Starred section", () => {
+  const sections = buildPalette({ rows, sessions, placements, workspace: "Default", current: "" })
+  expect(sections.map((s) => s.key)).not.toContain("starred")
+})
+
+test("Starred rows show with an empty filter, the filter hides them, and the star opens the menu", async () => {
+  setup({ extraRows: [row("pinned", { starred: true })] })
+  await open()
+  await waitFor(() => expect(names()[0]).toBe("pinned"))
+  expect(screen.getAllByRole("group")[0].getAttribute("aria-label")).toBe("Starred")
+  expect(within(option("pinned")).getByTestId("row-star")).toBeTruthy()
+  fireEvent.click(within(option("pinned")).getByRole("button", { name: "More actions" }))
+  expect(await screen.findByRole("menuitem", { name: /Unstar/ })).toBeTruthy()
+  expect(screen.getByTestId("where").textContent).toBe("/agents")
+  fireEvent.keyDown(window, { key: "Escape" })
+  if (!screen.queryByRole("dialog", { name: "Jump to" })) await open()
+  type("blog")
+  expect(screen.queryByRole("group", { name: "Starred" })).toBeNull()
+  expect(names()).not.toContain("pinned")
+})
+
 test("Ctrl+K opens from inside a text field", async () => {
   setup()
   await waitFor(() => expect(fetch).toHaveBeenCalled())
@@ -257,8 +321,8 @@ test("a draft row shows the label, Draft and a menu with Rename, Move and Remove
   expect(within(option("Kitchen sketch")).getByText("Draft")).toBeTruthy()
   fireEvent.click(menuOf("Kitchen sketch")!)
   const items = await screen.findAllByRole("menuitem")
-  expect(items).toHaveLength(3)
-  for (const name of ["Rename", "Move to workspace", "Remove"])
+  expect(items).toHaveLength(4)
+  for (const name of ["Rename", "Move to workspace", "Star", "Remove"])
     expect(screen.getByRole("menuitem", { name: new RegExp(`^${name}`) })).toBeTruthy()
 })
 
@@ -466,6 +530,7 @@ test("a chat row's menu offers Move, Switch model, Promote, Stop, Copy ID and Re
   expect(labels).toEqual([
     "Rename",
     "Move to workspace",
+    "Star",
     "Switch model",
     "Promote to Design",
     "Stop",
@@ -501,7 +566,7 @@ test("chat drafts show in the active workspace and under Other workspaces, found
   type("homes")
   expect(names()).toContain("Chat sketch")
   const labels = await menuLabels("Chat sketch")
-  expect(labels).toEqual(["Rename", "Move to workspace", "Remove"])
+  expect(labels).toEqual(["Rename", "Move to workspace", "Star", "Remove"])
 })
 
 test.each([

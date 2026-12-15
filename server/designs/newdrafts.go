@@ -79,6 +79,7 @@ type startDraft struct {
 	// images are the draft's image files, in the draft's order.
 	images    []string
 	workspace string
+	starred   bool
 	existed   bool
 }
 
@@ -93,6 +94,7 @@ func (s *Drafts) beforeStart(id, slug, idea string) startDraft {
 	}
 	if s.workspaces != nil {
 		out.workspace = s.workspaces.Workspace(drafts.MemberKey(id))
+		out.starred = s.workspaces.IsStarred(drafts.MemberKey(id))
 	}
 	d, err := s.drafts.Get(id)
 	if err != nil {
@@ -147,7 +149,7 @@ func publishDrafts(events *broker.Broker) {
 
 // DraftRows lists the drafts as snapshot rows, most recently edited first.
 // workspace names the workspace of a member key; "" or an unknown key is Default.
-func (s *Drafts) DraftRows(workspace func(key string) string) []wire.DesignDraftRow {
+func (s *Drafts) DraftRows(workspace func(key string) string, starred func(key string) bool) []wire.DesignDraftRow {
 	items, err := s.drafts.List()
 	if err != nil {
 		if s.log != nil {
@@ -160,7 +162,7 @@ func (s *Drafts) DraftRows(workspace func(key string) string) []wire.DesignDraft
 		key := drafts.MemberKey(it.ID)
 		rows = append(rows, wire.DesignDraftRow{
 			ID: it.ID, Label: it.Label, Project: it.Project, Slug: it.Slug,
-			EditedAt: it.EditedAt, Workspace: workspace(key), MemberKey: key,
+			EditedAt: it.EditedAt, Workspace: workspace(key), MemberKey: key, Starred: starred(key),
 		})
 	}
 	return rows

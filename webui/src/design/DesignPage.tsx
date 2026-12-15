@@ -26,6 +26,7 @@ import type { PostAnswer, PostPrompt } from "./prompt"
 import { ImplLink, Tickets, retroStep, showsImplLink } from "./Progress"
 import { awaitsPlan, designModel, writingOf } from "../stepped/model"
 import { SteppedPage } from "../stepped/SteppedPage"
+import { StarMark } from "../ui/Star"
 import type { FetchScreen } from "./screen"
 import { SliceList } from "./SliceList"
 import { SectionOnHold, type EpicListRow } from "../generated/server"
@@ -143,6 +144,7 @@ function DesignBody({
       }
       countLine={writing && <CountLine writing={writing} />}
       title={name}
+      titleMark={card?.starred ? <StarMark /> : undefined}
       icon={<PageIcon kind="design" />}
       wide={wide}
       model={model}

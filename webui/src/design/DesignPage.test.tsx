@@ -108,6 +108,19 @@ test("Copy ID copies the address, with no session", async () => {
   }
 })
 
+test("a Starred Design shows a non-button star after the title and lists Unstar; an unstarred one shows none", async () => {
+  render([map("a", { starred: true, workspace: "Default" })], [])
+  const mark = await screen.findByTestId("title-star")
+  expect(mark.closest("button, a")).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "More actions" }))
+  expect(await screen.findByRole("menuitem", { name: "Unstar" })).toBeTruthy()
+  expect(screen.queryByRole("menuitem", { name: "Star" })).toBeNull()
+  cleanup()
+  render([map("a", { workspace: "Default" })], [])
+  await screen.findByRole("button", { name: "More actions" })
+  expect(screen.queryByTestId("title-star")).toBeNull()
+})
+
 test("the title row holds the Design name and More actions, with no picker or state label", async () => {
   render([map("a"), map("b")], [session("a", { status: { state: "working" } })])
   await screen.findByRole("button", { name: "More actions" })

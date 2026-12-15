@@ -99,6 +99,8 @@ export interface SidebarRow {
   group?: string
   /** True on On hold rows so the view dims their words. */
   held?: boolean
+  /** The item carries the Starred mark; the menu offers Unstar. */
+  starred?: boolean
   /** The card's epic (or a Design's -impl) holds a queue item; Hold is then disabled. */
   queued?: boolean
   /** The map the card's epic pairs with. */
@@ -325,6 +327,7 @@ function cardRow(
     ring: ringProgress(r),
     ...(ringArc(r) ? { arc: ringArc(r) } : {}),
     ...(held ? { held: true } : {}),
+    ...(r.starred ? { starred: true } : {}),
     ...(r.queued ? { queued: true } : {}),
     ...(r.map ? { map: r.map } : {}),
     ...(isArchivable(r) ? { archivable: true } : {}),
@@ -480,7 +483,7 @@ export function buildSidebar({
   const own = mine.filter((r) => r.section !== SectionOnHold).map((r) => cardEntry(r, false))
   const chats = placed
     .filter(({ p }) => p.kind === PlacementChat && p.workspace === workspace)
-    .map(({ s }): Sortable<SidebarRow> => {
+    .map(({ s, p }): Sortable<SidebarRow> => {
       const status = sessionStatus(s)
       return {
         item: {
@@ -492,6 +495,7 @@ export function buildSidebar({
           project: s.project ?? "",
           line2: line2Of(status.words, s.project ?? ""),
           session: s,
+          ...(p.starred ? { starred: true } : {}),
           ...(isUnread(s) ? { unread: true } : {}),
           agents: [],
         },
@@ -517,6 +521,7 @@ export function buildSidebar({
           project: d.project,
           line2: line2Of(status.words, d.project),
           agents: [],
+          ...(d.starred ? { starred: true } : {}),
           draft: d,
         },
         name: d.label,
@@ -540,6 +545,7 @@ export function buildSidebar({
           project: d.project,
           line2: line2Of(status.words, d.project),
           agents: [],
+          ...(d.starred ? { starred: true } : {}),
           chatDraftId: d.id,
         },
         name: d.label,

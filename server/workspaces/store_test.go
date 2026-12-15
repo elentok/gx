@@ -299,6 +299,34 @@ func TestPrune(t *testing.T) {
 	}
 }
 
+func TestPrune_DropsDeadStarsAndKeepsLiveOnes(t *testing.T) {
+	d := fakeDesigns{drafts: map[string]bool{"gone": true, "kept": true}}
+	b := broker.New(0)
+	s, err := Open(t.TempDir(), b, func() Directory { return d })
+	if err != nil {
+		t.Fatal(err)
+	}
+	gone, kept := drafts.MemberKey("gone"), drafts.MemberKey("kept")
+	for _, k := range []string{gone, kept} {
+		if err := s.Star(k); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Prune(func(k string) bool { return k == kept }); err != nil {
+		t.Fatal(err)
+	}
+	if s.IsStarred(gone) || !s.IsStarred(kept) {
+		t.Fatalf("gone starred = %v, kept starred = %v", s.IsStarred(gone), s.IsStarred(kept))
+	}
+	seq := b.CurrentSeq()
+	if err := s.Prune(func(string) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	if got := b.CurrentSeq(); got != seq {
+		t.Fatalf("no-op prune published: seq %d -> %d", seq, got)
+	}
+}
+
 func TestPersistence(t *testing.T) {
 	dir := t.TempDir()
 	s := open(t, dir, broker.New(0))

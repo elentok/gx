@@ -158,7 +158,7 @@ export function useSidebarKeys(aside: RefObject<HTMLElement | null>, shell: Shel
     focusOnOpen.current = false
     focusStop()
   }, [sidebarOpen, focusStop])
-  // The `s` chord: focus the sidebar, opening it first when it is closed.
+  // The `b` chord: focus the sidebar, opening it first when it is closed.
   const onFocusRequest = useLatest(() => {
     if (sidebarOpen) return focusStop()
     focusOnOpen.current = true

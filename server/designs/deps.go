@@ -58,6 +58,8 @@ type Workspaces interface {
 	WorkspaceOfSession(id string) string
 	SetMember(key, workspace string) error
 	Remove(key string) error
+	IsStarred(key string) bool
+	Star(key string) error
 }
 
 // Designs opens, cleans up and deletes the Design sessions of map epics.

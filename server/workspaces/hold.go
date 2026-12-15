@@ -175,6 +175,33 @@ func (s *Store) UnholdEpics(targets []string) (wire.TargetsResult, error) {
 	return res, nil
 }
 
+// StarTargets stars each key on its own, in order; a refused key does not stop the rest.
+func (s *Store) StarTargets(keys []string) (wire.TargetsResult, error) {
+	return s.starEach(keys, s.Star)
+}
+
+// UnstarTargets clears the star on each key on its own, in order.
+func (s *Store) UnstarTargets(keys []string) (wire.TargetsResult, error) {
+	return s.starEach(keys, s.Unstar)
+}
+
+func (s *Store) starEach(keys []string, do func(string) error) (wire.TargetsResult, error) {
+	res := wire.TargetsResult{Results: make([]wire.TargetResult, 0, len(keys))}
+	for _, key := range keys {
+		err := do(key)
+		var reason Reason
+		switch {
+		case err == nil:
+			res.Results = append(res.Results, wire.TargetResult{Target: key, Status: wire.TargetDone})
+		case errors.As(err, &reason):
+			res.Results = append(res.Results, wire.RefusedTarget(key, refusals[reason], reason.Error()))
+		default:
+			return wire.TargetsResult{}, err
+		}
+	}
+	return res, nil
+}
+
 // MoveTargets puts each key in the workspace on its own, in order.
 func (s *Store) MoveTargets(keys []string, workspace string) (wire.TargetsResult, error) {
 	res := wire.TargetsResult{Results: make([]wire.TargetResult, 0, len(keys))}

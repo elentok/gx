@@ -48,7 +48,7 @@ const FIXTURES: Record<string, Entity> = {
   chatDraft: e("chat-draft", { draftEmpty: false }),
 }
 
-const APP_CHORDS = ["c", "C", "d", "s", "b", "h"]
+const APP_CHORDS = ["c", "C", "d", "b", "B", "h"]
 
 /** Every structural invariant, as the list of violations it finds. */
 function violations(actions: readonly ActionDecl[]): string[] {
@@ -99,7 +99,7 @@ describe("registry invariants", () => {
     // The table's app group is the pinned APP_CHORDS; the entity group is the registry's own letters.
     const keys = chordTable({ actions: [], history: noop }).map((c) => c.key)
     expect(keys.sort()).toEqual([...APP_CHORDS].sort())
-    expect(chordLetters()).toEqual(["r", "w", "m", "a", "y", "x"])
+    expect(chordLetters()).toEqual(["r", "w", "s", "m", "a", "y", "x"])
   })
 
   const broken = (id: string, over: Partial<ActionDecl>): ActionDecl[] =>
@@ -185,6 +185,7 @@ describe("availability", () => {
     expect(idsOf(F.chat)).toEqual([
       "rename",
       "move",
+      "star",
       "switch-model",
       "promote",
       "stop",
@@ -218,7 +219,25 @@ describe("availability", () => {
 
   it("offers drafts Rename, Move to workspace and Remove, no Copy ID", () => {
     for (const x of [F.designDraft, F.chatDraft])
-      expect(idsOf(x)).toEqual(["rename", "move", "remove"])
+      expect(idsOf(x)).toEqual(["rename", "move", "star", "remove"])
+  })
+
+  it("offers Star xor Unstar right after Move to workspace, and neither outside a workspace", () => {
+    for (const x of [F.design, F.epic, F.chat, F.designDraft, F.chatDraft]) {
+      const ids = idsOf(x)
+      expect(ids[ids.indexOf("move") + 1], x.kind).toBe("star")
+      const starred = idsOf({ ...x, starred: true })
+      expect(starred[starred.indexOf("move") + 1], x.kind).toBe("unstar")
+      expect(starred).not.toContain("star")
+    }
+    for (const x of [e("epic"), e("design"), F.archivedEpic, e("design", { archived: true })])
+      for (const s of [false, true])
+        expect(idsOf({ ...x, starred: s })).not.toEqual(expect.arrayContaining(["star"]))
+    expect(idsOf(e("epic", { starred: true }))).not.toContain("unstar")
+  })
+
+  it("keeps Star and Unstar out of the multi-select bar", () => {
+    for (const v of bulkBar(Object.values(FIXTURES))) expect(["star", "unstar"]).not.toContain(v.id)
   })
 
   it("offers Start over only when the server list has it", () => {

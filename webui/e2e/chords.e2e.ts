@@ -82,6 +82,15 @@ test("Chords", async ({ page, start }) => {
     .toBe("idle")
   const conversation = (await chatOf(fx, chatId)).conversation_id
   await openBox()
+  // The chat's own chords, then the app group: Star sits after Move to workspace, Focus sidebar is b and Big prompt box is B.
+  await expect
+    .poll(async () =>
+      (await chordBox.getByRole("menuitem").allInnerTexts()).map((t) => t.trim()[0]).slice(0, 11),
+    )
+    .toEqual(["r", "w", "s", "m", "y", "x", "c", "C", "d", "b", "B"])
+  await expect(chordBox.getByRole("menuitem", { name: /^s\s*Star$/ })).toBeVisible()
+  await expect(chordBox.getByRole("menuitem", { name: /^b\s*Focus sidebar$/ })).toBeVisible()
+  await expect(chordBox.getByRole("menuitem", { name: /^B\s*Big prompt box$/ })).toBeVisible()
   await page.keyboard.press("r")
   const renameDialog = page.getByRole("dialog", { name: "Rename chat" })
   await renameDialog.getByRole("textbox", nav("Title")).fill("chord-renamed")

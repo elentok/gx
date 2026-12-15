@@ -23,6 +23,19 @@ import (
 type fakeWorkspaces struct {
 	mu      sync.Mutex
 	members map[string]string
+	starred map[string]bool
+}
+
+func (f *fakeWorkspaces) IsStarred(key string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.starred[key]
+}
+func (f *fakeWorkspaces) Star(key string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.starred[key] = true
+	return nil
 }
 
 func (f *fakeWorkspaces) WorkspaceOfSession(string) string { return "Default" }
@@ -74,7 +87,7 @@ type startRig struct {
 
 func newStartRig(t *testing.T) *startRig {
 	t.Helper()
-	r := &startRig{ws: &fakeWorkspaces{members: map[string]string{}}, events: broker.New(16)}
+	r := &startRig{ws: &fakeWorkspaces{members: map[string]string{}, starred: map[string]bool{}}, events: broker.New(16)}
 	r.createRes = func() (wire.SessionResult, error) {
 		return wire.SessionResult{Session: &wire.SessionInfo{ID: "sess-1"}}, nil
 	}
@@ -163,6 +176,37 @@ func TestStart_SuccessDeletesTheDraftDropsTheMemberRecordsTheStartAndPublishesOn
 	}
 	if n := r.events.CurrentSeq() - before; n != 1 {
 		t.Errorf("events = %d, want 1", n)
+	}
+}
+
+func TestStart_StarredDraftStarsTheNewChat(t *testing.T) {
+	t.Parallel()
+	r := newStartRig(t)
+	d := r.draft(t, ops.ChatDraft{})
+	if err := r.ws.Star(MemberKey(d.ID)); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := r.c.Start(d.ID); err != nil || res.Started != "sess-1" {
+		t.Fatalf("start = %+v, %v", res, err)
+	}
+	if !r.ws.IsStarred("sess-1") || r.ws.has(MemberKey(d.ID)) {
+		t.Errorf("new chat starred = %v, draft member = %v", r.ws.IsStarred("sess-1"), r.ws.has(MemberKey(d.ID)))
+	}
+}
+
+func TestStart_UnstarredDraftStarsNothing(t *testing.T) {
+	t.Parallel()
+	r := newStartRig(t)
+	d := r.draft(t, ops.ChatDraft{})
+	if _, err := r.c.Start(d.ID); err != nil {
+		t.Fatal(err)
+	}
+	if r.ws.IsStarred("sess-1") {
+		t.Error("new chat is starred")
+	}
+	// A draft that is gone sets nothing and does not fail.
+	if res, err := r.c.Start("gone"); err != nil || res.Started != "" && r.ws.IsStarred(res.Started) {
+		t.Errorf("start of a gone draft = %+v, %v", res, err)
 	}
 }
 

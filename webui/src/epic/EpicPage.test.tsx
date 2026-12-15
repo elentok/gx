@@ -1520,7 +1520,31 @@ test("a card in a named workspace adds Move, Remove and Hold to the menu", async
   render("/e/gx:blog-impl", [row("blog-impl", { workspace: "Work" })], "loop", {
     workspaces: spaces,
   })
-  expect(await menuLabels()).toEqual(["Move to workspace›", "Hold", "Archive", "Copy ID"])
+  expect(await menuLabels()).toEqual(["Move to workspace›", "Star", "Hold", "Archive", "Copy ID"])
+})
+
+test("a Starred epic shows the title mark with no button role and Unstar; an unstarred one shows neither", async () => {
+  render("/e/gx:blog-impl", [row("blog-impl", { workspace: "Work", starred: true })], "loop", {
+    workspaces: spaces,
+  })
+  const mark = await screen.findByTestId("title-star")
+  expect(mark.closest("button")).toBeNull()
+  expect(await menuLabels()).toContain("Unstar")
+  cleanup()
+  render("/e/gx:blog-impl", [row("blog-impl", { workspace: "Work" })], "loop", {
+    workspaces: spaces,
+  })
+  await screen.findByRole("heading", { level: 1 })
+  expect(screen.queryByTestId("title-star")).toBeNull()
+})
+
+test("an archived epic page shows no mark and no Star", async () => {
+  render("/archive/gx:blog-impl", [row("blog-impl", { starred: true })], "loop", {
+    detail: { archived_at: "2026-03-05T12:00:00Z" },
+  })
+  await screen.findByRole("heading", { level: 1 })
+  expect(screen.queryByTestId("title-star")).toBeNull()
+  expect(await menuLabels()).not.toContain("Unstar")
 })
 
 test.each([
@@ -1547,7 +1571,13 @@ test("a held card offers Take off hold", async () => {
     "loop",
     { workspaces: spaces },
   )
-  expect(await menuLabels()).toEqual(["Move to workspace›", "Take off hold", "Archive", "Copy ID"])
+  expect(await menuLabels()).toEqual([
+    "Move to workspace›",
+    "Star",
+    "Take off hold",
+    "Archive",
+    "Copy ID",
+  ])
 })
 
 test("a queued epic's Hold is disabled", async () => {

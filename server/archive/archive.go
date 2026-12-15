@@ -42,6 +42,7 @@ type Deps struct {
 	// Workspace names the workspace a key is in; Unhold clears its hold mark.
 	Workspace func(key string) string
 	Unhold    func(key string) error
+	ClearStar func(key string) error
 	// SetMember puts a key in a workspace (an unknown one is an error); Remove
 	// returns it to Default.
 	SetMember func(key, workspace string) error
@@ -441,6 +442,9 @@ func (a *Archive) write(target, dir string, halves []half, names []string, clean
 			return err
 		}
 		if err := a.d.Unhold(h.key); err != nil {
+			return err
+		}
+		if err := a.d.ClearStar(h.key); err != nil {
 			return err
 		}
 	}

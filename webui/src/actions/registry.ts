@@ -75,6 +75,8 @@ const canStop = (e: Entity) => {
 const live = (e: Entity) => isLoopEntity(e) && !e.archived
 /** An epic or Design outside every workspace has no Move, Hold, Take off hold or Archive. */
 const inWorkspace = (e: Entity) => live(e) && !!e.workspace
+/** Where Move is offered, and so Star and Unstar: a workspace member, a plain chat, a draft. */
+const canStar = (e: Entity) => inWorkspace(e) || isPlainChat(e) || isDraftEntity(e)
 
 /** A bulk rule that skips the Queue agent first and passes every other row to `rule`. */
 const bulkRule =
@@ -134,7 +136,7 @@ export const ACTIONS = [
     group: "edit",
     order: 2,
     chord: "w",
-    available: (e) => inWorkspace(e) || isPlainChat(e) || isDraftEntity(e),
+    available: canStar,
     confirm: confirmNever,
     barLabel: "Move",
     bulk: bulkRule((e) =>
@@ -142,10 +144,28 @@ export const ACTIONS = [
     ),
   },
   {
+    id: "star",
+    label: "Star",
+    group: "edit",
+    order: 3,
+    chord: "s",
+    available: (e) => canStar(e) && !e.starred,
+    confirm: confirmNever,
+  },
+  {
+    id: "unstar",
+    label: "Unstar",
+    group: "edit",
+    order: 4,
+    chord: "s",
+    available: (e) => canStar(e) && !!e.starred,
+    confirm: confirmNever,
+  },
+  {
     id: "switch-model",
     label: "Switch model",
     group: "edit",
-    order: 3,
+    order: 5,
     chord: "m",
     available: isPlainChat,
     confirm: confirmNever,
@@ -154,7 +174,7 @@ export const ACTIONS = [
     id: "promote",
     label: "Promote to Design",
     group: "edit",
-    order: 4,
+    order: 6,
     available: isPlainChat,
     confirm: confirmNever,
   },

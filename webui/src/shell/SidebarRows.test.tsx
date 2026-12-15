@@ -290,6 +290,7 @@ test("a chat draft row's menu is Rename, Move to workspace and Remove; Move post
   expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual([
     "Rename",
     "Move to workspace›",
+    "Star",
     "Remove",
   ])
   fireEvent.click(screen.getByRole("menuitem", { name: "Move to workspace" }))
@@ -534,6 +535,7 @@ test("a chat row's menu follows the registry order", async () => {
   expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual([
     "Rename",
     "Move to workspace›",
+    "Star",
     "Switch model",
     "Promote to Design",
     "Stop",
@@ -703,6 +705,50 @@ test("Alt with a row menu open leaves it open; the number shows, and releasing r
   altUp()
   expect(li.queryByTestId("row-number")).toBeNull()
   expect(li.getByRole("button", { name: "More actions" })).toBeTruthy()
+})
+
+test("a Starred row shows the amber star over its one More actions button; Alt swaps it for the number; unstarred and nested rows show none", async () => {
+  setup("desktop", "/", [row("p:fav", { name: "Fav", starred: true })])
+  const fav = await body().findByRole("link", { name: /Fav/ })
+  const li = within(fav.closest("li")!)
+  expect(li.getAllByRole("button", { name: "More actions" })).toHaveLength(1)
+  expect(li.getByTestId("row-star")).toBeTruthy()
+  fireEvent.click(li.getByRole("button", { name: "More actions" }))
+  expect((await screen.findAllByRole("menuitem")).length).toBeGreaterThan(0)
+  altDown()
+  expect(screen.getAllByRole("menuitem").length).toBeGreaterThan(0)
+  expect(getComputedStyle(li.getByTestId("row-star")).opacity).toBe("0")
+  altUp()
+  expect(getComputedStyle(li.getByTestId("row-star")).opacity).toBe("1")
+  const blog = within((await body().findByRole("link", { name: /Blog/ })).closest("li")!)
+  expect(blog.queryByTestId("row-star")).toBeNull()
+})
+
+test("in select mode a Starred row keeps its star and hides the ... button on a touch screen; group hover applies only where a pointer can hover", async () => {
+  setup("desktop", "/", [row("p:fav", { name: "Fav", starred: true })])
+  await body().findByRole("link", { name: /Fav/ })
+  fireEvent.click(screen.getByRole("button", { name: "Select" }))
+  const fav = await body().findByRole("link", { name: /Fav/ })
+  const li = within(fav.closest("li")!)
+  expect(li.getByRole("checkbox", { name: "Select Fav" })).toBeTruthy()
+  const star = li.getByTestId("row-star")
+  const more = li.getByRole("button", { name: "More actions" })
+  const css = [...document.querySelectorAll("style")].map((s) => s.textContent).join("")
+  const hoverRules = (el: Element | null): string[] => {
+    if (!el || el === li.getByTestId("row-star").closest("li")) return []
+    const own = [...el.classList].flatMap((c) =>
+      [...css.matchAll(new RegExp(`(.{0,30})\\.group:hover [^{}]*\\.${c}\\{`, "g"))].map(
+        (m) => m[1],
+      ),
+    )
+    return [...own, ...hoverRules(el.parentElement)]
+  }
+  // A tapped row keeps :hover on a touch screen; an unguarded group-hover rule beats the (hover: none) one.
+  for (const el of [star, more]) {
+    const rules = hoverRules(el)
+    expect(rules.length).toBeGreaterThan(0)
+    for (const prefix of rules) expect(prefix).toMatch(/@media \(hover: ?hover\)\s*\{$/)
+  }
 })
 
 test("Alt with the Hold dialog open leaves it open", async () => {

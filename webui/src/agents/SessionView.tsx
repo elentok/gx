@@ -1,7 +1,13 @@
 import { Box, Link, Spinner, Text } from "@chakra-ui/react"
 import { useEffect, useRef, useState, type ComponentProps } from "react"
 import { useNavigate } from "react-router"
-import { useConnectionContext, useConnectionState } from "../connection"
+import {
+  placementOf,
+  useConnectionContext,
+  useConnectionState,
+  useSnapshotField,
+} from "../connection"
+import { StarMark } from "../ui/Star"
 import { hasChat, useSessionChat, type FetchChat } from "../design/chat"
 import { FailureBanner, needsTranscript, visibleFailure } from "../design/FailureBanner"
 import { NoChatNotice } from "../design/NoChatNotice"
@@ -40,6 +46,7 @@ function SessionHeader({
   promote: ComponentProps<typeof SessionActions>["promote"]
 }) {
   const navigate = useNavigate()
+  const starred = useSnapshotField((snap) => placementOf(snap, s.id)?.starred)
   const actions = (
     <SessionActions session={s} onRemoved={() => navigate("/agents")} promote={promote} />
   )
@@ -54,6 +61,7 @@ function SessionHeader({
     <Box as="header" data-mock-part="session-header" display={compact ? "none" : undefined}>
       <PageHeader
         title={s.name || s.id}
+        inline={starred ? <StarMark /> : undefined}
         subtitle={wide ? `Chat · ${s.project}` : `Chat · ${s.project} · ${stateLabel(s)}`}
         actions={
           <>

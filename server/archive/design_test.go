@@ -48,6 +48,15 @@ func TestArchiveDesign_PairArchivesAsOneRow(t *testing.T) {
 	}
 }
 
+func TestArchiveDesign_PairClearsTheStar(t *testing.T) {
+	r := startPair(t, "done", false)
+	r.Star(t, "proj:foo")
+	r.archive(t, false, false, "proj:foo")
+	if got := r.StarredKeys(t); len(got) != 0 {
+		t.Fatalf("starred after archive = %v", got)
+	}
+}
+
 func TestArchiveDesign_BeforeDoneIsNotFinished(t *testing.T) {
 	r := startPair(t, "chart", false)
 	for _, addr := range []string{"proj:foo", "proj:foo-impl"} {

@@ -153,6 +153,33 @@ test("the header shows the map's name, the subtitle Map and the menu", async () 
   ).toBeTruthy()
 })
 
+test("a Starred map shows a non-button star after the title and lists Unstar; an unstarred one shows neither", async () => {
+  const starred = { addresses: ["demo:m"], workspace: "Default", starred: true } as EpicListRow
+  render("/map/demo:m", { live: map() }, [], [starred])
+  const mark = await screen.findByTestId("title-star")
+  expect(within(screen.getByTestId("page-header-actions")).queryByTestId("title-star")).toBeNull()
+  expect(mark.closest("button, a")).toBeNull()
+  await openMenu()
+  const names = await items()
+  expect(names).toContain("Unstar")
+  expect(names).not.toContain("Star")
+  cleanup()
+  render("/map/demo:m", { live: map() }, [], [{ ...starred, starred: false }])
+  await screen.findByTestId("page-header-subtitle")
+  expect(screen.queryByTestId("title-star")).toBeNull()
+})
+
+test("an archived map shows no star", async () => {
+  render(
+    "/archive-map/demo:m",
+    { archived: map({ archived_at: "2026-01-02T00:00:00Z" }) },
+    [],
+    [{ addresses: ["demo:m"], workspace: "Default", starred: true } as EpicListRow],
+  )
+  await screen.findByTestId("page-header-subtitle")
+  expect(screen.queryByTestId("title-star")).toBeNull()
+})
+
 test("the live menu holds the registry actions with no Agent block and no session list", async () => {
   render("/map/demo:m", { live: map() }, [session("a"), session("b")])
   await openMenu()

@@ -610,8 +610,8 @@ func New(cfg Config) (*Server, error) {
 	s.chatDrafts = newChatDrafts(s)
 	s.archive = newArchive(s)
 	s.sessions.Maps.OnDesignStart = members{s}.clearHold
-	s.sessions.OnSessionGone = func(id string) {
-		members{s}.dropSessionMember(id)
+	s.sessions.OnSessionGone = func(id string, removed bool) {
+		members{s}.dropSessionMember(id, removed)
 		sessprompt.ForgetSession(s.prompt, id)
 		s.webAttach.Forget(id)
 	}

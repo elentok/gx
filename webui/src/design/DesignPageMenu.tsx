@@ -70,6 +70,7 @@ export function DesignPageMenu({
     surface: "page",
     workspace: card?.workspace,
     held: card?.section === SectionOnHold,
+    starred: card?.starred,
     queued: card?.queued,
     session: shown,
     liveSessions: live.length,

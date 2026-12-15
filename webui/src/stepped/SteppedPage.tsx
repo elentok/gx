@@ -74,6 +74,8 @@ export interface SteppedPageProps {
   working: (session?: SessionInfo) => { step?: string; title?: string }
   // Optional parts, each rendered only when given.
   subtitleSuffix?: ReactNode
+  /** Sits right after the title, in the header's `inline` area. */
+  titleMark?: ReactNode
   chatTop?: (ctx: { questions: boolean }) => ReactNode
   /** A view that takes the chat's place until the reader picks Chat on the switch it adds. */
   status?: ReactNode
@@ -159,6 +161,7 @@ export function SteppedPage({
   noSessionStart,
   working,
   subtitleSuffix,
+  titleMark,
   chatTop,
   status,
   countLine,
@@ -294,6 +297,7 @@ export function SteppedPage({
         <PageHeader
           title={title}
           icon={icon}
+          inline={titleMark}
           subtitle={
             model && (
               <>

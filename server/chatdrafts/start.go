@@ -117,8 +117,15 @@ func (c *ChatDrafts) finishStart(id, session string) ops.ChatDraftResult {
 		c.Log.Warn("remove started chat draft", "draft", id, "err", err)
 	}
 	if c.Workspaces != nil {
+		// Read before Remove: the draft's star goes with its membership.
+		starred := c.Workspaces.IsStarred(MemberKey(id))
 		if err := c.Workspaces.Remove(MemberKey(id)); err != nil {
 			c.Log.Warn("drop chat draft membership", "draft", id, "err", err)
+		}
+		if starred {
+			if err := c.Workspaces.Star(session); err != nil {
+				c.Log.Warn("star started chat", "session", session, "err", err)
+			}
 		}
 	}
 	c.publish()

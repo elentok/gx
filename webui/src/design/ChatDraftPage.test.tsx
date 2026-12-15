@@ -26,6 +26,26 @@ const startReason = () => {
 }
 const clickStart = () => act(async () => fireEvent.click(startButton()))
 
+test("a Starred chat draft shows the title mark and its menu lists Unstar; an unstarred one shows neither", async () => {
+  const spaces = [{ name: "Default", order: 0 }]
+  await mount(fakeDrafts(), false, undefined, true, { starred: true }, spaces)
+  expect(screen.getByTestId("title-star")).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "More actions" }))
+  expect(await screen.findByRole("menuitem", { name: "Unstar" })).toBeTruthy()
+  cleanup()
+  await mount(fakeDrafts(), false, undefined, true, {}, spaces)
+  expect(screen.queryByTestId("title-star")).toBeNull()
+})
+
+test("the title star comes right after the title, before the Rename button", async () => {
+  await mount(fakeDrafts(), false, undefined, true, { starred: true }, [
+    { name: "Default", order: 0 },
+  ])
+  const star = screen.getByTestId("title-star")
+  const rename = screen.getByRole("button", { name: "Rename" })
+  expect(star.compareDocumentPosition(rename) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
 test("Start posts the draft and goes to the new chat", async () => {
   const fake = fakeDrafts()
   await mount(fake)
@@ -534,8 +554,13 @@ test("with workspaces the ⋯ lists Rename, Move to workspace, Remove, and Remov
   ])
   fireEvent.click(screen.getByRole("button", { name: "More actions" }))
   const items = await screen.findAllByRole("menuitem")
-  expect(items.map((i) => i.textContent)).toEqual(["Rename", "Move to workspace›", "Remove"])
-  expect(getComputedStyle(items[2]!).color).not.toBe(getComputedStyle(items[0]!).color)
+  expect(items.map((i) => i.textContent)).toEqual([
+    "Rename",
+    "Move to workspace›",
+    "Star",
+    "Remove",
+  ])
+  expect(getComputedStyle(items[3]!).color).not.toBe(getComputedStyle(items[0]!).color)
 })
 
 test("a chat draft with an image and no brief asks before Remove", async () => {

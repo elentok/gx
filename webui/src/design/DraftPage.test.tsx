@@ -94,8 +94,11 @@ async function mount(
     listHistory,
     workspaces = [],
     login,
+    starred,
     defaults = { default: "claude", projects: [] },
   }: {
+    /** The snapshot's row for draft d1 carries the Starred flag. */
+    starred?: boolean
     login?: ClaudeLoginState
     defaults?: DefaultHarnesses
     workspaces?: { name: string; order: number }[]
@@ -111,7 +114,10 @@ async function mount(
 ) {
   setViMode(viMode)
   const claude_login = login && { state: login }
-  const connState = { snapshot: { sessions: [], workspaces, claude_login } }
+  const design_drafts = starred
+    ? [{ id: "d1", member_key: "draft/d1", label: "x", workspace: "Default", starred: true }]
+    : []
+  const connState = { snapshot: { sessions: [], workspaces, claude_login, design_drafts } }
   const listeners = new Set<(address: string, type: string) => void>()
   const connection = {
     refresh: () => {},
@@ -196,6 +202,16 @@ test("the loaded page publishes its title row's bottom edge for toasts until it 
   cleanup()
   expect(published()).toBe("")
   vi.restoreAllMocks()
+})
+
+test("a Starred draft shows the title mark and its menu lists Unstar; an unstarred one shows neither", async () => {
+  await mount(fakeDrafts(), { starred: true, workspaces: [{ name: "Default", order: 0 }] })
+  expect(screen.getByTestId("title-star")).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "More actions" }))
+  expect(await screen.findByRole("menuitem", { name: "Unstar" })).toBeTruthy()
+  cleanup()
+  await mount(fakeDrafts(), { workspaces: [{ name: "Default", order: 0 }] })
+  expect(screen.queryByTestId("title-star")).toBeNull()
 })
 
 test("one project hides the select", async () => {
@@ -632,8 +648,13 @@ test("with workspaces the ⋯ lists Rename, Move to workspace, Remove, and Remov
   })
   fireEvent.click(screen.getByRole("button", { name: "More actions" }))
   const items = await screen.findAllByRole("menuitem")
-  expect(items.map((i) => i.textContent)).toEqual(["Rename", "Move to workspace›", "Remove"])
-  expect(getComputedStyle(items[2]!).color).not.toBe(getComputedStyle(items[0]!).color)
+  expect(items.map((i) => i.textContent)).toEqual([
+    "Rename",
+    "Move to workspace›",
+    "Star",
+    "Remove",
+  ])
+  expect(getComputedStyle(items[3]!).color).not.toBe(getComputedStyle(items[0]!).color)
 })
 
 test("Rename from the ⋯ focuses the slug field", async () => {

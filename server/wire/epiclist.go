@@ -147,6 +147,8 @@ type EpicListRow struct {
 	// Workspace is the workspace of a Design or epic card; empty on One-off and
 	// Follow-ups cards. A joined card reads its Design's.
 	Workspace string `json:"workspace,omitempty"`
+	// Starred is set on Design and epic cards only.
+	Starred bool `json:"starred,omitempty"`
 	// BackLink names the Milestone a Design or Implementation card belongs to.
 	// It is empty when the card has no resolvable Milestone.
 	BackLink `tstype:",extends"`

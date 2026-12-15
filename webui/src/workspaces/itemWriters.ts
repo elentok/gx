@@ -16,6 +16,8 @@ export interface ItemWriters {
   move: (key: string, to: string) => Promise<ItemWriteResult>
   hold: (epic: string, yes?: boolean) => Promise<ItemWriteResult>
   unhold: (epic: string) => Promise<ItemWriteResult>
+  star: (key: string) => Promise<ItemWriteResult>
+  unstar: (key: string) => Promise<ItemWriteResult>
   /** One epic's archive; `dryRun` only asks what it would stop. */
   archive?: (epic: string, opts: { dryRun?: boolean; yes?: boolean }) => Promise<ItemWriteResult>
   /** A chat's Stop; the agent page's default when absent. */
@@ -36,6 +38,8 @@ export const postMove = (key: string, to: string) => postOne("move", { name: to,
 export const postHold = (epic: string, yes?: boolean) =>
   postOne("hold", { targets: [epic], ...(yes ? { yes } : {}) })
 export const postUnhold = (epic: string) => postOne("unhold", { targets: [epic] })
+export const postStar = (key: string) => postOne("star", { targets: [key] })
+export const postUnstar = (key: string) => postOne("unstar", { targets: [key] })
 
 export async function postArchive(
   epic: string,
@@ -55,5 +59,7 @@ export const defaultWriters: ItemWriters = {
   move: postMove,
   hold: postHold,
   unhold: postUnhold,
+  star: postStar,
+  unstar: postUnstar,
   archive: postArchive,
 }

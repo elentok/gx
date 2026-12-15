@@ -1,4 +1,4 @@
-import { useConnectionContext, useConnectionState } from "../connection"
+import { placementOf, useConnectionContext, useConnectionState } from "../connection"
 import { isCurrent, useEpicListWhen } from "../epics/list"
 import { isChat } from "../agents/sessionWrites"
 import { useOpenChat, agentIdOf, chatDraftIdOf, draftIdOf } from "../shell/chords"
@@ -6,7 +6,7 @@ import type { EpicDetail, SessionInfo, TicketDetail } from "../generated/server"
 import { readPageCache } from "../pageCache"
 import { agentKindOf, chatEntity, viewDiffOf, type Entity } from "./entity"
 
-type DraftRow = { member_key: string; label: string; workspace: string }
+type DraftRow = { member_key: string; label: string; workspace: string; starred?: boolean }
 
 /** A draft page's entity. `row` is the snapshot's row, absent while the draft is new. */
 export function draftEntity(
@@ -21,6 +21,7 @@ export function draftEntity(
     name: row?.label ?? (chat ? "chat draft" : "draft"),
     surface: "page",
     workspace: row?.workspace,
+    starred: row?.starred,
   }
 }
 
@@ -51,6 +52,7 @@ export function useOpenEntity(): {
         ...base,
         kind: "epic",
         workspace: card?.workspace || undefined,
+        starred: card?.starred,
         map: detail?.map,
         viewDiff: detail ? viewDiffOf(key, detail) : undefined,
       },
@@ -60,7 +62,13 @@ export function useOpenEntity(): {
     return {
       path,
       session,
-      entity: { ...base, kind: "design", workspace: card?.workspace || undefined, session },
+      entity: {
+        ...base,
+        kind: "design",
+        workspace: card?.workspace || undefined,
+        starred: card?.starred,
+        session,
+      },
     }
   if (kind === "t") {
     const detail = readPageCache<TicketDetail>("ticket", key)
@@ -98,7 +106,12 @@ export function useOpenEntity(): {
     const agent = agentKindOf(session)
     // A builder or flow session is never offered the plain chat's actions.
     const agentKind = agent === "chat" && !isChat(session) ? "managed" : agent
-    return { path, session, entity: { ...chatEntity(session), surface: "page", agent: agentKind } }
+    const starred = placementOf(snapshot, session.id)?.starred
+    return {
+      path,
+      session,
+      entity: { ...chatEntity(session), surface: "page", agent: agentKind, starred },
+    }
   }
   const draft = draftIdOf(path)
   if (draft) {

@@ -160,11 +160,8 @@ test("Workspaces manage", async ({ page, start }) => {
   await page.keyboard.press(".")
   await menuFocused()
   // "." opens the menu with nothing highlighted. The held row is a Design: View map, Show diff, the Move submenu, then
-  // Take off hold.
-  await page.keyboard.press("ArrowDown")
-  await page.keyboard.press("ArrowDown")
-  await page.keyboard.press("ArrowDown")
-  await page.keyboard.press("ArrowDown")
+  // Star, Take off hold.
+  for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowDown")
   await expect(page.getByRole("menuitem", nav("Take off hold"))).toHaveAttribute(
     "data-highlighted",
     "",

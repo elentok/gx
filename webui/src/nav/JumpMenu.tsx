@@ -88,6 +88,7 @@ export function ListRow({
       id={id}
       data-mock-part={mockPart}
       role="option"
+      className="group"
       aria-selected={active}
       aria-current={current ? "true" : undefined}
       data-current={current || undefined}

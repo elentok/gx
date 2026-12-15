@@ -89,13 +89,18 @@ export async function mount(
     fetchCommands?: FetchCommands
     fetchTrees?: FetchWorktrees
     login?: ClaudeLoginState
+    /** The snapshot's row for draft c1 carries the Starred flag. */
+    starred?: boolean
   } = {},
   workspaces: { name: string; order: number }[] = [],
 ) {
   const listeners = new Set<(address: string, type: string) => void>()
   setViMode(viMode)
   const claude_login = page.login && { state: page.login }
-  const connState = { snapshot: { sessions: [], workspaces, claude_login } }
+  const chat_drafts = page.starred
+    ? [{ id: "c1", member_key: "chat-draft/c1", label: "x", workspace: "Default", starred: true }]
+    : []
+  const connState = { snapshot: { sessions: [], workspaces, claude_login, chat_drafts } }
   const connection = {
     refresh: () => {},
     getState: () => connState,

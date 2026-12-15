@@ -40,6 +40,7 @@ import { Button } from "../ui/button/Button"
 import { useWrite } from "../useWrite"
 import { launchOrVerdictText } from "../verdict"
 import { ProgressRing } from "../ui/progress-ring/ProgressRing"
+import { MenuSlot } from "../ui/Star"
 import { EpicActionButton } from "./EpicActionButton"
 import { titleHref } from "./cardLinks"
 import { timeLabel } from "./cardTime"
@@ -318,6 +319,7 @@ export function EpicCard({
   }
   return (
     <Box
+      className="group"
       data-kind={kind}
       data-mock-part="list-card"
       {...{ [PAGE_ATTR]: row.address }}
@@ -422,25 +424,27 @@ export function EpicCard({
           <BackLinkLine link={row} />
         </Box>
         <Box ml="auto" flex="none">
-          <ItemMenu
-            item={itemOfAnyCard(row, sessions)}
-            workspaces={workspaces}
-            writers={menuWriters}
-            hide={menuHide}
-            state={row.state}
-            lead={
-              row.card_kind === CardKindOneOff || followUps
-                ? undefined
-                : [
-                    {
-                      value: "costs",
-                      label: "Costs",
-                      onSelect: () => goTo(costsHref(row.address)),
-                    },
-                  ]
-            }
-            roving
-          />
+          <MenuSlot starred={row.starred}>
+            <ItemMenu
+              item={itemOfAnyCard(row, sessions)}
+              workspaces={workspaces}
+              writers={menuWriters}
+              hide={menuHide}
+              state={row.state}
+              lead={
+                row.card_kind === CardKindOneOff || followUps
+                  ? undefined
+                  : [
+                      {
+                        value: "costs",
+                        label: "Costs",
+                        onSelect: () => goTo(costsHref(row.address)),
+                      },
+                    ]
+              }
+              roving
+            />
+          </MenuSlot>
         </Box>
       </Box>
       <PrLine row={row} />

@@ -14,6 +14,7 @@ import { PageHeader } from "../page/PageHeader"
 import { PageIcon } from "../page/PageIcon"
 import { slugOf } from "../slug"
 import { Button } from "../ui/button/Button"
+import { StarMark } from "../ui/Star"
 import { useWide } from "../useWide"
 import { postArchive } from "../workspaces/itemWriters"
 
@@ -37,6 +38,7 @@ export function LiveMapHeader({
   const sessions = useConnectionState(conn).snapshot?.sessions ?? []
   const { list } = useEpicList(fetchList, conn)
   const live = liveSessions(address, sessions)
+  const card = list?.epics?.find((e) => e.addresses?.[0] === address)
   useRefetchOnLive(live, refetch)
   const navigate = useNavigate()
   // The new entry can have a suffixed address, while the old address may name an older archived map.
@@ -53,12 +55,13 @@ export function LiveMapHeader({
       address={address}
       detail={detail}
       href={epicHref}
+      starred={card?.starred}
       menu={
         <DesignPageMenu
           address={address}
           name={slugOf(address)}
           // The card speaks for this page only while its active (first) address is this map.
-          card={list?.epics?.find((e) => e.addresses?.[0] === address)}
+          card={card}
           deletable={detail.deletable}
           shown={designSession(address, sessions)}
           live={live}
@@ -83,11 +86,14 @@ function MapHeader({
   detail,
   href,
   menu,
+  starred,
 }: {
   address: string
   detail: EpicDetail
   href: (address: string) => string
   menu: ReactNode
+  /** Only the live header passes it: Archive clears the star. */
+  starred?: boolean
 }) {
   const navigate = useNavigate()
   const wide = useWide()
@@ -105,6 +111,7 @@ function MapHeader({
     <Box data-mock-part="header">
       <PageHeader
         title={slugOf(address)}
+        inline={starred ? <StarMark /> : undefined}
         icon={<PageIcon kind="design" />}
         subtitle="Map"
         actions={menu}

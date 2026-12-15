@@ -14,6 +14,7 @@ import { ChordHost } from "./ChordHost"
 import { installFakeNavigation } from "./fakeNavigation.testutil"
 import { getBigPrompt, setBigPrompt } from "../ui/expandable-text/bigPromptStore"
 import { chordTable, type Chord } from "./chords"
+import { FOCUS_SIDEBAR_EVENT } from "./focusSidebar"
 import { registerHistoryOpener } from "../history/historyOpener"
 import { registerChatDraftPage, registerDraftPage } from "./draftPageActions"
 import { WorkspacePickerHost } from "./WorkspacePickerHost"
@@ -175,17 +176,28 @@ test("with a layer open the Leader key opens nothing", () => {
   expect(box()).toBeNull()
 })
 
-describe("Leader then b", () => {
+describe("Leader then b and B", () => {
   const table = () => chordTable({ actions: [], history: () => {} })
   afterEach(() => setBigPrompt(false))
 
-  test("flips big mode from a focused textarea and the text stays", () => {
+  test("b focuses the sidebar", () => {
+    const focus = vi.fn()
+    window.addEventListener(FOCUS_SIDEBAR_EVENT, focus)
+    setup(table())
+    leaderKey()
+    press("KeyB")
+    window.removeEventListener(FOCUS_SIDEBAR_EVENT, focus)
+    expect(focus).toHaveBeenCalledTimes(1)
+    expect(getBigPrompt()).toBe(false)
+  })
+
+  test("Shift+B flips big mode from a focused textarea and the text stays", () => {
     setup(table(), "ctrl+e", <textarea aria-label="Message" />)
     const field = screen.getByLabelText("Message") as HTMLTextAreaElement
     field.focus()
     fireEvent.change(field, { target: { value: "hi" } })
     leaderKey(field)
-    fireEvent.keyDown(field, { code: "KeyB", key: "b" })
+    fireEvent.keyDown(field, { code: "KeyB", key: "B", shiftKey: true })
     expect(getBigPrompt()).toBe(true)
     expect(field.value).toBe("hi")
   })
@@ -290,7 +302,7 @@ const menuKeys = () =>
   screen
     .getAllByRole("menuitem")
     .map((i) => i.querySelector("b")?.textContent ?? "")
-    .filter((k) => !["c", "C", "d", "s", "b", "h"].includes(k))
+    .filter((k) => !["c", "C", "d", "b", "B", "h"].includes(k))
 
 function PathProbe() {
   return <div data-testid="path">{useLocation().pathname}</div>
@@ -454,7 +466,7 @@ describe("epic and Design pages", () => {
     const fetchMock = stubApi({ "/v1/epics": { epics: [card] } })
     setupChats("/d/gx:ep", [design], { workspaces })
     await openAfterList(fetchMock)
-    expect(menuKeys()).toEqual(["w", "a", "y"])
+    expect(menuKeys()).toEqual(["w", "s", "a", "y"])
     for (const name of [/Rename/, /Switch model/, /Remove/]) {
       expect(screen.queryByRole("menuitem", { name })).toBeNull()
     }

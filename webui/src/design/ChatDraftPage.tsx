@@ -259,6 +259,7 @@ function ChatDraftForm({
             flex="1"
             minW="0"
           />
+          {draftMenu.mark}
           <chakra.button
             type="button"
             aria-label="Rename"

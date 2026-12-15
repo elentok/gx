@@ -107,6 +107,7 @@ func (s *Epics) applyWorkspaces(rows []wire.EpicListRow) {
 			continue
 		}
 		r.Workspace = s.Workspaces.Workspace(r.Address)
+		r.Starred = s.Workspaces.IsStarred(r.Address)
 		if !s.Workspaces.IsHeld(r.Address) {
 			continue
 		}

@@ -3,6 +3,7 @@ import type { Entity } from "../actions/entity"
 import { draftEntity } from "../actions/openEntity"
 import { useConnectionContext, useConnectionState } from "../connection"
 import { GxMenu, menuGroups } from "../ui/menu/Menu"
+import { StarMark } from "../ui/Star"
 import { MoreActionsButton } from "../ui/menu/MoreActionsButton"
 import { useEntityActions } from "../workspaces/itemActions"
 import { useWorkspaces } from "../workspaces/useActiveWorkspace"
@@ -65,5 +66,5 @@ export function useDraftMenu({ kind, id, name, empty, deleteNow, onRemoved }: Op
       <GxMenu trigger={<MoreActionsButton />} items={menuGroups(groups)} />
     </span>
   )
-  return { menu, remove }
+  return { menu, remove, mark: entity.starred ? <StarMark /> : undefined }
 }

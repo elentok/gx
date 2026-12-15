@@ -47,6 +47,7 @@ export interface ItemRef {
   /** The epic (or the Design's -impl) holds a queue item. */
   queued?: boolean
   held?: boolean
+  starred?: boolean
   /** A chat's session, for Stop and Remove; a Design row with one live session carries that one. */
   session?: SessionInfo
   /** A Design's live session count; its Stop is offered only at exactly one. */
@@ -75,6 +76,7 @@ export function entityOfItem(item: ItemRef): Entity {
     surface: "row",
     workspace: item.workspace,
     held: item.held,
+    starred: item.starred,
     queued: item.queued,
     prUrl: item.prUrl,
     map: item.map,
@@ -95,6 +97,7 @@ export function itemOfCard(card: EpicListRow | undefined): ItemRef | undefined {
     map: card.map,
     queued: card.queued,
     held: card.section === SectionOnHold,
+    starred: card.starred,
   }
 }
 
@@ -117,6 +120,7 @@ export function itemOfAnyCard(card: EpicListRow, sessions: SessionInfo[] = []): 
     map: card.map,
     queued: card.queued,
     held: card.section === SectionOnHold,
+    starred: card.starred,
     ...(design ? liveOfDesign(sessions.filter((s) => designOf(s) === card.address)) : {}),
   }
 }

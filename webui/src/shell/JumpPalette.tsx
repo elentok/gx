@@ -26,6 +26,7 @@ import { useConfirmRequest } from "../actions/confirmRequest"
 import { liveSessions } from "../design/view"
 import { useOnChange } from "../hooks"
 import { agentHref, chatDraftHref, currentAddress, draftHref } from "../hrefs"
+import { MenuSlot } from "../ui/Star"
 import { ChatDraftIcon, DraftIcon } from "./SidebarRows"
 import { epicRow, jumpText, Menu, type ListRowData, type ListSection } from "../nav/JumpMenu"
 import { useWide } from "../useWide"
@@ -68,7 +69,9 @@ function trailingOf(status: SidebarStatus, item: ItemRef | undefined, workspaces
       <Words status={status} />
       {item && (
         <Box flex="none" onClick={(e) => e.stopPropagation()}>
-          <ItemMenu item={item} workspaces={workspaces} modal />
+          <MenuSlot starred={item.starred}>
+            <ItemMenu item={item} workspaces={workspaces} modal />
+          </MenuSlot>
         </Box>
       )}
     </>
@@ -98,6 +101,7 @@ function draftRow(d: DesignDraftRow, where: string, workspaces: Workspace[]): Li
     name: d.label,
     kind: "draft",
     workspace: d.workspace,
+    starred: d.starred,
     draft: d,
   }
   return {
@@ -116,6 +120,7 @@ function chatDraftRow(d: ChatDraftRow, where: string, workspaces: Workspace[]): 
     name: d.label,
     kind: "chat-draft",
     workspace: d.workspace,
+    starred: d.starred,
   }
   return {
     key: d.member_key,
@@ -189,6 +194,7 @@ export function buildPalette({
             name: s.name || s.ticket || s.id,
             kind: "chat",
             workspace: p.workspace,
+            starred: p.starred,
             session: s,
           }
         : undefined,
@@ -197,7 +203,15 @@ export function buildPalette({
   const epicName = (epic: string) =>
     cards.find((r) => r.address === epic || r.addresses?.includes(epic))?.name ?? epic
 
-  return [
+  // Starred rows leave their old section for the first one. A row's key is its card address, session id or member key.
+  const starredIn = new Map<string, string>()
+  for (const r of cards)
+    if (itemOfCard(r)?.starred && r.workspace) starredIn.set(r.address, r.workspace)
+  for (const { p, s } of chats) if (p.starred && p.workspace) starredIn.set(s.id, p.workspace)
+  for (const d of [...drafts, ...chatDrafts])
+    if (d.starred) starredIn.set(d.member_key, d.workspace)
+
+  const sections: ListSection[] = [
     {
       key: "designs",
       title: "Designs",
@@ -290,6 +304,27 @@ export function buildPalette({
           .map(({ s }) => agentRow(s)),
       ],
     },
+  ]
+  if (starredIn.size === 0) return sections
+
+  const order = [workspace, ...workspaces.map((w) => w.name).filter((n) => n !== workspace)]
+  const rank = (ws: string) => {
+    const i = order.indexOf(ws)
+    return i < 0 ? order.length : i
+  }
+  const starred = sections
+    .flatMap((s, si) => s.rows.map((r, ri) => ({ r, si, ri })))
+    .filter(({ r }) => starredIn.has(r.key))
+    .sort(
+      (a, b) =>
+        rank(starredIn.get(a.r.key) ?? "") - rank(starredIn.get(b.r.key) ?? "") ||
+        a.si - b.si ||
+        a.ri - b.ri,
+    )
+    .map(({ r }) => r)
+  return [
+    { key: "starred", title: "Starred", rows: starred },
+    ...sections.map((s) => ({ ...s, rows: s.rows.filter((r) => !starredIn.has(r.key)) })),
   ]
 }
 

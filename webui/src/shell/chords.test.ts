@@ -160,16 +160,16 @@ const chat = (over: Partial<SessionInfo> = {}) => page(chatEntity(session(over))
 
 describe("entity chords by entity", () => {
   it.each<[string, Entity, string[]]>([
-    ["a plain chat", chat(), ["m", "r", "w", "x", "y"]],
+    ["a plain chat", chat(), ["m", "r", "s", "w", "x", "y"]],
     ["a Queue agent", chat({ queue: true }), ["y"]],
     ["a Fix agent", chat({ fix_of: "gx:e/1" }), ["x", "y"]],
     ["a managed agent", { ...chat({ ticket: "gx:e/1" }), agent: "managed" }, ["x", "y"]],
-    ["a live epic", { ...base, kind: "epic", workspace: "Default" }, ["a", "w", "y"]],
-    ["a Design", { ...base, kind: "design", workspace: "Default" }, ["a", "w", "y"]],
+    ["a live epic", { ...base, kind: "epic", workspace: "Default" }, ["a", "s", "w", "y"]],
+    ["a Design", { ...base, kind: "design", workspace: "Default" }, ["a", "s", "w", "y"]],
     ["an archived epic", { ...base, kind: "epic", archived: true }, ["a", "y"]],
     ["a ticket", { ...base, kind: "ticket" }, ["y"]],
-    ["a design draft", { ...base, kind: "design-draft" }, ["r", "w", "x"]],
-    ["a chat draft", { ...base, kind: "chat-draft" }, ["r", "w", "x"]],
+    ["a design draft", { ...base, kind: "design-draft" }, ["r", "s", "w", "x"]],
+    ["a chat draft", { ...base, kind: "chat-draft" }, ["r", "s", "w", "x"]],
   ])("%s offers exactly its registry chords", (_name, entity, keys) => {
     expect(entityRows(entity)).toEqual(keys)
   })
@@ -254,8 +254,8 @@ describe("app chords", () => {
       ["c", "New chat draft", true],
       ["C", "New chat", true],
       ["d", "New design", true],
-      ["s", "Focus sidebar", true],
-      ["b", "Big prompt box", true],
+      ["b", "Focus sidebar", true],
+      ["B", "Big prompt box", true],
       ["h", "History", false],
     ])
     expect(t.every((c) => c.group !== "entity")).toBe(true)
@@ -318,9 +318,9 @@ describe("chord table h", () => {
   })
 })
 
-describe("chord table b", () => {
+describe("chord table B", () => {
   afterEach(() => setBigPrompt(false))
-  const b = () => tableOf().find((c) => c.key === "b")!
+  const b = () => tableOf().find((c) => c.key === "B")!
 
   it("is offered on every page", () => {
     for (const path of ["/agents/s1", "/drafts/d1", "/designs/x", "/epics", "/agents"]) {

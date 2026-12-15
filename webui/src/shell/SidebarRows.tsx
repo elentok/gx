@@ -28,6 +28,7 @@ import { useWide } from "../useWide"
 import { canManage } from "../agents/sessionWrites"
 import { useWorkspaces } from "../workspaces/useActiveWorkspace"
 import { ProgressRing } from "../ui/progress-ring/ProgressRing"
+import { MenuSlot } from "../ui/Star"
 import { CHAT_ATTR, NAV_ATTR } from "./SidebarKeys"
 import { GROUP_ON_HOLD, GROUP_OTHER } from "../select/selectModel"
 import { SelectBox, useSidebarSelect } from "./SidebarSelect"
@@ -491,7 +492,7 @@ function AgentLink({
         <Status status={agent.status} />
       </chakra.a>
       <Box flex="none">
-        <MenuSlot>
+        <NumberedMenuSlot>
           <ItemMenu
             item={{
               key: agent.id,
@@ -506,7 +507,7 @@ function AgentLink({
             lead={managed ? agentSection(agent.session, wide) : undefined}
             onRemoved={() => current && navigate("/agents")}
           />
-        </MenuSlot>
+        </NumberedMenuSlot>
       </Box>
     </RowFrame>
   )
@@ -517,35 +518,34 @@ function AgentLink({
  * The menu stays mounted either way, so Alt never closes it or the dialogs it opened; only the trigger is hidden.
  * The button shows on its own row's hover (the row frame carries the "group" class), so a nested row and its parent never share one.
  */
-function MenuSlot({ number, children }: { number?: number; children: ReactNode }) {
+function NumberedMenuSlot({
+  number,
+  starred,
+  children,
+}: {
+  number?: number
+  starred?: boolean
+  children: ReactNode
+}) {
   const showNumber = useAltHeld() && number !== undefined
-  return (
-    <Box position="relative">
-      {showNumber && (
-        <Box
-          as="span"
-          data-testid="row-number"
-          position="absolute"
-          inset="0"
-          display="grid"
-          placeItems="center"
-          fontSize="12px"
-          color="text.dim"
-        >
-          {number}
-        </Box>
-      )}
-      {/* Shown on hover and focus; always on a touch screen, which has no hover. */}
-      <Box
-        opacity="0"
-        visibility={showNumber ? "hidden" : undefined}
-        _groupHover={{ opacity: 1 }}
-        _focusWithin={{ opacity: 1 }}
-        css={{ "@media (hover: none)": { opacity: 1 } }}
-      >
-        {children}
-      </Box>
+  const over = showNumber && (
+    <Box
+      as="span"
+      data-testid="row-number"
+      position="absolute"
+      inset="0"
+      display="grid"
+      placeItems="center"
+      fontSize="12px"
+      color="text.dim"
+    >
+      {number}
     </Box>
+  )
+  return (
+    <MenuSlot starred={starred} over={over || undefined}>
+      {children}
+    </MenuSlot>
   )
 }
 
@@ -571,6 +571,7 @@ function Row({
     workspace: active,
     queued: row.queued,
     held: row.held,
+    starred: row.starred,
     map: row.map,
     session: row.session,
     draft: row.draft,
@@ -648,9 +649,9 @@ function Row({
           />
         </chakra.a>
         <Box flex="none">
-          <MenuSlot number={row.number}>
+          <NumberedMenuSlot number={row.number} starred={row.starred}>
             <ItemMenu item={item} workspaces={workspaces} onRemoved={onRemoved} roving />
-          </MenuSlot>
+          </NumberedMenuSlot>
         </Box>
       </RowFrame>
       {nested && open && (

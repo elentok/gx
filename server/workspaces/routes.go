@@ -19,6 +19,7 @@ var refusals = map[Reason]string{
 	ReasonFollowsEpic:  wire.ReasonWorkspaceFollowsEpic,
 	ReasonNotJoinable:  wire.ReasonWorkspaceNotJoinable,
 	ReasonBadSort:      wire.ReasonWorkspaceBadSort,
+	ReasonNotStarrable: wire.ReasonWorkspaceNotStarrable,
 }
 
 // Routes lists the workspace endpoints. The getter is called per request, so a
@@ -60,7 +61,25 @@ func Routes(get func() *Store, listed func() []wire.Workspace) []wire.Route {
 			wire.WriteJSON(w, res)
 		}}
 	}
+	// star is a web-only write: no socket handler, so no CLI verb.
+	star := func(pattern string, do func(*Store, []string) (wire.TargetsResult, error)) wire.Route {
+		return wire.Route{Pattern: pattern, Web: wire.WebWrite, WebHandler: func(w http.ResponseWriter, r *http.Request) {
+			var req wire.WorkspaceRequest
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			res, err := do(get(), req.Targets)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+			wire.WriteJSON(w, res)
+		}}
+	}
 	return []wire.Route{
+		star("POST /v1/workspaces/star", (*Store).StarTargets),
+		star("POST /v1/workspaces/unstar", (*Store).UnstarTargets),
 		hold("POST /v1/workspaces/hold", func(s *Store, r wire.HoldRequest) (wire.TargetsResult, error) {
 			return s.HoldEpics(r.Targets, r.Yes, r.DryRun)
 		}),

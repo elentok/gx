@@ -210,6 +210,11 @@ restart. `D` and `gx server queue drain` remain as hidden aliases for one releas
 and a person's pause are queue pauses with their own reasons, lifted by Resume. The rate-limit and
 smart-zone pauses lift themselves and show no Resume. _Avoid_: Drain, Draining.
 
+**Starred** — the mark the person puts on a sidebar row, card or draft so it stands out. The server
+keeps it, so every machine shows it. It does not move the row. **Star** and **Unstar** are the two
+actions (Leader then `s` on a page). Unrelated to a **Pinned chart**.
+_Avoid_: favorite, bookmark, pin, highlight
+
 **Start over** — throw away a ticket's work and run it again from its base, keeping a backup branch.
 `gx server tickets start-over`; the UI says "Start over". Replaces the ticket verb `reset`, not
 `git reset`.
@@ -939,13 +944,13 @@ Explicit `ViewStateChanged` emissions remain supported for specialized timing ne
 
 **Leader key** — the one key that says the next key is a gx action. In the TUI it works while an
 embedded terminal has focus, and pressing it twice sends it to the session. In the web UI it opens
-the **Chord box**, even while the person is typing in a text field, and `b` after it toggles the
-**big prompt box**.
+the **Chord box**, even while the person is typing in a text field. After it, `b` focuses the sidebar, Shift+`B` toggles the
+**big prompt box** and `s` stars or unstars the open page.
 _Avoid_: prefix key, escape key.
 
 **Chord box** — the small box at the bottom right that lists the keys that may follow the **Leader
 key**, each with what it does. A key is a letter or a punctuation mark, such as `,` for back. It
-lists only the chords that work on the open page, except the big prompt box chord (Leader then `b`),
+lists only the chords that work on the open page, except the big prompt box chord (Leader then Shift+`B`),
 which shows on every page; its label names what it will do ("Big prompt box" or "Normal prompt
 box").
 _Avoid_: which-key, hint popup.
@@ -1366,7 +1371,7 @@ _Avoid_: client error (a crash in the browser, which is only logged)
 **Prompt box** — the text field where the person writes to an agent or answers a question: the chat
 composer, the design composer and note, the answer boxes, the deny note, the start-over reason and
 the schedule prompt. It is a textarea, or, with vi mode on and a pointer that is not coarse, an
-inline vi box with a **mode pill**. The **big prompt box** setting (Leader then `b`) doubles every
+inline vi box with a **mode pill**. The **big prompt box** setting (Leader then Shift+`B`) doubles every
 prompt box's rows.
 _Avoid_: input, composer (that is one kind of prompt box), text area
 

@@ -36,6 +36,7 @@ const (
 	ReasonUnknownKey   Reason = "no such Design, epic or chat"
 	ReasonFollowsEpic  Reason = "a Queue or Design agent follows its epic; move the epic instead"
 	ReasonNotJoinable  Reason = "only a Design, an epic or a chat can join a workspace"
+	ReasonNotStarrable Reason = "only a Design, an epic or a chat can be Starred"
 )
 
 // ReasonBadSort is a variable because it names the values in wire.Sorts.
@@ -49,6 +50,8 @@ type state struct {
 	// Sorts maps a workspace to its non-default Sort; absent means the default.
 	Sorts map[string]string `json:"sorts,omitempty"`
 	Held  []string          `json:"held"`
+	// Starred lists the starred keys; a file without it loads as nothing Starred.
+	Starred []string `json:"starred,omitempty"`
 }
 
 func (s state) clone() state {
@@ -57,6 +60,7 @@ func (s state) clone() state {
 		Members: maps.Clone(s.Members),
 		Sorts:   maps.Clone(s.Sorts),
 		Held:    slices.Clone(s.Held),
+		Starred: slices.Clone(s.Starred),
 	}
 }
 
@@ -200,6 +204,13 @@ func (s *Store) IsHeld(key string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return slices.Contains(s.st.Held, s.canon(key))
+}
+
+// IsStarred reports whether key is Starred; a Slice key reads its Design's mark.
+func (s *Store) IsStarred(key string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Contains(s.st.Starred, s.canon(key))
 }
 
 // HeldKeys lists the held keys.
@@ -346,6 +357,37 @@ func (s *Store) Unhold(key string) error {
 	})
 }
 
+// Star marks key Starred. Only a key that can join a workspace can be Starred;
+// a Slice epic stars its Design. Starring a Starred key changes nothing.
+func (s *Store) Star(key string) error {
+	return s.write(func() error {
+		if err := s.joinable(key); err != nil {
+			if err == ReasonNotJoinable || err == ReasonFollowsEpic {
+				return ReasonNotStarrable
+			}
+			return err
+		}
+		key = s.canon(key)
+		if !slices.Contains(s.st.Starred, key) {
+			s.st.Starred = append(s.st.Starred, key)
+		}
+		return nil
+	})
+}
+
+// Unstar clears the star on key. It checks nothing, so a stale menu does no harm.
+func (s *Store) Unstar(key string) error { return s.ClearStar(key) }
+
+// ClearStar removes key's star without the Star checks; a key that was never
+// Starred changes nothing.
+func (s *Store) ClearStar(key string) error {
+	return s.write(func() error {
+		key = s.canon(key)
+		s.st.Starred = slices.DeleteFunc(s.st.Starred, func(k string) bool { return k == key })
+		return nil
+	})
+}
+
 // Prune drops members and holds whose key keep rejects.
 func (s *Store) Prune(keep func(key string) bool) error {
 	return s.write(func() error {
@@ -355,6 +397,7 @@ func (s *Store) Prune(keep func(key string) bool) error {
 			}
 		}
 		s.st.Held = slices.DeleteFunc(s.st.Held, func(k string) bool { return !keep(k) })
+		s.st.Starred = slices.DeleteFunc(s.st.Starred, func(k string) bool { return !keep(k) })
 		return nil
 	})
 }

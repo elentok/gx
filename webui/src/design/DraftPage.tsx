@@ -386,6 +386,7 @@ function DraftForm({
           slugInput={slugInput}
           status={status}
           menu={draftMenu.menu}
+          mark={draftMenu.mark}
           onRename={renameFocus}
           onHistory={history.show}
           onPickProject={pickProject}
