@@ -41,9 +41,7 @@ func TestJudgeUsage_ASeededSampleStopsClaims(t *testing.T) {
 	want := wire.VerdictUsagePrefixClaude + "99% of the weekly limit, resets " + reset.UTC().Format(time.RFC3339)
 	var got wire.Explanation
 	testutil.Poll(judgeWait, 250*time.Millisecond, func() bool {
-		if err := json.Unmarshal([]byte(r.Gx(t, "server", "tickets", "explain", ticket, "--json")), &got); err != nil {
-			t.Fatal(err)
-		}
+		got = r.Explain(t, ticket)
 		return strings.HasPrefix(got.Verdict, want)
 	})
 	if !strings.HasPrefix(got.Verdict, want) {

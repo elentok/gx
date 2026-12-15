@@ -50,8 +50,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -359,6 +357,8 @@ type fixture struct {
 	restarted bool
 	// chatCapture is the capture file of a chat-capture scenario; empty elsewhere.
 	chatCapture string
+	// awaitStartNotice: waitReady also waits for the start notice in chatCapture.
+	awaitStartNotice bool
 	// pushURL, pushControl and pushCapture are the fake push service of a PushService scenario.
 	pushURL, pushControl, pushCapture string
 	// devControl is the dev-mode scenario's fake pnpm control file; empty elsewhere.
@@ -368,32 +368,68 @@ type fixture struct {
 	limitsTimed *output.LimitsTimedOutput
 }
 
-// waitReady polls until the server answers with its web URL and Setup code.
-func (f *fixture) waitReady(ctx context.Context, exited <-chan error) (webURL, setupCode string, err error) {
-	deadline := time.Now().Add(30 * time.Second)
+// readyLimit and readyStep bound waitListening; tests shrink them.
+var (
+	readyLimit = 30 * time.Second
+	readyStep  = 50 * time.Millisecond
+)
+
+// waitListening dials the unix socket until something accepts, the server
+// exits, ctx ends or readyLimit passes.
+func waitListening(ctx context.Context, socket string, exited <-chan error) error {
+	deadline := time.Now().Add(readyLimit)
 	for time.Now().Before(deadline) {
+		select {
+		case err := <-exited:
+			return fmt.Errorf("server exited before it answered: %v", err)
+		case <-ctx.Done():
+			return ctx.Err()
+		default:
+		}
+		if conn, err := net.DialTimeout("unix", socket, readyStep); err == nil {
+			_ = conn.Close()
+			return nil
+		}
+		select {
+		case err := <-exited:
+			return fmt.Errorf("server exited before it answered: %v", err)
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(readyStep):
+		}
+	}
+	return fmt.Errorf("server did not answer within %s", readyLimit)
+}
+
+// waitReady waits for the server socket, then reads the web URL and Setup code
+// from the server's API. The Setup code appears once the web listener is up, so
+// that read is retried briefly.
+func (f *fixture) waitReady(ctx context.Context, exited <-chan error) (webURL, setupCode string, err error) {
+	sock := server.SocketPath(f.stateD)
+	if err := waitListening(ctx, sock, exited); err != nil {
+		return "", "", err
+	}
+	cl := apiclient.New(sock)
+	deadline := time.Now().Add(readyLimit)
+	for time.Now().Before(deadline) {
+		if h, herr := cl.Handshake(ctx); herr == nil && h.WebURL != "" {
+			if wi, werr := cl.Web.Info(ctx); werr == nil && !wi.Refused && wi.SetupCode != "" {
+				if !startNoticeSeen(ctx, f) {
+					return "", "", fmt.Errorf("chat capture has no start notice within %s", readyLimit)
+				}
+				plain, _, _ := strings.Cut(h.WebURL, "?")
+				return strings.TrimSuffix(plain, "/"), wi.SetupCode, nil
+			}
+		}
 		select {
 		case err := <-exited:
 			return "", "", fmt.Errorf("server exited before it answered: %v", err)
 		case <-ctx.Done():
 			return "", "", ctx.Err()
-		case <-time.After(200 * time.Millisecond):
-		}
-		out, err := f.cli("server", "status", "--json")
-		if err != nil {
-			continue
-		}
-		var st struct {
-			Running      bool   `json:"running"`
-			WebURL       string `json:"web_url"`
-			WebSetupCode string `json:"web_setup_code"`
-		}
-		if json.Unmarshal(out, &st) == nil && st.Running && st.WebURL != "" && st.WebSetupCode != "" {
-			plain, _, _ := strings.Cut(st.WebURL, "?")
-			return strings.TrimSuffix(plain, "/"), st.WebSetupCode, nil
+		case <-time.After(readyStep):
 		}
 	}
-	return "", "", errors.New("server did not answer within 30s")
+	return "", "", fmt.Errorf("server gave no web URL and Setup code within %s", readyLimit)
 }
 
 func (f *fixture) serverOutput() string {

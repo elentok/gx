@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -37,12 +38,28 @@ import (
 // The binaries Run prepares: gx, the fixture program, fakeclaude, fakecodex, the fake gh and the fake security.
 var GxBin, FixtureBin, FakeBin, FakeCodexBin, FakeGHBin, FakeSecurityBin string
 
-// RunMatches reports whether a -run filter lets a test whose name contains
-// part run: true when there is no filter. A package's shared fixture starts
-// only when it does. Call it from Run's setup, where flags are parsed.
-func RunMatches(part string) bool {
+// RunMatches reports whether the -run filter lets any of the named tests run:
+// true when there is no filter. A package's shared fixture starts only when it
+// does. Call it from Run's setup, where flags are parsed.
+func RunMatches(tests ...string) bool {
 	f := flag.Lookup("test.run")
-	return f == nil || f.Value.String() == "" || strings.Contains(f.Value.String(), part)
+	return f == nil || runFilterMatches(f.Value.String(), tests)
+}
+
+// runFilterMatches matches the filter's top-level element (before the first
+// "/") as a regexp against each name. A filter that is not a usable regexp is
+// unsure, and an unsure match starts the fixture: a wasted start costs less
+// than a test that finds no view.
+func runFilterMatches(filter string, tests []string) bool {
+	top, _, _ := strings.Cut(filter, "/")
+	if top == "" {
+		return true
+	}
+	re, err := regexp.Compile(top)
+	if err != nil {
+		return true
+	}
+	return slices.ContainsFunc(tests, re.MatchString)
 }
 
 // Run is a test package's TestMain: it prepares the binaries, runs setup (which
@@ -55,7 +72,8 @@ func Run(m *testing.M, setup func() (teardown func(), err error)) int {
 		return 1
 	}
 	defer cleanup()
-	flag.Parse() // test.run is unset until flags are parsed
+	defer shared.stopAll((*Running).Kill) // fixtures started by Shared
+	flag.Parse()                          // test.run is unset until flags are parsed
 	capParallel(maxParallelTests)
 	if setup != nil {
 		teardown, err := setup()
@@ -448,11 +466,7 @@ func (r *Running) TryGx(t *testing.T, args ...string) (string, error) {
 
 func (r *Running) TicketStatus(t *testing.T, address string) string {
 	t.Helper()
-	var snap wire.Snapshot
-	if err := json.Unmarshal([]byte(r.Gx(t, "server", "snapshot", "--json")), &snap); err != nil {
-		t.Fatal(err)
-	}
-	for _, tk := range snap.Tickets {
+	for _, tk := range r.Snapshot(t).Tickets {
 		if tk.Address == address {
 			return tk.Status
 		}
@@ -587,15 +601,6 @@ func (r *Running) WaitSnapshot(t *testing.T, web *Web, what string, ok func(wire
 		t.Fatalf("never saw %s; claude_login = %+v, sessions = %+v", what, snap.ClaudeLogin, snap.Sessions)
 	}
 	return snap
-}
-
-func (r *Running) Detail(t *testing.T, address string) wire.TicketDetail {
-	t.Helper()
-	var d wire.TicketDetail
-	if err := json.Unmarshal([]byte(r.Gx(t, "server", "tickets", "detail", address, "--json")), &d); err != nil {
-		t.Fatal(err)
-	}
-	return d
 }
 
 // WaitPermission waits for the approve ticket's agent to block on a prompt the web can approve.

@@ -23,7 +23,7 @@ func TestForkScenarios_SourceHoldsAChatACodexChatAndADesignInForkWs(t *testing.T
 		t.Fatal(err)
 	}
 	placed := map[string]wire.SessionPlacement{}
-	for _, p := range r.snapshot(t).Placements {
+	for _, p := range r.Snapshot(t).Placements {
 		placed[p.Session] = p
 	}
 	var claude, codex, design int
@@ -98,7 +98,7 @@ func TestForkScenarios_ChatDraftHoldsThreeDraftsInForkWs(t *testing.T) {
 		"codex-draft":    "codex|gpt-5.5-codex|high|source|" + spec.BriefForkCodex,
 		"worktree-draft": "claude|opus|max|worktree|" + spec.BriefForkWorktree,
 	}
-	rows := r.snapshot(t).ChatDrafts
+	rows := r.Snapshot(t).ChatDrafts
 	if len(rows) != len(want) {
 		t.Fatalf("chat draft rows = %+v, want %d", rows, len(want))
 	}

@@ -11,16 +11,6 @@ import (
 	"github.com/elentok/gx/server/wire/ops"
 )
 
-func (r *running) stats(t *testing.T, args ...string) wire.Stats {
-	t.Helper()
-	var s wire.Stats
-	out := r.Gx(t, append([]string{"server", "stats", "--json"}, args...)...)
-	if err := json.Unmarshal([]byte(out), &s); err != nil {
-		t.Fatalf("stats %v: %v\n%s", args, err, out)
-	}
-	return s
-}
-
 func sum(v []int) (n int) {
 	for _, x := range v {
 		n += x
@@ -29,9 +19,8 @@ func sum(v []int) (n int) {
 }
 
 func TestStatsPageFixture_EveryCardHasData(t *testing.T) {
-	r := start(t, "stats-page")
-	defer r.Stop(t)
-	s := r.stats(t, "--range", "30")
+	r := sharedStatsPage(t)
+	s := r.Stats(t, 30, "")
 	// The last 8 entries are 7 days ago to today; quiet is 4 days ago.
 	first := len(s.Days) - 8
 	quiet := len(s.Days) - 1 - 4
@@ -116,7 +105,7 @@ func TestStatsPageFixture_EveryCardHasData(t *testing.T) {
 	}
 
 	for _, p := range []string{"demo", "docs-site"} {
-		merged := r.stats(t, "--range", "30", "--project", p).Throughput.TicketsMerged
+		merged := r.Stats(t, 30, p).Throughput.TicketsMerged
 		if sum(merged[len(merged)-8:]) == 0 {
 			t.Errorf("project %s has no merged tickets in the last 8 days", p)
 		}
@@ -140,9 +129,8 @@ func total(v []wire.StatsAmount) (n float64) {
 }
 
 func TestStatsPageFixture_FrictionLaunchGrillingAndHealthHaveData(t *testing.T) {
-	r := start(t, "stats-page")
-	defer r.Stop(t)
-	s := r.stats(t, "--range", "30")
+	r := sharedStatsPage(t)
+	s := r.Stats(t, 30, "")
 	quiet := len(s.Days) - 1 - 4
 
 	g := s.Grilling
@@ -173,7 +161,7 @@ func TestStatsPageFixture_FrictionLaunchGrillingAndHealthHaveData(t *testing.T) 
 	} {
 		events := f.RunEvents
 		if project != "" {
-			events = r.stats(t, "--range", "30", "--project", project).Friction.RunEvents
+			events = r.Stats(t, 30, project).Friction.RunEvents
 		}
 		if got := keys(events); !slices.Equal(got, want) {
 			t.Errorf("run event keys of %q = %v, want %v", project, got, want)
@@ -248,9 +236,9 @@ func TestStatsPageFixture_DataSurvivesWebRestart(t *testing.T) {
 	r := start(t, "stats-page")
 	defer r.Stop(t)
 
-	before := r.stats(t, "--range", "30")
+	before := r.Stats(t, 30, "")
 	r.restartWeb(t)
-	after := r.stats(t, "--range", "30")
+	after := r.Stats(t, 30, "")
 	if !reflect.DeepEqual(before.Cost, after.Cost) {
 		t.Errorf("cost changed over the restart:\n%+v\n%+v", before.Cost, after.Cost)
 	}
@@ -265,7 +253,7 @@ func TestStatsPageFixture_DataSurvivesWebRestart(t *testing.T) {
 		}
 	}
 
-	merged := r.stats(t, "--range", "90").Throughput.TicketsMerged
+	merged := r.Stats(t, 90, "").Throughput.TicketsMerged
 	today := len(merged) - 1
 	for _, span := range [][2]int{{14, 29}, {30, 89}} {
 		if sum(merged[today-span[1]:today-span[0]+1]) == 0 {

@@ -23,7 +23,7 @@ func TestRefusedAskScenario_RefusedFinishThenAskPausesSelfReported(t *testing.T)
 	const addr = "demo:refused-epic/01"
 	// Each check runs a gx subprocess, so it polls once a second.
 	if !testutil.Poll(60*time.Second, time.Second, func() bool { return r.TicketStatus(t, addr) == "needs-answer" }) {
-		t.Logf("history:\n%s", r.Gx(t, "server", "tickets", "history", addr))
+		t.Logf("history: %+v", r.History(t, addr).Events)
 		t.Fatalf("ticket %s is %q, want needs-answer", addr, r.TicketStatus(t, addr))
 	}
 	d := r.Detail(t, addr)
@@ -66,9 +66,9 @@ func TestUsageGatedScenario_ServerSeesTheUsageSample(t *testing.T) {
 	r := start(t, "usage-gated")
 	const gated = "demo:gated-epic/01"
 	if !testutil.Poll(60*time.Second, time.Second, func() bool {
-		return strings.Contains(r.Gx(t, "server", "tickets", "explain", gated), "Claude usage: 99% of the weekly limit")
+		return strings.Contains(r.ExplainText(t, gated), "Claude usage: 99% of the weekly limit")
 	}) {
-		t.Fatalf("explain %s = %q, want the usage gate", gated, r.Gx(t, "server", "tickets", "explain", gated))
+		t.Fatalf("explain %s = %q, want the usage gate", gated, r.ExplainText(t, gated))
 	}
 	r.Stop(t)
 }
@@ -81,7 +81,7 @@ const (
 // Large: a pause could show the wrong reason or offer the wrong recovery action once the live server derives it from real ticket logs and git.
 func TestPausedScenario_OneTicketPerRecoveryPath(t *testing.T) {
 	t.Parallel()
-	r := start(t, "paused")
+	r := readView(t, "paused")
 	cases := []struct {
 		id, reason, action string
 	}{
@@ -112,13 +112,12 @@ func TestPausedScenario_OneTicketPerRecoveryPath(t *testing.T) {
 	if d.Permission.Tool != "Bash command" || d.Permission.Description != agentfake.PermissionCommand || !slices.Contains(d.Actions, wire.ActionApprove) {
 		t.Errorf("approve ticket: permission %+v actions %v, want the Bash prompt and approve", d.Permission, d.Actions)
 	}
-	r.Stop(t)
 }
 
 // roundTypes is the event type of each pause round in the ticket's log.
-func (r *running) roundTypes(t *testing.T, project, epic, id string) []string {
+func roundTypes(t *testing.T, stateDir, project, epic, id string) []string {
 	t.Helper()
-	root := filepath.Dir(filepath.Dir(r.StateDir))
+	root := filepath.Dir(filepath.Dir(stateDir))
 	paths, _ := filepath.Glob(filepath.Join(root, "data", "gx", "tickets", project, epic, "issues", id+"-*.md"))
 	if len(paths) != 1 {
 		t.Fatalf("ticket files for %s = %v", id, paths)
@@ -137,7 +136,7 @@ func (r *running) roundTypes(t *testing.T, project, epic, id string) []string {
 // Large: a pause could write a question round where a repair round belongs, or the reverse, which only the real ticket log written by the server shows.
 func TestPausedScenario_EachPauseHasTheRoundOfItsKind(t *testing.T) {
 	t.Parallel()
-	r := start(t, "paused")
+	r := readView(t, "paused")
 	// A question only where the reply goes to the agent.
 	for id, want := range map[string]string{
 		"03": ticketlog.EventPauseQuestion,
@@ -148,18 +147,17 @@ func TestPausedScenario_EachPauseHasTheRoundOfItsKind(t *testing.T) {
 		"08": ticketlog.EventPauseRepair,
 		"09": ticketlog.EventPauseRepair,
 	} {
-		if got := r.roundTypes(t, "demo", "paused-epic", id); !slices.Equal(got, []string{want}) {
+		if got := roundTypes(t, r.StateDir(), "demo", "paused-epic", id); !slices.Equal(got, []string{want}) {
 			t.Errorf("%s rounds = %v, want [%s]", id, got, want)
 		}
 	}
 	if d := r.Detail(t, pausedEpic+"09"); d.Recommendation == nil || d.Recommendation.Verb != wire.ActionRetry {
 		t.Errorf("09 recommendation = %+v, want retry", d.Recommendation)
 	}
-	repo := filepath.Join(filepath.Dir(filepath.Dir(r.StateDir)), "repo")
+	repo := filepath.Join(filepath.Dir(filepath.Dir(r.StateDir())), "repo")
 	if out, err := exec.Command("git", "-C", repo, "rev-parse", "--verify", "ralph-loop/paused-epic-item-05").CombinedOutput(); err != nil {
 		t.Errorf("05 has no iteration branch: %v\n%s", err, out)
 	}
-	r.Stop(t)
 }
 
 func TestDirtyTrunkScenario_RootPausedOnADirtyCheckout(t *testing.T) {

@@ -63,6 +63,30 @@ func mkControlFIFO(t *testing.T, home, conv string) func() string {
 	}
 }
 
+func TestSeedWaves_GroupsByParent(t *testing.T) {
+	plain := []sessionSpec{{Key: "a"}, {Key: "b"}, {Key: "c"}}
+	waves, err := settleWaves(plain)
+	if err != nil || !reflect.DeepEqual(waves, [][]int{{0, 1, 2}}) {
+		t.Fatalf("no parents: waves = %v, err = %v; want one wave [0 1 2]", waves, err)
+	}
+	forked := []sessionSpec{{Key: "a"}, {Key: "b", ForkOf: "a"}, {Key: "c"}, {Key: "d", ForkOf: "b"}}
+	waves, err = settleWaves(forked)
+	if err != nil || !reflect.DeepEqual(waves, [][]int{{0, 2}, {1}, {3}}) {
+		t.Fatalf("forks: waves = %v, err = %v; want [[0 2] [1] [3]]", waves, err)
+	}
+}
+
+func TestSeedWaves_MissingParentIsAnError(t *testing.T) {
+	for name, list := range map[string][]sessionSpec{
+		"unknown parent": {{Key: "a", ForkOf: "zzz"}},
+		"later parent":   {{Key: "a", ForkOf: "b"}, {Key: "b"}},
+	} {
+		if _, err := settleWaves(list); err == nil || !strings.Contains(err.Error(), "forks") {
+			t.Errorf("%s: err = %v; want a forks error", name, err)
+		}
+	}
+}
+
 func TestFixtureRecords_ConcurrentWrites(t *testing.T) {
 	const writers = 32
 	f := &fixture{}

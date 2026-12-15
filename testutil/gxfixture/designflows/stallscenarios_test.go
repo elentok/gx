@@ -1,7 +1,6 @@
 package designflows
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,7 +10,6 @@ import (
 	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/ralphloop/supervise/startprompt"
-	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/agentfake"
 )
@@ -29,12 +27,8 @@ const (
 // events is the ticket's run-log events of one type.
 func (r *running) events(t *testing.T, addr, typ string) []runlog.Event {
 	t.Helper()
-	var h wire.History
-	if err := json.Unmarshal([]byte(r.Gx(t, "server", "tickets", "history", addr, "--json")), &h); err != nil {
-		t.Fatal(err)
-	}
 	var out []runlog.Event
-	for _, ev := range h.Events {
+	for _, ev := range r.History(t, addr).Events {
 		if ev.Type == typ {
 			out = append(out, ev)
 		}
@@ -58,7 +52,7 @@ func (r *running) waitEvents(t *testing.T, addr, typ string) []runlog.Event {
 func (r *running) requireNotPaused(t *testing.T, addr string) {
 	t.Helper()
 	if s := r.TicketStatus(t, addr); strings.HasPrefix(s, "needs-") {
-		t.Fatalf("ticket %s paused as %q:\n%s", addr, s, r.Gx(t, "server", "tickets", "history", addr))
+		t.Fatalf("ticket %s paused as %q:\n%+v", addr, s, r.History(t, addr).Events)
 	}
 }
 

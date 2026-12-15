@@ -157,8 +157,8 @@ func TestClaudeLogin_AgentFailFailsOnlyTheAgentsTurns(t *testing.T) {
 		status = r.TicketStatus(t, loginTurnsTicket)
 		return status == "done"
 	}) {
-		t.Fatalf("%s status = %q, want done; test requests = %d\nhistory:\n%s",
-			loginTurnsTicket, status, r.testRequests(t), r.Gx(t, "server", "tickets", "history", loginTurnsTicket))
+		t.Fatalf("%s status = %q, want done; test requests = %d\nhistory:\n%+v",
+			loginTurnsTicket, status, r.testRequests(t), r.History(t, loginTurnsTicket).Events)
 	}
 }
 

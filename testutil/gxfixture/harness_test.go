@@ -19,6 +19,21 @@ func start(t *testing.T, scenario string) *running {
 	return &running{fixturetest.Start(t, scenario)}
 }
 
+// reopened reports whether the ticket's history holds a claim-reopened event.
+// A failed read counts as no: the polls run while the server restarts.
+func (r *running) reopened(addr string) bool {
+	h, err := r.TryHistory(addr)
+	if err != nil {
+		return false
+	}
+	for _, ev := range h.Events {
+		if ev.Type == "claim-reopened" {
+			return true
+		}
+	}
+	return false
+}
+
 func startWith(t *testing.T, scenario string, env []string, flags ...string) *running {
 	t.Helper()
 	return &running{fixturetest.StartWith(t, scenario, env, flags...)}

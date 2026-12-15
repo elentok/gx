@@ -136,7 +136,7 @@ func TestUnreadableBlock_FilesOneDraftPerTitleAndCountsRepeats(t *testing.T) {
 		waitDraft(t, f.h, n, step.want)
 	}
 
-	cmd := exec.Command(filepath.Join(gxBin(t), "gx"), "tickets", "show", "demo:follow-ups")
+	cmd := exec.Command(filepath.Join(gxBinDir, "gx"), "tickets", "show", "demo:follow-ups")
 	cmd.Env = cliEnv(t, f.h)
 	out, err := cmd.CombinedOutput()
 	if err != nil || strings.Count(string(out), "Blocked prompt with no card: claude dialog") != 2 {

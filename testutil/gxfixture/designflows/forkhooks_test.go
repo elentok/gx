@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/testutil/gxfixture/fixturetest"
 )
@@ -21,15 +20,6 @@ func (r *running) gxWithStdin(t *testing.T, stdin string, args ...string) (out s
 	cmd.Stdin = strings.NewReader(stdin)
 	b, err := cmd.CombinedOutput()
 	return string(b), err == nil
-}
-
-func (r *running) snapshot(t *testing.T) wire.Snapshot {
-	t.Helper()
-	var snap wire.Snapshot
-	if err := json.Unmarshal([]byte(r.Gx(t, "server", "snapshot", "--json")), &snap); err != nil {
-		t.Fatal(err)
-	}
-	return snap
 }
 
 func forkHook(t *testing.T, r *running, name string, armed bool) {
@@ -60,7 +50,7 @@ func TestForkHooks_SaveFailFailsBothDraftCreatesAndStoresNothing(t *testing.T) {
 	if out, ok := r.gxWithStdin(t, "an idea", designArgs...); ok {
 		t.Fatalf("design draft create worked with save-fail armed:\n%s", out)
 	}
-	if snap := r.snapshot(t); len(snap.ChatDrafts) != 0 || len(snap.DesignDrafts) != 0 {
+	if snap := r.Snapshot(t); len(snap.ChatDrafts) != 0 || len(snap.DesignDrafts) != 0 {
 		t.Fatalf("drafts after the failed creates: chat %+v, design %+v", snap.ChatDrafts, snap.DesignDrafts)
 	}
 
@@ -71,7 +61,7 @@ func TestForkHooks_SaveFailFailsBothDraftCreatesAndStoresNothing(t *testing.T) {
 	if out, ok := r.gxWithStdin(t, "an idea", designArgs...); !ok {
 		t.Fatalf("design draft create after disarming:\n%s", out)
 	}
-	if snap := r.snapshot(t); len(snap.ChatDrafts) != 1 || len(snap.DesignDrafts) != 1 {
+	if snap := r.Snapshot(t); len(snap.ChatDrafts) != 1 || len(snap.DesignDrafts) != 1 {
 		t.Fatalf("drafts after the creates: chat %+v, design %+v", snap.ChatDrafts, snap.DesignDrafts)
 	}
 }
@@ -106,7 +96,7 @@ func TestForkHooks_StartFailKeepsTheDraftThenStartWorks(t *testing.T) {
 
 	forkHook(t, r, "start-fail", false)
 	web.Post(t, "/v1/agents/drafts/start", ops.ChatDraftReadRequest{ID: id})
-	if snap := r.snapshot(t); len(snap.ChatDrafts) != 0 {
+	if snap := r.Snapshot(t); len(snap.ChatDrafts) != 0 {
 		t.Fatalf("chat drafts after a good start = %+v, want none", snap.ChatDrafts)
 	}
 }

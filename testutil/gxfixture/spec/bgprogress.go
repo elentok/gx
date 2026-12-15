@@ -83,6 +83,9 @@ var bgMulti = map[string]func(mapAddr string) []SessionSpec{
 		claude := bgClaudeSession(mapAddr, BgKeyExitedClaude, "background tasks", 0, bgSeed(bgtx.ExitedClaude, nil))
 		codex := bgCodexSession(BgKeyExitedCodex, 0, bgtx.ExitedCodex, nil)
 		claude.Crash, codex.Crash = true, true
+		// The list is ordered by when each session exited, and the flow reads the Claude one first,
+		// so the Codex session settles in the wave after it.
+		codex.ForkOf = BgKeyExitedClaude
 		return []SessionSpec{claude, codex}
 	},
 	// The Claude session is the second one so the Monitor's 20 s are not spent

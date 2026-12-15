@@ -27,8 +27,8 @@ func TestSpendLimitHistory_NoPeriodHasDaysAndNoForecast(t *testing.T) {
 	if s := r.summary(t).SpendLimit; s == nil || s.Forecast == nil || s.Forecast.Status != spendlimit.ForecastStatusNone {
 		t.Errorf("summary spend limit %+v, want a none forecast", s)
 	}
-	c := r.stats(t, "--range", "30").ClaudeSpend
-	if !c.HasSamples || c.Forecast == nil || c.Forecast.Status != spendlimit.ForecastStatusNone || !near(spendDays(r.stats(t, "--range", "30"))[time.Now().AddDate(0, 0, -1).Format(time.DateOnly)], 21) {
+	c := r.Stats(t, 30, "").ClaudeSpend
+	if !c.HasSamples || c.Forecast == nil || c.Forecast.Status != spendlimit.ForecastStatusNone || !near(spendDays(r.Stats(t, 30, ""))[time.Now().AddDate(0, 0, -1).Format(time.DateOnly)], 21) {
 		t.Errorf("spend %+v, want days and a none forecast", c)
 	}
 }

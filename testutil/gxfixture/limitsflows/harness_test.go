@@ -31,6 +31,19 @@ func launch(t *testing.T, register func(func()), scenario string, env []string, 
 	return &running{fixturetest.Launch(t, register, scenario, env, flags...)}
 }
 
+// sharedStatsPage is the stats-page fixture shared by the tests that only read it.
+func sharedStatsPage(t *testing.T) *fixturetest.View {
+	t.Helper()
+	return fixturetest.SharedView(t, "stats-page")
+}
+
 func TestMain(m *testing.M) {
-	os.Exit(fixturetest.Run(m, nil))
+	os.Exit(fixturetest.Run(m, func() (func(), error) {
+		// The seed is slow, so it starts here, outside every test's time
+		// limit. A -run that skips its tests skips the start.
+		return nil, fixturetest.PrestartShared("stats-page",
+			"TestStatsPageFixture_EveryCardHasData", "TestStatsPageFixture_FrictionLaunchGrillingAndHealthHaveData",
+			"TestStatsPageFixture_ClaudeUsageByGroupAndProject", "TestStatsPageFixture_ClaudeUsageCoverageAndBoundary",
+			"TestStatsPageFixture_ClaudeSelectionWithNoSpend")
+	}))
 }

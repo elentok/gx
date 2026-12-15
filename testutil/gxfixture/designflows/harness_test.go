@@ -65,22 +65,56 @@ func TestMain(m *testing.M) {
 				k()
 			}
 		}
-		for _, f := range []struct {
-			part, scenario string
-			into           **running
-		}{{"Blocked", "agents-blocked", &blocked}, {"Workspaces", "workspaces", &workspaces}, {"ProjectNames", "project-names", &projectNames}} {
-			if !fixturetest.RunMatches(f.part) {
+		for _, p := range prestarts {
+			if !fixturetest.RunMatches(p.tests...) {
 				continue
 			}
-			r, err := fixturetest.LaunchProc(func(func()) {}, f.scenario, nil)
+			if p.raw == nil { // a read-only view: Run stops it, readView hands it out
+				if err := fixturetest.PrestartShared(p.scenario, p.tests...); err != nil {
+					return teardown, err
+				}
+				continue
+			}
+			r, err := fixturetest.LaunchProc(func(func()) {}, p.scenario, nil)
 			if r != nil {
-				*f.into = &running{r}
+				*p.raw = &running{r}
 				kills = append(kills, r.Kill)
 			}
 			if err != nil {
-				return teardown, fmt.Errorf("%s fixture: %v", f.scenario, err)
+				return teardown, fmt.Errorf("%s fixture: %v", p.scenario, err)
 			}
 		}
 		return teardown, nil
 	}))
+}
+
+// prestarts is every fixture TestMain starts, by scenario, for the tests that
+// only read it. A scenario starts once, unless a -run skips all its tests.
+// raw is set for a fixture whose tests need the whole *running (stderr
+// attached, gx calls); the rest are read-only views.
+var prestarts = []struct {
+	scenario string
+	tests    []string
+	raw      **running
+}{
+	{"agents-blocked", []string{
+		"TestBlockedScenario_EachKindOfQuestionListsItsCard", "TestBlockedScenario_TheAskingQueueAgentListsATicketAskCard",
+		"TestBlockedScenario_BlockedSessionsSettleBlocked", "TestBlockedScenario_RemainingStatesExist", "TestBlockedScenario_ChatsHoldThePillsAndOutput",
+	}, &blocked},
+	{"workspaces", []string{
+		"TestWorkspacesScenario_SeedsADraftWithNoMembership", "TestWorkspacesScenario_SeedsWorkspacesHoldsAgentsAndACardPerSection",
+		"TestWorkspacesScenario_ServesClaudeLimitsAndTwoPausedEpicFixAgentsOneWorking", "TestWorkspacesScenario_SeedsFixAgentsAndAnInvestigateAgentInOtherAndUnderEpics",
+	}, &workspaces},
+	{"project-names", []string{
+		"TestProjectNamesScenario_SeedsJudgeRows", "TestProjectNamesScenario_SeedsAgentsAndTheHomeWorkspace",
+		"TestProjectNamesScenario_SeedsTheDefaultWorkspaceCards", "TestProjectNamesScenario_SeedsChatsAndDrafts",
+	}, &projectNames},
+	{"paused", []string{"TestPausedScenario_OneTicketPerRecoveryPath", "TestPausedScenario_EachPauseHasTheRoundOfItsKind"}, nil},
+	{"design", []string{"TestDesignScenario_HasATimedDoneTicket", "TestDesignScenario_StampsTheMapsDesignStart"}, nil},
+}
+
+// readView is the shared read-only fixture of a nil-raw scenario in prestarts.
+func readView(t *testing.T, scenario string) *fixturetest.View {
+	t.Helper()
+	return fixturetest.SharedView(t, scenario)
 }

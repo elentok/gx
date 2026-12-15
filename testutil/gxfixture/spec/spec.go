@@ -258,10 +258,6 @@ type Scenario struct {
 	Steps [][]string
 	// Sessions are created in order once the server is up, as `gx agents create` makes them.
 	Sessions []SessionSpec
-	// SettleSessionsTogether still creates Sessions in order, but settles them all at once
-	// instead of each before the next, so a scenario of many sessions seeds fast. A session
-	// whose spec depends on an earlier one settling must not set it.
-	SettleSessionsTogether bool
 	// DeadSessions is how many prompt-less sessions are created together, after Sessions,
 	// then all crashed, so a large dead set seeds fast.
 	DeadSessions int
@@ -457,6 +453,9 @@ type SessionSpec struct {
 	Prompt  string
 	// Name is the session's name; empty leaves the server's own.
 	Name string
+	// ForkOf is the Key of an earlier session this one forks from; it settles in a later
+	// wave than that session. Sessions that name no parent settle together.
+	ForkOf string
 	// Dir is the directory the session runs in, with RootToken for the fixture root;
 	// empty runs it in the project repo.
 	Dir string

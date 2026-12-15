@@ -56,9 +56,7 @@ func TestProjectNamesScenario_SeedsAgentsAndTheHomeWorkspace(t *testing.T) {
 		if err := json.Unmarshal([]byte(r.Gx(t, "agents", "list", "--json")), &sessions); err != nil {
 			t.Fatal(err)
 		}
-		if err := json.Unmarshal([]byte(r.Gx(t, "server", "snapshot", "--json")), &snap); err != nil {
-			t.Fatal(err)
-		}
+		snap = r.Snapshot(t)
 		placed := map[string]wire.SessionPlacement{}
 		for _, p := range snap.Placements {
 			placed[p.Session] = p

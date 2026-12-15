@@ -35,58 +35,69 @@ type sessionSeeder struct{ *fixture }
 
 func sessionsOf(f *fixture) sessionSeeder { return sessionSeeder{f} }
 
-// seedSessions creates the scenario's sessions one at a time, each settled
-// before the next so the list keeps creation order.
+// seedSessions creates the scenario's sessions one at a time, in list order so
+// the session list keeps it, then settles them in waves: all at once, except a
+// fork, which settles after the wave of its parent. A scenario of two dozen
+// sessions waits out one session's start-up, not twenty-four.
 func (f sessionSeeder) seedSessions(sc scenario) error {
-	if sc.SettleSessionsTogether {
-		if err := f.seedSessionsTogether(sc); err != nil {
-			return err
-		}
-		return f.seedDeadSessions(sc)
-	}
+	var specs []sessionSpec
 	for _, s := range sc.Sessions {
 		// A Codex session cannot start while codex is off PATH, which is the
 		// state the missing-harness flows need.
 		if s.Harness == "codex" && !f.codex {
 			continue
 		}
-		if err := f.seedSession(sc, s); err != nil {
+		specs = append(specs, s)
+	}
+	waves, err := settleWaves(specs)
+	if err != nil {
+		return err
+	}
+	ids := make([]string, len(specs))
+	for i, s := range specs {
+		if ids[i], err = f.createSpecSession(sc, s); err != nil {
 			return fmt.Errorf("session in %s: %w", s.Project, err)
+		}
+	}
+	for _, wave := range waves {
+		errs := make([]error, len(wave))
+		var wg sync.WaitGroup
+		for j, i := range wave {
+			wg.Go(func() {
+				if err := f.settleSession(specs[i], ids[i]); err != nil {
+					errs[j] = fmt.Errorf("session in %s: %w", specs[i].Project, err)
+				}
+			})
+		}
+		wg.Wait()
+		if err := errors.Join(errs...); err != nil {
+			return err
 		}
 	}
 	return f.seedDeadSessions(sc)
 }
 
-// seedSessionsTogether creates the sessions one at a time, so the list keeps
-// creation order, then settles them all at once: a scenario of two dozen
-// sessions waits out one session's start-up, not twenty-four.
-func (f sessionSeeder) seedSessionsTogether(sc scenario) error {
-	type created struct {
-		spec sessionSpec
-		id   string
-	}
-	var all []created
-	for _, s := range sc.Sessions {
-		if s.Harness == "codex" && !f.codex {
-			continue
-		}
-		id, err := f.createSpecSession(sc, s)
-		if err != nil {
-			return fmt.Errorf("session in %s: %w", s.Project, err)
-		}
-		all = append(all, created{s, id})
-	}
-	errs := make([]error, len(all))
-	var wg sync.WaitGroup
-	for i, c := range all {
-		wg.Go(func() {
-			if err := f.settleSession(c.spec, c.id); err != nil {
-				errs[i] = fmt.Errorf("session in %s: %w", c.spec.Project, err)
+// settleWaves groups session indexes into settle waves, each in list order. A
+// session with no ForkOf is in wave 0; a fork is one wave after its parent. The
+// parent must be an earlier session in the list, else the error names it
+// (a Codex session skipped for a missing codex is not in the list).
+func settleWaves(sessions []sessionSpec) ([][]int, error) {
+	depth := make([]int, len(sessions))
+	var waves [][]int
+	for i, s := range sessions {
+		if s.ForkOf != "" {
+			p := slices.IndexFunc(sessions[:i], func(o sessionSpec) bool { return o.Key == s.ForkOf })
+			if p < 0 {
+				return nil, fmt.Errorf("session in %s forks %q, which is not an earlier seeded session", s.Project, s.ForkOf)
 			}
-		})
+			depth[i] = depth[p] + 1
+		}
+		if depth[i] == len(waves) {
+			waves = append(waves, nil)
+		}
+		waves[depth[i]] = append(waves[depth[i]], i)
 	}
-	wg.Wait()
-	return errors.Join(errs...)
+	return waves, nil
 }
 
 // seedDeadSessions creates sc.DeadSessions sessions concurrently, then crashes
@@ -123,14 +134,6 @@ func (f sessionSeeder) seedDeadSessions(sc scenario) error {
 		}
 	}
 	return nil
-}
-
-func (f sessionSeeder) seedSession(sc scenario, s sessionSpec) error {
-	id, err := f.createSpecSession(sc, s)
-	if err != nil {
-		return err
-	}
-	return f.settleSession(s, id)
 }
 
 func (f sessionSeeder) createSpecSession(sc scenario, s sessionSpec) (string, error) {

@@ -24,7 +24,15 @@ func TestAnswerFinishedScenario_AnsweringAFinishedAgentIsAdopted(t *testing.T) {
 	// The token of the first ask, as an open Answer form holds it.
 	d := r.Detail(t, addr)
 	r.Gx(t, "server", "tickets", "resume", addr)
-	pauses := func() int { return strings.Count(r.Gx(t, "server", "tickets", "history", addr), "\tpaused\t") }
+	pauses := func() int {
+		n := 0
+		for _, ev := range r.History(t, addr).Events {
+			if ev.Type == "paused" {
+				n++
+			}
+		}
+		return n
+	}
 	if !testutil.Poll(90*time.Second, 100*time.Millisecond, func() bool { return pauses() == 2 }) {
 		t.Fatalf("the relaunched agent never paused the ticket again (%d pauses)", pauses())
 	}

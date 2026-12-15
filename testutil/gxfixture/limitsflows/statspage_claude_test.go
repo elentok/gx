@@ -149,13 +149,12 @@ func dayOf(now time.Time, ago int) string {
 }
 
 func TestStatsPageFixture_ClaudeUsageByGroupAndProject(t *testing.T) {
-	r := start(t, "stats-page")
-	defer r.Stop(t)
-	r.waitMigrated(t)
+	r := sharedStatsPage(t)
+	r.WaitMigrated(t)
 	now := time.Now()
 	seed := limitseed.ClaudeSeedWithOpenings(now)
 
-	all := r.stats(t, "--range", "30")
+	all := r.Stats(t, 30, "")
 	checkClaude(t, "all projects", all.ClaudeUsage, expectClaude(seed.Transcripts, func(tr limitseed.ClaudeTranscript) bool { return !tr.Late }))
 	// The legacy cost rows and the limit burn stay beside the corrected usage.
 	if len(all.Cost.Groups) == 0 || len(all.LimitBurn.ClaudeWeekly.Days) == 0 {
@@ -163,7 +162,7 @@ func TestStatsPageFixture_ClaudeUsageByGroupAndProject(t *testing.T) {
 	}
 
 	// The demo read drops the unassigned root and the second project's usage.
-	demo := r.stats(t, "--range", "30", "--project", limitseed.Project)
+	demo := r.Stats(t, 30, limitseed.Project)
 	checkClaude(t, "demo", demo.ClaudeUsage, expectClaude(seed.Transcripts, func(tr limitseed.ClaudeTranscript) bool {
 		return !tr.Late && tr.Project == limitseed.Project
 	}))
@@ -171,12 +170,11 @@ func TestStatsPageFixture_ClaudeUsageByGroupAndProject(t *testing.T) {
 
 // Large: the boundary day, observed-zero day and weekly partial need the served stats API; the ledger test misses them.
 func TestStatsPageFixture_ClaudeUsageCoverageAndBoundary(t *testing.T) {
-	r := start(t, "stats-page")
-	defer r.Stop(t)
-	r.waitMigrated(t)
+	r := sharedStatsPage(t)
+	r.WaitMigrated(t)
 	now := time.Now()
 	d := limitseed.ClaudeDaysAt(now)
-	u := r.stats(t, "--range", "30").ClaudeUsage
+	u := r.Stats(t, 30, "").ClaudeUsage
 
 	for name, c := range map[string]struct {
 		ago  int
@@ -220,7 +218,7 @@ func TestStatsPageFixture_ClaudeUsageCollectedAfterRebuildSurvivesRestart(t *tes
 	}
 	today := dayOf(now, 0)
 	todayGroup := func() claudeusage.Group {
-		day, _ := claudeDay(r.stats(t, "--range", "30").ClaudeUsage, today)
+		day, _ := claudeDay(r.Stats(t, 30, "").ClaudeUsage, today)
 		for _, g := range day.Groups {
 			if g.Group == root.Group {
 				return g
@@ -263,7 +261,7 @@ func TestStatsPageFixture_ClaudeUsageCollectedAfterRebuildSurvivesRestart(t *tes
 	waitUntil(t, "the rescan after restart", func() bool { return sameAmount(todayGroup().Amount, both) })
 	check("after restart", both)
 	// The earlier days still count once.
-	checkClaude(t, "after restart", r.stats(t, "--range", "30").ClaudeUsage, expectClaude(seed.Transcripts, func(tr limitseed.ClaudeTranscript) bool { return !tr.Late || tr.Session == "seed-late" }))
+	checkClaude(t, "after restart", r.Stats(t, 30, "").ClaudeUsage, expectClaude(seed.Transcripts, func(tr limitseed.ClaudeTranscript) bool { return !tr.Late || tr.Session == "seed-late" }))
 }
 
 // lateOf is the late transcript of a root's child file.
@@ -299,7 +297,7 @@ func TestStatsPageFixture_ClaudeOverlapSurvivesRebuildCollectRestartAndPrune(t *
 	seed := limitseed.ClaudeSeedWithOpenings(now)
 	d := limitseed.ClaudeDaysAt(now)
 	grown, afterPrune := lateOf(t, seed, "grown"), lateOf(t, seed, "after-prune")
-	usage := func() claudeusage.Usage { return r.stats(t, "--range", "30").ClaudeUsage }
+	usage := func() claudeusage.Usage { return r.Stats(t, 30, "").ClaudeUsage }
 	// A response is one amount per request and message pair, whatever copies exist.
 	groupOn := func(u claudeusage.Usage, ago int) claudeusage.Amount {
 		day, _ := claudeDay(u, dayOf(now, ago))
@@ -351,10 +349,9 @@ func TestStatsPageFixture_ClaudeOverlapSurvivesRebuildCollectRestartAndPrune(t *
 }
 
 func TestStatsPageFixture_ClaudeSelectionWithNoSpend(t *testing.T) {
-	r := start(t, "stats-page")
-	defer r.Stop(t)
-	r.waitMigrated(t)
-	u := r.stats(t, "--range", "30", "--project", "no-such-project").ClaudeUsage
+	r := sharedStatsPage(t)
+	r.WaitMigrated(t)
+	u := r.Stats(t, 30, "no-such-project").ClaudeUsage
 	if len(u.Days) == 0 {
 		t.Fatal("the selection has no days")
 	}

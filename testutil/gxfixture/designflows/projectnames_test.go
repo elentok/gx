@@ -17,7 +17,7 @@ var projectNames *running
 func sharedProjectNames(t *testing.T) *running {
 	t.Helper()
 	if projectNames == nil {
-		t.Skip("the project-names fixture is not running: -run skipped the ProjectNames tests")
+		t.Fatal("the project-names fixture did not start: its prestarts entry does not list this test")
 	}
 	projectNames.AttachStderr(t)
 	return projectNames
@@ -92,10 +92,7 @@ func TestProjectNamesScenario_SeedsChatsAndDrafts(t *testing.T) {
 		t.Errorf("tmux chat project = %q (found %v), want an empty project; chats %v", p, ok, projectOf)
 	}
 
-	var snap wire.Snapshot
-	if err := json.Unmarshal([]byte(r.Gx(t, "server", "snapshot", "--json")), &snap); err != nil {
-		t.Fatal(err)
-	}
+	snap := r.Snapshot(t)
 	if len(snap.DesignDrafts) != 1 || snap.DesignDrafts[0].Label != "Untitled design" ||
 		snap.DesignDrafts[0].Project != "gx" || snap.DesignDrafts[0].Workspace != "Default workspace" {
 		t.Errorf("design drafts = %+v, want one \"Untitled design\" in gx in the Default workspace", snap.DesignDrafts)
@@ -111,9 +108,7 @@ func TestProjectNamesScenario_SeedsChatsAndDrafts(t *testing.T) {
 		if err := json.Unmarshal([]byte(r.Gx(t, "agents", "list", "--json")), &sessions); err != nil {
 			t.Fatal(err)
 		}
-		if err := json.Unmarshal([]byte(r.Gx(t, "server", "snapshot", "--json")), &snap); err != nil {
-			t.Fatal(err)
-		}
+		snap = r.Snapshot(t)
 		placed := map[string]wire.SessionPlacement{}
 		for _, p := range snap.Placements {
 			placed[p.Session] = p

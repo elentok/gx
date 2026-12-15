@@ -111,7 +111,7 @@ func (r *running) checkFullPromoteScenario(t *testing.T) {
 	}
 	r.checkListedImages(t, spec.PromoteMap)
 	// The map is the one member this scenario moves.
-	ws := r.snapshot(t).Workspaces
+	ws := r.Snapshot(t).Workspaces
 	if !slices.ContainsFunc(ws, func(w wire.Workspace) bool { return w.Name == spec.PromoteWorkspace && w.Members == 1 }) {
 		t.Errorf("workspaces = %+v, want the map in %q", ws, spec.PromoteWorkspace)
 	}

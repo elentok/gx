@@ -40,15 +40,17 @@ func TestJudgeShapes_TheLimitedTicketHoldsOtherClaudeClaims(t *testing.T) {
 	// The hold starts when the worker reports the limit, so a ticket queued
 	// before that is still claimed.
 	testutil.WaitFor(t, judgeWait, "the rate limit of "+limited, func() bool {
-		return strings.Contains(r.Gx(t, "server", "snapshot", "--json"), `"rate-limited"`)
+		b, err := json.Marshal(r.Snapshot(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Contains(string(b), `"`+wire.VerdictRateLimited+`"`)
 	})
 	r.Gx(t, "server", "queue", "add", other)
 
 	var got wire.Explanation
 	if !testutil.Poll(judgeWait, 250*time.Millisecond, func() bool {
-		if err := json.Unmarshal([]byte(r.Gx(t, "server", "tickets", "explain", other, "--json")), &got); err != nil {
-			t.Fatal(err)
-		}
+		got = r.Explain(t, other)
 		// The verdict names the reset time after the reason.
 		return strings.HasPrefix(got.Verdict, wire.VerdictRateLimited)
 	}) {

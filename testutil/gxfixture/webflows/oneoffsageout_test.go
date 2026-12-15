@@ -1,7 +1,6 @@
 package webflows
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -9,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
 	"github.com/elentok/gx/tickets"
@@ -51,10 +49,7 @@ func oneOffsKept(t *testing.T) map[string][]string {
 // snapshotOneOffs is the sorted titles of demo's one-offs in the snapshot, by epic.
 func (r *running) snapshotOneOffs(t *testing.T) map[string][]string {
 	t.Helper()
-	var snap wire.Snapshot
-	if err := json.Unmarshal([]byte(r.Gx(t, "server", "snapshot", "--json")), &snap); err != nil {
-		t.Fatal(err)
-	}
+	snap := r.Snapshot(t)
 	titles := map[string][]string{}
 	for _, tk := range snap.Tickets {
 		for epic := range oneOffsAgedOut {

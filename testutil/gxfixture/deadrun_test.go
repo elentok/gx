@@ -89,7 +89,7 @@ func TestDeadRunEmptyReopens(t *testing.T) {
 	// The epic is still queued, so the reopened ticket is claimed again at once;
 	// the reopen shows in its history.
 	if !testutil.Poll(60*time.Second, time.Second, func() bool {
-		return strings.Contains(r.Gx(t, "server", "tickets", "history", spec.DeadRunTicket), "claim-reopened")
+		return r.reopened(spec.DeadRunTicket)
 	}) {
 		t.Fatal("the restart did not reopen the ticket")
 	}

@@ -17,7 +17,7 @@ import (
 
 func TestQuestionScenarios_OneOffQuestionIsPausedAgentAsk(t *testing.T) {
 	t.Parallel()
-	r := start(t, "one-off-question")
+	r := fixturetest.SharedView(t, "one-off-question")
 	d := r.Detail(t, "demo:one-offs/01")
 	if r.TicketStatus(t, "demo:one-offs/01") != askedStatus {
 		t.Errorf("status = %q, want %q", r.TicketStatus(t, "demo:one-offs/01"), askedStatus)
@@ -30,7 +30,6 @@ func TestQuestionScenarios_OneOffQuestionIsPausedAgentAsk(t *testing.T) {
 			t.Errorf("actions = %v, want %s", d.Actions, want)
 		}
 	}
-	r.Stop(t)
 }
 
 // Large: the agent-not-ready refusal needs a real blocked agent behind the answer route.
@@ -112,7 +111,7 @@ func TestQuestionScenarios_OptionPreviewUnknownShapeListsTheKnownOnes(t *testing
 
 func TestQuestionScenarios_LongAndShortAgentQuestions(t *testing.T) {
 	t.Parallel()
-	r := start(t, "long-question")
+	r := fixturetest.SharedView(t, "long-question")
 	long := r.Detail(t, "demo:long-question-epic/01")
 	short := r.Detail(t, "demo:long-question-epic/02")
 
@@ -148,5 +147,4 @@ func TestQuestionScenarios_LongAndShortAgentQuestions(t *testing.T) {
 	if len(short.Latest.Options) != 3 || short.Latest.Recommended != "b" || short.Latest.Handoff == "" {
 		t.Errorf("short latest = %+v, want the same options, recommended b and a handoff", short.Latest)
 	}
-	r.Stop(t)
 }

@@ -121,9 +121,9 @@ func TestUnitedScenarioHasACardPerSectionAndReason(t *testing.T) {
 }
 
 // issueFiles is the ticket files of an epic on disk, by file name.
-func (r *running) issueFiles(t *testing.T, project, epic string) map[string]string {
+func issueFiles(t *testing.T, stateDir, project, epic string) map[string]string {
 	t.Helper()
-	root := filepath.Dir(filepath.Dir(r.StateDir))
+	root := filepath.Dir(filepath.Dir(stateDir))
 	dir := filepath.Join(root, "data", "gx", "tickets", project, epic, "issues")
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -165,7 +165,7 @@ func TestManyDoneScenario_FiveMergedWithDistinctCloseTimesAndOneOpen(t *testing.
 	r := start(t, "many-done")
 	closed := map[string]bool{}
 	open := 0
-	for name, data := range r.issueFiles(t, "demo", "many-done-epic") {
+	for name, data := range issueFiles(t, r.StateDir, "demo", "many-done-epic") {
 		switch {
 		case strings.Contains(data, "status: done\n"):
 			_, after, ok := strings.Cut(data, "done_at: ")

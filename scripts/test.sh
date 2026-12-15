@@ -103,7 +103,7 @@ run_step race env GOMAXPROCS=1 "$gx" brief go-test -race -timeout=10m -count=1 "
 pids=("$!")
 run_step go env GX_TEST_FIXTURE_BIN_DIR="$fixture_bins" "$gx" brief go-test -timeout=10m -count=1 -skip "^${burst_test}\$" "${other_pkgs[@]}" &
 pids+=("$!")
-run_step server "$gx" brief go-test -timeout=10m -count=1 ./server/... &
+run_step server env GX_TEST_FIXTURE_BIN_DIR="$fixture_bins" "$gx" brief go-test -timeout=10m -count=1 ./server/... &
 pids+=("$!")
 run_step web make web-test GX="$gx" WEB_TEST_WORKERS=1 &
 pids+=("$!")

@@ -14,133 +14,19 @@ import (
 
 	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/server/wire"
-	"github.com/elentok/gx/testutil/gxfixture/limitseed"
 )
 
-var localMidnight = limitseed.LocalMidnight
-
-type seededHistory struct {
-	Samples map[string][]wire.LimitSample `json:"samples"`
-	Latest  map[string]wire.LimitSample   `json:"latest"`
-}
-
-func readSeededHistory(t *testing.T, stateDir string) seededHistory {
-	t.Helper()
-	data, err := os.ReadFile(filepath.Join(stateDir, "limit-history.json"))
-	if err != nil {
+// Large: a seeded shape could load differently in the live server, which only a started fixture shows.
+// The per-shape numbers are asserted on the seed in limitseed's TestShapes_SeedTheHistory.
+func TestLimitBurnFixture_ServerLoadsSeededShape(t *testing.T) {
+	r := startWith(t, "limit-burn", nil, "--shape", "menu")
+	defer r.Stop(t)
+	var sum wire.UsageSummary
+	if err := json.Unmarshal([]byte(r.Gx(t, "usage", "summary", "--json")), &sum); err != nil {
 		t.Fatal(err)
 	}
-	var h seededHistory
-	if err := json.Unmarshal(data, &h); err != nil {
-		t.Fatal(err)
-	}
-	return h
-}
-
-// dayGain is how much a limit rose within one local day (daysAgo 0 is today):
-// the last sample of the day minus the last one before it.
-func dayGain(samples []wire.LimitSample, now time.Time, daysAgo int) float64 {
-	m := localMidnight(now).AddDate(0, 0, -daysAgo)
-	var before, last float64
-	for _, s := range samples {
-		at := time.Unix(s.ReceivedAt, 0)
-		switch {
-		case at.Before(m):
-			before = s.UsedPercentage
-		case at.Before(m.AddDate(0, 0, 1)):
-			last = s.UsedPercentage
-		}
-	}
-	return last - before
-}
-
-func daysCovered(samples []wire.LimitSample, now time.Time) int {
-	if len(samples) == 0 {
-		return 0
-	}
-	first := localMidnight(time.Unix(samples[0].ReceivedAt, 0))
-	return int(localMidnight(now).Sub(first).Round(24*time.Hour)/(24*time.Hour)) + 1
-}
-
-// Large: a shape could seed a history the live server reads differently, which only a started fixture shows.
-func TestLimitBurnFixture_ShapesSeedTheHistory(t *testing.T) {
-	for _, tc := range []struct {
-		shape string
-		check func(t *testing.T, now time.Time, l wire.UsageLimits, h seededHistory)
-	}{
-		{"", func(t *testing.T, now time.Time, l wire.UsageLimits, h seededHistory) {
-			if l.SevenDay == nil || l.SevenDay.UsedPercentage != 81 {
-				t.Errorf("default shape is not menu: %+v", l)
-			}
-		}},
-		{"menu", func(t *testing.T, now time.Time, l wire.UsageLimits, h seededHistory) {
-			if l.FiveHour == nil || l.SevenDay == nil || l.SevenDay.UsedPercentage != 81 {
-				t.Fatalf("want Claude 5h and weekly at 81%%: %+v", l)
-			}
-			claude := h.Samples[wire.LimitIDClaudeWeekly]
-			if got := daysCovered(claude, now); got < 7 {
-				t.Errorf("Claude weekly history covers %d days, want 7", got)
-			}
-			if today, yesterday := dayGain(claude, now, 0), dayGain(claude, now, 1); today != 7 || yesterday != 5 {
-				t.Errorf("Claude weekly gained %v today and %v yesterday, want 7 and 5", today, yesterday)
-			}
-			if codex := h.Latest[wire.LimitIDCodexWeekly]; codex.UsedPercentage != 40 || codex.ResetsAt <= now.Unix() {
-				t.Errorf("Codex weekly latest = %+v, want 40%% with the reset ahead", codex)
-			}
-			for _, id := range []string{wire.LimitIDClaude5h, wire.LimitIDCodex5h} {
-				if len(h.Samples[id]) == 0 {
-					t.Errorf("no history for %s", id)
-				}
-			}
-		}},
-		{"few-days", func(t *testing.T, now time.Time, l wire.UsageLimits, h seededHistory) {
-			if l.SevenDay == nil || l.SevenDay.UsedPercentage != 22 {
-				t.Fatalf("want Claude weekly at 22%%: %+v", l)
-			}
-			claude := h.Samples[wire.LimitIDClaudeWeekly]
-			if first := time.Unix(claude[0].ReceivedAt, 0); first.Before(localMidnight(now)) || !first.Before(now) {
-				t.Errorf("first sample at %v, want earlier today", first)
-			}
-			if _, ok := h.Latest[wire.LimitIDCodexWeekly]; ok || len(h.Samples[wire.LimitIDCodexWeekly]) > 0 {
-				t.Errorf("Codex data seeded: %+v", h.Samples)
-			}
-		}},
-		{"stale", func(t *testing.T, now time.Time, l wire.UsageLimits, h seededHistory) {
-			for _, id := range []string{wire.LimitIDClaudeWeekly, wire.LimitIDCodexWeekly} {
-				samples := h.Samples[id]
-				if got := daysCovered(samples, now); got < 7 {
-					t.Errorf("%s history covers %d days, want 7", id, got)
-				}
-				latest := h.Latest[id]
-				if age := now.Sub(time.Unix(latest.ReceivedAt, 0)); age < 10*time.Minute {
-					t.Errorf("%s newest reading %v old, want over 10m", id, age)
-				}
-				if latest.ResetsAt <= now.Unix() {
-					t.Errorf("%s reset is not in the future", id)
-				}
-			}
-		}},
-		{"past-reset", func(t *testing.T, now time.Time, l wire.UsageLimits, h seededHistory) {
-			if l.SevenDay == nil || l.SevenDay.ResetsAt >= now.Unix() {
-				t.Errorf("weekly reset is not in the past: %+v", l.SevenDay)
-			} else if l.SevenDay.Chip == nil {
-				t.Error("past-reset weekly row has no chip")
-			}
-		}},
-	} {
-		t.Run(tc.shape, func(t *testing.T) {
-			var flags []string
-			if tc.shape != "" {
-				flags = []string{"--shape", tc.shape}
-			}
-			r := startWith(t, "limit-burn", nil, flags...)
-			defer r.Stop(t)
-			var sum wire.UsageSummary
-			if err := json.Unmarshal([]byte(r.Gx(t, "usage", "summary", "--json")), &sum); err != nil {
-				t.Fatal(err)
-			}
-			tc.check(t, time.Now(), sum.Limits, readSeededHistory(t, r.StateDir))
-		})
+	if sum.Limits.SevenDay == nil || sum.Limits.SevenDay.UsedPercentage != 81 {
+		t.Errorf("want Claude weekly at 81%%: %+v", sum.Limits)
 	}
 }
 

@@ -20,7 +20,7 @@ func (r *running) waitPaused(t *testing.T, addr string) string {
 	if !testutil.Poll(2*time.Minute, 500*time.Millisecond, func() bool {
 		return strings.HasPrefix(r.TicketStatus(t, addr), "needs-")
 	}) {
-		t.Fatalf("ticket %s never paused:\n%s", addr, r.Gx(t, "server", "tickets", "history", addr))
+		t.Fatalf("ticket %s never paused:\n%+v", addr, r.History(t, addr).Events)
 	}
 	return r.Gx(t, "tickets", "paused", addr)
 }

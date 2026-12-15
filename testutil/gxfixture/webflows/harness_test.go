@@ -1,6 +1,7 @@
 package webflows
 
 import (
+	"fmt"
 	"os"
 	"testing"
 
@@ -31,6 +32,20 @@ func launch(t *testing.T, register func(func()), scenario string, env []string, 
 	return &running{fixturetest.Launch(t, register, scenario, env, flags...)}
 }
 
+// The read-only tests of one seeded scenario share one server. Started in
+// TestMain, outside every test's time limit; Run stops them.
+var readOnlyTests = map[string][]string{
+	"one-off-question": {"TestQuestionScenarios_OneOffQuestionIsPausedAgentAsk"},
+	"long-question":    {"TestQuestionScenarios_LongAndShortAgentQuestions"},
+}
+
 func TestMain(m *testing.M) {
-	os.Exit(fixturetest.Run(m, nil))
+	os.Exit(fixturetest.Run(m, func() (func(), error) {
+		for scenario, tests := range readOnlyTests {
+			if err := fixturetest.PrestartShared(scenario, tests...); err != nil {
+				return nil, fmt.Errorf("%s fixture: %v", scenario, err)
+			}
+		}
+		return nil, nil
+	}))
 }

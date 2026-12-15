@@ -21,6 +21,23 @@ type Line struct {
 	ParseMode string    `json:"parse_mode,omitempty"`
 }
 
+// WaitContains polls the capture file until it holds text, stop closes or
+// limit passes. It reports whether the text showed up.
+func WaitContains(path, text string, step, limit time.Duration, stop <-chan struct{}) bool {
+	deadline := time.Now().Add(limit)
+	for time.Now().Before(deadline) {
+		if data, _ := os.ReadFile(path); strings.Contains(string(data), text) {
+			return true
+		}
+		select {
+		case <-stop:
+			return false
+		case <-time.After(step):
+		}
+	}
+	return false
+}
+
 // Server is a running capture endpoint.
 type Server struct {
 	srv *http.Server

@@ -135,10 +135,7 @@ func TestPages_PlainScenarioHasHome(t *testing.T) {
 func TestDraftHistoryScenario_StartsWithPagesAndIdleSessions(t *testing.T) {
 	t.Parallel()
 	r := start(t, "draft-history")
-	var snap wire.Snapshot
-	if err := json.Unmarshal([]byte(r.Gx(t, "server", "snapshot", "--json")), &snap); err != nil {
-		t.Fatal(err)
-	}
+	snap := r.Snapshot(t)
 	if len(snap.DesignDrafts) != 1 || len(snap.ChatDrafts) != 1 {
 		t.Errorf("drafts: design %+v, chat %+v, want one each", snap.DesignDrafts, snap.ChatDrafts)
 	}

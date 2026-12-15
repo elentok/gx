@@ -58,11 +58,7 @@ func TestLaunchFailScenario_TheTicketPausesWithTheErrorAndNothingReadsLaunching(
 		t.Errorf("ticket page launch step = %+v, want none", d.Stats.LaunchStep)
 	}
 
-	var snap wire.Snapshot
-	if err := json.Unmarshal([]byte(r.Gx(t, "server", "snapshot", "--json")), &snap); err != nil {
-		t.Fatal(err)
-	}
-	for _, tk := range snap.Tickets {
+	for _, tk := range r.Snapshot(t).Tickets {
 		if tk.Address == launchTicket && tk.LaunchStep != (wire.LaunchStep{}) {
 			t.Errorf("queue row launch step = %+v, want none", tk.LaunchStep)
 		}
@@ -78,7 +74,7 @@ func TestEpicAtCapScenario_TheHeldTicketIsCappedAndLoweringTheCapNamesTheOverCap
 	t.Parallel()
 	r := start(t, "epic-at-cap")
 	defer r.Stop(t)
-	explain := func() string { return r.Gx(t, "server", "tickets", "explain", capThird) }
+	explain := func() string { return r.ExplainText(t, capThird) }
 	wait := func(want string) {
 		t.Helper()
 		if !testutil.Poll(90*time.Second, time.Second, func() bool { return strings.Contains(explain(), want) }) {

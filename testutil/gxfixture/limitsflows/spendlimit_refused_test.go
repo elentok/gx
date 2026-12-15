@@ -34,19 +34,14 @@ func startRefused(t *testing.T) *timed {
 	if sum.Spend.Today != spendlimitseed.GxSpendToday {
 		t.Errorf("spend today %v, want %v", sum.Spend.Today, spendlimitseed.GxSpendToday)
 	}
-	if got := f.explain(t, limitedTicket); !strings.Contains(got, "rate-limited") {
+	if got := f.ExplainText(t, limitedTicket); !strings.Contains(got, "rate-limited") {
 		t.Errorf("explain %s:\n%s\nwant rate-limited", limitedTicket, got)
 	}
-	got := f.explain(t, waitingTicket)
+	got := f.ExplainText(t, waitingTicket)
 	if !strings.Contains(got, "Claude usage: 100% of the spend limit, resets ") || strings.Contains(got, "rate-limited") {
 		t.Errorf("explain %s:\n%s\nwant the spend verdict and not rate-limited", waitingTicket, got)
 	}
 	return f
-}
-
-func (f *timed) explain(t *testing.T, addr string) string {
-	t.Helper()
-	return f.Gx(t, "server", "tickets", "explain", addr)
 }
 
 // continues is how many `continue` prompts the sessions received.
@@ -82,7 +77,7 @@ func TestSpendLimitRefused_RefusedAgainAfterOverride(t *testing.T) {
 	}
 	testutil.WaitFor(t, readWait, "continue in the prompt log", func() bool { return f.continues(t) == 1 })
 	testutil.WaitFor(t, readWait, "rate-limited and not the spend verdict", func() bool {
-		got := f.explain(t, waitingTicket)
+		got := f.ExplainText(t, waitingTicket)
 		return strings.Contains(got, "rate-limited") && !strings.Contains(got, "of the spend limit")
 	})
 

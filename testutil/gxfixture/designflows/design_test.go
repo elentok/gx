@@ -23,20 +23,18 @@ import (
 
 func TestDesignScenario_HasATimedDoneTicket(t *testing.T) {
 	t.Parallel()
-	r := start(t, "design")
-	data := r.issueFiles(t, "demo", "design-epic")["03-timed.md"]
+	v := readView(t, "design")
+	data := issueFiles(t, v.StateDir(), "demo", "design-epic")["03-timed.md"]
 	for _, want := range []string{"status: done\n", "claimed_at: 2026-01-01T10:00:00Z\n", "done_at: 2026-01-01T10:02:30Z\n"} {
 		if !strings.Contains(data, want) {
 			t.Errorf("timed ticket lacks %q:\n%s", want, data)
 		}
 	}
-	r.Stop(t)
 }
 
 func TestDesignScenario_StampsTheMapsDesignStart(t *testing.T) {
 	t.Parallel()
-	r := start(t, "design")
-	root := filepath.Dir(filepath.Dir(r.StateDir))
+	root := filepath.Dir(filepath.Dir(readView(t, "design").StateDir()))
 	meta, err := os.ReadFile(filepath.Join(root, "data", "gx", "tickets", "demo", "design-epic", "ticket.md"))
 	if err != nil {
 		t.Fatal(err)
@@ -44,7 +42,6 @@ func TestDesignScenario_StampsTheMapsDesignStart(t *testing.T) {
 	if !strings.Contains(string(meta), "design_started_at: ") || !strings.Contains(string(meta), "kind: map") {
 		t.Errorf("design-epic ticket.md:\n%s", meta)
 	}
-	r.Stop(t)
 }
 
 func TestConfigFlag_WritesTheKeyIntoTheFixtureConfig(t *testing.T) {

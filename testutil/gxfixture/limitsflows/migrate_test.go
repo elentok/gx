@@ -13,22 +13,6 @@ import (
 	"github.com/elentok/gx/migratefail"
 )
 
-// migrating is the handshake's view of the start-up migration.
-func (r *running) migrating(t *testing.T) bool {
-	t.Helper()
-	var st struct {
-		Running   bool `json:"running"`
-		Migrating bool `json:"migrating"`
-	}
-	if err := json.Unmarshal([]byte(r.Gx(t, "server", "status", "--json")), &st); err != nil {
-		t.Fatal(err)
-	}
-	if !st.Running {
-		t.Fatal("server is not running")
-	}
-	return st.Migrating
-}
-
 // up reports whether a server answers; it never fails the test.
 func (r *running) up() bool {
 	cmd := exec.Command(fixturetest.GxBin, "server", "status", "--json")
@@ -42,7 +26,7 @@ func (r *running) up() bool {
 
 func (r *running) waitMigrated(t *testing.T) {
 	t.Helper()
-	waitUntil(t, "the migration to end", func() bool { return !r.migrating(t) })
+	waitUntil(t, "the migration to end", func() bool { return !r.Migrating(t) })
 }
 
 func waitUntil(t *testing.T, what string, ok func() bool) {
@@ -107,11 +91,11 @@ func TestMigratePending_RealServerMigratesTheOldShapeTicketWithNoFlag(t *testing
 func TestMigrateHeld_StaysMigratingUntilTheHoldFileIsRemoved(t *testing.T) {
 	t.Parallel()
 	r := start(t, "migrate-held")
-	if !r.migrating(t) {
+	if !r.Migrating(t) {
 		t.Fatal("server is not migrating while the hold file exists")
 	}
 	time.Sleep(500 * time.Millisecond)
-	if !r.migrating(t) {
+	if !r.Migrating(t) {
 		t.Fatal("migration ended while the hold file exists")
 	}
 	if err := os.Remove(filepath.Join(r.MigrateDir, "hold")); err != nil {

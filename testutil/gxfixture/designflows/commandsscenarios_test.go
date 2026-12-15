@@ -61,7 +61,7 @@ var blocked *running
 func sharedBlocked(t *testing.T) *running {
 	t.Helper()
 	if blocked == nil {
-		t.Skip("the agents-blocked fixture is not running: -run skipped the Blocked tests")
+		t.Fatal("the agents-blocked fixture did not start: its prestarts entry does not list this test")
 	}
 	blocked.AttachStderr(t)
 	return blocked

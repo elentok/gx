@@ -18,10 +18,7 @@ import (
 func TestWorkspacesScenario_SeedsADraftWithNoMembership(t *testing.T) {
 	t.Parallel()
 	r := sharedWorkspaces(t)
-	var snap wire.Snapshot
-	if err := json.Unmarshal([]byte(r.Gx(t, "server", "snapshot", "--json")), &snap); err != nil {
-		t.Fatal(err)
-	}
+	snap := r.Snapshot(t)
 	if len(snap.DesignDrafts) != 1 {
 		t.Fatalf("design drafts = %+v, want exactly one", snap.DesignDrafts)
 	}
@@ -46,7 +43,7 @@ var workspaces *running
 func sharedWorkspaces(t *testing.T) *running {
 	t.Helper()
 	if workspaces == nil {
-		t.Skip("the workspaces fixture is not running: -run skipped the Workspaces tests")
+		t.Fatal("the workspaces fixture did not start: its prestarts entry does not list this test")
 	}
 	workspaces.AttachStderr(t)
 	return workspaces
@@ -170,9 +167,7 @@ func TestWorkspacesScenario_SeedsFixAgentsAndAnInvestigateAgentInOtherAndUnderEp
 		if err := json.Unmarshal([]byte(r.Gx(t, "agents", "list", "--json")), &sessions); err != nil {
 			t.Fatal(err)
 		}
-		if err := json.Unmarshal([]byte(r.Gx(t, "server", "snapshot", "--json")), &snap); err != nil {
-			t.Fatal(err)
-		}
+		snap = r.Snapshot(t)
 		placed := map[string]wire.SessionPlacement{}
 		for _, p := range snap.Placements {
 			placed[p.Session] = p

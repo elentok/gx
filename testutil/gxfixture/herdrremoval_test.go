@@ -33,7 +33,7 @@ func TestHerdrLeftoverEmptyReopensOnPty(t *testing.T) {
 	r := start(t, "herdr-leftover-empty")
 	reopened := false
 	if !testutil.Poll(60*time.Second, time.Second, func() bool {
-		reopened = strings.Contains(r.Gx(t, "server", "tickets", "history", spec.HerdrLeftoverEmptyTicket), "claim-reopened")
+		reopened = r.reopened(spec.HerdrLeftoverEmptyTicket)
 		return reopened || strings.Contains(r.epicTicketFile(t, "herdr-empty-epic"), "pause_reason:")
 	}) {
 		t.Fatal("the ticket was neither reopened nor paused")
@@ -69,7 +69,7 @@ func TestHerdrOldRunLogReads(t *testing.T) {
 	if b, err := os.ReadFile(log); err != nil || !strings.Contains(string(b), "herdr-agent-lost") {
 		t.Fatalf("seeded run log = %q, %v; want the old events", b, err)
 	}
-	r.Gx(t, "server", "tickets", "history", project+":old-log-epic/01")
+	r.History(t, project+":old-log-epic/01")
 	if code := r.Get(t, r.WebURL+"/v1/snapshot", true); code != http.StatusOK {
 		t.Errorf("GET /v1/snapshot = %d, want 200", code)
 	}

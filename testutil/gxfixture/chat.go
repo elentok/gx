@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"path/filepath"
 	"slices"
 
@@ -33,9 +34,19 @@ func (f *fixture) startChatCapture(o *opts, sc scenario) (func(), error) {
 	flush := chatFlushInterval
 	if sc.ChatFlush != "" {
 		flush = sc.ChatFlush
+	} else {
+		f.awaitStartNotice = true
 	}
 	telegram := "GX_CHAT_TELEGRAM_BASE_URL=" + srv.TelegramBaseURL()
 	f.env = append(f.env, "GX_CHAT_FLUSH_INTERVAL="+flush, telegram)
 	f.cliEnv = append(f.cliEnv, telegram)
 	return func() { _ = srv.Close() }, nil
+}
+
+// startNoticeSeen waits until the capture holds the "Server started" notice.
+// The server queues it at start-up, so a message sent right after ready would
+// share its batch and the capture line would not be that message alone. A
+// scenario with a long flush interval skips this: it queues on purpose.
+func startNoticeSeen(ctx context.Context, f *fixture) bool {
+	return !f.awaitStartNotice || chatcapture.WaitContains(f.chatCapture, "Server started", readyStep, readyLimit, ctx.Done())
 }

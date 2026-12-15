@@ -3,11 +3,9 @@ package askflows_test
 import (
 	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -17,43 +15,6 @@ import (
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/transcript"
 )
-
-var (
-	gxBinOnce sync.Once
-	gxBinDir  string // dir holding the built "gx"
-	gxBinErr  error
-)
-
-// gxBin builds the real gx once per package run: the hook command the fake
-// runs is `gx agent ask-question`. TestMain calls removeGxBin after the run.
-func gxBin(t *testing.T) string {
-	t.Helper()
-	gxBinOnce.Do(func() {
-		if gxBinDir, gxBinErr = os.MkdirTemp("", "gxbin-"); gxBinErr != nil {
-			return
-		}
-		if out, err := exec.Command("go", "build", "-o", filepath.Join(gxBinDir, "gx"), "github.com/elentok/gx").CombinedOutput(); err != nil {
-			gxBinErr = &buildError{err, out}
-		}
-	})
-	if gxBinErr != nil {
-		t.Fatalf("build gx: %v", gxBinErr)
-	}
-	return gxBinDir
-}
-
-type buildError struct {
-	err error
-	out []byte
-}
-
-func (e *buildError) Error() string { return e.err.Error() + "\n" + string(e.out) }
-
-func removeGxBin() {
-	if gxBinDir != "" {
-		os.RemoveAll(gxBinDir)
-	}
-}
 
 // askFixture is a plain Claude session whose "claude" is the TUI fake and whose
 // PATH holds the real gx, so the AskUserQuestion hook the launch installs
@@ -111,7 +72,7 @@ func startAskFixtureAs(t *testing.T, create wire.CreateSessionRequest, link *wir
 				f(c)
 			}
 		},
-		servertest.WithEnv("PATH="+bin+string(os.PathListSeparator)+gxBin(t)+string(os.PathListSeparator)+os.Getenv("PATH"),
+		servertest.WithEnv("PATH="+bin+string(os.PathListSeparator)+gxBinDir+string(os.PathListSeparator)+os.Getenv("PATH"),
 			"HOME="+home, "CLAUDE_CONFIG_DIR="+filepath.Join(home, ".claude"), "XDG_STATE_HOME="+xdg),
 	)
 	if err := os.Symlink(h.StateDir, filepath.Join(xdg, "gx")); err != nil {
