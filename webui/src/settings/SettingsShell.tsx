@@ -429,13 +429,17 @@ function SectionRows({
   const row = rowBuilder({ pendingRestart, onWrite, project, noteFor })
   const sectionEntries = entries.filter((e) => e.section === section)
   if (project !== undefined && sectionEntries.some((e) => e.key === CHECKS_KEY)) {
+    const others = sectionEntries.filter((e) => e.key !== CHECKS_KEY)
     return (
-      <ChecksEditor
-        key={JSON.stringify(sectionEntries[0]?.value ?? null)}
-        entry={sectionEntries.find((e) => e.key === CHECKS_KEY)}
-        repoChecksFile={repoChecksFile ?? ""}
-        onWrite={onWrite}
-      />
+      <>
+        <ChecksEditor
+          key={JSON.stringify(sectionEntries.find((e) => e.key === CHECKS_KEY)?.value ?? null)}
+          entry={sectionEntries.find((e) => e.key === CHECKS_KEY)}
+          repoChecksFile={repoChecksFile ?? ""}
+          onWrite={onWrite}
+        />
+        {others.length > 0 && <Group>{others.map(row)}</Group>}
+      </>
     )
   }
   const groups = sectionGroups(categories, section, sectionEntries)
