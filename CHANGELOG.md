@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.59.9 - 2026-12-15
+
+### Features
+
+- A project can now run its full test suite once a day on a clean copy of trunk. The run waits for a quiet machine.
+- The Schedule page shows daily runs, their waiting state and the last green commit. The checks setup dialog and the Schedule form let you turn it on.
+
+### Changes
+
+- gx uses much less CPU when idle. The token poll and the claim pass now skip work when nothing has changed.
+
 ## v0.59.8 - 2026-12-15
 
 ### Features
