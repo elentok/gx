@@ -757,6 +757,7 @@ function Switcher({ slug, showPinned }: { slug: StatsSlug; showPinned: boolean }
           py="1"
           borderRadius="control"
           fontWeight={s.slug === slug ? "600" : "400"}
+          color={s.slug === slug ? "text" : "text.muted"}
           bg={s.slug === slug ? "surface.raised" : undefined}
         >
           <RouterLink to={to(s.slug)} aria-current={s.slug === slug ? "page" : undefined}>
