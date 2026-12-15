@@ -26,7 +26,7 @@ export function PageHeader({
   subtitle?: ReactNode
   /** Page controls at the right edge: the progress ring or status icon first, then the "..." menu. */
   actions?: ReactNode
-  /** Content on the title's row, right after the title. The title stops growing so it sits next to it. */
+  /** Content right after the title, on the same line even when the title wraps. */
   inline?: ReactNode
   /** The meta bar under a hairline. Nothing renders when it is empty. */
   meta?: ReactNode
@@ -83,8 +83,15 @@ export function PageHeader({
             </Box>
           ) : null}
           {/* A wide action (the Design session button) wraps below instead of squeezing the title. */}
-          <Box minW="0" flex={inline ? "0 0 auto" : "1 1 140px"}>
-            {h1}
+          <Box minW="0" flex="1 1 140px">
+            {inline ? (
+              <Box display="flex" alignItems="center" gap="8px">
+                <Box minW="0">{h1}</Box>
+                {inline}
+              </Box>
+            ) : (
+              h1
+            )}
             {subtitle ? (
               <Box
                 data-testid="page-header-subtitle"
@@ -99,7 +106,6 @@ export function PageHeader({
               </Box>
             ) : null}
           </Box>
-          {inline}
           {actions ? (
             <Box
               data-testid="page-header-actions"
