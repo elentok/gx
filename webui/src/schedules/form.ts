@@ -13,9 +13,27 @@ export const SHORTCUTS: { label: string; days: string[] }[] = [
   { label: "Weekends", days: ["sat", "sun"] },
 ]
 
+export type ScheduleAction = "agent-prompt" | "shell" | "cleanup" | "daily-full-check"
+
+export const ACTIONS: { value: ScheduleAction; label: string }[] = [
+  { value: "agent-prompt", label: "Agent prompt" },
+  { value: "shell", label: "Shell command" },
+  { value: "cleanup", label: "Cleanup" },
+  { value: "daily-full-check", label: "Daily full check" },
+]
+
+export const DAILY_FULL_CHECK_TEXT =
+  "Runs the full check of the project every day and files a ticket for each failure."
+
+/** Agent prompt and Shell command carry text (the prompt or the command). */
+export const actionHasText = (a: ScheduleAction) => a === "agent-prompt" || a === "shell"
+
 /** One editable Schedule. The late limit stays text so "1." and "" survive typing. */
 export interface ScheduleForm {
   name: string
+  /** Fixed once the Schedule exists. */
+  action: ScheduleAction
+  /** The prompt of an Agent prompt, or the command of a Shell command. */
   prompt: string
   days: string[]
   times: string[]
@@ -31,6 +49,7 @@ export type FormErrors = Partial<Record<"name" | "prompt" | "days" | "times" | "
 
 export const newForm = (): ScheduleForm => ({
   name: "",
+  action: "agent-prompt",
   prompt: "",
   days: ["mon", "tue", "wed", "thu", "fri"],
   times: ["07:00"],
@@ -42,6 +61,7 @@ export const newForm = (): ScheduleForm => ({
 
 export const formOf = (res: ScheduleShowResult): ScheduleForm => ({
   name: res.schedule.name,
+  action: (res.schedule.action || "agent-prompt") as ScheduleAction,
   prompt: res.prompt,
   days: [...res.schedule.days],
   times: [...res.schedule.times],
@@ -75,7 +95,9 @@ export function parseLateLimit(text: string): number | undefined {
 export function validate(f: ScheduleForm): FormErrors {
   const e: FormErrors = {}
   if (!f.name.trim()) e.name = "Enter a name."
-  if (!f.prompt.trim()) e.prompt = "Enter a prompt."
+  if (actionHasText(f.action) && !f.prompt.trim()) {
+    e.prompt = f.action === "shell" ? "Enter a command." : "Enter a prompt."
+  }
   if (f.days.length === 0) e.days = "Pick at least one day."
   if (f.times.length === 0) e.times = "Add at least one time."
   else if (f.times.some((t) => !TIME.test(t))) e.times = "Use HH:MM for every time."
@@ -88,6 +110,7 @@ const sameList = (a: string[], b: string[]) =>
 
 export const isDirty = (a: ScheduleForm, b: ScheduleForm) =>
   a.name !== b.name ||
+  a.action !== b.action ||
   a.prompt !== b.prompt ||
   a.project !== b.project ||
   a.harness !== b.harness ||
@@ -99,13 +122,16 @@ export const isDirty = (a: ScheduleForm, b: ScheduleForm) =>
 /** Days in week order, times sorted and without duplicates. */
 const days = (f: ScheduleForm) => DAYS.filter((d) => f.days.includes(d))
 const times = (f: ScheduleForm) => [...new Set(f.times)].sort()
+/** Cleanup and Daily full check send no text. */
+const text = (f: ScheduleForm) => (actionHasText(f.action) ? f.prompt : "")
 
 export const toggleDay = (current: string[], day: string) =>
   current.includes(day) ? current.filter((d) => d !== day) : [...current, day]
 
 export const toCreateRequest = (f: ScheduleForm): ScheduleCreateRequest => ({
   name: f.name.trim(),
-  prompt: f.prompt,
+  action: f.action,
+  prompt: text(f),
   days: days(f),
   times: times(f),
   project: f.project,
@@ -122,7 +148,7 @@ export const toEditRequest = (
   project,
   slug,
   name: f.name.trim(),
-  prompt: f.prompt,
+  prompt: text(f),
   days: days(f),
   times: times(f),
   harness: f.harness,

@@ -32,6 +32,9 @@ func runNowRefusal(reason, message, attention string) ops.ScheduleRunNowResult {
 func (sc *Scheduler) RunNow(s schedrec.Schedule, registered bool) (ops.ScheduleRunNowResult, error) {
 	sc.checkMu.Lock()
 	defer sc.checkMu.Unlock()
+	if !s.Action.IsAgentPrompt() {
+		return runNowRefusal(schedrec.ReasonUnsupported, "Run now supports Agent prompt Schedules only", ""), nil
+	}
 	if !registered {
 		return runNowRefusal(ops.ScheduleRunNowReasonUnknownProject, "no project "+s.Project+" in the ticket store", ""), nil
 	}

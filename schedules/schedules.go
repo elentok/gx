@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -26,10 +27,13 @@ import (
 )
 
 const (
-	// Version is the stored format version.
-	Version = 1
+	// Version is the stored format version. 2 added the action; a reader
+	// skips a file with a higher version.
+	Version = 2
 	// DefaultLateLimitHours is the Late limit when none is given.
 	DefaultLateLimitHours = 2.0
+	// DefaultRunLimitHours is the shell run time limit when none is given.
+	DefaultRunLimitHours = 6.0
 
 	dirName = ".schedules"
 )
@@ -46,10 +50,68 @@ const (
 	ReasonInvalidTier      = "invalid-tier"
 	ReasonSlugExists       = "slug-exists"
 	ReasonInvalidProject   = "invalid-project"
+	ReasonInvalidAction    = "invalid-action"
+	// ReasonDailyCheckText refuses text for a Daily full check, which has no command.
+	ReasonDailyCheckText = "daily-check-has-no-text"
+	// ReasonUnsupported is the reason of ErrUnsupported.
+	ReasonUnsupported = "unsupported-schedule"
 )
+
+// Action is what a Schedule does when it is due.
+type Action string
+
+const (
+	// ActionAgentPrompt is the default: a file with no action runs a prompt.
+	ActionAgentPrompt    Action = "agent-prompt"
+	ActionShell          Action = "shell"
+	ActionCleanup        Action = "cleanup"
+	ActionDailyFullCheck Action = "daily-full-check"
+)
+
+// Actions lists the known actions.
+var Actions = []Action{ActionAgentPrompt, ActionShell, ActionCleanup, ActionDailyFullCheck}
+
+// Normalized maps the empty action to Agent prompt.
+func (a Action) Normalized() Action {
+	if a == "" {
+		return ActionAgentPrompt
+	}
+	return a
+}
+
+// IsShellLike reports whether the action runs a command: Shell or Daily full check.
+func (a Action) IsShellLike() bool {
+	n := a.Normalized()
+	return n == ActionShell || n == ActionDailyFullCheck
+}
+
+// IsDaily reports whether the action is a Daily full check.
+func (a Action) IsDaily() bool { return a.Normalized() == ActionDailyFullCheck }
+
+// IsCleanup reports whether the action is Cleanup.
+func (a Action) IsCleanup() bool { return a.Normalized() == ActionCleanup }
+
+// IsAgentPrompt reports whether the action runs an Agent prompt.
+func (a Action) IsAgentPrompt() bool { return a.Normalized() == ActionAgentPrompt }
+
+// ExitCodeOf turns a finished command's error into its exit code. ok is false
+// when the error is not an exit status; a nil error is code 0.
+func ExitCodeOf(err error) (code int, ok bool) {
+	if err == nil {
+		return 0, true
+	}
+	if ee, isExit := errors.AsType[*exec.ExitError](err); isExit {
+		return ee.ExitCode(), true
+	}
+	return 0, false
+}
 
 // ErrNotFound is returned when a Schedule does not exist.
 var ErrNotFound = errors.New("schedule not found")
+
+// ErrUnsupported is returned by Get for a file this reader cannot run: an
+// unknown action or a version above Version. List skips such files.
+var ErrUnsupported = &Error{Reason: ReasonUnsupported, Detail: "unknown action or newer version"}
 
 // Error is a refusal with a stable Reason.
 type Error struct {
@@ -81,23 +143,33 @@ type Schedule struct {
 	Slug string `yaml:"-"`
 	// Project is the project name (tickets.ProjectName of its directory).
 	Project string `yaml:"-"`
-	Prompt  string `yaml:"-"`
+	// Prompt is the Agent prompt, or the command of a Shell Schedule; empty for
+	// Cleanup and Daily full check. Never part of the inline frontmatter.
+	Prompt string `yaml:"-"`
+	// Action is "" (Agent prompt) or one of Actions. It never changes after create.
+	Action Action `yaml:"action,omitempty"`
 	// Days are weekdays; Times are "HH:MM" local time. Sorted, no duplicates.
 	Days  []time.Weekday `yaml:"days"`
 	Times []string       `yaml:"times"`
 	// Harness is "" (Default, resolved on every run), "claude" or "codex".
 	Harness string `yaml:"harness,omitempty"`
 	// Tier is "" (worker), "light", "worker" or "strongest"; each run launches on it.
-	Tier           string    `yaml:"tier,omitempty"`
-	LateLimitHours float64   `yaml:"late_limit_hours"`
-	CreatedAt      time.Time `yaml:"created_at"`
-	UpdatedAt      time.Time `yaml:"updated_at"`
+	Tier           string  `yaml:"tier,omitempty"`
+	LateLimitHours float64 `yaml:"late_limit_hours"`
+	// RunLimitHours is how long a shell run may hold its locks; zero means DefaultRunLimitHours.
+	// An old reader ignores the key, so the file version stays.
+	RunLimitHours float64   `yaml:"run_limit_hours,omitempty"`
+	CreatedAt     time.Time `yaml:"created_at"`
+	UpdatedAt     time.Time `yaml:"updated_at"`
 }
 
 // frontmatter is the stored form. Unknown keys are ignored on read, so a later
 // "when" form (cron) does not break older readers.
 type frontmatter struct {
-	Version  int `yaml:"version"`
+	Version int `yaml:"version"`
+	// Command holds a Shell Schedule's command. The body stays empty for every
+	// non-Agent action, so an old reader finds no prompt to run.
+	Command  string `yaml:"command,omitempty"`
 	Schedule `yaml:",inline"`
 }
 
@@ -117,8 +189,21 @@ func Validate(s *Schedule) error {
 	if s.Name == "" {
 		return refuse(ReasonEmptyName, "")
 	}
-	if strings.TrimSpace(s.Prompt) == "" {
-		return refuse(ReasonEmptyPrompt, "")
+	if !slices.Contains(Actions, s.Action.Normalized()) {
+		return refuse(ReasonInvalidAction, string(s.Action))
+	}
+	switch s.Action.Normalized() {
+	case ActionAgentPrompt, ActionShell:
+		if strings.TrimSpace(s.Prompt) == "" {
+			return refuse(ReasonEmptyPrompt, "")
+		}
+	case ActionDailyFullCheck:
+		if strings.TrimSpace(s.Prompt) != "" {
+			return refuse(ReasonDailyCheckText, "")
+		}
+		s.Prompt = ""
+	case ActionCleanup:
+		s.Prompt = ""
 	}
 	if len(s.Days) == 0 {
 		return refuse(ReasonNoDays, "")
@@ -269,6 +354,7 @@ func (st *Store) Update(project, slug string, s Schedule) (Schedule, error) {
 		return Schedule{}, err
 	}
 	old := got.Schedule
+	s.Action = old.Action
 	if err := Validate(&s); err != nil {
 		return Schedule{}, err
 	}
@@ -322,6 +408,9 @@ func (st *Store) List() ([]Item, error) {
 				continue
 			}
 			s, err := readFile(filepath.Join(pdir, dirName, f.Name()), slug)
+			if errors.Is(err, ErrUnsupported) {
+				continue
+			}
 			if err != nil {
 				return nil, err
 			}
@@ -332,7 +421,15 @@ func (st *Store) List() ([]Item, error) {
 }
 
 func (st *Store) write(project string, s Schedule) error {
-	fm, err := yaml.Marshal(frontmatter{Version: Version, Schedule: s})
+	f := frontmatter{Version: Version, Schedule: s}
+	body := s.Prompt
+	if s.Action.Normalized() != ActionAgentPrompt {
+		body = ""
+		if s.Action == ActionShell {
+			f.Command = s.Prompt
+		}
+	}
+	fm, err := yaml.Marshal(f)
 	if err != nil {
 		return err
 	}
@@ -340,8 +437,8 @@ func (st *Store) write(project string, s Schedule) error {
 	b.WriteString("---\n")
 	b.Write(fm)
 	b.WriteString("---\n")
-	b.WriteString(s.Prompt)
-	if !strings.HasSuffix(s.Prompt, "\n") {
+	b.WriteString(body)
+	if !strings.HasSuffix(body, "\n") {
 		b.WriteString("\n")
 	}
 	p := st.path(project, s.Slug)
@@ -374,8 +471,17 @@ func readFile(path, slug string) (Schedule, error) {
 	if err := yaml.Unmarshal([]byte(head), &fm); err != nil {
 		return Schedule{}, fmt.Errorf("%s: %w", path, err)
 	}
+	if fm.Version > Version || !slices.Contains(Actions, fm.Action.Normalized()) {
+		return Schedule{}, ErrUnsupported
+	}
 	s := fm.Schedule
 	s.Slug, s.Project = slug, ProjectNameOf(filepath.Dir(filepath.Dir(path)))
 	s.Prompt = strings.TrimSuffix(body, "\n")
+	switch s.Action {
+	case ActionShell:
+		s.Prompt = fm.Command
+	case ActionCleanup, ActionDailyFullCheck:
+		s.Prompt = ""
+	}
 	return s, nil
 }

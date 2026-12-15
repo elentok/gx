@@ -6,6 +6,7 @@ import (
 	"time"
 
 	schedrec "github.com/elentok/gx/schedules"
+	"github.com/elentok/gx/schedules/dailyrun"
 	"github.com/elentok/gx/server/broker"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
@@ -35,6 +36,7 @@ func Routes(get func() *Schedules) []wire.Route {
 	return append([]wire.Route{
 		{Pattern: "GET /v1/schedules", Web: wire.WebRead, Handler: func(w http.ResponseWriter, r *http.Request) { get().listRead(w, r) }},
 		{Pattern: "GET /v1/schedules/show", Web: wire.WebRead, Handler: func(w http.ResponseWriter, r *http.Request) { get().showRead(w, r) }},
+		{Pattern: outputRoute, Web: wire.WebReadPrefix, WebHandler: func(w http.ResponseWriter, r *http.Request) { get().outputRead(w, r) }},
 	}, WriteRoutes(get)...)
 }
 
@@ -97,7 +99,7 @@ func refusedShow(reason, msg string) ops.ScheduleShowResult {
 func (s *Schedules) info(sc schedrec.Schedule, registered bool, now time.Time) ops.ScheduleInfo {
 	on := s.State.Enabled(Key{Project: sc.Project, Slug: sc.Slug})
 	info := ops.ScheduleInfo{
-		Name: sc.Name, Slug: sc.Slug, Project: sc.Project, Times: sc.Times, Harness: sc.Harness, Tier: sc.Tier,
+		Name: sc.Name, Slug: sc.Slug, Project: sc.Project, Action: string(sc.Action.Normalized()), Times: sc.Times, Harness: sc.Harness, Tier: sc.Tier,
 		DefaultHarness: s.DefaultHarness(sc.Project), LateLimitHours: sc.LateLimitHours,
 		Switch: on, ProjectFound: registered, UpdatedAt: sc.UpdatedAt.Format(time.RFC3339),
 	}
@@ -110,5 +112,26 @@ func (s *Schedules) info(sc schedrec.Schedule, registered bool, now time.Time) o
 			info.NextRun = next.Format(time.RFC3339)
 		}
 	}
+	if isDaily(sc) {
+		info.LastGreen = s.lastGreen(sc)
+	}
 	return info
+}
+
+// lastGreen reads the Schedule's own record; an unreadable one reads as no green run.
+func (s *Schedules) lastGreen(sc schedrec.Schedule) *ops.ScheduleLastGreen {
+	lg := &ops.ScheduleLastGreen{}
+	rec, err := dailyrun.ReadRecord(s.State.Dir(), sc.Project, sc.Slug)
+	if err != nil || rec.LastGreenCommit == "" {
+		return lg
+	}
+	lg.Commit = rec.LastGreenCommit
+	if len(lg.Commit) > 7 {
+		lg.Commit = lg.Commit[:7]
+	}
+	if !rec.LastGreenAt.IsZero() {
+		lg.At = rec.LastGreenAt.Format(time.RFC3339)
+	}
+	lg.OutputLink = outputLink(rec.OutputLink)
+	return lg
 }

@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	schedrec "github.com/elentok/gx/schedules"
+	"github.com/elentok/gx/schedules/dailyrun"
 	"github.com/elentok/gx/server/schedules"
 	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire/ops"
@@ -82,6 +84,49 @@ func TestSchedulesRead_ShowReturnsEveryFieldAndTheLastRuns(t *testing.T) {
 	}
 	if len(res.LastRuns) != 1 || res.LastRuns[0].Status != ops.ScheduleRunStatusSkipped || res.LastRuns[0].Reason != schedules.ReasonLate {
 		t.Errorf("last runs = %+v", res.LastRuns)
+	}
+}
+
+func TestSchedulesRead_DailySchedulesEachCarryTheirOwnLastGreen(t *testing.T) {
+	t.Parallel()
+	r := start(t, 2, "09:00")
+	store := schedrec.NewStore(r.h.TicketStore).WithClock(r.clock.Now)
+	mk := func(name string, action schedrec.Action) schedules.Key {
+		s, err := store.Create("proj", schedrec.Schedule{Name: name, Action: action, Days: allDays(), Times: []string{"09:00"}, LateLimitHours: 2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return schedules.Key{Project: s.Project, Slug: s.Slug}
+	}
+	green, none := mk("Green", schedrec.ActionDailyFullCheck), mk("None", schedrec.ActionDailyFullCheck)
+	when := at(7, 0)
+	if err := dailyrun.WriteRecord(r.h.StateDir, green.Project, green.Slug, dailyrun.Record{LastGreenAt: when, LastGreenCommit: "abcdef1234567", OutputLink: r.h.Server.Schedules().OutputPath("run-5")}); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := r.h.Client.Schedules.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	by := map[string]ops.ScheduleInfo{}
+	for _, s := range res.Schedules {
+		by[s.Slug] = s
+	}
+	if g := by[green.Slug].LastGreen; g == nil || g.Commit != "abcdef1" || g.OutputLink != "/v1/schedules/output/run-5" || g.At != when.Format(time.RFC3339) {
+		t.Errorf("green last green = %+v", g)
+	}
+	if g := by[none.Slug].LastGreen; g == nil || *g != (ops.ScheduleLastGreen{}) {
+		t.Errorf("no-record last green = %+v, want empty", g)
+	}
+	if g := by[r.key.Slug].LastGreen; g != nil {
+		t.Errorf("agent prompt Schedule last green = %+v, want none", g)
+	}
+	show, err := r.h.Client.Schedules.Show(context.Background(), "proj", green.Slug)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g := show.Schedule.LastGreen; g == nil || g.Commit != "abcdef1" {
+		t.Errorf("show last green = %+v", g)
 	}
 }
 

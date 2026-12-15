@@ -6,6 +6,7 @@ import type { ScheduleRunNowResult, ScheduleShowResult, SchedulesResult } from "
 import { appRoutes } from "../routes"
 import { expectViEditor, viConnection } from "../ui/expandable-text/testing"
 import { renderThemed } from "../ui/render"
+import { DAILY_FULL_CHECK_TEXT } from "./form"
 import type { PostCreate, PostDelete, PostEdit, PostRunNow, PostSwitch } from "./schedules"
 
 const ran = (over: Partial<ScheduleRunNowResult> = {}): ScheduleRunNowResult => ({
@@ -118,6 +119,55 @@ test("a new Schedule shows Create, a project select and the shared PromptBox", a
   expect(screen.getByRole("button", { name: "Sat" }).getAttribute("aria-pressed")).toBe("false")
 })
 
+test("the action picker lists four actions and swaps the text field", async () => {
+  renderAt("/schedules/new")
+  await screen.findByRole("button", { name: "Create" })
+  const options = Array.from(screen.getByLabelText("Action").querySelectorAll("option"))
+  expect(options.map((o) => o.textContent)).toEqual([
+    "Agent prompt",
+    "Shell command",
+    "Cleanup",
+    "Daily full check",
+  ])
+  type("Action", "shell")
+  expect(screen.getByLabelText("Command")).toBeTruthy()
+  expect(screen.queryByLabelText("Prompt")).toBeNull()
+  type("Action", "daily-full-check")
+  expect(screen.getByText(DAILY_FULL_CHECK_TEXT)).toBeTruthy()
+  expect(screen.queryByLabelText("Command")).toBeNull()
+  expect(screen.queryByLabelText("Prompt")).toBeNull()
+  type("Action", "cleanup")
+  expect(screen.queryByText(DAILY_FULL_CHECK_TEXT)).toBeNull()
+  expect(screen.queryByLabelText("Command")).toBeNull()
+  expect(screen.queryByLabelText("Prompt")).toBeNull()
+})
+
+test("a Cleanup Schedule posts its action and no text", async () => {
+  const create = vi.fn<PostCreate>(async () => shown())
+  renderAt("/schedules/new", { create })
+  await screen.findByRole("button", { name: "Create" })
+  type("Title", "Tidy")
+  type("Action", "cleanup")
+  fireEvent.click(screen.getByRole("button", { name: "Create" }))
+  await waitFor(() => expect(create).toHaveBeenCalled())
+  expect(create.mock.calls[0][0]).toMatchObject({ action: "cleanup", prompt: "" })
+})
+
+test("an existing Shell Schedule reopens on its action with the command", async () => {
+  const s = shown()
+  renderAt("/schedules/gx:morning", {
+    show: { ...s, prompt: "make test", schedule: { ...s.schedule, action: "shell" } },
+  })
+  expect(await screen.findByDisplayValue("make test")).toBeTruthy()
+  expect(screen.getByText("Shell command")).toBeTruthy()
+})
+
+test("an existing Schedule without an action opens as Agent prompt", async () => {
+  renderAt("/schedules/gx:morning")
+  expect(await screen.findByDisplayValue("Summarise the night")).toBeTruthy()
+  expect(screen.getByText("Agent prompt")).toBeTruthy()
+})
+
 test("with vi mode on the Prompt is an editor, not a textarea", async () => {
   renderAt("/schedules/new", {}, viConnection())
   await screen.findByRole("button", { name: "Create" })
@@ -223,6 +273,38 @@ test("an unknown Schedule shows the refusal and a way back", async () => {
   })
   expect(await screen.findByText("no schedule gx:gone")).toBeTruthy()
   expect(screen.getByRole("link", { name: "← Scheduled prompts" })).toBeTruthy()
+})
+
+test("the Last green line sits above Last runs and a skipped row reads the unchanged-trunk text", async () => {
+  const reason = "Trunk has not changed since the last green run (abc1234)."
+  const base = shown().schedule
+  renderAt("/schedules/gx:morning", {
+    show: shown({
+      schedule: {
+        ...base,
+        action: "daily-full-check",
+        last_green: { at: "2026-12-14T07:00:00Z", commit: "abc1234", output_link: "/out/1" },
+      },
+      last_runs: [
+        {
+          output_link: "",
+          scheduled_for: "2026-12-14T08:30:00Z",
+          created_at: "2026-12-14T08:30:00Z",
+          address: "",
+          status: "skipped",
+          result: "",
+          reason: "trunk-unchanged",
+          reason_text: reason,
+          attention_address: "",
+        },
+      ],
+    }),
+  })
+  const line = await screen.findByText(/Last green/)
+  expect(screen.getByRole("link", { name: "Output" }).getAttribute("href")).toBe("/out/1")
+  expect(await screen.findByText(reason)).toBeTruthy()
+  const lastRuns = screen.getByText("Last runs")
+  expect(line.compareDocumentPosition(lastRuns) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
 test("Run now posts, and a refusal shows its reason on the page", async () => {

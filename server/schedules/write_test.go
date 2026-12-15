@@ -53,6 +53,35 @@ func countSchedules(t *testing.T, h *servertest.Harness) int {
 	return len(items)
 }
 
+func TestSchedulesWrite_ActionIsStoredCarriedAndNeverEdited(t *testing.T) {
+	t.Parallel()
+	h, _ := startWrite(t)
+	if res := create(t, h, baseCreate()); res.Refused || res.Schedule.Action != "agent-prompt" {
+		t.Fatalf("default action: %+v", res)
+	}
+	req := baseCreate()
+	req.Name, req.Action, req.Prompt = "Daily", "daily-full-check", "oops"
+	if res := create(t, h, req); !res.Refused || res.Reason != schedrec.ReasonDailyCheckText {
+		t.Fatalf("daily with text: %+v", res)
+	}
+	req.Prompt = ""
+	if res := create(t, h, req); res.Refused || res.Schedule.Action != "daily-full-check" {
+		t.Fatalf("daily: %+v", res)
+	}
+	req.Name = "Daily two"
+	if res := create(t, h, req); res.Refused {
+		t.Fatalf("second daily: %+v", res)
+	}
+	req.Name, req.Action = "Odd", "teleport"
+	if res := create(t, h, req); !res.Refused || res.Reason != schedrec.ReasonInvalidAction {
+		t.Fatalf("unknown action: %+v", res)
+	}
+	newName := "Daily renamed"
+	if res := edit(t, h, ops.ScheduleEditRequest{Project: "proj", Slug: "daily", Name: &newName}); res.Refused || res.Schedule.Action != "daily-full-check" {
+		t.Fatalf("edit: %+v", res)
+	}
+}
+
 func TestSchedulesWrite_CreateRefusalsWriteNothing(t *testing.T) {
 	t.Parallel()
 	h, _ := startWrite(t)

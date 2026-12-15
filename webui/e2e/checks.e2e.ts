@@ -6,6 +6,8 @@ import { expect, nav, test, toasts } from "./fixture"
 
 const banner = (page: Page) => page.getByRole("region", nav("Missing check config"))
 
+const RECOMMENDED = "Affected runs skip most tests. A daily full run is recommended."
+
 const missing = async (fixture: { cli(...a: string[]): Promise<string> }, project: string) =>
   /"missing":\s*true/.test(await fixture.cli("server", "checks", "--project", project, "--json"))
 
@@ -89,6 +91,14 @@ test("67. Set up checks, save to repo (and 68. save to project.json, 69. refused
   // At phone width the refusal toast sits over the Save button; dismiss it as a user would.
   await toasts(page).getByRole("button", nav("Dismiss notification")).click()
 
+  // The two onboarding questions are separate groups; the note shows while no Daily full check exists.
+  const verify = dialog.getByRole("radiogroup", nav("Verify tests"))
+  const dailyRun = dialog.getByRole("radiogroup", nav("Daily full run"))
+  await expect(verify).toBeVisible()
+  await expect(dailyRun).toBeVisible()
+  await expect(dialog.getByText(RECOMMENDED)).toBeVisible()
+  await dailyRun.getByRole("radio", nav("Yes")).check()
+
   // 67: the real save commits .gx/config.json on main.
   await expect(
     dialog.getByRole("radio", { name: /Commit \.gx\/config\.json on main/ }),
@@ -99,9 +109,36 @@ test("67. Set up checks, save to repo (and 68. save to project.json, 69. refused
   await expect(banner(page)).toHaveCount(0)
   expect(await missing(fixture, "demo")).toBe(false)
   expect(head()).not.toBe(before)
+  // Daily full run Yes made one Daily full check Schedule: every day at 02:00, Late limit 2 hours.
+  const made = JSON.parse(await fixture.cli("schedules", "show", "demo:daily-full-check", "--json"))
+  expect(made.schedule).toMatchObject({
+    action: "daily-full-check",
+    times: ["02:00"],
+    late_limit_hours: 2,
+  })
+  expect(made.schedule.days).toHaveLength(7)
 
-  // 68: project `auto` saves to gx's project.json.
+  // 68: project `auto` already has a Daily full check Schedule, so its dialog asks no daily question
+  // and shows no recommendation (the toggle and its note live only in this dialog, not in Settings).
+  await fixture.cli(
+    "schedules",
+    "create",
+    "--project",
+    "auto",
+    "--action",
+    "daily-full-check",
+    "--name",
+    "Auto daily",
+    "--day",
+    "every-day",
+    "--time",
+    "02:00",
+  )
   const auto = await openSetup(page, "auto")
+  await expect(auto.getByRole("radiogroup", nav("Verify tests"))).toBeVisible()
+  await expect(auto.getByRole("radiogroup", nav("Daily full run"))).toHaveCount(0)
+  await expect(auto.getByText(RECOMMENDED)).toHaveCount(0)
+  // 68: project `auto` saves to gx's project.json.
   await auto.getByRole("radio", { name: /Keep it in gx's project\.json/ }).check()
   await auto.getByRole("button", nav("Save")).click()
   await expect(auto).toHaveCount(0)

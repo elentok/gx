@@ -32,6 +32,9 @@ const (
 	ReasonPreviousRunStarted        = ops.ScheduleRunNowReasonPreviousRunStarted
 	ReasonPreviousRunNeedsAttention = ops.ScheduleRunNowReasonPreviousRunNeedsAttention
 	ReasonCouldNotStart             = "could-not-start"
+	ReasonLoadStayedHigh            = "load-stayed-high"
+	ReasonTrunkUnchanged            = "trunk-unchanged"
+	ReasonRunLimit                  = "run-limit"
 )
 
 // Key identifies one Schedule.
@@ -68,10 +71,18 @@ type file struct {
 
 // State is the per-machine Schedule state. Safe for concurrent use.
 type State struct {
-	mu   sync.Mutex
-	path string
-	f    file
+	mu       sync.Mutex
+	stateDir string
+	path     string
+	f        file
+	runs     *ShellRuns
 }
+
+// Dir is the server's state dir, the one the Daily full check verb also uses.
+func (s *State) Dir() string { return s.stateDir }
+
+// ShellRuns returns the shell run records stored beside the state.
+func (s *State) ShellRuns() *ShellRuns { return s.runs }
 
 // Open loads the state from stateDir, creating a random machine id on first use.
 func Open(stateDir string) (*State, error) { return OpenWithID(stateDir, "") }
@@ -83,7 +94,11 @@ func OpenWithID(stateDir, id string) (*State, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	s := &State{path: filepath.Join(dir, stateFileName)}
+	runs, err := openShellRuns(dir)
+	if err != nil {
+		return nil, err
+	}
+	s := &State{stateDir: stateDir, path: filepath.Join(dir, stateFileName), runs: runs}
 	data, err := os.ReadFile(s.path)
 	switch {
 	case err == nil:
@@ -230,8 +245,20 @@ func (s *State) Logged(k Key, setTime time.Time, reason string) bool {
 	return false
 }
 
-// Delete removes every entry of one Schedule.
+// OutputPath is where the combined output of shell run id goes, inside the state dir.
+func (s *State) OutputPath(id string) string {
+	return filepath.Join(filepath.Dir(s.path), "shell-output", id+".log")
+}
+
+// Delete removes every entry and shell run record of one Schedule.
 func (s *State) Delete(k Key) error {
+	if err := s.deleteEntries(k); err != nil {
+		return err
+	}
+	return s.runs.DeleteSchedule(k)
+}
+
+func (s *State) deleteEntries(k Key) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	prev, had := s.f.Entries[k.String()]
@@ -246,13 +273,21 @@ func (s *State) Delete(k Key) error {
 	return nil
 }
 
-// Keys lists the Schedules that have any entry.
+// Keys lists the Schedules that have any entry or shell run record.
 func (s *State) Keys() []Key {
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	seen := make(map[Key]bool, len(s.f.Entries))
 	out := make([]Key, 0, len(s.f.Entries))
 	for name := range s.f.Entries {
-		out = append(out, splitKey(name))
+		k := splitKey(name)
+		seen[k] = true
+		out = append(out, k)
+	}
+	s.mu.Unlock()
+	for _, k := range s.runs.keys() {
+		if !seen[k] {
+			out = append(out, k)
+		}
 	}
 	return out
 }

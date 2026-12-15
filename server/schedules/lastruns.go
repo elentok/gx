@@ -2,11 +2,13 @@ package schedules
 
 import (
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/elentok/gx/check"
 	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/tickets"
 )
@@ -26,10 +28,47 @@ var reasonText = map[string]string{
 }
 
 func skipText(reason string, lateLimitHours float64) string {
-	if reason == ReasonLate {
-		return "Past the " + strconv.FormatFloat(lateLimitHours, 'f', -1, 64) + " h Late limit."
+	hours := strconv.FormatFloat(lateLimitHours, 'f', -1, 64)
+	switch reason {
+	case ReasonLate:
+		return "Past the " + hours + " h Late limit."
+	case ReasonLoadStayedHigh:
+		return "Load stayed above " + loadLimit + " per core for the whole " + hours + " h Late limit."
 	}
 	return reasonText[reason]
+}
+
+var loadLimit = strconv.FormatFloat(check.HighLoadPerCore, 'f', -1, 64)
+
+func waitingText(load float64) string {
+	return "Waiting for load below " + loadLimit + " per core (now " +
+		strconv.FormatFloat(load/float64(runtime.NumCPU()), 'f', 2, 64) + ")"
+}
+
+func shellRow(r ShellRun, lateLimitHours float64) lastRow {
+	run := ops.ScheduleRun{
+		ScheduledFor: r.SetTime.Format(time.RFC3339),
+		CreatedAt:    r.Started.Format(time.RFC3339),
+		Status:       ops.ScheduleRunStatus(r.Status),
+		ExitCode:     r.ExitCode,
+		OutputLink:   outputLink(r.OutputPath),
+	}
+	switch r.Status {
+	case RunWaiting:
+		run.CreatedAt = ""
+		run.ReasonText = waitingText(r.Load)
+		if r.WaitingFor != "" {
+			run.ReasonText = r.WaitingFor + "; " + run.ReasonText
+		}
+	case RunSkipped:
+		run.CreatedAt = r.Finished.Format(time.RFC3339)
+		run.Reason = r.Reason
+		run.ReasonText = r.ReasonText
+		if run.ReasonText == "" {
+			run.ReasonText = skipText(r.Reason, lateLimitHours)
+		}
+	}
+	return lastRow{run: run, at: r.SetTime}
 }
 
 type lastRow struct {
@@ -64,7 +103,15 @@ func LastRuns(ticketStore string, st *State, k Key, lateLimitHours float64) ([]o
 	for _, e := range aged {
 		add(e.Name, e.Tickets)
 	}
+	shell := st.ShellRuns().Recent(k, LastRunsLimit)
+	for _, r := range shell {
+		rows = append(rows, shellRow(r, lateLimitHours))
+	}
 	for _, sk := range st.Skips(k) {
+		// A load skip is already a shell row when its record is still kept.
+		if sk.Reason == ReasonLoadStayedHigh && slices.ContainsFunc(shell, func(r ShellRun) bool { return r.SetTime.Equal(sk.SetTime) }) {
+			continue
+		}
 		rows = append(rows, lastRow{
 			at: sk.SetTime,
 			run: ops.ScheduleRun{

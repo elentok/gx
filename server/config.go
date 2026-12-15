@@ -199,6 +199,8 @@ type Config struct {
 	DiskPollInterval time.Duration
 	// SchedulesClock is the Schedule scheduler's clock; nil means time.Now.
 	SchedulesClock func() time.Time
+	// SchedulesLoad reads the 1-minute load average for the scheduler; nil reads the machine.
+	SchedulesLoad func() float64
 	// JudgePaceNow is the Judge pace's clock; nil means time.Now.
 	JudgePaceNow func() time.Time
 	// RestClock is the Rest engine's clock; nil means time.Now. It is not Clock

@@ -1094,14 +1094,23 @@ export const ScheduleRunStatusPaused = "paused";
 export const ScheduleRunStatusCancelled = "cancelled";
 export const ScheduleRunStatusSkipped = "skipped";
 /**
+ * Shell run statuses.
+ */
+export const ScheduleRunStatusWaiting = "waiting";
+export const ScheduleRunStatusPassed = "passed";
+export const ScheduleRunStatusFailed = "failed";
+export const ScheduleRunStatusInterrupted = "interrupted";
+/**
  * The closed set of Last runs statuses. The values are literals because tygo
  * cannot resolve constants from another package.
  */
-export type ScheduleRunStatus = typeof ScheduleRunStatusQueued | typeof ScheduleRunStatusRunning | typeof ScheduleRunStatusFinished | typeof ScheduleRunStatusRanLate | typeof ScheduleRunStatusPaused | typeof ScheduleRunStatusCancelled | typeof ScheduleRunStatusSkipped;
+export type ScheduleRunStatus = typeof ScheduleRunStatusQueued | typeof ScheduleRunStatusRunning | typeof ScheduleRunStatusFinished | typeof ScheduleRunStatusRanLate | typeof ScheduleRunStatusPaused | typeof ScheduleRunStatusCancelled | typeof ScheduleRunStatusSkipped | typeof ScheduleRunStatusWaiting | typeof ScheduleRunStatusPassed | typeof ScheduleRunStatusFailed | typeof ScheduleRunStatusInterrupted;
 /**
- * ScheduleRun is one row of a Schedule's Last runs: a One-off, or a skipped set time.
+ * ScheduleRun is one row of a Schedule's Last runs: a One-off, a shell run, or a skipped set time.
  */
 export interface ScheduleRun {
+  exit_code?: number /* int */; // shell run only; null until it ends
+  output_link: string; // shell run only; path of the saved output
   scheduled_for: string; // RFC 3339; empty for a Run now
   created_at: string;
   address: string; // the One-off's; empty for a skip
@@ -1129,12 +1138,22 @@ export const ScheduleRunNowReasonUnknownProject = "unknown-project";
  */
 export type ScheduleRunNowReason = typeof ScheduleRunNowReasonPreviousRunStarted | typeof ScheduleRunNowReasonPreviousRunNeedsAttention | typeof ScheduleRunNowReasonUnknownProject;
 /**
+ * ScheduleLastGreen is the last green run of a Daily full check Schedule on
+ * this machine. Every field is empty when there is no green run yet.
+ */
+export interface ScheduleLastGreen {
+  at: string; // RFC 3339
+  commit: string; // short trunk commit
+  output_link: string; // link to that run's output
+}
+/**
  * ScheduleInfo is one Schedule as the list and show results carry it.
  */
 export interface ScheduleInfo {
   name: string;
   slug: string;
   project: string;
+  action?: string; // agent-prompt, shell, cleanup or daily-full-check
   days: string[]; // lowercase three-letter names in week order
   times: string[]; // HH:MM local
   harness: string; // empty when the Schedule follows the Default
@@ -1145,6 +1164,10 @@ export interface ScheduleInfo {
   project_found: boolean;
   next_run: string; // RFC 3339; empty when the switch is off or the project is missing
   updated_at: string;
+  /**
+   * LastGreen is set only on a Daily full check Schedule.
+   */
+  last_green?: ScheduleLastGreen;
 }
 /**
  * SchedulesResult is the list of Schedules. A refusal is a result.
@@ -1178,7 +1201,8 @@ export const EventSchedulesChanged = "schedules-changed";
  */
 export interface ScheduleCreateRequest {
   name: string;
-  prompt: string;
+  action?: string; // empty means agent-prompt
+  prompt: string; // the prompt, or the command of a shell Schedule
   days: string[];
   times: string[];
   project: string;

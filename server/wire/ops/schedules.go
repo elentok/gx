@@ -13,10 +13,17 @@ const (
 	ScheduleRunStatusPaused    ScheduleRunStatus = "paused"
 	ScheduleRunStatusCancelled ScheduleRunStatus = "cancelled"
 	ScheduleRunStatusSkipped   ScheduleRunStatus = "skipped"
+	// Shell run statuses.
+	ScheduleRunStatusWaiting     ScheduleRunStatus = "waiting"
+	ScheduleRunStatusPassed      ScheduleRunStatus = "passed"
+	ScheduleRunStatusFailed      ScheduleRunStatus = "failed"
+	ScheduleRunStatusInterrupted ScheduleRunStatus = "interrupted"
 )
 
-// ScheduleRun is one row of a Schedule's Last runs: a One-off, or a skipped set time.
+// ScheduleRun is one row of a Schedule's Last runs: a One-off, a shell run, or a skipped set time.
 type ScheduleRun struct {
+	ExitCode         *int              `json:"exit_code"`     // shell run only; null until it ends
+	OutputLink       string            `json:"output_link"`   // shell run only; path of the saved output
 	ScheduledFor     string            `json:"scheduled_for"` // RFC 3339; empty for a Run now
 	CreatedAt        string            `json:"created_at"`
 	Address          string            `json:"address"` // the One-off's; empty for a skip
@@ -44,21 +51,32 @@ const (
 	ScheduleRunNowReasonUnknownProject            = "unknown-project"
 )
 
+// ScheduleLastGreen is the last green run of a Daily full check Schedule on
+// this machine. Every field is empty when there is no green run yet.
+type ScheduleLastGreen struct {
+	At         string `json:"at"`          // RFC 3339
+	Commit     string `json:"commit"`      // short trunk commit
+	OutputLink string `json:"output_link"` // link to that run's output
+}
+
 // ScheduleInfo is one Schedule as the list and show results carry it.
 type ScheduleInfo struct {
 	Name           string   `json:"name"`
 	Slug           string   `json:"slug"`
 	Project        string   `json:"project"`
-	Days           []string `json:"days"`            // lowercase three-letter names in week order
-	Times          []string `json:"times"`           // HH:MM local
-	Harness        string   `json:"harness"`         // empty when the Schedule follows the Default
-	Tier           string   `json:"tier"`            // empty when the Schedule runs on the worker tier
-	DefaultHarness string   `json:"default_harness"` // what the Default resolves to for the project
+	Action         string   `json:"action,omitempty"` // agent-prompt, shell, cleanup or daily-full-check
+	Days           []string `json:"days"`             // lowercase three-letter names in week order
+	Times          []string `json:"times"`            // HH:MM local
+	Harness        string   `json:"harness"`          // empty when the Schedule follows the Default
+	Tier           string   `json:"tier"`             // empty when the Schedule runs on the worker tier
+	DefaultHarness string   `json:"default_harness"`  // what the Default resolves to for the project
 	LateLimitHours float64  `json:"late_limit_hours"`
 	Switch         bool     `json:"switch"` // the on/off switch of this machine
 	ProjectFound   bool     `json:"project_found"`
 	NextRun        string   `json:"next_run"` // RFC 3339; empty when the switch is off or the project is missing
 	UpdatedAt      string   `json:"updated_at"`
+	// LastGreen is set only on a Daily full check Schedule.
+	LastGreen *ScheduleLastGreen `json:"last_green,omitempty"`
 }
 
 // SchedulesResult is the list of Schedules. A refusal is a result.
@@ -88,7 +106,8 @@ const EventSchedulesChanged = "schedules-changed"
 // Harness the Default, a nil LateLimitHours two hours.
 type ScheduleCreateRequest struct {
 	Name           string   `json:"name"`
-	Prompt         string   `json:"prompt"`
+	Action         string   `json:"action,omitempty"` // empty means agent-prompt
+	Prompt         string   `json:"prompt"`           // the prompt, or the command of a shell Schedule
 	Days           []string `json:"days"`
 	Times          []string `json:"times"`
 	Project        string   `json:"project"`

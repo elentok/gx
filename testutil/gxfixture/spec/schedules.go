@@ -27,10 +27,42 @@ type ScheduleSeed struct {
 	LateLimitHours        float64
 	On                    bool
 	Skips                 []schedules.Skip
+	// Action is "" (Agent prompt) or a schedules.Action name, such as "daily-full-check".
+	Action string
+	// Baseline is where the switch starts counting; zero means the start time. An earlier
+	// baseline lets a set time since then run at the first check (a catch-up run).
+	Baseline time.Time
+	// Green is the Daily full check's last green record; nil means none yet.
+	Green *GreenSeed
+	// ShellRuns are ended shell run records, written before the server starts.
+	ShellRuns []ShellRunSeed
+}
+
+// GreenSeed is a Daily full check Schedule's last green run.
+type GreenSeed struct {
+	Commit string
+	At     time.Time
+	// RunID names the saved output file; it must match the server's run id shape.
+	RunID  string
+	Output string
+}
+
+// ShellRunSeed is a Skipped shell run record; Reason is the row text of the skip.
+type ShellRunSeed struct {
+	SetTime time.Time
+	Reason  string
 }
 
 // SchedulesShapes are the --shape names of the schedules scenario.
-var SchedulesShapes = []string{"list", "all-off", "empty", "page", "paused", "missing-project", "restart"}
+var SchedulesShapes = []string{"list", "all-off", "empty", "page", "paused", "missing-project", "restart", "daily"}
+
+// SchedulesLoadFile is the file the daily shape's fake load source reads, under
+// the fixture root. Write a number (the 1-minute load average) to it: 500 keeps
+// a Daily run waiting on any machine (the limit is per core), 0 lets it start.
+const SchedulesLoadFile = "schedules/load"
+
+// UnchangedTrunkText is the row text of a Daily run skipped on an unchanged trunk.
+const UnchangedTrunkText = "Trunk has not changed since the last green run (4a82679)."
 
 var (
 	everyDay = []time.Weekday{time.Sunday, time.Monday, time.Tuesday, time.Wednesday, time.Thursday, time.Friday, time.Saturday}
@@ -76,10 +108,39 @@ func SchedulesScenario(shape string) (Scenario, bool) {
 		w.Times = []string{now.Add(2 * time.Minute).Format("15:04")}
 		sc.Schedules = []ScheduleSeed{w}
 		sc.Migrate, sc.ServerStops = true, true
+	case "daily":
+		sc.Schedules = dailySchedules(now)
+		// A fake load source the flow can raise and lower; high keeps the catch-up run waiting.
+		sc.Files = map[string]string{SchedulesLoadFile: "500\n"}
+		sc.Env = append(sc.Env, "GX_SCHEDULES_LOAD_FILE="+RootToken+"/"+SchedulesLoadFile)
 	default:
 		return Scenario{}, false
 	}
 	return sc, true
+}
+
+// dailySchedules are two Daily full check Schedules. Nightly full check has a last
+// green run, a load skip and an unchanged-trunk skip, and its set time is ahead.
+// Release check has no green run, and its set time passed ten minutes ago with a
+// baseline before it, so the first check starts a run that waits for the load.
+func dailySchedules(now time.Time) []ScheduleSeed {
+	const daily = "daily-full-check"
+	day := 24 * time.Hour
+	skip := now.Add(-2 * day)
+	return []ScheduleSeed{
+		{
+			Project: project, Name: "Nightly full check", Action: daily, Days: everyDay,
+			Times: []string{now.Add(3 * time.Hour).Format("15:04")}, LateLimitHours: 2, On: true,
+			Green:     &GreenSeed{Commit: "4a826795a3c1f0d9e8b7", At: now.Add(-26 * time.Hour), RunID: "run-900", Output: "full check passed\n"},
+			Skips:     []schedules.Skip{{SetTime: skip, Reason: schedules.ReasonLoadStayedHigh, LoggedAt: skip.Add(2 * time.Hour)}},
+			ShellRuns: []ShellRunSeed{{SetTime: now.Add(-day), Reason: UnchangedTrunkText}},
+		},
+		{
+			Project: project, Name: "Release check", Action: daily, Days: everyDay,
+			Times: []string{now.Add(-10 * time.Minute).Format("15:04")}, LateLimitHours: 2, On: true,
+			Baseline: now.Add(-30 * time.Minute),
+		},
+	}
 }
 
 // weatherRuns is the Last runs of the page shape, newest first: Finished, Finished,

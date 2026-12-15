@@ -35,8 +35,23 @@ type Scheduler struct {
 	Interval    time.Duration    // zero means DefaultInterval
 	// Ready is closed once the server may queue runs.
 	Ready <-chan struct{}
+	// Load reads the 1-minute load average; nil reads the machine.
+	Load func() float64
+	// RunShell runs a Shell command and waits for it; nil runs it with sh -c.
+	RunShell func(ShellRequest) (exitCode int, err error)
+	// ProjectDir maps a project name to its directory.
+	ProjectDir func(project string) (string, error)
+	// TrunkUnchanged reports whether the project's trunk tip is the Schedule's
+	// last green commit; nil reads git and the Schedule's record.
+	TrunkUnchanged func(dir string, k Key) bool
 
 	checkMu sync.Mutex
+	// slotWaits and dailyCount belong to one check; checkMu guards them.
+	slotWaits  map[Key]*slotWait
+	dailyCount map[string]int
+	// limits holds the time limit of each running shell run, by record id.
+	limitMu sync.Mutex
+	limits  map[string]*runLimit
 }
 
 // Run waits for Ready, checks once, then on each tick until ctx ends.
@@ -73,6 +88,9 @@ func (sc *Scheduler) Check() {
 		return
 	}
 	now := sc.now()
+	sc.killOverdue(now)
+	sc.countDaily(items)
+	sc.sortDaily(items)
 	for _, it := range items {
 		sc.checkOne(it.Schedule, it.Registered, now)
 	}
@@ -87,6 +105,10 @@ func (sc *Scheduler) now() time.Time {
 }
 
 func (sc *Scheduler) checkOne(s schedrec.Schedule, registered bool, now time.Time) {
+	// Cleanup Schedules are not started yet.
+	if s.Action.IsCleanup() {
+		return
+	}
 	k := Key{Project: s.Project, Slug: s.Slug}
 	if !sc.State.Enabled(k) {
 		return
@@ -114,6 +136,9 @@ func (sc *Scheduler) checkOne(s schedrec.Schedule, registered bool, now time.Tim
 func (sc *Scheduler) handleDue(s schedrec.Schedule, k Key, registered bool, due, now time.Time) bool {
 	if !registered {
 		return sc.skipMissingProject(s, k, due, now)
+	}
+	if s.Action.IsShellLike() {
+		return sc.handleShellDue(s, k, due, now)
 	}
 	if limit := time.Duration(s.LateLimitHours * float64(time.Hour)); now.Sub(due) >= limit {
 		reason := ReasonLate

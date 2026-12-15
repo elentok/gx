@@ -30,6 +30,14 @@ export interface ProjectChecks {
    */
   error: string;
   kinds: KindCheck[];
+  /**
+   * HasDailyCheck is true when the project has a Daily full check Schedule.
+   */
+  has_daily_check: boolean;
+  /**
+   * AffectedVerify is the verify toggle in force: "full" or "affected".
+   */
+  affected_verify: string;
 }
 export const KindStateConfigured = "configured";
 export const KindStateDefault = "gx-default";

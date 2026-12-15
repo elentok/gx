@@ -55,6 +55,8 @@ const project = (
   trunk: "main",
   save_targets: ["repo", "project.json"],
   error: "",
+  has_daily_check: false,
+  affected_verify: "full",
   kinds: ["format", "lint", "typecheck", "test"].map((kind, i) => ({
     kind,
     state: "gx-default",

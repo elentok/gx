@@ -74,7 +74,7 @@ func (s *Schedules) create(req ops.ScheduleCreateRequest) (ops.ScheduleShowResul
 	if err != nil {
 		return refusedShow(schedrec.ReasonNoDays, err.Error()), nil
 	}
-	sc := schedrec.Schedule{Name: req.Name, Prompt: req.Prompt, Days: days, Times: req.Times, Harness: req.Harness, Tier: req.Tier}
+	sc := schedrec.Schedule{Name: req.Name, Prompt: req.Prompt, Action: schedrec.Action(req.Action), Days: days, Times: req.Times, Harness: req.Harness, Tier: req.Tier}
 	if res, refused := lateLimit(&sc, req.LateLimitHours); refused {
 		return res, nil
 	}

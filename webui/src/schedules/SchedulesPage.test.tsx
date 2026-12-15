@@ -70,6 +70,32 @@ function renderPage(schedules: ScheduleInfo[], post?: PostSwitch) {
   return router
 }
 
+test("a Daily full check row shows Last green beside the next run, other kinds show none", async () => {
+  renderPage([
+    sched({
+      name: "Daily",
+      slug: "daily",
+      action: "daily-full-check",
+      last_green: { at: "2026-12-14T07:00:00Z", commit: "abc1234", output_link: "/out/1" },
+    }),
+    sched({ name: "Prompt", slug: "prompt" }),
+  ])
+  await screen.findByText("Daily")
+  expect(screen.getAllByText(/Last green/)).toHaveLength(1)
+  expect(screen.getByText("abc1234")).toBeTruthy()
+  expect(screen.getByRole("link", { name: "Output" }).getAttribute("href")).toBe("/out/1")
+})
+
+test("a Daily full check row without a green record reads No green run yet", async () => {
+  renderPage([
+    sched({
+      action: "daily-full-check",
+      last_green: { at: "", commit: "", output_link: "" },
+    }),
+  ])
+  expect(await screen.findByText("No green run yet")).toBeTruthy()
+})
+
 test("rows show name, days, times and the next run", async () => {
   renderPage([sched({ name: "Morning" })])
   expect(await screen.findByText("Morning")).toBeTruthy()

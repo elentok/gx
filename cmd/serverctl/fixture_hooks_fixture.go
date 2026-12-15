@@ -5,6 +5,7 @@ package serverctl
 import (
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -40,6 +41,25 @@ func snapshotBuild(getenv func(string) string) func() string {
 			return ""
 		}
 		return strings.TrimSpace(string(data))
+	}
+}
+
+// schedulesLoad reads the scheduler's 1-minute load from the file named by
+// GX_SCHEDULES_LOAD_FILE, so a flow can hold the load high or lower it. A
+// missing or unreadable file reads as 0 (idle). It returns nil when the variable
+// is unset.
+func schedulesLoad(getenv func(string) string) func() float64 {
+	path := getenv("GX_SCHEDULES_LOAD_FILE")
+	if path == "" {
+		return nil
+	}
+	return func() float64 {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return 0
+		}
+		v, _ := strconv.ParseFloat(strings.TrimSpace(string(data)), 64)
+		return v
 	}
 }
 

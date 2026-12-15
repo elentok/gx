@@ -1,9 +1,30 @@
 package schedules
 
 import (
+	"time"
+
 	schedrec "github.com/elentok/gx/schedules"
 	"github.com/elentok/gx/server/wire"
 )
+
+// InterruptActive marks every shell run record left at waiting or running as
+// interrupted. The server calls it once at start, before any run begins, so a
+// crash never leaves a stale Waiting row or a taken daily run slot.
+func (r *ShellRuns) InterruptActive(now time.Time) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.commit(func(f *shellRunsFile) error {
+		for name, sr := range f.Schedules {
+			for i := range sr.Runs {
+				if sr.Runs[i].Status.Active() {
+					sr.Runs[i].Status, sr.Runs[i].Finished = RunInterrupted, now
+				}
+			}
+			f.Schedules[name] = sr
+		}
+		return nil
+	})
+}
 
 // sweepDeleted tidies this machine's side of every Schedule that has state but
 // no file. items comes from a successful list, so a failed read never gets here.

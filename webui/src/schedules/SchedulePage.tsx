@@ -28,6 +28,8 @@ import { useFetched } from "../useFetched"
 import { useFetchedReady } from "../useReady"
 import { refusalText, useWrite } from "../useWrite"
 import {
+  ACTIONS,
+  DAILY_FULL_CHECK_TEXT,
   DAYS,
   formOf,
   harnessOptions,
@@ -41,8 +43,10 @@ import {
   toggleDay,
   validate,
   type FormErrors,
+  type ScheduleAction,
   type ScheduleForm,
 } from "./form"
+import { LastGreen } from "./LastGreen"
 import { LastRuns } from "./LastRuns"
 import {
   fetchScheduleShow,
@@ -369,6 +373,25 @@ function Editor({
         {existing && tools && <ScheduleHeader existing={existing} tools={tools} />}
       </Box>
 
+      <Row part="row-action" label="Action">
+        {existing ? (
+          <Text pt="2">{ACTIONS.find((a) => a.value === form.action)?.label}</Text>
+        ) : (
+          <chakra.select
+            {...selectLook}
+            aria-label="Action"
+            value={form.action}
+            onChange={(e) => set({ action: e.target.value as ScheduleAction })}
+          >
+            {ACTIONS.map((a) => (
+              <option key={a.value} value={a.value}>
+                {a.label}
+              </option>
+            ))}
+          </chakra.select>
+        )}
+      </Row>
+
       <Row part="row-days" label="Days" error={inline("days")}>
         <Box data-mock-part="days" display="flex" flexWrap="wrap" gap="2" alignItems="center">
           {DAYS.map((d) => (
@@ -515,24 +538,47 @@ function Editor({
         />
       </Row>
 
-      <Row
-        part="row-prompt"
-        label="Prompt"
-        hint={'The agent can run gx notify "…" to message you.'}
-        error={inline("prompt")}
-      >
-        <Box data-mock-part="prompt-box">
-          <PromptBox
-            rows={8}
-            label="Prompt"
-            name="schedule-prompt"
-            title="Prompt"
-            value={form.prompt}
-            onChange={(prompt) => set({ prompt })}
-          />
-        </Box>
-      </Row>
+      {form.action === "agent-prompt" && (
+        <Row
+          part="row-prompt"
+          label="Prompt"
+          hint={'The agent can run gx notify "…" to message you.'}
+          error={inline("prompt")}
+        >
+          <Box data-mock-part="prompt-box">
+            <PromptBox
+              rows={8}
+              label="Prompt"
+              name="schedule-prompt"
+              title="Prompt"
+              value={form.prompt}
+              onChange={(prompt) => set({ prompt })}
+            />
+          </Box>
+        </Row>
+      )}
 
+      {form.action === "shell" && (
+        <Row part="row-command" label="Command" error={inline("prompt")}>
+          <TextBox
+            kind="line"
+            verbatim
+            label="Command"
+            hideLabel
+            name="schedule-command"
+            value={form.prompt}
+            onChange={(e) => set({ prompt: e.currentTarget.value })}
+          />
+        </Row>
+      )}
+
+      {form.action === "daily-full-check" && (
+        <Row part="row-daily-check" label="Daily full check">
+          <Text pt="2">{DAILY_FULL_CHECK_TEXT}</Text>
+        </Row>
+      )}
+
+      {tools && <LastGreen info={tools.info} />}
       {tools && <LastRuns runs={tools.runs} />}
 
       {write.refusal && !refusedAt && (

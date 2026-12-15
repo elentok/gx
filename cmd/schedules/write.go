@@ -46,10 +46,10 @@ func expandDays(vals []string) []string {
 
 // writeFlags are the flags create and edit share.
 type writeFlags struct {
-	name, prompt, project, harness, tier string
-	days, times                          []string
-	lateLimit                            float64
-	jsonOut                              bool
+	name, prompt, project, harness, tier, action string
+	days, times                                  []string
+	lateLimit                                    float64
+	jsonOut                                      bool
 }
 
 func (f *writeFlags) bind(cmd *cobra.Command) {
@@ -88,7 +88,7 @@ func newCreate(d Deps) *cobra.Command {
 				return err
 			}
 			req := ops.ScheduleCreateRequest{
-				Name: f.name, Prompt: prompt, Days: expandDays(f.days), Times: f.times, Project: f.project, Harness: f.harness, Tier: f.tier,
+				Name: f.name, Prompt: prompt, Days: expandDays(f.days), Times: f.times, Project: f.project, Harness: f.harness, Tier: f.tier, Action: f.action,
 			}
 			if c.Flags().Changed("late-limit") {
 				req.LateLimitHours = &f.lateLimit
@@ -102,6 +102,7 @@ func newCreate(d Deps) *cobra.Command {
 		},
 	}
 	f.bind(cmd)
+	cmd.Flags().StringVar(&f.action, "action", "", "agent-prompt (default), shell, cleanup or daily-full-check; fixed once created")
 	return cmd
 }
 

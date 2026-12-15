@@ -12,6 +12,7 @@ import { useFetched } from "../useFetched"
 import { useFetchedReady } from "../useReady"
 import { useWrite } from "../useWrite"
 import { formatNextRun, formatWhen } from "./format"
+import { LastGreen } from "./LastGreen"
 import { fetchSchedules, postSwitch, type FetchSchedules, type PostSwitch } from "./schedules"
 import { Switch } from "./Switch"
 
@@ -66,13 +67,16 @@ function ScheduleRow({
           {formatWhen(item.days, item.times)}
         </Text>
       </Box>
-      <Text data-mock-part="next-run" color="text.muted" fontSize="14px" flex="none">
-        {!item.project_found
-          ? "project not found"
-          : item.switch && item.next_run
-            ? `Next ${formatNextRun(item.next_run)}`
-            : "Off here"}
-      </Text>
+      <Box flex="none" textAlign="right">
+        <Text data-mock-part="next-run" color="text.muted" fontSize="14px">
+          {!item.project_found
+            ? "project not found"
+            : item.switch && item.next_run
+              ? `Next ${formatNextRun(item.next_run)}`
+              : "Off here"}
+        </Text>
+        <LastGreen info={item} />
+      </Box>
       <Switch on={item.switch} disabled={write.pending} onToggle={toggle} />
     </Box>
   )

@@ -7,8 +7,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/elentok/gx/check"
+	schedrec "github.com/elentok/gx/schedules"
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire/checkstatus"
@@ -47,6 +49,30 @@ func demoChecks(t *testing.T, h *servertest.Harness) checkstatus.ProjectChecks {
 		t.Fatalf("projects = %+v", st.Projects)
 	}
 	return st.Projects[0]
+}
+
+func TestChecksStatus_HasDailyCheckFollowsTheProjectsSchedules(t *testing.T) {
+	t.Parallel()
+	h, _ := checksFixture(t, "")
+	if p := demoChecks(t, h); p.HasDailyCheck || p.AffectedVerify != "full" {
+		t.Fatalf("fresh project = %+v", p)
+	}
+	st := schedrec.NewStore(h.TicketStore)
+	create := func(action schedrec.Action, prompt string) {
+		t.Helper()
+		sc := schedrec.Schedule{Name: string(action) + " run", Action: action, Prompt: prompt, Days: []time.Weekday{time.Monday}, Times: []string{"02:00"}}
+		if _, err := st.Create("demo", sc); err != nil {
+			t.Fatal(err)
+		}
+	}
+	create(schedrec.ActionShell, "make")
+	if demoChecks(t, h).HasDailyCheck {
+		t.Error("a shell Schedule is not a Daily full check")
+	}
+	create(schedrec.ActionDailyFullCheck, "")
+	if !demoChecks(t, h).HasDailyCheck {
+		t.Error("a Daily full check Schedule should show")
+	}
 }
 
 func checkKind(t *testing.T, p checkstatus.ProjectChecks, kind string) checkstatus.KindCheck {

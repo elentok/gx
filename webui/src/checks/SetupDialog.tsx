@@ -1,5 +1,8 @@
 import { Box, chakra, Text } from "@chakra-ui/react"
 import { useState, type ReactNode } from "react"
+import type { ScheduleCreateRequest } from "../generated/server"
+import { postCreate, type PostCreate } from "../schedules/schedules"
+import { postSettings, setChange, type PostSettings } from "../settings/settingsApi"
 import { refusalText, useWrite } from "../useWrite"
 import { Button } from "../ui/button/Button"
 import { Chip } from "../ui/chip/Chip"
@@ -154,11 +157,15 @@ function KindRow({
 export function SetupDialog({
   project,
   save,
+  saveSetting = postSettings,
+  createSchedule = postCreate,
   onSaved,
   onClose,
 }: {
   project: ProjectChecks
   save: SaveChecks
+  saveSetting?: PostSettings
+  createSchedule?: PostCreate
   /** Runs after a save the server accepted, so the page can read the status again. */
   onSaved: () => void
   onClose: () => void
@@ -172,17 +179,36 @@ export function SetupDialog({
   const checks = configOf(rows)
   const incomplete = rows.some((r) => r.mode === "use" && r.command.trim() === "")
 
+  const [verify, setVerify] = useState(project.affected_verify || "full")
+  const [daily, setDaily] = useState("no")
+
+  // Checks first: a refused save creates nothing else. Each later step runs only when asked.
   const submit = (body: ReturnType<typeof configOf>) =>
-    run(() => save({ project: project.project, target, checks: body }), {
-      success: () => ({
-        type: "success",
-        title: savedMessage(target, project.trunk),
-      }),
-      onDone: () => {
-        onSaved()
-        onClose()
+    run(
+      async () => {
+        const saved = await save({ project: project.project, target, checks: body })
+        if (saved.refused) return saved
+        if (verify !== (project.affected_verify || "full")) {
+          const set = await saveSetting(project.project, [setChange("affected-verify", verify)])
+          if (set.refused) return { ...set, message: set.reason }
+        }
+        if (daily === "yes" && !project.has_daily_check) {
+          const made = await createSchedule(dailyFullCheckRequest(project.project))
+          if (made.refused) return made
+        }
+        return saved
       },
-    })
+      {
+        success: () => ({
+          type: "success",
+          title: savedMessage(target, project.trunk),
+        }),
+        onDone: () => {
+          onSaved()
+          onClose()
+        },
+      },
+    )
 
   return (
     <Modal
@@ -223,6 +249,32 @@ export function SetupDialog({
           />
         ))}
       </Box>
+      <Choice
+        label="Verify tests"
+        value={verify}
+        onPick={setVerify}
+        options={[
+          { value: "full", label: "Full" },
+          { value: "affected", label: "Affected" },
+        ]}
+        note={
+          project.has_daily_check
+            ? undefined
+            : "Affected runs skip most tests. A daily full run is recommended."
+        }
+      />
+      {!project.has_daily_check && (
+        <Choice
+          label="Daily full run"
+          value={daily}
+          onPick={setDaily}
+          options={[
+            { value: "yes", label: "Yes" },
+            { value: "no", label: "No" },
+          ]}
+          note="Runs every test each day at 02:00."
+        />
+      )}
       <Box role="radiogroup" aria-label="Save to" display="grid" gap="2">
         <Text
           as="b"
@@ -294,6 +346,68 @@ export function SetupDialog({
         </Button>
       </Box>
     </Modal>
+  )
+}
+
+const DAILY_FULL_CHECK_DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"]
+
+const dailyFullCheckRequest = (project: string): ScheduleCreateRequest => ({
+  name: "Daily full check",
+  action: "daily-full-check",
+  prompt: "",
+  days: DAILY_FULL_CHECK_DAYS,
+  times: ["02:00"],
+  project,
+  harness: "",
+  tier: "",
+  late_limit_hours: 2,
+})
+
+/** One question with a few radio answers and an optional one-line note. */
+function Choice({
+  label,
+  value,
+  onPick,
+  options,
+  note,
+}: {
+  label: string
+  value: string
+  onPick: (v: string) => void
+  options: { value: string; label: string }[]
+  note?: string
+}) {
+  return (
+    <Box role="radiogroup" aria-label={label} display="grid" gap="2">
+      <Text
+        as="b"
+        textTransform="uppercase"
+        letterSpacing="0.05em"
+        fontSize="md"
+        fontFamily="condensed"
+        fontWeight="600"
+      >
+        {label}
+      </Text>
+      <Box display="flex" gap="4">
+        {options.map((o) => (
+          <chakra.label key={o.value} display="flex" alignItems="center" gap="2" fontSize="md">
+            <chakra.input
+              type="radio"
+              name={`choice-${label}`}
+              checked={value === o.value}
+              onChange={() => onPick(o.value)}
+            />
+            {o.label}
+          </chakra.label>
+        ))}
+      </Box>
+      {note && (
+        <Text fontSize="xs" color="text.dim">
+          {note}
+        </Text>
+      )}
+    </Box>
   )
 }
 

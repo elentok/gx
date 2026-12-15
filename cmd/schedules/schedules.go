@@ -25,7 +25,7 @@ type Deps struct {
 // New builds `gx schedules`.
 func New(d Deps) *cobra.Command {
 	cmd := &cobra.Command{Use: "schedules", Short: "list, show, create, edit, switch and delete Schedules (asks the server)"}
-	cmd.AddCommand(newList(d), newShow(d), newCreate(d), newEdit(d), newSwitch(d), newDelete(d), newRunNow(d))
+	cmd.AddCommand(newList(d), newShow(d), newCreate(d), newEdit(d), newSwitch(d), newDelete(d), newRunNow(d), newDailyRun(d))
 	return cmd
 }
 
@@ -114,7 +114,7 @@ func printShow(w io.Writer, res ops.ScheduleShowResult) error {
 	if tier == "" {
 		tier = "worker"
 	}
-	if _, err := fmt.Fprintf(w, "%s\t%s\t%s\t%s\nproject: %s\nharness: %s\ntier: %s\nlate limit: %gh\nprompt:\n%s\n", s.Name, strings.Join(s.Days, ","), strings.Join(s.Times, ","), nextText(s), s.Project, harness, tier, s.LateLimitHours, res.Prompt); err != nil {
+	if _, err := fmt.Fprintf(w, "%s\t%s\t%s\t%s\nproject: %s\naction: %s\nharness: %s\ntier: %s\nlate limit: %gh\nprompt:\n%s\n", s.Name, strings.Join(s.Days, ","), strings.Join(s.Times, ","), nextText(s), s.Project, s.Action, harness, tier, s.LateLimitHours, res.Prompt); err != nil {
 		return err
 	}
 	for _, r := range res.LastRuns {

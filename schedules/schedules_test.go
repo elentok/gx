@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -152,6 +153,102 @@ func TestValidate_DuplicateTimesCollapse(t *testing.T) {
 	}
 	if !reflect.DeepEqual(s.Times, []string{"08:00", "09:00"}) || len(s.Days) != 1 {
 		t.Fatalf("times = %v, days = %v", s.Times, s.Days)
+	}
+}
+
+func TestAction_RoundTripEachAction(t *testing.T) {
+	for _, a := range Actions {
+		t.Run(string(a), func(t *testing.T) {
+			st, dir := newStore(t)
+			s := valid()
+			s.Action = a
+			wantText := s.Prompt
+			if a == ActionCleanup || a == ActionDailyFullCheck {
+				s.Prompt, wantText = "", ""
+			}
+			created, err := st.Create("proj", s)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := st.Get("proj", created.Slug)
+			if err != nil || got.Action != a || got.Prompt != wantText {
+				t.Fatalf("got = %+v, %v", got, err)
+			}
+			if a != ActionAgentPrompt {
+				raw, err := os.ReadFile(filepath.Join(dir, "proj", ".schedules", created.Slug+".md"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, body, _ := strings.Cut(strings.TrimPrefix(string(raw), "---\n"), "\n---\n"); strings.TrimSpace(body) != "" {
+					t.Errorf("non-agent body = %q, want empty", body)
+				}
+			}
+		})
+	}
+}
+
+func TestAction_MissingMeansAgentPromptAndUnknownIsSkipped(t *testing.T) {
+	st, dir := newStore(t)
+	write := func(name, body string) {
+		path := filepath.Join(dir, "proj", ".schedules", name+".md")
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	head := "name: X\ndays: [1]\ntimes: [\"09:00\"]\nlate_limit_hours: 2\n"
+	write("old", "---\nversion: 1\n"+head+"---\nDo it.\n")
+	write("odd", "---\nversion: 2\naction: teleport\n"+head+"---\n")
+	write("future", "---\nversion: 99\n"+head+"---\nDo it.\n")
+	items, err := st.List()
+	if err != nil || len(items) != 1 || items[0].Slug != "old" || items[0].Action.Normalized() != ActionAgentPrompt {
+		t.Fatalf("items = %+v, %v", items, err)
+	}
+	for _, slug := range []string{"odd", "future"} {
+		if _, err := st.Get("proj", slug); ReasonOf(err) != ReasonUnsupported {
+			t.Errorf("Get(%s) err = %v", slug, err)
+		}
+	}
+}
+
+func TestAction_DailyFullCheckRules(t *testing.T) {
+	st, _ := newStore(t)
+	s := valid()
+	s.Action = ActionDailyFullCheck
+	if _, err := st.Create("proj", s); ReasonOf(err) != ReasonDailyCheckText {
+		t.Fatalf("with text err = %v", err)
+	}
+	s.Prompt = ""
+	s.Name = "Daily A"
+	if _, err := st.Create("proj", s); err != nil {
+		t.Fatal(err)
+	}
+	s.Name = "Daily B"
+	if _, err := st.Create("proj", s); err != nil {
+		t.Fatal(err)
+	}
+	s.Action, s.Prompt, s.Name = ActionShell, "", "Sh"
+	if _, err := st.Create("proj", s); ReasonOf(err) != ReasonEmptyPrompt {
+		t.Fatalf("empty shell err = %v", err)
+	}
+}
+
+func TestAction_UpdateKeepsAction(t *testing.T) {
+	st, _ := newStore(t)
+	s := valid()
+	s.Action = ActionShell
+	created, err := st.Create("proj", s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	created.Action = ActionCleanup
+	if _, err := st.Update("proj", created.Slug, created); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := st.Get("proj", created.Slug); got.Action != ActionShell || got.Prompt == "" {
+		t.Fatalf("got = %+v", got)
 	}
 }
 

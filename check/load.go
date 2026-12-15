@@ -7,6 +7,12 @@ import "runtime"
 // and there is no cheap re-run to tell the two apart. The re-run logic reuses it.
 const HighLoadPerCore = 1.5
 
+// LowLoad reports whether load is strictly below HighLoadPerCore on this
+// machine. Exactly at the limit is not low: a scheduled run waits for a quieter minute.
+func LowLoad(load float64) bool {
+	return load/float64(runtime.NumCPU()) < HighLoadPerCore
+}
+
 // highLoad reports whether load is above HighLoadPerCore on this machine.
 func highLoad(load float64) bool {
 	return load/float64(runtime.NumCPU()) > HighLoadPerCore

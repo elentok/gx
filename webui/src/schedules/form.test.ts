@@ -58,6 +58,22 @@ test("each missing field gives its own error", () => {
   expect(validate({ ...filled(), lateLimit: "0" }).lateLimit).toBeTruthy()
 })
 
+test("validation and requests depend on the action", () => {
+  const shell = { ...filled(), action: "shell" as const, prompt: "" }
+  expect(validate(shell).prompt).toBe("Enter a command.")
+  expect(validate({ ...shell, prompt: "make test" })).toEqual({})
+  for (const action of ["cleanup", "daily-full-check"] as const) {
+    const f = { ...filled(), action, prompt: "left over" }
+    expect(validate({ ...f, prompt: "" })).toEqual({})
+    expect(toCreateRequest(f)).toMatchObject({ action, prompt: "" })
+    expect(toEditRequest("gx", "x", f).prompt).toBe("")
+  }
+  expect(toCreateRequest({ ...shell, prompt: "make test" })).toMatchObject({
+    action: "shell",
+    prompt: "make test",
+  })
+})
+
 test("dirty compares every field", () => {
   const a = filled()
   expect(isDirty(a, { ...a })).toBe(false)
@@ -82,6 +98,7 @@ test("the requests put days in week order and collapse duplicate times", () => {
   }
   expect(toCreateRequest(f)).toEqual({
     name: "Morning",
+    action: "agent-prompt",
     prompt: "Summarise",
     days: ["mon", "fri"],
     times: ["07:00", "21:00"],

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -101,6 +102,42 @@ func TestLastRuns_OnlyNewestTenAndRunNowAndSkipShapes(t *testing.T) {
 	}
 	if last.ReasonText != "Past the 2 h Late limit." {
 		t.Errorf("ReasonText = %q", last.ReasonText)
+	}
+}
+
+func TestLastRuns_ShellRunsBesideOneOffsNewestTenOnly(t *testing.T) {
+	t.Parallel()
+	r := start(t, 2, "09:00")
+	runs := r.h.Server.Schedules().ShellRuns()
+	code := 3
+	mk := func(h int, run schedules.ShellRun) {
+		run.Key, run.SetTime = r.key, at(h, 0)
+		if _, err := runs.Create(run); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mk(10, schedules.ShellRun{Status: schedules.RunFailed, Started: at(10, 1), ExitCode: &code, OutputPath: r.h.Server.Schedules().OutputPath("run-1")})
+	mk(11, schedules.ShellRun{Status: schedules.RunWaiting, Load: 2 * 1000})
+	mk(12, schedules.ShellRun{Status: schedules.RunSkipped, Reason: schedules.ReasonLoadStayedHigh, Finished: at(14, 0)})
+	if err := r.h.Server.Schedules().AppendSkip(r.key, schedules.Skip{SetTime: at(12, 0), Reason: schedules.ReasonLoadStayedHigh, LoggedAt: at(14, 0)}); err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i <= 8; i++ {
+		r.seed(t, "one-offs", fmt.Sprintf("%02d", i), "m1", servertest.TicketOpts{Status: "done", ScheduledFor: ts(i, 0, 0), CreatedAt: ts(i, 0, 0)})
+	}
+	got := r.lastRuns(t)
+	if len(got) != 10 {
+		t.Fatalf("got %d rows, want 10: %+v", len(got), got)
+	}
+	skip, waiting, failed := got[0], got[1], got[2]
+	if skip.Status != ops.ScheduleRunStatusSkipped || skip.ReasonText != "Load stayed above 1.5 per core for the whole 2 h Late limit." {
+		t.Errorf("skip row = %+v", skip)
+	}
+	if waiting.Status != ops.ScheduleRunStatusWaiting || !strings.HasPrefix(waiting.ReasonText, "Waiting for load below 1.5 per core (now ") {
+		t.Errorf("waiting row = %+v", waiting)
+	}
+	if failed.Status != ops.ScheduleRunStatusFailed || failed.ExitCode == nil || *failed.ExitCode != 3 || failed.OutputLink != "/v1/schedules/output/run-1" {
+		t.Errorf("failed row = %+v", failed)
 	}
 }
 

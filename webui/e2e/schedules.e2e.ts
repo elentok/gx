@@ -228,4 +228,48 @@ test("203. Schedules journey", async ({ page, start }) => {
   await expect(confirm).toHaveCount(0)
   await page.goBack()
   await expect(runs.nth(0)).toContainText("Cancelled")
+
+  // daily: two Daily full check Schedules; the fake load file keeps the Release check Waiting.
+  const daily = await start("schedules", { shape: "daily" })
+  await page.evaluate(() => (location.hash = "#/schedules"))
+  await expect(row("Nightly full check").locator('[data-mock-part="last-green"]')).toContainText(
+    /^Last green .*4a82679.*Output/,
+  )
+  await expect(row("Release check").locator('[data-mock-part="last-green"]')).toContainText(
+    "No green run yet",
+  )
+  await page.evaluate(() => (location.hash = "#/schedules/demo:release-check"))
+  await expect(runs.filter({ hasText: "Waiting" })).toContainText(
+    /Waiting for load below 1\.5 per core \(now \d+\.\d+\)/,
+  )
+  await page.evaluate(() => (location.hash = "#/schedules/demo:nightly-full-check"))
+  await expect(runs.filter({ hasText: "Skipped" })).toContainText([
+    /Trunk has not changed since the last green run/,
+    "Load stayed above 1.5 per core for the whole 2 h Late limit.",
+  ])
+  await expect(runs.filter({ hasText: "Skipped" })).toHaveCount(2)
+
+  // New page: the Action picker; Daily full check hides Command and creates a daily-full-check Schedule.
+  await page.evaluate(() => (location.hash = "#/schedules/new"))
+  const action = page.getByLabel("Action", { exact: true })
+  await expect(action.locator("option")).toHaveText([
+    "Agent prompt",
+    "Shell command",
+    "Cleanup",
+    "Daily full check",
+  ])
+  await action.selectOption({ label: "Shell command" })
+  await expect(page.getByLabel("Command", { exact: true })).toBeVisible()
+  await action.selectOption({ label: "Daily full check" })
+  await expect(page.getByLabel("Command", { exact: true })).toHaveCount(0)
+  await expect(page.locator('[data-mock-part="row-daily-check"]')).toContainText(
+    "Runs the full check of the project every day and files a ticket for each failure.",
+  )
+  await page.getByLabel("Project", { exact: true }).selectOption("demo")
+  await page.getByLabel("Title", { exact: true }).fill("Third daily")
+  await page.getByRole("button", { name: "Create", exact: true }).click()
+  await expect(page).toHaveURL(/#\/schedules\/demo:third-daily$/)
+  expect(await daily.cli("schedules", "show", "demo:third-daily", "--json")).toMatch(
+    /"action":\s*"daily-full-check"/,
+  )
 })

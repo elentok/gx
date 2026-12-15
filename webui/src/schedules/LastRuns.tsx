@@ -13,12 +13,16 @@ const STATUS = {
   running: { word: "Running", tone: "running" },
   queued: { word: "Queued", tone: "muted" },
   cancelled: { word: "Cancelled", tone: "muted" },
+  waiting: { word: "Waiting", tone: "waiting" },
+  passed: { word: "Passed", tone: "done" },
+  failed: { word: "Failed", tone: "deadlocked" },
+  interrupted: { word: "Interrupted", tone: "paused" },
 } satisfies Record<ScheduleRunStatus, { word: string; tone: Tone }>
 
 export function LastRunRow({ run }: { run: ScheduleRun }) {
   const status = STATUS[run.status]
   const skipped = run.status === "skipped"
-  const text = skipped ? run.reason_text || run.reason : run.result
+  const text = run.reason_text || (skipped ? run.reason : run.result)
   return (
     <Box
       as="li"
@@ -47,6 +51,16 @@ export function LastRunRow({ run }: { run: ScheduleRun }) {
           </>
         )}
       </Text>
+      {run.exit_code != null && (
+        <Text flex="none" color="text.muted" fontSize="14px">
+          Exit {run.exit_code}
+        </Text>
+      )}
+      {run.output_link && (
+        <chakra.a href={run.output_link} flex="none" fontSize="14px">
+          Output
+        </chakra.a>
+      )}
       <Text
         as="span"
         flex="none"

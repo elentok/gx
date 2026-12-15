@@ -1,5 +1,8 @@
-import { cleanup, fireEvent, screen, within } from "@testing-library/react"
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, expect, test, vi } from "vitest"
+import type { ScheduleShowResult } from "../generated/server"
+import type { PostCreate } from "../schedules/schedules"
+import type { PostSettings } from "../settings/settingsApi"
 import { renderThemed } from "../ui/render"
 import { WriteError } from "../useWrite"
 import { SetupDialog } from "./SetupDialog"
@@ -21,6 +24,8 @@ const project = (over: Partial<ProjectChecks> = {}): ProjectChecks => ({
   trunk: "main",
   save_targets: ["repo", "project.json"],
   error: "",
+  has_daily_check: false,
+  affected_verify: "full",
   kinds: ["format", "lint", "typecheck", "test"].map((kind) => ({
     kind,
     state: "gx-default",
@@ -41,19 +46,101 @@ const project = (over: Partial<ProjectChecks> = {}): ProjectChecks => ({
 
 function open(over: Partial<ProjectChecks> = {}, impl: SaveChecks = async () => ({})) {
   const save = vi.fn<SaveChecks>(impl)
+  const saveSetting = vi.fn<PostSettings>(async () => ({}))
+  const createSchedule = vi.fn<PostCreate>(async () => ({}) as ScheduleShowResult)
   const onSaved = vi.fn()
   const onClose = vi.fn()
   renderThemed(
-    <SetupDialog project={project(over)} save={save} onSaved={onSaved} onClose={onClose} />,
+    <SetupDialog
+      project={project(over)}
+      save={save}
+      saveSetting={saveSetting}
+      createSchedule={createSchedule}
+      onSaved={onSaved}
+      onClose={onClose}
+    />,
   )
+  const answer = (question: string, option: string) =>
+    fireEvent.click(
+      within(screen.getByRole("radiogroup", { name: question })).getByRole("radio", {
+        name: option,
+      }),
+    )
   const row = (kind: string) =>
     screen.getByRole("group", { name: kind[0].toUpperCase() + kind.slice(1) })
   const field = (kind: string) => within(row(kind)).getByRole<HTMLInputElement>("combobox")
   const pick = (kind: string, mode: string) =>
     fireEvent.click(within(row(kind)).getByRole("radio", { name: mode }))
   const preview = () => screen.getByText(/^\/\/ /).textContent ?? ""
-  return { save, onSaved, onClose, row, field, pick, preview }
+  return { save, saveSetting, createSchedule, onSaved, onClose, row, field, pick, preview, answer }
 }
+
+const save = () => fireEvent.click(screen.getByRole("button", { name: "Save" }))
+
+test("the toggle and the daily run are two questions, each answered alone", async () => {
+  const toggleOnly = open()
+  toggleOnly.answer("Verify tests", "Affected")
+  save()
+  await waitFor(() => expect(toggleOnly.onClose).toHaveBeenCalled())
+  expect(toggleOnly.saveSetting).toHaveBeenCalledWith("demo", [
+    { key: "affected-verify", value: "affected" },
+  ])
+  expect(toggleOnly.createSchedule).not.toHaveBeenCalled()
+  cleanup()
+
+  const dailyOnly = open()
+  dailyOnly.answer("Daily full run", "Yes")
+  save()
+  await waitFor(() => expect(dailyOnly.onClose).toHaveBeenCalled())
+  expect(dailyOnly.saveSetting).not.toHaveBeenCalled()
+  expect(dailyOnly.createSchedule).toHaveBeenCalledWith(
+    expect.objectContaining({
+      project: "demo",
+      action: "daily-full-check",
+      days: ["sun", "mon", "tue", "wed", "thu", "fri", "sat"],
+      times: ["02:00"],
+      late_limit_hours: 2,
+    }),
+  )
+})
+
+test("a no on the daily run creates nothing", async () => {
+  const { createSchedule, onClose } = open()
+  save()
+  await waitFor(() => expect(onClose).toHaveBeenCalled())
+  expect(createSchedule).not.toHaveBeenCalled()
+})
+
+test("a refused checks save creates no Schedule", async () => {
+  const { answer, createSchedule, onClose } = open({}, async () => ({
+    refused: true,
+    message: "no",
+  }))
+  answer("Daily full run", "Yes")
+  save()
+  await screen.findByRole("alert")
+  expect(createSchedule).not.toHaveBeenCalled()
+  expect(onClose).not.toHaveBeenCalled()
+})
+
+test("a project with a Daily full check Schedule is not asked for one and gets no note", () => {
+  open({ has_daily_check: true })
+  expect(screen.queryByRole("radiogroup", { name: "Daily full run" })).toBeNull()
+  expect(screen.queryByText(/daily full run is recommended/i)).toBeNull()
+})
+
+test("the note recommends a daily run without blocking the toggle", () => {
+  const { answer } = open()
+  expect(screen.getByText(/daily full run is recommended/i)).toBeTruthy()
+  answer("Verify tests", "Affected")
+  expect(
+    within(screen.getByRole("radiogroup", { name: "Verify tests" })).getByRole<HTMLInputElement>(
+      "radio",
+      { name: "Affected" },
+    ).checked,
+  ).toBe(true)
+  expect(screen.queryByRole("link")).toBeNull()
+})
 
 test("a found command is preset to Use command with Recommended and its source", () => {
   const { row, field } = open()

@@ -1119,6 +1119,9 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
 - **`health.e2e.ts` 81. Tray popover (and 82. Tray offline).**
 - **`disk.e2e.ts`:** **76. Disk banner and Clean now (and 78. Clean now fails).**
 - **`checks.e2e.ts` 67. Set up checks, save to repo (and 68. save to project.json, 69. refused commit, 70. phone).**
+  - (the dialog's "Verify tests" and "Daily full run" are separate groups and the recommendation note shows; Daily
+    full run Yes makes a Daily full check Schedule (every day, 02:00, Late limit 2 hours); for `auto`, which has one
+    already, the dialog has no Daily full run group and no note)
 
 ## Rest screen (`rest`)
 
@@ -1491,7 +1494,12 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     the inline confirm and returns to the list without the row; shape `paused`: the Paused row links to the One-off
     ticket, whose footer has one button "Cancel run" and whose ⋯ holds Copy ID and Cancel run (no Start over); the
     footer button opens an `alertdialog` "Cancel run of ..." whose buttons carry key hints ("Cancel n", "Cancel run y"),
-    and confirming turns the row Cancelled on going back).
+    and confirming turns the row Cancelled on going back; shape `daily`: two Daily full check Schedules. The fake
+    load source is the server hook `GX_SCHEDULES_LOAD_FILE` (file `schedules/load` in the fixture root, seeded high),
+    so Release check shows a live Waiting row ("Waiting for load below 1.5 per core (now N)") while Nightly full
+    check shows seeded Skipped rows (load, unchanged trunk) and a seeded Last green line; there is no fake clock,
+    the set times are seeded relative to now. The Action picker lists the four actions, Daily full check hides
+    Command and the stored action is `daily-full-check`).
 - **`host-files.e2e.ts`:** **204. Hosted files, wide**
   - (scenario `host-files`, 1280 px; no diagram bundle request (the Pele `lazy` chunk) before a diagram shows.
     `gx files url` on `docs/plans/host-files.md` prints an `https://` viewer link, the viewer shows the Markdown, the

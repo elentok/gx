@@ -456,13 +456,21 @@ func New(cfg Config) (*Server, error) {
 		return nil, fmt.Errorf("open schedule state: %w", err)
 	}
 	s.schedState = schedState
+	sweepAt := time.Now()
+	if cfg.SchedulesClock != nil {
+		sweepAt = cfg.SchedulesClock()
+	}
+	if err := schedState.ShellRuns().InterruptActive(sweepAt); err != nil {
+		return nil, fmt.Errorf("sweep shell runs: %w", err)
+	}
 	schedStore := schedrec.NewStore(cfg.TicketStore)
 	if cfg.SchedulesClock != nil {
 		schedStore.WithClock(cfg.SchedulesClock)
 	}
 	s.schedRunner = &schedules.Scheduler{
 		Store: schedStore, State: schedState, Submit: s.oneOffs, Notify: func(text string) { s.chat.NotifyOutcomes(text) }, TicketStore: cfg.TicketStore, Log: log,
-		Now: cfg.SchedulesClock, Interval: cfg.SchedulesInterval, Ready: s.migrator.StartupDone(),
+		Now: cfg.SchedulesClock, Load: cfg.SchedulesLoad, Interval: cfg.SchedulesInterval, Ready: s.migrator.StartupDone(),
+		ProjectDir: s.projects.Dir,
 	}
 	s.schedules = &schedules.Schedules{
 		Store: s.schedRunner.Store, State: schedState, TicketStore: cfg.TicketStore, Now: cfg.SchedulesClock, Events: events, Check: s.schedRunner.Check, RunNow: s.schedRunner.RunNow,

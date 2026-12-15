@@ -22,6 +22,10 @@ type ProjectChecks struct {
 	// Error is set when the repo file or the checks key is invalid.
 	Error string      `json:"error"`
 	Kinds []KindCheck `json:"kinds"`
+	// HasDailyCheck is true when the project has a Daily full check Schedule.
+	HasDailyCheck bool `json:"has_daily_check"`
+	// AffectedVerify is the verify toggle in force: "full" or "affected".
+	AffectedVerify string `json:"affected_verify"`
 }
 
 // States of a check kind.

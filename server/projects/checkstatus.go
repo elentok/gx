@@ -2,9 +2,11 @@ package projects
 
 import (
 	"errors"
+	"slices"
 
 	"github.com/elentok/gx/check"
 	"github.com/elentok/gx/config"
+	schedrec "github.com/elentok/gx/schedules"
 	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/checkstatus"
@@ -85,7 +87,23 @@ func (c *Checks) Project(dir string) checkstatus.ProjectChecks {
 		}
 		pc.Kinds = append(pc.Kinds, kc)
 	}
+	pc.AffectedVerify = "full"
+	if v, err := check.EffectiveAffectedVerify(root, pf); err == nil && v != "" {
+		pc.AffectedVerify = v
+	}
+	pc.HasDailyCheck = c.hasDailyCheck(name)
 	return pc
+}
+
+// hasDailyCheck reports whether the project has a Daily full check Schedule.
+func (c *Checks) hasDailyCheck(project string) bool {
+	items, err := schedrec.NewStore(c.cfg().TicketStore).List()
+	if err != nil {
+		return false
+	}
+	return slices.ContainsFunc(items, func(it schedrec.Item) bool {
+		return it.Project == project && it.Action.Normalized() == schedrec.ActionDailyFullCheck
+	})
 }
 
 // loadChecks reads the repo checks in root, else the project.json checks key.
