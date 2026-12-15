@@ -13,7 +13,7 @@ The aim is that the `go` and `server` steps of a full run finish within 900 s ea
 - The Agent deletes or merges duplicate and low-value Go tests, package by package, and speeds up the slow fixture tests that stay.
 - The `gx check` full run fails when a package's summed test time passes its budget, and a count guard stops new test process spawns from growing.
 - The three test skills get size and usefulness rules and a delete verdict, so new tests stay small and a review can ask for a cut.
-- A last budgets ticket writes the per-package budgets from the kept test logs of normal full runs after the cleanup Slices. Until it runs, the budget gate does nothing.
+- A last budgets ticket writes the per-package budgets from the kept test logs of at least 3 full runs at low load after the cleanup, speed-up and sweep tickets. Until it runs, the budget gate does nothing. The machine is rarely quiet, so the gate will mostly warn.
 
 The CPU budget of a test run does not change. Vitest and Playwright tests are not touched.
 
@@ -28,11 +28,11 @@ Cleanup pass
 5. As a gx developer, I want each cut test listed in its commit message with its covering test and the seconds saved, so that a reviewer can check each cut without a report file.
 6. As a gx developer, I want every cut backed by a verifier that read the slow test and its claimed cover, so that a name match alone never deletes a test.
 7. As a gx developer, I want every covering test to still exist when its ticket ends, so that a cut is never based on a test that is gone.
-8. As a gx developer, I want each package with 100 s or more of tests of 1 s or more, in the median ranking of the kept test logs, cleaned in one ticket each in order of summed seconds, so that the biggest gains come first.
+8. As a gx developer, I want each package with 100 s or more of tests of 1 s or more, in the committed median ranking table of the `test-time-ranking` research ticket, cleaned in one ticket each in order of summed seconds, so that the biggest gains come first.
 9. As a gx developer, I want the other packages cleaned in groups by parent directory, so that small packages do not each need a ticket.
-10. As a gx developer, I want a final sweep that removes scenarios and helpers no test uses any more, so that dead fixture code does not stay behind.
+10. As a gx developer, I want a final sweep that removes only scenarios and helpers with no caller anywhere in the module, so that dead fixture code does not stay behind and the hand-run `spendspeed` command keeps what it uses.
 11. As a gx developer, I want nothing moved behind `-short`, so that the full suite really gets faster.
-12. As a gx developer, I want the ranking to be the median per-test time from the kept test logs, taken before they expire, with the 30 tests already cut in an earlier commit left out, so that tickets do not look for tests that are gone.
+12. As a gx developer, I want the ranking taken by a map research ticket (`test-time-ranking`) as the median per-test time from the kept test logs of the `go` and `server` runs, before they expire, with the 30 tests already cut in an earlier commit left out, committed as a table with per-test times and per-package sums, so that the cleanup tickets and their checks all read one fixed input.
 
 Speed-ups
 
@@ -40,7 +40,7 @@ Speed-ups
 14. As a gx developer, I want read-only fixtures shared per scenario and shape in the limits, login and design flow packages, so that repeated fixture starts disappear.
 15. As a gx developer, I want a shared fixture handed out as a view with named read methods only (no stop, no generic `gx` call, no raw client), so that a test cannot break its neighbours.
 16. As a gx developer, I want fixture poll loops to use an in-process client instead of a spawned `gx`, so that each poll costs no process.
-17. As a gx developer, I want each seed spec to declare its sessions in waves, with each wave settled in parallel, so that seeding takes the time of its slowest session per wave, not the sum.
+17. As a gx developer, I want every seeding path to create sessions in list order and settle all of them in one wave, with a session going into a later wave only when its seed names another session (a fork), so that seeding takes the time of its slowest session per wave, not the sum, and nobody has to judge each scenario.
 18. As a gx developer, I want the fixture ready check to dial the server socket, so that it stops spawning a status command every 200 ms.
 19. As a gx developer, I want the ask flow tests to reuse the shared fixture binary directory or build in the package setup, so that no test builds `gx` itself.
 
@@ -49,8 +49,8 @@ Gates
 20. As a gx developer, I want a full `gx check` to fail when a package's summed leaf-test seconds pass its budget, so that the suite cannot grow slow again unseen.
 21. As a gx developer, I want one default budget plus a committed file of per-package overrides, so that most packages need no entry.
 22. As a gx developer, I want the budget gate to warn instead of fail when the machine load is high, so that a loaded day does not block work.
-23. As a gx developer, I want a budget to rise only when a `## Test budgets` section of a spec on the branch names the new number and a reason, so that nobody raises a budget quietly.
-24. As a gx developer, I want the gate to fail a full run at low load when an override's package sum is under the default, and to name the override to delete, so that the overrides file stays honest.
+23. As a gx developer, I want every rise of the budgets file after its first write (a higher number, a higher default or a new override) to need a `## Test budgets` line in a spec added on the branch that names the new number and a reason, so that nobody raises a budget quietly.
+24. As a gx developer, I want the gate to fail a full run at low load when an override is stale (its package sum plus 25% is at or below the default) and to name the override to delete, so that the overrides file stays honest and a fresh override never reads as stale.
 25. As a gx developer, I want a count guard on test process spawns per test file (direct command calls and the known spawn helpers) that may only shrink, so that new tests do not add process cost.
 26. As a gx developer, I want the count guard to run in changed and full checks and in CI, so that it fails near the change that caused it.
 
@@ -69,9 +69,9 @@ Skill rules
 
 Budgets ticket, spendspeed and the aim
 
-37. As a gx developer, I want a budgets ticket, the last ticket of the last Slice, to write the budgets file from the median package sums of the kept test logs of normal full runs after the cleanup Slices, plus 25%, so that the gate matches the real suite.
+37. As a gx developer, I want a budgets ticket, blocked by every cleanup, speed-up and sweep ticket, to write the budgets file from the median package sums of at least 3 kept full-run test logs at low load (load at start and end at or below 1.5 per core) that hold all those merges, plus 25%, and to end with no file and a follow-up when fewer such runs exist, so that the gate matches the real suite and the budgets come from the same load line the gate uses.
 38. As a gx developer, I want the budget gate to ship with no default and no overrides and to do nothing until the budgets file exists, so that no full run before the budgets ticket fails on numbers nobody set.
-39. As a gx developer, I want the guard to allow creating the budgets file only in the budgets ticket of this epic, so that the first commit of the file is not read as a rise.
+39. As a gx developer, I want the guard to treat a budgets file that is missing at the merge-base as a first write that passes, so that the first commit of the file is not read as a rise.
 40. As a gx developer, I want the default budget set 25% above the largest package sum outside the override list, and an override written only for a package whose sum plus 25% is above that default, so that the file is small and derived by one rule.
 41. As a gx developer, I want the `spendspeed` smoke test deleted while its hand-run command and unit tests stay, so that the loaded run no longer pays for it and no new step is needed.
 42. As a gx developer, I want the CPU budget of a test run unchanged, so that the cuts do not bring back the load that stalled verify tickets.
@@ -85,7 +85,7 @@ Budgets ticket, spendspeed and the aim
 - Cuts delete or merge tests. A test never moves behind `-short`.
 - Never cut a regression test for a real incident, a security check or the only test of a public contract.
 - Flaky tests are not a target. The `gx check` re-run of a failing test, alone and once, stays.
-- Ranking input is the median per-test time from the kept `gx brief` go-test logs of recent passing full runs, not a new benchmark run. The logs expire after 14 days (about 2026-12-28 for the Dec 14 logs), so the ranking is taken before then. Tests removed by the earlier commit that cut 30 tests are dropped from the ranking.
+- Ranking input is the median per-test time from the kept `gx brief` go-test logs of recent passing full runs (the `go` and `server` steps), not a new benchmark run. A map research ticket, `test-time-ranking`, computes it now, before the logs expire (about 2026-12-28 for the Dec 14 logs), and commits the table on a research branch: per-test medians of tests of 1 s or more, per-package sums, and the packages at 100 s or more. Reading logs is not a heavy run. Tests removed by the earlier commit that cut 30 tests are dropped from the ranking. The cleanup split, the cleanup checks and the `// Large:` check all read that one table.
 - The two real failures from the baseline run (a login flow log check and a ticket flow) are bugs and go to follow-ups, not into this work.
 
 ### Aim
@@ -97,8 +97,8 @@ Budgets ticket, spendspeed and the aim
 
 ### Cleanup pass
 
-- Entry: every top-level test of 1 s or more in the median ranking of the kept logs, in all packages. In the 2026-12-14 capped baseline tests of 1 s or more held 2,253 tests and 83% of the summed time. Tests under 1 s stay untouched.
-- Split: one ticket for each package with 100 s or more of tests of 1 s or more in that ranking, in order of summed seconds. The fixture tree is expected to come first: the design flows, web flows, limits flows, the fixture root package and the login flows. The other packages are grouped by parent directory in order of summed seconds. A group over about 600 s is split by sub-directory. The package list comes from the median ranking, not from the capped baseline run.
+- Entry: every top-level test of 1 s or more in the committed ranking table, in all packages. In the 2026-12-14 capped baseline tests of 1 s or more held 2,253 tests and 83% of the summed time. Tests under 1 s stay untouched.
+- Split: one ticket for each package with 100 s or more of tests of 1 s or more in that table, in order of summed seconds. The fixture tree is expected to come first: the design flows, web flows, limits flows, the fixture root package and the login flows. The other packages are grouped by parent directory in order of summed seconds. A group over about 600 s is split by sub-directory. The package list comes from the ranking table, not from the capped baseline run. The tickets are written after that research ticket is resolved.
 - Each cleanup ticket adds the `// Large:` comment to every test of 1 s or more it keeps in its package.
 - Pipeline per ticket: the cheapest model tier proposes, a worker-tier verifier reads the slow test and its claimed cover, and the Agent running the ticket makes the final call. In the first pass the verifier overturned about 60% of the cheap proposals, so a name match alone never deletes.
 - A package ticket deletes only tests in its own package. The covering test may sit in another package but must still exist when the ticket ends.
@@ -107,7 +107,7 @@ Budgets ticket, spendspeed and the aim
 - Seed-only tests: a test that only asserts what a scenario seeded is deleted when a Go or Playwright flow reading the same scenario would fail on a broken seed. The Agent records the covering flow. With no such flow the test stays.
 - Evidence: the commit message of each package ticket lists every deleted or merged test with its covering test and the seconds saved. No report file lands in the repo.
 - Order with speed-ups: for each package, its cleanup ticket runs before its speed-up ticket. The speed-up ticket is blocked by it.
-- Final sweep: one ticket, blocked by every package and group ticket, removes scenarios and helpers that no test uses any more (two are already unused).
+- Final sweep: one ticket, blocked by every package and group ticket, removes only scenarios and helpers with no caller anywhere in the module, tests or not (two are already unused). The `speed-small` seed shape and the spendspeed start and measure helpers stay, because the hand-run command still uses them. That command's start path then has no test, and this is accepted.
 
 ### Speed-ups
 
@@ -116,7 +116,7 @@ Each speed-up ticket runs after its package's cleanup ticket.
 - **Seed shapes at the seed layer.** The limit-burn shape test asserts on the seed shapes directly. One fixture test stays to prove the server loads a seeded shape. Saves about 36 s alone and 60 to 70 s in a capped run.
 - **Shared read-only fixtures.** Shared per scenario and shape in the limits flows, login flows and design flows. The web flows share only where the tests are clearly read-only. The Agent checks that each test body is read-only first. The helper hands out a view with named read methods only (status, ticket show, card list and so on). The view has no stop, no generic `gx` call and no raw client, so its type cannot change tickets, sessions or the queue. A test that needs anything else takes its own server. Estimated saving 8 to 12 starts, about 120 to 250 s in a capped run.
 - **In-process polling.** The fixture's running handle gets a client over the fixture socket. About 20 poll sites (ticket status, waiting for a card, waiting for a status, the card delivery test) move to it.
-- **Parallel session settle.** Each seed spec declares its sessions in waves. Each wave settles in parallel. No scenario keeps a serial path, and no per-scenario dependency check is left to the implementer.
+- **Parallel session settle.** Creation stays serial in list order. By default all sessions settle in one wave, in parallel. A session goes into a later wave only when its seed names another session (for example a fork of a parent), and the seeder works the waves out from the seed. The existing "settle together" option is removed, because all seeding paths now work this way. No scenario keeps a serial path, and no per-scenario judgment is left to the implementer.
 - **Socket-dial ready check.** The ready check dials the socket instead of spawning a status command.
 - **Ask flows binary.** The ask flow tests reuse the shared fixture binary directory or build once in the package setup.
 - **Not done, on purpose.** The fixed negative sleeps (8 s in the web delivery scenarios, 4 s three times in the PR flow) stay as they are. No product signal for "delivery over" or "stamp poll done" exists, and a new product field for about 20 s costs more than it saves. No shorter grace or settle timer is added either. This narrows the earlier speed-up decision, which had planned a settled signal.
@@ -128,10 +128,11 @@ Each speed-up ticket runs after its package's cleanup ticket.
 - It sums each package's leaf-test seconds from the data `gx check` already keeps per run. No new field and no package wall time.
 - One default budget for every package, plus a committed file of per-package overrides. The names of the file and the config keys are the implementer's choice.
 - Before the budgets ticket the gate ships with no default and no overrides, and it does nothing until the budgets file exists. So no full run in the cleanup Slices fails on numbers nobody set.
-- The budgets ticket is the last ticket of the last Slice. It writes the file from the median package sums in the kept `gx brief` go-test logs of normal full runs after the cleanup Slices. The default is 25% above the largest package sum outside the override list, rounded up to a clean number. An override is written only for a package whose sum plus 25% is above that default.
+- The budgets ticket is blocked by every cleanup, speed-up and sweep ticket, so it is the last ticket. It reads the index of kept `gx brief` runs: full-run go-test steps whose load at start and at end are at or below 1.5 per core (the same line the gate uses) and whose branch holds all those merges. It needs at least 3 such runs. With fewer, it writes no file, the gate stays a no-op, and it files a follow-up. It may not start a full run itself. Its commit message lists each run used and each package's median sum, so the default and overrides can be recomputed from the message. The default is 25% above the largest package sum outside the override list, rounded up to a clean number. An override is written only for a package whose sum plus 25% is above that default.
+- Because the machine is rarely quiet, the gate will mostly warn, not fail. That is accepted.
 - Load: the gate fails only when the load per core was at or below 1.5. Above that it prints a warning with the load and exits 0. The tradeoff: a slow change can pass on a loaded day, and the next full run at low load catches it.
-- Stale override: at low load the gate fails a full run when an override's package sum is under the default, and names the override to delete.
-- Raising a budget: the budgets file may rise only when a spec on the branch has a `## Test budgets` section with one `<package>: <seconds>, <reason>` line for each raised override and a `default: <seconds>, <reason>` line for a raised default. A static guard checks the budgets file against the merge-base, like the Playwright flow budget guard. The guard allows creating the file only in the budgets ticket of this epic, so the first commit is not read as a rise. Lowering is free. The test review skill reads the same section.
+- Stale override: the stale rule equals the write rule. At low load the gate fails a full run when an override's package sum plus 25% is at or below the default, and names the override to delete.
+- Raising a budget: after its first write, the budgets file may rise (a higher number, a higher default, or a new override key) only when a spec added on the branch has a `## Test budgets` section with one `<package>: <seconds>, <reason>` line for each raised or new override and a `default: <seconds>, <reason>` line for a raised default. A static guard checks the budgets file against the merge-base and reads the line from the commit that added the spec, like the Playwright flow budget guard. A budgets file missing at the merge-base is a first write and passes. Lowering is free. The test review skill reads the same section.
 - The 20 s per-test limit stays as the per-test gate. A lower per-test limit with a shrinking allowlist is not chosen: it would reverse the earlier slow-tests spec, which rules out an exemption list.
 - The budget gate does not run in CI, which runs `make test` and not `gx check`.
 
@@ -159,7 +160,7 @@ Size and usefulness rules only. Each rule lives once, and the other skills link 
 
 - No ticket runs a final measure, and no fallback ticket exists (no second cleanup round, no fast-tests pass, no "accept the result" question and no pause). The Person decided that the runtime tests are skipped.
 - The CPU budget stays fixed.
-- The budgets ticket (see the slow suite gate) is the last ticket of the last Slice.
+- The budgets ticket (see the slow suite gate) is the last ticket.
 
 ## Testing Decisions
 
@@ -210,13 +211,13 @@ Story 7 (every covering test still exists)
 Stories 8 and 9 (one ticket per big package, tail grouped by parent directory)
 
 - Flow-catalog flows: none.
-- CLI checks: `gx tickets show` of the cleanup Slice epic lists one cleanup ticket for each package with 100 s or more of tests of 1 s or more in the median ranking, and the other packages grouped under parent directory names. Expected: every package in the ranking at 100 s or more has its own ticket, and no group is above about 600 s.
+- CLI checks: `gx tickets show` of the cleanup Slice epic lists one cleanup ticket for each package with 100 s or more of tests of 1 s or more in the committed ranking table of the `test-time-ranking` research ticket (read the table from its research branch), and the other packages grouped under parent directory names. Expected: every package in the table at 100 s or more has its own ticket, and no group is above about 600 s.
 - New flows or scenarios: none.
 
 Story 10 (final sweep)
 
 - Flow-catalog flows: none.
-- CLI checks: the final sweep ticket is done, and `rg -n "cache-gate-custom|vim-launch"` over the fixture test utilities finds no scenario definition. Expected: empty output.
+- CLI checks: the final sweep ticket is done, and `rg -n "cache-gate-custom|vim-launch"` over the fixture test utilities finds no scenario definition. Expected: empty output. Also `rg -n "speed-small"` over the Go files still finds the shape and the hand-run spendspeed command still builds (`go build` of the spendspeed command exits 0), because the sweep removes only code with no caller in the module.
 - New flows or scenarios: none.
 
 Story 11 (no `-short`)
@@ -228,7 +229,7 @@ Story 11 (no `-short`)
 Story 12 (ranking input)
 
 - Flow-catalog flows: none.
-- CLI checks: the first cleanup ticket's description names the kept logs it ranked from and the date, which is before 2026-12-28, and the 30 tests cut in the earlier commit are absent from its ranking list. Expected: both hold.
+- CLI checks: the `test-time-ranking` research ticket is resolved and its table is on its research branch (`git show <branch>:<path>` prints it). The table names the runs it used, its commit date is before 2026-12-28, the 30 tests cut in the earlier commit are absent from its test list, and it holds per-package sums and the packages at 100 s or more. Expected: all four hold.
 - New flows or scenarios: none.
 
 Speed-ups: seed shapes, shared fixtures and polling (stories 13, 14, 16)
@@ -240,13 +241,14 @@ Speed-ups: seed shapes, shared fixtures and polling (stories 13, 14, 16)
 Story 15 (the shared view)
 
 - Flow-catalog flows: none.
-- CLI checks: read the shared fixture view type: its methods are named reads only. `rg -n "Stop|Gx\(|Client\("` over the view's file finds none of them on the view. Expected: empty output for those three names.
+- CLI checks: `go doc` on the shared fixture view type lists only named read methods, with no stop, `Gx` or client method. Read its fields: it embeds no running handle and no client. Expected: no such method or embedded field.
 - New flows or scenarios: none.
 
 Story 17 (seed waves)
 
 - Flow-catalog flows: none.
-- CLI checks: each seed spec that has sessions declares waves, and `gx brief go-test` on the fixture root package passes with exit code 0. `rg -n "settle"` over the fixture session seeding file shows no serial loop over sessions. Expected: no serial settle path is left.
+- New flows or scenarios: the wave test above.
+- CLI checks: `gx brief go-test` on the fixture root package passes with exit code 0, and `rg -n "SettleSessionsTogether"` over the Go files prints nothing (the option is removed). `rg -n "settle"` over the fixture session seeding file shows creation in list order and one settle step per wave, with no per-session serial settle. A test in the fixture root package covers: sessions with no named parent settle in one wave; a session that names another session settles in a later wave.
 - New flows or scenarios: none.
 
 Story 18 (ready check dials)
@@ -273,16 +275,22 @@ Gate: warn path (story 22)
 - CLI checks: the same `check` package run covers: with the same over-budget override and the load forced above 1.5 per core, the gate prints a warning with the load and the run passes (exit code 0).
 - New flows or scenarios: the gate warn test.
 
-Gate: budget-raise guard (stories 23, 36, 39)
+Gate: budget-raise guard (stories 23, 39)
 
 - Flow-catalog flows: none.
-- CLI checks: `gx brief go-test` on the budgets guard package passes with exit code 0, and the guard tests cover: a branch that raises an override with no `## Test budgets` line in a spec on the branch fails; the same branch with a `<package>: <seconds>, <reason>` line passes; creating the budgets file outside the budgets ticket of this epic fails; lowering a number passes.
+- CLI checks: `gx brief go-test` on the budgets guard package passes with exit code 0, and the guard tests cover: a branch that raises an override with no `## Test budgets` line in a spec on the branch fails; the same branch with a `<package>: <seconds>, <reason>` line passes; a new override key above the default with no line fails; a budgets file missing at the merge-base passes as a first write; lowering a number passes. The line is read from the commit that added the spec on the branch.
 - New flows or scenarios: the guard tests above.
+
+Story 36 (review skill flags a quiet raise)
+
+- Flow-catalog flows: none.
+- CLI checks: read the test review skill: it holds the check that flags a diff raising the budgets file with no `## Test budgets` line in a spec added on the branch. `gx brief go-test` on the skill text package passes with exit code 0, and the skill text test for the test review skill pins that rule text. Expected: both hold.
+- New flows or scenarios: none.
 
 Gate: stale override (story 24)
 
 - Flow-catalog flows: none.
-- CLI checks: the `check` package run covers: at low load, an override whose package sum is under the default makes a full run fail, and the failure names the override to delete.
+- CLI checks: the `check` package run covers: at low load, an override whose package sum plus 25% is at or below the default makes a full run fail and the failure names the override to delete; an override whose sum plus 25% is above the default does not fail.
 - New flows or scenarios: the stale override test.
 
 Spawn guard (stories 25, 26)
@@ -300,7 +308,7 @@ Skill rules (stories 27 to 29, 31)
 Story 30 (`// Large:` comment)
 
 - Flow-catalog flows: none.
-- CLI checks: after the cleanup tickets, each cleanup commit message states that its kept tests of 1 s or more carry the comment, and `rg -n "// Large:" --glob '*_test.go' -c .` is nonzero in each cleaned package. The test guidelines skill states the comment rule.
+- CLI checks: for each cleaned package, take its tests of 1 s or more from the committed ranking table, minus the cut ones. For that package, `rg -B1 "^func (TestA|TestB|...)\("` (the names from the table) shows a `// Large:` line directly above each one. Expected: no kept slow test without the comment. The test guidelines skill states the comment rule.
 - New flows or scenarios: none.
 
 Stories 32 to 35 (flake position, review checks, delete verdict)
@@ -309,10 +317,10 @@ Stories 32 to 35 (flake position, review checks, delete verdict)
 - CLI checks: `gx brief go-test` on the skill text package passes with exit code 0. Read the test guidelines skill for the "tests never retry themselves" rule and the flake warning rule (story 32). Read the test review skill: it has one check per new rule (story 33), a delete verdict with four causes (story 34) and the three exclusions (story 35).
 - New flows or scenarios: none.
 
-Budgets ticket and spendspeed (stories 37, 40, 41, 42)
+Budgets ticket and spendspeed (stories 37, 40, 41, 42, including the gate's mostly-warn behavior)
 
 - Flow-catalog flows: none.
-- CLI checks: the budgets ticket's commit adds the budgets file and a spec `## Test budgets` section, and its message names the kept logs it used. `gx brief go-test` on the `check` package passes with exit code 0 with the file in place. Story 40: the default in the file equals 25% above the largest non-override package sum (rounded up to a clean number), and each override's sum plus 25% is above the default; read the numbers in the commit message. Story 41: `rg -n "TestSmallSeed_PrintsAMedianForEachMeasure"` over the repo prints nothing, and `gx brief go-test` on the spendspeed package passes with exit code 0. Story 42: `git diff` against the merge-base of the CPU budget code (the 2/5 cap and `GX_TEST_CPUS` handling) is empty.
+- CLI checks: story 37: the budgets ticket is blocked by every cleanup, speed-up and sweep ticket (`gx tickets show` of it lists them). Its commit message lists each run used (at least 3, each with load at start and end at or below 1.5 per core, from the index) and each package's median sum. With fewer than 3 such runs, no budgets file exists on the branch and a follow-up is filed, which is also a pass. `gx brief go-test` on the `check` package passes with exit code 0 with the file in place. Story 40: from the sums in the commit message, the default in the file equals 25% above the largest non-override package sum (rounded up to a clean number), and each override's sum plus 25% is above the default. Story 41: `rg -n "func TestSmallSeed_PrintsAMedianForEachMeasure" --glob '*.go' .` prints nothing, and `gx brief go-test` on the spendspeed package passes with exit code 0. Story 42: `git diff` against the merge-base of the CPU budget code (the 2/5 cap and `GX_TEST_CPUS` handling) is empty.
 - New flows or scenarios: none.
 
 ## Out of Scope
