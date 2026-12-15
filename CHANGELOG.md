@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changes
+
+- `gx check --auto` in a later collect round now tests only what changed since the last passing `--auto` run of the epic, not since trunk.
+
 ## v0.59.9 - 2026-12-15
 
 ### Features

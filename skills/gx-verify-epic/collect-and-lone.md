@@ -60,7 +60,9 @@ catalog:
 The check command is `gx check --auto`. It reads the verify toggle `affected-verify` itself (the
 `project.json` field wins, then the key in the repo's `.gx/config.json`, else `full`) and prints one
 `auto:` line naming the run it picked: `gx check --full`, or `gx check --affected --since <trunk>`.
-Do not look for the toggle yourself, and never pick `--full` or `--affected` by hand.
+In a later collect round the affected run starts from the last passing `--auto` run of this epic
+instead of the trunk, and the `auto:` line names that baseline (a sha, or the trunk when there is
+none). Do not look for the toggle yourself, and never pick `--full` or `--affected` by hand.
 
 Run the check command once per epic: in the lone ticket, or in the collect ticket when there are
 parts. Pick one, and say which in your ticket, with the `auto:` line the run printed. Send each failure through

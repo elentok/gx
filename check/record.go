@@ -62,8 +62,11 @@ type Record struct {
 	TreeID     string       `json:"tree_id"`
 	TreeError  string       `json:"tree_error,omitempty"` // set when TreeID is empty
 	Link       string       `json:"link"`
-	Epic       string       `json:"epic,omitempty"`   // set for LinkTicket
-	Ticket     string       `json:"ticket,omitempty"` // set for LinkTicket
+	// Auto is set only by a --auto run. Only such runs are a baseline for the
+	// next --auto run (see LastPassingAuto).
+	Auto   bool   `json:"auto,omitempty"`
+	Epic   string `json:"epic,omitempty"`   // set for LinkTicket
+	Ticket string `json:"ticket,omitempty"` // set for LinkTicket
 	// Load averages (1 minute) at the start and end of the run; a record
 	// without them reads as 0.
 	LoadStart float64 `json:"load_start"`
@@ -191,6 +194,20 @@ func FilterRecords(recs []Record, branch, tree string) []Record {
 	})
 }
 
+// LastPassingAuto returns the records of epic that can be the baseline of the
+// next --auto run: passing, unfiltered --auto runs of a ticket branch of epic,
+// newest first. recs is oldest first. The caller checks that a record's Head is
+// still an ancestor of HEAD.
+func LastPassingAuto(recs []Record, epic string) []Record {
+	var out []Record
+	for _, r := range slices.Backward(recs) {
+		if r.Auto && r.Exit == ExitPass && r.KindFilter == "" && r.Link == LinkTicket && r.Epic == epic && r.Head != "" {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
 // newRecord describes the finished run.
 func (r *runner) newRecord(opts Options, started time.Time, res Result, lock *FullLock) Record {
 	rec := Record{
@@ -202,6 +219,7 @@ func (r *runner) newRecord(opts Options, started time.Time, res Result, lock *Fu
 		Worktree:   r.root,
 		TreeID:     r.treeID,
 		TreeError:  r.treeErr,
+		Auto:       opts.Auto,
 		Link:       LinkOther,
 		LoadStart:  r.loadStart,
 		LoadEnd:    r.loadEnd,

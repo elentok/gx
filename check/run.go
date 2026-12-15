@@ -81,6 +81,9 @@ type Options struct {
 	// Affected selects files as ModeSince does and lets the test kind fall back
 	// to its full command (see fallbackReason).
 	Affected bool
+	// Auto marks the run as a --auto run; its record then counts as a baseline
+	// for the next one.
+	Auto bool
 	// OnFull is called once, when the run is full (ModeFull, or an affected run
 	// that fell back), before the exclusive lock. A non-empty return refuses the
 	// run: Run returns it as an error.

@@ -57,8 +57,10 @@ on the --since files. --affected needs --since and excludes --staged and --full.
 
 --auto is the run the project's verify toggle asks for: with affected-verify
 "affected" (project.json, else the key of .gx/config.json) it runs
---affected --since <trunk>, otherwise --full. It prints an "auto:" line naming
-the choice and where it came from. --auto excludes --staged, --since, --affected
+--affected --since <ref>, otherwise --full. On a ralph-loop ticket branch <ref>
+is the head of the epic's last passing --auto run, when that head is still an
+ancestor of HEAD; otherwise it is the trunk. A plain run never counts. It prints
+an "auto:" line naming the choice, the baseline and where it came from. --auto excludes --staged, --since, --affected
 and --full.
 
 Every run of the test kind holds the check lock shared; a --full run and a
@@ -114,7 +116,7 @@ recorded. A repo that is not registered is not such a failure.
 	cmd.Flags().StringVar(&since, "since", "", "check the files changed in <ref>...HEAD")
 	cmd.Flags().BoolVar(&full, "full", false, "run the full command on every tracked file")
 	cmd.Flags().BoolVar(&affected, "affected", false, "with --since, test the affected packages (falls back to the full test command)")
-	cmd.Flags().BoolVar(&auto, "auto", false, "run what the project's affected-verify toggle asks for: --affected --since <trunk>, else --full")
+	cmd.Flags().BoolVar(&auto, "auto", false, "run what the project's affected-verify toggle asks for: --affected --since <last passing auto run of the epic, else trunk>, else --full")
 	cmd.Flags().BoolVar(&requireQuiet, "require-quiet", false, "with --full or a full --affected run, exit 2 before running when the machine is loaded")
 	cmd.Flags().StringVar(&kinds, "kind", "", "comma-separated kinds to run (default: all)")
 	cmd.Flags().BoolVar(&testsOnRed, "tests-on-red-guards", false, "run test although guards fail")
@@ -146,6 +148,7 @@ func runCheck(c *cobra.Command, d Deps, opts check.Options, staged, full, affect
 		}
 		fmt.Fprintf(c.OutOrStdout(), "auto: %s\n", pick.line)
 		full, affected, since = pick.full, pick.affected, pick.since
+		opts.Auto = true
 	}
 	if affected && (staged || full) {
 		return checkUsageError(c, "--affected, --staged and --full exclude each other")
@@ -328,5 +331,40 @@ func autoPick(d Deps, dir string) (autoChoice, error) {
 	if err != nil {
 		return autoChoice{}, fmt.Errorf("--auto: %w", err)
 	}
-	return autoChoice{affected: true, since: trunk, line: fmt.Sprintf("affected since %s (%s)", trunk, source)}, nil
+	if _, _, ok := ticketgit.ParseIterationBranch(currentBranch(dir)); !ok {
+		return autoChoice{affected: true, since: trunk, line: fmt.Sprintf("affected since %s (%s)", trunk, source)}, nil
+	}
+	if head := lastAutoBaseline(d, dir); head != "" {
+		return autoChoice{affected: true, since: head, line: fmt.Sprintf("affected since %s (last passing auto run; %s)", head, source)}, nil
+	}
+	return autoChoice{affected: true, since: trunk, line: fmt.Sprintf("affected since %s (no earlier passing auto run; %s)", trunk, source)}, nil
+}
+
+func currentBranch(dir string) string {
+	b, _ := git.CurrentBranch(dir)
+	return b
+}
+
+// lastAutoBaseline is the Head of the newest passing --auto run of the epic of
+// dir's branch whose head is an ancestor of HEAD; empty when there is none. A
+// record file that cannot be read counts as none: it must not fail the run.
+func lastAutoBaseline(d Deps, dir string) string {
+	epic, _, ok := ticketgit.ParseIterationBranch(currentBranch(dir))
+	if !ok {
+		return ""
+	}
+	data, err := d.Dirs().DataDir()
+	if err != nil {
+		return ""
+	}
+	recs, err := check.ReadRecords(data, check.ProjectForDirs(d.Dirs(), dir))
+	if err != nil {
+		return ""
+	}
+	for _, r := range check.LastPassingAuto(recs, epic) {
+		if anc, err := git.IsAncestor(dir, r.Head, "HEAD"); err == nil && anc {
+			return r.Head
+		}
+	}
+	return ""
 }
