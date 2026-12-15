@@ -68,6 +68,10 @@ type ClaudeCollect struct {
 	// Full reads every transcript whatever its checkpoint: the recovery scan at
 	// start. Without it only a transcript whose size or mtime changed is read.
 	Full bool
+	// Unchanged says the caller found no transcript changed since its last
+	// successful tick: no walk, no spend store, only the observed interval is
+	// extended. A tick that crosses a local day still mirrors coverage.
+	Unchanged bool
 	// Since, when set, skips transcripts last modified before it: the backfill
 	// reads only recent history.
 	Since time.Time
@@ -134,6 +138,9 @@ func CollectClaude(c ClaudeCollect) (ClaudeCollectResult, error) {
 			cm.Gaps = []tokenledger.Interval{span}
 		}
 	}
+	if c.Unchanged && !c.Full && ok && len(cm.Gaps) == 0 && sameLocalDay(last, c.Now) {
+		return res, store.Commit(cm)
+	}
 	spend, err := spendstore.Open(filepath.Join(c.StateDir, spendstore.FileName))
 	if err != nil {
 		return res, err
@@ -149,6 +156,12 @@ func CollectClaude(c ClaudeCollect) (ClaudeCollectResult, error) {
 		return res, err
 	}
 	return res, mirrorCoverage(store, home, spend, append(append([]tokenledger.Interval{}, cm.Observed...), cm.Gaps...))
+}
+
+// sameLocalDay reports whether the RFC 3339 stamp last falls on the local day of now.
+func sameLocalDay(last string, now time.Time) bool {
+	t, err := time.Parse(time.RFC3339Nano, last)
+	return err == nil && t.In(time.Local).Format(tokenledger.DayLayout) == now.In(time.Local).Format(tokenledger.DayLayout)
 }
 
 // mirrorCoverage copies the JSON ledger's coverage of the days the spans touch

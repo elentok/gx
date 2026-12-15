@@ -56,6 +56,8 @@ type Scheduler struct {
 	// reservation: AdoptMu is released before the reservation, so a second pass
 	// could otherwise count the slot as free.
 	claimMu sync.Mutex
+	// frontiers reuses an epic's frontier while the index has not rescanned it.
+	frontiers frontierCache
 }
 
 // NewScheduler returns a scheduler over d.

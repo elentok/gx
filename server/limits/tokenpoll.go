@@ -79,6 +79,12 @@ type tokenPoller struct {
 	groups  map[string]string        // interactive session key -> group, fixed at first sight
 	// recovered is set once the start-up recovery scan of every transcript ran.
 	recovered bool
+	// claudeFP and codexFP are the fingerprints of the last collection that
+	// succeeded. An equal fingerprint skips that collection. Empty means none ran.
+	claudeFP, codexFP string
+	// evidence and collectClaudeFn replace the real calls in tests.
+	evidence        func(config.Dirs, []string) (map[string]string, spendcollect.ProjectEvidence)
+	collectClaudeFn func(migrations.ClaudeCollect) (migrations.ClaudeCollectResult, error)
 }
 
 // tokenSession is one iteration session to meter.
@@ -234,6 +240,20 @@ func collectCodex(l *Limits, groups map[string]string) {
 	if err != nil || home == "" {
 		return
 	}
+	// An idle tick stats the rollouts and the attribution inputs and stops. The
+	// fingerprint is taken before the work, so a change during it is seen next tick.
+	p := &l.tokenPoll
+	fp := codexFingerprint(home, config.DirsFrom(l.env), l.cfg.TicketStore, groups)
+	p.mu.Lock()
+	same := p.codexFP == fp
+	evidence := p.evidence
+	p.mu.Unlock()
+	if same {
+		return
+	}
+	if evidence == nil {
+		evidence = migrations.CodexSpendEvidence
+	}
 	st, err := spendstore.Open(filepath.Join(l.cfg.StateDir, spendstore.FileName))
 	if err != nil {
 		l.log.Error("open spend store", "err", err)
@@ -248,7 +268,7 @@ func collectCodex(l *Limits, groups map[string]string) {
 		if err != nil {
 			l.log.Error("list projects for codex evidence", "err", err)
 		} else {
-			merged, projects = migrations.CodexSpendEvidence(config.DirsFrom(l.env), roots)
+			merged, projects = evidence(config.DirsFrom(l.env), roots)
 		}
 	}
 	maps.Copy(merged, groups)
@@ -257,12 +277,21 @@ func collectCodex(l *Limits, groups map[string]string) {
 		l.log.Error("collect codex usage", "err", err)
 		return
 	}
+	failed := false
 	if err := spendcollect.RewriteCodexGroups(st, groups); err != nil {
 		l.log.Error("rewrite codex groups", "err", err)
+		failed = true
 	}
 	if err := spendcollect.RewriteCodexProjects(st, projects); err != nil {
 		l.log.Error("rewrite codex projects", "err", err)
+		failed = true
 	}
+	if failed {
+		return // the next tick retries
+	}
+	p.mu.Lock()
+	p.codexFP = fp
+	p.mu.Unlock()
 }
 
 // collectClaude feeds the corrected response-level store. The transcripts are
@@ -279,22 +308,34 @@ func collectClaude(l *Limits, now time.Time) {
 		}
 	}
 	p := &l.tokenPoll
+	home, err := dirs.Home()
+	if err != nil {
+		l.log.Error("collect claude usage", "err", err)
+		return
+	}
+	// Taken before the read: an append during it shows next tick.
+	fp := claudeFingerprint(home)
 	p.mu.Lock()
 	full := !p.recovered
+	unchanged := !full && p.claudeFP == fp
+	collect := p.collectClaudeFn
 	p.mu.Unlock()
+	if collect == nil {
+		collect = migrations.CollectClaude
+	}
 	interval := l.cfg.TokenPollInterval
 	if interval <= 0 {
 		interval = DefaultPoll
 	}
-	_, err = migrations.CollectClaude(migrations.ClaudeCollect{
-		Dirs: dirs, Roots: roots, StateDir: l.cfg.StateDir, Now: now, Interval: interval, Full: full,
+	_, err = collect(migrations.ClaudeCollect{
+		Dirs: dirs, Roots: roots, StateDir: l.cfg.StateDir, Now: now, Interval: interval, Full: full, Unchanged: unchanged,
 	})
 	if err != nil {
 		l.log.Error("collect claude usage", "err", err)
 		return
 	}
 	p.mu.Lock()
-	p.recovered = true
+	p.recovered, p.claudeFP = true, fp
 	p.mu.Unlock()
 }
 
@@ -425,6 +466,21 @@ func (l *Limits) KeepTokensPolled(ctx context.Context) {
 			l.PollTokensAt(time.Now())
 		}
 	}
+}
+
+// SetCodexEvidence swaps how the Codex collection learns the gx attribution of
+// each rollout. For tests that count the calls.
+func (l *Limits) SetCodexEvidence(f func(config.Dirs, []string) (map[string]string, spendcollect.ProjectEvidence)) {
+	l.tokenPoll.mu.Lock()
+	defer l.tokenPoll.mu.Unlock()
+	l.tokenPoll.evidence = f
+}
+
+// SetClaudeCollect swaps the Claude collection. For tests that watch its calls.
+func (l *Limits) SetClaudeCollect(f func(migrations.ClaudeCollect) (migrations.ClaudeCollectResult, error)) {
+	l.tokenPoll.mu.Lock()
+	defer l.tokenPoll.mu.Unlock()
+	l.tokenPoll.collectClaudeFn = f
 }
 
 // SetTokensOf swaps how a session's cumulative tokens and cost are read.

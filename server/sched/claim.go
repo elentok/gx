@@ -10,7 +10,6 @@ import (
 
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/ralphloop/agent"
-	"github.com/elentok/gx/ralphloop/schedule"
 	harnesschoice "github.com/elentok/gx/server/harness"
 	"github.com/elentok/gx/server/index"
 	"github.com/elentok/gx/server/merge"
@@ -140,12 +139,13 @@ func (s *Scheduler) queuedJudges(items []wire.QueueItem) []queuedJudge {
 		}
 		seen[root] = true
 		// A load error is reported by the ordinary pass over the same root.
+		gen := s.generation()
 		loaded, _ := s.Projects.Epics(addr.Project)
 		for _, e := range loaded {
 			if filepath.Base(e.Path) != addr.Epic {
 				continue
 			}
-			for _, t := range schedule.Frontier(e) {
+			for _, t := range s.frontierOf(gen, e) {
 				ticketAddr := tickets.Address{Project: addr.Project, Epic: addr.Epic, ID: t.Identifier}.String()
 				if isJudge(t) && !s.Registry.Has(ticketAddr) {
 					out = append(out, queuedJudge{item, t, ticketAddr})
@@ -383,8 +383,9 @@ func (s *Scheduler) claimJudge(j queuedJudge, resolve func(tickets.Address, tick
 	if err != nil {
 		return nil, err
 	}
+	gen := s.generation()
 	return s.claimInRoot(addr, resolve, func(_, _ string, e tickets.Epic, _ []tickets.Epic) (tickets.Ticket, bool) {
-		for _, t := range schedule.Frontier(e) {
+		for _, t := range s.frontierOf(gen, e) {
 			if t.Identifier == j.ticket.Identifier && isJudge(t) && !s.Registry.Has(j.addr) {
 				return t, true
 			}
@@ -478,7 +479,7 @@ func (s *Scheduler) parentAwaitsAdoption(dir string, addr tickets.Address, e tic
 // pending row names.
 // The last scan can still list a ticket whose launch already began.
 func (s *Scheduler) NextUntracked(project string, e tickets.Epic) (tickets.Ticket, bool) {
-	for _, t := range schedule.Frontier(e) {
+	for _, t := range s.frontierOf(s.generation(), e) {
 		addr := tickets.Address{Project: project, Epic: filepath.Base(e.Path), ID: t.Identifier}
 		if !isJudge(t) && !s.Registry.Has(addr.String()) {
 			return t, true

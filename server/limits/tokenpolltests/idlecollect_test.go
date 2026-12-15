@@ -1,0 +1,160 @@
+package tokenpolltests
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/elentok/gx/config"
+	"github.com/elentok/gx/migrations"
+	"github.com/elentok/gx/spendcollect"
+	"github.com/elentok/gx/transcript"
+)
+
+// collectSpy counts the Codex evidence builds and records every Claude
+// collection's Unchanged flag.
+type collectSpy struct {
+	mu        sync.Mutex
+	evidence  int
+	unchanged []bool
+	full      []bool
+}
+
+func (c *collectSpy) install(f *tokenFixture) {
+	l := f.h.Server.Limits()
+	l.SetCodexEvidence(func(d config.Dirs, roots []string) (map[string]string, spendcollect.ProjectEvidence) {
+		c.mu.Lock()
+		c.evidence++
+		c.mu.Unlock()
+		return migrations.CodexSpendEvidence(d, roots)
+	})
+	l.SetClaudeCollect(func(cc migrations.ClaudeCollect) (migrations.ClaudeCollectResult, error) {
+		c.mu.Lock()
+		c.unchanged = append(c.unchanged, cc.Unchanged)
+		c.full = append(c.full, cc.Full)
+		c.mu.Unlock()
+		return migrations.CollectClaude(cc)
+	})
+}
+
+func (c *collectSpy) counts() (evidence, claude int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.evidence, len(c.unchanged)
+}
+
+func TestTokenPoll_IdleTickSkipsTheCollections(t *testing.T) {
+	t.Parallel()
+	f := newTokenFixture(t, "epic-a")
+	var spy collectSpy
+	spy.install(f)
+	path := filepath.Join(f.h.Env("HOME"), ".codex", "sessions", "2026", "10", "06", "rollout-x.jsonl")
+	writeRollout(t, path, rollout("x", "", 100))
+	poll := f.h.Server.Limits()
+
+	poll.PollTokensAt(pollDay1)
+	if ev, _ := spy.counts(); ev != 1 {
+		t.Fatalf("first tick built the evidence %d times, want 1 (the recovery scan)", ev)
+	}
+	if !spy.full[0] || spy.unchanged[0] {
+		t.Fatalf("first claude tick full=%v unchanged=%v, want a full scan", spy.full[0], spy.unchanged[0])
+	}
+	for range 3 {
+		poll.PollTokensAt(pollDay1)
+	}
+	if ev, n := spy.counts(); ev != 1 || n != 4 {
+		t.Fatalf("after 3 idle ticks: evidence builds = %d (want 1), claude ticks = %d (want 4)", ev, n)
+	}
+	for i, u := range spy.unchanged[1:] {
+		if !u {
+			t.Errorf("idle claude tick %d was not marked unchanged", i+1)
+		}
+	}
+}
+
+func TestTokenPoll_ChangedRolloutIsCollectedAgain(t *testing.T) {
+	t.Parallel()
+	f := newTokenFixture(t, "epic-a")
+	var spy collectSpy
+	spy.install(f)
+	path := filepath.Join(f.h.Env("HOME"), ".codex", "sessions", "2026", "10", "06", "rollout-x.jsonl")
+	writeRollout(t, path, rollout("x", "", 100))
+	poll := f.h.Server.Limits()
+	poll.PollTokensAt(pollDay1)
+	poll.PollTokensAt(pollDay1)
+
+	writeRollout(t, path, rollout("x", "", 100, 50, 40))
+	poll.PollTokensAt(pollDay1)
+	if ev, _ := spy.counts(); ev != 2 {
+		t.Fatalf("evidence builds = %d, want 2 after the rollout grew", ev)
+	}
+	if n, _ := spendStore(t, f.h.StateDir).Count(); n != 3 {
+		t.Fatalf("records = %d, want 3", n)
+	}
+}
+
+func TestTokenPoll_ChangedTicketFileIsCollectedAgain(t *testing.T) {
+	t.Parallel()
+	f := newTokenFixture(t, "epic-a")
+	var spy collectSpy
+	spy.install(f)
+	path := filepath.Join(f.h.Env("HOME"), ".codex", "sessions", "2026", "10", "06", "rollout-x.jsonl")
+	writeRollout(t, path, rollout("x", "", 100))
+	poll := f.h.Server.Limits()
+	poll.PollTokensAt(pollDay1)
+	poll.PollTokensAt(pollDay1)
+
+	// An attribution input changes; the rollout does not.
+	var ticket string
+	for _, p := range storeFiles(t, f.store) {
+		if strings.HasSuffix(p, ".md") && strings.Contains(p, "epic-a") {
+			ticket = p
+			break
+		}
+	}
+	if ticket == "" {
+		t.Fatal("no ticket file in the store")
+	}
+	body, err := os.ReadFile(ticket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ticket, append(body, "\n\nnote\n"...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	poll.PollTokensAt(pollDay1)
+	if ev, _ := spy.counts(); ev != 2 {
+		t.Fatalf("evidence builds = %d, want 2 after a ticket file changed", ev)
+	}
+}
+
+func TestTokenPoll_ChangedTranscriptIsReadAgain(t *testing.T) {
+	t.Parallel()
+	f := newTokenFixture(t, "epic-a")
+	var spy collectSpy
+	spy.install(f)
+	poll := f.h.Server.Limits()
+	poll.PollTokensAt(pollDay1)
+	poll.PollTokensAt(pollDay1)
+
+	root := transcript.PathIn(f.h.Env("HOME"), "/work/r1", "r1")
+	turn := fmt.Sprintf(`{"type":"assistant","timestamp":%q,"requestId":"req_a","message":{"id":"msg_a","model":"claude-sonnet-4-5","usage":{"input_tokens":1000,"output_tokens":10}}}`+"\n",
+		pollDay1.UTC().Format(time.RFC3339))
+	if err := os.MkdirAll(filepath.Dir(root), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(root, []byte(turn), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	poll.PollTokensAt(pollDay1)
+	if last := spy.unchanged[len(spy.unchanged)-1]; last {
+		t.Fatal("a new transcript was marked unchanged")
+	}
+	if n, _ := spendStore(t, f.h.StateDir).Count(); n != 1 {
+		t.Fatalf("records = %d, want 1", n)
+	}
+}

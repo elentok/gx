@@ -263,6 +263,11 @@ func (s *Store) Upsert(r Record) error {
 			merged.Prompt, merged.Dollars = old.Prompt, old.Dollars
 		}
 	}
+	// A reread transcript sends back every response it holds; only a changed one
+	// is worth a write and its commit.
+	if exists && sameRecord(old, oldAt, merged) {
+		return nil
+	}
 	_, err = tx.Exec(`INSERT OR REPLACE INTO record
 		(id, harness, at, day, root, project, cwd, grp, reason, model, input, output, cache_read, cache_write, prompt, dollars)
 		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
@@ -272,6 +277,16 @@ func (s *Store) Upsert(r Record) error {
 		return err
 	}
 	return tx.Commit()
+}
+
+// sameRecord reports whether merged would store what old (stored at oldAt)
+// already holds.
+func sameRecord(old Record, oldAt sql.NullInt64, merged Record) bool {
+	if oldAt.Valid == merged.At.IsZero() || (oldAt.Valid && oldAt.Int64 != merged.At.UnixNano()) {
+		return false
+	}
+	old.ID, old.At = merged.ID, merged.At
+	return old == merged
 }
 
 // mergeAt keeps the earlier known time.
