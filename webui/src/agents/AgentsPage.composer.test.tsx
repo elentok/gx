@@ -2,7 +2,12 @@ import { cleanup, createEvent, fireEvent, screen, waitFor, within } from "@testi
 import { describe, expect, test, vi } from "vitest"
 import { FOCUS_PROMPT_STATE } from "./promptFocus"
 import { clearCommandListCache } from "../commands/useCommandList"
-import type { SessionChatResponse, SessionInfo, SessionRoundCard } from "../generated/server"
+import type {
+  SessionChatResponse,
+  SessionInfo,
+  SessionRoundCard,
+  SessionUsage,
+} from "../generated/server"
 import { roundCards } from "../design/roundFixture"
 import {
   accepted,
@@ -719,7 +724,7 @@ test("Codex /clear hides the old conversation before Codex reports the new conve
     [
       session("s-1", "p", {
         harness: "codex",
-        usage: { total_tokens: 5000, estimated_cost: 0.08 },
+        usage: { estimated_cost: 0.08 } as SessionUsage,
       }),
     ],
     "/agents/s-1",
@@ -727,13 +732,13 @@ test("Codex /clear hides the old conversation before Codex reports the new conve
     { chat: async () => ({ kind: "ok", detail: next }) },
   )
   await screen.findByText("hello there")
-  expect(screen.getByTitle("Estimated chat cost").textContent).toBe("≈$0.08")
+  expect(screen.getByRole("button", { name: "Cost details" }).textContent).toBe("≈$0.08")
 
   await type("/clear ")
   fireEvent.click(sendButton())
   await vi.waitFor(() => expect(screen.queryByText("hello there")).toBeNull())
   expect(screen.queryByText("/clear")).toBeNull()
-  expect(screen.queryByTitle("Estimated chat cost")).toBeNull()
+  expect(screen.queryByRole("button", { name: "Cost details" })).toBeNull()
 
   await vi.waitFor(async () => expect((await composerBox()).value).toBe(""))
   await type("first prompt")

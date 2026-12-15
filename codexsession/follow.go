@@ -61,7 +61,7 @@ func (s *chatState) Snapshot() FollowedChat {
 // NewUsageFollower follows the usage totals of Codex rollouts: what
 // ReadContextUsage gives, without its line size limit. A price function adds
 // an estimated cost for the requests reported by the rollout.
-func NewUsageFollower(priceRequest func(Request) float64) *transcript.Follower[ContextUsage] {
+func NewUsageFollower(priceRequest func(Request) RequestCost) *transcript.Follower[ContextUsage] {
 	return transcript.NewFollower(func() transcript.FollowState[ContextUsage] {
 		return &followedUsage{usageState{priceRequest: priceRequest}}
 	})

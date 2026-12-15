@@ -3,6 +3,7 @@ import { basename } from "node:path"
 import type { Locator, Page } from "@playwright/test"
 import type { SessionInfo } from "../src/generated/server"
 import { ask, chatOf, composer, freshVisit, go, row, sessions, sidebar } from "./agentsKit"
+import { costPopoverSteps } from "./costPopoverSteps"
 import { expect, nav, test, type Fixture } from "./fixture"
 
 const MODEL = /^(Claude|Codex) \S+/
@@ -192,6 +193,9 @@ test("202. Context badge (stories 1 to 28)", async ({ page, start }) => {
   await expect(composer(page)).toHaveCount(0)
   await expect(footer(page)).toContainText(MODEL)
   await expect(badge(page)).toHaveText("128K")
+
+  // The cost popover (cost stories 1 to 37), on the cost sessions this scenario also seeds.
+  await costPopoverSteps(page, fixture)
 })
 
 /** Story 23: with Note closed the footer line sits directly above the button row, with no border. */

@@ -20,6 +20,8 @@ type ContextUsage struct {
 	Capacity                 int
 	Latest, Total            TokenBreakdown
 	EstimatedCost            float64
+	// Cost splits EstimatedCost, from the same pass.
+	Cost CostFigures
 }
 
 type usageLine struct {
@@ -46,7 +48,7 @@ func ReadContextUsage(path string) (ContextUsage, error) {
 // usageState builds a ContextUsage one rollout line at a time.
 type usageState struct {
 	result       ContextUsage
-	priceRequest func(Request) float64
+	priceRequest func(Request) RequestCost
 	requests     requestCounter
 	// previous is the signature of the last request reading.
 	previous string
@@ -78,7 +80,9 @@ func (s *usageState) add(line usageLine) {
 			prompt = int(*info.Latest.Input)
 		}
 		if r, grew := s.requests.advance(info.Total, prompt); grew {
-			s.result.EstimatedCost += s.priceRequest(r)
+			cost := s.priceRequest(r)
+			s.result.EstimatedCost += cost.Total()
+			s.result.Cost.add(r, cost)
 		}
 	}
 	// Codex can emit a local estimate with input=0 after compaction. Keep the

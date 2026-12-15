@@ -1,10 +1,14 @@
 package metrics
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"os"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -17,6 +21,40 @@ type scriptPrice struct {
 
 func (p pricing) columns() []float64 {
 	return []float64{p.input, p.cacheWrite5m, p.cacheWrite1h, p.cacheRead, p.output}
+}
+
+func fingerprint(rows []string) string {
+	sum := sha256.Sum256([]byte(strings.Join(rows, "\n")))
+	return hex.EncodeToString(sum[:8])
+}
+
+// A changed price row must come with a new read date: this test fails until the
+// fingerprint recorded beside each date is updated, and that is the moment to
+// update the date as well.
+func TestPricesReadDate_MovesWithTheRows(t *testing.T) {
+	var claude, codex []string
+	for _, p := range modelPrices {
+		var long []float64
+		if p.long != nil {
+			long = p.long.columns()
+		}
+		claude = append(claude, fmt.Sprint(p.tier, " ", p.version, " ", p.columns(), " ", long))
+	}
+	for _, p := range codexPrices {
+		codex = append(codex, fmt.Sprint(p.model, " ", p.normal, " ", p.long))
+	}
+	for _, tc := range []struct{ table, got, recorded, date string }{
+		{"modelPrices", fingerprint(claude), claudePricesFingerprint, claudePricesReadDate},
+		{"codexPrices", fingerprint(codex), codexPricesFingerprint, codexPricesReadDate},
+	} {
+		if tc.got != tc.recorded {
+			t.Errorf("%s rows changed (fingerprint %s, recorded %s): update the prices-read date (now %s) and the fingerprint together",
+				tc.table, tc.got, tc.recorded, tc.date)
+		}
+		if tc.date != "2026-12-02" && tc.got == tc.recorded {
+			t.Errorf("%s date is %s with the rows of 2026-12-02: change the date only with the rows", tc.table, tc.date)
+		}
+	}
 }
 
 func TestModelPrices_MatchAuthoringCostScript(t *testing.T) {

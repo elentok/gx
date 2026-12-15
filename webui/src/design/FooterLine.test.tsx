@@ -5,8 +5,9 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { BLOCKED_LOGINS, loginConnection, OPEN_LOGINS } from "../claude/claudeTestKit"
 import { system } from "../ui/theme"
 import { AppToaster } from "../ui/toaster"
-import type { SessionInfo } from "../generated/server"
+import type { SessionInfo, SessionUsage } from "../generated/server"
 import { renderThemed } from "../ui/render"
+import { modelName } from "../modelName"
 import { WideContext } from "../useWide"
 import { FooterLine } from "./FooterLine"
 import { SwitchLine } from "./modelSwitch"
@@ -25,7 +26,10 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
-const session = (over: Partial<SessionInfo> = {}): SessionInfo =>
+// usage is partial here: the wire type still requires a legacy field until the wire drops it.
+type SessionOver = Omit<Partial<SessionInfo>, "usage"> & { usage?: Partial<SessionUsage> }
+
+const session = (over: SessionOver = {}): SessionInfo =>
   ({
     id: "s-a",
     harness: "claude",
@@ -82,7 +86,26 @@ test("the popover reports usage above the smart zone with zero remaining", async
   expect(details.textContent).not.toContain("over smart zone")
 })
 
-test("the popover splits Claude context and shows cumulative usage", async () => {
+const expectNoCostBlock = (details: ReturnType<typeof within>) => {
+  for (const label of [
+    "total tokens",
+    "Uncached input",
+    "Cache reads",
+    "Cache writes",
+    "Output",
+    "Reasoning, included in output",
+    "Main agent",
+    "Subagents",
+    "Conversation, including subagents",
+    "This thread only",
+  ]) {
+    expect(details.queryByText(label)).toBeNull()
+  }
+  expect(details.queryByText(/\$/)).toBeNull()
+  expect(details.queryByText(/Repeated input/)).toBeNull()
+}
+
+test("the popover splits Claude context and keeps the cost out of it", async () => {
   render(
     session({
       context_tokens: 70_000,
@@ -91,35 +114,280 @@ test("the popover splits Claude context and shows cumulative usage", async () =>
         input_tokens: 5_000,
         cache_read_tokens: 60_000,
         cache_creation_tokens: 5_000,
-        total_tokens: 1_840_000,
         estimated_cost: 4.72,
         compactions: 2,
       },
     }),
   )
-  expect(screen.getByTitle("Estimated chat cost").textContent).toBe("≈$4.72")
+  expect(screen.getByRole("button", { name: "Cost details" }).textContent).toBe("≈$4.72")
   fireEvent.click(badge()!)
   const details = within(await screen.findByRole("dialog", { name: "Context usage" }))
   expect(details.getByText("Reused cache")).toBeTruthy()
   expect(details.getByText("60K")).toBeTruthy()
   expect(details.getByText("New input")).toBeTruthy()
   expect(details.getByText("Newly cached")).toBeTruthy()
-  expect(details.getByText("1.8M")).toBeTruthy()
-  expect(details.getByText("total tokens")).toBeTruthy()
-  expect(details.getByText("≈$4.72")).toBeTruthy()
   expect(details.getByText("2 compactions")).toBeTruthy()
+  expectNoCostBlock(details)
 })
 
-test("Codex total tokens render without an estimated cost", async () => {
-  render(
-    session({ context_tokens: 70_000, context_level: "green", usage: { total_tokens: 300_000 } }),
-  )
-  expect(screen.queryByTitle("Estimated chat cost")).toBeNull()
+test("Codex without an estimated cost has no cost figure and no dollars in the context popover", async () => {
+  render(session({ context_tokens: 70_000, context_level: "green", usage: { compactions: 1 } }))
+  expect(screen.queryByRole("button", { name: "Cost details" })).toBeNull()
   fireEvent.click(badge()!)
-  const details = within(await screen.findByRole("dialog", { name: "Context usage" }))
-  expect(details.getByText("300K")).toBeTruthy()
-  expect(details.getByText("total tokens")).toBeTruthy()
-  expect(details.queryByText(/\$/)).toBeNull()
+  expectNoCostBlock(within(await screen.findByRole("dialog", { name: "Context usage" })))
+})
+
+const kind = (tokens: number, dollars: number, price_per_million?: number) => ({
+  tokens,
+  dollars,
+  price_per_million,
+})
+
+const costed = (over: Partial<NonNullable<SessionInfo["usage"]>> = {}, cost = {}) =>
+  session({
+    usage: {
+      estimated_cost: 4.72,
+      scope: "conversation",
+      cost: {
+        input: kind(1_200, 0.4, 3),
+        cache_read: kind(2_000_000, 1.2, 0.3),
+        cache_write: kind(50_000, 0.9),
+        output: kind(30_000, 2.22, 15),
+        models: [{ name: "claude-opus-4-7", dollars: 4.72, tokens: 1, role: "both" }],
+        main_dollars: 4.72,
+        subagent_dollars: 0,
+        prices_read: "2026-01-01",
+        ...cost,
+      },
+      ...over,
+    },
+  })
+
+const openCost = async () => {
+  fireEvent.click(screen.getByRole("button", { name: "Cost details" }))
+  return within(await screen.findByRole("dialog", { name: "Cost details" }))
+}
+
+test("the cost figure is a button with no tone and no old title", () => {
+  render(costed())
+  const trigger = screen.getByRole("button", { name: "Cost details" })
+  expect(trigger.textContent).toBe("≈$4.72")
+  expect(trigger.hasAttribute("data-tone")).toBe(false)
+  expect(screen.queryByTitle("Estimated chat cost")).toBeNull()
+})
+
+test("the cost popover shows head, scope and the kind rows, and unmounts on close", async () => {
+  render(costed())
+  const pop = await openCost()
+  expect(pop.getByText("Estimated cost")).toBeTruthy()
+  expect(pop.getByText("≈$4.72")).toBeTruthy()
+  expect(pop.getByText("Conversation, including subagents")).toBeTruthy()
+  expect(pop.getByText("1.2K tokens · $3/M")).toBeTruthy()
+  expect(pop.getByText("2M tokens · $0.30/M")).toBeTruthy()
+  expect(pop.getByText("50K tokens")).toBeTruthy()
+  expect(pop.getByText("$0.90")).toBeTruthy()
+  const labels = pop.getAllByText(/^(Uncached input|Cache reads|Cache writes|Output)$/)
+  expect(labels.map((l) => l.textContent)).toEqual([
+    "Uncached input",
+    "Cache reads",
+    "Cache writes",
+    "Output",
+  ])
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" })
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Cost details" })).toBeNull())
+})
+
+// jsdom does not turn Enter or Space into a click, the browser does for a native button.
+test("the cost trigger is a native button, so Enter and Space open it", () => {
+  render(costed())
+  const trigger = screen.getByRole("button", { name: "Cost details" })
+  expect(trigger.tagName).toBe("BUTTON")
+  expect(trigger.getAttribute("type")).toBe("button")
+})
+
+test("a kind with no server price shows no /M, and a zero-token kind has no row", async () => {
+  render(
+    costed({}, { input: kind(0, 0), cache_write: kind(50_000, 0.9), output: kind(30_000, 2.22) }),
+  )
+  const pop = await openCost()
+  expect(pop.queryByText("Uncached input")).toBeNull()
+  expect(pop.getByText("50K tokens")).toBeTruthy()
+  expect(pop.getByText("30K tokens")).toBeTruthy()
+})
+
+test("a Codex thread says so, and two models show the count", async () => {
+  const models = [
+    { name: "gpt-5", dollars: 1, tokens: 1, role: "" },
+    { name: "", dollars: 1, tokens: 1, role: "" },
+  ]
+  render(costed({ scope: "thread" }, { models }))
+  const pop = await openCost()
+  expect(pop.getByText("This thread only · 2 models")).toBeTruthy()
+})
+
+test("each row rounds on its own, so rows can differ from the total", async () => {
+  render(
+    costed(
+      { estimated_cost: 0.018 },
+      {
+        input: kind(10, 0.006),
+        cache_read: kind(10, 0.006),
+        cache_write: kind(0, 0),
+        output: kind(10, 0.006),
+      },
+    ),
+  )
+  const pop = await openCost()
+  expect(pop.getAllByText("$0.01")).toHaveLength(3)
+  expect(pop.getByText("≈$0.02")).toBeTruthy()
+})
+
+test("a session with no estimated cost shows no figure", () => {
+  render(costed({ estimated_cost: undefined }))
+  expect(screen.queryByRole("button", { name: "Cost details" })).toBeNull()
+})
+
+const m = (name: string, dollars: number, role = "main", fallback_row?: string) => ({
+  name,
+  dollars,
+  tokens: 1,
+  role,
+  fallback_row,
+})
+
+test("mixed one-hour writes show the one-hour line and no price; all one-hour shows the price", async () => {
+  const { unmount } = render(costed({}, { write_1h_tokens: 80_000, cache_write: kind(100_000, 1) }))
+  const pop = await openCost()
+  expect(pop.getByText("Cache writes include 80K one-hour writes at a higher price.")).toBeTruthy()
+  unmount()
+  cleanup()
+  render(costed({}, { write_1h_tokens: 100_000, cache_write: kind(100_000, 1, 6) }))
+  const pop2 = await openCost()
+  expect(pop2.getByText("100K tokens · $6/M")).toBeTruthy()
+  expect(pop2.queryByText(/one-hour writes/)).toBeNull()
+})
+
+test("a row that mixes long-prompt requests shows the line; all long-prompt shows the price", async () => {
+  const { unmount } = render(costed({}, { long_prompt_replies: 3, input: kind(1_200, 0.4) }))
+  const pop = await openCost()
+  expect(pop.getByText("3 requests were priced at the higher long-prompt rate.")).toBeTruthy()
+  unmount()
+  cleanup()
+  render(
+    costed(
+      {},
+      {
+        long_prompt_replies: 3,
+        input: kind(1_200, 0.4, 6),
+        cache_write: kind(50_000, 0.9, 7.5),
+      },
+    ),
+  )
+  const pop2 = await openCost()
+  expect(pop2.queryByText(/long-prompt rate/)).toBeNull()
+})
+
+test("Codex reasoning shows only when the server reports it", async () => {
+  const { unmount } = render(costed({}, { reasoning_tokens: 31_000 }))
+  const pop = await openCost()
+  expect(pop.getByText("Output includes 31K reasoning tokens.")).toBeTruthy()
+  unmount()
+  cleanup()
+  render(costed())
+  const pop2 = await openCost()
+  expect(pop2.queryByText(/reasoning tokens/)).toBeNull()
+})
+
+test("Codex with two models shows By model without role tags", async () => {
+  render(costed({ scope: "thread" }, { models: [m("gpt-5", 3, ""), m("gpt-5-mini", 1.72, "")] }))
+  const pop = await openCost()
+  expect(pop.getByText("By model")).toBeTruthy()
+  expect(pop.queryByText(/· main/)).toBeNull()
+  expect(pop.queryByText("Main agent and subagents")).toBeNull()
+})
+
+test("Codex with one model and no role shows no Main/Subagents bar", async () => {
+  render(costed({ scope: "thread" }, { models: [m("gpt-5", 4.72, "")] }))
+  const pop = await openCost()
+  expect(pop.getByText("This thread only")).toBeTruthy()
+  expect(pop.queryByText("Main agent and subagents")).toBeNull()
+})
+
+test("a fallback model with no name shows Unknown model in the notes", async () => {
+  render(costed({ scope: "thread" }, { models: [m("", 1, "", "gpt-5")] }))
+  const pop = await openCost()
+  fireEvent.click(disclosure(pop))
+  expect(pop.getByText(/Unknown model has no price of its own/)).toBeTruthy()
+})
+
+test("a price prints exactly: 0.175 keeps its digits, 0.30 keeps two", async () => {
+  render(costed({}, { cache_read: kind(2_000_000, 1.2, 0.175), input: kind(1_200, 0.4, 0.3) }))
+  const pop = await openCost()
+  expect(pop.getByText("2M tokens · $0.175/M")).toBeTruthy()
+  expect(pop.getByText("1.2K tokens · $0.30/M")).toBeTruthy()
+})
+
+test("By model keeps the server order, with tags and the main/subagent bar", async () => {
+  render(
+    costed(
+      {},
+      {
+        models: [m("c-model", 2, "both"), m("a-model", 1, "main"), m("b-model", 1, "subagent")],
+        main_dollars: 3,
+        subagent_dollars: 1.72,
+      },
+    ),
+  )
+  const pop = await openCost()
+  const rows = pop.getAllByTestId("model-row").map((r) => r.textContent ?? "")
+  expect(rows[0]).toContain(modelName("c-model"))
+  expect(rows[1]).toContain(modelName("a-model"))
+  expect(rows[2]).toContain(modelName("b-model"))
+  expect(rows[0]).toContain("· main · subagent")
+  expect(rows[1]).toContain("· main")
+  expect(rows[1]).not.toContain("subagent")
+  expect(rows[2]).toContain("· subagent")
+  expect(pop.getByText("Main agent and subagents")).toBeTruthy()
+  expect(pop.getByText("Main $3.00")).toBeTruthy()
+  expect(pop.getByText("Subagents $1.72")).toBeTruthy()
+})
+
+test("Claude with no subagents has no tags and no split; one model has no By model", async () => {
+  const { unmount } = render(costed({}, { models: [m("a", 1), m("b", 2)] }))
+  const pop = await openCost()
+  expect(pop.getByText("By model")).toBeTruthy()
+  expect(pop.queryByText(/· main/)).toBeNull()
+  expect(pop.queryByText("Main agent and subagents")).toBeNull()
+  unmount()
+  cleanup()
+  render(costed())
+  expect((await openCost()).queryByText("By model")).toBeNull()
+})
+
+test("a fallback model shows the priced-as row, an empty name shows Unknown model", async () => {
+  render(costed({}, { models: [m("claude-x", 2, "main", "claude-opus-4-7"), m("", 1)] }))
+  const pop = await openCost()
+  expect(pop.getByText(`Priced as ${modelName("claude-opus-4-7")}`)).toBeTruthy()
+  expect(pop.getByText("Unknown model")).toBeTruthy()
+})
+
+test("three model rows of $0.006 show $0.01 each and the total $0.02", async () => {
+  render(
+    costed(
+      { estimated_cost: 0.018 },
+      {
+        input: kind(0, 0),
+        cache_read: kind(0, 0),
+        cache_write: kind(0, 0),
+        output: kind(0, 0),
+        models: [m("a", 0.006), m("b", 0.006), m("c", 0.006)],
+      },
+    ),
+  )
+  const pop = await openCost()
+  const rows = pop.getAllByTestId("model-row").map((r) => r.textContent?.match(/\$0\.\d\d/)?.[0])
+  expect(rows).toEqual(["$0.01", "$0.01", "$0.01"])
+  expect(pop.getByText("≈$0.02")).toBeTruthy()
 })
 
 test("Codex details distinguish context, cumulative subsets, and stale readings", async () => {
@@ -128,19 +396,12 @@ test("Codex details distinguish context, cumulative subsets, and stale readings"
       context_tokens: 70_000,
       context_level: "green",
       usage: {
-        total_tokens: 300_000,
         first_context: 20_000,
         peak_context: 90_000,
         model_context_window: 475_000,
         scope: "thread",
         context_stale: true,
         compactions: 1,
-        totals: {
-          input_tokens: 80_000,
-          cache_read_tokens: 200_000,
-          output_tokens: 20_000,
-          reasoning_tokens: 10_000,
-        },
       },
     }),
   )
@@ -151,15 +412,12 @@ test("Codex details distinguish context, cumulative subsets, and stale readings"
     "Peak request",
     "Remaining to smart zone",
     "Reported model capacity",
-    "This thread only",
-    "Reasoning, included in output",
     "1 compaction",
   ]) {
     expect(details.getByText(label)).toBeTruthy()
   }
   expect(details.getByRole("status").textContent).toContain("Waiting for a new request reading")
-  expect(details.queryByText("Cache writes")).toBeNull()
-  expect(details.queryByText("Subagents")).toBeNull()
+  expectNoCostBlock(details)
 })
 
 test("Claude details show main and subagent accounting including a reported zero", async () => {
@@ -167,23 +425,21 @@ test("Claude details show main and subagent accounting including a reported zero
     session({
       context_tokens: 70_000,
       context_level: "green",
-      usage: {
-        total_tokens: 300_000,
-        scope: "conversation",
-        main_tokens: 300_000,
-        subagent_tokens: 0,
-        totals: { input_tokens: 0, output_tokens: 50_000 },
-      },
+      usage: { scope: "conversation" },
     }),
   )
   fireEvent.click(badge()!)
   const details = within(await screen.findByRole("dialog", { name: "Context usage" }))
-  expect(details.getByText("Conversation, including subagents")).toBeTruthy()
-  expect(details.getByText("Main agent")).toBeTruthy()
-  expect(details.getByText("Subagents")).toBeTruthy()
-  expect(details.getByText("Uncached input")).toBeTruthy()
+  expectNoCostBlock(details)
   expect(details.queryByText("First request")).toBeNull()
   expect(details.queryByText("Reported model capacity")).toBeNull()
+})
+
+test("a reported zero subagent cost still shows the main and subagent split in the cost popover", async () => {
+  render(costed({}, { main_dollars: 4.72, subagent_dollars: 0 }))
+  const pop = await openCost()
+  expect(pop.getByText("Main $4.72")).toBeTruthy()
+  expect(pop.getByText("Subagents $0.00")).toBeTruthy()
 })
 
 test("each level maps to its own colour", () => {
@@ -439,4 +695,44 @@ test("a plain chat name opens the picker; a plain design name is text", () => {
   render(session({ design: true }))
   expect(screen.queryByTestId("model-name-button")).toBeNull()
   expect(screen.queryByTestId("outdated-model")).toBeNull()
+})
+
+const disclosure = (pop: ReturnType<typeof within>) =>
+  pop.getByRole("button", { name: /Estimate at API list prices/ })
+
+test("the disclosure shows the date, fallback count and Codex note only when they apply", async () => {
+  const models = [
+    m("claude-opus-4-7", 3),
+    m("claude-x", 1, "subagent", "claude-opus-4-7"),
+    m("claude-y", 1, "subagent", "claude-opus-4-7"),
+  ]
+  const { unmount } = render(costed({}, { models }))
+  const text = disclosure(await openCost()).textContent
+  expect(text).toContain("Estimate at API list prices · prices read 2026-01-01")
+  expect(text).toContain("· 2 fallback")
+  expect(text).not.toContain("child threads not counted")
+  unmount()
+  cleanup()
+  render(costed({ scope: "thread" }))
+  const codex = disclosure(await openCost()).textContent
+  expect(codex).toContain("· child threads not counted")
+  expect(codex).not.toContain("fallback")
+})
+
+test("the notes are closed on every open and list the fallbacks, Codex and the date", async () => {
+  const models = [m("claude-opus-4-7", 3), m("claude-x", 1, "subagent", "claude-opus-4-7")]
+  render(costed({ scope: "thread" }, { models }))
+  const pop = await openCost()
+  expect(disclosure(pop).getAttribute("aria-expanded")).toBe("false")
+  expect(pop.queryByText("Prices read 2026-01-01.")).toBeNull()
+  fireEvent.click(disclosure(pop))
+  expect(pop.getByText(/A subscription is not billed this way/)).toBeTruthy()
+  expect(pop.getByText(/claude-x.*row was used|row was used/)).toBeTruthy()
+  expect(pop.getByText("Child threads are not counted.")).toBeTruthy()
+  expect(pop.getByText("Prices read 2026-01-01.")).toBeTruthy()
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" })
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Cost details" })).toBeNull())
+  const again = await openCost()
+  expect(disclosure(again).getAttribute("aria-expanded")).toBe("false")
+  expect(again.queryByText("Prices read 2026-01-01.")).toBeNull()
 })

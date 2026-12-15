@@ -14,6 +14,8 @@ export * from './checkstatus';
 export * from './diffwire';
 export * from './epicslice';
 export * from './claudeusage';
+export * from './costwire';
+import type { Breakdown } from './costwire';
 import type { EpicSlice, Retro, SliceMembership } from './epicslice';
 import type { ViewDiff } from './diffwire';
 import type { MigrationFailure, MigrationProgress } from './migrationstate';
@@ -3538,7 +3540,6 @@ export interface SessionUsage {
   input_tokens?: number /* int */;
   cache_read_tokens?: number /* int */;
   cache_creation_tokens?: number /* int */;
-  total_tokens: number /* int64 */;
   estimated_cost?: number /* float64 */;
   compactions?: number /* int */;
   first_context?: number /* int */;
@@ -3549,19 +3550,10 @@ export interface SessionUsage {
    * Scope is "conversation" for Claude including subagents, or "thread" for Codex.
    */
   scope?: string;
-  main_tokens?: number /* int64 */;
-  subagent_tokens?: number /* int64 */;
-  totals?: SessionTokenTotals;
-}
-/**
- * SessionTokenTotals: pointers tell unreported from zero.
- */
-export interface SessionTokenTotals {
-  input_tokens?: number /* int64 */;
-  cache_read_tokens?: number /* int64 */;
-  cache_creation_tokens?: number /* int64 */;
-  output_tokens?: number /* int64 */;
-  reasoning_tokens?: number /* int64 */;
+  /**
+   * Cost is where EstimatedCost came from; Claude conversation or Codex thread.
+   */
+  cost?: Breakdown;
 }
 /**
  * SessionStatus is a Session status.

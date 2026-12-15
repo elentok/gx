@@ -2,6 +2,7 @@ import { Box } from "@chakra-ui/react"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { ConnectionContext, type Connection } from "../connection"
 import { Composer } from "../design/Composer"
+import { FooterLine } from "../design/FooterLine"
 import type { Answers } from "../ui/question-sheet/round"
 import type { SessionInfo, SessionRoundCard } from "../generated/server"
 import { DeviceContext, WideContext, type Device } from "../useWide"
@@ -113,8 +114,103 @@ const footerCase = (
   }
 }
 
+const kind = (tokens: number, dollars: number, price_per_million?: number) => ({
+  tokens,
+  dollars,
+  price_per_million,
+})
+const model = (name: string, dollars: number, role: string, fallback_row?: string) => ({
+  name,
+  dollars,
+  tokens: 1,
+  role,
+  fallback_row,
+})
+
+const costSession = (harness: string, models: ReturnType<typeof model>[], sub: number) =>
+  session({
+    harness,
+    usage: {
+      estimated_cost: 4.72,
+      scope: harness === "codex" ? "thread" : "conversation",
+      cost: {
+        input: kind(1_200, 0.4, 3),
+        cache_read: kind(2_000_000, 1.2, 0.3),
+        cache_write: kind(50_000, 0.9, 3.75),
+        output: kind(30_000, 2.22, 15),
+        models,
+        main_dollars: 4.72 - sub,
+        subagent_dollars: sub,
+        prices_read: "2026-01-01",
+      },
+    },
+  })
+
+const costCase = (label: string, device: Device, s: SessionInfo) => ({
+  label,
+  node: (
+    <DeviceContext.Provider value={device}>
+      <WideContext.Provider value={device !== "phone"}>
+        <ConnectionContext.Provider value={connection}>
+          <Box w={WIDTH[device]} minH="520px" display="flex" alignItems="flex-end">
+            <Click label="Cost details">
+              <Box w={WIDTH[device]}>
+                <FooterLine session={{ ...s, context_ceiling: 200_000 }} />
+              </Box>
+            </Click>
+          </Box>
+        </ConnectionContext.Provider>
+      </WideContext.Provider>
+    </DeviceContext.Provider>
+  ),
+})
+
+/** The three states of the cost popover mock, next to the context popover cases. */
+const costEntries: GalleryEntry[] = [
+  {
+    name: "CostPopover",
+    cases: [
+      costCase(
+        "cost-popover-claude-one-model",
+        "desktop",
+        costSession("claude", [model("claude-opus-4-7", 4.72, "both")], 0),
+      ),
+      costCase(
+        "cost-popover-claude-subagents-720",
+        "tablet",
+        costSession(
+          "claude",
+          [
+            model("claude-opus-4-7", 3.5, "main"),
+            model("claude-sonnet-4-5", 1.22, "subagent", "claude-sonnet-4-6"),
+          ],
+          1.22,
+        ),
+      ),
+      costCase(
+        "narrow-claude-subagents",
+        "phone",
+        costSession(
+          "claude",
+          [
+            model("claude-opus-4-7", 3.5, "main"),
+            model("claude-sonnet-4-5", 1.22, "subagent", "claude-sonnet-4-6"),
+          ],
+          1.22,
+        ),
+      ),
+      costCase(
+        "cost-popover-codex",
+        "desktop",
+        costSession("codex", [model("gpt-5.5", 4.72, "")], 0),
+      ),
+    ],
+  },
+]
+
 /** One case per state of mock 09-design-phone-footer, named as the mock names it. */
 export const designFooterEntries: GalleryEntry[] = [
+  ...costEntries,
   {
     name: "DesignFooter",
     cases: [

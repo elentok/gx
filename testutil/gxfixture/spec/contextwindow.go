@@ -1,6 +1,81 @@
 package spec
 
-import "github.com/elentok/gx/tickets"
+import (
+	"fmt"
+	"path/filepath"
+	"time"
+
+	"github.com/elentok/gx/testutil/gxfixture/bgtx"
+	"github.com/elentok/gx/tickets"
+)
+
+// Models of the cost-popover sessions. costFallbackModel has no Claude price row
+// for its version. costCodexModel is the model the Codex fake writes itself, so
+// its own request and the seeded ones are priced together.
+const (
+	costMainModel     = "claude-opus-5-5"
+	costSubModel      = "claude-sonnet-5-5"
+	costFallbackModel = "claude-haiku-4-6"
+	costCodexModel    = "gpt-6.1-sol"
+)
+
+// CostPopoverKey is the key of the one-model Claude session: a flow appends a
+// usage line to its transcript.
+const CostPopoverKey = "claude-one-model"
+
+// CostPopoverScenario seeds the sessions the cost popover is read on: (a) one
+// Claude model, no subagents; (b) three Claude models over a main transcript and
+// two subagent files, with one-hour writes and one fallback-priced model; (c) a
+// Codex rollout with reasoning tokens; (d) a harness that is neither; (e) a
+// Codex thread with no token-count event. Only (a) is keyed.
+func CostPopoverScenario() scenario {
+	sc := scenario{
+		Codex:                  true,
+		Chat:                   true,
+		SettleSessionsTogether: true,
+		DesignSteps:            map[string]string{},
+		ProjectExtra:           map[string]string{},
+		Sessions: []sessionSpec{
+			{Project: project, Prompt: "hello", Read: true, Key: CostPopoverKey, BgSeed: oneModelSeed},
+			{Project: project, Prompt: "hello", Read: true, BgSeed: threeModelSeed},
+			{Project: project, Harness: "codex", Prompt: "hello", Read: true, BgSeed: codexSeed},
+			// No prompt: the fake writes a token-count event after every turn.
+			{Project: project, Harness: "codex"},
+		},
+	}
+	addNoChatAgents(&sc)
+	return sc
+}
+
+func oneModelSeed(now time.Time, _ bgtx.Paths) bgtx.Seed {
+	reply := bgtx.ClaudeReply{Model: costMainModel, Input: 1_200, Output: 3_400, CacheRead: 42_000, Write5: 9_000}
+	return bgtx.Seed{Lines: []string{reply.Line("one", now.Add(-time.Minute))}}
+}
+
+func threeModelSeed(now time.Time, p bgtx.Paths) bgtx.Seed {
+	at := now.Add(-time.Minute)
+	main := bgtx.ClaudeReply{Model: costMainModel, Input: 2_000, Output: 6_000, CacheRead: 80_000, Write5: 12_000, Write1: 20_000}
+	subs := []bgtx.ClaudeReply{
+		{Model: costSubModel, Input: 1_500, Output: 4_000, CacheRead: 30_000, Write1: 8_000},
+		{Model: costFallbackModel, Input: 900, Output: 1_000, CacheRead: 10_000, Write5: 3_000},
+	}
+	seed := bgtx.Seed{Lines: []string{main.Line("three-main", at)}}
+	for i, r := range subs {
+		id := fmt.Sprintf("a0c057%02d", i)
+		seed.Files = append(seed.Files, bgtx.File{
+			Path:    filepath.Join(p.Subagents, "agent-"+id+".jsonl"),
+			Content: r.Line("three-"+id, at) + "\n",
+		})
+	}
+	return seed
+}
+
+func codexSeed(now time.Time, _ bgtx.Paths) bgtx.Seed {
+	return bgtx.Seed{Lines: bgtx.CodexLines(costCodexModel, now.Add(-time.Minute), []bgtx.CodexRequest{
+		{Input: 20_000, Cached: 8_000, Output: 1_500, Reasoning: 900},
+		{Input: 24_000, Cached: 18_000, Output: 2_500, Reasoning: 1_600},
+	})}
+}
 
 // noChatProject runs the fixture-only NoChat harness by default, so its Design
 // sessions have no chat reader.
@@ -47,6 +122,8 @@ func ContextWindowScenario() scenario {
 			{Project: project, Harness: "codex", Prompt: "hello", Read: true, Tokens: 90_000},
 		},
 	}
+	// The cost popover steps of the same flow read these sessions.
+	sc.Sessions = append(sc.Sessions, CostPopoverScenario().Sessions[:4]...)
 	addQueueAgent(&sc)
 	addDesignAgents(&sc)
 	addNoChatAgents(&sc)

@@ -2,6 +2,7 @@ package metrics
 
 import (
 	"fmt"
+	"reflect"
 	"testing"
 )
 
@@ -10,7 +11,7 @@ func TestUsageSnapshot_ReusesFiguresUntilALineIsAdded(t *testing.T) {
 	s.Add([]byte(assistantLine("2026-01-01T00:00:00Z", 100, 10)))
 
 	first := s.Snapshot()
-	if again := s.Snapshot(); again != first {
+	if again := s.Snapshot(); !reflect.DeepEqual(again, first) {
 		t.Fatalf("second Snapshot = %+v, want %+v", again, first)
 	}
 	if s.reductions != 1 {

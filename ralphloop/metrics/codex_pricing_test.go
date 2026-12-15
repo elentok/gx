@@ -100,6 +100,49 @@ func TestCodexCost_CacheWriteAndFallbacks(t *testing.T) {
 	}
 }
 
+func TestCodexRequestCostKinds_AddUpAndExposeTheFacts(t *testing.T) {
+	tests := []struct {
+		name     string
+		request  codexsession.Request
+		costs    KindCosts
+		rates    KindRates
+		long     bool
+		fallback bool
+		row      string
+	}{
+		{"normal", codexsession.Request{Model: "gpt-6.1-sol", Input: 1_000_000, Output: 100_000},
+			KindCosts{Input: 2, Output: 1}, KindRates{Input: 2, CacheRead: 0.10, CacheWrite5m: 2.50, Output: 10}, false, false, "gpt-6.1-sol"},
+		{"cached and written", codexsession.Request{Model: "gpt-6.1-sol", Input: 1_000_000, Cached: 100_000, Written: 300_000},
+			KindCosts{Input: 1.2, CacheRead: 0.01, CacheWrite: 0.75}, KindRates{Input: 2, CacheRead: 0.10, CacheWrite5m: 2.50, Output: 10}, false, false, "gpt-6.1-sol"},
+		{"long prompt", codexsession.Request{Model: "gpt-6.1-sol", Prompt: 300_000, Input: 1_000_000, Written: 1_000_000},
+			KindCosts{CacheWrite: 5}, KindRates{Input: 4, CacheRead: 0.20, CacheWrite5m: 5, Output: 15}, true, false, "gpt-6.1-sol"},
+		{"cached and written above input", codexsession.Request{Model: "gpt-6.1-sol", Input: 100_000, Cached: 1_000_000},
+			KindCosts{CacheRead: 0.10}, KindRates{Input: 2, CacheRead: 0.10, CacheWrite5m: 2.50, Output: 10}, false, false, "gpt-6.1-sol"},
+		{"unknown version", codexsession.Request{Model: "gpt-7-astra", Input: 1_000_000},
+			KindCosts{Input: 8}, KindRates{Input: 8, CacheRead: 0.40, CacheWrite5m: 10, Output: 40}, false, true, "gpt-6.2-astra"},
+		{"no model", codexsession.Request{Input: 1_000_000},
+			KindCosts{Input: 2}, KindRates{Input: 2, CacheRead: 0.10, CacheWrite5m: 2.50, Output: 10}, false, true, "gpt-6.2-sol"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := CodexRequestCostKinds(tt.request)
+			for name, pair := range map[string][2]float64{"input": {got.Costs.Input, tt.costs.Input},
+				"read": {got.Costs.CacheRead, tt.costs.CacheRead}, "write": {got.Costs.CacheWrite, tt.costs.CacheWrite},
+				"output": {got.Costs.Output, tt.costs.Output}} {
+				if math.Abs(pair[0]-pair[1]) > 1e-9 {
+					t.Errorf("%s = %v, want %v", name, pair[0], pair[1])
+				}
+			}
+			if got.Costs.Total() != CodexRequestCost(tt.request) {
+				t.Errorf("kinds total %v != CodexRequestCost %v", got.Costs.Total(), CodexRequestCost(tt.request))
+			}
+			if got.Rates != tt.rates || got.LongPrompt != tt.long || got.Fallback != tt.fallback || got.Row != tt.row || got.Write1hTokens != 0 {
+				t.Errorf("rates=%+v long=%v fallback=%v row=%q, want %+v %v %v %q", got.Rates, got.LongPrompt, got.Fallback, got.Row, tt.rates, tt.long, tt.fallback, tt.row)
+			}
+		})
+	}
+}
+
 // The costs here are worked out by hand from the two price tables.
 func TestSessionsTotals_SeededSessionsMatchThePriceTables(t *testing.T) {
 	const cwd = "/work/tree"

@@ -6,6 +6,7 @@ import (
 
 	"github.com/elentok/gx/codexsession"
 	"github.com/elentok/gx/harness"
+	"github.com/elentok/gx/ralphloop/metrics"
 	"github.com/elentok/gx/server/sessions/chat"
 	"github.com/elentok/gx/server/wire"
 )
@@ -28,25 +29,16 @@ func (l *Reads) readUsage(agent, path string) *wire.SessionUsage {
 		if err != nil || usage.Total.Total == 0 {
 			return nil
 		}
-		current := codexBreakdown(usage.Latest)
 		result := &wire.SessionUsage{
-			TotalTokens: usage.Total.Total, Totals: codexBreakdown(usage.Total),
 			FirstContext: usage.First, PeakContext: usage.Peak,
 			Compactions: usage.Compactions, ContextStale: usage.Stale,
 			ModelContextWindow: usage.Capacity, Scope: "thread",
 		}
 		if usage.EstimatedCost > 0 {
 			result.EstimatedCost = &usage.EstimatedCost
+			result.Cost = codexCostBreakdown(usage)
 		}
-		if current.InputTokens != nil {
-			result.InputTokens = int(*current.InputTokens)
-			if current.CacheReadTokens != nil {
-				result.CacheReadTokens = int(*current.CacheReadTokens)
-			}
-			if current.CacheCreationTokens != nil {
-				result.CacheCreationTokens = int(*current.CacheCreationTokens)
-			}
-		}
+		result.InputTokens, result.CacheReadTokens, result.CacheCreationTokens = codexRequestInput(usage.Latest)
 		return result
 	}
 	if agent != string(harness.Claude) {
@@ -65,11 +57,13 @@ func (l *Reads) readUsage(agent, path string) *wire.SessionUsage {
 	if err != nil {
 		return nil
 	}
+	var subs []metrics.TranscriptFileUsage
 	for _, file := range files {
 		sub, err := l.claudeUsage.Read(file)
 		if err != nil {
 			return nil
 		}
+		subs = append(subs, sub)
 		total.Input += sub.Input
 		total.Cached += sub.Cached
 		total.Written += sub.Written
@@ -77,34 +71,26 @@ func (l *Reads) readUsage(agent, path string) *wire.SessionUsage {
 		total.Total += sub.Total
 		total.Cost += sub.Cost
 	}
-	subTokens := total.Total - main.Total
 	return &wire.SessionUsage{
 		InputTokens: current.InputTokens, CacheReadTokens: current.CacheReadInputTokens,
 		CacheCreationTokens: current.CacheCreationInputTokens,
-		TotalTokens:         total.Total, EstimatedCost: &total.Cost,
-		FirstContext: main.First, PeakContext: main.Peak,
+		EstimatedCost:       &total.Cost,
+		FirstContext:        main.First, PeakContext: main.Peak,
 		Compactions: main.Compactions, ContextStale: main.Stale, Scope: "conversation",
-		MainTokens: &main.Total, SubagentTokens: &subTokens,
-		Totals: &wire.SessionTokenTotals{
-			InputTokens: &total.Input, CacheReadTokens: &total.Cached,
-			CacheCreationTokens: &total.Written, OutputTokens: &total.Output,
-		},
+		Cost: claudeBreakdown(main, subs),
 	}
 }
 
-func codexBreakdown(u codexsession.TokenBreakdown) *wire.SessionTokenTotals {
-	result := &wire.SessionTokenTotals{
-		CacheReadTokens: u.Cached, CacheCreationTokens: u.Written,
-		OutputTokens: u.Output, ReasoningTokens: u.Reasoning,
+// codexRequestInput splits a Codex request's input into fresh, cache read and
+// cache write tokens. All are zero for older rollouts that report no split.
+func codexRequestInput(u codexsession.TokenBreakdown) (input, cacheRead, cacheWrite int) {
+	if u.Input == nil || u.Cached == nil {
+		return 0, 0, 0
 	}
-	// Preserve unknown categories in older rollouts instead of manufacturing zeros.
-	if u.Input != nil && u.Cached != nil {
-		input := *u.Input - *u.Cached
-		if u.Written != nil {
-			input -= *u.Written
-		}
-		input = max(0, input)
-		result.InputTokens = &input
+	input, cacheRead = int(*u.Input-*u.Cached), int(*u.Cached)
+	if u.Written != nil {
+		cacheWrite = int(*u.Written)
+		input -= cacheWrite
 	}
-	return result
+	return max(0, input), cacheRead, cacheWrite
 }

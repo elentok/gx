@@ -1,18 +1,24 @@
 package livereads
 
-import "github.com/elentok/gx/server/wire"
+import (
+	"slices"
+
+	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/costwire"
+)
 
 // cloneUsage returns a deep copy of u, which must not be nil.
 func cloneUsage(u *wire.SessionUsage) *wire.SessionUsage {
 	c := *u
 	c.EstimatedCost = clonePtr(u.EstimatedCost)
-	c.MainTokens, c.SubagentTokens = clonePtr(u.MainTokens), clonePtr(u.SubagentTokens)
-	if t := u.Totals; t != nil {
-		c.Totals = &wire.SessionTokenTotals{
-			InputTokens: clonePtr(t.InputTokens), CacheReadTokens: clonePtr(t.CacheReadTokens),
-			CacheCreationTokens: clonePtr(t.CacheCreationTokens), OutputTokens: clonePtr(t.OutputTokens),
-			ReasoningTokens: clonePtr(t.ReasoningTokens),
+	if b := u.Cost; b != nil {
+		cost := *b
+		for _, k := range []*costwire.Kind{&cost.Input, &cost.CacheRead, &cost.CacheWrite, &cost.Output} {
+			k.PricePerMillion = clonePtr(k.PricePerMillion)
 		}
+		cost.ReasoningTokens = clonePtr(b.ReasoningTokens)
+		cost.Models = slices.Clone(b.Models)
+		c.Cost = &cost
 	}
 	return &c
 }

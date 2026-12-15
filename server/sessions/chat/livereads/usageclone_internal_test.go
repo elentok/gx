@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/costwire"
 )
 
 func TestSessionUsageCloneSharesNothing(t *testing.T) {
@@ -20,12 +21,12 @@ func TestSessionUsageCloneSharesNothing(t *testing.T) {
 
 	// Nil means unreported, so a clone must not turn it into a zero.
 	for name, usage := range map[string]*wire.SessionUsage{
-		"nil pointers":        {},
-		"nil totals pointers": {Totals: &wire.SessionTokenTotals{}},
+		"nil pointers":      {},
+		"nil cost pointers": {Cost: &costwire.Breakdown{}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if clone := cloneUsage(usage); !reflect.DeepEqual(usage, clone) {
-				t.Fatalf("clone differs: %+v totals %+v, want %+v totals %+v", clone, clone.Totals, usage, usage.Totals)
+				t.Fatalf("clone differs: %+v cost %+v, want %+v cost %+v", clone, clone.Cost, usage, usage.Cost)
 			}
 		})
 	}

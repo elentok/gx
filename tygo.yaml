@@ -18,6 +18,8 @@ packages:
       export * from './diffwire';
       export * from './epicslice';
       export * from './claudeusage';
+      export * from './costwire';
+      import type { Breakdown } from './costwire';
       import type { EpicSlice, Retro, SliceMembership } from './epicslice';
       import type { ViewDiff } from './diffwire';
       import type { MigrationFailure, MigrationProgress } from './migrationstate';
@@ -66,6 +68,7 @@ packages:
       claudelogin.ClaudeLogin: "ClaudeLogin"
       claudelogin.LoginHold: "LoginHold"
       claudeusage.Usage: "Usage"
+      costwire.Breakdown: "Breakdown"
       initiative.UnfinishedPromote: "UnfinishedPromote"
       diffwire.ViewDiff: "ViewDiff"
       epicslice.EpicSlice: "EpicSlice"
@@ -134,6 +137,10 @@ packages:
     include_files:
       - claudeusage.go
     enum_style: "union"
+  - path: "github.com/elentok/gx/server/wire/costwire"
+    output_path: "webui/src/generated/costwire.ts"
+    include_files:
+      - costwire.go
   - path: "github.com/elentok/gx/server/wire/checkstatus"
     output_path: "webui/src/generated/checkstatus.ts"
     include_files:

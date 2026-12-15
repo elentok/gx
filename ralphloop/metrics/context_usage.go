@@ -9,6 +9,12 @@ type TranscriptFileUsage struct {
 	Stale                                 bool
 	Input, Cached, Written, Output, Total int64
 	Cost                                  float64
+	// The cost split, from the same pass as Cost. Models is shared with the
+	// kept snapshot: merge into new slices, never edit it.
+	Kinds       CostKinds
+	Models      []ModelUsage
+	Write1h     int64
+	LongReplies int
 }
 
 // NewUsageFollower follows transcripts, reducing each file's reported request
@@ -46,6 +52,7 @@ func (s *usageState) Snapshot() TranscriptFileUsage {
 
 func (s *usageState) reduce() TranscriptFileUsage {
 	var result TranscriptFileUsage
+	models := map[string]*ModelUsage{}
 	for line := range s.All() {
 		if line.IsCompactBoundary() {
 			result.Compactions++
@@ -67,7 +74,10 @@ func (s *usageState) reduce() TranscriptFileUsage {
 		result.Written += int64(u.CacheCreationInputTokens)
 		result.Output += int64(u.OutputTokens)
 		result.Total += int64(turnTokens(u))
-		result.Cost += TurnCost(u)
+		cost := TurnCostKinds(u)
+		result.Cost += cost.Costs.Total()
+		result.addReply(u, cost, models)
 	}
+	result.Models = sortedModels(models)
 	return result
 }

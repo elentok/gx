@@ -1529,6 +1529,15 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     the box; dark scheme; a stopped Design keeps the last count; no model in the Agents header. a NoChat Agents and
     Design session (the fixture `nochat` harness; the session list check ignores any other flow) shows the footer
     model, no badge and no `context_tokens`.)
+  - Last step of 202, from `costPopoverSteps.ts` (the scenario also seeds the cost-popover sessions; 1280 px and
+    360 px): the footer figure is a "Cost details" button (dotted, no
+    `data-tone`) on the three priced sessions and absent on a NoChat and a bare Codex one; click and Tab then Enter
+    open the dialog; the total equals the figure; four kind rows with `$/M` on the one-model Claude session, "This
+    thread only" and the reasoning line on Codex, the one-hour writes line on the multi-model one; By model in wire
+    order with role tags and "Priced as", Main and Subagents amounts; the footer line (API list prices, date, "· 1
+    fallback", "child threads not counted" on Codex) opens the notes and they are closed on reopen; at 360 px the
+    popover stays inside the screen, scrolls inside itself and the line wraps; the context popover has no token
+    totals; a usage line appended to `claude-one-model` moves the open popover and the figure.
 - **`ticket-writers.e2e.ts`:** **242. Ticket writers' status**
   - (scenario `ticket-writers` shape `writing`: Design `demo:design-epic` at Create tickets, 14 tickets, 5 written,
     2 refused, three running writer subagents). 1440px: `gx server epics --json` names the step;

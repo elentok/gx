@@ -5,6 +5,7 @@ import (
 
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/server/wire/claudelogin"
+	"github.com/elentok/gx/server/wire/costwire"
 	"github.com/elentok/gx/tickets/schema"
 )
 
@@ -193,7 +194,6 @@ type SessionUsage struct {
 	InputTokens         int      `json:"input_tokens,omitempty"`
 	CacheReadTokens     int      `json:"cache_read_tokens,omitempty"`
 	CacheCreationTokens int      `json:"cache_creation_tokens,omitempty"`
-	TotalTokens         int64    `json:"total_tokens"`
 	EstimatedCost       *float64 `json:"estimated_cost,omitempty"`
 	Compactions         int      `json:"compactions,omitempty"`
 	FirstContext        int      `json:"first_context,omitempty"`
@@ -201,19 +201,9 @@ type SessionUsage struct {
 	ContextStale        bool     `json:"context_stale,omitempty"`
 	ModelContextWindow  int      `json:"model_context_window,omitempty"`
 	// Scope is "conversation" for Claude including subagents, or "thread" for Codex.
-	Scope          string              `json:"scope,omitempty"`
-	MainTokens     *int64              `json:"main_tokens,omitempty"`
-	SubagentTokens *int64              `json:"subagent_tokens,omitempty"`
-	Totals         *SessionTokenTotals `json:"totals,omitempty"`
-}
-
-// SessionTokenTotals: pointers tell unreported from zero.
-type SessionTokenTotals struct {
-	InputTokens         *int64 `json:"input_tokens,omitempty"`
-	CacheReadTokens     *int64 `json:"cache_read_tokens,omitempty"`
-	CacheCreationTokens *int64 `json:"cache_creation_tokens,omitempty"`
-	OutputTokens        *int64 `json:"output_tokens,omitempty"`
-	ReasoningTokens     *int64 `json:"reasoning_tokens,omitempty"`
+	Scope string `json:"scope,omitempty"`
+	// Cost is where EstimatedCost came from; Claude conversation or Codex thread.
+	Cost *costwire.Breakdown `json:"cost,omitempty"`
 }
 
 // SessionStatus is a Session status.

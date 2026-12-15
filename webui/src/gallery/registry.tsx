@@ -14,7 +14,7 @@ import { shellEntries } from "./shellEntries"
 import { textBoxEntries } from "./textBoxEntries"
 import { webPerformanceFull, webPerformanceLow } from "./webPerformanceData"
 import { WebPerformance, type PerfTab } from "../stats/WebPerformance"
-import type { StatsWebPerformance } from "../generated/server"
+import type { SessionUsage, StatsWebPerformance } from "../generated/server"
 import { ConnectionContext, type Connection } from "../connection"
 import { PrototypeSwitcher } from "../dev/PrototypeSwitcher"
 import { DraftImages } from "../design/DraftImages"
@@ -665,65 +665,22 @@ export const galleryEntries: GalleryEntry[] = [
             tokens={70_000}
             level="green"
             ceiling={200_000}
-            usage={{
-              input_tokens: 5_000,
-              cache_read_tokens: 60_000,
-              cache_creation_tokens: 5_000,
-              total_tokens: 1_840_000,
-              estimated_cost: 4.72,
-              compactions: 2,
-              first_context: 24_000,
-              peak_context: 115_000,
-              scope: "conversation",
-              main_tokens: 1_400_000,
-              subagent_tokens: 440_000,
-              totals: {
-                input_tokens: 140_000,
-                cache_read_tokens: 1_500_000,
-                cache_creation_tokens: 100_000,
-                output_tokens: 100_000,
-              },
-            }}
-          />
-        ),
-      },
-      {
-        label: "Codex after compaction",
-        node: (
-          <ContextBadge
-            tokens={180_000}
-            level="orange"
-            ceiling={200_000}
-            usage={{
-              input_tokens: 20_000,
-              cache_read_tokens: 160_000,
-              total_tokens: 2_400_000,
-              first_context: 30_000,
-              peak_context: 180_000,
-              model_context_window: 475_000,
-              scope: "thread",
-              context_stale: true,
-              compactions: 1,
-              totals: {
-                input_tokens: 300_000,
-                cache_read_tokens: 2_000_000,
-                output_tokens: 100_000,
-                reasoning_tokens: 60_000,
-              },
-            }}
+            usage={
+              {
+                input_tokens: 5_000,
+                cache_read_tokens: 60_000,
+                cache_creation_tokens: 5_000,
+                compactions: 2,
+                first_context: 24_000,
+                peak_context: 115_000,
+              } as SessionUsage
+            }
           />
         ),
       },
       {
         label: "over smart zone",
-        node: (
-          <ContextBadge
-            tokens={185_375}
-            level="red"
-            ceiling={130_000}
-            usage={{ total_tokens: 15_800_000 }}
-          />
-        ),
+        node: <ContextBadge tokens={185_375} level="red" ceiling={130_000} />,
       },
     ],
   },

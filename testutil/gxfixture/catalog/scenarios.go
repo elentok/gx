@@ -797,6 +797,9 @@ var Scenarios = map[string]scenario{
 	// no-chat, a /compact and a no-transcript session, Codex, Queue and Design
 	// agents. See spec.ContextWindowScenario.
 	"context-window": spec.ContextWindowScenario(),
+	// cost-popover: Claude with one model (key claude-one-model), Claude with three
+	// models and subagents, Codex with reasoning, a nochat session, an unpriced Codex.
+	"cost-popover": spec.CostPopoverScenario(),
 	// agents-tools: four Working Claude sessions with tool calls in flight. See spec.ToolsScenario.
 	"agents-tools": spec.ToolsScenario(),
 	// agents-promote: agents plus a Codex session with one message, a held Queue

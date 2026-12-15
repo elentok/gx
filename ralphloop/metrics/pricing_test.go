@@ -90,6 +90,58 @@ func TestTurnCost_PricesOneHourCacheWritesApart(t *testing.T) {
 	}
 }
 
+func TestTurnCostKinds_AddUpAndExposeTheFacts(t *testing.T) {
+	cases := []struct {
+		name     string
+		u        transcript.Usage
+		rates    KindRates
+		write1h  int
+		long     bool
+		fallback bool
+		row      string
+	}{
+		{"exact row", oneOfEach("claude-opus-4-5"), KindRates{5, 0.50, 6.25, 10, 25}, 0, false, false, "claude-opus-4-5"},
+		{"dated id", oneOfEach("claude-sonnet-4-20250514"), KindRates{3, 0.30, 3.75, 6, 15}, 0, false, false, "claude-sonnet-4"},
+		{"one-hour writes", transcript.Usage{Model: "claude-opus-5-5", CacheCreationInputTokens: 4000, CacheCreation1hInputTokens: 3000},
+			KindRates{4, 0.20, 5, 8, 20}, 3000, false, false, "claude-opus-5-5"},
+		{"haiku over the limit", transcript.Usage{Model: "claude-haiku-5-5", InputTokens: 100001, OutputTokens: 5},
+			KindRates{0.50, 0.05, 0.625, 1, 2.50}, 0, true, false, "claude-haiku-5-5"},
+		{"no tier word", oneOfEach("claude-nova-1"), KindRates{2, 0.10, 2.50, 4, 10}, 0, false, true, "claude-sonnet-5-5"},
+		{"tier without the version", oneOfEach("claude-opus-4-9"), KindRates{4, 0.20, 5, 8, 20}, 0, false, true, "claude-opus-5-5"},
+		{"empty name", oneOfEach(""), KindRates{2, 0.10, 2.50, 4, 10}, 0, false, true, "claude-sonnet-5-5"},
+	}
+	for _, tc := range cases {
+		got := TurnCostKinds(tc.u)
+		k := got.Costs
+		if sum := k.Input + k.CacheRead + k.CacheWrite + k.Output; got.Costs.Total() != sum || TurnCost(tc.u) != sum {
+			t.Errorf("%s: kinds %+v do not add up to TurnCost %v", tc.name, k, TurnCost(tc.u))
+		}
+		if k.Input < 0 || k.CacheRead < 0 || k.CacheWrite < 0 || k.Output < 0 {
+			t.Errorf("%s: negative kind in %+v", tc.name, k)
+		}
+		if got.Rates != tc.rates {
+			t.Errorf("%s: rates = %+v, want %+v", tc.name, got.Rates, tc.rates)
+		}
+		if got.Write1hTokens != tc.write1h || got.LongPrompt != tc.long || got.Fallback != tc.fallback || got.Row != tc.row {
+			t.Errorf("%s: write1h=%d long=%v fallback=%v row=%q, want %d %v %v %q", tc.name,
+				got.Write1hTokens, got.LongPrompt, got.Fallback, got.Row, tc.write1h, tc.long, tc.fallback, tc.row)
+		}
+	}
+}
+
+func TestTurnCostKinds_EachKindIsItsOwnTokensTimesItsRate(t *testing.T) {
+	u := transcript.Usage{Model: "claude-opus-5-5", InputTokens: 1000, CacheReadInputTokens: 2000,
+		CacheCreationInputTokens: 4000, CacheCreation1hInputTokens: 3000, OutputTokens: 5000}
+	want := KindCosts{Input: 1000 * 4 / 1e6, CacheRead: 2000 * 0.20 / 1e6, CacheWrite: (1000*5 + 3000*8) / 1e6, Output: 5000 * 20 / 1e6}
+	got := TurnCostKinds(u).Costs
+	for name, pair := range map[string][2]float64{"input": {got.Input, want.Input}, "read": {got.CacheRead, want.CacheRead},
+		"write": {got.CacheWrite, want.CacheWrite}, "output": {got.Output, want.Output}} {
+		if math.Abs(pair[0]-pair[1]) > 1e-12 {
+			t.Errorf("%s = %v, want %v", name, pair[0], pair[1])
+		}
+	}
+}
+
 func TestTurnCost_HaikuLongPromptPaysTheHigherRow(t *testing.T) {
 	cases := []struct {
 		name string

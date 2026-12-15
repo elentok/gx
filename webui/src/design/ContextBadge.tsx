@@ -1,7 +1,7 @@
 import { Box, chakra, Flex, Grid, Popover, Portal, Text } from "@chakra-ui/react"
 import type { SessionInfo, SessionUsage } from "../generated/server"
 import type { Tone } from "../ui/tone"
-import { ContextDetails, UsageDetails } from "./ContextDetails"
+import { ContextDetails } from "./ContextDetails"
 
 type ContextLevel = NonNullable<SessionInfo["context_level"]>
 
@@ -143,6 +143,7 @@ export function ContextBadge({
           <Popover.Content
             role="dialog"
             aria-label="Context usage"
+            data-mock-part="context-popover"
             bg="surface.raised"
             borderWidth="1px"
             borderColor="border"
@@ -171,7 +172,6 @@ export function ContextBadge({
             </Flex>
             <ContextSplit usage={usage} ceiling={ceiling} used={used} />
             <ContextDetails usage={usage} used={used} ceiling={ceiling} />
-            {usage ? <UsageDetails usage={usage} /> : null}
           </Popover.Content>
         </Popover.Positioner>
       </Portal>

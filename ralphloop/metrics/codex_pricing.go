@@ -44,11 +44,18 @@ var codexPrices = []codexPrice{
 	{"gpt-5.3-codex", codexRate{1.75, 0.175, 14}, codexRate{1.75, 0.175, 14}},
 }
 
+// A price row change must change this date and the fingerprint beside it.
+const (
+	codexPricesReadDate    = "2026-12-02"
+	codexPricesFingerprint = "ce8c723e3afe85e1"
+)
+
 // codexPriceFor returns model's own row, else the newest row of its family, else
-// the newest sol row, so an unknown model never costs zero.
-func codexPriceFor(model string) codexPrice {
+// the newest sol row, so an unknown model never costs zero. It also reports
+// whether the row is a fallback.
+func codexPriceFor(model string) (price codexPrice, fallback bool) {
 	if i := slices.IndexFunc(codexPrices, func(p codexPrice) bool { return p.model == model }); i >= 0 {
-		return codexPrices[i]
+		return codexPrices[i], false
 	}
 	family := "sol"
 	for part := range strings.SplitSeq(model, "-") {
@@ -57,7 +64,7 @@ func codexPriceFor(model string) codexPrice {
 		}
 	}
 	i := slices.IndexFunc(codexPrices, func(p codexPrice) bool { return strings.HasSuffix(p.model, "-"+family) })
-	return codexPrices[i]
+	return codexPrices[i], true
 }
 
 // CodexCost is the USD cost of a Codex session's requests, each priced by its
@@ -81,15 +88,51 @@ func CodexModelCosts(requests []codexsession.Request) schema.ModelCosts {
 
 // CodexRequestCost is the USD cost of one Codex request.
 func CodexRequestCost(r codexsession.Request) float64 {
-	price := codexPriceFor(r.Model)
+	return CodexRequestCostKinds(r).Costs.Total()
+}
+
+// CodexPricesRead is the date the Codex price rows were read.
+func CodexPricesRead() string { return codexPricesReadDate }
+
+// CodexRequestPrice is CodexRequestCostKinds in the type the usage follower of
+// codexsession takes.
+func CodexRequestPrice(r codexsession.Request) codexsession.RequestCost {
+	c := CodexRequestCostKinds(r)
+	cost := codexsession.RequestCost{
+		Input:      codexsession.KindPrice{Dollars: c.Costs.Input, Rate: c.Rates.Input},
+		CacheRead:  codexsession.KindPrice{Dollars: c.Costs.CacheRead, Rate: c.Rates.CacheRead},
+		CacheWrite: codexsession.KindPrice{Dollars: c.Costs.CacheWrite, Rate: c.Rates.CacheWrite5m},
+		Output:     codexsession.KindPrice{Dollars: c.Costs.Output, Rate: c.Rates.Output},
+		Long:       c.LongPrompt,
+	}
+	if c.Fallback {
+		cost.Row = c.Row
+	}
+	return cost
+}
+
+// CodexRequestCostKinds prices one Codex request per token kind.
+func CodexRequestCostKinds(r codexsession.Request) ReplyCost {
+	const perMTok = 1_000_000.0
+	price, fallback := codexPriceFor(r.Model)
 	rate := price.normal
-	if r.Prompt > codexLongPromptOver {
+	long := r.Prompt > codexLongPromptOver
+	if long {
 		rate = price.long
 	}
+	write := rate.input * codexCacheWriteFactor
 	// Codex input includes the cached and written tokens.
 	uncached := max(r.Input-r.Cached-r.Written, 0)
-	return (float64(uncached)*rate.input +
-		float64(r.Cached)*rate.cached +
-		float64(r.Written)*rate.input*codexCacheWriteFactor +
-		float64(r.Output)*rate.output) / 1_000_000
+	return ReplyCost{
+		Costs: KindCosts{
+			Input:      float64(uncached) * rate.input / perMTok,
+			CacheRead:  float64(r.Cached) * rate.cached / perMTok,
+			CacheWrite: float64(r.Written) * write / perMTok,
+			Output:     float64(r.Output) * rate.output / perMTok,
+		},
+		Rates:      KindRates{Input: rate.input, CacheRead: rate.cached, CacheWrite5m: write, Output: rate.output},
+		LongPrompt: long,
+		Fallback:   fallback,
+		Row:        price.model,
+	}
 }
