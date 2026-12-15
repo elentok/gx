@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.59.8 - 2026-12-15
+
+### Features
+
+- Click the "≈$" figure in a session's composer to open a cost popover. It shows cost by token kind and by model, the prices used, and what the estimate leaves out.
+- The diff page header now has a word wrap toggle.
+
+### Changes
+
+- The context popover now shows only the context window. The total-tokens block moved into the cost popover.
+
+### Fixes
+
+- On a phone, the star next to a long page title no longer wraps onto its own line.
+
 ## v0.59.7 - 2026-12-15
 
 ### Breaking
