@@ -71,6 +71,7 @@ func TestTwoSliceScenario(t *testing.T) {
 	}
 }
 
+// Large: the retro-links slice list is read by no flow.
 func TestOneSliceFixturesHoldTheirList(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {

@@ -7,6 +7,7 @@ import (
 )
 
 // One fixture per harness: two merge-conflict agents at once would share a label.
+// Large: the merge-conflict agent could start without the env or in the wrong worktree, which needs the live server and a real agent launch.
 func TestEnvVars_MergeConflictAgentStartsAndTicketEndsDone(t *testing.T) {
 	t.Parallel()
 	for _, harness := range []string{"claude", "codex"} {

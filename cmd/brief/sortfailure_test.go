@@ -49,6 +49,7 @@ func sortRepo(t *testing.T, baseTest, branchTest string) string {
 	return repo
 }
 
+// Large: a unit test cannot see the real base checkout runs that decide each verdict.
 func TestBrief_SortFailureVerdicts(t *testing.T) {
 	t.Parallel()
 	// The subtests share the env of this test, so it must outlive each of them.
@@ -93,6 +94,7 @@ func TestBrief_SortFailureVerdicts(t *testing.T) {
 
 func fixed(src string) func(string) string { return func(string) string { return src } }
 
+// Large: a unit test cannot see a real sort run with no base verdict exit as no verdict.
 func TestBrief_SortFailureWithoutAVerdict(t *testing.T) {
 	t.Parallel()
 	repo := sortRepo(t, stableTest, failingTest)
@@ -122,6 +124,7 @@ func TestBrief_SortFailureWithoutAVerdict(t *testing.T) {
 	}
 }
 
+// Large: a unit test cannot see the open follow-ups printed after a real sort run.
 func TestBrief_SortFailurePrintsOpenFollowUps(t *testing.T) {
 	t.Parallel()
 	repo := sortRepo(t, stableTest, stableTest)

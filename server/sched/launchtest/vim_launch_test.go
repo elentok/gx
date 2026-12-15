@@ -97,6 +97,7 @@ func TestVimLaunch_PersistentFooterLogsTwiceAndTypesAnyway(t *testing.T) {
 	}
 }
 
+// Large: a stuck vim footer plus a hang could loop the launch forever instead of pausing, which needs the real PTY runner over the fake claude and its relaunch timing.
 func TestVimLaunch_PersistentFooterWithAHangEndsPromptStalledAndRetryWorks(t *testing.T) {
 	h, ticketPath, counter, logs := vimLaunch(t,
 		agentfake.TUIIgnoreEditorModeEnv+"=1",

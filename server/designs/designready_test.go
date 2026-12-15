@@ -79,6 +79,7 @@ func (r *readyRig) setMuted(t *testing.T, muted bool) {
 	}
 }
 
+// Large: the ready notice could be sent twice or with a wrong link, which needs the live scan and a real store.
 func TestDesignReady_ReachingBranchSendsOneReadyWithEpicCountAndLink(t *testing.T) {
 	t.Parallel()
 	r := startReadyRig(t, "create-tickets", "")
@@ -134,6 +135,7 @@ func TestDesignReady_TwoSlicesSeedScanMarksTheFirstSliceAndSendsNothing(t *testi
 	}
 }
 
+// Large: a rescan could rewrite the state file, which needs the live scan on a real store.
 func TestDesignReady_ARescanWithNoStepChangeLeavesTheStateFileUntouched(t *testing.T) {
 	t.Parallel()
 	r := startReadyRig(t, "create-tickets", "")
@@ -157,6 +159,7 @@ func TestDesignReady_ARescanWithNoStepChangeLeavesTheStateFileUntouched(t *testi
 	}
 }
 
+// Large: a restart could resend the ready notice, which needs a real server restart on the same store.
 func TestDesignReady_ARestartNeverResends(t *testing.T) {
 	t.Parallel()
 	r := startReadyRig(t, "create-tickets", "")

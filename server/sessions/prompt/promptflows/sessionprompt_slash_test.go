@@ -99,6 +99,7 @@ func (c tuiChat) waitKeys(t *testing.T, what string, ok func(keys string) bool) 
 }
 
 // TestSessionPromptSlash holds the chat send flows on the TUI fake.
+// Large: only a fake agent TUI shows a slash command landing with the right Enter count after hidden characters.
 func TestSessionPromptSlash(t *testing.T) {
 	t.Parallel()
 	t.Run("HiddenCharacterSwallowsTheFirstEnter", func(t *testing.T) {

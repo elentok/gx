@@ -73,6 +73,7 @@ func TestPtyCodex_StartsIdleWithCodexsOwnSessionID(t *testing.T) {
 	}
 }
 
+// Large: an unanswered startup dialog could stall the session, which needs a real pty.
 func TestPtyCodex_AnswersEveryStartupDialog(t *testing.T) {
 	t.Parallel()
 	p, _ := codexRunner(t,

@@ -18,6 +18,7 @@ import (
 // A release through the registry continues a held run at once, though the reset
 // is an hour away, and the run stops counting as rate-limited. A new refusal
 // holds it again.
+// Large: a unit test cannot see a server-side release resuming the held run end to end.
 func TestRateLimitHold_ServerReleaseContinuesTheRun(t *testing.T) {
 	t.Parallel()
 	reset := time.Now().Add(time.Hour).UTC().Truncate(time.Second)

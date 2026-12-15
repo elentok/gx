@@ -122,6 +122,7 @@ func (a *askedRun) assertWorkKept(t *testing.T, wtPath string, wantFile bool) {
 	}
 }
 
+// Large: a dead claim with an open question could be relaunched over the answer or lose the agent's work, which needs a real restart and a real worktree with its commit or edit.
 func TestReclaim_DeadClaimWithOpenQuestionWaitsForTheAnswer(t *testing.T) {
 	t.Parallel()
 	for name, work := range map[string]func(*testing.T, string){"no work": noWork, "commit": commitAgentWork, "edit": editAgentWork} {

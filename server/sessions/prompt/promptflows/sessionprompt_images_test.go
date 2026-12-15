@@ -57,6 +57,7 @@ func (f promptFixture) deleteImage(t *testing.T, id string) wire.SessionImageRes
 	return res
 }
 
+// Large: only a fake agent TUI shows each image pasted into the input before the text.
 func TestSessionPromptImages_PastesEachImageThenTheText(t *testing.T) {
 	t.Parallel()
 	f := startPromptSession(t)
@@ -77,6 +78,7 @@ func TestSessionPromptImages_ImagesOnlySends(t *testing.T) {
 	waitForSubmitted(t, f.conv, wantEntry("", paths...))
 }
 
+// Large: only the running server shows the image refusals (limits, state) reaching the client before anything is typed.
 func TestSessionPromptImages_Refusals(t *testing.T) {
 	t.Parallel()
 	f := startPromptSession(t)
@@ -111,6 +113,7 @@ func TestSessionPromptImages_Refusals(t *testing.T) {
 	}
 }
 
+// Large: only the running server shows the text cap ignoring the image bytes on a real send.
 func TestSessionPromptImages_TextCapCountsOnlyTheText(t *testing.T) {
 	t.Parallel()
 	f := startPromptSession(t)
@@ -126,6 +129,7 @@ func TestSessionPromptImages_TextCapCountsOnlyTheText(t *testing.T) {
 	waitForSubmitted(t, f.conv, strconv.Quote(pasted(paths[0])+"\x1b[200~ "+atCap+"\x1b[201~")+"\n")
 }
 
+// Large: only a fake agent TUI shows a slash command typed once after the image pastes.
 func TestSessionPromptImages_SlashCommandPastesImagesThenTypesItOnce(t *testing.T) {
 	t.Parallel()
 	f := startPromptSession(t)
@@ -139,6 +143,7 @@ func TestSessionPromptImages_SlashCommandPastesImagesThenTypesItOnce(t *testing.
 // Two swallowed Enters: the first submit's, then the nudge's bare Enter. The
 // screen did not change in between, so the nudge clears and types the prompt
 // again, and the images have to be pasted again with it.
+// Large: only a fake agent TUI shows a retype pasting the images again.
 func TestSessionPromptImages_RetypePastesTheImagesAgain(t *testing.T) {
 	t.Parallel()
 	f := startPromptSessionWithShortGrace(t)

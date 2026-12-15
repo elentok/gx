@@ -129,6 +129,7 @@ printf '{"type":"event_msg","payload":{"type":"task_complete"}}\n' > "$d/rollout
 exec sleep 30
 `
 
+// Large: a commit from a linked worktree could leave temp dirs behind, which needs real git worktrees.
 func TestCommitSession_CommitsFromLinkedWorktreeAndCleansUp(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("TMPDIR", tmp)
@@ -197,6 +198,7 @@ func driveTurn(t *testing.T, id string, controls ...agentfake.Control) func(code
 	}
 }
 
+// Large: frames, hooks and the rollout could stop recording together, which needs the whole fake codex turn.
 func TestTurnSession_RecordsFramesHooksAndRollout(t *testing.T) {
 	env, id, _ := fakecodexEnv(t)
 	d := NewDrivers(env)
@@ -233,6 +235,7 @@ func TestTurnSession_RecordsFramesHooksAndRollout(t *testing.T) {
 	}
 }
 
+// Large: a turn that never completes must error instead of hanging, which needs the real wait to run out.
 func TestTurnSession_ErrorsWhenTheTurnNeverCompletes(t *testing.T) {
 	env, _, _ := fakecodexEnv(t)
 	d := NewDrivers(env)
@@ -262,6 +265,7 @@ func TestPTYSessions_ReturnTheirFramesWithTheError(t *testing.T) {
 	}
 }
 
+// Large: a pasted image path could break on a data dir with a space, which needs the real session.
 func TestImagePasteSession_AttachesThePixelUnderADataDirWithASpace(t *testing.T) {
 	env, id, _ := fakecodexEnv(t)
 	d := NewDrivers(env)
@@ -383,6 +387,7 @@ func TestPermissionDialogSession_RecordsAScreenGxCannotRead(t *testing.T) {
 	}
 }
 
+// Large: a missing codex on PATH could error instead of leaving a note, which needs the real session.
 func TestImageSlashSession_RecordsANoteAndNeverErrors(t *testing.T) {
 	env, _, _ := fakecodexEnv(t)
 	d := NewDrivers(env)

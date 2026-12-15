@@ -82,6 +82,7 @@ func (f *schedFixture) assertFeatureKept(t *testing.T, when string) {
 	f.AssertFeatureKept(t, when)
 }
 
+// Large: a merge ticket could run outside the feature worktree or lose it when done, which needs a real worktree and a real agent turn.
 func TestMergeTicket_RunsInTheFeatureWorktreeAndKeepsItWhenDone(t *testing.T) {
 	t.Parallel()
 	f, turns := newMergeFixture(t, func(int) string { return "finished" })
@@ -114,6 +115,7 @@ func TestMergeTicket_RunsInTheFeatureWorktreeAndKeepsItWhenDone(t *testing.T) {
 
 // A ci-fix ticket runs like a merge ticket, but under gx-ci-fix, and an
 // unfixable outcome finishes with no commit without a zero-commit pause.
+// Large: an unfixable ci-fix ticket could pause for lack of a commit or run outside the feature worktree, which needs a real worktree and a real agent turn.
 func TestCIFixTicket_UnfixableFinishRunsInTheFeatureWorktreeWithoutACommit(t *testing.T) {
 	t.Parallel()
 	f, turns := newFeatureTicketFixture(t, "ci-fix", func(f *schedFixture, _ string, _ int) string {
@@ -147,6 +149,7 @@ func TestCIFixTicket_UnfixableFinishRunsInTheFeatureWorktreeWithoutACommit(t *te
 	}
 }
 
+// Large: a pause could drop the feature worktree or a reclaim could run elsewhere, which needs a real worktree and a real resume.
 func TestMergeTicket_PauseKeepsTheFeatureWorktreeAndReclaimReusesIt(t *testing.T) {
 	t.Parallel()
 	f, turns := newMergeFixture(t, func(n int) string {

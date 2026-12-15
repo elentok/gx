@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/testutil"
 )
 
+// Large: a failed project could block the others, which needs a real start with a failing migration.
 func TestMigrationBlock_FailedProjectIsNotClaimedAndOthersAre(t *testing.T) {
 	t.Parallel()
 	f := newSchedFixture(t, map[string]servertest.TicketOpts{"01": {}, "02": {}},

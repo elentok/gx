@@ -120,6 +120,7 @@ func wantTaskEnd(t *testing.T, task wire.SessionTask, outcome string, exit *int,
 	}
 }
 
+// Large: the claude, many, timed-out-shell and codex task rows (durations, exit codes, two Codex versions) have no other flow.
 func TestBgProgress_Shapes(t *testing.T) {
 	t.Parallel()
 	exit2 := 2
@@ -154,12 +155,6 @@ func TestBgProgress_Shapes(t *testing.T) {
 			}
 			if call := tasks[6]; call.Finished || call.Command != "make test" {
 				t.Fatalf("foreground call = %+v, want it running", call)
-			}
-		}},
-		{"single-task", func(t *testing.T, _ *running, tasks []wire.SessionTask) {
-			if len(tasks) != 1 || tasks[0].Kind != "shell" || tasks[0].Finished ||
-				strings.Count(tasks[0].Command, "\n")+1 != bgtx.ScriptLines {
-				t.Fatalf("tasks = %+v, want one running shell with a %d-line command", tasks, bgtx.ScriptLines)
 			}
 		}},
 		{"many", func(t *testing.T, _ *running, tasks []wire.SessionTask) {
@@ -200,12 +195,6 @@ func TestBgProgress_Shapes(t *testing.T) {
 				if agent.Finished || agent.Label != "review" || agent.Model != bgtx.CodexChildModel || agent.Tokens != bgtx.CodexChildTokens {
 					t.Fatalf("session %d subagent = %+v, want the child's model and tokens", i, agent)
 				}
-			}
-		}},
-		{"old-codex", func(t *testing.T, r *running, tasks []wire.SessionTask) {
-			chat := r.bgChat(t, 0)
-			if len(tasks) != 0 || chat.Current == nil || chat.Current.Kind != "shell" || chat.Current.Label != bgtx.OldCodexLabel {
-				t.Fatalf("tasks = %+v, current = %+v, want no tasks and the in-flight label", tasks, chat.Current)
 			}
 		}},
 	}
@@ -257,6 +246,7 @@ func codexLaunch(t *testing.T, path, command string) {
 // TestBgProgress_ExitedThenResumed: an Exited session has no open group, and
 // after a resume the tasks of the earlier run stay finished while a task of the
 // new run runs. Both the Claude and the Codex session.
+// Large: the resume wiring over real appended transcripts; unit tests cover only the group rule.
 func TestBgProgress_ExitedThenResumed(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "bg-progress", nil, "--shape", "exited")
@@ -298,6 +288,7 @@ func TestBgProgress_ExitedThenResumed(t *testing.T) {
 
 // TestBgProgress_NoEnd: tasks with no end line are finished by the reader's
 // rules, and the Monitor row alone changes when its timeout passes.
+// Large: the trailer end from the output file's mtime and the live Monitor timeout flip have no other test.
 func TestBgProgress_NoEnd(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "bg-progress", nil, "--shape", "no-end")

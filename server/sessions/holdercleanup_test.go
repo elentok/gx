@@ -10,6 +10,7 @@ import (
 
 // A test that ends while its holder is still starting leaves no holder behind:
 // the harness cleanup finds it in the process table and waits for it to go.
+// Large: a starting holder could leak, which needs a real holder mid-start.
 func TestHarnessCleanup_StopsAHolderStillStarting(t *testing.T) {
 	t.Parallel()
 	var conv string

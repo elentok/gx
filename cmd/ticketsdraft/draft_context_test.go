@@ -375,6 +375,7 @@ func slowGopls(t *testing.T, delay string) {
 	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
 }
 
+// Large: a unit test cannot see the first real gopls call keep its own wall-clock budget.
 func TestCallerFinder_FirstGoplsCallHasItsOwnBudget(t *testing.T) {
 	slowGopls(t, "1")
 	pos := position{"cmd/sym.go", 3, 6}

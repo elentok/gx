@@ -32,6 +32,7 @@ func (r *running) waitSleepers(t *testing.T, what string, ok func(n int) bool) {
 	}
 }
 
+// Large: the killed process tree must really be gone; the launchtest storm test uses fakes.
 func TestProcessStormPausesTheTicketAndLeavesNoTree(t *testing.T) {
 	baseline := (&running{}).Sleepers(t)
 	r := start(t, "process-storm")
@@ -49,6 +50,7 @@ func TestProcessStormPausesTheTicketAndLeavesNoTree(t *testing.T) {
 	}
 }
 
+// Large: a storming session tree must really be killed with no ticket paused; stormwatch unit tests use fakes.
 func TestSessionStormExitsTheSessionAndPausesNoTicket(t *testing.T) {
 	baseline := (&running{}).Sleepers(t)
 	r := start(t, "session-storm")
@@ -100,6 +102,7 @@ func TestProcessBurstUnderDefaultLimitsIsNotKilledAndTheTicketFinishes(t *testin
 	}
 }
 
+// Large: the watchdog must not kill a tree gx did not launch; that safety check needs real processes.
 func TestOutsideStormTreeIsLeftAlive(t *testing.T) {
 	baseline := (&running{}).Sleepers(t)
 	r := start(t, "outside-storm")

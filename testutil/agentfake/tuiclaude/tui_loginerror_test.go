@@ -27,6 +27,7 @@ func assistantLines(t *testing.T, path string) (lines []string) {
 	return lines
 }
 
+// Large: an API state could end a turn with the wrong error line, which needs the real fake TUI on a pty.
 func TestTUIClaude_APIStateEndsTurnsWithItsErrorLine(t *testing.T) {
 	login := claudefake.New(t)
 	setAPI := func(api string) { login.Update(func(s *claudefake.State) { s.API = api }) }

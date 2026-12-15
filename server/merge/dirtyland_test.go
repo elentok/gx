@@ -81,6 +81,7 @@ func (f *schedFixture) landedEvents(t *testing.T) []runlog.Event {
 	return got
 }
 
+// Large: a clean restore could pause or drop the local content, which needs a real dirty trunk and a real merge.
 func TestDirtyLand_CleanRestoreLandsWithoutAPauseAndKeepsTheLocalContent(t *testing.T) {
 	t.Parallel()
 	f := dirtyLandFixture(t, false, nil)
@@ -103,6 +104,7 @@ func TestDirtyLand_CleanRestoreLandsWithoutAPauseAndKeepsTheLocalContent(t *test
 	f.AssertStamps(t, true)
 }
 
+// Large: the squash could lose the uncommitted file, which needs a real dirty trunk and a real merge.
 func TestDirtyLand_SquashesTheBranchAndKeepsTheUncommittedFile(t *testing.T) {
 	t.Parallel()
 	f := dirtyLandFixtureWith(t, map[string]servertest.TicketOpts{"01": {}, "02": {}}, false, nil)
@@ -120,6 +122,7 @@ func TestDirtyLand_SquashesTheBranchAndKeepsTheUncommittedFile(t *testing.T) {
 	}
 }
 
+// Large: the backup could miss files or touch refs/stash, which needs a real dirty trunk and real refs.
 func TestDirtyLand_BackupRefHoldsTheFilesAndRefsStashIsUntouched(t *testing.T) {
 	t.Parallel()
 	f := dirtyLandFixture(t, false, nil)
@@ -144,6 +147,7 @@ func TestDirtyLand_BackupRefHoldsTheFilesAndRefsStashIsUntouched(t *testing.T) {
 	}
 }
 
+// Large: the run log could omit the files or the backup ref, which needs a real dirty-trunk landing.
 func TestDirtyLand_RunLogNamesTheFilesAndTheBackupRef(t *testing.T) {
 	t.Parallel()
 	f := dirtyLandFixture(t, false, nil)
@@ -160,6 +164,7 @@ func TestDirtyLand_RunLogNamesTheFilesAndTheBackupRef(t *testing.T) {
 	}
 }
 
+// Large: pruning could drop a fresh backup or keep an old one, which needs real backup refs.
 func TestDirtyLand_PruneDropsAnOldBackupAndKeepsAFreshOne(t *testing.T) {
 	t.Parallel()
 	f := dirtyLandFixture(t, false, func(f *schedFixture) {
@@ -187,6 +192,7 @@ func TestDirtyLand_PruneDropsAnOldBackupAndKeepsAFreshOne(t *testing.T) {
 	}
 }
 
+// Large: a target other than trunk could skip the dirty landing, which needs a second real checkout.
 func TestDirtyLand_CheckedOutTargetOtherThanTrunkLandsToo(t *testing.T) {
 	t.Parallel()
 	f := dirtyLandFixture(t, false, func(f *schedFixture) {
@@ -208,6 +214,7 @@ func TestDirtyLand_CheckedOutTargetOtherThanTrunkLandsToo(t *testing.T) {
 	}
 }
 
+// Large: a conflicting restore could change files instead of pausing, which needs a real conflicting merge.
 func TestDirtyLand_ConflictingRestoreStillPausesAndTouchesNothing(t *testing.T) {
 	t.Parallel()
 	f := dirtyLandFixture(t, true, nil)

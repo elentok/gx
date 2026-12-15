@@ -52,6 +52,7 @@ func commitsPast(t *testing.T, dir, base string) int {
 	return len(strings.Fields(gitIn(t, dir, "rev-list", base+"..HEAD")))
 }
 
+// Large: the diff of a real worktree against real git state cannot be seen by a unit test.
 func TestWorktreeDiffScenario(t *testing.T) {
 	t.Parallel()
 	r := start(t, "worktree-diff")

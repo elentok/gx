@@ -15,6 +15,7 @@ var askedStatus = tickets.StatusPausedAnswer.Word()
 
 // Serial on purpose: it holds a fixture slot for the two launches it waits on, and run alongside the
 // parallel start-and-stop smoke tests it starves the last of them past their time limit.
+// Large: the ticket reaching done after a stale answer to a finished agent needs a real server.
 func TestAnswerFinishedScenario_AnsweringAFinishedAgentIsAdopted(t *testing.T) {
 	r := start(t, "answer-finished")
 	const addr = "demo:finished-answer-epic/01"
@@ -48,6 +49,7 @@ func TestAnswerFinishedScenario_AnsweringAFinishedAgentIsAdopted(t *testing.T) {
 	r.Stop(t)
 }
 
+// Large: the ticket reaching done after an answer to a gone agent needs a real server.
 func TestAnswerQueuedScenario_AnsweringTheGoneAgentQueuesTheTicket(t *testing.T) {
 	t.Parallel()
 	r := start(t, "answer-queued")

@@ -49,6 +49,7 @@ func decodeHook(t *testing.T, path string) hookOutput {
 	return got
 }
 
+// Large: the previews a real held hook prints back to Claude, which no handler-level test sees.
 func TestAskAnswer_ReturnsPreviewsUnchangedWithNotes(t *testing.T) {
 	t.Parallel()
 	f := startAskFixture(t, nil)

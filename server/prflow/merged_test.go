@@ -36,6 +36,7 @@ func count(ks []prflow.Kind, k prflow.Kind) int {
 	return n
 }
 
+// Large: a unit test cannot see the real fetch and fast-forward of local main happening before the stamp.
 func TestMerged_SquashMergeFastForwardsTrunkThenStamps(t *testing.T) {
 	f, sha := mergedRig(t)
 	f.Tick(t)
@@ -88,6 +89,7 @@ func wantRange(t *testing.T, f *rigs.PRFlow, base, tip string) {
 	}
 }
 
+// Large: a unit test cannot see a real merge commit giving its first parent as the range base.
 func TestMerged_MergeCommitStampsItsFirstParentAndItself(t *testing.T) {
 	f, fork := twoCommitRig(t)
 	m := f.Origin.SimulateMergeCommit("epic-a")
@@ -95,6 +97,7 @@ func TestMerged_MergeCommitStampsItsFirstParentAndItself(t *testing.T) {
 	wantRange(t, f, fork, m)
 }
 
+// Large: a unit test cannot see a real squash commit giving its parent as the range base.
 func TestMerged_SquashStampsItsParentAndItself(t *testing.T) {
 	f, fork := twoCommitRig(t)
 	m := f.Origin.SimulateSquashMerge("epic-a")
@@ -102,6 +105,7 @@ func TestMerged_SquashStampsItsParentAndItself(t *testing.T) {
 	wantRange(t, f, fork, m)
 }
 
+// Large: a unit test cannot see a real squash commit without the PR mark wrongly getting a range.
 func TestMerged_SquashWithoutTheMarkStampsNoRange(t *testing.T) {
 	f, _ := twoCommitRig(t)
 	f.Origin.SimulateUnmarkedSquashMerge("epic-a")
@@ -109,6 +113,7 @@ func TestMerged_SquashWithoutTheMarkStampsNoRange(t *testing.T) {
 	wantRange(t, f, "", "")
 }
 
+// Large: a unit test cannot see real rebased commits giving the right base and tip in a real repo.
 func TestMerged_RebaseStampsTheCommitBeforeTheRunAndItsLast(t *testing.T) {
 	f, fork := twoCommitRig(t)
 	last := f.Origin.SimulateRebaseMerge("epic-a", false)
@@ -116,6 +121,7 @@ func TestMerged_RebaseStampsTheCommitBeforeTheRunAndItsLast(t *testing.T) {
 	wantRange(t, f, fork, last)
 }
 
+// Large: a unit test cannot see reworded headlines in a real rebase wrongly producing a range.
 func TestMerged_RebaseWithRewordedHeadlinesStampsNoRange(t *testing.T) {
 	f, _ := twoCommitRig(t)
 	f.Origin.SimulateRebaseMerge("epic-a", true)
@@ -123,6 +129,7 @@ func TestMerged_RebaseWithRewordedHeadlinesStampsNoRange(t *testing.T) {
 	wantRange(t, f, "", "")
 }
 
+// Large: a unit test cannot see the merge commit being remembered across a blocked trunk update and its retry.
 func TestMerged_MergeCommitSurvivesABlockedTrunkUpdateAndItsRetry(t *testing.T) {
 	f, fork := twoCommitRig(t)
 	clash := filepath.Join(f.Origin.Local, "second.txt")
@@ -143,6 +150,7 @@ func TestMerged_MergeCommitSurvivesABlockedTrunkUpdateAndItsRetry(t *testing.T) 
 	wantRange(t, f, fork, m)
 }
 
+// Large: a unit test cannot see repeated ticks on a real dirty trunk writing duplicate activity entries.
 func TestMerged_DirtyTrunkBlocksRetriesAndWritesOneEntry(t *testing.T) {
 	f, _ := mergedRig(t)
 	clash := filepath.Join(f.Origin.Local, "epic-a.txt")
@@ -170,6 +178,7 @@ func TestMerged_DirtyTrunkBlocksRetriesAndWritesOneEntry(t *testing.T) {
 	}
 }
 
+// Large: a unit test cannot see a real diverged local trunk being stored as a trunk-update block.
 func TestMerged_DivergedTrunkStoresTrunkUpdateBlock(t *testing.T) {
 	f, _ := mergedRig(t)
 	servertest.RunGitIn(t, f.Origin.Local, "commit", "-q", "--allow-empty", "-m", "local only")
@@ -180,6 +189,7 @@ func TestMerged_DivergedTrunkStoresTrunkUpdateBlock(t *testing.T) {
 	}
 }
 
+// Large: a unit test cannot see a restart after the entry was written retrying the update without a second entry.
 func TestMerged_RestartAfterTheEntryRetriesWithoutASecondEntry(t *testing.T) {
 	f, sha := mergedRig(t)
 	if err := prflow.Append(f.EpicDir(), prflow.Entry{Kind: prflow.KindPRMerged}); err != nil {
@@ -195,6 +205,7 @@ func TestMerged_RestartAfterTheEntryRetriesWithoutASecondEntry(t *testing.T) {
 	}
 }
 
+// Large: a unit test cannot see a real merge cancelling unfinished ci-fix tickets and clearing the ci-failing block.
 func TestMerged_CancelsUnfinishedCIFixAndClearsCIFailing(t *testing.T) {
 	f, _ := mergedRig(t)
 	servertest.WriteTicketWith(t, f.Store, "proj", "epic-a", "02", "fix", servertest.TicketOpts{Type: "ci-fix"})

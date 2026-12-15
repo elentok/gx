@@ -144,6 +144,7 @@ func TestClaudeLoginLineDropsForATicketAPersonMovedOn(t *testing.T) {
 	r.waitLoginRow(t, false)
 }
 
+// Large: the hold only shows across a real pause, a waiting recovery and a login unblock that releases the remedy.
 func TestClaudeLoginHoldsTheRemedyUntilUnblocked(t *testing.T) {
 	t.Parallel()
 	r := startBlockedRecovery(t, 200*time.Millisecond, false)
@@ -158,6 +159,7 @@ func TestClaudeLoginHoldsTheRemedyUntilUnblocked(t *testing.T) {
 	r.waitRun(t)
 }
 
+// Large: a remedy held for the login must not run after the server stops, which needs a real held pause and a real shutdown.
 func TestClaudeLoginServerStopRunsNoHeldRemedy(t *testing.T) {
 	t.Parallel()
 	r := startBlockedRecovery(t, time.Hour, false)
@@ -173,6 +175,7 @@ func TestClaudeLoginServerStopRunsNoHeldRemedy(t *testing.T) {
 	r.assertNotRun(t, 0)
 }
 
+// Large: a held remedy must be dropped for a ticket a person resumed, which needs a real held pause, a resume and a login unblock.
 func TestClaudeLoginDropsTheRemedyOfATicketAPersonMovedOn(t *testing.T) {
 	t.Parallel()
 	r := startBlockedRecovery(t, time.Hour, false)
@@ -190,6 +193,7 @@ func TestClaudeLoginDropsTheRemedyOfATicketAPersonMovedOn(t *testing.T) {
 
 // The remedy leaves the ticket paused, so the old waiter of the first pause would
 // run it and escalate a second time.
+// Large: the old waiter of a first pause must not run the remedy again after a resume and a second pause, which needs real pauses and an unblock.
 func TestClaudeLoginRunsOnlyTheNewestPausesRemedy(t *testing.T) {
 	t.Parallel()
 	r := startBlockedRecovery(t, time.Hour, true)
@@ -208,6 +212,7 @@ func TestClaudeLoginRunsOnlyTheNewestPausesRemedy(t *testing.T) {
 	}
 }
 
+// Large: a Codex ticket's remedy must run at once while the Claude login is blocked, which needs a real pause on a real run.
 func TestClaudeLoginDoesNotHoldACodexRemedy(t *testing.T) {
 	t.Parallel()
 	r := startBlockedRecovery(t, time.Hour, false)

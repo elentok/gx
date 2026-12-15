@@ -96,6 +96,7 @@ func TestSessionWatch_NoWatchingClientSendsNothing(t *testing.T) {
 	f.wantQuiet(t, "growth with no watching client")
 }
 
+// Large: a repeated focus report causing no extra event needs the real web stream, report route and poll loop together.
 func TestSessionWatch_StartSendsOneEventAndRepeatedReportNone(t *testing.T) {
 	t.Parallel()
 	f := startSubWatch(t, false, claudeCall)
@@ -158,6 +159,7 @@ func (f *subWatch) blockTranscript(t *testing.T) (blocked func()) {
 	}
 }
 
+// Large: one client's hung transcript read delaying another client's start only shows with two real sessions and web streams.
 func TestSessionWatch_BlockedStartDoesNotDelayAnotherClient(t *testing.T) {
 	t.Parallel()
 	slow := startSubWatch(t, false, claudeCall)
@@ -176,6 +178,7 @@ func TestSessionWatch_BlockedStartDoesNotDelayAnotherClient(t *testing.T) {
 	other.wantEvent(t, "watch start while another client's start is blocked", "page-2")
 }
 
+// Large: a finished subagent's file growing must stay silent across the real watch poll, which a unit test of the filter cannot see.
 func TestSessionWatch_StartWithNothingRunningSendsNothing(t *testing.T) {
 	t.Parallel()
 	f := startSubWatch(t, false, claudeCallDone)
@@ -186,6 +189,7 @@ func TestSessionWatch_StartWithNothingRunningSendsNothing(t *testing.T) {
 	f.wantQuiet(t, "growth of a finished subagent's file")
 }
 
+// Large: one event per client per poll tick when two files change together needs the real poll loop and web streams.
 func TestSessionWatch_GrowthSendsOneEventPerClientPerTick(t *testing.T) {
 	t.Parallel()
 	f := startSubWatch(t, false, twoClaudeCalls)

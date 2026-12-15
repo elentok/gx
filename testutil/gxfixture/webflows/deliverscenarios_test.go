@@ -30,6 +30,7 @@ func (r *running) onlySession(t *testing.T) (wire.SessionInfo, string) {
 
 // TestDeliverScenario_UndecidedLaunchSlashPromptLeavesNoCard: the first slash
 // prompt stays in the box, so gx cannot tell and raises nothing.
+// Large: a launch prompt left undecided by a real agent must leave no card, which no flow starts.
 func TestDeliverScenario_UndecidedLaunchSlashPromptLeavesNoCard(t *testing.T) {
 	t.Parallel()
 	r := start(t, "deliver-launch-undecided")
@@ -47,6 +48,7 @@ func TestDeliverScenario_UndecidedLaunchSlashPromptLeavesNoCard(t *testing.T) {
 }
 
 // TestDeliverScenario_FirstPromptExits: each scenario's knob ends the first prompt on its card.
+// Large: each way a real agent exits at its first prompt must show its own delivery state, which no flow starts.
 func TestDeliverScenario_FirstPromptExits(t *testing.T) {
 	t.Parallel()
 	rows := []struct {

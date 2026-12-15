@@ -74,6 +74,7 @@ func TestWebDetail_RepairPauseCarriesAStateToken(t *testing.T) {
 	}
 }
 
+// Large: the stale-token check on each web verb needs a real repair pause and a state token read from the live detail page.
 func TestWebRecoveryVerbs_OldTokenIsStaleCurrentRuns(t *testing.T) {
 	t.Parallel()
 	for _, path := range []string{"/v1/tickets/retry", "/v1/tickets/merge", "/v1/tickets/start-over"} {

@@ -34,6 +34,7 @@ func TestSlicePagesUnknownShapeNamesList(t *testing.T) {
 	}
 }
 
+// Large: the seeded rows and queue could differ after the server poll, which needs the live server.
 func TestSlicePagesListScenario(t *testing.T) {
 	t.Parallel()
 	r := fixturetest.StartWith(t, "slice-pages", nil, "--shape", "list")

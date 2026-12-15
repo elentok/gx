@@ -198,6 +198,7 @@ func newFFFixture(t *testing.T) *schedFixture {
 	})
 }
 
+// Large: the manual merge could fail to fast-forward main to the epic tip or leave a stray merge ticket, which needs a real trunk and a real merge.
 func TestEpicMerge_FastForwardMergesDirectlyWithAutoFFMergeOff(t *testing.T) {
 	t.Parallel()
 	f := newFFFixture(t)
@@ -221,25 +222,9 @@ func TestEpicMerge_FastForwardMergesDirectlyWithAutoFFMergeOff(t *testing.T) {
 	}
 }
 
-func TestEpicMerge_RemovesLeftoverIterationWorktrees(t *testing.T) {
-	t.Parallel()
-	f := newFFFixture(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	completedUnmerged(ctx, t, f)
-	wt := keepWorktree(t, f.Repo, schedEpic, "01")
-
-	if res, err := f.H.Client.Tickets.EpicMerge(ctx, "proj:"+schedEpic); err != nil || !res.Merged {
-		t.Fatalf("merge = %+v, %v", res, err)
-	}
-	f.settle(t)
-	if _, err := os.Stat(wt); !os.IsNotExist(err) {
-		t.Errorf("leftover worktree still there: %v", err)
-	}
-}
-
 // Another epic's iteration worktree may hold a running agent: only the merged
 // epic's leftovers go.
+// Large: the merge could delete another epic's live iteration worktree, or leave the merged epic's leftover one, which needs real worktrees and a real merge.
 func TestEpicMerge_KeepsAnotherEpicsIterationWorktree(t *testing.T) {
 	t.Parallel()
 	f := newFFFixture(t)
@@ -262,29 +247,11 @@ func TestEpicMerge_KeepsAnotherEpicsIterationWorktree(t *testing.T) {
 	}
 }
 
-func TestEpicMerge_StampsLinesAddedAndRemovedFromTrunkBeforeToAfter(t *testing.T) {
-	t.Parallel()
-	f := newSchedFixture(t, map[string]servertest.TicketOpts{"01": {}}, func(_ *schedFixture, p *servertest.Turn, _ string) {
-		// README.md is one line on trunk: this adds three and removes one.
-		testutil.WriteFile(t, p.Cwd, "README.md", "a\nb\nc\n")
-		testutil.CommitAll(t, p.Cwd, "rewrite readme")
-	})
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	completedUnmerged(ctx, t, f)
-
-	if res, err := f.H.Client.Tickets.EpicMerge(ctx, "proj:"+schedEpic); err != nil || !res.Merged {
-		t.Fatalf("merge = %+v, %v, want a direct merge", res, err)
-	}
-	md := tickets.LoadEpicTicketMD(filepath.Join(f.Store, "proj", schedEpic))
-	if md.LinesAdded == nil || *md.LinesAdded != 3 || md.LinesRemoved == nil || *md.LinesRemoved != 1 {
-		t.Errorf("lines = %v/%v, want 3/1", md.LinesAdded, md.LinesRemoved)
-	}
-}
-
+// Large: the stamped range and line counts could be off from the real trunk tips and diff, which needs a real merge into a real trunk.
 func TestEpicMerge_StampsRangeFromTrunkTipBeforeToAfter(t *testing.T) {
 	t.Parallel()
 	f := newSchedFixture(t, map[string]servertest.TicketOpts{"01": {}}, func(_ *schedFixture, p *servertest.Turn, _ string) {
+		// README.md is one line on trunk: this adds three and removes one.
 		testutil.WriteFile(t, p.Cwd, "README.md", "a\nb\nc\n")
 		testutil.CommitAll(t, p.Cwd, "rewrite readme")
 	})
@@ -304,6 +271,9 @@ func TestEpicMerge_StampsRangeFromTrunkTipBeforeToAfter(t *testing.T) {
 	raw := f.EpicMD(t)
 	if !strings.Contains(raw, "range_base: "+before) || !strings.Contains(raw, "range_tip: "+after) {
 		t.Errorf("ticket.md lacks the range keys:\n%s", raw)
+	}
+	if md.LinesAdded == nil || *md.LinesAdded != 3 || md.LinesRemoved == nil || *md.LinesRemoved != 1 {
+		t.Errorf("lines = %v/%v, want 3/1", md.LinesAdded, md.LinesRemoved)
 	}
 }
 
@@ -327,30 +297,7 @@ func stampTicket(t *testing.T, f *schedFixture, mutate func(*schema.Ticket)) {
 	}
 }
 
-func TestEpicMerge_StampsSummedTotalsWhenEveryDoneTicketIsStamped(t *testing.T) {
-	t.Parallel()
-	f := newFFFixture(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	completedUnmerged(ctx, t, f)
-	tokens := int64(1200)
-	stampTicket(t, f, func(tk *schema.Ticket) {
-		tk.TotalTokens, tk.ActualCost, tk.HadCodex = &tokens, 1.5, true
-		tk.Friction = &schema.FrictionSummary{TotalPausedSecs: 30}
-	})
-
-	if res, err := f.H.Client.Tickets.EpicMerge(ctx, "proj:"+schedEpic); err != nil || !res.Merged {
-		t.Fatalf("merge = %+v, %v, want a direct merge", res, err)
-	}
-	md := tickets.LoadEpicTicketMD(filepath.Join(f.Store, "proj", schedEpic))
-	if md.TotalTokens == nil || *md.TotalTokens != 1200 || md.ActualCost != 1.5 || !md.HadCodex {
-		t.Errorf("tokens/cost/codex = %v/%v/%v, want 1200/1.5/true", md.TotalTokens, md.ActualCost, md.HadCodex)
-	}
-	if md.Friction == nil || md.Friction.TotalPausedSecs != 30 {
-		t.Errorf("friction = %+v, want 30 paused secs", md.Friction)
-	}
-}
-
+// Large: the epic's stamped totals could miss a ticket's tokens, cost or friction (a cancelled one included), which needs real ticket files and a real merge.
 func TestEpicMerge_FrictionIncludesACancelledTicket(t *testing.T) {
 	t.Parallel()
 	f := newFFFixture(t)
@@ -359,7 +306,7 @@ func TestEpicMerge_FrictionIncludesACancelledTicket(t *testing.T) {
 	completedUnmerged(ctx, t, f)
 	tokens := int64(1200)
 	stampTicket(t, f, func(tk *schema.Ticket) {
-		tk.TotalTokens = &tokens
+		tk.TotalTokens, tk.ActualCost, tk.HadCodex = &tokens, 1.5, true
 		tk.Friction = &schema.FrictionSummary{TotalPausedSecs: 30}
 	})
 	gone := "---\nid: \"99\"\nstatus: cancelled\ntype: implement\nfriction:\n  total_paused_secs: 12\n---\nBody.\n"
@@ -374,11 +321,12 @@ func TestEpicMerge_FrictionIncludesACancelledTicket(t *testing.T) {
 	if md.Friction == nil || md.Friction.TotalPausedSecs != 42 {
 		t.Errorf("friction = %+v, want 42 paused secs", md.Friction)
 	}
-	if md.TotalTokens == nil || *md.TotalTokens != 1200 {
-		t.Errorf("tokens = %v, want 1200", md.TotalTokens)
+	if md.TotalTokens == nil || *md.TotalTokens != 1200 || md.ActualCost != 1.5 || !md.HadCodex {
+		t.Errorf("tokens/cost/codex = %v/%v/%v, want 1200/1.5/true", md.TotalTokens, md.ActualCost, md.HadCodex)
 	}
 }
 
+// Large: an unstamped done ticket could zero the epic's tokens and cost or drop its friction, which needs real ticket files and a real merge.
 func TestEpicMerge_UnstampedDoneTicketLeavesTokensAndCostOffButKeepsFriction(t *testing.T) {
 	t.Parallel()
 	f := newFFFixture(t)
@@ -402,6 +350,7 @@ func TestEpicMerge_UnstampedDoneTicketLeavesTokensAndCostOffButKeepsFriction(t *
 	}
 }
 
+// Large: the merge could fail when the feature worktree was removed by hand, which needs real git worktrees and a real merge.
 func TestEpicMerge_RecreatesARemovedFeatureWorktree(t *testing.T) {
 	t.Parallel()
 	f := newFFFixture(t)
@@ -425,6 +374,9 @@ func TestEpicMerge_RecreatesARemovedFeatureWorktree(t *testing.T) {
 	}
 }
 
+// The root a merge re-queues pins no harness: its item has an empty agent, so
+// the merge's code-review, verify and evolve tickets follow the Default harness.
+// Large: a dirty trunk could lose the root's queue slot or pin its harness, which needs a real dirty trunk and a real merge.
 func TestEpicMerge_DirtyTrunkPausesTheRootAndLeavesItQueued(t *testing.T) {
 	t.Parallel()
 	f := newFFFixture(t)
@@ -448,21 +400,7 @@ func TestEpicMerge_DirtyTrunkPausesTheRootAndLeavesItQueued(t *testing.T) {
 	}
 	f.AssertRootQueued(t)
 	f.AssertStamps(t, false)
-}
-
-// The root a merge re-queues pins no harness: its item has an empty agent, so
-// the merge's code-review, verify and evolve tickets follow the Default harness.
-func TestEpicMerge_RequeuedRootHasNoAgent(t *testing.T) {
-	t.Parallel()
-	f := newFFFixture(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	completedUnmerged(ctx, t, f)
 	root := "proj:" + schedEpic + "/01"
-	testutil.WriteFile(t, f.Repo, "01.txt", "local")
-	if _, err := f.H.Client.Tickets.EpicMerge(ctx, "proj:"+schedEpic); err != nil {
-		t.Fatal(err)
-	}
 	q, err := f.H.Client.Queue.Items(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -478,6 +416,7 @@ func TestEpicMerge_RequeuedRootHasNoAgent(t *testing.T) {
 	t.Errorf("root %s was not re-queued: %+v", root, q)
 }
 
+// Large: a git failure inside the merge could escape as a plain error instead of a pause, which needs a real repo with a stale index lock.
 func TestEpicMerge_MergeErrorReturnsAMergeErrorPause(t *testing.T) {
 	t.Parallel()
 	f := newFFFixture(t)
@@ -521,6 +460,7 @@ func raceTrunk(t *testing.T, f *forkFixture) {
 	})
 }
 
+// Large: a trunk that moves inside the merge could lose the epic or fork a manual ticket, which needs a real trunk moving mid-merge.
 func TestEpicMerge_TrunkMovingDuringTheMergeForksANormalTicket(t *testing.T) {
 	t.Parallel()
 	f := newForkFixture(t, nil)
@@ -539,6 +479,7 @@ func TestEpicMerge_TrunkMovingDuringTheMergeForksANormalTicket(t *testing.T) {
 	servertest.WaitForEvent(ctx, t, evs, wire.EventRootCompleted, "proj:"+schedEpic)
 }
 
+// Large: a trunk that moves inside the merge could fork a ticket past the cap, which needs a real trunk moving mid-merge.
 func TestEpicMerge_TrunkMovingDuringTheMergeAtTheCapPauses(t *testing.T) {
 	t.Parallel()
 	f := newForkFixtureWith(t, atMergeCap(map[string]servertest.TicketOpts{"01": {}}), nil)
@@ -581,6 +522,7 @@ func assertAheadOfMain(t *testing.T, p *servertest.Turn, want string) {
 	}
 }
 
+// Large: the merge agent could get several commits to rebase instead of one squashed commit, which needs real commits, a real squash and a real rebase.
 func TestEpicMerge_ManualMergeOfAnEpicBehindTrunkGivesTheAgentOneCommit(t *testing.T) {
 	t.Parallel()
 	var turns atomic.Int32
@@ -606,6 +548,7 @@ func TestEpicMerge_ManualMergeOfAnEpicBehindTrunkGivesTheAgentOneCommit(t *testi
 	}
 }
 
+// Large: a merge ticket a person added could hand its agent several commits instead of one, which needs real commits, a real squash and a real rebase.
 func TestEpicMerge_AMergeTicketAPersonAddedGivesItsAgentOneCommit(t *testing.T) {
 	t.Parallel()
 	var turns atomic.Int32
@@ -625,6 +568,7 @@ func TestEpicMerge_AMergeTicketAPersonAddedGivesItsAgentOneCommit(t *testing.T) 
 	}
 }
 
+// Large: a squash could rewrite the branch under a rebase already in progress, which needs a real conflicted rebase in the feature worktree.
 func TestEpicMerge_AMergeTicketLaunchedDuringARebaseSquashesNothing(t *testing.T) {
 	t.Parallel()
 	var turns atomic.Int32
@@ -678,6 +622,7 @@ func (f *schedFixture) assertManualTicket(t *testing.T, res wire.QueueResult, wa
 	}
 }
 
+// Large: the manual merge ticket's finish could fail to merge the epic or leave a stored block on it, which needs a real trunk that moved and a real rebase and merge.
 func TestEpicMerge_NonFFForksAManualTicketWhoseFinishMergesTheEpic(t *testing.T) {
 	t.Parallel()
 	f := newForkFixture(t, func(f *forkFixture, _ int) {
@@ -688,12 +633,19 @@ func TestEpicMerge_NonFFForksAManualTicketWhoseFinishMergesTheEpic(t *testing.T)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	evs := completedUnmerged(ctx, t, f.schedFixture)
+	block := map[string]any{"land_block_kind": "dirty-trunk", "land_block_reason": "trunk dirty"}
+	if err := epicstamp.StampEpicFields(filepath.Join(f.Store, "proj", schedEpic), block); err != nil {
+		t.Fatal(err)
+	}
 
 	res, err := f.H.Client.Tickets.EpicMerge(ctx, "proj:"+schedEpic)
 	if err != nil {
 		t.Fatal(err)
 	}
 	f.assertManualTicket(t, res, "02")
+	if md := f.EpicMD(t); strings.Contains(md, "land_block") {
+		t.Errorf("fork left the block on the epic:\n%s", md)
+	}
 	servertest.WaitForEvent(ctx, t, evs, wire.EventRootCompleted, "proj:"+schedEpic)
 
 	if got := f.merges.Load(); got != 1 {
@@ -708,27 +660,7 @@ func TestEpicMerge_NonFFForksAManualTicketWhoseFinishMergesTheEpic(t *testing.T)
 	}
 }
 
-func TestEpicMerge_ForkingAManualTicketClearsTheStoredBlock(t *testing.T) {
-	t.Parallel()
-	f := newForkFixture(t, nil)
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	completedUnmerged(ctx, t, f.schedFixture)
-	block := map[string]any{"land_block_kind": "dirty-trunk", "land_block_reason": "trunk dirty"}
-	if err := epicstamp.StampEpicFields(filepath.Join(f.Store, "proj", schedEpic), block); err != nil {
-		t.Fatal(err)
-	}
-
-	res, err := f.H.Client.Tickets.EpicMerge(ctx, "proj:"+schedEpic)
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.assertManualTicket(t, res, "02")
-	if md := f.EpicMD(t); strings.Contains(md, "land_block") {
-		t.Errorf("fork left the block on the epic:\n%s", md)
-	}
-}
-
+// Large: the retry ticket could fail to merge the epic after the manual one, which needs a real trunk that moves twice and real rebases and merges.
 func TestEpicMerge_RetryTicketFinishingLastAfterTheManualOneStillMerges(t *testing.T) {
 	t.Parallel()
 	f := newForkFixture(t, nil)
@@ -763,6 +695,7 @@ func TestEpicMerge_RetryTicketFinishingLastAfterTheManualOneStillMerges(t *testi
 	f.AssertStamps(t, true)
 }
 
+// Large: a manual ticket could fail to reset the merge cap and resume the paused root, which needs a real trunk, a real rebase and a real merge.
 func TestEpicMerge_ManualTicketResetsTheCapAndResumesTheRoot(t *testing.T) {
 	t.Parallel()
 	f := newForkFixtureWith(t, atMergeCap(map[string]servertest.TicketOpts{"01": {}}), nil)

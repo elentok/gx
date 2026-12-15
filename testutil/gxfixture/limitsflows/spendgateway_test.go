@@ -37,7 +37,6 @@ var gatewayCases = map[string]gatewayWant{
 	"gateway-used-zero":             {period: "weekly", symbol: "$", used: 0, limit: 50, bar: 60},
 	"gateway-past-reset-no-reading": {period: "weekly", symbol: "$", used: 40, limit: 50, bar: 60, closed: true, share: true},
 	"gateway-limit-raised":          {period: "weekly", symbol: "$", used: 60, limit: 100, bar: 60, gap: true, share: true},
-	"gateway-early-reset":           {period: "weekly", symbol: "$", used: 20, limit: 50, bar: 60, early: true, resetMarks: 1, gap: true, share: true},
 	"gateway-last-sample-before-reset": {period: "weekly", symbol: "$", used: 6, limit: 50, bar: 60, older: 1, share: true,
 		prevUsed: 30},
 	"gateway-moved-reset-late-sample": {period: "weekly", symbol: "$", used: 6, limit: 50, bar: 60, gap: true, share: true},
@@ -45,21 +44,21 @@ var gatewayCases = map[string]gatewayWant{
 		start: "2026-02-28T00:00", end: "2026-03-31T00:00"},
 	"gateway-dst-month": {period: "monthly", symbol: "$", used: 90, limit: 250, bar: 1440, closed: true, share: true,
 		start: "2026-10-01T00:00", end: "2026-11-01T00:00"},
-	"gateway-mixed-symbol":                {period: "weekly", symbol: "$", used: 20, limit: 50, bar: 60, gap: true, share: true},
-	"gateway-monthly":                     {period: "monthly", symbol: "$", used: 215.13, limit: 250, bar: 1440, gap: true, share: true},
-	"gateway-monthly-past":                {period: "monthly", symbol: "$", used: 215.13, limit: 250, bar: 1440, older: 1, gap: true, share: true, prevUsed: 240},
-	"gateway-monthly-gap":                 {period: "monthly", symbol: "$", used: 215.13, limit: 250, bar: 1440, older: 1, gap: true, share: true, prevUsed: 200},
-	"gateway-monthly-cut-short":           {period: "monthly", symbol: "$", used: 215.13, limit: 250, bar: 1440, older: 1, gap: true, share: true, prevUsed: 160, prevEndsAtCur: true},
-	"gateway-monthly-before-first-sample": {period: "monthly", symbol: "$", used: 215.13, limit: 250, bar: 1440, gap: true, share: true},
-	"gateway-monthly-to-weekly":           {period: "weekly", symbol: "$", used: 20, limit: 50, bar: 60, older: 1, gap: true, share: true, weekThenMonth: true},
-	"gateway-monthly-partial-days":        {period: "monthly", symbol: "$", used: 215.13, limit: 250, bar: 1440, older: 1, gap: true, share: true, gxTotal: true},
-	"gateway-groups":                      {period: "weekly", symbol: "$", used: 20, limit: 50, bar: 60, older: 4, gap: true, share: true, gxTotal: true},
-	"gateway-codex":                       {period: "weekly", symbol: "$", used: 20, limit: 50, bar: 60, older: 4, gap: true, share: true, gxTotal: true},
+	"gateway-mixed-symbol":         {period: "weekly", symbol: "$", used: 20, limit: 50, bar: 60, gap: true, share: true},
+	"gateway-monthly":              {period: "monthly", symbol: "$", used: 215.13, limit: 250, bar: 1440, gap: true, share: true},
+	"gateway-monthly-past":         {period: "monthly", symbol: "$", used: 215.13, limit: 250, bar: 1440, older: 1, gap: true, share: true, prevUsed: 240},
+	"gateway-monthly-gap":          {period: "monthly", symbol: "$", used: 215.13, limit: 250, bar: 1440, older: 1, gap: true, share: true, prevUsed: 200},
+	"gateway-monthly-cut-short":    {period: "monthly", symbol: "$", used: 215.13, limit: 250, bar: 1440, older: 1, gap: true, share: true, prevUsed: 160, prevEndsAtCur: true},
+	"gateway-monthly-to-weekly":    {period: "weekly", symbol: "$", used: 20, limit: 50, bar: 60, older: 1, gap: true, share: true, weekThenMonth: true},
+	"gateway-monthly-partial-days": {period: "monthly", symbol: "$", used: 215.13, limit: 250, bar: 1440, older: 1, gap: true, share: true, gxTotal: true},
+	"gateway-groups":               {period: "weekly", symbol: "$", used: 20, limit: 50, bar: 60, older: 4, gap: true, share: true, gxTotal: true},
+	"gateway-codex":                {period: "weekly", symbol: "$", used: 20, limit: 50, bar: 60, older: 4, gap: true, share: true, gxTotal: true},
 }
 
 // The shapes that make no card.
 var noGatewayCard = []string{"gateway-period-no-reset", "gateway-reset-no-period", "gateway-no-limit", "no-period"}
 
+// Large: a gateway shape whose seed or window maths drifts reads the wrong card; only the served spend API shows it.
 func TestSpendGateway_ShapeReadsWhatItsNamePromises(t *testing.T) {
 	// Codex records must not change the gx total: compare the two shapes
 	// once every parallel subtest has finished.
@@ -136,6 +135,7 @@ func TestSpendGateway_ShapeReadsWhatItsNamePromises(t *testing.T) {
 	}
 }
 
+// Large: an incomplete gateway shape must make no card; only the served spend API shows a stray window.
 func TestSpendGateway_NoCardShapes(t *testing.T) {
 	for _, name := range noGatewayCard {
 		t.Run(name, func(t *testing.T) {

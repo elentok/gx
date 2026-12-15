@@ -31,6 +31,7 @@ func (r *running) addReading(t *testing.T, id string, extra wire.LimitSample) {
 	r.restartWeb(t)
 }
 
+// Large: a not-open window must reopen when a new reading arrives; needs the live poll after the seed.
 func TestSpendPageEdge_NotOpenWindowsAndTheNewReading(t *testing.T) {
 	r := startWith(t, "spend-page", nil, "--shape", "not-open")
 	defer r.Stop(t)
@@ -61,6 +62,7 @@ func TestSpendPageEdge_NotOpenWindowsAndTheNewReading(t *testing.T) {
 	})
 }
 
+// Large: Codex partial/zero days and a no-data window only show once the live Codex fill has run.
 func TestSpendPageEdge_GapsDayStates(t *testing.T) {
 	r := startWith(t, "spend-page", nil, "--shape", "gaps")
 	defer r.Stop(t)
@@ -68,14 +70,7 @@ func TestSpendPageEdge_GapsDayStates(t *testing.T) {
 	now := time.Now()
 	g := limitseed.GapDays(now)
 	day := func(ago int) string { return limitseed.LocalMidnight(now).AddDate(0, 0, -ago).Format(time.DateOnly) }
-	want := map[string]statsspend.DayCoverage{}
-	for ago, claude := range map[int]string{
-		g.Unavailable: spendstore.CoverageUnavailable,
-		g.Partial:     spendstore.CoveragePartial,
-		g.Gone:        spendstore.CoveragePartial,
-	} {
-		want[day(ago)] = statsspend.DayCoverage{Claude: claude}
-	}
+	// The Claude day states of this seed are asserted by TestSpendPageRange_HoldsTheSeededDays.
 
 	// The Codex fill is whole once its unreadable rollout has marked its days.
 	var cov map[string]statsspend.DayCoverage
@@ -86,11 +81,6 @@ func TestSpendPageEdge_GapsDayStates(t *testing.T) {
 		}
 		return cov[day(g.CodexPartial)].Codex == spendstore.CoveragePartial
 	})
-	for d, w := range want {
-		if got := cov[d].Claude; got != w.Claude {
-			t.Errorf("claude on %s = %q, want %q", d, got, w.Claude)
-		}
-	}
 	for ago := g.CodexPartial; ago >= 0; ago-- {
 		if got := cov[day(ago)].Codex; got != spendstore.CoveragePartial {
 			t.Errorf("codex %d days ago = %q, want partial (an unreadable rollout)", ago, got)

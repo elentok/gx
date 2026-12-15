@@ -370,6 +370,7 @@ func TestAgentsCreateCmd_Tier(t *testing.T) {
 	}
 }
 
+// Large: a unit test cannot see the refusal title printed by the real create and fix commands against a running server.
 func TestClaudeStartRefusal_AgentsCreateAndFixPrintTheTitle(t *testing.T) {
 	t.Parallel()
 	store := t.TempDir()

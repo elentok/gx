@@ -29,6 +29,7 @@ func (r *running) waitLaunches(t *testing.T, n int) []agentfake.EnvLaunch {
 	return got
 }
 
+// Large: the judge launch could lose the env, harness, cwd or argv, which needs the live server and a real launch.
 func TestEnvVars_FollowUpJudgeLeavesARecord(t *testing.T) {
 	t.Parallel()
 	for _, harness := range []string{"claude", "codex"} {
@@ -48,6 +49,7 @@ func TestEnvVars_FollowUpJudgeLeavesARecord(t *testing.T) {
 	}
 }
 
+// Large: queue and chat launches could lose the env, which needs the live server and real launches.
 func TestEnvVars_QueueTicketAndChatEachLeaveARecord(t *testing.T) {
 	t.Parallel()
 	for _, harness := range []string{"claude", "codex"} {

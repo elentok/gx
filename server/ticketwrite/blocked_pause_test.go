@@ -111,6 +111,7 @@ func TestBlockedPause_UsageLimitErrorHoldsInsteadOfPausing(t *testing.T) {
 
 // A blocked pause lifts when the agent leaves blocked, on every runner, with the
 // same session and no second claude.
+// Large: a pause could stay after the agent leaves blocked, which needs a real run.
 func TestBlockedPause_LiftsWhenAgentLeavesBlocked(t *testing.T) {
 	t.Parallel()
 	exits := map[string]agentrunner.State{"working": agentrunner.StateWorking, "idle": agentrunner.StateIdle}

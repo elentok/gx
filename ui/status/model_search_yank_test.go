@@ -205,6 +205,7 @@ func TestYankSelectionOnlyWithYYInDiffLineMode(t *testing.T) {
 	}
 }
 
+// Large: filetree search mode, its counter or n navigation could break, which needs the real program.
 func TestStageSearchFiletreeModeAndNavigation(t *testing.T) {
 	t.Parallel()
 	repo := testutil.TempRepo(t)

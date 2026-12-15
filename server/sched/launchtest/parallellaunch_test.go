@@ -64,6 +64,7 @@ func runParallelEpic(t *testing.T, n, perRoot int) (peak int) {
 	}
 }
 
+// Large: one claim pass could reserve fewer slots than are free, which needs real launches that overlap in time.
 func TestClaimNext_ReservesEveryFreeSlotInOnePass(t *testing.T) {
 	t.Parallel()
 	if peak := runParallelEpic(t, 3, 3); peak != 3 {
@@ -71,6 +72,7 @@ func TestClaimNext_ReservesEveryFreeSlotInOnePass(t *testing.T) {
 	}
 }
 
+// Large: slow parallel launches could slip past the per-root cap, which needs real launches that overlap in time.
 func TestClaimNext_PerRootCapHoldsWhileLaunchesRun(t *testing.T) {
 	t.Parallel()
 	if peak := runParallelEpic(t, 3, 2); peak != 2 {

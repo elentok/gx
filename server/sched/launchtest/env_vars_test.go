@@ -169,6 +169,7 @@ func TestCodexPassEnvReachesQueueAgents(t *testing.T) {
 // change made while the queue agent ran reaches it.
 // The fake codex takes no scripted turns, so only Claude runs the conflict here;
 // the Codex roots are pinned in ralphloop's TestResolveCherryPickConflict_CodexLaunchGetsTheCodexRoots.
+// Large: the conflict agent could start with stale or missing env, which needs a real cherry-pick clash and a real agent process that logs its env.
 func TestEnvVarsReachTheConflictAgent(t *testing.T) {
 	for _, harness := range []string{"claude"} {
 		t.Run(harness, func(t *testing.T) {

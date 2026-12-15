@@ -341,6 +341,7 @@ func TestScan(t *testing.T) {
 	}
 }
 
+// Large: a constant folded from an import could be missed, which needs the real type loader across packages.
 func TestScan_ImportedConstant(t *testing.T) {
 	got, err := scanFiles(map[string]string{
 		"x/a.go": "package x\nimport \"strconv\"\nconst submit = string(rune(13 + strconv.IntSize%8))\n",

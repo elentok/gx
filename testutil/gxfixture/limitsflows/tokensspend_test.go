@@ -13,6 +13,8 @@ import (
 
 // The live shape seeds Codex spend in spend.db (limitseed.CodexStatsSeed): the
 // Tokens and Spend (est.) cards read it as tokens_spend.
+//
+// Large: the live server could read Codex spend from spend.db differently than the seed wrote it, which only a started fixture shows.
 func TestLimitBurnFixtureLive_CodexTokensSpend(t *testing.T) {
 	r := startWith(t, "limit-burn", nil, "--shape", "live")
 	defer r.Stop(t)

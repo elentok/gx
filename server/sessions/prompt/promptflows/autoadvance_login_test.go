@@ -206,6 +206,7 @@ func TestClaudeLogin_APersonEndsTheWait(t *testing.T) {
 	}
 }
 
+// Large: only a running server with a real login screen shows the advance firing at once instead of waiting out the countdown.
 func TestClaudeLogin_AdvanceIsNotDelayed(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {

@@ -30,6 +30,7 @@ func (f *schedFixture) sessionIn(ctx context.Context, t *testing.T, dir string) 
 	return res.Session.ID
 }
 
+// Large: a live session could lose its worktree, or an exited one could keep it forever, which needs a real session in a real worktree.
 func TestWorktreeRemoval_LiveSessionKeepsTheWorktreeUntilItStops(t *testing.T) {
 	t.Parallel()
 	f := newLiveWorkFixture(t)
@@ -54,29 +55,6 @@ func TestWorktreeRemoval_LiveSessionKeepsTheWorktreeUntilItStops(t *testing.T) {
 	}
 	waitForSession(ctx, t, f.H, evs, id, func(s wire.SessionInfo) bool { return s.Status.State == wire.SessionExited })
 	f.H.Server.Reconciler().RemoveMergedWorktreeSettled("proj", schedEpic)
-	f.settle(t)
-	f.assertWorktreeRemoved(t)
-}
-
-func TestWorktreeRemoval_ExitedSessionDoesNotKeepTheWorktree(t *testing.T) {
-	t.Parallel()
-	f := newLiveWorkFixture(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	evs, err := f.H.Client.Events(ctx, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	completedUnmerged(ctx, t, f)
-	id := f.sessionIn(ctx, t, f.featureWorktree(t))
-	if _, err := f.H.Client.Sessions.Stop(ctx, id); err != nil {
-		t.Fatal(err)
-	}
-	waitForSession(ctx, t, f.H, evs, id, func(s wire.SessionInfo) bool { return s.Status.State == wire.SessionExited })
-
-	if res, err := f.H.Client.Tickets.EpicMerge(ctx, "proj:"+schedEpic); err != nil || !res.Merged {
-		t.Fatalf("merge = %+v, %v, want a direct merge", res, err)
-	}
 	f.settle(t)
 	f.assertWorktreeRemoved(t)
 }
@@ -112,6 +90,7 @@ func TestWorktreeRemoval_LiveRunInTheWorktreeKeepsItAndNamesTheRun(t *testing.T)
 
 // A merge ticket's finish triggers the merge before settleRun drops its entry,
 // so the entry alone must not count.
+// Large: a stopped run still in the registry could keep the worktree alive for good, which needs a real worktree and a real merge.
 func TestWorktreeRemoval_StoppedRunStillRegisteredDoesNotKeepTheWorktree(t *testing.T) {
 	t.Parallel()
 	f := newFFFixture(t)
@@ -127,6 +106,7 @@ func TestWorktreeRemoval_StoppedRunStillRegisteredDoesNotKeepTheWorktree(t *test
 	f.assertWorktreeRemoved(t)
 }
 
+// Large: a run with no directory could lose its epic's worktree, which needs a real worktree and a real merge.
 func TestWorktreeRemoval_RunWithoutCwdKeepsTheWorktreeOfItsEpic(t *testing.T) {
 	t.Parallel()
 	f := newFFFixture(t)
@@ -143,6 +123,7 @@ func TestWorktreeRemoval_RunWithoutCwdKeepsTheWorktreeOfItsEpic(t *testing.T) {
 	f.assertKeptLogged(t, "run proj:"+schedEpic+"/99")
 }
 
+// Large: a run in a sibling worktree with the same name prefix could keep the feature worktree alive, which needs real sibling worktrees.
 func TestWorktreeRemoval_RunInASiblingWorktreeDoesNotKeepTheWorktree(t *testing.T) {
 	t.Parallel()
 	f := newFFFixture(t)
@@ -163,6 +144,7 @@ func TestWorktreeRemoval_RunInASiblingWorktreeDoesNotKeepTheWorktree(t *testing.
 	}
 }
 
+// Large: a finished merge ticket could keep the feature worktree it ran in, which needs a real worktree and a real merge ticket run.
 func TestWorktreeRemoval_FinishedMergeTicketDoesNotKeepTheWorktree(t *testing.T) {
 	t.Parallel()
 	f, _ := newMergeFixture(t, func(int) string { return "finished" })

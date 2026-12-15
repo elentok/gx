@@ -14,6 +14,7 @@ import (
 
 // Seam (story 36): a ticket queued while a Break is running still launches
 // and finishes, and the Break is untouched by the run.
+// Large: a queued run could fail under the rest server, which needs the real server and runner.
 func TestServer_QueueRunsUnderRest(t *testing.T) {
 	t.Parallel()
 	store := t.TempDir()

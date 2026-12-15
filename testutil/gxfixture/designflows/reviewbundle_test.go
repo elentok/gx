@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/fixturetest"
 )
 
+// Large: the review bundle could mix tickets into one range of a real git history, which a smaller test without real commits cannot see.
 func TestReviewBundleScenario_PutsEachTicketsFileInItsOwnRange(t *testing.T) {
 	t.Parallel()
 	r := start(t, "review-bundle")

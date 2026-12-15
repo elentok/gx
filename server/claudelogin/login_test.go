@@ -226,6 +226,7 @@ func specSchedule(t *testing.T) (opt func(*server.Config), advance func(string))
 	}
 }
 
+// Large: a unit test cannot see the real timer schedule the next login check at the right wall-clock moment.
 func TestClaudeLoginSchedule(t *testing.T) {
 	fake := claudefake.New(t)
 	opt, advance := specSchedule(t)
@@ -257,6 +258,7 @@ func TestClaudeLoginSchedule(t *testing.T) {
 
 // A blocked-interval timer that is due after the login unblocks, before the
 // loop is woken, starts no check: none is due on the 5-minute interval.
+// Large: a unit test cannot see a stale blocked timer firing a check after the block was already cleared.
 func TestClaudeLoginStaleBlockedTimerRunsNoCheck(t *testing.T) {
 	fake := claudefake.New(t)
 	fake.Update(func(s *claudefake.State) { s.KeychainExit = 36 })

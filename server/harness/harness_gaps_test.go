@@ -238,6 +238,7 @@ func (k keptSession) switchDefault(t *testing.T, to string) {
 // A default switched to codex leaves a running Claude-format session read as
 // that session's own kind by the chat, the chat watch, the turn settle and
 // failure detection; a Codex session likewise when the default goes back.
+// Large: a switch could change a running session, which needs a live session across turns.
 func TestHarnessSwitch_RunningSessionKeepsItsKind(t *testing.T) {
 	t.Parallel()
 	t.Run("chat", func(t *testing.T) {

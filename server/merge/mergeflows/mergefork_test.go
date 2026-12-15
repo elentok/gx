@@ -103,6 +103,7 @@ func (f *schedFixture) rootQueued(t *testing.T) bool {
 	return slices.ContainsFunc(q, func(e wire.QueueItem) bool { return e.Address == "proj:"+schedEpic+"/01" })
 }
 
+// Large: the merge ticket's finish could fail to merge the rebased epic or release its dependent too early, which needs a real trunk that moved and a real rebase and merge.
 func TestMergeFork_NonFFForksAMergeTicketWhoseFinishMergesTheEpic(t *testing.T) {
 	t.Parallel()
 	f := newForkFixture(t, func(f *forkFixture, _ int) {
@@ -164,6 +165,7 @@ func TestMergeFork_NonFFForksAMergeTicketWhoseFinishMergesTheEpic(t *testing.T) 
 // Story 17 of the epic-diff spec on the Merge-ticket path: the epic is stacked
 // on a blocker whose branch moves on, the Merge ticket rebases onto the new
 // tip, and the stamp is that tip before and the epic's tip after.
+// Large: the stamped range could miss the blocker's moved tip, which needs a real blocker branch that moves and a real rebase and merge.
 func TestMergeFork_StackedEpicStampsTheBlockersTipBeforeAndAfterItsMergeTicket(t *testing.T) {
 	t.Parallel()
 	var blockerMoved atomic.Value
@@ -198,6 +200,7 @@ func TestMergeFork_StackedEpicStampsTheBlockersTipBeforeAndAfterItsMergeTicket(t
 // Story 59 of the pr-flow spec: delivery flips to pr while the Merge ticket runs.
 // The ticket finishes, but a pr project never merges locally, so the epic is
 // completed and left for a PR (Awaiting PR), with no second Merge ticket.
+// Large: a switch to PR delivery mid-run could still merge the epic locally, which needs a real trunk and a real merge ticket run.
 func TestMergeFork_DeliverySwitchToPRMidRunFinishesTheTicketAndLeavesTheEpicForAPR(t *testing.T) {
 	t.Parallel()
 	var f *forkFixture
@@ -232,28 +235,7 @@ func TestMergeFork_DeliverySwitchToPRMidRunFinishesTheTicketAndLeavesTheEpicForA
 	}
 }
 
-func TestMergeFork_AnEpicWithAPRIsNeverMergedLocally(t *testing.T) {
-	t.Parallel()
-	f := newForkFixture(t, nil)
-	if err := epicstamp.StampEpicFields(filepath.Join(f.Store, "proj", schedEpic), map[string]any{"pr_number": 5, "pr_url": "https://github.com/o/r/pull/5"}); err != nil {
-		t.Fatal(err)
-	}
-	f.H.Server.Rescan()
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	evs := f.QueueEpic(ctx, t, "01")
-	servertest.WaitForEvent(ctx, t, evs, wire.EventRootCompleted, "proj:"+schedEpic)
-
-	if files := f.mergeTicketFiles(t); len(files) != 0 {
-		t.Errorf("merge tickets = %v, want none: the watcher forks them, not the finish", files)
-	}
-	f.AssertStamps(t, false)
-	// The ticket's own turn moves main on; a local merge would put the epic's commits on it.
-	if out := f.Git(t, "branch", "--contains", schedEpic, "main"); strings.TrimSpace(out) != "" {
-		t.Errorf("main holds the epic's tip after the finish: %s", out)
-	}
-}
-
+// Large: a PR epic's finish could merge it locally or squash its commits, which needs a real trunk that moves on and real commits.
 func TestMergeFork_AnEpicWithAPRKeepsItsCommits(t *testing.T) {
 	t.Parallel()
 	f := newForkFixtureWith(t, map[string]servertest.TicketOpts{"01": {}, "02": {}}, nil)
@@ -275,8 +257,17 @@ func TestMergeFork_AnEpicWithAPRKeepsItsCommits(t *testing.T) {
 	if got := strings.TrimSpace(f.Git(t, "for-each-ref", "refs/gx/squashed/")); got != "" {
 		t.Errorf("squashed refs = %s, want none", got)
 	}
+	if files := f.mergeTicketFiles(t); len(files) != 0 {
+		t.Errorf("merge tickets = %v, want none: the watcher forks them, not the finish", files)
+	}
+	f.AssertStamps(t, false)
+	// The tickets' own turns move main on; a local merge would put the epic's commits on it.
+	if out := f.Git(t, "branch", "--contains", schedEpic, "main"); strings.TrimSpace(out) != "" {
+		t.Errorf("main holds the epic's tip after the finish: %s", out)
+	}
 }
 
+// Large: a PR epic's merge ticket could squash the epic's commits, which needs real commits and a real merge turn.
 func TestMergeFork_AnEpicWithAPRKeepsItsCommitsThroughItsMergeTicket(t *testing.T) {
 	t.Parallel()
 	var turns atomic.Int32
@@ -300,6 +291,7 @@ func TestMergeFork_AnEpicWithAPRKeepsItsCommitsThroughItsMergeTicket(t *testing.
 	}
 }
 
+// Large: a trunk that keeps moving could fork merge tickets without end instead of pausing at the cap, which needs a real trunk that moves between merges.
 func TestMergeFork_TrunkMovingTwiceForksAThirdThenPausesAtTheCap(t *testing.T) {
 	t.Parallel()
 	f := newForkFixture(t, nil)
@@ -334,6 +326,7 @@ func TestMergeFork_TrunkMovingTwiceForksAThirdThenPausesAtTheCap(t *testing.T) {
 	f.AssertStamps(t, false)
 }
 
+// Large: a dirty trunk after a merge ticket could fork another ticket instead of pausing, which needs a real dirty trunk and a real merge.
 func TestMergeFork_DirtyTrunkAfterAMergeTicketPausesWithoutAnother(t *testing.T) {
 	t.Parallel()
 	f := newForkFixture(t, func(f *forkFixture, _ int) {

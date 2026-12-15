@@ -212,6 +212,7 @@ func TestSessionPrompt_TypedRenamePinsAnUnchangedAutomaticName(t *testing.T) {
 	}
 }
 
+// Large: a rename in a rate-limited or exited session could type into the pane, which needs the live server.
 func TestSessionRename_RateLimitedAndExitedChangeTheNameAndTypeNothing(t *testing.T) {
 	t.Parallel()
 	for _, state := range []string{wire.SessionRateLimited, wire.SessionExited} {
@@ -277,6 +278,7 @@ func TestSessionRename_CodexUnrecognizedCommandRaisesSendFailed(t *testing.T) {
 	}
 }
 
+// Large: a rename over a draft that will not clear could type over it silently, which needs the live server and a pane.
 func TestSessionRename_DraftThatWillNotClearRaisesTheCard(t *testing.T) {
 	t.Parallel()
 	f := fromPrompt(rigs.StartPromptSessionAs(t, firstPromptGrace, wire.CreateSessionRequest{Name: "old"}, servertest.WithEnv(agentfake.ProgramDraftEnv+"=my draft", agentfake.ProgramClearNeverEnv+"=1")))

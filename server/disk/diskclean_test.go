@@ -330,6 +330,7 @@ func TestDiskClean_ReArmsOnlyWellAboveTheLine(t *testing.T) {
 }
 
 // Story 24.
+// Large: a clean could run in normal use, which needs the live disk loop.
 func TestDiskClean_NoCleanInNormalUse(t *testing.T) {
 	t.Parallel()
 	r := startCleanRig(t, map[string]string{"proj": ""}, 0, 10*gb)

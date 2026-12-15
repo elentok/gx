@@ -57,6 +57,7 @@ func TestSessionPrompt_CodexIsRefusedWhileWorkingAndTypedAtIdle(t *testing.T) {
 	}
 }
 
+// Large: only a Codex-flavoured fake TUI shows the image pastes arriving before the text.
 func TestSessionPrompt_CodexPastesImagesBeforeTheText(t *testing.T) {
 	t.Parallel()
 	f := startCodexPromptSession(t)

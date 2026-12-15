@@ -94,52 +94,6 @@ func TestSlackEventSink_EpicComplete_PostsSlackWireFormat(t *testing.T) {
 	}
 }
 
-func TestSlackEventSink_FailingServer_NeverErrorsOrBlocks(t *testing.T) {
-	t.Parallel()
-	dir := fixture.EpicScratchDir(t, "epic")
-	server, getRequests := fakeSlackServer(t, http.StatusInternalServerError)
-	inner := &fakes.RecordingSink{}
-	sink := newSlackEventSink(inner, server.URL, dir, "epic")
-	defer sink.Close()
-	sink.gateStatePath = filepath.Join(t.TempDir(), "notifications-state.json")
-
-	start := time.Now()
-	sendTestMessage(sink, "done", notifyKindEpicComplete)
-	sink.flush()
-	if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
-		t.Errorf("EpicComplete blocked for %s, want near-instant return", elapsed)
-	}
-
-	waitForSlackRequests(getRequests, 1)
-	// Empty the retry-and-log goroutine sendNotification spawns (it sleeps
-	// notificationRetryBackoff then retries) so it doesn't outlive the test.
-	waitForRunLogEvent(t, dir, "epic")
-}
-
-func TestSlackEventSink_UnreachableServer_NeverErrorsOrBlocks(t *testing.T) {
-	t.Parallel()
-	dir := fixture.EpicScratchDir(t, "epic")
-	inner := &fakes.RecordingSink{}
-	// A closed server's URL is unreachable but still well-formed, which is
-	// what a broken/unreachable Slack webhook looks like to the client.
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
-	server.Close()
-	sink := newSlackEventSink(inner, server.URL, dir, "epic")
-	defer sink.Close()
-	sink.gateStatePath = filepath.Join(t.TempDir(), "notifications-state.json")
-
-	start := time.Now()
-	sendTestMessage(sink, "done", notifyKindEpicComplete)
-	sink.flush()
-	if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
-		t.Errorf("EpicComplete blocked for %s, want near-instant return", elapsed)
-	}
-
-	// Empty the retry-and-log goroutine sendNotification spawns (it sleeps
-	// notificationRetryBackoff then retries) so it doesn't outlive the test.
-	waitForRunLogEvent(t, dir, "epic")
-}
-
 func TestSendSlackTestMessage_SendsSynchronouslyAndReturnsNilOnSuccess(t *testing.T) {
 	t.Parallel()
 	server, getRequests := fakeSlackServer(t, http.StatusOK)
@@ -242,6 +196,7 @@ func TestSlackEventSink_LogsNotificationSentToRunLog(t *testing.T) {
 	}
 }
 
+// Large: a unit test cannot see a failing server reaching the run log only after the real retry backoff, with the caller never blocked.
 func TestSlackEventSink_LogsNotificationFailedToRunLog(t *testing.T) {
 	t.Parallel()
 	dir := fixture.EpicScratchDir(t, "epic")
@@ -250,8 +205,12 @@ func TestSlackEventSink_LogsNotificationFailedToRunLog(t *testing.T) {
 	defer sink.Close()
 	sink.gateStatePath = filepath.Join(t.TempDir(), "notifications-state.json")
 
+	start := time.Now()
 	sendTestMessage(sink, "done", notifyKindEpicComplete)
 	sink.flush()
+	if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
+		t.Errorf("EpicComplete blocked for %s, want near-instant return", elapsed)
+	}
 
 	var events []runlog.Event
 	// 4s headroom: sendNotification retries once after notificationRetryBackoff
@@ -269,6 +228,7 @@ func TestSlackEventSink_LogsNotificationFailedToRunLog(t *testing.T) {
 	}
 }
 
+// Large: a unit test cannot see the real transport error, which embeds the webhook URL, reach the run log redacted with an unreachable server never blocking the caller.
 func TestSlackEventSink_LogsNotificationFailedToRunLog_RedactsWebhookSecret(t *testing.T) {
 	t.Parallel()
 	dir := fixture.EpicScratchDir(t, "epic")
@@ -282,8 +242,12 @@ func TestSlackEventSink_LogsNotificationFailedToRunLog_RedactsWebhookSecret(t *t
 	defer sink.Close()
 	sink.gateStatePath = filepath.Join(t.TempDir(), "notifications-state.json")
 
+	start := time.Now()
 	sendTestMessage(sink, "done", notifyKindEpicComplete)
 	sink.flush()
+	if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
+		t.Errorf("EpicComplete blocked for %s, want near-instant return", elapsed)
+	}
 
 	var events []runlog.Event
 	// 4s headroom: sendNotification retries once after notificationRetryBackoff

@@ -183,6 +183,7 @@ func (r *running) restartAfterKill(t *testing.T) {
 
 // TestRestartSessions_OptInOffResumesNothing restarts over dead sessions with the opt-in off: nothing
 // is launched, and the sessions stay Exited.
+// Large: a wrongly resumed session shows only as a real holder or agent process after the restart.
 func TestRestartSessions_OptInOffResumesNothing(t *testing.T) {
 	r := start(t, "restart-sessions")
 	r.restartAfterKill(t)
@@ -194,33 +195,28 @@ func TestRestartSessions_OptInOffResumesNothing(t *testing.T) {
 	}
 }
 
+// Large: a session resumed twice shows only as extra real holder and agent processes after a restart.
 func TestRestartSessions_OptInResumesEachSessionOnce(t *testing.T) {
-	for name, key := range map[string]string{
-		"restore-sessions-on-start": "agents.restore-sessions-on-start=true",
-		"old resume-on-start alias": "agents.resume-on-start=true",
-	} {
-		t.Run(name, func(t *testing.T) {
-			r := startWith(t, "restart-sessions", nil, "--config", key)
-			wantHolders, wantAgents := r.ProcessCounts(t)
-			if wantHolders != spec.RestartSessionCount {
-				t.Fatalf("holders = %d before the restart, want %d", wantHolders, spec.RestartSessionCount)
-			}
-			if wantAgents == 0 {
-				t.Fatal("no agents under the holders before the restart")
-			}
-			r.restartAfterKill(t)
-			testutil.WaitFor(t, 30*time.Second, "every session to be resumed once", func() bool {
-				holders, agents := r.ProcessCounts(t)
-				return holders == wantHolders && agents == wantAgents
-			})
-			time.Sleep(time.Second)
-			if holders, agents := r.ProcessCounts(t); holders != wantHolders || agents != wantAgents {
-				t.Errorf("holders/agents = %d/%d, want %d/%d (a session resumed twice?)", holders, agents, wantHolders, wantAgents)
-			}
-		})
+	r := startWith(t, "restart-sessions", nil, "--config", "agents.restore-sessions-on-start=true")
+	wantHolders, wantAgents := r.ProcessCounts(t)
+	if wantHolders != spec.RestartSessionCount {
+		t.Fatalf("holders = %d before the restart, want %d", wantHolders, spec.RestartSessionCount)
+	}
+	if wantAgents == 0 {
+		t.Fatal("no agents under the holders before the restart")
+	}
+	r.restartAfterKill(t)
+	testutil.WaitFor(t, 30*time.Second, "every session to be resumed once", func() bool {
+		holders, agents := r.ProcessCounts(t)
+		return holders == wantHolders && agents == wantAgents
+	})
+	time.Sleep(time.Second)
+	if holders, agents := r.ProcessCounts(t); holders != wantHolders || agents != wantAgents {
+		t.Errorf("holders/agents = %d/%d, want %d/%d (a session resumed twice?)", holders, agents, wantHolders, wantAgents)
 	}
 }
 
+// Large: the dead-many scenario is read by no other test, and a large count of dead sessions must all settle Exited.
 func TestDeadMany(t *testing.T) {
 	began := time.Now()
 	r := start(t, "dead-many")
@@ -228,6 +224,7 @@ func TestDeadMany(t *testing.T) {
 	r.wantAllCrashed(t, spec.DeadSessionCount)
 }
 
+// Large: a dead question session must keep its Unread; the unit restore test asserts the opposite case.
 func TestDeadQuestion(t *testing.T) {
 	r := start(t, "dead-question")
 	s := r.wantAllCrashed(t, 1)[0]
@@ -236,6 +233,7 @@ func TestDeadQuestion(t *testing.T) {
 	}
 }
 
+// Large: the Design flag must survive a crash and restart; no unit test covers it.
 func TestDeadDesign(t *testing.T) {
 	r := start(t, "dead-design")
 	if s := r.wantAllCrashed(t, 1)[0]; !s.Design {

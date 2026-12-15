@@ -219,6 +219,7 @@ func TestReclaim_LaunchingIdleAgentIsStoppedThenReopens(t *testing.T) {
 	})
 }
 
+// Large: a working agent found mid-launch after a restart could be killed or relaunched, which needs a real restart, a real runs file and a real commit by the agent.
 func TestReclaim_LaunchingWorkingAgentIsALiveRun(t *testing.T) {
 	t.Parallel()
 	t.Run("pty", func(t *testing.T) {

@@ -30,6 +30,7 @@ func (r *running) epicRow(t *testing.T, epic, ticket string) wire.EpicDetailRow 
 	return wire.EpicDetailRow{}
 }
 
+// Large: a codex design session could fail to link to its map or play the scripted round, which only a live codex agent behind the server shows.
 func TestCodexDesignScenario_SessionOnCodexLinkedToTheMapWithTheScriptedRound(t *testing.T) {
 	t.Parallel()
 	r := start(t, "codex-design")

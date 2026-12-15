@@ -119,6 +119,7 @@ func runTestSh(t *testing.T, env ...string) (out string, code int, stubs string)
 
 // The race step ends before e2e starts, to keep the busy opening of the run
 // within its CPU budget. The rest of the run overlaps e2e.
+// Large: e2e could stop overlapping the go step, which needs the real script's process timing.
 func TestTestSh_E2EStartsAfterRaceAndOverlapsGoStep(t *testing.T) {
 	out, code, stubs := runTestSh(t, "GX_TEST_E2E=1", "WAIT_FOR_E2E=1")
 	if code != 0 {
@@ -150,6 +151,7 @@ func TestTestSh_VitestWorkers(t *testing.T) {
 	}
 }
 
+// Large: a failing e2e could leave the run green, which needs the real script's exit code.
 func TestTestSh_FailingE2EFailsRun(t *testing.T) {
 	out, code, _ := runTestSh(t, "GX_TEST_E2E=1", "E2E_EXIT=1")
 	if code == 0 {
@@ -167,6 +169,7 @@ func TestTestSh_E2EOffByDefault(t *testing.T) {
 	}
 }
 
+// Large: burst could start before another step ended, which needs the real script's process timing.
 func TestTestSh_BurstStartsAfterEveryOtherStepEnded(t *testing.T) {
 	out, code, stubs := runTestSh(t, "GX_TEST_E2E=1")
 	if code != 0 {

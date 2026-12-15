@@ -164,6 +164,7 @@ func TestArchiveDesign_OnTrunkPairLosesItsDesignWorktreeAndBranch(t *testing.T) 
 	}
 }
 
+// Large: the archive could leave the worktree or branch behind, which needs a real repo, worktree and live session.
 func TestArchiveDesign_OnTrunkPairWithLiveDesignSessionLosesItsDesignWorktreeAndBranch(t *testing.T) {
 	// The exit-driven cleanup is held back, so only Archive's own can remove them in time.
 	r := startPair(t, "done", false, func(c *server.Config) { c.SessionExitCleanupDelay = 5 * time.Second })

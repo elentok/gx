@@ -28,6 +28,7 @@ func TestSessionInterrupt_SendsCtrlCToAWorkingSession(t *testing.T) {
 	waitForSubmitted(t, f.Conv, strconv.Quote(agentfake.ProgramInterruptEntry)+"\n")
 }
 
+// Large: an interrupt could send two keys, which needs a live codex session.
 func TestSessionInterrupt_SendsOneEscToACodexSession(t *testing.T) {
 	t.Parallel()
 	f := rigs.StartCodexPromptSession(t)

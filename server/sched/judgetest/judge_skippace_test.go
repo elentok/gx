@@ -54,6 +54,7 @@ func TestJudgeSkipPace_StartCountsTowardTheHourlyLimit(t *testing.T) {
 
 // The first judge's two attempts hold the only slot, under a mark that holds
 // every paced judge.
+// Large: a skipped pace could let a retry or a second judge past the max-judges cap, which needs a full server running two judges over several attempts.
 func TestJudgeSkipPace_SecondAttemptSkipsAndMaxJudgesStillHolds(t *testing.T) {
 	t.Parallel()
 	oneSlot := func(_ *runnerfake.Runner, c *server.Config) { c.MaxJudges = 1 }

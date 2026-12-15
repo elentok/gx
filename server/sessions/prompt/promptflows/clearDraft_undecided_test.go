@@ -15,6 +15,7 @@ import (
 // A read that can't decide, with no resize behind it (the ❯ row carries the
 // logo), must raise the untrusted-read notice like a resized one. The old code
 // took the "no draft" branch and wiped notices instead.
+// Large: only a real TUI screen read shows the undecided draft branch raising the notice instead of wiping it.
 func TestClearDraft_UndecidedReadWithoutResizeRaisesTheNotice(t *testing.T) {
 	t.Parallel()
 	f := fromPrompt(rigs.StartPromptSessionAs(t, longPromptGrace, wire.CreateSessionRequest{Name: "old"}, servertest.WithEnv(agentfake.ProgramDraftEnv+"=█ logo")))

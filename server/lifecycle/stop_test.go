@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/testutil"
 )
 
+// Large: a stop could lose a merge or commit, which needs a real server stop.
 func TestStop_WaitsForAMergeInFlightAndFlushesTheStoreCommit(t *testing.T) {
 	t.Parallel()
 	store, repo := t.TempDir(), testutil.TempRepo(t)

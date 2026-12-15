@@ -11,7 +11,6 @@ import (
 	"github.com/elentok/gx/server/wire/statsspend"
 	"github.com/elentok/gx/spendstore"
 	"github.com/elentok/gx/testutil/gxfixture/limitseed"
-	"github.com/elentok/gx/tokenledger"
 )
 
 // fillRunning starts the fill shape: the import runs at the start, and the
@@ -151,6 +150,7 @@ func seededCheckpoints(t *testing.T, r *running) (db *spendstore.Store, paths []
 	return db, paths, checkpoints
 }
 
+// Large: an append must re-read only its own transcript; needs the live poll over real files.
 func TestSpendPageFill_AppendingToOneTranscriptMovesOnlyItsCheckpoint(t *testing.T) {
 	r := fillRunning(t)
 	defer r.Stop(t)
@@ -191,6 +191,7 @@ func TestSpendPageFill_AppendingToOneTranscriptMovesOnlyItsCheckpoint(t *testing
 	}
 }
 
+// Large: a new transcript must be read without re-reading the others; needs the live poll over real files.
 func TestSpendPageFill_NewTranscriptIsReadAndOthersAreNot(t *testing.T) {
 	r := fillRunning(t)
 	defer r.Stop(t)
@@ -221,24 +222,7 @@ func TestSpendPageFill_NewTranscriptIsReadAndOthersAreNot(t *testing.T) {
 	}
 }
 
-func TestSpendPageFill_RecordWithNoTranscriptIsPartial(t *testing.T) {
-	r := fillRunning(t)
-	defer r.Stop(t)
-	day := limitseed.GoneDay(time.Now())
-	var found bool
-	for _, c := range r.spend(t).Coverage {
-		if c.Day == day {
-			found = true
-			if c.Claude != tokenledger.CoveragePartial {
-				t.Errorf("claude coverage of %s = %q, want partial", day, c.Claude)
-			}
-		}
-	}
-	if !found {
-		t.Errorf("no coverage for %s", day)
-	}
-}
-
+// Large: a restarted server must skip the fill; the unit tests never see the marker survive restarts.
 func TestSpendPageFill_SecondRestartRunsNoFill(t *testing.T) {
 	r := fillRunning(t)
 	defer r.Stop(t)

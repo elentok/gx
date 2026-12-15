@@ -89,6 +89,7 @@ func TestFirstPrompt_RealPromptInVimNormalIsDeliveredAfterTheInsertSwitch(t *tes
 
 // A vim INSERT box that draws no marker must not make the probe press `i`: the
 // prompt arrives with no stray character.
+// Large: a stray `i` could reach the input, which needs a real vim-mode pane.
 func TestFirstPrompt_InsertWithoutMarkerGetsTheCleanPrompt(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -137,20 +138,7 @@ func TestFirstPrompt_RealPromptWithSwallowedEnterIsNudged(t *testing.T) {
 	waitForSubmitted(t, conv, "\"fix the bug\"\n")
 }
 
-func TestFirstPrompt_SlashPromptIsTypedOnceAndGetsOneEnter(t *testing.T) {
-	t.Parallel()
-	_, _, _, _, conv := startFirstPromptSession(t, "/local")
-	if err := agentfake.SendProgramControl(conv, agentfake.Control{Action: agentfake.ActionSwallowEnter}); err != nil {
-		t.Fatal(err)
-	}
-	report(t, conv, agentfake.Control{State: "idle"})
-	waitForSubmitted(t, conv, "\"/local\"\n")
-	time.Sleep(3 * firstPromptGrace) // negative wait: a second Enter would come within a few grace windows
-	if got := submitted(t, conv); got != "\"/local\"\n" {
-		t.Errorf("submitted = %q, want one submission", got)
-	}
-}
-
+// Large: a slash prompt could sit unsent or get extra Enters, which needs the live server and a pane.
 func TestFirstPrompt_SlashPromptKeepsPressingEnterWhileItSitsUnsent(t *testing.T) {
 	t.Parallel()
 	_, _, _, _, conv := startFirstPromptSession(t, "/local")
@@ -161,6 +149,10 @@ func TestFirstPrompt_SlashPromptKeepsPressingEnterWhileItSitsUnsent(t *testing.T
 	}
 	report(t, conv, agentfake.Control{State: "idle"})
 	waitForSubmitted(t, conv, "\"/local\"\n")
+	time.Sleep(3 * firstPromptGrace) // negative wait: a further Enter would come within a few grace windows
+	if got := submitted(t, conv); got != "\"/local\"\n" {
+		t.Errorf("submitted = %q, want one submission", got)
+	}
 }
 
 func TestFirstPrompt_PersonInputAfterTypingStopsTheNudge(t *testing.T) {

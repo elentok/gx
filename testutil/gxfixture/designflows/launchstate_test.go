@@ -17,6 +17,7 @@ const (
 	capThird     = "demo:cap-epic/03"
 )
 
+// Large: a ticket could leave the claimed state while its install is still running, which only a live launch with a real held process shows.
 func TestLaunchHeldScenario_TheTicketStaysClaimedAtInstallUntilTheHoldIsReleased(t *testing.T) {
 	t.Parallel()
 	r := start(t, "launch-held")
@@ -37,6 +38,7 @@ func TestLaunchHeldScenario_TheTicketStaysClaimedAtInstallUntilTheHoldIsReleased
 
 // Story 29: a failed launch pauses the ticket as iteration-error with the
 // launch error, and no surface still reads it as launching.
+// Large: the ticket page, the queue row and the epic cards could each keep showing a launch step after the pause, which only the live server shows together.
 func TestLaunchFailScenario_TheTicketPausesWithTheErrorAndNothingReadsLaunching(t *testing.T) {
 	t.Parallel()
 	r := start(t, "launch-fail")

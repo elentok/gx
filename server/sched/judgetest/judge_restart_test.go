@@ -83,6 +83,7 @@ func updateTicket(t *testing.T, path string, edit func(*schema.Ticket)) {
 	}
 }
 
+// Large: a restart could start a second judge or drop the held judge's result, which needs a real judge agent process that survives a server restart.
 func TestJudgeRestart_HeldJudgeStaysTheOnlyOneAndSavesItsResult(t *testing.T) {
 	t.Parallel()
 	hold := filepath.Join(t.TempDir(), "hold")

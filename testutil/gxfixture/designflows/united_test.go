@@ -23,6 +23,7 @@ func (r *running) cardsOf(t *testing.T) []wire.EpicListRow {
 	return list.Epics
 }
 
+// Large: a card could land in the wrong section or show the wrong pill once the live server has launched its workers, which a smaller test with fixed rows cannot see.
 func TestUnitedScenarioHasACardPerSectionAndReason(t *testing.T) {
 	t.Parallel()
 	r := start(t, "united")
@@ -139,6 +140,7 @@ func (r *running) issueFiles(t *testing.T, project, epic string) map[string]stri
 	return files
 }
 
+// Large: the epic card could keep an old working word after the design step moves, which only the live server and step verb show together.
 func TestDesignJoinedScenario_CardReadsCreatingTicketsAtThatStep(t *testing.T) {
 	t.Parallel()
 	r := start(t, "design-joined")

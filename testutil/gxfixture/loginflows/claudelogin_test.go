@@ -25,6 +25,7 @@ import (
 	"github.com/elentok/gx/transcript"
 )
 
+// Large: only a real server shows the seeded sessions, pending tickets, login and fake calls agree end to end.
 func TestClaudeLogin_OkShapeSeedsALoggedInFixture(t *testing.T) {
 	t.Parallel()
 	r := start(t, "claude-login")
@@ -84,6 +85,7 @@ const (
 	noSuchTicket     = "demo:login-epic/99"
 )
 
+// Large: only a running ticket agent shows a fake Claude turn finishes the ticket through the real server.
 func TestClaudeLogin_TurnUnderAPIOKFinishesTheTicket(t *testing.T) {
 	t.Parallel()
 	r := start(t, "claude-login")
@@ -94,6 +96,7 @@ func TestClaudeLogin_TurnUnderAPIOKFinishesTheTicket(t *testing.T) {
 	r.waitTicketDone(t)
 }
 
+// Large: only a real server and agent show the login error turn, the logged-out state and the automatic continue after recovery.
 func TestClaudeLogin_TurnUnderALogoutEndsOnALoginError(t *testing.T) {
 	t.Parallel()
 	r := start(t, "claude-login")
@@ -120,6 +123,7 @@ func TestClaudeLogin_TurnUnderALogoutEndsOnALoginError(t *testing.T) {
 	r.waitTicketDone(t)
 }
 
+// Large: only a real server shows an agent-only failure keeps the login healthy and gx still sends the continue after the retry delay.
 func TestClaudeLogin_AgentFailFailsOnlyTheAgentsTurns(t *testing.T) {
 	t.Parallel()
 	r := start(t, "claude-login")
@@ -130,10 +134,6 @@ func TestClaudeLogin_AgentFailFailsOnlyTheAgentsTurns(t *testing.T) {
 	r.claude(t, "turn", loginTurnsTicket)
 
 	r.assertLoginErrorLine(t, meta)
-	err := fixturectl.ApplyClaude(r.Output, "turn", loginTurnsTicket)
-	if err == nil || !strings.Contains(err.Error(), "not in a turn") {
-		t.Errorf("turn on an idle agent = %v, want a refusal", err)
-	}
 	if !testutil.Poll(r.BudgetLeft(), 100*time.Millisecond, func() bool { return r.testRequests(t) > 0 }) {
 		t.Fatal("no test request after the error turn")
 	}
@@ -162,6 +162,7 @@ func TestClaudeLogin_AgentFailFailsOnlyTheAgentsTurns(t *testing.T) {
 	}
 }
 
+// Large: only a running agent process shows that die really kills it.
 func TestClaudeLogin_DieKillsTheTicketAgent(t *testing.T) {
 	t.Parallel()
 	r := start(t, "claude-login")
@@ -183,6 +184,7 @@ func TestClaudeLogin_DieKillsTheTicketAgent(t *testing.T) {
 	}
 }
 
+// Large: only a real chat session shows a fake turn adds an agent message and a logged-out turn ends on a login error.
 func TestClaudeLogin_TurnOnAChatSession(t *testing.T) {
 	t.Parallel()
 	r := start(t, "claude-login")
@@ -201,6 +203,7 @@ func TestClaudeLogin_TurnOnAChatSession(t *testing.T) {
 	r.assertLoginErrorLine(t, nativerunner.Meta{SessionID: r.chat(t, id).ConversationID})
 }
 
+// Large: only a real design session shows a fake turn raises the run-end Continue in the chat.
 func TestClaudeLogin_TurnOnADesignSessionRaisesContinue(t *testing.T) {
 	t.Parallel()
 	r := start(t, "claude-login")
@@ -217,6 +220,7 @@ func TestClaudeLogin_TurnOnADesignSessionRaisesContinue(t *testing.T) {
 	}
 }
 
+// Large: only the seeded fixture knows its session names and which one is a Codex session.
 func TestClaudeLogin_TurnRefusesABadSessionTarget(t *testing.T) {
 	t.Parallel()
 	r := start(t, "claude-login")

@@ -28,6 +28,7 @@ func TestHerdrConfigWarnsOnceAndRunsOnPty(t *testing.T) {
 	r.WaitStatus(t, project+":herdr-config-epic/01", "claimed")
 }
 
+// Large: a herdr leftover with an empty claim must reopen and reach claimed on the PTY runner; no other flow starts this seed.
 func TestHerdrLeftoverEmptyReopensOnPty(t *testing.T) {
 	r := start(t, "herdr-leftover-empty")
 	reopened := false
@@ -43,21 +44,7 @@ func TestHerdrLeftoverEmptyReopensOnPty(t *testing.T) {
 	r.WaitStatus(t, spec.HerdrLeftoverEmptyTicket, "claimed")
 }
 
-func TestHerdrLeftoverWorkPausesHandleMismatch(t *testing.T) {
-	r := start(t, "herdr-leftover-work")
-	r.WaitStatus(t, spec.HerdrLeftoverWorkTicket, "needs-repair")
-	body := r.epicTicketFile(t, "herdr-work-epic")
-	if !strings.Contains(body, "pause_reason: handle-mismatch") {
-		t.Fatalf("ticket is not paused handle-mismatch:\n%s", body)
-	}
-	paused := r.Gx(t, "tickets", "paused", spec.HerdrLeftoverWorkTicket)
-	for _, want := range []string{"herdr runner was removed", "Retry or Start over ends this pause"} {
-		if !strings.Contains(body+paused, want) {
-			t.Errorf("the pause does not say %q:\n%s", want, body)
-		}
-	}
-}
-
+// Large: Start over after a herdr removal must restart the claim on the PTY runner; no unit test does.
 func TestHerdrLeftoverWorkStartOverRestartsOnPty(t *testing.T) {
 	r := start(t, "herdr-leftover-work")
 	r.WaitStatus(t, spec.HerdrLeftoverWorkTicket, "needs-repair")

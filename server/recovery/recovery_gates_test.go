@@ -121,6 +121,7 @@ func dirtyAfter(t *testing.T, prepare func(string)) func(string) {
 
 // R10 releases nothing for an idle agent whose worktree is clean or has no
 // commits: only the finish wait's process check releases a gate.
+// Large: whether R10 leaves a gate held depends on a real worktree's commits and dirt together with a live idle agent on each runner.
 func TestRecovery_R10KeepsAnIdleAgentsGateHeld(t *testing.T) {
 	t.Parallel()
 	for _, runner := range []string{"pty", "headless"} {
@@ -148,6 +149,7 @@ func TestRecovery_R10KeepsAnIdleAgentsGateHeld(t *testing.T) {
 	}
 }
 
+// Large: only a real dirty worktree with commits shows R10 pausing it, naming the stray file and not matching its own pause again.
 func TestRecovery_R10PausesADirtyWorktreeWithCommitsAndKeepsIt(t *testing.T) {
 	t.Parallel()
 	for _, runner := range []string{"pty", "headless"} {

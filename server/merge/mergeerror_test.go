@@ -24,6 +24,7 @@ func commitFiles(t *testing.T, p *servertest.Turn, names ...string) {
 	testutil.CommitAll(t, p.Cwd, "work")
 }
 
+// Large: the pause could name unrelated files or lose the full list, which needs a real dirty trunk and a real merge.
 func TestMergeError_DirtyTrunkPausesTheRootWithACappedFileList(t *testing.T) {
 	t.Parallel()
 	chat, count := chatRecorder(t)
@@ -34,6 +35,8 @@ func TestMergeError_DirtyTrunkPausesTheRootWithACappedFileList(t *testing.T) {
 		for _, n := range files {
 			testutil.WriteFile(t, f.Repo, n, "local "+n)
 		}
+		// A local file the merge does not touch must stay out of the list.
+		testutil.WriteFile(t, f.Repo, "unrelated.txt", "local")
 	}, chat)
 	main := f.Git(t, "rev-parse", "main")
 
@@ -58,24 +61,26 @@ func TestMergeError_DirtyTrunkPausesTheRootWithACappedFileList(t *testing.T) {
 	if got := count(epicNotMergedText) + count(epicMergedText); got != 0 {
 		t.Errorf("epic notice sent %d times, want none", got)
 	}
-}
 
-func TestMergeError_DirtyTrunkNamesOnlyTheClashingFiles(t *testing.T) {
-	t.Parallel()
-	f := newSchedFixture(t, map[string]servertest.TicketOpts{"01": {}}, func(f *schedFixture, p *servertest.Turn, _ string) {
-		commitFiles(t, p, "clash.txt")
-		testutil.WriteFile(t, f.Repo, "clash.txt", "local")
-		testutil.WriteFile(t, f.Repo, "unrelated.txt", "local")
-	})
-
-	ev := f.PauseRoot(t)
-
-	want := fmt.Sprintf("uncommitted changes on main (%s) clash with clash.txt; commit or discard them, then merge again", f.Repo)
-	if ev.Kind != string(events.DirtyTrunk) || ev.Message != want {
-		t.Errorf("pause = kind %q, reason %q, want reason %q", ev.Kind, ev.Message, want)
+	md := f.EpicMD(t)
+	for _, n := range files {
+		if !strings.Contains(md, "- "+n+"\n") {
+			t.Errorf("land_block_files lacks %s:\n%s", n, md)
+		}
+		if got := servertest.ReadFile(t, filepath.Join(f.Repo, n)); got != "local "+n {
+			t.Errorf("%s = %q, want the local content untouched", n, got)
+		}
+	}
+	if strings.Contains(md, "unrelated.txt") {
+		t.Errorf("land_block_files names an unclashing file:\n%s", md)
+	}
+	entries, err := os.ReadDir(f.Issues)
+	if err != nil || len(entries) != 1 {
+		t.Errorf("epic issues = %v, %v; want only ticket 01 (no investigation)", entries, err)
 	}
 }
 
+// Large: a new directory or a rename could drop a path from the list, which needs a real git rename and dirty trunk.
 func TestMergeError_DirtyTrunkListsNewDirectoryFilesAndBothRenamePaths(t *testing.T) {
 	t.Parallel()
 	f := newSchedFixture(t, map[string]servertest.TicketOpts{"01": {}}, func(f *schedFixture, p *servertest.Turn, _ string) {
@@ -119,6 +124,7 @@ func dirtyTrunkFixture(t *testing.T) (f *schedFixture, clean func()) {
 	}
 }
 
+// Large: the pause could stay on the epic after a clean merge, which needs a real dirty trunk and a real merge.
 func TestMergeError_PauseStoresKindAndReasonUntilALaterMergeClearsThem(t *testing.T) {
 	t.Parallel()
 	f, clean := dirtyTrunkFixture(t)
@@ -142,34 +148,7 @@ func TestMergeError_PauseStoresKindAndReasonUntilALaterMergeClearsThem(t *testin
 	}
 }
 
-func TestMergeError_DirtyTrunkStoresTheFullFileListAndForksNoInvestigation(t *testing.T) {
-	t.Parallel()
-	files := []string{"a.txt", "b.txt", "c.txt", "d.txt", "e.txt", "f.txt", "g.txt"}
-	f := newSchedFixture(t, map[string]servertest.TicketOpts{"01": {}}, func(f *schedFixture, p *servertest.Turn, _ string) {
-		commitFiles(t, p, files...)
-		for _, n := range files {
-			testutil.WriteFile(t, f.Repo, n, "local "+n)
-		}
-	})
-	f.PauseRoot(t)
-
-	md := f.EpicMD(t)
-	for _, n := range files {
-		if !strings.Contains(md, "- "+n+"\n") {
-			t.Errorf("land_block_files lacks %s:\n%s", n, md)
-		}
-	}
-	for _, n := range files {
-		if got := servertest.ReadFile(t, filepath.Join(f.Repo, n)); got != "local "+n {
-			t.Errorf("%s = %q, want the local content untouched", n, got)
-		}
-	}
-	entries, err := os.ReadDir(f.Issues)
-	if err != nil || len(entries) != 1 {
-		t.Errorf("epic issues = %v, %v; want only ticket 01 (no investigation)", entries, err)
-	}
-}
-
+// Large: the stored block could outlive a clean merge, which needs a real dirty trunk and two merges.
 func TestMergeError_MergeAgainPausesWithAFreshListThenLandsOnceClean(t *testing.T) {
 	t.Parallel()
 	f, clean := dirtyTrunkFixture(t)
@@ -193,6 +172,7 @@ func TestMergeError_MergeAgainPausesWithAFreshListThenLandsOnceClean(t *testing.
 	}
 }
 
+// Large: a finish through the default path could keep the stored block, which needs the scheduler to run the merge step twice.
 func TestMergeError_DefaultPathFinishClearsTheStoredBlock(t *testing.T) {
 	t.Parallel()
 	f, _ := dirtyTrunkFixture(t)
@@ -222,6 +202,7 @@ func TestMergeError_DefaultPathFinishClearsTheStoredBlock(t *testing.T) {
 	}
 }
 
+// Large: a local change could block a merge it does not clash with, which needs a real dirty trunk and a real merge.
 func TestMergeError_NonOverlappingLocalChangeDoesNotBlockTheMerge(t *testing.T) {
 	t.Parallel()
 	f := newSchedFixture(t, map[string]servertest.TicketOpts{"01": {}}, func(f *schedFixture, p *servertest.Turn, id string) {
@@ -235,6 +216,7 @@ func TestMergeError_NonOverlappingLocalChangeDoesNotBlockTheMerge(t *testing.T) 
 	}
 }
 
+// Large: a non-dirty git failure could be reported as a dirty trunk, which needs a real git failure during the merge.
 func TestMergeError_OtherGitFailurePausesMergeFailed(t *testing.T) {
 	t.Parallel()
 	f := newSchedFixture(t, map[string]servertest.TicketOpts{"01": {}}, func(f *schedFixture, p *servertest.Turn, id string) {

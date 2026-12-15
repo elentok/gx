@@ -15,6 +15,7 @@ import (
 
 // A merge-blocked epic root is an Epic paused notification: it pushes to the
 // epic page only when the Push list has epic-paused. No pause kind is added.
+// Large: the push could ignore the epic-paused checkbox, which needs the scheduler for each blocked state.
 func TestRootPause_MergeBlockedPushesOnlyWithEpicPausedChecked(t *testing.T) {
 	t.Parallel()
 	one := map[string]servertest.TicketOpts{"01": {}}

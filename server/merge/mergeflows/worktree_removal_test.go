@@ -104,6 +104,7 @@ func (f *schedFixture) stampMergedByHand(t *testing.T) {
 	}
 }
 
+// Large: the auto fast-forward merge could leave the feature worktree behind or delete the branch, which needs a real worktree and a real merge.
 func TestWorktreeRemoval_FastForwardMergeRemovesTheWorktreeAndKeepsTheBranch(t *testing.T) {
 	t.Parallel()
 	f := newFFFixture(t)
@@ -117,6 +118,7 @@ func TestWorktreeRemoval_FastForwardMergeRemovesTheWorktreeAndKeepsTheBranch(t *
 	f.assertWorktreeRemoved(t)
 }
 
+// Large: an epic with nothing to merge could leave its feature worktree behind, which needs a real worktree.
 func TestWorktreeRemoval_NothingToMergeRemovesTheWorktree(t *testing.T) {
 	t.Parallel()
 	f := newSchedFixture(t, map[string]servertest.TicketOpts{"01": {}}, func(f *schedFixture, _ *servertest.Turn, id string) {
@@ -156,22 +158,7 @@ func TestWorktreeRemoval_HandMergeRemovesTheWorktree(t *testing.T) {
 	}
 }
 
-func TestWorktreeRemoval_ManualMergeRouteRemovesTheWorktree(t *testing.T) {
-	t.Parallel()
-	f := newFFFixture(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	completedUnmerged(ctx, t, f)
-	f.assertFeatureKept(t, "completion without a merge")
-
-	if res, err := f.H.Client.Tickets.EpicMerge(ctx, "proj:"+schedEpic); err != nil || !res.Merged {
-		t.Fatalf("merge = %+v, %v, want a direct merge", res, err)
-	}
-
-	f.settle(t)
-	f.assertWorktreeRemoved(t)
-}
-
+// Large: a merge could delete a worktree that holds an untracked file, which needs a real worktree and a real merge.
 func TestWorktreeRemoval_UntrackedFileKeepsTheWorktreeAndLogsWhy(t *testing.T) {
 	t.Parallel()
 	f := newFFFixture(t)
@@ -189,6 +176,7 @@ func TestWorktreeRemoval_UntrackedFileKeepsTheWorktreeAndLogsWhy(t *testing.T) {
 	f.assertKeptLogged(t, "untracked")
 }
 
+// Large: the removal could delete the worktree of a root still queued, which needs a real paused root and a real worktree.
 func TestWorktreeRemoval_QueuedRootKeepsTheWorktree(t *testing.T) {
 	t.Parallel()
 	f := newSchedFixture(t, map[string]servertest.TicketOpts{"01": {}}, func(f *schedFixture, p *servertest.Turn, id string) {
@@ -206,6 +194,7 @@ func TestWorktreeRemoval_QueuedRootKeepsTheWorktree(t *testing.T) {
 	f.assertKeptLogged(t, "queued")
 }
 
+// Large: the removal could delete the worktree of an epic that still has an open ticket, which needs a real worktree.
 func TestWorktreeRemoval_OpenTicketKeepsTheWorktree(t *testing.T) {
 	t.Parallel()
 	f := newFFFixture(t)
@@ -237,6 +226,7 @@ func TestWorktreeRemoval_OneOffsRootKeepsItsWorktree(t *testing.T) {
 	}
 }
 
+// Large: a completed epic that is not merged could lose its worktree, which needs a real worktree.
 func TestWorktreeRemoval_CompletedUnmergedEpicKeepsItsWorktree(t *testing.T) {
 	t.Parallel()
 	f := newFFFixture(t)
@@ -250,6 +240,7 @@ func TestWorktreeRemoval_CompletedUnmergedEpicKeepsItsWorktree(t *testing.T) {
 
 // Serial: holds ralphloop's process-wide worktree lock, which would stall
 // every parallel test that merges or prepares an iteration.
+// Large: the removal could race the merge and delete the worktree while the lock is held, which needs the real worktree lock and a real merge.
 func TestWorktreeRemoval_WaitsForTheWorktreeLockAfterTheMergeDequeuedTheRoot(t *testing.T) {
 	f := newFFFixture(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

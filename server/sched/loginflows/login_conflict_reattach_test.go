@@ -18,6 +18,7 @@ import (
 	"github.com/elentok/gx/testutil/claudefake"
 )
 
+// Large: a restarted server finding a resolver turn ended on the error, with an orphaned merge lock, needs a real restart.
 func TestClaudeLoginRestartAfterAMergeConflictTurnEndedOnTheLoginError(t *testing.T) {
 	t.Parallel()
 	for _, runner := range resumingRunners {
@@ -83,6 +84,7 @@ func TestClaudeLoginRestartAfterAMergeConflictTurnEndedOnTheLoginError(t *testin
 	}
 }
 
+// Large: the retry count carried across a restart, then Retry creating a new conflict child, needs a real restart.
 func TestClaudeLoginRestartStopsAHeldMergeConflictAgentThatRunsOutOfRetries(t *testing.T) {
 	t.Parallel()
 	g := startResumeRig(t, "pty", func(r rigs.NamedFake) agentrunner.Runner {

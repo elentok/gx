@@ -57,6 +57,7 @@ func runToConflict(t *testing.T, agents string, midRun func(store, repo string))
 	return fake.Args(iterLabel), fake.Args(label)
 }
 
+// Large: the conflict agent's launch args only exist after a real merge conflict, where it must keep the parent run's model and effort, not the changed project default.
 func TestConflictAgent_InheritsTheParentRunsModelAndEffort(t *testing.T) {
 	t.Parallel()
 	iter, conflict := runToConflict(t, `,"agents":{"claude":{"model":"opus","effort":"high"}}`, func(store, repo string) {

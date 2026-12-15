@@ -261,6 +261,7 @@ func TestSessionKeys_LogsOneEventWithoutTheText(t *testing.T) {
 
 // A swallowed Enter would be nudged again after the grace; a key from the
 // person ends the nudging.
+// Large: Tab after typed text could fail to stop the nudged Enter, which needs the live server and a pane.
 func TestSessionKeys_StopTheNudges(t *testing.T) {
 	t.Parallel()
 	f := startPromptSessionWithGrace(t, time.Second)
@@ -306,6 +307,7 @@ func TestSessionKeys_DesignKeyStopsTheCountdown(t *testing.T) {
 	}
 }
 
+// Large: a guarded Esc could cancel the auto-advance countdown, which needs the live server and a pane.
 func TestSessionKeys_GuardedKeyKeepsTheCountdown(t *testing.T) {
 	t.Parallel()
 	f := startKeysAdvancing(t)

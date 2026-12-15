@@ -159,6 +159,7 @@ func TestDiskHold_GoCacheDiskAloneHolds(t *testing.T) {
 }
 
 // Seam: running work keeps running (story 30).
+// Large: a hold could kill a running agent, which needs a live agent and the hold.
 func TestDiskHold_RunningAgentFinishesDuringHold(t *testing.T) {
 	t.Parallel()
 	repo := testutil.TempRepo(t)

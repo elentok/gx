@@ -68,6 +68,7 @@ func checkAgain(t *testing.T, login *claudelogin.Login) claudelogin.Outcome {
 	return got
 }
 
+// Large: a unit test cannot see each logout signal being declared at once instead of after the unclear window.
 func TestClaudeLoginDeclaresALogoutAtOnce(t *testing.T) {
 	tests := map[string]string{
 		"no status":                claudefake.APILoggedOut,
@@ -107,6 +108,7 @@ func TestClaudeLoginTestRequestCommand(t *testing.T) {
 	}
 }
 
+// Large: a unit test cannot see an unclear or hung result wrongly declaring a logout after the real wait.
 func TestClaudeLoginUnclearResultsDeclareNothing(t *testing.T) {
 	for _, api := range []string{claudefake.APIUnreach, claudefake.APIRateLimit, claudefake.APIEdge403, claudefake.APIHang} {
 		t.Run(api, func(t *testing.T) {
@@ -125,6 +127,7 @@ func TestClaudeLoginUnclearResultsDeclareNothing(t *testing.T) {
 	}
 }
 
+// Large: a unit test cannot see a hung login test process being killed when the real time limit passes.
 func TestClaudeLoginKillsAHungTestAtTheLimit(t *testing.T) {
 	fake := claudefake.New(t)
 	// Long intervals: nothing but the three triggers asks for a test.
@@ -151,6 +154,7 @@ func TestClaudeLoginKillsAHungTestAtTheLimit(t *testing.T) {
 	}
 }
 
+// Large: a unit test cannot see an unclear state turning into a declared logout once the real window passes.
 func TestClaudeLoginUnclearStateDeclaresAfterTheWindow(t *testing.T) {
 	fake := claudefake.New(t)
 	opt, advance := specSchedule(t)
@@ -244,6 +248,7 @@ func TestClaudeLoginSuccessEndsTheUnclearState(t *testing.T) {
 	}
 }
 
+// Large: a unit test cannot see a changed expiry starting exactly one test through the live loop.
 func TestClaudeLoginAChangedExpiryStartsOneTest(t *testing.T) {
 	fake := claudefake.New(t)
 	first := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -260,6 +265,7 @@ func TestClaudeLoginAChangedExpiryStartsOneTest(t *testing.T) {
 	assertTests(t, fake, 1)
 }
 
+// Large: a unit test cannot see a held lock skipping the test and dropping it instead of queueing a retry.
 func TestClaudeLoginALockSkipsAndDropsTheTest(t *testing.T) {
 	fake := claudefake.New(t)
 	fake.Update(func(s *claudefake.State) { s.KeychainExit = 36 })

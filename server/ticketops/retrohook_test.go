@@ -41,6 +41,7 @@ func retroFixture(t *testing.T, opts ...func(*server.Config)) *schedFixture {
 	return &schedFixture{servertest.RetroFixture(t, opts...)}
 }
 
+// Large: the hook fires only when a whole epic really completes and merges, so a unit test cannot see a missing retro.
 func TestRetroHook_SubmitsAfterTheEpicMerges(t *testing.T) {
 	t.Parallel()
 	f := retroFixture(t, rigs.WithEvolve(config.EvolveContributor))
@@ -49,6 +50,7 @@ func TestRetroHook_SubmitsAfterTheEpicMerges(t *testing.T) {
 	}
 }
 
+// Large: the hook must stay silent through a whole real epic completion when evolve is off.
 func TestRetroHook_NothingWhenEvolveIsOff(t *testing.T) {
 	t.Parallel()
 	f := retroFixture(t, rigs.WithEvolve(config.EvolveOff))
@@ -57,6 +59,7 @@ func TestRetroHook_NothingWhenEvolveIsOff(t *testing.T) {
 	}
 }
 
+// Large: the project's opt-out must hold through a whole real epic completion, which a unit test of the config cannot see.
 func TestRetroHook_NothingWhenTheProjectOptedOut(t *testing.T) {
 	t.Parallel()
 	f := retroFixture(t, rigs.WithEvolve(config.EvolveContributor))
@@ -75,6 +78,7 @@ func TestRetroHook_NothingWhenTheProjectOptedOut(t *testing.T) {
 	}
 }
 
+// Large: the evolved stamp must stop a second retro through a whole real epic completion.
 func TestRetroHook_NothingWhenTheEpicWasAlreadyEvolved(t *testing.T) {
 	t.Parallel()
 	f := retroFixture(t, rigs.WithEvolve(config.EvolveContributor))
@@ -86,6 +90,7 @@ func TestRetroHook_NothingWhenTheEpicWasAlreadyEvolved(t *testing.T) {
 	}
 }
 
+// Large: a maintainer with no gx project must submit nothing through a whole real epic completion.
 func TestRetroHook_MaintainerWithoutAGxProjectSubmitsNothing(t *testing.T) {
 	t.Parallel()
 	f := retroFixture(t, rigs.WithEvolve(config.EvolveMaintainer))
@@ -94,6 +99,7 @@ func TestRetroHook_MaintainerWithoutAGxProjectSubmitsNothing(t *testing.T) {
 	}
 }
 
+// Large: the outbox project exists only after a real epic completion, so a unit test cannot see it missing or with the wrong vcs.
 func TestRetroHook_ContributorCreatesTheOutboxProject(t *testing.T) {
 	t.Parallel()
 	f := retroFixture(t, rigs.WithEvolve(config.EvolveContributor))
@@ -109,6 +115,7 @@ func TestRetroHook_ContributorCreatesTheOutboxProject(t *testing.T) {
 	}
 }
 
+// Large: a maintainer's retro must reach the gx project through a whole real epic completion.
 func TestRetroHook_MaintainerWithAGxProjectSubmits(t *testing.T) {
 	t.Parallel()
 	f := retroFixture(t, rigs.WithEvolve(config.EvolveMaintainer))
@@ -121,6 +128,7 @@ func TestRetroHook_MaintainerWithAGxProjectSubmits(t *testing.T) {
 	}
 }
 
+// Large: a merge that needs a rebase pauses the root, and the retro must still be submitted after that real outcome.
 func TestRetroHook_SubmitsWhenTheMergeNeedsARebase(t *testing.T) {
 	t.Parallel()
 	f := newSchedFixture(t, atMergeCap(map[string]servertest.TicketOpts{"01": {}}), func(f *servertest.SchedFixture, p *servertest.Turn, id string) {
@@ -141,6 +149,7 @@ func TestRetroHook_SubmitsWhenTheMergeNeedsARebase(t *testing.T) {
 	}
 }
 
+// Large: with auto fast-forward off the epic completes without a merge, and the retro must still be submitted.
 func TestRetroHook_SubmitsWhenAutoFFMergeIsOff(t *testing.T) {
 	t.Parallel()
 	f := retroFixture(t, rigs.WithEvolve(config.EvolveContributor))
@@ -156,6 +165,8 @@ func TestRetroHook_SubmitsWhenAutoFFMergeIsOff(t *testing.T) {
 }
 
 // A merge error pauses the root, and that pause is the epic's final outcome.
+//
+// Large: a real merge failure from an untracked file pauses the root, and the retro must still be submitted.
 func TestRetroHook_SubmitsWhenTheMergeErrors(t *testing.T) {
 	t.Parallel()
 	f := newSchedFixture(t, map[string]servertest.TicketOpts{"01": {}}, func(f *servertest.SchedFixture, p *servertest.Turn, id string) {

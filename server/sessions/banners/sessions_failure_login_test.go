@@ -32,6 +32,7 @@ func waitFailureText(t *testing.T, f rigs.PromptFixture, want wire.SessionFailur
 	})
 }
 
+// Large: the failure row text following the real login state needs a session turn, a login watcher and a test request together.
 func TestSessionFailure_LoginRowFollowsTheState(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {

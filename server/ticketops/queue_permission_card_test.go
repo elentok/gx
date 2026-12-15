@@ -54,6 +54,7 @@ func (a *askedQueueAgent) decisions(t *testing.T) []string {
 	return out
 }
 
+// Large: the permission card must appear and settle the dialog before the pause, which needs a live queue agent blocked on a real dialog.
 func TestTicketAskCard_QueuePermissionCardBeforeThePauseNeedsNoTyping(t *testing.T) {
 	t.Parallel()
 	gate, release := servertest.GateDwell()
@@ -149,6 +150,7 @@ func TestTicketAskCard_QueuePermissionDenySendsEsc(t *testing.T) {
 }
 
 // The chat page re-reads its cards only on an event for its session.
+// Large: the hidden ask and the chat event for the permission card only show with a live agent that goes blocked, then redraws a dialog.
 func TestTicketAskCard_QueuePermissionCardHidesTheAskAndPublishesTheChat(t *testing.T) {
 	t.Parallel()
 	gate, _ := servertest.GateDwell()

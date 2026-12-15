@@ -32,6 +32,7 @@ func (f *schedFixture) runEpic(t *testing.T, wait string) {
 	f.RunEpic(t, wait)
 }
 
+// Large: top-level work could start or merge off the wrong branch, which needs real branches and a real merge.
 func TestTrunk_TopLevelWorkStartsFromAndMergesOnTrunk(t *testing.T) {
 	t.Parallel()
 	f := trunkFixture(t, servertest.TicketOpts{}, func(_ *schedFixture, p *servertest.Turn, id string) { commitWork(t, p, id) })
@@ -51,6 +52,7 @@ func TestTrunk_TopLevelWorkStartsFromAndMergesOnTrunk(t *testing.T) {
 	}
 }
 
+// Large: an explicit base could also move the merge target, which needs real branches and a real merge.
 func TestTrunk_ExplicitBaseMovesOnlyTheStart(t *testing.T) {
 	t.Parallel()
 	f := trunkFixture(t, servertest.TicketOpts{Base: "release-1.2"}, func(_ *schedFixture, p *servertest.Turn, id string) { commitWork(t, p, id) })
@@ -76,6 +78,7 @@ func TestTrunk_ExplicitBaseMovesOnlyTheStart(t *testing.T) {
 	}
 }
 
+// Large: a trunk edited after the claim could be ignored, which needs real branches and a real merge.
 func TestTrunk_EditedBetweenClaimAndMergingMergesOnTheNewTrunk(t *testing.T) {
 	t.Parallel()
 	f := trunkFixture(t, servertest.TicketOpts{}, func(f *schedFixture, p *servertest.Turn, id string) {
@@ -95,6 +98,7 @@ func TestTrunk_EditedBetweenClaimAndMergingMergesOnTheNewTrunk(t *testing.T) {
 	}
 }
 
+// Large: a diverged new trunk could be merged without a rebase pause, which needs real branches and a real merge.
 func TestTrunk_DivergedNewTrunkNeedsRebase(t *testing.T) {
 	t.Parallel()
 	f := trunkFixture(t, servertest.TicketOpts{}, func(f *schedFixture, p *servertest.Turn, id string) {
@@ -135,6 +139,7 @@ func trunkDeletedMidRun(t *testing.T, autoMerge bool) (f *schedFixture, develop 
 	return f, f.rev(t, "develop"), chatCount
 }
 
+// Large: a trunk deleted before the merge could lose the ticket's work, which needs real branches and a real merge.
 func TestTrunkMissingAtMerging_TicketMergesOnItsRootAndTheRootPauses(t *testing.T) {
 	t.Parallel()
 	f, develop, chatCount := trunkDeletedMidRun(t, true)
@@ -157,6 +162,7 @@ func TestTrunkMissingAtMerging_TicketMergesOnItsRootAndTheRootPauses(t *testing.
 	}
 }
 
+// Large: auto-merge off could still pause on a missing trunk, which needs real branches and the scheduler.
 func TestTrunkMissingAtMerging_AutoMergeOffIsNotPaused(t *testing.T) {
 	t.Parallel()
 	f, _, _ := trunkDeletedMidRun(t, false)

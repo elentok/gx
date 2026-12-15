@@ -20,6 +20,7 @@ import (
 	"github.com/elentok/gx/tickets/epicstamp"
 )
 
+// Large: a merge by hand could leave a dependent blocked, which needs a real git merge and the scheduler.
 func TestHandMerged_PlainGitMergeReleasesAnOnMergedDependent(t *testing.T) {
 	t.Parallel()
 	store, repo := t.TempDir(), testutil.TempRepo(t)
@@ -101,6 +102,7 @@ func assertSecondSliceReleased(t *testing.T, store string, launched <-chan *serv
 	}
 }
 
+// Large: a merge by hand of a slice could leave the next one blocked, which needs a real git merge and the scheduler.
 func TestHandMerged_PlainGitMergeOfASliceReleasesTheNextUnderOnDone(t *testing.T) {
 	t.Parallel()
 	_, store, repo, launched := twoSliceRig(t)
@@ -146,6 +148,7 @@ func TestHandMerged_AFollowUpsUnqueuedSourceEpicIsStampedWhenMergedByHand(t *tes
 	})
 }
 
+// Large: a paused root merged by hand could stay queued, which needs a real git merge and the scheduler.
 func TestHandMerged_PausedRootMergedByHandIsDequeuedWithEpicMerged(t *testing.T) {
 	t.Parallel()
 	chat, count := chatRecorder(t)

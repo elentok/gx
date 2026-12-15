@@ -146,6 +146,7 @@ func TestNotificationState_AtomicWrite_NeverExposesTornFile(t *testing.T) {
 	}
 }
 
+// Large: a unit test cannot see a real held file lock time out and the gate fail open.
 func TestNotificationState_LockTimeout_FailsOpen(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "notifications-state.json")
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
@@ -357,6 +358,7 @@ func TestNotificationState_MarkOnce_CapEvictsOldest(t *testing.T) {
 	}
 }
 
+// Large: a unit test cannot see a real held file lock time out MarkOnce and leave the file untouched.
 func TestNotificationState_MarkOnce_LockedReturnsErrorAndRecordsNothing(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "notifications-state.json")
 	lockFile, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0644)

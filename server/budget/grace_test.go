@@ -109,6 +109,7 @@ func (f graceFixture) lowerBelowSpend(t *testing.T) {
 
 // The grace banners are system banners: the Desktop switch hides them, the
 // kind list does not, and the countdown runs either way.
+// Large: the switch could hide the countdown too, which needs the live grace timer and the banner.
 func TestHardLimitGrace_DesktopSwitchHidesTheBannerNotTheCountdown(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -229,6 +230,7 @@ func (f graceFixture) expectCancelled(t *testing.T) {
 
 // Seam: when the grace period ends with spend still at the limit, the agents
 // stop through the budget-kill path and the done banner reports how many.
+// Large: expiry could leave agents running, which needs the live timer and real agents.
 func TestHardLimitGrace_ExpiryStopsAgents(t *testing.T) {
 	t.Parallel()
 	f := startGraceServer(t, 600*time.Millisecond)
@@ -315,6 +317,7 @@ func TestHardLimitGrace_OverrideCancels(t *testing.T) {
 
 // Seam: grace expiry racing frequent budget polls sends no hard-limit chat
 // notice, and stops the agents once.
+// Large: a poll racing the expiry could send a chat notice, which needs the live timer and poll loop.
 func TestHardLimitGrace_ExpiryDuringPollsSendsNoChatNotice(t *testing.T) {
 	t.Parallel()
 	var mu sync.Mutex

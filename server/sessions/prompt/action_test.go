@@ -18,6 +18,7 @@ import (
 // which samples on a ticker, to see it.
 const actionWatchSettle = 200 * time.Millisecond
 
+// Large: the next step could be sent before the turn ends, which needs the live server and a pane.
 func TestRunAction_SendsEachPromptAfterWorkingThenIdle(t *testing.T) {
 	t.Parallel()
 	h, ctx, evs, id, conv := startFakeSession(t)
@@ -48,6 +49,7 @@ func TestRunAction_SendsEachPromptAfterWorkingThenIdle(t *testing.T) {
 	waitForScreen(t, c, "second-step")
 }
 
+// Large: a step that never starts could let the next step be sent, which needs the live server and a pane.
 func TestRunAction_StepThatNeverWorksStopsTheRest(t *testing.T) {
 	t.Parallel()
 	const timeout = 200 * time.Millisecond
@@ -112,6 +114,7 @@ func TestRunAction_LocalSlashStepEndsOnSettleWithoutAnotherEnter(t *testing.T) {
 	waitForSubmitted(t, conv, "\"/local\"\n\"next-step\"\n")
 }
 
+// Large: a swallowed Enter on a slash step could get no Enter or two, which needs the live server and a pane.
 func TestRunAction_SwallowedEnterOnSlashStepGetsOneEnter(t *testing.T) {
 	t.Parallel()
 	const settle = 200 * time.Millisecond
@@ -153,6 +156,7 @@ func TestRunAction_RealPromptStepStillNeedsATurn(t *testing.T) {
 	waitForSubmitted(t, conv, "\"real-prompt\"\n\"next-step\"\n")
 }
 
+// Large: a blocked step could let the next step be sent after it ends, which needs the live server and a pane.
 func TestRunAction_BlockedStepStopsTheRest(t *testing.T) {
 	t.Parallel()
 	// The start timeout must not fire before the test reports working, however

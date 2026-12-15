@@ -65,6 +65,7 @@ var (
 	passedNotice = notice{"⏳ Claude login may have ended", "Log in again so agents keep running."}
 )
 
+// Large: a unit test cannot see the daily warning cadence repeat correctly over several simulated days.
 func TestClaudeLoginWarnFirstThenEveryDay(t *testing.T) {
 	r := newWarnRig(t)
 	fake := claudefake.New(t)
@@ -109,6 +110,7 @@ func TestClaudeLoginWarnFirstThenEveryDay(t *testing.T) {
 	}
 }
 
+// Large: a unit test cannot see the warning timeline following a moved end date as time passes.
 func TestClaudeLoginWarnFollowsTheEndDate(t *testing.T) {
 	r := newWarnRig(t)
 	fake := claudefake.New(t)
@@ -134,6 +136,7 @@ func TestClaudeLoginWarnFollowsTheEndDate(t *testing.T) {
 	assertNoNewNotice(t, h, fake, first, second)
 }
 
+// Large: a unit test cannot see warnings stop while blocked and one overdue notice go out afterwards.
 func TestClaudeLoginWarnStopsWhileBlockedAndSendsOneOverdue(t *testing.T) {
 	r := newWarnRig(t)
 	fake := claudefake.New(t)
@@ -169,6 +172,7 @@ func TestClaudeLoginWarnStopsWhileBlockedAndSendsOneOverdue(t *testing.T) {
 	expect(r.before("3 days", 10*day))
 }
 
+// Large: a unit test cannot see the real timer sending the current warning at the end of its rest.
 func TestClaudeLoginWarnRestSendsTheCurrentOneAtItsEnd(t *testing.T) {
 	w := newWarnRig(t)
 	r := startRest(t, w.opt)

@@ -33,6 +33,7 @@ func assertStartingPoint(t *testing.T, path, point string) {
 	}
 }
 
+// Large: the forked ticket could miss the starting point of a stacked epic, which needs a real squashed commit and a real fork.
 func TestEpicMerge_AStackedEpicsForkedTicketNamesTheStartingPoint(t *testing.T) {
 	t.Parallel()
 	var point string

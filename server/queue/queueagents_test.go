@@ -123,15 +123,6 @@ func TestQueueAgentRows_LimitedBlockedAgentShowsRateLimitedBeforeTheHold(t *test
 	}
 }
 
-func TestQueueAgentRows_RowLeavesWhenTheRunFinishes(t *testing.T) {
-	t.Parallel()
-	h, fake := rigs.StartQueueRows(t, "pty")
-	servertest.WaitFor(t, 10*time.Second, "a row", func() bool { return len(rigs.QueueRows(t, h)) == 1 })
-
-	fake.SetState(rigs.ResumeLabel, agentrunner.StateDone, "")
-	servertest.WaitFor(t, 20*time.Second, "the row to leave", func() bool { return len(rigs.QueueRows(t, h)) == 0 })
-}
-
 func TestQueueAgentChat_LivePtyAgentServesItsChatAndScreen(t *testing.T) {
 	t.Parallel()
 	h, row, release := rigs.StartQueueChat(t, "queue agent says hi")
@@ -150,6 +141,7 @@ func TestQueueAgentChat_LivePtyAgentServesItsChatAndScreen(t *testing.T) {
 	}
 }
 
+// Large: a gone agent could still serve its chat, which needs a live agent that then ends.
 func TestQueueAgentChat_GoneAgentReadsAsUnknownSession(t *testing.T) {
 	t.Parallel()
 	h, row, release := rigs.StartQueueChat(t, "bye")

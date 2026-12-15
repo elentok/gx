@@ -13,6 +13,7 @@ import (
 
 // A Judge start spends the hourly limit, so a seeded Judge that is claimed again
 // would hold a later follow-up.
+// Large: a judge seeded as done must survive a real follow-up judging, which a seed-only check cannot see.
 func TestJudgeShapes_TheSeededJudgeStaysDoneAfterAFollowUpIsJudged(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "judge", nil, "--shape", "run")
@@ -28,6 +29,7 @@ func TestJudgeShapes_TheSeededJudgeStaysDoneAfterAFollowUpIsJudged(t *testing.T)
 	}
 }
 
+// Large: the limit shape's claims by other Claude sessions only count against a real server.
 func TestJudgeShapes_TheLimitedTicketHoldsOtherClaudeClaims(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "judge", nil, "--shape", "run")

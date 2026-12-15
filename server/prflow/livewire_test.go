@@ -62,6 +62,7 @@ func TestLiveWire_ChipSurvivesARestartThenFollowsThePR(t *testing.T) {
 	}
 }
 
+// Large: a unit test cannot see the merged PR's activity reaching the live wire newest first end to end.
 func TestLiveWire_MergedPRCarriesItsActivityNewestFirst(t *testing.T) {
 	f, _ := mergedRig(t)
 	f.Tick(t)

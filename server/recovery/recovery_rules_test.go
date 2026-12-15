@@ -289,6 +289,7 @@ func TestRecovery_TimedOutCompactionIsReWaitedOnceThenFinishedUpByR7(t *testing.
 	}
 }
 
+// Large: a second compaction timeout must stop R7 from prompting again, which only shows with a live agent that never finishes compacting.
 func TestRecovery_SecondCompactionTimeoutLeavesThePauseToAPerson(t *testing.T) {
 	t.Parallel()
 	applied, prompts := pauseTimedOutCompaction(t, 200*time.Millisecond, false)

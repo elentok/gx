@@ -17,6 +17,7 @@ const missingMarkerLog = "without the composer marker"
 
 // A marker never drawn raises the notice and logs the version once, after the
 // prompt was typed.
+// Large: only a live session shows the missing-marker report arriving after the typing, not before.
 func TestFirstPromptMarker_NeverSeenIsReportedAfterTheTyping(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

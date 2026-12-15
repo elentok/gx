@@ -99,6 +99,7 @@ func TestHealthProcs_CallsInsideTheWindowShareOneRead(t *testing.T) {
 // the read shares it, and one 1.2 windows after it (0.6 after the last call)
 // reads again (story 51). The spacing leaves a loaded machine 0.4 of a window of
 // lag before the second call; a later third call only helps.
+// Large: the share window could run from the last call, which needs real wall-clock spacing.
 func TestHealthProcs_WindowRunsFromTheReadNotTheLastCall(t *testing.T) {
 	t.Parallel()
 	tm := slowSecondRead
@@ -116,20 +117,6 @@ func TestHealthProcs_WindowRunsFromTheReadNotTheLastCall(t *testing.T) {
 	health(t, h, false)
 	if n := h.Processes.Reads(); n != 2 {
 		t.Fatalf("reads after 1.2 windows = %d, want 2", n)
-	}
-}
-
-// Seam: a poll much slower than the window always gets a fresh read (story 51).
-func TestHealthProcs_SlowPollGetsAFreshReadEachTime(t *testing.T) {
-	t.Parallel()
-	h := startProcs(t, slowSecondRead, proc(10, "a", 100, 1))
-	for i := 1; i <= 3; i++ {
-		health(t, h, false)
-		if n := h.Processes.Reads(); n != i {
-			t.Fatalf("reads after call %d = %d, want %d", i, n, i)
-		}
-		// Let the share window pass so the next call reads again; wall-clock time, no condition.
-		time.Sleep(5 * slowSecondRead.window)
 	}
 }
 

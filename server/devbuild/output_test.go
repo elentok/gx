@@ -149,6 +149,7 @@ echo compiling
 	})
 }
 
+// Large: the rate limit only shows against a real make that prints a fast burst, where the last line must still be announced.
 func TestOutput_BurstIsRateLimitedAndItsEndAnnounced(t *testing.T) {
 	t.Parallel()
 	const lines = 200
@@ -215,6 +216,7 @@ func TestOutput_UnwritableLogFolderFailsTheBuild(t *testing.T) {
 	}
 }
 
+// Large: only a real background child that holds the output pipe shows the result waiting for it.
 func TestOutput_ResultDoesNotWaitForAChildHoldingTheOutput(t *testing.T) {
 	t.Parallel()
 	fake := newFakeMake(t, `echo built; sleep 60 & echo $! > "$ctl/child"`)

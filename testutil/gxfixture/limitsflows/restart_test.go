@@ -121,6 +121,7 @@ func TestRestartMissing_TheBinaryIsUnreadable(t *testing.T) {
 	}
 }
 
+// Large: the restart must run the build the fixture's gx file names; only a real restart shows which binary ran.
 func TestRestartFake_GxFileNamesTheBuildTheRestartRuns(t *testing.T) {
 	r := start(t, "restart-projects")
 	defer r.Stop(t)

@@ -136,6 +136,7 @@ func startStormRun(t *testing.T, root, threshold int) (*servertest.Harness, stri
 	return h, filepath.Join(store, "proj", "epic-a", "issues", "01-first.md"), cfgPath
 }
 
+// Large: part of a tree could survive the kill, which needs real processes and a ticket.
 func TestStorm_TreeOverThresholdIsKilledWholeAndTicketPaused(t *testing.T) {
 	t.Parallel()
 	root := startTree(t, 6)
@@ -203,6 +204,7 @@ func TestStorm_TreeUnderThresholdIsLeftAlone(t *testing.T) {
 	}
 }
 
+// Large: a reload could keep the old threshold, which needs the live watcher.
 func TestStorm_ReloadingTheThresholdChangesTheBehaviour(t *testing.T) {
 	t.Parallel()
 	root := startTree(t, 6)
@@ -266,6 +268,7 @@ func TestStorm_SessionTreeOverThresholdIsKilledWholeWithOneBanner(t *testing.T) 
 
 // The kill banner is a system banner: the Desktop switch hides it, an empty
 // kind list does not, and the kill happens either way.
+// Large: the switch could stop the kill, which needs the live watcher and real processes.
 func TestStorm_DesktopSwitchHidesTheBannerNotTheKill(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -315,6 +318,7 @@ func TestStorm_SessionTreeUnderThresholdIsLeftAlone(t *testing.T) {
 }
 
 // A session tree over the threshold for fewer than StreakLimit polls survives.
+// Large: a short spike could kill a session, which needs the live watcher over several ticks.
 func TestStorm_SessionSpikeUnderTheStreakLimitSurvives(t *testing.T) {
 	t.Parallel()
 	interval := 200 * time.Millisecond
@@ -334,6 +338,7 @@ func TestStorm_SessionSpikeUnderTheStreakLimitSurvives(t *testing.T) {
 }
 
 // A session tree over the hard ceiling dies on the first poll that sees it.
+// Large: a session over the ceiling could survive a tick, which needs the live watcher and real processes.
 func TestStorm_SessionOverTheHardCeilingDiesAtOnce(t *testing.T) {
 	t.Parallel()
 	interval := time.Second // a streak kill needs StreakLimit polls, ten times this

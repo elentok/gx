@@ -90,6 +90,7 @@ func TestWaitForParts_StopsWhenTheBudgetIsSpent(t *testing.T) {
 	}
 }
 
+// Large: the chat post each notice kind sends only shows against a real server and capture file.
 func TestChatTicketsScenario_EveryProducibleKindLandsInTheCaptureFile(t *testing.T) {
 	t.Parallel()
 	r := start(t, "chat-tickets")
@@ -100,6 +101,7 @@ func TestChatTicketsScenario_EveryProducibleKindLandsInTheCaptureFile(t *testing
 	})
 }
 
+// Large: the chat post of each epic outcome only shows against a real server and capture file.
 func TestChatEpicsScenario_EachEpicOutcomeLandsInTheCaptureFile(t *testing.T) {
 	t.Parallel()
 	r := start(t, "chat-epics")
@@ -110,6 +112,7 @@ func TestChatEpicsScenario_EachEpicOutcomeLandsInTheCaptureFile(t *testing.T) {
 	})
 }
 
+// Large: the chat alert of each session state only shows against a real server and capture file.
 func TestChatSessionsScenario_EachSessionStateAlertLandsInTheCaptureFile(t *testing.T) {
 	t.Parallel()
 	r := start(t, "chat-sessions")
@@ -121,6 +124,7 @@ func TestChatSessionsScenario_EachSessionStateAlertLandsInTheCaptureFile(t *test
 	})
 }
 
+// Large: the stall-pause chat post only shows once a real ticket stalls under a real server.
 func TestChatTicketsRepairScenario_StallPauseLandsInTheCaptureFile(t *testing.T) {
 	t.Parallel()
 	r := start(t, "chat-tickets-stall")
@@ -141,6 +145,7 @@ func slackPosts(path string) int {
 	return n
 }
 
+// Large: the one-post batching only shows with real notices queued in one server tick.
 func TestChatBatchScenario_MessagesQueuedInOneTickArriveInOnePost(t *testing.T) {
 	t.Parallel()
 	r := start(t, "chat-batch")

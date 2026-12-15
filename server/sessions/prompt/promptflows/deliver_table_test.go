@@ -67,6 +67,7 @@ func (c tuiChat) swallowFirstEnter(t *testing.T) {
 // fake read, how often a command ran, and which card the session carries. The
 // table is split by what it pins; one Test func holds all of them, the package
 // being close to its Test-func limit.
+// Large: only a fake agent TUI shows what the server types, reads and retries on each screen state.
 func TestDeliverTable(t *testing.T) {
 	t.Parallel()
 	t.Run("EntryPoints", func(t *testing.T) {

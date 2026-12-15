@@ -161,6 +161,7 @@ func startR3(t *testing.T, opts ...func(*server.Config)) *servertest.Harness {
 
 // R2 and R3 read the transcript the pause's session left: the matcher sees the
 // agent's last words with no test injecting them.
+// Large: R2 and R3 must read the transcript a real zero-commit pause leaves, which a matcher test with injected text cannot see.
 func TestRecovery_ZeroCommitPauseMatchesOnItsTranscriptText(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, last, entry string }{
@@ -183,6 +184,7 @@ func TestRecovery_ZeroCommitPauseMatchesOnItsTranscriptText(t *testing.T) {
 	}
 }
 
+// Large: the proposal must not act on its own and approval must work once the paused run unwinds, which needs a real run, log and approve call.
 func TestRecovery_R3CommitlessDoneIsProposedAndOnlyApprovalMarksItDone(t *testing.T) {
 	t.Parallel()
 	h := startR3(t)

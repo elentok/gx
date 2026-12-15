@@ -110,6 +110,7 @@ func (r slotRig) released(address string) bool {
 	return run.SlotReleased
 }
 
+// Large: a held run freeing its slot for another ticket, then continuing over the limit, needs the scheduler.
 func TestSlotRelease_LoginHoldFreesTheSlotAndTakesItBack(t *testing.T) {
 	t.Parallel()
 	r := startSlotRig(t, 5)
@@ -149,6 +150,7 @@ func TestSlotRelease_LoginHoldFreesTheSlotAndTakesItBack(t *testing.T) {
 	rigs.WaitFileHas(t, filepath.Join(r.f.Store, "proj", "epic-codex", "issues", "01-*.md"), "status: done")
 }
 
+// Large: the release cap on freed slots needs several held runs in the scheduler.
 func TestSlotRelease_LoginHoldStopsAtTheReleaseCap(t *testing.T) {
 	t.Parallel()
 	r := startSlotRig(t, 1)

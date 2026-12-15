@@ -315,6 +315,7 @@ func startBudgetRuns(t *testing.T, n int, grace time.Duration) (*servertest.Harn
 
 // The grace counts from the stop decision and the Interrupts run side by side:
 // stopping N slow runs takes about the grace, not the sum of their Interrupts.
+// Large: a run could be interrupted too late, which needs real runs and the grace timer together.
 func TestBudget_HardLimitInterruptsRunInParallelInsideGrace(t *testing.T) {
 	t.Parallel()
 	h, fake, over, labels := startBudgetRuns(t, 3, 600*time.Millisecond)

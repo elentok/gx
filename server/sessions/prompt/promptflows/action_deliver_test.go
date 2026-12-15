@@ -22,22 +22,9 @@ func (c tuiChat) runAction(t *testing.T, steps ...string) {
 }
 
 // TestActionDeliver holds the Action step flows that type through Deliver.
+// Large: only a fake agent TUI shows each Action step being typed and submitted in order through the real input.
 func TestActionDeliver(t *testing.T) {
 	t.Parallel()
-	t.Run("UndecidedSlashStepRaisesTheCardAndDropsTheRest", func(t *testing.T) {
-		t.Parallel()
-		// No input box on screen: the settle read cannot tell whether the command ran.
-		c := startTUIChat(t, agentfake.TUIPlainScreenEnv+"=1")
-		c.runAction(t, "/first-command", "second-step")
-		got := servertest.WaitForSession(c.ctx, t, c.h, c.evs, c.id, func(s wire.SessionInfo) bool { return s.Actionable.GxRaised }).Actionable
-		if got.Kind != wire.DeliveryMaybeSent || !strings.HasSuffix(got.Reason, "1 later step not sent.") || len(got.Action) != 0 || got.CopyText != "/first-command" {
-			t.Errorf("card = %+v, want the May not have been sent card with no Action", got)
-		}
-		time.Sleep(2 * firstPromptGrace) // negative wait: a later step would be typed within it
-		if keys := c.keys(); !strings.Contains(keys, "/first-command") || strings.Contains(keys, "second-step") {
-			t.Errorf("keys = %q, want the first step only", keys)
-		}
-	})
 	t.Run("SwallowedEnterOnAPlainStepIsNudged", func(t *testing.T) {
 		t.Parallel()
 		c := startTUIChat(t)

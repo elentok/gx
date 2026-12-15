@@ -68,6 +68,7 @@ func (f launchFixture) assertNoActionable(t *testing.T) {
 	}
 }
 
+// Large: an unknown slash prompt could fail silently, which needs the live server and a pane.
 func TestFirstPromptLaunch_AlwaysUnknownSlashPromptEndsInAVisibleFailure(t *testing.T) {
 	t.Parallel()
 	f := startLaunchSession(t, agentfake.TUIUnknownSkillEnv+"=1")
@@ -77,6 +78,7 @@ func TestFirstPromptLaunch_AlwaysUnknownSlashPromptEndsInAVisibleFailure(t *test
 	}
 }
 
+// Large: resends could give up before a late command registry fills, which needs the live server and a pane.
 func TestFirstPromptLaunch_LateRegistryIsDeliveredAfterResends(t *testing.T) {
 	t.Parallel()
 	// The registry fills after the unknown grace would have ended in the
@@ -90,6 +92,7 @@ func TestFirstPromptLaunch_LateRegistryIsDeliveredAfterResends(t *testing.T) {
 	f.assertNoActionable(t)
 }
 
+// Large: an accepted slash prompt could be resent and run twice, which needs the live server and a pane.
 func TestFirstPromptLaunch_AcceptedSlashPromptIsSentOnce(t *testing.T) {
 	t.Parallel()
 	f := startLaunchSession(t)
@@ -130,6 +133,7 @@ func wedge(t *testing.T, mode string, launches int) string {
 	return agentfake.TUIVimWedgeEnv + "=" + mode + ":" + strconv.Itoa(launches) + ":" + filepath.Join(t.TempDir(), "launches")
 }
 
+// Large: a vim wedge at launch could lose the first prompt or restart twice, which needs a real restart of the pane.
 func TestFirstPromptVim(t *testing.T) {
 	t.Parallel()
 	t.Run("FooterOnceRestartsOnceAndTypesInTheNewConversation", func(t *testing.T) {

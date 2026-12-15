@@ -78,6 +78,7 @@ func TestBrief_BaseRunsOnMergeBase(t *testing.T) {
 	assertOnlyOwnWorktree(t, repo)
 }
 
+// Large: a unit test cannot see the exit code of a real base-checkout run for each failure mix.
 func TestBrief_BaseFailuresExitCodes(t *testing.T) {
 	t.Parallel()
 	repo, _ := baseRepo(t, failingTest)
@@ -104,6 +105,7 @@ func TestBrief_BaseFailuresExitCodes(t *testing.T) {
 	}
 }
 
+// Large: a unit test cannot see the open follow-ups printed after a real base-checkout run.
 func TestBrief_BasePrintsOpenFollowUps(t *testing.T) {
 	t.Parallel()
 	repo, _ := baseRepo(t, stableTest)
@@ -155,6 +157,7 @@ func TestBrief_BasePrintsReadyTicketOfPromotedFollowUp(t *testing.T) {
 	}
 }
 
+// Large: a unit test cannot see real repeat runs on the base reuse one real git worktree.
 func TestBrief_BaseRepeatUsesOneWorktree(t *testing.T) {
 	t.Parallel()
 	seen := filepath.Join(t.TempDir(), "dirs")
@@ -197,6 +200,7 @@ func TestStable(t *testing.T) {
 	}
 }
 
+// Large: a unit test cannot see the rerun line printed after a real base-checkout run keep the base ref.
 func TestBrief_FailuresRerunLineKeepsTheBaseRef(t *testing.T) {
 	t.Parallel()
 	repo, _ := baseRepo(t, failingTest)

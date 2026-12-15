@@ -80,6 +80,7 @@ func runSoak(t *testing.T, repo string, args ...string) (string, int) {
 	return string(out), 0
 }
 
+// Large: per-test failure counts could be wrong across rounds, which needs the real script.
 func TestSoak_CountsRoundsPerFailingTest(t *testing.T) {
 	repo := soakRepo(t, `
 n=$(( $(cat count 2>/dev/null || echo 0) + 1 ))
@@ -142,6 +143,7 @@ func TestSoak_PassingCommandExitsZeroAndListsNoTests(t *testing.T) {
 	}
 }
 
+// Large: the default round count could change, which needs the real script to run every round.
 func TestSoak_DefaultsToTwentyRounds(t *testing.T) {
 	repo := soakRepo(t, "echo x >> calls\n")
 
@@ -215,6 +217,7 @@ exit 1
 	}
 }
 
+// Large: fail-fast off could stop early, which needs the real script to run every round.
 func TestSoak_WithoutFailFastRunsEveryRound(t *testing.T) {
 	repo := soakRepo(t, failInRound2)
 

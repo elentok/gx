@@ -49,6 +49,7 @@ func (f launchFixture) mustKeys(t *testing.T, req wire.SessionKeysRequest) wire.
 	return res
 }
 
+// Large: a slow settle could block other requests, which needs the live server and a pane.
 func TestSessionKeysSettle(t *testing.T) {
 	t.Parallel()
 	t.Run("ReturnsTheRedrawnScreen", func(t *testing.T) {

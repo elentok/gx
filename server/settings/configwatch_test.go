@@ -74,6 +74,7 @@ func noReloadEvent(t *testing.T, evs <-chan wire.Event, why string) {
 
 // Seam: rename-style and in-place saves each reload once; identical bytes
 // and a temp file of another name do not.
+// Large: a save could reload twice, which needs the real file watcher.
 func TestConfigWatch_SavesReloadOnceEach(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

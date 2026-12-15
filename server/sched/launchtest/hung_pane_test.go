@@ -90,6 +90,7 @@ func launchIn(t *testing.T, repo, harness string, env []string, opts ...func(*se
 	return h, filepath.Join(store, "proj", "epic-a", "issues", "01-first.md"), evs
 }
 
+// Large: a frozen pane could leave the launch stuck or relaunch it more than once, which needs a real PTY pane that stops taking keys.
 func TestLaunch_HungPaneOnceIsStoppedAndRelaunchedOnce(t *testing.T) {
 	for _, harness := range hungHarnesses {
 		t.Run(harness, func(t *testing.T) {
@@ -123,6 +124,7 @@ func hungOnce(t *testing.T, harness string) {
 	}
 }
 
+// Large: a pane hung twice could keep relaunching or pause with the wrong reason, which needs a real PTY pane that freezes on two launches.
 func TestLaunch_HungPaneTwicePausesPromptStalledWithTheTwiceWording(t *testing.T) {
 	for _, harness := range hungHarnesses {
 		t.Run(harness, func(t *testing.T) {

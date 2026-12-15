@@ -82,6 +82,7 @@ func (r *running) wantNoneOf(t *testing.T, dead []string) {
 	}
 }
 
+// Large: a dead agent's claude must not run again after a restart; only real processes show a double run.
 func TestDeadRunEmptyReopens(t *testing.T) {
 	r := start(t, "dead-run-empty")
 	dead := r.killServerAndAgent(t)
@@ -95,6 +96,7 @@ func TestDeadRunEmptyReopens(t *testing.T) {
 	r.wantNoneOf(t, dead)
 }
 
+// Large: a dead agent with work must not run twice after a restart; only real processes show it.
 func TestDeadRunWithWorkPauses(t *testing.T) {
 	r := start(t, "dead-run-work")
 	dead := r.killServerAndAgent(t)

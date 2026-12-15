@@ -94,6 +94,7 @@ func TestWebLoginLimits_FiveWrongSetupCodesLockLoginsToo(t *testing.T) {
 	}
 }
 
+// Large: the wait could not grow or cap, which needs the real clock-driven login limiter.
 func TestWebLoginLimits_WaitGrowsPerRoundAndStopsAtAnHour(t *testing.T) {
 	t.Parallel()
 	l := startLoginWeb(t)

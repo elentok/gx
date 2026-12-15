@@ -178,6 +178,7 @@ func TestJudgePlay_FakeClaudeReadsEveryPartAndHearsTheSubmitRefusal(t *testing.T
 	wantSubmits(t, events, submit{closeResult, "not the current judge"})
 }
 
+// Large: a judge could submit before its looks or accept a bad result, which needs a real judge agent process speaking to the real tool server.
 func TestJudgePlay_LooksFirstHoldsThenSubmitsEachResultInTurn(t *testing.T) {
 	t.Parallel()
 	hold := filepath.Join(t.TempDir(), "hold")
@@ -255,6 +256,7 @@ func TestJudgePlay_NoResultEndsTheTurnWithNoSubmit(t *testing.T) {
 	}
 }
 
+// Large: a judge that never reports ready could be treated as working, which needs a real judge agent process that stalls or exits.
 func TestJudgePlay_NeverReadyFailsTheLaunch(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {

@@ -338,6 +338,7 @@ func writeScriptStub(t *testing.T, binDir, name, body string) {
 	}
 }
 
+// Large: a unit test cannot see a real hung install process killed when its wall-clock timeout passes.
 func TestInstallDependencies_HungInstall_TimesOut(t *testing.T) {
 	t.Parallel()
 	repo := installRepo(t, map[string]string{"package.json": pkgJSON, "package-lock.json": "{}"}, nil)
@@ -355,6 +356,7 @@ func TestInstallDependencies_HungInstall_TimesOut(t *testing.T) {
 	}
 }
 
+// Large: a unit test cannot see a real hung install process killed promptly when its context is cancelled.
 func TestInstallDependencies_HungInstall_CancelKillsItPromptly(t *testing.T) {
 	t.Parallel()
 	repo := installRepo(t, map[string]string{"package.json": pkgJSON, "package-lock.json": "{}"}, nil)
@@ -376,6 +378,7 @@ func TestInstallDependencies_HungInstall_CancelKillsItPromptly(t *testing.T) {
 	}
 }
 
+// Large: a unit test cannot see two real installs sharing one wall-clock budget so the second is cut short.
 func TestInstallDependencies_TwoDirectories_ShareOneBudget(t *testing.T) {
 	t.Parallel()
 	repo := installRepo(t, map[string]string{

@@ -41,16 +41,19 @@ func checkPromoteScenario(t *testing.T, name, addr string) {
 	r.liveDesignSession(t, addr)
 }
 
+// Large: promoting a milestone could leave no live design session on the new initiative, which only the real server and agent show.
 func TestPromoteScenario_Milestone(t *testing.T) {
 	t.Parallel()
 	checkPromoteScenario(t, "promote-milestone", project+":"+initiativespec.InitiativeDesign1)
 }
 
+// Large: a promote started from the web could leave the map without a live design session, which only the real server and agent show.
 func TestPromoteScenario_Web(t *testing.T) {
 	t.Parallel()
 	checkPromoteScenario(t, "promote-web", promoteAddr)
 }
 
+// Large: the fork hooks could be missing or the promoted images unlisted or absent on disk, which only a live promote shows.
 func TestPromoteScenario_Hooks(t *testing.T) {
 	t.Parallel()
 	r := start(t, "promote-hooks")
@@ -114,6 +117,7 @@ func (r *running) checkFullPromoteScenario(t *testing.T) {
 	}
 }
 
+// Large: the prompt's headings could be counted as charted work and make a real promote fail, which only a live claude agent shows.
 func TestPromoteScenario_Claude(t *testing.T) {
 	t.Parallel()
 	r := start(t, "promote-claude")
@@ -123,6 +127,7 @@ func TestPromoteScenario_Claude(t *testing.T) {
 	r.Gx(t, "designs", "promote", promoteAddr, "--findings", "It spans several designs.")
 }
 
+// Large: the promoted session could start on the wrong harness, which only a live promote with a real codex agent shows.
 func TestPromoteScenario_Codex(t *testing.T) {
 	t.Parallel()
 	r := start(t, "promote-codex")
@@ -133,6 +138,7 @@ func TestPromoteScenario_Codex(t *testing.T) {
 	}
 }
 
+// Large: a promote with no agent available could claim success while the session never started, which only the live server and CLI show.
 func TestPromoteScenario_NoAgent(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "promote-no-agent", nil, "--hide-codex")

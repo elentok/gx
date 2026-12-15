@@ -16,6 +16,7 @@ import (
 	"github.com/elentok/gx/tickets/epicstamp"
 )
 
+// Large: the fast-forward could miss the feature tip, which needs a real git merge after a scheduler run.
 func TestMergeRoot_FastForwardMergesOntoTheTarget(t *testing.T) {
 	t.Parallel()
 	f := newSchedFixture(t, map[string]servertest.TicketOpts{"01": {}}, func(_ *schedFixture, p *servertest.Turn, id string) {
@@ -34,6 +35,7 @@ func TestMergeRoot_FastForwardMergesOntoTheTarget(t *testing.T) {
 	}
 }
 
+// Large: auto-merge off could still merge or leave the root queued, which needs the whole scheduler run.
 func TestMergeRoot_AutoFFMergeOffLeavesTheBranchAndDequeuesTheRoot(t *testing.T) {
 	t.Parallel()
 	f := newSchedFixture(t, map[string]servertest.TicketOpts{"01": {}}, func(_ *schedFixture, p *servertest.Turn, id string) {
@@ -48,8 +50,10 @@ func TestMergeRoot_AutoFFMergeOffLeavesTheBranchAndDequeuesTheRoot(t *testing.T)
 	if out := f.Git(t, "branch", "--contains", schedEpic, "--list", "main"); strings.TrimSpace(out) != "" {
 		t.Errorf("main contains the feature branch: %q", out)
 	}
+	f.AssertStamps(t, false)
 }
 
+// Large: a pr project could auto-merge, which needs the whole scheduler run.
 func TestMergeRoot_PRDeliveryNeverAutoMergesEvenWithAutoFFMerge(t *testing.T) {
 	t.Parallel()
 	f := newSchedFixture(t, map[string]servertest.TicketOpts{"01": {}}, func(_ *schedFixture, p *servertest.Turn, id string) {
@@ -68,6 +72,7 @@ func TestMergeRoot_PRDeliveryNeverAutoMergesEvenWithAutoFFMerge(t *testing.T) {
 	}
 }
 
+// Large: the epic setting could lose to the project setting, which needs the whole scheduler run.
 func TestMergeRoot_EpicAutoMergeOverridesTheProject(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct{ project, epic, wantMerged bool }{
@@ -101,6 +106,7 @@ func TestMergeRoot_EpicAutoMergeOverridesTheProject(t *testing.T) {
 }
 
 // The all-done gate, not the merge core, keeps an epic with an open review ticket from fast-forwarding.
+// Large: the epic could merge while a review ticket runs, which needs the scheduler to run both tickets.
 func TestMergeRoot_OpenCodeReviewTicketHoldsTheMergeUntilItIsDone(t *testing.T) {
 	t.Parallel()
 	var mergedDuringReview atomic.Bool
@@ -129,6 +135,7 @@ func TestMergeRoot_OpenCodeReviewTicketHoldsTheMergeUntilItIsDone(t *testing.T) 
 	f.AssertMerged(t, "01", "02")
 }
 
+// Large: a moved trunk could be rebased silently, which needs a real second commit on main during the run.
 func TestMergeRoot_NeedsRebasePausesTheRootWithoutRebasing(t *testing.T) {
 	t.Parallel()
 	f := newSchedFixture(t, atMergeCap(map[string]servertest.TicketOpts{"01": {}}), func(f *schedFixture, p *servertest.Turn, id string) {
@@ -150,20 +157,7 @@ func TestMergeRoot_NeedsRebasePausesTheRootWithoutRebasing(t *testing.T) {
 	}
 }
 
-func TestMergeRoot_StampsCompletedAtWhenAutoMergeIsOff(t *testing.T) {
-	t.Parallel()
-	f := newSchedFixture(t, map[string]servertest.TicketOpts{"01": {}}, func(_ *schedFixture, p *servertest.Turn, id string) {
-		commitWork(t, p, id)
-	})
-	servertest.SetProjectRepoNoAutoMerge(t, f.Store, "proj", f.Repo)
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	evs := f.QueueEpic(ctx, t, "01")
-	servertest.WaitForEvent(ctx, t, evs, wire.EventRootCompleted, "")
-
-	f.AssertStamps(t, false)
-}
-
+// Large: the stamps and the merge could disagree on the auto-merge setting, which needs the whole scheduler run.
 func TestMergeRoot_NothingToMergeStampsBothRegardlessOfAutoFFMerge(t *testing.T) {
 	t.Parallel()
 	for name, autoMerge := range map[string]bool{"on": true, "off": false} {
@@ -213,6 +207,7 @@ func handMergeBeforeCompletion(t *testing.T, trailers ...string) (turn func(f *s
 	return turn, func() (string, string) { return before, after }
 }
 
+// Large: the range stamp could miss an epic merged outside gx, which needs a real reflog.
 func TestMergeRoot_NothingToMergeStampsTheReflogRangeOfAnEpicMergedOutsideGx(t *testing.T) {
 	t.Parallel()
 	turn, main := handMergeBeforeCompletion(t, schedEpic+"/01")
@@ -229,6 +224,7 @@ func TestMergeRoot_NothingToMergeStampsTheReflogRangeOfAnEpicMergedOutsideGx(t *
 	}
 }
 
+// Large: another epic's commits could be stamped as this epic's range, which needs a real reflog entry.
 func TestMergeRoot_NothingToMergeStampsNoRangeWhenTheEntryHoldsAnotherEpicsCommits(t *testing.T) {
 	t.Parallel()
 	turn, _ := handMergeBeforeCompletion(t, schedEpic+"/01", "elsewhere/01")
@@ -244,6 +240,7 @@ func TestMergeRoot_NothingToMergeStampsNoRangeWhenTheEntryHoldsAnotherEpicsCommi
 	}
 }
 
+// Large: a pr epic could be stamped merged without a merge, which needs the whole scheduler run.
 func TestMergeRoot_NothingToMergeLeavesAnEpicWithAPRUnmerged(t *testing.T) {
 	t.Parallel()
 	f := newSchedFixture(t, map[string]servertest.TicketOpts{"01": {}}, func(f *schedFixture, _ *servertest.Turn, id string) {
@@ -261,6 +258,7 @@ func TestMergeRoot_NothingToMergeLeavesAnEpicWithAPRUnmerged(t *testing.T) {
 	f.AssertStamps(t, false)
 }
 
+// Large: a paused merge could stamp the epic merged, which needs a real blocked merge.
 func TestMergeRoot_StampsOnlyCompletedAtWhenTheMergePauses(t *testing.T) {
 	t.Parallel()
 	f := newSchedFixture(t, atMergeCap(map[string]servertest.TicketOpts{"01": {}}), func(f *schedFixture, p *servertest.Turn, id string) {
@@ -290,6 +288,7 @@ func stackedFixture(t *testing.T) *schedFixture {
 
 // Story 17 of the epic-diff spec: the stamp is the derived target's tip before
 // and after the merge, here the blocker's branch.
+// Large: the stack stamp could read the wrong tip, which needs two real epic branches.
 func TestMergeRoot_StackedEpicStampsTheBlockersTipBeforeAndAfter(t *testing.T) {
 	t.Parallel()
 	f := stackedFixture(t)
@@ -311,6 +310,7 @@ func TestMergeRoot_StackedEpicStampsTheBlockersTipBeforeAndAfter(t *testing.T) {
 
 // Story 23 of the epic-diff spec: squash-merging the blocker rewrites its
 // commits, but the stacked epic's stamp stays the one it took at its own merge.
+// Large: a squash of the blocker could move the stacked stamp, which needs two real epic branches.
 func TestMergeRoot_SquashMergingTheBlockerLeavesTheStackedEpicsStampUnchanged(t *testing.T) {
 	t.Parallel()
 	f := stackedFixture(t)

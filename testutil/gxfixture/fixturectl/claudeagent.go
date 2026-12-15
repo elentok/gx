@@ -25,12 +25,14 @@ import (
 // ticket's address. `turn` also takes a session (claudesession.go).
 
 const (
-	// agentReadyTimeout covers a just-started agent; turnTimeout covers the
-	// successful turn, which runs `gx check`.
-	agentReadyTimeout = 10 * time.Second
-	turnTimeout       = time.Minute
-	agentPoll         = 100 * time.Millisecond
+	// turnTimeout covers the successful turn, which runs `gx check`.
+	turnTimeout = time.Minute
+	agentPoll   = 100 * time.Millisecond
 )
+
+// agentReadyTimeout covers a just-started agent. A var so a test of the
+// refusal does not wait it out.
+var agentReadyTimeout = 10 * time.Second
 
 // ticketAgent is the claudeAction of an action whose value is one ticket.
 func ticketAgent(run func(output.Output, string) error) claudeAction {

@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/spec"
 )
 
+// Large: the images attached to a map are read by no flow.
 func TestDesignImages_ListsTheMapsAttachedImages(t *testing.T) {
 	t.Parallel()
 	r := start(t, "design-images")
@@ -29,6 +30,7 @@ func TestDesignImages_ListsTheMapsAttachedImages(t *testing.T) {
 	}
 }
 
+// Large: the images listed from real Claude and Codex chats are read by no flow.
 func TestAgentsImages_ClaudeAndCodexChatsListSavedImages(t *testing.T) {
 	t.Parallel()
 	r := start(t, "agents-images")

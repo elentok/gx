@@ -10,6 +10,7 @@ import (
 
 // Opens Designs while rescans run nonstop: a rescan's prune must not
 // drop the workspace a new Design was just placed in.
+// Large: a rescan could drop the new workspace member, which needs a live rescan racing a real open.
 func TestDesignsOpenNew_RescanNeverDropsTheFreshWorkspaceMember(t *testing.T) {
 	t.Parallel()
 	f := startDesigns(t)

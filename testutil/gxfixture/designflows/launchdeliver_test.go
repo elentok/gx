@@ -47,6 +47,7 @@ func count(types []string, typ events.Type) int {
 	return n
 }
 
+// Large: the launch retry, skills refresh and retype logic could disagree on what an unknown-command answer means, which only a live agent and server show.
 func TestLaunchRejectedScenario_ThreeLaunchesARefreshAndThePauseWithRetypesOnlyOnUnknownCommand(t *testing.T) {
 	t.Parallel()
 	r := start(t, "launch-rejected")
@@ -74,6 +75,7 @@ func TestLaunchRejectedScenario_ThreeLaunchesARefreshAndThePauseWithRetypesOnlyO
 	r.Stop(t)
 }
 
+// Large: a retype after an unclear launch answer could run the command twice in a real terminal, which only the live pty input shows.
 func TestLaunchUndecidedScenario_NothingIsRetypedTwoLaunchesFailAndTheTicketPauses(t *testing.T) {
 	t.Parallel()
 	r := start(t, "launch-undecided")

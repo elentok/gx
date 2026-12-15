@@ -105,72 +105,6 @@ func TestTelegramEventSink_EpicComplete_PostsTelegramWireFormat(t *testing.T) {
 	}
 }
 
-func TestTelegramEventSink_FailingServer_NeverErrorsOrBlocks(t *testing.T) {
-	t.Parallel()
-	dir := fixture.EpicScratchDir(t, "epic")
-	server, getRequests := fakeTelegramServer(t, http.StatusInternalServerError)
-	inner := &fakes.RecordingSink{}
-	sink := newTelegramEventSink(inner, "tok", "chat-1", server.URL, dir, "epic")
-	defer sink.Close()
-	sink.gateStatePath = filepath.Join(t.TempDir(), "notifications-state.json")
-
-	start := time.Now()
-	sendTestMessage(sink, "done", notifyKindEpicComplete)
-	sink.flush()
-	if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
-		t.Errorf("EpicComplete blocked for %s, want near-instant return", elapsed)
-	}
-
-	waitForRequests(getRequests, 1)
-	// Empty the retry-and-log goroutine sendNotification spawns (it sleeps
-	// notificationRetryBackoff then retries) so it doesn't outlive the test.
-	waitForRunLogEvent(t, dir, "epic")
-}
-
-func TestTelegramEventSink_UnreachableServer_NeverErrorsOrBlocks(t *testing.T) {
-	t.Parallel()
-	dir := fixture.EpicScratchDir(t, "epic")
-	inner := &fakes.RecordingSink{}
-	// A closed server's URL is unreachable but still well-formed, which is
-	// what a broken/unreachable Telegram API looks like to the client.
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
-	server.Close()
-	sink := newTelegramEventSink(inner, "tok", "chat-1", server.URL, dir, "epic")
-	defer sink.Close()
-	sink.gateStatePath = filepath.Join(t.TempDir(), "notifications-state.json")
-
-	start := time.Now()
-	sendTestMessage(sink, "done", notifyKindEpicComplete)
-	sink.flush()
-	if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
-		t.Errorf("EpicComplete blocked for %s, want near-instant return", elapsed)
-	}
-
-	// Empty the retry-and-log goroutine sendNotification spawns (it sleeps
-	// notificationRetryBackoff then retries) so it doesn't outlive the test.
-	waitForRunLogEvent(t, dir, "epic")
-}
-
-// waitForRunLogEvent polls run-log.jsonl until sendNotification's background
-// goroutine has logged its failure outcome, so callers can be sure that
-// goroutine — including its notificationRetryBackoff sleep and second
-// attempt (each bounded by the transport's timeout) — has exited before the
-// test returns.
-func waitForRunLogEvent(t *testing.T, dir, epicName string) []runlog.Event {
-	t.Helper()
-	var events []runlog.Event
-	deadline := time.Now().Add(15 * time.Second)
-	for time.Now().Before(deadline) {
-		events, _, _ = runlog.ReadEvents(dir, epicName)
-		if len(events) > 0 && events[0].Type == string(eventsc.NotificationFailed) {
-			return events
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-	t.Fatalf("timed out waiting for a notification-failed run-log event in %s", dir)
-	return nil
-}
-
 // unescapedTelegramMarkdownV2Char scans text for a reserved MarkdownV2
 // character that isn't backslash-escaped, returning it (and its index) or
 // ("", -1) if text is fully escaped. "*" is exempted: every message builder
@@ -445,6 +379,7 @@ func TestTelegramTransport_SendSync_UnrelatedBadRequest_NoFallback(t *testing.T)
 // covers the ticket-05 end-to-end path: a successful fallback send logs a
 // distinct notification-degraded run-log line (not notification-sent) and
 // still reaches NotificationFailed for the TUI toast pipeline.
+// Large: a unit test cannot see the plain-text retry after a MarkdownV2 rejection waiting out the real backoff.
 func TestTelegramEventSink_MarkdownParseRejection_LogsDegradedAndTogglesToast(t *testing.T) {
 	t.Parallel()
 	dir := fixture.EpicScratchDir(t, "epic")
@@ -507,6 +442,7 @@ func TestTelegramEventSink_LogsNotificationSentToRunLog(t *testing.T) {
 	}
 }
 
+// Large: a unit test cannot see a failing server reaching the run log and the live toast only after the real retry backoff, with the caller never blocked.
 func TestTelegramEventSink_LogsNotificationFailedToRunLog(t *testing.T) {
 	t.Parallel()
 	dir := fixture.EpicScratchDir(t, "epic")
@@ -516,8 +452,12 @@ func TestTelegramEventSink_LogsNotificationFailedToRunLog(t *testing.T) {
 	defer sink.Close()
 	sink.gateStatePath = filepath.Join(t.TempDir(), "notifications-state.json")
 
+	start := time.Now()
 	sendTestMessage(sink, "done", notifyKindEpicComplete)
 	sink.flush()
+	if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
+		t.Errorf("EpicComplete blocked for %s, want near-instant return", elapsed)
+	}
 
 	var events []runlog.Event
 	// 4s headroom: sendNotification retries once after notificationRetryBackoff
@@ -542,6 +482,7 @@ func TestTelegramEventSink_LogsNotificationFailedToRunLog(t *testing.T) {
 	}
 }
 
+// Large: a unit test cannot see the real transport error, which embeds the token URL, reach the run log redacted.
 func TestTelegramEventSink_LogsNotificationFailedToRunLog_RedactsBotToken(t *testing.T) {
 	t.Parallel()
 	dir := fixture.EpicScratchDir(t, "epic")
@@ -555,8 +496,12 @@ func TestTelegramEventSink_LogsNotificationFailedToRunLog_RedactsBotToken(t *tes
 	defer sink.Close()
 	sink.gateStatePath = filepath.Join(t.TempDir(), "notifications-state.json")
 
+	start := time.Now()
 	sendTestMessage(sink, "done", notifyKindEpicComplete)
 	sink.flush()
+	if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
+		t.Errorf("EpicComplete blocked for %s, want near-instant return", elapsed)
+	}
 
 	var events []runlog.Event
 	// 4s headroom: sendNotification retries once after notificationRetryBackoff

@@ -88,6 +88,7 @@ func TestStatsPins_OrderRepeatsUnpinAndRestart(t *testing.T) {
 	p.want(t, "c", "b", "d")
 }
 
+// Large: a concurrent write could lose a pin, which needs real concurrent writes to one file.
 func TestStatsPins_ConcurrentWritesBothStick(t *testing.T) {
 	t.Parallel()
 	p := startPins(t)

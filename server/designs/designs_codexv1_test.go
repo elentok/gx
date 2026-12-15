@@ -157,6 +157,7 @@ func TestDesignsOpen_V1RefusalOfNewLeavesTheLiveSession(t *testing.T) {
 
 // The charting handoff restarts on the worker tier, so a v1 writer model must
 // refuse it while the old agent still runs.
+// Large: the old agent could be stopped before the refusal, which needs a live agent and the real handoff.
 func TestChartingHandoff_V1WorkerModelRefusesBeforeStoppingTheOldAgent(t *testing.T) {
 	t.Parallel()
 	f := startCodexDesigns(t)
@@ -185,6 +186,7 @@ func TestChartingHandoff_V1WorkerModelRefusesBeforeStoppingTheOldAgent(t *testin
 	}
 }
 
+// Large: a v1 open could lose the map, which needs the real open flow.
 func TestDesignsOpenNew_V1KeepsTheMapAndReportsTheModel(t *testing.T) {
 	t.Parallel()
 	f := startCodexDesigns(t)
@@ -201,6 +203,7 @@ func TestDesignsOpenNew_V1KeepsTheMapAndReportsTheModel(t *testing.T) {
 	}
 }
 
+// Large: a v1 create could disturb a live chat or design, which needs real sessions side by side.
 func TestCreateSession_V1LeavesAChatAndAClaudeDesignAlone(t *testing.T) {
 	t.Parallel()
 	f := startCodexDesigns(t)

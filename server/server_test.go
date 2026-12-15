@@ -206,6 +206,7 @@ func TestServer_StateDirAndSocketArePrivate(t *testing.T) {
 	}
 }
 
+// Large: a second server on one state dir could start, which needs two real servers and the lock.
 func TestServer_SecondServerOnSameStateDirIsRefused(t *testing.T) {
 	t.Parallel()
 	h := servertest.Start(t)

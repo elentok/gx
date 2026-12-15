@@ -11,6 +11,7 @@ import (
 
 // A ticket that paused once and then merged carries a friction summary with that pause.
 // It stays in server: runMergeTicket needs the merge fixtures, which are root-only.
+// Large: a merged ticket could lose its pause in the friction summary, or a fixer commit could keep it from finishing done, which needs a real merge ticket run with a real commit.
 func TestFrictionStamp_MergedTicketCarriesItsPause(t *testing.T) {
 	t.Parallel()
 	f, tk := runMergeTicket(t, func(f *schedFixture, cwd string) string {

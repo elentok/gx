@@ -235,6 +235,7 @@ func TestCheck_TestsOnRedGuards(t *testing.T) {
 
 const slowSuite = `{"test":{"full":"sleep 3","changed":"sleep 3","limits":{"suite":"1s"}}}`
 
+// Large: a unit test cannot see a real full run exceed the suite limit and exit non-zero.
 func TestCheck_SuiteLimitFailsFullRun(t *testing.T) {
 	repo, _ := registeredCheckRepo(t, slowSuite)
 	out, code := runCheckCmdLoad(t, func() float64 { return 0 }, repo, "--full", "--kind", "test")
@@ -243,6 +244,7 @@ func TestCheck_SuiteLimitFailsFullRun(t *testing.T) {
 	}
 }
 
+// Large: a unit test cannot see a real changed-file run ignore the suite limit it exceeds.
 func TestCheck_SuiteLimitIgnoredOnChangedRun(t *testing.T) {
 	repo, _ := registeredCheckRepo(t, slowSuite)
 	testutil.WriteFile(t, repo, "new.txt", "x")
@@ -251,6 +253,7 @@ func TestCheck_SuiteLimitIgnoredOnChangedRun(t *testing.T) {
 	}
 }
 
+// Large: a unit test cannot see a real run over the suite limit warn under high load and record the load.
 func TestCheck_SuiteLimitWarnsUnderHighLoadAndRecordsLoad(t *testing.T) {
 	repo, data := registeredCheckRepo(t, slowSuite)
 	out, code := runCheckCmdLoad(t, func() float64 { return 1000 }, repo, "--full", "--kind", "test")
@@ -336,6 +339,7 @@ func TestCheck_ConfiguredCommandWithoutBriefRecordsNoTestNames(t *testing.T) {
 	}
 }
 
+// Large: a unit test cannot see the configured command call the real brief and name the failing tests.
 func TestCheck_BriefCalledByConfiguredCommandNamesFailingTests(t *testing.T) {
 	t.Parallel()
 	if testing.Short() {
@@ -364,6 +368,7 @@ func TestCheck_BriefCalledByConfiguredCommandNamesFailingTests(t *testing.T) {
 	}
 }
 
+// Large: a unit test cannot see a real hung test killed at the hang limit and named in the output.
 func TestCheck_HangLimitKillsHungTestAndNamesIt(t *testing.T) {
 	t.Parallel()
 	if testing.Short() {
@@ -414,6 +419,7 @@ func flakySlowRepo(t *testing.T, stayslow bool, onFirst ...string) (repo, data s
 	return repo, data
 }
 
+// Large: a unit test cannot see a real slow test rerun alone under high load and the warning recorded.
 func TestCheck_SlowTestRerunUnderHighLoad(t *testing.T) {
 	t.Parallel()
 	if testing.Short() {
@@ -556,6 +562,7 @@ func TestCheck_SlowTestRerunNodeTools(t *testing.T) {
 	}
 }
 
+// Large: a unit test cannot see a real slow test judged against the limit for each config shape.
 func TestCheck_SlowLimit(t *testing.T) {
 	t.Parallel()
 	if testing.Short() {

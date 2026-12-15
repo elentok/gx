@@ -544,6 +544,7 @@ func TestCreateSession_RequestCarriesMadeWorktreeAndRebaseNote(t *testing.T) {
 	}
 }
 
+// Large: an existing dir could get its trust dialog answered, which needs a real session create.
 func TestCreateSession_ExistingDirLeavesTrustDialog(t *testing.T) {
 	t.Parallel()
 	h, ctx, evs, id, _ := startFakeSession(t, servertest.WithEnv(agentfake.ProgramTrustEnv+"=1"))
@@ -567,6 +568,7 @@ func assertTrustDialogLeft(ctx context.Context, t *testing.T, h *servertest.Harn
 	}
 }
 
+// Large: a scratch workspace could be left at the trust dialog, which needs a real session create.
 func TestCreateSession_ScratchWorkspaceAnswersTrustDialog(t *testing.T) {
 	t.Parallel()
 	store := filepath.Join(t.TempDir(), "tickets")

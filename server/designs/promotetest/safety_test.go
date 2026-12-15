@@ -52,6 +52,7 @@ func (f promoteFixture) assertNoDesignFields(t *testing.T) {
 	}
 }
 
+// Large: a Design could be replaced mid stats write, which needs the live server and a real race.
 func TestPromoteWaitsForARunningStatsWrite(t *testing.T) {
 	hooks := t.TempDir()
 	f := startPromoteWith(t, "idea", nil, func(c *server.Config) { c.StampDesignStats, c.ForkHookDir = true, hooks })

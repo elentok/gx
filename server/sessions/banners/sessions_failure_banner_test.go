@@ -83,6 +83,7 @@ func (f failureBannerFixture) stall(t *testing.T) {
 	}
 }
 
+// Large: a login failure reaching both banner and push once needs a real session, transcript poll and notifier.
 func TestFailureBanner_AuthSendsOneBanner(t *testing.T) {
 	t.Parallel()
 	f := startFailureBannerSession(t, false)
@@ -95,9 +96,17 @@ func TestFailureBanner_AuthSendsOneBanner(t *testing.T) {
 	if banners, _ = waitAlerts(f.h, 0); len(banners) != 1 {
 		t.Errorf("banners = %+v, want none more while the failure stays", banners)
 	}
+	got := waitPushes(f.h, 1)
+	if len(got) != 1 || !got[0].Urgent || got[0].Body != "Claude login error" {
+		t.Fatalf("pushes = %+v, want one urgent for the login", got)
+	}
+	if got = waitPushes(f.h, 0); len(got) != 1 {
+		t.Errorf("pushes = %+v, want none more while the failure stays", got)
+	}
 }
 
-func TestFailureBanner_StalledSendsOneBannerWhileWorking(t *testing.T) {
+// Large: a stall banner sent once, then again after the failure clears, needs the transcript poll and notifier running together.
+func TestFailureBanner_AFailureThatClearsAndReturnsSendsAgain(t *testing.T) {
 	t.Parallel()
 	f := startFailureBannerSession(t, false)
 	f.stall(t)
@@ -108,13 +117,6 @@ func TestFailureBanner_StalledSendsOneBannerWhileWorking(t *testing.T) {
 	if banners, _ = waitAlerts(f.h, 0); len(banners) != 1 {
 		t.Errorf("banners = %+v, want none more while it stays stalled", banners)
 	}
-}
-
-func TestFailureBanner_AFailureThatClearsAndReturnsSendsAgain(t *testing.T) {
-	t.Parallel()
-	f := startFailureBannerSession(t, false)
-	f.stall(t)
-	waitAlerts(f.h, 1)
 	writeTranscript(t, f.path, reply, reply)
 	waitForFailure(f.ctx, t, f.h, f.id, "")
 	time.Sleep(100 * time.Millisecond) // negative wait: several polls, so one sees it clear
@@ -124,6 +126,7 @@ func TestFailureBanner_AFailureThatClearsAndReturnsSendsAgain(t *testing.T) {
 	}
 }
 
+// Large: the banner link depending on the web listener needs a real Design session, a stall and the notifier together.
 func TestFailureBanner_CarriesTheDesignLinkOnlyWithTheWebListener(t *testing.T) {
 	t.Parallel()
 	for _, web := range []bool{true, false} {
@@ -143,6 +146,7 @@ func TestFailureBanner_CarriesTheDesignLinkOnlyWithTheWebListener(t *testing.T) 
 	}
 }
 
+// Large: the click action chosen by whether a focused TUI is connected needs a real session, a stall and the notifier together.
 func TestFailureBanner_ClickFocusesTheTUIOrCarriesTheLink(t *testing.T) {
 	t.Parallel()
 	f := startFailureBannerSession(t, true)
@@ -162,6 +166,7 @@ func TestFailureBanner_ClickFocusesTheTUIOrCarriesTheLink(t *testing.T) {
 	}
 }
 
+// Large: the Design link reaching the AFK chat post needs a real stalled session, the web listener and the chat hook together.
 func TestFailureBanner_AFKChatCarriesTheLink(t *testing.T) {
 	t.Parallel()
 	chat := newSlackHook(t)

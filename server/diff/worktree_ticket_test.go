@@ -152,6 +152,7 @@ func TestWorktreeTicketStackedLeavesOutTheBlockersCommits(t *testing.T) {
 	}
 }
 
+// Large: the base could be wrong without a run, which needs a real repo and worktree.
 func TestWorktreeTicketPausedWithoutRunDerivesItsBase(t *testing.T) {
 	t.Parallel()
 	r := newTicketRig(t)
@@ -199,6 +200,7 @@ func TestWorktreeTicketEmptyStates(t *testing.T) {
 	}
 }
 
+// Large: a queue agent could match the wrong ticket, which needs a real worktree and queue.
 func TestWorktreeQueueAgentMatchesItsTicket(t *testing.T) {
 	t.Parallel()
 	h, row, release := rigs.StartQueueChat(t, "hello")

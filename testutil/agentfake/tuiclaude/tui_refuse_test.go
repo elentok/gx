@@ -9,6 +9,7 @@ import (
 	. "github.com/elentok/gx/testutil/agentfake"
 )
 
+// Large: a worker could start while the refuse file exists, which needs the real fake TUI process.
 func TestTUIClaude_RateLimitWorkerRefusesAgainWhileTheRefuseFileExists(t *testing.T) {
 	dir := t.TempDir()
 	promptLog, refuse := filepath.Join(dir, "prompts.jsonl"), filepath.Join(dir, "refuse")

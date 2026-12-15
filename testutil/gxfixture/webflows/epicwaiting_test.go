@@ -215,6 +215,7 @@ func TestEpicWaitingScenario_CycleRefusal(t *testing.T) {
 	}
 }
 
+// Large: the release of a waiting epic needs a real server to move it out of waiting.
 func TestEpicWaitingScenario_Release(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "epic-waiting", nil, "--shape", "release")

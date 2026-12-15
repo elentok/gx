@@ -52,6 +52,7 @@ func TestAutoQueueTrigger_ReachingBranchWithTheSwitchOnCountsDownThenQueues(t *t
 	}
 }
 
+// Large: only a live server shows the branch trigger starting nothing while the switch stays off.
 func TestAutoQueueTrigger_SwitchNeverTurnedOnQueuesNothing(t *testing.T) {
 	t.Parallel()
 	f, store := startReadyMap(t, mapCase{step: "spec", implStatus: "open"})
@@ -59,6 +60,7 @@ func TestAutoQueueTrigger_SwitchNeverTurnedOnQueuesNothing(t *testing.T) {
 	noCountdownFor(t, f)
 }
 
+// Large: only a live server with a queued epic shows the trigger starting no second countdown.
 func TestAutoQueueTrigger_AnAlreadyQueuedEpicStartsNoCountdown(t *testing.T) {
 	t.Parallel()
 	f, store := startReadyMap(t, mapCase{step: "spec", implStatus: "open"})
@@ -76,6 +78,7 @@ func TestAutoQueueTrigger_AnAlreadyQueuedEpicStartsNoCountdown(t *testing.T) {
 	}
 }
 
+// Large: only a live server shows a draft epic reaching branch without starting a countdown.
 func TestAutoQueueTrigger_ADraftEpicStartsNoCountdown(t *testing.T) {
 	t.Parallel()
 	f, store := startReadyMap(t, mapCase{step: "spec", implStatus: "draft"})
@@ -84,6 +87,7 @@ func TestAutoQueueTrigger_ADraftEpicStartsNoCountdown(t *testing.T) {
 	noCountdownFor(t, f)
 }
 
+// Large: only a real server start over a design already at branch shows no countdown on boot.
 func TestAutoQueueTrigger_ADesignAtBranchWhenTheServerStartsGetsNoCountdown(t *testing.T) {
 	t.Parallel()
 	f, store := startReadyMap(t, mapCase{step: "branch", implStatus: "draft"})

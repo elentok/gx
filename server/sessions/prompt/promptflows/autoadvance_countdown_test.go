@@ -39,6 +39,7 @@ func TestAutoAdvance_RunEndSendsContinueAfterTheCountdown(t *testing.T) {
 	}
 }
 
+// Large: only a live session with a background task shows continue still being sent after the countdown.
 func TestAutoAdvance_RunEndWithBackgroundTaskSendsContinue(t *testing.T) {
 	t.Parallel()
 	f := startAdvancing(t, storeWithMapStep(t, "spec"))
@@ -55,6 +56,7 @@ func TestAutoAdvance_RunEndWithBackgroundTaskSendsContinue(t *testing.T) {
 	waitForSent(t, f, "/clear", "/gx-design map")
 }
 
+// Large: only live runs ending in grilling, a branch or no run-end show none of them starting a countdown.
 func TestAutoAdvance_EndingsThatNeverAdvance(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -102,6 +104,7 @@ func TestAutoAdvance_EndingsThatNeverAdvance(t *testing.T) {
 	}
 }
 
+// Large: only live run ends with the switch off or the design held show no countdown starting.
 func TestAutoAdvance_SwitchOffOrHeldDesignStartsNoCountdown(t *testing.T) {
 	t.Parallel()
 	for name, prevent := range map[string]func(t *testing.T, f *grillingFixture){
@@ -165,6 +168,7 @@ func wantStopped(t *testing.T, f *grillingFixture) {
 	}
 }
 
+// Large: only a live session shows pane input, cancel and a page note each stopping a running countdown.
 func TestAutoAdvance_StopsTheCountdown(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -210,6 +214,7 @@ func TestAutoAdvance_StopsTheCountdown(t *testing.T) {
 	}
 }
 
+// Large: only a live session shows the switch going off mid-countdown stopping the send.
 func TestAutoAdvance_SwitchOffDuringTheCountdownStopsTheSend(t *testing.T) {
 	t.Parallel()
 	f := startCountdown(t)
@@ -219,6 +224,7 @@ func TestAutoAdvance_SwitchOffDuringTheCountdownStopsTheSend(t *testing.T) {
 	wantStopped(t, f)
 }
 
+// Large: only a live session shows a run end with the switch off playing exactly one banner.
 func TestAutoAdvance_RunEndingWithTheSwitchOffPlaysOneBanner(t *testing.T) {
 	t.Parallel()
 	f := startAdvancing(t, storeWithMapStep(t, "spec"))
@@ -235,6 +241,7 @@ func TestAutoAdvance_RunEndingWithTheSwitchOffPlaysOneBanner(t *testing.T) {
 	}
 }
 
+// Large: only a live session shows a turn first seen mid-flight starting no countdown.
 func TestAutoAdvance_TurnSeenOnlyMidFlightStartsNoCountdown(t *testing.T) {
 	t.Parallel()
 	f := startAdvancing(t, storeWithMapStep(t, "spec"))
@@ -257,6 +264,7 @@ func TestAutoAdvance_TurnSeenOnlyMidFlightStartsNoCountdown(t *testing.T) {
 	}
 }
 
+// Large: only a real server restart shows the countdown dropped and none started on boot.
 func TestAutoAdvance_RestartDropsTheCountdownAndNeverStartsOne(t *testing.T) {
 	t.Parallel()
 	f := startAdvancing(t, storeWithMapStep(t, "spec"))

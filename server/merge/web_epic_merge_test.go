@@ -59,6 +59,7 @@ func (f *schedFixture) assertSquashedOnto(t *testing.T, before string) {
 	}
 }
 
+// Large: the web merge could skip the squash, which needs the web API and a real merge.
 func TestWeb_EpicMergeSquashesTheBranch(t *testing.T) {
 	t.Parallel()
 	f := newSchedFixture(t, map[string]servertest.TicketOpts{"01": {}, "02": {}},

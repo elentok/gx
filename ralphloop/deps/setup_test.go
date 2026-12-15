@@ -172,6 +172,7 @@ func TestInstallDependencies_NoSetup_RunsNothingAndReportsZeroSetupTime(t *testi
 	}
 }
 
+// Large: a unit test cannot see the measured install and setup durations of real child processes.
 func TestInstallDependencies_Setup_ReportsInstallAndSetupDurations(t *testing.T) {
 	t.Parallel()
 	repo := lockfileRepo(t)

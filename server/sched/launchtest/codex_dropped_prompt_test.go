@@ -17,6 +17,7 @@ import (
 
 // A Codex launch prompt the agent drops is typed once, relaunched once, then
 // pauses agent_prompt_stalled, whatever the ticket's type.
+// Large: a dropped Codex prompt shows no marker on the pane and could go unnoticed, which needs the real PTY runner over the fake codex and its transcript proof.
 func TestLaunch_CodexDroppedPromptRelaunchesOnceThenPauses(t *testing.T) {
 	for _, typ := range []string{"implement", "merge"} {
 		t.Run(typ, func(t *testing.T) {

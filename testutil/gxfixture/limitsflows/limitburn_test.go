@@ -62,6 +62,7 @@ func daysCovered(samples []wire.LimitSample, now time.Time) int {
 	return int(localMidnight(now).Sub(first).Round(24*time.Hour)/(24*time.Hour)) + 1
 }
 
+// Large: a shape could seed a history the live server reads differently, which only a started fixture shows.
 func TestLimitBurnFixture_ShapesSeedTheHistory(t *testing.T) {
 	for _, tc := range []struct {
 		shape string
@@ -143,6 +144,7 @@ func TestLimitBurnFixture_ShapesSeedTheHistory(t *testing.T) {
 	}
 }
 
+// Large: the stats shape could seed rows the live stats endpoint drops, which only a started fixture shows.
 func TestLimitBurnFixture_StatsShape(t *testing.T) {
 	r := startWith(t, "limit-burn", nil, "--shape", "stats")
 	defer r.Stop(t)
@@ -273,6 +275,7 @@ func todaysTokens(t *testing.T, socket string) map[string]float64 {
 	return out
 }
 
+// Large: the live shape could seed limits the running server shows differently, which only a started fixture shows.
 func TestLimitBurnFixtureLive(t *testing.T) {
 	r := startWith(t, "limit-burn", nil, "--shape", "live")
 	defer r.Stop(t)

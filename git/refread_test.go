@@ -18,6 +18,7 @@ func gitOut(t *testing.T, dir string, args ...string) (string, bool) {
 
 // The no-fork ref lookup must agree with `git rev-parse --verify` wherever it
 // claims an answer.
+// Large: the fast ref resolver could disagree with git on packed, tag or bare refs, which needs real git.
 func TestResolveRevFast_MatchesGit(t *testing.T) {
 	t.Parallel()
 	repo := testutil.TempRepo(t)

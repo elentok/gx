@@ -14,6 +14,7 @@ import (
 	"github.com/elentok/gx/tickets"
 )
 
+// Large: leftover markers could count as a resolved conflict, which needs a real conflicted checkout.
 func TestTrunkConflict_MarkersLeftPauseTheTicketAndKeepTheBackup(t *testing.T) {
 	t.Parallel()
 	var f *schedFixture
@@ -41,6 +42,7 @@ func TestTrunkConflict_MarkersLeftPauseTheTicketAndKeepTheBackup(t *testing.T) {
 	}
 }
 
+// Large: a resolved conflict could leave the backup or skip the landing, which needs a real conflicted checkout.
 func TestTrunkConflict_NoMarkersLeftMakesTheTicketDoneDeletesTheBackupAndLandsTheEpic(t *testing.T) {
 	t.Parallel()
 	var f *schedFixture
@@ -68,6 +70,7 @@ func TestTrunkConflict_NoMarkersLeftMakesTheTicketDoneDeletesTheBackupAndLandsTh
 	}
 }
 
+// Large: start over could lose the backed-up local files, which needs a real conflicted checkout.
 func TestTrunkConflict_StartOverRestoresTheBackupMarksDoneAndLandsTheEpic(t *testing.T) {
 	t.Parallel()
 	// The agent reports nothing, so the ticket stays open on its pause.
@@ -103,6 +106,7 @@ func TestTrunkConflict_StartOverRestoresTheBackupMarksDoneAndLandsTheEpic(t *tes
 	}
 }
 
+// Large: pruning could delete the backup of an open ticket, which needs real backup refs.
 func TestTrunkConflict_PruneKeepsAnOldRefOfAnOpenTicket(t *testing.T) {
 	t.Parallel()
 	// The agent reports nothing, so the ticket stays open.

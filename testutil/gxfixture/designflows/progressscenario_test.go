@@ -8,6 +8,7 @@ import (
 	"github.com/elentok/gx/testutil"
 )
 
+// Large: running tickets on two harnesses could stall the queue or hide the next ticket until released, which only live workers show.
 func TestRunningTicketTickScenario(t *testing.T) {
 	t.Parallel()
 	r := start(t, "running-ticket-tick")
@@ -29,6 +30,7 @@ func TestRunningTicketTickScenario(t *testing.T) {
 	r.Stop(t)
 }
 
+// Large: a recovery scenario could fail to boot a working server and web address from its seeded state, which only starting each one shows.
 func TestRecoveryScenarios_EachStartsAndPrintsItsJSON(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{"hung-pane-twice", "hung-pane-once", "hung-pane-twice-codex", "codex-drops-prompt", "verify-notes", "summary-notes", "map-evolve", "live-task-gate", "live-task-gate-codex", "live-task-gate-dirty", "slow-holder", "holder-unreachable", "classifier-outage", "launch-rejected", "launch-undecided"} {

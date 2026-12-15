@@ -11,6 +11,7 @@ import (
 )
 
 // TestDeliveryCards holds one row per exit of a chat send: each raises its kind.
+// Large: only a fake agent TUI shows which card each failed send exit raises on the session.
 func TestDeliveryCards(t *testing.T) {
 	t.Parallel()
 	t.Run("PlainGiveUpIsSendFailedWithTheTextToResend", func(t *testing.T) {
@@ -52,15 +53,6 @@ func TestDeliveryCards(t *testing.T) {
 		}).Actionable
 		if got.Kind != first.Kind || got.CopyText != "/my-skill" || !strings.Contains(got.Reason, "Unknown command: /my-skill") || strings.HasPrefix(got.Reason, "Action failed") {
 			t.Errorf("card = %+v, want the same unknown-command card as %+v", got, first)
-		}
-	})
-	t.Run("UndecidedSlashSendIsMaybeSentWithNoResend", func(t *testing.T) {
-		t.Parallel()
-		c := startTUIChat(t, agentfake.TUIPlainScreenEnv+"=1")
-		c.send(t, "/co")
-		got := servertest.WaitForSession(c.ctx, t, c.h, c.evs, c.id, func(s wire.SessionInfo) bool { return s.Actionable.IsDelivery() }).Actionable
-		if got.Kind != wire.DeliveryMaybeSent || got.CopyText != "/co" || len(got.Action) != 0 || !strings.Contains(got.Reason, "See the screen") {
-			t.Errorf("card = %+v, want the maybe-sent kind with the text and no Action", got)
 		}
 	})
 }

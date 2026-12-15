@@ -56,6 +56,7 @@ func TestMarkMerged_StampsAMergeProjectEpicAndASecondCallIsANoOp(t *testing.T) {
 	}
 }
 
+// Large: a unit test cannot see the real reflog giving the same range for both squash and rebase delivery.
 func TestMarkMerged_NoPRNumberStampsTheReflogRangeByTheSameRuleInBothDeliveryModes(t *testing.T) {
 	cases := map[string]struct {
 		trailers []string // trailer commits added to epic-a before the hand merge
@@ -135,6 +136,7 @@ func TestMarkMerged_RefusesUnfinishedWork(t *testing.T) {
 	}
 }
 
+// Large: a unit test cannot see the real fast-forward happening before the stamp while watching and fixes are stopped.
 func TestMarkMerged_OpenPRStopsWatchingCancelsFixesAndStampsAfterTheFastForward(t *testing.T) {
 	f, sha := handMergedRig(t)
 	servertest.WriteTicketWith(t, f.Store, "proj", "epic-a", "02", "fix", servertest.TicketOpts{Type: "ci-fix"})
@@ -164,6 +166,7 @@ func TestMarkMerged_OpenPRStopsWatchingCancelsFixesAndStampsAfterTheFastForward(
 	}
 }
 
+// Large: a unit test cannot see a real local main ahead of origin making the stash merge refuse.
 func TestStashMerge_RefusesWithLocalAheadWhenLocalMainHasCommitsOriginLacks(t *testing.T) {
 	f, _ := handMergedRig(t)
 	if err := os.WriteFile(filepath.Join(f.Origin.Local, "epic-a.txt"), []byte("mine"), 0o644); err != nil {
@@ -185,6 +188,7 @@ func TestStashMerge_RefusesWithLocalAheadWhenLocalMainHasCommitsOriginLacks(t *t
 	}
 }
 
+// Large: a unit test cannot see a real dirty trunk holding back merged_at until the files are clean.
 func TestMarkMerged_DirtyTrunkKeepsMergedAtEmptyUntilTheTrunkIsClean(t *testing.T) {
 	f, _ := handMergedRig(t)
 	clash := filepath.Join(f.Origin.Local, "epic-a.txt")
@@ -209,6 +213,7 @@ func TestMarkMerged_DirtyTrunkKeepsMergedAtEmptyUntilTheTrunkIsClean(t *testing.
 	}
 }
 
+// Large: a unit test cannot see real rebased commits being matched by headline when no merge commit exists.
 func TestMarkMerged_RebaseOfAPREpicIsStampedByHeadlineWithNoMergeCommit(t *testing.T) {
 	f, fork := twoCommitRig(t)
 	last := f.Origin.SimulateRebaseMerge("epic-a", false)
@@ -231,6 +236,7 @@ func handMergedChatRig(t *testing.T) (*rigs.PRFlow, func(string) int) {
 	return f, count
 }
 
+// Large: a unit test cannot see the merged notice difference between a hand mark and a watcher-detected merge.
 func TestMarkMerged_SendsNoMergedNoticeButAWatcherDetectedMergeDoes(t *testing.T) {
 	hand, handCount := handMergedChatRig(t)
 	hand.GH.Update(func(s *ghfake.State) { s.PRs[0].State = "OPEN" })

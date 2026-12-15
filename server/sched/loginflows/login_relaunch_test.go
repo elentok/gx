@@ -56,6 +56,7 @@ func (g resumeRig) waitRelaunchHeld(t *testing.T, toStart string) {
 	})
 }
 
+// Large: a restart keeping a held relaunch, with its slot release and log, needs a real restart.
 func TestClaudeLoginRestartKeepsAHeldRelaunch(t *testing.T) {
 	t.Parallel()
 	for _, relaunch := range relaunches {
@@ -128,6 +129,7 @@ func (g resumeRig) relaunchesAfterRelease(t *testing.T, resumeID string, heldLog
 }
 
 // A budget kill and a process storm mark the run the same way.
+// Large: a gx stop ending a held relaunch, with no start on login success, needs a real server.
 func TestClaudeLoginHeldRelaunchStoppedByGxStartsNoAgent(t *testing.T) {
 	t.Parallel()
 	for _, relaunch := range relaunches {
@@ -161,14 +163,11 @@ func TestClaudeLoginHeldRelaunchStoppedByGxStartsNoAgent(t *testing.T) {
 	}
 }
 
+// Large: the relaunch runs from the server's stalled-agent handling, and holds a slot release.
 func TestClaudeLoginBlockedRelaunchesNoQueueAgent(t *testing.T) {
 	t.Parallel()
-	blocks := []struct {
-		name  string
-		block func(resumeRig, *testing.T)
-	}{{"logged out", resumeRig.checkStillLoggedOut}, {"locked", resumeRig.lockKeychain}}
 	for _, relaunch := range relaunches {
-		for _, login := range blocks {
+		for _, login := range startBlocks {
 			t.Run(relaunch.name+"/"+login.name, func(t *testing.T) {
 				t.Parallel()
 				g := startResumeRig(t, "pty", nil, quickSlotRelease,

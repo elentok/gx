@@ -447,6 +447,7 @@ func (f designsFixture) createDraft(t *testing.T, req ops.DesignDraftCreateReque
 	return res
 }
 
+// Large: the create route could miss the source workspace, which needs the real route and workspaces.
 func TestWebDesignDrafts_CreateRouteJoinsSourceWorkspace(t *testing.T) {
 	t.Parallel()
 	f := startDesigns(t)

@@ -88,26 +88,23 @@ func TestSessionLoginAlert_BlockingLoginSendsNone(t *testing.T) {
 	}
 }
 
+// Large: a repeated error line sending a second alert across turns only shows with a real session, transcript and login watcher.
 func TestSessionLoginAlert_OnePerErrorLine(t *testing.T) {
 	t.Parallel()
-	for name, api := range map[string]string{"success": claudefake.APIOK, "unclear": claudefake.APIUnreach} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			f, fake := startLoginDetect(t, wire.CreateSessionRequest{}, withAlerts(true, true))
-			fake.Update(func(s *claudefake.State) { s.API = api })
+	f, fake := startLoginDetect(t, wire.CreateSessionRequest{}, withAlerts(true, true))
+	fake.Update(func(s *claudefake.State) { s.API = claudefake.APIOK })
 
-			turn(t, f, apiErrorNoStatus)
-			waitLoginAlerts(t, f, 1)
+	turn(t, f, apiErrorNoStatus)
+	waitLoginAlerts(t, f, 1)
 
-			turn(t, f, apiErrorNoStatus)
-			quietSessionPushes(t, f, 1)
+	turn(t, f, apiErrorNoStatus)
+	quietSessionPushes(t, f, 1)
 
-			turn(t, f, apiErrorNoStatus, apiErrorSecond)
-			waitLoginAlerts(t, f, 2)
-		})
-	}
+	turn(t, f, apiErrorNoStatus, apiErrorSecond)
+	waitLoginAlerts(t, f, 2)
 }
 
+// Large: the alert must wait for the slow login test request, which only a running login watcher and session show.
 func TestSessionLoginAlert_WaitsForTheTestRequest(t *testing.T) {
 	t.Parallel()
 	f, fake := startLoginDetect(t, wire.CreateSessionRequest{}, withAlerts(true, true),
@@ -121,6 +118,7 @@ func TestSessionLoginAlert_WaitsForTheTestRequest(t *testing.T) {
 	waitLoginAlerts(t, f, 1)
 }
 
+// Large: an API-key login alerting without waiting for a test request needs the real session and login watcher.
 func TestSessionLoginAlert_NotApplicableSendsAtOnce(t *testing.T) {
 	t.Parallel()
 	f, fake := startLoginDetect(t, wire.CreateSessionRequest{}, withAlerts(true, true))
@@ -133,6 +131,7 @@ func TestSessionLoginAlert_NotApplicableSendsAtOnce(t *testing.T) {
 	assertTestRequests(t, fake, 0)
 }
 
+// Large: a queue ticket run staying silent on a logout needs the scheduler, an agent turn and the login watcher together.
 func TestSessionLoginAlert_QueueAgentSendsNone(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)

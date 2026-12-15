@@ -33,6 +33,7 @@ func readFile(t *testing.T, path string) string {
 	return string(data)
 }
 
+// Large: the symlink and owner security checks need real files on disk.
 func TestHostFiles_SeedsRepoFilesAndSecondWorktree(t *testing.T) {
 	r := start(t, "host-files")
 	hf := r.HostFiles
@@ -88,6 +89,7 @@ func TestHostFiles_SeedsRepoFilesAndSecondWorktree(t *testing.T) {
 	}
 }
 
+// Large: the CORS check of the second origin needs a real server.
 func TestHostFiles_MockPageAndSecondOrigin(t *testing.T) {
 	r := start(t, "host-files")
 	hf := r.HostFiles
@@ -125,6 +127,7 @@ func TestHostFiles_MockPageAndSecondOrigin(t *testing.T) {
 	}
 }
 
+// Large: the session count, the round card's two options and the second worktree chat are asserted by no flow.
 func TestHostFiles_ChatAndTicketHoldTheLinks(t *testing.T) {
 	r := start(t, "host-files")
 	hf := r.HostFiles
@@ -183,6 +186,7 @@ func TestHostFiles_ChatAndTicketHoldTheLinks(t *testing.T) {
 	}
 }
 
+// Large: the trunk checked out nowhere only shows against real worktrees.
 func TestHostFiles_NoMainWorktreeShapeChecksOutTrunkNowhere(t *testing.T) {
 	r := startWith(t, "host-files", nil, "--shape", "no-main-worktree")
 	hf := r.HostFiles

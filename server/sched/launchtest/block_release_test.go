@@ -23,6 +23,7 @@ import (
 	"github.com/elentok/gx/tickets/ticketlog"
 )
 
+// Large: a released blocked ticket could restart without the blocker's commit, which needs real worktrees and a real merge of the blocker.
 func TestBlockRelease_ClaimedAgainOnceTheBlockerLands(t *testing.T) {
 	t.Parallel()
 	finish01 := make(chan struct{})

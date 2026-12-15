@@ -23,6 +23,7 @@ func stepBack(t *testing.T, r *running, id string) []statsspend.Window {
 	return out
 }
 
+// Large: stepping back past the cut 5h window must still land on the right older window; needs the served history.
 func TestSpendPageHistory_Claude5hStepsBackThroughTheCutWindow(t *testing.T) {
 	r := startWith(t, "spend-page", nil, "--shape", "history")
 	defer r.Stop(t)
@@ -92,6 +93,7 @@ func TestSpendPageHistory_Claude5hStepsBackThroughTheCutWindow(t *testing.T) {
 	}
 }
 
+// Large: the Codex weekly limit must not get an extra window; only the served history shows it.
 func TestSpendPageHistory_CodexWeeklyGetsNoExtraWindow(t *testing.T) {
 	r := startWith(t, "spend-page", nil, "--shape", "history")
 	defer r.Stop(t)

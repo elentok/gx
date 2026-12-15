@@ -183,6 +183,7 @@ func TestWebResume_ZeroCommitPromptKeepsTheRoundOpenAndIsLogged(t *testing.T) {
 	}
 }
 
+// Large: a finish that lands after a real zero-commit pause can only be adopted by the resume verb when the ticket, worktree and log are all real.
 func TestWebResume_ZeroCommitWithALateFinishIsAdopted(t *testing.T) {
 	t.Parallel()
 	p := pauseZeroCommit(t, false)

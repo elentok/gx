@@ -89,6 +89,7 @@ func TestHolderReadopt_SlowHolderKeepsTheRun(t *testing.T) {
 
 // A holder that never answers is retried up to the cap, then pauses with the
 // holder-alive cause; it is never relaunched.
+// Large: a holder that never answers could be relaunched over a live agent instead of pausing, which needs real re-adopt retries over time.
 func TestHolderReadopt_NeverAnswersPausesAtTheCap(t *testing.T) {
 	t.Parallel()
 	_, _, pty, path := startUnreachable(t)

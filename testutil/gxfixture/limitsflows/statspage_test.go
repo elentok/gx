@@ -243,6 +243,7 @@ func (r *running) restartWeb(t *testing.T) {
 	})
 }
 
+// Large: stats data must survive a web restart; only a real restart shows a store that is dropped or reseeded.
 func TestStatsPageFixture_DataSurvivesWebRestart(t *testing.T) {
 	r := start(t, "stats-page")
 	defer r.Stop(t)

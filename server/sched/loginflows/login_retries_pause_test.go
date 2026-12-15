@@ -95,6 +95,7 @@ func (ff *failingFixture) assertRetriesPause(ctx context.Context, t *testing.T, 
 	}
 }
 
+// Large: three failed continues pausing the ticket, then Retry merging, need real transcripts and a server.
 func TestClaudeLoginHoldPausesAQueueAgentAfterThreeFailedTries(t *testing.T) {
 	t.Parallel()
 	ff := newFailingFixture(t, func(f *servertest.SchedFixture, p *servertest.Turn) {
@@ -127,6 +128,7 @@ func TestClaudeLoginHoldPausesAQueueAgentAfterThreeFailedTries(t *testing.T) {
 }
 
 // Covers settleRun's check on the finish path's error.
+// Large: the finish-path error check stopping the resolver, then Retry creating a new one, needs real git.
 func TestClaudeLoginHoldPausesTheParentOfAMergeConflictAgentAfterThreeFailedTries(t *testing.T) {
 	t.Parallel()
 	var resolvers atomic.Int32

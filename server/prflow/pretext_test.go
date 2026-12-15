@@ -140,6 +140,7 @@ func prTextTickets(f *rigs.PRFlow) (all []tickets.Ticket) {
 	return all
 }
 
+// Large: a unit test cannot see a valid resolution leaving a done ticket whose text the real store returns.
 func TestPRText_ValidResolutionLeavesADoneTicketAndLatestTextReturnsIt(t *testing.T) {
 	f := rigs.StartPRFlow(t, rigs.PRFlowOpts{})
 	head := servertest.GitOut(t, f.Origin.Local, "rev-parse", "HEAD")
@@ -172,6 +173,7 @@ func TestPRText_ValidResolutionLeavesADoneTicketAndLatestTextReturnsIt(t *testin
 	}
 }
 
+// Large: a unit test cannot see an invalid resolution cancelling its ticket and forking the next one in the real store.
 func TestPRText_InvalidResolutionCancelsAndForksTheNext(t *testing.T) {
 	cases := map[string]string{
 		"empty body":    "Title: T\nBody:\n",
@@ -196,6 +198,7 @@ func TestPRText_InvalidResolutionCancelsAndForksTheNext(t *testing.T) {
 	}
 }
 
+// Large: a unit test cannot see the retry cap stopping after three invalid tries across real forked tickets.
 func TestPRText_ThreeInvalidTriesStorePRTextFailedAndForkNoFourth(t *testing.T) {
 	f := rigs.StartPRFlow(t, rigs.PRFlowOpts{})
 	run := runPRText(t, f, "", []string{"Title: T\nBody:\n", "Body:\nx", "Title:\nBody:\ny"})

@@ -109,6 +109,7 @@ func TestRecoveryPush_PauseSendsChatWordsWithOrWithoutChat(t *testing.T) {
 	}
 }
 
+// Large: the push must wait out the recovery hold and stay silent for a recovered pause, which needs a real server pause with a held remedy.
 func TestRecoveryPush_HeldPauseWaitsAndRecoveredPauseSendsNone(t *testing.T) {
 	t.Parallel()
 	t.Run("held then expired", func(t *testing.T) {

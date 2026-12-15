@@ -5,6 +5,7 @@ import (
 	"testing"
 )
 
+// Large: settings could show only one of the seeded env lists, which needs the live server and the web page.
 func TestEnvVars_SettingsShowsBothSeededLists(t *testing.T) {
 	t.Parallel()
 	r := start(t)

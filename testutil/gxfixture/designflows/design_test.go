@@ -153,6 +153,7 @@ func roundLabels(chat wire.SessionChatResponse) []string {
 	return labels
 }
 
+// Large: the design step, the trunk files and the chat rounds could fall out of step across the live server, git and the agent, which a smaller test cannot see.
 func TestDesignScenario_SeededMapAndScriptedChat(t *testing.T) {
 	t.Parallel()
 	r := start(t, "design")
@@ -193,6 +194,7 @@ func TestDesignScenario_SeededMapAndScriptedChat(t *testing.T) {
 	r.Stop(t)
 }
 
+// Large: with two live sessions on one map the wrong one could play the scripted round, which only the real server and agents show.
 func TestDesignTwoLiveScenario_TwoSessionsNewestPlaysRoundOne(t *testing.T) {
 	r := start(t, "design-two-live")
 	var list []wire.SessionInfo
@@ -268,6 +270,7 @@ func agentTexts(chat wire.SessionChatResponse) []string {
 	return texts
 }
 
+// Large: the fake agent could play its scripted turns out of order or end a run wrongly under the live server, which a smaller test cannot see.
 func TestDesignScripts_FakeAgentPlaysTheTurns(t *testing.T) {
 	t.Parallel()
 	const runEnd = "scripted run is over"
@@ -365,6 +368,7 @@ func (r *running) waitLaunchModels(t *testing.T, want []string) {
 	t.Fatalf("launch models = %v, want %v", got, want)
 }
 
+// Large: a session could launch on the wrong model or effort for its map's tier, which only the real launch arguments and replies show.
 func TestDesignModelTiersScenario_TierPerMapAndLaunchArgs(t *testing.T) {
 	r := start(t, "design-model-tiers")
 	want := map[string]string{
@@ -397,6 +401,7 @@ func TestDesignModelTiersScenario_TierPerMapAndLaunchArgs(t *testing.T) {
 	r.Stop(t)
 }
 
+// Large: a continue could restart on the wrong model, or a stale model slug could be accepted instead of failing the session, which only a live relaunch shows.
 func TestChartingHandoffScenario_ContinueRestartsOnWorkerOrFailsOnStaleSlug(t *testing.T) {
 	r := start(t, "charting-handoff")
 	tickets := []string{"demo:handoff-auto", "demo:handoff-manual", "stale:handoff-stale"}
@@ -425,6 +430,7 @@ func TestChartingHandoffScenario_ContinueRestartsOnWorkerOrFailsOnStaleSlug(t *t
 	r.Stop(t)
 }
 
+// Large: a session could be flagged as waiting on a grilling round too early or never, which only the live status and chat together show.
 func TestDesignQuestionWaitScenario_ReleasingTheHoldMakesTheSessionWaitOnAGrillingRound(t *testing.T) {
 	t.Parallel()
 	r := start(t, "design-question-wait")

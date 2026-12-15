@@ -18,6 +18,7 @@ import (
 	"github.com/elentok/gx/server/wire"
 )
 
+// Large: claims could continue on a missing trunk, which needs the scheduler and a project file.
 func TestMissingTrunk_UnknownBranchStopsClaimsUntilCreated(t *testing.T) {
 	t.Parallel()
 	missingTrunkCase(t, `trunk "develop" from project.json is not a local branch`,
@@ -25,6 +26,7 @@ func TestMissingTrunk_UnknownBranchStopsClaimsUntilCreated(t *testing.T) {
 		func(f *schedFixture) { f.Git(t, "branch", "develop") })
 }
 
+// Large: claims could continue on an unreadable project file, which needs the scheduler and a project file.
 func TestMissingTrunk_UnreadableProjectFileStopsClaimsUntilFixed(t *testing.T) {
 	t.Parallel()
 	projectFile := func(f *schedFixture) string { return filepath.Join(f.Store, "proj", "project.json") }
@@ -120,6 +122,7 @@ func countUntil(ctx context.Context, t *testing.T, evs <-chan wire.Event, counts
 	}
 }
 
+// Large: a stale missing-trunk state could outlive the queue, which needs the scheduler run.
 func TestMissingTrunk_EmptiedQueueForgetsTheStateSilently(t *testing.T) {
 	t.Parallel()
 	f := newSchedFixture(t, map[string]servertest.TicketOpts{"01": {}},

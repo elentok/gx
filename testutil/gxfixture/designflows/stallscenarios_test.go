@@ -94,6 +94,7 @@ func (r *running) toggleVim(t *testing.T) {
 	}
 }
 
+// Large: a real terminal in vim mode turns the first nudge keystroke into a stray character that a smaller test cannot see.
 func TestStallVimScenario_AToggleToVimGetsTheNudgeWithNoStrayCharacter(t *testing.T) {
 	t.Parallel()
 	r := start(t, "stall-vim")
@@ -114,6 +115,7 @@ func TestStallVimScenario_AToggleToVimGetsTheNudgeWithNoStrayCharacter(t *testin
 	r.Stop(t)
 }
 
+// Large: the nudge typed into a real terminal must not gain a stray leading character, which only the live pty input shows.
 func TestStallVimScenario_NormalSettingsGetTheNudgeWithNoStrayCharacter(t *testing.T) {
 	t.Parallel()
 	r := start(t, "stall-vim")
@@ -128,6 +130,7 @@ func TestStallVimScenario_NormalSettingsGetTheNudgeWithNoStrayCharacter(t *testi
 	r.Stop(t)
 }
 
+// Large: a stalled agent that leaves an i in its input must not make the nudge retry pause the ticket, which needs the live terminal and server together.
 func TestStallLeavesIScenario_TheNudgeRetrySucceedsAndTheTicketIsNotPaused(t *testing.T) {
 	t.Parallel()
 	r := start(t, "stall-leaves-i")
@@ -137,6 +140,7 @@ func TestStallLeavesIScenario_TheNudgeRetrySucceedsAndTheTicketIsNotPaused(t *te
 	r.Stop(t)
 }
 
+// Large: a launch prompt typed before the agent registry fills is lost, and only a live agent and server show the nudge loop recovering it.
 func TestLateRegistryScenario_TheLaunchPromptIsNudgedUntilATurnStarts(t *testing.T) {
 	t.Parallel()
 	r := start(t, "late-registry")
@@ -149,6 +153,7 @@ func TestLateRegistryScenario_TheLaunchPromptIsNudgedUntilATurnStarts(t *testing
 // A long verify relaunch note must not reach the typed prompt: the fake TUI
 // takes a long typed skill prompt as a paste, and then the skill never runs
 // and the ticket never finishes.
+// Large: a long typed prompt becomes a paste in a real terminal, so the skill never runs, and only the live pty shows it.
 func TestLongVerifyNoteScenario_TheSkillRunsAsACommandNotAPaste(t *testing.T) {
 	t.Parallel()
 	r := start(t, "long-verify-note")
@@ -156,6 +161,7 @@ func TestLongVerifyNoteScenario_TheSkillRunsAsACommandNotAPaste(t *testing.T) {
 	r.Stop(t)
 }
 
+// Large: with no user record in the transcript the nudge could lose the original skill prompt, which only a live run end to end shows.
 func TestNoUserRecordScenario_TheStallNudgeCarriesTheOriginalSkillPrompt(t *testing.T) {
 	t.Parallel()
 	r := start(t, "no-user-record")

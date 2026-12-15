@@ -30,6 +30,7 @@ func TestCodexBlockedReport_BlocksUntilTheWorkingReport(t *testing.T) {
 	}
 }
 
+// Large: a blocked session could send title updates, which needs a live session over several ticks.
 func TestCodexTitleBlink_BlockedSessionSendsNoUpdate(t *testing.T) {
 	t.Parallel()
 	f := rigs.StartCodexPromptSession(t)

@@ -20,6 +20,7 @@ func (r *running) oneOffRows(t *testing.T) []oneofflist.OneOffListRow {
 	return list.OneOffs
 }
 
+// Large: the new-address regression and every row need a started fixture.
 func TestOneOffsPageScenario_FullShapeHoldsEveryRow(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "one-offs-page", nil)

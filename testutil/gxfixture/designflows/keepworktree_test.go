@@ -49,6 +49,7 @@ func (r *running) askedWorktree(t *testing.T) string {
 	return ""
 }
 
+// Large: a waiting ticket's worktree could be removed while a second ticket runs or before the answer, which only a live queue shows.
 func TestKeepWorktreeScenario_TheAskedFileSurvivesTheAnswerAndASecondTicketRuns(t *testing.T) {
 	t.Parallel()
 	r := start(t, "keep-worktree")
@@ -72,6 +73,7 @@ func TestKeepWorktreeScenario_TheAskedFileSurvivesTheAnswerAndASecondTicketRuns(
 	r.Stop(t)
 }
 
+// Large: the real unmodified pty agent could leave its worktree to be cleaned away while the ticket waits for an answer.
 func TestKeepAgentScenario_TheUnmodifiedPtyFixtureKeepsTheAskedWorktree(t *testing.T) {
 	t.Parallel()
 	r := start(t, "keep-agent")
@@ -99,6 +101,7 @@ func (r *running) waitWorktreeGone(t *testing.T, path, after string) {
 	}
 }
 
+// Large: a cancel in the live server could leave the kept worktree of a paused ticket behind in git.
 func TestKeepCleanupScenario_CancellingThePausedTicketRemovesItsWorktree(t *testing.T) {
 	t.Parallel()
 	r := start(t, "keep-cleanup")
@@ -113,6 +116,7 @@ func TestKeepCleanupScenario_CancellingThePausedTicketRemovesItsWorktree(t *test
 	r.Stop(t)
 }
 
+// Large: an epic merge against a real git repo could leave a stale iteration worktree registered, which a smaller test cannot see.
 func TestKeepCleanupScenario_MergingTheEpicRemovesALeftoverIterationWorktree(t *testing.T) {
 	t.Parallel()
 	r := start(t, "keep-cleanup")
@@ -138,6 +142,7 @@ func TestKeepCleanupScenario_MergingTheEpicRemovesALeftoverIterationWorktree(t *
 	r.Stop(t)
 }
 
+// Large: the cleanup scan could misclassify real worktrees and epics as git actually sees them, which a smaller test with fake git state cannot see.
 func TestCleanupScenario_EveryCaseIsInGitAndTheScanClassifiesIt(t *testing.T) {
 	t.Parallel()
 	r := start(t, "cleanup")

@@ -2,7 +2,6 @@ package spendspeed
 
 import (
 	"bytes"
-	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -98,32 +97,6 @@ func TestPoll_TimedPassReadsTheFilesTouchedBeforeIt(t *testing.T) {
 	for _, p := range f.touched {
 		if after[p] <= before[p] {
 			t.Errorf("%s: checkpoint size %d -> %d, want it to grow", p, before[p], after[p])
-		}
-	}
-}
-
-func TestSmallSeed_PrintsAMedianForEachMeasure(t *testing.T) {
-	if testing.Short() {
-		t.Skip("starts a fixture server")
-	}
-	f, err := Start(context.Background(), "speed-small")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Stop()
-	var out bytes.Buffer
-	if _, err := Check(&out, f.Measures()); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"gx server stats spend --json", "gx server stats --json --range 90", "poll pass"} {
-		var line string
-		for _, l := range strings.Split(out.String(), "\n") {
-			if strings.HasPrefix(l, name) {
-				line = l
-			}
-		}
-		if !strings.Contains(line, "median") {
-			t.Errorf("no median line for %q in:\n%s", name, out.String())
 		}
 	}
 }

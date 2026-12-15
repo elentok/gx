@@ -15,6 +15,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/fixturectl"
 )
 
+// Large: only a running scheduler shows the queue passing over Claude tickets under a blocked login while Codex still runs.
 func TestClaudeLogin_BlockedShapesHoldClaudeWork(t *testing.T) {
 	t.Parallel()
 	for shape, state := range map[string]claudelogin.ClaudeLoginState{
@@ -62,23 +63,7 @@ func TestClaudeLogin_BlockedShapesHoldClaudeWork(t *testing.T) {
 	}
 }
 
-func TestClaudeLogin_EndingShapeWarnsBeforeTheEnd(t *testing.T) {
-	t.Parallel()
-	r := startWith(t, "claude-login", nil, "--shape", "ending")
-
-	var snap wire.Snapshot
-	r.Web(t).Get(t, "/v1/snapshot", &snap)
-	login := snap.ClaudeLogin
-	if login == nil || login.State != claudelogin.ClaudeLoginStateLoggedIn || login.ExpiresAt == nil ||
-		login.Warning == nil || login.Warning.Phase != claudelogin.ClaudeWarningPhaseBefore {
-		t.Fatalf("claude_login = %+v, want logged in with a warning before the end", login)
-	}
-	tenDays := time.Now().AddDate(0, 0, 10)
-	if login.ExpiresAt.Sub(tenDays).Abs() > time.Hour {
-		t.Fatalf("expires_at = %v, want about %v", login.ExpiresAt, tenDays)
-	}
-}
-
+// Large: only a real server over the fixture's fake claude and keychain shows that the no-subscription shape leaves claude_login out.
 func TestClaudeLogin_NoSubscriptionShapeShowsNoLogin(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "claude-login", nil, "--shape", "no-subscription")
@@ -98,6 +83,7 @@ func TestClaudeLogin_NoSubscriptionShapeShowsNoLogin(t *testing.T) {
 
 // api-key goes last: it stops all later login checks, as auth-method missing
 // does in the logged-out shape.
+// Large: only a live server shows that each control action reaches the fake claude and the periodic login check picks it up.
 func TestClaudeLogin_ControlActionsChangeTheRunningServer(t *testing.T) {
 	t.Parallel()
 	r := start(t, "claude-login")

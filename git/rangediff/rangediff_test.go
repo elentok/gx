@@ -191,6 +191,7 @@ func TestFileListFlags(t *testing.T) {
 	}
 }
 
+// Large: the truncated flag could be wrong at the file limit, which needs a real commit of that many files.
 func TestFileListTruncatedPastLimit(t *testing.T) {
 	t.Parallel()
 	dir := testutil.TempRepo(t)

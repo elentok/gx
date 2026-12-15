@@ -104,6 +104,7 @@ func TestEpicDiffScenario_Stacked(t *testing.T) {
 	}
 }
 
+// Large: the git state of a merged epic range cannot be seen without real repositories.
 func TestEpicDiffScenario_Merged(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "epic-diff", nil, "--shape", "merged")
@@ -207,6 +208,7 @@ func TestEpicDiffScenario_StampedRangeShapes(t *testing.T) {
 	}
 }
 
+// Large: the git state of a running epic range cannot be seen without real repositories.
 func TestEpicDiffScenario_Running(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "epic-diff", nil, "--shape", "running")
@@ -274,6 +276,7 @@ func (r *running) mergedAt(t *testing.T, epic string) bool {
 	return false
 }
 
+// Large: the git state of a PR epic range cannot be seen without real repositories.
 func TestEpicDiffScenario_PR(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "epic-diff", nil, "--shape", "pr")
@@ -371,6 +374,7 @@ func reflogLines(t *testing.T, dir string) [][2]string {
 	return lines
 }
 
+// Large: the git state of a backfilled epic range cannot be seen without real repositories.
 func TestEpicDiffScenario_Backfill(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "epic-diff", nil, "--shape", "backfill")

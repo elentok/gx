@@ -59,6 +59,7 @@ func lastLine(out string) string {
 	return lines[len(lines)-1]
 }
 
+// Large: a unit test cannot see a real go test run write each test's duration into the index.
 func TestBrief_GoTestIndexRecordsTestDurations(t *testing.T) {
 	t.Parallel()
 	data := cmdtest.EnvValue(cmdtest.EnvFor(t), "XDG_DATA_HOME")
@@ -137,6 +138,7 @@ func TestBrief_GoTestPass(t *testing.T) {
 	}
 }
 
+// Large: a unit test cannot see a real hung go test killed by the hang limit and named.
 func TestBrief_GoTestHangKillsAndNamesTest(t *testing.T) {
 	t.Parallel()
 	data := cmdtest.EnvValue(cmdtest.EnvFor(t), "XDG_DATA_HOME")
@@ -373,6 +375,7 @@ func TestBrief_UsageErrorsExit2WithOneLine(t *testing.T) {
 	}
 }
 
+// Large: a unit test cannot see real repeat runs executed one after another with their combined result.
 func TestBrief_RepeatRuns(t *testing.T) {
 	dir := goModule(t)
 	out, code := runBriefCmd(t, dir, "go-test", "--repeat", "3", "--parallel", "2")
@@ -437,6 +440,7 @@ func countLines(t *testing.T, path string) int {
 	return strings.Count(string(b), "\n")
 }
 
+// Large: a unit test cannot see the real go test cache skip a repeat run unless the count flag is kept.
 func TestBrief_RepeatExecutesEveryRunDespiteTheGoTestCache(t *testing.T) {
 	for _, tc := range []struct {
 		name string

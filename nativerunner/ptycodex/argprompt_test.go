@@ -131,6 +131,7 @@ func TestPtyCodex_PromptInArgsAcceptsACodexBusyBeforeItWasIdle(t *testing.T) {
 	}
 }
 
+// Large: a dropped arg prompt could be resent, which needs the real turn-start wait on a pty.
 func TestPtyCodex_DroppedArgPromptWaitsTheTurnStartTimeoutWithoutAResend(t *testing.T) {
 	t.Parallel()
 	p, _ := codexRunner(t, codex.CodexIDEnv+"=thread-argdrop", codex.CodexDropPromptEnv+"=1")

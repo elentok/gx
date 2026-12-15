@@ -292,6 +292,7 @@ func TestDesignCleanup_StepMovingToBranchWithDirtyWorktreeKeepsBothAndWarns(t *t
 	}
 }
 
+// Large: a rescan could run the check again, which needs the live scan loop on real files.
 func TestDesignCleanup_RescanWithoutStepChangeDoesNotCheckAgain(t *testing.T) {
 	t.Parallel()
 	f := startDesignsAt(t, "create-tickets", func(c *server.Config) { c.SessionExitCleanupDelay = 600 * time.Millisecond })

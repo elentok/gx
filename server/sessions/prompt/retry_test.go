@@ -40,6 +40,7 @@ func (f promptFixture) seedActionable(t *testing.T, a wire.SessionActionable) {
 	waitForSession(f.ctx, t, f.h, f.evs, f.id, func(s wire.SessionInfo) bool { return s.Actionable.Reason == a.Reason })
 }
 
+// Large: a draft that will not clear could loop or type over the person's text, which needs the live server and a pane.
 func TestRetry(t *testing.T) {
 	t.Parallel()
 	for _, blocking := range []string{wire.BlockingDraft, wire.BlockingStarting} {

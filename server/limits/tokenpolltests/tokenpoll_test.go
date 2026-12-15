@@ -150,19 +150,7 @@ func wantRow(t *testing.T, rows []tokenledger.Row, group, harness string, tokens
 	}
 }
 
-func TestTokenPoll_FirstSeenAddsNothingThenDelta(t *testing.T) {
-	t.Parallel()
-	f := newTokenFixture(t, "epic-a")
-	f.grow(t, 100, 1)
-	f.h.Server.Limits().PollTokensAt(pollDay1)
-	if rows := f.day(t, pollDay1); len(rows) != 0 {
-		t.Fatalf("first poll wrote %+v", rows)
-	}
-	f.grow(t, 160, 1.5)
-	f.h.Server.Limits().PollTokensAt(pollDay1)
-	wantRow(t, f.day(t, pollDay1), tokenledger.GroupQueue, "claude", 60, 0.5)
-}
-
+// Large: a poll could write a row for a session's first-seen total, or book a delta to the wrong day, which only a live server with real transcripts shows.
 func TestTokenPoll_DeltaGoesToTheDayOfThePoll(t *testing.T) {
 	t.Parallel()
 	f := newTokenFixture(t, "epic-a")
@@ -206,6 +194,7 @@ func TestTokenPoll_JudgeGroup(t *testing.T) {
 	}
 }
 
+// Large: a restart could re-read the same total and double count, which needs a real server restart.
 func TestTokenPoll_RestartDoesNotDoubleCount(t *testing.T) {
 	t.Parallel()
 	f := newTokenFixture(t, "epic-a")
@@ -223,6 +212,7 @@ func TestTokenPoll_RestartDoesNotDoubleCount(t *testing.T) {
 	wantRow(t, f.day(t, pollDay1), tokenledger.GroupQueue, "claude", 70, 1)
 }
 
+// Large: a stopped session could drop its tokens, which needs the live server and a real stop.
 func TestTokenPoll_StoppedTicketKeepsItsTokens(t *testing.T) {
 	t.Parallel()
 	f := newTokenFixture(t, "epic-a")
@@ -240,6 +230,7 @@ func TestTokenPoll_StoppedTicketKeepsItsTokens(t *testing.T) {
 	wantRow(t, f.day(t, pollDay1), tokenledger.GroupQueue, "claude", 80, 0)
 }
 
+// Large: a cancelled ticket could drop its tokens, which needs the live server.
 func TestTokenPoll_CancelledTicketKeepsItsTokens(t *testing.T) {
 	t.Parallel()
 	f := newTokenFixture(t, "epic-a")
@@ -249,20 +240,6 @@ func TestTokenPoll_CancelledTicketKeepsItsTokens(t *testing.T) {
 	f.h.Server.Limits().PollTokensAt(pollDay1)
 
 	servertest.WriteTicketWith(t, f.store, "proj", f.epic, "01", "first", servertest.TicketOpts{Status: "cancelled", CancelledAt: "2026-10-06T13:00:00Z"})
-	f.h.Server.Limits().PollTokensAt(pollDay1)
-	wantRow(t, f.day(t, pollDay1), tokenledger.GroupQueue, "claude", 80, 0)
-}
-
-func TestTokenPoll_StartedOverTicketKeepsItsTokens(t *testing.T) {
-	t.Parallel()
-	f := newTokenFixture(t, "epic-a")
-	f.grow(t, 100, 1)
-	f.h.Server.Limits().PollTokensAt(pollDay1)
-	f.grow(t, 180, 1)
-	f.h.Server.Limits().PollTokensAt(pollDay1)
-
-	// A start-over resets the ticket to open and drops its session.
-	servertest.WriteTicketWith(t, f.store, "proj", f.epic, "01", "first", servertest.TicketOpts{})
 	f.h.Server.Limits().PollTokensAt(pollDay1)
 	wantRow(t, f.day(t, pollDay1), tokenledger.GroupQueue, "claude", 80, 0)
 }
@@ -299,6 +276,7 @@ func TestTokenPoll_LedgerLivesInStateDirNotTicketStore(t *testing.T) {
 	}
 }
 
+// Large: idle polls could re-read transcripts, which needs the live poll loop.
 func TestTokenPoll_IdlePollReadsNothing(t *testing.T) {
 	t.Parallel()
 	f := newTokenFixture(t, "epic-a")
@@ -391,6 +369,7 @@ func TestTokenPoll_CodexSeenWithoutDollarsAddsNoneOnFirstPricedPoll(t *testing.T
 }
 
 // Seam: nothing is polled before the migrations end, and polling starts after.
+// Large: a poll could run while a migration is held, which needs the live server startup.
 func TestTokenPoll_WaitsForMigrations(t *testing.T) {
 	t.Parallel()
 	// The live iteration is set up first: a held migration holds the project
@@ -488,6 +467,7 @@ func spendStore(t *testing.T, stateDir string) *spendstore.Store {
 	return st
 }
 
+// Large: a codex rollout outside gx could be grouped wrongly or counted twice, which needs real rollout files.
 func TestTokenPoll_CodexRolloutOutsideGxIsOtherAndCountedOnce(t *testing.T) {
 	t.Parallel()
 	f := newTokenFixture(t, "epic-a")

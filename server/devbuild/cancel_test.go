@@ -66,6 +66,7 @@ func cancelBuild(t *testing.T, b *devbuild.Builder) {
 	}
 }
 
+// Large: only real processes show that a cancel kills a make whose children ignore SIGTERM and that the state waits for the whole group.
 func TestCancel_StopsTheWholeGroup(t *testing.T) {
 	t.Parallel()
 	for name, onTerm := range map[string]string{
@@ -127,6 +128,7 @@ func TestCancel_StopsTheWholeGroup(t *testing.T) {
 	}
 }
 
+// Large: only a real make with children shows Close stopping the whole group and refusing later starts.
 func TestClose_StopsTheRunningBuildAndRefusesStarts(t *testing.T) {
 	t.Parallel()
 	fake := newFakeMake(t, withChildren(""))
@@ -145,6 +147,7 @@ func TestClose_StopsTheRunningBuildAndRefusesStarts(t *testing.T) {
 	}
 }
 
+// Large: only real leftover children of a make that already succeeded show Close waiting for their stop.
 func TestClose_WaitsForAnEndedBuildsGroup(t *testing.T) {
 	t.Parallel()
 	// make succeeds and leaves its children behind.
@@ -176,6 +179,7 @@ func cancelRoute(t *testing.T, h *servertest.Harness) ops.DevBuildCancelResult {
 
 func withGrace(c *server.Config) { c.DevBuildKillGrace = testGrace }
 
+// Large: a running build must keep its own result when the dev checkout is changed or removed by a config reload, which needs a real server and make.
 func TestRoutes_CancelAfterTheCheckoutIsRemoved(t *testing.T) {
 	t.Parallel()
 	checkout := vitetest.WriteDevCheckout(t, true)
@@ -235,6 +239,7 @@ func TestRoutes_CancelAfterTheCheckoutIsRemoved(t *testing.T) {
 	}
 }
 
+// Large: a server restart must wait out the grace and kill the make group, which needs a real server and real child processes.
 func TestRoutes_ServerStopStopsTheBuild(t *testing.T) {
 	t.Parallel()
 	fake := newFakeMake(t, withChildren(""))

@@ -463,6 +463,7 @@ func TestSweep_BrokenOneOffsKeepTheRootQueued(t *testing.T) {
 	}
 }
 
+// Large: racing submits could lose an item, which needs real concurrent submits and the sweep.
 func TestSweep_RacingSubmitsNeverLoseTheQueueItem(t *testing.T) {
 	t.Parallel()
 	store := t.TempDir()

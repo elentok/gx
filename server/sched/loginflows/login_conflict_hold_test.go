@@ -42,6 +42,7 @@ func heldResolver(t *testing.T, fake *claudefake.Fake) (f *servertest.SchedFixtu
 	return f, continued
 }
 
+// Large: a held resolver continuing once after the release needs a real server, git and a merge.
 func TestClaudeLoginHoldKeepsAMergeConflictAgentUntilTheLoginWorks(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
@@ -69,6 +70,7 @@ func TestClaudeLoginHoldKeepsAMergeConflictAgentUntilTheLoginWorks(t *testing.T)
 	}
 }
 
+// Large: a server stop keeping the cherry-pick open and the resolver alive needs real git and a stop.
 func TestClaudeLoginHoldKeepsTheCherryPickOnAServerStop(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
@@ -100,6 +102,7 @@ func TestClaudeLoginHoldKeepsTheCherryPickOnAServerStop(t *testing.T) {
 }
 
 // A budget kill and a process storm mark the run the same way.
+// Large: a gx stop of a held resolver pausing the ticket, with no restart on login success, needs a real server.
 func TestClaudeLoginHoldOfAMergeConflictAgentEndsOnAGxStop(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
@@ -127,6 +130,7 @@ func TestClaudeLoginHoldOfAMergeConflictAgentEndsOnAGxStop(t *testing.T) {
 	}
 }
 
+// Large: the finish-check path ending on a login error, and its registry row, need a real server.
 func TestClaudeLoginHoldInAFinishCheckShowsInTheRegistry(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)

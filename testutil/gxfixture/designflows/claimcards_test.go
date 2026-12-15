@@ -10,6 +10,7 @@ import (
 	"github.com/elentok/gx/testutil/agentfake"
 )
 
+// Large: the round could hold the wrong number of questions for a real agent's claims on either harness, which a smaller test cannot see.
 func TestClaimCardsScenario_RoundHoldsOneQuestionPerWrongClaim(t *testing.T) {
 	t.Parallel()
 	for _, harness := range []string{"claude", "codex"} {

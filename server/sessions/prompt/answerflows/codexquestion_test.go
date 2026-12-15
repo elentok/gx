@@ -167,6 +167,7 @@ func wantKeys(t *testing.T, f rigs.PromptFixture, want ...string) {
 	}
 }
 
+// Large: digits could map to the wrong rows or answers match the wrong ID, which needs the live server and a pane.
 func TestSessionAnswer_CodexQuestionDigitsSubmitOnTheLastAndMatchByID(t *testing.T) {
 	t.Parallel()
 	f := startCodexQuestionSession(t)
@@ -310,6 +311,7 @@ func shownWith(index int, mutate func(*agentfake.QuestionSpec)) []agentfake.Ques
 	return qs
 }
 
+// Large: a mismatch could send a wrong answer, which needs the live server and a pane.
 func TestSessionAnswer_CodexQuestionMismatchStopsWithTheRightOutcome(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -382,6 +384,7 @@ func TestSessionAnswer_CodexQuestionWrappedQuestionIsNotAMismatch(t *testing.T) 
 
 // A Fix agent is not a plain chat: an open question call is no codex card and
 // sends no Question push.
+// Large: a fix session could show a codex card or Question push, which needs the live server.
 func TestCodexQuestion_FixSessionListsNoCodexCard(t *testing.T) {
 	t.Parallel()
 	chatHook := rigs.NewSlackHook(t)

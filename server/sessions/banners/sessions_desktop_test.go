@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/testutil/agentfake"
 )
 
+// Large: the desktop switch silencing banner and sound but not the push needs a real session through all notifier channels.
 func TestSessionDesktop_SwitchOffGivesNoBannerNoSoundAndKeepsThePush(t *testing.T) {
 	t.Parallel()
 	h, ctx, evs, id, conv := startBannerSession(t, servertest.WithChannel("desktop", false, nil))

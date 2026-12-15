@@ -15,6 +15,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/spec"
 )
 
+// Large: the seeded drafts only exist in a started fixture, and the flow covers part of them.
 func TestBulkActions_SeedsADraftAndAnEmptyDraft(t *testing.T) {
 	t.Parallel()
 	r := start(t, "bulk-actions")
@@ -48,6 +49,7 @@ func TestBulkActions_SeedsADraftAndAnEmptyDraft(t *testing.T) {
 	}
 }
 
+// Large: the seeded cards, agents, workspaces and archived epics only exist in a started fixture.
 func TestBulkActions_SeedsCardsAgentsWorkspacesAndArchivedEpics(t *testing.T) {
 	t.Parallel()
 	r := start(t, "bulk-actions")

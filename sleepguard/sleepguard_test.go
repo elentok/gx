@@ -72,7 +72,7 @@ var allowed = map[string]int{
 	"ralphloop/notify/eventlog_notify_test.go":                         2,
 	"ralphloop/ticketops/resumeticket_test.go":                         1,
 	"ralphloop/notify/slack_transport_test.go":                         4, // 15 renamed slack_eventsink_test.go and dropped its entry by mistake
-	"ralphloop/notify/telegram_transport_test.go":                      7, // same rename as slack_transport_test.go
+	"ralphloop/notify/telegram_transport_test.go":                      6, // same rename as slack_transport_test.go
 	"server/budget/grace_test.go":                                      5,
 	"server/budget/limits_test.go":                                     2,
 	"server/configreload_chat_test.go":                                 2,
@@ -84,7 +84,7 @@ var allowed = map[string]int{
 	"server/merge/handmerged_test.go":                                  2, // negative waits: an out-of-scope epic is not probed; a PR epic is not stamped
 	"server/sched/fill_order_test.go":                                  1, // negative wait: a wrong later launch would show within a beat
 	"server/sched/launchtest/headless_block_reclaim_test.go":           2,
-	"server/health/healthprocs_test.go":                                4,
+	"server/health/healthprocs_test.go":                                3,
 	"server/merge/latefinish_test.go":                                  1,
 	"server/limits/spendlimit/release_test.go":                         1, // negative wait: no continue arrives within the release poll
 	"server/limits/usage_codex_test.go":                                1, // negative wait: a limits-changed event would pass the event coalescer within it
@@ -116,7 +116,7 @@ var allowed = map[string]int{
 	"server/sessions/watchflows/sessionchatwatch_test.go":              3, // includes a negative wait: a turn that reaches no model leaves the switch unconfirmed
 	"server/sessions/prompt/action_test.go":                            8, // includes a negative wait: a dropped rename hold types nothing
 	"server/sessions/prompt/promptflows/switch_countdown_test.go":      2, // negative waits: a countdown left running would end in the window
-	"server/sessions/prompt/promptflows/action_deliver_test.go":        2, // negative waits: a later step or a start-timeout card would come within a few grace windows
+	"server/sessions/prompt/promptflows/action_deliver_test.go":        1, // negative wait: a start-timeout card would come within a few grace windows
 	"server/sessions/prompt/promptflows/firstprompt_deliver_test.go":   1, // negative wait: a retype or a card would come within a few grace windows
 	"server/sessions/prompt/promptflows/deliver_table_test.go":         2, // negative waits: a stacked Enter, a retype or a second submission would come within a few grace windows
 	"server/sessions/prompt/promptflows/autoadvance_countdown_test.go": 6, // negative waits: a countdown would start and end in the window; includes a held Design
@@ -125,7 +125,7 @@ var allowed = map[string]int{
 	"server/sessions/prompt/promptflows/autoqueue_trigger_test.go":     2, // negative waits: a countdown would start and end in the window
 	"server/sessions/prompt/answerflows/keys_test.go":                  2, // negative waits: no nudge follows a person's key; a guarded key keeps the countdown
 	"server/sessions/prompt/rename_test.go":                            5, // negative waits: a rename of a Blocked, Rate-limited or Exited chat, or to an unchanged pinned name, types nothing; a held command is dropped on Exited and on a restart into Starting
-	"server/sessions/prompt/sessionprompt_test.go":                     5, // four negative waits: no nudge or Continue follows a typed / command; a failure is not raised within the grace window
+	"server/sessions/prompt/sessionprompt_test.go":                     4, // four negative waits: no nudge or Continue follows a typed / command; a failure is not raised within the grace window
 	"server/sessions/prompt/promptflows/design_question_test.go":       1, // negative wait: no Question follows within a few chat flushes
 	"server/sessions/prompt/answerflows/codexquestion_test.go":         1, // negative wait: no Question push follows a Fix session's open question call within a few chat flushes
 	"server/sessions/askflows/askpush_test.go":                         1, // negative wait: no second or other-class Question follows within a few chat flushes
@@ -152,7 +152,6 @@ var allowed = map[string]int{
 	"testutil/gxfixture/limitsflows/disk_test.go":                      2,
 	"testutil/gxfixture/limitsflows/limitburn_test.go":                 2, // poll loop with a deadline; a settle wait so the poll sees the first line
 	"testutil/gxfixture/limitsflows/migrate_test.go":                   2, // poll loop with a deadline; negative wait: the hold must keep the server migrating
-	"testutil/gxfixture/designflows/ready_test.go":                     1,
 	"testutil/gxfixture/webflows/prflow_test.go":                       1, // negative wait: an open PR epic is not stamped merged after the stamp delay
 	"testutil/gxfixture/webflows/deliverscenarios_test.go":             1, // negative wait: an undecided launch slash prompt raises no card after the grace
 	"testutil/gxfixture/limitsflows/restart_test.go":                   1, // poll loop with a deadline waiting on the running-agent count

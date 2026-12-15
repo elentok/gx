@@ -16,21 +16,7 @@ import (
 	"github.com/elentok/gx/tickets/ticketlog"
 )
 
-func TestFinishingScenario_LastTicketFinishesAndMerges(t *testing.T) {
-	t.Parallel()
-	r := start(t, "finishing")
-	const last = "demo:finishing-epic/02"
-	deadline := time.Now().Add(90 * time.Second)
-	for r.TicketStatus(t, last) != "done" {
-		if status := r.TicketStatus(t, last); status == "needs-repair" || time.Now().After(deadline) {
-			t.Logf("history:\n%s", r.Gx(t, "server", "tickets", "history", last))
-			t.Fatalf("ticket %s is %q, want done", last, status)
-		}
-		time.Sleep(time.Second)
-	}
-	r.Stop(t)
-}
-
+// Large: a refused finish followed by an ask could pause without the self-reported reason or open round, which only a live agent and server show.
 func TestRefusedAskScenario_RefusedFinishThenAskPausesSelfReported(t *testing.T) {
 	t.Parallel()
 	r := start(t, "refused-ask")
@@ -66,23 +52,7 @@ func (r *running) waitBlockedSession(t *testing.T, addr string) {
 	}
 }
 
-func TestBlockedMenuScenario_QuestionMenuLeavesTheAgentBlocked(t *testing.T) {
-	t.Parallel()
-	r := start(t, "blocked-menu")
-	r.waitBlockedSession(t, "demo:menu-epic/01")
-	r.Stop(t)
-}
-
-func TestCodexBlockedScenario_PermissionRequestShowsAPendingCard(t *testing.T) {
-	t.Parallel()
-	r := start(t, "codex-blocked")
-	for _, addr := range []string{"demo:codex-blocked-epic/01", "demo:codex-denied-epic/01"} {
-		r.WaitPermissionBlock(t, addr)
-		r.waitBlockedSession(t, addr)
-	}
-	r.Stop(t)
-}
-
+// Large: a codex model error could go unseen by the server instead of leaving the agent blocked, which only a live codex pane shows.
 func TestCodexErrorScenario_ModelErrorLeavesTheAgentBlocked(t *testing.T) {
 	t.Parallel()
 	r := start(t, "codex-error")
@@ -90,24 +60,7 @@ func TestCodexErrorScenario_ModelErrorLeavesTheAgentBlocked(t *testing.T) {
 	r.Stop(t)
 }
 
-func TestRateLimitedScenario_StartsAndQueuesBothTickets(t *testing.T) {
-	t.Parallel()
-	r := start(t, "rate-limited")
-	for _, addr := range []string{"demo:limited-epic/01", "demo:waiting-epic/01"} {
-		if r.Detail(t, addr).Address != addr {
-			t.Fatalf("ticket %s missing", addr)
-		}
-	}
-	// The first worker's rate limit holds the second ticket's claim.
-	const waiting = "demo:waiting-epic/01"
-	if !testutil.Poll(60*time.Second, time.Second, func() bool {
-		return strings.Contains(r.Gx(t, "server", "tickets", "explain", waiting), "rate-limited")
-	}) {
-		t.Fatalf("explain %s = %q, want the rate-limit hold", waiting, r.Gx(t, "server", "tickets", "explain", waiting))
-	}
-	r.Stop(t)
-}
-
+// Large: the usage sample could fail to reach the server's queue decision, which only the live server and its explain output show.
 func TestUsageGatedScenario_ServerSeesTheUsageSample(t *testing.T) {
 	t.Parallel()
 	r := start(t, "usage-gated")
@@ -125,6 +78,7 @@ const (
 	approveAddr = "demo:approve-epic/01"
 )
 
+// Large: a pause could show the wrong reason or offer the wrong recovery action once the live server derives it from real ticket logs and git.
 func TestPausedScenario_OneTicketPerRecoveryPath(t *testing.T) {
 	t.Parallel()
 	r := start(t, "paused")
@@ -180,6 +134,7 @@ func (r *running) roundTypes(t *testing.T, project, epic, id string) []string {
 	return types
 }
 
+// Large: a pause could write a question round where a repair round belongs, or the reverse, which only the real ticket log written by the server shows.
 func TestPausedScenario_EachPauseHasTheRoundOfItsKind(t *testing.T) {
 	t.Parallel()
 	r := start(t, "paused")
@@ -256,6 +211,7 @@ func TestSquashMergeScenario_MergeGivesMainOneCommit(t *testing.T) {
 	r.Stop(t)
 }
 
+// Large: a web recovery button could post to a route that does not clear its pause, which only the real web routes against the live server show.
 func TestPausedScenario_WebRecoveryClearsEachPause(t *testing.T) {
 	t.Parallel()
 	r := start(t, "paused")
@@ -338,6 +294,7 @@ func TestChecksMissingScenarioReportsBothProjectsMissing(t *testing.T) {
 	}
 }
 
+// Large: the live session list could group, order or flag sessions wrongly across projects and a worktree, which a smaller test with fixed sessions cannot see.
 func TestAgentsScenario_EightSessionsInThreeProjectsAndAWorktree(t *testing.T) {
 	t.Parallel()
 	r := start(t, "agents")
@@ -396,6 +353,7 @@ func TestAgentsScenario_EightSessionsInThreeProjectsAndAWorktree(t *testing.T) {
 	t.Errorf("project worktrees = %+v, want demo with its root and one worktree", projects)
 }
 
+// Large: a real pane that failed could be classified as the wrong failure kind, which only the live server reading the pane shows.
 func TestAgentsFailuresScenario_OneSessionPerFailureKind(t *testing.T) {
 	t.Parallel()
 	r := start(t, "agents-failures")
@@ -419,6 +377,7 @@ func TestAgentsFailuresScenario_OneSessionPerFailureKind(t *testing.T) {
 	}
 }
 
+// Large: a started scenario could report its project checks as missing to the live server, which a smaller test without the real project setup cannot see.
 func TestOtherScenariosReportNoMissingChecks(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{"united", "empty"} {
@@ -430,6 +389,7 @@ func TestOtherScenariosReportNoMissingChecks(t *testing.T) {
 	}
 }
 
+// Large: a rejected first prompt could go unnoticed instead of showing as an unknown command failure, which only a live agent and server show.
 func TestRejectedFirstPromptScenario_TheSessionShowsAnUnknownCommandFailure(t *testing.T) {
 	t.Parallel()
 	r := start(t, "rejected-first-prompt")

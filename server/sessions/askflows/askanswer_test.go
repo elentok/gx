@@ -58,6 +58,7 @@ type hookOutput struct {
 	} `json:"hookSpecificOutput"`
 }
 
+// Large: the JSON a real held hook prints for Claude, which no handler-level test sees.
 func TestAskAnswer_AnswersKeyedByQuestionTextWithNotes(t *testing.T) {
 	t.Parallel()
 	f := startAskFixture(t, nil)

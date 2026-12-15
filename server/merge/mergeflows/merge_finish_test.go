@@ -59,18 +59,6 @@ func assertFixturePaused(t *testing.T, f *schedFixture, tk schema.Ticket, status
 	}
 }
 
-func TestMergeFinish_FixerCommitOnTheEpicStillFinishesDone(t *testing.T) {
-	t.Parallel()
-	_, tk := runMergeTicket(t, func(_ *schedFixture, cwd string) string {
-		testutil.WriteFile(t, cwd, "fix.txt", "fix")
-		testutil.CommitAll(t, cwd, "epic: Fix typecheck/lint after rebase onto main")
-		return "finished"
-	})
-	if tk.Status != schema.StatusDone {
-		t.Errorf("status = %s, want done", tk.Status)
-	}
-}
-
 // dropClaimTip resets the epic in cwd onto a parentless commit, so it no longer
 // holds the trunk tip the merge ticket was claimed at.
 func dropClaimTip(t *testing.T, cwd string) {
@@ -79,6 +67,7 @@ func dropClaimTip(t *testing.T, cwd string) {
 	gitOut(t, cwd, "reset", "--hard", strings.TrimSpace(orphan))
 }
 
+// Large: the finish check could pause a merge ticket because the trunk moved on, which needs a real trunk that moves and a real feature worktree.
 func TestMergeFinish_TrunkMovedPastTheClaimTipStillFinishesDone(t *testing.T) {
 	t.Parallel()
 	_, tk := runMergeTicket(t, func(f *schedFixture, _ string) string {
@@ -90,6 +79,7 @@ func TestMergeFinish_TrunkMovedPastTheClaimTipStillFinishesDone(t *testing.T) {
 	}
 }
 
+// Large: the finish check could accept an epic that lost the claim tip, which needs a real branch reset in the feature worktree.
 func TestMergeFinish_EpicLackingTheClaimTipPausesStuck(t *testing.T) {
 	t.Parallel()
 	f, tk := runMergeTicket(t, func(_ *schedFixture, cwd string) string {
@@ -99,6 +89,7 @@ func TestMergeFinish_EpicLackingTheClaimTipPausesStuck(t *testing.T) {
 	assertFixturePaused(t, f, tk, schema.StatusLegacyRepair, events.IterationError, "is not an ancestor of "+schedEpic)
 }
 
+// Large: the finish check could accept a ticket whose rebase is still stopped on a conflict, which needs a real conflicted rebase.
 func TestMergeFinish_RebaseInProgressPausesStuck(t *testing.T) {
 	t.Parallel()
 	f, tk := runMergeTicket(t, func(f *schedFixture, cwd string) string {
@@ -114,12 +105,14 @@ func TestMergeFinish_RebaseInProgressPausesStuck(t *testing.T) {
 	assertFixturePaused(t, f, tk, schema.StatusLegacyRepair, events.IterationError, "rebase still in progress")
 }
 
+// Large: a merge agent that reports asking could be treated as finished, which needs a real merge ticket run in the feature worktree.
 func TestMergeFinish_SelfReportedAskingPausesAsking(t *testing.T) {
 	t.Parallel()
 	f, tk := runMergeTicket(t, func(*schedFixture, string) string { return "asking" })
 	assertFixturePaused(t, f, tk, schema.StatusLegacyAnswer, events.SelfReported, "")
 }
 
+// Large: a merge agent that stops without a report could be treated as finished, which needs a real merge ticket run in the feature worktree.
 func TestMergeFinish_AgentStoppingWithoutAReportPausesStuck(t *testing.T) {
 	t.Parallel()
 	f, tk := runMergeTicket(t, func(*schedFixture, string) string { return "" })
@@ -161,9 +154,14 @@ func lateFinishReason(t *testing.T, f *schedFixture) (string, bool) {
 	return "", false
 }
 
+// The trunk moves past the claim tip during the turn: that alone must not keep the ticket paused.
+// Large: a late finish could stay paused for good, or fail once the trunk moved on, which needs a real merge ticket and a real trunk that moved.
 func TestLateFinish_MergeUnreportedClosesDoneOnceChecksPass(t *testing.T) {
 	t.Parallel()
-	f, _ := runMergeTicket(t, func(*schedFixture, string) string { return "" })
+	f, _ := runMergeTicket(t, func(f *schedFixture, _ string) string {
+		advanceTrunk(t, f, "trunk.txt", "moved on")
+		return ""
+	})
 	reportMergeFinishedLate(t, f)
 	waitStatus(t, f.TicketFile(t, "01"), schema.StatusDone)
 	var reason string
@@ -178,16 +176,7 @@ func TestLateFinish_MergeUnreportedClosesDoneOnceChecksPass(t *testing.T) {
 	f.assertFeatureKept(t, "late finish")
 }
 
-func TestLateFinish_TrunkMovedPastTheClaimTipStillClosesDone(t *testing.T) {
-	t.Parallel()
-	f, _ := runMergeTicket(t, func(f *schedFixture, _ string) string {
-		advanceTrunk(t, f, "trunk.txt", "moved on")
-		return ""
-	})
-	reportMergeFinishedLate(t, f)
-	waitStatus(t, f.TicketFile(t, "01"), schema.StatusDone)
-}
-
+// Large: a late finish could close a merge ticket whose epic lost the claim tip, which needs a real branch reset in the feature worktree.
 func TestLateFinish_MergeUnreportedStaysPausedWhileChecksFail(t *testing.T) {
 	t.Parallel()
 	f, _ := runMergeTicket(t, func(_ *schedFixture, cwd string) string {

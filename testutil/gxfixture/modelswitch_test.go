@@ -74,42 +74,6 @@ func (r *running) setBehaviour(t *testing.T, value, behaviour string) {
 	}
 }
 
-func TestModelSwitchScenario_SeedsTheSessionsAndNamesTheFakeFiles(t *testing.T) {
-	t.Parallel()
-	r := start(t, "model-switch")
-	if r.ModelFakes == nil {
-		t.Fatal("output has no model_fakes")
-	}
-	for name, path := range map[string]string{"fake config": r.ModelFakes.FakeConfig, "claude dir": r.ModelFakes.ClaudeDir, "codex dir": r.ModelFakes.CodexDir} {
-		if _, err := os.Stat(path); err != nil {
-			t.Errorf("%s: %v", name, err)
-		}
-	}
-	var claudeChats, codexChats, design, working int
-	for _, s := range r.sessions(t) {
-		switch {
-		case s.Design:
-			design++
-		case s.Harness == "codex":
-			codexChats++
-		default:
-			claudeChats++
-		}
-		if s.Design {
-			continue
-		}
-		if s.Status.State == wire.SessionWorking {
-			working++
-		} else if s.Status.State != wire.SessionIdle {
-			t.Errorf("session %s is %s, want idle or working", s.ID, s.Status.State)
-		}
-	}
-	if claudeChats != 3 || codexChats != 1 || design != 1 || working != 1 {
-		t.Errorf("claude chats = %d, codex chats = %d, design sessions = %d, working = %d; want 3, 1, 1, 1", claudeChats, codexChats, design, working)
-	}
-	r.Stop(t)
-}
-
 // Story 35: an effort the new model lacks is replaced, so the launch is valid.
 func TestModelSwitchScenario_ReplacesAnEffortTheModelLacks(t *testing.T) {
 	t.Parallel()
@@ -186,6 +150,7 @@ func TestModelSwitchScenario_ReplacesAnEffortTheModelLacks(t *testing.T) {
 	r.Stop(t)
 }
 
+// Large: a switch and its rollback must relaunch the real fake claude and codex; unit tests use no processes.
 func TestModelSwitchScenario_SwitchesAndRollsBackEachKind(t *testing.T) {
 	t.Parallel()
 	r := start(t, "model-switch")

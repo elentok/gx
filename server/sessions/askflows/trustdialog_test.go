@@ -34,6 +34,7 @@ func (f askFixture) atTrustDialog(t *testing.T) (askFixture, wire.QuestionCard) 
 	return f, card
 }
 
+// Large: the prompt typed once after the trust answer needs a real session start.
 func TestTrustDialog_TrustAnswersItAndTypesThePromptOnce(t *testing.T) {
 	t.Parallel()
 	f, card := startAskFixture(t, nil).atTrustDialog(t)

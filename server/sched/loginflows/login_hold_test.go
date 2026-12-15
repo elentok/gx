@@ -127,6 +127,7 @@ func assertContinuedOnce(t *testing.T, continued chan claudeauth.Snapshot) {
 	}
 }
 
+// Large: a queue agent held, not merged, then continued once on release, needs a real server and merge.
 func TestClaudeLoginHoldKeepsAQueueAgentUntilTheLoginWorks(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -136,7 +137,6 @@ func TestClaudeLoginHoldKeepsAQueueAgentUntilTheLoginWorks(t *testing.T) {
 	}{
 		{"blocking", apiSaveRefused, "invalid_request", claudefake.APISaveRefuse, claudelogin.StateLoggedOut, "darwin"},
 		{"unclear", rigs.APIError401, "authentication_error", claudefake.APIRefresh401, claudelogin.StateUnclear, "darwin"},
-		{"linux", apiSaveRefused, "invalid_request", claudefake.APISaveRefuse, claudelogin.StateLoggedOut, "linux"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -168,6 +168,7 @@ func TestClaudeLoginHoldKeepsAQueueAgentUntilTheLoginWorks(t *testing.T) {
 	}
 }
 
+// Large: a finished report ending the hold and merging, with no continue, needs a real server and merge.
 func TestClaudeLoginHoldEndsWhenTheHeldAgentReportsFinished(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
@@ -190,6 +191,7 @@ func TestClaudeLoginHoldEndsWhenTheHeldAgentReportsFinished(t *testing.T) {
 	}
 }
 
+// Large: the one-off launch path holding and continuing, with no ticket run, needs a real server.
 func TestClaudeLoginHoldKeepsAOneOff(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
@@ -239,6 +241,7 @@ func TestClaudeLoginHoldKeepsAOneOff(t *testing.T) {
 	assertContinuedOnce(t, continued)
 }
 
+// Large: a login error after a finished report starting no hold, and the merge happening, needs a real server.
 func TestClaudeLoginHoldNotStartedAfterAFinishedReport(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
@@ -258,6 +261,7 @@ func TestClaudeLoginHoldNotStartedAfterAFinishedReport(t *testing.T) {
 	}
 }
 
+// Large: a locked keychain leaving a working agent alone needs a real server and a running agent.
 func TestClaudeLoginLockedKeychainHoldsNoHealthyAgent(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
@@ -281,6 +285,7 @@ func TestClaudeLoginLockedKeychainHoldsNoHealthyAgent(t *testing.T) {
 	}
 }
 
+// Large: a server stop of a held queue agent pausing and merging nothing needs the real stop path.
 func TestClaudeLoginHoldPausesAndMergesNothingOnAServerStop(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)

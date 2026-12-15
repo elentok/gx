@@ -16,6 +16,7 @@ import (
 	"github.com/elentok/gx/testutil/claudefake"
 )
 
+// Large: a restart reclaiming a held resolver, live or dead, with an orphaned merge lock, needs a real restart.
 func TestClaudeLoginRestartKeepsAHeldMergeConflictAgent(t *testing.T) {
 	t.Parallel()
 	for _, runner := range resumingRunners {

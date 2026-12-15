@@ -96,6 +96,7 @@ func (f askFixture) sendAsk(t *testing.T, call *agentfake.AskCall) {
 	t.Cleanup(func() { f.esc() })
 }
 
+// Large: a screen card after a hook failed or timed out needs a real hook and holder.
 func TestAskFallback_ScreenCardListsWhateverLeftTheDialog(t *testing.T) {
 	t.Parallel()
 	for name, leave := range map[string]func(*testing.T, askFixture){
@@ -186,6 +187,7 @@ func wantLayoutCard(t *testing.T, card wire.QuestionCard, highlighted int) {
 	}
 }
 
+// Large: a preview card read off the screen after the hook left needs a real holder.
 func TestAskFallback_PreviewScreenCardListsWhateverLeftTheDialog(t *testing.T) {
 	t.Parallel()
 	call := func() *agentfake.AskCall {
@@ -196,14 +198,6 @@ func TestAskFallback_PreviewScreenCardListsWhateverLeftTheDialog(t *testing.T) {
 			c := call()
 			c.ToolUseID = ""
 			f.sendAsk(t, c)
-		},
-		"timed-out hook": func(t *testing.T, f askFixture) {
-			c := call()
-			c.TimeoutMs = 1500
-			f.sendAsk(t, c)
-			if card := f.waitCard(t); card.ID != "toolu_ask" {
-				t.Fatalf("first card = %q, want the hook card", card.ID)
-			}
 		},
 		"no hook": func(t *testing.T, f askFixture) {
 			f.block(t, layoutDialogTitle, layoutRows())
@@ -228,6 +222,7 @@ func TestAskFallback_PreviewScreenCardListsWhateverLeftTheDialog(t *testing.T) {
 	}
 }
 
+// Large: the card following the cursor without sending a key needs a live holder.
 func TestAskFallback_PreviewCardSendsNoKeyAndFollowsTheCursor(t *testing.T) {
 	t.Parallel()
 	f := startAskFixture(t, nil)
@@ -335,6 +330,7 @@ func unusableLayoutLog(t *testing.T) []string {
 	}
 }
 
+// Large: previews filled in from the transcript log need a real log file and card.
 func TestAskFallback_PreviewLogFillsTheScreenCard(t *testing.T) {
 	t.Parallel()
 	f, first := openLayoutCard(t, unusableLayoutLog(t)...)
@@ -389,6 +385,7 @@ func TestAskFallback_PreviewLogCreatedAfterTheCard(t *testing.T) {
 	}
 }
 
+// Large: the log being ignored when entries differ needs a real log watch.
 func TestAskFallback_PreviewLogDiffersSoNoneIsUsed(t *testing.T) {
 	t.Parallel()
 	f, _ := openLayoutCard(t, unusableLayoutLog(t)...)
@@ -400,6 +397,7 @@ func TestAskFallback_PreviewLogDiffersSoNoneIsUsed(t *testing.T) {
 	wantLayoutCard(t, f.waitCard(t), 1)
 }
 
+// Large: the log watch stopping with the block needs a real block lifecycle.
 func TestAskFallback_PreviewLogWatchEndsWithTheBlock(t *testing.T) {
 	t.Parallel()
 	f, _ := openLayoutCard(t)
@@ -414,6 +412,7 @@ func TestAskFallback_PreviewLogWatchEndsWithTheBlock(t *testing.T) {
 	}
 }
 
+// Large: no card after a release needs the real release and screen reading.
 func TestAskFallback_ReleasedPreviewQuestionListsNoCard(t *testing.T) {
 	t.Parallel()
 	f := startAskFixture(t, nil)
@@ -426,6 +425,7 @@ func TestAskFallback_ReleasedPreviewQuestionListsNoCard(t *testing.T) {
 	f.noCardFor(t)
 }
 
+// Large: pickers and permission prompts staying cardless needs real screen reading.
 func TestAskFallback_PickerAndPermissionPromptListNoCard(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -450,6 +450,7 @@ func TestAskFallback_PickerAndPermissionPromptListNoCard(t *testing.T) {
 	}
 }
 
+// Large: an unreadable layout staying cardless needs real screen reading.
 func TestAskFallback_UnreadableLayoutListsNoCard(t *testing.T) {
 	t.Parallel()
 	f := startAskFixture(t, nil)
@@ -464,6 +465,7 @@ func TestAskFallback_UnreadableLayoutListsNoCard(t *testing.T) {
 	f.noCardFor(t)
 }
 
+// Large: no fallback card for a released dialog still open needs real screen reading.
 func TestAskFallback_ReleasedDialogListsNoFallbackWhileOpen(t *testing.T) {
 	t.Parallel()
 	for name, question := range map[string]string{

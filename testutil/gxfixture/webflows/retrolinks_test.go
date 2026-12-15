@@ -48,6 +48,7 @@ func (r *running) epicFile(t *testing.T, epic string) string {
 	return string(data)
 }
 
+// Large: the retro links are read by no flow.
 func TestRetroLinksScenario(t *testing.T) {
 	t.Parallel()
 	r := start(t, "retro-links")

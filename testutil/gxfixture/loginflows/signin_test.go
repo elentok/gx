@@ -129,6 +129,7 @@ func (f *signInFlow) wantFailed(t *testing.T, reason string) {
 }
 
 // ok goes last: it logs the fixture in.
+// Large: only a real server driving the fake claude auth login shows each sign-in mode reaches the web sign-in state.
 func TestClaudeLoginFixtureSignInModes(t *testing.T) {
 	t.Parallel()
 	f := startSignInFlow(t)
@@ -166,6 +167,7 @@ func TestClaudeLoginFixtureSignInModes(t *testing.T) {
 	}
 }
 
+// Large: only a real server restart shows the running auth login process dies and the new server keeps the fake state.
 func TestClaudeLoginFixtureSignInRestart(t *testing.T) {
 	t.Parallel()
 	f := startSignInFlow(t)
@@ -199,6 +201,7 @@ func TestClaudeLoginFixtureSignInRestart(t *testing.T) {
 
 // `gx server restart` run from the printed env must start the new server under
 // the fixture's server env, not the caller's: the fake claude and security stay.
+// Large: only the gx binary restarting a real server shows the env file carries the fakes over.
 func TestClaudeLoginFixtureCLIRestartKeepsTheFakes(t *testing.T) {
 	t.Parallel()
 	f := startSignInFlow(t)
@@ -225,6 +228,7 @@ func TestClaudeLoginFixtureCLIRestartKeepsTheFakes(t *testing.T) {
 
 // Only the time limits tell no-link and hold-code from a mode that ends on its
 // own.
+// Large: only a real server with a fake clock shows the no-link and expiry limits fire.
 func TestClaudeLoginFixtureSignInTimeLimits(t *testing.T) {
 	t.Parallel()
 	f := startSignInFlow(t)

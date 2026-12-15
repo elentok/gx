@@ -85,6 +85,7 @@ func TestClaudeLoginSnapshotIsAbsentForAnAPIKey(t *testing.T) {
 	}
 }
 
+// Large: a unit test cannot see the web snapshot and live events staying in step through real state changes.
 func TestClaudeLoginSnapshotAndEvents(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)

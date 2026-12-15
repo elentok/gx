@@ -38,6 +38,7 @@ func newSchedFixture(t *testing.T, tickets map[string]servertest.TicketOpts, age
 	return f
 }
 
+// Large: a unit test cannot see the root waiting for real subtickets created by a ticket.
 func TestSchedulingPort_TicketCreatesSubticketsAndTheRootWaitsForThem(t *testing.T) {
 	t.Parallel()
 	var once sync.Once
@@ -64,6 +65,7 @@ func TestSchedulingPort_TicketCreatesSubticketsAndTheRootWaitsForThem(t *testing
 	f.AssertMerged(t, "01", "01a", "01b")
 }
 
+// Large: a unit test cannot see a code-review ticket creating real subtickets through the port.
 func TestSchedulingPort_CodeReviewTicketCreatesSubtickets(t *testing.T) {
 	t.Parallel()
 	var once sync.Once
@@ -94,6 +96,7 @@ func TestSchedulingPort_CodeReviewTicketCreatesSubtickets(t *testing.T) {
 }
 
 // The per-root cap is pinned to 1 here, so this pins the sequential order and the single merging per ticket.
+// Large: a unit test cannot see blocked tickets running and merging in dependency order in real git.
 func TestSchedulingPort_ABlocksBAndCAndTheyMergeInOrder(t *testing.T) {
 	t.Parallel()
 	f := newSchedFixture(t, map[string]servertest.TicketOpts{
@@ -116,6 +119,7 @@ func TestSchedulingPort_ABlocksBAndCAndTheyMergeInOrder(t *testing.T) {
 	}
 }
 
+// Large: a unit test cannot see a resumed ticket reusing its branch and merging both commits once in real git.
 func TestSchedulingPort_PauseThenResumeReusesBranchAndMergesBothCommitsOnce(t *testing.T) {
 	t.Parallel()
 	var mu sync.Mutex

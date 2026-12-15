@@ -51,6 +51,7 @@ func postEpicVerb(t *testing.T, f *rigs.PRFlow, verb string) string {
 	return out
 }
 
+// Large: a unit test cannot see merge-again keeping the block on a real dirty trunk until it is clean.
 func TestTrunkVerbs_MergeAgainKeepsTheBlockWhileDirtyThenStamps(t *testing.T) {
 	f, clash, sha := trunkBlockedRig(t)
 
@@ -74,6 +75,7 @@ func TestTrunkVerbs_MergeAgainKeepsTheBlockWhileDirtyThenStamps(t *testing.T) {
 	}
 }
 
+// Large: a unit test cannot see the real stash and merge giving the person's uncommitted files back.
 func TestTrunkVerbs_StashMergeRestoresThePersonsFiles(t *testing.T) {
 	f, clash, sha := trunkBlockedRig(t)
 
@@ -91,6 +93,7 @@ func TestTrunkVerbs_StashMergeRestoresThePersonsFiles(t *testing.T) {
 	}
 }
 
+// Large: a unit test cannot see merge-again retrying a real failed trunk update.
 func TestTrunkVerbs_MergeAgainRetriesAFailedTrunkUpdate(t *testing.T) {
 	f, clash, sha := trunkBlockedRig(t)
 	if err := os.Remove(clash); err != nil {

@@ -239,6 +239,7 @@ func (r loginRig) waitClaim(t *testing.T, label string) {
 
 // A blocked login holds Claude tickets and one-offs, lets Codex claim, and
 // releases them by itself once the login works.
+// Large: the claim hold releasing by itself on login success needs a real server and claim loop.
 func TestClaudeLoginHoldsClaudeClaimsUntilItWorks(t *testing.T) {
 	t.Parallel()
 	for name, tt := range blockedLogins {
@@ -340,6 +341,7 @@ func TestClaudeLoginHoldSurvivesARestart(t *testing.T) {
 	}
 }
 
+// Large: Retry on a login-held ticket that never started needs a real server and claim loop.
 func TestClaudeLoginHoldLetsAPersonRetry(t *testing.T) {
 	t.Parallel()
 	tt := blockedLogins["logged out"]

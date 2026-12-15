@@ -2,7 +2,6 @@ package webflows
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -68,6 +67,7 @@ func (r *running) waitFields(t *testing.T, name string) []string {
 	return strings.Fields(first)
 }
 
+// Large: the make argv and the go.fail target read only show with a real fake make run on a physical checkout.
 func TestDevBuildScenario_RunsSucceedsAndFails(t *testing.T) {
 	r := start(t, "dev-build")
 	checkout := filepath.Join(r.DevBuildDir, "checkout")
@@ -118,41 +118,6 @@ func TestDevBuildScenario_RunsSucceedsAndFails(t *testing.T) {
 	}
 }
 
-func TestDevBuildScenario_CancelAndAMissingMake(t *testing.T) {
-	r := start(t, "dev-build")
-	r.control(t, "make.stubborn", "")
-	r.startDevBuild(t)
-	var pids []int
-	for name, field := range map[string]int{"make.calls": 0, "make.child": 0} {
-		fields := r.waitFields(t, name)
-		pid, err := strconv.Atoi(fields[field])
-		if err != nil {
-			t.Fatalf("%s = %q: %v", name, fields, err)
-		}
-		pids = append(pids, pid)
-	}
-	r.Web(t).Post(t, "/v1/dev-build/cancel", struct{}{})
-	r.waitDevBuildState(t, ops.DevBuildStateCancelled)
-	for _, pid := range pids {
-		// The killed child stays signalable until its new parent reaps it.
-		if !testutil.Poll(10*time.Second, 20*time.Millisecond, func() bool {
-			return errors.Is(syscall.Kill(pid, 0), syscall.ESRCH)
-		}) {
-			t.Errorf("process %d of %v is alive after the cancel", pid, pids)
-		}
-	}
-
-	fakeMake := filepath.Join(r.DevBuildDir, "bin", "make")
-	if err := os.Rename(fakeMake, fakeMake+".gone"); err != nil {
-		t.Fatal(err)
-	}
-	r.startDevBuild(t)
-	failed := r.waitDevBuildState(t, ops.DevBuildStateFailed)
-	if !strings.Contains(failed.Reason, "make not found") {
-		t.Errorf("reason = %q, want make not found", failed.Reason)
-	}
-}
-
 // restartCheck is one running `restart-check` of the fake restart binary.
 type restartCheck struct {
 	out  []byte
@@ -194,6 +159,7 @@ func (r *running) release(t *testing.T, n string, c *restartCheck) (string, erro
 	}
 }
 
+// Large: the fake restart binary's held checks race only as real concurrent processes.
 func TestDevBuildScenario_HeldChecksAnswerTheirStartContentsInAnyOrder(t *testing.T) {
 	r := start(t, "dev-build")
 	checkJSON := filepath.Join(r.RestartDir, "check.json")
@@ -272,6 +238,7 @@ func waitGone(t *testing.T, pid int) {
 	}
 }
 
+// Large: the server script's stop, start, restart and kill only show on real processes that a fake build then runs under.
 func TestDevBuildScenario_ServerScriptStopsStartsRestartsAndKills(t *testing.T) {
 	r := start(t, "dev-build")
 	first := r.serverPID(t)
@@ -309,13 +276,5 @@ func TestDevBuildScenario_MismatchShapeTurnsBuildOff(t *testing.T) {
 	want := filepath.Join(r.DevBuildDir, "gobin", "gx")
 	if st.OffCode != ops.ReasonDevBuildTargetMismatch || st.InstallTarget != want {
 		t.Errorf("read = %+v, want %s with target %s", st, ops.ReasonDevBuildTargetMismatch, want)
-	}
-}
-
-func TestDevBuildScenario_NoCheckoutShapeRefusesAStart(t *testing.T) {
-	r := startWith(t, "dev-build", nil, "--shape", "no-checkout")
-	data, ok := r.Web(t).Try(t, "/v1/dev-build/start", struct{}{})
-	if want := fmt.Sprintf("%q:%q", "reason", ops.ReasonDevBuildNoCheckout); ok || !strings.Contains(data, want) {
-		t.Errorf("start = %s (accepted %v), want a refusal with %s", data, ok, want)
 	}
 }

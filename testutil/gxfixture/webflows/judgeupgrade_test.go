@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/spec/judgeseed"
 )
 
+// Large: the start order and old records only show across a real server upgrade.
 func TestJudgeUpgrade_HeldJudgesStartOldestFirstAndTheOldRecordsSurvive(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "judge", nil, "--shape", "upgrade")

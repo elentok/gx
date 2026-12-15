@@ -19,6 +19,7 @@ func (r *running) epicList(t *testing.T) wire.EpicList {
 	return list
 }
 
+// Large: starting a design chat could print the backlog cards twice or leave the tickets unmoved, which only the live server and chat show together.
 func TestBacklogScenario_StartDesignChatReprintsOnceThenMovesTheTickets(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "backlog", nil)

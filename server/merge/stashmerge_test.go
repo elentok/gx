@@ -64,6 +64,7 @@ func (f *schedFixture) webStashMerge(t *testing.T, state string) (int, string) {
 	return servertest.WebPostJSON(t, hs.WebURL+"/v1/epics/stash-merge", body, cookie, "", servertest.JSONPost(hs.WebURL))
 }
 
+// Large: a stale click could still touch the trunk, which needs the web API and a real dirty trunk.
 func TestStashMerge_WebRefusesAStaleTokenAndTouchesNothing(t *testing.T) {
 	t.Parallel()
 	f := stashMergeFixture(t)
@@ -87,6 +88,7 @@ func TestStashMerge_WebRefusesAStaleTokenAndTouchesNothing(t *testing.T) {
 
 // The Epics card sends the list state, which names a merge-blocked epic "merge-blocked"
 // where the Epic page's EpicState says paused.
+// Large: the card's blocked state could be refused, which needs a real paused epic.
 func TestStashMerge_AcceptsTheCardsMergeBlockedState(t *testing.T) {
 	t.Parallel()
 	f := stashMergeFixture(t)
@@ -98,6 +100,7 @@ func TestStashMerge_AcceptsTheCardsMergeBlockedState(t *testing.T) {
 	}
 }
 
+// Large: a clash at click time could lose the local file, which needs a real dirty trunk and a real merge.
 func TestStashMerge_LeavesMarkersUncommittedAndBacksUpAFileThatClashesAtClickTime(t *testing.T) {
 	t.Parallel()
 	f := stashMergeFixture(t)
@@ -148,6 +151,7 @@ func TestStashMerge_LeavesMarkersUncommittedAndBacksUpAFileThatClashesAtClickTim
 	}
 }
 
+// Large: the backup could go unrecorded or the root could merge, which needs a real dirty trunk and a real merge.
 func TestStashMerge_RecordsTheBackupOnTheRootAndTheRunLogAndKeepsTheRootUnmerged(t *testing.T) {
 	t.Parallel()
 	f := stashMergeFixture(t)
@@ -194,6 +198,7 @@ func TestStashMerge_RecordsTheBackupOnTheRootAndTheRunLogAndKeepsTheRootUnmerged
 	}
 }
 
+// Large: a commit added after the pause could be left out, which needs a real branch and a real merge.
 func TestStashMerge_SquashesACommitAddedAfterThePause(t *testing.T) {
 	t.Parallel()
 	f := stashMergeFixture(t)
@@ -217,6 +222,7 @@ func TestStashMerge_SquashesACommitAddedAfterThePause(t *testing.T) {
 	}
 }
 
+// Large: a pr epic could be stash-merged, which needs a real epic and a real trunk.
 func TestStashMerge_RefusesAnEpicWithAPullRequestAndTouchesNothing(t *testing.T) {
 	t.Parallel()
 	f := stashMergeFixture(t)
@@ -251,6 +257,7 @@ func TestStashMerge_RefusesAnEpicWithAPullRequestAndTouchesNothing(t *testing.T)
 	}
 }
 
+// Large: an unpaused epic could be stash-merged, which needs a real epic and a real trunk.
 func TestStashMerge_RefusesAnEpicThatIsNotPausedOnADirtyTrunk(t *testing.T) {
 	t.Parallel()
 	f := newSchedFixture(t, map[string]servertest.TicketOpts{"01": {}}, func(_ *schedFixture, p *servertest.Turn, _ string) {

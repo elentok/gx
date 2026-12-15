@@ -17,6 +17,7 @@ import (
 	"github.com/elentok/gx/tickets/epicstamp"
 )
 
+// Large: two epics could both merge or pause as merge-failed, which needs two real epics racing for one trunk.
 func TestTrunkLock_TwoEpicsFinishingTogetherMergeOneAndPauseTheOtherAsNonFF(t *testing.T) {
 	t.Parallel()
 	const other = "other"
@@ -77,6 +78,7 @@ func TestTrunkLock_TwoEpicsFinishingTogetherMergeOneAndPauseTheOtherAsNonFF(t *t
 	}
 }
 
+// Large: an already merged epic could redo git work or notify twice, which needs a real merged branch.
 func TestTrunkLock_AlreadyMergedEpicDoesNoGitWorkAndNotifiesOnce(t *testing.T) {
 	t.Parallel()
 	chat, count := chatRecorder(t)
@@ -111,6 +113,7 @@ func TestTrunkLock_AlreadyMergedEpicDoesNoGitWorkAndNotifiesOnce(t *testing.T) {
 	f.AssertStamps(t, true)
 }
 
+// Large: a trunk that moved could pause as merge-failed, which needs a real trunk commit between check and merge.
 func TestTrunkLock_TrunkMovedBeforeTheFFPausesNeedsRebaseNotMergeFailed(t *testing.T) {
 	t.Parallel()
 	f := newSchedFixture(t, atMergeCap(map[string]servertest.TicketOpts{"01": {}}), func(_ *schedFixture, p *servertest.Turn, id string) {

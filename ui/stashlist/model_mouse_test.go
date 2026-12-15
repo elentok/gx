@@ -51,6 +51,7 @@ func mustStashBigChange(t *testing.T, repo string) {
 	}
 }
 
+// Large: the wheel could route by keyboard focus instead of the cursor, which needs the real program and real mouse events.
 func TestWheelOverListScrollsListLeavesDetailUnchangedRegardlessOfFocus(t *testing.T) {
 	t.Parallel()
 	repo := testutil.TempRepo(t)

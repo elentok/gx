@@ -71,6 +71,7 @@ func countContaining(posts []string, sub string) int {
 	return n
 }
 
+// Large: only a live session shows one question typed per round with the right epic, step and link.
 func TestDesignQuestion_OnePerRoundWithEpicStepRoundQuestionAndLink(t *testing.T) {
 	t.Parallel()
 	r := startQuestionRig(t, false)
@@ -93,6 +94,7 @@ func TestDesignQuestion_OnePerRoundWithEpicStepRoundQuestionAndLink(t *testing.T
 	}
 }
 
+// Large: only a live session shows AFK mode sending the question text in place of the alert.
 func TestDesignQuestion_AFKSendsTheQuestionInsteadOfTheAlert(t *testing.T) {
 	t.Parallel()
 	r := startQuestionRig(t, true)
@@ -103,6 +105,7 @@ func TestDesignQuestion_AFKSendsTheQuestionInsteadOfTheAlert(t *testing.T) {
 	}
 }
 
+// Large: only a live session with a TUI client attached shows the question held back while open on screen.
 func TestDesignQuestion_NotSentWhileOpenOnScreen(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -126,6 +129,7 @@ func TestDesignQuestion_NotSentWhileOpenOnScreen(t *testing.T) {
 	}
 }
 
+// Large: only a live session shows closing it stopping any later question send.
 func TestDesignQuestion_ClosingTheSessionAfterwardsSendsNothing(t *testing.T) {
 	t.Parallel()
 	r := startQuestionRig(t, false)
@@ -140,6 +144,7 @@ func TestDesignQuestion_ClosingTheSessionAfterwardsSendsNothing(t *testing.T) {
 	}
 }
 
+// Large: only a live session across a restart shows a marked round never being sent twice.
 func TestDesignQuestion_AMarkedRoundIsNeverResent(t *testing.T) {
 	t.Parallel()
 	r := startQuestionRig(t, false)
@@ -155,6 +160,7 @@ func TestDesignQuestion_AMarkedRoundIsNeverResent(t *testing.T) {
 
 // A handoff starts a new conversation under the same session id, so its round
 // numbers restart: round 1 of the new conversation is not the old round 1.
+// Large: only a live session with two conversations shows a reused round number still being sent.
 func TestDesignQuestion_ARoundNumberUsedByAnEarlierConversationIsStillSent(t *testing.T) {
 	t.Parallel()
 	r := startQuestionRig(t, false)
@@ -168,6 +174,7 @@ func TestDesignQuestion_ARoundNumberUsedByAnEarlierConversationIsStillSent(t *te
 	}
 }
 
+// Large: only a live blocked session shows AFK mode still raising the alert.
 func TestDesignQuestion_ABlockedSessionInAFKStillGetsItsAlert(t *testing.T) {
 	t.Parallel()
 	r := startQuestionRig(t, true)

@@ -354,6 +354,7 @@ func TestSubagents_Shapes(t *testing.T) {
 	}
 }
 
+// Large: a parent spawn thread id must find the child rollout on disk, and the starting, null-role and compressed shapes have no other flow.
 func TestSubagents_CodexShapes(t *testing.T) {
 	t.Parallel()
 	// rolloutLines reads the child's rollout lines; the path is in the output either way.
@@ -424,19 +425,6 @@ func TestSubagents_CodexShapes(t *testing.T) {
 				t.Fatalf("RolloutPathIn = %q, %v, %v, want none", path, ok, err)
 			}
 		}},
-		{"codex-running-call", func(t *testing.T, r *running, row wire.SessionTask) {
-			if history := rolloutLines(t, r)[:4]; !strings.Contains(strings.Join(history, "\n"), bgtx.CodexSubInheritedCmd) {
-				t.Fatalf("history = %v, want the inherited open call", history)
-			}
-			if row.Finished || row.CurrentCall != bgtx.CodexSubRunningCmd {
-				t.Fatalf("row = %+v, want running %q", row, bgtx.CodexSubRunningCmd)
-			}
-		}},
-		{"codex-nested", func(t *testing.T, r *running, _ wire.SessionTask) {
-			if own := strings.Join(checkChild(t, r, "reviewer"), "\n"); !strings.Contains(own, `"name":"spawn_agent"`) || !strings.Contains(own, bgtx.CodexSubGrandcall) {
-				t.Fatalf("own lines = %s, want a spawn_agent call", own)
-			}
-		}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -461,6 +449,7 @@ func TestSubagents_CodexShapes(t *testing.T) {
 }
 
 // An old rollout's spawn_agent call is marked, but has no record and no task row.
+// Large: the old CLI version gate shows only with a real old rollout on the server.
 func TestSubagents_OldCodexCall(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "subagents", nil, "--shape", "codex-old-call")

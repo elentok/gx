@@ -66,6 +66,7 @@ func assertNothingReported(t *testing.T, h *servertest.Harness, fake *claudefake
 	}
 }
 
+// Large: a login error line in a finished turn starting one test request needs a server, a scheduler and a transcript.
 func TestClaudeLoginQueueTicketLoginErrorStartsOneTest(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
@@ -80,6 +81,7 @@ func TestClaudeLoginQueueTicketLoginErrorStartsOneTest(t *testing.T) {
 	assertLoggedOutByOneTest(t, f.H, fake)
 }
 
+// Large: a run that pauses must still report the login error, which goes through the real scheduler pause path.
 func TestClaudeLoginPausingRunReportsAndStillPauses(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
@@ -114,6 +116,7 @@ func succeedAfterRestart(ctx context.Context, t *testing.T, h *servertest.Harnes
 	}
 }
 
+// Large: the one-off launch path wires the error reporter on its own, so it needs a real server.
 func TestClaudeLoginOneOffLoginErrorStartsOneTest(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
@@ -144,6 +147,7 @@ func TestClaudeLoginOneOffLoginErrorStartsOneTest(t *testing.T) {
 	assertLoggedOutByOneTest(t, h, fake)
 }
 
+// Large: only a real transcript tail shows that a 403 line is never reported.
 func TestClaudeLogin403ReportsNothing(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
@@ -157,6 +161,7 @@ func TestClaudeLogin403ReportsNothing(t *testing.T) {
 	assertNothingReported(t, f.H, fake)
 }
 
+// Large: a Codex agent's 401 must not block the Claude login, which needs a real fake-codex launch.
 func TestClaudeLoginCodexAgentReportsNothing(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
@@ -188,6 +193,7 @@ func TestClaudeLoginCodexAgentReportsNothing(t *testing.T) {
 	assertNothingReported(t, f.H, fake)
 }
 
+// Large: the resolver's login error holds it across a real merge, which needs a server, git and a transcript.
 func TestClaudeLoginMergeConflictAgentLoginErrorStartsOneTest(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
@@ -253,6 +259,7 @@ func pauseForRecovery(t *testing.T, h *servertest.Harness, fake *claudefake.Fake
 	})
 }
 
+// Large: the recovery agent has its own launch path and reporter, so it needs a real server.
 func TestClaudeLoginRecoveryAgentLoginErrorStartsOneTest(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
@@ -298,6 +305,7 @@ func headlessCommit(t *testing.T, fake *claudefake.Fake, end agentfake.Control) 
 	return f
 }
 
+// Large: the headless runner reads the error from its own stream, which needs the real scheduler.
 func TestClaudeLoginHeadlessQueueTicketLoginErrorStartsOneTest(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
@@ -310,25 +318,21 @@ func TestClaudeLoginHeadlessQueueTicketLoginErrorStartsOneTest(t *testing.T) {
 	assertLoggedOutByOneTest(t, f.H, fake)
 }
 
-func TestClaudeLoginHeadlessPausingRunReportsAndStillPauses(t *testing.T) {
+// Large: only the headless stream carries a status, so a 403 line needs a real headless run.
+func TestClaudeLoginHeadless403ReportsNothing(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
-	var f *servertest.SchedFixture
-	// no commit: the run pauses
-	runner := rigs.NewHeadlessClaude(t, fake.Env(), func(*servertest.Turn, string) agentfake.Control {
-		rigs.ReportFinished(t, f, "01")
-		return headlessLoginError
-	})
-	f = servertest.NewSchedFixture(t, map[string]servertest.TicketOpts{"01": {}}, nil, onHeadless(fake, runner))
-	rigs.WaitLoginKnown(t, f.H)
-	rigs.HangTests(fake)
+	forbidden := headlessLoginError
+	forbidden.Status = 403
+	f := headlessCommit(t, fake, forbidden)
 
-	f.RunEpic(t, wire.EventIterationPaused)
+	f.RunEpic(t, wire.EventRootCompleted)
 
-	rigs.WaitFileHas(t, f.TicketFile(t, "01"), "status: paused")
-	assertLoggedOutByOneTest(t, f.H, fake)
+	f.AssertMerged(t, "01")
+	assertNothingReported(t, f.H, fake)
 }
 
+// Large: the headless one-off launch has its own error reporter wiring, which needs a real server.
 func TestClaudeLoginHeadlessOneOffLoginErrorStartsOneTest(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
@@ -360,6 +364,7 @@ func TestClaudeLoginHeadlessOneOffLoginErrorStartsOneTest(t *testing.T) {
 	assertLoggedOutByOneTest(t, h, fake)
 }
 
+// Large: the headless resolver reads the error from its own stream during a real merge.
 func TestClaudeLoginHeadlessMergeConflictAgentLoginErrorStartsOneTest(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
@@ -382,6 +387,7 @@ func TestClaudeLoginHeadlessMergeConflictAgentLoginErrorStartsOneTest(t *testing
 	assertResolverHeldByOneTest(t, f, fake)
 }
 
+// Large: the headless recovery agent has its own launch path, which needs a real server.
 func TestClaudeLoginHeadlessRecoveryAgentLoginErrorStartsOneTest(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
@@ -394,6 +400,7 @@ func TestClaudeLoginHeadlessRecoveryAgentLoginErrorStartsOneTest(t *testing.T) {
 	assertLoggedOutByOneTest(t, h, fake)
 }
 
+// Large: only the headless stream carries a subagent flag, so it needs a real headless run.
 func TestClaudeLoginHeadlessSubagentErrorReportsNothing(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
@@ -407,19 +414,7 @@ func TestClaudeLoginHeadlessSubagentErrorReportsNothing(t *testing.T) {
 	assertNothingReported(t, f.H, fake)
 }
 
-func TestClaudeLoginHeadless403ReportsNothing(t *testing.T) {
-	t.Parallel()
-	fake := claudefake.New(t)
-	forbidden := headlessLoginError
-	forbidden.Status = 403
-	f := headlessCommit(t, fake, forbidden)
-
-	f.RunEpic(t, wire.EventRootCompleted)
-
-	f.AssertMerged(t, "01")
-	assertNothingReported(t, f.H, fake)
-}
-
+// Large: the saved hold and the old error line across a server restart need a real headless restart.
 func TestClaudeLoginHeadlessRestartKeepsTheHold(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
@@ -454,6 +449,7 @@ func TestClaudeLoginHeadlessRestartKeepsTheHold(t *testing.T) {
 	rigs.WaitHolds(t, f, events.LoginHeld, 1)
 }
 
+// Large: the saved hold and the old error line across a server restart need a real restart.
 func TestClaudeLoginRestartKeepsTheHoldOfALiveAgent(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)

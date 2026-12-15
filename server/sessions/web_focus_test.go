@@ -95,6 +95,7 @@ func (f *webFocus) reportOnceConnected(t *testing.T, client string, focused bool
 	})
 }
 
+// Large: a visible tab could leave the banner or chat on, which needs the live session and focus reports.
 func TestWebFocus_VisibleTabSilencesBannerAndAFKChat(t *testing.T) {
 	t.Parallel()
 	f := startWebFocus(t)
@@ -109,6 +110,7 @@ func TestWebFocus_VisibleTabSilencesBannerAndAFKChat(t *testing.T) {
 	}
 }
 
+// Large: a hidden tab could silence alerts, which needs the live session and focus reports.
 func TestWebFocus_HiddenTabSilencesNothing(t *testing.T) {
 	t.Parallel()
 	f := startWebFocus(t)
@@ -123,6 +125,7 @@ func TestWebFocus_HiddenTabSilencesNothing(t *testing.T) {
 	}
 }
 
+// Large: the TUI could silence more than the banner, which needs the live session and focus reports.
 func TestWebFocus_TUIStillSilencesBannerOnly(t *testing.T) {
 	t.Parallel()
 	f := startWebFocus(t)
@@ -181,6 +184,7 @@ func TestWebFocus_FocusedReportMarksSessionRead(t *testing.T) {
 	}
 }
 
+// Large: an older report could override a newer one, which needs the live session and focus reports.
 func TestWebFocus_OlderReportIsIgnored(t *testing.T) {
 	t.Parallel()
 	f := startWebFocus(t)

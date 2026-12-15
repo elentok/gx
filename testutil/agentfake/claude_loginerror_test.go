@@ -11,6 +11,7 @@ import (
 	"github.com/elentok/gx/testutil/claudefake"
 )
 
+// Large: two failed turns in the stream could share a key, which needs the real fake process stream.
 func TestRunClaude_FailingTurnEndsWithTheAPIError(t *testing.T) {
 	login := claudefake.New(t)
 	name, dir, _ := strings.Cut(login.Env()[0], "=")

@@ -50,6 +50,7 @@ func assertWaitsForMigration[T any](t *testing.T, release func(), write func() T
 
 // Story 35: a write on the agent-output path (a permission answer logged on the
 // ticket) waits while its project migrates, with no time limit, and lands after.
+// Large: a write could land before the migration, which needs a real migration racing a write.
 func TestMigrate_AgentOutputWriteWaitsForTheMigrationThenLands(t *testing.T) {
 	t.Parallel()
 	store := t.TempDir()
@@ -141,6 +142,7 @@ func TestMigrate_EveryWriteVerbWaitsForTheMigration(t *testing.T) {
 
 // Story 35: a write on the land path (the merge stamp on the epic) waits while
 // its project migrates, with no time limit, and lands after.
+// Large: a land could run before the migration, which needs a real migration racing a land.
 func TestMigrate_LandWriteWaitsForTheMigrationThenLands(t *testing.T) {
 	t.Parallel()
 	store := t.TempDir()

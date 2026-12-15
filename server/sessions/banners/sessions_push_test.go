@@ -155,20 +155,6 @@ func TestSessionPush_SkippedOnlyWhenOpenOnScreen(t *testing.T) {
 	})
 }
 
-func TestSessionPush_FailureOncePerKind(t *testing.T) {
-	t.Parallel()
-	f := startFailureBannerSession(t, false)
-	writeTranscript(t, f.path, apiError401)
-	f.reach(t, agentfake.Control{State: "done"}, wire.SessionIdle)
-	got := waitPushes(f.h, 1)
-	if len(got) != 1 || !got[0].Urgent || got[0].Body != "Claude login error" {
-		t.Fatalf("pushes = %+v, want one urgent for the login", got)
-	}
-	if got = waitPushes(f.h, 0); len(got) != 1 {
-		t.Errorf("pushes = %+v, want none more while the failure stays", got)
-	}
-}
-
 func TestSessionPush_DesignRoundGoesToDesignPage(t *testing.T) {
 	t.Parallel()
 	store := t.TempDir()

@@ -153,6 +153,7 @@ func seedCodexLaunchRollout(t *testing.T, home, cwd, id, prompt string) {
 	}
 }
 
+// Large: an old matching prompt on resume could count as delivered, which needs a real pty and rollout.
 func TestPtyCodex_ResumedLaunchOnlyProvesNewUserRecords(t *testing.T) {
 	t.Parallel()
 	const id, prompt = "thread-resume", "$gx-implement x/1"
@@ -271,6 +272,7 @@ func TestPtyCodex_UnknownUntilInstalledSkillLaunchesOnceInstalled(t *testing.T) 
 	}
 }
 
+// Large: a prompt could be retyped with no marker on the pane, which needs a real pty.
 func TestPtyCodex_DroppedLaunchPromptIsTypedOnceThenNotDelivered(t *testing.T) {
 	t.Parallel()
 	p, _ := codexRunner(t, codex.CodexDropPromptEnv+"=1")

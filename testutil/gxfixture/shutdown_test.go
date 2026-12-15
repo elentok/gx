@@ -9,6 +9,7 @@ import (
 	"github.com/elentok/gx/testutil"
 )
 
+// Large: holder and child processes leaking after a server stop only show on real OS processes.
 func TestShutdownStopsHolderAndChild(t *testing.T) {
 	t.Parallel()
 	r := start(t, "health")

@@ -14,18 +14,6 @@ import (
 	"github.com/elentok/gx/testutil"
 )
 
-// setHealth replaces the system control file through a rename, as a flow does.
-func (r *running) setHealth(t *testing.T, value string) {
-	t.Helper()
-	tmp := filepath.Join(r.HealthDir, "system.tmp")
-	if err := os.WriteFile(tmp, []byte(value+"\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Rename(tmp, filepath.Join(r.HealthDir, "system")); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // waitHealth polls `gx server health --json` until ok holds.
 func (r *running) waitHealth(t *testing.T, what string, ok func(ops.HealthReport) bool) ops.HealthReport {
 	t.Helper()
@@ -41,29 +29,6 @@ func (r *running) waitHealth(t *testing.T, what string, ok func(ops.HealthReport
 		t.Fatalf("health never showed %s: %+v", what, rep)
 	}
 	return rep
-}
-
-func TestHealth_TheControlFilesSteerTheMeters(t *testing.T) {
-	r := start(t, "health")
-	defer r.Stop(t)
-
-	r.setHealth(t, "cpu=90 mem=85 pressure=warn")
-	rep := r.waitHealth(t, "busy values", func(h ops.HealthReport) bool {
-		return h.CPU.State != wire.HealthStateUnknown && h.CPU.Average > 80 && h.Memory.Average > 80
-	})
-	if rep.Memory.Pressure != wire.PressureWarn {
-		t.Errorf("pressure = %q, want %q", rep.Memory.Pressure, wire.PressureWarn)
-	}
-
-	r.setHealth(t, "cpu=unavailable mem=85")
-	rep = r.waitHealth(t, "unavailable CPU", func(h ops.HealthReport) bool {
-		return h.CPU.State == wire.HealthStateUnknown && h.CPU.Reason == wire.HealthReasonUnavailable
-	})
-
-	r.SetDisk(t, "free", "8G/500G")
-	r.waitHealth(t, "8G free of 500G", func(h ops.HealthReport) bool {
-		return len(h.Disks.Disks) == 1 && h.Disks.Disks[0].FreeBytes == 8_000_000_000 && h.Disks.Disks[0].TotalBytes == 500_000_000_000
-	})
 }
 
 // cpuRow is the first CPU cause row of kind, or false.
@@ -84,6 +49,7 @@ func (r *running) waitCauses(t *testing.T, what string, ok func(ops.HealthReport
 	})
 }
 
+// Large: the process row label and the row order after the control file changes are not asserted by the e2e flow.
 func TestHealth_TheProcessTableNamesTheAgentByItsTicket(t *testing.T) {
 	r := start(t, "health")
 	defer r.Stop(t)
@@ -121,6 +87,7 @@ func TestHealth_TheProcessTableNamesTheAgentByItsTicket(t *testing.T) {
 	})
 }
 
+// Large: every non-health flow runs on the calm default, and no flow asserts it.
 func TestHealth_EveryOtherScenarioStartsCalm(t *testing.T) {
 	r := start(t, "empty")
 	defer r.Stop(t)

@@ -148,6 +148,7 @@ func TestRecoveryNotify_SnapshotFollowsTheInvestigation(t *testing.T) {
 	waitRecoveryState(t, h, "")
 }
 
+// Large: a message wrongly sent for a pause that recovery fixed only shows after a real pause and resume, with the recovered count on disk.
 func TestRecoveryNotify_RecoveredPauseSendsNothingAndIsCounted(t *testing.T) {
 	t.Parallel()
 	done := make(chan struct{})
@@ -171,6 +172,8 @@ func TestRecoveryNotify_RecoveredPauseSendsNothingAndIsCounted(t *testing.T) {
 // A pause racing a merge finds the ticket done: the pause is refused and logged,
 // and no chat message or recovery follows. The caller sees no error, since a
 // done ticket has nothing left to pause.
+//
+// Large: the refusal races a real merge, so only a live server shows no message and no recovery after a pause of a done ticket.
 func TestRecoveryNotify_PauseOfDoneTicketIsRefusedAndLogged(t *testing.T) {
 	t.Parallel()
 	h, sent := startNotifyRecovery(t, time.Minute, func(recovery.Failure, recovery.Verbs) error {
@@ -198,28 +201,7 @@ func TestRecoveryNotify_PauseOfDoneTicketIsRefusedAndLogged(t *testing.T) {
 	}
 }
 
-func TestRecoveryNotify_FailedRemedySendsOneMessageNamingTheEntry(t *testing.T) {
-	t.Parallel()
-	h, sent := startNotifyRecovery(t, time.Minute, func(recovery.Failure, recovery.Verbs) error {
-		return errors.New("remedy refused")
-	})
-	pauseBoom(t, h)
-	got := waitPauseMessages(t, sent, events.IterationError)
-	if len(got) != 1 || !strings.Contains(got[0], "Automatic recovery gave up. boom") || strings.Contains(got[0], "TEST") {
-		t.Fatalf("sends = %v, want one escalation with the original reason and no entry id", got)
-	}
-}
-
-func TestRecoveryNotify_OkRemedyThatLeavesTheTicketPausedSendsTheMessage(t *testing.T) {
-	t.Parallel()
-	h, sent := startNotifyRecovery(t, time.Minute, func(recovery.Failure, recovery.Verbs) error { return nil })
-	pauseBoom(t, h)
-	got := waitPauseMessages(t, sent, events.IterationError)
-	if len(got) != 1 || !strings.Contains(got[0], "Automatic recovery gave up. boom") || strings.Contains(got[0], "TEST") {
-		t.Fatalf("sends = %v, want one escalation with the original reason and no entry id", got)
-	}
-}
-
+// Large: a pause that a default entry recognizes must still notify and not count as recovered, which needs a real server pause.
 func TestRecoveryNotify_RecognizedPauseStillNotifiesAndIsNotCounted(t *testing.T) {
 	t.Parallel()
 	entries := recovery.Default().Entries
@@ -247,6 +229,7 @@ func escalationMessages(sent []string) []string {
 	return out
 }
 
+// Large: a second or leaky escalation message only shows after a real pause runs each failing recovery path to its end.
 func TestRecoveryNotify_EveryEscalationSendsOneMessageNamingTheEntryAndTheReport(t *testing.T) {
 	t.Parallel()
 	rule := func(remedy recovery.Remedy) recovery.Entry {
@@ -279,6 +262,7 @@ func TestRecoveryNotify_EveryEscalationSendsOneMessageNamingTheEntryAndTheReport
 			testutil.WriteFile(t, filepath.Join(h.TicketStore, "proj", "epic-a"), "ticket.md", "---\nkind: map\nstatus: open\n---\n# map\n")
 		}, "no match"},
 		{"failed held remedy", rule(func(recovery.Failure, recovery.Verbs) error { return errors.New("remedy refused") }), nil, "TEST"},
+		{"ok remedy leaves the ticket paused", rule(ok), nil, "TEST"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h, sent := startNotifyRecoveryWith(t, time.Minute, tc.entry)
@@ -289,7 +273,7 @@ func TestRecoveryNotify_EveryEscalationSendsOneMessageNamingTheEntryAndTheReport
 			servertest.Poll(10*time.Second, func() bool { return len(escalationMessages(sent())) > 0 })
 			time.Sleep(1500 * time.Millisecond) // a wrong second message would show by now
 			got := escalationMessages(sent())
-			if len(got) != 1 || !strings.Contains(got[0], "Automatic recovery gave up.") {
+			if len(got) != 1 || !strings.Contains(got[0], "Automatic recovery gave up. boom") {
 				t.Fatalf("sends = %v, want one escalation", got)
 			}
 			for _, leak := range []string{"entry:", "report:", "01-first.md", "TEST"} {

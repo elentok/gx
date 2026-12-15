@@ -267,6 +267,7 @@ func TestDetail_ShowsViewDiff(t *testing.T) {
 	}
 }
 
+// Large: the merged notice could be missed, which needs a real epic merge.
 func TestEpicNotice_MergeSendsEpicMerged(t *testing.T) {
 	t.Parallel()
 	chat, count := chatRecorder(t)
@@ -283,6 +284,7 @@ func TestEpicNotice_MergeSendsEpicMerged(t *testing.T) {
 	}
 }
 
+// Large: the wrong notice could go out, which needs a real epic merge.
 func TestEpicNotice_AutoFFMergeOffSendsNotMerged(t *testing.T) {
 	t.Parallel()
 	chat, count := chatRecorder(t)
@@ -300,6 +302,7 @@ func TestEpicNotice_AutoFFMergeOffSendsNotMerged(t *testing.T) {
 	}
 }
 
+// Large: the wrong notice could go out, which needs a real paused merge.
 func TestEpicNotice_NeedsRebasePauseSendsNotMerged(t *testing.T) {
 	t.Parallel()
 	chat, count := chatRecorder(t)

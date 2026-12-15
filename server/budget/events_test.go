@@ -97,6 +97,7 @@ func wantBudgetEvents(t *testing.T, ch <-chan wire.Event, want int) {
 	}
 }
 
+// Large: an unchanged poll could publish, which needs the live poll loop.
 func TestBudgetEvent_QuietPollPublishesNothing(t *testing.T) {
 	f := newBudgetEventFixture(t)
 	f.spend(1)
@@ -106,6 +107,7 @@ func TestBudgetEvent_QuietPollPublishesNothing(t *testing.T) {
 	wantBudgetEvents(t, ch, 0)
 }
 
+// Large: the first poll could publish a false event, which needs the live poll loop.
 func TestBudgetEvent_FirstPollPublishesNothing(t *testing.T) {
 	f := newBudgetEventFixture(t)
 	ch := f.stream(t)
@@ -113,6 +115,7 @@ func TestBudgetEvent_FirstPollPublishesNothing(t *testing.T) {
 	wantBudgetEvents(t, ch, 0)
 }
 
+// Large: a burst could publish twice or show a stale total, which needs the live poll loop and its interval.
 func TestBudgetEvent_BurstCoalescesAndSummaryShowsFinalTotal(t *testing.T) {
 	clock := brokertest.NewFakeClock()
 	f := newBudgetEventFixture(t, func(c *server.Config) { c.BudgetEventClock = clock.Clock() })
@@ -137,6 +140,7 @@ func TestBudgetEvent_BurstCoalescesAndSummaryShowsFinalTotal(t *testing.T) {
 	}
 }
 
+// Large: a later increase could stay silent, which needs the live poll loop and its interval.
 func TestBudgetEvent_IncreaseAfterIntervalPublishesAgain(t *testing.T) {
 	f := newBudgetEventFixture(t)
 	f.spend(1)

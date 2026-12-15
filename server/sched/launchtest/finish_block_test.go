@@ -94,6 +94,7 @@ func finishBlocks(t *testing.T, h *servertest.Harness) int {
 
 // A verify finish with an unchecked unit is blocked once; the agent records the
 // unit, reports again and the ticket merges.
+// Large: a verify finish could merge with an unchecked unit or block forever, which needs a real agent turn and a real merge.
 func TestFinishBlock_VerifyRecordsUncheckedUnitAfterOneBlock(t *testing.T) {
 	t.Parallel()
 	h, path := startVerifyAgent(t, true)
@@ -112,6 +113,7 @@ func TestFinishBlock_VerifyRecordsUncheckedUnitAfterOneBlock(t *testing.T) {
 
 // An agent that never records is blocked at the cap, then the ticket pauses
 // iteration-error with the unit in its reason; Retry starts the count again.
+// Large: a stale block count could pause the ticket at once after Retry, which needs a real agent that reports finished again and again.
 func TestFinishBlock_CapPausesIterationErrorAndRetryResetsTheCount(t *testing.T) {
 	t.Parallel()
 	h, path := startVerifyAgent(t, false)

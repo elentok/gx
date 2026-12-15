@@ -41,6 +41,7 @@ func (r *running) judgeCounts(t *testing.T) judgeCounts {
 	return c
 }
 
+// Large: the judging, waiting and results counts and the Ready summary are asserted nowhere else.
 func TestJudgeScenario_BoardHoldsEveryState(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "judge", nil)

@@ -18,6 +18,7 @@ func shell(t *testing.T, name string, args ...string) {
 	}
 }
 
+// Large: the env override could be lost across a server restart, which needs a real server restart.
 func TestEnvVars_RestartedServerRunsHeadlessWithTheOverride(t *testing.T) {
 	t.Parallel()
 	r := start(t)

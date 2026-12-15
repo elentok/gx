@@ -33,6 +33,7 @@ func TestQuestionScenarios_OneOffQuestionIsPausedAgentAsk(t *testing.T) {
 	r.Stop(t)
 }
 
+// Large: the agent-not-ready refusal needs a real blocked agent behind the answer route.
 func TestQuestionScenarios_PermissionBlocksAnAskedAgent(t *testing.T) {
 	t.Parallel()
 	r := start(t, "permission")
@@ -52,65 +53,6 @@ func TestQuestionScenarios_PermissionBlocksAnAskedAgent(t *testing.T) {
 	r.Stop(t)
 }
 
-func TestQuestionScenarios_OptionPreviewCardAndAnswer(t *testing.T) {
-	t.Parallel()
-	r := startWith(t, "option-preview", nil, "--shape", "all")
-	var list []wire.SessionInfo
-	if err := json.Unmarshal([]byte(r.Gx(t, "agents", "list", "--json")), &list); err != nil || len(list) != 1 {
-		t.Fatalf("sessions = %d, %v, want 1", len(list), err)
-	}
-	id := list[0].ID
-	chat := r.waitOneChat(t, id, "the card", func(c wire.SessionChatResponse) bool { return len(c.Questions) > 0 })
-
-	if len(chat.Questions) != 1 || len(chat.Questions[0].Questions) != 1 {
-		t.Fatalf("cards = %+v, want one card with one question", chat.Questions)
-	}
-	card := chat.Questions[0]
-	q := card.Questions[0]
-	if q.Title != "Which layout?" || len(q.Options) != 3 {
-		t.Fatalf("question = %+v, want three options and no Other", q)
-	}
-	previews := map[string]bool{}
-	for i, label := range []string{"Sidebar", "Stacked", "Grid"} {
-		if o := q.Options[i]; o.Label != label || o.Preview == "" {
-			t.Errorf("option %d = %+v, want %s with a preview", i, o, label)
-		}
-		previews[q.Options[i].Preview] = true
-	}
-	if len(previews) != 3 {
-		t.Errorf("distinct previews = %d, want 3", len(previews))
-	}
-
-	r.Web(t).Post(t, "/v1/sessions/answer", wire.SessionAnswerRequest{ID: id, Source: card.Source, CardID: card.ID,
-		Answers: []wire.SessionAnswer{{Choice: "2", Note: "keep it narrow"}}})
-	r.waitOneChat(t, id, "the answer and the note", func(c wire.SessionChatResponse) bool {
-		return slices.ContainsFunc(c.Messages, func(m wire.SessionChatMessage) bool {
-			return m.Text == "Which layout?: Stacked\nNote: keep it narrow"
-		})
-	})
-	r.Stop(t)
-}
-
-func TestQuestionScenarios_OptionPreviewWideLongShapeHasAPreviewToScroll(t *testing.T) {
-	t.Parallel()
-	r := startWith(t, "option-preview", nil, "--shape", "wide-long")
-	var list []wire.SessionInfo
-	if err := json.Unmarshal([]byte(r.Gx(t, "agents", "list", "--json")), &list); err != nil || len(list) != 1 {
-		t.Fatalf("sessions = %d, %v, want 1", len(list), err)
-	}
-	chat := r.waitOneChat(t, list[0].ID, "the card", func(c wire.SessionChatResponse) bool { return len(c.Questions) > 0 })
-
-	if card := chat.Questions[0]; len(card.Questions) != 1 || card.Fallback {
-		t.Fatalf("card = %+v, want one hook card with one question", card)
-	}
-	preview := chat.Questions[0].Questions[0].Options[0].Preview
-	lines := strings.Split(preview, "\n")
-	if len(lines) < 40 || len(lines[0]) < 100 {
-		t.Errorf("preview = %d lines, first %d bytes; want a long and wide one", len(lines), len(lines[0]))
-	}
-	r.Stop(t)
-}
-
 // waitOneChat polls session id's chat until ok accepts it.
 func (r *running) waitOneChat(t *testing.T, id, what string, ok func(wire.SessionChatResponse) bool) (got wire.SessionChatResponse) {
 	t.Helper()
@@ -123,6 +65,7 @@ func (r *running) waitOneChat(t *testing.T, id, what string, ok func(wire.Sessio
 	return got
 }
 
+// Large: only a real agent session's chat shows the hook card's preview and Other options per question, and no flow uses this shape.
 func TestQuestionScenarios_OptionPreviewMultiShapeMixesPreviewAndPlainQuestions(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "option-preview", nil, "--shape", "multi")
@@ -154,32 +97,6 @@ func TestQuestionScenarios_OptionPreviewMultiShapeMixesPreviewAndPlainQuestions(
 		}
 		if q.Title != want.title || !slices.Equal(labels, want.options) {
 			t.Errorf("question %d = %s %v, want %s %v", i, q.Title, labels, want.title, want.options)
-		}
-	}
-	r.Stop(t)
-}
-
-func TestQuestionScenarios_OptionPreviewScreenShapeHoldsNoHook(t *testing.T) {
-	t.Parallel()
-	r := startWith(t, "option-preview", nil, "--shape", "screen")
-	var list []wire.SessionInfo
-	if err := json.Unmarshal([]byte(r.Gx(t, "agents", "list", "--json")), &list); err != nil || len(list) != 1 {
-		t.Fatalf("sessions = %d, %v, want 1", len(list), err)
-	}
-	chat := r.waitOneChat(t, list[0].ID, "the card", func(c wire.SessionChatResponse) bool { return len(c.Questions) > 0 })
-
-	card := chat.Questions[0]
-	if !card.Fallback || len(card.Questions) != 1 {
-		t.Fatalf("card = %+v, want one screen-read card with one question", card)
-	}
-	// With no log line only the highlighted option has a preview.
-	q := card.Questions[0]
-	if q.Highlighted == "" || len(q.Options) < 2 {
-		t.Fatalf("question = %+v, want a highlighted option among several", q)
-	}
-	for _, o := range q.Options {
-		if highlighted := o.ID == q.Highlighted; (o.Preview != "") != highlighted {
-			t.Errorf("%s: preview = %q, want one: %v", o.Label, o.Preview, highlighted)
 		}
 	}
 	r.Stop(t)

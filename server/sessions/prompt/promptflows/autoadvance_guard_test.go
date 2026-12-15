@@ -29,6 +29,7 @@ func writeClearedRunEnd(t *testing.T, f *grillingFixture) {
 	writeAssistantMessage(t, cleared, runEndText)
 }
 
+// Large: only repeated real run ends and countdowns show the fifth no-input send being refused.
 func TestAutoAdvance_StopsAfterFiveSendsWithNoInput(t *testing.T) {
 	t.Parallel()
 	f := startAdvancing(t, storeWithMapStep(t, "spec"))
@@ -125,6 +126,7 @@ func setSwitch(t *testing.T, f *grillingFixture, on bool) {
 	}
 }
 
+// Large: only a live session shows flipping the switch on over a raised continue starting the countdown.
 func TestAutoAdvance_SwitchingOnOverARaisedContinueStartsTheCountdown(t *testing.T) {
 	t.Parallel()
 	f := startAdvancing(t, storeWithMapStep(t, "spec"))

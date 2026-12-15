@@ -81,6 +81,7 @@ func setTrunk(t *testing.T, r *running, project, trunk string) {
 // The producible notices are checked in three tests, each on its own server,
 // so each stays inside the per-test time limit.
 
+// Large: the start and disk chat posts only show against a real server and capture file.
 func TestChatServerScenario_StartAndDiskNoticesLandInTheCaptureFile(t *testing.T) {
 	t.Parallel()
 	r := start(t, "chat-server")
@@ -98,6 +99,7 @@ func TestChatServerScenario_StartAndDiskNoticesLandInTheCaptureFile(t *testing.T
 	waitForParts(t, r, map[string][]string{"disk-resume": {"Dispatch resumed"}})
 }
 
+// Large: the budget and long-ticket chat posts only show against a real server and capture file.
 func TestChatServerScenario_BudgetAndLongTicketNoticesLandInTheCaptureFile(t *testing.T) {
 	t.Parallel()
 	r := start(t, "chat-server")
@@ -124,6 +126,7 @@ func TestChatServerScenario_BudgetAndLongTicketNoticesLandInTheCaptureFile(t *te
 	waitForParts(t, r, map[string][]string{"budget-hard": {"Budget hard limit"}})
 }
 
+// Large: the project and trunk chat posts only show against a real server and capture file.
 func TestChatServerScenario_ProjectAndTrunkNoticesLandInTheCaptureFile(t *testing.T) {
 	t.Parallel()
 	r := start(t, "chat-server")

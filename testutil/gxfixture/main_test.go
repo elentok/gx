@@ -19,9 +19,10 @@ import (
 var smokeScenarios = []string{
 	"agent-pane-busy", "herdr-config", "old-run-log", "check-lock", "design-branch", "design-defaulted", "design-error", "design-guard",
 	"design-mixed", "design-plain", "design-text", "design-working", "edge",
-	"long-running", "mixed", "model-mismatch", "model-switch", "restart-launchd", "ready",
+	"long-running", "mixed", "model-mismatch", "restart-launchd", "ready",
 }
 
+// Large: a scenario that fails to start, answer or stop is seen by no other Go test, because none starts these scenarios.
 func TestScenarios_StartAnswerAndStop(t *testing.T) {
 	t.Parallel()
 	for _, name := range smokeScenarios {

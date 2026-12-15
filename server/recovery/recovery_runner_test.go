@@ -53,6 +53,7 @@ func TestRecoveryRunner_HeadlessRunListsWithoutPaneOrTab(t *testing.T) {
 	}
 }
 
+// Large: the live check must agree on a real run for both runner shapes, which a fake-free unit test of one runner cannot see.
 func TestRecoveryRunner_LiveCheckAgreesAcrossShapes(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {

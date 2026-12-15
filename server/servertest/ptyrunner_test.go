@@ -49,6 +49,7 @@ func ptyOf(t *testing.T, h *Harness, project string) *nativerunner.Pty {
 	return p.Pty
 }
 
+// Large: the commit or merge could be missed, which needs a real pty run, worktree and merge.
 func TestPty_OnTurnCommitsInTheWorktreeAndTheTicketMerges(t *testing.T) {
 	t.Parallel()
 	store, repo := t.TempDir(), testutil.TempRepo(t)
@@ -239,6 +240,7 @@ func (r *failRecorder) Errorf(format string, args ...any) {
 	r.errors = append(r.errors, fmt.Sprintf(format, args...))
 }
 
+// Large: a hold could end the run early, which needs a real pty run.
 func TestPty_HoldKeepsTheRunWorkingUntilReleased(t *testing.T) {
 	t.Parallel()
 	h := startPty(t, t.TempDir(), testutil.TempRepo(t))
@@ -259,6 +261,7 @@ func TestPty_HoldKeepsTheRunWorkingUntilReleased(t *testing.T) {
 	})
 }
 
+// Large: an early release could leave the turn open, which needs a real pty run.
 func TestPty_HoldReleaseCalledBeforeThePromptStillEndsTheTurn(t *testing.T) {
 	t.Parallel()
 	h := startPty(t, t.TempDir(), testutil.TempRepo(t))
@@ -302,6 +305,7 @@ func TestPty_FailNextStartPausesTheTicketAndFailsOnlyOneStart(t *testing.T) {
 	}
 }
 
+// Large: a block could miscount stops, which needs a real pty run.
 func TestPty_BlockStopsCountsAStopAndHoldsItUntilReleased(t *testing.T) {
 	t.Parallel()
 	h := startPty(t, t.TempDir(), testutil.TempRepo(t))
@@ -339,6 +343,7 @@ func TestPty_BlockStopsCountsAStopAndHoldsItUntilReleased(t *testing.T) {
 	}
 }
 
+// Large: the server could read the wrong transcript, which needs a real pty run.
 func TestPty_TranscriptIsWhatTheServerReadsForTheSession(t *testing.T) {
 	t.Parallel()
 	store, repo := t.TempDir(), testutil.TempRepo(t)
@@ -450,6 +455,7 @@ func TestPty_LeavePtyRunDeadReclaimsAsDead(t *testing.T) {
 	}
 }
 
+// Large: a restart could lose the live run, which needs a real restart with a pty run.
 func TestPty_RestartBuildsFreshRunnersAndReclaimsTheLiveRun(t *testing.T) {
 	t.Parallel()
 	store, repo := t.TempDir(), testutil.TempRepo(t)

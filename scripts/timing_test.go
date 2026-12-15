@@ -96,6 +96,7 @@ func (r timingRun) assertNoBaseWorktree(t *testing.T) {
 	}
 }
 
+// Large: runs could stop interleaving so one slow run moves the median, which needs the real script.
 func TestTiming_InterleavesRunsAndPrintsMedians(t *testing.T) {
 	// One slow epic run lifts a mean past the bound below, but not a median.
 	run := runTiming(t, "[[ $side == epic && $n -eq 2 ]] && sleep 1.8\nexit 0\n", "--load", "0")

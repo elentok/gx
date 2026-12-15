@@ -117,6 +117,7 @@ func TestJudgeRetry_SecondAttemptSavesItsResult(t *testing.T) {
 	wantNoNewTicket(t, store)
 }
 
+// Large: a judge blocked on a prompt twice could retry forever instead of pausing, which needs a full server judge run through two real attempts.
 func TestJudgeRetry_BlockedTwicePausesRetryExhausted(t *testing.T) {
 	t.Parallel()
 	h, fake, store := queueJudge(t, "claude", "2.1.328", watchedJudge)
@@ -133,6 +134,7 @@ func TestJudgeRetry_BlockedTwicePausesRetryExhausted(t *testing.T) {
 	}
 }
 
+// Large: a second failed judge attempt could retry again or pause with the wrong reason, which needs a full server judge run through two real attempts.
 func TestJudgeRetry_SecondFailurePausesRetryExhausted(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -263,6 +265,7 @@ func stormStopJudge(t *testing.T, h *servertest.Harness) {
 	}
 }
 
+// Large: a rate limit could burn a judge attempt, which needs a full server judge run through a limit hold and its retries.
 func TestJudgeRetry_RateLimitSpendsNoAttempt(t *testing.T) {
 	t.Parallel()
 	h, fake, store := queueJudge(t, "claude", "2.1.328", watchedJudge)
@@ -286,6 +289,7 @@ func TestJudgeRetry_RateLimitSpendsNoAttempt(t *testing.T) {
 	waitRetryExhausted(t, store)
 }
 
+// Large: a budget stop could spend a judge attempt or never reopen the ticket, which needs a full server judge run through a budget kill and override.
 func TestJudgeRetry_BudgetStopReopensWithoutAnAttempt(t *testing.T) {
 	t.Parallel()
 	h, fake, store := queueJudge(t, "claude", "2.1.328", watchedJudge, func(_ *runnerfake.Runner, c *server.Config) {
@@ -371,6 +375,7 @@ func TestJudgeRetry_UnreclaimableHandleCountsAsAnAttempt(t *testing.T) {
 	wantNoNewTicket(t, store)
 }
 
+// Large: a restart that loses the judge could spend an attempt, which needs a real server restart between judge attempts.
 func TestJudgeRetry_RestartOfALostJudgeSpendsNoAttempt(t *testing.T) {
 	t.Parallel()
 	h, fake, store := queueJudge(t, "claude", "2.1.328", watchedJudge, losingJudge(nativerunner.VerdictDied, nil))
@@ -383,6 +388,7 @@ func TestJudgeRetry_RestartOfALostJudgeSpendsNoAttempt(t *testing.T) {
 	fake.Finish(judgeLabel)
 }
 
+// Large: a restart could reset the attempt count and allow endless retries, which needs a real server restart between judge attempts.
 func TestJudgeRetry_AttemptCountSurvivesARestart(t *testing.T) {
 	t.Parallel()
 	h, fake, store := queueJudge(t, "claude", "2.1.328", losingJudge(nativerunner.VerdictDied, nil),

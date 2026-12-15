@@ -17,6 +17,7 @@ import (
 	"github.com/elentok/gx/tickets/ticketlog"
 )
 
+// Large: the pause could miss its run record, which needs a real server and run.
 func TestFinish_ZeroCommitPauseRecordsRun(t *testing.T) {
 	t.Parallel()
 	t.Run("pty", func(t *testing.T) {
@@ -27,6 +28,10 @@ func TestFinish_ZeroCommitPauseRecordsRun(t *testing.T) {
 		rigs.RunToZeroCommitPause(t, h, "done")
 		// The PTY agent's session id is generated, so any non-empty one will do.
 		servertest.AssertPauseRecordsRun(t, store, events.Paused, "pty", agentrunner.Session{Label: "epic-a-iter-01"})
+		path := filepath.Join(store, "proj", "epic-a", "issues", "01-first.md")
+		servertest.WaitStatus(t, path, schema.StatusLegacyAnswer)
+		assertGxQuestion(t, path, events.ZeroCommit,
+			"The agent finished with no commits. Adopt it as done, or reopen the ticket?")
 	})
 	t.Run("headless", func(t *testing.T) {
 		store, repo := t.TempDir(), testutil.TempRepo(t)
@@ -56,19 +61,6 @@ func assertGxQuestion(t *testing.T, ticketPath string, kind events.Kind, summary
 	if got.Type != ticketlog.EventPauseQuestion || got.By != "gx" || got.PauseKind != string(kind) || got.Summary != summary || !strings.HasPrefix(got.Text, summary) {
 		t.Errorf("event = %+v, want a by-gx %s question %q", got, kind, summary)
 	}
-}
-
-func TestPause_ZeroCommitLogsGxQuestion(t *testing.T) {
-	t.Parallel()
-	store, repo := t.TempDir(), testutil.TempRepo(t)
-	servertest.WriteTicket(t, store, "proj", "epic-a", "01", "first", "")
-	servertest.SetProjectRepo(t, store, "proj", repo)
-	h := servertest.StartWithStore(t, store)
-	rigs.RunToZeroCommitPause(t, h, "done")
-	path := filepath.Join(store, "proj", "epic-a", "issues", "01-first.md")
-	servertest.WaitStatus(t, path, schema.StatusLegacyAnswer)
-	assertGxQuestion(t, path, events.ZeroCommit,
-		"The agent finished with no commits. Adopt it as done, or reopen the ticket?")
 }
 
 func TestPause_AmbiguousBaseLogsGxQuestion(t *testing.T) {

@@ -24,6 +24,7 @@ import (
 
 // A failed launch pauses the ticket stuck with one chat message, and the
 // next ticks do not claim it again.
+// Large: a failed launch could be claimed again every tick or post twice to chat, which needs a real repo, real ticks and a real chat hook.
 func TestLaunchPort_FailureAfterClaimPausesStuck(t *testing.T) {
 	t.Parallel()
 	store, repo := t.TempDir(), testutil.TempRepo(t)

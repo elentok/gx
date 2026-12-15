@@ -155,6 +155,7 @@ func TestBlockedScenario_ChatsHoldThePillsAndOutput(t *testing.T) {
 	}
 }
 
+// Large: the slow command list flag could be ignored or accepted when bad by the real fixture binary, which only running it shows.
 func TestCommandsScenario_SlowStartsAndFlagIsChecked(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "agents-commands-slow", nil, "--command-list-age", "1s")

@@ -8,6 +8,7 @@ import (
 	"github.com/elentok/gx/transcript"
 )
 
+// Large: the claude and codex by chat and design mix of seeded sessions is asserted by no flow.
 func TestAgentsInterrupted_EachChatHoldsOneSeparator(t *testing.T) {
 	t.Parallel()
 	r := start(t, "agents-interrupted")

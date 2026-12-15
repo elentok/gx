@@ -23,6 +23,7 @@ func samePath(t *testing.T, a, b string) bool {
 	return ra == rb
 }
 
+// Large: the conflict agent could run outside the target checkout, which needs a real checkout and a real merge.
 func TestTrunkConflict_TheAgentRunsInTheTargetCheckoutAndTheEpicLands(t *testing.T) {
 	t.Parallel()
 	cwds := make(chan string, 1)
@@ -54,6 +55,7 @@ func TestTrunkConflict_TheAgentRunsInTheTargetCheckoutAndTheEpicLands(t *testing
 	}
 }
 
+// Large: another epic could land into a trunk under conflict repair, which needs two real epics on one trunk.
 func TestTrunkConflict_AnotherEpicsLandWaitsUnpausedUntilTheTicketIsDone(t *testing.T) {
 	t.Parallel()
 	// The conflict agent reports nothing, so its ticket pauses and stays open.

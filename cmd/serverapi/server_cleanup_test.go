@@ -38,6 +38,7 @@ func TestServerCleanupWrite_JSONPrintsAndARefusalExitsNonZero(t *testing.T) {
 	}
 }
 
+// Large: a unit test cannot see the refusal title printed by the real command against a running server.
 func TestClaudeStartRefusal_CleanupAgentPrintsTheTitle(t *testing.T) {
 	t.Parallel()
 	store := t.TempDir()

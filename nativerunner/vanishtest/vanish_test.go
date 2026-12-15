@@ -38,6 +38,7 @@ func serveVanishingHolder(t *testing.T, dir string, ops []string) {
 	}()
 }
 
+// Large: a vanished holder could read as a socket error instead of an exit, which needs a real holder process.
 func TestPtyLaunch_VanishedHolderIsAnExit(t *testing.T) {
 	tests := []struct {
 		name       string

@@ -99,6 +99,7 @@ const (
 	judge3 = "proj:one-offs/03"
 )
 
+// Large: a unit test cannot see a live judge limit edit applying while the one-off limit is ignored.
 func TestJudgeSchedule_JudgeLimitIsLiveAndIgnoresTheOneOffLimit(t *testing.T) {
 	t.Parallel()
 	h, _, ctx := judgeHarness(t, oneOffJudges("01", "02", "03", "04", "05"), map[string]string{"proj": `,"vcs":"none"`}, func(c *server.Config) {
@@ -139,6 +140,7 @@ func TestJudgeSchedule_ProjectAndGlobalLimitsCapJudges(t *testing.T) {
 	settled(t, h, want...)
 }
 
+// Large: a unit test cannot see judges taking slots before queued tickets in the real scheduler order.
 func TestJudgeSchedule_JudgesStartBeforeQueuedTicketsOldestFirst(t *testing.T) {
 	t.Parallel()
 	const ticket = "proj:epic-a/01"
@@ -184,6 +186,7 @@ func TestJudgeSchedule_SoftBudgetHoldsJudges(t *testing.T) {
 	waitRuns(t, h, judge1)
 }
 
+// Large: a unit test cannot see a usage limit holding judges back and releasing them with the clock.
 func TestJudgeSchedule_UsageLimitHoldsJudges(t *testing.T) {
 	t.Parallel()
 	h, fake, ctx := judgeHarness(t, oneOffJudges("01", "02"), map[string]string{"proj": `,"vcs":"none"`}, func(c *server.Config) {

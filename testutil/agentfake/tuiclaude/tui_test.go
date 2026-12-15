@@ -528,6 +528,7 @@ func TestTUIClaude_UnknownSkillControlRejectsTheNextSkillPromptAtRuntime(t *test
 	}
 }
 
+// Large: the registry delay knob could know the skill too early, which needs the real fake TUI on a pty.
 func TestTUIClaude_RegistryDelayKnobKnowsTheSkillOnlyAfterTheDelay(t *testing.T) {
 	f := startTUIFake(t, tuiLaunchArgs, TUIRegistryDelayEnv+"=1s")
 	f.waitStatus(StatusIdle, "")

@@ -44,6 +44,7 @@ func exitDesign(t *testing.T, frontmatter string, code int) int {
 	return len(banners)
 }
 
+// Large: whether a Design session exit banners depends on the real ticket file and process exit code together.
 func TestSessionBanner_DesignExit(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

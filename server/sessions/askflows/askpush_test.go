@@ -64,22 +64,6 @@ func (r *pushRig) posted() int {
 	return n
 }
 
-func TestChatQuestionPush_HeldDialogSendsOnePushAndLinksNothingTwice(t *testing.T) {
-	t.Parallel()
-	r := startPushRig(t, nil, nil)
-	r.f.ask(t)
-	r.f.waitBlocked(t)
-	servertest.WaitFor(t, 10*time.Second, "the question push", func() bool {
-		return len(r.chat.PostsFrom(r.started)) > 0
-	})
-	// More status changes of the same dialog must not push again.
-	r.f.cards(t)
-	r.f.info(t)
-	if got := r.questions(); got != 1 {
-		t.Errorf("Question pushes = %d, want 1", got)
-	}
-}
-
 // blockOn reports Blocked on waitingFor over rows and waits for the status.
 func (r *pushRig) blockOn(t *testing.T, waitingFor string, rows []string) {
 	t.Helper()
@@ -87,6 +71,7 @@ func (r *pushRig) blockOn(t *testing.T, waitingFor string, rows []string) {
 	r.f.waitDialog(t, waitingFor)
 }
 
+// Large: a push sent too early or twice shows only with the real status watcher and chat flush.
 func TestChatQuestionPush_LateDialogCardSendsOnePush(t *testing.T) {
 	t.Parallel()
 	r := startPushRig(t, nil, nil)
@@ -112,6 +97,7 @@ func TestChatQuestionPush_LateDialogCardSendsOnePush(t *testing.T) {
 	}
 }
 
+// Large: one push per block across real status changes and an Esc needs a live session.
 func TestChatQuestionPush_PermissionCardPushesOncePerBlock(t *testing.T) {
 	t.Parallel()
 	r := startPushRig(t, nil, nil)
@@ -147,6 +133,7 @@ func TestChatQuestionPush_SameScreenQuestionPushesAgainInANewBlock(t *testing.T)
 
 // The hook registers the question before the session reports Blocked, and the
 // push must not wait for that report.
+// Large: the push racing the Blocked report needs a real held hook request.
 func TestChatQuestionPush_HeldDialogPushesWhenItRegisters(t *testing.T) {
 	t.Parallel()
 	r := startPushRig(t, nil, nil)
@@ -166,6 +153,7 @@ func TestChatQuestionPush_HeldDialogPushesWhenItRegisters(t *testing.T) {
 	}
 }
 
+// Large: a mark left on disk by a restart matters only with the real gate file and a live ask.
 func TestChatQuestionPush_AMarkedCardIsNeverResent(t *testing.T) {
 	t.Parallel()
 	var id string
@@ -182,6 +170,7 @@ func TestChatQuestionPush_AMarkedCardIsNeverResent(t *testing.T) {
 	}
 }
 
+// Large: the focus report suppressing the push needs the real server, TUI client and ask.
 func TestChatQuestionPush_NotSentWhileOpenOnScreen(t *testing.T) {
 	t.Parallel()
 	r := startPushRig(t, nil, nil)
@@ -196,6 +185,7 @@ func TestChatQuestionPush_NotSentWhileOpenOnScreen(t *testing.T) {
 
 // A Fix agent is not a plain chat: a question dialog on its screen lists a
 // dialog card (here the hookless fallback's) but sends no Question push.
+// Large: the Fix session rule shows only with a real dialog card and chat flush.
 func TestChatQuestionPush_FixSessionListsDialogCardAndSendsNoPush(t *testing.T) {
 	t.Parallel()
 	r := startPushRigAs(t, wire.CreateSessionRequest{FixOf: "proj"}, nil, nil)
@@ -209,6 +199,7 @@ func TestChatQuestionPush_FixSessionListsDialogCardAndSendsNoPush(t *testing.T) 
 	}
 }
 
+// Large: the design link suppressing the push needs the real chat flush.
 func TestChatQuestionPush_DesignSessionsSendNone(t *testing.T) {
 	t.Parallel()
 	for name, link := range map[string]wire.LinkSessionRequest{

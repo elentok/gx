@@ -58,6 +58,7 @@ func TestMergeDecide_HeldTrunkLockBlocksNeitherClaimNorPollButDefersTheStamp(t *
 	waitUntil(t, "merged_at after release", func() bool { return strings.Contains(servertest.ReadFile(t, md), "merged_at:") })
 }
 
+// Large: a second completion could send a second notice or retro, which needs a real scheduler run.
 func TestMergeDecide_SecondCompleteSendsNoSecondNoticeOrRetro(t *testing.T) {
 	t.Parallel()
 	chat, count := chatRecorder(t)
@@ -85,6 +86,7 @@ func TestMergeDecide_SecondCompleteSendsNoSecondNoticeOrRetro(t *testing.T) {
 	}
 }
 
+// Large: a repeated pause could notify again, which needs a real scheduler run and a real trunk move.
 func TestMergeDecide_RepeatNeedsRebasePauseIsQuiet(t *testing.T) {
 	t.Parallel()
 	chat, count := chatRecorder(t)

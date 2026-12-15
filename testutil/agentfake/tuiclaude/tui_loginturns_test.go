@@ -109,6 +109,7 @@ func userLines(t *testing.T, path string) int {
 	return strings.Count(string(raw), `"type":"user"`)
 }
 
+// Large: the error line could outlive the fix or finish a ticket early, which needs the real fake TUI on a pty.
 func TestLoginTurns_ErrorLineUntilTheTurnsStopFailingThenContinueFinishes(t *testing.T) {
 	cases := []struct {
 		name      string
@@ -174,6 +175,7 @@ func TestLoginTurns_ActionTurnFinishesUnderAPIOK(t *testing.T) {
 	}
 }
 
+// Large: a relaunch could commit a second time, which needs the real fake TUI on a pty.
 func TestLoginTurns_ResumedSessionKeepsTheBehaviourAndDoesNotCommitAgain(t *testing.T) {
 	fx, first, _ := startLoginTurns(t)
 	first.control(Control{Action: ActionExit})

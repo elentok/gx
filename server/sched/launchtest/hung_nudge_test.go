@@ -34,6 +34,7 @@ func nudgeHang(t *testing.T, hangs int) (*servertest.Harness, string) {
 	return h, store + "/proj/epic-a/issues/01-first.md"
 }
 
+// Large: a hung stall nudge could go unnoticed or relaunch twice, which needs the real server nudge timer and the real run log.
 func TestStallNudge_HungPaneOnceIsRelaunchedOnce(t *testing.T) {
 	t.Parallel()
 	h, _ := nudgeHang(t, 1)
@@ -54,6 +55,7 @@ func TestStallNudge_HungPaneOnceIsRelaunchedOnce(t *testing.T) {
 	}
 }
 
+// Large: two hung nudges could leave the run live or the ticket unpaused, which needs the real server nudge timer and the real settle path.
 func TestStallNudge_HungPaneTwicePausesPromptStalled(t *testing.T) {
 	t.Parallel()
 	h, ticketPath := nudgeHang(t, 2)

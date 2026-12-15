@@ -169,6 +169,7 @@ func TestStatsPageFixture_ClaudeUsageByGroupAndProject(t *testing.T) {
 	}))
 }
 
+// Large: the boundary day, observed-zero day and weekly partial need the served stats API; the ledger test misses them.
 func TestStatsPageFixture_ClaudeUsageCoverageAndBoundary(t *testing.T) {
 	r := start(t, "stats-page")
 	defer r.Stop(t)
@@ -201,6 +202,7 @@ func TestStatsPageFixture_ClaudeUsageCoverageAndBoundary(t *testing.T) {
 	}
 }
 
+// Large: a child written live must add to its root's group total across a restart; the overlap test never writes one.
 func TestStatsPageFixture_ClaudeUsageCollectedAfterRebuildSurvivesRestart(t *testing.T) {
 	r := start(t, "stats-page")
 	defer r.Stop(t)
@@ -288,6 +290,7 @@ func pastDays(u claudeusage.Usage, now time.Time) []claudeusage.Day {
 	return out
 }
 
+// Large: a grown transcript copy must replace the earlier one and survive restart and prune; needs the live collector.
 func TestStatsPageFixture_ClaudeOverlapSurvivesRebuildCollectRestartAndPrune(t *testing.T) {
 	r := start(t, "stats-page")
 	defer r.Stop(t)

@@ -135,6 +135,7 @@ func TestTarget_SymlinksAreResolved(t *testing.T) {
 	}
 }
 
+// Large: a go child that outlives the check timeout and holds the pipes open hangs the target check, which needs a real process.
 func TestTarget_Unknown(t *testing.T) {
 	t.Parallel()
 	const shortLimit = 100 * time.Millisecond

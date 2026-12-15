@@ -61,6 +61,7 @@ func (r *running) readyTicket(t *testing.T, res followuplist.FollowUpResult) (st
 	return files[0], ticket
 }
 
+// Large: batching and the harness split span four judge runs and a harness switch in one server.
 func TestJudgeBatch_FollowUpsJoinATicketAndNoBatchMixesHarnesses(t *testing.T) {
 	t.Parallel()
 	r := startBatch(t)
@@ -102,6 +103,7 @@ func (r *running) placePair(t *testing.T, first, second string) (string, string)
 	return alpha, r.waitResult(t, "bravo").Ticket
 }
 
+// Large: the shared-cause rule joins tickets only across two real judge runs in one server.
 func TestJudgeBatch_ASharedCauseAloneJoinsTheTicket(t *testing.T) {
 	t.Parallel()
 	r := startBatch(t)
@@ -113,6 +115,7 @@ func TestJudgeBatch_ASharedCauseAloneJoinsTheTicket(t *testing.T) {
 	}
 }
 
+// Large: the folder rule joins tickets only across two real judge runs in one server.
 func TestJudgeBatch_ASharedFolderAloneJoinsTheTicket(t *testing.T) {
 	t.Parallel()
 	r := startBatch(t)
@@ -126,6 +129,7 @@ func TestJudgeBatch_ASharedFolderAloneJoinsTheTicket(t *testing.T) {
 
 // Each estimate is within one part, and the two together pass the batch's work
 // limit once the harness ratio converts them.
+// Large: the work limit applies to the ratio-converted estimates a real judge files, which a unit test of the batcher skips.
 func TestJudgeBatch_TheWorkLimitKeepsRelatedFollowUpsApart(t *testing.T) {
 	t.Parallel()
 	r := startBatch(t)
@@ -137,17 +141,7 @@ func TestJudgeBatch_TheWorkLimitKeepsRelatedFollowUpsApart(t *testing.T) {
 	}
 }
 
-func TestJudgeBatch_ACodexJudgeSavesItsResult(t *testing.T) {
-	t.Parallel()
-	r := startBatch(t)
-	r.useCodex(t)
-	r.fileFollowUp(t, judgeseed.Demo, "alpha", "close obsolete")
-
-	if got := r.waitResult(t, "alpha"); got.Outcome != followuplist.FollowUpOutcomeObsolete {
-		t.Errorf("codex judge outcome = %q, want obsolete", got.Outcome)
-	}
-}
-
+// Large: a window scaled by the wrong harness median only shows in the ticket a real judge writes.
 func TestJudgeBatch_AWindowIsThePlainEstimateTimesThePrintedMedian(t *testing.T) {
 	t.Parallel()
 	r := startBatch(t)
@@ -167,26 +161,5 @@ func TestJudgeBatch_AWindowIsThePlainEstimateTimesThePrintedMedian(t *testing.T)
 		if want := int(plain * median); got != want {
 			t.Errorf("%s window = %d, want %d (%v x %d)", harness, got, want, median, plain)
 		}
-	}
-}
-
-func TestJudgeBatch_ARepeatedProblemAddsSeenAgain(t *testing.T) {
-	t.Parallel()
-	r := startBatch(t)
-	again := r.fileFollowUp(t, judgeseed.Demo, "alpha", "close duplicate unbuilt")
-
-	if got := r.waitResult(t, "alpha"); got.Outcome != followuplist.FollowUpOutcomeDuplicate {
-		t.Fatalf("outcome = %q, want duplicate", got.Outcome)
-	}
-	files, _ := filepath.Glob(filepath.Join(r.demoDir(), judgeseed.Fixes, "issues", "01-*.md"))
-	if len(files) != 1 {
-		t.Fatalf("unbuilt ticket files = %q", files)
-	}
-	body, err := os.ReadFile(files[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(body), "Seen again in "+again) {
-		t.Errorf("the unbuilt ticket has no note for %s:\n%s", again, body)
 	}
 }

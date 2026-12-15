@@ -129,6 +129,7 @@ func TestChatEventSink_Close_CancelsInFlightSendPromptlyInsteadOfWaitingOutBacko
 // TestChatEventSink_CloseFlush_ConsolidatedSend_RetriesOnceLikeNormalPath
 // covers the ticket's third required seam: closeFlush's consolidated send
 // must retry like the normal async path, not make a single attempt.
+// Large: a unit test cannot see the shutdown flush waiting out the real retry backoff before its second attempt.
 func TestChatEventSink_CloseFlush_ConsolidatedSend_RetriesOnceLikeNormalPath(t *testing.T) {
 	sink, transport := newFakeChatSink(t, &fakes.RecordingSink{})
 	var attempts atomic.Int32
@@ -743,6 +744,7 @@ func TestChatEventSink_BurstOfEventsCoalescedIntoOneFlush_CountsOneSendAgainstBu
 // seam: a flush whose send ultimately fails (after sendNotificationSync's own
 // retry) must put its items back on the queue, marked requeued, rather than
 // lose them.
+// Large: a unit test cannot see items requeued only after the real retry backoff has failed both attempts.
 func TestChatEventSink_Flush_FailedSend_RequeuesItems(t *testing.T) {
 	sink, transport := newFakeChatSink(t, &fakes.RecordingSink{})
 	transport.sendSyncFunc = func(ctx context.Context, text chatmarkup.Text) (sendResult, error) {
@@ -811,6 +813,7 @@ func TestChatEventSink_Requeue_CapsSize(t *testing.T) {
 // ticket 03b's gate-budget seam: a requeue-and-retry cycle must not record a
 // second recordSend=true gate call for the same logical batch, or a
 // sustained outage could trip the global-mute breaker purely from retrying.
+// Large: a unit test cannot see a full fail, requeue and resend cycle charging the gate budget once across the real backoff.
 func TestChatEventSink_RequeueRetryCycle_DoesNotDoubleChargeGateBudget(t *testing.T) {
 	sink, transport := newFakeChatSink(t, &fakes.RecordingSink{})
 	transport.sendSyncFunc = func(ctx context.Context, text chatmarkup.Text) (sendResult, error) {

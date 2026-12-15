@@ -257,6 +257,7 @@ func TestAmendE2E_HEAD_FromCommitView(t *testing.T) {
 // moved the selection past what was rendered: the selected row's highlight
 // disappeared from the files pane even though the diff pane kept tracking
 // the (now offscreen) selected file.
+// Large: the selection could scroll out of view at a narrow width, which needs the real program on a pty.
 func TestNarrowFiletreeSelectionStaysVisible_E2E(t *testing.T) {
 	t.Parallel()
 	repoDir := testutil.TempRepo(t)

@@ -114,6 +114,7 @@ func TestBrief_AgainstRefusalsAndNoMatch(t *testing.T) {
 	}
 }
 
+// Large: a unit test cannot see a real run on the old code with zero tests exit with no verdict.
 func TestBrief_AgainstZeroTestsIsNoVerdict(t *testing.T) {
 	t.Parallel()
 	repo := fixedRepo(t)

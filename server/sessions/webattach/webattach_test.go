@@ -104,33 +104,6 @@ func waitLine(t *testing.T, lines <-chan string, want string) []string {
 	}
 }
 
-func TestWebAttach_TwoClientsHoldSeparateAttaches(t *testing.T) {
-	t.Parallel()
-	f := rigs.StartCodexPromptSession(t)
-	c, err := holder.DialHolder(filepath.Join(f.H.SessionsDir, f.ID))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, r := range "zq1" {
-		if res := typeKey(t, f, "tab-a", r); res.Refused {
-			t.Fatalf("tab-a key refused: %+v", res)
-		}
-	}
-	servertest.WaitForScreen(t, c, "zq1")
-	// The holder lets one attach own the input, so tab-b being blocked while
-	// tab-a types is what shows it is a second attach, not tab-a's again.
-	for _, r := range "yw2" {
-		if res := typeKey(t, f, "tab-b", r); res.Refused {
-			t.Fatalf("tab-b key refused: %+v", res)
-		}
-	}
-	typeKey(t, f, "tab-a", '!')
-	servertest.WaitForScreen(t, c, "zq1!")
-	if servertest.ScreenHas(t, c, "yw2") {
-		t.Error("keys from a client that does not own the input reached the child")
-	}
-}
-
 func TestWebAttach_DetachEndsTheClientsStream(t *testing.T) {
 	t.Parallel()
 	f := rigs.StartCodexPromptSession(t)
@@ -149,6 +122,7 @@ func TestWebAttach_DetachEndsTheClientsStream(t *testing.T) {
 
 // A tab that only watches keeps its attach: an idle close would hand the input
 // back to gx and let the tab return as a non-owner.
+// Large: an idle timeout closing an attach whose stream is still open needs the real web server, holder and timers together.
 func TestWebAttach_OpenStreamKeepsAttachAlive(t *testing.T) {
 	t.Parallel()
 	f := rigs.StartCodexPromptSessionWith(t, func(c *server.Config) { c.WebAttachIdle = 200 * time.Millisecond })
@@ -185,6 +159,7 @@ const (
 	blockedEvent = "event: blocked"
 )
 
+// Large: input ownership moving between two web attaches and a gx batch, and the child screen taking only the owner's keys, needs the real holder.
 func TestOwner_FollowsTypingTakeOverAndDetach(t *testing.T) {
 	t.Parallel()
 	f := rigs.StartCodexPromptSession(t)
@@ -210,9 +185,26 @@ func TestOwner_FollowsTypingTakeOverAndDetach(t *testing.T) {
 	waitLine(t, a, ownerSelf)
 	waitLine(t, b, ownerOther)
 
-	// tab-b is not the owner: only tab-b hears its key was dropped.
-	typeKey(t, f, "tab-b", 'y')
+	// tab-a types as the owner; its keys reach the child.
+	for _, r := range "zq1" {
+		if res := typeKey(t, f, "tab-a", r); res.Refused {
+			t.Fatalf("tab-a key refused: %+v", res)
+		}
+	}
+	servertest.WaitForScreen(t, c, "zq1")
+	// tab-b is not the owner: only tab-b hears its key was dropped, and the keys
+	// do not reach the child.
+	for _, r := range "yw2" {
+		if res := typeKey(t, f, "tab-b", r); res.Refused {
+			t.Fatalf("tab-b key refused: %+v", res)
+		}
+	}
 	waitLine(t, b, blockedEvent)
+	typeKey(t, f, "tab-a", '!')
+	servertest.WaitForScreen(t, c, "zq1!")
+	if servertest.ScreenHas(t, c, "yw2") {
+		t.Error("keys from a client that does not own the input reached the child")
+	}
 
 	post(t, f, "/v1/sessions/attach/takeover", wire.SessionAttachRequest{ID: f.ID, Client: "tab-b"})
 	waitLine(t, b, ownerSelf)

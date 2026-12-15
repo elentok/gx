@@ -127,6 +127,7 @@ func TestRelease_ReadingWithMoreRoomContinuesTheRun(t *testing.T) {
 	}
 }
 
+// Large: an override of a reached limit could fail to release the run, which needs the live server and a real worker.
 func TestRelease_OverrideOfAReachedLimitContinuesTheRun(t *testing.T) {
 	t.Parallel()
 	r := heldAt(t, periodRoom)
@@ -139,6 +140,7 @@ func TestRelease_OverrideOfAReachedLimitContinuesTheRun(t *testing.T) {
 	r.wantContinued(t)
 }
 
+// Large: a hold could be released on the same numbers, a failed reading, a refused override or no limit, which needs the live server.
 func TestRelease_HeldCases(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -160,6 +162,7 @@ func TestRelease_HeldCases(t *testing.T) {
 	}
 }
 
+// Large: a refused run could stay held after new numbers, which needs the live server.
 func TestRelease_RefusedAgainIsHeldWithNewNumbers(t *testing.T) {
 	t.Parallel()
 	r := heldAt(t, periodRoom)
@@ -181,6 +184,7 @@ func TestRelease_RefusedAgainIsHeldWithNewNumbers(t *testing.T) {
 	servertest.WaitFor(t, 10*time.Second, "the second hold is released", func() bool { return r.continues(labelA) == 2 })
 }
 
+// Large: release could compare against the wrong numbers, which needs the live server over time.
 func TestRelease_NumbersAreThoseOfTheHoldStart(t *testing.T) {
 	t.Parallel()
 	r := heldAt(t, periodRoom)
@@ -192,6 +196,7 @@ func TestRelease_NumbersAreThoseOfTheHoldStart(t *testing.T) {
 	r.wantContinued(t)
 }
 
+// Large: a codex run could be released by a reading, which needs the live server.
 func TestRelease_CodexRunIsNeverReleasedByAReading(t *testing.T) {
 	t.Parallel()
 	r := startGateRig(t)

@@ -106,6 +106,7 @@ func TestUsageGate_OverrideLetsAClaudeTicketClaim(t *testing.T) {
 	}
 }
 
+// Large: a gate could stay shut past its reset when no new sample arrives, which only a real wait for the reset shows.
 func TestUsageGate_LiftsAtResetWithNoNewSample(t *testing.T) {
 	t.Parallel()
 	store, repo := t.TempDir(), testutil.TempRepo(t)

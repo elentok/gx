@@ -15,6 +15,7 @@ import (
 
 // A Queue agent is no sessions-dir session, so its block reaches the report
 // through its run's watch.
+// Large: a queue agent is no sessions-dir session, so only a live run shows its unreadable dialog reaching the follow-up report.
 func TestUnreadableBlock_QueueAgentPromptWithNoCardIsFiled(t *testing.T) {
 	t.Parallel()
 	gate, release := servertest.GateDwell()

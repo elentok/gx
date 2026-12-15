@@ -154,6 +154,7 @@ type buildError struct {
 
 func (e *buildError) Error() string { return e.err.Error() + "\n" + e.out }
 
+// Large: the real guard could stop reading the fake's payload and let sed -i through, which needs the real guard binary.
 func TestCodexHooks_RealGuardBashReadsTheFakesPayload(t *testing.T) {
 	gx := builtGx(t)
 	args := hookArg("PreToolUse", "Bash", gx+" agent guard-bash --harness codex")

@@ -60,6 +60,7 @@ func TestSessionPrompt_TypesMultiLineTextAsOnePrompt(t *testing.T) {
 	waitForSubmitted(t, f.conv, strconv.Quote("line one\nline two\n\nline four")+"\n")
 }
 
+// Large: a swallowed Enter could leave the prompt unsent or sent twice, which needs the live server and a pane.
 func TestSessionPrompt_SwallowedEnterIsNudged(t *testing.T) {
 	t.Parallel()
 	f := startPromptSession(t)
@@ -108,39 +109,35 @@ func TestSessionPrompt_AcceptsSlashCommands(t *testing.T) {
 	}
 }
 
+// Large: a swallowed Enter on a slash command could be retyped or pressed twice, which needs the live server and a pane.
 func TestSessionPrompt_SlashCommandWithASwallowedEnterLandsOnce(t *testing.T) {
 	t.Parallel()
-	f := startPromptSession(t)
-	if err := agentfake.SendProgramControl(f.conv, agentfake.Control{Action: agentfake.ActionSwallowEnter}); err != nil {
-		t.Fatal(err)
-	}
-	if res := f.prompt(t, "/cost"); res.Refused {
-		t.Fatalf("prompt = %+v", res)
-	}
-	waitForSubmitted(t, f.conv, strconv.Quote("/cost")+"\n")
-	time.Sleep(2 * firstPromptGrace) // negative wait: a retype would come within the grace window
-	if got := submitted(t, f.conv); got != strconv.Quote("/cost")+"\n" {
-		t.Errorf("submitted = %q, want the command submitted once", got)
-	}
-}
-
-func TestSessionPrompt_CompactWithArgumentsIsNudged(t *testing.T) {
-	t.Parallel()
-	f := startPromptSession(t)
-	if err := agentfake.SendProgramControl(f.conv, agentfake.Control{Action: agentfake.ActionSwallowEnter}); err != nil {
-		t.Fatal(err)
-	}
-	if res := f.prompt(t, "/compact foo"); res.Refused {
-		t.Fatalf("prompt = %+v", res)
-	}
-	waitForSubmitted(t, f.conv, strconv.Quote("/compact foo")+"\n")
-	report(t, f.conv, agentfake.Control{State: "working"})
-	time.Sleep(2 * firstPromptGrace)
-	if got := submitted(t, f.conv); got != strconv.Quote("/compact foo")+"\n" {
-		t.Errorf("submitted = %q, want one submission once the turn started", got)
+	for _, tc := range []struct {
+		text      string
+		startTurn bool
+	}{{"/cost", false}, {"/compact foo", true}} {
+		t.Run(tc.text, func(t *testing.T) {
+			t.Parallel()
+			f := startPromptSession(t)
+			if err := agentfake.SendProgramControl(f.conv, agentfake.Control{Action: agentfake.ActionSwallowEnter}); err != nil {
+				t.Fatal(err)
+			}
+			if res := f.prompt(t, tc.text); res.Refused {
+				t.Fatalf("prompt = %+v", res)
+			}
+			waitForSubmitted(t, f.conv, strconv.Quote(tc.text)+"\n")
+			if tc.startTurn {
+				report(t, f.conv, agentfake.Control{State: "working"})
+			}
+			time.Sleep(2 * firstPromptGrace) // negative wait: a retype or repeat Enter would come within the grace window
+			if got := submitted(t, f.conv); got != strconv.Quote(tc.text)+"\n" {
+				t.Errorf("submitted = %q, want the command submitted once", got)
+			}
+		})
 	}
 }
 
+// Large: a typed /clear or /compact could leave the auto-advance countdown running, which needs the live server and a pane.
 func TestSessionPrompt_DesignSlashCommandStopsTheCountdown(t *testing.T) {
 	t.Parallel()
 	for _, text := range []string{"/clear", "/compact"} {
@@ -391,6 +388,7 @@ func TestWebSessionPrompt_KeepsTheWriteChecks(t *testing.T) {
 	}
 }
 
+// Large: Codex's rejection shows only on a real pane, so a unit test cannot see the card being raised.
 func TestSessionPrompt_CodexUnrecognizedSlashCommandRaisesSendFailed(t *testing.T) {
 	t.Parallel()
 	f := fromPrompt(rigs.StartCodexPromptSession(t))

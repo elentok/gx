@@ -172,6 +172,7 @@ func TestWriteRestartNeeded(t *testing.T) {
 	}
 }
 
+// Large: a write could reload twice or show a banner, which needs the real watcher.
 func TestWriteWithWatcherReloadsOnceWithoutBanner(t *testing.T) {
 	f := startAPI(t, map[string]any{"server": map[string]any{"watch-config": true}})
 	f.set(t, "", val("execution-queue.max-agents", "6"))

@@ -11,6 +11,7 @@ import (
 	"github.com/elentok/gx/server/wire"
 )
 
+// Large: a settings reload could skip re-evaluating the warn mark or its publish, which needs the live server.
 func TestReloadingTheWarnThresholdFlipsTheMarkAndPublishes(t *testing.T) {
 	store := t.TempDir()
 	path := filepath.Join(t.TempDir(), "config.json")

@@ -14,6 +14,7 @@ import (
 	"github.com/elentok/gx/nativerunner/holder"
 )
 
+// Large: rows read from a live holder after typed keys need a real holder process.
 func TestSessionScreen_LiveReturnsHolderRows(t *testing.T) {
 	t.Parallel()
 	h, ctx, _, id, conv := startFakeSession(t, servertest.WithEnv(agentfake.ProgramStartDelayEnv+"=1s"))

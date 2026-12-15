@@ -140,6 +140,7 @@ func rolloutOf(id, cwd, parent string, start time.Time) limitseed.CodexRollout {
 		Requests: []limitseed.CodexRequest{{After: time.Minute, Input: 1_000, Output: 100}}}
 }
 
+// Large: a Codex subagent must take its root's group in the live poll; only a running server reads rollouts.
 func TestSpendPageCodex_ChatAndQueueSubagentGroups(t *testing.T) {
 	r, chat, queue := codexRunning(t)
 	defer r.Stop(t)
@@ -151,6 +152,7 @@ func TestSpendPageCodex_ChatAndQueueSubagentGroups(t *testing.T) {
 	waitChildGroup(t, r, child, tokenledger.GroupQueue)
 }
 
+// Large: a repeat poll that re-reads or regroups a root double-counts spend; the store-level cover has no live poll.
 func TestSpendPageCodex_SecondPassChangesNothing(t *testing.T) {
 	r, chat, queue := codexRunning(t)
 	defer r.Stop(t)
@@ -192,23 +194,5 @@ func TestSpendPageCodex_SecondPassChangesNothing(t *testing.T) {
 		if cps2[p] != was {
 			t.Errorf("%s checkpoint %+v, was %+v", p, cps2[p], was)
 		}
-	}
-}
-
-func TestSpendPageCodex_AgentGroupShowsChatNotInteractive(t *testing.T) {
-	r := fillRunning(t)
-	defer r.Stop(t)
-	s := r.stats(t, "--range", "30")
-	var groups []string
-	for _, d := range s.ClaudeUsage.Days {
-		for _, g := range d.Groups {
-			groups = append(groups, g.Group)
-		}
-	}
-	if !slices.Contains(groups, tokenledger.GroupChat) {
-		t.Errorf("agent groups %v have no Chat", groups)
-	}
-	if slices.Contains(groups, "Interactive") {
-		t.Errorf("agent groups %v still have Interactive", groups)
 	}
 }

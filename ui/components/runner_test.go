@@ -6,6 +6,7 @@ import (
 	"time"
 )
 
+// Large: output could stop streaming before exit, which needs a real running command.
 func TestCommandRunnerStreamsAndWaits(t *testing.T) {
 	// Use whole-second sleep for portability across shells/sleep implementations.
 	r := NewCommandRunner(".", "sh", "-c", "printf 'one'; sleep 1; printf ' two'")
@@ -77,6 +78,7 @@ func TestCommandRunner_ClearPrompt(t *testing.T) {
 	r.ClearPrompt() // should not panic after completion
 }
 
+// Large: Result could report done before the command ends, which needs a real running command.
 func TestCommandRunner_ResultBeforeCompletion(t *testing.T) {
 	r := NewCommandRunner(".", "sh", "-c", "sleep 2")
 	r.Start()

@@ -64,6 +64,7 @@ func nodeBaseRepo(t *testing.T) string {
 	return repo
 }
 
+// Large: a unit test cannot see node tools installed and run inside a real base checkout.
 func TestBrief_BaseNodeToolsInstallAndRunInTheCheckout(t *testing.T) {
 	t.Parallel()
 	record := fakePnpm(t)
@@ -115,6 +116,7 @@ func TestBrief_BaseNodeToolsInstallAndRunInTheCheckout(t *testing.T) {
 	assertOnlyOwnWorktree(t, repo)
 }
 
+// Large: a unit test cannot see the real base checkout report a missing node tool file and a failing install.
 func TestBrief_BaseNodeToolsMissingFileAndFailures(t *testing.T) {
 	t.Parallel()
 	record := fakePnpm(t)

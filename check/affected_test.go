@@ -96,6 +96,7 @@ func TestAffectedTestutilChangePicksItsImportersWithoutFallback(t *testing.T) {
 	}
 }
 
+// Large: binary tests could be skipped on a Go file change, which needs the real go list and git diff together.
 func TestAffectedBinaryTestsRunOnAnyGoFileChange(t *testing.T) {
 	change := map[string]string{"other/other.go": "package other\n\nfunc O() int { return 2 }\n"}
 	if got := affectedLine(t, affectedChecks, change); got != "affected: picked ./other [-run ^TestBuildsBinary$ ./bin]" {

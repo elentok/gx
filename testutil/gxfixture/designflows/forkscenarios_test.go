@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/spec"
 )
 
+// Large: sessions could land in the wrong fork workspace placement once the live server lists and places them, which a smaller test cannot see.
 func TestForkScenarios_SourceHoldsAChatACodexChatAndADesignInForkWs(t *testing.T) {
 	t.Parallel()
 	r := start(t, "fork-source")
@@ -52,6 +53,7 @@ func TestForkScenarios_SourceHoldsAChatACodexChatAndADesignInForkWs(t *testing.T
 	}
 }
 
+// Large: the command lists of a real feature worktree could come back degraded or mixed up with the default list, which only the live server shows.
 func TestForkScenarios_ChatDraftServesCommandLists(t *testing.T) {
 	t.Parallel()
 	r := start(t, "chat-draft")
@@ -84,6 +86,7 @@ func TestForkScenarios_ChatDraftServesCommandLists(t *testing.T) {
 	}
 }
 
+// Large: chat drafts could lose their harness, model, effort or folder on the way through the live server to the web, which a smaller test cannot see.
 func TestForkScenarios_ChatDraftHoldsThreeDraftsInForkWs(t *testing.T) {
 	t.Parallel()
 	r := start(t, "chat-draft")

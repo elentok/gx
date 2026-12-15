@@ -102,6 +102,7 @@ func TestLaunch_RelaunchPromptListsEarlierSummaries(t *testing.T) {
 }
 
 // A run where gx never stepped in says so.
+// Large: a clean run could get a made-up went-wrong entry, which needs a real queued epic that finishes and a real ticket write.
 func TestFinish_GxEntryWentWrongNoneRecorded(t *testing.T) {
 	t.Parallel()
 	f := servertest.RetroFixture(t)
@@ -125,6 +126,7 @@ func TestFinish_GxEntryWentWrongNoneRecorded(t *testing.T) {
 
 // An agent that finishes without a summary still finishes, and gx writes its
 // own entry listing what it did.
+// Large: a run with no agent summary could fail to finish or lose gx's own entry, which needs a real queued epic over a real run log.
 func TestFinish_NoAgentSummaryStillFinishesAndGxWritesItsEntry(t *testing.T) {
 	t.Parallel()
 	f := servertest.RetroFixture(t)

@@ -79,6 +79,7 @@ func TestLaunch_TypedPromptIsOnlySkillAndAddress(t *testing.T) {
 
 // A ticket's note file is outside its worktree, so a commit never holds it, and
 // closing the ticket removes it.
+// Large: the note file could leak into an agent commit or outlive the ticket, which needs a real worktree, a real commit and a real close.
 func TestLaunch_NoteFileStaysOutOfTheWorktreeAndGoesWhenTheTicketCloses(t *testing.T) {
 	t.Parallel()
 	store, _, ticketPath, notePath := verifyStore(t)
@@ -125,6 +126,7 @@ func TestLaunch_NoteFileStaysOutOfTheWorktreeAndGoesWhenTheTicketCloses(t *testi
 }
 
 // Retry and Start over each write the note file again.
+// Large: Retry or Start over could leave a stale note file for the next agent, which needs a real hung launch and the real repair paths.
 func TestLaunch_RetryAndStartOverRewriteTheNoteFile(t *testing.T) {
 	t.Parallel()
 	store, _, ticketPath, notePath := verifyStore(t)
@@ -176,6 +178,7 @@ func TestLaunch_RetryAndStartOverRewriteTheNoteFile(t *testing.T) {
 // A Claude whose typed launch command becomes a paste fails the launch with the
 // pasted-command reason (not the hung-pane one), is relaunched once, then the
 // ticket pauses with Retry and Start over, and Retry ends the pause.
+// Large: a pasted launch command could be mistaken for a hung pane or never pause, which needs the real PTY runner over a fake claude that pastes.
 func TestLaunch_PastedCommandRelaunchesOnceThenPausesAndRetryEndsIt(t *testing.T) {
 	t.Parallel()
 	store, _, ticketPath, _ := verifyStore(t)

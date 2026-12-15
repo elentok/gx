@@ -78,6 +78,7 @@ func waitForBanner(t *testing.T, f *rigs.GrillingFixture, want string) {
 	}
 }
 
+// Large: only a live server shows the switch, the countdown timer and the queued slices working together.
 func TestAutoQueue_SwitchOnOverAReadyMapCountsDownThenQueues(t *testing.T) {
 	t.Parallel()
 	f, _ := startReadyMap(t, mapCase{step: "branch", implStatus: "open", base: "other"})
@@ -99,6 +100,7 @@ func TestAutoQueue_SwitchOnOverAReadyMapCountsDownThenQueues(t *testing.T) {
 	}
 }
 
+// Large: only a live server shows a not-ready or held map starting no countdown after the switch flips.
 func TestAutoQueue_SwitchOnOverANotReadyOrHeldMapStartsNothing(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {

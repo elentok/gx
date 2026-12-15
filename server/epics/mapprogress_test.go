@@ -140,6 +140,7 @@ func TestMapDone_MergingTheImplEpicMarksItsMapDone(t *testing.T) {
 	waitUntil(t, "map done", func() bool { m := load(); return m.Status == "done" && !m.MergedAt.IsZero() })
 }
 
+// Large: another epic's merge could finish the map, which needs real epics and merges.
 func TestMapDone_MergingAnotherEpicLeavesTheMapAlone(t *testing.T) {
 	t.Parallel()
 	load := handMergeEpic(t, "feat-other", "feat")

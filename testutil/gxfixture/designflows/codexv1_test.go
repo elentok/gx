@@ -8,6 +8,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/codexv1seed"
 )
 
+// Large: a live server could accept a design that the old codex model refuses, which only a real launch of the seeded designs shows.
 func TestCodexV1Scenario_SeedsDesignsThatTheV1ModelRefuses(t *testing.T) {
 	t.Parallel()
 	r := start(t, "codex-v1")

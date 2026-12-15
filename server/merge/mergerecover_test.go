@@ -160,6 +160,7 @@ func parseTicket(t *testing.T, path string) schema.Ticket {
 	return tk
 }
 
+// Large: a resolved pick could merge twice or never after a restart, which needs a real restart and a real cherry-pick.
 func TestMergeRecovery_ResolvedPickIsMergedOnceAfterRestart(t *testing.T) {
 	t.Parallel()
 	m := startConflictedMerge(t, true)
@@ -194,6 +195,7 @@ func pickInProgress(feature string) bool {
 	return exec.Command("git", "-C", feature, "rev-parse", "-q", "--verify", "CHERRY_PICK_HEAD").Run() == nil
 }
 
+// Large: a live resolver could lose its pick on restart, which needs a real restart and a real cherry-pick.
 func TestMergeRecovery_LiveResolverKeepsItsPick(t *testing.T) {
 	t.Parallel()
 	m := startConflictedMerge(t, true)

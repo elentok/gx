@@ -28,6 +28,7 @@ func TestConfigReload_StoreCommitDebounceHasWaitMargin(t *testing.T) {
 
 // A changed commit-debounce is reported and applied to the running store
 // commit loop: an edit is committed after the new, short debounce.
+// Large: a reload could skip the debounce, which needs the live server and store.
 func TestConfigReload_StoreCommitDebounceApplies(t *testing.T) {
 	t.Parallel()
 	store := t.TempDir()

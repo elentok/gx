@@ -2,6 +2,7 @@ package loginflows_test
 
 import (
 	"fmt"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -70,9 +71,20 @@ func (g resumeRig) pauseGone(t *testing.T) {
 	})
 }
 
+// loggedOutOnly is the only block of the claim-hold tests below: the locked keychain blocks a start
+// through the same claim hold, and TestClaudeLoginHoldsClaudeClaimsUntilItWorks/keychain_locked
+// releases it. Tests of other paths, such as a relaunch, loop over startBlocks.
+var loggedOutOnly = slices.DeleteFunc(slices.Clone(startBlocks), func(b struct {
+	name, verdict string
+	block         func(resumeRig, *testing.T)
+}) bool {
+	return b.verdict != wire.VerdictClaudeLoggedOut
+})
+
+// Large: an answered restart only queues, and starts after the release, in a running server.
 func TestClaudeLoginBlockedStartsNoAgentForAnAnsweredRestart(t *testing.T) {
 	t.Parallel()
-	for _, login := range startBlocks {
+	for _, login := range loggedOutOnly {
 		t.Run(login.name, func(t *testing.T) {
 			t.Parallel()
 			g := startResumeRig(t, "pty", nil)
@@ -103,10 +115,11 @@ func TestClaudeLoginBlockedStartsNoAgentForAnAnsweredRestart(t *testing.T) {
 	}
 }
 
+// Large: the forked follow-on is claimed by the scheduler after a finished turn, which needs a real server.
 func TestClaudeLoginBlockedClaimsNoForkedFollowOn(t *testing.T) {
 	t.Parallel()
 	const followOn = servertest.SchedEpic + "-iter-01a"
-	for _, login := range startBlocks {
+	for _, login := range loggedOutOnly {
 		t.Run(login.name, func(t *testing.T) {
 			t.Parallel()
 			g := startResumeRig(t, "pty", nil)
@@ -125,9 +138,10 @@ func TestClaudeLoginBlockedClaimsNoForkedFollowOn(t *testing.T) {
 	}
 }
 
+// Large: the recovery remedy runs in the server's recovery loop, after a pause of a running agent.
 func TestClaudeLoginBlockedRunsNoAutomaticRecovery(t *testing.T) {
 	t.Parallel()
-	for _, login := range startBlocks {
+	for _, login := range loggedOutOnly {
 		t.Run(login.name, func(t *testing.T) {
 			t.Parallel()
 			ended := make(chan struct{})

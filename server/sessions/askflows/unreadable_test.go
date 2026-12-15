@@ -92,6 +92,7 @@ func (f askFixture) another(t *testing.T) askFixture {
 	return f
 }
 
+// Large: dedupe across blocks and sessions needs the real status watcher, ticket store and gx CLI.
 func TestUnreadableBlock_FilesOneDraftPerTitleAndCountsRepeats(t *testing.T) {
 	t.Parallel()
 	f := startAskFixture(t, nil, reportingTo("demo:follow-ups", 300*time.Millisecond))
@@ -158,6 +159,7 @@ func cliEnv(t *testing.T, h *servertest.Harness) []string {
 	return append(os.Environ(), "HOME="+home, "XDG_CONFIG_HOME="+home, "XDG_STATE_HOME="+home, "XDG_DATA_HOME="+home, "XDG_CACHE_HOME="+home)
 }
 
+// Large: a Codex block that ends unreadable needs the real Codex fake running its hooks.
 func TestUnreadableBlock_FilesForACodexDialogWithNoCard(t *testing.T) {
 	t.Parallel()
 	f := rigs.StartCodexPromptSessionWith(t, func(c *server.Config) {
@@ -180,6 +182,7 @@ func TestUnreadableBlock_FilesForACodexDialogWithNoCard(t *testing.T) {
 	}
 }
 
+// Large: a draft filed too early or for a block that has a card shows only against real block timing.
 func TestUnreadableBlock_ShortBlocksAndAnsweredOnesFileNothing(t *testing.T) {
 	t.Parallel()
 	const delay = 500 * time.Millisecond
@@ -236,6 +239,7 @@ func TestUnreadableBlock_ShortBlocksAndAnsweredOnesFileNothing(t *testing.T) {
 	})
 }
 
+// Large: a release forgotten across a Blocked, Working, Idle round trip needs a live session.
 func TestUnreadableBlock_FilesALaterBlockAfterAReleasedQuestionIsAnswered(t *testing.T) {
 	t.Parallel()
 	const delay = 500 * time.Millisecond

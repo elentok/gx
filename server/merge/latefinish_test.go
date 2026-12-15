@@ -17,6 +17,7 @@ import (
 	"github.com/elentok/gx/tickets/ticketlog"
 )
 
+// Large: a commit after the pause could stay unmerged, which needs a real agent run in each mode.
 func TestLateFinish_MergesLateCommit(t *testing.T) {
 	t.Parallel()
 	runnerShapes(t, func(t *testing.T, headless bool) {
@@ -54,6 +55,7 @@ func TestLateFinish_AdoptsEveryRetryPromptKind(t *testing.T) {
 	}
 }
 
+// Large: a question could stay open after adoption, which needs a real agent run.
 func TestLateFinish_ClosesQuestionAsAdopted(t *testing.T) {
 	t.Parallel()
 	p := pauseZeroCommit(t, true)
@@ -77,6 +79,7 @@ func TestLateFinish_ClosesQuestionAsAdopted(t *testing.T) {
 	}
 }
 
+// Large: a commitless finish could stay paused, which needs a real agent run in each mode.
 func TestLateFinish_ClosesCommitless(t *testing.T) {
 	t.Parallel()
 	runnerShapes(t, func(t *testing.T, headless bool) {
@@ -95,6 +98,7 @@ func TestLateFinish_ClosesCommitless(t *testing.T) {
 }
 
 // With the agent gone the adoption neither waits on nor stops it.
+// Large: a gone agent could leave the ticket unadopted, which needs a real agent run in each mode.
 func TestLateFinish_AgentGoneStillAdopts(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -128,6 +132,7 @@ func TestLateFinish_AgentGoneStillAdopts(t *testing.T) {
 
 // resume and relaunch adopt a late finish before acting, launch nothing, and
 // cancel only the investigation that has not started.
+// Large: resume or relaunch could skip the adoption, which needs a real agent run in each mode.
 func TestLateFinish_ResumeAndRelaunchAdoptFirst(t *testing.T) {
 	t.Parallel()
 	for _, verb := range []string{"resume", "relaunch"} {
@@ -180,6 +185,7 @@ func TestLateFinish_ResumeAndRelaunchAdoptFirst(t *testing.T) {
 	}
 }
 
+// Large: a failed adoption condition could close the pause, which needs a real paused ticket per condition.
 func TestLateFinish_FailedConditionStaysPaused(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

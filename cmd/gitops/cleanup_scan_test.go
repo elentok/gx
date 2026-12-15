@@ -135,6 +135,7 @@ func scanJSON(t *testing.T, dir string) cleanupscan.Result {
 	return result
 }
 
+// Large: a unit test cannot see the scan find an epic's pull request through real git repositories.
 func TestExecute_CleanupScan_ReportsAnEpicsPullRequest(t *testing.T) {
 	dir := testutil.TempRepo(t)
 	project := cmdtest.StoreProjectFor(t, dir)

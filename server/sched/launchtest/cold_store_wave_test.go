@@ -20,6 +20,7 @@ import (
 // Story 18: tickets of one epic launched together share one cold package-manager
 // store, so their installs run one at a time and the later launches wait in
 // their deps step.
+// Large: parallel launches of one epic could run installs at once and corrupt the cold package store, which needs real launches, a real repo and a real install command.
 func TestColdStoreWave_SixTicketsOfOneEpicInstallOneAtATime(t *testing.T) {
 	const (
 		tickets = 6

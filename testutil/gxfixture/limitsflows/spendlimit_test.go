@@ -15,6 +15,7 @@ func gateway(text string) readfake.Control {
 	return readfake.Control{Claude: readfake.Provider{Mode: readfake.ModeGateway, Text: text}}
 }
 
+// Large: each spend-limit shape must seed the summary its name promises; only a started server renders it.
 func TestSpendLimit_ShapesSeedTheSummary(t *testing.T) {
 	for _, tc := range []struct {
 		shape         string
@@ -81,6 +82,7 @@ func TestSpendLimit_ShapesSeedTheSummary(t *testing.T) {
 	}
 }
 
+// Large: a queued ticket must still run under a below-limit spend shape; only the whole server shows the gate stays open.
 func TestSpendLimit_QueuedTicketRuns(t *testing.T) {
 	t.Parallel()
 	f := startReading(t, "spend-limit")

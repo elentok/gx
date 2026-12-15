@@ -32,6 +32,7 @@ func (r *running) prFlowRow(t *testing.T) wire.EpicListRow {
 	return wire.EpicListRow{}
 }
 
+// Large: only pr-flow-ci-failing is read by a flow, and the rest need a scripted PR.
 func TestPRFlowScenarios_CardsShowTheScriptedPR(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

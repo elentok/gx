@@ -66,6 +66,7 @@ func waitPromptTyped(t *testing.T, h *servertest.Harness, id, head string) {
 
 // A design session reads the default when it starts and keeps its harness
 // after a later switch.
+// Large: a design session could start on the wrong harness, which needs a real session start.
 func TestDesignSession_StartsOnTheDefaultAtStartTime(t *testing.T) {
 	t.Parallel()
 	store := t.TempDir()

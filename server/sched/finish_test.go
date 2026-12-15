@@ -172,6 +172,7 @@ func TestRunner_LaunchSkillFollowsTicketType(t *testing.T) {
 	}
 }
 
+// Large: a unit test cannot see the runner merging the real iteration branch before closing the root.
 func TestRunner_MergesTheIterationAndClosesTheRoot(t *testing.T) {
 	t.Parallel()
 	store, repo := t.TempDir(), testutil.TempRepo(t)

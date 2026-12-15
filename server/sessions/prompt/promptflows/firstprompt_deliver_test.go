@@ -13,6 +13,7 @@ import (
 const firstSlash = "/gx-implement gx:epic/01"
 
 // TestFirstPromptDeliver holds the first-prompt flows that type through Deliver.
+// Large: only a fake agent TUI shows the first prompt typed once, with the swallowed Enter retried and no wrong card.
 func TestFirstPromptDeliver(t *testing.T) {
 	t.Parallel()
 	t.Run("SwallowedEnterOnASlashFirstPromptLandsWithOneRetypeFreeEnterAndNoCard", func(t *testing.T) {

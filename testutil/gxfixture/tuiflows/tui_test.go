@@ -34,6 +34,7 @@ func startGx(t *testing.T, r *fixturetest.Running, args ...string) *vtterm.Term 
 	return vtterm.Start(t, cmd, 140, 40)
 }
 
+// Large: the server label could stay after the server stops, which needs the real TUI and server.
 func TestTUI_ServerModeShownAndDroppedOnStop(t *testing.T) {
 	r := fixturetest.Start(t, "ready")
 	v := startGx(t, r, "tickets")
@@ -72,6 +73,7 @@ func TestTUI_AgentsTerminalTypesShiftedLetters(t *testing.T) {
 
 // TestTUI_NotSentRowIsYellowWithNoActionAndCopyKey: a send that may not have landed shows the yellow row with the
 // text as sent, the Action key answers "no action" and the copy key copies the card text.
+// Large: the not-sent row could offer a resend or lose its copy key, which needs the real TUI on a live server.
 func TestTUI_NotSentRowIsYellowWithNoActionAndCopyKey(t *testing.T) {
 	r := fixturetest.Start(t, "deliver-cards")
 	var list []wire.SessionInfo

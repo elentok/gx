@@ -45,6 +45,7 @@ func writeFailed(t *testing.T, store string, mutate func(*schema.Ticket)) string
 	return path
 }
 
+// Large: a retry could start two judges or lose the result, which needs real judge runs.
 func TestJudgeRetry_FromTheTicketStartsOneNewJudgeThatSavesAResult(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {

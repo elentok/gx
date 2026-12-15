@@ -50,6 +50,7 @@ func (r *running) cleanNow() <-chan string {
 	return out
 }
 
+// Large: a clean must wait while a real Go process holds the cache; only a live process shows the hold.
 func TestCacheGate_AGoProcessHoldsTheClean(t *testing.T) {
 	r := start(t, "cache-gate")
 	defer r.Stop(t)
@@ -102,6 +103,7 @@ func TestCacheGate_AGoProcessHoldsTheClean(t *testing.T) {
 	}
 }
 
+// Large: a clean with the server stopped must still wait for a registered build; only real processes show it.
 func TestCacheGate_GoCleanCacheWithTheServerStoppedWaitsForARegisteredBuild(t *testing.T) {
 	r := start(t, "cache-gate")
 	defer r.Stop(t)

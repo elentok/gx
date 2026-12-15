@@ -56,6 +56,7 @@ func TestFirstPromptFailure_StillStartingRaisesActionable(t *testing.T) {
 	}
 }
 
+// Large: a blocked trust dialog could count as a slow start, which needs the live server and a pane.
 func TestFirstPromptFailure_BlockedTimeDoesNotCountAsStarting(t *testing.T) {
 	t.Parallel()
 	f := startFailingFirstPrompt(t, "fix the bug", agentfake.ProgramTrustEnv+"=1")
@@ -72,6 +73,7 @@ func TestFirstPromptFailure_BlockedTimeDoesNotCountAsStarting(t *testing.T) {
 	}
 }
 
+// Large: leftover prompt text could stay in the input after a failed start, which needs the live server and a pane.
 func TestFirstPromptFailure_NeverStartedClearsLeftoverText(t *testing.T) {
 	t.Parallel()
 	f := startFailingFirstPrompt(t, "fix the bug")
@@ -101,6 +103,7 @@ func TestFirstPromptFailure_NeverStartedClearsLeftoverText(t *testing.T) {
 	}
 }
 
+// Large: person input could wrongly clear or keep the failure card, which needs a real attach to the pane.
 func TestFirstPromptFailure_GxRaisedSurvivesInputAndAgentRaisedDoesNot(t *testing.T) {
 	t.Parallel()
 	f := startFailingFirstPrompt(t, "fix the bug", agentfake.ProgramStartDelayEnv+"=1s")

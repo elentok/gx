@@ -38,6 +38,7 @@ var blockingStates = []struct {
 }
 
 // The flows that make a draft, a map or a worktree before the session.
+// Large: a refused start leaving a stray worktree, draft change or epic only shows with the real git repo, drafts and login together.
 func TestClaudeStartRefusalFlows_DraftsAndDesigns(t *testing.T) {
 	t.Parallel()
 	for _, c := range blockingStates {

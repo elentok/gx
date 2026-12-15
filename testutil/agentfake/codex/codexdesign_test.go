@@ -40,6 +40,7 @@ func assistantTexts(t *testing.T, path string) []string {
 	return texts
 }
 
+// Large: scripted design turns could stop playing as assistant messages, which needs the real fake process.
 func TestCodexDesign_PlaysTheScriptedTurnsAsAssistantMessages(t *testing.T) {
 	repo := t.TempDir()
 	raw, err := json.Marshal(agentfake.WorkerConfig{Design: []string{agentfake.DesignTurnRound, agentfake.DesignTurnRunEnd}})
