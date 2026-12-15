@@ -93,6 +93,7 @@ export function lineAnchors(patch: string, path: string): DiffLineAnnotation<Lin
 export function DiffBody({
   patch,
   view,
+  wrap = false,
   path,
   large = false,
   narrowed = false,
@@ -100,6 +101,7 @@ export function DiffBody({
 }: {
   patch: string
   view: DiffView
+  wrap?: boolean
   path: string
   large?: boolean
   narrowed?: boolean
@@ -110,6 +112,7 @@ export function DiffBody({
   const options = useMemo(
     () => ({
       diffStyle: view,
+      overflow: wrap ? ("wrap" as const) : ("scroll" as const),
       theme: THEME_NAME,
       themeType: "dark" as const,
       disableFileHeader: true,
@@ -128,7 +131,7 @@ export function DiffBody({
           }
         : { hunkSeparators: "simple" as const }),
     }),
-    [view, expandable, loadBlobs],
+    [view, wrap, expandable, loadBlobs],
   )
   const diff = <PatchDiff patch={patch} options={options} lineAnnotations={lineAnnotations} />
   if (!large) return diff

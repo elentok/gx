@@ -43,7 +43,7 @@ import type { DiffView } from "./DiffBody"
 import { DiffFileCard, type PatchRange } from "./DiffFileCard"
 import { diffQuery, parseDiffUrl } from "./diffUrl"
 import { type DiffSource, useDiffData } from "./useDiffData"
-import { readView, writeView } from "./viewPref"
+import { readView, readWrap, writeView, writeWrap } from "./viewPref"
 
 export type { DiffView }
 
@@ -114,6 +114,25 @@ function ViewToggle({ view, onChange }: { view: DiffView; onChange: (v: DiffView
         </chakra.button>
       ))}
     </Box>
+  )
+}
+
+function WrapToggle({ wrap, onChange }: { wrap: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <chakra.button
+      data-testid="wrap-toggle"
+      type="button"
+      aria-pressed={wrap}
+      onClick={() => onChange(!wrap)}
+      h="32px"
+      px="3"
+      fontSize="xs"
+      borderRadius="box"
+      bg={wrap ? "sidebar.current" : "surface.raised"}
+      color={wrap ? "text" : "text.dim"}
+    >
+      Wrap
+    </chakra.button>
   )
 }
 
@@ -278,6 +297,7 @@ function FilesBrowser({
   commitList,
   emptyNotice,
   view,
+  wrap,
   selectedPath,
   onSelect,
   phone,
@@ -294,6 +314,7 @@ function FilesBrowser({
   commitList: ReactNode
   emptyNotice: string | undefined
   view: DiffView
+  wrap: boolean
   selectedPath: string | undefined
   onSelect: (path: string) => void
   phone: boolean
@@ -371,6 +392,7 @@ function FilesBrowser({
             file={selectedFile}
             range={range}
             view={view}
+            wrap={wrap}
             fetchPatch={fetchPatch}
             fetchBlob={fetchBlob}
             fetchCommitPatches={fetchCommitPatches}
@@ -546,6 +568,11 @@ export function DiffPage({
     setView(v)
     writeView(v)
   }
+  const [wrap, setWrap] = useState(readWrap)
+  const changeWrap = (on: boolean) => {
+    setWrap(on)
+    writeWrap(on)
+  }
   const [draft, setDraft] = useState({ first: url.first, second: url.second })
   const [editing, setEditing] = useState(false)
 
@@ -667,7 +694,12 @@ export function DiffPage({
               {shown && <Counts files={shown} />}
             </Box>
           }
-          actions={<ViewToggle view={view} onChange={changeView} />}
+          actions={
+            <Box display="flex" alignItems="center" gap="2">
+              <WrapToggle wrap={wrap} onChange={changeWrap} />
+              <ViewToggle view={view} onChange={changeView} />
+            </Box>
+          }
         />
       </Box>
       {notice}
@@ -706,6 +738,7 @@ export function DiffPage({
           fetchPatch={fetchPatch}
           fetchBlob={fetchBlob}
           view={view}
+          wrap={wrap}
           selectedPath={url.file}
           onSelect={(file) => setParams(diffQuery({ ...url, file }))}
           phone={device === "phone"}

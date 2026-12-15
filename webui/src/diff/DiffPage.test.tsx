@@ -379,6 +379,22 @@ test("the Split/Unified switch is in the header", async () => {
   expect(screen.getByRole("button", { name: "Split" }).getAttribute("aria-pressed")).toBe("true")
 })
 
+test("the Wrap switch is in the header, off by default, and turns on Pierre's wrap overflow", async () => {
+  localStorage.removeItem("gx.diff.wrap")
+  render(OPEN, async () => files(1))
+  await screen.findByTestId("range-chip")
+  const toggle = screen.getByTestId("wrap-toggle")
+  expect(screen.getByTestId("diff-header").contains(toggle)).toBe(true)
+  expect(toggle.getAttribute("aria-pressed")).toBe("false")
+  const overflow = () => (pierre.last?.options as { overflow: string } | undefined)?.overflow
+  await waitFor(() => expect(overflow()).toBe("scroll"))
+  fireEvent.click(toggle)
+  expect(toggle.getAttribute("aria-pressed")).toBe("true")
+  await waitFor(() => expect(overflow()).toBe("wrap"))
+  expect(localStorage.getItem("gx.diff.wrap")).toBe("1")
+  localStorage.removeItem("gx.diff.wrap")
+})
+
 const style = () => (pierre.last?.options as { diffStyle: string } | undefined)?.diffStyle
 
 test("the selected file's patch is fetched alone, by the resolved SHAs", async () => {

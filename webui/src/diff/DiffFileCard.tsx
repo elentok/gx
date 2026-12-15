@@ -38,6 +38,7 @@ function Body({
   file,
   range,
   view,
+  wrap,
   fetchPatch,
   fetchCommitPatches,
   commits,
@@ -47,6 +48,7 @@ function Body({
   file: DiffFile
   range: PatchRange
   view: DiffView
+  wrap?: boolean
   fetchPatch: FetchDiffPatch
   fetchCommitPatches?: FetchDiffCommitPatches
   commits?: string[]
@@ -105,6 +107,7 @@ function Body({
           <DiffBody
             patch={part.text}
             view={view}
+            wrap={wrap}
             path={file.path}
             large={!!file.large}
             narrowed={narrowed}
@@ -139,6 +142,7 @@ export function DiffFileCard(props: {
   file: DiffFile
   range: PatchRange
   view: DiffView
+  wrap?: boolean
   fetchPatch: FetchDiffPatch
   fetchBlob: FetchDiffBlob
   fetchCommitPatches?: FetchDiffCommitPatches
