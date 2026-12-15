@@ -17,6 +17,7 @@ import (
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/migrations"
 	"github.com/elentok/gx/ralphloop/agent"
+	"github.com/elentok/gx/ralphloop/agent/agenttier"
 	"github.com/elentok/gx/ralphloop/deps"
 	"github.com/elentok/gx/ralphloop/notify"
 	"github.com/elentok/gx/server/index"
@@ -388,6 +389,6 @@ func (p *Registry) LaunchHarness(project string) string {
 // the project's agents.* config. Every launch, finish and adoption resolves
 // them here.
 func (p *Registry) RunAgentConfig(project string, agentKind agent.AgentKind, run runs.Run) (model, effort string) {
-	model, effort = agent.ResolveTier(p.AgentsConfig(project), agentKind, agent.TierWorker)
+	model, effort = agenttier.ResolveTier(p.AgentsConfig(project), agentKind, agent.TierWorker)
 	return cmp.Or(run.Model, model), cmp.Or(run.Effort, effort)
 }

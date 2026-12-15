@@ -24,6 +24,7 @@ import (
 	"github.com/elentok/gx/ui/app"
 	"github.com/elentok/gx/ui/nav"
 	"github.com/elentok/gx/ui/program"
+	"github.com/elentok/gx/ui/uisettings"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -338,8 +339,8 @@ var herdrUnavailable = func() bool {
 	return serverctl.LiveProbe.PingHerdr(agentrunner.HerdrPingTimeout) != nil
 }
 
-func settingsFromConfig(dirs config.Dirs, cfg config.Config) ui.Settings {
-	return ui.Settings{
+func settingsFromConfig(dirs config.Dirs, cfg config.Config) uisettings.Settings {
+	return uisettings.Settings{
 		MultiplexerDown:  herdrUnavailable(),
 		UseNerdFontIcons: cfg.UseNerdFontIcons,
 		ImageDiffs:       cfg.ImageDiffs,

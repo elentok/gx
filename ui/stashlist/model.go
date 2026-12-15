@@ -11,13 +11,14 @@ import (
 	"github.com/elentok/gx/ui/nav"
 	"github.com/elentok/gx/ui/splitview"
 	stashpkg "github.com/elentok/gx/ui/stash"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 // Model is the top-level stash tab model: a stash list paired with a commit
 // detail panel in a split-view container.
 type Model struct {
 	worktreeRoot string
-	settings     ui.Settings
+	settings     uisettings.Settings
 
 	width  int
 	height int
@@ -31,7 +32,7 @@ type Model struct {
 	help help.Model
 }
 
-func NewModel(worktreeRoot string, settings ui.Settings, extraKeys keys.Manager) Model {
+func NewModel(worktreeRoot string, settings uisettings.Settings, extraKeys keys.Manager) Model {
 	list := newListPanel(worktreeRoot)
 	detail := commitui.NewModel(worktreeRoot, "", "", settings, keys.Manager{})
 	km := newStashManager()

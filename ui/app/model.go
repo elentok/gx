@@ -23,6 +23,7 @@ import (
 	statusui "github.com/elentok/gx/ui/status"
 	ticketsui "github.com/elentok/gx/ui/tickets"
 	"github.com/elentok/gx/ui/tickets/queue"
+	"github.com/elentok/gx/ui/uisettings"
 	"github.com/elentok/gx/ui/worktrees"
 )
 
@@ -30,7 +31,7 @@ type Settings struct {
 	InitialRoute       nav.ViewState
 	ActiveWorktreePath string
 	Server             *ServerDeps
-	ui.Settings
+	uisettings.Settings
 }
 
 type historyEntry struct {
@@ -107,7 +108,7 @@ func (m Model) Init() tea.Cmd {
 	return tea.Batch(m.activePage().model.Init(), m.cmdServerProbe())
 }
 
-func (m Model) newTicketsModel(root string, s ui.Settings) ticketsui.Model {
+func (m Model) newTicketsModel(root string, s uisettings.Settings) ticketsui.Model {
 	tm := ticketsui.NewModel(root, s, keys.New(Bindings()))
 	if m.settings.Server != nil {
 		tm = tm.WithServer(m.settings.Server.Client).WithAdmin(m.settings.Server.Admin).WithSessions(m.settings.Server.Sessions).WithTickets(m.settings.Server.Tickets).WithQueue(m.settings.Server.Queue).WithReads(m.settings.Server.Reads).WithCwdProject(cwdProjectName(s.TicketStore, root))
@@ -125,7 +126,7 @@ func cwdProjectName(store, root string) string {
 	return gxtickets.ProjectName(dir)
 }
 
-func (m Model) newQueueModel(root string, s ui.Settings, focusEpic string) queue.QueueModel {
+func (m Model) newQueueModel(root string, s uisettings.Settings, focusEpic string) queue.QueueModel {
 	qm := queue.NewQueueModel(root, s, keys.New(Bindings())).WithFocusEpic(focusEpic)
 	if m.settings.Server != nil {
 		qm = qm.WithServerLink(m.settings.Server.Client, m.settings.Server.Start).WithAdmin(m.settings.Server.Admin).WithSessions(m.settings.Server.Sessions).WithTickets(m.settings.Server.Tickets).WithQueue(m.settings.Server.Queue).WithReads(m.settings.Server.Reads)
@@ -133,7 +134,7 @@ func (m Model) newQueueModel(root string, s ui.Settings, focusEpic string) queue
 	return qm
 }
 
-func (m Model) newAgentsModel(s ui.Settings) agentsui.Model {
+func (m Model) newAgentsModel(s uisettings.Settings) agentsui.Model {
 	if m.settings.Server == nil {
 		return agentsui.NewModel(nil, nil, s)
 	}

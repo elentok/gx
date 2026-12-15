@@ -1,7 +1,5 @@
 package tuiclaude
 
-import . "github.com/elentok/gx/testutil/agentfake"
-
 import (
 	"os"
 	"slices"
@@ -9,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/elentok/gx/ralphloop/agent"
+	"github.com/elentok/gx/ralphloop/agent/judgeargs"
+	. "github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/transcript"
 )
 
@@ -17,7 +17,7 @@ const argPrompt = "judge this assignment"
 // judgeLaunchArgs puts the prompt where the PTY runner does: ahead of the
 // extra flags.
 func judgeLaunchArgs() []string {
-	judge := agent.JudgeArgs(agent.JudgeLaunch{Exe: "gx", Judge: "j", FollowUp: "gx:epic/01", Socket: "s", Model: "opus", Effort: "high"})
+	judge := judgeargs.JudgeArgs(agent.JudgeLaunch{Exe: "gx", Judge: "j", FollowUp: "gx:epic/01", Socket: "s", Model: "opus", Effort: "high"})
 	return append([]string{"--session-id", "sess-1", "--permission-mode", "auto", argPrompt}, judge...)
 }
 

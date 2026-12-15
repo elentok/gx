@@ -14,8 +14,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/elentok/gx/nativerunner/holder"
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/agents/terminal"
+	"github.com/elentok/gx/ui/uisettings"
 	"github.com/elentok/gx/viewmodel"
 )
 
@@ -30,7 +30,7 @@ func terminalSession(st wire.SessionStatus) wire.SessionInfo {
 // the update returns so the last screen loads.
 func terminalModel(t *testing.T, s wire.SessionInfo, sessionsDir string) Model {
 	t.Helper()
-	m := newTestModel(&fakeSessionClient{}, ui.Settings{UseNerdFontIcons: true})
+	m := newTestModel(&fakeSessionClient{}, uisettings.Settings{UseNerdFontIcons: true})
 	m.now = func() time.Time { return terminalNow }
 	m.term.SessionsDir = sessionsDir
 	m.hideSidebar = true

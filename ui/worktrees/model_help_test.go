@@ -6,8 +6,8 @@ import (
 
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/testutil"
-	"github.com/elentok/gx/ui"
 	keymgr "github.com/elentok/gx/ui/keys"
+	"github.com/elentok/gx/ui/uisettings"
 	"github.com/elentok/gx/ui/worktrees/modal"
 
 	tea "charm.land/bubbletea/v2"
@@ -55,7 +55,7 @@ func TestHelpListsExtraAppBindings(t *testing.T) {
 	app := keymgr.New([]keymgr.Binding{
 		{ID: "app-switch-view", Seq: []string{"ctrl+o"}, Categories: []string{"App"}, Title: "switch view"},
 	})
-	m := NewWithSettings(git.Repo{}, "", ui.Settings{}, app)
+	m := NewWithSettings(git.Repo{}, "", uisettings.Settings{}, app)
 
 	for _, s := range m.helpModel.KeySections {
 		if s.Title == "App" && slices.ContainsFunc(s.Bindings, func(b keymgr.Binding) bool { return b.Keys() == "ctrl+o" }) {

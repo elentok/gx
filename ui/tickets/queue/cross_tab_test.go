@@ -11,7 +11,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/elentok/gx/agentlog"
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/keys"
 	"github.com/elentok/gx/ui/nav"
 	"github.com/elentok/gx/ui/notify"
@@ -23,6 +22,7 @@ import (
 	"github.com/elentok/gx/ui/tickets/rowfmt"
 	"github.com/elentok/gx/ui/tickets/tabapi"
 	"github.com/elentok/gx/ui/tree"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 func TestOlderServer_QueueTabShowsNoticeAndNoTickets(t *testing.T) {
@@ -55,7 +55,7 @@ func TestQueueModel_ClickOnTicketIconTogglesIt(t *testing.T) {
 		tickettest.TicketPath(root, "alpha", "01-parent.md"): true,
 		tickettest.TicketPath(root, "alpha", "02-child.md"):  true,
 	}
-	m := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+	m := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 
 	parentIdx := -1
 	for i, e := range m.rows.Tree.Entries() {
@@ -98,7 +98,7 @@ func TestQueueModel_DeleteWithoutAServerWritesNothing(t *testing.T) {
 	root := t.TempDir()
 	tickettest.WriteTicket(t, root, "alpha", "01-root.md", "Status: open\n\nBody.\n")
 	file := tickettest.TicketPath(root, "alpha", "01-root.md")
-	m := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), map[string]bool{file: true}))
+	m := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), map[string]bool{file: true}))
 	m = selectFirstQueueTicketRow(t, m)
 
 	next, cmd := m.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
@@ -131,7 +131,7 @@ func TestQueueModel_ScrollbarAppearsOnlyWhenListOverflows(t *testing.T) {
 	tickettest.WriteTicket(t, root, "epic", "01-only-ticket.md", "Status: open\n\nBody.\n")
 	checked := map[string]bool{tickettest.TicketPath(root, "epic", "01-only-ticket.md"): true}
 
-	m := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+	m := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 	shortContent := m.View().Content
 	if strings.Contains(shortContent, "┃") {
 		t.Fatalf("expected no queue scrollbar thumb when list fits, got:\n%s", shortContent)
@@ -143,7 +143,7 @@ func TestQueueModel_ScrollbarAppearsOnlyWhenListOverflows(t *testing.T) {
 		tickettest.WriteTicket(t, root, "epic2", name, "Status: open\n\nBody.\n")
 		checked2[tickettest.TicketPath(root, "epic2", name)] = true
 	}
-	m2 := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked2))
+	m2 := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked2))
 	longContent := m2.View().Content
 	if !strings.Contains(longContent, "┃") {
 		t.Fatalf("expected a queue scrollbar thumb when the list overflows, got:\n%s", longContent)
@@ -156,7 +156,7 @@ func TestOpenHelp_QueueOpensHelpFromSearchInputWithoutTyping(t *testing.T) {
 	tickettest.WriteTicket(t, root, "alpha", "01-first.md", "Status: open\n\nBody.\n")
 	checked := map[string]bool{tickettest.TicketPath(root, "alpha", "01-first.md"): true}
 
-	m := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+	m := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 	updated, _ := m.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
 	updated, _ = updated.Update(tea.KeyPressMsg{Code: 'f', Text: "f"})
 	updated, _ = updated.Update(nav.OpenHelp()())
@@ -172,7 +172,7 @@ func TestOpenHelp_QueueOpensHelpFromSearchInputWithoutTyping(t *testing.T) {
 
 func TestOpenHelp_QueueIgnoredWhileTicketMenuOpen(t *testing.T) {
 	t.Parallel()
-	m := NewQueueModel(t.TempDir(), ui.Settings{}, keys.Manager{})
+	m := NewQueueModel(t.TempDir(), uisettings.Settings{}, keys.Manager{})
 	m.menus.Menu.IsOpen = true
 	if !m.ModalOpen() {
 		t.Fatal("the ticket menu does not count as a modal")
@@ -189,7 +189,7 @@ func TestQueueModel_TVHidesPreviewAndGivesListFullWidth(t *testing.T) {
 	tickettest.WriteTicket(t, root, "alpha", "01-solo.md", "Status: open\n\nBody.\n")
 	checked := map[string]bool{tickettest.TicketPath(root, "alpha", "01-solo.md"): true}
 
-	m := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+	m := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	m = pressKeys(t, updated, 't', 'v').(QueueModel)
 

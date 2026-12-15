@@ -11,9 +11,9 @@ import (
 
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/keys"
 	"github.com/elentok/gx/ui/tickets/internal/tickettest"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files")
@@ -53,7 +53,7 @@ func assertGolden(t *testing.T, name, text string) {
 // goldenModel loads the disk fixture in root into a Model at the golden size.
 func goldenModel(t *testing.T, root string) Model {
 	t.Helper()
-	m := NewModel(root, ui.Settings{}, keys.New(nil))
+	m := NewModel(root, uisettings.Settings{}, keys.New(nil))
 	m = deliverLoadDefaults(t, m)
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: goldenWidth, Height: goldenHeight})
 	return updated.(Model)

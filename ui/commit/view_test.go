@@ -14,6 +14,7 @@ import (
 	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/pushstate"
 	"github.com/elentok/gx/ui/tree"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 func TestBadgeColorFollowsTrunk(t *testing.T) {
@@ -178,7 +179,7 @@ func TestHeaderLines_WithDecorations_WrapsBadgeWhenItDoesNotFit(t *testing.T) {
 }
 
 func TestVisibleFileLines_UsesCommitSpecificLabelAndMeta(t *testing.T) {
-	m := Model{settings: ui.Settings{}, sidebar: filesPane{fileTreeModel: tree.NewModel[stage.CommitFile]()}}
+	m := Model{settings: uisettings.Settings{}, sidebar: filesPane{fileTreeModel: tree.NewModel[stage.CommitFile]()}}
 	m.sidebar.fileTreeModel.SetEntries([]tree.Entry[stage.CommitFile]{
 		{DisplayName: "new.go", Value: stage.CommitFile{Path: "new.go", RenameFrom: "old.go", Status: "R "}},
 	})
@@ -193,7 +194,7 @@ func TestVisibleFileLines_UsesCommitSpecificLabelAndMeta(t *testing.T) {
 }
 
 func TestContainerFocusDisablesCommitPaneActiveStyling(t *testing.T) {
-	m := Model{settings: ui.Settings{}, sidebar: filesPane{fileTreeModel: tree.NewModel[stage.CommitFile]()}}
+	m := Model{settings: uisettings.Settings{}, sidebar: filesPane{fileTreeModel: tree.NewModel[stage.CommitFile]()}}
 	m.sidebar.fileTreeModel.SetEntries([]tree.Entry[stage.CommitFile]{
 		{DisplayName: "selected.go", Value: stage.CommitFile{Path: "selected.go", Status: "M "}},
 	})

@@ -7,6 +7,7 @@ import (
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/ralphloop/agent"
+	"github.com/elentok/gx/ralphloop/agent/agenttier"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/ticketgit"
@@ -24,7 +25,7 @@ func (p *Registry) tierLaunchSettings(project, harness string) (models, efforts 
 	agentKind := agent.AgentFor(harness)
 	models, efforts = map[string]string{}, map[string]string{}
 	for _, t := range agent.AllTiers {
-		models[string(t)], efforts[string(t)] = agent.ResolveTier(agents, agentKind, t)
+		models[string(t)], efforts[string(t)] = agenttier.ResolveTier(agents, agentKind, t)
 	}
 	return models, efforts
 }

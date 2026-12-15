@@ -13,8 +13,8 @@ import (
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/testutil"
 	teatest "github.com/elentok/gx/testutil/teatestv2"
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/nav"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 // Without server deps the Tickets tab reads the store and "D" is disabled.
@@ -45,7 +45,7 @@ func TestTicketsFinishAndPauseWithoutServerIsDisabled(t *testing.T) {
 	m := New(*repo, Settings{
 		InitialRoute:       nav.ViewState{Tab: nav.TabTickets, WorktreeRoot: repoDir},
 		ActiveWorktreePath: repoDir,
-		Settings:           ui.Settings{TicketStore: store},
+		Settings:           uisettings.Settings{TicketStore: store},
 	})
 	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(120, 40))
 	defer tm.Quit()

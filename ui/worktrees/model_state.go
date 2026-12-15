@@ -2,11 +2,11 @@ package worktrees
 
 import (
 	"github.com/elentok/gx/git"
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/confirm"
 	keymgr "github.com/elentok/gx/ui/keys"
 	"github.com/elentok/gx/ui/pull"
 	"github.com/elentok/gx/ui/search"
+	"github.com/elentok/gx/ui/uisettings"
 	"github.com/elentok/gx/ui/worktrees/modal"
 
 	"github.com/elentok/gx/ui/help"
@@ -27,7 +27,7 @@ type Model struct {
 	repo               git.Repo
 	trunkErr           error  // set when repo.Trunk could not be resolved on the last reload
 	activeWorktreePath string // path of the worktree the user launched from
-	settings           ui.Settings
+	settings           uisettings.Settings
 
 	worktrees         []git.Worktree
 	selectedWorktrees map[string]bool // worktree names tagged for bulk operations
@@ -80,12 +80,12 @@ type Model struct {
 // New creates a new worktrees page model. activeWorktreePath is the path of the
 // worktree the user is currently in (empty if launched from the bare repo root).
 func New(repo git.Repo, activeWorktreePath string) Model {
-	return NewWithSettings(repo, activeWorktreePath, ui.Settings{}, keymgr.Manager{})
+	return NewWithSettings(repo, activeWorktreePath, uisettings.Settings{}, keymgr.Manager{})
 }
 
 // NewWithSettings creates a new worktrees page model with explicit settings.
 // extraKeys (the app shell's bindings) are listed in help only.
-func NewWithSettings(repo git.Repo, activeWorktreePath string, settings ui.Settings, extraKeys keymgr.Manager) Model {
+func NewWithSettings(repo git.Repo, activeWorktreePath string, settings uisettings.Settings, extraKeys keymgr.Manager) Model {
 	sp := spinner.New()
 	sp.Spinner = spinner.Dot
 	km := newWorktreesManager()

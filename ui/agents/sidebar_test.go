@@ -17,6 +17,7 @@ import (
 
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/ui"
+	"github.com/elentok/gx/ui/uisettings"
 	"github.com/elentok/gx/viewmodel"
 )
 
@@ -46,7 +47,7 @@ func fixtureSessions() []wire.SessionInfo {
 func sidebarModel(t *testing.T, nerd bool, sessions []wire.SessionInfo, width, height int) Model {
 	t.Helper()
 	dirs := config.DirsFrom([]string{"HOME=" + t.TempDir()})
-	m := newTestModel(&fakeSessionClient{}, ui.Settings{UseNerdFontIcons: nerd, Dirs: dirs})
+	m := newTestModel(&fakeSessionClient{}, uisettings.Settings{UseNerdFontIcons: nerd, Dirs: dirs})
 	// Start on the first session in the sidebar, past the opening focus.
 	m.opened = true
 	m.sidebar.showQueue, m.sidebar.showDesign = true, true
@@ -305,7 +306,7 @@ func TestSidebar_SpinnerTicksOnlyWhileAWorkingSessionIsVisible(t *testing.T) {
 	idle := []wire.SessionInfo{{ID: "a", Project: "gx", Status: wire.SessionStatus{State: wire.SessionIdle}}}
 	working := []wire.SessionInfo{{ID: "w", Project: "gx", Status: wire.SessionStatus{State: wire.SessionWorking}}}
 
-	m := newTestModel(&fakeSessionClient{}, ui.Settings{})
+	m := newTestModel(&fakeSessionClient{}, uisettings.Settings{})
 	m.term.SessionsDir = "" // no attach, so a cmd can only be a tick
 	if _, cmd := m.WithServerState(&viewmodel.State{Sessions: idle}, tabapi.ServerLinkUp); cmd != nil {
 		t.Fatal("tick scheduled with no Working session")
@@ -327,7 +328,7 @@ func TestSidebar_SpinnerTicksOnlyWhileAWorkingSessionIsVisible(t *testing.T) {
 		offscreen = append(offscreen, idle[0])
 	}
 	offscreen = append(offscreen, working...)
-	fresh := newTestModel(&fakeSessionClient{}, ui.Settings{})
+	fresh := newTestModel(&fakeSessionClient{}, uisettings.Settings{})
 	fresh.term.SessionsDir = ""
 	sized := update1(t, fresh, tea.WindowSizeMsg{Width: 70, Height: 10})
 	if _, cmd := sized.WithServerState(&viewmodel.State{Sessions: offscreen}, tabapi.ServerLinkUp); cmd != nil {
@@ -337,7 +338,7 @@ func TestSidebar_SpinnerTicksOnlyWhileAWorkingSessionIsVisible(t *testing.T) {
 
 func TestJump_SpinnerTicksForAWorkingSessionWithTheSidebarHidden(t *testing.T) {
 	working := []wire.SessionInfo{{ID: "w", Name: "worker", Project: "gx", Status: wire.SessionStatus{State: wire.SessionWorking}}}
-	m := newTestModel(&fakeSessionClient{}, ui.Settings{})
+	m := newTestModel(&fakeSessionClient{}, uisettings.Settings{})
 	m.term.SessionsDir = ""
 	m.hideSidebar = true
 	m = withState(t, m, &viewmodel.State{Sessions: working}, tabapi.ServerLinkUp)

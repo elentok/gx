@@ -1,5 +1,5 @@
-// Package mockcheck checks the mock files a ticket's "## Mock check" names.
-package mockcheck
+// Package mockmisses checks the mock files a ticket's "## Mock check" names.
+package mockmisses
 
 import (
 	"fmt"

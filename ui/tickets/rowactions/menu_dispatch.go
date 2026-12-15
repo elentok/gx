@@ -3,15 +3,15 @@ package rowactions
 import (
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/notify"
 	"github.com/elentok/gx/ui/tickets/tabapi"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 // dispatchMenuAction runs an accepted "m" menu action for either tab, keyed by
 // the row's address (result.Path). Orchestration writes go only through the
 // server.
-func dispatchMenuAction(api tabapi.ServerAPI, admin tabapi.AdminAPI, sessions tabapi.SessionsAPI, tix tabapi.TicketsAPI, worktreeRoot string, settings ui.Settings, width int, result actionsMenuResult) tea.Cmd {
+func dispatchMenuAction(api tabapi.ServerAPI, admin tabapi.AdminAPI, sessions tabapi.SessionsAPI, tix tabapi.TicketsAPI, worktreeRoot string, settings uisettings.Settings, width int, result actionsMenuResult) tea.Cmd {
 	if word, ok := RecoveryWord(result.Action); ok {
 		return cmdServerWrite(admin, tix, word, result.Path)
 	}

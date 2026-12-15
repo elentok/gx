@@ -22,6 +22,7 @@ import (
 	"github.com/elentok/gx/nativerunner/proctable"
 	"github.com/elentok/gx/proccap"
 	"github.com/elentok/gx/ralphloop/agent"
+	"github.com/elentok/gx/ralphloop/agent/judgeargs"
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/agentfake/tuiclaude"
 	"golang.org/x/sys/unix"
@@ -291,7 +292,7 @@ func envValue(env []string, name string) (string, bool) {
 func TestOwnArgsLaunch_AddsNoLoopFlag(t *testing.T) {
 	h := newHarness(t)
 	t.Setenv("CLAUDE_CODE_PLUGIN_DIRS", "/plugins")
-	judge := agent.JudgeArgs(agent.JudgeLaunch{Exe: "/bin/gx"})
+	judge := judgeargs.JudgeArgs(agent.JudgeLaunch{Exe: "/bin/gx"})
 	opts := agentrunner.StartOptions{
 		Label: "epic-07", Epic: "epic", Cwd: h.cwd, Args: judge, OwnArgs: true, UnsetEnv: []string{"CLAUDE_CODE_PLUGIN_DIRS"},
 		Env: append([]string{fakeClaudeEnv + "=1", fakeClaudeRecord + "=" + h.record}, agent.JudgeEnv()...),

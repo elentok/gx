@@ -7,6 +7,7 @@ import (
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/ui"
+	"github.com/elentok/gx/ui/uisettings"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -30,7 +31,7 @@ func TestCmdFetchCommitInfo_PseudoStatusRow(t *testing.T) {
 
 func TestHandleCommitInfo_OpensPopupWithSelectedCommit(t *testing.T) {
 	repo := testutil.TempRepo(t)
-	m := newTestModelDefault(repo, "", ui.Settings{})
+	m := newTestModelDefault(repo, "", uisettings.Settings{})
 	m.width, m.height = 100, 40
 
 	var hash string

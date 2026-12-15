@@ -11,6 +11,7 @@ import (
 	keymgr "github.com/elentok/gx/ui/keys"
 	"github.com/elentok/gx/ui/nav"
 	"github.com/elentok/gx/ui/notify"
+	"github.com/elentok/gx/ui/uisettings"
 	"github.com/elentok/gx/ui/worktrees/modal"
 
 	tea "charm.land/bubbletea/v2"
@@ -146,7 +147,7 @@ func TestGLIsNotHandledByWorktreesView(t *testing.T) {
 		t.Fatalf("FindRepo: %v", err)
 	}
 
-	m := NewWithSettings(*repo, "", ui.Settings{EnableNavigation: true}, keymgr.Manager{})
+	m := NewWithSettings(*repo, "", uisettings.Settings{EnableNavigation: true}, keymgr.Manager{})
 	m.ready = true
 	m.worktrees = []git.Worktree{{Name: "main", Path: filepath.Join(repoDir, "main"), Branch: repo.Trunk}}
 	resizeTable(&m.table, 100, 10)
@@ -173,7 +174,7 @@ func TestEnterNavigatesToLogWhenNavigationEnabled(t *testing.T) {
 		t.Fatalf("FindRepo: %v", err)
 	}
 
-	m := NewWithSettings(*repo, "", ui.Settings{EnableNavigation: true}, keymgr.Manager{})
+	m := NewWithSettings(*repo, "", uisettings.Settings{EnableNavigation: true}, keymgr.Manager{})
 	m.ready = true
 	m.worktrees = []git.Worktree{{Name: "main", Path: filepath.Join(repoDir, "main"), Branch: repo.Trunk}}
 	resizeTable(&m.table, 100, 10)
@@ -201,7 +202,7 @@ func TestOHidesTerminalMenuWhenHerdrMultiplexerDown(t *testing.T) {
 		t.Fatalf("FindRepo: %v", err)
 	}
 
-	m := NewWithSettings(*repo, "", ui.Settings{Terminal: ui.TerminalHerdr, MultiplexerDown: true}, keymgr.Manager{})
+	m := NewWithSettings(*repo, "", uisettings.Settings{Terminal: ui.TerminalHerdr, MultiplexerDown: true}, keymgr.Manager{})
 	m.ready = true
 	m.worktrees = []git.Worktree{{Name: "main", Path: filepath.Join(repoDir, "main"), Branch: repo.Trunk}}
 	resizeTable(&m.table, 100, 10)
@@ -231,7 +232,7 @@ func TestOOnPlainShowsMoreOptionsInfo(t *testing.T) {
 		t.Fatalf("FindRepo: %v", err)
 	}
 
-	m := NewWithSettings(*repo, "", ui.Settings{Terminal: ui.TerminalPlain}, keymgr.Manager{})
+	m := NewWithSettings(*repo, "", uisettings.Settings{Terminal: ui.TerminalPlain}, keymgr.Manager{})
 	m.ready = true
 	m.worktrees = []git.Worktree{{Name: "main", Path: filepath.Join(repoDir, "main"), Branch: repo.Trunk}}
 	resizeTable(&m.table, 100, 10)
@@ -273,7 +274,7 @@ func TestGhosttyTerminalMenuActionsUseSplitShell(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FindRepo: %v", err)
 	}
-	m := NewWithSettings(*repo, "", ui.Settings{Terminal: ui.TerminalGhostty}, keymgr.Manager{})
+	m := NewWithSettings(*repo, "", uisettings.Settings{Terminal: ui.TerminalGhostty}, keymgr.Manager{})
 	m = m.enterTerminalMenuFor("main", filepath.Join(repoDir, "main"))
 	tm := m.modal.(modal.TerminalMenu)
 	if len(tm.Menu().Items) != 3 {
@@ -295,7 +296,7 @@ func TestOEntersTerminalMenuMode(t *testing.T) {
 		t.Fatalf("FindRepo: %v", err)
 	}
 
-	m := NewWithSettings(*repo, "", ui.Settings{Terminal: ui.TerminalTmux}, keymgr.Manager{})
+	m := NewWithSettings(*repo, "", uisettings.Settings{Terminal: ui.TerminalTmux}, keymgr.Manager{})
 	m.ready = true
 	m.worktrees = []git.Worktree{{Name: "main", Path: filepath.Join(repoDir, "main"), Branch: repo.Trunk}}
 	resizeTable(&m.table, 100, 10)

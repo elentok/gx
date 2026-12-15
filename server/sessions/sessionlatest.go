@@ -5,12 +5,13 @@ import (
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/modelrules"
 	"github.com/elentok/gx/ralphloop/agent"
+	"github.com/elentok/gx/ralphloop/agent/agenttier"
 	"github.com/elentok/gx/server/wire"
 )
 
 // setLatestModel fills the latest-model fields of info from the cached model
 // list. Tiers come from the project's agents config, so a project.json override
-// applies, as it does for the hand-switch flag. That reads the project file.
+// applies, as it does for the hand-switch flag.
 func (mg *Manager) setLatestModel(info *wire.SessionInfo, harnessName string) {
 	list, ok := mg.Models.Entries(harnessName)
 	if !ok {
@@ -27,9 +28,8 @@ func (mg *Manager) setLatestModel(info *wire.SessionInfo, harnessName string) {
 		return
 	}
 	agents := mg.projects.AgentsConfig(info.Project)
-	kind := agent.AgentFor(harnessName)
 	for _, tier := range agent.AllTiers {
-		if configured, _ := agent.ResolveTier(agents, kind, tier); sameModel(list, configured, info.Model) {
+		if configured, _ := agenttier.ResolveTier(agents, agent.AgentFor(harnessName), tier); sameModel(list, configured, info.Model) {
 			info.LatestTiers = append(info.LatestTiers, string(tier))
 		}
 	}

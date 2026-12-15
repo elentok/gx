@@ -6,9 +6,9 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/elentok/gx/testutil"
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/keys"
 	"github.com/elentok/gx/ui/tickets/internal/tickettest"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 func TestModel_EditChordOpensSelectedTicketFile(t *testing.T) {
@@ -17,7 +17,7 @@ func TestModel_EditChordOpensSelectedTicketFile(t *testing.T) {
 	root := t.TempDir()
 	tickettest.WriteTicket(t, root, "my-epic", "01-first-ticket.md", "Status: open\n\nBody.\n")
 
-	m := NewModel(root, ui.Settings{}, keys.New(nil))
+	m := NewModel(root, uisettings.Settings{}, keys.New(nil))
 	m = deliverLoad(t, m)
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	m = updated.(Model)
@@ -44,7 +44,7 @@ func TestModel_EditChordSplitVariants(t *testing.T) {
 	chords := []string{"s", "v", "t"}
 	for _, second := range chords {
 		t.Run("e"+second, func(t *testing.T) {
-			m := NewModel(root, ui.Settings{}, keys.New(nil))
+			m := NewModel(root, uisettings.Settings{}, keys.New(nil))
 			m = deliverLoad(t, m)
 			updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 			m = updated.(Model)
@@ -68,7 +68,7 @@ func TestModel_EditChordOnEpicOpensTicketMD(t *testing.T) {
 	root := t.TempDir()
 	tickettest.WriteMap(t, root, "my-epic", "# My epic\n")
 
-	m := NewModel(root, ui.Settings{}, keys.New(nil))
+	m := NewModel(root, uisettings.Settings{}, keys.New(nil))
 	m = deliverLoad(t, m)
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	m = updated.(Model)
@@ -95,7 +95,7 @@ func TestModel_EditChordOnEpicWithoutTicketMDIsNoOpWithWarning(t *testing.T) {
 	root := t.TempDir()
 	testutil.Mkdir(t, filepath.Join(root, ".scratch", "my-epic"))
 
-	m := NewModel(root, ui.Settings{}, keys.New(nil))
+	m := NewModel(root, uisettings.Settings{}, keys.New(nil))
 	m = deliverLoad(t, m)
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	m = updated.(Model)

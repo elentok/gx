@@ -17,6 +17,7 @@ import (
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/ralphloop/agent"
+	"github.com/elentok/gx/ralphloop/agent/judgeargs"
 	"github.com/elentok/gx/ralphloop/deps"
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/judges"
@@ -104,7 +105,7 @@ func wantJudgeStart(t *testing.T, h *servertest.Harness, got agentrunner.StartOp
 	if err != nil {
 		t.Fatal(err)
 	}
-	args := agent.JudgeArgs(agent.JudgeLaunch{
+	args := judgeargs.JudgeArgs(agent.JudgeLaunch{
 		Model: "judge-model", Effort: "high", Exe: exe,
 		Judge: "proj:epic-a/01", FollowUp: "proj:follow-ups/07",
 		Socket: server.SocketPath(h.StateDir),
@@ -299,7 +300,7 @@ func wantCodexJudgeStart(t *testing.T, h *servertest.Harness, judge, login strin
 	if err != nil {
 		t.Fatal(err)
 	}
-	args, err := agent.CodexJudgeArgs(agent.JudgeLaunch{
+	args, err := judgeargs.CodexJudgeArgs(agent.JudgeLaunch{
 		Model: "codex-judge", Effort: "medium", Exe: exe,
 		Judge: judge, FollowUp: "proj:follow-ups/07",
 		Socket:   server.SocketPath(h.StateDir),

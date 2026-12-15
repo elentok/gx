@@ -15,6 +15,7 @@ import (
 	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/ralphloop"
 	"github.com/elentok/gx/ralphloop/agent"
+	"github.com/elentok/gx/ralphloop/agent/agenttier"
 	"github.com/elentok/gx/ralphloop/deps"
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/ralphloop/supervise"
@@ -162,7 +163,7 @@ func (l *Launcher) launchClaimed(c *claimed) (launched bool, err error) {
 		return false, nil
 	}
 	if isJudge(t) {
-		model, effort = agent.ResolveJudge(l.Projects.AgentsConfig(ticket.Project), agentKind)
+		model, effort = agenttier.ResolveJudge(l.Projects.AgentsConfig(ticket.Project), agentKind)
 	}
 	answered := c.answered
 	// Cancelled at the server's stop: it cuts the install and the prompt wait short.

@@ -11,9 +11,9 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/elentok/gx/server/wire"
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/keys"
 	"github.com/elentok/gx/ui/tickets/internal/tickettest"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files")
@@ -51,7 +51,7 @@ func assertGolden(t *testing.T, name, text string) {
 // clock fixed.
 func goldenQueue(t *testing.T) QueueModel {
 	t.Helper()
-	m := NewQueueModel(t.TempDir(), ui.Settings{}, keys.New(nil)).
+	m := NewQueueModel(t.TempDir(), uisettings.Settings{}, keys.New(nil)).
 		WithServerLink(tickettest.FakeServerAPI{}, nil).
 		WithTickets(tickettest.FakeServerAPI{}).
 		WithAdmin(tickettest.FakeAdmin{FakeServerAPI: tickettest.FakeServerAPI{}}).

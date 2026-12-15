@@ -13,8 +13,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/agents/agentstyle"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files")
@@ -54,7 +54,7 @@ func fixtureCtx() Ctx {
 		Now:      func() time.Time { return time.Time{} },
 		Width:    110,
 		Height:   16,
-		Settings: ui.Settings{},
+		Settings: uisettings.Settings{},
 	}
 }
 

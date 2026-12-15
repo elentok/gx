@@ -3,13 +3,13 @@ package status
 import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/elentok/gx/testutil"
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/keys"
 	"github.com/elentok/gx/ui/status/filetree"
+	"github.com/elentok/gx/ui/uisettings"
 	"testing"
 )
 
-func newTestModel(worktreeRoot string, settings ui.Settings, initialPath string) Model {
+func newTestModel(worktreeRoot string, settings uisettings.Settings, initialPath string) Model {
 	return NewModel(worktreeRoot, false, settings, initialPath, keys.Manager{})
 }
 

@@ -5,35 +5,36 @@ import (
 	"sync/atomic"
 
 	"github.com/elentok/gx/ui"
+	"github.com/elentok/gx/ui/uisettings"
 	"github.com/elentok/gx/version"
 )
 
 // aboutLines is the help dialog's About provider. It reads the conn cell
 // itself rather than a Model copy, so a page built before a handshake still
 // shows the latest server state.
-func aboutLines(conn *atomic.Pointer[ServerConn], terminal ui.Terminal) func() []ui.AboutLine {
-	return func() []ui.AboutLine {
+func aboutLines(conn *atomic.Pointer[ServerConn], terminal ui.Terminal) func() []uisettings.AboutLine {
+	return func() []uisettings.AboutLine {
 		c := loadConn(conn)
-		lines := []ui.AboutLine{
+		lines := []uisettings.AboutLine{
 			{Label: "version", Value: version.Get()},
 			{Label: "server", Value: c.words()},
 		}
 		if c.PID > 0 {
-			lines = append(lines, ui.AboutLine{Label: "pid", Value: strconv.Itoa(c.PID)})
+			lines = append(lines, uisettings.AboutLine{Label: "pid", Value: strconv.Itoa(c.PID)})
 		}
 		switch {
 		case c.WebError != "":
-			lines = append(lines, ui.AboutLine{Label: "Web UI", Value: "error: " + c.WebError})
+			lines = append(lines, uisettings.AboutLine{Label: "Web UI", Value: "error: " + c.WebError})
 		case c.WebURL != "" && c.WebSetupPending:
-			lines = append(lines, ui.AboutLine{Label: "Web UI", Value: "setup needed, run `gx server web-url --qr`"})
+			lines = append(lines, uisettings.AboutLine{Label: "Web UI", Value: "setup needed, run `gx server web-url --qr`"})
 		case c.WebURL != "":
-			lines = append(lines, ui.AboutLine{Label: "Web UI", Value: c.WebURL})
+			lines = append(lines, uisettings.AboutLine{Label: "Web UI", Value: c.WebURL})
 		}
 		split := terminal.String()
 		if split == "" {
 			split = "none"
 		}
-		return append(lines, ui.AboutLine{Label: "split", Value: split})
+		return append(lines, uisettings.AboutLine{Label: "split", Value: split})
 	}
 }
 

@@ -7,12 +7,12 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/keys"
 	"github.com/elentok/gx/ui/tickets/internal/tickettest"
 	"github.com/elentok/gx/ui/tickets/preview"
 	"github.com/elentok/gx/ui/tickets/rowfmt"
 	"github.com/elentok/gx/ui/tree"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 func TestModel_ClickOnEpicIconTogglesIt(t *testing.T) {
@@ -20,7 +20,7 @@ func TestModel_ClickOnEpicIconTogglesIt(t *testing.T) {
 	root := t.TempDir()
 	tickettest.WriteTicket(t, root, "my-epic", "01-first-ticket.md", "Status: open\n\nBody.\n")
 
-	m := NewModel(root, ui.Settings{}, keys.New(nil))
+	m := NewModel(root, uisettings.Settings{}, keys.New(nil))
 	m = deliverLoad(t, m)
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	m = updated.(Model)
@@ -63,7 +63,7 @@ func TestModel_ClickInsidePreviewBoundsFocusesItAndRoutesWheel(t *testing.T) {
 	root := t.TempDir()
 	tickettest.WriteTicket(t, root, "my-epic", "01-first-ticket.md", "Status: open\n\n"+strings.Repeat("Line of body text.\n\n", 100))
 
-	m := NewModel(root, ui.Settings{}, keys.New(nil))
+	m := NewModel(root, uisettings.Settings{}, keys.New(nil))
 	m = deliverLoad(t, m)
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	m = updated.(Model)
@@ -105,7 +105,7 @@ func TestModel_ClickInsideSidebarRestoresFocus(t *testing.T) {
 	root := t.TempDir()
 	tickettest.WriteTicket(t, root, "my-epic", "01-first-ticket.md", "Status: open\n\nBody.\n")
 
-	m := NewModel(root, ui.Settings{}, keys.New(nil))
+	m := NewModel(root, uisettings.Settings{}, keys.New(nil))
 	m = deliverLoad(t, m)
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	m = updated.(Model)
@@ -133,7 +133,7 @@ func TestModel_WheelOverSidebarScrollsItRegardlessOfFocus(t *testing.T) {
 		tickettest.WriteTicket(t, root, "epic", fmt.Sprintf("%02d-ticket.md", i), "Status: open\n\nBody.\n")
 	}
 
-	m := NewModel(root, ui.Settings{}, keys.New(nil))
+	m := NewModel(root, uisettings.Settings{}, keys.New(nil))
 	m = deliverLoad(t, m)
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 20})
 	m = updated.(Model)
@@ -165,7 +165,7 @@ func TestModel_WheelOverPreviewScrollsItRegardlessOfFocus(t *testing.T) {
 	root := t.TempDir()
 	tickettest.WriteTicket(t, root, "my-epic", "01-first-ticket.md", "Status: open\n\n"+strings.Repeat("Line of body text.\n\n", 100))
 
-	m := NewModel(root, ui.Settings{}, keys.New(nil))
+	m := NewModel(root, uisettings.Settings{}, keys.New(nil))
 	m = deliverLoad(t, m)
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	m = updated.(Model)
@@ -202,7 +202,7 @@ func TestModel_WheelOverPaneWithNoOverflowIsNoop(t *testing.T) {
 	root := t.TempDir()
 	tickettest.WriteTicket(t, root, "epic", "01-only-ticket.md", "Status: open\n\nBody.\n")
 
-	m := NewModel(root, ui.Settings{}, keys.New(nil))
+	m := NewModel(root, uisettings.Settings{}, keys.New(nil))
 	m = deliverLoad(t, m)
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	m = updated.(Model)
@@ -232,7 +232,7 @@ func TestModel_MouseWheelWhileHelpOpenScrollsHelpNotPreview(t *testing.T) {
 	root := t.TempDir()
 	tickettest.WriteTicket(t, root, "my-epic", "01-first-ticket.md", "Status: open\n\n"+strings.Repeat("Line of body text.\n\n", 100))
 
-	m := NewModel(root, ui.Settings{}, keys.New(nil))
+	m := NewModel(root, uisettings.Settings{}, keys.New(nil))
 	m = deliverLoad(t, m)
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 70, Height: 20})
 	m = updated.(Model)

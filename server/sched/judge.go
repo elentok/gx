@@ -14,6 +14,7 @@ import (
 	"github.com/elentok/gx/nativerunner"
 	"github.com/elentok/gx/ralphloop"
 	"github.com/elentok/gx/ralphloop/agent"
+	"github.com/elentok/gx/ralphloop/agent/judgeargs"
 	"github.com/elentok/gx/ralphloop/supervise/startprompt"
 	"github.com/elentok/gx/skills"
 	"github.com/elentok/gx/tickets"
@@ -146,7 +147,7 @@ func (l *Launcher) claudeJudgeSpec(launch agent.JudgeLaunch, env []string) (agen
 		return agentrunner.StartOptions{}, err
 	}
 	return agentrunner.StartOptions{
-		Args: agent.JudgeArgs(launch),
+		Args: judgeargs.JudgeArgs(launch),
 		Env:  env,
 		// A plugin would add tools to the locked-down session.
 		UnsetEnv: []string{"CLAUDE_CODE_PLUGIN_DIRS"},
@@ -167,7 +168,7 @@ func (l *Launcher) codexJudgeSpec(ticket tickets.Address, launch agent.JudgeLaun
 	}
 	env = append(env, "CODEX_HOME="+home)
 	launch.Checkout, launch.Env = cwd, harness.LaunchEnv(os.Environ(), env)
-	args, err := agent.CodexJudgeArgs(launch)
+	args, err := judgeargs.CodexJudgeArgs(launch)
 	if err != nil {
 		return none, err
 	}

@@ -4,11 +4,12 @@ import (
 	"strings"
 
 	"github.com/elentok/gx/ui"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 // renderAbout is the About section followed by a blank line, or "" when there
 // is no provider.
-func renderAbout(about func() []ui.AboutLine) string {
+func renderAbout(about func() []uisettings.AboutLine) string {
 	if about == nil {
 		return ""
 	}

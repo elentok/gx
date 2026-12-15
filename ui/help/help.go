@@ -11,6 +11,7 @@ import (
 	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/filter"
 	"github.com/elentok/gx/ui/keys"
+	"github.com/elentok/gx/ui/uisettings"
 	"github.com/elentok/gx/version"
 )
 
@@ -33,12 +34,12 @@ type Model struct {
 	KeySections []KeySection
 	Viewport    viewport.Model
 	filter      filter.Model
-	about       func() []ui.AboutLine
+	about       func() []uisettings.AboutLine
 }
 
 // NewModel builds a closed help modal. about supplies the About section's
-// lines (ui.Settings.About); nil leaves the section out.
-func NewModel(keySections []KeySection, about func() []ui.AboutLine) Model {
+// lines (uisettings.Settings.About); nil leaves the section out.
+func NewModel(keySections []KeySection, about func() []uisettings.AboutLine) Model {
 	return Model{IsOpen: false, KeySections: keySections, Viewport: viewport.New(), filter: filter.NewModel(), about: about}
 }
 

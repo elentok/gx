@@ -8,12 +8,12 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/agents/create"
 	"github.com/elentok/gx/ui/agents/jump"
 	"github.com/elentok/gx/ui/agents/terminal"
 	"github.com/elentok/gx/ui/nav"
 	"github.com/elentok/gx/ui/tickets/tabapi"
+	"github.com/elentok/gx/ui/uisettings"
 	"github.com/elentok/gx/viewmodel"
 )
 
@@ -64,7 +64,7 @@ func TestLeader_NextAndPreviousSession(t *testing.T) {
 
 func attentionModel(t *testing.T) Model {
 	t.Helper()
-	m := newTestModel(&fakeSessionClient{}, ui.Settings{})
+	m := newTestModel(&fakeSessionClient{}, uisettings.Settings{})
 	st := &viewmodel.State{Sessions: []wire.SessionInfo{
 		{ID: "a", Project: "gx", Status: idleStatus},
 		{ID: "b", Project: "gx", Status: idleStatus, Unread: wire.SessionUnread{Unread: true}},
@@ -95,7 +95,7 @@ func TestLeader_UFallsBackToUnread(t *testing.T) {
 }
 
 func TestLeader_USkipsQueueDesignAndTriageMarks(t *testing.T) {
-	m := newTestModel(&fakeSessionClient{}, ui.Settings{})
+	m := newTestModel(&fakeSessionClient{}, uisettings.Settings{})
 	m.sidebar.showQueue, m.sidebar.showDesign = true, true
 	m = withState(t, m, &viewmodel.State{Sessions: append([]wire.SessionInfo{
 		{ID: "a", Project: "gx", Status: idleStatus},

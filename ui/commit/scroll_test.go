@@ -4,8 +4,8 @@ import (
 	"testing"
 
 	"github.com/elentok/gx/testutil"
-	ui "github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/keys"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 func newScrollTestModel(t *testing.T) Model {
@@ -13,7 +13,7 @@ func newScrollTestModel(t *testing.T) Model {
 	repo := testutil.TempRepo(t)
 	testutil.WriteFile(t, repo, "file.txt", "a\n")
 	testutil.CommitAll(t, repo, "init")
-	m := NewModel(repo, "HEAD", "", ui.Settings{}, keys.Manager{})
+	m := NewModel(repo, "HEAD", "", uisettings.Settings{}, keys.Manager{})
 	m.ready = true
 	m.width = 120
 	m.height = 40

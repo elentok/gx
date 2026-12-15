@@ -7,8 +7,8 @@ import (
 
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/testutil"
-	"github.com/elentok/gx/ui"
 	keymgr "github.com/elentok/gx/ui/keys"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 // trunkFixture is a repo registered as project "p" with a "develop" worktree
@@ -39,7 +39,7 @@ func newTrunkFixture(t *testing.T, trunk string) trunkFixture {
 }
 
 func (f trunkFixture) model() Model {
-	return NewWithSettings(f.repo, "", ui.Settings{TicketStore: f.store}, keymgr.Manager{})
+	return NewWithSettings(f.repo, "", uisettings.Settings{TicketStore: f.store}, keymgr.Manager{})
 }
 
 func (f trunkFixture) setTrunk(t *testing.T, trunk string) {

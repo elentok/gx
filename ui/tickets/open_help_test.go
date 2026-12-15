@@ -4,13 +4,13 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/keys"
 	"github.com/elentok/gx/ui/nav"
 	"github.com/elentok/gx/ui/search"
 	"github.com/elentok/gx/ui/tickets/internal/tickettest"
 	"github.com/elentok/gx/ui/tickets/preview"
 	"github.com/elentok/gx/ui/tickets/rowactions"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 func TestOpenHelp_TicketsOpensHelpFromSearchInputWithoutTyping(t *testing.T) {
@@ -18,7 +18,7 @@ func TestOpenHelp_TicketsOpensHelpFromSearchInputWithoutTyping(t *testing.T) {
 	root := t.TempDir()
 	tickettest.WriteTicket(t, root, "my-epic", "01-first-ticket.md", "Status: open\n\nBody.\n")
 
-	m := NewModel(root, ui.Settings{}, keys.New(nil))
+	m := NewModel(root, uisettings.Settings{}, keys.New(nil))
 	m = deliverLoad(t, m)
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	updated, _ = updated.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
@@ -39,7 +39,7 @@ func TestOpenHelp_TicketsEndsPreviewSearch(t *testing.T) {
 	root := t.TempDir()
 	tickettest.WriteTicket(t, root, "my-epic", "01-first-ticket.md", "Status: open\n\nBody.\n")
 
-	m := NewModel(root, ui.Settings{}, keys.New(nil))
+	m := NewModel(root, uisettings.Settings{}, keys.New(nil))
 	m = deliverLoad(t, m)
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	m = updated.(Model)
@@ -58,7 +58,7 @@ func TestOpenHelp_TicketsEndsPreviewSearch(t *testing.T) {
 
 func TestOpenHelp_TicketsIgnoredWhileModalOpen(t *testing.T) {
 	t.Parallel()
-	m := NewModel(t.TempDir(), ui.Settings{}, keys.New(nil))
+	m := NewModel(t.TempDir(), uisettings.Settings{}, keys.New(nil))
 	m.menus.Menu = m.menus.Menu.Open(rowactions.TicketTarget{}, "", nil)
 	updated, _ := m.Update(nav.OpenHelp()())
 	if updated.(Model).help.IsOpen {

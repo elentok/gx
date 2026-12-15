@@ -4,6 +4,7 @@ import (
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/ralphloop/agent"
+	"github.com/elentok/gx/ralphloop/agent/agenttier"
 	"github.com/elentok/gx/server/sessions/codexv1"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
@@ -15,12 +16,11 @@ func (l *Launcher) codexV1Refusal(meta Meta) wire.SessionResult {
 	if agentrunner.Kind(meta.Harness) != harness.Codex || !meta.IsDesign() {
 		return wire.SessionResult{}
 	}
-	mg := l.mg
-	home, err := mg.projects.CodexHome()
+	home, err := l.mg.projects.CodexHome()
 	if err != nil {
 		return wire.SessionResult{}
 	}
-	writer, _ := agent.ResolveTier(mg.projects.AgentsConfig(meta.Project), agent.AgentFor(meta.Harness), agent.TierWorker)
+	writer, _ := agenttier.ResolveTier(l.mg.projects.AgentsConfig(meta.Project), agent.AgentFor(meta.Harness), agent.TierWorker)
 	return codexv1.Refusal(home, writer, meta.Model)
 }
 

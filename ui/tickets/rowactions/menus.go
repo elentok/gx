@@ -5,11 +5,11 @@ import (
 
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/contextmenu"
 	"github.com/elentok/gx/ui/notify"
 	"github.com/elentok/gx/ui/terminalrun"
 	"github.com/elentok/gx/ui/tickets/tabapi"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 // Env is the tab state the menus read: the server APIs and the settings.
@@ -21,7 +21,7 @@ type Env struct {
 	Tickets      tabapi.TicketsAPI
 	Queue        tabapi.QueueAPI
 	Link         tabapi.ServerLink
-	Settings     ui.Settings
+	Settings     uisettings.Settings
 	Width        int
 	WorktreeRoot string
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/elentok/gx/modelrules"
 	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/ralphloop/agent"
+	"github.com/elentok/gx/ralphloop/agent/agenttier"
 	"github.com/elentok/gx/server/sessions/modelrows"
 	"github.com/elentok/gx/server/wire"
 )
@@ -248,10 +249,9 @@ func (rs *Resumer) SessionSwitchWrite(web bool) http.HandlerFunc {
 }
 
 // recordSwitchNow applies a successful hand switch to meta with the session's
-// harness, project and tier as configured now. It does not write the file: the
-// caller does once the new agent is alive.
+// harness, project and tier as configured now. It does not write the file.
 func (mg *Manager) recordSwitchNow(meta *Meta, model, effort string) {
-	tierModel, _ := agent.ResolveTier(mg.projects.AgentsConfig(meta.Project), agent.AgentFor(meta.Harness), meta.Tier)
+	tierModel, _ := agenttier.ResolveTier(mg.projects.AgentsConfig(meta.Project), agent.AgentFor(meta.Harness), meta.Tier)
 	list, _ := mg.Models.Entries(meta.Harness)
 	RecordSwitch(meta, model, effort, tierModel, list, time.Now())
 }

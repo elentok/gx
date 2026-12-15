@@ -10,9 +10,9 @@ import (
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/testutil"
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/nav"
 	"github.com/elentok/gx/ui/pushstate"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 func TestReloadAssignsBranchHistoryClasses(t *testing.T) {
@@ -33,7 +33,7 @@ func TestReloadAssignsBranchHistoryClasses(t *testing.T) {
 	testutil.WriteFile(t, wtDir, "local.txt", "local\n")
 	testutil.CommitAll(t, wtDir, "local only")
 
-	m := newTestModelDefault(wtDir, "", ui.Settings{TicketStore: t.TempDir()})
+	m := newTestModelDefault(wtDir, "", uisettings.Settings{TicketStore: t.TempDir()})
 	got := map[string]git.BranchHistoryClass{}
 	for _, row := range m.listPanel.Rows() {
 		if row.kind != rowCommit {
@@ -80,7 +80,7 @@ func TestGHResetsCustomRefToHead(t *testing.T) {
 	testutil.WriteFile(t, repo, "one.txt", "one\n")
 	testutil.CommitAll(t, repo, "one")
 
-	m := newTestModelDefault(repo, "HEAD~1", ui.Settings{EnableNavigation: true})
+	m := newTestModelDefault(repo, "HEAD~1", uisettings.Settings{EnableNavigation: true})
 	updated, _ := m.Update(tea.KeyPressMsg{Code: 'g', Text: "g"})
 	m = updated.(Model)
 

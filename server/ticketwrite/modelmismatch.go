@@ -6,6 +6,7 @@ import (
 
 	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/ralphloop/agent"
+	"github.com/elentok/gx/ralphloop/agent/agenttier"
 	"github.com/elentok/gx/ralphloop/supervise"
 	"github.com/elentok/gx/ralphloop/ticketops"
 	"github.com/elentok/gx/server/runs"
@@ -63,7 +64,7 @@ func launchTier(ticketType string, override agent.Tier) agent.Tier {
 func (w *Writer) LaunchModel(scratchDir string, t tickets.Ticket, addr tickets.Address, agentKind agent.AgentKind) (model, effort string, ok bool) {
 	var tierRun runs.Run
 	if tier := launchTier(t.Type, w.d.Host.TakeTierOverride(t.Path)); tier != "" {
-		tierRun.Model, tierRun.Effort = agent.ResolveTier(w.d.Projects.AgentsConfig(addr.Project), agentKind, tier)
+		tierRun.Model, tierRun.Effort = agenttier.ResolveTier(w.d.Projects.AgentsConfig(addr.Project), agentKind, tier)
 	}
 	model, effort = w.d.Projects.RunAgentConfig(addr.Project, agentKind, tierRun)
 	if model == "" && supervise.IsImplementType(t.Type) {

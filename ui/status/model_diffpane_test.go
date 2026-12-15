@@ -6,10 +6,10 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/elentok/gx/git/stage"
 	"github.com/elentok/gx/testutil"
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/diffview"
 	"github.com/elentok/gx/ui/diffview/diffrender"
 	"github.com/elentok/gx/ui/status/diffarea"
+	"github.com/elentok/gx/ui/uisettings"
 	"os"
 	"strings"
 	"testing"
@@ -110,7 +110,7 @@ func TestAdjustDiffContextLinesInDiffFocus(t *testing.T) {
 	testutil.MustGitExported(t, repo, "commit", "-m", "baseline")
 	testutil.WriteFile(t, repo, "ctx.txt", "zero\none\ntwo\nTHREE\n")
 
-	m := newTestModel(repo, ui.Settings{DiffContextLines: 1, UseNerdFontIcons: true}, "")
+	m := newTestModel(repo, uisettings.Settings{DiffContextLines: 1, UseNerdFontIcons: true}, "")
 	m.ready = true
 
 	updated, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -270,7 +270,7 @@ func TestAdjustDiffContextLinesIsSessionOnly(t *testing.T) {
 	testutil.MustGitExported(t, repo, "commit", "-m", "baseline")
 	testutil.WriteFile(t, repo, "ctx-status.txt", "ONE\ntwo\n")
 
-	m := newTestModel(repo, ui.Settings{DiffContextLines: 3, UseNerdFontIcons: true}, "")
+	m := newTestModel(repo, uisettings.Settings{DiffContextLines: 3, UseNerdFontIcons: true}, "")
 	m.ready = true
 	m.focus = focusFiletree
 
@@ -576,7 +576,7 @@ func TestHunkOverflowViewportMarkers(t *testing.T) {
 
 	assertMarkers := func(useNerd bool, up, down string) {
 		t.Helper()
-		m := newTestModel(repo, ui.Settings{DiffContextLines: 1, UseNerdFontIcons: useNerd}, "")
+		m := newTestModel(repo, uisettings.Settings{DiffContextLines: 1, UseNerdFontIcons: useNerd}, "")
 		m.ready = true
 		m.width = 100
 		m.height = 16

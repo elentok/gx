@@ -10,6 +10,7 @@ import (
 	"github.com/elentok/gx/git/pr"
 	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/keys"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 func sendModel(m Model, msg tea.Msg) Model {
@@ -58,7 +59,7 @@ func containsMsgTypes(msgs []tea.Msg) (sawOpen, sawClosed bool) {
 }
 
 func TestModelRendersLoadingPlaceholder(t *testing.T) {
-	m := NewModel("/repo", ui.Settings{}, keys.Manager{})
+	m := NewModel("/repo", uisettings.Settings{}, keys.Manager{})
 	m = sendModel(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 
 	content := m.View().Content
@@ -68,7 +69,7 @@ func TestModelRendersLoadingPlaceholder(t *testing.T) {
 }
 
 func TestModelRendersNoPRsFoundPlaceholder(t *testing.T) {
-	m := NewModel("/repo", ui.Settings{}, keys.Manager{})
+	m := NewModel("/repo", uisettings.Settings{}, keys.Manager{})
 	m = sendModel(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	m = loadPRs(m, nil, false, nil, nil)
 
@@ -79,7 +80,7 @@ func TestModelRendersNoPRsFoundPlaceholder(t *testing.T) {
 }
 
 func TestModelRendersNoOpenPRsPlaceholder(t *testing.T) {
-	m := NewModel("/repo", ui.Settings{}, keys.Manager{})
+	m := NewModel("/repo", uisettings.Settings{}, keys.Manager{})
 	m = sendModel(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	m = loadPRs(m, nil, true, nil, nil)
 
@@ -90,7 +91,7 @@ func TestModelRendersNoOpenPRsPlaceholder(t *testing.T) {
 }
 
 func TestModelRendersPRRows(t *testing.T) {
-	m := NewModel("/repo", ui.Settings{}, keys.Manager{})
+	m := NewModel("/repo", uisettings.Settings{}, keys.Manager{})
 	m = sendModel(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	m = loadPRs(m, []pr.PR{
 		{Number: 12, Title: "Add widget", UpdatedAt: time.Now()},
@@ -134,7 +135,7 @@ func greenPR(number int, title string) pr.PR {
 }
 
 func TestModelSplitsActionableAndNonActionableSections(t *testing.T) {
-	m := NewModel("/repo", ui.Settings{}, keys.Manager{})
+	m := NewModel("/repo", uisettings.Settings{}, keys.Manager{})
 	m = sendModel(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	m = loadPRs(m, []pr.PR{
 		greenPR(1, "Ready PR"),
@@ -158,7 +159,7 @@ func TestModelSplitsActionableAndNonActionableSections(t *testing.T) {
 }
 
 func TestModelRendersEmptySectionStates(t *testing.T) {
-	m := NewModel("/repo", ui.Settings{}, keys.Manager{})
+	m := NewModel("/repo", uisettings.Settings{}, keys.Manager{})
 	m = sendModel(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	m = loadPRs(m, []pr.PR{neutralPR(1, "Waiting PR")}, true, nil, nil)
 
@@ -172,7 +173,7 @@ func TestModelRendersEmptySectionStates(t *testing.T) {
 }
 
 func TestNavigationMovesFromActionableIntoNonActionable(t *testing.T) {
-	m := NewModel("/repo", ui.Settings{}, keys.Manager{})
+	m := NewModel("/repo", uisettings.Settings{}, keys.Manager{})
 	m = sendModel(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	m = loadPRs(m, []pr.PR{
 		greenPR(1, "Ready PR"),
@@ -189,7 +190,7 @@ func TestNavigationMovesFromActionableIntoNonActionable(t *testing.T) {
 }
 
 func TestModelRendersRepoNameInAllReposMode(t *testing.T) {
-	m := NewModelWithScope("/repo", ui.Settings{}, keys.Manager{}, true)
+	m := NewModelWithScope("/repo", uisettings.Settings{}, keys.Manager{}, true)
 	m = sendModel(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	m = loadPRs(m, []pr.PR{
 		{Number: 12, Title: "Add widget", UpdatedAt: time.Now(), Repo: "acme/widgets"},
@@ -205,7 +206,7 @@ func TestModelRendersRepoNameInAllReposMode(t *testing.T) {
 }
 
 func TestModelTruncatesLongRepoName(t *testing.T) {
-	m := NewModelWithScope("/repo", ui.Settings{}, keys.Manager{}, true)
+	m := NewModelWithScope("/repo", uisettings.Settings{}, keys.Manager{}, true)
 	m = sendModel(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	m = loadPRs(m, []pr.PR{
 		{Number: 12, Title: "Add widget", UpdatedAt: time.Now(), Repo: "acme/a-very-long-repository-name-indeed"},
@@ -221,7 +222,7 @@ func TestModelTruncatesLongRepoName(t *testing.T) {
 }
 
 func TestModelOmitsRepoNameInCurrentRepoMode(t *testing.T) {
-	m := NewModel("/repo", ui.Settings{}, keys.Manager{})
+	m := NewModel("/repo", uisettings.Settings{}, keys.Manager{})
 	m = sendModel(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	m = loadPRs(m, []pr.PR{
 		{Number: 12, Title: "Add widget", UpdatedAt: time.Now()},
@@ -234,7 +235,7 @@ func TestModelOmitsRepoNameInCurrentRepoMode(t *testing.T) {
 }
 
 func TestModelRendersFacetsAndMarker(t *testing.T) {
-	m := NewModel("/repo", ui.Settings{}, keys.Manager{})
+	m := NewModel("/repo", uisettings.Settings{}, keys.Manager{})
 	m = sendModel(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	m = loadPRs(m, []pr.PR{
 		{
@@ -255,7 +256,7 @@ func TestModelRendersFacetsAndMarker(t *testing.T) {
 }
 
 func TestModelRendersMergeConflictFacet(t *testing.T) {
-	m := NewModel("/repo", ui.Settings{}, keys.Manager{})
+	m := NewModel("/repo", uisettings.Settings{}, keys.Manager{})
 	m = sendModel(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	m = loadPRs(m, []pr.PR{
 		{Number: 12, Title: "Add widget", UpdatedAt: time.Now(), Mergeable: "CONFLICTING"},
@@ -268,7 +269,7 @@ func TestModelRendersMergeConflictFacet(t *testing.T) {
 }
 
 func TestModelRendersLoadError(t *testing.T) {
-	m := NewModel("/repo", ui.Settings{}, keys.Manager{})
+	m := NewModel("/repo", uisettings.Settings{}, keys.Manager{})
 	m = sendModel(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	m = loadPRs(m, nil, false, errBoom, nil)
 
@@ -279,7 +280,7 @@ func TestModelRendersLoadError(t *testing.T) {
 }
 
 func TestModelRendersGHNotInstalledError(t *testing.T) {
-	m := NewModel("/repo", ui.Settings{}, keys.Manager{})
+	m := NewModel("/repo", uisettings.Settings{}, keys.Manager{})
 	m = sendModel(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	m = loadPRs(m, nil, false, &pr.PRListError{Kind: pr.PRListErrorGHNotInstalled, Err: errBoom}, nil)
 
@@ -290,7 +291,7 @@ func TestModelRendersGHNotInstalledError(t *testing.T) {
 }
 
 func TestModelRendersGHUnauthenticatedError(t *testing.T) {
-	m := NewModel("/repo", ui.Settings{}, keys.Manager{})
+	m := NewModel("/repo", uisettings.Settings{}, keys.Manager{})
 	m = sendModel(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	m = loadPRs(m, nil, false, &pr.PRListError{Kind: pr.PRListErrorUnauthenticated, Err: errBoom}, nil)
 
@@ -301,7 +302,7 @@ func TestModelRendersGHUnauthenticatedError(t *testing.T) {
 }
 
 func TestModelRendersClosedPRSection(t *testing.T) {
-	m := NewModel("/repo", ui.Settings{}, keys.Manager{})
+	m := NewModel("/repo", uisettings.Settings{}, keys.Manager{})
 	m = sendModel(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	m = loadPRs(m, nil, false, nil, []pr.ClosedPR{
 		{Number: 5, Title: "Merged fix", State: "MERGED", ClosedAt: time.Now()},
@@ -318,7 +319,7 @@ func TestModelRendersClosedPRSection(t *testing.T) {
 }
 
 func TestModelRendersRepoNameOnClosedRowsInAllReposMode(t *testing.T) {
-	m := NewModelWithScope("/repo", ui.Settings{}, keys.Manager{}, true)
+	m := NewModelWithScope("/repo", uisettings.Settings{}, keys.Manager{}, true)
 	m = sendModel(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	m = loadPRs(m, nil, false, nil, []pr.ClosedPR{
 		{Number: 5, Title: "Merged fix", State: "MERGED", ClosedAt: time.Now(), Repo: "acme/widgets"},
@@ -331,7 +332,7 @@ func TestModelRendersRepoNameOnClosedRowsInAllReposMode(t *testing.T) {
 }
 
 func TestModelRendersClosedSectionEmptyState(t *testing.T) {
-	m := NewModel("/repo", ui.Settings{}, keys.Manager{})
+	m := NewModel("/repo", uisettings.Settings{}, keys.Manager{})
 	m = sendModel(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	m = loadPRs(m, nil, true, nil, nil)
 
@@ -342,7 +343,7 @@ func TestModelRendersClosedSectionEmptyState(t *testing.T) {
 }
 
 func TestModelRendersClosedSectionWhenOpenListEmpty(t *testing.T) {
-	m := NewModel("/repo", ui.Settings{}, keys.Manager{})
+	m := NewModel("/repo", uisettings.Settings{}, keys.Manager{})
 	m = sendModel(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	m = loadPRs(m, nil, false, nil, []pr.ClosedPR{
 		{Number: 5, Title: "Merged fix", State: "MERGED", ClosedAt: time.Now()},
@@ -358,7 +359,7 @@ func TestModelRendersClosedSectionWhenOpenListEmpty(t *testing.T) {
 }
 
 func TestModelRendersClosedSectionWhenOpenListErrors(t *testing.T) {
-	m := NewModel("/repo", ui.Settings{}, keys.Manager{})
+	m := NewModel("/repo", uisettings.Settings{}, keys.Manager{})
 	m = sendModel(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	m = loadPRs(m, nil, false, errBoom, []pr.ClosedPR{
 		{Number: 5, Title: "Merged fix", State: "MERGED", ClosedAt: time.Now()},
@@ -374,7 +375,7 @@ func TestModelRendersClosedSectionWhenOpenListErrors(t *testing.T) {
 }
 
 func TestOpenSelectedReturnsOpenURLCmd(t *testing.T) {
-	m := NewModel("/repo", ui.Settings{}, keys.Manager{})
+	m := NewModel("/repo", uisettings.Settings{}, keys.Manager{})
 	m = sendModel(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	m = loadPRs(m, []pr.PR{
 		{Number: 12, Title: "Add widget", URL: "https://example.com/pull/12", UpdatedAt: time.Now()},
@@ -391,7 +392,7 @@ func TestOpenSelectedReturnsOpenURLCmd(t *testing.T) {
 }
 
 func TestNavigationMovesSelectionIntoClosedSection(t *testing.T) {
-	m := NewModel("/repo", ui.Settings{}, keys.Manager{})
+	m := NewModel("/repo", uisettings.Settings{}, keys.Manager{})
 	m = sendModel(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	m = loadPRs(m, []pr.PR{
 		{Number: 1, Title: "Open one", URL: "https://example.com/pull/1", UpdatedAt: time.Now()},
@@ -428,7 +429,7 @@ func TestNavigationMovesSelectionIntoClosedSection(t *testing.T) {
 // shared line-based offset, always just enough to keep the selected row
 // on screen.
 func TestNavigationIntoClosedSectionScrollsCombinedViewport(t *testing.T) {
-	m := NewModel("/repo", ui.Settings{}, keys.Manager{})
+	m := NewModel("/repo", uisettings.Settings{}, keys.Manager{})
 	m = sendModel(m, tea.WindowSizeMsg{Width: 80, Height: 12})
 
 	// Default-facet PRs (no CI/reviews/mergeable info) classify as
@@ -485,7 +486,7 @@ func TestNavigationIntoClosedSectionScrollsCombinedViewport(t *testing.T) {
 }
 
 func TestOpenSelectedReturnsClosedURLCmd(t *testing.T) {
-	m := NewModel("/repo", ui.Settings{}, keys.Manager{})
+	m := NewModel("/repo", uisettings.Settings{}, keys.Manager{})
 	m = sendModel(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	m = loadPRs(m, []pr.PR{
 		{Number: 1, Title: "Open one", URL: "https://example.com/pull/1", UpdatedAt: time.Now()},
@@ -509,7 +510,7 @@ func TestOpenSelectedReturnsClosedURLCmd(t *testing.T) {
 }
 
 func TestQuestionMarkOpensHelpOverlay(t *testing.T) {
-	m := NewModel("/repo", ui.Settings{}, keys.Manager{})
+	m := NewModel("/repo", uisettings.Settings{}, keys.Manager{})
 	m = sendModel(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	if m.help.IsOpen {
 		t.Fatal("help should start closed")
@@ -527,7 +528,7 @@ func TestQuestionMarkOpensHelpOverlay(t *testing.T) {
 }
 
 func TestMouseWheelScrollsPRList(t *testing.T) {
-	m := NewModel("/repo", ui.Settings{}, keys.Manager{})
+	m := NewModel("/repo", uisettings.Settings{}, keys.Manager{})
 	m = sendModel(m, tea.WindowSizeMsg{Width: 80, Height: 12})
 
 	openPRs := make([]pr.PR, 15)
@@ -572,7 +573,7 @@ func TestMouseWheelWithHelpOpenScrollsHelpNotList(t *testing.T) {
 	for i := range 40 {
 		extraBindings = append(extraBindings, keys.Binding{ID: keys.BindingID(fmt.Sprintf("extra-%d", i)), Seq: []string{fmt.Sprintf("x%d", i)}, Categories: []string{"Extra"}, Title: fmt.Sprintf("extra binding %d", i)})
 	}
-	m := NewModel("/repo", ui.Settings{}, keys.New(extraBindings))
+	m := NewModel("/repo", uisettings.Settings{}, keys.New(extraBindings))
 	m = sendModel(m, tea.WindowSizeMsg{Width: 80, Height: 8})
 
 	openPRs := make([]pr.PR, 15)
@@ -596,7 +597,7 @@ func TestMouseWheelWithHelpOpenScrollsHelpNotList(t *testing.T) {
 }
 
 func TestCKeyOnOpenPROpensCommentsPopupAndFetches(t *testing.T) {
-	m := NewModel("/repo", ui.Settings{}, keys.Manager{})
+	m := NewModel("/repo", uisettings.Settings{}, keys.Manager{})
 	m = sendModel(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	m = loadPRs(m, []pr.PR{
 		{Number: 12, Title: "Add widget", Repo: "acme/widgets", UpdatedAt: time.Now()},
@@ -626,7 +627,7 @@ func TestCKeyOnOpenPROpensCommentsPopupAndFetches(t *testing.T) {
 }
 
 func TestCKeyOnClosedPRIsNoOp(t *testing.T) {
-	m := NewModel("/repo", ui.Settings{}, keys.Manager{})
+	m := NewModel("/repo", uisettings.Settings{}, keys.Manager{})
 	m = sendModel(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	m = loadPRs(m, nil, false, nil, []pr.ClosedPR{
 		{Number: 5, Title: "Merged fix", State: "MERGED", ClosedAt: time.Now()},
@@ -646,7 +647,7 @@ func TestCKeyOnClosedPRIsNoOp(t *testing.T) {
 func TestCommentsPopupDismissesViaEscQEnter(t *testing.T) {
 	for _, key := range []string{"esc", "q", "enter"} {
 		t.Run(key, func(t *testing.T) {
-			m := NewModel("/repo", ui.Settings{}, keys.Manager{})
+			m := NewModel("/repo", uisettings.Settings{}, keys.Manager{})
 			m = sendModel(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 			m = loadPRs(m, []pr.PR{
 				{Number: 12, Title: "Add widget", Repo: "acme/widgets", UpdatedAt: time.Now()},
@@ -674,7 +675,7 @@ func TestCommentsPopupDismissesViaEscQEnter(t *testing.T) {
 }
 
 func TestCommentsPopupScrollsViaKeyboardAndWheel(t *testing.T) {
-	m := NewModel("/repo", ui.Settings{}, keys.Manager{})
+	m := NewModel("/repo", uisettings.Settings{}, keys.Manager{})
 	m = sendModel(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	m = loadPRs(m, []pr.PR{
 		{Number: 12, Title: "Add widget", Repo: "acme/widgets", UpdatedAt: time.Now()},
@@ -711,7 +712,7 @@ func TestCommentsPopupScrollsViaKeyboardAndWheel(t *testing.T) {
 }
 
 func TestRKeyTriggersRefresh(t *testing.T) {
-	m := NewModel("/repo", ui.Settings{}, keys.Manager{})
+	m := NewModel("/repo", uisettings.Settings{}, keys.Manager{})
 	m = sendModel(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 
 	_, cmd := m.Update(tea.KeyPressMsg{Code: 'R', Text: "R"})
@@ -725,7 +726,7 @@ func TestRKeyTriggersRefresh(t *testing.T) {
 }
 
 func TestAKeyTogglesAllReposScopeAndTriggersRefetch(t *testing.T) {
-	m := NewModel("/repo", ui.Settings{}, keys.Manager{})
+	m := NewModel("/repo", uisettings.Settings{}, keys.Manager{})
 	m = sendModel(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	if m.allRepos {
 		t.Fatal("expected allRepos false by default")
@@ -757,7 +758,7 @@ func TestAKeyTogglesAllReposScopeAndTriggersRefetch(t *testing.T) {
 }
 
 func TestNewModelWithScopeStartsAllRepos(t *testing.T) {
-	m := NewModelWithScope("/repo", ui.Settings{}, keys.Manager{}, true)
+	m := NewModelWithScope("/repo", uisettings.Settings{}, keys.Manager{}, true)
 	if !m.allRepos {
 		t.Fatal("expected NewModelWithScope(..., true) to start allRepos scoped")
 	}
@@ -772,7 +773,7 @@ func TestMIsNotAChordPrefix(t *testing.T) {
 }
 
 func TestOnPageActivatedTriggersRefetch(t *testing.T) {
-	m := NewModel("/repo", ui.Settings{}, keys.Manager{})
+	m := NewModel("/repo", uisettings.Settings{}, keys.Manager{})
 	cmd := m.OnPageActivated()
 	if cmd == nil {
 		t.Fatal("expected OnPageActivated to return a refetch cmd")
@@ -787,7 +788,7 @@ func TestOnPageActivatedTriggersRefetch(t *testing.T) {
 // concurrently (via tea.Batch) rather than one waiting on the other — see
 // issues/09-load-time-batched-fetch.md.
 func TestInitBatchesOpenAndClosedLoad(t *testing.T) {
-	m := NewModel("/repo", ui.Settings{}, keys.Manager{})
+	m := NewModel("/repo", uisettings.Settings{}, keys.Manager{})
 	cmd := m.Init()
 	if cmd == nil {
 		t.Fatal("expected Init to return a cmd")
@@ -819,7 +820,7 @@ func TestInitBatchesOpenAndClosedLoad(t *testing.T) {
 // render as soon as their own fetch completes, without waiting on the
 // closed-PR fetch (issues/09-load-time-batched-fetch.md).
 func TestOpenSectionRendersBeforeClosedFetchCompletes(t *testing.T) {
-	m := NewModel("/repo", ui.Settings{}, keys.Manager{})
+	m := NewModel("/repo", uisettings.Settings{}, keys.Manager{})
 	m = sendModel(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	m = sendModel(m, openPRsLoadedMsg{prs: []pr.PR{
 		{Number: 12, Title: "Add widget", UpdatedAt: time.Now()},
@@ -838,7 +839,7 @@ func TestOpenSectionRendersBeforeClosedFetchCompletes(t *testing.T) {
 // section populates independently, even when the open-PR fetch hasn't
 // completed yet (issues/09-load-time-batched-fetch.md).
 func TestClosedSectionRendersBeforeOpenFetchCompletes(t *testing.T) {
-	m := NewModel("/repo", ui.Settings{}, keys.Manager{})
+	m := NewModel("/repo", uisettings.Settings{}, keys.Manager{})
 	m = sendModel(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	m = sendModel(m, closedPRsLoadedMsg{closedPRs: []pr.ClosedPR{
 		{Number: 5, Title: "Merged fix", State: "MERGED", ClosedAt: time.Now()},
@@ -854,7 +855,7 @@ func TestClosedSectionRendersBeforeOpenFetchCompletes(t *testing.T) {
 }
 
 func TestQKeyReturnsBackCmd(t *testing.T) {
-	m := NewModel("/repo", ui.Settings{}, keys.Manager{})
+	m := NewModel("/repo", uisettings.Settings{}, keys.Manager{})
 	m = sendModel(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 
 	_, cmd := m.Update(tea.KeyPressMsg{Code: 'q', Text: "q"})

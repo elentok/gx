@@ -10,7 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/elentok/gx/config"
-	"github.com/elentok/gx/ui"
+	"github.com/elentok/gx/ui/uisettings"
 	"github.com/elentok/gx/viewmodel"
 )
 
@@ -25,7 +25,7 @@ func groupSessions() []wire.SessionInfo {
 
 func groupsModel(t *testing.T, dirs config.Dirs) Model {
 	t.Helper()
-	m := newTestModel(&fakeSessionClient{}, ui.Settings{Dirs: dirs})
+	m := newTestModel(&fakeSessionClient{}, uisettings.Settings{Dirs: dirs})
 	m.opened = true
 	m = withState(t, m, &viewmodel.State{Sessions: groupSessions()}, tabapi.ServerLinkUp)
 	return m
@@ -94,7 +94,7 @@ func TestGroups_SelectedAgentShowsWhileItsGroupIsHidden(t *testing.T) {
 }
 
 func TestGroups_PendingSelectShowsTheAgent(t *testing.T) {
-	m := newTestModel(&fakeSessionClient{}, ui.Settings{Dirs: config.DirsFrom([]string{"HOME=" + t.TempDir()})})
+	m := newTestModel(&fakeSessionClient{}, uisettings.Settings{Dirs: config.DirsFrom([]string{"HOME=" + t.TempDir()})})
 	m.opened = true
 	m.pendingSelect = "d1"
 	m = withState(t, m, &viewmodel.State{Sessions: groupSessions()}, tabapi.ServerLinkUp)

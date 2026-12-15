@@ -6,11 +6,11 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/elentok/gx/testutil"
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/diffview"
 	"github.com/elentok/gx/ui/diffview/diffcore"
 	"github.com/elentok/gx/ui/nav"
 	"github.com/elentok/gx/ui/status/diffarea"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 func TestPushKeyOpensPushModel(t *testing.T) {
@@ -60,7 +60,7 @@ func TestFilterLogViewStateReturnsFilePathWhenFileSelected(t *testing.T) {
 	repo := testutil.TempRepo(t)
 	testutil.WriteFile(t, repo, "foo.txt", "hello\n")
 
-	m := newTestModel(repo, ui.Settings{EnableNavigation: true}, "")
+	m := newTestModel(repo, uisettings.Settings{EnableNavigation: true}, "")
 	m.ready = true
 
 	vs := filterLogViewState(m)
@@ -79,7 +79,7 @@ func TestFilterLogViewStateIncludesLineRangeInDiffHunkMode(t *testing.T) {
 	testutil.CommitAll(t, repo, "base")
 	testutil.WriteFile(t, repo, "bar.txt", "new-1\nnew-2\n")
 
-	m := newTestModel(repo, ui.Settings{EnableNavigation: true}, "")
+	m := newTestModel(repo, uisettings.Settings{EnableNavigation: true}, "")
 	m.ready = true
 	m.focus = focusDiff
 	m.diffarea.ActiveSection = diffarea.SectionUnstaged
@@ -149,7 +149,7 @@ func TestFilterLogViewStateGHKeyPushesNav(t *testing.T) {
 	repo := testutil.TempRepo(t)
 	testutil.WriteFile(t, repo, "nav.txt", "content\n")
 
-	m := newTestModel(repo, ui.Settings{EnableNavigation: true}, "")
+	m := newTestModel(repo, uisettings.Settings{EnableNavigation: true}, "")
 	m.ready = true
 
 	updated, _ := m.Update(tea.KeyPressMsg{Code: 'g', Text: "g"})

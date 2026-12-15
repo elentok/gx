@@ -11,9 +11,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/elentok/gx/testutil"
 	teatest "github.com/elentok/gx/testutil/teatestv2"
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/commit"
 	"github.com/elentok/gx/ui/keys"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 const (
@@ -25,7 +25,7 @@ const (
 
 func startCommitTUI(t *testing.T, repoDir, ref string) *teatest.TestModel {
 	t.Helper()
-	m := commit.NewModel(repoDir, ref, "", ui.Settings{}, keys.Manager{})
+	m := commit.NewModel(repoDir, ref, "", uisettings.Settings{}, keys.Manager{})
 	return teatest.NewTestModel(t, m, teatest.WithInitialTermSize(commitE2ETermWidth, commitE2ETermHeight))
 }
 
@@ -271,7 +271,7 @@ func TestNarrowFiletreeSelectionStaysVisible_E2E(t *testing.T) {
 	}
 	testutil.CommitAll(t, repoDir, "change all")
 
-	m := commit.NewModel(repoDir, "HEAD", "", ui.Settings{}, keys.Manager{})
+	m := commit.NewModel(repoDir, "HEAD", "", uisettings.Settings{}, keys.Manager{})
 	// Narrow terminal (width < 90) triggers the stacked/portrait files+diff layout.
 	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(60, 24))
 

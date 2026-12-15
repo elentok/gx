@@ -7,17 +7,17 @@ import (
 
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/testutil"
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/help"
 	"github.com/elentok/gx/ui/keys"
 	"github.com/elentok/gx/ui/search"
 	"github.com/elentok/gx/ui/splitview"
+	"github.com/elentok/gx/ui/uisettings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
-var settings = ui.Settings{}
+var settings = uisettings.Settings{}
 
 func newTestModel() Model {
 	m := Model{
@@ -30,11 +30,11 @@ func newTestModel() Model {
 	return m
 }
 
-func newTestModelDefault(worktreeRoot, startRef string, settings ui.Settings) Model {
+func newTestModelDefault(worktreeRoot, startRef string, settings uisettings.Settings) Model {
 	return runModelInit(NewModel(worktreeRoot, startRef, settings, LogFilter{}, keys.Manager{}))
 }
 
-func newTestModelFiltered(worktreeRoot, startRef string, settings ui.Settings, filter LogFilter) Model {
+func newTestModelFiltered(worktreeRoot, startRef string, settings uisettings.Settings, filter LogFilter) Model {
 	return runModelInit(NewModel(worktreeRoot, startRef, settings, filter, keys.Manager{}))
 }
 

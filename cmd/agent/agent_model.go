@@ -8,6 +8,7 @@ import (
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/ralphloop/agent"
+	"github.com/elentok/gx/ralphloop/agent/agenttier"
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/tickets"
 	"github.com/spf13/cobra"
@@ -62,7 +63,7 @@ func runAgentModel(d Deps, out io.Writer, tierName string) error {
 		}
 	}
 	agentKind := currentAgent(d)
-	model, effort := agent.ResolveTier(cfg.Agents, agentKind, tier)
+	model, effort := agenttier.ResolveTier(cfg.Agents, agentKind, tier)
 	if agentKind == agent.AgentClaude {
 		model = agent.ClaudeAlias(model)
 	}

@@ -2,6 +2,7 @@ package recovery
 
 import (
 	"github.com/elentok/gx/ralphloop/agent"
+	"github.com/elentok/gx/ralphloop/agent/agentskill"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
 )
@@ -28,12 +29,12 @@ func LaunchSkill(t tickets.Ticket) string {
 	case t.Type == string(schema.TypeInvestigate), t.Type == string(schema.TypeDiagnose):
 		return investigateSkill
 	}
-	return agent.LaunchSkill(t, ImplementSkill)
+	return agentskill.LaunchSkill(t, ImplementSkill)
 }
 
 // LaunchPrompt is the first prompt of an agent: the skill command and the
 // ticket address. A launch note never rides in it: a long one makes Claude
 // Code take the typed keys as a paste (see the launcher's note file).
 func LaunchPrompt(agentKind agent.AgentKind, skill, address string) string {
-	return agent.SkillPrompt(agentKind, skill, address)
+	return agentskill.SkillPrompt(agentKind, skill, address)
 }

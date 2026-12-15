@@ -7,14 +7,14 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/keys"
 	"github.com/elentok/gx/ui/tickets/internal/tickettest"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 func TestNewModel_RendersEmptyStateWithNoScratchDir(t *testing.T) {
 	t.Parallel()
-	m := NewModel(t.TempDir(), ui.Settings{}, keys.New(nil))
+	m := NewModel(t.TempDir(), uisettings.Settings{}, keys.New(nil))
 	m = deliverLoad(t, m)
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	m = updated.(Model)
@@ -54,7 +54,7 @@ func TestModel_CmdLoad_CarriesArchivedEpicCountAndRefreshesIt(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	m := NewModel(root, ui.Settings{}, keys.New(nil))
+	m := NewModel(root, uisettings.Settings{}, keys.New(nil))
 	m = deliverLoad(t, m)
 	if m.sidebar.ArchivedEpicCount != 1 {
 		t.Fatalf("archivedEpicCount after initial load = %d, want 1", m.sidebar.ArchivedEpicCount)
@@ -76,7 +76,7 @@ func TestModel_CmdLoad_CarriesArchivedEpicCountAndRefreshesIt(t *testing.T) {
 
 func TestNewModel_RendersBeforeSizing(t *testing.T) {
 	t.Parallel()
-	m := NewModel("/repo", ui.Settings{}, keys.New(nil))
+	m := NewModel("/repo", uisettings.Settings{}, keys.New(nil))
 	// Never hidden: the tab must render something even before a WindowSizeMsg
 	// arrives.
 	content := m.View().Content

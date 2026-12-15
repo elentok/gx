@@ -13,11 +13,11 @@ import (
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/contextmenu"
 	"github.com/elentok/gx/ui/keys"
 	"github.com/elentok/gx/ui/tickets/internal/tickettest"
 	"github.com/elentok/gx/ui/tickets/rowactions"
+	"github.com/elentok/gx/ui/uisettings"
 	"github.com/elentok/gx/viewmodel"
 )
 
@@ -162,7 +162,7 @@ func TestQueueTicketMenu_ApproveRecoveryProposal(t *testing.T) {
 
 func TestQueueTicketMenu_NoServer_OrchestrationIsDim(t *testing.T) {
 	path := writeMenuTicketFile(t)
-	m := NewQueueModel(t.TempDir(), ui.Settings{}, keys.New(nil))
+	m := NewQueueModel(t.TempDir(), uisettings.Settings{}, keys.New(nil))
 	next, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
 	m = next.(QueueModel)
 	m.loaded = true
@@ -222,7 +222,7 @@ func TestQueueTicketMenu_StaleLivenessOpensNothing(t *testing.T) {
 // path, and returns what the action's Cmd produced.
 func openQueueTranscript(t *testing.T, store, path string) tea.Msg {
 	t.Helper()
-	m := NewQueueModel(t.TempDir(), ui.Settings{TicketStore: store}, keys.Manager{})
+	m := NewQueueModel(t.TempDir(), uisettings.Settings{TicketStore: store}, keys.Manager{})
 	next, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
 	m = next.(QueueModel)
 	m.loaded = true

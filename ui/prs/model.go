@@ -10,6 +10,7 @@ import (
 	"github.com/elentok/gx/ui/keys"
 	"github.com/elentok/gx/ui/list"
 	"github.com/elentok/gx/ui/nav"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 var prsTitleColor = ui.ColorMauve
@@ -17,7 +18,7 @@ var prsTitleColor = ui.ColorMauve
 // Model is the top-level PRs tab model.
 type Model struct {
 	worktreeRoot string
-	settings     ui.Settings
+	settings     uisettings.Settings
 
 	width  int
 	height int
@@ -38,14 +39,14 @@ type Model struct {
 	comments commentsPopup
 }
 
-func NewModel(worktreeRoot string, settings ui.Settings, extraKeys keys.Manager) Model {
+func NewModel(worktreeRoot string, settings uisettings.Settings, extraKeys keys.Manager) Model {
 	return NewModelWithScope(worktreeRoot, settings, extraKeys, false)
 }
 
 // NewModelWithScope builds the PRs tab model with an initial repo scope:
 // allRepos true starts it already scoped to all repos (the `gx prs --all`
 // CLI entry point), false starts it current-repo scoped.
-func NewModelWithScope(worktreeRoot string, settings ui.Settings, extraKeys keys.Manager, allRepos bool) Model {
+func NewModelWithScope(worktreeRoot string, settings uisettings.Settings, extraKeys keys.Manager, allRepos bool) Model {
 	km := newPRsManager()
 	return Model{
 		worktreeRoot: worktreeRoot,

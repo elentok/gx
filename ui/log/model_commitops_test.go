@@ -6,8 +6,8 @@ import (
 
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/testutil"
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/reword"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 func TestCmdFetchRewordDetails_EmptyRows(t *testing.T) {
@@ -29,7 +29,7 @@ func TestCmdFetchRewordDetails_PseudoStatusRow(t *testing.T) {
 
 func TestCmdFetchRewordDetails_WithCommitRow(t *testing.T) {
 	repo := testutil.TempRepo(t)
-	m := newTestModelDefault(repo, "", ui.Settings{})
+	m := newTestModelDefault(repo, "", uisettings.Settings{})
 	var found bool
 	for i, r := range m.listPanel.Rows() {
 		if r.kind == rowCommit {
@@ -57,7 +57,7 @@ func TestHandleRewordDetails_Error(t *testing.T) {
 
 func TestHandleRewordDetails_WithData(t *testing.T) {
 	repo := testutil.TempRepo(t)
-	m := newTestModelDefault(repo, "", ui.Settings{})
+	m := newTestModelDefault(repo, "", uisettings.Settings{})
 
 	// Get a real hash from the repo
 	var hash string

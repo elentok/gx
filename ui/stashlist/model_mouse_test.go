@@ -8,9 +8,9 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/elentok/gx/testutil"
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/keys"
 	"github.com/elentok/gx/ui/splitview"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 // mustStashManyEntries pushes n single-file stashes so the list overflows a
@@ -59,7 +59,7 @@ func TestWheelOverListScrollsListLeavesDetailUnchangedRegardlessOfFocus(t *testi
 	testutil.CommitAll(t, repo, "commit a")
 	mustStashManyEntries(t, repo, 30)
 
-	m := runModelInit(NewModel(repo, ui.Settings{}, keys.Manager{}))
+	m := runModelInit(NewModel(repo, uisettings.Settings{}, keys.Manager{}))
 	m = sendModel(m, tea.WindowSizeMsg{Width: 200, Height: 20})
 
 	// Pin keyboard focus to the detail pane so a successful list scroll
@@ -91,7 +91,7 @@ func TestWheelOverDiffScrollsDiffLeavesListAndFiletreeUnchanged(t *testing.T) {
 	repo := testutil.TempRepo(t)
 	mustStashBigChange(t, repo)
 
-	m := runModelInit(NewModel(repo, ui.Settings{}, keys.Manager{}))
+	m := runModelInit(NewModel(repo, uisettings.Settings{}, keys.Manager{}))
 	m = sendModel(m, tea.WindowSizeMsg{Width: 200, Height: 40})
 	m.split = m.split.SetDetailFocused(false)
 
@@ -131,7 +131,7 @@ func TestWheelOverFiletreeScrollsFiletreeLeavesListAndDiffUnchanged(t *testing.T
 	repo := testutil.TempRepo(t)
 	mustStashBigChange(t, repo)
 
-	m := runModelInit(NewModel(repo, ui.Settings{}, keys.Manager{}))
+	m := runModelInit(NewModel(repo, uisettings.Settings{}, keys.Manager{}))
 	m = sendModel(m, tea.WindowSizeMsg{Width: 200, Height: 40})
 	m.split = m.split.SetDetailFocused(false)
 

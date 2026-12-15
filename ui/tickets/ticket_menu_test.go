@@ -11,13 +11,13 @@ import (
 
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets/schema"
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/contextmenu"
 	"github.com/elentok/gx/ui/keys"
 	"github.com/elentok/gx/ui/terminalrun"
 	"github.com/elentok/gx/ui/tickets/internal/tickettest"
 	"github.com/elentok/gx/ui/tickets/rowactions"
 	"github.com/elentok/gx/ui/tickets/tabapi"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 // requestTicketMenu presses "m" and returns the ready message its cmd
@@ -252,7 +252,7 @@ func stubTicketEditor(t *testing.T) *[]string {
 	t.Helper()
 	var launched []string
 	orig := rowactions.LaunchTicketEditor
-	rowactions.LaunchTicketEditor = func(_ string, _ ui.Settings, path string, _ terminalrun.SplitType, readOnly bool) tea.Cmd {
+	rowactions.LaunchTicketEditor = func(_ string, _ uisettings.Settings, path string, _ terminalrun.SplitType, readOnly bool) tea.Cmd {
 		launched = append(launched, fmt.Sprintf("%s ro=%v", path, readOnly))
 		return func() tea.Msg { return nil }
 	}
@@ -301,7 +301,7 @@ func TestTicketMenu_AgentAndEditCopyGroups(t *testing.T) {
 func TestTicketMenu_ArchivedRowOnlyReads(t *testing.T) {
 	root := t.TempDir()
 	tickettest.WriteArchivedTicket(t, root, "old-epic", "01-old-ticket.md", "Status: paused\nPause reason: spinning\n\nBody.\n")
-	m := NewModel(root, ui.Settings{}, keys.New(nil))
+	m := NewModel(root, uisettings.Settings{}, keys.New(nil))
 	m = deliverLoad(t, m)
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	m = selectArchivedTicketRow(t, updated.(Model))

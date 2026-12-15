@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/elentok/gx/ralphloop/agent"
+	"github.com/elentok/gx/ralphloop/agent/agenttier"
 	"github.com/elentok/gx/server/wire"
 
 	"github.com/elentok/gx/config"
@@ -75,7 +76,7 @@ func TestProjectWorktrees_TiersFollowProjectDefaultHarness(t *testing.T) {
 	for _, p := range list {
 		for harness, kind := range map[string]agent.AgentKind{"claude": agent.AgentClaude, "codex": agent.AgentCodex} {
 			for _, tier := range agent.AllTiers {
-				want, _ := agent.ResolveTier(config.DefaultAgentsConfig(), kind, tier)
+				want, _ := agenttier.ResolveTier(config.DefaultAgentsConfig(), kind, tier)
 				if got := p.TierModels[harness][string(tier)]; got != want {
 					t.Errorf("%s %s %s model = %q, want %q", p.Project, harness, tier, got, want)
 				}
@@ -86,7 +87,7 @@ func TestProjectWorktrees_TiersFollowProjectDefaultHarness(t *testing.T) {
 			agentKind = agent.AgentClaude
 		}
 		for _, tier := range agent.AllTiers {
-			want, _ := agent.ResolveTier(config.DefaultAgentsConfig(), agentKind, tier)
+			want, _ := agenttier.ResolveTier(config.DefaultAgentsConfig(), agentKind, tier)
 			if p.Tiers[string(tier)] != want {
 				t.Errorf("%s %s model = %q, want %q", p.Project, tier, p.Tiers[string(tier)], want)
 			}

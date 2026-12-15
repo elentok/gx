@@ -7,13 +7,13 @@ import (
 
 	"github.com/elentok/gx/git/stage"
 	"github.com/elentok/gx/tickets/ticketgit"
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/diffview"
 	"github.com/elentok/gx/ui/imagediff"
 	"github.com/elentok/gx/ui/keys"
 	"github.com/elentok/gx/ui/pushstate"
 	"github.com/elentok/gx/ui/refrules"
 	"github.com/elentok/gx/ui/tree"
+	"github.com/elentok/gx/ui/uisettings"
 
 	"github.com/elentok/gx/ui/commitops"
 	"github.com/elentok/gx/ui/help"
@@ -24,7 +24,7 @@ import (
 type Model struct {
 	worktreeRoot string
 	ref          string
-	settings     ui.Settings
+	settings     uisettings.Settings
 	filterPath   string
 
 	width       int
@@ -55,7 +55,7 @@ type editCommentFinishedMsg struct {
 	splitApp string
 }
 
-func NewModel(worktreeRoot, ref, filterPath string, settings ui.Settings, extraKeys keys.Manager) Model {
+func NewModel(worktreeRoot, ref, filterPath string, settings uisettings.Settings, extraKeys keys.Manager) Model {
 	m := Model{
 		worktreeRoot: worktreeRoot,
 		ref:          normalizedRef(ref),

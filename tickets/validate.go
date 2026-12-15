@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/elentok/gx/config"
-	"github.com/elentok/gx/tickets/mockcheck"
+	"github.com/elentok/gx/tickets/mockmisses"
 	"github.com/elentok/gx/tickets/schema"
 	sliceslist "github.com/elentok/gx/tickets/slices"
 )
@@ -137,7 +137,7 @@ func collectProjectErrors(projectDir string) ([]ticketError, error) {
 			if claim, ok := slicesIx.DesignOf(epic.Name); ok {
 				mapName = claim.Design
 			}
-			for _, miss := range mockcheck.Misses(projectDir, mapName, t.Body) {
+			for _, miss := range mockmisses.Misses(projectDir, mapName, t.Body) {
 				add(t.Path, "%s", miss)
 			}
 		}

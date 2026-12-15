@@ -19,10 +19,10 @@ import (
 
 	"github.com/elentok/gx/agentrunner/screen"
 	"github.com/elentok/gx/nativerunner/holder"
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/agents/terminal"
 	"github.com/elentok/gx/ui/notify"
 	"github.com/elentok/gx/ui/tickets/tabapi"
+	"github.com/elentok/gx/ui/uisettings"
 	"github.com/elentok/gx/viewmodel"
 )
 
@@ -156,7 +156,7 @@ var idleStatus = wire.SessionStatus{State: wire.SessionIdle}
 // holders, and returns the pending dial.
 func attachModel(t *testing.T, h *fakeHolders) (Model, tea.Cmd) {
 	t.Helper()
-	m := newTestModel(&fakeSessionClient{}, ui.Settings{})
+	m := newTestModel(&fakeSessionClient{}, uisettings.Settings{})
 	m.term.SessionsDir = "/sessions"
 	m.dial = h.dial
 	m = update1(t, m, tea.WindowSizeMsg{Width: 80, Height: 12})
@@ -475,7 +475,7 @@ var startingStatus = wire.SessionStatus{State: wire.SessionStarting}
 func startingModel(t *testing.T) (Model, tea.Cmd, *fakeHolders) {
 	t.Helper()
 	h := &fakeHolders{attaches: map[string]*fakeAttach{}, down: map[string]bool{"a": true}}
-	m := newTestModel(&fakeSessionClient{}, ui.Settings{})
+	m := newTestModel(&fakeSessionClient{}, uisettings.Settings{})
 	m.term.SessionsDir = "/sessions"
 	m.dial = h.dial
 	m = update1(t, m, tea.WindowSizeMsg{Width: 80, Height: 12})
@@ -590,7 +590,7 @@ func TestAttach_ExitSwitchesToTheExitedView(t *testing.T) {
 
 func TestAttach_QueueAgentDialsItsHolderDir(t *testing.T) {
 	var dialedDir string
-	m := newTestModel(&fakeSessionClient{}, ui.Settings{})
+	m := newTestModel(&fakeSessionClient{}, uisettings.Settings{})
 	m.term.SessionsDir = "/sessions"
 	m.dial = func(dir string) (terminal.AttachStream, []string, error) {
 		dialedDir = dir

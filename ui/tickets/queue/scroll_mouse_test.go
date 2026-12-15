@@ -8,12 +8,12 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/keys"
 	"github.com/elentok/gx/ui/tickets/internal/tickettest"
 	"github.com/elentok/gx/ui/tickets/preview"
 	"github.com/elentok/gx/ui/tickets/queue/header"
 	rowspkg "github.com/elentok/gx/ui/tickets/queue/rows"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 // TestQueueModelScrollsWithKeysAndMouse covers ticket 25's third request: the
@@ -32,7 +32,7 @@ func TestQueueModelScrollsWithKeysAndMouse(t *testing.T) {
 		checked[tickettest.TicketPath(root, "alpha", fmt.Sprintf("%02d-ticket.md", i))] = true
 	}
 
-	m := seedFromDisk(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+	m := seedFromDisk(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 10})
 	m = updated.(QueueModel)
 
@@ -97,7 +97,7 @@ func queueModelForHoverScroll(t *testing.T) QueueModel {
 		checked[tickettest.TicketPath(root, "alpha", filename)] = true
 	}
 
-	m := seedFromDisk(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+	m := seedFromDisk(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 220, Height: 20})
 	m = updated.(QueueModel)
 	m = selectFirstQueueTicketRow(t, m)
@@ -163,7 +163,7 @@ func TestQueueModelHoverScrollNoOpsWithNoOverflow(t *testing.T) {
 	root := t.TempDir()
 	tickettest.WriteTicket(t, root, "alpha", "01-first.md", "Status: open\n\nBody.\n")
 	checked := map[string]bool{tickettest.TicketPath(root, "alpha", "01-first.md"): true}
-	m := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+	m := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 	m = selectFirstQueueTicketRow(t, m)
 
 	treeBefore := m.rows.Tree.ScrollOffset()
@@ -198,7 +198,7 @@ func TestQueueModelMouseWheelWhileHelpOpenScrollsHelpNotQueue(t *testing.T) {
 		checked[tickettest.TicketPath(root, "alpha", fmt.Sprintf("%02d-ticket.md", i))] = true
 	}
 
-	m := seedFromDisk(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+	m := seedFromDisk(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 70, Height: 20})
 	m = updated.(QueueModel)
 
@@ -228,7 +228,7 @@ func TestQueueModelShowsPreviewPaneForSelectedTicket(t *testing.T) {
 	tickettest.WriteTicket(t, root, "alpha", "01-first.md", "Status: open\nType: implement\n\nDistinctive queue-preview body.\n")
 
 	checked := map[string]bool{tickettest.TicketPath(root, "alpha", "01-first.md"): true}
-	m := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+	m := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 	m = selectFirstQueueTicketRow(t, m)
 
 	content := ansi.Strip(m.View().Content)
@@ -258,7 +258,7 @@ func TestQueueModelMouseClickSelectsRowOnly(t *testing.T) {
 		tickettest.TicketPath(root, "alpha", "02-second.md"): true,
 		tickettest.TicketPath(root, "alpha", "03-third.md"):  true,
 	}
-	m := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+	m := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 	if want := firstSelectableQueueIndex(t, m); m.rows.Tree.SelectedIndex() != want {
 		t.Fatalf("expected initial selection at the first selectable row (%d), got %d", want, m.rows.Tree.SelectedIndex())
 	}
@@ -311,7 +311,7 @@ func TestQueueModelRightClickOpensContextMenu(t *testing.T) {
 		tickettest.TicketPath(root, "alpha", "01-first.md"):  true,
 		tickettest.TicketPath(root, "alpha", "02-second.md"): true,
 	}
-	m := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+	m := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 
 	rowOf := map[rowspkg.NodeKind]int{}
 	var secondTicket int
@@ -369,7 +369,7 @@ func TestQueueMouseClickRowMappingStaysCorrectAcrossBannerTransition(t *testing.
 		tickettest.TicketPath(root, "alpha", "01-first.md"):  true,
 		tickettest.TicketPath(root, "alpha", "02-second.md"): true,
 	}
-	m := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+	m := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 
 	var ticketRows []int
 	for i, e := range m.rows.Tree.Entries() {
@@ -404,7 +404,7 @@ func TestQueueModelClickInsidePreviewBoundsFocusesIt(t *testing.T) {
 	tickettest.WriteTicket(t, root, "alpha", "01-first.md", "Status: open\n\nBody.\n")
 	checked := map[string]bool{tickettest.TicketPath(root, "alpha", "01-first.md"): true}
 
-	m := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+	m := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 	if m.preview.Focus != preview.FocusSidebar {
 		t.Fatalf("expected initial focus on sidebar, got focus=%v", m.preview.Focus)
 	}
@@ -430,7 +430,7 @@ func TestQueueModelPreviewScrollsPastTruncationPoint(t *testing.T) {
 	tickettest.WriteTicket(t, root, "alpha", "01-ticket.md", "Status: open\n\nTOPMARKERXYZ\n\n"+strings.Repeat("Filler line of body text.\n\n", 80)+"BOTTOMMARKERXYZ\n")
 	checked := map[string]bool{tickettest.TicketPath(root, "alpha", "01-ticket.md"): true}
 
-	m := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+	m := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 	m = selectFirstQueueTicketRow(t, m)
 
 	initial := ansi.Strip(m.preview.VP.View())
@@ -465,7 +465,7 @@ func TestQueueModelGAndGGJumpSelectionToLastAndFirstRow(t *testing.T) {
 		tickettest.TicketPath(root, "alpha", "03-third.md"):  true,
 	}
 
-	m := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+	m := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 
 	updated, _ := m.Update(tea.KeyPressMsg{Code: 'G', Text: "G"})
 	m = updated.(QueueModel)
@@ -498,7 +498,7 @@ func TestQueueModelCursorSkipsFillerRowsBetweenEpics(t *testing.T) {
 		tickettest.TicketPath(root, "alpha", "01-first.md"): true,
 		tickettest.TicketPath(root, "beta", "01-second.md"): true,
 	}
-	m := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+	m := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 
 	var alphaTicket, betaHeader int
 	for i, e := range m.rows.Tree.Entries() {
@@ -539,7 +539,7 @@ func TestQueueModelPageDownLandsOnSelectableRow(t *testing.T) {
 	}
 	checked[tickettest.TicketPath(root, "beta", "01-ticket.md")] = true
 
-	m := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+	m := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	m = updated.(QueueModel)
 
@@ -578,7 +578,7 @@ func TestQueueModelClampSelectedSkipsFillerRowAfterRebuild(t *testing.T) {
 		tickettest.TicketPath(root, "alpha", "02-open.md"): true,
 		tickettest.TicketPath(root, "beta", "01-open.md"):  true,
 	}
-	m := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+	m := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 
 	var openTicketIdx int
 	for i, e := range m.rows.Tree.Entries() {

@@ -16,6 +16,7 @@ import (
 	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/agents/agentstyle"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 // View renders the terminal panel and measures its screen. It is
@@ -31,7 +32,7 @@ type View struct {
 
 // Input is what the view reads from the tab.
 type Input struct {
-	Settings                 ui.Settings
+	Settings                 uisettings.Settings
 	Spinner                  string
 	AFK                      bool
 	Now                      func() time.Time

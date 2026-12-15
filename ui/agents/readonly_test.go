@@ -10,10 +10,10 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/elentok/gx/config"
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/agents/terminal"
 	"github.com/elentok/gx/ui/contextmenu"
 	"github.com/elentok/gx/ui/tickets/tabapi"
+	"github.com/elentok/gx/ui/uisettings"
 	"github.com/elentok/gx/viewmodel"
 )
 
@@ -22,7 +22,7 @@ import (
 func readOnlyTerminal(t *testing.T, info wire.SessionInfo) (Model, *fakeAttach) {
 	t.Helper()
 	h := &fakeHolders{attaches: map[string]*fakeAttach{}}
-	m := newTestModel(&fakeSessionClient{}, ui.Settings{})
+	m := newTestModel(&fakeSessionClient{}, uisettings.Settings{})
 	m.term.SessionsDir = "/sessions"
 	m.dial = h.dial
 	m.sidebar.showQueue, m.sidebar.showDesign = true, true
@@ -44,7 +44,7 @@ func readOnlyTerminal(t *testing.T, info wire.SessionInfo) (Model, *fakeAttach) 
 // group hidden and opens its panel read-only.
 func TestReadOnly_FocusSessionOpensAHiddenQueueAgentReadOnly(t *testing.T) {
 	h := &fakeHolders{attaches: map[string]*fakeAttach{}}
-	m := newTestModel(&fakeSessionClient{}, ui.Settings{Dirs: config.DirsFrom([]string{"HOME=" + t.TempDir()})})
+	m := newTestModel(&fakeSessionClient{}, uisettings.Settings{Dirs: config.DirsFrom([]string{"HOME=" + t.TempDir()})})
 	m.term.SessionsDir = "/sessions"
 	m.dial = h.dial
 	m.opened = true

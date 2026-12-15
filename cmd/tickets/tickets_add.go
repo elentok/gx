@@ -15,7 +15,7 @@ import (
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/epicname"
 	"github.com/elentok/gx/tickets/epicstamp"
-	"github.com/elentok/gx/tickets/mockcheck"
+	"github.com/elentok/gx/tickets/mockmisses"
 	"github.com/elentok/gx/tickets/promotecopy"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/slicelookup"
@@ -108,7 +108,7 @@ func refuseMissingMocks(epicPath, body string) error {
 	if err != nil {
 		return err
 	}
-	misses := mockcheck.Misses(projectDir, design, body)
+	misses := mockmisses.Misses(projectDir, design, body)
 	if len(misses) == 0 {
 		return nil
 	}

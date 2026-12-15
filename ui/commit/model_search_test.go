@@ -3,10 +3,10 @@ package commit
 import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/elentok/gx/testutil"
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/diffview"
 	"github.com/elentok/gx/ui/nav"
 	"github.com/elentok/gx/ui/search"
+	"github.com/elentok/gx/ui/uisettings"
 	"testing"
 )
 
@@ -68,7 +68,7 @@ func TestFilterPathHighlightsAndFocusesFileOnOpen(t *testing.T) {
 	testutil.WriteFile(t, repo, "beta.txt", "TWO\n")
 	testutil.CommitAll(t, repo, "change")
 
-	m := newTestModelWithFilter(repo, "HEAD", "beta.txt", ui.Settings{})
+	m := newTestModelWithFilter(repo, "HEAD", "beta.txt", uisettings.Settings{})
 	file, ok := m.sidebar.selectedCommitFile()
 	if !ok {
 		t.Fatalf("expected selected commit file")
@@ -94,7 +94,7 @@ func TestFilterPathPassiveSearchDoesNotBlockBack(t *testing.T) {
 	testutil.WriteFile(t, repo, "alpha.txt", "ONE\n")
 	testutil.CommitAll(t, repo, "change")
 
-	m := newTestModelWithFilter(repo, "HEAD", "alpha.txt", ui.Settings{})
+	m := newTestModelWithFilter(repo, "HEAD", "alpha.txt", uisettings.Settings{})
 	_, cmd := m.Update(tea.KeyPressMsg{Code: 'q', Text: "q"})
 	if cmd == nil {
 		t.Fatalf("expected nav back command on q")

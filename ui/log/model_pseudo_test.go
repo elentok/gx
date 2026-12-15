@@ -7,8 +7,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/elentok/gx/testutil"
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/nav"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 func TestPseudoLogLineIsFirstRow(t *testing.T) {
@@ -93,7 +93,7 @@ func TestEnterOnPseudoLogLineEmitsStatusSwitch(t *testing.T) {
 	testutil.WriteFile(t, repo, "a.txt", "a\n")
 	testutil.CommitAll(t, repo, "commit a")
 
-	m := newTestModelDefault(repo, "", ui.Settings{EnableNavigation: true})
+	m := newTestModelDefault(repo, "", uisettings.Settings{EnableNavigation: true})
 	// Move cursor to the pseudo-line (index 0).
 	m.listPanel = m.listPanel.SetSelected(0)
 

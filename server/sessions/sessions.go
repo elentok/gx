@@ -25,6 +25,7 @@ import (
 	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/proccap"
 	"github.com/elentok/gx/ralphloop/agent"
+	"github.com/elentok/gx/ralphloop/agent/agenttier"
 	"github.com/elentok/gx/server/health"
 	"github.com/elentok/gx/server/imagestore"
 	"github.com/elentok/gx/server/projects"
@@ -206,11 +207,10 @@ func (mg *Manager) CreateSession(req wire.CreateSessionRequest, sc SessionCtx) (
 // runs, the refusals before it, and the holder start.
 type Launcher struct{ mg *Manager }
 
-// applyTier sets the session's tier and the model and effort it resolves to for
-// the session's harness and project.
+// applyTier sets the session's tier and the model and effort it resolves to.
 func (l *Launcher) applyTier(meta *Meta, tier agent.Tier) {
 	meta.Tier = tier
-	meta.Model, meta.Effort = agent.ResolveTier(l.mg.projects.AgentsConfig(meta.Project), agent.AgentFor(meta.Harness), tier)
+	meta.Model, meta.Effort = agenttier.ResolveTier(l.mg.projects.AgentsConfig(meta.Project), agent.AgentFor(meta.Harness), tier)
 }
 
 // applyChosenModel replaces the tier's model and effort with the person's pick

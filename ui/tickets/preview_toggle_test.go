@@ -6,10 +6,10 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/keys"
 	"github.com/elentok/gx/ui/tickets/internal/tickettest"
 	"github.com/elentok/gx/ui/tickets/preview"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 func pressKeys(t *testing.T, m tea.Model, keys ...rune) tea.Model {
@@ -26,7 +26,7 @@ func TestModel_TVHidesPreviewAndGivesListFullWidth(t *testing.T) {
 		root := t.TempDir()
 		tickettest.WriteTicket(t, root, "my-epic", "01-first-ticket.md", "Status: open\n\nBody.\n")
 
-		m := deliverLoad(t, NewModel(root, ui.Settings{}, keys.New(nil)))
+		m := deliverLoad(t, NewModel(root, uisettings.Settings{}, keys.New(nil)))
 		updated, _ := m.Update(tea.WindowSizeMsg{Width: width, Height: 40})
 		m = pressKeys(t, updated, 't', 'v').(Model)
 

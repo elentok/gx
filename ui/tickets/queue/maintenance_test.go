@@ -11,14 +11,14 @@ import (
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/keys"
 	"github.com/elentok/gx/ui/tickets/internal/tickettest"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 func newMaintenanceQueue(t *testing.T, api tickettest.FakeServerAPI) QueueModel {
 	t.Helper()
-	m := NewQueueModel(t.TempDir(), ui.Settings{}, keys.New(nil)).
+	m := NewQueueModel(t.TempDir(), uisettings.Settings{}, keys.New(nil)).
 		WithServerLink(api, nil).WithTickets(api).WithAdmin(tickettest.FakeAdmin{FakeServerAPI: api}).WithQueue(tickettest.FakeQueue{FakeServerAPI: api}).WithReads(tickettest.FakeReads{FakeServerAPI: api})
 	next, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
 	m = next.(QueueModel)

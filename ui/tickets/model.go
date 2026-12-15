@@ -23,6 +23,7 @@ import (
 	"github.com/elentok/gx/ui/tickets/sidebar"
 	"github.com/elentok/gx/ui/tickets/tabapi"
 	"github.com/elentok/gx/ui/tree"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 // Model is the top-level tickets tab model: an epic/ticket sidebar paired
@@ -31,7 +32,7 @@ import (
 // it for scrolling/searching its body; "h"/"left"/"esc" hands focus back.
 type Model struct {
 	worktreeRoot string
-	settings     ui.Settings
+	settings     uisettings.Settings
 	editor       rowactions.Editor
 	keys         keys.Manager // this tab's own navigation/collapse bindings
 	help         help.Model
@@ -68,7 +69,7 @@ type Model struct {
 // NewModel creates a new tickets tab model scoped to worktreeRoot's own
 // `.scratch/`. extraKeys (the app-wide global bindings) feeds the "?" help
 // modal alongside the tab's own bindings, mirroring ui/prs's NewModelWithScope.
-func NewModel(worktreeRoot string, settings ui.Settings, extraKeys keys.Manager) Model {
+func NewModel(worktreeRoot string, settings uisettings.Settings, extraKeys keys.Manager) Model {
 	km := newTicketsManager()
 	sb := sidebar.New(tabapi.ScratchDir(settings.TicketStore, worktreeRoot))
 	return Model{

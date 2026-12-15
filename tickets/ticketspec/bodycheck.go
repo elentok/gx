@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/elentok/gx/tickets/mockcheck"
+	"github.com/elentok/gx/tickets/mockmisses"
 	"github.com/elentok/gx/tickets/schema"
 )
 
@@ -112,7 +112,7 @@ func (c BodyChecker) Check(e ManifestEntry) BodyReport {
 		from = append(from, c.Canon(addr))
 	}
 	r.Group = GroupCriteriaMisses(from, e.Body, c.Canon)
-	r.Mock = mockcheck.Misses(c.ProjectDir, c.MapName, e.Body)
+	r.Mock = mockmisses.Misses(c.ProjectDir, c.MapName, e.Body)
 	return r
 }
 

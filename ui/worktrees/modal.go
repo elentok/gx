@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 
 	"github.com/elentok/gx/ui"
+	"github.com/elentok/gx/ui/uisettings"
 	"github.com/elentok/gx/ui/worktrees/modal"
 
 	tea "charm.land/bubbletea/v2"
@@ -27,7 +28,7 @@ func credentialOpen(open modal.Modal) bool {
 
 // herdrTerminalDown reports a herdr terminal whose herdr is missing or
 // unreachable: its splits and tabs would fail, so the menu stays hidden.
-func herdrTerminalDown(s ui.Settings) bool {
+func herdrTerminalDown(s uisettings.Settings) bool {
 	return s.Terminal == ui.TerminalHerdr && s.MultiplexerDown
 }
 

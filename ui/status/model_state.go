@@ -13,12 +13,13 @@ import (
 	"github.com/elentok/gx/ui/status/filetree"
 	"github.com/elentok/gx/ui/status/stagemodal"
 	"github.com/elentok/gx/ui/tree"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 type Model struct {
 	worktreeRoot string
 	isBareRepo   bool
-	settings     ui.Settings
+	settings     uisettings.Settings
 	initialPath  string
 
 	width  int
@@ -44,8 +45,8 @@ type Model struct {
 	fetchImageDiffBlobs func(file stage.StageFileStatus, cached bool) (old, new []byte, oldOK, newOK bool)
 }
 
-func DefaultSettings() ui.Settings {
-	return ui.Settings{UseNerdFontIcons: true, ImageDiffs: true, Terminal: ui.TerminalPlain, DiffContextLines: 1, RenderHeartbeat: true}
+func DefaultSettings() uisettings.Settings {
+	return uisettings.Settings{UseNerdFontIcons: true, ImageDiffs: true, Terminal: ui.TerminalPlain, DiffContextLines: 1, RenderHeartbeat: true}
 }
 
 type flashTickMsg struct{}
@@ -70,7 +71,7 @@ type editCommentFinishedMsg struct {
 
 const statusDiffReloadDebounce = 100 * time.Millisecond
 
-func NewModel(worktreeRoot string, isBareRepo bool, settings ui.Settings, initialPath string, extraKeys keys.Manager) Model {
+func NewModel(worktreeRoot string, isBareRepo bool, settings uisettings.Settings, initialPath string, extraKeys keys.Manager) Model {
 	if settings.DiffContextLines < 0 {
 		settings.DiffContextLines = 0
 	}

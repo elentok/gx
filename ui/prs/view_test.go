@@ -9,6 +9,7 @@ import (
 	"github.com/elentok/gx/git/pr"
 	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/keys"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 func TestRenderClosedRow_SelectedDiffersFromUnselected(t *testing.T) {
@@ -113,7 +114,7 @@ func TestRenderCommentFacet_UnchangedNumericFormat(t *testing.T) {
 // selections pins down exactly which lines "belong" to which item, and that
 // must equal the ranges combinedContent reports.
 func TestCombinedContentRangesMatchRenderedHighlight(t *testing.T) {
-	m := NewModel("/repo", ui.Settings{}, keys.Manager{})
+	m := NewModel("/repo", uisettings.Settings{}, keys.Manager{})
 	m = sendModel(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	m = loadPRs(m, []pr.PR{
 		greenPR(1, "Ready one"),

@@ -7,10 +7,10 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/keys"
 	"github.com/elentok/gx/ui/list"
 	"github.com/elentok/gx/ui/tickets/internal/tickettest"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 func TestModel_SidebarScrollbarAppearsOnlyWhenListOverflows(t *testing.T) {
@@ -18,7 +18,7 @@ func TestModel_SidebarScrollbarAppearsOnlyWhenListOverflows(t *testing.T) {
 	root := t.TempDir()
 	tickettest.WriteTicket(t, root, "epic", "01-only-ticket.md", "Status: open\n\nBody.\n")
 
-	m := NewModel(root, ui.Settings{}, keys.New(nil))
+	m := NewModel(root, uisettings.Settings{}, keys.New(nil))
 	m = deliverLoad(t, m)
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	m = updated.(Model)
@@ -31,7 +31,7 @@ func TestModel_SidebarScrollbarAppearsOnlyWhenListOverflows(t *testing.T) {
 	for i := 2; i <= 60; i++ {
 		tickettest.WriteTicket(t, root, "epic", fmt.Sprintf("%02d-ticket.md", i), "Status: open\n\nBody.\n")
 	}
-	m2 := NewModel(root, ui.Settings{}, keys.New(nil))
+	m2 := NewModel(root, uisettings.Settings{}, keys.New(nil))
 	m2 = deliverLoad(t, m2)
 	updated, _ = m2.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	m2 = updated.(Model)
@@ -51,7 +51,7 @@ func TestModel_CtrlDCtrlUPagesSidebar(t *testing.T) {
 		tickettest.WriteTicket(t, root, "epic", fmt.Sprintf("%02d-ticket.md", i), "Status: open\n\nBody.\n")
 	}
 
-	m := NewModel(root, ui.Settings{}, keys.New(nil))
+	m := NewModel(root, uisettings.Settings{}, keys.New(nil))
 	m = deliverLoad(t, m)
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 10})
 	m = updated.(Model)

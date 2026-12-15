@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/agentrunner/claudeui"
 	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/ralphloop/agent"
+	"github.com/elentok/gx/ralphloop/agent/agentskill"
 	"github.com/elentok/gx/ralphloop/deps"
 	"github.com/elentok/gx/ralphloop/internal/fakes"
 	"github.com/elentok/gx/ralphloop/internal/fixture"
@@ -478,7 +479,7 @@ func TestWaitIterationFinished_NoUserRecordResendsSkillPrompt(t *testing.T) {
 	d, r, one, _ := stallNudgeFixture(t, "", 2*time.Minute)
 	d.ReadLaunchRecorded = func(agent.AgentKind, string, string, string) (bool, bool, error) { return false, true, nil }
 	waitStallFixture(t, d, one)
-	want := agent.SkillPrompt(one.Agent, agent.LaunchSkill(one.Ticket, agent.DefaultWorkerSkill), ticketAddress(one.Ticket))
+	want := agentskill.SkillPrompt(one.Agent, agentskill.LaunchSkill(one.Ticket, agent.DefaultWorkerSkill), ticketAddress(one.Ticket))
 	if got := r.Prompts("iter-01"); len(got) != 1 || got[0] != want {
 		t.Errorf("prompts = %q, want the launch prompt %q", got, want)
 	}
@@ -494,7 +495,7 @@ func TestWaitIterationFinished_CodexNoRolloutResendsLaunchPrompt(t *testing.T) {
 	one.Agent = agent.AgentCodex
 	d.ReadLaunchRecorded = func(agent.AgentKind, string, string, string) (bool, bool, error) { return false, false, nil }
 	waitStallFixture(t, d, one)
-	want := agent.SkillPrompt(one.Agent, agent.LaunchSkill(one.Ticket, agent.DefaultWorkerSkill), ticketAddress(one.Ticket))
+	want := agentskill.SkillPrompt(one.Agent, agentskill.LaunchSkill(one.Ticket, agent.DefaultWorkerSkill), ticketAddress(one.Ticket))
 	if got := r.Prompts("iter-01"); len(got) != 1 || got[0] != want {
 		t.Errorf("prompts = %q, want the launch prompt %q", got, want)
 	}

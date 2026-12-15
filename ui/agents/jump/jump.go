@@ -15,6 +15,7 @@ import (
 	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/agents/agentstyle"
 	"github.com/elentok/gx/ui/fuzzy"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 const maxWidth = 100
@@ -41,7 +42,7 @@ type Ctx struct {
 	Now         func() time.Time
 	Width       int
 	Height      int
-	Settings    ui.Settings
+	Settings    uisettings.Settings
 	SpinnerView string
 }
 

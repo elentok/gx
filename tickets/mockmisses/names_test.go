@@ -1,4 +1,4 @@
-package mockcheck
+package mockmisses
 
 import (
 	"os"

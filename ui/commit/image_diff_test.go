@@ -11,10 +11,10 @@ import (
 
 	"github.com/elentok/gx/git/stage"
 	"github.com/elentok/gx/testutil"
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/imagediff"
 	"github.com/elentok/gx/ui/keys"
 	"github.com/elentok/gx/ui/kittygraphics"
+	"github.com/elentok/gx/ui/uisettings"
 
 	"github.com/charmbracelet/x/ansi"
 )
@@ -68,7 +68,7 @@ func setupCommitImageRepo(t *testing.T) string {
 
 func newCommitImageDiffModel(t *testing.T, repo string, capability kittygraphics.Capability) (Model, *commitImageDiffSpies) {
 	t.Helper()
-	settings := ui.Settings{UseNerdFontIcons: true, ImageDiffs: true}
+	settings := uisettings.Settings{UseNerdFontIcons: true, ImageDiffs: true}
 	m := NewModel(repo, "HEAD", "", settings, keys.Manager{})
 	m.ready = true
 	m.width = 120

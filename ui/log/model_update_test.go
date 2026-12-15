@@ -6,7 +6,7 @@ import (
 
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/testutil"
-	"github.com/elentok/gx/ui"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 func TestCmdFlashClear_NonNil(t *testing.T) {
@@ -18,7 +18,7 @@ func TestCmdFlashClear_NonNil(t *testing.T) {
 
 func TestHandleReload_SetsRows(t *testing.T) {
 	repo := testutil.TempRepo(t)
-	m := newTestModelDefault(repo, "", ui.Settings{})
+	m := newTestModelDefault(repo, "", uisettings.Settings{})
 
 	rows := []row{
 		{kind: rowCommit, commit: git.LogEntry{FullHash: "abc", Subject: "test commit"}},
@@ -57,7 +57,7 @@ func TestHandleReload_Error(t *testing.T) {
 
 func TestHandleReload_WithFocusSubject(t *testing.T) {
 	repo := testutil.TempRepo(t)
-	m := newTestModelDefault(repo, "", ui.Settings{})
+	m := newTestModelDefault(repo, "", uisettings.Settings{})
 	m.refreshing = true
 
 	rows := []row{
@@ -83,7 +83,7 @@ func TestHandleReload_WithFocusSubject(t *testing.T) {
 
 func TestHandleReload_WithRefreshing(t *testing.T) {
 	repo := testutil.TempRepo(t)
-	m := newTestModelDefault(repo, "", ui.Settings{})
+	m := newTestModelDefault(repo, "", uisettings.Settings{})
 	m.refreshing = true
 
 	updated, cmd := m.Update(reloadMsg{rows: m.listPanel.Rows()})

@@ -6,10 +6,10 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/keys"
 	"github.com/elentok/gx/ui/notify"
 	"github.com/elentok/gx/ui/tickets/internal/tickettest"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 func TestFinishAndPauseKeyListedAsFinishAndPauseQueue(t *testing.T) {
@@ -59,7 +59,7 @@ func TestModel_MutatingKeysAreNoOpOnArchivedRow(t *testing.T) {
 	root := t.TempDir()
 	tickettest.WriteArchivedTicket(t, root, "old-epic", "01-old-ticket.md", "Status: open\n\nBody.\n")
 
-	m := NewModel(root, ui.Settings{}, keys.New(nil))
+	m := NewModel(root, uisettings.Settings{}, keys.New(nil))
 	m = deliverLoad(t, m)
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	m = updated.(Model)
@@ -95,7 +95,7 @@ func TestModel_ReadOnlyKeysStillWorkOnArchivedRow(t *testing.T) {
 	tickettest.WriteArchivedTicket(t, root, "old-epic", "01-old-ticket.md", "Status: open\n\nBody.\n")
 	t.Setenv("EDITOR", "true")
 
-	m := NewModel(root, ui.Settings{}, keys.New(nil))
+	m := NewModel(root, uisettings.Settings{}, keys.New(nil))
 	m = deliverLoad(t, m)
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	m = updated.(Model)

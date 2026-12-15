@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/ui/clip"
 	"github.com/elentok/gx/ui/notify"
 	"github.com/elentok/gx/ui/terminalrun"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 // EditFileFinishedMsg reports the outcome of an edit-chord launch, mirroring
@@ -34,7 +35,7 @@ var (
 // passes it in, so Editor reads no model state.
 type Editor struct {
 	WorktreeRoot string
-	Settings     ui.Settings
+	Settings     uisettings.Settings
 }
 
 // Edit launches the editor on path. An archived row opens read-only.
@@ -71,7 +72,7 @@ func (Editor) Finished(msg EditFileFinishedMsg) tea.Cmd {
 // every tab with an edit-file chord (Tickets, Queue) so the launched command
 // is identical regardless of which tab's model calls it. readOnly only takes
 // effect for the vi family; other editors have no common flag for it.
-func editTicketFile(worktreeRoot string, settings ui.Settings, path string, splitType terminalrun.SplitType, readOnly bool) tea.Cmd {
+func editTicketFile(worktreeRoot string, settings uisettings.Settings, path string, splitType terminalrun.SplitType, readOnly bool) tea.Cmd {
 	editor := strings.TrimSpace(os.Getenv("EDITOR"))
 	if editor == "" {
 		return notify.Warning("$EDITOR is not set")

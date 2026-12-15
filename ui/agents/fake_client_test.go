@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/server/wire"
-	"github.com/elentok/gx/ui"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 // fakeSessionClient records every call and answers with result.
@@ -48,7 +48,7 @@ func (q fakeQueue) Add(_ context.Context, address, _ string) (wire.QueueResult, 
 	return wire.QueueResult{}, nil
 }
 
-func newTestModel(f *fakeSessionClient, settings ui.Settings) Model {
+func newTestModel(f *fakeSessionClient, settings uisettings.Settings) Model {
 	return NewModel(f, f, settings).WithQueue(fakeQueue{f})
 }
 

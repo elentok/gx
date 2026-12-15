@@ -1,8 +1,9 @@
-package ui
+package uisettings
 
 import (
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/ralphloop/agent"
+	"github.com/elentok/gx/ui"
 )
 
 // Settings holds configuration shared across all views.
@@ -10,7 +11,7 @@ type Settings struct {
 	UseNerdFontIcons bool
 	ImageDiffs       bool // used by the status diff view
 	InputModalBottom config.InputModalBottom
-	Terminal         Terminal
+	Terminal         ui.Terminal
 	// MultiplexerDown is true when the herdr multiplexer is missing or does
 	// not answer. With herdr as the terminal it hides the terminal menu, whose
 	// splits and tabs would fail. Negative so the zero value keeps the menu.

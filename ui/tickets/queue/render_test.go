@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/keys"
 	"github.com/elentok/gx/ui/tickets/internal/tickettest"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 // TestQueueModelRowsRenderWithNoCheckbox covers ticket 08: the Queue tab is
@@ -18,7 +18,7 @@ func TestQueueModelRowsRenderWithNoCheckbox(t *testing.T) {
 	name := "01-first.md"
 	tickettest.WriteTicket(t, root, "alpha", name, "Status: open\n\nBody.\n")
 	checked := map[string]bool{tickettest.TicketPath(root, "alpha", name): true}
-	m := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+	m := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 
 	content := m.View().Content
 	for _, glyph := range []string{"[x]", "[ ]", "󰄲", "󰄱"} {
@@ -45,7 +45,7 @@ func TestQueueModelShowsSameStatusAsTicketsTab(t *testing.T) {
 		tickettest.TicketPath(root, "alpha", "02-dependent.md"):  true,
 		tickettest.TicketPath(root, "alpha", "03-done.md"):       true,
 	}
-	m := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+	m := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 	content := m.View().Content
 
 	if strings.Contains(content, "(blocked by 01)") {

@@ -13,6 +13,7 @@ import (
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/ralphloop/agent"
+	"github.com/elentok/gx/ralphloop/agent/agentargs"
 	"github.com/elentok/gx/server/broker"
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/runs"
@@ -176,7 +177,7 @@ func TestDropReservation_PublishesOnlyWhenItRemovedTheRun(t *testing.T) {
 
 func TestWithContextNote_HooksOnlyClaudeImplementLaunches(t *testing.T) {
 	t.Parallel()
-	base := agent.AgentArgs(agent.AgentClaude, t.TempDir(), "scratch", "epic", "", "", false)
+	base := agentargs.AgentArgs(agent.AgentClaude, t.TempDir(), "scratch", "epic", "", "", false)
 	for _, tc := range []struct {
 		ticketType string
 		want       bool
@@ -203,7 +204,7 @@ func TestWithContextNote_HooksOnlyClaudeImplementLaunches(t *testing.T) {
 
 func TestWithContextNote_KeepsTheLeanSettingsForEveryQueuedKind(t *testing.T) {
 	t.Parallel()
-	base := agent.AgentArgs(agent.AgentClaude, t.TempDir(), "scratch", "epic", "", "", false)
+	base := agentargs.AgentArgs(agent.AgentClaude, t.TempDir(), "scratch", "epic", "", "", false)
 	for _, kind := range []string{"", "implement", "code-review", "merge", "evolve", "investigate", "verify", "conflict-resolution"} {
 		args := withContextNote(slices.Clone(base), agent.AgentClaude, kind)
 		at := slices.Index(args, "--settings")

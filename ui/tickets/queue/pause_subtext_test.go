@@ -12,11 +12,11 @@ import (
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/keys"
 	"github.com/elentok/gx/ui/tickets/internal/tickettest"
 	rowspkg "github.com/elentok/gx/ui/tickets/queue/rows"
 	"github.com/elentok/gx/ui/tree"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 // writePausedFrontmatterTicket writes a paused ticket with
@@ -55,7 +55,7 @@ func TestQueueModel_DraftRowUnaffectedByPauseRendering(t *testing.T) {
 	tickettest.WriteTicket(t, root, "alpha", "01-first.md",
 		"Status: draft\n\n## Paused\n\nLeftover text that must not surface.\n")
 	checked := map[string]bool{tickettest.TicketPath(root, "alpha", "01-first.md"): true}
-	m := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+	m := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 
 	lines := m.queueBody(80)
 	rowText := ansi.Strip(strings.Join(lines, "\n"))
@@ -80,7 +80,7 @@ func TestQueueModel_PausedTicketWithChildren_ReasonRendersDirectlyUnderItself(t 
 		tickettest.TicketPath(root, "alpha", "01-a.md"): true,
 		tickettest.TicketPath(root, "alpha", "02-b.md"): true,
 	}
-	m := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+	m := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 
 	entries := m.rows.Tree.Entries()
 	var parent tree.Entry[rowspkg.Node]
@@ -116,7 +116,7 @@ func TestQueueModel_PausedLeafTicket_HasChildrenStaysFalse(t *testing.T) {
 	root := t.TempDir()
 	writePausedFrontmatterTicket(t, root, "alpha", "01-a.md", "01", "blocked-pane", "", "Leaf needs a decision.")
 	checked := map[string]bool{tickettest.TicketPath(root, "alpha", "01-a.md"): true}
-	m := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+	m := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 
 	entries := queueTicketEntries(m)
 	if len(entries) != 1 {

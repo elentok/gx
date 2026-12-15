@@ -10,13 +10,13 @@ import (
 
 	"github.com/elentok/gx/server/wire"
 	gxtickets "github.com/elentok/gx/tickets"
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/keys"
 	"github.com/elentok/gx/ui/notify"
 	"github.com/elentok/gx/ui/tickets/internal/tickettest"
 	"github.com/elentok/gx/ui/tickets/queue"
 	"github.com/elentok/gx/ui/tickets/sidebar"
 	"github.com/elentok/gx/ui/tickets/tabapi"
+	"github.com/elentok/gx/ui/uisettings"
 	"github.com/elentok/gx/viewmodel"
 )
 
@@ -52,7 +52,7 @@ func pausedRepairInfo(address, title string) wire.TicketInfo {
 
 func newServerModel(t *testing.T) Model {
 	t.Helper()
-	return NewModel(t.TempDir(), ui.Settings{}, keys.New(nil)).WithServer(tickettest.FakeServerAPI{}).WithTickets(tickettest.FakeServerAPI{}).WithAdmin(tickettest.FakeAdmin{FakeServerAPI: tickettest.FakeServerAPI{}}).WithQueue(tickettest.FakeQueue{FakeServerAPI: tickettest.FakeServerAPI{}}).WithReads(tickettest.FakeReads{FakeServerAPI: tickettest.FakeServerAPI{}})
+	return NewModel(t.TempDir(), uisettings.Settings{}, keys.New(nil)).WithServer(tickettest.FakeServerAPI{}).WithTickets(tickettest.FakeServerAPI{}).WithAdmin(tickettest.FakeAdmin{FakeServerAPI: tickettest.FakeServerAPI{}}).WithQueue(tickettest.FakeQueue{FakeServerAPI: tickettest.FakeServerAPI{}}).WithReads(tickettest.FakeReads{FakeServerAPI: tickettest.FakeServerAPI{}})
 }
 
 // withState hands the tab the state the app shell would deliver for snap,
@@ -69,7 +69,7 @@ func loadedModelWithTicket(t *testing.T) Model {
 	t.Helper()
 	root := t.TempDir()
 	tickettest.WriteTicket(t, root, "my-epic", "01-first-ticket.md", "Status: open\n\nBody.\n")
-	m := NewModel(root, ui.Settings{}, keys.New(nil))
+	m := NewModel(root, uisettings.Settings{}, keys.New(nil))
 	m = deliverLoad(t, m)
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	return updated.(Model)
@@ -286,7 +286,7 @@ func TestRefresh_ActivationReloadsOnlyWhenDown(t *testing.T) {
 	}
 
 	// The shell delivers the down link when the tab has no client at all.
-	noClient, _ := withLink(NewModel(t.TempDir(), ui.Settings{}, keys.Manager{}), tabapi.ServerLinkDown)
+	noClient, _ := withLink(NewModel(t.TempDir(), uisettings.Settings{}, keys.Manager{}), tabapi.ServerLinkDown)
 	if noClient.Init() == nil {
 		t.Fatal("a tab with no client must load from disk on Init")
 	}

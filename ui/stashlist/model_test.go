@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/ui/keys"
 	"github.com/elentok/gx/ui/nav"
 	"github.com/elentok/gx/ui/splitview"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 func runModelInit(m Model) Model {
@@ -37,7 +38,7 @@ func newReadyModel(t *testing.T) Model {
 	testutil.CommitAll(t, repo, "commit a")
 	mustStashFile(t, repo, "stash-a")
 
-	m := runModelInit(NewModel(repo, ui.Settings{}, keys.Manager{}))
+	m := runModelInit(NewModel(repo, uisettings.Settings{}, keys.Manager{}))
 	m = sendModel(m, tea.WindowSizeMsg{Width: 200, Height: 40})
 	return m
 }
@@ -199,7 +200,7 @@ func TestAutoReloadDispatchesLoadAndPreservesSplit(t *testing.T) {
 	testutil.CommitAll(t, repo, "commit a")
 	mustStashFile(t, repo, "stash-a")
 	mustStashFile(t, repo, "stash-b")
-	m := runModelInit(NewModel(repo, ui.Settings{}, keys.Manager{}))
+	m := runModelInit(NewModel(repo, uisettings.Settings{}, keys.Manager{}))
 	m = sendModel(m, tea.WindowSizeMsg{Width: 200, Height: 40})
 	splitBefore := m.split.IsSplit()
 

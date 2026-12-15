@@ -6,19 +6,19 @@ import (
 
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/testutil"
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/diffview"
 	"github.com/elentok/gx/ui/keys"
+	"github.com/elentok/gx/ui/uisettings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
 func newTestModel(worktreeRoot, ref string) Model {
-	return NewModel(worktreeRoot, ref, "", ui.Settings{UseNerdFontIcons: true}, keys.Manager{})
+	return NewModel(worktreeRoot, ref, "", uisettings.Settings{UseNerdFontIcons: true}, keys.Manager{})
 }
 
-func newTestModelWithFilter(worktreeRoot, ref, filterPath string, settings ui.Settings) Model {
+func newTestModelWithFilter(worktreeRoot, ref, filterPath string, settings uisettings.Settings) Model {
 	return NewModel(worktreeRoot, ref, filterPath, settings, keys.Manager{})
 }
 

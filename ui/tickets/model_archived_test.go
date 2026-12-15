@@ -4,10 +4,10 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/keys"
 	"github.com/elentok/gx/ui/tickets/internal/tickettest"
 	"github.com/elentok/gx/ui/tree"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 // TestModel_ExpandKeyOnArchivedHeaderStartsLoadAndDeliveryPopulates covers the
@@ -19,7 +19,7 @@ func TestModel_ExpandKeyOnArchivedHeaderStartsLoadAndDeliveryPopulates(t *testin
 	root := t.TempDir()
 	tickettest.WriteArchivedTicket(t, root, "old-epic", "01-old-ticket.md", "Status: done\n\nBody.\n")
 
-	m := NewModel(root, ui.Settings{}, keys.New(nil))
+	m := NewModel(root, uisettings.Settings{}, keys.New(nil))
 	m = deliverLoad(t, m)
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	m = updated.(Model)

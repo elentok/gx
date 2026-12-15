@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/elentok/gx/tickets/mockcheck"
+	"github.com/elentok/gx/tickets/mockmisses"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/slicelookup"
 )
@@ -57,7 +57,7 @@ func CheckParts(c PartsCheck) []string {
 				add("## " + section + " is missing or empty")
 			}
 		}
-		for _, miss := range mockcheck.Misses(filepath.Clean(projectDir), mapName, p.Body) {
+		for _, miss := range mockmisses.Misses(filepath.Clean(projectDir), mapName, p.Body) {
 			add(miss)
 		}
 

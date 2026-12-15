@@ -7,6 +7,7 @@ import (
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/keys"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 func TestDetailImageDiffOriginIncludesChromeRows(t *testing.T) {
@@ -14,7 +15,7 @@ func TestDetailImageDiffOriginIncludesChromeRows(t *testing.T) {
 	repo := testutil.TempRepo(t)
 	mustStashBigChange(t, repo)
 
-	m := runModelInit(NewModel(repo, ui.Settings{}, keys.Manager{}))
+	m := runModelInit(NewModel(repo, uisettings.Settings{}, keys.Manager{}))
 	m = sendModel(m, tea.WindowSizeMsg{Width: 200, Height: 40})
 	m, _ = m.withSyncedDetailOrigin()
 

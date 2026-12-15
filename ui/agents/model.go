@@ -24,6 +24,7 @@ import (
 	"github.com/elentok/gx/ui/help"
 	"github.com/elentok/gx/ui/nav"
 	"github.com/elentok/gx/ui/tickets/tabapi"
+	"github.com/elentok/gx/ui/uisettings"
 	"github.com/elentok/gx/viewmodel"
 )
 
@@ -48,7 +49,7 @@ type pageActivatedMsg struct{}
 // Model is the Agents tab: the server's interactive sessions.
 type Model struct {
 	actions  sessionActions
-	settings ui.Settings
+	settings uisettings.Settings
 	link     tabapi.ServerLink
 	loaded   bool
 	// sessions is in sidebar order (see orderedSessions); cursor indexes it.
@@ -109,7 +110,7 @@ func WithDialer(d terminal.AttachDialer) Option {
 }
 
 // NewModel builds the tab; a nil client means there is no server to reach.
-func NewModel(client SessionClient, sessions Sessions, settings ui.Settings, opts ...Option) Model {
+func NewModel(client SessionClient, sessions Sessions, settings uisettings.Settings, opts ...Option) Model {
 	sp := spinner.New()
 	sp.Spinner = ui.ProgressSpinnerFor(settings.UseNerdFontIcons)
 	m := Model{actions: sessionActions{client: client, sessionAPI: sessions}, settings: settings, spinner: sp, sidebar: sidebar{memo: &ui.Memo{}}, joinMemo: &ui.Memo{}, term: terminal.View{MainMemo: &ui.Memo{}}, dial: terminal.DialHolderAttach, clipWrite: clip.Write, now: time.Now, listProjects: func() ([]create.Project, error) { return create.ListProjects(settings.TicketStore) },

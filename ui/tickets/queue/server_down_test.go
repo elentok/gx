@@ -11,17 +11,17 @@ import (
 
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/keys"
 	"github.com/elentok/gx/ui/tickets/internal/tickettest"
 	rowspkg "github.com/elentok/gx/ui/tickets/queue/rows"
 	"github.com/elentok/gx/ui/tickets/tabapi"
+	"github.com/elentok/gx/ui/uisettings"
 	"github.com/elentok/gx/viewmodel"
 )
 
 func newServerQueueModel(t *testing.T, start func(context.Context) error) QueueModel {
 	t.Helper()
-	m := NewQueueModel(t.TempDir(), ui.Settings{}, keys.New(nil)).
+	m := NewQueueModel(t.TempDir(), uisettings.Settings{}, keys.New(nil)).
 		WithServerLink(tickettest.FakeServerAPI{}, start)
 	next, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
 	m = next.(QueueModel)

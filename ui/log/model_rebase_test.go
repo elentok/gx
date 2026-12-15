@@ -6,8 +6,8 @@ import (
 
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/testutil"
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/notify"
+	"github.com/elentok/gx/ui/uisettings"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -15,7 +15,7 @@ import (
 func newRebaseTestModel(t *testing.T) Model {
 	t.Helper()
 	repo := testutil.TempRepo(t)
-	return newTestModelDefault(repo, "", ui.Settings{})
+	return newTestModelDefault(repo, "", uisettings.Settings{})
 }
 
 func startRebase(m *Model) tea.Cmd {
@@ -43,7 +43,7 @@ func TestStartRebaseInteractive_CleanRepo(t *testing.T) {
 	testutil.WriteFile(t, repo, "second.txt", "second\n")
 	testutil.CommitAll(t, repo, "second commit")
 
-	m := newTestModelDefault(repo, "", ui.Settings{})
+	m := newTestModelDefault(repo, "", uisettings.Settings{})
 	if len(m.listPanel.Rows()) < 2 {
 		t.Skip("need at least 2 commit rows for this test")
 	}
@@ -146,7 +146,7 @@ func TestStartRebaseInteractive_DirtyRepo(t *testing.T) {
 	// Modify an existing tracked file without staging to make the repo dirty
 	testutil.WriteFile(t, repo, "README.md", "unstaged change\n")
 
-	m := newTestModelDefault(repo, "", ui.Settings{})
+	m := newTestModelDefault(repo, "", uisettings.Settings{})
 	if len(m.listPanel.Rows()) < 2 {
 		t.Skip("need at least 2 commit rows for this test")
 	}

@@ -6,7 +6,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/testutil"
-	"github.com/elentok/gx/ui"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 func TestDispatchBinding_Navigation(t *testing.T) {
@@ -14,7 +14,7 @@ func TestDispatchBinding_Navigation(t *testing.T) {
 	testutil.WriteFile(t, repo, "a.txt", "a\n")
 	testutil.CommitAll(t, repo, "commit a")
 
-	m := newTestModelDefault(repo, "", ui.Settings{EnableNavigation: true})
+	m := newTestModelDefault(repo, "", uisettings.Settings{EnableNavigation: true})
 	m.width = 120
 	m.height = 40
 

@@ -8,13 +8,13 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/elentok/gx/tickets"
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/keys"
 	"github.com/elentok/gx/ui/tickets/internal/tickettest"
 	"github.com/elentok/gx/ui/tickets/preview"
 	rowspkg "github.com/elentok/gx/ui/tickets/queue/rows"
 	"github.com/elentok/gx/ui/tickets/tabapi"
 	"github.com/elentok/gx/ui/tree"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 // queueTicketEntries filters m.rows.queueTree.Entries() down to nodeQueueTicket
@@ -42,7 +42,7 @@ func TestQueueModelLOnLeafRowFocusesPreview(t *testing.T) {
 	tickettest.WriteTicket(t, root, "alpha", "01-solo.md", "Status: open\n\nBody.\n")
 
 	checked := map[string]bool{tickettest.TicketPath(root, "alpha", "01-solo.md"): true}
-	m := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+	m := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	m = updated.(QueueModel)
 
@@ -74,7 +74,7 @@ func TestQueueModelEnterOnExpandedParentFocusesPreview(t *testing.T) {
 		tickettest.TicketPath(root, "alpha", "01-parent.md"): true,
 		tickettest.TicketPath(root, "alpha", "02-child.md"):  true,
 	}
-	m := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+	m := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	m = updated.(QueueModel)
 	m.server.RunningEpics = map[string]bool{"already-running": true}
@@ -105,7 +105,7 @@ func TestQueueModelHLeftEscReturnFocusFromPreview(t *testing.T) {
 		{Code: tea.KeyLeft},
 		{Code: tea.KeyEsc},
 	} {
-		m := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+		m := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 		updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 		m = updated.(QueueModel)
 
@@ -138,7 +138,7 @@ func TestQueueModelHAndLCollapseAndExpandParentRow(t *testing.T) {
 		tickettest.TicketPath(root, "alpha", "02-child.md"):  true,
 		tickettest.TicketPath(root, "alpha", "03-other.md"):  true,
 	}
-	m := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+	m := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 	m = selectFirstQueueTicketRow(t, m)
 
 	if got := len(queueTicketEntries(m)); got != 3 {

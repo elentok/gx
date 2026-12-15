@@ -7,9 +7,9 @@ import (
 
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/testutil"
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/keys"
 	"github.com/elentok/gx/ui/tickets/internal/tickettest"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 // TestModel_ScratchDirResolvesThroughStore asserts scratchDir() is the repo's
@@ -22,7 +22,7 @@ func TestModel_ScratchDirResolvesThroughStore(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	m := NewModel(sub, ui.Settings{TicketStore: store}, keys.New(nil))
+	m := NewModel(sub, uisettings.Settings{TicketStore: store}, keys.New(nil))
 	if got := m.scratchDir(); got != project {
 		t.Errorf("scratchDir() = %q, want %q (store project)", got, project)
 	}
@@ -41,7 +41,7 @@ func TestScratchRoot_CallSitesAgreeAcrossWorktreesInBareRepo(t *testing.T) {
 		t.Fatalf("IdentifyDir: %v", err)
 	}
 	wantScratchRoot, store := tickettest.AddStoreProject(t, info.Repo.Root)
-	settings := ui.Settings{TicketStore: store}
+	settings := uisettings.Settings{TicketStore: store}
 
 	ticketPath := filepath.Join(wantScratchRoot, "alpha", "issues", "01-first.md")
 	if err := os.MkdirAll(filepath.Dir(ticketPath), 0755); err != nil {

@@ -19,6 +19,7 @@ import (
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/ralphloop"
 	"github.com/elentok/gx/ralphloop/agent"
+	"github.com/elentok/gx/ralphloop/agent/agentargs"
 	"github.com/elentok/gx/ralphloop/deps"
 	"github.com/elentok/gx/ralphloop/notify"
 	"github.com/elentok/gx/ralphloop/runlog"
@@ -325,7 +326,7 @@ func (l *Launcher) loopSpec(deps deps.Deps, ticket tickets.Address, one ralphloo
 		resumeID = ""
 	}
 	agentsCfg := l.Projects.AgentsConfig(ticket.Project)
-	args := agent.AgentArgs(agentKind, cwd, one.ScratchDir, ticket.Epic, one.Model, one.Effort, agentsCfg.CodexPassEnvOn(), extraDirs...)
+	args := agentargs.AgentArgs(agentKind, cwd, one.ScratchDir, ticket.Epic, one.Model, one.Effort, agentsCfg.CodexPassEnvOn(), extraDirs...)
 	args = withContextNote(args, agentKind, t.Type)
 	args = harness.WritableDirectoryArgs(agentrunner.Kind(agentKind), args, agentsCfg.WritableDirectories, deps.SessionHomes.Claude, deps.SessionHomes.Codex, cwd)
 	prompt := srvrecovery.LaunchPrompt(agentKind, srvrecovery.LaunchSkill(t), ticket.String())

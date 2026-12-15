@@ -14,6 +14,7 @@ import (
 	"github.com/elentok/gx/ui/tickets/internal/tickettest"
 	"github.com/elentok/gx/ui/tickets/queue/header"
 	rowspkg "github.com/elentok/gx/ui/tickets/queue/rows"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 // hoverFixture drives the Tickets and Queue tabs through the same hover cases.
@@ -35,7 +36,7 @@ func queueHoverFixture(t *testing.T) hoverFixture {
 		tickettest.TicketPath(root, "alpha", "01-first.md"):  true,
 		tickettest.TicketPath(root, "alpha", "02-second.md"): true,
 	}
-	m := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+	m := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 	other := -1
 	for i, e := range m.rows.Tree.Entries() {
 		if e.Value.Kind == rowspkg.NodeTicket && i != m.rows.Tree.SelectedIndex() {

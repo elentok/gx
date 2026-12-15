@@ -10,12 +10,12 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/keys"
 	"github.com/elentok/gx/ui/nav"
 	"github.com/elentok/gx/ui/tickets/internal/tickettest"
 	"github.com/elentok/gx/ui/tickets/queue/header"
 	"github.com/elentok/gx/ui/tickets/rowactions"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 // TestQueueHeaderStateMatchesPrototype covers ticket 05's Option B redesign
@@ -27,7 +27,7 @@ func TestQueueHeaderStateMatchesPrototype(t *testing.T) {
 	root := t.TempDir()
 	tickettest.WriteTicket(t, root, "alpha", "01-first.md", "Status: open\n\nBody.\n")
 	checked := map[string]bool{tickettest.TicketPath(root, "alpha", "01-first.md"): true}
-	base := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+	base := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 
 	t.Run("not started", func(t *testing.T) {
 		m := base
@@ -82,7 +82,7 @@ func TestQueueHeaderStateMatchesPrototype(t *testing.T) {
 
 	t.Run("idle with nothing selected", func(t *testing.T) {
 		emptyRoot := t.TempDir()
-		m := loadQueueModel(t, withChecked(NewQueueModel(emptyRoot, ui.Settings{}, keys.Manager{}), map[string]bool{}))
+		m := loadQueueModel(t, withChecked(NewQueueModel(emptyRoot, uisettings.Settings{}, keys.Manager{}), map[string]bool{}))
 		lines := m.header().BodyLines()
 		if len(lines) != header.HeaderReservedLines {
 			t.Fatalf("body lines = %v, want %d line(s)", lines, header.HeaderReservedLines)
@@ -110,7 +110,7 @@ func TestQueueModelClearKeysWithoutServerDoNothing(t *testing.T) {
 	tickettest.WriteRawQueueTicket(t, root, "alpha", "01-done.md", "---\nid: \"01\"\nstatus: done\ntype: implement\n---\n\nBody.\n")
 	done := tickettest.TicketPath(root, "alpha", "01-done.md")
 	checked := map[string]bool{done: true}
-	m := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+	m := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 
 	for _, key := range []rune{'c', 'C'} {
 		updated, _ := m.Update(tea.KeyPressMsg{Code: key, Text: string(key)})
@@ -137,7 +137,7 @@ func TestQueueModelHideCompleteToggleHidesDoneTicketsButKeepsPlanValidation(t *t
 	first := tickettest.TicketPath(root, "alpha", "01-first.md")
 	second := tickettest.TicketPath(root, "alpha", "02-second.md")
 	checked := map[string]bool{first: true, second: true}
-	m := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+	m := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 
 	if content := m.View().Content; !strings.Contains(content, "First") {
 		t.Fatalf("expected done ticket visible by default:\n%s", content)
@@ -187,7 +187,7 @@ func TestQueueModelTChordDoesNotCollideWithClearKeymaps(t *testing.T) {
 	done := tickettest.TicketPath(root, "alpha", "01-done.md")
 	open := tickettest.TicketPath(root, "alpha", "02-open.md")
 	checked := map[string]bool{done: true, open: true}
-	m := selectFirstQueueTicketRow(t, loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked)))
+	m := selectFirstQueueTicketRow(t, loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked)))
 
 	start := m.rows.Tree.SelectedIndex()
 	updated, _ := m.Update(tea.KeyPressMsg{Code: 't', Text: "t"})
@@ -241,7 +241,7 @@ func TestQueueEditChordLaunchesEditorOnSelectedTicket(t *testing.T) {
 
 	for _, tt := range chords {
 		t.Run(tt.name, func(t *testing.T) {
-			m := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+			m := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 
 			updated, _ := m.Update(tea.KeyPressMsg{Code: 'e', Text: "e"})
 			m = updated.(QueueModel)
@@ -270,7 +270,7 @@ func TestQueueEditChordCancelsOnEsc(t *testing.T) {
 	tickettest.WriteTicket(t, root, "alpha", "01-first.md", "Status: open\n\nBody.\n")
 	checked := map[string]bool{tickettest.TicketPath(root, "alpha", "01-first.md"): true}
 
-	m := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+	m := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 
 	updated, _ := m.Update(tea.KeyPressMsg{Code: 'e', Text: "e"})
 	m = updated.(QueueModel)

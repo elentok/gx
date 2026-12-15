@@ -5,12 +5,12 @@ import (
 	"testing"
 
 	"github.com/elentok/gx/tickets"
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/keys"
 	"github.com/elentok/gx/ui/tickets/internal/tickettest"
 	"github.com/elentok/gx/ui/tickets/preview"
 	"github.com/elentok/gx/ui/tickets/rowactions"
 	"github.com/elentok/gx/ui/tickets/sidebar"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 // stubClipboard swaps rowactions.ClipboardWrite for the test's duration, so
@@ -38,7 +38,7 @@ func selectEpicRow(t *testing.T, m *Model, name string) {
 func TestYank_EpicRowSummaryIsEpicName(t *testing.T) {
 	root := t.TempDir()
 	tickettest.WriteTicket(t, root, "my-epic", "01-first.md", "Status: open\n\nBody.\n")
-	m := deliverLoad(t, NewModel(root, ui.Settings{}, keys.New(nil)))
+	m := deliverLoad(t, NewModel(root, uisettings.Settings{}, keys.New(nil)))
 	selectEpicRow(t, &m, "my-epic")
 	got := stubClipboard(t)
 
@@ -52,7 +52,7 @@ func TestYank_EpicRowSummaryIsEpicName(t *testing.T) {
 func TestYank_EpicRowFilePathIsTicketMD(t *testing.T) {
 	root := t.TempDir()
 	tickettest.WriteTicket(t, root, "my-epic", "01-first.md", "Status: open\n\nBody.\n")
-	m := deliverLoad(t, NewModel(root, ui.Settings{}, keys.New(nil)))
+	m := deliverLoad(t, NewModel(root, uisettings.Settings{}, keys.New(nil)))
 	selectEpicRow(t, &m, "my-epic")
 	got := stubClipboard(t)
 

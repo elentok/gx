@@ -4,14 +4,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"strings"
+
 	"github.com/elentok/gx/claudeauth"
 	"github.com/elentok/gx/harness"
+	"github.com/elentok/gx/ralphloop/agent/agentargs"
+	"github.com/elentok/gx/ralphloop/agent/agentskill"
 	"github.com/elentok/gx/ralphloop/deps"
 	"github.com/elentok/gx/ralphloop/supervise"
 	"github.com/elentok/gx/ralphloop/supervise/startprompt"
 	"github.com/elentok/gx/ralphloop/ticketops"
-	"log/slog"
-	"strings"
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/events"
@@ -537,7 +540,7 @@ func stopConflictResolver(d deps.Deps, session *agentrunner.Session, resultErr *
 }
 
 func conflictPrompt(p iterationParams) string {
-	return agent.SkillPrompt(p.Agent, "gx-resolving-merge-conflicts", "")
+	return agentskill.SkillPrompt(p.Agent, "gx-resolving-merge-conflicts", "")
 }
 
 // startConflictResolver starts the conflict-resolution agent label in the
@@ -557,7 +560,7 @@ func startConflictResolver(d deps.Deps, p iterationParams, label, resumeID, prom
 		Cwd:             p.FeatureWorktree,
 		Kind:            agentrunner.Kind(p.Agent),
 		ResumeSessionID: resumeID,
-		Args:            harness.WritableDirectoryArgs(agentrunner.Kind(p.Agent), agent.AgentArgs(p.Agent, p.FeatureWorktree, p.ScratchDir, p.FeatureBranch, p.Model, p.Effort, p.CodexPassEnv, codexRoots...), p.WritableDirectories, d.SessionHomes.Claude, d.SessionHomes.Codex, p.FeatureWorktree),
+		Args:            harness.WritableDirectoryArgs(agentrunner.Kind(p.Agent), agentargs.AgentArgs(p.Agent, p.FeatureWorktree, p.ScratchDir, p.FeatureBranch, p.Model, p.Effort, p.CodexPassEnv, codexRoots...), p.WritableDirectories, d.SessionHomes.Claude, d.SessionHomes.Codex, p.FeatureWorktree),
 	}, prompt, startprompt.Hooks{
 		OnFail: func(attempt int, kind events.Kind, err error) {
 			p.logLaunchFailed(label, attempt, kind, err)

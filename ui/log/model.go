@@ -7,7 +7,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/elentok/gx/git"
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/commit"
 	"github.com/elentok/gx/ui/commitops"
 	"github.com/elentok/gx/ui/gitops"
@@ -15,6 +14,7 @@ import (
 	"github.com/elentok/gx/ui/keys"
 	"github.com/elentok/gx/ui/search"
 	"github.com/elentok/gx/ui/splitview"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 const maxLogEntries = 250
@@ -45,7 +45,7 @@ type row struct {
 
 type Model struct {
 	worktreeRoot     string
-	settings         ui.Settings
+	settings         uisettings.Settings
 	compiledRefRules []compiledRefRule
 	compiledHideRefs []*regexp.Regexp
 	startRef         string
@@ -91,7 +91,7 @@ type Model struct {
 	statusUntracked int
 }
 
-func NewModel(worktreeRoot, startRef string, settings ui.Settings, filter LogFilter, extraKeys keys.Manager) Model {
+func NewModel(worktreeRoot, startRef string, settings uisettings.Settings, filter LogFilter, extraKeys keys.Manager) Model {
 	m := Model{
 		worktreeRoot:     worktreeRoot,
 		settings:         settings,

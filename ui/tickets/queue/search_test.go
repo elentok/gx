@@ -11,6 +11,7 @@ import (
 	"github.com/elentok/gx/ui/search"
 	"github.com/elentok/gx/ui/tickets/internal/tickettest"
 	rowspkg "github.com/elentok/gx/ui/tickets/queue/rows"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 func TestQueueSearch_SlashEntersInputMode(t *testing.T) {
@@ -19,7 +20,7 @@ func TestQueueSearch_SlashEntersInputMode(t *testing.T) {
 	tickettest.WriteTicket(t, root, "alpha", "01-first.md", "Status: open\n\nBody.\n")
 	checked := map[string]bool{tickettest.TicketPath(root, "alpha", "01-first.md"): true}
 
-	m := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+	m := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 
 	updated, _ := m.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
 	m = updated.(QueueModel)
@@ -39,7 +40,7 @@ func TestQueueSearch_TypedCharactersFilterAndHighlight(t *testing.T) {
 		tickettest.TicketPath(root, "alpha", "02-second.md"): true,
 	}
 
-	m := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+	m := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 
 	for _, r := range "/first" {
 		updated, _ := m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
@@ -82,7 +83,7 @@ func TestQueueSearch_MatchesEpicHeaderRows(t *testing.T) {
 		tickettest.TicketPath(root, "beta", "01-other.md"):        true,
 	}
 
-	m := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+	m := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 
 	for _, r := range "/alpha" {
 		updated, _ := m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
@@ -109,7 +110,7 @@ func TestQueueSearch_EscExitsSearchMode(t *testing.T) {
 	tickettest.WriteTicket(t, root, "alpha", "01-first.md", "Status: open\n\nBody.\n")
 	checked := map[string]bool{tickettest.TicketPath(root, "alpha", "01-first.md"): true}
 
-	m := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+	m := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 
 	updated, _ := m.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
 	m = updated.(QueueModel)
@@ -133,7 +134,7 @@ func TestQueueSearch_EnterExitsInputButKeepsResults(t *testing.T) {
 	tickettest.WriteTicket(t, root, "alpha", "01-first.md", "Status: open\n\nBody.\n")
 	checked := map[string]bool{tickettest.TicketPath(root, "alpha", "01-first.md"): true}
 
-	m := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+	m := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 
 	for _, r := range "/first" {
 		updated, _ := m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
@@ -161,7 +162,7 @@ func TestQueueSearch_DigitsTypeIntoQueryNotBoundKeys(t *testing.T) {
 	tickettest.WriteTicket(t, root, "alpha", "01-first.md", "Status: open\n\nBody.\n")
 	checked := map[string]bool{tickettest.TicketPath(root, "alpha", "01-first.md"): true}
 
-	m := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+	m := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 
 	updated, _ := m.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
 	m = updated.(QueueModel)
@@ -188,7 +189,7 @@ func TestQueueSearch_MatchesTicketIDAndEpicName(t *testing.T) {
 		tickettest.TicketPath(root, "beta", "01-other.md"):   true,
 	}
 
-	m := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+	m := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 
 	m.search.Start("27")
 	m.recomputeQueueSearchMatches()

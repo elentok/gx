@@ -12,11 +12,12 @@ import (
 	"github.com/elentok/gx/ui/keys"
 	"github.com/elentok/gx/ui/tickets/internal/tickettest"
 	"github.com/elentok/gx/ui/tickets/rowfmt"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 func TestQueueHeaderHasNoPausedLineWhenRunning(t *testing.T) {
 	t.Parallel()
-	m := NewQueueModel("", ui.Settings{}, keys.Manager{})
+	m := NewQueueModel("", uisettings.Settings{}, keys.Manager{})
 	if got := ansi.Strip(m.header().BodyLines()[0]); strings.HasPrefix(got, "Paused.") {
 		t.Errorf("header = %q, want no paused line while the queue runs", got)
 	}
@@ -24,8 +25,8 @@ func TestQueueHeaderHasNoPausedLineWhenRunning(t *testing.T) {
 
 func TestQueueSpinnerFollowsNerdFontSetting(t *testing.T) {
 	t.Parallel()
-	plain := NewQueueModel("", ui.Settings{UseNerdFontIcons: false}, keys.Manager{})
-	nerd := NewQueueModel("", ui.Settings{UseNerdFontIcons: true}, keys.Manager{})
+	plain := NewQueueModel("", uisettings.Settings{UseNerdFontIcons: false}, keys.Manager{})
+	nerd := NewQueueModel("", uisettings.Settings{UseNerdFontIcons: true}, keys.Manager{})
 	if plain.implementSpinner.Spinner.Frames[0] != ui.ASCIIProgressSpinner.Frames[0] {
 		t.Fatalf("plain spinner frame = %q, want ASCII frames", plain.implementSpinner.Spinner.Frames[0])
 	}
@@ -46,7 +47,7 @@ func TestQueueModelEpicHeaderRendersStatusAndContextLines(t *testing.T) {
 		tickettest.TicketPath(root, "alpha", "01-first.md"):  true,
 		tickettest.TicketPath(root, "alpha", "02-second.md"): true,
 	}
-	m := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+	m := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 	content := ansi.Strip(m.View().Content)
 
 	if !strings.Contains(content, "Awaiting merge") || strings.Contains(content, "took") {
@@ -70,7 +71,7 @@ func TestQueueModelListRowsIndentMatchesHeaderIndent(t *testing.T) {
 	root := t.TempDir()
 	tickettest.WriteTicket(t, root, "alpha", "01-first.md", "Status: open\n\nBody.\n")
 	checked := map[string]bool{tickettest.TicketPath(root, "alpha", "01-first.md"): true}
-	m := selectFirstQueueTicketRow(t, loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked)))
+	m := selectFirstQueueTicketRow(t, loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked)))
 
 	var headerLine, rowLine string
 	for _, line := range m.queueBody(80) {
@@ -104,7 +105,7 @@ func TestQueueEpicHeaderOmitsCostForNonRunningEpic(t *testing.T) {
 	root := t.TempDir()
 	tickettest.WriteTicket(t, root, "alpha", "01-first.md", "Status: open\n\nBody.\n")
 	checked := map[string]bool{tickettest.TicketPath(root, "alpha", "01-first.md"): true}
-	m := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+	m := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 
 	headerLine := epicHeaderLine(t, m, "alpha")
 	if strings.Contains(headerLine, "$") {
@@ -126,7 +127,7 @@ func TestQueueEpicHeaderAppendsSummedCostForCompletedEpic(t *testing.T) {
 		tickettest.TicketPath(root, "alpha", "01-first.md"):  true,
 		tickettest.TicketPath(root, "alpha", "02-second.md"): true,
 	}
-	m := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+	m := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 
 	statusLine := epicStatusLineText(t, m)
 	if !strings.Contains(statusLine, "$43.00") {
@@ -175,7 +176,7 @@ func layoutBody(t *testing.T, width int, epicNames ...string) (QueueModel, []str
 		checked[tickettest.TicketPath(root, name, "01-first.md")] = true
 		checked[tickettest.TicketPath(root, name, "02-second.md")] = true
 	}
-	m := loadQueueModel(t, withChecked(NewQueueModel(root, ui.Settings{}, keys.Manager{}), checked))
+	m := loadQueueModel(t, withChecked(NewQueueModel(root, uisettings.Settings{}, keys.Manager{}), checked))
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: width, Height: 40})
 	m = updated.(QueueModel)
 	sidebarW, _ := m.preview.PanelWidths(m.width)

@@ -17,10 +17,10 @@ import (
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/testutil"
-	"github.com/elentok/gx/ui"
 	agentsui "github.com/elentok/gx/ui/agents"
 	"github.com/elentok/gx/ui/nav"
 	"github.com/elentok/gx/ui/tickets/tabapi"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 // fakeServerClient answers the handshake from fields; the tab calls the
@@ -87,7 +87,7 @@ func newServerShellOn(t *testing.T, client ServerClient, tab nav.TabID) Model {
 		InitialRoute:       nav.ViewState{Tab: tab, WorktreeRoot: repoDir},
 		ActiveWorktreePath: repoDir,
 		Server:             &ServerDeps{Client: client, Sessions: fakeSessions{}, Queue: queue, Reads: reads, Build: "test"},
-		Settings: ui.Settings{
+		Settings: uisettings.Settings{
 			TicketStore: t.TempDir(),
 			Dirs:        config.DirsFrom([]string{"HOME=" + t.TempDir()}),
 		},

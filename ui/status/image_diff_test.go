@@ -15,6 +15,7 @@ import (
 	"github.com/elentok/gx/ui/imagediff"
 	"github.com/elentok/gx/ui/kittygraphics"
 	"github.com/elentok/gx/ui/status/diffarea"
+	"github.com/elentok/gx/ui/uisettings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -47,7 +48,7 @@ func supportedCapability() kittygraphics.Capability {
 // image.png, focused on its diff so renderDiffPane/Update exercise the
 // image-diff lifecycle. Detection, blob fetching and terminal writes are
 // stubbed so tests don't touch the real terminal or call out to git twice.
-func newImageDiffTestModel(t *testing.T, repo string, settings ui.Settings, capability kittygraphics.Capability, old, new []byte) (*Model, *imageDiffSpies) {
+func newImageDiffTestModel(t *testing.T, repo string, settings uisettings.Settings, capability kittygraphics.Capability, old, new []byte) (*Model, *imageDiffSpies) {
 	t.Helper()
 	m := newTestModel(repo, settings, "")
 	m.ready = true

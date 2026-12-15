@@ -6,8 +6,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/keys"
+	"github.com/elentok/gx/ui/uisettings"
 	"github.com/elentok/gx/version"
 )
 
@@ -220,8 +220,8 @@ func TestHelpViewShowsVersionInBottomBorder(t *testing.T) {
 func TestHelpAboutSectionRendersProviderLinesAtTop(t *testing.T) {
 	t.Parallel()
 	m := helpWithBindings()
-	m.about = func() []ui.AboutLine {
-		return []ui.AboutLine{{Label: "server", Value: "running"}, {Label: "pid", Value: "42"}}
+	m.about = func() []uisettings.AboutLine {
+		return []uisettings.AboutLine{{Label: "server", Value: "running"}, {Label: "pid", Value: "42"}}
 	}
 	m.Open(100, 40)
 	lines := strings.Split(ansi.Strip(m.Viewport.View()), "\n")

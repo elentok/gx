@@ -6,7 +6,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/testutil"
-	"github.com/elentok/gx/ui"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 // deliverTrunk runs cmd (unwrapping tea.BatchMsg) and feeds any
@@ -37,7 +37,7 @@ func TestTrunkResolvesAsync(t *testing.T) {
 	}
 	projectDir, store := testutil.RegisterProject(t, repo.Root, "develop")
 
-	m := newTestModelWithFilter(repoDir, "HEAD", "", ui.Settings{UseNerdFontIcons: true, TicketStore: store})
+	m := newTestModelWithFilter(repoDir, "HEAD", "", uisettings.Settings{UseNerdFontIcons: true, TicketStore: store})
 	if m.trunk != "" {
 		t.Fatalf("trunk = %q before the load cmd ran, want none", m.trunk)
 	}

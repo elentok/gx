@@ -9,13 +9,13 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/elentok/gx/config"
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/agents/jump"
 	"github.com/elentok/gx/ui/agents/terminal"
 	"github.com/elentok/gx/ui/help"
 	"github.com/elentok/gx/ui/keys"
 	"github.com/elentok/gx/ui/nav"
 	"github.com/elentok/gx/ui/notify"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 // digitTabs is the shell's tab order, so leader 1-8 matches plain 1-8.
@@ -67,14 +67,14 @@ var sidebarBindings = []keys.Binding{
 	{Seq: []string{"?"}, Title: "help"},
 }
 
-func leaderKeys(s ui.Settings) []string {
+func leaderKeys(s uisettings.Settings) []string {
 	if len(s.Agents.LeaderKey) == 0 {
 		return []string{config.DefaultLeaderKey}
 	}
 	return s.Agents.LeaderKey
 }
 
-func focusSidebarKeys(s ui.Settings) []string {
+func focusSidebarKeys(s uisettings.Settings) []string {
 	if len(s.Agents.FocusSidebarKey) == 0 {
 		return []string{config.DefaultFocusSidebarKey}
 	}
@@ -83,7 +83,7 @@ func focusSidebarKeys(s ui.Settings) []string {
 
 // leaderBindingsFor is leaderBindings with the focus-sidebar key named on the
 // switch-focus row, its one-key alternative.
-func leaderBindingsFor(s ui.Settings) []keys.Binding {
+func leaderBindingsFor(s uisettings.Settings) []keys.Binding {
 	bs := slices.Clone(leaderBindings)
 	for i, b := range bs {
 		if b.Keys() == "tab" {

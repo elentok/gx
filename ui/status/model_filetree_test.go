@@ -3,9 +3,9 @@ package status
 import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/elentok/gx/testutil"
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/status/diffarea"
 	"github.com/elentok/gx/ui/status/filetree"
+	"github.com/elentok/gx/ui/uisettings"
 	"testing"
 )
 
@@ -265,7 +265,7 @@ func TestNewWithInitialPathSelectsFileAndKeepsFiletreeFocus(t *testing.T) {
 	testutil.WriteFile(t, repo, "dir/a.txt", "one\n")
 	testutil.WriteFile(t, repo, "dir/b.txt", "two\n")
 
-	m := newTestModel(repo, ui.Settings{
+	m := newTestModel(repo, uisettings.Settings{
 		DiffContextLines: 1,
 		UseNerdFontIcons: true,
 	}, "dir/b.txt")
@@ -317,7 +317,7 @@ func TestNavigationStartupDefersInitialDiffLoad(t *testing.T) {
 	repo := testutil.TempRepo(t)
 	testutil.WriteFile(t, repo, "dirty.txt", "dirty\n")
 
-	m := newTestModel(repo, ui.Settings{EnableNavigation: true}, "")
+	m := newTestModel(repo, uisettings.Settings{EnableNavigation: true}, "")
 	if m.diffLoader.activeFilePath != "" {
 		t.Fatalf("expected initial navigation startup to skip diff load, got %q", m.diffLoader.activeFilePath)
 	}

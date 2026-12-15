@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/ui/keys"
 	"github.com/elentok/gx/ui/nav"
 	"github.com/elentok/gx/ui/tickets/internal/tickettest"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 // hoverFixture drives the Tickets and Queue tabs through the same hover cases.
@@ -30,7 +31,7 @@ func ticketsHoverFixture(t *testing.T) hoverFixture {
 	root := t.TempDir()
 	tickettest.WriteTicket(t, root, "my-epic", "01-first.md", "Status: open\n\nBody.\n")
 	tickettest.WriteTicket(t, root, "my-epic", "02-second.md", "Status: open\n\nBody.\n")
-	m := deliverLoad(t, NewModel(root, ui.Settings{}, keys.New(nil)))
+	m := deliverLoad(t, NewModel(root, uisettings.Settings{}, keys.New(nil)))
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	m = updated.(Model)
 	px, py, pw, ph := m.layout().previewRect()

@@ -7,11 +7,11 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/elentok/gx/server/wire/ops"
-	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/keys"
 	"github.com/elentok/gx/ui/notify"
 	"github.com/elentok/gx/ui/tickets/internal/tickettest"
 	"github.com/elentok/gx/ui/tickets/rowactions"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 // runKey sends a key and feeds the command's message back once.
@@ -113,7 +113,7 @@ func TestDefaultHarness_RefusalShowsMessage(t *testing.T) {
 }
 
 func TestDefaultHarness_NoServerWarnsAndOpensNothing(t *testing.T) {
-	m := NewQueueModel(t.TempDir(), ui.Settings{}, keys.New(nil))
+	m := NewQueueModel(t.TempDir(), uisettings.Settings{}, keys.New(nil))
 	next, cmd := m.Update(tea.KeyPressMsg{Code: 'H', Text: "H"})
 	if next.(QueueModel).harnessPicker.Open {
 		t.Fatal("picker opened without a server")

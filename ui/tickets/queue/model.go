@@ -24,13 +24,14 @@ import (
 	"github.com/elentok/gx/ui/tickets/rowfmt"
 	"github.com/elentok/gx/ui/tickets/tabapi"
 	"github.com/elentok/gx/ui/tree"
+	"github.com/elentok/gx/ui/uisettings"
 )
 
 // QueueModel renders a checked selection as dependency-aware epic waves.
 type QueueModel struct {
 	now          func() time.Time
 	worktreeRoot string
-	settings     ui.Settings
+	settings     uisettings.Settings
 	editor       rowactions.Editor
 	// server is the delivered state and the link it came over (Server).
 	server           Server
@@ -79,7 +80,7 @@ type QueueModel struct {
 	focusEpic string
 }
 
-func NewQueueModel(worktreeRoot string, settings ui.Settings, extraKeys keys.Manager) QueueModel {
+func NewQueueModel(worktreeRoot string, settings uisettings.Settings, extraKeys keys.Manager) QueueModel {
 	sp := spinner.New()
 	sp.Spinner = ui.ProgressSpinnerFor(settings.UseNerdFontIcons)
 	km := newQueueKeysManager()

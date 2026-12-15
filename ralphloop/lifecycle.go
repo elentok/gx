@@ -5,14 +5,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elentok/gx/ralphloop/deps"
-	"github.com/elentok/gx/ralphloop/supervise"
-	"github.com/elentok/gx/ralphloop/supervise/startprompt"
-	"github.com/elentok/gx/ralphloop/ticketops"
 	"os"
 	"path/filepath"
 	"slices"
 	"time"
+
+	"github.com/elentok/gx/ralphloop/agent/agentskill"
+	"github.com/elentok/gx/ralphloop/deps"
+	"github.com/elentok/gx/ralphloop/supervise"
+	"github.com/elentok/gx/ralphloop/supervise/startprompt"
+	"github.com/elentok/gx/ralphloop/ticketops"
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/agentrunner/claudeui"
@@ -670,7 +672,7 @@ func stallNudgeText(d deps.Deps, o OneIteration, w IterationWorktree, s agentrun
 	if err != nil || status.SessionID == "" {
 		return idleNudgeText(o)
 	}
-	launch := agent.SkillPrompt(o.Agent, agent.LaunchSkill(o.Ticket, agent.DefaultWorkerSkill), ticketAddress(o.Ticket))
+	launch := agentskill.SkillPrompt(o.Agent, agentskill.LaunchSkill(o.Ticket, agent.DefaultWorkerSkill), ticketAddress(o.Ticket))
 	recorded, known, err := d.ReadLaunchRecorded(o.Agent, w.Path, status.SessionID, launch)
 	if err != nil || recorded || (!known && o.Agent != agent.AgentCodex) {
 		return idleNudgeText(o)
