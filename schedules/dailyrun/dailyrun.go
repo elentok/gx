@@ -43,6 +43,10 @@ type Options struct {
 	// Check runs the full check in dir, which takes the Check lock exclusive,
 	// and returns its exit code.
 	Check func(ctx context.Context, dir string) (int, error)
+	// OnRed runs after a red check is stored, while the worktree still exists:
+	// it reruns the failing tests there and files the ticket.
+	// prev is the Schedule's record from before this run.
+	OnRed func(ctx context.Context, tip string, prev Record) error
 }
 
 // Run does the steps of the verb and returns the exit code to use. An error
@@ -66,7 +70,7 @@ func Run(ctx context.Context, o Options) (int, error) {
 		return SkipExitCode, nil
 	}
 
-	tree := filepath.Join(o.StateDir, "schedules", "daily-tree", o.Project+"--"+o.Slug)
+	tree := treePath(o.StateDir, o.Project, o.Slug)
 	removeTree(top, tree) // a killed earlier run may have left it
 	if err := os.MkdirAll(filepath.Dir(tree), 0o700); err != nil {
 		return ExitRed, err
@@ -81,6 +85,7 @@ func Run(ctx context.Context, o Options) (int, error) {
 		return ExitRed, err
 	}
 	now := o.Now()
+	prev := rec
 	if green {
 		rec.LastGreenCommit, rec.LastGreenAt, rec.OutputLink = tip, now, o.OutputLink
 	} else {
@@ -91,6 +96,11 @@ func Run(ctx context.Context, o Options) (int, error) {
 	}
 	if green {
 		return ExitGreen, nil
+	}
+	if o.OnRed != nil {
+		if err := o.OnRed(ctx, tip, prev); err != nil {
+			fmt.Fprintf(o.Out, "could not file the red-run ticket: %v\n", err)
+		}
 	}
 	return ExitRed, nil
 }

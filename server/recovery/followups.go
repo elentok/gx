@@ -174,14 +174,30 @@ func SourceEpics(projectDir func(project string) (string, error), from tickets.A
 // in source, a description of the place. A new follow-up records sourceEpics
 // (project:epic, which may be of another project) and a repeat records none.
 func WriteFollowUpIn(epicPath, source string, f ticketwrite.FollowUp, sourceEpics ...string) (string, error) {
+	return fileDeduped(epicPath, f, func(evidence string) string {
+		return countRepeat(evidence, source, time.Now().Format("2006-01-02"))
+	}, sourceEpics)
+}
+
+// FileKeyed files f as a draft research ticket into the epic at epicPath, made
+// when missing. A repeat of f.Key adds note as one new paragraph to the Evidence
+// of the open draft or unbuilt ticket carrying the key, and files nothing. It
+// returns the path of the ticket filed or noted. The ticket is a draft research
+// bug, as a follow-up is.
+func FileKeyed(epicPath string, f ticketwrite.FollowUp, note string, sourceEpics ...string) (string, error) {
+	return fileDeduped(epicPath, f, func(evidence string) string {
+		return appendEntry(evidence, note)
+	}, sourceEpics)
+}
+
+// fileDeduped notes a repeat of f.Key with note, or files f as a new draft.
+func fileDeduped(epicPath string, f ticketwrite.FollowUp, note func(evidence string) string, sourceEpics []string) (string, error) {
 	epic, unlock, err := lockDraftEpic(epicPath)
 	if err != nil {
 		return "", err
 	}
 	defer unlock()
-	path, found, err := noteOccurrence(epicPath, f.Key, func(evidence string) string {
-		return countRepeat(evidence, source, time.Now().Format("2006-01-02"))
-	})
+	path, found, err := noteOccurrence(epicPath, f.Key, note)
 	if found || err != nil {
 		return path, err
 	}

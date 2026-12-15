@@ -189,6 +189,9 @@ func (sc *Scheduler) runShell(req ShellRequest, l *runLimit) {
 	switch {
 	case l.timedOut.Load():
 		status, reason = RunFailed, ReasonRunLimit
+		if l.daily {
+			sc.unfinished(l.key, dailyrun.TimedOut, req.OutputPath, sc.now())
+		}
 	case l.daily && err == nil && code == dailyrun.SkipExitCode:
 		status, reason, reasonText = RunSkipped, ReasonTrunkUnchanged, lastLine(req.OutputPath)
 	case err != nil || code != 0:

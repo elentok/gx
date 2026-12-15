@@ -44,6 +44,7 @@ func newDailyRun(d Deps) *cobra.Command {
 			code, err := dailyrun.Run(ctx, dailyrun.Options{
 				Dir: dir, StateDir: stateDir, Project: args[0], Slug: args[1], OutputLink: output,
 				Out: out, Env: d.Env.Env, Now: time.Now,
+				OnRed: onRed(d, dir, args[0], args[1], output, time.Now),
 				Setup: func(tree string) ([]string, error) {
 					return check.LoadSetup(tree, func() (json.RawMessage, error) { return nil, nil })
 				},

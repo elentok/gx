@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // ErrRefNotFound is returned by RevParse when ref does not resolve, as opposed
@@ -45,6 +46,15 @@ func MergeBase(dir, refA, refB string) (string, error) {
 func ShortHash(dir, ref string) (string, error) {
 	out, _, err := run.Exec(dir, []string{"rev-parse", "--short", ref})
 	return out, err
+}
+
+// CommitTime is the committer time of ref.
+func CommitTime(dir, ref string) (time.Time, error) {
+	out, _, err := run.Exec(dir, []string{"show", "-s", "--format=%cI", ref})
+	if err != nil {
+		return time.Time{}, err
+	}
+	return time.Parse(time.RFC3339, strings.TrimSpace(out))
 }
 
 // CommitSubjects returns the subjects of fromExclusive..toRef, oldest first.
