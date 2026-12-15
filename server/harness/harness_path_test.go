@@ -43,7 +43,7 @@ func newPathRig(t *testing.T, scope, pathRow string) pathRig {
 	cfgPath := filepath.Join(t.TempDir(), "config.json")
 	servertest.WriteConfig(t, cfgPath, store, global)
 	pty := runnerfake.NewRunner()
-	h := servertest.StartWithStore(t, store, servertest.WithRunner(rigs.NewNamedFake(pty, "pty")), servertest.WithConfigFile(cfgPath))
+	h := servertest.StartWithStore(t, store, servertest.WithRunner(rigs.NewNamedFake(pty, "pty")), servertest.WithConfigFile(cfgPath), servertest.WithTestHolder())
 	servertest.Reload(t, h)
 	return pathRig{h: h, pty: pty, store: store}
 }

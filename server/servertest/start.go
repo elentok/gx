@@ -97,6 +97,10 @@ func startWith(t *testing.T, store string, opts ...func(*server.Config)) *Harnes
 	h.cfg.Models = commandlist.NewModelCache(commandlist.ModelCacheDeps{Claude: noModels, Codex: noModels})
 	// The merge locks go under the stateDir, not the real home's state dir.
 	h.cfg.Env = dirs.Env
+	// Never the server's own default, `<test binary> agent-holder`: a test
+	// binary ignores that argument and re-runs its whole suite, forever. A
+	// test that launches a pty session passes WithTestHolder.
+	h.cfg.Holder = []string{"/nonexistent/servertest-no-holder"}
 	// The holders end with this test process, unless a test passes another pid.
 	h.cfg.Env = append(h.cfg.Env, TestPidEnv+"="+strconv.Itoa(os.Getpid()))
 	// The fake program's side channels, per test rather than shared on the machine.
