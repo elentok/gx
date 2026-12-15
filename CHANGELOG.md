@@ -1,14 +1,18 @@
 # Changelog
 
-## Unreleased
+## v0.59.7 - 2026-12-15
+
+### Breaking
+
+- Two chords moved: Focus sidebar is now Leader then `b`, and Big prompt box is now Leader then Shift+`B`. Update your muscle memory.
 
 ### Features
 
 - You can now star a sidebar row, card or draft with Leader then `s`. The star is kept by the server, so every machine shows it.
 
-### Changes
+### Fixes
 
-- Two chords moved, on purpose, and this breaks muscle memory: Focus sidebar is now Leader then `b` and Big prompt box is now Leader then Shift+`B`.
+- You can now prompt a Queue agent from the composer when it is idle. Before, it answered "no session". The unknown-session text now says why.
 
 ## v0.59.6 - 2026-12-14
 
