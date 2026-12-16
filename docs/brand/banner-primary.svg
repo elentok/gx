@@ -13,7 +13,7 @@
   <rect width="1280" height="640" fill="url(#bg)"/>
   <ellipse cx="975" cy="315" rx="370" ry="350" fill="url(#glow)"/>
   <image href="wordmark-banner-master.png" x="90" y="109" width="500" height="270" preserveAspectRatio="xMidYMid meet"/>
-  <text x="340" y="454" text-anchor="middle" fill="#edf4ff" font-family="Avenir Next, Helvetica Neue, sans-serif" font-size="42" font-weight="700">Agentic development platform</text>
+  <text x="340" y="454" text-anchor="middle" fill="#edf4ff" font-family="Avenir Next, Helvetica Neue, sans-serif" font-size="42" font-weight="700">Agentic software factory</text>
   <text x="340" y="511" text-anchor="middle" fill="#6cb4ff" font-family="Avenir Next, Helvetica Neue, sans-serif" font-size="42" font-weight="700">for desktop and mobile</text>
   <image href="mascot-transparent.png" x="700" y="32" width="548" height="548"/>
 </svg>

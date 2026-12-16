@@ -8,7 +8,7 @@
   <img src="docs/logo-light.png" alt="gx" width="520" />
 </picture>
 
-_gx_ is an agentic development platform for desktop and mobile.
+_gx_ is an agentic software factory for desktop and mobile.
 
 - **Autonomous implementation.** The ralph loop gives each ticket its own worktree and branch. It runs code review, spec review and verification before the work lands.
 - **Smart-zone aware agents.** gx pauses and compacts a session before its context reaches the smart-zone ceiling.
