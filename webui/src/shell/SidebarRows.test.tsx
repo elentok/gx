@@ -855,21 +855,20 @@ test("judge rows omit questions, show status, and link to the Follow-ups page", 
       waiting: [followUp("p:follow-ups/04", { state: "waiting", waiting_on: ["p:blog"] })],
     },
   )
-  const failedRow = await body().findByRole("link", { name: /Title p:follow-ups\/02/ })
+  const waiting = await body().findByRole("link", { name: /1 follow-up waiting for blog/ })
   expect(body().queryByRole("link", { name: /Title p:follow-ups\/01/ })).toBeNull()
+  expect(body().queryByRole("link", { name: /Title p:follow-ups\/02/ })).toBeNull()
   expect(
-    getComputedStyle(within(failedRow).getByText("Title p:follow-ups/02")).fontWeight,
+    getComputedStyle(within(waiting).getByText("1 follow-up waiting for blog")).fontWeight,
   ).not.toContain("bold")
-  expect(failedRow.getAttribute("href")).toBe("#/follow-ups?item=p%3Afollow-ups%2F02")
-  expect(within(failedRow).getByRole("img", { name: "Judge" })).toBeTruthy()
-  expect(failedRow.textContent).toContain("Failed·p")
+  expect(within(waiting).getByRole("img", { name: "Judge" })).toBeTruthy()
+  expect(waiting.textContent).toContain("1 failed·Queued·p")
+  expect(waiting.getAttribute("href")).toBe("#/follow-ups?project=p")
   expect(body().getByRole("link", { name: /Title p:follow-ups\/03/ }).textContent).toContain(
     "Judging·p",
   )
-  const waiting = body().getByRole("link", { name: /1 follow-up waiting for blog/ })
-  expect(waiting.textContent).toContain("Queued·p")
-  expect(waiting.getAttribute("href")).toBe("#/follow-ups?project=p")
   expect(body().queryByRole("link", { name: /Title p:follow-ups\/04/ })).toBeNull()
+  const failedRow = waiting
   const li = failedRow.closest("li")!
   expect(within(li).queryByRole("button")).toBeNull()
   expect(getComputedStyle(failedRow).minHeight).toBe("46px")
@@ -959,12 +958,8 @@ test("By project: headers name projects, line 2 is the status alone, judge rows 
   const alpha = body().getByRole("link", { name: /Alpha/ })
   expect(textOf(alpha)).toBe("AlphaWorking")
   expect(headerOf(alpha)).toBe("q")
-  const failed = body().getByRole("link", { name: /Title p:follow-ups\/02/ })
-  expect(textOf(failed)).toContain("Failed")
-  expect(textOf(failed)).not.toContain("·")
-  expect(headerOf(failed)).toBe("p")
   const queued = body().getByRole("link", { name: /1 follow-up waiting for blog/ })
-  expect(textOf(queued)!.endsWith("Queued")).toBe(true)
+  expect(textOf(queued)!.endsWith("1 failed·Queued")).toBe(true)
   expect(headerOf(queued)).toBe("p")
   fireEvent.click(body().getByRole("button", { name: "On hold (2)" }))
   const busy = body().getByRole("link", { name: /Busy/ })
@@ -983,11 +978,8 @@ test("By status: headers name statuses, line 2 is the project alone, judge rows 
   const loner = body().getByRole("link", { name: /loner/ })
   expect(textOf(loner)).toBe("loner")
   expect(headerOf(loner)).not.toBeNull()
-  const failed = body().getByRole("link", { name: /Title p:follow-ups\/02/ })
-  expect(textOf(failed)).toContain("Failed·p")
-  expect(headerOf(failed)).toBeNull()
   const queued = body().getByRole("link", { name: /1 follow-up waiting for blog/ })
-  expect(textOf(queued)!.endsWith("Queued·p")).toBe(true)
+  expect(textOf(queued)!.endsWith("1 failed·Queued·p")).toBe(true)
   expect(headerOf(queued)).toBeNull()
   fireEvent.click(body().getByRole("button", { name: "On hold (2)" }))
   const busy = body().getByRole("link", { name: /Busy/ })
@@ -1001,7 +993,31 @@ test("By name: rows read the status and the project again, with no headers", asy
   expect(textOf(blog)).toBe("BlogWaiting on review·p")
   expect(textOf(body().getByRole("link", { name: /Alpha/ }))).toBe("AlphaWorking·q")
   expect(headerOf(blog)).toBeNull()
-  expect(textOf(body().getByRole("link", { name: /Title p:follow-ups\/02/ }))).toContain("Failed·p")
+  expect(textOf(body().getByRole("link", { name: /1 follow-up waiting for blog/ }))).toContain(
+    "1 failed·Queued·p",
+  )
+})
+
+test("a project with failures and nothing waiting gets one failed row", async () => {
+  setup(
+    "desktop",
+    "/",
+    [],
+    { sessions: [], placements: [] },
+    {
+      asking: [],
+      failed: [
+        followUp("s:follow-ups/01", { project: "s", state: "failed" }),
+        followUp("s:follow-ups/02", { project: "s", state: "failed" }),
+      ],
+      judging: [],
+      waiting: [],
+    },
+  )
+  const row = await body().findByRole("link", { name: /2 follow-ups failed/ })
+  expect(row.textContent).toContain("Failed·s")
+  expect(row.getAttribute("href")).toBe("#/follow-ups?project=s")
+  expect(body().queryByRole("link", { name: /Title s:follow-ups/ })).toBeNull()
 })
 
 test("on a phone a tap on a judge row closes the sliding sidebar", async () => {

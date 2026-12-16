@@ -40,7 +40,11 @@ describe("judge rows", () => {
   })
   const followUps = {
     asking: [fu("p:follow-ups/01", "p")],
-    failed: [fu("q:follow-ups/02", "q", { state: "failed" })],
+    failed: [
+      fu("q:follow-ups/02", "q", { state: "failed" }),
+      fu("p:follow-ups/07", "p", { state: "failed" }),
+      fu("q:follow-ups/08", "q", { state: "failed" }),
+    ],
     judging: [fu("p:follow-ups/03", "p", { state: "judging" })],
     waiting: [
       fu("p:follow-ups/04", "p", { state: "waiting", waiting_on: ["p:blog"] }),
@@ -58,16 +62,26 @@ describe("judge rows", () => {
       ...over,
     })
 
-  it("lists failed, judging, then one waiting row per project and omits questions", () => {
+  it("lists judging rows, then one row per project and omits questions", () => {
     const m = build()
-    expect(m.judges.map((j) => [j.title, j.words])).toEqual([
-      ["T q:follow-ups/02", "Failed"],
-      ["T p:follow-ups/03", "Judging"],
-      ["2 follow-ups waiting for blog and 1 more", "Queued"],
-      ["1 follow-up waiting", "Queued"],
+    expect(m.judges.map((j) => [j.title, j.words, j.tone, j.failed])).toEqual([
+      ["T p:follow-ups/03", "Judging", "running", undefined],
+      ["2 follow-ups failed", "Failed", "paused", undefined],
+      ["2 follow-ups waiting for blog and 1 more", "Queued", "paused", 1],
+      ["1 follow-up waiting", "Queued", "muted", undefined],
     ])
-    expect(m.judges.map((j) => j.project)).toEqual(["q", "p", "p", "r"])
+    expect(m.judges.map((j) => j.project)).toEqual(["p", "q", "p", "r"])
+    expect(m.judges.map((j) => j.href)).toEqual([
+      "#/follow-ups?item=p%3Afollow-ups%2F03",
+      "#/follow-ups?project=q",
+      "#/follow-ups?project=p",
+      "#/follow-ups?project=r",
+    ])
     expect(m.judges.every((j) => j.group === undefined)).toBe(true)
+  })
+
+  it("has no row per failed follow-up", () => {
+    expect(build().judges.some((j) => j.title.startsWith("T q:"))).toBe(false)
   })
 
   it("reads a paced waiting follow-up like any other waiting one", () => {
@@ -157,17 +171,14 @@ describe("line 2 parts", () => {
     expect(f.draft.line2).toEqual(both)
     expect(f.held.line2).toEqual(both)
     expect(f.held.project).toBe("p")
-    expect(f.judges).toEqual([both, both])
+    expect(f.judges).toEqual([both])
   })
 
   it("By project shows status only on main and judge rows, both on held rows", () => {
     const f = flags(build("project"))
     expect(f.a).toEqual({ status: true, project: false })
     expect(f.held.line2).toEqual(both)
-    expect(f.judges).toEqual([
-      { status: true, project: false },
-      { status: true, project: false },
-    ])
+    expect(f.judges).toEqual([{ status: true, project: false }])
   })
 
   it("By status shows project only on main rows", () => {
@@ -177,7 +188,7 @@ describe("line 2 parts", () => {
     expect(f.chat).toEqual({ status: false, project: false })
     expect(s.rows.find((r) => r.title === "talk")!.project).toBe("")
     expect(f.held.line2).toEqual(both)
-    expect(f.judges).toEqual([both, both])
+    expect(f.judges).toEqual([both])
   })
 })
 

@@ -91,11 +91,14 @@ export function Line2({
   project,
   line2,
   dim,
+  failed,
 }: {
   status: StatusWords
   project: string
   line2: { status: boolean; project: boolean }
   dim?: boolean
+  /** A project row's failed follow-ups: a red "N failed" leads the status. */
+  failed?: number
 }) {
   return (
     <Box
@@ -107,6 +110,14 @@ export function Line2({
       lineHeight="16px"
       minH="16px"
     >
+      {line2.status && !!failed && (
+        <>
+          <Status status={{ words: `${failed} failed`, tone: "paused" }} dim={dim} fixed />
+          <Box as="span" aria-hidden="true" flexShrink={0} color="text.faint">
+            ·
+          </Box>
+        </>
+      )}
       {line2.status && <Status status={status} dim={dim} fixed />}
       {line2.status && line2.project && (
         <Box as="span" aria-hidden="true" flexShrink={0} color="text.faint">

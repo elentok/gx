@@ -122,7 +122,7 @@ export interface SidebarRow {
   addresses?: string[]
 }
 
-/** A failed or running judge, or a project's waiting follow-ups. */
+/** A running judge, or a project's waiting and failed follow-ups. */
 export interface JudgeRow {
   key: string
   title: string
@@ -139,6 +139,8 @@ export interface JudgeRow {
   group?: string
   /** A judge is running: the gavel taps. */
   working?: boolean
+  /** A waiting row's failed follow-ups: Line 2 leads with a red "N failed". */
+  failed?: number
 }
 
 export interface Sidebar {
@@ -195,10 +197,7 @@ export interface SidebarInput {
   followUps?: FollowUpList
 }
 
-const JUDGE_STATES = [
-  { state: FollowUpStateFailed, words: "Failed", tone: "paused" },
-  { state: FollowUpStateJudging, words: "Judging", tone: "running" },
-] as const
+const JUDGING = { words: "Judging", tone: "running" } as const
 
 /** The one line-2 rule: a part shows when it has text and its sort does not hide it. */
 const line2Parts = (
@@ -222,43 +221,54 @@ function waitingTitle(rows: FollowUpRow[]): string {
   const epics = [...new Set(rows.flatMap((r) => (r.waiting_on ?? []).map(epicName)))]
   const more = epics.length > 1 ? ` and ${epics.length - 1} more` : ""
   const forEpic = epics.length ? ` for ${epics[0]}${more}` : ""
-  return `${rows.length} ${rows.length === 1 ? "follow-up" : "follow-ups"} waiting${forEpic}`
+  return `${followUpCount(rows.length)} waiting${forEpic}`
 }
 
-/** Failed and judging rows, then one waiting row per project, in every workspace. */
+const followUpCount = (n: number) => `${n} ${n === 1 ? "follow-up" : "follow-ups"}`
+
+/** Judging rows, then one row per project with waiting or failed follow-ups, in every workspace. */
 function judgeRows(list: FollowUpList | undefined, byProject: boolean): JudgeRow[] {
   if (!list) return []
-  const open = JUDGE_STATES.flatMap(({ state, words, tone }) =>
-    (list[state] ?? []).map(
-      (r): JudgeRow => ({
-        key: `judge:${r.address}`,
-        title: r.title,
+  const judging = (list[FollowUpStateJudging] ?? []).map(
+    (r): JudgeRow => ({
+      key: `judge:${r.address}`,
+      title: r.title,
+      words: JUDGING.words,
+      status: JUDGING,
+      line2: judgeLine2(JUDGING.words, r.project, byProject),
+      tone: JUDGING.tone,
+      href: followUpHref(r.address),
+      project: r.project,
+      working: true,
+    }),
+  )
+  const projects = new Map<string, { failed: number; waiting: FollowUpRow[] }>()
+  const entry = (project: string) => {
+    const e = projects.get(project) ?? { failed: 0, waiting: [] }
+    projects.set(project, e)
+    return e
+  }
+  for (const r of list[FollowUpStateFailed] ?? []) entry(r.project).failed++
+  for (const r of list.waiting ?? []) entry(r.project).waiting.push(r)
+  return [
+    ...judging,
+    ...[...projects].map(([project, { failed, waiting }]): JudgeRow => {
+      // A project with nothing waiting shows its failures as the status; otherwise as a count.
+      const onlyFailed = waiting.length === 0
+      const words = onlyFailed ? "Failed" : "Queued"
+      const tone = onlyFailed ? "paused" : "muted"
+      return {
+        key: onlyFailed ? `failed:${project}` : `waiting:${project}`,
+        title: onlyFailed ? `${followUpCount(failed)} failed` : waitingTitle(waiting),
         words,
         status: { words, tone },
-        line2: judgeLine2(words, r.project, byProject),
-        tone,
-        href: followUpHref(r.address),
-        project: r.project,
-        ...(state === FollowUpStateJudging ? { working: true } : {}),
-      }),
-    ),
-  )
-  const waiting = new Map<string, FollowUpRow[]>()
-  for (const r of list.waiting ?? []) waiting.set(r.project, [...(waiting.get(r.project) ?? []), r])
-  return [
-    ...open,
-    ...[...waiting].map(
-      ([project, rows]): JudgeRow => ({
-        key: `waiting:${project}`,
-        title: waitingTitle(rows),
-        words: "Queued",
-        status: { words: "Queued", tone: "muted" },
-        line2: judgeLine2("Queued", project, byProject),
-        tone: "muted",
+        line2: judgeLine2(words, project, byProject),
+        tone: failed > 0 ? "paused" : "muted",
         href: followUpsProjectHref(project),
         project,
-      }),
-    ),
+        ...(!onlyFailed && failed > 0 ? { failed } : {}),
+      }
+    }),
   ]
 }
 

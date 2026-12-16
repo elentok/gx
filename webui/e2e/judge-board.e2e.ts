@@ -20,8 +20,9 @@ test("245. Judge board: sidebar, Epics and One-offs", async ({ page, start }) =>
   const sidebar = page.getByRole("complementary", { name: "Sidebar" })
   const judgeRows = sidebar.getByRole("link", { name: /^Judge / })
 
-  // Every judge row's frame is 46px high and has no menu.
-  await expect(judgeRows).toHaveCount(4)
+  // Every judge row's frame is 46px high and has no menu. The failed follow-up has no row of its own:
+  // it counts in its project's waiting row.
+  await expect(judgeRows).toHaveCount(3)
   for (const link of await judgeRows.all()) {
     const frame = link.locator("xpath=..")
     expect((await frame.boundingBox())!.height).toBe(46)
@@ -58,7 +59,7 @@ test("245. Judge board: sidebar, Epics and One-offs", async ({ page, start }) =>
   if ((await otherToggle.getAttribute("aria-expanded")) === "false") await otherToggle.click()
   await expect(otherToggle).toHaveAttribute("aria-expanded", "true")
   await expect(other.getByRole("link")).toHaveText([/fix-gx_cone-offs_s04/])
-  await expect(judgeRows).toHaveCount(4)
+  await expect(judgeRows).toHaveCount(3)
 
   // Closing an asking follow-up updates the count on the Epics card.
   await fixture.cli("tickets", "close", "gx:follow-ups/1052", "--reason", "fixed")
