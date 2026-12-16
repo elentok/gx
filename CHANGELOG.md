@@ -1,10 +1,21 @@
 # Changelog
 
-## Unreleased
+## v0.59.10 - 2026-12-16
+
+### Features
+
+- `gx check --auto` runs what the project's affected-verify setting asks for, either `--affected` or `--full`. Verify agents no longer run a full check on an affected project.
 
 ### Changes
 
 - `gx check --auto` in a later collect round now tests only what changed since the last passing `--auto` run of the epic, not since trunk.
+- The Working card in the web UI now has three fold levels, so you can choose how much detail it shows.
+- Switching mock variants in a prototype now replaces the history entry, so leaving a mock no longer takes many Backs.
+
+### Fixes
+
+- The affected-verify setting now shows under the project Checks editor. Before, it was hidden.
+- Link text in the stats sidebar is now readable.
 
 ## v0.59.9 - 2026-12-15
 
