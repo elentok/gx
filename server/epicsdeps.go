@@ -90,9 +90,13 @@ func epicsDeps(s *Server) epics.Deps {
 		CapHeld:     func(root queue.RootRef, e tickets.Epic) (wire.Explanation, bool) { return s.explain.CapHeld(root, e) },
 		AutoFFMerge: func(project string, e tickets.Epic) bool { return s.merger.AutoFFMerge(project, e) },
 		Delivery:    func(project string) string { return s.merger.Delivery(project) },
-		PRView:      s.PR.live,
-		PRReason:    s.prReasons.Reason,
-		PRActivity:  func(root queue.RootRef, e tickets.Epic) []wire.PRActivityEntry { return prflow.List(root.Project, e) },
+		RepoOf: func(project string) string {
+			_, repo, _ := s.projects.Of(project)
+			return repo
+		},
+		PRView:     s.PR.live,
+		PRReason:   s.prReasons.Reason,
+		PRActivity: func(root queue.RootRef, e tickets.Epic) []wire.PRActivityEntry { return prflow.List(root.Project, e) },
 		PRCIFix: func(e tickets.Epic) (time.Time, int) {
 			since, _ := prflow.ResetTime(e.Path)
 			perCheck, _ := prWatchHost{s}.CIFixCaps()

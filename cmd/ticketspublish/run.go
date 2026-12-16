@@ -125,7 +125,7 @@ func (d Deps) publishTickets(epicArg, manifestPath string, opts publishOptions, 
 		t := targets[i]
 		return func(epic tickets.Epic) (*publishPlan, error) {
 			env := ticketspec.NewLintEnv(co.Root, commands.Check)
-			scope := planScope{Design: design, Slice: t.Slice, Keys: keys, Earlier: map[string]publishedTicket{}}
+			scope := planScope{Design: design, Slice: t.Slice, Ranks: t.Ranks, Keys: keys, Earlier: map[string]publishedTicket{}}
 			for _, p := range plans[:i] {
 				// A Slice that failed to plan is already an error.
 				if p == nil {

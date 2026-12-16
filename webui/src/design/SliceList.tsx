@@ -1,4 +1,6 @@
 import { Box, Link } from "@chakra-ui/react"
+import { useState, type ReactNode } from "react"
+import { LuArrowDown, LuArrowUp } from "react-icons/lu"
 import {
   SliceStateMerged,
   SliceStateNeedsYou,
@@ -11,7 +13,10 @@ import {
 } from "../generated/epicslice"
 import { epicHref } from "../hrefs"
 import { slugOf } from "../slug"
+import { Button } from "../ui/button/Button"
 import { Chip } from "../ui/chip/Chip"
+import { refusalText, useWrite } from "../useWrite"
+import type { PostSliceOrder } from "./sliceOrder"
 import type { Tone } from "../ui/tone"
 
 const STATES: Record<SliceState, { word: string; tone: Tone }> = {
@@ -29,17 +34,67 @@ function needsText(needs: string[], slices: EpicSlice[]) {
   return `needs Slice${positions.length > 1 ? "s" : ""} ${positions.join(", ")}`
 }
 
+type Dir = "up" | "down"
+
+/** The move buttons of a row, drawn from the server's facts alone. */
+function Arrows({
+  slice,
+  refused,
+  onMove,
+}: {
+  slice: EpicSlice
+  refused?: Dir
+  onMove: (dir: Dir) => void
+}) {
+  if (!slice.arrows) return null
+  const name = slugOf(slice.address)
+  const button = (dir: Dir, live: boolean | undefined, icon: ReactNode) => (
+    <Button
+      emphasis="ghost"
+      tone="muted"
+      size="sm"
+      px="0"
+      w="32px"
+      justifyContent="center"
+      aria-label={`Move ${name} ${dir}`}
+      disabled={!live}
+      outline={refused === dir ? "2px solid" : undefined}
+      outlineColor="tone.deadlocked.fg"
+      onClick={() => onMove(dir)}
+    >
+      {icon}
+    </Button>
+  )
+  return (
+    <Box as="span" display="inline-flex" gap="4px">
+      {button("up", slice.up_live, <LuArrowUp />)}
+      {button("down", slice.down_live, <LuArrowDown />)}
+    </Box>
+  )
+}
+
 function SliceRow({
   slice,
   position,
   needs,
   wide,
+  refused,
+  refusal,
+  onMove,
 }: {
   slice: EpicSlice
   position: number
   needs: string
   wide: boolean
+  refused?: Dir
+  refusal?: string
+  onMove: (dir: Dir) => void
 }) {
+  const arrows = (
+    <Box as="span" minW={wide ? "68px" : undefined} display="inline-flex" justifyContent="flex-end">
+      <Arrows slice={slice} refused={refused} onMove={onMove} />
+    </Box>
+  )
   const state = slice.state && STATES[slice.state]
   const number = (
     <Box as="span" w="20px" flexShrink={0} color="text.dim">
@@ -107,6 +162,7 @@ function SliceRow({
           {need}
           {pill}
           {count}
+          {arrows}
         </Box>
       ) : (
         <Box display="flex" flexDirection="column" gap="6px">
@@ -116,6 +172,7 @@ function SliceRow({
               {name}
               {title}
             </Box>
+            {arrows}
           </Box>
           <Box
             display="flex"
@@ -131,12 +188,51 @@ function SliceRow({
           </Box>
         </Box>
       )}
+      {refusal && (
+        <Box
+          as="p"
+          data-mock-part="refusal"
+          role="alert"
+          m="0"
+          mt="6px"
+          pl="28px"
+          fontSize="14px"
+          color="tone.deadlocked.fg"
+        >
+          {refusal}
+        </Box>
+      )}
     </Box>
   )
 }
 
-/** A split Design's Slices in list order. Every word and count is the server's. */
-export function SliceList({ slices, wide }: { slices: EpicSlice[]; wide: boolean }) {
+/**
+ * A split Design's Slices in list order. Every word, count and button is the server's: a press
+ * sends the whole new order, and a refusal shows at the pressed row.
+ */
+export function SliceList({
+  design,
+  slices,
+  wide,
+  reorder,
+  onMoved,
+}: {
+  design: string
+  slices: EpicSlice[]
+  wide: boolean
+  reorder: PostSliceOrder
+  onMoved: () => void
+}) {
+  const write = useWrite({ toastRefusal: false })
+  const [pressed, setPressed] = useState<{ address: string; dir: Dir }>()
+  const move = (index: number, dir: Dir) => {
+    const to = dir === "up" ? index - 1 : index + 1
+    const epics = slices.map((s) => slugOf(s.address))
+    ;[epics[index], epics[to]] = [epics[to], epics[index]]
+    setPressed({ address: slices[index].address, dir })
+    void write.run(() => reorder({ design, epics }), { onDone: onMoved })
+  }
+  const failure = write.refusal ? refusalText(write.refusal) : write.error
   return (
     <Box data-mock-part="slices" display="flex" flexDirection="column" gap="8px">
       <Box display="flex" alignItems="center" minH="32px">
@@ -159,6 +255,9 @@ export function SliceList({ slices, wide }: { slices: EpicSlice[]; wide: boolean
             position={i + 1}
             needs={needsText(s.needs ?? [], slices)}
             wide={wide}
+            refused={failure && pressed?.address === s.address ? pressed.dir : undefined}
+            refusal={failure && pressed?.address === s.address ? failure : undefined}
+            onMove={(dir) => move(i, dir)}
           />
         ))}
       </Box>

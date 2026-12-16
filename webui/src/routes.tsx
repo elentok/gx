@@ -23,6 +23,7 @@ import type { FetchChat } from "./design/chat"
 import type { DeleteDesign, OpenDesign, ResumeSession, StopSession } from "./design/open"
 import type { PostFocus } from "./design/focus"
 import type { PostAnswer, PostPrompt } from "./design/prompt"
+import type { PostSliceOrder } from "./design/sliceOrder"
 import type { FetchScreen } from "./design/screen"
 import type { FetchMapImages } from "./design/mapImages"
 import { MapPage } from "./map/MapPage"
@@ -266,12 +267,14 @@ function DesignRoute({ fetchers }: { fetchers: RouteFetchers }) {
         resume: fetchers.resume,
         fetchScreen: fetchers.screen,
         focus: fetchers.focus,
+        reorder: fetchers.reorderSlices,
       }}
     />
   )
 }
 
 export interface RouteFetchers {
+  reorderSlices?: PostSliceOrder
   openDesign?: OpenDesign
   deleteDesign?: DeleteDesign
   stop?: StopSession

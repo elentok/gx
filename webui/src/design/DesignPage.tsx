@@ -29,6 +29,7 @@ import { SteppedPage } from "../stepped/SteppedPage"
 import { StarMark } from "../ui/Star"
 import type { FetchScreen } from "./screen"
 import { SliceList } from "./SliceList"
+import { postSliceOrder, type PostSliceOrder } from "./sliceOrder"
 import { SectionOnHold, type EpicListRow } from "../generated/server"
 import type { CodexRefusal } from "../shell/modelPickerOpen"
 import { slugOf } from "../slug"
@@ -51,6 +52,7 @@ export interface DesignDeps {
   resume?: ResumeSession
   fetchScreen?: FetchScreen
   focus?: PostFocus
+  reorder?: PostSliceOrder
 }
 
 // The draft page leaves a failed start in the history entry. A live session makes it stale, and it
@@ -193,7 +195,13 @@ function DesignBody({
             detail &&
             showsImplLink(detail) &&
             (detail.slices!.length >= 2 ? (
-              <SliceList slices={detail.slices!} wide={wide} />
+              <SliceList
+                design={address}
+                slices={detail.slices!}
+                wide={wide}
+                reorder={deps.reorder ?? postSliceOrder}
+                onMoved={refetch}
+              />
             ) : (
               <ImplLink address={detail.slices![0].address} />
             ))}

@@ -68,11 +68,11 @@ A command package exports `New...` and a `Deps` of test hooks (some have `Defaul
   - `cmd/ticketsflow/runlogview`: prints the filtered run log (`Filter`, `Print`, `IsSchedulerScan`)
 - `cmd/ticketspublish`: `gx tickets publish` (`New`; `Deps` has `WriteFile`, `CloseFollowUp`
   and a lazy `CommandTree`)
-- `cmd/ticketsdraft`: `gx tickets draft` (publish manifest and body skeletons)
+- `cmd/ticketsdraft`: `gx tickets draft` (manifest and body skeletons)
 - `cmd/ticketsmigrate`: `gx tickets migrate` (`gx restart-check` calls `DryRunChanges`)
 - `cmd/ticketsvalidate`: `gx tickets validate`
-- `cmd/ticketsreview`: `gx tickets review-bundle` (`ensure-code-review` uses `CodeChangingTickets`)
-- `cmd/ticketsslices`: `gx tickets slices show` (what a Slice covers)
+- `cmd/ticketsreview`: `gx tickets review-bundle` (`CodeChangingTickets`)
+- `cmd/ticketsslices`: `gx tickets slices show`, `order`
 - `cmd/ticketref`: ticket, epic and project resolution: addresses, paths, bare epic names
   (`FindTicket`, `ProjectRoot`, `ResolveEpicArg`, `TicketLabel`, `NewEpicScopedCmd`,
   `ResolveAddTarget`, `CompleteEpicNames`, `SplitProjectEpic`, `PingServer`, `PingLabels`)
@@ -204,6 +204,7 @@ Most expose `Routes()`; the root implements their `Host` or `Deps`; they never i
   (imports `wire`, `broker`; root registers `OnRescan` steps and the migration gate)
 - `server/projects/`: project `Registry`, start-up `Migrator` and `Checks`, their routes,
   scratch and outbox projects, `AgentEnv` (imports `index`, `runs`, `settings`, `wire`; also used by `cmd`)
+- `server/slicereorder/`: `POST /v1/epics/slices-order`
 - `server/queue/`: queue and pause gate, Queue agent rows, AFK and vi mode, one-offs
   (submit, sweep; `IsOneOffEpic`, `EpicAddress` live in `tickets`);
   imports `index`, `projects`, `runs`, `broker`, `wire`; also used by `cmd`

@@ -111,18 +111,18 @@ func ownSlices(listed []designslices.Entry, manifest, projectDir, project string
 	if err != nil {
 		return nil, err
 	}
-	var own []designslices.Entry
+	// Created Slices that are not listed stay untitled, after the listed ones.
+	out := slices.Clone(listed)
 	for _, s := range m.Slices {
-		isListed := slices.ContainsFunc(listed, func(e designslices.Entry) bool { return e.Epic == s.Epic })
-		if !isListed && !record.SliceCreated(project+":"+s.Epic, filepath.Join(projectDir, s.Epic)) {
+		if slices.ContainsFunc(listed, func(e designslices.Entry) bool { return e.Epic == s.Epic }) {
+			continue
+		}
+		if !record.SliceCreated(project+":"+s.Epic, filepath.Join(projectDir, s.Epic)) {
 			break
 		}
-		own = append(own, designslices.Entry{Epic: s.Epic})
+		out = append(out, designslices.Entry{Epic: s.Epic})
 	}
-	if len(own) > len(listed) {
-		return own, nil
-	}
-	return listed, nil
+	return out, nil
 }
 
 // namedSplit is the plan's split with the epic name of every Slice. mapDir is
@@ -138,9 +138,13 @@ func namedSplit(plan ticketspec.DraftPlan, manifest, mapDir, project, design str
 	if err != nil {
 		return split, err
 	}
+	titles := make([]string, len(split.Slices))
+	for i, s := range split.Slices {
+		titles[i] = s.Title
+	}
 	names, err := epicname.SliceNames(projectDir, project, epicname.Design{
 		Name: design, Branch: cmp.Or(entry.BranchName, design), Listed: listed,
-	}, len(split.Slices))
+	}, titles)
 	if err != nil {
 		return split, err
 	}

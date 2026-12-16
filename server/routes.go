@@ -101,6 +101,7 @@ var assembleRoutes = func(s *Server) []wire.Route {
 		startdesign.Routes(func() *startdesign.StartDesign { return s.startDesign }),
 		startinitiative.Routes(func() *startinitiative.Starter { return s.initiativeStarter }),
 		ticketwrite.Routes(func() *ticketwrite.Writer { return s.writer }),
+		sliceReorderRoutes(s),
 		ticketops.Routes(func() *ticketops.Ops { return s.ops }),
 		srvrecovery.Routes(func() *srvrecovery.Recovery { return s.recovery }),
 		ticketdetail.Routes(func() *ticketdetail.Details { return s.detail }),

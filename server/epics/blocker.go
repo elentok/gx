@@ -48,8 +48,8 @@ func (s *Epics) EpicBlocker(req wire.EpicBlockerRequest) (wire.EpicBlockerResult
 		return blockerRefusal(res, wire.ReasonInvalidAddress, req.Blocker+" is not an epic address (want project:epic)"), nil
 	}
 
-	s.blockerMu.Lock()
-	defer s.blockerMu.Unlock()
+	s.BlockerMu.Lock()
+	defer s.BlockerMu.Unlock()
 	dir := filepath.Join(s.TicketStore, project)
 	all, err := tickets.Load(dir)
 	if err != nil {

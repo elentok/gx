@@ -663,6 +663,11 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     Hold greyed and naming `big-impl-3`; the link opens that epic;
   - the page of `big-impl-4`, not queued, has no "Remove from queue"; the page of `fix-login` has it, and pressing it
     removes the button with no reload;
+  - on the `big` Design page rows 1 and 2 have no arrows; up on row 3 and down on row 6 are greyed; up on row 4 shows
+    a reason naming `big-impl-3` at that row and the order stays; up on row 5 shows a reason naming `big-impl-5` and
+    `big-impl-4` at row 5; up on row 6 shows one naming `big-impl-6/02` and `big-impl-5/01` at row 6 and the row 5
+    reason goes; neither names a `gx` command and the order stays; after `gx server queue remove demo:big-impl-3`, up on
+    row 4 swaps rows 3 and 4 with no reload;
   - a third start (shape `stopping`): the `big` card is under Implementing, says stopping, names 04 and 05 and has no
     Queue button; the page of `big-impl-2` has status words starting "Stopping", a note naming 04 and 05 with their
     titles, Queue, and no "Remove from queue"; Queue removes the note and the status and shows "Remove from queue" with

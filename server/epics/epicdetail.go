@@ -84,6 +84,11 @@ func (s *Epics) EpicDetail(w http.ResponseWriter, r *http.Request) {
 	d.Blockers = s.blockersOf(root.Project, epics[i], byName)
 	s.decorateLive(&d, root, epics[i])
 	s.fillSliceStates(&d, root.Project, byName)
+	repo := ""
+	if s.RepoOf != nil {
+		repo = s.RepoOf(root.Project)
+	}
+	fillArrows(&d, repo, epics[i], byName, archived)
 	// Read after the epics: the promote marks itself before it creates one.
 	running, session, failure := s.PromoteState(root.String())
 	d.PromoteError = failure

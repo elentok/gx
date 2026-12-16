@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/cmd/cmdtest"
 
@@ -19,12 +20,19 @@ func TestMain(m *testing.M) { cmdtest.Main(m) }
 // parent that holds only slices, and returns stdout.
 func runIn(t *testing.T, cwd string, args ...string) (string, error) {
 	t.Helper()
+	return runWith(t, cwd, nil, args...)
+}
+
+// runWith is runIn with the server client the write verbs dial; nil dials none.
+func runWith(t *testing.T, cwd string, newClient func() (*apiclient.Client, error), args ...string) (string, error) {
+	t.Helper()
 	var stdout bytes.Buffer
 	d := Deps{Env: cmdbase.Env{
-		Stdout: &stdout,
-		Stderr: &bytes.Buffer{},
-		Getwd:  func() (string, error) { return cwd, nil },
-		Env:    cmdtest.EnvFor(t),
+		Stdout:    &stdout,
+		Stderr:    &bytes.Buffer{},
+		Getwd:     func() (string, error) { return cwd, nil },
+		Env:       cmdtest.EnvFor(t),
+		NewClient: newClient,
 	}}
 	tickets := &cobra.Command{Use: "tickets"}
 	tickets.AddCommand(New(d))

@@ -110,6 +110,9 @@ type Deps struct {
 	AutoFFMerge func(project string, e tickets.Epic) bool
 	// Delivery is the project's delivery ("merge" or "pr"), read live.
 	Delivery func(project string) string
+	// RepoOf is the project's repo path, "" for none. Nil means no project has
+	// a repo, so no Slice has a branch.
+	RepoOf func(project string) string
 	// PRView is the watcher's live view of the epic's PR; false before the first
 	// poll answers. PRReason is why the last open or push could not go on, and
 	// PRActivity the epic's PR activity list. All three may be nil.
@@ -137,7 +140,9 @@ type Deps struct {
 type Epics struct {
 	Deps
 
-	blockerMu sync.Mutex
+	// BlockerMu is held by every writer of an epic's blocked_by list. Take it
+	// before the queue's claims lock.
+	BlockerMu sync.Mutex
 
 	// cards holds the last card list under the event sequence it was built for.
 	cards cardCache

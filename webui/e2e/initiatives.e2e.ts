@@ -156,6 +156,41 @@ test("251. Slices on the wire and the web", async ({ page, start }) => {
   await page.getByRole("button", nav("Remove from queue")).click()
   await expect(page.getByRole("button", { name: "Remove from queue" })).toHaveCount(0)
 
+  // Slice arrows: rows 1 and 2 have none; the edges and the started rows are greyed.
+  await goto(page, "#/d/demo:big")
+  await expect(rows).toHaveCount(6)
+  const move = (n: number, dir: "up" | "down") =>
+    rows.nth(n - 1).getByRole("button", { name: `Move big-impl-${n} ${dir}` })
+  for (const n of [1, 2]) await expect(rows.nth(n - 1).getByRole("button")).toHaveCount(0)
+  await expect(move(3, "up")).toBeDisabled()
+  await expect(move(6, "down")).toBeDisabled()
+
+  // A refused move says why at its row and leaves the order alone.
+  await move(4, "up").click()
+  await expect(rows.nth(3).getByRole("alert")).toContainText("big-impl-3")
+  await expect(rows.nth(2)).toContainText("big-impl-3")
+  await expect(rows.nth(3)).toContainText("big-impl-4")
+
+  // A needs refusal and a base refusal name both sides at the pressed row; the older reason goes.
+  await move(5, "up").click()
+  await expect(rows.nth(4).getByRole("alert")).toContainText("big-impl-5")
+  await expect(rows.nth(4).getByRole("alert")).toContainText("big-impl-4")
+  await move(6, "up").click()
+  await expect(rows.nth(5).getByRole("alert")).toContainText("big-impl-6/02")
+  await expect(rows.nth(5).getByRole("alert")).toContainText("big-impl-5/01")
+  await expect(rows.nth(4).getByRole("alert")).toHaveCount(0)
+  await expect(rows.nth(4)).toContainText("big-impl-5")
+  await expect(rows.nth(5)).toContainText("big-impl-6")
+  await expect(rows.nth(5).getByRole("alert")).not.toContainText("gx ")
+
+  // Once big-impl-3 leaves the queue the same press swaps the rows with no reload.
+  await big.cli("server", "queue", "remove", "demo:big-impl-3")
+  await page.evaluate(() => ((window as unknown as { noReload: boolean }).noReload = true))
+  await move(4, "up").click()
+  await expect(rows.nth(2)).toContainText("big-impl-4")
+  await expect(rows.nth(3)).toContainText("big-impl-3")
+  expect(await noReload()).toBe(true)
+
   // A stopping epic: the Epics page keeps the card with running work, names the tickets and has no Queue button.
   const stopping = await start("slice-pages", { shape: "stopping" })
   const implementing = await section(page, "Implementing")

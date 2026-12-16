@@ -57,6 +57,8 @@ func TestTicketsDraft_SliceNames(t *testing.T) {
 	split := sizedPlan(4, "") + twoSlices
 	one := sizedPlan(3, "")
 	listed := "slices:\n  - epic: demo-impl-1\n    branch: demo-impl-1\n"
+	titled1 := "slices:\n  - epic: demo-impl-1\n    branch: demo-impl-1\n    title: Two\n"
+	titled := titled1 + "  - epic: demo-impl-2\n    branch: demo-impl-2\n    title: One\n"
 	for _, tc := range []struct {
 		name, plan string
 		c          nameCase
@@ -67,6 +69,8 @@ func TestTicketsDraft_SliceNames(t *testing.T) {
 		{name: "split, Design branch taken", plan: split, c: nameCase{branches: []string{"demo-two-impl-1"}, mapKeys: "branch_name: demo-two\n"}, want: []string{"demo-impl-2", "demo-impl-3"}},
 		{name: "split, one-Slice name held", plan: split, c: nameCase{branches: []string{"demo-impl"}}, want: []string{"demo-impl-1", "demo-impl-2"}},
 		{name: "split keeps a listed Slice", plan: split, c: nameCase{mapKeys: listed, dirs: []string{"demo-impl-1"}, branches: []string{"demo-impl-2"}}, want: []string{"demo-impl-1", "demo-impl-3"}},
+		{name: "reordered list keeps each title's name", plan: split, c: nameCase{mapKeys: titled, dirs: []string{"demo-impl-1", "demo-impl-2"}}, want: []string{"demo-impl-2", "demo-impl-1"}},
+		{name: "one titled listed Slice", plan: split, c: nameCase{mapKeys: titled1, dirs: []string{"demo-impl-1"}}, want: []string{"demo-impl-2", "demo-impl-1"}},
 		{name: "one Slice", plan: one, want: []string{"demo-impl"}},
 		{name: "one Slice, merged before", plan: one, c: nameCase{trunk: true}, want: []string{"demo-impl-1"}},
 		{name: "one Slice, archived", plan: one, c: nameCase{dirs: []string{".archive/demo-impl"}}, want: []string{"demo-impl-1"}},
@@ -104,6 +108,24 @@ func TestTicketsDraft_SliceNames(t *testing.T) {
 				if text := readFile(t, manifest); strings.Contains(text, "title:") || strings.Contains(text, "delivers:") || strings.Contains(text, "slice: ") {
 					t.Errorf("a one-Slice manifest holds only epic:\n%s", text)
 				}
+			}
+		})
+	}
+}
+
+func TestTicketsDraft_ListedTitleMissingFromPlanIsRefused(t *testing.T) {
+	keys := "slices:\n  - epic: demo-impl-1\n    branch: demo-impl-1\n    title: Gone\n"
+	for name, plan := range map[string]string{
+		"retitled":  sizedPlan(4, "") + twoSlices,
+		"no slices": sizedPlan(3, ""),
+	} {
+		t.Run(name, func(t *testing.T) {
+			out, manifest, err := namedDraft(t, plan, nameCase{mapKeys: keys, dirs: []string{"demo-impl-1"}})
+			if err == nil || !strings.Contains(err.Error(), `"Gone"`) || !strings.Contains(err.Error(), "demo-impl-1") {
+				t.Fatalf("want a refusal naming the epic and title, got %v\n%s", err, out)
+			}
+			if _, err := os.Stat(filepath.Dir(manifest)); !os.IsNotExist(err) {
+				t.Errorf("drafts folder: want not-exist, got %v", err)
 			}
 		})
 	}

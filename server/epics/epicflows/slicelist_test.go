@@ -49,3 +49,61 @@ func TestEpicDetail_SliceList(t *testing.T) {
 		}
 	}
 }
+
+func TestEpicDetail_SliceArrows(t *testing.T) {
+	t.Parallel()
+	const designMD = "---\nstatus: open\nkind: map\ndesign_step: create-tickets\nslices:\n" +
+		"  - {epic: a, branch: a, title: A}\n" +
+		"  - {epic: b, branch: b, title: B}\n" +
+		"  - {epic: c, branch: c, title: C}\n" +
+		"  - {epic: d, branch: d, title: D}\n" +
+		"  - {epic: e, branch: e, title: E}\n---\n"
+	open := map[string]string{"01-a.md": rigs.IssueMD("01", "open", "", "A")}
+	started := map[string]string{"01-a.md": rigs.IssueMD("01", "done", "", "A")}
+	h, base := rigs.StartEpicDetail(t, func(store string) {
+		rigs.WriteEpicFiles(t, store, "design", designMD, nil)
+		rigs.WriteEpicFiles(t, store, "a", "---\nstatus: open\n---\n", started)
+		rigs.WriteEpicFiles(t, store, "b", "---\nstatus: open\n---\n", started)
+		for _, name := range []string{"c", "d", "e"} {
+			rigs.WriteEpicFiles(t, store, name, "---\nstatus: open\n---\n", open)
+		}
+	})
+	_, d, body := getEpicDetail(t, h, base, "proj:design")
+	type facts struct{ arrows, up, down bool }
+	// Rows 1 and 2 have no arrows; up on row 3 would pass the started row 2;
+	// down on the last row leaves the list.
+	want := []facts{{}, {}, {true, false, true}, {true, true, true}, {true, true, false}}
+	if len(d.Slices) != len(want) {
+		t.Fatalf("%d slices, want %d (%s)", len(d.Slices), len(want), body)
+	}
+	for i, s := range d.Slices {
+		if got := (facts{s.Arrows, s.UpLive, s.DownLive}); got != want[i] {
+			t.Errorf("row %d (%s): arrows/up/down %+v, want %+v", i+1, s.Address, got, want[i])
+		}
+	}
+
+	// Archived Slices count as started, so row 3 may not move up past them.
+	const archivedMD = "---\nstatus: open\nkind: map\ndesign_step: create-tickets\nslices:\n" +
+		"  - {epic: a, branch: a, title: A}\n" +
+		"  - {epic: b, branch: b, title: B}\n" +
+		"  - {epic: c, branch: c, title: C}\n" +
+		"  - {epic: d, branch: d, title: D}\n---\n"
+	h, base = rigs.StartEpicDetail(t, func(store string) {
+		rigs.WriteEpicFiles(t, store, "design", archivedMD, nil)
+		rigs.WriteEpicFiles(t, store, ".archive/a", "---\nstatus: open\n---\n", started)
+		rigs.WriteEpicFiles(t, store, ".archive/b", "---\nstatus: open\n---\n", started)
+		for _, name := range []string{"c", "d"} {
+			rigs.WriteEpicFiles(t, store, name, "---\nstatus: open\n---\n", open)
+		}
+	})
+	_, d, body = getEpicDetail(t, h, base, "proj:design")
+	want = []facts{{}, {}, {true, false, true}, {true, true, false}}
+	if len(d.Slices) != len(want) {
+		t.Fatalf("archived: %d slices, want %d (%s)", len(d.Slices), len(want), body)
+	}
+	for i, s := range d.Slices {
+		if got := (facts{s.Arrows, s.UpLive, s.DownLive}); got != want[i] {
+			t.Errorf("archived row %d (%s): arrows/up/down %+v, want %+v", i+1, s.Address, got, want[i])
+		}
+	}
+}

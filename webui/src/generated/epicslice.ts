@@ -38,7 +38,9 @@ export type SliceState = typeof SliceStateMerged | typeof SliceStateNeedsYou | t
  * missing from the store. Archived is set on an archived Design's detail, which
  * reads archived epics only and sends no State or Queued. Needs are the addresses
  * of the Slices this one depends on. Retro is the Slice's own Retro, absent when
- * it has none.
+ * it has none. Arrows says the row has move buttons; UpLive and DownLive say
+ * which of them the page offers. A live button can still be refused by the
+ * server, which gives the reason.
  */
 export interface EpicSlice {
   address: string;
@@ -51,6 +53,9 @@ export interface EpicSlice {
   total?: number /* int */;
   queued?: boolean;
   retro?: Retro;
+  arrows?: boolean;
+  up_live?: boolean;
+  down_live?: boolean;
 }
 /**
  * SliceRef points at a neighbouring Slice.

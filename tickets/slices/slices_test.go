@@ -235,6 +235,37 @@ func TestAppend_AtStartMiddleAndEndKeepsOtherKeysAndBody(t *testing.T) {
 	}
 }
 
+func TestReorder_MovesEntriesWithUnknownKeysAndRefusesABadOrder(t *testing.T) {
+	dir := writeDesign(t, "kind: map\nstatus: open\nslices:\n"+
+		"  - epic: a\n    extra: kept-a\n"+
+		"  - epic: b\n    title: Bee\n    note: kept-b\n"+
+		"  - epic: c\n")
+	if err := slices.Reorder(dir, []string{"a", "c", "b"}); err != nil {
+		t.Fatal(err)
+	}
+	raw, list := readList(t, dir)
+	var order []string
+	for _, e := range list {
+		order = append(order, e.Epic)
+	}
+	if !reflect.DeepEqual(order, []string{"a", "c", "b"}) || list[2].Title != "Bee" {
+		t.Errorf("list = %+v", list)
+	}
+	for _, keep := range []string{"extra: kept-a", "note: kept-b", "status: open", "# Body"} {
+		if !strings.Contains(raw, keep) {
+			t.Errorf("%q lost:\n%s", keep, raw)
+		}
+	}
+	for _, bad := range [][]string{{"a", "c"}, {"a", "c", "x"}} {
+		if err := slices.Reorder(dir, bad); err == nil {
+			t.Errorf("Reorder(%v) = nil, want an error", bad)
+		}
+	}
+	if again, _ := readList(t, dir); again != raw {
+		t.Errorf("a refused order changed the file:\n%s", again)
+	}
+}
+
 func coveredEntries() []slices.Entry {
 	return []slices.Entry{
 		{Epic: "a", Branch: "a", Title: "Read side", Stories: []string{"1", "36a"}, Delivers: "The list can be read."},

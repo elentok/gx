@@ -185,6 +185,7 @@ packages:
       - restart.go
       - schedules.go
       - settingspage.go
+      - sliceorder.go
       - statspins.go
       - webinfo.go
     type_mappings:

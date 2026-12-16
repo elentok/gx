@@ -3,6 +3,7 @@ package epicname
 import (
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/elentok/gx/tickets"
 	sliceslist "github.com/elentok/gx/tickets/slices"
@@ -16,20 +17,44 @@ type Design struct {
 	Listed []sliceslist.Entry
 }
 
-// SliceNames is the epic name of each of the n Slices of a draft of d. A listed
-// Slice keeps its name unchecked. It never suggests a name for a refused one.
-func SliceNames(projectDir, project string, d Design, n int) ([]string, error) {
+// SliceNames is the epic name of each Slice of a draft of d, given the plan's
+// Slice titles. A listed Slice keeps its name unchecked: a titled one goes to
+// the plan Slice of that title, an untitled one to the plan Slice at its list
+// position. A listed title that no plan Slice has is refused. It never
+// suggests a name for a refused one.
+func SliceNames(projectDir, project string, d Design, titles []string) ([]string, error) {
 	archived, err := tickets.ArchivedEpicNames(projectDir)
 	if err != nil {
 		return nil, err
 	}
-	names := make([]string, 0, n)
+	n := len(titles)
+	names := make([]string, n)
 	last := 0
-	for _, e := range d.Listed[:min(n, len(d.Listed))] {
-		names = append(names, e.Epic)
+	for _, e := range d.Listed {
 		last = max(last, sliceslist.Number(d.Name, e.Epic))
+		if e.Title == "" {
+			continue
+		}
+		i := slices.IndexFunc(titles, func(t string) bool { return t == e.Title })
+		for i >= 0 && names[i] != "" {
+			j := slices.Index(titles[i+1:], e.Title)
+			if j < 0 {
+				i = -1
+			} else {
+				i += 1 + j
+			}
+		}
+		if i < 0 {
+			return nil, fmt.Errorf("the plan has no Slice titled %q, which Design %s lists as epic %s: give a plan Slice that title", e.Title, d.Name, e.Epic)
+		}
+		names[i] = e.Epic
 	}
-	if n == 1 && len(names) == 0 {
+	for i, e := range d.Listed {
+		if e.Title == "" && i < n && names[i] == "" {
+			names[i] = e.Epic
+		}
+	}
+	if n == 1 && len(d.Listed) == 0 {
 		name := sliceslist.FirstEpic(d.Name)
 		// A cause a person can free refuses, even when another cause holds the
 		// name too. takenIn alone would report only the first.
@@ -47,18 +72,23 @@ func SliceNames(projectDir, project string, d Design, n int) ([]string, error) {
 			return []string{name}, nil
 		}
 	}
-	for len(names) < n {
-		last++
-		if last > maxSuffix {
-			return nil, fmt.Errorf("no free Slice name up to %s", sliceslist.NumberedEpic(d.Name, maxSuffix))
+	for i := range names {
+		if names[i] != "" {
+			continue
 		}
-		name := sliceslist.NumberedEpic(d.Name, last)
-		why, err := sliceTakenIn(projectDir, project, d, name, archived)
-		if err != nil {
-			return nil, err
-		}
-		if why == "" {
-			names = append(names, name)
+		for names[i] == "" {
+			last++
+			if last > maxSuffix {
+				return nil, fmt.Errorf("no free Slice name up to %s", sliceslist.NumberedEpic(d.Name, maxSuffix))
+			}
+			name := sliceslist.NumberedEpic(d.Name, last)
+			why, err := sliceTakenIn(projectDir, project, d, name, archived)
+			if err != nil {
+				return nil, err
+			}
+			if why == "" {
+				names[i] = name
+			}
 		}
 	}
 	return names, nil

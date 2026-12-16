@@ -25,7 +25,7 @@ func TestSliceNames_OneSliceRefusesTheDesignBranch(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(project, config.ProjectFileName), data, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	got, err := epicname.SliceNames(project, "proj", epicname.Design{Name: "d", Branch: "two"}, 1)
+	got, err := epicname.SliceNames(project, "proj", epicname.Design{Name: "d", Branch: "two"}, make([]string, 1))
 	if err == nil || !strings.Contains(err.Error(), `epic name "d-impl" is taken: branch "two-impl" exists`) {
 		t.Errorf("SliceNames = %q, %v, want a refusal naming branch two-impl", got, err)
 	}
@@ -58,7 +58,7 @@ func TestSliceNames(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			got, err := epicname.SliceNames(project, "proj", epicname.Design{Name: "d", Branch: "d", Listed: tc.listed}, tc.n)
+			got, err := epicname.SliceNames(project, "proj", epicname.Design{Name: "d", Branch: "d", Listed: tc.listed}, make([]string, tc.n))
 			if err != nil || !slices.Equal(got, tc.want) {
 				t.Errorf("SliceNames = %q, %v, want %q", got, err, tc.want)
 			}

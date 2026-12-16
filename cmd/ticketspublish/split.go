@@ -21,6 +21,8 @@ type publishTarget struct {
 	Slice int
 	// Planned is set for a Slice the manifest names.
 	Planned *plannedSlice
+	// Ranks maps a manifest `slice` number to its Slice in publish order.
+	Ranks map[int]int
 }
 
 // plannedSlice is what a Design's publish records about one of its Slices.
@@ -30,8 +32,6 @@ type plannedSlice struct {
 	// Entry is the Design's `slices:` entry, at position Pos.
 	Entry designslices.Entry
 	Pos   int
-	// After is the Slice epic that blocks this one, or "".
-	After string
 }
 
 // publishTargets are the epics a publish into name writes, in order: the Slices
@@ -53,24 +53,30 @@ func publishTargets(projectDir, project, name, manifestPath string) (design stri
 	md.Name = design // the loader leaves Name to its caller
 	of := epicname.Design{Name: design, Branch: md.Branch(), Listed: md.Slices}
 	split := len(m.Slices) > 1
-	var targets []publishTarget
 	for i, s := range m.Slices {
 		if s.Epic == "" {
 			return "", nil, fmt.Errorf("manifest %s: Slice %d has no epic name", manifestPath, i+1)
 		}
-		p := &plannedSlice{DesignPath: designPath, Design: of, Pos: i,
+	}
+	// The Slices the Design lists fill their manifest positions in list order, so
+	// a reorder holds; the others keep their position. ranks maps a manifest
+	// `slice` number to its place in that order.
+	order := listOrder(m.Slices, md.Slices)
+	ranks := map[int]int{}
+	var targets []publishTarget
+	for j, i := range order {
+		s := m.Slices[i]
+		ranks[i+1] = j + 1
+		p := &plannedSlice{DesignPath: designPath, Design: of, Pos: j,
 			Entry: designslices.Entry{Epic: s.Epic, Branch: designslices.BranchFor(design, of.Branch, s.Epic)}}
-		t := publishTarget{Name: s.Epic, Planned: p}
+		t := publishTarget{Name: s.Epic, Planned: p, Ranks: ranks}
 		if split {
-			t.Slice = i + 1
+			t.Slice = j + 1
 			p.Entry.Title, p.Entry.Stories, p.Entry.Refactor, p.Entry.Delivers = s.Title, s.Stories, s.Refactor, s.Delivers
 			p.Entry.Needs = needsOf(m.Slices, i)
-			if !slices.ContainsFunc(m.Entries, func(e ticketspec.ManifestEntry) bool { return e.Slice == t.Slice }) {
-				return "", nil, fmt.Errorf("manifest %s: Slice %d has no ticket", manifestPath, t.Slice)
+			if !slices.ContainsFunc(m.Entries, func(e ticketspec.ManifestEntry) bool { return e.Slice == i+1 }) {
+				return "", nil, fmt.Errorf("manifest %s: Slice %d has no ticket", manifestPath, i+1)
 			}
-		}
-		if i > 0 {
-			p.After = m.Slices[i-1].Epic
 		}
 		targets = append(targets, t)
 	}
@@ -82,6 +88,28 @@ func publishTargets(projectDir, project, name, manifestPath string) (design stri
 		}
 	}
 	return design, targets, nil
+}
+
+// listOrder is the manifest indexes in publish order: the records the list
+// holds, in list order, take the positions those records have in the manifest.
+func listOrder(records []ticketspec.SliceRecord, list []designslices.Entry) []int {
+	order := make([]int, len(records))
+	var held []int
+	for i, s := range records {
+		order[i] = i
+		if listsEpic(list, s.Epic) {
+			held = append(held, i)
+		}
+	}
+	listed := func(i int) int {
+		return slices.IndexFunc(list, func(e designslices.Entry) bool { return e.Epic == records[i].Epic })
+	}
+	sorted := slices.Clone(held)
+	slices.SortFunc(sorted, func(a, b int) int { return listed(a) - listed(b) })
+	for k, pos := range held {
+		order[pos] = sorted[k]
+	}
+	return order
 }
 
 // needsOf is what the record at i needs. A record without the key comes from a
@@ -165,13 +193,21 @@ func (p *plannedSlice) listAndBlock(epicPath string) (undo func(), err error) {
 		})
 	}
 
+	// The Slice before this one in the list as it is now, which a reorder may
+	// have changed since the manifest was written.
+	now := tickets.LoadEpicTicketMD(p.DesignPath).Slices
+	at := slices.IndexFunc(now, func(e designslices.Entry) bool { return e.Epic == p.Entry.Epic })
+	if at < 1 {
+		return undo, nil
+	}
+	after := now[at-1].Epic
 	before := tickets.LoadEpicTicketMD(epicPath).BlockedBy
-	if p.After == "" || slices.Contains(before, p.After) {
+	if slices.Contains(before, after) {
 		return undo, nil
 	}
 	ticketMD := filepath.Join(epicPath, "ticket.md")
-	refs := append(slices.Clone(before), p.After)
-	err = tickets.CheckEpicBlockerAdd(ticketMD, refs, p.After)
+	refs := append(slices.Clone(before), after)
+	err = tickets.CheckEpicBlockerAdd(ticketMD, refs, after)
 	if err == nil {
 		err = epicwrite.UpdateEpicFields(ticketMD, epicwrite.EpicUpdate{BlockedBy: &refs})
 	}

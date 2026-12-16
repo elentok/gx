@@ -13,6 +13,7 @@ import (
 // routeVerbs maps every API route to the CLI verb that serves it. A route
 // missing here fails TestRouteTableHasCLIVerbs: add the verb, then the entry.
 var routeVerbs = map[string]string{
+	"POST /v1/epics/slices-order":               "tickets slices order",
 	"GET /v1/handshake":                         "server status",
 	"GET /v1/web/info":                          "server web-url",
 	"POST /v1/web/new-root":                     "server web-new-root",

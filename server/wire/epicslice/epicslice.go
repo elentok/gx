@@ -35,7 +35,9 @@ const (
 // missing from the store. Archived is set on an archived Design's detail, which
 // reads archived epics only and sends no State or Queued. Needs are the addresses
 // of the Slices this one depends on. Retro is the Slice's own Retro, absent when
-// it has none.
+// it has none. Arrows says the row has move buttons; UpLive and DownLive say
+// which of them the page offers. A live button can still be refused by the
+// server, which gives the reason.
 type EpicSlice struct {
 	Address  string     `json:"address"`
 	Exists   bool       `json:"exists"`
@@ -47,6 +49,9 @@ type EpicSlice struct {
 	Total    int        `json:"total,omitempty"`
 	Queued   bool       `json:"queued,omitempty"`
 	Retro    *Retro     `json:"retro,omitempty"`
+	Arrows   bool       `json:"arrows,omitempty"`
+	UpLive   bool       `json:"up_live,omitempty"`
+	DownLive bool       `json:"down_live,omitempty"`
 }
 
 // SliceRef points at a neighbouring Slice.

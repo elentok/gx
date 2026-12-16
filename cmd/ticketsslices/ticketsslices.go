@@ -2,11 +2,14 @@
 package ticketsslices
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"strings"
 
+	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/cmd/cmdbase"
+	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/slicelookup"
 
@@ -20,7 +23,23 @@ type Deps struct {
 
 // New builds `gx tickets slices`.
 func New(d Deps) *cobra.Command {
-	cmd := &cobra.Command{Use: "slices", Short: "read a Design's Slices"}
+	cmd := &cobra.Command{Use: "slices", Short: "read a Design's Slices, or set their order"}
+	var jsonOut bool
+	order := &cobra.Command{
+		Use:   "order <project:design> <epic>...",
+		Short: "set a new order of a Design's Slices (the server writes it)",
+		Args:  cobra.MinimumNArgs(2),
+		RunE: func(c *cobra.Command, args []string) error {
+			if _, _, ok := tickets.ParseEpicAddress(args[0]); !ok {
+				return fmt.Errorf("%s is not an epic address (want project:epic)", args[0])
+			}
+			return cmdbase.ServerQueueWrite(d.Dial(), c, jsonOut, func(ctx context.Context, cl *apiclient.Client) (wire.QueueResult, error) {
+				return cl.Tickets.SlicesOrder(ctx, args[0], args[1:])
+			})
+		},
+	}
+	order.Flags().BoolVar(&jsonOut, "json", false, "print the result as JSON")
+	cmd.AddCommand(order)
 	cmd.AddCommand(&cobra.Command{
 		Use:   "show <project:epic>",
 		Short: "print the Design and stories a Slice covers",

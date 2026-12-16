@@ -159,6 +159,21 @@ type planScope struct {
 	Keys []string
 	// Earlier are the rows of the Slices before this one, by slug.
 	Earlier map[string]publishedTicket
+	// Ranks maps a manifest `slice` number to its Slice in publish order, which
+	// the Design's list sets. Nil keeps the manifest numbers.
+	Ranks map[int]int
+}
+
+// rank renumbers entries read from the manifest into publish order.
+func (s planScope) rank(entries []ticketspec.ManifestEntry) {
+	if s.Ranks == nil {
+		return
+	}
+	for i, e := range entries {
+		if r, ok := s.Ranks[e.Slice]; ok {
+			entries[i].Slice = r
+		}
+	}
 }
 
 func (s planScope) holds(e ticketspec.ManifestEntry) bool { return s.Slice == 0 || e.Slice == s.Slice }
@@ -177,6 +192,7 @@ func planPublish(epicPath, manifestPath, commit string, opts publishOptions, sco
 	if err != nil {
 		return nil, err
 	}
+	scope.rank(entries)
 	others := map[string]bool{}
 	var otherEntries []ticketspec.ManifestEntry
 	for _, e := range entries {
@@ -240,11 +256,15 @@ func planPublish(epicPath, manifestPath, commit string, opts publishOptions, sco
 	if err != nil {
 		return nil, err
 	}
+	scope.rank(m.Entries)
 	// Read over the whole manifest, which knows the Slice order.
 	unordered := m.UnorderedRefs()
 	m.Entries = slices.DeleteFunc(m.Entries, outside)
 	var laterErrs []error
 	for _, e := range m.Entries {
+		if !groups.missing(e.Slug) {
+			continue
+		}
 		for _, ref := range e.BlockedBy {
 			// Not by Earlier, which lacks a Slice that failed to plan.
 			if slices.ContainsFunc(otherEntries, func(o ticketspec.ManifestEntry) bool { return o.Slug == ref && o.Slice > scope.Slice }) {

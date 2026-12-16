@@ -68,13 +68,25 @@ func (o *SliceOrder) MustQueueFirst(items []wire.QueueItem, project, epic string
 		return ""
 	}
 	prev := list[i-1].Epic
-	if queuedEpics(items, project)[prev] || o.archived[prev] {
-		return ""
-	}
-	if e, live := o.live[prev]; !live || !e.MergedAt.IsZero() || e.AllDone() {
+	if o.Settled(items, project, prev) {
 		return ""
 	}
 	return prev
+}
+
+// Queued reports whether the epic, or any ticket of it, has an entry in items.
+func (o *SliceOrder) Queued(items []wire.QueueItem, project, epic string) bool {
+	return queuedEpics(items, project)[epic]
+}
+
+// Settled reports whether prev is queued in items, merged or finished: what a
+// Slice that follows it needs. A Slice found nowhere counts as settled.
+func (o *SliceOrder) Settled(items []wire.QueueItem, project, prev string) bool {
+	if queuedEpics(items, project)[prev] || o.archived[prev] {
+		return true
+	}
+	e, live := o.live[prev]
+	return !live || !e.MergedAt.IsZero() || e.AllDone()
 }
 
 // MustRemoveFirst is the last queued Slice after epic, which has to leave the

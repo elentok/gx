@@ -9,12 +9,20 @@ import (
 	"net/url"
 
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/ops"
 )
 
 // Tickets is the sub-client for ticket, epic and live-agent writes. It shares
 // Client's transport.
 type Tickets struct {
 	t *transport
+}
+
+// SlicesOrder sets the order of a Design's Slices to epics.
+func (s *Tickets) SlicesOrder(ctx context.Context, design string, epics []string) (wire.QueueResult, error) {
+	var res wire.QueueResult
+	err := s.t.post(ctx, "/v1/epics/slices-order", ops.SliceOrderRequest{Design: design, Epics: epics}, &res)
+	return res, err
 }
 
 // Pause pauses a ticket with a required one-line reason.

@@ -2,6 +2,7 @@ package slices
 
 import (
 	"fmt"
+	stdslices "slices"
 
 	"github.com/elentok/gx/tickets/epicstamp"
 	"gopkg.in/yaml.v3"
@@ -149,6 +150,42 @@ func NeedAllEarlierInner(designPath string) error {
 			}
 			earlier = append(earlier, e.Epic)
 		}
+		return changed, nil
+	})
+}
+
+// Reorder puts the list's entries in the order of epics, which must name each
+// listed epic once. It moves the YAML nodes, so every entry keeps its content,
+// unknown keys included. An order equal to the current one writes nothing.
+func Reorder(designPath string, epics []string) error {
+	return epicstamp.EditEpicFrontmatter(designPath, func(mapping *yaml.Node) (bool, error) {
+		i := epicstamp.MappingKeyIndex(mapping, frontmatterKey)
+		if i < 0 || mapping.Content[i+1].Kind != yaml.SequenceNode {
+			return false, fmt.Errorf("%s is not a list", frontmatterKey)
+		}
+		seq := mapping.Content[i+1]
+		byEpic := map[string]*yaml.Node{}
+		for _, n := range seq.Content {
+			var e Entry
+			if err := n.Decode(&e); err != nil {
+				return false, fmt.Errorf("%s: %w", frontmatterKey, err)
+			}
+			byEpic[e.Epic] = n
+		}
+		next := make([]*yaml.Node, 0, len(epics))
+		for _, epic := range epics {
+			n, ok := byEpic[epic]
+			if !ok {
+				return false, fmt.Errorf("%s does not list %q", frontmatterKey, epic)
+			}
+			delete(byEpic, epic)
+			next = append(next, n)
+		}
+		if len(byEpic) > 0 {
+			return false, fmt.Errorf("the new order leaves out %d listed epics", len(byEpic))
+		}
+		changed := !stdslices.Equal(next, seq.Content)
+		seq.Content = next
 		return changed, nil
 	})
 }

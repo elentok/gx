@@ -117,6 +117,11 @@ type Config struct {
 	// flow can answer before the scan wins the race; nil in a release build.
 	WrapLateFinishScan func(scan func()) func()
 
+	// ReorderHeld is called by a Slice reorder under its locks, after the
+	// checks and before the first write, so a test can hold the reorder; nil
+	// in a release build.
+	ReorderHeld func()
+
 	// Sleep paces the ralphloop waits (finish debounce, poll backoffs); nil
 	// means time.Sleep. Tests shrink it so each merge skips the real seconds.
 	Sleep func(time.Duration)

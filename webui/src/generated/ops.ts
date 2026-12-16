@@ -1494,6 +1494,49 @@ export interface SettingsWriteResult {
 }
 
 //////////
+// source: sliceorder.go
+
+/**
+ * ReasonSliceReorderDesign: this Design cannot be reordered.
+ */
+export const ReasonSliceReorderDesign = "slice-reorder-design";
+/**
+ * ReasonSliceReorderSet: the order is the wrong set of Slices.
+ */
+export const ReasonSliceReorderSet = "slice-reorder-set";
+/**
+ * ReasonSliceReorderPlace: a Slice keeps its place; the message names it.
+ */
+export const ReasonSliceReorderPlace = "slice-reorder-place";
+/**
+ * ReasonSliceReorderNeeds: a Slice would come before one it needs.
+ */
+export const ReasonSliceReorderNeeds = "slice-reorder-needs";
+/**
+ * ReasonSliceReorderQueue: a queued Slice would follow one that is not
+ * queued, merged or finished.
+ */
+export const ReasonSliceReorderQueue = "slice-reorder-queue";
+/**
+ * ReasonSliceReorderBase: a ticket's base: would name a ticket of a later Slice.
+ */
+export const ReasonSliceReorderBase = "slice-reorder-base";
+/**
+ * Refusal reasons of POST /v1/epics/slices-order. The answer is a
+ * wire.QueueResult.
+ */
+export type ReasonSliceReorder = typeof ReasonSliceReorderDesign | typeof ReasonSliceReorderSet | typeof ReasonSliceReorderPlace | typeof ReasonSliceReorderNeeds | typeof ReasonSliceReorderQueue | typeof ReasonSliceReorderBase;
+/**
+ * SliceOrderRequest is the body of POST /v1/epics/slices-order. Design is the
+ * Design's address ("project:epic"). Epics is the full new order of its Slice
+ * epics, as bare names.
+ */
+export interface SliceOrderRequest {
+  design: string;
+  epics: string[];
+}
+
+//////////
 // source: statspins.go
 
 /**
