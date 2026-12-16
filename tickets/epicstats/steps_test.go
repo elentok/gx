@@ -43,6 +43,29 @@ func TestSumEpicSplitsPartsByTypeAndParent(t *testing.T) {
 	}
 }
 
+func TestPartOfGivesTheCollectorTheCardsStepKeys(t *testing.T) {
+	str := func(s string) *string { return &s }
+	e := tickets.Epic{Tickets: []tickets.Ticket{
+		{Number: 1, Identifier: "01", Type: "implement"},
+		{Number: 2, Identifier: "02", Type: "code-review"},
+		{Number: 2, Identifier: "02a", Type: "implement", Parent: str("02")},
+		{Number: 3, Identifier: "03", Type: "verify"},
+		{Number: 3, Identifier: "03a", Type: "implement", Parent: str("03")},
+		{Number: 4, Identifier: "04", Type: "judge"},
+	}}
+	parents := e.ForkParents()
+	want := []string{"implementation", "code_review", "code_review_fixes", "verify", "verify_fixes", ""}
+	for i, tk := range e.Tickets {
+		key := ""
+		if part, ok := PartOf(parents, tk); ok {
+			key = StepKey(part)
+		}
+		if key != want[i] {
+			t.Errorf("ticket %s key = %q, want %q", tk.Identifier, key, want[i])
+		}
+	}
+}
+
 func TestSumEpicMergesModelSplits(t *testing.T) {
 	tok := int64(1)
 	impl := func(id string, models schema.ModelCosts) tickets.Ticket {

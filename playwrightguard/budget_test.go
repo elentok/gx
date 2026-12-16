@@ -14,7 +14,7 @@ import (
 // (docs/plans/slim-e2e-suite.md and docs/specs/e2e-cleanup.md). Raise it only
 // with a reason in the commit, after trying vitest or a Go test (gx-only-e2es
 // skill, "Write an e2e only when...").
-const maxFlows = 132
+const maxFlows = 133
 
 var flowStart = regexp.MustCompile(`(?m)^\s*test\(`)
 

@@ -162,3 +162,15 @@ test("a 5-hour window labels its hour marks on the time axis", () => {
   renderThemed(<SpendChart w={win("Claude", spent)} now={inWindow} />)
   expect(screen.getAllByTestId("spend-time-tick").length).toBeGreaterThanOrEqual(5)
 })
+
+test("with the step split the legend, tooltip and label name steps with dollars", () => {
+  const w = win("Claude", [{ b: 1, a: 2 }])
+  const labels = { a: "Spec grilling", b: "Merge" }
+  renderThemed(<SpendChart w={w} now={t0} split="step" labels={labels} />)
+  const legend = within(screen.getByTestId("spend-legend"))
+  expect(legend.getByText("Spec grilling").parentElement?.textContent).toContain("$2.00")
+  expect(legend.getByText("Merge").parentElement?.textContent).toContain("$1.00")
+  fireEvent.mouseEnter(screen.getAllByTestId("spend-bar-slot")[0])
+  expect(within(screen.getByRole("tooltip")).getByText("Merge $1.00")).toBeTruthy()
+  expect(screen.getByRole("img").getAttribute("aria-label")).toBe("Claude spend by step")
+})

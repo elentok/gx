@@ -286,6 +286,10 @@ func collectCodex(l *Limits, groups map[string]string) {
 		l.log.Error("rewrite codex projects", "err", err)
 		failed = true
 	}
+	if err := spendcollect.RewriteCodexSteps(st, projects); err != nil {
+		l.log.Error("rewrite codex steps", "err", err)
+		failed = true
+	}
 	if failed {
 		return // the next tick retries
 	}

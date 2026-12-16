@@ -45,7 +45,7 @@ func measureAgents(agents []agent, m marks) schema.DesignStats {
 	seen := map[string]bool{}
 
 	for _, a := range agents {
-		if a.kind == claimAgent {
+		if a.id != "" && slices.Contains(m.steps.ClaimAgents, a.id) {
 			hasClaim = true
 			claimBusy = append(claimBusy, a.busy()...)
 			for _, r := range a.responses {

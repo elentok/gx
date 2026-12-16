@@ -47,7 +47,7 @@ test("the phone gets a shorter subtitle and both keep the cards in order", async
       "Claude · weekly window",
       "Codex · weekly window",
     ])
-    const picker = screen.getByRole("button", { name: /^All/ })
+    const [picker] = screen.getAllByRole("button", { name: /^All/ })
     expect(picker.closest('[data-mock-part="group-filter"]')?.textContent).toContain("Agent group")
   }
 })
@@ -313,4 +313,22 @@ test("a machine with a gateway limit that has no card shows its line and no card
   renderSpend(async () => spendOf([], { lines: [line] }))
   await screen.findByText(line)
   expect(screen.queryByText(/gateway period/)).toBeNull()
+})
+
+test("Split by shows Agent group by default; choosing Step changes the cards at once", async () => {
+  const bars = [{ at: new Date().toISOString(), dollars: 3, groups: { design: 3 } }]
+  const ws = [win("Claude", 15, { bars }), gatewayWindow({ bars })]
+  const fetchSpend = vi.fn<FetchSpend>(async (_g, _s, _r, split) =>
+    spendOf(ws, {
+      split: split ?? "group",
+      entries: split === "step" ? [{ key: "design", label: "Spec grilling" }] : [],
+    }),
+  )
+  renderSpend(fetchSpend, "desktop")
+  const control = await screen.findByTestId("spend-split")
+  expect(control.textContent).toContain("Agent group")
+  fireEvent.click(screen.getByRole("button", { name: /^Agent group/ }))
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Step" }))
+  await waitFor(() => expect(fetchSpend).toHaveBeenLastCalledWith("", [], undefined, "step"))
+  await waitFor(() => expect(screen.getAllByText("Spec grilling")).toHaveLength(2))
 })

@@ -60,6 +60,9 @@ export const gatewayWindow = (over: Partial<Window> = {}): Window =>
 
 export const spendOf = (windows: Window[], over: Partial<Spend> = {}): Spend => ({
   group: "",
+  split: "group",
+  entries: [],
+  steps: [],
   windows,
   lines: [],
   coverage: [],

@@ -11,11 +11,19 @@ export type { Spend }
  * `group` is an exact Agent group name; empty or absent reads every group.
  * `steps` are "<limit id>@<window start>" values: that limit shows the named past window.
  */
-export type FetchSpend = (group?: string, steps?: string[], range?: DateRange) => Promise<Spend>
+export type FetchSpend = (
+  group?: string,
+  steps?: string[],
+  range?: DateRange,
+  split?: string,
+  stepKey?: string,
+) => Promise<Spend>
 
-export const fetchSpend: FetchSpend = async (group, steps = [], range) => {
+export const fetchSpend: FetchSpend = async (group, steps = [], range, split, stepKey) => {
   const query = new URLSearchParams()
   if (group) query.set("group", group)
+  if (split) query.set("split", split)
+  if (stepKey) query.set("step_key", stepKey)
   for (const s of steps) query.append("step", s)
   if (range) {
     query.set("from", range.from)
@@ -34,13 +42,20 @@ export function useSpend(
   group = "",
   steps: string[] = [],
   range?: DateRange,
+  split = "",
+  stepKey = "",
 ) {
   const { data, failed, source, retry } = useFetched(
     "spend",
-    () => fetcher(group, steps, range),
+    () =>
+      stepKey
+        ? fetcher(group, steps, range, split, stepKey)
+        : split
+          ? fetcher(group, steps, range, split)
+          : fetcher(group, steps, range),
     conn,
     {
-      id: `spend:${group}:${steps.join(",")}:${range ? `${range.from}..${range.to}` : ""}`,
+      id: `spend:${group}:${steps.join(",")}:${range ? `${range.from}..${range.to}` : ""}:${split}:${stepKey}`,
       minRefetchIntervalMs: STATS_REFETCH_INTERVAL_MS,
     },
   )

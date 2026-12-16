@@ -55,29 +55,61 @@ func codexAgents(home string, design designRef) ([]agent, error) {
 
 	var agents []agent
 	for _, id := range ids {
-		r := rollouts[id]
-		kind := mainAgent
-		if r.meta.ParentThreadID != "" {
-			kind = codexKind(r.meta.AgentPath)
-		}
 		if !mains[rootOf(rollouts, id)] {
 			continue
 		}
-		a, err := readCodexAgent(r.path)
+		a, ok, err := codexAgentOf(rollouts[id])
 		if err != nil {
 			return nil, err
 		}
-		if len(a.lines) == 0 {
+		if ok {
+			agents = append(agents, a)
+		}
+	}
+	return agents, nil
+}
+
+// codexAgentOf reads one rollout as an agent; ok is false for an empty one.
+func codexAgentOf(r rollout) (a agent, ok bool, err error) {
+	a, err = readCodexAgent(r.path)
+	if err != nil || len(a.lines) == 0 {
+		return agent{}, false, err
+	}
+	a.kind = mainAgent
+	if r.meta.ParentThreadID != "" {
+		a.kind = codexKind(r.meta.AgentPath)
+		a.label = path.Base(r.meta.AgentPath)
+		a.id = a.label
+	}
+	return a, true, nil
+}
+
+// CodexSessionSteps is SessionSteps for the Codex Design whose root thread is
+// root: the Spec grilling windows of its rollouts and the thread ids of its
+// Claim check subagents.
+func CodexSessionSteps(home, root string) (steps DesignSteps, claimThreads []string, err error) {
+	rollouts, err := listRollouts(home)
+	if err != nil {
+		return DesignSteps{}, nil, err
+	}
+	var agents []agent
+	for _, id := range slices.Sorted(maps.Keys(rollouts)) {
+		if rootOf(rollouts, id) != root {
 			continue
 		}
-		a.kind = kind
-		if kind != mainAgent {
-			a.label = path.Base(r.meta.AgentPath)
-			a.id = a.label
+		a, ok, err := codexAgentOf(rollouts[id])
+		if err != nil {
+			return DesignSteps{}, nil, err
+		}
+		if !ok {
+			continue
+		}
+		if a.kind == claimAgent {
+			claimThreads = append(claimThreads, id)
 		}
 		agents = append(agents, a)
 	}
-	return agents, nil
+	return findMarks(agents, "", "").steps, claimThreads, nil
 }
 
 // listRollouts maps each thread id under home to its rollout. Of several files
@@ -152,6 +184,10 @@ func codexKind(agentPath string) agentKind {
 	}
 	return kind
 }
+
+// IsCodexSpecAgent reports whether a Codex subagent with this agent path is a
+// spec writer run.
+func IsCodexSpecAgent(agentPath string) bool { return codexKind(agentPath) == specAgent }
 
 // readCodexAgent gives a rollout the shape of a Claude transcript, each shell
 // command a Bash call.

@@ -29,8 +29,9 @@ func rangeBar(n int) time.Duration {
 // buildSpendRange is the Spend read of a custom range: one Claude and one
 // Codex result straight from the store, never the limit readings. A range the
 // page cannot draw comes back as Spend.Error with no windows.
-func (s *Stats) buildSpendRange(group, from, to string, now time.Time) (statsspend.Spend, error) {
-	out := statsspend.Spend{Group: group, Windows: []statsspend.Window{}, Lines: []string{}, Coverage: []statsspend.DayCoverage{}, Groups: []string{}}
+func (s *Stats) buildSpendRange(v *spendView, from, to string, now time.Time) (statsspend.Spend, error) {
+	out := statsspend.Spend{Windows: []statsspend.Window{}, Lines: []string{}, Coverage: []statsspend.DayCoverage{}, Groups: []string{}}
+	v.fill(&out)
 	loc := now.Location()
 	today := now.Format(time.DateOnly)
 	first, err1 := time.Parse(time.DateOnly, from)
@@ -69,13 +70,12 @@ func (s *Stats) buildSpendRange(group, from, to string, now time.Time) (statsspe
 		out.Coverage = append(out.Coverage, statsspend.DayCoverage{Day: c.Day, Claude: c.Claude, Codex: c.Codex})
 	}
 
-	groups := map[string]bool{}
 	for _, h := range []struct{ name, key string }{{"Claude", spendstore.HarnessClaude}, {"Codex", spendstore.HarnessCodex}} {
 		win := statsspend.Window{
 			Harness: h.name, Start: start, End: end, Open: true, Now: endsToday,
 			BarMinutes: int(unit / time.Minute), Bars: []statsspend.Bar{}, Segments: []statsspend.Segment{}, Outages: []statsspend.Outage{}, ResetEarly: []time.Time{},
 		}
-		all, err := fillRangeBars(&win, st, h.key, unit, now, endsToday, false, group, groups)
+		all, err := fillRangeBars(&win, st, h.key, unit, now, endsToday, false, v)
 		if err != nil {
 			return out, err
 		}
@@ -97,14 +97,11 @@ func (s *Stats) buildSpendRange(group, from, to string, now time.Time) (statsspe
 		case all == 0:
 			win.Empty = "No " + h.name + " spend in this range"
 		case win.Total == 0:
-			win.Empty = "No " + group + " spend for " + h.name + " in this range"
+			win.Empty = "No " + v.filterName() + " spend for " + h.name + " in this range"
 		}
 		out.Windows = append(out.Windows, win)
 	}
-	for g := range groups {
-		out.Groups = append(out.Groups, g)
-	}
-	sort.Strings(out.Groups)
+	v.fill(&out)
 	return out, nil
 }
 
@@ -115,7 +112,7 @@ func (s *Stats) buildSpendRange(group, from, to string, now time.Time) (statsspe
 // first and last bars are partial when the window cuts them.
 // A window ending now stops at the bar that holds now, and that bar is partial.
 // It returns the harness's spend over every group, which group does not filter.
-func fillRangeBars(win *statsspend.Window, st *spendstore.Store, harness string, unit time.Duration, now time.Time, endsToday, exact bool, group string, groups map[string]bool) (float64, error) {
+func fillRangeBars(win *statsspend.Window, st *spendstore.Store, harness string, unit time.Duration, now time.Time, endsToday, exact bool, v *spendView) (float64, error) {
 	var all float64
 	index := map[string]*statsspend.Bar{}
 	at := win.Start
@@ -138,15 +135,15 @@ func fillRangeBars(win *statsspend.Window, st *spendstore.Store, harness string,
 		at = next
 	}
 	barsEnd := at // the end of the last bar
-	add := func(bar *statsspend.Bar, g string, dollars float64) {
-		groups[g] = true
+	add := func(bar *statsspend.Bar, g, step string, dollars float64) {
+		key, keep := v.add(harness, g, step)
 		all += dollars
-		if group != "" && g != group {
+		if !keep {
 			return
 		}
 		win.Total += dollars
 		bar.Dollars += dollars
-		bar.Groups[g] += dollars
+		bar.Groups[key] += dollars
 	}
 	if unit == 24*time.Hour && !exact {
 		for i := range win.Bars {
@@ -159,7 +156,7 @@ func fillRangeBars(win *statsspend.Window, st *spendstore.Store, harness string,
 		}
 		for _, d := range sums {
 			if bar := index[d.Day]; bar != nil {
-				add(bar, d.Group, d.Dollars)
+				add(bar, d.Group, d.Step, d.Dollars)
 			}
 		}
 		return all, nil
@@ -175,7 +172,7 @@ func fillRangeBars(win *statsspend.Window, st *spendstore.Store, harness string,
 		// The last bar that starts at or before the record.
 		i := sort.Search(len(win.Bars), func(i int) bool { return win.Bars[i].At.After(r.At) }) - 1
 		if i >= 0 {
-			add(&win.Bars[i], r.Group, r.Dollars)
+			add(&win.Bars[i], r.Group, r.Step, r.Dollars)
 		}
 	}
 	return all, nil

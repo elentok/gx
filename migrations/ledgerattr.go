@@ -246,41 +246,31 @@ func readAttrMetas(data string) ([]attrSessionMeta, error) {
 }
 
 func attributeTickets(root, project string, set func(id, group, proj, h string)) error {
-	live, err := tickets.Load(root)
+	epics, err := allEpics(root)
 	if err != nil {
 		return err
 	}
-	archived, err := tickets.LoadArchived(root)
-	if err != nil {
-		return err
-	}
-	aged, err := tickets.AgedOutEpics(root)
-	if err != nil {
-		return err
-	}
-	for _, epics := range [][]tickets.Epic{live, archived, aged} {
-		for _, epic := range epics {
-			group := tokenledger.GroupQueue
-			switch {
-			case epic.IsMap:
-				group = tokenledger.GroupDesign
-			case epic.Name == tickets.OneOffsEpic || epic.Name == tickets.ArchivedOneOffsEpic:
-				group = tokenledger.GroupOneOff
+	for _, epic := range epics {
+		group := tokenledger.GroupQueue
+		switch {
+		case epic.IsMap:
+			group = tokenledger.GroupDesign
+		case epic.Name == tickets.OneOffsEpic || epic.Name == tickets.ArchivedOneOffsEpic:
+			group = tokenledger.GroupOneOff
+		}
+		for _, t := range epic.Tickets {
+			st, err := schema.ParseTicket(t.FilePath())
+			if err != nil {
+				return err
 			}
-			for _, t := range epic.Tickets {
-				st, err := schema.ParseTicket(t.FilePath())
-				if err != nil {
-					return err
-				}
-				g := group
-				if lg := rootgroup.LaunchGroup(st.Type); lg != "" {
-					g = lg
-				} else if st.Type == schema.TypeImplement && g == tokenledger.GroupQueue {
-					g = tokenledger.GroupQueueImplement
-				}
-				for _, id := range st.SessionIDs {
-					set(id, g, project, "")
-				}
+			g := group
+			if lg := rootgroup.LaunchGroup(st.Type); lg != "" {
+				g = lg
+			} else if st.Type == schema.TypeImplement && g == tokenledger.GroupQueue {
+				g = tokenledger.GroupQueueImplement
+			}
+			for _, id := range st.SessionIDs {
+				set(id, g, project, "")
 			}
 		}
 	}

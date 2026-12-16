@@ -162,3 +162,99 @@ func TestRewriteCodexGroups(t *testing.T) {
 		t.Errorf("group = %q, want Chat kept", g)
 	}
 }
+
+func TestFillCodexStepFromEvidenceAndChildTakesRoot(t *testing.T) {
+	f := newFixture(t)
+	writeFamily(f)
+	f.fillProjects(map[string]string{"r": "Queue"}, spendcollect.ProjectEvidence{Steps: map[string]string{"r": "implementation"}})
+	for _, id := range []string{"r#1100", "c#550"} {
+		if s := f.get(id).Step; s != "implementation" {
+			t.Errorf("%s step = %q, want implementation (child takes the root's)", id, s)
+		}
+	}
+	if s := f.get("o#11").Step; s != spendstore.StepNone {
+		t.Errorf("rollout without evidence step = %q, want none", s)
+	}
+}
+
+func TestFillCodexDesignStepFromReport(t *testing.T) {
+	f := newFixture(t)
+	if err := f.st.AddStepReport(spendstore.StepReport{Session: "r", At: t0, Step: "spec"}); err != nil {
+		t.Fatal(err)
+	}
+	writeFamily(f)
+	f.fillWith(map[string]string{"r": "Design"})
+	if s := f.get("r#1100").Step; s != "spec" {
+		t.Errorf("Design step = %q, want spec", s)
+	}
+}
+
+func TestFillCodexClaimCheckChildStep(t *testing.T) {
+	f := newFixture(t)
+	f.write("sessions/r.jsonl", metaLine("r", "", false), turn("gpt-5.5"), tc(time.Second, 1000, 100, 1000, 100))
+	claim := `{"timestamp":"` + stamp(0) + `","type":"session_meta","payload":{"id":"c","cwd":"/work","agent_path":"/root/claim_check_1","source":{"subagent":{"thread_spawn":{"parent_thread_id":"r"}}}}}`
+	f.write("sessions/c.jsonl", claim, turn("gpt-5.5"), tc(2*time.Second, 500, 50, 500, 50))
+	f.fillWith(map[string]string{"r": "Design"})
+	if s := f.get("c#550").Step; s != "claim_check" {
+		t.Errorf("claim child step = %q, want claim_check", s)
+	}
+	if s := f.get("r#1100").Step; s == "claim_check" {
+		t.Errorf("root step = %q, must not be claim_check", s)
+	}
+}
+
+// childLine is a subagent rollout's first line under parent r.
+func childLine(id, agentPath string) string {
+	return `{"timestamp":"` + stamp(0) + `","type":"session_meta","payload":{"id":"` + id + `","cwd":"/work","agent_path":"` + agentPath + `","source":{"subagent":{"thread_spawn":{"parent_thread_id":"r"}}}}}`
+}
+
+func TestFillCodexDoneDesignIsNotRescanned(t *testing.T) {
+	for _, tc2 := range []struct {
+		name, spec string
+		want       string
+	}{
+		{"claim check only", "", spendstore.StepNone},
+		{"spec writer grew", "/root/spec_writer", "claim_check"},
+	} {
+		t.Run(tc2.name, func(t *testing.T) {
+			f := newFixture(t)
+			if err := f.st.AddStepReport(spendstore.StepReport{Session: "r", At: t0, Step: "done"}); err != nil {
+				t.Fatal(err)
+			}
+			f.write("sessions/r.jsonl", metaLine("r", "", false), turn("gpt-5.5"), tc(time.Second, 1000, 100, 1000, 100))
+			f.fillWith(map[string]string{"r": "Design"})
+			f.write("sessions/c.jsonl", childLine("c", "/root/claim_check_1"), turn("gpt-5.5"), tc(2*time.Second, 500, 50, 500, 50))
+			if tc2.spec != "" {
+				f.write("sessions/s.jsonl", childLine("s", tc2.spec), turn("gpt-5.5"), tc(3*time.Second, 500, 50, 500, 50))
+			}
+			f.fillWith(map[string]string{"r": "Design"})
+			if s := f.get("c#550").Step; s != tc2.want {
+				t.Errorf("claim child step = %q, want %q", s, tc2.want)
+			}
+		})
+	}
+}
+
+func TestRewriteCodexSteps(t *testing.T) {
+	f := newFixture(t)
+	writeFamily(f)
+	f.fill()
+	if _, err := f.st.SetStep("c#550", "retro"); err != nil {
+		t.Fatal(err)
+	}
+	steps := spendcollect.ProjectEvidence{Steps: map[string]string{"r": "implementation"}}
+	for range 2 {
+		if err := spendcollect.RewriteCodexSteps(f.st, steps); err != nil {
+			t.Fatal(err)
+		}
+		if s := f.get("r#1100").Step; s != "implementation" {
+			t.Errorf("root step = %q, want implementation", s)
+		}
+		if s := f.get("c#550").Step; s != "retro" {
+			t.Errorf("already stepped child = %q, want retro kept", s)
+		}
+		if s := f.get("o#11").Step; s != spendstore.StepNone {
+			t.Errorf("unrelated step = %q, want none", s)
+		}
+	}
+}

@@ -7,8 +7,11 @@ import (
 	"time"
 
 	"github.com/elentok/gx/config"
+	"github.com/elentok/gx/designstats"
 	"github.com/elentok/gx/ralphloop/metrics"
+	"github.com/elentok/gx/spendcollect"
 	"github.com/elentok/gx/spendstore"
+	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tokenledger"
 )
 
@@ -75,6 +78,14 @@ type ClaudeCollect struct {
 	// Since, when set, skips transcripts last modified before it: the backfill
 	// reads only recent history.
 	Since time.Time
+	// OnDesignScan is a test hook called with the root of each Design scanned
+	// for Claim check and Spec grilling evidence.
+	OnDesignScan func(root string)
+	// OnSliceRewrite is a test hook called with each session id whose stored
+	// records the Slice step rewrite looks at.
+	OnSliceRewrite func(session string)
+	// slices is shared like attrs: the ticket stores are read once per run.
+	slices *sliceCache
 	// attrs, when set, is shared by every upsertClaudeFiles call of one run, so
 	// a backfill that stores files one at a time builds the attribution once.
 	attrs *attributionCache
@@ -146,8 +157,17 @@ func CollectClaude(c ClaudeCollect) (ClaudeCollectResult, error) {
 		return res, err
 	}
 	defer spend.Close()
+	if c.slices == nil {
+		c.slices = &sliceCache{}
+	}
+	if c.attrs == nil {
+		c.attrs = &attributionCache{}
+	}
 	gaps, n, err := collectClaudeFiles(c, home, spend)
 	if err != nil {
+		return res, err
+	}
+	if err := restepSlices(c, spend); err != nil {
 		return res, err
 	}
 	res.FilesRead = n
@@ -255,6 +275,9 @@ func upsertClaudeFiles(c ClaudeCollect, home string, spend *spendstore.Store, fi
 		cache = &attributionCache{}
 	}
 	attrsOf := func() ([]Attributions, error) { return cache.get(c), nil }
+	if c.slices == nil {
+		c.slices = &sliceCache{}
+	}
 	for _, r := range rec.Responses {
 		if r.Day == "" {
 			continue
@@ -267,10 +290,25 @@ func upsertClaudeFiles(c ClaudeCollect, home string, spend *spendstore.Store, fi
 		if err != nil {
 			return nil, err
 		}
+		step := spendstore.StepNone
+		if group == tokenledger.GroupDesign && len(r.Roots) > 0 {
+			step, err = spendcollect.DesignStepAt(spend, r.Roots[0], r.At)
+			if err != nil {
+				return nil, err
+			}
+		} else if len(r.Roots) > 0 {
+			// A subagent response has its parent session's root, so it takes the
+			// parent's step.
+			_, steps, err := c.slices.get(c)
+			if err != nil {
+				return nil, err
+			}
+			step = steps[r.Roots[0]]
+		}
 		u := r.Usage
 		err = spend.Upsert(spendstore.Record{
 			ID: r.RequestID + "/" + r.MessageID, Harness: spendstore.HarnessClaude,
-			At: r.At, Day: r.Day, Root: root, Project: project, Group: group, Reason: reason, Model: "",
+			At: r.At, Day: r.Day, Root: root, Project: project, Group: group, Reason: reason, Model: "", Step: step,
 			Input: int64(u.InputTokens), Output: int64(u.OutputTokens),
 			CacheRead: int64(u.CacheReadInputTokens), CacheWrite: int64(u.CacheCreationInputTokens),
 			Dollars: r.CostUSD,
@@ -279,12 +317,80 @@ func upsertClaudeFiles(c ClaudeCollect, home string, spend *spendstore.Store, fi
 			return nil, err
 		}
 	}
+	if err := restepDesigns(c, home, spend, files); err != nil {
+		return nil, err
+	}
 	for _, f := range files {
 		if err := spend.SetProgress(f.path, f.progress); err != nil {
 			return nil, err
 		}
 	}
 	return incompleteGaps(rec)
+}
+
+// restepDesigns moves stored Design records into the Claim check or Spec
+// grilling their transcripts show. Only a Design with a grown transcript is
+// scanned, and one reported at branch or done only when a spec writer run grew:
+// the last run is the last evidence that can still appear.
+func restepDesigns(c ClaudeCollect, home string, spend *spendstore.Store, files []changedClaudeFile) error {
+	grown := map[string]bool{} // main transcript path -> a spec writer run grew
+	for _, f := range files {
+		main, sub := f.path, false
+		if dir := filepath.Dir(f.path); filepath.Base(dir) == "subagents" {
+			main, sub = filepath.Dir(dir)+".jsonl", true
+		}
+		grown[main] = grown[main] || sub && designstats.IsSpecAgent(f.path)
+	}
+	for main, specGrew := range grown {
+		root := strings.TrimSuffix(filepath.Base(main), ".jsonl")
+		group, _, ok, err := spend.RootGroup(root)
+		if err != nil || !ok || group != tokenledger.GroupDesign {
+			if err != nil {
+				return err
+			}
+			continue
+		}
+		settled, err := spendcollect.DesignSettled(spend, root, c.Now)
+		if err != nil {
+			return err
+		}
+		if settled && !specGrew {
+			continue
+		}
+		if c.OnDesignScan != nil {
+			c.OnDesignScan(root)
+		}
+		if err := restepDesign(home, spend, main, root); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func restepDesign(home string, spend *spendstore.Store, main, root string) error {
+	steps, err := designstats.SessionSteps(main)
+	if err != nil {
+		return err
+	}
+	claim := map[string]bool{}
+	for _, id := range steps.ClaimAgents {
+		obs, err := metrics.ClaudeFileObservations(home, filepath.Join(strings.TrimSuffix(main, ".jsonl"), "subagents", "agent-"+id+".jsonl"))
+		if err != nil {
+			return err
+		}
+		for _, r := range metrics.ReconcileClaudeResponses(obs, time.Local).Responses {
+			claim[r.RequestID+"/"+r.MessageID] = true
+		}
+	}
+	return spend.SetRootSteps(root, false, func(r spendstore.RootRecord) string {
+		switch {
+		case claim[r.ID]:
+			return schema.KeyClaimCheck
+		case steps.GrillAt(r.At):
+			return schema.KeySpecGrilling
+		}
+		return ""
+	})
 }
 
 // claudeGroupOf is the group, project and Other reason of a response: what the

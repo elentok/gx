@@ -154,7 +154,15 @@ test.each([
 })
 
 test("/stats/spend shows the Spend header and the subtitle, with no back link", async () => {
-  const spend = async () => ({ windows: [], lines: [], coverage: [], groups: [] })
+  const spend = async () => ({
+    split: "group",
+    entries: [],
+    steps: [],
+    windows: [],
+    lines: [],
+    coverage: [],
+    groups: [],
+  })
   renderAt("/stats/spend", okFor, undefined, undefined, { spend })
   expect(await screen.findByRole("heading", { name: "Spend" })).toBeTruthy()
   expect(screen.queryByRole("link", { name: "← Stats" })).toBeNull()
@@ -164,7 +172,15 @@ test("/stats/spend shows the Spend header and the subtitle, with no back link", 
 })
 
 test("/stats/spend?group=Design keeps the choice and reaches the read", async () => {
-  const spend = vi.fn(async () => ({ windows: [], lines: [], coverage: [], groups: ["Design"] }))
+  const spend = vi.fn(async () => ({
+    split: "group",
+    entries: [],
+    steps: [],
+    windows: [],
+    lines: [],
+    coverage: [],
+    groups: ["Design"],
+  }))
   renderAt("/stats/spend?group=Design", okFor, undefined, undefined, { spend })
   expect(await screen.findByRole("button", { name: "Design" })).toBeTruthy()
   expect(spend).toHaveBeenCalledWith("Design", [], undefined)

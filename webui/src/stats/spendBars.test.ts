@@ -1,7 +1,16 @@
 import { expect, test } from "vitest"
 import type { Window } from "../generated/server"
 import { spendWindow } from "./spend.testutil"
-import { barSizeName, barSlots, groupLabel, groupTotals } from "./spendBars"
+import {
+  barSizeName,
+  barSlots,
+  entryColor,
+  entryLabel,
+  groupColor,
+  groupLabel,
+  groupTotals,
+  stepColor,
+} from "./spendBars"
 import { rangeDates, rangeError } from "./spendRange"
 
 const MIN = 60_000
@@ -81,4 +90,17 @@ test("a range checks the 90-day cap, To before From and To after today", () => {
 test("Codex shows Other as Outside gx and Claude keeps Other", () => {
   expect(groupLabel("Codex", "Other")).toBe("Outside gx")
   expect(groupLabel("Claude", "Other")).toBe("Other")
+})
+
+test("a step has one colour for its key and the step stack order is by key", () => {
+  expect(entryColor("step", "merge")).toBe(stepColor("merge"))
+  expect(stepColor("merge")).toBe(stepColor("merge"))
+  expect(entryColor("group", "Design")).toBe(groupColor("Design"))
+  const a = win(60, 2, 0, { 0: { b: 1, a: 2 }, 1: { a: 1 } })
+  expect(groupTotals(a, "step")).toEqual([
+    ["a", 3],
+    ["b", 1],
+  ])
+  expect(barSlots(a).map((s) => s.total)).toEqual([3, 1])
+  expect(entryLabel("step", "Codex", "x", { x: "Merge" })).toBe("Merge")
 })

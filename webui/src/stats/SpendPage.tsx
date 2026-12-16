@@ -15,7 +15,7 @@ import { useFetchedReady } from "../useReady"
 import { useDevice } from "../useWide"
 import { formatDuration } from "./costCards"
 import { Section } from "./Section"
-import { barSizeName } from "./spendBars"
+import { barSizeName, type SplitBy } from "./spendBars"
 import { gapLine, notOpenLine, windowCoverage } from "./spendCoverage"
 import { type DateRange, localDay, rangeError } from "./spendRange"
 import { SpendChart } from "./SpendChart"
@@ -174,6 +174,81 @@ function GroupPicker({
   )
 }
 
+/** The step filter: the value is the entry's fixed key, the text is its label. */
+function StepPicker({
+  entries,
+  stepKey,
+  onPick,
+}: {
+  entries: { key: string; label: string }[]
+  stepKey: string
+  onPick: (key: string) => void
+}) {
+  const listed = entries.some((e) => e.key === stepKey)
+  const all = !stepKey || listed ? entries : [...entries, { key: stepKey, label: stepKey }]
+  const shown = all.find((e) => e.key === stepKey)?.label ?? "All"
+  return (
+    <Box display="flex" alignItems="center" gap="2" mt="4" data-mock-part="step-filter">
+      <Text color="text.dim" fontSize="sm">
+        Step
+      </Text>
+      <GxMenu
+        placement="bottom-start"
+        trigger={
+          <Button emphasis="secondary">
+            {shown}
+            <span aria-hidden> ▾</span>
+          </Button>
+        }
+        items={[
+          { value: "", label: "All", current: !stepKey, onSelect: () => onPick("") },
+          ...all.map((e) => ({
+            value: e.key,
+            label: e.label,
+            current: e.key === stepKey,
+            onSelect: () => onPick(e.key),
+          })),
+        ]}
+      />
+    </Box>
+  )
+}
+
+/** The "Split by" control: what bars, legend and tooltip are keyed by, on every card. */
+function SplitPicker({ split, onPick }: { split: SplitBy; onPick: (split: SplitBy) => void }) {
+  const entry = (value: SplitBy, label: string): MenuEntry => ({
+    value,
+    label,
+    current: value === split,
+    onSelect: () => onPick(value),
+  })
+  return (
+    <Box
+      display="flex"
+      flexWrap="wrap"
+      alignItems="center"
+      gap="2"
+      mt="4"
+      data-mock-part="split-by"
+      data-testid="spend-split"
+    >
+      <Text color="text.dim" fontSize="sm">
+        Split by
+      </Text>
+      <GxMenu
+        placement="bottom-start"
+        trigger={
+          <Button emphasis="secondary">
+            {split === "step" ? "Step" : "Agent group"}
+            <span aria-hidden> ▾</span>
+          </Button>
+        }
+        items={[entry("group", "Agent group"), entry("step", "Step")]}
+      />
+    </Box>
+  )
+}
+
 const DAY_TEXT = /^\d{4}-\d{2}-\d{2}$/
 
 /** A "YYYY-MM-DD" text box: the URL changes only when the typed day is whole (or emptied). */
@@ -241,11 +316,17 @@ function RangeCard({
   w,
   days,
   group,
+  stepName,
+  split,
+  labels,
   phone,
 }: {
   w: Window
   days: DayCoverage[]
   group: string
+  stepName: string
+  split: SplitBy
+  labels: Record<string, string>
   phone: boolean
 }) {
   const now = Date.now()
@@ -253,6 +334,7 @@ function RangeCard({
   const note = [
     w.at_least && w.gap_line,
     group && `Showing ${group} only.`,
+    stepName && `Showing ${stepName} only.`,
     coverage.partial.length > 0 &&
       `Spend may be incomplete on ${coverage.partial.map((p) => p.label).join(", ")}.`,
   ]
@@ -286,7 +368,8 @@ function RangeCard({
           {exactMoney(w.total)}
         </Text>
         <Text color="text.dim" fontSize="13px" whiteSpace={phone ? "nowrap" : undefined}>
-          estimated {group ? `${group} ` : ""}spend in this range
+          estimated {[group, stepName].filter(Boolean).join(" ")}
+          {group || stepName ? " " : ""}spend in this range
         </Text>
       </Box>
       {w.empty && (
@@ -294,7 +377,15 @@ function RangeCard({
           {w.empty}
         </Text>
       )}
-      <SpendChart w={w} now={now} coverage={coverage} group={group} range />
+      <SpendChart
+        w={w}
+        now={now}
+        coverage={coverage}
+        group={group}
+        split={split}
+        labels={labels}
+        range
+      />
       {note && (
         <Text color="text.dim" fontSize="13px" mt="2">
           {note}
@@ -308,17 +399,34 @@ function WindowCard({
   w,
   days,
   group,
+  stepName,
+  split,
+  labels,
   onStep,
   range,
 }: {
   w: Window
   days: DayCoverage[]
   group: string
+  stepName: string
+  split: SplitBy
+  labels: Record<string, string>
   onStep: (limitId: string, start: number | null) => void
   range: boolean
 }) {
   const phone = useDevice() === "phone"
-  if (range) return <RangeCard w={w} days={days} group={group} phone={phone} />
+  if (range)
+    return (
+      <RangeCard
+        w={w}
+        days={days}
+        group={group}
+        stepName={stepName}
+        split={split}
+        labels={labels}
+        phone={phone}
+      />
+    )
   if (!w.open) {
     return (
       <Card title={titleOf(w)} data-mock-part={cardPart(w)}>
@@ -334,11 +442,13 @@ function WindowCard({
   }
   const now = Date.now()
   const coverage = windowCoverage(w, days, now)
+  const filter = [group, stepName].filter(Boolean).join(" ")
+  const counts = `${w.gateway ? "The head numbers" : "The limit line"} still count${w.gateway ? "" : "s"} every`
   const note = [
     gapLine(coverage),
-    group &&
-      `Showing ${group} only. ${w.gateway ? "The head numbers" : "The limit line"} still count${w.gateway ? "" : "s"} every group.`,
-    group && w.total === 0 && `No ${group} spend in this ${w.gateway ? "period" : "window"}`,
+    group && `Showing ${group} only. ${counts} group.`,
+    stepName && `Showing ${stepName} only. ${counts} step.`,
+    filter && w.total === 0 && `No ${filter} spend in this ${w.gateway ? "period" : "window"}`,
     coverage.none && "No spend data for this window",
     coverage.partial.length > 0 &&
       `Spend may be incomplete on ${coverage.partial.map((p) => p.label).join(", ")}.`,
@@ -376,14 +486,14 @@ function WindowCard({
             {exactMoney(w.total)}
           </Text>
           <Text color="text.dim" fontSize="13px">
-            estimated {group ? `${group} ` : ""}spend in this window
+            estimated {filter ? `${filter} ` : ""}spend in this window
           </Text>
         </Box>
       )}
       <Text color="text.muted" fontSize="13px" whiteSpace={phone ? "nowrap" : undefined}>
         {limitLine(w, now, coverage.atLeast, phone)}
       </Text>
-      <SpendChart w={w} now={now} coverage={coverage} group={group} />
+      <SpendChart w={w} now={now} coverage={coverage} group={group} split={split} labels={labels} />
       {note && (
         <Text color="text.dim" fontSize="13px" mt="2">
           {note}
@@ -407,6 +517,9 @@ function useSpendParams() {
       { replace: true },
     )
   const group = params.get("group") ?? ""
+  // `step_key`, not `step`: that one is the past-window param.
+  const stepKey = params.get("step_key") ?? ""
+  const split = params.get("split") ?? "group"
   const from = params.get("from") ?? ""
   const to = params.get("to") ?? ""
   const range: DateRange | undefined = from && to ? { from, to } : undefined
@@ -416,6 +529,10 @@ function useSpendParams() {
   }
   return {
     group,
+    split,
+    stepKey,
+    setStepKey: (value: string) => edit(setValue("step_key", value)),
+    setSplit: (value: SplitBy) => edit(setValue("split", value === "step" ? value : "")),
     from,
     to,
     range,
@@ -470,12 +587,30 @@ export function SpendPage({ fetchSpend }: { fetchSpend?: FetchSpend }) {
 
 function SpendBody({ fetchSpend }: { fetchSpend?: FetchSpend }) {
   const conn = useConnectionContext()
-  const { group, range, steps, setGroup, step } = useSpendParams()
-  const { spend, failed, source, retry } = useSpend(fetchSpend, conn, group, steps, range)
+  const { group, split, setSplit, stepKey, setStepKey, range, steps, setGroup, step } =
+    useSpendParams()
+  const by: SplitBy = split === "step" ? "step" : "group"
+  const { spend, failed, source, retry } = useSpend(
+    fetchSpend,
+    conn,
+    group,
+    steps,
+    range,
+    by === "step" ? by : "",
+    stepKey,
+  )
   useFetchedReady({ failed, source })
+  const labels = Object.fromEntries((spend?.entries ?? []).map((e) => [e.key, e.label]))
+  // The read lists every step under both splits.
+  const stepEntries = spend?.steps ?? []
+  const stepName = stepKey ? (stepEntries.find((e) => e.key === stepKey)?.label ?? stepKey) : ""
   return (
     <>
-      <GroupPicker groups={spend?.groups ?? []} group={group} onPick={setGroup} />
+      <Box display="flex" flexWrap="wrap" columnGap="4">
+        <GroupPicker groups={spend?.groups ?? []} group={group} onPick={setGroup} />
+        <StepPicker entries={stepEntries} stepKey={stepKey} onPick={setStepKey} />
+        <SplitPicker split={by} onPick={setSplit} />
+      </Box>
       {failed ? (
         <Box mt="6" display="flex" alignItems="center" gap="3">
           <Text color="text.muted">Could not load spend</Text>
@@ -507,6 +642,9 @@ function SpendBody({ fetchSpend }: { fetchSpend?: FetchSpend }) {
                   w={w}
                   days={spend.coverage}
                   group={group}
+                  stepName={stepName}
+                  split={by}
+                  labels={labels}
                   onStep={step}
                   range={range !== undefined}
                 />

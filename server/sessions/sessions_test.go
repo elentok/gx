@@ -21,6 +21,7 @@ import (
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/spendstore"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/agentfake"
 )
@@ -682,6 +683,32 @@ func TestReportSessionStep_StoredWhileBusyAndClearedOnIdle(t *testing.T) {
 	if got.ReportedStep != "" || got.ReportedTitle != "" {
 		t.Errorf("after idle = step %q, title %q; want both cleared", got.ReportedStep, got.ReportedTitle)
 	}
+	if r := lastStored(t, h.StateDir, id); r.Step != "resolve-tickets" || r.Conversation == "" {
+		t.Errorf("stored report after idle = %+v, want the step and the session's conversation", r)
+	}
+
+	stopFakeSession(ctx, t, h, evs, id)
+	if res, err := h.Client.Sessions.Remove(ctx, id); err != nil || res.Refused {
+		t.Fatalf("remove = %+v, %v", res, err)
+	}
+	if r := lastStored(t, h.StateDir, id); r.Step != "resolve-tickets" {
+		t.Errorf("stored report after remove = %+v, want the step kept", r)
+	}
+}
+
+// lastStored is the newest step report kept for the session; zero when none.
+func lastStored(t *testing.T, stateDir, id string) spendstore.StepReport {
+	t.Helper()
+	st, err := spendstore.Open(filepath.Join(stateDir, spendstore.FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	r, _, err := st.LastStepReport(id, time.Now().Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
 }
 
 func TestReportSessionStep_Refusals(t *testing.T) {
@@ -691,13 +718,17 @@ func TestReportSessionStep_Refusals(t *testing.T) {
 		req    wire.ReportStepRequest
 		reason string
 	}{
-		"no step":         {wire.ReportStepRequest{ID: id}, wire.ReasonSessionBadRequest},
-		"unknown session": {wire.ReportStepRequest{ID: "abcdef", Step: "spec"}, wire.ReasonSessionUnknown},
+		"no step":           {wire.ReportStepRequest{ID: id}, wire.ReasonSessionBadRequest},
+		"unknown session":   {wire.ReportStepRequest{ID: "abcdef", Step: "spec"}, wire.ReasonSessionUnknown},
+		"not a design step": {wire.ReportStepRequest{ID: id, Step: "specc"}, wire.ReasonSessionBadRequest},
 	} {
 		res, err := h.Client.Sessions.ReportStep(ctx, tc.req)
 		if err != nil || !res.Refused || res.Reason != tc.reason {
 			t.Errorf("%s: report = %+v, %v; want refused %s", name, res, err, tc.reason)
 		}
+	}
+	if r := lastStored(t, h.StateDir, id); r.Step != "" {
+		t.Errorf("refused reports left a row: %+v", r)
 	}
 }
 

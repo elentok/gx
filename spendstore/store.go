@@ -31,6 +31,15 @@ const (
 	CoverageUnavailable = "unavailable"
 )
 
+// Step states besides a step key. StepOld marks a row written before the step
+// column existed; the file marks it, so no date guess is needed. StepNone is a
+// new row without a step, and is the zero value. Keys are stored as given, so
+// StepOld must never be a key.
+const (
+	StepNone = ""
+	StepOld  = "~old"
+)
+
 // Record is one response (Claude) or request (Codex).
 //
 // ID is stable: Claude "<request id>/<message id>", Codex
@@ -53,6 +62,9 @@ type Record struct {
 	// Reason says why a Claude record is in the Other group; "" elsewhere.
 	Reason string
 	Model  string // Codex only
+	// Step is StepNone, StepOld or a step key. Set when the record is first
+	// stored; a later Upsert keeps it, SetStep rewrites it.
+	Step string
 
 	Input      int64
 	Output     int64
@@ -119,21 +131,29 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("spendstore: add cwd column: %w", err)
 	}
+	// Rows already in the file become old: the default is the marker.
+	if err := s.addColumn("step", "TEXT NOT NULL DEFAULT '"+StepOld+"'"); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("spendstore: add step column: %w", err)
+	}
 	return s, nil
 }
 
-// addCwdColumn upgrades a file made before the cwd column existed. It is safe
-// to run on every open.
-func (s *Store) addCwdColumn() error {
+func (s *Store) addCwdColumn() error { return s.addColumn("cwd", "TEXT NOT NULL DEFAULT ''") }
+
+// addColumn upgrades a file made before the column existed. It is safe to run
+// on every open.
+func (s *Store) addColumn(name, def string) error {
+	const has = `SELECT count(*) FROM pragma_table_info('record') WHERE name = ?`
 	var n int
-	err := s.db.QueryRow(`SELECT count(*) FROM pragma_table_info('record') WHERE name = 'cwd'`).Scan(&n)
+	err := s.db.QueryRow(has, name).Scan(&n)
 	if err != nil || n > 0 {
 		return err
 	}
-	_, err = s.db.Exec(`ALTER TABLE record ADD COLUMN cwd TEXT NOT NULL DEFAULT ''`)
+	_, err = s.db.Exec(`ALTER TABLE record ADD COLUMN ` + name + ` ` + def)
 	if err != nil {
 		// A second handle may have added it between the check and the alter.
-		if err2 := s.db.QueryRow(`SELECT count(*) FROM pragma_table_info('record') WHERE name = 'cwd'`).Scan(&n); err2 == nil && n > 0 {
+		if err2 := s.db.QueryRow(has, name).Scan(&n); err2 == nil && n > 0 {
 			return nil
 		}
 	}
@@ -159,7 +179,8 @@ CREATE TABLE IF NOT EXISTS record (
 	grp         TEXT NOT NULL,
 	reason      TEXT NOT NULL DEFAULT '',
 	model      TEXT NOT NULL,
-	input       INTEGER NOT NULL,
+	step        TEXT NOT NULL DEFAULT '',
+	input      INTEGER NOT NULL,
 	output      INTEGER NOT NULL,
 	cache_read  INTEGER NOT NULL,
 	cache_write INTEGER NOT NULL,
@@ -185,6 +206,14 @@ CREATE TABLE IF NOT EXISTS coverage (
 	state   TEXT NOT NULL,
 	PRIMARY KEY (harness, day)
 ) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS step_report (
+	session      TEXT NOT NULL,
+	conversation TEXT NOT NULL,
+	at           INTEGER NOT NULL, -- unix nanoseconds
+	step         TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS step_report_session ON step_report(session, at);
+CREATE INDEX IF NOT EXISTS step_report_conversation ON step_report(conversation, at);
 `
 
 // Settings reads the journal mode, synchronous mode and busy timeout back
@@ -240,9 +269,9 @@ func (s *Store) Upsert(r Record) error {
 		oldAt  sql.NullInt64
 		exists = true
 	)
-	err = tx.QueryRow(`SELECT harness, at, day, root, project, cwd, grp, reason, model,
+	err = tx.QueryRow(`SELECT harness, at, day, root, project, cwd, grp, reason, model, step,
 		input, output, cache_read, cache_write, prompt, dollars FROM record WHERE id = ?`, r.ID).
-		Scan(&old.Harness, &oldAt, &old.Day, &old.Root, &old.Project, &old.Cwd, &old.Group, &old.Reason, &old.Model,
+		Scan(&old.Harness, &oldAt, &old.Day, &old.Root, &old.Project, &old.Cwd, &old.Group, &old.Reason, &old.Model, &old.Step,
 			&old.Input, &old.Output, &old.CacheRead, &old.CacheWrite, &old.Prompt, &old.Dollars)
 	if errors.Is(err, sql.ErrNoRows) {
 		exists = false
@@ -253,6 +282,7 @@ func (s *Store) Upsert(r Record) error {
 	merged := r
 	if exists {
 		merged.Day, merged.Root, merged.Project, merged.Cwd, merged.Group, merged.Reason = old.Day, old.Root, old.Project, old.Cwd, old.Group, old.Reason
+		merged.Step = old.Step
 		merged.At = mergeAt(oldAt, r.At)
 		// The earliest copy of a streamed response sets its day.
 		if r.Harness == HarnessClaude && oldAt.Valid && !r.At.IsZero() && r.At.UnixNano() < oldAt.Int64 && r.Day != "" {
@@ -269,9 +299,9 @@ func (s *Store) Upsert(r Record) error {
 		return nil
 	}
 	_, err = tx.Exec(`INSERT OR REPLACE INTO record
-		(id, harness, at, day, root, project, cwd, grp, reason, model, input, output, cache_read, cache_write, prompt, dollars)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		merged.ID, merged.Harness, nullableAt(merged.At), merged.Day, merged.Root, merged.Project, merged.Cwd, merged.Group, merged.Reason, merged.Model,
+		(id, harness, at, day, root, project, cwd, grp, reason, model, step, input, output, cache_read, cache_write, prompt, dollars)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		merged.ID, merged.Harness, nullableAt(merged.At), merged.Day, merged.Root, merged.Project, merged.Cwd, merged.Group, merged.Reason, merged.Model, merged.Step,
 		merged.Input, merged.Output, merged.CacheRead, merged.CacheWrite, merged.Prompt, merged.Dollars)
 	if err != nil {
 		return err
@@ -307,9 +337,9 @@ func (s *Store) Get(id string) (Record, bool, error) {
 		r  Record
 		at sql.NullInt64
 	)
-	err := s.db.QueryRow(`SELECT id, harness, at, day, root, project, cwd, grp, reason, model,
+	err := s.db.QueryRow(`SELECT id, harness, at, day, root, project, cwd, grp, reason, model, step,
 		input, output, cache_read, cache_write, prompt, dollars FROM record WHERE id = ?`, id).
-		Scan(&r.ID, &r.Harness, &at, &r.Day, &r.Root, &r.Project, &r.Cwd, &r.Group, &r.Reason, &r.Model,
+		Scan(&r.ID, &r.Harness, &at, &r.Day, &r.Root, &r.Project, &r.Cwd, &r.Group, &r.Reason, &r.Model, &r.Step,
 			&r.Input, &r.Output, &r.CacheRead, &r.CacheWrite, &r.Prompt, &r.Dollars)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Record{}, false, nil
@@ -377,14 +407,15 @@ type DaySum struct {
 	Day     string
 	Project string
 	Reason  string
+	Step    string
 	GroupSum
 }
 
 // SumDays sums the records of one harness for the local days from..to
 // (inclusive) by day, project, group and reason, in one query.
 func (s *Store) SumDays(harness, from, to string) ([]DaySum, error) {
-	rows, err := s.db.Query(`SELECT day, project, grp, reason, COUNT(*), SUM(input), SUM(output), SUM(cache_read), SUM(cache_write), SUM(dollars)
-		FROM record WHERE harness = ? AND day >= ? AND day <= ? GROUP BY day, project, grp, reason ORDER BY day, project, grp, reason`, harness, from, to)
+	rows, err := s.db.Query(`SELECT day, project, grp, reason, step, COUNT(*), SUM(input), SUM(output), SUM(cache_read), SUM(cache_write), SUM(dollars)
+		FROM record WHERE harness = ? AND day >= ? AND day <= ? GROUP BY day, project, grp, reason, step ORDER BY day, project, grp, reason, step`, harness, from, to)
 	if err != nil {
 		return nil, err
 	}
@@ -392,7 +423,7 @@ func (s *Store) SumDays(harness, from, to string) ([]DaySum, error) {
 	var out []DaySum
 	for rows.Next() {
 		var d DaySum
-		if err := rows.Scan(&d.Day, &d.Project, &d.Group, &d.Reason, &d.Records, &d.Input, &d.Output, &d.CacheRead, &d.CacheWrite, &d.Dollars); err != nil {
+		if err := rows.Scan(&d.Day, &d.Project, &d.Group, &d.Reason, &d.Step, &d.Records, &d.Input, &d.Output, &d.CacheRead, &d.CacheWrite, &d.Dollars); err != nil {
 			return nil, err
 		}
 		out = append(out, d)
@@ -446,6 +477,67 @@ func (s *Store) RewriteGroup(root, group string) (int64, error) {
 		return 0, err
 	}
 	return res.RowsAffected()
+}
+
+// SetStep sets the step of the record with id and reports whether it changed.
+// An old record, an unknown id and a record that already holds step are left
+// alone.
+func (s *Store) SetStep(id, step string) (bool, error) {
+	res, err := s.db.Exec(`UPDATE record SET step = ? WHERE id = ? AND step <> ? AND step <> ?`, step, id, step, StepOld)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// RootRecord is the id, time and step of one stored record.
+type RootRecord struct {
+	ID   string
+	At   time.Time
+	Step string
+}
+
+// RootRecords lists the timed records of root.
+func (s *Store) RootRecords(root string) ([]RootRecord, error) {
+	rows, err := s.db.Query(`SELECT id, at, step FROM record WHERE root = ? AND at IS NOT NULL`, root)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []RootRecord
+	for rows.Next() {
+		var r RootRecord
+		var ns int64
+		if err := rows.Scan(&r.ID, &ns, &r.Step); err != nil {
+			return nil, err
+		}
+		r.At = time.Unix(0, ns)
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// SetRootSteps sets, on each record of root, the step pick returns for it; ""
+// leaves the record alone. Old rows are never touched. With onlyNone, a record
+// that already has a step is left alone too; a Design restep passes false so
+// Claim check and Spec grilling replace the step the report gave.
+func (s *Store) SetRootSteps(root string, onlyNone bool, pick func(RootRecord) string) error {
+	recs, err := s.RootRecords(root)
+	if err != nil {
+		return err
+	}
+	for _, r := range recs {
+		if onlyNone && r.Step != StepNone {
+			continue
+		}
+		if step := pick(r); step != "" {
+			if _, err := s.SetStep(r.ID, step); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // RewriteProject sets the project of every Codex record of root and returns how

@@ -27,6 +27,9 @@ type Config struct {
 	Rollouts    int
 	Days        int
 	End         time.Time // the last day of the history
+	// Step is the step state of every filler record: spendstore.StepNone (the
+	// zero value), spendstore.StepOld or a step key.
+	Step string
 }
 
 // Full is a year at today's rate.
@@ -140,7 +143,7 @@ func (c Config) FillStore(st *spendstore.Store) (int, error) {
 		at := c.dayAt(r)
 		rec := spendstore.Record{
 			ID: fmt.Sprintf("filler-%07d", i), Harness: spendstore.HarnessClaude, At: at, Day: at.In(time.Local).Format(time.DateOnly),
-			Root: fmt.Sprintf("root%02d", i%50), Project: "proj", Group: groups[r.IntN(len(groups))],
+			Root: fmt.Sprintf("root%02d", i%50), Project: "proj", Group: groups[r.IntN(len(groups))], Step: c.Step,
 			Input: int64(r.IntN(9000)), Output: int64(r.IntN(900)), CacheRead: int64(r.IntN(50000)), CacheWrite: int64(r.IntN(5000)),
 			Dollars: float64(r.IntN(400)) / 100,
 		}

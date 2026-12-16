@@ -25,7 +25,11 @@ func CodexEvidence(dirs config.Dirs, roots []string) (map[string]string, error) 
 // a rollout outside gx. It walks the projects once.
 func CodexSpendEvidence(dirs config.Dirs, roots []string) (map[string]string, spendcollect.ProjectEvidence) {
 	groups, projects := codexEvidence(dirs, roots)
-	return groups, spendcollect.ProjectEvidence{Roots: projects, Checkout: CheckoutProjects(roots)}
+	// A ticket store that cannot be read leaves the records without a step; the
+	// next changed tick tries again.
+	var c sliceCache
+	_, steps, _ := c.get(ClaudeCollect{Dirs: dirs, Roots: roots})
+	return groups, spendcollect.ProjectEvidence{Roots: projects, Checkout: CheckoutProjects(roots), Steps: steps}
 }
 
 func codexEvidence(dirs config.Dirs, roots []string) (groups, projects map[string]string) {

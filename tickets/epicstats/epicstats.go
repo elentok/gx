@@ -30,7 +30,7 @@ func SumEpic(e tickets.Epic) Stats {
 		if !t.IsDone() {
 			continue
 		}
-		part, ok := partOf(parents, t)
+		part, ok := PartOf(parents, t)
 		if !ok {
 			continue
 		}
@@ -43,7 +43,24 @@ func SumEpic(e tickets.Epic) Stats {
 	return stats
 }
 
-func partOf(parents tickets.ForkParents, t tickets.Ticket) (schema.ImplPart, bool) {
+// StepKey is the step key of an implementation part: the one list that ties
+// the Epic costs card's parts to the spend step keys.
+func StepKey(part schema.ImplPart) string {
+	return map[schema.ImplPart]string{
+		schema.PartImplementation:     schema.KeyImplementation,
+		schema.PartCodeReview:         schema.KeyCodeReview,
+		schema.PartCodeReviewFixes:    schema.KeyCodeReviewFixes,
+		schema.PartVerify:             schema.KeyVerify,
+		schema.PartVerifyFixes:        schema.KeyVerifyFixes,
+		schema.PartMerge:              schema.KeyMerge,
+		schema.PartConflictResolution: schema.KeyConflictResolution,
+		schema.PartCIFix:              schema.KeyCIFix,
+	}[part]
+}
+
+// PartOf is the part of the Epic costs card that t belongs to; ok is false for
+// a ticket type with no part. parents is t's epic's fork-parent lookup.
+func PartOf(parents tickets.ForkParents, t tickets.Ticket) (schema.ImplPart, bool) {
 	switch schema.TicketType(t.Type) {
 	case schema.TypeImplement:
 		switch {

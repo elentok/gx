@@ -32,6 +32,7 @@ import (
 
 // SessionsConfig is the slice of the server Config the Manager reads.
 type SessionsConfig struct {
+	StateDir         string // holds spend.db, where step reports are kept; empty keeps none
 	SessionsDir      string
 	ConversationsDir string
 	TicketStore      string

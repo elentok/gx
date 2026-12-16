@@ -1,0 +1,128 @@
+package stats
+
+import (
+	"sort"
+	"strings"
+
+	"github.com/elentok/gx/server/wire/statsspend"
+	"github.com/elentok/gx/spendstore"
+	"github.com/elentok/gx/tickets/schema"
+)
+
+// Keys of step entries that come from old or outside records. Filter values
+// are keys, never labels.
+const (
+	keyOutside   = "outside"
+	keyOldQueue  = "old-queue"
+	keyOldDesign = "old-design"
+	keyGroup     = "group:"
+	keyOld       = "old:"
+)
+
+// oldQueueGroups are the groups of records written before steps existed that
+// the Queue family stood for.
+var oldQueueGroups = map[string]bool{
+	"Queue": true, "Queue implement": true, "Queue verify": true, "Queue CI fix": true,
+	"Queue PR text": true, "Code review": true, "Merge": true,
+}
+
+// spendView is how one read splits and filters records. It collects the entry
+// and group lists of every record it sees, filtered or not.
+type spendView struct {
+	split   string // statsspend.SplitGroup or SplitStep
+	group   string // group filter, "" for none
+	stepKey string // step filter (a key), "" for none
+	entries map[string]string
+	steps   map[string]string // step key -> label, whatever the split
+	groups  map[string]bool
+}
+
+func newSpendView(split, group, stepKey string) *spendView {
+	if split != statsspend.SplitStep {
+		split = statsspend.SplitGroup
+	}
+	return &spendView{split: split, group: group, stepKey: stepKey, entries: map[string]string{}, steps: map[string]string{}, groups: map[string]bool{}}
+}
+
+// stepEntry is the step key and label of a record.
+func stepEntry(harness, group, step string) (key, label string) {
+	switch {
+	case harness == spendstore.HarnessCodex && group == "Other":
+		return keyOutside, "Outside gx"
+	case step == spendstore.StepOld:
+		switch {
+		case oldQueueGroups[group]:
+			return keyOldQueue, "Queue, no step"
+		case group == "Design":
+			return keyOldDesign, "Design, no step"
+		}
+		return keyOld + group, group
+	case step == spendstore.StepNone:
+		if schema.IsStepLabel(group) {
+			return keyGroup + group, group + ", no step"
+		}
+		return keyGroup + group, group
+	}
+	if label := schema.StepLabel(step); label != "" {
+		return step, label
+	}
+	return step, step
+}
+
+// add notes a record and reports its bar key and whether the filters keep it.
+func (v *spendView) add(harness, group, step string) (key string, keep bool) {
+	skey, slabel := stepEntry(harness, group, step)
+	v.groups[group] = true
+	v.steps[skey] = slabel
+	label := group
+	key = group
+	if harness == spendstore.HarnessCodex && group == "Other" {
+		label = "Outside gx"
+	}
+	if v.split == statsspend.SplitStep {
+		key, label = skey, slabel
+	}
+	v.entries[key] = label
+	keep = (v.group == "" || group == v.group) && (v.stepKey == "" || skey == v.stepKey)
+	return key, keep
+}
+
+// filterName names the filters for the empty-range text.
+func (v *spendView) filterName() string {
+	if v.stepKey != "" && v.group == "" {
+		if l := v.steps[v.stepKey]; l != "" {
+			return l
+		}
+		if l := schema.StepLabel(v.stepKey); l != "" {
+			return l
+		}
+		return v.stepKey
+	}
+	return v.group
+}
+
+// fill copies the lists into the read.
+func (v *spendView) fill(out *statsspend.Spend) {
+	out.Split, out.Group, out.StepKey = v.split, v.group, v.stepKey
+	for g := range v.groups {
+		out.Groups = append(out.Groups, g)
+	}
+	sort.Strings(out.Groups)
+	out.Entries = sortedEntries(v.entries)
+	out.Steps = sortedEntries(v.steps)
+}
+
+func sortedEntries(m map[string]string) []statsspend.Entry {
+	list := []statsspend.Entry{}
+	for k, l := range m {
+		list = append(list, statsspend.Entry{Key: k, Label: l})
+	}
+	sort.Slice(list, func(i, j int) bool {
+		a, b := list[i], list[j]
+		if la, lb := strings.ToLower(a.Label), strings.ToLower(b.Label); la != lb {
+			return la < lb
+		}
+		return a.Key < b.Key
+	})
+	return list
+}

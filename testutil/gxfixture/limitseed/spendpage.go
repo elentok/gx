@@ -304,6 +304,8 @@ var spendPageShapes = map[string]func(now time.Time) Seed{
 	},
 	"gaps":    gapsSeed,
 	"history": historySeed,
+	// by-step: spend in every step kind (see ByStepStore).
+	ByStepShape: byStepSeed,
 	// range: the gaps shape's days again. The range tests choose their dates from
 	// GapDays: the unavailable, partial and no-time days all sit a week back, and
 	// the Codex spend starts 5 days ago, so a range from 30 days ago starts before

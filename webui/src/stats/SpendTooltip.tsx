@@ -1,6 +1,6 @@
 import { Box, Text } from "@chakra-ui/react"
 import { exactMoney } from "../ui/stat-card/format"
-import { groupLabel } from "./spendBars"
+import { entryLabel, type SplitBy } from "./spendBars"
 import type { Geometry } from "./spendGeometry"
 
 const rangeClock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" })
@@ -31,6 +31,8 @@ export function Tooltip({
   daily,
   range,
   reading,
+  split,
+  labels,
 }: {
   geo: Geometry
   slot: TooltipSlot
@@ -39,6 +41,8 @@ export function Tooltip({
   daily: boolean
   range: boolean
   reading: number | undefined
+  split: SplitBy
+  labels?: Record<string, string>
 }) {
   const { x, W } = geo
   return (
@@ -65,7 +69,7 @@ export function Tooltip({
         .filter((g) => (slot.groups[g] ?? 0) > 0)
         .map((g) => (
           <Text key={g}>
-            {groupLabel(harness, g)} {exactMoney(slot.groups[g])}
+            {entryLabel(split, harness, g, labels)} {exactMoney(slot.groups[g])}
           </Text>
         ))}
       <Text>Total {exactMoney(slot.total)}</Text>

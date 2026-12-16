@@ -1,6 +1,6 @@
 import type { Window } from "../generated/server"
 import { GROUP_COLORS, orderedGroups } from "./costCards"
-import type { ChartColor } from "../ui/day-chart/DayChart"
+import { CHART_COLORS, type ChartColor } from "../ui/day-chart/DayChart"
 import { ms } from "./spendWindow"
 
 export type BarSlot = {
@@ -38,13 +38,18 @@ export function barSlots(w: Window): BarSlot[] {
   })
 }
 
-/** Dollars per group over the whole window, in stacking order. */
-export function groupTotals(w: Window): [string, number][] {
+/** What bars and legend are keyed by: the Agent group (default) or the step. */
+export type SplitBy = "group" | "step"
+
+/** Dollars per entry over the whole window, in stacking order (by key under the step split). */
+export function groupTotals(w: Window, split: SplitBy = "group"): [string, number][] {
   const sums: Record<string, number> = {}
   for (const b of w.bars ?? []) {
     for (const [g, d] of Object.entries(b.groups ?? {})) sums[g] = (sums[g] ?? 0) + d
   }
-  return orderedGroups(Object.keys(sums).filter((g) => sums[g] > 0)).map((g) => [g, sums[g]])
+  const spent = Object.keys(sums).filter((g) => sums[g] > 0)
+  const keys = split === "step" ? spent.sort() : orderedGroups(spent)
+  return keys.map((g) => [g, sums[g]])
 }
 
 /** The stored group `Other` is spend outside gx on Codex. */
@@ -52,3 +57,21 @@ export const groupLabel = (harness: string, group: string) =>
   harness === "Codex" && group === "Other" ? "Outside gx" : group
 
 export const groupColor = (group: string): ChartColor => GROUP_COLORS[group] ?? "gray"
+
+/** A step's colour comes from a hash of its key: the same on every card and after a reload. */
+export function stepColor(key: string): ChartColor {
+  let h = 0
+  for (const c of key) h = (h * 31 + c.codePointAt(0)!) >>> 0
+  return CHART_COLORS[h % CHART_COLORS.length]
+}
+
+export const entryColor = (split: SplitBy, key: string): ChartColor =>
+  split === "step" ? stepColor(key) : groupColor(key)
+
+/** The legend and tooltip name of an entry: a step's server label, else the group name. */
+export const entryLabel = (
+  split: SplitBy,
+  harness: string,
+  key: string,
+  labels: Record<string, string> = {},
+) => (split === "step" ? (labels[key] ?? key) : groupLabel(harness, key))

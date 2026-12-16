@@ -16,8 +16,11 @@ import (
 	"time"
 
 	"github.com/elentok/gx/codexsession"
+	"github.com/elentok/gx/designstats"
 	"github.com/elentok/gx/ralphloop/metrics"
 	"github.com/elentok/gx/spendstore"
+	"github.com/elentok/gx/tickets/schema"
+	"github.com/elentok/gx/tokenledger"
 )
 
 // replayWindow is how soon after a child's first line a row equal to a parent
@@ -49,6 +52,8 @@ func FillCodex(home string, st *spendstore.Store, loc *time.Location, groups map
 	}
 	cov := codexDays{loc: loc, partial: map[string]bool{}}
 	var files, records int
+	filled := map[string]bool{}
+	specGrew := map[string]bool{} // root -> a spec writer rollout grew
 	for _, id := range slices.Sorted(maps.Keys(rollouts)) {
 		r := rollouts[id]
 		info, err := os.Stat(r.path)
@@ -62,7 +67,7 @@ func FillCodex(home string, st *spendstore.Store, loc *time.Location, groups map
 		if ok && done.Size == info.Size() && done.ModTime.Equal(info.ModTime()) {
 			continue
 		}
-		n, started, err := fillRollout(st, rollouts, id, loc, groups, projects)
+		n, started, err := fillRollout(st, rollouts, id, loc, groups, projects, filled)
 		if errors.Is(err, errUnreadable) {
 			slog.Error("codex rollout unreadable", "path", r.path, "err", err)
 			unreadable = append(unreadable, r.path)
@@ -72,10 +77,31 @@ func FillCodex(home string, st *spendstore.Store, loc *time.Location, groups map
 			return err
 		}
 		cov.seen(started)
+		if designstats.IsCodexSpecAgent(r.meta.AgentPath) {
+			specGrew[rootOf(rollouts, id)] = true
+		}
 		files++
 		records += n
 		err = st.SetProgress(r.path, spendstore.FileProgress{Size: info.Size(), ModTime: info.ModTime(), Offset: int64(n)})
 		if err != nil {
+			return err
+		}
+	}
+	// Only a Design with a grown rollout is scanned for Claim check and Spec
+	// grilling evidence, so an idle tick reads nothing. One reported at branch or
+	// done is scanned only when a spec writer rollout grew.
+	for _, root := range slices.Sorted(maps.Keys(filled)) {
+		if !filled[root] {
+			continue
+		}
+		settled, err := DesignSettled(st, root, time.Now())
+		if err != nil {
+			return err
+		}
+		if settled && !specGrew[root] {
+			continue
+		}
+		if err := restepCodexDesign(home, st, root); err != nil {
 			return err
 		}
 	}
@@ -134,6 +160,78 @@ type ProjectEvidence struct {
 	// Checkout returns the gx project whose checkout or worktree holds the
 	// working folder, or "" when none does. Nil means no guess.
 	Checkout func(cwd string) string
+	// Steps maps a root thread id to the step key its ticket gives it (Slice or
+	// Retro). A Design's step comes from its reports instead; a root named by
+	// neither has no step.
+	Steps map[string]string
+}
+
+// DesignStepAt is the step key of the last `gx agent step` report at or before
+// at for the session behind root; plain Design (StepNone) when there is none or
+// the reported value has no key.
+func DesignStepAt(st *spendstore.Store, root string, at time.Time) (string, error) {
+	rep, ok, err := st.LastStepReport(root, at)
+	if err != nil || !ok {
+		return spendstore.StepNone, err
+	}
+	key, _ := schema.StepKeyOfReported(schema.DesignStep(rep.Step))
+	return key, nil
+}
+
+// stepOf is the step of a new record of root at time at. A Codex record with no
+// step evidence keeps none: it shows its group, never "Outside gx".
+func stepOf(st *spendstore.Store, p ProjectEvidence, root, group string, at time.Time) (string, error) {
+	if group == tokenledger.GroupDesign {
+		return DesignStepAt(st, root, at)
+	}
+	return p.Steps[root], nil
+}
+
+// RewriteCodexSteps gives the stored records of each root that projects.Steps
+// names the step, when evidence arrives after the records were written. Only
+// records with no step are set: old rows and stepped rows are left alone, and a
+// second run changes nothing.
+func RewriteCodexSteps(st *spendstore.Store, projects ProjectEvidence) error {
+	for _, root := range slices.Sorted(maps.Keys(projects.Steps)) {
+		step := projects.Steps[root]
+		if step == "" {
+			continue
+		}
+		err := st.SetRootSteps(root, true, func(spendstore.RootRecord) string { return step })
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// restepCodexDesign moves the stored records of a Design root into the Claim
+// check or Spec grilling its rollouts show: a Claim check subagent's records,
+// and records of the root inside a Spec grilling window.
+func restepCodexDesign(home string, st *spendstore.Store, root string) error {
+	steps, claim, err := designstats.CodexSessionSteps(home, root)
+	if err != nil {
+		return err
+	}
+	return st.SetRootSteps(root, false, func(r spendstore.RootRecord) string {
+		switch {
+		case slices.ContainsFunc(claim, func(id string) bool { return strings.HasPrefix(r.ID, id+"#") }):
+			return schema.KeyClaimCheck
+		case steps.GrillAt(r.At):
+			return schema.KeySpecGrilling
+		}
+		return ""
+	})
+}
+
+// DesignSettled reports whether root's Design was reported at branch or done:
+// the last spec writer run is then the last evidence that can still appear.
+func DesignSettled(st *spendstore.Store, root string, now time.Time) (bool, error) {
+	rep, ok, err := st.LastStepReport(root, now)
+	if err != nil || !ok {
+		return false, err
+	}
+	return rep.Step == string(schema.StepBranch) || rep.Step == string(schema.StepDone), nil
 }
 
 // projectOf is the project a new record of root gets: what the store already
@@ -172,7 +270,8 @@ func groupOf(st *spendstore.Store, groups map[string]string, root string) (strin
 var errUnreadable = errors.New("rollout unreadable")
 
 // fillRollout also returns the rollout's first timestamp.
-func fillRollout(st *spendstore.Store, rollouts map[string]rollout, id string, loc *time.Location, groups map[string]string, projects ProjectEvidence) (int, time.Time, error) {
+// roots records each root it stored for, true for a Design.
+func fillRollout(st *spendstore.Store, rollouts map[string]rollout, id string, loc *time.Location, groups map[string]string, projects ProjectEvidence, roots map[string]bool) (int, time.Time, error) {
 	r := rollouts[id]
 	rows, err := codexsession.ReadRows(r.path)
 	if err != nil {
@@ -194,6 +293,7 @@ func fillRollout(st *spendstore.Store, rollouts map[string]rollout, id string, l
 		return 0, time.Time{}, err
 	}
 	cwd := rollouts[root].meta.Cwd
+	roots[root] = group == tokenledger.GroupDesign
 	project, err := projectOf(st, projects, root, cwd)
 	if err != nil {
 		return 0, time.Time{}, err
@@ -213,7 +313,11 @@ func fillRollout(st *spendstore.Store, rollouts map[string]rollout, id string, l
 		if !grew {
 			continue
 		}
-		err := st.Upsert(spendstore.Record{
+		step, err := stepOf(st, projects, root, group, row.At)
+		if err != nil {
+			return 0, time.Time{}, err
+		}
+		err = st.Upsert(spendstore.Record{
 			ID:      id + "#" + strconv.FormatInt(row.Total.Total, 10),
 			Harness: spendstore.HarnessCodex,
 			At:      row.At,
@@ -222,6 +326,7 @@ func fillRollout(st *spendstore.Store, rollouts map[string]rollout, id string, l
 			Project: project,
 			Cwd:     cwd,
 			Group:   group,
+			Step:    step,
 			Model:   req.Model,
 
 			Input:      req.Input,

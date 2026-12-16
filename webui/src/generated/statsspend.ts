@@ -12,6 +12,24 @@ Package statsspend is the wire shape of the Spend page read.
  */
 export interface Spend {
   group?: string;
+  /**
+   * Split says what bars and legend are keyed by: SplitGroup or SplitStep.
+   */
+  split: string;
+  /**
+   * StepKey is the step filter that was applied (a key, never a label).
+   */
+  step_key?: string;
+  /**
+   * Entries are the key and label of every entry of the split that spent in a
+   * shown window, unfiltered. Bar.Groups is keyed by Entry.Key.
+   */
+  entries: Entry[];
+  /**
+   * Steps are the key and label of every step that spent in a shown window,
+   * under either split: the step picker and the filter notes read them.
+   */
+  steps: Entry[];
   windows: Window[];
   /**
    * Lines say why a harness shows no window or only one.
@@ -30,6 +48,19 @@ export interface Spend {
    * To after today): shown inline, with no windows.
    */
   error?: string;
+}
+export const SplitGroup = "group";
+export const SplitStep = "step";
+/**
+ * The two splits of bars and legend.
+ */
+export type Split = typeof SplitGroup | typeof SplitStep;
+/**
+ * Entry is one legend entry: a stable Key (the filter value) and its Label.
+ */
+export interface Entry {
+  key: string;
+  label: string;
 }
 /**
  * Window is one limit window: Claude 5-hour or weekly, Codex weekly or 5-hour.
@@ -133,7 +164,8 @@ export interface Bar {
    */
   partial?: boolean;
   /**
-   * Groups splits Dollars by Agent group; only groups that spent are keys.
+   * Groups splits Dollars by entry key (an Agent group, or a step key under
+   * the step split); only entries that spent are keys.
    */
   groups: { [key: string]: number /* float64 */};
 }

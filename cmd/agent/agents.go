@@ -16,6 +16,7 @@ import (
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/server/wire/subagent"
+	"github.com/elentok/gx/tickets/schema"
 
 	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/nativerunner/holder"
@@ -352,6 +353,10 @@ func newAgentStepCmd(d Deps) *cobra.Command {
 // runAgentStep sends req, or, with no session id or no server, prints a note
 // and succeeds, so skills can call it unconditionally.
 func runAgentStep(ctx context.Context, client func() (*apiclient.Client, error), w io.Writer, jsonOut bool, req wire.ReportStepRequest) error {
+	// Checked first, so a typo is caught even outside a session or server.
+	if err := schema.CheckDesignStep(req.Step); err != nil {
+		return err
+	}
 	return runAgentSelfWrite(ctx, client, w, jsonOut, req.ID, "reported", func(cl *apiclient.Client) (wire.SessionResult, error) {
 		return cl.Sessions.ReportStep(ctx, req)
 	})

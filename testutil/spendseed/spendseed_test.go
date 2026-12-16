@@ -81,6 +81,22 @@ func TestSameSeedGivesTheSameFilesAndDatabase(t *testing.T) {
 	}
 }
 
+func TestSeedWritesTheStepState(t *testing.T) {
+	t.Parallel()
+	for _, step := range []string{spendstore.StepNone, spendstore.StepOld, "queue"} {
+		cfg := Small(7, end)
+		cfg.Step = step
+		st, n := store(t, cfg)
+		if n == 0 {
+			t.Fatal("no filler records")
+		}
+		got, ok, err := st.Get("filler-0000000")
+		if err != nil || !ok || got.Step != step {
+			t.Errorf("step %q: got %q ok=%v err=%v", step, got.Step, ok, err)
+		}
+	}
+}
+
 func TestOtherSeedGivesOtherFiles(t *testing.T) {
 	t.Parallel()
 	a, b := t.TempDir(), t.TempDir()

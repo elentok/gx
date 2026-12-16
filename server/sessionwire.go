@@ -49,7 +49,7 @@ func (p dispatcherPush) SendPush(title, body, path, tag string, urgent bool) {
 func newManager(s *Server) *sessions.Manager {
 	return sessions.NewManager(sessions.ManagerDeps{
 		Cfg: sessions.SessionsConfig{
-			SessionsDir: s.cfg.SessionsDir, ConversationsDir: s.cfg.ConversationsDir,
+			StateDir: s.cfg.StateDir, SessionsDir: s.cfg.SessionsDir, ConversationsDir: s.cfg.ConversationsDir,
 			TicketStore: s.cfg.TicketStore, Env: s.cfg.Env, Holder: s.cfg.Holder,
 			Notifier: s.cfg.Notifier, Player: s.cfg.Player,
 			SessionBannerDelay: s.cfg.SessionBannerDelay, SessionExitCleanupDelay: s.cfg.SessionExitCleanupDelay,

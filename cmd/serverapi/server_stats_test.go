@@ -131,6 +131,94 @@ func TestServerStatsSpend_JSONRangeTotalsTheStoredDollars(t *testing.T) {
 	}
 }
 
+// seedStepSpend stores a Merge step record and a "Merge, no step" record, and
+// returns the spend --json args for a range holding them.
+func seedStepSpend(t *testing.T, h *servertest.Harness) []string {
+	t.Helper()
+	day := time.Now().AddDate(0, 0, -2)
+	start := time.Date(day.Year(), day.Month(), day.Day(), 10, 0, 0, 0, time.Local)
+	st, err := spendstore.Open(filepath.Join(h.StateDir, spendstore.FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, r := range []struct {
+		group, step string
+		dollars     float64
+	}{{"Merge", "merge", 1}, {"Merge", spendstore.StepNone, 2}, {"Triage", spendstore.StepNone, 4}} {
+		rec := spendstore.Record{ID: "r/" + strconv.Itoa(i), Harness: spendstore.HarnessClaude, At: start.Add(time.Duration(i) * time.Hour), Day: start.Format(time.DateOnly), Group: r.group, Step: r.step, Dollars: r.dollars}
+		if err := st.Upsert(rec); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return []string{"server", "stats", "spend", "--json", "--from", start.Format(time.DateOnly), "--to", time.Now().Format(time.DateOnly)}
+}
+
+func runSpendJSON(t *testing.T, h *servertest.Harness, args []string) statsspend.Spend {
+	t.Helper()
+	var out bytes.Buffer
+	d := Deps{Env: cmdbase.Env{Stdout: &out, NewClient: func() (*apiclient.Client, error) { return h.Client, nil }}}
+	if err := execute(t, args, d); err != nil {
+		t.Fatalf("%v: %v", args, err)
+	}
+	var got statsspend.Spend
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+		t.Fatalf("output is not the route's JSON: %v\n%s", err, out.String())
+	}
+	return got
+}
+
+func TestServerStatsSpend_JSONStepSplitCarriesEntries(t *testing.T) {
+	t.Parallel()
+	h, _ := servertest.StartWeb(t)
+	args := append(seedStepSpend(t, h), "--split", "step")
+	got := runSpendJSON(t, h, args)
+	want := []statsspend.Entry{{Key: "merge", Label: "Merge"}, {Key: "group:Merge", Label: "Merge, no step"}, {Key: "group:Triage", Label: "Triage"}}
+	if got.Split != "step" || len(got.Entries) != len(want) {
+		t.Fatalf("split %q entries %+v; want step and %+v", got.Split, got.Entries, want)
+	}
+	for _, e := range want {
+		if !slices.Contains(got.Entries, e) {
+			t.Errorf("entries %+v lack %+v", got.Entries, e)
+		}
+	}
+}
+
+func TestServerStatsSpend_JSONStepKeyKeepsMergeAndMergeNoStepApart(t *testing.T) {
+	t.Parallel()
+	h, _ := servertest.StartWeb(t)
+	base := append(seedStepSpend(t, h), "--split", "step")
+	for key, total := range map[string]float64{"merge": 1, "group:Merge": 2} {
+		got := runSpendJSON(t, h, append(slices.Clone(base), "--step-key", key))
+		if got.StepKey != key || len(got.Windows) == 0 || got.Windows[0].Total != total {
+			t.Errorf("--step-key %q: step_key %q windows %+v; want Claude total %v", key, got.StepKey, got.Windows, total)
+		}
+	}
+}
+
+func TestServerStatsSpend_JSONUnknownStepKeyIsEmpty(t *testing.T) {
+	t.Parallel()
+	h, _ := servertest.StartWeb(t)
+	got := runSpendJSON(t, h, append(seedStepSpend(t, h), "--split", "step", "--step-key", "nope"))
+	if got.Error != "" || len(got.Windows) == 0 || got.Windows[0].Total != 0 {
+		t.Errorf("unknown key: want an empty result without error, got %+v", got)
+	}
+}
+
+func TestServerStatsSpend_HelpNamesTheStepFlags(t *testing.T) {
+	c, _, err := serverParent(Deps{}).Find([]string{"stats", "spend"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, flag := range []string{"split", "step-key", "step", "group"} {
+		if c.Flags().Lookup(flag) == nil {
+			t.Errorf("server stats spend has no --%s", flag)
+		}
+	}
+}
+
 func TestServerStatsSpend_JSONStepReturnsThePreviousWindow(t *testing.T) {
 	t.Parallel()
 	h, _ := servertest.StartWeb(t)

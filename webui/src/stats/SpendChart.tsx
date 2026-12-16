@@ -5,7 +5,7 @@ import { chartColorVar } from "../ui/day-chart/DayChart"
 import { useDevice } from "../useWide"
 import { CoverageBands } from "./CoverageBands"
 import { LimitLayer } from "./LimitLayer"
-import { barSlots, groupColor, groupTotals } from "./spendBars"
+import { barSlots, entryColor, groupTotals, type SplitBy } from "./spendBars"
 import type { WindowCoverage } from "./spendCoverage"
 import { Axes, TICKS } from "./SpendAxes"
 import { FONT, type Geometry, Svg, SvgText, TOP } from "./spendGeometry"
@@ -38,6 +38,8 @@ export function SpendChart({
   now,
   coverage,
   group,
+  split = "group",
+  labels,
   range = false,
 }: {
   w: Window
@@ -45,6 +47,10 @@ export function SpendChart({
   coverage?: WindowCoverage
   /** The Agent group filter; its legend entry stays even with no spend. */
   group?: string
+  /** What bars and legend are keyed by. */
+  split?: SplitBy
+  /** Step key to label, from the read's entries. */
+  labels?: Record<string, string>
   /** A custom range card: dollars only, no limit line, axis or reading. */
   range?: boolean
 }) {
@@ -65,9 +71,9 @@ export function SpendChart({
   const slots = barSlots(w)
   const start = ms(w.start)
   const end = ms(w.end)
-  const spent = groupTotals(w)
+  const spent = groupTotals(w, split)
   const totals: [string, number][] =
-    group && !spent.some(([g]) => g === group) ? [...spent, [group, 0]] : spent
+    split === "group" && group && !spent.some(([g]) => g === group) ? [...spent, [group, 0]] : spent
   const order = totals.map(([g]) => g)
   const max = axisMax(slots.map((s) => s.total))
   const plotW = W - LEFT - RIGHT
@@ -88,7 +94,7 @@ export function SpendChart({
           width="100%"
           overflow="visible"
           role="img"
-          aria-label={`${w.harness} spend by Agent group`}
+          aria-label={`${w.harness} spend by ${split === "step" ? "step" : "Agent group"}`}
           data-bar-minutes={w.bar_minutes}
           data-testid="spend-chart"
         >
@@ -129,7 +135,7 @@ export function SpendChart({
                       y={y(top + d)}
                       width={bw}
                       height={h}
-                      fill={chartColorVar(groupColor(g))}
+                      fill={chartColorVar(entryColor(split, g))}
                     />
                   )
                   top += d
@@ -211,10 +217,12 @@ export function SpendChart({
             daily={daily}
             range={range}
             reading={reading}
+            split={split}
+            labels={labels}
           />
         )}
       </Box>
-      <Legend totals={totals} harness={w.harness} range={range} />
+      <Legend totals={totals} harness={w.harness} range={range} split={split} labels={labels} />
     </Box>
   )
 }

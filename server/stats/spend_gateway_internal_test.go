@@ -76,7 +76,7 @@ func gatewayRig(t *testing.T, g limits.Gateway, records ...gwRecord) *Stats {
 
 func gwWindow(t *testing.T, s *Stats, group string, steps []string, now time.Time) statsspend.Window {
 	t.Helper()
-	out, err := s.buildSpend(group, steps, now)
+	out, err := s.buildSpend(newSpendView("", group, ""), steps, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +161,7 @@ func TestSpendRead_GatewayMonthlyBarsAreLocalCalendarDaysInADSTMonth(t *testing.
 
 func TestSpendRead_GatewayUnknownStepIsAStepError(t *testing.T) {
 	g := limits.Gateway{Limit: gwStored(gwSample(spendwire.SpendPeriodWeekly, utc(3, 14, 3), utc(3, 10, 11), 30))}
-	_, err := gatewayRig(t, g).buildSpend("", []string{wire.LimitIDClaudeGateway + "@12345"}, utc(3, 10, 12))
+	_, err := gatewayRig(t, g).buildSpend(newSpendView("", "", ""), []string{wire.LimitIDClaudeGateway + "@12345"}, utc(3, 10, 12))
 	if _, ok := errors.AsType[stepError](err); !ok {
 		t.Fatalf("want a stepError, got %v", err)
 	}
@@ -169,7 +169,7 @@ func TestSpendRead_GatewayUnknownStepIsAStepError(t *testing.T) {
 
 func TestSpendRead_GatewayLineAndRowLine(t *testing.T) {
 	now := utc(3, 10, 12)
-	out, err := gatewayRig(t, limits.Gateway{Limit: gwStored(gwSample(spendwire.SpendPeriodWeekly, utc(3, 14, 3), utc(3, 10, 11), 30))}).buildSpend("", nil, now)
+	out, err := gatewayRig(t, limits.Gateway{Limit: gwStored(gwSample(spendwire.SpendPeriodWeekly, utc(3, 14, 3), utc(3, 10, 11), 30))}).buildSpend(newSpendView("", "", ""), nil, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +186,7 @@ func TestSpendRead_GatewayLineAndRowLine(t *testing.T) {
 		"no period": {Limit: gwStored(gwSample("", utc(3, 14, 3), utc(3, 10, 11), 30))},
 		"no reset":  {Limit: gwStored(gwSample(spendwire.SpendPeriodWeekly, time.Unix(0, 0), utc(3, 10, 11), 30))},
 	} {
-		out, err := gatewayRig(t, g).buildSpend("", nil, now)
+		out, err := gatewayRig(t, g).buildSpend(newSpendView("", "", ""), nil, now)
 		if err != nil {
 			t.Fatal(err)
 		}

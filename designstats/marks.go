@@ -21,6 +21,8 @@ type marks struct {
 	// fall in. tickets are the Design's own tickets' windows.
 	grills  []window
 	tickets []typedWindow
+	// steps are the claim-check agents and Spec grilling windows, from DetectSteps.
+	steps DesignSteps
 	// timed says whether the marks bound the steps. Without a publish or branch
 	// mark, end is the last transcript line, which unrelated later work moves.
 	timed bool
@@ -72,6 +74,7 @@ func findMarks(agents []agent, project, mapName string) marks {
 	var m marks
 	m.spec = cmp.Or(earliest(s.specAgent, time.Time{}), earliest(s.specCommand, time.Time{}))
 	if m.spec.IsZero() {
+		m.steps = DetectSteps(agents, m)
 		return m
 	}
 	m.writing = earliest(s.writing, m.spec)
@@ -91,7 +94,8 @@ func findMarks(agents []agent, project, mapName string) marks {
 			}
 		}
 	}
-	m.grills = grillWindows(agents, s.stepSets, m)
+	m.steps = DetectSteps(agents, m)
+	m.grills = grillWindows(m.steps, s.stepSets, m)
 	return m
 }
 
@@ -167,32 +171,15 @@ func carve(base, extra []window) []window {
 	return out
 }
 
-// grillWindows finds the spans where the Person answered: the gaps between the
-// spec writer's runs, before the review, and the time the design step was
-// grill-findings.
-func grillWindows(agents []agent, sets []stepSet, m marks) []window {
+// grillWindows finds the spans where the Person answered: the shared Spec
+// grilling windows, and the time the design step was grill-findings.
+func grillWindows(steps DesignSteps, sets []stepSet, m marks) []window {
 	var out []window
 	if m.spec.IsZero() {
 		return out
 	}
-	specEnd := cmp.Or(m.review, m.writing, m.end)
-	var runs []span
-	for _, a := range agents {
-		if a.kind != specAgent {
-			continue
-		}
-		runs = append(runs, span{a.start(), a.end()})
-		for i := 1; i < len(a.lines); i++ {
-			if a.lines[i].afterWait {
-				out = append(out, window{specGrillStep, span{a.lines[i-1].at, a.lines[i].at}.within(span{m.spec, specEnd})})
-			}
-		}
-	}
-	slices.SortFunc(runs, func(a, b span) int { return a.from.Compare(b.from) })
-	for i := 1; i < len(runs); i++ {
-		if runs[i].from.After(runs[i-1].to) {
-			out = append(out, window{specGrillStep, span{runs[i-1].to, runs[i].from}.within(span{m.spec, specEnd})})
-		}
+	for _, g := range steps.SpecGrills {
+		out = append(out, window{specGrillStep, span{g.From, g.To}})
 	}
 	sorted := slices.Clone(sets)
 	slices.SortStableFunc(sorted, func(a, b stepSet) int { return a.at.Compare(b.at) })

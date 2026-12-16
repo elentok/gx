@@ -157,3 +157,112 @@ test("254. Spend page: cards, bars, limit line, group picker and phone", async (
       .toBe(true)
   })
 })
+
+const stepButton = (page: Page) => page.locator("[data-mock-part=step-filter]").getByRole("button")
+const splitButton = (page: Page) => page.locator("[data-mock-part=split-by]").getByRole("button")
+const pickItem = async (button: Locator, page: Page, name: string) => {
+  await button.click()
+  await page.getByRole("menuitem", { name, exact: true }).click()
+  await expect(page.getByRole("menuitem")).toHaveCount(0)
+}
+
+test("265. Spend by step: split, filter and URL", async ({ page, start }) => {
+  await settled(await start("spend-page", { shape: "by-step", reloads: 1 }))
+  await toSpend(page)
+  const week = card(page, "Claude · weekly window")
+
+  await test.step("split by Step shows step names", async () => {
+    await expect(splitButton(page)).toContainText("Agent group")
+    await pickItem(splitButton(page), page, "Step")
+    await expect(page).toHaveURL(/split=step/)
+    await expect(legend(week)).toContainText("Implementation")
+    await expect(legend(week)).toContainText("Code review")
+    await expect(legend(week)).toContainText("Charting")
+  })
+
+  await test.step("step pick: note and fixed key in the URL", async () => {
+    await pickItem(stepButton(page), page, "Implementation")
+    await expect(page).toHaveURL(/step_key=implementation(&|$)/)
+    await expect(stepButton(page)).toContainText("Implementation")
+    await expect(week).toContainText("Showing Implementation only.")
+  })
+
+  await test.step("a group pick adds its own note", async () => {
+    await pickItem(pickerButton(page), page, "Judge")
+    await expect(page).toHaveURL(/group=Judge/)
+    await expect(week).toContainText("Showing Implementation only.")
+    await expect(week).toContainText("Showing Judge only.")
+  })
+
+  await test.step("reload keeps the split and the pick", async () => {
+    await page.reload()
+    await expect(page).toHaveURL(/split=step/)
+    await expect(page).toHaveURL(/step_key=implementation(&|$)/)
+    await expect(splitButton(page)).toContainText("Step")
+    await expect(stepButton(page)).toContainText("Implementation")
+    await expect(week).toContainText("Showing Implementation only.")
+    await expect(week).toContainText("Showing Judge only.")
+  })
+
+  await test.step("Merge, no step is apart from the Merge step", async () => {
+    await pickItem(pickerButton(page), page, "All")
+    await stepButton(page).click()
+    const menu = page.getByRole("menu")
+    await expect(menu.getByRole("menuitem", { name: "Merge", exact: true })).toHaveCount(1)
+    await expect(menu.getByRole("menuitem", { name: "Merge, no step", exact: true })).toHaveCount(1)
+    await menu.getByRole("menuitem", { name: "Merge, no step", exact: true }).click()
+    await expect(page).toHaveURL(/step_key=group(:|%3A)Merge(&|$)/)
+    await expect(week).toContainText("Showing Merge, no step only.")
+    await expect(stepButton(page)).toHaveText(/^Merge, no step/)
+
+    await pickItem(stepButton(page), page, "Merge")
+    await expect(page).toHaveURL(/step_key=merge(&|$)/)
+    await expect(week).toContainText("Showing Merge only.")
+    await expect(week).not.toContainText("Merge, no step")
+  })
+
+  await test.step("one row at 1100 px, a wrap at 390 px", async () => {
+    const rows = async () => {
+      const split = await page.getByTestId("spend-split").boundingBox()
+      const step = await page.locator("[data-mock-part=step-filter]").boundingBox()
+      const group = await page.locator("[data-mock-part=group-filter]").boundingBox()
+      return !!split && !!step && !!group && { splitY: split.y, stepY: step.y, groupY: group.y }
+    }
+    await page.setViewportSize({ width: 1100, height: 900 })
+    await expect
+      .poll(async () => {
+        const r = await rows()
+        return !!r && Math.abs(r.splitY - r.groupY) < 4 && Math.abs(r.stepY - r.groupY) < 4
+      })
+      .toBe(true)
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(week).toBeVisible()
+    await noSideways(page)
+    await expect
+      .poll(async () => {
+        const r = await rows()
+        return !!r && r.splitY > r.groupY
+      })
+      .toBe(true)
+  })
+
+  await test.step("gateway head and share stay under a step pick", async () => {
+    await page.setViewportSize({ width: 1100, height: 900 })
+    await settled(await start("spend-limit", { shape: "gateway-monthly" }))
+    await toSpend(page)
+    const gw = card(page, "Claude · monthly gateway period")
+    const head = /\$[\d,]+\.\d{2} of \$[\d,]+\.\d{2}/
+    const share = /gx counted (at least )?\$[\d,]+\.\d{2} · (at least |about )?\d+%/
+    await expect(gw).toContainText(head)
+    await expect(gw).toContainText(share)
+    const read = async () => {
+      const text = (await gw.textContent()) ?? ""
+      return [text.match(head)?.[0], text.match(share)?.[0]]
+    }
+    const before = await read()
+    await toSpend(page, "?split=step&step_key=implementation")
+    await expect(gw).toContainText("The head numbers still count every step.")
+    await expect.poll(read).toEqual(before)
+  })
+})

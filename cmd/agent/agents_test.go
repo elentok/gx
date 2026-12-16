@@ -633,6 +633,20 @@ func TestAgentStep_OutsideASessionIsANote(t *testing.T) {
 	}
 }
 
+func TestAgentStep_UnknownValueFailsBeforeAnyServerCall(t *testing.T) {
+	noServer := func() (*apiclient.Client, error) {
+		t.Error("a bad step reached the server")
+		return nil, nil
+	}
+	for _, id := range []string{"", "abcdef"} { // outside a session and inside one
+		var out bytes.Buffer
+		err := runAgentStep(context.Background(), noServer, &out, false, wire.ReportStepRequest{ID: id, Step: "specc"})
+		if err == nil || out.Len() != 0 {
+			t.Errorf("id %q: = %q, %v; want an error and no output", id, out.String(), err)
+		}
+	}
+}
+
 func TestAgentsRemoveExited_PrintsIdsAndDryRunKeepsThem(t *testing.T) {
 	h := servertest.StartWithStore(t, t.TempDir(), servertest.WithTestHolder())
 	ctx := context.Background()

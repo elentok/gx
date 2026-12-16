@@ -101,20 +101,20 @@ func designCosts(address string, m tickets.Epic, now time.Time) wire.DesignCosts
 	}
 	// The parts gx cannot measure yet stay in the list with no numbers.
 	parts := []struct {
-		key, label string
-		stat       *schema.DesignStepStat
+		key  string
+		stat *schema.DesignStepStat
 	}{
-		{"chart", "Charting", stats.Chart},
-		{"tickets", "Tickets by type", stats.Tickets},
-		{"spec", "Spec", stats.Spec},
-		{"spec_grilling", "Spec grilling", stats.SpecGrilling},
-		{"claim_check", "Claim check", stats.ClaimCheck},
-		{"review", "Spec review", stats.Review},
-		{"findings_grilling", "Findings grilling", stats.FindingsGrilling},
-		{"ticket_writing", "Creating tickets", stats.TicketWriting},
+		{schema.KeyChart, stats.Chart},
+		{schema.KeyTickets, stats.Tickets},
+		{schema.KeySpec, stats.Spec},
+		{schema.KeySpecGrilling, stats.SpecGrilling},
+		{schema.KeyClaimCheck, stats.ClaimCheck},
+		{schema.KeyReview, stats.Review},
+		{schema.KeyFindingsGrilling, stats.FindingsGrilling},
+		{schema.KeyTicketWriting, stats.TicketWriting},
 	}
 	for _, p := range parts {
-		step := wire.CostStep{Key: p.key, Label: p.label}
+		step := wire.CostStep{Key: p.key, Label: schema.StepLabel(p.key)}
 		if p.stat == nil {
 			d.Partial = true
 		} else {
@@ -127,7 +127,7 @@ func designCosts(address string, m tickets.Epic, now time.Time) wire.DesignCosts
 			}
 		}
 		d.Steps = append(d.Steps, step)
-		if p.key == "tickets" {
+		if p.key == schema.KeyTickets {
 			d.Steps = append(d.Steps, ticketTypeSteps(stats.TicketTypes)...)
 		}
 	}
@@ -167,20 +167,20 @@ func sliceCosts(project string, e tickets.Epic, now time.Time) wire.SliceCosts {
 		sc.Tokens, sc.Cost = live.TotalTokens, live.ActualCost
 	}
 	parts := []struct {
-		key, label string
-		stat       *schema.ImplStepStat
+		key  string
+		stat *schema.ImplStepStat
 	}{
-		{"implementation", "Implementation", steps.Implementation},
-		{"code_review", "Code review", steps.CodeReview},
-		{"code_review_fixes", "Code review fixes", steps.CodeReviewFixes},
-		{"verify", "Verify", steps.Verify},
-		{"verify_fixes", "Verify fixes", steps.VerifyFixes},
-		{"merge", "Merge", steps.Merge},
-		{"conflict_resolution", "Conflict resolution", steps.ConflictResolution},
-		{"ci_fix", "CI fix", steps.CIFix},
+		{schema.KeyImplementation, steps.Implementation},
+		{schema.KeyCodeReview, steps.CodeReview},
+		{schema.KeyCodeReviewFixes, steps.CodeReviewFixes},
+		{schema.KeyVerify, steps.Verify},
+		{schema.KeyVerifyFixes, steps.VerifyFixes},
+		{schema.KeyMerge, steps.Merge},
+		{schema.KeyConflictResolution, steps.ConflictResolution},
+		{schema.KeyCIFix, steps.CIFix},
 	}
 	for _, p := range parts {
-		step := wire.CostStep{Key: p.key, Label: p.label}
+		step := wire.CostStep{Key: p.key, Label: schema.StepLabel(p.key)}
 		if p.stat != nil {
 			n, secs, cost, tokens := p.stat.Tickets, p.stat.Seconds, p.stat.Cost, p.stat.Tokens
 			step.Tickets, step.Seconds, step.Cost, step.Tokens = &n, &secs, &cost, &tokens
@@ -274,7 +274,7 @@ func retroStat(project string, e tickets.Epic, all []tickets.Epic) retroStats {
 // step stays empty, like any part with no ticket. An unstamped Retro shows its
 // count and time only, and sets partial.
 func addRetro(steps *[]wire.CostStep, cost *float64, agentTime *int, partial *bool, r retroStats) {
-	step := wire.CostStep{Key: "retro", Label: "Retro"}
+	step := wire.CostStep{Key: schema.KeyRetro, Label: schema.StepLabel(schema.KeyRetro)}
 	if r.stat.Tickets > 0 {
 		n, secs := r.stat.Tickets, r.stat.Seconds
 		step.Tickets, step.Seconds = &n, &secs

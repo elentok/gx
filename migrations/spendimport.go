@@ -206,7 +206,7 @@ func claudeSpendID(id string) string {
 // spendBackfillDays days, one file
 // at a time with its checkpoint, so a crash keeps the finished files.
 func fillClaude(e Env, home string, spend *spendstore.Store) (int, error) {
-	c := ClaudeCollect{Dirs: e.Dirs, Roots: spendRoots(e), StateDir: e.StateDir, Now: time.Now(), attrs: &attributionCache{}}
+	c := ClaudeCollect{Dirs: e.Dirs, Roots: spendRoots(e), StateDir: e.StateDir, Now: time.Now(), attrs: &attributionCache{}, slices: &sliceCache{}}
 	c.Since = c.Now.AddDate(0, 0, -spendBackfillDays)
 	files, err := changedClaudeFiles(c, home, spend)
 	if err != nil {

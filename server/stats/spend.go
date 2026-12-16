@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -36,10 +35,12 @@ func (s *Stats) readSpend(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	var out statsspend.Spend
 	var err error
+	// "step" is a past window; the step split and filter have their own params.
+	v := newSpendView(q.Get("split"), q.Get("group"), q.Get("step_key"))
 	if q.Has("from") || q.Has("to") {
-		out, err = s.buildSpendRange(q.Get("group"), q.Get("from"), q.Get("to"), time.Now())
+		out, err = s.buildSpendRange(v, q.Get("from"), q.Get("to"), time.Now())
 	} else {
-		out, err = s.buildSpend(q.Get("group"), q["step"], time.Now())
+		out, err = s.buildSpend(v, q["step"], time.Now())
 	}
 	var bad stepError
 	switch {
@@ -104,11 +105,12 @@ func pickWindow(cur limits.SpendLimit, step *int64, past []limits.SpendLimit) (w
 	return cur, 0, 0, stepError("no " + cur.ID + " window starts at " + time.Unix(*step, 0).Format(time.RFC3339))
 }
 
-// buildSpend is the Spend page read. group filters bars and totals only. steps
-// holds "<limit id>@<window start>" values: that limit shows the named past
-// window instead of its current one.
-func (s *Stats) buildSpend(group string, stepValues []string, now time.Time) (statsspend.Spend, error) {
-	out := statsspend.Spend{Group: group, Windows: []statsspend.Window{}, Lines: []string{}, Coverage: []statsspend.DayCoverage{}, Groups: []string{}}
+// buildSpend is the Spend page read. The view's filters change bars, legend and
+// window totals only. stepValues holds "<limit id>@<window start>" values: that
+// limit shows the named past window instead of its current one.
+func (s *Stats) buildSpend(v *spendView, stepValues []string, now time.Time) (out statsspend.Spend, err error) {
+	out = statsspend.Spend{Windows: []statsspend.Window{}, Lines: []string{}, Coverage: []statsspend.DayCoverage{}, Groups: []string{}}
+	v.fill(&out)
 	steps, err := parseSteps(stepValues)
 	if err != nil {
 		return out, err
@@ -135,7 +137,6 @@ func (s *Stats) buildSpend(group string, stepValues []string, now time.Time) (st
 		return out, err
 	}
 
-	groups := map[string]bool{}
 	first := now
 	for _, h := range harnesses {
 		if h.Line != "" {
@@ -183,7 +184,7 @@ func (s *Stats) buildSpend(group string, stepValues []string, now time.Time) (st
 			if l.Open {
 				if l.Gateway != nil {
 					win.Now = l.Start.Equal(cur.Start)
-					if _, err := fillRangeBars(&win, st, h.Key, l.Bar, now, win.Now, true, group, groups); err != nil {
+					if _, err := fillRangeBars(&win, st, h.Key, l.Bar, now, win.Now, true, v); err != nil {
 						return out, err
 					}
 				} else {
@@ -191,7 +192,7 @@ func (s *Stats) buildSpend(group string, stepValues []string, now time.Time) (st
 					if err != nil {
 						return out, err
 					}
-					fillBars(&win, l.Bar, spent, group, groups)
+					fillBars(&win, l.Bar, h.Key, spent, v)
 				}
 				copyLine(&win, l)
 				if l.Start.Before(first) {
@@ -201,10 +202,7 @@ func (s *Stats) buildSpend(group string, stepValues []string, now time.Time) (st
 			out.Windows = append(out.Windows, win)
 		}
 	}
-	for g := range groups {
-		out.Groups = append(out.Groups, g)
-	}
-	sort.Strings(out.Groups)
+	v.fill(&out)
 
 	cov, err := spendcollect.Coverage(st, first.Format(time.DateOnly), now.Format(time.DateOnly))
 	if err != nil {
@@ -242,8 +240,8 @@ func fillShare(win *statsspend.Window, g *limits.GatewayInfo, st *spendstore.Sto
 }
 
 // fillBars sums the records into clock-aligned bars of the given size.
-// group "" keeps every group.
-func fillBars(win *statsspend.Window, unit time.Duration, spent []spendstore.Spent, group string, groups map[string]bool) {
+// The view picks the bar key and drops filtered records.
+func fillBars(win *statsspend.Window, unit time.Duration, harness string, spent []spendstore.Spent, v *spendView) {
 	win.BarMinutes = int(unit / time.Minute)
 	// Aligned on the local clock: Truncate would align on UTC.
 	first := win.Start.Add(-(localSinceMidnight(win.Start) % unit))
@@ -251,14 +249,14 @@ func fillBars(win *statsspend.Window, unit time.Duration, spent []spendstore.Spe
 		win.Bars = append(win.Bars, statsspend.Bar{At: b, Groups: map[string]float64{}})
 	}
 	for _, r := range spent {
-		groups[r.Group] = true
-		if group != "" && r.Group != group {
+		key, keep := v.add(harness, r.Group, r.Step)
+		if !keep {
 			continue
 		}
 		win.Total += r.Dollars
 		bar := &win.Bars[int(r.At.Sub(first)/unit)]
 		bar.Dollars += r.Dollars
-		bar.Groups[r.Group] += r.Dollars
+		bar.Groups[key] += r.Dollars
 	}
 }
 

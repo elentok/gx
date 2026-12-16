@@ -11,23 +11,29 @@ import (
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/spendstore"
 	"github.com/elentok/gx/tickets/epicstamp"
 
 	"github.com/elentok/gx/tickets"
 )
 
-func (rs *Resumer) SessionLinkWrite(w http.ResponseWriter, r *http.Request) {
-	var req wire.LinkSessionRequest
+// serveSessionWrite decodes the request, runs write and sends its result.
+func serveSessionWrite[Req any](w http.ResponseWriter, r *http.Request, write func(Req) (wire.SessionResult, error)) {
+	var req Req
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	res, err := rs.linkSession(req)
+	res, err := write(req)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	wire.WriteJSON(w, res)
+}
+
+func (rs *Resumer) SessionLinkWrite(w http.ResponseWriter, r *http.Request) {
+	serveSessionWrite(w, r, rs.linkSession)
 }
 
 // linkSession sets the session's Session ticket, qualifying a bare address
@@ -63,24 +69,14 @@ func (rs *Resumer) linkSession(req wire.LinkSessionRequest) (wire.SessionResult,
 }
 
 func (rs *Resumer) SessionStepWrite(w http.ResponseWriter, r *http.Request) {
-	var req wire.ReportStepRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	res, err := rs.reportSessionStep(req)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	wire.WriteJSON(w, res)
+	serveSessionWrite(w, r, rs.reportSessionStep)
 }
 
 // reportSessionStep saves the Design step an agent says it is running,
-// replacing any earlier report.
+// replacing any earlier report, and keeps the report in spend.db for good.
 func (rs *Resumer) reportSessionStep(req wire.ReportStepRequest) (wire.SessionResult, error) {
-	if req.Step == "" {
-		return Refusal(wire.ReasonSessionBadRequest, "a step report needs a step"), nil
+	if err := tickets.CheckDesignStep(req.Step); err != nil {
+		return Refusal(wire.ReasonSessionBadRequest, err.Error()), nil
 	}
 	dir, meta, res, err := rs.mg.SessionDir(req.ID)
 	if res.Refused || err != nil {
@@ -90,6 +86,9 @@ func (rs *Resumer) reportSessionStep(req wire.ReportStepRequest) (wire.SessionRe
 		return Refusal(wire.ReasonSessionNotLive, fmt.Sprintf("session %s has exited", req.ID)), nil
 	}
 	var info wire.SessionInfo
+	if err := spendstore.KeepStepReport(rs.mg.cfg.StateDir, req.ID, meta.ConversationID, req.Step); err != nil {
+		return wire.SessionResult{}, err
+	}
 	if err := rs.mg.UpdateSessionMeta(dir, req.ID, func(m *Meta) bool {
 		m.ReportedStep, m.ReportedTitle = req.Step, req.Title
 		info = m.Info()

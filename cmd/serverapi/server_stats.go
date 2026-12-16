@@ -45,7 +45,7 @@ func newServerStatsCmd(d Deps) *cobra.Command {
 // with their bars, coverage per day and limit samples.
 func newServerStatsSpendCmd(d Deps) *cobra.Command {
 	var jsonOut bool
-	var group string
+	var group, split, stepKey string
 	var steps []string
 	var from, to string
 	cmd := &cobra.Command{
@@ -55,13 +55,15 @@ func newServerStatsSpendCmd(d Deps) *cobra.Command {
 		RunE: func(c *cobra.Command, args []string) error {
 			return cmdbase.ServerRead(d.Dial(), c.Context(), jsonOut, c.OutOrStdout(),
 				func(ctx context.Context, cl *apiclient.Client) (statsspend.Spend, error) {
-					return cl.Reads.StatsSpend(ctx, group, steps, from, to)
+					return cl.Reads.StatsSpend(ctx, group, split, stepKey, steps, from, to)
 				},
 				printStatsSpend)
 		},
 	}
 	cmd.Flags().BoolVar(&jsonOut, "json", false, "emit structured JSON instead of human-readable text")
 	cmd.Flags().StringVar(&group, "group", "", "only this exact group name (default: every group)")
+	cmd.Flags().StringVar(&split, "split", "", "split bars and legend by: group (default) or step")
+	cmd.Flags().StringVar(&stepKey, "step-key", "", "only this step key, such as merge, group:<name>, old-queue (default: every step)")
 	cmd.Flags().StringArrayVar(&steps, "step", nil, "show a past window: <limit id>@<window start in unix seconds> (repeat for several limits)")
 	cmd.Flags().StringVar(&from, "from", "", "first local day of a custom range, YYYY-MM-DD (use with --to)")
 	cmd.Flags().StringVar(&to, "to", "", "last local day of a custom range, YYYY-MM-DD, inclusive")

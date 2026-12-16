@@ -51,7 +51,7 @@ func rangeRig(t *testing.T) (*Stats, time.Time) {
 func rangeRead(t *testing.T, group, from, to string) statsspend.Spend {
 	t.Helper()
 	s, now := rangeRig(t)
-	out, err := s.buildSpendRange(group, from, to, now)
+	out, err := s.buildSpendRange(newSpendView("", group, ""), from, to, now)
 	if err != nil {
 		t.Fatal(err)
 	}

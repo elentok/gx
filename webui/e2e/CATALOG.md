@@ -712,6 +712,13 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     step in the URL kept after a reload, Next and Current, a cut-short period ending at the current start, Previous
     off with no earlier spend, and no gateway card in the three no-card shapes (the no-limit shape keeps "No limit
     readings yet for Claude.").
+  - **265. Spend by step: split, filter and URL** (shape `by-step`, then `spend-limit` `gateway-monthly`)
+    - Split by Step: legend shows step names; step pick gives "Showing <step> only." and `step_key=<fixed key>`;
+    - a group pick adds its own note; reload keeps split and picks;
+    - "Merge, no step" and the Merge step are two entries, each with its own key and note;
+    - 1100 px: the group, step and split controls share one row;
+    - 390 px: the split control wraps below, no sideways scroll;
+    - gateway head total and share equal before and after a step pick.
 
 ### `design.e2e.ts`
 

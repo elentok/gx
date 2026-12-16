@@ -6,7 +6,17 @@ import "time"
 // Spend is everything the Spend page draws. Dollars are estimates for all
 // projects. Group is the filter that was applied, empty for none.
 type Spend struct {
-	Group   string   `json:"group,omitempty"`
+	Group string `json:"group,omitempty"`
+	// Split says what bars and legend are keyed by: SplitGroup or SplitStep.
+	Split string `json:"split"`
+	// StepKey is the step filter that was applied (a key, never a label).
+	StepKey string `json:"step_key,omitempty"`
+	// Entries are the key and label of every entry of the split that spent in a
+	// shown window, unfiltered. Bar.Groups is keyed by Entry.Key.
+	Entries []Entry `json:"entries"`
+	// Steps are the key and label of every step that spent in a shown window,
+	// under either split: the step picker and the filter notes read them.
+	Steps   []Entry  `json:"steps"`
 	Windows []Window `json:"windows"`
 	// Lines say why a harness shows no window or only one.
 	Lines []string `json:"lines"`
@@ -17,6 +27,18 @@ type Spend struct {
 	// Error is a custom range the page cannot draw (too long, To before From,
 	// To after today): shown inline, with no windows.
 	Error string `json:"error,omitempty"`
+}
+
+// The two splits of bars and legend.
+const (
+	SplitGroup = "group"
+	SplitStep  = "step"
+)
+
+// Entry is one legend entry: a stable Key (the filter value) and its Label.
+type Entry struct {
+	Key   string `json:"key"`
+	Label string `json:"label"`
 }
 
 // Window is one limit window: Claude 5-hour or weekly, Codex weekly or 5-hour.
@@ -95,7 +117,8 @@ type Bar struct {
 	Dollars float64   `json:"dollars"`
 	// Partial is the last bar of a range that ends today: spend up to now.
 	Partial bool `json:"partial,omitempty"`
-	// Groups splits Dollars by Agent group; only groups that spent are keys.
+	// Groups splits Dollars by entry key (an Agent group, or a step key under
+	// the step split); only entries that spent are keys.
 	Groups map[string]float64 `json:"groups"`
 }
 

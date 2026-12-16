@@ -132,6 +132,47 @@ func TestTokenPoll_ChangedTicketFileIsCollectedAgain(t *testing.T) {
 	}
 }
 
+func TestTokenPoll_LateStepEvidenceStepsStoredCodexRecords(t *testing.T) {
+	t.Parallel()
+	f := newTokenFixture(t, "epic-a")
+	var steps sync.Map // root -> step key, the evidence a ticket gives
+	l := f.h.Server.Limits()
+	l.SetCodexEvidence(func(d config.Dirs, roots []string) (map[string]string, spendcollect.ProjectEvidence) {
+		g, p := migrations.CodexSpendEvidence(d, roots)
+		p.Steps = map[string]string{}
+		steps.Range(func(k, v any) bool { p.Steps[k.(string)] = v.(string); return true })
+		return g, p
+	})
+	path := filepath.Join(f.h.Env("HOME"), ".codex", "sessions", "2026", "10", "06", "rollout-x.jsonl")
+	writeRollout(t, path, rollout("x", "", 100))
+	l.PollTokensAt(pollDay1)
+	recs, err := spendStore(t, f.h.StateDir).RootRecords("x")
+	if err != nil || len(recs) != 1 || recs[0].Step != "" {
+		t.Fatalf("first tick records = %+v, err %v, want one with no step", recs, err)
+	}
+
+	steps.Store("x", "implementation")
+	var ticket string
+	for _, p := range storeFiles(t, f.store) {
+		if strings.HasSuffix(p, ".md") && strings.Contains(p, "epic-a") {
+			ticket = p
+			break
+		}
+	}
+	body, err := os.ReadFile(ticket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ticket, append(body, "\n\nnote\n"...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	l.PollTokensAt(pollDay1)
+	recs, err = spendStore(t, f.h.StateDir).RootRecords("x")
+	if err != nil || len(recs) != 1 || recs[0].Step != "implementation" {
+		t.Fatalf("after the evidence changed records = %+v, err %v, want step implementation", recs, err)
+	}
+}
+
 func TestTokenPoll_ChangedTranscriptIsReadAgain(t *testing.T) {
 	t.Parallel()
 	f := newTokenFixture(t, "epic-a")

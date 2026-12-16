@@ -28,7 +28,8 @@ const renderAt = (path: string, fetcher: FetchSpend = fetchSpend) =>
 const search = (r: ReturnType<typeof renderAt>) => r.state.location.search
 
 async function openPicker() {
-  fireEvent.click(await screen.findByRole("button", { name: /^(All|Design|Merge|Other)$/ }))
+  // The Agent group picker comes first, the Step picker second.
+  fireEvent.click((await screen.findAllByRole("button", { name: /^(All|Design|Merge|Other)$/ }))[0])
   return screen.findAllByRole("menuitem")
 }
 
@@ -92,4 +93,46 @@ test("the coverage band and the at-least total stay under a filter", async () =>
   renderAt("/stats/spend?group=Design", partial)
   await screen.findByTestId("spend-partial-overlay")
   expect(screen.getByText(byContent("at least $7.00"))).toBeTruthy()
+})
+
+const STEPS = [
+  { key: "group:Merge", label: "Merge, no step" },
+  { key: "merge", label: "Merge" },
+]
+const STEP_TOTALS: Record<string, number> = { "": 30, merge: 9, "group:Merge": 2 }
+const fetchStep: FetchSpend = async (group = "", _steps, _range, split = "", stepKey = "") =>
+  spendOf(
+    [win("Claude", 15, STEP_TOTALS[stepKey] ?? 0), win("Codex", 60, STEP_TOTALS[stepKey] ?? 0)],
+    { group, split, step_key: stepKey, groups: GROUPS, entries: STEPS, steps: STEPS },
+  )
+
+test("the step picker sends the key, keeps split in the URL and All removes it", async () => {
+  const seen = vi.fn(fetchStep)
+  const router = renderAt("/stats/spend?split=step&step=old@1", seen)
+  fireEvent.click((await screen.findAllByRole("button", { name: /^All$/ }))[1])
+  const items = await screen.findAllByRole("menuitem")
+  expect(items.map((i) => i.textContent)).toEqual(["All", "Merge, no step", "Merge"])
+  fireEvent.click(items.find((i) => i.textContent === "Merge")!)
+  await waitFor(() => expect(search(router)).toContain("step_key=merge"))
+  expect(search(router)).toContain("split=step")
+  expect(search(router)).toContain("step=old%401")
+  await waitFor(() => expect(seen).toHaveBeenCalledWith("", ["old@1"], undefined, "step", "merge"))
+  await waitFor(() => expect(screen.getAllByText("$9.00")).toHaveLength(2))
+  expect(
+    screen.getAllByText(/Showing Merge only\. The limit line still counts every step/),
+  ).toHaveLength(2)
+})
+
+test("both notes show the step label under the group split", async () => {
+  const fetchOld: FetchSpend = async (group = "") =>
+    spendOf([win("Claude", 15, 0), win("Codex", 60, 0)], {
+      group,
+      groups: GROUPS,
+      steps: [{ key: "old-queue", label: "Queue, no step" }],
+    })
+  renderAt("/stats/spend?group=Design&step_key=old-queue", fetchOld)
+  await waitFor(() => expect(screen.getAllByText(/Showing Design only/)).toHaveLength(2))
+  expect(screen.getAllByText(/Showing Queue, no step only/)).toHaveLength(2)
+  expect(screen.getAllByText(/No Design Queue, no step spend in this window/)).toHaveLength(2)
+  expect(screen.getAllByRole("button", { name: "Queue, no step" })).toHaveLength(1)
 })
