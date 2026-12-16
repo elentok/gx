@@ -215,7 +215,7 @@ func TestLintClaims_BoldEntryFlowCatalog(t *testing.T) {
 func TestLintClaims_RealFlowCatalogResolves(t *testing.T) {
 	t.Parallel()
 	flows := ticketspec.LoadFlowCatalog("../..")
-	for _, n := range []int{16, 63, 60, 69, 103, 209} {
+	for _, n := range []int{16, 63, 67, 69, 103, 209} {
 		if !flows[n] {
 			t.Errorf("flow %d is not in the real catalog", n)
 		}

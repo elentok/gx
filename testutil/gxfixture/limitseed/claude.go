@@ -285,7 +285,10 @@ func claudeSeed(now time.Time, openings bool) *ClaudeUsage {
 			}},
 		},
 		Observed: observed,
-		Gaps:     []tokenledger.Interval{day(d.Interrupted)},
+		// The usage days stay partial. A gap on each also stretches the stored
+		// coverage span to them; past the last observed day, a day with usage
+		// would otherwise default to observed (on a Wednesday that is Saturday on).
+		Gaps: []tokenledger.Interval{day(d.Interrupted), day(d.Saturday), day(d.Sunday), day(d.Monday)},
 	}
 	if !openings {
 		return u
