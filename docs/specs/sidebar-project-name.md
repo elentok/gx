@@ -1,5 +1,7 @@
 Source: map `gx:sidebar-project-name`, tickets 01 (two-line sidebar row), 02 (other sidebar rows and the By project sort), 03 (project name in the jump list) and 04 (spec round 1). Approved mocks: `mocks/01-two-line-sidebar-row.html`, `mocks/02-other-sidebar-rows.html`, `mocks/03-jump-list-project-name.html` in the map's ticket store folder.
 
+> **Update 2026-12-16 (sidebar failed rows).** A failed follow-up no longer has a sidebar row of its own. Its project's waiting row leads line 2 with a red "N failed" and its icon turns red. A project with failures and nothing waiting gets one row, "N follow-ups failed" (status "Failed"). Judging rows are unchanged. Stories 19 and 20, the Judge rows section and the checks below are changed to match. Plan: `docs/plans/sidebar-failed-in-waiting-row.md`.
+
 ## Problem Statement
 
 The web sidebar and the web jump list show rows by name only. Every project has its own Ready epic, and each one is named `ready-follow-ups` (or `ready-follow-ups-2`). In the sidebar and in the jump list, several rows then read the same. The person cannot tell which project a row belongs to without opening it.
@@ -40,8 +42,8 @@ Sidebar rows
 16. As a person, I want chats to show their project on line 2, so that I know which repo a chat is about.
 17. As a person, I want a chat with no project to show the status only on line 2, so that nothing reads as a missing project.
 18. As a person, I want Design drafts and chat drafts to show "Draft" and their project, so that I can tell drafts of different projects apart.
-19. As a person, I want follow-up judge rows (question, failed, judging) to show a title on line 1 and the status and project on line 2, so that I see which project's judge needs me.
-20. As a person, I want a project's waiting row to read "Queued" and the project on line 2, so that the project name is no longer the status word.
+19. As a person, I want follow-up judge rows (question, judging) to show a title on line 1 and the status and project on line 2, so that I see which project's judge needs me.
+20. As a person, I want a project's waiting row to read "Queued" and the project on line 2, led by a red "N failed" when the project has failed follow-ups, so that the project name is no longer the status word and failures stay visible without a row each.
 21. As a person who sorts by project, I want rows under a project header to show the status only, so that I do not read the project twice.
 22. As a person who sorts by project, I want rows to stay 46px high, so that a change of sort does not change the row height.
 23. As a person who sorts by status, I want line 2 to show the project only, so that I do not read the status twice.
@@ -102,8 +104,9 @@ Jump list
 
 ### Judge rows
 
-- A judge row (question, failed, judging) has two lines: the title, then the status and project. The status words read "Question", "Failed" and "Judging", with the capital letter shown in the mock, in the tone color the row has today.
+- A judge row (question, judging) has two lines: the title, then the status and project. The status words read "Question" and "Judging", with the capital letter shown in the mock, in the tone color the row has today.
 - A project's waiting row reads "Queued" and the project on line 2. Today its status word is the project name (and "queued" under By project). The status word no longer carries the project.
+- A failed follow-up has no row. When its project has any, the waiting row's line 2 starts with a red "N failed" and a dot, and the row's icon is red. A project with failures and nothing waiting gets one row titled "N follow-ups failed" (singular: "1 follow-up failed"), with status "Failed" in red. Both rows link to the project's Follow-ups page. Judging rows keep their own rows.
 - Judge rows keep no menu and no row number. Their right column keeps the width of the menu column so the text column lines up with other rows.
 
 ### Nested agent rows and the Other section
@@ -158,7 +161,7 @@ Sidebar rows: epics, Designs, status, project and sizes (stories 1 to 15, 28 to 
 
 Sidebar rows: chats, drafts, judge rows, On hold, nested agents (stories 16 to 20, 25 to 27)
 - Flows: catalog flows **Sidebar rows** (scenario `workspaces`) and **245. Judge board** (shape `board`).
-- Checks: start the scenario `project-names`. A chat with a project reads status, dot, project. A chat with no project reads the status alone. A Design draft and a chat draft read "Draft", dot, project. The judge rows (question, failed, judging) read the title, then status and project. The waiting row reads "Queued", a dot and its project (`blog`), and its status is not the project name. Judge rows have no menu. An On hold epic row shows its project and a dimmed status. A nested agent row under an epic and an agent row in Other stay one line (36px at 1280px, 40px at 390px) and show no project.
+- Checks: start the scenario `project-names`. A chat with a project reads status, dot, project. A chat with no project reads the status alone. A Design draft and a chat draft read "Draft", dot, project. The judge rows (question, judging) read the title, then status and project. The waiting row reads a red "1 failed", a dot, "Queued", a dot and its project (`blog`), and its status is not the project name. No row exists for the failed follow-up itself. Judge rows have no menu. An On hold epic row shows its project and a dimmed status. A nested agent row under an epic and an agent row in Other stay one line (36px at 1280px, 40px at 390px) and show no project.
 - New: extend **Sidebar rows** and **245. Judge board** with these checks. Look check: Mock states `other-two-line-desktop` and `other-two-line-phone`.
 
 Sidebar sorts (stories 21 to 24)
@@ -179,7 +182,7 @@ Jump list search (stories 42 to 44)
 New scenario to write: `project-names`. It seeds three projects (`gx`, `blog`, `dotfiles`), each with an epic named `ready-follow-ups`, plus `ready-follow-ups-2` in one of them. It holds a Design with a long name, an epic with a long name, an epic whose project name is very long, an epic with no status words, an On hold epic and an unread epic. It holds a chat with a project and a chat with no project, a Design draft, a chat draft, an epic with a nested agent and an agent in Other. It seeds the Judge board rows (a question, a failure, a judging row and a project's waiting row). It adds a second workspace `home` with the project `notes`, holding an epic named `ready-follow-ups`, a Design and a chat, and a `dotfiles` epic. The implementer picks how the data is seeded, but these rows must exist, because the Mock states parts look for them (name, project, workspace, status):
 - Default workspace, sidebar: Design `sidebar-project-name` (`gx`, Needs you); epic `web-performance-regression-alerts` (`gx`, Working) with nested agents `01-sidebar-rows` and `02-jump-list`; epic `rebase-mid-implement` (`dotfiles`); epics `ready-follow-ups` in `gx`, `blog` and `dotfiles`; epic `ready-follow-ups-2` (`gx`).
 - Chats and drafts: chat "why does the rebase stall" (`dotfiles`); chat "quick question about tmux" (no project); Design draft "Untitled Design" (`gx`); chat draft "Untitled chat" (`blog`).
-- Judge rows (`blog`): a question "add a retry limit to the pol…", and the waiting row "3 follow-ups waiting for ready-follow-ups". A failure and a judging row also exist.
+- Judge rows (`blog`): a question "add a retry limit to the pol…", and the waiting row "3 follow-ups waiting for ready-follow-ups". A failure and a judging row also exist; the failure shows only as the red "1 failed" on the waiting row.
 - Workspace `home` (project `notes`): epic `ready-follow-ups` (`notes`), epic `dotfiles-cleanup` (`dotfiles`), a Design and a chat. The jump mock also needs a `gx` chat "why is the jump list slow" and a `dotfiles` chat "zsh startup is slow".
 - The rows for the other checks: a long project name, an epic with no status words, an On hold epic, an unread epic, a Design with a long name and an epic with a long name.
 
