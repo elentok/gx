@@ -122,7 +122,7 @@ func (s *Scheduler) claimOwedTicket(owed string) (*pendingClaim, error) {
 		return nil, nil
 	}
 	gen := s.generation()
-	return s.claimInRoot(addr, s.Harness.ResolveTicket, func(_, _ string, e tickets.Epic, _ []tickets.Epic) (tickets.Ticket, bool) {
+	return s.claimInRoot(addr, s.Harness.ResolveTicket, nil, func(_, _ string, e tickets.Epic, _ []tickets.Epic) (tickets.Ticket, bool) {
 		for _, t := range s.frontierOf(gen, e) {
 			if t.Identifier == addr.ID {
 				return t, true
@@ -169,11 +169,12 @@ func (s *Scheduler) claimJudges(items []wire.QueueItem, running, limit int) int 
 		return running
 	}
 	resolve := s.Harness.Labeler().ResolveTicket
+	memo := harnesschoice.NewPathMemo()
 	for _, j := range judges {
 		if running >= limit || s.Registry.CountJudges() >= s.JudgeLimit() {
 			break
 		}
-		launched, err := s.claimAfterAdoption(func() (*pendingClaim, error) { return s.claimJudge(j, resolve) })
+		launched, err := s.claimAfterAdoption(func() (*pendingClaim, error) { return s.claimJudge(j, resolve, memo) })
 		if err != nil {
 			s.Log.Warn("claim judge", "ticket", j.addr, "err", err)
 		}
@@ -448,7 +449,7 @@ func (s *Scheduler) claimRoot(item wire.QueueItem) (*pendingClaim, error) {
 	if s.Registry.CountRootTickets(root.String()) >= s.PerRootLimit(root) {
 		return nil, nil
 	}
-	return s.claimInRoot(addr, s.Harness.ResolveTicket, func(projectDir, repo string, e tickets.Epic, loaded []tickets.Epic) (tickets.Ticket, bool) {
+	return s.claimInRoot(addr, s.Harness.ResolveTicket, nil, func(projectDir, repo string, e tickets.Epic, loaded []tickets.Epic) (tickets.Ticket, bool) {
 		s.CheckDeadlock(root, projectDir, e)
 		t, ok := s.NextUntracked(addr.Project, e)
 		if !ok {
@@ -461,13 +462,13 @@ func (s *Scheduler) claimRoot(item wire.QueueItem) (*pendingClaim, error) {
 
 // claimJudge claims j, unless the frontier no longer offers it. No root cap
 // applies to a judge.
-func (s *Scheduler) claimJudge(j queuedJudge, resolve func(tickets.Address, tickets.Ticket) harnesschoice.TicketHarness) (*pendingClaim, error) {
+func (s *Scheduler) claimJudge(j queuedJudge, resolve func(tickets.Address, tickets.Ticket) harnesschoice.TicketHarness, memo *harnesschoice.PathMemo) (*pendingClaim, error) {
 	addr, err := tickets.ParseQueuedAddress(j.item.Address)
 	if err != nil {
 		return nil, err
 	}
 	gen := s.generation()
-	return s.claimInRoot(addr, resolve, func(_, _ string, e tickets.Epic, _ []tickets.Epic) (tickets.Ticket, bool) {
+	return s.claimInRoot(addr, resolve, memo, func(_, _ string, e tickets.Epic, _ []tickets.Epic) (tickets.Ticket, bool) {
 		for _, t := range s.frontierOf(gen, e) {
 			if t.Identifier == j.ticket.Identifier && isJudge(t) && !s.Registry.Has(j.addr) {
 				return t, true
@@ -485,6 +486,7 @@ func (s *Scheduler) claimJudge(j queuedJudge, resolve func(tickets.Address, tick
 func (s *Scheduler) claimInRoot(
 	addr tickets.Address,
 	resolve func(tickets.Address, tickets.Ticket) harnesschoice.TicketHarness,
+	memo *harnesschoice.PathMemo,
 	pick func(projectDir, repo string, e tickets.Epic, loaded []tickets.Epic) (tickets.Ticket, bool),
 ) (*pendingClaim, error) {
 	if _, _, atCap := s.ProjectAtCap(addr.Project); atCap {
@@ -533,7 +535,7 @@ func (s *Scheduler) claimInRoot(
 		}
 		s.Guards.Refused.Set(ticketAddr, false)
 		resolved := resolve(tickets.Address{Project: addr.Project, Epic: addr.Epic, ID: t.Identifier}, t)
-		if _, held := s.Explain.ClaimHold(addr.Project, t, resolved.ResolvedHarness); held {
+		if _, held := s.Explain.ClaimHoldIn(memo, addr.Project, t, resolved.ResolvedHarness); held {
 			return nil, nil
 		}
 		return &pendingClaim{commit: func() (*claimed, error) {

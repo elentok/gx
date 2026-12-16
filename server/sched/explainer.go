@@ -120,8 +120,14 @@ type Hold struct {
 // gate, then the Judge pace. A handoff restart (an answered ticket) skips the
 // usage gate only, and a judge with SkipJudgePace skips the Judge pace only.
 func (x *Explainer) ClaimHold(project string, t tickets.Ticket, rh harnesschoice.ResolvedHarness) (Hold, bool) {
+	return x.ClaimHoldIn(nil, project, t, rh)
+}
+
+// ClaimHoldIn is ClaimHold with the PATH scans of one claim pass shared
+// through memo.
+func (x *Explainer) ClaimHoldIn(memo *harnesschoice.PathMemo, project string, t tickets.Ticket, rh harnesschoice.ResolvedHarness) (Hold, bool) {
 	agent := rh.Harness
-	if reason := x.Harness.QueueMissingReason(project, rh); reason != "" {
+	if reason := x.Harness.QueueMissingReasonIn(memo, project, rh); reason != "" {
 		return Hold{Verdict: wire.VerdictHarnessMissing, Reason: reason}, true
 	}
 	if agent == agentkind.AgentClaude && x.ClaudeLogin != nil {

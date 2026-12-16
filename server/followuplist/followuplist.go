@@ -149,7 +149,7 @@ func (l *Lister) read(project string, epics []tickets.Epic, pace judgepace.Asker
 // a judge already decided, or whose file cannot be read. The file is read again:
 // the loaded epics may be older than the last judge's write.
 func (l *Lister) openRow(addr tickets.Address, t tickets.Ticket, epics []tickets.Epic, pace judgepace.Asker) (wirelist.FollowUpRow, bool) {
-	tk, err := schema.ParseTicket(t.FilePath())
+	tk, err := parsed.parse(t.FilePath())
 	if err != nil || (tk.Status != schema.StatusDraft && tk.Status != schema.StatusOpen) {
 		return wirelist.FollowUpRow{}, false
 	}

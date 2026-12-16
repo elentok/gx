@@ -312,17 +312,34 @@ type IterationSession struct {
 func IterationSessions(evs []Event, identifier string) []IterationSession {
 	var out []IterationSession
 	for i := len(evs) - 1; i >= 0; i-- {
-		ev := evs[i]
-		if ev.Ticket != identifier || ev.Type != string(events.IterationStarted) || ev.AgentSession == "" {
-			continue
+		if evs[i].Ticket == identifier {
+			out = appendSession(out, evs[i])
 		}
-		agentKind := ev.Agent
-		if agentKind == "" {
-			agentKind = agent.AgentClaude
-		}
-		out = append(out, IterationSession{Session: ev.AgentSession, Cwd: ev.Cwd, Agent: agentKind, Started: ev.Time})
 	}
 	return out
+}
+
+// IterationSessionsByTicket is IterationSessions of every ticket in evs, from
+// one pass over the log. Each ticket's sessions are newest first.
+func IterationSessionsByTicket(evs []Event) map[string][]IterationSession {
+	out := map[string][]IterationSession{}
+	for i := len(evs) - 1; i >= 0; i-- {
+		out[evs[i].Ticket] = appendSession(out[evs[i].Ticket], evs[i])
+	}
+	return out
+}
+
+// appendSession adds ev's session to out when ev is an iteration-started event
+// that recorded one.
+func appendSession(out []IterationSession, ev Event) []IterationSession {
+	if ev.Type != string(events.IterationStarted) || ev.AgentSession == "" {
+		return out
+	}
+	agentKind := ev.Agent
+	if agentKind == "" {
+		agentKind = agent.AgentClaude
+	}
+	return append(out, IterationSession{Session: ev.AgentSession, Cwd: ev.Cwd, Agent: agentKind, Started: ev.Time})
 }
 
 // ReadEvents reads and parses every line of epicName's run-log.jsonl under

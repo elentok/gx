@@ -107,6 +107,7 @@ type Labeler struct {
 	dirs     map[string]projectDir
 	defaults map[string]agent.AgentKind
 	events   map[string][]runlog.Event
+	sessions map[string]map[string][]runlog.IterationSession
 }
 
 type projectDir struct {
@@ -116,7 +117,7 @@ type projectDir struct {
 
 // Labeler starts a fresh per-request resolution pass.
 func (h *Harness) Labeler() *Labeler {
-	return &Labeler{h: h, dirs: map[string]projectDir{}, defaults: map[string]agent.AgentKind{}, events: map[string][]runlog.Event{}}
+	return &Labeler{h: h, dirs: map[string]projectDir{}, defaults: map[string]agent.AgentKind{}, events: map[string][]runlog.Event{}, sessions: map[string]map[string][]runlog.IterationSession{}}
 }
 
 // ResolveTicket is Harness.ResolveTicket through this pass's memo of run logs.
@@ -166,8 +167,20 @@ func (l *Labeler) runEvents(addr tickets.Address) []runlog.Event {
 	return evs
 }
 
+// iterationSessions is the runs of addr's ticket, newest first. The epic's
+// log is indexed once per pass instead of scanned per ticket.
+func (l *Labeler) iterationSessions(addr tickets.Address) []runlog.IterationSession {
+	key := addr.Project + "\x00" + addr.Epic
+	byTicket, ok := l.sessions[key]
+	if !ok {
+		byTicket = runlog.IterationSessionsByTicket(l.runEvents(addr))
+		l.sessions[key] = byTicket
+	}
+	return byTicket[addr.ID]
+}
+
 func (l *Labeler) earlierRunHarness(addr tickets.Address) string {
-	for _, r := range runlog.IterationSessions(l.runEvents(addr), addr.ID) {
+	for _, r := range l.iterationSessions(addr) {
 		if l.h.sessionRecorded(addr, r) {
 			return string(r.Agent)
 		}

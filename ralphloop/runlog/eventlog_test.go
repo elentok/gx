@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -338,5 +339,23 @@ func TestAppendEvent_MissingEpicDirIsNotCreated(t *testing.T) {
 
 	if _, err := os.Stat(filepath.Join(scratchDir, "no-such-epic")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("epic dir stat err = %v, want not-exist", err)
+	}
+}
+
+func TestIterationSessionsByTicket_MatchesIterationSessions(t *testing.T) {
+	evs := []Event{
+		{Ticket: "01", Type: "iteration-started", AgentSession: "a"},
+		{Ticket: "02", Type: "iteration-started", AgentSession: "b"},
+		{Ticket: "01", Type: "iteration-started", AgentSession: "c"},
+		{Ticket: "01", Type: "iteration-started"},
+	}
+	got := IterationSessionsByTicket(evs)
+	for _, id := range []string{"01", "02", "03"} {
+		if !reflect.DeepEqual(got[id], IterationSessions(evs, id)) {
+			t.Errorf("ticket %s: %v, want %v", id, got[id], IterationSessions(evs, id))
+		}
+	}
+	if len(got["01"]) != 2 || got["01"][0].Session != "c" {
+		t.Errorf("01 = %v, want newest first", got["01"])
 	}
 }
