@@ -148,8 +148,8 @@ func continueHeld(d deps.Deps, p *LaunchParams, sessionID *string) error {
 // promptHeld sends "continue" and waits out an unreachable holder inside the
 // hold. A send that failed part way may still have started the turn, so the
 // turn counter from before it decides whether to send again; a died or done
-// agent takes the resume path. The PTY prompt clears gx's own unsent text
-// first, so a second send is safe.
+// agent takes the resume path. The PTY prompt first submits gx's own unsent
+// text and waits for that turn to end before it types, so a second send is safe.
 func promptHeld(d deps.Deps, p *LaunchParams, sessionID *string) error {
 	before, beforeErr := d.Runner.Status(p.SessionOrDefault())
 	for {

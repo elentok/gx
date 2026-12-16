@@ -3,11 +3,11 @@ package brief
 import (
 	"bytes"
 	"encoding/json"
-	"io"
-	"os"
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/elentok/gx/brief/tailfile"
 )
 
 // EnvCheckOrigin marks who started a run: `release` for a release run, anything
@@ -81,7 +81,7 @@ func nextAttemptWithin(logDir, tool, treeID string, args []string, budget int64)
 		if budget <= 0 {
 			break
 		}
-		lines, read := tailLinesOf(path, budget)
+		lines, read := tailfile.Lines(path, budget)
 		budget -= read
 		for _, line := range slices.Backward(lines) {
 			var e indexEntry
@@ -94,28 +94,4 @@ func nextAttemptWithin(logDir, tool, treeID string, args []string, budget int64)
 		}
 	}
 	return 1
-}
-
-// tailLinesOf returns the whole lines in the last budget bytes of path, and how
-// many bytes it read.
-func tailLinesOf(path string, budget int64) (lines [][]byte, read int64) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, 0
-	}
-	defer f.Close()
-	size, err := f.Seek(0, io.SeekEnd)
-	if err != nil {
-		return nil, 0
-	}
-	start := max(size-budget, 0)
-	buf := make([]byte, size-start)
-	if _, err := f.ReadAt(buf, start); err != nil && err != io.EOF {
-		return nil, 0
-	}
-	lines = bytes.Split(buf, []byte("\n"))
-	if start > 0 {
-		lines = lines[1:] // the first line is probably cut
-	}
-	return lines, int64(len(buf))
 }

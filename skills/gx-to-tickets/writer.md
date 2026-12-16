@@ -1,9 +1,11 @@
 # Writing ticket bodies
 
-A ticket writer reads this file and no other part of gx-to-tickets. Whoever writes a body (a writer
-subagent, the main session) follows it. Code-review fix tickets have their own file.
+A ticket writer reads this file and [writer-checks.md](writer-checks.md), and no other part of
+gx-to-tickets. Read writer-checks.md before you write a body. Whoever writes a body (a writer
+subagent, the main session) follows both. Code-review fix tickets have their own file.
 
-The implementing agent starts cold and runs unattended. Check each claim against the code.
+The implementing agent starts cold and runs unattended. A wrong detail costs it several runs, so
+check each claim against the code.
 
 ## Writer steps
 
@@ -12,7 +14,7 @@ For each of your tickets:
 1. Run the pack command from your prompt once and read its output first. Read its body file once,
    for the facts, and never edit it. Add what its body's `## Area pointers` name, if present.
    Open raw files only for what the pack lacks (its `Not read:` list, a cut-off caller list), then verify each
-   claim (below). Your prompt holds the user
+   claim ([writer-checks.md](writer-checks.md)). Your prompt holds the user
    stories, so read no more of the spec.
 2. Write `draft-parts-<slug>.md` next to it, in one go, with these template parts only:
    `## What to build`, `## Acceptance criteria`, `### Details` under `## Test seams` and under
@@ -25,6 +27,9 @@ For each of your tickets:
 - Change files with a file edit (Edit) or file write (Write) only, never `sed -i`, `cat >` or a
   heredoc. Write the file first, then use it. Run one command per call: a blocked call runs nothing.
 - A writer never edits slugs or `blocked_by`, or windows.
+- Archived epics are read-only. Write no ticket that edits an archived epic or its tickets: the
+  ticket records the correction in its own `## Spec deviations` section or in a repo doc, and never
+  asks the agent to unarchive. The claim lint warns about such a line.
 - Report each missing or wrong plan fact (an edge, entry symbol, test file, mock state, a cost the
   window lacks) in your final answer, and any body submit still refuses, with why.
 
@@ -49,7 +54,7 @@ names a cap on tool calls: this file, the pack, each body file, the parts write 
 
 - Run a package binary with `pnpm exec <bin>` or a package script, never `npx`.
 - Search text with `rg <pattern> <path>` and find files with `fd <name>`.
-- No `cd`: pass `-C <dir>`.
+- No `cd` before a runner: pass `-C <dir>`.
 - `go test` runs only under `proc-cap`; `gx brief go-test` adds it.
 
 A ticket body never tells its agent to run `pnpm exec`, `npx` or a raw `go test`. Run lines come
@@ -148,8 +153,8 @@ exploration), write `none — <rationale>`: never leave the section silent.
   link paths, selector names, numbers), never long prose.
 - Bug fix: the regression seam says "the test must fail on the old code" and names the test form. A
   test that reads a new field or calls a new function does not compile there, and a compile error is
-  never red: write "must fail on an assertion against a stub". The agent adds the stub, else records
-  `Red-first: no: <reason>`.
+  never red: write "must fail on an assertion against a stub". The agent adds the stub (the `no:`
+  cases gx accepts are in [gx-tdd](../gx-tdd/SKILL.md)).
 - A seam that names `ClaimNext` also names the queue step that feeds it (e.g.
   `h.Client.QueueAdd(...)`).
 - A red proof that cannot be shown after a reasonable attempt does not pause the agent: it records
@@ -164,6 +169,12 @@ For every seam file, state what the agent cannot guess:
   the project and file, so a `^` anchor finds no tests. Check it with
   `gx brief -C webui playwright <file> <flow numbers>`. With a Playwright file, tell the agent to
   load `gx-playwright-tests` (for gx's own rules, point at the `.ai/index.md` Testing section).
+- **New Playwright flows**: read the spec's `New e2e flows: N` line first. Count the new flows
+  across all the epic's tickets (a flow split only for the 45 s limit counts). A ticket asks for
+  one only while the count stays within N. When N is 0, the line is missing or the count would pass
+  N (a fix ticket with no Design is always N=0), name the existing flow to extend by its describe
+  title (never a catch-all flow that starts several fixtures), or move the check to vitest or a Go
+  test. Never ask to raise `maxFlows`; only the spec's N raises the cap.
 - **Generated files**: for "regenerate", name the exact command (e.g. `make web-types`) after
   checking the target exists.
 - **Mock path**: give the stored mock's HTML path (`$(gx tickets root)/<map-slug>/mocks/<file>.html`).
@@ -198,63 +209,3 @@ Every `implement` ticket has this map, or `none — <rationale>`. Give:
   confirmed with a heading search, as two code spans on one line: `docs/specs/a.md`
   `### Entry list format`. `lint-claims` and publish refuse a heading the file lacks. For an older
   spec with no headings, quote the plain line and say that it is not a heading.
-
-## Check each claim
-
-Cite `file:func` next to each claim.
-
-- **Current behaviour** ("X shows / allows / hides / does Y"): read the function that decides it
-  (e.g. an `isMergeable` predicate), not the label. If the code or an e2e flow disagrees with the
-  spec, say so and say which wins.
-- **Where a value is set**: name the function that sets a changed value, not only its readers.
-- **Signature fallout**: for "do it as `other.ts` does", check the pattern fits. Say if a shared
-  function must change.
-- **Wire shapes**: inline the field path (e.g. `message.usage.input_tokens`).
-- **Helper prerequisites**: name what each cited helper needs and returns (e.g. `StartWithStore`
-  needs a seeded project via `servertest.WriteTicket`; `CreateEpic` returns the epic dir).
-- **Names a seam or hint relies on**: for a fake, helper or generated type, run the `rg` the
-  implementing agent would run. A seam that finds nothing is not a seam.
-- **Seam reach**: the test must be able to use the seam. Name its file and package, internal or
-  external (`package x` or `package x_test`). Each hook and fixture it relies on is exported or the
-  test is internal; else say what the ticket exports. Setup needs an existing helper; with none, pick
-  a cheaper seam, or put the new fixture in scope and report the added `expected_context_window`.
-- **Literal commands**: write the exact regenerate or test command (e.g. `go test ./schema -run
-  TestSchema -update`), found by reading the real target, never "check the Makefile".
-- **Seam commands are dry-run**: run each seam's command once (its compile or `-run -list` form when
-  the test does not exist yet) and confirm it resolves. Your own run follows "Your shell calls".
-- **Reused helpers fit**: for "reuse X", read X and check it covers this need (a counter keyed by
-  session ids cannot see other agents). If not, name the change.
-- **Criteria vs must-keep-passing tests**: for a fix, read each test that must keep passing and
-  check every criterion against it. If they conflict, say which wins.
-- **Wiring**: name hidden registration points (route tables, allowlists, parity tests, the
-  query-and-prop path of a page). For a new server route, point at `.ai/index.md` "Adding a server
-  route".
-- **Migration numbers**: use the highest one in use, from the generated line or the code.
-
-### Premises
-
-State no fact nobody ran:
-
-- **Named flows and tests**: for a criterion that says a flow or test passes, name the flow number or
-  test name. Run it on the base and see it pass.
-- **Reused setups run**: for a reused test setup or fixture, run it once for the behaviour the ticket
-  needs (e.g. the spend is really recorded). Reading it is not enough. Only when running is
-  impractical, write `seam not verified: <why>; check: <command>` on that bullet. `lint-claims`
-  warns on that label.
-- **`unverified` label**: label a premise you could not run. Every `unverified` or `not verified`
-  label is followed, on the same bullet, by the exact command that checks the claim.
-- **Removing an assertion**: propose it only after you found the root cause. State what it probes and
-  why it fails on the base. "Fails on HEAD" is not a cause; with none, the ticket finds it and
-  removes nothing.
-- **Search strings, not line numbers**: give `rg 'Symbol'`.
-- **Shared file ordering**: when two parallel tickets append to one file, report the missing
-  `blocked_by`, or name which part each one owns.
-- **Shipped scripts run**: a ticket that ships a runnable script has a criterion to run it once.
-- **Timing-bound scenarios** (a grace, retry window, countdown, poll interval, fixture start): give
-  - the exact knob, checked with `rg` where it is read, on the code path under test, and in the
-    scenario catalog (in gx, start at the
-    [timing-knob list](../../.ai/fixture-knobs.md#8-timing-knobs));
-  - the estimated duration against the slow-test limit (`.gx/config.json`, under `checks`: `test.limits.slow`);
-  - over the limit (count each fixture start), a planned split saying which steps go in which test.
-
-  A knob that does not exist is new work of the ticket.

@@ -44,4 +44,5 @@ here rather than restating it. The filing procedure lives in the
   old address; the Resolution records it.
 - **Old addresses**: reads follow an old follow-up address or an old dated-epic address. A live
   ticket that holds the address is shown and the others are noted; otherwise the candidates are
-  listed; writes refuse and name the new address. Follow-up numbers are never reused.
+  listed; writes refuse and name the new address. Follow-up numbers are never reused, and `follow-ups` and
+  `follow-ups-archived` share one number space.

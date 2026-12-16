@@ -13,13 +13,13 @@ import (
 
 // opts is what the command line asked for, before the scenario is looked up.
 type opts struct {
-	gx, fakeClaude, fakeCodex, fakeGH, scenario string
-	fakeSecurity                                string
-	autoAdvance, commandListAge, stallThreshold string
-	mockDir, shape, now                         string
-	limitsReadInterval, evidenceDir             string
-	configs                                     []string
-	hold, shellEnv, hideCodex, help, webBuild   bool
+	gx, fakeClaude, fakeCodex, fakeGH, scenario                 string
+	fakeSecurity                                                string
+	autoAdvance, commandListAge, stallThreshold                 string
+	mockDir, shape, now                                         string
+	limitsReadInterval, evidenceDir                             string
+	configs                                                     []string
+	hold, shellEnv, hideCodex, help, webBuild, snapshot, webkit bool
 	// stop and open are the name or pid after that subcommand; empty without it.
 	stop, open string
 	// replaceQuestion is the name or pid of `replace-question`, and ticket its address.
@@ -70,10 +70,11 @@ func usage() string {
 	var b strings.Builder
 	b.WriteString(`usage: gxfixture [flags] <scenario>
        gxfixture stop <scenario|pid>
-       gxfixture open <scenario|pid>
+       gxfixture open <scenario|pid> [--snapshot] [--webkit]  (--snapshot also prints the page snapshot; --webkit signs in WebKit and blocks service workers)
        gxfixture replace-question <scenario|pid> <project:epic/NN>
        gxfixture add-results <scenario|pid> <n>
        gxfixture add-ready-epic <scenario|pid> <project>
+       gxfixture append-message <scenario|pid> <session> <text>
        gxfixture claude <scenario|pid> <action> [value]
          sign-in ok|hold-link|hold-code|bad-code|refused-code|fail|no-link
        go run ./testutil/gxfixture claude <pid> restart  (restarts the fixture's server)
@@ -91,13 +92,13 @@ flags:
 // the scenario up, so it needs no registry and touches nothing.
 func parseArgs(args []string) (opts, error) {
 	var o opts
-	if len(args) > 0 && (args[0] == "stop" || args[0] == "open") {
-		usage := map[string]string{"stop": "<name|pid>", "open": "<scenario|pid>"}
+	if len(args) > 0 && args[0] == "open" {
+		target, snapshot, webkit, err := fixturectl.ParseOpenArgs(args[1:])
+		return opts{open: target, snapshot: snapshot, webkit: webkit}, err
+	}
+	if len(args) > 0 && args[0] == "stop" {
 		if len(args) != 2 {
-			return opts{}, fmt.Errorf("usage: gxfixture %s %s", args[0], usage[args[0]])
-		}
-		if args[0] == "open" {
-			return opts{open: args[1]}, nil
+			return opts{}, errors.New("usage: gxfixture stop <name|pid>")
 		}
 		return opts{stop: args[1]}, nil
 	}
@@ -116,6 +117,10 @@ func parseArgs(args []string) (opts, error) {
 			return opts{}, fmt.Errorf("usage: gxfixture %s <scenario|pid> <%s>", args[0], map[string]string{"add-results": "n", "add-ready-epic": "project"}[args[0]])
 		}
 		return opts{add: args}, nil
+	}
+	if len(args) > 0 && args[0] == "append-message" {
+		_, _, _, err := fixturectl.ParseAppendMessageArgs(args[1:])
+		return opts{add: args}, err
 	}
 	if len(args) > 0 && args[0] == "judge-usage" {
 		if len(args) < 3 {

@@ -80,7 +80,7 @@ const (
 // by the gate wait and BackgroundTaskLive so the two cannot drift. gone says
 // whether a task's process is known dead; reportedAt is zero when no finished
 // report applies.
-func classifyTask(m transcript.BackgroundTaskMarker, reportedAt time.Time, gone func(id string) bool) taskClass {
+func classifyTask(m transcript.BackgroundTaskMarker, cut reportCut, gone func(id string) bool) taskClass {
 	switch m.Status {
 	case transcript.BackgroundTaskOutstandingFresh:
 	case transcript.BackgroundTaskResolved:
@@ -93,20 +93,28 @@ func classifyTask(m transcript.BackgroundTaskMarker, reportedAt time.Time, gone 
 	if gone(m.TaskID) {
 		return taskGone
 	}
-	if !reportedAt.IsZero() && m.StartedAt.Before(reportedAt) {
+	if cut.asked || (!cut.finishedAt.IsZero() && m.StartedAt.Before(cut.finishedAt)) {
 		return taskIgnored
 	}
 	return taskLive
 }
 
-// reportCutoff is the finished-report time that tasks must have started after.
-// A finished report with an ended turn settles the agent, but a turn still
-// running (AwaitingTurnEnd) voids the report.
-func reportCutoff(p LaunchParams, reading backgroundtask.Reading) time.Time {
+// reportCut says which tasks an agent report lets a finish skip. finishedAt is
+// the time of a finished report: only tasks started before it are skipped.
+// asked is an open question: every task is skipped, since the question must
+// reach the person whatever a task does.
+type reportCut struct {
+	finishedAt time.Time
+	asked      bool
+}
+
+// reportCutoff is the report that ends a hold. A report with an ended turn
+// settles the agent, but a turn still running (AwaitingTurnEnd) voids it.
+func reportCutoff(p LaunchParams, reading backgroundtask.Reading) reportCut {
 	if reading.AwaitingTurnEnd {
-		return time.Time{}
+		return reportCut{}
 	}
-	return finishedReportTime(p)
+	return agentReportCut(p)
 }
 
 // holdState owns the sets one background-task gate wait tracks: the tasks it is
@@ -188,20 +196,29 @@ type CodexHold struct{ heldMs int }
 
 // Tick adds one poll of pollMs and pauses the ticket once the hold reaches the
 // cap; a poll with no background terminal resets the count. Any other agent is
-// ignored.
-func (h *CodexHold) Tick(d deps.Deps, p LaunchParams, sessionID string, pollMs int) error {
+// ignored. finished is true when the agent has an open question: the turn is
+// over, so the wait ends as a finish and the question is adopted. The status is
+// read once more after the finish debounce, as any finish is.
+func (h *CodexHold) Tick(d deps.Deps, p LaunchParams, sessionID string, pollMs int) (finished bool, err error) {
 	if p.Agent != agent.AgentCodex {
-		return nil
+		return false, nil
 	}
 	if st, err := d.Runner.Status(p.SessionOrDefault()); err != nil || !st.Background {
 		h.heldMs = 0
-		return nil
+		return false, nil
+	}
+	if agentReportCut(p).asked {
+		d.Sleep(FinishDebounceMs * time.Millisecond)
+		if st, err := d.Runner.Status(p.SessionOrDefault()); err == nil && st.Background {
+			return true, nil
+		}
+		return false, nil
 	}
 	h.heldMs += pollMs
 	if h.heldMs >= int(holdCap()/time.Millisecond) {
-		return pauseBackgroundTaskHold(p, sessionID, nil, nil)
+		return false, pauseBackgroundTaskHold(p, sessionID, nil, nil)
 	}
-	return nil
+	return false, nil
 }
 
 // BackgroundTaskCheckEvery is how often a held task's process state is read.
@@ -249,17 +266,23 @@ func notified(d deps.Deps, p LaunchParams, sessionID, taskID string) bool {
 	return false
 }
 
-// finishedReportTime is when the agent reported finished, or zero when the
-// ticket carries no finished report (or cannot be read).
-func finishedReportTime(p LaunchParams) time.Time {
+// agentReportCut reads the ticket's report: a finished one with its time, or an
+// open question. It is empty when the ticket carries neither (or cannot be read).
+func agentReportCut(p LaunchParams) reportCut {
 	if p.TicketPath == "" {
-		return time.Time{}
+		return reportCut{}
 	}
 	t, err := schema.ParseTicket(p.TicketPath)
-	if err != nil || t.IterationStatus != schema.IterationStatusFinished {
-		return time.Time{}
+	if err != nil {
+		return reportCut{}
 	}
-	return t.IterationFinishedAt
+	switch t.IterationStatus {
+	case schema.IterationStatusFinished:
+		return reportCut{finishedAt: t.IterationFinishedAt}
+	case schema.IterationStatusAsking:
+		return reportCut{asked: true}
+	}
+	return reportCut{}
 }
 
 // pauseBackgroundTaskHold ends a hold that reached the cap: it closes each held

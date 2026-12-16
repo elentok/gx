@@ -61,23 +61,82 @@ type publishPlan struct {
 	Rows []publishedTicket
 	// Lint is the missing entries as the claim lint reads them.
 	Lint []ticketspec.LintEntry
-	// LintOthers are every entry of a split, so that Lint resolves the blockers
-	// of an earlier Slice, written or not.
-	LintOthers       []ticketspec.LintEntry
-	ManifestPath     string
-	Record           ticketspec.Published
+	// Ctx is the whole-manifest data the plan was made from.
+	Ctx              *publishContext
 	AllowCheckMisses bool
 	AllowFileOverlap bool
 	// EpicKey is "project:epic", as the publish record names it.
 	EpicKey string
-	// Keys are the EpicKey of every epic of the publish.
-	Keys []string
 	// Unopened are the written tickets whose row does not say opened.
 	Unopened []unopenedTicket
-	// Drafted holds the slugs of the manifest's progress file.
-	Drafted map[string]bool
-	// UnorderedRefs is empty under --allow-unordered-refs.
-	UnorderedRefs []ticketspec.UnorderedRef
+}
+
+// publishContext is what a publish reads once, before any epic is planned: the
+// whole manifest, its progress file and the shared record.
+type publishContext struct {
+	ManifestPath string
+	// Entries are every entry of the manifest, with its body.
+	Entries []ticketspec.ManifestEntry
+	// Progress is the manifest's progress file; Drafted holds its slugs.
+	Progress ticketspec.Progress
+	Drafted  map[string]bool
+	// Ordered are the blockers of each entry in a split, Slice order included.
+	Ordered map[string][]string
+	// LintOthers are every entry of a split, so that Lint resolves the blockers
+	// of an earlier Slice, written or not.
+	LintOthers []ticketspec.LintEntry
+	// Unordered is empty under --allow-unordered-refs.
+	Unordered []ticketspec.UnorderedRef
+	Record    *publishRecord
+	// Keys are the "project:epic" of every epic of the publish.
+	Keys []string
+}
+
+// loadPublishContext reads the manifest and its progress file. split is true when
+// the publish writes Slice epics.
+func loadPublishContext(manifestPath string, record *publishRecord, keys []string, opts publishOptions, split bool) (*publishContext, error) {
+	publishContextLoads++
+	entries, err := ticketspec.LoadBodies(manifestPath)
+	if err != nil {
+		return nil, err
+	}
+	progress, err := ticketspec.ReadProgress(manifestPath)
+	if err != nil {
+		return nil, err
+	}
+	c := &publishContext{
+		ManifestPath: manifestPath,
+		Entries:      entries,
+		Progress:     progress,
+		Drafted:      map[string]bool{},
+		Ordered:      map[string][]string{},
+		Record:       record,
+		Keys:         keys,
+	}
+	for _, row := range progress.Tickets {
+		c.Drafted[row.Slug] = true
+	}
+	if split {
+		for _, e := range ticketspec.SliceOrder(entries) {
+			c.Ordered[e.Slug] = e.BlockedBy
+			c.LintOthers = append(c.LintOthers, ticketspec.LintEntry{Name: e.Slug, Type: e.Type, Body: e.Body, BlockedBy: e.BlockedBy})
+		}
+	}
+	if !opts.AllowUnorderedRefs {
+		c.Unordered = ticketspec.OrderedUnorderedRefs(entries)
+	}
+	return c, nil
+}
+
+// unorderedRefs are the refs of the tickets this plan writes.
+func (p *publishPlan) unorderedRefs() []ticketspec.UnorderedRef {
+	var out []ticketspec.UnorderedRef
+	for _, r := range p.Ctx.Unordered {
+		if slices.ContainsFunc(p.Tickets, func(t plannedTicket) bool { return t.Slug == r.From }) {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 // resolveFrom turns a manifest `from:` address into its canonical form, or
@@ -128,26 +187,63 @@ func (p *publishPlan) paths() []string {
 // remove deletes the plan's ticket files and their record rows, so a retry
 // assigns the same IDs.
 func (p *publishPlan) remove() {
-	if record, err := ticketspec.ReadPublished(p.ManifestPath); err == nil {
-		p.Record = record
-	}
 	for _, t := range p.Tickets {
 		_ = os.Remove(t.Path)
-		p.Record.Remove(t.Record.Epic, t.Slug)
 	}
-	_ = ticketspec.WritePublished(p.ManifestPath, p.Record)
+	_ = p.Ctx.Record.Remove(p.Tickets)
 }
 
-// record sets the state of the given tickets' rows in one write.
-func (p *publishPlan) record(state string, planned ...plannedTicket) error {
+// publishRecord is the manifest's publish record, read once after the progress
+// lock is taken and held for the whole run. Every method saves in one write.
+type publishRecord struct {
+	ticketspec.Published
+	path string
+}
+
+func readPublishRecord(manifestPath string) (*publishRecord, error) {
+	record, err := ticketspec.ReadPublished(manifestPath)
+	if err != nil {
+		return nil, err
+	}
+	return &publishRecord{Published: record, path: manifestPath}, nil
+}
+
+func (r *publishRecord) save() error { return ticketspec.WritePublished(r.path, r.Published) }
+
+// SetState sets the state of the given tickets' rows.
+func (r *publishRecord) SetState(state string, planned ...plannedTicket) error {
 	for _, t := range planned {
 		row := t.Record
 		row.State = state
-		p.Record.Remove(row.Epic, row.Slug)
-		p.Record.Tickets = append(p.Record.Tickets, row)
+		r.Published.Remove(row.Epic, row.Slug)
+		r.Tickets = append(r.Tickets, row)
 	}
-	return ticketspec.WritePublished(p.ManifestPath, p.Record)
+	return r.save()
 }
+
+// Remove drops the rows of planned (a rollback).
+func (r *publishRecord) Remove(planned []plannedTicket) error {
+	for _, t := range planned {
+		r.Published.Remove(t.Record.Epic, t.Slug)
+	}
+	return r.save()
+}
+
+// SetEpicNote sets the note of the epic key; nil removes it.
+func (r *publishRecord) SetEpicNote(key string, note *ticketspec.PublishedEpic) error {
+	r.SetEpic(key, note)
+	return r.save()
+}
+
+// MarkOpened marks the row of slug opened.
+func (r *publishRecord) MarkOpened(slug string, keys []string) error {
+	r.Row(slug, keys...).State = ticketspec.PublishedOpened
+	return r.save()
+}
+
+// publishContextLoads counts loadPublishContext calls, for the test that pins
+// one load per publish.
+var publishContextLoads int
 
 // planScope places one epic's plan in its publish.
 type planScope struct {
@@ -155,8 +251,6 @@ type planScope struct {
 	Design string
 	// Slice is the manifest `slice` of the entries planned; 0 takes every entry.
 	Slice int
-	// Keys are the "project:epic" of every epic this publish writes.
-	Keys []string
 	// Earlier are the rows of the Slices before this one, by slug.
 	Earlier map[string]publishedTicket
 	// Ranks maps a manifest `slice` number to its Slice in publish order, which
@@ -181,49 +275,40 @@ func (s planScope) holds(e ticketspec.ManifestEntry) bool { return s.Slice == 0 
 // planPublish reads and checks the manifest against the epic's current tickets
 // and renders every ticket, assigning IDs in manifest order and stamping
 // {{commit}} with commit. Nothing is written.
-func planPublish(epicPath, manifestPath, commit string, opts publishOptions, scope planScope, epic tickets.Epic, resolve resolveFrom, env ticketspec.LintEnv) (*publishPlan, error) {
+func planPublish(epicPath, commit string, ctx *publishContext, opts publishOptions, scope planScope, epic tickets.Epic, resolve resolveFrom, env ticketspec.LintEnv) (*publishPlan, error) {
 	canon := func(addr string) string {
 		if c, _, err := resolve(addr); err == nil {
 			return c
 		}
 		return addr
 	}
-	entries, err := ticketspec.LoadBodies(manifestPath)
-	if err != nil {
-		return nil, err
-	}
-	scope.rank(entries)
+	manifestPath, record := ctx.ManifestPath, ctx.Record
+	// A copy, since ctx is shared by every plan and the ranks must apply once.
+	all := slices.Clone(ctx.Entries)
+	scope.rank(all)
 	others := map[string]bool{}
-	var otherEntries []ticketspec.ManifestEntry
-	for _, e := range entries {
-		if !scope.holds(e) {
+	var entries, otherEntries []ticketspec.ManifestEntry
+	for _, e := range all {
+		if scope.holds(e) {
+			entries = append(entries, e)
+		} else {
 			others[e.Slug] = true
 			otherEntries = append(otherEntries, e)
 		}
 	}
-	// The blockers of each entry of a split, Slice order included, and the whole
-	// split as the claim lint reads it.
+	// The blockers of each entry of a split, Slice order included.
 	ordered := map[string][]string{}
-	var lintOthers []ticketspec.LintEntry
 	if scope.Slice > 0 {
-		for _, e := range ticketspec.SliceOrder(entries) {
-			ordered[e.Slug] = e.BlockedBy
-			lintOthers = append(lintOthers, ticketspec.LintEntry{Name: e.Slug, Type: e.Type, Body: e.Body, BlockedBy: e.BlockedBy})
-		}
+		ordered = ctx.Ordered
 	}
 	outside := func(e ticketspec.ManifestEntry) bool { return others[e.Slug] }
-	entries = slices.DeleteFunc(entries, outside)
 	projectDir := filepath.Dir(filepath.Clean(epicPath))
-	record, err := ticketspec.ReadPublished(manifestPath)
-	if err != nil {
-		return nil, err
-	}
 	target, ok := tickets.AddressOfPath(filepath.Join(epicPath, "issues", "01-x.md"), "01")
 	if !ok {
 		return nil, fmt.Errorf("no address for epic %s", epicPath)
 	}
 	epicKey := target.Project + ":" + target.Epic
-	groups, err := sortEntries(record, scope.Keys, projectDir, epicPath, epic, entries)
+	groups, err := sortEntries(record.Published, ctx.Keys, projectDir, epicPath, epic, entries)
 	if err != nil {
 		return nil, err
 	}
@@ -240,25 +325,18 @@ func planPublish(epicPath, manifestPath, commit string, opts publishOptions, sco
 		epicIDs = append(epicIDs, t.Identifier)
 		checker.Existing = append(checker.Existing, ticketspec.LintEntry{Name: t.DisplayNumber(), Type: t.Type, Body: t.Body, BlockedBy: t.BlockedBy})
 	}
-	progress, err := ticketspec.ReadProgress(manifestPath)
-	if err != nil {
-		return nil, err
-	}
-	// Ahead of ParseManifest, so that every ticket not handed in is named.
-	own := progress
-	own.Tickets = slices.DeleteFunc(slices.Clone(progress.Tickets), func(r ticketspec.TicketProgress) bool { return others[r.Slug] })
+	// Ahead of the manifest check, so that every ticket not handed in is named.
+	own := ctx.Progress
+	own.Tickets = slices.DeleteFunc(slices.Clone(own.Tickets), func(r ticketspec.TicketProgress) bool { return others[r.Slug] })
 	if err := checkHandIns(manifestPath, own, checker, opts.AllowClaimMisses); err != nil {
 		return nil, err
 	}
 	skip := groups.done()
 	maps.Copy(skip, others)
-	m, err := ticketspec.ParseManifestExcept(manifestPath, epicIDs, skip)
+	m, err := ticketspec.CheckEntries(manifestPath, all, epicIDs, skip)
 	if err != nil {
 		return nil, err
 	}
-	scope.rank(m.Entries)
-	// Read over the whole manifest, which knows the Slice order.
-	unordered := m.UnorderedRefs()
 	m.Entries = slices.DeleteFunc(m.Entries, outside)
 	var laterErrs []error
 	for _, e := range m.Entries {
@@ -277,7 +355,7 @@ func planPublish(epicPath, manifestPath, commit string, opts publishOptions, sco
 	}
 	// The entries of the other Slices, later ones too. They are looked up apart:
 	// a written one is named by its address and never blocks by ID.
-	outer, err := sortEntries(record, scope.Keys, projectDir, epicPath, epic, otherEntries)
+	outer, err := sortEntries(record.Published, ctx.Keys, projectDir, epicPath, epic, otherEntries)
 	if err != nil {
 		return nil, err
 	}
@@ -314,20 +392,10 @@ func planPublish(epicPath, manifestPath, commit string, opts publishOptions, sco
 	plan := &publishPlan{
 		EpicPath:         epicPath,
 		Existing:         epic.Tickets,
-		ManifestPath:     manifestPath,
-		Record:           record,
+		Ctx:              ctx,
 		AllowCheckMisses: opts.AllowCheckMisses,
 		AllowFileOverlap: opts.AllowFileOverlap,
 		EpicKey:          epicKey,
-		Keys:             scope.Keys,
-		LintOthers:       lintOthers,
-		Drafted:          map[string]bool{},
-	}
-	for _, row := range progress.Tickets {
-		plan.Drafted[row.Slug] = true
-	}
-	if !opts.AllowUnorderedRefs {
-		plan.UnorderedRefs = unordered
 	}
 	var fromErrs []error
 	now := time.Now().UTC()
@@ -336,7 +404,7 @@ func planPublish(epicPath, manifestPath, commit string, opts publishOptions, sco
 			row := publishedTicket{Slug: e.Slug, Window: e.ExpectedContextWindow}
 			if f, ok := groups.written[e.Slug]; ok {
 				row.Address = f.Address
-				if record.Row(e.Slug, scope.Keys...).State != ticketspec.PublishedOpened {
+				if record.Row(e.Slug, ctx.Keys...).State != ticketspec.PublishedOpened {
 					plan.Unopened = append(plan.Unopened, unopenedTicket{Slug: e.Slug, Path: f.Path, Draft: f.Status == string(schema.StatusDraft)})
 				}
 			} else {

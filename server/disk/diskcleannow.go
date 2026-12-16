@@ -12,7 +12,7 @@ import (
 // same rule as the automatic clean. It never touches armed/spent and never sets
 // the hold at its start.
 func (s *Disk) cleanNow(id string) wire.CleanNowResult {
-	return s.cleanDisk(context.Background(), id, nil)
+	return s.cleanDisk(s.stop, id, nil)
 }
 
 func (s *Disk) cleanDisk(ctx context.Context, id string, onWait func(waiting bool)) wire.CleanNowResult {
@@ -43,7 +43,7 @@ func (s *Disk) cleanDisk(ctx context.Context, id string, onWait func(waiting boo
 	}
 
 	work := s.cleanWork(projects)
-	end := cleanEnd{failed: s.runCleanWork(ctx, id, work, onWait), noWork: len(work) == 0}
+	end := s.workEnd(s.runCleanWork(ctx, id, work, onWait), len(work) == 0)
 	r, held := s.endClean(id, probe, end)
 	return wire.CleanNowResult{FreedBytes: max(r.Free, before) - before, FreeBytes: r.Free, Held: held, Failure: end.failed, NoCleanupCommand: end.noWork}
 }

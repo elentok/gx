@@ -69,6 +69,10 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"](../gx-failing-tests.md)", "`gx check`",
 			"`gx tickets block <addr> --on <addr>`", "Revert uncommitted changes first", "Never report a commitless finish for it",
 		}},
+		{"archived epics are read-only in the writer file", "gx-to-tickets/writer.md", []string{
+			"Archived epics are read-only", "its own `## Spec deviations` section", "never asks the agent to unarchive",
+		}},
+		{"archived epics are read-only in the tracker layout", "gx-local-tracker.md", []string{"Archived epics are read-only"}},
 		{"bump marks release runs", "gx-bump/SKILL.md", []string{"GX_CHECK_ORIGIN=release"}},
 		{"implement blockers block", "gx-implement/SKILL.md", []string{"**Blockers** block", "blocker's recorded state wins"}},
 		{"implement guards kind", "gx-implement/SKILL.md", []string{"`gx check --kind guards`", "after each batch of edits", "`guards failed`", "`gx check --tests-on-red-guards`"}},
@@ -107,7 +111,8 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"to-spec edit-only", "gx-to-spec/SKILL.md", editOnlyRule},
 		{"research edit-only", "gx-research/SKILL.md", editOnlyRule},
 		{"code-review shared diff", "gx-code-review/SKILL.md", []string{
-			"### Shared review file", "scratchpad", "verify a suspicion", "### Size gate", "50 changed lines",
+			"### Shared review file", "scratchpad", "### Size gate", "50 changed lines",
+			"`rules.md`", "Read rules.md first and follow it", "Never type those rules into a prompt yourself",
 			"gx tickets review-bundle <project:epic>", "`deviations.md`", "`tickets-<n>.md`",
 			"`review skills:` lines",
 		}},
@@ -120,20 +125,37 @@ func TestCheckRulesAnchors(t *testing.T) {
 		}},
 		{"fix tickets claim lint on add", "gx-to-tickets/fix-tickets.md", []string{"`--allow-claim-misses`", "claim lint"}},
 		{"code-review per-area files, spec path and coverage", "gx-code-review/SKILL.md", []string{
-			"at most 32 KB and under 2000 lines", "several chunks", "`offset` and `limit`", "`Not read: <diff files, or none>`", "listed under `Not read:`", "`gx tickets epic design <epic address>`", "`Covered:", "Spec reviewed N of M code-changing tickets", "Covered: <addresses reviewed> of <R> code-changing tickets", "`<R>` is the ticket count of that range", "`<M>` is only the epic total", "split parents with no commit of their own", "split-parent list", "nested splits", "must be in a `Covered:` line", "`implement` tickets plus their fix children", "`gx tickets root`", "**deferred**, never **approved**",
+			"at most 32 KB and under 2000 lines", "several chunks", "`offset` and `limit`", "listed under `Not read:`", "`gx tickets epic design <epic address>`", "`Covered:", "Spec reviewed N of M code-changing tickets", "Covered: <addresses reviewed> of <R> code-changing tickets", "`<R>` is the ticket count of that range", "`<M>` is only the epic total", "split parents with no commit of their own", "split-parent list", "nested splits", "must be in a `Covered:` line", "`implement` tickets plus their fix children", "`gx tickets root`", "**deferred**, never **approved**",
 		}},
 		{"code-review range diffs", "gx-code-review/SKILL.md", []string{
 			"`range-<n>-<area>-<m>.diff`", "`late-tickets.md`", "each chunk of its own scope in full",
 		}},
+		{"code-review reads before the report", "gx-code-review/SKILL.md", []string{
+			"All reads come first and the report write comes last",
+			"A diff read after the write is listed under `Not read:`",
+			"the chunk is read only in part",
+			"A chunk never opened is listed under `Not read:`",
+			"Finish every read before you write the report",
+		}},
 		{"code-review report files", "gx-code-review/SKILL.md", []string{
-			"### Report files", "`###` or deeper", "Reply with the report path", "`Covered:` and `Not read:`",
+			"### Report files", "Reply with the report path", "`Covered:` and `Not read:`",
 			"verdict lines", "report file paths",
 			"`cr-quality-<skill>.md`", "`cr-spec-<range>.md`",
 			"never starts with `report`, `summary`, `findings` or `analysis`",
-			"If the write is refused, do not retry under another name and do not write through the shell",
+			"the refused-write fallback are in `rules.md`",
 			"save that reply to the assigned path with a file write (Write), unchanged",
 			"the one exception to \"Do not read the reviewer reports yourself\"",
 			"Reply with the whole result as text",
+		}},
+		{"code-review shared rules text", "../cmd/ticketsreview/review_rules.md", []string{
+			"verify a suspicion", "Open verify tickets own test gaps", "no open verify ticket covers that story",
+			"finished through its own finish gate", "Do not run `gx check`", "do not claim the merged branch is green",
+			"Do not rerun a test this prompt lists as already run", "`gx brief go-test -run <Test> <pkg>`", "`gx brief -C <web dir> vitest <paths>`",
+			"Never use a raw `go test`", "never pipe or `tail`", "`gx brief failures <log> <test>`",
+			"`###` or deeper", "`### Quality / <skill-name>` or `### Spec / <range>`",
+			"the one exception to a reviewer skill's \"You only read. Do not edit files\"",
+			"If the write is refused, do not retry under another name and do not write through the shell",
+			"Reply with the whole result as text", "`Not read: <diff files, or none>`", "`Covered: <addresses reviewed> of <R> code-changing tickets`",
 		}},
 		{"research refused write", "gx-research/SKILL.md", []string{
 			"## For the caller", "## For the researcher", "start no subagent",
@@ -161,14 +183,12 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"save that reply to the assigned path with a file write (Write), unchanged",
 			"Reply with the whole result as text",
 		}},
-		{"code-review test gaps and verified facts", "gx-code-review/SKILL.md", []string{
-			"Open verify tickets own test gaps", "no open verify ticket covers that story",
-		}},
 		{"code-review subagent test rules", "gx-code-review/SKILL.md", []string{
-			"finished through its own finish gate", "Do not run `gx check`", "do not claim the merged branch is green",
-			"Do not rerun a test this prompt lists as already run", "`gx brief go-test -run <Test> <pkg>`", "`gx brief -C <web dir> vitest <paths>`",
-			"Never use a raw `go test`", "never pipe or `tail`", "`gx brief failures <log> <test>`",
-			"names the command, the result and the log path", "the same test rules as the Quality and Spec subagents",
+			"names the command, the result and the log path", "Give it the `rules.md` path", "the same as the Quality and Spec subagents",
+		}},
+		{"code-review rg path rule", "gx-code-review/SKILL.md", []string{
+			"Give `rg` an explicit path", "`rg PATTERN .`", "is not a path", "Run one search per call",
+			"It also gets the rg path rule",
 		}},
 		{"code-review follow-up target", "gx-code-review/SKILL.md", []string{
 			"real project name", "[routing test](../gx-tracker-follow-ups.md#follow-ups)", "Never write the word `project`", "category unchanged", "Never replace them",
@@ -266,7 +286,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"verify-epic copied table", verifyEpicMain, []string{
 			"Write your own final `## Table` before you open", "gx copies your table", "Only a lone cap stop",
 		}},
-		{"to-tickets runnable script", "gx-to-tickets/writer.md", []string{"runnable script", "run it once"}},
+		{"to-tickets runnable script", "gx-to-tickets/writer-checks.md", []string{"runnable script", "run it once"}},
 		{"implement unrunnable script", "gx-implement/SKILL.md", []string{"script your ticket ships"}},
 		{"iteration summaries", "gx-local-tracker.md", []string{
 			"## Iteration summaries", "`Did`, `Went wrong`, `Decisions`, `Left`, `Red-first`", "labelled `gx`", "never blocks finishing",
@@ -347,13 +367,16 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"to-tickets writer lint", "gx-to-tickets/writer.md", []string{"Name a symbol", "`Spec:`", "\"Claim marks\" section"}},
 		{"to-tickets spec heading", "gx-to-tickets/writer.md", []string{"`### Entry list format`", "heading search", "not a heading"}},
 		{"to-spec decision headings", "gx-to-spec/SKILL.md", []string{"`### <name>` heading"}},
-		{"to-tickets premises", "gx-to-tickets/writer.md", []string{"name the flow number or test name"}},
-		{"to-tickets reused setup is run", "gx-to-tickets/writer.md", []string{"run it once for the behaviour", "`seam not verified: <why>", "Only when running is impractical", "`lint-claims` warns"}},
+		{"to-tickets premises", "gx-to-tickets/writer-checks.md", []string{"name the flow number or test name"}},
+		{"to-tickets reused setup is run", "gx-to-tickets/writer-checks.md", []string{"run it once for the behaviour", "`seam not verified: <why>", "Only when running is impractical", "`lint-claims` warns"}},
 		{"to-tickets file overlap", "gx-to-tickets/SKILL.md", []string{"--allow-file-overlap"}},
 		{"verify-epic file overlap", verifyEpicMain, []string{"--allow-file-overlap"}},
 		{"implement claim passes file overlap", "gx-implement/SKILL.md", []string{"gx tickets validate <addr> --allow-file-overlap"}},
-		{"to-tickets premises rules", "gx-to-tickets/writer.md", []string{"### Premises", "Run it on the base", "`unverified`", "Search strings, not line numbers", "Shared file ordering", "](../../.ai/fixture-knobs.md", "`test.limits.slow`", "planned split", "`not verified` label", "exact command that checks the claim"}},
-		{"to-tickets assertion removal and related tickets", "gx-to-tickets/writer.md", []string{"Removing an assertion", "root cause", "`<project:epic>/<ID>`"}},
+		{"to-tickets premises rules", "gx-to-tickets/writer-checks.md", []string{"### Premises", "Run it on the base", "`unverified`", "Search strings, not line numbers", "Shared file ordering", "](../../.ai/fixture-knobs.md", "`test.limits.slow`", "planned split", "`not verified` label", "exact command that checks the claim"}},
+		{"to-tickets assertion removal", "gx-to-tickets/writer-checks.md", []string{"Removing an assertion", "root cause"}},
+		{"to-tickets related tickets", "gx-to-tickets/writer.md", []string{"`<project:epic>/<ID>`"}},
+		{"writer split and shell rules", "gx-to-tickets/writer.md", []string{"](writer-checks.md)", "before a runner", "(../gx-tdd/SKILL.md)"}},
+		{"tracker verbs take addresses", "gx-local-tracker.md", []string{"not file paths", "](gx-tracker-frontmatter.md)"}},
 		{"fixture timing knobs", "../.ai/fixture-knobs.md", []string{"## 8. Timing knobs", "`GX_LAUNCH_TIMINGS`"}},
 		{"to-tickets estimate", "gx-to-tickets/SKILL.md", []string{"median work-to-expected ratio", "more than about three jobs", "60K"}},
 		{"to-tickets calibration", "gx-to-tickets/SKILL.md", []string{"gx tickets calibration", "3 or more finished", "1.4"}},
@@ -383,10 +406,11 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"](gx-local-tracker.md#reading-writing-and-validating)",
 		}},
 		{"implement budget is work", "gx-implement/SKILL.md", []string{"compare **work** with the ticket's `expected_context_window`", "`total=<n> prefix=<n> work=<n>`", "**90K** of **total**", "gx also sends one note when total passes **90K**", "Work above `expected_context_window` alone is not a fork trigger"}},
-		{"tracker budget is work", "gx-local-tracker.md", []string{"estimated **work** tokens"}},
+		{"tracker budget is work", "gx-tracker-frontmatter.md", []string{"estimated **work** tokens"}},
 		{"to-tickets publish", "gx-to-tickets/publishing.md", []string{"gx tickets publish", "--manifest", "--dry-run", "{{slug}}", "--allow-unordered-refs"}},
-		{"to-tickets 4c literal commands and helper fit", "gx-to-tickets/writer.md", []string{"**Literal commands**", "**Seam commands are dry-run**", "**Reused helpers fit**", "**Criteria vs must-keep-passing tests**"}},
-		{"to-tickets 4c helper rule and slug ID", "gx-to-tickets/writer.md", []string{"**Names a seam or hint relies on**", "seam that finds nothing is not a seam", "that ticket's ID."}},
+		{"to-tickets 4c literal commands and helper fit", "gx-to-tickets/writer-checks.md", []string{"**Literal commands**", "**Seam commands are dry-run**", "**Reused helpers fit**", "**Criteria vs must-keep-passing tests**"}},
+		{"to-tickets 4c helper rule", "gx-to-tickets/writer-checks.md", []string{"**Names a seam or hint relies on**", "seam that finds nothing is not a seam"}},
+		{"to-tickets slug ID", "gx-to-tickets/writer.md", []string{"that ticket's ID."}},
 		{"implement edit rules", "gx-implement/SKILL.md", []string{
 			"**Make one Edit per contiguous region, not one per line.**",
 			"**Send file edits to one file one after another, never in parallel.**",
@@ -403,10 +427,10 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"follow-up", "gx-follow-up/SKILL.md", []string{"search the candidates for that test name first"}},
 		{"follow-up open cap", "gx-follow-up/SKILL.md", []string{"at most 10 per query", "`--all`"}},
 		{"tracker old addresses", "gx-tracker-follow-ups.md", []string{
-			"**Old addresses**: reads follow", "writes refuse and name the new address", "never reused",
+			"**Old addresses**: reads follow", "writes refuse and name the new address", "never reused", "share one number space",
 		}},
 		{"resolving-merge-conflicts full hunks", "gx-resolving-merge-conflicts/SKILL.md", []string{"ours, base, theirs", "line numbers", "no extra Read"}},
-		{"code-review bundle stdout", "gx-code-review/SKILL.md", []string{"`bundle:`", "`index:`", "`merge-base:`", "commit count"}},
+		{"code-review bundle stdout", "gx-code-review/SKILL.md", []string{"`bundle:`", "`index:`", "`rules:`", "`merge-base:`", "commit count"}},
 		{"follow-up seen again", "gx-follow-up/SKILL.md", []string{"gx tickets section --append <addr> Evidence -"}},
 		{"follow-up test-health", "gx-follow-up/SKILL.md", []string{"test-health", "`test-health` hits (every status) are their own group", "also when the name is only part of a longer word"}},
 		{"evolve", "gx-evolve/SKILL.md", []string{
@@ -437,6 +461,8 @@ func TestCheckRulesAnchors(t *testing.T) {
 func TestCodeReviewNotReadLineAndNoReportReading(t *testing.T) {
 	review := collapseSpace(readFile(t, "gx-code-review/SKILL.md"))
 	requirePhrases(t, "code-review briefs", sectionAfter(t, review, "### Launch", "**Coverage.**"),
+		"the `Not read:` line as `rules.md` describes")
+	requirePhrases(t, "review rules.md", collapseSpace(readFile(t, "../cmd/ticketsreview/review_rules.md")),
 		"with nothing else on that line", "separate `Read note:` line", "`Not read: none`", "is listed")
 	step4 := sectionAfter(t, review, "## 4. Triage", "## 5.")
 	requirePhrases(t, "code-review step 4", step4,
@@ -563,16 +589,20 @@ func TestCheckRulesAbsences(t *testing.T) {
 	}
 }
 
-// The Quality and the Spec test-gap rule each carry the verify-ticket reading rule.
-func TestCodeReviewTestGapRulesSayHowToReadVerifyTickets(t *testing.T) {
-	text := normalizeSpace(readFile(t, "gx-code-review/SKILL.md"))
+// The test-gap rule lives once, in rules.md, and carries the verify-ticket reading rule.
+func TestCodeReviewTestGapRuleSaysHowToReadVerifyTickets(t *testing.T) {
+	text := normalizeSpace(readFile(t, "../cmd/ticketsreview/review_rules.md"))
+	skill := normalizeSpace(readFile(t, "gx-code-review/SKILL.md"))
 	for _, want := range []string{
 		"Read verify tickets only when you have a test gap to report.",
 		"`gx tickets show <epic> --section Stories`",
 		"and read it whole, never through `head`.",
 	} {
-		if got := strings.Count(text, want); got != 2 {
-			t.Errorf("gx-code-review/SKILL.md has %q %d times, want 2 (Quality and Spec)", want, got)
+		if got := strings.Count(text, want); got != 1 {
+			t.Errorf("rules.md has %q %d times, want 1", want, got)
+		}
+		if strings.Contains(skill, want) {
+			t.Errorf("gx-code-review/SKILL.md repeats %q", want)
 		}
 	}
 }

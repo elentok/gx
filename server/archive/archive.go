@@ -479,7 +479,7 @@ func (a *Archive) write(target, dir string, halves []half, names []string, clean
 			return refusal{wire.ReasonArchiveRenameFailed, err}
 		}
 	}
-	var rekeyErrs []error
+	var postMoveErrs []error
 	// Both halves carry archived_at and archived_workspace: the -impl half is an
 	// archived epic in its own right (the archived list and cleanupscan read it),
 	// so it gets the same values as the Design, never its own clock reading.
@@ -493,16 +493,14 @@ func (a *Archive) write(target, dir string, halves []half, names []string, clean
 		if i == 0 && m.name != m.epic {
 			fields["branch_name"] = m.branch
 		}
-		if err := epicstamp.OverwriteEpicFields(filepath.Join(archive, m.name), fields); err != nil {
-			return err
-		}
-		rekeyErrs = append(rekeyErrs, a.rekey(oneoff.EpicAddress, m.key, archivekey.New(m.key, m.name)))
+		// The folders have moved: a failed write is collected, so the rekey and
+		// the publish still run and the target comes back failed with NewAddress.
+		postMoveErrs = append(postMoveErrs, epicstamp.OverwriteEpicFields(filepath.Join(archive, m.name), fields))
+		postMoveErrs = append(postMoveErrs, a.rekey(oneoff.EpicAddress, m.key, archivekey.New(m.key, m.name)))
 	}
-	if err := renameEntries(filepath.Join(archive, names[0]), halves, names); err != nil {
-		return err
-	}
+	postMoveErrs = append(postMoveErrs, renameEntries(filepath.Join(archive, names[0]), halves, names))
 	a.d.Events.Publish(wire.EventWorkspacesChanged, "")
-	if err := errors.Join(rekeyErrs...); err != nil {
+	if err := errors.Join(postMoveErrs...); err != nil {
 		return failure{err}
 	}
 	return nil

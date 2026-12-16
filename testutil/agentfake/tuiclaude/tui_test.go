@@ -508,6 +508,10 @@ func TestTUIClaude_UnknownSkillKnobDrawsTheErrorAndWritesNoUserRecord(t *testing
 	f.waitStatus(StatusIdle, "")
 	f.typeLine("/gx-implement gx:epic/01")
 	f.waitScreen("Unknown command: /gx-implement")
+	// The fake draws the notice before it appends the record.
+	f.waitFor("a system record", func() bool {
+		return slices.ContainsFunc(f.transcriptLines(), func(l string) bool { return strings.Contains(l, `"type":"system"`) })
+	})
 	lines := f.transcriptLines()
 	if len(lines) != 1 || !strings.Contains(lines[0], `"type":"system"`) || !strings.Contains(lines[0], `"content":"Unknown command: /gx-implement"`) {
 		t.Fatalf("transcript = %q, want one system record", lines)

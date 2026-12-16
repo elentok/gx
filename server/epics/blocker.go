@@ -68,7 +68,7 @@ func (s *Epics) EpicBlocker(req wire.EpicBlockerRequest) (wire.EpicBlockerResult
 
 	// gx removes only what it added; a person's blocker stays, also when the
 	// person added the same epic before gx needed it.
-	gxAdded := all[i].AddedBlockers
+	gxAdded := all[i].RemovableBlockers
 	if req.ByGx && req.Remove && !slices.ContainsFunc(gxAdded, func(ref string) bool { return ref == req.Blocker || names(ref) }) {
 		return res, nil
 	}
@@ -97,33 +97,26 @@ func (s *Epics) EpicBlocker(req wire.EpicBlockerRequest) (wire.EpicBlockerResult
 			return res, err
 		}
 	}
-	// The gx list keeps the entries that are still gx's: gone entries leave it,
-	// and one a person adds or removes by hand is the person's from then on.
-	nextAdded := slices.DeleteFunc(slices.Clone(gxAdded), func(ref string) bool {
-		return !slices.Contains(refs, ref) || (!req.ByGx && names(ref))
-	})
-	if req.ByGx && !req.Remove {
-		for _, ref := range refs {
-			if !slices.Contains(stored, ref) {
-				nextAdded = append(nextAdded, ref)
-			}
+	// SetEpicBlockers keeps the removable_blockers rules: gone entries leave the
+	// list, and one a person adds or removes by hand is the person's from then on.
+	var gxNew, personNamed []string
+	for _, ref := range refs {
+		switch {
+		case req.ByGx && !req.Remove && !slices.Contains(stored, ref):
+			gxNew = append(gxNew, ref)
+		case !req.ByGx && names(ref):
+			personNamed = append(personNamed, ref)
 		}
 	}
-	if slices.Equal(refs, stored) && slices.Equal(nextAdded, gxAdded) {
+	changed, err := epicwrite.SetEpicBlockers(filepath.Join(dir, epic, "ticket.md"), refs, gxNew, personNamed)
+	if err != nil {
+		return res, err
+	}
+	if !changed {
 		return res, nil
 	}
 	if refs == nil {
 		refs = []string{}
-	}
-	update := epicwrite.EpicUpdate{BlockedBy: &refs}
-	if !slices.Equal(nextAdded, gxAdded) {
-		if nextAdded == nil {
-			nextAdded = []string{}
-		}
-		update.AddedBlockers = &nextAdded
-	}
-	if err := epicwrite.UpdateEpicFields(filepath.Join(dir, epic, "ticket.md"), update); err != nil {
-		return res, err
 	}
 	res.BlockedBy = refs
 	if s.Rescan != nil && !req.NoRescan {

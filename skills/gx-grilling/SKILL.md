@@ -40,9 +40,14 @@ Every question carries a `gx-question` block (the `gx tickets ask` YAML), after 
 
 - Pick the type from the question. A yes/no question ("Does...?", "Should...?") is `yes-no`. A "Which...?" or "What...?" question with real alternatives is `options`: list the real alternatives, with a short label each. An `options` block takes 2 to 6 options; with more candidates, keep the best 6 (or fewer) and name the rest in the question text, because a block with 7 or more options is unreadable and the question loses its buttons. Never use `yes-no` for a question that has more than two answers.
 - Word a `yes-no` question so that "Yes" is your recommended answer: ask "Should gx keep the wait until the task finishes?" rather than "Should gx release the wait early?" when you recommend against releasing. When your recommendation is the opposite of what the question asks as worded, do not use `yes-no`: use `type: options` with two labelled options (for example "Add a verify ticket" and "No verify ticket") and name the recommended option's id in `recommended`. Keep `yes-no` only when "Yes" is your recommendation and the question text matches the buttons. Never mix lettered options into a `yes-no` question; when the text lists lettered answers, use `options`.
-- `recommended` must name the same answer as your `➡️` line. If the `➡️` line says "No", write `recommended: no`. For `options`, name the option id your `➡️` line picks. Check this before you send the round.
+- `recommended` must name the same answer as your `➡️` line. On a `yes-no` card write `recommended: yes` or leave it out; `recommended: no` is refused, so when your `➡️` line says "No", reword the question or use `options`. For `options`, name the option id your `➡️` line picks. Check this before you send the round.
 - Pre-send check for each `yes-no` block: the `➡️` line must start with the same word as `recommended`. When it does not, reword the question until it does. A "Does X ever...?" question whose answer is "No" fails this check: ask "Should X happen only once?" instead, so the Yes button and the `➡️` line agree.
 - Pre-send check for every card: the question text, the `➡️` line, the button labels (or the `yes:` and `no:` consequences) and `recommended` must all say the same thing. If a `yes:` consequence reads as "no X", the card is wrong.
+- Pre-send check for claims on a card: each of these is a claim, and a claim that fails is reworded or dropped, never sent as written.
+  - A number: name the bundle it belongs to, check that every part of the bundle is the shipped or offered set, and check that a total equals the sum of the listed parts.
+  - An "earlier decision" or "already decided": match it to a Resolution line of a closed ticket (read with `gx tickets show`). With no matching line, cut the citation.
+  - A "because" clause: it needs a source (code, a command output or a probe ticket), or it is cut. A cause that data contradicts is wrong.
+  - A statement about what a gx verb does: check it against the verb's `--help`.
 - Wrap every `label`, `consequence`, `yes` and `no` value in double quotes. A bare value with `: ` or a backtick makes the block unreadable and the question loses its buttons.
 
 ## Low-risk questions: decided unless you object
@@ -116,8 +121,26 @@ Make every question **self-contained**. The user reads only the question card, n
   - A "Decided unless you object" line that runs a program or sends a request shows it too.
   - When the Agent does not know the exact command or request, find it first, as [Sourced facts](#sourced-facts) says. Never print a guessed one.
   - Replace a secret value (token, key, password) with a named placeholder.
+- After a "Huh?", rewrite the same card in plainer words. Change the words, the order and add an example, nothing else.
+  - Every unknown, caveat and "not run" or "not checked" statement stays unknown, in the same strength. "Not run" never becomes "should work", "probably fine" or any other positive claim.
+  - The rewrite adds no fact. A fact the first card lacked needs a source first, as [Sourced facts](#sourced-facts) says. With none, the card says it is unknown.
+  - Before sending, compare the rewrite with the first card, claim by claim: each claim must be in the first card or have a source.
 
 Ask one decision per card. A card never asks for two or more decisions. Each decision gets its own card, with its own recommendation and `gx-question` block. A decision that depends on one still open waits for a later round.
+
+## Pre-send checklist: can the Person answer this card?
+
+This runs on every card before a round is sent. It wins over "Keep every fact or caveat" and "Sourced facts" on wording: a fact stays, but in plain words with an example, never as a lead of statistics or markup.
+
+1. One decision per card.
+2. No undefined term. Explain or replace every product or tool word.
+3. Start with what will be built, or what the Person will see or do. Statistics and sources come after.
+4. Ask about what the Person sees or does, with a small example. Keep markup, tool names, file structure and spec story numbers out of the card body.
+5. No card depends on another open card of the same round. A dependent card waits for the next round. Never write "see my answer to Q2".
+6. A fact fix that changes nothing to build goes in the round's "Decided unless you object" list or the summary. It is not asked. A card needs a real decision.
+7. Never send the same card twice. A retry is reworded and gets an example.
+8. After a non-recommended answer that changed a user story, scope or the Destination, the closing "Shared understanding" card is still due (see "Closing: ask, or skip and summarize").
+9. The first round of a grill-findings section opens with a short build summary (2 to 4 lines) in the first card's body: what the work builds and which findings follow. It never goes above the cards and holds no `---` line.
 
 When a grilling redesigns a flow across tickets, the first round about it opens with a walk-through of the flow:
 

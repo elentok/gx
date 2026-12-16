@@ -18,6 +18,20 @@ func promoteFixture(t *testing.T, fromA, fromB string) (d Deps, project, manifes
 	return groupFixture(t, groupEntry{slug: "a", from: fromA}, groupEntry{slug: "b", from: fromB})
 }
 
+// archivedByTitle finds the archived follow-up titled "# Follow-up <id>". The
+// archive shares the follow-ups number space, so its file names differ from
+// the open ones.
+func archivedByTitle(t *testing.T, project, id string) string {
+	t.Helper()
+	for _, name := range issueNames(t, project, "follow-ups-archived") {
+		if raw := archivedFollowUp(t, project, name); strings.Contains(raw, "# Follow-up "+id+"\n") {
+			return raw
+		}
+	}
+	t.Fatalf("no archived follow-up %s", id)
+	return ""
+}
+
 func archivedFollowUp(t *testing.T, project, name string) string {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(project, "follow-ups-archived", "issues", name))
@@ -30,8 +44,9 @@ func archivedFollowUp(t *testing.T, project, name string) string {
 func TestPublishFromStringAndListArchivesAsPromoted(t *testing.T) {
 	d, project, manifest := promoteFixture(t, "follow-ups/01", "[follow-ups/02, mine:follow-ups/03]")
 	mustPublish(t, d, manifest)
-	for name, want := range map[string]string{"01-f.md": "mine:e/01", "02-f.md": "mine:e/02", "03-f.md": "mine:e/02"} {
-		raw := archivedFollowUp(t, project, name)
+	for id, want := range map[string]string{"01": "mine:e/01", "02": "mine:e/02", "03": "mine:e/02"} {
+		name := "follow-up " + id
+		raw := archivedByTitle(t, project, id)
 		for _, w := range []string{"reason: promoted", "note: promoted to " + want} {
 			if !strings.Contains(raw, w) {
 				t.Errorf("%s missing %q:\n%s", name, w, raw)

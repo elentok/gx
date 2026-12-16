@@ -430,7 +430,7 @@ test("a busy turn shows one card, the Working row over the tasks, in the Chat an
   const expectCard = () => {
     const card = screen
       .getByRole("list", { name: "Tasks" })
-      .closest<HTMLElement>("[data-mock-part='card']")!
+      .closest<HTMLElement>("[data-mock-part='working-card']")!
     expect(within(card).getByRole("status").textContent).toBe("Working")
   }
   renderChat(working, okChat(chatOf([msg({ text: "hi" })], { tasks })))

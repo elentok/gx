@@ -196,6 +196,47 @@ func TestArchiveSlices_ClashKeepsNumberedSliceNamesAndBranches(t *testing.T) {
 	}
 }
 
+// blockTicketLock puts a folder where the Design's ticket lock file goes, so the
+// stamp and the Slice-list rename fail to lock it after the folder moved. The
+// folder moves with the Design; reads and the move itself still work.
+func blockTicketLock(t *testing.T, design string) {
+	t.Helper()
+	if err := os.Mkdir(filepath.Join(design, "ticket.md.lock"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestArchive_PostMoveWriteFailure(t *testing.T) {
+	r := startTwo(t, "done", "two", "two-part-2")
+	blockTicketLock(t, filepath.Join(r.store, "proj", "two"))
+	got := r.archive(t, false, false, "proj:two")[0]
+	if got.Status != wire.TargetFailed || got.NewAddress != "proj:two-2" {
+		t.Fatalf("archive = %+v, want failed with new_address proj:two-2", got)
+	}
+	servertest.WaitForEvent(r.Ctx, t, r.Evs, wire.EventWorkspacesChanged, "")
+	if a := r.archived(t); !a["two-2"] || !a["two-2-impl"] {
+		t.Errorf("archived = %v, want the folders moved", a)
+	}
+}
+
+func TestUnarchive_PostMoveWriteFailure(t *testing.T) {
+	r := startTwo(t, "done")
+	if got := r.archive(t, false, false, "proj:two")[0]; got.Status != wire.TargetDone {
+		t.Fatalf("archive = %+v", got)
+	}
+	servertest.WriteCompleteEpic(t, r.store, "two")
+	servertest.WriteCompleteEpic(t, r.store, "two-part-2")
+	blockTicketLock(t, filepath.Join(r.store, "proj", ".archive", "two"))
+	got := r.unarchive(t, "proj:two")[0]
+	if got.Status != wire.TargetFailed || got.NewAddress != "proj:two-2" {
+		t.Fatalf("unarchive = %+v, want failed with new_address proj:two-2", got)
+	}
+	servertest.WaitForEvent(r.Ctx, t, r.Evs, wire.EventWorkspacesChanged, "")
+	if !r.isActive("two-2") || !r.isActive("two-2-impl") {
+		t.Error("want the folders moved to their new names")
+	}
+}
+
 func TestUnarchiveSlices_ClashAppliesTheSameRule(t *testing.T) {
 	r := startTwo(t, "done")
 	if got := r.archive(t, false, false, "proj:two")[0]; got.Status != wire.TargetDone {

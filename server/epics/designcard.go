@@ -50,17 +50,6 @@ func designSection(address string, m tickets.Epic, step wire.ProgressStep, hasPl
 	return p.section
 }
 
-// decorateDesignCard fills the card fields of a map row. impl is the card row of
-// the map's -impl epic, or nil when the map has none, and implEpic is that epic,
-// zero without one. A joined card lists the active part's address first.
-func decorateDesignCard(row *wire.EpicListRow, m tickets.Epic, impl *wire.EpicListRow, implEpic tickets.Epic, act designActivity) {
-	var cards []sliceCard
-	if impl != nil {
-		cards = []sliceCard{{row: *impl, epic: implEpic}}
-	}
-	decorateDesignCardSlices(row, m, cards, act)
-}
-
 // sliceCard is one Slice of a Design: its card row and its loaded epic.
 type sliceCard struct {
 	row  wire.EpicListRow
@@ -81,6 +70,7 @@ func currentSlice(cards []sliceCard) int {
 // decorateDesignCardSlices fills the card fields of a map row from the card
 // rows of its Slices in list order, none for a Design without Slices. The
 // current Slice supplies state, section and actions; counts sum over all Slices.
+// A joined card lists the active part's address first.
 func decorateDesignCardSlices(row *wire.EpicListRow, m tickets.Epic, cards []sliceCard, act designActivity) {
 	var impl *wire.EpicListRow
 	var epics []tickets.Epic
@@ -95,7 +85,6 @@ func decorateDesignCardSlices(row *wire.EpicListRow, m tickets.Epic, cards []sli
 			}
 		}
 	}
-	defer func() { row.Addresses = append(row.Addresses, rest...) }()
 	for _, c := range cards {
 		row.Slices = append(row.Slices, c.row.Address)
 	}
@@ -108,6 +97,7 @@ func decorateDesignCardSlices(row *wire.EpicListRow, m tickets.Epic, cards []sli
 	case impl != nil && reachedBranch(row.ProgressStep):
 		// The impl epic's time pair carries over; joinImplementation resets it on a question.
 		joinImplementation(row, impl, act)
+		row.Addresses = append(row.Addresses, rest...)
 		sumSliceCounts(row, cards)
 		for _, c := range cards[currentSlice(cards)+1:] {
 			if c.row.Queued {
@@ -146,6 +136,7 @@ func decorateDesignCardSlices(row *wire.EpicListRow, m tickets.Epic, cards []sli
 			}
 		}
 	}
+	row.Addresses = append(row.Addresses, rest...)
 	setCardTime(row, cardTimeSources{startedAt: m.DesignStartedAt})
 }
 

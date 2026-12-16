@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 
+	epicslices "github.com/elentok/gx/tickets/slices"
 	"gopkg.in/yaml.v3"
 )
 
@@ -23,12 +24,9 @@ type ManifestSplit struct {
 // the entries whose `slice` is its 1-based position. The record of a one-Slice
 // Design holds only its epic.
 type SliceRecord struct {
-	Title    string   `yaml:"title,omitempty"`
-	Delivers string   `yaml:"delivers,omitempty"`
-	Stories  []string `yaml:"stories,omitempty"`
-	Refactor bool     `yaml:"refactor,omitempty"`
-	Reason   string   `yaml:"reason,omitempty"`
-	Epic     string   `yaml:"epic,omitempty"`
+	epicslices.Coverage `yaml:",inline"`
+	Reason              string `yaml:"reason,omitempty"`
+	Epic                string `yaml:"epic,omitempty"`
 	// Needs are the epics of the earlier Slices this one depends on. A split
 	// records it even when empty; nil marks a manifest made before gx did.
 	Needs *[]string `yaml:"needs,omitempty"`

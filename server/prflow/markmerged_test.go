@@ -56,6 +56,32 @@ func TestMarkMerged_StampsAMergeProjectEpicAndASecondCallIsANoOp(t *testing.T) {
 	}
 }
 
+func TestMarkMerged_CountsLinesOfAnEpicOnItsListedBranch(t *testing.T) {
+	f := openRig(t, "")
+	setProject(t, f, deliveryMerge)
+	repo := f.Origin.Local
+	// The epic's only branch is the one its Design lists, not one named after its folder.
+	servertest.RunGitIn(t, repo, "checkout", "-q", "epic-a")
+	for i := range 2 {
+		testutil.WriteFile(t, repo, fmt.Sprintf("t%d.txt", i), "x\ny\n")
+		testutil.CommitAll(t, repo, "work\n\nRalph-Loop-Ticket: epic-a/01")
+	}
+	servertest.RunGitIn(t, repo, "checkout", "-q", "main")
+	servertest.RunGitIn(t, repo, "merge", "-q", "--ff-only", "epic-a")
+	servertest.RunGitIn(t, repo, "branch", "-m", "epic-a", "listed-a")
+	testutil.WriteFile(t, filepath.Join(f.Store, "proj", "map"), "ticket.md",
+		"---\nkind: map\nslices:\n  - epic: epic-a\n    branch: listed-a\n---\n")
+	f.Rescan(t)
+
+	if res := markMerged(t, f); res.Refused {
+		t.Fatalf("refused: %+v", res)
+	}
+	e := tickets.LoadEpicAt(f.EpicDir())
+	if e.LinesAdded == nil || *e.LinesAdded != 4 {
+		t.Errorf("lines added = %v, want 4", e.LinesAdded)
+	}
+}
+
 // Large: a unit test cannot see the real reflog giving the same range for both squash and rebase delivery.
 func TestMarkMerged_NoPRNumberStampsTheReflogRangeByTheSameRuleInBothDeliveryModes(t *testing.T) {
 	cases := map[string]struct {

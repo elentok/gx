@@ -4,7 +4,7 @@ This is the one definition of a part's body format. gx-to-tickets and the collec
 
 - `Round: N` and `Role: part`, one per line, at the top.
 - The resolved spec path.
-- The fixture scenario to start.
+- The fixture scenarios to start: the line lists the scenarios of the part's own stories.
 - Per story: its spec number, its text word for word, and its token estimate.
 - Each story's Verification entry, word for word. A numbered item of the spec's Verification section
   goes under its story. Otherwise the entry is the shared block of the `(stories A to B, C)` heading

@@ -7,15 +7,13 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	epicslices "github.com/elentok/gx/tickets/slices"
 )
 
 // DraftSlice is one Slice of a draft plan.
 type DraftSlice struct {
-	Title    string `yaml:"title"`
-	Delivers string `yaml:"delivers"`
-	// Stories are the user story numbers of the spec that the Slice completes.
-	Stories  []string `yaml:"stories"`
-	Refactor bool     `yaml:"refactor"`
+	epicslices.Coverage `yaml:",inline"`
 	// Tickets are slugs of the plan.
 	Tickets []string `yaml:"tickets"`
 	// Reason keeps a Slice above the size limit whole.
@@ -73,7 +71,7 @@ func (p DraftPlan) SliceOf() map[string]int {
 func (p DraftPlan) Split() ManifestSplit {
 	out := ManifestSplit{NoSplitReason: strings.TrimSpace(p.NoSplitReason)}
 	for _, s := range p.Slices {
-		out.Slices = append(out.Slices, SliceRecord{Title: s.Title, Delivers: s.Delivers, Stories: s.Stories, Refactor: s.Refactor, Reason: s.Reason})
+		out.Slices = append(out.Slices, SliceRecord{Coverage: s.Coverage, Reason: s.Reason})
 	}
 	return out
 }
@@ -105,8 +103,8 @@ func (p DraftPlan) CheckSlices(stories []string) error {
 	}
 	for i, s := range p.Slices {
 		name := sliceName(i)
-		if strings.TrimSpace(s.Title) == "" {
-			fail("%s: title is required", name)
+		for _, problem := range s.Coverage.Problems() {
+			fail("%s: %s", name, problem)
 		}
 		for _, need := range s.Needs {
 			if _, earlier := titleAt[need]; !earlier {
@@ -117,15 +115,6 @@ func (p DraftPlan) CheckSlices(stories []string) error {
 			fail("%s: Slice %d has the same title", name, at)
 		} else {
 			titleAt[s.Title] = i + 1
-		}
-		if strings.TrimSpace(s.Delivers) == "" || strings.Contains(strings.TrimSpace(s.Delivers), "\n") {
-			fail("%s: delivers is required, on one line", name)
-		}
-		switch {
-		case s.Refactor && len(s.Stories) > 0:
-			fail("%s: a refactor Slice lists no story", name)
-		case !s.Refactor && len(s.Stories) == 0:
-			fail("%s: list its stories, or set refactor: true", name)
 		}
 		for _, story := range s.Stories {
 			listed[story]++

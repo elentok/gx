@@ -29,13 +29,12 @@ func ExportMarkdown(path string) (string, error) {
 // repeated and file-edit results replaced by markers. redact hides secrets in a
 // result before it is cut.
 func ExportDigest(path string, redact *strings.Replacer) (string, error) {
-	return export(path, &digest{redact: redact, calls: map[string]toolCall{}})
+	return export(path, &digest{cut: digestcut.New(redact), calls: map[string]toolCall{}})
 }
 
 // digest is the state of one digest file.
 type digest struct {
-	redact *strings.Replacer
-	seen   digestcut.Seen
+	cut *digestcut.Digest
 	// calls is keyed by tool_use id: a result names only its call's id.
 	calls map[string]toolCall
 }
@@ -58,13 +57,13 @@ func (d *digest) result(b exportBlock, full string) string {
 		return "(file changed)"
 	}
 	if call.name == "Read" && !b.IsError {
-		if marker, ok := d.seen.RepeatRead(call.path, full); ok {
+		if marker, ok := d.cut.RepeatRead(call.path, full); ok {
 			return marker
 		}
 	}
-	shown := digestcut.Result(d.redact.Replace(full))
+	shown, marker := d.cut.Show(full, full)
 	// A failed edit always shows why it failed.
-	if marker, ok := d.seen.Repeat(full, shown); ok && !isEdit {
+	if marker != "" && !isEdit {
 		return marker
 	}
 	return shown

@@ -78,13 +78,20 @@ type Disk struct {
 	log        *slog.Logger
 	healthSink func(now time.Time)
 	disks      diskWatch
+	stop       context.Context // ends when the server stops; a running clean is killed
+	stopClean  context.CancelFunc
 }
 
 // New builds the disk watcher.
 func New(d Deps) *Disk {
+	stop, cancel := context.WithCancel(context.Background())
 	return &Disk{cfg: d.Config, settings: d.Settings, projects: d.Projects, events: d.Events, chat: d.Chat,
-		guards: d.Guards, log: d.Log, healthSink: d.HealthSink}
+		guards: d.Guards, log: d.Log, healthSink: d.HealthSink, stop: stop, stopClean: cancel}
 }
+
+// Stop cancels every running clean and every clean still waiting to start. A
+// clean cut short this way ends quietly. It is safe to call more than once.
+func (s *Disk) Stop() { s.stopClean() }
 
 const (
 	defaultDiskPoll = time.Minute
@@ -185,6 +192,8 @@ func (st *diskState) endTransition(free, warn, clean uint64, end cleanEnd) diskC
 	c.warnSet, _ = st.updateWarn(free, warn)
 	st.cleaning = false
 	switch {
+	case end.stopped:
+		// Cut short by shutdown: keep the last outcome; the next start decides again.
 	case end.failed != "":
 		st.lastClean = "failed: " + end.failed
 	case end.noWork:
@@ -262,7 +271,9 @@ func (s *Disk) observeCleanEnd(r wire.DiskReading, probe string, end cleanEnd) (
 	if c.resumed {
 		s.guards.Kick()
 	}
-	s.sendCleanNotice(r.Name, snap.lastClean, r.Free, snap.held)
+	if !end.stopped {
+		s.sendCleanNotice(r.Name, snap.lastClean, r.Free, snap.held)
+	}
 	return snap.held
 }
 

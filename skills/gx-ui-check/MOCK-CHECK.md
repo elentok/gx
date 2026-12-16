@@ -58,8 +58,11 @@ steps below cannot work. That is not a tool failure and not a question for a per
    A New Design mock with several drafts (several-drafts, naming, switcher-open) uses the `drafts`
    scenario, which seeds three drafts: do not script the UI to create them.
    That includes its build step: always run `gx brief web-build` before the fixture starts. Sign in
-   once with `go run ./testutil/gxfixture open <scenario|pid>` (SKILL.md section 2). Do not open the
-   mock in the browser yourself: `gx mock shot` reads the file (step 6) and needs no server.
+   once with `go run ./testutil/gxfixture open <scenario|pid>` (SKILL.md section 2).
+   Any edit under the webui sources after the build needs `gx brief web-build` again and a fresh
+   shot of the built page before you write the result line: `mockcheck` refuses a `pass` when the
+   build is older than the sources.
+   Do not open the mock in the browser yourself: `gx mock shot` reads the file (step 6) and needs no server.
    `playwright-cli` blocks `file:` URLs, and the block is not to be lifted: never set
    `allowUnrestrictedFileAccess` or pass a `--config` for it. Never start `python3 -m http.server`
    yourself.

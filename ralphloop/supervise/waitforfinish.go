@@ -216,8 +216,10 @@ func WaitForFinish(d deps.Deps, p LaunchParams, sessionID string) (err error) {
 				}
 				continue
 			}
-			if err := codexHold.Tick(d, p, sessionID, pollMs); err != nil {
+			if finished, err := codexHold.Tick(d, p, sessionID, pollMs); err != nil {
 				return err
+			} else if finished {
+				return p.LogLifecycleEvent(p.FinishEvent, sessionID)
 			}
 		}
 
@@ -730,7 +732,11 @@ func WaitForBackgroundTasks(d deps.Deps, p LaunchParams, sessionID string, until
 			case taskGone:
 			case taskIgnored:
 				if hs.ignore(id) {
-					if err := p.LogGateEvent(events.BackgroundTaskGateReleased, sessionID, id, fmt.Sprintf("agent reported finished, task %s ignored", id)); err != nil {
+					reason := "agent reported finished"
+					if reportedAt.asked {
+						reason = "agent asked a question"
+					}
+					if err := p.LogGateEvent(events.BackgroundTaskGateReleased, sessionID, id, fmt.Sprintf("%s, task %s ignored", reason, id)); err != nil {
 						return false, err
 					}
 				}

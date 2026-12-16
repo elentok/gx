@@ -84,7 +84,7 @@ func ParseQuestionStrict(body string) (Question, error) {
 	if !hasBlock {
 		return q, nil
 	}
-	if err := applyBlock(&q, block); err != nil {
+	if err := applyBlock(&q, block, true); err != nil {
 		return q, err
 	}
 	return q, nil
@@ -98,7 +98,7 @@ func ParseQuestionLenient(body string) Question {
 		return q
 	}
 	parsed := q
-	if err := applyBlock(&parsed, block); err != nil {
+	if err := applyBlock(&parsed, block, false); err != nil {
 		return q
 	}
 	return parsed
@@ -111,7 +111,7 @@ func QuestionOfEvent(ev LogEvent) Question {
 		return q
 	}
 	parsed := q
-	if err := applyBlock(&parsed, ev.Block); err != nil {
+	if err := applyBlock(&parsed, ev.Block, false); err != nil {
 		return q
 	}
 	return parsed
@@ -155,7 +155,7 @@ func splitQuestion(body string) (q Question, block string, hasBlock bool) {
 // ask` applies and returns the question it describes (Summary and Detail empty).
 func ParseQuestionBlock(block string) (Question, error) {
 	q := Question{Kind: QuestionText}
-	if err := applyBlock(&q, block); err != nil {
+	if err := applyBlock(&q, block, true); err != nil {
 		return Question{}, err
 	}
 	return q, nil
@@ -175,8 +175,9 @@ func mapWhereStringExpected(block string) string {
 	return ""
 }
 
-// applyBlock decodes and validates block into q.
-func applyBlock(q *Question, block string) error {
+// applyBlock decodes and validates block into q. strict adds the rules that
+// only new cards must meet; cards already recorded still read without them.
+func applyBlock(q *Question, block string, strict bool) error {
 	var b questionBlock
 	dec := yaml.NewDecoder(bytes.NewReader([]byte(block)))
 	dec.KnownFields(true)
@@ -193,6 +194,9 @@ func applyBlock(q *Question, block string) error {
 		}
 		if b.Recommended != "" && b.Recommended != "yes" && b.Recommended != "no" {
 			return fmt.Errorf("recommended %q is not yes or no", b.Recommended)
+		}
+		if strict && b.Recommended == "no" {
+			return errors.New("the recommended answer on a yes-no question must be yes: reword the question so Yes is the recommendation, or use `type: options` with two labelled options and name the recommended option's id")
 		}
 	case QuestionOptions:
 		rec, err := checkOptions(b.Options, b.Recommended)

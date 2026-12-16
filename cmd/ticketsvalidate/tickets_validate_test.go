@@ -122,6 +122,32 @@ func TestExecute_TicketsValidate_BareEpicSlug(t *testing.T) {
 	}
 }
 
+func TestExecute_TicketsValidate_ArchivedEpicIsReadOnlyAndNotValidated(t *testing.T) {
+	repo, project := cmdtest.SetupShowProject(t)
+	archive := filepath.Join(project, ".archive")
+	old := filepath.Join(archive, "old-epic")
+	testutil.EnsureEpicTicketMD(t, old)
+	testutil.WriteFile(t, filepath.Join(old, "issues"), "01-a.md", "---\nid: \"01\"\nstatus: done\ntype: implement\n---\nBody.\n")
+	testutil.WriteFile(t, filepath.Join(archive, "no-entry"), "spec.md", "Spec.\n")
+
+	for arg, want := range map[string]string{
+		"old-epic":                              "mine:old-epic: in an archived epic",
+		"mine:old-epic":                         "mine:old-epic: in an archived epic",
+		"mine:old-epic/01":                      "mine:old-epic/01: in an archived epic",
+		filepath.Join(old, "issues", "01-a.md"): "mine:old-epic/01: in an archived epic",
+		filepath.Join(old, "ticket.md"):         "mine:old-epic: in an archived epic",
+	} {
+		out, err := runIn(t, repo, "tickets", "validate", arg)
+		if err != nil {
+			t.Errorf("validate %s: %v", arg, err)
+			continue
+		}
+		if !strings.Contains(out, want) || !strings.Contains(out, "read-only") || !strings.Contains(out, "not validated") {
+			t.Errorf("validate %s stdout = %q, want %q, read-only and not validated", arg, out, want)
+		}
+	}
+}
+
 func TestExecute_TicketsValidate_MissingFileExitsNonZero(t *testing.T) {
 	t.Parallel()
 	var stdout bytes.Buffer

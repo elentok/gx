@@ -50,15 +50,22 @@ const (
 	// countNote says how sizes are counted; the headroom is the limit minus the size, so "over by K" is the least a fix must free.
 	countNote        = "Every line counts, blank and comment lines included. Headroom is the limit minus the size, so a fix must free at least the over-by amount."
 	splitInstruction = "Split it, do not raise the limit. See .ai/index.md (File size)."
-	// A package total counts every file in the directory, so splitting a file cannot lower it.
-	packageInstruction = "A package total: splitting a file cannot lower it. Trim tests or move code to another package; do not raise the limit. See .ai/index.md (File size)."
+	packageTail      = "Do not raise the limit. See .ai/index.md (File size)."
 )
+
+// packageInstructions say, per package measure, what counts and the fix that can lower it.
+// Each directory is its own total: subdirectories never count.
+var packageInstructions = map[string]string{
+	measureFiles:       "Source and test Go files directly in the directory count; subdirectories do not. Merge files (each within the per-file limit) or move code to another package; splitting a file raises this count.",
+	measureSourceLines: "Only non-test Go files directly in the directory count; test files and subdirectories do not. Move non-test code to another package (a subdirectory is one) or delete code; splitting a file cannot lower it.",
+	measureTestLines:   "Only Go test files directly in the directory count; source files and subdirectories do not. Trim tests, or move tests with the code they cover to another package; splitting a file cannot lower it.",
+	measureTestFuncs:   "Only Test funcs of test files directly in the directory count; subdirectories do not. Merge tests into table tests, delete tests, or move them with the code they cover; splitting a file cannot lower it.",
+}
 
 // instructionFor returns the fix that can actually lower the measure.
 func instructionFor(measure string) string {
-	switch measure {
-	case measureFiles, measureSourceLines, measureTestLines, measureTestFuncs:
-		return packageInstruction
+	if s, ok := packageInstructions[measure]; ok {
+		return s + " " + packageTail
 	}
 	return splitInstruction
 }
@@ -90,23 +97,23 @@ type filePart struct {
 	n    int
 }
 
-// maxBreakdownFiles caps the per-file list printed under a package breach.
-const maxBreakdownFiles = 10
+// maxBreakdownFiles caps the files named on a package breach line. The line stays one
+// line, because gx check keeps only the first line of a guard message.
+const maxBreakdownFiles = 5
 
-// breakdown names the overage and the files contributing most to it, so the reader
-// can see what to cut or move without re-running.
+// breakdown names the files contributing most to the measure, largest first, as
+// base name and count.
 func breakdown(parts []filePart) string {
 	parts = slices.Clone(parts)
 	sort.SliceStable(parts, func(i, j int) bool { return parts[i].n > parts[j].n })
 	if len(parts) > maxBreakdownFiles {
 		parts = parts[:maxBreakdownFiles]
 	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "\n  Largest contributors:")
-	for _, p := range parts {
-		fmt.Fprintf(&b, "\n    %6d  %s", p.n, p.path)
+	items := make([]string, len(parts))
+	for i, p := range parts {
+		items[i] = fmt.Sprintf("%s %d", path.Base(p.path), p.n)
 	}
-	return b.String()
+	return " Largest: " + strings.Join(items, ", ") + "."
 }
 
 func countLines(src string) int {
@@ -268,7 +275,7 @@ func check(files map[string]string, allow map[string]exception) []string {
 		}
 		if m.size > limit {
 			msg := fmt.Sprintf("%s: %s %d, limit %d, over by %d (headroom %d). %s %s", m.name, m.measure, m.size, limit, m.size-limit, limit-m.size, countNote, instructionFor(m.measure))
-			if len(m.parts) > 0 {
+			if m.measure != measureFiles && len(m.parts) > 0 {
 				msg += breakdown(m.parts)
 			}
 			problems = append(problems, msg)
@@ -458,10 +465,10 @@ func TestCheck_Breaches(t *testing.T) {
 		files map[string]string
 		want  []string // every substring must appear in one message
 	}{
-		{"too many files", many("big", 51, 1, ".go"), []string{"big: files 51, limit 50, over by 1", "move code to another package", "blank and comment lines included", "Headroom is the limit minus the size"}},
-		{"too many source lines", many("big", 6, 751, ".go"), []string{"big: source lines 4506, limit 4500, over by 6", "move code to another package"}},
-		{"too many test lines", many("big", 6, 834, "_test.go"), []string{"big: test lines 5004, limit 5000, over by 4", "splitting a file cannot lower it"}},
-		{"too many Test funcs", map[string]string{"big/a_test.go": tests("x", 181)}, []string{"big: Test funcs 181, limit 180, over by 1", "Trim tests"}},
+		{"too many files", many("big", 51, 1, ".go"), []string{"big: files 51, limit 50, over by 1", "move code to another package", "subdirectories do not", "splitting a file raises this count", "blank and comment lines included", "Headroom is the limit minus the size"}},
+		{"too many source lines", many("big", 6, 751, ".go"), []string{"big: source lines 4506, limit 4500, over by 6", "Move non-test code to another package", "test files and subdirectories do not", "splitting a file cannot lower it"}},
+		{"too many test lines", many("big", 6, 834, "_test.go"), []string{"big: test lines 5004, limit 5000, over by 4", "Only Go test files", "subdirectories do not", "splitting a file cannot lower it"}},
+		{"too many Test funcs", map[string]string{"big/a_test.go": tests("x", 181)}, []string{"big: Test funcs 181, limit 180, over by 1", "table tests", "subdirectories do not", "splitting a file cannot lower it"}},
 		{"file too long", map[string]string{"p/long.go": src("x", 1001)}, []string{"p/long.go: lines 1001, limit 1000, over by 1", "Split it"}},
 		{"test file too long", map[string]string{"p/long_test.go": src("x", 1001)}, []string{"p/long_test.go: lines 1001, limit 1000", "Split it"}},
 		{"type too many methods", map[string]string{"p/t.go": methodsOf("t *T", 51)}, []string{"p.T: methods 51, limit 50, over by 1", "Split it"}},
@@ -474,7 +481,7 @@ func TestCheck_Breaches(t *testing.T) {
 			if len(problems) == 0 {
 				t.Fatal("want a problem, got none")
 			}
-			for _, w := range append(c.want, "do not raise the limit", ".ai/index.md") {
+			for _, w := range append(c.want, "not raise the limit", ".ai/index.md") {
 				if !slices.ContainsFunc(problems, func(p string) bool { return strings.Contains(p, w) }) {
 					t.Errorf("no problem contains %q:\n%s", w, strings.Join(problems, "\n"))
 				}
@@ -496,13 +503,34 @@ func TestCheck_PackageBreachListsLargestFiles(t *testing.T) {
 		t.Fatalf("want one problem, got:\n%s", strings.Join(problems, "\n"))
 	}
 	got := problems[0]
-	for _, w := range []string{"over by 510", "600  big/huge_test.go", "490  big/f0_test.go"} {
-		if !strings.Contains(got, w) {
-			t.Errorf("problem lacks %q:\n%s", w, got)
+	if strings.Contains(got, "\n") || len(got) >= 750 {
+		t.Errorf("want one line under 750 chars, got %d:\n%s", len(got), got)
+	}
+	if !strings.Contains(got, "over by 510") || !strings.Contains(got, "Largest: huge_test.go 600, f0_test.go 490, f1_test.go 490, f2_test.go 490, f3_test.go 490.") {
+		t.Errorf("want the 5 largest files by base name on the first line:\n%s", got)
+	}
+}
+
+func TestCheck_SourceLinesBreachListsOnlyCountingFiles(t *testing.T) {
+	files := many("big", 6, 751, ".go")
+	files["big/huge_test.go"] = src("x", 900)
+	files["big/sub/deep.go"] = src("x", 950)
+	got := check(files, nil)
+	var msg string
+	for _, p := range got {
+		if strings.HasPrefix(p, "big: source lines") {
+			msg = p
 		}
 	}
-	if strings.Contains(got, "small_test.go") {
-		t.Errorf("breakdown should list only the largest %d files:\n%s", maxBreakdownFiles, got)
+	if msg == "" || strings.Contains(msg, "huge_test.go") || strings.Contains(msg, "deep.go") || strings.Contains(msg, "Trim tests") {
+		t.Errorf("want a source-lines breach naming no test or subdirectory file:\n%s", strings.Join(got, "\n"))
+	}
+}
+
+func TestCheck_FilesBreachListsNoFiles(t *testing.T) {
+	got := check(many("big", 51, 1, ".go"), nil)
+	if len(got) != 1 || strings.Contains(got[0], "Largest") {
+		t.Errorf("want a files breach without a file list, got %v", got)
 	}
 }
 
@@ -516,7 +544,7 @@ func TestCheck_TestFuncsBreachNamesFilesWithCounts(t *testing.T) {
 		t.Fatalf("want one problem, got:\n%s", strings.Join(problems, "\n"))
 	}
 	got := problems[0]
-	order := []string{"100  big/b_test.go", "41  big/c_test.go", "40  big/a_test.go"}
+	order := []string{"b_test.go 100", "c_test.go 41", "a_test.go 40"}
 	last := -1
 	for _, w := range order {
 		i := strings.Index(got, w)

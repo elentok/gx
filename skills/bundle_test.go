@@ -29,6 +29,7 @@ var requiredFiles = []string{
 	"gx-tracker-epics.md",
 	"gx-tracker-follow-ups.md",
 	"gx-tracker-forking.md",
+	"gx-tracker-frontmatter.md",
 	"gx-tracker-maps.md",
 	"gx-tracker-questions.md",
 	"gx-tracker-repair.md",
@@ -44,6 +45,7 @@ var requiredFiles = []string{
 	"gx-to-tickets/LICENSE",
 	"gx-to-tickets/README.md",
 	"gx-to-tickets/writer.md",
+	"gx-to-tickets/writer-checks.md",
 	"gx-to-tickets/publishing.md",
 	"gx-to-tickets/prefactor-tickets.md",
 	"gx-to-tickets/wide-refactors.md",
@@ -937,7 +939,7 @@ func TestInvestigateHasNoHerdrNames(t *testing.T) {
 // TestFollowUpAddHasOneRoute pins gx-follow-up as the only skill that files a
 // follow-up: any other caller naming the verb would skip its dedupe.
 func TestFollowUpAddHasOneRoute(t *testing.T) {
-	allowed := map[string]bool{"gx-local-tracker.md": true, "gx-tracker-follow-ups.md": true, "gx-follow-up/SKILL.md": true}
+	allowed := map[string]bool{"gx-local-tracker.md": true, "gx-tracker-follow-ups.md": true, "gx-tracker-frontmatter.md": true, "gx-follow-up/SKILL.md": true}
 	for _, rel := range bundleMarkdownFiles(t) {
 		if !allowed[rel] && strings.Contains(readFile(t, rel), "follow-up add") {
 			t.Errorf("%s names `follow-up add`; file follow-ups through the gx-follow-up skill", rel)

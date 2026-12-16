@@ -2,6 +2,7 @@ package ticketmove
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -198,6 +199,29 @@ func TestPlanMove_KeepsOriginalAddress(t *testing.T) {
 	got, _, err := tickets.FindOriginal("p", root, addr)
 	if err != nil || got.ID != "02" {
 		t.Fatalf("got %v, %v; want archived 02 found with no Resolution line", got, err)
+	}
+}
+
+// follow-ups-archived shares follow-ups' number space, so an empty archive
+// still numbers a moved follow-up above the live ones.
+func TestPlanMove_ArchivedFollowUpTakesANumberAboveLiveFollowUps(t *testing.T) {
+	root := t.TempDir()
+	tickettest.WriteFile(t, filepath.Join(root, tickets.FollowUpsEpic, "issues", "05-job.md"),
+		"---\nid: \"05\"\nstatus: done\ntype: research\n---\n\n# 05\n")
+	if err := os.MkdirAll(filepath.Join(root, tickets.ArchivedFollowUpsEpic, "issues"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	epics, err := tickets.Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := tickets.Address{Project: "p", Epic: tickets.FollowUpsEpic, ID: "05"}
+	plan, err := PlanMove(root, addr, epics[0].Tickets[0], tickets.ArchivedFollowUpsEpic, "", MoveOpts{Archive: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan.To.ID != "06" {
+		t.Fatalf("archived id = %q, want 06", plan.To.ID)
 	}
 }
 

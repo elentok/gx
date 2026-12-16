@@ -8,7 +8,12 @@ The map's `## Claim list` section, next to `## Review findings`, holds every cla
 or behaviour that the design rests on. A map with no such section (an older Design) skips every
 claim step. The pass files are `<root>/<map-slug>/claim-check/pass-1.md` and `pass-2.md` in the ticket
 store, with `<root>` from `gx tickets root`. Update the list with
-`gx tickets section <project:epic> "Claim list" -`.
+`gx tickets section <project:epic> "Claim list" -`. Option-card numbers with their bundle parts,
+"earlier decision" citations, "because" clauses and statements about what a gx verb does are claims
+too, and belong in the list when the design rests on them.
+
+Before asking for review, verify every claim the spec rests on: none stays `not verified` where a
+grep or a read of the code can settle it. A claim that truly needs a real run keeps the path below.
 
 Steps 4a and 6c each run one pass, in this order:
 
@@ -44,6 +49,12 @@ Steps 4a and 6c each run one pass, in this order:
 
    The box stays unchecked until the person accepts the fix. The server does not count these boxes:
    detection does. A corrected statement that the design rests on is added as a new claim.
+
+   When the wrong sentence is in a file the Design already changes (the spec's Slices or planned
+   tickets list it), fix it inside the Design: the spec writer adds a line to the spec's decisions,
+   and no follow-up is filed. The `Fix:` line then reads `Fix: corrected in the ticket that edits
+   <file>; recorded in the Design's decisions: <decision>`. A wrong claim in any other file is
+   handled as before.
 
 ## Claim cards
 

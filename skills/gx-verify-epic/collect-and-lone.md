@@ -84,7 +84,9 @@ not red for it. A test that fails again is a real failure: sort it with
   fallback starts a second run.
 - Do not wrap it in `scripts/proc-cap`. `gx check` already caps its own test processes, and the
   header of `scripts/proc-cap` says not to wrap `gx check`.
-- Wait for the harness to say the background task ended. Do not start a Monitor for it.
+- Wait for the harness to say the background task ended, as
+  [Skill conventions](../gx-local-tracker.md#skill-conventions) says for subagents and background
+  checks. Do not start a Monitor for it.
 - While it runs, start no other test, build or e2e run: they collide with it over processes and the
   Playwright results folder, and cause false failures. Do not `sleep` and poll. Do nothing until the
   "background task ended" notice.
@@ -211,13 +213,14 @@ part. Its stories stay `unchecked`, with the reason in the table and in the `###
 
 - Select the failed and unchecked stories (not the blocked ones, the `needs human` ones, nor the ones
   accepted as `unchecked`) plus every passed story you expect a fix to touch, judged from the finding.
-  Add `finding` and `fix_ticket` to each entry in the selection file. Each `fix_ticket` identifies
-  an existing ticket in this epic. Run
+  Add `finding` and one of `fix_ticket` or `fix_commit` to each entry in the selection file. A story
+  with a fix ticket gives `fix_ticket`, an existing ticket in this epic. A story fixed inline gives
+  `fix_commit`, the sha of the fix. A round may mix both. Run
   `gx tickets verify-parts <project:epic> --selection <selection.yaml> --round <N+1>` with the next
   round number. For hand-planned or derived checks that the command cannot render,
   [write the parts by hand](#write-follow-on-parts-by-hand) in `Round: N+1`. Give each story its finding
-  and existing in-epic fix ticket. Open the parts with the IDs of the fixes each part rechecks in
-  `blocked_by`.
+  and existing in-epic fix ticket. Open the parts with the IDs of the fix tickets each part rechecks in
+  `blocked_by`. Only fix tickets go there, never a commit.
 - Also open a new collect ticket, `Round: N+1`, that names the new parts in `blocked_by`. gx copies
   your table into it (see "Opening tickets").
 

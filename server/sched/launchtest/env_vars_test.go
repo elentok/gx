@@ -21,6 +21,23 @@ import (
 // carry them, no agent may.
 var sessionNames = []string{"CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"}
 
+// firstLaunch waits for the first agent launch in the env log.
+func firstLaunch(t *testing.T, h *servertest.Harness, envLog string) agentfake.EnvLaunch {
+	t.Helper()
+	var got agentfake.EnvLaunch
+	if !servertest.Poll(30*time.Second, func() bool {
+		ls, _ := agentfake.ReadEnvLaunches(envLog)
+		if len(ls) == 0 {
+			return false
+		}
+		got = ls[0]
+		return true
+	}) {
+		t.Fatalf("no agent launch in the env log; server log:\n%s", h.LogTail(40))
+	}
+	return got
+}
+
 // Every queue agent gets the agent environment variables: the global list and
 // the project's, the project winning, over the server's own env.
 func TestEnvVarsReachQueueAgents(t *testing.T) {
@@ -61,17 +78,7 @@ func TestEnvVarsReachQueueAgents(t *testing.T) {
 			if res, err := h.Client.Queue.Add(ctx, "proj:epic-a/01", harness); err != nil || res.Refused {
 				t.Fatalf("add: %+v, %v", res, err)
 			}
-			var got agentfake.EnvLaunch
-			if !servertest.Poll(30*time.Second, func() bool {
-				ls, _ := agentfake.ReadEnvLaunches(envLog)
-				if len(ls) == 0 {
-					return false
-				}
-				got = ls[0]
-				return true
-			}) {
-				t.Fatalf("no agent launch in the env log; server log:\n%s", h.LogTail(40))
-			}
+			got := firstLaunch(t, h, envLog)
 			if got.Harness != harness {
 				t.Fatalf("harness = %q, want %q", got.Harness, harness)
 			}
@@ -144,17 +151,7 @@ func TestCodexPassEnvReachesQueueAgents(t *testing.T) {
 			if res, err := h.Client.Queue.Add(ctx, "proj:epic-a/01", "codex"); err != nil || res.Refused {
 				t.Fatalf("add: %+v, %v", res, err)
 			}
-			var got agentfake.EnvLaunch
-			if !servertest.Poll(30*time.Second, func() bool {
-				ls, _ := agentfake.ReadEnvLaunches(envLog)
-				if len(ls) == 0 {
-					return false
-				}
-				got = ls[0]
-				return true
-			}) {
-				t.Fatalf("no agent launch in the env log; server log:\n%s", h.LogTail(40))
-			}
+			got := firstLaunch(t, h, envLog)
 			args := strings.Join(got.Args, "\n")
 			for _, p := range []string{"inherit=all", "ignore_default_excludes=true", "exclude=[]", "include_only=[]"} {
 				if has := strings.Contains(args, "shell_environment_policy."+p); has != tc.want {
@@ -171,61 +168,58 @@ func TestCodexPassEnvReachesQueueAgents(t *testing.T) {
 // the Codex roots are pinned in ralphloop's TestResolveCherryPickConflict_CodexLaunchGetsTheCodexRoots.
 // Large: the conflict agent could start with stale or missing env, which needs a real cherry-pick clash and a real agent process that logs its env.
 func TestEnvVarsReachTheConflictAgent(t *testing.T) {
-	for _, harness := range []string{"claude"} {
-		t.Run(harness, func(t *testing.T) {
-			t.Parallel()
-			link := t.TempDir()
-			envLog := filepath.Join(t.TempDir(), "env.log")
-			cfgPath := filepath.Join(t.TempDir(), "config.json")
-			var store string
-			writeGlobal := func(value string) {
-				servertest.WriteConfig(t, cfgPath, store, map[string]any{"agents": map[string]any{"env": []string{
-					"ONLY_GLOBAL=" + value, "WHO=global", "GOCACHE=" + link,
-				}}})
+	t.Parallel()
+	harness := "claude"
+	link := t.TempDir()
+	envLog := filepath.Join(t.TempDir(), "env.log")
+	cfgPath := filepath.Join(t.TempDir(), "config.json")
+	var store string
+	writeGlobal := func(value string) {
+		servertest.WriteConfig(t, cfgPath, store, map[string]any{"agents": map[string]any{"env": []string{
+			"ONLY_GLOBAL=" + value, "WHO=global", "GOCACHE=" + link,
+		}}})
+	}
+	env := []string{agentfake.EnvLogEnv + "=" + envLog}
+	var resolved atomic.Bool
+	f := servertest.NewSchedFixture(t, map[string]servertest.TicketOpts{"01": {Agent: harness}},
+		func(f *servertest.SchedFixture, p *servertest.Turn, id string) {
+			if p.Cwd == f.FeatureWorktree(t) {
+				rigs.ResolveClash(t, p)
+				resolved.Store(true)
+				return
 			}
-			env := []string{agentfake.EnvLogEnv + "=" + envLog}
-			var resolved atomic.Bool
-			f := servertest.NewSchedFixture(t, map[string]servertest.TicketOpts{"01": {Agent: harness}},
-				func(f *servertest.SchedFixture, p *servertest.Turn, id string) {
-					if p.Cwd == f.FeatureWorktree(t) {
-						rigs.ResolveClash(t, p)
-						resolved.Store(true)
-						return
-					}
-					writeGlobal("new")
-					servertest.Reload(t, f.H)
-					rigs.CommitAndClash(t, f, p)
-					rigs.ReportFinished(t, f, id)
-				},
-				func(c *server.Config) {
-					store = c.TicketStore
-					writeGlobal("old")
-					servertest.WithEnv(env...)(c)
-					servertest.WithConfigFile(cfgPath)(c)
-				})
-			if err := servertest.WriteProjectRepo(f.Store, "proj", f.Repo, `,"auto-ff-merge":true,"agents":{"env":["WHO=project"]}`); err != nil {
-				t.Fatal(err)
-			}
+			writeGlobal("new")
 			servertest.Reload(t, f.H)
-			ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-			defer cancel()
-			if res, err := f.H.Client.Queue.Add(ctx, "proj:"+servertest.SchedEpic+"/01", harness); err != nil || res.Refused {
-				t.Fatalf("add: %+v, %v", res, err)
-			}
-			if !servertest.Poll(45*time.Second, resolved.Load) {
-				t.Fatalf("resolver never took its turn; server log:\n%s", f.H.LogTail(40))
-			}
-			var got agentfake.EnvLaunch
-			ls, _ := agentfake.ReadEnvLaunches(envLog)
-			for _, l := range ls {
-				if l.Cwd == f.FeatureWorktree(t) {
-					got = l
-				}
-			}
-			if got.Env["WHO"] != "project" || got.Env["ONLY_GLOBAL"] != "new" {
-				t.Errorf("resolver env WHO=%q ONLY_GLOBAL=%q, want project and new; launches %+v", got.Env["WHO"], got.Env["ONLY_GLOBAL"], ls)
-			}
+			rigs.CommitAndClash(t, f, p)
+			rigs.ReportFinished(t, f, id)
+		},
+		func(c *server.Config) {
+			store = c.TicketStore
+			writeGlobal("old")
+			servertest.WithEnv(env...)(c)
+			servertest.WithConfigFile(cfgPath)(c)
 		})
+	if err := servertest.WriteProjectRepo(f.Store, "proj", f.Repo, `,"auto-ff-merge":true,"agents":{"env":["WHO=project"]}`); err != nil {
+		t.Fatal(err)
+	}
+	servertest.Reload(t, f.H)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	if res, err := f.H.Client.Queue.Add(ctx, "proj:"+servertest.SchedEpic+"/01", harness); err != nil || res.Refused {
+		t.Fatalf("add: %+v, %v", res, err)
+	}
+	if !servertest.Poll(45*time.Second, resolved.Load) {
+		t.Fatalf("resolver never took its turn; server log:\n%s", f.H.LogTail(40))
+	}
+	var got agentfake.EnvLaunch
+	ls, _ := agentfake.ReadEnvLaunches(envLog)
+	for _, l := range ls {
+		if l.Cwd == f.FeatureWorktree(t) {
+			got = l
+		}
+	}
+	if got.Env["WHO"] != "project" || got.Env["ONLY_GLOBAL"] != "new" {
+		t.Errorf("resolver env WHO=%q ONLY_GLOBAL=%q, want project and new; launches %+v", got.Env["WHO"], got.Env["ONLY_GLOBAL"], ls)
 	}
 }
 

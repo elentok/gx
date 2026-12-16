@@ -2,6 +2,7 @@ package loginflows_test
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -111,9 +112,11 @@ func failThenKeepHeld(ctx context.Context, t *testing.T, h *servertest.Harness, 
 func succeedTest(ctx context.Context, t *testing.T, h *servertest.Harness, fake *claudefake.Fake) {
 	t.Helper()
 	fake.Update(func(s *claudefake.State) { s.API = claudefake.APIOK })
-	if out, err := h.Server.ClaudeLogin().CheckAgain(ctx); err != nil || out != claudelogin.OutcomeOK {
-		t.Fatalf("successful test = %q, %v", out, err)
-	}
+	// A check can join one begun while the fake was still logged out, so ask until it passes.
+	servertest.WaitState(t, rigs.DetectWait, "a successful login test", func() (bool, string) {
+		out, err := h.Server.ClaudeLogin().CheckAgain(ctx)
+		return err == nil && out == claudelogin.OutcomeOK, fmt.Sprintf("successful test = %q, %v", out, err)
+	})
 }
 
 // assertContinuedOnce checks the one "continue" came after the login's release.

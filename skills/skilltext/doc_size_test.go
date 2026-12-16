@@ -10,10 +10,12 @@ func TestAgentDocsFitShellOutput(t *testing.T) {
 	for _, rel := range []string{
 		"../.ai/index.md",
 		"../.ai/packages.md",
+		"../.ai/packages-server.md",
 		"gx-local-tracker.md",
 		"gx-tracker-epics.md",
 		"gx-tracker-follow-ups.md",
 		"gx-tracker-forking.md",
+		"gx-tracker-frontmatter.md",
 		"gx-tracker-maps.md",
 		"gx-tracker-questions.md",
 		"gx-tracker-repair.md",

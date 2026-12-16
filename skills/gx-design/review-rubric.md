@@ -15,6 +15,9 @@ Review the spec against the map it came from and its own template, not in the ab
   is a finding, like a story with no entry.
 - Does a `## Verification` entry run something under load? One that does not state the measured
   durations of a run and of the load window, or whose runs cannot fit the window, is a finding.
+- Does the spec add a verification helper (a gate, checker or lint that decides whether other work
+  is right)? One with no real defect pair named before its gate stories is a finding, as is a pair
+  with no runnable artifact format or no expected output for each side.
 - Does a `## Verification` entry point elsewhere for its surfaces or lists (another story, "the pages
   above", another spec section)? Each one is a finding. A group block's own lines and a Mock states
   line named by its state are allowed.

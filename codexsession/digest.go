@@ -14,15 +14,14 @@ var skillNameRE = regexp.MustCompile(`<name>([^<]+)</name>`)
 
 // digest is the state of one digest file.
 type digest struct {
-	redact *strings.Replacer
-	seen   digestcut.Seen
+	cut *digestcut.Digest
 }
 
 // ExportDigestIn is ExportMarkdownIn plus each tool call with its input and its
 // result, cut to digest size, and with a loaded skill reduced to its name.
 // redact hides secrets in a result before it is cut.
 func ExportDigestIn(home, sessionID string, redact *strings.Replacer) (md string, ok bool, err error) {
-	return exportIn(home, sessionID, &digest{redact: redact})
+	return exportIn(home, sessionID, &digest{cut: digestcut.New(redact)})
 }
 
 // item renders a line the default render drops, or shortens. handled is false
@@ -92,13 +91,10 @@ func (d *digest) result(raw json.RawMessage) string {
 		heading = "**Result (" + strings.Join(status, ", ") + "):**"
 	}
 	body := strings.Join(texts, "\n")
-	shown := digestcut.Result(d.redact.Replace(body))
-	// A result with no output has nothing for a marker to save.
-	if body != "" {
-		full := strings.Join(slices.Concat(status, []string{body}), "\n")
-		if marker, ok := d.seen.Repeat(full, shown); ok {
-			shown = marker
-		}
+	key := strings.Join(slices.Concat(status, []string{body}), "\n")
+	shown, marker := d.cut.Show(key, body)
+	if marker != "" {
+		shown = marker
 	}
 	return heading + "\n```\n" + shown + "\n```"
 }

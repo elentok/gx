@@ -24,40 +24,82 @@ func index() *slices.Index {
 
 func TestBranchesOf_BlankFirstBranch(t *testing.T) {
 	list := []slices.Entry{{Epic: "d-impl"}, {Epic: "d-b", Branch: "x"}}
-	if got := slices.BranchesOf("d", "", "b", list); !reflect.DeepEqual(got, []string{"b-impl", "x"}) {
+	if got := slices.BranchesOf("d", "b", list, nil); !reflect.DeepEqual(got, []string{"b-impl", "x"}) {
 		t.Errorf("BranchesOf(blank first) = %v", got)
 	}
 }
 
-func TestOf_ListElsePlanElseFirstSlice(t *testing.T) {
-	dir := func(manifest string) string {
+func writeManifest(t *testing.T, designDir, manifest string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Join(designDir, "drafts"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(slices.ManifestPath(designDir), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestReadPlanned(t *testing.T) {
+	t.Run("missing manifest has none and no error", func(t *testing.T) {
+		got, err := slices.ReadPlanned(t.TempDir())
+		if err != nil || len(got) != 0 {
+			t.Errorf("ReadPlanned = %v, %v", got, err)
+		}
+	})
+	t.Run("a directory in place of the file is an error", func(t *testing.T) {
 		d := t.TempDir()
-		if manifest == "" {
-			return d
-		}
-		if err := os.MkdirAll(filepath.Join(d, "drafts"), 0o755); err != nil {
+		if err := os.MkdirAll(slices.ManifestPath(d), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(d, "drafts", "manifest.yaml"), []byte(manifest), 0o644); err != nil {
+		if _, err := slices.ReadPlanned(d); err == nil {
+			t.Error("want an error")
+		}
+	})
+	t.Run("bad YAML is an error", func(t *testing.T) {
+		d := t.TempDir()
+		writeManifest(t, d, "slices: [oops\n")
+		if _, err := slices.ReadPlanned(d); err == nil {
+			t.Error("want an error")
+		}
+	})
+	t.Run("a good manifest gives its entries in order", func(t *testing.T) {
+		d := t.TempDir()
+		writeManifest(t, d, "slices:\n    - epic: a-impl\n    - epic: a-impl-2\ntickets: []\n")
+		got, err := slices.ReadPlanned(d)
+		if err != nil || len(got) != 2 || got[0].Epic != "a-impl" || got[1].Epic != "a-impl-2" {
+			t.Errorf("ReadPlanned = %+v, %v", got, err)
+		}
+	})
+}
+
+func TestOf_ListElsePlanElseFirstSlice(t *testing.T) {
+	planned := func(manifest string) []slices.Entry {
+		d := t.TempDir()
+		if manifest != "" {
+			writeManifest(t, d, manifest)
+		}
+		got, err := slices.ReadPlanned(d)
+		if err != nil {
 			t.Fatal(err)
 		}
-		return d
+		return got
 	}
 	split := "slices:\n    - title: One\n      epic: big-impl-1\n    - title: Two\n      epic: big-impl-2\ntickets: []\n"
 	listed := []slices.Entry{{Epic: "other", Branch: "b"}}
 	first := []slices.Entry{{Epic: "big-impl", Branch: "big-impl"}}
 	for name, c := range map[string]struct {
-		dir, branch string
-		list, want  []slices.Entry
+		planned    []slices.Entry
+		branch     string
+		list, want []slices.Entry
 	}{
-		"list":            {dir(split), "big", listed, listed},
-		"planned split":   {dir(split), "big", nil, []slices.Entry{{Epic: "big-impl-1", Branch: "big-impl-1"}, {Epic: "big-impl-2", Branch: "big-impl-2"}}},
-		"one numbered":    {dir("slices:\n    - epic: big-impl-1\ntickets: []\n"), "big", nil, []slices.Entry{{Epic: "big-impl-1", Branch: "big-impl-1"}}},
-		"no Slice name":   {dir("- slug: a\n"), "big", nil, first},
-		"no manifest":     {dir(""), "big", nil, first},
-		"own branch name": {dir(split), "big-two", nil, []slices.Entry{{Epic: "big-impl-1", Branch: "big-two-impl-1"}, {Epic: "big-impl-2", Branch: "big-two-impl-2"}}},
+		"list":            {planned(split), "big", listed, listed},
+		"planned split":   {planned(split), "big", nil, []slices.Entry{{Epic: "big-impl-1", Branch: "big-impl-1"}, {Epic: "big-impl-2", Branch: "big-impl-2"}}},
+		"one numbered":    {planned("slices:\n    - epic: big-impl-1\ntickets: []\n"), "big", nil, []slices.Entry{{Epic: "big-impl-1", Branch: "big-impl-1"}}},
+		"no Slice name":   {planned("- slug: a\n"), "big", nil, first},
+		"no manifest":     {planned(""), "big", nil, first},
+		"own branch name": {planned(split), "big-two", nil, []slices.Entry{{Epic: "big-impl-1", Branch: "big-two-impl-1"}, {Epic: "big-impl-2", Branch: "big-two-impl-2"}}},
 	} {
-		if got := slices.Of("big", c.dir, c.branch, c.list); !reflect.DeepEqual(got, c.want) {
+		if got := slices.Of("big", c.branch, c.list, c.planned); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s: Of = %+v, want %+v", name, got, c.want)
 		}
 	}

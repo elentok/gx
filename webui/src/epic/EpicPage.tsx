@@ -660,7 +660,7 @@ function ArchivedFallback({
   fetchDetail?: FetchEpicDetail
 }) {
   const conn = useConnectionContext()
-  const { detail, notFound, source } = useEpicDetail(address, conn, fetchDetail, true)
+  const { detail, notFound, source } = useEpicDetail(address, conn, fetchDetail, { archived: true })
   // A cached answer may name an epic that has since left the archive.
   if (detail && source === "network")
     return <Navigate to={routePath(archiveHref(address))} replace />
@@ -684,13 +684,10 @@ function EpicPageBody({
   const designLive = liveSessions(address, sessions).length > 0
   // A joined card lists both of its epics; the other one is the Design or its Slice.
   const joinedCard = list?.epics?.find((e) => e.addresses?.includes(address))
-  const { detail, notFound, source, refetch } = useEpicDetail(
-    address,
-    conn,
-    fetchDetail,
-    readOnly,
-    joinedCard?.slices,
-  )
+  const { detail, notFound, source, refetch } = useEpicDetail(address, conn, fetchDetail, {
+    archived: readOnly,
+    listedSlices: joinedCard?.slices,
+  })
   useDetailReady({ detail, notFound, source })
   // The payload has no name field: the epic name is the address after the project.
   const name = slugOf(address)

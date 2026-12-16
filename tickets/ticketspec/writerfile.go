@@ -1,7 +1,6 @@
 package ticketspec
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -14,57 +13,25 @@ import (
 // WriterParts of slug, under the headings of the body.
 func PartsFileName(slug string) string { return "draft-parts-" + slug + ".md" }
 
-// RenderData is what `draft` rendered each body from, kept so that a hand-in
-// renders the body again with the same facts.
-type RenderData struct {
-	Scenario string
-	Tickets  []DraftTicket
+// WriterFile is the writer file of one ticket, read once.
+type WriterFile struct {
+	Path, Content string
+	Exists        bool
 }
 
-// Ticket is the saved ticket of slug.
-func (r RenderData) Ticket(slug string) (DraftTicket, bool) {
-	for _, t := range r.Tickets {
-		if t.Slug == slug {
-			return t, true
-		}
+// LoadWriterFile reads the writer file of slug; a missing file is Exists=false.
+func LoadWriterFile(manifest, slug string) (WriterFile, error) {
+	path := filepath.Join(filepath.Dir(manifest), PartsFileName(slug))
+	content, err := os.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
+		return WriterFile{}, err
 	}
-	return DraftTicket{}, false
+	return WriterFile{path, string(content), err == nil}, nil
 }
 
-func renderDataPath(manifestPath string) string {
-	return strings.TrimSuffix(manifestPath, filepath.Ext(manifestPath)) + ".render.json"
-}
-
-// WriteRenderData saves data beside the manifest.
-func WriteRenderData(manifestPath string, data RenderData) error {
-	out, err := json.Marshal(data)
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(renderDataPath(manifestPath), out, 0o644)
-}
-
-// ReadRenderData reads what WriteRenderData saved.
-func ReadRenderData(manifestPath string) (RenderData, error) {
-	var data RenderData
-	in, err := os.ReadFile(renderDataPath(manifestPath))
-	if err != nil {
-		return data, err
-	}
-	return data, json.Unmarshal(in, &data)
-}
-
-// DroppedWriterText names each piece of a writer file that does not reach the
-// body: ParseWriterParts reads over it, or RenderDraftBody leaves it out.
-func DroppedWriterText(file string, mockStates bool) []string {
-	// The heading under which a section's text is read; "" reads the whole section.
-	readFrom := map[string]string{
-		"What to build":       "",
-		"Test seams":          detailsHeading,
-		"Where to look":       detailsHeading,
-		"Mock check":          stylingFactsHeading,
-		"Acceptance criteria": "",
-	}
+// Dropped names each piece of the writer file that does not reach the body:
+// ParseWriterParts reads over it, or RenderDraftBody leaves it out.
+func (f WriterFile) Dropped(mockStates bool) []string {
 	var out []string
 	drop := func(format string, a ...any) {
 		out = append(out, "writer file: "+fmt.Sprintf(format, a...))
@@ -72,23 +39,22 @@ func DroppedWriterText(file string, mockStates bool) []string {
 	// firstUnread is the first line of text ahead of the line heading.
 	firstUnread := func(text, heading string) string {
 		for line := range strings.SplitSeq(text, "\n") {
-			switch line = strings.TrimSpace(line); line {
-			case "":
-			case heading:
-				return ""
-			default:
+			if line = strings.TrimSpace(line); line != "" {
+				if line == heading {
+					return ""
+				}
 				return line
 			}
 		}
 		return ""
 	}
-	preamble, sections := schema.SplitSections(file)
+	preamble, sections := schema.SplitSections(f.Content)
 	if line := firstUnread(preamble, ""); line != "" {
 		drop("`%s` stands before the first writer part", line)
 	}
 	seen := map[string]bool{}
 	for _, s := range sections {
-		heading, known := readFrom[s.Name]
+		part, known := writerPartTable[s.Name]
 		switch {
 		case !known:
 			drop("`## %s` is not a writer part", s.Name)
@@ -96,9 +62,9 @@ func DroppedWriterText(file string, mockStates bool) []string {
 			drop("the second `## %s` is not read", s.Name)
 		case s.Name == "Mock check" && !mockStates && strings.TrimSpace(s.Content) != "":
 			drop("`## Mock check`: the ticket has no mock states")
-		case heading != "":
-			if line := firstUnread(s.Content, heading); line != "" {
-				drop("`%s` in `## %s` is not under `%s`", line, s.Name, heading)
+		case part.heading != "":
+			if line := firstUnread(s.Content, part.heading); line != "" {
+				drop("`%s` in `## %s` is not under `%s`", line, s.Name, part.heading)
 			}
 		}
 		seen[s.Name] = true

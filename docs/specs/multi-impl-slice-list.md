@@ -21,7 +21,7 @@ A Design stores an ordered Slice list in its own `ticket.md`. That list is the o
 7. As a person, I want `gx tickets validate` to fail when a listed epic is missing, when two Designs list the same epic, or when a `kind: map` Design has an unlisted `<design>-impl` epic, so that a broken list is caught.
 8. As a person with old data, I want a migration to fill `slices:` for every Design that has an impl epic, live and archived, so that old Designs work without a manual step.
 9. As a person with archived orphan `-impl` epics, I want them left as plain epics, so that nothing guesses a Design for them.
-10. As a person, I want publish to append the new Slice to its Design in the same write that creates the epic, so that the list and the epic never disagree.
+10. As a person, I want publish to append the new Slice to its Design right after it creates the epic, and remove the epic if the append fails, so that a failed publish leaves neither one behind.
 11. As a person, I want the map to turn Done only when every Slice has merged, so that a Design is not Done with work left.
 12. As a person, I want the map's `merged_at` to be the latest Slice's `merged_at`, so that its finish time is when the last Slice landed.
 13. As a person, I want a Milestone to stay Implementing between Slices and a Gate to be refused with today's message until every Slice has merged, so that a Gate means all work is in.
@@ -78,7 +78,7 @@ A Design stores an ordered Slice list in its own `ticket.md`. That list is the o
 
 - The Design's `ticket.md` frontmatter holds an ordered `slices:` list. Each entry is `{epic: <epic name>, branch: <branch name>}`, both stored. Callers read the branch from the entry and never build it. This includes `cleanupscan` and the reflog reader, which read a Slice's branch today through the epic's own `Branch()`.
 - With one Slice, the list is one entry: `epic` is `<design>-impl` and `branch` is today's branch.
-- Only gx writes the list. There is no `gx tickets set --slices` flag. Creating a Slice epic (publish, `epic add`) appends its entry to the Design in the same write.
+- Only gx writes the list. There is no `gx tickets set --slices` flag. Creating a Slice epic (publish, `epic add`) appends its entry to the Design right after it creates the epic (two writes), and removes the epic if the append fails. A crash between the two writes leaves an epic with no entry, which `gx tickets validate` reports.
 - Publish and `epic add` create only the first Slice, `<design>-impl`. The module's append accepts any position, and its tests cover that. `blocked_by` on later Slices is written in Milestone `slices`.
 - The loader builds the Slice to Design index from all Designs, live and archived.
 - `gx tickets validate` fails when a listed epic is missing, when an epic is listed by two Designs, and when a `kind: map` Design has a first-Slice epic (the name the module's builder gives) that its list does not hold, and when an entry lacks `epic` or `branch`. The 14 archived orphans with no `kind: map` Design are exempt and stay plain epics.
@@ -154,7 +154,7 @@ Slice list storage, validate and read verb (stories 2 to 10, 42 to 42)
   - Story 3: `alpha`'s `ticket.md` holds `slices:` with one `{epic: alpha-impl, branch: <today's branch>}` entry.
   - Story 4: after the loader reads the store, the reverse lookup of `alpha-impl` gives `alpha`, for a live Design and for an archived one whose directory name is not the original.
   - Story 5 and 42: the read verb prints `alpha` for `alpha-impl`, the epic's own address for a plain epic and for `multi-impl` (an Initiative epic, so never a Slice), and exits non-zero for a missing epic.
-  - Stories 6 and 10: `gx tickets set` has no `--slices` flag (the command refuses it). `gx tickets publish` into a new Design's impl epic creates `alpha-impl` and the `slices:` entry in the same write: no run leaves one without the other.
+  - Stories 6 and 10: `gx tickets set` has no `--slices` flag (the command refuses it). `gx tickets publish` into a new Design's impl epic creates `alpha-impl`, then appends its `slices:` entry to `alpha`. After the publish, both `alpha-impl` and its `slices:` entry exist. `gx tickets validate` fails on an `alpha-impl` epic that `alpha` does not list, which is what a crash between the two writes leaves.
   - Stories 2 and 7: `gx tickets validate` exits 0 on the store, and exits non-zero naming the epic for each of three edits: a listed epic removed, one epic listed by two Designs, and an `alpha-impl` epic made while `alpha`'s list is empty. It also fails on an entry with no `branch`.
   - Story 8: running migrations on a copy of an old store gives every Design with an impl epic a `slices:` entry (150 on this machine) and leaves Designs with none without a list. The renamed pair has `{epic: agent-launch-and-recovery-2-2-impl, branch: agent-launch-and-recovery-2-impl}`. The 14 orphans stay plain epics (story 9).
 - New flows or scenarios to write: a fixture store for the validate failures (a missing listed epic, a doubly listed epic, an unlisted first-Slice epic) and an old-store copy with a renamed pair and an orphan.

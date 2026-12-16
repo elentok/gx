@@ -632,7 +632,11 @@ func report(tool Tool, o Options, outcome Outcome, out []byte, e indexEntry) int
 				}
 			}
 			fmt.Fprintf(o.Out, "FAIL %s: %s in %s\n", tool.Name(), summary, dur)
-			renderUnitsTrimmed(o.Out, outcome.Failures, failureOpts(e.Log, func(u Unit) { renderSnapshot(o.Out, outcome, u) }))
+			opts := failureOpts(e.Log, func(u Unit) { renderSnapshot(o.Out, outcome, u, slices.Contains(flags, "--snapshot")) })
+			if _, ok := tool.(Playwright); ok {
+				opts.context = maxExpectLines
+			}
+			renderUnitsTrimmed(o.Out, outcome.Failures, opts)
 			rerun := outcome.Failures
 			if o.BaseRef != "" {
 				rerun = relativeTo(o.Dir, rerun)

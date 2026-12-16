@@ -11,19 +11,15 @@ import (
 	sliceslist "github.com/elentok/gx/tickets/slices"
 )
 
-// ArchiveDir returns scratchDir's ".archive" subdirectory, the filesystem
-// convention (see the gx-cleanup skill) for a fully-merged, fully-done epic
-// moved out of the active tracker.
+// ArchiveDir returns scratchDir's ".archive" subdirectory, where a fully-merged,
+// fully-done epic is moved (see the gx-cleanup skill).
 func ArchiveDir(scratchDir string) string {
 	return filepath.Join(scratchDir, ".archive")
 }
 
-// CountArchivedEpics reports how many epics live under scratchDir's
-// ".archive" directory via a flat, non-recursive directory listing — no
-// ticket-file parsing. It's cheap enough to call unconditionally (e.g. every
-// Tickets tab load and auto-refresh tick). A missing ".archive" directory is
-// not an error: it reports zero, mirroring how Load handles a missing
-// ".scratch/".
+// CountArchivedEpics reports how many epics live under scratchDir's ".archive"
+// directory, by a flat listing with no ticket parsing, so it is cheap to call on
+// every refresh. A missing ".archive" is zero, not an error.
 func CountArchivedEpics(scratchDir string) (int, error) {
 	names, err := ArchivedEpicNames(scratchDir)
 	return len(names), err
@@ -96,7 +92,7 @@ func sliceDesigns(live, archived []Epic) []sliceslist.Design {
 	var designs []sliceslist.Design
 	for i, es := range [][]Epic{live, archived} {
 		for _, e := range es {
-			designs = append(designs, sliceslist.Design{Name: e.Name, Archived: i == 1, IsMap: e.IsMap, Slices: e.Slices, Dir: e.Path})
+			designs = append(designs, sliceslist.Design{Name: e.Name, Archived: i == 1, IsMap: e.IsMap, Slices: e.Slices, Planned: e.Planned, PlannedErr: e.PlannedErr})
 		}
 	}
 	return designs
@@ -106,11 +102,13 @@ var epicMetaCache = NewStatCache(cloneEpicMeta)
 
 func loadEpicMeta(scratchDir, name string) Epic {
 	epicPath := filepath.Join(scratchDir, name)
-	return epicMetaCache.Get(epicEntryPath(epicPath), func() Epic {
+	epic := epicMetaCache.Get(epicEntryPath(epicPath), func() Epic {
 		epic := Epic{Name: name, Path: epicPath}
 		_ = loadEpicTicketMD(&epic)
 		return epic
 	})
+	epic.Planned, epic.PlannedErr = sliceslist.LoadPlanned(epicPath, epic.IsMap, true)
+	return epic
 }
 
 // cloneEpicMeta copies every reference an entry file can fill.

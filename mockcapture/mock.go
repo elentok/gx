@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"strconv"
 	"strings"
 
@@ -104,8 +105,77 @@ func size(n *html.Node, state, key string, fallback int) (int, error) {
 	return px, nil
 }
 
-// savedDocument returns the srcdoc of a state that holds only an iframe, the
-// same shape the mock lint treats as saved.
+// SplitSaved returns src with the content of each saved state cut out (the
+// state's own start and end tags stay), and each saved document, decoded as
+// State.Document. It uses the tokenizer because nodes carry no offsets, and
+// savedDocument decides what is saved.
+func SplitSaved(src []byte) (rest string, docs []string, err error) {
+	z := html.NewTokenizer(bytes.NewReader(src))
+	var b strings.Builder
+	pos, copied := 0, 0
+	var tag string
+	depth, innerStart := 0, 0
+	for {
+		tt := z.Next()
+		raw := len(z.Raw())
+		if tt == html.ErrorToken {
+			if z.Err() != io.EOF {
+				return "", nil, z.Err()
+			}
+			if depth > 0 {
+				return "", nil, fmt.Errorf("unclosed <%s data-mock-state>", tag)
+			}
+			b.Write(src[copied:])
+			return b.String(), docs, nil
+		}
+		nameBytes, hasAttr := z.TagName()
+		name := string(nameBytes)
+		switch {
+		case depth == 0 && tt == html.StartTagToken && hasAttr && hasStateAttr(z):
+			tag, depth, innerStart = name, 1, pos+raw
+		case depth > 0 && name == tag && tt == html.StartTagToken:
+			depth++
+		case depth > 0 && name == tag && tt == html.EndTagToken:
+			if depth--; depth == 0 {
+				if doc, ok := savedInner(tag, src[innerStart:pos]); ok {
+					b.Write(src[copied:innerStart])
+					copied = pos
+					docs = append(docs, doc)
+				}
+			}
+		}
+		pos += raw
+	}
+}
+
+// hasStateAttr reports whether the tokenizer's current start tag has data-mock-state.
+func hasStateAttr(z *html.Tokenizer) bool {
+	for {
+		key, _, more := z.TagAttr()
+		if string(key) == "data-mock-state" {
+			return true
+		}
+		if !more {
+			return false
+		}
+	}
+}
+
+// savedInner applies savedDocument to the content of a state element.
+func savedInner(tag string, inner []byte) (string, bool) {
+	ctx := &html.Node{Type: html.ElementNode, Data: tag, DataAtom: atom.Lookup([]byte(tag))}
+	kids, err := html.ParseFragment(bytes.NewReader(inner), ctx)
+	if err != nil {
+		return "", false
+	}
+	for _, k := range kids {
+		ctx.AppendChild(k)
+	}
+	return savedDocument(ctx)
+}
+
+// savedDocument returns the srcdoc of a state that holds only an iframe.
+// mocklint reads saved states through SplitSaved, so both use this rule.
 func savedDocument(n *html.Node) (string, bool) {
 	var frame *html.Node
 	for c := range n.ChildNodes() {

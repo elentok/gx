@@ -417,6 +417,17 @@ func TestTicketsSection_HelpAfterAddress(t *testing.T) {
 	}
 }
 
+func TestTicketsAdd_HelpSaysWhereTheTitleComes(t *testing.T) {
+	t.Parallel()
+	_, issuesDir := newAddEpic(t)
+	out, _ := runIn(t, issuesDir, "tickets", "add", "--help")
+	for _, want := range []string{"# ", "no --title flag", "--slug"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("help lacks %q:\n%s", want, out)
+		}
+	}
+}
+
 func TestTicketsSection_DashContentWrites(t *testing.T) {
 	t.Parallel()
 	for _, value := range []string{"---", "-- note", "--flag in a sentence", "--a\nsecond line"} {

@@ -159,10 +159,10 @@ type Epic struct {
 	// PRNumber and PRURL name the epic's pull request; zero until stamped.
 	PRNumber int
 	PRURL    string
-	// ReadyFollowUps marks a Ready epic. AddedBlockers are the BlockedBy
+	// ReadyFollowUps marks a Ready epic. RemovableBlockers are the BlockedBy
 	// entries gx added, so it removes only those.
-	ReadyFollowUps bool
-	AddedBlockers  []string
+	ReadyFollowUps    bool
+	RemovableBlockers []string
 	// ArchivedAt, ArchivedWorkspace and BranchName are server-stamped. Zero
 	// means never archived, no stored workspace, or never renamed. On a Design
 	// pair they live on the Design and apply to both halves.
@@ -194,9 +194,7 @@ type Epic struct {
 	// loads as needs-rebase.
 	MergeBlockKind   string
 	MergeBlockReason string
-	// MergeBlockFiles is the full list of files a dirty-trunk pause names; the
-	// reason text caps it.
-	MergeBlockFiles []string
+	MergeBlockFiles  []string // every file a dirty-trunk pause names; the reason text caps it
 	// TrunkFastForwardedAt is when "Stash, merge and restore" fast-forwarded the
 	// target. It is not MergedAt: the epic merges for good once its trunk-conflict
 	// ticket is done. TrunkConflictBackup and TrunkConflictFiles name the backup
@@ -204,25 +202,19 @@ type Epic struct {
 	TrunkFastForwardedAt time.Time
 	TrunkConflictBackup  string
 	TrunkConflictFiles   []string
-	// MergeTarget is the branch the epic merges into. Only a server snapshot
-	// sets it; the loader leaves it empty.
-	MergeTarget string
+	MergeTarget          string // the branch the epic merges into; only a server snapshot sets it
 
 	// The evolve fields come from ticket.md's frontmatter; zero when unset.
 	EvolvedAt              time.Time
 	EvolveSkipped          bool
 	EvolveTicket           string // address of the epic's evolve ticket
 	DestinationUnconfirmed bool
-	// DesignStep is the Progress step a map has reached; empty on a loop epic
-	// and on a map not yet migrated.
-	DesignStep string
+	DesignStep             string // the Progress step a map has reached; empty on a loop epic and an unmigrated map
 	// DesignGxVersion is the gx version a Design's numbers were first saved by,
 	// and DesignStepStats those numbers; empty and nil when never saved.
 	DesignGxVersion string
 	DesignStepStats *schema.DesignStepStats
-	// ImplStepStats splits a loop epic's done tickets by implementation part;
-	// zero when never saved.
-	ImplStepStats schema.ImplStepStats
+	ImplStepStats   schema.ImplStepStats // splits a loop epic's done tickets by implementation part
 	// DesignWriterStats and DesignFaults are saved with them.
 	DesignWriterStats schema.DesignWriterStats
 	DesignFaults      *schema.DesignFaults
@@ -231,7 +223,9 @@ type Epic struct {
 	DesignBuildCost *float64
 	// Slices is a Design's ordered Slice list (the `slices:` key). Read it
 	// through package slices, which ignores it on a Design that is not a map.
-	Slices []sliceslist.Entry
+	Slices     []sliceslist.Entry
+	Planned    []sliceslist.Entry `json:"-"` // the draft manifest's Slice records, filled by the loaders
+	PlannedErr string             `json:"-"` // the manifest's read or parse error; ValidateProject reports it
 	// ListedBranch is the branch a Design's list stores for this epic; the loader stamps it.
 	ListedBranch string
 
@@ -278,6 +272,12 @@ func (e Epic) TotalCount() int {
 // wayfinder map (resolved by hand), a backlog (follow-ups) and an initiative.
 func (e Epic) HoldsLoopWork() bool {
 	return !e.IsMap && !e.IsPlanEpic()
+}
+
+// DirtyTrunkSuperseded reports whether a stored dirty-trunk block no longer
+// counts: the epic has a pull request, so the person merges on GitHub.
+func (e Epic) DirtyTrunkSuperseded() bool {
+	return e.PRNumber != 0 && e.MergeBlockKind == string(schema.PauseDirtyTrunk)
 }
 
 // IsPlanEpic reports whether the epic is a backlog or an initiative: planning

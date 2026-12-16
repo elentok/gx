@@ -43,7 +43,7 @@ func repeatOutcome(out, report string) string {
 	o := Playwright{}.Parse([]byte(out), 1)
 	o.Contexts, o.PathContexts = Playwright{}.ReadContexts(report)
 	o.Refs = Playwright{}.ReadRefs(report)
-	return runReport(o, 1)
+	return runReport(o, 1, "--snapshot")
 }
 
 func TestPlaywrightRepeat_EachBlockShowsItsOwnContext(t *testing.T) {

@@ -16,6 +16,8 @@ is not the repo's trunk). It prints the open follow-ups that name the test, does
 and prints one verdict:
 
 - `flake` or `flake on base`: a **flake**.
+- `slow`: no run failed, but the test took longer than the slow-test limit. It is too slow, not a
+  flake: speed it up. The base is not run.
 - `fails on base too`: a **pre-existing failure**, if the base log shows the same failure.
 - `fails on branch only`: a **branch fault**.
 - `not on base`: a **branch fault**, unless its log shows the base failed for another reason.

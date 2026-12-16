@@ -28,6 +28,34 @@ func TestPipedCommands(t *testing.T) {
 	}
 }
 
+func TestPushWithoutRefspec(t *testing.T) {
+	for _, tc := range []struct {
+		command string
+		want    bool
+	}{
+		{"git push", true},
+		{"git push origin", true},
+		{"git push -u", true},
+		{"git push --force-with-lease origin", true},
+		{"git -C /tmp/wt push", true},
+		{"git -c k=v push", true},
+		{"cd x && git push", true},
+		{"echo hi\ngit push", true},
+		{"git push origin research/foo", false},
+		{"git push -u origin research/foo", false},
+		{"git -C /tmp/wt push origin main", false},
+		{"git push --all", false},
+		{"git push --mirror origin", false},
+		{`echo "git push"`, false},
+		{"cat <<'EOF'\ngit push\nEOF", false},
+		{"git pull", false},
+	} {
+		if got := PushWithoutRefspec(tc.command); got != tc.want {
+			t.Errorf("PushWithoutRefspec(%q) = %v, want %v", tc.command, got, tc.want)
+		}
+	}
+}
+
 func TestUnquote(t *testing.T) {
 	for _, tc := range []struct{ name, word, want string }{
 		{"plain", "-run", "-run"},
@@ -43,6 +71,24 @@ func TestUnquote(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := Unquote(tc.word); got != tc.want {
 				t.Errorf("Unquote(%q) = %q, want %q", tc.word, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestWithoutQuotedText(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, in, want string }{
+		{"plain", `echo "a > b" x`, `echo "" x`},
+		{"escaped quote in double quotes", `echo "a \" <nil>" z`, `echo "" z`},
+		{"backslash literal in single quotes", `echo 'a\' <nil>`, `echo '' <nil>`},
+		{"escaped quote outside quotes", `echo \" > a`, `echo \" > a`},
+		{"unclosed quote returns input", `echo it's > a`, `echo it's > a`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := WithoutQuotedText(tc.in); got != tc.want {
+				t.Errorf("WithoutQuotedText(%q) = %q, want %q", tc.in, got, tc.want)
 			}
 		})
 	}

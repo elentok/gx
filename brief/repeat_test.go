@@ -2,6 +2,7 @@ package brief
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -75,6 +76,26 @@ func TestRepeat_SummaryLogAndExit(t *testing.T) {
 				t.Errorf("failing runs in index = %d, want %d", failing, tc.wantLogs)
 			}
 		})
+	}
+}
+
+// perRunTool: run-N takes N seconds for "slow".
+type perRunTool struct{ shellTool }
+
+func (perRunTool) Parse(out []byte, _ int) Outcome {
+	var n int64
+	fmt.Sscanf(string(out), "run-%d", &n)
+	return Outcome{TestDurations: map[string]int64{"slow": n * 1000, "quick": 500}}
+}
+
+func TestRepeat_PrintsSlowestMaxOverRunsBetweenSummaryAndReport(t *testing.T) {
+	block := "slowest tests:\nx3, max 3.0s  slow\nx3, max 0.5s  quick\n"
+	for script, want := range map[string]string{failOn(t): "3 passed, 0 failed\n" + block, failOn(t, "2"): "2 passed, 1 failed\n" + block + "FAIL shell"} {
+		var out bytes.Buffer
+		Repeat(perRunTool{shellTool{script: script}}, Options{Dir: t.TempDir(), DataDir: t.TempDir(), Out: &out}, 3, 1)
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("got:\n%s\nwant:\n%s", out.String(), want)
+		}
 	}
 }
 

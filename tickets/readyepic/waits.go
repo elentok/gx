@@ -177,7 +177,7 @@ func Recompute(project, projectDir string, noGit, add bool, apply BlockerFunc) e
 				}
 			}
 		}
-		for _, b := range e.AddedBlockers {
+		for _, b := range e.RemovableBlockers {
 			if !slices.Contains(needed, b) {
 				if err := apply(e.Name, b, true); err != nil {
 					return err

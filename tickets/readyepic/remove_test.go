@@ -173,7 +173,7 @@ func TestRemove_AnEpicBlockerNothingNeedsGoes(t *testing.T) {
 	publishAs(t, dir, "proj:follow-ups/05", "claude", nil, partOf("First", 3000, "a.go"))
 	publishAs(t, dir, "proj:follow-ups/06", "codex", nil, partOf("Second", 3000, "b.go"))
 	blockers := []string{"other"}
-	if err := epicwrite.UpdateEpicFields(filepath.Join(dir, readyEpic, "ticket.md"), epicwrite.EpicUpdate{BlockedBy: &blockers, AddedBlockers: &blockers}); err != nil {
+	if err := epicwrite.UpdateEpicFields(filepath.Join(dir, readyEpic, "ticket.md"), epicwrite.EpicUpdate{BlockedBy: &blockers, RemovableBlockers: &blockers}); err != nil {
 		t.Fatal(err)
 	}
 	var calls []string

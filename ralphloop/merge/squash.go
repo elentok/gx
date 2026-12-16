@@ -30,11 +30,7 @@ func SquashEpicBranch(repo git.Repo, trunk, branch string, epic *tickets.Epic) e
 	if err != nil {
 		return err
 	}
-	var names []string
-	if epic != nil {
-		names = EpicNames(*epic)
-	}
-	base, err := StartingPoint(repo.Root, trunk, branch, names)
+	base, err := StartingPoint(repo.Root, trunk, branch, epic)
 	if err != nil {
 		return err
 	}
@@ -66,6 +62,7 @@ func SquashEpicBranch(repo git.Repo, trunk, branch string, epic *tickets.Epic) e
 		return err
 	}
 
+	names := EpicNamesOr(epic, branch)
 	if !slices.Contains(names, branch) {
 		names = append(names, branch)
 	}

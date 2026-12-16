@@ -21,6 +21,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/elentok/gx/cmd/claimlint"
+	"github.com/elentok/gx/tickets/renderdata"
 	"github.com/elentok/gx/tickets/ticketspec"
 )
 
@@ -152,7 +153,7 @@ func (d Deps) runContext(o contextOptions, w io.Writer) error {
 	if err != nil {
 		return err
 	}
-	render, err := ticketspec.ReadRenderData(manifest)
+	render, err := renderdata.Read(manifest)
 	if err != nil {
 		return fmt.Errorf("no draft for this epic; run `gx tickets draft` first: %w", err)
 	}

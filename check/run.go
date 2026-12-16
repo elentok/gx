@@ -218,7 +218,7 @@ func Run(opts Options) (Result, error) {
 		limit = DefaultArgLimit
 	}
 	newRunner := func(files []string, mode Mode) *runner {
-		return &runner{root: root, runDir: runDir, runID: runID, dataDir: opts.DataDir, stateDir: opts.StateDir, files: files, mode: mode, cfg: cfg, checksIn: extra.where, limit: limit, env: opts.Env, ticketStore: opts.TicketStore, installs: map[string]*installEntry{}, loadAvg: loadAvg}
+		return &runner{root: root, runDir: runDir, runID: runID, dataDir: opts.DataDir, stateDir: opts.StateDir, files: files, mode: mode, since: opts.Since, cfg: cfg, checksIn: extra.where, limit: limit, env: opts.Env, ticketStore: opts.TicketStore, installs: map[string]*installEntry{}, loadAvg: loadAvg}
 	}
 	r := newRunner(files, opts.Mode)
 	r.affected = opts.Affected
@@ -349,6 +349,7 @@ type runner struct {
 	treeErr               string // why treeID is empty; recorded so flake detection can say it skipped the run
 	files                 []string
 	mode                  Mode
+	since                 string // the ref of a ModeSince run
 	cfg                   Config
 	checksIn              string // where the checks in force are, for messages
 	limit                 int
@@ -395,6 +396,11 @@ func (r *runner) runKind(kind string) KindResult {
 		}
 	}
 	if kind == kindTest && r.skipTests {
+		cmd := "gx check --tests-on-red-guards"
+		if r.since != "" {
+			cmd += " --since " + r.since
+		}
+		res.Notes = append(res.Notes, "tests were skipped; fix the guard first if the red is yours, otherwise run: "+cmd)
 		return skip(SkipGuardsFailed)
 	}
 	useDefault := !ok || cmd == ""
@@ -539,16 +545,8 @@ func (r *runner) enforceSlow(res *KindResult, slow SlowLimits) {
 	}
 }
 
-// checkLogFailures names the failing tests a shell-run kind's log lists, so
-// the summary names them instead of showing the log's last lines.
-func checkLogFailures(log string) []string {
-	var names []string
-	for _, u := range checkLogUnits(log) {
-		names = append(names, u.String())
-	}
-	return names
-}
-
+// checkLogUnits lists the failing tests a shell-run kind's log names, so the
+// summary names them instead of showing the log's last lines.
 func checkLogUnits(log string) []brief.Unit {
 	data, err := os.ReadFile(log)
 	if err != nil || !brief.IsCheckLog(data) {
@@ -579,7 +577,7 @@ const rerunKindSuffix = "-rerun"
 // the machine is under high load, and reports whether it then passed under
 // limit. Without high load, or for a tool that cannot narrow, it reports false.
 func (r *runner) rerunUnderLimit(l brief.IndexEntry, name string, limit time.Duration) bool {
-	if !highLoad(r.loadAvg()) {
+	if !HighLoad(r.loadAvg()) {
 		return false
 	}
 	tool, ok := brief.ToolByName(l.Tool)
@@ -607,7 +605,7 @@ func (r *runner) enforceSuite(res *KindResult, limit time.Duration) {
 		return
 	}
 	msg := fmt.Sprintf("suite took %.2fs, over the %s limit", res.Duration.Seconds(), limit)
-	if highLoad(r.loadAvg()) {
+	if HighLoad(r.loadAvg()) {
 		res.Warnings = append(res.Warnings, msg+" (machine under high load)")
 		return
 	}

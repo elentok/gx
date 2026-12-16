@@ -163,9 +163,9 @@ func perTicket(v statsdesigns.StatsDesignValues, published int, value func(stats
 }
 
 // published: the tickets the Design wrote, not the ones its run added.
-func published(slices []tickets.Epic) int {
+func published(built []tickets.Epic) int {
 	n := 0
-	for _, slice := range slices {
+	for _, slice := range built {
 		for _, tk := range slice.Tickets {
 			switch schema.TicketType(tk.Type) {
 			case schema.TypeVerify, schema.TypeCodeReview, schema.TypeMerge, schema.TypeInvestigate, schema.TypeConflictResolution:
@@ -182,16 +182,16 @@ func published(slices []tickets.Epic) int {
 // addImpl fills what the Slices' tickets say: the per-ticket values and the
 // build quality, summed over every Slice. A code-review fix ticket is no
 // implementation ticket and pairs with its parent inside its own Slice.
-func addImpl(row *statsdesigns.StatsDesignRow, m tickets.Epic, slices []tickets.Epic) {
+func addImpl(row *statsdesigns.StatsDesignRow, m tickets.Epic, built []tickets.Epic) {
 	v := &row.Values
-	n := published(slices)
+	n := published(built)
 	v.PublishedTickets = number(n)
 	v.SecondsPerTicket = perTicket(*v, n, func(s statsdesigns.StatsDesignStep) *float64 { return s.Seconds })
 	v.CostPerTicket = perTicket(*v, n, func(s statsdesigns.StatsDesignStep) *float64 { return s.Cost })
 
 	var base, fixes, done, paused, deviated, sized, overrun, costed int
 	var cost float64
-	for _, slice := range slices {
+	for _, slice := range built {
 		parents := slice.ForkParents()
 		for _, tk := range slice.Tickets {
 			if schema.TicketType(tk.Type) != schema.TypeImplement {

@@ -29,8 +29,8 @@ func TestParseQuestion_Kinds(t *testing.T) {
 				t.Fatalf("got %+v", q)
 			}
 		}},
-		{"yes-no", "type: yes-no\nyes: ship it\nno: wait\nrecommended: no\n", func(t *testing.T, q Question) {
-			if q.Kind != QuestionYesNo || q.Yes != "ship it" || q.No != "wait" || q.Recommended != "no" {
+		{"yes-no", "type: yes-no\nyes: ship it\nno: wait\nrecommended: yes\n", func(t *testing.T, q Question) {
+			if q.Kind != QuestionYesNo || q.Yes != "ship it" || q.No != "wait" || q.Recommended != "yes" {
 				t.Fatalf("got %+v", q)
 			}
 		}},
@@ -53,6 +53,29 @@ func TestParseQuestion_Kinds(t *testing.T) {
 			}
 			tt.check(t, ParseQuestionLenient(body))
 		})
+	}
+}
+
+func TestParseQuestion_YesNoRecommendedNo(t *testing.T) {
+	block := "type: yes-no\nyes: ship it\nno: wait\nrecommended: no\n"
+	_, strictErr := ParseQuestionStrict(questionBody("Ship?", block))
+	_, blockErr := ParseQuestionBlock(block)
+	for name, err := range map[string]error{"strict": strictErr, "block": blockErr} {
+		if err == nil || !strings.Contains(err.Error(), "must be yes") || !strings.Contains(err.Error(), "reword") {
+			t.Errorf("%s: want a reword error naming yes, got %v", name, err)
+		}
+	}
+	if q := ParseQuestionLenient(questionBody("Ship?", block)); q.Kind != QuestionYesNo || q.Recommended != "no" {
+		t.Fatalf("lenient must keep the card, got %+v", q)
+	}
+	ev := LogEvent{Summary: "Ship?", Block: block}
+	if q := QuestionOfEvent(ev); q.Kind != QuestionYesNo || q.Recommended != "no" {
+		t.Fatalf("event read must keep the card, got %+v", q)
+	}
+	for _, ok := range []string{"type: yes-no\n", "type: yes-no\nrecommended: yes\n"} {
+		if _, err := ParseQuestionBlock(ok); err != nil {
+			t.Errorf("block %q: %v", ok, err)
+		}
 	}
 }
 

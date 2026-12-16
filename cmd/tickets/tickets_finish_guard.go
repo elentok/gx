@@ -50,7 +50,7 @@ func checkFinishedGuard(dirs config.Dirs, c *cobra.Command, path string, getwd f
 		if err := checkKnownRedOwned(path, schema.ParseBody(string(raw))); err != nil {
 			return err
 		}
-		if err := checkRedFirst(path, schema.ParseBody(string(raw))); err != nil {
+		if err := checkNewestRedFirst(path, schema.ParseBody(string(raw))); err != nil {
 			return err
 		}
 		if err := checkOverrunExplained(dirs, path, schema.ParseBody(string(raw)), ticket, getwd); err != nil {
@@ -169,16 +169,8 @@ func checkFinishedGuard(dirs config.Dirs, c *cobra.Command, path string, getwd f
 	if len(known) > 0 {
 		addrs, need = known, len(known)
 	}
-	tooFew := func(got int) error {
-		hint := ""
-		if need > 1 {
-			hint = "; if they are already red on the base, file one follow-up for the family and pass --known-failures <addr> instead"
-		}
-		hint += knownFlakeHint(epicDir, failedTests(*failing))
-		return fmt.Errorf("%s: the last `gx check` run failed %d test(s); pass --check-failures with at least %d follow-up address(es), got %d%s", label, need, need, got, hint)
-	}
 	if len(addrs) == 0 {
-		return tooFew(0)
+		return tooFewFollowUps(label, epicDir, *failing, need, 0)
 	}
 	cwd, err := getwd()
 	if err != nil {
@@ -186,27 +178,12 @@ func checkFinishedGuard(dirs config.Dirs, c *cobra.Command, path string, getwd f
 	}
 	// The addresses are resolved before they are counted: a ticket made from
 	// several follow-ups stands for each of them that names a fresh failure.
-	made := candidates.MadeIn(filepath.Dir(epicDir))
-	var found []tickets.Ticket
-	var units []string
-	var resolveErr error
-	for _, a := range addrs {
-		cover, keys, err := resolveGiven(dirs, cwd, filepath.Dir(epicDir), a, fresh, made)
-		if err != nil {
-			resolveErr = cmp.Or(resolveErr, fmt.Errorf("%s: --check-failures %s: %w", label, a, err))
-			units = append(units, "addr:"+a)
-			continue
-		}
-		found = append(found, cover...)
-		units = append(units, keys...)
-	}
-	if len(known) == 0 {
-		slices.Sort(units)
-		if got := len(slices.Compact(units)); got < need {
-			if resolveErr == nil || len(addrs) < need {
-				return tooFew(got)
-			}
-		}
+	found, units, resolveErr := resolveAll(dirs, cwd, filepath.Dir(epicDir), label, addrs, fresh)
+	slices.Sort(units)
+	got := len(slices.Compact(units))
+	// A resolve error wins over a short count only when enough addresses were given.
+	if len(known) == 0 && got < need && (resolveErr == nil || len(addrs) < need) {
+		return tooFewFollowUps(label, epicDir, *failing, need, got)
 	}
 	if resolveErr != nil {
 		return resolveErr
@@ -221,6 +198,32 @@ func checkFinishedGuard(dirs config.Dirs, c *cobra.Command, path string, getwd f
 		return fmt.Errorf("%s: the given follow-ups do not name these failing tests in their title or Problem section: %s%s", label, strings.Join(uncovered, ", "), knownFlakeHint(epicDir, uncovered))
 	}
 	return nil
+}
+
+func tooFewFollowUps(label, epicDir string, failing check.Record, need, got int) error {
+	hint := ""
+	if need > 1 {
+		hint = "; if they are already red on the base, file one follow-up for the family and pass --known-failures <addr> instead"
+	}
+	hint += knownFlakeHint(epicDir, failedTests(failing))
+	return fmt.Errorf("%s: the last `gx check` run failed %d test(s); pass --check-failures with at least %d follow-up address(es), got %d%s", label, need, need, got, hint)
+}
+
+// resolveAll resolves every address. A failed one counts as its own unit and
+// only the first error is kept.
+func resolveAll(dirs config.Dirs, cwd, projectDir, label string, addrs, fresh []string) (found []tickets.Ticket, units []string, resolveErr error) {
+	made := candidates.MadeIn(projectDir)
+	for _, a := range addrs {
+		cover, keys, err := resolveGiven(dirs, cwd, projectDir, a, fresh, made)
+		if err != nil {
+			resolveErr = cmp.Or(resolveErr, fmt.Errorf("%s: --check-failures %s: %w", label, a, err))
+			units = append(units, "addr:"+a)
+			continue
+		}
+		found = append(found, cover...)
+		units = append(units, keys...)
+	}
+	return found, units, resolveErr
 }
 
 // waivedLogs lists the logs of the failing kinds that hold a waived failure: a
@@ -255,10 +258,10 @@ func checkKnownRedOwned(path, body string) error {
 	return nil
 }
 
-// checkRedFirst refuses finishing when the newest agent entry of `## Iteration
+// checkNewestRedFirst refuses finishing when the newest agent entry of `## Iteration
 // summaries` has no valid `Red-first` bullet. A ticket with no agent entry
 // passes: a missing summary never blocks finishing.
-func checkRedFirst(path, body string) error {
+func checkNewestRedFirst(path, body string) error {
 	s, ok := newestAgentSummary(body)
 	if !ok {
 		return nil
@@ -267,11 +270,7 @@ func checkRedFirst(path, body string) error {
 	if s.RedFirst == "" {
 		return fmt.Errorf("%s: the newest iteration summary has no `Red-first` bullet; add an entry with `gx tickets summary add` whose `--red-first` is %s", label, redFirstForms)
 	}
-	err := checkRedFirstValue(s.RedFirst)
-	if err == nil {
-		err = checkRedFirstCase(s.RedFirst, body)
-	}
-	if err != nil {
+	if err := checkRedFirstRule(s.RedFirst, body); err != nil {
 		return fmt.Errorf("%s: the newest iteration summary has an invalid `Red-first` %q: %w; add a new entry with `gx tickets summary add`", label, s.RedFirst, err)
 	}
 	return nil

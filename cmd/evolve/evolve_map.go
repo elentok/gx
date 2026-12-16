@@ -74,10 +74,12 @@ func applyMapFlags(t evolveTarget, table *InputsTable, recs []conversations.Reco
 
 	byID := map[string]tickets.Ticket{}
 	specRounds := 0
+	reachedCap := map[string]bool{} // the spec-round- tickets from the cap-th on
 	for _, tk := range t.epic.Tickets {
 		byID[tk.Identifier] = tk
 		if isSpecRound(tk) {
 			specRounds++
+			reachedCap[tk.Identifier] = specRounds >= specRoundCap
 		}
 	}
 
@@ -144,7 +146,7 @@ func applyMapFlags(t evolveTarget, table *InputsTable, recs []conversations.Reco
 				row.Sessions = append(row.Sessions, id)
 			}
 		}
-		add(specRounds >= specRoundCap && isSpecRound(tk), flagSpecRoundCap)
+		add(reachedCap[row.ID], flagSpecRoundCap)
 		add(s.rounds-s.closeRounds >= manyRounds, flagManyRounds)
 		cluster := huhCount[row.ID] > 0 && (huhCount[row.ID] >= huhClusterTicket || huhTotal >= huhClusterMap)
 		add(cluster, flagHuhCluster)

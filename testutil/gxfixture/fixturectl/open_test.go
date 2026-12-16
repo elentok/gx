@@ -47,25 +47,49 @@ func assertNoSecrets(t *testing.T, printed string) {
 }
 
 func TestOpenPage(t *testing.T) {
-	var calls [][]string
-	var printed strings.Builder
-	if err := openPage(signedInOutput(), fakeBrowser(&calls, noFailure), &printed); err != nil {
-		t.Fatal(err)
-	}
-	want := [][]string{
+	signIn := [][]string{
 		{"-s=wt", "open", "about:blank"},
 		{"-s=wt", "run-code", cookieCode},
 		{"-s=wt", "goto", "https://127.0.0.1:1/"},
 		{"-s=wt", "run-code", waitForHeading},
-		{"-s=wt", "snapshot"},
 	}
-	if !slices.EqualFunc(calls, want, slices.Equal) {
-		t.Errorf("calls = %q, want %q", calls, want)
-	}
-	wantPrinted := "web_url: https://127.0.0.1:1/\nmock_url: http://127.0.0.1:2/\nbrowser_session: wt\npid: 11\n" +
-		"snapshot output <redacted> <redacted> <redacted>\n"
-	if printed.String() != wantPrinted {
-		t.Errorf("printed %q, want %q", printed.String(), wantPrinted)
+	facts := "web_url: https://127.0.0.1:1/\nmock_url: http://127.0.0.1:2/\nbrowser_session: wt\npid: 11\n"
+	for _, tc := range []struct {
+		name         string
+		withSnapshot bool
+		webkit       bool
+		wantCalls    [][]string
+		wantPrinted  string
+	}{
+		{"default prints only the facts", false, false, signIn, facts},
+		{
+			"snapshot appends the page", true, false,
+			append(slices.Clone(signIn), []string{"-s=wt", "snapshot"}),
+			facts + "snapshot output <redacted> <redacted> <redacted>\n",
+		},
+		{
+			"webkit picks the browser and blocks service workers before goto", false, true,
+			[][]string{
+				{"-s=wt", "open", "--browser=webkit", "about:blank"},
+				{"-s=wt", "run-code", blockServiceWorkers},
+				signIn[1], signIn[2], signIn[3],
+			},
+			facts,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls [][]string
+			var printed strings.Builder
+			if err := openPage(signedInOutput(), fakeBrowser(&calls, noFailure), &printed, tc.withSnapshot, tc.webkit); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.EqualFunc(calls, tc.wantCalls, slices.Equal) {
+				t.Errorf("calls = %q, want %q", calls, tc.wantCalls)
+			}
+			if printed.String() != tc.wantPrinted {
+				t.Errorf("printed %q, want %q", printed.String(), tc.wantPrinted)
+			}
+		})
 	}
 }
 
@@ -80,7 +104,7 @@ func TestOpenPage_CookieValueIsEncoded(t *testing.T) {
 		return []byte(strings.Join(args, " ")), nil
 	}
 	var printed strings.Builder
-	if err := openPage(info, echo, &printed); err != nil {
+	if err := openPage(info, echo, &printed, false, false); err != nil {
 		t.Fatal(err)
 	}
 	code := calls[1][len(calls[1])-1]
@@ -94,7 +118,7 @@ func TestOpenPage_CookieValueIsEncoded(t *testing.T) {
 		}
 		return nil, nil
 	}
-	err := openPage(info, failCookieStep, &printed)
+	err := openPage(info, failCookieStep, &printed, false, false)
 	if err == nil || strings.Contains(err.Error(), "quoted") {
 		t.Errorf("err = %v, want a failure without the cookie value", err)
 	}
@@ -105,14 +129,14 @@ func TestOpenPage_SignedOut(t *testing.T) {
 	var printed strings.Builder
 	info := signedInOutput()
 	info.Cookie, info.MockURL = "", ""
-	if err := openPage(info, fakeBrowser(&calls, noFailure), &printed); err != nil {
+	if err := openPage(info, fakeBrowser(&calls, noFailure), &printed, false, false); err != nil {
 		t.Fatal(err)
 	}
 	var verbs []string
 	for _, c := range calls {
 		verbs = append(verbs, c[1])
 	}
-	if want := []string{"open", "goto", "run-code", "snapshot"}; !slices.Equal(verbs, want) {
+	if want := []string{"open", "goto", "run-code"}; !slices.Equal(verbs, want) {
 		t.Errorf("verbs = %v, want %v", verbs, want)
 	}
 	if strings.Contains(printed.String(), "mock_url") {
@@ -121,23 +145,31 @@ func TestOpenPage_SignedOut(t *testing.T) {
 }
 
 func TestOpenPage_FailedStep(t *testing.T) {
-	steps := []struct{ name, verb string }{
-		{"open", "open"},
-		{"set cookie", "run-code"},
-		{"goto", "goto"},
-		{"wait", "run-code"},
-		{"snapshot", "snapshot"},
+	steps := []struct {
+		name, verb string
+		webkit     bool
+	}{
+		{"open", "open", false},
+		{"set cookie", "run-code", false},
+		{"goto", "goto", false},
+		{"wait", "run-code", false},
+		{"snapshot", "snapshot", false},
+		{"webkit block service workers", "run-code", true},
 	}
 	for i, step := range steps {
 		t.Run(step.name, func(t *testing.T) {
 			var calls [][]string
 			var printed strings.Builder
-			err := openPage(signedInOutput(), fakeBrowser(&calls, i), &printed)
+			failAt := i
+			if step.webkit {
+				failAt = 1
+			}
+			err := openPage(signedInOutput(), fakeBrowser(&calls, failAt), &printed, true, step.webkit)
 			if err == nil || !strings.Contains(err.Error(), step.verb+" failed") || !strings.Contains(err.Error(), step.verb+" output") {
 				t.Fatalf("err = %v, want the step name and its output", err)
 			}
-			if len(calls) != i+1 || calls[i][1] != step.verb {
-				t.Errorf("calls = %q, want to stop at call %d (%s)", calls, i, step.verb)
+			if len(calls) != failAt+1 || calls[failAt][1] != step.verb {
+				t.Errorf("calls = %q, want to stop at call %d (%s)", calls, failAt, step.verb)
 			}
 			assertNoSecrets(t, err.Error()+printed.String())
 		})

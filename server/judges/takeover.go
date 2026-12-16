@@ -2,6 +2,7 @@ package judges
 
 import (
 	"errors"
+	"io/fs"
 	"slices"
 
 	"github.com/elentok/gx/server/queue"
@@ -98,7 +99,21 @@ func (f *FollowUps) takenOverBy(judge string, held map[string]heldFollowUp, live
 		return false
 	}
 	if followUp, inFollowUps := held[rec.FollowUp]; inFollowUps {
-		cancel, _ := f.dropJudge(judge, followUp, true)
+		cancel, _, err := f.dropJudge(judge, followUp, true)
+		if !errors.Is(err, fs.ErrNotExist) {
+			return cancel
+		}
+		// The follow-up moved after the pass read it. A fresh lookup, since the
+		// pass's own may have loaded the project before the move.
+		moved := newLookup(f.d.Projects)
+		movedTo, err := movedFollowUp(moved, rec.FollowUp)
+		if err != nil {
+			if !errors.Is(err, errGone) {
+				f.d.Log.Warn("find the follow-up of a judge", "judge", judge, "err", err)
+			}
+			return cancel
+		}
+		cancel, _, _ = f.dropJudge(judge, movedTo, false)
 		return cancel
 	}
 	if rec.Settled && !live {
@@ -112,7 +127,7 @@ func (f *FollowUps) takenOverBy(judge string, held map[string]heldFollowUp, live
 		f.d.Log.Warn("find the follow-up of a judge", "judge", judge, "err", err)
 		return false
 	default:
-		cancel, handled = f.dropJudge(judge, followUp, false)
+		cancel, handled, _ = f.dropJudge(judge, followUp, false)
 	}
 	if handled && !live && !followUp.filed {
 		if err := f.records.settle(judge); err != nil {
@@ -123,26 +138,26 @@ func (f *FollowUps) takenOverBy(judge string, held map[string]heldFollowUp, live
 }
 
 // dropJudge is takenOverBy for a follow-up that was found. handled is false when
-// the follow-up is still the judge's, or clearing it failed.
-func (f *FollowUps) dropJudge(judge string, followUp heldFollowUp, inFollowUps bool) (cancel, handled bool) {
+// the follow-up is still the judge's, or clearing it failed, which err holds.
+func (f *FollowUps) dropJudge(judge string, followUp heldFollowUp, inFollowUps bool) (cancel, handled bool, err error) {
 	if followUp.tk.CurrentJudge != judge {
-		return true, true
+		return true, true, nil
 	}
 	if inFollowUps && (followUp.tk.Status == schema.StatusDraft || followUp.tk.Status == schema.StatusOpen) {
-		return false, false
+		return false, false, nil
 	}
 	if followUp.tk.JudgeState == schema.JudgeStateResult {
-		return false, true
+		return false, true, nil
 	}
-	err := schema.UpdateTicket(followUp.path, func(tk *schema.Ticket) {
+	err = schema.UpdateTicket(followUp.path, func(tk *schema.Ticket) {
 		if tk.CurrentJudge == judge {
 			clearJudge(tk)
 		}
 	})
-	if err != nil {
+	if err != nil && !(inFollowUps && errors.Is(err, fs.ErrNotExist)) {
 		f.d.Log.Warn("drop the result of a taken over follow-up", "judge", judge, "err", err)
 	}
-	return true, err == nil
+	return true, err == nil, err
 }
 
 var errGone = errors.New("follow-up is gone")

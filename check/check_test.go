@@ -259,6 +259,7 @@ func TestRepoChecksGuardSkillText(t *testing.T) {
 		".claude/skills/gx-only-e2es/SKILL.md": true,
 		".ai/index.md":                         true,
 		".ai/packages.md":                      true,
+		".ai/packages-server.md":               true,
 		"webui/e2e/CATALOG.md":                 true,
 		"docs/web-ui-security.md":              true,
 		"README.md":                            false,
@@ -485,8 +486,18 @@ func TestRunGuardsFirst(t *testing.T) {
 				if res.Exit != ExitFail || !strings.Contains(res.Render(), "guards failed") {
 					t.Errorf("exit = %d, summary:\n%s", res.Exit, res.Render())
 				}
+				wantCmd := "gx check --tests-on-red-guards"
+				if tc.since != "" {
+					wantCmd += " --since " + tc.since
+				}
+				if !strings.Contains(res.Render(), "run: "+wantCmd+"\n") {
+					t.Errorf("summary lacks the rerun command %q:\n%s", wantCmd, res.Render())
+				}
 			} else if !ran("test") || test.Status != StatusPass {
 				t.Errorf("test ran = %v, result = %+v, want a pass", ran("test"), test)
+			}
+			if !tc.wantSkipped && strings.Contains(res.Render(), "--tests-on-red-guards") {
+				t.Errorf("summary names --tests-on-red-guards without a skip:\n%s", res.Render())
 			}
 			if tc.kinds != nil {
 				return

@@ -116,6 +116,17 @@ func newTicketsAddCmd(d Deps) *cobra.Command {
 			}
 			return runTicketsAddBody(d, epicPath, parent, addSlug, body, flags, opts, addJSON, out, d.Stderr)
 		})
+	addCmd.Long = addCmd.Short + `.
+
+There is no --title flag. The title is the first "# " heading line of the body
+(lines inside code fences do not count); a leading "<id> — " in it is cut off
+when the title is shown. A body with no "# " line takes its title from the
+--slug words, humanized. Body shape:
+
+  # Fix the thing
+
+  ## What to build
+  ...`
 	addCmd.Flags().String("blocked-by", "", "with --body, set blocked_by (comma-separated ticket IDs; omitted means none)")
 	addCmd.Flags().String("type", "", "with --body, set the type field (default implement)")
 	addCmd.Flags().String("expected-context-window", "", "with --body, set expected_context_window")

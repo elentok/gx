@@ -4,6 +4,8 @@
 
 ### Changes
 
+- `gx brief --repeat` now prints a "slowest tests:" block with each test's max elapsed time over all runs.
+- `gx brief sort-failure` prints `slow: <test> (...)` when no run failed but the test took longer than the go-test slow limit, instead of calling it a flake.
 - A failed follow-up no longer gets its own sidebar row. Its project's waiting row now shows a red "N failed" count, or "N follow-ups failed" when nothing is waiting.
 
 ## v0.59.10 - 2026-12-16

@@ -202,6 +202,7 @@ skills/
   gx-tracker-follow-ups.md — tracker role file: follow-ups
   gx-tracker-forking.md — tracker role file: mid-flight forking
   gx-tracker-maps.md   — tracker role file: map epics and wayfinding
+  gx-tracker-frontmatter.md — tracker role file: the ticket frontmatter fields
   gx-tracker-questions.md — tracker role file: the question block
   gx-tracker-repair.md — tracker role file: repairing paused tickets
   gx-failing-tests.md  — the shared rule for sorting a failing test
@@ -212,7 +213,8 @@ skills/
   gx-to-tickets/
     SKILL.md            — planning: ticket breakdown, sizing, writer groups, the plan file
     publishing.md       — draft, writers, quiz, publish, read once the plan is written
-    writer.md           — how to write one ticket body, all a writer reads
+    writer.md           — how to write one ticket body, with writer-checks.md all a writer reads
+    writer-checks.md    — how a writer checks each claim and premise in a body
   gx-tdd/
     SKILL.md
     tests.md

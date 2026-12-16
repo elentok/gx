@@ -42,7 +42,7 @@ stop and fix the ticket's frontmatter before doing anything else.
   code-changing tickets with their title, status, scope and `## Spec deviations`), the range diff
   files (`range-<n>-<area>-<m>.diff`, the part of the diff that belongs to the tickets of digest
   `<n>`, listed per range under `## Range diff files` in `index.md`), `deviations.md` and
-  `late-tickets.md` (the tickets filed after this code-review ticket, without deviations). It prints `bundle:`, `index:`, `spec:` and `merge-base:`, the commit count and
+  `late-tickets.md` (the tickets filed after this code-review ticket, without deviations) and `rules.md` (the fixed reviewer rules, see step 3). It prints `bundle:`, `index:`, `rules:`, `spec:` and `merge-base:`, the commit count and
   the review skill paths; the commit list is only in `index.md`. It fails here — not inside a
   subagent — if the merge-base can't be resolved or the diff is empty. Do not run `git diff` or
   `git log` yourself.
@@ -53,7 +53,9 @@ stop and fix the ticket's frontmatter before doing anything else.
   three paths, not one failed `ls` per guess. When none exists, the epic's ticket bodies are the
   spec: the digests hold them. Read one ticket in full with `gx tickets show <addr>` only when its
   digest says it was shortened or lacks what you need; never loop over the epic's tickets. Either
-  way the spec resolves — the Spec axis always runs.
+  way the spec resolves — the Spec axis always runs. A spec the epic adds is listed in `index.md` as
+  `excluded (spec)` and is in no diff file: reviewers read it by its `spec:` path. To find line ranges
+  in a spec file, run one `rg -n '^#' <spec path>`; with no spec file there is no range.
 - <a id="slice-rule"></a>**Slice rule.** An `index.md` with a `## Slice stories` section marks the
   epic as one Slice of its Design, so the spec holds more than this epic builds. The Spec subagents
   and the triage consultant each get this: "Read `## Slice stories` in `index.md`. Only the Slice's
@@ -115,24 +117,24 @@ scratchpad directory (with a file write) and pass its path too.
 
 Each diff file is small enough to read in one Read. An area can have several chunks. A reviewer
 reads the index first, then each chunk of its own scope in full, once. If a read comes back cut,
-it reads the rest with `offset` and `limit`.
+it reads the rest with `offset` and `limit`; until then the chunk is read only in part. All reads
+come first and the report write comes last. A diff read after the write is listed under `Not read:`,
+or the reviewer rewrites the report after reading it. A chunk never opened is listed under
+`Not read:`, even when the reviewer looked at the digest or the live file instead.
 
-Every subagent prompt also says: "You must verify a suspicion before you report it: read the file,
-with one grep or one read. Do not flag something as possible or unverified. Drop it if you cannot
-confirm it. Don't run `git diff` or `git log -p`; the review files hold the diff."
-
-It also states the test rules: "Each ticket in the diff finished through its own finish gate: a
-green `gx check`, or follow-ups that name the failing tests. Do not run `gx check`, a whole package
-or a suite to confirm that tests pass. This covers each ticket's own run only: do not claim the
-merged branch is green. Do not rerun a test this prompt lists as already run; read its log. Run a
-test only to confirm one suspicion that a read or a grep cannot settle, and run it narrowly through
-`gx brief` (Go: `gx brief go-test -run <Test> <pkg>`, one package; web: `gx brief -C <web dir>
-vitest <paths>`). Never use a raw `go test`, and never pipe or `tail` the output. For the full text
-of a failure, use `gx brief failures <log> <test>`."
+**Shared rules.** The bundle holds `rules.md`: the verify rule (verify a suspicion with one grep or
+one read before reporting it), the test rules (no `gx check` or suite run, no rerun of a listed test,
+narrow `gx brief` runs only), the test-gap rule and the report-file rules. Every Quality and Spec
+subagent prompt and the consultant prompt gives the `rules.md` path with one line: "Read rules.md
+first and follow it." Never type those rules into a prompt yourself.
 
 When you ran any test yourself before the launch, each subagent prompt names the command, the result
 and the log path (the last line of the `gx brief` output). When you ran none, the prompt says
 nothing about your own runs.
+
+Every subagent prompt also carries the rg rule: "Give `rg` an explicit path, as in `rg PATTERN .` or
+`rg PATTERN path/to/dir`. A `-g`/`--glob` or `--type` flag is not a path. Run one search per call, so
+a refusal does not drop other commands."
 
 ### Launch
 
@@ -159,15 +161,10 @@ a Quality reviewer, `cr-spec-<range>.md` for a Spec reviewer. A subagent report 
 starts with `report`, `summary`, `findings` or `analysis`. A re-dispatch that needs a new path keeps
 the prefix and adds a suffix.
 
-The subagent writes its report there with a file write (Write). The report's first heading is
-`### Quality / <skill-name>` or `### Spec / <range>`, so the file carries its label. It uses `###` or
-deeper headings only, so it cannot break the ticket's `##` sections. Say all of this in each prompt,
-and say that the report file is the one exception to a reviewer skill's "You only read. Do not edit
-files" and that a successful write takes the place of the skill's "return the findings" step.
-
-Each prompt also says: "If the write is refused, do not retry under another name and do not write
-through the shell. Reply with the whole report as text, with its headings and its trailing `Not read:`
-line (and `Covered:` line, if your brief asks for one)." When a reply holds the report, save that
+The subagent writes its report there with a file write (Write). Its first heading
+(`### Quality / <skill-name>` or `### Spec / <range>`), the `###` or deeper headings rule, the
+exception to a reviewer skill's read-only rule and the refused-write fallback are in `rules.md`, so
+the prompt only gives the path and the `rules.md` pointer. When a reply holds the report, save that
 reply to the assigned path with a file write (Write), unchanged: no trimming, rewording, summarizing
 or reordering. Do not judge its findings. This is the one exception to "Do not read the reviewer
 reports yourself".
@@ -180,29 +177,31 @@ reports yourself".
   the `deviations.md` path and the digest paths, with the rule: "Drop a finding the spec or tickets require. If you
   still think it is worth raising, list it under a `Spec-mandated` heading, with no severity."
 - The brief: "Report findings as a list — file, line/hunk, summary, severity, suggested fix. Under
-  500 words. The severity is one of `critical`, `high` or `medium`; drop anything lower. End with a
-  last line `Not read: none` or `Not read: <diff files, or none>`: a comma-separated list of the diff
-  file names of each chunk of your scope you did not read in full (a chunk read only in part is
-  listed), with nothing else on that line. Put any explanation on a separate `Read note:` line above
-  it. Neither line is counted in the cap. Write this to your report file. Reply with the report path
-  plus the `Not read:` line, not the report."
-- The test-gap rule: "Open verify tickets own test gaps. Report a missing test only when no open verify
-  ticket covers that story. Read verify tickets only when you have a test gap to report. Then list
-  what each one covers in one call, `gx tickets show <epic> --section Stories`. Read one verify
-  ticket by its address only when that list does not settle it, and read it whole, never through
-  `head`."
+  500 words. The severity is one of `critical`, `high` or `medium`; drop anything lower. Finish
+  every read before you write the report; a cut Read leaves a chunk partly read until you read the
+  rest with `offset` and `limit`, and a chunk read after the write or never opened goes under
+  `Not read:`. End with the
+  `Not read:` line as `rules.md` describes. Write this to your report file. Reply with the report
+  path plus the `Not read:` line, not the report."
+- The `rules.md` path: "Read rules.md first and follow it."
 
 **Spec subagents** (one per ticket digest, whatever the configured skill list holds) each also get:
 
 - The path of the spec resolved in step 1 — `docs/specs/<epic-slug>.md` (or the legacy `spec.md`).
-  When there is none, the digest stands in for it.
+  When there is none, the digest stands in for it and there is no range to pass.
+- The spec line range to read, as "about lines A-B": the design-constraint lines, plus the Slice's own
+  stories when the [Slice rule](#slice-rule) applies, never the whole spec. Add: "Read the spec with
+  the Read tool, using `offset` and `limit` on that range. Never `cat` the spec or print it through a
+  shell command. Read more of it only when the range does not settle a finding."
 - The `index.md` path and, when it applies, the [Slice rule](#slice-rule). It limits items (a) and
   (b) of the brief below.
 - Its range's diff files, as `index.md` lists them under `## Range diff files`. Give it no whole
   `diff-<area>-<n>.diff` file. Add: "Your scope is these range files. Other ranges' files are not in
   your diff, so check the worktree before you report a requirement as missing."
 - Its range's digest path. The digest holds the range's tickets and their deviation lines, so add:
-  "Read the digest instead of looping `gx tickets show`." Do not pass it `deviations.md`.
+  "Read the digest instead of looping `gx tickets show`." The last range's digest also lists the
+  deviation lines of verify and merge tickets; they are claims to check like the others. Do not pass
+  it `deviations.md`.
 - The `late-tickets.md` path, for the tickets filed after this one. They are follow-ups of the
   review, not scope creep.
 - With the digest's deviation lines: "These are claims to check, not exclusions. Verify each
@@ -210,18 +209,12 @@ reports yourself".
 - The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour
   in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where
   the implementation looks wrong. Quote the spec line — or the ticket address and line — for each
-  finding. Under 400 words of findings, then a line
-  `Covered: <addresses reviewed> of <R> code-changing tickets` and a last line
-  `Not read: none` or `Not read: <diff files, or none>`: a comma-separated list of the diff file
-  names of each chunk of your scope you did not read in full (a chunk read only in part is listed),
-  with nothing else on that line. Put any explanation (which part was read, which ticket's hunks,
-  why) on a separate `Read note:` line above it. Neither line is counted in the cap. Write this to your report file. Reply with the report path
-  plus the `Covered:` and `Not read:` lines, not the report."
-- The test-gap rule: "Open verify tickets own test gaps. Report a missing test only when no open verify
-  ticket covers that story. Read verify tickets only when you have a test gap to report. Then list
-  what each one covers in one call, `gx tickets show <epic> --section Stories`. Read one verify
-  ticket by its address only when that list does not settle it, and read it whole, never through
-  `head`."
+  finding. Finish every read before you write the report; a cut Read leaves a chunk partly read until
+  you read the rest with `offset` and `limit`, and a chunk read after the write or never opened goes
+  under `Not read:`. Under 400 words of findings, then the `Covered: <addresses reviewed> of <R> code-changing
+  tickets` line and the `Not read:` line as `rules.md` describes. Write this to your report file.
+  Reply with the report path plus the `Covered:` and `Not read:` lines, not the report."
+- The `rules.md` path: "Read rules.md first and follow it."
 
 A Spec subagent's range is its digest's range, so ranges never overlap. `<R>` is the ticket count of
 that range; `<M>` is only the epic total. With no digest (M is 0), run one Spec subagent with the spec
@@ -258,11 +251,10 @@ it the paths it would otherwise hunt for: the output of `gx tickets root`, the s
 is one), the review file paths from step 3 (the whole diff files, not the range files), and, for a finding that touches
 `webui/e2e/*.e2e.ts`, the `gx-playwright-tests` skill and the `.ai/index.md` Testing section. Tell it to verify a claim with one grep or one read, not to
 re-run searches the reviewers already ran. The reachability proof of a bug below is the exception: it
-reads as much of the call path as the proof needs. Give it the same test rules as the Quality
-and Spec subagents, including the test runs you made yourself, with command, result and log path: no `gx check`
-or suite run to confirm tests pass, no rerun of a listed test, and a narrow `gx brief` run (never a
-raw `go test`, never a pipe or `tail`) only when a read or a grep cannot settle a claim, such as the
-reachability proof. Ask it to:
+reads as much of the call path as the proof needs. Give it the `rules.md` path with "Read rules.md
+first and follow it", the same as the Quality and Spec subagents, plus the test runs you made
+yourself, with command, result and log path. It also gets the rg path rule: give `rg` an explicit path (a glob or type flag
+is not a path), one search per call. Ask it to:
 
 - Treat a finding that only restates a known spec deviation as **rejected** (reason: deliberate
   deviation, with the ticket address), but only after checking the deviation against the code. Keep
@@ -303,9 +295,8 @@ reachability proof. Ask it to:
 
 The consultant only advises: it is read-only except for its own file, at a scratchpad path you give
 it. It writes its result there with a file write (Write), under `###` or deeper headings, and replies
-with that path plus verdict lines (one per finding: id, verdict, short title), not the result. Tell
-it: "If the write is refused, do not retry under another name and do not write through the shell.
-Reply with the whole result as text." Save such a reply unchanged to the consultant path with a file
+with that path plus verdict lines (one per finding: id, verdict, short title), not the result. Its
+refused-write fallback is in `rules.md` ("Reply with the whole result as text"). Save such a reply unchanged to the consultant path with a file
 write (Write). That file is the input to steps 5 to 7.
 
 ## 5. Turn approved findings into tickets

@@ -167,6 +167,12 @@ test("a busy turn with no tasks shows the header only", () => {
   expect(container.querySelector("[data-live]")).toBeTruthy()
 })
 
+test("the card is named working-card in a page's mock", () => {
+  const { container } = renderThemed(<WorkingCard tasks={[task({})]} />)
+  expect(container.querySelectorAll("[data-mock-part='working-card']").length).toBe(1)
+  expect(container.querySelector("[data-mock-part='card']")).toBeNull()
+})
+
 test("an idle turn shows the rows with no Working row and no moving border", () => {
   const { container } = renderThemed(<WorkingCard tasks={[task({})]} />)
   expect(rows().length).toBe(1)

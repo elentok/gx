@@ -93,14 +93,15 @@ func TestDecorateDesignCard_CreateTickets(t *testing.T) {
 	impl := &wire.EpicListRow{Address: "proj:map-impl", Total: 4}
 	var row wire.EpicListRow
 	row.Address, row.ProgressStep = "proj:map", wire.ProgressCreateTickets
-	decorateDesignCard(&row, m, impl, tickets.Epic{}, designActivity{running: true})
+	cards := []sliceCard{{row: *impl}}
+	decorateDesignCardSlices(&row, m, cards, designActivity{running: true})
 	if !row.Working || row.WorkingWord != "Creating tickets" || row.WorkKind != wire.WorkKindDesign ||
 		row.StatusWords != "Creating tickets (4 so far)..." || row.RingProgress != 0 {
 		t.Fatalf("idle session: %+v", row)
 	}
 
 	row = wire.EpicListRow{Address: "proj:map", ProgressStep: wire.ProgressCreateTickets}
-	decorateDesignCard(&row, m, impl, tickets.Epic{}, designActivity{})
+	decorateDesignCardSlices(&row, m, cards, designActivity{})
 	if row.Working || row.StatusWords != "Designing" || row.Reason != "No design session is running" ||
 		strings.Contains(row.StatusWords, "so far") {
 		t.Fatalf("no session: %+v", row)
@@ -133,6 +134,9 @@ func TestDecorateDesignCardSlices_QuestionWinsAndTotalsSum(t *testing.T) {
 	decorateDesignCardSlices(&row, m, cards, designActivity{running: true})
 	if row.StatusWords != "Creating tickets (5 so far)..." {
 		t.Errorf("status words = %q, want the sum over both Slices", row.StatusWords)
+	}
+	if want := []string{"proj:map", "proj:map-impl", "proj:map-part-2"}; !slices.Equal(row.Addresses, want) {
+		t.Errorf("create-tickets addresses = %v, want %v", row.Addresses, want)
 	}
 }
 
@@ -180,12 +184,11 @@ func TestDecorateDesignCard_Planning(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			row := wire.EpicListRow{Address: "proj:map", ProgressStep: wire.ProgressCreateTickets}
-			var impl *wire.EpicListRow
+			var cards []sliceCard
 			if len(c.impl.Tickets) > 0 {
-				impl = &wire.EpicListRow{Address: "proj:map-impl", Total: len(c.impl.Tickets)}
-				row.ProgressStep = wire.ProgressCreateTickets
+				cards = []sliceCard{{row: wire.EpicListRow{Address: "proj:map-impl", Total: len(c.impl.Tickets)}, epic: c.impl}}
 			}
-			decorateDesignCard(&row, c.m, impl, c.impl, c.act)
+			decorateDesignCardSlices(&row, c.m, cards, c.act)
 			if row.Working != c.work || row.StatusWords != c.words {
 				t.Fatalf("working %v words %q, want %v %q", row.Working, row.StatusWords, c.work, c.words)
 			}

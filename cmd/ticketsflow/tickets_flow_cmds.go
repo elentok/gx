@@ -88,6 +88,7 @@ func newTicketsFollowUpCmd(d Deps) *cobra.Command {
 			"prints \"no matches\".\n\n" +
 			"With --queries-file and --out, write the 10 best hits of each query, across all groups, to the --out file, each with the\n" +
 			"first line of its ## Problem. In the queries file, a \"=== <id>\" line starts a query and the lines under it are its text.\n" +
+			"The id is one word with no spaces; any other line, such as \"=== RUN   TestX\", is query text.\n" +
 			"This form takes no words, --query or --all.",
 		Args: cobra.ArbitraryArgs,
 		RunE: func(c *cobra.Command, args []string) error {
@@ -104,7 +105,7 @@ func newTicketsFollowUpCmd(d Deps) *cobra.Command {
 			return runTicketsFollowUpCandidates(d, followUpProject, followUpQueriesFile, followUpOut, c.OutOrStdout())
 		},
 	}
-	followUpSearchCmd.Flags().StringVar(&followUpQueriesFile, "queries-file", "", "file of \"=== <id>\" queries; write each one's best hits to --out")
+	followUpSearchCmd.Flags().StringVar(&followUpQueriesFile, "queries-file", "", "file of \"=== <id>\" queries (the id is one word, no spaces); write each one's best hits to --out")
 	followUpSearchCmd.Flags().StringVar(&followUpOut, "out", "", "file that --queries-file writes to")
 	followUpSearchCmd.Flags().StringArrayVar(&followUpQueries, "query", nil, "an extra query (repeatable); each query with no hit prints \"no matches: <query>\"")
 	followUpSearchCmd.Flags().BoolVar(&followUpSearchAll, "all", false, "print every open, test-health and archived hit, not just 10")

@@ -40,7 +40,7 @@ bare-repo checkout with linked worktrees keeps one shared root at the bare repo'
 
 - **`<root>/<epic-slug>/issues/*.md`** — the tickets themselves. Source of truth for status,
   `blocked_by`, and `parent` (the only edge — fork subtrees are derived from it, never stored). See
-  gx-local-tracker.md for the field reference.
+  gx-tracker-frontmatter.md for the field reference.
 - **`<root>/<epic-slug>/run-log.jsonl`** — the append-only scheduler/iteration event log
   (`ralphloop/runlog/eventlog.go`). One JSON line per event: `iteration-started`/`-finished`,
   `cherry-picked`, `conflict-hit`/`-resolved`, `paused-smart-zone`, `verify-cap-stopped`, `paused-rate-limit`,
@@ -83,7 +83,7 @@ bare-repo checkout with linked worktrees keeps one shared root at the bare repo'
 2. Run `gx tickets filter-run-log <epic> --ticket <id>`, filtered to the ticket(s) in question.
    Then run it without `--ticket`, with `--event scheduler-scan --tail 1`: that entry's `scan` list
    gives every ticket's decision and reason as of the latest pass.
-3. Read the affected ticket with `gx tickets show <addr>` and check it against gx-local-tracker.md's
+3. Read the affected ticket with `gx tickets show <addr>` and check it against gx-tracker-frontmatter.md's
    field reference — most "queued but stuck" reports are a frontmatter field (`parent`,
    `blocked_by`, `status`) not doing what the UI implies, not a scheduler logic bug.
 4. If the symptom is inside one agent session (hung, wrong edit, crashed), pull that iteration's

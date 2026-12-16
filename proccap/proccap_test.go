@@ -9,17 +9,31 @@ import (
 	"testing"
 )
 
+func runSh(script string, args ...string) ([]byte, error) {
+	return exec.Command("sh", append([]string{"-c", script, "sh"}, args...)...).Output()
+}
+
 func TestCappedCommand_LimitAboveTheHardLimitFallsBackToIt(t *testing.T) {
 	t.Parallel()
 	name, args := CappedCommand(1_000_000, "sh", []string{"-c", "ulimit -S -u"})
 	// The outer shell lowers the hard limit, as a capped test run does.
-	cmd := exec.Command("sh", append([]string{"-c", `ulimit -S -u 500 && ulimit -H -u 1000 && exec "$@"`, "sh", name}, args...)...)
-	out, err := cmd.Output()
+	out, err := runSh(`ulimit -S -u 500 && ulimit -H -u 1000 && exec "$@"`, append([]string{name}, args...)...)
 	if err != nil {
 		t.Fatalf("capped command failed under a lower hard limit: %v", err)
 	}
 	if got := strings.TrimSpace(string(out)); got != "1000" {
 		t.Errorf("soft limit = %q, want the hard limit 1000", got)
+	}
+}
+
+func TestCappedCommand_NoCapAtAllFailsTheLaunch(t *testing.T) {
+	t.Parallel()
+	out, err := runSh("ulimit() { return 1; }; "+cappedScript(1000), "echo", "ran")
+	if err == nil {
+		t.Errorf("launch succeeded with no cap applied, output %q", out)
+	}
+	if strings.Contains(string(out), "ran") {
+		t.Errorf("program ran uncapped: %q", out)
 	}
 }
 

@@ -97,7 +97,8 @@ Then, while working:
 - **Prefer the project's LSP tooling to grepping**. A references lookup answers in 3 lines what a
   grep returns kilobytes for.
 - **Delegate any survey wider than ~3 files** to a subagent - you keep the conclusion, not the file
-  dumps.
+  dumps. After starting it, wait as
+  [Skill conventions](../gx-local-tracker.md#skill-conventions) says.
 - **Change any file with a file edit (Edit) or file write (Write), never a shell command** (python/sed heredocs, `cat >`,
   `cat >>`, `sed -i`). This covers scratch files and ticket bodies too: write the file first, then
   use it. The guard hook rejects these calls, and a batched call may be half-applied by then. A
@@ -541,7 +542,7 @@ in the `gx-only-e2es` skill.
 2. **Green.** Make the change, or restore the broken line, and see the flow pass.
 3. **Diff review.** [Check the diff against the ticket](#check-the-diff-against-the-ticket), and
    finish any cleanup or refactor you still want, so the product code is settled.
-4. **Format and lint.** Run `gx check --kind format,lint` and fix what it reports. Exit 3 (no
+4. **Format and lint.** Run `gx check --kind format,lint,guards` and fix what it reports. Exit 3 (no
    applicable checks) is not a failure. In a changed-file run the format kind rewrites files. This
    run does not replace the final `gx check`.
 5. **Repeat runs.** `--repeat-each 20`, on new or rewritten flows only

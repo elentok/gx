@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -69,11 +70,19 @@ func inputsTable(t *testing.T, f *evolveFixture) InputsTable {
 // baselineAndVerify writes 5 baseline runs of 100 s and a verify run of verifyMS.
 func baselineAndVerify(t *testing.T, data string, verifyMS int64) {
 	t.Helper()
+	baselineAndLoadedVerify(t, data, verifyMS, 0, 0)
+}
+
+// baselineAndLoadedVerify is baselineAndVerify with the load the verify run was under.
+func baselineAndLoadedVerify(t *testing.T, data string, verifyMS int64, loadStart, loadEnd float64) {
+	t.Helper()
 	var recs []check.Record
 	for i := range 5 {
 		recs = append(recs, fullRun(fmt.Sprintf("b%d", i), claimBase.Add(-time.Duration(10-i)*time.Hour), "main", "t0", 100_000))
 	}
-	recs = append(recs, fullRun("v1", claimBase.Add(time.Hour), "ralph-loop/epic-item-09", "t1", verifyMS))
+	verify := fullRun("v1", claimBase.Add(time.Hour), "ralph-loop/epic-item-09", "t1", verifyMS)
+	verify.LoadStart, verify.LoadEnd = loadStart, loadEnd
+	recs = append(recs, verify)
 	writeJSONL(t, filepath.Join(data, "check", "proj.jsonl"), recs)
 }
 
@@ -230,6 +239,49 @@ func TestEvolveInputs_NoRecordNoRows(t *testing.T) {
 	table := inputsTable(t, f)
 	if len(table.Slower) != 0 || len(table.Flakes) != 0 {
 		t.Errorf("rows = %+v %+v", table.Slower, table.Flakes)
+	}
+}
+
+func TestEvolveInputs_SlowerRowCarriesTheRunsLoad(t *testing.T) {
+	t.Parallel()
+	cpus := fmt.Sprintf("on %d cores", runtime.NumCPU())
+	for _, tc := range []struct {
+		name         string
+		start, end   float64
+		loaded       bool
+		wantLoadText string
+	}{
+		{"quiet", 1, 2, false, "load 1.0 to 2.0 " + cpus + ")"},
+		{"high", 1000, 1000, true, "load 1000.0 to 1000.0 " + cpus + ", loaded)"},
+		{"old record without load", 0, 0, false, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f, data := checksFixture(t)
+			baselineAndLoadedVerify(t, data, 140_000, tc.start, tc.end)
+			table := inputsTable(t, f)
+			if len(table.Slower) != 1 {
+				t.Fatalf("slower = %+v, want 1 row", table.Slower)
+			}
+			s := table.Slower[0]
+			if s.LoadStart != tc.start || s.LoadEnd != tc.end || s.Loaded != tc.loaded {
+				t.Errorf("row = %+v, want load %v to %v, loaded %v", s, tc.start, tc.end, tc.loaded)
+			}
+			var out bytes.Buffer
+			if err := runEvolveInputs(f.env, &out, "proj:epic", false); err != nil {
+				t.Fatal(err)
+			}
+			text := out.String()
+			if tc.wantLoadText != "" && !strings.Contains(text, tc.wantLoadText) {
+				t.Errorf("output lacks %q:\n%s", tc.wantLoadText, text)
+			}
+			if tc.wantLoadText == "" && strings.Contains(text, ", load ") {
+				t.Errorf("output shows a load for a record without one:\n%s", text)
+			}
+			if got := strings.Contains(text, ", loaded)"); got != tc.loaded {
+				t.Errorf("output marks loaded = %v, want %v:\n%s", got, tc.loaded, text)
+			}
+		})
 	}
 }
 

@@ -206,7 +206,6 @@ export function AgentChat({
   const questions = view === "questions"
   const working = (
     <WorkingCard
-      mockPart="working-card"
       working={busy ? {} : undefined}
       tasks={chat.tasks}
       current={chat.current}

@@ -54,7 +54,7 @@ func TestPrune_HeadlessDirsArePrunedUnderAPtyConfig(t *testing.T) {
 	if err := ticketops.Claim(ticket); err != nil {
 		t.Fatal(err)
 	}
-	if err := ticketops.Pause(filepath.Join(store, "proj"), "epic-a", "01", ticket, events.IterationError, "stuck", runlog.Event{}); err != nil {
+	if err := ticketops.Pause(filepath.Join(store, "proj"), "epic-a", "01", ticket, events.IterationError, "stuck", runlog.Event{}, ticketops.PauseOpts{}); err != nil {
 		t.Fatal(err)
 	}
 	root := t.TempDir()

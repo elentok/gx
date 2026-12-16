@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/brief/childproc"
+	"github.com/elentok/gx/brief/snapshot"
 )
 
 const playwrightConfig = "e2e/playwright.config.ts"
@@ -28,7 +29,8 @@ const playwrightUsage = `usage: gx brief -C webui playwright [file.e2e.ts[:line]
   Do not mix numbers with -g.
   Select a flow by title with -g; other bare text is refused.
   List flow titles: gx brief -C webui playwright --list disk.e2e.ts
-  A run that names no test file is refused; --all runs the whole suite.`
+  A run that names no test file is refused; --all runs the whole suite.
+  --snapshot prints every failure's page snapshot, not only a locator timeout's.`
 
 // buildWeb is a variable so tests do not run make.
 var buildWeb = func(env []string, root string, stop <-chan struct{}) error {
@@ -100,7 +102,7 @@ func (Playwright) Plan(env []string, dir string, args []string) (Invocation, err
 	if !all && !slices.Contains(args, "--list") && !slices.ContainsFunc(args, playwrightFileArg.MatchString) {
 		return Invocation{}, errors.New("brief: name a test file (gx brief -C webui playwright disk.e2e.ts 76), or pass --all to run the whole suite")
 	}
-	args = slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == "--all" })
+	args = slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == "--all" || a == "--snapshot" })
 	bin, err := findNodeBin(dir, "playwright")
 	if err != nil {
 		return Invocation{}, err
@@ -276,88 +278,9 @@ func readSpecs(path string) []reportSpec {
 	return specs
 }
 
-var locatorQuoted = regexp.MustCompile(`'([^']{2,})'|"([^"]{2,})"`)
-
-// snapshotExcerpt returns the lines of an error-context.md worth printing, up to
-// maxUnitLines: those that contain a string quoted in the failure's Locator
-// line, then the cause lines (see snapshotCause). Without a match (a regex
-// locator has no quoted string) it starts with the page head (see pageHead).
 func snapshotExcerpt(failure, context string) []string {
-	if context == "" {
-		return nil
-	}
-	var terms []string
-	for l := range strings.SplitSeq(failure, "\n") {
-		if rest, ok := strings.CutPrefix(strings.TrimSpace(l), "Locator:"); ok {
-			for _, m := range locatorQuoted.FindAllStringSubmatch(rest, -1) {
-				terms = append(terms, strings.ToLower(m[1]+m[2]))
-			}
-		}
-	}
-	var out []string
-	add := func(lines []string, limit int, match func(low string) bool) {
-		for _, l := range lines {
-			if len(out) >= limit {
-				return
-			}
-			if match(strings.ToLower(l)) && !slices.Contains(out, l) {
-				out = append(out, l)
-			}
-		}
-	}
-	named := func(low string) bool {
-		return slices.ContainsFunc(terms, func(t string) bool { return strings.Contains(low, t) })
-	}
-	var all []string
-	for l := range strings.SplitSeq(context, "\n") {
-		all = append(all, strings.TrimRight(l, " \r"))
-	}
-	// The error details repeat the locator, so only the page can say whether it
-	// matched.
-	page := pageSnapshot(all)
-	if slices.ContainsFunc(page, func(l string) bool { return named(strings.ToLower(l)) }) {
-		add(all, maxUnitLines, named)
-		add(all, maxUnitLines, snapshotCause.MatchString)
-		return out
-	}
-	out = slices.Clone(pageHead(page))
-	add(page, len(out)+maxUnitLines, snapshotCause.MatchString)
-	return out
+	return snapshot.Excerpt(failure, context, maxUnitLines)
 }
-
-// pageSnapshot is the yaml block of an error-context.md, or all of lines.
-func pageSnapshot(lines []string) []string {
-	start := slices.Index(lines, "```yaml")
-	if start < 0 {
-		return lines
-	}
-	lines = lines[start+1:]
-	if end := slices.Index(lines, "```"); end >= 0 {
-		lines = lines[:end]
-	}
-	return lines
-}
-
-var mainBlock = regexp.MustCompile(`^\s*- '?main\b`)
-
-// pageHead returns up to maxUnitLines lines of the page's main block or page.
-func pageHead(page []string) []string {
-	if start := slices.IndexFunc(page, mainBlock.MatchString); start >= 0 {
-		page = page[start:]
-		indent := indentOf(page[0])
-		if end := slices.IndexFunc(page[1:], func(l string) bool { return indentOf(l) <= indent }); end >= 0 {
-			page = page[:end+1]
-		}
-	}
-	return page[:min(len(page), maxUnitLines)]
-}
-
-func indentOf(l string) int { return len(l) - len(strings.TrimLeft(l, " ")) }
-
-// snapshotCause matches a snapshot line that says why a flow failed even when
-// the locator does not name it: an alert or status text such as "Saving
-// stopped: ...". Lowercase, as it is matched against lowered lines.
-var snapshotCause = regexp.MustCompile(`\b(alert|stopped|failed|error|cannot|unable)\b`)
 
 // splitFlowNumbers separates the bare flow numbers of args from the rest: a
 // number after a value flag is its value, after a boolean flag a flow. Mixing

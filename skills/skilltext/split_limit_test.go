@@ -144,11 +144,11 @@ func TestToTicketsDryRunAndWriterLines(t *testing.T) {
 }
 
 func TestToTicketsSeamReach(t *testing.T) {
-	text := normalizeSpace(readFile(t, "gx-to-tickets/writer.md"))
+	text := normalizeSpace(readFile(t, "gx-to-tickets/writer-checks.md"))
 	i := strings.Index(text, "**Seam reach**")
 	j := strings.Index(text, "**Literal commands**")
 	if i < 0 || j < i {
-		t.Fatal("gx-to-tickets/writer.md has no **Seam reach** rule before **Literal commands**")
+		t.Fatal("gx-to-tickets/writer-checks.md has no **Seam reach** rule before **Literal commands**")
 	}
 	for _, anchor := range []string{"`package x_test`", "internal or external", "existing helper", "`expected_context_window`"} {
 		if !strings.Contains(text[i:j], anchor) {

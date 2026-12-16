@@ -158,11 +158,18 @@
     },
     "ticket": "gx:better-triage-impl/46a13",
     "shape": "writing",
-    "parts": [
-      "followups-card"
+    "additional_hooks": [
+      {
+        "part": "followups-ring",
+        "selector": "[data-focus=\"follow-ups:demo\"] svg circle[pathLength]"
+      }
     ],
-    "known_gap": [
-      {"part": "followups-card", "property": "stroke", "required": true, "reason": "The hook is on the card. Both cards have stroke none and the ring arc has no hook."}
+    "parts": [
+      "followups-card",
+      "followups-ring"
+    ],
+    "expect": [
+      {"part": "followups-ring", "property": "stroke", "verdict": "diff"}
     ]
   },
   {
@@ -175,20 +182,13 @@
     "commit": "f2830fece",
     "flow": "worktree-diff",
     "hook_injected": {
-      "part": "commits-button",
-      "selector": "[data-testid=\"commits-disclosure\"] > button[aria-expanded=\"true\"]"
+      "part": "commits-list",
+      "selector": "[data-testid=\"commits-disclosure\"] > button[aria-expanded=\"true\"] + div"
     },
     "ticket": "gx:better-diff-impl/30a",
     "shape": "default",
     "parts": [
-      "commits-list",
-      "commits-button"
-    ],
-    "additional_hooks": [
-      {
-        "part": "commits-list",
-        "selector": "[data-testid=\"commits-disclosure\"] > button[aria-expanded=\"true\"] + div"
-      }
+      "commits-list"
     ],
     "expect": [
       {"part": "commits-list", "property": "background", "verdict": "diff"},
@@ -212,6 +212,9 @@
     ],
     "expect": [
       {"part": "reason", "property": "child-count", "verdict": "diff", "expected": "1", "actual": "0"}
+    ],
+    "known_gap": [
+      {"part": "reason", "property": "font-family", "required": false, "reason": "The unhooked child's font family is not compared because the helper does not match unhooked children one by one."}
     ]
   },
   {

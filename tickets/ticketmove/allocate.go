@@ -134,7 +134,7 @@ var archivedOneOffsDirRe = regexp.MustCompile(
 // spent (see spentIDs), which is read from disk.
 func NextTicketID(epic tickets.Epic, parent string) (string, error) {
 	existing := epic.Tickets
-	if (epic.Name == tickets.OneOffsEpic || epic.Name == tickets.FollowUpsEpic) && epic.Path != "" {
+	if (epic.Name == tickets.OneOffsEpic || isFollowUpsEpic(epic.Name)) && epic.Path != "" {
 		spent, err := spentIDs(filepath.Dir(epic.Path), epic.Name)
 		if err != nil {
 			return "", err
@@ -251,14 +251,21 @@ func nextNumber(existing []tickets.Ticket, prefix string) int {
 	return max + 1
 }
 
+// isFollowUpsEpic reports whether name is one of the two epics that share the
+// follow-up number space.
+func isFollowUpsEpic(name string) bool {
+	return name == tickets.FollowUpsEpic || name == tickets.ArchivedFollowUpsEpic
+}
+
 // spentIDs is the ids of epicName (one-offs or follow-ups) the project has
 // spent outside that live epic, as tickets carrying at least Identifier and
 // Number: every address in epicName that a live, archived or aged-out ticket
 // names as an earlier one, and the own id of a ticket that left under its own
 // number. For one-offs those are the one-offs archive, the aged-out tickets and
-// every one-offs folder under .archive; for follow-ups only an archived
-// follow-ups epic, since follow-ups-archived numbers its tickets itself. An
-// address stays answerable after its ticket moved, so it is never reused.
+// every one-offs folder under .archive. follow-ups and follow-ups-archived share
+// one number space, so for either the spent ids are the live tickets of both
+// and the follow-ups folder under .archive. An address stays answerable after
+// its ticket moved, so it is never reused.
 func spentIDs(projectDir, epicName string) ([]tickets.Ticket, error) {
 	live, err := tickets.Load(projectDir)
 	if err != nil {
@@ -280,15 +287,17 @@ func spentIDs(projectDir, epicName string) ([]tickets.Ticket, error) {
 			named = append(named, a.Ticket)
 		}
 	}
+	followUps := isFollowUpsEpic(epicName)
 	for _, e := range live {
-		if epicName == tickets.OneOffsEpic && e.Name == tickets.ArchivedOneOffsEpic {
+		if (epicName == tickets.OneOffsEpic && e.Name == tickets.ArchivedOneOffsEpic) ||
+			(followUps && isFollowUpsEpic(e.Name)) {
 			spent = append(spent, e.Tickets...)
 		}
 		named = append(named, e.Tickets...)
 	}
 	for _, e := range archived {
 		if (epicName == tickets.OneOffsEpic && archivedOneOffsDirRe.MatchString(e.Name)) ||
-			(epicName == tickets.FollowUpsEpic && e.Name == tickets.FollowUpsEpic) {
+			(followUps && e.Name == tickets.FollowUpsEpic) {
 			spent = append(spent, e.Tickets...)
 		}
 		named = append(named, e.Tickets...)
@@ -296,7 +305,7 @@ func spentIDs(projectDir, epicName string) ([]tickets.Ticket, error) {
 	for _, t := range slices.Concat(spent, named) {
 		for _, address := range tickets.NamedAddresses(t) {
 			a, err := tickets.ParseAddress(address, tickets.AddressContext{})
-			if err != nil || a.Epic != epicName {
+			if err != nil || (a.Epic != epicName && !(followUps && isFollowUpsEpic(a.Epic))) {
 				continue
 			}
 			if m := parentIDRe.FindStringSubmatch(a.ID); m != nil {

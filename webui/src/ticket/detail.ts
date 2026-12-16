@@ -62,13 +62,27 @@ export function useTicketDetail(
   })
 }
 
-export interface DetailOptions {
+export interface DetailOptions<T = TicketDetail> {
   /** The page also goes stale on an event whose address starts with this: an epic's tickets, a ticket's epic-mates. */
   watchPrefix?: string
   /** Names the sessionStorage entry that repaints this page after a reload. */
   cacheKey?: string
-  /** Also stale on an event this accepts, for a page whose key is not the event's address. Must be stable. */
-  accepts?: (address: string | undefined, type: string, data: Record<string, unknown>) => boolean
+  /**
+   * Also stale on an event this accepts, for a page whose key is not the event's address. The
+   * last argument is the detail shown for this address, or null. Read through a ref, so a new
+   * closure on each render is fine and never fetches.
+   */
+  accepts?: (
+    address: string | undefined,
+    type: string,
+    data: Record<string, unknown>,
+    shown: T | null,
+  ) => boolean
+  /**
+   * Names what the shown detail lacks, or "". The page refetches once for each distinct
+   * non-empty key.
+   */
+  missing?: (shown: T) => string
 }
 
 // A failed fetch keeps the last detail on screen: the Offline strip says why it may be stale.
@@ -77,7 +91,7 @@ export function useDetail<T>(
   conn: Connection,
   fetcher: (address: string) => Promise<DetailResult<T>>,
   // Callers pass a new object on every render, so hooks depend on its fields, never on the object.
-  { watchPrefix, cacheKey, accepts }: DetailOptions = {},
+  { watchPrefix, cacheKey, accepts, missing }: DetailOptions<T> = {},
 ): DetailState<T> {
   const [state, setState] = useState<{
     address: string
@@ -93,6 +107,11 @@ export function useDetail<T>(
   }))
   const latest = useRef(0)
   const current = useLatest(address)
+  // Another ticket's detail must never show under this address while it loads.
+  const mine = state.address === address
+  const shown = mine ? state.detail : null
+  const shownRef = useLatest(shown)
+  const acceptsRef = useLatest(accepts)
 
   const refetch = useCallback(() => {
     // A callback kept from an earlier address (a POST that returns after the person moved on) must not bump
@@ -120,7 +139,7 @@ export function useDetail<T>(
         type === RESYNC_EVENT ||
         a === address ||
         (watchPrefix && a?.startsWith(watchPrefix)) ||
-        accepts?.(a, type, data)
+        acceptsRef.current?.(a, type, data, shownRef.current)
       )
         refetch()
     })
@@ -137,12 +156,19 @@ export function useDetail<T>(
       offState()
       latest.current++
     }
-  }, [address, conn, refetch, watchPrefix, accepts])
+  }, [address, conn, refetch, watchPrefix])
 
-  // Another ticket's detail must never show under this address while it loads.
-  const mine = state.address === address
+  // Declared after the first-fetch effect, so a page seeded from the cache keeps its fetch order.
+  const refetched = useRef("")
+  const lacks = shown && missing ? missing(shown) : ""
+  useEffect(() => {
+    if (!lacks || refetched.current === lacks) return
+    refetched.current = lacks
+    refetch()
+  }, [lacks, refetch])
+
   return {
-    detail: mine ? state.detail : null,
+    detail: shown,
     notFound: mine && state.notFound,
     message: mine ? state.message : undefined,
     source: state.source,

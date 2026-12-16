@@ -7,7 +7,46 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
+
+func TestStaleBuild(t *testing.T) {
+	now := time.Now()
+	setup := func(t *testing.T, srcAge time.Duration, withDist bool) string {
+		dir := t.TempDir()
+		put := func(rel string, at time.Time) {
+			p := filepath.Join(dir, rel)
+			if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(p, nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chtimes(p, at, at); err != nil {
+				t.Fatal(err)
+			}
+		}
+		put("src/components/SliceList.tsx", now.Add(srcAge))
+		if withDist {
+			put("dist/index.html", now)
+		}
+		return dir
+	}
+	if got := StaleBuild(setup(t, -time.Hour, true)); got != "" {
+		t.Errorf("fresh build: got %q, want empty", got)
+	}
+	if got := StaleBuild(setup(t, 0, true)); got != "" {
+		t.Errorf("equal mtimes: got %q, want empty", got)
+	}
+	got := StaleBuild(setup(t, time.Hour, true))
+	if !strings.Contains(got, "SliceList.tsx") || !strings.Contains(got, "gx brief web-build") {
+		t.Errorf("newer source: got %q, want the file name and gx brief web-build", got)
+	}
+	got = StaleBuild(setup(t, -time.Hour, false))
+	if !strings.Contains(got, "index.html") || !strings.Contains(got, "gx brief web-build") {
+		t.Errorf("missing build: got %q, want index.html and gx brief web-build", got)
+	}
+}
 
 func writePNGSize(t *testing.T, name string, side int) string {
 	t.Helper()

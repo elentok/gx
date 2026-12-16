@@ -26,10 +26,10 @@ func TestClaudeLoginAgentErrorDoneWaitsForTheTest(t *testing.T) {
 	login := h.Server.ClaudeLogin()
 	rigs.HangTests(fake)
 
-	_, done := claudelogin.ReportAgentErrorDone(login, loginFailed)
+	_, done := login.ReportAgentErrorDone(loginFailed)
 	servertest.WaitFor(t, wait, "the test request", func() bool { return len(testRequests(fake)) == 1 })
 	// A second error joins the running test.
-	_, joined := claudelogin.ReportAgentErrorDone(login, agentError("line-2", "authentication_failed", "", 401))
+	_, joined := login.ReportAgentErrorDone(agentError("line-2", "authentication_failed", "", 401))
 	if servertest.Poll(quiet, func() bool { return closed(done) || closed(joined) }) {
 		t.Fatal("done closed while the test request was running")
 	}
@@ -49,7 +49,7 @@ func TestClaudeLoginAgentErrorDoneClosesWhenTheKeychainIsLocked(t *testing.T) {
 	waitState(t, h, claudelogin.StateLoggedIn)
 	fake.Update(func(s *claudefake.State) { s.KeychainExit = 36 })
 
-	_, done := claudelogin.ReportAgentErrorDone(h.Server.ClaudeLogin(), loginFailed)
+	_, done := h.Server.ClaudeLogin().ReportAgentErrorDone(loginFailed)
 
 	servertest.WaitFor(t, wait, "the report to end", func() bool { return closed(done) })
 	if got := state(h); got != claudelogin.StateLocked {

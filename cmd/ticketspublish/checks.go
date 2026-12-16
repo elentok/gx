@@ -22,7 +22,7 @@ var publishPreWriteChecks = []func(*publishPlan) []error{
 // checkUnorderedRefs refuses a body that names a sibling it is not blocked by.
 func checkUnorderedRefs(p *publishPlan) []error {
 	var errs []error
-	for _, r := range p.UnorderedRefs {
+	for _, r := range p.unorderedRefs() {
 		errs = append(errs, fmt.Errorf("%s: body refers to {{%s}}, which does not block it; add %s to blocked_by or pass --allow-unordered-refs", r.From, r.To, r.To))
 	}
 	return errs
@@ -54,7 +54,7 @@ func checkBodies(p *publishPlan) []error {
 		if t.Report.Marker {
 			fail("%s", ticketspec.MarkerProblem)
 		}
-		if p.Drafted[t.Slug] {
+		if p.Ctx.Drafted[t.Slug] {
 			for _, miss := range t.Report.Empty {
 				fail("%s", miss)
 			}

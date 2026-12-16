@@ -1,17 +1,22 @@
 package brief
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/elentok/gx/brief"
 	"github.com/elentok/gx/brief/basetree"
+	"github.com/elentok/gx/check"
+	checkcmd "github.com/elentok/gx/cmd/check"
 	"github.com/elentok/gx/cmd/cmdbase"
+	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/tickets/ticketgit"
 )
 
@@ -28,8 +33,10 @@ all 3 fail, run it 3 times at git merge-base <base> HEAD, in a temp worktree tha
 is removed afterwards. <test> is a test or subtest name (TestX or TestX/sub),
 the package defaults to ".", and --base to the repo's trunk.
 
-Prints the open follow-ups that name the test, one verdict line, then a log path:
+Prints the open follow-ups and the open test-health tickets that name the test, one verdict line, then a log path:
   flake                  a branch run passed
+  slow                   no branch run failed, but the test took longer than the
+                         go-test slow limit of the gx check config (base not run)
   fails on branch only   every base run passed
   fails on base too      every base run failed
   flake on base          the base runs both passed and failed
@@ -70,6 +77,8 @@ not execute.`,
 // tally is what the runs of the test on one side did.
 type tally struct {
 	passed, ran int
+	// slowest is the longest elapsed time of the test over the runs.
+	slowest time.Duration
 	// failLog is the log of the first run that did not pass, else of the first run.
 	failLog string
 }
@@ -93,6 +102,11 @@ func runTally(o brief.Options, test string) (tally, error) {
 		if ran {
 			t.ran++
 		}
+		for name, ms := range outcome.TestDurations {
+			if strings.HasSuffix(name, "."+test) {
+				t.slowest = max(t.slowest, time.Duration(ms)*time.Millisecond)
+			}
+		}
 		passed := ran && exit == brief.ExitPass
 		if passed {
 			t.passed++
@@ -112,6 +126,23 @@ func testRan(outcome brief.Outcome, test string) bool {
 		slices.ContainsFunc(outcome.Failures, func(u brief.Unit) bool {
 			return u.Kind == brief.KindTest && (u.Name == test || strings.HasPrefix(u.Name, test+"/"))
 		})
+}
+
+// slowLimit is the go-test slow limit `gx check` enforces for the repo at dir,
+// 0 when there is none or the config cannot be read.
+func slowLimit(d Deps, dir string) time.Duration {
+	if d.SlowLimit != nil {
+		return d.SlowLimit(dir)
+	}
+	repo, err := git.FindRepo(dir)
+	if err != nil {
+		return 0
+	}
+	cfg, err := check.LoadConfig(repo.Root, func() (json.RawMessage, error) { return checkcmd.ProjectChecks(d.Dirs(), dir) })
+	if err != nil {
+		return 0
+	}
+	return cfg["test"].Limits.Slow["go-test"]
 }
 
 // sortFailure runs the test described by o and prints the verdict to out.
@@ -142,6 +173,11 @@ func sortFailure(d Deps, o brief.Options, test, ref string, out io.Writer) int {
 		return brief.ExitPass
 	}
 	if branch.passed > 0 {
+		if limit := slowLimit(d, o.Dir); branch.passed == sortRuns && limit > 0 && branch.slowest > limit {
+			fmt.Fprintf(out, "slow: %s (branch %d/%d passed, slowest %.1fs, over the %s limit)\n%s\n",
+				test, branch.passed, sortRuns, branch.slowest.Seconds(), limit, branch.failLog)
+			return brief.ExitPass
+		}
 		return verdict("flake", branch.failLog)
 	}
 

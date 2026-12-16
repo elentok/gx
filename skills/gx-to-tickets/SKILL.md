@@ -165,7 +165,9 @@ This keeps each ticket in budget: no session pays for both wide exploration and 
 A UI or e2e explore ticket must run the suite and check locators and section placement against the
 running UI, not by reading code. Its findings must say which flows fail now. Write that into the
 explore ticket's acceptance criteria. The implement ticket then runs one flow at a time with
-`-g <flow>` (see `gx-ui-check`).
+`-g <flow>` (see `gx-ui-check`). This holds for implement tickets too: when a ticket's Test seams
+touch `webui/e2e/*.e2e.ts`, add the line "Load `gx-only-e2es` and `gx-playwright-tests` before
+editing a flow" to its body.
 
 An explore ticket stays `type: implement`. **Never publish a `type: research` ticket into an epic this
 skill produces.** A loop-driven epic contains work ralph-loop claims and closes; `research` is a

@@ -119,6 +119,34 @@ func TestPublishFailedRunKeepsTheKilledRunsTickets(t *testing.T) {
 	}
 }
 
+func TestPublishRecord_RollbackAfterASecondSliceFails(t *testing.T) {
+	d, project := splitPublish(t, twoSlices)
+	manifest := filepath.Join(project, "e", "drafts", "manifest.yaml")
+	before, err := ticketspec.ReadPublished(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.WriteFile = func(path string, data []byte, perm os.FileMode) error {
+		if strings.Contains(path, "e-impl-2") {
+			return errors.New("disk full")
+		}
+		return os.WriteFile(path, data, perm)
+	}
+	if err := execute(t, []string{"tickets", "publish", "mine:e-impl"}, d); err == nil || !strings.Contains(err.Error(), "disk full") {
+		t.Fatalf("err = %v, want the injected fault", err)
+	}
+	after, err := ticketspec.ReadPublished(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(before.Tickets)+len(before.Epics) != 0 {
+		t.Fatalf("record before the run = %+v, want it empty", before)
+	}
+	if len(after.Tickets)+len(after.Epics) != 0 {
+		t.Errorf("record = %+v, want the one before the run, %+v", after, before)
+	}
+}
+
 func TestPublishResumeFinishesTheEpic(t *testing.T) {
 	for _, name := range []string{"no list entry", "no epic ticket file"} {
 		t.Run(name, func(t *testing.T) {
@@ -225,7 +253,7 @@ func TestPublishResumeClosesPromotedFollowUps(t *testing.T) {
 			if !slices.Equal(*closed, want) {
 				t.Errorf("closed = %q, want %q", *closed, want)
 			}
-			if raw := archivedFollowUp(t, project, "01-f.md"); !strings.Contains(raw, "reason: promoted") {
+			if raw := archivedByTitle(t, project, "01"); !strings.Contains(raw, "reason: promoted") {
 				t.Errorf("follow-up:\n%s", raw)
 			}
 		})

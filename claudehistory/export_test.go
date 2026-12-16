@@ -339,3 +339,43 @@ func TestExportMarkdownSidechainMarked(t *testing.T) {
 		t.Errorf("sidechain content missing\ngot:\n%s", out)
 	}
 }
+
+func TestExportDigest_RepeatMarkerQuotesALineThatFindsTheResult(t *testing.T) {
+	export := func(bodies ...string) string {
+		var lines []string
+		for i, body := range bodies {
+			content, _ := json.Marshal(body)
+			lines = append(lines, fmt.Sprintf(`{"type":"user","isMeta":false,"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t%d","content":%s}]},"timestamp":"2026-01-01T10:00:0%dZ"}`, i, content, i))
+		}
+		out, err := ExportDigest(writeFixture(t, strings.Join(lines, "\n")+"\n"), strings.NewReplacer())
+		if err != nil {
+			t.Fatalf("ExportDigest: %v", err)
+		}
+		return out
+	}
+	const marker = "(same output as an earlier result that starts: "
+
+	t.Run("identical JSON quotes the first field line", func(t *testing.T) {
+		body := "{\n  \"name\": \"alpha\",\n  \"size\": 3\n}"
+		out := export(body, body)
+		if want := marker + `"name": "alpha",)`; !strings.Contains(out, want) {
+			t.Errorf("want %q in\n%s", want, out)
+		}
+	})
+
+	t.Run("shared first field line quotes the differing line", func(t *testing.T) {
+		a := "{\n  \"kind\": \"x\",\n  \"id\": 1\n}"
+		b := "{\n  \"kind\": \"x\",\n  \"id\": 2\n}"
+		out := export(a, b, b)
+		if want := marker + `"id": 2)`; !strings.Contains(out, want) {
+			t.Errorf("want %q in\n%s", want, out)
+		}
+	})
+
+	t.Run("punctuation only is shown again", func(t *testing.T) {
+		out := export("[]", "[]")
+		if strings.Contains(out, marker) || strings.Count(out, "[]") != 2 {
+			t.Errorf("want [] twice and no marker, got\n%s", out)
+		}
+	})
+}

@@ -301,9 +301,30 @@ test.describe("43. New session on a Design", () => {
       timeout: 2000,
     })
 
+    // The session can flip state (Working to Idle) between the page's snapshot and the confirm. Wait
+    // until the first session's state column in `gx agents list` is Idle, so the flip is over.
+    await expect
+      .poll(async () => {
+        const row = (await sessionRows(fixture, slug)).find((r) => rowId(r) === firstId)
+        return row?.split("\t")[1]
+      })
+      .toBe("idle")
+
+    // A confirm the page took from a stale snapshot is refused with this text and starts nothing; only
+    // then is the menu reopened and the confirm clicked again.
+    const stale = "the session changed; review its current state"
     await actionsMenu(page)
     await menu.getByRole("menuitem", { name: /^New session/ }).click()
     await confirm.getByRole("button", { name: /^New session/ }).click()
+    await expect(async () => {
+      if ((await sessionRows(fixture, slug)).length >= 2) return
+      await expect(confirm).toContainText(stale, { timeout: 2000 })
+      await page.keyboard.press("Escape")
+      await expect(confirm).toHaveCount(0)
+      await actionsMenu(page)
+      await menu.getByRole("menuitem", { name: /^New session/ }).click()
+      await confirm.getByRole("button", { name: /^New session/ }).click()
+    }).toPass({ timeout: 20_000 })
     await expect.poll(async () => (await sessionRows(fixture, slug)).length).toBe(2)
     const rows = await sessionRows(fixture, slug)
     expect(rows.find((r) => rowId(r) === firstId)).toMatch(/exited/)

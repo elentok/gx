@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -36,6 +37,9 @@ type Deps struct {
 	// Signals delivers the signals that interrupt a --base run, until the
 	// returned func is called; nil listens to the process's own.
 	Signals func() (<-chan os.Signal, func())
+	// SlowLimit is the go-test slow limit of the repo at dir, 0 for none; nil
+	// reads the project's gx check config.
+	SlowLimit func(dir string) time.Duration
 }
 
 // DefaultDeps is the production wiring: the zero value of every hook.
@@ -141,8 +145,9 @@ the merge-base and prints the verdict; see gx brief sort-failure --help.
 
 go-test and vitest take --repeat N [--parallel M]: N runs of the tool, one
 process and one log per run, under the proc-cap protection. It prints
-"N runs: P passed, F failed". When a run failed, the report of the first
-failing run follows, as a single run prints it, with its log path last.
+"N runs: P passed, F failed", then up to 5 "slowest tests:" lines (x<runs>,
+max <seconds>s  <name>, the max over all runs) when the tool times its tests.
+When a run failed, the report of the first failing run follows, as a single run prints it, with its log path last.
 Exit 0 when all pass, 1 on any failure, 2 if a run could not execute.
 --parallel (default 1, at most 4) is read only together with --repeat; alone
 it is go test's own -parallel flag.

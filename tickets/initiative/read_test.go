@@ -1,8 +1,6 @@
 package initiative
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -194,16 +192,10 @@ func TestBackLink(t *testing.T) {
 	}
 }
 
-func TestPlannedSplitNamesAndBackLinks(t *testing.T) {
+func TestRead_PlannedNoIO(t *testing.T) {
 	init := initEpic([]string{ms("a", "dp")}, "")
-	dp := tickets.Epic{Name: "dp", IsMap: true, Initiative: "ini", Milestone: "a", Path: t.TempDir()}
-	manifest := sliceslist.ManifestPath(dp.Path)
-	if err := os.MkdirAll(filepath.Dir(manifest), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(manifest, []byte("slices:\n  - epic: dp-impl-1\n  - epic: dp-impl-2\ntickets: []\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	planned := []sliceslist.Entry{{Epic: "dp-impl-1"}, {Epic: "dp-impl-2"}}
+	dp := tickets.Epic{Name: "dp", IsMap: true, Initiative: "ini", Milestone: "a", Path: "/nonexistent/dp", Planned: planned}
 	if m := Read(init, []tickets.Epic{dp}, nil).Milestones[0]; m.ImplEpic != "dp-impl-1" || m.Slices != nil {
 		t.Errorf("milestone = %+v, want dp-impl-1 and no listed Slices", m)
 	}

@@ -31,6 +31,7 @@ type PlanStory struct {
 	SkillQuotes int      `yaml:"skill_quotes"`
 	MockStates  []string `yaml:"mock_states"`
 	NeedsHuman  bool     `yaml:"needs_human"` // a person must check it; planned like any story
+	Scenarios   []string `yaml:"scenarios"`   // empty means the plan's Scenario
 }
 
 // VerifyRole is a verify ticket's place in the plan.
@@ -84,6 +85,9 @@ func (p VerifyPlan) Validate() error {
 		case min(s.WebFlows, s.CLIChecks, s.GoTests, s.SkillQuotes) < 0:
 			return fmt.Errorf("story %s has a negative count", s.Story)
 		}
+		if slices.Contains(s.Scenarios, "") {
+			return fmt.Errorf("story %s has an empty scenario name", s.Story)
+		}
 		seen[s.Story] = true
 	}
 	return nil
@@ -127,18 +131,27 @@ func InSlice(ts []VerifyTicket, number, position int) {
 // every mock state. It returns a description of what it removed, empty when
 // nothing was. Call it before packing, so part sizes use the smaller estimate.
 func (p *VerifyPlan) DropFixtureItems() string {
-	var dropped, states []string
+	var dropped, states, scenarios []string
 	if p.Scenario != "" && p.Scenario != "none" {
-		dropped = append(dropped, "fixture scenario "+p.Scenario)
+		scenarios = append(scenarios, p.Scenario)
 	}
 	p.Scenario = ""
 	for i := range p.Stories {
+		for _, name := range p.Stories[i].Scenarios {
+			if !slices.Contains(scenarios, name) {
+				scenarios = append(scenarios, name)
+			}
+		}
+		p.Stories[i].Scenarios = nil
 		for _, m := range p.Stories[i].MockStates {
 			if !slices.Contains(states, m) {
 				states = append(states, m)
 			}
 		}
 		p.Stories[i].MockStates = nil
+	}
+	if len(scenarios) > 0 {
+		dropped = append(dropped, "fixture scenario"+strings.Repeat("s", min(1, len(scenarios)-1))+" "+strings.Join(scenarios, ", "))
 	}
 	if len(states) > 0 {
 		dropped = append(dropped, "mock states "+strings.Join(states, ", "))

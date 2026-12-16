@@ -32,7 +32,6 @@ async function renderTicket(
   sessions: SessionInfo[] = [],
 ) {
   // The detail hook repaints from this page cache; a second render in one test must not see the first one's detail.
-  // The detail hook repaints from this page cache; a second render in one test must not see the first one's detail.
   sessionStorage.clear()
   state.snapshot = {
     tickets: [],

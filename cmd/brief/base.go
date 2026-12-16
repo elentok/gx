@@ -119,9 +119,13 @@ func stopOnSignal(listen func() (<-chan os.Signal, func())) (stop <-chan struct{
 	}
 }
 
-// printKnownFollowUps prints one line per open follow-up of dir's project that
-// mentions one of names. It is a hint: no project or an unreadable store prints
-// nothing.
+// testHealthEpic holds a project's tracked flaky and failing tests.
+const testHealthEpic = "test-health"
+
+// printKnownFollowUps prints one line per open follow-up, and per test-health
+// ticket that is not done or cancelled, of dir's project that mentions one of
+// names. A ticket reached by two sources prints once. It is a hint: no project
+// or an unreadable store prints nothing.
 func printKnownFollowUps(w io.Writer, d Deps, dir string, names []string) {
 	if len(names) == 0 {
 		return
@@ -131,16 +135,27 @@ func printKnownFollowUps(w io.Writer, d Deps, dir string, names []string) {
 		return
 	}
 	project := tickets.ProjectName(root)
+	seen := map[string]bool{}
+	print := func(a fmt.Stringer, title string) {
+		if !seen[a.String()] {
+			seen[a.String()] = true
+			fmt.Fprintf(w, "known follow-up: %s  %s\n", a, title)
+		}
+	}
 	for _, t := range tickets.LoadEpic(root, tickets.FollowUpsEpic).Tickets {
 		if t.MentionsAny(names...) {
-			a := tickets.Address{Project: project, Epic: tickets.FollowUpsEpic, ID: t.Identifier}
-			fmt.Fprintf(w, "known follow-up: %s  %s\n", a, t.Title)
+			print(tickets.Address{Project: project, Epic: tickets.FollowUpsEpic, ID: t.Identifier}, t.Title)
 		}
 	}
 	// A promoted follow-up is closed: its unbuilt ticket carries the known failure.
 	for _, m := range candidates.MadeIn(root) {
 		if m.FollowUp.MentionsAny(names...) {
-			fmt.Fprintf(w, "known follow-up: %s  %s\n", m.Address, m.Ticket.Title)
+			print(m.Address, m.Ticket.Title)
+		}
+	}
+	for _, t := range tickets.LoadEpic(root, testHealthEpic).Tickets {
+		if !t.IsDone() && !t.IsCancelled() && t.MentionsAny(names...) {
+			print(tickets.Address{Project: project, Epic: testHealthEpic, ID: t.Identifier}, t.Title)
 		}
 	}
 }

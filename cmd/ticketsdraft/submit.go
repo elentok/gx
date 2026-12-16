@@ -14,6 +14,7 @@ import (
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/cmd/ticketref"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/renderdata"
 	"github.com/elentok/gx/tickets/slicelookup"
 	"github.com/elentok/gx/tickets/ticketspec"
 )
@@ -63,8 +64,11 @@ func (d Deps) runSubmit(cwd, epicArg, manifest, slug string, w io.Writer) error 
 	if row == nil {
 		return fmt.Errorf("%q is not a drafted ticket of %s; run `gx tickets draft` first", slug, manifest)
 	}
-	partsPath := filepath.Join(filepath.Dir(manifest), ticketspec.PartsFileName(slug))
-	ticket, err := mergeParts(manifest, slug, partsPath)
+	file, err := ticketspec.LoadWriterFile(manifest, slug)
+	if err != nil {
+		return err
+	}
+	mockStates, err := mergeParts(manifest, slug, file)
 	if err != nil {
 		return err
 	}
@@ -74,7 +78,7 @@ func (d Deps) runSubmit(cwd, epicArg, manifest, slug string, w io.Writer) error 
 	if err != nil {
 		return err
 	}
-	report, err := handIn(checker, manifest, row, len(ticket.MockStates) > 0)
+	report, err := handIn(checker, manifest, row, file.Dropped(mockStates))
 	if err != nil {
 		return err
 	}
@@ -99,33 +103,29 @@ func (d Deps) runSubmit(cwd, epicArg, manifest, slug string, w io.Writer) error 
 		return nil
 	}
 	printRefused(w, *row)
-	if _, err := os.Stat(partsPath); report.Marker && os.IsNotExist(err) {
-		fmt.Fprintf(w, "expected the writer file: %s\n", partsPath)
+	if report.Marker && !file.Exists {
+		fmt.Fprintf(w, "expected the writer file: %s\n", file.Path)
 	}
 	return &cmdbase.ExitError{Code: 1}
 }
 
 // mergeParts renders the body of slug again with the parts of its writer file,
-// and returns the ticket it rendered. With no writer file it does nothing.
-func mergeParts(manifest, slug, partsPath string) (ticketspec.DraftTicket, error) {
-	var none ticketspec.DraftTicket
-	parts, err := os.ReadFile(partsPath)
-	if os.IsNotExist(err) {
-		return none, nil
+// and reports whether the ticket has mock states. With no writer file it does
+// nothing.
+func mergeParts(manifest, slug string, file ticketspec.WriterFile) (mockStates bool, err error) {
+	if !file.Exists {
+		return false, nil
 	}
-	if err != nil {
-		return none, err
-	}
-	data, err := ticketspec.ReadRenderData(manifest)
+	data, err := renderdata.Read(manifest)
 	if err != nil && !os.IsNotExist(err) {
-		return none, err
+		return false, err
 	}
 	t, ok := data.Ticket(slug)
 	if !ok {
-		return none, fmt.Errorf("%s: no saved render data for this draft; run `gx tickets draft` again", slug)
+		return false, fmt.Errorf("%s: no saved render data for this draft; run `gx tickets draft` again", slug)
 	}
-	body := ticketspec.RenderDraftBody(t, data.Scenario, ticketspec.ParseWriterParts(string(parts)))
-	return t, os.WriteFile(filepath.Join(filepath.Dir(manifest), t.BodyFileName()), []byte(body), 0o644)
+	body := ticketspec.RenderDraftBody(t, data.Scenario, ticketspec.ParseWriterParts(file.Content))
+	return len(t.MockStates) > 0, os.WriteFile(filepath.Join(filepath.Dir(manifest), t.BodyFileName()), []byte(body), 0o644)
 }
 
 // bodyChecker reads the manifest's bodies and what they are checked against.
@@ -158,7 +158,7 @@ func (d Deps) bodyChecker(cwd, epicArg, manifest string, commands *claimlint.Com
 	}
 	checker := ticketspec.BodyChecker{
 		Entries:    entries,
-		Env:        ticketspec.NewLintEnv(co.Root, commands.Check),
+		Env:        ticketspec.NewLintEnv(co.Root, commands.Check).WithArchive(projectDir),
 		ProjectDir: filepath.Clean(projectDir),
 		MapName:    mapName,
 		Canon: func(addr string) string {
@@ -176,7 +176,7 @@ func (d Deps) bodyChecker(cwd, epicArg, manifest string, commands *claimlint.Com
 
 // handIn checks the body of row and records the verdict in it. Text its writer
 // file would lose refuses it too, so a re-check cannot accept that loss.
-func handIn(c ticketspec.BodyChecker, manifest string, row *ticketspec.TicketProgress, mockStates bool) (ticketspec.BodyReport, error) {
+func handIn(c ticketspec.BodyChecker, manifest string, row *ticketspec.TicketProgress, dropped []string) (ticketspec.BodyReport, error) {
 	for _, e := range c.Entries {
 		if e.Slug != row.Slug {
 			continue
@@ -185,12 +185,6 @@ func handIn(c ticketspec.BodyChecker, manifest string, row *ticketspec.TicketPro
 			return ticketspec.BodyReport{}, fmt.Errorf("%s: %w", row.Slug, err)
 		}
 		report := c.Check(e)
-		var dropped []string
-		if parts, err := os.ReadFile(filepath.Join(filepath.Dir(manifest), ticketspec.PartsFileName(row.Slug))); err == nil {
-			dropped = ticketspec.DroppedWriterText(string(parts), mockStates)
-		} else if !os.IsNotExist(err) {
-			return ticketspec.BodyReport{}, err
-		}
 		row.Problems = append(dropped, report.Problems()...)
 		row.State = ticketspec.ProgressWritten
 		if len(row.Problems) > 0 {

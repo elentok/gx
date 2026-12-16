@@ -117,6 +117,7 @@ The skills gx-verify, gx-implement and gx-merge call `gx brief` in place of the 
 - The cut text always says how much was cut, so the agent knows to search the log. A part no longer than its notice is printed instead.
 - A Go subtest that printed nothing shows the output of its nearest ancestor that has some, under `(output of parent <name>)`.
 - `gx brief failures <log> <parent>` prints every failure under that parent when no failure has that exact name.
+- `gx brief failures <log> <test>` takes the qualified name (`pkg.TestX`) or the short name (`TestX`). The qualified name wins; a short name prints every package's failure of that name. An unknown name exits 2 and lists up to 20 qualified names of the log. For a `gx check` log, the re-run line is the one of the tool whose section held the failure.
 - The slowest-test lines follow a `slowest tests:` heading.
 - Non-zero exit with nothing parsed (for example a panic before any test starts, a crashed reporter, or output in an unknown shape): exit 1, the first 10 raw lines, and the log path.
 - When the tool exits 0 but zero tests ran, the result line says "no tests ran" instead of a count.

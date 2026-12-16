@@ -59,8 +59,8 @@ epic's `code-review` ticket.
   session used and does not hold their full text. Put the question text in the reader's prompt, with:
   "Report this Huh? question with the names of the skills the session used." The follow-up carries the
   question, the skill names and the session id. Store no gx version.
-  `spec-round-cap` fires on every `spec-round-` row when the map has at least 2 `spec-round-`
-  tickets (gx-design's 2-round cap was reached). A `spec-round-` ticket records no session, so its
+  `spec-round-cap` fires on the `spec-round-` row that reached gx-design's 2-round cap (the
+  2nd in ticket order) and on later ones. The 1st round is not flagged. A `spec-round-` ticket records no session, so its
   row's session is inferred from the round's time: the conversation record that asked the latest
   round at or before the ticket's `created_at`, or none when that is unclear. That session is
   usually also a `design-session` row or a ticket's session, so the deep read reads it once. The
@@ -136,7 +136,8 @@ After the ticket table, `gx evolve inputs` can print `slower:` and `flake:` rows
 
 - **Slower**: a check kind whose latest full verify run is at least 20% and 30 s above the median of
   the last 5 full runs before the epic's first claim. Name the check kind in the finding. Category
-  `idea`.
+  `idea`. The row shows the load the run was under. A row marked `loaded` ran on a busy machine, so
+  it is not evidence of suite growth: do not file it as a follow-up on its own.
 - **Flake**: a test that failed and then passed on the same tree. Name the test in the finding, with
   the failing run id, the passing run and the tree id. Category `bug`.
 
@@ -197,7 +198,7 @@ slugs and the quoted refusal text as evidence. One-off refusals are not findings
 ### Duplicate search
 
 When `joined.md` is complete, write `queries.txt` in `<dir>` (file write) with one query per finding
-in it: a line `=== <finding id>`, then the finding's full text. Check rows, launch rows, LSP anomalies,
+in it: a line `=== <finding id>` (the id is one word, no spaces), then the finding's full text. Check rows, launch rows, LSP anomalies,
 verify-part findings, map flags and repeated writer refusals are findings too. The "not read: past cap" table rows are not.
 
 Then run the search once for each target project (`gx`, and the epic's project when it is not `gx`),

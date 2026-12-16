@@ -51,7 +51,7 @@ func (s *Epics) ticketWriting(address string, m tickets.Epic, byName map[string]
 	published := map[string]ticketwriting.Published{}
 	var implIDs []string
 	project, _, _ := strings.Cut(address, ":")
-	names := sliceslist.EpicsOf(m.Name, m.Path, m.Slices)
+	names := sliceslist.EpicsOf(m.Name, m.Slices, m.Planned)
 	for _, name := range names {
 		impl, ok := byName[name]
 		if !ok {

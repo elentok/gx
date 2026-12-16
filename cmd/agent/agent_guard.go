@@ -54,7 +54,7 @@ func hasScriptHeredocBody(command string) bool {
 // It blocks the ways agents edit files that bypass Edit's staleness check
 // (sed -i, heredocs redirected into a file, interpreter heredoc scripts),
 // commands that waste a run (a piped gx brief, the pnpm e2e script, an rm that
-// stops for a permission prompt, rg -h, killall or pkill without -P), a full
+// stops for a permission prompt, rg -h, a git push without a remote and branch, killall or pkill without -P), a full
 // environment dump and a read of the gx config file.
 func guardBashCommand(command string) string {
 	return guardBashReason(command, "the Edit or Write tool")
@@ -70,6 +70,8 @@ func guardBashReason(command, editTool string) string {
 		return "gx brief and gx check already print the result and the log path, so no extra pipe is needed. A pipe into tail, head or cut hides the exit code and the log path. Run the command again without the pipe."
 	case cmdrules.PnpmE2E(cmdrules.WithoutHeredocBodies(command)):
 		return "pnpm can drop the file and -g filter of the e2e script, and then every flow runs. Run `gx brief -C <web dir> playwright <file> <flow numbers>` instead (or `--all` for the whole suite)."
+	case cmdrules.PushWithoutRefspec(command):
+		return "A `git push` without a remote and a branch can publish every branch that has a remote twin, main included (push.default=matching). Write `git push origin <branch>`."
 	case rmOnVariablePath(command):
 		return "An rm target that starts with a bare variable stops for a permission prompt that no one answers: an empty variable points it at /. Write it as `rm \"${VAR:?}\"/...`, which fails when the variable is empty."
 	case rgShortH(command):
@@ -97,7 +99,7 @@ func newAgentGuardBashCmd() *cobra.Command {
 	var harnessName string
 	cmd := &cobra.Command{
 		Use:   "guard-bash",
-		Short: "PreToolUse hook: reject shell file edits (sed -i, heredoc writes), rg -h, rg with no path, killall and pkill without -P, environment dumps and gx config file reads in ralph-loop agent and Design sessions",
+		Short: "PreToolUse hook: reject shell file edits (sed -i, heredoc writes), rg -h, rg with no path, git push without a remote and branch, killall and pkill without -P, environment dumps and gx config file reads in ralph-loop agent and Design sessions",
 		Args:  cobra.NoArgs,
 		// Quiet so a rejection prints only the reason the agent should read.
 		SilenceUsage:  true,

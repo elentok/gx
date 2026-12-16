@@ -415,7 +415,7 @@ func TestNextTicketID_FollowUpsSkipsSpentIDs(t *testing.T) {
 	for name, c := range map[string]tc{
 		"archived original field":  {epic: tickets.ArchivedFollowUpsEpic, id: "07", frontmatter: "original_address: p:follow-ups/53\n", want: "54"},
 		"archived resolution line": {epic: tickets.ArchivedFollowUpsEpic, id: "07", body: "## Resolution\n\n- original: p:follow-ups/60\n", want: "61"},
-		"archived own id":          {epic: tickets.ArchivedFollowUpsEpic, id: "07", want: "03"},
+		"archived own id":          {epic: tickets.ArchivedFollowUpsEpic, id: "07", want: "08"},
 		"moved to other epic":      {epic: "other", id: "01", frontmatter: "original_address: p:follow-ups/65\n", want: "66"},
 		"dot-archive address":      {epic: filepath.Join(dotArchive, "old"), id: "01", frontmatter: "original_address: p:follow-ups/70\n", want: "71"},
 		"dot-archive resolution":   {epic: filepath.Join(dotArchive, "old"), id: "01", body: "## Resolution\n\n- original: p:follow-ups/72\n", want: "73"},
@@ -433,6 +433,15 @@ func TestNextTicketID_FollowUpsSkipsSpentIDs(t *testing.T) {
 			assertNextTicketID(t, filepath.Join(root, tickets.FollowUpsEpic), c.parent, c.want)
 		})
 	}
+}
+
+// follow-ups-archived shares follow-ups' number space: a ticket moved into it
+// numbers above every live follow-up.
+func TestNextTicketID_ArchivedFollowUpsCountsLiveFollowUps(t *testing.T) {
+	root := t.TempDir()
+	tickettest.WriteFile(t, filepath.Join(root, tickets.FollowUpsEpic, "issues", "09-live.md"), "---\nid: \"09\"\nstatus: draft\ntype: research\n---\n")
+	tickettest.WriteFile(t, filepath.Join(root, tickets.ArchivedFollowUpsEpic, "issues", "02-old.md"), "---\nid: \"02\"\nstatus: done\ntype: research\n---\n")
+	assertNextTicketID(t, filepath.Join(root, tickets.ArchivedFollowUpsEpic), "", "10")
 }
 
 func assertNextTicketID(t *testing.T, epicPath, parent, want string) {

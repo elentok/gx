@@ -68,7 +68,7 @@ func CountOrphans(tmp string, procs []OrphanProc, alive func(int) bool) int {
 func Preflight(w io.Writer, m Machine, requireQuiet bool) (stop string) {
 	fmt.Fprintf(w, "load average %.2f, top process %s (%.0f%% CPU), %d orphan fixture processes\n",
 		m.Load, orUnknown(m.TopProc), m.TopCPU, m.Orphans)
-	if !highLoad(m.Load) {
+	if !HighLoad(m.Load) {
 		return ""
 	}
 	msg := fmt.Sprintf("machine is loaded: load average %.2f is above %.1f per core (busiest: %s)",

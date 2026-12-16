@@ -209,6 +209,64 @@ func TestVerifyPlan_ParseRejectsBadPlans(t *testing.T) {
 	}
 }
 
+func TestVerifyBodies_PerStoryScenarios(t *testing.T) {
+	t.Parallel()
+	plan := VerifyPlan{Scenario: "mixed", Stories: []PlanStory{
+		{Story: "1", Scenarios: []string{"squash-merge"}},
+		{Story: "2", Scenarios: []string{"epic-diff", "squash-merge"}},
+		{Story: "3"},
+		{Story: "4", Scenarios: []string{"epic-diff"}},
+	}}
+	entries := []VerifyEntry{
+		{Role: RolePart, Slug: "verify-part-1", Type: "verify", Stories: []string{"1", "2"}},
+		{Role: RolePart, Slug: "verify-part-2", Type: "verify", Stories: []string{"3"}},
+		{Role: RolePart, Slug: "verify-part-3", Type: "verify", Stories: []string{"4"}},
+	}
+	ts, err := BuildVerifyTicketBodies(plan, entries, groupedSpec, "docs/specs/x.md", 1, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []string{"squash-merge, epic-diff", "mixed", "epic-diff"} {
+		if line := "Fixture scenario: " + want + "\n"; !strings.Contains(ts[i].Body, line) {
+			t.Errorf("part %d body lacks %q:\n%s", i+1, line, ts[i].Body)
+		}
+	}
+	plan = VerifyPlan{Stories: []PlanStory{{Story: "1"}}}
+	entries[0].Stories = []string{"1"}
+	ts, err = BuildVerifyTicketBodies(plan, entries[:1], groupedSpec, "docs/specs/x.md", 1, nil)
+	if err != nil || !strings.Contains(ts[0].Body, "Fixture scenario: none\n") {
+		t.Errorf("no scenario anywhere: err %v, body:\n%s", err, ts[0].Body)
+	}
+}
+
+func TestVerifyPlan_DropFixtureItemsClearsStoryScenarios(t *testing.T) {
+	t.Parallel()
+	plan := VerifyPlan{Scenario: "mixed", Stories: []PlanStory{
+		{Story: "1", Scenarios: []string{"squash-merge"}},
+		{Story: "2", Scenarios: []string{"epic-diff", "squash-merge"}},
+	}}
+	note := plan.DropFixtureItems()
+	for _, s := range plan.Stories {
+		if len(s.Scenarios) != 0 {
+			t.Errorf("story %s kept scenarios %v", s.Story, s.Scenarios)
+		}
+	}
+	if want := "fixture scenarios mixed, squash-merge, epic-diff"; note != want {
+		t.Errorf("note = %q, want %q", note, want)
+	}
+}
+
+func TestVerifyPlan_ParseStoryScenarios(t *testing.T) {
+	t.Parallel()
+	plan, err := ParseVerifyPlan([]byte("stories:\n  - story: 1\n    scenarios: [a, b]\n"))
+	if err != nil || !slices.Equal(plan.Stories[0].Scenarios, []string{"a", "b"}) {
+		t.Errorf("plan = %+v, err %v", plan, err)
+	}
+	if _, err := ParseVerifyPlan([]byte("stories:\n  - story: 1\n    scenarios: [\"\"]\n")); err == nil {
+		t.Error("blank scenario name accepted")
+	}
+}
+
 func TestVerifyPlan_ParseAcceptsNeedsHuman(t *testing.T) {
 	t.Parallel()
 	plan, err := ParseVerifyPlan([]byte("stories:\n  - story: 1\n    needs_human: true\n"))

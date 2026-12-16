@@ -23,6 +23,7 @@ import (
 	"github.com/elentok/gx/selfbuild"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/epicname"
+	"github.com/elentok/gx/tickets/renderdata"
 	designslices "github.com/elentok/gx/tickets/slices"
 	"github.com/elentok/gx/tickets/ticketspec"
 )
@@ -299,7 +300,7 @@ func (d Deps) runDraft(o draftOptions, w io.Writer) error {
 	if err := os.WriteFile(o.ManifestPath, out, 0o644); err != nil {
 		return err
 	}
-	if err := ticketspec.WriteRenderData(o.ManifestPath, ticketspec.RenderData{Scenario: plan.Scenario, Tickets: plan.Tickets}); err != nil {
+	if err := renderdata.Write(o.ManifestPath, renderdata.Data{Scenario: plan.Scenario, Tickets: plan.Tickets}); err != nil {
 		return err
 	}
 	if o.Design != "" {

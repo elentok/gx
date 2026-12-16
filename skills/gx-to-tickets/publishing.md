@@ -38,7 +38,8 @@ in waves (the limits are in [Skill conventions](../gx-local-tracker.md#skill-con
 - **Background**: on Claude, run each writer in the background (`run_in_background`), so you can
   read a message from the person while they work.
 - **Prompt**, one per writer:
-  - the full path of [writer.md](writer.md): read it first, and no other gx-to-tickets file
+  - the full path of [writer.md](writer.md): read it first, then [writer-checks.md](writer-checks.md)
+    in the same folder, and no other gx-to-tickets file
   - the exact submit command, `gx tickets draft submit <project:epic> <slug>`, with the epic address
     filled in, and `--manifest <file>` when `draft` took it
   - its ticket slugs and body file paths
@@ -49,7 +50,7 @@ in waves (the limits are in [Skill conventions](../gx-local-tracker.md#skill-con
   - the user stories of its tickets, quoted in full, and the spec path for `Spec:` lines. The writer
     reads no more of the spec.
   - the plan facts those tickets need
-  - the call cap: 2 (writer.md, the pack) + 4 per ticket (body read, parts write, two submits) + 6
+  - the call cap: 3 (writer.md, writer-checks.md, the pack) + 4 per ticket (body read, parts write, two submits) + 6
     spare. The brief states the number.
 
 Print `writers started: writer 1: <tickets>, ...`, then `writer N finished` as each one ends. When a
@@ -194,7 +195,7 @@ blocking-edge, and `parent` mechanics.
 
 ## Frontmatter fields
 
-See [gx-local-tracker.md](../gx-local-tracker.md) for the full field reference. New tickets are
+See [gx-tracker-frontmatter.md](../gx-tracker-frontmatter.md) for the full field reference. New tickets are
 published as `open` unless instructed otherwise, with no `--blocked-by` when nothing gates them.
 `gx tickets add --body` writes the body, the fields and the status in one write, so there's no window
 where an empty ticket is schedulable. Without `--body`, the stub is `draft`; fill in the body first,

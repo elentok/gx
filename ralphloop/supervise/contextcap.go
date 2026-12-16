@@ -27,6 +27,12 @@ const ContextCapPollMs = 4_000
 // prompt before the wait gives up.
 const maxCapPromptSends = 3
 
+// overrunNote ends both cap-stop prompts. It is conditional because a cap stop
+// does not always mean the work passed 2x its budget. It holds no % verb: the
+// prompts are Sprintf formats with one %d.
+const overrunNote = "If the work is above 2x `expected_context_window`, write ONE `gx tickets summary add` call that includes " +
+	"`--overrun '<what cost the extra tokens>'` along with the other summary flags, and do not add a second entry for the overrun."
+
 // automatedStopNote opens every prompt that follows an interrupt. Without it
 // agents read the interrupt as a person rejecting their work.
 const automatedStopNote = "This is an automated message from gx, and no person sent it. " +
@@ -84,7 +90,7 @@ func NewContextCap(p LaunchParams, smartZone int) *ContextCap {
 	case p.TicketData.IsVerify():
 		c.event, c.name = events.VerifyCapStopped, "verify cap"
 		c.prompt = automatedStopNote + "gx stopped you because you exceeded %d tokens in the context window, the verify token cap. " +
-			"Follow the cap-stop step in the `" + agent.VerifySkill + "` skill for your role (part, collect or lone) and finish up now."
+			"Follow the cap-stop step in the `" + agent.VerifySkill + "` skill for your role (part, collect or lone) and finish up now. " + overrunNote
 	case IsImplementTicket(p):
 		c.event, c.name = events.ForkGuardFired, "fork guard"
 		c.prompt = automatedStopNote + "gx stopped you because you passed %d tokens in the context window. Do not compact. " +
@@ -92,7 +98,7 @@ func NewContextCap(p LaunchParams, smartZone int) *ContextCap {
 			"finish them in this session. Otherwise fork the rest into child tickets, as in \"Forking when the ticket outgrows budget\" " +
 			"in the `gx-implement` skill, then finish. A red part too big to finish is reverted, and its diff goes into the child ticket as a patch, as that skill describes. " +
 			"`gx check` is still allowed and required: if this stop rejected a running `gx check`, run it again and then finish. " +
-			"Skip `gx check` only when the ticket has no commit of its own and `git status` is clean."
+			"Skip `gx check` only when the ticket has no commit of its own and `git status` is clean. " + overrunNote
 	default:
 		return nil
 	}

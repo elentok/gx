@@ -136,6 +136,7 @@ func TestSkillConventionSubagentWaitRule(t *testing.T) {
 			t.Errorf("%s still asks for foreground subagents", name)
 		}
 	}
+	requireWaitBansScheduleWakeup(t)
 }
 
 func TestGxDesignPhrases(t *testing.T) {
@@ -370,12 +371,18 @@ func TestGxDesignMapTicketAfterSpec(t *testing.T) {
 	design := collapseSpace(readFile(t, "gx-design/SKILL.md"))
 	requirePhrases(t, "--design-step rules",
 		sectionAfter(t, design, "- A move to an earlier step", "## Prefer the correct fix"),
-		"for a map ticket opened after the spec exists (step 3)")
+		"for a map ticket opened after the spec exists (step 3)",
+		"for the run-end `--design-step resolve-tickets` call when the next step is a map ticket and the spec file exists")
 	requirePhrases(t, "gx-design ticket.md", collapseSpace(readFile(t, "gx-design/ticket.md")),
 		"`docs/specs/<epic>.md` exists", "`--allow-backward`",
-		"amend the spec with the answer before the run moves on")
+		"amend the spec with the answer before the run moves on",
+		"the run-end `--design-step resolve-tickets` call needs `--allow-backward`",
+		"report any error from it in the run-end output")
 	requirePhrases(t, "After every run", design[strings.Index(design, "## After every run"):],
-		"the next run starts at step 4 and no draft exists", "leave `design_step` where it is")
+		"the next run starts at step 4 and no draft exists", "leave `design_step` where it is",
+		"for a next map ticket with a spec on disk, add `--allow-backward`",
+		"with no spec, skip the call",
+		"report any error from this call in the run-end output")
 }
 
 func TestGxDesignFindingAmendments(t *testing.T) {
@@ -830,6 +837,8 @@ func TestGxDesignClaimRules(t *testing.T) {
 		"at the end of the first question card's body", "recommendation line", "`gx-question` block",
 		"`**Not verified** (information, no answer needed)`", `"Accept these defaults?"`,
 		"nowhere else", "no `---` line", `"Decided unless you object" heading`, "With no not verified claim")
+	requirePhrases(t, "gx-design claim fix in the Design", sectionAfter(t, claims, "## Claim check", "## Claim cards"),
+		"a file the Design already changes", "no follow-up", "recorded in the Design's decisions")
 	requirePhrases(t, "gx-design ticket.md", collapseSpace(readFile(t, "gx-design/ticket.md")),
 		"claim list: each claim, its proof (a file, a command or a probe) and the commit")
 	requirePhrases(t, "gx-design claim check", sectionAfter(t, claims, "## Claim check", "## Claim cards"),

@@ -143,7 +143,7 @@ The GLOSSARY records "removed" and "stopping".
   - an order after which a ticket's `base:` names a ticket of a Slice that comes after its own. The refusal lists both tickets. Ticket text mentions and the `blocked_by` of tickets are not checked;
   - an order whose new blockers would make an epic blocker cycle.
 - The current order changes nothing and succeeds.
-- An accepted reorder rewrites the order of the `slices:` list and the epic `blocked_by` of every Slice. Each later Slice is blocked by the one before it. Blockers on epics outside the Design stay. Every other blocker between this Design's Slices goes. Reorder writes only `blocked_by`, as publish does, and leaves `gx_blocked_by` as it is. That list holds the blockers that gx may remove from a Ready epic when no ticket needs them, so a Slice chain blocker never goes in it.
+- An accepted reorder rewrites the order of the `slices:` list and the epic `blocked_by` of every Slice. Each later Slice is blocked by the one before it. Blockers on epics outside the Design stay. Every other blocker between this Design's Slices goes. Reorder writes only `blocked_by`, as publish does, and leaves `removable_blockers` as it is. That list holds the blockers that gx may remove from a Ready epic when no ticket needs them, so a Slice chain blocker never goes in it.
 - It renames no epic or branch, changes no entry content and does not edit the spec's `## Slices` section.
 - A queued Slice that moves stays queued, keeps its queue slot and may start at once.
 - A reorder runs its whole check and its writes under the same lock as queue add, remove, replace and the claim of a ticket. So a Slice cannot start, and the queue cannot change, between the check and the write.
@@ -290,7 +290,7 @@ Needs: 2 needs 1, 3 needs 1, 4 needs 2, 5 needs 4, 6 needs 2. `big-impl-6/02` ha
 `base: big-impl-5/01`.
 
 - CLI, story 17: `gx tickets slices order demo:big big-impl big-impl-2 big-impl-4 big-impl-3 big-impl-5 big-impl-6` exits non-zero and names `big-impl-3`.
-- CLI, stories 13, 20: run `gx server queue remove demo:big-impl-3`, then the same order. Exit 0. The `slices:` list has the new order with unchanged branches and entry content. `big-impl-4` is blocked by `big-impl-2`, `big-impl-3` by `big-impl-4`, `big-impl-5` by `big-impl-3`. A blocker on an outside epic, added to `big-impl-4` before the run, is still there. No Slice's `ticket.md` has a `gx_blocked_by` key. No epic or branch was renamed.
+- CLI, stories 13, 20: run `gx server queue remove demo:big-impl-3`, then the same order. Exit 0. The `slices:` list has the new order with unchanged branches and entry content. `big-impl-4` is blocked by `big-impl-2`, `big-impl-3` by `big-impl-4`, `big-impl-5` by `big-impl-3`. A blocker on an outside epic, added to `big-impl-4` before the run, is still there. No Slice's `ticket.md` has a `removable_blockers` key. No epic or branch was renamed.
 - CLI, story 15: orders that move `big-impl` or `big-impl-2`, or put an unstarted Slice before `big-impl-2`, exit non-zero and change no file.
 - CLI, story 16: an order with `big-impl-5` before `big-impl-4` exits non-zero and names both.
 - CLI, story 18: an order with `big-impl-6` before `big-impl-5` exits non-zero and names `big-impl-6/02` and `big-impl-5/01`.

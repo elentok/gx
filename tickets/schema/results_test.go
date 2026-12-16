@@ -45,6 +45,20 @@ func TestRecordResultVerified(t *testing.T) {
 			wantResults:  "- Story 2: pass, TestY\n- Story 1: pass, TestX\n\n- Story 1: a finding without a verdict",
 		},
 		{
+			name:         "a lettered story line counts as a result line",
+			results:      "- Story 3a: pass, TestA",
+			record:       story,
+			wantVerified: "- Story 1 — pass @ abc",
+			wantResults:  "- Story 3a: pass, TestA\n- Story 1: pass, TestX",
+		},
+		{
+			name:         "a new line goes right after a lettered line, above the findings",
+			results:      "- Story 3a: pass, TestA\n\nFinding: slow.",
+			record:       story,
+			wantVerified: "- Story 1 — pass @ abc",
+			wantResults:  "- Story 3a: pass, TestA\n- Story 1: pass, TestX\n\nFinding: slow.",
+		},
+		{
 			name:         "findings without result lines",
 			results:      "The fixture did not start.",
 			record:       story,

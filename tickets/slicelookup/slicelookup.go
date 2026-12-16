@@ -14,6 +14,7 @@ func liveEpics(dir string) ([]tickets.Epic, error) {
 	return tickets.LoadEpicsWith(dir, func(dir, name string) tickets.Epic {
 		epic := tickets.LoadEpicTicketMD(filepath.Join(dir, name))
 		epic.Name = name
+		epic.Planned, epic.PlannedErr = sliceslist.LoadPlanned(epic.Path, epic.IsMap, false)
 		return epic
 	})
 }

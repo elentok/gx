@@ -98,9 +98,10 @@ func (h *Harness) ResolveTicket(addr tickets.Address, t tickets.Ticket) TicketHa
 }
 
 // Labeler resolves many tickets in one pass, reading each project's dir and
-// agents config and each epic's run-log once instead of once per ticket. It
-// is a snapshot of those inputs: build one per request, never keep it, and
-// use it from one goroutine.
+// agents config and each epic's run-log once instead of once per ticket; parsed
+// run logs are also shared across Labelers through the Harness, revalidated by
+// mtime and size. It is a snapshot of those inputs: build one per request,
+// never keep it, and use it from one goroutine.
 type Labeler struct {
 	h        *Harness
 	dirs     map[string]projectDir
@@ -150,7 +151,8 @@ func (l *Labeler) projectDir(project string) (string, error) {
 	return dir, err
 }
 
-// runEvents is the epic's run-log events, nil when unreadable.
+// runEvents is the epic's run-log events, nil when unreadable. The slice is
+// shared with the Harness's cache across Labelers: treat it as read-only.
 func (l *Labeler) runEvents(addr tickets.Address) []runlog.Event {
 	key := addr.Project + "\x00" + addr.Epic
 	if evs, ok := l.events[key]; ok {
@@ -158,9 +160,7 @@ func (l *Labeler) runEvents(addr tickets.Address) []runlog.Event {
 	}
 	var evs []runlog.Event
 	if dir, err := l.projectDir(addr.Project); err == nil {
-		if read, _, err := runlog.ReadEvents(dir, addr.Epic); err == nil {
-			evs = read
-		}
+		evs = l.h.runLogs.read(dir, addr.Epic)
 	}
 	l.events[key] = evs
 	return evs

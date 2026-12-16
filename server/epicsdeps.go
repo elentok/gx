@@ -33,13 +33,9 @@ func (d epicDiffRefs) EpicBranchAhead(project string, epics []tickets.Epic, e ti
 	if err != nil {
 		return "", 0, err
 	}
-	trunk, err := ticketgit.Trunk(filepath.Dir(e.Path), repo)
-	if err != nil {
-		return "", 0, err
-	}
 	// A stacked branch still holds the squashed epic's old commits, which any
 	// derived or explicit base would list as this epic's own.
-	point, err := rlmerge.StartingPoint(repo, trunk, e.Branch(), rlmerge.EpicNames(e))
+	point, err := rlmerge.ProjectStartingPoint(filepath.Dir(e.Path), repo, e.Branch(), &e)
 	if err != nil {
 		return "", 0, err
 	}

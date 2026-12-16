@@ -24,28 +24,7 @@ func coverageProblems(e Entry) []string {
 	if e.WholeSpec() {
 		return nil
 	}
-	var out, missing []string
-	if e.Title == "" {
-		missing = append(missing, "title")
-	}
-	if e.Delivers == "" {
-		missing = append(missing, "delivers")
-	}
-	if len(e.Stories) == 0 && !e.Refactor {
-		missing = append(missing, "stories or refactor: true")
-	}
-	if len(missing) > 0 {
-		out = append(out, "lacks "+strings.Join(missing, " and "))
-	}
-	if e.Refactor && len(e.Stories) > 0 {
-		out = append(out, "is refactor: true and also lists stories")
-	}
-	for _, story := range e.Stories {
-		if !IsStoryNumber(story) {
-			out = append(out, fmt.Sprintf("has a bad story number %q", story))
-		}
-	}
-	return out
+	return e.Coverage.Problems()
 }
 
 // Validate checks every `kind: map` Design's list. live and archived are the
@@ -62,6 +41,9 @@ func Validate(designs []Design, live, archived, initiatives map[string]bool) []P
 			continue
 		}
 		byKey[key{d.Name, d.Archived}] = d
+		if d.PlannedErr != "" {
+			add(d, "Design %q: draft manifest cannot be read, so its Slices are not planned: %s", d.Name, d.PlannedErr)
+		}
 		storyEntry := map[string]int{} // story number to the first entry that lists it
 		for i, e := range d.Slices {
 			for _, msg := range coverageProblems(e) {
@@ -96,7 +78,7 @@ func Validate(designs []Design, live, archived, initiatives map[string]bool) []P
 		if d.Archived {
 			sameStore = archived
 		}
-		if len(d.Slices) == 0 && sameStore[first] && !initiatives[first] && Of(d.Name, d.Dir, "", nil)[0].Epic == first {
+		if len(d.Slices) == 0 && sameStore[first] && !initiatives[first] && Of(d.Name, "", nil, d.Planned)[0].Epic == first {
 			add(d, "Design %q does not list its first Slice epic %q", d.Name, first)
 		}
 	}

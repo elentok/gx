@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -111,10 +112,22 @@ func moveTo(t *testing.T, from, store, epic, id string) string {
 		t.Fatal(err)
 	}
 	to := filepath.Join(dir, id+"-slow-scan.md")
+	renameLocked(t, from, to)
+	return to
+}
+
+// renameLocked renames as a real move does: under the old file's ticket lock,
+// so a write of the server cannot recreate the old file after the rename.
+func renameLocked(t *testing.T, from, to string) {
+	t.Helper()
+	unlock, err := schema.LockTicket(from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
 	if err := os.Rename(from, to); err != nil {
 		t.Fatal(err)
 	}
-	return to
 }
 
 func TestTakeOver_AStoreWriteClearsWhatTheJudgeLeft(t *testing.T) {
@@ -134,9 +147,7 @@ func TestTakeOver_AStoreWriteClearsWhatTheJudgeLeft(t *testing.T) {
 		},
 	}
 	for takeName, takeOver := range takeovers {
-		for _, phase := range []string{"running", "asking", "failed"} {
-			// A cancelled judge's close and move are in
-			// TestTakeOver_ACloseOrMoveClearsTheFieldsOfAFinishedJudge.
+		for _, phase := range []string{"running", "asking", "failed", "asked then cancelled", "asked then done"} {
 			if phase == "failed" && takeName != "claimed" {
 				continue
 			}
@@ -146,75 +157,19 @@ func TestTakeOver_AStoreWriteClearsWhatTheJudgeLeft(t *testing.T) {
 				h := holdingJudges(t, store, "01")
 				judge := liveJudge(t, store, h)
 				path := followUpPath(store, "01", "slow-scan")
-				switch phase {
-				case "asking":
+				if strings.HasPrefix(phase, "ask") {
 					ask(t, store, path, judge)
-				case "failed":
+				}
+				if phase == "failed" || strings.HasPrefix(phase, "asked then") {
 					ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 					defer cancel()
 					if res, err := h.Client.Tickets.Cancel(ctx, judge, false); err != nil || res.Refused {
 						t.Fatalf("cancel = %+v, %v", res, err)
 					}
+					waitNoLiveJudge(t, h)
 				}
-
-				path = takeOver(t, store, path)
-				h.Server.Rescan()
-
-				waitNoLiveJudge(t, h)
-				tk, err := schema.ParseTicket(path)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if tk.CurrentJudge != "" || tk.JudgeState != "" || tk.JudgeResult != "" || tk.JudgeCommit != "" {
-					t.Errorf("judge fields = %q %q %q %q, want none", tk.CurrentJudge, tk.JudgeState, tk.JudgeResult, tk.JudgeCommit)
-				}
-				if got := askingRows(t, store); len(got) != 0 {
-					t.Errorf("needs you = %+v, want none", got)
-				}
-			})
-		}
-	}
-}
-
-// A person usually answers or closes a question long after its judge ended, so
-// the take-over clears a finished judge's fields too.
-func TestTakeOver_ACloseOrMoveClearsTheFieldsOfAFinishedJudge(t *testing.T) {
-	t.Parallel()
-	takeovers := map[string]func(t *testing.T, store, path string) string{
-		"closed into the archive": func(t *testing.T, store, path string) string {
-			update(t, path, func(tk *schema.Ticket) { tk.Status = schema.StatusCancelled })
-			return moveTo(t, path, store, tickets.ArchivedFollowUpsEpic, "01")
-		},
-		"moved out": func(t *testing.T, store, path string) string {
-			write(t, store, "later", "01", "other", servertest.TicketOpts{})
-			return moveTo(t, path, store, "later", "05")
-		},
-	}
-	for takeName, takeOver := range takeovers {
-		for _, ended := range []schema.Status{schema.StatusDone, schema.StatusCancelled} {
-			t.Run(takeName+" after the judge is "+string(ended), func(t *testing.T) {
-				t.Parallel()
-				store := t.TempDir()
-				h := holdingJudges(t, store, "01")
-				judge := liveJudge(t, store, h)
-				path := followUpPath(store, "01", "slow-scan")
-				ask(t, store, path, judge)
-				ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-				defer cancel()
-				if res, err := h.Client.Tickets.Cancel(ctx, judge, false); err != nil || res.Refused {
-					t.Fatalf("cancel = %+v, %v", res, err)
-				}
-				waitNoLiveJudge(t, h)
-				if ended == schema.StatusDone {
-					addr, err := tickets.ParseAddress(judge, tickets.AddressContext{})
-					if err != nil {
-						t.Fatal(err)
-					}
-					files, _ := filepath.Glob(filepath.Join(store, "proj", addr.Epic, "issues", addr.ID+"-*.md"))
-					if len(files) != 1 {
-						t.Fatalf("judge files = %q, want one", files)
-					}
-					update(t, files[0], func(tk *schema.Ticket) { tk.Status = schema.StatusDone })
+				if phase == "asked then done" {
+					update(t, ticketFile(t, store, judge), func(tk *schema.Ticket) { tk.Status = schema.StatusDone })
 				}
 
 				path = takeOver(t, store, path)
@@ -227,6 +182,9 @@ func TestTakeOver_ACloseOrMoveClearsTheFieldsOfAFinishedJudge(t *testing.T) {
 					}
 					return tk.CurrentJudge == "" && tk.JudgeState == "" && tk.JudgeResult == "" && tk.JudgeCommit == "", tk.CurrentJudge + " " + string(tk.JudgeState) + " " + string(tk.JudgeResult)
 				})
+				if got := askingRows(t, store); len(got) != 0 {
+					t.Errorf("needs you = %+v, want none", got)
+				}
 			})
 		}
 	}
@@ -308,24 +266,8 @@ func TestTakeOver_AResultGxAppliedKeepsItsLiveJudge(t *testing.T) {
 			if c.reuse {
 				write(t, r.h.TicketStore, tickets.FollowUpsEpic, judged.ID, "reused", servertest.TicketOpts{Status: "claimed"})
 			}
-			dir := filepath.Join(r.h.TicketStore, "proj")
 			var cancelled []string
-			scanning := judges.New(judges.Deps{
-				StateDir: r.h.StateDir,
-				Log:      slog.New(slog.DiscardHandler),
-				Projects: storeProjects(r.h.TicketStore),
-				Loaded: func() map[string][]tickets.Epic {
-					epics, err := tickets.LoadResolved("proj", dir)
-					if err != nil {
-						t.Error(err)
-					}
-					return map[string][]tickets.Epic{dir: epics}
-				},
-				Cancel: func(req wire.QueueRequest) (wire.QueueResult, error) {
-					cancelled = append(cancelled, req.Address)
-					return wire.QueueResult{}, nil
-				},
-			})
+			scanning := cancellingRig(t, r.h.TicketStore, r.h.StateDir, storeProjects(r.h.TicketStore), func(req wire.QueueRequest) { cancelled = append(cancelled, req.Address) })
 
 			scanning.FollowUps.Scan()
 
@@ -359,8 +301,14 @@ func (c countingProjects) Dir(project string) (string, error) {
 // state dir that holds its records.
 func takeOverRig(t *testing.T, store string, projects judges.Projects) (*judges.Judges, string) {
 	t.Helper()
-	dir := filepath.Join(store, "proj")
 	state := t.TempDir()
+	return cancellingRig(t, store, state, projects, func(wire.QueueRequest) {}), state
+}
+
+// cancellingRig is a Judges over the records in state whose Cancel calls cancelled.
+func cancellingRig(t *testing.T, store, state string, projects judges.Projects, cancelled func(wire.QueueRequest)) *judges.Judges {
+	t.Helper()
+	dir := filepath.Join(store, "proj")
 	return judges.New(judges.Deps{
 		StateDir: state,
 		Log:      slog.New(slog.DiscardHandler),
@@ -372,8 +320,58 @@ func takeOverRig(t *testing.T, store string, projects judges.Projects) (*judges.
 			}
 			return map[string][]tickets.Epic{dir: epics}
 		},
-		Cancel: func(wire.QueueRequest) (wire.QueueResult, error) { return wire.QueueResult{}, nil },
-	}), state
+		Cancel: func(req wire.QueueRequest) (wire.QueueResult, error) {
+			cancelled(req)
+			return wire.QueueResult{}, nil
+		},
+	})
+}
+
+// movingProjects runs *onDir, once, on the next Dir call.
+type movingProjects struct {
+	storeProjects
+	onDir *func()
+}
+
+func (m movingProjects) Dir(project string) (string, error) {
+	if f := *m.onDir; f != nil {
+		*m.onDir = nil
+		f()
+	}
+	return m.storeProjects.Dir(project)
+}
+
+func TestTakeOver_AFollowUpMovedDuringThePassHasItsFieldsCleared(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	var cancelled []string
+	var onDir func()
+	j := cancellingRig(t, store, t.TempDir(), movingProjects{storeProjects(store), &onDir}, func(req wire.QueueRequest) { cancelled = append(cancelled, req.Address) })
+
+	// Judge 01's archived follow-up makes the pass call Dir: the close of 02 lands there.
+	oneOff(t, store, j, "01", "done", "proj")
+	closedFollowUp(t, store, "01", oneOffJudge("01"), schema.JudgeStateAsking)
+	write(t, store, tickets.FollowUpsEpic, "02", "live", servertest.TicketOpts{Status: "cancelled"})
+	live := followUpPath(store, "02", "live")
+	update(t, live, func(tk *schema.Ticket) {
+		tk.CurrentJudge, tk.JudgeState = oneOffJudge("02").String(), schema.JudgeStateAsking
+		tk.OriginalAddress = schema.OriginalAddresses{followUp("02").String()}
+	})
+	oneOff(t, store, j, "02", "open", "proj")
+	archived := filepath.Join(store, "proj", tickets.ArchivedFollowUpsEpic, "issues", "02-live.md")
+	onDir = func() { // armed after the setup, which calls Dir too
+		_ = os.MkdirAll(filepath.Dir(archived), 0o755)
+		renameLocked(t, live, archived)
+	}
+
+	j.FollowUps.Scan()
+
+	if tk, err := schema.ParseTicket(archived); err != nil || tk.CurrentJudge != "" || tk.JudgeState != "" || tk.JudgeResult != "" || tk.JudgeCommit != "" {
+		t.Errorf("judge fields of the archived follow-up = %+v, %v; want none", tk, err)
+	}
+	if want := oneOffJudge("02").String(); !slices.Contains(cancelled, want) {
+		t.Errorf("cancelled = %v, want %s among them", cancelled, want)
+	}
 }
 
 func oneOffJudge(id string) tickets.Address {

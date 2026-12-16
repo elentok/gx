@@ -41,33 +41,24 @@ func runTicketsFollowUpSearch(d Deps, project string, words, queries []string, a
 
 	hit := make([]bool, len(qs))
 	groups := []struct {
-		name    string
-		tickets []searchTicket
-		picked  []searchTicket
-		left    int
-	}{{name: "open", tickets: s.open}, {name: "test-health", tickets: s.health}, {name: "archived", tickets: s.archived}}
+		name   string
+		rank   func(query string) []searchTicket
+		picked []searchTicket
+		left   int
+	}{
+		{name: "open", rank: func(q string) []searchTicket { return rankOpen(s.open, s.index.Scores(q)) }},
+		{name: "test-health", rank: func(q string) []searchTicket { return rankHealth(s.health, s.index.Scores(q), q) }},
+		{name: "archived", rank: func(q string) []searchTicket { return rankOpen(s.archived, s.index.Scores(q)) }},
+	}
 	total := 0
 	for g := range groups {
 		group := &groups[g]
-		printed, leftOut := map[int]bool{}, map[int]bool{}
+		ranked := make([][]searchTicket, len(qs))
 		for i, q := range qs {
-			added := 0
-			for _, t := range s.rank(group.tickets, q) {
-				hit[i] = true
-				switch {
-				case printed[t.doc]:
-				case all || added < maxHits:
-					printed[t.doc] = true
-					group.picked = append(group.picked, t)
-					added++
-				default:
-					leftOut[t.doc] = true
-				}
-			}
+			ranked[i] = group.rank(q)
+			hit[i] = hit[i] || len(ranked[i]) > 0
 		}
-		// A hit one query left out can still be printed by a later one.
-		maps.DeleteFunc(leftOut, func(doc int, _ bool) bool { return printed[doc] })
-		group.left = len(leftOut)
+		group.picked, group.left = capPerQuery(ranked, all)
 		total += len(group.picked)
 	}
 
@@ -118,9 +109,7 @@ func runTicketsFollowUpCandidates(d Deps, project, queriesFile, outFile string, 
 	var out strings.Builder
 	for _, q := range queries {
 		fmt.Fprintf(&out, "### %s\n", q.id)
-		scores := s.index.Scores(q.text)
-		hits := slices.DeleteFunc(slices.Clone(everything), func(t searchTicket) bool { return scores[t.doc] == 0 })
-		slices.SortStableFunc(hits, func(a, b searchTicket) int { return cmp.Compare(scores[b.doc], scores[a.doc]) })
+		hits := rankHealth(everything, s.index.Scores(q.text), q.text)
 		if len(hits) == 0 {
 			out.WriteString("no matches\n")
 		}
@@ -143,12 +132,15 @@ func runTicketsFollowUpCandidates(d Deps, project, queriesFile, outFile string, 
 type searchQuery struct{ id, text string }
 
 // parseQueriesFile reads "=== <id>" lines, each followed by that query's text.
+// The id is one word: any other line, such as Go's "=== RUN   TestX", is text.
 func parseQueriesFile(data string) ([]searchQuery, error) {
 	var queries []searchQuery
 	for line := range strings.Lines(data) {
 		if id, ok := strings.CutPrefix(line, "=== "); ok {
-			queries = append(queries, searchQuery{id: strings.TrimSpace(id)})
-			continue
+			if id = strings.TrimSpace(id); id != "" && !strings.ContainsAny(id, " \t") {
+				queries = append(queries, searchQuery{id: id})
+				continue
+			}
 		}
 		if len(queries) > 0 {
 			queries[len(queries)-1].text += line
@@ -185,11 +177,8 @@ type followUpSearch struct {
 	open, health, archived []searchTicket
 	index                  *bm25.Index
 
-	// Promoted targets are resolved only for the lines printed, and the
-	// archive loads once.
-	live, archive []tickets.Epic
-	liveLoaded    bool
-	loadErr       error
+	// Promoted targets are resolved only for the lines printed.
+	targets *targetResolver
 }
 
 func loadFollowUpSearch(d Deps, project string) (*followUpSearch, error) {
@@ -201,7 +190,7 @@ func loadFollowUpSearch(d Deps, project string) (*followUpSearch, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &followUpSearch{project: project, root: root}
+	s := &followUpSearch{project: project, root: root, targets: &targetResolver{project: project, root: root}}
 	var docs []string
 	for _, e := range epics {
 		var group *[]searchTicket
@@ -239,18 +228,23 @@ func searchText(t tickets.Ticket) string {
 
 func newestFirst(a, b searchTicket) int { return tickets.CompareIDs(b.Ticket, a.Ticket) }
 
-// rank returns the tickets of group that match query, best first: by score,
-// then newest. In test-health a ticket that holds a test name of the query,
-// even inside a longer word, comes first, and equal scores put unfinished
-// tickets before finished ones.
-func (s *followUpSearch) rank(group []searchTicket, query string) []searchTicket {
-	scores := s.index.Scores(query)
+// rankOpen returns the tickets of group that match, best score first, then in
+// input order (newest first). scores is indexed by searchTicket.doc.
+func rankOpen(group []searchTicket, scores []float64) []searchTicket {
+	hits := slices.DeleteFunc(slices.Clone(group), func(t searchTicket) bool { return scores[t.doc] <= 0 })
+	slices.SortStableFunc(hits, func(a, b searchTicket) int { return cmp.Compare(scores[b.doc], scores[a.doc]) })
+	return hits
+}
+
+// rankHealth is rankOpen for test-health, and for a list that mixes groups: a
+// test-health ticket that holds a test name of query, even inside a longer
+// word, comes first and matches on that alone; equal scores put unfinished
+// test-health tickets before finished ones.
+func rankHealth(group []searchTicket, scores []float64, query string) []searchTicket {
 	byName := map[int]bool{}
 	var hits []searchTicket
 	for _, t := range group {
-		if t.epic == testHealthEpic && mentionsTestName(t.Ticket, query) {
-			byName[t.doc] = true
-		}
+		byName[t.doc] = t.epic == testHealthEpic && mentionsTestName(t.Ticket, query)
 		if scores[t.doc] > 0 || byName[t.doc] {
 			hits = append(hits, t)
 		}
@@ -262,13 +256,40 @@ func (s *followUpSearch) rank(group []searchTicket, query string) []searchTicket
 			}
 			return 1
 		}
-		c := cmp.Compare(scores[b.doc], scores[a.doc])
-		if c == 0 && a.epic == testHealthEpic {
-			c = finishedRank(a.Status) - finishedRank(b.Status)
+		if c := cmp.Compare(scores[b.doc], scores[a.doc]); c != 0 {
+			return c
 		}
-		return c
+		if a.epic == testHealthEpic && b.epic == testHealthEpic {
+			return finishedRank(a.Status) - finishedRank(b.Status)
+		}
+		return 0
 	})
 	return hits
+}
+
+// capPerQuery picks the tickets to print from each query's ranked hits: at most
+// maxHits new ones per query, or all with all. A ticket prints once, and one
+// already printed uses no slot of a later query. left counts the hits no query
+// printed.
+func capPerQuery(ranked [][]searchTicket, all bool) (picked []searchTicket, left int) {
+	printed, leftOut := map[int]bool{}, map[int]bool{}
+	for _, hits := range ranked {
+		added := 0
+		for _, t := range hits {
+			switch {
+			case printed[t.doc]:
+			case all || added < maxHits:
+				printed[t.doc] = true
+				picked = append(picked, t)
+				added++
+			default:
+				leftOut[t.doc] = true
+			}
+		}
+	}
+	// A hit one query left out can still be printed by a later one.
+	maps.DeleteFunc(leftOut, func(doc int, _ bool) bool { return printed[doc] })
+	return picked, len(leftOut)
 }
 
 // line is the hit line of t: address, status, title and, outside the open
@@ -282,7 +303,7 @@ func (s *followUpSearch) line(t searchTicket) (string, error) {
 	reason := closeReason(t.Body)
 	if reason == "promoted" {
 		var err error
-		if reason, err = promotedSuffix(t.Body, s.locate); err != nil {
+		if reason, err = promotedSuffix(t.Body, s.targets.locate); err != nil {
 			return "", err
 		}
 	}
@@ -290,22 +311,6 @@ func (s *followUpSearch) line(t searchTicket) (string, error) {
 		line += "  (" + reason + ")"
 	}
 	return line, nil
-}
-
-func (s *followUpSearch) locate(a tickets.Address) (tickets.Location, error) {
-	if !s.liveLoaded {
-		s.liveLoaded = true
-		s.live, s.loadErr = tickets.LoadResolved(s.project, s.root)
-	}
-	if s.loadErr != nil {
-		return tickets.Location{}, s.loadErr
-	}
-	return tickets.LocateWith(s.project, s.root, s.live, a, func() ([]tickets.Epic, error) {
-		if s.archive == nil {
-			s.archive, s.loadErr = tickets.LoadArchivedResolved(s.project, s.root, s.live)
-		}
-		return s.archive, s.loadErr
-	})
 }
 
 // isTestName reports whether w names a test: a Go test name (Test followed by

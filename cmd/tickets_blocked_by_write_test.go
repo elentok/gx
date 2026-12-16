@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/elentok/gx/cmd/cmdbase"
+	"github.com/elentok/gx/tickets"
 )
 
 const (
@@ -80,6 +81,28 @@ func TestExecute_TicketsSet_EpicBlockedByRefusesTicketRef(t *testing.T) {
 		t.Fatalf("error = %v, want it to contain %q", err, want)
 	}
 	assertUnchanged(t, path, epicFile)
+}
+
+func TestExecute_TicketsSet_EpicBlockedByRemoveThenAddLeavesNoTag(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	writeEpicTicket(t, dir, "b", "01-first.md", ticketFrontmatter("01", ""))
+	writeEpicTicket(t, dir, "e", "01-first.md", ticketFrontmatter("01", ""))
+	path := filepath.Join(dir, "e", "ticket.md")
+	if err := os.WriteFile(path, []byte("---\nstatus: open\nblocked_by: [b]\nremovable_blockers: [b]\n---\n\n# e\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	d, _ := blockedByDeps(dir, "")
+	for _, flag := range []string{"--blocked-by=", "--blocked-by=b"} {
+		if err := execute([]string{"tickets", "set", path, flag}, d); err != nil {
+			t.Fatalf("set %s: %v", flag, err)
+		}
+	}
+	got := tickets.LoadEpicTicketMD(filepath.Dir(path))
+	if len(got.BlockedBy) != 1 || len(got.RemovableBlockers) != 0 {
+		t.Errorf("blocked_by = %v, removable_blockers = %v, want [b] and none", got.BlockedBy, got.RemovableBlockers)
+	}
 }
 
 func TestExecute_TicketsAdd_BlockedByRefusals(t *testing.T) {

@@ -54,6 +54,24 @@ func TestEpic_IsCharting(t *testing.T) {
 	}
 }
 
+func TestEpic_DirtyTrunkSuperseded(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		e    Epic
+		want bool
+	}{
+		{"PR and dirty-trunk", Epic{PRNumber: 5, MergeBlockKind: "dirty-trunk"}, true},
+		{"no PR and dirty-trunk", Epic{MergeBlockKind: "dirty-trunk"}, false},
+		{"PR and pr-dirty-trunk", Epic{PRNumber: 5, MergeBlockKind: "pr-dirty-trunk"}, false},
+		{"PR and no kind", Epic{PRNumber: 5}, false},
+		{"PR and needs-rebase", Epic{PRNumber: 5, MergeBlockKind: "needs-rebase"}, false},
+	} {
+		if got := c.e.DirtyTrunkSuperseded(); got != c.want {
+			t.Errorf("%s = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
 func TestEpic_HoldsLoopWork(t *testing.T) {
 	for _, c := range []struct {
 		name string

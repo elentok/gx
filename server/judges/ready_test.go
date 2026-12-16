@@ -145,8 +145,8 @@ func TestSubmit_ANewerRelatedTicketInANewEpicWaitsForTheOlderEpic(t *testing.T) 
 	})
 
 	second := tickets.LoadEpicAt(epicDir("ready-follow-ups-2"))
-	if !slices.Equal(second.BlockedBy, []string{"ready-follow-ups"}) || !slices.Equal(second.AddedBlockers, []string{"ready-follow-ups"}) {
-		t.Fatalf("epic blocked_by = %q, gx_blocked_by = %q; want the older epic in both", second.BlockedBy, second.AddedBlockers)
+	if !slices.Equal(second.BlockedBy, []string{"ready-follow-ups"}) || !slices.Equal(second.RemovableBlockers, []string{"ready-follow-ups"}) {
+		t.Fatalf("epic blocked_by = %q, removable_blockers = %q; want the older epic in both", second.BlockedBy, second.RemovableBlockers)
 	}
 	for _, tk := range second.Tickets {
 		if len(tk.BlockedBy) != 0 {
@@ -171,8 +171,8 @@ func TestSubmit_ANewerRelatedTicketInANewEpicWaitsForTheOlderEpic(t *testing.T) 
 	}
 
 	second = tickets.LoadEpicAt(epicDir("ready-follow-ups-2"))
-	if !slices.Equal(second.BlockedBy, []string{"other"}) || len(second.AddedBlockers) != 0 {
-		t.Errorf("after cancel: blocked_by = %q, gx_blocked_by = %q; want only the person's other", second.BlockedBy, second.AddedBlockers)
+	if !slices.Equal(second.BlockedBy, []string{"other"}) || len(second.RemovableBlockers) != 0 {
+		t.Errorf("after cancel: blocked_by = %q, removable_blockers = %q; want only the person's other", second.BlockedBy, second.RemovableBlockers)
 	}
 }
 

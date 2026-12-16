@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -354,6 +355,35 @@ func TestFailures_BaseRunRerunLineOutlivesTheCheckout(t *testing.T) {
 	want := "re-run only the failing tests: gx brief vitest --base main a.test.ts -t '^(adds)$'\n"
 	if !strings.Contains(w.String(), want) {
 		t.Errorf("want %q in:\n%s", want, w.String())
+	}
+}
+
+func TestFailures_CheckLogRerunLineNamesTheToolOfTheFailure(t *testing.T) {
+	log := "== go ==\nFAIL go-test: 1 failed in 1s\nexample.com/a\n  TestA\n        a_test.go:1: x\n" +
+		"== e2e ==\nFAIL playwright: 1 failed in 1s\ne2e/codex.e2e.ts\n  117. Default harness\n    Expected: 1\n" +
+		"== web ==\nFAIL vitest: 1 failed in 1s\nsrc/a.test.ts\n  adds\n    boom\n"
+	units := ParseCheckLog([]byte(log))
+	var tools []string
+	for _, u := range units {
+		tools = append(tools, u.Tool)
+	}
+	if want := []string{"go-test", "playwright", "vitest"}; !slices.Equal(tools, want) {
+		t.Fatalf("tools = %v, want %v", tools, want)
+	}
+	path := filepath.Join(t.TempDir(), "test.log")
+	if err := os.WriteFile(path, []byte(log), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for test, want := range map[string]string{
+		"117. Default harness": "gx brief -C webui playwright e2e/codex.e2e.ts",
+		"adds":                 "gx brief -C webui vitest",
+		"TestA":                "gx brief go-test example.com/a -run",
+	} {
+		var w bytes.Buffer
+		Failures(t.TempDir(), path, test, false, &w)
+		if !strings.Contains(w.String(), want) || strings.Count(w.String(), "re-run only") != 1 {
+			t.Errorf("%s: want one rerun line with %q in:\n%s", test, want, w.String())
+		}
 	}
 }
 

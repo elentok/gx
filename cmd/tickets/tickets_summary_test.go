@@ -111,8 +111,8 @@ func TestSummaryAdd_AppendsAfterEarlierEntries(t *testing.T) {
 	if entries[2] != want {
 		t.Errorf("entry = %+v, want %+v", entries[2], want)
 	}
-	if err := checkRedFirst(path, schema.ParseBody(raw)); err != nil {
-		t.Errorf("checkRedFirst: %v", err)
+	if err := checkNewestRedFirst(path, schema.ParseBody(raw)); err != nil {
+		t.Errorf("checkNewestRedFirst: %v", err)
 	}
 	if got := strings.TrimSpace(stdout.String()); !strings.HasSuffix(got, "widget-epic/01") {
 		t.Errorf("stdout = %q, want the ticket address", got)
@@ -235,7 +235,7 @@ func TestSummaryAdd_RedFirstAccepted(t *testing.T) {
 
 		err := execute(t, args, summaryDeps(t, &bytes.Buffer{}, map[string]string{"CODEX_THREAD_ID": "c"}))
 
-		if err := errors.Join(err, checkRedFirst(path, schema.ParseBody(readFile(t, path)))); err != nil {
+		if err := errors.Join(err, checkNewestRedFirst(path, schema.ParseBody(readFile(t, path)))); err != nil {
 			t.Fatalf("%q: %v", value, err)
 		}
 		if got := schema.ParseIterationSummaries(schema.ParseBody(readFile(t, path))); len(got) != 1 || got[0].RedFirst != value {

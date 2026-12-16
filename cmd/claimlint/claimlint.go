@@ -6,6 +6,7 @@ package claimlint
 import (
 	"fmt"
 	"io"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -66,7 +67,7 @@ func LintEpic(commands *Commands, co Checkout, epicPath, manifestPath string, ex
 	}
 	entries = append(entries, extra...)
 
-	env := ticketspec.NewLintEnv(co.Root, commands.Check)
+	env := ticketspec.NewLintEnv(co.Root, commands.Check).WithArchive(filepath.Dir(epicPath))
 	report := ticketspec.LintClaims(entries, existing, env)
 	PrintReport(w, co.Commit, commands.JudgedBy(), report)
 	return report, nil

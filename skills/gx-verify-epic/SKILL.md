@@ -70,7 +70,7 @@ skip the rest of this step. Run the Verification entries with the project's own 
 server commands. Stop any dev server before you finish.
 
 From the repo root, start the fixture in a background shell call (`run_in_background`). A part
-uses the scenario named in its ticket.
+uses the scenario named in its ticket. A part with several scenarios starts the one its story needs.
 
 ```sh
 go run ./testutil/gxfixture --web-build <scenario> > fx.json

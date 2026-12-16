@@ -165,6 +165,8 @@ a person picked in an answer. The sections below say what each fix is. Each fix 
 - the failing output
 - the commit subject for its kind, to commit on the rebased branch
 - the "When to ask" rules and "Never weaken, skip or delete an assertion to get green"
+- the text of the section below for its failure kind (Guard failure, Format, lint or typecheck
+  failure, Test failure with "Fixing a failing test", Regenerate command, as they apply)
 
 A fix subagent never asks. It reports a "When to ask" case back, and you stop with that reason. It
 also reports what you have to log, such as a changed test expectation or a regenerate command it ran.
@@ -177,8 +179,8 @@ not own, run `gx check --since <target> --tests-on-red-guards`.
 A relaunched merge (ticket mode, a previous `## Handoff` that lists failing
 tests) reruns those tests before it reports `finished`.
 
-Every guard failure and every test failure that the branch causes is yours to fix without asking,
-whatever the size. The only exceptions are under "When to ask".
+Every guard failure and every test failure that the branch causes is fixed without asking (by a fix
+subagent), whatever the size. The only exceptions are under "When to ask".
 
 ### Guard failure
 
@@ -187,8 +189,9 @@ mechanical move is not a design choice. Commit on the rebased branch as
 `<branch>: Fix guards after rebase onto <target>`, then follow
 [Rerun after a fix commit](#rerun-after-a-fix-commit).
 
-A guard that also fails on `<target>` is yours to fix too when the fix is mechanical (moving or
-splitting code counts). Don't ask; "When to ask" lists the only exceptions. For such a fix:
+A guard that also fails on `<target>` is fixed too, by a fix subagent, when the fix is mechanical
+(moving or splitting code counts). Don't ask; "When to ask" lists the only exceptions. The subagent
+does step 1 and reports the commit; you do steps 2 and 3 from its report, then step 4:
 
 1. Commit it on the rebased branch as a separate commit, not mixed with other fixes:
    `<branch>: Fix guards also failing on <target>`.

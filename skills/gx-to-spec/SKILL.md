@@ -25,6 +25,10 @@ With no map, write no notes. A continued subagent follows the same rules.
 - **Another round of questions.** Replace the section with the earlier notes that still hold plus your own. A replace that holds only the new reading loses the earlier work.
 - **Spec written.** Save "Code areas" and the claim list (steps 4 and 5), then, only when the map has the section, blank the notes with `gx tickets section --clear <project:epic> "Writer notes"`. Flags go before the address.
 
+## Scope and tooling are design questions
+
+In a Design, a scope exclusion the spec would add that no map decision or closed ticket made, and a new piece of tooling no decision asked for (a proof script, a helper command, a fixture), are design questions. Write no spec: return each as a question with a suggested answer, so the review never runs on work the Person may drop.
+
 ## Process
 
 1. Explore the repo to understand the current state of the codebase, if you haven't already. Use the project's domain glossary vocabulary throughout the spec, and respect any ADRs in the area you're touching.
@@ -46,6 +50,9 @@ Pick the seams yourself and record each one, with its reason, under `## Testing 
    - Files: `path/to/file.go` (entry point `FuncName`), ...
    - Test helpers: ...
    ```
+
+   When the design changes a name or identifier, add a block named "Readers of the old name": one
+   line per reader, as file and function. Each reader the spec relies on goes into the claim list.
 
    A redraft replaces the section. Name only files that exist, each in backticks with its full path
    from the repo root. The spec file holds no file paths: they live only in this section.
@@ -149,6 +156,12 @@ A check that runs under load (while a test phase or a full check is running) mus
 load window. State the measured duration of one run, the measured duration of the window and the run
 count: runs times duration must fit inside the window with a margin. When they do not fit, ask for
 fewer runs or spread them over several windows.
+
+When the Design adds a verification helper (a gate, checker or lint that decides whether other work
+is right), name one real defect pair before drafting that helper's gate stories. The pair is a real
+past defect and its fix, not a hand-built case. State its runnable artifact format in one line (for
+example self-contained HTML loaded in the same headless browser, not a "saved snapshot"). State the
+expected helper output on each side: the defective side is caught, the fixed side is clean.
 
 If the epic has no user-visible behavior (no web, CLI or server change), write one line saying so.
 

@@ -258,6 +258,52 @@ func TestHandMerged_StampsLinesOfARenamedEpic(t *testing.T) {
 	}
 }
 
+// handMergedOnly builds epic "blocker" on the single branch `branch` (no branch
+// is named after the folder), hand-merges it and returns the stamped epic.
+// setup runs before the server starts, to point the epic at that branch.
+func handMergedOnly(t *testing.T, branch string, setup func(store string)) tickets.Epic {
+	t.Helper()
+	store, repo := t.TempDir(), testutil.TempRepo(t)
+	runGitIn(t, repo, "checkout", "-q", "-b", branch)
+	testutil.WriteFile(t, repo, "a.txt", "1\n2\n3\n4\n5\n")
+	testutil.CommitAll(t, repo, "work\n\nRalph-Loop-Ticket: blocker/01")
+	runGitIn(t, repo, "checkout", "-q", "main")
+	writeCompleteEpic(t, store, "blocker")
+	setup(store)
+	servertest.WriteTicketWith(t, store, "proj", "dep", "01", "d", servertest.TicketOpts{})
+	servertest.WriteEpicBlockedBy(t, store, "proj", "dep", "blocker")
+	servertest.SetProjectRepoNoAutoMerge(t, store, "proj", repo)
+	servertest.StartWithStore(t, store, func(c *server.Config) { c.PollInterval = 50 * time.Millisecond })
+	runGitIn(t, repo, "merge", "-q", "--ff-only", branch)
+
+	dir := filepath.Join(store, "proj", "blocker")
+	waitUntil(t, "merged_at", func() bool { return !tickets.LoadEpicTicketMD(dir).MergedAt.IsZero() })
+	return tickets.LoadEpicTicketMD(dir)
+}
+
+func TestHandMerged_EpicOnItsListedBranchIsStamped(t *testing.T) {
+	t.Parallel()
+	md := handMergedOnly(t, "listed-branch", func(store string) {
+		testutil.WriteFile(t, filepath.Join(store, "proj", "map"), "ticket.md",
+			"---\nkind: map\nslices:\n  - epic: blocker\n    branch: listed-branch\n---\n")
+	})
+	if md.LinesAdded == nil || *md.LinesAdded != 5 {
+		t.Errorf("lines added = %v, want 5", md.LinesAdded)
+	}
+}
+
+func TestHandMerged_EpicOnItsBranchNameIsStamped(t *testing.T) {
+	t.Parallel()
+	md := handMergedOnly(t, "oldname", func(store string) {
+		if err := epicstamp.OverwriteEpicFields(filepath.Join(store, "proj", "blocker"), map[string]any{"branch_name": "oldname"}); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if md.LinesAdded == nil || *md.LinesAdded != 5 {
+		t.Errorf("lines added = %v, want 5", md.LinesAdded)
+	}
+}
+
 func revParse(t *testing.T, repo string) string {
 	t.Helper()
 	sha, err := git.RevParse(repo, "refs/heads/main")

@@ -5,6 +5,23 @@ import (
 	"testing"
 )
 
+// Lives here, not in gx_design_rules_test.go, which is at its size limit.
+func TestGxDesignSpecListsReadersOfChangedNames(t *testing.T) {
+	spec := collapseSpace(readFile(t, "gx-design/spec.md"))
+	requirePhrases(t, "spec.md", spec,
+		"search the whole repo for every reader of the old name",
+		"list each as a file and function",
+		"list its callers",
+		"say what each does with the refusal",
+		"grep the launch code for every strip or read of that name class",
+		"\"Readers of the old name\"",
+		"each reader the spec relies on is a claim",
+		"update the earlier ticket Resolutions and the mock scenario names")
+	requirePhrases(t, "gx-to-spec", collapseSpace(readFile(t, "gx-to-spec/SKILL.md")), "Readers of the old name")
+	requirePhrases(t, "claims.md", collapseSpace(readFile(t, "gx-design/claims.md")),
+		"none stays `not verified` where a grep or a read of the code can settle it")
+}
+
 func TestGxDesignInitiativeRules(t *testing.T) {
 	t.Run("InitiativeCheck", func(t *testing.T) {
 		text := collapseSpace(readFile(t, "gx-design/SKILL.md"))
@@ -59,6 +76,14 @@ func TestGxDesignInitiativeRules(t *testing.T) {
 				t.Errorf("Too big holds %q", m)
 			}
 		}
+	})
+
+	t.Run("SeededMapStillCharts", func(t *testing.T) {
+		text := collapseSpace(readFile(t, "gx-design/SKILL.md"))
+		step := sectionAfter(t, text, "The map has no `## Destination`", "2. **")
+		requirePhrases(t, "chart step", step,
+			"seeded", "never charted", "`design_step` is `chart`", "Decisions so far",
+			"read the in-flight sibling Designs of the same Initiative")
 	})
 
 	t.Run("ScopeAnswersAndItemStates", func(t *testing.T) {

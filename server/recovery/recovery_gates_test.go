@@ -3,6 +3,7 @@ package recovery_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -37,23 +38,21 @@ func iterationAgent(t *testing.T, name string, state agentrunner.State) (renamed
 
 // gateRaise is what raiseGateHeld saw once R10 was done.
 type gateRaise struct {
-	applied   runlog.Event
-	escalated *runlog.Event
-	log       []runlog.Event
-	ticket    string
-	question  string // text of the ticket log's events
-	worktree  string
-
-	// released is whether R10 released the gate; stillTracked whether the run
-	// is still in the registry, as it is when nothing settled it.
-	released, stillTracked bool
+	applied                runlog.Event
+	escalated              *runlog.Event
+	log                    []runlog.Event
+	ticket                 string
+	question               string // text of the ticket log's events
+	worktree               string
+	released, stillTracked bool // R10 released the gate; the run is still in the registry
 }
 
-// raiseGateHeld raises a held background-task gate on ticket 01 with the
+// raiseGateHeldRun raises a held background-task gate on ticket 01 with the
 // default catalog. The iteration has a real worktree, shaped by prepare, and an
-// agent in state on a runner answering to runner. It stands in for the loop's
-// finish by settling the run once the gate is released.
-func raiseGateHeld(t *testing.T, runner string, state agentrunner.State, prepare func(worktree string)) gateRaise {
+// agent in state on a runner answering to runner. It settles the run once the
+// gate is released, as the loop's finish would. featureCwd saves the run's cwd
+// in a worktree with no -item-NN suffix; noBase saves no base commit.
+func raiseGateHeldRun(t *testing.T, runner string, state agentrunner.State, featureCwd, noBase bool, prepare func(worktree string)) gateRaise {
 	t.Helper()
 	store, repo := t.TempDir(), testutil.TempRepo(t)
 	servertest.WriteTicket(t, store, "proj", "epic-a", "01", "first", "")
@@ -63,11 +62,20 @@ func raiseGateHeld(t *testing.T, runner string, state agentrunner.State, prepare
 		c.Recovery = recovery.Default()
 	})
 	_, branch, worktree := worktree.IterationIdentity("epic-a", "01", h.Server.WorktreeDir("proj"))
+	if featureCwd {
+		worktree = filepath.Join(h.Server.WorktreeDir("proj"), "epic-a-feature")
+	}
 	testutil.MustGitExported(t, repo, "worktree", "add", "-b", branch, worktree)
 	prepare(worktree)
-
 	const addr = "proj:epic-a/01"
-	h.Server.Registry().PutRunFrom("proj:epic-a", runs.Run{Address: addr, Runner: runner, Session: sess}, "main")
+	tracked := runs.TrackedRun{Run: runs.Run{Address: addr, Runner: runner, Session: sess}, Root: "proj:epic-a", Base: "main"}
+	if featureCwd {
+		tracked.Cwd = worktree
+	}
+	if noBase {
+		tracked.Base = ""
+	}
+	h.Server.Registry().Put(tracked)
 	dir := filepath.Join(store, "proj")
 	held := runlog.Event{Type: string(events.BackgroundTaskGateHeld), Ticket: "01", Reason: "background task task-1"}
 	if err := runlog.AppendEvent(dir, "epic-a", held); err != nil {
@@ -95,8 +103,7 @@ func raiseGateHeld(t *testing.T, runner string, state agentrunner.State, prepare
 	_, got.stillTracked = h.Server.Registry().Tracked(addr)
 	ticketPath := filepath.Join(dir, "epic-a", "issues", "01-first.md")
 	data, _ := os.ReadFile(ticketPath)
-	got.ticket, got.worktree = string(data), worktree
-	// The pause reason lives in the log's question, not in the markdown.
+	got.ticket, got.worktree = string(data), worktree // the pause reason is in the log's question, not the markdown
 	if evs, err := ticketlog.ReadLog(ticketPath); err == nil {
 		for _, ev := range evs {
 			got.question += ev.Text + "\n"
@@ -132,9 +139,11 @@ func TestRecovery_R10KeepsAnIdleAgentsGateHeld(t *testing.T) {
 			{"commits on a clean worktree", commitInWorktree(t)},
 			{"no commits on a clean worktree", func(string) {}},
 			{"no commits on a dirty worktree", dirtyAfter(t, func(string) {})},
+			{"no base commit in a feature worktree", dirtyAfter(t, commitInWorktree(t))},
 		} {
 			t.Run(runner+"/"+tc.name, func(t *testing.T) {
-				got := raiseGateHeld(t, runner, agentrunner.StateIdle, tc.prepare)
+				noBase := strings.HasPrefix(tc.name, "no base")
+				got := raiseGateHeldRun(t, runner, agentrunner.StateIdle, noBase, noBase, tc.prepare)
 				if got.applied.Reason != "R10" || got.applied.Outcome != "ok" || got.escalated != nil {
 					t.Errorf("applied = %+v, escalated = %v; want R10 ok", got.applied, got.escalated)
 				}
@@ -152,11 +161,15 @@ func TestRecovery_R10KeepsAnIdleAgentsGateHeld(t *testing.T) {
 // Large: only a real dirty worktree with commits shows R10 pausing it, naming the stray file and not matching its own pause again.
 func TestRecovery_R10PausesADirtyWorktreeWithCommitsAndKeepsIt(t *testing.T) {
 	t.Parallel()
-	for _, runner := range []string{"pty", "headless"} {
-		t.Run(runner, func(t *testing.T) {
-			got := raiseGateHeld(t, runner, agentrunner.StateIdle, dirtyAfter(t, commitInWorktree(t)))
-			if got.applied.Reason != "R10" || got.applied.Outcome != "ok" {
-				t.Errorf("applied = %+v, want R10 ok", got.applied)
+	// feature runs the agent in a worktree with no -item-NN suffix, as a merge ticket does.
+	for _, tc := range []struct {
+		runner  string
+		feature bool
+	}{{"pty", false}, {"headless", false}, {"pty", true}} {
+		t.Run(fmt.Sprintf("%s/feature=%v", tc.runner, tc.feature), func(t *testing.T) {
+			got := raiseGateHeldRun(t, tc.runner, agentrunner.StateIdle, tc.feature, false, dirtyAfter(t, commitInWorktree(t)))
+			if got.applied.Reason != "R10" || got.applied.Outcome != "ok" || got.escalated != nil {
+				t.Errorf("applied = %+v, escalated = %v; want R10 ok", got.applied, got.escalated)
 			}
 			if !strings.Contains(got.ticket, "status: paused") || !strings.Contains(got.ticket, "pause_reason: background-task-gate") || !strings.Contains(got.question, "stray.txt") {
 				t.Errorf("ticket not paused background-task-gate naming the dirty file:\n%s", got.ticket)
@@ -175,7 +188,7 @@ func TestRecovery_R10LeavesABusyAgentsGateAndEscalates(t *testing.T) {
 	t.Parallel()
 	for _, runner := range []string{"pty", "headless"} {
 		t.Run(runner, func(t *testing.T) {
-			got := raiseGateHeld(t, runner, agentrunner.StateWorking, commitInWorktree(t))
+			got := raiseGateHeldRun(t, runner, agentrunner.StateWorking, false, false, commitInWorktree(t))
 			if got.applied.Reason != "R10" || !strings.Contains(got.applied.Outcome, wire.ReasonAgentBusy) {
 				t.Errorf("applied = %+v, want a failed R10 naming %s", got.applied, wire.ReasonAgentBusy)
 			}
@@ -186,8 +199,7 @@ func TestRecovery_R10LeavesABusyAgentsGateAndEscalates(t *testing.T) {
 	}
 }
 
-// startParentDefect writes 01, 01a, 01a1 and a 01a2 missing its parent, then
-// starts a server with the given catalog.
+// startParentDefect writes 01, 01a, 01a1 and a parentless 01a2, then starts a server.
 func startParentDefect(t *testing.T, store string, cat recovery.Catalog) *servertest.Harness {
 	t.Helper()
 	repo := testutil.TempRepo(t)
@@ -223,8 +235,7 @@ func ticketParent(t *testing.T, h *servertest.Harness, id string) string {
 	return ""
 }
 
-// A lettered ticket missing its parent is found by the scan and backfilled by
-// R14, and the scan the write triggers raises nothing again.
+// R14 backfills a parent the scan found missing; the scan its write triggers raises nothing again.
 func TestRecovery_R14BackfillsTheParentAScanFoundMissing(t *testing.T) {
 	t.Parallel()
 	cat := recovery.Default()
@@ -247,8 +258,7 @@ func TestRecovery_R14BackfillsTheParentAScanFoundMissing(t *testing.T) {
 	}
 }
 
-// With R14 disabled the scan raises nothing, so no investigation is forked for
-// a defect no rule can fix.
+// With R14 disabled the scan raises nothing: no investigation for a defect no rule can fix.
 func TestRecovery_ParentDefectScanRaisesNothingWhileR14IsDisabled(t *testing.T) {
 	t.Parallel()
 	h := startParentDefect(t, t.TempDir(), recovery.Default())
@@ -260,8 +270,7 @@ func TestRecovery_ParentDefectScanRaisesNothingWhileR14IsDisabled(t *testing.T) 
 	assertNoInvestigation(t, h)
 }
 
-// Drafts are unfinished: neither a draft ticket nor a ticket of a draft epic
-// is raised.
+// Neither a draft ticket nor a ticket of a draft epic is raised.
 func TestRecovery_ParentDefectScanSkipsDrafts(t *testing.T) {
 	t.Parallel()
 	store := t.TempDir()
@@ -286,7 +295,7 @@ func TestRecovery_ParentDefectScanSkipsDrafts(t *testing.T) {
 		c.Recovery = cat
 	})
 	h.Server.Rescan()
-	time.Sleep(200 * time.Millisecond) // negative wait: a recovery event would show by now
+	time.Sleep(200 * time.Millisecond) // negative wait: an event would show by now
 	for _, epic := range []string{"epic-a", "epic-b"} {
 		log, _, _ := runlog.ReadEvents(filepath.Join(h.TicketStore, "proj"), epic)
 		for _, ev := range log {
@@ -297,8 +306,7 @@ func TestRecovery_ParentDefectScanSkipsDrafts(t *testing.T) {
 	}
 }
 
-// A person's own pause and a pane blocked on a dialog no rule allows are a
-// person's to handle: neither forks an investigation.
+// A person's pause and a pane blocked on a dialog no rule allows fork no investigation.
 func TestRecovery_ManualAndUnmatchedBlockedPanePausesForkNothing(t *testing.T) {
 	t.Parallel()
 	pause := map[string]func(*servertest.Harness) error{
@@ -340,8 +348,7 @@ func assertNoInvestigation(t *testing.T, h *servertest.Harness) {
 	}
 }
 
-// A parent that changed between the scan and the remedy is refused, not
-// overwritten.
+// A parent changed between the scan and the remedy is refused, not overwritten.
 func TestRecovery_SetParentRefusesAParentChangedSinceTheScan(t *testing.T) {
 	t.Parallel()
 	store := t.TempDir()
@@ -370,9 +377,7 @@ func TestRecovery_SetParentRefusesAParentChangedSinceTheScan(t *testing.T) {
 	}
 }
 
-// A defect the remedy failed to fix stays on disk and the failure is escalated
-// once, as no pause reports it, yet later rescans neither raise it again nor
-// send it to the guard rails.
+// A defect the remedy failed to fix is escalated once; later rescans neither raise it again nor guard-rail it.
 func TestRecovery_UnfixedParentDefectIsRaisedOnce(t *testing.T) {
 	t.Parallel()
 	cat := recovery.Catalog{Enabled: true, Entries: []recovery.Entry{{
@@ -392,9 +397,8 @@ func TestRecovery_UnfixedParentDefectIsRaisedOnce(t *testing.T) {
 	}
 }
 
-// watchHeldGate seeds ticket 01's run log, puts its run in the registry with an
-// agent in state, and runs one watchdog pass an hour after the start. It
-// returns a counter of the gate's recovery-applied events on 01 and a rerun.
+// watchHeldGate seeds 01's run log, registers its run with an agent in state and runs one
+// watchdog pass an hour on. It returns a counter of the gate's recovery-applied events and a rerun.
 func watchHeldGate(t *testing.T, state agentrunner.State, seed ...runlog.Event) (applied func() int, pass func()) {
 	t.Helper()
 	store := t.TempDir()

@@ -23,7 +23,7 @@ import {
   type DesignStartOptions,
 } from "./open"
 import type { PostAnswer, PostPrompt } from "./prompt"
-import { ImplLink, Tickets, retroStep, showsImplLink } from "./Progress"
+import { ImplLink, Tickets, implLinkAddress, retroStep } from "./Progress"
 import { awaitsPlan, designModel, writingOf } from "../stepped/model"
 import { SteppedPage } from "../stepped/SteppedPage"
 import { StarMark } from "../ui/Star"
@@ -111,11 +111,15 @@ function DesignBody({
   const conn = useConnectionContext()
   // The card speaks for this page only while its active (first) address is this Design.
   const card = epics.find((e) => e.addresses?.[0] === address)
-  const answer = useEpicDetail(address, conn, deps.fetchDetail, false, card?.slices)
+  const answer = useEpicDetail(address, conn, deps.fetchDetail, {
+    archived: false,
+    listedSlices: card?.slices,
+  })
   const { source, refetch } = answer
   usePromoteMove(address, answer)
   // The Initiative at this address answers as a loop epic, which is not the Design's Progress.
   const detail = answer.detail?.kind === "loop" ? null : answer.detail
+  const implAddress = detail && implLinkAddress(detail)
   // Not-found keeps the loader here, so it is not an empty outcome.
   useDetailReady({ detail: answer.detail, notFound: false, source })
   const { snapshot, tick } = useConnectionState(conn)
@@ -192,8 +196,7 @@ function DesignBody({
             </Text>
           )}
           {!questions &&
-            detail &&
-            showsImplLink(detail) &&
+            implAddress &&
             (detail.slices!.length >= 2 ? (
               <SliceList
                 design={address}
@@ -203,7 +206,7 @@ function DesignBody({
                 onMoved={refetch}
               />
             ) : (
-              <ImplLink address={detail.slices![0].address} />
+              <ImplLink address={implAddress} />
             ))}
         </>
       )}

@@ -475,6 +475,7 @@ func TestNewE2eFlowsApprovalRule(t *testing.T) {
 	checkAnchors(t, "gx-to-spec/SKILL.md", "## New e2e flows", "New e2e flows: N", "N=0")
 	checkAnchors(t, "gx-implement/SKILL.md", "## New e2e flows", "`maxFlows` unchanged", "45 s", "raises the cap by 0")
 	checkAnchors(t, gxOnlySkill, "## New e2e flows", "`maxFlows` unchanged", "45 s", "raises the cap by 0")
+	checkAnchors(t, "gx-to-tickets/writer.md", "New e2e flows: N", "extend", "describe title", "Never ask to raise `maxFlows`")
 }
 
 func TestUnrelatedFlakyFlowRule(t *testing.T) {
@@ -492,7 +493,7 @@ func TestE2eWorkOrder(t *testing.T) {
 	const path = "gx-implement/SKILL.md"
 	const heading = "## E2e work: one order"
 	checkAnchors(t, path, heading, "`--repeat-each 20`, on new or rewritten flows only",
-		"`Red-first: n/a: <reason>`", "(#e2e-work-one-order)", "`gx check --kind format,lint`")
+		"`Red-first: n/a: <reason>`", "(#e2e-work-one-order)", "`gx check --kind format,lint,guards`")
 	checkAnchors(t, gxOnlySkill, "## Red run of a flow", "reaches the new steps")
 
 	text := normalizeSpace(readFile(t, path))
@@ -506,6 +507,11 @@ func TestE2eWorkOrder(t *testing.T) {
 		}
 		last = at
 	}
+}
+
+// A ticket that edits a flow once never loaded gx-only-e2es, so its guard failures showed late.
+func TestToTicketsE2eLoadLine(t *testing.T) {
+	checkAnchors(t, "gx-to-tickets/SKILL.md", "`gx-only-e2es`", "`webui/e2e/*.e2e.ts`")
 }
 
 // The documents once disagreed on how often to rerun a flow and when to run the base.

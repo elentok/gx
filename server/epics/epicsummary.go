@@ -224,8 +224,7 @@ func pausedEpicReason(e tickets.Epic) (reason string, more int) {
 // A dirty-trunk block stops counting once e has a pull request: the person
 // merges that on GitHub, so the local merge the block offers must not run.
 func EpicMergeBlocked(e tickets.Epic) bool {
-	superseded := e.PRNumber != 0 && e.MergeBlockKind == string(schema.PauseDirtyTrunk)
-	return StateOf(e) == StateDone && e.MergedAt.IsZero() && e.MergeBlockReason != "" && !prstate.IsBlockKind(e.MergeBlockKind) && !superseded
+	return StateOf(e) == StateDone && e.MergedAt.IsZero() && e.MergeBlockReason != "" && !prstate.IsBlockKind(e.MergeBlockKind) && !e.DirtyTrunkSuperseded()
 }
 
 // onlyMergeTicketsRemain reports whether every ticket is done or cancelled

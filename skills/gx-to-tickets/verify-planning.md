@@ -2,7 +2,9 @@
 
 Write a plan file (YAML). Per story with user-visible behaviour it lists
 the story number, its scenario group, its items by kind (web flow, CLI check, Go test run, skill
-quote) and its mock states by name, plus the fixture scenario. gx does the estimating and packing.
+quote) and its mock states by name, plus the fixture scenario. Set `scenarios` on each story from the
+scenario its Verification block names (the one an implement ticket of the Slice built). The top-level
+`scenario` is only the default for stories that share one. gx does the estimating and packing.
 
 `gx tickets verify-plan` reads the Design's spec at `docs/specs/<design>.md`, copies each story's
 Verification entry and Mock states line word for word, packs the parts, and appends the verify entries

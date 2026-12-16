@@ -264,6 +264,24 @@ func TestLintClaims_WarningAloneExitsZero(t *testing.T) {
 	wantLines(t, out, "name a symbol, not a line")
 }
 
+func TestLintClaims_ArchivedEpicWrite(t *testing.T) {
+	f := newLintFixture(t)
+	project := filepath.Dir(f.epicDir)
+	testutil.EnsureEpicTicketMD(t, filepath.Join(project, ".archive", "old-epic"))
+	testutil.EnsureEpicTicketMD(t, filepath.Join(project, ".archive", "both"))
+	testutil.EnsureEpicTicketMD(t, filepath.Join(project, "both"))
+	f.ticket("01", "implement", "", "## What to build\n\nCorrect the text in mine:old-epic/03.\n\n## Acceptance criteria\n\n- [ ] done\n")
+	f.ticket("02", "implement", "", "## What to build\n\nSee `old-epic` and mine:old-epic/03 for the history.\n")
+	f.ticket("03", "implement", "", "## What to build\n\nEdit both/01 and `both`.\n")
+	f.ticket("04", "implement", "", "## Decisions\n\nWrite a note in mine:old-epic/03.\n\n## What to build\n\nNothing.\n")
+	out, code := f.lint()
+	if code != 0 {
+		t.Errorf("exit = %d, want 0:\n%s", code, out)
+	}
+	wantLines(t, out, "warning: 01: mine:old-epic is in an archived epic and read-only")
+	wantNoLines(t, out, "warning: 02", "warning: 03", "warning: 04")
+}
+
 func TestLintClaims_SeamNotVerifiedWarns(t *testing.T) {
 	f := newLintFixture(t)
 	f.ticket("01", "implement", "", "## Test seams\n\nReuse the setup (Seam not\nverified: needs a paid account).\n")

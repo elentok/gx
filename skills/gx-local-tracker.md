@@ -15,22 +15,26 @@ Read the one your job needs, with the file read tool (Read):
 - [gx-tracker-follow-ups.md](gx-tracker-follow-ups.md): whoever files, triages or closes follow-ups.
 - [gx-tracker-epics.md](gx-tracker-epics.md): whoever creates, edits or blocks an epic, or moves a ticket.
 - [gx-tracker-forking.md](gx-tracker-forking.md): whoever forks a ticket mid-flight or opens fix tickets.
+- [gx-tracker-frontmatter.md](gx-tracker-frontmatter.md): whoever creates a ticket, or reads or sets its
+  frontmatter fields.
 - [gx-tracker-questions.md](gx-tracker-questions.md): whoever writes a `gx-question` block.
 - [gx-tracker-repair.md](gx-tracker-repair.md): whoever investigates or repairs a paused or stuck ticket.
 
 ## Layout
 
 - **Always resolve the root with `gx tickets root` before locating any ticket, epic, or spec file —
-  never assume a ticket directory at cwd or repo root.** The root is the project's directory in the
+  never assume a ticket directory at cwd or repo root, even when you're already inside a worktree or
+  a subdirectory.** The root is the project's directory in the
   ticket store (or the canonical `.scratch` for an unmigrated repo), never any worktree's own path.
   `gx tickets root` prints it with no decoration, so `root=$(gx tickets root)` is safe to run anywhere
   inside the repo. Every `<root>` below refers to this resolved path.
 - For a read-only count or search across all projects, use the parent folder of `gx tickets root`: its
   direct children are the projects (not all need be), their epics inside. Archived epics sit under
-  each project's hidden `.archive`, so `rg` needs `--hidden`. Reading one ticket and writes use gx verbs.
+  each project's hidden `.archive`, so `rg` needs `--hidden`. Archived epics are read-only: every write
+  verb refuses them. Reading one ticket and writes use gx verbs.
 - One feature/epic per directory: `<root>/<epic-slug>/`
 - **List the epics with `gx tickets epics`** — prints one bare epic slug per line, alphabetically,
-  with `.archive` and other dot-prefixed directories already excluded. Use it instead of listing
+  with `.archive` and other dot-prefixed directories already excluded, so it never needs filtering. Use it instead of listing
   `<root>` yourself. Slugs compose with the root: `<root>/$(gx tickets epics | head -1)/issues/`.
 - A spec or plan, if one exists, is `docs/specs/<epic-slug>.md` at the repo root — not under
   `<root>`, so it can be committed alongside the code it describes.
@@ -41,107 +45,17 @@ Read the one your job needs, with the file read tool (Read):
   [Map epics](gx-tracker-maps.md#map-epics)). An epic is a map epic or a loop epic, never both. List map epics with
   `gx tickets epics --maps`. An unmigrated `.scratch` tree still uses `<root>/<epic-slug>/map.md`;
   `gx tickets migrate --to-store` folds it into `ticket.md` with `kind: map`.
-- One file per ticket: `<root>/<epic-slug>/issues/<NN>-<slug>.md`, numbered from `01`.
+- One file per ticket: `<root>/<epic-slug>/issues/<NN>-<slug>.md`, numbered from `01` — never a
+  single combined tickets file.
 - A ticket **identifier** is the filename's numeric prefix, optionally followed by one lowercase
   letter: `04`, `04a`, `04b`. The letter marks a ticket created by a
   [mid-flight fork](gx-tracker-forking.md#mid-flight-forking); a bare number is authored.
 - A ticket's canonical **address** is `project:epic/NN` (e.g. `gx:orchestrator-daemon/06`); `epic/NN`
-  and `NN` are accepted when the project or epic is implied. Verbs take addresses. Any registered project's prefix is accepted on `add`, `show`, `section`, `set`, `close`
+  and `NN` are accepted when the project or epic is implied. Verbs take addresses, not file
+  paths. Any registered project's prefix is accepted on `add`, `show`, `section`, `set`, `close`
   and `move` (an unknown project refuses with nothing written), so an agent can write into another
-  project's tracker. `move` still refuses a target in a different project.
-
-## Frontmatter
-
-Every ticket file opens with a `---`-delimited YAML frontmatter block:
-
-```yaml
----
-id: "04"
-status: open
-blocked_by: ["01", "02"]
-type: implement
-expected_context_window: 20000
----
-```
-
-Fields:
-
-- **`id`** (string, required) — the ticket identifier, matching the filename prefix, e.g. `"04"` or
-  `"04b"`. Fixed at creation.
-- **`status`** (enum, required) — exactly one of `draft`, `open`, `claimed`, `paused`,
-  `done`, `cancelled`. There is no default: a ticket with no `status:` is rejected by
-  the loader rather than read as `open`, so a half-written file can never be handed to an agent. Only
-  `open` is schedulable — `draft` is work its author set aside deliberately, neither offered to an agent
-  nor counted as finished. `cancelled` is terminal like `done` but means the ticket was withdrawn,
-  not performed (the exception is a follow-up closed as `promoted`: the work goes on in the new
-  tickets `gx tickets publish` wrote from it); it stops counting as outstanding. **Only `draft` and `open` can be written with
-  `gx tickets set --status`** (plus `claimed` and `done` in a map epic). Every other status is an
-  orchestration status, written by the gx server alone, except `cancelled` on a follow-up, which
-  `gx tickets close` also writes (see "Who writes which status"). The UI also shows `blocked` and
-  `waiting-for-children`, but those are derived from the graph on every render and are never
-  written to a file.
-- **`blocked_by`** (list of ticket IDs) — tickets that must be finished before this one can start;
-  omit or `[]` when there are none. Each token names exactly one ticket in the epic: a bare number
-  (`"04"`) names the ticket whose identifier has no letter suffix, a lettered token (`"04a"`) names
-  that one fork sibling. A token resolves once the ticket it names has stopped blocking — that
-  ticket's own status is `done` **and** every ticket in its fork subtree (its `parent` descendants,
-  recursively) is done too. A token naming no ticket in the epic never resolves, since nothing can
-  verify it. A ticket names only tickets of its own epic: a ref to another epic fails `gx tickets
-  validate` and every write. To wait on another epic, block the whole epic with
-  `gx tickets epic set <epic> --blocked-by <other>` (see
-  [Epic-level blocked_by](gx-tracker-epics.md#epic-level-blocked_by)). Cycles fail `validate`, which reports every
-  edge of the chain. A `type: code-review`
-  ticket carries no `blocked_by` at all; see its own frontier rule below.
-- **`parent`** (ticket ID) — the ticket this one was produced from: a mid-flight fork names the
-  ticket it forked off, and a fix ticket opened by a `type: code-review` ticket names that review
-  ticket. This is the only fork edge — it lives on the descendant, and nothing is recorded on the
-  original. Omit entirely on a normally-authored ticket.
-- **`type`** (enum) — one of `implement` (the retired `task` fails validation; `gx tickets migrate` rewrites it), `research`, `prototype`, `grilling`, `code-review`, `verify`, `conflict-resolution`. See
-  `code-review` and `verify` below.
-- **`category`** (enum) — `bug` or `idea`. Optional on any ticket; required on a follow-up (see
-  [Follow-ups](gx-tracker-follow-ups.md#follow-ups)). Not named `kind`, which already means `kind: map` on an epic.
-- **`expected_context_window`** (non-negative int) — the estimated **work** tokens of the
-  implementation: its context minus the session's start-up prefix (the context of its first model
-  call). Write full tokens (`20000`, not `20`). Non-zero values under 1000 are rejected.
-- **`commitless`** (bool) — set `true` when a ticket intentionally finishes an iteration with no
-  commit (e.g. it turned out to need only a fork, or the behavior already existed). Pass it in the
-  same `set` call as `--iteration-status finished` — otherwise the ticket still reads as
-  claimed-but-stalled.
-- **`base`** (string) — optional override of the branch this ticket's work starts from: a branch
-  name or a ticket reference. Normally omit it: gx derives the base at claim time (a commitful ticket
-  blocked by one unmerged commitful ticket bases on that blocker's branch; otherwise leaf → parent's
-  branch, root → trunk). With two or more unmerged commitful blockers and no `base`, gx pauses the
-  ticket (reason `ambiguous-base`) naming them. Not allowed on a `commitless` ticket (`validate` rejects it).
-  The target is always derived, never stored.
-- **`pause_reason`** (enum) — why the ticket is paused (e.g. `blocked-pane`, `self-reported`,
-  `zero-commit`). Machine-written alongside `status: paused`, cleared on claim; never set it by
-  hand. The full closed enum is printed by `gx server events kinds`.
-- **`original_address`** (string or list) — gx-stamped at creation: the address the ticket was
-  created under or, for a promoted ticket, the follow-up address(es) it came from. A single entry is
-  a string, several are a YAML list. Kept when the ticket moves; never set it by hand.
-- **`actual_context_window`**, **`elapsed_time`**, **`resolved_base`**, **`mutes`** — read-only,
-  gx-managed. The first two are stamped at merge time, `resolved_base` (ref + SHA) at every claim,
-  `mutes` when a notification throttle trips; never set these by hand.
-
-### The `code-review` type
-
-A ticket with `type: code-review` reviews the whole epic once every other ticket in it has merged,
-rather than one specific piece of work — so it carries no `blocked_by` list of its own. Its
-frontier-eligibility rule is different from every other type: it becomes eligible once every *other*
-ticket in the epic is `done`, independent of any `blocked_by`. `verify` tickets (and tickets they
-opened) don't count. Fix tickets it opens (if any) name it as their `parent`.
-
-### The `verify` type
-
-A ticket with `type: verify` checks the finished epic in a running gx. It may carry `blocked_by`: it
-becomes eligible once the epic's `code-review` ticket is `done` and every same-epic ticket in its
-`blocked_by` is done. Verify tickets without `blocked_by` never wait on other `verify` tickets, and no
-verify ticket waits on children it opened (those name it as their `parent`). It is commitless by design. `gx tickets ensure-verify <epic>` stamps out the epic's verify ticket, and is a
-no-op when one exists.
-
-The body of the file (everything after the closing `---`) is free-form markdown: title, "What to
-build", acceptance criteria, test seams, and (appended over time) a `## Comments` section for
-conversation history.
+  project's tracker, e.g. `gx:follow-ups` from a different repo. `move` still refuses a target in a
+  different project from its source.
 
 ## Reading, writing, and validating
 
@@ -205,7 +119,7 @@ written `open` in one write, since its body is written in the same write as its 
 
 The **frontier** is the ticket to work next: the lowest-numbered ticket, across the epic's
 `issues/*.md` files, whose status is `open` and every one of whose `blocked_by` tokens has resolved
-(see the field reference above — a token resolves only once the ticket it names *and* that ticket's
+(see the field reference in [gx-tracker-frontmatter.md](gx-tracker-frontmatter.md) — a token resolves only once the ticket it names *and* that ticket's
 whole fork subtree are done). `open` is the only schedulable status: `draft`, `claimed`,
 `needs-answer`, `needs-repair`, `done`, and `cancelled` are all skipped. Scan in filename numeric order; the
 first match wins.
@@ -248,7 +162,9 @@ Rules every gx skill follows when it names a model or launches a sub-agent:
   start call may return before the subagent finishes. Go on
   only when every report is in. To wait, use the tool that pauses until an asynchronous tool
   reports, if the session has one. Otherwise end your turn, and the report wakes you. Do not run
-  `sleep`, schedule a wake-up or read a subagent's output file.
+  `sleep`, schedule a wake-up or read a subagent's output file. The same holds for a background
+  `gx check`: end the turn and wait for the completion notice. Never write an `until` loop, call
+  `ScheduleWakeup` or place an `echo waiting` call.
 - **On a tier override, use `fork_turns: none`** so the subagent starts without the parent's turns.
 - **Parallel cap:** 3 subagents on Codex v2, 6 on v1. A larger fan-out runs in waves.
 - **Never use worktree isolation for a subagent** (the `isolation` field with value `worktree`).
@@ -272,13 +188,13 @@ Skills name tools by plain phrase.
 | stop a background shell | TaskStop | none: a step that asks for it waits or runs inline |
 | load a deferred tool | ToolSearch | none: every tool is already loaded |
 | run in the background | `run_in_background` | none: a step that asks for it waits or runs inline |
-| wait for a background task | Monitor | none: a step that asks for it waits or runs inline |
+| wait for a background shell task (not `gx check`) | Monitor | none: a step that asks for it waits or runs inline |
 | ask a person | `gx tickets ask` | `gx tickets ask` |
 
 Load a deferred tool before its first call: a deferred tool called without its schema fails with
 `InputValidationError`, and that turn is wasted. Before the first use of the tool behind any phrase
-above, load it first. To wait on a background shell task, use the wait-for-a-background-task tool,
-not a hand-written `sleep` or `until` loop in a shell call.
+above, load it first. To wait on another background shell task, use that Monitor tool, not a
+hand-written `sleep` or `until` loop. A background `gx check` is waited on by notice only.
 
 ### A check that outlasts the shell limit
 
@@ -286,8 +202,8 @@ Run `gx check` in the foreground first. If it passes the shell call's time limit
 moves it to the background:
 
 1. Do not run it again.
-2. Wait for the completion notice. Do not start a Monitor, and do not write a `sleep` or `until`
-   loop.
+2. Wait for the completion notice: end the turn. Do not start a Monitor, call `ScheduleWakeup`,
+   or write a `sleep` or `until` loop.
 3. Read the output. If the harness still lists the background shell, stop it.
 
 Until the check ends, start no other test, build or e2e run.

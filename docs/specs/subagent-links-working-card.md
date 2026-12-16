@@ -209,12 +209,12 @@ New flows and scenarios to write are those named above: the `subagents` shapes `
 
 **Mock states**
 
-- `$(gx tickets root)/subagent-links-working-card/mocks/01-choose-bottom-block-layout.html`, two-running-one-done-wide, 920px, fixture scenario `subagents` (shape `card-two-running`); parts: card, working-line, subagent-row-1, subagent-row-2, done-row-1.
-- `$(gx tickets root)/subagent-links-working-card/mocks/01-choose-bottom-block-layout.html`, two-running-one-done-phone, 358px, fixture scenario `subagents` (shape `card-two-running`); parts: card, working-line, subagent-row-1, subagent-row-2, done-row-1.
-- `$(gx tickets root)/subagent-links-working-card/mocks/01-choose-bottom-block-layout.html`, no-subagents-wide, 920px, fixture scenario `subagents` (shape `card-no-tasks`); parts: card, working-line.
-- `$(gx tickets root)/subagent-links-working-card/mocks/01-choose-bottom-block-layout.html`, no-subagents-phone, 358px, fixture scenario `subagents` (shape `card-no-tasks`); parts: card, working-line.
-- `$(gx tickets root)/subagent-links-working-card/mocks/01-choose-bottom-block-layout.html`, one-subagent-wide, 920px, fixture scenario `subagents` (shape `card-one-subagent`); parts: card, working-line, subagent-row-1.
-- `$(gx tickets root)/subagent-links-working-card/mocks/01-choose-bottom-block-layout.html`, one-subagent-phone, 358px, fixture scenario `subagents` (shape `card-one-subagent`); parts: card, working-line, subagent-row-1.
+- `$(gx tickets root)/subagent-links-working-card/mocks/01-choose-bottom-block-layout.html`, two-running-one-done-wide, 920px, fixture scenario `subagents` (shape `card-two-running`); parts: working-card, working-line, subagent-row-1, subagent-row-2, done-row-1.
+- `$(gx tickets root)/subagent-links-working-card/mocks/01-choose-bottom-block-layout.html`, two-running-one-done-phone, 358px, fixture scenario `subagents` (shape `card-two-running`); parts: working-card, working-line, subagent-row-1, subagent-row-2, done-row-1.
+- `$(gx tickets root)/subagent-links-working-card/mocks/01-choose-bottom-block-layout.html`, no-subagents-wide, 920px, fixture scenario `subagents` (shape `card-no-tasks`); parts: working-card, working-line.
+- `$(gx tickets root)/subagent-links-working-card/mocks/01-choose-bottom-block-layout.html`, no-subagents-phone, 358px, fixture scenario `subagents` (shape `card-no-tasks`); parts: working-card, working-line.
+- `$(gx tickets root)/subagent-links-working-card/mocks/01-choose-bottom-block-layout.html`, one-subagent-wide, 920px, fixture scenario `subagents` (shape `card-one-subagent`); parts: working-card, working-line, subagent-row-1.
+- `$(gx tickets root)/subagent-links-working-card/mocks/01-choose-bottom-block-layout.html`, one-subagent-phone, 358px, fixture scenario `subagents` (shape `card-one-subagent`); parts: working-card, working-line, subagent-row-1.
 
 ## Out of Scope
 

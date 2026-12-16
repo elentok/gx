@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/elentok/gx/tickets/schema"
+	sliceslist "github.com/elentok/gx/tickets/slices"
 	"gopkg.in/yaml.v3"
 )
 
@@ -82,6 +83,7 @@ func LoadEpic(scratchDir, name string) Epic {
 	epicPath := filepath.Join(scratchDir, name)
 	epic := Epic{Name: name, Path: epicPath, cache: &epicCache{}}
 	_ = loadEpicTicketMD(&epic)
+	epic.Planned, epic.PlannedErr = sliceslist.LoadPlanned(epicPath, epic.IsMap, false)
 
 	loaded, err := loadIssueFiles(filepath.Join(epicPath, "issues"), epic.IsMap)
 	if err != nil {
@@ -319,8 +321,8 @@ type ticketMDYAML struct {
 	PRURL       string     `yaml:"pr_url"`
 	QueuedAt    *time.Time `yaml:"queued_at"`
 
-	ReadyFollowUps bool     `yaml:"ready_follow_ups"`
-	AddedBlockers  []string `yaml:"gx_blocked_by"`
+	ReadyFollowUps    bool     `yaml:"ready_follow_ups"`
+	RemovableBlockers []string `yaml:"removable_blockers"`
 
 	ArchivedAt        *time.Time `yaml:"archived_at"`
 	ArchivedWorkspace string     `yaml:"archived_workspace"`
@@ -391,7 +393,7 @@ func loadEpicTicketMD(epic *Epic) error {
 		epic.MergedAt = *wire.MergedAt
 	}
 	epic.PRNumber, epic.PRURL = wire.PRNumber, wire.PRURL
-	epic.ReadyFollowUps, epic.AddedBlockers = wire.ReadyFollowUps, wire.AddedBlockers
+	epic.ReadyFollowUps, epic.RemovableBlockers = wire.ReadyFollowUps, wire.RemovableBlockers
 	if wire.ArchivedAt != nil {
 		epic.ArchivedAt = *wire.ArchivedAt
 	}

@@ -29,28 +29,17 @@ type unopenedTicket struct {
 // setupEpic creates the target's loop epic, its Design list entry and its
 // blocker, or finishes what a killed run left of them, noting it in the publish
 // record. undo removes what this call made; on error it has already run.
-func (d Deps) setupEpic(manifestPath, projectDir, project string, t publishTarget) (undo func(), err error) {
+func (d Deps) setupEpic(record *publishRecord, projectDir, project string, t publishTarget) (undo func(), err error) {
 	name := t.Name
 	wasListed := t.Planned != nil && listsEpic(tickets.LoadEpicTicketMD(t.Planned.DesignPath).Slices, name)
 	key := project + ":" + name
 	epicPath := filepath.Join(projectDir, name)
-	record, err := ticketspec.ReadPublished(manifestPath)
-	if err != nil {
-		return nil, err
-	}
 	var before *ticketspec.PublishedEpic
 	if note := record.Epic(key); note != nil {
 		copied := *note
 		before = &copied
 	}
-	setNote := func(note *ticketspec.PublishedEpic) error {
-		record, err := ticketspec.ReadPublished(manifestPath)
-		if err != nil {
-			return err
-		}
-		record.SetEpic(key, note)
-		return ticketspec.WritePublished(manifestPath, record)
-	}
+	setNote := func(note *ticketspec.PublishedEpic) error { return record.SetEpicNote(key, note) }
 	var created bool
 	var listedOn string
 	undo = func() {
@@ -133,8 +122,7 @@ func (p *publishPlan) openLeftovers() error {
 				return fmt.Errorf("opening ticket %s: %w", t.Path, err)
 			}
 		}
-		p.Record.Row(t.Slug, p.Keys...).State = ticketspec.PublishedOpened
-		if err := ticketspec.WritePublished(p.ManifestPath, p.Record); err != nil {
+		if err := p.Ctx.Record.MarkOpened(t.Slug, p.Ctx.Keys); err != nil {
 			return err
 		}
 	}

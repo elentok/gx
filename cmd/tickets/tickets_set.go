@@ -239,8 +239,9 @@ func RunEpicSet(dirs config.Dirs, c *cobra.Command, path string, w io.Writer, ge
 	}
 
 	var (
-		update  epicwrite.EpicUpdate
-		changed []string
+		update    epicwrite.EpicUpdate
+		blockedBy *[]string
+		changed   []string
 	)
 	if c.Flags().Changed("kind") {
 		v, _ := c.Flags().GetString("kind")
@@ -293,14 +294,21 @@ func RunEpicSet(dirs config.Dirs, c *cobra.Command, path string, w io.Writer, ge
 		if err := tickets.CheckEpicBlockedByWrite(path, refs); err != nil {
 			return fmt.Errorf("%s: rejecting --blocked-by %s: %w", ticketref.TicketLabel(path), v, err)
 		}
-		update.BlockedBy = &refs
+		blockedBy = &refs
 		changed = append(changed, "blocked_by="+v)
 	}
 	if len(changed) == 0 {
 		return fmt.Errorf("%s: an epic takes --kind, --status, --destination-unconfirmed and --blocked-by (a map also --design-step and --completed-at)", ticketref.TicketLabel(path))
 	}
-	if err := epicwrite.UpdateEpicFields(path, update); err != nil {
-		return fmt.Errorf("%s: %w", ticketref.TicketLabel(path), err)
+	if len(changed) > 1 || blockedBy == nil {
+		if err := epicwrite.UpdateEpicFields(path, update); err != nil {
+			return fmt.Errorf("%s: %w", ticketref.TicketLabel(path), err)
+		}
+	}
+	if blockedBy != nil {
+		if _, err := epicwrite.SetEpicBlockers(path, *blockedBy, nil, nil); err != nil {
+			return fmt.Errorf("%s: %w", ticketref.TicketLabel(path), err)
+		}
 	}
 	label := ticketref.TicketLabel(path)
 	ticketref.PingLabels(dial, label)

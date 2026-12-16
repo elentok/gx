@@ -40,6 +40,7 @@ import (
 func loadDesignEpic(projectDir, epic string) tickets.Epic {
 	e := tickets.LoadEpicTicketMD(filepath.Join(projectDir, epic))
 	e.Name = epic
+	e.Planned, _ = sliceslist.ReadPlanned(e.Path)
 	return e
 }
 
@@ -91,7 +92,7 @@ func (w Worktrees) ctxOf(project, epic string) (designCtx, error) {
 	}
 	e := loadDesignEpic(projectDir, epic)
 	branch := tickets.DesignBranch(e)
-	branches := sliceslist.BranchesOf(epic, filepath.Join(projectDir, epic), e.Branch(), e.Slices)
+	branches := sliceslist.BranchesOf(epic, e.Branch(), e.Slices, e.Planned)
 	return designCtx{projectDir, repo, epic, branch, branches[0], branches, filepath.Join(repo.LinkedWorktreeDir(), branch)}, nil
 }
 

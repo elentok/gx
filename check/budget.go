@@ -103,7 +103,7 @@ func (r *runner) enforceBudget(res *KindResult) {
 		return
 	}
 	slices.Sort(msgs)
-	if load := r.loadAvg(); highLoad(load) {
+	if load := r.loadAvg(); HighLoad(load) {
 		res.Warnings = append(res.Warnings, fmt.Sprintf("test budget findings under high load (load %.2f): %s", load, strings.Join(msgs, "; ")))
 		return
 	}

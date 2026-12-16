@@ -96,8 +96,7 @@ func TestWaitIterationFinished_LiveTaskLogsStillWaitingAndTypesNothing(t *testin
 	}
 }
 
-// A first idle that the debounce disproves (the agent went back to work) must
-// not end the wait.
+// A first idle the debounce disproves (the agent went back to work) must not end the wait.
 func TestWaitIterationFinished_TransientIdleKeepsWaiting(t *testing.T) {
 	t.Parallel()
 	r := &fakes.BlipRunner{Runner: fakes.IdleRunner("iter-27"), TimeoutOn: 2}
@@ -111,8 +110,7 @@ func TestWaitIterationFinished_TransientIdleKeepsWaiting(t *testing.T) {
 	}
 }
 
-// stallNudgeFixture is an idle agent whose ticket carries iterationStatus (""
-// for none) and the OneIteration that waits on it.
+// stallNudgeFixture is an idle agent whose ticket carries iterationStatus ("" for none).
 func stallNudgeFixture(t *testing.T, iterationStatus string, delay time.Duration) (deps.Deps, *runnerfake.Runner, OneIteration, *[]time.Duration) {
 	t.Helper()
 	front := "---\nid: \"01\"\nstatus: claimed\ntype: implement\n"
@@ -266,8 +264,7 @@ func TestWaitIterationFinished_ClassifierOutageSkipsStallNudge(t *testing.T) {
 	}
 }
 
-// timeoutRunner makes chosen Wait calls time out, as a wait does while the
-// agent is working.
+// timeoutRunner makes chosen Wait calls time out, as while the agent is working.
 type timeoutRunner struct {
 	*runnerfake.Runner
 	calls   int
@@ -339,6 +336,11 @@ func TestWaitIterationFinished_NoNudgeWhileQuestionOpenOrFinished(t *testing.T) 
 		t.Run(status, func(t *testing.T) {
 			t.Parallel()
 			d, r, one, sleeps := stallNudgeFixture(t, status, 2*time.Minute)
+			if status == "asking" { // a live task never holds a question
+				d.ReadBackgroundTasks = fakes.IdleBackgroundTaskDeps(func(string, string) (transcript.BackgroundTaskReading, error) {
+					return transcript.BackgroundTaskReading{Markers: []transcript.BackgroundTaskMarker{{TaskID: "t", Status: transcript.BackgroundTaskOutstandingFresh}}}, nil
+				}, new(int)).ReadBackgroundTasks
+			}
 			waitStallFixture(t, d, one)
 			if got := r.Prompts("iter-01"); len(got) != 0 {
 				t.Errorf("prompts = %q, want none", got)
@@ -578,8 +580,7 @@ func TestWaitIterationFinished_ZeroDelayDisablesNudge(t *testing.T) {
 	}
 }
 
-// typeDuring makes the first sleep of dur press a key, as a person does while
-// the loop waits.
+// typeDuring makes the first sleep of dur press a key, as a person does.
 func typeDuring(d *deps.Deps, r *runnerfake.Runner, dur time.Duration, sleeps *[]time.Duration) {
 	typed := false
 	d.Sleep = func(got time.Duration) {

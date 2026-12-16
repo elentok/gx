@@ -21,7 +21,6 @@ import (
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/slicelookup"
 	sliceslist "github.com/elentok/gx/tickets/slices"
-	"github.com/elentok/gx/tickets/ticketgit"
 )
 
 // These cap each bundle file so a reviewer reads it in one Read, which refuses or
@@ -163,11 +162,7 @@ func loadReviewBundle(d Deps, cwd, arg string) (reviewData, error) {
 		return none, &tickets.AddressError{Code: tickets.CodeUnknownEpic, Msg: fmt.Sprintf("no epic %q in project %q", name, project)}
 	}
 	// A stacked epic (ADR 0055) is reviewed from its starting point.
-	projectTrunk, err := ticketgit.Trunk(projectDir, root)
-	if err != nil {
-		return none, err
-	}
-	point, err := merge.StartingPoint(root, projectTrunk, "HEAD", merge.EpicNames(epics[i]))
+	point, err := merge.ProjectStartingPoint(projectDir, root, "HEAD", &epics[i])
 	if err != nil {
 		return none, err
 	}
@@ -267,7 +262,7 @@ func writeReviewBundle(outDir string, data reviewData) (reviewOutput, error) {
 	write := func(name, body string) error {
 		return os.WriteFile(filepath.Join(outDir, name), []byte(body), 0o644)
 	}
-	files, chunks := reviewDiffs("diff", data.changed, data.diffs)
+	files, chunks := reviewDiffs("diff", data.spec, data.changed, data.diffs)
 	out := reviewOutput{files: files}
 	for _, c := range chunks {
 		body := c.body.String()
@@ -286,7 +281,7 @@ func writeReviewBundle(outDir string, data reviewData) (reviewOutput, error) {
 		out.digests = append(out.digests, fmt.Sprintf("- %s: %s to %s, %d tickets", name, d.first, d.last, len(d.ids)))
 		out.tickets += len(d.ids)
 
-		_, rangeChunks := reviewDiffs(fmt.Sprintf("range-%d", i+1), ranges[i], data.diffs)
+		_, rangeChunks := reviewDiffs(fmt.Sprintf("range-%d", i+1), data.spec, ranges[i], data.diffs)
 		var parts []string
 		for _, c := range rangeChunks {
 			if err := write(c.file(), c.body.String()); err != nil {
@@ -300,6 +295,9 @@ func writeReviewBundle(outDir string, data reviewData) (reviewOutput, error) {
 		return none, err
 	}
 	if err := write("late-tickets.md", reviewLateTickets(data.address, data.epic)); err != nil {
+		return none, err
+	}
+	if err := write("rules.md", reviewRules); err != nil {
 		return none, err
 	}
 	return out, nil
@@ -336,7 +334,7 @@ func renderReviewBundle(outDir string, data reviewData, out reviewOutput, w io.W
 	if lines := splitParentLines(data.address, data.epic, data.trailer); len(lines) > 0 {
 		split = "\n" + strings.Join(lines, "\n")
 	}
-	fmt.Fprintf(&idx, "\n## Diff files\n\n%s\n\n## Range diff files\n\n%s\n\n## Ticket digests\n\nCode-changing tickets (M): %d\n%s\n\nSplit parents with no commit of their own:%s\n\nSpec deviations and tickets filed after the code-review ticket: deviations.md\nTickets filed after the code-review ticket, without deviations: late-tickets.md\n",
+	fmt.Fprintf(&idx, "\n## Diff files\n\n%s\n\n## Range diff files\n\n%s\n\n## Ticket digests\n\nCode-changing tickets (M): %d\n%s\n\nSplit parents with no commit of their own:%s\n\nSpec deviations and tickets filed after the code-review ticket: deviations.md\nTickets filed after the code-review ticket, without deviations: late-tickets.md\n\n## Shared reviewer rules\n\nRead rules.md first and follow it.\n",
 		strings.Join(out.written, "\n"), cmp.Or(strings.Join(out.ranges, "\n"), "none"), out.tickets, strings.Join(out.digests, "\n"), split)
 	if err := os.WriteFile(filepath.Join(outDir, "index.md"), []byte(idx.String()), 0o644); err != nil {
 		return err
@@ -346,14 +344,15 @@ func renderReviewBundle(outDir string, data reviewData, out reviewOutput, w io.W
 	for range strings.Lines(data.commits) {
 		commitCount++
 	}
-	fmt.Fprintf(w, "bundle: %s\nindex: %s\nspec: %s\nmerge-base: %s\ncommits: %d\nreview skills:\n%s\n",
-		outDir, filepath.Join(outDir, "index.md"), data.spec, data.base, commitCount, skills)
+	fmt.Fprintf(w, "bundle: %s\nindex: %s\nspec: %s\nmerge-base: %s\ncommits: %d\nreview skills:\n%s\nrules: %s\n",
+		outDir, filepath.Join(outDir, "index.md"), data.spec, data.base, commitCount, skills, filepath.Join(outDir, "rules.md"))
 	return nil
 }
 
 // reviewDiffs packs each reviewed file's diff pieces into per-area chunks that
 // are each safe to read in one Read. prefix starts every chunk's file name.
-func reviewDiffs(prefix string, changed []string, diffs map[string]string) ([]reviewFile, []*diffChunk) {
+// A spec the epic adds as a new file is excluded: reviewers read it by path.
+func reviewDiffs(prefix, spec string, changed []string, diffs map[string]string) ([]reviewFile, []*diffChunk) {
 	var files []reviewFile
 	byArea := map[string][]*diffChunk{}
 	add := func(f *reviewFile, piece string) {
@@ -370,6 +369,9 @@ func reviewDiffs(prefix string, changed []string, diffs map[string]string) ([]re
 	}
 	for _, name := range changed {
 		f := reviewFile{Name: name, Area: reviewArea(name), Reason: reviewExcluded(name)}
+		if f.Reason == "" && name == spec && strings.Contains(diffs[name], "\nnew file mode ") {
+			f.Reason = "spec"
+		}
 		if f.Reason == "" {
 			for _, piece := range reviewPieces(diffs[name]) {
 				add(&f, piece)

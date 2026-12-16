@@ -9,10 +9,11 @@ package mocklint
 
 import (
 	"fmt"
-	"html"
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/elentok/gx/mockcapture"
 )
 
 // SwitcherClass is the root class of the standard variant switcher pill
@@ -52,24 +53,21 @@ var (
 	switcher   = regexp.MustCompile(`(?:^|[\s"'.])` + SwitcherClass + `(?:[\s"'{.:\[,>]|$)`)
 	stateTag   = regexp.MustCompile(`(?is)<[a-z][^>]*\sdata-mock-state\b[^>]*>`)
 	widthAttr  = regexp.MustCompile(`\sdata-mock-width\b`)
-	// A saved state: a state section that holds only an iframe. The group is its
-	// single-quoted srcdoc.
-	savedState = regexp.MustCompile(`(?is)<section\b[^>]*\sdata-mock-state\b[^>]*>\s*<iframe\b[^>]*?\ssrcdoc\s*=\s*'([^']*)'[^>]*>\s*</iframe>\s*</section>`)
 	scrollLine = regexp.MustCompile(`<script data-mock-scroll>scrollTo\(-?\d+(?:\.\d+)?, -?\d+(?:\.\d+)?\)</script>`)
 )
 
-// cutSaved takes the srcdoc of each saved state section out of text. It returns
-// the rest of the file and the documents as the browser runs them.
+// cutSaved takes the content of each saved state out of text, as mockcapture
+// finds it. It returns the rest of the file and the documents as the browser
+// runs them. A file mockcapture cannot read has no saved documents.
 func cutSaved(text string) (rest string, docs []string) {
-	var b strings.Builder
-	end := 0
-	for _, m := range savedState.FindAllStringSubmatchIndex(text, -1) {
-		b.WriteString(text[end:m[2]])
-		docs = append(docs, exemptStyle.ReplaceAllString(html.UnescapeString(text[m[2]:m[3]]), ""))
-		end = m[3]
+	rest, docs, err := mockcapture.SplitSaved([]byte(text))
+	if err != nil {
+		rest, docs = text, nil
 	}
-	b.WriteString(text[end:])
-	return exemptStyle.ReplaceAllString(b.String(), ""), docs
+	for i, d := range docs {
+		docs[i] = exemptStyle.ReplaceAllString(d, "")
+	}
+	return exemptStyle.ReplaceAllString(rest, ""), docs
 }
 
 // dropScrollLine removes the one script a saved document may hold.

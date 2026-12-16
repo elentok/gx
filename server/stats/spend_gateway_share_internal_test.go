@@ -79,6 +79,17 @@ func TestSpendRead_GatewayEarlyResetSpanNeverStartsBeforeThePeriod(t *testing.T)
 	}
 }
 
+func TestSpendRead_GatewayEarlyResetSpanStartIsClampedToThePeriodStart(t *testing.T) {
+	// The first sample reports this period's reset but was received before the
+	// period began, so the span must start at the period, not at that sample.
+	early := weekly(at(3, 6, 10, 0), 90)
+	samples := []spendlimit.Sample{early, weekly(at(3, 8, 10, 0), 5)}
+	w := gwWindow(t, shareRig(t, samples, claudeDays(6, 8, "Design", 10)), "", nil, at(3, 8, 12, 0))
+	if !w.GatewayEarly || !w.SpanStart.Equal(utc(3, 7, 3)) {
+		t.Fatalf("early=%v start=%v", w.GatewayEarly, w.SpanStart)
+	}
+}
+
 func TestSpendRead_GatewayLastSampleWellBeforeTheResetEndsTheSpanAtTheSample(t *testing.T) {
 	recv := at(3, 10, 11, 0)
 	s := shareRig(t, []spendlimit.Sample{weekly(recv, 40)}, claudeDays(7, 12, "Design", 10))

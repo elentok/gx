@@ -83,6 +83,11 @@ func TestWaitForFinish_VerifyCap_StopsVerify(t *testing.T) {
 		t.Fatalf("verify prompts = %q, want one finish-up prompt naming the %s cap-stop step", prompts, agent.VerifySkill)
 	}
 	assertAutomatedStop(t, prompts[0])
+	for _, want := range []string{"--overrun", "2x", "expected_context_window"} {
+		if !strings.Contains(prompts[0], want) {
+			t.Errorf("verify prompt lacks %q: %q", want, prompts[0])
+		}
+	}
 	if !strings.Contains(prompts[0], "110000 tokens") {
 		t.Errorf("verify prompt %q lacks the limit", prompts[0])
 	}

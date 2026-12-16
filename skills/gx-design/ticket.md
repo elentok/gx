@@ -52,3 +52,5 @@ when step 5 below says so.
    after this ticket. gx claims the next ticket and starts it in a fresh run. When
    `docs/specs/<epic>.md` does not exist, skip detection and the `--design-step` call (step 1 set
    `resolve-tickets`, which stays right for the next run): only commit, then print the run-end line.
+   When it exists, the run-end `--design-step resolve-tickets` call needs `--allow-backward`; report any
+   error from it in the run-end output.

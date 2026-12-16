@@ -24,6 +24,11 @@ import (
 // allowFileOverlap, the ticket must also not collide with another over a file
 // (ticketspec.FileOverlaps).
 func runTicketsValidate(path string, allowFileOverlap bool, w, stderr io.Writer) error {
+	// An archived epic is read-only: nothing in it can be fixed, so no check runs.
+	if label, ok := ticketref.ArchivedLabel(path); ok {
+		fmt.Fprintf(w, "%s: in an archived epic, read-only, not validated\n", label)
+		return nil
+	}
 	if ticketref.IsEpicTicketMD(path) {
 		return runEpicValidate(path, w, stderr)
 	}
@@ -121,6 +126,10 @@ func runTicketsValidateAll(storePath string, w, stderr io.Writer) error {
 	var errs []error
 	for _, dir := range dirs {
 		if err := tickets.ValidateProject(dir); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if err := sharedFollowUpNumbers(dir); err != nil {
 			errs = append(errs, err)
 			continue
 		}

@@ -62,16 +62,27 @@ func Failures(dataDir, logPath, test string, byFile bool, w io.Writer) int {
 		return ExitPass
 	}
 	if test != "" {
-		// A test with no exact match names a parent: its failures are the ones under it.
-		named := func(u Unit) bool { return u.Name == test || u.String() == test }
-		under := func(u Unit) bool {
-			return strings.HasPrefix(u.Name, test+"/") || strings.HasPrefix(u.String(), test+"/")
+		// The qualified name wins; else the short name, in every package that has
+		// it; else a parent name, whose failures are the ones under it.
+		forms := []func(Unit) bool{
+			func(u Unit) bool { return u.String() == test },
+			func(u Unit) bool { return u.Name == test },
+			func(u Unit) bool {
+				return strings.HasPrefix(u.Name, test+"/") || strings.HasPrefix(u.String(), test+"/")
+			},
 		}
-		if i := slices.IndexFunc(failures, named); i >= 0 {
-			failures = failures[i : i+1]
-		} else if failures = slices.DeleteFunc(slices.Clone(failures), func(u Unit) bool { return !under(u) }); len(failures) == 0 {
-			return CantRun(w, fmt.Sprintf("no failure named %q in %s", test, logPath))
+		var found []Unit
+		for _, form := range forms {
+			if found = slices.DeleteFunc(slices.Clone(failures), func(u Unit) bool { return !form(u) }); len(found) > 0 {
+				break
+			}
 		}
+		if len(found) == 0 {
+			code := CantRun(w, fmt.Sprintf("no failure named %q in %s", test, logPath))
+			listNames(w, failures)
+			return code
+		}
+		failures = found
 	}
 	if byFile {
 		for _, f := range countByFile(toolName, failures) {
@@ -87,10 +98,47 @@ func Failures(dataDir, logPath, test string, byFile bool, w io.Writer) int {
 		if entry.BaseDir != "" {
 			rerun = relativeTo(entry.BaseDir, rerun)
 		}
-		printRerun(w, tool, entry.CDir, entry.BaseArgs, entry.Args, rerun)
+		if toolName == "check" {
+			printCheckReruns(w, rerun)
+		} else {
+			printRerun(w, tool, entry.CDir, entry.BaseArgs, entry.Args, rerun)
+		}
 	}
 	fmt.Fprintln(w, logPath)
 	return ExitFail
+}
+
+// listNames prints the distinct qualified names of failures, at most 20.
+func listNames(w io.Writer, failures []Unit) {
+	var names []string
+	for _, u := range failures {
+		if !slices.Contains(names, u.String()) {
+			names = append(names, u.String())
+		}
+	}
+	fmt.Fprintln(w, strings.Join(names[:min(len(names), 20)], "\n"))
+	if len(names) > 20 {
+		fmt.Fprintf(w, "and %d more\n", len(names)-20)
+	}
+}
+
+// printCheckReruns prints one rerun line per tool of a check log's failures, in
+// the order the tools first appear. Vitest and Playwright run in the web dir
+// of gx check, and the log's files are relative to it.
+func printCheckReruns(w io.Writer, failures []Unit) {
+	done := map[string]bool{}
+	for _, first := range failures {
+		tool, ok := ToolByName(first.Tool)
+		if !ok || done[first.Tool] {
+			continue
+		}
+		done[first.Tool] = true
+		dir := ""
+		if first.Tool != (GoTest{}).Name() {
+			dir = "webui"
+		}
+		printRerun(w, tool, dir, nil, nil, slices.DeleteFunc(slices.Clone(failures), func(u Unit) bool { return u.Tool != first.Tool }))
+	}
 }
 
 type fileCount struct {

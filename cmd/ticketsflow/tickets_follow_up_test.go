@@ -335,14 +335,16 @@ func TestExecute_TicketsFollowUpSearch_MatchesOpenAndArchivedWithReason(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "mine:follow-ups/05  draft  Cleanup\nmine:follow-ups-archived/01  cancelled  Menu  (obsolete)\n"
+	// follow-ups and follow-ups-archived share one number space, so closing 06
+	// archives it as 07 (the next free number), not 01.
+	want := "mine:follow-ups/05  draft  Cleanup\nmine:follow-ups-archived/07  cancelled  Menu  (obsolete)\n"
 	if out != want {
 		t.Errorf("search = %q, want %q", out, want)
 	}
 
 	// A word only in a non-Problem section matches too.
 	out, err = runIn(t, repo, "tickets", "follow-up", "search", "--project", "mine", "guard")
-	if err != nil || out != "mine:follow-ups-archived/01  cancelled  Menu  (obsolete)\n" {
+	if err != nil || out != "mine:follow-ups-archived/07  cancelled  Menu  (obsolete)\n" {
 		t.Errorf("search guard = %q, %v; want the archived hit", out, err)
 	}
 }
@@ -473,6 +475,47 @@ func TestExecute_TicketsFollowUpSearch_WritesCandidates(t *testing.T) {
 		want += fmt.Sprintf("mine:follow-ups/%02d  draft  W\nProblem: widget broke.\n", i)
 	}
 	want += "### a\n" + gadget + "### none\nno matches\n"
+	if string(got) != want {
+		t.Errorf("candidates = %q, want %q", got, want)
+	}
+}
+
+func TestExecute_TicketsFollowUpSearch_CandidatesKeepGoTestOutputInOneQuery(t *testing.T) {
+	repo, _ := followUpSearchProject(t, [3]string{"01", "Gizmo", "gizmo breaks."})
+	dir := t.TempDir()
+	outFile := filepath.Join(dir, "out.md")
+	testutil.WriteFile(t, dir, "q.txt", "=== a\nfailed:\n=== RUN   TestX\n=== RUN   TestY\ngizmo\n")
+
+	if _, err := runIn(t, repo, "tickets", "follow-up", "search", "--queries-file", filepath.Join(dir, "q.txt"), "--out", outFile); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(outFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "### a\nmine:follow-ups/01  draft  Gizmo\nProblem: gizmo breaks.\n"; string(got) != want {
+		t.Errorf("candidates = %q, want %q", got, want)
+	}
+}
+
+func TestExecute_TicketsFollowUpSearch_CandidatesKeepTestNameInsideALongerWord(t *testing.T) {
+	repo, project := followUpSearchProject(t, [3]string{"01", "Open", "gizmo breaks."})
+	testutil.EnsureEpicTicketMD(t, filepath.Join(project, testHealthEpic))
+	testutil.WriteFile(t, filepath.Join(project, testHealthEpic, "issues"), "01-h.md",
+		"---\nid: \"01\"\nstatus: open\ntype: implement\n---\n\n# Flaky\n\n## Problem\n\nhangs.\n\n## Evidence\n\nTestFooBar fails.\n")
+	dir := t.TempDir()
+	outFile := filepath.Join(dir, "out.md")
+	testutil.WriteFile(t, dir, "q.txt", "=== a\nTestFoo\n=== b\nTestFoo gizmo\n")
+
+	if _, err := runIn(t, repo, "tickets", "follow-up", "search", "--queries-file", filepath.Join(dir, "q.txt"), "--out", outFile); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(outFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "### a\nmine:test-health/01  open  Flaky\nProblem: hangs.\n" +
+		"### b\nmine:test-health/01  open  Flaky\nProblem: hangs.\nmine:follow-ups/01  draft  Open\nProblem: gizmo breaks.\n"
 	if string(got) != want {
 		t.Errorf("candidates = %q, want %q", got, want)
 	}
@@ -673,5 +716,65 @@ func TestExecute_TicketsFollowUpSearch_SplitsArgumentsOnWhitespace(t *testing.T)
 
 	if _, err := runIn(t, repo, "tickets", "follow-up", "search", " ", ""); err == nil || !strings.Contains(err.Error(), "needs at least one word") {
 		t.Errorf("blank-only query err = %v, want needs at least one word", err)
+	}
+}
+
+func healthTicket(doc int, status, title string) searchTicket {
+	return searchTicket{Ticket: tickets.Ticket{Status: status, Title: title}, epic: testHealthEpic, doc: doc}
+}
+
+func docs(ts []searchTicket) []int {
+	var out []int
+	for _, t := range ts {
+		out = append(out, t.doc)
+	}
+	return out
+}
+
+func TestRankHealth(t *testing.T) {
+	group := []searchTicket{
+		healthTicket(0, "done", "plain"),
+		healthTicket(1, "open", "plain"),
+		healthTicket(2, "cancelled", "plain"),
+		healthTicket(3, "open", "plain"),
+		healthTicket(4, "done", "mentions TestFlaky here"),
+		healthTicket(5, "open", "no match"),
+	}
+	scores := []float64{1, 1, 1, 1, 0.5, 0}
+	got := docs(rankHealth(group, scores, "TestFlaky"))
+	// Name match first despite the lower score, then unfinished before done and
+	// cancelled, ties in input order.
+	want := []int{4, 1, 3, 0, 2}
+	if !slices.Equal(got, want) {
+		t.Errorf("rankHealth = %v, want %v", got, want)
+	}
+	got = docs(rankHealth(group, []float64{1, 2, 1, 1, 1, 0}, "words"))
+	want = []int{1, 3, 0, 2, 4}
+	if !slices.Equal(got, want) {
+		t.Errorf("score over finished state: rankHealth = %v, want %v", got, want)
+	}
+}
+
+func TestCapPerQuery(t *testing.T) {
+	var all []searchTicket
+	for i := range maxHits + 3 {
+		all = append(all, searchTicket{doc: i})
+	}
+	picked, left := capPerQuery([][]searchTicket{all}, false)
+	if len(picked) != maxHits || left != 3 {
+		t.Errorf("capped: picked %d, left %d, want %d and 3", len(picked), left, maxHits)
+	}
+	picked, left = capPerQuery([][]searchTicket{all}, true)
+	if len(picked) != len(all) || left != 0 {
+		t.Errorf("--all: picked %d, left %d, want %d and 0", len(picked), left, len(all))
+	}
+	// The second query repeats the first, so the ten printed use none of its
+	// slots and it prints the three the first left out.
+	picked, left = capPerQuery([][]searchTicket{all, all}, false)
+	if len(picked) != len(all) || left != 0 {
+		t.Errorf("two queries: picked %d, left %d, want %d and 0", len(picked), left, len(all))
+	}
+	if got := docs(picked); !slices.IsSorted(got) {
+		t.Errorf("picked = %v, want each ticket once, in order", got)
 	}
 }

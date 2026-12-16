@@ -142,7 +142,9 @@ func r14ParentDefect() Entry {
 // reported ended. The run log cannot tell that from a task still running, so
 // R10 releases nothing: the finish wait's process check is the only releaser.
 // The remedy re-checks the agent is idle (a fresh read, never a cached status)
-// and release-gate releases only a dirty worktree with commits ahead, whose
+// and release-gate reads the run's saved cwd (the built iteration path only for
+// a run saved without one) and releases only a dirty worktree with commits
+// ahead of the run's base; a run with no base has none and stays held. Its
 // finish pauses background-task-gate with the real cause. That pause is a paused
 // (answer), never a held-gate event, so R10 cannot match it again. A cap-paused
 // ticket has a closed hold and R10 takes no action on it.

@@ -36,7 +36,37 @@ func reviewDigests(address string, e tickets.Epic) []*ticketDigest {
 		d.last = addr
 		d.ids = append(d.ids, tk.Identifier)
 	}
+	if len(out) > 0 {
+		out[len(out)-1].body.WriteString(nonDigestDeviations(address, e, out[len(out)-1].body.String()))
+	}
 	return out
+}
+
+// nonDigestDeviations is the trailing section of the last digest. rangeFiles
+// sends the files of verify, merge and other tickets without a digest entry to
+// the last range, so their deviation lines go there too. used is the digest so
+// far; the section is cut to fit next to it.
+func nonDigestDeviations(address string, e tickets.Epic, used string) string {
+	var lines strings.Builder
+	for _, tk := range e.Tickets {
+		if tk.Type == string(schema.TypeCodeReview) || (tk.Type == string(schema.TypeImplement) && !tk.IsCancelled()) {
+			continue
+		}
+		for line := range strings.SplitSeq(schema.Section(tk.Body, "Spec deviations"), "\n") {
+			if strings.TrimSpace(line) != "" {
+				fmt.Fprintf(&lines, "%s/%s: %s\n", address, tk.Identifier, strings.TrimSpace(line))
+			}
+		}
+	}
+	if lines.Len() == 0 {
+		return ""
+	}
+	head := "\n## Deviation lines of tickets with no digest entry (verify, merge and other tickets)\n\n"
+	if fitsWithin(reviewDigestMaxBytes, used, head, lines.String()) {
+		return head + lines.String()
+	}
+	note := "(cut: `deviations.md` has the rest)\n"
+	return head + cutText(lines.String(), used, head, note) + note
 }
 
 // digestEntry is one ticket's part of a digest. An entry too big for one file is

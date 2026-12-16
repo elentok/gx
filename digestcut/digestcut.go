@@ -4,7 +4,10 @@ package digestcut
 
 import (
 	"fmt"
+	"regexp"
+	"slices"
 	"strings"
+	"unicode"
 )
 
 const (
@@ -14,54 +17,78 @@ const (
 	markerQuoteLimit = 80
 )
 
-// Result cuts one tool result to digest size. A caller redacts text first: a
-// cut can leave half a secret, which no replacer matches.
-func Result(text string) string {
-	return chars(HeadAndTail(text, lineLimit), charLimit)
-}
-
-// Seen remembers the tool results of one digest file, so a repeat can be a
-// one-line marker. The zero value has seen nothing. Results are compared by their
-// full text, before redaction and cuts.
-type Seen struct {
-	// results maps a full result to the line that finds its body in the digest.
+// Digest shows the tool results of one digest file. It owns the order: redact,
+// then cut, then repeat detection. A cut before redaction can leave half a
+// secret, which no replacer matches.
+type Digest struct {
+	redact *strings.Replacer
+	// results maps a key to the line that finds its result in the digest. The
+	// line is empty when no line of the result could be quoted.
 	results map[string]string
-	reads   map[fileRead]bool
+	// texts holds the shown text of every remembered result.
+	texts []string
+	reads map[fileRead]bool
 }
 
 type fileRead struct{ path, full string }
 
-// Repeat returns a marker when full was seen before. Otherwise it remembers it
-// as shown in the digest as shown.
-func (s *Seen) Repeat(full, shown string) (string, bool) {
-	if start, ok := s.results[full]; ok {
-		return "(same output as an earlier result that starts: " + start + ")", true
+// New returns a Digest that redacts every result with redact.
+func New(redact *strings.Replacer) *Digest {
+	return &Digest{redact: redact}
+}
+
+var cutLineRE = regexp.MustCompile(`^\.\.\. \(\d+ (lines|characters) omitted\)$`)
+
+// Show returns body redacted and then cut. repeatMarker is set when key was
+// shown before; key is compared raw, before redaction and cuts. A blank body is
+// remembered as nothing, whatever its key.
+func (d *Digest) Show(key, body string) (shown, repeatMarker string) {
+	shown = chars(HeadAndTail(d.redact.Replace(body), lineLimit), charLimit)
+	if strings.TrimSpace(body) == "" {
+		return shown, ""
 	}
-	// A blank result has no line to point at, and nothing to save.
-	if strings.TrimSpace(full) == "" {
-		return "", false
+	if quote, ok := d.results[key]; ok {
+		if quote == "" {
+			return shown, ""
+		}
+		return shown, "(same output as an earlier result that starts: " + quote + ")"
 	}
-	if s.results == nil {
-		s.results = map[string]string{}
+	if d.results == nil {
+		d.results = map[string]string{}
 	}
-	start, _, _ := strings.Cut(strings.TrimSpace(shown), "\n")
-	if runes := []rune(start); len(runes) > markerQuoteLimit {
-		start = string(runes[:markerQuoteLimit])
+	d.results[key] = d.quote(shown)
+	d.texts = append(d.texts, shown)
+	return shown, ""
+}
+
+// quote picks the first line of shown that finds it among the earlier results.
+func (d *Digest) quote(shown string) string {
+	for line := range strings.SplitSeq(shown, "\n") {
+		line = strings.TrimSpace(line)
+		if runes := []rune(line); len(runes) > markerQuoteLimit {
+			line = string(runes[:markerQuoteLimit])
+		}
+		if !strings.ContainsFunc(line, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) ||
+			cutLineRE.MatchString(line) {
+			continue
+		}
+		if !slices.ContainsFunc(d.texts, func(t string) bool { return strings.Contains(t, line) }) {
+			return line
+		}
 	}
-	s.results[full] = start
-	return "", false
+	return ""
 }
 
 // RepeatRead returns a marker when this file was read with this body before.
-func (s *Seen) RepeatRead(path, full string) (string, bool) {
+func (d *Digest) RepeatRead(path, full string) (string, bool) {
 	key := fileRead{path, full}
-	if s.reads[key] {
+	if d.reads[key] {
 		return "(same body as the earlier read of " + path + ")", true
 	}
-	if s.reads == nil {
-		s.reads = map[fileRead]bool{}
+	if d.reads == nil {
+		d.reads = map[fileRead]bool{}
 	}
-	s.reads[key] = true
+	d.reads[key] = true
 	return "", false
 }
 

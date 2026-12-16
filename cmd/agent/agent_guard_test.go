@@ -99,6 +99,16 @@ func TestGuardBashCommand_ConfigFileReadIsRefused(t *testing.T) {
 	}
 }
 
+func TestGuardBashReason_PushNeedsRemoteAndBranch(t *testing.T) {
+	t.Parallel()
+	if got := guardBashReason("git push", "the Edit or Write tool"); !strings.Contains(got, "git push origin") {
+		t.Errorf("bare git push reason = %q, want it to hold `git push origin`", got)
+	}
+	if got := guardBashReason("git push origin research/x", "the Edit or Write tool"); got != "" {
+		t.Errorf("git push origin research/x reason = %q, want it allowed", got)
+	}
+}
+
 func TestGuardBashCommand_PnpmE2EScriptIsRefused(t *testing.T) {
 	t.Parallel()
 	for _, command := range []string{
@@ -539,6 +549,11 @@ func TestGuardBashCommand(t *testing.T) {
 		{"redirect into quoted path", "cat > \"a.go\" <<'EOF'\npackage a\nEOF", true},
 		{"redirect after unbalanced apostrophe", "echo it's > a.go <<EOF\nx\nEOF", true},
 		{"redirect between stray and real quotes", "echo it's > a.go; echo 'x' <<EOF\nx\nEOF", true},
+		{"heredoc after quoted nil and apostrophe", "echo \"rows = [], <nil>; want a's alone\" && gx tickets section a/1 \"Spec deviations\" - <<'EOF'\nrows <nil>\nEOF", false},
+		{"escaped quote then nil then heredoc", "gx tickets section a/1 X --note \"say \\\"x <nil>\" -<<'EOF'\nbody\nEOF", false},
+		{"quoted arrow in commit message", "git commit -m \"a > b\" -F - <<'EOF'\nbody\nEOF", false},
+		{"redirect after escaped quote argument", "echo \"say \\\"x\" > out.go <<'EOF'\nbody\nEOF", true},
+		{"append redirect with heredoc", "cat >> a_test.go <<'EOF'\npackage a\nEOF", true},
 		{"git status", `git status`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

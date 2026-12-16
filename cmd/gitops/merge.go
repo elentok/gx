@@ -80,11 +80,7 @@ func runMerge(dirs config.Dirs, cwd, branchArg string, jsonOut bool, w io.Writer
 			Target:       outcome.Target,
 			WorktreePath: outcome.WorktreePath,
 		}
-		var names []string
-		if epic != nil {
-			names = merge.EpicNames(*epic)
-		}
-		if result.StartingPoint, err = merge.StartingPoint(repo.Root, repo.Trunk, branch, names); err != nil {
+		if result.StartingPoint, err = merge.StartingPoint(repo.Root, repo.Trunk, branch, epic); err != nil {
 			return err
 		}
 	}

@@ -221,8 +221,9 @@ not just "terminal". Pause buttons: see [Pauses](#pauses).
 
 ## Package map
 
-The map is in [packages.md](packages.md): what each package holds and may import. Read it with the
-file read tool (Read) before you look for or add a package.
+The map is in [packages.md](packages.md) and [packages-server.md](packages-server.md) (the `server/`,
+tickets and Schedules packages): what each package holds and may import. Read both with the file
+read tool (Read) before you look for or add a package.
 
 ## File size
 
@@ -234,10 +235,12 @@ declarations into a new file in the same package (for example `server/sessionsta
 `gx check --kind guards` (seconds) after adding lines or waits. It runs the
 size, sleep, env, old-word, Playwright and setstate guards, and the skill text tests (`./skills`,
 `./skills/skilltext`) when a skill or agent doc changes. A per-file or
-per-type breach is fixed by splitting. The package measures (files, source lines, test lines, `Test`
-funcs) are totals over the whole directory, so splitting a file cannot lower them (a new file adds
-header lines): trim tests or move code to another package. Take the fix from sizeguard's line
-("pkg: measure N, limit M, over by K"), not from this paragraph.
+per-type breach is fixed by splitting. The package measures count only files directly in the
+directory (a subdirectory is its own total). Source lines: non-test files only; move code to another
+package or delete it. Test lines and `Test` funcs: test files only; trim, merge into table tests, or
+move tests with their code. Files: both kinds; merge files or move code. Splitting a file cannot
+lower a package measure (it raises the file count). Take the fix and the largest files from
+sizeguard's line ("pkg: measure N, limit M, over by K"), not from this paragraph.
 
 Defaults per package (a directory of tracked `.go` files, `_test` packages and `package main`
 included): 50 files, 4,500 source lines, 5,000 test lines, 180 `Test` funcs. Per file: 1000 lines

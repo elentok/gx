@@ -1,6 +1,7 @@
 package limitsflows
 
 import (
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
@@ -328,6 +329,8 @@ func TestStatsPageFixture_ClaudeOverlapSurvivesRebuildCollectRestartAndPrune(t *
 	checkClaude(t, "collected", usage(), withGrown)
 
 	r.restartWeb(t)
+	// The restart runs the startup import again; past days settle only after it.
+	r.waitMigrated(t)
 	checkClaude(t, "restart", usage(), withGrown)
 	beforePrune := pastDays(usage(), now)
 
@@ -344,8 +347,36 @@ func TestStatsPageFixture_ClaudeOverlapSurvivesRebuildCollectRestartAndPrune(t *
 	waitUntil(t, "the rescan after the prune", func() bool { return today().Output > 0 })
 	checkClaude(t, "pruned", usage(), all)
 	if got := pastDays(usage(), now); !reflect.DeepEqual(got, beforePrune) {
-		t.Errorf("past days changed over the prune:\n%+v\n%+v", beforePrune, got)
+		t.Errorf("past days changed over the prune:\n%s", dayDiff(beforePrune, got))
 	}
+}
+
+// dayDiff names each day and field that differs, with both values.
+func dayDiff(before, after []claudeusage.Day) string {
+	if len(before) != len(after) {
+		return fmt.Sprintf("day count %d -> %d", len(before), len(after))
+	}
+	var out string
+	for i, b := range before {
+		a := after[i]
+		if b.Day != a.Day {
+			out += fmt.Sprintf("row %d day %s -> %s\n", i, b.Day, a.Day)
+			continue
+		}
+		if b.Coverage != a.Coverage {
+			out += fmt.Sprintf("%s coverage %q -> %q\n", b.Day, b.Coverage, a.Coverage)
+		}
+		if len(b.Groups) != len(a.Groups) {
+			out += fmt.Sprintf("%s groups %+v -> %+v\n", b.Day, b.Groups, a.Groups)
+			continue
+		}
+		for j, g := range b.Groups {
+			if !reflect.DeepEqual(g, a.Groups[j]) {
+				out += fmt.Sprintf("%s group %s: %+v -> %+v\n", b.Day, g.Group, g, a.Groups[j])
+			}
+		}
+	}
+	return out
 }
 
 func TestStatsPageFixture_ClaudeSelectionWithNoSpend(t *testing.T) {

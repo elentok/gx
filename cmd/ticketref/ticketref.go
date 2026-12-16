@@ -280,6 +280,36 @@ func TicketLabel(path string) string {
 	return a.String()
 }
 
+// ArchivedLabel is the address, project:epic or project:epic/ID, of the epic
+// ticket.md or issue file at path when its epic sits in the project's archive.
+func ArchivedLabel(path string) (string, bool) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", false
+	}
+	epicDir, id := filepath.Dir(abs), ""
+	if !IsEpicTicketMD(abs) {
+		issues := filepath.Dir(abs)
+		if filepath.Base(issues) != "issues" {
+			return "", false
+		}
+		var ok bool
+		if _, id, _, ok = tickets.ParseTicketFilename(filepath.Base(abs)); !ok {
+			return "", false
+		}
+		epicDir = filepath.Dir(issues)
+	}
+	archive := filepath.Dir(epicDir)
+	if !isArchiveDir(archive) {
+		return "", false
+	}
+	label := tickets.ProjectName(filepath.Dir(archive)) + ":" + filepath.Base(epicDir)
+	if id != "" {
+		label += "/" + id
+	}
+	return label, true
+}
+
 // CurrentEpic is the epic cwd's worktree is working on, read from its
 // iteration branch name; "" on any other branch.
 func CurrentEpic(cwd string) string {

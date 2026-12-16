@@ -37,10 +37,20 @@ func (c cleanCmd) String() string { return strings.Join(c.argv, " ") }
 
 // cleanEnd describes how a clean ended. failed names the first
 // failed command; empty means every command succeeded. noWork means there was
-// no command to run.
+// no command to run. stopped means the server stopped first: the clean ends
+// with no notice and no outcome.
 type cleanEnd struct {
-	failed string
-	noWork bool
+	failed  string
+	noWork  bool
+	stopped bool
+}
+
+// workEnd is how a clean ended once runCleanWork returned failed.
+func (s *Disk) workEnd(failed string, noWork bool) cleanEnd {
+	if s.stop.Err() != nil {
+		return cleanEnd{stopped: true}
+	}
+	return cleanEnd{failed: failed, noWork: noWork}
 }
 
 // cleanWork is the distinct (argv, repo) pairs of every project that watches
@@ -86,15 +96,19 @@ func (s *Disk) startClean(id, probe string, projects []string) {
 		return
 	}
 	s.guards.GoSettle(func() {
-		s.endClean(id, probe, cleanEnd{failed: s.runCleanWork(context.Background(), id, work, nil)})
+		s.endClean(id, probe, s.workEnd(s.runCleanWork(s.stop, id, work, nil), false))
 	})
 }
 
 // runCleanWork runs every command, each under its own time limit, and returns
 // the first failed command ("" when none failed).
 // onWait, when set, gets true when the Check lock wait starts and false when it ends.
-// runCtx ends the gate wait and the commands; the Check lock wait ignores it.
+// runCtx and the server's stop end the Check lock wait, the gate wait and the
+// commands. A clean cut short by the stop returns "" and logs no failure.
 func (s *Disk) runCleanWork(runCtx context.Context, id string, work []cleanCmd, onWait func(waiting bool)) (failed string) {
+	runCtx, cancelRun := context.WithCancel(runCtx)
+	defer cancelRun()
+	defer context.AfterFunc(s.stop, cancelRun)()
 	limit := s.cfg.CleanupTimeout
 	if limit <= 0 {
 		limit = defaultCleanTimeout
@@ -106,7 +120,10 @@ func (s *Disk) runCleanWork(runCtx context.Context, id string, work []cleanCmd, 
 	if slices.ContainsFunc(work, cleanCmd.cleansGoCache) {
 		// Check lock first, then the gate: a full run that holds the lock still
 		// needs a second Go build, which only the gate would block.
-		defer s.waitForCheckLock(id, onWait)()
+		defer s.waitForCheckLock(s.stop, id, onWait)()
+		if s.stop.Err() != nil {
+			return ""
+		}
 	}
 	if len(work) > 0 {
 		// The gate wraps whatever the commands are, so a custom command waits too.
@@ -114,10 +131,13 @@ func (s *Disk) runCleanWork(runCtx context.Context, id string, work []cleanCmd, 
 			s.log.Info(fmt.Sprintf(format, args...))
 		}}
 		release, capPassed, err := gate.WaitExclusive(runCtx, s.cfg.StateDir)
+		defer release()
+		if s.stop.Err() != nil {
+			return ""
+		}
 		if err != nil {
 			s.log.Warn("disk clean runs ungated", "err", err)
 		}
-		defer release()
 		if capPassed {
 			s.log.Warn("disk clean went ahead after the build wait cap")
 		}
@@ -130,6 +150,9 @@ func (s *Disk) runCleanWork(runCtx context.Context, id string, work []cleanCmd, 
 		cancel()
 		if err == nil {
 			continue
+		}
+		if s.stop.Err() != nil {
+			return ""
 		}
 		code := "timed out"
 		if !timedOut {
@@ -156,8 +179,9 @@ func (c cleanCmd) cleansGoCache() bool {
 
 // waitForCheckLock takes the intent lock and then the exclusive Check lock,
 // with no limit. Dispatch is not held while it waits. One notice goes out when
-// the wait passes the threshold. The returned func releases the lock.
-func (s *Disk) waitForCheckLock(id string, onWait func(waiting bool)) (release func()) {
+// the wait passes the threshold. ctx ends the wait; no lock is held then. The
+// returned func releases the lock.
+func (s *Disk) waitForCheckLock(ctx context.Context, id string, onWait func(waiting bool)) (release func()) {
 	after := s.cfg.CheckLockNoticeAfter
 	if after <= 0 {
 		after = 30 * time.Minute
@@ -170,17 +194,41 @@ func (s *Disk) waitForCheckLock(id string, onWait func(waiting bool)) (release f
 		s.chat.Notice(notify.ServerNotice{Kind: NoticeDiskClean, Emoji: "🧹", Title: "disk clean is waiting for a test run",
 			Detail: "The clean waits for the Check lock for over " + after.String() + "; it runs when the test run ends."})
 	})
-	lock, err := check.AcquireFullLock(s.cfg.StateDir, "", check.LockExclusive, nil)
+	// The flock call cannot be cancelled, so it runs on: whoever gets the lock
+	// after the wait was given up releases it at once.
+	type acquired struct {
+		lock *check.FullLock
+		err  error
+	}
+	got := make(chan acquired, 1)
+	go func() {
+		lock, err := check.AcquireFullLock(s.cfg.StateDir, "", check.LockExclusive, nil)
+		got <- acquired{lock, err}
+	}()
+	var a acquired
+	select {
+	case a = <-got:
+	case <-ctx.Done():
+		go func() {
+			if late := <-got; late.err == nil {
+				late.lock.Release()
+			}
+		}()
+		a.err = ctx.Err()
+	}
 	timer.Stop()
 	s.setLockWait(id, false)
 	if onWait != nil {
 		onWait(false)
 	}
-	if err != nil {
-		s.log.Warn("disk clean runs without the check lock", "err", err)
+	switch {
+	case ctx.Err() != nil && a.lock == nil:
+		return func() {}
+	case a.err != nil:
+		s.log.Warn("disk clean runs without the check lock", "err", a.err)
 		return func() {}
 	}
-	return lock.Release
+	return a.lock.Release
 }
 
 // setLockWait marks whether the disk's clean waits for the Check lock.

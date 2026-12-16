@@ -31,6 +31,24 @@ func (r *codexTitleRunner) Status(agentrunner.Session) (agentrunner.Status, erro
 	return agentrunner.Status{State: agentrunner.StateWorking, Background: true}, nil
 }
 
+// An open question ends the wait as a finish, well before the cap, so the
+// question is adopted instead of pausing background-task-gate.
+func TestWaitForFinish_CodexAskingEndsTheHoldAsAFinish(t *testing.T) {
+	t.Parallel()
+	scratchDir := fixture.EpicScratchDir(t, "epic")
+	r := &codexTitleRunner{Runner: fakes.IdleRunner("iter-30")}
+	d := deps.Deps{Runner: r, Sleep: func(time.Duration) {}}
+	p := askingTicket(t, scratchDir)
+	p.Agent = agent.AgentCodex
+
+	if err := WaitForFinish(d, p, "sess-30"); err != nil {
+		t.Fatalf("WaitForFinish: %v, want a plain finish", err)
+	}
+	if r.waits > 2 {
+		t.Errorf("Wait calls = %d, want the wait to end well before the cap", r.waits)
+	}
+}
+
 // A Codex session on its title heuristic is held up to the one cap, then the
 // ticket pauses background-task-gate.
 func TestWaitForFinish_CodexTitleHeuristicHeldThenPausedAtTheCap(t *testing.T) {

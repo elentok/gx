@@ -224,6 +224,9 @@ func init() {
 	// design-step-models: design_step_stats steps gained models. Past Designs
 	// are re-measured from their transcripts. Never rename this step.
 	Default.Register(Step{Name: "design-step-models", Run: backfillDesignModels})
+	// removable-blockers: an epic's old blockers key was renamed removable_blockers.
+	// Never rename this step.
+	Default.Register(Step{Name: "removable-blockers", Run: renameRemovableBlockers})
 	Default.Register(Step{Name: codexCwdStepName, Append: true, Run: fixCodexCwd})
 }
 

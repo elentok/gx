@@ -5,6 +5,7 @@ package slices
 
 import (
 	"cmp"
+	"fmt"
 	stdslices "slices"
 	"strconv"
 	"strings"
@@ -16,21 +17,61 @@ const implSuffix = "-impl"
 // Entry is one Slice of a Design: its epic name, its git branch and the part of
 // the spec it covers.
 type Entry struct {
-	Epic     string   `yaml:"epic"`
-	Branch   string   `yaml:"branch"`
-	Title    string   `yaml:"title,omitempty"`
-	Stories  []string `yaml:"stories,omitempty"`
-	Refactor bool     `yaml:"refactor,omitempty"`
-	Delivers string   `yaml:"delivers,omitempty"`
+	Epic     string `yaml:"epic"`
+	Branch   string `yaml:"branch"`
+	Coverage `yaml:",inline"`
 	// Needs are the epics of the earlier Slices this one depends on.
 	Needs []string `yaml:"needs,omitempty"`
 }
 
+// Coverage is the part of the spec a Slice covers. The field order is the
+// stored key order.
+type Coverage struct {
+	Title    string   `yaml:"title,omitempty"`
+	Stories  []string `yaml:"stories,omitempty"`
+	Refactor bool     `yaml:"refactor,omitempty"`
+	Delivers string   `yaml:"delivers,omitempty"`
+}
+
+// Empty reports that the coverage records no title, stories, refactor mark or
+// delivers.
+func (c Coverage) Empty() bool {
+	return c.Title == "" && len(c.Stories) == 0 && !c.Refactor && c.Delivers == ""
+}
+
+// Problems lists what is wrong with the coverage, as phrases with no Slice name
+// in front. An empty Coverage lists what it lacks.
+func (c Coverage) Problems() []string {
+	var out, missing []string
+	if strings.TrimSpace(c.Title) == "" {
+		missing = append(missing, "title")
+	}
+	if strings.TrimSpace(c.Delivers) == "" {
+		missing = append(missing, "delivers")
+	}
+	if len(c.Stories) == 0 && !c.Refactor {
+		missing = append(missing, "stories or refactor: true")
+	}
+	if len(missing) > 0 {
+		out = append(out, "lacks "+strings.Join(missing, " and "))
+	}
+	if c.Refactor && len(c.Stories) > 0 {
+		out = append(out, "is refactor: true and also lists stories")
+	}
+	for _, story := range c.Stories {
+		if !IsStoryNumber(story) {
+			out = append(out, fmt.Sprintf("has a bad story number %q", story))
+		}
+	}
+	if strings.Contains(strings.TrimSpace(c.Delivers), "\n") {
+		out = append(out, "delivers must be one line")
+	}
+	return out
+}
+
 // WholeSpec reports that the entry records no part of the spec, so its Slice
 // covers all of it.
-func (e Entry) WholeSpec() bool {
-	return e.Title == "" && len(e.Stories) == 0 && !e.Refactor && e.Delivers == ""
-}
+func (e Entry) WholeSpec() bool { return e.Coverage.Empty() }
 
 // Clone is a copy of list that shares no memory with it.
 func Clone(list []Entry) []Entry {
@@ -48,7 +89,9 @@ type Design struct {
 	Archived bool
 	IsMap    bool // only a `kind: map` Design's list counts
 	Slices   []Entry
-	Dir      string // holds the draft manifest; "" reads none
+	Planned  []Entry // the Slice records of the draft manifest, read by the loader
+	// PlannedErr is the text of a manifest read or parse error; Validate reports it.
+	PlannedErr string
 }
 
 // FirstEpic is the epic name of a Design's first Slice.
@@ -87,8 +130,8 @@ func BranchFor(design, designBranch, epic string) string {
 }
 
 // EpicsOf is the epic name of each Slice of the Design, as Of answers them.
-func EpicsOf(design, designDir string, list []Entry) []string {
-	of := Of(design, designDir, "", list)
+func EpicsOf(design string, list, planned []Entry) []string {
+	of := Of(design, "", list, planned)
 	out := make([]string, len(of))
 	for i, e := range of {
 		out[i] = e.Epic
@@ -98,8 +141,8 @@ func EpicsOf(design, designDir string, list []Entry) []string {
 
 // BranchesOf is the branch of each Slice of the Design, as Of answers them. A
 // first Slice with no stored branch gets the first-Slice branch of designBranch.
-func BranchesOf(design, designDir, designBranch string, list []Entry) []string {
-	of := Of(design, designDir, designBranch, list)
+func BranchesOf(design, designBranch string, list, planned []Entry) []string {
+	of := Of(design, designBranch, list, planned)
 	out := make([]string, len(of))
 	for i, e := range of {
 		out[i] = e.Branch
@@ -140,23 +183,23 @@ type key struct {
 
 // Index answers lookups over all Designs of one project, live and archived.
 type Index struct {
-	lists  map[key][]Entry
-	dirs   map[key]string
-	maps   map[string]bool // names of kind: map Designs
-	claims map[string][]Claim
+	lists   map[key][]Entry
+	planned map[key][]Entry
+	maps    map[string]bool // names of kind: map Designs
+	claims  map[string][]Claim
 }
 
 // NewIndex builds the index. A Design that is not `kind: map` has its list
 // ignored; an entry with an empty epic is skipped by the reverse lookup.
 func NewIndex(designs []Design) *Index {
-	ix := &Index{lists: map[key][]Entry{}, dirs: map[key]string{}, maps: map[string]bool{}, claims: map[string][]Claim{}}
+	ix := &Index{lists: map[key][]Entry{}, planned: map[key][]Entry{}, maps: map[string]bool{}, claims: map[string][]Claim{}}
 	for _, d := range designs {
 		if !d.IsMap {
 			continue
 		}
 		ix.maps[d.Name] = true
 		ix.lists[key{d.Name, d.Archived}] = d.Slices
-		ix.dirs[key{d.Name, d.Archived}] = d.Dir
+		ix.planned[key{d.Name, d.Archived}] = d.Planned
 		for _, e := range d.Slices {
 			if e.Epic == "" {
 				continue
@@ -265,7 +308,7 @@ func (ix *Index) EpicNames(design string) []string {
 	if _, ok := ix.lists[k]; !ok {
 		k.archived = true
 	}
-	return EpicsOf(design, ix.dirs[k], ix.lists[k])
+	return EpicsOf(design, ix.lists[k], ix.planned[k])
 }
 
 // IsMap reports whether design is a `kind: map` Design of the index.

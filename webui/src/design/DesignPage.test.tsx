@@ -49,7 +49,7 @@ test("the meta line holds no model and no epic link; the menu's Agent block has 
   expect(block.queryByText("Effort")).toBeNull()
 })
 
-test("the header shows Milestone N of the Initiative when the detail has it, and nothing otherwise", async () => {
+test("the header shows Milestone N of the Initiative when the detail has it", async () => {
   render(
     [map("a")],
     [],
@@ -59,9 +59,12 @@ test("the header shows Milestone N of the Initiative when the detail has it, and
   const line = await screen.findByTestId("back-link")
   expect(line.textContent).toBe("Milestone 3 of Launch")
   expect(within(line).getByRole("link").getAttribute("href")).toBe("#/initiatives/gx:launch")
-  cleanup()
+})
+
+test("the header shows no back-link when the loaded detail has no Initiative", async () => {
   render([map("a")], [])
-  await metaText()
+  // The meta line renders before the detail; the ring shows only once it has loaded.
+  await screen.findByText("0%")
   expect(screen.queryByTestId("back-link")).toBeNull()
 })
 

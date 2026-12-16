@@ -60,7 +60,7 @@ func (r *gatewayReadings) fillHead(l *SpendLimit) {
 	for i := len(in) - 1; i > 0; i-- {
 		if in[i].Used < in[i-1].Used {
 			info.EarlyReset = true
-			info.SpanStart = time.Unix(in[i-1].ReceivedAt, 0)
+			info.SpanStart = maxTime(time.Unix(in[i-1].ReceivedAt, 0), l.Start)
 			break
 		}
 	}
@@ -68,6 +68,13 @@ func (r *gatewayReadings) fillHead(l *SpendLimit) {
 
 func minTime(a, b time.Time) time.Time {
 	if b.Before(a) {
+		return b
+	}
+	return a
+}
+
+func maxTime(a, b time.Time) time.Time {
+	if b.After(a) {
 		return b
 	}
 	return a

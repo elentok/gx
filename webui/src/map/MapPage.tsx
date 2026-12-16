@@ -47,7 +47,9 @@ function MapContent({
   fetchList,
 }: MapPageProps) {
   const conn = useConnectionContext()
-  const { detail, notFound, source, refetch } = useEpicDetail(address, conn, fetchDetail, archived)
+  const { detail, notFound, source, refetch } = useEpicDetail(address, conn, fetchDetail, {
+    archived,
+  })
   useDetailReady({ detail, notFound, source })
   const isMap = detail?.kind === "map"
   const paired = detail && !isMap ? detail.map : undefined
@@ -95,7 +97,7 @@ function OtherSide({
   fetchDetail?: FetchEpicDetail
 }) {
   const conn = useConnectionContext()
-  const { detail, notFound, source } = useEpicDetail(address, conn, fetchDetail, archived)
+  const { detail, notFound, source } = useEpicDetail(address, conn, fetchDetail, { archived })
   // A cached answer may name a map that has since moved, which would bounce between the two sides.
   const fresh = source === "network"
   // A map on the side that just answered "not found" would send the page back to itself.

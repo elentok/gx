@@ -27,8 +27,8 @@ type EpicUpdate struct {
 	AllowBackward bool
 	// BlockedBy is written as given; check it first with CheckEpicBlockedByWrite.
 	BlockedBy *[]string
-	// AddedBlockers is gx_blocked_by: the BlockedBy entries gx added.
-	AddedBlockers *[]string
+	// RemovableBlockers is removable_blockers: the BlockedBy entries gx added.
+	RemovableBlockers *[]string
 	// CompletedAt completes a map epic: it is stamped with the tokens and cost
 	// in the same write as every other field, and an existing stamp is kept, so
 	// the first completion wins.
@@ -120,8 +120,8 @@ func UpdateEpicFields(ticketPath string, u EpicUpdate) error {
 				return err
 			}
 		}
-		if u.AddedBlockers != nil {
-			if err := setMappingValue(mapping, "gx_blocked_by", *u.AddedBlockers); err != nil {
+		if u.RemovableBlockers != nil {
+			if err := setMappingValue(mapping, "removable_blockers", *u.RemovableBlockers); err != nil {
 				return err
 			}
 		}
@@ -130,6 +130,39 @@ func UpdateEpicFields(ticketPath string, u EpicUpdate) error {
 		}
 		return nil
 	})
+}
+
+// SetEpicBlockers writes the epic's blocked_by and removable_blockers in one
+// UpdateEpicFields call. A removable_blockers entry leaves when it is no longer
+// in refs; only the refs in gxAdded are tagged. personNamed names refs that
+// stay in blocked_by but become a person's (a person added the same epic by
+// name). It reports whether anything changed; a no-op writes nothing.
+func SetEpicBlockers(ticketPath string, refs, gxAdded, personNamed []string) (bool, error) {
+	if refs == nil {
+		refs = []string{}
+	}
+	md := tickets.LoadEpicTicketMD(filepath.Dir(ticketPath))
+	current := md.RemovableBlockers
+	next := slices.DeleteFunc(slices.Clone(current), func(ref string) bool {
+		return !slices.Contains(refs, ref) || slices.Contains(personNamed, ref)
+	})
+	for _, ref := range gxAdded {
+		if slices.Contains(refs, ref) && !slices.Contains(next, ref) {
+			next = append(next, ref)
+		}
+	}
+	tagsChanged := !slices.Equal(next, current)
+	if !tagsChanged && slices.Equal(refs, md.BlockedBy) {
+		return false, nil
+	}
+	update := EpicUpdate{BlockedBy: &refs}
+	if tagsChanged {
+		if next == nil {
+			next = []string{}
+		}
+		update.RemovableBlockers = &next
+	}
+	return true, UpdateEpicFields(ticketPath, update)
 }
 
 // effectiveKind is the kind the epic has once this call lands: the new one if

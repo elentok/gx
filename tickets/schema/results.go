@@ -24,7 +24,7 @@ type StoryResult struct {
 
 var (
 	resultVerdict = regexp.MustCompile(`^(pass|fail|unchecked)\b`)
-	resultLine    = regexp.MustCompile(`^- (Story [1-9][0-9]*|Mock .+?): (pass|fail|unchecked)\b`)
+	resultLine    = regexp.MustCompile(`^- (Story [1-9][0-9]*[a-z]?|Mock .+?): (pass|fail|unchecked)\b`)
 )
 
 // VerifiedAddCommand is the command a verify agent runs to record one verdict

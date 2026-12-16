@@ -1,6 +1,7 @@
 package ticketspec
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -30,10 +31,11 @@ func BuildVerifyTickets(plan VerifyPlan, spec, specPath string) ([]VerifyTicket,
 	return BuildVerifyTicketBodies(plan, PackVerifyPlan(plan), spec, specPath, 1, nil)
 }
 
-// VerifyRecheck is the finding and fix ticket a story must recheck.
+// VerifyRecheck is a story's finding and its fix: a ticket or an inline commit.
 type VerifyRecheck struct {
 	Finding   string `yaml:"finding"`
 	FixTicket string `yaml:"fix_ticket"`
+	FixCommit string `yaml:"fix_commit"`
 }
 
 // BuildVerifyTicketBodies renders packed entries using the original spec text.
@@ -62,9 +64,21 @@ func BuildVerifyTicketBodies(plan VerifyPlan, entries []VerifyEntry, spec, specP
 		return text, entry
 	}
 
-	scenario := plan.Scenario
-	if scenario == "" {
-		scenario = "none"
+	// scenarioLine lists the distinct scenarios of a part's stories, in first-appearance order.
+	scenarioLine := func(stories []string) string {
+		var names []string
+		for _, n := range stories {
+			own := byNumber[n].Scenarios
+			if len(own) == 0 {
+				own = []string{plan.Scenario}
+			}
+			for _, name := range own {
+				if name = strings.TrimSpace(name); name != "" && !slices.Contains(names, name) {
+					names = append(names, name)
+				}
+			}
+		}
+		return cmp.Or(strings.Join(names, ", "), "none")
 	}
 	var out []VerifyTicket
 	for _, e := range entries {
@@ -78,7 +92,7 @@ func BuildVerifyTicketBodies(plan VerifyPlan, entries []VerifyEntry, spec, specP
 		case RoleCollect:
 			fmt.Fprintf(&b, "\nSpec: %s\n", specPath)
 		default:
-			fmt.Fprintf(&b, "\nSpec: %s\nFixture scenario: %s\n", specPath, scenario)
+			fmt.Fprintf(&b, "\nSpec: %s\nFixture scenario: %s\n", specPath, scenarioLine(e.Stories))
 			if e.Note != "" {
 				fmt.Fprintf(&b, "\nNote: %s\n", e.Note)
 			}
@@ -98,7 +112,11 @@ func BuildVerifyTicketBodies(plan VerifyPlan, entries []VerifyEntry, spec, specP
 				fmt.Fprintf(&blocks, "\n## Story %s (estimate %s)\n\nStory:\n\n%s\n\n%s\n", n, tokensK(storyTokens(s)), fence(text), verify)
 				if recheck, ok := rechecks[n]; ok {
 					finding := strings.ReplaceAll(EscapePlaceholders(recheck.Finding), "\n", "\n    ")
-					fmt.Fprintf(&blocks, "\nFinding: %s\n\nFix ticket: %s\n", finding, recheck.FixTicket)
+					fix := "Fix ticket: " + recheck.FixTicket
+					if recheck.FixCommit != "" {
+						fix = "Fix commit: " + recheck.FixCommit
+					}
+					fmt.Fprintf(&blocks, "\nFinding: %s\n\n%s\n", finding, fix)
 				}
 				fmt.Fprintf(&blocks, "\nRecord this story now, before the next one:\n\n%s\n",
 					fence(schema.VerifiedAddUnitCommand(schema.StoryKey(n), false)))

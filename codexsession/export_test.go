@@ -1,8 +1,10 @@
 package codexsession
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -28,6 +30,30 @@ func TestExportMarkdownInKeepsMessageTextOnly(t *testing.T) {
 	want := "## User\n\n<skill>\n<name>gx-grilling</name>\nSkill body.\n</skill>\n"
 	if err != nil || !ok || got != want {
 		t.Errorf("ExportMarkdownIn = (%q, %t, %v), want (%q, true, nil)", got, ok, err, want)
+	}
+}
+
+func TestExportDigestIn_KeepsAStringResultThatIsNotContentItems(t *testing.T) {
+	outputs := map[string]string{
+		`[{"a":1}]`:                                      `[{"a":1}]`,
+		`[{"type":"file","name":"a"}]`:                   `[{"type":"file","name":"a"}]`,
+		`[{"text":"x","id":1}]`:                          `[{"text":"x","id":1}]`,
+		`[{"type":"input_text","text":"only the text"}]`: "only the text",
+	}
+	for output, want := range outputs {
+		t.Run(output, func(t *testing.T) {
+			home := t.TempDir()
+			quoted, _ := json.Marshal(output)
+			writeRollout(t, home, "s1", `{"type":"response_item","payload":{"type":"function_call_output","call_id":"c1","output":`+string(quoted)+`}}`+"\n")
+
+			got, ok, err := ExportDigestIn(home, "s1", strings.NewReplacer())
+			if err != nil || !ok {
+				t.Fatalf("ExportDigestIn = (%q, %t, %v)", got, ok, err)
+			}
+			if block := "**Result:**\n```\n" + want + "\n```"; !strings.Contains(got, block) {
+				t.Errorf("want %q in\n%s", block, got)
+			}
+		})
 	}
 }
 

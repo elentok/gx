@@ -262,22 +262,13 @@ function TaskRow({
 type WorkingCardProps = Pick<SessionChatResponse, "tasks" | "current" | "others"> & {
   working?: WorkingStep
   sessionId: string
-  /** The card's name in a page's mock. */
-  mockPart?: string
 }
 
 export function WorkingCard(props: WorkingCardProps) {
   return <SessionWorkingCard key={props.sessionId} {...props} />
 }
 
-function SessionWorkingCard({
-  working,
-  tasks = [],
-  current,
-  others,
-  sessionId,
-  mockPart = "card",
-}: WorkingCardProps) {
+function SessionWorkingCard({ working, tasks = [], current, others, sessionId }: WorkingCardProps) {
   const storageKey = `gx.working-card.v1.${sessionId}`
   const [level, setLevel] = useState<FoldLevel>(() => readLevel(storageKey))
   const hasTasks = tasks.length > 0
@@ -356,7 +347,7 @@ function SessionWorkingCard({
       </Text>
     )
   return (
-    <Card tone="muted" live={!!working} maxHeight="40dvh" data-mock-part={mockPart}>
+    <Card tone="muted" live={!!working} maxHeight="40dvh" data-mock-part="working-card">
       <Box display="flex" alignItems="center" gap="2" data-mock-part="header">
         {working ? (
           <>

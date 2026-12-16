@@ -6,9 +6,17 @@ import (
 	"testing"
 )
 
+func checkLogNames(log string) []string {
+	var names []string
+	for _, u := range checkLogUnits(log) {
+		names = append(names, u.String())
+	}
+	return names
+}
+
 func TestRender_FailingPlaywrightFlowsOfACheckLogAreNamedInTheSummary(t *testing.T) {
 	t.Parallel()
-	names := checkLogFailures("../brief/testdata/check-test.log")
+	names := checkLogNames("../brief/testdata/check-test.log")
 	out := Result{Exit: ExitFail, Kinds: []KindResult{{Kind: "test", Status: StatusFail, Log: "/tmp/log", Failures: names}}}.Render()
 	for _, want := range []string{"e2e/codex.e2e.ts.117. Default harness setting", "e2e/united.e2e.ts.18. Joined card"} {
 		if !strings.Contains(out, want) {
@@ -33,8 +41,8 @@ func TestRender_PackageFailureOfACheckLogShowsItsUnfinishedTests(t *testing.T) {
 
 func TestCheckLogFailures_ReadsAChangedModeLogWithoutHeadings(t *testing.T) {
 	t.Parallel()
-	got := checkLogFailures("../brief/testdata/check-changed-test.log")
-	want := []string{"example.com/a.TestAlpha a_test.go:12", "example.com/c.TestStuck", "example.com/d.TestDelta d_test.go:7"}
+	got := checkLogNames("../brief/testdata/check-changed-test.log")
+	want := []string{"example.com/a.TestAlpha", "example.com/c.TestStuck", "example.com/d.TestDelta"}
 	if !slices.Equal(got, want) {
 		t.Errorf("failures = %q, want %q", got, want)
 	}

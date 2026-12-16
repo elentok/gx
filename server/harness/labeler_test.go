@@ -46,6 +46,83 @@ func TestSessionRecordedStatsTranscriptPathDirectly(t *testing.T) {
 	}
 }
 
+const cacheTestLine = `{"type":"iteration-started","ticket":"01","agent_session":"s"}` + "\n"
+
+// labelerOver is a fresh Labeler of h whose project "p" lives in dir.
+func labelerOver(h *Harness, dir string) *Labeler {
+	l := h.Labeler()
+	l.dirs["p"] = projectDir{dir: dir}
+	return l
+}
+
+func writeCacheRunLog(t *testing.T, dir, body string, appendTo bool) {
+	t.Helper()
+	path := runlog.RunLogPath(dir, "e")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	flag := os.O_CREATE | os.O_WRONLY | os.O_TRUNC
+	if appendTo {
+		flag = os.O_CREATE | os.O_WRONLY | os.O_APPEND
+	}
+	f, err := os.OpenFile(path, flag, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if _, err := f.WriteString(body); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLabelerRunEventsSharedAcrossLabelers(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	writeCacheRunLog(t, dir, cacheTestLine, false)
+	h := &Harness{}
+	addr := tickets.Address{Project: "p", Epic: "e", ID: "01"}
+
+	a := labelerOver(h, dir).runEvents(addr)
+	b := labelerOver(h, dir).runEvents(addr)
+	if len(a) != 1 || len(b) != 1 {
+		t.Fatalf("events = %d and %d, want 1 each", len(a), len(b))
+	}
+	if &a[0] != &b[0] {
+		t.Error("second Labeler re-parsed the unchanged run log")
+	}
+}
+
+func TestLabelerRunEventsRereadsAfterAppend(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	writeCacheRunLog(t, dir, cacheTestLine, false)
+	h := &Harness{}
+	addr := tickets.Address{Project: "p", Epic: "e", ID: "01"}
+	if got := labelerOver(h, dir).runEvents(addr); len(got) != 1 {
+		t.Fatalf("events = %d, want 1", len(got))
+	}
+
+	writeCacheRunLog(t, dir, cacheTestLine, true)
+	if got := labelerOver(h, dir).runEvents(addr); len(got) != 2 {
+		t.Errorf("events after append = %d, want 2", len(got))
+	}
+}
+
+func TestLabelerRunEventsMissingLog(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	h := &Harness{}
+	addr := tickets.Address{Project: "p", Epic: "e", ID: "01"}
+	if got := labelerOver(h, dir).runEvents(addr); got != nil {
+		t.Fatalf("missing log gave %v, want nil", got)
+	}
+
+	writeCacheRunLog(t, dir, cacheTestLine, false)
+	if got := labelerOver(h, dir).runEvents(addr); len(got) != 1 {
+		t.Errorf("events after create = %d, want 1", len(got))
+	}
+}
+
 func TestJudgeEarlierRunHarness_CodexReadsItsHome(t *testing.T) {
 	t.Parallel()
 	judgeHome, cwd := t.TempDir(), t.TempDir()

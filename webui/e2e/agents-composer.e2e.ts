@@ -11,6 +11,7 @@ import {
   go,
   messageBox,
   moreActions,
+  openNote,
   png,
   PNG,
   REPLY,
@@ -184,7 +185,7 @@ test("93. Shared draft (+189, +194)", async ({ page, start }) => {
   const input = await fixture.input(conv)
   expect(input.split("/images/").length - 1).toBe(2)
   expect(input.lastIndexOf("/images/")).toBeLessThan(input.indexOf("Q8 - Which store?"))
-  await page.getByRole("button", nav("Note")).click()
+  await openNote(page)
   await expect(box).toHaveValue("")
   await agentsPage.close()
 })

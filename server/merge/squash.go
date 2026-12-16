@@ -12,7 +12,6 @@ import (
 	rlmerge "github.com/elentok/gx/ralphloop/merge"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
-	"github.com/elentok/gx/tickets/ticketgit"
 )
 
 // squashForAgent squashes the epic's branch before a merge ticket's agent
@@ -64,11 +63,7 @@ func startingPoint(repo string, e tickets.Epic) (string, error) {
 	if !git.RefExists(repo, "refs/heads/"+e.Name) {
 		return "", nil
 	}
-	trunk, err := ticketgit.Trunk(filepath.Dir(e.Path), repo)
-	if err != nil {
-		return "", err
-	}
-	return rlmerge.StartingPoint(repo, trunk, e.Name, rlmerge.EpicNames(e))
+	return rlmerge.ProjectStartingPoint(filepath.Dir(e.Path), repo, e.Name, &e)
 }
 
 // startingPointNote is what a local merge ticket of a stacked epic says; the

@@ -11,7 +11,9 @@ import (
 	"strings"
 
 	"github.com/elentok/gx/check"
+	"github.com/elentok/gx/tickets/archivewrite"
 	"github.com/elentok/gx/tickets/schema"
+	"github.com/elentok/gx/tickets/ticketspec/claimpath"
 )
 
 // LintEntry is one ticket the claim lint reads: a manifest entry (Name is its
@@ -45,6 +47,13 @@ type LintEnv struct {
 	// warnings. SizeSkip says why they could not be read.
 	SizeLimits *check.SizeLimits
 	SizeSkip   string
+	Archive    *archivewrite.Archive // nil skips the archived-write warning
+}
+
+// WithArchive adds the archived epics of the project at projectDir.
+func (env LintEnv) WithArchive(projectDir string) LintEnv {
+	env.Archive = archivewrite.Load(projectDir)
+	return env
 }
 
 // NewLintEnv looks names up in the checkout at root, and gx commands with
@@ -171,6 +180,9 @@ func LintClaims(entries, existing []LintEntry, env LintEnv) LintReport {
 				}
 			}
 		}
+		for _, w := range env.Archive.Warnings(buildText(e)) {
+			r.Warnings = append(r.Warnings, LintFinding{Entry: e.Name, Text: w})
+		}
 		for _, w := range sizeWarnings(e, claims, env) {
 			r.Warnings = append(r.Warnings, LintFinding{Entry: e.Name, Text: w})
 		}
@@ -281,10 +293,7 @@ func claimProblems(c Claim, env LintEnv) []claimProblem {
 }
 
 func fileProblems(c Claim, env LintEnv) []claimProblem {
-	path := filepath.FromSlash(c.File)
-	if !filepath.IsAbs(path) {
-		path = filepath.Join(env.Root, path)
-	}
+	path := claimpath.Resolve(env.Root, c.File)
 	data, err := os.ReadFile(path)
 	// On a case-insensitive filesystem (macOS) the read succeeds against the clashing name.
 	if err == nil && !hasExactName(path) {
@@ -322,11 +331,7 @@ func headingProblems(c Claim, env LintEnv) []claimProblem {
 		}
 		file = paths[0]
 	}
-	path := filepath.FromSlash(file)
-	if !filepath.IsAbs(path) {
-		path = filepath.Join(env.Root, path)
-	}
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(claimpath.Resolve(env.Root, file))
 	if err != nil {
 		return nil
 	}

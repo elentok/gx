@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -72,7 +73,9 @@ type outputItem struct {
 }
 
 // outputItems reads a custom_tool_call_output (an array of texts, or a JSON
-// string holding one) or a function_call_output (a plain string).
+// string holding one) or a function_call_output (a plain string). A string
+// counts as holding items only when every item has a type starting with
+// "input_"; any other JSON array is a command's own output and stays one text.
 func outputItems(raw json.RawMessage) []outputItem {
 	var items []outputItem
 	if json.Unmarshal(raw, &items) == nil {
@@ -82,7 +85,8 @@ func outputItems(raw json.RawMessage) []outputItem {
 	if json.Unmarshal(raw, &s) != nil {
 		return nil
 	}
-	if json.Unmarshal([]byte(s), &items) != nil || len(items) == 0 {
+	if json.Unmarshal([]byte(s), &items) != nil || len(items) == 0 ||
+		slices.ContainsFunc(items, func(it outputItem) bool { return !strings.HasPrefix(it.Type, "input_") }) {
 		return []outputItem{{Text: s}}
 	}
 	return items

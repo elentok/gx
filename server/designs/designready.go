@@ -31,7 +31,7 @@ func ticketCounts(epics []tickets.Epic) map[string]int {
 // Design as moved.
 func (s *Designs) sendReady(project string, design tickets.Epic, counts map[string]int) {
 	epic := filepath.Base(design.Path)
-	epics := sliceslist.EpicsOf(epic, design.Path, design.Slices)
+	epics := sliceslist.EpicsOf(epic, design.Slices, design.Planned)
 	first := epics[0]
 	if _, ok := counts[first]; !ok {
 		return
@@ -81,7 +81,7 @@ func (s *Designs) seedReady() {
 		epics, _ := s.idx.EpicsOf(dir)
 		for _, e := range epics {
 			if e.IsMap && pastBranchStep(tickets.DesignStep(tickets.LoadEpicTicketMD(e.Path).DesignStep)) {
-				first := sliceslist.EpicsOf(filepath.Base(e.Path), e.Path, e.Slices)[0]
+				first := sliceslist.EpicsOf(filepath.Base(e.Path), e.Slices, e.Planned)[0]
 				if _, err := s.chat.MarkOnce(readyMark(tickets.ProjectName(dir), first)); err != nil {
 					s.log.Warn("design ready seed", "err", err)
 				}

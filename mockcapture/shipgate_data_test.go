@@ -39,6 +39,9 @@ func TestShipGateData_Classes(t *testing.T) {
 					t.Errorf("hook %q occurs %d times, want 1", hook.Part, hooks[hook.Part])
 				}
 			}
+			if row.ID == "30a" && hooks["commits-button"] != 0 {
+				t.Errorf("hook %q occurs %d times, want 0", "commits-button", hooks["commits-button"])
+			}
 			if row.ID == "94a3" {
 				for _, part := range []string{
 					"page", "show-more",
@@ -53,6 +56,32 @@ func TestShipGateData_Classes(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestShipGate_37dNamesFontFamilyGap(t *testing.T) {
+	for _, c := range readShipGateClassCases(t) {
+		if c.ID != "37d" {
+			continue
+		}
+		if !slices.ContainsFunc(c.Expect, func(f shipGateFinding) bool {
+			return f.Part == "reason" && f.Property == "child-count"
+		}) {
+			t.Error("37d lost its reason/child-count expectation")
+		}
+		i := slices.IndexFunc(c.KnownGap, func(g shipGateGap) bool {
+			return g.Part == "reason" && g.Property == "font-family"
+		})
+		switch {
+		case i < 0:
+			t.Error("37d has no known gap for reason/font-family")
+		case c.KnownGap[i].Required:
+			t.Error("37d gap reason/font-family must not be required")
+		case c.KnownGap[i].Reason == "":
+			t.Error("37d gap reason/font-family has no reason")
+		}
+		return
+	}
+	t.Fatal("no 37d class pair")
 }
 
 func readShipGateClassCases(t *testing.T) []shipGateCase {

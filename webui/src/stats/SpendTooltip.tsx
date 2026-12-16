@@ -1,0 +1,75 @@
+import { Box, Text } from "@chakra-ui/react"
+import { exactMoney } from "../ui/stat-card/format"
+import { groupLabel } from "./spendBars"
+import type { Geometry } from "./spendGeometry"
+
+const rangeClock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" })
+
+/** "Tue 8", whatever the locale's own order is. */
+const dayParts = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric" })
+export const dayLabel = {
+  format: (t: number) => {
+    const p = dayParts.formatToParts(t)
+    const pick = (type: string) => p.find((x) => x.type === type)?.value ?? ""
+    return `${pick("weekday")} ${pick("day")}`
+  },
+}
+
+export type TooltipSlot = {
+  from: number
+  to: number
+  total: number
+  groups: Record<string, number>
+}
+
+/** The hover box for one bar slot. `reading` is the limit percent there, if any. */
+export function Tooltip({
+  geo,
+  slot,
+  order,
+  harness,
+  daily,
+  range,
+  reading,
+}: {
+  geo: Geometry
+  slot: TooltipSlot
+  order: string[]
+  harness: string
+  daily: boolean
+  range: boolean
+  reading: number | undefined
+}) {
+  const { x, W } = geo
+  return (
+    <Box
+      role="tooltip"
+      position="absolute"
+      top="0"
+      left={`${(x(slot.from) / W) * 100}%`}
+      transform={x(slot.from) > W / 2 ? "translateX(-105%)" : "translateX(8px)"}
+      bg="surface.raised"
+      borderWidth="1px"
+      borderColor="border"
+      borderRadius="box"
+      p="2"
+      fontSize="sm"
+      pointerEvents="none"
+    >
+      <Text>
+        {daily
+          ? dayLabel.format(slot.from)
+          : `${rangeClock.format(slot.from)} – ${rangeClock.format(slot.to)}`}
+      </Text>
+      {order
+        .filter((g) => (slot.groups[g] ?? 0) > 0)
+        .map((g) => (
+          <Text key={g}>
+            {groupLabel(harness, g)} {exactMoney(slot.groups[g])}
+          </Text>
+        ))}
+      <Text>Total {exactMoney(slot.total)}</Text>
+      {!range && <Text>Limit {reading === undefined ? "—" : `${Math.round(reading)}%`}</Text>}
+    </Box>
+  )
+}

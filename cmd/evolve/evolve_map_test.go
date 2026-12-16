@@ -91,7 +91,7 @@ func TestEvolveInputs_MapRowsAndFlags(t *testing.T) {
 	}
 	want := map[string][]string{
 		"01": {},
-		"02": {"spec-round-cap"},
+		"02": {},
 		"03": {"spec-round-cap"},
 		"04": {"many-rounds"},
 		"05": {"huh-cluster"},
@@ -360,6 +360,24 @@ func TestEvolveInputs_MapBelowThresholdsNoFlags(t *testing.T) {
 	for _, r := range runMapInputs(t, f).Rows {
 		if len(r.Flags) != 0 {
 			t.Errorf("ticket %s flags = %v, want none", r.ID, r.Flags)
+		}
+	}
+}
+
+func TestEvolveInputs_MapSpecRoundCapFlagsFromTheCappingRoundOn(t *testing.T) {
+	t.Parallel()
+	f := mapFixture(t)
+	body := "---\nid: \"07\"\nstatus: done\ntype: research\n---\nBody.\n"
+	if err := os.WriteFile(filepath.Join(f.epic, "issues", "07-spec-round-3.md"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string][]string{}
+	for _, r := range runMapInputs(t, f).Rows {
+		got[r.ID] = r.Flags
+	}
+	for id, want := range map[string][]string{"02": {}, "03": {"spec-round-cap"}, "07": {"spec-round-cap"}} {
+		if !reflect.DeepEqual(got[id], want) {
+			t.Errorf("ticket %s flags = %v, want %v", id, got[id], want)
 		}
 	}
 }

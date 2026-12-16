@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -152,13 +153,48 @@ func TestClaudeLogin_AgentFailFailsOnlyTheAgentsTurns(t *testing.T) {
 	// The hold arms that delay with no sign a test can see, and a single advance
 	// made before it would never make it due.
 	var status string
-	if !testutil.Poll(r.BudgetLeft(), 250*time.Millisecond, func() bool {
+	if !testutil.Poll(r.BudgetLeft(), time.Second, func() bool {
 		r.claude(t, "advance", "1m")
 		status = r.TicketStatus(t, loginTurnsTicket)
 		return status == "done"
 	}) {
-		t.Fatalf("%s status = %q, want done; test requests = %d\nhistory:\n%+v",
-			loginTurnsTicket, status, r.testRequests(t), r.History(t, loginTurnsTicket).Events)
+		history := fmt.Sprintf("%+v", r.History(t, loginTurnsTicket).Events)
+		shown, _ := r.TryGx(t, "tickets", "show", loginTurnsTicket)
+		t.Fatal(agentFailFailureMessage(status, r.testRequests(t), pauseReasonLine(shown), history))
+	}
+}
+
+// pauseReasonLine picks the pause or wait reason out of `gx tickets show` output.
+func pauseReasonLine(shown string) string {
+	for line := range strings.Lines(shown) {
+		if l := strings.ToLower(line); strings.Contains(l, "pause_reason") || strings.Contains(l, "wait") {
+			return strings.TrimSpace(line)
+		}
+	}
+	return "none shown"
+}
+
+// agentFailFailureMessage is the failure text of the continue-to-done step. It
+// is a function so a plain test can check the lines a red run prints.
+func agentFailFailureMessage(status string, requests int, pauseReason, history string) string {
+	continued := "no"
+	if strings.Contains(history, "continue") {
+		continued = "yes"
+	}
+	return fmt.Sprintf("%s status = %q, want done; test requests = %d\npause/wait reason: %s\ncontinue delivered: %s\nhistory:\n%s",
+		loginTurnsTicket, status, requests, pauseReason, continued, history)
+}
+
+func TestAgentFailFailureMessage(t *testing.T) {
+	t.Parallel()
+	got := agentFailFailureMessage("claimed", 1, "pause_reason: login", "[a continue b]")
+	for _, want := range []string{"pause/wait reason: pause_reason: login", "continue delivered: yes"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("message = %q, want %q", got, want)
+		}
+	}
+	if !strings.Contains(agentFailFailureMessage("claimed", 1, "none shown", "[a]"), "continue delivered: no") {
+		t.Error("a history with no continue must say not delivered")
 	}
 }
 

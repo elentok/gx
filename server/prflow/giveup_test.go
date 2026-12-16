@@ -138,7 +138,8 @@ func TestGiveUp_UnfixableOutcomePausesAtOnceWithAttemptsLeft(t *testing.T) {
 }
 
 func TestTryAgain_ClearsTheBlockResetsCountsAndAStillFailingCheckGetsATicket(t *testing.T) {
-	f := rigs.StartPRFlow(t, rigs.PRFlowOpts{})
+	// Paused: the claim loop would race the count of forked ci-fix tickets.
+	f := rigs.StartPRFlow(t, rigs.PRFlowOpts{Paused: true})
 	failingPR(t, f, "sha1", done("build", "FAILURE", 11))
 	seedFailed(t, f, "11/build", "11/build", "11/build")
 	reran(t, f, "sha1", "11/build")

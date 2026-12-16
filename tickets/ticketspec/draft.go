@@ -281,19 +281,33 @@ func RenderDraftBody(t DraftTicket, scenario string, parts WriterParts) string {
 // ParseWriterParts returns the writer parts of an earlier body, with the marker
 // counted as unwritten.
 func ParseWriterParts(body string) WriterParts {
-	keep := func(s string) string {
-		if s == DraftMarker {
-			return ""
+	var parts WriterParts
+	for section, p := range writerPartTable {
+		text := schema.Section(body, section)
+		if p.heading != "" {
+			text = subsection(body, section, p.heading)
 		}
-		return s
+		if p.marker && text == DraftMarker {
+			text = ""
+		}
+		*p.field(&parts) = text
 	}
-	return WriterParts{
-		WhatToBuild:  keep(schema.Section(body, "What to build")),
-		Acceptance:   keep(schema.Section(body, "Acceptance criteria")),
-		SeamDetails:  subsection(body, "Test seams", detailsHeading),
-		LookDetails:  subsection(body, "Where to look", detailsHeading),
-		StylingFacts: keep(subsection(body, "Mock check", stylingFactsHeading)),
-	}
+	return parts
+}
+
+// writerPartTable declares each writer part once, by section: the line heading
+// it is read from ("" reads the whole section), whether the marker counts as
+// unwritten, and its field.
+var writerPartTable = map[string]struct {
+	heading string
+	marker  bool
+	field   func(*WriterParts) *string
+}{
+	"What to build":       {"", true, func(p *WriterParts) *string { return &p.WhatToBuild }},
+	"Test seams":          {detailsHeading, false, func(p *WriterParts) *string { return &p.SeamDetails }},
+	"Where to look":       {detailsHeading, false, func(p *WriterParts) *string { return &p.LookDetails }},
+	"Mock check":          {stylingFactsHeading, true, func(p *WriterParts) *string { return &p.StylingFacts }},
+	"Acceptance criteria": {"", true, func(p *WriterParts) *string { return &p.Acceptance }},
 }
 
 // ManifestRow is one manifest entry that a command writes.

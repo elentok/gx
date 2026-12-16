@@ -47,6 +47,9 @@ type Harness struct {
 
 	// recorded caches sessionRecorded, which globs every Claude project dir.
 	recorded recordedCache
+
+	// runLogs caches parsed run logs across Labelers by path, mtime and size.
+	runLogs eventCache
 }
 
 // Deps is what New needs.

@@ -72,7 +72,7 @@ const SECTIONS = [
 // Moved to vitest: 57 (Grilling section, StatsPage.test.tsx), 182 (limit burn, LimitBurnCards.test.tsx and
 // the Go shaping tests), 183 (tokens and spend by group, StatsPage.test.tsx). Also covers 182 phone.
 test("184. Live token ledger (and 182. Stats limit burn, phone)", async ({ page, start }) => {
-  test.setTimeout(120_000)
+  test.setTimeout(240_000)
   const fixture = await start("limit-burn", { shape: "live", reloads: 1 })
   const groups = { queue: "Queue", design: "Design", one_off: "One-off", other: "Other" }
   let appended = 0
@@ -350,7 +350,9 @@ test("184. Live token ledger (and 182. Stats limit burn, phone)", async ({ page,
   // Claude Agent groups: the live shape seeds corrected usage (limitseed.ClaudeSeed) that no ticket maps, so all of
   // it is Other and unassigned: all projects shows it, any one project shows an empty selection. The CLI is the
   // oracle for dollars; the seed's day offsets (29 boundary, 20 observed zero, 12 interrupted; the
-  // unavailable day is read from the CLI) pick the days. Exact arithmetic and further states are in StatsPage.test.tsx.
+  // unavailable day is read from the CLI) pick the days. Exact attribution-reason arithmetic is in StatsPage.test.tsx.
+  // The last steps of this flow start the stats-page fixture, where usage maps to real groups across projects, and
+  // compare the share pie and the day tooltip with the CLI for All projects, one project and All projects again.
   type UsageDay = {
     day: string
     coverage: string
@@ -446,7 +448,10 @@ test("184. Live token ledger (and 182. Stats limit burn, phone)", async ({ page,
   const weeks = [...new Set(days.map((d) => weekOf(d.day)))]
   const weekTip = async (ago: number) => {
     const key = weekOf(at(ago).day)
-    const sum = days.filter((d) => weekOf(d.day) === key).reduce((a, d) => a + spend(d), 0)
+    const sum = sumOver(
+      days.filter((d) => weekOf(d.day) === key),
+      "Other",
+    )
     const week = await tip(claude, weeks.indexOf(key))
     expect(week).toContain(`Week of ${key}`)
     if (sum > 0) expect(week).toContain(`Other: ${money(sum)}`)
@@ -466,7 +471,9 @@ test("184. Live token ledger (and 182. Stats limit burn, phone)", async ({ page,
   else expect(zeroWeek).not.toContain("Incomplete coverage")
   const interruptedWeek = await weekTip(12)
   expect(interruptedWeek).toContain("Incomplete coverage")
-  expect(interruptedWeek).not.toContain("some dates unavailable")
+  // An unavailable day can share this week too, depending on the weekday the fixture starts on.
+  if (!days.some((d) => d.coverage === "unavailable" && weekOf(d.day) === weekOf(at(12).day)))
+    expect(interruptedWeek).not.toContain("some dates unavailable")
   expect(await weekTip(29 - unavailableAt)).toContain("Incomplete coverage: some dates unavailable")
   expect(await renderedText(share)).toContain(pie)
 
@@ -498,6 +505,7 @@ test("184. Live token ledger (and 182. Stats limit burn, phone)", async ({ page,
     .selectOption({ label: "2 weeks" })
   await expect(page).toHaveURL(/[?&]range=14/)
   const twoWeeks = await usageDays(14)
+  await expect(claude.locator('[data-hit="0"]')).toBeVisible()
   await expect.poll(() => tip(claude, 0)).toContain(twoWeeks[0].day)
   await expect(share).toContainText(
     `Share of ${money(twoWeeks.reduce((a, d) => a + spend(d), 0))} recovered estimated USD`,
@@ -551,6 +559,82 @@ test("184. Live token ledger (and 182. Stats limit burn, phone)", async ({ page,
       ),
     ).toBeLessThanOrEqual(0)
   }
+
+  // The stats-page fixture maps usage to real groups across projects. The CLI is the oracle for the pie
+  // (total, one button per group with its share) and for the day tooltip of the day with the most groups.
+  await page.setViewportSize({ width: 1160, height: 900 })
+  const mapped = await start("stats-page")
+  const mappedDays = async (project = "") =>
+    (
+      JSON.parse(
+        await mapped.cli(
+          "server",
+          "stats",
+          "--json",
+          "--range",
+          "30",
+          ...(project ? ["--project", project] : []),
+        ),
+      ) as { claude_usage: { days: UsageDay[] } }
+    ).claude_usage.days
+  const mappedCard = costCard(page, /^Claude Agent groups/)
+  const mappedShare = mappedCard.getByTestId("claude-share")
+  const groupTotals = (ds: UsageDay[]) => {
+    const totals = new Map<string, number>()
+    for (const d of ds)
+      for (const g of d.groups) totals.set(g.group, (totals.get(g.group) ?? 0) + g.dollars)
+    return totals
+  }
+  // Checks the pie and the tooltip against the CLI days, and returns the group names the pie shows.
+  const expectCharts = async (ds: UsageDay[]) => {
+    const totals = groupTotals(ds)
+    const all = [...totals.values()].reduce((a, n) => a + n, 0)
+    await expect(mappedShare).toContainText(`Share of ${money(all)} recovered estimated USD`)
+    for (const [group, dollars] of totals) {
+      if (dollars <= 0) continue
+      await expect(
+        mappedShare.getByRole("img", { name: `${group} ${((100 * dollars) / all).toFixed(1)}%` }),
+      ).toBeVisible()
+    }
+    const busiest = ds.reduce(
+      (best, d, i) => (d.groups.length > ds[best].groups.length ? i : best),
+      0,
+    )
+    expect(ds[busiest].groups.length).toBeGreaterThan(1)
+    const tooltip = await tip(mappedCard, busiest)
+    for (const g of ds[busiest].groups) expect(tooltip).toContain(`${g.group}: ${money(g.dollars)}`)
+    return [...totals.entries()].filter(([, n]) => n > 0).map(([group]) => group)
+  }
+  const mappedRange = async () => {
+    await page.evaluate(() => (location.hash = "#/stats/cost?range=30"))
+    await mappedCard.waitFor()
+    await mappedCard.getByRole("button", { name: "Day", exact: true }).click()
+  }
+  await mappedRange()
+  const allDays = await mappedDays()
+  const allGroups = await expectCharts(allDays)
+  expect(allGroups.length).toBeGreaterThan(1)
+
+  // Pick the project from the select's own options: one with usage whose groups differ from all projects.
+  const mappedSelect = page.getByRole("combobox", { name: "Project", exact: true })
+  const names = (await mappedSelect.locator("option").allTextContents()).slice(1)
+  let narrowed: { name: string; days: UsageDay[] } | undefined
+  for (const name of names) {
+    const days = await mappedDays(name)
+    const groups = [...groupTotals(days).entries()].filter(([, n]) => n > 0).map(([g]) => g)
+    if (groups.length > 0 && groups.sort().join() !== [...allGroups].sort().join()) {
+      narrowed = { name, days }
+      break
+    }
+  }
+  expect(narrowed, "a project whose groups differ from All projects").toBeDefined()
+  await mappedSelect.selectOption({ label: narrowed!.name })
+  await expect(page).toHaveURL(/[?&]project=/)
+  await expectCharts(narrowed!.days)
+
+  await mappedSelect.selectOption({ index: 0 })
+  await expect(page).not.toHaveURL(/[?&]project=/)
+  await expectCharts(allDays)
 })
 
 // Merged here from stats-sections.e2e.ts. A separate flow because the ledger flow alone is near the slow-test limit.

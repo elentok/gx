@@ -89,12 +89,12 @@ func (a *Archive) restore(dir, project string, halves []half, finals []string, h
 			return refusal{wire.ReasonArchiveRenameFailed, err}
 		}
 	}
-	var rekeyErrs []error
+	// The folders have moved: a failed write is collected, so the rekey and the
+	// publish still run and the target comes back failed with NewAddress.
+	var postMoveErrs []error
 	for i, h := range halves {
 		path := filepath.Join(dir, finals[i])
-		if err := epicstamp.ClearEpicFields(path, "archived_at", "archived_workspace"); err != nil {
-			return err
-		}
+		postMoveErrs = append(postMoveErrs, epicstamp.ClearEpicFields(path, "archived_at", "archived_workspace"))
 		if i == 0 {
 			// branch_name keeps the first branch: the stored one, else the name before this rename.
 			branch := cmp.Or(head.BranchName, h.epic)
@@ -104,19 +104,15 @@ func (a *Archive) restore(dir, project string, halves []half, finals []string, h
 			} else {
 				err = epicstamp.OverwriteEpicFields(path, map[string]any{"branch_name": branch})
 			}
-			if err != nil {
-				return err
-			}
+			postMoveErrs = append(postMoveErrs, err)
 		}
 		archiveKey := archivekey.New(project+":"+h.epic, h.epic)
-		rekeyErrs = append(rekeyErrs, a.rekey(archivekey.Epic, archiveKey, project+":"+finals[i]))
+		postMoveErrs = append(postMoveErrs, a.rekey(archivekey.Epic, archiveKey, project+":"+finals[i]))
 	}
-	if err := renameEntries(filepath.Join(dir, finals[0]), halves, finals); err != nil {
-		return err
-	}
-	placeErr := a.placeInWorkspace(project+":"+finals[0], head.ArchivedWorkspace)
+	postMoveErrs = append(postMoveErrs, renameEntries(filepath.Join(dir, finals[0]), halves, finals))
+	postMoveErrs = append(postMoveErrs, a.placeInWorkspace(project+":"+finals[0], head.ArchivedWorkspace))
 	a.d.Events.Publish(wire.EventWorkspacesChanged, "")
-	if err := errors.Join(append(rekeyErrs, placeErr)...); err != nil {
+	if err := errors.Join(postMoveErrs...); err != nil {
 		return failure{err}
 	}
 	return nil

@@ -72,7 +72,7 @@ func publishTargets(projectDir, project, name, manifestPath string) (design stri
 		t := publishTarget{Name: s.Epic, Planned: p, Ranks: ranks}
 		if split {
 			t.Slice = j + 1
-			p.Entry.Title, p.Entry.Stories, p.Entry.Refactor, p.Entry.Delivers = s.Title, s.Stories, s.Refactor, s.Delivers
+			p.Entry.Coverage = s.Coverage
 			p.Entry.Needs = needsOf(m.Slices, i)
 			if !slices.ContainsFunc(m.Entries, func(e ticketspec.ManifestEntry) bool { return e.Slice == i+1 }) {
 				return "", nil, fmt.Errorf("manifest %s: Slice %d has no ticket", manifestPath, i+1)
@@ -209,14 +209,14 @@ func (p *plannedSlice) listAndBlock(epicPath string) (undo func(), err error) {
 	refs := append(slices.Clone(before), after)
 	err = tickets.CheckEpicBlockerAdd(ticketMD, refs, after)
 	if err == nil {
-		err = epicwrite.UpdateEpicFields(ticketMD, epicwrite.EpicUpdate{BlockedBy: &refs})
+		_, err = epicwrite.SetEpicBlockers(ticketMD, refs, nil, nil)
 	}
 	if err != nil {
 		undo()
 		return nil, err
 	}
 	steps = append(steps, func() {
-		_ = epicwrite.UpdateEpicFields(ticketMD, epicwrite.EpicUpdate{BlockedBy: &before})
+		_, _ = epicwrite.SetEpicBlockers(ticketMD, before, nil, nil)
 	})
 	return undo, nil
 }

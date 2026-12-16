@@ -29,8 +29,15 @@ var notRedPhrases = []string{
 	"Cannot find module", "Failed to resolve import",
 }
 
-// checkRedFirstValue is the one rule for a Red-first value, shared by
-// `summary add` and the finish guard.
+// checkRedFirstRule is the one Red-first rule, shared by `summary add` and the
+// finish guard: the value check, then the case check.
+func checkRedFirstRule(v, body string) error {
+	if err := checkRedFirstValue(v); err != nil {
+		return err
+	}
+	return checkRedFirstCase(v, body)
+}
+
 func checkRedFirstValue(v string) error {
 	if !redFirstValue.MatchString(v) {
 		return fmt.Errorf("want %s", redFirstForms)
@@ -169,20 +176,19 @@ func runTicketsSummaryAdd(d Deps, path string, s schema.IterationSummary, w io.W
 		}
 	}
 	s.RedFirst = strings.TrimSpace(s.RedFirst)
-	if err := checkRedFirstValue(s.RedFirst); err != nil {
-		return fmt.Errorf("invalid --red-first %q: %w", s.RedFirst, err)
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return err
 	}
-	if raw, err := os.ReadFile(path); err == nil {
-		if err := checkRedFirstCase(s.RedFirst, schema.ParseBody(string(raw))); err != nil {
-			return fmt.Errorf("invalid --red-first %q: %w", s.RedFirst, err)
-		}
+	if err := checkRedFirstRule(s.RedFirst, schema.ParseBody(string(raw))); err != nil {
+		return fmt.Errorf("invalid --red-first %q: %w", s.RedFirst, err)
 	}
 	now := time.Now
 	if d.Now != nil {
 		now = d.Now
 	}
 	s.Label = "agent"
-	err := schema.UpdateTicketWithBody(path, func(_ *schema.Ticket, body *string) {
+	err = schema.UpdateTicketWithBody(path, func(_ *schema.Ticket, body *string) {
 		s.Time = now()
 		*body = schema.AppendIterationSummary(*body, s)
 	})

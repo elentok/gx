@@ -2,17 +2,17 @@ package brief
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
-	"strings"
 	"sync"
 )
 
 const MaxRepeatParallel = 4
 
 // Repeat runs the tool n times, parallel at a time, with one process and one
-// log per run. It prints one summary line, then the report of the first failing
-// run (by number), so its log path is the last line. Exit: 0 all passed, 1 any
-// failed, 2 any run could not execute. It also returns every run's failures.
+// log per run. It prints one summary line, the slowest tests (max over runs),
+// then the first failing run's report, so its log path is last. Exit: 0 all
+// passed, 1 any failed, 2 any run could not execute. Returns every run's failures.
 func Repeat(tool Tool, o Options, n, parallel int) (int, []Unit) {
 	type result struct {
 		exit    int
@@ -26,40 +26,39 @@ func Repeat(tool Tool, o Options, n, parallel int) (int, []Unit) {
 	sem := make(chan struct{}, max(parallel, 1))
 	var wg sync.WaitGroup
 	for i := range results {
-		wg.Add(1)
 		sem <- struct{}{}
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			defer func() { <-sem }()
-			ro := o
 			r := &results[i]
+			ro := o
 			ro.Out = &r.report
 			r.exit, r.outcome = RunOutcome(tool, ro)
-		}()
+		})
 	}
 	wg.Wait()
 
 	var passed, failed, notRun int
-	firstReport, firstLog, firstErr := "", "", ""
+	var firstReport, firstLog, firstErr string
 	var failures []Unit
+	slowest := Outcome{TestDurations: map[string]int64{}, TestRuns: map[string]int{}}
 	for i := range results {
 		r := &results[i]
 		failures = append(failures, r.outcome.Failures...)
+		for name, ms := range r.outcome.TestDurations {
+			slowest.TestDurations[name] = max(slowest.TestDurations[name], ms)
+			slowest.TestRuns[name]++
+		}
 		switch r.exit {
 		case ExitPass:
 			passed++
 		case ExitFail:
 			failed++
 			if firstLog == "" {
-				firstLog = r.outcome.LogPath
-				// The report ends with the log path, which is printed last below.
-				firstReport = strings.TrimSuffix(r.report.String(), firstLog+"\n")
+				firstLog, firstReport = r.outcome.LogPath, r.report.String() // ends with the log path
 			}
 		default:
 			notRun++
-			if firstErr == "" {
-				firstErr = r.outcome.Err
-			}
+			firstErr = cmp.Or(firstErr, r.outcome.Err)
 		}
 	}
 	line := fmt.Sprintf("%d runs: %d passed, %d failed", n, passed, failed)
@@ -67,12 +66,12 @@ func Repeat(tool Tool, o Options, n, parallel int) (int, []Unit) {
 		line += fmt.Sprintf(", %d could not run", notRun)
 	}
 	fmt.Fprintln(o.Out, line)
+	renderSlowest(nil, o.Out, slowest, nil, false)
 	if firstErr != "" {
 		fmt.Fprintln(o.Out, cantRunLine(firstErr))
 	}
 	if firstLog != "" {
 		fmt.Fprint(o.Out, firstReport)
-		fmt.Fprintln(o.Out, firstLog)
 	}
 	switch {
 	case notRun > 0:

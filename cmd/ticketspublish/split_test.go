@@ -70,6 +70,25 @@ func TestPublishSplit(t *testing.T) {
 	noDir(t, project, "e-impl")
 }
 
+func TestPublish_ThreeSlicesLoadTheManifestOnce(t *testing.T) {
+	d, _ := splitPublish(t, `slices:
+  - {epic: e-impl-1, title: First, delivers: one}
+  - {epic: e-impl-2, title: Second, delivers: two}
+  - {epic: e-impl-3, title: Third, delivers: three}
+tickets:
+  - {slug: a, type: implement, body: a.md, slice: 1}
+  - {slug: b, type: implement, body: b.md, slice: 2}
+  - {slug: c, type: implement, body: c.md, slice: 3}
+`)
+	publishContextLoads = 0
+	if err := execute(t, []string{"tickets", "publish", "mine:e-impl"}, d); err != nil {
+		t.Fatalf("publish: %v\n%s", err, publishOut(d))
+	}
+	if publishContextLoads != 1 {
+		t.Errorf("manifest loads = %d, want 1", publishContextLoads)
+	}
+}
+
 func TestPublishSplitWritesTheManifestNeeds(t *testing.T) {
 	d, project := splitPublish(t, `slices:
   - {epic: e-impl-1, title: First, delivers: one, stories: ["1"], needs: []}
@@ -199,6 +218,9 @@ func TestPublishSplitFillsAHandListedSlice(t *testing.T) {
 	}
 	if got := tickets.LoadEpicTicketMD(filepath.Dir(second)).BlockedBy; strings.Join(got, " ") != "e-impl-1" {
 		t.Errorf("e-impl-2 blocked_by = %v", got)
+	}
+	if raw, _ := os.ReadFile(second); strings.Contains(string(raw), "removable_blockers") {
+		t.Errorf("chain blocker was tagged:\n%s", raw)
 	}
 }
 

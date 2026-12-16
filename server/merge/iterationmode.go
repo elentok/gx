@@ -245,7 +245,7 @@ func pauseOnMarkers(o ralphloop.OneIteration, dir string, files []string) (out r
 	}
 	reason := "conflict markers are still in " + listFiles(left)
 	kind := events.ConflictMarkers
-	if err := ticketops.Pause(o.ScratchDir, o.Epic, o.Ticket.Identifier, o.Ticket.Path, kind, reason, runlog.Event{}); err != nil {
+	if err := ticketops.Pause(o.ScratchDir, o.Epic, o.Ticket.Identifier, o.Ticket.Path, kind, reason, runlog.Event{}, ticketops.PauseOpts{}); err != nil {
 		return ralphloop.FinishOutcome{}, false, fmt.Errorf("pausing on conflict markers: %w", err)
 	}
 	return ralphloop.FinishOutcome{Status: schema.Status(ticketops.PauseStatus(kind)), Kind: kind, Reason: reason}, true, nil

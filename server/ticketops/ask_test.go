@@ -102,6 +102,17 @@ func TestAsk_Refusals(t *testing.T) {
 	}
 }
 
+func TestAsk_RefusesRecommendedNoOnYesNo(t *testing.T) {
+	t.Parallel()
+	h, _ := askFixture(t, "implement")
+	body := strings.Replace(askBody, "no: drop it\n", "no: drop it\nrecommended: no\n", 1)
+	res, err := h.Client.Tickets.Ask(context.Background(), "proj:epic-a/01", body)
+	if err != nil || !res.Refused || res.Reason != wire.ReasonInvalidQuestion ||
+		!strings.Contains(res.Message, "reword") {
+		t.Fatalf("ask = %+v, %v; want an invalid-question refusal telling the agent to reword", res, err)
+	}
+}
+
 func TestAsk_SecondAskRefusesWhileQuestionOpen(t *testing.T) {
 	t.Parallel()
 	h, path := askFixture(t, "implement")

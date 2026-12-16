@@ -1,6 +1,7 @@
 package merge
 
 import (
+	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/ralphloop"
 	rlmerge "github.com/elentok/gx/ralphloop/merge"
 	"github.com/elentok/gx/ralphloop/schedule"
@@ -124,6 +125,19 @@ func (s *Reconciler) stampIfMerged(root queue.RootRef, epics []tickets.Epic, e t
 	}
 }
 
+// epicBranchRef is the ref of the epic's own branch: the first of its listed
+// branch, branch_name and folder name that exists. A hand-built epic need not
+// have a branch named after its folder. With none present it is the folder's
+// ref, so a missing branch fails as before.
+func epicBranchRef(repo string, e tickets.Epic) string {
+	for _, name := range []string{e.SliceBranch(), e.Branch(), e.Name} {
+		if ref := "refs/heads/" + name; git.RefExists(repo, ref) {
+			return ref
+		}
+	}
+	return "refs/heads/" + e.Name
+}
+
 // stampMerged is stampIfMerged under the trunk lock. It reports whether it
 // dequeued the root, the one case that sends a notice.
 func (s *Reconciler) stampMerged(root queue.RootRef, e tickets.Epic, repo, target string) (removed bool) {
@@ -132,10 +146,11 @@ func (s *Reconciler) stampMerged(root queue.RootRef, e tickets.Epic, repo, targe
 	if fresh := tickets.LoadEpicTicketMD(e.Path); !fresh.MergedAt.IsZero() || fresh.CompletedAt.IsZero() {
 		return false
 	}
-	if merged, err := s.mergedProbe(repo, "refs/heads/"+e.Name, target); err != nil || !merged {
+	ref := epicBranchRef(repo, e)
+	if merged, err := s.mergedProbe(repo, ref, target); err != nil || !merged {
 		return false
 	}
-	added, deleted, err := rlmerge.EpicTrailerLines(repo, "refs/heads/"+e.Name, e)
+	added, deleted, err := rlmerge.EpicTrailerLines(repo, ref, e)
 	s.merger.stampMergedEpic(root, e, added, deleted, err)
 	base, tip := rangeOf(s.log, root, e, repo, target, mergedByHand, "")
 	s.merger.StampEpicRange(root, e.Path, base, tip, "merged_at")

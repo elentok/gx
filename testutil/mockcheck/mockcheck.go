@@ -5,11 +5,40 @@ package mockcheck
 import (
 	"fmt"
 	"image/png"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
+
+// StaleBuild returns a problem line when a pass cannot rest on the web build:
+// the built index.html is missing, or a file under webuiDir/src is strictly
+// newer than it. It returns "" when the build is fresh.
+func StaleBuild(webuiDir string) string {
+	const rebuild = "run `gx brief web-build`, then shoot the built page again"
+	built, err := os.Stat(filepath.Join(webuiDir, "dist", "index.html"))
+	if err != nil {
+		return "web build missing (" + filepath.Join(webuiDir, "dist", "index.html") + "): " + rebuild
+	}
+	var newest string
+	var newestTime time.Time
+	_ = filepath.WalkDir(filepath.Join(webuiDir, "src"), func(path string, d fs.DirEntry, err error) error {
+		if err != nil || !d.Type().IsRegular() {
+			return nil
+		}
+		if info, err := d.Info(); err == nil && info.ModTime().After(newestTime) {
+			newest, newestTime = path, info.ModTime()
+		}
+		return nil
+	})
+	if newestTime.After(built.ModTime()) {
+		return "web build is older than " + newest + ": " + rebuild
+	}
+	return ""
+}
 
 // minPNGBytes is the smallest file a real part crop can be; a blank or
 // failed capture encodes to less.
@@ -40,6 +69,17 @@ func Validate(text string) (problems, viewed []string) {
 		}
 	}
 	return problems, viewed
+}
+
+// HasPass reports whether any result line carries a `pass` verdict.
+func HasPass(text string) bool {
+	for line := range strings.SplitSeq(text, "\n") {
+		_, rest, ok := strings.Cut(line, ":")
+		if v, _, _ := strings.Cut(strings.TrimSpace(rest), " "); ok && v == "pass" {
+			return true
+		}
+	}
+	return false
 }
 
 func validateLine(line string) (viewed, problems []string) {

@@ -123,6 +123,97 @@ stories:
 	}
 }
 
+func TestVerifyPlan_FollowOnFixCommit(t *testing.T) {
+	const head = "scenario: demo\nstories:\n"
+	story1 := "  - story: 1\n    cli_checks: 1\n    finding: Wrong result\n"
+	story2 := "  - story: 2\n    skill_quotes: 1\n    finding: Tray is empty\n"
+	for _, tc := range []struct {
+		name, plan string
+		capStop    bool
+		wantErr    string // empty means success
+		blockers   []string
+		wantLines  []string
+	}{
+		{name: "commit only", plan: head + story1 + "    fix_commit: abc1234\n",
+			wantLines: []string{"Finding: Wrong result", "Fix commit: abc1234"}},
+		{name: "mixed round blocks on the ticket only", plan: head + story1 + "    fix_commit: ABCDEF1234\n" + story2 + "    fix_ticket: \"02\"\n",
+			blockers: []string{"02"}, wantLines: []string{"Fix commit: ABCDEF1234", "Fix ticket: mine:demo-impl/02"}},
+		{name: "both keys", plan: head + story1 + "    fix_commit: abc1234\n    fix_ticket: \"01\"\n", wantErr: "story 1"},
+		{name: "neither key", plan: head + story1, wantErr: "story 1"},
+		{name: "short sha", plan: head + story1 + "    fix_commit: abc12\n", wantErr: "story 1 fix_commit"},
+		{name: "not hex", plan: head + story1 + "    fix_commit: xyz12345\n", wantErr: "story 1 fix_commit"},
+		{name: "cap stop", plan: head + "  - story: 1\n    cli_checks: 1\n    fix_commit: abc1234\n", capStop: true, wantErr: "story 1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d, project, _, plan, _ := verifyRepo(t, tc.plan)
+			epic := filepath.Join(project, "demo-impl")
+			testutil.Mkdir(t, filepath.Join(epic, "issues"))
+			testutil.WriteFile(t, epic, "ticket.md", "---\nstatus: open\n---\n")
+			for _, id := range []string{"01", "02"} {
+				testutil.WriteFile(t, filepath.Join(epic, "issues"), id+"-test.md", ticketFrontmatter(id, "")+"\n# Ticket "+id+"\n")
+			}
+			round := "2"
+			args := []string{"tickets", "verify-parts", "mine:demo-impl", "--plan", plan, "--round", round}
+			if tc.capStop {
+				args = append(args, "--cap-stop")
+			}
+			err := execute(t, args, d)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("error = %v, want one containing %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("generate verify part drafts: %v", err)
+			}
+			var parts []verifyPartDraft
+			if err := yaml.Unmarshal([]byte(publishOut(d)), &parts); err != nil {
+				t.Fatalf("decode part drafts: %v", err)
+			}
+			if len(parts) != 1 || !slices.Equal(parts[0].BlockedBy, tc.blockers) {
+				t.Fatalf("parts = %+v, want one part blocked by %v", parts, tc.blockers)
+			}
+			wantLines(t, parts[0].Body, tc.wantLines...)
+		})
+	}
+}
+
+func TestVerifyParts_KeepsStoryScenarios(t *testing.T) {
+	const retained = "scenario: demo\nstories:\n" +
+		"  - {story: 1, cli_checks: 1, scenarios: [squash-merge]}\n" +
+		"  - {story: 2, skill_quotes: 1, scenarios: [epic-diff, squash-merge]}\n" +
+		"  - {story: 3, skill_quotes: 1}\n"
+	d, project, _, _, _ := verifyRepo(t, retained)
+	cwd, _ := d.Getwd()
+	testutil.WriteFile(t, cwd, "plan.yaml", retained)
+	// Save the plan the way verify-plan --manifest does, then reload it.
+	manifest := filepath.Join(t.TempDir(), "manifest.yaml")
+	if err := execute(t, []string{"tickets", "verify-plan", "mine:demo-impl", "--plan", filepath.Join(cwd, "plan.yaml"), "--manifest", manifest}, d); err != nil {
+		t.Fatalf("verify-plan: %v", err)
+	}
+	saved, err := os.ReadFile(filepath.Join(project, "demo", "verify-plans", "demo-impl.yaml"))
+	if err != nil || !strings.Contains(string(saved), "epic-diff") {
+		t.Fatalf("retained plan lost the story scenarios (err %v):\n%s", err, saved)
+	}
+	fresh := d
+	fresh.Stdout = &bytes.Buffer{}
+	selection := filepath.Join(t.TempDir(), "selection.yaml")
+	testutil.WriteFile(t, filepath.Dir(selection), "selection.yaml",
+		"stories:\n  - {story: 1, finding: F1, fix_commit: abc1234}\n  - {story: 2, finding: F2, fix_commit: abc1234}\n  - {story: 3, finding: F3, fix_commit: abc1234}\n")
+	if err := execute(t, []string{"tickets", "verify-parts", "mine:demo-impl", "--selection", selection, "--round", "2"}, fresh); err != nil {
+		t.Fatalf("verify-parts: %v", err)
+	}
+	var parts []verifyPartDraft
+	if err := yaml.Unmarshal([]byte(publishOut(fresh)), &parts); err != nil {
+		t.Fatal(err)
+	}
+	if len(parts) != 1 {
+		t.Fatalf("got %d parts, want 1", len(parts))
+	}
+	wantLines(t, parts[0].Body, "Fixture scenario: squash-merge, epic-diff, demo\n")
+}
+
 func TestVerifyParts_LoneSpecLookup(t *testing.T) {
 	for _, tc := range []struct {
 		name, epic string

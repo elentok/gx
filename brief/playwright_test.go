@@ -649,9 +649,9 @@ func TestReport_PlaywrightSlowestShowsTheRunCountAndMax(t *testing.T) {
 	}
 }
 
-func runReport(o Outcome, exit int) string {
+func runReport(o Outcome, exit int, args ...string) string {
 	var buf bytes.Buffer
-	report(Playwright{}, Options{Out: &buf}, o, nil, indexEntry{Exit: exit, Log: "LOG"})
+	report(Playwright{}, Options{Out: &buf, Args: args}, o, nil, indexEntry{Exit: exit, Log: "LOG"})
 	return buf.String()
 }
 
@@ -696,6 +696,31 @@ func TestReport_PlaywrightPrintsMatchingSnapshotLinesOnFailureOnly(t *testing.T)
 	}
 }
 
+func TestReport_PlaywrightKeepsTheWholeExpectBlockAndPrintsTheSnapshotOnlyWhenAsked(t *testing.T) {
+	t.Parallel()
+	failure := func(text string) Outcome {
+		return Outcome{
+			Failures: []Unit{{Location: "e2e/a.e2e.ts", Name: "1. T", Text: text}},
+			Contexts: map[string]string{"a.e2e.ts.1. T": "- region \"Session failure\""},
+			Refs:     map[string]FailureRef{"a.e2e.ts.1. T": {Context: "x/error-context.md"}},
+		}
+	}
+	plain := failure("Error: expect(received).toEqual(expected)\n\nExpected: 1\nReceived: [\n" + strings.Repeat("  item,\n", 12) + "]")
+	got := runReport(plain, 1)
+	if strings.Count(got, "item,") != 12 || strings.Contains(got, "lines cut") {
+		t.Errorf("want the whole Received block and no cut notice:\n%s", got)
+	}
+	if strings.Contains(got, "snapshot for") || !strings.Contains(got, "  error-context: x/error-context.md\n") {
+		t.Errorf("a non-locator failure must print the path and no snapshot:\n%s", got)
+	}
+	if got := runReport(failure("Error: x\nLocator: getByText('x')"), 1); !strings.Contains(got, "snapshot for 1. T:") {
+		t.Errorf("a locator timeout must print the snapshot:\n%s", got)
+	}
+	if got := runReport(plain, 1, "--snapshot"); !strings.Contains(got, "snapshot for 1. T:") {
+		t.Errorf("--snapshot must print the snapshot:\n%s", got)
+	}
+}
+
 func TestReport_PlaywrightFallsBackToTheMainBlockWhenNoSnapshotLineMatches(t *testing.T) {
 	t.Parallel()
 	var main []string
@@ -717,12 +742,12 @@ func TestReport_PlaywrightFallsBackToTheMainBlockWhenNoSnapshotLineMatches(t *te
 	}
 	u := Unit{Location: "a.e2e.ts", Name: "1. T", Text: "Error: boom"}
 	short := "- main:\n  - text: only\n- contentinfo:\n  - text: outside"
-	got := runReport(Outcome{Failures: []Unit{u}, Contexts: map[string]string{"a.e2e.ts.1. T": short}}, 1)
+	got := runReport(Outcome{Failures: []Unit{u}, Contexts: map[string]string{"a.e2e.ts.1. T": short}}, 1, "--snapshot")
 	if !strings.Contains(got, "    - main:\n      - text: only\n") || strings.Contains(got, "outside") {
 		t.Errorf("the excerpt must end with the main block:\n%s", got)
 	}
 	noMain := "```yaml\n- banner:\n" + strings.Join(main, "\n") + "\n```"
-	got = runReport(Outcome{Failures: []Unit{u}, Contexts: map[string]string{"a.e2e.ts.1. T": noMain}}, 1)
+	got = runReport(Outcome{Failures: []Unit{u}, Contexts: map[string]string{"a.e2e.ts.1. T": noMain}}, 1, "--snapshot")
 	if !strings.Contains(got, "  snapshot for 1. T:\n    - banner:\n") || strings.Count(got, "text: row") != maxUnitLines-1 {
 		t.Errorf("without main, want the first lines of the snapshot:\n%s", got)
 	}
@@ -843,7 +868,7 @@ func TestPlaywrightParse_AHeadingEndingInAStepTitleTakesTheListedName(t *testing
 	report := runReport(got, 1)
 	for _, w := range []string{
 		"  2. Epic (x2)\n    in step: PWA: offline › cold open\n    Expected: 1\n    Received: 2\n",
-		"  error-context: x/error-context.md\n  snapshot for 2. Epic:\n    - alert: Saving stopped\n",
+		"  error-context: x/error-context.md\n",
 		"  Menu › wide\n    in step: opens\n",
 		"  Menu › narrow\n    Expected: 1\n",
 	} {

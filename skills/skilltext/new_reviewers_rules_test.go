@@ -55,6 +55,28 @@ func TestNewReviewersCodeReviewRules(t *testing.T) {
 	}
 }
 
+// The Spec brief names the spec lines to read and forbids printing the whole spec.
+func TestCodeReviewSpecBriefGivesSpecLines(t *testing.T) {
+	text := normalizeSpace(readFile(t, "gx-code-review/SKILL.md"))
+	_, rest, ok := strings.Cut(text, "**Spec subagents**")
+	if !ok {
+		t.Fatal("gx-code-review has no Spec subagents bullet list")
+	}
+	brief, _, ok := strings.Cut(rest, "A Spec subagent's range")
+	if !ok {
+		t.Fatal("gx-code-review has no end marker for the Spec subagents bullet list")
+	}
+	for _, want := range []string{
+		`"about lines A-B"`,
+		"the Read tool, using `offset` and `limit`",
+		"Never `cat` the spec",
+	} {
+		if !strings.Contains(brief, want) {
+			t.Errorf("Spec brief lacks %q", want)
+		}
+	}
+}
+
 // The severity scale lives once, in the Quality brief; each reviewer reports on it.
 func TestNewReviewersSeverityScale(t *testing.T) {
 	const scale = "severity is one of `critical`, `high` or `medium`"

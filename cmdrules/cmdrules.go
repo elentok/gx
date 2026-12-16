@@ -42,6 +42,48 @@ func PipedBrief(command string) bool { return pipedBrief.MatchString(WithoutQuot
 // PnpmE2E reports whether command runs the pnpm `e2e` script.
 func PnpmE2E(command string) bool { return pnpmE2E.MatchString(WithoutQuotedText(command)) }
 
+// PushWithoutRefspec reports whether command runs `git push` without both a
+// remote and a refspec. With push.default=matching such a push publishes every
+// branch that has a remote twin, main included. `--all` and `--mirror` are
+// explicit, so they pass.
+func PushWithoutRefspec(command string) bool {
+	for _, words := range SimpleCommands(WithoutHeredocBodies(command)) {
+		words = WithoutCommandPrefixes(words)
+		if len(words) < 2 || Unquote(words[0]) != "git" {
+			continue
+		}
+		i := 1
+		for i < len(words) {
+			w := Unquote(words[i])
+			if w == "-C" || w == "-c" || w == "--git-dir" || w == "--work-tree" || w == "--namespace" {
+				i += 2
+			} else if strings.HasPrefix(w, "-") {
+				i++
+			} else {
+				break
+			}
+		}
+		if i >= len(words) || Unquote(words[i]) != "push" {
+			continue
+		}
+		positional := 0
+		for _, w := range words[i+1:] {
+			w = Unquote(w)
+			if w == "--all" || w == "--mirror" {
+				positional = 2
+				break
+			}
+			if !strings.HasPrefix(w, "-") {
+				positional++
+			}
+		}
+		if positional < 2 {
+			return true
+		}
+	}
+	return false
+}
+
 // BannedInTicket says why a ticket may not tell its agent to run command, or ""
 // when it may. The `cd` rule comes first: its fix also rewrites the runner.
 func BannedInTicket(command string) string {
@@ -67,8 +109,19 @@ func BannedInTicket(command string) string {
 func WithoutQuotedText(command string) string {
 	var out strings.Builder
 	var open rune
+	escaped := false
 	for _, r := range command {
 		switch {
+		case escaped:
+			escaped = false
+			if open == 0 {
+				out.WriteRune(r)
+			}
+		case r == '\\' && open != '\'':
+			escaped = true
+			if open == 0 {
+				out.WriteRune(r)
+			}
 		case open == 0 && (r == '"' || r == '\''):
 			open = r
 			out.WriteRune(r)

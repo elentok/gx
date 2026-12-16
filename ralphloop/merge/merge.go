@@ -197,9 +197,11 @@ func alreadyApplied(d MergeDeps, lp MergeParams) (bool, error) {
 	if a, ok := tickets.AddressOfPath(lp.TicketPath, lp.TicketID); ok {
 		// TicketPath is <scratch dir>/<epic>/issues/<file>.
 		scratchDir := filepath.Dir(filepath.Dir(filepath.Dir(lp.TicketPath)))
-		if names, err = NamesOfEpic(scratchDir, a.Epic); err != nil {
+		epic, err := FindEpic(scratchDir, a.Epic)
+		if err != nil {
 			return false, fmt.Errorf("reading the epic names of ticket %s: %w", lp.TicketID, err)
 		}
+		names = EpicNamesOr(epic, a.Epic)
 	}
 	merged, err := d.MergedTickets(lp.FeatureWorktree, lp.SourceRange.Base, lp.FeatureBranch, names)
 	if err != nil || !merged[lp.TicketID] {

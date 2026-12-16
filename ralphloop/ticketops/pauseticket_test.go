@@ -235,7 +235,7 @@ func TestPause_ReasonIsHeadlineMakesTheReasonTheQuestion(t *testing.T) {
 	path := fixture.TicketPath(scratchDir, "my-epic", "01-a.md")
 	reason := "Claude login error: the agent still fails after 3 tries."
 
-	if err := PauseWithHeadline(scratchDir, "my-epic", "01", path, events.BlockedPane, reason, runlog.Event{}); err != nil {
+	if err := Pause(scratchDir, "my-epic", "01", path, events.BlockedPane, reason, runlog.Event{}, PauseOpts{Headline: true}); err != nil {
 		t.Fatal(err)
 	}
 	evs, err := ticketlog.ReadLog(path)
@@ -277,7 +277,7 @@ func TestPause_DerivesTypeFromKindAndKeepsConversationOutOfMarkdown(t *testing.T
 				"01-a.md": "---\nid: \"01\"\nstatus: claimed\ntype: implement\n---\n# A\n",
 			})
 			path := fixture.TicketPath(scratchDir, "my-epic", "01-a.md")
-			if err := Pause(scratchDir, "my-epic", "01", path, c.kind, "the-reason", runlog.Event{}); err != nil {
+			if err := Pause(scratchDir, "my-epic", "01", path, c.kind, "the-reason", runlog.Event{}, PauseOpts{}); err != nil {
 				t.Fatal(err)
 			}
 			got := fixture.MustParse(t, path)

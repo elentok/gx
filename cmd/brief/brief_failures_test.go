@@ -189,6 +189,54 @@ func TestBrief_FailuresReadsAChangedModeCheckLogWithoutHeadings(t *testing.T) {
 	}
 }
 
+func TestBrief_FailuresFindsACheckLogTestByItsShortOrQualifiedName(t *testing.T) {
+	t.Parallel()
+	changed, err := filepath.Abs("../../brief/testdata/check-changed-test.log")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	shared, manyLog := filepath.Join(dir, "shared.log"), filepath.Join(dir, "many.log")
+	testutil.WriteFile(t, dir, "shared.log", "FAIL go-test: 3 failed in 1s\n"+
+		"example.com/a\n  TestSame\n        a_test.go:1: one\n  TestRepeat (x3) a_test.go:9\n        a_test.go:9: again\n"+
+		"example.com/b\n  TestSame\n        b_test.go:2: two\n")
+	many := "FAIL go-test: 22 failed in 1s\nexample.com/m\n"
+	for i := range 22 {
+		many += fmt.Sprintf("  TestMany%02d\n        m_test.go:1: x\n", i)
+	}
+	testutil.WriteFile(t, dir, "many.log", many)
+	for _, name := range []string{"TestAlpha", "example.com/a.TestAlpha"} {
+		out, code := runBriefCmd(t, t.TempDir(), "failures", changed, name)
+		if code != 1 {
+			t.Fatalf("%s: exit = %d, out:\n%s", name, code, out)
+		}
+		for _, want := range []string{"1 failed (check)", "TestAlpha a_test.go:12", "-run '^(TestAlpha)$'"} {
+			if !strings.Contains(out, want) {
+				t.Errorf("%s: output lacks %q:\n%s", name, want, out)
+			}
+		}
+		if strings.Contains(out, "TestDelta") {
+			t.Errorf("%s: output holds another failure:\n%s", name, out)
+		}
+	}
+	out, _ := runBriefCmd(t, t.TempDir(), "failures", shared, "TestSame")
+	for _, want := range []string{"2 failed", "example.com/a", "example.com/b"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("shared name: output lacks %q:\n%s", want, out)
+		}
+	}
+	if out, _ = runBriefCmd(t, t.TempDir(), "failures", shared, "TestRepeat"); !strings.Contains(out, "TestRepeat (x3) a_test.go:9") {
+		t.Errorf("repeat heading lost:\n%s", out)
+	}
+	out, code := runBriefCmd(t, t.TempDir(), "failures", changed, "TestNope")
+	if code != 2 || !strings.Contains(out, "no failure named") || !strings.Contains(out, "example.com/d.TestDelta\n") {
+		t.Errorf("unknown name: exit = %d, out:\n%s", code, out)
+	}
+	if out, code = runBriefCmd(t, t.TempDir(), "failures", manyLog, "TestNope"); code != 2 || !strings.Contains(out, "and 2 more") || strings.Contains(out, "TestMany21") {
+		t.Errorf("many names: exit = %d, out:\n%s", code, out)
+	}
+}
+
 func TestBrief_FailuresNamesAPackageFailureWithASpaceAndRerunsIt(t *testing.T) {
 	t.Parallel()
 	log, err := filepath.Abs("../../brief/testdata/check-package-failed.log")

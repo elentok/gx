@@ -141,7 +141,8 @@ func notASlice(projectDir, name string) error {
 	if base, manifest := ticketspec.DesignDrafts(projectDir, name); manifest != "" && base != name {
 		dir := filepath.Join(projectDir, base)
 		entry := tickets.LoadEpicTicketMD(dir)
-		if list := sliceslist.Of(base, dir, cmp.Or(entry.BranchName, base), entry.Slices); len(list) > 1 {
+		planned, _ := sliceslist.ReadPlanned(dir)
+		if list := sliceslist.Of(base, cmp.Or(entry.BranchName, base), entry.Slices, planned); len(list) > 1 {
 			names := make([]string, len(list))
 			for i, s := range list {
 				names[i] = s.Epic

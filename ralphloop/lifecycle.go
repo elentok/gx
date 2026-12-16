@@ -423,8 +423,10 @@ func WaitIterationFinished(d deps.Deps, o OneIteration, w IterationWorktree, s a
 					sessionID = status.SessionID
 					lastSessionID = cmp.Or(sessionID, lastSessionID)
 				}
-				if err := codexHold.Tick(d, p, sessionID, int(poll/time.Millisecond)); err != nil {
+				if finished, err := codexHold.Tick(d, p, sessionID, int(poll/time.Millisecond)); err != nil {
 					return err
+				} else if finished {
+					return nil
 				}
 				if _, err := guardTick(sessionID); err != nil {
 					return err

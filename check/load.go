@@ -13,7 +13,7 @@ func LowLoad(load float64) bool {
 	return load/float64(runtime.NumCPU()) < HighLoadPerCore
 }
 
-// highLoad reports whether load is above HighLoadPerCore on this machine.
-func highLoad(load float64) bool {
+// HighLoad reports whether load is above HighLoadPerCore on this machine.
+func HighLoad(load float64) bool {
 	return load/float64(runtime.NumCPU()) > HighLoadPerCore
 }

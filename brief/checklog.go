@@ -2,6 +2,7 @@ package brief
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -13,7 +14,9 @@ var (
 	// wholeFailureRE matches the heading of a package or build failure, which a
 	// trailing (xN) or file:line may follow.
 	wholeFailureRE = regexp.MustCompile(`^(package|build) failed( |$)`)
-	failedWordRE   = regexp.MustCompile(`(?mi)^FAIL\b|\b[1-9]\d* failed\b`)
+	// headingRE splits a test heading into its name, repeat count and file:line.
+	headingRE    = regexp.MustCompile(`^(.*?)(?: \(x(\d+)\))?(?: (\S+\.\w+:\d+))?$`)
+	failedWordRE = regexp.MustCompile(`(?mi)^FAIL\b|\b[1-9]\d* failed\b`)
 )
 
 // IsCheckLog reports whether data is a `gx check` test.log: the run of several
@@ -39,7 +42,7 @@ func ParseCheckLog(data []byte) []Unit {
 func ScanCheckLog(data []byte, visit func(test, line string)) []Unit {
 	var units []Unit
 	inFail := false
-	location := ""
+	location, tool := "", ""
 	for line := range strings.Lines(string(data)) {
 		line = strings.TrimRight(line, "\r\n")
 		if m := slowLineRE.FindStringSubmatch(line); m != nil {
@@ -54,13 +57,17 @@ func ScanCheckLog(data []byte, visit func(test, line string)) []Unit {
 			inFail, location = false, ""
 		case strings.HasPrefix(line, "FAIL ") && strings.Contains(line, ":"):
 			inFail, location = true, ""
+			tool, _, _ = strings.Cut(strings.TrimPrefix(line, "FAIL "), ":")
 		case !inFail:
 		case line[0] != ' ':
 			location = line
 		case strings.HasPrefix(line, "  ") && line[2] != ' ' && location != "":
-			u := Unit{Location: location, Name: strings.TrimSpace(line), Kind: KindTest}
+			u := Unit{Location: location, Name: strings.TrimSpace(line), Kind: KindTest, Tool: tool}
 			if m := wholeFailureRE.FindStringSubmatch(u.Name); m != nil {
 				u.Name, u.Kind = location, map[string]UnitKind{"package": KindPackageFailed, "build": KindBuildFailed}[m[1]]
+			} else if m := headingRE.FindStringSubmatch(u.Name); m != nil {
+				u.Name, u.HeadLoc = m[1], m[3]
+				u.Count, _ = strconv.Atoi(m[2])
 			}
 			units = append(units, u)
 			owner = u.String()

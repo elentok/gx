@@ -427,7 +427,7 @@ func TestLoad_PRFields(t *testing.T) {
 
 func TestLoad_ReadyEpicFields(t *testing.T) {
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "with", "ticket.md"), "---\nstatus: open\nready_follow_ups: true\ngx_blocked_by: [one, two]\n---\n# E\n")
+	writeFile(t, filepath.Join(dir, "with", "ticket.md"), "---\nstatus: open\nready_follow_ups: true\nremovable_blockers: [one, two]\n---\n# E\n")
 	writeFile(t, filepath.Join(dir, "without", "ticket.md"), "---\nstatus: open\n---\n# E\n")
 
 	epics, err := Load(dir)
@@ -440,8 +440,8 @@ func TestLoad_ReadyEpicFields(t *testing.T) {
 		if e.Name == "with" {
 			wantReady, wantBlockers = true, []string{"one", "two"}
 		}
-		if e.ReadyFollowUps != wantReady || !slices.Equal(e.AddedBlockers, wantBlockers) {
-			t.Errorf("%s: ready = %v %q, want %v %q", e.Name, e.ReadyFollowUps, e.AddedBlockers, wantReady, wantBlockers)
+		if e.ReadyFollowUps != wantReady || !slices.Equal(e.RemovableBlockers, wantBlockers) {
+			t.Errorf("%s: ready = %v %q, want %v %q", e.Name, e.ReadyFollowUps, e.RemovableBlockers, wantReady, wantBlockers)
 		}
 	}
 }

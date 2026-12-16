@@ -41,8 +41,8 @@ of that config whose `contextOptions.serviceWorkers` is `"allow"`:
    go run ./testutil/gxfixture open <scenario|pid>
    ```
    It waits for a fixture that is still seeding, sets the cookie in the `browser_session` session
-   (none in the signed-out scenarios), and prints `web_url`, `mock_url`, the session, the pid and a
-   snapshot, never the secrets. Do not print the fixture JSON just to get the URL. It refuses
+   (none in the signed-out scenarios), and prints `web_url`, `mock_url`, the session and the pid,
+   never the secrets. Add `--snapshot` to also print the page snapshot. Do not print the fixture JSON just to get the URL. It refuses
    another worktree's fixture, and a name that matches several of yours (pass a pid). Run it again
    if the browser closed. For a copied config, run its `open --config` first and set the cookie by
    hand (see the gotchas), because `open` here starts the browser with the default config.

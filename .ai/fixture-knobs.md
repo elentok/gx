@@ -20,6 +20,38 @@ Read this before probing `testutil/gxfixture`. Every path below was checked with
   `storeseed` (`leftover.go`, `seedrest.go`, `seedschedules.go`).
 - The packages are near their `sizeguard` limits. Prefer `spec` or a new file over growing a big one.
 
+### Worked example: add a scenario
+
+Model: `projectNamesScenario` in `testutil/gxfixture/catalog/projectnames.go`. Read that file with
+`Read`, not a `cat | head` chain.
+
+- **Register it.** In an `init()` of a catalog file: `Scenarios["project-names"] = projectNamesScenario()`.
+  The function returns a `scenario` (alias of `spec.Scenario`).
+- **Epics.** `Epics: []spec.Epic{{Project, Name, Tickets: ...}}`, with
+  `spec.Ticket{ID, Slug, Opts: servertest.TicketOpts{...}}`. A ticket's `Opts` set its state
+  (for example `PauseReason: "iteration-error"`). An epic with no `Tickets` is a map or design epic.
+- **Epic meta and design steps.** `EpicMeta` maps `project:epic` to frontmatter text
+  (`"status: open\nkind: map\n"`). `DesignSteps` maps a map address to its step
+  (`string(tickets.StepChart)`).
+- **Sessions.** `Sessions: []spec.SessionSpec{{Project, Name, Prompt, ...}}` seeds chats. Useful
+  fields: `Read`, `NoProject` (a chat with no project), `Workspace` (needs a `Steps` entry that
+  creates it).
+- **Drafts.** `Drafts: []spec.Draft{{Project: "gx", Images: 1}}`. An image keeps the draft, because
+  the server deletes empty drafts at start. `ChatDrafts` seeds a chat draft:
+  `spec.ChatDraft{Project: "blog", Folder: ops.ChatDraftFolderSource}`.
+- **StoreSeed.** `StoreSeed func(storeDir, stateDir string) error` writes what no other field can,
+  after the seed and before the store is committed.
+- **Unread.** A finished session turn raises Unread, and `SessionSpec.Read: true` clears it. For epic
+  cards, `markEpicsSeen` (used as `StoreSeed`) writes `epic-seen.json` as
+  `{"seeded":true,"seen":{}}` into `stateDir`: the first scan is done and nothing is seen, so a card in
+  Needs you or Merged is unread. Other ways to seed Unread through `StoreSeed`: `unverified`.
+- **Row names.** Read them from the scenario's own catalog file. `projectnames.go` keeps the long
+  ones in constants (`longDesign`, `longEpic`, `longProject`).
+- A second small example: `ChatDraftScenario` in `testutil/gxfixture/spec/fork.go`.
+
+A designflows fixture start takes about 2 minutes (retro runs: 33s, 83s, 119s, 74s). Any
+`gx brief go-test` that starts one must pass `-timeout 300s`: 120s passed once at 1m59.7s.
+
 ## 2. Env for the fixture's children
 
 - `Scenario.Env` (`[]string` of `KEY=value`) is extra server environment: fake-agent knobs and server test hooks.

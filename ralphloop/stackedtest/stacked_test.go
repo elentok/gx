@@ -14,6 +14,7 @@ import (
 	"github.com/elentok/gx/ralphloop"
 	"github.com/elentok/gx/ralphloop/deps"
 	"github.com/elentok/gx/ralphloop/internal/fixture"
+	"github.com/elentok/gx/ralphloop/merge"
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/tickets"
 )
@@ -89,6 +90,33 @@ func TestPrepareFeature_RebasesAStackedEpicWithOnlyItsOwnCommits(t *testing.T) {
 			}
 			git(t, o.RepoDir, "merge-base", "--is-ancestor", "main", epic)
 		})
+	}
+}
+
+func TestProjectStartingPoint_StackedBranchStartsAfterTheSquashedEpic(t *testing.T) {
+	_, o := stacked(t)
+	want := git(t, o.RepoDir, "rev-parse", "first")
+	for name, e := range map[string]*tickets.Epic{
+		"epic":                 {Name: epic},
+		"nil epic":             nil,
+		"renamed, listed name": {Name: "renamed", BranchName: epic, ListedBranch: "listed"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := merge.ProjectStartingPoint(o.ScratchDir, o.RepoDir, epic, e)
+			if err != nil || got != want {
+				t.Errorf("ProjectStartingPoint = %q, %v; want %q", got, err, want)
+			}
+		})
+	}
+}
+
+func TestProjectStartingPoint_BranchOfNoSquashedEpicHasNone(t *testing.T) {
+	_, o := stacked(t)
+	git(t, o.RepoDir, "checkout", "-b", "plain", "main")
+	commit(t, o.RepoDir, "plain.txt", "plain\n", "plain work\n\nRalph-Loop-Ticket: plain/01")
+	got, err := merge.ProjectStartingPoint(o.ScratchDir, o.RepoDir, "plain", &tickets.Epic{Name: "plain"})
+	if err != nil || got != "" {
+		t.Errorf("ProjectStartingPoint = %q, %v; want none", got, err)
 	}
 }
 

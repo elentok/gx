@@ -121,7 +121,7 @@ func queueOrder(project string, list []tickets.Epic) (order, cycle []string) {
 
 // slicesOf is the epic name of each Slice of the Design.
 func slicesOf(m tickets.Epic) []string {
-	return sliceslist.EpicsOf(m.Name, m.Path, m.Slices)
+	return sliceslist.EpicsOf(m.Name, m.Slices, m.Planned)
 }
 
 // autoQueuePlan decides whether the Design map `project:mapName` may be

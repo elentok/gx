@@ -693,6 +693,28 @@ func TestTicketsDraft_KeepsWriterFilesAndDeletesThoseOfDroppedSlugs(t *testing.T
 	}
 }
 
+func TestDraftSubmit_WarnsOfAWriteToAnArchivedEpic(t *testing.T) {
+	d, _, manifest := submitSetup(t)
+	fillBody(t, manifest, "beta")
+	editBody(t, manifest, "beta", "Build the thing.", "Update the text in `old-epic`.")
+	cwd, _ := d.Env.Getwd()
+	project, err := tickets.RootForDirs(d.Dirs(), cwd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(project, ".archive", "old-epic"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	out, _, err := submitOut(t, d, manifest, "beta")
+	if err != nil {
+		t.Fatalf("submit: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "old-epic is in an archived epic and read-only") {
+		t.Errorf("output:\n%s", out)
+	}
+}
+
 func TestDraftSubmit_UnwrittenBlockerMakesAMissAWarning(t *testing.T) {
 	d, _, manifest := submitSetup(t)
 	fillBody(t, manifest, "beta")

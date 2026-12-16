@@ -192,6 +192,40 @@ func finishedTicket(t *testing.T, scratchDir string, at time.Time) LaunchParams 
 	return p
 }
 
+// askingTicket writes a claimed ticket whose agent asked a question.
+func askingTicket(t *testing.T, scratchDir string) LaunchParams {
+	t.Helper()
+	p := backgroundTaskGateParams(scratchDir)
+	p.TicketPath = fixture.WriteTicket(t, "---\nid: \"01\"\nstatus: claimed\ntype: implement\niteration_status: asking\n---\n# Ticket\n")
+	return p
+}
+
+// An open question ends the hold on every live task, one started after the
+// question included, and logs a released event that says the agent asked.
+func TestWaitForFinish_AskingReportSkipsEveryTask(t *testing.T) {
+	t.Parallel()
+	scratchDir := fixture.EpicScratchDir(t, "epic")
+	var sleeps int
+	read := func(string, string) (transcript.BackgroundTaskReading, error) {
+		return transcript.BackgroundTaskReading{Markers: []transcript.BackgroundTaskMarker{
+			{TaskID: "task-old", Status: transcript.BackgroundTaskOutstandingFresh, StartedAt: time.Now().Add(-time.Hour)},
+			{TaskID: "task-new", Status: transcript.BackgroundTaskOutstandingFresh, StartedAt: time.Now().Add(time.Hour)},
+		}}, nil
+	}
+	d := fakes.IdleBackgroundTaskDeps(read, &sleeps)
+
+	if err := WaitForFinish(d, askingTicket(t, scratchDir), "sess-30"); err != nil {
+		t.Fatalf("WaitForFinish: %v", err)
+	}
+	got := gateEventTypes(t, scratchDir)
+	for _, id := range []string{"task-old", "task-new"} {
+		want := string(eventsc.BackgroundTaskGateReleased) + " " + id + " agent asked a question, task " + id + " ignored"
+		if !slices.Contains(got, want) {
+			t.Errorf("events = %q, want %q", got, want)
+		}
+	}
+}
+
 func gateEventTypes(t *testing.T, scratchDir string) []string {
 	t.Helper()
 	evs, _, err := runlog.ReadEvents(scratchDir, "epic")

@@ -372,6 +372,90 @@ func reviewBundleOutput(t *testing.T, repo string) (index, diffs string) {
 	return index, diffs
 }
 
+func TestExecute_TicketsReviewBundle_ExcludesTheEpicsNewSpec(t *testing.T) {
+	t.Parallel()
+	const specPath = "docs/specs/epic.md"
+	bundle := func(t *testing.T, repo string) (read func(string) string, all string) {
+		t.Helper()
+		out := filepath.Join(t.TempDir(), "bundle")
+		if _, err := runIn(t, repo, "tickets", "review-bundle", "proj:epic", "--out", out); err != nil {
+			t.Fatal(err)
+		}
+		read = func(name string) string {
+			t.Helper()
+			data, err := os.ReadFile(filepath.Join(out, name))
+			if err != nil {
+				t.Fatal(err)
+			}
+			return string(data)
+		}
+		names, err := filepath.Glob(filepath.Join(out, "*.diff"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range names {
+			all += read(filepath.Base(name))
+		}
+		return read, all
+	}
+
+	// The cases run one after another: EnvFor shares one env per top-level test.
+	t.Run("added spec is listed as excluded and in no diff file", func(t *testing.T) {
+		repo, _ := reviewBundleRepo(t, map[string]string{
+			specPath:        "# Spec\n\nSPEC-BODY-MARKER\n",
+			"docs/notes.md": "NOTES-BODY-MARKER\n",
+		})
+		commitForTicket(t, repo, "01", map[string]string{specPath: "# Spec\n\nSPEC-BODY-MARKER\nmore\n"})
+		read, all := bundle(t, repo)
+		index := read("index.md")
+		if want := "- " + specPath + ": excluded (spec)\n"; !strings.Contains(index, want) {
+			t.Errorf("index.md missing %q:\n%s", want, index)
+		}
+		if want := "spec: " + specPath + "\n"; !strings.Contains(index, want) {
+			t.Errorf("index.md missing %q:\n%s", want, index)
+		}
+		if strings.Contains(all, "SPEC-BODY-MARKER") {
+			t.Errorf("a diff file holds the spec text")
+		}
+		if !strings.Contains(read("diff-docs-1.diff"), "NOTES-BODY-MARKER") {
+			t.Errorf("diff-docs-1.diff lost the other new docs file")
+		}
+	})
+
+	t.Run("edited spec stays in the docs chunks", func(t *testing.T) {
+		repo, _ := reviewBundleRepo(t, nil)
+		env := cmdtest.EnvFor(t)
+		gitRun := func(args ...string) {
+			t.Helper()
+			if _, stderr, err := git.Run(repo, env, args...); err != nil {
+				t.Fatalf("git %v: %v\n%s", args, err, stderr)
+			}
+		}
+		gitRun("checkout", "main")
+		if err := os.MkdirAll(filepath.Join(repo, "docs", "specs"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(repo, specPath), []byte("# Spec\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		gitRun("add", ".")
+		gitRun("commit", "-m", "add spec")
+		gitRun("checkout", "ralph-loop/epic")
+		gitRun("merge", "main")
+		commitForTicket(t, repo, "01", map[string]string{specPath: "# Spec\n\nEDIT-BODY-MARKER\n"})
+		read, all := bundle(t, repo)
+		if !strings.Contains(read("diff-docs-1.diff"), "EDIT-BODY-MARKER") {
+			t.Errorf("diff-docs-1.diff lacks the edited spec")
+		}
+		if strings.Contains(read("index.md"), "excluded (spec)") {
+			t.Errorf("an edited spec is listed as excluded")
+		}
+		if !strings.Contains(all, "EDIT-BODY-MARKER") {
+			t.Errorf("no diff file holds the edit")
+		}
+	})
+}
+
 func TestExecute_TicketsReviewBundle_StackedEpicStartsAtItsStartingPoint(t *testing.T) {
 	t.Parallel()
 	repo, _ := reviewBundleRepo(t, nil)
@@ -490,6 +574,40 @@ func TestSplitReviewDiff_UnlistedPartIsAnError(t *testing.T) {
 	_, err := splitReviewDiff("diff --git a/x.go b/x.go\n+x\n", []string{"y.go"})
 	if err == nil || !strings.Contains(err.Error(), "x.go") {
 		t.Fatalf("err = %v, want an error naming the unlisted part", err)
+	}
+}
+
+func TestReviewBundle_WritesTheSharedRules(t *testing.T) {
+	t.Parallel()
+	repo, _ := reviewBundleRepo(t, map[string]string{"pkg/a.go": "package pkg\n"})
+	out := filepath.Join(t.TempDir(), "bundle")
+	stdout, err := runIn(t, repo, "tickets", "review-bundle", "proj:epic", "--out", out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(out, "rules.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"You must verify a suspicion before you report it",
+		"finished through its own finish gate", "Never use a raw `go test`",
+		"Open verify tickets own test gaps",
+		"If the write is refused, do not retry under another name", "`Not read: none`", "`Covered:",
+	} {
+		if !strings.Contains(string(data), want) {
+			t.Errorf("rules.md missing %q", want)
+		}
+	}
+	index, err := os.ReadFile(filepath.Join(out, "index.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(index), "rules.md") {
+		t.Errorf("index.md does not name rules.md:\n%s", index)
+	}
+	if want := "rules: " + filepath.Join(out, "rules.md") + "\n"; !strings.Contains(stdout, want) {
+		t.Errorf("stdout lacks %q:\n%s", want, stdout)
 	}
 }
 
@@ -745,5 +863,80 @@ func TestExecute_TicketsReviewBundle_NoSplitParentsReadsNone(t *testing.T) {
 	}
 	if want := "Split parents with no commit of their own: none\n"; !strings.Contains(string(data), want) {
 		t.Errorf("index.md missing %q:\n%s", want, data)
+	}
+}
+
+// nonDigestBundle builds a bundle whose epic has verify, merge and cancelled
+// tickets with the given deviation text, and returns a reader of its files.
+func nonDigestBundle(t *testing.T, verifyDeviations string) (read func(name string) string, digests int) {
+	t.Helper()
+	repo, store := reviewBundleRepo(t, map[string]string{"pkg/a.go": "package pkg\n"})
+	scratch := filepath.Join(store, "proj")
+	ticket := func(id, status, typ, body string) {
+		fm := "---\nid: \"" + id + "\"\nstatus: " + status + "\ntype: " + typ + "\n---\n\n# Title " + id + "\n" + body
+		cmdtest.WriteEpicTicket(t, scratch, "epic", id+"-t.md", fm)
+	}
+	ticket("04", "done", "verify", verifyDeviations)
+	ticket("05", "done", "merge", "\n## Spec deviations\n\n- merge deviation\n")
+	ticket("06", "cancelled", "implement", "\n## Spec deviations\n\n- cancelled deviation\n")
+	ticket("07", "done", "verify", "\n## What to build\n\nno deviations here\n")
+	out := filepath.Join(t.TempDir(), "bundle")
+	if _, err := runIn(t, repo, "tickets", "review-bundle", "proj:epic", "--out", out); err != nil {
+		t.Fatal(err)
+	}
+	files, err := filepath.Glob(filepath.Join(out, "tickets-*.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return func(name string) string {
+		t.Helper()
+		data, err := os.ReadFile(filepath.Join(out, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}, len(files)
+}
+
+func TestExecute_TicketsReviewBundle_LastDigestHoldsNonDigestDeviations(t *testing.T) {
+	t.Parallel()
+	read, n := nonDigestBundle(t, "\n## Spec deviations\n\n- verify deviation\n")
+	want := []string{
+		"proj:epic/04: - verify deviation\n",
+		"proj:epic/05: - merge deviation\n",
+		"proj:epic/06: - cancelled deviation\n",
+	}
+	for i := 1; i <= n; i++ {
+		text := read(fmt.Sprintf("tickets-%d.md", i))
+		for _, w := range want {
+			if got := strings.Contains(text, w); got != (i == n) {
+				t.Errorf("tickets-%d.md contains %q = %v, want %v", i, w, got, i == n)
+			}
+		}
+		if strings.Contains(text, "proj:epic/07:") {
+			t.Errorf("tickets-%d.md has a line for a ticket without deviations", i)
+		}
+	}
+	// Tickets 01 and 03 are the code-changing ones.
+	if index := read("index.md"); !strings.Contains(index, "Code-changing tickets (M): 2\n") {
+		t.Errorf("index.md changed its code ticket count:\n%s", index)
+	}
+	if first := read("tickets-1.md"); !strings.Contains(first, "## proj:epic/01") || !strings.Contains(first, "## proj:epic/03") {
+		t.Errorf("digest lost a code ticket entry:\n%s", first)
+	}
+}
+
+func TestExecute_TicketsReviewBundle_NonDigestDeviationsAreCutToFit(t *testing.T) {
+	t.Parallel()
+	read, n := nonDigestBundle(t, "\n## Spec deviations\n\n"+strings.Repeat("- é€ big deviation\n", 20_000))
+	last := read(fmt.Sprintf("tickets-%d.md", n))
+	if len(last) > 50*1024 || strings.Count(last, "\n") >= 2000 || !utf8.ValidString(last) {
+		t.Errorf("last digest is not Read-safe: %d bytes, %d lines", len(last), strings.Count(last, "\n"))
+	}
+	if !strings.Contains(last, "proj:epic/04: - é€ big deviation\n") || !strings.Contains(last, "deviations.md") {
+		t.Errorf("last digest lacks the cut lines or the deviations file name:\n%.300s", last)
+	}
+	if !strings.Contains(read("tickets-1.md"), "## proj:epic/01") {
+		t.Error("earlier ticket entries were cut")
 	}
 }

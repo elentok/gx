@@ -9,6 +9,7 @@ import {
   type EpicDetailRow,
   type RetroState,
 } from "../generated/server"
+import { firstSlice } from "../firstSlice"
 import { epicHref, ticketHref } from "../hrefs"
 import { GAP, MARK_W, Row, type ExtraStep } from "../stepped/Progress"
 
@@ -89,7 +90,9 @@ export function retroStep(detail: EpicDetail): ExtraStep | undefined {
   const rows =
     slices.length > 1
       ? [...own, ...slices.map((s, i) => ({ name: `Slice ${i + 1}`, retro: s.retro }))]
-      : [...own, { name: "Implementation", retro: slices[0]?.retro }].filter((r) => r.retro)
+      : [...own, { name: "Implementation", retro: firstSlice(detail)?.retro }].filter(
+          (r) => r.retro,
+        )
   if (!rows.some((r) => r.retro)) return undefined
   return {
     step: "retro",
@@ -125,6 +128,10 @@ export const ImplLink = ({ address }: { address: string }) => (
 )
 
 /** Progress links to the implementation epic once the design is handed off: at Branch and Done. */
-export const showsImplLink = (detail: EpicDetail) =>
-  !!detail.slices?.[0]?.exists &&
-  !!detail.steps?.some((s) => (s.step === BRANCH || s.step === DONE) && s.state !== "todo")
+export function implLinkAddress(detail: EpicDetail): string | undefined {
+  const first = firstSlice(detail)
+  const handedOff = detail.steps?.some(
+    (s) => (s.step === BRANCH || s.step === DONE) && s.state !== "todo",
+  )
+  return first?.exists && handedOff ? first.address : undefined
+}

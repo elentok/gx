@@ -70,7 +70,7 @@ only part of a longer word.
 
 A caller that judges many findings from the output alone uses
 `gx tickets follow-up search --project <project> --queries-file <file> --out <file>`. In the query
-file, a `=== <id>` line starts a query and the lines under it are its text. The out file holds, per
+file, a `=== <id>` line (the id is one word, no spaces) starts a query and the lines under it are its text. The out file holds, per
 query, the 10 best hits across all groups, each with the first line of its `## Problem`.
 
 Then `gx tickets show <addr>` on each hit and judge it like a follow-ups hit. Check the exact test

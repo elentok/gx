@@ -133,16 +133,24 @@ func (rec *Recovery) recoveryReleaseGate(req wire.QueueRequest, _ recovery.Call)
 		if !idle {
 			return queue.Refusal(wire.ReasonAgentBusy, ref.Addr.String()+" agent is "+string(state)), nil
 		}
-		_, _, worktree := worktree.IterationIdentity(ref.Addr.Epic, ref.Addr.ID, rec.d.Projects.WorktreeDir(ref.Addr.Project))
-		ahead, err := git.CommitsAhead(worktree, run.Base, "HEAD")
+		// A run with no base commit (a merge or CI-fix ticket in the feature
+		// worktree) has no commits of its own to count.
+		if run.Base == "" {
+			return wire.QueueResult{}, nil
+		}
+		wt := run.Cwd
+		if wt == "" {
+			_, _, wt = worktree.IterationIdentity(ref.Addr.Epic, ref.Addr.ID, rec.d.Projects.WorktreeDir(ref.Addr.Project))
+		}
+		ahead, err := git.CommitsAhead(wt, run.Base, "HEAD")
 		if err != nil {
-			return wire.QueueResult{}, fmt.Errorf("commits ahead in %s: %w", worktree, err)
+			return wire.QueueResult{}, fmt.Errorf("commits ahead in %s: %w", wt, err)
 		}
 		pause := ""
 		if ahead > 0 {
-			dirty, err := git.UncommittedChanges(worktree)
+			dirty, err := git.UncommittedChanges(wt)
 			if err != nil {
-				return wire.QueueResult{}, fmt.Errorf("status of %s: %w", worktree, err)
+				return wire.QueueResult{}, fmt.Errorf("status of %s: %w", wt, err)
 			}
 			if len(dirty) > 0 {
 				pause = gatePauseReason(dirty)

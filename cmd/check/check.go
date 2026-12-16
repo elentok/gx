@@ -204,7 +204,7 @@ func runCheck(c *cobra.Command, d Deps, opts check.Options, staged, full, affect
 	if opts.StateDir, err = d.Dirs().StateDir(); err != nil {
 		return err
 	}
-	opts.ProjectChecks = func() (json.RawMessage, error) { return projectChecks(d.Dirs(), dir) }
+	opts.ProjectChecks = func() (json.RawMessage, error) { return ProjectChecks(d.Dirs(), dir) }
 	if cfg, err := d.Dirs().Load(); err == nil {
 		opts.TicketStore = cfg.TicketStore.Path
 	}
@@ -267,9 +267,9 @@ func ticketBaseDefault(dir string) (check.Mode, string) {
 	return check.ModeSince, base
 }
 
-// projectChecks is the checks key of the ticket store's project.json for the
+// ProjectChecks is the checks key of the ticket store's project.json for the
 // repo at dir. An unregistered repo has none.
-func projectChecks(dirs config.Dirs, dir string) (json.RawMessage, error) {
+func ProjectChecks(dirs config.Dirs, dir string) (json.RawMessage, error) {
 	projectDir, err := tickets.RootForDirs(dirs, dir)
 	if errors.Is(err, tickets.ErrNoProject) {
 		return nil, nil

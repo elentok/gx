@@ -20,7 +20,7 @@ func TestRun_ReadsAChangedModeCheckLogWithTestNames(t *testing.T) {
 	if code := Run(t.TempDir(), log, "delta went wrong", &w); code != brief.ExitPass {
 		t.Fatalf("exit = %d, out:\n%s", code, w.String())
 	}
-	if want := "example.com/d.TestDelta d_test.go:7: "; !strings.Contains(w.String(), want) {
+	if want := "example.com/d.TestDelta: "; !strings.Contains(w.String(), want) {
 		t.Errorf("match lacks the test name %q:\n%s", want, w.String())
 	}
 }

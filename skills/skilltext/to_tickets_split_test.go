@@ -11,7 +11,7 @@ import (
 // The main session and a writer each read only their own files, so each stays
 // small.
 func TestToTicketsFileSizes(t *testing.T) {
-	for name, maxBytes := range map[string]int{"SKILL.md": 17000, "publishing.md": 12500, "writer.md": 15500} {
+	for name, maxBytes := range map[string]int{"SKILL.md": 17000, "publishing.md": 12500, "writer.md": 15500, "writer-checks.md": 7000} {
 		if got := len(readFile(t, "gx-to-tickets/"+name)); got > maxBytes {
 			t.Errorf("gx-to-tickets/%s has %d bytes, want at most %d", name, got, maxBytes)
 		}
@@ -97,6 +97,7 @@ func TestToTicketsWriterLaunch(t *testing.T) {
 		"`task_name: writer_N`",
 		"`fork_turns: none`",
 		"the full path of [writer.md](writer.md)",
+		"[writer-checks.md](writer-checks.md)",
 		"the exact submit command, `gx tickets draft submit <project:epic> <slug>`",
 	} {
 		if got := strings.Count(publishing, anchor); got != 1 {
@@ -160,7 +161,7 @@ func TestToTicketsRetryAndResume(t *testing.T) {
 		"(../gx-to-tickets/retry-and-resume.md)")
 }
 
-// A ticket writer reads writer.md alone, so it is self-contained.
+// A ticket writer reads writer.md and writer-checks.md alone, so the two are self-contained.
 func TestToTicketsWriterFile(t *testing.T) {
 	checkAnchors(t, "gx-to-tickets/writer.md",
 		"<ticket-template>", "</ticket-template>", "`pnpm exec <bin>`", "`rg <pattern>", "`fd <name>`", "`proc-cap`")

@@ -14,7 +14,6 @@ import (
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/ralphloop/worktree"
 	"github.com/elentok/gx/tickets/schema"
-	"github.com/elentok/gx/tickets/ticketgit"
 )
 
 // PrepareFeature runs a ticket in the epic's feature worktree itself, on the
@@ -200,15 +199,11 @@ func addFeatureWorktree(d deps.Deps, o OneIteration, path string) error {
 
 // startingPoint is merge.StartingPoint of the epic branch, "" when not stacked.
 func startingPoint(o OneIteration) (string, error) {
-	trunk, err := ticketgit.Trunk(o.ScratchDir, o.RepoDir)
+	epic, err := merge.FindEpic(o.ScratchDir, o.Epic)
 	if err != nil {
 		return "", err
 	}
-	names, err := merge.NamesOfEpic(o.ScratchDir, o.Epic)
-	if err != nil {
-		return "", err
-	}
-	return merge.StartingPoint(o.RepoDir, trunk, o.Epic, names)
+	return merge.ProjectStartingPoint(o.ScratchDir, o.RepoDir, o.Epic, epic)
 }
 
 // epicHasRun reports whether any ticket of the epic has launched: its run log

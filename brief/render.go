@@ -23,6 +23,7 @@ const (
 	maxGoFirstLineChars = 800 // a longer Go message keeps its head and tail
 	goHeadChars         = 500
 	goTailChars         = 300
+	maxExpectLines      = 40 // lines a Playwright failure keeps after its assertion line
 )
 
 // UnitKind says what failed. The zero value is a failing test.
@@ -62,6 +63,11 @@ type Unit struct {
 	// messages, and Rest the other output of the test.
 	ErrorLed bool
 	Rest     string
+	// Tool, Count and HeadLoc come from a gx check log heading: the tool of its
+	// FAIL section, the (xN) repeat count and the file:line after the name.
+	Tool    string
+	Count   int
+	HeadLoc string
 	Detail
 }
 
@@ -124,7 +130,8 @@ type renderOpts struct {
 	// are listed by name only; empty says to see the log.
 	allHint string
 	// after is called below the text of each unit shown with text.
-	after func(Unit)
+	after   func(Unit)
+	context int // lines kept after the assertion line; 0 means maxContextLines
 	// text gives the text lines of a unit; gx brief failures passes an untrimmed one.
 	text func(Unit) []string
 }
@@ -148,7 +155,7 @@ func renderUnitsTrimmed(w io.Writer, units []Unit, o renderOpts) {
 			out = errorText(u, log)
 		} else {
 			message, dump = splitDOMDump(u)
-			out = limitText(message, log)
+			out = limitText(message, log, cmp.Or(o.context, maxContextLines))
 		}
 		first := 0
 		if len(out) > 1 && strings.HasPrefix(out[0], stepTitlePrefix) {
@@ -322,8 +329,8 @@ func renderUnitsText(w io.Writer, units []Unit, o renderOpts) {
 		if u.Kind != KindTest {
 			head = u.Kind.label()
 		}
-		if counts[i] > 1 {
-			head += fmt.Sprintf(" (x%d)", counts[i])
+		if n := max(counts[i], u.Count); n > 1 {
+			head += fmt.Sprintf(" (x%d)", n)
 		}
 		// With its text printed, only a test unit takes it: a timeout's first
 		// file:line is an earlier log line, not where the test stuck.
@@ -365,6 +372,9 @@ func renderUnitsText(w io.Writer, units []Unit, o renderOpts) {
 
 // unitFileLine is the file:line a unit's head line shows, if its text has one.
 func unitFileLine(u Unit) string {
+	if u.HeadLoc != "" {
+		return u.HeadLoc
+	}
 	re := goFileLine
 	if u.Kind == KindBuildFailed {
 		re = goBuildFileLine
@@ -395,11 +405,11 @@ const maxSlowest = 5
 // renderSlowest prints the slowest tests, one `<seconds>s  <name>` line each,
 // or `x<runs>, max <seconds>s  <name>` for a repeated test. Playwright lists
 // them on every run, go test on a failed or -v one, and marks the tests named
-// in failed.
+// in failed. A nil tool (Repeat's merged outcome) lists them for any tool.
 func renderSlowest(tool Tool, w io.Writer, o Outcome, failed []string, goList bool) {
 	_, playwright := tool.(ContextReader)
 	_, goTest := tool.(GoTest)
-	if !playwright && !(goTest && goList) {
+	if tool != nil && !playwright && !(goTest && goList) {
 		return
 	}
 	durations := o.TestDurations
@@ -451,8 +461,9 @@ func renderLogs(w io.Writer, logs []Unit, log string) {
 }
 
 // renderSnapshot prints where u failed (the failing line, else the line that
-// declares the test), then an excerpt of its page snapshot, if it has one.
-func renderSnapshot(w io.Writer, o Outcome, u Unit) {
+// declares the test), then, for a locator timeout or when force is set, an
+// excerpt of its page snapshot, if it has one.
+func renderSnapshot(w io.Writer, o Outcome, u Unit, force bool) {
 	key := contextKey(u.Location, u.Name)
 	ref := o.Refs[key]
 	// Without a path of its own, a block falls back to the name's single file.
@@ -470,7 +481,7 @@ func renderSnapshot(w io.Writer, o Outcome, u Unit) {
 		fmt.Fprintf(w, "  error-context: %s\n", ref.Context)
 	}
 	lines := snapshotExcerpt(u.Text, snapshots[key])
-	if len(lines) == 0 {
+	if len(lines) == 0 || !force && !locatorTimeout.MatchString(u.Text) {
 		return
 	}
 	fmt.Fprintf(w, "  snapshot for %s:\n", u.Name)
@@ -479,7 +490,10 @@ func renderSnapshot(w io.Writer, o Outcome, u Unit) {
 	}
 }
 
-var goFileLine = regexp.MustCompile(`[\w.-]+_test\.go:\d+`)
+var (
+	locatorTimeout = regexp.MustCompile(`(?m)^\s*Locator:|waiting for|Test timeout`)
+	goFileLine     = regexp.MustCompile(`[\w.-]+_test\.go:\d+`)
+)
 
 // goBuildFileLine finds the first file:line of a compiler error in any .go file.
 var goBuildFileLine = regexp.MustCompile(`[\w.-]+\.go:\d+`)
@@ -616,19 +630,19 @@ func FirstErrorLine(text string) string {
 const stepTitlePrefix = "in step: "
 
 // limitText drops log noise, then returns the assertion line and at most
-// maxContextLines after it, or the first maxUnitLines when there is none. Lines
+// context lines after it, or the first maxUnitLines when there is none. Lines
 // are cut at maxLineChars, with a notice wherever text was cut.
-func limitText(text, log string) []string {
+func limitText(text, log string, context int) []string {
 	if text == "" {
 		return nil
 	}
 	if title, rest, _ := strings.Cut(text, "\n"); strings.HasPrefix(title, stepTitlePrefix) {
-		return append([]string{title}, limitText(rest, log)...)
+		return append([]string{title}, limitText(rest, log, context)...)
 	}
 	lines, found := focus(strings.Split(text, "\n"))
 	limit := maxUnitLines
 	if found {
-		limit = 1 + maxContextLines
+		limit = 1 + context
 	}
 	if len(lines) > limit && fitsLines(lines[limit:], log) {
 		limit = len(lines)
@@ -679,7 +693,7 @@ func rawHead(w io.Writer, out []byte, log string) {
 	} else if len(lines) > maxUnitLines {
 		lines = lines[len(lines)-maxUnitLines:]
 	}
-	for _, l := range limitText(strings.Join(lines, "\n"), log) {
+	for _, l := range limitText(strings.Join(lines, "\n"), log, maxContextLines) {
 		fmt.Fprintln(w, l)
 	}
 }

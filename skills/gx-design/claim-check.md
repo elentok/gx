@@ -16,6 +16,11 @@ write is your pass file.
    (`gx tickets show <project:epic/NN>`). Run only commands that read: change no file or state, and
    start no server or agent. Read large files one at a time with the file read tool, not a shell
    command.
+   - A claim of one of these kinds is checked this way: a number with its bundle (every part is the
+     shipped or offered set, and a total equals the sum of the listed parts); an "earlier decision"
+     (a Resolution line of a closed ticket matches it); a "because" clause (a source shows the cause,
+     and data that contradicts it makes the claim wrong); a statement about what a gx verb does
+     (`gx <verb> --help` says it).
    - `verified`: the source shows all of what the claim says.
    - `wrong`: the source shows otherwise, in any part.
    - `not verified`: you cannot settle it this way.

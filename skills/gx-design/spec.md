@@ -9,7 +9,14 @@ output to a subagent as [Skill conventions](../gx-local-tracker.md#skill-convent
 First list the unrun behaviours: each behaviour a decision rests
 on that has no source, as [Sourced facts](../gx-grilling/SKILL.md#sourced-facts) says. Print the
 list, or "none". When it has entries, file their probe tickets and end the run with the run-end
-line, so the next run matches step 3. Otherwise dispatch a subagent (model from `gx agent model worker`) to read [gx-to-spec](../gx-to-spec/SKILL.md) and follow it. Seed it with
+line, so the next run matches step 3.
+
+Then list the known questions: the design questions you can already see in the map, meaning
+`## Not yet specified` items, an item in the Destination that no `## Out of scope` line or closed
+ticket settles, and runner or harness coverage the map never states. Print the list, or "none".
+When it has entries, grill them in this same session (`gx-grilling`) and record the round as a
+closed `spec-round-` ticket, as the rules below say, before you dispatch. This round counts toward
+the 2-round cap. With "none", dispatch at once. Otherwise, or after the round, dispatch a subagent (model from `gx agent model worker`) to read [gx-to-spec](../gx-to-spec/SKILL.md) and follow it. Seed it with
 the map body (Destination, Decisions so far), the map epic and the address of every closed map
 ticket. List the addresses with `gx tickets show <project:epic> --brief`; do not paste ticket
 bodies into the brief.
@@ -31,14 +38,28 @@ The spec is where the map's gaps first show, so tell the subagent to sort
 every fact the map never decided:
 - **Implementer's choice** (a name, a config key, an internal marker only): the spec says the
   implementer picks it, and moves on.
-- **Design question** (behaviour, scope, parity, which runners or harnesses it covers): the
-  subagent writes no spec and returns the questions instead.
+- **Design question** (behaviour, scope, parity, which runners or harnesses it covers, each scope
+  exclusion the spec would add that no map decision or closed ticket made, and each new piece of
+  tooling the spec would add that no decision asked for, such as a proof script, a helper command or
+  a fixture): the subagent writes no spec and returns the questions, each with a suggested answer.
 - **Fact that needs a real run, a probe, a prototype or a proof of concept** (how a tool or
   process behaves): a design question, never an implementer's choice. The spec never says the
   implementer confirms, checks or verifies it; the impl epic starts with no open question.
 - **Sample text** (the wording of a `data-mock-sample` element in a stored mock): not a design
   question. The wording is a sample and not final. A behaviour that depends on the exact wording
   is still a fact that needs a real run, as the bullet above says.
+
+Also tell it:
+- When the design changes a name scheme or identifier, search the whole repo for every reader of
+  the old name (code, skills, tests, fixtures, docs) and list each as a file and function.
+- When a command or verb starts to refuse an input, list its callers (skills, server, verbs) and
+  say what each does with the refusal.
+- When the spec adds a refuse or allow list over names, grep the launch code for every strip or read
+  of that name class and list each hit.
+- Save the result in Code areas as a block named "Readers of the old name"; each reader the spec
+  relies on is a claim in the Claim list.
+- After a scope change, update the earlier ticket Resolutions and the mock scenario names that the
+  change touches, so they agree.
 
 After it writes the spec, the subagent also saves the map's "Code areas" section and claim list,
 as gx-to-spec's "Save the code areas" and "Save the claim list" steps say. A redraft replaces

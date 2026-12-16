@@ -92,14 +92,70 @@ func TestBrief_SortFailureVerdicts(t *testing.T) {
 	}
 }
 
+// sleepingStable is a TestStable that takes 700ms; with failFirst the first run
+// (counted in the file at counter) also fails.
+func sleepingStable(counter string, failFirst bool) string {
+	return fmt.Sprintf(`package sub
+
+import (
+	"os"
+	"testing"
+	"time"
+)
+
+func TestStable(t *testing.T) {
+	seen, _ := os.ReadFile(%[1]q)
+	os.WriteFile(%[1]q, append(seen, 'x'), 0o644)
+	<-time.After(700 * time.Millisecond)
+	if %[2]t && len(seen) == 0 {
+		t.Fatal("first run")
+	}
+}
+`, counter, failFirst)
+}
+
+// Large: a unit test cannot see the real runs whose elapsed time decides the slow verdict.
+func TestBrief_SortFailureSlowVerdict(t *testing.T) {
+	t.Parallel()
+	cmdtest.EnvFor(t)
+	for _, tc := range []struct {
+		name      string
+		failFirst bool
+		limit     time.Duration
+		want      string
+	}{
+		{"slow", false, 300 * time.Millisecond, "slow: TestStable (branch 3/3 passed, slowest 0.7s, over the 300ms limit)\n"},
+		{"mixed", true, 300 * time.Millisecond, "flake: TestStable (branch 2/3 passed)\n"},
+		{"no limit", false, 0, "flake: TestStable (branch 3/3 passed)\n"},
+		{"under the limit", false, time.Minute, "flake: TestStable (branch 3/3 passed)\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			counter := filepath.Join(t.TempDir(), "runs")
+			repo := sortRepo(t, stableTest, sleepingStable(counter, tc.failFirst))
+			var out bytes.Buffer
+			d := Deps{
+				Env:       cmdbase.Env{Stdout: &out, Stderr: &out, Getwd: func() (string, error) { return repo, nil }, Env: cmdtest.EnvFor(t)},
+				SlowLimit: func(string) time.Duration { return tc.limit },
+			}
+
+			err := cmdtest.Run(t, d.Env, []string{"brief", "sort-failure", "TestStable", "./sub"}, New(d))
+
+			if err != nil || !strings.HasPrefix(out.String(), tc.want) || strings.Count(out.String(), "\n") != 2 {
+				t.Fatalf("err = %v, want exit 0 and %q and a log path, out:\n%s", err, tc.want, out.String())
+			}
+			assertOnlyOwnWorktree(t, repo)
+		})
+	}
+}
+
 func fixed(src string) func(string) string { return func(string) string { return src } }
 
 // Large: a unit test cannot see a real sort run with no base verdict exit as no verdict.
 func TestBrief_SortFailureWithoutAVerdict(t *testing.T) {
 	t.Parallel()
-	repo := sortRepo(t, stableTest, failingTest)
-	// The package is new on the branch.
-	testutil.WriteFile(t, repo, "new/n_test.go", failingTest)
+	// The subtests share the env of this test, so it must outlive each of them.
+	cmdtest.EnvFor(t)
 	for _, tc := range []struct {
 		name string
 		args []string
@@ -116,11 +172,18 @@ func TestBrief_SortFailureWithoutAVerdict(t *testing.T) {
 		{"no test", []string{"sort-failure"}, 2, "brief: sort-failure takes a test name and at most one package"},
 		{"extra arg", []string{"sort-failure", "TestStable", "./sub", "./new"}, 2, "at most one package"},
 	} {
-		out, code := runBriefCmd(t, repo, tc.args...)
-		if code != tc.code || !strings.Contains(out, tc.want) {
-			t.Errorf("%s: exit = %d, want %d and %q in:\n%s", tc.name, code, tc.code, tc.want, out)
-		}
-		assertOnlyOwnWorktree(t, repo)
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			repo := sortRepo(t, stableTest, failingTest)
+			// The package is new on the branch.
+			testutil.WriteFile(t, repo, "new/n_test.go", failingTest)
+
+			out, code := runBriefCmd(t, repo, tc.args...)
+			if code != tc.code || !strings.Contains(out, tc.want) {
+				t.Errorf("exit = %d, want %d and %q in:\n%s", code, tc.code, tc.want, out)
+			}
+			assertOnlyOwnWorktree(t, repo)
+		})
 	}
 }
 
@@ -138,6 +201,31 @@ func TestBrief_SortFailurePrintsOpenFollowUps(t *testing.T) {
 	const hit = "known follow-up: mine:follow-ups/07  Flaky one\n"
 	if code != 1 || !strings.HasPrefix(out, hit+"brief: TestStable/sub: zero tests ran") {
 		t.Errorf("exit = %d, want 1 and %q first, out:\n%s", code, hit, out)
+	}
+}
+
+func TestBrief_SortFailurePrintsOpenTestHealthTickets(t *testing.T) {
+	t.Parallel()
+	repo := sortRepo(t, stableTest, stableTest)
+	project := cmdtest.AddProject(t, cmdtest.IsolateTicketStore(t), "mine", repo)
+	for _, e := range []string{"follow-ups", "test-health"} {
+		testutil.EnsureEpicTicketMD(t, filepath.Join(project, e))
+	}
+	ticket := func(id, status, title string) string {
+		return "---\nid: \"" + id + "\"\nstatus: " + status + "\ntype: research\n---\n\n# " + id + " — " + title + "\n\n## Problem\n\nx\n"
+	}
+	testutil.WriteFile(t, project, "test-health/issues/60-a.md", ticket("60", "open", "TestStable flakes"))
+	testutil.WriteFile(t, project, "test-health/issues/61-b.md", ticket("61", "done", "TestStable old"))
+	testutil.WriteFile(t, project, "test-health/issues/62-c.md", ticket("62", "open", "Other thing"))
+	testutil.WriteFile(t, project, "follow-ups/issues/07-x.md", ticket("07", "draft", "TestStable also"))
+
+	out, code := runBriefCmd(t, repo, "sort-failure", "TestStable/sub", "./sub")
+
+	const want = "known follow-up: mine:follow-ups/07  TestStable also\n" +
+		"known follow-up: mine:test-health/60  TestStable flakes\n" +
+		"brief: TestStable/sub: zero tests ran"
+	if code != 1 || !strings.HasPrefix(out, want) || strings.Count(out, "known follow-up:") != 2 {
+		t.Errorf("exit = %d, want 1 and %q first, out:\n%s", code, want, out)
 	}
 }
 

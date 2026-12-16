@@ -850,6 +850,7 @@ func (s *Server) Serve(ctx context.Context) error {
 	var err error
 	select {
 	case <-ctx.Done():
+		s.disks.Stop()   // a manual clean in flight would otherwise hold Shutdown
 		s.events.Close() // open streams would otherwise hold Shutdown
 		err = shutdown()
 		for range lns {
@@ -870,6 +871,7 @@ func (s *Server) Serve(ctx context.Context) error {
 	// loop, and only then release the lock. Agents in their panes are not touched.
 	recordShutdown("stop-fresh")
 	stopFresh()
+	s.disks.Stop()
 	recordShutdown("limits-events-stop")
 	s.limits.Stop()
 	recordShutdown("budget-events-stop")

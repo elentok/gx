@@ -26,7 +26,8 @@ state machine. The map's `design_step` field is what Progress shows. This skill 
 - `branch` when it creates the first Slice's branch (step 8).
 - `done` only when this run itself closes the map. Reporting the Design's Slices (step 9) does not.
 - A move to an earlier step needs `--allow-backward`. Pass `--allow-backward` only for a review finding that becomes a map ticket
-  (steps 5, 6 and 6b), for a map ticket opened after the spec exists (step 3)
+  (steps 5, 6 and 6b), for a map ticket opened after the spec exists (step 3),
+  for the run-end `--design-step resolve-tickets` call when the next step is a map ticket and the spec file exists,
   and for the move back to `review` for the second review (step 6a), never for any other move.
 
 Change files with a file edit (Edit) or file write (Write) only, never `sed -i`, `cat >`, `cat >>` or a heredoc. Write the file first, then use it (for section text, write a file and pipe it with `gx tickets section ... -`). Run one command per call, because a blocked call runs nothing.
@@ -160,13 +161,18 @@ At each detection, including after a chain, report the step it starts with
 `gx agent step <step> [--title "<ticket title>"]`. Use the step name from the list above; pass
 the ticket title during `resolve-tickets`.
 
-1. **The map has no `## Destination`** → report the step as `chart`. Read `## Initial prompt` as the
+1. **The map has no `## Destination`** → report the step as `chart`. The same holds for a map
+   seeded and never charted: it has `initiative:`, `design_step` is `chart` (or unset), no tickets
+   and no Decisions so far section, even though it has a Destination. Read `## Initial prompt` as the
    loose idea. Read every image listed under `Images:` in `## Initial prompt` before charting, then
    follow gx-wayfinder's "Chart the map" ([CHART.md](../gx-wayfinder/CHART.md), after gx-wayfinder's
    SKILL.md) into the existing map, including its Destination grilling. After charting, end the run
    with the run-end line: never chain into a later step in this run.
    - **Seeded prompt.** In a map with `initiative:`, the Milestone goal, tested Assumptions and open
-     deferred items seeded into `## Initial prompt` are candidates, not decisions.
+     deferred items seeded into `## Initial prompt` are candidates, not decisions. In a seeded map
+     the Destination is the Milestone goal, a candidate too: chart as usual and grill it (confirm or
+     sharpen it). Before the first scope or naming question, read the in-flight sibling Designs of
+     the same Initiative (from the Milestones list), so a decided question is not asked again.
    - **Too big.** Judge the size during Chart, before anything is written into the map, so no
      Destination and no ticket exists when you ask. There is no threshold: ask when your original
      prompt is too big for one reviewable PR. Say "your original prompt" to the person.
@@ -310,7 +316,8 @@ check is the verdict word, `fits` or `stop`, so no `echo` of the exit code is ne
 Set `--design-step` to the step the next run starts, with
 `gx tickets set <project:epic> --design-step <step>`, before printing the run-end line. When
 the next run starts at step 4 and no draft exists, leave `design_step` where it is: step 4 sets
-`spec` after it writes the draft.
+`spec` after it writes the draft. When the next run is a map ticket: for a next map ticket with a spec on disk, add `--allow-backward`
+(`design_step` is `spec` or later); with no spec, skip the call. In both cases, report any error from this call in the run-end output.
 
 Before the run-end line, commit every edit in `<worktree>` on `<epic>-design`
 (`git -C <worktree> add -A`, then commit). The message starts with `<epic>:`. Skip it when the

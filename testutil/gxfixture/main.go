@@ -28,7 +28,7 @@
 // --shape <main-worktree|no-main-worktree> picks whether demo's trunk is checked out in the host-files scenario (default main-worktree).
 // --shape <node-missing|skills-problem|failed-migration|new-version|stacked> picks the app notices of the app-notices scenario (default node-missing); new-version raises its one when the caller writes a build name to the build file in app_notices_dir (empty file: the real build). stacked starts logged out of Claude with a low disk, and the same build file adds the new version.
 // `gxfixture stop <scenario|pid>` requests shutdown for a fixture from the same worktree.
-// `gxfixture open <scenario|pid>` signs the worktree's playwright-cli session in to such a fixture and prints a snapshot, without the login secrets.
+// `gxfixture open <scenario|pid>` signs the worktree's playwright-cli session in to such a fixture and prints its session facts, without the login secrets. `--snapshot` adds the page snapshot.
 // `gxfixture replace-question` swaps a ticket's open question for a new one (fixturectl.ReplaceQuestion).
 // --judge-usage <value> seeds a usage reading of the judge scenario before the server starts; repeatable.
 // `gxfixture judge-usage <scenario|pid> <value>...` rewrites the named sources of such a running fixture;
@@ -56,7 +56,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -97,7 +96,7 @@ func run(args []string) (err error) {
 		return fixturectl.Stop(o.stop)
 	}
 	if o.open != "" {
-		return fixturectl.Open(o.open)
+		return fixturectl.Open(o.open, o.snapshot, o.webkit)
 	}
 	if o.replaceQuestion != "" {
 		return fixturectl.ReplaceQuestion(o.replaceQuestion, o.ticket)
@@ -106,14 +105,7 @@ func run(args []string) (err error) {
 		return fixturectl.Claude(o.claude[0], o.claude[1], o.claude[2])
 	}
 	if o.add != nil {
-		if o.add[0] == "add-ready-epic" {
-			return fixturectl.AddReadyEpic(o.add[1], o.add[2])
-		}
-		n, err := strconv.Atoi(o.add[2])
-		if err != nil {
-			return fmt.Errorf("add-results: %q is not a number", o.add[2])
-		}
-		return fixturectl.AddResults(o.add[1], n)
+		return fixturectl.Add(o.add)
 	}
 	if o.usageTarget != "" {
 		return fixturectl.JudgeUsage(o.usageTarget, o.judgeUsage)

@@ -13,8 +13,13 @@ function useTicketTitles(
   fetchEpic: FetchEpicDetail,
   fetchArchived: FetchEpicDetail,
 ) {
-  const [titles, setTitles] = useState<ReadonlyMap<string, string>>(new Map())
-  const [design, setDesign] = useState<string | undefined>()
+  // The answer is stored with the epic it was fetched for and read back only while that is the current
+  // epic, so no render shows another epic's names.
+  const [answer, setAnswer] = useState<{
+    epic: string
+    titles: ReadonlyMap<string, string>
+    design: string
+  }>()
   useEffect(() => {
     if (!epic) return
     let current = true
@@ -22,8 +27,11 @@ function useTicketTitles(
       .then((r) => (r.kind === "ok" ? r : fetchArchived(epic)))
       .then((r) => {
         if (current && r.kind === "ok") {
-          setTitles(new Map(r.detail.rows.map((x) => [x.address, x.title])))
-          setDesign(r.detail.slice_of || epic)
+          setAnswer({
+            epic,
+            titles: new Map(r.detail.rows.map((x) => [x.address, x.title])),
+            design: r.detail.slice_of || epic,
+          })
         }
       })
       .catch(() => {})
@@ -31,7 +39,13 @@ function useTicketTitles(
       current = false
     }
   }, [epic, fetchEpic, fetchArchived])
-  return { titles, design }
+  return answer && answer.epic === epic ? answer : NO_TITLES
+}
+
+// One identity, because the commit groups are memoized on `titles`.
+const NO_TITLES: { titles: ReadonlyMap<string, string>; design: string | undefined } = {
+  titles: new Map(),
+  design: undefined,
 }
 
 /**

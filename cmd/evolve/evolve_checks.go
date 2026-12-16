@@ -5,6 +5,7 @@ import (
 	"io"
 	"maps"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -31,6 +32,12 @@ type SlowerRow struct {
 	DurationMS  int64  `json:"duration_ms"`
 	BaselineMS  int64  `json:"baseline_ms"`
 	BaselineRun int    `json:"baseline_runs"`
+	// LoadStart and LoadEnd are the 1-minute load averages around the latest
+	// run; Loaded marks a run under high load, whose slowness says little about
+	// the suite. Both loads are 0 on records that predate them.
+	LoadStart float64 `json:"load_start"`
+	LoadEnd   float64 `json:"load_end"`
+	Loaded    bool    `json:"loaded"`
 }
 
 // FlakeRow is a test that failed and then passed on the same tree.
@@ -154,7 +161,9 @@ func slowerRows(recs []check.Record, verifyBranches map[string]bool, firstClaim 
 		extra := k.DurationMS - base
 		if extra >= slowerMinMS && extra*100 >= base*slowerPercent {
 			rows = append(rows, SlowerRow{Kind: k.Kind, Run: latest.Run, Branch: latest.Branch,
-				DurationMS: k.DurationMS, BaselineMS: base, BaselineRun: len(baseline)})
+				DurationMS: k.DurationMS, BaselineMS: base, BaselineRun: len(baseline),
+				LoadStart: latest.LoadStart, LoadEnd: latest.LoadEnd,
+				Loaded: check.HighLoad(max(latest.LoadStart, latest.LoadEnd))})
 		}
 	}
 	return rows, len(baseline)
@@ -255,8 +264,15 @@ func flakePackages(g []FlakeRow) []string {
 
 func printEpicChecks(w io.Writer, table InputsTable) error {
 	for _, s := range table.Slower {
-		if _, err := fmt.Fprintf(w, "\nslower: %s %ds vs baseline %ds (median of %d full runs, run %s)",
-			s.Kind, s.DurationMS/1000, s.BaselineMS/1000, s.BaselineRun, s.Run); err != nil {
+		load := ""
+		if s.LoadStart != 0 || s.LoadEnd != 0 {
+			load = fmt.Sprintf(", load %.1f to %.1f on %d cores", s.LoadStart, s.LoadEnd, runtime.NumCPU())
+			if s.Loaded {
+				load += ", loaded"
+			}
+		}
+		if _, err := fmt.Fprintf(w, "\nslower: %s %ds vs baseline %ds (median of %d full runs, run %s%s)",
+			s.Kind, s.DurationMS/1000, s.BaselineMS/1000, s.BaselineRun, s.Run, load); err != nil {
 			return err
 		}
 	}

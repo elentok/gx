@@ -68,8 +68,14 @@ func CappedCommand(limit int, name string, args []string) (string, []string) {
 	// A parent that already runs under a lower hard limit (a capped test run)
 	// refuses a higher soft one; the launch then takes that hard limit instead
 	// of failing.
-	script := UlimitCommand(limit) + ` 2>/dev/null || ulimit -u hard; exec "$@"`
-	return "/bin/sh", append([]string{"-c", script, "sh", name}, args...)
+	return "/bin/sh", append([]string{"-c", cappedScript(limit), "sh", name}, args...)
+}
+
+// cappedScript applies the cap, else the parent's hard limit, then execs. The
+// exec follows `&&` so a launch where neither ulimit works fails instead of
+// running uncapped; `a || b && c` groups as `(a || b) && c`.
+func cappedScript(limit int) string {
+	return UlimitCommand(limit) + ` 2>/dev/null || ulimit -u hard && exec "$@"`
 }
 
 // DefaultCount counts every process the OS reports. That is at least the

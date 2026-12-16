@@ -28,6 +28,39 @@ function open(truncated = false) {
   })
   return { fetchFiles, router }
 }
+test("changing epic to one that has not answered drops the old titles and the Design row", async () => {
+  const fetchEpic = async (address: string) =>
+    address === "gx:e-impl" ? EPIC : new Promise<never>(() => {})
+  const router = renderDiff("/diff?project=gx&base=main&tip=dev&epic=gx:e-impl", {
+    diffFiles: filesForCommits,
+    diffPatch: async () => "p",
+    diffCommits: async () => ({ commits: COMMITS, truncated: false }),
+    diffCommitPatches: async () => [],
+    epic: fetchEpic as never,
+    archivedEpic: noEpic,
+  })
+  await disclosure()
+  fireEvent.click(toggle())
+  await screen.findByText(/Add the thing/)
+  expect(screen.getByText("Design")).toBeTruthy()
+  await router.navigate("/diff?project=gx&base=main&tip=dev&epic=gx:other-impl")
+  await screen.findByText(/Ticket 03/)
+  expect(screen.queryByText(/Add the thing/)).toBeNull()
+  expect(screen.queryByText("Design")).toBeNull()
+})
+
+test("removing epic drops the old titles and the Design row", async () => {
+  const { router } = open()
+  await disclosure()
+  fireEvent.click(toggle())
+  await screen.findByText(/Add the thing/)
+  expect(screen.getByText("Design")).toBeTruthy()
+  await router.navigate("/diff?project=gx&base=main&tip=dev")
+  await screen.findByText(/Ticket 03/)
+  expect(screen.queryByText(/Add the thing/)).toBeNull()
+  expect(screen.queryByText("Design")).toBeNull()
+})
+
 const disclosure = () => screen.findByTestId("commits-disclosure")
 const paths = () => screen.queryAllByTestId("tree-file").map((n) => n.textContent)
 const toggle = () =>

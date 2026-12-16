@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -28,6 +29,8 @@ type verifyPartStory struct {
 	ticketspec.PlanStory     `yaml:",inline"`
 	ticketspec.VerifyRecheck `yaml:",inline"`
 }
+
+var fixCommitRE = regexp.MustCompile(`^[0-9a-fA-F]{7,40}$`)
 
 type verifyPartDraft struct {
 	Slug                  string   `yaml:"slug"`
@@ -51,9 +54,12 @@ those fields supplied directly, including for a lone epic. gx reads the repo
 spec for the Design or lone epic, then tries spec.md in the epic's tracker
 directory. The selected stories need structured Verification entries.
 
-For a fix round, add finding and fix_ticket to each story and give the next
-round number. A fix_ticket can be a local ID or an address in the same epic.
-For a cap stop, omit both fields, pass --cap-stop, and give the current round.
+For a fix round, add finding and exactly one of fix_ticket or fix_commit to each
+story and give the next round number. A fix_ticket can be a local ID or an
+address in the same epic. A fix_commit is a 7 to 40 character hex sha of an
+inline fix: it adds nothing to blocked_by. A story may set scenarios, a list of
+fixture scenario names; without it the plan's scenario applies.
+For a cap stop, omit these fields, pass --cap-stop, and give the current round.
 
 The output is a YAML list. For each draft, use its slug, type, expected_context_window,
 and blocked_by with gx tickets add. Give the collect or lone ticket as --parent
@@ -226,15 +232,22 @@ func resolveVerifyRechecks(d Deps, cwd string, target verifyTarget, input verify
 	ids := make(map[string]string)
 	context := tickets.AddressContext{Project: target.project, Epic: target.epic}
 	for _, s := range input.Stories {
-		finding, fix := strings.TrimSpace(s.Finding), strings.TrimSpace(s.FixTicket)
+		finding, fix, commit := strings.TrimSpace(s.Finding), strings.TrimSpace(s.FixTicket), strings.TrimSpace(s.FixCommit)
 		if capStop {
-			if finding != "" || fix != "" {
-				return nil, nil, fmt.Errorf("cap-stop story %s cannot have a finding or fix_ticket", s.Story)
+			if finding != "" || fix != "" || commit != "" {
+				return nil, nil, fmt.Errorf("cap-stop story %s cannot have a finding, fix_ticket or fix_commit", s.Story)
 			}
 			continue
 		}
-		if finding == "" || fix == "" {
-			return nil, nil, fmt.Errorf("story %s needs a finding and fix_ticket", s.Story)
+		if finding == "" || (fix == "") == (commit == "") {
+			return nil, nil, fmt.Errorf("story %s needs a finding and exactly one of fix_ticket or fix_commit", s.Story)
+		}
+		if commit != "" {
+			if !fixCommitRE.MatchString(commit) {
+				return nil, nil, fmt.Errorf("story %s fix_commit %q must be a 7 to 40 character hex sha", s.Story, commit)
+			}
+			rechecks[s.Story] = ticketspec.VerifyRecheck{Finding: finding, FixCommit: commit}
+			continue
 		}
 		addr, err := tickets.ParseAddress(fix, context)
 		if err != nil {
