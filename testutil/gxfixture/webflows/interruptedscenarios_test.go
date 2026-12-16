@@ -8,22 +8,43 @@ import (
 	"github.com/elentok/gx/transcript"
 )
 
+// sessionChat is one listed session and its chat read.
+type sessionChat struct {
+	wire.SessionInfo
+	Chat wire.SessionChatResponse
+}
+
+// sessionChats reads every listed session's chat.
+func (r *running) sessionChats(t *testing.T) []sessionChat {
+	t.Helper()
+	var list []wire.SessionInfo
+	if err := json.Unmarshal([]byte(r.Gx(t, "agents", "list", "--json")), &list); err != nil {
+		t.Fatal(err)
+	}
+	out := make([]sessionChat, len(list))
+	for i, si := range list {
+		out[i].SessionInfo = si
+		if err := json.Unmarshal([]byte(r.Gx(t, "agents", "chat", si.ID, "--json")), &out[i].Chat); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return out
+}
+
 // Large: the claude and codex by chat and design mix of seeded sessions is asserted by no flow.
 func TestAgentsInterrupted_EachChatHoldsOneSeparator(t *testing.T) {
 	t.Parallel()
 	r := start(t, "agents-interrupted")
 	defer r.Stop(t)
-	var list []wire.SessionInfo
-	if err := json.Unmarshal([]byte(r.Gx(t, "agents", "list", "--json")), &list); err != nil {
-		t.Fatal(err)
-	}
+	list := r.sessionChats(t)
 	if len(list) != 4 {
 		t.Fatalf("sessions = %d, want 4", len(list))
 	}
 	designs := 0
 	harnesses := map[string]int{}
 	kinds := map[string]int{}
-	for _, si := range list {
+	for _, sc := range list {
+		si, chat := sc.SessionInfo, sc.Chat
 		if si.Design {
 			designs++
 		}
@@ -33,10 +54,6 @@ func TestAgentsInterrupted_EachChatHoldsOneSeparator(t *testing.T) {
 			kind = si.Harness + " design"
 		}
 		kinds[kind]++
-		var chat wire.SessionChatResponse
-		if err := json.Unmarshal([]byte(r.Gx(t, "agents", "chat", si.ID, "--json")), &chat); err != nil {
-			t.Fatal(err)
-		}
 		interrupted := 0
 		for _, m := range chat.Messages {
 			if m.Kind == transcript.ChatKindInterrupted {

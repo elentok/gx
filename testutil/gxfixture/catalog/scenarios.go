@@ -823,6 +823,8 @@ var Scenarios = map[string]scenario{
 	"host-files": hostFilesScenario(),
 	// agents-interrupted: Claude and Codex, Chat and Design sessions whose chat holds one interrupted turn.
 	"agents-interrupted": spec.InterruptedScenario(),
+	// agents-chat-times: a Chat and a Design session whose transcripts span several days, for the chat times.
+	"agents-chat-times": spec.ChatTimesScenario(),
 	// agents-notices: one Chat session per non-blocking notice kind (untrusted read, no composer marker).
 	"agents-notices": spec.NoticesScenario(),
 	// agents-commands: six lean sessions and two design sessions with fixed

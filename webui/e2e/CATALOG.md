@@ -1352,6 +1352,13 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     the session's Agents page (after "Turn on composer") opens the confirm with Interrupt focused and Esc closes it with
     the session still Working, then the Interrupt button on the Design page confirms and the session leaves Working);
   - **103. Rate-limit hold.**
+  - Scenario `agents-chat-times` (serves the verify tickets of the chat times; no flow yet): a Claude Chat session and a
+    Claude Design session whose transcripts span the previous year, the day before yesterday, yesterday and today
+    (set from the run's clock; pin browser and fixture to UTC). The Agents chat holds 70 entries, so the 60 shown start
+    on yesterday and 10 earlier ones are cut, plus a folded tool group, a `Context compacted` row, a `Turn interrupted`
+    row and one line with no `timestamp`. The Design session holds a tool run with a finished subagent as the first
+    entry of yesterday, and a tool run with nothing to show as the only entry of today; the subagent page has timed
+    lines.
 - **`agents-composer.e2e.ts`:** **76. Send and draft (and Promote to Design; a `/cost` holding U+1BCA0 runs once)**;
   - **78. Send refused**;
   - **93. Shared draft (+189, +194)** (the merged 189 and 194 steps run in it;

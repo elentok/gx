@@ -89,9 +89,29 @@ func jsonLine(m map[string]any) string {
 	return string(raw)
 }
 
+// add stamps the line ago before the seed time. A negative ago is a line in the
+// future (the no-end shape's Monitor expiry), so it is neither capped nor truncated.
 func (b *Lines) add(ago time.Duration, m map[string]any) {
 	at := b.when(ago)
 	m["timestamp"] = at.UTC().Format(time.RFC3339Nano)
+	addUntimed(b, at, m)
+}
+
+// addAt stamps the line with the absolute time at, capped at the seed time so
+// no line is from the future. These are functions, not methods: Lines is at its
+// method limit.
+func addAt(b *Lines, at time.Time, m map[string]any) {
+	at = at.Truncate(time.Second)
+	if at.After(b.now) {
+		at = b.now
+	}
+	m["timestamp"] = at.UTC().Format(time.RFC3339Nano)
+	addUntimed(b, at, m)
+}
+
+// addUntimed writes the line as it is, with no timestamp unless m has one. at
+// only places it among the other lines.
+func addUntimed(b *Lines, at time.Time, m map[string]any) {
 	m["uuid"] = fmt.Sprintf("bg-%03d", len(b.entries))
 	b.entries = append(b.entries, entry{at, jsonLine(m)})
 }

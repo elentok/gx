@@ -6,9 +6,10 @@ import { useAgentChatView } from "../agents/useAgentChatView"
 import { FileLinkProvider } from "../files/FileLinkContext"
 import type { ResolveBase } from "../files/resolve"
 import { stubResolver } from "../files/stubResolver.testutil"
-import type { SessionChatMessage, SessionChatResponse, SessionInfo } from "../generated/server"
+import type { SessionInfo } from "../generated/server"
 import { renderThemed } from "../ui/render"
 import { ChatMessages } from "./ChatCore"
+import { chatOf, msg } from "./chatMsgs.testutil"
 
 afterEach(cleanup)
 
@@ -28,21 +29,6 @@ vi.mock("../files/resolve", async (orig) => {
       }) as unknown as typeof fetch)
     },
   }
-})
-
-const msg = (id: string, over: Partial<SessionChatMessage>): SessionChatMessage => ({
-  id,
-  role: "agent",
-  kind: "text",
-  text: "",
-  at: new Date().toISOString(),
-  ...over,
-})
-
-const chatOf = (messages: SessionChatMessage[]): SessionChatResponse => ({
-  conversation_id: "c1",
-  messages,
-  questions: [],
 })
 
 const settle = () => act(async () => {})

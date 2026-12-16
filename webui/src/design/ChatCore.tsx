@@ -1,5 +1,7 @@
 import { Box, chakra, Text } from "@chakra-ui/react"
-import { useContext, useState, type ReactNode } from "react"
+import { Fragment, useContext, useState, type ReactNode } from "react"
+import { formatChatTime, type ChatTime } from "./chatTime"
+import { DayDivider, TimedEntry, useTimedNavigation, type TimedKey } from "./chatTimed"
 import { Button } from "../ui/button/Button"
 import { fetchArchive } from "./chat"
 import {
@@ -132,6 +134,19 @@ function Separator({ children }: { children: string }) {
   )
 }
 
+// The calls a tools run shows when the page hides tool calls.
+const shownSubagentCalls = (m: SessionChatMessage) =>
+  (m.subagent_calls ?? []).filter((c) => c.state !== SubagentCallRunning)
+
+// Kinds Entry draws whatever their text.
+const ALWAYS_DRAWN = new Set(["compacted", "interrupted", "prompt", "command", "output"])
+
+// Whether Entry draws anything; the day dividers skip entries that draw nothing.
+function rendersSomething(m: SessionChatMessage, showTools: boolean): boolean {
+  if (m.kind === "tools") return showTools || shownSubagentCalls(m).length > 0
+  return ALWAYS_DRAWN.has(m.kind) || !!m.text
+}
+
 function Entry({
   m,
   showTools,
@@ -145,8 +160,7 @@ function Entry({
   if (m.kind === "interrupted") return <Separator>Turn interrupted</Separator>
   if (m.kind === "tools") {
     if (showTools) return <ToolCalls m={m} sessionId={sessionId} />
-    const shown = (m.subagent_calls ?? []).filter((c) => c.state !== SubagentCallRunning)
-    return <SubagentCallList calls={shown} sessionId={sessionId} />
+    return <SubagentCallList calls={shownSubagentCalls(m)} sessionId={sessionId} />
   }
   if (m.kind === "prompt" || m.kind === "command") {
     const images = m.images ?? []
@@ -367,7 +381,7 @@ function ChatScroller({
       flexDirection="column"
       onScroll={onScroll}
     >
-      <Box ref={innerRef} flex="1 0 auto" display="flex" flexDirection="column" gap="3">
+      <Box ref={innerRef} flex="1 0 auto" display="flex" flexDirection="column" gap="6">
         {/* A short chat sits at the bottom, next to the composer; the spacer shrinks away once the chat scrolls. */}
         {!topAnchor && <Box flex="1" aria-hidden />}
         {children}
@@ -441,7 +455,10 @@ export function ChatMessages({
   tail,
   end,
   topAnchor = false,
+  now = new Date(),
 }: {
+  /** The moment the day labels (Today, Yesterday) are measured from. */
+  now?: Date
   /** A short log starts under the header, not at the bottom (the subagent page has no composer). */
   topAnchor?: boolean
   chat: SessionChatResponse
@@ -480,6 +497,21 @@ export function ChatMessages({
   const limit = more.key === windowKey ? more.limit : CHAT_WINDOW
   const hiddenCount = Math.max(0, messages.length - limit)
   const shownMessages = hiddenCount > 0 ? messages.slice(hiddenCount) : messages
+  // A label goes before the first timed entry that draws something and at each day change after it. Entries
+  // that draw nothing or have no valid time neither get a label nor move the current day.
+  const rows: { key: TimedKey; label?: string; time?: ChatTime }[] = []
+  let day: string | undefined
+  shownMessages.forEach((m, i) => {
+    const key = m.id || hiddenCount + i
+    const t = rendersSomething(m, showTools) ? formatChatTime(m.at, now) : undefined
+    const label = t && t.dayKey !== day ? t.dayLabel : undefined
+    if (t) day = t.dayKey
+    // Separators carry a day label but are not timed.
+    const timed = m.kind !== "compacted" && m.kind !== "interrupted"
+    rows.push({ key, label, time: timed ? t : undefined })
+  })
+  const timedKeys = rows.flatMap((r) => (r.time ? [r.key] : []))
+  const { handlersFor } = useTimedNavigation(timedKeys, windowKey)
   return (
     <>
       <ChatScroller key={windowKey} topAnchor={topAnchor}>
@@ -506,9 +538,22 @@ export function ChatMessages({
             </Button>
           </Box>
         )}
-        {shownMessages.map((m, i) => (
-          <Entry key={m.id || hiddenCount + i} m={m} showTools={showTools} sessionId={sessionId} />
-        ))}
+        {shownMessages.map((m, i) => {
+          const { label, time, key } = rows[i]
+          const entry = <Entry m={m} showTools={showTools} sessionId={sessionId} />
+          return (
+            <Fragment key={key}>
+              {label && <DayDivider>{label}</DayDivider>}
+              {time ? (
+                <TimedEntry time={time} iso={m.at} h={handlersFor(key)}>
+                  {entry}
+                </TimedEntry>
+              ) : (
+                entry
+              )}
+            </Fragment>
+          )
+        })}
         {tail}
         {end}
         {/* A top-anchored log keeps the block right under the messages, not at the pane bottom. */}

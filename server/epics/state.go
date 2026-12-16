@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/tickets"
 )
@@ -129,4 +130,41 @@ func CycleReason(root queue.RootRef, e tickets.Epic) string {
 		parts = append(parts, TicketAddr(root, t)+" waits on "+strings.Join(on, ", "))
 	}
 	return strings.Join(parts, "; ")
+}
+
+// DeadlockKind says how e is deadlocked: nothing schedulable and nothing
+// running while work remains. Paused tickets make it all-paused, since a person
+// can clear them; none makes it a blocked cycle. A Waiting epic is neither: it
+// only waits for an unreleased blocker epic.
+func DeadlockKind(e tickets.Epic) (events.Kind, bool) {
+	switch StateOf(e) {
+	case StatePaused:
+		return events.AllPaused, true
+	case StateCycle:
+		return events.BlockedCycle, true
+	case StateWaiting:
+		// The blocker merging releases the epic with no person involved, so
+		// there is nothing to recover. Listed so a new state cannot slip past
+		// the default unnoticed.
+		return "", false
+	}
+	return "", false
+}
+
+// PausedIDs lists the identifiers of e's paused tickets.
+func PausedIDs(e tickets.Epic) []string {
+	var ids []string
+	for _, t := range PausedTickets(e) {
+		ids = append(ids, t.Identifier)
+	}
+	return ids
+}
+
+// DeadlockReason names what holds e: the paused tickets for all-paused, and for
+// a blocked cycle each waiting ticket with what it waits on.
+func DeadlockReason(root queue.RootRef, e tickets.Epic, kind events.Kind) string {
+	if kind == events.AllPaused {
+		return PausedReason(root, e)
+	}
+	return CycleReason(root, e)
 }
