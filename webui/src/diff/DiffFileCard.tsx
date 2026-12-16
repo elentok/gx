@@ -1,23 +1,53 @@
 import { Box, Spinner } from "@chakra-ui/react"
-import { type ReactNode, useCallback, useState } from "react"
+import {
+  type MutableRefObject,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react"
+import { useLatest } from "../hooks"
 import type { DiffFile } from "../generated/server"
 import { withKeys } from "../uniqueKeys"
 import { Button } from "../ui/button/Button"
 import { useKeyedFetch } from "../useKeyedFetch"
 import type { DiffBlobsBody, FetchDiffBlob, FetchDiffCommitPatches, FetchDiffPatch } from "./api"
-import { DiffBody, type DiffView } from "./DiffBody"
+import { DiffBody, type DiffView, type GapExpandClick } from "./DiffBody"
+import { type PageCursor, partCursor, usePartRows } from "./useCursorBinding"
 import { BinaryBody, isBinaryFile } from "./ImageDiff"
 
 export type PatchRange = { project: string; firstSha: string; secondSha: string }
 
 /** A whole-range patch has no label; a narrowed view has one part per commit, labelled by subject. */
-type PatchPart = { label?: string; text: string }
+export type PatchPart = { label?: string; text: string }
 
 /** Sticks to the top of the diff pane; the tree row carries the status and counts. */
 function PathLine({ file }: { file: DiffFile }) {
   const renamed = !!file.old_path && file.old_path !== file.path
+  const ref = useRef<HTMLDivElement>(null)
+  // A row scrolled to the top must not sit under this header, so the pane pads its scroll by the
+  // header's height (which changes when a long path wraps).
+  useEffect(() => {
+    const el = ref.current
+    const pane = el?.closest<HTMLElement>('[data-testid="diff-pane"]')
+    if (!el || !pane) return
+    const set = () => {
+      pane.style.scrollPaddingTop = `${el.offsetHeight}px`
+    }
+    set()
+    if (typeof ResizeObserver === "undefined")
+      return () => pane.style.removeProperty("scroll-padding-top")
+    const ro = new ResizeObserver(set)
+    ro.observe(el)
+    return () => {
+      ro.disconnect()
+      pane.style.removeProperty("scroll-padding-top")
+    }
+  }, [])
   return (
     <Box
+      ref={ref}
       data-testid="file-path"
       position="sticky"
       top="0"
@@ -44,7 +74,15 @@ function Body({
   commits,
   narrowed,
   loadBlobs,
+  onParts,
+  cursor,
+  expandRef,
+  onGapExpand,
 }: {
+  onParts?: (parts: PatchPart[]) => void
+  onGapExpand?: (part: number, click: GapExpandClick) => void
+  cursor?: PageCursor
+  expandRef?: MutableRefObject<(() => void) | null>
   file: DiffFile
   range: PatchRange
   view: DiffView
@@ -56,6 +94,7 @@ function Body({
   loadBlobs: () => Promise<DiffBlobsBody>
 }) {
   const [nonce, setNonce] = useState(0)
+  const partRows = usePartRows(cursor?.rows)
   const narrowKey = commits?.join(",") ?? ""
   const key = `${range.project}\n${range.firstSha}\n${range.secondSha}\n${file.path}\n${narrowKey}\n${nonce}`
 
@@ -68,6 +107,11 @@ function Body({
           { text },
         ]),
   )
+  // The page builds the cursor's row model from these; it keeps them while a refetch reloads.
+  const report = useLatest(onParts)
+  useEffect(() => {
+    if (fresh && !("failed" in fresh)) report.current?.(fresh.value)
+  }, [fresh])
   if (!fresh) {
     return (
       <Box role="status" aria-label="Loading patch" p="4" display="flex" justifyContent="center">
@@ -112,6 +156,9 @@ function Body({
             large={!!file.large}
             narrowed={narrowed}
             loadBlobs={loadBlobs}
+            cursor={cursor && partCursor(cursor, partRows.get(i), i)}
+            expandRef={cursor?.rows[cursor.head]?.part === i ? expandRef : undefined}
+            onGapExpand={onGapExpand && ((click) => onGapExpand(i, click))}
           />
         </Box>
       ))}
@@ -148,12 +195,37 @@ export function DiffFileCard(props: {
   fetchCommitPatches?: FetchDiffCommitPatches
   commits?: string[]
   narrowed?: boolean
+  onParts?: (parts: PatchPart[]) => void
+  /** A click on an expand control of part `part`, by mouse or by `o`. */
+  onGapExpand?: (part: number, click: GapExpandClick) => void
+  /** The new file's line count, once its blobs are loaded; the trailing gap needs it. */
+  onNewLineCount?: (count: number) => void
+  /** The page's cursor; a card that shows no rows (binary, collapsed, loading) draws none. */
+  cursor?: PageCursor
+  /** Filled with what `o` does for this card: load a collapsed file, else expand next to the cursor. */
+  expandRef?: MutableRefObject<(() => void) | null>
 }) {
   const { file, range, fetchBlob, commits } = props
   const narrowed = props.narrowed || !!commits
   const [loaded, setLoaded] = useState(false)
+  const collapsed = !isBinaryFile(file) && !!(file.large || file.generated) && !loaded
+  const pageExpand = props.expandRef
+  // A collapsed card has no body, so `o` loads it; once loaded, the body registers its own.
+  useEffect(() => {
+    if (!pageExpand || !collapsed) return
+    pageExpand.current = () => setLoaded(true)
+    return () => {
+      pageExpand.current = null
+    }
+  }, [pageExpand, collapsed])
+  const reportLines = useLatest(props.onNewLineCount)
   const loadBlobs = useCallback(
-    () => fetchBlob(range.project, range.firstSha, range.secondSha, file.path),
+    () =>
+      fetchBlob(range.project, range.firstSha, range.secondSha, file.path).then((blobs) => {
+        const text = blobs.new.text ?? ""
+        reportLines.current?.(text === "" ? 0 : text.replace(/\n$/, "").split("\n").length)
+        return blobs
+      }),
     [fetchBlob, range.project, range.firstSha, range.secondSha, file.path],
   )
   let body: ReactNode

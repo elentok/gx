@@ -35,8 +35,11 @@ const (
 	// EpicDiffMissingTip is the well-formed SHA of the missing-sha shape that was never committed.
 	EpicDiffMissingTip = "0123456789abcdef0123456789abcdef01234567"
 
-	EpicDiffBigFile    = "src/gen/big.go"
-	EpicDiffLongFile   = "src/long/long.go"
+	EpicDiffBigFile  = "src/gen/big.go"
+	EpicDiffLongFile = "src/long/long.go"
+	// EpicDiffClaimFile is edited in the Epic range; EpicDiffGuideFile gets a very long line there.
+	EpicDiffClaimFile  = "internal/queue/claim.go"
+	EpicDiffGuideFile  = "docs/guide.md"
 	EpicDiffPNG        = "assets/logo.png"
 	EpicDiffLockFile   = "go.sum"
 	EpicDiffRenamedTo  = "src/util/new_name.go"
@@ -215,6 +218,7 @@ func (s *epicDiffGit) archivedRange() (base, tip string) {
 	for _, p := range []string{"src/server/handler.go", "src/server/routes.go", "src/web/app.tsx", "src/web/state.ts", "docs/guide.md"} {
 		s.write(p, numbered("// "+filepath.Base(p), 30))
 	}
+	s.write(EpicDiffClaimFile, numbered("// claim", 60))
 	s.commit("Add project sources")
 	base = s.sha("main")
 	old := func(id string) string { return merge.TicketTrailerValue(EpicDiffArchived, id) }
@@ -250,7 +254,13 @@ func (s *epicDiffGit) mergedRange() (base, tip string) {
 	edit("src/server/routes.go", "Wire the cache into routes")
 	edit("src/web/app.tsx", "Show the widget list", a)
 	edit("src/web/state.ts", "Keep the widget list in state", a)
-	edit("docs/guide.md", "Fix a typo in the guide")
+	// An unstamped commit, so ticket filters keep their file lists: claim.go swaps old
+	// lines 43-44 for four added lines, and the guide gets a 700-character line without spaces.
+	claim := strings.Split(numbered("// claim", 60), "\n")
+	added := []string{"// claim added 43", "// claim added 44", "// claim added 45", "// claim added 46"}
+	s.write(EpicDiffClaimFile, strings.Join(append(append(claim[:42:42], added...), claim[44:]...), "\n"))
+	s.write(EpicDiffGuideFile, numbered("// guide.md", 30)+"// edited by Fix a typo in the guide\n"+strings.Repeat("x", 700)+"\n")
+	s.commit("Fix a typo in the guide")
 	edit("src/web/components/list.tsx", "Add the list component", a)
 	edit("src/server/cache/cache.go", "Add the cache", b)
 	s.run("mv", EpicDiffRenamedOld, EpicDiffRenamedTo)

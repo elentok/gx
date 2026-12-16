@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
+import { createElement } from "react"
 import { afterEach, expect, test, vi } from "vitest"
 import type { DiffCommit, DiffRange, DiffWorktree } from "../generated/server"
 import type { Device } from "../useWide"
@@ -29,12 +30,28 @@ const files = (n: number, over: Partial<DiffRange> = {}): DiffFilesResult => ({
 })
 
 const pierre = vi.hoisted(() => ({ last: undefined as Record<string, unknown> | undefined }))
+// The real package defines the diffs-container element, which jsdom cannot construct.
+vi.mock("@pierre/diffs", () => ({ registerCustomCSSVariableTheme: vi.fn() }))
 vi.mock("@pierre/diffs/react", () => ({
+  useVirtualizer: () => undefined,
   PatchDiff: (p: Record<string, unknown>) => {
     pierre.last = p
-    return <div data-testid="pierre" data-patch={p.patch as string} />
+    // The real library draws into a shadow root; the page looks up the cursor's row there.
+    return createElement("diffs-container", {
+      "data-testid": "pierre",
+      "data-patch": p.patch as string,
+      ref: (el: HTMLElement | null) => {
+        if (!el || el.shadowRoot) return
+        el.attachShadow({ mode: "open" }).innerHTML =
+          `<div data-expand-index="1"><div role="button" data-expand-button data-expand-up></div><div role="button" data-expand-button data-expand-down></div></div>` +
+          `<div data-additions>${[1, 2, 3, 4, 5].map((n) => `<span data-line="${n}"></span>`).join("")}</div>` +
+          `<div data-unified>${[1, 2, 3, 4, 5].map((n) => `<span data-line="${n}" data-line-type="${n === 1 ? "context" : "change-addition"}"></span>`).join("")}</div>`
+      },
+    })
   },
 }))
+const scrolls: unknown[] = []
+HTMLElement.prototype.scrollIntoView = (o?: unknown) => void scrolls.push(o)
 
 const noEpic = async () => ({ kind: "not-found" as const })
 
@@ -866,4 +883,273 @@ test("the filter counts the unfiltered list: shown when a link narrows 20 files 
   render(OPEN, async () => many(10))
   await screen.findByTestId("diff-area")
   expect(filterBox()).toBeNull()
+})
+
+// Cursor keys. The diff body is faked, so the page's data attributes and the hint bar are the view.
+const PATCH = ["@@ -1,3 +1,4 @@", " ctx1", "-old2", "+new2", "+new3", " ctx4", ""].join("\n")
+const cursor = () => screen.getByTestId("diff-area").getAttribute("data-cursor")
+const anchor = () => screen.getByTestId("diff-area").getAttribute("data-range-anchor")
+const hintMode = () => screen.getByTestId("diff-hints").getAttribute("data-mode")
+const withPatch = async () => PATCH
+const cursorPage = async (patch: FetchDiffPatch = withPatch, tree = TREE) => {
+  const router = render(OPEN, async () => tree(), undefined, patch)
+  await screen.findByTestId("diff-hints")
+  return router
+}
+
+test("j and k and the arrows move the cursor from the first row, and stop at the ends", async () => {
+  await cursorPage()
+  expect(cursor()).toBe("0:new:1")
+  press("j")
+  expect(cursor()).toBe("0:old:2")
+  press("ArrowDown")
+  expect(cursor()).toBe("0:new:2")
+  press("k")
+  expect(cursor()).toBe("0:old:2")
+  press("ArrowUp")
+  press("k")
+  expect(cursor()).toBe("0:new:1")
+  expect(anchor()).toBeNull()
+})
+
+test("v starts a range, j and k and Shift+j extend it, Esc and v end it, and the hints follow", async () => {
+  await cursorPage()
+  expect(hintMode()).toBe("diff")
+  expect(screen.getByTestId("diff-hints").textContent).toContain("expand or load")
+  press("j")
+  press("j")
+  press("v")
+  expect(hintMode()).toBe("range")
+  expect(anchor()).toBe("0:new:2")
+  press("j")
+  press("J")
+  expect(cursor()).toBe("0:new:4")
+  press("k")
+  expect(cursor()).toBe("0:new:3")
+  press("Escape")
+  expect(hintMode()).toBe("diff")
+  expect(anchor()).toBeNull()
+  press("v")
+  press("v")
+  expect(hintMode()).toBe("diff")
+  press("K")
+  expect(hintMode()).toBe("range")
+  expect(cursor()).toBe("0:new:2")
+})
+
+test("after o expands a gap, j and k stop on the gap's lines", async () => {
+  const gap = ["@@ -1,1 +1,1 @@", " a", "@@ -5,1 +5,1 @@", " e", ""].join("\n")
+  await cursorPage(async () => gap)
+  press("o")
+  press("j")
+  expect(cursor()).toBe("0:new:2")
+  press("j")
+  press("j")
+  expect(cursor()).toBe("0:new:4")
+  press("j")
+  expect(cursor()).toBe("0:new:5")
+  press("k")
+  expect(cursor()).toBe("0:new:4")
+})
+
+test("a gap of more than one chunk opens a chunk at a time, and the rows match", async () => {
+  const gap = ["@@ -1,1 +1,1 @@", " a", "@@ -251,1 +251,1 @@", " z", ""].join("\n")
+  await cursorPage(async () => gap)
+  press("o")
+  press("j")
+  expect(cursor()).toBe("0:new:151")
+  for (let i = 0; i < 99; i++) press("j")
+  expect(cursor()).toBe("0:new:250")
+  press("j")
+  expect(cursor()).toBe("0:new:251")
+})
+
+test("a range stops at a row of the other side", async () => {
+  await cursorPage()
+  press("v")
+  press("j")
+  expect(cursor()).toBe("0:new:1")
+  expect(hintMode()).toBe("range")
+})
+
+test("a range stops at the edge of its part in a narrowed view", async () => {
+  const part = ["@@ -1,1 +1,2 @@", " ctx", "+add", ""].join("\n")
+  narrowedRender(`${NARROW}&commits=c2,c4&file=src%2Fa.go`, {
+    diffCommitPatches: async () => [
+      { sha: "c2", subject: "Add a", patch: part },
+      { sha: "c4", subject: "Fix a", patch: part },
+    ],
+  })
+  await screen.findByTestId("diff-hints")
+  press("v")
+  press("j")
+  press("j")
+  expect(cursor()).toBe("0:new:2")
+  press("Escape")
+  press("j")
+  expect(cursor()).toBe("1:new:1")
+})
+
+test("a range stops at 200 rows and the hint bar says so", async () => {
+  const long = ["@@ -0,0 +1,250 @@", ...Array.from({ length: 250 }, (_, i) => `+l${i}`), ""].join(
+    "\n",
+  )
+  await cursorPage(async () => long)
+  press("v")
+  for (let i = 0; i < 199; i++) press("j")
+  expect(cursor()).toBe("0:new:200")
+  expect(screen.queryByText("Range limit: 200 lines")).toBeNull()
+  press("j")
+  expect(cursor()).toBe("0:new:200")
+  expect(screen.getByText("Range limit: 200 lines")).toBeTruthy()
+})
+
+type Selection = { start: number; end: number; side: string; endSide: string }
+const dragTo = (start: number, end: number) => {
+  const o = pierre.last?.options as { onLineSelectionChange: (r: Selection) => void }
+  act(() => o.onLineSelectionChange({ start, end, side: "additions", endSide: "additions" }))
+}
+
+test("a mouse drag moves the cursor and the range on every move", async () => {
+  await cursorPage()
+  dragTo(2, 3)
+  expect(anchor()).toBe("0:new:2")
+  expect(cursor()).toBe("0:new:3")
+  dragTo(2, 4)
+  expect(cursor()).toBe("0:new:4")
+  expect(hintMode()).toBe("range")
+  expect(pierre.last?.options).toMatchObject({
+    unsafeCSS: expect.stringContaining('[data-line="4"]'),
+  })
+})
+
+test("a drag past 200 rows is clamped to 200 and the hint bar says so", async () => {
+  const long = ["@@ -0,0 +1,250 @@", ...Array.from({ length: 250 }, (_, i) => `+l${i}`), ""].join(
+    "\n",
+  )
+  await cursorPage(async () => long)
+  dragTo(1, 250)
+  expect(anchor()).toBe("0:new:1")
+  expect(cursor()).toBe("0:new:200")
+  expect(screen.getByText("Range limit: 200 lines")).toBeTruthy()
+})
+
+test.each([
+  ["a binary file", { path: "a.bin", binary: true }],
+  ["a collapsed file", { path: "a.go", large: true }],
+])("%s has no cursor, no hint bar, and j and k do nothing", async (_n, over) => {
+  const flagged: DiffFilesResult = {
+    kind: "files",
+    files: { ...range(), files: [{ ...file, ...over }] },
+  }
+  render(OPEN, async () => flagged)
+  await screen.findByTestId("file-path")
+  press("j")
+  press("k")
+  expect(cursor()).toBeNull()
+  expect(anchor()).toBeNull()
+  expect(screen.queryByTestId("diff-hints")).toBeNull()
+})
+
+test("keys in a text box, with Ctrl, Meta or Alt, or over a modal move nothing", async () => {
+  await cursorPage(withPatch, () => many(16))
+  const box = screen.getByTestId("file-filter") as HTMLInputElement
+  box.focus()
+  press("j", box)
+  expect(cursor()).toBe("0:new:1")
+  for (const mod of ["ctrlKey", "metaKey", "altKey"])
+    fireEvent.keyDown(document.body, { key: "j", [mod]: true })
+  expect(cursor()).toBe("0:new:1")
+  const modal = document.body.appendChild(document.createElement("div"))
+  modal.setAttribute("role", "dialog")
+  press("j")
+  press("n")
+  expect(cursor()).toBe("0:new:1")
+  expect(selectedPath()).toBe("f0.go")
+  modal.remove()
+  press("j")
+  expect(cursor()).toBe("0:old:2")
+})
+
+test("Enter and Space on a button, a link or a tab move nothing", async () => {
+  await cursorPage()
+  for (const key of ["Enter", " "]) {
+    for (const tag of ["button", "a"]) {
+      const el = document.body.appendChild(document.createElement(tag))
+      press(key, el)
+      el.remove()
+    }
+  }
+  expect(cursor()).toBe("0:new:1")
+})
+
+test("a file opened with n or p starts on its first row", async () => {
+  await cursorPage()
+  press("j")
+  press("j")
+  press("n")
+  await waitFor(() => expect(selectedPath()).toBe("src/b.go"))
+  await waitFor(() => expect(cursor()).toBe("0:new:1"))
+  press("j")
+  press("p")
+  await waitFor(() => expect(selectedPath()).toBe("src/a.go"))
+  await waitFor(() => expect(cursor()).toBe("0:new:1"))
+})
+
+test("the cursor survives a worktree refetch and moves to the nearest row of its side", async () => {
+  const two = ["@@ -1,1 +1,4 @@", " ctx", "+n2", "+n3", "+n4", ""].join("\n")
+  const one = ["@@ -1,1 +1,2 @@", " ctx", "+n2", ""].join("\n")
+  let n = 1
+  render(
+    WORKTREE,
+    async () => ({
+      kind: "files",
+      files: { ...range({ second_sha: `b${n}` }), files: [{ ...file, path: "a.go" }] },
+    }),
+    undefined,
+    async (_p, _a, second) => (second === "b1" ? two : one),
+    { diffWorktree: async () => snap(n) },
+  )
+  await screen.findByTestId("diff-hints")
+  press("j")
+  press("j")
+  press("j")
+  expect(cursor()).toBe("0:new:4")
+  n = 2
+  focus()
+  await waitFor(() => expect(screen.getByTestId("pierre").getAttribute("data-patch")).toBe(one))
+  await waitFor(() => expect(cursor()).toBe("0:new:2"))
+})
+
+test("a worktree refetch scrolls the cursor row into view once, after the new patch has drawn", async () => {
+  const two = ["@@ -1,1 +1,4 @@", " ctx", "+n2", "+n3", "+n4", ""].join("\n")
+  const one = ["@@ -1,1 +1,2 @@", " ctx", "+n2", ""].join("\n")
+  let n = 1
+  render(
+    WORKTREE,
+    async () => ({
+      kind: "files",
+      files: { ...range({ second_sha: `b${n}` }), files: [{ ...file, path: "a.go" }] },
+    }),
+    undefined,
+    async (_p, _a, second) => (second === "b1" ? two : one),
+    { diffWorktree: async () => snap(n) },
+  )
+  await screen.findByTestId("diff-hints")
+  press("j")
+  press("j")
+  await waitFor(() => expect(cursor()).toBe("0:new:3"))
+  scrolls.length = 0
+  press("j")
+  await waitFor(() => expect(scrolls).toEqual([{ block: "nearest" }]))
+  n = 2
+  focus()
+  await waitFor(() => expect(screen.getByTestId("pierre").getAttribute("data-patch")).toBe(one))
+  await waitFor(() => expect(cursor()).toBe("0:new:2"))
+  // The cursor row follows the refetch (a pass for the held row, then one for the nearest row),
+  // and nothing scrolls again once the cursor has settled.
+  await waitFor(() => expect(scrolls.length).toBeGreaterThanOrEqual(2))
+  const settled = scrolls.length
+  await new Promise((r) => setTimeout(r, 100))
+  expect(scrolls).toHaveLength(settled)
 })

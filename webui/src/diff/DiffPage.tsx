@@ -14,7 +14,6 @@ import { DiffNoDiff, type DiffFile } from "../generated/server"
 import { useLatest } from "../hooks"
 import { DetailPage } from "../page/DetailPage"
 import { PageHeader } from "../page/PageHeader"
-import { isTextTarget } from "../shell/keys"
 import { FileFilter, FileTree } from "./FileTreePanel"
 import { filterFiles, treeOrder } from "./fileTree"
 import { Button } from "../ui/button/Button"
@@ -40,7 +39,10 @@ import {
 } from "./api"
 import { CommitList, TRUNCATED_TEXT } from "./CommitList"
 import type { DiffView } from "./DiffBody"
-import { DiffFileCard, type PatchRange } from "./DiffFileCard"
+import { DiffFileCard, type PatchPart, type PatchRange } from "./DiffFileCard"
+import { DiffHintBar } from "./DiffHintBar"
+import { buildModel, expandGap, partInputs, type Expansions, type Row } from "./rowModel"
+import { skipsKeys, useDiffCursor } from "./useDiffCursor"
 import { diffQuery, parseDiffUrl } from "./diffUrl"
 import { type DiffSource, useDiffData } from "./useDiffData"
 import { readView, readWrap, writeView, writeWrap } from "./viewPref"
@@ -283,6 +285,12 @@ function Tabs({
   )
 }
 
+/** A row's identity for the page's data attributes: part, side and the line on that side. */
+function rowId(r: Row | undefined) {
+  if (!r) return undefined
+  return `${r.part}:${r.side}:${r.side === "old" ? r.oldLine : r.newLine}`
+}
+
 /** The file filter shows on its own once the view lists more files than this. */
 const FILTER_MIN_FILES = 15
 
@@ -345,10 +353,37 @@ function FilesBrowser({
   useEffect(() => {
     if (focusTick > 0) filterRef.current?.focus()
   }, [focusTick])
+  // The patches of the open file, kept through a refetch so the cursor survives it.
+  const [loaded, setLoaded] = useState<{ file: string; parts: PatchPart[] }>()
+  // What the library revealed in the open file's gaps, so those lines are cursor rows.
+  const [expansion, setExpansion] = useState<{
+    file: string
+    regions: Expansions
+    newLineCount?: number
+  }>()
+  const open = expansion?.file === selected ? expansion : undefined
+  const rows = useMemo(
+    () =>
+      loaded && loaded.file === selected
+        ? buildModel(
+            partInputs(
+              loaded.file,
+              loaded.parts.map((p) => p.text),
+              open?.regions ?? new Map(),
+              open?.newLineCount,
+            ),
+          )
+        : [],
+    [loaded, selected, open],
+  )
+  const expandRef = useRef<(() => void) | null>(null)
+  const cursor = useDiffCursor(rows, selected, () => expandRef.current?.())
+  const cursorKey = useLatest(cursor.onKey)
   // A layout effect, so the keys work as soon as the files are on screen.
   useLayoutEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || isTextTarget(e.target)) return
+      if (skipsKeys(e)) return
+      if (cursorKey.current(e)) return
       if (e.key === "n") stepRef.current(1)
       else if (e.key === "p") stepRef.current(-1)
       else if (e.key === "/") {
@@ -380,7 +415,13 @@ function FilesBrowser({
   // Keyed by file so a newly picked file starts at the top of the pane, not at the old offset.
   const right = (
     <Box key={selected} data-testid="diff-pane" minW="0" minH="0" overflowY="auto" flex="1">
-      <Box data-testid="diff-area" data-view={view} data-file={selected}>
+      <Box
+        data-testid="diff-area"
+        data-view={view}
+        data-file={selected}
+        data-cursor={rowId(rows[cursor.head])}
+        data-range-anchor={cursor.anchor === null ? undefined : rowId(rows[cursor.anchor])}
+      >
         {!selectedFile && order.length === 0 && (
           <Box data-testid="no-files" fontSize="sm" color="text.muted">
             No files in this selection.
@@ -397,8 +438,29 @@ function FilesBrowser({
             fetchBlob={fetchBlob}
             fetchCommitPatches={fetchCommitPatches}
             commits={commits}
+            onParts={(parts) => setLoaded({ file: selectedFile.path, parts })}
+            onGapExpand={(part, click) =>
+              setExpansion((prev) => ({
+                ...(prev?.file === selectedFile.path ? prev : { file: selectedFile.path }),
+                regions: expandGap(
+                  prev?.file === selectedFile.path ? prev.regions : new Map(),
+                  part,
+                  click,
+                ),
+              }))
+            }
+            onNewLineCount={(newLineCount) =>
+              setExpansion((prev) => ({
+                regions: new Map(),
+                ...(prev?.file === selectedFile.path ? prev : { file: selectedFile.path }),
+                newLineCount,
+              }))
+            }
+            cursor={{ rows, head: cursor.head, anchor: cursor.anchor, select: cursor.select }}
+            expandRef={expandRef}
           />
         )}
+        {rows.length > 0 && <DiffHintBar mode={cursor.mode} limit={cursor.limit} />}
       </Box>
     </Box>
   )

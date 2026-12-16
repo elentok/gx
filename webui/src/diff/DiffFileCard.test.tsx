@@ -1,5 +1,5 @@
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
-import type { ReactNode } from "react"
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
+import type { MutableRefObject, ReactNode } from "react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import type { DiffFile } from "../generated/server"
 import { renderThemed } from "../ui/render"
@@ -31,7 +31,13 @@ const blobs = (over: Partial<DiffBlobsBody> = {}): DiffBlobsBody => ({
   ...over,
 })
 
-type Props = { fetchPatch?: FetchDiffPatch; fetchBlob?: FetchDiffBlob; narrowed?: boolean }
+type Props = {
+  fetchPatch?: FetchDiffPatch
+  fetchBlob?: FetchDiffBlob
+  narrowed?: boolean
+  expandRef?: MutableRefObject<(() => void) | null>
+}
+const cursor = { rows: [], head: -1, anchor: null, select: vi.fn() }
 function show(file: DiffFile, props: Props = {}) {
   const fetchPatch = props.fetchPatch ?? vi.fn(async () => "PATCH")
   const fetchBlob = props.fetchBlob ?? vi.fn(async () => blobs())
@@ -44,6 +50,8 @@ function show(file: DiffFile, props: Props = {}) {
       fetchPatch={fetchPatch}
       fetchBlob={fetchBlob}
       narrowed={props.narrowed}
+      cursor={props.expandRef ? cursor : undefined}
+      expandRef={props.expandRef}
     />,
   )
   return { fetchPatch, fetchBlob }
@@ -173,4 +181,40 @@ test.each([
   await screen.findByText("Binary file, 3.0 KB")
   expect(screen.queryByRole("img")).toBeNull()
   expect(fetchPatch).not.toHaveBeenCalled()
+})
+
+test("o loads a collapsed file, the same as Load diff, and fetches blobs by itself never", async () => {
+  const expandRef: Props["expandRef"] = { current: null }
+  const { fetchPatch, fetchBlob } = show({ ...base, large: true }, { expandRef })
+  expect(fetchPatch).not.toHaveBeenCalled()
+  act(() => expandRef.current?.())
+  await screen.findByTestId("pierre")
+  expect(fetchPatch).toHaveBeenCalledTimes(1)
+  expect(screen.queryByTestId("collapsed-diff")).toBeNull()
+  expect(fetchBlob).not.toHaveBeenCalled()
+})
+
+test("o on a loaded file only clicks the library's control, so blobs wait until it asks", async () => {
+  const expandRef: Props["expandRef"] = { current: null }
+  const { fetchBlob } = show(base, { expandRef })
+  await screen.findByTestId("pierre")
+  act(() => expandRef.current?.())
+  expect(fetchBlob).not.toHaveBeenCalled()
+})
+
+test.each([
+  ["a binary file", { ...base, path: "a.bin", binary: true }],
+  ["an image file", png],
+  ["a collapsed file", { ...base, generated: true }],
+])("%s draws no cursor", async (_n, file) => {
+  show(file, { expandRef: { current: null } })
+  await screen.findByTestId("file-card")
+  await waitFor(() => expect(screen.queryByRole("status")).toBeNull())
+  expect(pierre.last).toBeUndefined()
+})
+
+test("a card whose patch has not loaded draws no cursor", () => {
+  show(base, { fetchPatch: () => new Promise(() => {}), expandRef: { current: null } })
+  expect(screen.getByRole("status", { name: "Loading patch" })).toBeTruthy()
+  expect(pierre.last).toBeUndefined()
 })

@@ -188,7 +188,10 @@ project `demo` for the Diff page (`start("epic-diff", { shape })`; default `merg
 `widgets-impl` (map `widgets`, merged, no range) with a stamped Epic range of 15 commits over tickets 01 (every commit
 stamped `demo:<epic>/<id>`), 02 (legacy `<epic>/<id>` form) and 03 (only the last commit stamped; 01's commits are not
 adjacent), a design commit, an Other commit, the design merge commit, a rename, a png, `go.sum`, a 5000-line file and a
-200-line file with few changes; ticket 04 is done and commitless; `widgets-old-impl` is archived with its own range.
+200-line file with few changes, `internal/queue/claim.go` (in the unstamped "Fix a typo in the guide" commit: new
+line 42 is context, new lines 43-46 are added, old lines 43-44 deleted) and a 700-character line with no spaces at
+the end of `docs/guide.md` (a small file, so it scrolls sideways with Wrap off); the range lists 14 files;
+ticket 04 is done and commitless; `widgets-old-impl` is archived with its own range.
 `running` has `alpha-impl` (commits past trunk), `beta-impl` (blocked by `alpha-impl`, so based on its branch; the
 project is on-done), `gamma-impl` (blocked by merged `shipped-impl`, based on trunk), `custom-impl` (`base: release`)
 and `quiet-impl` (no commits past its base). `unstamped` is a merged epic with no range and no branch; `empty` has a
@@ -1725,6 +1728,18 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     files, a reload keeps the worktree, and the worktree's `git status --porcelain`, index mtime and sha are unchanged);
   - a Design and a claimed ticket (chip and tree, the ticket's narrowing to its one uncommitted file);
   - 390 px on the claimed ticket (Files and Diff tabs, chip and commits row inside the viewport, no sideways scroll).
+- **Keyboard review:**
+  - scenario `epic-diff` (one declared reload, shape `merged`), 1400 px, Unified then Split. Steps, each a `test.step`:
+  - `j` and `k` move the cursor row, `v` then `j` opens a range (the hint bar shows "end range") and `Shift+j` extends
+    it;
+  - `o` on the gap above the first change of the 200-line file expands it;
+  - `o` loads the collapsed 5000-line file, and after 150 `j` the cursor row is inside the pane and below the sticky
+    path line;
+  - 205 `Shift+j` stop the range at 200 rows and show "Range limit: 200 lines";
+  - narrowing to a ticket keeps the cursor row visible (the file is loaded again with `o`);
+  - Split view: `j` walks the deleted lines, then the added lines of `claim.go`;
+  - Wrap off on the 700-character line of `docs/guide.md`: after the jump the code boxes and the pane keep
+    `scrollLeft` at 0.
 
 - **`draft-history.e2e.ts` Draft history popup:**
   - scenario `draft-history` (one flow, one reload). Parts, in order, each a `test.step`: Design draft page (the History

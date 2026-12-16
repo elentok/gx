@@ -623,3 +623,180 @@ test("Worktree diff targets", async ({ page, start }) => {
     await expect(treeFile(page, WT_MODIFIED)).toBeVisible()
   })
 })
+
+// Where the cursor shows: Pierre draws it in a shadow root, so it is found by its bar (an inset shadow).
+const cursorCell = (page: Page) =>
+  page
+    .getByTestId("diff-area")
+    .locator("[data-line]")
+    .evaluateAll((cells) => {
+      const c = cells.find((el) => getComputedStyle(el).boxShadow !== "none")
+      return c ? (c.textContent ?? "").trim() : null
+    })
+
+/** The cursor row's box against the pane and the sticky path line, read together in one frame. */
+const cursorFrame = (page: Page) =>
+  page
+    .getByTestId("diff-area")
+    .locator("[data-line]")
+    .evaluateAll((cells) => {
+      const c = cells.find((el) => getComputedStyle(el).boxShadow !== "none")
+      if (!c) return null
+      const r = c.getBoundingClientRect()
+      const pane = document.querySelector('[data-testid="diff-pane"]')!.getBoundingClientRect()
+      const head = document.querySelector('[data-testid="file-path"]')!.getBoundingClientRect()
+      return {
+        text: (c.textContent ?? "").trim(),
+        ok: r.top >= head.bottom - 1 && r.bottom <= pane.bottom + 1,
+      }
+    })
+
+async function cursorIs(page: Page, text: string) {
+  await expect.poll(() => cursorCell(page)).toBe(text)
+}
+
+async function cursorVisible(page: Page, text: string | RegExp) {
+  await expect
+    .poll(() => cursorFrame(page))
+    .toEqual({ text: typeof text === "string" ? text : expect.stringMatching(text), ok: true })
+}
+
+async function pickFile(page: Page, filter: string, path: string) {
+  const box = page.getByTestId("file-filter")
+  if (!(await box.isVisible())) await page.keyboard.press("/")
+  await box.fill(filter)
+  await treeFile(page, path).click()
+  await expect(page.getByTestId("diff-area")).toHaveAttribute("data-file", path)
+  await box.fill("")
+  // A focused filter swallows the cursor keys.
+  await box.blur()
+}
+
+test("Keyboard review", async ({ page, start }) => {
+  await page.setViewportSize({ width: 1400, height: 900 })
+  await start("epic-diff", { reloads: 1, shape: "merged" })
+  const area = page.getByTestId("diff-area")
+  const hints = page.getByTestId("diff-hints")
+  const views = page.getByTestId("view-toggle")
+  await openDiff(page, `#/e/${EPIC}`)
+  await views.getByRole("button", { name: "Unified" }).click()
+  await expect(area).toHaveAttribute("data-view", "unified")
+
+  await test.step("j and k move the cursor, v then j makes a range, Shift+j extends it", async () => {
+    await pickFile(page, "long", LONG_FILE)
+    await cursorIs(page, "// long 97")
+    await page.keyboard.press("j")
+    await cursorIs(page, "// long 98")
+    await page.keyboard.press("k")
+    await cursorIs(page, "// long 97")
+    await expect(hints).not.toContainText("end range")
+    await page.keyboard.press("v")
+    await page.keyboard.press("j")
+    await expect(hints).toContainText("end range")
+    await cursorIs(page, "// long 98")
+    await page.keyboard.press("Shift+j")
+    await cursorIs(page, "// long 99")
+    await page.keyboard.press("Escape")
+    await expect(hints).not.toContainText("end range")
+    await cursorIs(page, "// long 99")
+  })
+
+  await test.step("o on a gap expands it", async () => {
+    await expect(area.getByText("// long 9", { exact: true })).toHaveCount(0)
+    for (let i = 0; i < 2; i++) await page.keyboard.press("k")
+    await cursorIs(page, "// long 97")
+    await page.keyboard.press("o")
+    await expect(area.getByText("// long 9", { exact: true }).first()).toBeVisible()
+    await cursorIs(page, "// long 97")
+    // The opened lines are cursor rows now: k steps up into the gap and j back out of it.
+    await page.keyboard.press("k")
+    await cursorIs(page, "// long 96")
+    await page.keyboard.press("j")
+    await cursorIs(page, "// long 97")
+  })
+
+  await test.step("o loads the collapsed big file and a far jump keeps the cursor in view", async () => {
+    await pickFile(page, "big", BIG_FILE)
+    const load = area.getByRole("button", { name: "Load diff" })
+    await expect(load).toBeVisible()
+    await page.keyboard.press("o")
+    await expect(load).toHaveCount(0)
+    await cursorIs(page, "// generated 1")
+    for (let i = 0; i < 150; i++) await page.keyboard.press("j")
+    await cursorVisible(page, "// generated 151")
+  })
+
+  await test.step("Shift+j stops a range at 200 rows and shows the hint", async () => {
+    await page.keyboard.press("v")
+    for (let i = 0; i < 205; i++) await page.keyboard.press("Shift+j")
+    await expect(hints).toContainText("Range limit: 200 lines")
+    await cursorVisible(page, "// generated 350")
+    await page.keyboard.press("Escape")
+    await expect(hints).not.toContainText("Range limit")
+  })
+
+  const disclosure = page.getByTestId("commits-disclosure")
+  const stamped = disclosure.getByRole("button", { name: /^every-commit-stamped/ })
+
+  await test.step("narrowing to a commit keeps the cursor in view", async () => {
+    await disclosure.getByRole("button", { name: /^\d+ commits?$/ }).click()
+    await stamped.click()
+    await expect(stamped).toHaveAttribute("aria-current", "true")
+    await expect(area).toHaveAttribute("data-file", BIG_FILE)
+    const load = area.getByRole("button", { name: "Load diff" })
+    await expect(load).toBeVisible()
+    await page.keyboard.press("o")
+    await expect(load).toHaveCount(0)
+    await cursorVisible(page, /^\/\/ generated \d+$/)
+    await disclosure.getByRole("button", { name: /^All commits/ }).click()
+    await expect(stamped).not.toHaveAttribute("aria-current", "true")
+  })
+
+  await test.step("Split view: j walks the deleted lines, then the added lines", async () => {
+    await views.getByRole("button", { name: "Split" }).click()
+    await expect(area).toHaveAttribute("data-view", "split")
+    await pickFile(page, "claim", "internal/queue/claim.go")
+    await cursorIs(page, "// claim 40")
+    for (const text of ["// claim 41", "// claim 42", "// claim 43", "// claim 44"]) {
+      await page.keyboard.press("j")
+      await cursorIs(page, text)
+    }
+    // A range started on a deleted row stops at the last deleted row; it never crosses to added rows.
+    await page.keyboard.press("k")
+    await cursorIs(page, "// claim 43")
+    await page.keyboard.press("v")
+    await page.keyboard.press("j")
+    await cursorIs(page, "// claim 44")
+    await page.keyboard.press("j")
+    await cursorIs(page, "// claim 44")
+    await expect(hints).toContainText("end range")
+    await page.keyboard.press("Escape")
+    await expect(hints).not.toContainText("end range")
+    for (const n of [43, 44, 45, 46]) {
+      await page.keyboard.press("j")
+      await cursorIs(page, `// claim added ${n}`)
+    }
+    await cursorVisible(page, "// claim added 46")
+  })
+
+  await test.step("Wrap off: a jump to the long line leaves the scroll at the left edge", async () => {
+    await expect(page.getByTestId("wrap-toggle")).toHaveAttribute("aria-pressed", "false")
+    await pickFile(page, "guide", "docs/guide.md")
+    await cursorIs(page, "// guide.md 28")
+    for (let i = 0; i < 40 && !(await cursorCell(page))?.startsWith("xxxx"); i++)
+      await page.keyboard.press("j")
+    await cursorVisible(page, /^x{700}$/)
+    await expect
+      .poll(() =>
+        area
+          .locator("[data-code], [data-diffs]")
+          .evaluateAll((els) =>
+            [
+              document.querySelector('[data-testid="diff-pane"]')!.scrollLeft,
+              ...els.map((el) => el.scrollLeft),
+            ].every((x) => x === 0),
+          ),
+      )
+      .toBe(true)
+  })
+})

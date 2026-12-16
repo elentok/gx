@@ -149,6 +149,23 @@ func TestEpicDiffScenario_Merged(t *testing.T) {
 			t.Errorf("diff has no %q:\n%s", want, status)
 		}
 	}
+	// claim.go: new line 42 is context, 43-46 are added, old 43-44 are deleted.
+	patch := r.repoGit(t, "diff", "-U0", base, tip, "--", epicdiff.EpicDiffClaimFile)
+	for _, want := range []string{"@@ -43,2 +43,4 @@", "-// claim 43", "-// claim 44", "+// claim added 43", "+// claim added 46"} {
+		if !strings.Contains(patch, want) {
+			t.Errorf("claim patch has no %q:\n%s", want, patch)
+		}
+	}
+	if got := strings.Split(r.repoGit(t, "show", tip+":"+epicdiff.EpicDiffClaimFile), "\n")[41]; got != "// claim 42" {
+		t.Errorf("claim line 42 = %q, want the unchanged context line", got)
+	}
+	var longest int
+	for _, line := range strings.Split(r.repoGit(t, "show", tip+":"+epicdiff.EpicDiffGuideFile), "\n") {
+		longest = max(longest, len(line))
+	}
+	if longest < 600 {
+		t.Errorf("longest guide line = %d, want 600 or more", longest)
+	}
 	if got := r.repoGit(t, "show", tip+":"+epicdiff.EpicDiffBigFile); strings.Count(got, "\n") != epicdiff.EpicDiffBigLines-1 {
 		t.Errorf("big file has %d lines, want %d", strings.Count(got, "\n")+1, epicdiff.EpicDiffBigLines)
 	}
