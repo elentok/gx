@@ -13,7 +13,7 @@ This Milestone ships with no way to edit or remove a Comment, no Vi mode in the 
 Line cursor and range
 
 1. As a reviewer, I want `j` and `k` (or the arrow keys) to move a line cursor through the rows of the open file, so that I can read a diff without the mouse.
-2. As a reviewer, I want `j` and `k` to walk the same row order in Unified and Split view (in each change block, deleted rows first, then added rows), so that the keys do not depend on the view.
+2. As a reviewer, I want `j` and `k` to walk the same line order in Unified and Split view (in each change block, deleted lines first, then added lines, even where Split draws them side by side), so that the keys do not depend on the view.
 3. As a reviewer, I want the cursor row to end up visible after every move, including a jump to a row of a large file that is not drawn yet, so that I never lose the cursor.
 4. As a reviewer, I want `n`, `p` and `/` to keep their present behaviour and every review key to ignore text boxes and keys held with Ctrl, Meta or Alt, so that typing in a box or using a browser shortcut never moves the cursor.
 5. As a reviewer, I want `v` to start a range (then `j` and `k` extend it, `v` or `Esc` ends it) and `Shift+j` and `Shift+k` to extend one without `v`, so that I can select several lines fast.
@@ -126,7 +126,8 @@ Comment, Diff target and Fix prompt are new glossary terms (the glossary has no 
 ### Row model and cursor
 
 - A pure row model is built from each file's patch for Unified and Split view. It lists every row the Person can stand on: its file, part index, side, old line, new line, the row kind (deleted, added, context) and its gap state. The cursor and range are values over this model, not DOM reads. The model is the highest seam for the walking rules and is unit tested.
-- Row order in a change block: deleted rows first, then added rows, in both views. A context row has both old and new numbers.
+- Cursor order in a change block: deleted lines first, then added lines, in both views. A context row has both old and new numbers. This is the library's Unified order. In Split view the library draws deletion i and addition i side by side (one screen row per old/new pair), so after the last deleted line the cursor moves back up to the first added line. This is accepted: one order for both views keeps the keys view-independent (ticket 12 probe). The model records each row's Split row number (`getLineIndex(line, side)[1]`) because two cursor positions can share one scroll target.
+- The library's range draw in Split view also tints the paired cell of the other side, and it draws a new-side range across deleted rows without error (a mouse drag or an old saved Comment can pass one in). So gx draws its own range tint per cell from the row model, and the model never produces a new-side range that crosses a deleted row.
 - The cursor and selection live above the diff body. They hold the file, the part index (for a narrowed view with one patch per commit), the anchor and the head. They survive a worktree refetch, which unmounts the diff body and gives new snapshot SHAs.
 - A range has one side. A range that starts on a context row counts as the new side. A range on the old side may pass through context rows, using their old line numbers. A range stops at a row of the other side: `j` and `k` do nothing there. A range never leaves its part.
 - As a result a new-side range that starts on a context row above a change block with deleted rows stops at the first deleted row. The Person starts such a range on an added row instead.
@@ -239,6 +240,7 @@ Cursor and range (stories 1 to 12, 46)
 - Surfaces: the Diff page on scenario `epic-diff` (refs, Epic range) and `worktree-diff` (Worktree diff), Unified and Split.
 - Flows to run: "Diff page" (`epic-diff`) and "Worktree diff targets" (`worktree-diff`) still pass. Run the new "Keyboard review" for `j`, `k`, `v`, `Shift+j`, `o`, scroll into view on `big` and the narrowed view, Split order and the side stops, and the new "Worktree review targets and phone" for the cursor surviving the refetch.
 - CLI and server checks: none for these stories.
+- Model and component tests: in Split view with a change block of unequal deletions and additions, `j` walks all deleted lines then all added lines, and each row carries its Split row number; a new-side range never crosses a deleted row; the range tint covers only the range's own cells.
 - New flows or scenarios to write: both new flows (see New e2e flows). Mouse selection feeding the same state, and no cursor on binary or image files, are covered by the Diff page vitest tests and one step of "Keyboard review".
 - Look: Mock states `cursor-on-line` (wide and narrow).
 
