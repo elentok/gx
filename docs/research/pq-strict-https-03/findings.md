@@ -1,6 +1,6 @@
 # Ticket 03: browser TLS negotiation probe
 
-Isolated `gxfixture empty` instances, probe patch at `server/webtls/probe.go` (commit 36e384b9c, based on gx dafc30efc). "Default" is the server as shipped (TLS 1.2 minimum, Go default groups). "Strict" is TLS 1.3 only with hybrid groups only. The group is `ConnectionState.CurveID` read on the server. Firefox is not tested: a probe was denied (see the end).
+Isolated `gxfixture empty` instances, probe patch at `server/webtls/probe.go` (commit 36e384b9c, based on gx dafc30efc). "Default" is the server as shipped (TLS 1.2 minimum, Go default groups). "Strict" is TLS 1.3 only with hybrid groups only. The group is `ConnectionState.CurveID` read on the server. Firefox was run by the Person on 2026-12-16 (the agent's own Firefox probe was denied, see the end).
 
 ## Results
 
@@ -11,7 +11,7 @@ Isolated `gxfixture empty` instances, probe patch at `server/webtls/probe.go` (c
 | Playwright WebKit 27.2 (macOS 27.2 system TLS stack) | TLS 1.3, X25519MLKEM768 | TLS 1.3, X25519MLKEM768 |
 | curl 8.7.1 (LibreSSL/3.3.6) | TLS 1.3, X25519 | Refused (exit 35, `sslv3 alert handshake failure`) |
 | Go client, go1.27.4 (`go.mod` says 1.27.3) | TLS 1.3, X25519MLKEM768 | TLS 1.3, X25519MLKEM768 |
-| Firefox | waiting for the Person | waiting for the Person |
+| Firefox 162.0.1 (macOS app, fresh profile, run by the Person) | TLS 1.3, X25519MLKEM768 | TLS 1.3, X25519MLKEM768 |
 | Safari / `safaridriver` | not tried | not tried |
 
 Go client, forced cases:
@@ -40,7 +40,9 @@ What each client offers (logged ClientHello):
 ## Hybrid turned off
 
 - Chrome and Chromium: no switch found. The policy `PostQuantumKeyAgreementEnabled` is `deprecated: true`, `supported_on: chrome.*:116-146` (chromium `main`, `components/policy/resources/templates/policy_definitions/Miscellaneous/PostQuantumKeyAgreementEnabled.yaml`, fetched 2026-12-06). `net/base/features.cc` on `main` has no matching feature. On Chrome 158, `--disable-features=PostQuantumKyber,PostQuantumKeyAgreement,PostQuantumMlkem` did not change the ClientHello (guessed names, so not proof). No managed policy file was tried: it changes settings on the Person's Mac.
-- Firefox `security.tls.enable_kyber`: waiting for the Person.
+- Firefox 162.0.1 with `security.tls.enable_kyber` set to false: in `about:config` the pref exists. `security.tls.enable_mlkem` does not exist; only `security.tls.enable_mlkem1024` does (false). The ClientHello then offers `X25519, P-256, P-384, P-521` and no hybrid group. In strict mode the server log has `http: TLS handshake error from <ip:port>: tls: no key exchanges supported by both client and server`, once per connection, and the `tlsprobe hello` line shows the offered versions and groups. The browser page reads "Be careful. Something doesn't look right." / "It looks like this site is using old software with known security issues." with `Error Code: SSL_ERROR_NO_CYPHER_OVERLAP`. The text blames old software, not the server's strict setting. Default mode with the pref off was not run.
+- Firefox default ClientHello (pref on): `X25519MLKEM768, X25519, P-256, P-384, P-521`, versions TLS 1.3 and 1.2. It offers no `SecP256r1MLKEM768`, no `SecP384r1MLKEM1024` and no pure ML-KEM group, so a strict list of only those groups would lock Firefox out too.
+- With hybrid on, Firefox shows `SEC_ERROR_BAD_SIGNATURE` ("Peer's certificate has an invalid signature") for the fixture's untrusted root, in default and strict mode alike. The `negotiated` line is logged before that, so the key exchange had worked. The cause of that message (untrusted fixture root, or something about the certificate) was not investigated.
 - Substitute: the Go and curl rows are clients without hybrid. They show the server log and client error, not browser UI.
 
 ## Safari
@@ -69,7 +71,7 @@ What each client offers (logged ClientHello):
 
 Playwright Firefox 157.0 (builds 1555 and 1569) will not start here: even `firefox -CreateProfile` fails with `Could not find profile folder.`. Redirecting `HOME` and turning the sandbox off did not help. Release Firefox was downloaded from `download.mozilla.org` into scratch. Running its `--version` was denied by the classifier. The probe was not retried or reworded, and no other source was used.
 
-Waiting for the Person (the Firefox facts are not confirmed or inferred):
+Resolved: the Person ran Firefox 162.0.1 by hand against a probe instance (not headless and without `--screenshot`, because headless did nothing) and pasted screenshots. The agent read the server log from `$GXF_STATE_DIR/server.log`. Runs: a fresh profile in default mode, the same profile in strict mode, and a profile with `user.js` `security.tls.enable_kyber=false` in strict mode. The original request was:
 
 ```
 mkdir -p /tmp/ff-pq-probe-profile
