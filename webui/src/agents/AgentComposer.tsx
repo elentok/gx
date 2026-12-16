@@ -4,8 +4,17 @@ import { codexSkillHint } from "../design/chat"
 import { FooterLine } from "../design/FooterLine"
 import { ComposerImages } from "../design/ComposerImages"
 import { InterruptControl } from "../design/InterruptControl"
-import { postInterruptSession, stateToken, type InterruptSession } from "../design/open"
-import { promptable } from "../design/view"
+import { NextPromptStrip } from "../design/NextPromptStrip"
+import { MovedNote } from "../design/MovedNote"
+import { useNextPrompt } from "../design/useNextPrompt"
+import {
+  postInterruptSession,
+  postNextPrompt,
+  stateToken,
+  type InterruptSession,
+  type NextPromptCall,
+} from "../design/open"
+import { canSendNext, promptable } from "../design/view"
 import { useComposerImages } from "../design/useComposerImages"
 import { PromptBox } from "../ui/expandable-text/PromptBox"
 import type { PostPrompt } from "../design/prompt"
@@ -25,6 +34,7 @@ export function AgentComposer({
   connected,
   post,
   interrupt = postInterruptSession,
+  nextCall = postNextPrompt,
   onStale,
   reason,
   onSent,
@@ -39,11 +49,14 @@ export function AgentComposer({
   connected: boolean
   post?: PostPrompt
   interrupt?: InterruptSession
+  /** Tests inject a fake for the Next prompt's Edit, Cancel and Send now. */
+  nextCall?: NextPromptCall
   onStale?: () => void
   /** The line under the box; the caller decides the text. */
   reason?: string
   /** Called with the text once the server took the prompt, so the chat can show it before the transcript catches up. */
-  onSent?: (text: string, images: string[]) => void
+  /** `queued` is a Send next: the strip shows that text, so the chat log must not echo it. */
+  onSent?: (text: string, images: string[], queued: boolean) => void
   /** Tests inject fakes for the History list and pick calls. */
   historyCalls?: HistoryCalls
   /** Set while the composer is off: a card replaces the box and its buttons, and calls this to turn it on. */
@@ -55,7 +68,7 @@ export function AgentComposer({
   const box = useRef<HTMLDivElement>(null)
   const [text, setText] = useComposerDraft(session.id)
   const images = useComposerImages(session.id)
-  const { send, write, enabled, pending, refusal, error } = usePromptSend({
+  const { send, sendNext, write, enabled, nextEnabled, pending, refusal, error } = usePromptSend({
     session,
     lastMessage,
     connected,
@@ -63,8 +76,21 @@ export function AgentComposer({
     onStale,
     toastRefusal: false,
   })
-  // A Working session takes no prompt: Interrupt ends its turn and keeps the session.
+  // A Working session takes no plain send: Interrupt ends its turn and keeps the session.
   const working = session.status.state === "working" && !promptable(session)
+  const offersNext = canSendNext(session)
+  const {
+    next,
+    moved,
+    clearMoved,
+    onOp: onNextOp,
+  } = useNextPrompt(session, {
+    write,
+    text,
+    setText,
+    images,
+    nextCall,
+  })
   const history = useSessionHistory({
     enabled: !!session.offers_history,
     sessionId: session.id,
@@ -75,18 +101,53 @@ export function AgentComposer({
     calls: historyCalls,
   })
   const canSend = images.canSend(text)
-  const sendText = () =>
-    send({ text, ...images.payload }, () => {
-      onSent?.(text, images.readyIds)
-      setText("")
-      images.clear()
-    })
+  const sentWith = (queued: boolean) => () => {
+    onSent?.(text, images.readyIds, queued)
+    clearMoved()
+    setText("")
+    images.clear()
+  }
+  const sendText = () => send({ text, ...images.payload }, sentWith(false))
+  // The send_next post keeps the draft until the server took it, as a plain send does.
+  const sendNextText = () => sendNext({ text, ...images.payload }, sentWith(true))
   // A phone has no key send.
   const onSubmit = wide
     ? () => {
-        if (enabled && canSend) sendText()
+        if (!canSend) return
+        if (enabled) sendText()
+        else if (nextEnabled) sendNextText()
       }
     : undefined
+  const edit = (value: string) => {
+    clearMoved()
+    setText(value)
+  }
+
+  // On a phone the two buttons take half of a full-width row each, under the box.
+  const half = wide ? undefined : { flex: "1" }
+  const workingButtons = (
+    <>
+      <InterruptControl
+        connected={connected}
+        pending={pending}
+        buttonProps={{ ...phoneHeight, ...half }}
+        onConfirmOpen={onInterruptConfirm}
+        onInterrupt={() => write(() => interrupt({ id: session.id, state: stateToken(session) }))}
+      />
+      {offersNext && (
+        <Button
+          {...phoneHeight}
+          {...half}
+          data-mock-part="send-next"
+          disabled={!nextEnabled || !canSend}
+          onClick={sendNextText}
+        >
+          {pending && <Spinner size="sm" />}
+          Send next
+        </Button>
+      )}
+    </>
+  )
 
   // Messages sit inside the box: the caller's reason first, then the last refusal in red, then the Codex `$` hint.
   const failure = refusal ? refusalText(refusal) : error
@@ -116,51 +177,67 @@ export function AgentComposer({
       aria-label="Composer"
       data-mock-part="composer"
     >
+      {next && (
+        <NextPromptStrip
+          sessionId={session.id}
+          next={next}
+          promptable={promptable(session)}
+          disabled={!connected || pending}
+          onOp={onNextOp}
+        />
+      )}
       {onUnlock ? (
         <LockedComposer session={session} onUnlock={onUnlock} />
       ) : (
-        <ComposerImages
-          state={images}
-          gap="3"
-          tall={!wide}
-          afterAdd={history.button}
-          send={
-            working ? (
-              <InterruptControl
-                connected={connected}
-                pending={pending}
-                buttonProps={phoneHeight}
-                onConfirmOpen={onInterruptConfirm}
-                onInterrupt={() =>
-                  write(() => interrupt({ id: session.id, state: stateToken(session) }))
-                }
-              />
-            ) : (
-              <Button {...phoneHeight} disabled={!enabled || !canSend} onClick={sendText}>
-                {pending && <Spinner size="sm" />}
-                Send
-              </Button>
-            )
-          }
-        >
-          <PromptBox
-            rows={3}
-            label="Message"
-            name="chat-message"
-            title={`Message to ${session.name || session.id}`}
-            placeholder="Message the agent"
-            value={text}
-            onChange={setText}
-            onSubmit={onSubmit}
-            note={line ?? null}
-            footer={<FooterLine session={session} />}
-            completion={{
-              target: { sessionId: session.id },
-              harness: session.harness,
-              off: !enabled,
-            }}
-          />
-        </ComposerImages>
+        <>
+          <ComposerImages
+            state={images}
+            gap="3"
+            tall={!wide}
+            afterAdd={history.button}
+            send={
+              working ? (
+                !wide ? null : (
+                  workingButtons
+                )
+              ) : (
+                <Button {...phoneHeight} disabled={!enabled || !canSend} onClick={sendText}>
+                  {pending && <Spinner size="sm" />}
+                  Send
+                </Button>
+              )
+            }
+          >
+            {moved && <MovedNote />}
+            <PromptBox
+              rows={wide ? 3 : 2}
+              mockPart="prompt-box"
+              label="Message"
+              name="chat-message"
+              title={`Message to ${session.name || session.id}`}
+              placeholder={
+                session.status.state === "exited" || next?.held
+                  ? "Message the agent"
+                  : "Message the agent. It sends when the agent is idle."
+              }
+              value={text}
+              onChange={edit}
+              onSubmit={onSubmit}
+              note={line ?? null}
+              footer={<FooterLine session={session} />}
+              completion={{
+                target: { sessionId: session.id },
+                harness: session.harness,
+                off: !enabled && !nextEnabled,
+              }}
+            />
+          </ComposerImages>
+          {working && !wide && (
+            <Box display="flex" gap="2" data-testid="phone-send-row">
+              {workingButtons}
+            </Box>
+          )}
+        </>
       )}
       {history.popup}
     </Box>

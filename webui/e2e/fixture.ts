@@ -740,6 +740,8 @@ async function startFixture(
       })
       await fifo.write(`${JSON.stringify({ type: "agentfake_control", ...control })}\n`)
       await fifo.close()
+      // The fake exits without an ack.
+      if (control.action === "exit") return
       // A key sent before the fake handled the control would beat it.
       await expect
         .poll(async () => (await stat(ack).catch(() => ({ size: 0 }))).size)

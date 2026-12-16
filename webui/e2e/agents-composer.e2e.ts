@@ -190,6 +190,136 @@ test("93. Shared draft (+189, +194)", async ({ page, start }) => {
   await agentsPage.close()
 })
 
+const nextStrip = (page: Page) => page.getByRole("group", { name: "Next prompt" })
+const stripButton = (page: Page, name: string) =>
+  nextStrip(page).getByRole("button", { name, exact: true })
+
+/** Types into the Message box and presses Send next. */
+async function sendNext(page: Page, text: string) {
+  await messageBox(page).fill(text)
+  await composer(page).getByRole("button", { name: "Send next", exact: true }).click()
+}
+
+test("265. Next prompt", async ({ page, start }) => {
+  const fixture = await start("next-prompt")
+  const all = await sessions(fixture)
+  const chat = all.find((s) => !s.design && s.status.state === "working")!
+  const designSession = all.find((s) => s.design)!
+  const conv = (await chatOf(fixture, chat.id)).conversation_id
+  await page.setViewportSize({ width: 900, height: 800 })
+  await go(page, `#/agents/${chat.id}`)
+  await expect(messageBox(page)).toHaveAttribute("placeholder", /sends when the agent is idle/)
+
+  // Send next shows the amber strip and empties the box; a second one joins it with the divider and the join line.
+  await sendNext(page, "first next")
+  await expect(nextStrip(page)).toContainText("sends when the agent is idle")
+  await expect(nextStrip(page)).toContainText("first next")
+  await expect(messageBox(page)).toHaveValue("")
+  await expect(stripButton(page, "Send now")).toHaveCount(0)
+  await sendNext(page, "second next")
+  await expect(nextStrip(page).getByRole("separator")).toHaveCount(1)
+  await expect(nextStrip(page)).toContainText("first next")
+  await expect(nextStrip(page)).toContainText("second next")
+  await expect(nextStrip(page)).toContainText("Added to your Next prompt. One turn will run.")
+
+  // A second page shows the same strip and loses it when this page cancels.
+  const other = await freshVisit(page, `/#/agents/${chat.id}`)
+  await expect(nextStrip(other)).toContainText("second next")
+
+  // Edit moves the text and its images back into the box, with the moved note, and the strip goes.
+  await stripButton(page, "Edit").click()
+  await expect(nextStrip(page)).toHaveCount(0)
+  await expect(composer(page).getByText(/Edit moved your Next prompt back/)).toBeVisible()
+  await expect(messageBox(page)).toHaveValue(/first next\s+second next/)
+  await expect(nextStrip(other)).toHaveCount(0)
+
+  // Images sent with a Next prompt come back into the box.
+  await messageBox(page).fill("with pictures")
+  await addInput(page).setInputFiles([png(1), png(2)])
+  await expect(thumbs(page)).toHaveCount(2)
+  await composer(page).getByRole("button", { name: "Send next", exact: true }).click()
+  await expect(nextStrip(page)).toContainText("with pictures")
+  await expect(thumbs(page)).toHaveCount(0)
+  await stripButton(page, "Edit").click()
+  await expect(messageBox(page)).toHaveValue("with pictures")
+  await expect(thumbs(page)).toHaveCount(2)
+
+  // Cancel drops the Next prompt with no confirm, on both pages.
+  await composer(page).getByRole("button", { name: "Send next", exact: true }).click()
+  await expect(nextStrip(page)).toBeVisible()
+  await expect(nextStrip(other)).toBeVisible()
+  await stripButton(page, "Cancel").click()
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await expect(nextStrip(page)).toHaveCount(0)
+  await expect(nextStrip(other)).toHaveCount(0)
+  await other.close()
+
+  // Interrupt keeps the Next prompt held: "waiting, not sent" with Send now, and the box offers plain Send.
+  // The [slow] marker keeps the turn Send now starts Working until the flow cues it.
+  await sendNext(page, "after interrupt [slow]")
+  await expect(nextStrip(page)).toBeVisible()
+  await composer(page).getByRole("button", { name: "Interrupt", exact: true }).click()
+  await page
+    .getByRole("alertdialog", nav("Interrupt the agent?"))
+    .getByRole("button", { name: "Interrupt", exact: true })
+    .click()
+  await expect(nextStrip(page)).toContainText("waiting, not sent")
+  await expect(stripButton(page, "Send now")).toBeVisible()
+  await expect(stripButton(page, "Edit")).toBeVisible()
+  await expect(stripButton(page, "Cancel")).toBeVisible()
+  await expect(sendButton(page)).toBeVisible()
+
+  // Send now delivers the held text as one message.
+  await stripButton(page, "Send now").click()
+  await expect(nextStrip(page)).toHaveCount(0)
+  await expect.poll(() => fixture.input(conv)).toContain("after interrupt")
+
+  // The strip at 390px: the buttons sit in a row under the box.
+  await sendNext(page, "phone next [slow]")
+  await page.setViewportSize({ width: 390, height: 800 })
+  await expect(nextStrip(page)).toContainText("phone next")
+  await expect
+    .poll(async () => {
+      const box = await nextStrip(page).boundingBox()
+      return box !== null && box.x >= 0 && box.x + box.width <= 390
+    })
+    .toBe(true)
+  await expect(page.getByTestId("phone-send-row")).toBeVisible()
+  await page.setViewportSize({ width: 900, height: 800 })
+
+  // When the turn ends the waiting Next prompt goes out as one user message.
+  await fixture.controlClaude(conv, { action: "finish" })
+  await expect(nextStrip(page)).toHaveCount(0)
+  await expect.poll(() => fixture.input(conv)).toContain("phone next [slow]")
+
+  // The Design session shows the strip with the Auto-advance note and the same placeholder.
+  await go(page, "#/d/demo:design-epic")
+  await page.getByRole("button", nav("Note")).click()
+  const designBox = page.getByRole("textbox", { name: "Message" })
+  await expect(designBox).toHaveAttribute("placeholder", /sends when the agent is idle/)
+  await designBox.fill("design next")
+  await page.getByRole("button", { name: "Send next", exact: true }).click()
+  await expect(nextStrip(page)).toContainText("Auto-advance will not start")
+  await stripButton(page, "Cancel").click()
+  await expect(nextStrip(page)).toHaveCount(0)
+  expect(designSession.id).not.toBe(chat.id)
+
+  // A crash leaves the strip held with Edit and Cancel; Restore keeps it held until Send now.
+  await go(page, `#/agents/${chat.id}`)
+  await sendNext(page, "held through exit")
+  await expect(nextStrip(page)).toBeVisible()
+  await fixture.controlClaude(conv, { action: "exit", code: 1 })
+  await expect(nextStrip(page)).toContainText("waiting, not sent")
+  await expect(stripButton(page, "Send now")).toHaveCount(0)
+  await expect(stripButton(page, "Edit")).toBeVisible()
+  await expect(stripButton(page, "Cancel")).toBeVisible()
+  await page.getByRole("button", { name: "Restore", exact: true }).click()
+  await expect(stripButton(page, "Send now")).toBeVisible()
+  await expect(nextStrip(page)).toContainText("waiting, not sent")
+  await stripButton(page, "Send now").click()
+  await expect(nextStrip(page)).toHaveCount(0)
+})
+
 /** Opens the header "..." menu and clicks its Promote to Design item. */
 async function promote(page: Page) {
   await moreActions(page).click()

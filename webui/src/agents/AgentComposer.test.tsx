@@ -2,7 +2,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import { MemoryRouter } from "react-router"
 import { afterEach, expect, test, vi } from "vitest"
 import { ConnectionContext, type Connection } from "../connection"
-import type { InterruptSession } from "../design/open"
+import type { InterruptSession, NextPromptCall } from "../design/open"
 import type { PostPrompt } from "../design/prompt"
 import type { SessionInfo } from "../generated/server"
 import { typeInLargeEditor } from "../ui/expandable-text/testing"
@@ -40,6 +40,8 @@ function render(
     reason?: string
     wide?: boolean
     historyCalls?: HistoryCalls
+    nextCall?: NextPromptCall
+    onSent?: (text: string, images: string[], queued?: boolean) => void
   } = {},
 ) {
   return renderThemed(
@@ -52,6 +54,8 @@ function render(
             post={over.post}
             reason={over.reason}
             historyCalls={over.historyCalls}
+            nextCall={over.nextCall}
+            onSent={over.onSent}
           />
         </WideContext.Provider>
       </MemoryRouter>
@@ -117,6 +121,7 @@ test("a Working session swaps Send for Interrupt, posting the state token after 
   fireEvent.change(box(), { target: { value: "hi" } })
   expect((box() as HTMLTextAreaElement).value).toBe("hi")
   expect(screen.queryByRole("button", { name: "Send" })).toBeNull()
+  expect(screen.getByRole("button", { name: "Send next" })).toBeTruthy()
   fireEvent.click(screen.getByRole("button", { name: "Interrupt" }))
   const confirm = await screen.findByRole("alertdialog", { name: "Interrupt the agent?" })
   expect(interrupt).not.toHaveBeenCalled()
@@ -199,7 +204,9 @@ const cmdEnter = (el: HTMLElement, mod: "metaKey" | "ctrlKey" = "metaKey") =>
 
 test("the placeholder is neutral (iOS reads names as contact fields) and no hairline tops the composer", () => {
   render()
-  expect((box() as HTMLTextAreaElement).placeholder).toBe("Message the agent")
+  const field = box() as HTMLTextAreaElement
+  expect(field.placeholder).toBe("Message the agent. It sends when the agent is idle.")
+  for (const text of [field.placeholder, field.name, "Message"]) expect(text).not.toMatch(/name/i)
   expect(getComputedStyle(screen.getByRole("form", { name: "Composer" })).borderTopWidth).not.toBe(
     "1px",
   )
@@ -421,6 +428,7 @@ test.each([
   cleanup()
   render({ s: chat({ status: { state: "working" } as SessionInfo["status"] }), wide })
   expect(heightOf("Interrupt")).toBe(height)
+  expect(heightOf("Send next")).toBe(height)
 })
 
 test("a pick sends the unsent content, fills text and images, shows notices, focuses the box", async () => {
@@ -476,4 +484,350 @@ test("a pick notice clears on the next edit and the Codex hint shows again", asy
   fireEvent.change(box(), { target: { value: "/gx-design xy" } })
   await waitFor(() => expect(screen.queryByText("1 image missing")).toBeNull())
   expect(screen.getByText(HINT)).toBeTruthy()
+})
+
+const working = (over: Partial<SessionInfo> = {}) => ({ ...session("working"), ...over })
+const nextButton = () => screen.queryByRole("button", { name: "Send next" })
+
+test("a Working turn enables the box with Interrupt and Send next; Idle shows plain Send", () => {
+  render({ s: working() })
+  expect((box() as HTMLTextAreaElement).disabled).toBe(false)
+  expect(screen.getByRole("button", { name: "Interrupt" })).toBeTruthy()
+  expect(nextButton()).toBeTruthy()
+  cleanup()
+  render({ s: session("idle") })
+  expect(send()).toBeTruthy()
+  expect(nextButton()).toBeNull()
+})
+
+test("Send next posts the flag and no last message; a plain Send keeps the last message", async () => {
+  const post = vi.fn<PostPrompt>(async () => ok)
+  renderThemed(
+    <ConnectionContext.Provider value={conn}>
+      <MemoryRouter>
+        <WideContext.Provider value={true}>
+          <AgentComposer session={working()} lastMessage="m1" connected post={post} />
+        </WideContext.Provider>
+      </MemoryRouter>
+    </ConnectionContext.Provider>,
+  )
+  fireEvent.change(box(), { target: { value: "later" } })
+  fireEvent.click(nextButton()!)
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+  const body = post.mock.calls[0][0]
+  expect(body).toMatchObject({ id: "s-a", text: "later", send_next: true })
+  expect(body.last_message).toBeUndefined()
+  await waitFor(() => expect((box() as HTMLTextAreaElement).value).toBe(""))
+  cleanup()
+  const plain = vi.fn<PostPrompt>(async () => ok)
+  renderThemed(
+    <ConnectionContext.Provider value={conn}>
+      <MemoryRouter>
+        <WideContext.Provider value={true}>
+          <AgentComposer session={session("idle")} lastMessage="m1" connected post={plain} />
+        </WideContext.Provider>
+      </MemoryRouter>
+    </ConnectionContext.Provider>,
+  )
+  fireEvent.change(box(), { target: { value: "now" } })
+  fireEvent.click(send())
+  await waitFor(() => expect(plain).toHaveBeenCalledTimes(1))
+  expect(plain.mock.calls[0][0]).toMatchObject({ last_message: "m1" })
+  expect(plain.mock.calls[0][0].send_next).toBeUndefined()
+})
+
+test("Send next reports the send as queued, so the chat log adds no sent bubble; a plain Send does not", async () => {
+  const post = vi.fn<PostPrompt>(async () => ok)
+  const onSent = vi.fn<(text: string, images: string[], queued?: boolean) => void>()
+  const view = render({ s: working(), post, onSent })
+  fireEvent.change(box(), { target: { value: "later" } })
+  fireEvent.click(nextButton()!)
+  await waitFor(() => expect(onSent).toHaveBeenCalledTimes(1))
+  expect(onSent.mock.calls[0][2]).toBe(true)
+  view.unmount()
+  onSent.mockClear()
+  render({ s: session("idle"), post, onSent })
+  fireEvent.change(box(), { target: { value: "now" } })
+  fireEvent.click(send())
+  await waitFor(() => expect(onSent).toHaveBeenCalledTimes(1))
+  expect(onSent.mock.calls[0][2]).toBeFalsy()
+})
+
+test("Cmd+Enter in the box while Working sends next", async () => {
+  const post = vi.fn<PostPrompt>(async () => ok)
+  render({ s: working(), post })
+  fireEvent.change(box(), { target: { value: "key" } })
+  cmdEnter(box())
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+  expect(post.mock.calls[0][0]).toMatchObject({ text: "key", send_next: true })
+})
+
+test.each([
+  ["blocked", {}],
+  ["rate-limited", {}],
+  ["starting", {}],
+  ["exited", {}],
+  ["working", { status: { state: "working", background: true } }],
+  ["working", { queue: true }],
+])("%s offers no Send next (%j)", (state, over) => {
+  render({ s: { ...session(state), ...over } as SessionInfo })
+  expect(nextButton()).toBeNull()
+})
+
+test("a Working Queue agent keeps Interrupt, shows no strip, and Idle shows plain Send", () => {
+  const next = { text: "waiting text" }
+  render({ s: working({ queue: true, next }) })
+  expect(screen.getByRole("button", { name: "Interrupt" })).toBeTruthy()
+  expect(screen.queryByText("waiting text")).toBeNull()
+  cleanup()
+  render({ s: session("idle") })
+  expect(send()).toBeTruthy()
+})
+
+test("a Next prompt shows in the strip only, with its images; Cancel posts at once", async () => {
+  const nextCall = vi.fn<NextPromptCall>(async () => ({}))
+  render({ s: working({ next: { text: "the full text", images: ["i1", "i2"] } }), nextCall })
+  expect(screen.getByText("NEXT PROMPT")).toBeTruthy()
+  expect(screen.getByText(/sends when the agent is idle/)).toBeTruthy()
+  expect(screen.getAllByText("the full text")).toHaveLength(1)
+  expect(document.querySelectorAll("[aria-label=Images] > div")).toHaveLength(2)
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
+  await waitFor(() => expect(nextCall).toHaveBeenCalledWith({ id: "s-a", op: "cancel" }))
+})
+
+test("Edit puts the Next prompt before the draft, hands back its images and shows the note", async () => {
+  const next = { text: "queued", images: ["i1"] }
+  const nextCall = vi.fn<NextPromptCall>(async () => ({ next }))
+  render({ s: working({ next }), nextCall })
+  fireEvent.change(box(), { target: { value: "draft" } })
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }))
+  await waitFor(() => expect((box() as HTMLTextAreaElement).value).toBe("queued\n\ndraft"))
+  expect(nextCall).toHaveBeenCalledWith({ id: "s-a", op: "edit" })
+  expect(
+    screen.getByText("Edit moved your Next prompt back into the box. It is no longer waiting."),
+  ).toBeTruthy()
+  expect(JSON.parse(localStorage.getItem("gx.draft.images.s-a") ?? "[]")[0].id).toBe("i1")
+  fireEvent.change(box(), { target: { value: "typed" } })
+  expect(screen.queryByText(/Edit moved your Next prompt/)).toBeNull()
+})
+
+test("a refused Edit or Cancel shows the server's notice and moves nothing", async () => {
+  const nextCall = vi.fn<NextPromptCall>(async () => ({
+    refused: true,
+    reason: "no-next-prompt",
+    message: "Nothing is waiting.",
+  }))
+  render({ s: working({ next: { text: "queued" } }), nextCall })
+  fireEvent.change(box(), { target: { value: "draft" } })
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }))
+  await screen.findByText("Nothing is waiting.")
+  expect((box() as HTMLTextAreaElement).value).toBe("draft")
+  expect(screen.getByText("queued")).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
+  await waitFor(() => expect(nextCall).toHaveBeenCalledWith({ id: "s-a", op: "cancel" }))
+  expect(screen.getAllByText("Nothing is waiting.").length).toBeGreaterThan(0)
+  expect((box() as HTMLTextAreaElement).value).toBe("draft")
+  expect(screen.getByText("queued")).toBeTruthy()
+})
+
+test("Edit adds the Next prompt's images after the ones already attached", async () => {
+  const next = { text: "queued", images: ["n1"] }
+  let edited = false
+  const nextCall = vi.fn<NextPromptCall>(async () => {
+    edited = true
+    return { next }
+  })
+  localStorage.setItem("gx.draft.images.s-a", JSON.stringify([{ key: "k-a1", id: "a1" }]))
+  render({ s: working({ next }), nextCall })
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }))
+  await waitFor(() => expect(edited).toBe(true))
+  await waitFor(() =>
+    expect(
+      JSON.parse(localStorage.getItem("gx.draft.images.s-a") ?? "[]").map(
+        (e: { id: string }) => e.id,
+      ),
+    ).toEqual(["a1", "n1"]),
+  )
+  expect((box() as HTMLTextAreaElement).value).toBe("queued")
+})
+
+test("a Next prompt with images shows one read-only thumbnail each; none shows no row", () => {
+  render({ s: working({ next: { text: "t", images: ["i1", "i2"] } }) })
+  const strip = screen.getByRole("group", { name: "Next prompt" })
+  expect(strip.querySelectorAll("[aria-label=Images] > div")).toHaveLength(2)
+  expect(within(strip).queryByRole("button", { name: /remove/i })).toBeNull()
+  cleanup()
+  render({ s: working({ next: { text: "t" } }) })
+  const bare = screen.getByRole("group", { name: "Next prompt" })
+  expect(bare.querySelector("[aria-label=Images]")).toBeNull()
+})
+
+test("an Exited session keeps the strip: held label, Edit and Cancel, no Send now, no waiting text", () => {
+  render({ s: { ...session("exited"), next: { text: "t" } } })
+  const strip = screen.getByRole("group", { name: "Next prompt" })
+  expect(within(strip).getByText(/waiting, not sent/)).toBeTruthy()
+  expect(within(strip).getByRole("button", { name: "Edit" })).toBeTruthy()
+  expect(within(strip).getByRole("button", { name: "Cancel" })).toBeTruthy()
+  expect(within(strip).queryByRole("button", { name: "Send now" })).toBeNull()
+  expect(screen.queryByText(/sends when the agent is idle/)).toBeNull()
+})
+
+test("the strip shows above the locked card when the composer is off", () => {
+  renderThemed(
+    <ConnectionContext.Provider value={conn}>
+      <MemoryRouter>
+        <AgentComposer
+          session={{ ...session("exited"), next: { text: "t", held: true } }}
+          connected
+          onUnlock={() => {}}
+        />
+      </MemoryRouter>
+    </ConnectionContext.Provider>,
+  )
+  expect(screen.getByRole("group", { name: "Next prompt" })).toBeTruthy()
+  expect(screen.getByText("Composer off")).toBeTruthy()
+})
+
+test("a held Next prompt shows Send now before Edit and Cancel only while promptable", async () => {
+  const nextCall = vi.fn<NextPromptCall>(async () => ({}))
+  const held = { text: "held text", held: true }
+  render({ s: { ...session("idle"), next: held }, nextCall })
+  expect(screen.getByText(/waiting, not sent/)).toBeTruthy()
+  const names = screen
+    .getAllByRole("button")
+    .map((b) => b.textContent)
+    .filter((t) => ["Send now", "Edit", "Cancel"].includes(t ?? ""))
+  expect(names).toEqual(["Send now", "Edit", "Cancel"])
+  fireEvent.click(screen.getByRole("button", { name: "Send now" }))
+  await waitFor(() => expect(nextCall).toHaveBeenCalledWith({ id: "s-a", op: "send-now" }))
+  cleanup()
+  render({ s: { ...session("exited"), next: held } })
+  expect(screen.queryByRole("button", { name: "Send now" })).toBeNull()
+  expect(screen.getByRole("button", { name: "Edit" })).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy()
+})
+
+test.each(["working", "blocked"])(
+  "a held Next prompt on a %s session shows Edit and Cancel and no Send now",
+  (state) => {
+    render({ s: { ...session(state), next: { text: "held text", held: true } } })
+    expect(screen.getByText(/waiting, not sent/)).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Send now" })).toBeNull()
+    expect(screen.getByRole("button", { name: "Edit" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy()
+  },
+)
+
+test("after Interrupt the box shows plain Send, no Send next or Interrupt, beside the held strip", () => {
+  render({ s: { ...session("idle"), next: { text: "held text", held: true } } })
+  expect(send()).toBeTruthy()
+  expect(nextButton()).toBeNull()
+  expect(screen.queryByRole("button", { name: "Interrupt" })).toBeNull()
+})
+
+test("a held Next prompt shows the plain placeholder, a waiting one the idle hint", () => {
+  const held = render({ s: { ...session("idle"), next: { text: "held text", held: true } } })
+  expect((box() as HTMLTextAreaElement).placeholder).toBe("Message the agent")
+  held.unmount()
+  render({ s: working({ next: { text: "waiting text" } }) })
+  expect((box() as HTMLTextAreaElement).placeholder).toBe(
+    "Message the agent. It sends when the agent is idle.",
+  )
+})
+
+test("a refused Send now shows the notice and keeps the held strip", async () => {
+  const nextCall = vi.fn<NextPromptCall>(async () => ({
+    refused: true,
+    reason: "session-not-idle",
+    message: "The agent is busy.",
+  }))
+  render({ s: { ...session("idle"), next: { text: "held text", held: true } }, nextCall })
+  fireEvent.click(screen.getByRole("button", { name: "Send now" }))
+  await screen.findByText("The agent is busy.")
+  expect(nextCall).toHaveBeenCalledTimes(1)
+  expect(screen.getByText(/waiting, not sent/)).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Send now" })).toBeTruthy()
+})
+
+test("a Send next joining a held Next prompt makes it waiting: waiting label, no Send now", () => {
+  const post = vi.fn<PostPrompt>(async () => ({}))
+  const held = { text: "held text", held: true }
+  const view = render({ s: working({ next: held }), post })
+  fireEvent.change(box(), { target: { value: "more" } })
+  fireEvent.click(nextButton()!)
+  expect(post).toHaveBeenCalledWith(expect.objectContaining({ send_next: true }))
+  view.unmount()
+  render({ s: working({ next: { text: "held text\n\nmore", parts: ["held text", "more"] } }) })
+  expect(screen.getByText(/sends when the agent is idle/)).toBeTruthy()
+  expect(screen.queryByText(/waiting, not sent/)).toBeNull()
+  expect(screen.queryByRole("button", { name: "Send now" })).toBeNull()
+})
+
+const joinedNext = { text: "first\n\nsecond", parts: ["first", "second"], images: ["i1"] }
+const refused = (reason: string, message: string) =>
+  ({ refused: true, reason, message }) as Awaited<ReturnType<PostPrompt>>
+
+test("a joined Next prompt shows both parts, the blank line divider and the one-turn line", () => {
+  render({ s: working({ next: joinedNext }) })
+  const strip = screen.getByRole("group", { name: "Next prompt" })
+  expect(within(strip).getByText("first")).toBeTruthy()
+  expect(within(strip).getByText("second")).toBeTruthy()
+  expect(within(strip).getByRole("separator").textContent).toBe("blank line")
+  expect(within(strip).getByText("Added to your Next prompt. One turn will run.")).toBeTruthy()
+  cleanup()
+  render({ s: working({ next: { text: "solo" } }) })
+  expect(screen.queryByRole("separator")).toBeNull()
+  expect(screen.queryByText(/One turn will run/)).toBeNull()
+})
+
+test.each([
+  ["slash join", "next-prompt-slash", "Server says: a slash line never joins."],
+  ["box send", "session-not-idle", "Server says: use Send now, Edit or Cancel."],
+  ["image limit", "too-many-images", "Server says: too many images."],
+])(
+  "a refused %s shows the server's notice, keeps the box and the Next prompt",
+  async (_n, reason, message) => {
+    const post = vi.fn<PostPrompt>(async () => refused(reason, message))
+    render({ s: working({ next: joinedNext }), post })
+    await addImages("i2")
+    fireEvent.change(box(), { target: { value: "draft" } })
+    fireEvent.click(nextButton()!)
+    await screen.findByText(message)
+    expect((box() as HTMLTextAreaElement).value).toBe("draft")
+    expect(screen.getByText("1 of 10 images")).toBeTruthy()
+    expect(
+      within(screen.getByRole("group", { name: "Next prompt" })).getByText("first"),
+    ).toBeTruthy()
+  },
+)
+
+test("after Edit the box holds the Next prompt's images with its own; the send limit refuses and keeps both", async () => {
+  const ids = Array.from({ length: 6 }, (_, i) => `n${i}`)
+  const next = { text: "queued", images: ids }
+  const nextCall = vi.fn<NextPromptCall>(async () => ({ next }))
+  const post = vi.fn<PostPrompt>(async () =>
+    refused("too-many-images", "Server says: at most 10 images."),
+  )
+  render({ s: working({ next }), nextCall, post })
+  await addImages("a", "b", "c", "d", "e")
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }))
+  await screen.findByText("11 of 10 images")
+  fireEvent.click(nextButton()!)
+  await screen.findByText("Server says: at most 10 images.")
+  expect((box() as HTMLTextAreaElement).value).toBe("queued")
+  expect(screen.getByText("11 of 10 images")).toBeTruthy()
+})
+
+test("on a phone the strip and the Interrupt and Send next row are full width with 44px buttons", () => {
+  render({ s: working({ next: joinedNext }), wide: false })
+  const row = screen.getByTestId("phone-send-row")
+  for (const name of ["Interrupt", "Send next"]) {
+    const b = within(row).getByRole("button", { name })
+    expect(getComputedStyle(b).height).toBe("44px")
+    expect(getComputedStyle(b).flexGrow).toBe("1")
+  }
+  expect(screen.getByRole("group", { name: "Next prompt" }).parentElement).toBe(
+    screen.getByRole("form", { name: "Composer" }),
+  )
+  expect(getComputedStyle(screen.getByRole("button", { name: "Edit" })).height).not.toBe("44px")
 })

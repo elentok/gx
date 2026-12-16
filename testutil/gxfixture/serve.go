@@ -410,7 +410,7 @@ func (f *fixture) openDesign(ctx context.Context, sc scenario, addr string) erro
 		err = seeder.waitTurn(id, "idle after its opening Grilling round", true, idleWithGrillingRound)
 	} else {
 		err = seeder.waitFor(id, "past its opening turn", func(si wire.SessionInfo, _ wire.SessionChatResponse) bool {
-			return si.Status.State != wire.SessionStarting && si.Status.State != wire.SessionWorking
+			return si.Status.State != wire.SessionStarting && (sc.DesignHold || si.Status.State != wire.SessionWorking)
 		})
 	}
 	if err != nil {

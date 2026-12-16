@@ -19,6 +19,14 @@ const byNewestRun = (a: SessionInfo, b: SessionInfo) =>
 export const promptable = (s: SessionInfo) =>
   s.status.state === "idle" || (s.status.state === "working" && !!s.status.background)
 
+/** Send next is offered while a turn runs: Working with no background work, and not a Queue agent. */
+export const canSendNext = (s: SessionInfo) =>
+  s.status.state === "working" && !s.status.background && !s.queue
+
+/** The Next prompt the strip shows: none for a Queue agent, and held while Exited, which cannot send. */
+export const nextOf = (s: SessionInfo) =>
+  s.queue || !s.next ? undefined : { ...s.next, held: s.next.held || s.status.state === "exited" }
+
 export const liveSessions = (address: string, sessions: SessionInfo[]) =>
   sessions.filter((s) => designOf(s) === address && s.status.state !== "exited").sort(byNewestRun)
 

@@ -154,6 +154,7 @@ var routeVerbs = map[string]string{
 	"POST /v1/sessions/mark-read":               "agents mark-read",
 	"POST /v1/sessions/dismiss":                 "agents dismiss",
 	"POST /v1/sessions/dismiss-notice":          "agents dismiss-notice",
+	"POST /v1/sessions/next-prompt":             "agents next-prompt",
 	"POST /v1/sessions/focus":                   "agents report-focus",
 	"POST /v1/sessions/show":                    "agents focus",
 	"POST /v1/sessions/actionable":              "agent actionable",

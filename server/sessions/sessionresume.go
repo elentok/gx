@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/elentok/gx/server/sessions/chat"
 	"github.com/elentok/gx/server/wire"
 
 	"github.com/elentok/gx/agentrunner"
@@ -57,6 +58,7 @@ func (rs *Resumer) ResumeSession(req wire.SessionResumeRequest) (wire.SessionRes
 		return res, nil
 	}
 	meta.RestoredAt = time.Now()
+	chat.HoldNext(meta.NextPrompt)
 	if err := rs.startResumedHolder(dir, &meta, time.Time{}); err != nil {
 		rs.mg.endFailedStart(dir, &meta)
 		return wire.SessionResult{}, err

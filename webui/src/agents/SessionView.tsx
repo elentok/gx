@@ -286,8 +286,9 @@ export function SessionView({
           connected={connected && chatty && !locked && !session.login_hold}
           lastMessage={chat?.messages.at(-1)?.id}
           onStale={refetch}
-          onSent={(sent, images) => {
+          onSent={(sent, images, queued) => {
             chatView.toChat()
+            if (queued) return
             const echo = { text: stripChips(sent), images }
             if (session.harness === "codex" && echo.text === "/clear" && images.length === 0) {
               setCleared({ sessionId: session.id, conversationId: chat?.conversation_id ?? "" })

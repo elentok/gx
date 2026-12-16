@@ -182,6 +182,7 @@ packages:
       - healthreport.go
       - hostedfiles.go
       - migrate.go
+      - nextprompt.go
       - restart.go
       - schedules.go
       - settingspage.go

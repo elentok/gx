@@ -292,15 +292,138 @@ test("opening the composer focuses the Message textarea", async () => {
   expect(document.activeElement).toBe(box)
 })
 
-test("the composer is disabled while the session is Working", async () => {
+test("the composer box is enabled while the session is Working, with Send next and no Continue", async () => {
+  const post = vi.fn<PostPrompt>(async () => ok)
+  render({ state: "working", post, chat: chatOf({ next: runEnd }) })
+  const box = await openNote()
+  expect(box.disabled).toBe(false)
+  expect(box.placeholder).toBe("Message the agent. It sends when the agent is idle.")
+  expect(box.placeholder).not.toMatch(/name/i)
+  expect(screen.queryByRole("button", { name: /Continue/ })).toBeNull()
+  fireEvent.change(box, { target: { value: "later" } })
+  fireEvent.click(screen.getByRole("button", { name: "Send next" }))
+  await waitFor(() => expect(post).toHaveBeenCalled())
+  expect(post.mock.calls[0][0]).toMatchObject({ text: "later", send_next: true })
+  expect(post.mock.calls[0][0].last_message).toBeUndefined()
+})
+
+test("Send next shows only for a Working turn without background work, and not in a round", async () => {
+  render({ state: "working", background: true })
+  await openNote()
+  expect(screen.queryByRole("button", { name: "Send next" })).toBeNull()
+  cleanup()
+  render({ state: "blocked" })
+  await openNote()
+  expect(screen.queryByRole("button", { name: "Send next" })).toBeNull()
+  cleanup()
+  render({ state: "working", chat: chatOf({ round: [askCard(1)] }) })
+  await screen.findByRole("button", { name: "Interrupt" })
+  expect(screen.queryByRole("button", { name: "Send next" })).toBeNull()
+})
+
+test("the Next prompt strip carries the Design line; Edit opens the closed Note and fills it", async () => {
+  const next = { text: "queued text" }
+  const fetchSpy = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async () => new Response(JSON.stringify({ next }), { status: 200 }))
+  render({ state: "working", auto: { next } })
+  expect(await screen.findByText(/Auto-advance will not start/)).toBeTruthy()
+  expect(screen.getByText("queued text")).toBeTruthy()
+  expect(screen.queryByLabelText("Message")).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }))
+  const box = (await screen.findByLabelText("Message")) as HTMLTextAreaElement
+  await waitFor(() => expect(box.value).toBe("queued text"))
+  fetchSpy.mockRestore()
+})
+
+test.each(["working", "idle"])(
+  "Edit in a %s session opens the Note with the Next prompt before the draft, after the old images",
+  async (state) => {
+    const next = { text: "queued text", images: ["n1"], held: state === "idle" }
+    localStorage.setItem(DRAFT, "my draft")
+    localStorage.setItem("gx.draft.images.s-a", JSON.stringify([{ key: "k-a1", id: "a1" }]))
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => new Response(JSON.stringify({ next }), { status: 200 }))
+    render({ state, auto: { next } })
+    if (state === "working") expect(screen.queryByLabelText("Message")).toBeNull()
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }))
+    const box = (await screen.findByLabelText("Message")) as HTMLTextAreaElement
+    await waitFor(() => expect(box.value).toBe("queued text\n\nmy draft"))
+    expect(
+      screen.getByText("Edit moved your Next prompt back into the box. It is no longer waiting."),
+    ).toBeTruthy()
+    expect(
+      JSON.parse(localStorage.getItem("gx.draft.images.s-a") ?? "[]").map(
+        (e: { id: string }) => e.id,
+      ),
+    ).toEqual(["a1", "n1"])
+    fireEvent.change(box, { target: { value: "typed" } })
+    expect(screen.queryByText(/Edit moved your Next prompt/)).toBeNull()
+    fetchSpy.mockRestore()
+  },
+)
+
+test("a refused Edit or Cancel shows the server's notice and moves nothing", async () => {
+  const next = { text: "queued text" }
+  localStorage.setItem(DRAFT, "my draft")
+  const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(
+    async () =>
+      new Response(
+        JSON.stringify({
+          refused: true,
+          reason: "no-next-prompt",
+          message: "Nothing is waiting.",
+        }),
+        { status: 200 },
+      ),
+  )
+  render({ state: "working", auto: { next } })
+  for (const name of ["Edit", "Cancel"]) {
+    fireEvent.click(await screen.findByRole("button", { name }))
+    await screen.findByText("Nothing is waiting.")
+    expect(screen.getByText("queued text")).toBeTruthy()
+    expect(localStorage.getItem(DRAFT)).toBe("my draft")
+  }
+  fetchSpy.mockRestore()
+})
+
+test("a held Next prompt shows the held label without the Auto-advance line; Send now only when promptable", async () => {
+  const next = { text: "held text", held: true }
+  render({ state: "idle", auto: { next } })
+  expect(await screen.findByText(/waiting, not sent/)).toBeTruthy()
+  expect(screen.queryByText(/Auto-advance will not start/)).toBeNull()
+  const names = screen
+    .getAllByRole("button")
+    .map((b) => b.textContent)
+    .filter((t) => ["Send now", "Edit", "Cancel"].includes(t ?? ""))
+  expect(names).toEqual(["Send now", "Edit", "Cancel"])
+  expect(screen.queryByRole("button", { name: "Send next" })).toBeNull()
+  cleanup()
+  render({ state: "working", auto: { next } })
+  await screen.findByText(/waiting, not sent/)
+  expect(screen.queryByRole("button", { name: "Send now" })).toBeNull()
+  expect(screen.getByRole("button", { name: "Edit" })).toBeTruthy()
+})
+
+test("a waiting Next prompt shows the waiting label and no Send now", async () => {
   render({
     state: "working",
-    post: vi.fn<PostPrompt>(async () => ok),
-    chat: chatOf({ next: runEnd }),
+    auto: { next: { text: "joined\n\nmore", parts: ["joined", "more"] } },
   })
-  const box = await openNote()
-  expect(box.disabled).toBe(true)
-  expect(screen.queryByRole("button", { name: /Continue/ })).toBeNull()
+  expect(await screen.findByText(/sends when the agent is idle/)).toBeTruthy()
+  expect(screen.queryByText(/waiting, not sent/)).toBeNull()
+  expect(screen.queryByRole("button", { name: "Send now" })).toBeNull()
+})
+
+test("a joined Next prompt shows both parts, the divider and the one-turn line with the Design line", async () => {
+  const next = { text: "one\n\ntwo", parts: ["one", "two"] }
+  render({ state: "working", auto: { next } })
+  expect(await screen.findByText(/Auto-advance will not start/)).toBeTruthy()
+  expect(screen.getByText("one")).toBeTruthy()
+  expect(screen.getByText("two")).toBeTruthy()
+  expect(screen.getByRole("separator").textContent).toBe("blank line")
+  expect(screen.getByText("Added to your Next prompt. One turn will run.")).toBeTruthy()
 })
 
 test("the composer is disabled while a switch back runs, though the session is Idle", async () => {
@@ -470,7 +593,7 @@ test("a Working session offers Interrupt in place of Send, posting the state tok
   render({ state: "working", chat: chatOf() })
   const box = await openNote()
   expect(screen.queryByRole("button", { name: "Send" })).toBeNull()
-  expect(box.disabled).toBe(true)
+  expect(box.disabled).toBe(false)
   fireEvent.click(screen.getByRole("button", { name: "Interrupt" }))
   const confirm = await screen.findByRole("alertdialog", {
     name: "Interrupt the agent?",
@@ -1368,7 +1491,7 @@ test("images: a failed upload keeps Send off", async () => {
   expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true)
 })
 
-test("images: busy keeps Add working and the note disabled, and Interrupt shows", async () => {
+test("images: busy keeps Add working and the note enabled, and Interrupt shows", async () => {
   draftImages("i1")
   render({ state: "working" })
   await screen.findByRole("button", { name: "Interrupt" })
@@ -1376,7 +1499,7 @@ test("images: busy keeps Add working and the note disabled, and Interrupt shows"
   expect((screen.getByRole("button", { name: "Add image" }) as HTMLButtonElement).disabled).toBe(
     false,
   )
-  expect(((await screen.findByLabelText("Message")) as HTMLTextAreaElement).disabled).toBe(true)
+  expect(((await screen.findByLabelText("Message")) as HTMLTextAreaElement).disabled).toBe(false)
 })
 
 test("images: adding one while busy leaves the note closed", async () => {

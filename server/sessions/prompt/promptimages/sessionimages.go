@@ -129,6 +129,21 @@ func (p *Store) MarkImagesSent(sessionDir string, ids []string) error {
 	return nil
 }
 
+// DeleteImages removes the saved, unsent images ids name. A missing one is skipped.
+func (p *Store) DeleteImages(sessionDir string, ids []string) error {
+	p.imageMu.Lock()
+	defer p.imageMu.Unlock()
+	for _, id := range ids {
+		if imageSent(sessionDir, id) {
+			continue
+		}
+		if _, _, err := imagestore.Remove(filepath.Join(sessionDir, imagesDir), id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // ImageServeHandler serves GET /v1/sessions/images?session=<id>&id=<image>.
 // Any miss, in the session or the image, is a 404.
 func (p *Store) ImageServeHandler(w http.ResponseWriter, r *http.Request) {

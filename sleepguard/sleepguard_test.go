@@ -52,6 +52,7 @@ var allowed = map[string]int{
 	"testutil/gxfixture/limitsflows/spend_test.go":                     1, // poll loop with a deadline
 	"testutil/gxfixture/storm_test.go":                                 1, // negative wait: the watchdog leaves a tree gx did not launch alone
 	"testutil/gxfixture/deadsessions_test.go":                          1, // negative wait: none starts twice with the opt-in on
+	"testutil/gxfixture/chatflows/nextprompt_test.go":                  1, // negative wait: a held turn does not end without a cue
 	"cmd/cmdtest/cmdtest_test.go":                                      1, // negative wait: a restored wait hook must not fire
 	"cmd/serverapi/server_agents_test.go":                              1,
 	"cmd/serverapi/server_disk_status_test.go":                         1,
@@ -121,6 +122,7 @@ var allowed = map[string]int{
 	"server/sessions/prompt/promptflows/deliver_table_test.go":         2, // negative waits: a stacked Enter, a retype or a second submission would come within a few grace windows
 	"server/sessions/prompt/promptflows/autoadvance_countdown_test.go": 6, // negative waits: a countdown would start and end in the window; includes a held Design
 	"server/sessions/prompt/promptflows/autoadvance_guard_test.go":     2,
+	"server/sessions/prompt/nextflows/nextother_test.go":               2, // negative waits: a countdown would start and end in the window; includes a held Next prompt
 	"server/sessions/prompt/promptflows/autoqueue_countdown_test.go":   1, // negative waits: a countdown would end in the window and queue nothing
 	"server/sessions/prompt/promptflows/autoqueue_trigger_test.go":     2, // negative waits: a countdown would start and end in the window
 	"server/sessions/prompt/answerflows/keys_test.go":                  2, // negative waits: no nudge follows a person's key; a guarded key keeps the countdown

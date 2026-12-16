@@ -999,6 +999,37 @@ export interface RetryMigrationResult {
 }
 
 //////////
+// source: nextprompt.go
+
+export const NextOpEdit = "edit";
+export const NextOpCancel = "cancel";
+export const NextOpSendNow = "send-now";
+/**
+ * The ops of NextPromptRequest.
+ */
+export type NextOp = typeof NextOpEdit | typeof NextOpCancel | typeof NextOpSendNow;
+/**
+ * ReasonNextNone: no Next prompt is stored, which includes one already taken for delivery.
+ */
+export const ReasonNextNone = "no-next-prompt";
+/**
+ * ReasonNextNotHeld refuses Send now on a waiting Next prompt.
+ */
+export const ReasonNextNotHeld = "next-prompt-not-held";
+/**
+ * Next prompt refusal reasons.
+ */
+export type ReasonNextNo = typeof ReasonNextNone | typeof ReasonNextNotHeld;
+/**
+ * NextPromptRequest is the body of POST /v1/sessions/next-prompt. Op is one of
+ * the NextOp constants.
+ */
+export interface NextPromptRequest {
+  id: string;
+  op: string;
+}
+
+//////////
 // source: restart.go
 
 export const ReasonRestartChanged = "changed";

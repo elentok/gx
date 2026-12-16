@@ -35,6 +35,7 @@ function state(images: ComposerImage[], over: Partial<State> = {}): State {
     remove: vi.fn(),
     clear: vi.fn(),
     replace: vi.fn(),
+    append: vi.fn(),
     ...over,
   }
 }

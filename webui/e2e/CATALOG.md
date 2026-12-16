@@ -1346,6 +1346,18 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
   - **78. Send refused**;
   - **93. Shared draft (+189, +194)** (the merged 189 and 194 steps run in it;
     the second page, the Agents page of the Design session, picks Chat and turns the composer on first).
+  - **265. Next prompt**
+    - Scenario: `next-prompt` (a Working chat and a Working Design session, each held until the flow cues it). On the
+      Working chat at 900 px: the placeholder says the text sends when the agent is idle; Send next shows the amber
+      strip and empties the box; a second one joins it (divider, "Added to your Next prompt. One turn will run.");
+      a second page shows the same strip. Edit moves the text back into the box with the moved note and the strip
+      goes on both pages; images sent with a Next prompt come back as thumbnails. Cancel needs no confirm and removes
+      the strip on both pages.
+    - Interrupt gives "waiting, not sent" with Send now, Edit and Cancel and a plain Send in the box; Send now
+      delivers the text. At 390 px the strip fits the viewport and the phone send row shows. A `finish` cue sends
+      the waiting Next prompt as one user message.
+    - The Design session shows "Auto-advance will not start" and the same placeholder. A crash (`exit` cue) leaves the
+      strip held with Edit and Cancel and no Send now; after Restore it stays held until Send now.
   - **76.**
     - Scenario: `agents-promote`. The chat header's ⋯ menu offers "Move to workspace". After the send, the Sent messages
       popup shows the sent text as its newest row with the pill "Chat · <session name>". After the send steps: on a

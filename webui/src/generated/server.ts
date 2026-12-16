@@ -2609,6 +2609,14 @@ export const ReasonSessionNameTaken = "name-taken";
 export const ReasonSessionQueue = "queue-session";
 export const ReasonSessionNotPlain = "not-plain-session";
 /**
+ * ReasonSessionFirstPromptPending refuses Send next while gx still holds the first prompt.
+ */
+export const ReasonSessionFirstPromptPending = "first-prompt-pending";
+/**
+ * ReasonSessionNextSlash refuses a join with a Next prompt when either text is a slash command.
+ */
+export const ReasonSessionNextSlash = "next-prompt-slash";
+/**
  * ReasonSessionNotDeliveryCard refuses Dismiss of a card that is not a delivery failure.
  */
 export const ReasonSessionNotDeliveryCard = "not-delivery-card";
@@ -2629,7 +2637,7 @@ export const ReasonSessionCodexV1 = "codex-v1-model";
 /**
  * Refusal reasons of the interactive-session writes.
  */
-export type ReasonSession = typeof ReasonSessionBadRequest | typeof ReasonSessionUnknownHarness | typeof ReasonSessionHarnessMissing | typeof ReasonSessionUnknown | typeof ReasonSessionLive | typeof ReasonSessionNotLive | typeof ReasonSessionNotIdle | typeof ReasonSessionNoAction | typeof ReasonSessionDirGone | typeof ReasonSessionNoResume | typeof ReasonSessionNotDesign | typeof ReasonSessionNameTaken | typeof ReasonSessionQueue | typeof ReasonSessionNotPlain | typeof ReasonSessionNotDeliveryCard | typeof ReasonSessionNoCard | typeof ReasonSessionBadName | typeof ReasonSessionCodexV1;
+export type ReasonSession = typeof ReasonSessionBadRequest | typeof ReasonSessionUnknownHarness | typeof ReasonSessionHarnessMissing | typeof ReasonSessionUnknown | typeof ReasonSessionLive | typeof ReasonSessionNotLive | typeof ReasonSessionNotIdle | typeof ReasonSessionNoAction | typeof ReasonSessionDirGone | typeof ReasonSessionNoResume | typeof ReasonSessionNotDesign | typeof ReasonSessionNameTaken | typeof ReasonSessionQueue | typeof ReasonSessionNotPlain | typeof ReasonSessionFirstPromptPending | typeof ReasonSessionNextSlash | typeof ReasonSessionNotDeliveryCard | typeof ReasonSessionNoCard | typeof ReasonSessionBadName | typeof ReasonSessionCodexV1;
 export const CodexRoleWorker = "worker";
 export const CodexRoleDesign = "design";
 /**
@@ -3037,11 +3045,25 @@ export interface SessionImageResult {
   message?: string;
 }
 /**
+ * NextPrompt is what a person queued mid-turn; Held skips the Idle edge, Parts are joined sends.
+ */
+export interface NextPrompt {
+  text: string;
+  images?: string[];
+  held?: boolean;
+  parts?: string[];
+}
+/**
  * SessionPromptRequest is the body of POST /v1/sessions/prompt. LastMessage is
  * the id of the last chat message the page saw; the web mux refuses a send once
  * the transcript has moved past it.
  */
 export interface SessionPromptRequest {
+  /**
+   * SendNext keeps Text as the Next prompt when a turn is running; a promptable
+   * session takes it as a plain send, without the stale check.
+   */
+  send_next?: boolean;
   id: string;
   text: string;
   last_message?: string;
@@ -3489,6 +3511,10 @@ export interface SessionInfo {
    */
   first_prompt_pending?: boolean;
   /**
+   * Next is the session's one Next prompt, kept for the Idle edge.
+   */
+  next?: NextPrompt;
+  /**
    * Notices are the non-blocking terminal issues on the session, as the
    * SessionNotice* kinds; the web UI words each one.
    */
@@ -3751,6 +3777,7 @@ export interface CreateSessionRequest {
  */
 export interface SessionResult {
   session?: SessionInfo;
+  next?: NextPrompt; // Edit's text and image ids
   refused?: boolean;
   reason?: string;
   message?: string;

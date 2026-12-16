@@ -19,9 +19,11 @@ import {
   postCancelAutoAdvance,
   postCancelAutoQueue,
   postInterruptSession,
+  postNextPrompt,
   stateToken,
   type CancelAutoAdvance,
   type InterruptSession,
+  type NextPromptCall,
   type SetAutoAdvance,
   type SetAutoQueue,
 } from "./open"
@@ -39,7 +41,10 @@ import { SendPopover } from "./SendPopover"
 import { usePromptSend } from "./usePromptSend"
 import { useWide } from "../useWide"
 import { useSessionHistory } from "../history/useSessionHistory"
-import { promptable } from "./view"
+import { canSendNext, promptable } from "./view"
+import { NextPromptStrip } from "./NextPromptStrip"
+import { MovedNote } from "./MovedNote"
+import { useNextPrompt } from "./useNextPrompt"
 
 // Under the chat, one line: the Auto menu, then Note and the main action. Nothing sends unless the session is Idle.
 export function Composer({
@@ -62,7 +67,10 @@ export function Composer({
   onRoundSent,
   onReview,
   autoMenu,
+  nextCall = postNextPrompt,
 }: {
+  /** Tests inject a fake for the Next prompt's Edit, Cancel and Send now. */
+  nextCall?: NextPromptCall
   session: SessionInfo
   /** The id of the last chat message the page saw. */
   lastMessage?: string
@@ -121,7 +129,7 @@ export function Composer({
     box: root,
   })
   const hasContent = images.hasContent(text)
-  const { send, write, enabled, pending } = usePromptSend({
+  const { send, sendNext, write, enabled, nextEnabled, pending } = usePromptSend({
     session,
     lastMessage,
     connected,
@@ -129,6 +137,25 @@ export function Composer({
     onStale,
     toastRefusal: true,
   })
+  // Edit moves the Next prompt into the box; the Note opens on purpose, as Working keeps the effect shut.
+  const {
+    next: nextPrompt,
+    moved,
+    clearMoved,
+    onOp: onNextOp,
+  } = useNextPrompt(session, {
+    write,
+    text,
+    setText,
+    images,
+    nextCall,
+    afterEdit: () => setOpen(true),
+  })
+  const clearSent = () => {
+    clearMoved()
+    setText("")
+    images.clear()
+  }
 
   const run: RunCall = (call) => (connected ? write(call) : Promise.resolve())
 
@@ -152,8 +179,7 @@ export function Composer({
       },
       {
         onDone: () => {
-          setText("")
-          images.clear()
+          clearSent()
           onRoundSent?.()
         },
       },
@@ -168,11 +194,7 @@ export function Composer({
     else sendRound()
   }
 
-  const sendText = () =>
-    send({ text, ...images.payload }, () => {
-      setText("")
-      images.clear()
-    })
+  const sendText = () => send({ text, ...images.payload }, clearSent)
   // Cmd/Ctrl+Enter runs the main button only when that is Send or Send answers; a phone has no key send.
   const onSubmit = wide
     ? () => {
@@ -181,6 +203,10 @@ export function Composer({
         else if (images.canSend(text)) sendText()
       }
     : undefined
+  // Send next is for the plain Message box only, never a round's note.
+  const offersNext = canSendNext(session) && !inRound
+  const boxOn = enabled || (offersNext && nextEnabled)
+  const sendNextText = () => sendNext({ text, ...images.payload }, clearSent)
 
   const canContinue = !!next?.action.action?.length
   const continueShown = !working && canContinue && !inRound && !hasContent
@@ -195,12 +221,25 @@ export function Composer({
   const noAnswers = !wide && unanswered.length === round.length && !hasQuestionNote && !hasContent
   // Interrupt while the agent works; Continue after a run-end line unless a note or round is waiting to go.
   const mainButton = working ? (
-    <InterruptControl
-      connected={connected}
-      pending={pending}
-      buttonProps={slot}
-      onInterrupt={() => write(() => interrupt({ id: session.id, state: stateToken(session) }))}
-    />
+    <>
+      <InterruptControl
+        connected={connected}
+        pending={pending}
+        buttonProps={slot}
+        onInterrupt={() => write(() => interrupt({ id: session.id, state: stateToken(session) }))}
+      />
+      {offersNext && (
+        <Button
+          {...slot}
+          data-mock-part="send-next"
+          disabled={!nextEnabled || !images.canSend(text)}
+          onClick={sendNextText}
+        >
+          {pending && <Spinner size="sm" />}
+          Send next
+        </Button>
+      )}
+    </>
   ) : continueShown ? (
     <Button
       aria-label={nextTitle ? `Continue ${nextTitle}` : "Continue"}
@@ -252,6 +291,17 @@ export function Composer({
       cancelAutoQueue={cancelAutoQueue}
       menu={autoMenu}
       phone={!wide}
+    />
+  )
+
+  const strip = nextPrompt && (
+    <NextPromptStrip
+      sessionId={session.id}
+      next={nextPrompt}
+      promptable={promptable(session)}
+      disabled={!connected || pending}
+      onOp={onNextOp}
+      autoAdvanceNote
     />
   )
 
@@ -332,24 +382,36 @@ export function Composer({
           </>
         }
       >
+        {strip}
+        {open && moved && <MovedNote />}
         {open && (
           <PromptBox
             rows={3}
+            mockPart="prompt-box"
             label="Message"
             name="design-note"
             title={inRound ? "Note on this round" : "Message to the agent"}
-            placeholder={inRound ? "A note on this round" : "A message to the agent"}
+            placeholder={
+              inRound
+                ? "A note on this round"
+                : nextPrompt?.held
+                  ? "Message the agent"
+                  : "Message the agent. It sends when the agent is idle."
+            }
             value={text}
-            disabled={!enabled}
+            disabled={!boxOn}
             autoFocus
-            onChange={setText}
+            onChange={(v) => {
+              clearMoved()
+              setText(v)
+            }}
             onSubmit={onSubmit}
             note={hint ? { text: hint } : null}
             footer={footerLine}
             completion={{
               target: { sessionId: session.id },
               harness: session.harness,
-              off: !enabled,
+              off: !boxOn,
             }}
           />
         )}

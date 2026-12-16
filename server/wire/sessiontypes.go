@@ -137,6 +137,8 @@ type SessionInfo struct {
 	// FirstPromptPending is set while gx still holds the first prompt, waiting
 	// for the agent to be ready to take it.
 	FirstPromptPending bool `json:"first_prompt_pending,omitempty"`
+	// Next is the session's one Next prompt, kept for the Idle edge.
+	Next *NextPrompt `json:"next,omitempty"`
 	// Notices are the non-blocking terminal issues on the session, as the
 	// SessionNotice* kinds; the web UI words each one.
 	Notices []string `json:"notices,omitempty"`
@@ -350,6 +352,7 @@ type CreateSessionRequest struct {
 // SessionResult is a session write's outcome: the session, or a refusal.
 type SessionResult struct {
 	Session *SessionInfo `json:"session,omitempty"`
+	Next    *NextPrompt  `json:"next,omitempty"` // Edit's text and image ids
 	Refused bool         `json:"refused,omitempty"`
 	Reason  string       `json:"reason,omitempty"`
 	Message string       `json:"message,omitempty"`

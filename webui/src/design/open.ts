@@ -13,6 +13,7 @@ import {
   type TargetResult,
   type TargetsResult,
 } from "../generated/server"
+import type { NextPromptRequest } from "../generated/ops"
 import { apiFetch } from "../apiFetch"
 import { askForModel, codexRefusal, isCodexV1, type SwitchModel } from "../shell/modelPickerOpen"
 import { WriteError } from "../useWrite"
@@ -103,6 +104,9 @@ export const postRenameSession: RenameSession = postJson("/v1/sessions/rename")
 export const postResumeSession: ResumeSession =
   postPickingModel<SessionResumeRequest>("/v1/sessions/resume")
 export const postInterruptSession: InterruptSession = postJson("/v1/sessions/interrupt")
+export type NextPromptCall = (body: NextPromptRequest) => Promise<SessionResult>
+/** Edit, Cancel and Send now on a session's Next prompt; `op` is a NextOp. */
+export const postNextPrompt: NextPromptCall = postJson("/v1/sessions/next-prompt")
 export type SetAutoAdvance = (body: AutoAdvanceRequest) => Promise<SessionResult>
 export type CancelAutoAdvance = (body: SessionRequest) => Promise<SessionResult>
 export const postAutoAdvance: SetAutoAdvance = postJson("/v1/sessions/auto-advance")

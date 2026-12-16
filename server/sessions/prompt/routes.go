@@ -97,6 +97,14 @@ func Routes(get func() *Prompt) []wire.Route {
 			Handler: func(w http.ResponseWriter, r *http.Request) { namer{get()}.renameHandler(w, r) },
 		},
 		{
+			Pattern: "POST /v1/sessions/next-prompt",
+			Web:     wire.WebWrite,
+			Handler: func(w http.ResponseWriter, r *http.Request) {
+				p := get()
+				switchHandler(p, false, p.nextControl, nil)(w, r)
+			},
+		},
+		{
 			Pattern: "POST /v1/sessions/dismiss-notice",
 			Web:     wire.WebWrite,
 			Handler: func(w http.ResponseWriter, r *http.Request) { dismissNoticeHandler(get())(w, r) },

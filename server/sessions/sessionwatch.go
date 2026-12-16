@@ -161,7 +161,7 @@ func (mg *Manager) watchSession(dir, id string, run int, crashUntil time.Time, r
 			st := SessionStatusOf(msg.Status)
 			var newCodexThread string
 			var prompt, signal string
-			var design chat.DesignRef
+			var next, nextMeta, design = (*wire.NextPrompt)(nil), Meta{}, chat.DesignRef{}
 			idleEdge, unconfirmed, published := false, false, false
 			// An idle whose turn start this watch did not see (an idle-to-busy
 			// edge) is not Live, e.g. a turn already running at connect.
@@ -257,6 +257,11 @@ func (mg *Manager) watchSession(dir, id string, run int, crashUntil time.Time, r
 					m.Name = msg.DisplayName
 					changed = true
 				}
+				if idleEdge {
+					design.HoldAdvance = m.NextPrompt != nil
+					next, nextMeta = mg.prompter.TakeNext(m), *m
+					changed = changed || next != nil
+				}
 				if m.FirstPrompt != "" {
 					if sig := first.Observe(st.State, msg.Ready); sig != "" {
 						prompt, signal, m.FirstPrompt = m.FirstPrompt, sig, ""
@@ -266,6 +271,9 @@ func (mg *Manager) watchSession(dir, id string, run int, crashUntil time.Time, r
 				published = changed
 				return changed
 			})
+			if next != nil {
+				mg.prompter.SendNext(dir, id, nextMeta, next)
+			}
 			if newCodexThread != "" {
 				stopCodex()
 				codexThread = newCodexThread
@@ -322,20 +330,7 @@ func (mg *Manager) watchSession(dir, id string, run int, crashUntil time.Time, r
 			}
 		case holder.StreamInput:
 			first.PersonInput()
-			// Typing during a countdown or a login wait stops only that: the
-			// run-end Continue stays raised.
-			stopped := mg.prompter.CancelAutoAdvance(id, "Auto-advance stopped: you typed")
-			update(func(m *Meta) bool {
-				waited := m.AutoAdvanceWaiting
-				changed := waited || m.AutoSends != 0
-				m.AutoSends, m.AutoAdvanceWaiting = 0, false
-				if stopped || waited || m.Actionable.GxRaised {
-					return changed
-				}
-				changed = changed || m.Actionable.Reason != ""
-				m.Actionable = wire.SessionActionable{}
-				return changed
-			})
+			update(mg.prompter.PersonInput(id))
 		case holder.StreamExit:
 			recordExit(sessionExitOf(msg.ExitCode))
 			return
@@ -436,7 +431,7 @@ func (mg *Manager) recordSessionExit(m *Meta, exit string) bool {
 		}
 	}
 	mg.markExited(m, exit)
-	m.FirstPrompt = ""
+	m.FirstPrompt = "" // m.NextPrompt stays on purpose: it outlives the exit, a Restore holds it
 	m.CodexTurnID = ""
 	// The unknown-command card outlives the person's Stop so Resend works after a restart.
 	if !m.Stopped || m.Actionable.Kind != wire.DeliveryUnknownCommand {

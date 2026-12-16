@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/elentok/gx/server/queue"
+	"github.com/elentok/gx/server/sessions/chat"
 	"github.com/elentok/gx/server/sessions/codexapp"
 	"github.com/elentok/gx/server/wire"
 
@@ -18,34 +20,32 @@ import (
 // InterruptSession ends a Working session's current turn and keeps the session.
 func (mg *Manager) InterruptSession(req wire.SessionRequest) (wire.SessionResult, error) {
 	mg.Watches.MetaMu.Lock()
+	unlock := sync.OnceFunc(mg.Watches.MetaMu.Unlock)
+	defer unlock()
 	dir, meta, res, err := mg.SessionDir(req.ID)
 	if res.Refused || err != nil {
-		mg.Watches.MetaMu.Unlock()
 		return res, err
 	}
 	if req.State != "" && req.State != SessionStateToken(meta.Info()) {
-		mg.Watches.MetaMu.Unlock()
 		return Refusal(wire.ReasonStale, "the session changed; review its current state"), nil
 	}
 	if st := meta.Info().Status; st.State != wire.SessionWorking {
-		mg.Watches.MetaMu.Unlock()
 		return Refusal(wire.ReasonSessionNotWorking, fmt.Sprintf("session %s is %s, not working", req.ID, st.State)), nil
 	}
+	if chat.HoldNext(meta.NextPrompt) {
+		if err := WriteMeta(dir, meta); err != nil {
+			return wire.SessionResult{}, fmt.Errorf("hold next prompt of session %s: %w", req.ID, err)
+		}
+	}
 	if meta.CodexAppServer {
-		mg.Watches.MetaMu.Unlock()
-		err := codexapp.Interrupt(context.Background(), holder.CodexAppSocket(dir), meta.ConversationID, meta.CodexTurnID)
+		unlock()
+		err = codexapp.Interrupt(context.Background(), holder.CodexAppSocket(dir), meta.ConversationID, meta.CodexTurnID)
 		if errors.Is(err, codexapp.ErrStaleTurn) {
 			return Refusal(wire.ReasonStale, "the selected Codex turn is no longer available to interrupt"), nil
 		}
-		if err != nil {
-			return wire.SessionResult{}, fmt.Errorf("interrupt session %s: %w", req.ID, err)
-		}
-		info := meta.Info()
-		return wire.SessionResult{Session: &info}, nil
-	}
-	defer mg.Watches.MetaMu.Unlock()
-	c, err := holder.DialHolder(dir)
-	if err == nil {
+	} else if c, derr := holder.DialHolder(dir); derr != nil {
+		err = derr
+	} else {
 		err = c.SendKeys(mg.projects.TypingFor(meta.Harness).InterruptKey())
 	}
 	if err != nil {

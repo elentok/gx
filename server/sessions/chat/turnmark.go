@@ -30,4 +30,6 @@ type DesignRef struct {
 	Conversation, Ticket string
 	Flow                 FlowRef
 	Live                 bool
+	// HoldAdvance is set when a Next prompt exists at the edge: no Auto-advance.
+	HoldAdvance bool
 }

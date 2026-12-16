@@ -530,6 +530,12 @@ PTY session still holds the prompt gx last typed and no person input reached the
 presses submit to send it before it types the new one.
 _Avoid_: typing path, nudge (the nudge is `Deliver`'s turn-starting retry).
 
+**Next prompt** — a prompt the person sends from a chat or Design prompt box while the session is
+Working. The gx server keeps it and sends it when the session turns Idle. A session has at most one
+Next prompt: a second send joins the first, after a blank line. The person can edit or cancel it
+before it is sent.
+_Avoid_: queued prompt, queued message (Queue is the ticket Server queue), pending prompt.
+
 **Not-sent card** — the card a session shows when `Deliver` could not tell whether a `/` command
 landed: yellow "May not have been sent", with the reason, the text to copy, Show screen and Dismiss,
 and no resend, because the command could run twice. Its siblings are the red "Send failed" card and

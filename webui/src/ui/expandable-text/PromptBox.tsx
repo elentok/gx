@@ -44,6 +44,8 @@ interface FieldProps {
   note?: { text: string; red?: boolean } | null
   /** A line inside the box, under the text and the note. */
   footer?: ReactNode
+  /** The `data-mock-part` name the mock check finds the frame by. */
+  mockPart?: string
 }
 
 /** The one prompt box: a textarea with an expand button that opens a large editor on the same text. The parent owns the text; there is no copy and no save step. */
@@ -133,6 +135,7 @@ function Field({
   menu,
   note,
   footer,
+  mockPart,
 }: Omit<FieldProps, "completion"> & { menu?: EditorMenu }) {
   const big = useBigPrompt()
   const effectiveRows = big ? (rows ?? 2) * 2 : (rows ?? 2)
@@ -220,6 +223,7 @@ function Field({
   const ringShadow = "inset 0 0 0 2px {colors.tone.running.fg}"
   return (
     <Box
+      data-mock-part={mockPart}
       position="relative"
       display="flex"
       flexDirection="column"

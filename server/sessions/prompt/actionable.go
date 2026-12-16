@@ -183,6 +183,11 @@ func (p *Prompt) DetectDesignActionable(dir, id string, design chat.DesignRef) {
 		if outcome == actionableNone {
 			return false
 		}
+		// Not stored: a stored card makes the next run end with the same reason
+		// look unchanged, so Auto-advance would never start after the Next prompt's turn.
+		if outcome == actionableAdvance && design.HoldAdvance {
+			return false
+		}
 		m.Actionable = next
 		m.AutoAdvanceWaiting = false
 		return true
@@ -190,6 +195,10 @@ func (p *Prompt) DetectDesignActionable(dir, id string, design chat.DesignRef) {
 	step := design.Flow.Key
 	switch outcome {
 	case actionableAdvance:
+		if design.HoldAdvance {
+			p.logAutoAdvance(id, step, "refused", "next-prompt", a.Reason)
+			return
+		}
 		// A countdown that starts is silent: the person is told only if it does not send.
 		if p.StartAutoAdvance(id) {
 			p.logAutoAdvance(id, step, "taken", "ended-actionable", a.Reason)

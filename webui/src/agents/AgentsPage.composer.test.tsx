@@ -486,7 +486,7 @@ describe("completion menu", () => {
   test("no command read while the composer cannot send", async () => {
     stubCommands()
     render(
-      [session("s-1", "p", { status: { state: "working" } })],
+      [session("s-1", "p", { status: { state: "blocked" } })],
       "/agents/s-1",
       true,
       chatOf(chat()),

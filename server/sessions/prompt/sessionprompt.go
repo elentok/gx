@@ -89,15 +89,23 @@ func (p *Prompt) promptSession(req wire.SessionPromptRequest, source string) (wi
 			return sessions.Refusal(wire.ReasonEmptyPrompt, "text to type is required"), nil
 		}
 	}
+	plan := planNext(req, source, meta, text)
+	text = plan.text
 	var imgs imageSet
-	if !req.Continue {
-		paths, refusal := p.images.ResolveImages(dir, req.Images, false)
+	if !req.Continue && plan.kind != nextRefuse {
+		paths, refusal := p.images.ResolveImages(dir, plan.images, false)
 		if refusal != nil {
 			return *refusal, nil
 		}
-		imgs = p.imageSetOf(dir, req.Images, paths)
+		imgs = p.imageSetOf(dir, plan.images, paths)
 	}
-	if source == promptSourceWeb {
+	switch plan.kind {
+	case nextRefuse:
+		return plan.res, nil
+	case nextStore:
+		return p.storeNext(req, dir, meta, plan)
+	}
+	if source == promptSourceWeb && !req.SendNext {
 		last, err := p.lastChatMessageID(req.ID, dir, meta)
 		if err != nil {
 			return wire.SessionResult{}, err
@@ -143,11 +151,12 @@ func (p *Prompt) promptSession(req wire.SessionPromptRequest, source string) (wi
 			}
 			saveSent(p.history, p.log, meta, saved, imgs.paths)
 		}
-		if strings.HasPrefix(text, "/") {
-			// Before the send, so the baseline cannot already hold fast output.
-			p.sessions.Watches.Start(p.sessionChat.WatchOutput(dir, req.ID, slashOutputWindow))
+		if plan.kind == nextJoin {
+			if err := p.dropNext(dir, &meta); err != nil {
+				return wire.SessionResult{}, err
+			}
 		}
-		p.sessions.Watches.Start(func() { p.sendPrompt(dir, text, imgs) })
+		p.typeNow(dir, req.ID, text, imgs)
 		if name, ok := renameCommandArg(text); ok {
 			// The harness renames itself, but a typed name never follows the
 			// terminal title, so the Agents tab would keep the old one.
@@ -165,6 +174,16 @@ func (p *Prompt) promptSession(req wire.SessionPromptRequest, source string) (wi
 	}
 	info := meta.Info()
 	return wire.SessionResult{Session: &info}, nil
+}
+
+// typeNow starts the send of text in the background. A slash command's output
+// watch starts first, so its baseline cannot already hold fast output. Shared
+// by the web send and the Idle edge's Next prompt.
+func (p *Prompt) typeNow(dir, id, text string, imgs imageSet) {
+	if strings.HasPrefix(text, "/") {
+		p.sessions.Watches.Start(p.sessionChat.WatchOutput(dir, id, slashOutputWindow))
+	}
+	p.sessions.Watches.Start(func() { p.sendPrompt(dir, text, imgs) })
 }
 
 // huhItems is the record of each question the round sent as Huh?; the round's

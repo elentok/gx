@@ -116,11 +116,11 @@ type Meta struct {
 	// FirstPrompt waits for the ready report or the first Idle; it is cleared
 	// once typed or on exit.
 	FirstPrompt string `json:"first_prompt,omitempty"`
-	// FirstPrefilled is set when the launch passed FirstPrompt as --prefill, so
-	// the first prompt only needs Enter.
+	// FirstPrefilled: the launch passed FirstPrompt as --prefill, so it only needs Enter.
 	FirstPrefilled bool `json:"first_prefilled,omitempty"`
 	// FirstImages are the saved image ids pasted before FirstPrompt.
-	FirstImages []string `json:"first_images,omitempty"`
+	FirstImages []string         `json:"first_images,omitempty"`
+	NextPrompt  *wire.NextPrompt `json:"next_prompt,omitempty"`
 	// ConversationID is the newest one the harness reported; a resume
 	// continues it.
 	ConversationID string    `json:"conversation_id"`
@@ -235,7 +235,6 @@ func (m Meta) ConvSession() convrecord.Session {
 // grilling round, not agent- or gx-raised), the session waits for the person,
 // whatever its harness. Call sites add their own conditions: the
 // detector needs a live turn and the cap, the switch needs no countdown running.
-
 func (m Meta) CanAutoAdvance() bool {
 	a := m.Actionable
 	return !m.AutoAdvanceOff && a.Derived && !a.Grilling && len(a.Action) > 0 &&
@@ -285,6 +284,7 @@ func (m Meta) Info() wire.SessionInfo {
 		Model:              m.Model,
 		Effort:             m.Effort,
 		FirstPromptPending: m.FirstPrompt != "",
+		Next:               m.NextPrompt,
 	}
 	if st := m.Status; st.State == wire.SessionBlocked {
 		info.Actionable = wire.SessionActionable{Kind: st.Kind, Reason: cmp.Or(st.Message, st.Kind, wire.SessionBlocked)}

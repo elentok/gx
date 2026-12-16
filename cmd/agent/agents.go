@@ -14,6 +14,7 @@ import (
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/server/wire/subagent"
 
 	"github.com/elentok/gx/apiclient"
@@ -36,7 +37,7 @@ func NewAgents(d Deps) *cobra.Command {
 		newAgentsSessionCmd(d, "resume", "resume an Exited session's conversation", (*apiclient.Sessions).Resume),
 		newAgentsSessionCmd(d, "run-action", "send an Idle session's Action prompts, one per turn", (*apiclient.Sessions).RunAction),
 		newAgentsSessionCmd(d, "focus", "show a session in the most recently focused TUI", (*apiclient.Sessions).Focus),
-		newAgentsDismissNoticeCmd(d), newAgentsReportFocusCmd(d), newAgentsPromptCmd(d), newAgentsRenameCmd(d), newAgentsSwitchCmd(d), newAgentsImageCmd(d), newAgentsAutoAdvanceCmd(d), newAgentsAutoQueueCmd(d), newAgentsFixCmd(d), newAgentsStartDesignCmd(d), newAgentsStartInitiativeCmd(d), newAgentsFinishMoveCmd(d), newAgentsDraftsCmd(d),
+		newAgentsDismissNoticeCmd(d), newAgentsNextPromptCmd(d), newAgentsReportFocusCmd(d), newAgentsPromptCmd(d), newAgentsRenameCmd(d), newAgentsSwitchCmd(d), newAgentsImageCmd(d), newAgentsAutoAdvanceCmd(d), newAgentsAutoQueueCmd(d), newAgentsFixCmd(d), newAgentsStartDesignCmd(d), newAgentsStartInitiativeCmd(d), newAgentsFinishMoveCmd(d), newAgentsDraftsCmd(d),
 		newAgentsSessionCmd(d, "auto-advance-cancel", "stop a design session's running auto-advance countdown", (*apiclient.Sessions).CancelAutoAdvance),
 		newAgentsSessionCmd(d, "auto-queue-cancel", "stop a design session's running auto-queue countdown", (*apiclient.Sessions).CancelAutoQueue))
 	return cmd
@@ -151,6 +152,26 @@ func newAgentsRenameCmd(d Deps) *cobra.Command {
 			}
 			return runAgentsSessionCall(c.Context(), c.OutOrStdout(), jsonOut, func(ctx context.Context) (wire.SessionResult, error) {
 				return cl.Sessions.Rename(ctx, wire.SessionRenameRequest{ID: args[0], Name: args[1]})
+			})
+		},
+	}
+	cmd.Flags().BoolVar(&jsonOut, "json", false, "emit the structured result (or refusal) as JSON")
+	return cmd
+}
+
+func newAgentsNextPromptCmd(d Deps) *cobra.Command {
+	var jsonOut bool
+	cmd := &cobra.Command{
+		Use:   "next-prompt <id> <edit|cancel|send-now>",
+		Short: "edit, cancel or send now the Next prompt of a session",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(c *cobra.Command, args []string) error {
+			cl, err := d.Dial()()
+			if err != nil {
+				return err
+			}
+			return runAgentsSessionCall(c.Context(), c.OutOrStdout(), jsonOut, func(ctx context.Context) (wire.SessionResult, error) {
+				return cl.Sessions.NextPrompt(ctx, ops.NextPromptRequest{ID: args[0], Op: args[1]})
 			})
 		},
 	}

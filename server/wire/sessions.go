@@ -26,6 +26,10 @@ const (
 	ReasonSessionNameTaken      = "name-taken"
 	ReasonSessionQueue          = "queue-session"
 	ReasonSessionNotPlain       = "not-plain-session"
+	// ReasonSessionFirstPromptPending refuses Send next while gx still holds the first prompt.
+	ReasonSessionFirstPromptPending = "first-prompt-pending"
+	// ReasonSessionNextSlash refuses a join with a Next prompt when either text is a slash command.
+	ReasonSessionNextSlash = "next-prompt-slash"
 	// ReasonSessionNotDeliveryCard refuses Dismiss of a card that is not a delivery failure.
 	ReasonSessionNotDeliveryCard = "not-delivery-card"
 	// ReasonSessionNoCard refuses Dismiss of a session that shows no card.
@@ -382,10 +386,21 @@ type SessionImageResult struct {
 	Message string `json:"message,omitempty"`
 }
 
+// NextPrompt is what a person queued mid-turn; Held skips the Idle edge, Parts are joined sends.
+type NextPrompt struct {
+	Text   string   `json:"text"`
+	Images []string `json:"images,omitempty"`
+	Held   bool     `json:"held,omitempty"`
+	Parts  []string `json:"parts,omitempty"`
+}
+
 // SessionPromptRequest is the body of POST /v1/sessions/prompt. LastMessage is
 // the id of the last chat message the page saw; the web mux refuses a send once
 // the transcript has moved past it.
 type SessionPromptRequest struct {
+	// SendNext keeps Text as the Next prompt when a turn is running; a promptable
+	// session takes it as a plain send, without the stale check.
+	SendNext    bool   `json:"send_next,omitempty"`
 	ID          string `json:"id"`
 	Text        string `json:"text"`
 	LastMessage string `json:"last_message,omitempty"`

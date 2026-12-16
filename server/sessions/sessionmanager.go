@@ -259,6 +259,9 @@ type Prompter interface {
 	SettleTurn(dir, id string, mark chat.TurnMark, design chat.DesignRef, cancel <-chan struct{})
 	DetectDesignActionable(dir, id string, design chat.DesignRef)
 	SendAction(dir, label string, action []string)
+	TakeNext(m *Meta) *wire.NextPrompt
+	SendNext(dir, id string, meta Meta, next *wire.NextPrompt)
+	PersonInput(id string) func(m *Meta) bool
 	CancelAutoAdvance(id, why string) bool
 	CancelAutoQueue(id, why string) bool
 	AutoAdvanceDeadline(id string) time.Time

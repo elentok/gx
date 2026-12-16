@@ -59,6 +59,11 @@ func (f fakePrompter) CancelAutoQueue(string, string) bool                   { r
 func (f fakePrompter) AutoAdvanceDeadline(string) time.Time                  { return time.Time{} }
 func (f fakePrompter) AutoQueueDeadline(string) time.Time                    { return time.Time{} }
 func (f fakePrompter) SendAction(_, _ string, action []string)               { f.sent <- action }
+func (f fakePrompter) TakeNext(*sessions.Meta) *wire.NextPrompt              { return nil }
+func (f fakePrompter) PersonInput(string) func(*sessions.Meta) bool {
+	return func(*sessions.Meta) bool { return false }
+}
+func (f fakePrompter) SendNext(string, string, sessions.Meta, *wire.NextPrompt) {}
 
 func TestStartContinue_SendsTheActionThroughThePrompter(t *testing.T) {
 	t.Parallel()

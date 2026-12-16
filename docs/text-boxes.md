@@ -149,6 +149,20 @@ in `webui/src/gallery/textBoxEntries.tsx`. Add a case there for a new look or si
 - On a search box, `TextBox` calls `preventDefault` on Escape after your `onKeyDown`, so the browser
   keeps the text. The page decides what Escape does, including clearing the query. No iOS reason.
 
+## The Next prompt box
+
+The Message box of a chat and of a Design session also takes a Next prompt. No iOS reason.
+
+- Placeholder: "Message the agent. It sends when the agent is idle." An Exited chat reads "Message the agent",
+  because nothing can send.
+- Send next shows only while a turn runs. It keeps the text and images as the session's one Next prompt and empties
+  the box. A second Send next joins the first with a blank line.
+- The amber strip above the box shows the Next prompt: "sends when the agent is idle", or "waiting, not sent" when it
+  is held (after Interrupt, or while Exited). A Design session adds "Auto-advance will not start".
+- Edit moves the text and images back into the box, above the draft, and shows one note that the Next prompt is no
+  longer waiting. Cancel drops it with no confirm. Send now shows only on a held Next prompt of a session that can
+  send.
+
 ## The name rule
 
 On prose, line and search boxes, `label`, `placeholder` and `name` must not contain "name", in any

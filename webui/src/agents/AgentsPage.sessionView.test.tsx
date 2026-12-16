@@ -29,6 +29,8 @@ import {
 import { FOCUS_PROMPT_STATE } from "./promptFocus"
 import { actionableCount } from "./rules"
 
+const PLACEHOLDER = "Message the agent. It sends when the agent is idle."
+
 installAgentsPageHooks()
 
 test("the header names the session, status, dir and ticket, with no model", async () => {
@@ -171,12 +173,12 @@ test("a round in the chat shows the question sheet with a Submit", async () => {
   expect(await screen.findByRole("group", { name: "Questions" })).toBeTruthy()
   expect((screen.getByRole("button", { name: "Submit" }) as HTMLButtonElement).disabled).toBe(true)
   expect(screen.queryByText("hello there")).toBeNull()
-  const composer = screen.getByPlaceholderText("Message the agent")
+  const composer = screen.getByPlaceholderText(PLACEHOLDER)
   expect(hidden(composer)).toBe(true)
   fireEvent.click(screen.getByRole("button", { name: "Chat" }))
   expect(screen.getByText("hello there")).toBeTruthy()
   expect(screen.queryByRole("group", { name: "Questions" })).toBeNull()
-  expect(screen.getByPlaceholderText("Message the agent")).toBe(composer)
+  expect(screen.getByPlaceholderText(PLACEHOLDER)).toBe(composer)
   expect(hidden(composer)).toBe(false)
 })
 
@@ -231,7 +233,7 @@ const sheet = () => screen.queryByRole("group", { name: "Questions" })
 const expectChat = () => {
   expect(sheet()).toBeNull()
   expect(screen.getByText("hello there")).toBeTruthy()
-  expect(hidden(screen.getByPlaceholderText("Message the agent"))).toBe(false)
+  expect(hidden(screen.getByPlaceholderText(PLACEHOLDER))).toBe(false)
 }
 
 const openSheet = async (card: QuestionCard) => {
@@ -565,7 +567,7 @@ test("on a phone the composer stays hidden after typing in a question, until Cha
   const resize = fakeKeyboard()
   render([session("s-1", "p")], "/agents/s-1", true, chatOf(chat({ questions: [roundCard] })))
   const answer = await screen.findByRole("textbox", { name: "Answer to question 1" })
-  const composer = screen.getByPlaceholderText("Message the agent")
+  const composer = screen.getByPlaceholderText(PLACEHOLDER)
   act(() => answer.focus())
   resize(350)
   act(() => answer.blur())
@@ -684,7 +686,7 @@ test("on a phone the Chat view keeps its Working card with the keyboard open", a
   const heading = await screen.findByRole("heading", { name: /one/ })
   await screen.findByRole("group", { name: "Questions" })
   inViewSwitch(/^Chat/)
-  act(() => screen.getByPlaceholderText("Message the agent").focus())
+  act(() => screen.getByPlaceholderText(PLACEHOLDER).focus())
   resize(350)
   await waitFor(() => expect(hidden(heading)).toBe(true))
   expect(hidden(taskList())).toBe(false)
@@ -712,7 +714,7 @@ const openWithCard = (card?: QuestionCard, s = idle(), state?: unknown) => {
 }
 const dialog = (id = "d1") => optionCard("claude-dialog", id)
 const firstAnswer = () => screen.getByRole("button", { name: /Sidebar/ })
-const box = () => screen.getByPlaceholderText("Message the agent")
+const box = () => screen.getByPlaceholderText(PLACEHOLDER)
 const confirm = () => screen.queryByRole("alertdialog", { name: "Interrupt the agent?" })
 const pressEscape = (on: Element = document.body) => fireEvent.keyDown(on, { key: "Escape" })
 // The button says so at once, while the confirm itself shows a tick later.

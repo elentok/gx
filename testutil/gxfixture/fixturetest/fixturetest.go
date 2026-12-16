@@ -640,15 +640,21 @@ func (r *Running) Repo() string { return filepath.Join(r.Root(), "repo") }
 // Home is the fixture's HOME.
 func (r *Running) Home() string { return filepath.Join(r.Root(), "home") }
 
+// Sessions are the sessions `gx agents list` shows.
+func (r *Running) Sessions(t *testing.T) (list []wire.SessionInfo) {
+	t.Helper()
+	if err := json.Unmarshal([]byte(r.Gx(t, "agents", "list", "--json")), &list); err != nil {
+		t.Fatal(err)
+	}
+	return list
+}
+
 // ProcessCounts counts the live agent-holder processes of the fixture's saved
 // sessions and the live agents: the descendants of those holders (the agent
 // command line does not name its session id, but it runs under its holder).
 func (r *Running) ProcessCounts(t *testing.T) (holders, agents int) {
 	t.Helper()
-	var list []wire.SessionInfo
-	if err := json.Unmarshal([]byte(r.Gx(t, "agents", "list", "--json")), &list); err != nil {
-		t.Fatal(err)
-	}
+	list := r.Sessions(t)
 	rows := testutil.PsRows(t, r.Env)
 	procs := make([]syshealth.Process, len(rows))
 	for i, row := range rows {
