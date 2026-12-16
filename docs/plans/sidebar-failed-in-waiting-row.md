@@ -8,5 +8,5 @@ with a red "N failed" and a red icon. A project with failures and nothing waitin
 - [x] `SidebarRows.tsx` / `JudgeRows.tsx`: red "N failed" before the status
 - [x] Unit and component tests (`sidebarModel.test.ts`, `SidebarRows.test.tsx`)
 - [x] e2e: `sidebar-rows.e2e.ts`, `judge-board.e2e.ts`
-- [ ] Code review and fixes
-- [ ] Commit and merge to main
+- [x] Code review and fixes
+- [x] Commit and merge to main

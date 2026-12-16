@@ -216,6 +216,8 @@ const judgeLine2 = (words: string, project: string, byProject: boolean): Line2 =
 
 const epicName = (address: string) => address.slice(address.indexOf(":") + 1)
 
+const followUpCount = (n: number) => `${n} ${n === 1 ? "follow-up" : "follow-ups"}`
+
 /** "3 follow-ups waiting for blog and 1 more". */
 function waitingTitle(rows: FollowUpRow[]): string {
   const epics = [...new Set(rows.flatMap((r) => (r.waiting_on ?? []).map(epicName)))]
@@ -223,8 +225,6 @@ function waitingTitle(rows: FollowUpRow[]): string {
   const forEpic = epics.length ? ` for ${epics[0]}${more}` : ""
   return `${followUpCount(rows.length)} waiting${forEpic}`
 }
-
-const followUpCount = (n: number) => `${n} ${n === 1 ? "follow-up" : "follow-ups"}`
 
 /** Judging rows, then one row per project with waiting or failed follow-ups, in every workspace. */
 function judgeRows(list: FollowUpList | undefined, byProject: boolean): JudgeRow[] {
@@ -243,30 +243,31 @@ function judgeRows(list: FollowUpList | undefined, byProject: boolean): JudgeRow
     }),
   )
   const projects = new Map<string, { failed: number; waiting: FollowUpRow[] }>()
-  const entry = (project: string) => {
+  const projectBucket = (project: string) => {
     const e = projects.get(project) ?? { failed: 0, waiting: [] }
     projects.set(project, e)
     return e
   }
-  for (const r of list[FollowUpStateFailed] ?? []) entry(r.project).failed++
-  for (const r of list.waiting ?? []) entry(r.project).waiting.push(r)
+  for (const r of list[FollowUpStateFailed] ?? []) projectBucket(r.project).failed++
+  for (const r of list.waiting ?? []) projectBucket(r.project).waiting.push(r)
   return [
     ...judging,
     ...[...projects].map(([project, { failed, waiting }]): JudgeRow => {
       // A project with nothing waiting shows its failures as the status; otherwise as a count.
-      const onlyFailed = waiting.length === 0
-      const words = onlyFailed ? "Failed" : "Queued"
-      const tone = onlyFailed ? "paused" : "muted"
+      const noneWaiting = waiting.length === 0
+      const words = noneWaiting ? "Failed" : "Queued"
+      const tone = noneWaiting ? "paused" : "muted"
       return {
-        key: onlyFailed ? `failed:${project}` : `waiting:${project}`,
-        title: onlyFailed ? `${followUpCount(failed)} failed` : waitingTitle(waiting),
+        key: noneWaiting ? `failed:${project}` : `waiting:${project}`,
+        title: noneWaiting ? `${followUpCount(failed)} failed` : waitingTitle(waiting),
         words,
         status: { words, tone },
         line2: judgeLine2(words, project, byProject),
+        // The icon is red for any failure; the status word keeps its own tone (Queued stays muted).
         tone: failed > 0 ? "paused" : "muted",
         href: followUpsProjectHref(project),
         project,
-        ...(!onlyFailed && failed > 0 ? { failed } : {}),
+        ...(!noneWaiting && failed > 0 ? { failed } : {}),
       }
     }),
   ]

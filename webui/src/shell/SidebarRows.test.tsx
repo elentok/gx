@@ -868,11 +868,10 @@ test("judge rows omit questions, show status, and link to the Follow-ups page", 
     "Judging·p",
   )
   expect(body().queryByRole("link", { name: /Title p:follow-ups\/04/ })).toBeNull()
-  const failedRow = waiting
-  const li = failedRow.closest("li")!
+  const li = waiting.closest("li")!
   expect(within(li).queryByRole("button")).toBeNull()
-  expect(getComputedStyle(failedRow).minHeight).toBe("46px")
-  expect(getComputedStyle(failedRow.nextElementSibling!).width).toBe("24px")
+  expect(getComputedStyle(waiting).minHeight).toBe("46px")
+  expect(getComputedStyle(waiting.nextElementSibling!).width).toBe("24px")
 })
 
 test("an On hold row shows its project and a dimmed status", async () => {
