@@ -85,8 +85,10 @@ export function PageHeader({
           {/* A wide action (the Design session button) wraps below instead of squeezing the title. */}
           <Box minW="0" flex="1 1 140px">
             {inline ? (
-              <Box display="flex" alignItems="center" gap="8px">
-                <Box minW="0">{h1}</Box>
+              <Box display="flex" flexWrap="wrap" alignItems="center" columnGap="8px">
+                <Box minW="0" maxW="100%">
+                  {h1}
+                </Box>
                 {inline}
               </Box>
             ) : (
