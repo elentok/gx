@@ -56,6 +56,33 @@ func TestAnswer_DeliversTheFrameAndClaimsTheTicket(t *testing.T) {
 	}
 }
 
+func TestAnswer_OfARemovedEpicDeliversAndDoesNotQueueIt(t *testing.T) {
+	t.Parallel()
+	h, ticketPath, fake := startWaitingRestartFake(t, 0)
+	waitFor(t, func() bool { return len(h.Server.Runs()) == 1 })
+	ctx := context.Background()
+	// An epic with no open ticket cannot be queued, so give it a second one.
+	servertest.WriteTicket(t, h.TicketStore, "proj", "epic-a", "02", "second", "")
+	waitFor(t, func() bool {
+		res, err := h.Client.Queue.Add(ctx, "proj:epic-a", "")
+		return err == nil && !res.Refused
+	})
+	if res, err := h.Client.Queue.Remove(ctx, "proj:epic-a"); err != nil || res.Refused {
+		t.Fatalf("remove: %+v, %v", res, err)
+	}
+	state := pauseWithQuestion(t, ticketPath, optionsBlock)
+	res, err := h.Client.Tickets.Answer(ctx, wire.QueueRequest{Address: answerAddr, State: state, Choice: "b", Source: "cli"})
+	if err != nil || res.Refused || res.Outcome != wire.OutcomeDelivered {
+		t.Fatalf("answer = %+v, %v; want delivered", res, err)
+	}
+	if prompts := fake.Prompts("epic-a-iter-01"); len(prompts) != 1 {
+		t.Errorf("prompts = %q, want the one reply", prompts)
+	}
+	if items, err := h.Client.Queue.Items(ctx); err != nil || len(items) != 0 {
+		t.Errorf("queue items = %+v, %v; want none", items, err)
+	}
+}
+
 func TestAnswer_NoteAloneDeliversNoOptionPicked(t *testing.T) {
 	t.Parallel()
 	h, ticketPath, fake := startWaitingRestartFake(t, 0)

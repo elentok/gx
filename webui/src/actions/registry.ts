@@ -1,4 +1,4 @@
-import { ActionStartOver, HoldQueuedText } from "../generated/server"
+import { ActionStartOver } from "../generated/server"
 import { isExited } from "../agents/sessionWrites"
 import {
   agentOf,
@@ -192,12 +192,12 @@ export const ACTIONS = [
     group: "lifecycle",
     order: 2,
     available: (e) => inWorkspace(e) && !e.held,
-    disabled: (e) => (e.queued ? HoldQueuedText : undefined),
+    disabled: (e) => e.holdRefusal || undefined,
     // The server refuses a Hold that would end live sessions (ReasonNeedsYes); a bulk Hold dry-runs.
     confirm: { ...confirmNever, server: true },
     bulk: bulkRule((e) => {
       if (!live(e)) return "can't be held"
-      if (e.queued) return "queued"
+      if (e.holdRefusal) return e.holdRefusal
       return e.held ? "already on hold" : undefined
     }),
   },

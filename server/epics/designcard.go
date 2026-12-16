@@ -109,6 +109,12 @@ func decorateDesignCardSlices(row *wire.EpicListRow, m tickets.Epic, cards []sli
 		// The impl epic's time pair carries over; joinImplementation resets it on a question.
 		joinImplementation(row, impl, act)
 		sumSliceCounts(row, cards)
+		for _, c := range cards[currentSlice(cards)+1:] {
+			if c.row.Queued {
+				row.QueuedSlice = c.row.Address
+				break
+			}
+		}
 		return
 	case row.ProgressStep == wire.ProgressDone:
 		row.Section = wire.SectionFinished

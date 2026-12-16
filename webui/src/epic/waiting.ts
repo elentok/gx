@@ -8,6 +8,7 @@ import {
   EpicListReady,
   type EpicBlocker,
   type EpicListState,
+  type StoppingTicket,
 } from "../generated/server"
 
 // The first blocker's bare name, then a count of the rest. The server sorts the list (invalid
@@ -27,6 +28,19 @@ export const waitingWords = (blockers: readonly EpicBlocker[]) =>
 /** The line of a queued Slice that waits on another epic. */
 export const queuedAfterWords = (blockers: readonly EpicBlocker[]) =>
   `Queued, after ${blockerNames(blockers)}`
+
+const joinNames = (names: string[]) =>
+  names.length < 2
+    ? (names[0] ?? "")
+    : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
+
+/** The status of a removed epic whose tickets still run. */
+export const stoppingStatus = (running: readonly StoppingTicket[]) =>
+  `Stopping · ${joinNames(running.map((t) => t.number))} running`
+
+/** The note above the ticket list of a stopping epic. */
+export const stoppingNote = (running: readonly StoppingTicket[]) =>
+  `This epic is not in the queue. ${running.length === 1 ? "Ticket" : "Tickets"} ${joinNames(running.map((t) => `${t.number} ${t.title}`))} ${running.length === 1 ? "is" : "are"} still running, and no new ticket starts.`
 
 const STAYS_PUT = "This epic stays put until it is merged."
 

@@ -101,8 +101,8 @@ export interface SidebarRow {
   held?: boolean
   /** The item carries the Starred mark; the menu offers Unstar. */
   starred?: boolean
-  /** The card's epic (or a Design's -impl) holds a queue item; Hold is then disabled. */
-  queued?: boolean
+  /** Why the server would refuse a Hold for the queue; Hold is then disabled. */
+  holdRefusal?: string
   /** The map the card's epic pairs with. */
   map?: MapRef
   /** A Finished loop epic or a Design at its last step: Archive fits it. */
@@ -339,7 +339,7 @@ function cardRow(
     ...(ringArc(r) ? { arc: ringArc(r) } : {}),
     ...(held ? { held: true } : {}),
     ...(r.starred ? { starred: true } : {}),
-    ...(r.queued ? { queued: true } : {}),
+    ...(r.hold_refusal ? { holdRefusal: r.hold_refusal } : {}),
     ...(r.map ? { map: r.map } : {}),
     ...(isArchivable(r) ? { archivable: true } : {}),
     // A Design is unread by its sessions; an epic by the server's Needs-you or Merged mark.

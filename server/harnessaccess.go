@@ -54,6 +54,9 @@ func (h queueHost) ClearHold(root queue.RootRef) {
 	members{h.Server}.clearHold(root.Project + ":" + root.Epic)
 }
 
+// Requeued replays the failures recovery skipped while root was removed.
+func (h queueHost) Requeued(root queue.RootRef) { recoveryHost{h.Server}.Requeued(root) }
+
 // members keeps the workspace members and holds in step with the epics, Designs
 // and sessions they name. A type of its own, to keep Server under its method limit.
 type members struct{ s *Server }

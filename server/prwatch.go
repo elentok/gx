@@ -98,11 +98,17 @@ func (h prWatchHost) AutoPR() []prflow.Target {
 			if oneoff.IsOneOffsEpicName(e.Name) || prstate.Of(e, config.DeliveryPR) != wire.EpicStateAwaitingPR {
 				continue
 			}
+			if h.Removed(queue.RootRef{Project: cache.Name(dir), Epic: e.Name}) {
+				continue
+			}
 			out = append(out, prflow.Target{Project: cache.Name(dir), Epic: e.Name, Dir: e.Path})
 		}
 	}
 	return out
 }
+
+// Removed reports whether a Person took root off the queue and it is not queued again.
+func (h prWatchHost) Removed(root queue.RootRef) bool { return h.s.queue.Removed(root) }
 
 // CancelStalePRText cancels, with its agent, the pr-text ticket of an epic with
 // no PR whose project switched from `pr` to `merge`, so no PR opens. An epic

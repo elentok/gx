@@ -212,15 +212,16 @@ func TestAutoQueueNotReady_AMissingPlannedSliceNamesItself(t *testing.T) {
 func TestAutoQueueNotReady_AnyUnreadySliceNamesItself(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
-		second string // status of the second Slice
-		setup  func(t *testing.T, h *servertest.Harness, store string)
-		want   string
+		second    string // status of the second Slice
+		firstDone bool   // the first Slice's ticket is done
+		setup     func(t *testing.T, h *servertest.Harness, store string)
+		want      string
 	}{
 		"ready":   {second: "open"},
 		"draft":   {second: "draft", want: "two-part-2 is a draft"},
 		"closed":  {second: "done", want: "two-part-2 is not open"},
 		"missing": {second: "missing", want: "there is no two-part-2 epic"},
-		"queued": {second: "open", want: "two-part-2 is already queued",
+		"queued": {second: "open", want: "two-part-2 is already queued", firstDone: true,
 			setup: func(t *testing.T, h *servertest.Harness, _ string) {
 				if res, err := h.Server.Prompt().QueueEpic("proj", "two-part-2"); err != nil || res.Refused {
 					t.Fatalf("queue = %+v, %v", res, err)
@@ -238,6 +239,10 @@ func TestAutoQueueNotReady_AnyUnreadySliceNamesItself(t *testing.T) {
 			t.Parallel()
 			store := t.TempDir()
 			writeSlicedMap(t, store, sliceSpec{name: "two-impl", status: "open"}, sliceSpec{name: "two-part-2", status: c.second})
+			if c.firstDone {
+				// A later Slice can only be queued once the one before it is finished.
+				servertest.WriteTicketWith(t, store, "proj", "two-impl", "01", "first", servertest.TicketOpts{Status: "done"})
+			}
 			h := servertest.StartWithStore(t, store)
 			if c.setup != nil {
 				c.setup(t, h, store)

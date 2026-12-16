@@ -2,6 +2,8 @@ package wire
 
 import (
 	"time"
+
+	"github.com/elentok/gx/server/wire/stopping"
 )
 
 // EpicListState is EpicListRow.State. It is a superset of EpicState: it also
@@ -82,6 +84,10 @@ type EpicListRow struct {
 	Queued bool `json:"queued"`
 	// Queueable is set when the Queue action applies; see epicQueueable.
 	Queueable bool `json:"queueable"`
+	// Removed is set for an unmerged epic a Person took off the queue.
+	Removed bool `json:"removed,omitempty"`
+	// Stopping names the tickets still running on a removed epic; see EpicDetail.
+	Stopping []stopping.StoppingTicket `json:"stopping,omitempty"`
 	// Blockers are the epics this row waits on, empty when none. WaitingOnEpic
 	// marks a Waiting epic, whose list State is only queued or ready.
 	Blockers      []EpicBlocker `json:"blockers"`
@@ -149,6 +155,10 @@ type EpicListRow struct {
 	Workspace string `json:"workspace,omitempty"`
 	// Starred is set on Design and epic cards only.
 	Starred bool `json:"starred,omitempty"`
+	// HoldRefusal is why Hold would be refused for the queue, on Design and epic cards.
+	HoldRefusal string `json:"hold_refusal,omitempty"`
+	// QueuedSlice is the address of the first queued Slice after the current one, on a split Design card.
+	QueuedSlice string `json:"queued_slice,omitempty"`
 	// BackLink names the Milestone a Design or Implementation card belongs to.
 	// It is empty when the card has no resolvable Milestone.
 	BackLink `tstype:",extends"`
@@ -441,4 +451,6 @@ type EpicSummary struct {
 	MergeBlockKind string `json:"merge_block_kind,omitempty"`
 	// Actions are the verbs of a blocked merge's pause, from the pause-to-verb table.
 	Actions []string `json:"actions,omitempty"`
+	// Stopping names the tickets still running on a removed epic; see EpicDetail.
+	Stopping []stopping.StoppingTicket `json:"stopping,omitempty"`
 }

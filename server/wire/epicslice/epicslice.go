@@ -62,6 +62,12 @@ type SlicePlace struct {
 	Of     int       `json:"of"`
 	Prev   *SliceRef `json:"prev,omitempty"`
 	Next   *SliceRef `json:"next,omitempty"`
+	// QueueAfter is the address of the Slice to queue first, set only on a
+	// Slice that is queueable and that the queue refuses for its order.
+	QueueAfter string `json:"queue_after,omitempty"`
+	// RemoveAfter is the address of the last queued later Slice, set only on a
+	// queued Slice that the queue refuses to remove before that one.
+	RemoveAfter string `json:"remove_after,omitempty"`
 }
 
 // SliceMembership is what an epic's detail says about the Design it is a Slice of.

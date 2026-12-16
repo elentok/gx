@@ -7,6 +7,7 @@ import (
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/server/epics/prstate"
+	"github.com/elentok/gx/server/epics/stoplist"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/ticketwrite"
 	"github.com/elentok/gx/server/wire"
@@ -15,18 +16,23 @@ import (
 	"github.com/elentok/gx/tickets/ticketlog"
 )
 
-// EpicSummaries summarizes every epic with a queue item, in queue order. A
-// Merged epic and a map epic have no card.
+// EpicSummaries summarizes every epic with a queue item, in queue order, then
+// the stopping epics the queue no longer holds. A Merged epic and a map epic
+// have no card.
 func (s *Epics) EpicSummaries(all []wire.TicketInfo) []wire.EpicSummary {
 	out := []wire.EpicSummary{}
 	seen := map[queue.RootRef]bool{}
 	recoveryOf := func(addr string) string { return ticketwrite.RecoveryState(s.Pauses.State(addr), addr, all) }
+	var roots []queue.RootRef
+	queued := map[queue.RootRef]bool{}
 	for _, item := range s.Queue.List() {
-		addr, err := tickets.ParseQueuedAddress(item.Address)
-		if err != nil {
-			continue
+		if addr, err := tickets.ParseQueuedAddress(item.Address); err == nil {
+			roots = append(roots, queue.RootOf(addr))
+			queued[queue.RootOf(addr)] = true
 		}
-		root := queue.RootOf(addr)
+	}
+	roots = append(roots, s.Queue.RemovedRoots()...)
+	for _, root := range roots {
 		if seen[root] {
 			continue
 		}
@@ -39,13 +45,20 @@ func (s *Epics) EpicSummaries(all []wire.TicketInfo) []wire.EpicSummary {
 		if i < 0 || !projEpics[i].HoldsLoopWork() || !projEpics[i].MergedAt.IsZero() {
 			continue
 		}
-		sum := summarizeEpic(root, projEpics[i], s.Delivery(root.Project), s.Runs.StartedAtOf, recoveryOf, queue.ReadLogLenient)
+		e := projEpics[i]
+		stopping := stoplist.Tickets(s.Queue, s.Runs, root, e)
+		if len(stopping) == 0 && !queued[root] {
+			continue
+		}
+		sum := summarizeEpic(root, e, s.Delivery(root.Project), s.Runs.StartedAtOf, recoveryOf, queue.ReadLogLenient)
 		for j := range sum.Active {
 			sum.Active[j].NeedsApproval = s.needsApproval(sum.Active[j].Address)
 			sum.Active[j].LaunchStep = LaunchStep(s.Runs, sum.Active[j].Address)
 		}
-		sum.Blockers = s.blockersOf(root.Project, projEpics[i], epicsByName(projEpics))
-		sum.Verdict, sum.VerdictReason = capLine(s.CapHeld, root, projEpics[i], sum.State == wire.EpicStateWaiting || sum.State == wire.EpicStateRunning)
+		sum.Blockers = s.blockersOf(root.Project, e, epicsByName(projEpics))
+		sum.Stopping = stopping
+		// A stopping epic shows no cap line, as no new ticket of it will start.
+		sum.Verdict, sum.VerdictReason = capLine(s.CapHeld, root, e, len(stopping) == 0 && (sum.State == wire.EpicStateWaiting || sum.State == wire.EpicStateRunning))
 		out = append(out, sum)
 	}
 	return out

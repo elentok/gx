@@ -74,6 +74,21 @@ func TestHolderDead_RelaunchesOnceResumingTheSession(t *testing.T) {
 	}
 }
 
+// A removal admits no new claim, but a running ticket's dead holder still relaunches.
+func TestHolderDead_RelaunchesAfterTheEpicIsRemoved(t *testing.T) {
+	t.Parallel()
+	pty, path, h := startHeldTicket(t)
+	if res, err := h.Client.Queue.Remove(context.Background(), "proj:epic-a"); err != nil || res.Refused {
+		t.Fatalf("remove: %+v, %v", res, err)
+	}
+	pty.SetStopErrOnce(readoptLabel, errors.New("holder gone"))
+	pty.SetCallErr(readoptLabel, agentrunner.HolderDied("holder failed: dial"))
+	servertest.WaitFor(t, 20*time.Second, "the relaunch", func() bool { return len(pty.ResumeIDs(readoptLabel)) == 3 })
+	if tk, err := schema.ParseTicket(path); err != nil || tk.Status != schema.StatusClaimed {
+		t.Errorf("status = %q, err = %v, want the ticket still claimed", tk.Status, err)
+	}
+}
+
 // A relaunch that fails pauses iteration-error with the holder-dead cause.
 func TestHolderDead_FailedRelaunchPausesNamingHolderDead(t *testing.T) {
 	t.Parallel()

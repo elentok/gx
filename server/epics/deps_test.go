@@ -20,9 +20,7 @@ import (
 	"github.com/elentok/gx/tickets/oneoff"
 )
 
-// The fakes below stand in for the epics.Deps interfaces, so the read models run
-// without a Server behind them.
-
+// The fakes below stand in for the epics.Deps interfaces.
 type fakeSessions struct {
 	list  []wire.SessionInfo
 	err   error
@@ -38,8 +36,12 @@ func (f fakeSessions) ListSessions() ([]wire.SessionInfo, error) {
 
 type fakeQueue struct{ items []wire.QueueItem }
 
-func (f fakeQueue) List() []wire.QueueItem      { return f.items }
-func (fakeQueue) RootQueued(queue.RootRef) bool { return false }
+func (f fakeQueue) List() []wire.QueueItem              { return f.items }
+func (fakeQueue) RootQueued(queue.RootRef) bool         { return false }
+func (fakeQueue) Removed(queue.RootRef) bool            { return false }
+func (fakeQueue) RemovedRoots() []queue.RootRef         { return nil }
+func (fakeQueue) Owed() []string                        { return nil }
+func (fakeQueue) SliceOrderOf(string) *queue.SliceOrder { return &queue.SliceOrder{} }
 
 type fakeSettings struct{ recentlyFinished int }
 
@@ -107,21 +109,15 @@ func fakeEpics() Deps {
 	}
 }
 
-func TestEpicsDeps_DesignActivitiesReadsTheSessionsFake(t *testing.T) {
+func TestEpicsDeps_DesignActivitiesReadsTheSessionsFakeAndIsEmptyWhenItFails(t *testing.T) {
 	d := fakeEpics()
 	d.Sessions = fakeSessions{list: []wire.SessionInfo{{Design: true, Ticket: "p:map/01"}}}
-	s := New(d)
-	got := designActivities(s.listSessions())
+	got := designActivities(New(d).listSessions())
 	if a := got[oneoff.EpicAddress("p:map/01")]; !a.running {
 		t.Fatalf("activities = %+v, want the map running", got)
 	}
-}
-
-func TestEpicsDeps_DesignActivitiesIsEmptyWhenSessionsFail(t *testing.T) {
-	d := fakeEpics()
 	d.Sessions = fakeSessions{err: errors.New("boom")}
-	s := New(d)
-	if got := designActivities(s.listSessions()); len(got) != 0 {
+	if got := designActivities(New(d).listSessions()); len(got) != 0 {
 		t.Fatalf("activities = %+v, want none", got)
 	}
 }

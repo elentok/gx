@@ -36,6 +36,10 @@ export const READY_FOR_REVIEW_REASON = "Waiting for you to merge the PR on GitHu
 
 export const needsYouTone = (row: EpicListRow): Tone => PILL_TONE[row.state_pill ?? ""] ?? "waiting"
 
+/** A removed epic that finished waits in Needs you with no pill: a plain card with a muted ring. */
+export const isRemovedDone = (row: EpicListRow) =>
+  row.section === SectionNeedsYou && !!row.removed && !row.state_pill
+
 /** The Follow-ups "Needs you" pill is amber; the card is otherwise running. */
 export const followUpsTone = (row: EpicListRow): Tone =>
   row.state_pill === "Needs you" ? "waiting" : "running"
@@ -43,6 +47,7 @@ export const followUpsTone = (row: EpicListRow): Tone =>
 export function ringTone(row: EpicListRow): Tone {
   // The mock draws the same teal ring in every state; only the pill and border turn amber.
   if (row.card_kind === CardKindFollowUps && row.state_pill) return "running"
+  if (isRemovedDone(row)) return "muted"
   if (row.section === SectionNeedsYou) return needsYouTone(row)
   if (row.state === EpicListFinished || isReadyForReview(row)) return "done"
   return isLive(row) ? "running" : "muted"
@@ -70,7 +75,10 @@ export const ringArc = (row: EpicListRow): string | undefined => {
 export const hasNoFractionYet = (row: EpicListRow) =>
   row.card_kind === CardKindDesign && !!row.working && row.working_word === "Creating tickets"
 
-export const isLive = (row: EpicListRow) => !!row.working
+/** The card decides no rule: the epic is stopping exactly when the server lists running tickets. */
+export const isStopping = (row: EpicListRow) => !!row.stopping?.length
+
+export const isLive = (row: EpicListRow) => !!row.working && !isStopping(row)
 
 export const ringProgress = (row: EpicListRow) =>
   (row.ring_progress ?? (row.total ? (row.done / row.total) * 100 : 0)) / 100

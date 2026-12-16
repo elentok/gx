@@ -67,6 +67,18 @@ test("the title is the only link and points at the epic page", () => {
   expect(links[0].getAttribute("href")).toBe("#/e/gx:blog")
 })
 
+test("a card with a queued Slice shows a line linking its page, and one without shows none", () => {
+  const { unmount } = renderThemed(<EpicCard row={row({ queued_slice: "gx:blog-impl-3" })} />)
+  const line = screen.getByTestId("queued-line")
+  expect(text(line)).toContain("queued")
+  const link = within(line).getByRole("link")
+  expect(link.getAttribute("href")).toBe("#/e/gx:blog-impl-3")
+  expect(text(link)).toContain("blog-impl-3")
+  unmount()
+  renderThemed(<EpicCard row={row()} />)
+  expect(screen.queryByTestId("queued-line")).toBeNull()
+})
+
 test.each(["implementation", "design"])(
   "a %s card with back-link data shows Milestone N of the Initiative, linked to its page",
   (kind) => {
@@ -269,6 +281,51 @@ test("a working row spins from the flag whatever its state", () => {
   expect(screen.getByTestId("comet")).toBeTruthy()
 })
 
+const stopping = [
+  { address: "gx:blog/04", number: "04", title: "Four" },
+  { address: "gx:blog/05", number: "05", title: "Five" },
+]
+
+test("a stopping card names the tickets, has a muted ring and no Queue button", () => {
+  renderThemed(
+    <EpicCard
+      row={row({ stopping, removed: true, actions: [{ kind: "queue", label: "Queue" }] })}
+    />,
+  )
+  const status = text(screen.getByTestId("status"))
+  expect(status).toContain("topping")
+  expect(status).toContain("04")
+  expect(status).toContain("05")
+  expect(toneOf()).toBe("muted")
+  expect(screen.queryByTestId("comet")).toBeNull()
+  expect(screen.queryByRole("button", { name: "Queue" })).toBeNull()
+})
+
+test("a stopping card in Needs you keeps its pill and answer button", () => {
+  renderThemed(
+    <EpicCard
+      row={needsYou({
+        stopping,
+        state_pill: "Question",
+        actions: [{ kind: "open-ticket", label: "Answer", target: "gx:blog/04" }],
+      })}
+    />,
+  )
+  expect(text(screen.getByTestId("status"))).toContain("topping")
+  expect(screen.getByRole("button", { name: "Answer" })).toBeTruthy()
+  expect(screen.getByText("Question")).toBeTruthy()
+})
+
+test("a stopping Design card at Branch still says stopping", () => {
+  renderThemed(
+    <EpicCard
+      row={row({ stopping, status_words: "Branching...", work_kind: "design", working: true })}
+    />,
+  )
+  expect(text(screen.getByTestId("status"))).toContain("topping")
+  expect(text(screen.getByTestId("status"))).not.toContain("Branching")
+})
+
 test("Queue posts in place, then reports the change", async () => {
   const queue = vi.fn().mockResolvedValue({})
   const onChanged = vi.fn()
@@ -335,6 +392,46 @@ const ciFailing = (over: Partial<EpicListRow> = {}) =>
     ],
     ...over,
   } as Partial<EpicListRow>)
+
+const removedDone = (over: Partial<EpicListRow> = {}) =>
+  needsYou({
+    state: "running",
+    state_pill: "",
+    reason: undefined,
+    status_words: "Done, waiting for you",
+    removed: true,
+    actions: [{ kind: "merge", label: "Merge", target: "gx:blog" }],
+    ...over,
+  })
+
+test("a removed needs-you row with no pill renders no pill and a plain card with Merge", () => {
+  renderThemed(<EpicCard row={removedDone()} />)
+  expect(screen.queryByTestId("pill")).toBeNull()
+  expect(footerButtons().map(text)).toEqual(["Merge"])
+  expect(toneOf()).toBe("muted")
+  const card = document.querySelector("[data-section]") as HTMLElement
+  expect(card.style.borderColor).toBe("")
+})
+
+test("a removed needs-you row with a pill keeps it", () => {
+  renderThemed(<EpicCard row={removedDone({ state_pill: "Paused" })} />)
+  expect(text(screen.getByTestId("pill"))).toContain("Paused")
+})
+
+test("a removed row with Try again and Queue shows both buttons", () => {
+  renderThemed(
+    <EpicCard
+      row={removedDone({
+        state_pill: "Paused",
+        actions: [
+          { kind: "try-again", label: "Try again", target: "gx:blog" },
+          { kind: "queue", label: "Queue", target: "gx:blog" },
+        ],
+      })}
+    />,
+  )
+  expect(footerButtons().map(text)).toEqual(["Try again", "Queue"])
+})
 
 test("a CI failing card shows the Paused pill, the reason, Try again and Open PR", () => {
   renderThemed(<EpicCard row={ciFailing()} />)

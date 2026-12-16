@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/elentok/gx/server"
@@ -104,6 +105,46 @@ func TestCreatePR_GhFailureIsTheResultNotAPause(t *testing.T) {
 	}
 	if e := tickets.LoadEpicAt(f.EpicDir()); e.MergeBlockKind != "" {
 		t.Errorf("epic paused: %q", e.MergeBlockKind)
+	}
+}
+
+func queuedItems(t *testing.T, f *rigs.PRFlow) int {
+	t.Helper()
+	items, err := f.H.Client.Queue.Items(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return len(items)
+}
+
+func TestCreatePR_QueuesARemovedEpicOnlyWhenTheCallIsAccepted(t *testing.T) {
+	gone := map[string]func(t *testing.T, f *rigs.PRFlow){
+		"removed, accepted": nil,
+		"removed, refused": func(t *testing.T, f *rigs.PRFlow) {
+			servertest.WriteTicketWith(t, f.Store, "proj", "epic-a", "02", "more", servertest.TicketOpts{})
+			f.Rescan(t)
+		},
+		"removed, gh fails": func(t *testing.T, f *rigs.PRFlow) { f.GH.Update(func(s *ghfake.State) { s.LoggedOut = true }) },
+		"never queued":      nil,
+	}
+	want := map[string]int{"removed, accepted": 1}
+	for name, setup := range gone {
+		t.Run(name, func(t *testing.T) {
+			f := openRig(t, goodText)
+			if strings.HasPrefix(name, "removed") {
+				removeEpic(t, f)
+			}
+			if setup != nil {
+				setup(t, f)
+			}
+			res := createPR(t, f)
+			if res.Refused != (name != "removed, accepted" && name != "never queued") {
+				t.Fatalf("result = %+v", res)
+			}
+			if n := queuedItems(t, f); n != want[name] {
+				t.Errorf("queue holds %d items, want %d", n, want[name])
+			}
+		})
 	}
 }
 

@@ -37,6 +37,7 @@ import { ItemMenu, itemOfAnyCard, postUnhold, type ItemWriters } from "../worksp
 import { costsHref, designHref, epicHref, followUpsProjectHref, ticketHref } from "../hrefs"
 import { postOpenDesign, type OpenDesign } from "../design/open"
 import { Button } from "../ui/button/Button"
+import { Chip } from "../ui/chip/Chip"
 import { useWrite } from "../useWrite"
 import { launchOrVerdictText } from "../verdict"
 import { ProgressRing } from "../ui/progress-ring/ProgressRing"
@@ -54,6 +55,7 @@ import {
   postQueueAdd,
   type PostEpicWrite,
 } from "./queue"
+import { stoppingStatus } from "../epic/waiting"
 import { PrLine } from "./PrLine"
 import {
   READY_FOR_REVIEW_REASON,
@@ -61,6 +63,8 @@ import {
   hasNoFractionYet,
   isLive,
   isReadyForReview,
+  isRemovedDone,
+  isStopping,
   followUpsTone,
   needsYouTone,
   ringArc,
@@ -129,7 +133,8 @@ function ClaudeGated({
  * footer is just Open PR beside Try again, and Mark as merged has no card button.
  */
 const footerActions = (row: EpicListRow): CardAction[] => {
-  const all = row.actions ?? []
+  // Queue is on the epic page of a stopping epic.
+  const all = (row.actions ?? []).filter((a) => !(isStopping(row) && a.kind === CardActionQueue))
   const create = all.find((a) => a.kind === CardActionCreatePR)
   // Create PR stands alone in a pr project and sits left of Merge, the main button, in a merge project.
   if (create) {
@@ -137,7 +142,10 @@ const footerActions = (row: EpicListRow): CardAction[] => {
     return [create, ...merges]
   }
   const tryAgain = all.find((a) => a.kind === CardActionTryAgain)
-  if (tryAgain) return [...all.filter((a) => a.kind === CardActionOpenPR), tryAgain]
+  if (tryAgain) {
+    const queue = all.filter((a) => a.kind === CardActionQueue)
+    return [...all.filter((a) => a.kind === CardActionOpenPR), tryAgain, ...queue]
+  }
   return all.filter((a) => a.kind !== CardActionOpenPR && a.kind !== CardActionMarkMerged)
 }
 
@@ -219,6 +227,7 @@ function ActionButtons({
           post={isQueue ? queue : isStash ? stashMerge : isTryAgain ? tryAgain : merge}
           label={a.label}
           emphasis={isStash ? "secondary" : undefined}
+          tone={a.kind === CardActionMerge && isRemovedDone(row) ? "done" : undefined}
           pendingLabel={isQueue ? "Queueing…" : isTryAgain ? "Trying again…" : "Merging…"}
           success={isQueue || isStash || isTryAgain ? undefined : (res) => mergeToast(target, res)}
           onDone={onChanged}
@@ -299,7 +308,8 @@ export function EpicCard({
         row.step_line ??
         (isReadyForReview(row) ? READY_FOR_REVIEW_REASON : undefined))
   const hasButtons = footerActions(row).length > 0
-  const tone = needsYou ? needsYouTone(row) : undefined
+  const removedDone = isRemovedDone(row)
+  const tone = needsYou && !removedDone ? needsYouTone(row) : undefined
   const followUps = row.card_kind === CardKindFollowUps
   const pillTone = followUps && row.state_pill ? followUpsTone(row) : tone
   const held = row.section === SectionOnHold
@@ -321,7 +331,7 @@ export function EpicCard({
     <Box
       className="group"
       data-kind={kind}
-      data-mock-part="list-card"
+      data-mock-part="card"
       {...{ [PAGE_ATTR]: row.address }}
       data-focus-ring="inset"
       data-section={row.section}
@@ -411,14 +421,18 @@ export function EpicCard({
               as="span"
               data-testid="status"
               color={
-                isReadyForReview(row)
-                  ? "tone.done.fg"
-                  : row.pr && !tone
-                    ? "kind.design.fg"
-                    : `kind.${kind}.fg`
+                isStopping(row)
+                  ? "tone.waiting.fg"
+                  : isReadyForReview(row)
+                    ? "tone.done.fg"
+                    : removedDone
+                      ? "tone.waiting.fg"
+                      : row.pr && !tone
+                        ? "kind.design.fg"
+                        : `kind.${kind}.fg`
               }
             >
-              {row.status_words}
+              {row.stopping?.length ? stoppingStatus(row.stopping) : row.status_words}
             </Text>
           </Text>
           <BackLinkLine link={row} />
@@ -447,8 +461,30 @@ export function EpicCard({
           </MenuSlot>
         </Box>
       </Box>
+      {row.queued_slice && (
+        <Box
+          data-testid="queued-line"
+          data-mock-part="queued-line"
+          display="flex"
+          flexWrap="wrap"
+          alignItems="center"
+          gap="2"
+          fontSize="14px"
+          color="text.dim"
+        >
+          <Chip tone="waiting" fontSize="12px">
+            queued
+          </Chip>
+          <span>
+            Next Slice in the queue:{" "}
+            <Link href={epicHref(row.queued_slice)} color="tone.running.fg">
+              {row.queued_slice.slice(row.queued_slice.indexOf(":") + 1)}
+            </Link>
+          </span>
+        </Box>
+      )}
       <PrLine row={row} />
-      {(needsYou || pillTone || reason) && (
+      {((needsYou && !removedDone) || pillTone || reason) && (
         <Box
           display="flex"
           flexDirection={followUps ? "row" : "column"}

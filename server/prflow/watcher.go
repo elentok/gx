@@ -46,6 +46,9 @@ type Host interface {
 	// AutoPR is every epic (Project, Epic and Dir set) in the Awaiting PR state
 	// of a `pr` project with auto-pr on, read live from project.json.
 	AutoPR() []Target
+	// Removed reports whether a Person removed root from the queue. The
+	// watcher starts no CI fix and no conflict fix for it.
+	Removed(root queue.RootRef) bool
 	// OpenPR runs one Open attempt for root.
 	OpenPR(root queue.RootRef) (Outcome, error)
 	// CancelStalePRText cancels the open or running pr-text ticket of every epic

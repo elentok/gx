@@ -63,13 +63,24 @@ func TestHold_QueuedSliceRefusesTheDesign(t *testing.T) {
 	for _, queued := range []string{"proj:two-impl", "proj:two-part-2"} {
 		t.Run(queued, func(t *testing.T) {
 			f := twoSliceFixture(t)
-			if res, err := f.H.Client.Queue.Add(f.Ctx, queued, ""); err != nil || res.Refused {
-				t.Fatalf("queue add %s = %+v, %v", queued, res, err)
+			// A later Slice queues only after the one before it.
+			adds := []string{queued}
+			if queued != "proj:two-impl" {
+				adds = []string{"proj:two-impl", queued}
 			}
+			for _, add := range adds {
+				if res, err := f.H.Client.Queue.Add(f.Ctx, add, ""); err != nil || res.Refused {
+					t.Fatalf("queue add %s = %+v, %v", add, res, err)
+				}
+			}
+			want := "Remove " + adds[len(adds)-1] + " from the queue first"
 			for _, addr := range []string{"proj:two", "proj:two-impl", "proj:two-part-2"} {
 				res := hold(t, f, true, false, addr)
-				if r := res.Results[0]; !r.Refused() || r.Reason != wire.ReasonHoldQueued || r.Message != "Remove it from the queue first" || len(res.Held) != 0 {
-					t.Errorf("hold %s = %+v, want the queue refusal", addr, res)
+				if r := res.Results[0]; !r.Refused() || r.Reason != wire.ReasonHoldQueued || r.Message != want || len(res.Held) != 0 {
+					t.Errorf("hold %s = %+v, want the queue refusal %q", addr, res, want)
+				}
+				if got := f.H.Server.Workspaces().HoldRefusal(addr); got != want {
+					t.Errorf("HoldRefusal(%s) = %q, want %q", addr, got, want)
 				}
 			}
 		})

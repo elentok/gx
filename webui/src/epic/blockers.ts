@@ -37,8 +37,7 @@ export function candidates(list: EpicList | null, address: string): BlockerCandi
   const out: BlockerCandidate[] = []
   for (const row of list?.epics ?? []) {
     if (row.project !== project || row.state === EpicListFinished) continue
-    const state =
-      row.section === SectionNeedsYou ? (row.state_pill ?? "") : sectionTitle(row.section)
+    const state = (row.section === SectionNeedsYou && row.state_pill) || sectionTitle(row.section)
     for (const a of addressesOf(row)) {
       if (a !== address) out.push({ address: a, name: slugOf(a), state })
     }

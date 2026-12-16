@@ -268,7 +268,7 @@ test("Hold on live sessions asks once, and the confirm re-posts with yes", async
 })
 
 test("Hold on a queued epic is disabled with the reason; Take off hold posts with no request", async () => {
-  const queued = setup({ ...epic, queued: true })
+  const queued = setup({ ...epic, holdRefusal: HoldQueuedText })
   expect(queued.act1("hold")).toMatchObject({ disabled: true, reason: HoldQueuedText })
   const { act1, writers } = setup({ ...epic, held: true })
   act(() => act1("unhold").run())

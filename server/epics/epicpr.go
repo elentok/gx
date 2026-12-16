@@ -58,6 +58,19 @@ func ciFixWords(prCIFix func(tickets.Epic) (time.Time, int), state wire.EpicList
 	return prstate.Words(state, info, live, prstate.CIFixAttempt(e, since), perCheck)
 }
 
+// removedWords are the status words of a removed epic that finished with no PR:
+// not queued, ready for the Person's own Merge or Create PR. "" for any other.
+func removedWords(removed bool, state wire.EpicListState) string {
+	switch {
+	case !removed:
+	case state == wire.EpicListAwaitingMerge:
+		return "Not queued · ready to merge"
+	case state == wire.EpicListAwaitingPR:
+		return "Not queued · ready for a PR"
+	}
+	return ""
+}
+
 // decoratePR adds the PR fields to a loop epic row, after its needs-you part is set.
 func (s *Epics) decoratePR(row *wire.EpicListRow, root queue.RootRef, e tickets.Epic) {
 	var live *prstate.Live
@@ -92,6 +105,9 @@ func (s *Epics) decoratePRDetail(d *wire.EpicDetail, root queue.RootRef, e ticke
 		d.PRReason = s.PRReason(root)
 	}
 	d.StatusWords = ciFixWords(s.PRCIFix, state, d.PR, live, e)
+	if w := removedWords(d.Removed, state); w != "" {
+		d.StatusWords = w
+	}
 	d.PRActions = prActions(root, e, state, s.Delivery(root.Project), d.PR)
 	if prstate.Blocked(e) {
 		d.PRNotice = e.MergeBlockReason

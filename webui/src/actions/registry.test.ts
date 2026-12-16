@@ -34,7 +34,7 @@ const idsOf = (x: Entity, actions = ACTIONS) => menuActions(x, actions).map((a) 
 const FIXTURES: Record<string, Entity> = {
   epic: e("epic", { workspace: "w", prUrl: "https://x/pr/1" }),
   heldEpic: e("epic", { workspace: "w", held: true }),
-  queuedEpic: e("epic", { workspace: "w", queued: true }),
+  queuedEpic: e("epic", { workspace: "w", holdRefusal: HoldQueuedText }),
   archivedEpic: e("epic", { archived: true, prUrl: "https://x/pr/1" }),
   design: e("design", { workspace: "w", surface: "row", liveSessions: 1 }),
   heldDesign: e("design", { workspace: "w", held: true }),
@@ -390,7 +390,7 @@ describe("bulk rules", () => {
     e("epic", { key: "epic" }),
     e("design", { key: "design", liveSessions: 1 }),
     e("design", { key: "design2", liveSessions: 2 }),
-    e("epic", { key: "queued", queued: true }),
+    e("epic", { key: "queued", holdRefusal: "Remove gx:d-part-2 from the queue first" }),
     e("epic", { key: "held", held: true }),
     e("chat", { key: "chat", session: live }),
     e("chat", { key: "exited", session: exited }),
@@ -421,7 +421,7 @@ describe("bulk rules", () => {
     expect(fits("unhold")).toEqual(["held"])
     expect(fits("archive")).toEqual(["epic", "design", "design2", "queued", "held"])
     expect(fits("unarchive")).toEqual(["arch"])
-    expect(reason("hold", "queued")).toBe("queued")
+    expect(reason("hold", "queued")).toBe("Remove gx:d-part-2 from the queue first")
     expect(reason("hold", "held")).toBe("already on hold")
     expect(reason("stop", "exited")).toBe("not live")
   })

@@ -34,6 +34,20 @@ test("a joined card stands for its Slice address and a Needs you card shows its 
   ])
 })
 
+test("a Needs you card with no pill shows the section title, one with a pill keeps the pill word", () => {
+  const list = {
+    epics: [
+      row({ address: "gx:r", section: "needs-you", removed: true }),
+      row({ address: "gx:p", section: "needs-you", state_pill: "Paused" }),
+    ],
+    follow_ups: [],
+  }
+  expect(candidates(list, "gx:me")).toEqual([
+    { address: "gx:r", name: "r", state: "Needs you" },
+    { address: "gx:p", name: "p", state: "Paused" },
+  ])
+})
+
 test("a 2-Slice card gives one candidate per Slice and hides only the page's own epic", () => {
   const list = {
     epics: [

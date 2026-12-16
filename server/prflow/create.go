@@ -17,6 +17,8 @@ type CreateHost interface {
 	Epic(project, epic string) (tickets.Epic, bool)
 	// EpicState is the state the Epics page would show for the epic now.
 	EpicState(root queue.RootRef, e tickets.Epic) wire.EpicState
+	// Queue is the queue a Person's write of a removed epic queues it again in.
+	Queue() *queue.Queue
 }
 
 // Routes lists the Create PR, Try again and Mark as merged writes, each with
@@ -72,17 +74,20 @@ func Create(h CreateHost, req wire.QueueRequest) (wire.QueueResult, error) {
 			return queue.Refusal(wire.ReasonStale, fmt.Sprintf("%s is %s now, the page showed %s", root, now, shown)), nil
 		}
 	}
-	out, err := Open(h, root)
-	if err != nil {
-		return wire.QueueResult{}, err
-	}
-	if out == OutcomeBlocked {
-		return queue.Refusal(wire.ReasonPROpenFailed, h.Reasons().Reason(root)), nil
-	}
-	if out == OutcomeSkipped {
-		return queue.Refusal(wire.ReasonNotComplete, root.String()+" is not ready for a PR"), nil
-	}
-	return wire.QueueResult{State: string(out)}, nil
+	// The requeue runs after Open, so gx cannot merge the finished epic before its PR exists.
+	return queue.RequeueAround(h.Queue(), root, true, func() (wire.QueueResult, error) {
+		out, err := Open(h, root)
+		if err != nil {
+			return wire.QueueResult{}, err
+		}
+		if out == OutcomeBlocked {
+			return queue.Refusal(wire.ReasonPROpenFailed, h.Reasons().Reason(root)), nil
+		}
+		if out == OutcomeSkipped {
+			return queue.Refusal(wire.ReasonNotComplete, root.String()+" is not ready for a PR"), nil
+		}
+		return wire.QueueResult{State: string(out)}, nil
+	})
 }
 
 // complete is openGate's ticket rule: every ticket but pr-text ones is done or

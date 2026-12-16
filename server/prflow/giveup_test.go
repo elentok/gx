@@ -192,6 +192,37 @@ func TestTryAgain_PRTextFailedStartsANewPRTextTicket(t *testing.T) {
 	}
 }
 
+func TestTryAgain_OnARemovedEpicQueuesItAgain(t *testing.T) {
+	f := openRig(t, "")
+	ctx := context.Background()
+	if err := epicstamp.OverwriteEpicFields(f.EpicDir(), map[string]any{"land_block_kind": "pr-text-failed", "land_block_reason": "no Title:"}); err != nil {
+		t.Fatal(err)
+	}
+	servertest.WriteTicketWith(t, f.Store, "proj", "epic-a", "02", "later", servertest.TicketOpts{})
+	f.Rescan(t)
+	if _, err := f.H.Client.Queue.Pause(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := f.H.Client.Queue.Add(ctx, "proj:epic-a/02", ""); err != nil || res.Refused {
+		t.Fatalf("add: %+v, %v", res, err)
+	}
+	if res, err := f.H.Client.Queue.Remove(ctx, "proj:epic-a"); err != nil || res.Refused {
+		t.Fatalf("remove: %+v, %v", res, err)
+	}
+	servertest.WriteTicketWith(t, f.Store, "proj", "epic-a", "02", "later", servertest.TicketOpts{Status: "done"})
+	f.Rescan(t)
+	if res := tryAgain(t, f); res.Refused {
+		t.Fatalf("try again refused: %+v", res)
+	}
+	items, err := f.H.Client.Queue.Items(ctx)
+	if err != nil || len(items) != 1 || items[0].Address != "proj:epic-a" {
+		t.Errorf("queue = %+v, %v; want the epic", items, err)
+	}
+	if n := len(prTextTickets(f)); n != 1 {
+		t.Errorf("pr-text tickets = %d, want a new one", n)
+	}
+}
+
 func TestGiveUp_GreenHeadClearsCIFailingAndStartsAFreshBudget(t *testing.T) {
 	f := rigs.StartPRFlow(t, rigs.PRFlowOpts{})
 	failingPR(t, f, "sha1", done("build", "FAILURE", 11))

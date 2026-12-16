@@ -30,7 +30,7 @@ export interface SelectRow {
   selectable: boolean
   /** The section a section checkbox covers: "on-hold" or "other"; absent on other rows. */
   group?: string
-  queued?: boolean
+  holdRefusal?: string
   held?: boolean
   /** An epic card in Finished that is a loop epic or a Design at its last step. */
   archivable?: boolean
@@ -55,7 +55,7 @@ export function rowOfCard(card: EpicListRow, visible = true): SelectRow {
     visible,
     selectable: loop,
     group: card.section === SectionOnHold ? GROUP_ON_HOLD : undefined,
-    queued: card.queued,
+    holdRefusal: card.hold_refusal,
     held: card.section === SectionOnHold,
     archivable: isArchivable(card),
   }
@@ -78,7 +78,7 @@ export interface Fit {
 
 /** The registry entity of a row, which the registry's bulk rules read. */
 export function entityOfRow(r: SelectRow, name = r.key): Entity {
-  const base = { key: r.key, name, held: r.held, queued: r.queued }
+  const base = { key: r.key, name, held: r.held, holdRefusal: r.holdRefusal }
   switch (r.kind) {
     case "epic":
       return { ...base, kind: "epic" }

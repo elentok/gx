@@ -120,6 +120,24 @@ func TestWorkspaces_HeldCardsSitOnlyInOnHoldAndLeaveTheCounts(t *testing.T) {
 	}
 }
 
+func TestWorkspaces_QueuedEpicCardCarriesTheHoldRefusal(t *testing.T) {
+	t.Parallel()
+	r := startWorkspaceRig(t)
+	if got := r.list()["plain"].HoldRefusal; got != "" {
+		t.Fatalf("before queue: HoldRefusal = %q, want none", got)
+	}
+	if res, err := r.h.Client.Queue.Add(t.Context(), "proj:plain", ""); err != nil || res.Refused {
+		t.Fatalf("queue add: %v %+v", err, res)
+	}
+	got := r.list()
+	if got["plain"].HoldRefusal != wire.HoldQueuedText {
+		t.Errorf("plain HoldRefusal = %q, want %q", got["plain"].HoldRefusal, wire.HoldQueuedText)
+	}
+	if got["design"].HoldRefusal != "" {
+		t.Errorf("design HoldRefusal = %q, want none", got["design"].HoldRefusal)
+	}
+}
+
 func TestWorkspaces_HeldDesignPullsItsImplIntoOnHold(t *testing.T) {
 	t.Parallel()
 	r := startWorkspaceRig(t)

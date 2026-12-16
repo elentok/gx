@@ -580,7 +580,7 @@ function Row({
     name: row.title,
     kind,
     workspace: active,
-    queued: row.queued,
+    holdRefusal: row.holdRefusal,
     held: row.held,
     starred: row.starred,
     map: row.map,

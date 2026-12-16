@@ -189,7 +189,7 @@ func TestReclaim_LaunchingWithNoAgentReopens(t *testing.T) {
 		} else {
 			_, ticketPath = restartLaunchingPty(t, false, nil)
 		}
-		waitStatus(t, ticketPath, schema.StatusOpen)
+		waitClaimReopened(t, ticketPath)
 	})
 }
 
@@ -198,7 +198,7 @@ func TestReclaim_LaunchingWithNoAgentLaunchesAgainAsANewLaunch(t *testing.T) {
 	t.Parallel()
 	fake := servertest.NewHeadlessFake(nativerunner.VerdictDied)
 	h, ticketPath := restartLaunching(t, fake, noWork)
-	waitStatus(t, ticketPath, schema.StatusOpen)
+	waitClaimReopened(t, ticketPath)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if res, err := h.Client.Queue.Add(ctx, "proj:epic-a/01", "claude"); err != nil || res.Refused {
@@ -212,7 +212,7 @@ func TestReclaim_LaunchingIdleAgentIsStoppedThenReopens(t *testing.T) {
 	t.Run("headless", func(t *testing.T) {
 		fake := servertest.NewHeadlessFake(nativerunner.VerdictFinished)
 		_, ticketPath := restartLaunching(t, fake, noWork)
-		waitStatus(t, ticketPath, schema.StatusOpen)
+		waitClaimReopened(t, ticketPath)
 		if stopped := fake.Stopped(); !slices.Equal(stopped, []string{"p1"}) {
 			t.Errorf("stopped %v, want p1", stopped)
 		}

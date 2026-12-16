@@ -134,7 +134,7 @@ test("a Default member lists Default as the current workspace", async () => {
 
 test("a queued epic's Hold is disabled with the reason", async () => {
   const w = writers()
-  await open({ ...design, kind: "epic", queued: true }, w)
+  await open({ ...design, kind: "epic", holdRefusal: HoldQueuedText }, w)
   const hold = screen.getByRole("menuitem", { name: /Hold/ })
   expect(hold.textContent).toContain(HoldQueuedText)
   expect(hold.getAttribute("aria-disabled") ?? hold.getAttribute("data-disabled")).not.toBeNull()

@@ -61,14 +61,18 @@ func (o *Ops) stopGateAgent(address string) (bool, error) {
 // judge instead.
 func (o *Ops) Retry(web bool) http.HandlerFunc {
 	relaunch := queue.HandlerAs(web, o.d.Writer.Relaunch)
-	resume := o.ResumeHandler(web)
+	resume := retryResumeHandler(o, web)
 	retry := retryJudge(o.d)
-	judge := queue.Handler(retry)
-	if web {
-		// A cancelled judge has no pause round, so no state token. Judges refuses
-		// a stale retry: only the current judge can be retried.
-		judge = queue.HandlerWebStateless(retry)
+	judgeHandler := func(retry func(wire.QueueRequest) (wire.QueueResult, error)) http.HandlerFunc {
+		if web {
+			// A cancelled judge has no pause round, so no state token. Judges refuses
+			// a stale retry: only the current judge can be retried.
+			return queue.HandlerWebStateless(retry)
+		}
+		return queue.Handler(retry)
 	}
+	judge := judgeHandler(requeueJudgeRetry(o, retry))
+	investigatorJudge := judgeHandler(retry)
 	return func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(r.Body)
 		if err != nil {
@@ -80,11 +84,15 @@ func (o *Ops) Retry(web bool) http.HandlerFunc {
 			Address string `json:"address"`
 		}
 		parsed := json.Unmarshal(body, &req) == nil
+		person := parsed && (web || r.Header.Get(wire.InvestigateHeader) == "")
 		if parsed && isJudge(o.d.Writer, req.Address) {
-			judge(w, r)
+			if person {
+				judge(w, r)
+			} else {
+				investigatorJudge(w, r)
+			}
 			return
 		}
-		person := parsed && (web || r.Header.Get(wire.InvestigateHeader) == "")
 		if person {
 			stopped, err := o.stopGateAgent(req.Address)
 			if err != nil {

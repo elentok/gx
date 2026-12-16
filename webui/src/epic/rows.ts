@@ -5,7 +5,7 @@ import type { Tone } from "../ui/tone"
 import { ticketPath } from "../hrefs"
 import { tierLabel } from "../tiers"
 import { epicBadge } from "../view"
-import { queuedAfterWords, waitingWords } from "./waiting"
+import { queuedAfterWords, stoppingStatus, waitingWords } from "./waiting"
 
 type Bucket = "done" | "running" | "asking" | "waiting" | "children" | "attention"
 
@@ -77,6 +77,8 @@ const STATE_TONES: Record<NonNullable<EpicDetail["state"]>, Tone> = {
 // A draft Slice epic is still being published into; a Waiting epic that holds no queue item is not waiting for a slot.
 function statePart(d: EpicDetail): StatPart | undefined {
   if (!d.state) return undefined
+  // The server's list decides; a question on a running ticket does not hide it.
+  if (d.stopping?.length) return { text: stoppingStatus(d.stopping), tone: "waiting" }
   // A queued Slice of a split moves on its own, but the Person put it in the queue and should see that.
   if (d.state === "waiting-on-epic" && d.queued && d.slice_place)
     return { text: queuedAfterWords(d.blockers ?? []), tone: "waiting" }
@@ -85,6 +87,8 @@ function statePart(d: EpicDetail): StatPart | undefined {
 
 function statePartText(d: EpicDetail, state: NonNullable<EpicDetail["state"]>): string {
   if (state === "waiting-on-epic") return waitingWords(d.blockers ?? [])
+  // The server owns the wording of a removed finished epic, so card and page agree.
+  if (d.removed && d.status_words) return d.status_words
   return state === "waiting" && !d.queued ? "Not queued" : epicBadge(state)
 }
 

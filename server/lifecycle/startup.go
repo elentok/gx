@@ -17,6 +17,9 @@ type StartupHost interface {
 	Rescan()
 	RecoverMerges()
 	ReclaimRuns()
+	// ReplayRemoved replays the failures recovery skipped on an epic that has a queue
+	// entry again, which a stop between the queue write and the replay left undone.
+	ReplayRemoved()
 	LogFlushingRunners()
 	PruneLogs(now time.Time)
 }
@@ -64,6 +67,7 @@ func (st *Startup) Run(ctx context.Context, watchArmed <-chan struct{}) {
 	st.step("recover-merges", st.host.RecoverMerges)
 	// Running agents stay invisible to a restart, only a little later.
 	st.step("reclaim-runs", st.host.ReclaimRuns)
+	st.step("replay-removed", st.host.ReplayRemoved)
 	st.host.LogFlushingRunners()
 	st.host.PruneLogs(time.Now())
 }

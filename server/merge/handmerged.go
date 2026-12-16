@@ -3,6 +3,7 @@ package merge
 import (
 	"github.com/elentok/gx/ralphloop"
 	rlmerge "github.com/elentok/gx/ralphloop/merge"
+	"github.com/elentok/gx/ralphloop/schedule"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
@@ -34,11 +35,19 @@ func (s *Reconciler) StampHandMerged() {
 		var waited map[string]bool
 		for _, e := range epics {
 			// A PR epic is stamped by the PR-merged watcher or Mark as merged, never by its branch being an ancestor.
-			if !e.HoldsLoopWork() || e.PRNumber != 0 || e.CompletedAt.IsZero() || !e.MergedAt.IsZero() {
+			if !e.HoldsLoopWork() || e.PRNumber != 0 || !e.MergedAt.IsZero() {
 				continue
 			}
 			root := queue.RootRef{Project: project, Epic: e.Name}
-			if !queued[root] {
+			removed := s.queue.Removed(root)
+			if e.CompletedAt.IsZero() {
+				// A removed epic held back by a trunk-conflict ticket is never retried by a claim.
+				if removed && schedule.AllDone(e) {
+					s.completeStranded(root, e)
+				}
+				continue
+			}
+			if !queued[root] && !removed {
 				if waited == nil {
 					waited = tickets.EpicsWaitedOn(project, epics)
 				}
@@ -54,6 +63,16 @@ func (s *Reconciler) StampHandMerged() {
 			s.stampIfMerged(root, epics, e)
 		}
 	}
+}
+
+// completeStranded finishes a removed, all-done epic that never got completed_at.
+// It reads the stamp fresh: the index may lag a finish that just completed.
+func (s *Reconciler) completeStranded(root queue.RootRef, e tickets.Epic) {
+	if !tickets.LoadEpicTicketMD(e.Path).CompletedAt.IsZero() {
+		return
+	}
+	one := ralphloop.OneIteration{Epic: root.Epic, Ticket: lowestTicket(e)}
+	s.guards.GoSettle(func() { s.merger.CompleteRootIfDone(root, one) })
 }
 
 // liveSourceEpics returns the project:epic refs that a non-terminal follow-up,

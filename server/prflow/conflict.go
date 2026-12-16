@@ -32,10 +32,11 @@ func (w *Watcher) startConflictFix(t Target, v View) (stop bool, err error) {
 	if reason := foreignConflictReason(t.Dir); reason != "" {
 		return true, w.host.PauseForeignConflict(t, reason)
 	}
-	if v.Mergeable != "CONFLICTING" {
+	root := queue.RootRef{Project: t.Project, Epic: t.Epic}
+	if v.Mergeable != "CONFLICTING" || w.host.Removed(root) {
 		return false, nil
 	}
-	return false, w.host.ForkPRMerge(queue.RootRef{Project: t.Project, Epic: t.Epic})
+	return false, w.host.ForkPRMerge(root)
 }
 
 // foreignConflictReason is why the newest ci-fix or merge ticket stopped: it is

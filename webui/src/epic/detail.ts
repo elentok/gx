@@ -29,12 +29,19 @@ export function useEpicDetail(
   // list card and from the loaded detail, so an archived page works without a list.
   const oneOffs = `${address.split(":")[0]}:one-offs/`
   const slices = useRef<string[]>([])
+  // A queue replace sends no address. A Slice page names a Slice of its Design to queue or remove
+  // first, so it takes every queue change of its project.
+  const isSlice = useRef(false)
+  const project = `${address.split(":")[0]}:`
   const accepts = useCallback(
     (a: string | undefined, type: string) =>
-      !!a &&
-      ((type === "ticket-changed" && a.startsWith(oneOffs)) ||
-        slices.current.some((s) => a === s || a.startsWith(`${s}/`))),
-    [oneOffs],
+      (type === "queue-changed" &&
+        isSlice.current &&
+        (!a || (a.startsWith(project) && !a.startsWith(oneOffs)))) ||
+      (!!a &&
+        ((type === "ticket-changed" && a.startsWith(oneOffs)) ||
+          slices.current.some((s) => a === s || a.startsWith(`${s}/`)))),
+    [oneOffs, project],
   )
   // The archive address can equal an active one later, so the two pages keep separate caches.
   const state = useDetail(
@@ -44,6 +51,7 @@ export function useEpicDetail(
     { watchPrefix: `${address}/`, cacheKey: archived ? "archived-epic" : "epic", accepts },
   )
   const detailSlices = (state.detail?.slices ?? []).map((s) => s.address)
+  isSlice.current = !!state.detail?.slice_of
   slices.current = [...new Set([...(listedSlices ?? []), ...detailSlices])]
   // A Slice that appears in the list after the detail loaded is missing from the detail: refetch once.
   const missing = (listedSlices ?? []).filter((s) => !detailSlices.includes(s)).join(",")

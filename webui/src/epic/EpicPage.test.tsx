@@ -1581,12 +1581,58 @@ test("a held card offers Take off hold", async () => {
 })
 
 test("a queued epic's Hold is disabled", async () => {
-  render("/e/gx:blog-impl", [row("blog-impl", { workspace: "Default", queued: true })], "loop", {
-    workspaces: spaces,
-  })
+  render(
+    "/e/gx:blog-impl",
+    [
+      row("blog-impl", {
+        workspace: "Default",
+        queued: true,
+        hold_refusal: "Remove it from the queue first",
+      }),
+    ],
+    "loop",
+    {
+      workspaces: spaces,
+    },
+  )
   await menuLabels()
   const hold = screen.getByRole("menuitem", { name: /^Hold/ })
   expect(hold.getAttribute("aria-disabled") ?? hold.hasAttribute("data-disabled")).toBeTruthy()
+})
+
+test("a queued epic has Remove from queue and a not queued one has none", async () => {
+  render("/e/gx:blog-impl", [row("blog-impl")], "loop", { detail: { queued: true } })
+  expect(await screen.findByRole("button", { name: "Remove from queue" })).toBeTruthy()
+  cleanup()
+  render("/e/gx:blog-impl", [row("blog-impl")], "loop", { detail: { queued: false } })
+  await screen.findByRole("link", { name: "Costs" })
+  expect(screen.queryByRole("button", { name: "Remove from queue" })).toBeNull()
+})
+
+test("a stopping epic says so in the status and a note, with Queue and no Remove from queue", async () => {
+  const stopping = [
+    { address: "gx:blog-impl/04", number: "04", title: "Add feed" },
+    { address: "gx:blog-impl/05", number: "05", title: "Add tags" },
+  ]
+  render("/e/gx:blog-impl", [row("blog-impl")], "loop", {
+    detail: { state: "running", queueable: true, removed: true, stopping },
+  })
+  const note = await screen.findByTestId("stopping-note")
+  expect(note.textContent).toContain("04 Add feed")
+  expect(note.textContent).toContain("05 Add tags")
+  expect(screen.getByTestId("stats-line").textContent).toContain("Stopping")
+  expect(screen.getByRole("button", { name: "Queue" })).toBeTruthy()
+  expect(screen.queryByRole("button", { name: "Remove from queue" })).toBeNull()
+  cleanup()
+  render("/e/gx:blog-impl", [row("blog-impl")], "loop", {
+    detail: { state: "running", stopping: [stopping[0]!] },
+  })
+  expect((await screen.findByTestId("stopping-note")).textContent).toContain("is still running")
+  cleanup()
+  render("/e/gx:blog-impl", [row("blog-impl")], "loop", { detail: { state: "running" } })
+  await screen.findByRole("link", { name: "Costs" })
+  expect(screen.queryByTestId("stopping-note")).toBeNull()
+  expect(screen.getByTestId("stats-line").textContent).not.toContain("Stopping")
 })
 
 test("the spinner shows before data and an unknown address says not found", async () => {
@@ -1724,6 +1770,37 @@ test("a PR text failure shows its notice the same way", async () => {
   const notice = await screen.findByTestId("pr-notice")
   expect(notice.textContent).toContain("PR text failed")
   expect(within(notice).getByRole("button", { name: "Try again" })).toBeTruthy()
+})
+
+test("a removed finished epic under pr Delivery has Create PR and no Queue", async () => {
+  render("/e/gx:blog-impl", [], "loop", {
+    detail: {
+      state: "awaiting-pr",
+      removed: true,
+      queueable: false,
+      status_words: "Not queued · ready for a PR",
+      pr_actions: [{ kind: "create-pr", label: "Create PR" }],
+    },
+  })
+  expect(await screen.findByRole("button", { name: "Create PR" })).toBeTruthy()
+  expect(screen.queryByRole("button", { name: "Queue" })).toBeNull()
+  expect(await statsOf()).toMatch(/^Not queued · ready for a PR/)
+})
+
+test("the status words of a removed finished epic differ from a never removed one", async () => {
+  const words = async (removed: boolean) => {
+    const status_words = removed ? "Not queued · ready to merge" : "Ready to merge"
+    render("/e/gx:blog-impl", [], "loop", {
+      detail: { state: "awaiting-merge", removed, status_words },
+    })
+    const text = (await statsOf()) ?? ""
+    cleanup()
+    return text
+  }
+  const removed = await words(true)
+  const never = await words(false)
+  expect(removed).toMatch(/^Not queued/)
+  expect(never).not.toMatch(/^Not queued/)
 })
 
 test("with no PR yet the header shows Create PR and the failure reason", async () => {
@@ -2148,6 +2225,130 @@ test("a draft epic with no slice_of shows its ordinary stat parts and no locked 
   render("/e/gx:plain", [], "loop", loop({ state: "waiting", draft: true, slice_of: undefined }))
   expect(await statsOf()).toBe("Not queued · took 2m · $1.50 · 5m agent time")
   expect(screen.queryByTitle("Queue unlocks once all tickets are published")).toBeNull()
+})
+
+describe("a Slice that has to wait for the one before it", () => {
+  const card = row("two-part-2", {
+    card_kind: "design",
+    addresses: ["gx:two-part-2", "gx:two", "gx:two-part-1"],
+    slices: ["gx:two-part-1", "gx:two-part-2"],
+  })
+  const place = { number: 2, of: 2, queue_after: "gx:two-part-1" }
+
+  test("greys Queue and names the Slice to queue first, without its project", async () => {
+    render("/e/gx:two-part-2", [card], "loop", {
+      detail: { slice_of: "gx:two", queueable: true, slice_place: place },
+    })
+    expect((await screen.findByTestId("queue-reason")).textContent).toContain("two-part-1")
+    expect(screen.getByTestId("queue-reason").textContent).not.toContain("gx:")
+    expect((screen.getByRole("button", { name: "Queue" }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  test("keeps today's live Queue and no line when nothing is named", async () => {
+    render("/e/gx:two-part-2", [card], "loop", {
+      detail: { slice_of: "gx:two", queueable: true, slice_place: { number: 2, of: 2 } },
+    })
+    await screen.findByTestId("stats-line")
+    expect((screen.getByRole("button", { name: "Queue" }) as HTMLButtonElement).disabled).toBe(
+      false,
+    )
+    expect(screen.queryByTestId("queue-reason")).toBeNull()
+  })
+
+  test("goes live without a reload when the named Slice is queued or removed, or the queue is replaced", async () => {
+    const listeners = new Set<Parameters<Connection["onEvent"]>[0]>()
+    const detail: Partial<EpicDetail> = { slice_of: "gx:two", queueable: true, slice_place: place }
+    render("/e/gx:two-part-2", [card], "loop", {
+      detail,
+      onEvent: (listener) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+    })
+    await screen.findByTestId("queue-reason")
+    const emit = (a: string | undefined) =>
+      act(() => {
+        for (const l of listeners) l(a as string, "queue-changed", {})
+      })
+    detail.slice_place = { number: 2, of: 2 }
+    emit("gx:two-part-1")
+    await waitFor(() => expect(screen.queryByTestId("queue-reason")).toBeNull())
+    detail.slice_place = place
+    emit("gx:two-part-1")
+    await screen.findByTestId("queue-reason")
+    detail.slice_place = { number: 2, of: 2 }
+    emit(undefined)
+    await waitFor(() => expect(screen.queryByTestId("queue-reason")).toBeNull())
+  })
+})
+
+describe("a queued Slice with a later Slice still queued", () => {
+  const card = row("two-part-1", {
+    card_kind: "design",
+    addresses: ["gx:two-part-1", "gx:two", "gx:two-part-2"],
+    slices: ["gx:two-part-1", "gx:two-part-2"],
+  })
+  const removeButton = () =>
+    screen.getByRole("button", { name: "Remove from queue" }) as HTMLButtonElement
+
+  test("greys Remove from queue and names that Slice, without its project", async () => {
+    render("/e/gx:two-part-1", [card], "loop", {
+      detail: {
+        slice_of: "gx:two",
+        queued: true,
+        slice_place: { number: 1, of: 2, remove_after: "gx:two-part-2" },
+      },
+    })
+    expect((await screen.findByTestId("remove-reason")).textContent).toContain("two-part-2")
+    expect(screen.getByTestId("remove-reason").textContent).not.toContain("gx:")
+    expect(removeButton().disabled).toBe(true)
+  })
+
+  test("keeps a live button and no line when nothing is named", async () => {
+    render("/e/gx:two-part-1", [card], "loop", {
+      detail: { slice_of: "gx:two", queued: true, slice_place: { number: 1, of: 2 } },
+    })
+    await screen.findByTestId("stats-line")
+    expect(removeButton().disabled).toBe(false)
+    expect(screen.queryByTestId("remove-reason")).toBeNull()
+  })
+
+  test("goes live when a later Slice of the project leaves the queue", async () => {
+    const listeners = new Set<Parameters<Connection["onEvent"]>[0]>()
+    const detail: Partial<EpicDetail> = {
+      slice_of: "gx:two",
+      queued: true,
+      slice_place: { number: 1, of: 2, remove_after: "gx:two-part-2" },
+    }
+    render("/e/gx:two-part-1", [card], "loop", {
+      detail,
+      onEvent: (listener) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+    })
+    await screen.findByTestId("remove-reason")
+    detail.slice_place = { number: 1, of: 2 }
+    act(() => {
+      for (const l of listeners) l("gx:two-part-3", "queue-changed", {})
+    })
+    await waitFor(() => expect(screen.queryByTestId("remove-reason")).toBeNull())
+    expect(removeButton().disabled).toBe(false)
+  })
+})
+
+test("a queued later Slice page has Open design then Remove from queue, both enabled, no Queue or Merge", async () => {
+  const card = row("big-impl-3", { card_kind: "design", addresses: ["gx:big-impl-3", "gx:big"] })
+  render("/e/gx:big-impl-3", [card], "loop", {
+    detail: { slice_of: "gx:big", queued: true, slice_place: { number: 3, of: 3 } },
+  })
+  const open = await screen.findByRole("button", { name: "Open design" })
+  const remove = screen.getByRole("button", { name: "Remove from queue" }) as HTMLButtonElement
+  expect(open.compareDocumentPosition(remove) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect((open as HTMLButtonElement).disabled).toBe(false)
+  expect(remove.disabled).toBe(false)
+  expect(screen.queryByRole("button", { name: "Queue" })).toBeNull()
+  expect(screen.queryByRole("button", { name: "Merge" })).toBeNull()
 })
 
 test("a ticket event of any Slice of the Design reloads its page, and a longer name does not", async () => {

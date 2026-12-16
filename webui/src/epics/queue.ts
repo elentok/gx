@@ -36,6 +36,7 @@ async function postEpicWrite(path: string, body: EpicWriteBody): Promise<EpicWri
 }
 
 export const postQueueAdd: PostEpicWrite = (body) => postEpicWrite("/v1/queue/add", body)
+export const postQueueRemove: PostEpicWrite = (body) => postEpicWrite("/v1/queue/remove", body)
 
 /** The merge route takes the same address and state token as a queue add. */
 export const postEpicMerge: PostEpicWrite = (body) => postEpicWrite("/v1/epics/merge", body)

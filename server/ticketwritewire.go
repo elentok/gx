@@ -87,6 +87,8 @@ func (h ticketWriteHost) AppendRecoveryApplied(ref queue.TicketRef, f recovery.F
 	h.s.recovery.AppendRecoveryApplied(ref, f, investigator)
 }
 
+func (h ticketWriteHost) Queue() *queue.Queue { return h.s.queue }
+
 func (h ticketWriteHost) LiveIteration(address string) (ticketwrite.LiveIter, bool) {
 	return h.s.scheduler.LiveIteration(address)
 }

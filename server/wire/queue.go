@@ -141,6 +141,7 @@ const (
 	ReasonOneOffFinished   = "one-off-finished" // an aged-out one-off is read-only
 	ReasonOldAddress       = "old-address"      // see tickets.Location.FollowedRefusal
 	ReasonInvestigateStop  = "investigate-stop"
+	ReasonEpicRemoved      = "epic-removed" // gx's own add refused: a person removed the epic
 	ReasonInvalidAddress   = "invalid-address"
 	ReasonInvalidAgent     = "invalid-agent"
 	ReasonBlockedByCycle   = "blocked-by-cycle"

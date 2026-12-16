@@ -13,10 +13,12 @@ export * from './claudelogin';
 export * from './checkstatus';
 export * from './diffwire';
 export * from './epicslice';
+export * from './stopping';
 export * from './claudeusage';
 export * from './costwire';
 import type { Breakdown } from './costwire';
 import type { EpicSlice, Retro, SliceMembership } from './epicslice';
+import type { StoppingTicket } from './stopping';
 import type { ViewDiff } from './diffwire';
 import type { MigrationFailure, MigrationProgress } from './migrationstate';
 import type { SessionSubagent } from './subagent';
@@ -1051,6 +1053,15 @@ export interface EpicDetail extends ViewDiff, SliceMembership, BackLink {
    */
   queueable: boolean;
   /**
+   * Removed is set for an unmerged epic a Person took off the queue.
+   */
+  removed?: boolean;
+  /**
+   * Stopping names the tickets still running on a removed epic, in ticket order;
+   * empty unless the epic is stopping.
+   */
+  stopping?: StoppingTicket[];
+  /**
    * Queued is set when the epic holds a queue item. A Waiting epic that is not
    * queued is not waiting for a slot.
    */
@@ -1278,6 +1289,14 @@ export interface EpicListRow extends BackLink {
    */
   queueable: boolean;
   /**
+   * Removed is set for an unmerged epic a Person took off the queue.
+   */
+  removed?: boolean;
+  /**
+   * Stopping names the tickets still running on a removed epic; see EpicDetail.
+   */
+  stopping?: StoppingTicket[];
+  /**
    * Blockers are the epics this row waits on, empty when none. WaitingOnEpic
    * marks a Waiting epic, whose list State is only queued or ready.
    */
@@ -1385,6 +1404,14 @@ export interface EpicListRow extends BackLink {
    * Starred is set on Design and epic cards only.
    */
   starred?: boolean;
+  /**
+   * HoldRefusal is why Hold would be refused for the queue, on Design and epic cards.
+   */
+  hold_refusal?: string;
+  /**
+   * QueuedSlice is the address of the first queued Slice after the current one, on a split Design card.
+   */
+  queued_slice?: string;
   /**
    * Workspaces is set on a Follow-ups card only: the workspaces of its project.
    */
@@ -1777,6 +1804,10 @@ export interface EpicSummary {
    * Actions are the verbs of a blocked merge's pause, from the pause-to-verb table.
    */
   actions?: string[];
+  /**
+   * Stopping names the tickets still running on a removed epic; see EpicDetail.
+   */
+  stopping?: StoppingTicket[];
 }
 
 //////////
@@ -2416,6 +2447,7 @@ export const ReasonUnknownTicket = "unknown-ticket";
 export const ReasonOneOffFinished = "one-off-finished"; // an aged-out one-off is read-only
 export const ReasonOldAddress = "old-address"; // see tickets.Location.FollowedRefusal
 export const ReasonInvestigateStop = "investigate-stop";
+export const ReasonEpicRemoved = "epic-removed"; // gx's own add refused: a person removed the epic
 export const ReasonInvalidAddress = "invalid-address";
 export const ReasonInvalidAgent = "invalid-agent";
 export const ReasonBlockedByCycle = "blocked-by-cycle";
@@ -2443,7 +2475,7 @@ export const ReasonPROpenFailed = "pr-open-failed";
 /**
  * Refusal reasons of the queue writes. Stable: clients switch on them.
  */
-export type Reason = typeof ReasonServerNotRunning | typeof ReasonUnknownTicket | typeof ReasonOneOffFinished | typeof ReasonOldAddress | typeof ReasonInvestigateStop | typeof ReasonInvalidAddress | typeof ReasonInvalidAgent | typeof ReasonBlockedByCycle | typeof ReasonAlreadyQueued | typeof ReasonNotQueued | typeof ReasonBadPosition | typeof ReasonTicketLive | typeof ReasonMapEpic | typeof ReasonBacklogEpic | typeof ReasonInitiativeEpic | typeof ReasonNoOpenTickets | typeof ReasonEpicDraft | typeof ReasonEpicNotOpen | typeof ReasonFollowUpsEpic | typeof ReasonAlreadyMerged | typeof ReasonMergePending | typeof ReasonNotComplete | typeof ReasonBranchMissing | typeof ReasonOneOffsEpic | typeof ReasonNotDirtyTrunk | typeof ReasonLocalAhead | typeof ReasonNeedsRebase | typeof ReasonHasPR | typeof ReasonPROpenFailed;
+export type Reason = typeof ReasonServerNotRunning | typeof ReasonUnknownTicket | typeof ReasonOneOffFinished | typeof ReasonOldAddress | typeof ReasonInvestigateStop | typeof ReasonEpicRemoved | typeof ReasonInvalidAddress | typeof ReasonInvalidAgent | typeof ReasonBlockedByCycle | typeof ReasonAlreadyQueued | typeof ReasonNotQueued | typeof ReasonBadPosition | typeof ReasonTicketLive | typeof ReasonMapEpic | typeof ReasonBacklogEpic | typeof ReasonInitiativeEpic | typeof ReasonNoOpenTickets | typeof ReasonEpicDraft | typeof ReasonEpicNotOpen | typeof ReasonFollowUpsEpic | typeof ReasonAlreadyMerged | typeof ReasonMergePending | typeof ReasonNotComplete | typeof ReasonBranchMissing | typeof ReasonOneOffsEpic | typeof ReasonNotDirtyTrunk | typeof ReasonLocalAhead | typeof ReasonNeedsRebase | typeof ReasonHasPR | typeof ReasonPROpenFailed;
 /**
  * EventQueueChanged is emitted once per queue write; Address is the ticket it
  * touched. Clients re-read the queue on it.

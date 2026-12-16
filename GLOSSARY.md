@@ -624,6 +624,19 @@ ralph-loop run: a second gx process can no longer be "foreign" to it, because on
 schedules. Queue membership and order live in the server's state dir, not in the tickets.
 _Avoid_: Epic run.
 
+**Removed** — an epic a Person took off the **Server queue** whole, by removing its epic address or
+by a remove or replace that left it with no entry. The server remembers it, across restarts, so
+gx starts nothing on the epic by itself. An epic loses the mark when it has a queue entry again, whoever
+adds it, and when it merges. gx's own removal of a finished or merged epic never sets it, and an epic
+that was never queued is not removed.
+
+**Stopping** — a **removed** epic with a ticket still running. A ticket still runs when the server
+tracks a run for it (an Agent that waits on a question included) or a restart owes it a relaunch, and
+it is not done or cancelled. A stopping epic has no queue entry, yet stays visible in the epic
+summaries, on its card and on its detail, which name the running tickets in `stopping`. It is never
+Ready to queue and shows no cap line. It stops being stopping when its last running ticket ends or
+when it is queued again.
+
 **Direct write** — a write the CLI makes straight to a ticket's markdown under the per-ticket lock,
 then pings the server. Used for content (`gx tickets show|add|section|set`). The JSON result
 carries `"via": "direct"`. Works with the server down.

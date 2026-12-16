@@ -383,15 +383,24 @@ func (p *pathLocks) lock(path string) func() {
 }
 
 // EnsureQueued queues ticketID of root unless the root is queued, so a ticket
-// the server just forked into an idle epic gets claimed.
+// the server just forked into an idle epic gets claimed. A removed root stays
+// unqueued: the ticket runs when a Person queues the epic again.
 func (s *Merger) EnsureQueued(root queue.RootRef, ticketID string) error {
-	return s.ensureRootQueued(root, tickets.Ticket{Identifier: ticketID})
+	addr := tickets.Address{Project: root.Project, Epic: root.Epic, ID: ticketID}.String()
+	_, err := queue.WriteUnlessRemoved(s.queue, root, addr, queueRootOnce(root, addr))
+	return err
 }
 
 // ensureRootQueued queues the root's first ticket unless the root is queued.
 func (s *Merger) ensureRootQueued(root queue.RootRef, first tickets.Ticket) error {
 	addr := tickets.Address{Project: root.Project, Epic: root.Epic, ID: first.Identifier}.String()
-	_, err := s.queue.Write(addr, func(items []wire.QueueItem) ([]wire.QueueItem, *wire.QueueResult) {
+	_, err := s.queue.Write(addr, queueRootOnce(root, addr))
+	return err
+}
+
+// queueRootOnce is the queue mutation that appends addr unless root has an entry.
+func queueRootOnce(root queue.RootRef, addr string) func([]wire.QueueItem) ([]wire.QueueItem, *wire.QueueResult) {
+	return func(items []wire.QueueItem) ([]wire.QueueItem, *wire.QueueResult) {
 		for _, it := range items {
 			if a, err := tickets.ParseAddress(it.Address, tickets.AddressContext{}); err == nil && queue.RootOf(a) == root {
 				r := wire.QueueResult{}
@@ -399,6 +408,5 @@ func (s *Merger) ensureRootQueued(root queue.RootRef, first tickets.Ticket) erro
 			}
 		}
 		return append(items, queue.NewItem(addr, "")), nil
-	})
-	return err
+	}
 }

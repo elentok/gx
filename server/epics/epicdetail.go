@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elentok/gx/server/epics/stoplist"
 	"github.com/elentok/gx/server/oneofflist"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/sessions/fixagent"
@@ -160,7 +161,19 @@ func (s *Epics) buildEpicDetail(root queue.RootRef, epics []tickets.Epic, byName
 // decorateLive adds the live state of an active epic to its static detail d.
 func (s *Epics) decorateLive(d *wire.EpicDetail, root queue.RootRef, e tickets.Epic) {
 	d.Queued = s.Queue.RootQueued(root)
-	d.Queueable = queue.EpicQueueable(e, d.Queued)
+	d.Removed = e.MergedAt.IsZero() && s.Queue.Removed(root)
+	d.Queueable = queue.EpicQueueable(e, d.Queued, d.Removed)
+	d.Stopping = stoplist.Tickets(s.Queue, s.Runs, root, e)
+	if d.Queueable && d.SlicePlace != nil {
+		if first := s.Queue.SliceOrderOf(root.Project).MustQueueFirst(s.Queue.List(), root.Project, root.Epic); first != "" {
+			d.SlicePlace.QueueAfter = queue.RootRef{Project: root.Project, Epic: first}.String()
+		}
+	}
+	if d.Queued && d.SlicePlace != nil {
+		if later := s.Queue.SliceOrderOf(root.Project).MustRemoveFirst(s.Queue.List(), root.Project, root.Epic); later != "" {
+			d.SlicePlace.RemoveAfter = queue.RootRef{Project: root.Project, Epic: later}.String()
+		}
+	}
 	if e.IsMap {
 		if deletable, err := s.DesignUncharted(root.String(), e); err != nil {
 			s.Log.Warn("design deletable check", "epic", root.String(), "err", err)

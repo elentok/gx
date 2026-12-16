@@ -71,6 +71,9 @@ type Host interface {
 	EnsureDraftEpic(epicPath string) error
 	// ClearHold takes the hold off root's epic, and off its Design when joined.
 	ClearHold(root RootRef)
+	// Requeued is told that a write gave a removed root an entry again, after the
+	// queue's lock is released. It starts the work and returns at once.
+	Requeued(root RootRef)
 }
 
 // QueueDeps is what a Queue needs beside its state files, handed over once the
@@ -93,6 +96,9 @@ type Queue struct {
 	mu       sync.Mutex
 	path     string
 	items    []wire.QueueItem
+	removed  map[string]bool // see removed.go
+	owed     map[string]bool // see owed.go
+	claimMu  sync.Mutex      // LockClaims
 	pause    *pauseState
 	stateDir string
 
@@ -113,12 +119,22 @@ func (q *Queue) Attach(d QueueDeps) {
 }
 
 // EpicQueueable reports whether an epic can be queued: an unqueued, unmerged
-// loop epic that still has an open ticket. The epic list shares this rule.
-func EpicQueueable(e tickets.Epic, queued bool) bool {
+// loop epic that still has an open ticket. A removed epic also qualifies with
+// no open ticket, unless it is finished with no PR: that one is offered Merge
+// or Create PR instead. The epic list shares this rule.
+func EpicQueueable(e tickets.Epic, queued, removed bool) bool {
 	if !e.HoldsLoopWork() || queued || !e.MergedAt.IsZero() || e.QueueRefusal() != tickets.QueueRefusalNone {
 		return false
 	}
+	if removed && (e.PRNumber != 0 || slices.ContainsFunc(e.Tickets, func(t tickets.Ticket) bool { return !ticketFinished(t) })) {
+		return true
+	}
 	return slices.ContainsFunc(e.Tickets, func(t tickets.Ticket) bool { return t.Status == string(schema.StatusOpen) })
+}
+
+// ticketFinished reports whether t no longer needs work.
+func ticketFinished(t tickets.Ticket) bool {
+	return t.Status == string(schema.StatusDone) || t.Status == string(schema.StatusCancelled)
 }
 
 // OpenQueue loads the queue and its pause flag from stateDir.
@@ -136,14 +152,20 @@ func OpenQueue(stateDir string) (*Queue, error) {
 func openItems(stateDir string) (*Queue, error) {
 	q := &Queue{path: filepath.Join(stateDir, queueFileName), items: []wire.QueueItem{}, stateDir: stateDir}
 	data, err := os.ReadFile(q.path)
-	if errors.Is(err, os.ErrNotExist) {
-		return q, nil
-	}
-	if err != nil {
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+	case err != nil:
 		return nil, err
+	default:
+		if err := json.Unmarshal(data, &q.items); err != nil {
+			return nil, err
+		}
 	}
-	if err := json.Unmarshal(data, &q.items); err != nil {
-		return nil, err
+	if q.removed, err = loadRemoved(stateDir, q.items); err != nil {
+		return nil, fmt.Errorf("load removed epics: %w", err)
+	}
+	if q.owed, err = owedSet(stateDir).load(); err != nil {
+		return nil, fmt.Errorf("load owed relaunches: %w", err)
 	}
 	return q, nil
 }
@@ -171,21 +193,55 @@ func (q *Queue) List() []wire.QueueItem {
 // Write applies mutate under the lock, persists, then publishes, so events
 // arrive in queue order. A refusal from mutate leaves the queue untouched.
 func (q *Queue) Write(address string, mutate func(items []wire.QueueItem) ([]wire.QueueItem, *wire.QueueResult)) (wire.QueueResult, error) {
+	return q.write(address, q.clearMarks, mutate)
+}
+
+type mutateFn = func(items []wire.QueueItem) ([]wire.QueueItem, *wire.QueueResult)
+
+// writeByPerson is Write, and it also marks each epic the write leaves with no
+// entry as removed.
+func (q *Queue) writeByPerson(address string, mutate mutateFn) (wire.QueueResult, error) {
+	return q.write(address, q.markEmptied, mutate)
+}
+
+// write is Write with the removed set after the write given by removedAfter.
+func (q *Queue) write(address string, removedAfter func(cur, next []wire.QueueItem) map[string]bool, mutate mutateFn) (wire.QueueResult, error) {
+	res, requeued, err := writeLocked(q, address, removedAfter, mutate)
+	// After the unlock: the caller may hold other queue locks, and Requeued must not wait on them.
+	for _, root := range requeued {
+		q.host.Requeued(root)
+	}
+	return res, err
+}
+
+// writeLocked is write under the queue lock. It also returns the roots whose
+// removed mark the write cleared.
+func writeLocked(q *Queue, address string, removedAfter func(cur, next []wire.QueueItem) map[string]bool, mutate mutateFn) (wire.QueueResult, []RootRef, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	next, refused := mutate(append([]wire.QueueItem{}, q.items...))
 	if refused != nil {
-		return *refused, nil
+		return *refused, nil, nil
 	}
-	prev := q.items
-	q.items = next
+	prev, prevRemoved, prevOwed := q.items, q.removed, q.owed
+	q.items, q.removed, q.owed = next, removedAfter(prev, next), nextOwed(prevOwed, next)
+	restore := func() { q.items, q.removed, q.owed = prev, prevRemoved, prevOwed }
+	// The removed set goes first, so a crash between the files never leaves a false mark.
+	if err := removedSet(q.stateDir).saveIfChanged(prevRemoved, q.removed); err != nil {
+		restore()
+		return wire.QueueResult{}, nil, err
+	}
+	if err := owedSet(q.stateDir).saveIfChanged(prevOwed, q.owed); err != nil {
+		restore()
+		return wire.QueueResult{}, nil, err
+	}
 	if err := q.save(); err != nil {
-		q.items = prev
-		return wire.QueueResult{}, err
+		restore()
+		return wire.QueueResult{}, nil, err
 	}
 	q.events.Publish(wire.EventQueueChanged, address)
 	q.guards.Kick()
-	return wire.QueueResult{Queue: append([]wire.QueueItem{}, next...)}, nil
+	return wire.QueueResult{Queue: append([]wire.QueueItem{}, next...)}, clearedRoots(prevRemoved, q.removed), nil
 }
 
 // mapEpicRefusal refuses to queue a ticket of a map epic: a map's tickets are
@@ -253,7 +309,22 @@ func (q *Queue) WithExtraUsage(project string, agents []string, res wire.QueueRe
 
 // Add queues req.Address (a ticket, or a whole epic).
 func (q *Queue) Add(req wire.QueueRequest) (wire.QueueResult, error) {
-	res, err := q.addItem(req)
+	res, err := q.addItem(req, func(_ string, mutate mutateFn) mutateFn { return mutate })
+	return q.WithExtraUsage(projectOfAddress(req.Address), []string{req.Agent}, res, err)
+}
+
+// AddUnlessRemoved is q.Add, except it refuses a ticket of a removed epic, checked
+// under the queue lock so a removal landing meanwhile is not undone.
+func AddUnlessRemoved(q *Queue, req wire.QueueRequest) (wire.QueueResult, error) {
+	res, err := q.addItem(req, func(addr string, mutate mutateFn) mutateFn {
+		return func(items []wire.QueueItem) ([]wire.QueueItem, *wire.QueueResult) {
+			if q.removed[rootOfAddr(addr).String()] {
+				r := Refusal(wire.ReasonEpicRemoved, addr+" is in an epic a person removed from the queue")
+				return nil, &r
+			}
+			return mutate(items)
+		}
+	})
 	return q.WithExtraUsage(projectOfAddress(req.Address), []string{req.Agent}, res, err)
 }
 
@@ -323,7 +394,7 @@ func (q *Queue) refusal(t queueTarget) *wire.QueueResult {
 		r = Refusal(wire.ReasonEpicDraft, t.address+" is a draft; its tickets are still being created")
 	case e.QueueRefusal() == tickets.QueueRefusalNotOpen:
 		r = Refusal(wire.ReasonEpicNotOpen, t.address+" is "+e.Status+", not open")
-	case !EpicQueueable(e, false):
+	case !EpicQueueable(e, false, q.removed[RootRef{Project: t.project, Epic: t.epic}.String()]):
 		r = Refusal(wire.ReasonNoOpenTickets, t.address+" has no open ticket")
 	default:
 		return nil
@@ -348,7 +419,18 @@ func (q *Queue) missingTicketRefusal(address string) *wire.QueueResult {
 	return &r
 }
 
-func (q *Queue) addItem(req wire.QueueRequest) (wire.QueueResult, error) {
+// notQueued is the refusal for an address that has no queue entry.
+func notQueued(addr string) *wire.QueueResult {
+	r := Refusal(wire.ReasonNotQueued, addr+" is not queued")
+	return &r
+}
+
+// addItem queues req under the claims lock, which it lets go of before the
+// ticket stamp: a stamp waiting on a held migration must not keep every other
+// add waiting on the claims lock. wrap lets a caller guard the queue mutation.
+func (q *Queue) addItem(req wire.QueueRequest, wrap func(addr string, mutate mutateFn) mutateFn) (wire.QueueResult, error) {
+	unlockClaims := sync.OnceFunc(q.LockClaims())
+	defer unlockClaims()
 	target, bad := parseQueueTarget(req.Address)
 	if bad != nil {
 		return *bad, nil
@@ -363,7 +445,7 @@ func (q *Queue) addItem(req wire.QueueRequest) (wire.QueueResult, error) {
 		return wire.QueueResult{}, err
 	}
 	defer unlock()
-	res, err := q.Write(addr, func(items []wire.QueueItem) ([]wire.QueueItem, *wire.QueueResult) {
+	res, err := q.Write(addr, wrap(addr, func(items []wire.QueueItem) ([]wire.QueueItem, *wire.QueueResult) {
 		if r := q.refusal(target); r != nil {
 			return nil, r
 		}
@@ -374,11 +456,16 @@ func (q *Queue) addItem(req wire.QueueRequest) (wire.QueueResult, error) {
 			}
 		}
 		item := NewItem(addr, agentKind)
+		next := append(items[:len(items):len(items)], item)
 		if req.Front {
-			return append([]wire.QueueItem{item}, items...), nil
+			next = append([]wire.QueueItem{item}, items...)
 		}
-		return append(items, item), nil
-	})
+		if r := q.sliceOrderRefusal(items, next); r != nil {
+			return nil, r
+		}
+		return next, nil
+	}))
+	unlockClaims()
 	if err == nil && !res.Refused {
 		q.stampQueuedAt(target)
 		q.clearHoldOf(target.address)
@@ -458,17 +545,31 @@ func (q *Queue) Remove(req wire.QueueRequest) (wire.QueueResult, error) {
 		return *bad, nil
 	}
 	addr := target.address
-	return q.Write(addr, func(items []wire.QueueItem) ([]wire.QueueItem, *wire.QueueResult) {
-		if indexOfAddr(items, addr) < 0 {
-			r := Refusal(wire.ReasonNotQueued, addr+" is not queued")
-			return nil, &r
+	defer q.LockClaims()()
+	return q.writeByPerson(addr, func(items []wire.QueueItem) ([]wire.QueueItem, *wire.QueueResult) {
+		var next []wire.QueueItem
+		if target.isEpic() {
+			root := RootRef{Project: target.project, Epic: target.epic}
+			if !rootsOf(items)[root] {
+				return nil, notQueued(addr)
+			}
+			next = slices.DeleteFunc(slices.Clone(items), func(it wire.QueueItem) bool { return rootOfAddr(it.Address) == root })
+		} else {
+			if indexOfAddr(items, addr) < 0 {
+				return nil, notQueued(addr)
+			}
+			subtree := q.subtree(addr)
+			next = dropAddresses(items, subtree)
+			// An epic this leaves with no entry is removed, which a live run does not stop.
+			if live := q.liveIn(subtree); live != "" && len(rootsOf(next)) == len(rootsOf(items)) {
+				r := Refusal(wire.ReasonTicketLive, live+" has a live iteration")
+				return nil, &r
+			}
 		}
-		subtree := q.subtree(addr)
-		if live := q.liveIn(subtree); live != "" {
-			r := Refusal(wire.ReasonTicketLive, live+" has a live iteration")
-			return nil, &r
+		if r := q.sliceOrderRefusal(items, next); r != nil {
+			return nil, r
 		}
-		return dropAddresses(items, subtree), nil
+		return next, nil
 	})
 }
 
@@ -479,8 +580,7 @@ func (q *Queue) DropItem(addr string) (bool, error) {
 	dropped := false
 	_, err := q.Write(addr, func(items []wire.QueueItem) ([]wire.QueueItem, *wire.QueueResult) {
 		if indexOfAddr(items, addr) < 0 {
-			r := Refusal(wire.ReasonNotQueued, addr+" is not queued")
-			return nil, &r
+			return nil, notQueued(addr)
 		}
 		dropped = true
 		return dropAddresses(items, map[string]bool{addr: true}), nil
@@ -491,6 +591,7 @@ func (q *Queue) DropItem(addr string) (bool, error) {
 // Replace swaps one project's pending entries for req.Items, leaving the
 // other projects' entries where they are. The new entries go at the end.
 func (q *Queue) Replace(req wire.QueueRequest) (wire.QueueResult, error) {
+	defer q.LockClaims()()
 	res, err := q.replaceItems(req)
 	agents := make([]string, len(req.Items))
 	for i, it := range req.Items {
@@ -530,7 +631,7 @@ func (q *Queue) replaceItems(req wire.QueueRequest) (wire.QueueResult, error) {
 		return wire.QueueResult{}, err
 	}
 	defer unlock()
-	res, err := q.Write("", func(cur []wire.QueueItem) ([]wire.QueueItem, *wire.QueueResult) {
+	res, err := q.writeByPerson("", func(cur []wire.QueueItem) ([]wire.QueueItem, *wire.QueueResult) {
 		for _, it := range items {
 			if !q.hasTicket(it.Address) {
 				return nil, q.missingTicketRefusal(it.Address)
@@ -543,14 +644,6 @@ func (q *Queue) replaceItems(req wire.QueueRequest) (wire.QueueResult, error) {
 		for _, it := range cur {
 			if projectOfAddress(it.Address) != req.Project {
 				next = append(next, it)
-				continue
-			}
-			// A dropped entry must not have a live run under it.
-			if !seen[it.Address] {
-				if live := q.liveIn(q.subtree(it.Address)); live != "" {
-					r := Refusal(wire.ReasonTicketLive, live+" has a live iteration")
-					return nil, &r
-				}
 			}
 		}
 		// An address that was already queued keeps its time. items is copied, not
@@ -560,6 +653,21 @@ func (q *Queue) replaceItems(req wire.QueueRequest) (wire.QueueResult, error) {
 				it.EnqueuedAt = cur[j].EnqueuedAt
 			}
 			next = append(next, it)
+		}
+		// A dropped entry must not have a live run under it, unless its epic is
+		// left with no entry: that epic is removed, which a live run does not stop.
+		kept := rootsOf(next)
+		for _, it := range cur {
+			if projectOfAddress(it.Address) != req.Project || seen[it.Address] || !kept[rootOfAddr(it.Address)] {
+				continue
+			}
+			if live := q.liveIn(q.subtree(it.Address)); live != "" {
+				r := Refusal(wire.ReasonTicketLive, live+" has a live iteration")
+				return nil, &r
+			}
+		}
+		if r := q.sliceOrderRefusal(cur, next); r != nil {
+			return nil, r
 		}
 		return next, nil
 	})
@@ -617,7 +725,7 @@ func (q *Queue) liveIn(set map[string]bool) string {
 }
 
 func dropAddresses(items []wire.QueueItem, drop map[string]bool) []wire.QueueItem {
-	out := items[:0]
+	out := make([]wire.QueueItem, 0, len(items))
 	for _, it := range items {
 		if !drop[it.Address] {
 			out = append(out, it)
@@ -641,8 +749,7 @@ func (q *Queue) Move(req wire.QueueRequest) (wire.QueueResult, error) {
 			}
 		}
 		if from < 0 {
-			r := Refusal(wire.ReasonNotQueued, addr+" is not queued")
-			return nil, &r
+			return nil, notQueued(addr)
 		}
 		if req.Position < 1 || req.Position > len(items) {
 			r := Refusal(wire.ReasonBadPosition, "position must be between 1 and the queue length")

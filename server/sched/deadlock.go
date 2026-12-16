@@ -58,6 +58,14 @@ func deadlockKind(e tickets.Epic) (events.Kind, bool) {
 	return "", false
 }
 
+func pausedIDs(e tickets.Epic) []string {
+	var ids []string
+	for _, t := range epics.PausedTickets(e) {
+		ids = append(ids, t.Identifier)
+	}
+	return ids
+}
+
 // deadlockReason names what holds e: the paused tickets for all-paused, and for
 // a blocked cycle each waiting ticket with what it waits on.
 func deadlockReason(root queue.RootRef, e tickets.Epic, kind events.Kind) string {
@@ -66,6 +74,9 @@ func deadlockReason(root queue.RootRef, e tickets.Epic, kind events.Kind) string
 	}
 	return epics.CycleReason(root, e)
 }
+
+// ForgetDeadlock makes the next claim pass detect root's deadlock again.
+func (s *Scheduler) ForgetDeadlock(root queue.RootRef) { s.deadlocks.leave(root) }
 
 // CheckDeadlock logs deadlocked when root's epic enters deadlock and starts its
 // recovery; it forgets the deadlock once the epic can move again.
@@ -76,6 +87,11 @@ func (s *Scheduler) CheckDeadlock(root queue.RootRef, projectDir string, e ticke
 		return
 	}
 	if !s.deadlocks.enter(root) {
+		return
+	}
+	if kind == events.AllPaused && s.Recovery.HasPendingFailure(projectDir, root.Epic, pausedIDs(e)) {
+		// A queue write kicked this pass before the replay forked its investigations: look again later.
+		s.deadlocks.leave(root)
 		return
 	}
 	reason := deadlockReason(root, e, kind)

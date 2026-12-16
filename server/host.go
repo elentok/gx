@@ -45,10 +45,11 @@ func (s *Server) Merger() *merge.Merger { return s.merger }
 
 func (s *Server) Reconciler() *merge.Reconciler { return s.rec }
 
-func (s *Server) Landing() *merge.Landing { return s.landing }
-
 // TicketOps gives tests the ticket operations (ResumeAs, ResumeAsWeb, ...).
 func (s *Server) TicketOps() *ticketops.Ops { return s.ops }
+
+// Queue gives tests the execution queue.
+func (s *Server) Queue() *queue.Queue { return s.queue }
 
 // OneOffs gives tests the one-off submit seam (SubmitScheduled).
 func (s *Server) OneOffs() *queue.OneOffs { return s.oneOffs }

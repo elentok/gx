@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -173,6 +174,24 @@ func TestJudgeRestart_LostAgentIsRelaunchedWithoutAPause(t *testing.T) {
 			fake.Finish(judgeLabel)
 		})
 	}
+}
+
+// Large: the owed relaunch is what starts a Judge of a removed epic again, which needs a real restart with a runner that cannot reattach.
+func TestJudgeRestart_RemovedEpicJudgeOfAnUnreachableRunnerIsRelaunched(t *testing.T) {
+	t.Parallel()
+	h, fake, _ := queueJudge(t, "claude", "2.1.328", losingJudge(nativerunner.VerdictDied, errors.New("runner unreachable")))
+	awaitJudgeRun(t, h, fake, 1)
+	if res, err := h.Client.Queue.Remove(context.Background(), "proj:epic-a"); err != nil || res.Refused {
+		t.Fatalf("remove: %+v, %v", res, err)
+	}
+	if err := h.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	h.Restart(t)
+
+	awaitJudgeRun(t, h, fake, 2)
+	markJudgeReady(t, h)
+	fake.Finish(judgeLabel)
 }
 
 func TestJudgeRestart_JudgeWithASavedResultIsNotRelaunched(t *testing.T) {

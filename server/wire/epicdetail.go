@@ -5,6 +5,7 @@ import (
 
 	"github.com/elentok/gx/server/wire/diffwire"
 	"github.com/elentok/gx/server/wire/epicslice"
+	"github.com/elentok/gx/server/wire/stopping"
 	"github.com/elentok/gx/server/wire/ticketwriting"
 )
 
@@ -150,6 +151,11 @@ type EpicDetail struct {
 	diffwire.ViewDiff `tstype:",extends"`
 	// Queueable is set when the Queue action applies; see epicQueueable.
 	Queueable bool `json:"queueable"`
+	// Removed is set for an unmerged epic a Person took off the queue.
+	Removed bool `json:"removed,omitempty"`
+	// Stopping names the tickets still running on a removed epic, in ticket order;
+	// empty unless the epic is stopping.
+	Stopping []stopping.StoppingTicket `json:"stopping,omitempty"`
 	// Queued is set when the epic holds a queue item. A Waiting epic that is not
 	// queued is not waiting for a slot.
 	Queued bool `json:"queued"`

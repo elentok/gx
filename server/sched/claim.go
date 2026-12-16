@@ -56,7 +56,6 @@ func (s *Scheduler) KeepClaiming(ctx context.Context) {
 // ClaimNext backfills free slots: first the open judges of the queued roots,
 // up to the judge cap, then in queue order the frontier tickets of each root,
 // up to its per-root cap, until the concurrency limit is reached.
-// claimInRoot skips a ticket the claim hold names: a claim without an agent behind it would only be rolled back.
 // Tests call it to force a pass. It does not wait for the start-up migrations:
 // KeepClaiming does.
 func (s *Scheduler) ClaimNext() {
@@ -80,7 +79,7 @@ func (s *Scheduler) ClaimNext() {
 		seen[root] = true
 		// One root fills its own slots before the next root in the queue gets a turn.
 		for running < limit {
-			launched, err := s.claimAfterAdoption(func() (*claimed, error) { return s.claimRoot(item) })
+			launched, err := s.claimAfterAdoption(func() (*pendingClaim, error) { return s.claimRoot(item) })
 			if err != nil {
 				s.Log.Warn("claim queued root", "root", item.Address, "err", err)
 				break
@@ -91,6 +90,67 @@ func (s *Scheduler) ClaimNext() {
 			running++
 		}
 	}
+	s.claimOwed(running, limit)
+}
+
+// claimOwed relaunches the tickets a restart reopened on epics with no queue
+// entry: each claim takes that ticket and no other ticket of its epic.
+func (s *Scheduler) claimOwed(running, limit int) {
+	for _, owed := range s.Queue.Owed() {
+		if running >= limit {
+			return
+		}
+		launched, err := s.claimAfterAdoption(func() (*pendingClaim, error) { return s.claimOwedTicket(owed) })
+		if err != nil {
+			s.Log.Warn("claim owed relaunch", "ticket", owed, "err", err)
+		}
+		if launched {
+			running++
+		}
+	}
+}
+
+// claimOwedTicket claims the owed ticket once it is open again; it ends the debt
+// of one that is no longer open.
+func (s *Scheduler) claimOwedTicket(owed string) (*pendingClaim, error) {
+	addr, err := tickets.ParseAddress(owed, tickets.AddressContext{})
+	if err != nil {
+		return nil, errors.Join(err, s.Queue.ClearOwed(owed))
+	}
+	root := queue.RootOf(addr)
+	if s.Registry.Has(owed) || s.Registry.CountRootTickets(root.String()) >= s.PerRootLimit(root) || s.owedEnded(owed, addr) {
+		return nil, nil
+	}
+	gen := s.generation()
+	return s.claimInRoot(addr, s.Harness.ResolveTicket, func(_, _ string, e tickets.Epic, _ []tickets.Epic) (tickets.Ticket, bool) {
+		for _, t := range s.frontierOf(gen, e) {
+			if t.Identifier == addr.ID {
+				return t, true
+			}
+		}
+		return tickets.Ticket{}, false
+	})
+}
+
+// owedEnded ends the debt of an owed ticket that is no longer open and reports
+// whether it did. The scan may predate a reopen, so only the disk file decides.
+func (s *Scheduler) owedEnded(owed string, addr tickets.Address) bool {
+	loaded, _ := s.Projects.Epics(addr.Project)
+	for _, e := range loaded {
+		for _, t := range e.Tickets {
+			if filepath.Base(e.Path) != addr.Epic || t.Identifier != addr.ID || t.Status == string(schema.StatusOpen) {
+				continue
+			}
+			if disk, err := schema.ParseTicket(t.Path); err == nil && disk.Status == schema.StatusOpen {
+				return false
+			}
+			if err := s.Queue.ClearOwed(owed); err != nil {
+				s.Log.Warn("clear owed relaunch", "ticket", owed, "err", err)
+			}
+			return true
+		}
+	}
+	return false
 }
 
 // queuedJudge is an open judge and the queue entry that keeps its root queued.
@@ -113,7 +173,7 @@ func (s *Scheduler) claimJudges(items []wire.QueueItem, running, limit int) int 
 		if running >= limit || s.Registry.CountJudges() >= s.JudgeLimit() {
 			break
 		}
-		launched, err := s.claimAfterAdoption(func() (*claimed, error) { return s.claimJudge(j, resolve) })
+		launched, err := s.claimAfterAdoption(func() (*pendingClaim, error) { return s.claimJudge(j, resolve) })
 		if err != nil {
 			s.Log.Warn("claim judge", "ticket", j.addr, "err", err)
 		}
@@ -263,11 +323,16 @@ func (s *Scheduler) StalledNudgeDelay() time.Duration {
 // done, so a root never launches an investigation the adoption is about to cancel.
 // The lock covers the decision and the claim write only; the launch runs on its
 // own goroutine, so one slow launch holds up neither the adoption nor the loop.
-func (s *Scheduler) claimAfterAdoption(claim func() (*claimed, error)) (bool, error) {
-	c, err := s.claimAndReserve(func() (*claimed, error) {
+func (s *Scheduler) claimAfterAdoption(pick func() (*pendingClaim, error)) (bool, error) {
+	c, err := s.claimAndReserve(func() (*pendingClaim, error) {
 		s.Guards.AdoptMu.Lock()
-		defer s.Guards.AdoptMu.Unlock()
-		return claim()
+		p, err := pick()
+		if p == nil || err != nil {
+			s.Guards.AdoptMu.Unlock()
+			return nil, err
+		}
+		p.afterCommit = s.Guards.AdoptMu.Unlock
+		return p, nil
 	})
 	if c == nil || err != nil {
 		return false, err
@@ -276,14 +341,30 @@ func (s *Scheduler) claimAfterAdoption(claim func() (*claimed, error)) (bool, er
 	return true, nil
 }
 
-// claimAndReserve is the one claim-and-reserve step: under claimMu it runs
-// claim and takes the slot, so the claim loop and a human Retry never both
-// count the same slot as free. The caller launches the returned claim, inline or
-// in the background. Nil means nothing was claimed or the ticket was already running.
-func (s *Scheduler) claimAndReserve(claim func() (*claimed, error)) (*claimed, error) {
+// pendingClaim is a picked ticket whose claim is not written yet. afterCommit,
+// when set, runs once commit returns, before the slot is reserved.
+type pendingClaim struct {
+	commit      func() (*claimed, error)
+	afterCommit func()
+}
+
+// claimAndReserve is the one claim-and-reserve step: under claimMu it picks (before
+// the queue lock, as a pick can retry a held merge), commits under that lock and takes
+// the slot, so the claim loop and a human Retry never count one slot as free twice.
+// The caller launches the claim; nil means nothing was claimed or it was running.
+func (s *Scheduler) claimAndReserve(pick func() (*pendingClaim, error)) (*claimed, error) {
 	s.claimMu.Lock()
 	defer s.claimMu.Unlock()
-	c, err := claim()
+	p, err := pick()
+	if p == nil || err != nil {
+		return nil, err
+	}
+	unlock := s.Queue.LockClaims()
+	defer unlock()
+	c, err := p.commit()
+	if p.afterCommit != nil {
+		p.afterCommit()
+	}
 	if c == nil || err != nil {
 		return nil, err
 	}
@@ -300,8 +381,10 @@ func (s *Scheduler) claimAndReserve(claim func() (*claimed, error)) (*claimed, e
 // A launch that ends without an agent kicks the claim loop to refill the slot.
 // epics is the project's loaded epics, for the base derivation.
 func (s *Scheduler) ClaimAndLaunch(root queue.RootRef, queued tickets.Address, t tickets.Ticket, repo string, agentKind agent.AgentKind, epics []tickets.Epic) (bool, error) {
-	c, err := s.claimAndReserve(func() (*claimed, error) {
-		return s.Launcher.claim(root, queued, t, repo, agentKind, epics)
+	c, err := s.claimAndReserve(func() (*pendingClaim, error) {
+		return &pendingClaim{commit: func() (*claimed, error) {
+			return s.Launcher.claim(root, queued, t, repo, agentKind, epics)
+		}}, nil
 	})
 	if c == nil || err != nil {
 		return false, err
@@ -356,7 +439,7 @@ func (s *Scheduler) JudgeLimit() int {
 
 // claimRoot writes the claim of item's root's next ticket and returns it, or nil
 // when nothing was claimed.
-func (s *Scheduler) claimRoot(item wire.QueueItem) (*claimed, error) {
+func (s *Scheduler) claimRoot(item wire.QueueItem) (*pendingClaim, error) {
 	addr, err := tickets.ParseQueuedAddress(item.Address)
 	if err != nil {
 		return nil, err
@@ -378,7 +461,7 @@ func (s *Scheduler) claimRoot(item wire.QueueItem) (*claimed, error) {
 
 // claimJudge claims j, unless the frontier no longer offers it. No root cap
 // applies to a judge.
-func (s *Scheduler) claimJudge(j queuedJudge, resolve func(tickets.Address, tickets.Ticket) harnesschoice.TicketHarness) (*claimed, error) {
+func (s *Scheduler) claimJudge(j queuedJudge, resolve func(tickets.Address, tickets.Ticket) harnesschoice.TicketHarness) (*pendingClaim, error) {
 	addr, err := tickets.ParseQueuedAddress(j.item.Address)
 	if err != nil {
 		return nil, err
@@ -394,15 +477,16 @@ func (s *Scheduler) claimJudge(j queuedJudge, resolve func(tickets.Address, tick
 	})
 }
 
-// claimInRoot writes the claim of the ticket pick chooses in the epic of addr,
-// the root's queued address, and returns it, or nil when a project check or a
-// hold stops it. A claim that paused instead (ambiguous base) launches nothing,
-// so it used no slot.
+// claimInRoot picks the ticket pick chooses in the epic of addr, the root's
+// queued address, and returns its pending claim, or nil when a project check or
+// a hold stops it. The commit checks that the epic still has an entry (or owes
+// the ticket a relaunch) and writes the claim. A claim that paused instead
+// (ambiguous base) launches nothing, so it used no slot.
 func (s *Scheduler) claimInRoot(
 	addr tickets.Address,
 	resolve func(tickets.Address, tickets.Ticket) harnesschoice.TicketHarness,
 	pick func(projectDir, repo string, e tickets.Epic, loaded []tickets.Epic) (tickets.Ticket, bool),
-) (*claimed, error) {
+) (*pendingClaim, error) {
 	if _, _, atCap := s.ProjectAtCap(addr.Project); atCap {
 		return nil, nil
 	}
@@ -452,7 +536,18 @@ func (s *Scheduler) claimInRoot(
 		if _, held := s.Explain.ClaimHold(addr.Project, t, resolved.ResolvedHarness); held {
 			return nil, nil
 		}
-		return s.Launcher.claim(queue.RootOf(addr), addr, t, repo, resolved.Harness, loaded)
+		return &pendingClaim{commit: func() (*claimed, error) {
+			if !s.Queue.Admits(ticketAddr) {
+				return nil, nil
+			}
+			c, err := s.Launcher.claim(queue.RootOf(addr), addr, t, repo, resolved.Harness, loaded)
+			if c != nil && err == nil {
+				if err := s.Queue.ClearOwed(ticketAddr); err != nil {
+					s.Log.Warn("clear owed relaunch", "ticket", ticketAddr, "err", err)
+				}
+			}
+			return c, err
+		}}, nil
 	}
 	return nil, nil
 }

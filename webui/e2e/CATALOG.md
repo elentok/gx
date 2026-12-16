@@ -653,7 +653,22 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
 - **251. Slices on the wire and the web:**
   - scenario `initiative-two-slice`: a cancelled second-Slice ticket changes that Design row's count with no reload;
   - a second `start("slice-pages", { shape: "list" })`: six rows, no sideways scroll at 1440px and 390px;
-    `gx server queue remove` turns the third row from queued to waiting with no reload.
+    `gx server queue remove` turns the third row from queued to waiting with no reload; the page of `big-impl-4` then
+    has a greyed Queue and a line naming `big-impl-3`, and `gx server queue add demo:big-impl-3` makes Queue live with
+    no reload;
+  - the page of `big-impl-5` has a greyed Queue naming `big-impl-4`; the page of `big-impl-2` has a greyed "Remove from
+    queue" and a line naming `big-impl-3`, and `gx server queue remove demo:big-impl-3` makes the button live with no
+    reload;
+  - on the Epics page the `big` card shows a queued line linking `big-impl-3`; its card menu and its sidebar menu show
+    Hold greyed and naming `big-impl-3`; the link opens that epic;
+  - the page of `big-impl-4`, not queued, has no "Remove from queue"; the page of `fix-login` has it, and pressing it
+    removes the button with no reload;
+  - a third start (shape `stopping`): the `big` card is under Implementing, says stopping, names 04 and 05 and has no
+    Queue button; the page of `big-impl-2` has status words starting "Stopping", a note naming 04 and 05 with their
+    titles, Queue, and no "Remove from queue"; Queue removes the note and the status and shows "Remove from queue" with
+    no reload; after `release()`, 04 and 05 finish and ticket 06 runs (one Running icon);
+  - a fourth start (shape `removed-done`): the `big` card is in "Needs you" with no pill; the page of `big-impl-2` has
+    status words starting "Not queued" and no Queue button; Merge merges it and the page shows "Merged".
 
 ### `spend-limit.e2e.ts`
 
@@ -1412,7 +1427,8 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     a `visibilityState` override) and is shown again, a call appended while hidden shows and so does the next one; on
     the Codex chat page a call appended to the child's rollout shows).
 - **`task-list.e2e.ts`:** **208. Task list**
-  - (scenario `bg-progress`, one start per shape: `claude`'s first visit opens at running + summary (the 4 running rows and
+  - (scenario `bg-progress`, one start per shape:
+    `claude`'s first visit opens at running + summary (the 4 running rows and
     the summary line `✓ 1 done · ✕ 1 failed · ✕ 1 killed`), the chevron cycles to Expanded (7 rows), One line (no list,
     `4 running · 3 ended`) and back; then, expanded, 7 rows with no summary button, the 4 running ones
     first, the same on the Design and Agents pages, the subagent name linking to `#/agents/<id>/subagents/<call id>`
@@ -1427,7 +1443,8 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     sidebar none); a second start of `subagent-with-inner-task` ends a turn (the card then has rows, no Working header
     and no `data-live`) plus its subagent (the card goes) and starts a turn again, flipping the card and row to grey and
     back to purple and the header to purple with no arc or comet in between). **219. Working card height cap**
-    (scenario `bg-progress`, shape `many`, 50 task rows reached by the chevron to Expanded, Agents page at 390x844: the working card is at most 40% of the
+    (scenario `bg-progress`, shape `many`, 50 task rows reached by the chevron to Expanded,
+    Agents page at 390x844: the working card is at most 40% of the
     viewport height, the task list scrolls, the log stays visible above it and the header stays in view after a scroll
     to the last row; an appended 60-line background shell opens, "Show all" scrolls to its last line inside the capped
     card; no sideways scroll).

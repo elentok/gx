@@ -17,7 +17,7 @@ import (
 func (s *Epics) listStateOf(project string, e tickets.Epic) (state wire.EpicListState, queued, queueable bool) {
 	root := queue.RootRef{Project: project, Epic: e.Name}
 	queued = s.Queue.RootQueued(root)
-	queueable = queue.EpicQueueable(e, queued)
+	queueable = queue.EpicQueueable(e, queued, s.Queue.Removed(root))
 	state = epicListState(e, queued, queueable, EpicStateFor(root, e, s.Delivery(project), s.Runs.StartedAtOf))
 	return state, queued, queueable
 }

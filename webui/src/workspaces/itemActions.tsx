@@ -44,8 +44,8 @@ export interface ItemRef {
   prUrl?: string
   /** The map an epic pairs with. */
   map?: MapRef
-  /** The epic (or the Design's -impl) holds a queue item. */
-  queued?: boolean
+  /** Why the server would refuse a Hold for the queue. */
+  holdRefusal?: string
   held?: boolean
   starred?: boolean
   /** A chat's session, for Stop and Remove; a Design row with one live session carries that one. */
@@ -77,7 +77,7 @@ export function entityOfItem(item: ItemRef): Entity {
     workspace: item.workspace,
     held: item.held,
     starred: item.starred,
-    queued: item.queued,
+    holdRefusal: item.holdRefusal,
     prUrl: item.prUrl,
     map: item.map,
     session: item.session,
@@ -95,7 +95,7 @@ export function itemOfCard(card: EpicListRow | undefined): ItemRef | undefined {
     kind: card.card_kind === CardKindDesign ? "design" : "epic",
     workspace: card.workspace,
     map: card.map,
-    queued: card.queued,
+    holdRefusal: card.hold_refusal,
     held: card.section === SectionOnHold,
     starred: card.starred,
   }
@@ -118,7 +118,7 @@ export function itemOfAnyCard(card: EpicListRow, sessions: SessionInfo[] = []): 
     ...base,
     kind: design ? "design" : "epic",
     map: card.map,
-    queued: card.queued,
+    holdRefusal: card.hold_refusal,
     held: card.section === SectionOnHold,
     starred: card.starred,
     ...(design ? liveOfDesign(sessions.filter((s) => designOf(s) === card.address)) : {}),

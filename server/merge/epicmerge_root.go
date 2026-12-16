@@ -71,7 +71,8 @@ func (s *Merger) CompleteRootIfDone(root queue.RootRef, one ralphloop.OneIterati
 func (s *Merger) completeEpic(root queue.RootRef, one ralphloop.OneIteration, dir, repo string, epics []tickets.Epic, e tickets.Epic) {
 	_, _, target, err := s.EpicRefs(root.Project, epics, one.Epic, repo)
 	lockKey := mergeLockKey(root, target, err)
-	if err == nil {
+	if err == nil && !s.queue.Removed(root) {
+		// A removed epic has no merge to make, so it never waits on a hold.
 		if holder := s.trunkConflictHolder(root.Project, epics, repo, target, one.Epic); holder != "" {
 			// Not a pause: the root stays queued and claimRoot retries once the ticket is done.
 			s.guards.HeldMerges.Set(root.String(), true)
@@ -212,8 +213,9 @@ func (s *Merger) mergeEpic(root queue.RootRef, one ralphloop.OneIteration, repo 
 		rangeBase, rangeTip := rangeOf(s.log, root, e, repo, target, mergedByHand, "")
 		s.StampEpicRange(root, e.Path, rangeBase, rangeTip, "merged_at", "completed_at")
 		first = true
-	// An epic with a PR is merged on GitHub by a person, never here.
-	case e.PRNumber == 0 && (force || s.AutoFFMerge(project, fresh) || hasManualMergeTicket(e)):
+	// An epic with a PR is merged on GitHub by a person, never here. A removed
+	// epic is merged only by the Person's own Merge (force).
+	case e.PRNumber == 0 && (force || !s.queue.Removed(root) && (s.AutoFFMerge(project, fresh) || hasManualMergeTicket(e))):
 		trunkBefore, revErr := git.RevParse(repo, "refs/heads/"+target)
 		pause := s.mergeRoot(project, epics, one, repo)
 		// A non-ff below the cap is not an outcome: the merge ticket makes the
@@ -398,6 +400,10 @@ func (s *Merger) StampEpicRange(root queue.RootRef, epicPath, base, tip string, 
 		if change != nil {
 			// A map is done only once, so its retro is submitted only once.
 			s.submitRetro(root, filepath.Dir(epicPath), tickets.LoadEpicAt(filepath.Dir(change.Path)))
+		}
+		// A merged epic has no queue entry to clear the removed mark, so the merge does.
+		if err := s.queue.ClearRemoved(root); err != nil {
+			s.log.Warn("clear removed mark", "root", root, "err", err)
 		}
 		s.guards.GoSettle(func() { s.rec.RemoveMergedWorktree(root) })
 	}

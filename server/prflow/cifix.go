@@ -171,7 +171,7 @@ func (w *Watcher) startCIFix(r pr.Runner, repo string, t Target, v View) error {
 	if err := w.settleReruns(t, v, entries); err != nil {
 		return err
 	}
-	if v.CI != pr.ChecksFailed {
+	if v.CI != pr.ChecksFailed || w.host.Removed(queue.RootRef{Project: t.Project, Epic: t.Epic}) {
 		return nil
 	}
 	perCheck, perPR := w.host.CIFixCaps()

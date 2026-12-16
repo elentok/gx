@@ -36,14 +36,20 @@ func TryAgain(h CreateHost, req wire.QueueRequest) (wire.QueueResult, error) {
 			return queue.Refusal(wire.ReasonStale, fmt.Sprintf("%s is %s now, the page showed %s", root, now, shown)), nil
 		}
 	}
-	if err := ResetBlock(e.Path, "Try again"); err != nil {
-		return wire.QueueResult{}, err
-	}
-	if kind == schema.PausePRTextFailed {
-		if _, err := Open(h, root); err != nil {
+	res, err := queue.RequeueAround(h.Queue(), root, true, func() (wire.QueueResult, error) {
+		if err := ResetBlock(e.Path, "Try again"); err != nil {
 			return wire.QueueResult{}, err
 		}
+		if kind == schema.PausePRTextFailed {
+			if _, err := Open(h, root); err != nil {
+				return wire.QueueResult{}, err
+			}
+		}
+		return wire.QueueResult{}, nil
+	})
+	if err != nil || res.Refused {
+		return res, err
 	}
 	h.Kick()
-	return wire.QueueResult{}, nil
+	return res, nil
 }

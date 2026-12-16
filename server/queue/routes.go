@@ -18,10 +18,13 @@ func Routes(queue func() *Queue, oneOffs func() *OneOffs, afk func() *AFK) []wir
 	add := write("POST /v1/queue/add", func(q *Queue) func(wire.QueueRequest) (wire.QueueResult, error) { return q.Add })
 	add.Web = wire.WebWrite
 	add.WebHandler = func(w http.ResponseWriter, r *http.Request) { HandlerWeb(queue().Add)(w, r) }
+	remove := write("POST /v1/queue/remove", func(q *Queue) func(wire.QueueRequest) (wire.QueueResult, error) { return q.Remove })
+	remove.Web = wire.WebWrite
+	remove.WebHandler = func(w http.ResponseWriter, r *http.Request) { HandlerWeb(queue().Remove)(w, r) }
 	return []wire.Route{
 		{Pattern: "GET /v1/queue/items", Handler: func(w http.ResponseWriter, _ *http.Request) { wire.WriteJSON(w, queue().List()) }},
 		add,
-		write("POST /v1/queue/remove", func(q *Queue) func(wire.QueueRequest) (wire.QueueResult, error) { return q.Remove }),
+		remove,
 		write("POST /v1/queue/move", func(q *Queue) func(wire.QueueRequest) (wire.QueueResult, error) { return q.Move }),
 		write("POST /v1/queue/replace", func(q *Queue) func(wire.QueueRequest) (wire.QueueResult, error) { return q.Replace }),
 		mode("POST /v1/queue/pause", func(q *Queue) func() (wire.QueueResult, error) { return q.Pause }),

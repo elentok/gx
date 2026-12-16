@@ -68,6 +68,16 @@ export interface SlicePlace {
   of: number /* int */;
   prev?: SliceRef;
   next?: SliceRef;
+  /**
+   * QueueAfter is the address of the Slice to queue first, set only on a
+   * Slice that is queueable and that the queue refuses for its order.
+   */
+  queue_after?: string;
+  /**
+   * RemoveAfter is the address of the last queued later Slice, set only on a
+   * queued Slice that the queue refuses to remove before that one.
+   */
+  remove_after?: string;
 }
 /**
  * SliceMembership is what an epic's detail says about the Design it is a Slice of.

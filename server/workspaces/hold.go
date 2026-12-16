@@ -118,14 +118,42 @@ func (s *Store) HoldEpics(targets []string, yes, dryRun bool) (wire.TargetsResul
 	return res, nil
 }
 
+// queueRefusal is why the queue refuses a hold of t, or "". A split Design
+// names its last queued Slice; any other target gets the plain text.
+func (s *Store) queueRefusal(t holdTarget) string {
+	dir := s.dir()
+	i := slices.IndexFunc(t.roots, dir.RootQueued)
+	if i < 0 {
+		return ""
+	}
+	if t.design && len(t.roots) > 2 {
+		for j := len(t.roots) - 1; j > 0; j-- {
+			if dir.RootQueued(t.roots[j]) {
+				return wire.HoldQueuedSliceText(t.roots[j])
+			}
+		}
+	}
+	return wire.HoldQueuedText
+}
+
+// HoldRefusal is why a hold of key would be refused for the queue, or "". Hold
+// answers with the same text.
+func (s *Store) HoldRefusal(key string) string {
+	t, refused := s.holdTargetOf(key)
+	if refused != nil {
+		return ""
+	}
+	return s.queueRefusal(t)
+}
+
 func (s *Store) holdOne(addr string, yes, dryRun bool) (wire.TargetResult, error) {
 	t, refused := s.holdTargetOf(addr)
 	if refused != nil {
 		return *refused, nil
 	}
 	dir := s.dir()
-	if slices.ContainsFunc(t.roots, dir.RootQueued) {
-		return wire.RefusedTarget(addr, wire.ReasonHoldQueued, wire.HoldQueuedText), nil
+	if msg := s.queueRefusal(t); msg != "" {
+		return wire.RefusedTarget(addr, wire.ReasonHoldQueued, msg), nil
 	}
 	var live []string
 	if t.design {

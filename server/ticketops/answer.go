@@ -187,6 +187,11 @@ func (o *Ops) Answer(req wire.QueueRequest) (wire.QueueResult, error) {
 					}
 				}
 			}
+			if queued && o.d.Queue != nil {
+				if r := queue.RequeueRefusal(o.d.Queue, ref.Root()); r != nil {
+					return refuse(*r)
+				}
+			}
 			ev := ticketlog.LogEvent{Type: ticketlog.EventPauseAnswer, Source: req.Source, How: ticketlog.HowAnswer, Question: open.Seq, Choice: answer, Note: note, Huh: req.Huh}
 			if q.Kind == ticketlog.QuestionText {
 				ev.Choice, ev.Text = "", answer
@@ -213,6 +218,11 @@ func (o *Ops) Answer(req wire.QueueRequest) (wire.QueueResult, error) {
 				return wire.QueueResult{}, fmt.Errorf("reopen %s: %w", ref.Addr, err)
 			}
 			o.d.Index.Rescan()
+			if o.d.Queue != nil {
+				if _, err := queue.RequeueRemoved(o.d.Queue, ref.Root()); err != nil {
+					return wire.QueueResult{}, err
+				}
+			}
 			res := wire.QueueResult{Outcome: wire.OutcomeQueued}
 			if o.d.Queue != nil {
 				res.Queue = o.d.Queue.List()

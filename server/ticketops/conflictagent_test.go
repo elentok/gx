@@ -21,11 +21,12 @@ var (
 // runToConflict launches proj:epic-a/01 whose commit conflicts with the feature
 // tip, calls midRun during the agent's turn, and returns the iteration's and the
 // conflict agent's launch args.
-func runToConflict(t *testing.T, agents string, midRun func(store, repo string)) (iter, conflict []string) {
+func runToConflict(t *testing.T, agents string, midRun func(h *servertest.Harness, store, repo string)) (iter, conflict []string) {
 	t.Helper()
 	store, repo := t.TempDir(), testutil.TempRepo(t)
 	servertest.WriteTicket(t, store, "proj", "epic-a", "01", "first", "")
 	writeProjectAgents(t, store, repo, agents)
+	var h *servertest.Harness
 	fake := newTurnRunner(func(label, cwd string) {
 		if strings.HasPrefix(label, "conflict-") {
 			return
@@ -35,9 +36,9 @@ func runToConflict(t *testing.T, agents string, midRun func(store, repo string))
 		feature := filepath.Join(filepath.Dir(cwd), "epic-a")
 		testutil.WriteFile(t, feature, "agent.txt", "theirs")
 		testutil.CommitAll(t, feature, "conflicting")
-		midRun(store, repo)
+		midRun(h, store, repo)
 	})
-	h := servertest.StartWithStore(t, store, servertest.WithRunner(fake))
+	h = servertest.StartWithStore(t, store, servertest.WithRunner(fake))
 	if res, err := h.Client.Queue.Add(context.Background(), "proj:epic-a/01", "claude"); err != nil || res.Refused {
 		t.Fatalf("add: %+v, %v", res, err)
 	}
@@ -57,10 +58,23 @@ func runToConflict(t *testing.T, agents string, midRun func(store, repo string))
 	return fake.Args(iterLabel), fake.Args(label)
 }
 
+// A removal admits no new claim, but a merge conflict still starts its resolver.
+func TestConflictAgent_StartsAfterTheEpicIsRemoved(t *testing.T) {
+	t.Parallel()
+	_, conflict := runToConflict(t, "", func(h *servertest.Harness, _, _ string) {
+		if res, err := h.Client.Queue.Remove(context.Background(), "proj:epic-a"); err != nil || res.Refused {
+			t.Errorf("remove: %+v, %v", res, err)
+		}
+	})
+	if len(conflict) == 0 {
+		t.Error("no conflict agent args recorded")
+	}
+}
+
 // Large: the conflict agent's launch args only exist after a real merge conflict, where it must keep the parent run's model and effort, not the changed project default.
 func TestConflictAgent_InheritsTheParentRunsModelAndEffort(t *testing.T) {
 	t.Parallel()
-	iter, conflict := runToConflict(t, `,"agents":{"claude":{"model":"opus","effort":"high"}}`, func(store, repo string) {
+	iter, conflict := runToConflict(t, `,"agents":{"claude":{"model":"opus","effort":"high"}}`, func(_ *servertest.Harness, store, repo string) {
 		writeProjectAgents(t, store, repo, `,"agents":{"claude":{"model":"haiku","effort":"low"}}`)
 	})
 	for name, args := range map[string][]string{"iteration": iter, "conflict agent": conflict} {

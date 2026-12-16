@@ -142,6 +142,9 @@ const (
 	HoldQueuedText        = "Remove it from the queue first"
 )
 
+// HoldQueuedSliceText is the queue refusal of a split Design: it names the last queued Slice.
+func HoldQueuedSliceText(slice string) string { return "Remove " + slice + " from the queue first" }
+
 // Refusal reasons of the workspace writes.
 const (
 	ReasonWorkspaceBlankName    = "workspace-blank-name"

@@ -93,7 +93,7 @@ func newServerQueueCmd(d Deps) *cobra.Command {
 	}
 	add.Flags().StringVar(&agent, "agent", "", `agent to run the ticket under: "claude" or "codex" (default: the Default harness)`)
 	remove := &cobra.Command{
-		Use:   "remove <project:epic/NN>",
+		Use:   "remove <project:epic/NN | project:epic>",
 		Short: "remove a ticket from the server-wide queue",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {

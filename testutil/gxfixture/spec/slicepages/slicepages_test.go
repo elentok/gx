@@ -44,7 +44,7 @@ func TestSlicePagesListScenario(t *testing.T) {
 	// The server is polled until the held workers are up.
 	claimed := func(epic string) []string {
 		var detail wire.EpicDetail
-		decode(t, r.Gx(t, "server", "epics", "detail", "demo:"+epic, "--json"), &detail)
+		gxJSON(t, r, &detail, "server", "epics", "detail", "demo:"+epic, "--json")
 		var ids []string
 		for _, row := range detail.Rows {
 			if row.RenderedStatus == "claimed" {
@@ -66,7 +66,7 @@ func TestSlicePagesListScenario(t *testing.T) {
 	}
 
 	var items []wire.QueueItem
-	decode(t, r.Gx(t, "server", "queue", "items", "--json"), &items)
+	gxJSON(t, r, &items, "server", "queue", "items", "--json")
 	var queued []string
 	for _, item := range items {
 		queued = append(queued, item.Address)
@@ -77,9 +77,33 @@ func TestSlicePagesListScenario(t *testing.T) {
 	}
 }
 
-func decode(t *testing.T, out string, v any) {
+// Large: stopping needs the live queue to run tickets and then remove their epic.
+func TestSlicePagesStoppingShape(t *testing.T) {
+	t.Parallel()
+	r := fixturetest.StartWith(t, "slice-pages", nil, "--shape", "stopping")
+	defer r.Stop(t)
+	var detail wire.EpicDetail
+	gxJSON(t, r, &detail, "server", "epics", "detail", "demo:big-impl-2", "--json")
+	var stopping []string
+	for _, s := range detail.Stopping {
+		stopping = append(stopping, s.Number)
+	}
+	if want := []string{"04", "05"}; !slices.Equal(stopping, want) {
+		t.Errorf("stopping = %v, want %v", stopping, want)
+	}
+	var items []wire.QueueItem
+	gxJSON(t, r, &items, "server", "queue", "items", "--json")
+	for _, item := range items {
+		if item.Address == "demo:big-impl-2" || item.Address == "demo:big-impl-3" {
+			t.Errorf("queue still holds %s", item.Address)
+		}
+	}
+}
+
+// gxJSON runs gx against the fixture server and decodes its JSON output into v.
+func gxJSON(t *testing.T, r *fixturetest.Running, v any, args ...string) {
 	t.Helper()
-	if err := json.Unmarshal([]byte(out), v); err != nil {
+	if err := json.Unmarshal([]byte(r.Gx(t, args...)), v); err != nil {
 		t.Fatal(err)
 	}
 }

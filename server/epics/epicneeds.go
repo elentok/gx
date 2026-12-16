@@ -47,7 +47,7 @@ type ticketWait struct {
 // waiting ticket comes first, oldest wait first, since it can hold a running epic
 // too. An epic without one waits on its deadlock, its blocked merge, or an
 // unmerged finish in a project with auto-merge off.
-func (s *Epics) loopNeedsYou(root queue.RootRef, e tickets.Epic, state wire.EpicListState) (needsYou, bool) {
+func (s *Epics) loopNeedsYou(root queue.RootRef, e tickets.Epic, state wire.EpicListState, removed bool) (needsYou, bool) {
 	if !e.HoldsLoopWork() || !e.MergedAt.IsZero() {
 		return needsYou{}, false
 	}
@@ -67,6 +67,11 @@ func (s *Epics) loopNeedsYou(root queue.RootRef, e tickets.Epic, state wire.Epic
 			n.More = []wire.CardAction{{Kind: wire.CardActionMerge, Label: schema.VerbMergeAgain.Label(), Target: root.String()}}
 		}
 		return n, true
+	case state == wire.EpicListAwaitingPR && removed:
+		return needsYou{
+			Since:  fallback,
+			Action: wire.CardAction{Kind: wire.CardActionOpenEpic, Label: "Open epic", Target: root.String()},
+		}, true
 	case state == wire.EpicListAwaitingPR:
 		return needsYou{
 			Pill: PillAwaitingPR, Reason: "Ready for a pull request", Since: fallback,
@@ -85,6 +90,11 @@ func (s *Epics) loopNeedsYou(root queue.RootRef, e tickets.Epic, state wire.Epic
 		return needsYou{
 			Pill: PillDeadlocked, Reason: CycleReason(root, e), Since: fallback,
 			Action: wire.CardAction{Kind: wire.CardActionOpenEpic, Label: "Open epic", Target: root.String()},
+		}, true
+	case state == wire.EpicListAwaitingMerge && removed:
+		return needsYou{
+			Since:  fallback,
+			Action: wire.CardAction{Kind: wire.CardActionMerge, Label: "Merge", Target: root.String()},
 		}, true
 	case state == wire.EpicListAwaitingMerge && !s.AutoFFMerge(root.Project, e):
 		off := root.Project

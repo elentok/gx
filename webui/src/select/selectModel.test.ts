@@ -115,7 +115,7 @@ describe("fit rules", () => {
     r("epic", { kind: "epic" }),
     r("design", { kind: "design" }),
     r("chat", { kind: "chat", session: live }),
-    r("queued", { queued: true }),
+    r("queued", { holdRefusal: "Remove gx:d-part-2 from the queue first" }),
     r("held", { held: true }),
     r("fin", { archivable: true }),
     r("a-live", { kind: "agent", session: live }),
@@ -132,7 +132,10 @@ describe("fit rules", () => {
 
   it("Hold fits rows not queued and not held", () => {
     expect(fits("hold")).toEqual(["epic", "design", "fin"])
-    expect(fitOf("hold", all, rows).skipped).toContainEqual({ key: "queued", reason: "queued" })
+    expect(fitOf("hold", all, rows).skipped).toContainEqual({
+      key: "queued",
+      reason: "Remove gx:d-part-2 from the queue first",
+    })
   })
 
   it("Take off hold fits held rows", () => {

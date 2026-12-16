@@ -71,7 +71,7 @@ export function DesignPageMenu({
     workspace: card?.workspace,
     held: card?.section === SectionOnHold,
     starred: card?.starred,
-    queued: card?.queued,
+    holdRefusal: card?.hold_refusal,
     session: shown,
     liveSessions: live.length,
   }

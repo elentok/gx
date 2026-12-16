@@ -53,6 +53,10 @@ type ReclaimHost interface {
 	ReportedFinished(ticketPath string) bool
 	// JudgeAttemptFailed is Launcher.JudgeAttemptFailed.
 	JudgeAttemptFailed(dir string, addr tickets.Address, ticketPath, reason string, run runs.Run) error
+	// OweRelaunch records that the reopened ticket needs a new agent even when its epic has no queue entry.
+	OweRelaunch(address string) error
+	// RefreshIndex rescans the tickets, so the next claim pass sees a reopen.
+	RefreshIndex() error
 	// FinishSavedJudge reports a Judge finished when its result is saved.
 	FinishSavedJudge(addr tickets.Address) error
 	// WatchChat is Launcher.WatchChat, for a reclaimed run that is not settled.
@@ -134,7 +138,11 @@ func (r *Reclaimer) pauseUnreclaimed(t runs.TrackedRun, cause error) {
 			if parsed, perr := schema.ParseTicket(t.TicketPath); perr == nil && parsed.Type == schema.TypeJudge &&
 				parsed.Status == schema.StatusClaimed && parsed.IterationStatus != schema.IterationStatusFinished {
 				r.dropJudge(t)
-				err = r.host.JudgeAttemptFailed(dir, addr, t.TicketPath, reason, t.Run)
+				// Owed before the reopen, as reopenEmptyClaim does: a removed
+				// epic has no queue item that would claim the Judge again.
+				if err = r.host.OweRelaunch(t.Address); err == nil {
+					err = r.host.JudgeAttemptFailed(dir, addr, t.TicketPath, reason, t.Run)
+				}
 			} else {
 				err = r.host.Pause(dir, addr, t.TicketPath, kind, reason, t.Run)
 			}
@@ -404,6 +412,10 @@ func (r *Reclaimer) reopenEmptyClaim(t runs.TrackedRun) (bool, error) {
 		r.host.Publish(wire.EventTicketChanged, t.Address)
 		return true, nil
 	}
+	// Written before the reopen, so a second restart still finds the debt.
+	if err := r.host.OweRelaunch(t.Address); err != nil {
+		return false, err
+	}
 	if err := mode.Discard(r.host.DefaultDeps(), one, wt); err != nil {
 		return false, err
 	}
@@ -414,6 +426,9 @@ func (r *Reclaimer) reopenEmptyClaim(t runs.TrackedRun) (bool, error) {
 		Type: string(events.ClaimReopened), Ticket: addr.ID, Address: t.Address, Reason: reason,
 	}); err != nil {
 		r.log.Warn("log claim-reopened", "ticket", t.Address, "err", err)
+	}
+	if err := r.host.RefreshIndex(); err != nil {
+		r.log.Warn("refresh after claim reopen", "ticket", t.Address, "err", err)
 	}
 	r.log.Info("reopened empty claim", "ticket", t.Address)
 	r.host.Publish(wire.EventTicketChanged, t.Address)

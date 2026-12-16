@@ -82,6 +82,8 @@ func (h prOpenHost) EpicState(root queue.RootRef, e tickets.Epic) wire.EpicState
 
 func (h prOpenHost) Kick() { h.s.prWatch.Kick() }
 
+func (h prOpenHost) Queue() *queue.Queue { return h.s.queue }
+
 func (h prOpenHost) PRMerged(root queue.RootRef, p pr.HeadPR) {
 	if h.s.prMergedHook != nil {
 		h.s.prMergedHook(root, p)

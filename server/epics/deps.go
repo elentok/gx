@@ -45,6 +45,11 @@ type Runs interface {
 type Queue interface {
 	List() []wire.QueueItem
 	RootQueued(root queue.RootRef) bool
+	Removed(root queue.RootRef) bool
+	RemovedRoots() []queue.RootRef
+	// Owed lists the tickets owed a relaunch after a restart.
+	Owed() []string
+	SliceOrderOf(project string) *queue.SliceOrder
 }
 
 // Pauses is the recovery-hold state per ticket.
@@ -62,6 +67,8 @@ type Workspaces interface {
 	Workspace(key string) string
 	IsHeld(key string) bool
 	IsStarred(key string) bool
+	// HoldRefusal is why a hold would be refused for the queue, or "".
+	HoldRefusal(key string) string
 	Listed() []wire.Workspace
 }
 

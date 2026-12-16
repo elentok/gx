@@ -86,16 +86,22 @@ func commitDetachedWork(t *testing.T, wtPath string) {
 	commitAgentWork(t, wtPath)
 }
 
-// assertEmptyClaimReopened checks the reclaim gave the ticket back: open, a
-// claim-reopened event, and the worktree and branch removed.
-func assertEmptyClaimReopened(t *testing.T, store, repo, wtPath, ticketPath string) {
+// waitClaimReopened waits for the reclaim's claim-reopened event. The ticket is
+// not asserted open: an owed relaunch claims it again right after the reopen.
+func waitClaimReopened(t *testing.T, ticketPath string) {
 	t.Helper()
-	waitStatus(t, ticketPath, schema.StatusOpen)
-	// The reopen writes the ticket's status before its run-log event.
+	projectDir := filepath.Dir(filepath.Dir(filepath.Dir(ticketPath)))
 	waitFor(t, func() bool {
-		logged, _, _ := runlog.ReadEvents(filepath.Join(store, "proj"), "epic-a")
+		logged, _, _ := runlog.ReadEvents(projectDir, "epic-a")
 		return slices.ContainsFunc(logged, func(ev runlog.Event) bool { return ev.Type == string(events.ClaimReopened) })
 	})
+}
+
+// assertEmptyClaimReopened checks the reclaim gave the ticket back: open, a
+// claim-reopened event, and the worktree and branch removed.
+func assertEmptyClaimReopened(t *testing.T, repo, wtPath, ticketPath string) {
+	t.Helper()
+	waitClaimReopened(t, ticketPath)
 	if _, err := os.Stat(wtPath); !os.IsNotExist(err) {
 		t.Errorf("worktree still there: %v", err)
 	}
@@ -107,8 +113,8 @@ func assertEmptyClaimReopened(t *testing.T, store, repo, wtPath, ticketPath stri
 func TestReclaim_DeadEmptyClaimReopens(t *testing.T) {
 	t.Parallel()
 	runnerShapes(t, func(t *testing.T, headless bool) {
-		store, repo, wtPath, ticketPath := restartDead(t, headless, noWork)
-		assertEmptyClaimReopened(t, store, repo, wtPath, ticketPath)
+		_, repo, wtPath, ticketPath := restartDead(t, headless, noWork)
+		assertEmptyClaimReopened(t, repo, wtPath, ticketPath)
 	})
 }
 
@@ -145,8 +151,8 @@ func restartUnbuildableAfter(t *testing.T, recorded string, work func(wtPath str
 
 func TestReclaim_UnbuildableRunnerEmptyClaimReopens(t *testing.T) {
 	t.Parallel()
-	store, repo, wtPath, ticketPath := restartUnbuildable(t, "gone", func(string) {})
-	assertEmptyClaimReopened(t, store, repo, wtPath, ticketPath)
+	_, repo, wtPath, ticketPath := restartUnbuildable(t, "gone", func(string) {})
+	assertEmptyClaimReopened(t, repo, wtPath, ticketPath)
 }
 
 func TestReclaim_UnbuildableRunnerWithWorkPausesNamingIt(t *testing.T) {

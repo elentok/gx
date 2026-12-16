@@ -16,7 +16,7 @@ import (
 const project = limitseed.Project
 
 // Shapes are the --shape names of the slice-pages scenario; the first is the default.
-var Shapes = []string{"list", "initiative"}
+var Shapes = []string{"list", "initiative", "removed-done", "stopping"}
 
 // Names of the scenario: the split Design, its Slices in list order, and an
 // epic that is no Slice.
@@ -38,6 +38,10 @@ func Scenario(shape string) (spec.Scenario, bool) {
 	switch shape {
 	case "list":
 		return list(), true
+	case "removed-done":
+		return removedDone(), true
+	case "stopping":
+		return stopping(), true
 	case "initiative":
 		return initiativespec.InitiativeSliceListScenario(Design, Slice1, Slice2, Slice3, Slice4, Slice5, Slice6), true
 	}

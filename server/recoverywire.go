@@ -1,6 +1,7 @@
 package server
 
 import (
+	"github.com/elentok/gx/server/queue"
 	srvrecovery "github.com/elentok/gx/server/recovery"
 	"github.com/elentok/gx/server/ticketwrite"
 )
@@ -22,6 +23,19 @@ type recoveryHost struct{ s *Server }
 
 func (h recoveryHost) LiveIteration(address string) (ticketwrite.LiveIter, bool) {
 	return h.s.scheduler.LiveIteration(address)
+}
+
+// Requeued replays the failures recovery skipped while root was removed. It
+// starts a goroutine and returns, as a synchronous investigation queues its child
+// and would wait on the queue lock the caller may hold. An epic-level failure is
+// not replayed: the scheduler detects the deadlock again.
+func (h recoveryHost) Requeued(root queue.RootRef) {
+	h.s.guards.GoSettle(func() {
+		if h.s.recovery.Replay(root) {
+			h.s.scheduler.ForgetDeadlock(root)
+		}
+		h.s.guards.Kick()
+	})
 }
 
 // EnsureDraftEpic is queue.Host's.

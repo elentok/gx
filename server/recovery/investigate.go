@@ -79,9 +79,17 @@ func (rec *Recovery) investigate(ref queue.TicketRef, f recovery.Failure, entry 
 	if err := rec.d.Index.Refresh(); err != nil {
 		return "", fmt.Errorf("refresh after writing %s: %w", path, err)
 	}
-	res, err := rec.d.Queue.Add(wire.QueueRequest{Address: child.String(), Front: true})
+	res, err := queue.AddUnlessRemoved(rec.d.Queue, wire.QueueRequest{Address: child.String(), Front: true})
 	if err != nil {
 		return "", err
+	}
+	if res.Reason == wire.ReasonEpicRemoved {
+		// A removal landed after the plan: the investigation waits for the epic's next queueing.
+		if err := os.Remove(path); err != nil {
+			return "", err
+		}
+		rec.recordDeferred(ref, f)
+		return "", errEpicRemoved
 	}
 	if res.Refused {
 		return "", fmt.Errorf("queue %s: %s", child, res.Message)

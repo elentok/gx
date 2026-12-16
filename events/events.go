@@ -155,6 +155,10 @@ const (
 	RecoveryApplied   Type = "recovery-applied"
 	RecoveryProposed  Type = "recovery-proposed"
 	RecoveryEscalated Type = "recovery-escalated"
+	// RecoveryDeferred records an investigation skipped because the epic was removed.
+	RecoveryDeferred Type = "recovery-deferred"
+	// RecoveryReplayed records a deferred failure that the epic's next queueing found nothing to do for.
+	RecoveryReplayed Type = "recovery-replayed"
 
 	BudgetThresholdCrossed Type = "budget-threshold-crossed"
 	BudgetSoftLimitPaused  Type = "budget-soft-limit-paused"
@@ -310,6 +314,8 @@ var kindRequired = map[Type]bool{
 	RecoveryApplied:   true,
 	RecoveryProposed:  true,
 	RecoveryEscalated: true,
+	RecoveryDeferred:  true,
+	RecoveryReplayed:  true,
 }
 
 // KindRequired reports whether t is a failure or recovery event that must

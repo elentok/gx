@@ -254,7 +254,7 @@ func TestClaimAndReserve_SerialisesCallers(t *testing.T) {
 	s := &Scheduler{}
 	inside, release, second := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	go func() {
-		_, _ = s.claimAndReserve(func() (*claimed, error) {
+		_, _ = s.claimAndReserve(func() (*pendingClaim, error) {
 			close(inside)
 			<-release
 			return nil, nil
@@ -262,7 +262,7 @@ func TestClaimAndReserve_SerialisesCallers(t *testing.T) {
 	}()
 	<-inside
 	go func() {
-		_, _ = s.claimAndReserve(func() (*claimed, error) {
+		_, _ = s.claimAndReserve(func() (*pendingClaim, error) {
 			close(second)
 			return nil, nil
 		})

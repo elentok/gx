@@ -1,0 +1,134 @@
+package prflow_test
+
+import (
+	"testing"
+
+	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/servertest/rigs"
+	"github.com/elentok/gx/tickets"
+)
+
+// removeEpic queues epic-a, then takes it off the queue as a Person does.
+func removeEpic(t *testing.T, f *rigs.PRFlow) {
+	t.Helper()
+	if res, err := f.H.Client.Queue.Add(t.Context(), "proj:epic-a/01", "claude"); err != nil || res.Refused {
+		t.Fatalf("add: %+v, %v", res, err)
+	}
+	if res, err := f.H.Client.Queue.Remove(t.Context(), "proj:epic-a/01"); err != nil || res.Refused {
+		t.Fatalf("remove: %+v, %v", res, err)
+	}
+}
+
+func queueAgain(t *testing.T, f *rigs.PRFlow) {
+	t.Helper()
+	if res, err := f.H.Client.Queue.Add(t.Context(), "proj:epic-a/01", "claude"); err != nil || res.Refused {
+		t.Fatalf("add: %+v, %v", res, err)
+	}
+}
+
+func TestRemoved_AutoPROpensOnlyOnceQueuedAgain(t *testing.T) {
+	// Removed before auto-pr is on, so the background poll cannot open the PR first.
+	f := openRig(t, goodText)
+	removeEpic(t, f)
+	setProject(t, f, autoOn)
+	f.Rescan(t)
+	f.Tick(t)
+	if creates(f) != 0 {
+		t.Fatalf("pr create calls = %d while removed", creates(f))
+	}
+	queueAgain(t, f)
+	f.Tick(t)
+	if creates(f) != 1 {
+		t.Errorf("pr create calls = %d after queueing again, want 1", creates(f))
+	}
+}
+
+func TestRemoved_FailedCheckStartsNoRerunAndNoCIFix(t *testing.T) {
+	for name, withRerun := range map[string]bool{"after a rerun": true, "before a rerun": false} {
+		t.Run(name, func(t *testing.T) {
+			f := rigs.StartPRFlow(t, rigs.PRFlowOpts{Paused: true})
+			failingPR(t, f, "sha1", done("build", "FAILURE", 11))
+			if withRerun {
+				reran(t, f, "sha1", "11/build")
+			}
+			removeEpic(t, f)
+			f.Tick(t)
+			f.Tick(t)
+			if n := len(ciFixTickets(f)); n != 0 {
+				t.Errorf("ci-fix tickets = %d while removed", n)
+			}
+			if n := len(rerunCalls(f)); n != 0 {
+				t.Errorf("job reruns = %d while removed", n)
+			}
+			if got := kinds(t, f); len(got) != boolInt(withRerun) {
+				t.Errorf("activity = %v while removed", got)
+			}
+			if q, err := f.H.Client.Queue.Items(t.Context()); err != nil || len(q) != 0 {
+				t.Errorf("queue = %+v, %v, want empty", q, err)
+			}
+		})
+	}
+}
+
+func TestRemoved_CIFixForksOnceQueuedAgain(t *testing.T) {
+	f := rigs.StartPRFlow(t, rigs.PRFlowOpts{Paused: true})
+	failingPR(t, f, "sha1", done("build", "FAILURE", 11))
+	reran(t, f, "sha1", "11/build")
+	removeEpic(t, f)
+	f.Tick(t)
+	queueAgain(t, f)
+	f.Tick(t)
+	if n := len(ciFixTickets(f)); n != 1 {
+		t.Errorf("ci-fix tickets = %d after queueing again, want 1", n)
+	}
+}
+
+func TestRemoved_ConflictForksNoMergeTicketUntilQueuedAgain(t *testing.T) {
+	f := rigs.StartPRFlow(t, rigs.PRFlowOpts{Paused: true})
+	conflictingPR(t, f, "CONFLICTING")
+	removeEpic(t, f)
+	f.Tick(t)
+	f.Tick(t)
+	if n := len(mergeTickets(f)); n != 0 {
+		t.Fatalf("merge tickets = %d while removed", n)
+	}
+	queueAgain(t, f)
+	f.Tick(t)
+	if n := len(mergeTickets(f)); n != 1 {
+		t.Errorf("merge tickets = %d after queueing again, want 1", n)
+	}
+}
+
+func TestRemoved_MergedPRIsStillRecorded(t *testing.T) {
+	f, _ := mergedRig(t)
+	removeEpic(t, f)
+	f.Tick(t)
+	if e := tickets.LoadEpicAt(f.EpicDir()); e.MergedAt.IsZero() {
+		t.Error("merged_at not stamped for a removed epic")
+	}
+}
+
+func TestRemoved_MergeClearsTheRemovedMark(t *testing.T) {
+	f := openRig(t, goodText)
+	if err := servertest.WriteProjectRepo(f.Store, "proj", f.Origin.Local, `,"auto-ff-merge":true`); err != nil {
+		t.Fatal(err)
+	}
+	f.Rescan(t)
+	removeEpic(t, f)
+	if !f.H.Server.Queue().Removed(epicRoot) {
+		t.Fatal("epic is not removed before the merge")
+	}
+	if res, err := f.H.Client.Tickets.EpicMerge(t.Context(), "proj:epic-a"); err != nil || res.Refused {
+		t.Fatalf("merge = %+v, %v", res, err)
+	}
+	if f.H.Server.Queue().Removed(epicRoot) {
+		t.Error("epic is still removed after Merge")
+	}
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}

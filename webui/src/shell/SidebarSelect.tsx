@@ -202,7 +202,7 @@ const rowOf = (r: SidebarRow, visible: boolean): SelectRow => ({
   visible,
   selectable: true,
   group: r.held ? GROUP_ON_HOLD : undefined,
-  queued: r.queued,
+  holdRefusal: r.holdRefusal,
   held: r.held,
   archivable: r.archivable,
   session: r.session,

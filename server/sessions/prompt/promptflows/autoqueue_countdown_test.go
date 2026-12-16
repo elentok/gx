@@ -297,7 +297,7 @@ func TestAutoQueue_ARestartDropsTheCountdownAndKeepsTheSwitch(t *testing.T) {
 	}
 }
 
-func TestAutoQueue_SlicesQueueInBlockedByOrderThenListOrder(t *testing.T) {
+func TestAutoQueue_SlicesQueueInListOrder(t *testing.T) {
 	t.Parallel()
 	open := func(name string, blockedBy ...string) sliceSpec {
 		return sliceSpec{name: name, status: "open", blockedBy: blockedBy}
@@ -307,7 +307,7 @@ func TestAutoQueue_SlicesQueueInBlockedByOrderThenListOrder(t *testing.T) {
 		want   []string
 	}{
 		"two Slices":       {[]sliceSpec{open("two-impl"), open("two-part-2", "two-impl")}, []string{"two-impl", "two-part-2"}},
-		"blocked first":    {[]sliceSpec{open("a", "c"), open("b", "a"), open("c")}, []string{"c", "a", "b"}},
+		"blocked first":    {[]sliceSpec{open("a", "c"), open("b", "a"), open("c")}, []string{"a", "b", "c"}},
 		"unlinked in list": {[]sliceSpec{open("x"), open("y"), open("z")}, []string{"x", "y", "z"}},
 		"foreign ref":      {[]sliceSpec{open("x", "elsewhere"), open("y", "other:x")}, []string{"x", "y"}},
 	} {

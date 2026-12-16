@@ -16,6 +16,7 @@ import {
   ActionStashMerge,
   CardActionMarkMerged,
   CardActionOpenPR,
+  HoldQueuedText,
   SectionOnHold,
   type EpicListRow,
 } from "../generated/server"
@@ -31,7 +32,8 @@ import { ViewDiffLink } from "../diff/ViewDiffLink"
 import { CostsLink } from "../epiccosts/CostsLink"
 import { formatDate } from "../formatDate"
 import { QueueButton } from "../epics/QueueButton"
-import { postEpicMarkMerged, postEpicMarkSeen } from "../epics/queue"
+import { EpicActionButton } from "../epics/EpicActionButton"
+import { postEpicMarkMerged, postEpicMarkSeen, postQueueRemove } from "../epics/queue"
 import { useEpicList, type EpicList, type FetchEpicList } from "../epics/list"
 import { Markdown } from "../markdown/Markdown"
 import { DetailPage } from "../page/DetailPage"
@@ -53,6 +55,7 @@ import { action, PrActions, PrActivity, PrNotice } from "./PrFlow"
 import { RetroButton } from "./RetroButton"
 import { FollowUpLines } from "./FollowUpLines"
 import { TicketCard } from "./TicketCard"
+import { stoppingNote } from "./waiting"
 import { cardMeta, designStatParts, isNotStarted, loopStatParts, rowContext } from "./rows"
 import { FoldRow } from "./FoldRow"
 import { foldRows, toggleFold } from "./folds"
@@ -208,7 +211,14 @@ function StatsLine({
 /** The header's button row, right-aligned. On phones the buttons wrap to their own row at a touch-friendly height. */
 export function ActionRow({ wide, children }: { wide: boolean; children: ReactNode }) {
   return (
-    <Box display="flex" flexWrap="wrap" alignItems="center" justifyContent="flex-end" gap="3">
+    <Box
+      data-mock-part="actions"
+      display="flex"
+      flexWrap="wrap"
+      alignItems="center"
+      justifyContent="flex-end"
+      gap="3"
+    >
       <Box
         display="flex"
         flexWrap="wrap"
@@ -243,6 +253,8 @@ function EpicBar({
 }) {
   const navigate = useNavigate()
   const isImpl = !!detail.slice_of
+  const queueAfter = detail.slice_place?.queue_after
+  const removeAfter = detail.slice_place?.remove_after
   // An archived Design has no live epic page.
   const partnerHref = isImpl && detail.map?.archived ? archiveHref : epicHref
   return (
@@ -253,7 +265,6 @@ function EpicBar({
           <Button
             tone="muted"
             emphasis="secondary"
-            size="sm"
             onClick={() => navigate(routePath(partnerHref(partner)))}
           >
             {isImpl ? "Open design" : "Open implementation epic"}
@@ -271,14 +282,65 @@ function EpicBar({
         )}
         <CostsLink address={detail.map?.address ?? address} />
         {detail.kind === "map" && <DesignSessionButton detail={detail} open={openDesign} />}
-        {detail.queueable && (
-          <QueueButton address={address} state={detail.state ?? ""} onQueued={onChanged} />
+        {detail.queueable &&
+          (queueAfter ? (
+            <Box as="span" display="flex" css={wide ? undefined : { flex: "1" }}>
+              <Button tone="running" disabled>
+                Queue
+              </Button>
+            </Box>
+          ) : (
+            <QueueButton address={address} state={detail.state ?? ""} onQueued={onChanged} />
+          ))}
+        {detail.queued && (
+          <Box as="span" display="flex" css={wide ? undefined : { flex: "1" }}>
+            {removeAfter ? (
+              <Button tone="muted" emphasis="secondary" disabled>
+                Remove from queue
+              </Button>
+            ) : (
+              <EpicActionButton
+                address={address}
+                state={detail.state ?? ""}
+                post={postQueueRemove}
+                label="Remove from queue"
+                pendingLabel="Removing…"
+                tone="muted"
+                emphasis="secondary"
+                onDone={onChanged}
+              />
+            )}
+          </Box>
         )}
         {detail.state === "awaiting-merge" && (
           <MergeButton address={address} state={detail.state} onMerged={onChanged} />
         )}
         <PrActions detail={detail} onChanged={onChanged} onMarkMerged={onMarkMerged} />
       </ActionRow>
+      {detail.queueable && queueAfter && (
+        <Text
+          data-testid="queue-reason"
+          data-mock-part="reason"
+          mt="2"
+          fontSize="14px"
+          color="text.dim"
+          textAlign="right"
+        >
+          {`Queue ${slugOf(queueAfter)} first`}
+        </Text>
+      )}
+      {detail.queued && removeAfter && (
+        <Text
+          data-testid="remove-reason"
+          data-mock-part="reason"
+          mt="2"
+          fontSize="14px"
+          color="text.dim"
+          textAlign="right"
+        >
+          {`Remove ${slugOf(removeAfter)} first`}
+        </Text>
+      )}
       {detail.pr_reason && !detail.pr_notice && (
         <Text data-testid="pr-reason" mt="2" fontSize="14px" color="text.dim" textAlign="right">
           {detail.pr_reason}
@@ -416,7 +478,7 @@ export function useEpicActions(
         workspace: card?.workspace,
         held: card?.section === SectionOnHold,
         starred: card?.starred,
-        queued: card?.queued ?? detail.queued,
+        holdRefusal: card ? card.hold_refusal : detail.queued ? HoldQueuedText : undefined,
         prUrl: prLink,
         archived: !!detail.archived_at,
         map: detail.map,
@@ -700,6 +762,17 @@ function EpicPageBody({
             readOnly={readOnly}
           />
           <PrActivity entries={detail.pr_activity} />
+          {!!detail.stopping?.length && (
+            <Text
+              data-testid="stopping-note"
+              data-mock-part="note"
+              mt="10px"
+              fontSize="14px"
+              color="text.dim"
+            >
+              {stoppingNote(detail.stopping)}
+            </Text>
+          )}
           {detail.total === 0 ? (
             <Text mt="4" color="text.muted">
               No tickets yet

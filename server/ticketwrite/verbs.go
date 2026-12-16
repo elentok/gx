@@ -76,76 +76,96 @@ func (w *Writer) Relaunch(req wire.QueueRequest, qc queue.Ctx) (wire.QueueResult
 		if res, refused := refuseOver(ref); refused {
 			return res, nil
 		}
-		var applied *recovery.Failure
-		if qc.Investigator != "" {
-			f, res, ok := h.InvestigateRetryFailure(qc, ref)
-			if !ok {
-				return res, nil
-			}
-			applied = &f
-			qc.Actor = recovery.ActorInvestigate
+		person := qc.Actor == "" && qc.Investigator == ""
+		// A failed launch still queues the removed epic, so its error travels
+		// outside RequeueAround, which requeues only after a clean act.
+		var launchErr error
+		res, err := queue.RequeueAround(h.Queue(), ref.Root(), person, func() (wire.QueueResult, error) {
+			return w.relaunch(req, qc, ref, &launchErr)
+		})
+		if launchErr != nil {
+			return wire.QueueResult{}, launchErr
 		}
-		if req.State != "" {
-			stale, err := PauseStale(ref.Ticket.Path, req.State)
-			if err != nil {
-				return wire.QueueResult{}, err
-			}
-			if stale {
-				return queue.Refusal(wire.ReasonStale, "the pause changed; review the current one"), nil
-			}
-		}
-		if h.AdoptFirst(ref.ProjectDir, ref.Addr, ref.Ticket.Path) {
-			return wire.QueueResult{}, nil
-		}
-		agent := w.d.Harness.ResolveTicket(ref.Addr, ref.Ticket).Harness
-		if res, refused := h.BudgetRefusal(); refused {
+		return res, err
+	})
+}
+
+// relaunch is Relaunch after the requeue refusal check. A launch failure goes
+// to launchErr and is not returned.
+func (w *Writer) relaunch(req wire.QueueRequest, qc queue.Ctx, ref queue.TicketRef, launchErr *error) (wire.QueueResult, error) {
+	h := w.d.Host
+	var applied *recovery.Failure
+	if qc.Investigator != "" {
+		f, res, ok := h.InvestigateRetryFailure(qc, ref)
+		if !ok {
 			return res, nil
 		}
-		if qc.Actor != "" {
-			if v, held := h.UsageGate(agent, time.Now()); held {
-				return queue.Refusal(wire.ReasonUsageLimit, v), nil
-			}
-		}
-		if d, held := h.FreshHeldDisk(ref.Addr.Project); held {
-			return queue.Refusal(wire.ReasonDiskLow, disk.LowReason(d)), nil
-		}
-		// A holder that never answers can't be attached to, so the retry replaces it.
-		if _, _, err := h.SettleLive([]tickets.Address{ref.Addr}, true, wire.ReasonAgentWorking, isSilent); err != nil {
-			return wire.QueueResult{}, err
-		}
-		if res, refused, err := h.SettleLive([]tickets.Address{ref.Addr}, req.Stop, wire.ReasonAgentWorking, isWorking); refused || err != nil {
-			return res, err
-		}
-		source := req.Source
-		if qc.Actor != "" {
-			source = ticketlog.SourceGx
-		}
-		if err := ticketlog.EndOpenRound(ref.Ticket.Path, source, ticketlog.HowRelaunch, ticketops.CloseRelaunch); err != nil {
-			return wire.QueueResult{}, fmt.Errorf("end pause round of %s: %w", ref.Addr, err)
-		}
-		if qc.Actor == "" {
-			if err := h.CancelInvestigateChild(ref, req.Source); err != nil {
-				return wire.QueueResult{}, err
-			}
-			err := runlog.AppendEvent(ref.ProjectDir, ref.Addr.Epic, runlog.Event{
-				Time: time.Now(), Type: string(events.HumanRelaunch), Ticket: ref.Addr.ID, Address: ref.Addr.String(),
-			})
-			if err != nil {
-				return wire.QueueResult{}, fmt.Errorf("logging relaunch of %s: %w", ref.Addr, err)
-			}
-		}
-		epics, err := tickets.LoadResolved(ref.Addr.Project, ref.ProjectDir)
+		applied = &f
+		qc.Actor = recovery.ActorInvestigate
+	}
+	if req.State != "" {
+		stale, err := PauseStale(ref.Ticket.Path, req.State)
 		if err != nil {
 			return wire.QueueResult{}, err
 		}
-		if _, err := h.ClaimAndLaunch(ref.Root(), ref.Addr, ref.Ticket, ref.Repo, agent, epics); err != nil {
+		if stale {
+			return queue.Refusal(wire.ReasonStale, "the pause changed; review the current one"), nil
+		}
+	}
+	if h.AdoptFirst(ref.ProjectDir, ref.Addr, ref.Ticket.Path) {
+		return wire.QueueResult{}, nil
+	}
+	agent := w.d.Harness.ResolveTicket(ref.Addr, ref.Ticket).Harness
+	if res, refused := h.BudgetRefusal(); refused {
+		return res, nil
+	}
+	if qc.Actor != "" {
+		if v, held := h.UsageGate(agent, time.Now()); held {
+			return queue.Refusal(wire.ReasonUsageLimit, v), nil
+		}
+	}
+	if d, held := h.FreshHeldDisk(ref.Addr.Project); held {
+		return queue.Refusal(wire.ReasonDiskLow, disk.LowReason(d)), nil
+	}
+	// A holder that never answers can't be attached to, so the retry replaces it.
+	if _, _, err := h.SettleLive([]tickets.Address{ref.Addr}, true, wire.ReasonAgentWorking, isSilent); err != nil {
+		return wire.QueueResult{}, err
+	}
+	if res, refused, err := h.SettleLive([]tickets.Address{ref.Addr}, req.Stop, wire.ReasonAgentWorking, isWorking); refused || err != nil {
+		return res, err
+	}
+	source := req.Source
+	if qc.Actor != "" {
+		source = ticketlog.SourceGx
+	}
+	if err := ticketlog.EndOpenRound(ref.Ticket.Path, source, ticketlog.HowRelaunch, ticketops.CloseRelaunch); err != nil {
+		return wire.QueueResult{}, fmt.Errorf("end pause round of %s: %w", ref.Addr, err)
+	}
+	if qc.Actor == "" {
+		if err := h.CancelInvestigateChild(ref, req.Source); err != nil {
 			return wire.QueueResult{}, err
 		}
-		if applied != nil {
-			h.AppendRecoveryApplied(ref, *applied, qc.Investigator)
+		err := runlog.AppendEvent(ref.ProjectDir, ref.Addr.Epic, runlog.Event{
+			Time: time.Now(), Type: string(events.HumanRelaunch), Ticket: ref.Addr.ID, Address: ref.Addr.String(),
+		})
+		if err != nil {
+			return wire.QueueResult{}, fmt.Errorf("logging relaunch of %s: %w", ref.Addr, err)
 		}
+	}
+	epics, err := tickets.LoadResolved(ref.Addr.Project, ref.ProjectDir)
+	if err != nil {
+		return wire.QueueResult{}, err
+	}
+	// The requeue after the claim keeps the replay of a removed epic's missed
+	// failures from meeting this ticket, also when the launch failed.
+	if _, err := h.ClaimAndLaunch(ref.Root(), ref.Addr, ref.Ticket, ref.Repo, agent, epics); err != nil {
+		*launchErr = err
 		return wire.QueueResult{}, nil
-	})
+	}
+	if applied != nil {
+		h.AppendRecoveryApplied(ref, *applied, qc.Investigator)
+	}
+	return wire.QueueResult{}, nil
 }
 
 // isWorking is a session not idle or done; an unknown state counts as working,

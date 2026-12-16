@@ -71,6 +71,8 @@ type LaunchHost interface {
 	InvestigateRetryFailure(qc queue.Ctx, ref queue.TicketRef) (recovery.Failure, wire.QueueResult, bool)
 	// AppendRecoveryApplied records the recovery an investigate retry applied.
 	AppendRecoveryApplied(ref queue.TicketRef, f recovery.Failure, investigator string)
+	// Queue is the queue a person's retry of a removed root queues it again in.
+	Queue() *queue.Queue
 }
 
 // LiveHost is what the nudge and the blocked pause need of live agents.

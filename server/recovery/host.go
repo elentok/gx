@@ -26,6 +26,8 @@ import (
 type Host interface {
 	// LiveIteration resolves a ticket's live iteration.
 	LiveIteration(address string) (ticketwrite.LiveIter, bool)
+	// Requeued starts the replay of root's skipped failures; it returns at once.
+	Requeued(root queue.RootRef)
 }
 
 // ClaudeLogin is what recovery needs of the Claude login.
@@ -67,6 +69,9 @@ type Recovery struct {
 	// filedRounds holds the round markers already in the follow-ups epic, so an
 	// Idle detection never rescans its tickets.
 	filedRounds sync.Map
+	// replayMu keeps one replay of skipped failures at a time, so two quick queue
+	// writes cannot fork two children.
+	replayMu sync.Mutex
 }
 
 // New returns a Recovery.

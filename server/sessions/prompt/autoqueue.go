@@ -159,9 +159,14 @@ func (p *autoQueuer) autoQueuePlan(project, mapName string) (reason string, orde
 	if reason := s.notReady(); reason != "" {
 		return reason, nil, nil
 	}
-	order, cycle := queueOrder(project, list)
-	if len(cycle) > 0 {
+	// The queue takes Slices first to last, so the order is the list's; the
+	// blockers only decide whether a cycle makes the Design unready.
+	if _, cycle := queueOrder(project, list); len(cycle) > 0 {
 		return "blocked_by cycle among the Slices: " + strings.Join(cycle, ", "), nil, nil
+	}
+	order = make([]string, len(list))
+	for i, e := range list {
+		order[i] = e.Name
 	}
 	return "", order, nil
 }

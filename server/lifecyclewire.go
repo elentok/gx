@@ -6,6 +6,7 @@ import (
 
 	"github.com/elentok/gx/server/devbuild"
 	"github.com/elentok/gx/server/lifecycle"
+	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/wire"
 )
 
@@ -48,8 +49,13 @@ func (h startupHost) FinishPromotes()                 { h.s.designs.Promoter.Fin
 func (h startupHost) Rescan()                         { h.s.idx.Rescan() }
 func (h startupHost) RecoverMerges()                  { h.s.merger.RecoverMerges() }
 func (h startupHost) ReclaimRuns()                    { h.s.reclaimer.ReclaimRuns() }
-func (h startupHost) LogFlushingRunners()             { h.s.reclaimer.LogFlushingRunners() }
-func (h startupHost) PruneLogs(now time.Time)         { pruneLogs(h.s, now) }
+func (h startupHost) ReplayRemoved() {
+	for _, root := range queue.QueuedRoots(h.s.queue.List()) {
+		recoveryHost{h.s}.Requeued(root)
+	}
+}
+func (h startupHost) LogFlushingRunners()     { h.s.reclaimer.LogFlushingRunners() }
+func (h startupHost) PruneLogs(now time.Time) { pruneLogs(h.s, now) }
 
 // pruneLogs removes the expired agent logs and Dev build logs.
 func pruneLogs(s *Server, now time.Time) {

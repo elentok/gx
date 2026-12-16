@@ -2,6 +2,7 @@ package recovery
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -81,8 +82,8 @@ func (p *recoveryPlan) decide(f recovery.Failure, diagnose bool) bool {
 	return true
 }
 
-// planRecovery reports the recovery a failure would get, if any.
-func (rec *Recovery) planRecovery(f recovery.Failure) (recoveryPlan, bool) {
+// planCatalog plans the recovery a failure would get, if any, ignoring removal.
+func (rec *Recovery) planCatalog(f recovery.Failure) (recoveryPlan, bool) {
 	catalog := rec.d.Settings.Load().Recovery
 	if !catalog.Enabled || !f.Triggers() {
 		return recoveryPlan{}, false
@@ -404,6 +405,9 @@ func (rec *Recovery) ticketApprove(req wire.QueueRequest) (wire.QueueResult, err
 // counts as an applied recovery, so the caps and the failed-recovery check see it.
 func (rec *Recovery) recoverByInvestigating(plan recoveryPlan, f recovery.Failure) {
 	child, err := rec.investigate(plan.ref, f, matchedEntryText(plan.entry, plan.matched))
+	if errors.Is(err, errEpicRemoved) {
+		return
+	}
 	if err != nil {
 		rec.d.Log.Warn("recovery cannot create an investigate ticket", "ticket", f.Address, "err", err)
 		rec.recordRecovery(plan.ref, events.RecoveryApplied, f, investigateEntry, err.Error())
@@ -433,6 +437,9 @@ func (rec *Recovery) InvestigateRetryFailure(qc queue.Ctx, ref queue.TicketRef) 
 	inv, ok, err := rec.d.Writer.FindTicket(qc.Investigator)
 	if err != nil || !ok || inv.Ticket.Type != string(schema.TypeInvestigate) {
 		return recovery.Failure{}, queue.Refusal(wire.ReasonInvestigateStop, qc.Investigator+" is not an investigate ticket"), false
+	}
+	if rec.removedEpic(ref) {
+		return recovery.Failure{}, queue.Refusal(wire.ReasonInvestigateStop, ref.Addr.Epic+" was removed from the queue; only a person retries it"), false
 	}
 	t, err := schema.ParseTicket(ref.Ticket.Path)
 	if err != nil {
@@ -528,6 +535,10 @@ func clearsRecovery(t events.Type) bool {
 // kind, like the loop's gate hold, takes the failure's. A logged failure also
 // carries its session's last assistant text, which R2 and R3 read.
 func (rec *Recovery) failureSequence(log []runlog.Event, f recovery.Failure) []recovery.Event {
+	// A deferral and its replay are bookkeeping: a replayed failure matches as the first one would.
+	log = slices.DeleteFunc(slices.Clone(log), func(ev runlog.Event) bool {
+		return events.Type(ev.Type) == events.RecoveryDeferred || events.Type(ev.Type) == events.RecoveryReplayed
+	})
 	var seq []recovery.Event
 	for _, ev := range log {
 		seq = append(seq, recovery.Event{Type: events.Type(ev.Type), Kind: events.Kind(ev.Kind), Reason: ev.Reason, Time: ev.Time})

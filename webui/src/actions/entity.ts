@@ -20,7 +20,8 @@ export interface Entity {
   held?: boolean
   /** The item carries the Starred mark. */
   starred?: boolean
-  queued?: boolean
+  /** Why the server would refuse a Hold for the queue; Hold is greyed with it. */
+  holdRefusal?: string
   prUrl?: string
   /** The map an epic pairs with; a Design is its own, so read it through `mapOf`. */
   map?: MapRef

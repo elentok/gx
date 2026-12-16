@@ -95,7 +95,8 @@ func (k Keys) ClearConfirm(prompt string, addrs []string) confirm.Options {
 
 // DeleteConfirm is "x" in server mode. Delete is queue-only: the server
 // removes the entry and its queued descendants, and refuses with ticket-live
-// while an iteration runs (cancel is a status change, not a delete).
+// while an iteration runs, unless the removal leaves the epic with no entry
+// (cancel is a status change, not a delete).
 func (k Keys) DeleteConfirm(t tickets.Ticket) confirm.Options {
 	prompt := fmt.Sprintf("Delete %s %s and every queued ticket it blocks?", t.DisplayNumber(), t.Title)
 	return confirm.Options{Prompt: prompt, AcceptCmd: k.CmdRemove([]string{t.Path})}

@@ -73,6 +73,10 @@ func (h reclaimHost) JudgeAttemptFailed(dir string, addr tickets.Address, ticket
 	return h.s.launcher.JudgeAttemptFailed(dir, addr, ticketPath, reason, run)
 }
 
+func (h reclaimHost) OweRelaunch(address string) error { return h.s.queue.Owe(address) }
+
+func (h reclaimHost) RefreshIndex() error { return h.s.idx.Refresh() }
+
 func (h reclaimHost) FinishSavedJudge(a tickets.Address) error { return h.s.judges.FinishSaved(a) }
 
 func (h reclaimHost) WatchChat(runner agentrunner.Runner, sess agentrunner.Session, address string) {

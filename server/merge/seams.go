@@ -10,6 +10,9 @@ import (
 	"github.com/elentok/gx/tickets"
 )
 
+// LandingOf is the Landing m lands through. For tests; a function, as Merger is at its method limit.
+func LandingOf(m *Merger) *Landing { return m.landing }
+
 // CompleteRootOf runs the all-done check of address's root as if its
 // iteration had just settled. For tests.
 func (s *Merger) CompleteRootOf(address string) error {
