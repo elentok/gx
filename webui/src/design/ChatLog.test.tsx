@@ -315,6 +315,7 @@ test("an idle session shows no working row", async () => {
 })
 
 test("the task list shows the tasks under the chat", async () => {
+  localStorage.setItem("gx.working-card.v1.s-a", "full")
   renderChat(
     [session()],
     okChat(
@@ -338,6 +339,7 @@ test("the task list shows the tasks under the chat", async () => {
 })
 
 test("a task row opens to its details line and a Codex row shows only what it carries", async () => {
+  localStorage.setItem("gx.working-card.v1.s-a", "full")
   renderChat(
     [session()],
     okChat(

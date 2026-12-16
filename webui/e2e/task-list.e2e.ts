@@ -15,6 +15,16 @@ const noSideScroll = (page: Page) =>
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth))
     .toBe(false)
 
+/** Click the card's chevron until it reads Expanded, the way a person reaches every row. */
+async function expandCard(scope: Page | Locator) {
+  const chevron = scope.getByRole("button", { name: /, click for / })
+  await expect(chevron).toBeVisible()
+  const name = (await chevron.getAttribute("aria-label")) ?? ""
+  const clicks = name.startsWith("One line") ? 2 : name.startsWith("Running") ? 1 : 0
+  for (let i = 0; i < clicks; i++) await chevron.click()
+  await expect(chevron).toHaveAccessibleName(/^Expanded/)
+}
+
 // Why a flow: a real server round trip from the fixture's transcripts and rollouts to the chat read to the page,
 // the same rows on two pages, a real clock ticking and real layout at 390px. WorkingCard.test.tsx (vitest) covers
 // order, marks, formats, tick, details and command alone and cannot see those. The group lifecycle is a server
@@ -27,7 +37,27 @@ test("208. Task list", async ({ page, start }) => {
   let first: (string | null | undefined)[] = []
   for (const hash of pages) {
     await go(page, hash)
-    // Every row shows with no click and no summary button, the 4 running ones first.
+    if (first.length === 0) {
+      // A fresh chat opens at running + summary: the 4 running rows and the counts of the ended ones. The chevron
+      // goes to Expanded, to One line (counts only, no list) and back round.
+      const chevron = page.getByRole("button", { name: /, click for / })
+      await expect(chevron).toHaveAccessibleName("Running + summary, click for Expanded")
+      await expect(rows(page)).toHaveCount(4)
+      await expect(page.locator("[data-mock-part=summary-line]")).toHaveText(
+        "✓ 1 done · ✕ 1 failed · ✕ 1 killed",
+      )
+      await chevron.click()
+      await expect(chevron).toHaveAccessibleName("Expanded, click for One line")
+      await expect(rows(page)).toHaveCount(7)
+      await chevron.click()
+      await expect(chevron).toHaveAccessibleName("One line, click for Running + summary")
+      await expect(list(page)).toHaveCount(0)
+      await expect(page.getByText("4 running · 3 ended")).toBeVisible()
+      await chevron.click()
+      await expect(rows(page)).toHaveCount(4)
+    }
+    await expandCard(page)
+    // Every row shows, the 4 running ones first, with no summary button.
     const items = rows(page)
     await expect(items).toHaveCount(7)
     await expect(page.getByRole("button", { name: /tasks done/ })).toHaveCount(0)
@@ -97,6 +127,15 @@ test("208. Task list", async ({ page, start }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   for (const hash of pages) {
     await go(page, hash)
+    // One line while the agent works: the counts sit by the Working row and the page does not widen.
+    await expandCard(page)
+    const chevron = page.getByRole("button", { name: /, click for / })
+    await chevron.click()
+    await expect(chevron).toHaveAccessibleName(/^One line/)
+    await expect(page.getByText("4 running · 3 ended")).toBeVisible()
+    await expect(page.getByRole("status").filter({ hasText: /^Working/ })).toBeVisible()
+    await noSideScroll(page)
+    await expandCard(page)
     const script = rowOf(page, "bash").locator("button").first()
     await expect(script).toBeVisible()
     await script.click()
@@ -205,6 +244,7 @@ test("208. Task list", async ({ page, start }) => {
   const codex = await start("bg-progress", { shape: "codex" })
   const cx = (await sessions(codex)).filter((s) => s.harness === "codex")
   await go(page, `#/agents/${cx[0].id}`)
+  await expandCard(page)
   await expect(rows(page)).toHaveCount(3)
   await expect(rowOf(page, "make build")).toBeVisible()
   await expect(elapsed(page, "make build")).toBeVisible()
@@ -290,6 +330,7 @@ test("219. Working card height cap", async ({ page, start }) => {
   await go(page, `#/agents/${claude.id}`)
   const working = page.locator(WORKING_CARD)
   const header = working.getByRole("status")
+  await expandCard(working)
   await expect(rows(working)).toHaveCount(50)
   await expect(header).toContainText("Working")
   await expect(list(working)).toBeVisible()

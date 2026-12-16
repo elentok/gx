@@ -11,6 +11,34 @@ export function taskMark(t: SessionTask): TaskMark {
   return "finished"
 }
 
+export type TaskCounts = {
+  running: number
+  done: number
+  failed: number
+  killed: number
+  /** Finished with no outcome. */
+  finished: number
+  /** Every finished task, whatever its outcome. */
+  ended: number
+}
+
+export function taskCounts(tasks: readonly SessionTask[]): TaskCounts {
+  const c: TaskCounts = { running: 0, done: 0, failed: 0, killed: 0, finished: 0, ended: 0 }
+  for (const t of tasks) {
+    const m = taskMark(t)
+    c[m]++
+    if (m !== "running") c.ended++
+  }
+  return c
+}
+
+/** "2 running · 6 ended", skipping a zero count. */
+export function countsText(c: TaskCounts): string {
+  return [c.running && `${c.running} running`, c.ended && `${c.ended} ended`]
+    .filter(Boolean)
+    .join(" · ")
+}
+
 /** "41s", "5m 12s", "1h 05m": the seconds drop out once an hour has passed. */
 export function formatElapsed(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000))

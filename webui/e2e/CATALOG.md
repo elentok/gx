@@ -1412,7 +1412,9 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     a `visibilityState` override) and is shown again, a call appended while hidden shows and so does the next one; on
     the Codex chat page a call appended to the child's rollout shows).
 - **`task-list.e2e.ts`:** **208. Task list**
-  - (scenario `bg-progress`, one start per shape: `claude`'s 7 rows with no click and no summary, the 4 running ones
+  - (scenario `bg-progress`, one start per shape: `claude`'s first visit opens at running + summary (the 4 running rows and
+    the summary line `✓ 1 done · ✕ 1 failed · ✕ 1 killed`), the chevron cycles to Expanded (7 rows), One line (no list,
+    `4 running · 3 ended`) and back; then, expanded, 7 rows with no summary button, the 4 running ones
     first, the same on the Design and Agents pages, the subagent name linking to `#/agents/<id>/subagents/<call id>`
     with no details button, a shell row opening its details and command, a Working header with no "waiting for
     sub-agent" and no "running shell:"; on the Agents page, with the `python3` row open, a call appended to the running
@@ -1425,7 +1427,7 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     sidebar none); a second start of `subagent-with-inner-task` ends a turn (the card then has rows, no Working header
     and no `data-live`) plus its subagent (the card goes) and starts a turn again, flipping the card and row to grey and
     back to purple and the header to purple with no arc or comet in between). **219. Working card height cap**
-    (scenario `bg-progress`, shape `many`, 50 task rows, Agents page at 390x844: the working card is at most 40% of the
+    (scenario `bg-progress`, shape `many`, 50 task rows reached by the chevron to Expanded, Agents page at 390x844: the working card is at most 40% of the
     viewport height, the task list scrolls, the log stays visible above it and the header stays in view after a scroll
     to the last row; an appended 60-line background shell opens, "Show all" scrolls to its last line inside the capped
     card; no sideways scroll).
