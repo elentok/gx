@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.59.11 - 2026-12-16
+
+### Changes
+
+- A failed follow-up no longer gets its own sidebar row. Its project's waiting row now shows a red "N failed" count, or "N follow-ups failed" when nothing is waiting.
+
 ## v0.59.10 - 2026-12-16
 
 ### Features
