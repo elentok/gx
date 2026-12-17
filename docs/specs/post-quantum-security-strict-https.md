@@ -1,5 +1,7 @@
 # Strict HTTPS (Milestone 1 of post-quantum-security)
 
+Source: map tickets 01 to 09 of `gx:post-quantum-security-strict-https`.
+
 ## Problem Statement
 
 Someone can record the Person's web UI traffic today and decrypt it later, when quantum computers
@@ -45,27 +47,29 @@ device, or an old tool such as the curl that ships with macOS, can be locked out
 21. As the Person, I want `gx server web-logins` to show a TLS column (version and group) in its text output and in `--json`, so that the terminal shows what the web page shows.
 22. As the Person, I want a "Blocked connections" section on the Web logins page, so that I can see which clients gx refused.
 23. As the Person, I want that section hidden when there are no failures, so that the page stays clean.
-24. As the Person, I want each row to show the remote IP, the time, a count and the reason, so that I can recognise the device.
-25. As the Person, I want each row to list the TLS versions and groups the client offered, so that I see what it lacks.
-26. As the Person, I want the reason "This client only supports TLS 1.2 or older. Strict mode needs TLS 1.3." when no TLS 1.3 is offered, so that I know to update or replace the client.
-27. As the Person, I want the reason "This client has no post-quantum key exchange (ML-KEM). Strict mode needs one." when TLS 1.3 is offered with no accepted hybrid group, so that I know the group is the problem.
+24. As the Person, I want one row per remote IP and reason, each showing the IP, the time, its own count and its own reason, so that I can recognise the device and one IP with two reasons shows two rows.
+25. As the Person, I want each row to list the TLS versions and groups the client offered in the failure it counts, so that I see what it lacks.
+26. As the Person, I want the reason "This client only supports TLS 1.2 or older. Strict mode needs TLS 1.3." when the connection handshook under the strict config, the client offered no TLS 1.3 and the error is a version mismatch, so that I know to update or replace the client.
+27. As the Person, I want the reason "This client has no post-quantum key exchange (ML-KEM). Strict mode needs one." only when the connection handshook under the strict config, TLS 1.3 was offered with no accepted hybrid group and the error is a key-exchange mismatch, so that the reason is never shown for a failure strict mode did not cause.
 28. As the Person, I want the reason "The client stopped the handshake and sent this alert: <alert name>." when the client sends an alert (for example it did not trust the certificate), so that I do not blame strict mode.
-29. As the Person, I want the reason "The handshake failed: <Go error text>." for any other failure, so that nothing is hidden.
-30. As the Person, I want a failed handshake to show "possibly <login name>" when its IP equals a login's last IP, so that I can guess the device without gx claiming a tie.
+29. As the Person, I want the reason "The handshake failed: <Go error text>." for any other Go handshake error (including a version or group mismatch while strict mode is off), so that nothing real is hidden and nothing is mislabelled.
+30. As the Person, I want a blocked-connection row to show "possibly <login name>" when its IP equals a login's last IP, so that I can guess the device without gx claiming a tie.
 31. As the Person, I want that hint to name only the most recently used matching login, so that the hint stays one name.
 32. As the Person, I want failures kept in a rotating file that survives a restart, so that I can read what happened before the server restarted.
-33. As the Person, I want at most 100 rows and nothing older than 7 days, so that the list stays small and recent.
-34. As the Person, I want at most one recorded line per IP and reason per minute (the row count adds the skipped ones), so that a scanner cannot fill the file.
+33. As the Person, I want at most 100 rows (one per IP and reason) and nothing older than 7 days, so that the list stays small and recent.
+34. As the Person, I want at most one recorded line per IP and reason per minute, with each written line carrying the number skipped since the last line for that IP and reason, so that a scanner cannot fill the file and the counts stay right.
 35. As the Person, I want the failure file bounded to 1 MiB per file and 3 files, so that it cannot grow without limit.
-36. As the Person, I want rows rebuilt from the file at server start, so that a restart does not empty the view.
+36. As the Person, I want rows rebuilt from the file at server start to match the rows shown before the restart, so that a restart does not change the view.
 37. As the Person, I want the Blocked connections section to link to the strict mode row in Settings and never mention the TUI, so that I can recover from the web when another device works.
-38. As the Person, I want a server log line for each refusal with the IP, the reason and the exact command `gx server settings-set --set server.web.strict-tls=false`, but only for the two strict-mode reasons, so that the log tells me how to recover.
-39. As the Person, I want the other two reasons to get a plain log line without the command, so that an untrusted-certificate failure does not point me at strict mode.
+38. As the Person, I want a server log line for each recorded failure with the IP, the reason and, only for the two strict-mode reasons, the exact command `gx server settings-set --set server.web.strict-tls=false`, so that the log tells me how to recover.
+39. As the Person, I want the other two reasons to get a plain log line without the command, so that an untrusted-certificate failure, or any failure with strict mode off, does not point me at strict mode.
 40. As the Person, I want docs that explain the setting, what a refused client sees and the command, so that I can find the answer outside the app.
 41. As the Person, I want no explanation page for plain HTTP (it still only redirects), so that nothing new is served to unknown clients.
 42. As a maintainer, I want the web listener to read the setting per connection, so that one listener serves both modes.
 43. As a maintainer, I want a good handshake's version and group read from the request's TLS state and saved with the login's existing last-used write (at most once a minute), so that the view costs no extra writes.
-44. As a maintainer, I want every web client used by gx's tests to keep passing under strict mode, so that the default does not break the suite.
+44. As a maintainer, I want every web client used by gx's tests (the Go test clients and the Playwright browsers) to work under strict mode, so that the default does not break the suite. A research map ticket runs the Go suite and the e2e flows against a strict listener; its result settles this story, and the spec does not claim the suite passes.
+45. As the Person, I want a client that closes the connection mid-handshake, resets it or times out, with no refusal and no alert, not recorded, not listed and not logged as a refusal, so that a browser cancelling a preconnect never shows my working device as blocked.
+46. As the Person, I want the listener's handshake bounded to 10 seconds, with a timeout closed quietly, so that a client that stalls cannot hold a socket and a goroutine forever.
 
 ## Implementation Decisions
 
@@ -85,17 +89,19 @@ device, or an old tool such as the curl that ships with macOS, can be locked out
 
 ### Capturing failures
 
-- The listener records, for each failed handshake, the error, the remote IP and the ClientHello the server saw (offered versions and groups) together. The Go error is an untyped string and the hello holds no key shares, so the reason is derived from the recorded hello first, then from the error.
-- Reasons, in order: no TLS 1.3 offered; TLS 1.3 offered but no accepted hybrid group; an alert sent by the client; anything else (with the Go error text). The first two texts are the strict-mode reasons.
-- Every one of the four reasons is recorded and listed, whatever the mode.
-- The mechanism (for example the listener running the handshake itself so error, hello and IP sit together) is the implementer's choice, within the research findings.
+- The listener runs the handshake itself and records, for each recorded failure, the error, the remote IP and the ClientHello the server saw (offered versions and groups) together. The Go error is an untyped string and the hello holds no key shares.
+- The handshake has a bounded deadline of 10 seconds, set where the listener now clears its read deadline. A timeout is closed quietly (see below).
+- The two strict-mode reasons ("no TLS 1.3" and "no hybrid group") are chosen only when the connection handshook under the strict config and the error is a version or group mismatch (the client got `protocol_version`, or the error is "no key exchanges supported"). The recorded hello then picks between the two. Any other failure uses the alert reason when the client sent an alert, and the Go error reason otherwise. With strict mode off the strict-mode reasons never appear.
+- Not recorded, not listed and not logged as a refusal: a bare close, EOF, connection reset or timeout with no refusal and no alert. Recorded: strict-mode refusals, client alerts, and other Go handshake errors.
+- The log line prints the turn-off command only under the same rule as the two strict-mode reasons.
+- Beyond the 10-second deadline and the rule above, the mechanism is the implementer's choice, within the research findings.
 
 ### Failure file and rows
 
 - A rotating file in the state dir, one line per recorded failure, bounded at 1 MiB per file and 3 files. Its name and line format are the implementer's choice.
-- One line per IP and reason per minute at most. The row count adds the skipped ones.
-- The view groups the file into one row per IP, newest first, with at most 100 rows, dropping rows older than 7 days. Rows rebuild from the file at server start.
-- A row shows the IP, the time, the count, the reason, and the offered versions and groups. If the IP equals a login's last IP, it also shows "possibly <login name>" for the most recently used matching login. A failure is never tied to a login for certain.
+- One line per IP and reason per minute at most. Each written line carries "N skipped since the last line" for that IP and reason. A row's count is the sum of its lines' own failure plus their skipped counts, so rows rebuilt at server start match the rows shown before.
+- The view groups the file into one row per IP and reason, newest first, with at most 100 rows, dropping rows older than 7 days. Rows rebuild from the file at server start. One IP can have two rows.
+- A row shows the IP, the time, its own count, its own reason, and the offered versions and groups from its latest failure. If the IP equals a login's last IP, it also shows "possibly <login name>" for the most recently used matching login. A failure is never tied to a login for certain. The wire shape carries these fields per row.
 
 ### Successes on the login
 
@@ -117,7 +123,7 @@ device, or an old tool such as the curl that ships with macOS, can be locked out
 
 - Recovery for a Person with no working browser: run `gx server settings-set --set server.web.strict-tls=false` on the gx machine. No dedicated recovery command. The unix socket is untouched by strict mode.
 - A locked-out client sees only the TLS alert and the browser's own error (Chrome and Chromium: ERR_SSL_VERSION_OR_CIPHER_MISMATCH; Firefox: an "old software" page with SSL_ERROR_NO_CYPHER_OVERLAP; WebKit: a generic TLS error). gx cannot show it anything. The plain-HTTP redirect to HTTPS has no explanation page.
-- Each recorded refusal writes one server log line (within the one-per-IP-and-reason-per-minute limit). For the two strict-mode reasons it carries the IP, the reason and the exact turn-off command. For the other two reasons it is a plain line with no command.
+- Each recorded failure writes one server log line (within the one-per-IP-and-reason-per-minute limit). For the two strict-mode reasons it carries the IP, the reason and the exact turn-off command. For the other two reasons it is a plain line with no command. Unrecorded closes write no refusal line.
 
 ### CLI
 
@@ -139,7 +145,7 @@ A good test checks behaviour a person or a client can observe: what handshake su
 
 Seams, highest first:
 
-- **The real web listener with real TLS clients (Go).** Start the web server with the in-process harness and connect with Go clients configured for TLS 1.2 only, classical groups only, and the default (hybrid). This covers the strict rules, the per-connection live flip, failed-handshake capture and the four reasons, with the file and its limits. Reason: this is where every network behaviour is observable, and the harness already starts real listeners. Prior art: the existing web server tests that dial the listener and the web client helper in the server test harness. The helper's client uses the default curves, so existing tests keep passing under strict mode.
+- **The real web listener with real TLS clients (Go).** Start the web server with the in-process harness and connect with Go clients configured for TLS 1.2 only, classical groups only, and the default (hybrid). This covers the strict rules, the per-connection live flip, failed-handshake capture and the four reasons, with the file and its limits. Reason: this is where every network behaviour is observable, and the harness already starts real listeners. Prior art: the existing web server tests that dial the listener and the web client helper in the server test harness. The helper's client uses the default curves. Whether the existing suite and the e2e flows pass under a strict listener is settled by a research map ticket (story 44), not assumed here.
 - **The settings write route.** A web-style request (with TLS state) and a socket-style request (without) against the settings route, covering the guard for true, Reset and a batch, and the unguarded paths. Prior art: settings route and writer tests.
 - **The settings registry and reload.** The entry's default, label, risky-off behaviour and the live reload. Prior art: the registry tests and the tests for the one-time code setting.
 - **The login store.** Version and group saved with a lookup and persisted with the throttled write. Prior art: web auth store tests.
@@ -156,11 +162,17 @@ Vitest component tests and Go listener tests cover the new rows, the section and
 
 ## Verification
 
-Stories 1 to 7, 10, 11, 42, 44 (strict handshake rules and the live flip):
+Stories 1 to 7, 10, 11, 42 (strict handshake rules and the live flip):
 
 - Flows to run: the Settings global journey (flow 200) and the web login flow (102), to show the app still works over strict TLS.
-- Checks against a temporary gx server with the web listener on: `openssl s_client -connect <host:port> -tls1_2` fails with a protocol alert; `openssl s_client -connect <host:port> -tls1_3 -groups X25519` fails with a handshake failure; `openssl s_client -connect <host:port> -tls1_3 -groups X25519MLKEM768` connects and prints TLS 1.3 and the group. `curl` from macOS (LibreSSL) exits 35. After `gx server settings-set --set server.web.strict-tls=false` the classical commands connect with no restart, and after `--set server.web.strict-tls=true` they fail again.
-- New flows or scenarios: none. If the server's `openssl` is older than 3.5 and lacks the hybrid group name, use a Go client or a browser for the hybrid check.
+- Checks against a temporary gx server with the web listener on and strict mode on (OpenSSL 3.5 or newer for the group names): `openssl s_client -connect <host:port> -tls1_2` fails with a protocol alert; `openssl s_client -connect <host:port> -tls1_3 -groups X25519` fails with a handshake failure; `openssl s_client -connect <host:port> -tls1_3 -groups X25519MLKEM768` connects and prints TLS 1.3 and the group (story 3). `-groups SecP256r1MLKEM768` and `-groups SecP384r1MLKEM1024` each connect (story 4). `-groups MLKEM1024` fails with a handshake failure, and so does `-groups X25519` (story 5). `-groups X25519:X25519MLKEM768` (a classical first key share, a hybrid group also offered) connects, and the same Go client run with a trace shows one HelloRetryRequest (story 7). `curl` from macOS (LibreSSL) exits 35. After `gx server settings-set --set server.web.strict-tls=false` the classical commands connect with no restart, and after `--set server.web.strict-tls=true` they fail again (story 10).
+- Open connection survives a flip (story 11): a Go client with keep-alive opens a connection with `-groups X25519` while strict mode is off, then strict mode is turned on, then the same client reuses the open connection for a request, which succeeds; a new connection from it is refused.
+- New flows or scenarios: none. If the server's `openssl` is older than 3.5 and lacks the hybrid group names, use a Go client for the hybrid checks.
+
+Story 44 (the suite under strict mode):
+
+- Settled by the result of the research map ticket that runs the Go suite and the e2e flows against a strict listener. No check here, and the spec does not claim they pass. Playwright Chromium and WebKit were measured in ticket 03 and negotiate X25519MLKEM768.
+- New flows or scenarios: none.
 
 Stories 2, 8, 9, 40 (default and Settings row):
 
@@ -168,16 +180,21 @@ Stories 2, 8, 9, 40 (default and Settings row):
 - Checks: with no `server.web.strict-tls` key in `config.json`, `gx server settings` shows strict mode on; the Strict HTTPS row sits in Web UI, Access, Sign-in; turning it off in the browser shows the confirm; the web UI security doc and the README config table name the key.
 - New flows or scenarios: none.
 
-Stories 12, 13, 18, 38, 39 (recovery and log lines):
+Stories 12, 13, 18, 38, 39, 45, 46 (recovery, log lines and what is recorded):
 
 - Flows to run: none.
-- Checks: with strict mode on, `openssl s_client -tls1_2` against the listener, then the server log has one line with the IP, the reason and `gx server settings-set --set server.web.strict-tls=false`. A client that stops with an alert (for example `curl` with no trust of the root) writes a plain line with no command. Repeating the failing client within a minute writes no second line. `gx server settings-set --set server.web.strict-tls=false` exits 0, and `gx server status` still works while strict mode is on. Runs: 3 failing connections, each under 1 s; the window is the minute-long limit, so 3 runs fit.
-- New flows or scenarios: none.
+- Checks: with strict mode on, `openssl s_client -tls1_2` against the listener, then the server log has one line with the IP, the reason and `gx server settings-set --set server.web.strict-tls=false` (story 38). A client that negotiates the hybrid group but rejects the certificate (`openssl s_client -groups X25519MLKEM768 -verify_return_error` with no CA file, OpenSSL 3.5 or newer, or a Go client without the root) writes a plain line with the alert reason and no command (story 39). Do not use macOS curl for this check: it has no hybrid group, so strict mode refuses it first. Repeating the failing client within a minute writes no second log line. `gx server settings-set --set server.web.strict-tls=false` exits 0 (story 12).
+- Strict mode off (stories 27, 29, 39): with strict mode off, `openssl s_client -connect <host:port> -tls1_3 -groups X25519 -verify_return_error` with no CA file writes a plain line with the alert reason and no command, and no line says "no post-quantum key exchange" or prints the command. A TLS 1.2 client that connects fine writes no line.
+- Unrecorded closes (story 45): a client that opens a TCP connection, sends the first bytes of a ClientHello and closes (for example `printf '\x16\x03\x01' | nc <host> <port>`), and a client that connects and resets, leave no new log line, no file line and no new row.
+- Stalled handshake (story 46): a client that sends `\x16\x03\x01` and then sends nothing is dropped by the server after about 10 seconds (`nc` shows the connection closed), with no file line and no row. One run takes about 10 s; 3 runs in parallel fit a 30 s window.
+- Socket callers (story 13): while strict mode is on, `gx server status` and `gx server web-logins` work.
+- Hand edit (story 18): with strict mode off and a classical-only client connected, hand-edit `config.json` to set `server.web.strict-tls` to true (the file is watched), and a new classical-only connection is then refused. No guard stops the edit.
+- New flows or scenarios: none. Runs: the log-line checks make at most 3 failing connections, each under 1 s, inside the minute-long limit window.
 
 Stories 14 to 17 (web guard):
 
 - Flows to run: flow 200 (Settings global journey).
-- Checks: sign in from a browser with strict mode off, then open `https://<host>/` with a client the guard would refuse (a Go or `openssl` TLS 1.3 client with X25519 only: it can POST `/v1/settings` once signed in, so use the fixture's cookie) and send `{"changes":[{"key":"server.web.strict-tls","value":true}]}`; the answer is refused with "This browser would be locked out by strict mode.". Repeat with `{"remove":true}` and with a batch that includes another key. The same writes from a hybrid client succeed. `gx server settings-set --set server.web.strict-tls=true` succeeds.
+- Checks: sign in from a browser with strict mode off, then open `https://<host>/` with a client the guard would refuse (a Go or `openssl` TLS 1.3 client with X25519 only: it can POST `/v1/settings` once signed in, so use the fixture's cookie) and send `{"changes":[{"key":"server.web.strict-tls","value":true}]}`; the answer is refused with "This browser would be locked out by strict mode.". Repeat with `{"changes":[{"key":"server.web.strict-tls","remove":true}]}` (Reset) and with a batch that includes another key beside the strict-tls key. The same writes from a hybrid client succeed. `gx server settings-set --set server.web.strict-tls=true` succeeds.
 - New flows or scenarios: none.
 
 Stories 19 to 21, 43 (success view):
@@ -189,7 +206,13 @@ Stories 19 to 21, 43 (success view):
 Stories 22 to 37 (Blocked connections):
 
 - Flows to run: flow 106 for the Web logins page.
-- Checks: after one failing TLS 1.2 client and one failing classical-only client, the Web logins page shows the Blocked connections section with two rows, each with IP, time, count 1, the matching reason text and the offered versions and groups, and a link to the Strict HTTPS row; with no failures the section is absent; restarting the server keeps the rows; an IP equal to a login's last IP shows "possibly <the most recently used login's name>".
+- Checks: with strict mode on, run one TLS 1.2 client and one classical-only client from the same machine (so one IP). The Web logins page shows the Blocked connections section with two rows for that IP (one per reason), each with IP, time, count 1, its own reason text and its own offered versions and groups, and a link to the Strict HTTPS row (stories 22 to 27). Running the TLS 1.2 client a second time gives one row with count 2, not a third row. With no failures the section is absent. Restarting the server shows the same rows and counts as before the restart (story 36).
+- Alert reason (story 28): a client that negotiates the hybrid group and rejects the certificate (as in the log-line check) adds a row whose reason starts "The client stopped the handshake and sent this alert:" and names the alert.
+- Possibly hint (stories 30, 31): two logins signed in from the same machine share one last IP; the row for that IP shows "possibly <name>" with the name of the login used most recently, and using the other login last changes the name.
+- Count and skipped lines (story 34): three failing connections of one reason from one IP inside a minute write one file line and one log line; after the minute, a fourth failure writes a line carrying "2 skipped" and the row count is 4, before and after a restart.
+- 100 rows and 7 days (story 33): a failure file seeded (copy the line format from a real failure line) with 120 distinct IPs, one of them with only lines older than 7 days, shows at most 100 rows and no row from the old IP. The row is dropped when its last line is older than 7 days.
+- Rotation (story 35): a live failure file padded to just under 1 MiB, then one real failure, leaves a new live file and a `.1` file; repeating this twice more leaves exactly the live file, `.1` and `.2`, never a `.3`.
+- No TUI wording (story 37): save the Web logins page text with a Blocked connections row on screen (`playwright-cli` snapshot) and run `rg -i tui` over it: no match.
 - New flows or scenarios: none (the Playwright suite adds none).
 
 Stories 41 (plain HTTP):
