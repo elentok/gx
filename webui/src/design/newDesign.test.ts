@@ -21,7 +21,8 @@ vi.mock("../connection", () => ({
     },
   }),
 }))
-vi.mock("../epics/list", () => ({
+vi.mock("../epics/list", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../epics/list")>()),
   useEpicList: () => ({
     list: h.emptyList
       ? null

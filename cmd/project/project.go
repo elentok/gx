@@ -71,6 +71,29 @@ func New(d Deps) *cobra.Command {
 	worktrees.Flags().BoolVar(&worktreesJSON, "json", false, "emit structured JSON instead of human-readable text")
 	cmd.AddCommand(worktrees)
 
+	var foldersJSON bool
+	folders := &cobra.Command{
+		Use:   "folders <path>",
+		Short: "list the folders under a typed path, as the Add project dialog completes it (asks the server)",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(c *cobra.Command, args []string) error {
+			return cmdbase.ServerRead(d.Dial(), c.Context(), foldersJSON, c.OutOrStdout(),
+				func(ctx context.Context, cl *apiclient.Client) (ops.FolderCompletion, error) {
+					return cl.Reads.ProjectFolders(ctx, args[0])
+				},
+				func(w io.Writer, res ops.FolderCompletion) error {
+					for _, e := range res.Entries {
+						if _, err := fmt.Fprintln(w, e.Name); err != nil {
+							return err
+						}
+					}
+					return nil
+				})
+		},
+	}
+	folders.Flags().BoolVar(&foldersJSON, "json", false, "emit structured JSON instead of human-readable text")
+	cmd.AddCommand(folders)
+
 	var addJSON bool
 	var name, vcs string
 	add := &cobra.Command{
@@ -198,7 +221,14 @@ func runProjectAdd(ctx context.Context, cl *apiclient.Client, d Deps, w io.Write
 		return cmdbase.EncodeProvenanceRefusal(w, out, res.Refused)
 	}
 	if res.Refused {
-		return fmt.Errorf("refused (%s): %s", res.Reason, res.Message)
+		msg := res.Message
+		switch {
+		case res.Reason == ops.AddRefusedNotRepo:
+			msg += " (use --vcs none for a project without one)"
+		case res.Reason == ops.AddRefusedNameTaken && res.TakenTicketOnly:
+			msg += "; to turn that ticket-only project into this clone, run gx project set-path " + res.Name + " <clone>"
+		}
+		return fmt.Errorf("refused (%s): %s", res.Reason, msg)
 	}
 	verb := "added"
 	if res.Existing {

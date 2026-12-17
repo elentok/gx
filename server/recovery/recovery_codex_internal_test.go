@@ -33,7 +33,7 @@ func TestJudgeRecoveryText_CodexReadsItsHome(t *testing.T) {
 	writeRollout(t, judgeHome, "judge says hi")
 	log := slog.New(slog.DiscardHandler)
 	env := projects.Env{Env: []string{"CODEX_HOME=" + personHome}}
-	reg := projects.NewRegistry(func() projects.Env { return env }, log, nil, nil, nil, nil)
+	reg := projects.NewRegistry(func() projects.Env { return env }, log, nil, nil, nil, nil, nil)
 	reg.SetSavedCodexHome(func(a tickets.Address) (string, error) {
 		if a == (tickets.Address{Project: "p", Epic: "e", ID: "01"}) {
 			return judgeHome, nil
@@ -57,7 +57,7 @@ func TestLastLoggedAssistantText_Codex(t *testing.T) {
 	var logs bytes.Buffer
 	log := slog.New(slog.NewTextHandler(&logs, nil))
 	env := projects.Env{Env: []string{"CODEX_HOME=" + home}}
-	s := New(Deps{Log: log, Projects: projects.NewRegistry(func() projects.Env { return env }, log, nil, nil, nil, nil)})
+	s := New(Deps{Log: log, Projects: projects.NewRegistry(func() projects.Env { return env }, log, nil, nil, nil, nil, nil)})
 
 	for _, tc := range []struct{ name, session, want string }{
 		{"rollout", "c1", "all done here"},

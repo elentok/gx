@@ -66,7 +66,7 @@ func retroServer(store string) *Writer {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	set := &settings.Holder{}
 	set.Store(&settings.Settings{})
-	reg := projects.NewRegistry(func() projects.Env { return projects.Env{TicketStore: store} }, log, nil, set, nil, nil)
+	reg := projects.NewRegistry(func() projects.Env { return projects.Env{TicketStore: store} }, log, nil, set, nil, nil, nil)
 	return New(Deps{Log: log, Projects: reg})
 }
 

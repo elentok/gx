@@ -128,7 +128,7 @@ func TestIterationRunner_UntrackedTicketFollowsItsOwnEpicRead(t *testing.T) {
 		Host:     fakeHarnessHost{agents: map[string]string{addr.String(): "codex"}},
 		Registry: reg,
 		Queue:    &queue.Queue{},
-		Projects: projects.NewRegistry(func() projects.Env { return projects.Env{TicketStore: store} }, slog.Default(), nil, set, nil, nil),
+		Projects: projects.NewRegistry(func() projects.Env { return projects.Env{TicketStore: store} }, slog.Default(), nil, set, nil, nil, nil),
 		Config: harnesschoice.Config{
 			Runner:    &namedRunner{name: "headless"},
 			RunnerFor: func(name, _ string) agentrunner.Runner { return &namedRunner{name: name} },

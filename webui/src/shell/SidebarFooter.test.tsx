@@ -124,6 +124,7 @@ test("the Epics menu lists Backlog and Initiatives before the one separator and 
     "Backlog",
     "One-offs",
     "Initiatives",
+    "Projects",
     "---",
     "Scheduled prompts",
   ])
@@ -136,6 +137,13 @@ test("the One-offs menu item navigates to /one-offs", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Epics" }))
   fireEvent.click(await screen.findByRole("menuitem", { name: "One-offs" }))
   await waitFor(() => expect(router.state.location.pathname).toBe("/one-offs"))
+})
+
+test("the Projects menu item navigates to /projects", async () => {
+  const router = setupWithRouter()
+  fireEvent.click(screen.getByRole("button", { name: "Epics" }))
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Projects" }))
+  await waitFor(() => expect(router.state.location.pathname).toBe("/projects"))
 })
 
 test("the Initiatives menu item navigates to /initiatives", async () => {

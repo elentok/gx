@@ -696,6 +696,25 @@ export interface ChatDraftPickResult {
 }
 
 //////////
+// source: foldercomplete.go
+
+/**
+ * FolderEntry is one folder in a completion answer.
+ */
+export interface FolderEntry {
+  name: string;
+  path: string;
+}
+/**
+ * FolderCompletion answers the folders under a typed path. Home is the server
+ * user's home folder; Entries is empty when nothing may be listed.
+ */
+export interface FolderCompletion {
+  home: string;
+  entries: FolderEntry[];
+}
+
+//////////
 // source: healthreport.go
 
 /**
@@ -1028,6 +1047,46 @@ export interface NextPromptRequest {
   id: string;
   op: string;
 }
+
+//////////
+// source: projectadd.go
+
+/**
+ * AddProjectRequest registers the project at Path. Name defaults to the repo
+ * directory's name; VCS is "" (git) or config.VCSNone.
+ */
+export interface AddProjectRequest {
+  path: string;
+  name?: string;
+  vcs?: string;
+}
+/**
+ * AddProjectResult is the outcome of a project add. Existing is true when the
+ * path was already registered, in which case Name is the existing project's.
+ */
+export interface AddProjectResult {
+  name?: string;
+  repo?: string;
+  existing?: boolean;
+  refused?: boolean;
+  reason?: string;
+  message?: string;
+  /**
+   * TakenTicketOnly is set on a name-taken refusal whose taken project is
+   * ticket-only (VCS none).
+   */
+  taken_ticket_only?: boolean;
+}
+export const AddRefusedBadName = "bad-name";
+export const AddRefusedReservedName = "reserved-name";
+export const AddRefusedNameTaken = "name-taken";
+export const AddRefusedNotRepo = "not-a-repo";
+export const AddRefusedBadVCS = "bad-vcs";
+export const AddRefusedRelativePath = "relative-path";
+/**
+ * Refusal reasons of a project add.
+ */
+export type AddRefused = typeof AddRefusedBadName | typeof AddRefusedReservedName | typeof AddRefusedNameTaken | typeof AddRefusedNotRepo | typeof AddRefusedBadVCS | typeof AddRefusedRelativePath;
 
 //////////
 // source: restart.go

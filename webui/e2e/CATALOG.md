@@ -144,7 +144,8 @@ Entries per list, newest first (each text is the constant in `testutil/gxfixture
   then "History sent plain A" (Design kind), "History sent plain B" and "History sent plain C" (Chat kind). None of the
   names or slugs belongs to a seeded session.
   `backlog` (project `demo`) seeds three backlogs holding 11 (`parser`, plus a claimed ticket that is not
-  counted), 5 (`sync`) and 0 (`webui`) open tickets, and the half-filled charting map `retry-work` for "Finish move": its
+  counted), 5 (`sync`) and 0 (`webui`) open tickets, and the half-filled charting map `retry-work` for
+  "Finish move": its
   Notes name `sync` and list tickets 01 to 04, of which 03 and 04 are still in the backlog. Start Design
   (`gx agents start-design demo:<backlog>`) runs a fake chat: it prints the "Start this Design?" card (title, map name,
   numbered tickets with a reason each: every open ticket up to 14, so the 5-ticket backlog shows the small case),
@@ -156,24 +157,30 @@ Entries per list, newest first (each text is the constant in `testutil/gxfixture
   `list` has three Schedules: "Weather check" (every day, two times) and "Morning PR digest" (weekdays) on,
   "Weekly cleanup report" (Sunday) off. `all-off` has
   the same three, all off. `empty` has none. `page` has "Weather check" on with four Last runs, newest first: Finished,
-  Finished, Ran late and a Skipped set time (reason `late`); `paused` adds a paused One-off above them. `missing-project`
+  Finished, Ran late and a Skipped set time (reason `late`); `paused` adds a paused One-off above them.
+  `missing-project`
   has one Schedule, on, in a store folder with no `project.json`. `restart` has "Weather check" on with one set time two
-  minutes ahead (the only shape whose time can fire) and the bare-server control script: `server kill`, `server start` and
+  minutes ahead (the only shape whose time can fire) and the bare-server control script: `server kill`,
+  `server start` and
   `server pid` in the output's `migrate_dir` (`GXF_MIGRATE_DIR`), so a flow can stop the server across the set time and
   start it again; the fixture and its temp dir stay alive meanwhile. The machine id is fixed (`fixture1`) so the seeded
-  One-offs carry the server's Dedupe key. Data: `testutil/gxfixture/spec/schedules.go`; the files and state are written by
+  One-offs carry the server's Dedupe key. Data: `testutil/gxfixture/spec/schedules.go`; the files and
+  state are written by
   `testutil/gxfixture/storeseed/seedschedules.go`. The `rest` scenario starts a server with the Rest feature configured
   and a Rest period or warning in force (`start("rest", { shape })`; default `bedtime`). Every time is relative to the
   server start. The master toggle is on in all shapes. `bedtime`: Bedtime on, range from one hour ago to one hour ahead
   (local `HH:MM`), so a Bedtime period is in force. `break`: Break on (Work time 55, Break time 5), a Break ending 4
-  minutes 37 seconds after the start with the mock's message "Fifty-five minutes in a row? The agents will survive without
+  minutes 37 seconds after the start with the mock's message "Fifty-five minutes in a row? The agents
+  will survive without
   you." and sub-message "Stand up, drink some water, look at something far away.", and its `break-start` record.
   `break-warning`: Break on, work count 53 (two below Work time), last active minute now, no Rest period.
   `bedtime-warning`: Bedtime on, start 10 minutes ahead, no Rest period. Data: `testutil/gxfixture/spec/rest.go`; the
   state file `rest.json` and the records under `rest-records/` in the state dir are written by
-  `testutil/gxfixture/storeseed/seedrest.go` through the server's own runner (only the Break text is patched afterwards).
+  `testutil/gxfixture/storeseed/seedrest.go` through the server's own runner (only the Break text is
+  patched afterwards).
   The `worktree-diff` scenario seeds one target for each way a Worktree diff opens (output `worktree_diff`; seeding in
-  `testutil/gxfixture/spec/worktreediff.go` and `worktreediffedges.go`). Chats: `chat` (worktree off `main` with a rename,
+  `testutil/gxfixture/spec/worktreediff.go` and `worktreediffedges.go`). Chats: `chat` (worktree off
+  `main` with a rename,
   a commit and every kind of uncommitted file) and `clone` (a separate clone). Queue agent: `ticket` (claimed, its
   iteration worktree). `design` is a Design chat and `fix_agent` a Fix agent in the trunk checkout (edits only).
   `unclaimed` is a ticket address with no worktree. `comment` is the ID of the one stored Comment, on `chat`
@@ -181,16 +188,19 @@ Entries per list, newest first (each text is the constant in `testutil/gxfixture
   (`internal/queue/claim.go`, new line 42 and new lines 44-45). Edge states, each with its own
   worktree and a chat on it: `capped` (501 untracked files git does not ignore, plus a committed tracked change),
   `oversize` (`big/huge.txt` one byte over `MaxBlobBytes` and a small `big/small.txt`,
-  both untracked) and `clean` (no changes, HEAD at its merge-base with `main`: "No changes since <base>"). Paused tickets
+  both untracked) and `clean` (no changes, HEAD at its merge-base with `main`: "No changes since
+  <base>"). Paused tickets
   with an iteration worktree: `paused_run` (its agent stays up and the run entry stays in `runs.json`, with
   `uncommitted-note.txt` in the worktree), `paused_stacked` (no run entry; starts from `paused_blocker_branch`, which
   stays as a branch only) and `paused_feature` (no run entry; starts from the epic's feature branch `feature_branch`).
   A Queue agent chat with no tracked run is not seeded: the session leaves the list
-  with its run (see the ticket's Spec deviations). The `epic-diff` scenario seeds real git history and stored epics in the
+  with its run (see the ticket's Spec deviations). The `epic-diff` scenario seeds real git history and
+  stored epics in the
   project `demo` for the Diff page (`start("epic-diff", { shape })`; default `merged`). Shapes: `merged` is the merged
   `widgets-impl` (map `widgets`, merged, no range) with a stamped Epic range of 15 commits over tickets 01 (every commit
   stamped `demo:<epic>/<id>`), 02 (legacy `<epic>/<id>` form) and 03 (only the last commit stamped; 01's commits are not
-  adjacent), a design commit, an Other commit, the design merge commit, a rename, a png, `go.sum`, a 5000-line file and a
+  adjacent), a design commit, an Other commit, the design merge commit, a rename, a png, `go.sum`, a
+  5000-line file and a
   200-line file with few changes, `internal/queue/claim.go` (in the unstamped "Fix a typo in the guide" commit: new
   line 42 is context, new lines 43-46 are added, old lines 43-44 deleted) and a 700-character line with no spaces at
   the end of `docs/guide.md` (a small file, so it scrolls sideways with Wrap off); the range lists 14 files;
@@ -204,18 +214,23 @@ Entries per list, newest first (each text is the constant in `testutil/gxfixture
   `pr` (project on PR
   delivery, fake gh, bare origin) has four epics whose PRs are merged on origin only, so the server's trunk sync stamps
   their range after start-up: `pr-merge-impl` (merge commit), `pr-squash-impl` (squash commit whose body holds trailer
-  lines for tickets 01 and 02; done ticket 03 has none), `pr-rebase-impl` (commits re-created with the same headlines) and
+  lines for tickets 01 and 02; done ticket 03 has none), `pr-rebase-impl` (commits re-created with the
+  same headlines) and
   `pr-reworded-impl` (other headlines, so no range). `stack-kept-impl` and `stack-gone-impl` are merged, stacked on the
   squash epic and stamped in the seed; the first one's objects exist, the second one's SHAs were never committed.
   `backfill` (two projects, `demo` and `second` with its own repo; the migration is pending, so the server's start-up
   backfill stamps ranges) has merged epics with no range and a real trunk reflog: exact matches (`bf-exact-a-impl`,
-  `bf-exact-b-impl`, `bf-second-exact-impl`) and the empty range of epics with a run log and no pick (`bf-nocommit-impl`,
-  `bf-second-nocommit-impl`) get one; `bf-pull-x-impl` and `bf-pull-y-impl` (one entry), `bf-spread-impl` (spread over two
+  `bf-exact-b-impl`, `bf-second-exact-impl`) and the empty range of epics with a run log and no pick
+  (`bf-nocommit-impl`,
+  `bf-second-nocommit-impl`) get one; `bf-pull-x-impl` and `bf-pull-y-impl` (one entry),
+  `bf-spread-impl` (spread over two
   entries), `bf-twice-impl` (merged twice), the map `bf-exact-a`, `bf-nolog-impl` (no run log) and `bf-offtrunk-impl`
   (commits not on trunk) get none. The names are constants in `testutil/gxfixture/spec/epicdiff/epicdiff.go`,
   `epicdiffpr.go` and `epicdiffbackfill.go`; the commits are made by `GitSetup` there. The `epic-waiting` scenario seeds
-  Waiting epics and their blockers in the project `demo` (`start("epic-waiting", { shape })`; default `two-blockers`; data
-  in `testutil/gxfixture/spec/epicwaiting.go`). Every shape has `notification-alignment-impl` (not queued: Ready to queue)
+  Waiting epics and their blockers in the project `demo` (`start("epic-waiting", { shape })`; default
+  `two-blockers`; data
+  in `testutil/gxfixture/spec/epicwaiting.go`). Every shape has `notification-alignment-impl` (not
+  queued: Ready to queue)
   and `notification-alignment-queued-impl` (queued: Implementing), each with tickets 01 and 02 done, 03 open (no
   `blocked_by`) and 04 blocked by 03; `deliver-primitive-impl` and `push-notifications-impl` (the blockers); the picker
   rows `notification-polish` and `notifications-ui`; `notification-shipped-impl` (merged) and `notification-old-impl`
@@ -360,17 +375,17 @@ gets the fakes. The other helpers are `setBuildControl`, `clearBuildControl`, `a
 is, to `make.out`) and `setMakeMissing`. The printed CLI env also holds the scenario's `PATH`, `GX_RESTART_BINARY` and
 `VITEFAKE_CONTROL`.
 
-| `dev-build` control | Meaning                                                                                              |
-| ------------------- | ---------------------------------------------------------------------------------------------------- |
-| `make.exit`         | absent: `make` holds. Present: `make` exits with the code in it.                                     |
-| `make.out`          | `make` prints the whole file, then every appended part while it runs, and all of it before it exits. |
-| `make.stubborn`     | present at start: `make` starts a child that ignores SIGTERM and holds output (pid: `make.child`).   |
-| `make.calls`        | written by `make`: one line per start, `<pid> <cwd> <args>`.                                         |
-| `bin/make`          | renamed away by a flow: `make` is not found on the server's PATH.                                    |
-| `go.target`         | what `go list` prints (a flow may rewrite it, also empty or relative).                               |
-| `go.fail`           | present: `go list` prints the file to stderr and exits 1.                                            |
-| `go.hold`           | present: `go list` waits until it is removed.                                                        |
-| `go.calls`          | written by `go`: one line per start.                                                                 |
+| `dev-build` control | Meaning |
+| ------------------- | ------- |
+| `make.exit` | absent: `make` holds. Present: `make` exits with the code in it. |
+| `make.out` | `make` prints the whole file, then every appended part while it runs, and all of it before it exits. |
+| `make.stubborn` | present at start: `make` starts a child that ignores SIGTERM and holds output (pid: `make.child`). |
+| `make.calls` | written by `make`: one line per start, `<pid> <cwd> <args>`. |
+| `bin/make` | renamed away by a flow: `make` is not found on the server's PATH. |
+| `go.target` | what `go list` prints (a flow may rewrite it, also empty or relative). |
+| `go.fail` | present: `go list` prints the file to stderr and exits 1. |
+| `go.hold` | present: `go list` waits until it is removed. |
+| `go.calls` | written by `go`: one line per start. |
 
 The `host-files` scenario is demo with a
 checked-out main worktree, a second worktree (`feature`) holding `only-in-feature.md`, one Claude session whose chat
@@ -444,6 +459,10 @@ Each item gives the route, its page and the page's main labels.
   - one row per one-off, a parent with its child rows below;
   - "Show 50 more" button when there are more rows;
   - opened from the Epics menu item "One-offs"
+- `/projects`: Projects
+  - heading "Projects"; "Add project" button; rows with name, path and a "checks missing" mark (opens the checks
+    dialog); the dialog "Add project" has the fields "Folder" and "Label" and a "Folders" list; opened from the
+    Epics menu item "Projects"
 - `/initiatives`: Initiatives (read-only list, no Start button)
   - heading "Initiatives";
   - one region per project named by the project (`demo`);
@@ -475,7 +494,8 @@ Each item gives the route, its page and the page's main labels.
 - `/settings/s/push`: Settings › Push
   - Push section: switch "Notifications on this device" (`aria-checked`);
   - button "Send test push";
-  - "On for “<login>”." under the switch, "Last push failed: ..." after a failed push. The Push contact email row sits
+  - "On for “<login>”." under the switch, "Last push failed: ..." after a failed push. The Push
+  contact email row sits
     in the same group;
   - saving it refreshes the switch. The web logins rows show a "Push on" chip and the login page a Push row with Remove.
     Desktop, Slack and Telegram each have their own section under Notifications
@@ -649,9 +669,9 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
 ### `initiatives.e2e.ts`
 
 - **210. Initiatives journey:**
-  - scenario `initiative-list`: Epics menu "Initiatives" opens the list with no reload and no Start button; a row
-    opens the gated page (Milestone links, Gate notes), Back returns to the list. (The CLI agreeing with the pages is a
-    Go test in `initiativeflows`.)
+  - scenario `initiative-list`: Epics menu "Initiatives" (followed by "Projects") opens the list with no reload
+    and no Start button; a row opens the gated page (Milestone links, Gate notes), Back returns to the list.
+    (The CLI agreeing with the pages is a Go test in `initiativeflows`.)
   - A second `start("initiative-fresh")`: "Not shaped yet." and Start session, which opens the one new session. Back on
     the page, Open session stands in place of the button and leads to it. `gx agents stop` brings the button back with
     no reload.
@@ -797,7 +817,8 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - Hold from a card, sidebar row, page header and jump row, the "Hold ws-design" confirmation popover (Cancel and a
     primary "Hold" button) for a live Design, and the collapsed "On hold (n)" section;
   - the Other section (same in every workspace, its Fix agents have a menu of Copy ID, Stop (while live) and Remove
-    without Move or Hold, and the Queue agent has a ⋯ too whose menu is Copy ID only, opening a row keeps the workspace,
+    without Move or Hold, and the Queue agent has a ⋯ too whose menu is Copy ID only, opening a row
+    keeps the workspace,
     a ticket's Fix agent nests under its epic);
   - the nested menu (a nested Fix agent's menu has the Agent block, Stop and Remove, and Remove from the open agent's
     row confirms in a popover on the row's ⋯, drops the row and the session from `gx agents list` and leaves the page
@@ -877,7 +898,8 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     and `gx agents list`; Stop asks to confirm in an `alertdialog`; renaming the Exited chat works in gx only; Remove
     confirms in an `alertdialog` popover, removing the open chat leaves its page);
   - a CLI rename reaches the sidebar through visibilitychange and pageshow with the stream blocked;
-  - focus after a real menu closes ("+ New" then New workspace…, the switcher's New workspace…, New chat focuses Title
+  - focus after a real menu closes ("+ New" then New workspace…, the switcher's New workspace…, New
+  chat focuses Title
     at 1280px and New workspace Title; at 390px New chat and New workspace leave the panel focused);
   - New design opens a draft page with the Prompt focused, pressing it again on the empty draft's page reuses that
     draft, and leaving an empty draft by navigating removes it;
@@ -885,11 +907,13 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - the New chat form and a new draft's project field start on the project of the open Design or chat page, then on the
     Epics filter when it picks one project, then on the last used project (a draft made in "side" makes it the last used
     one; a chat created in "demo" takes that over and the Stats page forms show it). Footer: Epics, Stats
-    and the settings button are one size with centered icons (25px at 1280px, 34px at 390px), the settings icon is three dots and no path, and with the paused and
+    and the settings button are one size with centered icons (25px at 1280px, 34px at 390px), the
+    settings icon is three dots and no path, and with the paused and
     offline indicators shown the status button replaces Stats, no box shrinks, and the footer stays on one row with no
     overflow at 1280px and 390px.
 - **Chords**
-  - (scenario `workspaces`; split from Workspaces): the Leader key opens the Chord box at the bottom right (chip ⌘E and
+  - (scenario `workspaces`; split from Workspaces): the Leader key opens the Chord box at the bottom
+  right (chip ⌘E and
     Meta+E on a Mac context, Ctrl+E and Ctrl+E elsewhere), keeps a Message box draft, opens nothing over the large
     editor sheet, the command palette or a modal;
   - Esc and an unknown key close it and change nothing, a mouse move leaves it open, Leader then c types no c, Esc on a
@@ -931,7 +955,8 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - Last step, on a second `start("pr-flow-ci-failing")`: the epic's card is in Needs you with "CI failing", its reason
     and an enabled Try again;
   - after the click the card leaves Needs you and reads "Fixing CI" (the fake gh still reports the check failing), and
-    `gx server epics` shows PR 412. The One-off card's ⋯ holds Copy ID only. Then the working Implementation reads blue,
+    `gx server epics` shows PR 412. The One-off card's ⋯ holds Copy ID only. Then the working
+    Implementation reads blue,
     not Design purple: the card and the sidebar row run the comet with `data-tone="running"` and no `data-arc`;
   - the sidebar word is "Fixing CI" with no attempt count, the card keeps "(attempt N of M)" and has no "...".
 
@@ -969,7 +994,8 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
 
 - **Every pause reason recovers.**
   - On `#/t/demo:paused-epic/08` the ⋯ holds Copy ID (copies `demo:paused-epic/08`) and Start over, no Cancel run;
-  - Start over from the ⋯ anchors under the ⋯ and from the footer on the footer button, and its confirm stays off until
+  - Start over from the ⋯ anchors under the ⋯ and from the footer on the footer button, and its
+  confirm stays off until
     a reason is typed. Ends with a snapshot check (no `herdr_unavailable` or `herdr_text` key, no "herdr unavailable"
     text), then starts the `herdr-leftover-work` scenario: the "Session mismatch" pause names the removed herdr runner,
     offers Retry and Start over, and Retry ends it with the ticket running on PTY.
@@ -982,7 +1008,8 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - Earlier rounds sits below the card;
   - a One-off's "Cancel run" and its confirm cancel the ticket.
 - **214. Answer page, history, note and Send**
-  - (scenario `long-question`, declares 3 reloads): "Answer question" pushes `/answer/<address>` with "← Ticket" and the
+  - (scenario `long-question`, declares 3 reloads): "Answer question" pushes `/answer/<address>` with
+  "← Ticket" and the
     heading;
   - the question shows once with its asker label, no Agent's notes and no bubbles;
   - the Send footer does not move when the body scrolls and the column is narrower than the viewport;
@@ -1040,7 +1067,8 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     `alertdialog` and deletes it, and the jump menu closes before the confirm opens; picking the row opens its page);
   - the registry rows: Cmd/Ctrl+P on the Epic page lists the epic's Hold (not "Take off hold") above New design and the
     eight commands, ending with Toggle AFK, and on the Design page offers Stop and Hold;
-  - a Cmd/Ctrl+K row's ⋯ offers Hold for an epic, Stop for a Design with one live session, and Rename, Move to workspace
+  - a Cmd/Ctrl+K row's ⋯ offers Hold for an epic, Stop for a Design with one live session, and Rename,
+  Move to workspace
     and Remove for a chat draft (Leader then `c` makes the draft, shown under "Chat drafts" with "Draft");
   - on a phone the sidebar slides in over the page, keeps the badge and lists the draft row, whose menu removes the last
     draft;
@@ -1153,6 +1181,15 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
   - (the dialog's "Verify tests" and "Daily full run" are separate groups and the recommendation note shows; Daily
     full run Yes makes a Daily full check Schedule (every day, 02:00, Late limit 2 hours); for `auto`, which has one
     already, the dialog has no Daily full run group and no note)
+- **`checks.e2e.ts` 266. Projects page journey.**
+  - scenario `checks-missing`: Epics menu "Projects" opens the page with "checks missing" marks for `auto` and `demo`.
+  - Add project starts at the home folder; the folder list shows folders only (no file, no `.ssh`, no hidden folder).
+  - Adding a real git repo opens the checks dialog with "npm run test" found; saving to project.json clears the mark
+    and `gx server checks` reports `missing: false`.
+  - The same folder again toasts "already added as"; a plain folder is refused inline ("not a git repo") and the
+    dialog stays.
+  - A row click lands on `#/epics` filtered to that project; Settings lists it in "Settings scope".
+  - At 390 px the page, the Add project dialog and the checks dialog have no sideways scroll.
 
 ## Rest screen (`rest`)
 
@@ -1243,7 +1280,8 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     letters, the defaults `cmd+e`/`ctrl+e` each work on their own platform (pages with `navigator.platform` and
     `userAgentData` faked), a Leader key of `e` is refused with "Not saved:" and the draft stays while `alt+e` saves, an
     empty Leader key opens no box on that platform, changing the Mac key to `alt+j` on the settings page reaches a
-    second open page with no reload (`alt+j` opens its box with the header `⌥J`, the old `alt+e` does not), at 390 px a
+    second open page with no reload (`alt+j` opens its box with the header `⌥J`, the old `alt+e` does
+    not), at 390 px a
     section, the phone home with the scope picker and the project's section list have no sideways scroll, and picking
     the project lands on `/settings/p/<project>` with no Account);
   - **260. Environment variables, global** (scenario `env-vars`, 390 px): Add writes `agents.env` to config.json;
@@ -1377,7 +1415,8 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     - The Design session shows "Auto-advance will not start" and the same placeholder. A crash (`exit` cue) leaves the
       strip held with Edit and Cancel and no Send now; after Restore it stays held until Send now.
   - **76.**
-    - Scenario: `agents-promote`. The chat header's ⋯ menu offers "Move to workspace". After the send, the Sent messages
+    - Scenario: `agents-promote`. The chat header's ⋯ menu offers "Move to workspace". After the send,
+    the Sent messages
       popup shows the sent text as its newest row with the pill "Chat · <session name>". After the send steps: on a
       Claude and a Codex session with one message, type a draft and click Promote to Design. Pass: the fake agent
       receives `/gx-promote-to-design` (Codex: `$gx-promote-to-design`), the draft stays, no dialog opens. The button's
@@ -1433,10 +1472,12 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     ends in Chat: no sheet, no View switch, the composer shows.
 - **`subagent-page.e2e.ts`:** **216. Subagent page**
   - (scenarios `subagents` and `card-pages`, 1280px then 390px, one `subagents` start per shape: `claude` links the
-    running subagent as `<description> ↗` from the working card only, with no log link, on the Agents page (folded tools
+    running subagent as `<description> ↗` from the working card only, with no log link, on the Agents
+    page (folded tools
     entry opened) and on the Design page; a click from the Design page opens
     `#/agents/<id>/subagents/<call id>?from=<that page's path>` with the subagent title as heading, the browser Back
-    returns to the Design page, "← Back to parent chat" returns to the Design page too, and a reload keeps the page; the
+    returns to the Design page, "← Back to parent chat" returns to the Design page too, and a reload
+    keeps the page; the
     subagent file grows and the new message shows with no reload; at 390px the running page and the file-gone page
     ("Transcript no longer available") have the header inside the viewport and no sideways scroll. `finished-handback`
     shows the finished call's log link once on the Design page, below the folded group on the Agents page and once with
@@ -1449,7 +1490,8 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     then from the Design page the nested card row and the grandchild's log link open with that origin, the breadcrumb
     level keeps it, and back goes to the parent subagent and then the Design page. `file-call` at 920px and 390px: on
     both subagent pages the Working row reads `Working · Read server/sessions/chat/tasks.go` and
-    `Working · Edit …/decisions/server/sessions/current-call-labels.md`; at 390px the tool and file name are inside the
+    `Working · Edit …/decisions/server/sessions/current-call-labels.md`; at 390px the tool and file
+    name are inside the
     viewport with no sideways scroll, and the long path is the part cut. `codex-nested` shows the child's nested
     `spawn_agent` call as plain text in the tools entry with no link. `card-pages` (`reloads: 1`): on the Design and
     chat pages the card link and the finished call's log link carry the page as `?from=` and the back link returns
@@ -1464,7 +1506,8 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
 - **`task-list.e2e.ts`:** **208. Task list**
   - (scenario `bg-progress`, one start per shape:
     `claude`'s first visit opens at running + summary (the 4 running rows and
-    the summary line `✓ 1 done · ✕ 1 failed · ✕ 1 killed`), the chevron cycles to Expanded (7 rows), One line (no list,
+    the summary line `✓ 1 done · ✕ 1 failed · ✕ 1 killed`), the chevron cycles to Expanded (7
+    rows), One line (no list,
     `4 running · 3 ended`) and back; then, expanded, 7 rows with no summary button, the 4 running ones
     first, the same on the Design and Agents pages, the subagent name linking to `#/agents/<id>/subagents/<call id>`
     with no details button, a shell row opening its details and command, a Working header with no "waiting for
@@ -1533,9 +1576,9 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     the claimed ticket, a second Start Design click opens the same chat, Finish move completes the half-filled map with
     no new chat, and at 390 px the dialog is a sheet with no sideways scroll).
 - **`schedules.e2e.ts`:** **203. Schedules journey**
-  - (scenario `schedules`, part 1: the Epics menu has the item "Backlog" followed by "One-offs", a separator after
-    Archive and the item "Scheduled prompts", which opens `#/schedules`; shape `list` shows three rows, the third
-    "Off here"; flipping a
+  - (scenario `schedules`, part 1: the Epics menu has the item "Backlog" followed by "One-offs", then "Initiatives"
+    and "Projects", a separator after them and the item "Scheduled prompts", which opens `#/schedules`;
+    shape `list` shows three rows, the third "Off here"; flipping a
     switch swaps "Off here" and the next run and `gx schedules show --json` reports the switch; "New" opens
     `#/schedules/new`; turning both on-rows off shows the off banner; shape `all-off` shows the banner and "Off here" on
     every row; shape `empty` shows the empty text with its example and "New"; shape `missing-project` shows "project not
@@ -1634,7 +1677,8 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
   - the picker then shows the busy note with the filter, models and Switch disabled and the switch route answers a 4xx;
   - after `gx agents stop` the note reads "Resume the session to switch." Switch feedback and
     rollback on the Claude chat, the fake's launch log keyed by its own conversation id (found as the log that grows)
-    and a held launch freed by writing `<id>.release`: a held switch logs "Switching to <model>…", the footer shows the
+    and a held launch freed by writing `<id>.release`: a held switch logs "Switching to <model>…", the
+    footer shows the
     target with a "switching" hint and Send is off;
   - after the release the log reads "Switched to <model>." and the footer keeps the model and effort. A new process
     exiting at start (`exit-at-start`) logs "Switch to <model> failed. Still on <old model>." and the fake logs a
@@ -1645,7 +1689,8 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     in …";
   - a switch with a stale state token is refused and the countdown stays;
   - the footer's "Switch to Claude Fable 5.2" popover button switches and the countdown goes;
-  - with auto-queue on and the map at `branch` (the scenario's `switch-design-impl` epic), "Queuing switch-design in …"
+  - with auto-queue on and the map at `branch` (the scenario's `switch-design-impl` epic), "Queuing
+  switch-design in …"
     shows and a switch through the route (no popover or chord on a session already on the newest model) removes it. The
     "Countdown stopped" text is an OS banner, so the page cannot show it. Footer and popover (stories 17, 18, 25 to 31,
     41, 44, 45; the fixture sets the global tiers `agents.claude.model=fable` and `agents.codex.model=gpt-5.4-codex`,
@@ -1693,7 +1738,8 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     header link. The Archive page part: "← Epics" returns;
   - rows match `gx server epics archived` (order, kind, workspace);
   - a click and Enter open the read-only detail (only Unarchive, ticket rows not links; its ⋯ is last in the title row
-    and holds Unarchive and Copy ID only, and a ticket card's ⋯ holds Copy ID only; an epic with no Retro has no button
+    and holds Unarchive and Copy ID only, and a ticket card's ⋯ holds Copy ID only; an epic with no
+    Retro has no button
     starting with "Retro");
   - the row menu of the archived Design `arch-pair` shows View map and Unarchive (`arch-stamped` has no map);
   - Unarchive from the detail and from a row menu (the epic returns to its named workspace);

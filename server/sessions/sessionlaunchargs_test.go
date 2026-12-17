@@ -39,7 +39,7 @@ func startHolderAndReadEnv(t *testing.T, meta *Meta, override *launchOverride, s
 	set.Store(&settings.Settings{})
 	mg := &Manager{
 		settings: set,
-		projects: projects.NewRegistry(func() projects.Env { return projects.Env{} }, nil, nil, set, nil, nil),
+		projects: projects.NewRegistry(func() projects.Env { return projects.Env{} }, nil, nil, set, nil, nil, nil),
 		cfg:      SessionsConfig{Holder: []string{"/bin/sh", "-c", `env > "$1"`, "sh", envFile}, Env: serverEnv},
 	}
 	meta.Dir = dir
@@ -167,7 +167,7 @@ func TestStartSessionHolderAs_RecordsTheAddDirsOfEachLaunch(t *testing.T) {
 	set := &settings.Holder{}
 	mg := &Manager{
 		settings: set,
-		projects: projects.NewRegistry(func() projects.Env { return projects.Env{} }, nil, nil, set, nil, nil),
+		projects: projects.NewRegistry(func() projects.Env { return projects.Env{} }, nil, nil, set, nil, nil, nil),
 		cfg:      SessionsConfig{Holder: []string{"/usr/bin/true"}},
 	}
 	dir := t.TempDir()
@@ -306,7 +306,7 @@ func TestLaunchArgs_CodexRootsIncludeLocksFollowUpsAndCheckData(t *testing.T) {
 	env := func() projects.Env {
 		return projects.Env{TicketStore: store, Env: []string{"XDG_STATE_HOME=" + state, "XDG_DATA_HOME=" + data}}
 	}
-	mg := &Manager{settings: set, projects: projects.NewRegistry(env, nil, nil, set, nil, nil)}
+	mg := &Manager{settings: set, projects: projects.NewRegistry(env, nil, nil, set, nil, nil, nil)}
 	meta := &Meta{Harness: "codex", Project: "proj", Dir: t.TempDir()}
 
 	got := strings.Join(launchArgs(meta, nil, (&Launcher{mg}).codexRoots(meta), testFilesPrompt, false), " ")

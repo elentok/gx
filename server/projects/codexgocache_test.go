@@ -73,7 +73,7 @@ func TestCodexRootsPrepareGoCacheLockForLaunchEnvironment(t *testing.T) {
 	set.Store(&settings.Settings{})
 	registry := NewRegistry(func() Env {
 		return Env{TicketStore: store, Env: []string{"HOME=" + home}}
-	}, nil, nil, set, nil, nil)
+	}, nil, nil, set, nil, nil, nil)
 	cache := filepath.Join(home, "build")
 	roots := registry.CodexRoots("proj", "XDG_STATE_HOME="+state, "GOCACHE="+cache)
 	resolvedCache, err := filepath.EvalSymlinks(cache)

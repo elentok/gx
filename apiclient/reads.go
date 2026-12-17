@@ -35,6 +35,13 @@ func (r *Reads) ProjectWorktrees(ctx context.Context) ([]wire.ProjectWorktrees, 
 	return p, err
 }
 
+// ProjectFolders lists the folders under a typed path, for folder completion.
+func (r *Reads) ProjectFolders(ctx context.Context, path string) (ops.FolderCompletion, error) {
+	var res ops.FolderCompletion
+	err := r.t.get(ctx, "/v1/projects/folders?"+url.Values{"path": {path}}.Encode(), &res)
+	return res, err
+}
+
 // Cleanup is project's cleanup scan with the worktree sizes that are ready.
 func (r *Reads) Cleanup(ctx context.Context, project string) (ops.CleanupReport, error) {
 	var rep ops.CleanupReport

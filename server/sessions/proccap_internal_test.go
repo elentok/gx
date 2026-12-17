@@ -56,7 +56,7 @@ func TestCanPrefill_ProbesWithTheProjectsLaunchEnv(t *testing.T) {
 		t.Fatal(err)
 	}
 	set.Store(&settings.Settings{})
-	reg := projects.NewRegistry(func() projects.Env { return projects.Env{TicketStore: store} }, nil, nil, set, nil, nil)
+	reg := projects.NewRegistry(func() projects.Env { return projects.Env{TicketStore: store} }, nil, nil, set, nil, nil, nil)
 	(&Manager{settings: set, projects: reg}).canPrefill(&Meta{Harness: string(harness.Claude), Project: "proj", FirstPrompt: "fix the bug"})
 	if v := harness.LookupEnv(got, "PATH"); v != "/project/bin" {
 		t.Errorf("probe PATH = %q, want the project's row (env %v)", v, got)

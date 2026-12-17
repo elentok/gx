@@ -66,25 +66,16 @@ func Routes(deps func() Deps) []wire.Route {
 func (h hostedFiles) checker() *files.Checker {
 	cfg := h.d
 	builtin := h.projectRoots()
-	denied := []string{cfg.StateDir, cfg.SessionsDir, cfg.ConversationsDir}
-	if cfg.ConfigPath != "" {
-		denied = append(denied, filepath.Dir(cfg.ConfigPath))
-	}
 	uid := uint32(os.Getuid())
 	if cfg.UID != nil {
 		uid = *cfg.UID
 	}
-	c := &files.Checker{
-		BuiltinRoots: func() []string { return builtin },
-		ExtraRoots:   h.extraRoots,
-		TempRoots:    files.DefaultTempRoots,
-		DeniedDirs:   func() []string { return denied },
-		TicketsStore: func() string { return cfg.TicketStore },
-		UID:          uid,
-	}
-	if data, err := config.DirsFrom(cfg.Env).DataDir(); err == nil {
-		c.DataDir = func() string { return data }
-	}
+	c := files.NewDenyChecker(files.NewGxDirs(
+		cfg.Env, cfg.StateDir, cfg.SessionsDir, cfg.ConversationsDir, cfg.ConfigPath, cfg.TicketStore))
+	c.BuiltinRoots = func() []string { return builtin }
+	c.ExtraRoots = h.extraRoots
+	c.TempRoots = files.DefaultTempRoots
+	c.UID = uid
 	return c
 }
 

@@ -24,7 +24,7 @@ var designRef = chat.FlowRef{Flow: tickets.FlowDesign, Key: "gx:epic/03"}
 func codexPrompt(home string) *Prompt {
 	log := slog.New(slog.DiscardHandler)
 	env := func() projects.Env { return projects.Env{Env: []string{"CODEX_HOME=" + home}} }
-	return New(Deps{Log: log, Projects: projects.NewRegistry(env, log, nil, nil, nil, nil)})
+	return New(Deps{Log: log, Projects: projects.NewRegistry(env, log, nil, nil, nil, nil, nil)})
 }
 
 // A Codex session's run-end line is read from its rollout and raises a

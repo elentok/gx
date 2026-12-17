@@ -1,7 +1,7 @@
 import { useLayoutEffect } from "react"
 import { useLocation, useNavigate } from "react-router"
 import { useConnectionContext, useConnectionState } from "../connection"
-import { fetchEpicList, useEpicList } from "../epics/list"
+import { fetchEpicList, projectsOf, useEpicList } from "../epics/list"
 import { ChatDraftFolderSource, type DesignDraftRow, type SessionInfo } from "../generated/server"
 import { chatDraftHref, draftHref } from "../hrefs"
 import { FOCUS_PROMPT_STATE } from "../agents/promptFocus"
@@ -26,10 +26,7 @@ export interface NewDesignContext {
 
 /** Project names from the server, for a click that lands before the epic list has loaded. */
 const fetchProjects = async (): Promise<string[]> => {
-  const list = await fetchEpicList()
-  return [
-    ...new Set([...(list.projects ?? []), ...(list.epics ?? []).map((e) => e.project)]),
-  ].sort()
+  return projectsOf(await fetchEpicList())
 }
 
 export interface NewDesignClient {
@@ -63,9 +60,7 @@ export function useNewDesignContext() {
   const conn = useConnectionContext()
   const snapshot = useConnectionState(conn).snapshot
   const { list } = useEpicList()
-  const projects = [
-    ...new Set([...(list?.projects ?? []), ...(list?.epics ?? []).map((e) => e.project)]),
-  ].sort()
+  const projects = projectsOf(list)
   const closeSliding = shell?.closeSliding
   const next: NewDesignContext = {
     pathname,

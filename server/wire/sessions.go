@@ -34,7 +34,7 @@ const (
 	ReasonSessionNotDeliveryCard = "not-delivery-card"
 	// ReasonSessionNoCard refuses Dismiss of a session that shows no card.
 	ReasonSessionNoCard = "no-card"
-	// ReasonSessionBadName is ops.ReasonBadName, so the public contract has one value.
+	// ReasonSessionBadName is ops.AddRefusedBadName, so the public contract has one value.
 	ReasonSessionBadName = "bad-name"
 	// ReasonSessionCodexV1 refuses a Codex Design whose writer or own model is a
 	// v1 multi-agent model: gx would read its writers' state wrong. The result

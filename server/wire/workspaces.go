@@ -8,16 +8,16 @@ import (
 // EventWorkspacesChanged announces that a workspace, a membership or a hold mark changed.
 const EventWorkspacesChanged = "workspaces-changed"
 
-// EventDesignDraftsChanged announces that the set of Design draft rows changed
-// (a draft was created, relabelled, retargeted, moved or deleted). The address is "".
+// EventProjectsChanged announces that a project was added, removed or pointed at another repo.
+const EventProjectsChanged = "projects-changed"
+
+// EventDesignDraftsChanged announces that a Design draft row was created, changed or deleted. The address is "".
 const EventDesignDraftsChanged = "design-drafts-changed"
 
-// EventChatDraftsChanged announces that the set of chat draft rows changed
-// (a draft was created, started, moved or deleted). The address is "".
+// EventChatDraftsChanged announces that a chat draft row was created, changed or deleted. The address is "".
 const EventChatDraftsChanged = "chat-drafts-changed"
 
-// DesignDraftRow is one draft in the snapshot: what the sidebar row
-// shows. It carries no prompt text and no image list.
+// DesignDraftRow is one draft in the snapshot: a sidebar row, with no prompt text or images.
 type DesignDraftRow struct {
 	ID        string    `json:"id"`
 	Label     string    `json:"label"`

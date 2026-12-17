@@ -154,6 +154,7 @@ function EpicsMenu({ needsYou, workspace }: { needsYou: number; workspace?: stri
         { value: "backlog", label: "Backlog", onSelect: go("/backlog") },
         { value: "one-offs", label: "One-offs", onSelect: go("/one-offs") },
         { value: "initiatives", label: "Initiatives", onSelect: go("/initiatives") },
+        { value: "projects", label: "Projects", onSelect: go("/projects") },
         { kind: "separator" },
         { value: "schedules", label: "Scheduled prompts", onSelect: go("/schedules") },
         ...followUps,

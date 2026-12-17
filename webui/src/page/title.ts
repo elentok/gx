@@ -11,6 +11,7 @@ export type PageTitle =
         | "One-offs"
         | "Follow-ups"
         | "Initiatives"
+        | "Projects"
       name?: never
     }
   | {

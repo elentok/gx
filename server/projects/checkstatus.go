@@ -7,6 +7,7 @@ import (
 	"github.com/elentok/gx/check"
 	"github.com/elentok/gx/config"
 	schedrec "github.com/elentok/gx/schedules"
+	"github.com/elentok/gx/server/projects/builtin"
 	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/checkstatus"
@@ -66,8 +67,7 @@ func (c *Checks) Project(dir string) checkstatus.ProjectChecks {
 	}
 	// The built-in scratch project, and the gx-made repo-less outbox, have no
 	// code to check.
-	builtIn := name == ScratchProject || (name == OutboxProject && vcsNone)
-	pc.Missing = !hasConfig && !builtIn && pc.Error == ""
+	pc.Missing = !hasConfig && !builtin.Is(name, vcsNone) && pc.Error == ""
 
 	var found map[string][]check.Candidate
 	if root != "" {

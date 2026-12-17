@@ -16,6 +16,9 @@ func printProjects(w io.Writer, projects []wire.ProjectInfo) error {
 			counts = append(counts, fmt.Sprintf("%s=%d", status, n))
 		}
 		sort.Strings(counts)
+		if p.BuiltIn {
+			counts = append(counts, "(built-in)")
+		}
 		if _, err := fmt.Fprintf(w, "%s\t%s\n", p.Name, strings.Join(counts, " ")); err != nil {
 			return err
 		}

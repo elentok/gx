@@ -75,7 +75,7 @@ func TestAnswer_QueuedPathUsesTheLaunchFake(t *testing.T) {
 		t.Fatal(err)
 	}
 	idx := index.New(store, broker.New(8), log)
-	projs := projects.NewRegistry(func() projects.Env { return projects.Env{TicketStore: store} }, log, idx, set, nil, nil)
+	projs := projects.NewRegistry(func() projects.Env { return projects.Env{TicketStore: store} }, log, idx, set, nil, nil, nil)
 	launch := &launchFake{budget: &wire.QueueResult{Refused: true, Reason: wire.ReasonBudgetLimit}}
 	stateDir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(stateDir, projects.QueueFileName), []byte(`[{"address":"proj:other/01","agent":"claude"}]`), 0o644); err != nil {

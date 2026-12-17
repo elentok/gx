@@ -36,7 +36,7 @@ func (p *Registry) Remove(req wire.ProjectRequest) (wire.ProjectResult, error) {
 	projectAddMu.Lock()
 	defer projectAddMu.Unlock()
 	if req.Name == ScratchProject {
-		return refuseProject(ops.ReasonReservedName, "\""+ScratchProject+"\" is built in and cannot be removed")
+		return refuseProject(ops.AddRefusedReservedName, "\""+ScratchProject+"\" is built in and cannot be removed")
 	}
 	dir, err := p.Dir(req.Name)
 	if err != nil {
@@ -48,7 +48,7 @@ func (p *Registry) Remove(req wire.ProjectRequest) (wire.ProjectResult, error) {
 	if err := os.Remove(filepath.Join(dir, config.ProjectFileName)); err != nil {
 		return wire.ProjectResult{}, err
 	}
-	p.cache().Invalidate()
+	changed(p)
 	return wire.ProjectResult{Name: req.Name}, nil
 }
 
@@ -71,7 +71,7 @@ func (p *Registry) SetPath(req wire.ProjectRequest) (wire.ProjectResult, error) 
 		// The outbox became a real clone, so its tickets can commit.
 		pf.VCS = nil
 	} else if pf.VCS == nil || *pf.VCS != config.VCSNone {
-		return refuseProject(ops.ReasonNotRepo, req.Path+" is not a git repo")
+		return refuseProject(ops.AddRefusedNotRepo, req.Path+" is not a git repo")
 	}
 	dirs, err := tickets.ProjectDirs(p.cfg().TicketStore)
 	if err != nil {
@@ -87,6 +87,6 @@ func (p *Registry) SetPath(req wire.ProjectRequest) (wire.ProjectResult, error) 
 	if err := ticketmigrate.WriteProjectFile(dir, pf); err != nil {
 		return wire.ProjectResult{}, err
 	}
-	p.cache().Invalidate()
+	changed(p)
 	return wire.ProjectResult{Name: req.Name, Repo: repo}, nil
 }

@@ -15,7 +15,8 @@ import (
 func Routes(reg func() *Registry, mig func() *Migrator, chk func() *Checks) []wire.Route {
 	return []wire.Route{
 		{Pattern: "GET /v1/projects/worktrees", Web: wire.WebRead, Handler: func(w http.ResponseWriter, r *http.Request) { reg().worktrees(w, r) }},
-		{Pattern: "POST /v1/projects/add", Handler: func(w http.ResponseWriter, r *http.Request) {
+		{Pattern: "GET /v1/projects/folders", Web: wire.WebRead, Handler: func(w http.ResponseWriter, r *http.Request) { folders(reg(), w, r) }},
+		{Pattern: "POST /v1/projects/add", Web: wire.WebWrite, Handler: func(w http.ResponseWriter, r *http.Request) {
 			handle(w, r, reg().Add)
 		}},
 		{Pattern: "POST /v1/projects/remove", Handler: func(w http.ResponseWriter, r *http.Request) {

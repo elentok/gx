@@ -229,7 +229,8 @@ describe("SettingsPage on a phone", () => {
       notification_kinds: [],
     } as never
   }
-  const fetchEpics = async () => ({ epics: [{ project: "gx" }] }) as never
+  const fetchEpics = async () =>
+    ({ projects: ["scratch", "fresh"], epics: [{ project: "gx" }] }) as never
   const renderAt = (path: string) =>
     renderThemed(
       <ConnectionContext.Provider value={conn}>
@@ -282,6 +283,16 @@ describe("SettingsPage on a phone", () => {
       expect((getByLabelText("Settings scope") as HTMLSelectElement).value).toBe("gx"),
     )
     expect(await findByRole("link", { name: "Project" })).toBeTruthy()
+  })
+
+  it("the scope select lists a project with no epics and scratch, sorted with the rest", async () => {
+    const { findByRole, getByLabelText } = renderAt("/settings")
+    await findByRole("link", { name: /^Budget/ })
+    const projectOptions = () =>
+      Array.from((getByLabelText("Settings scope") as HTMLSelectElement).options)
+        .map((o) => o.value)
+        .filter((v) => v !== "global")
+    await waitFor(() => expect(projectOptions()).toEqual(["fresh", "gx", "scratch"]))
   })
 
   it("a project home shows its tree, Project first and Checks last, and no Account", async () => {

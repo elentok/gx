@@ -355,7 +355,7 @@ func newCancelOps(t *testing.T, store string, runner agentrunner.Runner, launch 
 		t.Fatal(err)
 	}
 	idx := index.New(store, broker.New(8), log)
-	projs := projects.NewRegistry(func() projects.Env { return projects.Env{TicketStore: store} }, log, idx, set, nil, noBack{})
+	projs := projects.NewRegistry(func() projects.Env { return projects.Env{TicketStore: store} }, log, idx, set, nil, noBack{}, nil)
 	return ticketops.New(ticketops.Deps{
 		Writer:   ticketwrite.New(ticketwrite.Deps{Log: log, Index: idx, Projects: projs, Registry: reg}),
 		Registry: reg,

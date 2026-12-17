@@ -5,6 +5,10 @@ import { useFetched, type FetchedState } from "../useFetched"
 
 export type { EpicList }
 
+/** Every project, even one with no epics yet; the epics' own projects cover an older server. */
+export const projectsOf = (list: EpicList | null | undefined): string[] =>
+  [...new Set([...(list?.projects ?? []), ...(list?.epics ?? []).map((e) => e.project)])].sort()
+
 export type FetchEpicList = () => Promise<EpicList>
 
 export const fetchEpicList: FetchEpicList = async () => {

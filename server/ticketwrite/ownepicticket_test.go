@@ -31,7 +31,7 @@ func TestOwnEpicTicket_ReadsOnlyItsEpicFreshFromDisk(t *testing.T) {
 	set := &settings.Holder{}
 	set.Store(&settings.Settings{})
 	w := ticketwrite.New(ticketwrite.Deps{Projects: projects.NewRegistry(
-		func() projects.Env { return projects.Env{TicketStore: store} }, slog.Default(), nil, set, nil, nil)})
+		func() projects.Env { return projects.Env{TicketStore: store} }, slog.Default(), nil, set, nil, nil, nil)})
 	addr := tickets.Address{Project: "proj", Epic: "epic-a", ID: "01"}
 	if _, _, ok := w.FreshTicket(addr); ok {
 		t.Fatal("FreshTicket loaded an unlistable project, so this test observes nothing")

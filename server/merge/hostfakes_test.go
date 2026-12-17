@@ -31,7 +31,7 @@ func TestLandingMergeModeResolvesTargetThroughHost(t *testing.T) {
 
 func TestLandingPRTextModeIsCommitlessInTheFeatureWorktree(t *testing.T) {
 	store := t.TempDir()
-	reg := projects.NewRegistry(func() projects.Env { return projects.Env{TicketStore: store} }, nil, nil, nil, nil, nil)
+	reg := projects.NewRegistry(func() projects.Env { return projects.Env{TicketStore: store} }, nil, nil, nil, nil, nil, nil)
 	l := &Landing{projects: reg}
 	m := l.IterationModeFor(tickets.Address{Project: "p", Epic: "e", ID: "02"}, tickets.Ticket{Type: "pr-text"})
 	if !m.Commitless || m.Feature {

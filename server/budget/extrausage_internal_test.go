@@ -112,7 +112,7 @@ func withStore(b *Budget, store string) *strings.Builder {
 	logged := &strings.Builder{}
 	b.log = slog.New(slog.NewTextHandler(logged, nil))
 	b.idx = index.New(store, broker.New(1), b.log)
-	b.projects = projects.NewRegistry(func() projects.Env { return projects.Env{TicketStore: store} }, b.log, b.idx, b.settings, nil, nil)
+	b.projects = projects.NewRegistry(func() projects.Env { return projects.Env{TicketStore: store} }, b.log, b.idx, b.settings, nil, nil, nil)
 	b.harness = harnesschoice.New(harnesschoice.Deps{Index: b.idx, Projects: b.projects, Settings: b.settings})
 	return logged
 }

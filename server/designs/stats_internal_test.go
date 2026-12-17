@@ -19,7 +19,7 @@ func TestDesignStats_SkipsAMapNoRescanHasSeen(t *testing.T) {
 	guards := &runs.Guards{}
 	log := slog.New(slog.NewTextHandler(&logs, nil))
 	store := t.TempDir()
-	registry := projects.NewRegistry(func() projects.Env { return projects.Env{TicketStore: store} }, log, nil, nil, nil, nil)
+	registry := projects.NewRegistry(func() projects.Env { return projects.Env{TicketStore: store} }, log, nil, nil, nil, nil, nil)
 	s := newStatsStamper(Deps{StampStats: true, Log: log, Projects: registry, Guards: guards})
 
 	s.Stamp("proj", "map")

@@ -19,7 +19,7 @@ func TestEnsureFeatureWorktree_ConcurrentCallersAllSucceedAndShareOneWorktree(t 
 	}
 	store := t.TempDir()
 	testutil.WriteFile(t, store+"/proj", config.ProjectFileName, `{"repo": "`+repo+`"}`)
-	reg := projects.NewRegistry(func() projects.Env { return projects.Env{TicketStore: store} }, nil, nil, nil, nil, nil)
+	reg := projects.NewRegistry(func() projects.Env { return projects.Env{TicketStore: store} }, nil, nil, nil, nil, nil, nil)
 	m := &Merger{projects: reg}
 
 	const callers = 8

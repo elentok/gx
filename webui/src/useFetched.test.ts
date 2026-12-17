@@ -104,6 +104,7 @@ const READY_WIRING: Record<
   "/backlog": "useFetched",
   "/one-offs": "useFetched",
   "/follow-ups": "useFetched",
+  "/projects": "useFetched",
   "/initiatives": "useFetched",
   "/initiatives/*": "useFetched",
   "/schedules": "useFetched",

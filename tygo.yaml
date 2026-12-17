@@ -47,6 +47,7 @@ packages:
       - index.go
       - limitburn.go
       - limitsstore.go
+      - projectinfo.go
       - queue.go
       - rest.go
       - sessions.go
@@ -180,10 +181,12 @@ packages:
       - designpromote.go
       - devbuild.go
       - drafthistory.go
+      - foldercomplete.go
       - healthreport.go
       - hostedfiles.go
       - migrate.go
       - nextprompt.go
+      - projectadd.go
       - restart.go
       - schedules.go
       - settingspage.go

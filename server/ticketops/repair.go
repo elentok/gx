@@ -77,7 +77,7 @@ func RunRepairDirect(ticketStore, verb string, req wire.RepairRequest) (wire.Rep
 	set := &settings.Holder{}
 	set.Store(&settings.Settings{})
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	reg := projects.NewRegistry(env, log, nil, set, nil, directBack{})
+	reg := projects.NewRegistry(env, log, nil, set, nil, directBack{}, nil)
 	o := New(Deps{TicketStore: ticketStore, Projects: reg, Log: log, Launch: directLaunch{projects: reg}})
 	var do func(wire.RepairRequest, repairCtx) (wire.RepairResult, error)
 	switch verb {

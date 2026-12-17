@@ -6,17 +6,7 @@ import (
 	"github.com/elentok/gx/ralphloop/runlog"
 )
 
-// ProjectInfo is one project in the /v1/projects payload.
-type ProjectInfo struct {
-	Name string `json:"name"`
-	Repo string `json:"repo,omitempty"`
-	VCS  string `json:"vcs,omitempty"`
-	// Tickets counts the project's tickets by status.
-	Tickets map[string]int `json:"tickets"`
-}
-
-// LockInfo is one held lock in the /v1/locks payload. Alive is false for a lock
-// a crashed process left behind.
+// LockInfo is one held lock in /v1/locks; Alive is false for a crashed one's.
 type LockInfo struct {
 	Kind   string    `json:"kind"`
 	Epic   string    `json:"epic"` // "project:epic"

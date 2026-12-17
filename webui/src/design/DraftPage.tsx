@@ -32,7 +32,7 @@ import { DraftImages } from "./DraftImages"
 import { imageFiles, useAttachIcon } from "./ComposerImages"
 import { DraftSlots, type DraftImages as DraftImagesState } from "./useDraftImages"
 import { useShell } from "../shell/ShellContext"
-import { useEpicList } from "../epics/list"
+import { projectsOf, useEpicList } from "../epics/list"
 import { DetailPage } from "../page/DetailPage"
 import { StateHeader } from "../page/StateHeader"
 import { useClaimHeader } from "../page/useClaimHeader"
@@ -112,9 +112,7 @@ export function DraftPage({ drafts = realDrafts, ...props }: PageProps) {
   const id = props.id ?? params.id ?? ""
   const leaveGone = useLeaveGone()
   const { list } = useEpicList()
-  const projects =
-    props.projects ??
-    [...new Set([...(list?.projects ?? []), ...(list?.epics ?? []).map((e) => e.project)])].sort()
+  const projects = props.projects ?? projectsOf(list)
   // `undefined` is still loading; `null` is no such draft.
   const [loaded, setLoaded] = useState<Loaded | null>()
   // The client is fixed for the page's life, so the read uses the latest of them without re-running.

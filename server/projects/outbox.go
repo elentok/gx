@@ -7,13 +7,14 @@ import (
 
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/migrations"
+	"github.com/elentok/gx/server/projects/builtin"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/ticketmigrate"
 )
 
 // OutboxProject is the project evolve findings are filed in. A maintainer
 // registers the real one; a contributor gets a ticket-only stand-in.
-const OutboxProject = "gx"
+const OutboxProject = builtin.Outbox
 
 // OutboxWorkspace is the outbox project's empty working area, beside the
 // ticket store like the scratch workspace.

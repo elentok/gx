@@ -2274,6 +2274,20 @@ export const EventLimitsReadEnded = "limits-read-ended";
 export type Event = typeof EventLimitsChanged | typeof EventBudgetChanged | typeof EventLimitsReadStarted | typeof EventLimitsReadEnded;
 
 //////////
+// source: projectinfo.go
+
+/**
+ * ProjectInfo is one project in the /v1/projects payload.
+ */
+export interface ProjectInfo {
+  name: string;
+  repo?: string;
+  vcs?: string;
+  built_in?: boolean; // made by gx itself (scratch, a VCS-less outbox)
+  tickets: { [key: string]: number /* int */}; // ticket counts by status
+}
+
+//////////
 // source: queue.go
 
 /**
@@ -2625,7 +2639,7 @@ export const ReasonSessionNotDeliveryCard = "not-delivery-card";
  */
 export const ReasonSessionNoCard = "no-card";
 /**
- * ReasonSessionBadName is ops.ReasonBadName, so the public contract has one value.
+ * ReasonSessionBadName is ops.AddRefusedBadName, so the public contract has one value.
  */
 export const ReasonSessionBadName = "bad-name";
 /**
@@ -4476,18 +4490,19 @@ export interface PendingRow {
  */
 export const EventWorkspacesChanged = "workspaces-changed";
 /**
- * EventDesignDraftsChanged announces that the set of Design draft rows changed
- * (a draft was created, relabelled, retargeted, moved or deleted). The address is "".
+ * EventProjectsChanged announces that a project was added, removed or pointed at another repo.
+ */
+export const EventProjectsChanged = "projects-changed";
+/**
+ * EventDesignDraftsChanged announces that a Design draft row was created, changed or deleted. The address is "".
  */
 export const EventDesignDraftsChanged = "design-drafts-changed";
 /**
- * EventChatDraftsChanged announces that the set of chat draft rows changed
- * (a draft was created, started, moved or deleted). The address is "".
+ * EventChatDraftsChanged announces that a chat draft row was created, changed or deleted. The address is "".
  */
 export const EventChatDraftsChanged = "chat-drafts-changed";
 /**
- * DesignDraftRow is one draft in the snapshot: what the sidebar row
- * shows. It carries no prompt text and no image list.
+ * DesignDraftRow is one draft in the snapshot: a sidebar row, with no prompt text or images.
  */
 export interface DesignDraftRow {
   id: string;

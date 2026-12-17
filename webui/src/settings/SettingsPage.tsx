@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react"
 import { Navigate, useNavigate, useParams } from "react-router"
 import { EmptyState } from "../ui/empty-state/EmptyState"
 import type { FetchEpicList } from "../epics/list"
-import { useEpicList } from "../epics/list"
+import { projectsOf, useEpicList } from "../epics/list"
 import { useDevice } from "../useWide"
 import type { SettingsCategory, SettingsEntry, SettingsReadResponse } from "../generated/server"
 import {
@@ -476,7 +476,7 @@ function useSettingsTarget(
   const settings = useSettings(target, undefined, fetchSettings)
   useFetchedReady(settings)
   const { list } = useEpicList(fetchEpics)
-  const projects = [...new Set(list?.epics.map((e) => e.project) ?? [])].sort()
+  const projects = projectsOf(list)
   const onWrite: WriteSetting = async (changes) => {
     const res = await postChanges(target, changes)
     if (!res.refused) {

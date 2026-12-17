@@ -45,6 +45,7 @@ import type { FetchBacklog, PostFinishMove, PostStartDesign } from "./backlog/ba
 import type { PostFollowUp } from "./followups/followUpWrites"
 import type { FetchFollowUps } from "./followups/followups"
 import type { FetchOneOffs } from "./oneoffs/oneoffs"
+import type { FetchProjects } from "./projects/projects"
 import type { FetchInitiative, FetchInitiatives } from "./initiatives/initiatives"
 import { EpicsPage } from "./epics/EpicsPage"
 import type { FetchEpicList } from "./epics/list"
@@ -99,6 +100,9 @@ const InitiativesPage = lazy(() =>
   import("./initiatives/InitiativesPage").then(({ InitiativesPage }) => ({
     default: InitiativesPage,
   })),
+)
+const ProjectsPage = lazy(() =>
+  import("./projects/ProjectsPage").then(({ ProjectsPage }) => ({ default: ProjectsPage })),
 )
 const InitiativePage = lazy(() =>
   import("./initiatives/InitiativePage").then(({ InitiativePage }) => ({
@@ -300,6 +304,7 @@ export interface RouteFetchers {
   answerFollowUp?: PostFollowUp
   retryFollowUp?: PostFollowUp
   reopenFollowUp?: PostFollowUp
+  projects?: FetchProjects
   initiatives?: FetchInitiatives
   initiative?: FetchInitiative
   startDesign?: PostStartDesign
@@ -451,6 +456,16 @@ function pageRoutes(fetchers: RouteFetchers): RouteObject[] {
             retry: fetchers.retryFollowUp,
             reopen: fetchers.reopenFollowUp,
           }}
+        />
+      ),
+    },
+    {
+      path: "/projects",
+      element: (
+        <ProjectsPage
+          fetchList={fetchers.projects}
+          fetchChecks={fetchers.checksStatus}
+          saveChecks={fetchers.saveChecks}
         />
       ),
     },

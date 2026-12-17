@@ -19,13 +19,13 @@ import (
 // an unlisted one; this list makes that a visible edit instead of a silent
 // deletion from the generated TypeScript.
 var notGenerated = map[string]bool{
-	"AFKRequest": true, "AFKResult": true, "AddProjectRequest": true, "AddProjectResult": true,
+	"AFKRequest": true, "AFKResult": true,
 	"AskHookOption": true, "AskHookQuestion": true, "AskHookRequest": true, "AskHookResult": true,
 	"CPUSpikeResult": true, "ChangedRequest": true, "ConfigStatus": true, "DefaultHarnessStatus": true,
 	"Event": true, "Explanation": true, "Handshake": true, "History": true, "IterationInfo": true,
 	"LimitSample": true, "LimitsReportResult": true, "LockInfo": true, "NotifyChannel": true,
 	"NotifyRequest": true, "NotifyResult": true, "OneOffRequest": true,
-	"OneOffResult": true, "ProjectDefaultHarness": true, "ProjectInfo": true, "ProjectRequest": true,
+	"OneOffResult": true, "ProjectDefaultHarness": true, "ProjectRequest": true,
 	"ProjectResult": true, "QueueEntry": true, "QueueItem": true, "QueueRequest": true,
 	"QueueResult": true, "ReloadRecord": true, "ReloadResult": true, "RepairRequest": true,
 	"RepairResult": true, "Route": true, "SaveChecksRequest": true, "SaveChecksResult": true,

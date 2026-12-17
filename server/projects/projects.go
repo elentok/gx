@@ -23,6 +23,7 @@ import (
 	"github.com/elentok/gx/server/index"
 	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/settings"
+	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
 )
 
@@ -36,6 +37,9 @@ type RegistryBack interface {
 type Env struct {
 	TicketStore          string
 	StateDir             string
+	SessionsDir          string
+	ConversationsDir     string
+	ConfigPath           string
 	Env                  []string
 	Migrations           *migrations.Registry
 	Chat                 notify.ServerChatConfig
@@ -60,6 +64,7 @@ type Registry struct {
 	settings    *settings.Holder
 	chat        *notify.ServerChat
 	back        RegistryBack
+	publish     func(event string) // nil: nothing listens
 	unavailable unavailableNotes
 
 	worktreeDirsMu sync.Mutex
@@ -79,9 +84,19 @@ func (p *Registry) SetSavedCodexHome(saved func(tickets.Address) (string, error)
 	p.savedCodexHome = saved
 }
 
-// NewRegistry builds the Registry.
-func NewRegistry(cfg func() Env, log *slog.Logger, idx *index.Index, set *settings.Holder, chat *notify.ServerChat, back RegistryBack) *Registry {
-	return &Registry{cfg: cfg, log: log, idx: idx, settings: set, chat: chat, back: back}
+// NewRegistry builds the Registry. publish announces an event after a project
+// is added, removed or re-pathed; nil means nobody listens.
+func NewRegistry(cfg func() Env, log *slog.Logger, idx *index.Index, set *settings.Holder, chat *notify.ServerChat, back RegistryBack, publish func(event string)) *Registry {
+	return &Registry{cfg: cfg, log: log, idx: idx, settings: set, chat: chat, back: back, publish: publish}
+}
+
+// changed drops the project cache, then announces the change. It is a function,
+// not a method, to keep Registry under its method limit.
+func changed(p *Registry) {
+	p.cache().Invalidate()
+	if p.publish != nil {
+		p.publish(wire.EventProjectsChanged)
+	}
 }
 
 // NewMigrator builds the Migrator.

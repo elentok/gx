@@ -86,7 +86,7 @@ func latestManagerIn(t *testing.T, store string, claude, codex []commandlist.Mod
 		Models:   cache,
 		Prompter: sessprompt.New(sessprompt.Deps{Log: log}),
 		Settings: set,
-		Projects: projects.NewRegistry(func() projects.Env { return projects.Env{TicketStore: store} }, log, nil, set, nil, nil),
+		Projects: projects.NewRegistry(func() projects.Env { return projects.Env{TicketStore: store} }, log, nil, set, nil, nil, nil),
 	})
 }
 

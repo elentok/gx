@@ -9,8 +9,10 @@ import (
 	"path/filepath"
 	"sort"
 
+	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/ralphloop/merge"
 	"github.com/elentok/gx/ralphloop/runlog"
+	"github.com/elentok/gx/server/projects/builtin"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
 )
@@ -24,7 +26,7 @@ const (
 // migrated gives the channel that closes when the start-up migrations end.
 func Routes(idx func() *Index, migrated func() <-chan struct{}) []wire.Route {
 	return []wire.Route{
-		{Pattern: "GET /v1/projects", Handler: func(w http.ResponseWriter, r *http.Request) { idx().projects(w, r) }},
+		{Pattern: "GET /v1/projects", Web: wire.WebRead, Handler: func(w http.ResponseWriter, r *http.Request) { idx().projects(w, r) }},
 		{Pattern: "GET /v1/locks", Handler: func(w http.ResponseWriter, r *http.Request) { idx().locks(w, r) }},
 		{Pattern: "GET /v1/tickets/history", Handler: func(w http.ResponseWriter, r *http.Request) { idx().history(w, r) }},
 		{Pattern: "POST /v1/tickets/changed", Handler: func(w http.ResponseWriter, r *http.Request) { idx().ticketChanged(migrated)(w, r) }},
@@ -73,6 +75,7 @@ func (i *Index) ListProjects() ([]wire.ProjectInfo, error) {
 				p.VCS = *pf.VCS
 			}
 		}
+		p.BuiltIn = builtin.Is(name, p.VCS == config.VCSNone)
 		list = append(list, p)
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].Name < list[j].Name })

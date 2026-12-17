@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process"
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import type { Locator, Page } from "@playwright/test"
-import { expect, nav, test, toasts } from "./fixture"
+import { dismissToasts, epicsButton, expect, landed, nav, test, toasts } from "./fixture"
 
 const banner = (page: Page) => page.getByRole("region", nav("Missing check config"))
 
@@ -144,4 +144,130 @@ test("67. Set up checks, save to repo (and 68. save to project.json, 69. refused
   await expect(auto).toHaveCount(0)
   await expect(banner(page)).toHaveCount(0)
   expect(await missing(fixture, "auto")).toBe(false)
+})
+
+const noSideScroll = (page: Page, limit: number) =>
+  expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+    .toBeLessThanOrEqual(limit)
+
+// Vitest covers the rows, the marks and the dialogs' states; this flow needs the real server, real
+// folders and a real git repo, and the layout at phone width.
+test("266. Projects page journey", async ({ page, start }) => {
+  const fixture = await start("checks-missing")
+  await epicsButton(page).click()
+  await page.getByRole("menuitem", nav("Projects")).click()
+  await landed(page, /#\/projects$/, "Projects")
+  await expect(page.getByRole("button", nav("checks missing for auto"))).toBeVisible()
+  await expect(page.getByRole("button", nav("checks missing for demo"))).toBeVisible()
+
+  const addButton = page.getByRole("button", nav("Add project"))
+  await addButton.click()
+  const add = page.getByRole("dialog", nav("Add project"))
+  const field = add.getByRole("textbox", nav("Folder"))
+  await expect(field).toHaveValue(/\/$/)
+  const home = await field.inputValue()
+
+  // Real folders under HOME: a git repo with a test script, a plain folder, a hidden one, .ssh and a file.
+  const repo = join(home, "ppjrepo")
+  mkdirSync(repo)
+  writeFileSync(join(repo, "package.json"), JSON.stringify({ scripts: { test: "vitest run" } }))
+  const git = (...a: string[]) => execFileSync("git", ["-C", repo, ...a])
+  git("init", "-b", "main")
+  git("add", ".")
+  git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-m", "init")
+  mkdirSync(join(home, "ppjplain"))
+  mkdirSync(join(home, ".ppjhidden"), { recursive: true })
+  mkdirSync(join(home, ".ssh"), { recursive: true })
+  writeFileSync(join(home, "ppjfile.txt"), "x")
+
+  // Folders only: no file name, no .ssh, no hidden folder.
+  await field.fill(`${home}pp`)
+  const folders = add.getByRole("group", nav("Folders"))
+  await expect(folders.getByRole("button", nav("ppjrepo"))).toBeVisible()
+  await expect(folders.getByRole("button", nav("ppjplain"))).toBeVisible()
+  await expect(folders.getByRole("button", nav("ppjfile.txt"))).toHaveCount(0)
+  await field.fill(home)
+  await expect(folders.getByRole("button", nav("ppjrepo"))).toBeVisible()
+  await expect(folders.getByRole("button", nav(".ssh"))).toHaveCount(0)
+  await expect(folders.getByRole("button", nav(".ppjhidden"))).toHaveCount(0)
+
+  // Pick the repo and add: the checks dialog opens on its own with the test command found.
+  await field.fill(`${home}ppjr`)
+  await folders.getByRole("button", nav("ppjrepo")).click()
+  await expect(field).toHaveValue(`${repo}/`)
+  await add.getByRole("button", nav("Add")).click()
+  const setup = page.getByRole("dialog", nav("Set up checks · ppjrepo"))
+  await expect(setup).toBeVisible()
+  await expect(add).toHaveCount(0)
+  await expect(setup.getByRole("combobox", nav("Test command"))).toHaveValue("npm run test")
+  expect(await missing(fixture, "ppjrepo")).toBe(true)
+
+  // Save to project.json: the mark goes away.
+  await setup.getByRole("radio", { name: /Keep it in gx's project\.json/ }).check()
+  await setup.getByRole("button", nav("Save")).click()
+  await expect(setup).toHaveCount(0)
+  await expect(page.getByRole("button", nav("checks missing for ppjrepo"))).toHaveCount(0)
+  expect(await missing(fixture, "ppjrepo")).toBe(false)
+  await expect(page.getByRole("button", nav("checks missing for demo"))).toBeVisible()
+
+  // The same folder again is already added.
+  await dismissToasts(page)
+  await addButton.click()
+  await field.fill(repo)
+  await add.getByRole("button", nav("Add")).click()
+  await expect(toasts(page).filter({ hasText: "already added as ppjrepo" })).toBeVisible()
+  await expect(add).toHaveCount(0)
+
+  // A plain folder is refused inline and the dialog stays.
+  await dismissToasts(page)
+  await addButton.click()
+  await field.fill(join(home, "ppjplain"))
+  await add.getByRole("button", nav("Add")).click()
+  await expect(add.getByRole("alert")).toContainText(/not a git repo/i)
+  await expect(add).toBeVisible()
+  await add.getByRole("button", nav("Cancel")).click()
+  await expect(add).toHaveCount(0)
+
+  // A click on the row opens Epics filtered to that project.
+  await page.getByRole("button", { name: /^ppjrepo/ }).click()
+  await landed(page, /#\/epics$/, "Epics")
+  await page.getByRole("button", nav("Project")).click()
+  const list = page.getByRole("dialog", nav("Projects"))
+  await expect(list.getByRole("checkbox", nav("ppjrepo"))).toBeChecked()
+  await expect(list.getByRole("checkbox", nav("demo"))).not.toBeChecked()
+
+  // Settings lists the new project, which has no epics.
+  await page.goto(new URL("#/settings", page.url()).href)
+  const scope = page.getByRole("combobox", nav("Settings scope"))
+  await expect(scope.locator("option", { hasText: "Project: ppjrepo" })).toHaveCount(1)
+
+  // Phone width: the page and both dialogs fit.
+  await page.setViewportSize({ width: 390, height: 800 })
+  await page.goto(new URL("#/projects", page.url()).href)
+  await landed(page, /#\/projects$/, "Projects")
+  await noSideScroll(page, 390)
+  await addButton.click()
+  await expect(add).toBeVisible()
+  await expect
+    .poll(async () => {
+      const box = (await add.boundingBox())!
+      return box.x + box.width
+    })
+    .toBeLessThanOrEqual(390)
+  await expect.poll(() => add.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await noSideScroll(page, 390)
+  await add.getByRole("button", nav("Cancel")).click()
+  await expect(add).toHaveCount(0)
+  await page.getByRole("button", nav("checks missing for demo")).click()
+  const phone = page.getByRole("dialog", nav("Set up checks · demo"))
+  await expect(phone).toBeVisible()
+  await expect
+    .poll(async () => {
+      const box = (await phone.boundingBox())!
+      return box.x + box.width
+    })
+    .toBeLessThanOrEqual(390)
+  await expect.poll(() => phone.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await noSideScroll(page, 390)
 })

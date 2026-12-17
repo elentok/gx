@@ -40,7 +40,7 @@ func rootRefsFixture(t *testing.T) (*Scheduler, string) {
 		t.Fatal(err)
 	}
 	s := &Scheduler{SchedulerDeps: SchedulerDeps{Log: slog.New(slog.NewTextHandler(io.Discard, nil)), TicketStore: store}}
-	s.Projects = projects.NewRegistry(func() projects.Env { return projects.Env{TicketStore: store} }, s.Log, nil, &settings.Holder{}, nil, nil)
+	s.Projects = projects.NewRegistry(func() projects.Env { return projects.Env{TicketStore: store} }, s.Log, nil, &settings.Holder{}, nil, nil, nil)
 	buildMerger(s)
 	return s, repo
 }

@@ -13,7 +13,7 @@ Most expose `Routes()`; the root implements their `Host` or `Deps`; they never i
 - `server/wire/`: wire types, consts, pure methods (no behaviour, no import of `server`)
 - `server/wire/ops/`: data-only wire types (schedules, cleanup, settings page, restart, web info, design drafts),
   generated to `webui/src/generated/ops.ts`, re-exported by `server.ts`;
-  also ask-hook, Default harness and project add types (web-unused, not generated)
+  also ask-hook and Default harness types (web-unused, not generated)
 - `server/schedules/`: per-machine Schedule state in the state dir
   (machine id, switch, baseline with forward-only `Advance`, skip log of newest 10, cleanup; scheduler comes later)
 - `server/broker/`: SSE event broker and throttle (imports `wire` only)

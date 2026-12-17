@@ -52,7 +52,7 @@ func mergedInvestigation(t *testing.T, body string, followUps string) (*Recovery
 	env := projects.Env{TicketStore: store}
 	var set settings.Holder
 	set.Store(&settings.Settings{RecoverySettings: config.RecoveryConfig{FollowUps: followUps}})
-	s := New(Deps{Log: log, Settings: &set, Projects: projects.NewRegistry(func() projects.Env { return env }, log, nil, &set, nil, nil)})
+	s := New(Deps{Log: log, Settings: &set, Projects: projects.NewRegistry(func() projects.Env { return env }, log, nil, &set, nil, nil, nil)})
 	return s, store, tickets.Address{Project: "proj", Epic: "epic-a", ID: "02"}, path
 }
 

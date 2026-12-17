@@ -35,7 +35,7 @@ func TestApplyLaunchNote_TrunkConflictNoteIsWrittenToTheStore(t *testing.T) {
 	for _, codex := range []bool{false, true} {
 		l := NewLauncher(LauncherDeps{Projects: projects.NewRegistry(
 			func() projects.Env { return projects.Env{TicketStore: store} },
-			slog.New(slog.NewTextHandler(io.Discard, nil)), nil, &settings.Holder{}, nil, nil)})
+			slog.New(slog.NewTextHandler(io.Discard, nil)), nil, &settings.Holder{}, nil, nil, nil)})
 		_, noteFile, err := l.applyLaunchNote(a, note, codex, nil)
 		if err != nil {
 			t.Fatal(err)

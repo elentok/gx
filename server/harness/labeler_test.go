@@ -39,7 +39,7 @@ func TestSessionRecordedStatsTranscriptPathDirectly(t *testing.T) {
 	if err := os.WriteFile(path, []byte("{}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	reg := projects.NewRegistry(func() projects.Env { return projects.Env{Env: []string{"HOME=" + home}} }, nil, nil, nil, nil, nil)
+	reg := projects.NewRegistry(func() projects.Env { return projects.Env{Env: []string{"HOME=" + home}} }, nil, nil, nil, nil, nil, nil)
 	h := &Harness{projects: reg}
 	if !h.sessionRecordedUncached(tickets.Address{}, runlog.IterationSession{Agent: agent.AgentClaude, Cwd: cwd, Session: "sess-1"}, false) {
 		t.Fatal("transcript at the cwd slug not found")
@@ -136,7 +136,7 @@ func TestJudgeEarlierRunHarness_CodexReadsItsHome(t *testing.T) {
 	}
 	judge := tickets.Address{Project: "p", Epic: "e", ID: "01"}
 	personHome := t.TempDir()
-	reg := projects.NewRegistry(func() projects.Env { return projects.Env{Env: []string{"CODEX_HOME=" + personHome}} }, nil, nil, nil, nil, nil)
+	reg := projects.NewRegistry(func() projects.Env { return projects.Env{Env: []string{"CODEX_HOME=" + personHome}} }, nil, nil, nil, nil, nil, nil)
 	reg.SetSavedCodexHome(func(a tickets.Address) (string, error) {
 		if a == judge {
 			return judgeHome, nil
@@ -155,7 +155,7 @@ func TestJudgeEarlierRunHarness_CodexReadsItsHome(t *testing.T) {
 // found for a recent run once the 15 s TTL passes, never for an old run.
 func TestSessionRecordedOldRunSkipsGlob(t *testing.T) {
 	home := t.TempDir()
-	reg := projects.NewRegistry(func() projects.Env { return projects.Env{Env: []string{"HOME=" + home}} }, nil, nil, nil, nil, nil)
+	reg := projects.NewRegistry(func() projects.Env { return projects.Env{Env: []string{"HOME=" + home}} }, nil, nil, nil, nil, nil, nil)
 	h := &Harness{projects: reg}
 	now := time.Now()
 	recent := runlog.IterationSession{Agent: agent.AgentClaude, Cwd: "/work/a", Session: "recent", Started: now}

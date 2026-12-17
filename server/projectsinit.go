@@ -11,7 +11,8 @@ import (
 func (s *Server) projectsEnvOf() projects.Env {
 	c := &s.cfg
 	env := projects.Env{
-		TicketStore: c.TicketStore, StateDir: c.StateDir, Env: c.Env, Migrations: c.Migrations,
+		TicketStore: c.TicketStore, StateDir: c.StateDir, Env: c.Env,
+		SessionsDir: c.SessionsDir, ConversationsDir: c.ConversationsDir, ConfigPath: c.ConfigPath, Migrations: c.Migrations,
 		Chat: c.Chat, GuardPoll: c.GuardPoll, RefreshSkills: c.RefreshSkills,
 		InstallDeps: c.InstallDeps, RateLimitResetBuffer: c.RateLimitResetBuffer, RunnerWait: c.RunnerWait, Sleep: c.Sleep,
 	}
@@ -25,7 +26,8 @@ func (s *Server) projectsEnvOf() projects.Env {
 // initProjects builds the projects Registry, Migrator and Checks from the
 // Server's own fields. Tests that build a bare Server call it too.
 func (s *Server) initProjects() {
-	s.projects = projects.NewRegistry(s.projectsEnvOf, s.log, s.idx, &s.settings, s.chat, projectsBack{s})
+	s.projects = projects.NewRegistry(s.projectsEnvOf, s.log, s.idx, &s.settings, s.chat, projectsBack{s},
+		func(event string) { s.events.Publish(event, "") })
 	s.migrator = projects.NewMigrator(s.projectsEnvOf, s.log, projectsBack{s})
 	s.checks = projects.NewChecks(s.projectsEnvOf, s.projects, s.guards)
 }

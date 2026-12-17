@@ -356,6 +356,20 @@ const rows: Row[] = [
     marker: "No follow-ups yet.",
   },
   {
+    name: "projects loading",
+    pattern: "/projects",
+    path: "/projects",
+    fetchers: { projects: never },
+    marker: "Loading projects",
+  },
+  {
+    name: "projects failed",
+    pattern: "/projects",
+    path: "/projects",
+    fetchers: { projects: failing },
+    marker: "Could not load the projects",
+  },
+  {
     name: "initiatives loading",
     pattern: "/initiatives",
     path: "/initiatives",

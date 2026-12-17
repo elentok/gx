@@ -25,7 +25,7 @@ func TestCodexHomeOf_IsTheSavedHomeElseThePersons(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			reg := NewRegistry(func() Env { return Env{Env: []string{"HOME=" + home}} }, nil, nil, nil, nil, nil)
+			reg := NewRegistry(func() Env { return Env{Env: []string{"HOME=" + home}} }, nil, nil, nil, nil, nil, nil)
 			reg.SetSavedCodexHome(tc.hook)
 			if got, err := reg.CodexHomeOf(addr); err != nil || got != tc.want {
 				t.Errorf("CodexHomeOf = %q, %v; want %q", got, err, tc.want)

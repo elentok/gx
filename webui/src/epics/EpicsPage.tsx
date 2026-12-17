@@ -29,7 +29,7 @@ import { useFetched } from "../useFetched"
 import { useFetchedReady } from "../useReady"
 import { useWorkspaces } from "../workspaces/useActiveWorkspace"
 import { EpicCard } from "./EpicCard"
-import { useEpicList, type FetchEpicList } from "./list"
+import { projectsOf, useEpicList, type FetchEpicList } from "./list"
 import { activeProjectFilter, readStoredProjects, writeStoredProjects } from "./storedProjects"
 import { sectionsOf, type Section } from "./view"
 
@@ -147,10 +147,7 @@ export function EpicsPage({
   const [storedProjects, setStoredProjects] = useState(readStoredProjects)
   const now = usePageClock((list?.epics ?? []).some((e) => e.time_kind && e.time_start))
   const searching = query.trim() !== ""
-  // Every project, even one with no epics yet; the epics' own projects cover an older server.
-  const projects = [
-    ...new Set([...(list?.projects ?? []), ...(list?.epics ?? []).map((e) => e.project)]),
-  ].sort()
+  const projects = projectsOf(list)
   const filterProjects = activeProjectFilter(storedProjects, projects)
   const missing = (checks?.projects ?? []).filter(
     (p) => p.missing && (filterProjects === undefined || filterProjects.includes(p.project)),
