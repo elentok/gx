@@ -88,7 +88,7 @@ func TestSessionPrompt_PromoteRefusals(t *testing.T) {
 				t.Fatal(err)
 			}
 			return res
-		}, wire.ReasonSessionUnknown},
+		}, wire.ReasonSessionQueue},
 		"continue and promote": {func() wire.SessionResult {
 			return promptAs(t, f, wire.SessionPromptRequest{ID: f.id, Promote: true, Continue: true})
 		}, wire.ReasonSessionBadRequest},
