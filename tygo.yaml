@@ -84,6 +84,7 @@ packages:
     output_path: "webui/src/generated/diffwire.ts"
     include_files:
       - diff.go
+      - comments.go
     enum_style: "union"
   - path: "github.com/elentok/gx/server/wire/epicslice"
     output_path: "webui/src/generated/epicslice.ts"

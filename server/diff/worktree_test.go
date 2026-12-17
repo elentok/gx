@@ -93,6 +93,9 @@ func TestWorktreePlainChat(t *testing.T) {
 
 	got := worktree(t, h, "chat:"+id)
 	assertSnapshot(t, h, got, base, wt)
+	if got.Branch != "feature" {
+		t.Errorf("branch = %q, want feature", got.Branch)
+	}
 
 	after, _ := os.ReadFile(indexPath)
 	afterStat, _ := os.Stat(indexPath)
@@ -129,6 +132,9 @@ func TestWorktreeDesign(t *testing.T) {
 	}
 	if files := statuses(t, h, got); files["a.txt"] == "" {
 		t.Errorf("files = %v, want a.txt", files)
+	}
+	if got.Branch != "epic-design" {
+		t.Errorf("branch = %q, want epic-design", got.Branch)
 	}
 }
 
@@ -238,8 +244,12 @@ func TestWorktreeTargetLabel(t *testing.T) {
 		"design:epic":            "epic",
 		"ticket:proj:epic/01":    "proj:epic/01",
 	} {
-		if got := worktree(t, h, target).TargetLabel; got != want {
-			t.Errorf("%s target_label = %q, want %q", target, got, want)
+		got := worktree(t, h, target)
+		if got.TargetLabel != want {
+			t.Errorf("%s target_label = %q, want %q", target, got.TargetLabel, want)
+		}
+		if got.Reason != "" && got.Branch != "" {
+			t.Errorf("%s answer with reason %q carries branch %q", target, got.Reason, got.Branch)
 		}
 	}
 }

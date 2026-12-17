@@ -13,14 +13,23 @@ import { withKeys } from "../uniqueKeys"
 import { Button } from "../ui/button/Button"
 import { useKeyedFetch } from "../useKeyedFetch"
 import type { DiffBlobsBody, FetchDiffBlob, FetchDiffCommitPatches, FetchDiffPatch } from "./api"
-import { DiffBody, type DiffView, type GapExpandClick } from "./DiffBody"
+import { type BodyAnnotation, DiffBody, type DiffView, type GapExpandClick } from "./DiffBody"
 import { type PageCursor, partCursor, usePartRows } from "./useCursorBinding"
 import { BinaryBody, isBinaryFile } from "./ImageDiff"
 
-export type PatchRange = { project: string; firstSha: string; secondSha: string }
+export type PatchRange = {
+  project: string
+  firstSha: string
+  secondSha: string
+  /** The uncommitted row is picked: the whole-range patch is the uncommitted view. */
+  uncommitted?: boolean
+}
 
 /** A whole-range patch has no label; a narrowed view has one part per commit, labelled by subject. */
-export type PatchPart = { label?: string; text: string }
+export type PatchPart = { label?: string; sha?: string; text: string; uncommitted?: boolean }
+
+/** The box (or later a card) drawn in part `part`, under one of its lines. */
+export type PartAnnotation = BodyAnnotation & { part: number }
 
 /** Sticks to the top of the diff pane; the tree row carries the status and counts. */
 function PathLine({ file }: { file: DiffFile }) {
@@ -78,7 +87,9 @@ function Body({
   cursor,
   expandRef,
   onGapExpand,
+  annotations,
 }: {
+  annotations?: PartAnnotation[]
   onParts?: (parts: PatchPart[]) => void
   onGapExpand?: (part: number, click: GapExpandClick) => void
   cursor?: PageCursor
@@ -101,10 +112,10 @@ function Body({
   const fresh = useKeyedFetch<PatchPart[]>(key, () =>
     commits && fetchCommitPatches
       ? fetchCommitPatches(range.project, range.firstSha, range.secondSha, file.path, commits).then(
-          (ps) => ps.map((p) => ({ label: p.subject, text: p.patch })),
+          (ps) => ps.map((p) => ({ label: p.subject, sha: p.sha, text: p.patch })),
         )
       : fetchPatch(range.project, range.firstSha, range.secondSha, file.path).then((text) => [
-          { text },
+          { text, uncommitted: range.uncommitted },
         ]),
   )
   // The page builds the cursor's row model from these; it keeps them while a refetch reloads.
@@ -159,6 +170,7 @@ function Body({
             cursor={cursor && partCursor(cursor, partRows.get(i), i)}
             expandRef={cursor?.rows[cursor.head]?.part === i ? expandRef : undefined}
             onGapExpand={onGapExpand && ((click) => onGapExpand(i, click))}
+            annotations={annotations?.filter((a) => a.part === i)}
           />
         </Box>
       ))}
@@ -198,8 +210,12 @@ export function DiffFileCard(props: {
   onParts?: (parts: PatchPart[]) => void
   /** A click on an expand control of part `part`, by mouse or by `o`. */
   onGapExpand?: (part: number, click: GapExpandClick) => void
+  /** The open comment box and the saved cards, each drawn under its line in its part. */
+  annotations?: PartAnnotation[]
   /** The new file's line count, once its blobs are loaded; the trailing gap needs it. */
   onNewLineCount?: (count: number) => void
+  /** Both sides' text, once loaded, so a Comment can quote the lines of an expanded gap. */
+  onBlobs?: (blobs: DiffBlobsBody) => void
   /** The page's cursor; a card that shows no rows (binary, collapsed, loading) draws none. */
   cursor?: PageCursor
   /** Filled with what `o` does for this card: load a collapsed file, else expand next to the cursor. */
@@ -219,9 +235,11 @@ export function DiffFileCard(props: {
     }
   }, [pageExpand, collapsed])
   const reportLines = useLatest(props.onNewLineCount)
+  const reportBlobs = useLatest(props.onBlobs)
   const loadBlobs = useCallback(
     () =>
       fetchBlob(range.project, range.firstSha, range.secondSha, file.path).then((blobs) => {
+        reportBlobs.current?.(blobs)
         const text = blobs.new.text ?? ""
         reportLines.current?.(text === "" ? 0 : text.replace(/\n$/, "").split("\n").length)
         return blobs

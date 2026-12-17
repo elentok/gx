@@ -87,6 +87,7 @@ export type DiffSource = {
   failed: boolean
   /** The source's own call has not answered yet. */
   pending: boolean
+  /** The Fix prompt's `Target:` line: a worktree's branch, else its label. */
   target: string
   /** Untracked files the snapshot skipped. */
   leftOut: number
@@ -212,7 +213,7 @@ export function useDiffData(
         // A worktree call that failed has no files to show, whatever an older answer left behind.
         failed: !!worktreeFetch && "failed" in worktreeFetch,
         pending: !!project && !worktreeFetch,
-        target: targetName,
+        target: answer?.branch || targetName,
         leftOut: noWorktree ? 0 : (answer?.left_out ?? 0),
         uncommitted: !!answer?.uncommitted,
       }

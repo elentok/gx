@@ -622,17 +622,107 @@ test("Worktree diff targets", async ({ page, start }) => {
     )
     await expect(treeFile(page, WT_MODIFIED)).toBeVisible()
   })
+
+  const area = page.getByTestId("diff-area")
+  const hints = page.getByTestId("diff-hints")
+  const box = page.getByTestId("comment-box")
+  const field = box.locator("textarea")
+  const cards = area.getByTestId("comment-card")
+  const focus = () => page.evaluate(() => window.dispatchEvent(new Event("focus")))
+  const chatComments = async () =>
+    (
+      JSON.parse(
+        await fixture.cli(
+          "server",
+          "diff-comments",
+          `chat:${wt.chat.id}`,
+          "--project",
+          "demo",
+          "--json",
+        ),
+      ) as { targets: { key: string; comments: { text: string }[] }[] }
+    ).targets
+
+  await test.step("a chat worktree gets a Comment", async () => {
+    await openWorktree(page, `chat:${wt.chat.id}`)
+    await treeFile(page, WT_MODIFIED).click()
+    await expect(area).toHaveAttribute("data-file", WT_MODIFIED)
+    await expect.poll(() => cursorCell(page)).not.toBeNull()
+    await page.keyboard.press("c")
+    await expect(field).toBeFocused()
+    await page.keyboard.type("Why was this edited?")
+    await page.keyboard.press("Control+Enter")
+    await expect(box).toHaveCount(0)
+    await expect(cards.filter({ hasText: "Why was this edited?" })).toBeVisible()
+  })
+
+  await test.step("a focus refetch keeps the cursor, the range and an unsaved draft", async () => {
+    await page.keyboard.press("j")
+    await page.keyboard.press("v")
+    await page.keyboard.press("j")
+    await expect(hints).toContainText("end range")
+    const cursorText = (await cursorCell(page))!
+    await page.keyboard.press("c")
+    await expect(field).toBeFocused()
+    await page.keyboard.type("Unsaved over the refetch")
+    await focus()
+    await expect(field).toHaveValue("Unsaved over the refetch")
+    await expect(area).toHaveAttribute("data-file", WT_MODIFIED)
+    await cursorVisible(page, cursorText)
+    await expect(cards.filter({ hasText: "Why was this edited?" })).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(box).toHaveCount(0)
+    await expect(hints).toContainText("end range")
+  })
+
+  await test.step("story 46: a new commit and a refetch keep the Comment under the same key", async () => {
+    const before = await chatComments()
+    const key = before.find((t) => t.comments.some((c) => c.text === "Why was this edited?"))!.key
+    writeFileSync(join(wt.chat.path, "after-comment.txt"), "later\n")
+    git(wt.chat.path, "add", "after-comment.txt")
+    git(
+      wt.chat.path,
+      "-c",
+      "user.name=t",
+      "-c",
+      "user.email=t@t",
+      "commit",
+      "-m",
+      "commit after the Comment",
+    )
+    await focus()
+    await expect(treeFile(page, "after-comment.txt")).toBeVisible()
+    await expect(cards.filter({ hasText: "Why was this edited?" })).toBeVisible()
+    const after = await chatComments()
+    expect(after.find((t) => t.key === key)?.comments.map((c) => c.text)).toContain(
+      "Why was this edited?",
+    )
+  })
 })
 
 // Where the cursor shows: Pierre draws it in a shadow root, so it is found by its bar (an inset shadow).
-const cursorCell = (page: Page) =>
+// A saved Comment's gutter bar is a purple inset shadow, the cursor's a blue one: a cell is told apart by the colour.
+const CURSOR_TOKEN = "tone-running-fg"
+const COMMENT_TOKEN = "kind-design-fg"
+const cellsBarred = (page: Page, token: string) =>
   page
     .getByTestId("diff-area")
     .locator("[data-line]")
-    .evaluateAll((cells) => {
-      const c = cells.find((el) => getComputedStyle(el).boxShadow !== "none")
-      return c ? (c.textContent ?? "").trim() : null
-    })
+    .evaluateAll((cells, name) => {
+      const probe = document.createElement("i")
+      probe.style.color = `var(--chakra-colors-${name})`
+      document.body.append(probe)
+      const colour = getComputedStyle(probe).color
+      probe.remove()
+      return cells
+        .filter((el) => getComputedStyle(el).boxShadow.includes(colour))
+        .map((el) => (el.textContent ?? "").trim())
+    }, token)
+
+const cursorCell = async (page: Page) => (await cellsBarred(page, CURSOR_TOKEN))[0] ?? null
+
+/** The texts of the rows with a saved Comment's bar. */
+const barred = (page: Page) => cellsBarred(page, COMMENT_TOKEN)
 
 /** The cursor row's box against the pane and the sticky path line, read together in one frame. */
 const cursorFrame = (page: Page) =>
@@ -640,7 +730,12 @@ const cursorFrame = (page: Page) =>
     .getByTestId("diff-area")
     .locator("[data-line]")
     .evaluateAll((cells) => {
-      const c = cells.find((el) => getComputedStyle(el).boxShadow !== "none")
+      const probe = document.createElement("i")
+      probe.style.color = "var(--chakra-colors-tone-running-fg)"
+      document.body.append(probe)
+      const colour = getComputedStyle(probe).color
+      probe.remove()
+      const c = cells.find((el) => getComputedStyle(el).boxShadow.includes(colour))
       if (!c) return null
       const r = c.getBoundingClientRect()
       const pane = document.querySelector('[data-testid="diff-pane"]')!.getBoundingClientRect()
@@ -674,7 +769,7 @@ async function pickFile(page: Page, filter: string, path: string) {
 
 test("Keyboard review", async ({ page, start }) => {
   await page.setViewportSize({ width: 1400, height: 900 })
-  await start("epic-diff", { reloads: 1, shape: "merged" })
+  const fixture = await start("epic-diff", { reloads: 1, shape: "merged" })
   const area = page.getByTestId("diff-area")
   const hints = page.getByTestId("diff-hints")
   const views = page.getByTestId("view-toggle")
@@ -798,5 +893,214 @@ test("Keyboard review", async ({ page, start }) => {
           ),
       )
       .toBe(true)
+  })
+
+  const CLAIM = "internal/queue/claim.go"
+  const box = page.getByTestId("comment-box")
+  const field = box.locator("textarea")
+  const cards = area.getByTestId("comment-card")
+  const copyPrompt = page.getByTestId("copy-prompt")
+  const readClipboard = () => page.evaluate(() => navigator.clipboard.readText())
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
+
+  /** Moves the cursor with `j` until it is on the row with `text`. */
+  async function jumpTo(text: string) {
+    for (let i = 0; i < 30 && (await cursorCell(page)) !== text; i++) await page.keyboard.press("j")
+    await cursorIs(page, text)
+  }
+
+  await test.step("c opens the box, Esc drops the draft, Ctrl+Enter saves a card and a gutter bar", async () => {
+    await pickFile(page, "claim", CLAIM)
+    await cursorIs(page, "// claim 40")
+    await jumpTo("// claim added 46")
+    await expect(cards).toHaveCount(2)
+    await page.keyboard.press("c")
+    await expect(box).toBeVisible()
+    await expect(field).toBeFocused()
+    await page.keyboard.type("Dropped draft")
+    await page.keyboard.press("Escape")
+    await expect(box).toHaveCount(0)
+    await expect(cards).toHaveCount(2)
+
+    await page.keyboard.press("c")
+    await expect(field).toBeFocused()
+    await expect(field).toHaveValue("")
+    await page.keyboard.type("Guard the last added line.")
+    // The row under the cursor stays on screen next to the open box.
+    await cursorVisible(page, "// claim added 46")
+    await page.keyboard.press("Control+Enter")
+    await expect(box).toHaveCount(0)
+    await expect(cards).toHaveCount(3)
+    await expect(cards.filter({ hasText: "Guard the last added line." })).toContainText(
+      "New side, lines 46",
+    )
+    // The purple bar covers the saved lines: with the cursor away, line 46 still draws a bar.
+    for (let i = 0; i < 3; i++) await page.keyboard.press("k")
+    await cursorIs(page, "// claim added 43")
+    await expect.poll(() => barred(page)).toContain("// claim added 46")
+    await cursorVisible(page, "// claim added 43")
+  })
+
+  await test.step("A blank text is refused and a text over the cap keeps the draft with the reason", async () => {
+    await page.keyboard.press("c")
+    await expect(field).toBeFocused()
+    await page.keyboard.press("Control+Enter")
+    await expect(box).toBeVisible()
+    await expect(cards).toHaveCount(3)
+    const long = "x".repeat(10_001)
+    await field.fill(long)
+    await page.keyboard.press("Control+Enter")
+    await expect(box).toContainText("The comment text is too long (10,000 characters at most).")
+    await expect(field).toHaveValue(long)
+    await expect(cards).toHaveCount(3)
+    await cursorVisible(page, "// claim added 43")
+    await page.keyboard.press("Escape")
+    await expect(box).toHaveCount(0)
+  })
+
+  const second = await page.context().newPage()
+  await test.step("A second page sees a saved Comment without a reload, and a reload keeps it", async () => {
+    await second.goto(page.url())
+    await expect(second.getByTestId("diff-header")).toBeVisible()
+    await expect(second.getByTestId("diff-area")).toHaveAttribute("data-file", CLAIM)
+    await expect(second.getByTestId("diff-area").getByTestId("comment-card")).toHaveCount(3)
+    await page.keyboard.press("c")
+    await expect(field).toBeFocused()
+    await page.keyboard.type("Seen by the other page.")
+    await page.keyboard.press("Control+Enter")
+    await expect(cards).toHaveCount(4)
+    await expect(
+      second.getByTestId("comment-card").filter({ hasText: "Seen by the other page." }),
+    ).toBeVisible()
+    await expect(second.getByTestId("comment-card")).toHaveCount(4)
+
+    await page.reload()
+    await expect(area).toHaveAttribute("data-file", CLAIM)
+    await expect(cards).toHaveCount(4)
+    await expect(cards.filter({ hasText: "Seen by the other page." })).toBeVisible()
+    await expect(cards.filter({ hasText: "Guard the last added line." })).toBeVisible()
+  })
+  await second.close()
+
+  await test.step("Copy prompt is disabled with no Comments, and y and a click copy the Fix prompt", async () => {
+    await go(page, `#/archive/${ARCHIVED}`)
+    await page.getByRole("link", { name: "View diff" }).click()
+    await expect(page.getByTestId("diff-header")).toBeVisible()
+    await expect(copyPrompt).toBeDisabled()
+    await go(page, `#/e/${EPIC}`)
+    await page.getByRole("link", { name: "View diff" }).click()
+    await expect(copyPrompt).toBeEnabled()
+    await expect(area).toHaveAttribute("data-file", /.+/)
+    await pickFile(page, "claim", CLAIM)
+    await expect(cards).toHaveCount(4)
+
+    // Built from the Fix prompt rules in the spec, never from the page.
+    const fixBlock = (n: number, from: number, to: number, quoted: string[], text: string) =>
+      [`## ${n}. ${CLAIM}, new side, lines ${from}-${to}`, "```", ...quoted, "```", text].join("\n")
+    const expected = [
+      "Fix the review comments below. Each comment gives a file, a line range, the quoted lines and the Person's text. Change only what a comment asks for. When done, run the project's checks and list the comments you did not fix, with a reason.",
+      `Target: ${EPIC}`,
+      fixBlock(
+        1,
+        42,
+        42,
+        ["// claim 42"],
+        "Every early return below leaves the mutex locked. Add defer q.mu.Unlock().",
+      ),
+      fixBlock(2, 43, 43, ["// claim added 43"], "Seen by the other page."),
+      fixBlock(
+        3,
+        44,
+        45,
+        ["// claim added 44", "// claim added 45"],
+        "Wrap ErrUnknown with the id so the log says which ticket was missing.",
+      ),
+      fixBlock(4, 46, 46, ["// claim added 46"], "Guard the last added line."),
+    ].join("\n\n")
+
+    await page.evaluate(() => navigator.clipboard.writeText("nothing yet"))
+    await page.keyboard.press("y")
+    await expect.poll(readClipboard).toBe(expected)
+    await page.evaluate(() => navigator.clipboard.writeText("nothing yet"))
+    await copyPrompt.click()
+    await expect.poll(readClipboard).toBe(expected)
+  })
+
+  await test.step("A draft on the big file refocuses after a far scroll, and a click on the box padding keeps focus", async () => {
+    await pickFile(page, "big", BIG_FILE)
+    await page.keyboard.press("o")
+    await cursorIs(page, "// generated 1")
+    await page.keyboard.press("c")
+    await expect(field).toBeFocused()
+    await page.keyboard.type("Big file draft")
+    // A large file scrolls inside its own virtualized box: the tallest scroller under the area.
+    const scrollTo = (end: boolean) =>
+      area.evaluate((root, toEnd) => {
+        const all = (node: Element): Element[] => [
+          node,
+          ...[...(node.shadowRoot?.children ?? []), ...node.children].flatMap(all),
+        ]
+        const scrollers = all(root).filter(
+          (el) =>
+            el.scrollHeight > el.clientHeight * 3 &&
+            /auto|scroll/.test(getComputedStyle(el).overflowY),
+        )
+        for (const el of scrollers) el.scrollTop = toEnd ? el.scrollHeight : 0
+      }, end)
+    await scrollTo(true)
+    // The real library keeps the box's element in the DOM while its row is far away; it only leaves the view.
+    await expect(box).not.toBeInViewport()
+    await scrollTo(false)
+    await expect(box).toBeInViewport()
+    await expect(field).toBeFocused()
+    await expect(field).toHaveValue("Big file draft")
+    await box.click({ position: { x: 3, y: 3 } })
+    await expect(field).toBeFocused()
+    await cursorVisible(page, "// generated 1")
+    await page.keyboard.press("Escape")
+    await expect(box).toHaveCount(0)
+  })
+
+  await test.step("A Comment written in a narrowed view carries the commit and shows only there", async () => {
+    await disclosure.getByRole("button", { name: /^\d+ commits?$/ }).click()
+    await stamped.click()
+    await expect(stamped).toHaveAttribute("aria-current", "true")
+    await expect(area).toHaveAttribute("data-file", BIG_FILE)
+    const load = area.getByRole("button", { name: "Load diff" })
+    await expect(load).toBeVisible()
+    await page.keyboard.press("o")
+    await expect(load).toHaveCount(0)
+    await cursorVisible(page, /^\/\/ generated \d+$/)
+    await page.keyboard.press("c")
+    await expect(field).toBeFocused()
+    await page.keyboard.type("Narrowed view comment.")
+    await page.keyboard.press("Control+Enter")
+    const narrowed = cards.filter({ hasText: "Narrowed view comment." })
+    await expect(narrowed).toBeVisible()
+    await disclosure.getByRole("button", { name: /^All commits/ }).click()
+    await expect(stamped).not.toHaveAttribute("aria-current", "true")
+    await expect(area).toHaveAttribute("data-file", BIG_FILE)
+    await cursorVisible(page, /^\/\/ generated \d+$/)
+    await expect(narrowed).toHaveCount(0)
+  })
+
+  await test.step("gx server diff-comments prints the new Comments and exits 0", async () => {
+    const out = JSON.parse(
+      await fixture.cli("server", "diff-comments", `epic:${EPIC}`, "--project", "demo", "--json"),
+    ) as { targets: { comments: Record<string, unknown>[] }[] }
+    const comments = out.targets.flatMap((t) => t.comments)
+    expect(comments).toContainEqual(
+      expect.objectContaining({
+        path: CLAIM,
+        side: "new",
+        startLine: 46,
+        endLine: 46,
+        quoted: ["// claim added 46"],
+        text: "Guard the last added line.",
+      }),
+    )
+    const narrowedComment = comments.find((c) => c.text === "Narrowed view comment.")
+    expect(narrowedComment).toMatchObject({ path: BIG_FILE, side: "new" })
+    expect(narrowedComment?.commit).toMatch(/^[0-9a-f]{7,40}$/)
   })
 })

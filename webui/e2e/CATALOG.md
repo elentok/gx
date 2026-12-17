@@ -175,7 +175,9 @@ The `worktree-diff` scenario seeds one target for each way a Worktree diff opens
 `testutil/gxfixture/spec/worktreediff.go` and `worktreediffedges.go`). Chats: `chat` (worktree off `main` with a rename,
 a commit and every kind of uncommitted file) and `clone` (a separate clone). Queue agent: `ticket` (claimed, its
 iteration worktree). `design` is a Design chat and `fix_agent` a Fix agent in the trunk checkout (edits only).
-`unclaimed` is a ticket address with no worktree. Edge states, each with its own
+`unclaimed` is a ticket address with no worktree. `comment` is the ID of the one stored Comment, on `chat`
+(`src/added.txt`, new line 1). The `epic-diff` shape `merged` stores two Comments on `widgets-impl`
+(`internal/queue/claim.go`, new line 42 and new lines 44-45). Edge states, each with its own
 worktree and a chat on it: `capped` (501 untracked files git does not ignore, plus a committed tracked change),
 `oversize` (`big/huge.txt` one byte over `MaxBlobBytes` and a small `big/small.txt`,
 both untracked) and `clean` (no changes, HEAD at its merge-base with `main`: "No changes since <base>"). Paused tickets
@@ -1741,7 +1743,13 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     body for the untracked PNG, the commit list ending with "Uncommitted changes" and narrowing to the five uncommitted
     files, a reload keeps the worktree, and the worktree's `git status --porcelain`, index mtime and sha are unchanged);
   - a Design and a claimed ticket (chip and tree, the ticket's narrowing to its one uncommitted file);
-  - 390 px on the claimed ticket (Files and Diff tabs, chip and commits row inside the viewport, no sideways scroll).
+  - 390 px on the claimed ticket (Files and Diff tabs, chip and commits row inside the viewport, no sideways scroll);
+  - the Show diff action opens each agent's worktree;
+  - a chat worktree gets a Comment (`c`, `Ctrl+Enter`) and shows its card;
+  - the cursor moves, a range is started and a draft holds unsaved text; a window `focus` refetch keeps the cursor row
+    (visible), the range and the draft, and the card stays;
+  - story 46: a new commit in the worktree and a refetch still list the Comment, and `gx server diff-comments --json`
+    on the fixture server prints it under the same target key.
 - **Keyboard review:**
   - scenario `epic-diff` (one declared reload, shape `merged`), 1400 px, Unified then Split. Steps, each a `test.step`:
   - `j` and `k` move the cursor row, `v` then `j` opens a range (the hint bar shows "end range") and `Shift+j` extends
@@ -1753,7 +1761,18 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
   - narrowing to a ticket keeps the cursor row visible (the file is loaded again with `o`);
   - Split view: `j` walks the deleted lines, then the added lines of `claim.go`;
   - Wrap off on the 700-character line of `docs/guide.md`: after the jump the code boxes and the pane keep
-    `scrollLeft` at 0.
+    `scrollLeft` at 0;
+  - `c` on the cursor opens the box (focused), `Esc` drops the draft, `Ctrl+Enter` saves a card and the purple gutter
+    bar, and the cursor row stays visible next to the box and the cards;
+  - a blank text is refused, a text over 10,000 characters keeps the draft and shows the reason;
+  - a second page sees a Comment saved in the first without a reload, and a reload keeps the Comments;
+  - Copy prompt is disabled on the archived epic (no Comments); on the epic `y` and a click each copy the exact Fix
+    prompt (clipboard read);
+  - a draft on the big file leaves the view on a far scroll, keeps its text and takes focus again on return; a click
+    on the box padding keeps focus;
+  - a Comment written in a narrowed view shows only there (gone under All commits);
+  - `gx server diff-comments --json` on the fixture server prints the new Comments (file, side, lines, quoted lines,
+    text, and the commit of the narrowed one).
 
 - **`draft-history.e2e.ts` Draft history popup:**
   - scenario `draft-history` (one flow, one reload). Parts, in order, each a `test.step`: Design draft page (the History

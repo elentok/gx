@@ -2,6 +2,11 @@ package webflows
 
 import (
 	"context"
+	"encoding/json"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -11,7 +16,9 @@ import (
 	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/diffwire"
 	"github.com/elentok/gx/testutil/gxfixture/output"
+	"github.com/elentok/gx/testutil/gxfixture/spec/epicdiff"
 	"github.com/elentok/gx/testutil/gxfixture/spec/wtd"
 )
 
@@ -50,6 +57,82 @@ func assertFullDirtyState(t *testing.T, dir string) {
 func commitsPast(t *testing.T, dir, base string) int {
 	t.Helper()
 	return len(strings.Fields(gitIn(t, dir, "rev-list", base+"..HEAD")))
+}
+
+// storedComments reads a target's Comments through the read route, over the server socket.
+func storedComments(t *testing.T, stateDir, target string) []diffwire.DiffComment {
+	t.Helper()
+	sock := server.SocketPath(stateDir)
+	cl := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "unix", sock)
+	}}}
+	resp, err := cl.Get("http://gx/v1/diff/comments?" + url.Values{"project": {"demo"}, "target": {target}}.Encode())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var got diffwire.DiffComments
+	if err := json.NewDecoder(resp.Body).Decode(&got); err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET comments %s: status %d, err %v", target, resp.StatusCode, err)
+	}
+	if len(got.Targets) != 1 {
+		t.Fatalf("GET comments %s: %d targets, want 1", target, len(got.Targets))
+	}
+	return got.Targets[0].Comments
+}
+
+// fileLines is lines start..end (1-based) of text.
+func fileLines(text string, start, end int) []string {
+	return strings.Split(text, "\n")[start-1 : end]
+}
+
+func TestEpicDiffMergedSeedsComments(t *testing.T) {
+	t.Parallel()
+	r := startWith(t, "epic-diff", nil, "--shape", "merged")
+	claim := gitIn(t, r.Repo(), "show", "main:"+epicdiff.EpicDiffClaimFile)
+	got := storedComments(t, r.StateDir, "epic:demo:"+epicdiff.EpicDiffEpic)
+	want := []struct {
+		start, end int
+		text       string
+	}{
+		{42, 42, "Every early return below leaves the mutex locked. Add defer q.mu.Unlock()."},
+		{44, 45, "Wrap ErrUnknown with the id so the log says which ticket was missing."},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %d comments, want %d: %+v", len(got), len(want), got)
+	}
+	for i, w := range want {
+		c := got[i]
+		if c.Path != epicdiff.EpicDiffClaimFile || c.Side != "new" || c.StartLine != w.start || c.EndLine != w.end || c.Text != w.text {
+			t.Errorf("comment %d = %+v, want lines %d-%d with text %q", i+1, c, w.start, w.end, w.text)
+		}
+		if lines := fileLines(claim, w.start, w.end); !slices.Equal(c.Quoted, lines) {
+			t.Errorf("comment %d quotes %q, claim.go holds %q", i+1, c.Quoted, lines)
+		}
+	}
+}
+
+func TestWorktreeDiffSeedsOneComment(t *testing.T) {
+	t.Parallel()
+	r := start(t, "worktree-diff")
+	w := r.WorktreeDiff
+	got := storedComments(t, r.StateDir, "chat:"+w.Chat.ID)
+	if len(got) != 1 || got[0].ID != w.Comment {
+		t.Fatalf("chat target comments = %+v, want the one with id %q", got, w.Comment)
+	}
+	c := got[0]
+	file, err := os.ReadFile(filepath.Join(w.Chat.Path, c.Path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Side != "new" || !slices.Equal(c.Quoted, fileLines(string(file), c.StartLine, c.EndLine)) {
+		t.Errorf("comment %+v does not quote %s", c, c.Path)
+	}
+	for name, other := range map[string]output.WorktreeTarget{"clone": w.Clone, "ticket": w.Ticket, "design": w.Design, "capped": w.Capped} {
+		if n := len(storedComments(t, r.StateDir, "chat:"+other.ID)); n != 0 {
+			t.Errorf("%s target has %d comments, want 0", name, n)
+		}
+	}
 }
 
 // Large: the diff of a real worktree against real git state cannot be seen by a unit test.

@@ -63,7 +63,7 @@ func startStamped(t *testing.T, epics map[string]string, sha string) (*servertes
 		}
 	}
 	servertest.SetProjectRepoNoAutoMerge(t, store, project, repo)
-	return servertest.StartWithStore(t, store), repo
+	return servertest.StartWithStore(t, store, servertest.WithTestHolder()), repo
 }
 
 func write(t *testing.T, repo, name string, data []byte) {

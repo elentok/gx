@@ -11,10 +11,11 @@ import (
 
 func TestServerDiff_VerbsHaveTheirFlags(t *testing.T) {
 	for verb, flags := range map[string][]string{
-		"diff-files":   {"json", "project", "commits"},
-		"diff-patch":   {"json", "project", "commits"},
-		"diff-commits": {"json", "project"},
-		"diff-blob":    {"json", "project"},
+		"diff-files":    {"json", "project", "commits"},
+		"diff-patch":    {"json", "project", "commits"},
+		"diff-commits":  {"json", "project"},
+		"diff-blob":     {"json", "project"},
+		"diff-comments": {"json", "project"},
 	} {
 		c, _, err := serverParent(Deps{}).Find([]string{verb})
 		if err != nil || c.RunE == nil {
@@ -73,6 +74,20 @@ func TestServerDiff_CommitsTextPrintsTheTrailerAddress(t *testing.T) {
 	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
 	if len(lines) != 2 || !strings.HasPrefix(lines[0], "proj:epic/01\tabc") || !strings.HasPrefix(lines[1], "-\tdef") {
 		t.Errorf("output = %q", buf.String())
+	}
+}
+
+func TestServerDiff_CommentsTextListsEachCommentWithItsLines(t *testing.T) {
+	var buf bytes.Buffer
+	c := diffwire.DiffComments{Targets: []diffwire.DiffCommentTarget{{
+		Key: "k", Label: "epic x",
+		Comments: []diffwire.DiffComment{{ID: "c1", Path: "a.go", StartLine: 3, EndLine: 5, Text: "why?"}},
+	}}}
+	if err := printDiffComments(&buf, c); err != nil {
+		t.Fatal(err)
+	}
+	if want := "epic x (1 comments)\nc1\ta.go:3-5\twhy?\n"; buf.String() != want {
+		t.Errorf("output = %q, want %q", buf.String(), want)
 	}
 }
 

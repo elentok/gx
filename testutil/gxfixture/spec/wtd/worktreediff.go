@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elentok/gx/server/diffcomments"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil/agentfake"
@@ -27,8 +28,10 @@ const (
 	WorktreeDiffRenamed    = "src/renamed.txt"
 	WorktreeDiffDeleted    = "src/gone.txt"
 	WorktreeDiffNew        = "notes/new.txt"
-	WorktreeDiffIgnored    = "debug.log"
-	WorktreeDiffPNG        = "shot.png"
+	// WorktreeDiffAdded is committed in the chat worktree with the one line "added".
+	WorktreeDiffAdded   = "src/added.txt"
+	WorktreeDiffIgnored = "debug.log"
+	WorktreeDiffPNG     = "shot.png"
 )
 
 // Names of the worktree-diff scenario.
@@ -163,7 +166,7 @@ func Scenario() spec.Scenario {
 		w := &repoGit{git: git, repo: chat, err: g.err}
 		w.run("mv", WorktreeDiffRenamedOld, WorktreeDiffRenamed)
 		w.commit("Rename the old file")
-		w.write("src/added.txt", "added\n")
+		w.write(WorktreeDiffAdded, "added\n")
 		w.commit("Add a file")
 		w.dirty()
 		g.run("clone", "-q", repo, filepath.Join(root, wtdCloneDir))
@@ -246,6 +249,14 @@ func worktreeDiffPostStart(env output.PostStartEnv) (*output.WorktreeDiffOutput,
 		switch si.Dir {
 		case filepath.Join(env.Root, wtdChatDir):
 			out.Chat = output.WorktreeTarget{ID: si.ID, Path: si.Dir}
+			c, err := diffcomments.Open(env.StateDir).Add(project, wtdChatDir, diffcomments.Comment{
+				Target: diffcomments.ChatKey(project, si.ID), Path: WorktreeDiffAdded, Side: "new",
+				StartLine: 1, EndLine: 1, Quoted: []string{"added"}, Text: "Say what was added.",
+			})
+			if err != nil {
+				return nil, err
+			}
+			out.Comment = c.ID
 		case filepath.Join(env.Root, wtdCloneDir):
 			out.Clone = output.WorktreeTarget{ID: si.ID, Path: si.Dir}
 		case filepath.Join(env.Root, wtdCappedDir):

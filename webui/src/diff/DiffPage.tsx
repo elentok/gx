@@ -29,6 +29,7 @@ import {
   fetchDiffCommits,
   fetchDiffPatch,
   fetchDiffWorktree,
+  type DiffBlobsBody,
   type DiffFilesResult,
   type FetchDiffBlob,
   type FetchDiffCommitPatches,
@@ -39,6 +40,18 @@ import {
 } from "./api"
 import { CommitList, TRUNCATED_TEXT } from "./CommitList"
 import type { DiffView } from "./DiffBody"
+import type { CommentDraft } from "./commentDraft"
+import {
+  type AddCommentResult,
+  type AddDiffComment,
+  addDiffComment,
+  type FetchDiffComments,
+  fetchDiffComments,
+} from "./commentsApi"
+import type { MatchPage } from "./commentMatch"
+import { useCommentDraft } from "./useCommentDraft"
+import { useReviewComments } from "./useReviewComments"
+import type { DiffComment } from "../generated/diffwire"
 import { DiffFileCard, type PatchPart, type PatchRange } from "./DiffFileCard"
 import { DiffHintBar } from "./DiffHintBar"
 import { buildModel, expandGap, partInputs, type Expansions, type Row } from "./rowModel"
@@ -116,6 +129,29 @@ function ViewToggle({ view, onChange }: { view: DiffView; onChange: (v: DiffView
         </chakra.button>
       ))}
     </Box>
+  )
+}
+
+function CopyPromptButton({ disabled, onCopy }: { disabled: boolean; onCopy: () => void }) {
+  return (
+    <chakra.button
+      data-testid="copy-prompt"
+      type="button"
+      disabled={disabled}
+      onClick={onCopy}
+      h="32px"
+      px="3"
+      fontSize="xs"
+      borderRadius="box"
+      bg="surface.raised"
+      color="text.dim"
+      _disabled={{ opacity: 0.5, cursor: "not-allowed" }}
+    >
+      Copy prompt{" "}
+      <Box as="kbd" fontFamily="mono" color="text.muted">
+        y
+      </Box>
+    </chakra.button>
   )
 }
 
@@ -309,7 +345,15 @@ function FilesBrowser({
   selectedPath,
   onSelect,
   phone,
+  save,
+  comments,
+  matchPage,
 }: {
+  /** Posts a draft as a Comment of this view. */
+  save: (d: CommentDraft) => Promise<AddCommentResult>
+  /** The target's saved Comments, and what the page knows of its narrowings. */
+  comments: DiffComment[]
+  matchPage: MatchPage
   files: DiffFile[]
   /** The unfiltered, un-narrowed file count: the filter's show rule reads this. */
   totalFiles: number
@@ -379,10 +423,35 @@ function FilesBrowser({
   const expandRef = useRef<(() => void) | null>(null)
   const cursor = useDiffCursor(rows, selected, () => expandRef.current?.())
   const cursorKey = useLatest(cursor.onKey)
+
+  const blobsRef = useRef<{ file: string; blobs: DiffBlobsBody } | undefined>(undefined)
+  const { openBox, annotations } = useCommentDraft({
+    blobs: () => {
+      const b = blobsRef.current
+      return b && b.file === selected ? b.blobs : undefined
+    },
+    rows,
+    head: cursor.head,
+    anchor: cursor.anchor,
+    selected,
+    loaded,
+    comments,
+    matchPage,
+    save,
+  })
+  const openBoxRef = useLatest(openBox)
+
   // A layout effect, so the keys work as soon as the files are on screen.
   useLayoutEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (skipsKeys(e)) return
+      const control = (e.target as Element | null)?.closest?.("button, a, [role=tab]")
+      if ((e.key === "Enter" || e.key === " ") && control) return
+      if (e.key === "c" || e.key === "Enter") {
+        e.preventDefault()
+        openBoxRef.current()
+        return
+      }
       if (cursorKey.current(e)) return
       if (e.key === "n") stepRef.current(1)
       else if (e.key === "p") stepRef.current(-1)
@@ -449,6 +518,9 @@ function FilesBrowser({
                 ),
               }))
             }
+            onBlobs={(blobs) => {
+              blobsRef.current = { file: selectedFile.path, blobs }
+            }}
             onNewLineCount={(newLineCount) =>
               setExpansion((prev) => ({
                 regions: new Map(),
@@ -458,6 +530,7 @@ function FilesBrowser({
             }
             cursor={{ rows, head: cursor.head, anchor: cursor.anchor, select: cursor.select }}
             expandRef={expandRef}
+            annotations={annotations}
           />
         )}
         {rows.length > 0 && <DiffHintBar mode={cursor.mode} limit={cursor.limit} />}
@@ -612,7 +685,11 @@ export function DiffPage({
   fetchCommitPatches = fetchDiffCommitPatches,
   fetchEpic = fetchEpicDetail,
   fetchArchivedEpic = fetchArchivedEpicDetail,
+  addComment = addDiffComment,
+  fetchComments = fetchDiffComments,
 }: {
+  addComment?: AddDiffComment
+  fetchComments?: FetchDiffComments
   fetchWorktree?: FetchDiffWorktree
   fetchFiles?: FetchDiffFiles
   fetchPatch?: FetchDiffPatch
@@ -701,6 +778,17 @@ export function DiffPage({
       ? fresh.value.files
       : undefined
   const shown = loadedFiles ? (wanted ? narrowedFiles : loadedFiles.files) : undefined
+  const { comments, matchPage, save, copyPrompt } = useReviewComments({
+    url,
+    source,
+    returned,
+    narrowing,
+    wanted,
+    uncommittedPicked,
+    files: loadedFiles?.files,
+    addComment,
+    fetchComments,
+  })
   return (
     <DetailPage fill title={{ kind: "Diff", name: url.epic }}>
       <Box data-testid="diff-header">
@@ -758,6 +846,7 @@ export function DiffPage({
           }
           actions={
             <Box display="flex" alignItems="center" gap="2">
+              <CopyPromptButton disabled={!comments.length} onCopy={copyPrompt} />
               <WrapToggle wrap={wrap} onChange={changeWrap} />
               <ViewToggle view={view} onChange={changeView} />
             </Box>
@@ -796,6 +885,7 @@ export function DiffPage({
             project,
             firstSha: (uncommittedRange ?? loadedFiles).first_sha,
             secondSha: (uncommittedRange ?? loadedFiles).second_sha,
+            uncommitted: !!uncommittedRange,
           }}
           fetchPatch={fetchPatch}
           fetchBlob={fetchBlob}
@@ -804,6 +894,9 @@ export function DiffPage({
           selectedPath={url.file}
           onSelect={(file) => setParams(diffQuery({ ...url, file }))}
           phone={device === "phone"}
+          save={save}
+          comments={comments}
+          matchPage={matchPage}
         />
       ) : null}
     </DetailPage>

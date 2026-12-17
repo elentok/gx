@@ -12,10 +12,10 @@ import (
 
 	"github.com/elentok/gx/git/rangediff"
 	"github.com/elentok/gx/ralphloop/merge"
+	"github.com/elentok/gx/server/diffcomments"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/diffwire"
 	"github.com/elentok/gx/tickets"
-	"github.com/elentok/gx/tickets/ticketgit"
 )
 
 // Deps is what the Diff routes need from the root. All are required.
@@ -31,6 +31,10 @@ type Deps struct {
 	Session func(id string) (ref SessionRef, ok bool)
 	// DesignWorktree is where a map's Design worktree lives, existing or not.
 	DesignWorktree func(project, epic string) (string, error)
+	// Comments stores the Comments written on a Diff page.
+	Comments *diffcomments.Store
+	// Publish emits an event on the server's stream.
+	Publish func(wire.Event)
 }
 
 // Diff serves the Diff routes.
@@ -56,6 +60,11 @@ func Routes(get func() *Diff) []wire.Route {
 		read("GET /v1/diff/commits", (*Diff).Commits),
 		read("GET /v1/diff/blob", (*Diff).Blob),
 		read("GET /v1/diff/worktree", (*Diff).Worktree),
+		read("GET /v1/diff/comments", (*Diff).ListComments),
+		{
+			Pattern: "POST /v1/diff/comments", Web: wire.WebWrite,
+			WebHandler: func(w http.ResponseWriter, r *http.Request) { get().AddComment(w, r) },
+		},
 	}
 }
 
@@ -63,16 +72,8 @@ func Routes(get func() *Diff) []wire.Route {
 // with no repo is an error response, never another project's repo.
 func (d *Diff) repoDir(w http.ResponseWriter, r *http.Request) (project, dir string, ok bool) {
 	project = r.URL.Query().Get("project")
-	if project == "" {
-		http.Error(w, "project is required", http.StatusBadRequest)
-		return "", "", false
-	}
-	dir = ticketgit.ProjectRepoRoot(d.TicketStore, project)
-	if dir == "" {
-		http.Error(w, "unknown project or project has no repo: "+project, http.StatusNotFound)
-		return "", "", false
-	}
-	return project, dir, true
+	dir, ok = d.projectRepo(w, project)
+	return project, dir, ok
 }
 
 // stamped reports whether sha is the RangeBase or RangeTip of one of the

@@ -1056,6 +1056,15 @@ shown as added. The base is the merge-base with **Trunk** for a chat or a **Desi
 the base gx gave the ticket at claim time for a queue agent.
 _Avoid_: working-tree diff, live diff.
 
+**Comment** — a plain-text note the Person writes on a line range, on the old or new side of one file
+of a **Diff page**, with the quoted lines stored beside it.
+
+**Diff target** — what a **Diff page** shows and what **Comment**s belong to. Its key is the epic
+address when the page shows an epic, else the worktree id (`chat:<id>`, `design:<slug>`,
+`ticket:<address>`), else the two refs as typed.
+
+**Fix prompt** — the text Copy prompt puts on the clipboard.
+
 **Show diff** — the entity action that opens the **Diff page** for a chat, a Design, a ticket or an
 epic. A chat or a Design opens its **Worktree diff**. A claimed ticket opens its queue agent's
 **Worktree diff**, and a done ticket opens its commits. An epic opens its **Epic range**.

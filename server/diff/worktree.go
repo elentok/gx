@@ -211,6 +211,16 @@ func realPath(p string) string {
 	return p
 }
 
+// currentBranch is dir's branch, or "" on a detached HEAD: git prints "HEAD" or
+// the lookup fails.
+func currentBranch(dir string) string {
+	branch, err := git.CurrentBranch(dir)
+	if err != nil || branch == "HEAD" {
+		return ""
+	}
+	return branch
+}
+
 func (d *Diff) snapshot(project, repo string, tg target) (diffwire.DiffWorktree, error) {
 	dir, base, baseName := tg.dir, tg.base, tg.baseName
 	if base == "" {
@@ -236,7 +246,7 @@ func (d *Diff) snapshot(project, repo string, tg target) (diffwire.DiffWorktree,
 		return diffwire.DiffWorktree{}, err
 	}
 	return diffwire.DiffWorktree{
-		BaseSHA: base, BaseLabel: baseName + "@" + short(base), HeadSHA: head,
+		Branch: currentBranch(dir), BaseSHA: base, BaseLabel: baseName + "@" + short(base), HeadSHA: head,
 		SnapshotSHA: snap.SHA, Uncommitted: snap.Dirty, LeftOut: snap.LeftOut,
 	}, nil
 }

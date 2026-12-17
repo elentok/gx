@@ -53,6 +53,8 @@ type Deps struct {
 	Log *slog.Logger
 	// RekeySession rewrites a Session's ticket and fix_of through rekey.
 	RekeySession func(id string, rekey func(ticket, fixOf string) (string, string)) error
+	// RekeyComments moves the Comment keys of epic address from to `to`.
+	RekeyComments func(project, from, to string) error
 	// Tracked reports whether the run registry still tracks a ticket's run.
 	Tracked func(address string) bool
 }
@@ -530,6 +532,12 @@ func (a *Archive) rekey(epicOf func(string) string, from, to string) error {
 			continue
 		}
 		a.d.Events.Publish(wire.EventSessionChanged, si.ID)
+	}
+	if a.d.RekeyComments != nil {
+		project, _, _ := strings.Cut(from, ":")
+		if err := a.d.RekeyComments(project, from, to); err != nil {
+			errs = append(errs, fmt.Errorf("re-key comments: %w", err))
+		}
 	}
 	return errors.Join(errs...)
 }

@@ -43,6 +43,7 @@ import (
 	"github.com/elentok/gx/server/devbuild"
 	"github.com/elentok/gx/server/devvite"
 	"github.com/elentok/gx/server/diff"
+	"github.com/elentok/gx/server/diffcomments"
 	"github.com/elentok/gx/server/disk"
 	"github.com/elentok/gx/server/drafthistory"
 	"github.com/elentok/gx/server/epics"
@@ -152,16 +153,18 @@ type Server struct {
 	afk        *queue.AFK
 	rest       *rest.Runner
 	workspaces *workspaces.Store
-	oneOffs    *queue.OneOffs
-	budget     *budget.Budget
-	tokens     *tokenledger.Ledger
-	webPerf    *webperf.Store
-	limits     *limits.Limits
-	stats      *stats.Stats
-	statsPins  *stats.Pins
-	diff       *diff.Diff
-	tips       *tips.Tips
-	judges     *judges.Judges
+	// diffComments is shared by the Diff routes and the archive re-key.
+	diffComments *diffcomments.Store
+	oneOffs      *queue.OneOffs
+	budget       *budget.Budget
+	tokens       *tokenledger.Ledger
+	webPerf      *webperf.Store
+	limits       *limits.Limits
+	stats        *stats.Stats
+	statsPins    *stats.Pins
+	diff         *diff.Diff
+	tips         *tips.Tips
+	judges       *judges.Judges
 	// judgeQuestions latches the notice that Judge questions wait.
 	judgeQuestions judgeQuestions
 	events         *broker.Broker
@@ -618,6 +621,7 @@ func New(cfg Config) (*Server, error) {
 	s.sessions = newManager(s)
 	s.webAttach = webattach.New(s.sessions, cfg.WebAttachIdle)
 	s.chatDrafts = newChatDrafts(s)
+	s.diffComments = diffcomments.Open(cfg.StateDir)
 	s.archive = newArchive(s)
 	s.sessions.Maps.OnDesignStart = members{s}.clearHold
 	s.sessions.OnSessionGone = func(id string, removed bool) {
@@ -645,6 +649,8 @@ func New(cfg Config) (*Server, error) {
 			return ref, true
 		},
 		DesignWorktree: designs.Worktrees{Projects: s.projects}.Path,
+		Comments:       s.diffComments,
+		Publish:        s.events.PublishEvent,
 	})
 	s.prompt.GiveSessions(s.sessions)
 	s.rec.GiveSessions(s.sessions)

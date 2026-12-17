@@ -75,6 +75,27 @@ func newServerDiffWorktreeCmd(d Deps) *cobra.Command {
 		}, printDiffWorktree)
 }
 
+func newServerDiffCommentsCmd(d Deps) *cobra.Command {
+	return newDiffCmd(d, "diff-comments <kind>:<id>", "list the Comments saved on a Diff target", 1, false,
+		func(ctx context.Context, cl *apiclient.Client, project string, a, _ []string) (diffwire.DiffComments, error) {
+			return cl.Reads.DiffComments(ctx, project, a[0])
+		}, printDiffComments)
+}
+
+func printDiffComments(w io.Writer, c diffwire.DiffComments) error {
+	for _, t := range c.Targets {
+		if _, err := fmt.Fprintf(w, "%s (%d comments)\n", t.Label, len(t.Comments)); err != nil {
+			return err
+		}
+		for _, cm := range t.Comments {
+			if _, err := fmt.Fprintf(w, "%s\t%s:%d-%d\t%s\n", cm.ID, cm.Path, cm.StartLine, cm.EndLine, cm.Text); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 func printDiffWorktree(w io.Writer, t diffwire.DiffWorktree) error {
 	if t.Reason != "" {
 		_, err := fmt.Fprintf(w, "no worktree diff: %s\n", t.Reason)

@@ -317,6 +317,14 @@ func (r *Reads) DiffWorktree(ctx context.Context, project, target string) (diffw
 	return d, err
 }
 
+// DiffComments lists the Comments saved on a "<kind>:<id>" target.
+func (r *Reads) DiffComments(ctx context.Context, project, target string) (diffwire.DiffComments, error) {
+	q := url.Values{"project": {project}, "target": {target}}
+	var d diffwire.DiffComments
+	err := r.t.get(ctx, "/v1/diff/comments?"+q.Encode(), &d)
+	return d, err
+}
+
 // Tips returns the tips for the server machine's OS.
 func (r *Reads) Tips(ctx context.Context) ([]wire.Tip, error) {
 	var l []wire.Tip

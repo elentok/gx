@@ -14,6 +14,8 @@ type WorktreeTarget struct {
 type WorktreeDiffOutput struct {
 	// Chat is a plain chat in a worktree of the project repo.
 	Chat WorktreeTarget `json:"chat"`
+	// Comment is the ID of the one stored Comment, on the Chat target.
+	Comment string `json:"comment"`
 	// Ticket is a claimed ticket: its iteration worktree and Queue agent chat.
 	Ticket WorktreeTarget `json:"ticket"`
 	// Design is a Design chat in its Design worktree.

@@ -9,8 +9,10 @@ import (
 
 	gitpkg "github.com/elentok/gx/git"
 	"github.com/elentok/gx/ralphloop/merge"
+	"github.com/elentok/gx/server/diffcomments"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/testutil/gxfixture/limitseed"
+	"github.com/elentok/gx/testutil/gxfixture/output"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
 )
 
@@ -101,6 +103,7 @@ func EpicDiffScenario(shape string) (spec.Scenario, bool) {
 			sc.Archived[0].Meta = mergedMeta("archived_at: 2026-02-11T10:00:00Z\nrange_base: " + oldBase + "\nrange_tip: " + oldTip + "\n")
 			return nil
 		}
+		sc.PostStart = seedEpicComments
 	case "unstamped", "empty", "missing-sha":
 		sc.Epics = []epic{
 			{Project: project, Name: EpicDiffMap},
@@ -151,6 +154,26 @@ func EpicDiffScenario(shape string) (spec.Scenario, bool) {
 		return scenario{}, false
 	}
 	return sc, true
+}
+
+// seedEpicComments stores the two Comments of the merged shape on the epic target.
+// They quote the lines of claim.go that mergedRange writes: new line 42 is an
+// original line, new lines 44-45 are two of the four added ones.
+func seedEpicComments(env output.PostStartEnv) (*output.WorktreeDiffOutput, error) {
+	store := diffcomments.Open(env.StateDir)
+	for _, c := range []diffcomments.Comment{
+		{Path: EpicDiffClaimFile, Side: "new", StartLine: 42, EndLine: 42, Quoted: []string{"// claim 42"},
+			Text: "Every early return below leaves the mutex locked. Add defer q.mu.Unlock()."},
+		{Path: EpicDiffClaimFile, Side: "new", StartLine: 44, EndLine: 45, Quoted: []string{"// claim added 44", "// claim added 45"},
+			Text: "Wrap ErrUnknown with the id so the log says which ticket was missing."},
+	} {
+		// The Diff page asks for the project-qualified address, as its URL carries it.
+		c.Target = diffcomments.EpicKey(project, project+":"+EpicDiffEpic)
+		if _, err := store.Add(project, EpicDiffEpic, c); err != nil {
+			return nil, err
+		}
+	}
+	return nil, nil
 }
 
 // epicDiffGit makes the scenario's commits; the first failure sticks and

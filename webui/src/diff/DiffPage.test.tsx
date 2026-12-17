@@ -10,9 +10,11 @@ import type {
   FetchDiffPatch,
   FetchDiffWorktree,
 } from "./api"
+import type { AddDiffComment } from "./commentsApi"
 import { COMMITS, filesForCommits, renderDiff } from "./renderDiff.testutil"
 
 afterEach(() => {
+  pierre.hideAnnotations = false
   cleanup()
   vi.restoreAllMocks()
 })
@@ -29,25 +31,39 @@ const files = (n: number, over: Partial<DiffRange> = {}): DiffFilesResult => ({
   files: { ...range(over), files: Array.from({ length: n }, () => file) },
 })
 
-const pierre = vi.hoisted(() => ({ last: undefined as Record<string, unknown> | undefined }))
+const pierre = vi.hoisted(() => ({
+  last: undefined as Record<string, unknown> | undefined,
+  /** The real library removes an annotation's row when it is far away. */
+  hideAnnotations: false,
+}))
 // The real package defines the diffs-container element, which jsdom cannot construct.
 vi.mock("@pierre/diffs", () => ({ registerCustomCSSVariableTheme: vi.fn() }))
 vi.mock("@pierre/diffs/react", () => ({
   useVirtualizer: () => undefined,
   PatchDiff: (p: Record<string, unknown>) => {
     pierre.last = p
+    const annotations = (p.lineAnnotations ?? []) as unknown[]
+    const render = p.renderAnnotation as (a: unknown) => unknown
     // The real library draws into a shadow root; the page looks up the cursor's row there.
-    return createElement("diffs-container", {
-      "data-testid": "pierre",
-      "data-patch": p.patch as string,
-      ref: (el: HTMLElement | null) => {
-        if (!el || el.shadowRoot) return
-        el.attachShadow({ mode: "open" }).innerHTML =
-          `<div data-expand-index="1"><div role="button" data-expand-button data-expand-up></div><div role="button" data-expand-button data-expand-down></div></div>` +
-          `<div data-additions>${[1, 2, 3, 4, 5].map((n) => `<span data-line="${n}"></span>`).join("")}</div>` +
-          `<div data-unified>${[1, 2, 3, 4, 5].map((n) => `<span data-line="${n}" data-line-type="${n === 1 ? "context" : "change-addition"}"></span>`).join("")}</div>`
+    return createElement(
+      "diffs-container",
+      {
+        "data-testid": "pierre",
+        "data-patch": p.patch as string,
+        ref: (el: HTMLElement | null) => {
+          if (!el || el.shadowRoot) return
+          el.attachShadow({ mode: "open" }).innerHTML =
+            `<div data-expand-index="1"><div role="button" data-expand-button data-expand-up></div><div role="button" data-expand-button data-expand-down></div></div>` +
+            `<div data-additions>${[1, 2, 3, 4, 5].map((n) => `<span data-line="${n}"></span>`).join("")}</div>` +
+            `<div data-unified>${[1, 2, 3, 4, 5].map((n) => `<span data-line="${n}" data-line-type="${n === 1 ? "context" : "change-addition"}"></span>`).join("")}</div>`
+        },
       },
-    })
+      pierre.hideAnnotations
+        ? null
+        : annotations.map((a, i) =>
+            createElement("div", { key: i, "data-annotation": "" }, render(a) as never),
+          ),
+    )
   },
 }))
 const scrolls: unknown[] = []
@@ -1152,4 +1168,290 @@ test("a worktree refetch scrolls the cursor row into view once, after the new pa
   const settled = scrolls.length
   await new Promise((r) => setTimeout(r, 100))
   expect(scrolls).toHaveLength(settled)
+})
+
+// Comment box. The faked library draws the one annotation the page asks for, so the box is the view.
+const saved = { kind: "saved" as const, comment: {} as never }
+const boxPage = async (add: AddDiffComment = vi.fn(async () => saved)) => {
+  render(OPEN, async () => TREE(), undefined, withPatch, { diffAddComment: add })
+  await screen.findByTestId("diff-hints")
+  return add
+}
+const boxText = () => screen.getByRole("textbox", { name: /^Comment on/ }) as HTMLTextAreaElement
+const typed = (text: string) => fireEvent.change(boxText(), { target: { value: text } })
+const ctrlEnter = () => fireEvent.keyDown(boxText(), { key: "Enter", ctrlKey: true })
+
+test("c and Enter each open a labelled box naming file, side and lines; Esc drops the draft", async () => {
+  await boxPage()
+  expect(pierre.last?.lineAnnotations).toEqual([])
+  expect(screen.queryByTestId("comment-box")).toBeNull()
+  press("j")
+  press("j")
+  press("c")
+  expect(screen.getByRole("textbox", { name: "Comment on src/a.go, new side, line 2" })).toBe(
+    document.activeElement,
+  )
+  expect(pierre.last?.lineAnnotations).toEqual([
+    { side: "additions", lineNumber: 2, metadata: null },
+  ])
+  fireEvent.keyDown(document.activeElement as Element, { key: "Escape" })
+  expect(screen.queryByTestId("comment-box")).toBeNull()
+  press("Enter")
+  expect(boxText().labels?.[0]?.textContent).toContain("Comment on src/a.go")
+})
+
+test("Ctrl+Enter posts the lines and quoted lines recorded at open; blank text posts nothing", async () => {
+  const add = await boxPage()
+  press("j")
+  press("j")
+  press("v")
+  press("j")
+  press("c")
+  typed("  ")
+  ctrlEnter()
+  expect(add).not.toHaveBeenCalled()
+  typed("  looks wrong ")
+  ctrlEnter()
+  await waitFor(() => expect(screen.queryByTestId("comment-box")).toBeNull())
+  expect(add).toHaveBeenCalledTimes(1)
+  expect(add).toHaveBeenCalledWith({
+    project: "gx",
+    target: "refs",
+    first: "main",
+    second: "dev",
+    path: "src/a.go",
+    side: "new",
+    startLine: 2,
+    endLine: 3,
+    quoted: ["new2", "new3"],
+    text: "looks wrong",
+  })
+})
+
+test("a refusal shows its reason under the text and keeps the draft", async () => {
+  await boxPage(vi.fn(async () => ({ kind: "refused" as const, reason: "comment too long" })))
+  press("c")
+  typed("hello")
+  ctrlEnter()
+  await screen.findByText("comment too long")
+  expect(boxText().value).toBe("hello")
+})
+
+test("a refetch that removes the draft's lines keeps the text, and a save posts the lines recorded at open", async () => {
+  const two = ["@@ -1,1 +1,4 @@", " ctx", "+n2", "+n3", "+n4", ""].join("\n")
+  const one = ["@@ -1,1 +1,2 @@", " ctx", "+n2", ""].join("\n")
+  const add = vi.fn(async () => saved)
+  let n = 1
+  render(
+    WORKTREE,
+    async () => ({
+      kind: "files",
+      files: { ...range({ second_sha: `b${n}` }), files: [{ ...file, path: "a.go" }] },
+    }),
+    undefined,
+    async (_p, _a, second) => (second === "b1" ? two : one),
+    { diffWorktree: async () => snap(n), diffAddComment: add },
+  )
+  await screen.findByTestId("diff-hints")
+  press("j")
+  press("j")
+  press("j")
+  press("c")
+  typed("keep me")
+  n = 2
+  focus()
+  await waitFor(() => expect(screen.getByTestId("pierre").getAttribute("data-patch")).toBe(one))
+  // Line 4 is gone: the box sits at the end of the file's rows and still holds the text.
+  await waitFor(() =>
+    expect(pierre.last?.lineAnnotations).toEqual([
+      { side: "additions", lineNumber: 2, metadata: null },
+    ]),
+  )
+  expect(boxText().value).toBe("keep me")
+  ctrlEnter()
+  await waitFor(() => expect(add).toHaveBeenCalled())
+  expect(add).toHaveBeenCalledWith(
+    expect.objectContaining({
+      target: "ticket:gx:e-impl/03",
+      startLine: 4,
+      endLine: 4,
+      quoted: ["n4"],
+      text: "keep me",
+    }),
+  )
+})
+
+test("a draft stays when its file is switched away and comes back", async () => {
+  await boxPage()
+  press("c")
+  typed("kept")
+  press("n", document.body)
+  await waitFor(() => expect(selectedPath()).toBe("src/b.go"))
+  expect(screen.queryByTestId("comment-box")).toBeNull()
+  press("p")
+  await waitFor(() => expect(selectedPath()).toBe("src/a.go"))
+  await screen.findByTestId("comment-box")
+  expect(boxText().value).toBe("kept")
+})
+
+test("a mouse-down on the box padding is prevented, a redrawn row focuses the text again, and a textarea's keys miss the page", async () => {
+  await boxPage()
+  press("c")
+  typed("draft")
+  expect(fireEvent.mouseDown(screen.getByTestId("comment-box"))).toBe(false)
+  expect(fireEvent.mouseDown(boxText())).toBe(true)
+  const before = cursor()
+  fireEvent.keyDown(boxText(), { key: "j" })
+  expect(cursor()).toBe(before)
+
+  pierre.hideAnnotations = true
+  press("j")
+  await waitFor(() => expect(screen.queryByTestId("comment-box")).toBeNull())
+  // With the row away, review keys act on the diff.
+  expect(cursor()).not.toBe(before)
+  pierre.hideAnnotations = false
+  press("c")
+  await screen.findByTestId("comment-box")
+  expect(boxText().value).toBe("draft")
+  expect(boxText()).toBe(document.activeElement)
+})
+
+// Saved cards. The Comment answer is stubbed; the faked library draws each annotation the page hands it.
+const savedComment = (over: Record<string, unknown> = {}) => ({
+  id: "k",
+  target: "epic:gx:e-impl",
+  path: "src/a.go",
+  side: "new",
+  startLine: 2,
+  endLine: 3,
+  quoted: [],
+  text: "check this",
+  createdAt: "",
+  ...over,
+})
+const cardPage = (path: string, ...comments: Record<string, unknown>[]) =>
+  render(path, filesForCommits, undefined, withPatch, {
+    diffCommits: commitsOf,
+    diffCommitPatches: async (_p, _a, _b, _path, shas) =>
+      shas.map((sha) => ({ sha, subject: `s ${sha}`, patch: PATCH })),
+    diffComments: async () => ({ targets: [{ key: "k", label: "", comments: comments as never }] }),
+  })
+const FILE = "&file=src%2Fa.go"
+const cards = () => screen.queryAllByTestId("comment-card")
+const settle = () => new Promise((r) => setTimeout(r, 50))
+
+test("a commit Comment draws on its commit's part only, never on the whole range", async () => {
+  cardPage(`${NARROW}&commits=c2,c4${FILE}`, savedComment({ commit: "c4" }))
+  await waitFor(() => expect(cards()).toHaveLength(1))
+  const parts = screen.getAllByTestId("commit-patch")
+  expect(parts[1].querySelector('[data-testid="comment-card"]')).not.toBeNull()
+  expect(parts[0].querySelector('[data-testid="comment-card"]')).toBeNull()
+  expect(pierre.last?.lineAnnotations).toEqual([
+    { side: "additions", lineNumber: 3, metadata: null },
+  ])
+  cleanup()
+  cardPage(`${NARROW}${FILE}`, savedComment({ commit: "c4" }))
+  await screen.findByTestId("pierre")
+  await settle()
+  expect(cards()).toHaveLength(0)
+})
+
+test("a ticket Comment draws only while the page is narrowed to that ticket", async () => {
+  const mine = savedComment({ ticket: "gx:e-impl/03" })
+  cardPage(
+    `${NARROW}&ticket=gx:e-impl/03${FILE}`,
+    mine,
+    savedComment({ id: "o", ticket: "gx:e-impl/07" }),
+  )
+  await waitFor(() => expect(cards()).toHaveLength(1))
+  cleanup()
+  cardPage(`${NARROW}${FILE}`, mine)
+  await screen.findByTestId("pierre")
+  await settle()
+  expect(cards()).toHaveLength(0)
+})
+
+test("a Comment without a narrowing draws on the whole range and not on a narrowed part", async () => {
+  cardPage(`${NARROW}${FILE}`, savedComment())
+  await waitFor(() => expect(cards()).toHaveLength(1))
+  cleanup()
+  cardPage(`${NARROW}&commits=c2,c4${FILE}`, savedComment())
+  await waitFor(() => expect(screen.getAllByTestId("pierre")).toHaveLength(2))
+  await settle()
+  expect(cards()).toHaveLength(0)
+})
+
+function stubClipboard() {
+  const writeText = vi.fn(async (_t: string) => {})
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true })
+  return writeText
+}
+const copyBtn = () => screen.getByTestId("copy-prompt") as HTMLButtonElement
+
+test("Copy prompt shows left of Wrap with the y hint and is disabled with no Comment", async () => {
+  cardPage(`${NARROW}${FILE}`)
+  await screen.findByTestId("wrap-toggle")
+  expect(copyBtn().textContent).toContain("y")
+  expect(copyBtn().disabled).toBe(true)
+  expect(
+    copyBtn().compareDocumentPosition(screen.getByTestId("wrap-toggle")) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+})
+
+test("y and the button copy the built prompt; y does nothing with no Comment or in a text box", async () => {
+  const writeText = stubClipboard()
+  cardPage(`${NARROW}${FILE}`)
+  await screen.findByTestId("wrap-toggle")
+  fireEvent.keyDown(window, { key: "y" })
+  await settle()
+  expect(writeText).not.toHaveBeenCalled()
+  cleanup()
+  cardPage(`${NARROW}${FILE}`, savedComment({ text: "fix it" }))
+  await waitFor(() => expect(copyBtn().disabled).toBe(false))
+  const input = document.createElement("textarea")
+  document.body.append(input)
+  fireEvent.keyDown(input, { key: "y" })
+  await settle()
+  expect(writeText).not.toHaveBeenCalled()
+  input.remove()
+  fireEvent.keyDown(window, { key: "y" })
+  await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1))
+  const text = writeText.mock.calls[0][0]
+  expect(text).toContain("## 1. src/a.go, new side, lines 2-3")
+  expect(text).toContain("fix it")
+  fireEvent.click(copyBtn())
+  await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2))
+})
+
+test("a worktree page's copied prompt targets the branch, and the label only when the branch is empty", async () => {
+  const writeText = stubClipboard()
+  const worktreePage = (branch: string) =>
+    render(WORKTREE, async () => named("a.go"), undefined, withPatch, {
+      diffWorktree: async () => ({ ...snap(1), target_label: "My chat", branch }),
+      diffCommits: async () => ({ commits: [], truncated: false }),
+      diffComments: async () => ({
+        targets: [{ key: "k", label: "", comments: [savedComment({ text: "fix it" })] as never }],
+      }),
+    })
+  worktreePage("ralph-loop/feature")
+  await waitFor(() => expect(copyBtn().disabled).toBe(false))
+  fireEvent.click(copyBtn())
+  await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1))
+  expect(writeText.mock.calls[0][0]).toContain("Target: ralph-loop/feature")
+  cleanup()
+  worktreePage("")
+  await waitFor(() => expect(copyBtn().disabled).toBe(false))
+  fireEvent.click(copyBtn())
+  await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2))
+  expect(writeText.mock.calls[1][0]).toContain("Target: My chat")
+})
+
+test("a card shows the side, the lines and the text as plain text with its line breaks", async () => {
+  cardPage(`${NARROW}${FILE}`, savedComment({ text: "<b>x</b>\nsecond" }))
+  const text = await screen.findByTestId("comment-card-text")
+  expect(text.textContent).toBe("<b>x</b>\nsecond")
+  expect(text.querySelector("b")).toBeNull()
+  expect(getComputedStyle(text).whiteSpace).toBe("pre-wrap")
+  expect(screen.getByTestId("comment-card-heading").textContent).toBe("New side, lines 2-3")
 })

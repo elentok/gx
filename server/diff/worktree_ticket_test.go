@@ -107,6 +107,9 @@ func TestWorktreeTicketTrackedRunUsesItsOwnBase(t *testing.T) {
 	if got.TargetLabel != "proj:epic/01" {
 		t.Errorf("target_label = %q, want the ticket address", got.TargetLabel)
 	}
+	if got.Branch != "ralph-loop/epic-item-01" {
+		t.Errorf("branch = %q, want the iteration branch", got.Branch)
+	}
 	if files := filePaths(t, r.h, got); !files["a.txt"] || !files["work01.txt"] {
 		t.Errorf("files = %v, want the commit below the feature tip and the iteration's own", files)
 	}

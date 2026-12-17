@@ -1,7 +1,15 @@
 import { registerCustomCSSVariableTheme } from "@pierre/diffs"
 import type { DiffLineAnnotation, FileDiffLoadedFiles, FileDiffMetadata } from "@pierre/diffs"
 import { PatchDiff, useVirtualizer, Virtualizer } from "@pierre/diffs/react"
-import { type MouseEvent, type MutableRefObject, useEffect, useMemo, useRef } from "react"
+import {
+  Fragment,
+  type MouseEvent,
+  type MutableRefObject,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+} from "react"
 import type { DiffBlobsBody } from "./api"
 import { cellSelector, cursorCss } from "./cursorCss"
 import type { Row } from "./rowModel"
@@ -18,7 +26,41 @@ export type CursorProps = {
   select: (anchor: number, head: number) => void
 }
 
-export type LineAnchor = { path: string }
+/**
+ * A node drawn under one line of the body: the open comment box or a saved card. `from` is the first
+ * line of a saved Comment: the gutter bar marks `from` to `line` on `side`.
+ */
+export type BodyAnnotation = {
+  side: "additions" | "deletions"
+  line: number
+  from?: number
+  render: () => ReactNode
+}
+
+// The saved-Comment bar uses the app's purple (the design kind's token), never a raw colour.
+const PURPLE = "var(--chakra-colors-kind-design-fg)"
+
+/** The selector of one line of one side, in either view; unified tells the two sides apart by line type. */
+function sideLine(side: BodyAnnotation["side"], n: number, view: DiffView): string {
+  if (view === "split")
+    return `${side === "deletions" ? "[data-deletions]" : "[data-additions]"} [data-line="${n}"]`
+  const deleted = `[data-unified] [data-line="${n}"][data-line-type="change-deletion"]`
+  return side === "deletions"
+    ? deleted
+    : `[data-unified] [data-line="${n}"]:not([data-line-type="change-deletion"])`
+}
+
+/** The purple bar on every line a saved Comment covers. */
+export function commentBarCss(annotations: readonly BodyAnnotation[], view: DiffView): string {
+  const out: string[] = []
+  for (const a of annotations) {
+    if (a.from === undefined) continue
+    for (let n = a.from; n <= a.line; n++) {
+      out.push(`${sideLine(a.side, n, view)} { box-shadow: inset 3px 0 0 ${PURPLE}; }`)
+    }
+  }
+  return out.join("\n")
+}
 
 const token = (name: string) => `var(--chakra-colors-${name})`
 
@@ -72,6 +114,8 @@ pre, code { font-size: 12.5px; line-height: 19px; }
 // at the gutter's edge and never moves sideways when it already fits.
 const GUTTER_PADDING_CSS =
   "[data-code] { scroll-padding-left: var(--diffs-column-number-width, 0px); }"
+
+const NO_ANNOTATIONS: readonly BodyAnnotation[] = []
 
 const LINE_HEIGHT = 19
 // The row may not exist yet: the library draws after the virtualizer's window moves. Poll about 1s.
@@ -128,34 +172,6 @@ function ScrollToCursor({
   return null
 }
 
-/** One anchor per added and deleted line: deleted lines use the old number, added the new one. */
-export function lineAnchors(patch: string, path: string): DiffLineAnnotation<LineAnchor>[] {
-  const out: DiffLineAnnotation<LineAnchor>[] = []
-  let oldN = 0
-  let newN = 0
-  let inHunk = false
-  for (const line of patch.split("\n")) {
-    const h = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line)
-    if (h) {
-      oldN = Number(h[1])
-      newN = Number(h[2])
-      inHunk = true
-      continue
-    }
-    // Before the first hunk, or a "\ No newline" marker: no line number moves.
-    if (!inHunk || line.startsWith("\\")) continue
-    if (line.startsWith("+")) {
-      out.push({ side: "additions", lineNumber: newN++, metadata: { path } })
-    } else if (line.startsWith("-")) {
-      out.push({ side: "deletions", lineNumber: oldN++, metadata: { path } })
-    } else if (line.startsWith(" ")) {
-      oldN++
-      newN++
-    }
-  }
-  return out
-}
-
 export interface GapExpandClick {
   gap: number
   direction: "up" | "down" | "both" | "all"
@@ -189,18 +205,21 @@ export function DiffBody({
   patch,
   view,
   wrap = false,
-  path,
   large = false,
   narrowed = false,
   loadBlobs,
   cursor,
   expandRef,
   onGapExpand,
+  annotations = NO_ANNOTATIONS,
 }: {
+  /** Drawn under their lines; the body has no other annotation rows. */
+  annotations?: readonly BodyAnnotation[]
   patch: string
   view: DiffView
   wrap?: boolean
-  path: string
+  /** The file's path. The body no longer reads it; callers still pass it. */
+  path?: string
   large?: boolean
   narrowed?: boolean
   loadBlobs?: () => Promise<DiffBlobsBody>
@@ -210,7 +229,24 @@ export function DiffBody({
   /** Told of every click on one of the library's expand controls, whether by mouse or by `o`. */
   onGapExpand?: (click: GapExpandClick) => void
 }) {
-  const lineAnnotations = useMemo(() => lineAnchors(patch, path), [patch, path])
+  // The page builds the array on every render, so the library's input is keyed by its lines: the
+  // rows stay put while a card's text or the draft's text changes.
+  const anchors = [...new Set(annotations.map((a) => `${a.side}:${a.line}`))].join(",")
+  const lineAnnotations = useMemo<DiffLineAnnotation<null>[]>(
+    () =>
+      anchors
+        ? anchors.split(",").map((k) => {
+            const [side, line] = k.split(":")
+            return {
+              side: side as BodyAnnotation["side"],
+              lineNumber: Number(line),
+              metadata: null,
+            }
+          })
+        : [],
+    [anchors],
+  )
+  const bars = commentBarCss(annotations, view)
   const expandable = !narrowed && !!loadBlobs
   const host = useRef<HTMLDivElement>(null)
   const css = cursor ? cursorCss(cursor.rows, cursor.head, cursor.anchor, view) : ""
@@ -231,7 +267,7 @@ export function DiffBody({
       theme: THEME_NAME,
       themeType: "dark" as const,
       disableFileHeader: true,
-      unsafeCSS: [UNSAFE_CSS, wrap ? "" : GUTTER_PADDING_CSS, css].filter(Boolean).join("\n"),
+      unsafeCSS: [UNSAFE_CSS, wrap ? "" : GUTTER_PADDING_CSS, bars, css].filter(Boolean).join("\n"),
       ...(hasCursor
         ? {
             enableLineSelection: true,
@@ -254,11 +290,20 @@ export function DiffBody({
           }
         : { hunkSeparators: "simple" as const }),
     }),
-    [view, wrap, expandable, loadBlobs, css, hasCursor, onSelection],
+    [view, wrap, expandable, loadBlobs, bars, css, hasCursor, onSelection],
   )
   const diff = (
     <div ref={host} onClickCapture={onGapExpand && ((e) => reportExpand(e, onGapExpand))}>
-      <PatchDiff patch={patch} options={options} lineAnnotations={lineAnnotations} />
+      <PatchDiff
+        patch={patch}
+        options={options}
+        lineAnnotations={lineAnnotations}
+        renderAnnotation={(a) =>
+          annotations
+            .filter((n) => n.side === a.side && n.line === a.lineNumber)
+            .map((n) => <Fragment key={`${n.from ?? "open"}-${n.line}`}>{n.render()}</Fragment>)
+        }
+      />
       {headRow && cursor && (
         <ScrollToCursor host={host} row={headRow} index={cursor.head} view={view} />
       )}

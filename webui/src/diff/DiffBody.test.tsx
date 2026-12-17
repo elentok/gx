@@ -1,7 +1,7 @@
 import { render } from "@testing-library/react"
 import { createElement, type MutableRefObject } from "react"
 import { expect, test, vi } from "vitest"
-import { type CursorProps, DiffBody, UNSAFE_CSS, lineAnchors } from "./DiffBody"
+import { type CursorProps, DiffBody, UNSAFE_CSS } from "./DiffBody"
 import { buildModel } from "./rowModel"
 
 const props = vi.hoisted(() => ({ last: undefined as Record<string, unknown> | undefined }))
@@ -101,27 +101,44 @@ test("registers the theme once with the token defaults", () => {
   )
 })
 
-test("anchors the added line on the additions side and the deleted line on the deletions side", () => {
-  render(<DiffBody patch={PATCH} view="split" path="a.go" />)
+test("draws annotation rows only for the line that holds one", () => {
+  const { rerender } = render(<DiffBody patch={PATCH} view="split" path="a.go" />)
+  expect(props.last?.lineAnnotations).toEqual([])
+  rerender(
+    <DiffBody
+      patch={PATCH}
+      view="split"
+      path="a.go"
+      annotations={[{ side: "deletions", line: 4, render: () => "box" }]}
+    />,
+  )
   expect(props.last?.lineAnnotations).toEqual([
-    { side: "deletions", lineNumber: 4, metadata: { path: "a.go" } },
-    { side: "additions", lineNumber: 4, metadata: { path: "a.go" } },
+    { side: "deletions", lineNumber: 4, metadata: null },
   ])
 })
 
-test("numbers lines across hunks and ignores the no-newline marker", () => {
-  const patch = `@@ -1,2 +1,3 @@
- a
-+b
- c
-@@ -10 +11,0 @@
--z
-\\ No newline at end of file
-`
-  expect(lineAnchors(patch, "f")).toEqual([
-    { side: "additions", lineNumber: 2, metadata: { path: "f" } },
-    { side: "deletions", lineNumber: 10, metadata: { path: "f" } },
+test("draws a saved card under its last line and a purple bar on every covered line of its side", () => {
+  const card = <div data-testid="card">{"one\n<b>x</b>"}</div>
+  render(
+    <DiffBody
+      patch={PATCH}
+      view="split"
+      path="a.go"
+      annotations={[{ side: "additions", line: 5, from: 4, render: () => card }]}
+    />,
+  )
+  expect(props.last?.lineAnnotations).toEqual([
+    { side: "additions", lineNumber: 5, metadata: null },
   ])
+  const css = optionsOf().unsafeCSS
+  expect(css).toContain(
+    '[data-additions] [data-line="4"] { box-shadow: inset 3px 0 0 var(--chakra-colors-kind-design-fg)',
+  )
+  expect(css).toContain('[data-additions] [data-line="5"]')
+  expect(css).not.toContain("[data-deletions]")
+  const renderAnnotation = props.last?.renderAnnotation as (a: unknown) => unknown[]
+  expect(renderAnnotation({ side: "additions", lineNumber: 5 })).toHaveLength(1)
+  expect(renderAnnotation({ side: "deletions", lineNumber: 5 })).toHaveLength(0)
 })
 
 // Cursor drawing. Rows of PATCH, in cursor order: 0 ctx new 3, 1 deleted old 4, 2 added new 4, 3 ctx new 5.

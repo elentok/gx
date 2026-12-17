@@ -121,6 +121,9 @@ type DiffWorktree struct {
 	// TargetLabel names the target for the page: the chat name, the Design's
 	// map name or the ticket address. It falls back to the target id.
 	TargetLabel string `json:"target_label,omitempty"`
+	// Branch is the branch checked out in the worktree. It is empty on a
+	// detached HEAD and on an answer with a Reason.
+	Branch string `json:"branch,omitempty"`
 	// BaseSHA is the merge-base of HEAD with trunk; BaseLabel is "<trunk>@<short sha>".
 	BaseSHA   string `json:"base_sha,omitempty"`
 	BaseLabel string `json:"base_label,omitempty"`

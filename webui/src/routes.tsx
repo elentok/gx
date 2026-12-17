@@ -61,6 +61,7 @@ import type {
   FetchDiffFiles,
   FetchDiffPatch,
 } from "./diff/api"
+import type { AddDiffComment, FetchDiffComments } from "./diff/commentsApi"
 import type { FetchFileResolve } from "./files/FileViewerPage"
 import type { FetchFileText } from "./files/rawText"
 
@@ -290,6 +291,8 @@ export interface RouteFetchers {
   diffCommits?: FetchDiffCommits
   diffCommitPatches?: FetchDiffCommitPatches
   diffWorktree?: FetchDiffWorktree
+  diffAddComment?: AddDiffComment
+  diffComments?: FetchDiffComments
   archived?: FetchArchived
   backlog?: FetchBacklog
   oneOffs?: FetchOneOffs
@@ -504,6 +507,8 @@ function pageRoutes(fetchers: RouteFetchers): RouteObject[] {
           fetchCommitPatches={fetchers.diffCommitPatches}
           fetchEpic={fetchers.epic}
           fetchArchivedEpic={fetchers.archivedEpic}
+          addComment={fetchers.diffAddComment}
+          fetchComments={fetchers.diffComments}
         />
       ),
     },
