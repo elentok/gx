@@ -698,6 +698,151 @@ test("Worktree diff targets", async ({ page, start }) => {
       "Why was this edited?",
     )
   })
+
+  const items = page.getByTestId("comment-list-item")
+  const ticketText = "Explain this commit's purpose."
+  const readClipboard = () => page.evaluate(() => navigator.clipboard.readText())
+
+  await test.step("a claimed ticket's page and its Queue agent chat list the ticket's own Comments", async () => {
+    await openWorktree(page, `ticket:${wt.ticket.address}`)
+    await expect(treeFiles(page).first()).toBeVisible()
+    await page.keyboard.press("C")
+    await expect(page.getByTestId("comment-list")).toBeFocused()
+    await expect(items).toHaveCount(1)
+    await expect(items).toContainText(ticketText)
+    await expect(items).toContainText("New 1")
+
+    // Story 33: the chat's diff is the same worktree, so it lists the same Comments, not the chat's own.
+    await openWorktree(page, `chat:${wt.ticket_chat.id}`)
+    await expect(treeFiles(page).first()).toBeVisible()
+    await page.keyboard.press("C")
+    await expect(items).toHaveCount(1)
+    await expect(items).toContainText(ticketText)
+    await expect(page.getByText("Say what was added.")).toHaveCount(0)
+  })
+
+  await test.step("a target with no worktree: the notice, a read-only list, y and Copy prompt", async () => {
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
+    await openWorktree(page, wt.gone)
+    await expect(page.getByTestId("notice")).toBeVisible()
+    const list = page.getByTestId("comment-list")
+    await expect(items).toHaveCount(1)
+    await expect(items).toContainText("New 1")
+    await expect(items).toContainText("gone.md")
+    await expect(items).toContainText("The worktree is gone; keep this note.")
+    // Read-only: no quoted lines, no buttons, no links and no listbox roles.
+    await expect(items).toHaveText("New 1gone.mdThe worktree is gone; keep this note.")
+    await expect(list.getByRole("button")).toHaveCount(0)
+    await expect(list.getByRole("link")).toHaveCount(0)
+    await expect(list.getByRole("option")).toHaveCount(0)
+    await expect(page.getByRole("list", { name: "Comments" })).toHaveCount(1)
+
+    // Enter, [ and ] do nothing: the URL and the list stay as they are.
+    const url = page.url()
+    for (const key of ["Enter", "[", "]"]) await page.keyboard.press(key)
+    await expect(page).toHaveURL(url)
+    await expect(items).toHaveCount(1)
+    await expect(page.getByTestId("notice")).toBeVisible()
+
+    // Built from the Fix prompt rules in the spec: the Target line is the label saved with the target.
+    const expected = [
+      "Fix the review comments below. Each comment gives a file, a line range, the quoted lines and the Person's text. Change only what a comment asks for. When done, run the project's checks and list the comments you did not fix, with a reason.",
+      "Target: wtd-gone",
+      [
+        "## 1. docs/gone.md, new side, lines 1-1",
+        "```",
+        "gone",
+        "```",
+        "The worktree is gone; keep this note.",
+      ].join("\n"),
+    ].join("\n\n")
+    await page.evaluate(() => navigator.clipboard.writeText("nothing yet"))
+    await page.keyboard.press("y")
+    await expect.poll(readClipboard).toBe(expected)
+    await page.evaluate(() => navigator.clipboard.writeText("nothing yet"))
+    await page.getByTestId("copy-prompt").click()
+    await expect.poll(readClipboard).toBe(expected)
+  })
+
+  await test.step("a Queue agent chat whose ticket is gone: the notice and no list", async () => {
+    await openWorktree(page, `chat:${wt.gone_queue_chat.id}`)
+    await expect(page.getByTestId("notice")).toBeVisible()
+    await expect(page.getByTestId("comment-list")).toHaveCount(0)
+
+    const url = page.url()
+    for (const key of ["Enter", "[", "]"]) await page.keyboard.press(key)
+    await expect(page).toHaveURL(url)
+    await expect(page.getByTestId("comment-list")).toHaveCount(0)
+    await expect(page.getByTestId("notice")).toBeVisible()
+  })
+
+  await test.step("390 px: Comments tab, Enter jumps, Esc stays, Copy prompt row, wrapped hints", async () => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await openWorktree(page, `ticket:${wt.ticket.address}`)
+    const tabs = page.getByRole("tab")
+    await expect(tabs).toHaveText([/^Files\b/, "Diff", "Comments 1"])
+    await expect(treeFiles(page).first()).toBeVisible()
+
+    // Copy prompt has a row of its own, under the title row.
+    const row = page.getByTestId("copy-prompt-row")
+    await expect(row.getByTestId("copy-prompt")).toBeVisible()
+    const rowBox = (await row.boundingBox())!
+    const toggleBox = (await page.getByRole("button", { name: "Wrap" }).first().boundingBox())!
+    expect(rowBox.y).toBeGreaterThanOrEqual(toggleBox.y + toggleBox.height - 1)
+    expect(rowBox.x + rowBox.width).toBeLessThanOrEqual(390)
+
+    await page.keyboard.press("C")
+    await expect(page.getByRole("tab", { name: "Comments" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    )
+    await expect(items).toContainText(ticketText)
+    await expect(page.getByTestId("comment-list")).toBeFocused()
+    // Enter does nothing until the Comment is matched to the diff.
+    await expect(items).toHaveAttribute("data-match", "matched")
+    await page.keyboard.press("Enter")
+    await expect(page.getByRole("tab", { name: "Diff" })).toHaveAttribute("aria-selected", "true")
+    await expect(area).toHaveAttribute("data-file", "work/wtd-claimed-impl.txt")
+    await expect.poll(() => cursorCell(page)).not.toBeNull()
+    const jumped = await cursorCell(page)
+
+    // Esc leaves Comments with no jump: the cursor and file stay.
+    await page.keyboard.press("C")
+    await expect(page.getByRole("tab", { name: "Comments" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    )
+    await expect(page.getByTestId("comment-list")).toBeFocused()
+    await page.keyboard.press("Escape")
+    await expect(page.getByRole("tab", { name: "Diff" })).toHaveAttribute("aria-selected", "true")
+    await expect(area).toHaveAttribute("data-file", "work/wtd-claimed-impl.txt")
+    await cursorIs(page, jumped!)
+
+    // The hint bar wraps to two lines and nothing scrolls sideways.
+    await expect(hints).toBeVisible()
+    const hintBox = (await hints.boundingBox())!
+    const lineHeight = await hints.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight))
+    expect(hintBox.height).toBeGreaterThan(lineHeight * 1.5)
+    expect(hintBox.height).toBeLessThan(lineHeight * 2.5)
+    await expect.poll(() => hasNoSidewaysScroll(page)).toBe(true)
+
+    // The notice view is a plain column: no tabs and no hint bar.
+    await openWorktree(page, wt.gone)
+    await expect(page.getByTestId("notice")).toBeVisible()
+    await expect(items).toHaveCount(1)
+    await expect(page.getByRole("tab")).toHaveCount(0)
+    await expect(hints).toHaveCount(0)
+    await expect.poll(() => hasNoSidewaysScroll(page)).toBe(true)
+  })
+
+  await test.step("the stored Comments of the gone target are still listed by diff-comments", async () => {
+    const out = JSON.parse(
+      await fixture.cli("server", "diff-comments", wt.gone, "--project", "demo", "--json"),
+    ) as { targets: { comments: { id: string; text: string }[] }[] }
+    const stored = out.targets.flatMap((t) => t.comments)
+    expect(stored.map((c) => c.id)).toEqual([wt.gone_comment])
+    expect(stored[0].text).toBe("The worktree is gone; keep this note.")
+  })
 })
 
 // Where the cursor shows: Pierre draws it in a shadow root, so it is found by its bar (an inset shadow).
@@ -995,8 +1140,23 @@ test("Keyboard review", async ({ page, start }) => {
     await expect(cards).toHaveCount(4)
 
     // Built from the Fix prompt rules in the spec, never from the page.
-    const fixBlock = (n: number, from: number, to: number, quoted: string[], text: string) =>
-      [`## ${n}. ${CLAIM}, new side, lines ${from}-${to}`, "```", ...quoted, "```", text].join("\n")
+    const fixBlock = (
+      n: number,
+      from: number,
+      to: number,
+      quoted: string[],
+      text: string,
+      path = CLAIM,
+      ticket?: string,
+    ) =>
+      [
+        `## ${n}. ${path}, new side, lines ${from}-${to}`,
+        ...(ticket ? [`Written on ticket ${EPIC}/${ticket}`] : []),
+        "```",
+        ...quoted,
+        "```",
+        text,
+      ].join("\n")
     const expected = [
       "Fix the review comments below. Each comment gives a file, a line range, the quoted lines and the Person's text. Change only what a comment asks for. When done, run the project's checks and list the comments you did not fix, with a reason.",
       `Target: ${EPIC}`,
@@ -1016,6 +1176,34 @@ test("Keyboard review", async ({ page, start }) => {
         "Wrap ErrUnknown with the id so the log says which ticket was missing.",
       ),
       fixBlock(4, 46, 46, ["// claim added 46"], "Guard the last added line."),
+      // The epic list also holds its done, cancelled and open tickets' own Comments.
+      fixBlock(
+        5,
+        31,
+        31,
+        ["// edited by Finish the cache layer"],
+        "Cancelled work: this guard moved elsewhere.",
+        "src/server/handler.go",
+        "05",
+      ),
+      fixBlock(
+        6,
+        31,
+        31,
+        ["// edited by Wire the cache into routes"],
+        "Open again: restart from this line.",
+        "src/server/routes.go",
+        "06",
+      ),
+      fixBlock(
+        7,
+        31,
+        31,
+        ["// edited by Show the widget list"],
+        "Name the list widget in this heading.",
+        "src/web/app.tsx",
+        "01",
+      ),
     ].join("\n\n")
 
     await page.evaluate(() => navigator.clipboard.writeText("nothing yet"))
@@ -1084,11 +1272,118 @@ test("Keyboard review", async ({ page, start }) => {
     await expect(narrowed).toHaveCount(0)
   })
 
+  await test.step("The Comments tab lists the Comments, j and k move, Enter jumps, C then Esc does not", async () => {
+    await pickFile(page, "claim", CLAIM)
+    const items = page.getByTestId("comment-list-item")
+    const itemOf = (text: string) => items.filter({ hasText: text })
+    const current = page.getByTestId("comment-list").locator('[data-current="true"]')
+    await page.keyboard.press("C")
+    const tab = page.getByRole("tab", { name: /^Comments \d+$/ })
+    await expect(tab).toHaveAttribute("aria-selected", "true")
+    await expect(page.getByTestId("comment-list")).toBeFocused()
+    // The tab count is the list length.
+    const count = await items.count()
+    await expect(tab).toHaveText(`Comments ${count}`)
+    // Each item: side and lines, file name, the first two lines of the text.
+    const wrap = itemOf("Wrap ErrUnknown")
+    await expect(wrap).toContainText("New 44-45")
+    await expect(wrap).toContainText("claim.go")
+    await expect(itemOf("Name the list widget")).toContainText("app.tsx")
+    // A long text shows its first two lines only: the page seeds none, so the check is the markup rule.
+    await expect(current).toHaveCount(1)
+    const first = await current.textContent()
+    await page.keyboard.press("j")
+    await expect.poll(() => current.textContent()).not.toBe(first)
+    await page.keyboard.press("k")
+    await expect.poll(() => current.textContent()).toBe(first)
+
+    // Enter on a matched item focuses the diff on its lines.
+    await wrap.click()
+    await expect(area).toHaveAttribute("data-file", CLAIM)
+    await expect(area).toBeFocused()
+    // The two-line range ends on its last line, with its start as the anchor.
+    await cursorIs(page, "// claim added 45")
+    await expect(area).toHaveAttribute("data-range-anchor", /.+/)
+
+    // C then Esc: back to the diff, the cursor stays where it was.
+    await page.keyboard.press("C")
+    await expect(page.getByTestId("comment-list")).toBeFocused()
+    await page.keyboard.press("Escape")
+    await expect(area).toBeFocused()
+    await cursorIs(page, "// claim added 45")
+  })
+
+  await test.step("Cancelled and open ticket Comments are absent from the diff, skipped by [ and ], and in the prompt", async () => {
+    const items = page.getByTestId("comment-list-item")
+    for (const text of ["Cancelled work", "Open again"]) {
+      const item = items.filter({ hasText: text })
+      await expect(item.getByTestId("comment-list-ticket")).toBeVisible()
+      await expect(item.getByTestId("comment-list-absent")).toHaveText("Not in this diff")
+    }
+    await expect(
+      items.filter({ hasText: "Wrap ErrUnknown" }).getByTestId("comment-list-absent"),
+    ).toHaveCount(0)
+    const absentFiles = ["src/server/handler.go", "src/server/routes.go"]
+    // Walk the whole ring both ways: the cursor never lands on an absent Comment's file.
+    for (const key of ["]", "["]) {
+      for (let i = 0; i < 8; i++) {
+        const where = () =>
+          area.evaluate((el) => `${el.getAttribute("data-file")}|${el.getAttribute("data-cursor")}`)
+        const before = await where()
+        await page.keyboard.press(key)
+        await expect.poll(where).not.toBe(before)
+        expect(absentFiles).not.toContain((await where()).split("|")[0])
+      }
+    }
+    // No card and no gutter bar for them: their files show none. The walk left a narrowing on.
+    await page.getByRole("tab", { name: /^Files \d+$/ }).click()
+    await disclosure.getByRole("button", { name: /^\d+ commits?$/ }).click()
+    await disclosure.getByRole("button", { name: /^All commits/ }).click()
+    for (const path of absentFiles) {
+      await pickFile(page, path.split("/").pop() ?? path, path)
+      await expect(cards).toHaveCount(0)
+      expect(await barred(page)).toEqual([])
+    }
+    // A jump to a Comment no part matches does nothing.
+    await expect(area).toHaveAttribute("data-cursor", /.+/)
+    await page.keyboard.press("C")
+    const here = await area.getAttribute("data-file")
+    const cursor = await area.getAttribute("data-cursor")
+    await items.filter({ hasText: "Cancelled work" }).click()
+    await expect(area).toHaveAttribute("data-file", here ?? "")
+    await expect(area).toHaveAttribute("data-cursor", cursor ?? "")
+    await page.keyboard.press("Escape")
+
+    // The copied prompt names the ticket each of their blocks was written on.
+    await page.evaluate(() => navigator.clipboard.writeText("nothing yet"))
+    await page.keyboard.press("y")
+    await expect.poll(readClipboard).toContain(`Written on ticket ${EPIC}/05`)
+    expect(await readClipboard()).toContain(`Written on ticket ${EPIC}/06`)
+  })
+
+  await test.step("A done ticket's Comment narrows the page to that ticket with the cursor on its lines", async () => {
+    await page.keyboard.press("C")
+    await page.getByTestId("comment-list-item").filter({ hasText: "Name the list widget" }).click()
+    await expect(area).toHaveAttribute("data-file", "src/web/app.tsx")
+    await expect(page).toHaveURL(/ticket=/)
+    await cursorIs(page, "// edited by Show the widget list")
+  })
+
   await test.step("gx server diff-comments prints the new Comments and exits 0", async () => {
     const out = JSON.parse(
       await fixture.cli("server", "diff-comments", `epic:${EPIC}`, "--project", "demo", "--json"),
     ) as { targets: { comments: Record<string, unknown>[] }[] }
     const comments = out.targets.flatMap((t) => t.comments)
+    // The epic target lists its own Comments and its done, cancelled and open tickets' ones.
+    for (const [text, ticket] of [
+      ["Name the list widget in this heading.", "01"],
+      ["Cancelled work: this guard moved elsewhere.", "05"],
+      ["Open again: restart from this line.", "06"],
+    ]) {
+      expect(comments.find((c) => c.text === text)).toMatchObject({
+        target: `demo\x00ticket:${EPIC}/${ticket}`,
+      })
+    }
     expect(comments).toContainEqual(
       expect.objectContaining({
         path: CLAIM,

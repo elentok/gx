@@ -1794,7 +1794,16 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
   - the cursor moves, a range is started and a draft holds unsaved text; a window `focus` refetch keeps the cursor row
     (visible), the range and the draft, and the card stays;
   - story 46: a new commit in the worktree and a refetch still list the Comment, and `gx server diff-comments --json`
-    on the fixture server prints it under the same target key.
+    on the fixture server prints it under the same target key;
+  - the claimed ticket's page (`C`) lists only its own Comment, and the Queue agent chat on that worktree lists the
+    same one and not the chat's own;
+  - a Design with no worktree shows the "No worktree" notice and a read-only list (side and lines, file name, text, no
+    quoted lines, no buttons, links or options); `Enter`, `[` and `]` change nothing; `y` and Copy prompt copy the Fix
+    prompt with `Target: wtd-gone` (the saved label) and the quoted line;
+  - 390 px on the claimed ticket: tabs Files / Diff / Comments, Copy prompt on its own row under the title, `C` opens
+    Comments, `Enter` returns to Diff on the Comment's file and cursor, `C` then `Esc` returns with no jump, the hint
+    bar wraps to two lines, no sideways scroll; the no-worktree notice is a plain column with no tabs or hint bar;
+  - `gx server diff-comments` lists the gone target's Comment.
 - **Keyboard review:**
   - scenario `epic-diff` (one declared reload, shape `merged`), 1400 px, Unified then Split. Steps, each a `test.step`:
   - `j` and `k` move the cursor row, `v` then `j` opens a range (the hint bar shows "end range") and `Shift+j` extends
@@ -1816,8 +1825,14 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
   - a draft on the big file leaves the view on a far scroll, keeps its text and takes focus again on return; a click
     on the box padding keeps focus;
   - a Comment written in a narrowed view shows only there (gone under All commits);
+  - the Comments tab: `C` opens it with the count, each item shows side and lines, file name and text, `j` and `k`
+    move the item, `Enter` (a click) focuses the diff on the Comment's lines, and `C` then `Esc` returns with no jump;
+  - the cancelled and open ticket Comments show the ticket label and "Not in this diff", `[` and `]` skip them, their
+    files draw no card or gutter bar, a jump to one does nothing, and the copied prompt holds
+    `Written on ticket <address>`;
+  - a done ticket's Comment: the jump narrows the page to that ticket with the cursor on its line;
   - `gx server diff-comments --json` on the fixture server prints the new Comments (file, side, lines, quoted lines,
-    text, and the commit of the narrowed one).
+    text, and the commit of the narrowed one) and the epic target's ticket Comments with their ticket address.
 
 - **`draft-history.e2e.ts` Draft history popup:**
   - scenario `draft-history` (one flow, one reload). Parts, in order, each a `test.step`: Design draft page (the History

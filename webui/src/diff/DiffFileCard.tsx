@@ -62,9 +62,13 @@ function PathLine({ file }: { file: DiffFile }) {
       top="0"
       zIndex="1"
       bg="surface"
-      pb="2"
+      px="3"
+      py="2"
+      borderBottom="1px solid"
+      borderColor="border"
+      borderTopRadius="box"
       fontFamily="mono"
-      fontSize="sm"
+      fontSize="13px"
       color="text.muted"
       overflowWrap="anywhere"
     >
@@ -220,6 +224,8 @@ export function DiffFileCard(props: {
   cursor?: PageCursor
   /** Filled with what `o` does for this card: load a collapsed file, else expand next to the cursor. */
   expandRef?: MutableRefObject<(() => void) | null>
+  /** Drawn at the foot, inside the card's border. */
+  footer?: ReactNode
 }) {
   const { file, range, fetchBlob, commits } = props
   const narrowed = props.narrowed || !!commits
@@ -255,9 +261,18 @@ export function DiffFileCard(props: {
     body = <Body {...props} narrowed={narrowed} loadBlobs={loadBlobs} />
   }
   return (
-    <Box data-testid="file-card" data-file={file.path}>
+    <Box
+      data-testid="file-card"
+      data-mock-part="diff-card"
+      data-file={file.path}
+      border="1px solid"
+      borderColor="border"
+      borderRadius="box"
+      bg="surface"
+    >
       <PathLine file={file} />
       {body}
+      {props.footer}
     </Box>
   )
 }

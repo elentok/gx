@@ -35,18 +35,44 @@ export type CommentMatch =
 /** The part keys a Comment may live in, in commit order, or undefined when it has no narrowing here. */
 export function narrowingParts(c: DiffComment, page: MatchPage): readonly string[] | undefined {
   if (c.commit === UNCOMMITTED) return page.uncommitted ? [UNCOMMITTED] : undefined
-  if (c.commit) {
-    const sha = page.commits.find((s) => s.startsWith(c.commit as string))
-    if (sha) return [sha]
-  }
-  const ticket = c.ticket ?? ticketOfKey(c.target)
+  const sha = shaOf(c, page)
+  if (sha) return [sha]
+  const ticket = ticketOf(c)
   if (ticket) return page.tickets.get(ticket)
   return c.commit ? undefined : [WHOLE_RANGE]
 }
 
-function ticketOfKey(target: string): string | undefined {
-  return target.startsWith("ticket:") ? target.slice("ticket:".length) : undefined
+const shaOf = (c: DiffComment, page: MatchPage) =>
+  c.commit ? page.commits.find((s) => s.startsWith(c.commit as string)) : undefined
+
+const TICKET_KEY_MARK = "\x00ticket:"
+
+/** The ticket address a Comment belongs to: its `ticket`, else the one in its store key `project\x00ticket:addr`. */
+export function ticketOf(c: DiffComment): string | undefined {
+  if (c.ticket) return c.ticket
+  const at = c.target.indexOf(TICKET_KEY_MARK)
+  return at < 0 ? undefined : c.target.slice(at + TICKET_KEY_MARK.length)
 }
+
+/**
+ * The narrowing a jump reopens: the Comment's commit when it is in the commit list, else its ticket,
+ * the uncommitted row, and the whole range (empty) only for a Comment with neither commit nor ticket.
+ */
+export function jumpTarget(
+  c: DiffComment,
+  page: MatchPage,
+): { commits?: string[]; ticket?: string } {
+  if (c.commit === UNCOMMITTED) return { commits: [UNCOMMITTED] }
+  const sha = shaOf(c, page)
+  if (sha) return { commits: [sha] }
+  const ticket = ticketOf(c)
+  if (!ticket || page.tickets.get(ticket)?.[0] === WHOLE_RANGE) return {}
+  return { ticket }
+}
+
+/** The page's own ticket (a ticket worktree page): its Comments count as the whole range. */
+export const ownTicketNarrowing = (own: string | undefined): [string, readonly string[]][] =>
+  own ? [[own, [WHOLE_RANGE]]] : []
 
 export function matchComment(c: DiffComment, page: MatchPage, source: PatchSource): CommentMatch {
   const parts = narrowingParts(c, page)

@@ -3,6 +3,7 @@ package webflows
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -62,6 +63,16 @@ func commitsPast(t *testing.T, dir, base string) int {
 // storedComments reads a target's Comments through the read route, over the server socket.
 func storedComments(t *testing.T, stateDir, target string) []diffwire.DiffComment {
 	t.Helper()
+	got := storedTargets(t, stateDir, target)
+	if len(got) != 1 {
+		t.Fatalf("GET comments %s: %d targets, want 1", target, len(got))
+	}
+	return got[0].Comments
+}
+
+// storedTargets is every target the read route returns for target: an epic's list adds its tickets'.
+func storedTargets(t *testing.T, stateDir, target string) []diffwire.DiffCommentTarget {
+	t.Helper()
 	sock := server.SocketPath(stateDir)
 	cl := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, "unix", sock)
@@ -75,10 +86,7 @@ func storedComments(t *testing.T, stateDir, target string) []diffwire.DiffCommen
 	if err := json.NewDecoder(resp.Body).Decode(&got); err != nil || resp.StatusCode != http.StatusOK {
 		t.Fatalf("GET comments %s: status %d, err %v", target, resp.StatusCode, err)
 	}
-	if len(got.Targets) != 1 {
-		t.Fatalf("GET comments %s: %d targets, want 1", target, len(got.Targets))
-	}
-	return got.Targets[0].Comments
+	return got.Targets
 }
 
 // fileLines is lines start..end (1-based) of text.
@@ -90,7 +98,12 @@ func TestEpicDiffMergedSeedsComments(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "epic-diff", nil, "--shape", "merged")
 	claim := gitIn(t, r.Repo(), "show", "main:"+epicdiff.EpicDiffClaimFile)
-	got := storedComments(t, r.StateDir, "epic:demo:"+epicdiff.EpicDiffEpic)
+	targets := storedTargets(t, r.StateDir, "epic:demo:"+epicdiff.EpicDiffEpic)
+	// The epic's own Comments come first, then one target per ticket that has any.
+	var got []diffwire.DiffComment
+	if len(targets) > 0 {
+		got = targets[0].Comments
+	}
 	want := []struct {
 		start, end int
 		text       string
@@ -112,6 +125,72 @@ func TestEpicDiffMergedSeedsComments(t *testing.T) {
 	}
 }
 
+func TestEpicDiffMergedSeedsTicketComments(t *testing.T) {
+	t.Parallel()
+	r := startWith(t, "epic-diff", nil, "--shape", "merged")
+	targets := storedTargets(t, r.StateDir, "epic:demo:"+epicdiff.EpicDiffEpic)
+	byLabel := map[string][]diffwire.DiffComment{}
+	for _, tg := range targets[1:] {
+		byLabel[tg.Label] = tg.Comments
+	}
+	// The whole range's diff holds each Comment's lines: read them at the merged tip.
+	for id, file := range map[string]string{
+		epicdiff.EpicDiffDoneTicket:      "src/web/app.tsx",
+		epicdiff.EpicDiffCancelledTicket: "src/server/handler.go",
+		epicdiff.EpicDiffOpenTicket:      "src/server/routes.go",
+	} {
+		addr := diffEpicAddr + "/" + id
+		got := byLabel[addr]
+		if len(got) != 1 {
+			t.Errorf("ticket %s has %d comments, want 1 (labels %v)", addr, len(got), slices.Collect(maps.Keys(byLabel)))
+			continue
+		}
+		c := got[0]
+		text := gitIn(t, r.Repo(), "show", "main:"+file)
+		if c.Path != file || c.Side != "new" || !slices.Equal(c.Quoted, fileLines(text, c.StartLine, c.EndLine)) {
+			t.Errorf("ticket %s comment %+v does not quote %s", addr, c, file)
+		}
+	}
+}
+
+func TestWorktreeDiffSeedsTicketAndGoneComments(t *testing.T) {
+	t.Parallel()
+	r := start(t, "worktree-diff")
+	w := r.WorktreeDiff
+	// The Queue agent chat sits on the claimed ticket's worktree and shares the ticket's list.
+	if w.TicketChat.ID == "" || w.TicketChat.Path != w.Ticket.Path {
+		t.Fatalf("ticket chat = %+v, want a chat in %s", w.TicketChat, w.Ticket.Path)
+	}
+	for _, target := range []string{"ticket:" + w.Ticket.Address, "chat:" + w.TicketChat.ID} {
+		got := storedComments(t, r.StateDir, target)
+		if len(got) != 1 || got[0].ID != w.TicketComment {
+			t.Fatalf("%s comments = %+v, want the one with id %q", target, got, w.TicketComment)
+		}
+	}
+	c := storedComments(t, r.StateDir, "ticket:"+w.Ticket.Address)[0]
+	file, err := os.ReadFile(filepath.Join(w.Ticket.Path, c.Path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(c.Quoted, fileLines(string(file), c.StartLine, c.EndLine)) {
+		t.Errorf("comment %+v does not quote %s", c, c.Path)
+	}
+	// The gone target has a Comment and no session or worktree.
+	gone := storedComments(t, r.StateDir, w.Gone)
+	if len(gone) != 1 || gone[0].ID != w.GoneComment {
+		t.Fatalf("gone target comments = %+v, want the one with id %q", gone, w.GoneComment)
+	}
+	sessions, err := apiclient.New(server.SocketPath(r.StateDir)).Sessions.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, si := range sessions {
+		if strings.Contains(w.Gone, si.ID) || si.FlowKey == "demo:"+strings.TrimPrefix(w.Gone, "design:") {
+			t.Errorf("gone target %s has a session %s", w.Gone, si.ID)
+		}
+	}
+}
+
 func TestWorktreeDiffSeedsOneComment(t *testing.T) {
 	t.Parallel()
 	r := start(t, "worktree-diff")
@@ -128,7 +207,7 @@ func TestWorktreeDiffSeedsOneComment(t *testing.T) {
 	if c.Side != "new" || !slices.Equal(c.Quoted, fileLines(string(file), c.StartLine, c.EndLine)) {
 		t.Errorf("comment %+v does not quote %s", c, c.Path)
 	}
-	for name, other := range map[string]output.WorktreeTarget{"clone": w.Clone, "ticket": w.Ticket, "design": w.Design, "capped": w.Capped} {
+	for name, other := range map[string]output.WorktreeTarget{"clone": w.Clone, "design": w.Design, "capped": w.Capped} {
 		if n := len(storedComments(t, r.StateDir, "chat:"+other.ID)); n != 0 {
 			t.Errorf("%s target has %d comments, want 0", name, n)
 		}

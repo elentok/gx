@@ -12,20 +12,37 @@ const linesOf = (c: DiffComment) =>
  * A saved Comment under its last line. The text is a text node with its line breaks kept
  * (`pre-wrap`), never markup.
  */
-export function CommentCard({ comment }: { comment: DiffComment }) {
+export function CommentCard({ comment, nth }: { comment: DiffComment; nth?: number }) {
   return (
     <Box
       data-testid="comment-card"
-      p="3"
+      data-mock-part={nth === undefined ? undefined : `saved-comment-${nth}`}
+      mt="[6px]"
+      mr="3"
+      mb="2"
+      ml="[98px]"
+      px="3"
+      py="2.5"
+      fontFamily="text"
+      fontSize="13.5px"
+      lineHeight="1.45"
       bg="surface.raised"
-      borderY="1px solid"
-      borderColor="kind.design.fg"
+      border="1px solid"
+      borderColor="border"
       borderLeftWidth="3px"
+      borderLeftColor="kind.design.fg"
+      borderRadius="box"
     >
-      <Box data-testid="comment-card-heading" fontSize="sm" color="text.muted">
+      <Box
+        data-testid="comment-card-heading"
+        fontFamily="mono"
+        fontSize="12px"
+        mb="1"
+        color="kind.design.fg"
+      >
         {`${comment.side === "old" ? "Old" : "New"} side, lines ${linesOf(comment)}`}
       </Box>
-      <Box data-testid="comment-card-text" whiteSpace="pre-wrap" color="text">
+      <Box data-testid="comment-card-text" whiteSpace="pre-wrap" color="text.muted">
         {comment.text}
       </Box>
     </Box>
@@ -54,12 +71,13 @@ export function savedAnnotations(
       (p) => keys.includes(partKey(p)) && holdsLines(p.text, c.side, c.startLine, c.endLine),
     )
     if (part < 0) continue
+    const nth = out.length + 1
     out.push({
       part,
       side: c.side === "old" ? "deletions" : "additions",
       line: c.endLine,
       from: c.startLine,
-      render: () => <CommentCard comment={c} />,
+      render: () => <CommentCard comment={c} nth={nth} />,
     })
   }
   return out

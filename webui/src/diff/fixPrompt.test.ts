@@ -68,7 +68,7 @@ test("a ticket Comment with no commit", () => {
 })
 
 test("a ticket address from the key it sits under", () => {
-  const out = buildFixPrompt([c({ target: "ticket:gx:e/07" })], ["a.go"], "t")
+  const out = buildFixPrompt([c({ target: "demo\x00ticket:gx:e/07" })], ["a.go"], "t")
   expect(out).toContain("lines 3-4\nWritten on ticket gx:e/07\n```")
 })
 
@@ -82,7 +82,14 @@ test("order: file order, then start line, across narrowings and done tickets", (
     [
       c({ id: "1", path: "b.go", startLine: 1, text: "t1" }),
       c({ id: "2", path: "a.go", startLine: 9, endLine: 9, text: "t2", commit: SHA }),
-      c({ id: "3", path: "a.go", startLine: 2, endLine: 2, text: "t3", target: "ticket:gx:e/01" }),
+      c({
+        id: "3",
+        path: "a.go",
+        startLine: 2,
+        endLine: 2,
+        text: "t3",
+        target: "demo\x00ticket:gx:e/01",
+      }),
     ],
     ["a.go", "b.go"],
     "t",

@@ -57,7 +57,7 @@ test("a ticket Comment with no ticket narrowing never matches, even when the ran
 })
 
 test("a ticket address in the key counts as the ticket", () => {
-  const got = matchComment(comment({ target: "ticket:e/01" }), page, source())
+  const got = matchComment(comment({ target: "demo\x00ticket:e/01" }), page, source())
   expect(got).toMatchObject({ kind: "matched", parts: [SHA1, SHA2] })
 })
 

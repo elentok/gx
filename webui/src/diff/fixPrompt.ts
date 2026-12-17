@@ -1,17 +1,13 @@
 // The Fix prompt: one text an agent can use with no other context. Pure data in, string out.
 // See `### Fix prompt` in docs/specs/human-review-comment-and-copy.md.
 import type { DiffComment } from "../generated/diffwire"
+import { ticketOf } from "./commentMatch"
 import { UNCOMMITTED } from "./diffUrl"
 
 export const FIX_PROMPT_OPENING =
   "Fix the review comments below. Each comment gives a file, a line range, the quoted lines and the Person's text. Change only what a comment asks for. When done, run the project's checks and list the comments you did not fix, with a reason."
 
 const SHORT_SHA = 7
-
-function ticketOf(c: DiffComment): string | undefined {
-  if (c.ticket) return c.ticket
-  return c.target.startsWith("ticket:") ? c.target.slice("ticket:".length) : undefined
-}
 
 /** Up to two origin lines, each at most once; a stored commit never gets a separate ticket line. */
 function originLines(c: DiffComment): string[] {
@@ -41,6 +37,27 @@ function block(c: DiffComment, n: number): string {
   ].join("\n")
 }
 
+/** Indices into `comments` in prompt order: file (`fileOrder`; unlisted files last), then start line. */
+export function promptOrder(
+  comments: readonly DiffComment[],
+  fileOrder: readonly string[],
+): number[] {
+  const rank = (path: string) => {
+    const i = fileOrder.indexOf(path)
+    return i < 0 ? fileOrder.length : i
+  }
+  return comments
+    .map((c, i) => ({ c, i }))
+    .sort(
+      (a, b) =>
+        rank(a.c.path) - rank(b.c.path) ||
+        (rank(a.c.path) === fileOrder.length ? a.c.path.localeCompare(b.c.path) : 0) ||
+        a.c.startLine - b.c.startLine ||
+        a.i - b.i,
+    )
+    .map((x) => x.i)
+}
+
 /**
  * The prompt for `comments`, ordered by file (`fileOrder`, the Diff page order; files it does not
  * list come last) and then by start line. Empty string when there is no Comment.
@@ -51,20 +68,7 @@ export function buildFixPrompt(
   target: string,
 ): string {
   if (comments.length === 0) return ""
-  const rank = (path: string) => {
-    const i = fileOrder.indexOf(path)
-    return i < 0 ? fileOrder.length : i
-  }
-  const sorted = comments
-    .map((c, i) => ({ c, i }))
-    .sort(
-      (a, b) =>
-        rank(a.c.path) - rank(b.c.path) ||
-        (rank(a.c.path) === fileOrder.length ? a.c.path.localeCompare(b.c.path) : 0) ||
-        a.c.startLine - b.c.startLine ||
-        a.i - b.i,
-    )
-    .map((x) => x.c)
+  const sorted = promptOrder(comments, fileOrder).map((i) => comments[i])
   return [FIX_PROMPT_OPENING, `Target: ${target}`, ...sorted.map((c, i) => block(c, i + 1))].join(
     "\n\n",
   )

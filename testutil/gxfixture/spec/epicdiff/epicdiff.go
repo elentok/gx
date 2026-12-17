@@ -50,6 +50,10 @@ const (
 	EpicDiffDesignSubject = EpicDiffMap + ": chart the design"
 	// EpicDiffBigLines is the length of EpicDiffBigFile.
 	EpicDiffBigLines = 5000
+	// Tickets of the merged shape that hold a stored Comment of their own.
+	EpicDiffDoneTicket      = "01"
+	EpicDiffCancelledTicket = "05"
+	EpicDiffOpenTicket      = "06"
 )
 
 // The unmerged epics of the running shape.
@@ -88,6 +92,8 @@ func EpicDiffScenario(shape string) (spec.Scenario, bool) {
 			{Project: project, Name: EpicDiffEpic, Tickets: []ticket{
 				done("01", "every-commit-stamped"), done("02", "legacy-trailer"), done("03", "last-commit-stamped"),
 				{ID: "04", Slug: "commitless-check", Opts: servertest.TicketOpts{Status: "done", DoneAt: epicDiffMergedAt, Commitless: true}},
+				{ID: EpicDiffCancelledTicket, Slug: "dropped-guard", Opts: servertest.TicketOpts{Status: "cancelled"}},
+				{ID: EpicDiffOpenTicket, Slug: "started-over", Opts: servertest.TicketOpts{}},
 			}},
 		}
 		sc.Archived = []spec.ArchivedEpic{{Project: project, Name: EpicDiffArchived, Tickets: []ticket{done("01", "old-work")}}}
@@ -170,6 +176,19 @@ func seedEpicComments(env output.PostStartEnv) (*output.WorktreeDiffOutput, erro
 		// The Diff page asks for the project-qualified address, as its URL carries it.
 		c.Target = diffcomments.EpicKey(project, project+":"+EpicDiffEpic)
 		if _, err := store.Add(project, EpicDiffEpic, c); err != nil {
+			return nil, err
+		}
+	}
+	// Each ticket's own Comment. The cancelled and open ones sit on lines the
+	// epic's whole range holds, off claim.go so the flows that count its cards keep their counts.
+	for id, c := range map[string]diffcomments.Comment{
+		EpicDiffDoneTicket:      {Path: "src/web/app.tsx", Side: "new", StartLine: 31, EndLine: 31, Quoted: []string{"// edited by Show the widget list"}, Text: "Name the list widget in this heading."},
+		EpicDiffCancelledTicket: {Path: "src/server/handler.go", Side: "new", StartLine: 31, EndLine: 31, Quoted: []string{"// edited by Finish the cache layer"}, Text: "Cancelled work: this guard moved elsewhere."},
+		EpicDiffOpenTicket:      {Path: "src/server/routes.go", Side: "new", StartLine: 31, EndLine: 31, Quoted: []string{"// edited by Wire the cache into routes"}, Text: "Open again: restart from this line."},
+	} {
+		addr := project + ":" + EpicDiffEpic + "/" + id
+		c.Target = diffcomments.TicketKey(project, addr)
+		if _, err := store.Add(project, addr, c); err != nil {
 			return nil, err
 		}
 	}

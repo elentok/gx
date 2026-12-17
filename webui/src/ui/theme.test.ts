@@ -45,7 +45,8 @@ describe("theme", () => {
 
   it("draws a text box's inset ring over the rule that turns the global ring off", () => {
     const css = untyped(themeConfig.globalCss)
-    const rule = css["[data-focus-ring='none'][data-text-box-ring]:focus-visible"]
+    const rule =
+      css["[data-focus-ring='none'][data-text-box-ring]:not([data-ring-own] *):focus-visible"]
     expect(rule.boxShadow).toBe("inset 0 0 0 2px {colors.tone.running.fg} !important")
   })
 

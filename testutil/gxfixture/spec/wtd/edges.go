@@ -4,10 +4,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/elentok/gx/git/rangediff"
 	"github.com/elentok/gx/ralphloop/worktree"
+	"github.com/elentok/gx/server/diffcomments"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/gxfixture/output"
@@ -54,6 +56,44 @@ func waitFile(path string) error {
 		}
 	}
 	return fmt.Errorf("%s did not appear", path)
+}
+
+// goneQueueChat seeds a Queue agent chat whose ticket is gone: the agent runs,
+// then its ticket file is removed, so the chat has no worktree to show. The
+// chat keeps one stored Comment.
+func goneQueueChat(env output.PostStartEnv, out *output.WorktreeDiffOutput) error {
+	addr := wtdAddr(wtdGoneQueue, "01")
+	si, err := waitSession(env, addr, func(si wire.SessionInfo) bool { return si.Queue && si.Ticket == addr })
+	if err != nil {
+		return err
+	}
+	shown, err := env.Gx(env.Repo, "tickets", "show", addr)
+	if err != nil {
+		return fmt.Errorf("show %s: %w", addr, err)
+	}
+	var path string
+	for line := range strings.SplitSeq(string(shown), "\n") {
+		if p, ok := strings.CutPrefix(line, "path: "); ok {
+			path = strings.TrimSpace(p)
+		}
+	}
+	if path == "" {
+		return fmt.Errorf("no path in the show output of %s", addr)
+	}
+	// A Queue agent chat lists its ticket's Comments, so they sit under the ticket's key.
+	c, err := diffcomments.Open(env.StateDir).Add(project, addr, diffcomments.Comment{
+		Target: diffcomments.TicketKey(project, addr), Path: "docs/gone-queue.md", Side: "new",
+		StartLine: 1, EndLine: 1, Quoted: []string{"queue"}, Text: "The Queue worktree is gone; keep this note.",
+	})
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(path); err != nil {
+		return err
+	}
+	out.GoneQueueChat = output.WorktreeTarget{ID: si.ID, Path: si.Dir, Address: addr}
+	out.GoneQueueComment = c.ID
+	return nil
 }
 
 // edgePostStart seeds the targets that need the server: the Queue agents and

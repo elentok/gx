@@ -1,6 +1,7 @@
-import { Box } from "@chakra-ui/react"
+import { Box, chakra } from "@chakra-ui/react"
 import { useEffect, useRef, type MouseEvent } from "react"
 import { TextBox } from "../ui/text-box/TextBox"
+import { HintKey } from "./DiffHintBar"
 
 /** A mouse-down on the box's own padding must not move focus or the diff's selection. */
 const onBoxMouseDown = (e: MouseEvent<HTMLElement>) => {
@@ -57,11 +58,33 @@ export function CommentBox({
   return (
     <Box
       data-testid="comment-box"
-      p="3"
+      data-mock-part="composer"
+      data-ring-own=""
+      mt="[6px]"
+      mr="3"
+      mb="2"
+      ml="[98px]"
+      px="3"
+      py="2.5"
       bg="surface.raised"
-      borderY="1px solid"
-      borderColor="border"
+      border="1px solid"
+      borderColor="tone.running.fg"
+      borderRadius="box"
       onMouseDown={onBoxMouseDown}
+      css={{
+        "& label": { fontFamily: "mono", fontSize: "12px", color: "{colors.tone.running.fg}" },
+        // The mock's own box: sans text on the page surface, the focus shown by the border alone.
+        "& textarea": {
+          fontFamily: "text",
+          fontSize: "14px",
+          lineHeight: "1.4",
+          bg: "{colors.surface}",
+          borderColor: "{colors.border}",
+          borderRadius: "{radii.control}",
+          boxShadow: "none",
+        },
+        "& textarea:focus": { borderColor: "{colors.tone.running.fg}" },
+      }}
     >
       <TextBox
         ref={ref}
@@ -83,6 +106,48 @@ export function CommentBox({
           }
         }}
       />
+      <Box display="flex" gap="2" mt="2">
+        <ActionButton primary onClick={onSave} keys="Ctrl+Enter">
+          Save
+        </ActionButton>
+        <ActionButton onClick={onCancel} keys="Esc">
+          Cancel
+        </ActionButton>
+      </Box>
     </Box>
+  )
+}
+
+function ActionButton({
+  primary,
+  keys,
+  onClick,
+  children,
+}: {
+  primary?: boolean
+  keys: string
+  onClick: () => void
+  children: string
+}) {
+  return (
+    <chakra.button
+      type="button"
+      onClick={onClick}
+      h="28px"
+      px="2.5"
+      display="inline-flex"
+      alignItems="center"
+      gap="2"
+      fontSize="12.5px"
+      fontWeight="600"
+      borderRadius="box"
+      border="1px solid"
+      borderColor={primary ? "tone.done.fg" : "border"}
+      bg={primary ? "tone.done.fg" : "surface.raised"}
+      color={primary ? "surface" : "text"}
+    >
+      {children}
+      <HintKey tone={primary ? "solid" : "muted"}>{keys}</HintKey>
+    </chakra.button>
   )
 }

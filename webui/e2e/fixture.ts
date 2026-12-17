@@ -142,6 +142,14 @@ export interface WorktreeTarget {
 export interface WorktreeDiff {
   chat: WorktreeTarget
   ticket: WorktreeTarget
+  ticket_comment: string
+  ticket_chat: WorktreeTarget
+  /** The Comment target "design:<slug>" of a Design with no worktree, and its one Comment. */
+  gone: string
+  gone_comment: string
+  /** A Queue agent chat whose ticket is gone, and its one Comment. */
+  gone_queue_chat: WorktreeTarget
+  gone_queue_comment: string
   design: WorktreeTarget
   fix_agent: WorktreeTarget
   clone: WorktreeTarget

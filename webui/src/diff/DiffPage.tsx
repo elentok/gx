@@ -48,15 +48,36 @@ import {
   type FetchDiffComments,
   fetchDiffComments,
 } from "./commentsApi"
-import type { MatchPage } from "./commentMatch"
+import {
+  type CommentMatch,
+  jumpTarget,
+  type MatchPage,
+  ticketOf,
+  WHOLE_RANGE,
+} from "./commentMatch"
+import { CommentList } from "./CommentList"
+import { promptOrder } from "./fixPrompt"
+import { jumpPageOf, useCommentMatches } from "./useCommentMatches"
 import { useCommentDraft } from "./useCommentDraft"
 import { useReviewComments } from "./useReviewComments"
 import type { DiffComment } from "../generated/diffwire"
 import { DiffFileCard, type PatchPart, type PatchRange } from "./DiffFileCard"
+import { CopyPromptButton } from "./CopyPromptButton"
+import { Counts, Notice, SourceChip } from "./DiffHeaderParts"
+import { useCommentJump } from "./useCommentJump"
 import { DiffHintBar } from "./DiffHintBar"
-import { buildModel, expandGap, partInputs, type Expansions, type Row } from "./rowModel"
+import { LeftTabs, PHONE_TABS, LEFT_TABS, PhoneTabs, type PaneTab } from "./PaneTabs"
+import {
+  buildModel,
+  expandGap,
+  nearestRow,
+  partInputs,
+  type Expansions,
+  type Row,
+  type Side,
+} from "./rowModel"
 import { skipsKeys, useDiffCursor } from "./useDiffCursor"
-import { diffQuery, parseDiffUrl } from "./diffUrl"
+import { diffQuery, parseDiffUrl, UNCOMMITTED } from "./diffUrl"
 import { type DiffSource, useDiffData } from "./useDiffData"
 import { readView, readWrap, writeView, writeWrap } from "./viewPref"
 
@@ -132,29 +153,6 @@ function ViewToggle({ view, onChange }: { view: DiffView; onChange: (v: DiffView
   )
 }
 
-function CopyPromptButton({ disabled, onCopy }: { disabled: boolean; onCopy: () => void }) {
-  return (
-    <chakra.button
-      data-testid="copy-prompt"
-      type="button"
-      disabled={disabled}
-      onClick={onCopy}
-      h="32px"
-      px="3"
-      fontSize="xs"
-      borderRadius="box"
-      bg="surface.raised"
-      color="text.dim"
-      _disabled={{ opacity: 0.5, cursor: "not-allowed" }}
-    >
-      Copy prompt{" "}
-      <Box as="kbd" fontFamily="mono" color="text.muted">
-        y
-      </Box>
-    </chakra.button>
-  )
-}
-
 function WrapToggle({ wrap, onChange }: { wrap: boolean; onChange: (on: boolean) => void }) {
   return (
     <chakra.button
@@ -174,152 +172,10 @@ function WrapToggle({ wrap, onChange }: { wrap: boolean; onChange: (on: boolean)
   )
 }
 
-function Notice({
-  kind,
-  title,
-  tone,
-  action,
-  children,
-}: {
-  kind: string
-  title: string
-  tone: "muted" | "waiting" | "deadlocked"
-  action?: ReactNode
-  children: string
-}) {
-  return (
-    <Box
-      data-testid="notice"
-      data-kind={kind}
-      data-tone={tone}
-      mt="4"
-      px="4"
-      py="3"
-      bg="surface.raised"
-      border="1px solid"
-      borderColor={tone === "muted" ? "border" : `tone.${tone}.fg`}
-      borderRadius="box"
-    >
-      <Box fontWeight="600" fontSize="md" color="text">
-        {title}
-      </Box>
-      <Box mt="1" fontSize="sm" color="text.muted">
-        {children}
-      </Box>
-      {action && <Box mt="3">{action}</Box>}
-    </Box>
-  )
-}
+/** Where a jump lands once its file and part are loaded. */
+type JumpTarget = { file: string; part: string; side: Side; start: number; end: number }
 
-function Chip({ children, wrap }: { children: ReactNode; wrap?: boolean }) {
-  return (
-    <Box
-      data-testid="range-chip"
-      display={wrap ? "inline-block" : "inline-flex"}
-      alignItems="center"
-      gap="1.5"
-      minH="28px"
-      h={wrap ? "auto" : "28px"}
-      lineHeight={wrap ? "20px" : undefined}
-      py={wrap ? "1" : undefined}
-      px="3"
-      borderRadius={wrap ? "box" : "full"}
-      overflowWrap={wrap ? "anywhere" : undefined}
-      bg="surface.raised"
-      color="text.muted"
-      fontSize="sm"
-      minW="0"
-      maxW="100%"
-    >
-      {children}
-    </Box>
-  )
-}
-
-function SourceChip({ chip }: { chip: DiffSource["chip"] }) {
-  if (chip.kind === "range") {
-    return (
-      <Chip>
-        <Box as="span" fontFamily="mono" fontSize="xs" truncate minW="0">
-          {chip.base}
-        </Box>
-        <Box as="span" aria-hidden="true" color="text.faint">
-          →
-        </Box>
-        <Box as="span" fontFamily="mono" fontSize="xs" color="text" truncate minW="0">
-          {chip.tip}
-        </Box>
-      </Chip>
-    )
-  }
-  return (
-    <Chip wrap>
-      <Box as="span" color="kind.implementation.fg">
-        Worktree
-      </Box>{" "}
-      <Box as="span">·</Box>{" "}
-      <Box as="span" color="text">
-        {chip.target}
-      </Box>
-      {chip.since && (
-        <>
-          {" "}
-          <Box as="span" color="text.faint">
-            since
-          </Box>{" "}
-          <Box as="span" fontFamily="mono" fontSize="xs">
-            {chip.since}
-          </Box>
-        </>
-      )}
-    </Chip>
-  )
-}
-
-function Counts({ files }: { files: DiffFile[] }) {
-  const added = files.reduce((n, f) => n + f.added, 0)
-  const deleted = files.reduce((n, f) => n + f.deleted, 0)
-  return (
-    <Box data-testid="diff-counts" as="span" fontSize="sm" color="text.dim">
-      {`${files.length} files `}
-      <Box as="span" color="tone.done.fg">{`+${added}`}</Box>{" "}
-      <Box as="span" color="tone.deadlocked.fg">{`−${deleted}`}</Box>
-    </Box>
-  )
-}
-
-function Tabs({
-  tab,
-  fileCount,
-  onChange,
-}: {
-  tab: "files" | "diff"
-  fileCount: number
-  onChange: (t: "files" | "diff") => void
-}) {
-  return (
-    <Box role="tablist" display="flex" mt="4" borderBottom="1px solid" borderColor="border">
-      {(["files", "diff"] as const).map((t) => (
-        <chakra.button
-          key={t}
-          type="button"
-          role="tab"
-          aria-selected={t === tab}
-          onClick={() => onChange(t)}
-          h="40px"
-          px="4"
-          fontSize="sm"
-          mb="-1px"
-          borderBottom="2px solid"
-          borderColor={t === tab ? "text" : "transparent"}
-          color={t === tab ? "text" : "text.muted"}
-        >
-          {t === "files" ? `Files ${fileCount}` : "Diff"}
-        </chakra.button>
-      ))}
-    </Box>
-  )
-}
+const partKey = (p: PatchPart) => p.sha ?? (p.uncommitted ? UNCOMMITTED : WHOLE_RANGE)
 
 /** A row's identity for the page's data attributes: part, side and the line on that side. */
 function rowId(r: Row | undefined) {
@@ -348,7 +204,14 @@ function FilesBrowser({
   save,
   comments,
   matchPage,
+  matches,
+  ticketLabel,
+  onJump,
 }: {
+  matches: CommentMatch[]
+  ticketLabel: (c: DiffComment) => string | undefined
+  /** Reopens the narrowing of a Comment. */
+  onJump: (c: DiffComment) => void
   /** Posts a draft as a Comment of this view. */
   save: (d: CommentDraft) => Promise<AddCommentResult>
   /** The target's saved Comments, and what the page knows of its narrowings. */
@@ -372,7 +235,8 @@ function FilesBrowser({
   phone: boolean
 }) {
   const [filter, setFilter] = useState("")
-  const [tab, setTab] = useState<"files" | "diff">("files")
+  // The phone shows one of the three; the wide left column shows Files or Comments.
+  const [tab, setTab] = useState<PaneTab>("files")
   const order = useMemo(() => treeOrder(filterFiles(files, filter)), [files, filter])
   const all = useMemo(() => treeOrder(files), [files])
   const selected =
@@ -425,7 +289,7 @@ function FilesBrowser({
   const cursorKey = useLatest(cursor.onKey)
 
   const blobsRef = useRef<{ file: string; blobs: DiffBlobsBody } | undefined>(undefined)
-  const { openBox, annotations } = useCommentDraft({
+  const { openBox, annotations, writing } = useCommentDraft({
     blobs: () => {
       const b = blobsRef.current
       return b && b.file === selected ? b.blobs : undefined
@@ -441,12 +305,105 @@ function FilesBrowser({
   })
   const openBoxRef = useLatest(openBox)
 
+  const commentOrder = useMemo(
+    () =>
+      promptOrder(
+        comments,
+        all.map((f) => f.path),
+      ),
+    [comments, all],
+  )
+  const [listTick, setListTick] = useState(0)
+  const [pending, setPending] = useState<JumpTarget>()
+  const listRef = useRef<HTMLUListElement>(null)
+  const areaRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (listTick > 0) listRef.current?.focus()
+  }, [listTick])
+  const showComment = (i: number) => {
+    const c = comments[i]
+    const m = matches[i]
+    if (!c || m?.kind !== "matched") return
+    setPending({
+      file: c.path,
+      part: m.part,
+      side: c.side as Side,
+      start: c.startLine,
+      end: c.endLine,
+    })
+    onJump(c)
+    // The phone's Comments tab hides the diff, so the lines can only be selected on the Diff tab.
+    if (phone) setTab("diff")
+  }
+  const {
+    current,
+    go: jump,
+    move,
+    walk,
+  } = useCommentJump({
+    matches,
+    order: commentOrder,
+    onJump: showComment,
+  })
+  // Esc on the phone's list: back to the Diff tab, which mounts the area, so focus follows the tab.
+  useEffect(() => {
+    if (phone && tab === "diff") areaRef.current?.focus()
+  }, [phone, tab])
+  // Select the Comment's lines once its file and part are on screen, then hand focus to the diff.
+  useEffect(() => {
+    if (!pending || loaded?.file !== pending.file || selected !== pending.file) return
+    const part = loaded.parts.findIndex((p) => partKey(p) === pending.part)
+    const inPart = rows.flatMap((r, i) => (r.part === part ? [i] : []))
+    if (part === -1 || inPart.length === 0) return
+    const sub = inPart.map((i) => rows[i])
+    const a = nearestRow(sub, pending.side, pending.start)
+    const b = nearestRow(sub, pending.side, pending.end)
+    if (a === -1 || b === -1) return
+    cursor.select(inPart[a], inPart[b])
+    setPending(undefined)
+    listRef.current?.blur()
+    areaRef.current?.focus()
+  }, [pending, loaded, selected, rows, cursor.select])
+  const listKeys = useLatest({ count: comments.length, jump, current, move, walk })
+
+  const phoneRef = useLatest(phone)
   // A layout effect, so the keys work as soon as the files are on screen.
   useLayoutEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (skipsKeys(e)) return
       const control = (e.target as Element | null)?.closest?.("button, a, [role=tab]")
       if ((e.key === "Enter" || e.key === " ") && control) return
+      if (e.key === "C") {
+        e.preventDefault()
+        setTab("comments")
+        setListTick((t) => t + 1)
+        return
+      }
+      if (listRef.current && document.activeElement === listRef.current) {
+        const { count, jump, current, move } = listKeys.current
+        if (e.key === "j" || e.key === "k") {
+          e.preventDefault()
+          move(e.key === "j" ? 1 : -1, count)
+          return
+        }
+        if (e.key === "Enter") {
+          e.preventDefault()
+          jump(current)
+          return
+        }
+        if (e.key === "Escape") {
+          e.preventDefault()
+          listRef.current?.blur()
+          areaRef.current?.focus()
+          if (phoneRef.current) setTab("diff")
+          return
+        }
+      }
+      if (e.key === "[" || e.key === "]") {
+        e.preventDefault()
+        listKeys.current.walk(e.key === "]" ? 1 : -1)
+        return
+      }
       if (e.key === "c" || e.key === "Enter") {
         e.preventDefault()
         openBoxRef.current()
@@ -485,6 +442,12 @@ function FilesBrowser({
   const right = (
     <Box key={selected} data-testid="diff-pane" minW="0" minH="0" overflowY="auto" flex="1">
       <Box
+        ref={areaRef}
+        tabIndex={-1}
+        outline="none"
+        css={{
+          "&:focus-within > [data-testid=file-card]": { borderColor: "{colors.tone.running.fg}" },
+        }}
         data-testid="diff-area"
         data-view={view}
         data-file={selected}
@@ -531,19 +494,48 @@ function FilesBrowser({
             cursor={{ rows, head: cursor.head, anchor: cursor.anchor, select: cursor.select }}
             expandRef={expandRef}
             annotations={annotations}
+            footer={
+              rows.length > 0 ? (
+                <DiffHintBar
+                  mode={writing ? "writing" : !phone && tab === "comments" ? "list" : cursor.mode}
+                  limit={cursor.limit}
+                  phone={phone}
+                />
+              ) : undefined
+            }
           />
         )}
-        {rows.length > 0 && <DiffHintBar mode={cursor.mode} limit={cursor.limit} />}
       </Box>
     </Box>
+  )
+  const commentList = (
+    <CommentList
+      ref={listRef}
+      comments={comments}
+      matches={matches}
+      ticketLabel={ticketLabel}
+      current={current}
+      onJump={jump}
+      hints={phone}
+    />
   )
   if (phone) {
     return (
       <>
-        <Tabs tab={tab} fileCount={files.length} onChange={setTab} />
+        <PhoneTabs
+          tab={tab}
+          tabs={PHONE_TABS}
+          fileCount={files.length}
+          commentCount={comments.length}
+          onChange={setTab}
+        />
         {tab === "files" ? (
           <Box data-testid="diff-left" mt="4" flex="1" minH="0" overflowY="auto">
             {left}
+          </Box>
+        ) : tab === "comments" ? (
+          <Box data-testid="diff-comments" mt="4" flex="1" minH="0" overflowY="auto">
+            {commentList}
           </Box>
         ) : (
           <Box mt="4" flex="1" minH="0" display="flex" flexDirection="column">
@@ -563,8 +555,18 @@ function FilesBrowser({
       gridTemplateRows="minmax(0, 1fr)"
       gap="4"
     >
-      <Box data-testid="diff-left" minW="0" minH="0" overflowY="auto">
-        {left}
+      <Box data-testid="diff-left" data-mock-part="left-panel" minW="0" minH="0" overflowY="auto">
+        <LeftTabs
+          tab={tab === "comments" ? "comments" : "files"}
+          tabs={LEFT_TABS}
+          fileCount={files.length}
+          commentCount={comments.length}
+          onChange={(t) => {
+            if (t === "files") listRef.current?.blur()
+            setTab(t)
+          }}
+        />
+        {tab === "comments" ? commentList : left}
       </Box>
       {right}
     </Box>
@@ -737,6 +739,7 @@ export function DiffPage({
     setDraft({ first, second })
   }, [first, second])
 
+  const noWorktreeView = !!(noWorktree && answer?.reason)
   const noRange = !worktree && !!url.epic && !first && !second
   const fresh = canFetch ? loaded : undefined
   const { notice, files, invalid } = noticeOf(
@@ -744,7 +747,7 @@ export function DiffPage({
     noRange,
     source,
     refetch,
-    noWorktree && answer?.reason ? { target: source.target, reason: answer.reason } : undefined,
+    noWorktreeView && answer?.reason ? { target: source.target, reason: answer.reason } : undefined,
   )
   const settled = noRange || (!canFetch && !source.pending) || !!fresh || source.failed
   useReadyWhen(settled, "ready", "network")
@@ -785,13 +788,54 @@ export function DiffPage({
     narrowing,
     wanted,
     uncommittedPicked,
+    noWorktree: noWorktreeView,
     files: loadedFiles?.files,
     addComment,
     fetchComments,
   })
+  const jumpPage = useMemo(
+    () =>
+      jumpPageOf(
+        comments,
+        returned?.commits ?? [],
+        source.uncommitted,
+        url.worktree?.kind === "ticket" ? url.worktree.id : undefined,
+      ),
+    [comments, returned, source.uncommitted, url.worktree],
+  )
+  const matches = useCommentMatches({
+    comments,
+    page: jumpPage,
+    project,
+    firstSha: loadedFiles?.first_sha ?? "",
+    secondSha: loadedFiles?.second_sha ?? "",
+    headSha: answer?.head_sha ?? "",
+    worktree: !!worktree,
+    files: loadedFiles?.files ?? [],
+    fetchPatch,
+    fetchCommitPatches,
+  })
+  const ticketLabel = (c: DiffComment) => {
+    const ticket = ticketOf(c)
+    if (!ticket || !url.epic) return undefined
+    return groups.find((g) => g.key === ticket)?.label ?? `Ticket ${ticket.split("/").pop()}`
+  }
+  const onJump = (c: DiffComment) =>
+    setParams(
+      diffQuery({
+        ...url,
+        file: c.path,
+        commits: undefined,
+        ticket: undefined,
+        ...jumpTarget(c, jumpPage),
+      }),
+    )
+  const copyButton = (
+    <CopyPromptButton disabled={!comments.length} onCopy={copyPrompt} filled={device === "phone"} />
+  )
   return (
     <DetailPage fill title={{ kind: "Diff", name: url.epic }}>
-      <Box data-testid="diff-header">
+      <Box data-testid="diff-header" data-mock-part="header">
         <PageHeader
           title="Diff"
           inline={
@@ -846,14 +890,31 @@ export function DiffPage({
           }
           actions={
             <Box display="flex" alignItems="center" gap="2">
-              <CopyPromptButton disabled={!comments.length} onCopy={copyPrompt} />
+              {device !== "phone" && !noWorktreeView && copyButton}
               <WrapToggle wrap={wrap} onChange={changeWrap} />
               <ViewToggle view={view} onChange={changeView} />
             </Box>
           }
         />
+        {device === "phone" && !noWorktreeView && (
+          <Box data-testid="copy-prompt-row" mt="2">
+            {copyButton}
+          </Box>
+        )}
       </Box>
       {notice}
+      {noWorktreeView && (
+        <Box
+          data-testid="no-worktree-comments"
+          mt="4"
+          display="flex"
+          flexDirection="column"
+          gap="3"
+        >
+          {comments.length > 0 && <CommentList comments={comments} matches={[]} current={-1} />}
+          <Box>{copyButton}</Box>
+        </Box>
+      )}
       {source.leftOut > 0 && (
         <Notice kind="untracked-skipped" tone="waiting" title="Untracked files not shown">
           {`Untracked files not shown (${source.leftOut}). Add them to .gitignore or commit them.`}
@@ -897,6 +958,9 @@ export function DiffPage({
           save={save}
           comments={comments}
           matchPage={matchPage}
+          matches={matches}
+          ticketLabel={ticketLabel}
+          onJump={onJump}
         />
       ) : null}
     </DetailPage>

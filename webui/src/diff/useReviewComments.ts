@@ -6,7 +6,7 @@ import { useLatest } from "../hooks"
 import { treeOrder } from "./fileTree"
 import { buildFixPrompt } from "./fixPrompt"
 import type { CommentDraft } from "./commentDraft"
-import type { MatchPage } from "./commentMatch"
+import { type MatchPage, ownTicketNarrowing } from "./commentMatch"
 import { type AddDiffComment, type FetchDiffComments, narrowingFields } from "./commentsApi"
 import type { DiffUrl } from "./diffUrl"
 import { worktreeValue } from "./diffUrl"
@@ -24,6 +24,7 @@ export function useReviewComments({
   narrowing,
   wanted,
   uncommittedPicked,
+  noWorktree,
   files,
   addComment,
   fetchComments,
@@ -34,6 +35,7 @@ export function useReviewComments({
   narrowing: Data["narrowing"]
   wanted: Data["wanted"]
   uncommittedPicked: boolean
+  noWorktree: boolean
   /** The files of the loaded view, for the prompt's file order. */
   files: DiffFile[] | undefined
   addComment: AddDiffComment
@@ -45,7 +47,7 @@ export function useReviewComments({
     : url.epic
       ? { target: `epic:${url.epic}` }
       : { target: "refs", first, second }
-  const { comments } = useDiffComments(
+  const { comments, label } = useDiffComments(
     useConnectionContext(),
     project,
     commentTarget,
@@ -54,10 +56,13 @@ export function useReviewComments({
   const matchPage = useMemo<MatchPage>(
     () => ({
       commits: returned?.commits.map((c) => c.sha) ?? [],
-      tickets: url.ticket && narrowing?.length ? new Map([[url.ticket, narrowing]]) : new Map(),
+      tickets: new Map<string, readonly string[]>([
+        ...(url.ticket && narrowing?.length ? [[url.ticket, narrowing] as const] : []),
+        ...ownTicketNarrowing(worktree?.kind === "ticket" ? worktree.id : undefined),
+      ]),
       uncommitted: source.uncommitted,
     }),
-    [returned, url.ticket, narrowing, source.uncommitted],
+    [returned, url.ticket, narrowing, source.uncommitted, worktree],
   )
   const save = (d: CommentDraft) =>
     addComment({
@@ -75,7 +80,14 @@ export function useReviewComments({
         uncommittedPicked,
       }),
     })
-  const promptTarget = worktree ? source.target : url.epic ? url.epic : `${first}...${second}`
+  // With no worktree there is no live value: the label saved with the target is the only name left.
+  const promptTarget = worktree
+    ? noWorktree && label
+      ? label
+      : source.target
+    : url.epic
+      ? url.epic
+      : `${first}...${second}`
   const copyPrompt = () => {
     if (!comments.length) return
     const order = treeOrder(files ?? []).map((f) => f.path)

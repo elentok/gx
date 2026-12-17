@@ -48,9 +48,11 @@ const (
 	wtdCappedDir   = "capped-worktree"
 	wtdOversizeDir = "oversize-worktree"
 	wtdCleanDir    = "clean-worktree"
-	wtdChatDir     = "chat-worktree" // under the fixture root
-	wtdCloneDir    = "chat-clone"    // under the fixture root
-	wtdChatPR      = "hello"         // prompt of the two chats
+	wtdChatDir     = "chat-worktree"       // under the fixture root
+	wtdCloneDir    = "chat-clone"          // under the fixture root
+	wtdChatPR      = "hello"               // prompt of the two chats
+	wtdGoneDesign  = "wtd-gone"            // a Design with Comments and no session
+	wtdGoneQueue   = "wtd-gone-queue-impl" // 01 has a Queue agent, then its ticket is removed
 	wtdWaitLimit   = 30 * time.Second
 )
 
@@ -135,7 +137,7 @@ func Scenario() spec.Scenario {
 		DesignSteps: map[string]string{liveDesign: string(tickets.StepSpec)},
 		DesignByMap: map[string][]string{liveDesign: {agentfake.DesignTurnPlain}},
 		OpenDesigns: []string{liveDesign},
-		Queue:       []string{project + ":" + wtdClaimed, project + ":" + wtdAsk},
+		Queue:       []string{project + ":" + wtdClaimed, project + ":" + wtdAsk, project + ":" + wtdGoneQueue},
 		Behaviour:   map[string]string{wtdAddr(wtdAsk, "01"): agentfake.BehaviourWriteAsk},
 		Hold:        true,
 		Chat:        true,
@@ -150,6 +152,7 @@ func Scenario() spec.Scenario {
 	}
 	sc.Epics = append(sc.Epics,
 		open(wtdAsk, work("01", "asks", servertest.TicketOpts{})),
+		open(wtdGoneQueue, work("01", "gone-queue", servertest.TicketOpts{})),
 		open(wtdPause, work("01", "paused", servertest.TicketOpts{PauseReason: "self-reported"})),
 		open(wtdPauseStack, work("01", "blocker", servertest.TicketOpts{}), work("02", "paused", servertest.TicketOpts{BlockedBy: []string{"01"}, PauseReason: "self-reported"})),
 		spec.FollowUps(project, 1, 0))
@@ -218,6 +221,24 @@ func worktreeDiffPostStart(env output.PostStartEnv) (*output.WorktreeDiffOutput,
 	if err := commitAndEdit(env.Git, claimed.Dir, wtdClaimed); err != nil {
 		return nil, err
 	}
+	store := diffcomments.Open(env.StateDir)
+	tc, err := store.Add(project, claimedAddr, diffcomments.Comment{
+		Target: diffcomments.TicketKey(project, claimedAddr), Path: "work/" + wtdClaimed + ".txt", Side: "new",
+		StartLine: 1, EndLine: 1, Quoted: []string{wtdClaimed}, Text: "Explain this commit's purpose.",
+	})
+	if err != nil {
+		return nil, err
+	}
+	out.TicketComment = tc.ID
+	out.Gone = "design:" + wtdGoneDesign
+	gc, err := store.Add(project, wtdGoneDesign, diffcomments.Comment{
+		Target: diffcomments.DesignKey(project, wtdGoneDesign), Path: "docs/gone.md", Side: "new",
+		StartLine: 1, EndLine: 1, Quoted: []string{"gone"}, Text: "The worktree is gone; keep this note.",
+	})
+	if err != nil {
+		return nil, err
+	}
+	out.GoneComment = gc.ID
 	design := project + ":" + wtdMap
 	si, err := waitSession(env, "design", func(si wire.SessionInfo) bool { return si.Flow == "design" && si.FlowKey == design })
 	if err != nil {
@@ -241,11 +262,17 @@ func worktreeDiffPostStart(env output.PostStartEnv) (*output.WorktreeDiffOutput,
 	if err := edgePostStart(env, out, filepath.Dir(claimed.Dir)); err != nil {
 		return nil, err
 	}
+	if err := goneQueueChat(env, out); err != nil {
+		return nil, err
+	}
 	list, err := env.Sessions()
 	if err != nil {
 		return nil, err
 	}
 	for _, si := range list {
+		if si.Queue && si.Dir == claimed.Dir {
+			out.TicketChat = output.WorktreeTarget{ID: si.ID, Path: si.Dir, Address: claimedAddr}
+		}
 		switch si.Dir {
 		case filepath.Join(env.Root, wtdChatDir):
 			out.Chat = output.WorktreeTarget{ID: si.ID, Path: si.Dir}

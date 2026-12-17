@@ -67,7 +67,8 @@ export const themeConfig = defineConfig({
     "[data-focus-ring='none']:focus-visible": { boxShadow: "none !important" },
     // A TextBox turns the global ring off and draws this one inside itself, so nothing clips it.
     // Here and not on the component, whose !important loses to the rule above.
-    "[data-focus-ring='none'][data-text-box-ring]:focus-visible": {
+    // `data-ring-own` on an ancestor: that box draws its own focus (the comment box's border).
+    "[data-focus-ring='none'][data-text-box-ring]:not([data-ring-own] *):focus-visible": {
       boxShadow: "inset 0 0 0 2px {colors.tone.running.fg} !important",
     },
     "[data-focus-ring='inset']:focus-visible": {

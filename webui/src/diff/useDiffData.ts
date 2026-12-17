@@ -65,7 +65,7 @@ function useHeld<T>(fetched: T | undefined, scope: string | null): T | undefined
  * The commits a `ticket` key narrows to, or undefined for the whole diff: a squash of the ticket's
  * epic holds work that no narrowing can pick out, unless all of this ticket's work came after it.
  */
-function ticketShas(commits: DiffCommit[], ticket: string): string[] | undefined {
+export function ticketShas(commits: DiffCommit[], ticket: string): string[] | undefined {
   const own = commits.filter((c) => c.ticket === ticket).map((c) => c.sha)
   const epic = ticket.slice(0, ticket.lastIndexOf("/") + 1)
   const squashed = commits.flatMap((c) => c.squashed_tickets ?? [])

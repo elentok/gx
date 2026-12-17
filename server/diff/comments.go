@@ -9,6 +9,8 @@ import (
 	"github.com/elentok/gx/server/diffcomments"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/diffwire"
+	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketgit"
 )
 
@@ -23,6 +25,20 @@ type commentTarget struct {
 }
 
 // parseCommentTarget reads "<kind>:<id>", or "refs" with the two refs as typed.
+// A Queue agent chat is keyed by its run ticket, so the chat and the ticket's
+// own page share one list.
+func (d *Diff) parseCommentTarget(project, target, first, second string) (commentTarget, bool) {
+	t, ok := parseCommentTarget(project, target, first, second)
+	if ok && t.kind == "chat" {
+		if ref, found := d.Session(t.id); found && ref.RunTicket != "" {
+			if addr, err := tickets.ParseAddress(ref.RunTicket, tickets.AddressContext{Project: project}); err == nil && addr.Project == project {
+				t.key = diffcomments.TicketKey(project, addr.String())
+			}
+		}
+	}
+	return t, ok
+}
+
 func parseCommentTarget(project, target, first, second string) (commentTarget, bool) {
 	if target == "refs" {
 		if first == "" || second == "" {
@@ -84,7 +100,7 @@ func (d *Diff) AddComment(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	t, ok := parseCommentTarget(req.Project, req.Target, req.First, req.Second)
+	t, ok := d.parseCommentTarget(req.Project, req.Target, req.First, req.Second)
 	if !ok {
 		http.Error(w, "target must be <kind>:<id> or refs with first and second", http.StatusBadRequest)
 		return
@@ -107,31 +123,78 @@ func (d *Diff) AddComment(w http.ResponseWriter, r *http.Request) {
 }
 
 // ListComments serves GET /v1/diff/comments?project=&target=[&first=&second=]. It
-// lists the target's own key only.
+// lists the target's own key, and for an epic also the keys of its done, open
+// and cancelled tickets (each target's label is its ticket).
 func (d *Diff) ListComments(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	project := q.Get("project")
-	if _, ok := d.projectRepo(w, project); !ok {
+	repo, ok := d.projectRepo(w, project)
+	if !ok {
 		return
 	}
-	t, ok := parseCommentTarget(project, q.Get("target"), q.Get("first"), q.Get("second"))
+	t, ok := d.parseCommentTarget(project, q.Get("target"), q.Get("first"), q.Get("second"))
 	if !ok {
 		http.Error(w, "target must be <kind>:<id> or refs with first and second", http.StatusBadRequest)
 		return
 	}
-	list, err := d.Comments.List(project, t.key)
-	if err == nil {
-		var label string
-		if label, err = d.Comments.Label(project, t.key); err == nil {
-			out := diffwire.DiffCommentTarget{Key: t.key, Label: label, Comments: make([]diffwire.DiffComment, len(list))}
-			for i, c := range list {
-				out.Comments[i] = diffwire.DiffComment(c)
-			}
-			wire.WriteJSON(w, diffwire.DiffComments{Targets: []diffwire.DiffCommentTarget{out}})
+	// A gone Queue agent chat shows its notice with no list: its Comments
+	// sit on the ticket and the Epic range.
+	if t.kind == "chat" && t.key != diffcomments.ChatKey(project, t.id) {
+		if _, reason := d.resolveTarget(project, repo, t.kind, t.id); reason != "" {
+			wire.WriteJSON(w, diffwire.DiffComments{Targets: []diffwire.DiffCommentTarget{}})
 			return
 		}
 	}
-	http.Error(w, err.Error(), http.StatusInternalServerError)
+	keys := []string{t.key}
+	if t.kind == "epic" {
+		keys = append(keys, d.epicTicketKeys(project, t.id)...)
+	}
+	var out diffwire.DiffComments
+	for i, key := range keys {
+		list, err := d.Comments.List(project, key)
+		if err == nil && i > 0 && len(list) == 0 {
+			continue
+		}
+		if err == nil {
+			var label string
+			if label, err = d.Comments.Label(project, key); err == nil {
+				tg := diffwire.DiffCommentTarget{Key: key, Label: label, Comments: make([]diffwire.DiffComment, len(list))}
+				for i, c := range list {
+					tg.Comments[i] = diffwire.DiffComment(c)
+				}
+				out.Targets = append(out.Targets, tg)
+				continue
+			}
+		}
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	wire.WriteJSON(w, out)
+}
+
+// epicTicketKeys are the Comment keys of the epic's tickets whose Comments the
+// epic list shows. A claimed or paused ticket is listed only on its own
+// worktree page.
+func (d *Diff) epicTicketKeys(project, epicName string) []string {
+	epics, err := d.Epics(project)
+	if err != nil {
+		return nil
+	}
+	// The Diff page sends the project-qualified epic address.
+	epicName = strings.TrimPrefix(epicName, project+":")
+	var keys []string
+	for _, e := range epics {
+		if e.Name != epicName {
+			continue
+		}
+		for _, tk := range e.Tickets {
+			switch schema.Status(tk.Status) {
+			case schema.StatusDone, schema.StatusOpen, schema.StatusCancelled:
+				keys = append(keys, diffcomments.TicketKey(project, project+":"+epicName+"/"+tk.Identifier))
+			}
+		}
+	}
+	return keys
 }
 
 // projectRepo is repoDir for a project that is not in the query.

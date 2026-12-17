@@ -35,11 +35,20 @@ type commentRig struct {
 // an epic "epic" and each with its own repo.
 func startComments(t *testing.T) *commentRig {
 	t.Helper()
+	return startCommentsWith(t, nil)
+}
+
+// startCommentsWith is startComments after seed has written more tickets to the store.
+func startCommentsWith(t *testing.T, seed func(store string)) *commentRig {
+	t.Helper()
 	store := t.TempDir()
 	repo := testutil.TempRepo(t)
 	for _, p := range []string{project, "other"} {
 		servertest.WriteTicketWith(t, store, p, "epic", "01", "t", servertest.TicketOpts{})
 		servertest.SetProjectRepoNoAutoMerge(t, store, p, repo)
+	}
+	if seed != nil {
+		seed(store)
 	}
 	h := servertest.StartWithStore(t, store, servertest.WithTestHolder(), func(c *server.Config) { c.WebAddr = "127.0.0.1:0" })
 	r := &commentRig{h: h, repo: repo}

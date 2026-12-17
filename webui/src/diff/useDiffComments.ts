@@ -9,8 +9,9 @@ export function useDiffComments(
   project: string,
   t: CommentTarget,
   fetcher: FetchDiffComments = fetchDiffComments,
-): { comments: DiffComment[]; refetch: () => void } {
+): { comments: DiffComment[]; label: string; refetch: () => void } {
   const [comments, setComments] = useState<DiffComment[]>([])
+  const [label, setLabel] = useState("")
   const latest = useRef(0)
   const { target, first, second } = t
 
@@ -20,6 +21,7 @@ export function useDiffComments(
       (r) => {
         if (n !== latest.current) return
         setComments(r.targets.flatMap((x) => x.comments))
+        setLabel(r.targets.find((x) => x.label)?.label ?? "")
       },
       () => {},
     )
@@ -44,5 +46,5 @@ export function useDiffComments(
     }
   }, [conn, project, refetch])
 
-  return { comments, refetch }
+  return { comments, label, refetch }
 }

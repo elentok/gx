@@ -18,6 +18,18 @@ type WorktreeDiffOutput struct {
 	Comment string `json:"comment"`
 	// Ticket is a claimed ticket: its iteration worktree and Queue agent chat.
 	Ticket WorktreeTarget `json:"ticket"`
+	// TicketComment is the ID of the one stored Comment on the Ticket's own target.
+	TicketComment string `json:"ticket_comment"`
+	// TicketChat is the Queue agent chat on the Ticket's worktree.
+	TicketChat WorktreeTarget `json:"ticket_chat"`
+	// Gone is the Comment target "design:<slug>" of a Design with no session or
+	// worktree; GoneComment is the ID of the one Comment stored under it.
+	Gone        string `json:"gone"`
+	GoneComment string `json:"gone_comment"`
+	// GoneQueueChat is a Queue agent chat whose ticket is gone, so it has no
+	// worktree; GoneQueueComment is the ID of the one Comment stored on it.
+	GoneQueueChat    WorktreeTarget `json:"gone_queue_chat"`
+	GoneQueueComment string         `json:"gone_queue_comment"`
 	// Design is a Design chat in its Design worktree.
 	Design WorktreeTarget `json:"design"`
 	// FixAgent is a Fix agent chat; Path is the trunk checkout.

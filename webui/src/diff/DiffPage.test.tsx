@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { createElement } from "react"
 import { afterEach, expect, test, vi } from "vitest"
 import type { DiffCommit, DiffRange, DiffWorktree } from "../generated/server"
@@ -382,7 +382,7 @@ test("the selected file is in the URL and a fresh render from that URL picks it"
   expect(selectedPath()).toBe("src/a.go")
 })
 
-test("on a phone the Files and Diff tabs show one pane each and picking a file opens Diff", async () => {
+test("on a phone the Files, Diff and Comments tabs show one pane each and picking a file opens Diff", async () => {
   render(OPEN, async () => TREE(), "phone")
   const files = await screen.findByRole("tab", { name: "Files 3" })
   expect(screen.getByRole("tab", { name: "Diff" })).toBeTruthy()
@@ -396,10 +396,11 @@ test("on a phone the Files and Diff tabs show one pane each and picking a file o
   expect(screen.getByTestId("file-tree")).toBeTruthy()
 })
 
-test("desktop has no tabs", async () => {
+test("desktop has a Files / Comments tablist and no Files / Diff pair", async () => {
   render(OPEN, async () => TREE())
   await screen.findByTestId("diff-area")
-  expect(screen.queryByRole("tab")).toBeNull()
+  expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Files 3", "Comments 0"])
+  expect(screen.queryByRole("tab", { name: "Diff" })).toBeNull()
 })
 
 test("the Split/Unified switch is in the header", async () => {
@@ -932,6 +933,9 @@ test("v starts a range, j and k and Shift+j extend it, Esc and v end it, and the
   await cursorPage()
   expect(hintMode()).toBe("diff")
   expect(screen.getByTestId("diff-hints").textContent).toContain("expand or load")
+  const diffHints = screen.getByTestId("diff-hints").textContent ?? ""
+  expect(diffHints).toContain("Shift+jShift+kextend")
+  expect(diffHints).toContain("previous or next comment")
   press("j")
   press("j")
   press("v")
@@ -1180,6 +1184,17 @@ const boxPage = async (add: AddDiffComment = vi.fn(async () => saved)) => {
 const boxText = () => screen.getByRole("textbox", { name: /^Comment on/ }) as HTMLTextAreaElement
 const typed = (text: string) => fireEvent.change(boxText(), { target: { value: text } })
 const ctrlEnter = () => fireEvent.keyDown(boxText(), { key: "Enter", ctrlKey: true })
+
+test("the hint bar shows the writing hints while a draft is open", async () => {
+  await boxPage()
+  press("j")
+  press("c")
+  const hints = screen.getByTestId("diff-hints")
+  expect(hints.getAttribute("data-mode")).toBe("writing")
+  expect(hints.textContent).toContain("Ctrl+Enter")
+  fireEvent.keyDown(document.activeElement as Element, { key: "Escape" })
+  expect(screen.getByTestId("diff-hints").getAttribute("data-mode")).toBe("diff")
+})
 
 test("c and Enter each open a labelled box naming file, side and lines; Esc drops the draft", async () => {
   await boxPage()
@@ -1454,4 +1469,496 @@ test("a card shows the side, the lines and the text as plain text with its line 
   expect(text.querySelector("b")).toBeNull()
   expect(getComputedStyle(text).whiteSpace).toBe("pre-wrap")
   expect(screen.getByTestId("comment-card-heading").textContent).toBe("New side, lines 2-3")
+})
+
+// The Comments tab. Seam 1 to 5 of the Comments tab ticket.
+const listPage = (
+  comments: Record<string, unknown>[],
+  over: Parameters<typeof renderDiff>[1] = {},
+  device?: "phone",
+) =>
+  render(`${NARROW}${FILE}`, filesForCommits, device, withPatch, {
+    diffCommits: commitsOf,
+    diffCommitPatches: async (_p, _a, _b, _path, shas) =>
+      shas.map((sha) => ({ sha, subject: `s ${sha}`, patch: PATCH })),
+    diffComments: async () => ({ targets: [{ key: "k", label: "", comments: comments as never }] }),
+    ...over,
+  })
+const openList = async () => {
+  await screen.findByTestId("diff-area")
+  press("C")
+  return screen.findByTestId("comment-list")
+}
+const matchOf = () =>
+  screen.getAllByTestId("comment-list-item").map((i) => i.getAttribute("data-match"))
+const search = (router: ReturnType<typeof render>) => router.state.location.search
+
+test("the Comments tab counts the Comments and C opens it with the list focused", async () => {
+  listPage([savedComment({ id: "a" }), savedComment({ id: "b", commit: "c4" })])
+  await waitFor(() =>
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Files 3", "Comments 2"]),
+  )
+  const list = await openList()
+  expect(screen.getByRole("tab", { name: "Comments 2" }).getAttribute("aria-selected")).toBe("true")
+  expect(document.activeElement).toBe(list)
+  // Wide layout: the one hint bar is the card footer, in list mode.
+  const hints = await screen.findByTestId("diff-hints")
+  expect(hints.getAttribute("data-mode")).toBe("list")
+  expect(hints.textContent).toContain("jump to lines")
+  expect(screen.queryByTestId("comment-list-hints")).toBeNull()
+  fireEvent.click(screen.getByRole("tab", { name: "Files 3" }))
+  expect(screen.queryByTestId("comment-list")).toBeNull()
+})
+
+test("an item shows side, lines, file name and the first two lines, and a ticket label on the Epic range", async () => {
+  listPage([savedComment({ ticket: "gx:e-impl/03", text: "one\ntwo\nthree" })])
+  const list = await openList()
+  const item = list.querySelector('[data-testid="comment-list-item"]') as HTMLElement
+  expect(item.textContent).toContain("New 2-3")
+  expect(item.textContent).toContain("a.go")
+  expect(item.textContent).toContain("one")
+  expect(item.textContent).toContain("two")
+  expect(item.textContent).not.toContain("three")
+  expect(screen.getByTestId("comment-list-ticket").textContent).toBeTruthy()
+})
+
+test("a Comment no narrowing holds reads Not in this diff, whatever the whole range holds", async () => {
+  listPage([
+    savedComment({ id: "gone", commit: "ffff" }),
+    savedComment({ id: "open", target: "p\x00ticket:gx:e-impl/09" }),
+    savedComment({ id: "cancelled", target: "p\x00ticket:gx:e-impl/10" }),
+    savedComment({ id: "done", target: "p\x00ticket:gx:e-impl/03" }),
+    savedComment({ id: "plain" }),
+    savedComment({ id: "uncommitted", commit: "uncommitted" }),
+  ])
+  await openList()
+  // The whole range holds lines 2-3 too, yet a ticket or commit Comment never matches it.
+  await waitFor(() =>
+    expect(matchOf()).toEqual(["absent", "absent", "absent", "matched", "matched", "absent"]),
+  )
+  expect(screen.getAllByTestId("comment-list-absent")).toHaveLength(4)
+})
+
+test("a pending or failed patch fetch shows no label; a gap line and an unloaded large file count as held", async () => {
+  listPage([savedComment()], {
+    diffPatch: () => new Promise(() => {}),
+  })
+  await openList()
+  await settle()
+  expect(matchOf()).toEqual(["pending"])
+  expect(screen.queryByTestId("comment-list-absent")).toBeNull()
+  cleanup()
+  listPage([savedComment()], {
+    diffPatch: async () => {
+      throw new Error("boom")
+    },
+  })
+  await openList()
+  await settle()
+  expect(matchOf()).toEqual(["pending"])
+  expect(screen.queryByTestId("comment-list-absent")).toBeNull()
+  cleanup()
+  const gap = ["@@ -1,2 +1,2 @@", " a", "-b", "+B", "@@ -20,2 +20,2 @@", " x", "-y", "+Y", ""].join(
+    "\n",
+  )
+  listPage([savedComment({ startLine: 10, endLine: 10 })], { diffPatch: async () => gap })
+  await openList()
+  await waitFor(() => expect(matchOf()).toEqual(["matched"]))
+  cleanup()
+  listPage([savedComment({ path: "src/big.go", startLine: 900, endLine: 900 })], {
+    diffFiles: async (...a) => {
+      const r = await filesForCommits(...a)
+      if (r.kind !== "files") return r
+      return {
+        kind: "files",
+        files: {
+          ...r.files,
+          files: [
+            ...r.files.files,
+            { path: "src/big.go", status: "M", added: 1, deleted: 0, large: true },
+          ],
+        },
+      }
+    },
+  })
+  await openList()
+  await waitFor(() => expect(matchOf()).toEqual(["matched"]))
+})
+
+test("j and k move the current item, Enter on a held Comment reopens its commit and selects its lines", async () => {
+  const router = listPage([
+    savedComment({ id: "a", commit: "c4" }),
+    savedComment({ id: "b", startLine: 2, endLine: 2 }),
+  ])
+  const list = await openList()
+  await waitFor(() => expect(matchOf()).toEqual(["matched", "matched"]))
+  const current = () =>
+    screen.getAllByTestId("comment-list-item").findIndex((i) => i.hasAttribute("data-current"))
+  expect(current()).toBe(0)
+  press("j", list)
+  expect(current()).toBe(1)
+  press("j", list)
+  expect(current()).toBe(1)
+  press("k", list)
+  expect(current()).toBe(0)
+  press("Enter", list)
+  await waitFor(() => expect(search(router)).toContain("commits=c4"))
+  await waitFor(() => expect(anchor()).not.toBeNull())
+  expect(anchor()).toMatch(/:new:2$/)
+  expect(cursor()).toMatch(/:new:3$/)
+  expect(document.activeElement).toBe(screen.getByTestId("diff-area"))
+})
+
+test("a ticket Comment on the Epic range opens it narrowed to the ticket, never the whole range", async () => {
+  const router = listPage([savedComment({ ticket: "gx:e-impl/03" })])
+  const list = await openList()
+  await waitFor(() => expect(matchOf()).toEqual(["matched"]))
+  press("Enter", list)
+  await waitFor(() => expect(search(router)).toContain("ticket=gx%3Ae-impl%2F03"))
+  expect(search(router)).not.toContain("commits=")
+})
+
+test("Enter on a Not in this diff Comment does nothing, and Esc returns to the diff without a jump", async () => {
+  const router = listPage([savedComment({ commit: "ffff" })])
+  const list = await openList()
+  await waitFor(() => expect(matchOf()).toEqual(["absent"]))
+  const before = search(router)
+  press("Enter", list)
+  await settle()
+  expect(search(router)).toBe(before)
+  expect(document.activeElement).toBe(list)
+  press("Escape", list)
+  expect(document.activeElement).toBe(screen.getByTestId("diff-area"))
+  expect(search(router)).toBe(before)
+})
+
+test("y copies the Fix prompt from the list", async () => {
+  const writeText = stubClipboard()
+  listPage([savedComment({ text: "fix it" })])
+  const list = await openList()
+  press("y", list)
+  await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1))
+})
+
+test("comment-list is read-only without onJump: no buttons or links, Enter does nothing", async () => {
+  const { CommentList } = await import("./CommentList")
+  const c = savedComment() as never
+  const { renderThemed } = await import("../ui/render")
+  renderThemed(
+    createElement(CommentList, { comments: [c], matches: [{ kind: "pending" }], current: 0 }),
+  )
+  const list = screen.getByTestId("comment-list")
+  expect(list.getAttribute("role")).toBe("list")
+  expect(list.getAttribute("tabindex")).toBeNull()
+  expect(list.querySelector("button, a, [role=option]")).toBeNull()
+  expect(screen.queryByTestId("comment-list-hints")).toBeNull()
+  fireEvent.click(screen.getByTestId("comment-list-item"))
+  press("Enter", list)
+  expect(screen.getByTestId("comment-list-item").hasAttribute("data-current")).toBe(false)
+})
+
+test("a focused tab keeps its own Enter, and C in the filter box is ignored", async () => {
+  listPage([savedComment()])
+  await screen.findByTestId("diff-area")
+  const tab = screen.getByRole("tab", { name: "Comments 1" })
+  tab.focus()
+  press("Enter", tab)
+  expect(screen.queryByTestId("comment-box")).toBeNull()
+  press("/")
+  const filter = await screen.findByTestId("file-filter")
+  press("C", filter)
+  expect(screen.queryByTestId("comment-list")).toBeNull()
+})
+
+// The phone layout of the Comments flow.
+const phoneDiff = async () => {
+  fireEvent.click(await screen.findByRole("tab", { name: "Diff" }))
+  return screen.findByTestId("diff-area")
+}
+
+test("on a phone the tabs read Files, Diff, Comments with counts and C opens the Comments tab with the list focused", async () => {
+  listPage([savedComment({ id: "a" }), savedComment({ id: "b", commit: "c4" })], {}, "phone")
+  await waitFor(() =>
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual([
+      "Files 3",
+      "Diff",
+      "Comments 2",
+    ]),
+  )
+  await phoneDiff()
+  press("C")
+  const list = await screen.findByTestId("comment-list")
+  expect(screen.getByRole("tab", { name: "Comments 2" }).getAttribute("aria-selected")).toBe("true")
+  expect(screen.queryByTestId("diff-area")).toBeNull()
+  expect(document.activeElement).toBe(list)
+})
+
+test("on a phone the diff hint bar keeps the short set of hints", async () => {
+  listPage([savedComment({ id: "a" })], {}, "phone")
+  await phoneDiff()
+  const text = (await screen.findByTestId("diff-hints")).textContent ?? ""
+  expect(text).toContain("copy prompt")
+  expect(text).not.toContain("expand or load")
+})
+
+test("on a phone Enter in the list returns to Diff with the lines selected and focus on the diff", async () => {
+  listPage([savedComment({ id: "a", startLine: 2, endLine: 3 })], {}, "phone")
+  await phoneDiff()
+  press("C")
+  const list = await screen.findByTestId("comment-list")
+  await waitFor(() => expect(matchOf()).toEqual(["matched"]))
+  press("Enter", list)
+  await waitFor(() => expect(anchor()).not.toBeNull())
+  expect(anchor()).toMatch(/:new:2$/)
+  expect(cursor()).toMatch(/:new:3$/)
+  expect(screen.getByRole("tab", { name: "Diff" }).getAttribute("aria-selected")).toBe("true")
+  expect(document.activeElement).toBe(screen.getByTestId("diff-area"))
+})
+
+test("on a phone Esc in the list returns to Diff without a jump", async () => {
+  const router = listPage([savedComment({ id: "a" })], {}, "phone")
+  await phoneDiff()
+  press("C")
+  const list = await screen.findByTestId("comment-list")
+  const before = search(router)
+  press("Escape", list)
+  const area = await screen.findByTestId("diff-area")
+  expect(screen.getByRole("tab", { name: "Diff" }).getAttribute("aria-selected")).toBe("true")
+  await waitFor(() => expect(document.activeElement).toBe(area))
+  expect(search(router)).toBe(before)
+  expect(anchor()).toBeNull()
+})
+
+test("on a phone Copy prompt sits on its own row under the title row and Wrap stays in the title row", async () => {
+  listPage([savedComment()], {}, "phone")
+  const row = await screen.findByTestId("copy-prompt-row")
+  expect(row.contains(copyBtn())).toBe(true)
+  expect(copyBtn().textContent).toContain("y")
+  expect(screen.getByTestId("diff-header").contains(screen.getByTestId("wrap-toggle"))).toBe(true)
+  expect(row.contains(screen.getByTestId("wrap-toggle"))).toBe(false)
+  expect(
+    screen.getByTestId("wrap-toggle").compareDocumentPosition(row) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+})
+
+test("on a wide screen Copy prompt stays in the actions with Wrap and there are no phone tabs", async () => {
+  listPage([savedComment()])
+  await screen.findByTestId("wrap-toggle")
+  expect(screen.queryByTestId("copy-prompt-row")).toBeNull()
+  expect(screen.queryByRole("tab", { name: "Diff" })).toBeNull()
+})
+
+test("on a phone opening the box scrolls it into view", async () => {
+  listPage([], {}, "phone")
+  await phoneDiff()
+  await screen.findByTestId("diff-hints")
+  press("j")
+  press("j")
+  scrolls.length = 0
+  press("c")
+  await screen.findByRole("textbox", { name: /^Comment on/ })
+  expect(scrolls).toContainEqual({ block: "nearest" })
+})
+
+// [ and ] walk the Comments in prompt order.
+const navComments = () => [
+  savedComment({ id: "b", path: "src/b.go", startLine: 2, endLine: 2 }),
+  savedComment({ id: "a3", path: "src/a.go", startLine: 3, endLine: 3 }),
+  savedComment({ id: "a2", path: "src/a.go", startLine: 2, endLine: 2 }),
+  savedComment({ id: "p", path: "docs/p.md", startLine: 2, endLine: 2 }),
+]
+const landed = async (path: string, line: number) => {
+  await waitFor(() => expect(selectedPath()).toBe(path))
+  await waitFor(() => expect(anchor()).toMatch(new RegExp(`:new:${line}$`)))
+}
+
+test("] and [ walk the Comments by file in Diff page order then start line, and wrap", async () => {
+  listPage(navComments())
+  await screen.findByTestId("diff-area")
+  await waitFor(() => expect(screen.getByRole("tab", { name: "Comments 4" })).toBeTruthy())
+  const expected: [string, number][] = [
+    ["docs/p.md", 2],
+    ["src/a.go", 2],
+    ["src/a.go", 3],
+    ["src/b.go", 2],
+    ["docs/p.md", 2],
+  ]
+  for (const [path, line] of expected) {
+    press("]")
+    await landed(path, line)
+  }
+  press("[")
+  await landed("src/b.go", 2)
+  press("[")
+  await landed("src/a.go", 3)
+})
+
+test("[ from the start wraps to the last Comment", async () => {
+  listPage(navComments())
+  await screen.findByTestId("diff-area")
+  press("[")
+  await landed("src/b.go", 2)
+})
+
+test("the walk skips Not in this diff Comments and does nothing when none is reachable", async () => {
+  listPage([
+    savedComment({ id: "open", target: "p\x00ticket:gx:e-impl/09" }),
+    savedComment({ id: "cancelled", target: "p\x00ticket:gx:e-impl/10" }),
+    savedComment({ id: "plain", path: "src/b.go", startLine: 3, endLine: 3 }),
+  ])
+  await openList()
+  await waitFor(() => expect(matchOf()).toEqual(["absent", "absent", "matched"]))
+  press("]")
+  await landed("src/b.go", 3)
+  cleanup()
+  const router = listPage([
+    savedComment({ commit: "ffff" }),
+    savedComment({ ticket: "gx:e-impl/09" }),
+  ])
+  await openList()
+  await waitFor(() => expect(matchOf()).toEqual(["absent", "absent"]))
+  const before = search(router)
+  press("]")
+  press("[")
+  await settle()
+  expect(search(router)).toBe(before)
+  expect(anchor()).toBeNull()
+})
+
+test("on a ticket's own worktree page its Comment counts as the whole range and a jump opens no ticket narrowing", async () => {
+  const router = render(WORKTREE, async () => named("a.go"), undefined, withPatch, {
+    diffWorktree: async () => snap(1),
+    diffComments: async () => ({
+      targets: [
+        {
+          key: "k",
+          label: "",
+          comments: [savedComment({ target: "p\x00ticket:gx:e-impl/03", path: "a.go" })] as never,
+        },
+      ],
+    }),
+  })
+  await openList()
+  await waitFor(() => expect(matchOf()).toEqual(["matched"]))
+  fireEvent.click(screen.getByTestId("comment-list-item"))
+  await settle()
+  expect(search(router)).not.toContain("ticket=")
+})
+
+test("with no Comment the keys do nothing", async () => {
+  const router = listPage([])
+  await screen.findByTestId("diff-area")
+  const before = search(router)
+  press("]")
+  press("[")
+  await settle()
+  expect(search(router)).toBe(before)
+  expect(anchor()).toBeNull()
+})
+
+test("a Comment with a pending patch answer is reached once it answers", async () => {
+  let release: (p: string) => void = () => {}
+  const gate = new Promise<string>((r) => {
+    release = r
+  })
+  listPage([savedComment({ path: "src/b.go", startLine: 2, endLine: 2 })], {
+    diffPatch: () => gate,
+  })
+  await screen.findByTestId("diff-area")
+  press("]")
+  await settle()
+  expect(anchor()).toBeNull()
+  release(PATCH)
+  await landed("src/b.go", 2)
+})
+
+test("[ and ] are ignored in a text box and with a modifier", async () => {
+  const router = listPage(navComments())
+  await screen.findByTestId("diff-area")
+  press("/")
+  const filter = await screen.findByTestId("file-filter")
+  const before = search(router)
+  press("]", filter)
+  fireEvent.keyDown(document.body, { key: "]", ctrlKey: true })
+  fireEvent.keyDown(document.body, { key: "[", metaKey: true })
+  fireEvent.keyDown(document.body, { key: "]", altKey: true })
+  await settle()
+  expect(search(router)).toBe(before)
+  expect(anchor()).toBeNull()
+})
+
+// The read-only Comment list under the No worktree notice.
+const goneComment = savedComment({ text: "first\nsecond\nthird", quoted: ["old line"] })
+const gonePage = (
+  worktree: string,
+  comments: Record<string, unknown>[],
+  device?: "phone",
+  label = "Stored label",
+) =>
+  render(
+    `/diff?project=p&worktree=${worktree}&base=x&tip=y`,
+    async () => named("a.go"),
+    device,
+    undefined,
+    {
+      diffWorktree: async () => ({ reason: "no_worktree", target_label: "Live label" }),
+      diffComments: async () => ({ targets: [{ key: "k", label, comments: comments as never }] }),
+    },
+  )
+
+test.each(["ticket:gx:e-impl/03", "design:gx:e-impl"])(
+  "no worktree (%s): the notice keeps and the Comments show read-only, with no quoted lines or absent label",
+  async (worktree) => {
+    gonePage(worktree, [goneComment])
+    const item = await screen.findByTestId("comment-list-item")
+    expect(screen.getByTestId("notice").getAttribute("data-kind")).toBe("no-worktree")
+    expect(item.textContent).toContain("New 2-3")
+    expect(item.textContent).toContain("a.go")
+    expect(item.textContent).toContain("first\nsecond")
+    expect(item.textContent).not.toContain("third")
+    expect(document.body.textContent).not.toContain("old line")
+    expect(document.body.textContent).not.toContain("Not in this diff")
+    expect(screen.queryByRole("button", { name: /first/ })).toBeNull()
+    expect(within(item).queryByRole("link")).toBeNull()
+    expect(within(item).queryByRole("button")).toBeNull()
+    expect(screen.queryByRole("option")).toBeNull()
+    expect(screen.queryByRole("tablist")).toBeNull()
+    expect(screen.queryByTestId("comment-list-hints")).toBeNull()
+  },
+)
+
+test("a gone chat shows the notice and no list; Copy prompt is disabled", async () => {
+  gonePage("chat:abc123", [])
+  await screen.findByTestId("notice")
+  await settle()
+  expect(screen.queryByTestId("comment-list")).toBeNull()
+  expect(copyBtn().disabled).toBe(true)
+  expect(screen.getAllByTestId("copy-prompt")).toHaveLength(1)
+})
+
+test("no worktree: y and a click copy the Fix prompt with the stored label; other keys do nothing", async () => {
+  const writeText = stubClipboard()
+  const router = gonePage("ticket:gx:e-impl/03", [goneComment])
+  await screen.findByTestId("comment-list-item")
+  const before = router.state.location.search
+  for (const key of ["Enter", "[", "]", "j", "k", "C"]) press(key)
+  await settle()
+  expect(router.state.location.search).toBe(before)
+  expect(writeText).not.toHaveBeenCalled()
+  press("y")
+  await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1))
+  expect(writeText.mock.calls[0][0]).toContain("Target: Stored label")
+  expect(writeText.mock.calls[0][0]).toContain("old line")
+  fireEvent.click(copyBtn())
+  await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2))
+})
+
+test("no worktree on a phone: one column under the notice, no tabs, no hint bar", async () => {
+  gonePage("ticket:gx:e-impl/03", [goneComment], "phone")
+  await screen.findByTestId("comment-list-item")
+  expect(screen.queryByRole("tablist")).toBeNull()
+  expect(screen.queryByTestId("diff-hints")).toBeNull()
+  expect(screen.getAllByTestId("copy-prompt")).toHaveLength(1)
+  expect(screen.queryByTestId("copy-prompt-row")).toBeNull()
 })

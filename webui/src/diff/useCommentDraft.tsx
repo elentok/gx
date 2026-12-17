@@ -99,5 +99,5 @@ export function useCommentDraft({
       : undefined
   // One list: the saved cards and the open box, in the order they draw.
   const annotations = box ? [...saved, box] : saved
-  return { openBox, annotations }
+  return { openBox, annotations, writing: boxAt !== undefined }
 }
