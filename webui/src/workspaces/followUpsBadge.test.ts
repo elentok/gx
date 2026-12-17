@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { expect, test } from "vitest"
 import type { FollowUpCount } from "../generated/server"
-import { badgeLine, badgeText, badgeTotal, inWorkspace } from "./followUpsBadge"
+import { badgeLine, inWorkspace } from "./followUpsBadge"
 
 const count = (over: Partial<FollowUpCount> = {}): FollowUpCount => ({
   project: "gx",
@@ -10,11 +10,6 @@ const count = (over: Partial<FollowUpCount> = {}): FollowUpCount => ({
   ideas: 1,
   other: 0,
   ...over,
-})
-
-test("the badge sums the open follow-ups over every project", () => {
-  expect(badgeTotal([count({ open: 12 }), count({ project: "webapp", open: 4 })])).toBe(16)
-  expect(badgeTotal([])).toBe(0)
 })
 
 test("a line shows the split and the count, and targets the Epics card", () => {
@@ -31,12 +26,6 @@ test("a line shows the split and the count, and targets the Epics card", () => {
   )
 })
 
-test("the badge shows no number at zero, the number to 99 and 99+ above", () => {
-  expect(badgeText(0)).toBe("")
-  expect(badgeText(99)).toBe("99")
-  expect(badgeText(100)).toBe("99+")
-})
-
 test("a workspace covers only the projects listing it; no workspace covers all", () => {
   const counts = [
     count({ project: "a", workspaces: ["Default"] }),
@@ -48,5 +37,4 @@ test("a workspace covers only the projects listing it; no workspace covers all",
   expect(projects("Side")).toEqual(["b", "c"])
   expect(projects("Default")).toEqual(["a", "c"])
   expect(projects()).toEqual(["a", "b", "c", "d"])
-  expect(badgeTotal(inWorkspace(counts, "Side"))).toBe(6)
 })

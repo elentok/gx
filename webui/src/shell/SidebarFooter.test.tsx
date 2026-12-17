@@ -232,50 +232,57 @@ function setupWithRouter(snapshot: Record<string, unknown> = {}) {
   return router
 }
 
-test("the follow-ups button sums the projects and its popover has a line per project", async () => {
+const openEpicsMenu = async () => {
+  fireEvent.click(await screen.findByRole("button", { name: /^Epics/ }))
+  return screen.findByRole("menu")
+}
+
+test("the Epics menu ends with a Follow-ups section: a second separator, a heading and a line per project", async () => {
   stubList([
     followUps({ open: 12, bugs: 8, ideas: 4 }),
     followUps({ project: "webapp", open: 4, bugs: 3, ideas: 1 }),
   ])
   setupWithRouter()
-  fireEvent.click(await screen.findByRole("button", { name: "Follow-ups · 16 open" }))
+  const menu = await openEpicsMenu()
   expect(await screen.findByRole("menuitem", { name: /gx.*8 bugs · 4 ideas/ })).toBeTruthy()
   expect(screen.getByRole("menuitem", { name: /webapp.*3 bugs · 1 idea/ })).toBeTruthy()
+  expect(menu.querySelectorAll('[role="separator"]').length).toBe(2)
+  const text = menu.textContent ?? ""
+  expect(text.indexOf("Scheduled prompts")).toBeLessThan(text.indexOf("Follow-ups"))
+  expect(text.indexOf("Follow-ups")).toBeLessThan(text.indexOf("gx"))
+  expect(screen.queryByRole("button", { name: /^Follow-ups/ })).toBeNull()
+  vi.unstubAllGlobals()
+})
+
+test("the Follow-ups section is hidden when there are no open follow-ups", async () => {
+  stubList([])
+  setupWithRouter()
+  const menu = await openEpicsMenu()
+  await screen.findByRole("menuitem", { name: "Scheduled prompts" })
+  expect(menu.querySelectorAll('[role="separator"]').length).toBe(1)
+  expect(menu.textContent).not.toMatch(/Follow-ups|No follow-ups/)
   vi.unstubAllGlobals()
 })
 
 test("every line opens the Epics page with the card focus", async () => {
   stubList([followUps({}), followUps({ project: "webapp" })])
   const router = setupWithRouter()
-  fireEvent.click(await screen.findByRole("button", { name: /^Follow-ups/ }))
-  expect(screen.queryByTestId("triage-ring")).toBeNull()
-  expect(screen.queryByText("Open")).toBeNull()
-  expect(screen.queryByText(/Triage/)).toBeNull()
+  await openEpicsMenu()
   fireEvent.click(await screen.findByRole("menuitem", { name: /webapp.*2 bugs/ }))
   await waitFor(() => expect(router.state.location.pathname).toBe("/epics"))
   expect(router.state.location.state).toEqual({ focus: "follow-ups:webapp" })
   vi.unstubAllGlobals()
 })
 
-test("the follow-ups badge has no number at zero, and is always the running tone", async () => {
-  stubList([followUps({ open: 0, bugs: 0, ideas: 0 })])
-  setupWithRouter()
-  const zero = await screen.findByRole("button", { name: "Follow-ups" })
-  expect(zero.textContent).toBe("")
+test("the Epics badge counts needs-you only; follow-ups add nothing", async () => {
+  stubList([followUps({ open: 9 })])
+  setupWithRouter({ needs_you_total: 2 })
+  const epics = await screen.findByRole("button", { name: "Epics · 2 need you" })
+  expect(epics.querySelector("[data-part=badge]")!.textContent).toBe("2")
   cleanup()
-  stubList([followUps({})])
-  setupWithRouter()
-  const button = await screen.findByRole("button", { name: "Follow-ups · 3 open" })
-  const badge = button.querySelector("[data-part=badge]")!
-  const css = [...document.querySelectorAll("style")].map((s) => s.textContent).join("\n")
-  const rule =
-    css.match(
-      new RegExp(`\\.${badge.className.trim().split(/\\s+/).join("\\.")}\\s*\\{[^}]*\\}`),
-    )?.[0] ?? ""
-  expect(rule).toContain("var(--chakra-colors-tone-running-fg)")
-  expect(rule).not.toContain("tone-waiting")
-  expect(rule).toContain("var(--chakra-colors-surface)")
-  expect(rule).not.toMatch(/#[0-9a-f]{3,8}\b/i)
+  setupWithRouter({ needs_you_total: 0 })
+  const none = await screen.findByRole("button", { name: "Epics" })
+  expect(none.querySelector("[data-part=badge]")).toBeNull()
   vi.unstubAllGlobals()
 })
 
@@ -290,20 +297,6 @@ test("the health button and the gear carry a title tooltip", () => {
   expect(screen.getByRole("button", { name: "Menu" }).getAttribute("title")).toBe("Menu")
 })
 
-test("the Epics and Follow-ups badges show their count text", async () => {
-  stubList([followUps({})])
-  setupWithRouter({ needs_you_total: 2 })
-  const epics = (await screen.findByRole("button", { name: "Epics · 2 need you" })).querySelector(
-    "[data-part=badge]",
-  )!
-  const follow = (await screen.findByRole("button", { name: "Follow-ups · 3 open" })).querySelector(
-    "[data-part=badge]",
-  )!
-  expect(epics.textContent).toBe("2")
-  expect(follow.textContent).toBe("3")
-  vi.unstubAllGlobals()
-})
-
 test("every footer box is present with its label", () => {
   setup(
     {
@@ -314,7 +307,7 @@ test("every footer box is present with its label", () => {
     false,
   )
   expect(screen.getByRole("button", { name: /^Epics/ })).toBeTruthy()
-  expect(screen.getByRole("button", { name: /^Follow-ups/ })).toBeTruthy()
+  expect(screen.queryByRole("button", { name: /^Follow-ups/ })).toBeNull()
   expect(screen.getByRole("button", { name: "Menu" })).toBeTruthy()
   expect(status()).not.toBeNull()
 })

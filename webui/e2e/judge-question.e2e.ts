@@ -147,7 +147,7 @@ const closeFromPage = async (page: Page) => {
   await backToList(page)
 }
 
-// The sidebar button reads "Follow-ups · n open" while any is open, so the way back is the page's history.
+// The way back is the page's history.
 const backToList = async (page: Page) => {
   await page.goBack()
   await expect(page.getByRole("heading", { name: "Follow-ups", level: 1 })).toBeVisible()

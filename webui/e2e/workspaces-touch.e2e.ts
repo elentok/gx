@@ -315,10 +315,9 @@ test("Workspaces touch", async ({ page, start }) => {
   // The footer's boxes are one size with their icons centered, at 1280px and 390px, and the badges agree.
   const footer = sidebar.locator("footer")
   const epicsBox = footer.getByRole("button", { name: /^Epics/ })
-  const followUpsBox = footer.getByRole("button", { name: /^Follow-ups/ })
   const statsBox = footer.getByRole("link", { name: /^Stats/ })
   const gearBox = footer.getByRole("button", nav("Menu"))
-  const boxes = [epicsBox, followUpsBox, statsBox, gearBox]
+  const boxes = [epicsBox, statsBox, gearBox]
   const measure = async (locator: Locator) => {
     await expect(locator).toBeVisible()
     return (await locator.boundingBox())!
@@ -335,21 +334,9 @@ test("Workspaces touch", async ({ page, start }) => {
     for (const s of sizes) expect(s).toEqual(sizes[0])
     return sizes[0][0]
   }
-  const badgeOf = async (box: Locator) => {
-    const badge = box.locator('[data-part="badge"]')
-    await expect(badge).toBeVisible()
-    const b = (await badge.boundingBox())!
-    const p = (await box.boundingBox())!
-    const css = await badge.evaluate((el) => {
-      const s = getComputedStyle(el)
-      return [s.fontSize, s.fontWeight, s.lineHeight]
-    })
-    return { w: b.width, h: b.height, top: b.y - p.y, right: p.x + p.width - (b.x + b.width), css }
-  }
   await page.setViewportSize({ width: 1280, height: 900 })
   await expect(epicsBox).toHaveCSS("width", "25px")
   expect(await checkBoxes()).toBe(25)
-  expect(await badgeOf(epicsBox)).toEqual(await badgeOf(followUpsBox))
   // The menu icon is three stacked dots and no path.
   await expect(gearBox.locator("svg circle")).toHaveCount(3)
   await expect(gearBox.locator("svg path")).toHaveCount(0)
@@ -366,7 +353,7 @@ test("Workspaces touch", async ({ page, start }) => {
   expect(sidebarBox.width).toBeLessThanOrEqual(280)
   // The status button takes the Stats link's place.
   await expect(statsBox).toHaveCount(0)
-  expect(await checkBoxes([epicsBox, followUpsBox, status, gearBox])).toBe(width)
+  expect(await checkBoxes([epicsBox, status, gearBox])).toBe(width)
   const statusBox = await measure(status)
   expect(statusBox.x + statusBox.width).toBeLessThanOrEqual(sidebarBox.x + sidebarBox.width)
   await expect(footer).toBeVisible()
@@ -378,6 +365,6 @@ test("Workspaces touch", async ({ page, start }) => {
   await expect(epicsBox).toHaveCSS("width", "34px")
   // The touch footer stays on one row: the boxes share one y.
   await expect(statsBox).toHaveCount(0)
-  expect(await checkBoxes([epicsBox, followUpsBox, status, gearBox])).toBe(34)
+  expect(await checkBoxes([epicsBox, status, gearBox])).toBe(34)
   expect(await footer.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
 })

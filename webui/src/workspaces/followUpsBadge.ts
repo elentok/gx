@@ -7,12 +7,6 @@ export const followUpsFocus = (project: string) => `follow-ups:${project}`
 export const inWorkspace = (counts: FollowUpCount[], workspace?: string) =>
   workspace === undefined ? counts : counts.filter((c) => c.workspaces?.includes(workspace))
 
-/** The badge: open follow-ups summed over the projects. */
-export const badgeTotal = (counts: FollowUpCount[]) => counts.reduce((sum, c) => sum + c.open, 0)
-
-/** The badge's number: none at zero, capped at 99+. */
-export const badgeText = (total: number) => (total === 0 ? "" : total > 99 ? "99+" : String(total))
-
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
 export interface BadgeLine {

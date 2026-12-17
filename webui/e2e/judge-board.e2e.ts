@@ -29,17 +29,6 @@ test("245. Judge board: sidebar, Epics and One-offs", async ({ page, start }) =>
     await expect(frameButton(link)).toHaveCount(0)
   }
 
-  // The footer button's badge is not the amber one that the Epics button wears.
-  const footer = page.getByRole("button", { name: /^Follow-ups · \d+ open$/ })
-  const badge = footer.locator('[data-part="badge"]')
-  const amberBadge = page
-    .getByRole("button", { name: /^Epics · \d+ needs? you$/ })
-    .locator('[data-part="badge"]')
-  await expect(amberBadge).toBeVisible()
-  const amber = await amberBadge.evaluate((el) => getComputedStyle(el).backgroundColor)
-  await expect(badge).toBeVisible()
-  await expect(badge).not.toHaveCSS("background-color", amber)
-
   // A second project's Ready epic raises the total live, and 60 more results hit the page cap.
   await goto(page, "#/follow-ups", /\/follow-ups/, "Follow-ups")
   await expect(readyEpic(page)).toHaveText("Ready epic · 6")

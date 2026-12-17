@@ -8,7 +8,7 @@ import { STATS_HREF } from "../hrefs"
 import { GxMenu, type MenuEntry } from "../ui/menu/Menu"
 import { Tray } from "../ui/tray/Tray"
 import { LimitsTray } from "../usage/LimitsTray"
-import { badgeLine, badgeText, badgeTotal, inWorkspace } from "../workspaces/followUpsBadge"
+import { badgeLine, inWorkspace } from "../workspaces/followUpsBadge"
 import { useDevice } from "../useWide"
 import { FooterButton, footerHover, interactiveStyle } from "./FooterButton"
 import { GearMenu } from "./GearMenu"
@@ -65,8 +65,8 @@ function FooterLink({
   )
 }
 
-/** The Epics icon: a menu of the Epics page and the Archive, with the needs-you count as its badge. */
-function EpicsMenu({ needsYou }: { needsYou: number }) {
+/** The Epics icon: a menu of the Epics page, the Archive and the open follow-ups per project, with the needs-you count as its badge. */
+function EpicsMenu({ needsYou, workspace }: { needsYou: number; workspace?: string }) {
   const navigate = useNavigate()
   const shell = useShell()
   const conn = useConnectionContext()
@@ -75,6 +75,58 @@ function EpicsMenu({ needsYou }: { needsYou: number }) {
     navigate(path)
     shell?.closeSliding()
   }
+  const lines = inWorkspace(list?.follow_ups ?? [], workspace).map(badgeLine)
+  const followUps: MenuEntry[] = lines.length
+    ? [
+        { kind: "separator" },
+        {
+          kind: "content",
+          value: "follow-ups-heading",
+          content: (
+            <Text
+              px="3"
+              py="1"
+              fontSize="xs"
+              letterSpacing="0.08em"
+              textTransform="uppercase"
+              color="text.muted"
+            >
+              Follow-ups
+            </Text>
+          ),
+        },
+        ...lines.map(
+          (l): MenuEntry => ({
+            value: `follow-ups:${l.project}`,
+            label: (
+              <Box as="span" display="flex" alignItems="center" gap="3" minW="240px">
+                <Text as="span" flex="1">
+                  {l.project}
+                </Text>
+                <Text as="span" fontSize="xs" fontWeight="400" color="text.muted">
+                  {l.text}
+                </Text>
+                <Text
+                  as="span"
+                  px="2"
+                  borderRadius="full"
+                  bg="surface"
+                  borderWidth="1px"
+                  borderColor="border"
+                  fontSize="xs"
+                >
+                  {l.count}
+                </Text>
+              </Box>
+            ),
+            onSelect: () => {
+              navigate(l.path, { state: l.state })
+              shell?.closeSliding()
+            },
+          }),
+        ),
+      ]
+    : []
   return (
     <GxMenu
       placement="top-end"
@@ -104,6 +156,7 @@ function EpicsMenu({ needsYou }: { needsYou: number }) {
         { value: "initiatives", label: "Initiatives", onSelect: go("/initiatives") },
         { kind: "separator" },
         { value: "schedules", label: "Scheduled prompts", onSelect: go("/schedules") },
+        ...followUps,
       ]}
     />
   )
@@ -167,97 +220,6 @@ function StatusMenu({ problems }: { problems: Problem[] }) {
           {...footerHover}
         >
           {top.icon}
-        </FooterButton>
-      }
-      items={items}
-    />
-  )
-}
-
-const InboxIcon = () => icon(<path d="M3 11l2-6h10l2 6v4H3zM3 11h4l1 2h4l1-2h4" />)
-
-/** The inbox button: the summed follow-ups as a badge, and a popover with a line per project. */
-function FollowUpsButton({ workspace }: { workspace?: string }) {
-  const conn = useConnectionContext()
-  const navigate = useNavigate()
-  const shell = useShell()
-  const { list } = useEpicList(undefined, conn)
-  const counts = inWorkspace(list?.follow_ups ?? [], workspace)
-  const total = badgeTotal(counts)
-  const label = total ? `Follow-ups · ${total} open` : "Follow-ups"
-  const lines = counts.map(badgeLine)
-  const heading: MenuEntry = {
-    kind: "content",
-    value: "heading",
-    content: (
-      <Text
-        px="3"
-        py="1"
-        fontSize="xs"
-        letterSpacing="0.08em"
-        textTransform="uppercase"
-        color="text.muted"
-      >
-        Follow-ups
-      </Text>
-    ),
-  }
-  const items: MenuEntry[] = lines.length
-    ? [
-        heading,
-        ...lines.map(
-          (l): MenuEntry => ({
-            value: l.project,
-            label: (
-              <Box as="span" display="flex" alignItems="center" gap="3" minW="240px">
-                <Text as="span" flex="1">
-                  {l.project}
-                </Text>
-                <Text as="span" fontSize="xs" fontWeight="400" color="text.muted">
-                  {l.text}
-                </Text>
-                <Text
-                  as="span"
-                  px="2"
-                  borderRadius="full"
-                  bg="surface"
-                  borderWidth="1px"
-                  borderColor="border"
-                  fontSize="xs"
-                >
-                  {l.count}
-                </Text>
-              </Box>
-            ),
-            onSelect: () => {
-              navigate(l.path, { state: l.state })
-              shell?.closeSliding()
-            },
-          }),
-        ),
-      ]
-    : [
-        {
-          kind: "content",
-          value: "none",
-          content: (
-            <Text px="3" py="1" color="text.muted">
-              No follow-ups
-            </Text>
-          ),
-        },
-      ]
-  return (
-    <GxMenu
-      placement="top-end"
-      trigger={
-        <FooterButton
-          title={label}
-          aria-label={label}
-          badge={total ? { tone: "running", text: badgeText(total) } : undefined}
-          {...interactiveStyle}
-        >
-          <InboxIcon />
         </FooterButton>
       }
       items={items}
@@ -340,8 +302,7 @@ export function SidebarFooter({
           ]}
         />
         <Box flex="1" />
-        <EpicsMenu needsYou={needsYou} />
-        <FollowUpsButton workspace={activeWorkspace?.name} />
+        <EpicsMenu needsYou={needsYou} workspace={activeWorkspace?.name} />
         {/* The row has no room for one more box, so the status button takes the Stats link's place while it shows. */}
         {problems.length === 0 && (
           <FooterLink href={STATS_HREF} label="Stats and health">

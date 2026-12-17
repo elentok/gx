@@ -39,12 +39,11 @@ test("Workspaces", async ({ page, start }) => {
   await expect(row("ws-draft")).toBeVisible()
   await expect(side2.row("ws-draft")).toBeVisible()
 
-  // The footer's inbox button sums the project's follow-ups (2 bugs, 2 ideas); the popover line opens the Follow-ups card, section open and in view.
-  const inbox = page.getByRole("button", { name: /^Follow-ups/ })
+  // The Epics menu ends with the project's follow-ups (2 bugs, 2 ideas); the line opens the Follow-ups card, section open and in view.
+  const epicsButton = page.getByRole("button", { name: /^Epics/ })
   const followUpsLine = page.getByRole("menuitem", { name: /^demo/ })
-  await expect(inbox).toHaveAttribute("aria-label", "Follow-ups · 4 open")
-  await expect(inbox).toContainText("4")
-  await inbox.click()
+  await expect(page.getByRole("button", { name: /^Follow-ups/ })).toHaveCount(0)
+  await epicsButton.click()
   await expect(followUpsLine).toContainText("2 bugs · 2 ideas")
   await expect(followUpsLine).toContainText("4")
   await followUpsLine.click()
@@ -92,9 +91,8 @@ test("Workspaces", async ({ page, start }) => {
   await pick("gx bugs")
   await expect(row("ws-design")).toBeVisible()
   await expect(row("ready-epic")).toHaveCount(0)
-  // The badge covers only this workspace's projects: demo has cards here, so its follow-ups show, matching the card's words.
-  await expect(inbox).toHaveAttribute("aria-label", "Follow-ups · 4 open")
-  await inbox.click()
+  // The section covers only this workspace's projects: demo has cards here, so its follow-ups show, matching the card's words.
+  await epicsButton.click()
   await expect(followUpsLine).toContainText("2 bugs · 2 ideas")
   await closeMenus()
   await row("ws-design").click()
@@ -108,7 +106,6 @@ test("Workspaces", async ({ page, start }) => {
   await expect(row("ws-impl-epic")).toBeVisible()
   await expect(row("ws-design")).toHaveCount(0)
   await expect(page).toHaveURL(/#\/d\/demo:ws-design$/)
-  await expect(inbox).toHaveAttribute("aria-label", "Follow-ups · 4 open")
 
   // Move from a sidebar row: the row leaves this workspace and shows in the target.
   // The submenu opens to the side of its item, lists every workspace (the Default workspace too) and marks the current one.

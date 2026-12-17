@@ -128,6 +128,7 @@ history draft page", a chat draft named `history-chat-draft` with the brief "Bri
 Claude chat, an idle Codex chat, an idle Design session on the map `history-design`, the project-level Fix agent of
 `other` (no History button) and a held Queue agent on `history-queue/01` (the `h` chord must not show there).
 Entries per list, newest first (each text is the constant in `testutil/gxfixture/spec/drafthistory.go`):
+
 - **Design drafts (8):** "History design draft whose Design exists" (slug `history-design`, the Design that exists),
   "History design draft with a deleted image" (slug `gone-slug`, one image, file deleted from disk), "History design
   draft of another project" (project `other`), "History design draft with two images", "History design draft plain A",
@@ -142,88 +143,88 @@ Entries per list, newest first (each text is the constant in `testutil/gxfixture
   "History sent chat message" (Chat kind, name `history-sent-chat`), "History sent message with images" (two images),
   then "History sent plain A" (Design kind), "History sent plain B" and "History sent plain C" (Chat kind). None of the
   names or slugs belongs to a seeded session.
-`backlog` (project `demo`) seeds three backlogs holding 11 (`parser`, plus a claimed ticket that is not
-counted), 5 (`sync`) and 0 (`webui`) open tickets, and the half-filled charting map `retry-work` for "Finish move": its
-Notes name `sync` and list tickets 01 to 04, of which 03 and 04 are still in the backlog. Start Design
-(`gx agents start-design demo:<backlog>`) runs a fake chat: it prints the "Start this Design?" card (title, map name,
-numbered tickets with a reason each: every open ticket up to 14, so the 5-ticket backlog shows the small case),
-`drop <n>` removes the n-th ticket and reprints the card once, any other text reprints it unchanged, and `yes` runs
-`gx tickets start-design` and prints the Design link
-(`startdesignplay.PhraseDesignYes`, `PhraseDesignDrop`). The `schedules`
-scenario seeds Schedules in the project `demo` (`start("schedules", { shape })`; default `list`). Set times are local,
-at least two hours ahead, and each switched-on Schedule's baseline is the start time, so no run starts by itself.
-`list` has three Schedules: "Weather check" (every day, two times) and "Morning PR digest" (weekdays) on,
-"Weekly cleanup report" (Sunday) off. `all-off` has
-the same three, all off. `empty` has none. `page` has "Weather check" on with four Last runs, newest first: Finished,
-Finished, Ran late and a Skipped set time (reason `late`); `paused` adds a paused One-off above them. `missing-project`
-has one Schedule, on, in a store folder with no `project.json`. `restart` has "Weather check" on with one set time two
-minutes ahead (the only shape whose time can fire) and the bare-server control script: `server kill`, `server start` and
-`server pid` in the output's `migrate_dir` (`GXF_MIGRATE_DIR`), so a flow can stop the server across the set time and
-start it again; the fixture and its temp dir stay alive meanwhile. The machine id is fixed (`fixture1`) so the seeded
-One-offs carry the server's Dedupe key. Data: `testutil/gxfixture/spec/schedules.go`; the files and state are written by
-`testutil/gxfixture/storeseed/seedschedules.go`. The `rest` scenario starts a server with the Rest feature configured
-and a Rest period or warning in force (`start("rest", { shape })`; default `bedtime`). Every time is relative to the
-server start. The master toggle is on in all shapes. `bedtime`: Bedtime on, range from one hour ago to one hour ahead
-(local `HH:MM`), so a Bedtime period is in force. `break`: Break on (Work time 55, Break time 5), a Break ending 4
-minutes 37 seconds after the start with the mock's message "Fifty-five minutes in a row? The agents will survive without
-you." and sub-message "Stand up, drink some water, look at something far away.", and its `break-start` record.
-`break-warning`: Break on, work count 53 (two below Work time), last active minute now, no Rest period.
-`bedtime-warning`: Bedtime on, start 10 minutes ahead, no Rest period. Data: `testutil/gxfixture/spec/rest.go`; the
-state file `rest.json` and the records under `rest-records/` in the state dir are written by
-`testutil/gxfixture/storeseed/seedrest.go` through the server's own runner (only the Break text is patched afterwards).
-The `worktree-diff` scenario seeds one target for each way a Worktree diff opens (output `worktree_diff`; seeding in
-`testutil/gxfixture/spec/worktreediff.go` and `worktreediffedges.go`). Chats: `chat` (worktree off `main` with a rename,
-a commit and every kind of uncommitted file) and `clone` (a separate clone). Queue agent: `ticket` (claimed, its
-iteration worktree). `design` is a Design chat and `fix_agent` a Fix agent in the trunk checkout (edits only).
-`unclaimed` is a ticket address with no worktree. `comment` is the ID of the one stored Comment, on `chat`
-(`src/added.txt`, new line 1). The `epic-diff` shape `merged` stores two Comments on `widgets-impl`
-(`internal/queue/claim.go`, new line 42 and new lines 44-45). Edge states, each with its own
-worktree and a chat on it: `capped` (501 untracked files git does not ignore, plus a committed tracked change),
-`oversize` (`big/huge.txt` one byte over `MaxBlobBytes` and a small `big/small.txt`,
-both untracked) and `clean` (no changes, HEAD at its merge-base with `main`: "No changes since <base>"). Paused tickets
-with an iteration worktree: `paused_run` (its agent stays up and the run entry stays in `runs.json`, with
-`uncommitted-note.txt` in the worktree), `paused_stacked` (no run entry; starts from `paused_blocker_branch`, which
-stays as a branch only) and `paused_feature` (no run entry; starts from the epic's feature branch `feature_branch`).
-A Queue agent chat with no tracked run is not seeded: the session leaves the list
-with its run (see the ticket's Spec deviations). The `epic-diff` scenario seeds real git history and stored epics in the
-project `demo` for the Diff page (`start("epic-diff", { shape })`; default `merged`). Shapes: `merged` is the merged
-`widgets-impl` (map `widgets`, merged, no range) with a stamped Epic range of 15 commits over tickets 01 (every commit
-stamped `demo:<epic>/<id>`), 02 (legacy `<epic>/<id>` form) and 03 (only the last commit stamped; 01's commits are not
-adjacent), a design commit, an Other commit, the design merge commit, a rename, a png, `go.sum`, a 5000-line file and a
-200-line file with few changes, `internal/queue/claim.go` (in the unstamped "Fix a typo in the guide" commit: new
-line 42 is context, new lines 43-46 are added, old lines 43-44 deleted) and a 700-character line with no spaces at
-the end of `docs/guide.md` (a small file, so it scrolls sideways with Wrap off); the range lists 14 files;
-ticket 04 is done and commitless; `widgets-old-impl` is archived with its own range.
-`running` has `alpha-impl` (commits past trunk), `beta-impl` (blocked by `alpha-impl`, so based on its branch; the
-project is on-done), `gamma-impl` (blocked by merged `shipped-impl`, based on trunk), `custom-impl` (`base: release`)
-and `quiet-impl` (no commits past its base). `unstamped` is a merged epic with no range and no branch; `empty` has a
-stamped range with base equal to tip; `missing-sha` has a tip SHA that was never committed. `squashed` is a merged
-`widgets-impl` whose range is the one squash commit of done tickets 01 and 02 (`src/list.go`, `src/store.go`).
-`stacked` has unmerged `beta-impl` (one own file, `src/beta.go`) on top of `alpha-impl`, which gx squashed and merged.
-`pr` (project on PR
-delivery, fake gh, bare origin) has four epics whose PRs are merged on origin only, so the server's trunk sync stamps
-their range after start-up: `pr-merge-impl` (merge commit), `pr-squash-impl` (squash commit whose body holds trailer
-lines for tickets 01 and 02; done ticket 03 has none), `pr-rebase-impl` (commits re-created with the same headlines) and
-`pr-reworded-impl` (other headlines, so no range). `stack-kept-impl` and `stack-gone-impl` are merged, stacked on the
-squash epic and stamped in the seed; the first one's objects exist, the second one's SHAs were never committed.
-`backfill` (two projects, `demo` and `second` with its own repo; the migration is pending, so the server's start-up
-backfill stamps ranges) has merged epics with no range and a real trunk reflog: exact matches (`bf-exact-a-impl`,
-`bf-exact-b-impl`, `bf-second-exact-impl`) and the empty range of epics with a run log and no pick (`bf-nocommit-impl`,
-`bf-second-nocommit-impl`) get one; `bf-pull-x-impl` and `bf-pull-y-impl` (one entry), `bf-spread-impl` (spread over two
-entries), `bf-twice-impl` (merged twice), the map `bf-exact-a`, `bf-nolog-impl` (no run log) and `bf-offtrunk-impl`
-(commits not on trunk) get none. The names are constants in `testutil/gxfixture/spec/epicdiff/epicdiff.go`,
-`epicdiffpr.go` and `epicdiffbackfill.go`; the commits are made by `GitSetup` there. The `epic-waiting` scenario seeds
-Waiting epics and their blockers in the project `demo` (`start("epic-waiting", { shape })`; default `two-blockers`; data
-in `testutil/gxfixture/spec/epicwaiting.go`). Every shape has `notification-alignment-impl` (not queued: Ready to queue)
-and `notification-alignment-queued-impl` (queued: Implementing), each with tickets 01 and 02 done, 03 open (no
-`blocked_by`) and 04 blocked by 03; `deliver-primitive-impl` and `push-notifications-impl` (the blockers); the picker
-rows `notification-polish` and `notifications-ui`; `notification-shipped-impl` (merged) and `notification-old-impl`
-(archived), which the picker leaves out. Shapes: `two-blockers` (both waiting epics blocked by both blockers, both
-queued and moving), `blocker-not-queued` (only `deliver-primitive-impl`, Ready to queue), `blocker-paused` (the same,
-with its ticket paused: Paused, in Needs you; the waiting epics are not), `picker-open` (one blocker, queued; the flow
-opens the picker), `cycle-refusal` (one blocker, plus the unqueued `waits-on-alignment-impl` blocked by
-`notification-alignment-impl`) and `release` (`deliver-primitive-impl` complete, unmerged and not queued;
-`gx server epics mark-merged demo:deliver-primitive-impl` releases the queued epic, so its ticket 03 is claimed).
+  `backlog` (project `demo`) seeds three backlogs holding 11 (`parser`, plus a claimed ticket that is not
+  counted), 5 (`sync`) and 0 (`webui`) open tickets, and the half-filled charting map `retry-work` for "Finish move": its
+  Notes name `sync` and list tickets 01 to 04, of which 03 and 04 are still in the backlog. Start Design
+  (`gx agents start-design demo:<backlog>`) runs a fake chat: it prints the "Start this Design?" card (title, map name,
+  numbered tickets with a reason each: every open ticket up to 14, so the 5-ticket backlog shows the small case),
+  `drop <n>` removes the n-th ticket and reprints the card once, any other text reprints it unchanged, and `yes` runs
+  `gx tickets start-design` and prints the Design link
+  (`startdesignplay.PhraseDesignYes`, `PhraseDesignDrop`). The `schedules`
+  scenario seeds Schedules in the project `demo` (`start("schedules", { shape })`; default `list`). Set times are local,
+  at least two hours ahead, and each switched-on Schedule's baseline is the start time, so no run starts by itself.
+  `list` has three Schedules: "Weather check" (every day, two times) and "Morning PR digest" (weekdays) on,
+  "Weekly cleanup report" (Sunday) off. `all-off` has
+  the same three, all off. `empty` has none. `page` has "Weather check" on with four Last runs, newest first: Finished,
+  Finished, Ran late and a Skipped set time (reason `late`); `paused` adds a paused One-off above them. `missing-project`
+  has one Schedule, on, in a store folder with no `project.json`. `restart` has "Weather check" on with one set time two
+  minutes ahead (the only shape whose time can fire) and the bare-server control script: `server kill`, `server start` and
+  `server pid` in the output's `migrate_dir` (`GXF_MIGRATE_DIR`), so a flow can stop the server across the set time and
+  start it again; the fixture and its temp dir stay alive meanwhile. The machine id is fixed (`fixture1`) so the seeded
+  One-offs carry the server's Dedupe key. Data: `testutil/gxfixture/spec/schedules.go`; the files and state are written by
+  `testutil/gxfixture/storeseed/seedschedules.go`. The `rest` scenario starts a server with the Rest feature configured
+  and a Rest period or warning in force (`start("rest", { shape })`; default `bedtime`). Every time is relative to the
+  server start. The master toggle is on in all shapes. `bedtime`: Bedtime on, range from one hour ago to one hour ahead
+  (local `HH:MM`), so a Bedtime period is in force. `break`: Break on (Work time 55, Break time 5), a Break ending 4
+  minutes 37 seconds after the start with the mock's message "Fifty-five minutes in a row? The agents will survive without
+  you." and sub-message "Stand up, drink some water, look at something far away.", and its `break-start` record.
+  `break-warning`: Break on, work count 53 (two below Work time), last active minute now, no Rest period.
+  `bedtime-warning`: Bedtime on, start 10 minutes ahead, no Rest period. Data: `testutil/gxfixture/spec/rest.go`; the
+  state file `rest.json` and the records under `rest-records/` in the state dir are written by
+  `testutil/gxfixture/storeseed/seedrest.go` through the server's own runner (only the Break text is patched afterwards).
+  The `worktree-diff` scenario seeds one target for each way a Worktree diff opens (output `worktree_diff`; seeding in
+  `testutil/gxfixture/spec/worktreediff.go` and `worktreediffedges.go`). Chats: `chat` (worktree off `main` with a rename,
+  a commit and every kind of uncommitted file) and `clone` (a separate clone). Queue agent: `ticket` (claimed, its
+  iteration worktree). `design` is a Design chat and `fix_agent` a Fix agent in the trunk checkout (edits only).
+  `unclaimed` is a ticket address with no worktree. `comment` is the ID of the one stored Comment, on `chat`
+  (`src/added.txt`, new line 1). The `epic-diff` shape `merged` stores two Comments on `widgets-impl`
+  (`internal/queue/claim.go`, new line 42 and new lines 44-45). Edge states, each with its own
+  worktree and a chat on it: `capped` (501 untracked files git does not ignore, plus a committed tracked change),
+  `oversize` (`big/huge.txt` one byte over `MaxBlobBytes` and a small `big/small.txt`,
+  both untracked) and `clean` (no changes, HEAD at its merge-base with `main`: "No changes since <base>"). Paused tickets
+  with an iteration worktree: `paused_run` (its agent stays up and the run entry stays in `runs.json`, with
+  `uncommitted-note.txt` in the worktree), `paused_stacked` (no run entry; starts from `paused_blocker_branch`, which
+  stays as a branch only) and `paused_feature` (no run entry; starts from the epic's feature branch `feature_branch`).
+  A Queue agent chat with no tracked run is not seeded: the session leaves the list
+  with its run (see the ticket's Spec deviations). The `epic-diff` scenario seeds real git history and stored epics in the
+  project `demo` for the Diff page (`start("epic-diff", { shape })`; default `merged`). Shapes: `merged` is the merged
+  `widgets-impl` (map `widgets`, merged, no range) with a stamped Epic range of 15 commits over tickets 01 (every commit
+  stamped `demo:<epic>/<id>`), 02 (legacy `<epic>/<id>` form) and 03 (only the last commit stamped; 01's commits are not
+  adjacent), a design commit, an Other commit, the design merge commit, a rename, a png, `go.sum`, a 5000-line file and a
+  200-line file with few changes, `internal/queue/claim.go` (in the unstamped "Fix a typo in the guide" commit: new
+  line 42 is context, new lines 43-46 are added, old lines 43-44 deleted) and a 700-character line with no spaces at
+  the end of `docs/guide.md` (a small file, so it scrolls sideways with Wrap off); the range lists 14 files;
+  ticket 04 is done and commitless; `widgets-old-impl` is archived with its own range.
+  `running` has `alpha-impl` (commits past trunk), `beta-impl` (blocked by `alpha-impl`, so based on its branch; the
+  project is on-done), `gamma-impl` (blocked by merged `shipped-impl`, based on trunk), `custom-impl` (`base: release`)
+  and `quiet-impl` (no commits past its base). `unstamped` is a merged epic with no range and no branch; `empty` has a
+  stamped range with base equal to tip; `missing-sha` has a tip SHA that was never committed. `squashed` is a merged
+  `widgets-impl` whose range is the one squash commit of done tickets 01 and 02 (`src/list.go`, `src/store.go`).
+  `stacked` has unmerged `beta-impl` (one own file, `src/beta.go`) on top of `alpha-impl`, which gx squashed and merged.
+  `pr` (project on PR
+  delivery, fake gh, bare origin) has four epics whose PRs are merged on origin only, so the server's trunk sync stamps
+  their range after start-up: `pr-merge-impl` (merge commit), `pr-squash-impl` (squash commit whose body holds trailer
+  lines for tickets 01 and 02; done ticket 03 has none), `pr-rebase-impl` (commits re-created with the same headlines) and
+  `pr-reworded-impl` (other headlines, so no range). `stack-kept-impl` and `stack-gone-impl` are merged, stacked on the
+  squash epic and stamped in the seed; the first one's objects exist, the second one's SHAs were never committed.
+  `backfill` (two projects, `demo` and `second` with its own repo; the migration is pending, so the server's start-up
+  backfill stamps ranges) has merged epics with no range and a real trunk reflog: exact matches (`bf-exact-a-impl`,
+  `bf-exact-b-impl`, `bf-second-exact-impl`) and the empty range of epics with a run log and no pick (`bf-nocommit-impl`,
+  `bf-second-nocommit-impl`) get one; `bf-pull-x-impl` and `bf-pull-y-impl` (one entry), `bf-spread-impl` (spread over two
+  entries), `bf-twice-impl` (merged twice), the map `bf-exact-a`, `bf-nolog-impl` (no run log) and `bf-offtrunk-impl`
+  (commits not on trunk) get none. The names are constants in `testutil/gxfixture/spec/epicdiff/epicdiff.go`,
+  `epicdiffpr.go` and `epicdiffbackfill.go`; the commits are made by `GitSetup` there. The `epic-waiting` scenario seeds
+  Waiting epics and their blockers in the project `demo` (`start("epic-waiting", { shape })`; default `two-blockers`; data
+  in `testutil/gxfixture/spec/epicwaiting.go`). Every shape has `notification-alignment-impl` (not queued: Ready to queue)
+  and `notification-alignment-queued-impl` (queued: Implementing), each with tickets 01 and 02 done, 03 open (no
+  `blocked_by`) and 04 blocked by 03; `deliver-primitive-impl` and `push-notifications-impl` (the blockers); the picker
+  rows `notification-polish` and `notifications-ui`; `notification-shipped-impl` (merged) and `notification-old-impl`
+  (archived), which the picker leaves out. Shapes: `two-blockers` (both waiting epics blocked by both blockers, both
+  queued and moving), `blocker-not-queued` (only `deliver-primitive-impl`, Ready to queue), `blocker-paused` (the same,
+  with its ticket paused: Paused, in Needs you; the waiting epics are not), `picker-open` (one blocker, queued; the flow
+  opens the picker), `cycle-refusal` (one blocker, plus the unqueued `waits-on-alignment-impl` blocked by
+  `notification-alignment-impl`) and `release` (`deliver-primitive-impl` complete, unmerged and not queued;
+  `gx server epics mark-merged demo:deliver-primitive-impl` releases the queued epic, so its ticket 03 is claimed).
 
 The `slice-pages` scenario (`start("slice-pages", { shape })`; default shape `list`; data in
 `testutil/gxfixture/spec/slicepages`). Shape `initiative` seeds the Initiative `demo:big-trip` with no gate note, whose
@@ -359,17 +360,17 @@ gets the fakes. The other helpers are `setBuildControl`, `clearBuildControl`, `a
 is, to `make.out`) and `setMakeMissing`. The printed CLI env also holds the scenario's `PATH`, `GX_RESTART_BINARY` and
 `VITEFAKE_CONTROL`.
 
-| `dev-build` control | Meaning |
-| --- | --- |
-| `make.exit` | absent: `make` holds. Present: `make` exits with the code in it. |
-| `make.out` | `make` prints the whole file, then every appended part while it runs, and all of it before it exits. |
-| `make.stubborn` | present at start: `make` starts a child that ignores SIGTERM and holds output (pid: `make.child`). |
-| `make.calls` | written by `make`: one line per start, `<pid> <cwd> <args>`. |
-| `bin/make` | renamed away by a flow: `make` is not found on the server's PATH. |
-| `go.target` | what `go list` prints (a flow may rewrite it, also empty or relative). |
-| `go.fail` | present: `go list` prints the file to stderr and exits 1. |
-| `go.hold` | present: `go list` waits until it is removed. |
-| `go.calls` | written by `go`: one line per start. |
+| `dev-build` control | Meaning                                                                                              |
+| ------------------- | ---------------------------------------------------------------------------------------------------- |
+| `make.exit`         | absent: `make` holds. Present: `make` exits with the code in it.                                     |
+| `make.out`          | `make` prints the whole file, then every appended part while it runs, and all of it before it exits. |
+| `make.stubborn`     | present at start: `make` starts a child that ignores SIGTERM and holds output (pid: `make.child`).   |
+| `make.calls`        | written by `make`: one line per start, `<pid> <cwd> <args>`.                                         |
+| `bin/make`          | renamed away by a flow: `make` is not found on the server's PATH.                                    |
+| `go.target`         | what `go list` prints (a flow may rewrite it, also empty or relative).                               |
+| `go.fail`           | present: `go list` prints the file to stderr and exits 1.                                            |
+| `go.hold`           | present: `go list` waits until it is removed.                                                        |
+| `go.calls`          | written by `go`: one line per start.                                                                 |
 
 The `host-files` scenario is demo with a
 checked-out main worktree, a second worktree (`feature`) holding `only-in-feature.md`, one Claude session whose chat
@@ -638,8 +639,7 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
 
 - **245. Judge board: sidebar, Epics and One-offs**
   - shape `board`. The sidebar judge rows in order (failed, judging, the
-    waiting row), the footer "Follow-ups · N open" badge is not the amber of the Epics badge and its menu has a gx line
-    and no Triage line; the Epics page card says "2 questions · 1 failed" with a "Follow-ups" button and shows no judge,
+    waiting row); the Epics page card says "2 questions · 1 failed" with a "Follow-ups" button and shows no judge,
     and the expanded "Finished" list holds the research one-off and no judge; the sidebar Queued row and the
     Epics card both open the project's Follow-ups page, where the questions appear under "Needs you";
     One-offs lists judge-1056 and judge-2001;
@@ -884,9 +884,8 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - at 390px a draft of another workspace opens from the jump menu and the active workspace switches;
   - the New chat form and a new draft's project field start on the project of the open Design or chat page, then on the
     Epics filter when it picks one project, then on the last used project (a draft made in "side" makes it the last used
-    one; a chat created in "demo" takes that over and the Stats page forms show it). Footer: Epics, Follow-ups, Stats
-    and the settings button are one size with centered icons (25px at 1280px, 34px at 390px), the Epics and Follow-ups
-    badges share size, font and corner offset, the settings icon is three dots and no path, and with the paused and
+    one; a chat created in "demo" takes that over and the Stats page forms show it). Footer: Epics, Stats
+    and the settings button are one size with centered icons (25px at 1280px, 34px at 390px), the settings icon is three dots and no path, and with the paused and
     offline indicators shown the status button replaces Stats, no box shrinks, and the footer stays on one row with no
     overflow at 1280px and 390px.
 - **Chords**
