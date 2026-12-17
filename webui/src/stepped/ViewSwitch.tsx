@@ -2,7 +2,7 @@ import { Box, chakra } from "@chakra-ui/react"
 import type { ReactNode } from "react"
 
 /** What the center column of a stepped page shows. */
-export type ChatView = "status" | "questions" | "chat"
+export type ChatView = "status" | "questions" | "slices" | "chat"
 
 // An amber light that circles the border. The fill is a background too, so the gradient shows in the border only.
 const waitingLight = {
@@ -57,6 +57,7 @@ export function ViewSwitch({
   onView,
   withStatus,
   round,
+  slices,
   waiting,
   menu,
 }: {
@@ -65,6 +66,8 @@ export function ViewSwitch({
   withStatus: boolean
   /** The open round's counts, which add the Questions segment. */
   round?: { answered: number; total: number }
+  /** The Design's slice count, which adds the Slices segment. */
+  slices?: number
   /** Lights the Questions segment: its card has not been seen. */
   waiting?: boolean
   /** The ⋯ menu, here while the keyboard layout hides the title row. */
@@ -91,6 +94,11 @@ export function ViewSwitch({
       {round && (
         <SegButton on={view === "questions"} waiting={waiting} onClick={() => onView("questions")}>
           Questions ({round.answered} of {round.total})
+        </SegButton>
+      )}
+      {slices !== undefined && (
+        <SegButton on={view === "slices"} onClick={() => onView("slices")}>
+          Slices ({slices})
         </SegButton>
       )}
       <SegButton on={view === "chat"} onClick={() => onView("chat")}>

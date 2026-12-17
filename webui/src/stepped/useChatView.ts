@@ -18,13 +18,14 @@ function needsPerson(session: SessionInfo, done?: boolean) {
   )
 }
 
-/** Which of Status, Questions and Chat the page shows, and how the reader changes it. */
+/** Which of Status, Questions, Slices and Chat the page shows, and how the reader changes it. */
 export function useChatView(
   session: SessionInfo | undefined,
   chatty: boolean,
   chat: SessionChatResponse | null | undefined,
   done: boolean | undefined,
   hasStatus: boolean,
+  hasSlices = false,
 ) {
   const [pick, setPick] = useState<{ key: string; view: ChatView; overNeed: boolean }>()
   // Derived, not stored, so it cannot go stale: a round opens in Questions, and the reader's pick holds for
@@ -40,7 +41,8 @@ export function useChatView(
   }
   const stored = pick?.key === viewKey ? pick : undefined
   const picked = need && stored?.view === "status" && !stored.overNeed ? undefined : stored?.view
-  const gone = (picked === "status" && !hasStatus) || (picked === "questions" && !hasRound)
+  const gone = (picked === "status" && !hasStatus) || (picked === "questions" && !hasRound) ||
+    (picked === "slices" && !hasSlices)
   const view: ChatView =
     picked && !gone ? picked : hasRound ? "questions" : hasStatus && !need ? "status" : "chat"
   const onView = useCallback(

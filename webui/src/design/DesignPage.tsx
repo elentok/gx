@@ -195,21 +195,27 @@ function DesignBody({
               Promote to Initiative failed: {detail.promote_error}
             </Text>
           )}
-          {!questions &&
-            implAddress &&
-            (detail.slices!.length >= 2 ? (
-              <SliceList
-                design={address}
-                slices={detail.slices!}
-                wide={wide}
-                reorder={deps.reorder ?? postSliceOrder}
-                onMoved={refetch}
-              />
-            ) : (
-              <ImplLink address={implAddress} />
-            ))}
+          {!questions && implAddress && detail.slices!.length < 2 && (
+            <ImplLink address={implAddress} />
+          )}
         </>
       )}
+      slices={
+        implAddress && detail.slices!.length >= 2
+          ? {
+              count: detail.slices!.length,
+              content: (
+                <SliceList
+                  design={address}
+                  slices={detail.slices!}
+                  wide={wide}
+                  reorder={deps.reorder ?? postSliceOrder}
+                  onMoved={refetch}
+                />
+              ),
+            }
+          : undefined
+      }
       ticketRows={model && <Tickets rows={model.tickets} />}
       extraStep={detail ? retroStep(detail) : undefined}
       designMenu={(ctx) => (

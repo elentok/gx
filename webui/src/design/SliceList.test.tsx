@@ -42,8 +42,10 @@ function setup(reply: QueueResult) {
   return { reorderSlices, epic }
 }
 
-const rowOf = async (n: number) =>
-  within(await screen.findByRole("list", { name: "Slices" })).getAllByRole("listitem")[n - 1]
+const rowOf = async (n: number) => {
+  fireEvent.click(await screen.findByRole("button", { name: /^Slices \(\d+\)$/ }))
+  return within(await screen.findByRole("list", { name: "Slices" })).getAllByRole("listitem")[n - 1]
+}
 
 test("buttons are drawn exactly as the facts say", async () => {
   setup({})

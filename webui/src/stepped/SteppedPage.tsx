@@ -77,6 +77,8 @@ export interface SteppedPageProps {
   /** Sits right after the title, in the header's `inline` area. */
   titleMark?: ReactNode
   chatTop?: (ctx: { questions: boolean }) => ReactNode
+  /** A view that adds the Slices segment to the switch and takes the chat's place while picked. */
+  slices?: { count: number; content: ReactNode }
   /** A view that takes the chat's place until the reader picks Chat on the switch it adds. */
   status?: ReactNode
   /** Above an open round's questions. */
@@ -163,6 +165,7 @@ export function SteppedPage({
   subtitleSuffix,
   titleMark,
   chatTop,
+  slices,
   status,
   countLine,
   ticketRows,
@@ -219,6 +222,7 @@ export function SteppedPage({
     chat,
     model?.done,
     hasStatus,
+    !!slices,
   )
   const hasRound = round.length > 0
   // Above the keyed draft owner: a round landing remounts the chat and must not close the Auto popover.
@@ -230,13 +234,14 @@ export function SteppedPage({
   // The impl link, the view switch and the chat. The draft is absent until a chat has loaded.
   const column = (roundDraft?: RoundDraft) => (
     <>
-      {view !== "status" && chatTop?.({ questions: view === "questions" })}
+      {view !== "status" && view !== "slices" && chatTop?.({ questions: view === "questions" })}
       {/* Without a round it hides with the title row: the question needs the height the keyboard leaves. */}
-      {(hasRound || (hasStatus && !compact)) && (
+      {(hasRound || !!slices || (hasStatus && !compact)) && (
         <ViewSwitch
           view={view}
           onView={onView}
           withStatus={hasStatus}
+          slices={slices?.count}
           round={
             hasRound
               ? {
@@ -249,7 +254,8 @@ export function SteppedPage({
           menu={compact && hasRound ? menu(holdMenu) : undefined}
         />
       )}
-      {view !== "status" && (
+      {view === "slices" && slices?.content}
+      {view !== "status" && view !== "slices" && (
         <SubagentOriginContext.Provider value={origin}>
           <DesignChat
             session={session}

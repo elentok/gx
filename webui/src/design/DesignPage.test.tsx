@@ -627,8 +627,13 @@ const slice = (n: number, over: Partial<Slices[number]> = {}): Slices[number] =>
   archived: false,
   ...over,
 })
-const sliceRows = async () =>
-  within(await screen.findByRole("list", { name: "Slices" })).getAllByRole("listitem")
+// The list sits behind the Slices tab, not over the chat.
+const openSlices = async () =>
+  fireEvent.click(await screen.findByRole("button", { name: /^Slices \(\d+\)$/ }))
+const sliceRows = async () => {
+  await openSlices()
+  return within(await screen.findByRole("list", { name: "Slices" })).getAllByRole("listitem")
+}
 
 test("two or more Slices list one row each, in place of the impl link", async () => {
   const slices = [
@@ -665,6 +670,15 @@ test.each([
   const slices = [slice(1, { state }), slice(2)]
   render([map("a")], [], "/d/gx:a", detailOf({ steps: stepsAt(6), slices }))
   expect(within((await sliceRows())[0]).getByText(word)).toBeTruthy()
+})
+
+test("the Slices list shows only once its tab is picked", async () => {
+  render([map("a")], [], "/d/gx:a", detailOf({ steps: stepsAt(6), slices: [slice(1), slice(2)] }))
+  const tab = await screen.findByRole("button", { name: "Slices (2)" })
+  expect(screen.queryByRole("list", { name: "Slices" })).toBeNull()
+  fireEvent.click(tab)
+  expect(await screen.findByRole("list", { name: "Slices" })).toBeTruthy()
+  expect(tab.getAttribute("aria-pressed")).toBe("true")
 })
 
 test("one Slice keeps the single link and shows no list", async () => {
