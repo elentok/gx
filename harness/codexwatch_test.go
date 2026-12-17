@@ -79,6 +79,7 @@ func TestCodexWatcher_ReportsMapToStatus(t *testing.T) {
 		{"working", "⠋ dir", osc("working", "", ""), harness.Status{State: harness.Working}},
 		{"working with title Ready is background", "Ready", osc("working", "", ""), harness.Status{State: harness.Working, Background: true}},
 		{"permission", "dir", osc("blocked", "permission", "run ls"), harness.Status{State: harness.Blocked, Blocked: harness.BlockedPermission, Message: "run ls"}},
+		{"startup dialog", "dir", harness.ProgramReport{State: "blocked", Kind: "permission", TaskID: "startup/trust"}, harness.Status{State: harness.Blocked, Blocked: harness.BlockedDialog}},
 		{"question", "dir", osc("blocked", "question", "which?"), harness.Status{State: harness.Blocked, Blocked: harness.BlockedQuestion, Message: "which?"}},
 		{"error", "dir", osc("error", "", "bad model"), harness.Status{State: harness.Blocked, Blocked: harness.BlockedError, Message: "bad model"}},
 	}

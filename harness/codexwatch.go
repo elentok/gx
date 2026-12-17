@@ -3,6 +3,7 @@ package harness
 import (
 	"encoding/json"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -35,9 +36,12 @@ type codexWatcher struct {
 	// state, kind and message are the last report other than clear; state is
 	// "" before the first.
 	state, kind, message string
-	title                string
-	haveTitle            bool
-	idleSeen             bool
+	// taskID is the id of the last report: Codex names a startup dialog
+	// "startup/<name>" and reports it as a permission block.
+	taskID    string
+	title     string
+	haveTitle bool
+	idleSeen  bool
 	// turns counts working reports, so a task that starts while a background
 	// terminal already holds the state at working still counts.
 	turns int
@@ -68,6 +72,11 @@ func (w *codexWatcher) Status() Status {
 	case "working":
 		return Status{State: Working, Background: w.title == codexBackgroundTitle}
 	case "blocked":
+		// A startup dialog (Folder access, trust) asks the agent's person
+		// nothing: gx answers it, but only a dialog block lets it.
+		if strings.HasPrefix(w.taskID, "startup/") {
+			return Status{State: Blocked, Blocked: BlockedDialog}
+		}
 		kind := BlockedQuestion
 		if w.kind == string(BlockedPermission) {
 			kind = BlockedPermission
@@ -144,7 +153,7 @@ func (w *codexWatcher) Program(r ProgramReport) {
 	if r.State == "working" {
 		w.turns++
 	}
-	w.state, w.kind, w.message = r.State, r.Kind, r.Message
+	w.state, w.kind, w.message, w.taskID = r.State, r.Kind, r.Message, r.TaskID
 }
 
 // Turns is the number of working reports seen.
