@@ -15,7 +15,7 @@ func removedDone() spec.Scenario {
 	sc := list()
 	for i := range sc.Epics {
 		if sc.Epics[i].Name == Slice2 {
-			sc.Epics[i].Tickets = numbered(7, 7)
+			sc.Epics[i].Tickets = numbered(7, 7, doneTime)
 		}
 	}
 	addr := project + ":" + Slice2

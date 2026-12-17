@@ -122,10 +122,10 @@ func run(args []string) (err error) {
 		return err
 	}
 	if sc.SchedulesShaped {
-		sc, _ = spec.SchedulesScenario(shape)
+		sc, _ = spec.SchedulesScenario(shape, time.Now())
 	}
 	if sc.OneOffsPageShaped {
-		sc, _ = spec.OneOffsPageScenario(shape)
+		sc, _ = spec.OneOffsPageScenario(shape, time.Now())
 	}
 	if sc.JudgeShaped {
 		sc, _ = judgeseed.Scenario(shape)
@@ -222,6 +222,11 @@ func run(args []string) (err error) {
 	if err != nil {
 		return err
 	}
+	// The one clock reading of the seeding path.
+	now := time.Now()
+	if sc.AtSeed != nil {
+		sc = sc.AtSeed(now)
+	}
 	f := newFixture(root, gxBin, binDir, codex)
 	f.judgeUsage = judgeUsage
 	if err := f.applyScenarioEnv(o, sc); err != nil {
@@ -237,7 +242,7 @@ func run(args []string) (err error) {
 		return err
 	}
 	defer stopPush()
-	if err := f.prepareStore(sc, shape, port, o.configs); err != nil {
+	if err := f.prepareStore(sc, shape, port, o.configs, now); err != nil {
 		return err
 	}
 	if o.hideCodex {
@@ -245,7 +250,7 @@ func run(args []string) (err error) {
 			return err
 		}
 	}
-	if err := f.seedBeforeStart(sc, shape); err != nil {
+	if err := f.seedBeforeStart(sc, shape, now); err != nil {
 		return err
 	}
 
@@ -265,7 +270,7 @@ func run(args []string) (err error) {
 	if err != nil {
 		return err
 	}
-	res := f.buildOutput(sc, rs, s)
+	res := f.buildOutput(sc, rs, s, now)
 	if res.Pages, err = output.LivePages(ctx, apiclient.New(server.SocketPath(f.stateD)), res.WebURL); err != nil {
 		return err
 	}

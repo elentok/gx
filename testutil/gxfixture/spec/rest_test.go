@@ -3,8 +3,28 @@ package spec
 import (
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 )
+
+func TestDesignAt_StampsKeepTheirOffsetsFromTheTime(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2027, 3, 4, 20, 30, 0, 0, time.UTC)
+	sc := DesignAt(now)
+	meta := sc.EpicMeta[project+":design-epic"]
+	impl := sc.EpicMeta[project+":design-epic-impl"]
+	if !strings.Contains(meta, "design_started_at: 2027-03-04T19:30:00Z\n") {
+		t.Errorf("map meta = %q", meta)
+	}
+	if !strings.Contains(impl, "created_at: 2027-03-04T20:00:00Z\n") || !strings.Contains(impl, "started_at: 2027-03-04T20:15:00Z\n") {
+		t.Errorf("impl meta = %q", impl)
+	}
+	opts := sc.Epics[0].Tickets[2].Opts
+	if opts.ClaimedAt != "2027-03-04T20:30:00Z" || opts.DoneAt != "2027-03-04T20:32:30Z" {
+		t.Errorf("ticket 03 stamps = %q, %q", opts.ClaimedAt, opts.DoneAt)
+	}
+}
 
 func TestRestScenario_OverridesComeFromTheShapeConfig(t *testing.T) {
 	t.Parallel()

@@ -102,3 +102,44 @@ func TestShapes_SeedTheHistory(t *testing.T) {
 		}
 	})
 }
+
+func TestObservedThrough(t *testing.T) {
+	berlin, err := time.LoadLocation("Europe/Berlin")
+	if err != nil {
+		t.Skipf("no tzdata: %v", err)
+	}
+	cases := map[string]struct{ now, from, start, end time.Time }{
+		"just after midnight": {
+			now:   time.Date(2026, 6, 10, 0, 0, 30, 0, time.Local),
+			from:  time.Date(2026, 6, 3, 15, 0, 0, 0, time.Local),
+			start: time.Date(2026, 6, 3, 0, 0, 0, 0, time.Local),
+			end:   time.Date(2026, 6, 11, 0, 0, 0, 0, time.Local),
+		},
+		"noon": {
+			now:   time.Date(2026, 6, 10, 12, 0, 0, 0, time.Local),
+			from:  time.Date(2026, 6, 3, 0, 0, 0, 0, time.Local),
+			start: time.Date(2026, 6, 3, 0, 0, 0, 0, time.Local),
+			end:   time.Date(2026, 6, 11, 0, 0, 0, 0, time.Local),
+		},
+		"23:59": {
+			now:   time.Date(2026, 6, 10, 23, 59, 0, 0, time.Local),
+			from:  time.Date(2026, 6, 9, 12, 0, 0, 0, time.Local),
+			start: time.Date(2026, 6, 9, 0, 0, 0, 0, time.Local),
+			end:   time.Date(2026, 6, 11, 0, 0, 0, 0, time.Local),
+		},
+		"DST change day": {
+			now:   time.Date(2026, 3, 29, 12, 0, 0, 0, berlin),
+			from:  time.Date(2026, 3, 28, 18, 0, 0, 0, berlin),
+			start: time.Date(2026, 3, 28, 0, 0, 0, 0, berlin),
+			end:   time.Date(2026, 3, 30, 0, 0, 0, 0, berlin),
+		},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			got := ObservedThrough(c.now, c.from)
+			if !got.Start.Equal(c.start) || !got.End.Equal(c.end) {
+				t.Errorf("ObservedThrough = %v..%v, want %v..%v", got.Start, got.End, c.start, c.end)
+			}
+		})
+	}
+}

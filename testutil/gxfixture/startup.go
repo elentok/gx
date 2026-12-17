@@ -15,6 +15,7 @@ import (
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/agentfake/codex"
+	"github.com/elentok/gx/testutil/gxfixture/coreseed"
 	"github.com/elentok/gx/testutil/gxfixture/devbuildseed"
 	"github.com/elentok/gx/testutil/gxfixture/envvarsseed"
 	"github.com/elentok/gx/testutil/gxfixture/fakebin"
@@ -194,7 +195,7 @@ func (f *fixture) applyScenarioEnv(o opts, sc scenario) (err error) {
 
 // prepareStore sets up the scenario's side dirs, writes the config and seeds
 // and commits the ticket store.
-func (f *fixture) prepareStore(sc scenario, shape string, port int, configs []string) error {
+func (f *fixture) prepareStore(sc scenario, shape string, port int, configs []string, now time.Time) error {
 	if sc.DevMode {
 		devConfig, err := setupDevMode(f, shape)
 		if err != nil {
@@ -253,10 +254,10 @@ func (f *fixture) prepareStore(sc scenario, shape string, port int, configs []st
 		}
 		sc.Config = append(slices.Clone(sc.Config), devConfig...)
 	}
-	if err := f.writeConfig(port, sc.RecentlyFinished, append(slices.Clone(sc.Config), configs...)); err != nil {
+	if err := coreseed.WriteConfig(f.root, port, sc.RecentlyFinished, append(slices.Clone(sc.Config), configs...)); err != nil {
 		return err
 	}
-	if err := f.seed(sc); err != nil {
+	if err := f.seed(sc, now); err != nil {
 		return err
 	}
 	if sc.StoreSeed != nil {
@@ -330,7 +331,7 @@ func (f *fixture) addScenarioOutput(res *output.Output, sc scenario, transcripts
 		res.MigrateDir = f.migrateDir()
 	}
 	if sc.Judge != nil && sc.Judge.Text != nil {
-		res.JudgeHook = judgeConfig(f.root, sc.Judge).Text.HookFile
+		res.JudgeHook = coreseed.JudgeConfig(f.root, sc.Judge).Text.HookFile
 	}
 	res.JudgeRatios = sc.JudgeRatios
 	if sc.DevBuild {
@@ -366,7 +367,7 @@ func (f *fixture) addScenarioOutput(res *output.Output, sc scenario, transcripts
 
 // seedBeforeStart seeds what must exist before the server starts: old logins,
 // limits, limit burn and spend data, plus the env that goes with them.
-func (f *fixture) seedBeforeStart(sc scenario, shape string) (err error) {
+func (f *fixture) seedBeforeStart(sc scenario, shape string, now time.Time) (err error) {
 	// The running server has no test clock, so the old logins are written first.
 	if len(sc.ExtraLogins) > 0 {
 		if err := os.MkdirAll(f.stateD, 0o700); err != nil {
@@ -374,7 +375,7 @@ func (f *fixture) seedBeforeStart(sc scenario, shape string) (err error) {
 		}
 	}
 	for i, ago := range sc.ExtraLogins {
-		if _, err := webauth.SeedWebLogin(f.stateD, fmt.Sprintf("gxfixture browser %d", i+1), time.Now().Add(-ago)); err != nil {
+		if _, err := webauth.SeedWebLogin(f.stateD, fmt.Sprintf("gxfixture browser %d", i+1), now.Add(-ago)); err != nil {
 			return fmt.Errorf("seed web login: %w", err)
 		}
 	}
@@ -393,6 +394,9 @@ func (f *fixture) seedBeforeStart(sc scenario, shape string) (err error) {
 		if f.env, f.limitsTimed, err = spendlimitseed.Seed(f.stateD, f.root, shape, f.env); err != nil {
 			return fmt.Errorf("seed spend limit: %w", err)
 		}
+	}
+	if err := spendlimitseed.SeedGateway(f.stateD, f.root, sc.GatewaySpend, now); err != nil {
+		return err
 	}
 	if sc.LimitBurn {
 		if err := f.seedLimitBurn(shape); err != nil {
@@ -430,7 +434,7 @@ func (f *fixture) seedBeforeStart(sc scenario, shape string) (err error) {
 			return fmt.Errorf("seed web performance: %w", err)
 		}
 	}
-	if err := usageseed.Write(f.stateD, f.judgeUsage, time.Now()); err != nil {
+	if err := usageseed.Write(f.stateD, f.judgeUsage, now); err != nil {
 		return fmt.Errorf("seed judge usage: %w", err)
 	}
 	return nil

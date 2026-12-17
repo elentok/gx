@@ -14,7 +14,7 @@ import (
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/gxfixture/fixturetest"
-	"github.com/elentok/gx/testutil/gxfixture/spec"
+	"github.com/elentok/gx/testutil/gxfixture/spec/standalone"
 )
 
 func (r *running) sessions(t *testing.T) []wire.SessionInfo {
@@ -189,7 +189,7 @@ func TestRestartSessions_OptInOffResumesNothing(t *testing.T) {
 	r.restartAfterKill(t)
 	// The sessions must be settled as Exited with no processes; a wrongly
 	// resumed session would leave Exited or start a holder.
-	r.wantAllCrashed(t, spec.RestartSessionCount)
+	r.wantAllCrashed(t, standalone.RestartSessionCount)
 	if holders, agents := r.ProcessCounts(t); holders != 0 || agents != 0 {
 		t.Errorf("holders = %d, agents = %d, want none with the opt-in off", holders, agents)
 	}
@@ -199,8 +199,8 @@ func TestRestartSessions_OptInOffResumesNothing(t *testing.T) {
 func TestRestartSessions_OptInResumesEachSessionOnce(t *testing.T) {
 	r := startWith(t, "restart-sessions", nil, "--config", "agents.restore-sessions-on-start=true")
 	wantHolders, wantAgents := r.ProcessCounts(t)
-	if wantHolders != spec.RestartSessionCount {
-		t.Fatalf("holders = %d before the restart, want %d", wantHolders, spec.RestartSessionCount)
+	if wantHolders != standalone.RestartSessionCount {
+		t.Fatalf("holders = %d before the restart, want %d", wantHolders, standalone.RestartSessionCount)
 	}
 	if wantAgents == 0 {
 		t.Fatal("no agents under the holders before the restart")
@@ -221,7 +221,7 @@ func TestDeadMany(t *testing.T) {
 	began := time.Now()
 	r := start(t, "dead-many")
 	t.Logf("fixture start took %s", time.Since(began).Round(time.Millisecond))
-	r.wantAllCrashed(t, spec.DeadSessionCount)
+	r.wantAllCrashed(t, standalone.DeadSessionCount)
 }
 
 // Large: a dead question session must keep its Unread; the unit restore test asserts the opposite case.

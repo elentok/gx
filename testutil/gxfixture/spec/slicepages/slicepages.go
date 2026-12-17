@@ -4,7 +4,9 @@ package slicepages
 
 import (
 	"fmt"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/testutil/gxfixture/limitseed"
@@ -48,71 +50,82 @@ func Scenario(shape string) (spec.Scenario, bool) {
 	return spec.Scenario{}, false
 }
 
-type slice struct {
-	epic, title, needs string
-	tickets            []spec.Ticket
+// Slice describes one Slice epic of a Design: its title, the Slice it needs
+// and its tickets.
+type Slice struct {
+	Epic, Title, Needs string
+	Tickets            []spec.Ticket
 }
 
-// numbered is total tickets, the first done of them done.
-func numbered(done, total int) []spec.Ticket {
+const stampLayout = "2006-01-02T15:04:05Z"
+
+var doneTime, _ = time.Parse(stampLayout, doneAt)
+
+// numbered is total tickets, the first done of them done at the given time.
+func numbered(done, total int, at time.Time) []spec.Ticket {
 	out := make([]spec.Ticket, total)
 	for i := range out {
 		id := fmt.Sprintf("%02d", i+1)
 		out[i] = spec.Ticket{ID: id, Slug: "step-" + id}
 		if i < done {
-			out[i].Opts = servertest.TicketOpts{Status: "done", DoneAt: doneAt}
+			out[i].Opts = servertest.TicketOpts{Status: "done", DoneAt: at.UTC().Format(stampLayout)}
 		}
 	}
 	return out
 }
 
-// list is the Design at its Branch step with six Slices: the first merged, the
-// second running, the third queued behind it and the rest not queued.
-func list() spec.Scenario {
-	second := numbered(3, 7)
-	second[3].Opts.Title = "Rename an item"
-	second[4].Opts.Title = "Delete an item"
-	second[5].Opts.BlockedBy = []string{"04"}
-	third := numbered(0, 6)
-	third[1].Opts.BlockedBy = []string{"01"}
-	sixth := numbered(0, 5)
-	sixth[1].Opts.Base = Slice5 + "/01"
-	all := []slice{
-		{Slice1, "Read the list", "", numbered(8, 8)},
-		{Slice2, "Change the list", Slice1, second},
-		{Slice3, "Share the list", Slice1, third},
-		{Slice4, "Export the list", Slice2, numbered(0, 4)},
-		{Slice5, "Print the list", Slice4, numbered(0, 3)},
-		{Slice6, "Archive old lists", Slice2, sixth},
-	}
-
+// Slices is the Design epic Design at its Branch step with the given Slices
+// chained by blocked_by. The first Slice is merged: completed at done, merged
+// an hour later.
+func Slices(all []Slice, done time.Time) spec.Scenario {
 	design := project + ":" + Design
 	sc := spec.Scenario{
-		Epics: []spec.Epic{
-			{Project: project, Name: Design},
-			{Project: project, Name: Plain, Tickets: numbered(1, 2)},
-		},
+		Epics:       []spec.Epic{{Project: project, Name: Design}},
 		DesignSteps: map[string]string{design: string(tickets.StepBranch)},
 		EpicMeta:    map[string]string{},
-		Queue:       []string{project + ":" + Slice2, project + ":" + Slice3, project + ":" + Plain},
-		Hold:        true,
 	}
 	var entries strings.Builder
 	for i, s := range all {
-		fmt.Fprintf(&entries, "  - epic: %[1]s\n    branch: %[1]s\n    title: %[2]s\n", s.epic, s.title)
-		if s.needs != "" {
-			fmt.Fprintf(&entries, "    needs: [%s]\n", s.needs)
+		fmt.Fprintf(&entries, "  - epic: %[1]s\n    branch: %[1]s\n    title: %[2]s\n", s.Epic, s.Title)
+		if s.Needs != "" {
+			fmt.Fprintf(&entries, "    needs: [%s]\n", s.Needs)
 		}
 		meta := "status: open\n"
-		if s.epic == Slice1 {
-			meta += "completed_at: " + doneAt + "\nmerged_at: 2026-02-10T11:00:00Z\n"
+		if i == 0 {
+			meta += "completed_at: " + done.UTC().Format(stampLayout) + "\nmerged_at: " + done.Add(time.Hour).UTC().Format(stampLayout) + "\n"
 		}
 		if i > 0 {
-			meta += "blocked_by: [" + all[i-1].epic + "]\n"
+			meta += "blocked_by: [" + all[i-1].Epic + "]\n"
 		}
-		sc.EpicMeta[project+":"+s.epic] = meta
-		sc.Epics = append(sc.Epics, spec.Epic{Project: project, Name: s.epic, Tickets: s.tickets})
+		sc.EpicMeta[project+":"+s.Epic] = meta
+		sc.Epics = append(sc.Epics, spec.Epic{Project: project, Name: s.Epic, Tickets: s.Tickets})
 	}
 	sc.EpicMeta[design] = "status: open\nkind: map\nslices:\n" + entries.String()
+	return sc
+}
+
+// list is the Design at its Branch step with six Slices: the first merged, the
+// second running, the third queued behind it and the rest not queued.
+func list() spec.Scenario {
+	second := numbered(3, 7, doneTime)
+	second[3].Opts.Title = "Rename an item"
+	second[4].Opts.Title = "Delete an item"
+	second[5].Opts.BlockedBy = []string{"04"}
+	third := numbered(0, 6, doneTime)
+	third[1].Opts.BlockedBy = []string{"01"}
+	sixth := numbered(0, 5, doneTime)
+	sixth[1].Opts.Base = Slice5 + "/01"
+	sc := Slices([]Slice{
+		{Slice1, "Read the list", "", numbered(8, 8, doneTime)},
+		{Slice2, "Change the list", Slice1, second},
+		{Slice3, "Share the list", Slice1, third},
+		{Slice4, "Export the list", Slice2, numbered(0, 4, doneTime)},
+		{Slice5, "Print the list", Slice4, numbered(0, 3, doneTime)},
+		{Slice6, "Archive old lists", Slice2, sixth},
+	}, doneTime)
+	plain := spec.Epic{Project: project, Name: Plain, Tickets: numbered(1, 2, doneTime)}
+	sc.Epics = slices.Insert(sc.Epics, 1, plain)
+	sc.Queue = []string{project + ":" + Slice2, project + ":" + Slice3, project + ":" + Plain}
+	sc.Hold = true
 	return sc
 }

@@ -74,8 +74,7 @@ var (
 // during a flow. The restart shape is the exception: its set time is two minutes
 // ahead, and a flow stops and starts the bare server across it with the control
 // script (MigrateDir/server).
-func SchedulesScenario(shape string) (Scenario, bool) {
-	now := time.Now()
+func SchedulesScenario(shape string, now time.Time) (Scenario, bool) {
 	ahead := func(hours ...int) []string {
 		out := make([]string, len(hours))
 		for i, h := range hours {

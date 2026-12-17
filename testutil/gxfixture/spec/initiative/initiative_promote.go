@@ -11,8 +11,8 @@ import (
 // session.
 func PromoteMilestoneScenario() scenario {
 	s := initiativeSectionsBase()
-	s.milestones = initiativeMilestones()[:1]
-	sc := initiativeScenario(InitiativeSlug, s)
+	s.Milestones = initiativeMilestones()[:1]
+	sc := InitiativeScenario(InitiativeSlug, s)
 	addDesign(&sc, InitiativeDesign1, "core", string(tickets.StepChart), "")
 	addr := project + ":" + InitiativeDesign1
 	sc.DesignByMap = map[string][]string{addr: {agentfake.DesignTurnPlain}}
@@ -24,9 +24,9 @@ func PromoteMilestoneScenario() scenario {
 // without a Design.
 func InitiativeImagesScenario() scenario {
 	const images = 2
-	sc := initiativeScenario(InitiativeSlug, initiativeSections{
-		prompt: "Make sync reliable on flaky networks.\n\n" + spec.SeededImagesList(InitiativeSlug, images),
-		milestones: []initiative.Milestone{
+	sc := InitiativeScenario(InitiativeSlug, Sections{
+		Prompt: "Make sync reliable on flaky networks.\n\n" + spec.SeededImagesList(InitiativeSlug, images),
+		Milestones: []initiative.Milestone{
 			{Slug: "retry", Name: "Retry", Goal: "A dropped connection resumes where it stopped"},
 		},
 	})

@@ -3,6 +3,7 @@ package catalog
 import (
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire/ops"
@@ -92,7 +93,7 @@ func projectNamesScenario() scenario {
 	// The Design of notes is not started: no OpenDesigns entry.
 	sc.EpicMeta["notes:notes-design"] = "status: open\nkind: map\n"
 	sc.DesignSteps["notes:notes-design"] = string(tickets.StepChart)
-	judgeseed.AddProjectRows(&sc, "blog")
+	judgeseed.AddProjectRows(&sc, "blog", time.Now())
 	return sc
 }
 

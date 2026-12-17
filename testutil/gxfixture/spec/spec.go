@@ -18,6 +18,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/output"
 	"github.com/elentok/gx/testutil/gxfixture/perfdata"
 	"github.com/elentok/gx/testutil/gxfixture/questionseed"
+	"github.com/elentok/gx/testutil/gxfixture/spendlimitseed"
 	"github.com/elentok/gx/tickets/ticketlog"
 )
 
@@ -55,6 +56,10 @@ type ArchivedEpic struct {
 	Body string
 	// Images is how many saved images the epic holds in its images/ folder.
 	Images int
+	// Full writes each ticket with all its Opts front matter. Off, only id,
+	// status, unique and original_address are written, as the map-page
+	// scenario's archived epics expect.
+	Full bool
 }
 
 // LeftoverRun is one run left behind for the server's start-up recovery.
@@ -107,6 +112,10 @@ type Scenario struct {
 	DesignHold bool
 	// DesignByMap scripts the design turns of one map, by address, over Design.
 	DesignByMap map[string][]string
+	// DesignTextByMap is the text of an agentfake.DesignTurnScripted turn, by map address.
+	// It is tied to the DesignByMap entry of the same address: a scripted turn
+	// without text there makes the fake agent panic.
+	DesignTextByMap map[string]string
 	// EpicImages is how many saved images each map, by address, holds in its images/ folder.
 	EpicImages map[string]int
 	// Drafts are the New Design drafts seeded into the server's draft store.
@@ -165,6 +174,10 @@ type Scenario struct {
 	// (the "started" marker). It is called with the time of seeding, so the days
 	// it picks stay inside the stats range.
 	Conversations func(now time.Time) (started time.Time, recs []conversations.Record)
+	// AtSeed builds the scenario to use from the one seed-time now. It runs after
+	// the binaries are installed (which read the unbuilt scenario's flag fields)
+	// and before the scenario env is applied. Nil leaves the scenario as it is.
+	AtSeed func(now time.Time) Scenario
 	// Recommend stores an investigate recommendation on the open round of a
 	// paused ticket, by ticket address.
 	Recommend map[string]Recommendation
@@ -295,6 +308,10 @@ type Scenario struct {
 	// usage reading with the Spend limit text of the --shape (default low); see
 	// spendlimitseed.Shapes. No codex is on PATH.
 	SpendLimit bool
+	// GatewaySpend stores a gateway spend period before the server starts, from
+	// the seed time: samples, Claude records and the stored limit. Seed-only:
+	// the normal fake claude stays and the scenario is not re-dispatched.
+	GatewaySpend func(now time.Time) spendlimitseed.Stored
 	// Spend seeds the budget ledger before the server starts, in the shape the
 	// --shape flag names (default normal), and prints the held agent's transcript path.
 	Spend bool
@@ -488,7 +505,7 @@ type SessionSpec struct {
 	Steps []CommandStep
 	// Images appends the saved-image messages of agentsImagesScenario to the chat.
 	Images bool
-	// Interrupted appends one interrupted turn to the chat (see InterruptedScenario).
+	// Interrupted appends one interrupted turn to the chat (see standalone.InterruptedScenario).
 	Interrupted bool
 	// Notices are the wire.SessionNotice* kinds written onto the settled session's meta.
 	Notices []string

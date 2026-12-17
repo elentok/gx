@@ -27,7 +27,7 @@ var oneOffsAgedOut = map[string][]string{
 // oneOffsKept is every seeded demo one-off the sweep leaves, by source epic.
 func oneOffsKept(t *testing.T) map[string][]string {
 	t.Helper()
-	sc, ok := spec.OneOffsPageScenario("full")
+	sc, ok := spec.OneOffsPageScenario("full", time.Now())
 	if !ok {
 		t.Fatal("no full shape")
 	}

@@ -7,7 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/elentok/gx/testutil/gxfixture/spec"
+	"github.com/elentok/gx/testutil/gxfixture/coreseed"
+	"github.com/elentok/gx/testutil/gxfixture/spec/standalone"
 )
 
 // Large: the server's settings --json pending_restart answer on a seeded config has no smaller test.
@@ -125,7 +126,7 @@ func TestSettingsScenario(t *testing.T) {
 	}
 
 	notesBody, _ := project("notes")
-	if !strings.Contains(notesBody, spec.NotesNotifications) {
+	if !strings.Contains(notesBody, standalone.NotesNotifications) {
 		t.Errorf("notes project.json lost its notifications block:\n%s", notesBody)
 	}
 
@@ -162,7 +163,7 @@ func TestWriteConfig_KindsMarkerIsSetUnlessOverriddenToNull(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			f := &fixture{root: t.TempDir()}
-			if err := f.writeConfig(1234, 0, tc.overrides); err != nil {
+			if err := coreseed.WriteConfig(f.root, 1234, 0, tc.overrides); err != nil {
 				t.Fatal(err)
 			}
 			raw, err := os.ReadFile(filepath.Join(f.root, "home", ".config", "gx", "config.json"))

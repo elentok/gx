@@ -65,6 +65,10 @@ type WorkerConfig struct {
 	// DesignByMap scripts the turns of one map's design session, by the map's
 	// address; it wins over Design for a /gx-design prompt naming that address.
 	DesignByMap map[string][]string `json:"design_by_map,omitempty"`
+	// DesignTextByMap is the text of a DesignTurnScripted turn, by the map's
+	// address: the whole assistant message, played as is. It is tied to the
+	// DesignByMap entry of the same address; a scripted turn without text panics.
+	DesignTextByMap map[string]string `json:"design_text_by_map,omitempty"`
 	// Judge scripts the TUI fake's judge launches. Nil plays none: other tests
 	// launch judge args whose MCP command is a test binary with no dispatch.
 	Judge *judgeplay.Config `json:"judge,omitempty"`

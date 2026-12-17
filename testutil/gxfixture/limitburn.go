@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/spendstore"
 	"github.com/elentok/gx/testutil/agentfake"
+	"github.com/elentok/gx/testutil/gxfixture/coreseed"
 	"github.com/elentok/gx/testutil/gxfixture/limitseed"
 	"github.com/elentok/gx/testutil/spendseed"
 	"github.com/elentok/gx/tickets"
@@ -69,7 +70,7 @@ func (f *fixture) liveTranscripts(ctx context.Context) (map[string]string, error
 		}
 		out[key] = transcript.PathIn(home, m.Cwd, m.SessionID)
 	}
-	raw, err := f.cli("agents", "list", "--json")
+	raw, err := coreseed.RunGx(f.gx, f.env, "", []string{"agents", "list", "--json"})
 	if err != nil {
 		return nil, fmt.Errorf("list sessions: %w\n%s", err, raw)
 	}
@@ -85,7 +86,7 @@ func (f *fixture) liveTranscripts(ctx context.Context) (map[string]string, error
 		if si.Ticket != "" {
 			key = "design"
 		}
-		raw, err := f.cli("agents", "chat", si.ID, "--json")
+		raw, err := coreseed.RunGx(f.gx, f.env, "", []string{"agents", "chat", si.ID, "--json"})
 		if err != nil {
 			return nil, fmt.Errorf("chat %s: %w\n%s", si.ID, err, raw)
 		}

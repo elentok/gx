@@ -5,6 +5,7 @@ package initiativespec
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/testutil/gxfixture/limitseed"
@@ -50,12 +51,22 @@ const (
 
 const initiativeMeta = "status: open\nkind: initiative\n"
 
-const (
-	implOpenMeta   = "status: open\n"
-	implMergedMeta = "status: open\ncompleted_at: 2026-01-01T10:00:00Z\nmerged_at: 2026-01-01T11:00:00Z\n"
-)
+const implOpenMeta = "status: open\n"
 
-func designMeta(initiativeSlug, milestone string) string {
+// implMergedMeta is the merged impl meta every existing scenario seeds.
+var implMergedMeta = ImplMergedMeta(time.Date(2026, 1, 1, 11, 0, 0, 0, time.UTC))
+
+// ImplMergedMeta is the meta of a merged impl epic: merged at the given time,
+// completed an hour earlier.
+func ImplMergedMeta(merged time.Time) string {
+	const layout = "2006-01-02T15:04:05Z"
+	merged = merged.UTC()
+	return "status: open\ncompleted_at: " + merged.Add(-time.Hour).Format(layout) +
+		"\nmerged_at: " + merged.Format(layout) + "\n"
+}
+
+// DesignMeta is the meta of a Design map of a Milestone of the Initiative.
+func DesignMeta(initiativeSlug, milestone string) string {
 	return "status: open\nkind: map\ninitiative: " + initiativeSlug + "\nmilestone: " + milestone + "\n"
 }
 
@@ -68,19 +79,31 @@ func must(text string, err error) string {
 	return text
 }
 
-// initiativeSections holds the typed content of an Initiative body; an empty
-// section is left out.
-type initiativeSections struct {
-	prompt, destination string
-	milestones          []initiative.Milestone
-	assumptions         []initiative.Assumption
-	deferred            []initiative.DeferredItem
-	gate                []initiative.GateLine
-	// raw lines are written verbatim after the rendered lines of a section.
-	rawMilestones, rawAssumptions, rawDeferred, rawGate []string
+// Sections holds the typed content of an Initiative body; an empty section is
+// left out.
+type Sections struct {
+	Prompt, Destination string
+	Milestones          []initiative.Milestone
+	Assumptions         []initiative.Assumption
+	Deferred            []initiative.DeferredItem
+	Gate                []initiative.GateLine
+	// Raw lines are written verbatim after the rendered lines of a section.
+	RawMilestones, RawAssumptions, RawDeferred, RawGate []string
 }
 
-func (s initiativeSections) body(title string) string {
+// InitiativeScenario is a scenario holding only the Initiative epic
+// (`status: open`, `kind: initiative`) with the sections as its body.
+func InitiativeScenario(slug string, s Sections) scenario {
+	addr := project + ":" + slug
+	return scenario{
+		Epics:    []epic{initiativeEpic(slug)},
+		EpicMeta: map[string]string{addr: initiativeMeta},
+		EpicBody: map[string]string{addr: s.Body(slug)},
+	}
+}
+
+// Body renders the sections to an Initiative body under the given title.
+func (s Sections) Body(title string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s\n\n", title)
 	add := func(heading, text string, raw []string) {
@@ -90,32 +113,32 @@ func (s initiativeSections) body(title string) string {
 		}
 		fmt.Fprintf(&b, "## %s\n\n%s\n\n", heading, strings.Join(lines, "\n"))
 	}
-	add(initiative.InitialPrompt, s.prompt, nil)
-	add(initiative.Destination, s.destination, nil)
+	add(initiative.InitialPrompt, s.Prompt, nil)
+	add(initiative.Destination, s.Destination, nil)
 
 	var ms []initiative.Entry[initiative.Milestone]
-	for _, m := range s.milestones {
+	for _, m := range s.Milestones {
 		ms = append(ms, initiative.Parsed(m))
 	}
-	add(initiative.Milestones, must(initiative.RenderMilestones(ms)), s.rawMilestones)
+	add(initiative.Milestones, must(initiative.RenderMilestones(ms)), s.RawMilestones)
 
 	var as []initiative.Entry[initiative.Assumption]
-	for _, a := range s.assumptions {
+	for _, a := range s.Assumptions {
 		as = append(as, initiative.Parsed(a))
 	}
-	add(initiative.Assumptions, must(initiative.RenderAssumptions(as)), s.rawAssumptions)
+	add(initiative.Assumptions, must(initiative.RenderAssumptions(as)), s.RawAssumptions)
 
 	var ds []initiative.Entry[initiative.DeferredItem]
-	for _, d := range s.deferred {
+	for _, d := range s.Deferred {
 		ds = append(ds, initiative.Parsed(d))
 	}
-	add(initiative.Deferred, must(initiative.RenderDeferredItems(ds)), s.rawDeferred)
+	add(initiative.Deferred, must(initiative.RenderDeferredItems(ds)), s.RawDeferred)
 
 	var gs []initiative.Entry[initiative.GateLine]
-	for _, g := range s.gate {
+	for _, g := range s.Gate {
 		gs = append(gs, initiative.Parsed(g))
 	}
-	add(initiative.GateNotes, must(initiative.RenderGateNotes(gs)), s.rawGate)
+	add(initiative.GateNotes, must(initiative.RenderGateNotes(gs)), s.RawGate)
 	return strings.TrimSuffix(b.String(), "\n")
 }
 
@@ -128,46 +151,49 @@ func nonEmpty(text string) []string {
 
 func initiativeEpic(name string) epic { return epic{Project: project, Name: name} }
 
-func initiativeScenario(slug string, sections initiativeSections) scenario {
-	addr := project + ":" + slug
-	return scenario{
-		Epics:    []epic{initiativeEpic(slug)},
-		EpicMeta: map[string]string{addr: initiativeMeta},
-		EpicBody: map[string]string{addr: sections.body(slug)},
-	}
-}
-
 // addDesign seeds a Design map of the Initiative at the given step, and
 // optionally its -impl epic (merged or not).
 func addDesign(sc *scenario, design, milestone string, step, impl string) {
-	addDesignOf(sc, InitiativeSlug, design, milestone, step, impl)
+	AddDesignOf(sc, InitiativeSlug, design, milestone, step, impl)
 }
 
-func addDesignOf(sc *scenario, initiativeSlug, design, milestone string, step, impl string) {
+// ImplEpicOf is the impl epic of a Design, with its one ticket, and the meta
+// of the Design that links it (the Design's own meta plus the impl slices).
+// It adds nothing to a scenario: a caller that archives the epics takes the
+// pieces for its archived epic options.
+func ImplEpicOf(initiativeSlug, design, milestone string) (designMeta string, impl spec.Epic) {
+	return DesignMeta(initiativeSlug, milestone) + spec.ImplSlicesMeta(design), epic{
+		Project: project,
+		Name:    sliceslist.FirstEpic(design),
+		Tickets: []ticket{{ID: "01", Slug: "build", Opts: servertest.TicketOpts{}}},
+	}
+}
+
+// AddDesignOf adds a live Design map of a Milestone at the given step to the
+// scenario, and, when implMeta is not empty, its impl epic with that meta
+// (for example ImplMergedMeta(t)). Use ImplEpicOf to get the pieces without
+// adding anything to a scenario.
+func AddDesignOf(sc *scenario, initiativeSlug, design, milestone string, step, implMeta string) {
 	addr := project + ":" + design
 	sc.Epics = append(sc.Epics, initiativeEpic(design))
-	sc.EpicMeta[addr] = designMeta(initiativeSlug, milestone)
+	sc.EpicMeta[addr] = DesignMeta(initiativeSlug, milestone)
 	if sc.DesignSteps == nil {
 		sc.DesignSteps = map[string]string{}
 	}
 	sc.DesignSteps[addr] = step
-	if impl == "" {
+	if implMeta == "" {
 		return
 	}
-	implAddr := project + ":" + sliceslist.FirstEpic(design)
-	sc.Epics = append(sc.Epics, epic{
-		Project: project,
-		Name:    sliceslist.FirstEpic(design),
-		Tickets: []ticket{{ID: "01", Slug: "build", Opts: servertest.TicketOpts{}}},
-	})
-	sc.EpicMeta[implAddr] = impl
-	sc.EpicMeta[addr] += spec.ImplSlicesMeta(design)
+	linked, impl := ImplEpicOf(initiativeSlug, design, milestone)
+	sc.Epics = append(sc.Epics, impl)
+	sc.EpicMeta[project+":"+impl.Name] = implMeta
+	sc.EpicMeta[addr] = linked
 }
 
 // InitiativeFreshScenario is a new Initiative holding only its Initial prompt.
 func InitiativeFreshScenario() scenario {
-	return initiativeScenario(InitiativeSlug, initiativeSections{
-		prompt: "Make sync reliable on flaky networks.",
+	return InitiativeScenario(InitiativeSlug, Sections{
+		Prompt: "Make sync reliable on flaky networks.",
 	})
 }
 
@@ -186,11 +212,11 @@ func initiativeAssumptions() []initiative.Assumption {
 	}
 }
 
-func initiativeSectionsBase() initiativeSections {
-	return initiativeSections{
-		prompt:      "Make sync reliable on flaky networks.",
-		destination: "Sync finishes or says why it could not, on any network.",
-		milestones:  initiativeMilestones(),
+func initiativeSectionsBase() Sections {
+	return Sections{
+		Prompt:      "Make sync reliable on flaky networks.",
+		Destination: "Sync finishes or says why it could not, on any network.",
+		Milestones:  initiativeMilestones(),
 	}
 }
 
@@ -198,12 +224,12 @@ func initiativeSectionsBase() initiativeSections {
 // has a Design and an -impl epic that is not merged.
 func InitiativeM1ImplementingScenario() scenario {
 	s := initiativeSectionsBase()
-	s.assumptions = initiativeAssumptions()
-	s.deferred = []initiative.DeferredItem{
+	s.Assumptions = initiativeAssumptions()
+	s.Deferred = []initiative.DeferredItem{
 		{Item: "Proxy support", To: "retry", Why: "Needs the retry loop first", From: "core", State: initiative.DeferredOpen},
 		{Item: "Bandwidth limit", To: initiative.Unplaced, Why: "No Milestone owns it yet", From: "core", State: initiative.DeferredOpen},
 	}
-	sc := initiativeScenario(InitiativeSlug, s)
+	sc := InitiativeScenario(InitiativeSlug, s)
 	addDesign(&sc, InitiativeDesign1, "core", string(tickets.StepDone), implOpenMeta)
 	return sc
 }
@@ -212,16 +238,16 @@ func InitiativeM1ImplementingScenario() scenario {
 // a merged -impl epic, and whose Milestone 2 is being designed.
 func InitiativeM1GatedScenario() scenario {
 	s := initiativeSectionsBase()
-	s.milestones[1].Design = InitiativeDesign2
+	s.Milestones[1].Design = InitiativeDesign2
 	a := initiativeAssumptions()
 	a[0].State, a[0].Evidence = initiative.StateConfirmed, "resumed push passed in sync-core"
 	a[1].State, a[1].Evidence = initiative.StateBroken, "users give up after one failure"
-	s.assumptions = a
-	s.deferred = []initiative.DeferredItem{
+	s.Assumptions = a
+	s.Deferred = []initiative.DeferredItem{
 		{Item: "Proxy support", To: "retry", Why: "Needs the retry loop first", From: "core", State: initiative.DeferredTaken},
 		{Item: "Bandwidth limit", To: initiative.Unplaced, Why: "No Milestone owns it yet", From: "core", State: initiative.DeferredOpen},
 	}
-	s.gate = []initiative.GateLine{
+	s.Gate = []initiative.GateLine{
 		{Kind: initiative.GateHeading, Slug: "core"},
 		{Kind: initiative.GateOutcome, Outcome: initiative.OutcomeContinue},
 		{Kind: initiative.GateAssumption, N: 1, State: initiative.StateConfirmed, Evidence: "resumed push passed in sync-core"},
@@ -229,7 +255,7 @@ func InitiativeM1GatedScenario() scenario {
 		{Kind: initiative.GateTaught, Text: "A resumed push needs the remote to keep partial data"},
 		{Kind: initiative.GatePlacement, Text: "Proxy support goes to retry"},
 	}
-	sc := initiativeScenario(InitiativeSlug, s)
+	sc := InitiativeScenario(InitiativeSlug, s)
 	addDesign(&sc, InitiativeDesign1, "core", string(tickets.StepDone), implMergedMeta)
 	addDesign(&sc, InitiativeDesign2, "retry", string(tickets.StepChart), "")
 	return sc
@@ -240,29 +266,29 @@ func InitiativeM1GatedScenario() scenario {
 // Initiative, one hand-typed line in each structured section, and a Milestone
 // whose Design is archived, which counts as existing.
 func InitiativeBrokenLinksScenario() scenario {
-	s := initiativeSections{
-		prompt: "Check the broken link reports.",
-		milestones: []initiative.Milestone{
+	s := Sections{
+		Prompt: "Check the broken link reports.",
+		Milestones: []initiative.Milestone{
 			{Slug: "missing", Name: "Missing Design", Goal: "Its Design is gone", Design: InitiativeMissingDesign},
 			{Slug: "archived", Name: "Archived Design", Goal: "Its Design is archived", Design: InitiativeArchivedDesign},
 			{Slug: "plain", Name: "Plain", Goal: "Nothing linked"},
 		},
-		assumptions: []initiative.Assumption{initiative.NewAssumption(1, "A parsed line", "plain")},
-		deferred: []initiative.DeferredItem{
+		Assumptions: []initiative.Assumption{initiative.NewAssumption(1, "A parsed line", "plain")},
+		Deferred: []initiative.DeferredItem{
 			{Item: "A parsed item", To: initiative.Unplaced, Why: "Kept", From: "plain", State: initiative.DeferredOpen},
 		},
-		rawMilestones:  []string{UnparsedMilestoneLine},
-		rawAssumptions: []string{UnparsedAssumptionLine},
-		rawDeferred:    []string{UnparsedDeferredLine},
-		rawGate:        []string{UnparsedGateLine},
+		RawMilestones:  []string{UnparsedMilestoneLine},
+		RawAssumptions: []string{UnparsedAssumptionLine},
+		RawDeferred:    []string{UnparsedDeferredLine},
+		RawGate:        []string{UnparsedGateLine},
 	}
-	sc := initiativeScenario(InitiativeBrokenSlug, s)
+	sc := InitiativeScenario(InitiativeBrokenSlug, s)
 	sc.Epics = append(sc.Epics, initiativeEpic(InitiativeStrayDesign))
-	sc.EpicMeta[project+":"+InitiativeStrayDesign] = designMeta("no-such-initiative", "plain")
+	sc.EpicMeta[project+":"+InitiativeStrayDesign] = DesignMeta("no-such-initiative", "plain")
 	sc.DesignSteps = map[string]string{project + ":" + InitiativeStrayDesign: string(tickets.StepChart)}
 	sc.Archived = []spec.ArchivedEpic{{
 		Project: project, Name: InitiativeArchivedDesign,
-		Meta: designMeta(InitiativeBrokenSlug, "archived") + "archived_at: 2026-02-01T10:00:00Z\n",
+		Meta: DesignMeta(InitiativeBrokenSlug, "archived") + "archived_at: 2026-02-01T10:00:00Z\n",
 	}}
 	return sc
 }

@@ -123,6 +123,12 @@ Each entry says what a shape seeds and where it is defined.
   - Defined in: `catalog/hostfiles.go`, `cachegate.go`, `launchstate.go`, `imagesscenarios.go`
 - Context window / usage lines
   - Defined in: `spec/contextwindow.go`
+- Seed-time `now`: `spec.Scenario.AtSeed` and the output's `seeded_at`
+  - `run` reads the clock once and passes that `now` to every seed step
+  - `AtSeed func(now) Scenario` builds the scenario from it, after `installBinaries` and before
+    the env is applied; nil leaves the scenario as is
+  - `seeded_at` (RFC 3339) is in every scenario's output and equals that `now`
+  - Defined in: `spec/spec.go`, `main.go`, `output/output.go`
 - `dev-build`
   - Seeds: Dev build with a fake `make` and `go` steered through `dev_build_dir` files, plus the restart
     controls

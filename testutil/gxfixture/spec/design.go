@@ -11,23 +11,29 @@ import (
 	"github.com/elentok/gx/tickets"
 )
 
-var DesignBase = scenario{
-	Epics: []epic{
-		{project, "design-epic", []ticket{
-			{"01", "first", servertest.TicketOpts{}},
-			{"02", "second", servertest.TicketOpts{BlockedBy: []string{"01"}}},
-			{"03", "timed", servertest.TicketOpts{Status: "done", ClaimedAt: "2026-01-01T10:00:00Z", DoneAt: "2026-01-01T10:02:30Z"}},
-		}},
-		{project, "design-epic-impl", []ticket{
-			{"01", "build", servertest.TicketOpts{}},
-		}},
-	},
-	DesignSteps: map[string]string{project + ":design-epic": string(tickets.StepResolveTickets)},
-	EpicMeta: map[string]string{
-		project + ":design-epic": "status: open\nkind: map\ndesign_started_at: 2026-01-01T09:00:00Z\n" + ImplSlicesMeta("design-epic"),
-		// The held worker never stamps started_at, which a running card's time reads.
-		project + ":design-epic-impl": "status: open\ncreated_at: 2026-01-01T09:30:00Z\nstarted_at: 2026-01-01T09:45:00Z\n",
-	},
+var DesignBase = DesignAt(time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC))
+
+// DesignAt is the design scenario with its stamps placed around now.
+func DesignAt(now time.Time) scenario {
+	stamp := func(d time.Duration) string { return now.Add(d).UTC().Format("2006-01-02T15:04:05Z") }
+	return scenario{
+		Epics: []epic{
+			{project, "design-epic", []ticket{
+				{"01", "first", servertest.TicketOpts{}},
+				{"02", "second", servertest.TicketOpts{BlockedBy: []string{"01"}}},
+				{"03", "timed", servertest.TicketOpts{Status: "done", ClaimedAt: stamp(0), DoneAt: stamp(150 * time.Second)}},
+			}},
+			{project, "design-epic-impl", []ticket{
+				{"01", "build", servertest.TicketOpts{}},
+			}},
+		},
+		DesignSteps: map[string]string{project + ":design-epic": string(tickets.StepResolveTickets)},
+		EpicMeta: map[string]string{
+			project + ":design-epic": "status: open\nkind: map\ndesign_started_at: " + stamp(-time.Hour) + "\n" + ImplSlicesMeta("design-epic"),
+			// The held worker never stamps started_at, which a running card's time reads.
+			project + ":design-epic-impl": "status: open\ncreated_at: " + stamp(-30*time.Minute) + "\nstarted_at: " + stamp(-15*time.Minute) + "\n",
+		},
+	}
 }
 
 func DesignTwoLive() scenario {

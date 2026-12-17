@@ -39,17 +39,3 @@ func historySamples(shape string, now time.Time) []spendlimit.Sample {
 	}
 	return append(out, at(215.13, now))
 }
-
-// seedHistory writes the spend history of the shapes that have one.
-func seedHistory(stateDir, shape string, now time.Time) error {
-	if g, ok := gateways[shape]; ok {
-		if g.samples == nil {
-			return nil
-		}
-		return spendlimit.SeedHistory(stateDir, g.samples(now))
-	}
-	if shape != HistoryShape && shape != NoPeriodShape {
-		return nil
-	}
-	return spendlimit.SeedHistory(stateDir, historySamples(shape, now))
-}

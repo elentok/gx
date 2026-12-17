@@ -61,6 +61,8 @@ const (
 	// DesignTurnResumeTickets follows `draft resume` with real gx verbs. Only
 	// the claude fake plays it.
 	DesignTurnResumeTickets = "resume-tickets"
+	// DesignTurnScripted plays the scenario's text for the map, unchanged.
+	DesignTurnScripted = "scripted"
 )
 
 // defaultsSection is the gx-grilling format: after the asked questions, after
@@ -108,6 +110,7 @@ func (d *DesignState) TurnScript(cwd, text string) []string {
 		for addr, s := range cfg.DesignByMap {
 			if strings.Contains(text, addr) {
 				d.script = s
+				d.Scripted = cfg.DesignTextByMap[addr]
 			}
 		}
 	}
@@ -144,6 +147,11 @@ func (d *DesignState) Message(text string, script []string) string {
 		return claimRound
 	case DesignTurnSlow:
 		return "Working through the tickets."
+	case DesignTurnScripted:
+		if d.Scripted == "" {
+			panic("agentfake: DesignTurnScripted turn has no text; set DesignTextByMap for the same map address as DesignByMap")
+		}
+		return d.Scripted
 	}
 	return "Thanks, that settles it.\n\n" + DesignRunEnd
 }

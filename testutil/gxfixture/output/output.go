@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Filer is a seeded session a flow can act as: its id (the GX_AGENT_SESSION
@@ -28,6 +29,8 @@ type SubagentsOutput struct {
 
 // Output is the JSON gxfixture prints once the server answers.
 type Output struct {
+	// SeededAt is the one clock reading every seeded timestamp is relative to.
+	SeededAt time.Time `json:"seeded_at"`
 	// WebURL is the plain URL: it signs nobody in. Cookie is the web login's
 	// cookie value under CookieName, from the setup the fixture finished; it is
 	// empty in the web-setup and web-login scenarios, where the page starts signed out.

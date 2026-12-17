@@ -20,6 +20,7 @@ import (
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/testutil/agentfake"
+	"github.com/elentok/gx/testutil/gxfixture/coreseed"
 	"github.com/elentok/gx/testutil/gxfixture/holderdiag"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
 	"github.com/elentok/gx/testutil/gxfixture/storeseed"
@@ -364,7 +365,7 @@ func (f sessionSeeder) recordTranscript(id string, s sessionSpec) error {
 }
 
 func (f sessionSeeder) claudeTranscriptPath(id string) (string, error) {
-	raw, err := f.cli("agents", "chat", id, "--json")
+	raw, err := coreseed.RunGx(f.gx, f.env, "", []string{"agents", "chat", id, "--json"})
 	if err != nil {
 		return "", fmt.Errorf("chat %s: %w\n%s", id, err, raw)
 	}
@@ -464,7 +465,7 @@ func (f sessionSeeder) conversationID(id string) (string, error) {
 func (f sessionSeeder) prompt(id, text string) error {
 	deadline := time.Now().Add(sessionWaitTimeout)
 	for {
-		out, err := f.cli("agents", "prompt", id, text)
+		out, err := coreseed.RunGx(f.gx, f.env, "", []string{"agents", "prompt", id, text})
 		if err == nil {
 			return nil
 		}
@@ -478,7 +479,7 @@ func (f sessionSeeder) prompt(id, text string) error {
 // promptAgain sends text as another chat turn and waits for its reply.
 func (f sessionSeeder) promptAgain(id, text string) error {
 	var before wire.SessionChatResponse
-	if out, err := f.cli("agents", "chat", id, "--json"); err == nil {
+	if out, err := coreseed.RunGx(f.gx, f.env, "", []string{"agents", "chat", id, "--json"}); err == nil {
 		_ = json.Unmarshal(out, &before)
 	}
 	// The control travels on its own FIFO; give it time to land before the turn.
@@ -519,7 +520,7 @@ func (f sessionSeeder) runCommandStep(id string, st commandStep, sendControl fun
 		}))
 	}
 	var before wire.SessionChatResponse
-	if out, err := f.cli("agents", "chat", id, "--json"); err == nil {
+	if out, err := coreseed.RunGx(f.gx, f.env, "", []string{"agents", "chat", id, "--json"}); err == nil {
 		_ = json.Unmarshal(out, &before)
 	}
 	if err := f.prompt(id, st.Prompt); err != nil {
@@ -580,7 +581,7 @@ func (f sessionSeeder) createSession(project, dir, prompt, harness, ticket strin
 	if harness != "" {
 		args = append(args, "--harness", harness)
 	}
-	out, err := f.cli(args...)
+	out, err := coreseed.RunGx(f.gx, f.env, "", args)
 	if err != nil {
 		return "", fmt.Errorf("create session in %s: %w\n%s%s", project, err, out, holderdiag.StartFailureState(f.root, ""))
 	}

@@ -191,6 +191,18 @@ func TestDesignScenario_SeededMapAndScriptedChat(t *testing.T) {
 	r.Stop(t)
 }
 
+// Large: the scenario's text must cross the worker config, the fake agent and the server's parser to become a card, which only the live stack shows.
+func TestDesignScriptedTextScenario_TextBecomesAQuestionCard(t *testing.T) {
+	t.Parallel()
+	r := start(t, "design-scripted-text")
+	id := r.openDesign(t)
+	chat := r.waitChat(t, id, func(c wire.SessionChatResponse) bool { return len(c.Questions) > 0 })
+	if got := roundLabels(chat); !slices.Equal(got, []string{"1"}) {
+		t.Errorf("round labels = %v, want 1", got)
+	}
+	r.Stop(t)
+}
+
 // Large: with two live sessions on one map the wrong one could play the scripted round, which only the real server and agents show.
 func TestDesignTwoLiveScenario_TwoSessionsNewestPlaysRoundOne(t *testing.T) {
 	r := start(t, "design-two-live")

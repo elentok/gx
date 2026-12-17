@@ -19,6 +19,21 @@ import (
 	sliceslist "github.com/elentok/gx/tickets/slices"
 )
 
+func TestSlices_MergedStampsMoveWithTheDoneTime(t *testing.T) {
+	t.Parallel()
+	done := time.Date(2027, 3, 4, 20, 30, 0, 0, time.UTC)
+	sc := slicepages.Slices([]slicepages.Slice{{Epic: "a", Title: "A"}, {Epic: "b", Title: "B", Needs: "a"}}, done)
+	var a string
+	for k, v := range sc.EpicMeta {
+		if strings.HasSuffix(k, ":a") {
+			a = v
+		}
+	}
+	if !strings.Contains(a, "completed_at: 2027-03-04T20:30:00Z\nmerged_at: 2027-03-04T21:30:00Z\n") {
+		t.Errorf("first Slice meta = %q", a)
+	}
+}
+
 func TestMain(m *testing.M) {
 	os.Exit(fixturetest.Run(m, nil))
 }

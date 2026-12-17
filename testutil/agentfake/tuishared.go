@@ -192,6 +192,9 @@ type DesignState struct {
 	// script is the turn script of the map this session designs, from
 	// WorkerConfig.DesignByMap; nil falls back to WorkerConfig.Design.
 	script []string
+	// Scripted is the text a DesignTurnScripted turn plays, pinned with script
+	// from WorkerConfig.DesignTextByMap.
+	Scripted string
 }
 
 // IsAsk reports whether the behaviour's turn is a single gx ask call.

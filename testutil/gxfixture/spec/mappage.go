@@ -26,8 +26,7 @@ const (
 // MapPageScenario is the map-page scenario: maps with every section and both
 // ticket link forms, live and archived. Tickets finish just now, so the age-out
 // sweep keeps them.
-func MapPageScenario() Scenario {
-	now := time.Now()
+func MapPageScenario(now time.Time) Scenario {
 	built := []Ticket{{"01", "built", servertest.TicketOpts{Status: "done", DoneAt: stamp(now)}}}
 	questions := []Ticket{
 		{"01", "pick-layout", servertest.TicketOpts{Type: "grilling", Status: "done", DoneAt: stamp(now)}},

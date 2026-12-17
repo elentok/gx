@@ -12,15 +12,13 @@ const project = limitseed.Project
 // The scenario data model lives in the spec package; the aliases keep this
 // package's code short.
 type (
-	ticket         = spec.Ticket
-	epic           = spec.Epic
-	scenario       = spec.Scenario
-	archivedEpic   = spec.ArchivedEpic
-	recommendation = spec.Recommendation
-	sessionSpec    = spec.SessionSpec
-	commandStep    = spec.CommandStep
-	restartSpec    = spec.RestartSpec
-	webMode        = spec.WebMode
+	ticket      = spec.Ticket
+	epic        = spec.Epic
+	scenario    = spec.Scenario
+	sessionSpec = spec.SessionSpec
+	commandStep = spec.CommandStep
+	restartSpec = spec.RestartSpec
+	webMode     = spec.WebMode
 )
 
 const (

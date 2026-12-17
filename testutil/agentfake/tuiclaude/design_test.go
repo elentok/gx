@@ -28,6 +28,28 @@ func TestDesignMessage_TextTurnIsATextQuestion(t *testing.T) {
 	}
 }
 
+func TestDesignMessage_ScriptedTurnPlaysTheTextThenTheNextKind(t *testing.T) {
+	var tu tui
+	tu.design.Scripted = "Any text,\nbyte for byte. ❓"
+	script := []string{DesignTurnScripted, DesignTurnPlain}
+	if got := tu.designMessage("text", script); got != tu.design.Scripted {
+		t.Errorf("scripted turn = %q, want %q", got, tu.design.Scripted)
+	}
+	if got := tu.designMessage("text", script); got != "Noted, I am thinking it over." {
+		t.Errorf("turn after = %q, want the plain turn", got)
+	}
+}
+
+func TestDesignMessage_ScriptedTurnWithoutTextFailsLoudly(t *testing.T) {
+	var tu tui
+	defer func() {
+		if r := recover(); r == nil {
+			t.Error("scripted turn with no text returned a message, want a panic")
+		}
+	}()
+	tu.designMessage("text", []string{DesignTurnScripted})
+}
+
 func TestDesignMessage_ScriptPlaysInOrderThenFallsBack(t *testing.T) {
 	var tu tui
 	script := []string{DesignTurnRound, DesignTurnPlain, DesignTurnError, DesignTurnDefaulted, DesignTurnRunEnd}

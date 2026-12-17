@@ -179,6 +179,18 @@ func (d ClaudeDays) hasUsage(ago int) bool {
 	return ago == d.Boundary || ago == d.Saturday || ago == d.Sunday || ago == d.Monday || ago == d.Interrupted
 }
 
+// ObservedThrough is what the Claude collector observed for every local day
+// from `from`'s day through today: one interval from local midnight of `from`'s
+// day to the local midnight after today. Whole days with no gaps read as fully
+// observed, so no day is hatched.
+//
+// The end is fixed at seed time (tomorrow's midnight then). A view after the
+// next local midnight shows that new day as unobserved (claim C28, from a code
+// read, not verified by a run).
+func ObservedThrough(now, from time.Time) tokenledger.Interval {
+	return tokenledger.Interval{Start: LocalMidnight(from), End: LocalMidnight(now).AddDate(0, 0, 1)}
+}
+
 // claudeAt is a time on the day that many days ago: noon, or its first minute
 // when noon is still ahead.
 func claudeAt(now time.Time, ago int) time.Time {

@@ -19,6 +19,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/spec"
 	initiativespec "github.com/elentok/gx/testutil/gxfixture/spec/initiative"
 	"github.com/elentok/gx/testutil/gxfixture/spec/spendpage"
+	"github.com/elentok/gx/testutil/gxfixture/spec/standalone"
 	"github.com/elentok/gx/testutil/gxfixture/spec/statspage"
 	"github.com/elentok/gx/testutil/gxfixture/spec/wtd"
 	"github.com/elentok/gx/tickets"
@@ -316,14 +317,14 @@ var Scenarios = map[string]scenario{
 	"herdr-leftover-work":         spec.HerdrLeftoverWork,
 	"agent-pane-busy":             spec.AgentPaneBusy,
 	"old-run-log":                 spec.OldRunLog,
-	"process-storm":               spec.ProcessStorm,
-	"process-burst":               spec.ProcessBurst,
-	"session-storm":               spec.SessionStorm,
-	"outside-storm":               spec.OutsideStorm,
-	"dead-many":                   spec.DeadManyScenario(),
-	"dead-question":               spec.DeadQuestionScenario(),
-	"dead-design":                 spec.DeadDesignScenario(),
-	"restart-sessions":            spec.RestartSessionsScenario(),
+	"process-storm":               standalone.ProcessStorm,
+	"process-burst":               standalone.ProcessBurst,
+	"session-storm":               standalone.SessionStorm,
+	"outside-storm":               standalone.OutsideStorm,
+	"dead-many":                   standalone.DeadManyScenario(),
+	"dead-question":               standalone.DeadQuestionScenario(),
+	"dead-design":                 standalone.DeadDesignScenario(),
+	"restart-sessions":            standalone.RestartSessionsScenario(),
 	"live-task-gate-dirty":        spec.LiveTaskGateDirty,
 	"slow-holder":                 spec.SlowHolder,
 	"holder-unreachable":          spec.HolderUnreachable,
@@ -347,7 +348,7 @@ var Scenarios = map[string]scenario{
 	"keep-worktree":               spec.KeepWorktree,
 	"keep-agent":                  spec.KeepAgent,
 	"keep-cleanup":                spec.KeepCleanup,
-	"cleanup":                     spec.Cleanup,
+	"cleanup":                     standalone.Cleanup,
 	"cache-gate":                  cacheGate,
 	"launch-held":                 launchHeld,
 	"launch-fail":                 launchFail,
@@ -822,7 +823,7 @@ var Scenarios = map[string]scenario{
 	// chat that links them. -shape no-main-worktree checks out demo's trunk nowhere.
 	"host-files": hostFilesScenario(),
 	// agents-interrupted: Claude and Codex, Chat and Design sessions whose chat holds one interrupted turn.
-	"agents-interrupted": spec.InterruptedScenario(),
+	"agents-interrupted": standalone.InterruptedScenario(),
 	// agents-chat-times: a Chat and a Design session whose transcripts span several days, for the chat times.
 	"agents-chat-times": spec.ChatTimesScenario(),
 	// agents-notices: one Chat session per non-blocking notice kind (untrusted read, no composer marker).
@@ -848,8 +849,8 @@ var Scenarios = map[string]scenario{
 	"model-switch": spec.ModelSwitchScenario(),
 
 	// settings: a config with non-default values, three projects and a pending
-	// restart. See spec.SettingsScenario.
-	"settings": spec.SettingsScenario(),
+	// restart. See standalone.SettingsScenario.
+	"settings": standalone.SettingsScenario(),
 	// codex-queue: Default harness claude; two running tickets (Codex, Claude) and
 	// three waiting (follows default, pinned to Codex, ran on Claude). See spec.CodexQueueScenario.
 	"codex-queue": spec.CodexQueueScenario(),
@@ -934,7 +935,7 @@ var Scenarios = map[string]scenario{
 	// one-off-question: a One-off with an open question. See oneOffQuestion.
 	"one-off-question": oneOffQuestion(),
 	// map-page: live and archived maps for the Map page. See spec.MapPageScenario.
-	"map-page": spec.MapPageScenario(),
+	"map-page": spec.MapPageScenario(time.Now()),
 	// permission: an open question whose live agent is blocked at a permission
 	// prompt. See permissionQuestion.
 	"permission": permissionQuestion(),

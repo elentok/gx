@@ -179,6 +179,29 @@ func WriteTicketFile(store, project, epic, id, slug string, opts TicketOpts) err
 		return err
 	}
 	issues := filepath.Join(store, project, epic, "issues")
+	title := slug
+	if opts.Title != "" {
+		title = opts.Title
+	}
+	fm := TicketFrontMatter(id, opts) + "\n# " + title + "\n"
+	if opts.Result != "" {
+		fm += "\n## Result\n\n" + opts.Result + "\n"
+	}
+	if opts.Sections != "" {
+		fm += "\n" + opts.Sections
+	}
+	if len(opts.Stories) > 0 {
+		fm = schema.SetSection(fm, schema.StoriesHeading, schema.StoriesSection(opts.Stories))
+	}
+	for _, e := range opts.Verified {
+		fm = schema.AppendVerified(fm, e)
+	}
+	return os.WriteFile(filepath.Join(issues, id+"-"+slug+".md"), []byte(fm), 0o644)
+}
+
+// TicketFrontMatter builds the front-matter block, fences included, and
+// writes nothing.
+func TicketFrontMatter(id string, opts TicketOpts) string {
 	if opts.Type == "" {
 		opts.Type = "implement"
 	}
@@ -262,22 +285,5 @@ func WriteTicketFile(store, project, epic, id, slug string, opts TicketOpts) err
 			fm += f[0] + ": " + f[1] + "\n"
 		}
 	}
-	title := slug
-	if opts.Title != "" {
-		title = opts.Title
-	}
-	fm += "---\n\n# " + title + "\n"
-	if opts.Result != "" {
-		fm += "\n## Result\n\n" + opts.Result + "\n"
-	}
-	if opts.Sections != "" {
-		fm += "\n" + opts.Sections
-	}
-	if len(opts.Stories) > 0 {
-		fm = schema.SetSection(fm, schema.StoriesHeading, schema.StoriesSection(opts.Stories))
-	}
-	for _, e := range opts.Verified {
-		fm = schema.AppendVerified(fm, e)
-	}
-	return os.WriteFile(filepath.Join(issues, id+"-"+slug+".md"), []byte(fm), 0o644)
+	return fm + "---\n"
 }

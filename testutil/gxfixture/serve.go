@@ -20,6 +20,7 @@ import (
 	"github.com/elentok/gx/migratefail"
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/testutil/agentfake"
+	"github.com/elentok/gx/testutil/gxfixture/coreseed"
 	"github.com/elentok/gx/testutil/gxfixture/draftseed"
 	"github.com/elentok/gx/testutil/gxfixture/fixturectl"
 	"github.com/elentok/gx/testutil/gxfixture/output"
@@ -114,7 +115,7 @@ func (f *fixture) queueAdd(sc scenario, addr string) error {
 	if agent := sc.QueueAgents[addr]; agent != "" {
 		args = append(args, "--agent", agent)
 	}
-	if out, err := f.cli(args...); err != nil {
+	if out, err := coreseed.RunGx(f.gx, f.env, "", args); err != nil {
 		return fmt.Errorf("queue %s: %w\n%s", addr, err, out)
 	}
 	return nil
@@ -340,7 +341,7 @@ func (f *fixture) seedAfterStart(ctx context.Context, o opts, sc scenario) (s se
 		cl := apiclient.New(server.SocketPath(f.stateD))
 		s.worktreeDiff, err = sc.PostStart(output.PostStartEnv{
 			Root: f.root, Repo: filepath.Join(f.root, "repo"), Store: f.store, StateDir: f.stateD, Git: f.git,
-			Gx:       func(dir string, args ...string) ([]byte, error) { return runGx(f.gx, f.env, dir, args) },
+			Gx:       func(dir string, args ...string) ([]byte, error) { return coreseed.RunGx(f.gx, f.env, dir, args) },
 			Sessions: func() ([]wire.SessionInfo, error) { return cl.Sessions.List(ctx) },
 		})
 		if err != nil {
@@ -352,7 +353,7 @@ func (f *fixture) seedAfterStart(ctx context.Context, o opts, sc scenario) (s se
 
 func runSteps(f *fixture, steps [][]string) error {
 	for _, args := range steps {
-		if out, err := f.cli(args...); err != nil {
+		if out, err := coreseed.RunGx(f.gx, f.env, "", args); err != nil {
 			return fmt.Errorf("gx %s: %w\n%s", strings.Join(args, " "), err, out)
 		}
 	}
@@ -386,7 +387,7 @@ func (f *fixture) seedDesigns(ctx context.Context, sc scenario) error {
 }
 
 func (f *fixture) openDesign(ctx context.Context, sc scenario, addr string) error {
-	out, err := f.cli("designs", "open", addr, "--json")
+	out, err := coreseed.RunGx(f.gx, f.env, "", []string{"designs", "open", addr, "--json"})
 	if err != nil {
 		return fmt.Errorf("open design %s: %w\n%s", addr, err, out)
 	}
@@ -397,7 +398,7 @@ func (f *fixture) openDesign(ctx context.Context, sc scenario, addr string) erro
 	// The step moves while the opening turn still runs, so that turn's end finds the map past its
 	// step and the handoff fires. After the wait the run end would already be behind it.
 	if step, ok := sc.AdvanceSteps[addr]; ok {
-		if out, err := f.cli("tickets", "set", addr, "--design-step", step); err != nil {
+		if out, err := coreseed.RunGx(f.gx, f.env, "", []string{"tickets", "set", addr, "--design-step", step}); err != nil {
 			return fmt.Errorf("advance %s to %s: %w\n%s", addr, step, err, out)
 		}
 	}
@@ -432,8 +433,8 @@ func idleWithGrillingRound(si wire.SessionInfo, chat wire.SessionChatResponse) b
 }
 
 // buildOutput assembles what the fixture prints.
-func (f *fixture) buildOutput(sc scenario, rs *runningServer, s seeded) output.Output {
-	res := output.Output{WebURL: rs.webURL, CookieName: rs.in.CookieName, Cookie: rs.in.Cookie, Password: rs.password, TOTPSecret: rs.in.TOTPSecret, TOTPStep: rs.in.TOTPStep, StateDir: f.stateD, Socket: server.SocketPath(f.stateD), HoldFile: f.hold, Env: f.cliEnv, Gx: f.gx, DiskDir: f.diskDir(), HealthDir: f.healthDir(), LogFile: rs.logPath, AgentTranscript: s.agentTranscript, CheckWaitingFile: s.checkWaitingFile, OutsideTreePID: s.outsideTreePID}
+func (f *fixture) buildOutput(sc scenario, rs *runningServer, s seeded, now time.Time) output.Output {
+	res := output.Output{SeededAt: now, WebURL: rs.webURL, CookieName: rs.in.CookieName, Cookie: rs.in.Cookie, Password: rs.password, TOTPSecret: rs.in.TOTPSecret, TOTPStep: rs.in.TOTPStep, StateDir: f.stateD, Socket: server.SocketPath(f.stateD), HoldFile: f.hold, Env: f.cliEnv, Gx: f.gx, DiskDir: f.diskDir(), HealthDir: f.healthDir(), LogFile: rs.logPath, AgentTranscript: s.agentTranscript, CheckWaitingFile: s.checkWaitingFile, OutsideTreePID: s.outsideTreePID}
 	if sc.RateLimitFromUsage {
 		res.RateLimitReleaseFile = f.rateLimitReleaseFile()
 	}

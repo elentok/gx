@@ -67,7 +67,7 @@ func paused(reason string, created time.Time, blockedBy ...string) servertest.Ti
 // OneOffsPageScenario is the one-offs-page scenario in the given shape. Every
 // time is relative to now, so the server's first sweep ages out the same rows on
 // any day.
-func OneOffsPageScenario(shape string) (Scenario, bool) {
+func OneOffsPageScenario(shape string, now time.Time) (Scenario, bool) {
 	sc := Scenario{Chat: true, Hold: true, Projects: []string{project, OneOffsPageOtherProject, "scratch"}}
 	switch shape {
 	case "empty":
@@ -76,7 +76,6 @@ func OneOffsPageScenario(shape string) (Scenario, bool) {
 	default:
 		return Scenario{}, false
 	}
-	now := time.Now()
 	ago := func(d time.Duration) time.Time { return now.Add(-d) }
 	days := func(n int) time.Time { return ago(time.Duration(n) * oneOffsDay) }
 	scheduled := func(name string, due time.Time, result string) servertest.TicketOpts {

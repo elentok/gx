@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/testutil/gxfixture/coreseed"
 	"github.com/elentok/gx/testutil/gxfixture/hostfileseed"
 	"github.com/elentok/gx/testutil/gxfixture/output"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
@@ -77,7 +78,7 @@ func (f hostFilesFixture) setup(shape string) error {
 	}
 	addr := fmt.Sprintf("%s:%s/%s", project, spec.HostFilesEpic, spec.HostFilesTicket)
 	body := "The plan is `docs/plans/host-files.md` and the diagram is `" + filepath.Join(repo, ".scratch", "flow.mmd") + "`.\n"
-	if out, err := f.cli("tickets", "section", addr, "Links", body); err != nil {
+	if out, err := coreseed.RunGx(f.gx, f.env, "", []string{"tickets", "section", addr, "Links", body}); err != nil {
 		return fmt.Errorf("ticket body: %w\n%s", err, out)
 	}
 	f.hostFiles = &output.HostFilesOutput{Repo: repo, SecondWorktree: second, SecondOnly: hostFilesSecondOnly, TempDir: temp, OtherOrigin: other, Ticket: addr}

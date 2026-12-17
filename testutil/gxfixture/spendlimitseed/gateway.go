@@ -2,7 +2,6 @@ package spendlimitseed
 
 import (
 	"fmt"
-	"path/filepath"
 	"time"
 
 	"github.com/elentok/gx/server/limits/spendlimit"
@@ -36,25 +35,6 @@ type gatewayShape struct {
 // HasRecords says whether the shape seeds Claude or Codex records, so the
 // scenario imports them at start.
 func HasRecords(shape string) bool { return gateways[shape].records != nil }
-
-// seedRecords writes the shape's Claude transcripts and Codex rollouts under
-// the fixture home, which the server imports at start.
-func seedRecords(stateDir, root, shape string, now time.Time) error {
-	g := gateways[shape]
-	if g.records == nil {
-		return nil
-	}
-	seed, home := g.records(now), filepath.Join(root, "home")
-	if seed.Claude != nil {
-		if err := seed.Claude.Seed(home, stateDir); err != nil {
-			return err
-		}
-	}
-	if seed.Codex != nil {
-		return seed.Codex.Seed(filepath.Join(home, ".codex"))
-	}
-	return nil
-}
 
 const day = 24 * time.Hour
 

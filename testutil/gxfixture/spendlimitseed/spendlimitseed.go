@@ -71,10 +71,7 @@ func Seed(stateDir, root, shape string, env []string) ([]string, *output.LimitsT
 	if err := budget.SeedLedger(stateDir, map[string]float64{now.Format(time.DateOnly): GxSpendToday}); err != nil {
 		return nil, nil, err
 	}
-	if err := seedHistory(stateDir, shape, now); err != nil {
-		return nil, nil, err
-	}
-	if err := seedRecords(stateDir, root, shape, now); err != nil {
+	if err := SeedStored(stateDir, root, shapeStored(shape, now), now); err != nil {
 		return nil, nil, err
 	}
 	out := &output.LimitsTimedOutput{

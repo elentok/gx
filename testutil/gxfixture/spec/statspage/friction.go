@@ -15,14 +15,14 @@ import (
 	"github.com/elentok/gx/tickets/ticketlog"
 )
 
-func (b builder) time(ago int) time.Time {
+func (b Builder) time(ago int) time.Time {
 	// at formats with this layout, so it always parses.
-	t, _ := time.Parse(time.RFC3339, b.at(ago))
+	t, _ := time.Parse(time.RFC3339, b.At(ago))
 	return t
 }
 
 // conversationRecords is one Design conversation per project for each day.
-func (b builder) conversationRecords() (time.Time, []conversations.Record) {
+func (b Builder) conversationRecords() (time.Time, []conversations.Record) {
 	days := []struct{ ago, words, questions int }{
 		{7, 24000, 61}, {6, 31000, 88}, {5, 18500, 47}, {3, 28000, 74},
 		{2, 12000, 29}, {1, 16000, 52}, {0, 8000, 18},
@@ -135,7 +135,7 @@ func addClaudeSessions(epics []epic, usage *limitseed.ClaudeUsage) {
 
 // restRecords are Break starts and unlocks. The mental health settings stay off,
 // so no Rest period covers the page.
-func (b builder) restRecords() []rest.Record {
+func (b Builder) restRecords() []rest.Record {
 	var recs []rest.Record
 	add := func(kind rest.RecordKind, period rest.Kind, agos ...int) {
 		for _, ago := range agos {
@@ -150,7 +150,7 @@ func (b builder) restRecords() []rest.Record {
 
 // storeSeed writes what the ticket options cannot: the friction frontmatter and
 // the rest records.
-func (b builder) storeSeed(epics []epic) func(storeDir, stateDir string) error {
+func (b Builder) storeSeed(epics []epic) func(storeDir, stateDir string) error {
 	return func(storeDir, stateDir string) error {
 		summaries := friction()
 		for _, e := range epics {
