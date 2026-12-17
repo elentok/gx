@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.60.0 - 2026-12-17
+
+### Features
+
+- You can now send a message while a chat or Design session is still working. gx shows it above the prompt box, lets you edit or cancel it, and sends it when the session turns idle.
+- On the Diff page you can move a line cursor with the keyboard, pick a line range, and write a Comment under those lines. Comments survive a reload or restart.
+- Copy prompt turns all Diff page Comments into one fix prompt that an agent can use with no other context.
+- The web chat now shows when each message was sent: a time pill on hover, focus or tap, and day dividers for Today, Yesterday or the date.
+- The Spend section can now split bars by Design step or Slice step, and filter by step, using the same names as the Epic costs page.
+- You can reorder Slices that have not started, with a command or with arrows on the Design page. gx refuses a move that would break a dependency or the queue.
+
+### Changes
+
+- The Epics menu now ends with a Follow-ups section, one line per project. The old inbox footer button is gone.
+- New ready follow-ups now go into a new ready epic.
+- The server uses less CPU, because it no longer reparses follow-ups or scans PATH again for every judge.
+
+### Fixes
+
+- Page headers wrap their inline content, so the title stays on one line on phones.
+
 ## v0.59.11 - 2026-12-16
 
 ### Changes
