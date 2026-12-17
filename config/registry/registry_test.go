@@ -297,7 +297,7 @@ func TestPlacementPinsTable(t *testing.T) {
 	pin("Notifications/Slack/Slack", "notifications.slack.webhook-url")
 	pin("Notifications/Push/Push", "server.web.push-contact-email", "notification-channels.push.enabled")
 	pin("Web UI/Access/Network", "server.web.listen", "server.web.allowed-hosts", "server.web.files.roots")
-	pin("Web UI/Access/Sign-in", "server.web.totp")
+	pin("Web UI/Access/Sign-in", "server.web.totp", "server.web.strict-tls")
 	pin("Web UI/Keybindings/Leader key", "server.web.leader-key-mac", "server.web.leader-key")
 	pin("Web UI/Keybindings/Editors", "server.web.vi-escape")
 	pin("Web UI/Display and development/Display", "server.recently-finished")

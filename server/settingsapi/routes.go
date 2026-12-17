@@ -1,11 +1,13 @@
 package settingsapi
 
 import (
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"net/http"
 
 	"github.com/elentok/gx/config/registry"
+	"github.com/elentok/gx/server/webtls"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
 )
@@ -53,9 +55,39 @@ func Routes(w func() *Writer, pending func() []string, reload func() wire.Reload
 					return
 				}
 			}
+			if locksBrowserOut(r.TLS, req.Changes) {
+				wire.WriteJSON(rw, ops.SettingsWriteResult{Refused: true, Keys: []string{strictKey}, Reason: lockoutReason})
+				return
+			}
 			wire.WriteJSON(rw, write(w(), t, req.Changes, pending, reload))
 		}},
 	}
+}
+
+const lockoutReason = "This browser would be locked out by strict mode."
+
+var strictKey = registry.Key("server", "web", "strict-tls").String()
+
+// locksBrowserOut reports whether the changes leave strict mode on while the
+// request's own connection is one strict mode refuses. A nil state is the
+// unix socket. A non-bool value is left to the normal validation.
+func locksBrowserOut(st *tls.ConnectionState, in []ops.SettingChange) bool {
+	if st == nil || !webtls.StrictRefuses(st.Version, st.CurveID) {
+		return false
+	}
+	for _, c := range in {
+		if c.Key != strictKey {
+			continue
+		}
+		if c.Remove {
+			return true
+		}
+		var on bool
+		if json.Unmarshal(c.Value, &on) == nil && on {
+			return true
+		}
+	}
+	return false
 }
 
 // write saves the changes, then reloads config.json once for a global write.

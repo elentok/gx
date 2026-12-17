@@ -102,6 +102,25 @@ func TestLoadServerWebTOTP(t *testing.T) {
 	}
 }
 
+func TestLoadServerStrictTLS(t *testing.T) {
+	for body, want := range map[string]bool{
+		`{}`:                                     true,
+		`{"server":{"web":{}}}`:                  true,
+		`{"server":{"web":{"strict-tls":true}}}`: true,
+		`{"server":{"web":{"strict-tls":false}}}`: false,
+	} {
+		tmp := t.TempDir()
+		prev := userConfigDirFn
+		userConfigDirFn = func() (string, error) { return tmp, nil }
+		t.Cleanup(func() { userConfigDirFn = prev })
+		writeBudgetConfig(t, tmp, body)
+		cfg, err := Load()
+		if err != nil || cfg.Server.Web.StrictTLS != want {
+			t.Errorf("%s: StrictTLS = %v (err %v), want %v", body, cfg.Server.Web.StrictTLS, err, want)
+		}
+	}
+}
+
 func TestLoadServerWebKeybindings(t *testing.T) {
 	type keys struct{ mac, other, vi string }
 	for body, want := range map[string]keys{

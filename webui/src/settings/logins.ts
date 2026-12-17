@@ -1,15 +1,41 @@
 import { signOut } from "../apiFetch"
 import { postJSON } from "../auth/http"
 import { formatAge } from "../epics/cardTime"
-import type { WebLoginEntry, WebLoginList } from "../generated/ops"
+import type { WebBlockedEntry, WebLoginEntry, WebLoginList } from "../generated/ops"
 import type { Refusable } from "../useWrite"
 
-export type { WebLoginEntry }
+export type { WebBlockedEntry, WebLoginEntry }
+
+/** "TLS 1.3 · X25519MLKEM768"; undefined unless the server sent both. */
+export const tlsText = (login: Pick<WebLoginEntry, "tls_version" | "tls_group">) =>
+  login.tls_version && login.tls_group ? `${login.tls_version} · ${login.tls_group}` : undefined
+
+/** "Versions: TLS 1.2 · Groups: X25519"; undefined when the row offered neither. */
+export const offeredText = (r: Pick<WebBlockedEntry, "versions" | "groups">) =>
+  [
+    r.versions?.length ? `Versions: ${r.versions.join(", ")}` : "",
+    r.groups?.length ? `Groups: ${r.groups.join(", ")}` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ") || undefined
+
+export const blockedTimeText = (time: string, now: number) => {
+  const age = formatAge(now - Date.parse(time))
+  return age === "<1m" ? "Now" : `${age} ago`
+}
 
 export type FetchLogins = () => Promise<WebLoginEntry[]>
 
 export const fetchLogins: FetchLogins = async () =>
   (await postJSON<WebLoginList>("/v1/web/logins")).logins
+
+export type FetchLoginsPage = () => Promise<{ logins: WebLoginEntry[]; blocked: WebBlockedEntry[] }>
+
+/** The logins and the blocked rows from one request, so both always agree. */
+export const fetchLoginsPage: FetchLoginsPage = async () => {
+  const list = await postJSON<WebLoginList>("/v1/web/logins")
+  return { logins: list.logins, blocked: list.blocked ?? [] }
+}
 
 export type LoginWrite = (id: string, name?: string) => Promise<Refusable>
 

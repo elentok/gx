@@ -56,6 +56,7 @@ func TestCoreEntries(t *testing.T) {
 		{key: Key("server", "web", "allowed-hosts"), typ: TypeStringList, section: SectionAccess, risky: true},
 		{key: Key("server", "web", "files", "roots"), typ: TypeStringList, section: SectionAccess, risky: true},
 		{key: Key("server", "web", "totp"), typ: TypeBool, section: SectionAccess, risky: true},
+		{key: Key("server", "web", "strict-tls"), typ: TypeBool, section: SectionAccess, risky: true},
 		{key: Key("server", "web", "vi-escape"), typ: TypeString, section: SectionKeybindings},
 		{key: Key("server", "web", "leader-key-mac"), typ: TypeString, section: SectionKeybindings},
 		{key: Key("server", "web", "leader-key"), typ: TypeString, section: SectionKeybindings},

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/charmbracelet/x/term"
@@ -194,6 +195,16 @@ func newServerWebLoginsCmd(d Deps) *cobra.Command {
 	return c
 }
 
+// webLoginTLSText joins the saved TLS version and group, or "-" when the login
+// has none (never a guess).
+func webLoginTLSText(l ops.WebLogin) string {
+	parts := slices.DeleteFunc([]string{l.TLSVersion, l.TLSGroup}, func(s string) bool { return s == "" })
+	if len(parts) == 0 {
+		return "-"
+	}
+	return strings.Join(parts, " · ")
+}
+
 func runWebLogins(ctx context.Context, c *apiclient.Client, jsonOut bool, w io.Writer) error {
 	return apicall.RunWebCall(ctx, c.Web.Logins, "server request failed", jsonOut, w, func(res ops.WebLoginsResult) error {
 		if len(res.Logins) == 0 {
@@ -205,8 +216,8 @@ func runWebLogins(ctx context.Context, c *apiclient.Client, jsonOut bool, w io.W
 			if !l.LastUsed.IsZero() {
 				last = l.LastUsed.Local().Format("2006-01-02 15:04")
 			}
-			if _, err := fmt.Fprintf(w, "%s  %s  created %s  last used %s  from %s\n",
-				l.ID, l.Name, l.Created.Local().Format("2006-01-02 15:04"), last, l.LastIP); err != nil {
+			if _, err := fmt.Fprintf(w, "%s  %s  created %s  last used %s  from %s  %s\n",
+				l.ID, l.Name, l.Created.Local().Format("2006-01-02 15:04"), last, l.LastIP, webLoginTLSText(l)); err != nil {
 				return err
 			}
 		}

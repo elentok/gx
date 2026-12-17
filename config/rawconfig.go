@@ -106,8 +106,9 @@ type rawConfig struct {
 			Files        *struct {
 				Roots []string `json:"roots"`
 			} `json:"files"`
-			TOTP     *bool   `json:"totp"`
-			ViEscape *string `json:"vi-escape"`
+			TOTP      *bool   `json:"totp"`
+			StrictTLS *bool   `json:"strict-tls"`
+			ViEscape  *string `json:"vi-escape"`
 
 			LeaderKeyMac *string `json:"leader-key-mac"`
 			LeaderKey    *string `json:"leader-key"`

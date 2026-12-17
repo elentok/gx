@@ -360,7 +360,7 @@ describe("SettingsRow", () => {
     const risky = (over: Partial<SettingsEntry>) =>
       entry({
         risky: true,
-        risky_off_only: over.key === "server.web.totp",
+        risky_off_only: over.key === "server.web.totp" || over.key === "server.web.strict-tls",
         confirm_text: "This is risky.",
         ...over,
       })
@@ -390,6 +390,12 @@ describe("SettingsRow", () => {
       ],
       [
         "server.web.totp",
+        { type: "bool", default: true, set: true, value: true },
+        (v) => fireEvent.click(v.getByRole("switch")),
+        false,
+      ],
+      [
+        "server.web.strict-tls",
         { type: "bool", default: true, set: true, value: true },
         (v) => fireEvent.click(v.getByRole("switch")),
         false,
@@ -445,6 +451,22 @@ describe("SettingsRow", () => {
       await flush()
       expect(v.queryByRole("dialog")).toBeNull()
       expect(v.onWrite).toHaveBeenCalledWith([{ key: "server.web.totp", value: true }])
+    })
+
+    it("turning strict HTTPS on needs no dialog", async () => {
+      const v = setup(
+        risky({
+          key: "server.web.strict-tls",
+          type: "bool",
+          default: true,
+          set: true,
+          value: false,
+        }),
+      )
+      fireEvent.click(v.getByRole("switch"))
+      await flush()
+      expect(v.queryByRole("dialog")).toBeNull()
+      expect(v.onWrite).toHaveBeenCalledWith([{ key: "server.web.strict-tls", value: true }])
     })
 
     it("shows the entry's confirm text, including that old ticket data is not moved", async () => {

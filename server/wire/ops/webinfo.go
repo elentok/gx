@@ -28,6 +28,10 @@ type WebLogin struct {
 	Created   time.Time `json:"created"`
 	LastUsed  time.Time `json:"last_used"`
 	LastIP    string    `json:"last_ip"`
+	// TLSVersion and TLSGroup describe the latest request, for example "TLS 1.3"
+	// and "X25519MLKEM768". Empty until the first request after they were added.
+	TLSVersion string `json:"tls_version,omitempty"`
+	TLSGroup   string `json:"tls_group,omitempty"`
 	// PushOn and PushSince are filled by the store's List and Lookup, never set
 	// on a stored record: WebLogin is embedded in it, so they would be saved.
 	PushOn    bool      `json:"push_on"`
@@ -43,7 +47,24 @@ type WebLoginEntry struct {
 
 // WebLoginList is the payload of the web UI's login list route.
 type WebLoginList struct {
-	Logins []WebLoginEntry `json:"logins"`
+	Logins  []WebLoginEntry   `json:"logins"`
+	Blocked []WebBlockedEntry `json:"blocked,omitempty"`
+}
+
+// WebBlockedEntry is one refused-connection row: one IP and one reason.
+type WebBlockedEntry struct {
+	IP     string    `json:"ip"`
+	Time   time.Time `json:"time"`
+	Count  int       `json:"count"`
+	Reason string    `json:"reason"`
+	// Error is the latest Go handshake error text. Empty for reason (d), whose
+	// Reason sentence already includes it.
+	Error string `json:"error,omitempty"`
+	// Versions and Groups are what the client offered, as names.
+	Versions []string `json:"versions,omitempty"`
+	Groups   []string `json:"groups,omitempty"`
+	// PossiblyLogin names the most recently used login whose last IP is IP.
+	PossiblyLogin string `json:"possibly_login,omitempty"`
 }
 
 // WebLoginsResult is the payload of the web login list and revoke routes behind

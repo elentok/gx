@@ -1002,6 +1002,11 @@
               "description": "The email address web push sends to the push service as its contact. Needed before the browser can turn on push. Empty turns web push off.",
               "type": "string"
             },
+            "strict-tls": {
+              "default": true,
+              "description": "Only accept HTTPS connections that use post-quantum key exchange.",
+              "type": "boolean"
+            },
             "totp": {
               "default": true,
               "description": "Ask for a one-time code when signing in to the web page.",

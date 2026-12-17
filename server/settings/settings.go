@@ -168,6 +168,9 @@ type Settings struct {
 	// WebTOTPOff is config server.web.totp turned off. Inverted so a zero
 	// Settings keeps TOTP on.
 	WebTOTPOff bool
+	// WebStrictTLSOff is config server.web.strict-tls turned off. Inverted so
+	// a zero Settings keeps strict mode on.
+	WebStrictTLSOff bool
 	// WebViEscape is config server.web.vi-escape: the key sequence that leaves
 	// insert mode in the web UI's vi editors. Empty means off.
 	WebViEscape string
@@ -258,6 +261,7 @@ func FromConfig(cfg config.Config) Settings {
 		WebAllowedHosts:             cfg.Server.Web.AllowedHosts,
 		WebFilesRoots:               cfg.Server.Web.Files.Roots,
 		WebTOTPOff:                  !cfg.Server.Web.TOTP,
+		WebStrictTLSOff:             !cfg.Server.Web.StrictTLS,
 		WebViEscape:                 cfg.Server.Web.ViEscape,
 		WebLeaderKeyMac:             cfg.Server.Web.LeaderKeyMac,
 		WebLeaderKey:                cfg.Server.Web.LeaderKey,

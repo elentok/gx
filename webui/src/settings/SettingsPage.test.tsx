@@ -12,6 +12,7 @@ import {
   SettingsHomeView,
   SettingsPage,
   WebLoginPage,
+  WebLoginsPage,
   WebLoginsView,
 } from "./SettingsPage"
 import { SettingsRow } from "./SettingsRow"
@@ -19,7 +20,7 @@ import { SERVER_OFF_TEXT } from "./NotificationsPage"
 import { SettingsShellView } from "./SettingsShell"
 import { treeFromEntries } from "../test-utils/settingsTree"
 import type { SettingsEntry } from "../generated/server"
-import type { WebLoginEntry } from "./logins"
+import type { WebBlockedEntry, WebLoginEntry } from "./logins"
 
 const push = vi.hoisted(() => ({ on: false }))
 const refreshPushDevice = vi.hoisted(() => vi.fn(async () => {}))
@@ -651,6 +652,148 @@ describe("WebLoginsView", () => {
   it("counts the days left at the 30-day edge", () => {
     expect(endsInDays(usedDaysAgo(60), NOW)).toBeUndefined()
     expect(endsInDays(usedDaysAgo(61), NOW)).toBe(29)
+  })
+
+  it("shows the TLS line only when the login has a version and a group", () => {
+    const withTls = renderThemed(
+      <WebLoginsView
+        logins={[login({ tls_version: "TLS 1.3", tls_group: "X25519MLKEM768" })]}
+        now={NOW}
+      />,
+    )
+    expect(withTls.queryByText("TLS 1.3 · X25519MLKEM768")).toBeTruthy()
+    withTls.unmount()
+    const without = renderThemed(<WebLoginsView logins={[login()]} now={NOW} />)
+    expect(without.queryByText(/TLS/)).toBeNull()
+  })
+
+  describe("Blocked connections", () => {
+    const row = (over: Partial<WebBlockedEntry> = {}): WebBlockedEntry => ({
+      ip: "10.0.0.9",
+      time: new Date(NOW - 60_000 * 5).toISOString(),
+      count: 3,
+      reason: "No post-quantum group offered",
+      versions: ["TLS 1.2"],
+      groups: ["X25519"],
+      ...over,
+    })
+
+    it("lists one row per IP and reason, with the hint only where present", () => {
+      const { getByText, queryAllByText } = renderThemed(
+        <WebLoginsView
+          logins={[login()]}
+          now={NOW}
+          blocked={[row({ possibly_login: "Safari on iPhone" }), row({ ip: "10.0.0.10" })]}
+        />,
+      )
+      expect(getByText("Blocked connections")).toBeTruthy()
+      expect(getByText("10.0.0.9")).toBeTruthy()
+      expect(getByText("10.0.0.10")).toBeTruthy()
+      expect(queryAllByText("5m ago · 3× · No post-quantum group offered").length).toBe(2)
+      expect(queryAllByText("Versions: TLS 1.2 · Groups: X25519").length).toBe(2)
+      expect(queryAllByText(/possibly/).map((e) => e.textContent)).toEqual([
+        "possibly Safari on iPhone",
+      ])
+    })
+
+    it("shows the Go error text when the row carries one, and nothing otherwise", () => {
+      const { queryByText } = renderThemed(
+        <WebLoginsView
+          logins={[login()]}
+          now={NOW}
+          blocked={[
+            row({ error: "tls: client offered only TLS 1.2" }),
+            row({ ip: "10.0.0.10", reason: "Malformed hello: bad record" }),
+          ]}
+        />,
+      )
+      expect(queryByText("tls: client offered only TLS 1.2")).toBeTruthy()
+      expect(queryByText("bad record")).toBeNull()
+    })
+
+    it("is absent with no rows", () => {
+      const { queryByText } = renderThemed(
+        <WebLoginsView logins={[login()]} now={NOW} blocked={[]} />,
+      )
+      expect(queryByText("Blocked connections")).toBeNull()
+    })
+
+    it("links to the Strict HTTPS setting and never mentions the TUI", () => {
+      const { getByRole, getByText } = renderThemed(
+        <WebLoginsView logins={[login()]} now={NOW} blocked={[row()]} />,
+      )
+      expect(getByRole("link", { name: /Strict HTTPS/ }).getAttribute("href")).toBe(
+        "#/settings/s/access",
+      )
+      expect(getByText("Blocked connections").parentElement?.textContent).not.toMatch(/TUI/i)
+    })
+
+    it("WebLoginsPage makes one request and renders no stray 0 for a row with no offers", async () => {
+      const fetchMock = vi.fn(
+        async (_url: unknown) =>
+          new Response(
+            JSON.stringify({
+              logins: [login()],
+              blocked: [row({ versions: [], groups: [] })],
+            }),
+          ),
+      )
+      vi.stubGlobal("fetch", fetchMock)
+      const state = {
+        connected: true,
+        loadedOnce: true,
+        liveSnapshot: true,
+        tick: 0,
+        streams: 0,
+      } as unknown as ConnectionState
+      const conn = {
+        getState: () => state,
+        subscribe: () => () => {},
+        onEvent: () => () => {},
+      } as unknown as Connection
+      try {
+        const { findByText, queryByText } = renderThemed(
+          <ConnectionContext.Provider value={conn}>
+            <MemoryRouter>
+              <WebLoginsPage now={() => NOW} />
+            </MemoryRouter>
+          </ConnectionContext.Provider>,
+        )
+        expect(await findByText("10.0.0.9")).toBeTruthy()
+        expect(queryByText("0")).toBeNull()
+        expect(
+          fetchMock.mock.calls.filter(([u]) => String(u).includes("/v1/web/logins")).length,
+        ).toBe(1)
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    })
+
+    it("WebLoginsPage passes the fetched rows through", async () => {
+      const state = {
+        connected: true,
+        loadedOnce: true,
+        liveSnapshot: true,
+        tick: 0,
+        streams: 0,
+      } as unknown as ConnectionState
+      const conn = {
+        getState: () => state,
+        subscribe: () => () => {},
+        onEvent: () => () => {},
+      } as unknown as Connection
+      const { findByText } = renderThemed(
+        <ConnectionContext.Provider value={conn}>
+          <MemoryRouter>
+            <WebLoginsPage
+              fetchPage={async () => ({ logins: [login()], blocked: [row()] })}
+              now={() => NOW}
+            />
+          </MemoryRouter>
+        </ConnectionContext.Provider>,
+      )
+      expect(await findByText("10.0.0.9")).toBeTruthy()
+    })
   })
 })
 

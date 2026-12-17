@@ -16,6 +16,7 @@ import (
 	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/wire/ops"
 )
 
 func TestWebLogins_JSONListsEveryLoginWithItsFields(t *testing.T) {
@@ -45,6 +46,24 @@ func TestWebLogins_JSONListsEveryLoginWithItsFields(t *testing.T) {
 	}
 	if _, ok := raw.Logins[0]["push_since"]; ok {
 		t.Errorf("login %v has push_since with push off", raw.Logins[0])
+	}
+}
+
+func TestWebLogins_TextShowsTLSColumnOnlyWhenSaved(t *testing.T) {
+	h := startWebServer(t)
+	finishWebSetup(t, h)
+
+	var out bytes.Buffer
+	if err := execute(t, []string{"server", "web-logins"}, webResetDeps(t, h, "", false, &out)); err != nil {
+		t.Fatal(err)
+	}
+	if line := strings.TrimSpace(out.String()); !strings.HasSuffix(line, "  -") {
+		t.Errorf("line = %q, want a dash TLS column for a login with no TLS values", line)
+	}
+
+	got := webLoginTLSText(ops.WebLogin{TLSVersion: "TLS 1.3", TLSGroup: "X25519MLKEM768"})
+	if got != "TLS 1.3 · X25519MLKEM768" {
+		t.Errorf("TLS text = %q", got)
 	}
 }
 

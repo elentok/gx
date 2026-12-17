@@ -5,7 +5,6 @@ package web
 
 import (
 	"context"
-	"crypto/tls"
 	"crypto/x509"
 	"errors"
 	"io/fs"
@@ -60,6 +59,7 @@ type Web struct {
 	err       string        // why the bind failed
 	listenIP  net.IP        // nil when the listener binds every interface
 	certs     *webtls.Certs // nil unless the listener is bound
+	failures  *webtls.FailureStore
 	auth      *webauth.Gate // nil unless the listener is bound
 	streams   streams
 	errs      ipLimiter
@@ -101,7 +101,22 @@ func (w *Web) Certs() *webtls.Certs { return w.certs }
 func (w *Web) Serve() error { return w.srv.Serve(w.ln) }
 
 // Shutdown stops the web server.
-func (w *Web) Shutdown(ctx context.Context) error { return w.srv.Shutdown(ctx) }
+func (w *Web) Shutdown(ctx context.Context) error {
+	err := w.srv.Shutdown(ctx)
+	if w.failures != nil {
+		err = errors.Join(err, w.failures.Close())
+	}
+	return err
+}
+
+// HandshakeFailures are the rows of refused handshakes, newest first. It is
+// nil when the listener is not bound or the failure file could not open.
+func (w *Web) HandshakeFailures() []webtls.FailureRow {
+	if w.failures == nil {
+		return nil
+	}
+	return w.failures.Rows()
+}
 
 // Track returns a context that ends with ctx or when the login's streams are
 // closed, and the function that stops tracking it.
@@ -155,7 +170,21 @@ func (w *Web) Bind() {
 		w.log.Error("web tls unavailable", "err", err)
 		return
 	}
-	ln := webtls.NewSniffListener(webtls.NewSourceIPListener(rawLn, w.log, time.Now), &tls.Config{GetCertificate: certs.GetCertificate, MinVersion: tls.VersionTLS12})
+	failures, err := webtls.OpenFailureStore(webtls.FailureStoreConfig{
+		Dir: w.cfg.StateDir, Now: w.now, SweepEvery: webtls.FailureSweepEvery,
+	})
+	if err != nil {
+		// Blocked-connection rows are secondary: the listener still serves.
+		w.log.Warn("web handshake failure file unavailable", "err", err)
+	}
+	var sinkOpts []webtls.SniffOption
+	if failures != nil {
+		w.failures = failures
+		sinkOpts = append(sinkOpts, webtls.WithFailureSink(failures))
+	}
+	ln := webtls.NewSniffListener(webtls.NewSourceIPListener(rawLn, w.log, time.Now),
+		webtls.DefaultConfig(certs.GetCertificate), webtls.StrictConfig(certs.GetCertificate),
+		func() bool { return !w.host.Settings().WebStrictTLSOff }, w.log, sinkOpts...)
 	w.ln, w.listenIP, w.certs = ln, listenIP, certs
 	w.auth = webauth.NewGate(webauth.Config{
 		Store:    auth,
@@ -165,6 +194,7 @@ func (w *Web) Bind() {
 		Log:      w.log,
 		Now:      w.now,
 		Host:     authHost{w},
+		Blocked:  w.HandshakeFailures,
 	})
 	mux := w.handler()
 	tokens := http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {

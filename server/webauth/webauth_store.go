@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -642,6 +643,13 @@ func signOutExcept(f webAuthFile, keep func(*webLoginRecord) bool) (webAuthFile,
 // Lookup finds the web login for a cookie and renews its last used time. A web
 // login idle for 90 days is refused and dropped.
 func (w *WebAuth) Lookup(cookie, ip string) (ops.WebLogin, bool) {
+	return w.LookupTLS(cookie, ip, nil)
+}
+
+// LookupTLS is Lookup for a request that came over TLS: it also records the
+// connection's version and key-exchange group. A nil state keeps the stored
+// values.
+func (w *WebAuth) LookupTLS(cookie, ip string, cs *tls.ConnectionState) (ops.WebLogin, bool) {
 	sum := sha256.Sum256([]byte(cookie))
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -661,6 +669,9 @@ func (w *WebAuth) Lookup(cookie, ip string) (ops.WebLogin, bool) {
 		return ops.WebLogin{}, false
 	}
 	found.LastUsed, found.LastIP = now, ip
+	if cs != nil {
+		found.TLSVersion, found.TLSGroup = tls.VersionName(cs.Version), cs.CurveID.String()
+	}
 	if now.Sub(found.savedAt) >= webLoginWriteInterval {
 		if err := saveWebAuthFile(w.dir, w.file); err == nil {
 			for _, rec := range w.file.Logins {

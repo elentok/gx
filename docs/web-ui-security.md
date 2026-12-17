@@ -29,6 +29,28 @@ The web UI listener serves HTTPS only. A plain-HTTP request on the same port is 
   site. Images, styles, scripts and navigation can still carry data out, and a CDN `<script src>` still
   loads. A page that calls an outside API stops working.
 
+## Strict mode
+
+`server.web.strict-tls` makes the listener accept only TLS 1.3 with a post-quantum hybrid key
+exchange. It defaults to `true`. It reloads without a restart. Turn it off in Settings (Strict HTTPS
+row) or from the CLI.
+
+- **What a refused client sees.** Chrome and Chromium show `ERR_SSL_VERSION_OR_CIPHER_MISMATCH`.
+  Firefox shows an "old software" page with `SSL_ERROR_NO_CYPHER_OVERLAP`. WebKit (Safari) shows a
+  generic TLS error. Plain HTTP only redirects to `https://`. There is no explanation page.
+- **Server log.** Each refusal writes a `web handshake refused` warning with the IP and the reason.
+  For the two strict-mode reasons it also carries `recovery="gx server settings-set --set
+  server.web.strict-tls=false"`. The log line repeats at most once a minute per client.
+- **Blocked connections.** The Web logins page in Settings has a Blocked connections section. It
+  lists refused handshakes by IP, time, count and reason. It shows only when there are failures, and
+  it links to the Strict HTTPS row.
+- **Lockout guard.** A web write that turns strict mode on, or Resets it, from a browser strict
+  mode would refuse is itself refused with "This browser would be locked out by strict mode." The
+  terminal command and a hand-edited `config.json` are not guarded.
+- **Recovery when every browser is locked out.** On the gx machine, run
+  `gx server settings-set --set server.web.strict-tls=false`. The unix socket is not affected by
+  strict mode.
+
 ## First-run setup
 
 1. Run `gx server status` or `gx server web-url --qr`. Both print a one-time Setup code.
@@ -54,6 +76,8 @@ A local shell is trusted. These commands need the server running and the web UI 
 - `gx server web-reset` asks y/N, then clears the password, the secret, every web login and the rate
   limits, and prints a new Setup code. Pass `--yes` to skip the prompt. Without a terminal and
   without `--yes` it refuses.
+- `gx server settings-set --set server.web.strict-tls=false` turns strict mode off when every browser
+  is locked out. See "Strict mode".
 
 ## Upgrade note: sign in again on every device
 

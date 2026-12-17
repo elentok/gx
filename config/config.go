@@ -131,6 +131,8 @@ type WebConfig struct {
 	Files WebFilesConfig `json:"files"`
 	// TOTP is whether web login asks for a TOTP code. True when absent.
 	TOTP bool `json:"totp"`
+	// StrictTLS is whether the web listener refuses non-post-quantum TLS. True when absent.
+	StrictTLS bool `json:"strict-tls"`
 	// ViEscape is a key sequence (like "jk") that leaves insert mode in the
 	// web UI's vi editors. Empty means off.
 	ViEscape string `json:"vi-escape"`
@@ -170,7 +172,7 @@ func defaultWith(dataDir func() (string, error)) Config {
 		Agents:                DefaultAgentsConfig(),
 		Subscription:          DefaultSubscriptionConfig(),
 		TicketStore:           ticketStoreConfigWith(dataDir),
-		Server:                ServerConfig{WatchConfig: true, RecentlyFinished: DefaultRecentlyFinished, Web: WebConfig{Listen: DefaultWebListen, TOTP: true, LeaderKeyMac: "cmd+e", LeaderKey: "ctrl+e"}},
+		Server:                ServerConfig{WatchConfig: true, RecentlyFinished: DefaultRecentlyFinished, Web: WebConfig{Listen: DefaultWebListen, TOTP: true, StrictTLS: true, LeaderKeyMac: "cmd+e", LeaderKey: "ctrl+e"}},
 		Recovery:              RecoveryConfig{Enabled: true, NotifyHold: DefaultRecoveryNotifyHold},
 		CPUWatchdog:           DefaultCPUWatchdogConfig(),
 		Watchdog:              DefaultWatchdogConfig(),
@@ -477,6 +479,9 @@ func parseWith(data []byte, dataDir func() (string, error)) (Config, error) {
 		}
 		if w.TOTP != nil {
 			cfg.Server.Web.TOTP = *w.TOTP
+		}
+		if w.StrictTLS != nil {
+			cfg.Server.Web.StrictTLS = *w.StrictTLS
 		}
 		if w.ViEscape != nil {
 			cfg.Server.Web.ViEscape = *w.ViEscape

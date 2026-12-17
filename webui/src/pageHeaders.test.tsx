@@ -696,7 +696,7 @@ const rows: Row[] = [
     name: "web logins loading",
     pattern: "/settings/logins",
     path: "/settings/logins",
-    fetchers: { logins: never },
+    fetchers: { loginsPage: never },
     ...settingsLoading,
   },
   {

@@ -151,6 +151,9 @@ func coreEntries() []Entry {
 	add(web(SectionAccess, "Sign-in"), Entry{Key: Key("server", "web", "totp"), Type: TypeBool, Risky: true, RiskyOffOnly: true,
 		ConfirmText: "Turning off the one-time code lets anyone who can reach the web page sign in.",
 		Description: "Ask for a one-time code when signing in to the web page."})
+	add(web(SectionAccess, "Sign-in"), Entry{Key: Key("server", "web", "strict-tls"), Type: TypeBool, Risky: true, RiskyOffOnly: true,
+		ConfirmText: "Turning off strict HTTPS lets the web page accept connections that do not use post-quantum key exchange. A recorded connection could be decrypted later by a quantum computer.",
+		Description: "Only accept HTTPS connections that use post-quantum key exchange."})
 	leader := web(SectionKeybindings, "Leader key")
 	add(leader, Entry{Key: Key("server", "web", "leader-key-mac"), Type: TypeString, CheckString: checkLeaderKey,
 		Description: "The Leader key on a Mac, such as cmd+e. Press it to see the chords. Empty turns chords off."})

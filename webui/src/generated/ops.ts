@@ -1684,6 +1684,12 @@ export interface WebLogin {
   last_used: string;
   last_ip: string;
   /**
+   * TLSVersion and TLSGroup describe the latest request, for example "TLS 1.3"
+   * and "X25519MLKEM768". Empty until the first request after they were added.
+   */
+  tls_version?: string;
+  tls_group?: string;
+  /**
    * PushOn and PushSince are filled by the store's List and Lookup, never set
    * on a stored record: WebLogin is embedded in it, so they would be saved.
    */
@@ -1704,6 +1710,30 @@ export interface WebLoginEntry extends WebLogin {
  */
 export interface WebLoginList {
   logins: WebLoginEntry[];
+  blocked?: WebBlockedEntry[];
+}
+/**
+ * WebBlockedEntry is one refused-connection row: one IP and one reason.
+ */
+export interface WebBlockedEntry {
+  ip: string;
+  time: string;
+  count: number /* int */;
+  reason: string;
+  /**
+   * Error is the latest Go handshake error text. Empty for reason (d), whose
+   * Reason sentence already includes it.
+   */
+  error?: string;
+  /**
+   * Versions and Groups are what the client offered, as names.
+   */
+  versions?: string[];
+  groups?: string[];
+  /**
+   * PossiblyLogin names the most recently used login whose last IP is IP.
+   */
+  possibly_login?: string;
 }
 /**
  * WebLoginsResult is the payload of the web login list and revoke routes behind

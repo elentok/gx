@@ -2,6 +2,7 @@ package webauth
 
 import (
 	"context"
+	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
 	"errors"
@@ -58,6 +59,7 @@ type Config struct {
 	Log      *slog.Logger
 	Now      func() time.Time
 	Host     Host
+	Blocked  func() []webtls.FailureRow // the refused-handshake rows; nil shows none
 }
 
 // Gate is the web login gate: the login store (embedded), the cookie checks and
@@ -72,11 +74,12 @@ type Gate struct {
 	host     Host
 	renewed  sync.Map // map web login id -> time its cookie was last renewed
 	fileKey  []byte   // signs hosted-file tokens; lives in memory only
+	blocked  func() []webtls.FailureRow
 }
 
 // NewGate returns the gate over cfg.Store.
 func NewGate(cfg Config) *Gate {
-	return &Gate{WebAuth: cfg.Store, cookie: cfg.Cookie, totpOn: cfg.TOTPOn, rootCert: cfg.RootCert, log: cfg.Log, now: cfg.Now, host: cfg.Host, fileKey: newFileKey()}
+	return &Gate{WebAuth: cfg.Store, cookie: cfg.Cookie, totpOn: cfg.TOTPOn, rootCert: cfg.RootCert, log: cfg.Log, now: cfg.Now, host: cfg.Host, blocked: cfg.Blocked, fileKey: newFileKey()}
 }
 
 // RenewedCount counts the web logins the cookie renewal table remembers. It is for tests.
@@ -178,7 +181,7 @@ func (g *Gate) webLoginFor(r *http.Request) (ops.WebLogin, string, bool) {
 	if err != nil {
 		return ops.WebLogin{}, "", false
 	}
-	login, ok := g.Lookup(c.Value, RemoteIP(r))
+	login, ok := g.LookupTLS(c.Value, RemoteIP(r), r.TLS)
 	return login, c.Value, ok
 }
 
@@ -404,10 +407,44 @@ func (g *Gate) webAddAuthenticator(w http.ResponseWriter, r *http.Request) {
 func (g *Gate) webLoginsList(w http.ResponseWriter, r *http.Request) {
 	this := LoginIDFrom(r.Context())
 	out := ops.WebLoginList{Logins: []ops.WebLoginEntry{}}
-	for _, l := range g.List() {
+	logins := g.List()
+	for _, l := range logins {
 		out.Logins = append(out.Logins, ops.WebLoginEntry{WebLogin: l, ThisDevice: l.ID == this})
 	}
+	if g.blocked != nil {
+		out.Blocked = blockedEntries(g.blocked(), lastIPHints(logins))
+	}
 	wire.WriteJSON(w, out)
+}
+
+// lastIPHints maps a last IP to the most recently used login with it.
+func lastIPHints(logins []ops.WebLogin) map[string]ops.WebLogin {
+	hint := map[string]ops.WebLogin{}
+	for _, l := range logins {
+		if best, ok := hint[l.LastIP]; !ok || l.LastUsed.After(best.LastUsed) {
+			hint[l.LastIP] = l
+		}
+	}
+	return hint
+}
+
+// blockedEntries converts failure rows to wire rows, naming the hinted login.
+func blockedEntries(rows []webtls.FailureRow, hint map[string]ops.WebLogin) []ops.WebBlockedEntry {
+	var out []ops.WebBlockedEntry
+	for _, row := range rows {
+		e := ops.WebBlockedEntry{IP: row.IP, Time: row.Time, Count: row.Count, Reason: row.Reason, PossiblyLogin: hint[row.IP].Name}
+		if row.Kind != webtls.FailureOther {
+			e.Error = row.GoError
+		}
+		for _, v := range row.Versions {
+			e.Versions = append(e.Versions, tls.VersionName(v))
+		}
+		for _, c := range row.Groups {
+			e.Groups = append(e.Groups, c.String())
+		}
+		out = append(out, e)
+	}
+	return out
 }
 
 // refuseWebLogin answers a rename or revoke error with its refusal and logs it.

@@ -45,7 +45,13 @@ import { useWrite } from "../useWrite"
 import {
   endsInDays,
   fetchLogins,
+  fetchLoginsPage,
   lastSeenText,
+  offeredText,
+  tlsText,
+  blockedTimeText,
+  type FetchLoginsPage,
+  type WebBlockedEntry,
   removeLoginPush,
   renameLogin,
   revokeLogin,
@@ -224,7 +230,48 @@ const sortLogins = (logins: WebLoginEntry[]) =>
       Date.parse(b.last_used) - Date.parse(a.last_used),
   )
 
-export function WebLoginsView({ logins, now }: { logins: WebLoginEntry[]; now: number }) {
+function BlockedConnections({ rows, now }: { rows: WebBlockedEntry[]; now: number }) {
+  return (
+    <Group label="Blocked connections">
+      {rows.map((r) => (
+        <Box key={`${r.ip}|${r.reason}`} {...rowProps} cursor="default" _hover={{}} py="1">
+          <Box flex="1" minW="0">
+            <Text fontWeight="600">{r.ip}</Text>
+            <Text fontSize="sm" color="text.muted">
+              {[blockedTimeText(r.time, now), `${r.count}×`, r.reason].join(" · ")}
+            </Text>
+            {r.error && (
+              <Text fontSize="sm" color="text.muted">
+                {r.error}
+              </Text>
+            )}
+            {offeredText(r) && (
+              <Text fontSize="sm" color="text.muted">
+                {offeredText(r)}
+              </Text>
+            )}
+            {r.possibly_login && (
+              <Text fontSize="sm" color="tone.waiting.fg">
+                possibly {r.possibly_login}
+              </Text>
+            )}
+          </Box>
+        </Box>
+      ))}
+      <LinkRow href={sectionHref("access")} label="Strict HTTPS setting" />
+    </Group>
+  )
+}
+
+export function WebLoginsView({
+  logins,
+  now,
+  blocked = [],
+}: {
+  logins: WebLoginEntry[]
+  now: number
+  blocked?: WebBlockedEntry[]
+}) {
   return (
     <Frame>
       <BackLink />
@@ -244,6 +291,11 @@ export function WebLoginsView({ logins, now }: { logins: WebLoginEntry[]; now: n
                     ? lastSeenText(login, now)
                     : `Ends in ${endsIn} ${endsIn === 1 ? "day" : "days"} unless used`}
                 </Text>
+                {tlsText(login) && (
+                  <Text fontSize="sm" color="text.muted">
+                    {tlsText(login)}
+                  </Text>
+                )}
               </Box>
               {login.this_device && <Chip tone="done">This device</Chip>}
               {login.push_on && (
@@ -256,6 +308,7 @@ export function WebLoginsView({ logins, now }: { logins: WebLoginEntry[]; now: n
           )
         })}
       </Group>
+      {blocked.length > 0 && <BlockedConnections rows={blocked} now={now} />}
     </Frame>
   )
 }
@@ -719,18 +772,18 @@ export function SettingsPage(props: SettingsPageProps) {
 }
 
 export function WebLoginsPage({
-  fetchList = fetchLogins,
+  fetchPage = fetchLoginsPage,
   now = Date.now,
 }: {
-  fetchList?: FetchLogins
+  fetchPage?: FetchLoginsPage
   now?: () => number
 }) {
-  const logins = useFetched("settings-logins", fetchList)
-  useFetchedReady(logins)
+  const page = useFetched("settings-logins-page", fetchPage)
+  useFetchedReady(page)
   return (
     <DetailPage title={{ kind: "Settings", name: "Web logins" }}>
-      {logins.data ? (
-        <WebLoginsView logins={logins.data} now={now()} />
+      {page.data ? (
+        <WebLoginsView logins={page.data.logins} blocked={page.data.blocked} now={now()} />
       ) : (
         <LoadingState title="Web logins" />
       )}

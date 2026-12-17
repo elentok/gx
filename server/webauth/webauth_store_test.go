@@ -1,6 +1,7 @@
 package webauth
 
 import (
+	"crypto/tls"
 	"errors"
 	"os"
 	"path/filepath"
@@ -459,6 +460,46 @@ func TestWebAuthStoreLookupExpiresAfter90IdleDays(t *testing.T) {
 	}
 	if got := openStoreForTest(t, dir, clock).List(); len(got) != 0 {
 		t.Fatalf("reopened store list = %v, want the login dropped", got)
+	}
+}
+
+func TestWebAuthStoreLookupTLSSavesReplacesAndKeepsValues(t *testing.T) {
+	w, clock, dir := newStoreForTest(t)
+	cookie, _ := finishStoreSetup(t, w, clock)
+
+	// a login saved without TLS values reads back empty
+	if got := w.List()[0]; got.TLSVersion != "" || got.TLSGroup != "" {
+		t.Fatalf("fresh login has TLS values %q %q", got.TLSVersion, got.TLSGroup)
+	}
+
+	cs := &tls.ConnectionState{Version: tls.VersionTLS13, CurveID: tls.X25519MLKEM768}
+	clock.t = clock.t.Add(2 * time.Minute)
+	login, ok := w.LookupTLS(cookie, "1.1.1.1", cs)
+	if !ok || login.TLSVersion != "TLS 1.3" || login.TLSGroup != "X25519MLKEM768" {
+		t.Fatalf("lookup = %+v, %v", login, ok)
+	}
+	if got := w.List()[0]; got.TLSVersion != "TLS 1.3" || got.TLSGroup != "X25519MLKEM768" {
+		t.Fatalf("list = %+v", got)
+	}
+
+	// no TLS state keeps the stored values
+	if login, _ := w.Lookup(cookie, "1.1.1.1"); login.TLSGroup != "X25519MLKEM768" {
+		t.Fatalf("plain lookup blanked the values: %+v", login)
+	}
+
+	// the throttled write saved them
+	if got := openStoreForTest(t, dir, clock).List()[0]; got.TLSVersion != "TLS 1.3" || got.TLSGroup != "X25519MLKEM768" {
+		t.Fatalf("reopened = %+v", got)
+	}
+
+	// a new lookup replaces them in memory; within a minute it is not written
+	clock.t = clock.t.Add(10 * time.Second)
+	cs2 := &tls.ConnectionState{Version: tls.VersionTLS12, CurveID: tls.X25519}
+	if login, _ := w.LookupTLS(cookie, "1.1.1.1", cs2); login.TLSVersion != "TLS 1.2" || login.TLSGroup != "X25519" {
+		t.Fatalf("replace = %+v", login)
+	}
+	if got := openStoreForTest(t, dir, clock).List()[0]; got.TLSVersion != "TLS 1.3" {
+		t.Fatalf("write inside a minute changed the file: %+v", got)
 	}
 }
 

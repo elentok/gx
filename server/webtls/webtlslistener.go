@@ -20,6 +20,9 @@ const tlsRecordHandshake = 0x16
 // webSniffTimeout bounds how long a silent connection may hold its first byte back.
 const webSniffTimeout = 10 * time.Second
 
+// webHandshakeTimeout bounds the TLS handshake the sniff listener runs itself.
+const webHandshakeTimeout = 10 * time.Second
+
 // Certs serves the web leaf and re-issues it from the same root, so no
 // device re-trusts anything. It re-issues at start, on an allowed-hosts reload,
 // and in GetCertificate when a connection needs a name the leaf lacks or the
@@ -177,13 +180,24 @@ func InterfaceIPs() []net.IP {
 // byte is not a TLS handshake stays plain, and the handler redirects it.
 type sniffListener struct {
 	net.Listener
-	cfg   *tls.Config
-	conns chan net.Conn
-	done  chan struct{}
+	cfg *tls.Config
+	// strict, when set, picks strictCfg over cfg once per connection.
+	strict           func() bool
+	strictCfg        *tls.Config
+	handshakeTimeout time.Duration
+	log              *slog.Logger
+	sink             FailureSink
+	conns            chan net.Conn
+	done             chan struct{}
 }
 
-func NewSniffListener(ln net.Listener, cfg *tls.Config) *sniffListener {
-	l := &sniffListener{Listener: ln, cfg: cfg, conns: make(chan net.Conn), done: make(chan struct{})}
+// NewSniffListener serves cfg, or strictCfg while strict reports true. strict
+// is read once per TLS connection, so a flip applies to the next one.
+func NewSniffListener(ln net.Listener, cfg, strictCfg *tls.Config, strict func() bool, log *slog.Logger, opts ...SniffOption) *sniffListener {
+	l := &sniffListener{Listener: ln, cfg: withHelloRecorder(cfg), strictCfg: withHelloRecorder(strictCfg), strict: strict, log: log, handshakeTimeout: webHandshakeTimeout, conns: make(chan net.Conn), done: make(chan struct{})}
+	for _, o := range opts {
+		o(l)
+	}
 	go l.acceptLoop()
 	return l
 }
@@ -207,11 +221,24 @@ func (l *sniffListener) sniff(c net.Conn) {
 		c.Close()
 		return
 	}
-	_ = c.SetReadDeadline(time.Time{})
-	var out net.Conn = &bufferedConn{Conn: c, r: br}
+	bc := &bufferedConn{Conn: c, r: br}
+	var out net.Conn = bc
 	if first[0] == tlsRecordHandshake {
-		out = tls.Server(out, l.cfg)
+		cfg, strict := l.cfg, false
+		if l.strict != nil && l.strict() {
+			cfg, strict = l.strictCfg, true
+		}
+		// The sniff deadline stays in force as the handshake deadline.
+		_ = c.SetDeadline(time.Now().Add(l.handshakeTimeout))
+		tc := tls.Server(out, cfg)
+		if err := tc.Handshake(); err != nil {
+			l.recordFailure(c, err, bc.hello, strict)
+			c.Close()
+			return
+		}
+		out = tc
 	}
+	_ = c.SetDeadline(time.Time{})
 	select {
 	case l.conns <- out:
 	case <-l.done:
@@ -232,6 +259,26 @@ func (l *sniffListener) Accept() (net.Conn, error) {
 type bufferedConn struct {
 	net.Conn
 	r *bufio.Reader
+	// hello holds the offered versions and groups, set by recordHello during the handshake.
+	hello *tls.ClientHelloInfo
+}
+
+// recordHello is each prebuilt config's GetConfigForClient. It runs once per
+// connection and keeps the hello on the conn that tls.Server was given.
+func recordHello(h *tls.ClientHelloInfo) (*tls.Config, error) {
+	if bc, ok := h.Conn.(*bufferedConn); ok {
+		bc.hello = &tls.ClientHelloInfo{SupportedVersions: h.SupportedVersions, SupportedCurves: h.SupportedCurves}
+	}
+	return nil, nil
+}
+
+func withHelloRecorder(cfg *tls.Config) *tls.Config {
+	if cfg == nil {
+		return nil
+	}
+	cfg = cfg.Clone()
+	cfg.GetConfigForClient = recordHello
+	return cfg
 }
 
 func (c *bufferedConn) Read(p []byte) (int, error) { return c.r.Read(p) }

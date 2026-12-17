@@ -24,7 +24,7 @@ notification-channels.telegram.enabled notification-channels.telegram.kinds
 notification-channels.slack.enabled notification-channels.slack.kinds
 notification-channels.push.enabled notification-channels.push.kinds
 server.log-retention server.watch-config server.recently-finished
-server.web.allowed-hosts server.web.files.roots server.web.totp server.web.vi-escape server.web.leader-key-mac server.web.leader-key server.web.push-contact-email server.web.dev-frontend server.web.dev-dir
+server.web.allowed-hosts server.web.files.roots server.web.totp server.web.strict-tls server.web.vi-escape server.web.leader-key-mac server.web.leader-key server.web.push-contact-email server.web.dev-frontend server.web.dev-dir
 cpu-watchdog.enabled cpu-watchdog.threshold-percent cpu-watchdog.sustain cpu-watchdog.cooldown
 watchdog.max-tree-processes watchdog.hard-max-tree-processes watchdog.interval watchdog.ulimit-headroom
 disk-space.warn-below disk-space.clean-below disk-space.cleanup-command

@@ -19,6 +19,7 @@ var labels = map[string]string{
 	"server.web.dev-frontend":                   "Dev mode",
 	"server.web.dev-dir":                        "Dev checkout path",
 	"server.web.totp":                           "Require one-time code",
+	"server.web.strict-tls":                     "Strict HTTPS",
 	"server.web.vi-escape":                      "Vi escape sequence",
 	"server.web.leader-key-mac":                 "Leader key (Mac)",
 	"server.web.leader-key":                     "Leader key (other platforms)",

@@ -14,7 +14,7 @@ import {
 import type { AuthState } from "./auth/authState"
 import { noteCatchAll } from "./routeSpans"
 import { AppShell } from "./shell/AppShell"
-import type { FetchLogins } from "./settings/logins"
+import type { FetchLogins, FetchLoginsPage } from "./settings/logins"
 import type { FetchSettings } from "./settings/settingsApi"
 import { sectionPath } from "./settings/SettingsShell"
 import type { PostSubagentWatch } from "./agents/subagentWatch"
@@ -336,6 +336,7 @@ export interface RouteFetchers {
   fixAgent?: FixAgent
   authState?: () => Promise<AuthState>
   logins?: FetchLogins
+  loginsPage?: FetchLoginsPage
   settings?: FetchSettings
   signOut?: () => void | Promise<void>
   fileResolve?: FetchFileResolve
@@ -486,7 +487,7 @@ function pageRoutes(fetchers: RouteFetchers): RouteObject[] {
     { path: "/settings/s/:section", element: settingsPage },
     { path: "/settings/p/:project", element: settingsPage },
     { path: "/settings/p/:project/s/:section", element: settingsPage },
-    { path: "/settings/logins", element: <WebLoginsPage fetchList={fetchers.logins} /> },
+    { path: "/settings/logins", element: <WebLoginsPage fetchPage={fetchers.loginsPage} /> },
     {
       path: "/settings/logins/:id",
       element: <WebLoginPage fetchList={fetchers.logins} signOut={fetchers.signOut} />,
