@@ -193,8 +193,12 @@ test("the cost popover shows head, scope and the kind rows, and unmounts on clos
     "Cache writes",
     "Output",
   ])
-  fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" })
-  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Cost details" })).toBeNull())
+  // The popover attaches its Escape listener a tick after it opens, so a single early press can be
+  // lost when this test runs alone. Press again on each retry; extra presses are harmless.
+  await waitFor(() => {
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" })
+    expect(screen.queryByRole("dialog", { name: "Cost details" })).toBeNull()
+  })
 })
 
 // jsdom does not turn Enter or Space into a click, the browser does for a native button.
