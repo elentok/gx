@@ -27,6 +27,7 @@ export function useSessionHistory({
   images,
   box,
   calls = {},
+  quiet = false,
 }: {
   enabled: boolean
   sessionId: string
@@ -35,6 +36,7 @@ export function useSessionHistory({
   images: ComposerImages
   box: RefObject<HTMLElement | null>
   calls?: HistoryCalls
+  quiet?: boolean
 }) {
   const wide = useWide()
   const { list, pick = postComposerPick } = calls
@@ -89,7 +91,8 @@ export function useSessionHistory({
   const button = enabled ? (
     <Button
       type="button"
-      emphasis="secondary"
+      emphasis={quiet ? "ghost" : "secondary"}
+      tone={quiet ? "muted" : undefined}
       aria-label="History"
       title={wide ? undefined : "History"}
       {...(wide ? {} : { w: "44px", h: "44px", px: "0", justifyContent: "center", flex: "none" })}

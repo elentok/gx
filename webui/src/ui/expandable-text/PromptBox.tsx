@@ -44,6 +44,8 @@ interface FieldProps {
   note?: { text: string; red?: boolean } | null
   /** A line inside the box, under the text and the note. */
   footer?: ReactNode
+  /** An action row inside the box, below the footer. */
+  actions?: ReactNode
   /** The `data-mock-part` name the mock check finds the frame by. */
   mockPart?: string
 }
@@ -135,6 +137,7 @@ function Field({
   menu,
   note,
   footer,
+  actions,
   mockPart,
 }: Omit<FieldProps, "completion"> & { menu?: EditorMenu }) {
   const big = useBigPrompt()
@@ -294,6 +297,7 @@ function Field({
       <PromptFooter vi={wantEditor} mode={mode} disabled={disabled} note={note}>
         {footer}
       </PromptFooter>
+      {actions}
       {!selection && menu?.menu}
       {selection && (
         <LargeEditor

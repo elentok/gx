@@ -42,6 +42,7 @@ function render(
     historyCalls?: HistoryCalls
     nextCall?: NextPromptCall
     onSent?: (text: string, images: string[], queued?: boolean) => void
+    pinnedWorking?: boolean
   } = {},
 ) {
   return renderThemed(
@@ -56,6 +57,7 @@ function render(
             historyCalls={over.historyCalls}
             nextCall={over.nextCall}
             onSent={over.onSent}
+            pinnedWorking={over.pinnedWorking}
           />
         </WideContext.Provider>
       </MemoryRouter>
@@ -818,16 +820,52 @@ test("after Edit the box holds the Next prompt's images with its own; the send l
   expect(screen.getByText("11 of 10 images")).toBeTruthy()
 })
 
-test("on a phone the strip and the Interrupt and Send next row are full width with 44px buttons", () => {
+test("the phone Working composer puts its actions below the metadata and Interrupt beside status", async () => {
+  const post = vi.fn<PostPrompt>(async () => ok)
+  render({
+    s: working({ next: joinedNext, offers_history: true, model: "claude-opus-4-7" }),
+    wide: false,
+    pinnedWorking: true,
+    reason: "Composer note",
+    post,
+  })
+  const frame = box().closest<HTMLElement>('[data-mock-part="prompt-box"]')!
+  const next = within(frame).getByRole<HTMLButtonElement>("button", { name: "Send next" })
+  const metadata = within(frame).getByText("Claude Opus 4.7")
+  expect(within(frame).getByText("Composer note")).toBeTruthy()
+  expect(metadata.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  for (const name of ["Add image", "History", "Send next"]) {
+    const b = within(frame).getByRole("button", { name })
+    expect(getComputedStyle(b).height).toBe("44px")
+  }
+  const composer = screen.getByRole("form", { name: "Composer" })
+  const status = within(composer).getByRole("status")
+  const interrupt = within(status.parentElement!).getByRole("button", { name: "Interrupt" })
+  expect(status.textContent).toBe("Working")
+  expect(getComputedStyle(interrupt).height).toBe("44px")
+  expect(interrupt.getAttribute("data-emphasis")).toBe("ghost")
+  expect(composer.contains(screen.getByRole("group", { name: "Next prompt" }))).toBe(true)
+  expect(getComputedStyle(screen.getByRole("button", { name: "Edit" })).height).not.toBe("44px")
+  expect(next.disabled).toBe(true)
+  expect(next.getAttribute("data-tone")).toBe("muted")
+  fireEvent.change(box(), { target: { value: "More work" } })
+  expect(next.disabled).toBe(false)
+  expect(next.getAttribute("data-tone")).toBe("done")
+  fireEvent.click(next)
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(expect.objectContaining({ send_next: true })),
+  )
+})
+
+test("the fallback phone layout keeps Interrupt and Send next in an equal-width row", () => {
   render({ s: working({ next: joinedNext }), wide: false })
   const row = screen.getByTestId("phone-send-row")
   for (const name of ["Interrupt", "Send next"]) {
-    const b = within(row).getByRole("button", { name })
-    expect(getComputedStyle(b).height).toBe("44px")
-    expect(getComputedStyle(b).flexGrow).toBe("1")
+    const button = within(row).getByRole("button", { name })
+    expect(getComputedStyle(button).height).toBe("44px")
+    expect(getComputedStyle(button).flexGrow).toBe("1")
   }
   expect(screen.getByRole("group", { name: "Next prompt" }).parentElement).toBe(
     screen.getByRole("form", { name: "Composer" }),
   )
-  expect(getComputedStyle(screen.getByRole("button", { name: "Edit" })).height).not.toBe("44px")
 })

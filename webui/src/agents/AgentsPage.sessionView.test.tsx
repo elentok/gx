@@ -676,6 +676,8 @@ test.each<["phone" | "tablet", boolean]>([
 test("on a phone the Working card stays with the keyboard open until the turn ends", async () => {
   const { setSessions } = await openKeyboard("phone", true)
   expect(hidden(taskList())).toBe(false)
+  expect(screen.getByRole("status").textContent).toBe("Working")
+  expect(screen.queryByRole("button", { name: "Interrupt" })).toBeNull()
   setSessions([idle()])
   await waitFor(() => expect(hidden(taskList())).toBe(true))
 })
@@ -690,6 +692,64 @@ test("on a phone the Chat view keeps its Working card with the keyboard open", a
   resize(350)
   await waitFor(() => expect(hidden(heading)).toBe(true))
   expect(hidden(taskList())).toBe(false)
+})
+
+test("on a phone a plain Working status and Interrupt stay in the composer with the keyboard open", async () => {
+  const resize = fakeKeyboard()
+  render([working()], "/agents/s-1", true, chatOf(chat()))
+  const heading = await screen.findByRole("heading", { name: /one/ })
+  await screen.findByText("hello there")
+  act(() => screen.getByRole("textbox", { name: "Message" }).focus())
+  resize(350)
+  await waitFor(() => expect(hidden(heading)).toBe(true))
+  const composer = screen.getByRole("form", { name: "Composer" })
+  const frame = within(composer)
+    .getByRole("textbox", { name: "Message" })
+    .closest<HTMLElement>('[data-mock-part="prompt-box"]')!
+  const next = within(frame).getByRole<HTMLButtonElement>("button", { name: "Send next" })
+  expect(next.disabled).toBe(true)
+  expect(hidden(next)).toBe(false)
+  expect(screen.getAllByRole("status").map((el) => el.textContent)).toEqual(["Working"])
+  expect(within(composer).getByRole("status").textContent).toBe("Working")
+  const interrupt = within(composer).getByRole("button", { name: "Interrupt" })
+  expect(hidden(interrupt)).toBe(false)
+  fireEvent.click(interrupt)
+  expect(await screen.findByRole("alertdialog", { name: "Interrupt the agent?" })).toBeTruthy()
+})
+
+test.each([false, true])(
+  "phone Chat keeps tasks alongside the pinned Working status when a tool is in flight: %s",
+  async (toolRunning) => {
+    fakeKeyboard()
+    render(
+      [working()],
+      "/agents/s-1",
+      true,
+      chatOf(
+        chat({
+          current: toolRunning ? { kind: "shell", label: "make test" } : undefined,
+          tasks: [{ kind: "shell", label: "tail -f", started_at: new Date().toISOString() }],
+        }),
+      ),
+    )
+    expect(await screen.findByRole("list", { name: "Tasks" })).toBeTruthy()
+    expect(screen.getAllByRole("status").filter((el) => el.textContent === "Working")).toHaveLength(
+      1,
+    )
+    if (toolRunning) expect(screen.getByText(/running shell: make test/)).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Interrupt" })).toBeTruthy()
+  },
+)
+
+test("a locked phone composer keeps the chat's Working status", async () => {
+  fakeKeyboard()
+  render([{ ...working(), queue: true }], "/agents/s-1", true, chatOf(chat()))
+  expect(await screen.findByText("Composer off")).toBeTruthy()
+  const status = await screen.findByRole("status")
+  expect(status.textContent).toBe("Working")
+  const composer = screen.getByRole("form", { name: "Composer" })
+  expect(composer.contains(status)).toBe(false)
+  expect(within(composer).queryByRole("button", { name: "Interrupt" })).toBeNull()
 })
 
 // Opens a chat whose card can arrive later: `arrive` lists it and has the page read the chat again.

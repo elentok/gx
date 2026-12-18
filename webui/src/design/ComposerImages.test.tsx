@@ -1,4 +1,12 @@
-import { act, cleanup, fireEvent, renderHook, screen, waitFor } from "@testing-library/react"
+import {
+  act,
+  cleanup,
+  fireEvent,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react"
 import { afterEach, expect, test, vi } from "vitest"
 import { renderThemed } from "../ui/render"
 import { DeviceContext } from "../useWide"
@@ -92,6 +100,34 @@ test("the hidden input feeds the same attach function and has no capture", () =>
   const file = png()
   fireEvent.change(input, { target: { files: [file] } })
   expect(s.addFiles).toHaveBeenCalledWith([file])
+})
+
+test("inset image actions retain status, file input, paste and drop", () => {
+  const s = state([ready("a")])
+  renderThemed(
+    <ComposerImages state={s} send={<button type="button">Send</button>} tall>
+      {(actions) => (
+        <fieldset>
+          <legend>Prompt</legend>
+          <textarea aria-label="Message" />
+          {actions}
+        </fieldset>
+      )}
+    </ComposerImages>,
+  )
+  const prompt = within(screen.getByRole("group", { name: "Prompt" }))
+  expect(prompt.getByText("1 of 10 images")).toBeTruthy()
+  const input = prompt.getByTestId("image-input")
+  const clickInput = vi.spyOn(input, "click")
+  fireEvent.click(prompt.getByRole("button", { name: "Add image" }))
+  expect(clickInput).toHaveBeenCalledOnce()
+  const file = png()
+  fireEvent.change(input, { target: { files: [file] } })
+  const textarea = prompt.getByRole("textbox", { name: "Message" })
+  fireEvent.paste(textarea, { clipboardData: { files: [file] } })
+  fireEvent.drop(textarea, { dataTransfer: { files: [file], types: ["Files"] } })
+  expect(s.addFiles).toHaveBeenCalledTimes(3)
+  expect(s.addFiles).toHaveBeenLastCalledWith([file])
 })
 
 test.each([

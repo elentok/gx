@@ -188,6 +188,10 @@ export function SessionView({
   const { connected } = useConnectionState(conn)
   const chatty = hasChat(session.harness)
   const { kind, locked, unlock } = useComposerUnlock(session)
+  const wide = useWide()
+  const composerLocked = locked && !session.login_hold
+  const pinnedWorking =
+    !wide && chatty && !composerLocked && session.status.state === "working" && !promptable(session)
   const [confirming, setConfirming] = useState(false)
   const {
     detail: chat,
@@ -243,7 +247,13 @@ export function SessionView({
       />
       {chatty ? (
         shown ? (
-          <AgentChat session={session} chat={shown} refetch={refetch} view={chatView} />
+          <AgentChat
+            session={session}
+            chat={shown}
+            refetch={refetch}
+            view={chatView}
+            pinnedWorking={pinnedWorking}
+          />
         ) : (
           // Fills the chat area while it loads, so the composer stays at the bottom instead of jumping down.
           <Box
@@ -282,6 +292,7 @@ export function SessionView({
       >
         <AgentComposer
           session={historyCleared ? { ...session, usage: undefined } : session}
+          pinnedWorking={pinnedWorking}
           onInterruptConfirm={chatView.onInterruptConfirm}
           connected={connected && chatty && !locked && !session.login_hold}
           lastMessage={chat?.messages.at(-1)?.id}
@@ -308,7 +319,7 @@ export function SessionView({
           }}
           reason={composerReason(session, connected)}
           // A held agent gets the plain box, off: turning it on would still send nothing.
-          onUnlock={locked && !session.login_hold ? () => setConfirming(true) : undefined}
+          onUnlock={composerLocked ? () => setConfirming(true) : undefined}
         />
       </Box>
     </Box>

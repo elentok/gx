@@ -261,6 +261,8 @@ function TaskRow({
  */
 type WorkingCardProps = Pick<SessionChatResponse, "tasks" | "current" | "others"> & {
   working?: WorkingStep
+  /** Chat already shows the Working status. Keep the card for tasks. */
+  tasksOnly?: boolean
   sessionId: string
 }
 
@@ -268,7 +270,14 @@ export function WorkingCard(props: WorkingCardProps) {
   return <SessionWorkingCard key={props.sessionId} {...props} />
 }
 
-function SessionWorkingCard({ working, tasks = [], current, others, sessionId }: WorkingCardProps) {
+function SessionWorkingCard({
+  working,
+  tasks = [],
+  current,
+  others,
+  sessionId,
+  tasksOnly,
+}: WorkingCardProps) {
   const storageKey = `gx.working-card.v1.${sessionId}`
   const [level, setLevel] = useState<FoldLevel>(() => readLevel(storageKey))
   const hasTasks = tasks.length > 0
@@ -289,7 +298,8 @@ function SessionWorkingCard({ working, tasks = [], current, others, sessionId }:
     const id = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(id)
   }, [anyRunning])
-  if (!working && !hasTasks) return null
+  const workingHeader = tasksOnly ? undefined : working
+  if (!workingHeader && !hasTasks) return null
   let subagents = 0
   let finished = 0
   const rowPart = (t: SessionTask) => {
@@ -331,7 +341,7 @@ function SessionWorkingCard({ working, tasks = [], current, others, sessionId }:
   const rowList = orderRows(withKeys(tasks, taskKey)).filter(({ item }) =>
     level === "full" ? true : !item.finished,
   )
-  const summaryOnly = !working && level === "summary" && counts.running === 0
+  const summaryOnly = !workingHeader && level === "summary" && counts.running === 0
   const showSummary = level === "summary" && counts.ended > 0
   const showList = showRunning && rowList.length > 0
   const idleTitle =
@@ -349,9 +359,9 @@ function SessionWorkingCard({ working, tasks = [], current, others, sessionId }:
   return (
     <Card tone="muted" live={!!working} maxHeight="40dvh" data-mock-part="working-card">
       <Box display="flex" alignItems="center" gap="2" data-mock-part="header">
-        {working ? (
+        {workingHeader ? (
           <>
-            <WorkingRow {...working} current={current} others={others} inCard />
+            <WorkingRow {...workingHeader} current={current} others={others} inCard />
             {hasTasks && level === "line" && (
               <Text as="span" fontSize="xs" color="text.dim" flex="0 1 auto" {...ELLIPSIS}>
                 {countsText(counts)}

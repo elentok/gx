@@ -1,5 +1,6 @@
 import { Spinner } from "@chakra-ui/react"
 import { useEffect, useRef, useState, type ComponentProps } from "react"
+import { LuHand } from "react-icons/lu"
 import { Button } from "../ui/button/Button"
 import { useWide } from "../useWide"
 import { escOpensInterrupt } from "./escOpensInterrupt"
@@ -12,6 +13,7 @@ export function InterruptControl({
   onInterrupt,
   buttonProps,
   onConfirmOpen,
+  quiet = false,
 }: {
   /** Told while the confirm is open. Must be stable. */
   onConfirmOpen?: (open: boolean) => void
@@ -20,6 +22,8 @@ export function InterruptControl({
   pending: boolean
   /** Runs once the confirm is accepted; only called while connected. */
   onInterrupt: () => Promise<unknown>
+  /** The inline action beside the mobile Working status. */
+  quiet?: boolean
   /** Layout props for the button (the Design composer's slot). */
   buttonProps?: Partial<Omit<ComponentProps<typeof Button>, "ref">>
 }) {
@@ -49,14 +53,15 @@ export function InterruptControl({
     <>
       <Button
         ref={ref}
-        emphasis="secondary"
+        emphasis={quiet ? "ghost" : "secondary"}
+        tone={quiet ? "muted" : undefined}
         {...buttonProps}
         disabled={disabled}
         title={wide ? "Interrupt (Esc)" : undefined}
         aria-expanded={open !== false}
         onClick={() => setOpen(open ? false : "click")}
       >
-        {pending && <Spinner size="sm" />}
+        {pending ? <Spinner size="sm" /> : quiet && <LuHand size={16} aria-hidden="true" />}
         Interrupt
       </Button>
       <InterruptPopover

@@ -1,11 +1,13 @@
 import { Box, Spinner } from "@chakra-ui/react"
-import { useRef } from "react"
+import { useRef, type ReactNode } from "react"
+import { LuSend } from "react-icons/lu"
 import { codexSkillHint } from "../design/chat"
 import { FooterLine } from "../design/FooterLine"
 import { ComposerImages } from "../design/ComposerImages"
 import { InterruptControl } from "../design/InterruptControl"
 import { NextPromptStrip } from "../design/NextPromptStrip"
 import { MovedNote } from "../design/MovedNote"
+import { WorkingRow } from "../design/WorkingRow"
 import { useNextPrompt } from "../design/useNextPrompt"
 import {
   postInterruptSession,
@@ -41,9 +43,12 @@ export function AgentComposer({
   historyCalls,
   onUnlock,
   onInterruptConfirm,
+  pinnedWorking = false,
 }: {
   /** Told while the Interrupt confirm is open. */
   onInterruptConfirm?: (open: boolean) => void
+  /** The phone Chat layout pins Working and Interrupt above the prompt. */
+  pinnedWorking?: boolean
   session: SessionInfo
   lastMessage?: string
   connected: boolean
@@ -99,6 +104,7 @@ export function AgentComposer({
     images,
     box,
     calls: historyCalls,
+    quiet: pinnedWorking,
   })
   const canSend = images.canSend(text)
   const sentWith = (queued: boolean) => () => {
@@ -123,29 +129,45 @@ export function AgentComposer({
     setText(value)
   }
 
-  // On a phone the two buttons take half of a full-width row each, under the box.
+  // The fallback phone layout gives both actions equal space below the box.
   const half = wide ? undefined : { flex: "1" }
+  const interruptButton = (
+    <InterruptControl
+      connected={connected}
+      pending={pending}
+      quiet={pinnedWorking}
+      buttonProps={
+        pinnedWorking
+          ? { ...phoneHeight, size: "sm", px: "2", flexShrink: "0" }
+          : { ...phoneHeight, ...half }
+      }
+      onConfirmOpen={onInterruptConfirm}
+      onInterrupt={() => write(() => interrupt({ id: session.id, state: stateToken(session) }))}
+    />
+  )
+  const nextDisabled = !nextEnabled || !canSend
+  const nextButton = offersNext && (
+    <Button
+      {...phoneHeight}
+      {...(pinnedWorking
+        ? {
+            size: "sm",
+            flexShrink: "0",
+            ...(nextDisabled && { emphasis: "secondary", tone: "muted" }),
+          }
+        : half)}
+      data-mock-part="send-next"
+      disabled={nextDisabled}
+      onClick={sendNextText}
+    >
+      {pending ? <Spinner size="sm" /> : pinnedWorking && <LuSend size={16} aria-hidden="true" />}
+      Send next
+    </Button>
+  )
   const workingButtons = (
     <>
-      <InterruptControl
-        connected={connected}
-        pending={pending}
-        buttonProps={{ ...phoneHeight, ...half }}
-        onConfirmOpen={onInterruptConfirm}
-        onInterrupt={() => write(() => interrupt({ id: session.id, state: stateToken(session) }))}
-      />
-      {offersNext && (
-        <Button
-          {...phoneHeight}
-          {...half}
-          data-mock-part="send-next"
-          disabled={!nextEnabled || !canSend}
-          onClick={sendNextText}
-        >
-          {pending && <Spinner size="sm" />}
-          Send next
-        </Button>
-      )}
+      {interruptButton}
+      {nextButton}
     </>
   )
 
@@ -161,6 +183,47 @@ export function AgentComposer({
         : hint
           ? { text: hint, red: false }
           : undefined
+  const prompt = (actions?: ReactNode) => (
+    <>
+      {moved && <MovedNote />}
+      <PromptBox
+        rows={wide ? 3 : 2}
+        mockPart="prompt-box"
+        label="Message"
+        name="chat-message"
+        title={`Message to ${session.name || session.id}`}
+        placeholder={
+          session.status.state === "exited" || next?.held
+            ? "Message the agent"
+            : "Message the agent. It sends when the agent is idle."
+        }
+        value={text}
+        onChange={edit}
+        onSubmit={onSubmit}
+        note={line ?? null}
+        footer={<FooterLine session={session} />}
+        actions={
+          actions && (
+            <Box
+              data-testid="phone-send-row"
+              borderTopWidth="1px"
+              borderColor="hairline"
+              px="2"
+              pt="1"
+              pb="1.5"
+            >
+              {actions}
+            </Box>
+          )
+        }
+        completion={{
+          target: { sessionId: session.id },
+          harness: session.harness,
+          off: !enabled && !nextEnabled,
+        }}
+      />
+    </>
+  )
 
   return (
     <Box
@@ -177,6 +240,24 @@ export function AgentComposer({
       aria-label="Composer"
       data-mock-part="composer"
     >
+      {pinnedWorking && (
+        <Box
+          display="flex"
+          alignItems="center"
+          justifyContent="space-between"
+          gap="2"
+          ps="3"
+          pe="1"
+          minH="46px"
+          bg="surface.raised"
+          borderWidth="1px"
+          borderColor="hairline"
+          borderRadius="box"
+        >
+          <WorkingRow />
+          {interruptButton}
+        </Box>
+      )}
       {next && (
         <NextPromptStrip
           sessionId={session.id}
@@ -197,9 +278,11 @@ export function AgentComposer({
             afterAdd={history.button}
             send={
               working ? (
-                !wide ? null : (
+                pinnedWorking ? (
+                  nextButton
+                ) : wide ? (
                   workingButtons
-                )
+                ) : null
               ) : (
                 <Button {...phoneHeight} disabled={!enabled || !canSend} onClick={sendText}>
                   {pending && <Spinner size="sm" />}
@@ -208,31 +291,9 @@ export function AgentComposer({
               )
             }
           >
-            {moved && <MovedNote />}
-            <PromptBox
-              rows={wide ? 3 : 2}
-              mockPart="prompt-box"
-              label="Message"
-              name="chat-message"
-              title={`Message to ${session.name || session.id}`}
-              placeholder={
-                session.status.state === "exited" || next?.held
-                  ? "Message the agent"
-                  : "Message the agent. It sends when the agent is idle."
-              }
-              value={text}
-              onChange={edit}
-              onSubmit={onSubmit}
-              note={line ?? null}
-              footer={<FooterLine session={session} />}
-              completion={{
-                target: { sessionId: session.id },
-                harness: session.harness,
-                off: !enabled && !nextEnabled,
-              }}
-            />
+            {pinnedWorking ? prompt : prompt()}
           </ComposerImages>
-          {working && !wide && (
+          {working && !wide && !pinnedWorking && (
             <Box display="flex" gap="2" data-testid="phone-send-row">
               {workingButtons}
             </Box>

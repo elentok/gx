@@ -26,14 +26,23 @@ function lineText(state: State): { text: string; red: boolean } | undefined {
 export const useAttachIcon = (): boolean => true
 
 /** The attach button for `useAttachIcon`; the New Design sheet reuses it. */
-export function AttachButton({ onClick, tall = false }: { onClick: () => void; tall?: boolean }) {
+export function AttachButton({
+  onClick,
+  tall = false,
+  quiet = false,
+}: {
+  onClick: () => void
+  tall?: boolean
+  quiet?: boolean
+}) {
   // Square, as tall as the buttons beside it: 44px in a phone's tall row, else a 40px button.
   const side = tall ? "44px" : "40px"
   const icon = useAttachIcon()
   return (
     <Button
       type="button"
-      emphasis="secondary"
+      emphasis={quiet ? "ghost" : "secondary"}
+      tone={quiet ? "muted" : undefined}
       aria-label="Add image"
       title={icon ? "Add image" : undefined}
       {...(icon ? { w: side, h: side, px: "0", justifyContent: "center" } : {})}
@@ -63,7 +72,8 @@ export function ComposerImages({
   /** A dim line between the text box and the button row; leave it out when the box carries it. */
   footer?: ReactNode
   state: State
-  children: ReactNode
+  /** Pass a render function to put the image actions inside the text box. */
+  children: ReactNode | ((actions: ReactNode) => ReactNode)
   send: ReactNode
   /** Sits right next to Add, before the status line. */
   afterAdd?: ReactNode
@@ -90,6 +100,32 @@ export function ComposerImages({
     void state.addFiles(files)
   }
   const line = lineText(state)
+  const inset = typeof children === "function"
+  const status = line && (
+    <Box fontSize="sm" color={line.red ? "tone.deadlocked.fg" : "text.dim"}>
+      {line.text}
+    </Box>
+  )
+  const row = (
+    <Box display="flex" gap={inset ? "1" : "2"} alignItems="center">
+      <AttachButton tall={tall} quiet={inset} onClick={() => input.current?.click()} />
+      <input
+        ref={input}
+        type="file"
+        accept="image/*"
+        multiple
+        hidden
+        data-testid="image-input"
+        onChange={(e) => {
+          void state.addFiles(imageFiles(e.target.files))
+          e.target.value = ""
+        }}
+      />
+      {afterAdd}
+      {(!phone || inset) && <Box flex="1">{!inset && status}</Box>}
+      {send}
+    </Box>
+  )
   return (
     <Box
       display="flex"
@@ -102,35 +138,17 @@ export function ComposerImages({
       {state.images.length > 0 && (
         <ImageStrip images={state.images} onRetry={state.retry} onRemove={state.remove} />
       )}
-      {children}
+      {inset
+        ? children(
+            <>
+              {status}
+              {row}
+            </>,
+          )
+        : children}
       {footer}
-      {phone && line && (
-        <Box fontSize="sm" color={line.red ? "tone.deadlocked.fg" : "text.dim"}>
-          {line.text}
-        </Box>
-      )}
-      <Box display="flex" gap="2" alignItems="center">
-        <AttachButton tall={tall} onClick={() => input.current?.click()} />
-        <input
-          ref={input}
-          type="file"
-          accept="image/*"
-          multiple
-          hidden
-          data-testid="image-input"
-          onChange={(e) => {
-            void state.addFiles(imageFiles(e.target.files))
-            e.target.value = ""
-          }}
-        />
-        {afterAdd}
-        {!phone && (
-          <Box flex="1" fontSize="sm" color={line?.red ? "tone.deadlocked.fg" : "text.dim"}>
-            {line?.text}
-          </Box>
-        )}
-        {send}
-      </Box>
+      {phone && !inset && status}
+      {!inset && row}
     </Box>
   )
 }
