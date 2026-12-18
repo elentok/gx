@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/agentrunner"
+	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/nativerunner/proctable"
 )
 
@@ -95,12 +96,15 @@ func headlessAlive(procs proctable.ProcessTable, meta Meta) (bool, error) {
 	return pidAlive(procs, meta.PID, meta.PIDStart, meta.SessionID)
 }
 
-// ptyAlive reports whether both the holder and its claude still run, each
-// checked like headlessAlive. Losing either one leaves no usable agent.
+// ptyAlive reports whether both the holder and its agent still run.
 func ptyAlive(procs proctable.ProcessTable, meta Meta) (bool, error) {
 	live, err := pidAlive(procs, meta.HolderPID, meta.HolderPIDStart, meta.SessionID)
 	if err != nil || !live {
 		return false, err
+	}
+	if meta.Harness == harness.Codex {
+		// Codex has no session ID flag. The recorded start time still detects PID reuse.
+		return pidAlive(procs, meta.PID, meta.PIDStart, "")
 	}
 	return headlessAlive(procs, meta)
 }
