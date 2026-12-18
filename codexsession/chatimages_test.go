@@ -1,6 +1,7 @@
 package codexsession
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -70,6 +71,24 @@ func TestReadChat_ImageWrappersBecomeImages(t *testing.T) {
 	want := []transcript.ChatImage{{ID: "aa110000"}, {ID: "bb220000"}}
 	if !reflect.DeepEqual(msgs[0].Images, want) {
 		t.Errorf("images = %+v, want %+v", msgs[0].Images, want)
+	}
+}
+
+func TestReadChat_InlineImagesMatchSavedBytes(t *testing.T) {
+	dir := t.TempDir()
+	savedPNG(t, dir, "img-1-aa110000.png")
+	if err := os.WriteFile(filepath.Join(dir, "img-2-bb220000.png"), []byte("gif"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	inline := func(data string) map[string]string {
+		return map[string]string{"type": "input_image", "image_url": "data:image/png;base64," + base64.StdEncoding.EncodeToString([]byte(data))}
+	}
+
+	msgs := readImages(t, dir, imageUserLine(t, inline("gif"), inline("png"), inline("out"), inline("gif"), text("what are these")))
+
+	want := []transcript.ChatImage{{ID: "bb220000"}, {ID: "aa110000"}, {Placeholder: true}, {ID: "bb220000"}}
+	if len(msgs) != 1 || msgs[0].Text != "what are these" || !reflect.DeepEqual(msgs[0].Images, want) {
+		t.Fatalf("messages = %+v, want one prompt with images %+v", msgs, want)
 	}
 }
 

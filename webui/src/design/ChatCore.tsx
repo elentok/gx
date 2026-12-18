@@ -68,10 +68,10 @@ function ChatImageGrid({ images, sessionId }: { images: SessionChatImage[]; sess
       maxW="100%"
       aspectRatio={layout.aspectRatio}
     >
-      {shown.map((img, i) => (
+      {withKeys(shown, (img) => img.id ?? "").map(({ item: img, index: i, key }) => (
         <Box
           as="button"
-          key={img.id ?? `ph-${i}`}
+          key={key}
           aria-label={`Image ${i + 1} of ${images.length}`}
           onClick={() => setViewing(i)}
           gridRow={layout.tallFirst && i === 0 ? "1 / 3" : undefined}

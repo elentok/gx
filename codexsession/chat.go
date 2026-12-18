@@ -86,8 +86,9 @@ type chatRolloutLine struct {
 		Output     json.RawMessage `json:"output"`
 		CLIVersion string          `json:"cli_version"`
 		Content    []struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
+			Type     string          `json:"type"`
+			Text     string          `json:"text"`
+			ImageURL json.RawMessage `json:"image_url"`
 		} `json:"content"`
 	} `json:"payload"`
 }
@@ -245,7 +246,7 @@ func (cp *chatParser) addLine(line chatRolloutLine) {
 				}
 				if c.Type == "input_image" {
 					if !inImage {
-						images = append(images, transcript.ChatImage{Placeholder: true})
+						images = append(images, inlineImage(c.ImageURL, cp.imagesDir))
 					}
 					continue
 				}
