@@ -7,7 +7,7 @@ import { ComposerImages } from "../design/ComposerImages"
 import { InterruptControl } from "../design/InterruptControl"
 import { NextPromptStrip } from "../design/NextPromptStrip"
 import { MovedNote } from "../design/MovedNote"
-import { WorkingRow } from "../design/WorkingRow"
+import { WorkingCard } from "../design/WorkingCard"
 import { useNextPrompt } from "../design/useNextPrompt"
 import {
   postInterruptSession,
@@ -22,7 +22,7 @@ import { PromptBox } from "../ui/expandable-text/PromptBox"
 import type { PostPrompt } from "../design/prompt"
 import { usePromptSend } from "../design/usePromptSend"
 import { useComposerDraft } from "../drafts"
-import type { SessionInfo } from "../generated/server"
+import type { SessionChatResponse, SessionInfo } from "../generated/server"
 import { refusalText } from "../useWrite"
 import { useWide } from "../useWide"
 import { Button } from "../ui/button/Button"
@@ -43,12 +43,14 @@ export function AgentComposer({
   historyCalls,
   onUnlock,
   onInterruptConfirm,
-  pinnedWorking = false,
+  insetActions = false,
+  activity,
 }: {
   /** Told while the Interrupt confirm is open. */
   onInterruptConfirm?: (open: boolean) => void
-  /** The phone Chat layout pins Working and Interrupt above the prompt. */
-  pinnedWorking?: boolean
+  /** The phone Chat toolbar goes inside the prompt box. */
+  insetActions?: boolean
+  activity?: Pick<SessionChatResponse, "tasks" | "current" | "others">
   session: SessionInfo
   lastMessage?: string
   connected: boolean
@@ -83,6 +85,7 @@ export function AgentComposer({
   })
   // A Working session takes no plain send: Interrupt ends its turn and keeps the session.
   const working = session.status.state === "working" && !promptable(session)
+  const pinnedWorking = insetActions && working
   const offersNext = canSendNext(session)
   const {
     next,
@@ -104,7 +107,7 @@ export function AgentComposer({
     images,
     box,
     calls: historyCalls,
-    quiet: pinnedWorking,
+    quiet: insetActions,
   })
   const canSend = images.canSend(text)
   const sentWith = (queued: boolean) => () => {
@@ -138,36 +141,39 @@ export function AgentComposer({
       quiet={pinnedWorking}
       buttonProps={
         pinnedWorking
-          ? { ...phoneHeight, size: "sm", px: "2", flexShrink: "0" }
+          ? { ...phoneHeight, size: "sm", px: "2", flexShrink: "0", marginStart: "auto" }
           : { ...phoneHeight, ...half }
       }
       onConfirmOpen={onInterruptConfirm}
       onInterrupt={() => write(() => interrupt({ id: session.id, state: stateToken(session) }))}
     />
   )
-  const nextDisabled = !nextEnabled || !canSend
-  const nextButton = offersNext && (
+  const sendDisabled = !(working ? nextEnabled : enabled) || !canSend
+  const sendButton = (!working || offersNext) && (
     <Button
       {...phoneHeight}
-      {...(pinnedWorking
+      {...(insetActions
         ? {
             size: "sm",
+            w: "8em",
+            px: "2",
+            justifyContent: "center",
             flexShrink: "0",
-            ...(nextDisabled && { emphasis: "secondary", tone: "muted" }),
+            ...(sendDisabled && { emphasis: "secondary", tone: "muted" }),
           }
-        : half)}
-      data-mock-part="send-next"
-      disabled={nextDisabled}
-      onClick={sendNextText}
+        : working && half)}
+      data-mock-part={working ? "send-next" : undefined}
+      disabled={sendDisabled}
+      onClick={working ? sendNextText : sendText}
     >
-      {pending ? <Spinner size="sm" /> : pinnedWorking && <LuSend size={16} aria-hidden="true" />}
-      Send next
+      {pending ? <Spinner size="sm" /> : insetActions && <LuSend size={16} aria-hidden="true" />}
+      {working ? "Send next" : "Send"}
     </Button>
   )
   const workingButtons = (
     <>
       {interruptButton}
-      {nextButton}
+      {sendButton}
     </>
   )
 
@@ -240,23 +246,15 @@ export function AgentComposer({
       aria-label="Composer"
       data-mock-part="composer"
     >
-      {pinnedWorking && (
-        <Box
-          display="flex"
-          alignItems="center"
-          justifyContent="space-between"
-          gap="2"
-          ps="3"
-          pe="1"
-          minH="46px"
-          bg="surface.raised"
-          borderWidth="1px"
-          borderColor="hairline"
-          borderRadius="box"
-        >
-          <WorkingRow />
-          {interruptButton}
-        </Box>
+      {insetActions && (
+        <WorkingCard
+          sessionId={session.id}
+          working={pinnedWorking ? {} : undefined}
+          tasks={activity?.tasks}
+          current={activity?.current}
+          others={activity?.others}
+          action={pinnedWorking ? interruptButton : undefined}
+        />
       )}
       {next && (
         <NextPromptStrip
@@ -276,22 +274,9 @@ export function AgentComposer({
             gap="3"
             tall={!wide}
             afterAdd={history.button}
-            send={
-              working ? (
-                pinnedWorking ? (
-                  nextButton
-                ) : wide ? (
-                  workingButtons
-                ) : null
-              ) : (
-                <Button {...phoneHeight} disabled={!enabled || !canSend} onClick={sendText}>
-                  {pending && <Spinner size="sm" />}
-                  Send
-                </Button>
-              )
-            }
+            send={working && !insetActions ? (wide ? workingButtons : null) : sendButton}
           >
-            {pinnedWorking ? prompt : prompt()}
+            {insetActions ? prompt : prompt()}
           </ComposerImages>
           {working && !wide && !pinnedWorking && (
             <Box display="flex" gap="2" data-testid="phone-send-row">

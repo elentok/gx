@@ -190,8 +190,7 @@ export function SessionView({
   const { kind, locked, unlock } = useComposerUnlock(session)
   const wide = useWide()
   const composerLocked = locked && !session.login_hold
-  const pinnedWorking =
-    !wide && chatty && !composerLocked && session.status.state === "working" && !promptable(session)
+  const insetActions = !wide && chatty && !composerLocked
   const [confirming, setConfirming] = useState(false)
   const {
     detail: chat,
@@ -252,7 +251,7 @@ export function SessionView({
             chat={shown}
             refetch={refetch}
             view={chatView}
-            pinnedWorking={pinnedWorking}
+            workingCardInComposer={insetActions}
           />
         ) : (
           // Fills the chat area while it loads, so the composer stays at the bottom instead of jumping down.
@@ -292,7 +291,8 @@ export function SessionView({
       >
         <AgentComposer
           session={historyCleared ? { ...session, usage: undefined } : session}
-          pinnedWorking={pinnedWorking}
+          insetActions={insetActions}
+          activity={chatView.view === "chat" ? (shown ?? undefined) : undefined}
           onInterruptConfirm={chatView.onInterruptConfirm}
           connected={connected && chatty && !locked && !session.login_hold}
           lastMessage={chat?.messages.at(-1)?.id}

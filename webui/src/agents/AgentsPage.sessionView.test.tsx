@@ -710,15 +710,16 @@ test("on a phone a plain Working status and Interrupt stay in the composer with 
   expect(next.disabled).toBe(true)
   expect(hidden(next)).toBe(false)
   expect(screen.getAllByRole("status").map((el) => el.textContent)).toEqual(["Working"])
-  expect(within(composer).getByRole("status").textContent).toBe("Working")
-  const interrupt = within(composer).getByRole("button", { name: "Interrupt" })
+  const card = composer.querySelector<HTMLElement>('[data-mock-part="working-card"]')!
+  expect(within(card).getByRole("status").textContent).toBe("Working")
+  const interrupt = within(card).getByRole("button", { name: "Interrupt" })
   expect(hidden(interrupt)).toBe(false)
   fireEvent.click(interrupt)
   expect(await screen.findByRole("alertdialog", { name: "Interrupt the agent?" })).toBeTruthy()
 })
 
 test.each([false, true])(
-  "phone Chat keeps tasks alongside the pinned Working status when a tool is in flight: %s",
+  "phone Chat keeps tasks and Interrupt in one Working card (tool running: %s)",
   async (toolRunning) => {
     fakeKeyboard()
     render(
@@ -732,12 +733,14 @@ test.each([false, true])(
         }),
       ),
     )
-    expect(await screen.findByRole("list", { name: "Tasks" })).toBeTruthy()
-    expect(screen.getAllByRole("status").filter((el) => el.textContent === "Working")).toHaveLength(
-      1,
-    )
-    if (toolRunning) expect(screen.getByText(/running shell: make test/)).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Interrupt" })).toBeTruthy()
+    const list = await screen.findByRole("list", { name: "Tasks" })
+    const card = list.closest<HTMLElement>('[data-mock-part="working-card"]')!
+    expect(document.querySelectorAll('[data-mock-part="working-card"]')).toHaveLength(1)
+    expect(screen.getByRole("form", { name: "Composer" }).contains(card)).toBe(true)
+    expect(screen.getAllByRole("status")).toEqual([within(card).getByRole("status")])
+    expect(within(card).getByText(/Working/)).toBeTruthy()
+    if (toolRunning) expect(within(card).getByText(/running shell: make test/)).toBeTruthy()
+    expect(within(card).getByRole("button", { name: "Interrupt" })).toBeTruthy()
   },
 )
 

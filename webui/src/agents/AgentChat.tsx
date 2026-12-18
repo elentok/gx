@@ -174,7 +174,7 @@ function sheetCoversBlock(kind: string, card?: QuestionCard): boolean {
  * Chat (the messages); the notices and cards show in both.
  */
 export function AgentChat({
-  pinnedWorking = false,
+  workingCardInComposer = false,
   session,
   chat,
   refetch,
@@ -195,7 +195,7 @@ export function AgentChat({
   chat: SessionChatResponse
   refetch: () => void
   view: AgentChatView
-  pinnedWorking?: boolean
+  workingCardInComposer?: boolean
 }) {
   const busy = turnRuns(session)
   const device = useDevice()
@@ -209,7 +209,6 @@ export function AgentChat({
   const working = (
     <WorkingCard
       working={busy ? {} : undefined}
-      tasksOnly={pinnedWorking && !questions && !chat.current}
       tasks={chat.tasks}
       current={chat.current}
       others={chat.others}
@@ -281,7 +280,7 @@ export function AgentChat({
               sessionId={session.id}
               end={<SwitchLine session={session} />}
               showTools
-              bottom={working}
+              bottom={workingCardInComposer ? undefined : working}
             />
             {session.first_prompt_pending && (
               <Text data-mock-part="starting" role="status" fontSize="sm" color="fg.muted">

@@ -1,4 +1,12 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { ChakraProvider } from "@chakra-ui/react"
+import {
+  cleanup,
+  fireEvent,
+  render as renderUi,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react"
 import { MemoryRouter } from "react-router"
 import { afterEach, expect, test, vi } from "vitest"
 import { ConnectionContext, type Connection } from "../connection"
@@ -7,6 +15,7 @@ import type { PostPrompt } from "../design/prompt"
 import type { SessionInfo } from "../generated/server"
 import { typeInLargeEditor } from "../ui/expandable-text/testing"
 import { renderThemed } from "../ui/render"
+import { system } from "../ui/theme"
 import { toaster } from "../ui/toaster"
 import { WideContext } from "../useWide"
 import type { HistoryCalls } from "../history/useSessionHistory"
@@ -42,7 +51,7 @@ function render(
     historyCalls?: HistoryCalls
     nextCall?: NextPromptCall
     onSent?: (text: string, images: string[], queued?: boolean) => void
-    pinnedWorking?: boolean
+    insetActions?: boolean
   } = {},
 ) {
   return renderThemed(
@@ -57,7 +66,7 @@ function render(
             historyCalls={over.historyCalls}
             nextCall={over.nextCall}
             onSent={over.onSent}
-            pinnedWorking={over.pinnedWorking}
+            insetActions={over.insetActions}
           />
         </WideContext.Provider>
       </MemoryRouter>
@@ -825,7 +834,7 @@ test("the phone Working composer puts its actions below the metadata and Interru
   render({
     s: working({ next: joinedNext, offers_history: true, model: "claude-opus-4-7" }),
     wide: false,
-    pinnedWorking: true,
+    insetActions: true,
     reason: "Composer note",
     post,
   })
@@ -855,6 +864,51 @@ test("the phone Working composer puts its actions below the metadata and Interru
   await waitFor(() =>
     expect(post).toHaveBeenCalledWith(expect.objectContaining({ send_next: true })),
   )
+})
+
+test("the mobile toolbar stays in place when Send next becomes Send", async () => {
+  const post = vi.fn<PostPrompt>(async () => ok)
+  const composer = (state: string) => (
+    <ConnectionContext.Provider value={conn}>
+      <MemoryRouter>
+        <WideContext.Provider value={false}>
+          <AgentComposer
+            session={{ ...session(state), offers_history: true }}
+            lastMessage="m1"
+            connected
+            insetActions
+            post={post}
+          />
+        </WideContext.Provider>
+      </MemoryRouter>
+    </ConnectionContext.Provider>
+  )
+  const { rerender } = renderUi(composer("working"), {
+    wrapper: ({ children }) => <ChakraProvider value={system}>{children}</ChakraProvider>,
+  })
+  const toolbar = screen.getByTestId("phone-send-row")
+  const attach = within(toolbar).getByRole("button", { name: "Add image" })
+  const history = within(toolbar).getByRole("button", { name: "History" })
+  const send = within(toolbar).getByRole("button", { name: "Send next" })
+  const width = getComputedStyle(send).width
+  expect(width).toBeTruthy()
+  fireEvent.change(box(), { target: { value: "Keep this draft" } })
+
+  rerender(composer("idle"))
+  expect(screen.getByTestId("phone-send-row")).toBe(toolbar)
+  expect(within(toolbar).getByRole("button", { name: "Add image" })).toBe(attach)
+  expect(within(toolbar).getByRole("button", { name: "History" })).toBe(history)
+  expect(within(toolbar).getByRole("button", { name: "Send" })).toBe(send)
+  expect(getComputedStyle(send).width).toBe(width)
+  expect(screen.queryByRole("button", { name: "Interrupt" })).toBeNull()
+  expect(box()).toHaveProperty("value", "Keep this draft")
+  fireEvent.click(send)
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      expect.objectContaining({ text: "Keep this draft", last_message: "m1" }),
+    ),
+  )
+  expect(post.mock.calls[0][0].send_next).toBeUndefined()
 })
 
 test("the fallback phone layout keeps Interrupt and Send next in an equal-width row", () => {
