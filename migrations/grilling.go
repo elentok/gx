@@ -46,6 +46,9 @@ func backfillGrilling(dirs config.Dirs, root string, dryRun bool) ([]tickets.Mig
 	var changes []tickets.MigrationChange
 	known := map[string]bool{}
 	for _, r := range recs {
+		if r.IsSession() {
+			continue
+		}
 		known[r.ID] = true
 		if r.Grilling != nil || r.Harness != string(harness.Claude) || !designRecord(root, project, r) {
 			continue

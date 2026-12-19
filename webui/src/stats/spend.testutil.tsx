@@ -4,7 +4,7 @@ import type { Window } from "../generated/server"
 import { appRoutes } from "../routes"
 import { renderThemed } from "../ui/render"
 import { type Device, DeviceContext } from "../useWide"
-import type { FetchSpend, Spend } from "./spend"
+import type { FetchSessions, FetchSpend, Spend } from "./spend"
 import { eventConn } from "./StatsPage.testutil"
 
 const hoursFromNow = (h: number) => new Date(Date.now() + h * 3600_000).toISOString()
@@ -86,8 +86,11 @@ export function renderSpend(
   fetchSpend: FetchSpend,
   device: Device = "desktop",
   path = "/stats/spend",
+  spendSessions?: FetchSessions,
 ) {
-  const router = createMemoryRouter(appRoutes({ spend: fetchSpend }), { initialEntries: [path] })
+  const router = createMemoryRouter(appRoutes({ spend: fetchSpend, spendSessions }), {
+    initialEntries: [path],
+  })
   const { conn, emit } = eventConn()
   renderThemed(
     <DeviceContext.Provider value={device}>

@@ -1,6 +1,6 @@
 import { Box, Text } from "@chakra-ui/react"
 import { exactMoney } from "../ui/stat-card/format"
-import { entryLabel, type SplitBy } from "./spendBars"
+import { entryLabel, type SplitBy, spikeTimes } from "./spendBars"
 import type { Geometry } from "./spendGeometry"
 
 const rangeClock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" })
@@ -20,7 +20,14 @@ export type TooltipSlot = {
   to: number
   total: number
   groups: Record<string, number>
+  spike?: boolean
 }
+
+/** A bar's time range, or its day on a daily chart. */
+export const slotRange = (slot: { from: number; to: number }, daily: boolean) =>
+  daily
+    ? dayLabel.format(slot.from)
+    : `${rangeClock.format(slot.from)} – ${rangeClock.format(slot.to)}`
 
 /** The hover box for one bar slot. `reading` is the limit percent there, if any. */
 export function Tooltip({
@@ -33,7 +40,9 @@ export function Tooltip({
   reading,
   split,
   labels,
+  usual = 0,
 }: {
+  usual?: number
   geo: Geometry
   slot: TooltipSlot
   order: string[]
@@ -60,11 +69,7 @@ export function Tooltip({
       fontSize="sm"
       pointerEvents="none"
     >
-      <Text>
-        {daily
-          ? dayLabel.format(slot.from)
-          : `${rangeClock.format(slot.from)} – ${rangeClock.format(slot.to)}`}
-      </Text>
+      <Text>{slotRange(slot, daily)}</Text>
       {order
         .filter((g) => (slot.groups[g] ?? 0) > 0)
         .map((g) => (
@@ -73,6 +78,12 @@ export function Tooltip({
           </Text>
         ))}
       <Text>Total {exactMoney(slot.total)}</Text>
+      {slot.spike && usual > 0 && (
+        <Text>
+          Spike: {exactMoney(slot.total)}, about {spikeTimes(slot.total, usual)} times the usual{" "}
+          {exactMoney(usual)} bar in this window
+        </Text>
+      )}
       {!range && <Text>Limit {reading === undefined ? "—" : `${Math.round(reading)}%`}</Text>}
     </Box>
   )

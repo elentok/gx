@@ -114,6 +114,7 @@ func (s *Stats) buildSpendRange(v *spendView, from, to string, now time.Time) (s
 // It returns the harness's spend over every group, which group does not filter.
 func fillRangeBars(win *statsspend.Window, st *spendstore.Store, harness string, unit time.Duration, now time.Time, endsToday, exact bool, v *spendView) (float64, error) {
 	var all float64
+	defer markSpikes(win)
 	index := map[string]*statsspend.Bar{}
 	at := win.Start
 	if unit == 24*time.Hour {

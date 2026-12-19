@@ -9,7 +9,7 @@ import {
   useSearchParams,
 } from "react-router"
 import { useWide } from "../useWide"
-import type { FetchSpend } from "./spend"
+import type { FetchSessions, FetchSpend } from "./spend"
 import { SpendPage } from "./SpendPage"
 import {
   DEFAULT_SECTION,
@@ -769,7 +769,9 @@ function Switcher({ slug, showPinned }: { slug: StatsSlug; showPinned: boolean }
   )
 }
 
-export function StatsPage(props: StatsProps & { fetchSpend?: FetchSpend }) {
+export function StatsPage(
+  props: StatsProps & { fetchSpend?: FetchSpend; fetchSessions?: FetchSessions },
+) {
   const { section } = useParams()
   const { search } = useLocation()
   if (section === undefined || !isSectionSlug(section)) {
@@ -780,7 +782,7 @@ export function StatsPage(props: StatsProps & { fetchSpend?: FetchSpend }) {
   // Spend has no pins loaded, so its switcher lists no Pinned entry.
   return section === "spend" ? (
     <Layout slug={section} hasPinned={false}>
-      <SpendPage fetchSpend={props.fetchSpend} />
+      <SpendPage fetchSpend={props.fetchSpend} fetchSessions={props.fetchSessions} />
     </Layout>
   ) : (
     <OldSections slug={section} {...props} />

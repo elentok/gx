@@ -7,10 +7,14 @@ export type BarSlot = {
   /** Start and end of the slot, clipped to the window. */
   from: number
   to: number
+  /** The bar's own start in ms, before clipping: the key the sessions read names. */
+  at: number
   /** True when the window starts or ends inside the slot. */
   partial: boolean
   groups: Record<string, number>
   total: number
+  /** The server marked this bar as far above the window's usual bar. */
+  spike: boolean
 }
 
 /** The bar size a card names: 15 and 60 minutes, or a day for a custom range over 14 dates. */
@@ -31,9 +35,11 @@ export function barSlots(w: Window): BarSlot[] {
     return {
       from,
       to,
+      at,
       partial: b.partial === true || from > at || to < at + size,
       groups: b.groups ?? {},
       total: b.dollars,
+      spike: b.spike === true,
     }
   })
 }
@@ -51,6 +57,9 @@ export function groupTotals(w: Window, split: SplitBy = "group"): [string, numbe
   const keys = split === "step" ? spent.sort() : orderedGroups(spent)
   return keys.map((g) => [g, sums[g]])
 }
+
+/** How many usual bars a spike bar is, rounded the same in the tooltip and the dialog chip. */
+export const spikeTimes = (total: number, usual: number) => Math.round(total / usual)
 
 /** The stored group `Other` is spend outside gx on Codex. */
 export const groupLabel = (harness: string, group: string) =>

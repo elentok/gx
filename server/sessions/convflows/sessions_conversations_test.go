@@ -95,8 +95,14 @@ func TestSessionConversations_SurviveRemoveAndSkipUnlinked(t *testing.T) {
 	}
 
 	h2, _, _, _, _ := startFakeSession(t)
-	if recs := recordsByID(t, h2.ConversationsDir); len(recs) != 0 {
-		t.Errorf("unlinked session recorded %+v; want none", recs)
+	recs := recordsByID(t, h2.ConversationsDir)
+	if len(recs) != 1 {
+		t.Fatalf("unlinked session recorded %+v; want exactly one record", recs)
+	}
+	for _, r := range recs {
+		if r.Kind != conversations.KindSession || r.Ticket != "" {
+			t.Errorf("unlinked record = %+v; want the session marker and no ticket", r)
+		}
 	}
 }
 

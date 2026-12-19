@@ -48,6 +48,44 @@ export interface Spend {
    * To after today): shown inline, with no windows.
    */
   error?: string;
+  /**
+   * Sessions is the read of one bar: only set when the request names a bar.
+   */
+  sessions?: Sessions;
+}
+/**
+ * Sessions are the sessions behind one bar: the bar range, its filtered
+ * dollars, the session count and one row per session. The rows add up to
+ * Dollars.
+ */
+export interface Sessions {
+  start: any /* time.Time */;
+  end: any /* time.Time */;
+  dollars: number /* float64 */;
+  count: number /* int */;
+  rows: Session[];
+}
+/**
+ * Session is one row: a session id (empty for the Unknown sessions row) with
+ * its name, link target (empty when none), Agent group, dollars in the bar and
+ * latest record time (zero when no record has a time). The web does the sort.
+ */
+export interface Session {
+  id: string;
+  name: string;
+  link: string;
+  group: string;
+  dollars: number /* float64 */;
+  latest: any /* time.Time */;
+  steps: SessionStep[];
+}
+/**
+ * SessionStep is the dollars a session spent in one step.
+ */
+export interface SessionStep {
+  key: string;
+  label: string;
+  dollars: number /* float64 */;
 }
 export const SplitGroup = "group";
 export const SplitStep = "step";
@@ -151,6 +189,11 @@ export interface Window {
   at_least?: boolean;
   gap_line?: string;
   empty?: string;
+  /**
+   * UsualBar is the median of the filtered, non-empty, non-partial bars. 0
+   * when the window has too few bars to judge spikes.
+   */
+  usual_bar?: number /* float64 */;
 }
 /**
  * Bar is the filtered spend of one clock-aligned slot starting at At. The
@@ -163,6 +206,11 @@ export interface Bar {
    * Partial is the last bar of a range that ends today: spend up to now.
    */
   partial?: boolean;
+  /**
+   * Spike marks a bar far above the window's usual bars. Never set on a
+   * Partial bar.
+   */
+  spike?: boolean;
   /**
    * Groups splits Dollars by entry key (an Agent group, or a step key under
    * the step split); only entries that spent are keys.

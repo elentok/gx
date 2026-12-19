@@ -102,6 +102,40 @@ test("254. Spend page: cards, bars, limit line, group picker and phone", async (
     await expect(tip).toContainText("Limit ")
   })
 
+  await test.step("bar dialog", async () => {
+    await toSpend(page, "?group=Design")
+    const mark = claudeWeek.locator("[data-part=spend-spike]").first()
+    await expect(mark).toBeAttached()
+    // The slots are 2px wide, so click where the spike mark sits: the slot under it is that bar's.
+    const box = await mark.boundingBox()
+    if (!box) throw new Error("no spike mark box")
+    const centre = box.x + box.width / 2
+    const slots = claudeWeek.getByTestId("spend-bar-slot").and(page.getByRole("button"))
+    await expect(slots.first()).toBeVisible()
+    const index = await slots.evaluateAll((els, x) => {
+      const dist = els.map((e) =>
+        Math.abs(e.getBoundingClientRect().x + e.getBoundingClientRect().width / 2 - x),
+      )
+      return dist.indexOf(Math.min(...dist))
+    }, centre)
+    // The no-data overlay can sit over the slot, so open it with the keyboard.
+    await slots.nth(index).focus()
+    await page.keyboard.press("Enter")
+    const dialog = page.getByRole("dialog", { name: "Sessions behind this bar" })
+    await expect(dialog).toBeVisible()
+    await expect(dialog.getByTestId("spend-filter-chip")).toContainText("Design")
+    await expect(dialog.getByTestId("spend-spike-chip")).toContainText(
+      /Spike · about .+× the usual \$/,
+    )
+    await expect(dialog.getByTestId("spend-session-row").first()).toContainText(MONEY)
+    await page.keyboard.press("Escape")
+    await expect(dialog).toHaveCount(0)
+    await expect(claudeWeek.getByTestId("spend-bar-slot").and(page.locator(":focus"))).toHaveCount(
+      1,
+    )
+    await toSpend(page, "")
+  })
+
   await test.step("group picker", async () => {
     const button = pickerButton(page)
     await expect(button).toContainText("All")
@@ -148,6 +182,15 @@ test("254. Spend page: cards, bars, limit line, group picker and phone", async (
     // The phone drops "No reading" when the outage band is narrower than the text.
     await expect(claudeWeek).toBeVisible()
     await noSideways(page)
+    await claudeWeek.getByTestId("spend-bar-slot").and(page.getByRole("button")).first().focus()
+    await page.keyboard.press("Enter")
+    const phoneDialog = page.getByRole("dialog", { name: "Sessions behind this bar" })
+    await expect(phoneDialog).toBeVisible()
+    const box = await phoneDialog.boundingBox()
+    expect(box).toMatchObject({ x: 0, y: 0, width: 390, height: 844 })
+    await noSideways(page)
+    await page.keyboard.press("Escape")
+    await expect(phoneDialog).toHaveCount(0)
     await expect
       .poll(async () => {
         const label = await page.locator("[data-mock-part=group-filter] > p").boundingBox()

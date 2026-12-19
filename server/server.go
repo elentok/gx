@@ -571,6 +571,7 @@ func New(cfg Config) (*Server, error) {
 		Tokens: s.tokens, Burns: s.limits, MapEpics: tokenHost{s}, WebPerf: s.webPerf,
 		Rest: s.rest.Records(), Pins: s.statsPins, Claude: claudeStatsStore(cfg),
 		Readings: s.limits, StateDir: cfg.StateDir,
+		Home: config.DirsFrom(cfg.Env).Getenv("HOME"), CodexDir: config.DirsFrom(cfg.Env).CodexHome(),
 	})
 	s.tips = tips.New(tips.Deps{
 		Projects: func() []string {

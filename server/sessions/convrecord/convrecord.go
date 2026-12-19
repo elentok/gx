@@ -29,6 +29,10 @@ type Session struct {
 	Ticket         string
 	ConversationID string
 	Design         bool
+	Name           string
+	Flow           string
+	Initiative     string
+	InitiativeStep string
 }
 
 // Recorder writes conversation records under Dir.
@@ -39,14 +43,20 @@ type Recorder struct {
 }
 
 // Record keeps the session's current conversation on the record, counted toward
-// its current Session ticket. A session with no ticket records nothing.
+// its current Session ticket. A session with no ticket gets a record marked
+// conversations.KindSession; a session with no conversation id records nothing.
 func (r *Recorder) Record(s Session) {
-	if s.Ticket == "" || s.ConversationID == "" {
+	if s.ConversationID == "" {
 		return
 	}
-	err := conversations.Save(r.Dir, conversations.Record{
+	rec := conversations.Record{
 		ID: s.ConversationID, Dir: s.Dir, Harness: s.Harness, Ticket: s.Ticket, Design: s.Design, RecordedAt: time.Now(),
-	})
+		Name: s.Name, Flow: s.Flow, Initiative: s.Initiative, InitiativeStep: s.InitiativeStep,
+	}
+	if s.Ticket == "" {
+		rec.Kind = conversations.KindSession
+	}
+	err := conversations.Save(r.Dir, rec)
 	if err != nil {
 		r.Log.Warn("record conversation", "session", s.ID, "err", err)
 	}
@@ -132,7 +142,7 @@ func (r *Recorder) SweepDesignCounts() {
 		return
 	}
 	for _, rec := range recs {
-		if rec.Grilling != nil {
+		if rec.Grilling != nil || rec.Kind == conversations.KindSession {
 			continue
 		}
 		if !rec.Design && !(rec.Ticket != "" && r.Host.OnMapEpic(rec.Ticket)) {

@@ -59,6 +59,19 @@ func TestRecomputeSessionTotals(t *testing.T) {
 			frontmatter: done + stamp + "session_ids: [s]\n",
 			wantTokens:  100, wantCost: 1, wantChanges: 1,
 		},
+		"marked record is skipped like a missing one": {
+			frontmatter: done + stamp + "session_ids: [s]\n",
+			records: []conversations.Record{
+				record("c", "proj:e/01", inflated()),
+				func() conversations.Record {
+					r := record("p", "proj:e/01", inflated())
+					r.Kind = conversations.KindSession
+					return r
+				}(),
+			},
+			wantTokens: 110, wantCost: 1.25, wantChanges: 2,
+			wantRecords: map[string]conversations.Totals{"p": {TotalTokens: 20, Cost: 0.5}},
+		},
 		"higher kept": {
 			frontmatter: done + "total_tokens: 50\nactual_cost: 0.5\nsession_ids: [s]\n",
 			wantTokens:  50, wantCost: 0.5,

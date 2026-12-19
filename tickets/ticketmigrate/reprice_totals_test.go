@@ -116,6 +116,20 @@ func TestRepriceTotals(t *testing.T) {
 			records:    []conversations.Record{chat("c", "codex", "proj:e/01", 10, 3)},
 			wantTicket: 4, wantEpic: 4, wantChanges: 2, wantRecords: map[string]float64{"c": 3},
 		},
+		"marked empty-ticket record is not repriced as own": {
+			epic: stamp(100, 1), tickets: []string{ticket(100, 1, "s")},
+			records: []conversations.Record{func() conversations.Record {
+				r := chat("c", "claude", "", 10, 3)
+				r.Kind = conversations.KindSession
+				return r
+			}()},
+			wantTicket: 1, wantEpic: 1, wantRecords: map[string]float64{"c": 3},
+		},
+		"unmarked empty-ticket record is still repriced": {
+			epic: stamp(100, 1), tickets: []string{ticket(100, 1, "s")},
+			records:    []conversations.Record{chat("c", "claude", "", 10, 3)},
+			wantTicket: 1, wantEpic: 1, wantChanges: 1, wantRecords: map[string]float64{"c": 0.25},
+		},
 		"only own and unfiled records are repriced": {
 			epic: stamp(100, 1), tickets: []string{ticket(100, 1, "s")},
 			records:     []conversations.Record{chat("c", "claude", "", 10, 3), chat("s", "claude", "other:e/01", 100, 3)},

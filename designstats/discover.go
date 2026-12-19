@@ -144,7 +144,7 @@ func (s *Scanner) read() error {
 	if err != nil {
 		return err
 	}
-	s.records = records
+	s.records = slices.DeleteFunc(records, conversations.Record.IsSession)
 	paths, err := filepath.Glob(filepath.Join(s.homes.Claude, ".claude", "projects", "*", "*.jsonl"))
 	if err != nil {
 		return err

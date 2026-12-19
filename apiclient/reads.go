@@ -251,12 +251,22 @@ func (r *Reads) StatsPins(ctx context.Context) (ops.StatsPins, error) {
 	return p, err
 }
 
+// SessionsBar names the bar whose sessions a Spend read adds: the window's
+// harness and limit id, and the bar start in unix seconds.
+type SessionsBar struct{ Harness, Limit, At string }
+
 // StatsSpend reads what the Spend page draws. group is one exact group name;
 // empty means every group. steps are "<limit id>@<window start in unix
 // seconds>" values: each shows that past window instead of the limit's current one.
 // split is "group" or "step" ("" is group); stepKey filters by one step key.
-func (r *Reads) StatsSpend(ctx context.Context, group, split, stepKey string, steps []string, from, to string) (statsspend.Spend, error) {
+// bar, when set, adds the sessions behind that bar to the read.
+func (r *Reads) StatsSpend(ctx context.Context, group, split, stepKey string, steps []string, from, to string, bar SessionsBar) (statsspend.Spend, error) {
 	q := url.Values{"step": steps}
+	if bar != (SessionsBar{}) {
+		q.Set("sessions_harness", bar.Harness)
+		q.Set("sessions_limit", bar.Limit)
+		q.Set("sessions_at", bar.At)
+	}
 	if split != "" {
 		q.Set("split", split)
 	}

@@ -411,6 +411,7 @@ func runEvolveInputs(env evolveEnv, w io.Writer, arg string, asJSON bool) error 
 		if recs, err = conversations.List(env.convDir); err != nil {
 			return err
 		}
+		recs = slices.DeleteFunc(recs, func(r conversations.Record) bool { return r.Kind == conversations.KindSession })
 	}
 	table, err := buildInputsTable(t, metrics.SessionHomes{Claude: env.homeDir, Codex: env.codexHome}, evs, merged, recs)
 	if err != nil {

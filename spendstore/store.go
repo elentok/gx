@@ -578,6 +578,54 @@ func (s *Store) SetCodexCwd(root, cwd, project string) error {
 	return err
 }
 
+// FillClaudeRoots gives Claude records with an empty root the session roots
+// maps their id to, in chunks of about chunk rows. Each chunk selects with
+// root = ” after the last id seen, so a rerun resumes and a record with no
+// entry in roots is skipped, not retried. Every other column stays as stored.
+func (s *Store) FillClaudeRoots(roots map[string]string, chunk int) error {
+	last := ""
+	for {
+		rows, err := s.db.Query(`SELECT id FROM record WHERE harness = ? AND root = '' AND id > ? ORDER BY id LIMIT ?`,
+			HarnessClaude, last, chunk)
+		if err != nil {
+			return err
+		}
+		var ids []string
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return err
+			}
+			ids = append(ids, id)
+		}
+		err = rows.Err()
+		rows.Close()
+		if err != nil {
+			return err
+		}
+		if len(ids) == 0 {
+			return nil
+		}
+		tx, err := s.db.Begin()
+		if err != nil {
+			return err
+		}
+		for _, id := range ids {
+			if root := roots[id]; root != "" {
+				if _, err := tx.Exec(`UPDATE record SET root = ? WHERE id = ? AND harness = ? AND root = ''`, root, id, HarnessClaude); err != nil {
+					tx.Rollback()
+					return err
+				}
+			}
+		}
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+		last = ids[len(ids)-1]
+	}
+}
+
 // RenameGroup gives every record of group the name to.
 func (s *Store) RenameGroup(from, to string) error {
 	_, err := s.db.Exec(`UPDATE record SET grp = ? WHERE grp = ?`, to, from)

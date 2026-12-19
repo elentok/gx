@@ -228,6 +228,9 @@ func init() {
 	// Never rename this step.
 	Default.Register(Step{Name: "removable-blockers", Run: renameRemovableBlockers})
 	Default.Register(Step{Name: codexCwdStepName, Append: true, Run: fixCodexCwd})
+	// claude-root-fill: old Claude spend records have no session id; fill it
+	// from the transcripts. Never rename this step.
+	Default.Register(Step{Name: claudeRootStepName, Append: true, Run: fillClaudeRoots})
 }
 
 // backfillTicketTotals runs ticketmigrate.BackfillTicketTotals for the project

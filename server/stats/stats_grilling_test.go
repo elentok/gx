@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"github.com/elentok/gx/server/servertest/rigs"
 	"net/http"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -74,6 +75,18 @@ func TestStats_GrillingCountsLandOnTheirLocalDays(t *testing.T) {
 	}
 	if got := amountAt(t, s, s.Grilling.Questions, 2); got.Value != 4 {
 		t.Errorf("questions after midnight = %+v, want 4", got)
+	}
+}
+
+func TestStats_AMarkedSessionRecordChangesNoGrillingCount(t *testing.T) {
+	t.Parallel()
+	real := conversations.Record{ID: "a", Ticket: "proj:design/01", Design: true, Grilling: []conversations.GrillingItem{grillItem("m1", statsNoon(3), 2, 40)}}
+	marked := conversations.Record{ID: "m", Ticket: "proj:design/01", Design: true, Kind: conversations.KindSession,
+		Grilling: []conversations.GrillingItem{grillItem("m2", statsNoon(3), 5, 90)}}
+	without := grillingStats(t, []conversations.Record{real})("?range=30")
+	with := grillingStats(t, []conversations.Record{real, marked})("?range=30")
+	if !reflect.DeepEqual(with.Grilling, without.Grilling) {
+		t.Errorf("grilling with a marked record = %+v, want %+v", with.Grilling, without.Grilling)
 	}
 }
 

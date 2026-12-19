@@ -227,7 +227,7 @@ func (m Meta) key() string {
 func (m Meta) FlowRef() chat.FlowRef { return chat.FlowRef{Flow: m.Flow, Key: m.key()} }
 
 func (m Meta) ConvSession() convrecord.Session {
-	return convrecord.Session{ID: m.ID, Dir: m.Dir, Harness: m.Harness, Ticket: m.Ticket, ConversationID: m.ConversationID, Design: m.IsDesign()}
+	return convrecord.Session{ID: m.ID, Dir: m.Dir, Harness: m.Harness, Ticket: m.Ticket, ConversationID: m.ConversationID, Design: m.IsDesign(), Name: m.Name, Flow: string(m.Flow), Initiative: m.Initiative, InitiativeStep: m.InitiativeStep}
 }
 
 // CanAutoAdvance is the one rule for whether the session's raised Actionable

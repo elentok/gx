@@ -269,7 +269,9 @@ var spendPageShapes = map[string]func(now time.Time) Seed{
 	"desktop": func(now time.Time) Seed {
 		samples := spendPageSamples(now)
 		desktopEdges(samples, now)
-		return withReport(pageSeed(now, samples))
+		seed := withReport(pageSeed(now, samples))
+		seed.Store = SessionsStore(now)
+		return seed
 	},
 	// Codex alone, with its 5-hour window in the latest response.
 	"codex-5h": func(now time.Time) Seed {

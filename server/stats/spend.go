@@ -42,6 +42,9 @@ func (s *Stats) readSpend(w http.ResponseWriter, r *http.Request) {
 	} else {
 		out, err = s.buildSpend(v, q["step"], time.Now())
 	}
+	if err == nil && q.Has("sessions_at") {
+		err = s.fillSessions(&out, v, barRequest{harness: q.Get("sessions_harness"), limit: q.Get("sessions_limit"), at: q.Get("sessions_at"), ranged: q.Has("from") || q.Has("to")})
+	}
 	var bad stepError
 	switch {
 	case errors.As(err, &bad):
@@ -192,7 +195,7 @@ func (s *Stats) buildSpend(v *spendView, stepValues []string, now time.Time) (ou
 					if err != nil {
 						return out, err
 					}
-					fillBars(&win, l.Bar, h.Key, spent, v)
+					fillBars(&win, l.Bar, now, h.Key, spent, v)
 				}
 				copyLine(&win, l)
 				if l.Start.Before(first) {
@@ -241,13 +244,15 @@ func fillShare(win *statsspend.Window, g *limits.GatewayInfo, st *spendstore.Sto
 
 // fillBars sums the records into clock-aligned bars of the given size.
 // The view picks the bar key and drops filtered records.
-func fillBars(win *statsspend.Window, unit time.Duration, harness string, spent []spendstore.Spent, v *spendView) {
+// The bar that holds now is partial; a past window holds no now.
+func fillBars(win *statsspend.Window, unit time.Duration, now time.Time, harness string, spent []spendstore.Spent, v *spendView) {
 	win.BarMinutes = int(unit / time.Minute)
 	// Aligned on the local clock: Truncate would align on UTC.
 	first := win.Start.Add(-(localSinceMidnight(win.Start) % unit))
 	for b := first; b.Before(win.End); b = b.Add(unit) {
-		win.Bars = append(win.Bars, statsspend.Bar{At: b, Groups: map[string]float64{}})
+		win.Bars = append(win.Bars, statsspend.Bar{At: b, Groups: map[string]float64{}, Partial: !now.Before(b) && now.Before(b.Add(unit))})
 	}
+	defer markSpikes(win)
 	for _, r := range spent {
 		key, keep := v.add(harness, r.Group, r.Step)
 		if !keep {

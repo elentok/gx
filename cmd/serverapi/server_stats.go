@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"strconv"
+	"time"
 
 	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/cmd/cmdbase"
@@ -48,14 +49,15 @@ func newServerStatsSpendCmd(d Deps) *cobra.Command {
 	var group, split, stepKey string
 	var steps []string
 	var from, to string
+	var bar apiclient.SessionsBar
 	cmd := &cobra.Command{
 		Use:   "spend",
-		Short: "show the Spend page data: windows, bars, coverage and limit samples",
+		Short: "show the Spend page data: windows, bars, spike marks, coverage, limit samples and the sessions behind a bar",
 		Args:  cobra.NoArgs,
 		RunE: func(c *cobra.Command, args []string) error {
 			return cmdbase.ServerRead(d.Dial(), c.Context(), jsonOut, c.OutOrStdout(),
 				func(ctx context.Context, cl *apiclient.Client) (statsspend.Spend, error) {
-					return cl.Reads.StatsSpend(ctx, group, split, stepKey, steps, from, to)
+					return cl.Reads.StatsSpend(ctx, group, split, stepKey, steps, from, to, bar)
 				},
 				printStatsSpend)
 		},
@@ -67,6 +69,9 @@ func newServerStatsSpendCmd(d Deps) *cobra.Command {
 	cmd.Flags().StringArrayVar(&steps, "step", nil, "show a past window: <limit id>@<window start in unix seconds> (repeat for several limits)")
 	cmd.Flags().StringVar(&from, "from", "", "first local day of a custom range, YYYY-MM-DD (use with --to)")
 	cmd.Flags().StringVar(&to, "to", "", "last local day of a custom range, YYYY-MM-DD, inclusive")
+	cmd.Flags().StringVar(&bar.Harness, "sessions-harness", "", "list the sessions behind one bar: the bar's harness, claude or codex (use with --sessions-limit and --sessions-at)")
+	cmd.Flags().StringVar(&bar.Limit, "sessions-limit", "", "list the sessions behind one bar: the bar's limit id")
+	cmd.Flags().StringVar(&bar.At, "sessions-at", "", "list the sessions behind one bar: the bar start in unix seconds")
 	return cmd
 }
 
@@ -90,6 +95,31 @@ func printStatsSpend(w io.Writer, s statsspend.Spend) error {
 		}
 		if _, err := fmt.Fprintf(w, "%s\t%s\t$%.2f\t%d bars\n", win.Harness, win.LimitID, win.Total, len(win.Bars)); err != nil {
 			return err
+		}
+		for _, b := range win.Bars {
+			if !b.Spike {
+				continue
+			}
+			if _, err := fmt.Fprintf(w, "%s\t$%.2f\t$%.2f\n", b.At.Format(time.RFC3339), b.Dollars, win.UsualBar); err != nil {
+				return err
+			}
+		}
+	}
+	return printSessions(w, s.Sessions)
+}
+
+func printSessions(w io.Writer, s *statsspend.Sessions) error {
+	if s == nil {
+		return nil
+	}
+	for _, row := range s.Rows {
+		if _, err := fmt.Fprintf(w, "%s\t%s\t$%.2f\t%s\n", row.Name, row.Group, row.Dollars, row.Link); err != nil {
+			return err
+		}
+		for _, st := range row.Steps {
+			if _, err := fmt.Fprintf(w, "\t%s\t$%.2f\n", st.Label, st.Dollars); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

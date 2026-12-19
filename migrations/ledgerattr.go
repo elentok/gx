@@ -194,6 +194,9 @@ func Attribute(dirs config.Dirs, root string) (Attributions, error) {
 		return out, err
 	}
 	for _, r := range recs {
+		if r.IsSession() {
+			continue
+		}
 		proj := ticketProject(r.Ticket)
 		if proj != "" && proj != project {
 			continue

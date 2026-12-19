@@ -48,6 +48,9 @@ type Deps struct {
 	// Readings and StateDir feed the Spend read: limit readings and spend.db.
 	Readings SpendReadings
 	StateDir string
+	// Home (the user's home, whose .claude holds the transcripts) and CodexDir
+	// are where the session names read harness titles from.
+	Home, CodexDir string
 }
 
 // Stats serves the stats payload.
@@ -55,10 +58,16 @@ type Stats struct {
 	Deps
 	// epics keeps each epic loaded until it changes; buildStats only reads them.
 	epics *ticketmigrate.StoreCache
+	// namer names the session rows of the Spend sessions read; nil is the
+	// fallback label.
+	namer sessionNamer
 }
 
 // New builds the stats read model.
-func New(d Deps) *Stats { return &Stats{Deps: d, epics: ticketmigrate.NewStoreCache()} }
+func New(d Deps) *Stats {
+	epics := ticketmigrate.NewStoreCache()
+	return &Stats{Deps: d, epics: epics, namer: newNameResolver(epics, d)}
+}
 
 var statsRanges = []int{wire.StatsRangeTwoWeeks, wire.StatsRangeMonth, wire.StatsRangeQuarter}
 
@@ -91,6 +100,7 @@ func (s *Stats) read(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	recs = slices.DeleteFunc(recs, conversations.Record.IsSession)
 	now := time.Now().In(time.Local)
 	win := limits.NewStatsWindow(n, now)
 	led, err := s.readCostLedger(win)

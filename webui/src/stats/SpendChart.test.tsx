@@ -174,3 +174,56 @@ test("with the step split the legend, tooltip and label name steps with dollars"
   expect(within(screen.getByRole("tooltip")).getByText("Merge $1.00")).toBeTruthy()
   expect(screen.getByRole("img").getAttribute("aria-label")).toBe("Claude spend by step")
 })
+
+const NOW_AFTER = t0 + 120 * MIN
+
+/** Bars 0 and 1 have spend, bar 2 is empty, bar 3 has spend but starts after now. */
+function spikeWin(harness = "Claude") {
+  const w = win(harness, [{ Chat: 2 }, { Chat: 25.4 }, {}, { Chat: 1 }])
+  w.bars[1] = { ...w.bars[1], spike: true }
+  w.usual_bar = 2
+  return w
+}
+
+test.each([
+  ["a 5-hour window", () => spikeWin(), false],
+  ["a gateway period", () => ({ ...spikeWin(), bar_minutes: 15 }), false],
+  ["a custom range", () => spikeWin(), true],
+  ["a Codex window", () => spikeWin("Codex"), false],
+])("%s: bars with spend are buttons, empty and future bars are not", (_, make, range) => {
+  const w = make()
+  const seen: number[] = []
+  renderThemed(
+    <SpendChart w={w} now={t0 + 20 * MIN} range={range} onActivate={(s) => seen.push(s.total)} />,
+  )
+  const buttons = screen.getAllByRole("button")
+  expect(buttons).toHaveLength(2)
+  expect(buttons[1].getAttribute("aria-label")).toMatch(/ – .*, \$25\.40$/)
+  fireEvent.click(buttons[1])
+  fireEvent.keyDown(buttons[1], { key: "Enter" })
+  fireEvent.keyDown(buttons[1], { key: " " })
+  expect(seen).toEqual([25.4, 25.4, 25.4])
+  expect(screen.getAllByTestId("spend-bar-slot")).toHaveLength(4)
+})
+
+test("a spike bar has a triangle and a tooltip line, and keeps its colours", () => {
+  renderThemed(<SpendChart w={spikeWin()} now={NOW_AFTER} />)
+  expect(
+    screen.getAllByTestId("spend-chart")[0].querySelectorAll('[data-part="spend-spike"]'),
+  ).toHaveLength(1)
+  fireEvent.mouseEnter(screen.getAllByTestId("spend-bar-slot")[1])
+  expect(screen.getByRole("tooltip").textContent).toContain(
+    "Spike: $25.40, about 13 times the usual $2.00 bar in this window",
+  )
+  fireEvent.mouseLeave(screen.getAllByTestId("spend-bar-slot")[1])
+  fireEvent.mouseEnter(screen.getAllByTestId("spend-bar-slot")[0])
+  expect(screen.getByRole("tooltip").textContent).not.toContain("Spike")
+})
+
+test("a partial bar carries data-partial and no triangle", () => {
+  const w = win("Claude", [{ Chat: 2 }, { Chat: 3 }])
+  w.bars[1] = { ...w.bars[1], partial: true }
+  renderThemed(<SpendChart w={w} now={t0 + 20 * MIN} />)
+  expect(screen.getByTestId("spend-chart").querySelectorAll("[data-partial]")).toHaveLength(1)
+  expect(screen.getByTestId("spend-chart").querySelector('[data-part="spend-spike"]')).toBeNull()
+})

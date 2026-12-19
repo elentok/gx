@@ -57,6 +57,37 @@ func TestSpendPage_ShapesReturnTheirWindows(t *testing.T) {
 	}
 }
 
+func TestSpendPage_SeededSessions(t *testing.T) {
+	r := startWith(t, "spend-page", nil, "--shape", "desktop")
+	defer r.Stop(t)
+	r.waitMigrated(t)
+	week := window(t, r.spend(t), wire.LimitIDClaudeWeekly)
+	var filled, spikes int
+	groups := map[string]bool{}
+	for _, b := range week.Bars {
+		if b.Dollars > 0 {
+			filled++
+		}
+		if b.Spike {
+			spikes++
+		}
+		for g := range b.Groups {
+			groups[g] = true
+		}
+	}
+	if filled < 6 {
+		t.Errorf("non-empty weekly bars = %d, want at least 6", filled)
+	}
+	if spikes != 1 || week.UsualBar <= 0 {
+		t.Errorf("spike bars = %d, usual bar = %v, want 1 spike and a usual bar", spikes, week.UsualBar)
+	}
+	for _, g := range []string{"Design", "Judge", "Chat"} {
+		if !groups[g] {
+			t.Errorf("no %q spend in the weekly bars: %v", g, groups)
+		}
+	}
+}
+
 func TestSpendPage_UnknownShapeIsRefused(t *testing.T) {
 	out, err := exec.Command(fixturetest.FixtureBin, "--gx", fixturetest.GxBin, "--fakeclaude", fixturetest.FakeBin, "--shape", "bogus", "spend-page").CombinedOutput()
 	if err == nil {

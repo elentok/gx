@@ -2,6 +2,7 @@ package stats
 
 import (
 	"encoding/json"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -377,6 +378,185 @@ func TestSpendRead_StepWithNoWindowIsAnError(t *testing.T) {
 		s.readSpend(rec, httptest.NewRequest(http.MethodGet, "/v1/stats/spend"+q, nil))
 		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "step") && !strings.Contains(rec.Body.String(), " window ") {
 			t.Errorf("%s: status %d, body %q, want 400 and a readable message", q, rec.Code, rec.Body)
+		}
+	}
+}
+
+// spikeRec is one record seeded "ago" before the read, in its own bar when the
+// records are at least a bar apart.
+type spikeRec struct {
+	harness, group, step string
+	ago                  time.Duration
+	dollars              float64
+}
+
+func spikeRig(t *testing.T, recs []spikeRec) *Stats {
+	t.Helper()
+	dir := t.TempDir()
+	st, err := spendstore.Open(filepath.Join(dir, spendstore.FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	for i, r := range recs {
+		at := now.Add(-r.ago)
+		if err := st.Upsert(spendstore.Record{ID: "k" + strconv.Itoa(i), Harness: r.harness, Day: at.Format(time.DateOnly), At: at, Group: r.group, Step: r.step, Dollars: r.dollars}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return &Stats{Deps: Deps{Readings: fakeReadings{now}, StateDir: dir}}
+}
+
+// series is `small` bars of $1 and then one bar of `big`, one bar-gap apart.
+func series(harness string, gap time.Duration, small int, big float64) []spikeRec {
+	var out []spikeRec
+	for k := 1; k <= small; k++ {
+		out = append(out, spikeRec{harness, "A", "merge", time.Duration(k) * gap, 1})
+	}
+	return append(out, spikeRec{harness, "A", "merge", time.Duration(small+1) * gap, big})
+}
+
+func windowOf(t *testing.T, out statsspend.Spend, limitID string) statsspend.Window {
+	t.Helper()
+	for _, w := range out.Windows {
+		if w.LimitID == limitID {
+			return w
+		}
+	}
+	t.Fatalf("no window %s", limitID)
+	return statsspend.Window{}
+}
+
+// marked lists the dollars of the marked bars.
+func marked(w statsspend.Window) []float64 {
+	var out []float64
+	for _, b := range w.Bars {
+		if b.Spike {
+			out = append(out, b.Dollars)
+		}
+	}
+	return out
+}
+
+func TestSpendRead_SpikeMarkedInFiveHourAndWeeklyForBothHarnesses(t *testing.T) {
+	for _, c := range []struct {
+		name, harness, limit string
+		gap                  time.Duration
+	}{
+		{"claude 5-hour", spendstore.HarnessClaude, wire.LimitIDClaude5h, 20 * time.Minute},
+		{"codex weekly", spendstore.HarnessCodex, wire.LimitIDCodexWeekly, 2 * time.Hour},
+	} {
+		w := windowOf(t, getSpend(t, spikeRig(t, series(c.harness, c.gap, 7, 50)), ""), c.limit)
+		if got := marked(w); !reflect.DeepEqual(got, []float64{50}) {
+			t.Errorf("%s: marked %v, want only the $50 bar", c.name, got)
+		}
+		if w.UsualBar != 1 {
+			t.Errorf("%s: usual bar %v, want 1", c.name, w.UsualBar)
+		}
+	}
+}
+
+func TestSpendRead_SpikeNeedsSixNonEmptyBars(t *testing.T) {
+	five := func(small int) statsspend.Window {
+		return windowOf(t, getSpend(t, spikeRig(t, series(spendstore.HarnessClaude, 20*time.Minute, small, 50)), ""), wire.LimitIDClaude5h)
+	}
+	if w := five(4); len(marked(w)) != 0 || w.UsualBar != 0 {
+		t.Errorf("5 non-empty bars: marked %v, usual %v, want none", marked(w), w.UsualBar)
+	}
+	if got := marked(five(5)); !reflect.DeepEqual(got, []float64{50}) {
+		t.Errorf("6 non-empty bars: marked %v, want the $50 bar", got)
+	}
+}
+
+func TestSpendRead_BarHoldingNowIsPartialAndOutOfTheBaseline(t *testing.T) {
+	recs := append(series(spendstore.HarnessClaude, 20*time.Minute, 7, 50), spikeRec{spendstore.HarnessClaude, "A", "merge", 0, 5000})
+	w := windowOf(t, getSpend(t, spikeRig(t, recs), ""), wire.LimitIDClaude5h)
+	var partial []float64
+	for _, b := range w.Bars {
+		if b.Partial {
+			partial = append(partial, b.Dollars)
+		}
+	}
+	if !reflect.DeepEqual(partial, []float64{5000}) {
+		t.Errorf("partial bars = %v, want only the bar holding now", partial)
+	}
+	if got := marked(w); !reflect.DeepEqual(got, []float64{50}) {
+		t.Errorf("marked %v, want the $50 bar: the huge partial bar must not move the baseline", got)
+	}
+}
+
+func TestSpendRead_SpikeFollowsTheFilteredBars(t *testing.T) {
+	// Unfiltered, group B hides the $30 bar in noise; filtered to A it stands out.
+	var recs []spikeRec
+	for k := 1; k <= 7; k++ {
+		gap := time.Duration(k) * 20 * time.Minute
+		recs = append(recs, spikeRec{spendstore.HarnessClaude, "A", "merge", gap, 1}, spikeRec{spendstore.HarnessClaude, "B", "implementation", gap, float64(k) * 20})
+	}
+	recs = append(recs, spikeRec{spendstore.HarnessClaude, "A", "merge", 8 * 20 * time.Minute, 30})
+	if got := marked(windowOf(t, getSpend(t, spikeRig(t, recs), ""), wire.LimitIDClaude5h)); len(got) != 0 {
+		t.Fatalf("unfiltered marked %v, want none", got)
+	}
+	for _, q := range []string{"?group=A", "?step_key=merge"} {
+		if got := marked(windowOf(t, getSpend(t, spikeRig(t, recs), q), wire.LimitIDClaude5h)); !reflect.DeepEqual(got, []float64{30}) {
+			t.Errorf("%s: marked %v, want the $30 bar", q, got)
+		}
+	}
+}
+
+func TestSpendRead_FilterLeavingFewerThanSixBarsMarksNothing(t *testing.T) {
+	recs := series(spendstore.HarnessClaude, 20*time.Minute, 7, 50)
+	for k := 1; k <= 3; k++ {
+		recs = append(recs, spikeRec{spendstore.HarnessClaude, "B", "implementation", time.Duration(k) * 20 * time.Minute, 5})
+	}
+	if got := marked(windowOf(t, getSpend(t, spikeRig(t, recs), ""), wire.LimitIDClaude5h)); !reflect.DeepEqual(got, []float64{50}) {
+		t.Fatalf("unfiltered marked %v, want the $50 bar", got)
+	}
+	if w := windowOf(t, getSpend(t, spikeRig(t, recs), "?group=B"), wire.LimitIDClaude5h); len(marked(w)) != 0 || w.UsualBar != 0 {
+		t.Errorf("3 filtered bars: marked %v, usual %v, want none", marked(w), w.UsualBar)
+	}
+}
+
+func TestSpendRead_SplitChangesNoMark(t *testing.T) {
+	s := spikeRig(t, series(spendstore.HarnessClaude, 20*time.Minute, 7, 50))
+	byGroup := windowOf(t, getSpend(t, s, "?split=group"), wire.LimitIDClaude5h)
+	byStep := windowOf(t, getSpend(t, s, "?split=step"), wire.LimitIDClaude5h)
+	if !reflect.DeepEqual(marked(byGroup), []float64{50}) || !reflect.DeepEqual(marked(byGroup), marked(byStep)) || byGroup.UsualBar != byStep.UsualBar {
+		t.Errorf("group split marked %v, step split marked %v, want the same", marked(byGroup), marked(byStep))
+	}
+}
+
+func TestSpendRead_UsualBarIsTheMedianAndAMarkIsAboveMeanPlusTwoSD(t *testing.T) {
+	// Six bars: 1, 2, 3, 4, 5, 6 average the middle two to 3.5. No bar is a spike.
+	var recs []spikeRec
+	for k := 1; k <= 6; k++ {
+		recs = append(recs, spikeRec{spendstore.HarnessClaude, "A", "merge", time.Duration(k) * 20 * time.Minute, float64(k)})
+	}
+	w := windowOf(t, getSpend(t, spikeRig(t, recs), ""), wire.LimitIDClaude5h)
+	if w.UsualBar != 3.5 || len(marked(w)) != 0 {
+		t.Errorf("usual bar %v, marked %v, want 3.5 and none", w.UsualBar, marked(w))
+	}
+	w = windowOf(t, getSpend(t, spikeRig(t, series(spendstore.HarnessClaude, 20*time.Minute, 7, 50)), ""), wire.LimitIDClaude5h)
+	var base []float64
+	for _, b := range w.Bars {
+		if b.Dollars > 0 && !b.Partial {
+			base = append(base, b.Dollars)
+		}
+	}
+	var sum, sq float64
+	for _, d := range base {
+		sum += d
+	}
+	mean := sum / float64(len(base))
+	for _, d := range base {
+		sq += (d - mean) * (d - mean)
+	}
+	limit := mean + 2*math.Sqrt(sq/float64(len(base)))
+	for _, b := range w.Bars {
+		if b.Spike != (b.Dollars > limit && !b.Partial) {
+			t.Errorf("bar $%v: spike=%v, limit %v", b.Dollars, b.Spike, limit)
 		}
 	}
 }

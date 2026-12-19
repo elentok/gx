@@ -51,7 +51,7 @@ import { EpicsPage } from "./epics/EpicsPage"
 import type { FetchEpicList } from "./epics/list"
 import type { FetchCleanup, PostCleanup } from "./cleanup/cleanup"
 import type { FetchTips } from "./tips/tips"
-import type { FetchSpend } from "./stats/spend"
+import type { FetchSessions, FetchSpend } from "./stats/spend"
 import type { FetchStats } from "./stats/stats"
 import type { FetchStatsPins, PostStatsPin } from "./stats/statsPins"
 import type { FetchDetail } from "./ticket/detail"
@@ -322,6 +322,7 @@ export interface RouteFetchers {
   saveChecks?: SaveChecks
   stats?: FetchStats
   spend?: FetchSpend
+  spendSessions?: FetchSessions
   statsPins?: FetchStatsPins
   postStatsPin?: PostStatsPin
   cleanup?: FetchCleanup
@@ -419,6 +420,7 @@ function pageRoutes(fetchers: RouteFetchers): RouteObject[] {
       element: (
         <StatsPage
           fetchSpend={fetchers.spend}
+          fetchSessions={fetchers.spendSessions}
           fetchStats={fetchers.stats}
           fetchEpics={fetchers.epicList}
           fetchPins={fetchers.statsPins}

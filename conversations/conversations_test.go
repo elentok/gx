@@ -1,7 +1,11 @@
 package conversations_test
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,6 +26,52 @@ func TestGrillingAndDesignRoundTrip(t *testing.T) {
 	}
 	if !got.Design || !reflect.DeepEqual(got.Grilling, items) {
 		t.Errorf("record = %+v, want Design and %+v", got, items)
+	}
+}
+
+func TestSessionFieldsRoundTripAndMarkerIsOmittedWhenEmpty(t *testing.T) {
+	root := t.TempDir()
+	want := conversations.Record{ID: "c1", Name: "n", Flow: "design", Initiative: "i", InitiativeStep: "s", Kind: conversations.KindSession}
+	if err := conversations.Save(root, want); err != nil {
+		t.Fatal(err)
+	}
+	got, err := conversations.Read(root, "c1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Name != "n" || got.Flow != "design" || got.Initiative != "i" || got.InitiativeStep != "s" || got.Kind != conversations.KindSession {
+		t.Errorf("record = %+v, want the saved session fields", got)
+	}
+	// A ticketed save drops the marker.
+	if err := conversations.Save(root, conversations.Record{ID: "c1", Ticket: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := conversations.Read(root, "c1"); got.Kind != "" {
+		t.Errorf("Kind = %q after a ticketed save, want empty", got.Kind)
+	}
+	data, err := json.Marshal(conversations.Record{ID: "c2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{`"kind"`, `"name"`, `"flow"`, `"initiative"`, `"initiative_step"`} {
+		if strings.Contains(string(data), key) {
+			t.Errorf("empty record JSON %s has key %s", data, key)
+		}
+	}
+}
+
+func TestOldJSONReadsWithEmptySessionFields(t *testing.T) {
+	root := t.TempDir()
+	old := `{"id":"c3","dir":"/d","harness":"claude","ticket":"p:e/01","recorded_at":"2026-01-02T03:04:05Z","grilling":null}`
+	if err := os.WriteFile(filepath.Join(root, "c3.json"), []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := conversations.Read(root, "c3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Name != "" || got.Flow != "" || got.Initiative != "" || got.InitiativeStep != "" || got.Kind != "" {
+		t.Errorf("old record = %+v, want empty session fields", got)
 	}
 }
 

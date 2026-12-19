@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/config"
+	"github.com/elentok/gx/conversations"
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/ralphloop/worktree"
 	"github.com/elentok/gx/testutil"
@@ -80,6 +81,34 @@ func TestEvolveInputs_MergedColumnOfARenamedEpic(t *testing.T) {
 	}
 	if len(table.Rows) != 1 || !table.Rows[0].Merged {
 		t.Errorf("rows = %+v, want ticket 01 merged", table.Rows)
+	}
+}
+
+func TestEvolveInputs_MapTableIgnoresMarkedRecords(t *testing.T) {
+	t.Parallel()
+	f := mapFixture(t)
+	f.env.convDir = t.TempDir()
+	saveConv(t, f.env.convDir, "c5", "proj:epic/05", rounds(1), "q1?", "q2?")
+	// Rows of equal severity come out in no fixed order, and DigestDir is per run.
+	run := func() InputsTable {
+		table := runMapInputs(t, f)
+		slices.SortFunc(table.Rows, func(a, b InputsRow) int { return strings.Compare(a.ID, b.ID) })
+		table.DigestDir = ""
+		return table
+	}
+	without := run()
+
+	// Read as a normal record, this one would add rounds, a many-rounds flag and Huh items.
+	marked := conversations.Record{ID: "cm", Ticket: "proj:epic/01", Kind: conversations.KindSession, Grilling: rounds(5)}
+	if err := conversations.Save(f.env.convDir, marked); err != nil {
+		t.Fatal(err)
+	}
+	if err := conversations.AppendHuh(f.env.convDir, "cm", []conversations.HuhItem{{Question: "q9?", MessageID: "cma", At: time.Now()}}); err != nil {
+		t.Fatal(err)
+	}
+
+	if with := run(); !reflect.DeepEqual(with, without) {
+		t.Errorf("table with a marked record = %+v, want %+v", with, without)
 	}
 }
 

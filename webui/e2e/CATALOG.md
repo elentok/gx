@@ -723,9 +723,12 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
       "Limit at N% · resets in … per limit point"; the one-line "Codex has no 5-hour limit" note;
     - legend groups (Design and Judge, no Triage or "Interactive", "Outside gx" on Codex); limit line, gap mark,
       "Reset early", "No limit reading", bar tooltip;
+    - bar dialog: click the spike bar under `?group=Design`, filter chip, spike chip, a row with dollars, Escape closes
+      and focus returns to the bar;
     - picker: "All", one "Judge", `?group=Judge`, Design (URL, "No Design spend in this window"), kept by reload,
       "Judge", "All";
-    - 390 px: subtitle, "Reset early", "No reading", picker on one line, no sideways scroll.
+    - 390 px: subtitle, "Reset early", "No reading", picker on one line, no sideways scroll, also with the
+      bar dialog open.
   - **263. Spend gateway: card, head, share and phone** (`spend-gateway.e2e.ts`; scenario `spend-limit`, one start per
     `gateway-*` shape): the monthly, weekly and daily cards with title, start and end and bar size, the gateway amount,
     "gx counted" and the share, "since early reset", `€` amounts with no share, used 0 with no share, "No open period

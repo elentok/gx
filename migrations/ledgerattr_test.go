@@ -338,6 +338,29 @@ func TestAttributeClaudeRoots(t *testing.T) {
 	}
 }
 
+func TestAttributeSkipsAMarkedRecord(t *testing.T) {
+	dirs, root, _ := attrStore(t)
+	home, _ := dirs.Home()
+	claudeRoot(t, home, "sess", filepath.Join(home, "dev", "app"), userLine("hello"))
+	before, err := Attribute(dirs, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recDir, _ := conversations.DirIn(dirs)
+	if err := conversations.Save(recDir, conversations.Record{ID: "sess", Harness: "codex", Kind: conversations.KindSession}); err != nil {
+		t.Fatal(err)
+	}
+
+	after, err := Attribute(dirs, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got, want := after.Of("sess"), before.Of("sess"); !reflect.DeepEqual(got, want) {
+		t.Errorf("sess with a marked record = %+v, want %+v", got, want)
+	}
+}
+
 func TestAttributeRecognizedOpenings(t *testing.T) {
 	dirs, root, _ := attrStore(t)
 	home, _ := dirs.Home()

@@ -2,6 +2,7 @@ package designstats_test
 
 import (
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"github.com/elentok/gx/conversations"
@@ -148,6 +149,23 @@ func TestMeasure_FindsTheDesignsSessions(t *testing.T) {
 			}
 			assertStep(t, "spec", got.Steps.Spec, 0, 1)
 		})
+	}
+}
+
+func TestMeasure_SkipsAMarkedRecord(t *testing.T) {
+	t.Parallel()
+	homes := newHomes(t)
+	seedSession(t, homes, "s1", otherCwd, "m1")
+	before := measureDesign(t, homes)
+
+	// The ticket is set only so that an unskipped record would take the session.
+	err := conversations.Save(homes.Conversations, conversations.Record{ID: "s1", Harness: "claude", Ticket: "demo:shiny", Kind: conversations.KindSession})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if after := measureDesign(t, homes); !reflect.DeepEqual(after, before) {
+		t.Errorf("stats with a marked record = %+v, want %+v", after, before)
 	}
 }
 

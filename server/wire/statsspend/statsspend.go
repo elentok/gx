@@ -27,6 +27,39 @@ type Spend struct {
 	// Error is a custom range the page cannot draw (too long, To before From,
 	// To after today): shown inline, with no windows.
 	Error string `json:"error,omitempty"`
+	// Sessions is the read of one bar: only set when the request names a bar.
+	Sessions *Sessions `json:"sessions,omitempty"`
+}
+
+// Sessions are the sessions behind one bar: the bar range, its filtered
+// dollars, the session count and one row per session. The rows add up to
+// Dollars.
+type Sessions struct {
+	Start   time.Time `json:"start"`
+	End     time.Time `json:"end"`
+	Dollars float64   `json:"dollars"`
+	Count   int       `json:"count"`
+	Rows    []Session `json:"rows"`
+}
+
+// Session is one row: a session id (empty for the Unknown sessions row) with
+// its name, link target (empty when none), Agent group, dollars in the bar and
+// latest record time (zero when no record has a time). The web does the sort.
+type Session struct {
+	ID      string        `json:"id"`
+	Name    string        `json:"name"`
+	Link    string        `json:"link"`
+	Group   string        `json:"group"`
+	Dollars float64       `json:"dollars"`
+	Latest  time.Time     `json:"latest"`
+	Steps   []SessionStep `json:"steps"`
+}
+
+// SessionStep is the dollars a session spent in one step.
+type SessionStep struct {
+	Key     string  `json:"key"`
+	Label   string  `json:"label"`
+	Dollars float64 `json:"dollars"`
 }
 
 // The two splits of bars and legend.
@@ -108,6 +141,10 @@ type Window struct {
 	AtLeast bool   `json:"at_least,omitempty"`
 	GapLine string `json:"gap_line,omitempty"`
 	Empty   string `json:"empty,omitempty"`
+
+	// UsualBar is the median of the filtered, non-empty, non-partial bars. 0
+	// when the window has too few bars to judge spikes.
+	UsualBar float64 `json:"usual_bar,omitempty"`
 }
 
 // Bar is the filtered spend of one clock-aligned slot starting at At. The
@@ -117,6 +154,9 @@ type Bar struct {
 	Dollars float64   `json:"dollars"`
 	// Partial is the last bar of a range that ends today: spend up to now.
 	Partial bool `json:"partial,omitempty"`
+	// Spike marks a bar far above the window's usual bars. Never set on a
+	// Partial bar.
+	Spike bool `json:"spike,omitempty"`
 	// Groups splits Dollars by entry key (an Agent group, or a step key under
 	// the step split); only entries that spent are keys.
 	Groups map[string]float64 `json:"groups"`

@@ -27,6 +27,7 @@ func RepriceTotals(in RecomputeInput) ([]tickets.MigrationChange, error) {
 		if records, err = conversations.List(in.ConversationDir); err != nil {
 			return nil, err
 		}
+		records = slices.DeleteFunc(records, conversations.Record.IsSession)
 	}
 	// Conversations come first: a ticket's sum includes theirs.
 	changes, deltas, err := repriceConversations(in, records)

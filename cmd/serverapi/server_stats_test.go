@@ -219,6 +219,113 @@ func TestServerStatsSpend_HelpNamesTheStepFlags(t *testing.T) {
 	}
 }
 
+// seedSpikeDays seeds eight quiet days of $1 and one $50 day after them, all
+// before today. It returns the args of a ranged read and the spike bar start.
+func seedSpikeDays(t *testing.T, h *servertest.Harness) (args []string, spike time.Time) {
+	t.Helper()
+	today := time.Now()
+	first := time.Date(today.Year(), today.Month(), today.Day()-12, 0, 0, 0, 0, time.Local)
+	st, err := spendstore.Open(filepath.Join(h.StateDir, spendstore.FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 9 {
+		day := first.AddDate(0, 0, i)
+		dollars := 1.0
+		if i == 8 {
+			dollars, spike = 50, day.Add(10*time.Hour)
+		}
+		rec := spendstore.Record{ID: "r/" + strconv.Itoa(i), Harness: spendstore.HarnessClaude, At: day.Add(10 * time.Hour), Day: day.Format(time.DateOnly), Root: "sess-" + strconv.Itoa(i), Group: "Merge", Step: "merge", Dollars: dollars}
+		if err := st.Upsert(rec); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return []string{"server", "stats", "spend", "--from", first.Format(time.DateOnly), "--to", today.Format(time.DateOnly)}, spike
+}
+
+func runSpendText(t *testing.T, h *servertest.Harness, args []string) string {
+	t.Helper()
+	var out bytes.Buffer
+	d := Deps{Env: cmdbase.Env{Stdout: &out, NewClient: func() (*apiclient.Client, error) { return h.Client, nil }}}
+	if err := execute(t, args, d); err != nil {
+		t.Fatalf("%v: %v", args, err)
+	}
+	return out.String()
+}
+
+func TestServerStatsSpend_JSONMarksTheSpikeBarWithTheUsualBar(t *testing.T) {
+	t.Parallel()
+	h, _ := servertest.StartWeb(t)
+	args, spike := seedSpikeDays(t, h)
+	got := runSpendJSON(t, h, append(args, "--json"))
+	win := got.Windows[0]
+	var marked []float64
+	for _, b := range win.Bars {
+		if b.Spike {
+			marked = append(marked, b.Dollars)
+			if !b.At.Equal(spike) {
+				t.Errorf("marked bar starts %v, want %v", b.At, spike)
+			}
+		}
+	}
+	if len(marked) != 1 || marked[0] != 50 || win.UsualBar != 1 {
+		t.Errorf("marked %v, usual bar %v; want one $50 bar and usual $1", marked, win.UsualBar)
+	}
+}
+
+func TestServerStatsSpend_TextPrintsMarkedBarAndSessionsWithSteps(t *testing.T) {
+	t.Parallel()
+	h, _ := servertest.StartWeb(t)
+	args, spike := seedSpikeDays(t, h)
+	sess := []string{"--sessions-harness", "claude", "--sessions-at", strconv.FormatInt(spike.Unix(), 10)}
+
+	got := runSpendJSON(t, h, append(slices.Clone(args), append(sess, "--json")...))
+	if got.Sessions == nil || len(got.Sessions.Rows) != 1 {
+		t.Fatalf("sessions = %+v; want one row", got.Sessions)
+	}
+	row := got.Sessions.Rows[0]
+	if row.Group != "Merge" || row.Dollars != 50 || len(row.Steps) != 1 {
+		t.Errorf("row = %+v; want Merge, $50, one step", row)
+	}
+
+	lines := strings.Split(strings.TrimSpace(runSpendText(t, h, append(slices.Clone(args), sess...))), "\n")
+	wantBar := spike.Format(time.RFC3339) + "\t$50.00\t$1.00"
+	wantRow := row.Name + "\tMerge\t$50.00\t" + row.Link
+	wantStep := "\t" + row.Steps[0].Label + "\t$50.00"
+	if !slices.Contains(lines, wantBar) {
+		t.Errorf("no marked-bar line %q in %q", wantBar, lines)
+	}
+	i := slices.Index(lines, wantRow)
+	if i < 0 || i+1 >= len(lines) || lines[i+1] != wantStep {
+		t.Errorf("want session line %q then step line %q in %q", wantRow, wantStep, lines)
+	}
+}
+
+func TestServerStatsSpend_JSONUnknownKeyGivesNoSessionsAndExitsZero(t *testing.T) {
+	t.Parallel()
+	h, _ := servertest.StartWeb(t)
+	args, spike := seedSpikeDays(t, h)
+	got := runSpendJSON(t, h, append(args, "--json", "--sessions-harness", "claude", "--sessions-at", strconv.FormatInt(spike.Unix(), 10), "--step-key", "nope"))
+	if got.Error != "" || got.Sessions == nil || len(got.Sessions.Rows) != 0 {
+		t.Errorf("unknown filter key: want an empty list and no error, got %+v", got.Sessions)
+	}
+}
+
+func TestServerStatsSpend_HelpNamesTheSessionsFlags(t *testing.T) {
+	c, _, err := serverParent(Deps{}).Find([]string{"stats", "spend"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, flag := range []string{"sessions-harness", "sessions-limit", "sessions-at"} {
+		if c.Flags().Lookup(flag) == nil {
+			t.Errorf("server stats spend has no --%s", flag)
+		}
+	}
+}
+
 func TestServerStatsSpend_JSONStepReturnsThePreviousWindow(t *testing.T) {
 	t.Parallel()
 	h, _ := servertest.StartWeb(t)

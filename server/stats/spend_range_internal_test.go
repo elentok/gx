@@ -2,9 +2,12 @@ package stats
 
 import (
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/server/limits"
+	spendwire "github.com/elentok/gx/server/wire/spendlimit"
 	"github.com/elentok/gx/server/wire/statsspend"
 	"github.com/elentok/gx/spendstore"
 )
@@ -152,5 +155,93 @@ func TestSpendRange_GroupFilterKeepsTheRangeParams(t *testing.T) {
 	out := rangeRead(t, "Queue", "2026-03-09", "2026-03-10")
 	if out.Windows[0].Total != 2 || out.Group != "Queue" || len(out.Groups) != 3 {
 		t.Errorf("group filter: total %v, group %q, groups %v", out.Windows[0].Total, out.Group, out.Groups)
+	}
+}
+
+func TestSpendRange_SpikeMarkedForBothHarnessesAndTheBarHoldingNowStaysOut(t *testing.T) {
+	s, now := rangeRig(t)
+	st, err := spendstore.Open(filepath.Join(s.StateDir, spendstore.FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := 0
+	for _, h := range []string{spendstore.HarnessClaude, spendstore.HarnessCodex} {
+		for d := 21; d <= 28; d++ {
+			dollars := 1.0
+			if d == 28 {
+				dollars = 50
+			}
+			id++
+			r := spendstore.Record{ID: "z" + strconv.Itoa(id), Harness: h, Day: time.Date(2026, 2, d, 0, 0, 0, 0, time.Local).Format(time.DateOnly), Group: "A", Dollars: dollars}
+			if err := st.Upsert(r); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	out, err := s.buildSpendRange(newSpendView("", "", ""), "2026-02-20", "2026-03-10", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range out.Windows {
+		var spikes []string
+		for _, b := range w.Bars {
+			if b.Spike {
+				spikes = append(spikes, b.At.Format(time.DateOnly))
+			}
+		}
+		if len(spikes) != 1 || spikes[0] != "2026-02-28" {
+			t.Errorf("%s: marked %v, want only 2026-02-28", w.Harness, spikes)
+		}
+		// Claude's bar holding now ($14) and Codex's ($16) are partial: the
+		// median of the other bars is unmoved.
+		if last := w.Bars[len(w.Bars)-1]; !last.Partial || last.Spike {
+			t.Errorf("%s: last bar partial=%v spike=%v, want partial and unmarked", w.Harness, last.Partial, last.Spike)
+		}
+	}
+	if out.Windows[1].UsualBar != 1 {
+		t.Errorf("codex usual bar %v, want 1", out.Windows[1].UsualBar)
+	}
+}
+
+func TestSpendRange_GatewayCutEdgeBarsAreNeverMarkedAndStayOutOfTheBaseline(t *testing.T) {
+	// A monthly period starts 02-28 03:00 UTC, mid-day in most zones, so its
+	// first day bar is cut; the last bar holds now.
+	now := utc(3, 10, 12)
+	g := limits.Gateway{Limit: gwStored(gwSample(spendwire.SpendPeriodMonthly, utc(3, 31, 3), utc(3, 10, 11), 30))}
+	recs := []gwRecord{{spendstore.HarnessClaude, "A", utc(2, 28, 12), 500}, {spendstore.HarnessClaude, "A", utc(3, 10, 11), 500}}
+	for d := 1; d <= 7; d++ {
+		recs = append(recs, gwRecord{spendstore.HarnessClaude, "A", utc(3, d, 12), 1})
+	}
+	recs = append(recs, gwRecord{spendstore.HarnessClaude, "A", utc(3, 8, 12), 50})
+	out, err := gatewayRig(t, g, recs...).buildSpend(newSpendView("", "", ""), nil, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var w statsspend.Window
+	for _, c := range out.Windows {
+		if c.Gateway {
+			w = c
+		}
+	}
+	if !w.Gateway {
+		t.Fatal("no gateway window")
+	}
+	var spikes []float64
+	for _, b := range w.Bars {
+		if b.Spike {
+			spikes = append(spikes, b.Dollars)
+		}
+	}
+	if len(spikes) != 1 || spikes[0] != 50 {
+		t.Errorf("marked %v, want only the $50 day", spikes)
+	}
+	if first, last := w.Bars[0], w.Bars[len(w.Bars)-1]; !first.Partial || !last.Partial || first.Spike || last.Spike {
+		t.Errorf("edge bars: first %+v, last %+v, want partial and unmarked", first, last)
+	}
+	if w.UsualBar != 1 {
+		t.Errorf("usual bar %v, want 1: the cut edge bars stay out of the baseline", w.UsualBar)
 	}
 }

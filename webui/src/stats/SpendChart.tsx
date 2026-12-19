@@ -5,13 +5,14 @@ import { chartColorVar } from "../ui/day-chart/DayChart"
 import { useDevice } from "../useWide"
 import { CoverageBands } from "./CoverageBands"
 import { LimitLayer } from "./LimitLayer"
-import { barSlots, entryColor, groupTotals, type SplitBy } from "./spendBars"
+import { exactMoney } from "../ui/stat-card/format"
+import { type BarSlot, barSlots, entryColor, groupTotals, type SplitBy } from "./spendBars"
 import type { WindowCoverage } from "./spendCoverage"
 import { Axes, TICKS } from "./SpendAxes"
 import { FONT, type Geometry, Svg, SvgText, TOP } from "./spendGeometry"
 import { Legend } from "./SpendLegend"
 import { limitModel, percentAt } from "./spendLimit"
-import { Tooltip } from "./SpendTooltip"
+import { slotRange, Tooltip } from "./SpendTooltip"
 import { ms } from "./spendWindow"
 
 const BOTTOM = 26
@@ -41,7 +42,10 @@ export function SpendChart({
   split = "group",
   labels,
   range = false,
+  onActivate,
 }: {
+  /** Called with the bar when a bar with spend is clicked or opened by Enter or Space. */
+  onActivate?: (slot: BarSlot) => void
   w: Window
   now: number
   coverage?: WindowCoverage
@@ -141,17 +145,50 @@ export function SpendChart({
                   top += d
                   return rect
                 })}
-                {/* biome-ignore lint/a11y/noStaticElementInteractions: pointer-only hover target; the legend carries the same numbers */}
-                <rect
-                  data-testid="spend-bar-slot"
-                  x={x(s.from)}
-                  y={TOP}
-                  width={bw}
-                  height={plotH}
-                  fill="transparent"
-                  onMouseEnter={() => setHover(i)}
-                  onMouseLeave={() => setHover(null)}
-                />
+                {s.spike && (
+                  <polygon
+                    data-part="spend-spike"
+                    points={`${x(s.from) + bw / 2 - 4},${y(s.total) - 10} ${x(s.from) + bw / 2 + 4},${y(s.total) - 10} ${x(s.from) + bw / 2},${y(s.total) - 3}`}
+                    fill="var(--chakra-colors-text)"
+                  />
+                )}
+                {s.total > 0 && s.from <= now ? (
+                  // biome-ignore lint/a11y/useSemanticElements: an SVG rect cannot be a <button>
+                  <rect
+                    data-testid="spend-bar-slot"
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`${slotRange(s, daily)}, ${exactMoney(s.total)}`}
+                    x={x(s.from)}
+                    y={TOP}
+                    width={bw}
+                    height={plotH}
+                    fill="transparent"
+                    style={{ cursor: onActivate ? "pointer" : undefined }}
+                    onMouseEnter={() => setHover(i)}
+                    onMouseLeave={() => setHover(null)}
+                    onFocus={() => setHover(i)}
+                    onBlur={() => setHover(null)}
+                    onClick={() => onActivate?.(s)}
+                    onKeyDown={(e) => {
+                      if (e.key !== "Enter" && e.key !== " ") return
+                      e.preventDefault()
+                      onActivate?.(s)
+                    }}
+                  />
+                ) : (
+                  // biome-ignore lint/a11y/noStaticElementInteractions: pointer-only hover target; an empty or future bar has nothing to open
+                  <rect
+                    data-testid="spend-bar-slot"
+                    x={x(s.from)}
+                    y={TOP}
+                    width={bw}
+                    height={plotH}
+                    fill="transparent"
+                    onMouseEnter={() => setHover(i)}
+                    onMouseLeave={() => setHover(null)}
+                  />
+                )}
               </g>
             )
           })}
@@ -219,6 +256,7 @@ export function SpendChart({
             reading={reading}
             split={split}
             labels={labels}
+            usual={w.usual_bar}
           />
         )}
       </Box>

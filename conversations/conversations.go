@@ -41,7 +41,23 @@ type Record struct {
 	// Huh lists the questions of a Design round the person sent as Huh?. Records
 	// written before it existed lack it.
 	Huh []HuhItem `json:"huh,omitempty"`
+	// Name, Flow, Initiative and InitiativeStep are the session's, kept so its
+	// name survives removing the session. Records written before lack them.
+	Name           string `json:"name,omitempty"`
+	Flow           string `json:"flow,omitempty"`
+	Initiative     string `json:"initiative,omitempty"`
+	InitiativeStep string `json:"initiative_step,omitempty"`
+	// Kind is KindSession on a record written for a session with no ticket, and
+	// empty on every other record, including one that later got a ticket.
+	Kind string `json:"kind,omitempty"`
 }
+
+// KindSession marks the record of a session that has no ticket.
+const KindSession = "session"
+
+// IsSession reports whether r is the record of a session with no ticket.
+// Readers of ticket conversations skip such a record.
+func (r Record) IsSession() bool { return r.Kind == KindSession }
 
 // HuhItem is one Design-round question the person answered with Huh?.
 type HuhItem struct {

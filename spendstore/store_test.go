@@ -274,6 +274,27 @@ func TestStoreSurvivesReopenAndTwoHandlesWork(t *testing.T) {
 	}
 }
 
+func TestStoreFillClaudeRootsChunksAndSkipsMissing(t *testing.T) {
+	s := newStore(t)
+	for _, id := range []string{"a", "b", "c", "d", "e"} {
+		r := claude(id, base, 1)
+		r.Root = ""
+		must(t, s.Upsert(r))
+	}
+	cx := claude("x", base, 1)
+	cx.Harness, cx.Root = spendstore.HarnessCodex, ""
+	must(t, s.Upsert(cx))
+	must(t, s.FillClaudeRoots(map[string]string{"a": "s1", "b": "s1", "c": "s2", "d": "s2", "x": "s3"}, 2))
+	want := map[string]string{"a": "s1", "b": "s1", "c": "s2", "d": "s2", "e": "", "x": ""}
+	for id, root := range want {
+		got, ok, err := s.Get(id)
+		must(t, err)
+		if !ok || got.Root != root {
+			t.Errorf("%s root = %q ok=%v, want %q", id, got.Root, ok, root)
+		}
+	}
+}
+
 func TestStoreCodexIDsAreStoredAsGiven(t *testing.T) {
 	s := newStore(t)
 	for _, id := range []string{"thread-1#100", "thread-1#250"} {

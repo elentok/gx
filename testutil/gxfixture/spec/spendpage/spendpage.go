@@ -16,6 +16,8 @@ func Scenario() spec.Scenario {
 		LimitBurn:  true,
 		LimitShape: "desktop",
 		ClaudePoll: true,
+		// The named Chat session of the desktop shape's bar dialog.
+		Conversations: limitseed.SessionsConversations,
 		// The seeded transcripts go through the real import and fill at start.
 		PendingMigrations: []string{"spend-store-import"},
 		Restart:           &spec.RestartSpec{StartsUp: true},

@@ -15,11 +15,17 @@ import { useFetchedReady } from "../useReady"
 import { useDevice } from "../useWide"
 import { formatDuration } from "./costCards"
 import { Section } from "./Section"
-import { barSizeName, type SplitBy } from "./spendBars"
+import { type BarSlot, barSizeName, type SplitBy } from "./spendBars"
+import { type OpenBar, openBarOf, SpendSessionsDialog } from "./SpendSessionsDialog"
 import { gapLine, notOpenLine, windowCoverage } from "./spendCoverage"
 import { type DateRange, localDay, rangeError } from "./spendRange"
 import { SpendChart } from "./SpendChart"
-import { useSpend, type FetchSpend } from "./spend"
+import {
+  fetchSessions as readSessions,
+  useSpend,
+  type FetchSessions,
+  type FetchSpend,
+} from "./spend"
 import { clockOf, isFiveHour, windowLength } from "./spendWindow"
 
 const HARNESSES = ["Claude", "Codex"]
@@ -320,6 +326,8 @@ function RangeCard({
   split,
   labels,
   phone,
+  opened,
+  onOpen,
 }: {
   w: Window
   days: DayCoverage[]
@@ -328,6 +336,8 @@ function RangeCard({
   split: SplitBy
   labels: Record<string, string>
   phone: boolean
+  opened: boolean
+  onOpen: (slot: BarSlot) => void
 }) {
   const now = Date.now()
   const coverage = windowCoverage(w, days, now)
@@ -342,7 +352,7 @@ function RangeCard({
     .map((line) => (/[.!?]$/.test(line) ? line : `${line}.`))
     .join(" ")
   return (
-    <Card data-mock-part={`${w.harness.toLowerCase()}-range-card`}>
+    <Card data-mock-part={opened ? "spend-card" : `${w.harness.toLowerCase()}-range-card`}>
       <Box
         display="flex"
         justifyContent="space-between"
@@ -384,6 +394,7 @@ function RangeCard({
         group={group}
         split={split}
         labels={labels}
+        onActivate={onOpen}
         range
       />
       {note && (
@@ -403,6 +414,8 @@ function WindowCard({
   split,
   labels,
   onStep,
+  onOpen,
+  opened,
   range,
 }: {
   w: Window
@@ -412,6 +425,9 @@ function WindowCard({
   split: SplitBy
   labels: Record<string, string>
   onStep: (limitId: string, start: number | null) => void
+  onOpen: (slot: BarSlot) => void
+  /** The dialog is open on a bar of this card. */
+  opened: boolean
   range: boolean
 }) {
   const phone = useDevice() === "phone"
@@ -425,6 +441,8 @@ function WindowCard({
         split={split}
         labels={labels}
         phone={phone}
+        opened={opened}
+        onOpen={onOpen}
       />
     )
   if (!w.open) {
@@ -457,7 +475,7 @@ function WindowCard({
     .map((line) => (/[.!?]$/.test(line) ? line : `${line}.`))
     .join(" ")
   return (
-    <Card data-mock-part={cardPart(w)}>
+    <Card data-mock-part={opened ? "spend-card" : cardPart(w)}>
       <Box
         display="flex"
         justifyContent="space-between"
@@ -493,7 +511,15 @@ function WindowCard({
       <Text color="text.muted" fontSize="13px" whiteSpace={phone ? "nowrap" : undefined}>
         {limitLine(w, now, coverage.atLeast, phone)}
       </Text>
-      <SpendChart w={w} now={now} coverage={coverage} group={group} split={split} labels={labels} />
+      <SpendChart
+        w={w}
+        now={now}
+        coverage={coverage}
+        group={group}
+        split={split}
+        labels={labels}
+        onActivate={onOpen}
+      />
       {note && (
         <Text color="text.dim" fontSize="13px" mt="2">
           {note}
@@ -556,7 +582,13 @@ function useSpendParams() {
   }
 }
 
-export function SpendPage({ fetchSpend }: { fetchSpend?: FetchSpend }) {
+export function SpendPage({
+  fetchSpend,
+  fetchSessions,
+}: {
+  fetchSpend?: FetchSpend
+  fetchSessions?: FetchSessions
+}) {
   const { group, from, to, range, setGroup: pick, setRange, clearRange: current } = useSpendParams()
   // Decided here, before any fetch: a range the page rejects never reaches the server.
   const error = range ? rangeError(range, localDay(Date.now())) : ""
@@ -579,14 +611,22 @@ export function SpendPage({ fetchSpend }: { fetchSpend?: FetchSpend }) {
           </Text>
         </>
       ) : (
-        <SpendBody fetchSpend={fetchSpend} />
+        <SpendBody fetchSpend={fetchSpend} fetchSessions={fetchSessions} />
       )}
     </>
   )
 }
 
-function SpendBody({ fetchSpend }: { fetchSpend?: FetchSpend }) {
+function SpendBody({
+  fetchSpend,
+  fetchSessions = readSessions,
+}: {
+  fetchSpend?: FetchSpend
+  fetchSessions?: FetchSessions
+}) {
   const conn = useConnectionContext()
+  // Page state only: no address parameter, so a reload or Back closes it.
+  const [open, setOpen] = useState<{ at: number; bar: OpenBar } | null>(null)
   const { group, split, setSplit, stepKey, setStepKey, range, steps, setGroup, step } =
     useSpendParams()
   const by: SplitBy = split === "step" ? "step" : "group"
@@ -604,8 +644,21 @@ function SpendBody({ fetchSpend }: { fetchSpend?: FetchSpend }) {
   // The read lists every step under both splits.
   const stepEntries = spend?.steps ?? []
   const stepName = stepKey ? (stepEntries.find((e) => e.key === stepKey)?.label ?? stepKey) : ""
+  const openBar = (w: Window, slot: BarSlot) =>
+    setOpen({
+      at: slot.at,
+      bar: openBarOf(w, slot, { group, stepKey, stepName, by, steps, range }),
+    })
   return (
     <>
+      {open && (
+        <SpendSessionsDialog
+          key={open.at}
+          bar={open.bar}
+          fetchSessions={fetchSessions}
+          onClose={() => setOpen(null)}
+        />
+      )}
       <Box display="flex" flexWrap="wrap" columnGap="4">
         <GroupPicker groups={spend?.groups ?? []} group={group} onPick={setGroup} />
         <StepPicker entries={stepEntries} stepKey={stepKey} onPick={setStepKey} />
@@ -646,6 +699,10 @@ function SpendBody({ fetchSpend }: { fetchSpend?: FetchSpend }) {
                   split={by}
                   labels={labels}
                   onStep={step}
+                  onOpen={(slot) => openBar(w, slot)}
+                  opened={
+                    open?.bar.ref.limitId === w.limit_id && open.bar.ref.harness === w.harness
+                  }
                   range={range !== undefined}
                 />
               ))}
