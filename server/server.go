@@ -28,6 +28,7 @@ import (
 	"github.com/elentok/gx/server/schedules"
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/sessions/alerting"
+	"github.com/elentok/gx/server/socketpath"
 
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/conversations"
@@ -82,15 +83,11 @@ import (
 	"github.com/elentok/gx/webperf"
 )
 
-const (
-	socketFileName = "server.sock"
-)
-
 // NoticeServerStarted is the chat notice kind sent when Serve begins.
 const NoticeServerStarted = "server-started"
 
 // SocketPath is where the server listens inside stateDir.
-func SocketPath(stateDir string) string { return filepath.Join(stateDir, socketFileName) }
+func SocketPath(stateDir string) string { return socketpath.Path(stateDir) }
 
 // Settings are the Config fields a config reload may change. The server reads
 // them through an atomic snapshot (Server.settings.Load), never from Config.

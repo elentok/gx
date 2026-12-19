@@ -17,8 +17,8 @@ import (
 	"github.com/elentok/gx/cpuwatch"
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/git/stage"
-	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/health"
+	"github.com/elentok/gx/server/socketpath"
 	"github.com/elentok/gx/tickets/ticketgit"
 	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/app"
@@ -394,7 +394,7 @@ func runApp(dirs config.Dirs, m tea.Model, cfg config.Config) error {
 			Dir:    health.CPUSpikeDir(stateDir),
 			Report: func(spike cpuwatch.Spike) {
 				// No server means nobody to file the ticket; the evidence stays on disk.
-				cl := apiclient.New(server.SocketPath(stateDir))
+				cl := apiclient.New(socketpath.Path(stateDir))
 				reqCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 				defer cancel()
 				_, _ = cl.Admin.CPUSpike(reqCtx, spike)

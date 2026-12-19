@@ -9,7 +9,7 @@ import (
 
 	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/config"
-	"github.com/elentok/gx/server"
+	"github.com/elentok/gx/server/socketpath"
 	"github.com/elentok/gx/server/wire"
 	"github.com/spf13/cobra"
 )
@@ -23,7 +23,7 @@ func ServerClient(dirs config.Dirs) (*apiclient.Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	return apiclient.New(server.SocketPath(stateDir)), nil
+	return apiclient.New(socketpath.Path(stateDir)), nil
 }
 
 // ServerRead fetches one read payload from the server and prints it: as
