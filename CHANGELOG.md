@@ -1,5 +1,28 @@
 # Changelog
 
+## v0.60.1 - 2026-12-19
+
+### Features
+
+- A new Projects page lists your projects. You can add one from a dialog with folder completion, and gx then helps you set up its checks.
+- You can turn on strict HTTPS for the web UI with `server.web.strict-tls`. Web logins now show the TLS version, and a new Blocked connections section lists refused handshakes.
+- Spend bars are now buttons. Click one to see the sessions behind it, with search, sorts and a step breakdown, and spikes get a marker.
+- The Diff page has a Comments tab. It lists all Comments, including ticket Comments, with previous and next keys and a jump to the line.
+- Chat on a phone has one composer with send inside it. Design pages show Slices in a tab beside Questions and Chat.
+
+### Changes
+
+- The README now leads with the web UI. CLI, TUI and configuration docs moved to `docs/`, and a new `SETUP.md` helps a coding agent set gx up for you.
+- Spike-marked records no longer count in Spend totals, stats or Design counts.
+- CLI commands start faster and use less memory, because they no longer link in the whole server.
+
+### Fixes
+
+- A Codex session that was live now recovers after a restart.
+- Inline Codex image previews show in chat again.
+- gx now answers Codex's startup dialogs on its own.
+- Plus smaller fixes to the Diff page and the spend dialog.
+
 ## v0.60.0 - 2026-12-17
 
 ### Features
