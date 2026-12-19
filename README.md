@@ -10,16 +10,23 @@
 
 _gx_ is an agentic software factory for desktop and mobile.
 
+- **Design flow.** An agent takes your idea through a map of decisions, asks you questions, writes a reviewed spec and turns it into small tickets.
+- **Question cards.** An agent's questions show as cards with answer buttons, a recommended answer and room for a note.
+- **Initiatives and Milestones.** A feature too big for one Design becomes an Initiative: an ordered list of Milestones. Each Milestone ships value and tests one assumption, and a Gate checks it before the next one starts.
+- **Slices for reviewable PRs.** A Design's implementation splits into ordered Slices. Each Slice is one PR that reaches trunk on its own and leaves nothing half-built.
 - **Autonomous implementation.** The ralph loop gives each ticket its own worktree and branch. It runs code review, spec review and verification before the work lands.
 - **Smart-zone aware agents.** gx pauses and compacts a session before its context reaches the smart-zone ceiling.
-- **Design flow.** A full UI takes an idea through a map of decisions and into tickets.
-- **Agent management.** List, prompt, interrupt and resume agent sessions.
-- **Web UI and terminal UI.** The web UI is the main interface, on desktop and mobile. It uses HTTPS and a one-time code from an authenticator app. A [terminal UI](docs/tui.md) is also available.
-- **Budget and notifications.** A daily budget caps spend. Telegram or Slack tells you when an agent needs you.
+- **Agent management.** List, prompt, interrupt and resume Claude and Codex sessions.
+- **Web UI on desktop and phone.** The web UI is the main interface. A terminal UI is also available.
+- **Workspaces and stars.** Group Designs, epics and chats into named workspaces, and star the ones that matter. Stars show on every device.
+- **Security.** HTTPS with post-quantum key exchange, a password and an authenticator code, and one login per device. Agents share files as links behind that login.
+- **Budget and notifications.** A daily budget caps spend. A push notification, Telegram or Slack tells you when an agent needs you.
 - **Resource monitoring.** gx watches CPU, memory and disk space, and warns when disk space runs low.
-- **Learning loop.** `gx evolve` reviews a finished epic. Follow-ups collect bugs and ideas found along the way, and a judge checks each one when it is filed.
-- **Built on popular skills.** gx bundles adapted skills from Matt Pocock, Lauren Tan (pstack) and Cursor. See [Credits](#credits).
-- **Git TUI.** gx is also a [git TUI](docs/tui.md) for worktrees, staging, history and stashes.
+- **Scheduled prompts.** Run a project prompt on a schedule, with history, overlap rules and run-now.
+- **Stats and spend charts.** The Stats page charts throughput, cost and effort, and the Spend page charts spend against the limit.
+- **Learning loop.** gx evolve reviews a finished epic. Follow-ups collect bugs and ideas found along the way, and a judge checks each one when it is filed.
+- **Built on popular skills.** gx bundles adapted skills from Matt Pocock, Lauren Tan (pstack) and Cursor.
+- **Git TUI.** gx is also a git TUI for worktrees, staging, history and stashes.
 
 ![The Epics page of the gx web UI, with several epics in a fake project](docs/screenshot-epics.png)
 
