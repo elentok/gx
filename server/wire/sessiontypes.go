@@ -73,15 +73,13 @@ func (s SessionInfo) ShowsUnread() bool {
 type SessionInfo struct {
 	ID   string `json:"id"`
 	Name string `json:"name,omitempty"`
-	// AutoName marks a name gx derives (the terminal title), as opposed to one a
-	// person typed or set with the rename verb.
+	// AutoName marks a name gx derives (the terminal title), not one a person set.
 	AutoName bool   `json:"auto_name,omitempty"`
 	Project  string `json:"project"`
 	Dir      string `json:"dir"`
 	Harness  string `json:"harness"`
 	Ticket   string `json:"ticket,omitempty"`
-	// Design marks a session whose ticket is on a map epic: a gx-design run.
-	// It is true exactly when Flow is "design".
+	// Design marks a gx-design run (ticket on a map epic): true when Flow is "design".
 	Design bool `json:"design,omitempty"`
 	// Flow is the Flow the session runs ("design" or "triage"); empty for a
 	// plain session. FlowKey is the identity it runs on: a Design's map
@@ -188,7 +186,9 @@ type SessionInfo struct {
 	ContextCeiling int                `json:"context_ceiling,omitempty"`
 	// Usage is the current conversation's context split and cumulative token
 	// accounting. EstimatedCost is absent for harnesses gx cannot price.
-	Usage *SessionUsage `json:"usage,omitempty"`
+	Usage           *SessionUsage `json:"usage,omitempty"`
+	CostOrangeLimit float64       `json:"cost_orange_limit"` // resolved budget.cost-orange-limit
+	CostRedLimit    float64       `json:"cost_red_limit"`    // resolved budget.cost-red-limit
 }
 
 // SessionUsage is the token accounting shown beside a session's composer.

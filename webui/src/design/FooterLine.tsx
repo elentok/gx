@@ -4,7 +4,7 @@ import type { SessionInfo } from "../generated/server"
 import { modelName } from "../modelName"
 import { agentDetails } from "./agentDetails"
 import { ContextBadge } from "./ContextBadge"
-import { CostPopover } from "./CostPopover"
+import { CostPopover, costLevel } from "./CostPopover"
 import { switchRunning } from "./modelSwitch"
 import { ModelName } from "./ModelName"
 
@@ -38,7 +38,12 @@ export function FooterLine({ session }: { session: SessionInfo }) {
         {switching && <chakra.span data-testid="switching-hint"> · switching</chakra.span>}
       </chakra.span>
       <Flex align="center" gap="2" flexShrink="0">
-        {cost != null && session.usage ? <CostPopover usage={session.usage} /> : null}
+        {cost != null && session.usage ? (
+          <CostPopover
+            usage={session.usage}
+            level={costLevel(cost, session.cost_orange_limit, session.cost_red_limit)}
+          />
+        ) : null}
         {tokens != null && level && ceiling && (
           <ContextBadge tokens={tokens} level={level} ceiling={ceiling} usage={session.usage} />
         )}

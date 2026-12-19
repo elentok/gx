@@ -54,6 +54,8 @@ const session = (state: string, failure?: SessionFailure, harness = "claude"): S
   actionable: {},
   auto_advance: true,
   auto_queue: false,
+  cost_orange_limit: 5,
+  cost_red_limit: 15,
   failure,
 })
 

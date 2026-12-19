@@ -43,6 +43,8 @@ const session = (id: string, over: Partial<SessionInfo> = {}): SessionInfo => ({
   actionable: {},
   auto_advance: true,
   auto_queue: false,
+  cost_orange_limit: 5,
+  cost_red_limit: 15,
   ...over,
 })
 

@@ -3425,8 +3425,7 @@ export interface SessionInfo {
   id: string;
   name?: string;
   /**
-   * AutoName marks a name gx derives (the terminal title), as opposed to one a
-   * person typed or set with the rename verb.
+   * AutoName marks a name gx derives (the terminal title), not one a person set.
    */
   auto_name?: boolean;
   project: string;
@@ -3434,8 +3433,7 @@ export interface SessionInfo {
   harness: string;
   ticket?: string;
   /**
-   * Design marks a session whose ticket is on a map epic: a gx-design run.
-   * It is true exactly when Flow is "design".
+   * Design marks a gx-design run (ticket on a map epic): true when Flow is "design".
    */
   design?: boolean;
   /**
@@ -3604,6 +3602,8 @@ export interface SessionInfo {
    * accounting. EstimatedCost is absent for harnesses gx cannot price.
    */
   usage?: SessionUsage;
+  cost_orange_limit: number /* float64 */; // resolved budget.cost-orange-limit
+  cost_red_limit: number /* float64 */; // resolved budget.cost-red-limit
 }
 /**
  * SessionUsage is the token accounting shown beside a session's composer.

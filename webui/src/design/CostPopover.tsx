@@ -4,6 +4,22 @@ import type { Breakdown, Kind, Model, SessionUsage } from "../generated/server"
 import { formatCost } from "../epic/rows"
 import { modelName } from "../modelName"
 
+export type CostLevel = "regular" | "orange" | "red"
+
+// Same orange and red as the context badge levels.
+const COST_COLOR: Record<CostLevel, string> = {
+  regular: "text.dim",
+  orange: "tone.paused.fg",
+  red: "tone.deadlocked.fg",
+}
+
+/** Above a limit, not at it: a cost exactly on a limit keeps the lower level. */
+export function costLevel(cost: number, orange?: number, red?: number): CostLevel {
+  if (red != null && cost > red) return "red"
+  if (orange != null && cost > orange) return "orange"
+  return "regular"
+}
+
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 })
 
 const KINDS: {
@@ -178,7 +194,13 @@ function Disclosure({ breakdown, codex }: { breakdown: Breakdown; codex: boolean
 }
 
 /** The "≈$" figure in a composer footer; opens the cost breakdown. */
-export function CostPopover({ usage }: { usage: SessionUsage }) {
+export function CostPopover({
+  usage,
+  level = "regular",
+}: {
+  usage: SessionUsage
+  level?: CostLevel
+}) {
   const breakdown = usage.cost
   const cost = usage.estimated_cost ?? 0
   const codex = usage.scope === "thread"
@@ -196,8 +218,9 @@ export function CostPopover({ usage }: { usage: SessionUsage }) {
           type="button"
           aria-label="Cost details"
           data-mock-part="cost-figure"
+          data-tone={level}
           borderWidth="0"
-          color="text.dim"
+          color={COST_COLOR[level]}
           fontSize="xs"
           cursor="pointer"
           textDecoration="underline dotted"

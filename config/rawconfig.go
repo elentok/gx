@@ -38,6 +38,9 @@ type rawConfig struct {
 		NotificationThresholds []float64 `json:"notification-thresholds"`
 		LongTicketTurns        *int      `json:"long-ticket-turns"`
 		ClaudeSpendWarnBelow   *float64  `json:"claude-spend-warn-below"`
+		// Raw so a non-number falls back instead of failing the whole load.
+		CostOrangeLimit json.RawMessage `json:"cost-orange-limit"`
+		CostRedLimit    json.RawMessage `json:"cost-red-limit"`
 	} `json:"budget"`
 	Notifications *struct {
 		Telegram *struct {

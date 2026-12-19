@@ -13,12 +13,14 @@ import (
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/claudeauth"
+	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/sessions/chat"
 	"github.com/elentok/gx/server/sessions/chat/livereads"
 	sessprompt "github.com/elentok/gx/server/sessions/prompt"
+	"github.com/elentok/gx/server/settings"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/testutil/agentfake"
@@ -113,6 +115,56 @@ func modelTestManager(t *testing.T, cwd string, lines ...string) (*sessions.Mana
 		t.Fatal(err)
 	}
 	return infoManager([]string{"CLAUDE_CONFIG_DIR=" + config}, ""), path
+}
+
+// costLimitInfo is the SessionInfo of a manager whose settings come from the
+// config JSON body.
+func costLimitInfo(t *testing.T, body string) wire.SessionInfo {
+	t.Helper()
+	cfg, err := config.Parse([]byte(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := &settings.Holder{}
+	s := settings.FromConfig(cfg)
+	set.Store(&s)
+	log := slog.New(slog.DiscardHandler)
+	c, reads := infoChat(chat.Config{}, infoSource{""}, log)
+	mg := sessions.NewManager(sessions.ManagerDeps{
+		Chat: c, Reads: reads, Settings: set,
+		Prompter: sessprompt.New(sessprompt.Deps{Log: log}),
+	})
+	return mg.SessionInfo(contextMeta)
+}
+
+func TestSessionInfoCostLimits(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name        string
+		body        string
+		orange, red float64
+	}{
+		{"defaults", `{}`, 5, 15},
+		{"configured", `{"budget":{"cost-orange-limit":8,"cost-red-limit":20}}`, 8, 20},
+		{"bad pair resolves", `{"budget":{"cost-orange-limit":20,"cost-red-limit":8}}`, 5, 15},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			info := costLimitInfo(t, tc.body)
+			if info.CostOrangeLimit != tc.orange || info.CostRedLimit != tc.red {
+				t.Errorf("limits = %v/%v, want %v/%v", info.CostOrangeLimit, info.CostRedLimit, tc.orange, tc.red)
+			}
+		})
+	}
+}
+
+func TestSessionInfoCostLimits_NoSettingsGivesDefaults(t *testing.T) {
+	t.Parallel()
+	info := infoManager(nil, "").SessionInfo(contextMeta)
+	if info.CostOrangeLimit != 5 || info.CostRedLimit != 15 {
+		t.Errorf("limits = %v/%v, want 5/15", info.CostOrangeLimit, info.CostRedLimit)
+	}
 }
 
 func replyWithModel(model string) string {

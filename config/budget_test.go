@@ -61,6 +61,64 @@ func TestLongTicketThreshold(t *testing.T) {
 	}
 }
 
+func loadCostLimits(t *testing.T, body string) (float64, float64) {
+	t.Helper()
+	tmp := t.TempDir()
+	prev := userConfigDirFn
+	userConfigDirFn = func() (string, error) { return tmp, nil }
+	t.Cleanup(func() { userConfigDirFn = prev })
+	if body != "" {
+		writeBudgetConfig(t, tmp, body)
+	}
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	return cfg.Budget.CostOrangeLimit, cfg.Budget.CostRedLimit
+}
+
+func TestLoadBudgetConfigCostLimits(t *testing.T) {
+	cases := []struct {
+		name        string
+		json        string
+		orange, red float64
+	}{
+		{"absent", "", 5, 15},
+		{"valid pair", `{"budget":{"cost-orange-limit":8,"cost-red-limit":20}}`, 8, 20},
+		{"orange zero", `{"budget":{"cost-orange-limit":0,"cost-red-limit":20}}`, 5, 20},
+		{"red zero", `{"budget":{"cost-orange-limit":8,"cost-red-limit":0}}`, 8, 15},
+		{"orange negative", `{"budget":{"cost-orange-limit":-3,"cost-red-limit":20}}`, 5, 20},
+		{"red negative", `{"budget":{"cost-orange-limit":8,"cost-red-limit":-1}}`, 8, 15},
+		{"orange not a number", `{"budget":{"cost-orange-limit":"high","cost-red-limit":20,"soft-limit":40}}`, 5, 20},
+		{"red not a number", `{"budget":{"cost-orange-limit":8,"cost-red-limit":"high","soft-limit":40}}`, 8, 15},
+		{"orange equals red", `{"budget":{"cost-orange-limit":10,"cost-red-limit":10}}`, 5, 15},
+		{"orange above red", `{"budget":{"cost-orange-limit":30,"cost-red-limit":10}}`, 5, 15},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			orange, red := loadCostLimits(t, tc.json)
+			if orange != tc.orange || red != tc.red {
+				t.Fatalf("limits = %v, %v; want %v, %v", orange, red, tc.orange, tc.red)
+			}
+		})
+	}
+}
+
+func TestLoadBudgetConfigCostLimitNonNumberKeepsRestOfConfig(t *testing.T) {
+	tmp := t.TempDir()
+	prev := userConfigDirFn
+	userConfigDirFn = func() (string, error) { return tmp, nil }
+	t.Cleanup(func() { userConfigDirFn = prev })
+	writeBudgetConfig(t, tmp, `{"budget":{"cost-orange-limit":"high","soft-limit":40}}`)
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.Budget.SoftLimit != 40 {
+		t.Fatalf("SoftLimit = %v, want 40", cfg.Budget.SoftLimit)
+	}
+}
+
 func TestLongTicketThresholdSchema(t *testing.T) {
 	data, err := os.ReadFile("../docs/config-schema.json")
 	if err != nil {

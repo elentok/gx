@@ -32,6 +32,9 @@ func Exclusions() []Exclusion {
 	} {
 		out = append(out, Exclusion{Key: k, Reason: reasonInert})
 	}
+	for _, k := range []KeyPath{Key("budget", "cost-orange-limit"), Key("budget", "cost-red-limit")} {
+		out = append(out, Exclusion{Key: k, Reason: "colour limits for the header cost, set in the file only; no Settings page entry"})
+	}
 	for _, k := range []KeyPath{
 		Key("use-nerdfont-icons"), Key("image-diffs"), Key("stage-diff-context-lines"),
 		Key("input-modal-bottom"), Key("name-aliases"),

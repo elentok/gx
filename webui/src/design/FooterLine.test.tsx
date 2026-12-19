@@ -168,12 +168,33 @@ const openCost = async () => {
   return within(await screen.findByRole("dialog", { name: "Cost details" }))
 }
 
-test("the cost figure is a button with no tone and no old title", () => {
+test("the cost figure is a button with the regular colour and no old title", () => {
   render(costed())
   const trigger = screen.getByRole("button", { name: "Cost details" })
   expect(trigger.textContent).toBe("≈$4.72")
-  expect(trigger.hasAttribute("data-tone")).toBe(false)
+  expect(trigger.getAttribute("data-tone")).toBe("regular")
   expect(screen.queryByTitle("Estimated chat cost")).toBeNull()
+})
+
+const costTone = (cost: number, limits = { cost_orange_limit: 5, cost_red_limit: 15 }) => {
+  cleanup()
+  render({ ...costed({ estimated_cost: cost }), ...limits })
+  return screen.getByRole("button", { name: "Cost details" }).getAttribute("data-tone")
+}
+
+test("the cost trigger is regular up to the first limit, orange above it, red above the second", () => {
+  expect(costTone(4.72)).toBe("regular")
+  expect(costTone(5)).toBe("regular")
+  expect(costTone(5.01)).toBe("orange")
+  expect(costTone(15)).toBe("orange")
+  expect(costTone(15.01)).toBe("red")
+})
+
+test("the cost colour follows the session's own limits", () => {
+  const limits = { cost_orange_limit: 8, cost_red_limit: 20 }
+  expect(costTone(7, limits)).toBe("regular")
+  expect(costTone(10, limits)).toBe("orange")
+  expect(costTone(21, limits)).toBe("red")
 })
 
 test("the cost popover shows head, scope and the kind rows, and unmounts on close", async () => {

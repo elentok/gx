@@ -92,6 +92,20 @@ func (h *Holder) Load() *Settings { return h.cur.Load() }
 // mutates the old one.
 func (h *Holder) Store(s *Settings) { h.cur.Store(s) }
 
+// CostLimits are the live resolved cost colour limits. A nil holder, or
+// settings that never set them, give the config defaults.
+func (h *Holder) CostLimits() (orange, red float64) {
+	def := config.DefaultBudgetConfig()
+	if h == nil {
+		return def.CostOrangeLimit, def.CostRedLimit
+	}
+	s := h.Load()
+	if s == nil || s.CostOrangeLimit <= 0 || s.CostRedLimit <= 0 {
+		return def.CostOrangeLimit, def.CostRedLimit
+	}
+	return s.CostOrangeLimit, s.CostRedLimit
+}
+
 // Lock and Unlock hold off reloads. The holder is passed by pointer, never copied.
 func (h *Holder) Lock()   { h.mu.Lock() }
 func (h *Holder) Unlock() { h.mu.Unlock() }

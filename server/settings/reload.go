@@ -151,6 +151,8 @@ func changedKeys(old, next Settings) []string {
 		{"budget.soft-limit", old.BudgetSoftLimit, next.BudgetSoftLimit},
 		{"budget.hard-limit", old.BudgetHardLimit, next.BudgetHardLimit},
 		{"budget.claude-spend-warn-below", old.SpendWarnBelow, next.SpendWarnBelow},
+		{"budget.cost-orange-limit", old.CostOrangeLimit, next.CostOrangeLimit},
+		{"budget.cost-red-limit", old.CostRedLimit, next.CostRedLimit},
 		{"disk-space.warn-below", old.DiskSpace.WarnBelow, next.DiskSpace.WarnBelow},
 		{"disk-space.clean-below", old.DiskSpace.CleanBelow, next.DiskSpace.CleanBelow},
 		{"disk-space.cleanup-command", old.DiskSpace.CleanupCommand, next.DiskSpace.CleanupCommand},

@@ -54,6 +54,11 @@ type Settings struct {
 	// zero means off.
 	SpendWarnBelow float64
 
+	// CostOrangeLimit and CostRedLimit are config.Budget's resolved cost colour
+	// limits in dollars; the web UI colours a session's cost by them.
+	CostOrangeLimit float64
+	CostRedLimit    float64
+
 	// Recovery is the catalog with the user's kill switch and disables applied.
 	// The zero value is off.
 	Recovery recovery.Catalog
@@ -212,6 +217,8 @@ func FromConfig(cfg config.Config) Settings {
 		BudgetHardLimit:       cfg.Budget.HardLimit,
 		LongTicketTurns:       cfg.Budget.LongTicketTurns,
 		SpendWarnBelow:        cfg.Budget.ClaudeSpendWarnBelow,
+		CostOrangeLimit:       cfg.Budget.CostOrangeLimit,
+		CostRedLimit:          cfg.Budget.CostRedLimit,
 		Recovery:              recovery.Default().WithConfig(cfg.Recovery.Enabled, cfg.Recovery.Disabled),
 		RecoverySettings:      cfg.Recovery,
 		StoreCommitDebounce:   time.Duration(cfg.TicketStore.CommitDebounce) * time.Second,

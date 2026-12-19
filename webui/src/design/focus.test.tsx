@@ -28,6 +28,8 @@ const session = (id: string, changed: string): SessionInfo => ({
   actionable: {},
   auto_advance: true,
   auto_queue: false,
+  cost_orange_limit: 5,
+  cost_red_limit: 15,
 })
 
 function setVisibility(v: "visible" | "hidden") {

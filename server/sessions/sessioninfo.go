@@ -27,8 +27,7 @@ func (mg *Manager) QueueAgentPrompter(id string) (wire.SessionInfo, func(text st
 	return mg.queue.AgentPrompter(id)
 }
 
-// SessionInfo is m.Info() plus the failure that needs a transcript read, the
-// reported model and the running countdown.
+// SessionInfo is m.Info() plus transcript failure, reported model, countdown, cost limits.
 func (mg *Manager) SessionInfo(m Meta) wire.SessionInfo {
 	cm := m.ChatMeta()
 	info := m.Info()
@@ -52,6 +51,7 @@ func (mg *Manager) SessionInfo(m Meta) wire.SessionInfo {
 		info.Usage = mg.reads.ConversationUsage(cm)
 	}
 	info.HasHistory = tokens > 0
+	info.CostOrangeLimit, info.CostRedLimit = mg.settings.CostLimits()
 	if sw, ok := mg.switches.get(m.ID); ok {
 		info.SwitchingModel, info.SwitchingEffort, info.SwitchingBack = sw.model, sw.effort, sw.back
 	}

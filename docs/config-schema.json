@@ -247,6 +247,12 @@
           "minimum": 0,
           "type": "number"
         },
+        "cost-orange-limit": {
+          "description": "colour limits for the header cost, set in the file only; no Settings page entry"
+        },
+        "cost-red-limit": {
+          "description": "colour limits for the header cost, set in the file only; no Settings page entry"
+        },
         "hard-limit": {
           "default": 350,
           "description": "Estimated spend in dollars at which gx stops launching agents. 0 turns it off.",
