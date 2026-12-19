@@ -129,6 +129,23 @@ Each entry says what a shape seeds and where it is defined.
     the env is applied; nil leaves the scenario as is
   - `seeded_at` (RFC 3339) is in every scenario's output and equals that `now`
   - Defined in: `spec/spec.go`, `main.go`, `output/output.go`
+- `marketing`
+  - Seeds: the README screenshot scenario: Designs, an Initiative with Milestones, running and queued
+    tickets, a weekly gateway spend and archived Throughput history, all built from the seed-time `now`
+    (no fixed dates; `TestNoFixedDate` enforces it)
+  - Defined in: `spec/marketing/` (`marketing.go`, `designs.go`, `initiative.go`, `spend.go`, `history.go`),
+    registered in `catalog/marketing.go` (`AtSeed: marketing.Scenario`)
+- `Scenario.GatewaySpend func(now) spendlimitseed.Stored`
+  - Seeds: a gateway spend period before the server starts, from the seed-time `now`; nil seeds nothing
+  - Defined in: `spec/spec.go`, `spendlimitseed/stored.go` (`SeedGateway`); used by `spec/marketing/spend.go`
+- `Scenario.DesignTextByMap` (scripted design text)
+  - Seeds: the text of an `agentfake.DesignTurnScripted` turn, by map address (`design-scripted-text`
+    shows one question card)
+  - Defined in: `spec/spec.go`, `catalog/designscripted.go`
+- `ArchivedEpic.Full` (archived-ticket option)
+  - Writes each archived ticket with all its `Opts` front matter, not only id, status, unique and
+    `original_address`; used by the archived Throughput history
+  - Defined in: `spec/spec.go`, `coreseed/epics.go`, `spec/marketing/history.go`
 - `dev-build`
   - Seeds: Dev build with a fake `make` and `go` steered through `dev_build_dir` files, plus the restart
     controls
