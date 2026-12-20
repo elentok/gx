@@ -254,6 +254,11 @@ func (f sessionSeeder) settleSession(s sessionSpec, id string) error {
 			return err
 		}
 	}
+	if s.Deliver != nil {
+		if err := f.deliverStep(id, *s.Deliver, sendControl); err != nil {
+			return err
+		}
+	}
 	if s.Crash || s.Finish {
 		if err := f.waitFor(id, wire.SessionExited, func(si wire.SessionInfo, _ wire.SessionChatResponse) bool {
 			return si.Status.State == wire.SessionExited
@@ -314,7 +319,7 @@ func (f sessionSeeder) settleSession(s sessionSpec, id string) error {
 		meta.FixOf = cmp.Or(s.FixOf, meta.FixOf)
 		meta.Model = cmp.Or(s.Model, meta.Model)
 		if s.Next != "" {
-			meta.NextPrompt = &wire.NextPrompt{Text: s.Next}
+			meta.NextPrompt = &wire.NextPrompt{Text: s.Next, Held: s.NextHeld}
 			if s.NextImage {
 				meta.NextPrompt.Images = []string{queuedImageID}
 				if err := saveQueuedImage(dir); err != nil {
@@ -361,8 +366,9 @@ func (f sessionSeeder) settleSession(s sessionSpec, id string) error {
 	if err := sendControl(agentfake.Control{Action: agentfake.ActionFinish}); err != nil {
 		return err
 	}
-	return f.waitFor(id, "an idle session waiting on a Grilling round", func(si wire.SessionInfo, _ wire.SessionChatResponse) bool {
-		return si.Status.State == wire.SessionIdle && si.Actionable.Grilling
+	// A Design raises the Grilling Actionable; a plain Chat only shows the round's cards.
+	return f.waitFor(id, "an idle session waiting on a Grilling round", func(si wire.SessionInfo, c wire.SessionChatResponse) bool {
+		return si.Status.State == wire.SessionIdle && (si.Actionable.Grilling || idleWithGrillingRound(si, c))
 	})
 }
 
@@ -515,6 +521,21 @@ func (f sessionSeeder) promptAgain(id, text string) error {
 	}
 	return f.waitTurn(id, "a reply to "+text, true, func(si wire.SessionInfo, chat wire.SessionChatResponse) bool {
 		return si.Status.State == wire.SessionIdle && agentReplies(chat) > agentReplies(before)
+	})
+}
+
+// deliverStep sends the control, then the prompt, and waits for the delivery card.
+// The prompt command may fail or wait out the grace while the card forms, so
+// its result is not read: the session's Actionable is the proof.
+func (f sessionSeeder) deliverStep(id string, d spec.DeliverStep, sendControl func(agentfake.Control) error) error {
+	if err := sendControl(agentfake.Control{Action: d.Action}); err != nil {
+		return err
+	}
+	// The control travels on its own FIFO; give it time to land before the send.
+	time.Sleep(300 * time.Millisecond)
+	_ = f.prompt(id, d.Prompt)
+	return f.waitFor(id, "the "+d.Kind+" delivery card", func(si wire.SessionInfo, _ wire.SessionChatResponse) bool {
+		return si.Actionable.Kind == d.Kind
 	})
 }
 

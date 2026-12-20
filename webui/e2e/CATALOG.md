@@ -124,11 +124,33 @@ command and skill lists, with a `feature` worktree of demo (`feature_worktree` i
 `feature-only-skill` (`spec.FeatureSkill`). Both set `ForkHooks`: the
 server's `GX_FORK_HOOK_DIR` is `fork_hook_dir` in the fixture output; a `save-fail` or `start-fail` file there makes a
 draft save or a chat draft Start fail, and removing it disarms the hook. Data: `testutil/gxfixture/spec/fork.go`.
+`composer-states` (project `demo`; `testutil/gxfixture/catalog/composerstates.go`, `spec/composerdesigns.go`,
+`spec/composerfailures.go`) holds the sessions the unified-composer mock checks open. The server's prompt grace is 2 s.
+Every session below reads a header ring (128K, the mock's value) and a cost, except `no usage`, `working no usage`,
+`tall image` and the first image chat. Four Designs (maps `composer-idle`, `-continue`, `-countdown`, `-notice`: idle,
+Continue offered, a 10 min Auto-advance countdown, a countdown stopped by a model switch) are idle gx-driven sessions;
+the countdown and notice ones read a small 20K ring so their run-end line stays. Linked Designs `cost orange`,
+`cost red` and `working design` (queued note with an image). Chats: `idle chat`, `no usage`, `long model` (model
+`catalog.ComposerLongModel`, an id the page cannot shorten to a family name, so the footer truncates it),
+`working no usage` (queued note), `fix chat`, `tall image`, and one with three images (the last a placeholder).
+Failure and wait states, added after those, in this order: `delivery uncertain` (idle, `maybe-sent` card, the agent's
+input still shows `/model opus`), `failed session` (Exited, crashed failure), `held idle` (idle, Next prompt held: the
+strip can offer Send now), `held working` (Working, Next prompt with an image, held: Send now is not offered),
+`waiting idle chat` and `waiting busy chat` (an open Grilling round with two questions; the round shows on the
+Questions tab), `waiting idle design` (linked to `composer-ask-idle`, idle round plus the claude-shape task list with a
+failed and a killed task) and `waiting busy design` (linked to `composer-ask-busy`), `failed task chat` (Working, the
+bg-progress `claude` task list: one done, one failed, one killed) and `working long model` (Working, queued note with an
+image, the long model). A refused send has no server state: it answers a send. A check makes one by opening a session
+page, sending from the CLI (`gx agents prompt`) so the transcript moves, then sending from the page, whose message is
+stale. The session's `Composer off` line on the Agents page for a Design is product behaviour (gx-driven agents are
+locked until a person turns the composer on), not a fixture default.
 `draft-history` (project `demo`, plus project `other`) seeds the Draft history before the server starts, with the real
 store, and holds the pages and sessions the Draft history popup flow opens: a Design draft with the idea "Idea of the
 history draft page", a chat draft named `history-chat-draft` with the brief "Brief of the history chat draft", an idle
 Claude chat, an idle Codex chat, an idle Design session on the map `history-design`, the project-level Fix agent of
-`other` (no History button) and a held Queue agent on `history-queue/01` (the `h` chord must not show there).
+`other` (no History button) and a held Queue agent on `history-queue/01` (the `h` chord must not show there). The Fix
+agent comes from a failed migration of `other`, so every page shows the red "Migration blocked" strip; the flow needs
+it, so it stays (it pushes the draft page down).
 Entries per list, newest first (each text is the constant in `testutil/gxfixture/spec/drafthistory.go`):
 
 - **Design drafts (8):** "History design draft whose Design exists" (slug `history-design`, the Design that exists),
@@ -254,7 +276,8 @@ list", 3) and `big-impl-6` ("Archive old lists", 5, its 02 has `base: big-impl-5
 `big-impl-2` and `big-impl-3` need `big-impl`, `big-impl-4` and `big-impl-6` need `big-impl-2`, and `big-impl-5` needs
 `big-impl-4`; each Slice's epic `blocked_by` is the Slice before it. The plain epic `demo:fix-login` is queued with 01
 done and 02 running.
-Workers are held. The `bg-progress` scenario seeds one Working Claude Design session of the map `design-epic` (so it
+Workers are held. Every Claude session of `bg-progress` and the working chat and Design of `next-prompt` read a 128K
+ring and a Sonnet cost (a reply put before the seeded lines). The `bg-progress` scenario seeds one Working Claude Design session of the map `design-epic` (so it
 opens on the Design page and the Agents page) whose transcript and task files hold background tasks
 (`start("bg-progress", { shape })`; default `claude`). All times are offsets before the seed time. Output keys:
 `transcripts[<shape>]` is the session's transcript, `taskFiles` has `growing-output`. Shapes: `claude` is 7 tasks, 3
