@@ -232,6 +232,7 @@ function DraftForm({
   } = autosave
   const { run, pending } = useDesignWrite()
   const fileInput = useRef<HTMLInputElement>(null)
+  const attachButton = useRef<HTMLButtonElement>(null)
   const attachIcon = useAttachIcon()
   const viMode = useViMode()
   const [viModeNow, setViModeNow] = useState<ViMode>("INSERT")
@@ -498,6 +499,7 @@ function DraftForm({
           note={gate && <ClaudeGateNote gate={gate} />}
           pending={pending}
           onAttach={() => fileInput.current?.click()}
+          attachRef={attachButton}
           onRemove={draftMenu.remove}
         />
       </Box>

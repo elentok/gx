@@ -111,6 +111,7 @@ function ChatImageGrid({ images, sessionId }: { images: SessionChatImage[]; sess
           images={images}
           source={(img) => sessionImageUrl(sessionId, img.id ?? "")}
           start={viewing}
+          mode="readOnly"
           onClose={() => setViewing(undefined)}
         />
       )}

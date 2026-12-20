@@ -319,11 +319,10 @@ test("Add image works while the session is busy and Send stays off until the upl
   fireEvent.change(box(), { target: { value: "hi" } })
   fireEvent.change(screen.getByTestId("image-input"), { target: { files: [pngFile()] } })
   await screen.findByLabelText("Uploading")
-  expect(screen.getByText("0 failed · 1 uploading")).toBeTruthy()
+  expect(screen.getByText("1 uploading")).toBeTruthy()
   expect((send() as HTMLButtonElement).disabled).toBe(true)
   finish("i1")
-  await screen.findByText("1 of 10 images")
-  expect(screen.getByRole("button", { name: "Remove image" })).toBeTruthy()
+  await screen.findByRole("button", { name: "1 image. Review images" })
 })
 
 test("Send stays off while an image failed", async () => {
@@ -331,7 +330,7 @@ test("Send stays off while an image failed", async () => {
   render()
   fireEvent.change(box(), { target: { value: "hi" } })
   fireEvent.change(screen.getByTestId("image-input"), { target: { files: [pngFile()] } })
-  await screen.findByText("Upload failed, tap to retry")
+  await screen.findByText("1 image failed. Remove it or retry before sending.")
   expect((send() as HTMLButtonElement).disabled).toBe(true)
 })
 
@@ -340,8 +339,10 @@ async function addImages(...ids: string[]) {
     uploads.upload.mockResolvedValueOnce(id)
     fireEvent.change(screen.getByTestId("image-input"), { target: { files: [pngFile()] } })
   }
-  await screen.findByText(`${ids.length} of 10 images`)
+  await screen.findByRole("button", { name: reviewName(ids.length) })
 }
+
+const reviewName = (n: number) => `${n} ${n === 1 ? "image" : "images"}. Review images`
 
 test("a ready image with no text turns Send on and the post carries the ids in attach order", async () => {
   const post = vi.fn<PostPrompt>(async () => ok)
@@ -351,7 +352,7 @@ test("a ready image with no text turns Send on and the post carries the ids in a
   fireEvent.click(send())
   await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
   expect(post.mock.calls[0][0]).toMatchObject({ text: "", images: ["i1", "i2"] })
-  await waitFor(() => expect(screen.queryByRole("button", { name: "Remove image" })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole("button", { name: /Review images/ })).toBeNull())
 })
 
 test("the key sends an images-only message on a wide screen", async () => {
@@ -370,7 +371,7 @@ test("a refused send keeps the images and the text", async () => {
   await addImages("i1")
   fireEvent.click(send())
   await screen.findByText("nope")
-  expect(screen.getByRole("button", { name: "Remove image" })).toBeTruthy()
+  expect(screen.getByRole("button", { name: reviewName(1) })).toBeTruthy()
   expect((box() as HTMLTextAreaElement).value).toBe("hi")
 })
 
@@ -807,7 +808,7 @@ test.each([
     fireEvent.click(nextButton()!)
     await screen.findByText(message)
     expect((box() as HTMLTextAreaElement).value).toBe("draft")
-    expect(screen.getByText("1 of 10 images")).toBeTruthy()
+    expect(screen.getByRole("button", { name: reviewName(1) })).toBeTruthy()
     expect(
       within(screen.getByRole("group", { name: "Next prompt" })).getByText("first"),
     ).toBeTruthy()
@@ -824,11 +825,11 @@ test("after Edit the box holds the Next prompt's images with its own; the send l
   render({ s: working({ next }), nextCall, post })
   await addImages("a", "b", "c", "d", "e")
   fireEvent.click(screen.getByRole("button", { name: "Edit" }))
-  await screen.findByText("11 of 10 images")
+  await screen.findByRole("button", { name: reviewName(11) })
   fireEvent.click(nextButton()!)
   await screen.findByText("Server says: at most 10 images.")
   expect((box() as HTMLTextAreaElement).value).toBe("queued")
-  expect(screen.getByText("11 of 10 images")).toBeTruthy()
+  expect(screen.getByRole("button", { name: reviewName(11) })).toBeTruthy()
 })
 
 test("the phone Working composer puts its actions below the metadata and Interrupt beside status", async () => {

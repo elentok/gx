@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test"
-import { expect, test } from "./fixture"
+import { dismissToasts, expect, test } from "./fixture"
 import {
   addInput,
   chatOf,
@@ -53,7 +53,7 @@ test("189. Send images", async ({ page, start }) => {
 
   // Three images and text: Cmd+Enter at 1280 px sends.
   await addInput(page).setInputFiles(pngs(3))
-  await expect(thumbs(page)).toHaveCount(3)
+  await expect(thumbs(page)).toHaveText("3")
   await messageBox(page).fill("three for you")
   // Send stays off while an upload runs, so enabled means all three are ready.
   await expect(sendButton(page)).toBeEnabled()
@@ -82,7 +82,7 @@ test("189. Send images", async ({ page, start }) => {
   const codex = await codexIdle(fixture)
   await open(page, codex.id)
   await addInput(page).setInputFiles(pngs(2))
-  await expect(thumbs(page)).toHaveCount(2)
+  await expect(thumbs(page)).toHaveText("2")
   await messageBox(page).fill("for codex")
   await sendButton(page).click()
   await expect(page.getByText("for codex")).toBeVisible()
@@ -98,10 +98,12 @@ test("189. Send images", async ({ page, start }) => {
   const conv = (await chatOf(fixture, claude.id)).conversation_id
   await open(page, claude.id)
   await addInput(page).setInputFiles(pngs(2))
-  await expect(thumbs(page)).toHaveCount(2)
+  await expect(thumbs(page)).toHaveText("2")
   const beforeCompact = (await messagesOf(fixture, claude.id)).length
   // U+1BCA0 is outside gx's strip set, so the first Enter keeps the text and only the settle Enter lands it.
   await messageBox(page).fill("/compact foo\u{1BCA0}")
+  // The other session's done toast can sit over Send; close it as a user would.
+  await dismissToasts(page)
   await sendButton(page).click()
   await expect(thumbs(page)).toHaveCount(0)
   await expect

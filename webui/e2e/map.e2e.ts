@@ -54,6 +54,7 @@ test("231. Map page", async ({ page, start }) => {
     "Open design epic",
     /^Show diff/,
     /^Move to workspace/,
+    "Star",
     "Hold",
     "Archive",
     "Copy ID",
@@ -125,7 +126,6 @@ test("231. Map page", async ({ page, start }) => {
   await go("#/d/demo:map-live")
   await expect(page.getByRole("region", nav("Progress"))).toBeVisible()
   await expect(page.getByRole("group", nav("Images"))).toHaveCount(0)
-  await expect(button("Open image 1")).toHaveCount(0)
 
   // The archived Design, opened from the Archive page's row menu.
   await go("#/archive")
@@ -153,11 +153,11 @@ async function expectImages(page: Page) {
   await expect(thumbs).toHaveCount(2)
   for (const thumb of await thumbs.all())
     await expect(thumb).not.toHaveJSProperty("naturalWidth", 0)
-  await page.getByRole("button", nav("Open image 1")).click()
+  await page.getByRole("group", nav("Images")).getByRole("button").first().click()
   const viewer = page.getByRole("dialog", nav("Image"))
   await expect(viewer.getByRole("img", nav("Image 1 of 2"))).not.toHaveJSProperty("naturalWidth", 0)
-  await viewer.getByRole("button", { name: /^Next/ }).click()
+  await viewer.getByRole("button", nav("Next image")).click()
   await expect(viewer.getByRole("img", nav("Image 2 of 2"))).not.toHaveJSProperty("naturalWidth", 0)
-  await viewer.getByRole("button", { name: /^Close/ }).click()
+  await viewer.getByRole("button", nav("Close viewer")).click()
   await expect(viewer).toHaveCount(0)
 }

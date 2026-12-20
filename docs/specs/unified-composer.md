@@ -439,7 +439,7 @@ Added in the review round
   Escape closes, Tab stays inside the viewer. Close returns focus to the badge.
 - Filmstrip: 52 px thumbnails with the current one ringed, and a "+" Add tile at the end (editable only,
   disabled at the limit).
-- Failed upload: a banner on the image with Retry and Remove. Uploading: a banner with a progress bar.
+- Failed upload: a banner on the image with Retry and Remove. Uploading: a banner with an indeterminate progress bar.
 - Remove: no confirm. A toast "Image removed" with Undo shows for 5 seconds. Removing the last image
   closes the viewer and focus goes to the attach icon. How Undo restores an image is the implementer's
   choice.

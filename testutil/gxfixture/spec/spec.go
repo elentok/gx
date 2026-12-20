@@ -505,6 +505,8 @@ type SessionSpec struct {
 	Steps []CommandStep
 	// Images appends the saved-image messages of agentsImagesScenario to the chat.
 	Images bool
+	// ImageSet appends the saved-image messages of the named imageseed.Sets entry.
+	ImageSet string
 	// Interrupted appends one interrupted turn to the chat (see standalone.InterruptedScenario).
 	Interrupted bool
 	// Notices are the wire.SessionNotice* kinds written onto the settled session's meta.

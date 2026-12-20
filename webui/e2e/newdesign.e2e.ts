@@ -26,7 +26,8 @@ test("26. New Design form", async ({ page, start }) => {
       .filter((l) => l.includes("\t"))
       .map((l) => l.split("\t")[0]!.trim())
   const idOf = (p: Page) => p.url().split("/drafts/")[1]!
-  const open = page.getByRole("button", { name: "Open image" })
+  // The draft page keeps the thumbnail strip (no badge): its first button opens the viewer.
+  const open = page.getByLabel("Images", { exact: true }).getByRole("button", { name: /^Open/ })
 
   await page.setViewportSize({ width: 1280, height: 800 })
   await newDesign(page)
@@ -66,8 +67,8 @@ test("26. New Design form", async ({ page, start }) => {
     const starts: string[] = []
     page.on("request", (r) => r.url().includes("/v1/designs/open") && starts.push(r.url()))
     await open.first().click()
-    await page.getByRole("button", { name: /^Close ✕/ }).click()
-    await expect(page.getByRole("button", { name: /^Close ✕/ })).toBeHidden()
+    await page.getByRole("button", { name: "Close viewer" }).click()
+    await expect(page.getByRole("button", { name: "Close viewer" })).toBeHidden()
     expect(starts).toEqual([])
 
     // A good Start moves the files into the store, writes the map and removes the draft.
@@ -132,7 +133,6 @@ test("26. New Design form", async ({ page, start }) => {
   await page.evaluate(async () => {
     await (await fetch("/v1/designs/images?epic=demo%3Apictured")).text()
   })
-  await expect(page.getByRole("button", { name: "Open image" })).toHaveCount(0)
   await expect(page.getByLabel("Images", { exact: true })).toHaveCount(0)
 })
 

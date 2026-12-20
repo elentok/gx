@@ -92,6 +92,10 @@ export const themeConfig = defineConfig({
       },
       taskPulse: { "50%": { opacity: 0.35 } },
       saveFadeIn: { from: { opacity: 0 }, to: { opacity: 1 } },
+      indeterminate: {
+        from: { transform: "translateX(-100%)" },
+        to: { transform: "translateX(250%)" },
+      },
       inboxDrop: {
         "0%": { transform: "translateY(-3px)", opacity: 0 },
         "30%": { opacity: 1 },

@@ -1457,7 +1457,7 @@ test("images: a ready image turns Continue into Send and the post carries the id
   fireEvent.click(send)
   await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
   expect(post.mock.calls[0][0]).toMatchObject({ text: "", images: ["i1", "i2"] })
-  await waitFor(() => expect(screen.queryByRole("button", { name: "Remove image" })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole("button", { name: /Review images/ })).toBeNull())
 })
 
 test("images: the note opens from the draft on load and the key sends images alone", async () => {
@@ -1489,7 +1489,7 @@ test("images: a failed upload keeps Send off", async () => {
   render({})
   fireEvent.change(await openNote(), { target: { value: "hi" } })
   fireEvent.change(screen.getByTestId("image-input"), { target: { files: [pngFile()] } })
-  await screen.findByText("Upload failed, tap to retry")
+  await screen.findByText("1 image failed. Remove it or retry before sending.")
   expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true)
 })
 
@@ -1509,7 +1509,7 @@ test("images: adding one while busy leaves the note closed", async () => {
   render({ state: "working" })
   await screen.findByRole("button", { name: "Interrupt" })
   fireEvent.change(screen.getByTestId("image-input"), { target: { files: [pngFile()] } })
-  await screen.findByRole("button", { name: "Remove image" })
+  await screen.findByRole("button", { name: "1 image. Review images" })
   expect(screen.queryByLabelText("Message")).toBeNull()
 })
 

@@ -20,18 +20,29 @@ import (
 // seedImages saves the images into the session's folder and appends the
 // transcript lines that reference them.
 func (f sessionSeeder) seedImages(id string, harness string) error {
+	return f.seedImageMessages(id, harness, imageseed.Messages)
+}
+
+// seedImageMessages is seedImages for the given messages.
+func (f sessionSeeder) seedImageMessages(id, harness string, messages []imageseed.Message) error {
 	dir := filepath.Join(f.root, "data", "gx", "sessions", id)
-	png, err := base64.StdEncoding.DecodeString(imageseed.PNGBase64)
+	onePx, err := base64.StdEncoding.DecodeString(imageseed.PNGBase64)
 	if err != nil {
 		return err
 	}
+	tall, err := imageseed.TallPNG()
+	if err != nil {
+		return err
+	}
+	most := 0
 	imagesDir := filepath.Join(dir, chat.ImagesDir)
 	if err := os.MkdirAll(imagesDir, 0o755); err != nil {
 		return err
 	}
 	saved := 0
 	var lines []string
-	for n, m := range imageseed.Messages {
+	for n, m := range messages {
+		most = max(most, m.Images)
 		paths := make([]string, m.Images)
 		for i := range paths {
 			folder := imagesDir
@@ -44,7 +55,14 @@ func (f sessionSeeder) seedImages(id string, harness string) error {
 				saved++
 			}
 			paths[i] = filepath.Join(folder, transcript.SavedImageName(saved, fmt.Sprintf("%08x", n*100+i+1), ".png"))
-			if err := os.WriteFile(paths[i], png, 0o644); err != nil {
+			if i >= m.Images-m.Failed {
+				continue
+			}
+			data := onePx
+			if m.Tall {
+				data = tall
+			}
+			if err := os.WriteFile(paths[i], data, 0o644); err != nil {
 				return err
 			}
 		}
@@ -58,7 +76,7 @@ func (f sessionSeeder) seedImages(id string, harness string) error {
 		return err
 	}
 	return f.waitFor(id, "the image messages", func(_ wire.SessionInfo, c wire.SessionChatResponse) bool {
-		return slices.ContainsFunc(c.Messages, func(msg wire.SessionChatMessage) bool { return len(msg.Images) == 10 })
+		return slices.ContainsFunc(c.Messages, func(msg wire.SessionChatMessage) bool { return len(msg.Images) == most })
 	})
 }
 

@@ -1430,6 +1430,10 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
   - (`agents`, 1280 px: one image with no text, then three images and text with Cmd+Enter; the chat shows grids and no
     `[Image #N]` or path, `gx agents chat` lists the messages; the same on a Codex session; a `/compact foo` prompt
     holding U+1BCA0 with two images pastes both images before the command and runs once).
+- **`viewer-zoom.e2e.ts`:** **267. Viewer zooms and pans a long screenshot**
+  - (scenario `composer-states`, 1000x800 window: the chat with the tall image opens in the viewer; double-click
+    toggles Fit and 100%; at 100% the rendered width times the pixel ratio equals `naturalWidth`; Ctrl+wheel grows the
+    image; a drag moves it. Real layout and pointer input that jsdom cannot give.)
 - **`chat-draft.e2e.ts`:** **209. Chat draft page**
   - (scenario `chat-draft`: `#/chat-drafts/<id>` shows the brief with Start and Remove, and the page's ⋯ is the
     far-right control of the title row, right of the Title field, listing Rename, Move to workspace and Remove; a new

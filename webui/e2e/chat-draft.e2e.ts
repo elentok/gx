@@ -182,7 +182,7 @@ test("209. Chat draft page", async ({ page, start }) => {
   const failed = page.locator('[data-state="failed"]')
   await expect(failed).toBeVisible()
   await expect(await startReason(page, d.start)).toHaveText("Remove or retry the failed images.")
-  await failed.getByRole("button", nav("Remove image")).click()
+  await failed.getByRole("button", { name: /^Remove/ }).click()
   await expect(failed).toHaveCount(0)
   await expect(d.start).not.toHaveAttribute("aria-disabled", "true")
 

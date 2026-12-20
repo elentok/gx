@@ -22,6 +22,7 @@ import (
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/gxfixture/coreseed"
 	"github.com/elentok/gx/testutil/gxfixture/holderdiag"
+	"github.com/elentok/gx/testutil/gxfixture/imageseed"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
 	"github.com/elentok/gx/testutil/gxfixture/storeseed"
 	"github.com/elentok/gx/tickets"
@@ -316,6 +317,9 @@ func (f sessionSeeder) settleSession(s sessionSpec, id string) error {
 	}
 	if s.Images {
 		return f.seedImages(id, s.Harness)
+	}
+	if s.ImageSet != "" {
+		return f.seedImageMessages(id, s.Harness, imageseed.Sets[s.ImageSet])
 	}
 	if s.Interrupted {
 		return f.seedInterrupted(id, s.Harness)

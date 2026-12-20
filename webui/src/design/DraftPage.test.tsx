@@ -519,6 +519,20 @@ test("a pasted image uploads at once", async () => {
   expect(fake.client.uploadImage).toHaveBeenCalledTimes(1)
 })
 
+test("a draft thumbnail opens the read-only viewer, with no Remove or Add", async () => {
+  await mount(fakeDrafts())
+  addImages(png("a.png"), png("b.png"))
+  await screen.findByText("2 of 10 images")
+  await waitFor(() => expect(screen.getAllByRole("button", { name: "Open image" })).toHaveLength(2))
+  fireEvent.click(screen.getAllByRole("button", { name: "Open image" })[1])
+  const dialog = screen.getByRole("dialog", { name: "Image" })
+  expect(within(dialog).getByText("Image 2 of 2")).toBeTruthy()
+  expect(within(dialog).queryByRole("button", { name: "Remove image" })).toBeNull()
+  expect(within(dialog).queryByRole("button", { name: "Add image" })).toBeNull()
+  fireEvent.click(within(dialog).getByRole("button", { name: "Close viewer" }))
+  expect(screen.queryByRole("dialog", { name: "Image" })).toBeNull()
+})
+
 test("Start names a held upload and a failed one, and a refused file is never uploaded", async () => {
   const fake = fakeDrafts({ slug: "x", idea: "y" })
   await mount(fake)

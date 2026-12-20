@@ -261,6 +261,7 @@ function Thumbnails({
           images={images.map((i) => ({ id: i.id }))}
           source={(img) => url(img.id)}
           start={viewing}
+          mode="readOnly"
           onClose={() => setViewing(undefined)}
         />
       )}

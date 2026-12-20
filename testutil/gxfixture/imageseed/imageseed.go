@@ -4,8 +4,11 @@
 package imageseed
 
 import (
+	"bytes"
 	"encoding/base64"
 	"fmt"
+	"image"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -69,6 +72,45 @@ type Message struct {
 	Text    string
 	Images  int
 	Outside bool
+	// Tall saves the images as TallPNG instead of the 1x1 PNG.
+	Tall bool
+	// Failed is how many of the last images are never written: the chat then
+	// shows a placeholder, the nearest server state to a failed upload.
+	Failed int
+}
+
+// Sets are the named image chats a SessionSpec.ImageSet picks.
+var Sets = map[string][]Message{
+	// ComposerThree is one message of three images, the last one gone.
+	ComposerThree: {{Text: "three images", Images: 3, Failed: 1}},
+	// ComposerTall is one message with one tall image.
+	ComposerTall: {{Text: "a tall image", Images: 1, Tall: true}},
+}
+
+// Names of Sets.
+const (
+	ComposerThree = "composer-three"
+	ComposerTall  = "composer-tall"
+)
+
+// TallWidth and TallHeight size TallPNG: the height is over twice the width, and the width is wider than any
+// test window, so the viewer's Fit (the width) differs from 100%.
+const (
+	TallWidth  = 1600
+	TallHeight = 4800
+)
+
+// TallPNG is a solid PNG TallWidth by TallHeight pixels.
+func TallPNG() ([]byte, error) {
+	img := image.NewRGBA(image.Rect(0, 0, TallWidth, TallHeight))
+	for i := 0; i < len(img.Pix); i += 4 {
+		img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3] = 0x40, 0x80, 0xc0, 0xff
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
 }
 
 // Messages are the user messages of the seeded image chat.

@@ -175,7 +175,8 @@ export const PNG = Buffer.from(
 export const file = (name: string, mimeType: string, buffer: Buffer) => ({ name, mimeType, buffer })
 export const png = (n: number) => file(`pic-${n}.png`, "image/png", PNG)
 
-export const thumbs = (page: Page) => page.getByRole("button", { name: "Remove image" })
+/** The live composer's one thumbnail with its count badge; read the count as its text. */
+export const thumbs = (page: Page) => page.getByRole("button", { name: /Review images$/ })
 export const addInput = (page: Page) => page.getByTestId("image-input")
 
 type UploadMode = "pass" | "fail" | "hold"

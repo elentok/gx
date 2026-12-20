@@ -35,6 +35,9 @@ export interface ComposerImages {
   addFiles: (files: File[]) => Promise<void>
   retry: (key: string) => void
   remove: (key: string) => void
+  /** Takes an image out of the list and the payload without deleting it, until `remove` or `unhide`. */
+  hide: (key: string) => void
+  unhide: (key: string) => void
   /** Empties the draft once a send succeeded. */
   clear: () => void
   /** Swaps the draft for these ready ids; the server already removed the old files, so none are deleted. */
@@ -108,8 +111,14 @@ export function useComposerImages(sessionId: string): ComposerImages {
     [upload],
   )
 
+  // Hidden while the viewer's Undo toast is open: out of the list, the send payload and the counts, but not yet deleted.
+  const [pending, setPending] = useState<string[]>([])
+  const hide = useCallback((key: string) => setPending((cur) => [...cur, key]), [])
+  const unhide = useCallback((key: string) => setPending((cur) => cur.filter((k) => k !== key)), [])
+
   const remove = useCallback(
     (key: string) => {
+      setPending((cur) => cur.filter((k) => k !== key))
       const entry = draft.find((e) => e.key === key)
       setRefused((cur) => cur.filter((r) => r.key !== key))
       local.current.delete(key)
@@ -146,7 +155,8 @@ export function useComposerImages(sessionId: string): ComposerImages {
     [update, touch],
   )
 
-  const images: ComposerImage[] = draft.map((e) => {
+  const shown = draft.filter((e) => !pending.includes(e.key))
+  const images: ComposerImage[] = shown.map((e) => {
     const mine = local.current.get(e.key)
     if (e.id)
       return { key: e.key, state: "ready", url: sessionImageUrl(sessionId, e.id), canRetry: false }
@@ -161,7 +171,7 @@ export function useComposerImages(sessionId: string): ComposerImages {
       (r): ComposerImage => ({ key: r.key, state: "failed", message: r.message, canRetry: false }),
     ),
   )
-  const readyIds = draft.flatMap((e) => (e.id ? [e.id] : []))
+  const readyIds = shown.flatMap((e) => (e.id ? [e.id] : []))
   const uploading = images.filter((i) => i.state === "uploading").length
   const blocking = uploading > 0 || failed > 0
   const hasContent = (text: string) => text.trim() !== "" || readyIds.length > 0
@@ -178,6 +188,8 @@ export function useComposerImages(sessionId: string): ComposerImages {
     addFiles,
     retry,
     remove,
+    hide,
+    unhide,
     clear,
     replace,
     append,

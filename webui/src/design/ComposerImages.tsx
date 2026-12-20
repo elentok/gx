@@ -1,9 +1,19 @@
-import { Box } from "@chakra-ui/react"
-import { useRef, type ClipboardEvent, type DragEvent, type ReactNode } from "react"
+import { Box, Spinner } from "@chakra-ui/react"
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type DragEvent,
+  type ReactNode,
+  type Ref,
+} from "react"
 import { LuPaperclip } from "react-icons/lu"
+import { useLatest } from "../hooks"
 import { Button } from "../ui/button/Button"
-import { MAX_IMAGES, MSG_MAX_IMAGES } from "./imageLimits"
-import { ImageStrip } from "./ImageStrip"
+import { MSG_MAX_IMAGES } from "./imageLimits"
+import { ImageViewer, UNDO_MS } from "./ImageViewer"
+import { ViewerToast } from "./ViewerParts"
 import type { ComposerImages as State } from "./useComposerImages"
 
 export const imageFiles = (list: FileList | null | undefined): File[] =>
@@ -13,13 +23,139 @@ function lineText(state: State): { text: string; red: boolean } | undefined {
   if (state.error === MSG_MAX_IMAGES) return { text: MSG_MAX_IMAGES, red: true }
   // Counts every failed tile, refused ones included; state.failed only counts what blocks a send.
   const failed = state.images.filter((i) => i.state === "failed").length
-  if (failed || state.uploading) {
-    return { text: `${failed} failed · ${state.uploading} uploading`, red: failed > 0 }
+  if (failed) {
+    return {
+      text:
+        failed === 1
+          ? "1 image failed. Remove it or retry before sending."
+          : `${failed} images failed. Remove them or retry before sending.`,
+      red: true,
+    }
   }
+  if (state.uploading) return { text: `${state.uploading} uploading`, red: false }
   if (state.error) return { text: state.error, red: true }
-  if (state.images.length)
-    return { text: `${state.images.length} of ${MAX_IMAGES} images`, red: false }
   return undefined
+}
+
+/** One 44px thumbnail of the first image with a count badge; the badge opens the viewer. */
+function ImageBadge({
+  state,
+  onFocusAttach,
+  onAdd,
+}: {
+  state: State
+  onFocusAttach: () => void
+  onAdd: () => void
+}) {
+  const [viewing, setViewing] = useState(false)
+  // The last image's Undo outlives the viewer, so it lives here. Other removals are the viewer's.
+  const [lastRemoved, setLastRemoved] = useState<string>()
+  const removeKey = useLatest(state.remove)
+  const undone = useRef(false)
+  useEffect(() => {
+    if (!lastRemoved) return
+    undone.current = false
+    const t = setTimeout(() => setLastRemoved(undefined), UNDO_MS)
+    // Timeout, a newer removal and unmounting all make it final; Undo does not.
+    return () => {
+      clearTimeout(t)
+      if (!undone.current) removeKey.current(lastRemoved)
+    }
+  }, [lastRemoved])
+  // A viewer Remove only hides the image (out of the payload too), so Undo can bring it back; the viewer commits the removal.
+  const visible = state.images
+  const first = visible[0]
+  const toast = lastRemoved && (
+    <ViewerToast
+      inComposer
+      onUndo={() => {
+        undone.current = true
+        state.unhide(lastRemoved)
+        setLastRemoved(undefined)
+      }}
+    />
+  )
+  if (!first) return toast || null
+  const failed = visible.filter((i) => i.state === "failed").length
+  const uploading = visible.some((i) => i.state === "uploading")
+  const n = visible.length
+  const label = `${n} ${n === 1 ? "image" : "images"}${failed ? `, ${failed === 1 ? "one" : failed} failed` : ""}. Review images`
+  const items = visible.map((i) => ({ ...i, id: i.key }))
+  return (
+    <>
+      <Box
+        as="button"
+        {...{ type: "button" }}
+        position="relative"
+        flex="none"
+        w="44px"
+        h="44px"
+        p="0"
+        borderRadius="12px"
+        bg="surface.raised"
+        borderWidth="1px"
+        borderColor={failed ? "tone.deadlocked.fg" : "border"}
+        bgImage={first.url ? `url(${first.url})` : undefined}
+        bgSize="cover"
+        bgPos="center"
+        cursor="pointer"
+        aria-label={label}
+        data-mock-part="image-badge"
+        onClick={() => setViewing(true)}
+      >
+        {uploading && (
+          <Box
+            position="absolute"
+            inset="0"
+            borderRadius="12px"
+            bg="blackAlpha.600"
+            display="flex"
+            alignItems="center"
+            justifyContent="center"
+          >
+            <Spinner size="sm" aria-label="Uploading" />
+          </Box>
+        )}
+        <Box
+          as="span"
+          position="absolute"
+          right="-6px"
+          bottom="-6px"
+          px="6px"
+          borderRadius="10px"
+          bg={failed ? "tone.deadlocked.fg" : "tone.running.fg"}
+          color={failed ? "white" : "black"}
+          fontSize="xs"
+          fontWeight="600"
+          lineHeight="18px"
+        >
+          {failed ? "!" : n}
+        </Box>
+      </Box>
+      {toast}
+      {viewing && (
+        <ImageViewer
+          images={items}
+          source={(img) => img.url ?? ""}
+          status={(img) => img.state}
+          start={0}
+          onClose={() => setViewing(false)}
+          mode="edit"
+          edit={{
+            onAdd,
+            onFocusAttach,
+            onRetry: (img) => state.retry(img.key),
+            onRemove: (img) => {
+              state.hide(img.key)
+              if (visible.length === 1) setLastRemoved(img.key)
+            },
+            onRestore: (img) => state.unhide(img.key),
+          }}
+          onCommitRemove={(img) => state.remove(img.key)}
+        />
+      )}
+    </>
+  )
 }
 
 /** The one attach rule: every device gets the icon-only paperclip. */
@@ -30,7 +166,9 @@ export function AttachButton({
   onClick,
   tall = false,
   quiet = false,
+  buttonRef,
 }: {
+  buttonRef?: Ref<HTMLButtonElement>
   onClick: () => void
   tall?: boolean
   quiet?: boolean
@@ -40,6 +178,7 @@ export function AttachButton({
   const icon = useAttachIcon()
   return (
     <Button
+      ref={buttonRef}
       type="button"
       emphasis={quiet ? "ghost" : "secondary"}
       tone={quiet ? "muted" : undefined}
@@ -56,7 +195,7 @@ export function AttachButton({
 }
 
 /**
- * Thumbnail row above `children` (the text box), Add and the status line beside `send`. Paste and drop anywhere inside add images.
+ * `children` (the text box), then Add, the image badge and the status line beside `send`. Paste and drop anywhere inside add images.
  * Add follows `useAttachIcon`; `phone` moves the status line above the row.
  */
 export function ComposerImages({
@@ -84,6 +223,7 @@ export function ComposerImages({
   gap?: string
 }) {
   const input = useRef<HTMLInputElement>(null)
+  const attach = useRef<HTMLButtonElement>(null)
   const onPaste = (e: ClipboardEvent) => {
     const files = imageFiles(e.clipboardData?.files)
     if (files.length === 0) return
@@ -108,7 +248,17 @@ export function ComposerImages({
   )
   const row = (
     <Box display="flex" gap={inset ? "1" : "2"} alignItems="center">
-      <AttachButton tall={tall} quiet={inset} onClick={() => input.current?.click()} />
+      <AttachButton
+        buttonRef={attach}
+        tall={tall}
+        quiet={inset}
+        onClick={() => input.current?.click()}
+      />
+      <ImageBadge
+        state={state}
+        onAdd={() => input.current?.click()}
+        onFocusAttach={() => attach.current?.focus()}
+      />
       <input
         ref={input}
         type="file"
@@ -135,9 +285,6 @@ export function ComposerImages({
       onDragOver={onDragOver}
       onDrop={onDrop}
     >
-      {state.images.length > 0 && (
-        <ImageStrip images={state.images} onRetry={state.retry} onRemove={state.remove} />
-      )}
       {inset
         ? children(
             <>

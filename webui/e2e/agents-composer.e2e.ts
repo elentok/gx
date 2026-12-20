@@ -169,8 +169,8 @@ test("93. Shared draft (+189, +194)", async ({ page, start }) => {
 
   // Two images added on the design page show on the Agents page of the same session.
   await addInput(page).setInputFiles([png(1), png(2)])
-  await expect(thumbs(page)).toHaveCount(2)
-  await expect(thumbs(agentsPage)).toHaveCount(2)
+  await expect(thumbs(page)).toHaveText("2")
+  await expect(thumbs(agentsPage)).toHaveText("2")
 
   // Send answers sends it as the note, and both boxes are empty after.
   await questions.getByRole("button", { name: /Yes/ }).click()
@@ -236,13 +236,13 @@ test("265. Next prompt", async ({ page, start }) => {
   // Images sent with a Next prompt come back into the box.
   await messageBox(page).fill("with pictures")
   await addInput(page).setInputFiles([png(1), png(2)])
-  await expect(thumbs(page)).toHaveCount(2)
+  await expect(thumbs(page)).toHaveText("2")
   await composer(page).getByRole("button", { name: "Send next", exact: true }).click()
   await expect(nextStrip(page)).toContainText("with pictures")
   await expect(thumbs(page)).toHaveCount(0)
   await stripButton(page, "Edit").click()
   await expect(messageBox(page)).toHaveValue("with pictures")
-  await expect(thumbs(page)).toHaveCount(2)
+  await expect(thumbs(page)).toHaveText("2")
 
   // Cancel drops the Next prompt with no confirm, on both pages.
   await composer(page).getByRole("button", { name: "Send next", exact: true }).click()

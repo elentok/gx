@@ -1,5 +1,5 @@
 import { Box, Spinner, VisuallyHidden } from "@chakra-ui/react"
-import { useId, type ReactNode } from "react"
+import { useId, type ReactNode, type Ref } from "react"
 import { LuTrash2 } from "react-icons/lu"
 import { Button } from "../ui/button/Button"
 import { TipPopup, type TipTriggerProps } from "../ui/info-tip/TipPopup"
@@ -12,6 +12,8 @@ interface Props {
   startDisabled: boolean
   pending: boolean
   onAttach: () => void
+  /** The attach button, for a caller that moves focus to it. */
+  attachRef?: Ref<HTMLButtonElement>
   /** Runs the registry Remove; its confirm opens on the button. */
   onRemove: (button: HTMLElement) => void
   /** The Start button's text; "Start design" by default. */
@@ -34,6 +36,7 @@ export function DraftFooter({
   startDisabled,
   pending,
   onAttach,
+  attachRef,
   onRemove,
   onStart,
   note,
@@ -65,7 +68,7 @@ export function DraftFooter({
   )
   return (
     <Box display="flex" alignItems="center" gap="2" pb="1" flexShrink="0">
-      {canAttach && <AttachButton onClick={onAttach} />}
+      {canAttach && <AttachButton buttonRef={attachRef} onClick={onAttach} />}
       <Button
         type="button"
         emphasis="secondary"

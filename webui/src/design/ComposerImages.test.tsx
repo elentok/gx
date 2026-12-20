@@ -41,6 +41,8 @@ function state(images: ComposerImage[], over: Partial<State> = {}): State {
     addFiles: vi.fn(async () => undefined),
     retry: vi.fn(),
     remove: vi.fn(),
+    hide: vi.fn(),
+    unhide: vi.fn(),
     clear: vi.fn(),
     replace: vi.fn(),
     append: vi.fn(),
@@ -116,7 +118,7 @@ test("inset image actions retain status, file input, paste and drop", () => {
     </ComposerImages>,
   )
   const prompt = within(screen.getByRole("group", { name: "Prompt" }))
-  expect(prompt.getByText("1 of 10 images")).toBeTruthy()
+  expect(prompt.getByRole("button", { name: "1 image. Review images" })).toBeTruthy()
   const input = prompt.getByTestId("image-input")
   const clickInput = vi.spyOn(input, "click")
   fireEvent.click(prompt.getByRole("button", { name: "Add image" }))
@@ -147,36 +149,55 @@ test.each([
   expect(add.getAttribute("title")).toBe(labelled ? null : "Add image")
 })
 
-test("thumbnails show uploading, failed with retry, and remove", () => {
-  const s = state([
-    ready("a"),
-    { key: "b", state: "uploading", canRetry: false },
-    { key: "c", state: "failed", message: "Upload failed", canRetry: true },
-    { key: "d", state: "failed", message: "Upload cut off", canRetry: false },
-  ])
-  render(s)
-  expect(screen.getByLabelText("Uploading")).toBeTruthy()
-  fireEvent.click(screen.getByText("Upload failed, tap to retry"))
-  expect(s.retry).toHaveBeenCalledWith("c")
-  const cut = screen.getByText("Upload cut off")
-  fireEvent.click(cut)
-  expect(s.retry).toHaveBeenCalledTimes(1)
-  fireEvent.click(screen.getAllByRole("button", { name: "Remove image" })[3])
-  expect(s.remove).toHaveBeenCalledWith("d")
+test("no images shows only the attach icon", () => {
+  render(state([]))
+  expect(screen.queryByRole("button", { name: /Review images/ })).toBeNull()
+  expect(screen.getByRole("button", { name: "Add image" })).toBeTruthy()
 })
 
-test("the line reads failed and uploading, N of 10, or the max message", () => {
-  const mixed = state([
-    ready("a"),
-    { key: "b", state: "uploading", canRetry: false },
-    { key: "c", state: "failed", message: "x", canRetry: true },
-  ])
-  render(mixed)
-  expect(screen.getByText("1 failed · 1 uploading")).toBeTruthy()
-  cleanup()
+test("ready images show one 44px thumbnail with the count; the badge opens the viewer and Close returns focus", () => {
   render(state([ready("a"), ready("b"), ready("c")]))
-  expect(screen.getByText("3 of 10 images")).toBeTruthy()
-  cleanup()
+  expect(screen.queryByText(/of 10 images/)).toBeNull()
+  expect(screen.queryByRole("button", { name: "Open image" })).toBeNull()
+  const badge = screen.getByRole("button", { name: "3 images. Review images" })
+  expect(badge.textContent).toBe("3")
+  expect(getComputedStyle(badge).width).toBe("44px")
+  badge.focus()
+  fireEvent.click(badge)
+  expect(screen.getByText("Image 1 of 3")).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Close viewer" }))
+  expect(screen.queryByText("Image 1 of 3")).toBeNull()
+  expect(document.activeElement).toBe(badge)
+})
+
+test("an uploading image shows a spinner on the thumbnail", () => {
+  render(state([ready("a"), { key: "b", state: "uploading", canRetry: false }]))
+  expect(screen.getByLabelText("Uploading")).toBeTruthy()
+  expect(screen.getByText("1 uploading")).toBeTruthy()
+})
+
+test("a failed image turns the badge into a red ! and the line names what blocks sending", () => {
+  render(
+    state([ready("a"), { key: "c", state: "failed", message: "Upload failed", canRetry: true }]),
+  )
+  const badge = screen.getByRole("button", { name: "2 images, one failed. Review images" })
+  expect(badge.textContent).toBe("!")
+  const line = screen.getByText("1 image failed. Remove it or retry before sending.")
+  expect(getComputedStyle(line).color).not.toBe(getComputedStyle(document.body).color)
+})
+
+test("Retry in the viewer reaches the state", () => {
+  const s = state([
+    { key: "c", state: "failed", message: "Upload failed", canRetry: true },
+    ready("a"),
+  ])
+  render(s)
+  fireEvent.click(screen.getByRole("button", { name: /Review images/ }))
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }))
+  expect(s.retry).toHaveBeenCalledWith("c")
+})
+
+test("the line shows the max message", () => {
   render(state([ready("a")], { error: "Max 10 images" }))
   expect(screen.getByText("Max 10 images")).toBeTruthy()
 })
@@ -191,8 +212,7 @@ test("a refused tile counts as failed in the line and turns it red", () => {
   render(
     state([ready("a"), { key: "b", state: "uploading", canRetry: false }, refused], { failed: 0 }),
   )
-  const line = screen.getByText("1 failed · 1 uploading")
-  expect(line).toBeTruthy()
+  const line = screen.getByText("1 image failed. Remove it or retry before sending.")
   expect(getComputedStyle(line).color).not.toBe(getComputedStyle(document.body).color)
 })
 
@@ -227,9 +247,10 @@ test("each refused file keeps its own reason on its thumbnail while another imag
   Object.defineProperty(big, "size", { value: 21 * 1024 * 1024 })
   const text = new File(["just text"], "n.png", { type: "image/png" })
   await act(() => result.current.addFiles([realPng(), big, text]))
-  render(result.current)
-  expect(screen.getByText(MSG_TOO_LARGE)).toBeTruthy()
-  expect(screen.getByText("Not a supported image type")).toBeTruthy()
+  expect(result.current.images.map((i) => i.message).filter(Boolean)).toEqual([
+    MSG_TOO_LARGE,
+    "Not a supported image type",
+  ])
   expect(result.current.uploading).toBe(1)
   expect(result.current.failed).toBe(0)
 })
@@ -246,7 +267,7 @@ test("removing a ready image deletes the saved file", async () => {
   expect(result.current.images).toHaveLength(0)
 })
 
-test("eleven files added to a draft with one keep ten and show two Max 10 images tiles", async () => {
+test("eleven files added to a draft with one keep ten and refuse two", async () => {
   localStorage.clear()
   let n = 0
   vi.mocked(uploadSessionImage).mockImplementation(async () => `img-${n++}`)
@@ -257,6 +278,79 @@ test("eleven files added to a draft with one keep ten and show two Max 10 images
     expect(result.current.images.filter((i) => i.state === "ready")).toHaveLength(10),
   )
   expect(result.current.images.filter((i) => i.state === "failed")).toHaveLength(2)
-  render(result.current)
-  expect(screen.getAllByText("Max 10 images")).toHaveLength(3)
+  expect(result.current.error).toBe("Max 10 images")
+})
+
+function Harness({ id }: { id: string }) {
+  const s = useComposerImages(id)
+  return (
+    <ComposerImages state={s} send={<button type="button">Send</button>}>
+      <output aria-label="payload">{JSON.stringify(s.payload)}</output>
+    </ComposerImages>
+  )
+}
+
+async function removeInViewer(id: string) {
+  localStorage.clear()
+  vi.mocked(deleteSessionImage).mockClear()
+  vi.mocked(uploadSessionImage).mockResolvedValue("img-v")
+  const view = renderThemed(<Harness id={id} />)
+  fireEvent.change(screen.getByTestId("image-input"), { target: { files: [realPng(), realPng()] } })
+  await waitFor(() => expect(screen.getByLabelText("payload").textContent).toContain("img-v"))
+  fireEvent.click(screen.getByRole("button", { name: /Review images/ }))
+  fireEvent.click(await screen.findByRole("button", { name: "Remove image" }))
+  return view
+}
+
+test("an image removed in the viewer is out of the send payload while Undo is open", async () => {
+  await removeInViewer("v1")
+  expect(screen.getByTestId("viewer-toast")).toBeTruthy()
+  expect(JSON.parse(screen.getByLabelText("payload").textContent ?? "").images).toHaveLength(1)
+  expect(deleteSessionImage).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole("button", { name: "Undo" }))
+  expect(JSON.parse(screen.getByLabelText("payload").textContent ?? "").images).toHaveLength(2)
+})
+
+async function removeLastInViewer(id: string) {
+  localStorage.clear()
+  vi.mocked(deleteSessionImage).mockClear()
+  vi.mocked(uploadSessionImage).mockResolvedValue("img-v")
+  const view = renderThemed(<Harness id={id} />)
+  fireEvent.change(screen.getByTestId("image-input"), { target: { files: [realPng()] } })
+  await waitFor(() => expect(screen.getByLabelText("payload").textContent).toContain("img-v"))
+  fireEvent.click(screen.getByRole("button", { name: /Review images/ }))
+  fireEvent.click(await screen.findByRole("button", { name: "Remove image" }))
+  return view
+}
+
+test("removing the last image shows the Undo toast after the viewer closes, and Undo brings the badge back", async () => {
+  await removeLastInViewer("v3")
+  expect(screen.queryByRole("dialog")).toBeNull()
+  expect(screen.getByText("Image removed")).toBeTruthy()
+  expect(screen.queryByRole("button", { name: /Review images/ })).toBeNull()
+  expect(deleteSessionImage).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole("button", { name: "Undo" }))
+  expect(screen.getByRole("button", { name: /Review images/ })).toBeTruthy()
+  expect(screen.queryByText("Image removed")).toBeNull()
+})
+
+test("the last removed image is deleted once after 5 s without Undo", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    await removeLastInViewer("v4")
+    expect(deleteSessionImage).not.toHaveBeenCalled()
+    await act(async () => {
+      vi.advanceTimersByTime(5100)
+    })
+    expect(deleteSessionImage).toHaveBeenCalledExactlyOnceWith("v4", "img-v")
+    expect(screen.queryByText("Image removed")).toBeNull()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test("unmounting inside the Undo window still removes the image", async () => {
+  const view = await removeInViewer("v2")
+  view.unmount()
+  await waitFor(() => expect(deleteSessionImage).toHaveBeenCalledExactlyOnceWith("v2", "img-v"))
 })

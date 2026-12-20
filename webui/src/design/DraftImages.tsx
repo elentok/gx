@@ -59,6 +59,7 @@ export function DraftImages({ state }: { state: State }) {
           images={state.readyIds.map((id) => ({ id }))}
           source={(img) => state.urlOf(img.id ?? "")}
           start={viewing}
+          mode="readOnly"
           onClose={() => setViewing(undefined)}
         />
       )}

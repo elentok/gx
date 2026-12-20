@@ -649,6 +649,15 @@ func (r *Running) Sessions(t *testing.T) (list []wire.SessionInfo) {
 	return list
 }
 
+// Chat is the chat of one session, as `gx agents chat` shows it.
+func (r *Running) Chat(t *testing.T, id string) (chat wire.SessionChatResponse) {
+	t.Helper()
+	if err := json.Unmarshal([]byte(r.Gx(t, "agents", "chat", id, "--json")), &chat); err != nil {
+		t.Fatal(err)
+	}
+	return chat
+}
+
 // ProcessCounts counts the live agent-holder processes of the fixture's saved
 // sessions and the live agents: the descendants of those holders (the agent
 // command line does not name its session id, but it runs under its holder).

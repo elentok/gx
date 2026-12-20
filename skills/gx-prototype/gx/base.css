@@ -449,6 +449,14 @@
       opacity: 1;
     }
   }
+  @keyframes indeterminate {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(250%);
+    }
+  }
   @keyframes inboxDrop {
     0% {
       transform: translateY(-3px);
