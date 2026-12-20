@@ -246,15 +246,15 @@ test("a plain message posts its text with the last message id", async () => {
 })
 
 test.each([true, false])(
-  "with wide %s plain Send is a 44px square with a 12px radius and the row has 14px above, 10px around",
+  "with wide %s plain Send is a filled round 36px button and the row has 14px above, 10px around",
   async (wide) => {
     render({ wide })
     await openNote()
     const send = screen.getByRole("button", { name: "Send" })
-    expect(send.getAttribute("data-send-slot")).toBe("square")
-    expect(getComputedStyle(send).borderRadius).toBe("12px")
-    expect(getComputedStyle(send).width).toBe("44px")
-    expect(getComputedStyle(send).height).toBe("44px")
+    expect(send.getAttribute("data-send-slot")).toBe("round")
+    expect(send.getAttribute("data-emphasis")).toBe("main")
+    expect(getComputedStyle(send).width).toBe("36px")
+    expect(getComputedStyle(send).height).toBe("36px")
     const row = document.querySelector<HTMLElement>("[data-composer-row]")!
     const s = getComputedStyle(row)
     expect([s.paddingTop, s.paddingLeft, s.paddingRight, s.paddingBottom]).toEqual([
@@ -378,7 +378,7 @@ test("Send next shows only for a Working turn without background work, and not i
   expect(screen.queryByRole("button", { name: "Send next" })).toBeNull()
   cleanup()
   render({ state: "working", chat: chatOf({ round: [askCard(1)] }) })
-  await screen.findByRole("button", { name: "Interrupt" })
+  await screen.findByRole("button", { name: "Stop" })
   expect(screen.queryByRole("button", { name: "Send next" })).toBeNull()
 })
 
@@ -388,8 +388,8 @@ test("the Next prompt strip carries the Design line; Edit opens the closed Note 
     .spyOn(globalThis, "fetch")
     .mockImplementation(async () => new Response(JSON.stringify({ next }), { status: 200 }))
   render({ state: "working", auto: { next } })
-  expect(await screen.findByText(/Auto-advance will not start/)).toBeTruthy()
-  expect(screen.getByText("queued text")).toBeTruthy()
+  expect(await screen.findByText(/Auto-advance may go first/)).toBeTruthy()
+  expect(screen.getByText("Queued")).toBeTruthy()
   expect(screen.queryByLabelText("Message")).toBeNull()
   fireEvent.click(screen.getByRole("button", { name: "Edit" }))
   const box = (await screen.findByLabelText("Message")) as HTMLTextAreaElement
@@ -419,6 +419,9 @@ test.each(["working", "idle"])(
         (e: { id: string }) => e.id,
       ),
     ).toEqual(["a1", "n1"])
+    fireEvent.click(await screen.findByRole("button", { name: /Review images/ }))
+    expect(await screen.findByRole("button", { name: "Remove image" })).toBeTruthy()
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" })
     fireEvent.change(box, { target: { value: "typed" } })
     expect(screen.queryByText(/Edit moved your Next prompt/)).toBeNull()
     fetchSpy.mockRestore()
@@ -440,47 +443,45 @@ test("a refused Edit or Cancel shows the server's notice and moves nothing", asy
       ),
   )
   render({ state: "working", auto: { next } })
-  for (const name of ["Edit", "Cancel"]) {
-    fireEvent.click(await screen.findByRole("button", { name }))
-    await screen.findByText("Nothing is waiting.")
-    expect(screen.getByText("queued text")).toBeTruthy()
-    expect(localStorage.getItem(DRAFT)).toBe("my draft")
-  }
+  fireEvent.click(await screen.findByRole("button", { name: "Edit" }))
+  await screen.findByText("Nothing is waiting.")
+  expect(screen.getByText("Queued")).toBeTruthy()
+  expect(localStorage.getItem(DRAFT)).toBe("my draft")
   fetchSpy.mockRestore()
 })
 
-test("a held Next prompt shows the held label without the Auto-advance line; Send now only when promptable", async () => {
+test("a held Next prompt shows the held row without the Auto-advance note; Send now only when promptable", async () => {
   const next = { text: "held text", held: true }
   render({ state: "idle", auto: { next } })
-  expect(await screen.findByText(/waiting, not sent/)).toBeTruthy()
-  expect(screen.queryByText(/Auto-advance will not start/)).toBeNull()
+  expect(await screen.findByText(/Held: the agent stopped/)).toBeTruthy()
+  expect(screen.queryByText(/Auto-advance may go first/)).toBeNull()
   const names = screen
     .getAllByRole("button")
     .map((b) => b.textContent || b.getAttribute("aria-label"))
     .filter((t) => ["Send now", "Edit", "Cancel"].includes(t ?? ""))
-  expect(names).toEqual(["Send now", "Edit", "Cancel"])
+  expect(names).toEqual(["Cancel", "Edit", "Send now"])
   expect(screen.queryByRole("button", { name: "Send next" })).toBeNull()
   cleanup()
   render({ state: "working", auto: { next } })
-  await screen.findByText(/waiting, not sent/)
+  await screen.findByText(/Held: the agent stopped/)
   expect(screen.queryByRole("button", { name: "Send now" })).toBeNull()
   expect(screen.getByRole("button", { name: "Edit" })).toBeTruthy()
 })
 
-test("a waiting Next prompt shows the waiting label and no Send now", async () => {
+test("a waiting Next prompt shows the Queued label and no Send now", async () => {
   render({
     state: "working",
     auto: { next: { text: "joined\n\nmore", parts: ["joined", "more"] } },
   })
-  expect(await screen.findByText(/sends when the agent is idle/)).toBeTruthy()
-  expect(screen.queryByText(/waiting, not sent/)).toBeNull()
+  expect(await screen.findByText(/^Queued/)).toBeTruthy()
+  expect(screen.queryByText(/Held: the agent stopped/)).toBeNull()
   expect(screen.queryByRole("button", { name: "Send now" })).toBeNull()
 })
 
 test("a joined Next prompt shows both parts, the divider and the one-turn line with the Design line", async () => {
   const next = { text: "one\n\ntwo", parts: ["one", "two"] }
   render({ state: "working", auto: { next } })
-  expect(await screen.findByText(/Auto-advance will not start/)).toBeTruthy()
+  expect(await screen.findByText(/Auto-advance may go first/)).toBeTruthy()
   expect(screen.getByText("one")).toBeTruthy()
   expect(screen.getByText("two")).toBeTruthy()
   expect(screen.getByRole("separator").textContent).toBe("blank line")
@@ -549,10 +550,10 @@ test("with a round the modal is Note on this round and its text goes in the Note
   expect(answer.mock.calls[0][0].note).toBe("round note")
 })
 
-test("on a phone a note on a question alone enables Send", async () => {
+test("on a phone a note on a question alone enables Send answers", async () => {
   Element.prototype.scrollIntoView = vi.fn()
   render({ wide: false, chat: chatOf({ round: round() }) })
-  const send = (await screen.findByRole("button", { name: "Send" })) as HTMLButtonElement
+  const send = (await screen.findByRole("button", { name: "Send answers" })) as HTMLButtonElement
   expect(send.disabled).toBe(true)
   const s = within(await sheet())
   fireEvent.click(s.getAllByRole("button", { name: /^Note on question/ })[0])
@@ -594,7 +595,7 @@ test("on a phone the footer is one row: the note row, Send; Auto sits in the hea
   render({ wide: false, chat: chatOf({ round: round() }) })
   const auto = await autoButton()
   const note = screen.getByRole("button", { name: "Add a note" })
-  const send = screen.getByRole("button", { name: "Send" }) as HTMLButtonElement
+  const send = screen.getByRole("button", { name: "Send answers" }) as HTMLButtonElement
   expect(screen.getByTestId("header-actions").contains(auto)).toBe(true)
   const order = Array.from(note.parentElement!.children)
   const at = (b: HTMLElement) => order.findIndex((c) => c.contains(b))
@@ -698,7 +699,7 @@ test("a menu with no row renders no button; History alone lists History only", a
 
 test("Interrupt replaces Send while working, Continue replaces it after a run-end line", async () => {
   render({ state: "working" })
-  await screen.findByRole("button", { name: "Interrupt" })
+  await screen.findByRole("button", { name: "Stop" })
   expect(screen.queryByRole("button", { name: "Send" })).toBeNull()
   cleanup()
   render({ chat: chatOf({ next: runEnd }), steps: stepsAt("spec") })
@@ -708,7 +709,7 @@ test("Interrupt replaces Send while working, Continue replaces it after a run-en
 
 test("Working shows a strip with Stop; Continue is blue with an arrow", async () => {
   render({ state: "working" })
-  const stop = await screen.findByRole("button", { name: "Interrupt" })
+  const stop = await screen.findByRole("button", { name: "Stop" })
   expect(stop.textContent).toBe("Stop")
   expect(stop.closest('[data-mock-part="working-card"]')).toBeTruthy()
   expect(screen.getByRole("form", { name: "Composer" }).contains(stop)).toBe(false)
@@ -739,12 +740,12 @@ test("a Working session offers Interrupt in place of Send, posting the state tok
   const box = await openNote()
   expect(screen.queryByRole("button", { name: "Send" })).toBeNull()
   expect(box.disabled).toBe(false)
-  fireEvent.click(screen.getByRole("button", { name: "Interrupt" }))
+  fireEvent.click(screen.getByRole("button", { name: "Stop" }))
   const confirm = await screen.findByRole("alertdialog", {
-    name: "Interrupt the agent?",
+    name: "Stop the agent?",
   })
   expect(fetchSpy.mock.calls.some(([url]) => url === "/v1/sessions/interrupt")).toBe(false)
-  fireEvent.click(within(confirm).getByRole("button", { name: "Interrupt" }))
+  fireEvent.click(within(confirm).getByRole("button", { name: "Stop" }))
   await waitFor(() =>
     expect(fetchSpy).toHaveBeenCalledWith(
       "/v1/sessions/interrupt",
@@ -826,40 +827,51 @@ test("a countdown shows the seconds left and Cancel posts to the cancel route", 
 
 const countdownAuto = { auto_advance_at: new Date(Date.now() + 9500).toISOString() }
 
-test("on the phone the countdown is a strip above the row with its own Cancel", async () => {
-  const fetchSpy = vi
-    .spyOn(globalThis, "fetch")
-    .mockResolvedValue(new Response(JSON.stringify(ok), { status: 200 }))
-  render({ wide: false, auto: countdownAuto })
-  const strip = (await screen.findByText(/Continuing in \d+s/)).parentElement as HTMLElement
-  const add = screen.getByRole("button", { name: "Add a note" })
-  expect(!!(strip.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true)
-  fireEvent.click(within(strip).getByRole("button", { name: "Cancel" }))
-  await waitFor(() => expect(postedTo(fetchSpy, "/v1/sessions/auto-advance/cancel").id).toBe("s-a"))
-  fetchSpy.mockRestore()
+test.each([true, false])(
+  "the countdown is one strip above the composer with its own Cancel (wide=%s)",
+  async (wide) => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(JSON.stringify(ok), { status: 200 }))
+    render({ wide, auto: countdownAuto })
+    const strip = (await screen.findByText(/Continuing in \d+s/)).parentElement as HTMLElement
+    const add = screen.getByRole("button", { name: "Add a note" })
+    expect(!!(strip.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true)
+    // Not inside the footer row that holds Add a note.
+    expect(strip.parentElement!.contains(add)).toBe(false)
+    fireEvent.click(within(strip).getByRole("button", { name: "Cancel" }))
+    await waitFor(() =>
+      expect(postedTo(fetchSpy, "/v1/sessions/auto-advance/cancel").id).toBe("s-a"),
+    )
+    fetchSpy.mockRestore()
+  },
+)
+
+test("the countdown sits above the queued strip", async () => {
+  render({ auto: { ...countdownAuto, next: { text: "later" } } })
+  const strip = await screen.findByText(/Continuing in \d+s/)
+  const queued = await screen.findByText(/^Queued/)
+  expect(!!(strip.compareDocumentPosition(queued) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true)
 })
 
-test("on the phone there is no strip without a countdown", async () => {
-  render({ wide: false })
-  await autoButton()
-  expect(screen.queryByText(/Continuing in/)).toBeNull()
-  // An empty wrapper in the footer column would still add a flex gap above the row.
-  const column = screen.getByRole("button", { name: "Add a note" }).parentElement!.parentElement!
-  const empties = Array.from(column.children).filter(
-    (c) => c.childElementCount === 0 && c.textContent === "",
-  )
-  expect(empties.length).toBe(1)
-  for (const e of empties) expect(getComputedStyle(e).display).toBe("none")
-})
-
-test("on a wide screen the countdown stays inline, after Note and before Send", async () => {
-  render({ wide: true, auto: countdownAuto })
-  const text = await screen.findByText(/Continuing in \d+s/)
-  const note = screen.getByRole("button", { name: "Add a note" })
-  const send = screen.getByRole("button", { name: "Send" })
-  expect(!!(note.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true)
-  expect(!!(text.compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true)
-})
+test.each([true, false])(
+  "with no countdown there is no strip and no gap (wide=%s)",
+  async (wide) => {
+    render({ wide })
+    await autoButton()
+    expect(screen.queryByText(/Continuing in/)).toBeNull()
+    const stack = screen
+      .getByRole("form", { name: "Composer" })
+      .querySelector("[data-part='countdown-strip']")
+    expect(stack).toBeNull()
+    // The wrapper is empty, so it is hidden and adds no flex gap.
+    const empties = Array.from(document.querySelectorAll("div")).filter(
+      (c) =>
+        c.childElementCount === 0 && c.textContent === "" && getComputedStyle(c).display === "none",
+    )
+    expect(empties.length).toBeGreaterThan(0)
+  },
+)
 
 test("the Add a note row opens the focused box with attach; an empty blur closes it again", async () => {
   render({})
@@ -963,19 +975,19 @@ test("Esc opens the confirm in this composer", async () => {
   render({ state: "working", chat: chatOf() })
   await openNote()
   fireEvent.keyDown(document.body, { key: "Escape" })
-  expect(await screen.findByRole("alertdialog", { name: "Interrupt the agent?" })).toBeTruthy()
+  expect(await screen.findByRole("alertdialog", { name: "Stop the agent?" })).toBeTruthy()
 })
 
-test("Cancel in the Interrupt confirm closes it without posting", async () => {
+test("Keep working in the Stop confirm closes it without posting", async () => {
   const fetchSpy = vi
     .spyOn(globalThis, "fetch")
     .mockResolvedValue(new Response(JSON.stringify(ok), { status: 200 }))
   render({ state: "working" })
-  fireEvent.click(await screen.findByRole("button", { name: "Interrupt" }))
+  fireEvent.click(await screen.findByRole("button", { name: "Stop" }))
   const confirm = await screen.findByRole("alertdialog", {
-    name: "Interrupt the agent?",
+    name: "Stop the agent?",
   })
-  fireEvent.click(within(confirm).getByRole("button", { name: "Cancel" }))
+  fireEvent.click(within(confirm).getByRole("button", { name: "Keep working" }))
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
   expect(fetchSpy.mock.calls.some(([url]) => url === "/v1/sessions/interrupt")).toBe(false)
   fetchSpy.mockRestore()
@@ -984,7 +996,7 @@ test("Cancel in the Interrupt confirm closes it without posting", async () => {
 test("an Idle session has no Interrupt", async () => {
   render({ post: vi.fn<PostPrompt>(async () => ok) })
   await openNote()
-  expect(screen.queryByRole("button", { name: "Interrupt" })).toBeNull()
+  expect(screen.queryByRole("button", { name: "Stop" })).toBeNull()
 })
 
 test("a stale refusal keeps the draft and refetches the chat", async () => {
@@ -1034,6 +1046,62 @@ test("another refusal shows its message and keeps the draft", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Send" }))
   expect(await screen.findByText("text is over 32768 bytes")).toBeTruthy()
   expect(box.value).toBe("long")
+})
+
+test("a refused Send shows a red line with Retry, and an accepted Retry clears line and text", async () => {
+  const post = vi
+    .fn<PostPrompt>()
+    .mockResolvedValueOnce({ refused: true, reason: "nope", message: "the agent refused" })
+    .mockResolvedValue(ok)
+  render({ post })
+  const box = await openNote()
+  fireEvent.change(box, { target: { value: "again" } })
+  fireEvent.click(screen.getByRole("button", { name: "Send" }))
+  const line = await screen.findByRole("alert")
+  expect(line.textContent).toContain("the agent refused")
+  expect(box.value).toBe("again")
+  fireEvent.click(within(line).getByRole("button", { name: "Retry" }))
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(2))
+  expect(post.mock.calls[1][0]).toEqual(post.mock.calls[0][0])
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull())
+  expect(box.value).toBe("")
+})
+
+test("Retry after editing the draft sends the edited text and clears the box", async () => {
+  const post = vi
+    .fn<PostPrompt>()
+    .mockResolvedValueOnce({ refused: true, reason: "nope", message: "the agent refused" })
+    .mockResolvedValue(ok)
+  render({ post })
+  const box = await openNote()
+  fireEvent.change(box, { target: { value: "first" } })
+  fireEvent.click(screen.getByRole("button", { name: "Send" }))
+  const line = await screen.findByRole("alert")
+  fireEvent.change(box, { target: { value: "edited" } })
+  fireEvent.click(within(line).getByRole("button", { name: "Retry" }))
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(2))
+  expect(post.mock.calls[1][0]).toMatchObject({ text: "edited" })
+  await waitFor(() => expect(box.value).toBe(""))
+})
+
+test("a refusal from a queued-strip op shows no Retry", async () => {
+  const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(
+    async () =>
+      new Response(
+        JSON.stringify({
+          refused: true,
+          reason: "no-next-prompt",
+          message: "Nothing is waiting.",
+        }),
+        { status: 200 },
+      ),
+  )
+  render({ state: "working", auto: { next: { text: "queued text" } } })
+  fireEvent.click(await screen.findByRole("button", { name: "Edit" }))
+  const line = await screen.findByRole("alert")
+  expect(line.textContent).toContain("Nothing is waiting.")
+  expect(within(line).queryByRole("button", { name: "Retry" })).toBeNull()
+  fetchSpy.mockRestore()
 })
 
 test("Continue after a run-end line sends the continue action", async () => {
@@ -1481,7 +1549,7 @@ test("design page: the key does nothing when the main button is Interrupt", asyn
   fireEvent.change(box, { target: { value: "hello" } })
   cmdEnter(box)
   await new Promise((r) => setTimeout(r, 20))
-  expect(screen.getByRole("button", { name: "Interrupt" })).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy()
   expect(post).not.toHaveBeenCalled()
 })
 
@@ -1639,7 +1707,7 @@ test("images: a failed upload keeps Send off", async () => {
 test("images: busy keeps Add working and the note enabled, and Interrupt shows", async () => {
   draftImages("i1")
   render({ state: "working" })
-  await screen.findByRole("button", { name: "Interrupt" })
+  await screen.findByRole("button", { name: "Stop" })
   expect(screen.queryByRole("button", { name: "Send" })).toBeNull()
   expect((screen.getByRole("button", { name: "Add image" }) as HTMLButtonElement).disabled).toBe(
     false,
@@ -1650,7 +1718,7 @@ test("images: busy keeps Add working and the note enabled, and Interrupt shows",
 test("images: adding one while busy leaves the note closed", async () => {
   uploads.upload.mockResolvedValueOnce("i1")
   render({ state: "working" })
-  await screen.findByRole("button", { name: "Interrupt" })
+  await screen.findByRole("button", { name: "Stop" })
   fireEvent.change(screen.getByTestId("image-input"), { target: { files: [pngFile()] } })
   await screen.findByRole("button", { name: "1 image. Review images" })
   expect(screen.queryByLabelText("Message")).toBeNull()

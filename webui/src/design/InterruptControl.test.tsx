@@ -23,14 +23,14 @@ function mount(over: { wide?: boolean; connected?: boolean; extra?: React.ReactN
 }
 
 const esc = () => fireEvent.keyDown(document.body, { key: "Escape" })
-const button = () => screen.getByRole("button", { name: "Interrupt" })
-const confirm = () => screen.queryByRole("alertdialog", { name: "Interrupt the agent?" })
+const button = () => screen.getByRole("button", { name: "Stop" })
+const confirm = () => screen.queryByRole("alertdialog", { name: "Stop the agent?" })
 
-test("Esc opens the confirm with Interrupt focused; Enter confirms once", async () => {
+test("Esc opens the confirm with Stop focused; Enter confirms once", async () => {
   const { onInterrupt } = mount()
   esc()
-  const dialog = await screen.findByRole("alertdialog", { name: "Interrupt the agent?" })
-  const yes = within(dialog).getByRole("button", { name: "Interrupt" })
+  const dialog = await screen.findByRole("alertdialog", { name: "Stop the agent?" })
+  const yes = within(dialog).getByRole("button", { name: "Stop" })
   await waitFor(() => expect(document.activeElement).toBe(yes))
   fireEvent.click(yes)
   await waitFor(() => expect(onInterrupt).toHaveBeenCalledTimes(1))
@@ -48,10 +48,10 @@ test("Esc again closes the confirm, sends nothing and returns focus to the butto
   await waitFor(() => expect(document.activeElement).toBe(button()))
 })
 
-test("a click-opened confirm focuses Cancel", async () => {
+test("a click-opened confirm focuses Keep working", async () => {
   mount()
   fireEvent.click(button())
-  const cancel = await screen.findByRole("button", { name: "Cancel" })
+  const cancel = await screen.findByRole("button", { name: "Keep working" })
   await waitFor(() => expect(document.activeElement).toBe(cancel))
 })
 
@@ -95,7 +95,7 @@ test("in the large Vi editor a consumed Esc (INSERT, VISUAL) opens nothing; a NO
   }
   mount({ extra: viEditor("NORMAL") })
   escIn()
-  await screen.findByRole("alertdialog", { name: "Interrupt the agent?" })
+  await screen.findByRole("alertdialog", { name: "Stop the agent?" })
 })
 
 test("a NORMAL-mode Esc in the Vi editor still yields to another layer or menu on top", async () => {
@@ -120,7 +120,7 @@ test("on a phone Esc does nothing and the button has no title", async () => {
   expect(button().getAttribute("title")).toBeNull()
 })
 
-test("on a wide screen the title names Esc and the accessible name stays Interrupt", () => {
+test("on a wide screen the title names Esc and the accessible name stays Stop", () => {
   mount()
   expect(button().getAttribute("title")).toContain("Esc")
 })

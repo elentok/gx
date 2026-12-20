@@ -22,8 +22,9 @@ const namedLink = (page: Page, description: string) =>
 /** The chat entry's link; the working card links a running subagent by the same name. */
 const callLink = (page: Page, description: string) =>
   namedLink(page, description).and(page.locator(`:not(${WORKING_CARD} *)`))
+/** The card's link is the bare name, with no arrow. */
 const cardLink = (page: Page, description: string) =>
-  namedLink(page, description).and(page.locator(`${WORKING_CARD} *`))
+  page.getByRole("link", { name: description, exact: true }).and(page.locator(`${WORKING_CARD} *`))
 const backLink = (page: Page) => page.getByRole("link", { name: "← Back to parent chat" })
 const title = (page: Page, text: string) =>
   expect(page.getByRole("heading", { level: 1, name: text })).toBeVisible()
@@ -51,6 +52,13 @@ const openTools = async (page: Page) => {
 // WorkingCard.test.tsx, ChatLog.test.tsx and the Go server tests cover each rule alone and cannot see these together.
 test("216. Subagent page", async ({ page, start }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
+  // The working card starts as one line; this flow reads its rows, so every chat's saved choice reads as open.
+  await page.addInitScript(() => {
+    const read = Storage.prototype.getItem
+    Storage.prototype.getItem = function (key: string) {
+      return key.startsWith("gx.working-card.v1.") ? "full" : read.call(this, key)
+    }
+  })
   const fixture = await start("subagents", { shape: "claude", reloads: 1 })
   const sub = fixture.subagents!
   const session = sub.sessionId
@@ -348,7 +356,14 @@ test("216. Subagent page", async ({ page, start }) => {
 // the card over SSE, again after the tab is hidden and shown. focus.test.tsx and AgentsPage.subagent.test.tsx (vitest)
 // and the Go watch tests each see one half.
 test("222. Working card live updates (+217)", async ({ page, start }) => {
-  const card = page.locator(WORKING_CARD)
+  const card = page.locator(`${WORKING_CARD}[data-tone]`)
+  // The card starts as one line; open its rows (the choice is saved per session).
+  const open = async () => {
+    await expect(card.getByRole("button", { name: /^(Expand|Collapse) tasks$/ })).toBeVisible()
+    const expand = card.getByRole("button", { name: "Expand tasks" })
+    if (await expand.isVisible()) await expand.click()
+    await expect(card.getByRole("button", { name: "Collapse tasks" })).toBeVisible()
+  }
   // Only the subagent's file grows in this flow: the parent writes nothing.
   const two = await start("subagents", { shape: "card-two-running" })
   const tickets = two.taskFiles["subagent-card-tickets-file"]
@@ -360,6 +375,7 @@ test("222. Working card live updates (+217)", async ({ page, start }) => {
   const chat = `#/agents/${two.subagents!.sessionId}`
   await go(page, chat)
   await expect(page).toHaveURL(ending(chat))
+  await open()
   await expect(cardLink(page, TICKETS)).toBeVisible()
   // Twice: an event from the page's own load can carry the first call even with no watch.
   await shows("echo on-the-chat-page")
@@ -367,6 +383,7 @@ test("222. Working card live updates (+217)", async ({ page, start }) => {
 
   await go(page, DESIGN)
   await expect(page).toHaveURL(ending(DESIGN))
+  await open()
   await expect(cardLink(page, TICKETS)).toBeVisible()
   await shows("echo on-the-design-page")
 
@@ -393,6 +410,7 @@ test("222. Working card live updates (+217)", async ({ page, start }) => {
   const codexChat = `#/agents/${codex.subagents!.sessionId}`
   await go(page, codexChat)
   await expect(page).toHaveURL(ending(codexChat))
+  await open()
   await expect(card).toContainText("go vet ./...")
   appendFileSync(
     codex.taskFiles["subagent-codex-rollout"],
@@ -414,6 +432,7 @@ test("222. Working card live updates (+217)", async ({ page, start }) => {
   // A result appended to the subagent's file drops its row's call line.
   const one = await start("subagents", { shape: "card-one-subagent" })
   await go(page, `#/agents/${one.subagents!.sessionId}`)
+  await open()
   const row = card.getByRole("listitem")
   await expect(row).toContainText(READ)
   await expect(row.locator(":scope > *")).toHaveCount(2)

@@ -71,7 +71,7 @@ test("Chords", async ({ page, start }) => {
   await expect(chordBox).toBeVisible()
   await page.keyboard.press("Escape")
   await expect(chordBox).toHaveCount(0)
-  await expect(page.getByRole("alertdialog", nav("Interrupt the agent?"))).toHaveCount(0)
+  await expect(page.getByRole("alertdialog", nav("Stop the agent?"))).toHaveCount(0)
 
   // Rename chat types /rename into the Claude chat, which only the fake agent can show.
   await chatRow.click()

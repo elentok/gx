@@ -12,6 +12,7 @@ import { useClaudeGate } from "../claude/useClaudeGate"
 import { useComposerDraft } from "../drafts"
 import {
   CardSourceRound,
+  type SessionChatResponse,
   type SessionInfo,
   type SessionNext,
   type SessionRoundCard,
@@ -37,9 +38,13 @@ import { codexSkillHint } from "./chat"
 import { ComposerCard } from "./ComposerCard"
 import { AttachButton, ComposerImages, useAttach } from "./ComposerImages"
 import { LuArrowRight, LuArrowUp, LuMaximize2 } from "react-icons/lu"
+import { RefusalLine } from "./RefusalLine"
+import { refusalText } from "../useWrite"
 import { FooterLine } from "./FooterLine"
 import { ROW_PAD, SendHint, sendPill, sendPlain, sendSquare } from "./sendSlot"
 import { InterruptControl } from "./InterruptControl"
+import { WorkingCard } from "./WorkingCard"
+import type { WorkingStep } from "./WorkingRow"
 import { useComposerImages } from "./useComposerImages"
 import { PromptBox } from "../ui/expandable-text/PromptBox"
 import { postAnswer, type PostAnswer, type PostPrompt } from "./prompt"
@@ -54,6 +59,8 @@ import { canSendNext, promptable } from "./view"
 import { NextPromptStrip } from "./NextPromptStrip"
 import { MovedNote } from "./MovedNote"
 import { useNextPrompt } from "./useNextPrompt"
+
+type SendKind = "text" | "next" | "round" | "continue"
 
 // Under the chat, one line: the Auto menu, then Note and the main action. Nothing sends unless the session is Idle.
 export function Composer({
@@ -77,6 +84,9 @@ export function Composer({
   onReview,
   autoSwitches: isDesign,
   nextCall = postNextPrompt,
+  step,
+  activity,
+  waiting,
 }: {
   /** Tests inject a fake for the Next prompt's Edit, Cancel and Send now. */
   nextCall?: NextPromptCall
@@ -108,6 +118,12 @@ export function Composer({
   onReview?: (index: number) => void
   /** A Design page: the composer menu lists the Auto switches and the countdown shows. */
   autoSwitches?: boolean
+  /** The step the card names while Working. */
+  step?: WorkingStep
+  /** The card's tasks; left out where the page already reports them. */
+  activity?: Pick<SessionChatResponse, "tasks" | "current" | "others">
+  /** The card's waiting state, from `waitingOf`. */
+  waiting?: ComponentProps<typeof WorkingCard>["waiting"]
 }) {
   const wide = useWide()
   const [gapsOpen, setGapsOpen] = useState(false)
@@ -139,20 +155,23 @@ export function Composer({
     box: root,
   })
   const hasContent = images.hasContent(text)
-  const { send, sendNext, write, enabled, nextEnabled, pending } = usePromptSend({
+  const { send, sendNext, write, enabled, nextEnabled, pending, refusal, error } = usePromptSend({
     session,
     lastMessage,
     connected,
     post,
     onStale,
-    toastRefusal: true,
+    toastRefusal: false,
   })
+  // Retry runs the last tracked send again; a queued-strip op clears it, so its refusal has no Retry.
+  const lastSend = useRef<SendKind>(undefined)
+  const failure = refusal ? refusalText(refusal) : error
   // Edit moves the Next prompt into the box; the Note opens on purpose, as Working keeps the effect shut.
   const {
     next: nextPrompt,
     moved,
     clearMoved,
-    onOp: onNextOp,
+    onOp: onStripOp,
   } = useNextPrompt(session, {
     write,
     text,
@@ -161,6 +180,10 @@ export function Composer({
     nextCall,
     afterEdit: () => setOpen(true),
   })
+  const onNextOp: typeof onStripOp = (op) => {
+    lastSend.current = undefined
+    return onStripOp(op)
+  }
   const clearSent = () => {
     clearMoved()
     setText("")
@@ -171,6 +194,7 @@ export function Composer({
 
   const inRound = round.length > 0
   const sendRound = () => {
+    lastSend.current = "round"
     setGapsOpen(false)
     if (!enabled) return
     return write(
@@ -204,7 +228,10 @@ export function Composer({
     else sendRound()
   }
 
-  const sendText = () => send({ text, ...images.payload }, clearSent)
+  const sendText = () => {
+    lastSend.current = "text"
+    return send({ text, ...images.payload }, clearSent)
+  }
   // Cmd/Ctrl+Enter runs the main button only when that is Send or Send answers; a phone has no key send.
   const onSubmit = wide
     ? () => {
@@ -216,16 +243,27 @@ export function Composer({
   // Send next is for the plain Message box only, never a round's note.
   const offersNext = canSendNext(session) && !inRound
   const boxOn = enabled || (offersNext && nextEnabled)
-  const sendNextText = () => sendNext({ text, ...images.payload }, clearSent)
+  const sendNextText = () => {
+    lastSend.current = "next"
+    return sendNext({ text, ...images.payload }, clearSent)
+  }
 
+  const sendContinue = () => {
+    lastSend.current = "continue"
+    return send({ continue: true })
+  }
+  // Retry runs the current render's send, so an edited draft goes out, not the old closure's text.
+  const retries: Record<SendKind, () => unknown> = {
+    text: sendText,
+    next: sendNextText,
+    round: sendRound,
+    continue: sendContinue,
+  }
   const canContinue = !!next?.action.action?.length
   const continueShown = !working && canContinue && !inRound && !hasContent
   // Only Continue starts a new agent: a message to the open chat stays allowed while Claude is blocked.
   const gate = useClaudeGate(session.harness)
-  // On the phone the main button takes the row's remaining width; a round with no answers dims Send.
-  const slot: Partial<ComponentProps<typeof Button>> = wide
-    ? sendPill
-    : { ...sendPill, flex: "1", minW: "0" }
+  // A phone round with no answers dims Send answers.
   // Notes (on a question or in the composer) and images are worth sending without any answer.
   const hasQuestionNote = round.some((c) => !!answers[c.label]?.note?.trim())
   const noAnswers = !wide && unanswered.length === round.length && !hasQuestionNote && !hasContent
@@ -249,7 +287,7 @@ export function Composer({
       w="108px"
       px="0"
       disabled={!enabled || !!gate}
-      onClick={() => send({ continue: true })}
+      onClick={sendContinue}
     >
       {pending && <Spinner size="sm" />}
       Continue
@@ -260,13 +298,13 @@ export function Composer({
       <Button
         ref={sendRef}
         data-send-answers=""
-        {...(wide ? slot : sendSquare)}
-        aria-label={wide ? undefined : "Send"}
+        {...sendPill}
+        px="14px"
         disabled={!enabled || images.blocking || noAnswers}
         onClick={onSendRound}
       >
         {pending && <Spinner size="sm" />}
-        {wide ? "Send answers" : !pending && <LuArrowUp size={20} aria-hidden="true" />}
+        Send answers
       </Button>
       <SendPopover
         open={gapsOpen && unanswered.length > 0}
@@ -311,34 +349,28 @@ export function Composer({
     />
   )
 
-  const workingStrip = (
-    <Flex
-      align="center"
-      justify="space-between"
-      gap="2"
-      h="44px"
-      pl="12px"
-      pr="4px"
-      borderWidth="1px"
-      borderColor="tone.running.fg"
-      bg="tone.running.bg"
-      borderRadius="14px"
-      data-mock-part="working-card"
-    >
-      <Flex align="center" gap="2" minW="0">
-        <Spinner size="sm" color="tone.running.fg" />
-        <Text as="span" fontSize="sm" fontWeight="600" truncate>
-          The agent is working
-        </Text>
-      </Flex>
-      <InterruptControl
-        stop
-        connected={connected}
-        pending={pending}
-        buttonProps={{ h: "32px", px: "3", borderRadius: "full" }}
-        onInterrupt={() => write(() => interrupt({ id: session.id, state: stateToken(session) }))}
-      />
-    </Flex>
+  // The one working card of the Design page, with Stop while the turn runs.
+  const workingCard = (
+    <WorkingCard
+      sessionId={session.id}
+      working={working ? (step ?? {}) : undefined}
+      tasks={activity?.tasks}
+      current={activity?.current}
+      others={activity?.others}
+      waiting={waiting}
+      action={
+        working && (
+          <InterruptControl
+            connected={connected}
+            pending={pending}
+            buttonProps={{ ...sendPill, h: "36px", minW: "36px", px: "2.5" }}
+            onInterrupt={() =>
+              write(() => interrupt({ id: session.id, state: stateToken(session) }))
+            }
+          />
+        )
+      }
+    />
   )
 
   const strip = nextPrompt && (
@@ -384,12 +416,19 @@ export function Composer({
       rootRef={root}
       mockPart="composer"
       above={
-        (strip || working) && (
-          <Flex direction="column" gap="2">
-            {strip}
-            {working && workingStrip}
-          </Flex>
-        )
+        <Flex direction="column" gap="2" _empty={{ display: "none" }}>
+          {isDesign && (
+            <AutoCountdown
+              session={session}
+              disabled={!connected || pending}
+              run={run}
+              cancelAutoAdvance={cancelAutoAdvance}
+              cancelAutoQueue={cancelAutoQueue}
+            />
+          )}
+          {strip}
+          {workingCard}
+        </Flex>
       }
     >
       <ComposerImages
@@ -415,35 +454,24 @@ export function Composer({
         hideAttach={!open}
         inputRef={attach.inputRef}
         afterAdd={
-          <>
-            {!open && (
-              <Button
-                emphasis="ghost"
-                tone="muted"
-                weight="regular"
-                aria-label="Add a note"
-                justifyContent="flex-start"
-                flex="1"
-                minW="0"
-                h="44px"
-                pl="14px"
-                fontWeight="500"
-                whiteSpace="nowrap"
-                onClick={() => setOpen(true)}
-              >
-                Add a note
-              </Button>
-            )}
-            {wide && isDesign && (
-              <AutoCountdown
-                session={session}
-                disabled={!connected || pending}
-                run={run}
-                cancelAutoAdvance={cancelAutoAdvance}
-                cancelAutoQueue={cancelAutoQueue}
-              />
-            )}
-          </>
+          !open && (
+            <Button
+              emphasis="ghost"
+              tone="muted"
+              weight="regular"
+              aria-label="Add a note"
+              justifyContent="flex-start"
+              flex="1"
+              minW="0"
+              h="44px"
+              pl="14px"
+              fontWeight="500"
+              whiteSpace="nowrap"
+              onClick={() => setOpen(true)}
+            >
+              Add a note
+            </Button>
+          )
         }
         send={
           <>
@@ -463,6 +491,13 @@ export function Composer({
           </>
         }
       >
+        {failure && (
+          <RefusalLine
+            text={failure}
+            onRetry={lastSend.current ? () => retries[lastSend.current!]() : undefined}
+            retryDisabled={pending || !connected}
+          />
+        )}
         {open && moved && <MovedNote />}
         {open && (
           <Box onBlur={closeEmptyOnBlur}>
@@ -507,16 +542,6 @@ export function Composer({
               }}
             />
           </Box>
-        )}
-        {!wide && isDesign && (
-          <AutoCountdown
-            strip
-            session={session}
-            disabled={!connected || pending}
-            run={run}
-            cancelAutoAdvance={cancelAutoAdvance}
-            cancelAutoQueue={cancelAutoQueue}
-          />
         )}
       </ComposerImages>
       {history.notice && (

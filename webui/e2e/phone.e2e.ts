@@ -548,7 +548,7 @@ test("24. Phone, Design page", async ({ page, start }) => {
   await page.goBack()
   await expect(view).toBeVisible()
 
-  // Auto-queue: the menu shows "Queue" and flips; the countdown strip sits above the footer with a 40px+ Cancel.
+  // Auto-queue: the menu shows "Queue" and flips; the countdown strip sits above the footer with a 36px+ Cancel.
   await auto.click()
   const menu = page.getByRole("menu")
   await expect(menu.getByRole("switch", { name: "Auto-queue off" })).toBeEnabled()
@@ -558,7 +558,7 @@ test("24. Phone, Design page", async ({ page, start }) => {
   const strip = page.locator('[data-part="countdown-strip"]')
   await expect(strip).toContainText(/Queuing design-epic in \ds/)
   const cancel = strip.getByRole("button", nav("Cancel auto-queue"))
-  expect((await cancel.boundingBox())!.height).toBeGreaterThanOrEqual(40)
+  expect((await cancel.boundingBox())!.height).toBeGreaterThanOrEqual(36)
   expect((await strip.boundingBox())!.y + (await strip.boundingBox())!.height).toBeLessThanOrEqual(
     (await send.boundingBox())!.y + 1,
   )

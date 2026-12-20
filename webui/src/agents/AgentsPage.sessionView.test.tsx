@@ -143,7 +143,7 @@ test("renders messages, the truncation note and the task list", async () => {
   )
   expect(await screen.findByText("hello there")).toBeTruthy()
   expect(screen.getByText("Earlier messages hidden")).toBeTruthy()
-  expect(screen.getByRole("list", { name: "Tasks" })).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Expand tasks" })).toBeTruthy()
 })
 
 test("a busy session shows a plain Working row, and an empty chat says so", async () => {
@@ -233,7 +233,7 @@ const sheet = () => screen.queryByRole("group", { name: "Questions" })
 const expectChat = () => {
   expect(sheet()).toBeNull()
   expect(screen.getByText("hello there")).toBeTruthy()
-  expect(hidden(screen.getByPlaceholderText(PLACEHOLDER))).toBe(false)
+  expect(hidden(screen.getByRole("textbox", { name: "Message" }))).toBe(false)
 }
 
 const openSheet = async (card: QuestionCard) => {
@@ -647,7 +647,9 @@ const idleChat = () =>
     questions: [roundCard],
     tasks: [{ kind: "shell", label: "tail -f", started_at: new Date().toISOString() }],
   })
-const taskList = () => screen.getByRole("list", { name: "Tasks", hidden: true })
+const taskList = () =>
+  document.querySelector<HTMLElement>('[data-mock-part="working-card"]') ??
+  screen.getByRole("list", { name: "Tasks", hidden: true })
 const viewSwitch = () => screen.getByRole("group", { name: "View", hidden: true })
 
 const openKeyboard = async (device: "phone" | "tablet", running = false) => {
@@ -661,25 +663,25 @@ const openKeyboard = async (device: "phone" | "tablet", running = false) => {
   return view
 }
 
-test.each<["phone" | "tablet", boolean]>([
-  ["phone", true],
-  ["tablet", false],
-])(
-  "on a %s with the keyboard open the idle round's Working card hides: %s",
-  async (device, gone) => {
-    await openKeyboard(device)
-    expect(hidden(taskList())).toBe(gone)
+test.each<"phone" | "tablet">(["phone", "tablet"])(
+  "on a %s with the keyboard open the Questions view keeps its one Working card",
+  async (device) => {
+    await openKeyboard(device, true)
+    expect(document.querySelectorAll('[data-mock-part="working-card"]')).toHaveLength(1)
+    expect(hidden(taskList())).toBe(false)
     expect(hidden(viewSwitch())).toBe(false)
   },
 )
 
-test("on a phone the Working card stays with the keyboard open until the turn ends", async () => {
-  const { setSessions } = await openKeyboard("phone", true)
-  expect(hidden(taskList())).toBe(false)
-  expect(screen.getByRole("status").textContent).toBe("Working")
-  expect(screen.queryByRole("button", { name: "Interrupt" })).toBeNull()
-  setSessions([idle()])
-  await waitFor(() => expect(hidden(taskList())).toBe(true))
+test("the Questions view of a busy session shows one amber card with Stop and no question block", async () => {
+  render([working()], "/agents/s-1", true, chatOf(idleChat()))
+  await screen.findByRole("textbox", { name: "Answer to question 1" })
+  const cards = document.querySelectorAll<HTMLElement>('[data-mock-part="working-card"]')
+  expect(cards).toHaveLength(1)
+  expect(cards[0]!.getAttribute("data-tone")).toBe("waiting")
+  expect(hidden(cards[0]!)).toBe(false)
+  expect(within(cards[0]!).getByRole("button", { name: "Stop" })).toBeTruthy()
+  expect(cards[0]!.querySelector('[data-mock-part="waiting-question"]')).toBeNull()
 })
 
 test("on a phone the Chat view keeps its Working card with the keyboard open", async () => {
@@ -692,6 +694,83 @@ test("on a phone the Chat view keeps its Working card with the keyboard open", a
   resize(350)
   await waitFor(() => expect(hidden(heading)).toBe(true))
   expect(hidden(taskList())).toBe(false)
+})
+
+const stripOf = () => screen.getByRole("group", { name: "Next prompt" })
+const composerStrip = () => screen.getByRole("form", { name: "Composer" }).parentElement!
+const queued = () =>
+  session("s-1", "p", {
+    name: "one",
+    status: { state: "working" },
+    next: { text: "b", parts: ["a", "b", "c"] },
+  })
+const queuedChat = () =>
+  chat({
+    messages: [{ id: "m1", kind: "assistant", text: "an earlier answer" }] as never,
+    tasks: [{ kind: "shell", label: "tail -f", started_at: new Date().toISOString() }],
+  })
+const focusMessage = () => act(() => screen.getByRole("textbox", { name: "Message" }).focus())
+
+test("on a phone with the keyboard open the log hides and the card and queued strip take one row each", async () => {
+  const resize = fakeKeyboard()
+  render([queued()], "/agents/s-1", true, chatOf(queuedChat()))
+  const log = await screen.findByText("an earlier answer")
+  const chevron = await screen.findByRole("button", { name: "Expand tasks" })
+  fireEvent.click(chevron)
+  expect(screen.getByRole("list", { name: "Tasks" })).toBeTruthy()
+  expect(within(stripOf()).getByText(/c$/)).toBeTruthy()
+  expect(hidden(log)).toBe(false)
+  expect(getComputedStyle(composerStrip()).paddingBottom).not.toBe("0px")
+  focusMessage()
+  resize(350)
+  await waitFor(() => expect(hidden(log)).toBe(true))
+  // The card is one row (its task list folds) and the strip keeps a count in one line.
+  expect(screen.queryByRole("list", { name: "Tasks" })).toBeNull()
+  expect(within(stripOf()).getByText(/3 messages/)).toBeTruthy()
+  expect(within(stripOf()).queryByText("Added to your Next prompt. One turn will run.")).toBeNull()
+  expect(getComputedStyle(composerStrip()).paddingBottom).toBe("0px")
+  act(() => (document.activeElement as HTMLElement).blur())
+  resize(800)
+  await waitFor(() => expect(hidden(log)).toBe(false))
+  expect(screen.getByRole("list", { name: "Tasks" })).toBeTruthy()
+  expect(within(stripOf()).getByText("Added to your Next prompt. One turn will run.")).toBeTruthy()
+  expect(getComputedStyle(composerStrip()).paddingBottom).not.toBe("0px")
+})
+
+test("a keyboard gap under 150px leaves the layout alone", async () => {
+  const resize = fakeKeyboard()
+  render([queued()], "/agents/s-1", true, chatOf(queuedChat()))
+  const log = await screen.findByText("an earlier answer")
+  focusMessage()
+  resize(700)
+  await new Promise((r) => setTimeout(r, 200))
+  expect(hidden(log)).toBe(false)
+  expect(within(stripOf()).getByText("Added to your Next prompt. One turn will run.")).toBeTruthy()
+})
+
+test("a short window with no focused text field leaves the layout alone", async () => {
+  const resize = fakeKeyboard()
+  render([queued()], "/agents/s-1", true, chatOf(queuedChat()))
+  const log = await screen.findByText("an earlier answer")
+  resize(350)
+  await new Promise((r) => setTimeout(r, 200))
+  expect(hidden(log)).toBe(false)
+  expect(within(stripOf()).getByText("Added to your Next prompt. One turn will run.")).toBeTruthy()
+})
+
+test("at a 320px window the composer strip may shrink and never pushes the page wider (min-width 0, jsdom has no layout)", async () => {
+  const resize = fakeKeyboard()
+  Object.defineProperty(window, "innerWidth", { value: 320, configurable: true })
+  render([queued()], "/agents/s-1", true, chatOf(queuedChat()))
+  await screen.findByText("an earlier answer")
+  const strip = composerStrip()
+  expect(getComputedStyle(strip).minWidth).toBe("0")
+  // The cap is the parent's width plus the strip's own negative margins, so it stays bounded.
+  expect(getComputedStyle(strip).maxWidth).toMatch(/^(100%|calc\(100% \+ -?\d+px\))$/)
+  focusMessage()
+  resize(350)
+  await waitFor(() => expect(getComputedStyle(strip).paddingBottom).toBe("0px"))
+  expect(getComputedStyle(strip).minWidth).toBe("0")
 })
 
 test("on a phone a plain Working status and Interrupt stay in the composer with the keyboard open", async () => {
@@ -710,12 +789,15 @@ test("on a phone a plain Working status and Interrupt stay in the composer with 
   expect(next.disabled).toBe(true)
   expect(hidden(next)).toBe(false)
   expect(screen.getAllByRole("status").map((el) => el.textContent)).toEqual(["Working"])
-  const card = composer.querySelector<HTMLElement>('[data-mock-part="working-card"]')!
+  // The card sits right above the composer, outside its border.
+  const card = document.querySelector<HTMLElement>('[data-mock-part="working-card"]')!
+  expect(composer.contains(card)).toBe(false)
+  expect(composer.parentElement!.contains(card)).toBe(true)
   expect(within(card).getByRole("status").textContent).toBe("Working")
-  const interrupt = within(card).getByRole("button", { name: "Interrupt" })
+  const interrupt = within(card).getByRole("button", { name: "Stop" })
   expect(hidden(interrupt)).toBe(false)
   fireEvent.click(interrupt)
-  expect(await screen.findByRole("alertdialog", { name: "Interrupt the agent?" })).toBeTruthy()
+  expect(await screen.findByRole("alertdialog", { name: "Stop the agent?" })).toBeTruthy()
 })
 
 test.each([false, true])(
@@ -733,14 +815,18 @@ test.each([false, true])(
         }),
       ),
     )
-    const list = await screen.findByRole("list", { name: "Tasks" })
-    const card = list.closest<HTMLElement>('[data-mock-part="working-card"]')!
+    const chevron = await screen.findByRole("button", { name: "Expand tasks" })
+    const card = chevron.closest<HTMLElement>('[data-mock-part="working-card"]')!
     expect(document.querySelectorAll('[data-mock-part="working-card"]')).toHaveLength(1)
-    expect(screen.getByRole("form", { name: "Composer" }).contains(card)).toBe(true)
-    expect(screen.getAllByRole("status")).toEqual([within(card).getByRole("status")])
-    expect(within(card).getByText(/Working/)).toBeTruthy()
-    if (toolRunning) expect(within(card).getByText(/running shell: make test/)).toBeTruthy()
-    expect(within(card).getByRole("button", { name: "Interrupt" })).toBeTruthy()
+    const composer = screen.getByRole("form", { name: "Composer" })
+    expect(composer.parentElement!.contains(card)).toBe(true)
+    // Not in the message list.
+    expect(card.closest('[data-mock-part="chat-log"], [role="log"]')).toBeNull()
+    // A running task names the line; the Working text returns when no task runs.
+    expect(within(card).getByText("tail -f")).toBeTruthy()
+    expect(within(card).getByRole("button", { name: "Stop" })).toBeTruthy()
+    fireEvent.click(chevron)
+    expect(within(card).getByRole("list", { name: "Tasks" })).toBeTruthy()
   },
 )
 
@@ -752,7 +838,7 @@ test("a locked phone composer keeps the chat's Working status", async () => {
   expect(status.textContent).toBe("Working")
   const composer = screen.getByRole("form", { name: "Composer" })
   expect(composer.contains(status)).toBe(false)
-  expect(within(composer).queryByRole("button", { name: "Interrupt" })).toBeNull()
+  expect(within(composer).queryByRole("button", { name: "Stop" })).toBeNull()
 })
 
 // Opens a chat whose card can arrive later: `arrive` lists it and has the page read the chat again.
@@ -778,11 +864,11 @@ const openWithCard = (card?: QuestionCard, s = idle(), state?: unknown) => {
 const dialog = (id = "d1") => optionCard("claude-dialog", id)
 const firstAnswer = () => screen.getByRole("button", { name: /Sidebar/ })
 const box = () => screen.getByPlaceholderText(PLACEHOLDER)
-const confirm = () => screen.queryByRole("alertdialog", { name: "Interrupt the agent?" })
+const confirm = () => screen.queryByRole("alertdialog", { name: "Stop the agent?" })
 const pressEscape = (on: Element = document.body) => fireEvent.keyDown(on, { key: "Escape" })
 // The button says so at once, while the confirm itself shows a tick later.
 const confirmAsked = () =>
-  screen.getByRole("button", { name: "Interrupt", hidden: true }).getAttribute("aria-expanded")
+  screen.getByRole("button", { name: "Stop", hidden: true }).getAttribute("aria-expanded")
 const focused = (el: () => Element) => waitFor(() => expect(document.activeElement).toBe(el()))
 const blur = () => act(() => (document.activeElement as HTMLElement).blur())
 const requestFocus = (router: ReturnType<typeof render>["router"]) =>
@@ -804,7 +890,7 @@ test("Escape in Chat with an open card opens the Interrupt confirm", async () =>
   inViewSwitch(/^Chat/)
   expect(document.querySelector("[data-questions-view]")).toBeNull()
   pressEscape()
-  expect(await screen.findByRole("alertdialog", { name: "Interrupt the agent?" })).toBeTruthy()
+  expect(await screen.findByRole("alertdialog", { name: "Stop the agent?" })).toBeTruthy()
 })
 
 test("Escape in an answer box leaves the box and keeps the view", async () => {
@@ -848,11 +934,11 @@ test("a card that arrives with focus elsewhere does not move it", async () => {
 test("a card that arrives while the Interrupt confirm is open leaves the page in Chat", async () => {
   const { arrive } = openWithCard(undefined, working())
   await screen.findByText("hello there")
-  click("Interrupt")
+  click("Stop")
   await arrive(dialog())
   expectChat()
   expect(confirm()).toBeTruthy()
-  click("Cancel")
+  click("Keep working")
   await waitFor(() => expect(confirm()).toBeNull())
   expectChat()
 })

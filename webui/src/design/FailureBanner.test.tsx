@@ -154,11 +154,11 @@ const buttonsOf = (el: HTMLElement) =>
 const composer = () => screen.queryByRole("form", { name: "Composer" })
 
 test.each([
-  ["crashed", "exited", "Crashed", ["Restore", "New session"], true],
-  ["ended", "exited", "Ended", ["Restore", "New session"], true],
+  ["crashed", "exited", "Crashed", ["Restore", "Restart"], true],
+  ["ended", "exited", "Ended", ["Restore", "Restart"], true],
   ["auth", "blocked", "Signed out", ["Retry"], false],
   ["rate-limit", "blocked", "Rate limited", [], false],
-  ["stalled", "working", "Stalled", ["Screen", "New session"], false],
+  ["stalled", "working", "Stalled", ["Screen", "Restart"], false],
   ["blocked", "blocked", "Blocked", ["Show screen"], false],
 ])(
   "a %s failure shows its label, text and buttons",
@@ -173,11 +173,27 @@ test.each([
 )
 
 test("a live failure keeps the composer, disabled unless the session is Idle", async () => {
-  render(session("blocked", { kind: "auth", label: "Signed out" }))
+  render(session("rate-limited", { kind: "auth", label: "Signed out" }))
   await banner()
   fireEvent.click(await screen.findByRole("button", { name: "Add a note" }))
   expect(((await screen.findByLabelText("Message")) as HTMLTextAreaElement).disabled).toBe(true)
 })
+
+test("a Blocked failure keeps the composer and offers Show screen", async () => {
+  render(session("blocked", { kind: "blocked", label: "Blocked", why: "permission" }))
+  expect(buttonsOf(await banner())).toEqual(["Show screen"])
+  await waitFor(() => expect(composer()).not.toBeNull())
+})
+
+test.each(["crashed", "ended"])(
+  "a %s session shows Restore and Restart and a disabled message box with its reason",
+  async (kind) => {
+    render(session("exited", { kind, label: "Session failed" }))
+    expect(buttonsOf(await banner())).toEqual(["Restore", "Restart"])
+    const box = await screen.findByLabelText("Composer disabled")
+    expect(box.textContent).toContain("Message box off: the session stopped.")
+  },
+)
 
 test("a rate limit without text shows its label alone", async () => {
   render(session("blocked", { kind: "rate-limit", label: "Rate limited" }))
@@ -218,13 +234,13 @@ test("a Done Design hides the composer and the ended banner and links the implem
 
 test("a Done Design still shows a crashed banner", async () => {
   render(session("exited", { kind: "crashed", label: "Crashed" }), { done: true })
-  expect(buttonsOf(await banner())).toEqual(["Restore", "New session"])
+  expect(buttonsOf(await banner())).toEqual(["Restore", "Restart"])
   expect(composer()).toBeNull()
 })
 
 test("a non-Claude session shows the kinds that need no transcript", async () => {
   render(session("exited", { kind: "crashed", label: "Crashed" }, "other"))
-  expect(buttonsOf(await banner())).toEqual(["Restore", "New session"])
+  expect(buttonsOf(await banner())).toEqual(["Restore", "Restart"])
   cleanup()
   render(session("blocked", { kind: "auth", label: "Signed out" }, "other"))
   await screen.findByText(/Chat works for Claude and Codex sessions only/)
@@ -261,7 +277,7 @@ test("Restore sends the state token and keeps a half-answered round's draft", as
 test("an ended session's New session opens a new one without a state token", async () => {
   const openDesign = vi.fn<OpenDesign>(async () => ok)
   render(crashed(), { openDesign })
-  fireEvent.click(within(await banner()).getByRole("button", { name: "New session" }))
+  fireEvent.click(within(await banner()).getByRole("button", { name: "Restart" }))
   await waitFor(() => expect(openDesign).toHaveBeenCalledWith({ epic: "gx:a", new: true }))
 })
 
@@ -269,7 +285,7 @@ test("a stalled live session's New session confirms, then sends the state token"
   const openDesign = vi.fn<OpenDesign>(async () => ok)
   const confirm = vi.spyOn(window, "confirm").mockReturnValue(true)
   render(session("working", { kind: "stalled", label: "Stalled" }), { openDesign })
-  fireEvent.click(within(await banner()).getByRole("button", { name: "New session" }))
+  fireEvent.click(within(await banner()).getByRole("button", { name: "Restart" }))
   await waitFor(() => expect(openDesign).toHaveBeenCalledTimes(1))
   expect(confirm).toHaveBeenCalled()
   const body = openDesign.mock.calls[0][0]
@@ -281,8 +297,8 @@ test("a stalled live session's New session confirms, then sends the state token"
 test("a quick re-crash hides Restore and makes New session primary", async () => {
   render(crashed(true))
   const el = await banner()
-  expect(buttonsOf(el)).toEqual(["New session"])
-  expect(within(el).getByRole("button", { name: "New session" }).getAttribute("data-tone")).toBe(
+  expect(buttonsOf(el)).toEqual(["Restart"])
+  expect(within(el).getByRole("button", { name: "Restart" }).getAttribute("data-tone")).toBe(
     "running",
   )
 })
@@ -295,7 +311,7 @@ test.each(["dir-gone", "no-resume"])(
     fireEvent.click(await screen.findByRole("button", { name: "Restore" }))
     await waitFor(() =>
       expect(buttonsOf(screen.getByRole("region", { name: "Session failure" }))).toEqual([
-        "New session",
+        "Restart",
       ]),
     )
   },
@@ -306,7 +322,7 @@ test("another refusal keeps Restore and shows its message", async () => {
   render(crashed(), { resume })
   fireEvent.click(await screen.findByRole("button", { name: "Restore" }))
   expect(await screen.findByText("refused session-live")).toBeTruthy()
-  expect(buttonsOf(await banner())).toEqual(["Restore", "New session"])
+  expect(buttonsOf(await banner())).toEqual(["Restore", "Restart"])
 })
 
 test("Show screen shows the rows and Refresh fetches them again", async () => {
@@ -462,7 +478,7 @@ test.each([false, true])(
   async (queue) => {
     const read = prompt()
     renderPermission(read, undefined, queue, "codex")
-    expect(region().textContent).toContain("The session asks for permission.")
+    expect(region().textContent).toContain("Codex is asking for permission on its own screen.")
     await Promise.resolve()
     expect(buttonsOf(region())).toEqual(["Show screen"])
     expect(region().textContent).not.toMatch(/Allow once|Close dialog|Agents tab|rm -rf/)
@@ -578,7 +594,7 @@ test("a Queue agent keeps Show screen only and reads nothing", () => {
 })
 
 test.each([
-  ["permission", "The session asks for permission."],
+  ["permission", "The session is asking for permission on its own screen."],
   ["question", "The session asks a question and waits for a key."],
   ["dialog", "The session shows a dialog and waits for a key."],
   ["error", "Waiting at a prompt in the terminal"],
@@ -715,7 +731,7 @@ test.each(BLOCKED_LOGINS)(
   "%s disables the box's New session, with the reason and its fix, and keeps Restore",
   (login, title, fix) => {
     gatedBanner(login)
-    expect(bannerButton("New session").disabled).toBe(true)
+    expect(bannerButton("Restart").disabled).toBe(true)
     expect(screen.getByText(title)).toBeTruthy()
     expect(bannerButton(fix)).toBeTruthy()
     expect(bannerButton("Restore").disabled).toBe(false)
@@ -724,19 +740,19 @@ test.each(BLOCKED_LOGINS)(
 
 test.each(OPEN_LOGINS)("a %s login leaves the box's New session enabled", (login) => {
   gatedBanner(login)
-  expect(bannerButton("New session").disabled).toBe(false)
+  expect(bannerButton("Restart").disabled).toBe(false)
   expect(fixButtons()).toEqual([])
 })
 
 test("a Codex session's box keeps New session enabled while Claude is logged out", () => {
   gatedBanner("logged-out", {}, "codex")
-  expect(bannerButton("New session").disabled).toBe(false)
+  expect(bannerButton("Restart").disabled).toBe(false)
   expect(fixButtons()).toEqual([])
 })
 
 test("a login failure box shows one fix button and no second note", () => {
   gatedBanner("logged-out", { login: "logged-out" as FailureLogin })
-  expect(bannerButton("New session").disabled).toBe(true)
+  expect(bannerButton("Restart").disabled).toBe(true)
   expect(fixButtons()).toHaveLength(1)
   expect(screen.queryByText("Claude is logged out")).toBeNull()
 })

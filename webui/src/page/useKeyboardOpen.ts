@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { useDevice } from "../useWide"
 
 /** The visual viewport must be this much shorter than the layout viewport to count as a keyboard. */
 const KEYBOARD_MIN_PX = 150
@@ -63,4 +64,11 @@ export function useKeyboardOpen(): boolean {
     }
   }, [])
   return open
+}
+
+/** The keyboard is open on a phone or tablet: the stack above the composer then shrinks to one row each. */
+export function useKeyboardCompact(): boolean {
+  const open = useKeyboardOpen()
+  const device = useDevice()
+  return open && device !== "desktop"
 }

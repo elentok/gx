@@ -103,7 +103,7 @@ test("the box is open with Send beside it and none of the design parts", () => {
   expect(box().getAttribute("name")).toBe("chat-message")
   expect(send()).toBeTruthy()
   expect(screen.getByText("Why it is off")).toBeTruthy()
-  for (const name of [/Auto/, /Continue/, /Interrupt/, /Note/]) {
+  for (const name of [/Auto/, /Continue/, /Stop/, /Note/]) {
     expect(screen.queryByRole("button", { name })).toBeNull()
   }
 })
@@ -149,10 +149,10 @@ test("a Working session swaps Send for Interrupt, posting the state token after 
   expect((box() as HTMLTextAreaElement).value).toBe("hi")
   expect(screen.queryByRole("button", { name: "Send" })).toBeNull()
   expect(screen.getByRole("button", { name: "Send next" })).toBeTruthy()
-  fireEvent.click(screen.getByRole("button", { name: "Interrupt" }))
-  const confirm = await screen.findByRole("alertdialog", { name: "Interrupt the agent?" })
+  fireEvent.click(screen.getByRole("button", { name: "Stop" }))
+  const confirm = await screen.findByRole("alertdialog", { name: "Stop the agent?" })
   expect(interrupt).not.toHaveBeenCalled()
-  fireEvent.click(within(confirm).getByRole("button", { name: "Interrupt" }))
+  fireEvent.click(within(confirm).getByRole("button", { name: "Stop" }))
   await waitFor(() => expect(interrupt).toHaveBeenCalled())
   const body = (interrupt as unknown as { mock: { calls: { id: string; state: string }[][] } }).mock
     .calls[0][0]
@@ -164,7 +164,7 @@ test("Esc opens the confirm in this composer, from the message box", async () =>
   render({ s: session("working") })
   box().focus()
   fireEvent.keyDown(box(), { key: "Escape" })
-  expect(await screen.findByRole("alertdialog", { name: "Interrupt the agent?" })).toBeTruthy()
+  expect(await screen.findByRole("alertdialog", { name: "Stop the agent?" })).toBeTruthy()
 })
 
 test("a refused send shows its reason inline only, no toast, and keeps the draft", async () => {
@@ -180,6 +180,23 @@ test("a refused send shows its reason inline only, no toast, and keeps the draft
   expect(toast).not.toHaveBeenCalled()
   expect((box() as HTMLTextAreaElement).value).toBe("!ls")
   toast.mockRestore()
+})
+
+test("a refused send shows Retry that resends the edited draft", async () => {
+  const post = vi
+    .fn()
+    .mockResolvedValueOnce({ refused: true, message: "the agent refused" })
+    .mockResolvedValue({ refused: false }) as unknown as PostPrompt
+  render({ post })
+  fireEvent.change(box(), { target: { value: "first" } })
+  fireEvent.click(send())
+  const line = await screen.findByRole("alert")
+  fireEvent.change(box(), { target: { value: "second" } })
+  fireEvent.click(within(line).getByRole("button", { name: "Retry" }))
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(2))
+  expect((post as unknown as ReturnType<typeof vi.fn>).mock.calls[1][0]).toMatchObject({
+    text: "second",
+  })
 })
 
 const HINT = "Codex skills start with $. Type $gx-... instead."
@@ -463,22 +480,22 @@ test("the band comes before the text box in the card", () => {
 })
 
 test.each([false, true])(
-  "with wide %s Send is a round 44px button, Send next a 44px square, Interrupt is a pill",
+  "with wide %s Send is a filled round 36px button, Send next a 44px square, Interrupt is a pill",
   (wide) => {
     const part = (name: string) => screen.getByRole("button", { name })
     render({ s: chat(), wide })
     expect(getComputedStyle(part("Add image")).height).toBe("44px")
-    expect(getComputedStyle(part("Send")).height).toBe("44px")
-    expect(getComputedStyle(part("Send")).width).toBe("44px")
-    expect(part("Send").getAttribute("data-send-slot")).toBe("square")
-    expect(getComputedStyle(part("Send")).borderRadius).toBe("12px")
+    expect(getComputedStyle(part("Send")).height).toBe("36px")
+    expect(getComputedStyle(part("Send")).width).toBe("36px")
+    expect(part("Send").getAttribute("data-send-slot")).toBe("round")
+    expect(part("Send").getAttribute("data-emphasis")).toBe("main")
     cleanup()
     render({ s: chat({ status: { state: "working" } as SessionInfo["status"] }), wide })
-    for (const name of ["Interrupt", "Send next"]) {
-      expect(getComputedStyle(part(name)).height).toBe("44px")
-      expect(getComputedStyle(part(name)).borderRadius).toBe("12px")
-    }
-    expect(part("Interrupt").getAttribute("data-send-slot")).toBe("pill")
+    // Stop sits in the working card, a 36px pill.
+    expect(getComputedStyle(part("Stop")).height).toBe("36px")
+    expect(getComputedStyle(part("Send next")).height).toBe("44px")
+    expect(getComputedStyle(part("Send next")).borderRadius).toBe("12px")
+    expect(part("Stop").getAttribute("data-send-slot")).toBe("pill")
     expect(part("Send next").getAttribute("data-send-slot")).toBe("square")
     expect(getComputedStyle(part("Send next")).width).toBe("44px")
     expect(part("Send next").textContent).toBe("")
@@ -571,7 +588,7 @@ const nextButton = () => screen.queryByRole("button", { name: "Send next" })
 test("a Working turn enables the box with Interrupt and Send next; Idle shows plain Send", () => {
   render({ s: working() })
   expect((box() as HTMLTextAreaElement).disabled).toBe(false)
-  expect(screen.getByRole("button", { name: "Interrupt" })).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy()
   expect(nextButton()).toBeTruthy()
   cleanup()
   render({ s: session("idle") })
@@ -641,8 +658,16 @@ test("Cmd+Enter in the box while Working sends next", async () => {
   expect(post.mock.calls[0][0]).toMatchObject({ text: "key", send_next: true })
 })
 
+test("a Blocked session's Send posts the message to wait for Idle", async () => {
+  const post = vi.fn<PostPrompt>(async () => ok)
+  render({ s: session("blocked"), post })
+  fireEvent.change(box(), { target: { value: "after the dialog" } })
+  fireEvent.click(send()!)
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+  expect(post.mock.calls[0][0]).toMatchObject({ text: "after the dialog", send_next: true })
+})
+
 test.each([
-  ["blocked", {}],
   ["rate-limited", {}],
   ["starting", {}],
   ["exited", {}],
@@ -656,19 +681,28 @@ test.each([
 test("a Working Queue agent keeps Interrupt, shows no strip, and Idle shows plain Send", () => {
   const next = { text: "waiting text" }
   render({ s: working({ queue: true, next }) })
-  expect(screen.getByRole("button", { name: "Interrupt" })).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy()
   expect(screen.queryByText("waiting text")).toBeNull()
   cleanup()
   render({ s: session("idle") })
   expect(send()).toBeTruthy()
 })
 
-test("a Next prompt shows in the strip only, with its images; Cancel posts at once", async () => {
+test("a held Next prompt on a resuming session shows the notice and no working card", () => {
+  const notice = "Resuming. Send now returns when the session is ready."
+  render({ s: working({ next: { text: "held text", held: true } }) })
+  expect(screen.getByText(notice)).toBeTruthy()
+  expect(screen.queryByRole("button", { name: "Stop" })).toBeNull()
+  cleanup()
+  render({ s: working({ next: { text: "queued text" } }) })
+  expect(screen.queryByText(notice)).toBeNull()
+})
+
+test("a Next prompt shows in the strip only, with its images; Edit is its only action", async () => {
   const nextCall = vi.fn<NextPromptCall>(async () => ({}))
   render({ s: working({ next: { text: "the full text", images: ["i1", "i2"] } }), nextCall })
-  expect(screen.getByText("NEXT PROMPT")).toBeTruthy()
-  expect(screen.getByText(/sends when the agent is idle/)).toBeTruthy()
-  expect(screen.getAllByText("the full text")).toHaveLength(1)
+  expect(screen.getByText("Queued")).toBeTruthy()
+  expect(screen.queryByText(/Held: the agent stopped/)).toBeNull()
   // The strip sits over the card, not inside it, and the card is one flat fill.
   const strip = document.querySelector("[data-mock-part=queued-strip]")!
   const card = screen.getByRole("form", { name: "Composer" })
@@ -676,9 +710,10 @@ test("a Next prompt shows in the strip only, with its images; Cancel posts at on
   expect(card.contains(strip)).toBe(false)
   expect(strip.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(getComputedStyle(card).backgroundColor).not.toBe("")
-  expect(screen.getByRole("img", { name: "Images" }).textContent).toBe("2")
-  fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
-  await waitFor(() => expect(nextCall).toHaveBeenCalledWith({ id: "s-a", op: "cancel" }))
+  expect(screen.getByRole("button", { name: /View queued image/ }).textContent).toBe("2")
+  expect(screen.queryByRole("button", { name: "Cancel queued message" })).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }))
+  await waitFor(() => expect(nextCall).toHaveBeenCalledWith({ id: "s-a", op: "edit" }))
 })
 
 test("Edit puts the Next prompt before the draft, hands back its images and shows the note", async () => {
@@ -708,12 +743,8 @@ test("a refused Edit or Cancel shows the server's notice and moves nothing", asy
   fireEvent.click(screen.getByRole("button", { name: "Edit" }))
   await screen.findByText("Nothing is waiting.")
   expect((box() as HTMLTextAreaElement).value).toBe("draft")
-  expect(screen.getByText("queued")).toBeTruthy()
-  fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
-  await waitFor(() => expect(nextCall).toHaveBeenCalledWith({ id: "s-a", op: "cancel" }))
-  expect(screen.getAllByText("Nothing is waiting.").length).toBeGreaterThan(0)
-  expect((box() as HTMLTextAreaElement).value).toBe("draft")
-  expect(screen.getByText("queued")).toBeTruthy()
+  expect(screen.getByText("Queued")).toBeTruthy()
+  expect(nextCall).toHaveBeenCalledWith({ id: "s-a", op: "edit" })
 })
 
 test("Edit adds the Next prompt's images after the ones already attached", async () => {
@@ -740,22 +771,21 @@ test("Edit adds the Next prompt's images after the ones already attached", async
 test("a Next prompt with images shows one read-only thumbnail with a count; none shows no thumbnail", () => {
   render({ s: working({ next: { text: "t", images: ["i1", "i2"] } }) })
   const strip = screen.getByRole("group", { name: "Next prompt" })
-  expect(within(strip).getByRole("img", { name: "Images" }).textContent).toBe("2")
+  expect(within(strip).getByRole("button", { name: /View queued image/ }).textContent).toBe("2")
   expect(within(strip).queryByRole("button", { name: /remove/i })).toBeNull()
   cleanup()
   render({ s: working({ next: { text: "t" } }) })
   const bare = screen.getByRole("group", { name: "Next prompt" })
-  expect(bare.querySelector("[aria-label=Images]")).toBeNull()
+  expect(within(bare).queryByRole("button", { name: /View queued image/ })).toBeNull()
 })
 
 test("an Exited session keeps the strip: held label, Edit and Cancel, no Send now, no waiting text", () => {
   render({ s: { ...session("exited"), next: { text: "t" } } })
   const strip = screen.getByRole("group", { name: "Next prompt" })
-  expect(within(strip).getByText(/waiting, not sent/)).toBeTruthy()
+  expect(within(strip).getByText(/Held: the agent stopped/)).toBeTruthy()
   expect(within(strip).getByRole("button", { name: "Edit" })).toBeTruthy()
   expect(within(strip).getByRole("button", { name: "Cancel" })).toBeTruthy()
   expect(within(strip).queryByRole("button", { name: "Send now" })).toBeNull()
-  expect(screen.queryByText(/sends when the agent is idle/)).toBeNull()
 })
 
 test("the strip shows above the locked card when the composer is off", () => {
@@ -778,12 +808,12 @@ test("a held Next prompt shows Send now before Edit and Cancel only while prompt
   const nextCall = vi.fn<NextPromptCall>(async () => ({}))
   const held = { text: "held text", held: true }
   render({ s: { ...session("idle"), next: held }, nextCall })
-  expect(screen.getByText(/waiting, not sent/)).toBeTruthy()
+  expect(screen.getByText(/Held: the agent stopped/)).toBeTruthy()
   const names = screen
     .getAllByRole("button")
     .map((b) => b.textContent || b.getAttribute("aria-label"))
     .filter((t) => ["Send now", "Edit", "Cancel"].includes(t ?? ""))
-  expect(names).toEqual(["Send now", "Edit", "Cancel"])
+  expect(names).toEqual(["Cancel", "Edit", "Send now"])
   fireEvent.click(screen.getByRole("button", { name: "Send now" }))
   await waitFor(() => expect(nextCall).toHaveBeenCalledWith({ id: "s-a", op: "send-now" }))
   cleanup()
@@ -797,7 +827,7 @@ test.each(["working", "blocked"])(
   "a held Next prompt on a %s session shows Edit and Cancel and no Send now",
   (state) => {
     render({ s: { ...session(state), next: { text: "held text", held: true } } })
-    expect(screen.getByText(/waiting, not sent/)).toBeTruthy()
+    expect(screen.getByText(/Held: the agent stopped/)).toBeTruthy()
     expect(screen.queryByRole("button", { name: "Send now" })).toBeNull()
     expect(screen.getByRole("button", { name: "Edit" })).toBeTruthy()
     expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy()
@@ -808,7 +838,7 @@ test("after Interrupt the box shows plain Send, no Send next or Interrupt, besid
   render({ s: { ...session("idle"), next: { text: "held text", held: true } } })
   expect(send()).toBeTruthy()
   expect(nextButton()).toBeNull()
-  expect(screen.queryByRole("button", { name: "Interrupt" })).toBeNull()
+  expect(screen.queryByRole("button", { name: "Stop" })).toBeNull()
 })
 
 test("a refused Send now shows the notice and keeps the held strip", async () => {
@@ -821,7 +851,7 @@ test("a refused Send now shows the notice and keeps the held strip", async () =>
   fireEvent.click(screen.getByRole("button", { name: "Send now" }))
   await screen.findByText("The agent is busy.")
   expect(nextCall).toHaveBeenCalledTimes(1)
-  expect(screen.getByText(/waiting, not sent/)).toBeTruthy()
+  expect(screen.getByText(/Held: the agent stopped/)).toBeTruthy()
   expect(screen.getByRole("button", { name: "Send now" })).toBeTruthy()
 })
 
@@ -834,8 +864,8 @@ test("a Send next joining a held Next prompt makes it waiting: waiting label, no
   expect(post).toHaveBeenCalledWith(expect.objectContaining({ send_next: true }))
   view.unmount()
   render({ s: working({ next: { text: "held text\n\nmore", parts: ["held text", "more"] } }) })
-  expect(screen.getByText(/sends when the agent is idle/)).toBeTruthy()
-  expect(screen.queryByText(/waiting, not sent/)).toBeNull()
+  expect(screen.getByText("Queued")).toBeTruthy()
+  expect(screen.queryByText(/Held: the agent stopped/)).toBeNull()
   expect(screen.queryByRole("button", { name: "Send now" })).toBeNull()
 })
 
@@ -913,15 +943,19 @@ test("the phone Working composer puts its actions below the metadata and Interru
     expect(getComputedStyle(b).height).toBe("44px")
   }
   const composer = screen.getByRole("form", { name: "Composer" })
-  const status = within(composer).getByRole("status")
-  const interrupt = within(status.parentElement!).getByRole("button", { name: "Interrupt" })
+  // The card sits above the composer, outside its border.
+  const status = screen.getByRole("status")
+  expect(composer.contains(status)).toBe(false)
+  const interrupt = within(
+    status.closest<HTMLElement>('[data-mock-part="working-card"]')!,
+  ).getByRole("button", { name: "Stop" })
   expect(status.textContent).toBe("Working")
-  expect(getComputedStyle(interrupt).height).toBe("44px")
-  expect(interrupt.getAttribute("data-emphasis")).toBe("ghost")
+  expect(interrupt.textContent).toBe("Stop")
+  expect(getComputedStyle(interrupt).height).toBe("36px")
   expect(composer.contains(screen.getByRole("group", { name: "Next prompt" }))).toBe(false)
   expect(getComputedStyle(screen.getByRole("button", { name: "Edit" })).height).not.toBe("44px")
   expect(next.disabled).toBe(true)
-  expect(next.getAttribute("data-tone")).toBe("muted")
+  expect(next.getAttribute("data-emphasis")).toBe("main")
   fireEvent.change(box(), { target: { value: "More work" } })
   expect(next.disabled).toBe(false)
   expect(next.getAttribute("data-tone")).toBe("running")
@@ -961,8 +995,8 @@ test("the mobile toolbar stays in place when Send next becomes Send", async () =
   expect(screen.getByTestId("phone-send-row")).toBe(toolbar)
   expect(within(toolbar).getByRole("button", { name: "Add image" })).toBe(attach)
   expect(within(toolbar).getByRole("button", { name: "Send" })).toBe(send)
-  expect(send.getAttribute("data-send-slot")).toBe("square")
-  expect(screen.queryByRole("button", { name: "Interrupt" })).toBeNull()
+  expect(send.getAttribute("data-send-slot")).toBe("round")
+  expect(screen.queryByRole("button", { name: "Stop" })).toBeNull()
   expect(box()).toHaveProperty("value", "Keep this draft")
   fireEvent.click(send)
   await waitFor(() =>
@@ -973,19 +1007,14 @@ test("the mobile toolbar stays in place when Send next becomes Send", async () =
   expect(post.mock.calls[0][0].send_next).toBeUndefined()
 })
 
-test("the fallback phone layout keeps Interrupt wide beside the Send next icon", () => {
+test("the fallback phone layout keeps the Next prompt strip, then Stop in the card, above the box", () => {
   render({ s: working({ next: joinedNext }), wide: false })
-  const row = screen.getByTestId("phone-send-row")
-  for (const name of ["Interrupt", "Send next"]) {
-    expect(getComputedStyle(within(row).getByRole("button", { name })).height).toBe("44px")
-  }
-  expect(getComputedStyle(within(row).getByRole("button", { name: "Interrupt" })).flexGrow).toBe(
-    "1",
-  )
-  // The strip is outside the card, above it.
-  expect(
-    screen
-      .getByRole("form", { name: "Composer" })
-      .contains(screen.getByRole("group", { name: "Next prompt" })),
-  ).toBe(false)
+  const composer = screen.getByRole("form", { name: "Composer" })
+  const stop = screen.getByRole("button", { name: "Stop" })
+  const strip = screen.getByRole("group", { name: "Next prompt" })
+  expect(getComputedStyle(screen.getByRole("button", { name: "Send next" })).height).toBe("44px")
+  // The card and the strip are outside the box, the strip first.
+  expect(composer.contains(stop)).toBe(false)
+  expect(composer.contains(strip)).toBe(false)
+  expect(strip.compareDocumentPosition(stop) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })

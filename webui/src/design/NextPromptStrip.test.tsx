@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen } from "@testing-library/react"
+import { cleanup, fireEvent, screen, within } from "@testing-library/react"
 import { afterEach, expect, test, vi } from "vitest"
 import { NextOpCancel, NextOpEdit, NextOpSendNow } from "../generated/ops"
 import type { NextPrompt } from "../generated/server"
@@ -20,16 +20,30 @@ function render(next: Partial<NextPrompt> = {}, promptable = true, onOp = vi.fn(
   return onOp
 }
 
-test("shows the label and the full text once", () => {
+test("a plain queued strip has the Queued title, help text and Edit only", () => {
   render({ text: "line one\nline two" })
-  expect(screen.getByText("NEXT PROMPT")).toBeTruthy()
-  expect(screen.getAllByText(/line one/)).toHaveLength(1)
+  expect(screen.getByText("Queued")).toBeTruthy()
+  expect(screen.getByText("Sent when the agent is free. Images open read-only.")).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Edit" })).toBeTruthy()
+  expect(screen.queryByRole("button", { name: /Cancel/ })).toBeNull()
+  expect(screen.queryByText(/sends when the agent is idle/)).toBeNull()
 })
 
-test("shows one thumbnail with the image count as its badge", () => {
+test("shows no thumbnail without images, and one thumbnail with a count with them", () => {
+  render()
+  expect(screen.queryByRole("button", { name: /View queued image/ })).toBeNull()
+  cleanup()
   render({ images: ["a", "b"] })
-  const thumb = screen.getByRole("img", { name: "Images" })
+  const thumb = screen.getByRole("button", { name: "View queued image (read-only)" })
   expect(thumb.textContent).toBe("2")
+})
+
+test("the thumbnail opens the viewer with no remove or add control", () => {
+  render({ images: ["a", "b"] })
+  fireEvent.click(screen.getByRole("button", { name: "View queued image (read-only)" }))
+  const viewer = screen.getByRole("dialog")
+  expect(within(viewer).queryByRole("button", { name: /Remove/ })).toBeNull()
+  expect(within(viewer).queryByRole("button", { name: /Add/ })).toBeNull()
 })
 
 test("offers Send now only for a held prompt on a promptable session", () => {
@@ -38,12 +52,30 @@ test("offers Send now only for a held prompt on a promptable session", () => {
   cleanup()
   render({ held: true }, false)
   expect(screen.queryByRole("button", { name: "Send now" })).toBeNull()
+  expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy()
   cleanup()
   render({ held: false }, true)
   expect(screen.queryByRole("button", { name: "Send now" })).toBeNull()
 })
 
-test("Edit, Cancel and Send now call back with their op", () => {
+test("the Design note shows only on the not-held strip", () => {
+  const props = { sessionId: "s1", promptable: true, disabled: false, onOp: vi.fn() }
+  renderThemed(<NextPromptStrip {...props} next={{ text: "x" } as NextPrompt} autoAdvanceNote />)
+  expect(screen.getByText(/Auto-advance may go first/)).toBeTruthy()
+  cleanup()
+  renderThemed(
+    <NextPromptStrip {...props} next={{ text: "x", held: true } as NextPrompt} autoAdvanceNote />,
+  )
+  expect(screen.queryByText(/Auto-advance may go first/)).toBeNull()
+})
+
+test("Edit calls back with its op on the plain strip", () => {
+  const onOp = render()
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }))
+  expect(onOp.mock.calls.map((c) => c[0])).toEqual([NextOpEdit])
+})
+
+test("Edit, Cancel and Send now call back with their op on the held row", () => {
   const onOp = render({ held: true })
   fireEvent.click(screen.getByRole("button", { name: "Edit" }))
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }))

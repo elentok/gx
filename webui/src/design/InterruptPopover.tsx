@@ -42,7 +42,7 @@ export function InterruptPopover({
         <Popover.Positioner>
           <Popover.Content
             role="alertdialog"
-            aria-label="Interrupt the agent?"
+            aria-label="Stop the agent?"
             bg="surface.raised"
             borderWidth="1px"
             borderColor="border"
@@ -56,9 +56,9 @@ export function InterruptPopover({
               <Popover.ArrowTip borderColor="border" />
             </Popover.Arrow>
             <Box px="4" pt="3" pb="2">
-              <Text fontWeight="600">Interrupt the agent?</Text>
+              <Text fontWeight="600">Stop the agent?</Text>
               <Text fontSize="sm" color="text.dim">
-                This ends its current turn. The session stays open.
+                This ends its current turn. The session stays open and queued messages stay.
               </Text>
             </Box>
             <Box
@@ -71,7 +71,7 @@ export function InterruptPopover({
               gap="2"
             >
               <Button ref={cancel} size="sm" emphasis="secondary" onClick={onClose}>
-                Cancel
+                Keep working
               </Button>
               <Button
                 ref={confirm}
@@ -80,7 +80,7 @@ export function InterruptPopover({
                 disabled={disabled}
                 onClick={onConfirm}
               >
-                Interrupt
+                Stop
               </Button>
             </Box>
           </Popover.Content>

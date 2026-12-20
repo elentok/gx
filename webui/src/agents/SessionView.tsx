@@ -8,13 +8,14 @@ import {
   useSnapshotField,
 } from "../connection"
 import { StarMark } from "../ui/Star"
-import { hasChat, useSessionChat, type FetchChat } from "../design/chat"
+import { hasChat, useSessionChat, waitingOf, type FetchChat } from "../design/chat"
 import { FailureBanner, needsTranscript, visibleFailure } from "../design/FailureBanner"
 import { NoChatNotice } from "../design/NoChatNotice"
 import type { FetchScreen } from "../design/screen"
 import { switchRunning } from "../design/modelSwitch"
 import { designOf, isTriage, promptable } from "../design/view"
-import type { SessionInfo } from "../generated/server"
+import { FailureKindCrashed, type SessionInfo } from "../generated/server"
+import { useRestartSession } from "./useRestartSession"
 import { designHref } from "../hrefs"
 import { useDevice, useWide } from "../useWide"
 import { useKeyboardOpen } from "../page/useKeyboardOpen"
@@ -95,12 +96,26 @@ function SessionHeader({
   )
 }
 
-function NoChat({ session, fetchScreen }: { session: SessionInfo; fetchScreen?: FetchScreen }) {
+function NoChat({
+  session,
+  fetchScreen,
+  onRestart,
+}: {
+  session: SessionInfo
+  fetchScreen?: FetchScreen
+  onRestart?: ComponentProps<typeof FailureBanner>["onRestart"]
+}) {
   const failure = visibleFailure(session.failure)
   return (
     <>
       {failure && !needsTranscript(failure) && (
-        <FailureBanner failure={failure} session={session} newSession={false} address="" />
+        <FailureBanner
+          failure={failure}
+          session={session}
+          newSession={false}
+          onRestart={failure.kind === FailureKindCrashed ? onRestart : undefined}
+          address=""
+        />
       )}
       <NoChatNotice
         text="Chat works for Claude and Codex chats only."
@@ -189,6 +204,7 @@ export function SessionView({
   const chatty = hasChat(session.harness)
   const { kind, locked, unlock } = useComposerUnlock(session)
   const wide = useWide()
+  const restart = useRestartSession()
   const composerLocked = locked && !session.login_hold
   const insetActions = !wide && chatty && !composerLocked
   const [confirming, setConfirming] = useState(false)
@@ -250,8 +266,8 @@ export function SessionView({
             session={session}
             chat={shown}
             refetch={refetch}
+            onRestart={restart}
             view={chatView}
-            workingCardInComposer={insetActions}
           />
         ) : (
           // Fills the chat area while it loads, so the composer stays at the bottom instead of jumping down.
@@ -269,7 +285,7 @@ export function SessionView({
         )
       ) : (
         <>
-          <NoChat session={session} fetchScreen={fetchScreen} />
+          <NoChat session={session} fetchScreen={fetchScreen} onRestart={restart} />
           <Box flex="1" />
         </>
       )}
@@ -284,15 +300,18 @@ export function SessionView({
         />
       )}
       {/* Hidden, not unmounted, so the draft stays. */}
-      <Box
-        ref={composer}
-        display={chatView.view === "questions" ? "none" : "contents"}
-        {...chatView.composerEvents}
-      >
+      <Box ref={composer} display="contents" {...chatView.composerEvents}>
         <AgentComposer
           session={historyCleared ? { ...session, usage: undefined } : session}
           insetActions={insetActions}
-          activity={chatView.view === "chat" ? (shown ?? undefined) : undefined}
+          questions={chatView.view === "questions"}
+          activity={shown ?? undefined}
+          waiting={
+            chatView.view === "chat"
+              ? waitingOf(shown, () => chatView.onView("questions"))
+              : // The Questions view already shows the question: amber, without the question block.
+                waitingOf(shown, () => {}) && {}
+          }
           onInterruptConfirm={chatView.onInterruptConfirm}
           connected={connected && chatty && !locked && !session.login_hold}
           lastMessage={chat?.messages.at(-1)?.id}
@@ -320,6 +339,7 @@ export function SessionView({
           reason={composerReason(session, connected)}
           // A held agent gets the plain box, off: turning it on would still send nothing.
           onUnlock={composerLocked ? () => setConfirming(true) : undefined}
+          crashed={session.failure?.kind === FailureKindCrashed}
         />
       </Box>
     </Box>

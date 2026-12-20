@@ -1,71 +1,57 @@
-import { Box, chakra, Text } from "@chakra-ui/react"
+import { Box, chakra, Spinner as ChakraSpinner, Popover, Portal, Text } from "@chakra-ui/react"
 import { useContext, useEffect, useState, type ReactNode } from "react"
-import { LuChevronRight } from "react-icons/lu"
+import { LuBot, LuCheck, LuChevronRight, LuFile, LuTerminal } from "react-icons/lu"
 import type { SessionChatResponse, SessionTask } from "../generated/server"
 import { subagentHref } from "../hrefs"
 import { SubagentOriginContext } from "../subagentOrigin"
 import { Button } from "../ui/button/Button"
-import { Card } from "../ui/card/Card"
 import { withKeys } from "../uniqueKeys"
 import { CallLabel } from "./CallLabel"
 import { TaskCommand } from "./TaskCommandBlock"
 import {
-  countsText,
   elapsedText,
+  formatElapsed,
   orderRows,
   taskCounts,
   taskDetails,
   taskKey,
   taskMark,
-  type TaskCounts,
   type TaskMark,
 } from "./taskRows"
 import { WorkingRow, type WorkingStep } from "./WorkingRow"
+import { useKeyboardCompact } from "../page/useKeyboardOpen"
 
-type FinishedMark = Exclude<TaskMark, "running">
-
-const GLYPH: Record<FinishedMark, string> = {
-  done: "✓",
-  failed: "✕",
-  killed: "✕",
-  finished: "–",
-}
-
-const GLYPH_COLOR: Record<FinishedMark, string> = {
+const MARK_COLOR: Record<TaskMark, string> = {
+  running: "tone.running.fg",
   done: "tone.done.fg",
   failed: "tone.paused.fg",
   killed: "tone.paused.fg",
   finished: "text.faint",
 }
 
-function StatusMark({ mark }: { mark: TaskMark }) {
-  if (mark === "running") {
-    return (
-      <Box
-        role="img"
-        aria-label="running"
-        w="7px"
-        h="7px"
-        flexShrink="0"
-        borderRadius="full"
-        bg="tone.running.fg"
-        alignSelf="center"
-        animation="taskPulse 1.6s ease-in-out infinite"
-      />
-    )
-  }
+/** A robot for a subagent, a terminal for a command, a file for any other tool. */
+function KindIcon({ task }: { task: SessionTask }) {
+  const color = MARK_COLOR[taskMark(task)]
+  const [Icon, name] =
+    task.kind === "subagent"
+      ? ([LuBot, "robot"] as const)
+      : task.kind === "shell" || task.kind === "call"
+        ? ([LuTerminal, "terminal"] as const)
+        : ([LuFile, "file"] as const)
   return (
-    <Text
+    <Box
       as="span"
       role="img"
-      aria-label={mark}
-      w="7px"
+      aria-label={name}
+      data-mark={taskMark(task)}
+      color={color}
       flexShrink="0"
-      fontSize="xs"
-      color={GLYPH_COLOR[mark]}
+      display="inline-flex"
+      alignSelf="center"
+      fontSize="md"
     >
-      {GLYPH[mark]}
-    </Text>
+      <Icon />
+    </Box>
   )
 }
 
@@ -94,55 +80,109 @@ function SubagentName({ task, sessionId }: { task: SessionTask; sessionId: strin
       _hover={{ textDecoration: "underline" }}
       title={task.label}
     >
-      {`${task.label} ↗`}
+      {task.label}
     </chakra.a>
   )
 }
 
-function SummaryLine({ counts }: { counts: TaskCounts }) {
-  const parts: { mark: FinishedMark; n: number; word: string }[] = [
-    { mark: "done", n: counts.done, word: "done" },
-    { mark: "failed", n: counts.failed, word: "failed" },
-    { mark: "killed", n: counts.killed, word: "killed" },
-    { mark: "finished", n: counts.finished, word: "finished" },
-  ]
+/** Only "full" is saved as open; any other value (including old levels) reads as the one line. */
+function readExpanded(key: string): boolean {
+  try {
+    return localStorage.getItem(key) === "full"
+  } catch {
+    return false
+  }
+}
+
+const BUTTON_SIZE = "36px"
+
+type Tone = "waiting" | "paused" | "running" | "muted"
+
+// Amber wins over red, so `paused` here means failed and not waiting.
+const TONE_BG: Record<Tone, string> = {
+  waiting: "color-mix(in srgb, var(--chakra-colors-tone-waiting-fg) 12%, transparent)",
+  paused: "color-mix(in srgb, var(--chakra-colors-tone-paused-fg) 10%, transparent)",
+  running: "surface.raised",
+  muted: "surface.raised",
+}
+
+function LeadDot({ label, tone }: { label: string; tone: "waiting" | "paused" }) {
   return (
-    <Text data-mock-part="summary-line" fontSize="sm" color="text.faint" {...ELLIPSIS}>
-      {parts
-        .filter((p) => p.n > 0)
-        .map((p, i) => (
-          <span key={p.mark}>
-            {i > 0 && " · "}
-            <Text as="span" color={GLYPH_COLOR[p.mark]}>
-              {GLYPH[p.mark]}
-            </Text>
-            {` ${p.n} ${p.word}`}
-          </span>
-        ))}
-    </Text>
+    <Box
+      role="img"
+      aria-label={label}
+      w="8px"
+      h="8px"
+      flexShrink="0"
+      borderRadius="full"
+      bg={`tone.${tone}.fg`}
+    />
   )
 }
 
-type FoldLevel = "line" | "summary" | "full"
-
-const NEXT_LEVEL: Record<FoldLevel, FoldLevel> = { line: "summary", summary: "full", full: "line" }
-const LEVEL_NAME: Record<FoldLevel, string> = {
-  line: "One line",
-  summary: "Running + summary",
-  full: "Expanded",
+function LeadRow({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+  return (
+    <Box
+      display="flex"
+      alignItems="center"
+      gap="2"
+      flex="1"
+      minW="0"
+      fontSize="sm"
+      color="text.muted"
+    >
+      {icon}
+      {children}
+    </Box>
+  )
 }
-const LEVEL_ROTATE: Record<FoldLevel, string> = { line: "0deg", summary: "45deg", full: "90deg" }
 
-/** A saved "collapsed" (the old two-state value) reads as one line; anything unknown as the default. */
-function readLevel(key: string): FoldLevel {
-  try {
-    const v = localStorage.getItem(key)
-    if (v === "line" || v === "collapsed") return "line"
-    if (v === "full") return "full"
-  } catch {
-    // Storage is unavailable: use the default.
-  }
-  return "summary"
+function RunningLead({
+  icon,
+  running,
+  elapsed,
+}: {
+  icon: ReactNode
+  running: SessionTask[]
+  elapsed: string
+}) {
+  return (
+    <LeadRow icon={icon}>
+      <Text as="span" {...ELLIPSIS}>
+        {running.length === 1 ? running[0]!.label : `${running.length} running`}
+      </Text>
+      <Text
+        as="span"
+        fontSize="xs"
+        color="text.dim"
+        whiteSpace="nowrap"
+        css={{ fontVariantNumeric: "tabular-nums" }}
+      >
+        {elapsed}
+      </Text>
+    </LeadRow>
+  )
+}
+
+/** A finished row in the popover: a plain line, with no link and nothing to open. */
+function FinishedRow({ task, now }: { task: SessionTask; now: number }) {
+  return (
+    <Box role="listitem" display="flex" gap="2" alignItems="baseline" minW="0" color="text.faint">
+      <KindIcon task={task} />
+      <Text as="span" flex="1" {...ELLIPSIS} title={task.label}>
+        {task.label}
+      </Text>
+      <Text
+        as="span"
+        fontSize="xs"
+        color="text.dim"
+        whiteSpace="nowrap"
+        css={{ fontVariantNumeric: "tabular-nums" }}
+      >
+        {elapsedText(task, now)}
+      </Text>
+    </Box>
+  )
 }
 
 function TaskRow({
@@ -151,14 +191,12 @@ function TaskRow({
   now,
   open,
   onToggle,
-  mockPart,
 }: {
   task: SessionTask
   sessionId: string
   now: number
   open: boolean
   onToggle: () => void
-  mockPart?: string
 }) {
   const mark = taskMark(task)
   const running = mark === "running"
@@ -170,9 +208,9 @@ function TaskRow({
   const labelIsCode = !!task.command?.startsWith(task.label)
   const line = (
     <>
-      <StatusMark mark={mark} />
+      <KindIcon task={task} />
       <Box as="span" display="flex" flex="1" minW="0">
-        {subagent && running ? (
+        {subagent ? (
           <SubagentName task={task} sessionId={sessionId} />
         ) : (
           <Text
@@ -200,7 +238,6 @@ function TaskRow({
   return (
     <Box
       role="listitem"
-      data-mock-part={mockPart}
       minW="0"
       color={running ? "text.muted" : "text.faint"}
       borderRadius="control"
@@ -225,12 +262,12 @@ function TaskRow({
         <Box {...flex}>{line}</Box>
       )}
       {subagent && running && task.current_call && (
-        <Box as="p" display="flex" pl="15px" fontSize="xs" color="text.dim" {...ELLIPSIS}>
+        <Box as="p" display="flex" pl="6" fontSize="xs" color="text.dim" {...ELLIPSIS}>
           <CallLabel label={task.current_call} path={task.current_call_path} />
         </Box>
       )}
       {open && expandable && (
-        <Box pl="15px" minW="0">
+        <Box pl="6" minW="0">
           {details && (
             <Box
               fontSize="xs"
@@ -254,6 +291,83 @@ function TaskRow({
   )
 }
 
+/** One "N done" row; it opens a popover, with a triangle pointing at the row, listing the finished tasks. */
+function DoneFold({ tasks, now }: { tasks: SessionTask[]; now: number }) {
+  return (
+    <Popover.Root
+      positioning={{ placement: "top", gutter: 8, fitViewport: true, overflowPadding: 8 }}
+      lazyMount
+      unmountOnExit
+    >
+      <Popover.Trigger asChild>
+        <chakra.button
+          type="button"
+          display="flex"
+          alignItems="center"
+          gap="2"
+          w="100%"
+          minH="34px"
+          cursor="pointer"
+          color="text.faint"
+          borderRadius="control"
+          _hover={{ bg: "surface.hover" }}
+          textAlign="left"
+          data-mock-part="fold"
+        >
+          <Box
+            as="span"
+            color="tone.done.fg"
+            display="inline-flex"
+            fontSize="md"
+            aria-hidden="true"
+          >
+            <LuCheck />
+          </Box>
+          <Text as="span" flex="1">{`${tasks.length} done`}</Text>
+          <Box as="span" display="inline-flex" aria-hidden="true">
+            <LuChevronRight />
+          </Box>
+        </chakra.button>
+      </Popover.Trigger>
+      <Portal>
+        <Popover.Positioner>
+          <Popover.Content
+            role="dialog"
+            aria-label="Finished"
+            data-mock-part="popover"
+            bg="surface.raised"
+            borderWidth="1px"
+            borderColor="border"
+            borderRadius="14px"
+            boxShadow="0 8px 30px color-mix(in srgb, var(--chakra-colors-bg) 60%, transparent)"
+            color="text"
+            w="22rem"
+            maxW="calc(100vw - 1rem)"
+            maxH="min(60dvh, var(--available-height))"
+            overflowY="auto"
+            p="10px"
+            fontSize="sm"
+          >
+            <Popover.Arrow
+              css={{
+                "--arrow-size": "12px",
+                "--arrow-background": "var(--chakra-colors-surface-raised)",
+              }}
+            >
+              <Popover.ArrowTip borderWidth="1px" borderColor="border" />
+            </Popover.Arrow>
+            <Box display="flex" flexDirection="column" gap="2">
+              {withKeys(tasks, taskKey).map(({ key, item: t }) => (
+                <FinishedRow key={key} task={t} now={now} />
+              ))}
+            </Box>
+          </Popover.Content>
+        </Popover.Positioner>
+      </Portal>
+    </Popover.Root>
+  )
+}
+
 /**
  * The block under the chat: the Working row as its header while `working` is set, then the tasks the agent
  * waits on. The open rows and the clock live above `Card`, whose live and still variants are different
@@ -264,6 +378,8 @@ type WorkingCardProps = Pick<SessionChatResponse, "tasks" | "current" | "others"
   /** An action at the end of the card header. */
   action?: ReactNode
   sessionId: string
+  /** An open question or permission request: the card turns amber and offers Answer. */
+  waiting?: { line: string; onAnswer: () => void } | Record<string, never>
 }
 
 export function WorkingCard(props: WorkingCardProps) {
@@ -277,13 +393,16 @@ function SessionWorkingCard({
   others,
   sessionId,
   action,
+  waiting,
 }: WorkingCardProps) {
   const storageKey = `gx.working-card.v1.${sessionId}`
-  const [level, setLevel] = useState<FoldLevel>(() => readLevel(storageKey))
+  const [wanted, setOpen] = useState(() => readExpanded(storageKey))
+  // With the keyboard open the card stays one row; the person's fold choice comes back after.
+  const compact = useKeyboardCompact()
+  const open = wanted && !compact
   const hasTasks = tasks.length > 0
   const counts = taskCounts(tasks)
-  const showRunning = hasTasks && level !== "line"
-  const anyRunning = showRunning && counts.running > 0
+  const anyRunning = counts.running > 0
   const [now, setNow] = useState(() => Date.now())
   const [openRows, setOpenRows] = useState<ReadonlySet<string>>(new Set())
   const toggleRow = (key: string) =>
@@ -298,23 +417,21 @@ function SessionWorkingCard({
     const id = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(id)
   }, [anyRunning])
-  if (!working && !hasTasks) return null
-  let subagents = 0
-  let finished = 0
-  const rowPart = (t: SessionTask) => {
-    if (t.finished) return `done-row-${++finished}`
-    return t.kind === "subagent" ? `subagent-row-${++subagents}` : undefined
-  }
-  const cycle = () => {
-    const next = NEXT_LEVEL[level]
-    setLevel(next)
+  if (!working && !hasTasks && !waiting) return null
+  const toggle = () => {
+    const next = !wanted
+    setOpen(next)
     try {
-      localStorage.setItem(storageKey, next)
+      localStorage.setItem(storageKey, next ? "full" : "line")
     } catch {
       // The fold still works when storage is unavailable.
     }
   }
-  const hint = `${LEVEL_NAME[level]}, click for ${LEVEL_NAME[NEXT_LEVEL[level]]}`
+  const failed = counts.failed > 0
+  const active = !!working || anyRunning
+  // Amber wins over red: the person's answer comes before a failed task.
+  const tone = waiting ? "waiting" : failed ? "paused" : active ? "running" : "muted"
+  const hint = open ? "Collapse tasks" : "Expand tasks"
   const chevron = hasTasks && (
     <Button
       type="button"
@@ -323,96 +440,150 @@ function SessionWorkingCard({
       size="sm"
       data-mock-part="chevron"
       flexShrink="0"
-      marginStart={action ? undefined : "auto"}
-      w="8"
+      h={BUTTON_SIZE}
+      minW={BUTTON_SIZE}
       px="0"
       justifyContent="center"
       fontSize="lg"
       aria-label={hint}
+      aria-expanded={open}
       title={hint}
-      onClick={cycle}
+      onClick={toggle}
     >
-      <Box as="span" aria-hidden="true" rotate={LEVEL_ROTATE[level]}>
+      <Box as="span" aria-hidden="true" rotate={open ? "90deg" : "0deg"}>
         <LuChevronRight />
       </Box>
     </Button>
   )
-  const rowList = orderRows(withKeys(tasks, taskKey)).filter(({ item }) =>
-    level === "full" ? true : !item.finished,
+  // Running, failed and stopped tasks list on their own; the rest fold into "N done".
+  const isFolded = (t: SessionTask) => ["done", "finished"].includes(taskMark(t))
+  const rowList = orderRows(withKeys(tasks, taskKey))
+  const attention = rowList.filter((r) => !isFolded(r.item))
+  const folded = rowList.filter((r) => isFolded(r.item)).map((r) => r.item)
+  const running = tasks.filter((t) => !t.finished)
+  const firstStart = Math.min(...running.map((t) => Date.parse(t.started_at)))
+  // The dot is for waiting and failed cards; only a running card spins.
+  const icon =
+    tone === "waiting" || tone === "paused" ? (
+      <LeadDot label={tone === "waiting" ? "waiting" : "failed"} tone={tone} />
+    ) : tone === "running" ? (
+      <ChakraSpinner size="sm" flexShrink="0" />
+    ) : null
+  const lead = waiting ? (
+    <LeadRow icon={icon}>
+      <Text as="span" fontWeight="bold" {...ELLIPSIS}>
+        Waiting for you
+      </Text>
+    </LeadRow>
+  ) : anyRunning ? (
+    <RunningLead icon={icon} running={running} elapsed={formatElapsed(now - firstStart)} />
+  ) : working && !failed ? (
+    <Box flex="1" minW="0">
+      <WorkingRow {...working} current={current} others={others} inCard />
+    </Box>
+  ) : (
+    <LeadRow icon={icon}>
+      <Text as="span" {...ELLIPSIS}>
+        {working ? "Working" : "Tasks"}
+      </Text>
+    </LeadRow>
   )
-  const summaryOnly = !working && level === "summary" && counts.running === 0
-  const showSummary = level === "summary" && counts.ended > 0
-  const showList = showRunning && rowList.length > 0
-  const idleTitle =
-    level === "line" ? (
-      <Text as="span" fontSize="sm" color="text.muted" {...ELLIPSIS}>
-        {countsText(counts)}
-      </Text>
-    ) : summaryOnly ? (
-      <SummaryLine counts={counts} />
-    ) : (
-      <Text as="span" fontSize="sm" color="text.muted">
-        Tasks
-      </Text>
-    )
   return (
-    <Card tone="muted" live={!!working} maxHeight="40dvh" data-mock-part="working-card">
-      <Box display="flex" alignItems="center" gap="2" data-mock-part="header">
-        {working ? (
-          <>
-            <WorkingRow {...working} current={current} others={others} inCard />
-            {hasTasks && level === "line" && (
-              <Text as="span" fontSize="xs" color="text.dim" flex="0 1 auto" {...ELLIPSIS}>
-                {countsText(counts)}
-              </Text>
-            )}
-          </>
-        ) : (
-          <Box display="flex" flex="1" minW="0">
-            {idleTitle}
-          </Box>
-        )}
-        {chevron}
+    <Box
+      data-tone={tone}
+      data-mock-part="working-card"
+      borderWidth="1px"
+      borderColor={tone === "muted" ? "border" : `tone.${tone}.fg`}
+      bg={TONE_BG[tone]}
+      borderRadius="14px"
+      display="flex"
+      flexDirection="column"
+      minH="0"
+      maxH="40dvh"
+      ps="3"
+      pe="1.5"
+    >
+      <Box
+        display="flex"
+        alignItems="center"
+        gap="1"
+        h="48px"
+        flexShrink="0"
+        data-mock-part="header"
+      >
+        {lead}
         {action}
+        {chevron}
       </Box>
-      {(showList || (showSummary && !summaryOnly)) && (
+      {waiting && "line" in waiting && (
         <Box
+          data-mock-part="waiting-question"
           display="flex"
-          flexDirection="column"
+          alignItems="center"
           gap="2"
-          minH="0"
-          {...(working && { mt: "2", pt: "2", borderTopWidth: "1px", borderColor: "border" })}
+          borderWidth="1px"
+          borderColor="tone.waiting.fg"
+          borderRadius="12px"
+          bg="color-mix(in srgb, var(--chakra-colors-tone-waiting-fg) 14%, transparent)"
+          ps="2.5"
+          pe="1.5"
+          py="1.5"
+          mt="1.5"
+          mb="2"
+          me="1.5"
         >
-          {showList && (
-            /* The padding and equal negative margin keep an open row's bleed and the focus rings unclipped. */
-            <Box
-              role="list"
-              aria-label="Tasks"
-              display="flex"
-              flexDirection="column"
-              gap="2"
-              fontSize="sm"
-              minH="0"
-              overflowY="auto"
-              p="2"
-              m="-2"
-            >
-              {rowList.map(({ key, item: t }) => (
-                <TaskRow
-                  key={key}
-                  task={t}
-                  sessionId={sessionId}
-                  now={now}
-                  open={openRows.has(key)}
-                  onToggle={() => toggleRow(key)}
-                  mockPart={rowPart(t)}
-                />
-              ))}
-            </Box>
-          )}
-          {showSummary && !summaryOnly && <SummaryLine counts={counts} />}
+          <Text as="span" flex="1" fontSize="sm" {...ELLIPSIS} title={waiting.line}>
+            {waiting.line}
+          </Text>
+          <Button
+            type="button"
+            emphasis="ghost"
+            size="sm"
+            h="32px"
+            bg="tone.waiting.fg"
+            _hover={{ bg: "tone.waiting.fg", opacity: 0.9 }}
+            onClick={waiting.onAnswer}
+          >
+            <Text as="span" color="surface" fontWeight="bold">
+              Answer
+            </Text>
+          </Button>
         </Box>
       )}
-    </Card>
+      {open && hasTasks && (
+        <Box minH="0" display="flex" flexDirection="column" pb="2" pe="1.5">
+          {/* The padding and equal negative margin keep an open row's bleed and the focus rings unclipped. */}
+          <Box
+            role="list"
+            aria-label="Tasks"
+            data-mock-part="rows"
+            display="flex"
+            flexDirection="column"
+            gap="2"
+            fontSize="sm"
+            minH="0"
+            overflowY="auto"
+            p="2"
+            m="-2"
+          >
+            {attention.map(({ key, item: t }) => (
+              <TaskRow
+                key={key}
+                task={t}
+                sessionId={sessionId}
+                now={now}
+                open={openRows.has(key)}
+                onToggle={() => toggleRow(key)}
+              />
+            ))}
+            {folded.length > 0 && (
+              <Box role="listitem">
+                <DoneFold tasks={folded} now={now} />
+              </Box>
+            )}
+          </Box>
+        </Box>
+      )}
+    </Box>
   )
 }

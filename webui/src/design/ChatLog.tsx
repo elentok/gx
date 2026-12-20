@@ -1,11 +1,10 @@
-import { Box } from "@chakra-ui/react"
+import { Box, Text } from "@chakra-ui/react"
 import { useState, type ReactNode } from "react"
 import { useConnectionContext, useConnectionState } from "../connection"
 import type { SessionChatResponse, SessionInfo } from "../generated/server"
 import { FileLinkProvider } from "../files/FileLinkContext"
-import { hasChat, roundKeyOf, roundOf } from "./chat"
+import { hasChat, roundKeyOf, roundOf, waitingOf } from "./chat"
 import { ChatMessages } from "./ChatCore"
-import { WorkingCard } from "./WorkingCard"
 import type { WorkingStep } from "./WorkingRow"
 import { BlockingCard } from "./BlockingCard"
 import { DeliveryCard, tailCard } from "./DeliveryCard"
@@ -41,7 +40,15 @@ function ChatTail({
   onQuestions,
   roundDraft,
   autoSwitches,
+  focus,
+  setFocus,
+  step,
+  showTasks,
 }: {
+  step?: WorkingStep
+  showTasks: boolean
+  focus?: { index: number }
+  setFocus: (f: { index: number }) => void
   session: SessionInfo
   chat: SessionChatResponse
   connected: boolean
@@ -58,7 +65,6 @@ function ChatTail({
 }) {
   const { draft, setAnswers, setIndex, clear } = roundDraft
   const { answers } = draft
-  const [focus, setFocus] = useState<{ index: number }>()
   const failure = visibleFailure(session.failure, done)
   const round = roundOf(chat)
   const tail = tailCard(session)
@@ -99,7 +105,27 @@ function ChatTail({
       {!failure && tail === "blocking" && <BlockingCard session={session} onDone={onStale} />}
       {!failure && tail === "delivery" && <DeliveryCard session={session} onDone={onStale} />}
       {!failure && tail === "stopped" && <GxStopped reason={session.actionable.reason ?? ""} />}
-      {done || replacesComposer(failure) ? (
+      {!done && replacesComposer(failure) ? (
+        <Box
+          aria-label="Composer disabled"
+          data-mock-part="composer"
+          display="flex"
+          flexDirection="column"
+          gap="2"
+          p="3"
+          bg="surface.raised"
+          borderWidth="1px"
+          borderColor="border"
+          borderRadius="box"
+        >
+          <Text fontSize="sm" color="text.dim">
+            Message box off: the session stopped.
+          </Text>
+          <Box borderTopWidth="1px" borderColor="hairline" pt="2">
+            <FooterLine session={session} />
+          </Box>
+        </Box>
+      ) : done ? (
         <FooterLine session={session} />
       ) : (
         // Hidden, not unmounted, so the draft stays.
@@ -125,6 +151,18 @@ function ChatTail({
               setFocus({ index })
             }}
             autoSwitches={autoSwitches}
+            step={step}
+            activity={showTasks ? chat : undefined}
+            // The Questions view already shows the question: amber, without the question block.
+            waiting={
+              questions
+                ? waitingOf(chat, () => {}) && {}
+                : waitingOf(chat, () => {
+                    onQuestions(true)
+                    // A new object each time, so a second Answer focuses again.
+                    setFocus({ index: 0 })
+                  })
+            }
           />
         </Box>
       )}
@@ -168,22 +206,12 @@ function ChatLog({
 }) {
   const conn = useConnectionContext()
   const connected = useConnectionState(conn).connected
-  const busy = session.status.state === "working" && !session.status.background
-  const card = (
-    <WorkingCard
-      working={busy ? step : undefined}
-      tasks={chat.tasks}
-      current={chat.current}
-      others={chat.others}
-      sessionId={session.id}
-    />
-  )
+  const [focus, setFocus] = useState<{ index: number }>()
   return (
     <FileLinkProvider base={{ session: session.id }} recheckKey={chat.messages.at(-1)?.id}>
       <Box data-mock-part="chat" display="flex" flexDirection="column" gap="3" flex="1" minH="0">
         {questions ? (
-          // The count line already reports the writers, and the card would push the options off a phone.
-          (countLine ?? card)
+          countLine
         ) : (
           <ChatMessages
             chat={chat}
@@ -195,7 +223,6 @@ function ChatLog({
             }
             sessionId={session.id}
             end={<SwitchLine session={session} />}
-            bottom={card}
           />
         )}
         <ChatTail
@@ -212,6 +239,11 @@ function ChatLog({
           onQuestions={onQuestions}
           roundDraft={roundDraft}
           autoSwitches={autoSwitches}
+          focus={focus}
+          setFocus={setFocus}
+          step={step}
+          // The count line already reports the writers, and the card would push the options off a phone.
+          showTasks={!(questions && countLine)}
         />
       </Box>
     </FileLinkProvider>

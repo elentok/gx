@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test"
 import { expect, test, type Fixture } from "./fixture"
-import { chatOf, claudeIdle, composer, go, sendButton, sessions } from "./agentsKit"
+import { chatOf, claudeIdle, composer, go, messageBox, sendButton, sessions } from "./agentsKit"
 
 const conversationOf = async (fixture: Fixture, id: string) =>
   (await chatOf(fixture, id)).conversation_id
@@ -228,7 +228,11 @@ test("160. Phone, key input and Blocked notices", async ({ page, start }) => {
   // reason line of its own: the notice explains.
   await screenDialog(page).getByRole("button", { name: "Close", exact: true }).click()
   await expect(failure(page).getByRole("button")).toHaveText(["Show screen"])
+  // Send stays usable while Blocked: it queues the message for the Idle edge.
   await expect(sendButton(page)).toBeDisabled()
+  await messageBox(page).fill("after the block")
+  await expect(sendButton(page)).toBeEnabled()
+  await messageBox(page).fill("")
   await expect(composer(page).getByText(/^Blocked\./)).toHaveCount(0)
 
   await page.getByRole("button", { name: "Show screen", exact: true }).click()

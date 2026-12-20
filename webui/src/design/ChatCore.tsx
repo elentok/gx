@@ -20,6 +20,7 @@ import { sessionImageUrl } from "./sessionImages"
 import { LinkedText } from "../files/LinkedText"
 import { Markdown } from "../markdown/Markdown"
 import { useFollowScroll } from "../useFollowScroll"
+import { useKeyboardCompact } from "../page/useKeyboardOpen"
 
 // The part of the chat both the Design page and the Agents page show: the scrolling messages and the working row.
 
@@ -513,53 +514,57 @@ export function ChatMessages({
   })
   const timedKeys = rows.flatMap((r) => (r.time ? [r.key] : []))
   const { handlersFor } = useTimedNavigation(timedKeys, windowKey)
+  // With the keyboard open the person types, so the log makes room. Hidden, not unmounted: the scroll stays.
+  const logHidden = useKeyboardCompact() && !topAnchor
   return (
     <>
-      <ChatScroller key={windowKey} topAnchor={topAnchor}>
-        {head}
-        {messages.length === 0 && (
-          <CodexNotices
-            chat={chat}
-            sessionId={sessionId}
-            onDecoded={(m) => setDecoded({ sessionId, conversationId, messages: m })}
-          />
-        )}
-        {chat.truncated && (
-          <Text fontSize="xs" color="text.dim" textAlign="center">
-            Earlier messages hidden
-          </Text>
-        )}
-        {hiddenCount > 0 && (
-          <Box alignSelf="center">
-            <Button
-              emphasis="secondary"
-              onClick={() => setMore({ key: windowKey, limit: limit + CHAT_WINDOW })}
-            >
-              Show {Math.min(hiddenCount, CHAT_WINDOW)} earlier messages ({hiddenCount} hidden)
-            </Button>
-          </Box>
-        )}
-        {shownMessages.map((m, i) => {
-          const { label, time, key } = rows[i]
-          const entry = <Entry m={m} showTools={showTools} sessionId={sessionId} />
-          return (
-            <Fragment key={key}>
-              {label && <DayDivider>{label}</DayDivider>}
-              {time ? (
-                <TimedEntry time={time} iso={m.at} h={handlersFor(key)}>
-                  {entry}
-                </TimedEntry>
-              ) : (
-                entry
-              )}
-            </Fragment>
-          )
-        })}
-        {tail}
-        {end}
-        {/* A top-anchored log keeps the block right under the messages, not at the pane bottom. */}
-        {topAnchor && bottom}
-      </ChatScroller>
+      <Box display={logHidden ? "none" : "contents"}>
+        <ChatScroller key={windowKey} topAnchor={topAnchor}>
+          {head}
+          {messages.length === 0 && (
+            <CodexNotices
+              chat={chat}
+              sessionId={sessionId}
+              onDecoded={(m) => setDecoded({ sessionId, conversationId, messages: m })}
+            />
+          )}
+          {chat.truncated && (
+            <Text fontSize="xs" color="text.dim" textAlign="center">
+              Earlier messages hidden
+            </Text>
+          )}
+          {hiddenCount > 0 && (
+            <Box alignSelf="center">
+              <Button
+                emphasis="secondary"
+                onClick={() => setMore({ key: windowKey, limit: limit + CHAT_WINDOW })}
+              >
+                Show {Math.min(hiddenCount, CHAT_WINDOW)} earlier messages ({hiddenCount} hidden)
+              </Button>
+            </Box>
+          )}
+          {shownMessages.map((m, i) => {
+            const { label, time, key } = rows[i]
+            const entry = <Entry m={m} showTools={showTools} sessionId={sessionId} />
+            return (
+              <Fragment key={key}>
+                {label && <DayDivider>{label}</DayDivider>}
+                {time ? (
+                  <TimedEntry time={time} iso={m.at} h={handlersFor(key)}>
+                    {entry}
+                  </TimedEntry>
+                ) : (
+                  entry
+                )}
+              </Fragment>
+            )
+          })}
+          {tail}
+          {end}
+          {/* A top-anchored log keeps the block right under the messages, not at the pane bottom. */}
+          {topAnchor && bottom}
+        </ChatScroller>
+      </Box>
       {/* Outside the scroller: the block comes and goes without moving the messages. */}
       {!topAnchor && bottom}
     </>

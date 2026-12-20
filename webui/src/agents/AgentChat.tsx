@@ -1,10 +1,10 @@
 import { Box, Text } from "@chakra-ui/react"
-import { useState } from "react"
+import { useState, type ComponentProps } from "react"
 import { BlockingCard } from "../design/BlockingCard"
 import { DeliveryCard, tailCard } from "../design/DeliveryCard"
 import { ChatMessages } from "../design/ChatCore"
-import { WorkingCard } from "../design/WorkingCard"
 import { FileLinkProvider } from "../files/FileLinkContext"
+import { FooterLine } from "../design/FooterLine"
 import { FailureBanner, visibleFailure } from "../design/FailureBanner"
 import { SwitchLine } from "../design/modelSwitch"
 import { QuestionSheet } from "../design/QuestionSheet"
@@ -16,6 +16,7 @@ import {
   CardSourcePermission,
   CardSourceRound,
   FailureKindBlocked,
+  FailureKindCrashed,
   type QuestionCard,
   type SessionChatResponse,
   type SessionInfo,
@@ -174,10 +175,10 @@ function sheetCoversBlock(kind: string, card?: QuestionCard): boolean {
  * Chat (the messages); the notices and cards show in both.
  */
 export function AgentChat({
-  workingCardInComposer = false,
   session,
   chat,
   refetch,
+  onRestart,
   view: {
     open,
     key,
@@ -194,25 +195,26 @@ export function AgentChat({
   session: SessionInfo
   chat: SessionChatResponse
   refetch: () => void
+  /** Restart for a crashed session; the page supplies it, as it knows where to go next. */
+  onRestart?: ComponentProps<typeof FailureBanner>["onRestart"]
   view: AgentChatView
-  workingCardInComposer?: boolean
 }) {
-  const busy = turnRuns(session)
   const device = useDevice()
   const keyboard = useKeyboardOpen()
-  // On a phone the keyboard leaves no room for the card, unless it is the only sign of why Submit is off.
-  const hideWorking = device === "phone" && keyboard && !(open && waitsForTurn(open.card, session))
   const failure = visibleFailure(session.failure)
   const tail = tailCard(session)
   const banner = failure && !sheetCoversBlock(failure.kind, chat.questions[0]) ? failure : undefined
   const questions = view === "questions"
-  const working = (
-    <WorkingCard
-      working={busy ? {} : undefined}
-      tasks={chat.tasks}
-      current={chat.current}
-      others={chat.others}
-      sessionId={session.id}
+  const viewSwitch = open && (
+    <ViewSwitch
+      view={view}
+      onView={onView}
+      withStatus={false}
+      waiting={unseen}
+      round={{
+        answered: open.questions.filter((c) => isAnswered(open.draft.answers[c.label], c)).length,
+        total: open.questions.length,
+      }}
     />
   )
   return (
@@ -230,38 +232,41 @@ export function AgentChat({
         // With the session header hidden for the keyboard, the switch would touch the top of the screen.
         pt={questions && keyboard && device !== "desktop" ? "3" : undefined}
       >
-        {open && (
+        {open && !questions && (
           <Box data-mock-part="switch" flex="none">
-            <ViewSwitch
-              view={view}
-              onView={onView}
-              withStatus={false}
-              waiting={unseen}
-              round={{
-                answered: open.questions.filter((c) => isAnswered(open.draft.answers[c.label], c))
-                  .length,
-                total: open.questions.length,
-              }}
-            />
+            {viewSwitch}
           </Box>
         )}
         {questions ? (
-          <>
-            {/* Hidden, not unmounted, so the card keeps its open rows. */}
-            <Box display={hideWorking ? "none" : "contents"}>{working}</Box>
-            {open && (
-              <Box data-questions-view="" display="contents">
-                <CardSheet
-                  key={key}
-                  session={session}
-                  open={open}
-                  onScreen={openScreen}
-                  answerWanted={answerWanted}
-                  onAnswerFocused={answerFocused}
-                />
+          open && (
+            // The sheet takes the editor's place in the composer card: the header band stays and the Chat tab goes back.
+            <Box
+              data-questions-view=""
+              data-composer-card=""
+              display="flex"
+              flexDirection="column"
+              gap="3"
+              flex="1 1 auto"
+              minH="0"
+              p="2"
+              borderRadius="16px"
+              bg="surface.raised"
+              boxShadow="inset 0 0 0 1px {colors.hairline}"
+            >
+              <FooterLine session={session} />
+              <Box data-mock-part="switch" flex="none">
+                {viewSwitch}
               </Box>
-            )}
-          </>
+              <CardSheet
+                key={key}
+                session={session}
+                open={open}
+                onScreen={openScreen}
+                answerWanted={answerWanted}
+                onAnswerFocused={answerFocused}
+              />
+            </Box>
+          )
         ) : (
           <>
             {chat.messages.length === 0 && !chat.archived && !chat.unreadable && (
@@ -280,7 +285,6 @@ export function AgentChat({
               sessionId={session.id}
               end={<SwitchLine session={session} />}
               showTools
-              bottom={workingCardInComposer ? undefined : working}
             />
             {session.first_prompt_pending && (
               <Text data-mock-part="starting" role="status" fontSize="sm" color="fg.muted">
@@ -312,6 +316,7 @@ export function AgentChat({
               lastMessage={chat.messages.at(-1)?.id}
               onStale={refetch}
               newSession={false}
+              onRestart={banner.kind === FailureKindCrashed ? onRestart : undefined}
               address=""
             />
           )}

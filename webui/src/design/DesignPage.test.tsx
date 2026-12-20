@@ -136,7 +136,7 @@ test("the title row holds the Design name and More actions, with no picker or st
   const slot = screen.getByTestId("page-header-actions")
   expect(slot.lastElementChild?.contains(more)).toBe(true)
   expect(within(slot).getAllByRole("button", { name: "More actions" })).toHaveLength(1)
-  expect(screen.queryByRole("button", { name: "New session" })).toBeNull()
+  expect(screen.queryByRole("button", { name: "Restart" })).toBeNull()
   expect(screen.queryByRole("button", { name: /live/ })).toBeNull()
   expect(screen.queryByLabelText("Filter Designs")).toBeNull()
   expect(screen.queryByRole("link", { name: /^b/ })).toBeNull()
@@ -995,6 +995,51 @@ test("with the keyboard open the header goes, the tabs stay and carry the ⋯ me
     await waitFor(() => expect(moreIn(tabsRow())).toBeNull())
     expect(screen.getByRole("heading", { level: 1 })).toBeTruthy()
     expect(screen.getAllByRole("button", { name: "More actions" })).toHaveLength(1)
+  }))
+
+const composerStrip = () => screen.getByRole("form", { name: "Composer" }).parentElement!
+
+test("with the keyboard open the home-indicator gap under the composer goes and returns after", () =>
+  withKeyboard(async (kb) => {
+    await renderRound()
+    fireEvent.click(screen.getByRole("button", { name: "Chat" }))
+    await focusComposer()
+    expect(getComputedStyle(composerStrip()).paddingBottom).not.toBe("0px")
+    kb.open()
+    await waitFor(() => expect(getComputedStyle(composerStrip()).paddingBottom).toBe("0px"))
+    blurComposer()
+    kb.close()
+    await waitFor(() => expect(getComputedStyle(composerStrip()).paddingBottom).not.toBe("0px"))
+  }))
+
+test("a keyboard gap under 150px or no focused field leaves the composer gap alone", () =>
+  withKeyboard(async (kb) => {
+    await renderRound()
+    fireEvent.click(screen.getByRole("button", { name: "Chat" }))
+    await composer()
+    blurComposer()
+    kb.open()
+    await new Promise((r) => setTimeout(r, 200))
+    expect(getComputedStyle(composerStrip()).paddingBottom).not.toBe("0px")
+    kb.close()
+    await focusComposer()
+    Object.defineProperty(window, "innerHeight", { value: 900, configurable: true })
+    window.dispatchEvent(new Event("resize"))
+    await new Promise((r) => setTimeout(r, 200))
+    expect(getComputedStyle(composerStrip()).paddingBottom).not.toBe("0px")
+  }))
+
+test("the composer strip may shrink and never pushes a 320px page wider (min-width 0, jsdom has no layout)", () =>
+  withKeyboard(async (kb) => {
+    Object.defineProperty(window, "innerWidth", { value: 320, configurable: true })
+    await renderRound()
+    fireEvent.click(screen.getByRole("button", { name: "Chat" }))
+    expect(getComputedStyle(composerStrip()).minWidth).toBe("0")
+    await focusComposer()
+    kb.open()
+    await waitFor(() => expect(getComputedStyle(composerStrip()).paddingBottom).toBe("0px"))
+    expect(getComputedStyle(composerStrip()).minWidth).toBe("0")
+    expect(getComputedStyle(composerStrip()).maxWidth).toBe("100%")
   }))
 
 test("vi on: Esc in the note's large editor leaves the editor open and the page on the Questions view", async () => {

@@ -54,9 +54,16 @@ test.each([
   open(kind)
   const card = screen.getByRole("region", { name: title })
   expect(card.textContent).toContain("the card reason")
-  expect(card.textContent).toContain(TEXT)
   const names = screen.getAllByRole("button").map((b) => b.textContent)
-  expect(names).toEqual(["Copy", "Show screen", "Dismiss"])
+  expect(names).toEqual(["Show screen", "Copy", "Dismiss"])
+})
+
+test("the May not have been sent card offers no Resend", () => {
+  open(DeliveryMaybeSent)
+  expect(screen.queryByRole("button", { name: "Resend" })).toBeNull()
+  expect(screen.getByRole("button", { name: "Show screen" })).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Dismiss" })).toBeTruthy()
 })
 
 test("the reason sets the command in code", () => {
@@ -151,7 +158,7 @@ test("the unknown-command card lists Resend, Restart agent, Show screen, Dismiss
   const card = screen.getByRole("region", { name: "Send failed" })
   expect(card.textContent).toContain("the card reason")
   const names = screen.getAllByRole("button").map((b) => b.textContent)
-  expect(names).toEqual(["Copy", "Resend", "Restart agent", "Show screen", "Dismiss"])
+  expect(names).toEqual(["Resend", "Restart agent", "Show screen", "Copy", "Dismiss"])
 })
 
 test("isDeliveryCard is true for the unknown-command kind", () => {

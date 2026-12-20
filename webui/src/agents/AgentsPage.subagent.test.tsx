@@ -1,5 +1,5 @@
 import { act, cleanup, screen, waitFor } from "@testing-library/react"
-import { expect, test, vi } from "vitest"
+import { expect, onTestFinished, test, vi } from "vitest"
 import { chat, chatOf, focusPosts, installAgentsPageHooks, render, session } from "./agentsTestKit"
 
 installAgentsPageHooks()
@@ -184,10 +184,13 @@ test("the chat page's log and card links carry the chat page as origin", async (
       { kind: "subagent", label: "Live", call_id: "live-1", started_at: "2026-01-01T00:00:00Z" },
     ],
   })
+  // The card's rows show only when it is expanded.
+  localStorage.setItem("gx.working-card.v1.s-1", "full")
+  onTestFinished(() => localStorage.clear())
   render([session("s-1", "p")], "/agents/s-1", true, chatOf(detail))
   for (const [name, call] of [
     ["Done ↗", "done-1"],
-    ["Live ↗", "live-1"],
+    ["Live", "live-1"],
   ]) {
     const link = await screen.findByRole("link", { name })
     expect(link.getAttribute("href")).toBe(`#/agents/s-1/subagents/${call}?from=%2Fagents%2Fs-1`)

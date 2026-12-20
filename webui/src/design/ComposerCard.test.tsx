@@ -54,3 +54,17 @@ test("on a phone the strip follows its container with no window resize", () => {
   act(() => resized())
   expect(getComputedStyle(strip()).marginLeft).toBe("-48px")
 })
+
+test("on a phone the strip's width cap grows with its negative margins, so no gutter is left on the right", () => {
+  renderThemed(
+    <WideContext.Provider value={false}>
+      <div>
+        <ComposerCard rootRef={() => {}}>x</ComposerCard>
+      </div>
+    </WideContext.Provider>,
+  )
+  const s = getComputedStyle(strip())
+  expect(s.marginLeft).toBe("-16px")
+  // The mocked box ends 116px left of the window edge, so the margins add 16 - 116.
+  expect(s.maxWidth).toBe("calc(100% + -100px)")
+})

@@ -1,12 +1,12 @@
 import { Spinner } from "@chakra-ui/react"
 import { useEffect, useRef, useState, type ComponentProps } from "react"
-import { LuHand, LuSquare } from "react-icons/lu"
+import { LuSquare } from "react-icons/lu"
 import { Button } from "../ui/button/Button"
 import { useWide } from "../useWide"
 import { escOpensInterrupt } from "./escOpensInterrupt"
 import { InterruptPopover } from "./InterruptPopover"
 
-// The Interrupt button, its confirm and the confirm's open state. Rendered only while the composer is Working.
+// The Stop button,its confirm and the confirm's open state. Rendered only while the composer is Working.
 export function InterruptControl({
   connected,
   pending,
@@ -14,10 +14,7 @@ export function InterruptControl({
   buttonProps,
   onConfirmOpen,
   quiet = false,
-  stop = false,
 }: {
-  /** Reads "Stop" for the Working strip; the accessible name stays Interrupt, as the confirm's. */
-  stop?: boolean
   /** Told while the confirm is open. Must be stable. */
   onConfirmOpen?: (open: boolean) => void
   connected: boolean
@@ -60,19 +57,16 @@ export function InterruptControl({
         tone={quiet ? "muted" : undefined}
         {...buttonProps}
         disabled={disabled}
-        aria-label={stop ? "Interrupt" : undefined}
-        title={wide ? "Interrupt (Esc)" : undefined}
+        title={wide ? "Stop (Esc)" : undefined}
         aria-expanded={open !== false}
         onClick={() => setOpen(open ? false : "click")}
       >
         {pending ? (
           <Spinner size="sm" />
-        ) : stop ? (
-          <LuSquare size={14} fill="currentColor" aria-hidden="true" />
         ) : (
-          quiet && <LuHand size={16} aria-hidden="true" />
+          <LuSquare size={14} fill="currentColor" aria-hidden="true" />
         )}
-        {stop ? "Stop" : "Interrupt"}
+        Stop
       </Button>
       <InterruptPopover
         open={open !== false}

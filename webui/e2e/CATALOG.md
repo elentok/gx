@@ -401,17 +401,26 @@ gets the fakes. The other helpers are `setBuildControl`, `clearBuildControl`, `a
 is, to `make.out`) and `setMakeMissing`. The printed CLI env also holds the scenario's `PATH`, `GX_RESTART_BINARY` and
 `VITEFAKE_CONTROL`.
 
-| `dev-build` control | Meaning                                                                                              |
-| ------------------- | ---------------------------------------------------------------------------------------------------- |
-| `make.exit`         | absent: `make` holds. Present: `make` exits with the code in it.                                     |
-| `make.out`          | `make` prints the whole file, then every appended part while it runs, and all of it before it exits. |
-| `make.stubborn`     | present at start: `make` starts a child that ignores SIGTERM and holds output (pid: `make.child`).   |
-| `make.calls`        | written by `make`: one line per start, `<pid> <cwd> <args>`.                                         |
-| `bin/make`          | renamed away by a flow: `make` is not found on the server's PATH.                                    |
-| `go.target`         | what `go list` prints (a flow may rewrite it, also empty or relative).                               |
-| `go.fail`           | present: `go list` prints the file to stderr and exits 1.                                            |
-| `go.hold`           | present: `go list` waits until it is removed.                                                        |
-| `go.calls`          | written by `go`: one line per start.                                                                 |
+The `dev-build` controls:
+
+- `make.exit`
+  - absent: `make` holds. Present: `make` exits with the code in it.
+- `make.out`
+  - `make` prints the whole file, then every appended part while it runs, and all of it before it exits.
+- `make.stubborn`
+  - present at start: `make` starts a child that ignores SIGTERM and holds output (pid: `make.child`).
+- `make.calls`
+  - written by `make`: one line per start, `<pid> <cwd> <args>`.
+- `bin/make`
+  - renamed away by a flow: `make` is not found on the server's PATH.
+- `go.target`
+  - what `go list` prints (a flow may rewrite it, also empty or relative).
+- `go.fail`
+  - present: `go list` prints the file to stderr and exits 1.
+- `go.hold`
+  - present: `go list` waits until it is removed.
+- `go.calls`
+  - written by `go`: one line per start.
 
 The `host-files` scenario is demo with a
 checked-out main worktree, a second worktree (`feature`) holding `only-in-feature.md`, one Claude session whose chat
@@ -822,12 +831,12 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     map ticket, draft folder gone, draft row gone, bare skill command) and the second context following it to the Design
     page;
   - the old draft URL landing on the Design page and an unknown id on the Epics page with "This draft was removed.";
-  - Remove from the composer menu (an `alertdialog` popover with Cancel and Remove when the draft has a prompt or images, no
-    confirmation on an empty draft) with the second context following;
+  - Remove from the composer menu (an `alertdialog` popover with Cancel and Remove when the draft has a prompt or
+    images, no confirmation on an empty draft) with the second context following;
   - no image strip in the Design chat. History saves: the Design drafts popup on a new draft page shows the started
-    Design (text and slug) as its newest row, and a Remove of a non-empty draft from the composer menu, from the sidebar row
-    menu (an `alertdialog` popover) and with Leader then `x` (a modal dialog, since a chord has no button to anchor on)
-    each adds a row with that draft's text.
+    Design (text and slug) as its newest row, and a Remove of a non-empty draft from the composer menu, from the
+    sidebar row menu (an `alertdialog` popover) and with Leader then `x` (a modal dialog, since a chord has no button
+    to anchor on) each adds a row with that draft's text.
 - **27. Design a not-started Design.**
 
 ### `workspaces.e2e.ts`
@@ -946,7 +955,7 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     Meta+E on a Mac context, Ctrl+E and Ctrl+E elsewhere), keeps a Message box draft, opens nothing over the large
     editor sheet, the command palette or a modal;
   - Esc and an unknown key close it and change nothing, a mouse move leaves it open, Leader then c types no c, Esc on a
-    Working chat opens no interrupt confirm, Esc in the Questions view closes only the box, and Cmd/Ctrl+K and
+    Working chat opens no Stop confirm, Esc in the Questions view closes only the box, and Cmd/Ctrl+K and
     Cmd/Ctrl+P open nothing while it is open;
   - Leader then c opens the New chat form (the c row and the palette's New chat open the same form, on the open Design
     page's project) and d opens a draft page with the Prompt focused and no dialog;
@@ -1117,12 +1126,13 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - Start over from the ticket ⋯ opens the bottom-placed dialog at 390x500 (visual viewport shortened, reason field
     tapped and focused) and the popover anchored on the ⋯ at 390x844;
   - **41. Phone, Design draft page** (New design opens the draft page with no dialog and the Prompt focused; at 375px
-    the stack is the header, the project and slug bar, then the composer card (header band with the ⋯ menu, the Prompt,
-    a bottom row), the same order as desktop; the paperclip sits left of Start design at the right edge; with the prompt empty Start
-    is `aria-disabled` with no hint text and keeps its width; at 375px Start design is one line inside the card, and a blocked Start (a bad slug) shows its reason
-    as a tooltip, opened by a tap; a file picked through the paperclip, its thumbnail click opens the viewer and returns
-    without starting a design; at 744px the image badge is still before Start design; at 390px the ⋯ ends the title row of the
-    design draft page, then of a chat draft page (second start, `chat-draft`) and of an archived epic page (third start,
+    the stack is the header, the project and slug bar, then the composer card (header band with the ⋯ menu, the
+    Prompt, a bottom row), the same order as desktop; the paperclip sits left of Start design at the right edge; with
+    the prompt empty Start is `aria-disabled` with no hint text and keeps its width; at 375px Start design is one
+    line inside the card, and a blocked Start (a bad slug) shows its reason as a tooltip, opened by a tap; a file
+    picked through the paperclip, its thumbnail click opens the viewer and returns without starting a design; at
+    744px the image badge is still before Start design; at 390px the ⋯ ends the title row of the design draft page,
+    then of a chat draft page (second start, `chat-draft`) and of an archived epic page (third start,
     `bulk-actions`, after `gx server epics archive demo:bulk-merged`));
   - **24. Phone, Design page** (Send is dimmed until an answer exists and named "Send" on a phone; a swipe right on a
     question card, with one question too, leaves the sidebar closed and a swipe left moves to the next question; at
@@ -1132,7 +1142,7 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     the ⋯ ending its row; a chat page (second start, `workspaces`) has the same placement; the ⋯ menu shows Effort
     and Tier but no Model row, the footer reads the model, and "Open design epic" reaches the epic page; Auto menu shows
     Advance and Queue and Queue flips; at Branch the Queuing countdown strip sits above the footer with a Cancel at
-    least 40px tall; Cmd/Ctrl+K opens a full-screen jump sheet).
+    least 36px tall; Cmd/Ctrl+K opens a full-screen jump sheet).
 - **`modes.e2e.ts`:**
   - at 760px the Epic page gets the wide layout and Cmd/Ctrl+K opens a popover jump menu (and 62. Card columns).
 
@@ -1231,7 +1241,7 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
 ## Editor (`vi-editor`)
 
 - Cmd-Enter in the agent composer's editor closes it and sends;
-  - then in a Working session's large editor, the first Esc leaves insert mode and opens no interrupt confirm, the
+  - then in a Working session's large editor, the first Esc leaves insert mode and opens no Stop confirm, the
     second opens it.
 - 1280px mouse: an 860 by 680 modal;
   - mode text left of the footer;
@@ -1246,7 +1256,8 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
   editor named "Message" and its mode pill reads INSERT;
   - Esc gives NORMAL, `v` VISUAL, Esc then `i` INSERT, and `dd` empties the text with the pill staying NORMAL;
   - `/` opens the panel inside the box and `:q` shows "Not an editor command";
-  - on a Working chat Esc in INSERT opens no confirm and the next Esc in NORMAL opens the Interrupt confirm;
+  - on a Working chat Esc in INSERT opens no confirm and the next Esc in NORMAL opens the Stop confirm,
+    whose "Keep working" closes it;
   - Leader then Shift+`B` doubles the box height with text, caret and mode unchanged, and the Chord box then
     reads "Normal prompt box";
   - a second page in the same context opens already big, with no reload;
@@ -1400,24 +1411,24 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     header has no standalone Promote button; its "..." menu holds "Promote to Design" and "Rename" (which opens the
     popup); renaming the Working `agents-tools` chat types `/rename <name>` into its input while its turn runs and the
     session stays Working; the shared sidebar has no Unread mark, so viewing a session is checked as the server's unread
-    flag clearing; on `agents-tools` a session with only a shell call has a Working row reading `Working` and a task
-    list row `make test`, and the second session's row names its newest other call (`searching: InFlightTool`) plus
-    `(+1 more)`, whose popover opens on hover, focus and a click at 390px, listing the one older call as kind and label
-    (`Read server/sessions/chat/read.go`), and the fourth session, whose only call is that file tool, reads
-    `Working · Read server/sessions/chat/read.go`; Interrupt on the Working `agents-tools` sessions: Esc on the page
-    opens the confirm with Interrupt focused and Enter confirms, Esc from the Message box opens it, the command palette
-    and the in-flight popover take Esc first, Esc closes the confirm with the session still Working, the gx-driven
-    Design session needs "Turn on composer" before Esc opens it, `gx agents interrupt` ending the turn removes an open
-    confirm and refuses on an idle session, the Interrupt button click confirms on a Chat session, Esc on the idle
-    session does nothing, and the fixture restarts before the 390px steps because those need Working sessions; the
-    Interrupt tooltip names Esc at 1280px, and at 390px it has no key and Esc opens no confirm; on scenario
+    flag clearing; on `agents-tools` a session with only a shell call shows the working card with the task
+    `make test` (the chevron "Expand tasks" lists it as a task row), and the second session's card reads
+    `2 running` and lists `make test` and the subagent `Survey the sessions code`; the Stop pill on the Working
+    `agents-tools` sessions: Esc on the page opens the "Stop the agent?" confirm with its Stop button focused and
+    Enter confirms, Esc from the Message box opens it, the command palette takes Esc first, Esc closes the confirm
+    with the session still Working, the gx-driven Design session and Queue agent have a disabled Stop pill (the
+    Design one is enabled after "Turn on composer"), `gx agents interrupt` ending the turn removes an open confirm
+    and refuses on an idle session, a click on the Stop pill and then Stop confirms on a Chat session, Esc on the
+    idle session does nothing, and the fixture restarts before the 390px steps because those need Working
+    sessions; the Stop pill's tooltip names Esc at 1280px, and at 390px it has no key and Esc opens no confirm;
+    on scenario
     `agents-interrupted` the four sessions (Claude and Codex, Chat and Design) each show one "Turn interrupted"
     separator and no `[Request interrupted by user]` bubble; on scenario `agents-notices` each of the two sessions shows
     its own fixed notice text (untrusted read, missing composer marker) and Dismiss removes it; flow **14. Working row**
     (`design.e2e.ts`, scenario `design-working`) also checks that the design chat's row has no `running shell` text and
     the shell is a task list row `make test`, and interrupts the Working Design session: Esc on the Design page and on
-    the session's Agents page (after "Turn on composer") opens the confirm with Interrupt focused and Esc closes it with
-    the session still Working, then the Interrupt button on the Design page confirms and the session leaves Working);
+    the session's Agents page (after "Turn on composer") opens the confirm with Stop focused and Esc closes it with
+    the session still Working, then the Stop pill on the Design page confirms and the session leaves Working);
   - **103. Rate-limit hold.**
   - Scenario `agents-chat-times` (serves the verify tickets of the chat times; no flow yet): a Claude Chat session and a
     Claude Design session whose transcripts span the previous year, the day before yesterday, yesterday and today
@@ -1437,10 +1448,11 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
       a second page shows the same strip. Edit moves the text back into the box with the moved note and the strip
       goes on both pages; images sent with a Next prompt come back as thumbnails. Cancel needs no confirm and removes
       the strip on both pages.
-    - Interrupt gives "waiting, not sent" with Send now, Edit and Cancel and a plain Send in the box; Send now
+    - The Stop pill (and its confirm's Stop) gives "Held: the agent stopped" with Send now, Edit and Cancel and a
+      plain Send in the box; Send now
       delivers the text. At 390 px the strip fits the viewport and the phone send row shows. A `finish` cue sends
       the waiting Next prompt as one user message.
-    - The Design session shows "Auto-advance will not start" and the same placeholder. A crash (`exit` cue) leaves the
+    - The Design session shows "Auto-advance may go first" and the same placeholder. A crash (`exit` cue) leaves the
       strip held with Edit and Cancel and no Send now; after Restore it stays held until Send now.
   - **76.**
     - Scenario: `agents-promote`. The chat header's ⋯ menu offers "Move to workspace". After the send,
@@ -1504,7 +1516,7 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     ends in Chat: no sheet, no View switch, the composer shows.
 - **`subagent-page.e2e.ts`:** **216. Subagent page**
   - (scenarios `subagents` and `card-pages`, 1280px then 390px, one `subagents` start per shape: `claude` links the
-    running subagent as `<description> ↗` from the working card only, with no log link, on the Agents
+    running subagent as `<description>` (no arrow) from the working card only, with no log link, on the Agents
     page (folded tools
     entry opened) and on the Design page; a click from the Design page opens
     `#/agents/<id>/subagents/<call id>?from=<that page's path>` with the subagent title as heading, the browser Back
@@ -1537,13 +1549,12 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     the Codex chat page a call appended to the child's rollout shows).
 - **`task-list.e2e.ts`:** **208. Task list**
   - (scenario `bg-progress`, one start per shape:
-    `claude`'s first visit opens at running + summary (the 4 running rows and
-    the summary line `✓ 1 done · ✕ 1 failed · ✕ 1 killed`), the chevron cycles to Expanded (7
-    rows), One line (no list,
-    `4 running · 3 ended`) and back; then, expanded, 7 rows with no summary button, the 4 running ones
-    first, the same on the Design and Agents pages, the subagent name linking to `#/agents/<id>/subagents/<call id>`
-    with no details button, a shell row opening its details and command, a Working header with no "waiting for
-    sub-agent" and no "running shell:"; on the Agents page, with the `python3` row open, a call appended to the running
+    `claude`'s first visit opens as one line ("4 running", `data-tone="paused"` for the failed task, no list), the
+    chevron "Expand tasks" opens 7 rows and "Collapse tasks" closes them; then, expanded, 7 rows: the 4 running ones
+    first, then the failed and the "Stopped" one, then a "1 done" row; the same on the Design
+    and Agents pages, the subagent name linking to `#/agents/<id>/subagents/<call id>` with no details button, a shell
+    row opening its details and command, no Working status row while a task runs;
+    on the Agents page, with the `python3` row open, a call appended to the running
     subagent's file alone shows in its row and the open row stays open; the elapsed text of a running subagent, Monitor
     and call row moving with no `/v1/` request; `single-task` shows one row; `codex` shows 3 rows; `old-codex`, after a
     prompt and an appended open `exec_command` line, shows the card's Working header with `make old` and no rows; no
@@ -1553,8 +1564,9 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     sidebar none); a second start of `subagent-with-inner-task` ends a turn (the card then has rows, no Working header
     and no `data-live`) plus its subagent (the card goes) and starts a turn again, flipping the card and row to grey and
     back to purple and the header to purple with no arc or comet in between). **219. Working card height cap**
-    (scenario `bg-progress`, shape `many`, 50 task rows reached by the chevron to Expanded,
-    Agents page at 390x844: the working card is at most 40% of the
+    (scenario `bg-progress`, shape `many`, one line with "30 running" first, then 31 task rows (30 running and a
+    "20 done" row)
+    after the chevron "Expand tasks", Agents page at 390x844: the working card is at most 40% of the
     viewport height, the task list scrolls, the log stays visible above it and the header stays in view after a scroll
     to the last row; an appended 60-line background shell opens, "Show all" scrolls to its last line inside the capped
     card; no sideways scroll).

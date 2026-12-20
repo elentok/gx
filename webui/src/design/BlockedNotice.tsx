@@ -2,7 +2,7 @@ import { Box, Spinner, Text } from "@chakra-ui/react"
 import { PermissionKindPlan, PermissionKindPrompt, type SessionFailure } from "../generated/server"
 import { Button } from "../ui/button/Button"
 import { refusalText, useWrite } from "../useWrite"
-import { BannerFrame } from "./BannerFrame"
+import { BannerFrame, WHITE_PRIMARY } from "./BannerFrame"
 import type { PostKeys } from "./keys"
 import { usePermission, type FetchPermission } from "./permission"
 
@@ -62,7 +62,10 @@ export function BlockedNotice({
   keys,
   readPermission,
   onScreen,
+  agent = "The session",
 }: {
+  /** Who asks, as the screen-only line names it. */
+  agent?: string
   why: BlockedWhy
   /** Offers Screen alone: no permission read and no answers. */
   screenOnly?: boolean
@@ -113,14 +116,25 @@ export function BlockedNotice({
       flexDirection={{ base: "column", md: "row" }}
       alignItems={{ base: "stretch", md: "center" }}
       gap="3"
+      // The mock's banner is 4px wider, which keeps the one-line body from wrapping at 370px.
+      px="2.5"
     >
       <Box display="flex" flexDirection="column" gap="1" minW="0">
-        <Text fontWeight="600" data-testid="blocked-notice-text">
-          <Text as="span" color="tone.waiting.fg">
-            Blocked.
-          </Text>{" "}
-          {headline}
-        </Text>
+        {screenOnly && why === "permission" ? (
+          <>
+            <Text fontWeight="700">Blocked</Text>
+            <Text fontSize="sm" color="text.muted" data-testid="blocked-notice-text">
+              {agent} is asking for permission on its own screen.
+            </Text>
+          </>
+        ) : (
+          <Text fontWeight="600" data-testid="blocked-notice-text">
+            <Text as="span" color="tone.waiting.fg">
+              Blocked.
+            </Text>{" "}
+            {headline}
+          </Text>
+        )}
         {asksPermission && permission?.text && (
           <Text fontFamily="mono" fontSize="12.5px" color="text.muted" whiteSpace="pre-wrap">
             {permission.text}
@@ -142,14 +156,24 @@ export function BlockedNotice({
         display="flex"
         gap="2"
         flex="none"
-        // The mock stretches a Blocked dialog's buttons to a 44px row on a phone.
+        // The mock stretches several buttons to a 44px row on a phone; a lone Show screen keeps its own width.
         css={{
           "@media (max-width: 47.99em)": {
-            "& > button": { flex: 1, height: "44px", justifyContent: "center" },
+            "&:has(> button:nth-child(2)) > button": {
+              flex: 1,
+              height: "44px",
+              justifyContent: "center",
+            },
+            "&:not(:has(> button:nth-child(2)))": { alignSelf: "flex-start" },
           },
         }}
       >
-        <Button type="button" emphasis="secondary" onClick={onScreen}>
+        <Button
+          type="button"
+          emphasis={screenOnly && why === "permission" ? "main" : "secondary"}
+          {...(screenOnly && why === "permission" ? WHITE_PRIMARY : {})}
+          onClick={onScreen}
+        >
           Show screen
         </Button>
         {answers.map((name) => (

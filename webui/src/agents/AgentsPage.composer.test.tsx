@@ -35,7 +35,7 @@ test("Interrupt replaces Send while Working, with the Working reason, and the bo
   )
   await type("hi")
   expect(screen.queryByRole("button", { name: "Send" })).toBeNull()
-  expect(screen.getByRole("button", { name: "Interrupt" })).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy()
   expect((await composerBox()).value).toBe("hi")
   expect(screen.queryByText(/Send turns on when the chat is idle/)).toBeNull()
 })
@@ -188,7 +188,7 @@ test("a Codex session shows its chat, and Send follows the idle rule", async () 
   )
   await type("hi")
   expect(screen.queryByRole("button", { name: "Send" })).toBeNull()
-  expect(screen.getByRole("button", { name: "Interrupt" })).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy()
   expect(screen.queryByText(/Send turns on when the chat is idle/)).toBeNull()
 })
 
@@ -219,7 +219,7 @@ test.each([
     kind: "crashed",
     over: { status: { state: "exited" }, exit: "crashed" },
     label: "Agent crashed",
-    buttons: ["Restore"],
+    buttons: ["Restore", "Restart"],
   },
   {
     kind: "blocked",
@@ -318,8 +318,7 @@ const failureCases: {
     kind: "crashed",
     over: { status: { state: "exited" }, exit: "crashed" },
     label: "Agent crashed",
-    buttons: ["Restore"],
-    reason: "Exited. Restore it to send.",
+    buttons: ["Restore", "Restart"],
     sendOff: true,
   },
   {
@@ -350,7 +349,7 @@ const failureCases: {
     over: { status: { state: "blocked" } },
     label: "Waiting at a prompt in the terminal",
     buttons: ["Show screen"],
-    sendOff: true,
+    sendOff: false,
   },
   {
     kind: "rate-limit",
@@ -374,6 +373,13 @@ test.each(failureCases)(
     expect(banner.queryAllByRole("button").map((b) => b.textContent)).toEqual(c.buttons)
     expect(screen.queryByRole("button", { name: "New chat" })).toBeNull()
     expect(screen.getByText("hello there")).toBeTruthy()
+    if (c.kind === "crashed") {
+      // A crashed session's box is locked: a reason line, no textarea, no Send.
+      expect(screen.getByText("Messages are off until the session is restored.")).toBeTruthy()
+      expect(screen.queryByRole("textbox")).toBeNull()
+      expect(banner.getByText("The process exited. Your history is kept.")).toBeTruthy()
+      return
+    }
     await type("hi")
     if (c.reason) expect(screen.getByText(c.reason)).toBeTruthy()
     // A Working session shows Interrupt in place of Send.
@@ -486,7 +492,7 @@ describe("completion menu", () => {
   test("no command read while the composer cannot send", async () => {
     stubCommands()
     render(
-      [session("s-1", "p", { status: { state: "blocked" } })],
+      [session("s-1", "p", { status: { state: "rate-limited" } })],
       "/agents/s-1",
       true,
       chatOf(chat()),

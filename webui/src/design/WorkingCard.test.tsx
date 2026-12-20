@@ -5,14 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import type { SessionTask } from "../generated/server"
 import { SubagentOriginContext } from "../subagentOrigin"
 import { system } from "../ui/theme"
-import {
-  countsText,
-  elapsedText,
-  formatElapsed,
-  taskCounts,
-  taskDetails,
-  tokenText,
-} from "./taskRows"
+import { elapsedText, formatElapsed, taskCounts, taskDetails, tokenText } from "./taskRows"
 import { WorkingCard as WorkingCardBase } from "./WorkingCard"
 
 const WorkingCard = (props: Omit<ComponentProps<typeof WorkingCardBase>, "sessionId">) => (
@@ -55,8 +48,7 @@ afterEach(() => {
 
 const KEY = "gx.working-card.v1.s 1"
 const expanded = () => localStorage.setItem(KEY, "full")
-const summary = () => document.querySelector("[data-mock-part=summary-line]")?.textContent
-const chevron = () => screen.getByRole("button", { name: /click for/ })
+const chevron = () => screen.getByRole("button", { name: /(Expand|Collapse) tasks/ })
 const mixed = [
   task({ label: "run" }),
   task({ label: "ok1", finished: true, outcome: "success" }),
@@ -65,53 +57,83 @@ const mixed = [
   task({ label: "plain", finished: true }),
 ]
 
-test("the default level shows the running rows and a summary, and the chevron cycles the levels", () => {
-  renderThemed(<WorkingCard tasks={mixed} />)
-  expect(rows().map((r) => r.textContent)).toEqual(["run1m 05s"])
-  expect(summary()).toBe("✓ 2 done · ✕ 1 failed · – 1 finished")
-  expect(chevron().getAttribute("aria-label")).toBe("Running + summary, click for Expanded")
+const stop = <button type="button">Stop</button>
+const card = () => document.querySelector("[data-mock-part='working-card']")!
 
-  fireEvent.click(chevron())
-  expect(rows()).toHaveLength(5)
-  expect(chevron().getAttribute("aria-label")).toBe("Expanded, click for One line")
-
-  fireEvent.click(chevron())
+test("one running task: the line shows its name, the elapsed time, Stop and a chevron", () => {
+  renderThemed(<WorkingCard tasks={mixed} working={{ step: "Spec" }} action={stop} />)
+  expect(card().textContent).toContain("run")
+  expect(card().textContent).toContain("1m 05s")
+  expect(card().textContent).not.toMatch(/done|ended|Tasks/)
+  expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy()
+  expect(chevron().getAttribute("aria-expanded")).toBe("false")
   expect(screen.queryByRole("list")).toBeNull()
-  expect(screen.getByText("1 running · 4 ended")).toBeTruthy()
-  expect(chevron().getAttribute("aria-label")).toBe("One line, click for Running + summary")
-
-  fireEvent.click(chevron())
-  expect(rows()).toHaveLength(1)
 })
 
-test("the level is saved per chat, restored, and an old collapsed value reads as one line", () => {
+test("several running tasks read as N running", () => {
+  renderThemed(<WorkingCard tasks={[task({}), task({ label: "x" })]} />)
+  expect(card().textContent).toContain("2 running")
+})
+
+test("the chevron toggles the list and the choice is saved per chat", () => {
   const tasks = [task({})]
   const first = renderThemed(<WorkingCard tasks={tasks} working={{ step: "Spec" }} />)
   fireEvent.click(chevron())
   expect(localStorage.getItem(KEY)).toBe("full")
+  expect(rows()).toHaveLength(1)
   first.unmount()
   renderThemed(<WorkingCard tasks={tasks} working={{ step: "Spec" }} />)
-  expect(chevron().getAttribute("aria-label")).toBe("Expanded, click for One line")
+  expect(chevron().getAttribute("aria-expanded")).toBe("true")
+  fireEvent.click(chevron())
+  expect(screen.queryByRole("list")).toBeNull()
   cleanup()
 
   const other = renderThemed(<WorkingCardBase tasks={tasks} working={{}} sessionId="other" />)
-  expect(chevron().getAttribute("aria-label")).toBe("Running + summary, click for Expanded")
+  expect(chevron().getAttribute("aria-expanded")).toBe("false")
   other.unmount()
 
-  localStorage.setItem(KEY, "collapsed")
+  // An old level value reads as the one line.
+  localStorage.setItem(KEY, "summary")
   renderThemed(<WorkingCard tasks={tasks} working={{ step: "Spec" }} />)
-  expect(screen.getByRole("status").textContent).toBe("Working: Spec")
-  expect(screen.getByText("1 running")).toBeTruthy()
   expect(screen.queryByRole("list")).toBeNull()
 })
 
-test("an unknown saved value reads as the default level", () => {
-  localStorage.setItem(KEY, "nonsense")
-  renderThemed(<WorkingCard tasks={[task({})]} />)
-  expect(chevron().getAttribute("aria-label")).toBe("Running + summary, click for Expanded")
+test("the border is blue while working, red when a task failed, and a killed task keeps it blue", () => {
+  const tone = (tasks: SessionTask[]) => {
+    const { unmount } = renderThemed(<WorkingCard tasks={tasks} working={{}} />)
+    const t = card().getAttribute("data-tone")
+    unmount()
+    return t
+  }
+  expect(tone([task({})])).toBe("running")
+  expect(tone([task({}), task({ finished: true, outcome: "killed" })])).toBe("running")
+  expect(tone([task({}), task({ finished: true, outcome: "failure" })])).toBe("paused")
 })
 
-test("with nothing running the idle card shows only the summary line and the chevron", () => {
+test("a failed task with nothing running shows the red dot, not Tasks alone", () => {
+  renderThemed(<WorkingCard tasks={[task({ finished: true, outcome: "failure" })]} />)
+  expect(within(card() as HTMLElement).getByRole("img", { name: "failed" })).toBeTruthy()
+})
+
+test("a Design working card with a failed task shows a dot, not the spinner", () => {
+  renderThemed(
+    <WorkingCard
+      tasks={[task({ finished: true, outcome: "failure" })]}
+      working={{ step: "Spec" }}
+    />,
+  )
+  expect(within(card() as HTMLElement).getByRole("img", { name: "failed" })).toBeTruthy()
+  expect(screen.queryByRole("status")).toBeNull()
+})
+
+test("a working turn with no tasks shows the line with no chevron", () => {
+  renderThemed(<WorkingCard working={{ step: "Spec" }} action={stop} />)
+  expect(screen.getByRole("status").textContent).toBe("Working: Spec")
+  expect(screen.queryByRole("button", { name: /tasks/i })).toBeNull()
+  expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy()
+})
+
+test("with nothing running the idle card is titled Tasks and opens to its rows", () => {
   renderThemed(
     <WorkingCard
       tasks={[
@@ -120,15 +142,15 @@ test("with nothing running the idle card shows only the summary line and the che
       ]}
     />,
   )
+  expect(screen.getByText("Tasks")).toBeTruthy()
+  expect(card().getAttribute("data-tone")).toBe("muted")
   expect(screen.queryByRole("list")).toBeNull()
-  expect(screen.queryByText("Tasks")).toBeNull()
-  expect(summary()).toBe("✓ 1 done · ✕ 1 killed")
-  expect(chevron()).toBeTruthy()
+  fireEvent.click(chevron())
+  expect(rows()).toHaveLength(2)
 })
 
-test("the one-line text and the summary skip a zero count", () => {
-  expect(countsText(taskCounts([task({})]))).toBe("1 running")
-  expect(countsText(taskCounts([task({ finished: true, outcome: "success" })]))).toBe("1 ended")
+test("task counts skip a zero count", () => {
+  expect(taskCounts([task({})])).toMatchObject({ running: 1, ended: 0 })
   expect(taskCounts(mixed)).toEqual({
     running: 1,
     done: 2,
@@ -139,32 +161,13 @@ test("the one-line text and the summary skip a zero count", () => {
   })
 })
 
-test("an idle card with running rows is titled Tasks above its rows", () => {
+test("the elapsed time on the line ticks at one line", () => {
   renderThemed(<WorkingCard tasks={[task({})]} />)
-  expect(screen.getByText("Tasks")).toBeTruthy()
-  expect(rows()).toHaveLength(1)
-})
-
-test("the clock does not tick at one line", () => {
-  localStorage.setItem(KEY, "line")
-  const tick = vi.spyOn(globalThis, "setInterval")
-  renderThemed(<WorkingCard tasks={[task({})]} />)
-  expect(tick).not.toHaveBeenCalledWith(expect.anything(), 1000)
-  fireEvent.click(chevron())
-  expect(tick).toHaveBeenCalledWith(expect.anything(), 1000)
   expect(screen.getByText("1m 05s")).toBeTruthy()
   act(() => {
     vi.advanceTimersByTime(5000)
   })
   expect(screen.getByText("1m 10s")).toBeTruthy()
-})
-
-test("a busy turn with no tasks shows the header only", () => {
-  const { container } = renderThemed(<WorkingCard working={{ step: "Spec" }} />)
-  expect(screen.getByRole("status").textContent).toBe("Working: Spec")
-  expect(screen.queryByRole("button")).toBeNull()
-  expect(screen.queryByRole("list")).toBeNull()
-  expect(container.querySelector("[data-live]")).toBeTruthy()
 })
 
 test("the card is named working-card in a page's mock", () => {
@@ -173,11 +176,11 @@ test("the card is named working-card in a page's mock", () => {
   expect(container.querySelector("[data-mock-part='card']")).toBeNull()
 })
 
-test("an idle turn shows the rows with no Working row and no moving border", () => {
-  const { container } = renderThemed(<WorkingCard tasks={[task({})]} />)
+test("an idle turn shows no Working row", () => {
+  expanded()
+  renderThemed(<WorkingCard tasks={[task({})]} />)
   expect(rows().length).toBe(1)
   expect(screen.queryByRole("status")).toBeNull()
-  expect(container.querySelector("[data-live]")).toBeNull()
 })
 
 test("an idle turn with no tasks renders nothing", () => {
@@ -186,7 +189,7 @@ test("an idle turn with no tasks renders nothing", () => {
   expect(container.querySelector("[data-tone]")).toBeNull()
 })
 
-test("expanded: running first, then finished, with no kind word", () => {
+test("expanded: running and failed rows first with a kind icon, the rest in one N done row", () => {
   expanded()
   renderThemed(
     <WorkingCard
@@ -196,6 +199,7 @@ test("expanded: running first, then finished, with no kind word", () => {
         task({ label: "c", kind: "monitor" }),
         task({ label: "d", finished: true }),
         task({ label: "e", kind: "call" }),
+        task({ label: "f", finished: true, outcome: "success" }),
       ]}
     />,
   )
@@ -203,22 +207,54 @@ test("expanded: running first, then finished, with no kind word", () => {
     "b1m 05s",
     "c1m 05s",
     "e1m 05s",
-    "✕aexit 2 · 12s",
-    "–d",
+    "aexit 2 · 12s",
+    "2 done",
   ])
-  expect(within(rows()[0]!).getByRole("img", { name: "running" })).toBeTruthy()
-  expect(within(rows()[3]!).getByRole("img", { name: "failed" })).toBeTruthy()
-  expect(within(rows()[4]!).getByRole("img", { name: "finished" })).toBeTruthy()
-  expect(rows().map((r) => r.getAttribute("data-mock-part"))).toEqual([
-    "subagent-row-1",
-    null,
-    null,
-    "done-row-1",
-    "done-row-2",
-  ])
+  const icon = (i: number) => within(rows()[i]!).getByRole("img").getAttribute("aria-label")
+  expect([0, 1, 2, 3].map(icon)).toEqual(["robot", "file", "terminal", "terminal"])
+  expect(within(rows()[3]!).getByRole("img").getAttribute("data-mark")).toBe("failed")
+})
+
+test("a killed task reads Stopped in the failed list, and with no finished task there is no done row", () => {
+  expanded()
+  renderThemed(
+    <WorkingCard
+      tasks={[task({ label: "dev", finished: true, outcome: "killed", finished_at: at(9) })]}
+    />,
+  )
+  expect(rows().map((r) => r.textContent)).toEqual(["devStopped"])
+  expect(screen.queryByText(/done/)).toBeNull()
+})
+
+test("the N done row opens a popover of the finished tasks and closes it again", async () => {
+  vi.useRealTimers()
+  expanded()
+  renderThemed(
+    <WorkingCard
+      tasks={[
+        task({ label: "ok1", finished: true, outcome: "success", finished_at: at(41) }),
+        task({ label: "sub", kind: "subagent", call_id: "c1", finished: true, outcome: "success" }),
+      ]}
+    />,
+  )
+  const fold = screen.getByRole("button", { name: /2 done/ })
+  fireEvent.click(fold)
+  const dialog = await screen.findByRole("dialog", { name: "Finished" })
+  expect(
+    within(dialog)
+      .getAllByRole("img")
+      .map((i) => i.getAttribute("aria-label")),
+  ).toEqual(["terminal", "robot"])
+  expect(within(dialog).getByText("41s")).toBeTruthy()
+  // A finished subagent has no link.
+  expect(screen.queryByRole("link")).toBeNull()
+  expect(dialog.querySelector("[data-part='arrow']")).toBeTruthy()
+  fireEvent.click(fold)
+  await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
 })
 
 test("a running subagent row links to its page and shows its current call", () => {
+  expanded()
   const path = "tickets/frontier.go"
   renderThemed(
     <WorkingCard
@@ -235,54 +271,34 @@ test("a running subagent row links to its page and shows its current call", () =
       ]}
     />,
   )
-  const link = screen.getByRole("link", { name: "Explore ↗" })
+  const link = screen.getByRole("link", { name: "Explore" })
   expect(link.getAttribute("href")).toBe("#/agents/s%201/subagents/toolu%2F1")
-  expect(rows()[0]!.textContent).toBe(`Explore ↗1m 05sRead ${path}`)
+  expect(rows()[0]!.textContent).toBe(`Explore1m 05sRead ${path}`)
   expect(rows()[0]!.querySelector("[data-part='call-file']")?.textContent).toBe("/frontier.go")
   // No call id: a plain name. No current call: no second line.
   expect(screen.getAllByRole("link").length).toBe(1)
   expect(rows()[1]!.textContent).toBe("no call1m 05s")
+  expect(screen.queryByText(/↗/)).toBeNull()
   expect(rows()[1]!.querySelector("p")).toBeNull()
   expect(within(list()).queryByRole("button")).toBeNull()
 })
 
 test("a subagent row link carries the page's origin", () => {
+  expanded()
   renderThemed(
     <SubagentOriginContext.Provider value="/d/demo">
       <WorkingCard tasks={[task({ kind: "subagent", label: "Explore", call_id: "c1" })]} />
     </SubagentOriginContext.Provider>,
   )
-  expect(screen.getByRole("link", { name: "Explore ↗" }).getAttribute("href")).toBe(
+  expect(screen.getByRole("link", { name: "Explore" }).getAttribute("href")).toBe(
     "#/agents/s%201/subagents/c1?from=%2Fd%2Fdemo",
   )
-})
-
-test("a finished subagent row has no link, no second line and does not open", () => {
-  expanded()
-  renderThemed(
-    <WorkingCard
-      tasks={[
-        task({
-          kind: "subagent",
-          label: "survey",
-          call_id: "c1",
-          finished: true,
-          outcome: "success",
-          finished_at: at(41),
-          model: "opus",
-          current_call: "Read x",
-        }),
-      ]}
-    />,
-  )
-  expect(rows()[0]!.textContent).toBe("✓survey41s")
-  expect(screen.queryByRole("link")).toBeNull()
-  expect(within(list()).queryByRole("button")).toBeNull()
 })
 
 test("shell, Monitor and call rows open and stay open across a tick and a header change", () => {
   const fetch = vi.fn()
   vi.stubGlobal("fetch", fetch)
+  expanded()
   const tasks = [
     task({ label: "mon", kind: "monitor", event_count: 7, last_event_at: at(53) }),
     task({ label: "sh", output_bytes: 0 }),
@@ -317,9 +333,14 @@ test("two identical rows open on their own, and a finished twin keeps its own op
   expect(expandable()).toEqual(["false", "false"])
   fireEvent.click(within(list()).getAllByRole("button")[0]!)
   expect(expandable()).toEqual(["true", "false"])
-  // The first launched twin finishes: it moves below the still running one.
-  rerender(<WorkingCard tasks={[twin({ finished: true, finished_at: at(3) }), twin()]} />)
-  expect(expandable()).toEqual(["false", "true"])
+  // The first launched twin finishes: it folds into N done, and the running twin keeps its own state.
+  rerender(
+    <WorkingCard
+      tasks={[twin({ finished: true, outcome: "success", finished_at: at(3) }), twin()]}
+    />,
+  )
+  expect(expandable().slice(0, 1)).toEqual(["false"])
+  expect(screen.getByRole("button", { name: /1 done/ })).toBeTruthy()
 })
 
 test("a running row ticks and a finished row stays fixed", () => {
@@ -332,12 +353,13 @@ test("a running row ticks and a finished row stays fixed", () => {
       ]}
     />,
   )
-  expect(screen.getByText("1m 05s")).toBeTruthy()
+  const inList = within(list())
+  expect(inList.getByText("1m 05s")).toBeTruthy()
   act(() => {
     vi.advanceTimersByTime(5000)
   })
-  expect(screen.getByText("1m 10s")).toBeTruthy()
-  expect(screen.getByText("41s")).toBeTruthy()
+  expect(inList.getByText("1m 10s")).toBeTruthy()
+  expect(inList.queryByText("41s")).toBeNull()
 })
 
 test("the clock stops once the last row finished", () => {
@@ -373,7 +395,7 @@ test("the time cell of a finished row reads its outcome", () => {
   expect(elapsedText(task({ ...fin, outcome: "success" }), 0)).toBe("12s")
   expect(elapsedText(task({ ...fin, outcome: "failure", exit_code: 2 }), 0)).toBe("exit 2 · 12s")
   expect(elapsedText(task({ ...fin, outcome: "failure" }), 0)).toBe("failed · 12s")
-  expect(elapsedText(task({ ...fin, outcome: "killed" }), 0)).toBe("killed · 12s")
+  expect(elapsedText(task({ ...fin, outcome: "killed" }), 0)).toBe("Stopped")
   expect(elapsedText(task({ ...fin }), 0)).toBe("12s")
   expect(elapsedText(task({ finished: true, no_duration: true }), 0)).toBe("")
 })
@@ -416,6 +438,7 @@ test("details lines per kind", () => {
 })
 
 test("only a label that is the command itself is set in the code font", () => {
+  expanded()
   renderThemed(
     <WorkingCard
       tasks={[
@@ -427,4 +450,55 @@ test("only a label that is the command itself is set in the code font", () => {
   const font = (label: string) => getComputedStyle(screen.getByTitle(label)).fontFamily
   expect(font("make test")).toContain("mono")
   expect(font("Read the glossary")).not.toContain("mono")
+})
+
+test("the expanded card is capped to 40% of the screen and its list scrolls inside", () => {
+  expanded()
+  renderThemed(<WorkingCard tasks={[task({ label: "a" }), task({ label: "b" })]} />)
+  expect(getComputedStyle(card()).maxHeight).toBe("40dvh")
+  expect(getComputedStyle(list()).overflowY).toBe("auto")
+})
+
+const asks = (onAnswer = vi.fn()) => ({ line: "Allow go test?", onAnswer })
+
+test("an open round turns the card amber with a plain dot, the first line and Answer", () => {
+  const onAnswer = vi.fn()
+  renderThemed(
+    <WorkingCard working={{ step: "Spec" }} tasks={[task({})]} waiting={asks(onAnswer)} />,
+  )
+  expect(card().getAttribute("data-tone")).toBe("waiting")
+  expect(screen.getByRole("img", { name: "waiting" })).toBeTruthy()
+  expect(screen.queryByRole("progressbar")).toBeNull()
+  expect(document.querySelector("[data-mock-part=waiting-question]")?.textContent).toContain(
+    "Allow go test?",
+  )
+  fireEvent.click(screen.getByRole("button", { name: "Answer" }))
+  expect(onAnswer).toHaveBeenCalledOnce()
+})
+
+test("an idle card with an open round shows the line and no Stop pill", () => {
+  renderThemed(<WorkingCard waiting={asks()} />)
+  expect(card().getAttribute("data-tone")).toBe("waiting")
+  expect(screen.getByRole("button", { name: "Answer" })).toBeTruthy()
+  expect(screen.queryByRole("button", { name: "Stop" })).toBeNull()
+})
+
+test("amber wins over red, and red stays without an open round", () => {
+  const failed = [task({ finished: true, outcome: "failure" })]
+  const view = renderThemed(<WorkingCard tasks={failed} waiting={asks()} />)
+  expect(card().getAttribute("data-tone")).toBe("waiting")
+  view.rerender(<WorkingCard tasks={failed} />)
+  expect(card().getAttribute("data-tone")).toBe("paused")
+  view.rerender(
+    <WorkingCard tasks={[task({ finished: true, outcome: "killed" })]} waiting={asks()} />,
+  )
+  expect(card().getAttribute("data-tone")).toBe("waiting")
+})
+
+test("once the round is answered the card is blue again", () => {
+  const view = renderThemed(<WorkingCard working={{}} waiting={asks()} />)
+  expect(card().getAttribute("data-tone")).toBe("waiting")
+  view.rerender(<WorkingCard working={{}} />)
+  expect(card().getAttribute("data-tone")).toBe("running")
+  expect(screen.queryByRole("button", { name: "Answer" })).toBeNull()
 })

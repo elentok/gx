@@ -39,7 +39,8 @@ func planNext(req wire.SessionPromptRequest, source string, meta sessions.Meta, 
 		return plan
 	}
 	refuse := func(r wire.SessionResult) nextPlan { return nextPlan{kind: nextRefuse, res: r} }
-	working := st.State == wire.SessionWorking && !st.Promptable()
+	// A Blocked agent cannot take text either, so its message waits for the Idle edge like a Working one.
+	working := (st.State == wire.SessionWorking && !st.Promptable()) || st.State == wire.SessionBlocked
 	if next := meta.NextPrompt; next != nil && req.SentText == nil && (st.Promptable() || (req.SendNext && working)) {
 		if strings.HasPrefix(next.Text, "/") || strings.HasPrefix(text, "/") {
 			return refuse(sessions.Refusal(wire.ReasonSessionNextSlash, "a slash command is never joined to a Next prompt; use Send now, Edit or Cancel on the Next prompt"))

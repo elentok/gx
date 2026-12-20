@@ -98,3 +98,21 @@ export const roundOf = (chat: SessionChatResponse | null | undefined): SessionRo
 /** Names the pending round by the server's card id: a new round (or none) is a different key. */
 export const roundKeyOf = (chat: SessionChatResponse | null | undefined) =>
   roundCardOf(chat)?.id ?? ""
+
+/** The first line of the first open question or permission request; undefined when none is open. */
+const firstOpenLine = (chat: SessionChatResponse | null | undefined): string | undefined => {
+  const q = sheetCardsOf(chat?.questions[0])[0]
+  return (q?.title || q?.body)
+    ?.split("\n")
+    .find((l) => l.trim())
+    ?.trim()
+}
+
+/** The Working card's `waiting` prop: set while a question or permission request is open. */
+export const waitingOf = (
+  chat: SessionChatResponse | null | undefined,
+  onAnswer: () => void,
+): { line: string; onAnswer: () => void } | undefined => {
+  const line = firstOpenLine(chat)
+  return line === undefined ? undefined : { line, onAnswer }
+}

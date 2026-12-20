@@ -1,5 +1,5 @@
 import { Box, Flex, Spinner } from "@chakra-ui/react"
-import { useRef, type ReactNode } from "react"
+import { useRef, type ComponentProps, type ReactNode } from "react"
 import { LuArrowUp } from "react-icons/lu"
 import { ComposerMenu } from "../design/ComposerMenu"
 import { codexSkillHint } from "../design/chat"
@@ -10,6 +10,7 @@ import { ROW_PAD, SendHint, sendPill, sendPlain, sendSquare } from "../design/se
 import { InterruptControl } from "../design/InterruptControl"
 import { NextPromptStrip } from "../design/NextPromptStrip"
 import { MovedNote } from "../design/MovedNote"
+import { RefusalLine } from "../design/RefusalLine"
 import { WorkingCard } from "../design/WorkingCard"
 import { useNextPrompt } from "../design/useNextPrompt"
 import {
@@ -30,7 +31,7 @@ import { refusalText } from "../useWrite"
 import { useWide } from "../useWide"
 import { Button } from "../ui/button/Button"
 import { useSessionHistory, type HistoryCalls } from "../history/useSessionHistory"
-import { LockedComposer } from "./LockedComposer"
+import { CrashedComposer, LockedComposer } from "./LockedComposer"
 
 // Under the Agents page's chat: the box is always open with Send beside it. A refusal shows inline only, as in the mock.
 export function AgentComposer({
@@ -45,10 +46,17 @@ export function AgentComposer({
   onSent,
   historyCalls,
   onUnlock,
+  crashed = false,
   onInterruptConfirm,
   insetActions = false,
   activity,
+  waiting,
+  questions = false,
 }: {
+  /** The Questions view shows the card and the queued strip only; the box stays mounted for its draft. */
+  questions?: boolean
+  /** The card's waiting state, from `waitingOf`. */
+  waiting?: ComponentProps<typeof WorkingCard>["waiting"]
   /** Told while the Interrupt confirm is open. */
   onInterruptConfirm?: (open: boolean) => void
   /** The phone Chat toolbar goes inside the prompt box. */
@@ -71,6 +79,8 @@ export function AgentComposer({
   historyCalls?: HistoryCalls
   /** Set while the composer is off: a card replaces the box and its buttons, and calls this to turn it on. */
   onUnlock?: () => void
+  /** A crashed session: the box is replaced by a line saying why it is off. */
+  crashed?: boolean
 }) {
   const wide = useWide()
   const box = useRef<HTMLDivElement>(null)
@@ -87,13 +97,12 @@ export function AgentComposer({
   })
   // A Working session takes no plain send: Interrupt ends its turn and keeps the session.
   const working = session.status.state === "working" && !promptable(session)
-  const pinnedWorking = insetActions && working
   const offersNext = canSendNext(session)
   const {
     next,
     moved,
     clearMoved,
-    onOp: onNextOp,
+    onOp: onStripOp,
   } = useNextPrompt(session, {
     write,
     text,
@@ -101,6 +110,10 @@ export function AgentComposer({
     images,
     nextCall,
   })
+  const onNextOp: typeof onStripOp = (op) => {
+    lastSend.current = undefined
+    return onStripOp(op)
+  }
   const history = useSessionHistory({
     enabled: !!session.offers_history,
     sessionId: session.id,
@@ -118,9 +131,18 @@ export function AgentComposer({
     setText("")
     images.clear()
   }
-  const sendText = () => send({ text, ...images.payload }, sentWith(false))
+  // Retry runs the last tracked send again from the current draft; a queued-strip op clears it.
+  const lastSend = useRef<"text" | "next">(undefined)
+  const sendText = () => {
+    lastSend.current = "text"
+    return send({ text, ...images.payload }, sentWith(false))
+  }
   // The send_next post keeps the draft until the server took it, as a plain send does.
-  const sendNextText = () => sendNext({ text, ...images.payload }, sentWith(true))
+  const sendNextText = () => {
+    lastSend.current = "next"
+    return sendNext({ text, ...images.payload }, sentWith(true))
+  }
+  const retry = lastSend.current === "next" ? sendNextText : sendText
   // A phone has no key send.
   const onSubmit = wide
     ? () => {
@@ -134,58 +156,36 @@ export function AgentComposer({
     setText(value)
   }
 
-  // The fallback phone layout gives both actions equal space below the box.
-  const half = wide ? undefined : { flex: "1" }
   const interruptButton = (
     <InterruptControl
       connected={connected}
       pending={pending}
-      quiet={pinnedWorking}
-      buttonProps={
-        pinnedWorking
-          ? { ...sendPill, size: "sm", px: "2", marginStart: "auto" }
-          : { ...sendPill, ...half }
-      }
+      buttonProps={{ ...sendPill, h: "36px", minW: "36px", px: "2.5" }}
       onConfirmOpen={onInterruptConfirm}
       onInterrupt={() => write(() => interrupt({ id: session.id, state: stateToken(session) }))}
     />
   )
-  const sendDisabled = !(working ? nextEnabled : enabled) || !canSend
+  // A Blocked agent cannot take text, so its box queues the message like a Working one.
+  const queuing = working || offersNext
+  const sendDisabled = !(queuing ? nextEnabled : enabled) || !canSend
   const sendButton = (!working || offersNext) && (
     <Button
       {...(working ? sendSquare : sendPlain)}
-      {...(insetActions && sendDisabled && { emphasis: "secondary", tone: "muted" })}
       aria-label={working ? "Send next" : "Send"}
       data-mock-part={working ? "send-next" : undefined}
       disabled={sendDisabled}
-      onClick={working ? sendNextText : sendText}
+      onClick={queuing ? sendNextText : sendText}
     >
-      {pending ? (
-        <Spinner size="sm" />
-      ) : working ? (
-        <LuArrowUp size={20} aria-hidden="true" />
-      ) : (
-        <LuArrowUp size={20} aria-hidden="true" />
-      )}
+      {pending ? <Spinner size="sm" /> : <LuArrowUp size={20} aria-hidden="true" />}
     </Button>
   )
-  const workingButtons = (
+  // What the box's send slot holds: Stop lives in the working card above, so only Send or Send next.
+  const sendSlot: ReactNode = (
     <>
-      {interruptButton}
+      {!working && <SendHint />}
       {sendButton}
     </>
   )
-  // What the box's send slot holds: the working pair on a wide fallback, nothing on a phone's, else plain Send.
-  const sendSlotFor = (): ReactNode => {
-    if (!working || insetActions)
-      return (
-        <>
-          {!working && <SendHint />}
-          {sendButton}
-        </>
-      )
-    return wide ? workingButtons : null
-  }
 
   // Messages sit inside the box: the caller's reason first, then the last refusal in red, then the Codex `$` hint.
   const failure = refusal ? refusalText(refusal) : error
@@ -193,7 +193,7 @@ export function AgentComposer({
   const line = reason
     ? { text: reason, red: false }
     : failure
-      ? { text: failure, red: true }
+      ? null
       : history.notice
         ? { text: history.notice, red: false }
         : hint
@@ -201,6 +201,13 @@ export function AgentComposer({
           : undefined
   const prompt = (actions?: ReactNode) => (
     <>
+      {failure && !reason && (
+        <RefusalLine
+          text={failure}
+          onRetry={lastSend.current ? retry : undefined}
+          retryDisabled={pending || !connected}
+        />
+      )}
       {moved && <MovedNote />}
       <PromptBox
         rows={wide ? 3 : 2}
@@ -209,7 +216,7 @@ export function AgentComposer({
         label="Message"
         name="chat-message"
         title={`Message to ${session.name || session.id}`}
-        placeholder="Message"
+        placeholder={working ? "Sends when the agent is idle" : "Message"}
         value={text}
         onChange={edit}
         onSubmit={onSubmit}
@@ -240,13 +247,7 @@ export function AgentComposer({
             </Flex>
           ),
         }}
-        actions={
-          actions && (
-            <Box data-testid="phone-send-row" borderTopWidth="1px" borderColor="hairline">
-              {actions}
-            </Box>
-          )
-        }
+        actions={actions && <Box data-testid="phone-send-row">{actions}</Box>}
         completion={{
           target: { sessionId: session.id },
           harness: session.harness,
@@ -256,45 +257,55 @@ export function AgentComposer({
     </>
   )
 
+  // A held Next prompt on a session that cannot take it yet: the session is coming back.
+  const resuming = !!next?.held && session.status.state === "working" && !promptable(session)
+
+  // The one working card, shared by the Chat and Questions views.
+  const workingCard = (
+    <WorkingCard
+      sessionId={session.id}
+      working={working ? {} : undefined}
+      tasks={activity?.tasks}
+      current={activity?.current}
+      others={activity?.others}
+      action={working ? interruptButton : undefined}
+      waiting={waiting}
+    />
+  )
   return (
     <ComposerCard
       rootRef={box}
       mockPart="composer"
+      hideBox={questions}
       above={
-        next && (
-          <NextPromptStrip
-            sessionId={session.id}
-            next={next}
-            promptable={promptable(session)}
-            disabled={!connected || pending}
-            onOp={onNextOp}
-          />
-        )
+        <Flex direction="column" gap="2" _empty={{ display: "none" }}>
+          {next && (
+            <NextPromptStrip
+              sessionId={session.id}
+              next={next}
+              promptable={promptable(session)}
+              disabled={!connected || pending}
+              onOp={onNextOp}
+            />
+          )}
+          {resuming ? (
+            <Box color="tone.done.fg" fontSize="16px" mx="1.5">
+              Resuming. Send now returns when the session is ready.
+            </Box>
+          ) : (
+            workingCard
+          )}
+        </Flex>
       }
     >
-      {insetActions && (
-        <WorkingCard
-          sessionId={session.id}
-          working={pinnedWorking ? {} : undefined}
-          tasks={activity?.tasks}
-          current={activity?.current}
-          others={activity?.others}
-          action={pinnedWorking ? interruptButton : undefined}
-        />
-      )}
-      {onUnlock ? (
+      {crashed ? (
+        <CrashedComposer session={session} />
+      ) : onUnlock ? (
         <LockedComposer session={session} onUnlock={onUnlock} />
       ) : (
-        <>
-          <ComposerImages state={images} inputRef={attach.inputRef} send={sendSlotFor()}>
-            {insetActions ? prompt : prompt()}
-          </ComposerImages>
-          {working && !wide && !pinnedWorking && (
-            <Box display="flex" gap="2" data-testid="phone-send-row" {...ROW_PAD}>
-              {workingButtons}
-            </Box>
-          )}
-        </>
+        <ComposerImages state={images} inputRef={attach.inputRef} send={sendSlot}>
+          {insetActions ? prompt : prompt()}
+        </ComposerImages>
       )}
       {history.popup}
     </ComposerCard>

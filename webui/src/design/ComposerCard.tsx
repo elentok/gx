@@ -1,7 +1,7 @@
 import { Box } from "@chakra-ui/react"
 import { useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react"
 import { PROMPT_BOX_ATTR } from "../ui/expandable-text/look"
-import { useKeyboardOpen } from "../page/useKeyboardOpen"
+import { useKeyboardCompact } from "../page/useKeyboardOpen"
 import { useWide } from "../useWide"
 
 const CARD_RADIUS = 16
@@ -17,8 +17,11 @@ export function ComposerCard({
   rootRef,
   mockPart,
   above,
+  hideBox = false,
   children,
 }: {
+  /** The box stays mounted for its draft but is not shown: only the strip above it is. */
+  hideBox?: boolean
   rootRef: Ref<HTMLDivElement>
   mockPart?: string
   /** Sits in the sticky strip over the card, outside its border (the queued strip). */
@@ -26,8 +29,8 @@ export function ComposerCard({
   children: ReactNode
 }) {
   const wide = useWide()
-  // The card never touches the screen edge: a gap under it keeps its rounded corners and the home indicator clear. The keyboard covers the indicator, so the gap shrinks then.
-  const keyboardOpen = useKeyboardOpen()
+  // The card never touches the screen edge: a gap under it keeps its rounded corners and the home indicator clear. The keyboard covers the indicator, so the gap goes while it is open on a phone or tablet.
+  const compact = useKeyboardCompact()
   const strip = useRef<HTMLDivElement | null>(null)
   const [edge, setEdge] = useState<{ left: number; right: number } | null>(null)
   // Pages have different gutters, so on a phone the strip is stretched to the screen edges and the inset counts from there.
@@ -61,7 +64,11 @@ export function ComposerCard({
       bottom="0"
       bg="surface"
       pt="3"
-      pb={keyboardOpen ? "8px" : "calc(12px + env(safe-area-inset-bottom))"}
+      pb={compact ? "0" : "calc(12px + env(safe-area-inset-bottom))"}
+      // A phone at 320px must not be pushed wider by a long line in the strip.
+      minW="0"
+      // The negative margins widen the strip past its parent, so the cap widens by the same amount.
+      maxW={edge && edge.left + edge.right ? `calc(100% + ${edge.left + edge.right}px)` : "100%"}
       display="flex"
       flexDirection="column"
       gap="2"
@@ -70,7 +77,13 @@ export function ComposerCard({
       pe={`max(${SIDE_INSET}, env(safe-area-inset-right))`}
     >
       {above && (
-        <Box w="full" maxW={CARD_MAX_WIDTH} mx="auto">
+        // An empty slot (no card, no strip) must not add a gap of the column.
+        <Box
+          w="full"
+          maxW={CARD_MAX_WIDTH}
+          mx="auto"
+          css={{ "&:has(> :only-child:empty)": { display: "none" } }}
+        >
           {above}
         </Box>
       )}
@@ -81,7 +94,7 @@ export function ComposerCard({
         data-card-radius={CARD_RADIUS}
         data-card-max-width="760"
         data-mock-part={mockPart}
-        display="flex"
+        display={hideBox ? "none" : "flex"}
         flexDirection="column"
         gap="2"
         w="full"

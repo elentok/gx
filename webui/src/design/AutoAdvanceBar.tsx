@@ -22,21 +22,19 @@ function useCountdown(at: string | undefined) {
   return deadline === undefined ? undefined : Math.max(0, Math.ceil((deadline - now) / 1000))
 }
 
-// One countdown line with its Cancel; nothing with no countdown running. `strip` is the phone's own row above the footer.
+// One countdown line with its Cancel; nothing with no countdown running.
 function CountdownRow({
   at,
   text,
   cancelName,
   disabled,
   onCancel,
-  strip,
 }: {
   at: string | undefined
   text: (secondsLeft: number) => string
   cancelName?: string
   disabled: boolean
   onCancel: () => void
-  strip: boolean
 }) {
   const secondsLeft = useCountdown(at)
   if (secondsLeft === undefined) return null
@@ -45,9 +43,15 @@ function CountdownRow({
       display="flex"
       gap="3"
       alignItems="center"
-      {...(strip
-        ? { justifyContent: "space-between", minH: "44px", px: "1", "data-part": "countdown-strip" }
-        : {})}
+      justifyContent="space-between"
+      minH="44px"
+      pl="12px"
+      pr="6px"
+      borderWidth="1px"
+      borderColor="tone.waiting.fg"
+      borderRadius="14px"
+      data-part="countdown-strip"
+      data-mock-part="countdown-strip"
     >
       <Text color="tone.waiting.fg" whiteSpace="nowrap">
         {text(secondsLeft)}
@@ -56,7 +60,9 @@ function CountdownRow({
         emphasis="secondary"
         aria-label={cancelName}
         disabled={disabled}
-        {...(strip ? { h: "40px" } : {})}
+        h="36px"
+        px="12px"
+        borderRadius="10px"
         onClick={onCancel}
       >
         Cancel
@@ -78,21 +84,19 @@ export function AutoCountdown({
   run,
   cancelAutoAdvance,
   cancelAutoQueue,
-  strip = false,
 }: {
   session: SessionInfo
   disabled: boolean
   run: RunCall
   cancelAutoAdvance: CancelAutoAdvance
   cancelAutoQueue: CancelAutoAdvance
-  strip?: boolean
 }) {
   const state = stateToken(session)
   return (
-    // Hidden while empty so it adds no gap to the footer column it sits in.
+    // Hidden while empty so it adds no gap to the stack it sits in.
     <Box display="flex" flexDirection="column" gap="1" _empty={{ display: "none" }}>
       {session.auto_advance_waiting && (
-        <Text color="tone.waiting.fg" {...(strip ? { px: "1" } : {})}>
+        <Text color="tone.waiting.fg" px="1">
           Auto-advance is waiting for the Claude login.
         </Text>
       )}
@@ -100,7 +104,6 @@ export function AutoCountdown({
         at={session.auto_advance_at}
         text={(s) => `Continuing in ${s}s`}
         disabled={disabled}
-        strip={strip}
         onCancel={() => run(() => cancelAutoAdvance({ id: session.id, state }))}
       />
       <CountdownRow
@@ -108,7 +111,6 @@ export function AutoCountdown({
         text={(s) => `Queuing ${epicName(session)} in ${s}s`}
         cancelName="Cancel auto-queue"
         disabled={disabled}
-        strip={strip}
         onCancel={() => run(() => cancelAutoQueue({ id: session.id, state }))}
       />
     </Box>

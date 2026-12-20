@@ -25,8 +25,18 @@ export const sendSquare: ButtonProps = {
   "data-send-radius": String(SEND_RADIUS),
 }
 
-/** Plain Send: the same 12px-radius square as the other icon buttons, never a circle. */
-export const sendPlain: ButtonProps = sendSquare
+/** Plain Send: the mock's filled round 36px button (disabled dims it, it never turns outlined). */
+export const sendPlain: ButtonProps = {
+  tone: "running",
+  emphasis: "main",
+  w: "36px",
+  h: "36px",
+  px: "0",
+  justifyContent: "center",
+  borderRadius: "full",
+  flex: "none",
+  "data-send-slot": "round",
+}
 
 /** Every labelled action (Continue, Send answers, Send next, Interrupt): a pill with Send's radius. */
 export const sendPill: ButtonProps = {

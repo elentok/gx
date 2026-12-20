@@ -24,23 +24,16 @@ import {
 
 installAgentChatHooks()
 
-test("a busy session shows a plain Working row", async () => {
+test("the Chat view draws no Working card in the chat: it sits above the composer", async () => {
   render(session({ status: { state: "working" } }), chat())
-  expect(await screen.findByText("Working")).toBeTruthy()
+  await screen.findByText("hello there")
+  expect(screen.queryByText("Working")).toBeNull()
 })
 
-test("an older Codex session names its shell call in flight", async () => {
-  render(
-    session({ status: { state: "working" } }),
-    chat({
-      current: { kind: "shell", label: "make test" },
-      others: [{ kind: "search", label: "foo" }],
-    }),
-  )
-  expect((await screen.findByRole("status")).textContent).toMatch(
-    /Working · running shell: make test/,
-  )
-  expect(screen.getByRole("button", { name: "(+1 more)" })).toBeTruthy()
+test("the Questions view draws no working card of its own: the composer owns the one card", async () => {
+  render(session({ status: { state: "working" } }), chat({ questions: roundCards(round()) }))
+  await screen.findByText("Which way?")
+  expect(document.querySelector("[data-mock-part='working-card']")).toBeNull()
 })
 
 test("a card shows the sheet, and Submit waits for every answer", async () => {
@@ -178,6 +171,20 @@ test("a Queue agent's permission card has no Dismiss and no note, and sends the 
       answers: [expect.objectContaining({ choice: "deny" })],
     }),
   )
+})
+
+test("an approval's sheet sits in one card with the Chat tab, and Approve and Deny are the only choices", async () => {
+  const card = sourceCard("permission")
+  card.questions[0].options = [
+    { id: "allow", label: "Approve" },
+    { id: "deny", label: "Deny" },
+  ]
+  render(session({ queue: true }), chat({ questions: [card] }))
+  await screen.findByText(/Pick one\?/)
+  const box = document.querySelector("[data-composer-card]") as HTMLElement
+  expect(within(box).getByRole("group", { name: "Questions" })).toBeTruthy()
+  expect(within(box).getByRole("button", { name: "Chat" })).toBeTruthy()
+  expect(within(box).getAllByRole("button", { name: /^(Approve|Deny)/ })).toHaveLength(2)
 })
 
 test("a Blocked Queue agent's permission card offers the session screen", async () => {
@@ -632,7 +639,7 @@ test("a gx-raised Actionable shows no gx stopped", async () => {
   expect(screen.queryByLabelText("gx stopped")).toBeNull()
 })
 
-test("a delivery card shows on the Agents tab with its copy text", async () => {
+test("a delivery card shows on the Agents tab with its Copy button", async () => {
   const actionable = {
     gx_raised: true,
     reason: "not sure",
@@ -642,7 +649,7 @@ test("a delivery card shows on the Agents tab with its copy text", async () => {
   render(session({ actionable }), chat())
   await screen.findByText("hello there")
   const card = screen.getByRole("region", { name: "May not have been sent" })
-  expect(card.textContent).toContain("/model x")
+  expect(within(card).getByRole("button", { name: "Copy" })).toBeTruthy()
   expect(screen.queryByLabelText("gx stopped")).toBeNull()
 })
 
@@ -657,7 +664,7 @@ test("an unknown-command card shows its four buttons on the Agents tab", async (
   await screen.findByText("hello there")
   const card = screen.getByRole("region", { name: "Send failed" })
   const names = Array.from(card.querySelectorAll("button")).map((b) => b.textContent)
-  expect(names).toEqual(["Copy", "Resend", "Restart agent", "Show screen", "Dismiss"])
+  expect(names).toEqual(["Resend", "Restart agent", "Show screen", "Copy", "Dismiss"])
 })
 
 test.each([BlockingDraft, BlockingStarting])(

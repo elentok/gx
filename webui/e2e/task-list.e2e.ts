@@ -15,14 +15,15 @@ const noSideScroll = (page: Page) =>
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth))
     .toBe(false)
 
-/** Click the card's chevron until it reads Expanded, the way a person reaches every row. */
+const workingRow = (page: Page) => page.getByRole("status").filter({ hasText: /^Working/ })
+
+/** Open the card with its chevron (it starts as one line), the way a person reaches every row. */
 async function expandCard(scope: Page | Locator) {
-  const chevron = scope.getByRole("button", { name: /, click for / })
+  const chevron = scope.getByRole("button", { name: /^(Expand|Collapse) tasks$/ })
   await expect(chevron).toBeVisible()
-  const name = (await chevron.getAttribute("aria-label")) ?? ""
-  const clicks = name.startsWith("One line") ? 2 : name.startsWith("Running") ? 1 : 0
-  for (let i = 0; i < clicks; i++) await chevron.click()
-  await expect(chevron).toHaveAccessibleName(/^Expanded/)
+  if ((await chevron.getAttribute("aria-expanded")) !== "true") await chevron.click()
+  await expect(chevron).toHaveAccessibleName("Collapse tasks")
+  await expect(chevron).toHaveAttribute("aria-expanded", "true")
 }
 
 // Why a flow: a real server round trip from the fixture's transcripts and rollouts to the chat read to the page,
@@ -38,33 +39,33 @@ test("208. Task list", async ({ page, start }) => {
   for (const hash of pages) {
     await go(page, hash)
     if (first.length === 0) {
-      // A fresh chat opens at running + summary: the 4 running rows and the counts of the ended ones. The chevron
-      // goes to Expanded, to One line (counts only, no list) and back round.
-      const chevron = page.getByRole("button", { name: /, click for / })
-      await expect(chevron).toHaveAccessibleName("Running + summary, click for Expanded")
-      await expect(rows(page)).toHaveCount(4)
-      await expect(page.locator("[data-mock-part=summary-line]")).toHaveText(
-        "✓ 1 done · ✕ 1 failed · ✕ 1 killed",
-      )
+      // A fresh chat opens as one line: "4 running" and no list. The chevron opens every row and closes them again,
+      // and a failed task tints the card paused.
+      const chevron = page.getByRole("button", { name: /^(Expand|Collapse) tasks$/ })
+      await expect(chevron).toHaveAccessibleName("Expand tasks")
+      await expect(chevron).toHaveAttribute("aria-expanded", "false")
+      await expect(list(page)).toHaveCount(0)
+      // The Design page also holds the composer's own working-card part, so pick the one with a tone.
+      const root = page.locator(`${WORKING_CARD}[data-tone]`)
+      await expect(root).toContainText("4 running")
+      await expect(root).toHaveAttribute("data-tone", "paused")
       await chevron.click()
-      await expect(chevron).toHaveAccessibleName("Expanded, click for One line")
+      await expect(chevron).toHaveAccessibleName("Collapse tasks")
       await expect(rows(page)).toHaveCount(7)
       await chevron.click()
-      await expect(chevron).toHaveAccessibleName("One line, click for Running + summary")
       await expect(list(page)).toHaveCount(0)
-      await expect(page.getByText("4 running · 3 ended")).toBeVisible()
-      await chevron.click()
-      await expect(rows(page)).toHaveCount(4)
     }
     await expandCard(page)
-    // Every row shows, the 4 running ones first, with no summary button.
+    // The 4 running tasks come first, then the failed and the stopped one; the finished one folds into "1 done".
     const items = rows(page)
     await expect(items).toHaveCount(7)
-    await expect(page.getByRole("button", { name: /tasks done/ })).toHaveCount(0)
-    const marks = list(page).getByRole("img")
-    await expect(marks).toHaveCount(7)
-    for (let i = 0; i < 4; i++) await expect(marks.nth(i)).toHaveAccessibleName("running")
-    await expect(list(page).getByRole("img", { name: "running" })).toHaveCount(4)
+    await expect(items.last().getByRole("button", { name: /1 done/ })).toBeVisible()
+    const marks = list(page).locator("[data-mark]")
+    await expect(marks).toHaveCount(6)
+    for (let i = 0; i < 4; i++) await expect(marks.nth(i)).toHaveAttribute("data-mark", "running")
+    await expect(marks.nth(4)).toHaveAttribute("data-mark", "failed")
+    await expect(marks.nth(5)).toHaveAttribute("data-mark", "killed")
+    await expect(items.nth(5)).toContainText("Stopped")
     const labels = await items.evaluateAll((els) =>
       els.map((e) => e.querySelector("[title]")?.getAttribute("title")),
     )
@@ -72,7 +73,7 @@ test("208. Task list", async ({ page, start }) => {
     else expect(labels).toEqual(first)
     // The subagent name links to its page and its row has no details button.
     const sub = rowOf(page, "Survey the sessions code")
-    await expect(sub.getByRole("link", { name: "Survey the sessions code ↗" })).toHaveAttribute(
+    await expect(sub.getByRole("link", { name: "Survey the sessions code" })).toHaveAttribute(
       "href",
       new RegExp(`^#/agents/${claude.id}/subagents/.+`),
     )
@@ -86,10 +87,8 @@ test("208. Task list", async ({ page, start }) => {
     await expect(shell).toContainText("time.sleep(5)")
     await shellButton.click()
     await expect(shellButton).toHaveAttribute("aria-expanded", "false")
-    const working = page.getByRole("status").filter({ hasText: /^Working/ })
-    await expect(working).toBeVisible()
-    await expect(working).not.toContainText("waiting for sub-agent")
-    await expect(working).not.toContainText("running shell:")
+    // While a task runs the line shows the task, so the Working status row is not there.
+    await expect(workingRow(page)).toHaveCount(0)
   }
 
   // An open row survives a chat reload.
@@ -127,13 +126,8 @@ test("208. Task list", async ({ page, start }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   for (const hash of pages) {
     await go(page, hash)
-    // One line while the agent works: the counts sit by the Working row and the page does not widen.
-    await expandCard(page)
-    const chevron = page.getByRole("button", { name: /, click for / })
-    await chevron.click()
-    await expect(chevron).toHaveAccessibleName(/^One line/)
-    await expect(page.getByText("4 running · 3 ended")).toBeVisible()
-    await expect(page.getByRole("status").filter({ hasText: /^Working/ })).toBeVisible()
+    // One line while the agent works: the page does not widen.
+    await expect(page.locator(`${WORKING_CARD}[data-tone]`)).toContainText("4 running")
     await noSideScroll(page)
     await expandCard(page)
     const script = rowOf(page, "bash").locator("button").first()
@@ -194,7 +188,8 @@ test("208. Task list", async ({ page, start }) => {
   await turn.controlClaude(workerConv, { action: "finish" })
   // The turn is over and its subagent still runs: rows alone, with no header and no moving border.
   await go(page, `#/agents/${worker.id}`)
-  const waiting = page.locator(WORKING_CARD)
+  const waiting = page.locator(`${WORKING_CARD}[data-tone]`)
+  await expandCard(waiting)
   await expect(rows(waiting).first()).toBeVisible()
   await expect(waiting.getByRole("status")).toHaveCount(0)
   await expect(page.locator(`${WORKING_CARD}[data-live], ${WORKING_CARD} [data-live]`)).toHaveCount(
@@ -238,6 +233,7 @@ test("208. Task list", async ({ page, start }) => {
   const single = await start("bg-progress", { shape: "single-task" })
   const one = (await sessions(single)).find((s) => s.harness !== "codex")!
   await go(page, `#/agents/${one.id}`)
+  await expandCard(page)
   await expect(rows(page)).toHaveCount(1)
 
   // Codex: rows with label and time.
@@ -246,9 +242,15 @@ test("208. Task list", async ({ page, start }) => {
   await go(page, `#/agents/${cx[0].id}`)
   await expandCard(page)
   await expect(rows(page)).toHaveCount(3)
-  await expect(rowOf(page, "make build")).toBeVisible()
-  await expect(elapsed(page, "make build")).toBeVisible()
-  await expect(elapsed(page, "make build")).toHaveText(/\S/)
+  // The finished `make build` folds into "1 done"; the yielded command stays a row.
+  await expect(
+    rows(page)
+      .last()
+      .getByRole("button", { name: /1 done/ }),
+  ).toBeVisible()
+  await expect(rowOf(page, "make test-long")).toBeVisible()
+  await expect(elapsed(page, "make test-long")).toBeVisible()
+  await expect(elapsed(page, "make test-long")).toHaveText(/\S/)
 
   // Old Codex: the card's header names the open call and there are no rows. The seeded fake Codex reads Idle in
   // the page, so a prompt starts a turn, which it holds until a finish control.
@@ -329,18 +331,23 @@ test("219. Working card height cap", async ({ page, start }) => {
   const claude = (await sessions(fixture)).find((s) => s.harness !== "codex")!
   await go(page, `#/agents/${claude.id}`)
   const working = page.locator(WORKING_CARD)
-  const header = working.getByRole("status")
+  const header = working.locator("[data-mock-part=header]")
+  await expect(rows(working)).toHaveCount(0)
   await expandCard(working)
-  await expect(rows(working)).toHaveCount(50)
-  await expect(header).toContainText("Working")
+  // 30 running rows and the one "20 done" row.
+  await expect(rows(working)).toHaveCount(31)
+  await expect(header).toContainText("30 running")
   await expect(list(working)).toBeVisible()
 
   const layout = () =>
     expect
       .poll(async () => {
         const box = await working.boundingBox()
-        // The scrolling log is the card's previous sibling.
-        const log = await working.locator("xpath=preceding-sibling::*[1]").boundingBox()
+        // The scrolling log is the previous sibling of the `display: contents` wrapper around the composer that
+        // holds the card.
+        const log = await working
+          .locator("xpath=ancestor::*[./*[@data-composer-card]][1]/../preceding-sibling::*[1]")
+          .boundingBox()
         const scrolls = await list(working).evaluate((el) => el.scrollHeight > el.clientHeight)
         return {
           capped: !!box && box.height <= 844 * 0.4 + 0.5,

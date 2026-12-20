@@ -18,10 +18,11 @@ import {
   ReasonSessionNoResume,
   type SessionFailure,
   type SessionInfo,
+  type SessionResult,
 } from "../generated/server"
 import { ReasonStale } from "../ticket/answer"
 import { Button } from "../ui/button/Button"
-import { BannerFrame } from "./BannerFrame"
+import { BannerFrame, WHITE_PRIMARY } from "./BannerFrame"
 import { BlockedNotice, isBlockedWhy } from "./BlockedNotice"
 import { postKeys, type PostKeys } from "./keys"
 import { fetchPermission, type FetchPermission } from "./permission"
@@ -43,7 +44,7 @@ export const visibleFailure = (f?: SessionFailure, done?: boolean) =>
 export const needsTranscript = (f: SessionFailure) =>
   f.kind === FailureKindAuth || f.kind === FailureKindStalled
 
-type ButtonName = "Restore" | "New session" | "Screen" | "Show screen" | "Retry"
+type ButtonName = "Restore" | "Restart" | "Screen" | "Show screen" | "Retry"
 
 /** The login rows a Retry cannot get past, each with the fix that can. */
 const LOGIN_FIXES: Record<string, ClaudeFix> = {
@@ -52,10 +53,10 @@ const LOGIN_FIXES: Record<string, ClaudeFix> = {
 }
 
 const BUTTONS: Record<string, ButtonName[]> = {
-  [FailureKindCrashed]: ["Restore", "New session"],
-  [FailureKindEnded]: ["Restore", "New session"],
+  [FailureKindCrashed]: ["Restore", "Restart"],
+  [FailureKindEnded]: ["Restore", "Restart"],
   [FailureKindAuth]: ["Retry"],
-  [FailureKindStalled]: ["Screen", "New session"],
+  [FailureKindStalled]: ["Screen", "Restart"],
   [FailureKindBlocked]: ["Show screen"],
 }
 
@@ -72,7 +73,11 @@ export interface FailureActions {
   restore?: boolean
   resume?: ResumeSession
   fetchScreen?: FetchScreen
+  /** Restart that needs no flow address (the Agents page): it keeps Restart when `newSession` is off. */
+  onRestart?: (session: SessionInfo) => Promise<SessionResult>
 }
+
+const CRASHED_TEXT = "The process exited. Your history is kept."
 
 /**
  * A Codex approval is answered on the real dialog, and so is a Queue prompt with no chat card:
@@ -100,6 +105,7 @@ function FailureRow({
   open,
   restore: canRestore = true,
   newSession: canNewSession = true,
+  onRestart,
   keys = postKeys,
   readPermission = fetchPermission,
   check,
@@ -154,9 +160,10 @@ function FailureRow({
         setClicked(name)
         restore()
         break
-      case "New session":
+      case "Restart":
         setClicked(name)
-        startNew(run, address, session, open)
+        if (onRestart) run(() => onRestart(session))
+        else startNew(run, address, session, open)
         break
       case "Screen":
       case "Show screen":
@@ -173,12 +180,12 @@ function FailureRow({
     : (BUTTONS[failure.kind] ?? [])
   const buttons = choices.filter(
     (name) =>
-      (canRestore || (name !== "Restore" && name !== "New session")) &&
-      (canNewSession || name !== "New session") &&
+      (canRestore || (name !== "Restore" && name !== "Restart")) &&
+      (canNewSession || !!onRestart || name !== "Restart") &&
       !(name === "Restore" && restoreHidden),
   )
   const claudeGate = useClaudeGate(session.harness)
-  const newGate = buttons.includes("New session") ? claudeGate : undefined
+  const newGate = buttons.includes("Restart") ? claudeGate : undefined
   const screenOnly = isScreenOnly(failure, session)
   // A Queue agent is answered by its queue, so it gets no answers here. A prompt that is only
   // answered on the screen shows the notice with Screen alone.
@@ -195,6 +202,7 @@ function FailureRow({
         <BlockedNotice
           why={why}
           screenOnly={screenOnly}
+          agent={session.harness === "codex" ? "Codex" : "The session"}
           failure={failure}
           sessionId={sessionId}
           keys={keys}
@@ -209,28 +217,34 @@ function FailureRow({
           gap="2"
         >
           <Box display="flex" flexDirection="column" gap="1" minW="0">
-            <Text fontWeight="700" color="tone.deadlocked.fg">
-              {failure.label}
-            </Text>
-            {failure.text && <Text fontSize="sm">{failure.text}</Text>}
+            <Text fontWeight="600">{failure.label}</Text>
+            {(failure.text || (failure.kind === FailureKindCrashed && onRestart)) && (
+              <Text fontSize="sm" color="text.muted">
+                {failure.text || CRASHED_TEXT}
+              </Text>
+            )}
             {recheck.message && <Text fontSize="sm">{recheck.message}</Text>}
           </Box>
           {/* A login failure already has its fix button here, so the box takes no second one. */}
           {newGate && !loginFix && <ClaudeGateNote gate={newGate} check={check} />}
           {(buttons.length > 0 || loginFix) && (
-            <Box display="flex" gap="2" flex="none">
+            <Box display="flex" gap="1.5" flex="none">
               {buttons.map((name) => {
-                const onlyWayOn = name === "New session" && restoreHidden
+                const onlyWayOn = name === "Restart" && restoreHidden
                 return (
                   <Button
                     key={name}
                     type="button"
-                    emphasis={onlyWayOn ? "main" : "secondary"}
+                    emphasis={onlyWayOn || name === "Restore" ? "main" : "secondary"}
                     tone={onlyWayOn ? "running" : undefined}
+                    h="36px"
+                    px="12px"
+                    borderRadius="control"
+                    {...(name === "Restore" ? WHITE_PRIMARY : {})}
                     disabled={
                       pending ||
                       (name === "Retry" && !!loginFix) ||
-                      (name === "New session" && !!newGate)
+                      (name === "Restart" && !!newGate)
                     }
                     onClick={() => click(name)}
                   >

@@ -302,7 +302,17 @@ test("Resolve tickets adds the ticket title", async () => {
 
 test("a busy turn without a map step shows a bare Working row", async () => {
   renderChat([session({ status: { state: "working" } })], okChat(chatOf([msg({ text: "hi" })])))
-  expect(await screen.findByText("Working")).toBeTruthy()
+  const row = await screen.findByText("Working")
+  // One card, with no chevron (no tasks), right above the composer and not in the messages.
+  const card = row.closest<HTMLElement>("[data-mock-part='working-card']")!
+  expect(document.querySelectorAll("[data-mock-part='working-card']")).toHaveLength(1)
+  expect(within(card).queryByRole("button", { name: "Expand tasks" })).toBeNull()
+  expect(screen.getByText("hi").closest("[data-mock-part='working-card']")).toBeNull()
+  expect(card.contains(screen.getByText("hi"))).toBe(false)
+  const composer = screen.getByRole("form", { name: "Composer" })
+  expect(card.compareDocumentPosition(composer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(composer.parentElement!.contains(card)).toBe(true)
+  expect(within(card).getByRole("button", { name: "Stop" })).toBeTruthy()
 })
 
 test("an idle session shows no working row", async () => {
@@ -337,7 +347,8 @@ test("the task list shows the tasks under the chat", async () => {
   )
   const list = await screen.findByRole("list", { name: "Tasks" })
   expect(within(list).getByText("make web-test")).toBeTruthy()
-  expect(within(list).getByRole("img", { name: "done" })).toBeTruthy()
+  expect(within(list).getByRole("button", { name: /1 done/ })).toBeTruthy()
+  expect(within(list).getByRole("img", { name: "terminal" })).toBeTruthy()
 })
 
 test("a task row opens to its details line and a Codex row shows only what it carries", async () => {
@@ -353,8 +364,9 @@ test("a task row opens to its details line and a Codex row shows only what it ca
             label: "git status",
             started_at: ago(0),
             finished: true,
-            outcome: "success",
-            exit_code: 0,
+            finished_at: ago(0),
+            outcome: "failure",
+            exit_code: 1,
           },
         ],
       }),
@@ -364,14 +376,15 @@ test("a task row opens to its details line and a Codex row shows only what it ca
   expect(within(list).getAllByRole("button").length).toBe(1)
   const row = within(list).getByRole("button", { name: /git status/ })
   expect(row.getAttribute("aria-expanded")).toBe("false")
-  expect(screen.queryByText("exit 0")).toBeNull()
+  expect(screen.queryByText("exit 1")).toBeNull()
   fireEvent.click(row)
   expect(row.getAttribute("aria-expanded")).toBe("true")
-  expect(screen.getByText("exit 0")).toBeTruthy()
+  expect(screen.getByText("exit 1")).toBeTruthy()
   expect(screen.queryByText(/no output yet/)).toBeNull()
 })
 
 const taskRows = async (tasks: import("../generated/server").SessionTask[]) => {
+  localStorage.setItem("gx.working-card.v1.s-a", "full")
   renderChat([session()], okChat(chatOf([], { tasks })))
   return screen.findByRole("list", { name: "Tasks" })
 }
@@ -426,22 +439,27 @@ test("an older Codex turn names its agent call in flight", async () => {
   await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Working · survey"))
 })
 
-test("a busy turn shows one card, the Working row over the tasks, in the Chat and Questions views", async () => {
+test("a busy turn shows one card, the running task on its line, in the Chat and Questions views", async () => {
   const tasks = [{ kind: "shell", label: "make test", started_at: ago(0) }]
   const working = [session({ status: { state: "working" } })]
   const expectCard = () => {
+    // Only the accessible chevron: a hidden copy of the card may sit in the other view.
     const card = screen
-      .getByRole("list", { name: "Tasks" })
+      .getByRole("button", { name: "Expand tasks" })
       .closest<HTMLElement>("[data-mock-part='working-card']")!
-    expect(within(card).getByRole("status").textContent).toBe("Working")
+    expect(within(card).getByText("make test")).toBeTruthy()
   }
   renderChat(working, okChat(chatOf([msg({ text: "hi" })], { tasks })))
-  await screen.findByRole("list", { name: "Tasks" })
+  await screen.findByRole("button", { name: "Expand tasks" })
   expectCard()
   cleanup()
   renderChat(working, roundChat({ tasks }))
   await screen.findByRole("group", { name: "Questions" })
-  expectCard()
+  // The Questions view shows the same one card in the amber tone, without the question block.
+  const cards = document.querySelectorAll("[data-mock-part='working-card']")
+  expect(cards).toHaveLength(1)
+  expect(cards[0]!.getAttribute("data-tone")).toBe("waiting")
+  expect(cards[0]!.querySelector("[data-mock-part='waiting-question']")).toBeNull()
 })
 
 test("an event for the session refetches and a new conversation replaces the chat", async () => {
@@ -816,7 +834,7 @@ const roundChat = (over: Record<string, unknown> = {}) =>
     }),
   )
 
-test("a busy turn still shows the Working row while the questions fill the screen", async () => {
+test("a busy turn shows the amber card, not the Working row, while the questions fill the screen", async () => {
   renderChat(
     [session({ status: { state: "working" }, reported_step: "chart" })],
     roundChat(),
@@ -824,8 +842,8 @@ test("a busy turn still shows the Working row while the questions fill the scree
     { steps },
   )
   await screen.findByRole("group", { name: "Questions" })
-  expect(screen.getByText("Working: Chart")).toBeTruthy()
-  expect(screen.getAllByRole("status")).toHaveLength(1)
+  expect(screen.getByText("Waiting for you")).toBeTruthy()
+  expect(screen.queryByText("Working: Chart")).toBeNull()
 })
 
 test("a round opens a sheet whose stepper marks and jumps", async () => {
@@ -1056,7 +1074,7 @@ test("an unknown-command card shows its four buttons in the Design chat", async 
   const names = within(card)
     .getAllByRole("button")
     .map((b) => b.textContent)
-  expect(names).toEqual(["Copy", "Resend", "Restart agent", "Show screen", "Dismiss"])
+  expect(names).toEqual(["Resend", "Restart agent", "Show screen", "Copy", "Dismiss"])
 })
 
 test("the Chat view has no sheet; the Questions view's sheet has no fold chevron and no focus button", async () => {
@@ -1093,10 +1111,10 @@ test("a Working session's Escape opens no Interrupt confirm in Questions, and do
   renderChat([session({ status: { state: "working" } })], focusChat())
   await screen.findByRole("group", { name: "Questions" })
   escapeKeepsQuestions()
-  expect(screen.queryByRole("alertdialog", { name: "Interrupt the agent?" })).toBeNull()
+  expect(screen.queryByRole("alertdialog", { name: "Stop the agent?" })).toBeNull()
   await showChat()
   fireEvent.keyDown(document.body, { key: "Escape" })
-  expect(await screen.findByRole("alertdialog", { name: "Interrupt the agent?" })).toBeTruthy()
+  expect(await screen.findByRole("alertdialog", { name: "Stop the agent?" })).toBeTruthy()
 })
 
 test("Escape with the Send popover open closes only the popover", async () => {

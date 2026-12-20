@@ -15,6 +15,7 @@ import {
   sessions,
   titleHeading,
   turnOnComposer,
+  WORKING_CARD,
 } from "./agentsKit"
 
 /** A real wheel over a message in view: only the reader's own input stops the chat following. */
@@ -194,15 +195,17 @@ test("75. Tools in flight and Interrupt", async ({ page, start }) => {
   // Tools in flight: the Working row names the newest call and counts the rest.
   const toolsFixture = await start("agents-tools")
   const tools = (await sessions(toolsFixture)).filter((s) => !s.queue)
-  const row = page.getByRole("status").filter({ hasText: /^Working/ })
+  // The working card above the composer is the Working indicator; it has no "Working" status row.
+  const row = page.locator(`${WORKING_CARD}[data-tone]`)
   // Under load the fixture's first tool-use turn lands late; wait for it before the page assertion.
   await expect
     .poll(async () => JSON.stringify(await chatOf(toolsFixture, tools[0].id)), { timeout: 60_000 })
     .toContain("make test")
   await go(page, `#/agents/${tools[0].id}`)
-  await expect(row).toHaveText("Working")
+  // The card is one line while collapsed; the chevron opens the task rows.
+  await expect(row).toContainText("make test")
+  await row.getByRole("button", { name: /^Expand tasks$/ }).click()
   await expect(page.getByRole("list", nav("Tasks")).getByRole("listitem")).toHaveText([/make test/])
-  await expect(row.getByRole("button")).toHaveCount(0)
   // A Working chat renames too: /rename reaches its input while the turn runs, and the session stays Working.
   const toolsConv = (await chatOf(toolsFixture, tools[0].id)).conversation_id
   await moreActions(page).click()
@@ -213,15 +216,18 @@ test("75. Tools in flight and Interrupt", async ({ page, start }) => {
   await expect(renameDialog).toHaveCount(0)
   await expect(titleHeading(page)).toContainText("busy-renamed")
   await expect.poll(() => toolsFixture.input(toolsConv)).toContain("/rename busy-renamed")
-  await expect(row).toHaveText("Working")
-  // The file-tool header and the "(+1 more)" popover on click, focus and Escape are in WorkingRow.test.tsx.
+  await expect(row).toContainText("make test")
+  // Two tools in flight: the collapsed card counts them and the chevron lists both.
+  const expandTasks = row.getByRole("button", { name: "Expand tasks" })
+  const tasks = page.getByRole("list", nav("Tasks"))
   await go(page, `#/agents/${tools[1].id}`)
-  await expect(row).toContainText("searching: InFlightTool")
-  const more = row.getByRole("button", { name: "(+1 more)" })
-  await expect(more).toBeVisible()
-  const popover = page.getByLabel("Other tools in flight")
-  const confirm = page.getByRole("alertdialog", nav("Interrupt the agent?"))
-  const interrupt = page.getByRole("button", { name: "Interrupt", exact: true })
+  await expect(row).toContainText("2 running")
+  await expandTasks.click()
+  await expect(tasks.getByRole("listitem")).toHaveCount(2)
+  await expect(tasks).toContainText("Survey the sessions code")
+  const confirm = page.getByRole("alertdialog", nav("Stop the agent?"))
+  const interrupt = page.getByRole("button", { name: "Stop", exact: true })
+  const confirmStop = confirm.getByRole("button", { name: "Stop", exact: true })
   const isWorking = async (id: string) =>
     (await sessions(toolsFixture)).find((s) => s.id === id)!.status.state === "working"
   await expect(confirm).toHaveCount(0)
@@ -239,34 +245,34 @@ test("75. Tools in flight and Interrupt", async ({ page, start }) => {
   await messageBox(page).focus()
   await page.keyboard.press("Escape")
   await expect(confirm).toBeVisible()
-  await expect(confirm.getByRole("button", { name: "Interrupt", exact: true })).toBeFocused()
+  await expect(confirmStop).toBeFocused()
   await page.keyboard.press("Escape")
   await expect(confirm).toHaveCount(0)
-  await expect(page.getByRole("status").filter({ hasText: /^Working/ })).toBeVisible()
+  await expect(row).toBeVisible()
   expect(await isWorking(tools[1].id)).toBe(true)
 
-  // Esc on the page opens the confirm with Interrupt focused; Enter confirms.
+  // Esc on the page opens the confirm with Stop focused; Enter confirms.
   await messageBox(page).blur()
   await page.keyboard.press("Escape")
   await expect(confirm).toBeVisible()
-  await expect(confirm.getByRole("button", { name: "Interrupt", exact: true })).toBeFocused()
+  await expect(confirmStop).toBeFocused()
   await page.keyboard.press("Enter")
   await expect(confirm).toHaveCount(0)
-  await expect(page.getByRole("status").filter({ hasText: /^Working/ })).toHaveCount(0)
+  await expect(interrupt).toHaveCount(0)
   await expect.poll(() => isWorking(tools[1].id)).toBe(false)
 
   // The Design session: Esc opens the confirm, Esc closes it and the session stays Working.
   await expect.poll(() => isWorking(tools[2].id), { timeout: 60_000 }).toBe(true)
   await go(page, `#/agents/${tools[2].id}`)
-  await expect(page.getByRole("status").filter({ hasText: /^Working/ })).toBeVisible()
-  // gx drives this session, so there is no Interrupt until the composer is turned on.
+  await expect(row).toBeVisible()
+  // gx drives this session, so the Stop pill is disabled until the composer is turned on.
   await expect(page.getByRole("button", { name: "Turn on composer" })).toBeVisible()
-  await expect(interrupt).toHaveCount(0)
+  await expect(interrupt).toBeDisabled()
   await turnOnComposer(page)
   await expect(interrupt).toBeEnabled()
   await page.keyboard.press("Escape")
   await expect(confirm).toBeVisible()
-  await expect(confirm.getByRole("button", { name: "Interrupt", exact: true })).toBeFocused()
+  await expect(confirmStop).toBeFocused()
   await page.keyboard.press("Escape")
   await expect(confirm).toHaveCount(0)
   expect(await isWorking(tools[2].id)).toBe(true)
@@ -278,13 +284,13 @@ test("75. Tools in flight and Interrupt", async ({ page, start }) => {
   await expect(interrupt).toHaveCount(0)
   await expect.poll(() => isWorking(tools[2].id)).toBe(false)
 
-  // Click Interrupt on a Working Chat session and confirm.
+  // Click the Stop pill on a Working Chat session and confirm.
   await go(page, `#/agents/${tools[0].id}`)
-  await expect(page.getByRole("status").filter({ hasText: /^Working/ })).toBeVisible()
+  await expect(row).toBeVisible()
   await interrupt.click()
-  await confirm.getByRole("button", { name: "Interrupt", exact: true }).click()
+  await confirmStop.click()
   await expect(confirm).toHaveCount(0)
-  await expect(page.getByRole("status").filter({ hasText: /^Working/ })).toHaveCount(0)
+  await expect(interrupt).toHaveCount(0)
   await expect.poll(() => isWorking(tools[0].id)).toBe(false)
 
   // On the idle session the CLI refuses and Esc does nothing.
@@ -296,31 +302,23 @@ test("75. Tools in flight and Interrupt", async ({ page, start }) => {
   await expect(confirm).toHaveCount(0)
   await expect(interrupt).toHaveCount(0)
 
-  // gx drives a Queue agent, so a Working one shows no Interrupt and Esc opens no confirm.
+  // gx drives a Queue agent, so a Working one has a disabled Stop pill and Esc opens no confirm.
   const findQueueAgent = async () => (await sessions(toolsFixture)).find((s) => s.queue)
   await expect.poll(findQueueAgent).toBeDefined()
   await go(page, `#/agents/${(await findQueueAgent())!.id}`)
-  await expect(page.getByRole("status").filter({ hasText: /^Working/ })).toBeVisible()
-  await expect(interrupt).toHaveCount(0)
+  await expect(row).toBeVisible()
+  await expect(interrupt).toBeDisabled()
   await page.keyboard.press("Escape")
   await expect(confirm).toHaveCount(0)
 
   // The interrupts above ended the turns; the phone steps need fresh Working sessions.
   const fresh = (await sessions(await start("agents-tools"))).filter((s) => !s.queue)
   await go(page, `#/agents/${fresh[1].id}`)
-  await expect(more).toBeVisible()
-  // A tap opens it at the phone width.
+  await expect(row).toContainText("2 running")
+  await expect(interrupt).toHaveAttribute("title", "Stop (Esc)")
   await page.setViewportSize({ width: 390, height: 800 })
-  await expect(more).toBeVisible()
-  await more.dispatchEvent("click")
-  await expect(popover).toBeVisible()
-  await expect(popover.getByRole("listitem")).toHaveCount(1)
-  // A phone has no key: Esc opens nothing.
-  // Esc closes the popover first; close it so the next Esc reaches the phone guard.
-  await expect(async () => {
-    await page.keyboard.press("Escape")
-    await expect(popover).toBeHidden({ timeout: 500 })
-  }).toPass()
+  // A phone has no key: the pill's tooltip drops Esc and Esc opens nothing.
+  await expect(interrupt).not.toHaveAttribute("title", /.+/)
   await page.keyboard.press("Escape")
   await expect(confirm).toHaveCount(0)
 })

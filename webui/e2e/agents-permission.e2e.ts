@@ -600,7 +600,7 @@ test("158. Allow once and Deny, readable Claude prompt; refused; Ignored Allow k
   for (const text of ["Environment: local $ rg codex-screen", ""]) {
     const codex = await blockedAt(fixture, "codex", text)
     await open(page, `#/agents/${codex.id}`)
-    await expect(failure(page)).toContainText("The session asks for permission.")
+    await expect(failure(page)).toContainText("Codex is asking for permission on its own screen.")
     await expect(failure(page).getByRole("button")).toHaveText(["Show screen"])
     await expect(sheet).toHaveCount(0)
     await fixture.cli("agents", "keys", codex.id, "--key", "Esc", "--only-blocked")

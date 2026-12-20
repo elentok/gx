@@ -180,9 +180,9 @@ test.describe("14. Working row", () => {
     await fixture.cliEnv({ GX_AGENT_SESSION: id }, "agent", "step", "spec")
     await expect(row).toHaveText(/Working: Spec/)
 
-    // Esc opens the confirm with Interrupt focused and Esc closes it, on the Design page and on the session's Agents page.
-    const confirm = page.getByRole("alertdialog", nav("Interrupt the agent?"))
-    const confirmInterrupt = confirm.getByRole("button", { name: "Interrupt", exact: true })
+    // Esc opens the confirm with Stop focused and Esc closes it, on the Design page and on the session's Agents page.
+    const confirm = page.getByRole("alertdialog", nav("Stop the agent?"))
+    const confirmInterrupt = confirm.getByRole("button", { name: "Stop", exact: true })
     const escOpensAndCloses = async () => {
       await page.keyboard.press("Escape")
       await expect(confirm).toBeVisible()
@@ -195,15 +195,15 @@ test.describe("14. Working row", () => {
     await page.evaluate((sid) => (location.hash = `#/agents/${sid}`), id)
     await expect(page.getByRole("link", nav("Open design page →"))).toBeVisible()
     await expect(header.filter({ hasText: /^Working/ })).toBeVisible()
-    // gx drives this session, so there is no Interrupt until the composer is turned on.
+    // gx drives this session, so there is no Stop pill until the composer is turned on.
     await turnOnComposer(page)
-    await expect(page.getByRole("button", { name: "Interrupt", exact: true })).toBeEnabled()
+    await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeEnabled()
     await escOpensAndCloses()
     await page.evaluate(() => (location.hash = "#/d/demo:design-epic"))
     await expect(row).toBeVisible()
 
-    // The Interrupt button confirms and the session leaves Working.
-    await page.getByRole("button", { name: "Interrupt", exact: true }).click()
+    // The Stop pill confirms and the session leaves Working.
+    await page.getByRole("button", { name: "Stop", exact: true }).click()
     await expect(confirm).toBeVisible()
     await confirmInterrupt.click()
     await expect(confirm).toHaveCount(0)
@@ -214,7 +214,10 @@ test.describe("14. Working row", () => {
     await start("agents-tools")
     await expect(card(page, "design-epic")).toBeVisible()
     await page.evaluate(() => (location.hash = "#/d/demo:design-epic"))
-    await expect(header.filter({ hasText: "Working" })).not.toContainText("running shell")
+    // The one-line card shows the running task and no Working status row; the chevron opens the rows.
+    await expect(header.filter({ hasText: "Working" })).toHaveCount(0)
+    await expect(page.locator(`${WORKING_CARD}[data-tone]`)).toContainText("make test")
+    await page.getByRole("button", { name: "Expand tasks" }).click()
     await expect(page.getByRole("list", nav("Tasks"))).toContainText("make test")
   })
 })
@@ -263,12 +266,15 @@ test.describe("12. The auto-advance switch", () => {
     await composerMenu(page).click()
     await expect(autoSwitch(page, queueName("off"))).toBeEnabled()
     // The triangle points at the button: its centre lies inside the button's span.
-    const button = await composerMenu(page).boundingBox()
-    const tip = await page.locator("[data-part=arrow]").boundingBox()
-    expect(button && tip).toBeTruthy()
-    const tipMid = tip!.x + tip!.width / 2
-    expect(tipMid).toBeGreaterThanOrEqual(button!.x)
-    expect(tipMid).toBeLessThanOrEqual(button!.x + button!.width)
+    // The working card has its own arrow, so read the menu's. Zag places it a frame after the menu opens.
+    await expect(async () => {
+      const button = await composerMenu(page).boundingBox()
+      const tip = await page.getByRole("menu").locator("[data-part=arrow]").boundingBox()
+      expect(button && tip).toBeTruthy()
+      const tipMid = tip!.x + tip!.width / 2
+      expect(tipMid).toBeGreaterThanOrEqual(button!.x)
+      expect(tipMid).toBeLessThanOrEqual(button!.x + button!.width)
+    }).toPass({ timeout: 5_000 })
     await autoSwitch(page, queueName("off")).click()
     await closeMenu(page)
     await composerMenu(page).click()
@@ -378,7 +384,7 @@ test.describe("43. New session on a Design", () => {
     // A session that ends without a run-end: the failure banner starts a new one with no form.
     await stopSession(fixture, slug)
     await expect(failure).toContainText("Session ended")
-    await failure.getByRole("button", nav("New session")).click()
+    await failure.getByRole("button", nav("Restart")).click()
     await expect(page.getByRole("dialog")).toHaveCount(0)
     await expect(page.getByRole("textbox", nav("Epic slug"))).toHaveCount(0)
     await expect.poll(async () => (await sessionRows(fixture, slug)).length).toBe(4)

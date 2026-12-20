@@ -96,6 +96,18 @@ func TestNextPromptStore_WorkingStoresWaitingAndTypesNothing(t *testing.T) {
 	}
 }
 
+func TestNextPromptStore_BlockedStoresWaitingAndTypesNothing(t *testing.T) {
+	t.Parallel()
+	f := startPromptSession(t)
+	f.fixture().BlockOn(t, []string{"Run ls?", "1. Yes", "2. No"})
+	if res := f.webSend(t, wire.SessionPromptRequest{ID: f.id, Text: "after", SendNext: true}); res.Refused {
+		t.Fatalf("send next while blocked = %+v", res)
+	}
+	if next := f.storedNext(t); next["text"] != "after" || f.sentText(t, "after") {
+		t.Errorf("stored next = %v, typed = %v", next, f.sentText(t, "after"))
+	}
+}
+
 func TestNextPromptStore_PromptableSendsAtOnceWithoutStaleCheck(t *testing.T) {
 	t.Parallel()
 	f := startPromptSession(t)
@@ -135,17 +147,6 @@ func TestNextPromptStore_BackgroundOnlySendsAtOnce(t *testing.T) {
 
 func TestNextPromptStore_RefusalsStoreNothing(t *testing.T) {
 	t.Parallel()
-	t.Run("blocked", func(t *testing.T) {
-		t.Parallel()
-		f := startPromptSession(t)
-		f.fixture().BlockOn(t, []string{"Run ls?", "1. Yes", "2. No"})
-		if res := f.webSend(t, wire.SessionPromptRequest{ID: f.id, Text: "x", SendNext: true}); !res.Refused || res.Reason != wire.ReasonSessionNotIdle {
-			t.Errorf("blocked = %+v, want %s", res, wire.ReasonSessionNotIdle)
-		}
-		if next := f.storedNext(t); next != nil {
-			t.Errorf("stored %v", next)
-		}
-	})
 	t.Run("exited", func(t *testing.T) {
 		t.Parallel()
 		f := startPromptSession(t)

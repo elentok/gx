@@ -32,13 +32,6 @@ export function taskCounts(tasks: readonly SessionTask[]): TaskCounts {
   return c
 }
 
-/** "2 running · 6 ended", skipping a zero count. */
-export function countsText(c: TaskCounts): string {
-  return [c.running && `${c.running} running`, c.ended && `${c.ended} ended`]
-    .filter(Boolean)
-    .join(" · ")
-}
-
 /** "41s", "5m 12s", "1h 05m": the seconds drop out once an hour has passed. */
 export function formatElapsed(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000))
@@ -67,9 +60,10 @@ export function elapsedText(t: SessionTask, now: number): string {
         ? "failed"
         : `exit ${t.exit_code}`
       : mark === "killed"
-        ? "killed"
+        ? "Stopped"
         : undefined
-  return [lead, d].filter(Boolean).join(" · ")
+  // A stopped task has no duration worth showing.
+  return [lead, mark === "killed" ? undefined : d].filter(Boolean).join(" · ")
 }
 
 /** Running rows first, then the finished ones; each group keeps the server's launch order. */
