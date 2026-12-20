@@ -195,7 +195,9 @@ export function ImageViewer<T extends SessionChatImage = SessionChatImage>({
         ) : (
           <Box data-testid="viewer-image-placeholder" position="absolute" inset="4" bg="border" />
         )}
-        {mode === "edit" && imgStatus !== "failed" && imgStatus !== "uploading" && <ViewerHint />}
+        {mode === "edit" && atFit && imgStatus !== "failed" && imgStatus !== "uploading" && (
+          <ViewerHint />
+        )}
       </Box>
       <Box position="absolute" top="0" left="0" right="0" display="flex" flexDirection="column">
         <ViewerTopBar

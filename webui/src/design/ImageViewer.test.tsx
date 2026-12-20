@@ -79,6 +79,13 @@ test("Close and Escape both close", () => {
 
 // jsdom has no layout: the stage is 400x800 CSS px and every image is 1000x1000 natural px, at dpr 2.
 function zoomable() {
+  stubLayout()
+  open(3)
+  fireEvent.load(screen.getByRole("img"))
+  return screen.getByTestId("viewer-stage")
+}
+
+function stubLayout() {
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
     width: 400,
     height: 800,
@@ -106,9 +113,6 @@ function zoomable() {
       }
     },
   )
-  open(3)
-  fireEvent.load(screen.getByRole("img"))
-  return screen.getByTestId("viewer-stage")
 }
 
 const width = () => parseFloat(screen.getByRole("img").style.width)
@@ -492,6 +496,17 @@ test("the hint shows while editing a ready image, not read-only or failed", () =
   expect(screen.getByText("Upload failed. This image is not sent yet.")).toBeTruthy()
   cleanup()
   withStatus("ready", { mode: "readOnly" })
+  expect(screen.queryByText(hint)).toBeNull()
+})
+
+test("the hint shows at Fit only and hides at 100%", () => {
+  const hint = "Drag to pan · pinch or double-tap to zoom · ← → switch"
+  stubLayout()
+  withStatus("ready", { edit: { onRemove: () => {} } })
+  fireEvent.load(screen.getByRole("img"))
+  expect(screen.getByText(hint)).toBeTruthy()
+  fireEvent.click(fitButton())
+  expect(fitButton().textContent).toBe("100%")
   expect(screen.queryByText(hint)).toBeNull()
 })
 
