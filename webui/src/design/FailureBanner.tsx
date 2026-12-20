@@ -213,10 +213,14 @@ function FailureRow({
         <BannerFrame
           kind={failure.kind}
           borderColor="tone.deadlocked.fg"
+          // The mock's red banner: a 10% tint, 14px corners, 14px text.
+          bg="color-mix(in srgb, var(--chakra-colors-tone-paused-fg) 10%, transparent)"
+          borderRadius="14px"
+          fontSize="sm"
           flexDirection="column"
-          gap="2"
+          gap="1.5"
         >
-          <Box display="flex" flexDirection="column" gap="1" minW="0">
+          <Box display="flex" flexDirection="column" gap="0.5" minW="0">
             <Text fontWeight="600">{failure.label}</Text>
             {(failure.text || (failure.kind === FailureKindCrashed && onRestart)) && (
               <Text fontSize="sm" color="text.muted">

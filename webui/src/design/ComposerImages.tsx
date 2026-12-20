@@ -16,6 +16,7 @@ import { MSG_MAX_IMAGES } from "./imageLimits"
 import { HeaderBand } from "../ui/expandable-text/PromptBox"
 import { ImageViewer, UNDO_MS } from "./ImageViewer"
 import { ROW_PAD } from "./sendSlot"
+import { RefusalLine } from "./RefusalLine"
 import { ViewerToast } from "./ViewerParts"
 import type { ComposerImages as State } from "./useComposerImages"
 
@@ -30,8 +31,8 @@ function lineText(state: State): { text: string; red: boolean } | undefined {
     return {
       text:
         failed === 1
-          ? "1 image failed. Remove it or retry before sending."
-          : `${failed} images failed. Remove them or retry before sending.`,
+          ? "1 image failed to upload. Retry or remove it to send."
+          : `${failed} images failed to upload. Retry or remove them to send.`,
       red: true,
     }
   }
@@ -97,7 +98,10 @@ function ImageBadge({
         borderRadius="12px"
         bg="surface.raised"
         borderWidth="1px"
-        borderColor={failed ? "tone.deadlocked.fg" : "border"}
+        // A failure shows on the badge only; the frame stays the card's line colour.
+        borderColor="border"
+        fontSize="sm"
+        fontWeight="600"
         bgImage={first.url ? `url(${first.url})` : undefined}
         bgSize="cover"
         bgPos="center"
@@ -179,8 +183,7 @@ export function AttachButton({
   buttonRef?: Ref<HTMLButtonElement>
   onClick: () => void
 }) {
-  // Square and as tall as Send beside it.
-  const side = "44px"
+  // The mock's plain paperclip: 32px wide and as tall as Send beside it.
   const icon = useAttachIcon()
   return (
     <Button
@@ -190,7 +193,7 @@ export function AttachButton({
       tone="muted"
       aria-label="Add image"
       title={icon ? "Add image" : undefined}
-      {...(icon ? { w: side, h: side, px: "0", justifyContent: "center" } : {})}
+      {...(icon ? { w: "32px", minW: "32px", h: "44px", px: "0", justifyContent: "flex-start" } : {})}
       flex="none"
       onClick={onClick}
     >
@@ -254,22 +257,26 @@ export function ComposerImages({
   }
   const line = lineText(state)
   const inset = typeof children === "function"
-  const status = line && (
-    <Box fontSize="sm" color={line.red ? "tone.deadlocked.fg" : "text.dim"}>
+  // A failure is the boxed red line above the row; progress stays a dim line in it.
+  const alert = line?.red && <RefusalLine text={line.text} icon={false} />
+  const status = line && !line.red && (
+    <Box fontSize="sm" color="text.dim">
       {line.text}
     </Box>
   )
   const row = (
-    // The row is the one place that spaces the bottom row. Outside the box it cancels the column gap above it.
+    // The row is the one place that spaces the bottom row.
     <Box
       data-composer-row=""
       display="flex"
       gap={inset ? "1" : "2"}
       alignItems="center"
       {...ROW_PAD}
-      {...(inset ? {} : { mt: "-3" })}
     >
-      {!hideAttach && <AttachButton buttonRef={attach} onClick={() => input.current?.click()} />}
+      {/* The thumbnail takes the paperclip's place; Add image moves into the viewer. */}
+      {!hideAttach && state.images.length === 0 && (
+        <AttachButton buttonRef={attach} onClick={() => input.current?.click()} />
+      )}
       <ImageBadge
         state={state}
         onAdd={() => input.current?.click()}
@@ -296,7 +303,6 @@ export function ComposerImages({
     <Box
       display="flex"
       flexDirection="column"
-      gap="3"
       {...(fill ? { flex: "1", minH: "0" } : {})}
       onPaste={onPaste}
       onDragOver={onDragOver}
@@ -306,6 +312,7 @@ export function ComposerImages({
       {inset ? (
         children(
           <>
+            {alert}
             {status}
             {row}
           </>,
@@ -318,7 +325,12 @@ export function ComposerImages({
         children
       )}
       {footer}
-      {phone && !inset && status}
+      {!inset && alert}
+      {phone && !inset && status && (
+        <Box px="12px" pt="6px">
+          {status}
+        </Box>
+      )}
       {!inset && row}
     </Box>
   )

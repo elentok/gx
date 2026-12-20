@@ -23,14 +23,23 @@ export function HeaderBand({ children }: { children: ReactNode }) {
       py="6px"
       pl="10px"
       pr="8px"
+      fontSize="sm"
       bg="color-mix(in srgb, {colors.text} 3%, transparent)"
-      borderTopRadius="16px"
+      // The card's 16px radius less its 1px border, so the tint never pokes past the corners.
+      borderTopRadius="15px"
       borderBottomWidth="1px"
-      borderColor="hairline"
+      borderColor="border"
     >
       {children}
     </Box>
   )
+}
+
+const growArea = `& textarea[${PROMPT_BOX_ATTR}]`
+/** The mock's composer text: 10px above and below a 24px line, 6px under the band. */
+const growCss = {
+  [growArea]: { marginTop: "6px", height: "44px", paddingTop: "10px", paddingBottom: "10px", lineHeight: "24px" },
+  [`${growArea}:focus, ${growArea}:not(:placeholder-shown)`]: { height: "112px" },
 }
 
 /** Runs `submit` on Cmd/Ctrl+Enter; plain Enter stays a newline. */
@@ -77,6 +86,8 @@ interface FieldProps {
   mockPart?: string
   /** What the large editor shows as a card: a header band and a bottom row. Leave out for the plain editor. */
   editorCard?: { headerBand: ReactNode; bottom: ReactNode }
+  /** A composer card's text: one 44px line while empty and blurred, 112px once focused or filled. */
+  grow?: boolean
 }
 
 /** The one prompt box: a textarea with an expand button that opens a large editor on the same text. The parent owns the text; there is no copy and no save step. */
@@ -171,6 +182,7 @@ function Field({
   actions,
   mockPart,
   editorCard,
+  grow,
 }: Omit<FieldProps, "completion"> & { menu?: EditorMenu }) {
   const big = useBigPrompt()
   const effectiveRows = big ? (rows ?? 2) * 2 : (rows ?? 2)
@@ -224,11 +236,11 @@ function Field({
     <chakra.button
       type="button"
       data-mock-part="expand-button"
-      w={header ? "28px" : "36px"}
-      h={header ? "28px" : "36px"}
+      w={header ? "32px" : "36px"}
+      h={header ? "32px" : "36px"}
       borderRadius="control"
       bg={header ? "transparent" : raised}
-      color="text.muted"
+      color={header ? "text.dim" : "text.muted"}
       display="flex"
       alignItems="center"
       justifyContent="center"
@@ -263,12 +275,15 @@ function Field({
       position="relative"
       display="flex"
       flexDirection="column"
-      bg={raised}
+      // A bare box is see-through: a square background would poke past the card's rounded corners.
+      bg={bare ? "transparent" : raised}
       borderRadius={bare ? undefined : radius}
       boxShadow={bare ? undefined : "inset 0 0 0 1px {colors.hairline}"}
       css={
         bare
-          ? undefined
+          ? grow
+            ? growCss
+            : undefined
           : {
               [`&:has(textarea[${PROMPT_BOX_ATTR}]:focus-visible), &:has(.cm-editor.cm-focused)`]: {
                 boxShadow: `${ringShadow} !important`,

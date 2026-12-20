@@ -3,12 +3,15 @@ import { LuX } from "react-icons/lu"
 
 import { Button } from "../ui/button/Button"
 
-/** The red line under a refused send, with Retry. Leave `onRetry` out when no tracked send can run again. */
+/** The boxed red line under a refused send, with Retry, or over the row for failed images. Leave `onRetry` out when no tracked send can run again. */
 export function RefusalLine({
   text,
   onRetry,
   retryDisabled,
+  icon = true,
 }: {
+  /** The refused-send line leads with an ✕; the image-failure line has none. */
+  icon?: boolean
   text: string
   onRetry?: () => void
   retryDisabled?: boolean
@@ -27,7 +30,7 @@ export function RefusalLine({
       color="tone.paused.fg"
       bg="color-mix(in srgb, var(--chakra-colors-tone-paused-fg) 10%, transparent)"
     >
-      <LuX size={16} aria-hidden="true" />
+      {icon && <LuX size={16} aria-hidden="true" />}
       <Box as="span" flex="1">
         {text}
       </Box>

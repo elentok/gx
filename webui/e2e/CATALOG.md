@@ -142,8 +142,8 @@ failed and a killed task) and `waiting busy design` (linked to `composer-ask-bus
 bg-progress `claude` task list: one done, one failed, one killed) and `working long model` (Working, queued note with an
 image, the long model). A refused send has no server state: it answers a send. A check makes one by opening a session
 page, sending from the CLI (`gx agents prompt`) so the transcript moves, then sending from the page, whose message is
-stale. The session's `Composer off` line on the Agents page for a Design is product behaviour (gx-driven agents are
-locked until a person turns the composer on), not a fixture default.
+stale. The session's locked line ("gx is driving this session") on the Agents page for a Design is product behaviour
+(gx-driven agents are locked until a person turns the composer on), not a fixture default.
 `draft-history` (project `demo`, plus project `other`) seeds the Draft history before the server starts, with the real
 store, and holds the pages and sessions the Draft history popup flow opens: a Design draft with the idea "Idea of the
 history draft page", a chat draft named `history-chat-draft` with the brief "Brief of the history chat draft", an idle

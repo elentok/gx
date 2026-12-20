@@ -67,7 +67,7 @@ export function FooterLine({
       display="flex"
       alignItems="center"
       gap="2"
-      fontSize="xs"
+      fontSize="sm"
       color="text.dim"
     >
       <Flex align="center" gap="2" flex="1" minW="0">
@@ -78,7 +78,8 @@ export function FooterLine({
           truncate
           minW="0"
           flexShrink="1"
-          color="text"
+          // The mock's model name is dim like the chips, not white.
+          color="text.dim"
           fontWeight="normal"
         >
           {harness && (

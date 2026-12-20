@@ -1,6 +1,6 @@
 import { Box, chakra, Spinner as ChakraSpinner, Popover, Portal, Text } from "@chakra-ui/react"
 import { useContext, useEffect, useState, type ReactNode } from "react"
-import { LuBot, LuCheck, LuChevronRight, LuFile, LuTerminal } from "react-icons/lu"
+import { LuBot, LuCheck, LuChevronDown, LuChevronRight, LuFile, LuTerminal } from "react-icons/lu"
 import type { SessionChatResponse, SessionTask } from "../generated/server"
 import { subagentHref } from "../hrefs"
 import { SubagentOriginContext } from "../subagentOrigin"
@@ -102,7 +102,7 @@ type Tone = "waiting" | "paused" | "running" | "muted"
 const TONE_BG: Record<Tone, string> = {
   waiting: "color-mix(in srgb, var(--chakra-colors-tone-waiting-fg) 12%, transparent)",
   paused: "color-mix(in srgb, var(--chakra-colors-tone-paused-fg) 10%, transparent)",
-  running: "surface.raised",
+  running: "tone.running.bg",
   muted: "surface.raised",
 }
 
@@ -137,6 +137,9 @@ function LeadRow({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   )
 }
 
+/** The mock's card label: 12px mono at weight 500, like a command line. */
+const MONO_LABEL = { fontFamily: "mono", fontSize: "xs", fontWeight: "500" } as const
+
 function RunningLead({
   icon,
   running,
@@ -148,12 +151,13 @@ function RunningLead({
 }) {
   return (
     <LeadRow icon={icon}>
-      <Text as="span" {...ELLIPSIS}>
+      <Text as="span" {...ELLIPSIS} {...MONO_LABEL}>
         {running.length === 1 ? running[0]!.label : `${running.length} running`}
       </Text>
       <Text
         as="span"
         fontSize="xs"
+        fontFamily="mono"
         color="text.dim"
         whiteSpace="nowrap"
         css={{ fontVariantNumeric: "tabular-nums" }}
@@ -450,8 +454,8 @@ function SessionWorkingCard({
       title={hint}
       onClick={toggle}
     >
-      <Box as="span" aria-hidden="true" rotate={open ? "90deg" : "0deg"}>
-        <LuChevronRight />
+      <Box as="span" aria-hidden="true" rotate={open ? "180deg" : "0deg"}>
+        <LuChevronDown />
       </Box>
     </Button>
   )
@@ -467,7 +471,7 @@ function SessionWorkingCard({
     tone === "waiting" || tone === "paused" ? (
       <LeadDot label={tone === "waiting" ? "waiting" : "failed"} tone={tone} />
     ) : tone === "running" ? (
-      <ChakraSpinner size="sm" flexShrink="0" />
+      <ChakraSpinner size="sm" flexShrink="0" color="tone.running.fg" />
     ) : null
   const lead = waiting ? (
     <LeadRow icon={icon}>
@@ -483,7 +487,7 @@ function SessionWorkingCard({
     </Box>
   ) : (
     <LeadRow icon={icon}>
-      <Text as="span" {...ELLIPSIS}>
+      <Text as="span" {...ELLIPSIS} {...MONO_LABEL}>
         {working ? "Working" : "Tasks"}
       </Text>
     </LeadRow>

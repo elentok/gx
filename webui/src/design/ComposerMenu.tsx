@@ -134,14 +134,14 @@ export function ComposerMenu({
           tone="muted"
           aria-label="Composer menu"
           title="Composer menu"
-          w="28px"
-          h="28px"
+          w="32px"
+          h="32px"
           minW="0"
           px="0"
           justifyContent="center"
           flex="none"
         >
-          <LuEllipsis size={18} />
+          <LuEllipsis size={18} color="var(--chakra-colors-text-dim)" />
         </Button>
       }
     />

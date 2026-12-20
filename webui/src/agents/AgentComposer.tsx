@@ -6,7 +6,7 @@ import { codexSkillHint } from "../design/chat"
 import { FooterLine } from "../design/FooterLine"
 import { ComposerCard } from "../design/ComposerCard"
 import { AttachButton, ComposerImages, useAttach } from "../design/ComposerImages"
-import { ROW_PAD, SendHint, sendPill, sendPlain, sendSquare } from "../design/sendSlot"
+import { ROW_PAD, SendHint, sendPill, sendPlain, sendSquare, STOP_PILL } from "../design/sendSlot"
 import { InterruptControl } from "../design/InterruptControl"
 import { NextPromptStrip } from "../design/NextPromptStrip"
 import { MovedNote } from "../design/MovedNote"
@@ -160,7 +160,7 @@ export function AgentComposer({
     <InterruptControl
       connected={connected}
       pending={pending}
-      buttonProps={{ ...sendPill, h: "36px", minW: "36px", px: "2.5" }}
+      buttonProps={STOP_PILL}
       onConfirmOpen={onInterruptConfirm}
       onInterrupt={() => write(() => interrupt({ id: session.id, state: stateToken(session) }))}
     />
@@ -213,6 +213,7 @@ export function AgentComposer({
         rows={wide ? 3 : 2}
         mockPart="prompt-box"
         bare
+        grow
         label="Message"
         name="chat-message"
         title={`Message to ${session.name || session.id}`}
@@ -220,7 +221,7 @@ export function AgentComposer({
         value={text}
         onChange={edit}
         onSubmit={onSubmit}
-        note={line ?? null}
+        note={line ?? undefined}
         header={(expand) => (
           <FooterLine
             session={session}

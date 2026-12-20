@@ -74,7 +74,7 @@ test.each<[LoginHold, string, string]>([
     expect(header.getByText(label)).toBeTruthy()
     expect(header.getByRole("img", { name: label }).textContent).toBe("⏸")
     expect(await screen.findByText(line, { selector: ":not(header *)" })).toBeTruthy()
-    expect(screen.queryByText("Composer off")).toBeNull()
+    expect(screen.queryByText("gx is driving this session. Turn on to type here.")).toBeNull()
     expect(screen.queryByRole("button", { name: "Turn on composer" })).toBeNull()
     await type("hi")
     expect(sendButton().disabled).toBe(true)
@@ -83,7 +83,7 @@ test.each<[LoginHold, string, string]>([
     expect(screen.queryByRole("img", { name: "Actionable" })).toBeNull()
 
     setSessions([free])
-    expect(await screen.findByText("Composer off")).toBeTruthy()
+    expect(await screen.findByText("gx is driving this session. Turn on to type here.")).toBeTruthy()
     expect(header.getByText("Idle")).toBeTruthy()
     expect(screen.queryByText(line)).toBeNull()
   },
@@ -124,7 +124,7 @@ test("an old Triage session keeps its Triage label on its Agents page and has no
     chatOf(chat()),
   )
   await screen.findByRole("heading", { name: /one/ })
-  expect(await screen.findByText("Composer off")).toBeTruthy()
+  expect(await screen.findByText("gx is driving this session. Turn on to type here.")).toBeTruthy()
   expect(screen.queryByRole("link", { name: /Open triage page/ })).toBeNull()
   expect(screen.queryByRole("link", { name: /Open design page/ })).toBeNull()
 })
@@ -833,7 +833,7 @@ test.each([false, true])(
 test("a locked phone composer keeps the chat's Working status", async () => {
   fakeKeyboard()
   render([{ ...working(), queue: true }], "/agents/s-1", true, chatOf(chat()))
-  expect(await screen.findByText("Composer off")).toBeTruthy()
+  expect(await screen.findByText("gx is driving this session. Turn on to type here.")).toBeTruthy()
   const status = await screen.findByRole("status")
   expect(status.textContent).toBe("Working")
   const composer = screen.getByRole("form", { name: "Composer" })

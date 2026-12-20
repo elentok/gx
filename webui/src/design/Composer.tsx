@@ -41,7 +41,7 @@ import { LuArrowRight, LuArrowUp, LuMaximize2 } from "react-icons/lu"
 import { RefusalLine } from "./RefusalLine"
 import { refusalText } from "../useWrite"
 import { FooterLine } from "./FooterLine"
-import { ROW_PAD, SendHint, sendPill, sendPlain, sendSquare } from "./sendSlot"
+import { ROW_PAD, SendHint, sendPill, sendPlain, sendSquare, STOP_PILL } from "./sendSlot"
 import { InterruptControl } from "./InterruptControl"
 import { WorkingCard } from "./WorkingCard"
 import type { WorkingStep } from "./WorkingRow"
@@ -363,7 +363,7 @@ export function Composer({
           <InterruptControl
             connected={connected}
             pending={pending}
-            buttonProps={{ ...sendPill, h: "36px", minW: "36px", px: "2.5" }}
+            buttonProps={STOP_PILL}
             onInterrupt={() =>
               write(() => interrupt({ id: session.id, state: stateToken(session) }))
             }
@@ -442,12 +442,12 @@ export function Composer({
               tone="muted"
               aria-label="Expand the message box"
               data-mock-part="expand-button"
-              w="28px"
-              h="28px"
+              w="32px"
+              h="32px"
               px="0"
               onClick={() => setOpen(true)}
             >
-              <LuMaximize2 size={16} aria-hidden="true" />
+              <LuMaximize2 size={16} aria-hidden="true" color="var(--chakra-colors-text-dim)" />
             </Button>,
           )
         }
@@ -505,6 +505,7 @@ export function Composer({
               rows={3}
               mockPart="prompt-box"
               bare
+              grow
               label="Message"
               name="design-note"
               title={inRound ? "Note on this round" : "Message to the agent"}
@@ -523,7 +524,7 @@ export function Composer({
                 setText(v)
               }}
               onSubmit={onSubmit}
-              note={hint ? { text: hint } : null}
+              note={hint ? { text: hint } : undefined}
               header={band}
               editorCard={{
                 headerBand: <FooterLine session={session} actions={composerMenu} />,

@@ -119,10 +119,9 @@ test("inset image actions retain status, file input, paste and drop", () => {
   )
   const prompt = within(screen.getByRole("group", { name: "Prompt" }))
   expect(prompt.getByRole("button", { name: "1 image. Review images" })).toBeTruthy()
+  // The thumbnail takes the paperclip's place; Add image lives in the viewer then.
+  expect(prompt.queryByRole("button", { name: "Add image" })).toBeNull()
   const input = prompt.getByTestId("image-input")
-  const clickInput = vi.spyOn(input, "click")
-  fireEvent.click(prompt.getByRole("button", { name: "Add image" }))
-  expect(clickInput).toHaveBeenCalledOnce()
   const file = png()
   fireEvent.change(input, { target: { files: [file] } })
   const textarea = prompt.getByRole("textbox", { name: "Message" })
@@ -188,7 +187,7 @@ test("a failed image turns the badge into a red ! and the line names what blocks
   )
   const badge = screen.getByRole("button", { name: "2 images, one failed. Review images" })
   expect(badge.textContent).toBe("!")
-  const line = screen.getByText("1 image failed. Remove it or retry before sending.")
+  const line = screen.getByText("1 image failed to upload. Retry or remove it to send.")
   expect(getComputedStyle(line).color).not.toBe(getComputedStyle(document.body).color)
 })
 
@@ -218,7 +217,7 @@ test("a refused tile counts as failed in the line and turns it red", () => {
   render(
     state([ready("a"), { key: "b", state: "uploading", canRetry: false }, refused], { failed: 0 }),
   )
-  const line = screen.getByText("1 image failed. Remove it or retry before sending.")
+  const line = screen.getByText("1 image failed to upload. Retry or remove it to send.")
   expect(getComputedStyle(line).color).not.toBe(getComputedStyle(document.body).color)
 })
 

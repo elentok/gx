@@ -246,14 +246,12 @@ const ok = { refused: false } as Awaited<ReturnType<PostPrompt>>
 const cmdEnter = (el: HTMLElement, mod: "metaKey" | "ctrlKey" = "metaKey") =>
   fireEvent.keyDown(el, { key: "Enter", [mod]: true })
 
-test("the placeholder is neutral (iOS reads names as contact fields) and no hairline tops the composer", () => {
+test("the placeholder is neutral (iOS reads names as contact fields) and the card has the mock's 1px border", () => {
   render()
   const field = box() as HTMLTextAreaElement
   expect(field.placeholder).toBe("Message")
   for (const text of [field.placeholder, field.name, "Message"]) expect(text).not.toMatch(/name/i)
-  expect(getComputedStyle(screen.getByRole("form", { name: "Composer" })).borderTopWidth).not.toBe(
-    "1px",
-  )
+  expect(getComputedStyle(screen.getByRole("form", { name: "Composer" })).borderTopWidth).toBe("1px")
 })
 
 test("Cmd or Ctrl+Enter sends like the Send button", async () => {
@@ -366,7 +364,7 @@ test("Send stays off while an image failed", async () => {
   render()
   fireEvent.change(box(), { target: { value: "hi" } })
   fireEvent.change(screen.getByTestId("image-input"), { target: { files: [pngFile()] } })
-  await screen.findByText("1 image failed. Remove it or retry before sending.")
+  await screen.findByText("1 image failed to upload. Retry or remove it to send.")
   expect((send() as HTMLButtonElement).disabled).toBe(true)
 })
 
@@ -480,19 +478,21 @@ test("the band comes before the text box in the card", () => {
 })
 
 test.each([false, true])(
-  "with wide %s Send is a filled round 36px button, Send next a 44px square, Interrupt is a pill",
+  "with wide %s Send and Send next are filled 44px squares, Interrupt is a pill",
   (wide) => {
     const part = (name: string) => screen.getByRole("button", { name })
     render({ s: chat(), wide })
     expect(getComputedStyle(part("Add image")).height).toBe("44px")
-    expect(getComputedStyle(part("Send")).height).toBe("36px")
-    expect(getComputedStyle(part("Send")).width).toBe("36px")
-    expect(part("Send").getAttribute("data-send-slot")).toBe("round")
+    expect(getComputedStyle(part("Add image")).width).toBe("32px")
+    expect(getComputedStyle(part("Send")).height).toBe("44px")
+    expect(getComputedStyle(part("Send")).width).toBe("44px")
+    expect(getComputedStyle(part("Send")).borderRadius).toBe("12px")
+    expect(part("Send").getAttribute("data-send-slot")).toBe("square")
     expect(part("Send").getAttribute("data-emphasis")).toBe("main")
     cleanup()
     render({ s: chat({ status: { state: "working" } as SessionInfo["status"] }), wide })
-    // Stop sits in the working card, a 36px pill.
-    expect(getComputedStyle(part("Stop")).height).toBe("36px")
+    // Stop sits in the working card, the mock's 32px outlined pill.
+    expect(getComputedStyle(part("Stop")).height).toBe("32px")
     expect(getComputedStyle(part("Send next")).height).toBe("44px")
     expect(getComputedStyle(part("Send next")).borderRadius).toBe("12px")
     expect(part("Stop").getAttribute("data-send-slot")).toBe("pill")
@@ -801,7 +801,7 @@ test("the strip shows above the locked card when the composer is off", () => {
     </ConnectionContext.Provider>,
   )
   expect(screen.getByRole("group", { name: "Next prompt" })).toBeTruthy()
-  expect(screen.getByText("Composer off")).toBeTruthy()
+  expect(screen.getByText("gx is driving this session. Turn on to type here.")).toBeTruthy()
 })
 
 test("a held Next prompt shows Send now before Edit and Cancel only while promptable", async () => {
@@ -951,7 +951,7 @@ test("the phone Working composer puts its actions below the metadata and Interru
   ).getByRole("button", { name: "Stop" })
   expect(status.textContent).toBe("Working")
   expect(interrupt.textContent).toBe("Stop")
-  expect(getComputedStyle(interrupt).height).toBe("36px")
+  expect(getComputedStyle(interrupt).height).toBe("32px")
   expect(composer.contains(screen.getByRole("group", { name: "Next prompt" }))).toBe(false)
   expect(getComputedStyle(screen.getByRole("button", { name: "Edit" })).height).not.toBe("44px")
   expect(next.disabled).toBe(true)
@@ -995,7 +995,7 @@ test("the mobile toolbar stays in place when Send next becomes Send", async () =
   expect(screen.getByTestId("phone-send-row")).toBe(toolbar)
   expect(within(toolbar).getByRole("button", { name: "Add image" })).toBe(attach)
   expect(within(toolbar).getByRole("button", { name: "Send" })).toBe(send)
-  expect(send.getAttribute("data-send-slot")).toBe("round")
+  expect(send.getAttribute("data-emphasis")).toBe("main")
   expect(screen.queryByRole("button", { name: "Stop" })).toBeNull()
   expect(box()).toHaveProperty("value", "Keep this draft")
   fireEvent.click(send)

@@ -46,7 +46,7 @@ export function InterruptPopover({
             bg="surface.raised"
             borderWidth="1px"
             borderColor="border"
-            borderRadius="box"
+            borderRadius="14px"
             boxShadow="lg"
             color="text"
             w="min(320px, calc(100vw - 32px))"
@@ -55,28 +55,24 @@ export function InterruptPopover({
             <Popover.Arrow>
               <Popover.ArrowTip borderColor="border" />
             </Popover.Arrow>
-            <Box px="4" pt="3" pb="2">
-              <Text fontWeight="600">Stop the agent?</Text>
-              <Text fontSize="sm" color="text.dim">
-                This ends its current turn. The session stays open and queued messages stay.
+            {/* The mock's .pop: 10px padding, the text, then the buttons with no divider. */}
+            <Box px="10px" pt="10px">
+              <Text fontWeight="600" fontSize="md" mb="1">
+                Stop the agent?
+              </Text>
+              <Text fontSize="sm" color="text.dim" mb="10px">
+                It stops the current work. Your queued messages stay.
               </Text>
             </Box>
-            <Box
-              px="4"
-              py="3"
-              borderTopWidth="1px"
-              borderColor="border"
-              display="flex"
-              justifyContent="flex-end"
-              gap="2"
-            >
-              <Button ref={cancel} size="sm" emphasis="secondary" onClick={onClose}>
+            <Box px="10px" pb="10px" display="flex" justifyContent="flex-end" gap="2">
+              <Button ref={cancel} h="36px" px="14px" emphasis="secondary" onClick={onClose}>
                 Keep working
               </Button>
               <Button
                 ref={confirm}
-                size="sm"
-                tone="deadlocked"
+                h="36px"
+                px="14px"
+                tone="paused"
                 disabled={disabled}
                 onClick={onConfirm}
               >

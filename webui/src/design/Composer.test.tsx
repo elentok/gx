@@ -246,15 +246,16 @@ test("a plain message posts its text with the last message id", async () => {
 })
 
 test.each([true, false])(
-  "with wide %s plain Send is a filled round 36px button and the row has 14px above, 10px around",
+  "with wide %s plain Send is a filled 44px square and the row has 14px above, 10px around",
   async (wide) => {
     render({ wide })
     await openNote()
     const send = screen.getByRole("button", { name: "Send" })
-    expect(send.getAttribute("data-send-slot")).toBe("round")
+    expect(send.getAttribute("data-send-slot")).toBe("square")
     expect(send.getAttribute("data-emphasis")).toBe("main")
-    expect(getComputedStyle(send).width).toBe("36px")
-    expect(getComputedStyle(send).height).toBe("36px")
+    expect(getComputedStyle(send).width).toBe("44px")
+    expect(getComputedStyle(send).height).toBe("44px")
+    expect(getComputedStyle(send).borderRadius).toBe("12px")
     const row = document.querySelector<HTMLElement>("[data-composer-row]")!
     const s = getComputedStyle(row)
     expect([s.paddingTop, s.paddingLeft, s.paddingRight, s.paddingBottom]).toEqual([
@@ -338,13 +339,15 @@ test("the Composer form is the shared composer card", async () => {
   expect(form.hasAttribute("data-composer-card")).toBe(true)
 })
 
-test("the card has a 16px radius and a 760px cap; the note area has 12px side padding", async () => {
+test("the card has a 16px radius, a 1px border and a 760px cap; no empty note row", async () => {
   render({ post: vi.fn<PostPrompt>(async () => ok) })
   await openNote()
   const form = screen.getByRole("form", { name: "Composer" })
   expect(form.getAttribute("data-card-radius")).toBe("16")
   expect(form.getAttribute("data-card-max-width")).toBe("760")
-  expect(form.querySelector("[data-note-area]")?.getAttribute("data-pad-x")).toBe("12")
+  expect(getComputedStyle(form).borderTopWidth).toBe("1px")
+  // The mock has no helper row under the text until there is something to say.
+  expect(form.querySelector("[data-note-area]")).toBeNull()
 })
 
 test("opening the composer focuses the Message textarea", async () => {
@@ -1700,18 +1703,21 @@ test("images: a failed upload keeps Send off", async () => {
   render({})
   fireEvent.change(await openNote(), { target: { value: "hi" } })
   fireEvent.change(screen.getByTestId("image-input"), { target: { files: [pngFile()] } })
-  await screen.findByText("1 image failed. Remove it or retry before sending.")
+  await screen.findByText("1 image failed to upload. Retry or remove it to send.")
   expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true)
 })
 
-test("images: busy keeps Add working and the note enabled, and Interrupt shows", async () => {
+test("images: busy keeps the thumbnail working and the note enabled, and Interrupt shows", async () => {
   draftImages("i1")
   render({ state: "working" })
   await screen.findByRole("button", { name: "Stop" })
   expect(screen.queryByRole("button", { name: "Send" })).toBeNull()
-  expect((screen.getByRole("button", { name: "Add image" }) as HTMLButtonElement).disabled).toBe(
-    false,
-  )
+  // The thumbnail replaces Add image; it opens the viewer, which has Add.
+  expect(screen.queryByRole("button", { name: "Add image" })).toBeNull()
+  expect(
+    (screen.getByRole("button", { name: /^1 image\. Review images$/ }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(false)
   expect(((await screen.findByLabelText("Message")) as HTMLTextAreaElement).disabled).toBe(false)
 })
 

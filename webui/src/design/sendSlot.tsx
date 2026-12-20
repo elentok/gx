@@ -25,17 +25,11 @@ export const sendSquare: ButtonProps = {
   "data-send-radius": String(SEND_RADIUS),
 }
 
-/** Plain Send: the mock's filled round 36px button (disabled dims it, it never turns outlined). */
+/** Plain Send: the spec's filled 44px rounded square (disabled dims it to .4, it never turns outlined). */
 export const sendPlain: ButtonProps = {
-  tone: "running",
+  ...sendSquare,
   emphasis: "main",
-  w: "36px",
-  h: "36px",
-  px: "0",
-  justifyContent: "center",
-  borderRadius: "full",
-  flex: "none",
-  "data-send-slot": "round",
+  _disabled: { opacity: 0.4, cursor: "default", pointerEvents: "none" },
 }
 
 /** Every labelled action (Continue, Send answers, Send next, Interrupt): a pill with Send's radius. */
@@ -60,4 +54,16 @@ export function SendHint() {
       {isMac() ? "⌘↵ to send" : "Ctrl+↵ to send"}
     </Text>
   )
+}
+
+/** The working card's Stop: the mock's 32px outlined pill on the card's tint, not a filled button. */
+export const STOP_PILL: ButtonProps = {
+  ...sendPill,
+  h: "32px",
+  minW: "32px",
+  px: "10px",
+  gap: "6px",
+  fontSize: "sm",
+  bg: "transparent",
+  borderColor: "border",
 }

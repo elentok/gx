@@ -11,8 +11,8 @@ const ringShadow = "0 0 0 3px color-mix(in srgb, {colors.tone.running.fg} 22%, t
 
 // The one sticky frame both the Design and the Chat composer render. The outer
 // box is the sticky strip, with the phone inset clear of the screen's rounded
-// corner; the card inside draws the border and the focus ring, so the text box
-// inside it never shows a square outline of its own.
+// corner; the card inside draws the 1px border and the focus ring, so the text box
+// inside it never shows a square outline or background of its own.
 export function ComposerCard({
   rootRef,
   mockPart,
@@ -96,16 +96,19 @@ export function ComposerCard({
         data-mock-part={mockPart}
         display={hideBox ? "none" : "flex"}
         flexDirection="column"
-        gap="2"
         w="full"
         maxW={CARD_MAX_WIDTH}
         mx="auto"
         borderRadius={`${CARD_RADIUS}px`}
         bg="surface.raised"
-        boxShadow="inset 0 0 0 1px {colors.hairline}"
+        borderWidth="1px"
+        borderColor="border"
+        // No `overflow: hidden`: the command menu opens above the card. The parts inside are
+        // transparent and round their own top corners instead.
         css={{
           [`&:has(textarea[${PROMPT_BOX_ATTR}]:focus-visible), &:has(.cm-editor.cm-focused)`]: {
-            boxShadow: `inset 0 0 0 1px {colors.tone.running.fg}, ${ringShadow} !important`,
+            borderColor: "tone.running.fg",
+            boxShadow: `${ringShadow} !important`,
           },
         }}
       >

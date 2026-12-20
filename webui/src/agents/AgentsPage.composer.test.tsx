@@ -416,7 +416,7 @@ test.each(driven)("a $kind agent opens with the composer off; confirm turns it o
   prompts.length = 0
   stubPrompt(accepted)
   render([session("s-1", "p", c.over)], "/agents/s-1", true, chatOf(chat()))
-  expect(await screen.findByText("Composer off")).toBeTruthy()
+  expect(await screen.findByText("gx is driving this session. Turn on to type here.")).toBeTruthy()
   expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull()
   expect(screen.queryByRole("button", { name: "Send" })).toBeNull()
   fireEvent.click(screen.getByRole("button", { name: "Turn on composer" }))
@@ -426,7 +426,7 @@ test.each(driven)("a $kind agent opens with the composer off; confirm turns it o
   fireEvent.click(dialog.getByRole("button", { name: "Turn on composer" }))
   await type("hi")
   await vi.waitFor(() => expect(sendButton().disabled).toBe(false))
-  expect(screen.queryByText("Composer off")).toBeNull()
+  expect(screen.queryByText("gx is driving this session. Turn on to type here.")).toBeNull()
   fireEvent.click(sendButton())
   await vi.waitFor(() =>
     expect(prompts).toEqual([expect.objectContaining({ id: "s-1", text: "hi" })]),
@@ -438,7 +438,7 @@ test("Cancel keeps a Queue agent's composer off", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Turn on composer" }))
   fireEvent.click(await screen.findByRole("button", { name: "Cancel" }))
   expect(screen.queryByRole("dialog")).toBeNull()
-  expect(screen.getByText("Composer off")).toBeTruthy()
+  expect(screen.getByText("gx is driving this session. Turn on to type here.")).toBeTruthy()
   expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull()
 })
 
