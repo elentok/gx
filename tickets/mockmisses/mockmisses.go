@@ -59,7 +59,7 @@ func Misses(projectDir, mapName, body string) []string {
 				section, named, expectedMockPath(projectDir, mapName, ref)))
 		}
 		if section == mockCheckSection {
-			misses = append(misses, nameMisses(schema.Section(body, section), files)...)
+			misses = append(misses, nameMisses(projectDir, schema.Section(body, section), files)...)
 		}
 	}
 	return misses
@@ -69,6 +69,9 @@ func Misses(projectDir, mapName, body string) []string {
 // line, and every path under a mocks/ directory.
 func mockRefs(line string) []string {
 	var refs []string
+	if m := perStateLine.FindStringSubmatch(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "-"))); m != nil {
+		return []string{trimRef(m[1])}
+	}
 	if m := mockFileLine.FindStringSubmatch(line); m != nil {
 		refs = append(refs, trimRef(m[1]+m[2]+m[3]))
 		line = strings.Replace(line, m[0], "", 1)

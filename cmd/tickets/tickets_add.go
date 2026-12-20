@@ -81,9 +81,20 @@ func runTicketsAddBody(d Deps, epicPath, parent, slug, body string, flags addFro
 	if err := refuseMissingMocks(epicPath, text); err != nil {
 		return err
 	}
+	var link *forkLink
+	if parent != "" && !opts.NoMockCheck {
+		if link, err = checkForkProgress(d, epicPath, parent, text); err != nil {
+			return err
+		}
+	}
 	path, err := CreateTicket(epicPath, parent, slug, &text, fm, opts)
 	if err != nil {
 		return err
+	}
+	if link != nil {
+		if err := copyMockStates(link, path); err != nil {
+			return fmt.Errorf("%s was added, but copying the mock states failed: %w", path, err)
+		}
 	}
 	if fm.ID != "" && stderr != nil {
 		if got := ticketref.TicketLabel(path); !strings.HasSuffix(got, "/"+fm.ID) {
@@ -141,6 +152,8 @@ type AddOptions struct {
 	AllowClaimMisses bool
 	// SourceEpics is the project:epic list a follow-up was filed from.
 	SourceEpics []string
+	// NoMockCheck is --no-mock-check.
+	NoMockCheck bool
 }
 
 // addFieldFlags are add's per-field flags, keyed by flag name, with the YAML

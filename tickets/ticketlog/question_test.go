@@ -34,6 +34,16 @@ func TestParseQuestion_Kinds(t *testing.T) {
 				t.Fatalf("got %+v", q)
 			}
 		}},
+		{"difference key", "type: yes-no\ndifference: \"default | badge | color\"\n", func(t *testing.T, q Question) {
+			if q.Difference != "default | badge | color" || q.Unit != "" {
+				t.Fatalf("got %+v", q)
+			}
+		}},
+		{"unit key", "type: yes-no\nunit: \"default | badge\"\n", func(t *testing.T, q Question) {
+			if q.Unit != "default | badge" || q.Difference != "" {
+				t.Fatalf("got %+v", q)
+			}
+		}},
 		{"options", "type: options\noptions:\n  - id: a\n    label: Use A\n    consequence: fast\n  - id: b\n    label: Use B\nrecommended: a\n", func(t *testing.T, q Question) {
 			if q.Kind != QuestionOptions || len(q.Options) != 2 || q.Options[0].Consequence != "fast" || q.Recommended != "a" {
 				t.Fatalf("got %+v", q)

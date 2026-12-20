@@ -1,6 +1,7 @@
 package ralphloop
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/elentok/gx/ralphloop/internal/fixture"
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/ralphloop/ticketops"
+	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets/schema"
 )
 
@@ -82,38 +84,36 @@ func TestFinishIteration_VerifyFinishWithUncheckedStories_BlocksAndResends(t *te
 	}
 }
 
-func TestFinishIteration_VerifiedBareUnchecked_BlocksFinish(t *testing.T) {
-	t.Parallel()
-	body := "## Stories\n\n- Mock states: ready\n\n## Verified\n\n- Mock states: ready — unchecked @ " + blockHead + "\n"
-	scratchDir, path := blockFixture(t, "verify", body)
-	d, _, _ := fakes.FakeDeps()
-	fakes.FakeRunner(d).PromptState = agentrunner.StateIdle
-	agentReportsFinished(t, d, path, nil)
-
-	_, err := driveIterationErr(t, d, scratchDir, path, &fakes.RecordingSink{})
-
-	if err == nil || !strings.Contains(err.Error(), "Mock states: ready") {
-		t.Fatalf("err = %v, want an error naming the unit", err)
-	}
-	if n := countEvents(t, scratchDir, "finish-blocked"); n != maxFinishBlocks {
-		t.Errorf("finish-blocked events = %d, want %d", n, maxFinishBlocks)
-	}
-}
-
+// With the gx fixture the finish blocks past the cap; without it Mock states units are skipped ("" = finishes).
 func TestFinishIteration_VerifyFinishPastCap_ErrorsNamingUnits(t *testing.T) {
 	t.Parallel()
-	scratchDir, path := blockFixture(t, "verify", "## Stories\n\n- Story 1\n- Mock states: ready\n")
-	d, prompts, _ := fakes.FakeDeps()
-	fakes.FakeRunner(d).PromptState = agentrunner.StateIdle
-	agentReportsFinished(t, d, path, nil)
-
-	_, err := driveIterationErr(t, d, scratchDir, path, &fakes.RecordingSink{})
-
-	if err == nil || !strings.Contains(err.Error(), "Story 1, Mock states: ready") {
-		t.Fatalf("err = %v, want an error naming the unchecked units", err)
-	}
-	if want := 1 + maxFinishBlocks; len(*prompts) != want {
-		t.Errorf("prompts = %d, want %d (launch + cap blocks)", len(*prompts), want)
+	const both, mock = "## Stories\n\n- Story 1\n- Mock states: ready\n", "## Stories\n\n- Mock states: ready\n"
+	for name, c := range map[string]struct{ file, body, wantUnits string }{
+		"with fixture":          {"testutil/gxfixture/f.go", both, "Story 1, Mock states: ready"},
+		"bare unchecked":        {"testutil/gxfixture/f.go", mock + "\n## Verified\n\n- Mock states: ready — unchecked @ " + blockHead + "\n", "Mock states: ready"},
+		"no fixture, story":     {"notes.txt", both, "Story 1"},
+		"no fixture, mock only": {"notes.txt", mock, ""},
+		"unsettled Mock row":    {"testutil/gxfixture/f.go", "## Verified\n", "unsettled Mock rows"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			scratchDir, path := blockFixture(t, "verify", c.body)
+			testutil.WriteFile(t, scratchDir, "epic/issues/00-impl.md", "---\nid: \"00\"\nstatus: done\ntype: implement\n---\n# I\n\n## Mock check\n\n- /m/a.html, ready, 390px, parts: badge\n")
+			repo := testutil.TempRepo(t)
+			testutil.WriteFile(t, repo, c.file, "x")
+			testutil.CommitAll(t, repo, "init")
+			testutil.WriteFile(t, scratchDir, "project.json", fmt.Sprintf(`{"repo": %q}`, repo))
+			d, prompts, _ := fakes.FakeDeps()
+			fakes.FakeRunner(d).PromptState = agentrunner.StateIdle
+			agentReportsFinished(t, d, path, nil)
+			_, err := driveIterationErr(t, d, scratchDir, path, &fakes.RecordingSink{})
+			if (err == nil) != (c.wantUnits == "") || (err != nil && !strings.HasSuffix(err.Error(), c.wantUnits)) {
+				t.Errorf("err = %v, want an error ending in %q", err, c.wantUnits)
+			}
+			if want := map[bool]int{true: 1, false: 1 + maxFinishBlocks}[c.wantUnits == ""]; len(*prompts) != want {
+				t.Errorf("prompts = %d, want %d", len(*prompts), want)
+			}
+		})
 	}
 }
 

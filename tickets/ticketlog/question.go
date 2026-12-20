@@ -49,6 +49,12 @@ type Question struct {
 	Options     []QuestionOption
 	Recommended string
 	Links       []QuestionLink
+	// Difference names one difference of a mock fail ("state | part | property"),
+	// Unit one listed mock unit ("state" or "state | part"). At most one is set.
+	Difference, Unit string
+	// Fork marks the fork-chain question (`fork: chain`): the Agent's add was
+	// refused for no progress, and the answer decides what is unlocked.
+	Fork bool
 	// Detail is the question text after the summary line, without the block.
 	Detail  string
 	Handoff string
@@ -68,6 +74,9 @@ type questionBlock struct {
 	Options     []QuestionOption `yaml:"options"`
 	Recommended string           `yaml:"recommended"`
 	Links       []QuestionLink   `yaml:"links"`
+	Difference  string           `yaml:"difference"`
+	Unit        string           `yaml:"unit"`
+	Fork        string           `yaml:"fork"`
 }
 
 // ParseQuestionStrict parses body for `gx tickets ask`: any problem with the
@@ -216,6 +225,11 @@ func applyBlock(q *Question, block string, strict bool) error {
 	}
 	q.Kind, q.Yes, q.No = b.Type, b.Yes, b.No
 	q.Options, q.Recommended, q.Links = b.Options, b.Recommended, b.Links
+	q.Difference, q.Unit = b.Difference, b.Unit
+	if b.Fork != "" && b.Fork != "chain" {
+		return fmt.Errorf("unknown fork key %q: the only value is chain", b.Fork)
+	}
+	q.Fork = b.Fork == "chain"
 	return nil
 }
 

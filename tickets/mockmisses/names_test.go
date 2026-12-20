@@ -3,11 +3,85 @@ package mockmisses
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/elentok/gx/config"
 )
 
 const namesMockHTML = `<html><div data-mock-state="hold-phone"><b data-mock-part="strip-spend"></b><i data-mock-part='close-spend'></i></div></html>`
+
+const (
+	twoStateHTML = `<div data-mock-state="calm"><b data-mock-part="calm-part"></b></div><div data-mock-state="busy"><b data-mock-part="busy-part"></b></div>`
+	mock37d03    = `<div data-mock-state="queued-read-only"><b data-mock-part="queued-message"></b><b data-mock-part="image-badge"></b></div>`
+	mock37d07    = `<div data-mock-state="held-queue-not-ready"><b data-mock-part="queued-strip"></b></div>`
+	iframeMock   = `<section data-mock-state="gear-menu"><iframe srcdoc='<html><b data-mock-part="x"></b></html>'></iframe></section>`
+)
+
+func TestStateParts(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	write := func(name, content string) string {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	inline := write("inline.html", `<b data-mock-part="loose"></b>`+twoStateHTML)
+	iframe := write("iframe.html", iframeMock)
+
+	if got, err := StateParts(inline, "busy"); err != nil || strings.Join(got, ",") != "busy-part" {
+		t.Errorf("inline busy = %q, %v", got, err)
+	}
+	if got, err := StateParts(iframe, "gear-menu"); err != nil || strings.Join(got, ",") != "x" {
+		t.Errorf("iframe gear-menu = %q, %v", got, err)
+	}
+	if got, _ := StateParts(inline, "calm"); slices.Contains(got, "loose") {
+		t.Errorf("a part outside every state element was returned: %q", got)
+	}
+	if _, err := StateParts(inline, "nope"); err == nil || !strings.Contains(err.Error(), "calm, busy") {
+		t.Errorf("missing state error = %v, want one naming the states", err)
+	}
+	if _, err := StateParts(filepath.Join(dir, "gone.html"), "calm"); err == nil {
+		t.Error("missing file: want an error")
+	}
+}
+
+func TestStateParts_StoredMocks(t *testing.T) {
+	t.Parallel()
+	root := config.DefaultTicketStoreConfig().Path
+	if root == "" {
+		t.Skip("no ticket root")
+	}
+	checked := 0
+	_ = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() || filepath.Ext(path) != ".html" || !strings.Contains(path, "/mocks/") {
+			return nil
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil
+		}
+		copyPath := filepath.Join(t.TempDir(), "copy.html")
+		if err := os.WriteFile(copyPath, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		doc, err := loadMock(copyPath)
+		if err != nil || len(doc.states) == 0 {
+			if strings.Contains(string(data), "data-mock-state") {
+				t.Errorf("%s: no state found (err %v)", path, err)
+			}
+			return nil
+		}
+		checked++
+		return nil
+	})
+	if checked == 0 {
+		t.Skip("no stored mock with a state")
+	}
+}
 
 func TestMisses_Names(t *testing.T) {
 	t.Parallel()
@@ -34,7 +108,58 @@ func TestMisses_Names(t *testing.T) {
 			name:  "wrong part",
 			files: map[string]string{"01.html": namesMockHTML},
 			check: "- Mock file: `{root}/demo/mocks/01.html`\n- Parts this ticket builds: banner\n",
-			want:  []string{"names a part banner that mock {root}/demo/mocks/01.html does not have " + real},
+			want:  []string{"names a part banner that mock {root}/demo/mocks/01.html does not have in any listed state " + real},
+		},
+		{
+			name:  "wrong part in a listed state",
+			files: map[string]string{"01.html": namesMockHTML},
+			check: "- Mock file: `{root}/demo/mocks/01.html`\n- States: `hold-phone` at `390px`\n- Parts this ticket builds: banner\n",
+			want:  []string{"names a part banner that mock {root}/demo/mocks/01.html does not have in state hold-phone " + real},
+		},
+		{
+			name:  "part in a state the ticket does not list",
+			files: map[string]string{"01.html": twoStateHTML},
+			check: "- Mock file: `{root}/demo/mocks/01.html`\n- States: `calm` at `390px`\n- Parts this ticket builds: busy-part\n",
+			want:  []string{"names a part busy-part that mock {root}/demo/mocks/01.html does not have in state calm"},
+		},
+		{
+			name:  "part outside every state element",
+			files: map[string]string{"01.html": `<b data-mock-part="loose"></b>` + twoStateHTML},
+			check: "- Mock file: `{root}/demo/mocks/01.html`\n- States: `calm` at `390px`\n- Parts this ticket builds: loose\n",
+			want:  []string{"names a part loose"},
+		},
+		{
+			name:  "per-state line is clean",
+			files: map[string]string{"01.html": twoStateHTML},
+			check: "- {root}/demo/mocks/01.html, busy, 390px, parts: busy-part\n",
+		},
+		{
+			name:  "per-state line with a part from another state",
+			files: map[string]string{"01.html": twoStateHTML},
+			check: "- {root}/demo/mocks/01.html, busy, 390px, parts: calm-part\n",
+			want:  []string{"names a part calm-part that mock {root}/demo/mocks/01.html does not have in state busy"},
+		},
+		{
+			name:  "per-state line with a missing state",
+			files: map[string]string{"01.html": twoStateHTML},
+			check: "- {root}/demo/mocks/01.html, nope, 390px, parts: calm-part\n",
+			want:  []string{"names a state nope that mock {root}/demo/mocks/01.html does not have"},
+		},
+		{
+			name:  "37d defective body",
+			files: map[string]string{"03-image-review.html": mock37d03, "07-state-changes.html": mock37d07},
+			check: "- Mock file: `{root}/demo/mocks/03-image-review.html`\n- States: queued-read-only at 370px; also {root}/demo/mocks/07-state-changes.html held-queue-not-ready at 370px\n- Parts this ticket builds: queued-strip, image-badge\n- Fixture scenario: composer-states\n",
+			want:  []string{"names a part queued-strip that mock {root}/demo/mocks/03-image-review.html does not have in state queued-read-only"},
+		},
+		{
+			name:  "37d fixed old form",
+			files: map[string]string{"03-image-review.html": mock37d03, "07-state-changes.html": mock37d07},
+			check: "- Mock file: `{root}/demo/mocks/03-image-review.html`\n- States: queued-read-only at 370px; also {root}/demo/mocks/07-state-changes.html held-queue-not-ready at 370px\n- Parts this ticket builds: queued-message, image-badge\n",
+		},
+		{
+			name:  "37d fixed per-state form",
+			files: map[string]string{"03-image-review.html": mock37d03, "07-state-changes.html": mock37d07},
+			check: "- {root}/demo/mocks/03-image-review.html, queued-read-only, 370px, parts: queued-message, image-badge\n",
 		},
 		{
 			name:  "wrong state",
@@ -46,6 +171,12 @@ func TestMisses_Names(t *testing.T) {
 			name:  "name only in the second mock file",
 			files: map[string]string{"01.html": "<html></html>", "02.html": namesMockHTML},
 			check: "- Mock file: `{root}/demo/mocks/01.html`\n- Mock file: `{root}/demo/mocks/02.html`\n- Parts this ticket builds: strip-spend\n",
+			want:  []string{"names a part strip-spend that mock {root}/demo/mocks/01.html, {root}/demo/mocks/02.html does not have in any listed state"},
+		},
+		{
+			name:  "name in a listed state of the second mock file",
+			files: map[string]string{"01.html": "<html></html>", "02.html": namesMockHTML},
+			check: "- Mock file: `{root}/demo/mocks/01.html`\n- Mock file: `{root}/demo/mocks/02.html`\n- States: `hold-phone` at `390px`\n- Parts this ticket builds: strip-spend\n",
 		},
 		{
 			name:  "missing mock file adds no name miss",
@@ -86,6 +217,42 @@ func TestMisses_Names(t *testing.T) {
 				if want = strings.ReplaceAll(want, "{root}", root); !strings.Contains(misses[i], want) {
 					t.Errorf("miss %d = %q, want it to contain %q", i, misses[i], want)
 				}
+			}
+		})
+	}
+}
+
+func TestUnits(t *testing.T) {
+	cases := []struct {
+		name  string
+		check string
+		want  []Unit
+	}{
+		{
+			name:  "per-state form",
+			check: "- /p/demo/mocks/01.html, down, 390px, parts: `a`, `b`\n- /p/demo/mocks/01.html, up, 1280, parts: a",
+			want: []Unit{
+				{"/p/demo/mocks/01.html", "down", "390", []string{"a", "b"}},
+				{"/p/demo/mocks/01.html", "up", "1280", []string{"a"}},
+			},
+		},
+		{
+			name:  "old two-line form",
+			check: "- Mock file: `/p/demo/mocks/01.html`\n- States: `hold-phone` at `390px`; `gear` at `1280px`\n- Parts this ticket builds: `strip-spend`, `close-spend`",
+			want: []Unit{
+				{"/p/demo/mocks/01.html", "hold-phone", "390", []string{"strip-spend", "close-spend"}},
+				{"/p/demo/mocks/01.html", "gear", "1280", []string{"strip-spend", "close-spend"}},
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := Units("/p", "## Mock check\n\n"+tc.check+"\n")
+			same := slices.EqualFunc(got, tc.want, func(a, b Unit) bool {
+				return a.File == b.File && a.State == b.State && a.Width == b.Width && slices.Equal(a.Parts, b.Parts)
+			})
+			if !same {
+				t.Fatalf("units = %+v, want %+v", got, tc.want)
 			}
 		})
 	}

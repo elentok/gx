@@ -49,6 +49,7 @@ func Routes(get func() *Ops) []wire.Route {
 		{Pattern: "POST /v1/tickets/verify", Handler: func(rw http.ResponseWriter, r *http.Request) { repairWrite(get().repairVerify)(rw, r) }},
 		{Pattern: "POST /v1/tickets/ask", Handler: func(rw http.ResponseWriter, r *http.Request) { queue.Handler(get().Ask)(rw, r) }},
 		{Pattern: "POST /v1/tickets/block", Handler: func(rw http.ResponseWriter, r *http.Request) { queue.Handler(get().Block)(rw, r) }},
+		{Pattern: "POST /v1/tickets/mock-approve", Handler: func(rw http.ResponseWriter, r *http.Request) { mockApproveHandler(get())(rw, r) }},
 		{Pattern: "POST /v1/tickets/unmute", Handler: func(rw http.ResponseWriter, r *http.Request) { queue.Handler(get().Unmute)(rw, r) }},
 		{
 			Pattern: "POST /v1/tickets/cancel", Web: wire.WebWrite,

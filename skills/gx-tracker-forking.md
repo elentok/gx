@@ -29,9 +29,17 @@ to mix a plumbing/infra concern with a feature-on-top concern. `parent` is the w
 3. The original is finished by reporting `--iteration-status finished`, with `--commitless true` if
    it makes zero commits of its own. gx then writes it `done`.
 
-Nothing else is written. In particular a fork child gets **no** `blocked_by` naming the original, and
-the original records nothing about what it forked. `parent` on the child is the only structural edge
-there is, and both the blocking predicate and the Queue tab's tree derive everything from it.
+You write nothing else. gx records the hand-over in the original's `## Mock results` and copies the
+original's unsettled mock states into the child's `## Mock check` (the first child is added without
+`--no-mock-check`; `--no-mock-check` with `--parent` skips the copy, and the next child added takes
+the states). A fork child still gets **no** `blocked_by` naming the original. `parent` on the child
+is the only structural edge there is, and both the blocking predicate and the Queue tab's tree derive
+everything from it.
+
+**Progress rule.** A link must settle at least one inherited mock state. gx refuses the add of a
+first no-progress link unless the fork body has a `## Recovery plan` section (what blocks the states
+and what the child does differently). When the add is refused for a second no-progress link, run
+`gx tickets ask`.
 
 Nothing downstream needs editing either. A `blocked_by` token naming the original resolves only once
 the original *and its whole fork subtree* are done (see [Frontier](gx-local-tracker.md#frontier)), so a ticket already blocked

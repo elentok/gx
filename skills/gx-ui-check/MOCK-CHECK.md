@@ -21,10 +21,10 @@ steps below cannot work. That is not a tool failure and not a question for a per
 - Never write `pass`: nothing was compared with a mock.
 - An implement ticket reports each state `skipped: no gx fixture` plus what you saw. That does not
   block `finished`.
-- A verify ticket records it with
-  `gx tickets verified add <addr> --unit '<unit key>' --verdict unchecked --note 'no gx fixture: <what was seen>'`,
-  plus `--mock-label 'Mock <mock path> <state> <width>'` for a Mock states unit. `unchecked` with a
-  reason counts as checked for the finish gate.
+- A verify ticket records nothing for a Mock state. `gx tickets mock add` exits 1 with "no gx
+  fixture", and gx skips the `Mock states:` units and the mock gate. Report each state as
+  `skipped: no gx fixture` plus what you saw in your summary, then finish. `--mock-label` is no
+  longer used.
 - The project's own e2e suite is not a mock check. It stays in gx-verify.
 
 ## Run the check in a subagent

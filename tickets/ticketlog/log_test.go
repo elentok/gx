@@ -201,6 +201,22 @@ func TestAppendLog_RefusesOverlongText(t *testing.T) {
 	}
 }
 
+func TestAppendLog_MockCopyNeedsItsSource(t *testing.T) {
+	path := logTicketPath(t)
+	ev := LogEvent{Type: EventMockCopy, By: SourceGx, Source: SourceGx, Summary: "m | s | p | prop", Note: "ticket a:b/01"}
+	if _, err := AppendLog(path, ev); err == nil {
+		t.Fatal("a mock.copy with no source was accepted")
+	}
+	ev.SourceTicket = "a:b/01"
+	if _, err := AppendLog(path, ev); err == nil {
+		t.Fatal("a mock.copy with no source seq was accepted")
+	}
+	ev.SourceSeq = 3
+	if _, err := AppendLog(path, ev); err != nil {
+		t.Fatalf("a complete mock.copy was refused: %v", err)
+	}
+}
+
 func TestAppendLog_AgentQuestionNeedsHandoff(t *testing.T) {
 	ev := question("agent")
 	ev.Handoff = ""

@@ -55,12 +55,14 @@ The behaviour the fix makes work.
 
 (Only for a look or layout finding.)
 
-- Mock file: `<full path>`
-- States: `<state name>` at `<width>`, ...
-- Parts this ticket builds: ..., each with its styling facts. A part or state that holds a
-  `data-mock-sample` element says its text is a sample, not final, and must not be matched or
+- States, one line each: `<mock file>, <state>, <width>, parts: <parts>`, each part with its styling
+  facts. A part or state that holds a `data-mock-sample` element says its text is a sample, not final, and must not be matched or
   asserted as the program's wording.
 - Fixture scenario: `<gxfixture scenario>`
+
+List a state only when this ticket makes it reachable. A fix ticket for an unreachable state lists
+the state and holds the work that makes it reachable (fixture, seed or wiring), or is blocked by a
+ticket that does.
 
 ## Acceptance criteria
 

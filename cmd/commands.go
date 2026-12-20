@@ -37,6 +37,7 @@ func newTicketsCmd(d Deps) *cobra.Command {
 		serverapi.NewAskCmd(d.serverapiDeps()),
 		serverapi.NewAnswerCmd(d.serverapiDeps(), false),
 		serverapi.NewBlockCmd(d.serverapiDeps()),
+		serverapi.NewMockApproveCmd(d.serverapiDeps()),
 		ticketsdraft.New(ticketsdraft.Deps{
 			Env:         d.Env,
 			CommandTree: func() *cobra.Command { return newRootCmd(d) },

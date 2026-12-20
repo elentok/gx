@@ -25,7 +25,13 @@ func NewAskCmd(d Deps) *cobra.Command {
 		Long: fmt.Sprintf(`Record a question on a ticket and pause it as asking.
 
 The body needs two sections: "## Question" (a one-line plain-text summary, at
-most %d characters, then optional detail) and "## Handoff" (non-empty).`, ticketlog.MaxQuestionSummary),
+most %d characters, then optional detail) and "## Handoff" (non-empty).
+
+A gx-question block may carry one key about a mock check: difference:
+"<state> | <part> | <property>" names a difference of the recorded mock fail
+the Person may approve; unit: "<state>" or "<state> | <part>" names a unit of
+the ticket's ## Mock check the Person may remove. Use one key, not both. A key
+that names nothing, or one the Person already answered no, is refused.`, ticketlog.MaxQuestionSummary),
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			text, err := cmdbase.ReadBodyArg(d.Stdin, body)

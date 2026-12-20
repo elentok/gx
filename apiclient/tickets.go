@@ -9,6 +9,7 @@ import (
 	"net/url"
 
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/mockapprove"
 	"github.com/elentok/gx/server/wire/ops"
 )
 
@@ -121,6 +122,14 @@ func (s *Tickets) Ask(ctx context.Context, address, body string) (wire.QueueResu
 // Block reports that the ticket at on blocks the claimed ticket at address.
 func (s *Tickets) Block(ctx context.Context, address, on string) (wire.QueueResult, error) {
 	return s.t.queueWriteTo(ctx, "/v1/tickets/block", wire.QueueRequest{Address: address, On: on})
+}
+
+// MockApprove approves one known difference of a mock state on the ticket at
+// req.Address. A refusal comes back as a result, not an error.
+func (s *Tickets) MockApprove(ctx context.Context, req mockapprove.Request) (wire.QueueResult, error) {
+	var res wire.QueueResult
+	err := s.t.post(ctx, "/v1/tickets/mock-approve", req, &res)
+	return res, err
 }
 
 // Recommend stores an investigate agent's diagnosis and recommended verb

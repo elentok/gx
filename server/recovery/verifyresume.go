@@ -67,6 +67,11 @@ func VerifyResumeNote(t tickets.Ticket, head string) string {
 	if len(units) > 0 {
 		fmt.Fprintf(&b, "Record each verdict with `%s`, with the unit key exactly as in ## Stories: %s\n",
 			schema.VerifiedAddCommand(t.Path), strings.Join(units, "; "))
+		for _, u := range units {
+			if strings.HasPrefix(u, schema.MockStatesKey("")) {
+				fmt.Fprintf(&b, "Record %s part by part with `%s`\n", u, schema.UnitRecordCommand(t.Path, u))
+			}
+		}
 	}
 	if len(skip) > 0 {
 		fmt.Fprintf(&b, "Skip these stories, checked at HEAD:\n%s\n", strings.Join(skip, "\n"))

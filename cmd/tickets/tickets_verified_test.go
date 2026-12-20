@@ -40,18 +40,17 @@ func TestTicketsVerifiedAdd(t *testing.T) {
 	for _, err := range []error{
 		add("Story 1", "fail", "TestX failed"),
 		add("Story 1", "pass", "TestX"),
-		add("Mock states: open", "pass", "colours", "--mock-label", "Mock a.html open 390"),
 	} {
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
 	body := schema.ParseBody(read())
-	wantVerified := "- Story 1 — pass @ " + head + "\n- Mock states: open — pass @ " + head
+	wantVerified := "- Story 1 — pass @ " + head
 	if got := schema.Section(body, schema.VerifiedHeading); got != wantVerified {
 		t.Errorf("Verified = %q, want %q", got, wantVerified)
 	}
-	wantResults := "- Story 1: pass, TestX\n- Mock a.html open 390: pass, colours"
+	wantResults := "- Story 1: pass, TestX"
 	if got := schema.Section(body, schema.ResultsHeading); got != wantResults {
 		t.Errorf("Results = %q, want %q", got, wantResults)
 	}

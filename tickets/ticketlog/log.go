@@ -42,6 +42,15 @@ const (
 	// EventJudgeAttemptFailed is a failed run (Reason) of a judge ticket. It
 	// belongs to no pause round.
 	EventJudgeAttemptFailed = "judge.attempt_failed"
+	// EventMockApproval backs one "## Mock approvals" line: Summary is the
+	// difference it approves, Note the citation. Question is the answered
+	// question's seq, 0 for a citation made before the build. It belongs to no
+	// pause round.
+	EventMockApproval = "mock.approval"
+	// EventMockCopy backs one "## Mock approvals" line copied from another
+	// ticket: Summary and Note are the line's, SourceTicket and SourceSeq name the
+	// event it was copied from.
+	EventMockCopy = "mock.copy"
 )
 
 // Round-end sources: who ended the round.
@@ -118,6 +127,10 @@ type LogEvent struct {
 
 	// iteration.blocked: the blocking ticket's address
 	Blocker string `json:"blocker,omitempty"`
+
+	// mock.copy: the event copied from
+	SourceTicket string `json:"source_ticket,omitempty"`
+	SourceSeq    int    `json:"source_seq,omitempty"`
 
 	// judge.result: the whole submitted result. It is not clipped to
 	// MaxLogTextChars, as drafted ticket parts are longer.
@@ -310,6 +323,12 @@ func validateLogEvent(ev LogEvent) error {
 	}
 	if ev.Type == EventPauseQuestion && ev.By == "agent" && ev.Handoff == "" {
 		return fmt.Errorf("pause.question by agent needs a handoff")
+	}
+	if ev.Type == EventMockApproval && (ev.Summary == "" || ev.Note == "") {
+		return fmt.Errorf("%s needs a summary and a note", EventMockApproval)
+	}
+	if ev.Type == EventMockCopy && (ev.Summary == "" || ev.Note == "" || ev.SourceTicket == "" || ev.SourceSeq <= 0) {
+		return fmt.Errorf("%s needs a summary, a note and its source ticket and event", EventMockCopy)
 	}
 	return nil
 }

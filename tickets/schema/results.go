@@ -33,19 +33,20 @@ var (
 func VerifiedAddCommand(path string) string {
 	return "gx tickets verified add " + shellQuote(path) +
 		" --unit '<unit key>' --verdict pass|fail|unchecked --note '<note>'" +
-		" (for a \"Mock states\" unit, add --mock-label 'Mock <mock path> <state> <width>')"
+		" (a \"Mock states\" unit is recorded part by part with `gx tickets mock add`)"
 }
 
-// VerifiedAddUnitCommand is the record command printed at the end of one unit's
-// block in a verify body. The ticket stays the literal <addr>: addresses are
-// unknown when bodies are written. A Mock states unit also gets the label template.
-func VerifiedAddUnitCommand(unit string, mock bool) string {
-	cmd := "gx tickets verified add <addr> --unit " + shellQuote(unit) +
-		" --verdict <pass|fail|unchecked> --note '<note>'"
-	if mock {
-		cmd += " --mock-label 'Mock <mock path> <state> <width>'"
+// UnitRecordCommand is the command that records one unit of the verify ticket
+// named ticket: `mock add` for a Mock states unit, `verified add` otherwise.
+// Bodies pass the literal <addr>, as addresses are unknown when they are written.
+func UnitRecordCommand(ticket, unit string) string {
+	if state, ok := strings.CutPrefix(unit, MockStatesKey("")); ok {
+		return "gx tickets mock add " + shellQuote(ticket) + " --mock '<mock path>' --state " + shellQuote(state) +
+			" --width <width> --part <part> --verdict <pass|fail|unchecked> --note '<note>'" +
+			" (a pass also needs --png twice: the mock shot, then the built shot)"
 	}
-	return cmd
+	return "gx tickets verified add " + shellQuote(ticket) + " --unit " + shellQuote(unit) +
+		" --verdict <pass|fail|unchecked> --note '<note>'"
 }
 
 func shellQuote(s string) string {
@@ -68,18 +69,18 @@ func RecordResult(body string, r StoryResult) (string, error) {
 	case !slices.Contains([]string{"pass", "fail", "unchecked"}, r.Verdict):
 		return body, fmt.Errorf("invalid verdict %q: want pass, fail or unchecked", r.Verdict)
 	}
-	if strings.HasPrefix(unit, MockStatesKey("")) {
-		if !strings.HasPrefix(label, "Mock ") {
-			return body, fmt.Errorf("unit %q needs a mock label: Mock <mock path> <state> <width>", unit)
-		}
-	} else if label != "" {
-		return body, fmt.Errorf("a mock label is only for a Mock states unit, not %q", unit)
-	} else {
-		label = unit
+	if strings.HasPrefix(unit, MockStatesKey("")) || label != "" {
+		return body, fmt.Errorf("a Mock states unit and a mock label are not recorded here (unit %q): record each part with `%s`",
+			unit, UnitRecordCommand("<addr>", MockStatesKey("<state>")))
 	}
+	return recordUnit(body, unit, unit, r.Verdict, note, r.Commit)
+}
 
-	e := VerifiedEntry{Story: unit, Verdict: r.Verdict, Commit: r.Commit}
-	if r.Verdict == "unchecked" {
+// recordUnit writes the "## Verified" entry of unit and its "## Results" line
+// labelled label.
+func recordUnit(body, unit, label, verdict, note, commit string) (string, error) {
+	e := VerifiedEntry{Story: unit, Verdict: verdict, Commit: commit}
+	if verdict == "unchecked" {
 		// "—" separates the key from the verdict, so a reason must not hold it.
 		e.Verdict += " " + strings.ReplaceAll(note, "—", "-")
 	}
@@ -87,7 +88,7 @@ func RecordResult(body string, r StoryResult) (string, error) {
 		return body, err
 	}
 	body = upsertVerified(body, e)
-	return upsertResult(body, label, "- "+label+": "+r.Verdict+", "+note), nil
+	return upsertResult(body, label, "- "+label+": "+verdict+", "+note), nil
 }
 
 // upsertVerified puts e in place of its unit's live entries, or last. Every
@@ -140,4 +141,63 @@ func sectionLines(body, heading string) []string {
 		return nil
 	}
 	return strings.Split(s, "\n")
+}
+
+// MockPartResult is one recorded part of a Mock row of a verify ticket.
+type MockPartResult struct {
+	Part    string
+	Verdict string // pass, fail or unchecked
+	Note    string
+	// Unapproved are the differences of a fail that no approval covers.
+	Unapproved []string
+}
+
+// MockRowLabel is the "## Results" label of the row of file, state and width.
+func MockRowLabel(file, state, width string) string {
+	return "Mock " + file + " " + state + " " + width
+}
+
+// CheckMockPart refuses a part that is not one of allowed, naming them all.
+func CheckMockPart(allowed []string, part string) error {
+	if slices.Contains(allowed, part) {
+		return nil
+	}
+	if len(allowed) == 0 {
+		return fmt.Errorf("no implement ticket of this epic lists part %q for that mock, state and width", part)
+	}
+	return fmt.Errorf("part %q is not one the epic's implement tickets list for that mock, state and width (allowed parts: %s)",
+		part, strings.Join(allowed, ", "))
+}
+
+// MockRowVerdict settles a row from its recorded parts. ok is false until every
+// allowed part has a record. The row is pass only when every allowed part is a
+// pass or a fail whose differences are all approved; an unapproved fail makes it
+// fail, else any unchecked part makes it unchecked.
+func MockRowVerdict(allowed []string, got []MockPartResult) (verdict, note string, ok bool) {
+	var fails, unchecked []string
+	for _, part := range allowed {
+		i := slices.IndexFunc(got, func(r MockPartResult) bool { return r.Part == part })
+		if i < 0 {
+			return "", "", false
+		}
+		switch r := got[i]; {
+		case r.Verdict == "unchecked":
+			unchecked = append(unchecked, part+": "+r.Note)
+		case r.Verdict == "fail" && len(r.Unapproved) > 0:
+			fails = append(fails, r.Unapproved...)
+		}
+	}
+	switch {
+	case len(fails) > 0:
+		return "fail", strings.Join(fails, "; "), true
+	case len(unchecked) > 0:
+		return "unchecked", strings.Join(unchecked, "; "), true
+	}
+	return "pass", fmt.Sprintf("%d parts recorded", len(allowed)), true
+}
+
+// RecordMockRow writes the row's "## Results" line and "## Verified" entry for
+// the unit of state, replacing the earlier ones.
+func RecordMockRow(body, state, label, verdict, note, commit string) (string, error) {
+	return recordUnit(body, MockStatesKey(state), label, verdict, oneLine(note), commit)
 }

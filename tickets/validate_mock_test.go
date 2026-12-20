@@ -73,7 +73,13 @@ func TestValidateProject_MockCheckPaths(t *testing.T) {
 			name:  "wrong part name",
 			body:  check + "- Mock file: `{root}/demo/mocks/01.html`\n- Parts this ticket builds: banner\n",
 			mocks: []string{"demo/mocks/01.html"},
-			want:  []string{"names a part banner", "(parts: strip-spend; states: )"},
+			want:  []string{"names a part banner", "(parts: strip-spend, top-bar; states: calm)"},
+		},
+		{
+			name:  "per-state line with a part from another state",
+			body:  check + "- {root}/demo/mocks/01.html, calm, 390px, parts: strip-spend\n",
+			mocks: []string{"demo/mocks/01.html"},
+			want:  []string{"names a part strip-spend", "does not have in state calm"},
 		},
 		{
 			name:   "done ticket with a wrong part name",
@@ -115,7 +121,7 @@ func TestValidateProject_MockCheckPaths(t *testing.T) {
 				ticket: "---\nid: \"01\"\nstatus: " + status + "\ntype: implement\n---\n\n# A\n\n" + expand(tc.body),
 			}
 			for _, m := range tc.mocks {
-				files[filepath.Join(root, m)] = `<html data-mock-part="strip-spend"></html>`
+				files[filepath.Join(root, m)] = `<html data-mock-part="strip-spend"><div data-mock-state="calm"><b data-mock-part="top-bar"></b></div></html>`
 				mapDir, _, _ := strings.Cut(m, "/")
 				files[filepath.Join(root, mapDir, "ticket.md")] = "---\nkind: map\nstatus: open\n---\n\n# Map\n"
 			}

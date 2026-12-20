@@ -105,8 +105,13 @@ stories:
 				"1. As an agent, I want a, so that b.", "2. As an agent, I want c, so that\n   d.", "3. As an agent, I want e, so that f.",
 				"1. Run `echo \\{{b}}` and check `\\{{commit}}` is kept.", "2. Flow \"x\" at 1100px.\n   Second line.\n\n   After a blank line.", "3. Run `go test`.",
 				"(estimate 14K)", "- `$(gx tickets root)/demo/mocks/01.html`, calm, 1100px,\n  parts: top-bar.")
-			for _, unit := range []string{"Story 1", "Story 2", "Story 3", "Mock states: calm"} {
-				cmd := "gx tickets verified add <addr> --unit '" + unit + "'"
+			cmds := map[string]string{
+				"Story 1":     "gx tickets verified add <addr> --unit 'Story 1'",
+				"Story 2":     "gx tickets verified add <addr> --unit 'Story 2'",
+				"Story 3":     "gx tickets verified add <addr> --unit 'Story 3'",
+				"Mock states": "gx tickets mock add <addr> --mock '<mock path>' --state calm ",
+			}
+			for unit, cmd := range cmds {
 				if n := strings.Count(body, cmd); n != 1 {
 					t.Errorf("record command for %s occurs %d times, want once\n%s", unit, n, body)
 				}

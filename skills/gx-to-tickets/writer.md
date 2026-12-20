@@ -98,10 +98,11 @@ other server write). Name a fixture server, or leave the step out: tests cover i
 
 ## Mock check
 
-- Mock file: `<full path>`
-- States: `<state name>` at `<width>`, ...
-- Parts this ticket builds: ...
+- States, one line each: `<mock file>, <state>, <width>, parts: <parts>`
 - Fixture scenario: `<gxfixture scenario>`
+
+List a state only when this ticket makes it reachable. Its fixture or seed work is in this ticket or
+in one that blocks it.
 
 ### Styling facts
 

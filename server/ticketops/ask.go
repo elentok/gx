@@ -37,8 +37,11 @@ func (o *Ops) Ask(req wire.QueueRequest) (wire.QueueResult, error) {
 			if ticketlog.OpenQuestion(events) != nil {
 				return errQuestionOpen
 			}
-			return nil
+			return checkAskKey(ref, q, events)
 		})
+		if res, ok := askKeyRefusal(err); ok {
+			return res, nil
+		}
 		if err == errQuestionOpen {
 			return queue.Refusal(wire.ReasonQuestionOpen, ref.Addr.String()+" already has an open question"), nil
 		}

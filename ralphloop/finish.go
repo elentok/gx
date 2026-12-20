@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -14,10 +15,12 @@ import (
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/deps"
 	"github.com/elentok/gx/ralphloop/metrics"
+	"github.com/elentok/gx/ralphloop/mockgate"
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/ralphloop/supervise"
 	"github.com/elentok/gx/ralphloop/ticketops"
 	"github.com/elentok/gx/ralphloop/worktree"
+	"github.com/elentok/gx/tickets/mockresults"
 	"github.com/elentok/gx/tickets/schema"
 )
 
@@ -80,13 +83,20 @@ func settleFinish(d deps.Deps, p iterationParams, path, pane, base, branch, sess
 		if err != nil {
 			return settlement{}, err
 		}
+		list, msg := strings.Join(units, ", "), ""
 		if len(units) > 0 {
-			list := strings.Join(units, ", ")
+			msg = storiesBlockMessage(p, list)
+		} else if msg, err = unsettledMockMessage(p, path); err != nil {
+			return settlement{}, err
+		} else if msg != "" {
+			list = "unsettled Mock rows"
+		}
+		if msg != "" {
 			if blocks >= maxFinishBlocks {
 				return settlement{}, fmt.Errorf("verify ticket %s reported finished %d times with unchecked units: %s", p.Ticket.Identifier, blocks+1, list)
 			}
 			blocks++
-			if sessionID, err = blockFinish(d, p, path, pane, sessionID, list); err != nil {
+			if sessionID, err = blockFinish(d, p, path, pane, sessionID, list, msg); err != nil {
 				return settlement{}, err
 			}
 			continue
@@ -371,12 +381,35 @@ func uncheckedFinishUnits(d deps.Deps, p iterationParams, path string) ([]string
 			checked[e.Story] = true
 		}
 	}
-	return slices.DeleteFunc(stories, func(s string) bool { return checked[s] }), nil
+	// A project without the gx fixture cannot record a Mock states unit, so the
+	// gate skips those units there.
+	noFixture, err := mockresults.NoFixture(filepath.Dir(filepath.Dir(filepath.Dir(p.Ticket.Path))))
+	if err != nil {
+		return nil, fmt.Errorf("reading fixture state for finish check: %w", err)
+	}
+	return slices.DeleteFunc(stories, func(s string) bool {
+		return checked[s] || (noFixture && strings.HasPrefix(s, schema.MockStatesKey("")))
+	}), nil
 }
 
-// blockFinish clears the finished report, resends the unchecked units as
-// plain typed text and waits for the agent's next finish.
-func blockFinish(d deps.Deps, p iterationParams, path, pane, sessionID, list string) (string, error) {
+func storiesBlockMessage(p iterationParams, list string) string {
+	return "You reported finished, but these units have no ## Verified entry at HEAD: " + list +
+		". Check each one and record its verdict with `" + schema.VerifiedAddCommand(p.Ticket.Path) +
+		"`, unit key exactly as in ## Stories, then report finished again."
+}
+
+// unsettledMockMessage is the block text for a verify ticket whose current
+// report is finished while a Mock row is open, "" when none is.
+func unsettledMockMessage(p iterationParams, path string) (string, error) {
+	if current, err := schema.ParseTicket(p.Ticket.Path); err != nil || current.IterationStatus != schema.IterationStatusFinished {
+		return "", err
+	}
+	return mockgate.Check(filepath.Dir(filepath.Dir(filepath.Dir(p.Ticket.Path))), p.Ticket.Path, path, p.Ticket.Identifier)
+}
+
+// blockFinish clears the finished report, resends msg as plain typed text and
+// waits for the agent's next finish.
+func blockFinish(d deps.Deps, p iterationParams, path, pane, sessionID, list, msg string) (string, error) {
 	label := worktree.IterationLabel(p.FeatureBranch, p.Ticket.Identifier)
 	s, found, err := d.Runner.Find(label)
 	if err == nil && !found {
@@ -400,9 +433,6 @@ func blockFinish(d deps.Deps, p iterationParams, path, pane, sessionID, list str
 	lp := p.launchAndPromptParams(label, pane, "", path)
 	lp.ContextCap, lp.LaunchedAt = p.contextCap, p.launchedAt
 	lp.Session = s
-	msg := "You reported finished, but these units have no ## Verified entry at HEAD: " + list +
-		". Check each one and record its verdict with `" + schema.VerifiedAddCommand(p.Ticket.Path) +
-		"`, unit key exactly as in ## Stories, then report finished again."
 	if err := supervise.PromptIdle(d, lp, msg); err != nil {
 		return sessionID, fmt.Errorf("sending finish block to %s: %w", label, err)
 	}

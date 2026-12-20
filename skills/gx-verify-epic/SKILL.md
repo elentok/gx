@@ -9,17 +9,16 @@ disable-model-invocation: true
 
 # gx Verify Epic
 
-Check that an epic works in a running gx, after code review has merged. You drive the web UI and
-the CLI and server verbs against a temporary server. You do not verify the TUI.
+Check that an epic works in a running gx, after code review has merged. You drive the web UI, CLI
+and server verbs against a temporary server. You do not verify the TUI.
 
 See [gx-local-tracker.md](../gx-local-tracker.md) for the `verify` ticket type.
 
 Run `gx tickets validate <addr>` on the ticket first. If it fails, stop and fix its frontmatter.
 
-Change files with a file edit (Edit) or file write (Write) only, never `sed -i`, `cat >`, `cat >>` or a heredoc. Write the file first, then use it (for section text, write a file and pipe it with `gx tickets section ... -`). Run one command per call, because a blocked call runs nothing.
+Change files with a file edit (Edit) or file write (Write) only, never `sed -i`, `cat >`, `cat >>` or a heredoc. Write the file first, then use it (for section text, pipe it with `gx tickets section ... -`). Run one command per call.
 
-`gx tickets set --status done` is refused, and `--status done` is never yours to set: gx decides it
-after you report `finished`. To close a follow-up use `gx tickets close`; the server closes every
+`gx tickets set --status done` is refused: gx decides it after you report `finished`. To close a follow-up use `gx tickets close`; the server closes every
 other ticket, so do not ask a person.
 
 ## Roles
@@ -100,17 +99,15 @@ A part skips this step: it runs the Verification entries in its ticket.
 - The line format is `- Story <n>: pass, <covering test or check>`, `- Story <n>: fail, <what
   failed>` or `- Story <n>: unchecked, <why>`. Use `unchecked` when you named no covering test or
   check, or did not run it. Never write `pass` for a story you did not read or verify.
-- When one attempt shows that a check cannot pass as written (its runs cannot fit the load window it
-  names, for example), write `- Story <n>: unchecked, cannot pass as written: <measured numbers>` and
+- When one attempt shows a check cannot pass as written (its runs cannot fit its load window, for
+  example), write `- Story <n>: unchecked, cannot pass as written: <measured numbers>` and
   do not rerun it. This holds for a part and a lone ticket. The collect or lone ticket decides it
   (step 6). Never ask a person from a part for this.
 - **Timing runs on a loaded host.** A story that measures how long something takes does not wait for
-  a quiet machine, also when the spec says "on a quiet machine". Measure once, put the 1-minute load
-  average of the runs on the story line, and report the result anyway: `pass` or `fail` by the
-  measured numbers. Do not rerun it because of the load. For a Go package against a base ref, use the
-  repo's timing script when it has one (`scripts/timing.sh <package> <base-ref>`). It runs both
-  sides interleaved, adds a run under its own load and prints the medians with the load averages.
-  This rule covers timing runs only: [the full check](collect-and-lone.md#3-map-the-diff-to-the-flow-catalog) (step 3) still waits.
+  a quiet machine, also when the spec says so. Measure once, put the 1-minute load average of the
+  runs on the story line, and report the result anyway: `pass` or `fail` by the numbers. Do not rerun it because of the load. For a Go package against a base ref, use the
+  repo's timing script when it has one (`scripts/timing.sh <package> <base-ref>`): it interleaves
+  both sides and prints the medians with the load averages. This rule covers timing runs only: [the full check](collect-and-lone.md#3-map-the-diff-to-the-flow-catalog) (step 3) still waits.
 
 **Mock states lines.** These steps apply only when the part (or lone ticket) has Mock states lines.
 With none, skip this block: the epic verifies as before.
@@ -118,13 +115,19 @@ With none, skip this block: the epic verifies as before.
 - Check each line like a story. Start the line's fixture scenario, screenshot the whole state section
   of the mock and the built page at the line's width, and compare them by eye. Follow the steps in
   [gx-ui-check/MOCK-CHECK.md](../gx-ui-check/MOCK-CHECK.md); do not copy them here.
-- A missing mock file named by a Mock states line is an `unchecked` line plus a finding, never a
-  silent skip.
-- Write one result line per Mock states line, with the same verdicts as a story line (`pass`, `fail`,
-  `unchecked`), in the format `- Mock <mock path> <state> <width>: pass, <what you compared>`.
-  Record it with `--mock-label` ([Verified section](#verified-section)).
-- A difference listed in the epic's `## Spec deviations` is not a finding.
-- Any other look difference is a finding. Step 6 decides it like any finding, so it gets a fix ticket.
+- `unchecked` with a reason, `needs human` and a blocked precondition apply to stories only, never
+  to a Mock row.
+- A missing mock file is a finding with a fix ticket, and the row stays unsettled. So is a state you
+  cannot reach: its fix ticket's `## Mock check` makes it reachable. Never record `unchecked`.
+- Record one `gx tickets mock add` call per mock, state, width and part
+  ([Verified section](#verified-section)). gx writes the row's `## Results` line and `## Verified`
+  entry.
+- A kept mock difference does not go under `## Spec deviations`. A `fail` whose every difference has
+  a `## Mock approvals` line is settled. Any other difference is a finding with a fix ticket.
+- The gate block message lists each unapproved `fail`. Run `gx tickets ask` for each, in any round.
+  Never approve a difference yourself.
+- Give the `gx-question` block `difference: "<state> | <part> | <property>"` or
+  `unit: "<state> | <part>"`; `gx tickets mock-approve <addr> --question N [--remove-unit]` applies it.
 
 **Part.** Record each story in your own ticket only, right after you check that story, with one call
 ([Verified section](#verified-section)) and the spec's story numbers. Do not wait to record them all
@@ -188,8 +191,10 @@ gx tickets verified add <addr> --unit 'Story <n>' --verdict pass|fail|unchecked 
 - Copy `--unit` from the unit key in the ticket's `## Stories` section (one key per numbered story
   and per Mock states line), and never edit `## Stories`. The command exits 1 and lists the valid
   keys when the key matches no `## Stories` unit.
-- A Mock states unit also needs `--mock-label 'Mock <mock path> <state> <width>'`, which starts its
-  result line.
+- `verified add` refuses a Mock states unit. Record each part of a row with
+  `gx tickets mock add <addr> --mock <file> --state <s> --width <w> --part <p> --verdict pass|fail`.
+  A `pass` takes `--png` twice (mock shot, built shot). A `fail` takes `--note`, one
+  `<part> <property>` line per difference. gx refuses `--mock-label`.
 - A second call for a unit or a label replaces its line and entry. Findings and `[history]` entries
   stay.
 

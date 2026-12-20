@@ -4,10 +4,18 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/elentok/gx/cmd/cmdtest"
+	"github.com/elentok/gx/testutil"
+	"github.com/elentok/gx/tickets/mockresults"
 )
 
 // contextNoteRun runs the hook once over its own state dir and returns stdout.
@@ -200,5 +208,151 @@ func TestAgentContextNote_CountsToolOutputTheTurnUsageLacks(t *testing.T) {
 			}
 			assertContextNote(t, out)
 		})
+	}
+}
+
+const mockStatesHTML = `<section data-mock-state="down" data-mock-width="390">
+  <b data-mock-part="pill"></b><i data-mock-part="strip"></i>
+</section>`
+
+// mockWorktree is a repo on iteration branch ralph-loop/demo-item-02 whose
+// project holds ticket demo/02 listing check as its mock states. It returns
+// the repo, the project dir and the ticket path.
+func mockWorktree(t *testing.T, check string) (repo, project, ticket string) {
+	t.Helper()
+	repo = testutil.TempRepo(t)
+	testutil.WriteFile(t, repo, "webui/src/a.ts", "a")
+	testutil.WriteFile(t, repo, "testutil/gxfixture/f.go", "package gxfixture")
+	testutil.WriteFile(t, repo, ".gitignore", "webui/dist/\n")
+	testutil.GitOutput(t, repo, "add", ".")
+	testutil.GitOutput(t, repo, "commit", "-m", "web")
+	testutil.GitOutput(t, repo, "checkout", "-b", "ralph-loop/demo-item-02")
+	testutil.WriteFile(t, repo, "webui/dist/index.html", "<html>")
+	later := time.Now().Add(time.Hour)
+	if err := os.Chtimes(filepath.Join(repo, "webui/dist/index.html"), later, later); err != nil {
+		t.Fatal(err)
+	}
+	project = cmdtest.AddProject(t, cmdtest.IsolateTicketStore(t), "demo", repo)
+	mock := filepath.Join(project, "demo", "mocks", "01.html")
+	testutil.WriteFile(t, project, "demo/mocks/01.html", mockStatesHTML)
+	body := "# T\n\n## Mock check\n\n" + strings.ReplaceAll(check, "{mock}", mock) + "\n\n## Other\n\nkeep\n"
+	testutil.WriteFile(t, project, "demo/issues/02-t.md", "---\nid: \"02\"\nstatus: claimed\ntype: implement\n---\n\n"+body)
+	return repo, project, filepath.Join(project, "demo", "issues", "02-t.md")
+}
+
+// contextPayloadAt is contextPayload with the tool call's working folder.
+func contextPayloadAt(session, transcript, cwd string) string {
+	data, _ := json.Marshal(map[string]string{"session_id": session, "transcript_path": transcript, "cwd": cwd})
+	return string(data)
+}
+
+// contextNoteRunIn is contextNoteRun inside the isolated ticket store.
+func contextNoteRunIn(t *testing.T, state, stdin string) string {
+	t.Helper()
+	var stdout bytes.Buffer
+	d := agentTestDeps(&stdout, nil)
+	d.Env.Env = append(slices.Clone(cmdtest.EnvFor(t)), "XDG_STATE_HOME="+state)
+	d.Stdin = strings.NewReader(stdin)
+	if err := execute(t, []string{"agent", "context-note"}, d); err != nil {
+		t.Fatalf("context-note: %v", err)
+	}
+	return stdout.String()
+}
+
+func contextNoteText(t *testing.T, out string) string {
+	t.Helper()
+	assertContextNote(t, out)
+	var got struct {
+		Hook struct {
+			Context string `json:"additionalContext"`
+		} `json:"hookSpecificOutput"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatal(err)
+	}
+	return got.Hook.Context
+}
+
+func TestAgentContextNote_UnsettledMockStatesAddALine(t *testing.T) {
+	t.Parallel()
+	for want, check := range map[string]string{
+		"1": "- {mock}, down, 390px, parts: pill, strip",
+		"2": "- {mock}, down, 390px, parts: pill\n- {mock}, up, 390px, parts: pill",
+	} {
+		repo, _, _ := mockWorktree(t, check)
+		text := contextNoteText(t, contextNoteRunIn(t, t.TempDir(), contextPayloadAt("s-1", contextTranscript(t, 90_000), repo)))
+		base, line, _ := strings.Cut(text, "\n")
+		if base != contextNote || !strings.Contains(line, " "+want+" unsettled") || !strings.Contains(line, "not finishing steps") {
+			t.Errorf("%s states: note = %q", want, text)
+		}
+	}
+}
+
+func TestAgentContextNote_SettledMockStateIsNotCounted(t *testing.T) {
+	t.Parallel()
+	repo, project, ticket := mockWorktree(t, "- {mock}, down, 390px, parts: pill, strip")
+	shot := filepath.Join(t.TempDir(), "shot.png")
+	var buf bytes.Buffer
+	img := image.NewRGBA(image.Rect(0, 0, 32, 32))
+	for i := range img.Pix {
+		img.Pix[i] = byte(i * 7 % 251)
+	}
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(shot, buf.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err := mockresults.Add(mockresults.AddOptions{
+		TicketPath: ticket, WorktreeDir: repo, ProjectDir: project,
+		Mock: filepath.Join(project, "demo", "mocks", "01.html"), State: "down", Width: "390", Part: "pill", Verdict: "pass", PNGs: []string{shot, shot},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := t.TempDir()
+	payload := contextPayloadAt("s-1", contextTranscript(t, 90_000), repo)
+	if text := contextNoteText(t, contextNoteRunIn(t, state, payload)); !strings.Contains(text, " 1 unsettled") {
+		t.Errorf("note = %q, want 1 unsettled", text)
+	}
+	if out := contextNoteRunIn(t, state, payload); out != "" {
+		t.Errorf("second call printed %q, want none", out)
+	}
+}
+
+func TestAgentContextNote_NoUnsettledStateIsTheUsualNote(t *testing.T) {
+	t.Parallel()
+	repo, _, _ := mockWorktree(t, "")
+	if text := contextNoteText(t, contextNoteRunIn(t, t.TempDir(), contextPayloadAt("s-1", contextTranscript(t, 90_000), repo))); text != contextNote {
+		t.Errorf("note = %q, want the usual note", text)
+	}
+}
+
+func TestAgentContextNote_UnreadableTicketIsTheUsualNote(t *testing.T) {
+	t.Parallel()
+	repo, _, ticket := mockWorktree(t, "- {mock}, down, 390px, parts: pill")
+	if err := os.Remove(ticket); err != nil {
+		t.Fatal(err)
+	}
+	if text := contextNoteText(t, contextNoteRunIn(t, t.TempDir(), contextPayloadAt("s-1", contextTranscript(t, 90_000), repo))); text != contextNote {
+		t.Errorf("note = %q, want the usual note", text)
+	}
+}
+
+func TestAgentContextNote_DetachedHeadIsTheUsualNote(t *testing.T) {
+	t.Parallel()
+	repo, _, _ := mockWorktree(t, "- {mock}, down, 390px, parts: pill")
+	testutil.GitOutput(t, repo, "checkout", "--detach")
+	if text := contextNoteText(t, contextNoteRunIn(t, t.TempDir(), contextPayloadAt("s-1", contextTranscript(t, 90_000), repo))); text != contextNote {
+		t.Errorf("note = %q, want the usual note", text)
+	}
+}
+
+func TestAgentContextNote_NonIterationBranchIsTheUsualNote(t *testing.T) {
+	t.Parallel()
+	repo, _, _ := mockWorktree(t, "- {mock}, down, 390px, parts: pill")
+	testutil.GitOutput(t, repo, "checkout", "-b", "feature/x")
+	if text := contextNoteText(t, contextNoteRunIn(t, t.TempDir(), contextPayloadAt("s-1", contextTranscript(t, 90_000), repo))); text != contextNote {
+		t.Errorf("note = %q, want the usual note", text)
 	}
 }

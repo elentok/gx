@@ -9,6 +9,12 @@ import (
 	"regexp"
 
 	"github.com/elentok/gx/cmd/agentsession"
+	"github.com/elentok/gx/cmd/ticketref"
+	"github.com/elentok/gx/git"
+	"github.com/elentok/gx/mockapprovals"
+	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/mockresults"
+	"github.com/elentok/gx/tickets/ticketgit"
 	"github.com/elentok/gx/transcript"
 	"github.com/spf13/cobra"
 )
@@ -94,6 +100,37 @@ func hookContextTotal(d Deps, harnessName string, payload contextPayloadFields) 
 	return 0, fmt.Errorf("unknown harness %q", harnessName)
 }
 
+// unsettledMockLine is the extra note line for a ticket with unsettled mock
+// states, or "" when the ticket cannot be found or read, or has none.
+func unsettledMockLine(d Deps, cwd string) string {
+	branch, err := git.CurrentBranch(cwd)
+	if err != nil {
+		return ""
+	}
+	epic, id, ok := ticketgit.ParseIterationBranch(branch)
+	if !ok {
+		return ""
+	}
+	repo, err := git.FindRepo(cwd)
+	if err != nil {
+		return ""
+	}
+	root, err := tickets.RootForDirs(d.Dirs(), cwd)
+	if err != nil {
+		return ""
+	}
+	addr := tickets.ProjectName(root) + ":" + epic + "/" + id
+	_, ticket, err := ticketref.FindTicket(d.Dirs(), cwd, addr)
+	if err != nil {
+		return ""
+	}
+	n := mockresults.UnsettledCount(root, addr, ticket.Body, repo.Root, mockapprovals.Approver(ticket.Path))
+	if n == 0 {
+		return ""
+	}
+	return fmt.Sprintf("This ticket has %d unsettled mock states. They are not finishing steps: each needs a mock check run and about 14K of work, so fork now.", n)
+}
+
 // writeContextNote prints the hook output when the payload's session first
 // reaches contextNoteTokens. Any failure prints nothing.
 func writeContextNote(d Deps, harnessName string, in io.Reader, out io.Writer) {
@@ -121,8 +158,12 @@ func writeContextNote(d Deps, harnessName string, in io.Reader, out io.Writer) {
 	if err != nil || f.Close() != nil {
 		return
 	}
+	note := contextNote
+	if line := unsettledMockLine(d, payload.Cwd); line != "" {
+		note += "\n" + line
+	}
 	_ = json.NewEncoder(out).Encode(map[string]any{"hookSpecificOutput": map[string]string{
 		"hookEventName":     "PostToolUse",
-		"additionalContext": contextNote,
+		"additionalContext": note,
 	}})
 }

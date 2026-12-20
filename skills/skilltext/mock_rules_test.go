@@ -47,6 +47,7 @@ func TestMockRulesAnchors(t *testing.T) {
 			"`gx tickets epic design <ticket's epic address>`",
 			"Never start `python3 -m http.server` yourself",
 			"Resolve the mock directory first",
+			"gx skips the `Mock states:` units and the mock gate",
 			"never set `allowUnrestrictedFileAccess`",
 			"from inside the repo worktree",
 			"`--filename` an absolute path",
@@ -96,7 +97,7 @@ func TestMockRulesAnchors(t *testing.T) {
 			"does not read `MOCK-CHECK.md`",
 			"$(gx tickets root)/<map-slug>/mocks/",
 			"`gx tickets epic design <ticket's epic address>`",
-			"blocks `finished`",
+			"gx refuses `finished` while a state is unsettled",
 			"A `pass` needs a PNG read that returned an image",
 			"Skipping the check is never a question to ask a person",
 			"## Spec deviations",
@@ -140,7 +141,6 @@ func TestMockRulesAnchors(t *testing.T) {
 		}},
 		{"to-tickets writer", "gx-to-tickets/writer.md", []string{
 			"## Mock check",
-			"- Mock file: `<full path>`",
 			"### Styling facts",
 			"one line per part",
 			"colours, casing, placement, tokens",
@@ -176,8 +176,12 @@ func TestMockRulesAnchors(t *testing.T) {
 			"**Mock states lines.**",
 			"[gx-ui-check/MOCK-CHECK.md](../gx-ui-check/MOCK-CHECK.md)",
 			"estimate from `gx tickets verify-plan --table`",
-			"`pass`, `fail`, `unchecked`",
-			"A missing mock file named by a Mock states line is an `unchecked` line plus a finding",
+			"A missing mock file is a finding with a fix ticket",
+			"makes it reachable",
+			"`gx tickets mock add`",
+			"Record one `gx tickets mock add` call per mock, state, width and part",
+			"never settles a verify row",
+			"`## Mock approvals`",
 			"**Human-only stories.**",
 			"`- Story <n>: unchecked, needs human`",
 			"`## Person-only checks`",
@@ -201,6 +205,61 @@ func TestMockRulesAnchors(t *testing.T) {
 	}
 }
 
+// The gate is enforced by gx: the skill text explains how to settle a state.
+func TestMockGateSkillText(t *testing.T) {
+	checkAnchors(t, "gx-implement/SKILL.md", `--premise-rejected "<reason>"`, "gx tickets mock add", "gx tickets mock hand-over")
+	for _, path := range []string{"gx-implement/SKILL.md", "gx-verify-epic/SKILL.md"} {
+		checkAnchors(t, path, `difference: "<state> | <part> | <property>"`, `unit: "<state> | <part>"`, "mock-approve <addr> --question")
+	}
+	checkAnchors(t, "gx-tracker-forking.md",
+		"copies the original's unsettled mock states", "--no-mock-check", "unless the fork body has a `## Recovery plan`", "`gx tickets ask`")
+	for _, path := range []string{"gx-to-tickets/writer.md", "gx-to-tickets/fix-tickets.md"} {
+		if text := normalizeSpace(readFile(t, path)); strings.Contains(text, "Parts this ticket builds:") {
+			t.Errorf("%s still has the old parts line", path)
+		}
+	}
+	checkAnchors(t, "gx-to-tickets/SKILL.md", "List a state only in the ticket that builds what makes it visible")
+	for path, gone := range map[string][]string{
+		"gx-implement/SKILL.md": {"never report `finished`", "still blocks `finished`", "A difference kept on purpose goes under"},
+		"gx-tracker-forking.md": {"records nothing about what it forked"},
+	} {
+		text := normalizeSpace(readFile(t, path))
+		for _, g := range gone {
+			if strings.Contains(text, g) {
+				t.Errorf("%s still has %q", path, g)
+			}
+		}
+	}
+}
+
+func TestMockGateVerifyAndPlannerText(t *testing.T) {
+	checkAnchors(t, "gx-verify-epic/collect-and-lone.md",
+		"## Mock check", "gx tickets ask", "every Mock row is `pass` or an approved `fail`", "makes it reachable")
+	checkAnchors(t, "gx-to-tickets/writer.md", "`<mock file>, <state>, <width>, parts: <parts>`")
+	checkAnchors(t, "gx-to-tickets/fix-tickets.md", "`<mock file>, <state>, <width>, parts: <parts>`")
+	for _, path := range []string{
+		"gx-verify-epic/SKILL.md", "gx-verify-epic/collect-and-lone.md", "gx-verify-epic/part-body.md",
+		"gx-ui-check/MOCK-CHECK.md", "gx-to-tickets/SKILL.md", "gx-to-tickets/writer.md", "gx-to-tickets/fix-tickets.md",
+	} {
+		text := normalizeSpace(readFile(t, path))
+		for _, banned := range []string{
+			"verified add <addr> --unit '<unit key>' --verdict unchecked --note 'no gx fixture",
+			"mock `unchecked` is accepted",
+			"A difference listed in the epic's `## Spec deviations` is not a finding",
+			"is an `unchecked` line plus a finding",
+		} {
+			if strings.Contains(text, banned) {
+				t.Errorf("%s still has %q", path, banned)
+			}
+		}
+		for line := range strings.SplitSeq(readFile(t, path), "\n") {
+			if strings.Contains(line, "verified add") && strings.Contains(line, "--mock-label") {
+				t.Errorf("%s pairs `verified add` with `--mock-label`: %q", path, line)
+			}
+		}
+	}
+}
+
 func TestMockCheckOmitsLookHelper(t *testing.T) {
 	for _, path := range []string{"gx-ui-check/MOCK-CHECK.md", verifyEpicMain} {
 		text := normalizeSpace(readFile(t, path))
@@ -219,7 +278,7 @@ func TestMockCheckFixtureCheckPrecedesSteps(t *testing.T) {
 	if fixture < 0 || steps < 0 || fixture > steps {
 		t.Errorf("gx-ui-check/MOCK-CHECK.md: fixture check at %d must precede the Steps heading at %d", fixture, steps)
 	}
-	checkAnchors(t, "gx-ui-check/MOCK-CHECK.md", "`unchecked` with a reason counts as checked for the finish gate")
+	checkAnchors(t, "gx-ui-check/MOCK-CHECK.md", "`--mock-label` is no longer used")
 	if n := strings.Count(text, "[ -d testutil/gxfixture ]"); n != 1 {
 		t.Errorf("gx-ui-check/MOCK-CHECK.md: %d no-fixture sections, want 1", n)
 	}

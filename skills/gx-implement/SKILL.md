@@ -223,10 +223,12 @@ Otherwise, and for a kind-mismatch, fork:
    when every reported miss comes from the diff. Follow
    [gx-tracker-forking.md](../gx-tracker-forking.md#mid-flight-forking) for the rest of the body
    rules and for a refused add. Estimate by gx-to-tickets' method. `parent` is the
-   only edge a fork produces: give the new ticket no `blocked_by` naming the original, and record
-   nothing about it on the original. Move any not-yet-finished acceptance criteria off the original
+   only edge a fork produces: give the new ticket no `blocked_by` naming the original. You write
+   nothing else on the original; gx copies its unsettled mock states into the child
+   ([gx-tracker-forking.md](../gx-tracker-forking.md#mid-flight-forking) has the progress rule).
+   Move any not-yet-finished acceptance criteria off the original
    ticket onto the new one(s) word for word: never reword, merge or write new criteria on your own
-   ticket. This chain is uncapped — each fork narrows what's left, so it's
+   ticket. This chain is uncapped; for non-mock work each fork narrows what's left, so it's
    self-limiting. Do this **autonomously** — no pause for user approval; this exists to keep the
    outer loop unattended.
 
@@ -298,14 +300,13 @@ rubber-stamp question stalls the ticket while the wait counts into its elapsed t
 The same applies when:
 
 - **the ticket itself allows a fallback**: take it, record it under `## Spec deviations`, and
-  finish;
+  finish (a fallback never covers a mock state);
 - **the question could be answered with "agree"**: act on your recommendation;
 - **a guard or test failure your own diff causes** needs a fix: fix it.
 
 Ask only for a real fork, where the right answer is not obvious or the cost is irreversible, and
-before raising a limit. The [Mock check](#mock-check) rules still hold: an `unchecked` state still
-blocks `finished` where that section says so, and a ticket-allowed fallback does not override it
-unless the ticket's text says it does.
+before raising a limit. gx refuses `finished` while a [Mock check](#mock-check) state is unsettled,
+whatever fallback the ticket allows.
 
 ## Premise rejected
 
@@ -317,7 +318,11 @@ not occur. A red run you could not produce is not proof by itself.
 2. Record a `Premise rejected` bullet, with the evidence, under `## Spec deviations`.
 3. For any side defect you saw, load [gx-follow-up](../gx-follow-up/SKILL.md), `unattended`.
 4. Add the iteration summary (`Red-first`: `n/a: premise rejected`).
-5. Run `gx tickets set <addr> --iteration-status finished --commitless true`.
+5. Run `gx tickets set <addr> --iteration-status finished --commitless true --premise-rejected "<reason>"`.
+   With unsettled mock states, gx then asks the Person in one question.
+   In that question's `gx-question` block, each option carries one key: `difference: "<state> | <part> | <property>"`
+   approves that difference, and `unit: "<state> | <part>"` removes that unit. gx applies the answer with
+   `gx tickets mock-approve <addr> --question N [--remove-unit]`.
 
 If the ticket bundles other work whose premise holds, build that, keep the bullet, and finish with a
 normal commit instead.
@@ -342,16 +347,22 @@ later ticket runs the look check.
 - Run the steps in [gx-ui-check/MOCK-CHECK.md](../gx-ui-check/MOCK-CHECK.md) for each listed state and
   width, part by part, by the part selector. Do not copy the steps here.
 - Check only the parts the ticket built.
-- Every listed state needs a result line (`pass`, `fail`, `unchecked`) in your report. A state that
-  is `unchecked` (skipped, out of time or tools, or its PNG read came back blank) blocks
-  `finished`: never report `finished`.
+- Record each result with `gx tickets mock add <addr> --mock <file> --state <s> --width <w> --part <p> --verdict pass|fail|unchecked`:
+  one call per mock, state, width and part. A `pass` takes `--png` twice (the mock shot, then the
+  built shot). A `fail` takes `--note` with one `<part> <property>` line per difference. An
+  `unchecked` takes `--note` with the reason. Add `--terminal` for a terminal mock. A result binds
+  to the web source tree id: after a web edit, record it again.
+- gx refuses `finished` while a state is unsettled; an `unchecked` state is unsettled, never
+  accepted. Settle it by one of: fix it and record a `pass`; get an approval of the `fail` note
+  lines through `gx tickets ask`; fork (see below); `gx tickets mock hand-over <from> <to> --mock <file> --state <s>`
+  to a later open implement ticket blocked by this one; or have the Person remove the unit.
 - A `pass` needs a PNG read that returned an image. After the first empty read, record `unchecked`
   for that state and stop checking it; computed styles are never a substitute.
 - Skipping the check is never a question to ask a person: "OK to finish without it?" has one
   answer, run it. Only a tool failure you cannot get past (after the MOCK-CHECK.md setup steps)
   justifies "When only a person can answer", and then you ask about that failure.
-- Fix each look difference. A difference kept on purpose goes under `## Spec deviations` (below),
-  with the reason.
+- Fix each look difference. A difference kept on purpose needs an approval through
+  `gx tickets ask`; gx matches approvals to the `fail` note lines.
 - Not the gx repo (no `testutil/gxfixture`)? The fixture-based check cannot run, and that is not a
   question for a person. Follow "Projects without the gx fixture" in MOCK-CHECK.md (drive the
   project's dev server), report each state `skipped: no gx fixture` plus what you saw, and finish.

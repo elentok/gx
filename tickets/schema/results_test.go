@@ -74,20 +74,17 @@ func TestRecordResultVerified(t *testing.T) {
 			wantResults:  "- Story 1: unchecked, blocked — no login",
 		},
 		{
-			name:         "a mock label replaces its own line only",
-			results:      "- Mock a.html open 390: fail, colour\n- Mock a.html open 1280: pass, all",
-			record:       with(func(r *StoryResult) { r.Unit, r.MockLabel = mock, "Mock a.html open 390" }),
-			wantVerified: "- " + mock + " — pass @ abc",
-			wantResults:  "- Mock a.html open 390: pass, TestX\n- Mock a.html open 1280: pass, all",
+			name:    "a mock unit with a label is refused",
+			record:  with(func(r *StoryResult) { r.Unit, r.MockLabel = mock, "Mock a.html open 390" }),
+			wantErr: "gx tickets mock add",
 		},
 		{name: "unknown unit", record: with(func(r *StoryResult) { r.Unit = "Story 9" }), wantErr: "valid keys: Story 1, Story 2, " + mock},
 		{name: "blank unit", record: with(func(r *StoryResult) { r.Unit = " " }), wantErr: "unit is blank"},
 		{name: "blank note", record: with(func(r *StoryResult) { r.Note = " \n" }), wantErr: "note is blank"},
 		{name: "unchecked punctuation note", record: with(func(r *StoryResult) { r.Verdict, r.Note = "unchecked", "—" }), wantErr: "no reason"},
 		{name: "bad verdict", record: with(func(r *StoryResult) { r.Verdict = "ok" }), wantErr: "pass, fail or unchecked"},
-		{name: "mock unit without label", record: with(func(r *StoryResult) { r.Unit = mock }), wantErr: "needs a mock label"},
-		{name: "label that is not a mock label", record: with(func(r *StoryResult) { r.Unit, r.MockLabel = mock, "open 390" }), wantErr: "needs a mock label"},
-		{name: "story with label", record: with(func(r *StoryResult) { r.MockLabel = "Mock a.html open 390" }), wantErr: "only for a Mock states unit"},
+		{name: "mock unit without label", record: with(func(r *StoryResult) { r.Unit = mock }), wantErr: "gx tickets mock add"},
+		{name: "story with label", record: with(func(r *StoryResult) { r.MockLabel = "Mock a.html open 390" }), wantErr: "gx tickets mock add"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			body := stories

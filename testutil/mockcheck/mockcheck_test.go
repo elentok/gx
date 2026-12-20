@@ -10,6 +10,22 @@ import (
 	"time"
 )
 
+func TestCheckPNG(t *testing.T) {
+	if size, err := CheckPNG(writePNG(t, "ok.png")); err != nil || size < minPNGBytes {
+		t.Fatalf("valid png: size %d, err %v", size, err)
+	}
+	if _, err := CheckPNG(writePNGSize(t, "tiny.png", 1)); err == nil || !strings.Contains(err.Error(), "blank") {
+		t.Fatalf("tiny png: err = %v, want a blank-capture refusal", err)
+	}
+	bad := filepath.Join(t.TempDir(), "bad.png")
+	if err := os.WriteFile(bad, []byte(strings.Repeat("x", 300)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CheckPNG(bad); err == nil {
+		t.Fatal("undecodable png was accepted")
+	}
+}
+
 func TestStaleBuild(t *testing.T) {
 	now := time.Now()
 	setup := func(t *testing.T, srcAge time.Duration, withDist bool) string {

@@ -63,6 +63,30 @@ func TestCheckParts_ReturnsEveryMiss(t *testing.T) {
 	}
 }
 
+func TestCheckParts_PerStateLineWithAWrongPartIsAMiss(t *testing.T) {
+	project := t.TempDir()
+	mock := filepath.Join(project, "demo", "mocks", "01.html")
+	writeFile(t, mock, `<div data-mock-state="calm"><b data-mock-part="calm-part"></b></div><div data-mock-state="busy"><b data-mock-part="busy-part"></b></div>`)
+	check := func(part string) string {
+		return partBody("Change it.", "- `pkg/a.go`") + "\n## Mock check\n\n- " + mock + ", busy, 390px, parts: " + part + "\n"
+	}
+	root := filepath.Join(project, "repo")
+	writeFile(t, filepath.Join(root, "pkg", "a.go"), "package pkg\n")
+	run := func(part string) string {
+		return strings.Join(CheckParts(PartsCheck{
+			Parts:    []Part{{Body: check(part)}},
+			Root:     root,
+			EpicPath: filepath.Join(project, "demo-impl"),
+		}), "\n")
+	}
+	if got := run("calm-part"); !strings.Contains(got, "names a part calm-part that mock "+mock+" does not have in state busy") {
+		t.Errorf("misses lack the wrong part:\n%s", got)
+	}
+	if got := run("busy-part"); strings.Contains(got, "names a part") {
+		t.Errorf("a part of the state is a miss:\n%s", got)
+	}
+}
+
 func TestCheckParts_ReportsAPartThatCannotBeParsed(t *testing.T) {
 	// The first part's blocker is itself, which the ticket parser rejects.
 	got := checkIn(t, Part{Body: partBody("Change it.", "- `pkg/a.go`"), BlockedBy: []int{1}})

@@ -16,10 +16,12 @@ import (
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/git/history"
+	"github.com/elentok/gx/mockapprovals"
 	"github.com/elentok/gx/ralphloop/metrics"
 	"github.com/elentok/gx/ralphloop/worktree"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/candidates"
+	"github.com/elentok/gx/tickets/mockresults"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/spf13/cobra"
 )
@@ -71,6 +73,13 @@ func checkFinishedGuard(dirs config.Dirs, c *cobra.Command, path string, getwd f
 	}
 	branch := worktree.IterationBranch(epic, string(ticket.ID))
 	wt := history.WorktreePathForBranch(branch, worktrees)
+	if raw, err := os.ReadFile(path); err == nil && ticket.Status != schema.StatusDone {
+		addr, _ := tickets.AddressOfPath(path, string(ticket.ID))
+		reason, _ := c.Flags().GetString("premise-rejected")
+		if msg := mockresults.Unsettled(filepath.Dir(epicDir), addr.String(), schema.ParseBody(string(raw)), wt, reason, mockapprovals.Approver(path)); msg != "" {
+			return fmt.Errorf("%s: %s", ticketref.TicketLabel(path), msg)
+		}
+	}
 	if wt == "" {
 		return nil
 	}

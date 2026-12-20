@@ -138,7 +138,9 @@ gets a row too, labelled `Mock <state> <width>`. Columns:
 - Take each verdict and covering check from the parts' `## Results` lines. Keep `unchecked` for
   every story a cap stop left unchecked, and note the cap stop in its row. It stays `unchecked`
   until its extra part runs.
-- Do not recheck a part's `pass`.
+- Do not recheck a part's `pass`. Re-shoot only the Mock rows that are stale or missing: a verify
+  part's fresh `pass` (same tree id and mock file hash) is not shot again, and an implement ticket's
+  result never settles a verify row.
 - Never drop a row. gx refuses a `## Table` write that lacks a row the section already has.
 
 ## 6. Decide and open the work
@@ -170,7 +172,12 @@ it like a finding, one of two ways, and name the choice in its table row:
 - Correct the check. Write the extra part by hand using [The verify part body](part-body.md#the-verify-part-body)
   and stay within its part limit. Put the corrected check text in place of the Verification entry.
   Open the part with a collect ticket for the current round, or use the next round if one opens anyway.
-- Accept it as `unchecked`, with the reason in the table and in the `### Summary`.
+- Accept it as `unchecked`, with the reason in the table and in the `### Summary`. This is for
+  stories only, never for a Mock row.
+
+A state a verify ticket cannot reach gets a fix ticket whose `## Mock check` makes it reachable. It is
+never accepted as `unchecked`. A missing mock file is a finding with a fix ticket, and the row stays
+unsettled.
 
 In both cases no new part repeats the same wording.
 
@@ -203,7 +210,10 @@ In both cases no new part repeats the same wording.
 - A fix ticket for a finding about look or layout (a difference from the mock) must carry a
   `## Mock check` section: the mock path plus the width to check, in the format of `## Mock check`
   in [gx-to-tickets](../gx-to-tickets/writer.md) (Mock file, States at width, Parts, Fixture
-  scenario). Without it the implementing agent never opens the mock or a browser.
+  scenario). Without it the implementing agent never opens the mock or a browser. For an unreachable
+  state, the ticket lists the state and holds the work that makes it reachable.
+- The collect ticket never approves a mock difference. For each unapproved `fail` the gate block
+  message names, run `gx tickets ask` (any round) so the Person decides on a question card.
 
 **Next round.** Open `Round: N+1` when there are fix tickets, or when the inline fix's rerun failed
 or touched code of other passed stories, within the round cap below. Only a fix round raises N.
@@ -267,7 +277,8 @@ these stories, or a selected story has no structured Verification entry. Keep th
 text from the lone ticket's inputs. Give the resolved spec path, or name the tickets the checks came
 from when there is no spec. Put each carried-forward check under its story or in its shared
 Verification block. Include the mock states still due for those stories with their original mock
-paths, widths, parts and fixture scenario. Keep each story's and mock state's record command.
+paths, widths, parts and fixture scenario. Keep each story's record command and each mock state's
+`gx tickets mock add` command.
 
 Estimate each part from `gx tickets verify-plan --table`. Use the sum of the part base and the
 included items for `expected_context_window`. Split at the 45K part limit with the solo-story
@@ -283,7 +294,8 @@ exception in the body format. Use the round and blockers from the cap-stop or fi
 - **Round cap ask** (step 6): ask as the round cap says. Skip the `finished` reports below.
 - **Cap-stop solo failure** (step 6): open all other work first, then run `gx tickets ask` last, with
   the same steps as the round cap ask.
-- **Clean round**: every story passes and every finding was fixed inline with a passing rerun that
+- **Clean round**: every Mock row is `pass` or an approved `fail` (gx refuses a clean `finished`
+  otherwise), every story passes and every finding was fixed inline with a passing rerun that
   touched no other passed story's code, or sent to gx-follow-up. Blocked and `needs human` stories do
   not stop a clean round. Report
   `gx tickets set <addr> --iteration-status finished --commitless true`, unless this ticket made the

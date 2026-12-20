@@ -1,15 +1,22 @@
 package ticketops
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
+	"github.com/elentok/gx/mockapprovals"
 	"github.com/elentok/gx/ralphloop"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/mockapprove"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketlog"
@@ -80,6 +87,180 @@ func (o *Ops) Block(req wire.QueueRequest) (wire.QueueResult, error) {
 }
 
 var errBlockReported = errors.New("block already reported")
+
+// mockApproveHandler decodes a mockapprove.Request, which QueueRequest cannot
+// carry, and runs the approval.
+func mockApproveHandler(o *Ops) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var req mockapprove.Request
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		res, err := approveMock(o, req)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		wire.WriteJSON(w, res)
+	}
+}
+
+// approveMock records a known difference as approved before the build: one
+// "## Mock approvals" line and one mock.approval log event. It refuses when
+// the target ticket has a tracked run, or when the caller is the session of
+// any tracked run, so a builder cannot approve its own differences. gx never
+// reads what the citation says, only that it resolves. Any refusal writes
+// nothing. It is a function, not an Ops method, to stay under the method limit.
+func approveMock(o *Ops, req mockapprove.Request) (wire.QueueResult, error) {
+	return o.d.Writer.ResolvedWrite(wire.QueueRequest{Address: req.Address}, func(ref queue.TicketRef) (wire.QueueResult, error) {
+		if req.Question != 0 {
+			return approveByAnswer(o, ref, req)
+		}
+		for name, v := range map[string]string{"--mock": req.Mock, "--state": req.State, "--part": req.Part, "--property": req.Property} {
+			if strings.TrimSpace(v) == "" {
+				return queue.Refusal(mockapprove.ReasonFields, name+" is required"), nil
+			}
+		}
+		if res := checkApprover(o, ref.Addr.String(), req.CallerSession); res.Refused {
+			return res, nil
+		}
+		citation, res, err := resolveCitation(o, ref, req)
+		if err != nil {
+			return wire.QueueResult{}, fmt.Errorf("mock-approve %s: %w", ref.Addr, err)
+		}
+		if res.Refused {
+			return res, nil
+		}
+		mock := req.Mock
+		if !filepath.IsAbs(mock) {
+			mock = filepath.Join(ref.ProjectDir, mock)
+		}
+		a := mockapprovals.Approval{Mock: mock, State: req.State, Part: req.Part, Property: req.Property, Citation: citation}
+		switch err := mockapprovals.Write(ref.Ticket.Path, a, ticketlog.SourceCLI); {
+		case errors.Is(err, mockapprovals.ErrDuplicate):
+			return queue.Refusal(mockapprove.ReasonDup, err.Error()), nil
+		case err != nil:
+			return wire.QueueResult{}, fmt.Errorf("mock-approve %s: %w", ref.Addr, err)
+		}
+		o.d.Index.Rescan()
+		return wire.QueueResult{}, nil
+	})
+}
+
+// checkAskKey refuses a question whose difference or unit key names nothing
+// the ticket has, or that the Person already declined. A refusal is typed and
+// writes nothing.
+func checkAskKey(ref queue.TicketRef, q ticketlog.Question, events []ticketlog.LogEvent) error {
+	if q.Difference == "" && q.Unit == "" {
+		return nil
+	}
+	body, err := os.ReadFile(ref.Ticket.Path)
+	if err != nil {
+		return err
+	}
+	return mockapprovals.CheckAsk(ref.ProjectDir, string(body), q, events)
+}
+
+// askKeyRefusal maps a CheckAsk error to its refusal; ok is false for any
+// other error.
+func askKeyRefusal(err error) (wire.QueueResult, bool) {
+	switch {
+	case errors.Is(err, mockapprovals.ErrDeclined):
+		return queue.Refusal(mockapprove.ReasonAskDeclined, err.Error()), true
+	case errors.Is(err, mockapprovals.ErrUnknownDifference), errors.Is(err, mockapprovals.ErrUnknownUnit), errors.Is(err, mockapprovals.ErrBothKeys):
+		return queue.Refusal(mockapprove.ReasonAskKey, err.Error()), true
+	}
+	return wire.QueueResult{}, false
+}
+
+// approveByAnswer approves a difference, or removes a unit, backed by the
+// Person's answer to question req.Question. The answer is the proof, so the
+// field, citation and approver checks do not apply.
+func approveByAnswer(o *Ops, ref queue.TicketRef, req mockapprove.Request) (wire.QueueResult, error) {
+	run := mockapprovals.ApproveAnswer
+	if req.RemoveUnit {
+		run = mockapprovals.RemoveUnit
+	}
+	reasons := map[error]string{
+		mockapprovals.ErrNoAnswer:     mockapprove.ReasonNoAnswer,
+		mockapprovals.ErrNotApproval:  mockapprove.ReasonNotApproval,
+		mockapprovals.ErrNoDifference: mockapprove.ReasonNoDifference,
+		mockapprovals.ErrUnknownUnit:  mockapprove.ReasonNoDifference,
+		mockapprovals.ErrUsed:         mockapprove.ReasonUsed,
+		mockapprovals.ErrNotPerson:    mockapprove.ReasonNotPerson,
+		mockapprovals.ErrDuplicate:    mockapprove.ReasonDup,
+	}
+	err := run(ref.Ticket.Path, req.Question)
+	for sentinel, reason := range reasons {
+		if errors.Is(err, sentinel) {
+			return queue.Refusal(reason, err.Error()), nil
+		}
+	}
+	if err != nil {
+		return wire.QueueResult{}, fmt.Errorf("mock-approve %s: %w", ref.Addr, err)
+	}
+	o.d.Index.Rescan()
+	return wire.QueueResult{}, nil
+}
+
+// checkApprover refuses an approval from inside a run. An empty caller id is
+// "cannot tell": it refuses nothing by itself.
+func checkApprover(o *Ops, target, caller string) wire.QueueResult {
+	if _, ok := o.d.Registry.Tracked(target); ok {
+		return queue.Refusal(mockapprove.ReasonRunning,
+			target+" has a tracked run, so gx cannot tell whether the caller is the agent building it; approve before the run starts or after it ends")
+	}
+	if caller == "" {
+		return wire.QueueResult{}
+	}
+	for _, run := range o.d.Registry.List() {
+		ids := []string{run.Session.SessionID}
+		if t, err := schema.ParseTicket(run.TicketPath); err == nil {
+			ids = append(ids, t.SessionIDs...)
+		}
+		if slices.Contains(ids, caller) {
+			return queue.Refusal(mockapprove.ReasonCaller,
+				fmt.Sprintf("the caller's session belongs to the run of %s: a running agent cannot approve a difference", run.Address))
+		}
+	}
+	return wire.QueueResult{}
+}
+
+// resolveCitation checks the citation exists and returns its line text.
+func resolveCitation(o *Ops, ref queue.TicketRef, req mockapprove.Request) (string, wire.QueueResult, error) {
+	refuse := func(msg string) (string, wire.QueueResult, error) {
+		return "", queue.Refusal(mockapprove.ReasonCitation, msg), nil
+	}
+	spec := req.CiteSpec != "" || req.CiteHeading != ""
+	switch {
+	case req.CiteTicket != "" && spec:
+		return refuse("cite a ticket or a spec heading, not both")
+	case req.CiteTicket != "":
+		cited, ok, err := o.d.Writer.FindTicket(req.CiteTicket)
+		if err != nil || !ok {
+			return refuse("no ticket " + req.CiteTicket)
+		}
+		if schema.Status(cited.Ticket.Status) != schema.StatusDone {
+			return refuse(cited.Addr.String() + " is not done, so it cannot back an approval")
+		}
+		return "ticket " + cited.Addr.String(), wire.QueueResult{}, nil
+	case req.CiteSpec == "" || req.CiteHeading == "":
+		return refuse("a citation needs --cite-ticket, or --cite-spec with --cite-heading")
+	}
+	if !filepath.IsLocal(req.CiteSpec) {
+		return refuse(req.CiteSpec + " is not a path inside the project")
+	}
+	raw, err := os.ReadFile(filepath.Join(ref.ProjectDir, req.CiteSpec))
+	if err != nil {
+		return refuse("cannot read spec " + req.CiteSpec)
+	}
+	re := regexp.MustCompile(`(?m)^#+[ \t]+` + regexp.QuoteMeta(strings.TrimSpace(req.CiteHeading)) + `[ \t]*$`)
+	if !re.Match(raw) {
+		return refuse(fmt.Sprintf("%s has no heading %q", req.CiteSpec, req.CiteHeading))
+	}
+	return "spec " + req.CiteSpec + "#" + req.CiteHeading, wire.QueueResult{}, nil
+}
 
 // commits reports whether the ticket's iteration is one that lands commits: it
 // runs on its own iteration branch and is expected to leave some there.

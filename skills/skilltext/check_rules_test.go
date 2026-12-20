@@ -250,7 +250,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 		}},
 		{"implement no-confirm", "gx-implement/SKILL.md", []string{
 			"the ticket itself allows a fallback", "could be answered with \"agree\"",
-			"your own diff causes", "before raising a limit", "still blocks `finished`",
+			"your own diff causes", "before raising a limit", "gx refuses `finished` while a [Mock check](#mock-check) state is unsettled",
 		}},
 		{"verify-epic", verifyEpicMain, []string{
 			"gx check --full", "](../gx-failing-tests.md)", "git merge-base main HEAD", "playwright --base main", "pre-existing, <addr of the follow-up>",
@@ -276,7 +276,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 		}},
 		{"verify-epic verified", verifyEpicMain, []string{
 			"### Verified section", "`## Verified`", "`- <story> — <verdict> @ <commit>`", "equals the current HEAD",
-			"gx tickets verified add <addr>", "--mock-label",
+			"gx tickets verified add <addr>", "gx tickets mock add",
 			"ends with its own record command", "Run the block's own record command before you read the next story",
 		}},
 		{"verify-epic blocked preconditions", verifyEpicMain, []string{

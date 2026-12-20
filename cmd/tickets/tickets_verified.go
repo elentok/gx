@@ -42,7 +42,7 @@ func newTicketsVerifiedAddCmd(d Deps) *cobra.Command {
 		value *string
 		usage string
 	}{
-		{"unit", &r.Unit, `the unit key as written in ## Stories: "Story <n>" or "Mock states: <name>"`},
+		{"unit", &r.Unit, `the unit key as written in ## Stories: "Story <n>" (a "Mock states: <name>" unit is refused: use gx tickets mock add)`},
 		{"verdict", &r.Verdict, "pass, fail or unchecked"},
 		{"note", &r.Note, "the covering check, the failure or the reason"},
 	} {
@@ -50,7 +50,7 @@ func newTicketsVerifiedAddCmd(d Deps) *cobra.Command {
 		_ = cmd.MarkFlagRequired(f.name)
 	}
 	cmd.Flags().StringVar(&r.MockLabel, "mock-label", "",
-		`the ## Results label of a Mock states unit: "Mock <mock path> <state> <width>"`)
+		`refused: a Mock states unit is recorded part by part with "gx tickets mock add"`)
 	return cmd
 }
 

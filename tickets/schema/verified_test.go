@@ -27,7 +27,7 @@ func TestVerifiedRoundTrip(t *testing.T) {
 
 func TestVerifiedAddCommand_NamesMockStatesUnit(t *testing.T) {
 	got := VerifiedAddCommand("ticket.md")
-	if !strings.Contains(got, `for a "Mock states" unit`) || strings.Contains(got, `"Mock states: "`) {
+	if !strings.Contains(got, "`gx tickets mock add`") || strings.Contains(got, "--mock-label") {
 		t.Fatalf("VerifiedAddCommand = %q, want the unit named without a colon", got)
 	}
 }

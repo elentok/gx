@@ -119,7 +119,7 @@ func BuildVerifyTicketBodies(plan VerifyPlan, entries []VerifyEntry, spec, specP
 					fmt.Fprintf(&blocks, "\nFinding: %s\n\n%s\n", finding, fix)
 				}
 				fmt.Fprintf(&blocks, "\nRecord this story now, before the next one:\n\n%s\n",
-					fence(schema.VerifiedAddUnitCommand(schema.StoryKey(n), false)))
+					fence(schema.UnitRecordCommand("<addr>", schema.StoryKey(n))))
 				for _, m := range s.MockStates {
 					if !slices.Contains(states, m) {
 						states = append(states, m)
@@ -135,7 +135,7 @@ func BuildVerifyTicketBodies(plan VerifyPlan, entries []VerifyEntry, spec, specP
 						errs = append(errs, fmt.Errorf("mock state %q has no line in the Mock states list of %s", m, specPath))
 					}
 					fmt.Fprintf(&blocks, "\n(estimate %s)\n\n%s\n\nRecord this line now, before the next one:\n\n%s\n",
-						tokensK(MockStateTokens), fence(line), fence(schema.VerifiedAddUnitCommand(schema.MockStatesKey(m), true)))
+						tokensK(MockStateTokens), fence(line), fence(schema.UnitRecordCommand("<addr>", schema.MockStatesKey(m))))
 				}
 			}
 			fmt.Fprintf(&b, "\n## Stories\n\n%s\n", schema.StoriesSection(units))

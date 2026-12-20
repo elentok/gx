@@ -1,0 +1,236 @@
+package mockapprovals
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/elentok/gx/tickets/mockmisses"
+	"github.com/elentok/gx/tickets/mockresults"
+	"github.com/elentok/gx/tickets/schema"
+	"github.com/elentok/gx/tickets/ticketlog"
+)
+
+// ApproveOption is the option id of an options question that approves.
+const ApproveOption = "approve"
+
+const mockCheckHeading = "Mock check"
+
+// Refusals of an approval or a unit removal by answer. Each is distinct.
+var (
+	ErrNoAnswer     = errors.New("no answered question with that sequence number")
+	ErrNotApproval  = errors.New("the answer is not an approval (yes, or the approve option; a note alone or Huh? does not count)")
+	ErrNoDifference = errors.New("the question names no difference (or no unit, for a removal)")
+	ErrUsed         = errors.New("that answer was already used")
+	ErrNotPerson    = errors.New("only an answer from the web UI or the TUI counts")
+)
+
+// Refusals of an ask whose question carries a key.
+var (
+	ErrUnknownDifference = errors.New("the key is not a named difference of the recorded mock fail")
+	ErrUnknownUnit       = errors.New("the unit is not listed in the ticket's ## Mock check")
+	ErrBothKeys          = errors.New("a question names a difference or a unit, not both")
+	ErrDeclined          = errors.New("the Person already answered no to a question for this key: fix the difference instead")
+)
+
+// FindDifference returns the difference key ("state | part | property") names
+// in a recorded fail of body's "## Mock results".
+func FindDifference(body, key string) (Approval, bool) {
+	f := strings.Split(key, " | ")
+	if len(f) != 3 {
+		return Approval{}, false
+	}
+	for line := range strings.Lines(schema.Section(body, mockresults.Heading)) {
+		r, ok := mockresults.ParseLine(line)
+		if !ok || r.Verdict != "fail" || r.State != f[0] {
+			continue
+		}
+		for _, d := range mockresults.Differences(r.Note) {
+			if d.Part == f[1] && d.Property == f[2] {
+				return Approval{Mock: r.File, State: r.State, Part: d.Part, Property: f[2]}, true
+			}
+		}
+	}
+	return Approval{}, false
+}
+
+// CheckAsk refuses a question key that names nothing the ticket has, or that
+// the Person already declined. A question with no key passes.
+func CheckAsk(projectDir, body string, q ticketlog.Question, events []ticketlog.LogEvent) error {
+	switch {
+	case q.Fork:
+		return nil
+	case q.Difference == "" && q.Unit == "":
+		return nil
+	case q.Difference != "" && q.Unit != "":
+		return ErrBothKeys
+	case q.Difference != "":
+		if _, ok := FindDifference(body, q.Difference); !ok {
+			return ErrUnknownDifference
+		}
+	default:
+		state, part, _ := strings.Cut(q.Unit, " | ")
+		if !slices.ContainsFunc(mockmisses.Units(projectDir, body), func(u mockmisses.Unit) bool {
+			return u.State == state && (part == "" || slices.Contains(u.Parts, part))
+		}) {
+			return ErrUnknownUnit
+		}
+	}
+	for _, r := range ticketlog.Rounds(events) {
+		old := ticketlog.QuestionOfEvent(r.Question)
+		if r.End != nil && r.End.Type == ticketlog.EventPauseAnswer && r.End.Choice == "no" &&
+			old.Difference == q.Difference && old.Unit == q.Unit {
+			return ErrDeclined
+		}
+	}
+	return nil
+}
+
+// answered returns the question seq asked, once the Person approved it with an
+// answer nothing has used yet.
+func answered(events []ticketlog.LogEvent, seq int) (ticketlog.Question, ticketlog.LogEvent, error) {
+	for _, r := range ticketlog.Rounds(events) {
+		if r.Question.Seq != seq || r.End == nil || r.End.Type != ticketlog.EventPauseAnswer {
+			continue
+		}
+		q, a := ticketlog.QuestionOfEvent(r.Question), *r.End
+		approving := a.Choice == "yes" && q.Kind == ticketlog.QuestionYesNo ||
+			a.Choice == ApproveOption && q.Kind == ticketlog.QuestionOptions
+		switch {
+		case a.Huh || !approving:
+			return q, a, ErrNotApproval
+		case a.Source != ticketlog.SourceWeb && a.Source != ticketlog.SourceTUI:
+			return q, a, ErrNotPerson
+		case Used(events, seq):
+			return q, a, ErrUsed
+		}
+		return q, a, nil
+	}
+	return ticketlog.Question{}, ticketlog.LogEvent{}, ErrNoAnswer
+}
+
+// ApproveAnswer approves the difference question seq names, backed by the
+// Person's answer to it: one line and one event, as Write does.
+func ApproveAnswer(ticketPath string, seq int) error {
+	events, err := ticketlog.ReadLog(ticketPath)
+	if err != nil {
+		return err
+	}
+	q, a, err := answered(events, seq)
+	if err != nil {
+		return err
+	}
+	raw, err := os.ReadFile(ticketPath)
+	if err != nil {
+		return err
+	}
+	ap, ok := FindDifference(string(raw), q.Difference)
+	if !ok {
+		return ErrNoDifference
+	}
+	ap.Citation, ap.Question = fmt.Sprintf("question %d", seq), seq
+	return Write(ticketPath, ap, a.Source)
+}
+
+// RemoveUnit removes the unit question seq names from the ticket's
+// "## Mock check", backed by the Person's answer to it. A unit is a state (every
+// line of it goes) or a part of a state (it leaves the parts list).
+func RemoveUnit(ticketPath string, seq int) error {
+	events, err := ticketlog.ReadLog(ticketPath)
+	if err != nil {
+		return err
+	}
+	q, a, err := answered(events, seq)
+	if err != nil {
+		return err
+	}
+	if q.Unit == "" {
+		return ErrNoDifference
+	}
+	state, part, _ := strings.Cut(q.Unit, " | ")
+	removed := false
+	err = schema.UpdateTicketWithBody(ticketPath, func(_ *schema.Ticket, body *string) {
+		var out []string
+		// ticketPath is <project>/<epic>/issues/<file>.
+		section := perStateForm(filepath.Dir(filepath.Dir(filepath.Dir(ticketPath))), *body)
+		for line := range strings.Lines(section) {
+			line = strings.TrimRight(line, "\n")
+			kept, hit := dropUnit(line, state, part)
+			removed = removed || hit
+			if kept != "" || !hit {
+				out = append(out, kept)
+			}
+		}
+		if removed {
+			*body = schema.SetSection(*body, mockCheckHeading, strings.Join(out, "\n"))
+		}
+	})
+	if err != nil {
+		return err
+	}
+	if !removed {
+		return ErrUnknownUnit
+	}
+	_, err = ticketlog.AppendLog(ticketPath, ticketlog.LogEvent{
+		Type: ticketlog.EventMockApproval, By: a.Source, Source: a.Source, Summary: "unit | " + q.Unit, Note: fmt.Sprintf("question %d", seq), Question: seq,
+	})
+	return err
+}
+
+// perStateForm is body's "## Mock check" with the old two-line form ("States:"
+// and "Parts this ticket builds:") rewritten into per-state lines, so dropUnit
+// can edit it. A section with no old-form lines comes back as it is.
+func perStateForm(projectDir, body string) string {
+	section := schema.Section(body, mockCheckHeading)
+	if !strings.Contains(section, "States:") {
+		return section
+	}
+	var out []string
+	for line := range strings.Lines(section) {
+		line = strings.TrimRight(line, "\n")
+		if t := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "-")); strings.HasPrefix(t, "States:") || strings.HasPrefix(t, "Parts this ticket builds:") {
+			continue
+		}
+		out = append(out, line)
+	}
+	for _, u := range mockmisses.Units(projectDir, body) {
+		if len(u.Parts) == 0 {
+			continue
+		}
+		width := u.Width
+		if width != "" {
+			width += "px"
+		}
+		out = append(out, fmt.Sprintf("- %s, %s, %s, parts: %s", u.File, u.State, width, strings.Join(u.Parts, ", ")))
+	}
+	return strings.Join(out, "\n")
+}
+
+// dropUnit applies the removal to one per-state line ("<file>, <state>,
+// <width>, parts: <parts>"); hit says the line named the unit. A line left with
+// no parts is dropped ("").
+func dropUnit(line, state, part string) (kept string, hit bool) {
+	f := strings.SplitN(line, ",", 4)
+	if len(f) != 4 || strings.Trim(strings.TrimSpace(f[1]), "`") != state {
+		return line, false
+	}
+	if part == "" {
+		return "", true
+	}
+	rest, ok := strings.CutPrefix(strings.TrimSpace(f[3]), "parts:")
+	if !ok {
+		return line, false
+	}
+	parts := strings.Split(rest, ",")
+	left := slices.DeleteFunc(slices.Clone(parts), func(p string) bool { return strings.Trim(strings.TrimSpace(p), "`") == part })
+	if len(left) == len(parts) {
+		return line, false
+	}
+	if len(left) == 0 {
+		return "", true
+	}
+	return strings.Join(f[:3], ",") + ", parts:" + strings.Join(left, ","), true
+}

@@ -496,7 +496,7 @@ func TestDraftSubmit_RequiresStylingFacts(t *testing.T) {
 	if err := os.MkdirAll(mocks, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(mocks, "01.html"), []byte("<p>mock</p>"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(mocks, "01.html"), []byte(`<div data-mock-state="calm"><p data-mock-part="top-bar">mock</p></div>`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	runDraftCmd(t, d, planPath, manifest)

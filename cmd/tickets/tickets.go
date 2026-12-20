@@ -59,6 +59,7 @@ func New(d Deps, extra ...*cobra.Command) *cobra.Command {
 		newTicketsResolveCmd(d),
 		newTicketsSummaryCmd(d),
 		newTicketsVerifiedCmd(d),
+		newTicketsMockCmd(d),
 		ticketsmove.NewMoveCmd(d.Env),
 		ticketsmove.NewCloseCmd(d.Env),
 		newTicketsShowCmd(d),
@@ -100,6 +101,9 @@ func newTicketsAddCmd(d Deps) *cobra.Command {
 			if opts.AllowClaimMisses, err = addCmd.Flags().GetBool(AllowClaimMissesFlag); err != nil {
 				return err
 			}
+			if opts.NoMockCheck, err = addCmd.Flags().GetBool(NoMockCheckFlag); err != nil {
+				return err
+			}
 			epicPath, parent, err := ticketref.ResolveAddTarget(d.Env, arg, addParent)
 			if err != nil {
 				return err
@@ -138,6 +142,7 @@ when the title is shown. A body with no "# " line takes its title from the
 	addCmd.Flags().BoolVar(&addJSON, "json", false, "with --body, emit {address, path} JSON")
 	addCmd.Flags().Bool(ticketspec.AllowFileOverlapFlag, false, "with --body, add even when the ticket and one it isn't chained to name the same file in ## Where to look or ## Test seams")
 	addCmd.Flags().Bool(AllowClaimMissesFlag, false, "with --body, add an implement or research ticket even when the claim lint finds a miss")
+	addCmd.Flags().Bool(NoMockCheckFlag, false, "with --parent, do not take the parent's unsettled mock states; the next child added takes them")
 	return addCmd
 }
 

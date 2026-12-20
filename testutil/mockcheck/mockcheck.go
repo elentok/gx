@@ -119,7 +119,7 @@ func validateLine(line string) (viewed, problems []string) {
 			return checkLook(paths[1], state, lastPart(mockSel))
 		}
 		for _, p := range paths {
-			info, err := checkPNG(p)
+			info, err := CheckPNG(p)
 			if err != nil {
 				return viewed, []string{fmt.Sprintf("pass names an unviewable PNG: %v", err)}
 			}
@@ -163,7 +163,9 @@ func lastPart(sel string) string {
 	return last[1] + last[2] + last[3]
 }
 
-func checkPNG(path string) (int64, error) {
+// CheckPNG returns the size of the PNG at path, or why it is not a viewable
+// image: unreadable, too small to be a real crop, undecodable or empty.
+func CheckPNG(path string) (int64, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return 0, err

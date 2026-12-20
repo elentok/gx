@@ -195,6 +195,7 @@ func newTicketsSetCmd(d Deps) *cobra.Command {
 	cmd.Flags().String("tier-override", "", "set tier_override (light, worker, strongest)")
 	cmd.Flags().String("long-ticket-turns", "", "set long_ticket_turns")
 	cmd.Flags().StringVar(&commitless, "commitless", "", "set commitless (true/false)")
+	cmd.Flags().String("premise-rejected", "", "with --iteration-status finished: the reason the premise cannot hold; unsettled mock states then go to the Person via `gx tickets ask`; not stored")
 	cmd.Flags().StringVar(&iterationStatus, "iteration-status", "", "set the iteration_status field (working, asking, finished)")
 	cmd.Flags().String("known-failures", "", "with --iteration-status finished: follow-up addresses that track the failing tests of the last `gx check` run; one address covers the whole failing set; each failing test must be named in a follow-up's title or Problem")
 	cmd.Flags().String("check-failures", "", "with --iteration-status finished: follow-up addresses (comma-separated), one per failing test of the last `gx check` run")
