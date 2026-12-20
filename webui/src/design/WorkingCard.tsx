@@ -383,7 +383,7 @@ type WorkingCardProps = Pick<SessionChatResponse, "tasks" | "current" | "others"
   action?: ReactNode
   sessionId: string
   /** An open question or permission request: the card turns amber and offers Answer. */
-  waiting?: { line: string; onAnswer: () => void } | Record<string, never>
+  waiting?: { line: string; onAnswer: () => void }
 }
 
 export function WorkingCard(props: WorkingCardProps) {
@@ -519,7 +519,7 @@ function SessionWorkingCard({
         {action}
         {chevron}
       </Box>
-      {waiting && "line" in waiting && (
+      {waiting && (
         <Box
           data-mock-part="waiting-question"
           display="flex"

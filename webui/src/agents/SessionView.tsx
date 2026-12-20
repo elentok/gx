@@ -306,11 +306,11 @@ export function SessionView({
           insetActions={insetActions}
           questions={chatView.view === "questions"}
           activity={shown ?? undefined}
+          // The Questions view already shows the question, so the card does not say it again.
           waiting={
             chatView.view === "chat"
               ? waitingOf(shown, () => chatView.onView("questions"))
-              : // The Questions view already shows the question: amber, without the question block.
-                waitingOf(shown, () => {}) && {}
+              : undefined
           }
           onInterruptConfirm={chatView.onInterruptConfirm}
           connected={connected && chatty && !locked && !session.login_hold}

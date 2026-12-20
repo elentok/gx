@@ -675,12 +675,13 @@ test.each<"phone" | "tablet">(["phone", "tablet"])(
   },
 )
 
-test("the Questions view of a busy session shows one amber card with Stop and no question block", async () => {
+test("the Questions view of a busy session shows one running card with Stop and no waiting card", async () => {
   render([working()], "/agents/s-1", true, chatOf(idleChat()))
   await screen.findByRole("textbox", { name: "Answer to question 1" })
   const cards = document.querySelectorAll<HTMLElement>('[data-mock-part="working-card"]')
   expect(cards).toHaveLength(1)
-  expect(cards[0]!.getAttribute("data-tone")).toBe("waiting")
+  // The sheet already shows the question, so the card stays in its running tone.
+  expect(cards[0]!.getAttribute("data-tone")).toBe("running")
   expect(hidden(cards[0]!)).toBe(false)
   expect(within(cards[0]!).getByRole("button", { name: "Stop" })).toBeTruthy()
   expect(cards[0]!.querySelector('[data-mock-part="waiting-question"]')).toBeNull()
@@ -713,7 +714,7 @@ const queuedChat = () =>
   })
 const focusMessage = () => act(() => screen.getByRole("textbox", { name: "Message" }).focus())
 
-test("on a phone with the keyboard open the log hides and the card and queued strip take one row each", async () => {
+test("on a phone with the keyboard open the log stays and the card and queued strip take one row each", async () => {
   const resize = fakeKeyboard()
   render([queued()], "/agents/s-1", true, chatOf(queuedChat()))
   const log = await screen.findByText("an earlier answer")
@@ -725,16 +726,17 @@ test("on a phone with the keyboard open the log hides and the card and queued st
   expect(getComputedStyle(composerStrip()).paddingBottom).not.toBe("0px")
   focusMessage()
   resize(350)
-  await waitFor(() => expect(hidden(log)).toBe(true))
-  // The card is one row (its task list folds) and the strip keeps a count in one line.
+  await waitFor(() => expect(getComputedStyle(composerStrip()).paddingBottom).toBe("0px"))
+  // The log stays so the person still sees the conversation. The card is one row (its task list folds) and the strip keeps a count in one line.
   expect(screen.queryByRole("list", { name: "Tasks" })).toBeNull()
   expect(within(stripOf()).getByText(/3 messages/)).toBeTruthy()
   expect(within(stripOf()).queryByText("Added to your Next prompt. One turn will run.")).toBeNull()
   expect(getComputedStyle(composerStrip()).paddingBottom).toBe("0px")
+  expect(hidden(log)).toBe(false)
   act(() => (document.activeElement as HTMLElement).blur())
   resize(800)
-  await waitFor(() => expect(hidden(log)).toBe(false))
-  expect(screen.getByRole("list", { name: "Tasks" })).toBeTruthy()
+  await waitFor(() => expect(screen.getByRole("list", { name: "Tasks" })).toBeTruthy())
+  expect(hidden(log)).toBe(false)
   expect(within(stripOf()).getByText("Added to your Next prompt. One turn will run.")).toBeTruthy()
   expect(getComputedStyle(composerStrip()).paddingBottom).not.toBe("0px")
 })

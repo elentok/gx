@@ -457,7 +457,7 @@ test("a round adds the Questions tab, opens it, and puts the count line above th
   expect(line.compareDocumentPosition(sheet) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
-test("the count line sits above the sheet with the amber card; Chat keeps the card", async () => {
+test("the count line sits above the sheet with no waiting card; Chat shows the amber card", async () => {
   const running = { kind: "subagent", label: "writer", started_at: new Date().toISOString() }
   await renderAsking({
     chat: async () => ({
@@ -472,9 +472,9 @@ test("the count line sits above the sheet with the amber card; Chat keeps the ca
   })
   await waitFor(countLine)
   const card = () => document.querySelector("[data-mock-part='working-card']")
-  expect(card()!.getAttribute("data-tone")).toBe("waiting")
+  expect(card()).toBeNull()
   fireEvent.click(writingView().getByRole("button", { name: "Chat" }))
-  expect(card()).toBeTruthy()
+  expect(card()!.getAttribute("data-tone")).toBe("waiting")
 })
 
 test("the count line follows the writers, and leaves out its zero parts", async () => {

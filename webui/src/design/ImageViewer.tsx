@@ -159,6 +159,25 @@ export function ImageViewer<T extends SessionChatImage = SessionChatImage>({
       outline="none"
       _focusVisible={{ boxShadow: "none", outline: "none" }}
     >
+      {/* Its own row above the picture, so the picture never slides under the name and buttons. */}
+      <Box flex="none" display="flex" flexDirection="column" bg="black" zIndex="1">
+        <ViewerTopBar
+          onClose={onClose}
+          fileName={img ? fileName?.(img) : undefined}
+          position={position}
+          readOnly={mode !== "edit"}
+          atFit={atFit}
+          onToggle={toggleMiddle}
+          onRemove={onRemove && remove}
+        />
+        {img && (imgStatus === "failed" || imgStatus === "uploading") && (
+          <ViewerBanner
+            status={imgStatus}
+            onRetry={onRetry && (() => onRetry(img))}
+            onRemove={onRemove && remove}
+          />
+        )}
+      </Box>
       <Box
         ref={stageRef}
         position="relative"
@@ -197,24 +216,6 @@ export function ImageViewer<T extends SessionChatImage = SessionChatImage>({
         )}
         {mode === "edit" && atFit && imgStatus !== "failed" && imgStatus !== "uploading" && (
           <ViewerHint />
-        )}
-      </Box>
-      <Box position="absolute" top="0" left="0" right="0" display="flex" flexDirection="column">
-        <ViewerTopBar
-          onClose={onClose}
-          fileName={img ? fileName?.(img) : undefined}
-          position={position}
-          readOnly={mode !== "edit"}
-          atFit={atFit}
-          onToggle={toggleMiddle}
-          onRemove={onRemove && remove}
-        />
-        {img && (imgStatus === "failed" || imgStatus === "uploading") && (
-          <ViewerBanner
-            status={imgStatus}
-            onRetry={onRetry && (() => onRetry(img))}
-            onRemove={onRemove && remove}
-          />
         )}
       </Box>
       {index > 0 && (

@@ -254,8 +254,8 @@ Phones, desktop and the editor
 
 88. As a person on an iPhone, I want a 12 px side inset and the card kept out of the rounded corner arc,
     so that no button is cut off.
-89. As a person with the on-screen keyboard open, I want the log hidden, the working card and queued
-    strip kept to one row each, and the home indicator gap removed, so that the composer fits.
+89. As a person with the on-screen keyboard open, I want the log kept in view (it shrinks, pinned to
+    the newest message), the working card and queued strip kept to one row each, and the home indicator gap removed, so that the composer fits.
 90. As a person on a 320 px phone, I want every control reachable and not overlapping, so that the
     smallest phones work.
 91. As a desktop person, I want the same card at most 760 px wide with a shortcut hint beside Send, so
@@ -464,7 +464,7 @@ Added in the review round
 
 - Phone: 12 px side inset; the card stays out of the corner arc; buttons stay fully visible and easy to
   tap. Only a physical iPhone can confirm this.
-- Keyboard open: the log hides, the working card and queued strip stay one row each, and the home
+- Keyboard open: the log stays, shrunk to the room left, the working card and queued strip stay one row each, and the home
   indicator and its gap go away.
 - Desktop: the same card, at most 760 px wide, with a shortcut hint beside Send. The implementer picks
   the hint wording.

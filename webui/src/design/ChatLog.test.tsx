@@ -455,10 +455,10 @@ test("a busy turn shows one card, the running task on its line, in the Chat and 
   cleanup()
   renderChat(working, roundChat({ tasks }))
   await screen.findByRole("group", { name: "Questions" })
-  // The Questions view shows the same one card in the amber tone, without the question block.
+  // The Questions view shows the same one card, running: the sheet already shows the question.
   const cards = document.querySelectorAll("[data-mock-part='working-card']")
   expect(cards).toHaveLength(1)
-  expect(cards[0]!.getAttribute("data-tone")).toBe("waiting")
+  expect(cards[0]!.getAttribute("data-tone")).toBe("running")
   expect(cards[0]!.querySelector("[data-mock-part='waiting-question']")).toBeNull()
 })
 
@@ -834,7 +834,7 @@ const roundChat = (over: Record<string, unknown> = {}) =>
     }),
   )
 
-test("a busy turn shows the amber card, not the Working row, while the questions fill the screen", async () => {
+test("a busy turn shows no waiting card while the questions fill the screen", async () => {
   renderChat(
     [session({ status: { state: "working" }, reported_step: "chart" })],
     roundChat(),
@@ -842,8 +842,7 @@ test("a busy turn shows the amber card, not the Working row, while the questions
     { steps },
   )
   await screen.findByRole("group", { name: "Questions" })
-  expect(screen.getByText("Waiting for you")).toBeTruthy()
-  expect(screen.queryByText("Working: Chart")).toBeNull()
+  expect(screen.queryByText("Waiting for you")).toBeNull()
 })
 
 test("a round opens a sheet whose stepper marks and jumps", async () => {

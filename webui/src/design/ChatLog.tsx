@@ -153,10 +153,10 @@ function ChatTail({
             autoSwitches={autoSwitches}
             step={step}
             activity={showTasks ? chat : undefined}
-            // The Questions view already shows the question: amber, without the question block.
+            // The Questions view already shows the question, so the card does not say it again.
             waiting={
               questions
-                ? waitingOf(chat, () => {}) && {}
+                ? undefined
                 : waitingOf(chat, () => {
                     onQuestions(true)
                     // A new object each time, so a second Answer focuses again.
