@@ -277,7 +277,8 @@ list", 3) and `big-impl-6` ("Archive old lists", 5, its 02 has `base: big-impl-5
 `big-impl-4`; each Slice's epic `blocked_by` is the Slice before it. The plain epic `demo:fix-login` is queued with 01
 done and 02 running.
 Workers are held. Every Claude session of `bg-progress` and the working chat and Design of `next-prompt` read a 128K
-ring and a Sonnet cost (a reply put before the seeded lines). The `bg-progress` scenario seeds one Working Claude Design session of the map `design-epic` (so it
+ring and a Sonnet cost (a reply put before the seeded lines). The `bg-progress` scenario seeds one Working Claude
+Design session of the map `design-epic` (so it
 opens on the Design page and the Agents page) whose transcript and task files hold background tasks
 (`start("bg-progress", { shape })`; default `claude`). All times are offsets before the seed time. Output keys:
 `transcripts[<shape>]` is the session's transcript, `taskFiles` has `growing-output`. Shapes: `claude` is 7 tasks, 3
