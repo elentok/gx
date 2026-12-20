@@ -58,8 +58,9 @@ func bgSeed(build func(b *bgtx.Lines), adjust func(*bgtx.Seed)) func(time.Time, 
 	}
 }
 
+// bgClaudeSession reads a ring and a cost, from a reply put before the seed's lines.
 func bgClaudeSession(mapAddr, key, prompt string, tasks int, seed func(time.Time, bgtx.Paths) bgtx.Seed) SessionSpec {
-	return SessionSpec{Project: project, Prompt: prompt, Link: mapAddr, Key: key, BgTasks: tasks, BgSeed: seed}
+	return SessionSpec{Project: project, Prompt: prompt, Link: mapAddr, Key: key, BgTasks: tasks, BgSeed: ComposerWithUsage("bg-"+key, seed)}
 }
 
 func bgCodexSession(key string, tasks int, build func(b *bgtx.Lines), adjust func(*bgtx.Seed)) SessionSpec {

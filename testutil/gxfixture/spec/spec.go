@@ -487,6 +487,10 @@ type SessionSpec struct {
 	Next string
 	// NextImage gives the Next prompt one saved image, the thumbnail of the queued strip.
 	NextImage bool
+	// NextHeld holds the Next prompt, as Stop or a restore does: nothing sends at the next idle.
+	NextHeld bool
+	// Deliver sends one controlled prompt that ends in a delivery card.
+	Deliver *DeliverStep
 	// Read clears the Unread the finished turn (or the crash) raised.
 	Read bool
 	// Actionable is the reason the session raises with `gx agent actionable`.
@@ -551,6 +555,12 @@ type SessionSpec struct {
 	BgSeed  func(now time.Time, p bgtx.Paths) bgtx.Seed
 	BgTasks int
 }
+
+// DeliverStep is one send that ends in a delivery card: Action is the agentfake
+// action sent first (ActionUndecided, ActionStall or ActionUnknownSkill), Prompt
+// the text sent, and Kind the wire.Delivery* kind the session must then raise.
+// The scenario needs a short PromptGrace.
+type DeliverStep struct{ Action, Prompt, Kind string }
 
 // Draft is one seeded New Design draft: its text and how many images it holds.
 type Draft struct {

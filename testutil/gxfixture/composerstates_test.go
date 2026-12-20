@@ -4,6 +4,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -204,5 +205,70 @@ func TestComposerStates_CoreStates(t *testing.T) {
 	}
 	if s := byName["fix chat"]; s.FixOf == "" || s.OffersHistory {
 		t.Errorf("fix chat = fix_of %q history %v, want a Fix chat with no History", s.FixOf, s.OffersHistory)
+	}
+}
+
+// Every session of composer-states reads a header ring and a cost, but the four
+// that stand for a missing reading or only hold images.
+func TestComposerStates_UsageReadings(t *testing.T) {
+	t.Parallel()
+	r := start(t, "composer-states")
+	var missing []string
+	testutil.WaitFor(t, 60*time.Second, "every session to read its usage", func() bool {
+		missing = nil
+		for _, s := range r.Sessions(t) {
+			if s.Usage == nil || s.Usage.EstimatedCost == nil || s.ContextTokens == nil {
+				missing = append(missing, s.Name)
+			}
+		}
+		slices.Sort(missing)
+		return slices.Equal(missing, []string{"Claude Code", "no usage", "tall image", "working no usage"})
+	})
+}
+
+// The failure, held-queue and question states of the mock checks.
+func TestComposerStates_FailureStates(t *testing.T) {
+	t.Parallel()
+	r := start(t, "composer-states")
+	byName := map[string]wire.SessionInfo{}
+	testutil.WaitFor(t, 60*time.Second, "the failure sessions to settle", func() bool {
+		byName = map[string]wire.SessionInfo{}
+		for _, s := range r.Sessions(t) {
+			byName[s.Name] = s
+		}
+		return byName["waiting idle design"].Actionable.Grilling && byName["held working"].Next != nil
+	})
+	if s := byName["delivery uncertain"]; s.Actionable.Kind != wire.DeliveryMaybeSent || s.Status.State != wire.SessionIdle {
+		t.Errorf("delivery uncertain = %v %+v, want an idle session with the maybe-sent card", s.Status.State, s.Actionable)
+	}
+	if s := byName["failed session"]; s.Status.State != wire.SessionExited || s.Failure == nil || s.Failure.Kind != wire.FailureKindCrashed {
+		t.Errorf("failed session = %v %+v, want Exited with a crashed failure", s.Status.State, s.Failure)
+	}
+	if s := byName["held idle"]; s.Status.State != wire.SessionIdle || s.Next == nil || !s.Next.Held || s.Next.Text != spec.ComposerHeldNote {
+		t.Errorf("held idle = %v %+v, want an idle session with a held Next prompt", s.Status.State, s.Next)
+	}
+	if s := byName["held working"]; s.Status.State != wire.SessionWorking || !s.Next.Held {
+		t.Errorf("held working = %v %+v, want a Working session with a held Next prompt", s.Status.State, s.Next)
+	}
+	for name, want := range map[string]string{
+		"waiting idle chat": wire.SessionIdle, "waiting idle design": wire.SessionIdle,
+		"waiting busy chat": wire.SessionWorking, "waiting busy design": wire.SessionWorking, "failed task chat": wire.SessionWorking,
+	} {
+		if got := byName[name].Status.State; got != want {
+			t.Errorf("%s = %v, want %v", name, got, want)
+		}
+	}
+	for _, name := range []string{"waiting idle design", "waiting busy design"} {
+		if !byName[name].Design {
+			t.Errorf("%s is not a Design session", name)
+		}
+	}
+	for _, name := range []string{"waiting idle chat", "waiting busy chat", "waiting idle design", "waiting busy design"} {
+		if chat := r.Chat(t, byName[name].ID); len(chat.Questions) == 0 {
+			t.Errorf("%s shows no open question card", name)
+		}
+	}
+	if s := byName["working long model"]; s.Model != catalog.ComposerLongModel || s.Next == nil || s.Status.State != wire.SessionWorking {
+		t.Errorf("working long model = model %q next %+v state %v, want the long model, a queued note and Working", s.Model, s.Next, s.Status.State)
 	}
 }

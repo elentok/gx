@@ -28,6 +28,15 @@ const (
 	ComposerWorkingMap    = project + ":composer-working"
 )
 
+// The linked Designs of the question and failed-task sessions of composer-states.
+const (
+	ComposerAskIdleMap = project + ":composer-ask-idle"
+	ComposerAskBusyMap = project + ":composer-ask-busy"
+)
+
+// ComposerHeldNote is the held Next prompt of the held-queue sessions.
+const ComposerHeldNote = "Hold this until I say go."
+
 // ComposerQueuedNote is the Next prompt of the working Design.
 const ComposerQueuedNote = "Then check the empty state too."
 
@@ -40,7 +49,7 @@ const (
 
 // composerCostReply is one priced reply with the given output tokens.
 func composerCostReply(output int) bgtx.ClaudeReply {
-	return bgtx.ClaudeReply{Model: costMainModel, Input: 1_000, Output: output, CacheRead: 100_000}
+	return bgtx.ClaudeReply{Model: costMainModel, Input: 1_000, Output: output, CacheRead: ComposerNearLimitTokens - 1_000}
 }
 
 // ComposerUsageSeed prices an idle Chat's transcript so its band shows the cost.
@@ -69,8 +78,9 @@ func ComposerUsageDesigns(sc *scenario) {
 	)
 }
 
-// ComposerNearLimitTokens is a context reading near the 128K window, an amber ring.
-const ComposerNearLimitTokens = 120_000
+// ComposerNearLimitTokens is the context reading of the mock states, 128K: an
+// orange ring, under the 130K red ceiling.
+const ComposerNearLimitTokens = 128_000
 
 // Output tokens that price the long-model Chat (a Sonnet row) and the Continue
 // Design (an Opus row) near $6.40. The Go test pins them.
@@ -87,26 +97,59 @@ func ComposerDesignUsage(sc *scenario) {
 			return bgtx.Seed{Lines: []string{composerSonnetReply().Line(key, now.Add(-time.Minute))}}
 		}
 	}
-	// The Notice Design is left out: a ring there would end its run-end line, which the notice check needs.
+	// The countdown and notice Designs read a small green ring: a near-limit ring would end their run-end line.
+	small := func(key string) func(time.Time, bgtx.Paths) bgtx.Seed {
+		return func(now time.Time, _ bgtx.Paths) bgtx.Seed {
+			return bgtx.Seed{Lines: []string{composerSmallReply().Line(key, now.Add(-time.Minute))}}
+		}
+	}
 	sc.DesignSeeds = map[string]func(time.Time, bgtx.Paths) bgtx.Seed{
-		ComposerIdleMap:     sonnet("composer-idle"),
-		ComposerContinueMap: sonnet("composer-continue"),
+		ComposerIdleMap:      sonnet("composer-idle"),
+		ComposerContinueMap:  sonnet("composer-continue"),
+		ComposerCountdownMap: small("composer-countdown"),
+		ComposerNoticeMap:    small("composer-notice"),
 	}
 }
 
 // ComposerSonnetOutput prices composerSonnetReply near $1.84 on the Sonnet row.
-// Its context (input plus cache read) is 120K, an amber ring on the 128K window.
+// Its context (input plus cache read) is 128K, the reading the mocks show.
 const ComposerSonnetOutput = 182_800
 
 func composerSonnetReply() bgtx.ClaudeReply {
-	return bgtx.ClaudeReply{Model: costSubModel, Input: 1_000, Output: ComposerSonnetOutput, CacheRead: 119_000}
+	return bgtx.ClaudeReply{Model: costSubModel, Input: 1_000, Output: ComposerSonnetOutput, CacheRead: ComposerNearLimitTokens - 1_000}
+}
+
+// composerSmallReply is a cheap reply with a green ring (20K context), for the
+// sessions whose run-end line a near-limit ring would end.
+func composerSmallReply() bgtx.ClaudeReply {
+	return bgtx.ClaudeReply{Model: costSubModel, Input: 1_000, Output: 20_000, CacheRead: 19_000}
+}
+
+// ComposerSonnetUsage is a seed of one priced Sonnet reply and no task: a
+// session's header then shows a ring and a cost. The id keeps the reply's
+// message id apart from the session's other lines.
+func ComposerSonnetUsage(id string) func(time.Time, bgtx.Paths) bgtx.Seed {
+	return func(now time.Time, _ bgtx.Paths) bgtx.Seed {
+		return bgtx.Seed{Lines: []string{composerSonnetReply().Line(id, now.Add(-time.Minute))}}
+	}
+}
+
+// ComposerWithUsage puts a priced Sonnet reply before the seed's own lines, so a
+// session of tasks or questions also reads a ring and a cost, and the seed's own
+// last line stays the last.
+func ComposerWithUsage(id string, seed func(time.Time, bgtx.Paths) bgtx.Seed) func(time.Time, bgtx.Paths) bgtx.Seed {
+	return func(now time.Time, p bgtx.Paths) bgtx.Seed {
+		s := seed(now, p)
+		s.Lines = append([]string{composerSonnetReply().Line(id, now.Add(-2*time.Minute))}, s.Lines...)
+		return s
+	}
 }
 
 // ComposerLongModelSeed prices the long-model Chat's transcript. The reply names
 // the model, as a real one does, so the footer keeps the long name.
 func ComposerLongModelSeed(model string) func(time.Time, bgtx.Paths) bgtx.Seed {
 	return func(now time.Time, _ bgtx.Paths) bgtx.Seed {
-		r := bgtx.ClaudeReply{Model: model, Input: 1_000, Output: ComposerLongModelOutput, CacheRead: 100_000}
+		r := bgtx.ClaudeReply{Model: model, Input: 1_000, Output: ComposerLongModelOutput, CacheRead: ComposerNearLimitTokens - 1_000}
 		return bgtx.Seed{Lines: []string{r.Line("composer-long", now.Add(-time.Minute))}}
 	}
 }
