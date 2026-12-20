@@ -114,5 +114,5 @@ export function useSessionHistory({
       />
     ) : null
 
-  return { button, popup, notice }
+  return { button, popup, notice, open }
 }

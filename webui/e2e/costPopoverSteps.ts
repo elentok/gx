@@ -10,7 +10,7 @@ const figure = (page: Page) => footer(page).getByRole("button", { name: "Cost de
 const dialog = (page: Page) => page.getByRole("dialog", { name: "Cost details" })
 const notes = (page: Page) => dialog(page).getByTestId("cost-notes")
 const disclosure = (page: Page) => dialog(page).locator("button[aria-expanded]")
-const contextBadge = (page: Page) => footer(page).locator("[data-tone]")
+const contextBadge = (page: Page) => footer(page).locator("[data-tone][aria-label='Context']")
 const contextDialog = (page: Page) => page.getByRole("dialog", { name: "Context usage" })
 
 const dollars = (n: number) => `$${n.toFixed(2)}`
@@ -61,7 +61,7 @@ export async function costPopoverSteps(page: Page, fixture: Fixture) {
   for (const s of [oneModel, multi, codex]) {
     await open(s)
     await expect(figure(page)).toHaveText(total(s))
-    await expect(figure(page)).not.toHaveAttribute("data-tone", /.*/)
+    await expect(figure(page)).toHaveAttribute("data-tone", "regular")
     await expect(figure(page)).toHaveCSS("text-decoration-style", "dotted")
     await openPopover()
     await expect(dialog(page).getByText(total(s), { exact: true })).toBeVisible()
@@ -69,7 +69,8 @@ export async function costPopoverSteps(page: Page, fixture: Fixture) {
     await page.getByRole("textbox", { name: "Message" }).focus()
     for (let i = 0; i < 10; i++) {
       if (await figure(page).evaluate((el) => el === document.activeElement)) break
-      await page.keyboard.press("Tab")
+      // The band sits above the box, so the figure is reached backwards.
+      await page.keyboard.press("Shift+Tab")
     }
     await expect(figure(page)).toBeFocused()
     await page.keyboard.press("Enter")

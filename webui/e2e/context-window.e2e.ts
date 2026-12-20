@@ -6,12 +6,12 @@ import { ask, chatOf, composer, freshVisit, go, row, sessions, sidebar } from ".
 import { costPopoverSteps } from "./costPopoverSteps"
 import { expect, nav, test, type Fixture } from "./fixture"
 
-const MODEL = /^(Claude|Codex) \S+/
+const MODEL = /^(Codex )?[A-Z]\S+/
 // A NoChat session's model text is not a Claude or Codex name, so only a two-word label is pinned.
 const NOCHAT_MODEL = /^\S+ \S+/
 
 const footer = (page: Page) => page.getByTestId("footer-line")
-const badge = (page: Page) => footer(page).locator("[data-tone]")
+const badge = (page: Page) => footer(page).locator("[data-tone][aria-label='Context']")
 const ring = (page: Page) => footer(page).getByTestId("context-ring")
 const fillOf = async (page: Page) => Number(await ring(page).getAttribute("data-fill"))
 const popover = (page: Page) => page.getByRole("dialog", { name: "Context usage" })
@@ -61,6 +61,14 @@ test("202. Context badge (stories 1 to 28)", async ({ page, start }) => {
   await expect(page.getByTestId("page-header-meta")).not.toContainText(MODEL)
   await expect(badge(page)).toHaveText("40K")
   await expect(badge(page)).toHaveAttribute("data-tone", "done")
+
+  // At 320 px the model keeps readable letters and the ring and count stay whole.
+  await page.setViewportSize({ width: 320, height: 900 })
+  await expect(badge(page)).toBeVisible()
+  await expect(ring(page)).toBeVisible()
+  const modelBox = (await footer(page).getByTestId("header-model").boundingBox())!
+  expect(modelBox.width).toBeGreaterThan(24)
+  await page.setViewportSize({ width: 1280, height: 900 })
 
   // Stories 10, 13, 5, 4: the popover, then a usage line grows the count and the ring with no reload.
   const before = await fillOf(page)
@@ -164,7 +172,7 @@ test("202. Context badge (stories 1 to 28)", async ({ page, start }) => {
   await expect(row(visit, queue).getByTestId("context-ring")).toHaveCount(0)
   await visit.close()
 
-  // Stories 2, 22, 23, 26, 28: the Design composer, Note closed then open, in dark scheme.
+  // Stories 2, 22, 23, 26, 28: the Design composer, note row closed then open, in dark scheme.
   const design = all.find((s) => s.flow === "design" && s.flow_key === "demo:design-epic")!
   await go(page, "#/d/demo:design-epic")
   await expect(composer(page)).toBeVisible()
@@ -198,10 +206,10 @@ test("202. Context badge (stories 1 to 28)", async ({ page, start }) => {
   await costPopoverSteps(page, fixture)
 })
 
-/** Story 23: with Note closed the footer line sits directly above the button row, with no border. */
+/** Story 23: with the Add a note row closed the footer line sits directly above the button row, with no border. */
 async function noteClosedAboveButtons(page: Page) {
   const form = composer(page)
-  const note = form.getByRole("button", nav("Note"))
+  const note = form.getByRole("button", nav("Add a note"))
   await expect(note).toBeVisible()
   await expect(footer(page)).toHaveCSS("border-top-width", "0px")
   await expect(footer(page)).toHaveCSS("border-bottom-width", "0px")
@@ -211,13 +219,13 @@ async function noteClosedAboveButtons(page: Page) {
   expect(n.y - (f.y + f.height)).toBeLessThan(24)
 }
 
-/** Story 22: with Note open the footer line is inside the text box. */
+/** Story 22: with the note box open the footer line is the header band, just above the text. */
 async function noteOpenInsideBox(page: Page) {
-  await composer(page).getByRole("button", nav("Note")).click()
+  await composer(page).getByRole("button", nav("Add a note")).click()
   const box: Locator = composer(page).getByRole("textbox", { name: "Message" })
   await expect(box).toBeVisible()
   const b = (await box.boundingBox())!
   const f = (await footer(page).boundingBox())!
-  expect(f.y).toBeGreaterThanOrEqual(b.y - 1)
-  expect(f.y + f.height).toBeLessThanOrEqual(b.y + b.height + 40)
+  expect(f.y + f.height).toBeLessThanOrEqual(b.y + 1)
+  expect(b.y - (f.y + f.height)).toBeLessThan(24)
 }

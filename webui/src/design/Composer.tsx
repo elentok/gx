@@ -1,6 +1,12 @@
-import { Box, Spinner, Text } from "@chakra-ui/react"
-import { useEffect, useRef, useState, type ComponentProps } from "react"
-import { PiNotePencil } from "react-icons/pi"
+import { Box, Flex, Spinner, Text } from "@chakra-ui/react"
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type FocusEvent,
+  type ReactNode,
+} from "react"
 import { ClaudeGateNote } from "../claude/ClaudeGateNote"
 import { useClaudeGate } from "../claude/useClaudeGate"
 import { useComposerDraft } from "../drafts"
@@ -11,8 +17,8 @@ import {
   type SessionRoundCard,
 } from "../generated/server"
 import { Button } from "../ui/button/Button"
-import { AutoAdvanceBar, AutoCountdown, type RunCall } from "./AutoAdvanceBar"
-import type { AutoMenuState } from "./AutoMenu"
+import { AutoCountdown, autoSwitches, type RunCall } from "./AutoAdvanceBar"
+import { ComposerMenu } from "./ComposerMenu"
 import {
   postAutoAdvance,
   postAutoQueue,
@@ -28,8 +34,11 @@ import {
   type SetAutoQueue,
 } from "./open"
 import { codexSkillHint } from "./chat"
-import { ComposerImages } from "./ComposerImages"
+import { ComposerCard } from "./ComposerCard"
+import { AttachButton, ComposerImages, useAttach } from "./ComposerImages"
+import { LuArrowRight, LuArrowUp, LuMaximize2, LuSend } from "react-icons/lu"
 import { FooterLine } from "./FooterLine"
+import { ROW_PAD, SendHint, sendPill, sendPlain, sendSquare } from "./sendSlot"
 import { InterruptControl } from "./InterruptControl"
 import { useComposerImages } from "./useComposerImages"
 import { PromptBox } from "../ui/expandable-text/PromptBox"
@@ -66,7 +75,7 @@ export function Composer({
   answers = {},
   onRoundSent,
   onReview,
-  autoMenu,
+  autoSwitches: isDesign,
   nextCall = postNextPrompt,
 }: {
   /** Tests inject a fake for the Next prompt's Edit, Cancel and Send now. */
@@ -97,8 +106,8 @@ export function Composer({
   onRoundSent?: () => void
   /** A row of the unanswered popover: open the sheet at that question. */
   onReview?: (index: number) => void
-  /** The Auto popover's open state, kept by the caller so a remount of the composer does not close it. */
-  autoMenu?: AutoMenuState
+  /** A Design page: the composer menu lists the Auto switches and the countdown shows. */
+  autoSwitches?: boolean
 }) {
   const wide = useWide()
   const [gapsOpen, setGapsOpen] = useState(false)
@@ -116,6 +125,7 @@ export function Composer({
     if (shared && !working) setOpen(true)
   }, [shared, working])
   const root = useRef<HTMLDivElement>(null)
+  const attach = useAttach()
   // A restored text must show even while Working, where the effect above stays shut.
   const history = useSessionHistory({
     enabled: !!session.offers_history,
@@ -214,53 +224,49 @@ export function Composer({
   const gate = useClaudeGate(session.harness)
   // On the phone the main button takes the row's remaining width; a round with no answers dims Send.
   const slot: Partial<ComponentProps<typeof Button>> = wide
-    ? { whiteSpace: "nowrap", flex: "none" }
-    : { flex: "1", minW: "0", h: "44px", justifyContent: "center", borderRadius: "control" }
+    ? sendPill
+    : { ...sendPill, flex: "1", minW: "0" }
   // Notes (on a question or in the composer) and images are worth sending without any answer.
   const hasQuestionNote = round.some((c) => !!answers[c.label]?.note?.trim())
   const noAnswers = !wide && unanswered.length === round.length && !hasQuestionNote && !hasContent
-  // Interrupt while the agent works; Continue after a run-end line unless a note or round is waiting to go.
+  // The Working strip (Stop) sits above the card while the agent works; Continue comes after a run-end line unless a note or round is waiting to go.
   const mainButton = working ? (
-    <>
-      <InterruptControl
-        connected={connected}
-        pending={pending}
-        buttonProps={slot}
-        onInterrupt={() => write(() => interrupt({ id: session.id, state: stateToken(session) }))}
-      />
-      {offersNext && (
-        <Button
-          {...slot}
-          data-mock-part="send-next"
-          disabled={!nextEnabled || !images.canSend(text)}
-          onClick={sendNextText}
-        >
-          {pending && <Spinner size="sm" />}
-          Send next
-        </Button>
-      )}
-    </>
+    offersNext && (
+      <Button
+        {...sendSquare}
+        aria-label="Send next"
+        data-mock-part="send-next"
+        disabled={!nextEnabled || !images.canSend(text)}
+        onClick={sendNextText}
+      >
+        {pending ? <Spinner size="sm" /> : <LuSend size={18} aria-hidden="true" />}
+      </Button>
+    )
   ) : continueShown ? (
     <Button
       aria-label={nextTitle ? `Continue ${nextTitle}` : "Continue"}
-      {...slot}
+      {...sendPill}
+      w="108px"
+      px="0"
       disabled={!enabled || !!gate}
       onClick={() => send({ continue: true })}
     >
       {pending && <Spinner size="sm" />}
       Continue
+      <LuArrowRight size={16} aria-hidden="true" />
     </Button>
   ) : inRound ? (
     <>
       <Button
         ref={sendRef}
         data-send-answers=""
-        {...slot}
+        {...(wide ? slot : sendSquare)}
+        aria-label={wide ? undefined : "Send"}
         disabled={!enabled || images.blocking || noAnswers}
         onClick={onSendRound}
       >
         {pending && <Spinner size="sm" />}
-        {wide ? "Send answers" : "Send"}
+        {wide ? "Send answers" : !pending && <LuSend size={18} aria-hidden="true" />}
       </Button>
       <SendPopover
         open={gapsOpen && unanswered.length > 0}
@@ -274,24 +280,65 @@ export function Composer({
       />
     </>
   ) : (
-    <Button {...slot} disabled={!enabled || !images.canSend(text)} onClick={sendText}>
-      {pending && <Spinner size="sm" />}
-      Send
+    <Button
+      {...sendPlain}
+      aria-label="Send"
+      disabled={!enabled || !images.canSend(text)}
+      onClick={sendText}
+    >
+      {pending ? <Spinner size="sm" /> : <LuArrowUp size={20} aria-hidden="true" />}
     </Button>
   )
 
-  const autoAdvanceBar = autoMenu && (
-    <AutoAdvanceBar
-      session={session}
-      disabled={!connected || pending}
-      run={run}
-      setAutoAdvance={setAutoAdvance}
-      setAutoQueue={setAutoQueue}
-      cancelAutoAdvance={cancelAutoAdvance}
-      cancelAutoQueue={cancelAutoQueue}
-      menu={autoMenu}
-      phone={!wide}
+  // The key hint belongs to plain Send only: a pill has its own label, and the key does nothing for them.
+  const isPlainSend = !working && !continueShown && !inRound && open
+
+  // The menu lists the Auto switches on a Design page only (the caller sets `autoSwitches`).
+  const composerMenu = (
+    <ComposerMenu
+      history={session.offers_history ? history.open : undefined}
+      switches={
+        isDesign
+          ? autoSwitches({
+              session,
+              disabled: !connected || pending,
+              run,
+              setAutoAdvance,
+              setAutoQueue,
+            })
+          : []
+      }
     />
+  )
+
+  const workingStrip = (
+    <Flex
+      align="center"
+      justify="space-between"
+      gap="2"
+      h="44px"
+      pl="12px"
+      pr="4px"
+      borderWidth="1px"
+      borderColor="tone.running.fg"
+      bg="tone.running.bg"
+      borderRadius="14px"
+      data-mock-part="working-card"
+    >
+      <Flex align="center" gap="2" minW="0">
+        <Spinner size="sm" color="tone.running.fg" />
+        <Text as="span" fontSize="sm" fontWeight="600" truncate>
+          The agent is working
+        </Text>
+      </Flex>
+      <InterruptControl
+        stop
+        connected={connected}
+        pending={pending}
+        buttonProps={{ h: "32px", px: "3", borderRadius: "full" }}
+        onInterrupt={() => write(() => interrupt({ id: session.id, state: stateToken(session) }))}
+      />
+    </Flex>
   )
 
   const strip = nextPrompt && (
@@ -305,64 +352,97 @@ export function Composer({
     />
   )
 
+  // The Design row closes again when the empty box loses focus to something outside the composer
+  // (focus moving into its own buttons, the large editor or a menu keeps it open).
+  const closeEmptyOnBlur = (e: FocusEvent<HTMLElement>) => {
+    const to = e.relatedTarget as HTMLElement | null
+    if (hasContent || working || inRound) return
+    if (
+      to &&
+      (root.current?.contains(to) || to.closest('[role="dialog"],[role="menu"],[role="listbox"]'))
+    )
+      return
+    if (e.currentTarget.contains(to)) return
+    setOpen(false)
+  }
+
   const hint = codexSkillHint(session.harness, text)
-  const footerLine = <FooterLine session={session} />
+  const band = (expand?: ReactNode) => (
+    <FooterLine
+      session={session}
+      actions={
+        <>
+          {expand}
+          {composerMenu}
+        </>
+      }
+    />
+  )
 
   return (
-    <Box
-      ref={root}
-      position="sticky"
-      bottom="0"
-      bg="surface"
-      pt="3"
-      pb="0"
-      display="flex"
-      flexDirection="column"
-      gap="2"
-      role="form"
-      aria-label="Composer"
+    <ComposerCard
+      rootRef={root}
+      mockPart="composer"
+      above={
+        (strip || working) && (
+          <Flex direction="column" gap="2">
+            {strip}
+            {working && workingStrip}
+          </Flex>
+        )
+      }
     >
       <ComposerImages
         state={images}
         phone={!wide}
-        gap="3"
-        footer={!open && footerLine}
+        header={
+          !open &&
+          band(
+            <Button
+              emphasis="ghost"
+              tone="muted"
+              aria-label="Expand the message box"
+              data-mock-part="expand-button"
+              w="28px"
+              h="28px"
+              px="0"
+              onClick={() => setOpen(true)}
+            >
+              <LuMaximize2 size={16} aria-hidden="true" />
+            </Button>,
+          )
+        }
+        hideAttach={!open}
+        inputRef={attach.inputRef}
         afterAdd={
           <>
-            {history.button}
-            <Button
-              emphasis="secondary"
-              aria-label="Note"
-              title={wide ? undefined : "Note"}
-              aria-expanded={open}
-              {...(wide
-                ? {}
-                : {
-                    w: "44px",
-                    h: "44px",
-                    px: "0",
-                    justifyContent: "center",
-                    flex: "none",
-                    position: "relative",
-                  })}
-              onClick={() => setOpen(!open)}
-            >
-              <PiNotePencil size={wide ? undefined : 20} />
-              {wide && " Note"}
-              {!wide && (open || text !== "") && (
-                <Box
-                  data-part="note-dot"
-                  position="absolute"
-                  top="7px"
-                  right="7px"
-                  w="8px"
-                  h="8px"
-                  borderRadius="full"
-                  bg="tone.running.fg"
-                />
-              )}
-            </Button>
-            {autoAdvanceBar}
+            {!open && (
+              <Button
+                emphasis="ghost"
+                tone="muted"
+                weight="regular"
+                aria-label="Add a note"
+                justifyContent="flex-start"
+                flex="1"
+                minW="0"
+                h="44px"
+                pl="14px"
+                fontWeight="500"
+                whiteSpace="nowrap"
+                onClick={() => setOpen(true)}
+              >
+                Add a note
+              </Button>
+            )}
+            {wide && isDesign && (
+              <AutoCountdown
+                session={session}
+                disabled={!connected || pending}
+                run={run}
+                cancelAutoAdvance={cancelAutoAdvance}
+                cancelAutoQueue={cancelAutoQueue}
+              />
+            )}
           </>
         }
         send={
@@ -378,44 +458,57 @@ export function Composer({
                 </Text>
               )
             )}
+            {isPlainSend && <SendHint />}
             {mainButton}
           </>
         }
       >
-        {strip}
         {open && moved && <MovedNote />}
         {open && (
-          <PromptBox
-            rows={3}
-            mockPart="prompt-box"
-            label="Message"
-            name="design-note"
-            title={inRound ? "Note on this round" : "Message to the agent"}
-            placeholder={
-              inRound
-                ? "A note on this round"
-                : nextPrompt?.held
-                  ? "Message the agent"
-                  : "Message the agent. It sends when the agent is idle."
-            }
-            value={text}
-            disabled={!boxOn}
-            autoFocus
-            onChange={(v) => {
-              clearMoved()
-              setText(v)
-            }}
-            onSubmit={onSubmit}
-            note={hint ? { text: hint } : null}
-            footer={footerLine}
-            completion={{
-              target: { sessionId: session.id },
-              harness: session.harness,
-              off: !boxOn,
-            }}
-          />
+          <Box onBlur={closeEmptyOnBlur}>
+            <PromptBox
+              rows={3}
+              mockPart="prompt-box"
+              bare
+              label="Message"
+              name="design-note"
+              title={inRound ? "Note on this round" : "Message to the agent"}
+              placeholder={
+                inRound
+                  ? "A note on this round"
+                  : nextPrompt?.held
+                    ? "Message the agent"
+                    : "Message the agent. It sends when the agent is idle."
+              }
+              value={text}
+              disabled={!boxOn}
+              autoFocus
+              onChange={(v) => {
+                clearMoved()
+                setText(v)
+              }}
+              onSubmit={onSubmit}
+              note={hint ? { text: hint } : null}
+              header={band}
+              editorCard={{
+                headerBand: <FooterLine session={session} actions={composerMenu} />,
+                bottom: (
+                  <Flex align="center" gap="2" {...ROW_PAD}>
+                    <AttachButton onClick={attach.open} />
+                    <Box flex="1" />
+                    {mainButton}
+                  </Flex>
+                ),
+              }}
+              completion={{
+                target: { sessionId: session.id },
+                harness: session.harness,
+                off: !boxOn,
+              }}
+            />
+          </Box>
         )}
-        {!wide && autoMenu && (
+        {!wide && isDesign && (
           <AutoCountdown
             strip
             session={session}
@@ -432,6 +525,6 @@ export function Composer({
         </Text>
       )}
       {history.popup}
-    </Box>
+    </ComposerCard>
   )
 }

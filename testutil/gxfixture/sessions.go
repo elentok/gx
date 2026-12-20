@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -300,6 +301,27 @@ func (f sessionSeeder) settleSession(s sessionSpec, id string) error {
 		}
 		// The fake agent has no composer marker, so the first prompt already raised that notice.
 		meta.Notices = slices.Clone(s.Notices)
+		if err := sessions.WriteMeta(dir, meta); err != nil {
+			return err
+		}
+	}
+	if s.FixOf != "" || s.Model != "" || s.Next != "" {
+		dir := f.sessionDir(id)
+		meta, err := sessions.ReadMeta(dir)
+		if err != nil {
+			return err
+		}
+		meta.FixOf = cmp.Or(s.FixOf, meta.FixOf)
+		meta.Model = cmp.Or(s.Model, meta.Model)
+		if s.Next != "" {
+			meta.NextPrompt = &wire.NextPrompt{Text: s.Next}
+			if s.NextImage {
+				meta.NextPrompt.Images = []string{queuedImageID}
+				if err := saveQueuedImage(dir); err != nil {
+					return err
+				}
+			}
+		}
 		if err := sessions.WriteMeta(dir, meta); err != nil {
 			return err
 		}

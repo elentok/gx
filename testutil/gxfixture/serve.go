@@ -423,6 +423,11 @@ func (f *fixture) openDesign(ctx context.Context, sc scenario, addr string) erro
 			return fmt.Errorf("auto-advance off for %s: %v %+v", addr, err, res)
 		}
 	}
+	if seed := sc.DesignSeeds[addr]; seed != nil {
+		if err := seeder.seedBgProgress(id, spec.SessionSpec{BgSeed: seed}); err != nil {
+			return fmt.Errorf("seed usage of %s: %w", addr, err)
+		}
+	}
 	return nil
 }
 

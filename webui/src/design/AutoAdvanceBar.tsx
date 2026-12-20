@@ -5,7 +5,7 @@ import { slugOf } from "../slug"
 import { Button } from "../ui/button/Button"
 import type { Refusable } from "../useWrite"
 import { stateToken, type CancelAutoAdvance, type SetAutoAdvance, type SetAutoQueue } from "./open"
-import { AutoMenu, type AutoMenuState } from "./AutoMenu"
+import type { AutoSwitch } from "./ComposerMenu"
 
 export type RunCall = (call: () => Promise<Refusable>) => Promise<void>
 
@@ -115,77 +115,35 @@ export function AutoCountdown({
   )
 }
 
-// The Auto menu, and on a wide screen the countdown with its Cancel while one runs.
-export function AutoAdvanceBar({
+// The two switches the composer menu lists.
+export function autoSwitches({
   session,
   disabled,
   run,
   setAutoAdvance,
   setAutoQueue,
-  cancelAutoAdvance,
-  cancelAutoQueue,
-  menu,
-  phone = false,
 }: {
-  /** The phone footer has no room for the long switch names. */
-  phone?: boolean
   session: SessionInfo
   disabled: boolean
   run: RunCall
   setAutoAdvance: SetAutoAdvance
   setAutoQueue: SetAutoQueue
-  cancelAutoAdvance: CancelAutoAdvance
-  cancelAutoQueue: CancelAutoAdvance
-  menu: AutoMenuState
-}) {
+}): AutoSwitch[] {
   const state = stateToken(session)
-  return (
-    <Box display="flex" gap="3" alignItems="center">
-      <AutoMenu
-        state={menu}
-        tall={phone}
-        switches={[
-          {
-            label: "Auto-advance",
-            short: phone ? "Advance" : undefined,
-            description: "Go to the next step after a short countdown.",
-            on: session.auto_advance,
-            disabled,
-            onFlip: () =>
-              run(() =>
-                setAutoAdvance({
-                  id: session.id,
-                  state,
-                  off: session.auto_advance,
-                }),
-              ),
-          },
-          {
-            label: "Auto-queue",
-            short: phone ? "Queue" : undefined,
-            description: "Queue the implementation epic when it's ready.",
-            on: session.auto_queue,
-            disabled,
-            onFlip: () =>
-              run(() =>
-                setAutoQueue({
-                  id: session.id,
-                  state,
-                  on: !session.auto_queue,
-                }),
-              ),
-          },
-        ]}
-      />
-      {!phone && (
-        <AutoCountdown
-          session={session}
-          disabled={disabled}
-          run={run}
-          cancelAutoAdvance={cancelAutoAdvance}
-          cancelAutoQueue={cancelAutoQueue}
-        />
-      )}
-    </Box>
-  )
+  return [
+    {
+      label: "Auto-advance",
+      description: "Go to the next step after a short countdown.",
+      on: session.auto_advance,
+      disabled,
+      onFlip: () => run(() => setAutoAdvance({ id: session.id, state, off: session.auto_advance })),
+    },
+    {
+      label: "Auto-queue",
+      description: "Queue the implementation epic when it's ready.",
+      on: session.auto_queue,
+      disabled,
+      onFlip: () => run(() => setAutoQueue({ id: session.id, state, on: !session.auto_queue })),
+    },
+  ]
 }

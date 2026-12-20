@@ -260,7 +260,7 @@ test("41. Phone, Design draft page", async ({ page, start }) => {
         await d.remove.locator("xpath=..").boundingBox(),
       ]
       return (
-        st!.height === rem!.height &&
+        st!.height === 44 &&
         st!.x + st!.width <= row!.x + row!.width + 1 &&
         att!.x + att!.width <= rem!.x
       )
@@ -459,18 +459,25 @@ test("24. Phone, Design page", async ({ page, start }) => {
   const line = (await stepLine.boundingBox())!
   expect(line.y + line.height).toBeLessThanOrEqual((await questions.boundingBox())!.y)
 
-  // Note is an icon with no text; the Auto button shows both short names.
-  await expect(page.getByRole("button", nav("Note"))).toHaveText("")
-  await expect(page.getByRole("button", { name: /^Auto:/ })).toHaveText("AdvanceQueue")
+  // The Add a note row has text; the composer menu button is an icon. Add image shows only with the box open.
+  await expect(page.getByRole("button", nav("Add a note"))).toHaveText("Add a note")
+  await expect(page.getByRole("button", nav("Composer menu"))).toHaveText("")
+  await expect(page.getByRole("button", nav("Add image"))).toHaveCount(0)
 
-  // The footer is one row at 390px: Add, Note, Auto, Send, with 44px Add and Note.
+  // The footer is one row at 390px: the Add a note row and Send, with a 44px row and Send. The menu is a 28px icon in the band above.
   await page.setViewportSize({ width: 390, height: 844 })
-  const row = ["Add image", "Note"].map((n) => page.getByRole("button", nav(n)))
-  const auto = page.getByRole("button", { name: /^Auto:/ })
+  const note = page.getByRole("button", nav("Add a note"))
+  const auto = page.getByRole("button", nav("Composer menu"))
   const send = page.getByRole("button", nav("Send"))
-  const buttons = [...row, auto, send]
-  for (const b of buttons) await expect(b).toBeVisible()
-  // The footer reflows on the next frame, so read all four boxes together until they share one row.
+  const buttons = [note, send]
+  for (const b of [...buttons, auto]) await expect(b).toBeVisible()
+  await expect
+    .poll(async () => {
+      const b = await auto.boundingBox()
+      return b && [b.width, b.height]
+    })
+    .toEqual([28, 28])
+  // The footer reflows on the next frame, so read both boxes together until they share one row.
   let boxes: { x: number; y: number; width: number; height: number }[] = []
   await expect
     .poll(async () => {
@@ -479,23 +486,37 @@ test("24. Phone, Design page", async ({ page, start }) => {
       return Math.max(...ys) - Math.min(...ys) < 0.5
     })
     .toBe(true)
-  for (const b of boxes.slice(0, 2)) expect([b.width, b.height]).toEqual([44, 44])
+  expect(boxes[0].height).toBe(44)
+  // Send answers is a 44px square with a 12px radius, and the row has 14px above, 10px on the sides and below.
+  expect([boxes[1].width, boxes[1].height]).toEqual([44, 44])
+  await expect(send).toHaveCSS("border-radius", "12px")
+  await expect(page.locator("[data-composer-row]")).toHaveCSS("padding", "14px 10px 10px")
   for (let i = 1; i < boxes.length; i++)
     expect(boxes[i].x).toBeGreaterThanOrEqual(boxes[i - 1].x + boxes[i - 1].width)
-  // The paperclip is at the left edge of the footer, which has no separator and 12px above, none below.
+  // The footer has no separator and 12px above, none below.
   const footer = page.getByRole("form", nav("Composer"))
   const footerBox = (await footer.boundingBox())!
-  expect(boxes[0].x - footerBox.x).toBeLessThan(boxes[1].x - footerBox.x)
-  await expect(footer).toHaveCSS("border-top-width", "0px")
-  await expect(footer).toHaveCSS("padding-top", "12px")
-  await expect(footer).toHaveCSS("padding-bottom", "0px")
+  const cardStrip = footer.locator("..")
+  await expect(cardStrip).toHaveCSS("border-top-width", "0px")
+  await expect(cardStrip).toHaveCSS("padding-top", "12px")
+  await expect(cardStrip).toHaveCSS("padding-bottom", "0px")
+  // The card sits 12px in from each screen side (more under a safe-area inset) and is capped at 760px.
+  await expect(footer).toHaveCSS("border-top-left-radius", "16px")
+  const viewport = page.viewportSize()!
+  expect(footerBox.x).toBe(12)
+  expect(viewport.width - (footerBox.x + footerBox.width)).toBeGreaterThanOrEqual(12)
+  expect(footerBox.width).toBeLessThanOrEqual(760)
+  // The band is a lighter strip on the card, 45px tall.
+  const band = footer.locator("[data-composer-band]")
+  expect((await band.boundingBox())!.height).toBe(45)
+  await expect(band).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
 
   // Keyboard: a visual viewport 300px shorter while the question box is focused drops the top bar and title
   // block and leaves the tabs with the ⋯; restoring the viewport and leaving focus brings them back.
   const title = page.getByRole("heading", { level: 1 })
   const more = page.getByRole("button", nav("More actions"))
   const topBar = page.getByRole("button", { name: "Show sidebar", exact: true })
-  await page.getByRole("button", nav("Note")).click()
+  await page.getByRole("button", nav("Add a note")).click()
   const box = page.getByRole("textbox", nav("Message"))
   await box.focus()
   const setViewport = (shrink: number) =>
@@ -529,7 +550,7 @@ test("24. Phone, Design page", async ({ page, start }) => {
   await expect(actions.getByText("Effort", { exact: true })).toBeVisible()
   await expect(actions.getByText("Tier", { exact: true })).toBeVisible()
   await expect(actions.getByText("Model", { exact: true })).toHaveCount(0)
-  await expect(page.getByText("Claude Sonnet", { exact: true })).toBeVisible()
+  await expect(page.getByText("Sonnet", { exact: true })).toBeVisible()
   await actions.getByRole("menuitem", { name: /^Open design epic/ }).click()
   await expect(page).toHaveURL(/#\/e\/demo:design-epic$/)
   await page.goBack()
@@ -537,11 +558,10 @@ test("24. Phone, Design page", async ({ page, start }) => {
 
   // Auto-queue: the menu shows "Queue" and flips; the countdown strip sits above the footer with a 40px+ Cancel.
   await auto.click()
-  const menu = page.getByRole("dialog", nav("Auto"))
+  const menu = page.getByRole("menu")
   await expect(menu.getByRole("switch", { name: "Auto-queue off" })).toBeEnabled()
   await menu.getByRole("switch", { name: "Auto-queue off" }).click()
   await page.keyboard.press("Escape")
-  await expect(page.getByRole("button", { name: /Auto-queue on$/ })).toHaveText("AdvanceQueue")
   await fixture.cli("tickets", "set", "demo:design-epic", "--design-step", "branch")
   const strip = page.locator('[data-part="countdown-strip"]')
   await expect(strip).toContainText(/Queuing design-epic in \ds/)

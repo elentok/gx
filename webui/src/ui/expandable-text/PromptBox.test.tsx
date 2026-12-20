@@ -769,6 +769,29 @@ test("the box's css rings the box while the editor has focus", async () => {
   expect(css).toContain(":has(.cm-editor.cm-focused)")
 })
 
+test("a bare box draws no frame ring of its own; the card does", () => {
+  const frameClass = (bare: boolean) => {
+    const { container, unmount } = renderThemed(
+      <PromptBox
+        label="Note"
+        name="test-note"
+        title={TITLE}
+        placeholder="Type"
+        value=""
+        onChange={() => {}}
+        mockPart="frame"
+        bare={bare}
+      />,
+    )
+    const frame = container.querySelector("[data-mock-part=frame]") as HTMLElement
+    const shadow = getComputedStyle(frame).boxShadow
+    unmount()
+    return shadow
+  }
+  expect(frameClass(false)).not.toBe("")
+  expect(frameClass(true)).toBe("")
+})
+
 // The mode pill and mode rules.
 function Pill({
   footer,

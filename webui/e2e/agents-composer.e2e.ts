@@ -11,7 +11,6 @@ import {
   go,
   messageBox,
   moreActions,
-  openNote,
   png,
   PNG,
   REPLY,
@@ -54,22 +53,18 @@ test("76. Send and draft", async ({ page, start }) => {
 
   // The sent text is the newest Sent messages row, with the session's name in its pill.
   const sent = history(page, "Sent messages")
-  await sent.open()
+  await sent.open(true)
   await expect(sent.rows.first()).toContainText("a draft to keep")
   await expect(sent.rows.first()).toContainText(`Chat · ${idle.name}`)
   await sent.close()
 
-  // Add image is an icon-only paperclip at every width, 44px on a phone and 40px above it.
+  // Add image is an icon-only 44px paperclip at every width, as tall as the round 44px Send.
   const add = composer(page).getByRole("button", { name: "Add image" })
-  for (const [width, side] of [
-    [1280, "40px"],
-    [744, "40px"],
-    [390, "44px"],
-  ] as const) {
+  for (const width of [1280, 744, 390]) {
     await page.setViewportSize({ width, height: 800 })
     await expect(add).not.toContainText("Add")
-    await expect(add).toHaveCSS("width", side)
-    await expect(add).toHaveCSS("height", side)
+    await expect(add).toHaveCSS("width", "44px")
+    await expect(add).toHaveCSS("height", "44px")
   }
   await composer(page)
     .getByTestId("image-input")
@@ -157,7 +152,7 @@ test("93. Shared draft (+189, +194)", async ({ page, start }) => {
 
   // Text typed on either page shows live on the other.
   const agentsPage = await freshVisit(page, `/#/agents/${design.id}`)
-  await page.getByRole("button", nav("Note")).click()
+  await page.getByRole("button", nav("Add a note")).click()
   const box = page.getByRole("textbox", { name: "Message" })
   await expect(box).toBeEnabled()
   await pickView(agentsPage, "Chat")
@@ -185,7 +180,8 @@ test("93. Shared draft (+189, +194)", async ({ page, start }) => {
   const input = await fixture.input(conv)
   expect(input.split("/images/").length - 1).toBe(2)
   expect(input.lastIndexOf("/images/")).toBeLessThan(input.indexOf("Q8 - Which store?"))
-  await openNote(page)
+  // The design page's box is closed once it is empty, so it opens from the Add a note row.
+  await page.getByRole("button", nav("Add a note")).click()
   await expect(box).toHaveValue("")
   await agentsPage.close()
 })
@@ -208,7 +204,7 @@ test("265. Next prompt", async ({ page, start }) => {
   const conv = (await chatOf(fixture, chat.id)).conversation_id
   await page.setViewportSize({ width: 900, height: 800 })
   await go(page, `#/agents/${chat.id}`)
-  await expect(messageBox(page)).toHaveAttribute("placeholder", /sends when the agent is idle/)
+  await expect(messageBox(page)).toHaveAttribute("placeholder", "Message")
 
   // Send next shows the amber strip and empties the box; a second one joins it with the divider and the join line.
   await sendNext(page, "first next")
@@ -294,7 +290,7 @@ test("265. Next prompt", async ({ page, start }) => {
 
   // The Design session shows the strip with the Auto-advance note and the same placeholder.
   await go(page, "#/d/demo:design-epic")
-  await page.getByRole("button", nav("Note")).click()
+  await page.getByRole("button", nav("Add a note")).click()
   const designBox = page.getByRole("textbox", { name: "Message" })
   await expect(designBox).toHaveAttribute("placeholder", /sends when the agent is idle/)
   await designBox.fill("design next")

@@ -747,6 +747,7 @@ export const galleryEntries: GalleryEntry[] = [
             <CoarsePointerContext.Provider value={coarse}>
               <ModalFrame>
                 <LargeEditor
+                  variant="plain"
                   title="Note"
                   value={"A note\nover two lines"}
                   placeholder="Note"

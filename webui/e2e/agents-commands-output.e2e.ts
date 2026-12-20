@@ -23,10 +23,10 @@ const infoOf = async (fixture: Fixture, id: string) =>
 
 const output = (page: Page) => page.getByTestId("command-output")
 
-/** The Note box of a design page, opened when closed. */
+/** The note box of a design page, opened when closed. */
 async function designBox(page: Page) {
   const box = messageBox(page)
-  if (!(await box.isVisible())) await page.getByRole("button", nav("Note")).click()
+  if (!(await box.isVisible())) await page.getByRole("button", nav("Add a note")).click()
   await expect(box).toBeEnabled()
   return box
 }

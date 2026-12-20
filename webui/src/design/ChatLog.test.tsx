@@ -595,7 +595,7 @@ test("the NoChat notice still shows the model, never a badge", async () => {
     ],
     okChat(chatOf([])),
   )
-  expect(await screen.findByText(/^Claude Opus 4.7/)).toBeTruthy()
+  expect((await screen.findByTestId("header-model")).textContent).toMatch(/^Opus/)
   expect(screen.queryByRole("button", { name: "Context" })).toBeNull()
 })
 
@@ -610,7 +610,7 @@ test("a crashed session, with no composer, still shows the footer line", async (
     ],
     okChat(chatOf([])),
   )
-  expect(await screen.findByText(/^Claude Opus 4.7/)).toBeTruthy()
+  expect((await screen.findByTestId("header-model")).textContent).toMatch(/^Opus/)
   expect(screen.queryByRole("form", { name: "Composer" })).toBeNull()
 })
 
@@ -744,13 +744,13 @@ test("an unreadable Codex chat names the version and points to the doctor", asyn
 
 test("the Design note box hints at $ for a Codex /gx- draft, never for Claude", async () => {
   renderChat([session({ harness: "codex" })], okChat(chatOf([])))
-  fireEvent.click(await screen.findByRole("button", { name: "Note" }))
+  fireEvent.click(await screen.findByRole("button", { name: "Add a note" }))
   fireEvent.change(await screen.findByLabelText("Message"), { target: { value: "/gx-design x" } })
   expect(screen.getByText("Codex skills start with $. Type $gx-... instead.")).toBeTruthy()
   cleanup()
   localStorage.clear() // the draft would open the note box on its own
   renderChat([session()], okChat(chatOf([])))
-  fireEvent.click(await screen.findByRole("button", { name: "Note" }))
+  fireEvent.click(await screen.findByRole("button", { name: "Add a note" }))
   fireEvent.change(await screen.findByLabelText("Message"), { target: { value: "/gx-design x" } })
   expect(screen.queryByText(/Codex skills start with/)).toBeNull()
 })
@@ -912,7 +912,7 @@ test("a reload keeps the notes box, the open question and the scroll", async () 
   renderChat([session()], roundChat())
   const sheet = await screen.findByRole("group", { name: "Questions" })
   fireEvent.click(within(sheet).getByRole("button", { name: "Question 3" }))
-  fireEvent.click(screen.getByRole("button", { name: "Note" }))
+  fireEvent.click(screen.getByRole("button", { name: "Add a note" }))
   fireEvent.change(screen.getByRole("textbox", { name: "Message" }), {
     target: { value: "for all" },
   })
@@ -1084,7 +1084,7 @@ const escapeKeepsQuestions = (target: Element = document.body) => {
 test("Escape on the page and in the note field keeps Questions", async () => {
   renderChat([session()], focusChat())
   await screen.findByRole("group", { name: "Questions" })
-  fireEvent.click(screen.getByRole("button", { name: "Note" }))
+  fireEvent.click(screen.getByRole("button", { name: "Add a note" }))
   escapeKeepsQuestions(screen.getByRole("textbox", { name: "Message" }))
   escapeKeepsQuestions()
 })
@@ -1264,7 +1264,7 @@ test("answers, the open question and the note survive two view switches; the tex
   const first = await sheet()
   fireEvent.click(first.getByRole("button", { name: "Alpha" }))
   fireEvent.click(first.getByRole("button", { name: "Question 3" }))
-  fireEvent.click(screen.getByRole("button", { name: "Note" }))
+  fireEvent.click(screen.getByRole("button", { name: "Add a note" }))
   fireEvent.change(screen.getByRole("textbox", { name: "Message" }), {
     target: { value: "for all" },
   })

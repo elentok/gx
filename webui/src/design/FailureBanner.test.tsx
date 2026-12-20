@@ -175,7 +175,7 @@ test.each([
 test("a live failure keeps the composer, disabled unless the session is Idle", async () => {
   render(session("blocked", { kind: "auth", label: "Signed out" }))
   await banner()
-  fireEvent.click(await screen.findByRole("button", { name: "Note" }))
+  fireEvent.click(await screen.findByRole("button", { name: "Add a note" }))
   expect(((await screen.findByLabelText("Message")) as HTMLTextAreaElement).disabled).toBe(true)
 })
 

@@ -107,7 +107,7 @@ test("the hidden input feeds the same attach function and has no capture", () =>
 test("inset image actions retain status, file input, paste and drop", () => {
   const s = state([ready("a")])
   renderThemed(
-    <ComposerImages state={s} send={<button type="button">Send</button>} tall>
+    <ComposerImages state={s} send={<button type="button">Send</button>}>
       {(actions) => (
         <fieldset>
           <legend>Prompt</legend>

@@ -64,5 +64,5 @@ test("95. New Agents tab session tiers", async ({ page, start }) => {
     .poll(async () => (await sessions(fixture)).find((s) => s.id === resumed)?.tier)
     .toBe("strongest")
   await go(page, `#/agents/${resumed}`)
-  await expect(page.getByText("Claude Opus · max").first()).toBeVisible()
+  await expect(page.getByText("Opus · max").first()).toBeVisible()
 })

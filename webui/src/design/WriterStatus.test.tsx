@@ -407,13 +407,13 @@ test("Status and Chat both count as on screen, and Status brings the cards back"
   // The report is sent from an effect, which can run after the cards are on screen.
   await waitFor(() => expect(lastCard()).toBe(true))
   fireEvent.click(view.getByRole("button", { name: "Chat" }))
-  expect(await screen.findByRole("button", { name: "Note" })).toBeTruthy()
+  expect(await screen.findByRole("button", { name: "Add a note" })).toBeTruthy()
   expect(screen.getByRole("region", { name: "Chat" })).toBeTruthy()
   expect(screen.queryByRole("region", { name: "writer 1" })).toBeNull()
   await waitFor(() => expect(lastCard()).toBe(true))
   fireEvent.click(view.getByRole("button", { name: "Status" }))
   expect(screen.getByRole("region", { name: "writer 1" })).toBeTruthy()
-  expect(screen.queryByRole("button", { name: "Note" })).toBeNull()
+  expect(screen.queryByRole("button", { name: "Add a note" })).toBeNull()
 })
 
 // A Design at Create tickets whose chat and writing data the test can change under the page.

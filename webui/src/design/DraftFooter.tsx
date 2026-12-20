@@ -4,6 +4,7 @@ import { LuTrash2 } from "react-icons/lu"
 import { Button } from "../ui/button/Button"
 import { TipPopup, type TipTriggerProps } from "../ui/info-tip/TipPopup"
 import { AttachButton } from "./ComposerImages"
+import { sendPill } from "./sendSlot"
 
 interface Props {
   canAttach: boolean
@@ -49,8 +50,7 @@ export function DraftFooter({
       tone="running"
       aria-disabled={startDisabled || undefined}
       aria-describedby={reason ? reasonId : undefined}
-      whiteSpace="nowrap"
-      flexShrink={0}
+      {...sendPill}
       _disabled={blockedLook}
       {...tip}
       onClick={(e) => {

@@ -961,7 +961,7 @@ function withKeyboard(body: (kb: { open: () => void; close: () => void }) => Pro
 
 const composer = async () => {
   if (!screen.queryByLabelText("Message"))
-    fireEvent.click(await screen.findByRole("button", { name: "Note" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Add a note" }))
   return (await screen.findByLabelText("Message")) as HTMLTextAreaElement
 }
 const focusComposer = async () => {
@@ -977,7 +977,7 @@ async function renderRound(round: unknown[] | null = [askCard]) {
   render([map("a")], [session("a")], "/d/gx:a", detailOf(), roundChat(round))
   await screen.findByRole("button", { name: "More actions" })
   if (round) await screen.findByRole("group", { name: "View" })
-  else await screen.findByRole("button", { name: "Note" })
+  else await screen.findByRole("button", { name: "Add a note" })
 }
 
 test("with the keyboard open the header goes, the tabs stay and carry the ⋯ menu", () =>

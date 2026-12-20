@@ -3,14 +3,16 @@ import { useState } from "react"
 import type { Breakdown, Kind, Model, SessionUsage } from "../generated/server"
 import { formatCost } from "../epic/rows"
 import { modelName } from "../modelName"
+import { levelColor } from "./ContextBadge"
+import { headerButtonStyle } from "./headerButton"
 
 export type CostLevel = "regular" | "orange" | "red"
 
-// Same orange and red as the context badge levels.
-const COST_COLOR: Record<CostLevel, string> = {
+// The cost takes the mock's true orange; the context ring keeps its amber.
+export const COST_COLOR: Record<CostLevel, string> = {
   regular: "text.dim",
-  orange: "tone.paused.fg",
-  red: "tone.deadlocked.fg",
+  orange: "chart.orange",
+  red: levelColor("red"),
 }
 
 /** Above a limit, not at it: a cost exactly on a limit keeps the lower level. */
@@ -217,16 +219,14 @@ export function CostPopover({
         <chakra.button
           type="button"
           aria-label="Cost details"
-          data-mock-part="cost-figure"
+          data-mock-part="cost-level"
           data-tone={level}
           borderWidth="0"
           color={COST_COLOR[level]}
           fontSize="xs"
           cursor="pointer"
-          textDecoration="underline dotted"
-          textUnderlineOffset="2px"
           _hover={{ color: "text" }}
-          style={{ fontVariantNumeric: "tabular-nums" }}
+          style={{ ...headerButtonStyle, fontVariantNumeric: "tabular-nums" }}
         >
           ≈{formatCost(cost)}
         </chakra.button>
@@ -251,6 +251,9 @@ export function CostPopover({
             p="3"
             fontSize="xs"
           >
+            <Popover.Arrow>
+              <Popover.ArrowTip borderColor="border" />
+            </Popover.Arrow>
             {breakdown ? (
               <>
                 <Flex justify="space-between" align="baseline">

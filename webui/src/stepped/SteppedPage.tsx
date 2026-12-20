@@ -225,8 +225,6 @@ export function SteppedPage({
     !!slices,
   )
   const hasRound = round.length > 0
-  // Above the keyed draft owner: a round landing remounts the chat and must not close the Auto popover.
-  const [autoMenuSession, setAutoMenuSession] = useState<string>()
   // The Status view counts too: its writer cards update from the same subagent watch as the chat.
   useFocusReport(conn, session?.id, connState.streams, !!session && chatty, actions.focus)
   const menu = (onOpenChange: (open: boolean) => void = () => {}) =>
@@ -269,10 +267,7 @@ export function SteppedPage({
             questions={view === "questions"}
             onQuestions={onQuestions}
             roundDraft={roundDraft}
-            autoMenu={{
-              open: !!session && autoMenuSession === session.id,
-              setOpen: (open) => setAutoMenuSession(open ? session?.id : undefined),
-            }}
+            autoSwitches
             countLine={countLine}
             actions={{
               address,

@@ -1,9 +1,12 @@
-import { Box, Spinner } from "@chakra-ui/react"
+import { Box, Flex, Spinner } from "@chakra-ui/react"
 import { useRef, type ReactNode } from "react"
-import { LuSend } from "react-icons/lu"
+import { LuArrowUp, LuSend } from "react-icons/lu"
+import { ComposerMenu } from "../design/ComposerMenu"
 import { codexSkillHint } from "../design/chat"
 import { FooterLine } from "../design/FooterLine"
-import { ComposerImages } from "../design/ComposerImages"
+import { ComposerCard } from "../design/ComposerCard"
+import { AttachButton, ComposerImages, useAttach } from "../design/ComposerImages"
+import { ROW_PAD, SendHint, sendPill, sendPlain, sendSquare } from "../design/sendSlot"
 import { InterruptControl } from "../design/InterruptControl"
 import { NextPromptStrip } from "../design/NextPromptStrip"
 import { MovedNote } from "../design/MovedNote"
@@ -70,11 +73,10 @@ export function AgentComposer({
   onUnlock?: () => void
 }) {
   const wide = useWide()
-  // A phone's row of buttons is 44px tall.
-  const phoneHeight = wide ? undefined : { h: "44px" }
   const box = useRef<HTMLDivElement>(null)
   const [text, setText] = useComposerDraft(session.id)
   const images = useComposerImages(session.id)
+  const attach = useAttach()
   const { send, sendNext, write, enabled, nextEnabled, pending, refusal, error } = usePromptSend({
     session,
     lastMessage,
@@ -141,8 +143,8 @@ export function AgentComposer({
       quiet={pinnedWorking}
       buttonProps={
         pinnedWorking
-          ? { ...phoneHeight, size: "sm", px: "2", flexShrink: "0", marginStart: "auto" }
-          : { ...phoneHeight, ...half }
+          ? { ...sendPill, size: "sm", px: "2", marginStart: "auto" }
+          : { ...sendPill, ...half }
       }
       onConfirmOpen={onInterruptConfirm}
       onInterrupt={() => write(() => interrupt({ id: session.id, state: stateToken(session) }))}
@@ -151,23 +153,20 @@ export function AgentComposer({
   const sendDisabled = !(working ? nextEnabled : enabled) || !canSend
   const sendButton = (!working || offersNext) && (
     <Button
-      {...phoneHeight}
-      {...(insetActions
-        ? {
-            size: "sm",
-            w: "8em",
-            px: "2",
-            justifyContent: "center",
-            flexShrink: "0",
-            ...(sendDisabled && { emphasis: "secondary", tone: "muted" }),
-          }
-        : working && half)}
+      {...(working ? sendSquare : sendPlain)}
+      {...(insetActions && sendDisabled && { emphasis: "secondary", tone: "muted" })}
+      aria-label={working ? "Send next" : "Send"}
       data-mock-part={working ? "send-next" : undefined}
       disabled={sendDisabled}
       onClick={working ? sendNextText : sendText}
     >
-      {pending ? <Spinner size="sm" /> : insetActions && <LuSend size={16} aria-hidden="true" />}
-      {working ? "Send next" : "Send"}
+      {pending ? (
+        <Spinner size="sm" />
+      ) : working ? (
+        <LuSend size={18} aria-hidden="true" />
+      ) : (
+        <LuArrowUp size={20} aria-hidden="true" />
+      )}
     </Button>
   )
   const workingButtons = (
@@ -176,6 +175,17 @@ export function AgentComposer({
       {sendButton}
     </>
   )
+  // What the box's send slot holds: the working pair on a wide fallback, nothing on a phone's, else plain Send.
+  const sendSlotFor = (): ReactNode => {
+    if (!working || insetActions)
+      return (
+        <>
+          {!working && <SendHint />}
+          {sendButton}
+        </>
+      )
+    return wide ? workingButtons : null
+  }
 
   // Messages sit inside the box: the caller's reason first, then the last refusal in red, then the Codex `$` hint.
   const failure = refusal ? refusalText(refusal) : error
@@ -195,29 +205,44 @@ export function AgentComposer({
       <PromptBox
         rows={wide ? 3 : 2}
         mockPart="prompt-box"
+        bare
         label="Message"
         name="chat-message"
         title={`Message to ${session.name || session.id}`}
-        placeholder={
-          session.status.state === "exited" || next?.held
-            ? "Message the agent"
-            : "Message the agent. It sends when the agent is idle."
-        }
+        placeholder="Message"
         value={text}
         onChange={edit}
         onSubmit={onSubmit}
         note={line ?? null}
-        footer={<FooterLine session={session} />}
+        header={(expand) => (
+          <FooterLine
+            session={session}
+            actions={
+              <>
+                {expand}
+                <ComposerMenu history={session.offers_history ? history.open : undefined} />
+              </>
+            }
+          />
+        )}
+        editorCard={{
+          headerBand: (
+            <FooterLine
+              session={session}
+              actions={<ComposerMenu history={session.offers_history ? history.open : undefined} />}
+            />
+          ),
+          bottom: (
+            <Flex align="center" gap="2" {...ROW_PAD}>
+              <AttachButton onClick={attach.open} />
+              <Box flex="1" />
+              {sendButton}
+            </Flex>
+          ),
+        }}
         actions={
           actions && (
-            <Box
-              data-testid="phone-send-row"
-              borderTopWidth="1px"
-              borderColor="hairline"
-              px="2"
-              pt="1"
-              pb="1.5"
-            >
+            <Box data-testid="phone-send-row" borderTopWidth="1px" borderColor="hairline">
               {actions}
             </Box>
           )
@@ -232,19 +257,20 @@ export function AgentComposer({
   )
 
   return (
-    <Box
-      ref={box}
-      position="sticky"
-      bottom="0"
-      bg="surface"
-      pt="3"
-      pb="0"
-      display="flex"
-      flexDirection="column"
-      gap="2"
-      role="form"
-      aria-label="Composer"
-      data-mock-part="composer"
+    <ComposerCard
+      rootRef={box}
+      mockPart="composer"
+      above={
+        next && (
+          <NextPromptStrip
+            sessionId={session.id}
+            next={next}
+            promptable={promptable(session)}
+            disabled={!connected || pending}
+            onOp={onNextOp}
+          />
+        )
+      }
     >
       {insetActions && (
         <WorkingCard
@@ -256,36 +282,21 @@ export function AgentComposer({
           action={pinnedWorking ? interruptButton : undefined}
         />
       )}
-      {next && (
-        <NextPromptStrip
-          sessionId={session.id}
-          next={next}
-          promptable={promptable(session)}
-          disabled={!connected || pending}
-          onOp={onNextOp}
-        />
-      )}
       {onUnlock ? (
         <LockedComposer session={session} onUnlock={onUnlock} />
       ) : (
         <>
-          <ComposerImages
-            state={images}
-            gap="3"
-            tall={!wide}
-            afterAdd={history.button}
-            send={working && !insetActions ? (wide ? workingButtons : null) : sendButton}
-          >
+          <ComposerImages state={images} inputRef={attach.inputRef} send={sendSlotFor()}>
             {insetActions ? prompt : prompt()}
           </ComposerImages>
           {working && !wide && !pinnedWorking && (
-            <Box display="flex" gap="2" data-testid="phone-send-row">
+            <Box display="flex" gap="2" data-testid="phone-send-row" {...ROW_PAD}>
               {workingButtons}
             </Box>
           )}
         </>
       )}
       {history.popup}
-    </Box>
+    </ComposerCard>
   )
 }

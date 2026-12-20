@@ -171,13 +171,13 @@ test("205. Model switch", async ({ page, start }) => {
     claudeKey = grown[0][0]
   }).toPass({ timeout: 15_000 })
   await expect(switchLine).toHaveText("Switching to Claude Fable 5.2…")
-  await expect(footer).toContainText("Fable 5.2")
+  await expect(footer).toContainText("Fable")
   await expect(page.getByTestId("switching-hint")).toBeVisible()
   await boxOff()
   await writeFile(join(fakes.claude_dir, `${claudeKey}.release`), "")
   await expect(switchLine).toHaveText("Switched to Claude Fable 5.2.")
   await expect(page.getByTestId("switching-hint")).toHaveCount(0)
-  await expect(footer).toContainText(/Fable 5\.2 · (low|medium|high|xhigh)/)
+  await expect(footer).toContainText(/Fable · (low|medium|high|xhigh)/)
   await boxOn()
   const oldModel = await agentModel(claude)
   expect(oldModel).toContain("fable-5-2")
@@ -190,8 +190,8 @@ test("205. Model switch", async ({ page, start }) => {
   await expect(switchLine).toHaveText(
     "Switch to Claude Opus 5.5 failed. Still on Claude Fable 5.2.",
   )
-  await expect(footer).toContainText("Fable 5.2")
-  await expect(footer).not.toContainText("Opus 5.5")
+  await expect(footer).toContainText("Fable")
+  await expect(footer).not.toContainText("Opus")
   expect(await agentModel(claude)).toBe(oldModel)
   await expect(async () => {
     const log = await claudeLog()
@@ -220,7 +220,7 @@ test("205. Model switch", async ({ page, start }) => {
   await writeFile(release, "")
   await expect(switchLine).toHaveText("Switch to Claude Opus 5.5 failed. Still on Claude fable.")
   await expect(footer).toContainText("fable")
-  await expect(footer).not.toContainText("Opus 5.5")
+  await expect(footer).not.toContainText("Opus")
   expect(await agentModel(claude)).toContain("fable")
   await expect(async () => {
     expect((await claudeLog()).at(-1)).toContain("fable")
@@ -233,7 +233,7 @@ test("205. Model switch", async ({ page, start }) => {
   await startSwitch(claude, "claude", /Opus 5\.5/)
   await expect(switchLine).toHaveText("Switched to Claude Opus 5.5.")
   await sendMessage("still there?")
-  await expect(footer).toContainText("Opus 5.5")
+  await expect(footer).toContainText("Opus")
   await expect(switchLine).toHaveText("Switched to Claude Opus 5.5.")
 
   // Story 22 (b) on Codex: the rollout's error form. The chat shows no error failure and the menu no "switched by hand".
@@ -272,7 +272,7 @@ test("205. Model switch", async ({ page, start }) => {
   await expect(warning).toHaveCount(0)
   await page.keyboard.press("Escape")
   await startSwitch(claudeFresh, "claude", /Fable 5\.2/)
-  await expect(footer).toContainText("Fable 5.2")
+  await expect(footer).toContainText("Fable")
   await expect(outdated).toHaveCount(0)
   await startSwitch(claudeFresh, "claude", /mystery-model/)
   await expect(footer).toContainText("mystery-model")
@@ -416,7 +416,7 @@ test("205. Model switch", async ({ page, start }) => {
 
   // Story 44: on a design session already on the newest model the footer name is plain text, so a click opens no picker.
   await go(page, `#/agents/${design.id}`)
-  await expect(footer).toContainText("Fable 5.2")
+  await expect(footer).toContainText("Fable")
   await expect(page.getByTestId("model-name-button")).toHaveCount(0)
   await footer
     .getByText(/Fable 5\.2/)
@@ -427,11 +427,8 @@ test("205. Model switch", async ({ page, start }) => {
 
   // The same with the auto-queue countdown: the session is on the newest model now, so no
   // footer popover or chord offers a switch, and the route does it.
-  await page.getByRole("button", { name: /^Auto:/ }).click()
-  await page
-    .getByRole("dialog", nav("Auto"))
-    .getByRole("switch", { name: "Auto-queue off" })
-    .click()
+  await page.getByRole("button", nav("Composer menu")).click()
+  await page.getByRole("menu").getByRole("switch", { name: "Auto-queue off" }).click()
   await page.keyboard.press("Escape")
   await fixture.cli("tickets", "set", "demo:switch-design", "--design-step", "branch")
   const queuing = page.getByText(/Queuing switch-design in \d+s/)

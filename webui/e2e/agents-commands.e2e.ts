@@ -15,9 +15,9 @@ import {
 // 150 (Codex command menu) and 151 (menu on the design page and First prompt) moved to vitest:
 // AgentsPage.composer.test.tsx "completion menu", NewSessionForm.test.tsx, design/Composer.test.tsx.
 
-/** The design page composer's box, opened with the Note button. */
+/** The design page composer's box, opened with the Add a note row. */
 const openNote = async (page: Page) => {
-  await page.getByRole("button", nav("Note")).click()
+  await page.getByRole("button", nav("Add a note")).click()
   const box = messageBox(page)
   await expect(box).toBeEnabled()
   return box

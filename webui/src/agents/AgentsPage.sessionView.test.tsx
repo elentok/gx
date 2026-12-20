@@ -29,7 +29,7 @@ import {
 import { FOCUS_PROMPT_STATE } from "./promptFocus"
 import { actionableCount } from "./rules"
 
-const PLACEHOLDER = "Message the agent. It sends when the agent is idle."
+const PLACEHOLDER = "Message"
 
 installAgentsPageHooks()
 

@@ -173,8 +173,8 @@ async function startCountdown(fixture: Fixture, id: string) {
 
 const openNote = async (page: Page) => {
   const box = messageBox(page)
-  // A note with text stays open across sends, and Note toggles it.
-  if (!(await box.isVisible())) await page.getByRole("button", nav("Note")).click()
+  // A note with text stays open across sends, and the Add a note row opens it.
+  if (!(await box.isVisible())) await page.getByRole("button", nav("Add a note")).click()
   await expect(box).toBeEnabled()
   return box
 }
@@ -269,11 +269,8 @@ test("154. Commands in a design session, Continue with the countdown off", async
   await page.setViewportSize({ width: 1280, height: 800 })
   const design = await designOf(fixture, "demo:design-auto")
   await go(page, "#/d/demo:design-auto")
-  await page.getByRole("button", { name: /^Auto: Auto-advance on/ }).click()
-  await page
-    .getByRole("dialog", nav("Auto"))
-    .getByRole("switch", { name: "Auto-advance on" })
-    .click()
+  await page.getByRole("button", nav("Composer menu")).click()
+  await page.getByRole("menu").getByRole("switch", { name: "Auto-advance on" }).click()
   await expect.poll(async () => (await designInfo(fixture, design.id)).auto_advance).toBe(false)
   await page.keyboard.press("Escape")
   await endRun(fixture, design.id)

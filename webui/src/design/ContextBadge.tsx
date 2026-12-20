@@ -2,6 +2,7 @@ import { Box, chakra, Flex, Grid, Popover, Portal, Text } from "@chakra-ui/react
 import type { SessionInfo, SessionUsage } from "../generated/server"
 import type { Tone } from "../ui/tone"
 import { ContextDetails } from "./ContextDetails"
+import { headerButtonStyle } from "./headerButton"
 
 type ContextLevel = NonNullable<SessionInfo["context_level"]>
 
@@ -12,6 +13,10 @@ const LEVEL_TONE: Record<ContextLevel, Tone> = {
   red: "deadlocked",
 }
 
+/** Orange is amber here, so it differs from the coral red; paused and deadlocked share one colour. */
+export const levelColor = (level: ContextLevel) =>
+  level === "orange" ? "chart.amber" : `tone.${LEVEL_TONE[level]}.fg`
+
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 })
 const kilo = (n: number) => `${Math.round(n / 1000)}K`
 const tokens = (n: number) => compact.format(n)
@@ -19,7 +24,7 @@ const tokens = (n: number) => compact.format(n)
 const RING = 14
 const STROKE = 2.5
 
-function Ring({ fill, tone }: { fill: number; tone: Tone }) {
+function Ring({ fill, color }: { fill: number; color: string }) {
   const r = (RING - STROKE) / 2
   const c = RING / 2
   return (
@@ -39,7 +44,7 @@ function Ring({ fill, tone }: { fill: number; tone: Tone }) {
           cx={c}
           cy={c}
           r={r}
-          stroke={`tone.${tone}.fg`}
+          stroke={color}
           pathLength={100}
           strokeDasharray={`${fill * 100} 100`}
           display={fill > 0 ? undefined : "none"}
@@ -110,6 +115,7 @@ export function ContextBadge({
   usage?: SessionUsage
 }) {
   const tone = LEVEL_TONE[level]
+  const color = levelColor(level)
   const fill = Math.min(1, Math.max(0, used / ceiling))
   const percent = Math.round((used / ceiling) * 100)
   return (
@@ -128,13 +134,13 @@ export function ContextBadge({
           gap="1"
           flexShrink={0}
           borderWidth="0"
-          color={`tone.${tone}.fg`}
+          color={color}
           fontSize="xs"
           lineHeight="1"
           cursor="pointer"
-          style={{ fontVariantNumeric: "tabular-nums" }}
+          style={{ ...headerButtonStyle, fontVariantNumeric: "tabular-nums" }}
         >
-          <Ring fill={fill} tone={tone} />
+          <Ring fill={fill} color={color} />
           {kilo(used)}
         </chakra.button>
       </Popover.Trigger>
@@ -158,9 +164,12 @@ export function ContextBadge({
             p="3"
             fontSize="xs"
           >
+            <Popover.Arrow>
+              <Popover.ArrowTip borderColor="border" />
+            </Popover.Arrow>
             <Flex justify="space-between" align="baseline">
               <Text fontWeight="700">Latest request input</Text>
-              <Text color={`tone.${tone}.fg`} fontFamily="mono" fontWeight="600">
+              <Text color={color} fontFamily="mono" fontWeight="600">
                 {percent}%
               </Text>
             </Flex>

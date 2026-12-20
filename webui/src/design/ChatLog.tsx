@@ -7,7 +7,6 @@ import { hasChat, roundKeyOf, roundOf } from "./chat"
 import { ChatMessages } from "./ChatCore"
 import { WorkingCard } from "./WorkingCard"
 import type { WorkingStep } from "./WorkingRow"
-import type { AutoMenuState } from "./AutoMenu"
 import { BlockingCard } from "./BlockingCard"
 import { DeliveryCard, tailCard } from "./DeliveryCard"
 import { Composer } from "./Composer"
@@ -41,7 +40,7 @@ function ChatTail({
   questions,
   onQuestions,
   roundDraft,
-  autoMenu,
+  autoSwitches,
 }: {
   session: SessionInfo
   chat: SessionChatResponse
@@ -55,7 +54,7 @@ function ChatTail({
   questions: boolean
   onQuestions: (on: boolean) => void
   roundDraft: RoundDraft
-  autoMenu: AutoMenuState
+  autoSwitches?: boolean
 }) {
   const { draft, setAnswers, setIndex, clear } = roundDraft
   const { answers } = draft
@@ -125,7 +124,7 @@ function ChatTail({
               onQuestions(true)
               setFocus({ index })
             }}
-            autoMenu={autoMenu}
+            autoSwitches={autoSwitches}
           />
         </Box>
       )}
@@ -147,7 +146,7 @@ function ChatLog({
   questions,
   onQuestions,
   roundDraft,
-  autoMenu,
+  autoSwitches,
   countLine,
   logTail,
 }: {
@@ -163,7 +162,7 @@ function ChatLog({
   questions: boolean
   onQuestions: (on: boolean) => void
   roundDraft: RoundDraft
-  autoMenu: AutoMenuState
+  autoSwitches?: boolean
   countLine?: ReactNode
   logTail?: ReactNode
 }) {
@@ -212,7 +211,7 @@ function ChatLog({
           questions={questions}
           onQuestions={onQuestions}
           roundDraft={roundDraft}
-          autoMenu={autoMenu}
+          autoSwitches={autoSwitches}
         />
       </Box>
     </FileLinkProvider>
@@ -233,7 +232,7 @@ export function DesignChat({
   questions,
   onQuestions,
   roundDraft,
-  autoMenu,
+  autoSwitches,
   countLine,
   logTail,
 }: {
@@ -260,7 +259,7 @@ export function DesignChat({
   onQuestions: (on: boolean) => void
   /** The open round's draft (useRoundDraft); present once `chat` is, for a harness with a chat. */
   roundDraft?: RoundDraft
-  autoMenu: AutoMenuState
+  autoSwitches?: boolean
 }) {
   if (!session) return null
   if (!hasChat(session.harness)) {
@@ -294,7 +293,7 @@ export function DesignChat({
       questions={questions}
       onQuestions={onQuestions}
       roundDraft={roundDraft}
-      autoMenu={autoMenu}
+      autoSwitches={autoSwitches}
       countLine={countLine}
       logTail={logTail}
     />

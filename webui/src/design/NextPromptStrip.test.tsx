@@ -26,10 +26,10 @@ test("shows the label and the full text once", () => {
   expect(screen.getAllByText(/line one/)).toHaveLength(1)
 })
 
-test("shows one thumbnail per image", () => {
+test("shows one thumbnail with the image count as its badge", () => {
   render({ images: ["a", "b"] })
-  const strip = screen.getByLabelText("Images")
-  expect(strip.querySelectorAll("[data-state=ready]")).toHaveLength(2)
+  const thumb = screen.getByRole("img", { name: "Images" })
+  expect(thumb.textContent).toBe("2")
 })
 
 test("offers Send now only for a held prompt on a promptable session", () => {

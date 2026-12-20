@@ -61,6 +61,7 @@ const mount = ({ wide, coarse }: { wide: boolean; coarse: boolean }, onClose = v
     <WideContext.Provider value={wide}>
       <CoarsePointerContext.Provider value={coarse}>
         <LargeEditor
+          variant="plain"
           title={TITLE}
           value=""
           onChange={() => {}}
@@ -179,4 +180,43 @@ describe("vi mode text and bar", () => {
       expect(fireEvent.mouseDown(el)).toBe(false)
     }
   })
+})
+
+test("a composer's editor shows the header band, Done and the bottom row; Done closes", () => {
+  const onClose = vi.fn()
+  renderThemed(
+    <WideContext.Provider value={false}>
+      <CoarsePointerContext.Provider value={true}>
+        <LargeEditor
+          variant="composer"
+          title="Message to the agent"
+          value=""
+          onChange={() => {}}
+          selection={{ start: 0, end: 0 }}
+          onClose={onClose}
+          headerBand={<div data-testid="band" />}
+          bottom={<button type="button">Send</button>}
+        />
+      </CoarsePointerContext.Provider>
+    </WideContext.Provider>,
+  )
+  expect(screen.getByText("Message")).toBeTruthy()
+  // The dialog is named after the heading, not the PromptBox title.
+  expect(screen.getByRole("dialog", { name: "Message" })).toBeTruthy()
+  expect(screen.getByText("Saved as you type")).toBeTruthy()
+  expect(screen.getByTestId("band")).toBeTruthy()
+  // The band has no bottom divider, the sheet has no grab handle, and Done is an outline pill.
+  expect(getComputedStyle(screen.getByTestId("band").parentElement!).borderBottomWidth).not.toBe(
+    "1px",
+  )
+  expect(screen.queryByTestId("grab-handle")).toBeNull()
+  const done = getComputedStyle(screen.getByRole("button", { name: "Done" }))
+  expect(done.backgroundColor).toBe("rgba(0, 0, 0, 0)")
+  expect(done.borderWidth).toBe("1px")
+  expect(done.width).toBe("64px")
+  expect(done.height).toBe("44px")
+  expect(getComputedStyle(screen.getByText("Message")).fontSize).toBe("20px")
+  expect(screen.getByRole("button", { name: "Send" })).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Done" }))
+  expect(onClose).toHaveBeenCalledTimes(1)
 })

@@ -82,6 +82,20 @@ const conn = { getState: () => connState, subscribe: () => () => {} } as unknown
 const box = () => screen.getByRole("textbox", { name: "Message" })
 const send = () => screen.getByRole("button", { name: "Send" })
 
+test("the Composer form is the shared composer card", () => {
+  render()
+  const form = screen.getByRole("form", { name: "Composer" })
+  expect(form.hasAttribute("data-composer-card")).toBe(true)
+})
+
+test("the card has a 16px radius and a 760px cap; the note area has 12px side padding", () => {
+  render({ reason: "Why it is off" })
+  const form = screen.getByRole("form", { name: "Composer" })
+  expect(form.getAttribute("data-card-radius")).toBe("16")
+  expect(form.getAttribute("data-card-max-width")).toBe("760")
+  expect(form.querySelector("[data-note-area]")?.getAttribute("data-pad-x")).toBe("12")
+})
+
 test("the box is open with Send beside it and none of the design parts", () => {
   render({ reason: "Why it is off" })
   expect(box()).toBeTruthy()
@@ -96,7 +110,7 @@ test("the box is open with Send beside it and none of the design parts", () => {
 
 test("the footer shows the model, plus the badge once there is a count", () => {
   const { unmount } = render({ s: { ...session(), model: "claude-opus-4-7", effort: "high" } })
-  expect(screen.getByText("Claude Opus 4.7 · high")).toBeTruthy()
+  expect(screen.getByTestId("header-model").textContent).toBe("Opus · high")
   expect(screen.queryByRole("button", { name: "Context" })).toBeNull()
   unmount()
   render({
@@ -218,7 +232,7 @@ const cmdEnter = (el: HTMLElement, mod: "metaKey" | "ctrlKey" = "metaKey") =>
 test("the placeholder is neutral (iOS reads names as contact fields) and no hairline tops the composer", () => {
   render()
   const field = box() as HTMLTextAreaElement
-  expect(field.placeholder).toBe("Message the agent. It sends when the agent is idle.")
+  expect(field.placeholder).toBe("Message")
   for (const text of [field.placeholder, field.name, "Message"]) expect(text).not.toMatch(/name/i)
   expect(getComputedStyle(screen.getByRole("form", { name: "Composer" })).borderTopWidth).not.toBe(
     "1px",
@@ -286,7 +300,12 @@ test("plain Enter adds a newline and does not send", async () => {
 test("the Message field has an expand button and its editor is titled for the session", async () => {
   render()
   fireEvent.click(screen.getByRole("button", { name: "Open the note in a large editor" }))
-  expect(screen.getByRole("dialog").getAttribute("aria-label")).toBe(`Message to ${session().id}`)
+  const dialog = screen.getByRole("dialog")
+  expect(dialog.getAttribute("aria-label")).toBe("Message")
+  // The card has the header band, Add image and Send, as on Design.
+  expect(within(dialog).getByRole("button", { name: "Add image" })).toBeTruthy()
+  expect(within(dialog).getByRole("button", { name: "Send" })).toBeTruthy()
+  expect(dialog.querySelector('[data-mock-part="composer"]')).toBeTruthy()
   await typeInLargeEditor(`Message to ${session().id}`, "from editor")
   expect((box() as HTMLTextAreaElement).value).toBe("from editor")
 })
@@ -420,36 +439,82 @@ test("no History button on a ticket agent", () => {
   expect(screen.queryByRole("button", { name: "History" })).toBeNull()
 })
 
-test("wide shows a labelled History button; narrow is icon only", () => {
+const openHistory = async () => {
+  fireEvent.click(screen.getByRole("button", { name: "Composer menu" }))
+  fireEvent.click(await screen.findByRole("menuitem", { name: "History" }))
+}
+
+test("the menu button sits in the header band and only a session with History has one", () => {
   render({ s: chat() })
-  expect(screen.getByRole("button", { name: "History" }).textContent).toContain("History")
+  const band = document.querySelector("[data-composer-band]")!
+  expect(within(band as HTMLElement).getByRole("button", { name: "Composer menu" })).toBeTruthy()
+  expect(
+    within(band as HTMLElement).getByRole("button", { name: "Open the note in a large editor" }),
+  ).toBeTruthy()
   cleanup()
-  render({ s: chat(), wide: false })
-  const b = screen.getByRole("button", { name: "History" })
-  expect(b.textContent).toBe("")
-  expect(b.getAttribute("title")).toBe("History")
+  render({ s: chat({ offers_history: false }) })
+  expect(screen.queryByRole("button", { name: "Composer menu" })).toBeNull()
 })
 
-test.each([
-  [false, "44px"],
-  [true, "40px"],
-])("with wide %s the attach, Send and Interrupt buttons are %s tall", (wide, height) => {
-  const heightOf = (name: string) => getComputedStyle(screen.getByRole("button", { name })).height
-  render({ s: chat(), wide })
-  expect(heightOf("Add image")).toBe(height)
-  expect(heightOf("History")).toBe(height)
-  expect(heightOf("Send")).toBe(height)
+test("the band comes before the text box in the card", () => {
+  render({ s: chat() })
+  const band = document.querySelector("[data-composer-band]")!
+  expect(band.compareDocumentPosition(box()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
+test.each([false, true])(
+  "with wide %s Send is a round 44px button, Send next a 44px square, Interrupt is a pill",
+  (wide) => {
+    const part = (name: string) => screen.getByRole("button", { name })
+    render({ s: chat(), wide })
+    expect(getComputedStyle(part("Add image")).height).toBe("44px")
+    expect(getComputedStyle(part("Send")).height).toBe("44px")
+    expect(getComputedStyle(part("Send")).width).toBe("44px")
+    expect(part("Send").getAttribute("data-send-slot")).toBe("square")
+    expect(getComputedStyle(part("Send")).borderRadius).toBe("12px")
+    cleanup()
+    render({ s: chat({ status: { state: "working" } as SessionInfo["status"] }), wide })
+    for (const name of ["Interrupt", "Send next"]) {
+      expect(getComputedStyle(part(name)).height).toBe("44px")
+      expect(getComputedStyle(part(name)).borderRadius).toBe("12px")
+    }
+    expect(part("Interrupt").getAttribute("data-send-slot")).toBe("pill")
+    expect(part("Send next").getAttribute("data-send-slot")).toBe("square")
+    expect(getComputedStyle(part("Send next")).width).toBe("44px")
+    expect(part("Send next").textContent).toBe("")
+  },
+)
+
+test("the key hint sits beside Send on a wide screen, names the platform key and is absent on a phone", () => {
+  vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel")
+  render({ s: chat() })
+  expect(document.querySelector("[data-send-hint]")?.textContent).toContain("⌘")
   cleanup()
-  render({ s: chat({ status: { state: "working" } as SessionInfo["status"] }), wide })
-  expect(heightOf("Interrupt")).toBe(height)
-  expect(heightOf("Send next")).toBe(height)
+  vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32")
+  render({ s: chat() })
+  expect(document.querySelector("[data-send-hint]")?.textContent).toContain("Ctrl")
+  cleanup()
+  render({ s: chat(), wide: false })
+  expect(document.querySelector("[data-send-hint]")).toBeNull()
+})
+
+test("the bottom row has 14px above and 10px on the sides and below", () => {
+  render({ s: chat() })
+  const row = document.querySelector<HTMLElement>("[data-composer-row]")!
+  const style = getComputedStyle(row)
+  expect([style.paddingTop, style.paddingLeft, style.paddingRight, style.paddingBottom]).toEqual([
+    "14px",
+    "10px",
+    "10px",
+    "10px",
+  ])
 })
 
 test("a pick sends the unsent content, fills text and images, shows notices, focuses the box", async () => {
   const c = fakeCalls()
   render({ s: chat(), historyCalls: c as unknown as HistoryCalls })
   fireEvent.change(box(), { target: { value: "unsent" } })
-  fireEvent.click(screen.getByRole("button", { name: "History" }))
+  await openHistory()
   fireEvent.click(await screen.findByText("old msg"))
   await screen.findByText("1 image missing")
   expect(c.list).toHaveBeenCalledWith({ list: "sent" })
@@ -475,7 +540,7 @@ test("with an upload in flight the popup shows Saving… and restores nothing un
   render({ s: chat(), historyCalls: c as unknown as HistoryCalls })
   fireEvent.change(screen.getByTestId("image-input"), { target: { files: [pngFile()] } })
   await screen.findByLabelText("Uploading")
-  fireEvent.click(screen.getByRole("button", { name: "History" }))
+  await openHistory()
   fireEvent.click(await screen.findByText("Saving…"))
   expect(c.pick).not.toHaveBeenCalled()
   finish("up1")
@@ -491,7 +556,7 @@ test("a pick notice clears on the next edit and the Codex hint shows again", asy
     notices: ["1 image missing"],
   })
   render({ s: chat({ harness: "codex" }), historyCalls: c as unknown as HistoryCalls })
-  fireEvent.click(screen.getByRole("button", { name: "History" }))
+  await openHistory()
   fireEvent.click(await screen.findByText("old msg"))
   await screen.findByText("1 image missing")
   expect(screen.queryByText(HINT)).toBeNull()
@@ -604,7 +669,14 @@ test("a Next prompt shows in the strip only, with its images; Cancel posts at on
   expect(screen.getByText("NEXT PROMPT")).toBeTruthy()
   expect(screen.getByText(/sends when the agent is idle/)).toBeTruthy()
   expect(screen.getAllByText("the full text")).toHaveLength(1)
-  expect(document.querySelectorAll("[aria-label=Images] > div")).toHaveLength(2)
+  // The strip sits over the card, not inside it, and the card is one flat fill.
+  const strip = document.querySelector("[data-mock-part=queued-strip]")!
+  const card = screen.getByRole("form", { name: "Composer" })
+  expect(strip).toBeTruthy()
+  expect(card.contains(strip)).toBe(false)
+  expect(strip.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(getComputedStyle(card).backgroundColor).not.toBe("")
+  expect(screen.getByRole("img", { name: "Images" }).textContent).toBe("2")
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
   await waitFor(() => expect(nextCall).toHaveBeenCalledWith({ id: "s-a", op: "cancel" }))
 })
@@ -665,10 +737,10 @@ test("Edit adds the Next prompt's images after the ones already attached", async
   expect((box() as HTMLTextAreaElement).value).toBe("queued")
 })
 
-test("a Next prompt with images shows one read-only thumbnail each; none shows no row", () => {
+test("a Next prompt with images shows one read-only thumbnail with a count; none shows no thumbnail", () => {
   render({ s: working({ next: { text: "t", images: ["i1", "i2"] } }) })
   const strip = screen.getByRole("group", { name: "Next prompt" })
-  expect(strip.querySelectorAll("[aria-label=Images] > div")).toHaveLength(2)
+  expect(within(strip).getByRole("img", { name: "Images" }).textContent).toBe("2")
   expect(within(strip).queryByRole("button", { name: /remove/i })).toBeNull()
   cleanup()
   render({ s: working({ next: { text: "t" } }) })
@@ -709,7 +781,7 @@ test("a held Next prompt shows Send now before Edit and Cancel only while prompt
   expect(screen.getByText(/waiting, not sent/)).toBeTruthy()
   const names = screen
     .getAllByRole("button")
-    .map((b) => b.textContent)
+    .map((b) => b.textContent || b.getAttribute("aria-label"))
     .filter((t) => ["Send now", "Edit", "Cancel"].includes(t ?? ""))
   expect(names).toEqual(["Send now", "Edit", "Cancel"])
   fireEvent.click(screen.getByRole("button", { name: "Send now" }))
@@ -737,16 +809,6 @@ test("after Interrupt the box shows plain Send, no Send next or Interrupt, besid
   expect(send()).toBeTruthy()
   expect(nextButton()).toBeNull()
   expect(screen.queryByRole("button", { name: "Interrupt" })).toBeNull()
-})
-
-test("a held Next prompt shows the plain placeholder, a waiting one the idle hint", () => {
-  const held = render({ s: { ...session("idle"), next: { text: "held text", held: true } } })
-  expect((box() as HTMLTextAreaElement).placeholder).toBe("Message the agent")
-  held.unmount()
-  render({ s: working({ next: { text: "waiting text" } }) })
-  expect((box() as HTMLTextAreaElement).placeholder).toBe(
-    "Message the agent. It sends when the agent is idle.",
-  )
 })
 
 test("a refused Send now shows the notice and keeps the held strip", async () => {
@@ -843,10 +905,10 @@ test("the phone Working composer puts its actions below the metadata and Interru
   })
   const frame = box().closest<HTMLElement>('[data-mock-part="prompt-box"]')!
   const next = within(frame).getByRole<HTMLButtonElement>("button", { name: "Send next" })
-  const metadata = within(frame).getByText("Claude Opus 4.7")
+  const metadata = within(frame).getByTestId("header-model")
   expect(within(frame).getByText("Composer note")).toBeTruthy()
   expect(metadata.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  for (const name of ["Add image", "History", "Send next"]) {
+  for (const name of ["Add image", "Send next"]) {
     const b = within(frame).getByRole("button", { name })
     expect(getComputedStyle(b).height).toBe("44px")
   }
@@ -856,13 +918,13 @@ test("the phone Working composer puts its actions below the metadata and Interru
   expect(status.textContent).toBe("Working")
   expect(getComputedStyle(interrupt).height).toBe("44px")
   expect(interrupt.getAttribute("data-emphasis")).toBe("ghost")
-  expect(composer.contains(screen.getByRole("group", { name: "Next prompt" }))).toBe(true)
+  expect(composer.contains(screen.getByRole("group", { name: "Next prompt" }))).toBe(false)
   expect(getComputedStyle(screen.getByRole("button", { name: "Edit" })).height).not.toBe("44px")
   expect(next.disabled).toBe(true)
   expect(next.getAttribute("data-tone")).toBe("muted")
   fireEvent.change(box(), { target: { value: "More work" } })
   expect(next.disabled).toBe(false)
-  expect(next.getAttribute("data-tone")).toBe("done")
+  expect(next.getAttribute("data-tone")).toBe("running")
   fireEvent.click(next)
   await waitFor(() =>
     expect(post).toHaveBeenCalledWith(expect.objectContaining({ send_next: true })),
@@ -891,18 +953,15 @@ test("the mobile toolbar stays in place when Send next becomes Send", async () =
   })
   const toolbar = screen.getByTestId("phone-send-row")
   const attach = within(toolbar).getByRole("button", { name: "Add image" })
-  const history = within(toolbar).getByRole("button", { name: "History" })
   const send = within(toolbar).getByRole("button", { name: "Send next" })
-  const width = getComputedStyle(send).width
-  expect(width).toBeTruthy()
+  expect(send.getAttribute("data-send-slot")).toBe("square")
   fireEvent.change(box(), { target: { value: "Keep this draft" } })
 
   rerender(composer("idle"))
   expect(screen.getByTestId("phone-send-row")).toBe(toolbar)
   expect(within(toolbar).getByRole("button", { name: "Add image" })).toBe(attach)
-  expect(within(toolbar).getByRole("button", { name: "History" })).toBe(history)
   expect(within(toolbar).getByRole("button", { name: "Send" })).toBe(send)
-  expect(getComputedStyle(send).width).toBe(width)
+  expect(send.getAttribute("data-send-slot")).toBe("square")
   expect(screen.queryByRole("button", { name: "Interrupt" })).toBeNull()
   expect(box()).toHaveProperty("value", "Keep this draft")
   fireEvent.click(send)
@@ -914,15 +973,19 @@ test("the mobile toolbar stays in place when Send next becomes Send", async () =
   expect(post.mock.calls[0][0].send_next).toBeUndefined()
 })
 
-test("the fallback phone layout keeps Interrupt and Send next in an equal-width row", () => {
+test("the fallback phone layout keeps Interrupt wide beside the Send next icon", () => {
   render({ s: working({ next: joinedNext }), wide: false })
   const row = screen.getByTestId("phone-send-row")
   for (const name of ["Interrupt", "Send next"]) {
-    const button = within(row).getByRole("button", { name })
-    expect(getComputedStyle(button).height).toBe("44px")
-    expect(getComputedStyle(button).flexGrow).toBe("1")
+    expect(getComputedStyle(within(row).getByRole("button", { name })).height).toBe("44px")
   }
-  expect(screen.getByRole("group", { name: "Next prompt" }).parentElement).toBe(
-    screen.getByRole("form", { name: "Composer" }),
+  expect(getComputedStyle(within(row).getByRole("button", { name: "Interrupt" })).flexGrow).toBe(
+    "1",
   )
+  // The strip is outside the card, above it.
+  expect(
+    screen
+      .getByRole("form", { name: "Composer" })
+      .contains(screen.getByRole("group", { name: "Next prompt" })),
+  ).toBe(false)
 })

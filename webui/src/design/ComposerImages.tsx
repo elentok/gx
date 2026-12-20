@@ -7,12 +7,15 @@ import {
   type DragEvent,
   type ReactNode,
   type Ref,
+  type RefObject,
 } from "react"
 import { LuPaperclip } from "react-icons/lu"
 import { useLatest } from "../hooks"
 import { Button } from "../ui/button/Button"
 import { MSG_MAX_IMAGES } from "./imageLimits"
+import { HeaderBand } from "../ui/expandable-text/PromptBox"
 import { ImageViewer, UNDO_MS } from "./ImageViewer"
+import { ROW_PAD } from "./sendSlot"
 import { ViewerToast } from "./ViewerParts"
 import type { ComposerImages as State } from "./useComposerImages"
 
@@ -158,30 +161,32 @@ function ImageBadge({
   )
 }
 
+/** The file input's ref and a function that opens its picker; pass `inputRef` to `ComposerImages` and `open` to a second `AttachButton`. */
+export function useAttach() {
+  const inputRef = useRef<HTMLInputElement>(null)
+  return { inputRef, open: () => inputRef.current?.click() }
+}
+
 /** The one attach rule: every device gets the icon-only paperclip. */
 export const useAttachIcon = (): boolean => true
 
 /** The attach button for `useAttachIcon`; the New Design sheet reuses it. */
 export function AttachButton({
   onClick,
-  tall = false,
-  quiet = false,
   buttonRef,
 }: {
   buttonRef?: Ref<HTMLButtonElement>
   onClick: () => void
-  tall?: boolean
-  quiet?: boolean
 }) {
-  // Square, as tall as the buttons beside it: 44px in a phone's tall row, else a 40px button.
-  const side = tall ? "44px" : "40px"
+  // Square and as tall as Send beside it.
+  const side = "44px"
   const icon = useAttachIcon()
   return (
     <Button
       ref={buttonRef}
       type="button"
-      emphasis={quiet ? "ghost" : "secondary"}
-      tone={quiet ? "muted" : undefined}
+      emphasis="ghost"
+      tone="muted"
       aria-label="Add image"
       title={icon ? "Add image" : undefined}
       {...(icon ? { w: side, h: side, px: "0", justifyContent: "center" } : {})}
@@ -204,10 +209,17 @@ export function ComposerImages({
   send,
   afterAdd,
   phone = false,
-  tall = phone,
   footer,
-  gap = "2",
+  header,
+  hideAttach = false,
+  inputRef,
 }: {
+  /** The band at the top of the card, above the text, with a divider under it. */
+  header?: ReactNode
+  /** The file input, for a second attach button (the expanded editor's) to click. */
+  inputRef?: RefObject<HTMLInputElement | null>
+  /** The condensed Design row has no attach button until its box opens. */
+  hideAttach?: boolean
   /** A dim line between the text box and the button row; leave it out when the box carries it. */
   footer?: ReactNode
   state: State
@@ -217,12 +229,9 @@ export function ComposerImages({
   /** Sits right next to Add, before the status line. */
   afterAdd?: ReactNode
   phone?: boolean
-  /** Add is 44px, to match a phone's buttons; follows `phone` unless set. */
-  tall?: boolean
-  /** Space between the stacked parts: thumbnails, text box, button row. */
-  gap?: string
 }) {
-  const input = useRef<HTMLInputElement>(null)
+  const ownInput = useRef<HTMLInputElement>(null)
+  const input = inputRef ?? ownInput
   const attach = useRef<HTMLButtonElement>(null)
   const onPaste = (e: ClipboardEvent) => {
     const files = imageFiles(e.clipboardData?.files)
@@ -247,13 +256,16 @@ export function ComposerImages({
     </Box>
   )
   const row = (
-    <Box display="flex" gap={inset ? "1" : "2"} alignItems="center">
-      <AttachButton
-        buttonRef={attach}
-        tall={tall}
-        quiet={inset}
-        onClick={() => input.current?.click()}
-      />
+    // The row is the one place that spaces the bottom row. Outside the box it cancels the column gap above it.
+    <Box
+      data-composer-row=""
+      display="flex"
+      gap={inset ? "1" : "2"}
+      alignItems="center"
+      {...ROW_PAD}
+      {...(inset ? {} : { mt: "-3" })}
+    >
+      {!hideAttach && <AttachButton buttonRef={attach} onClick={() => input.current?.click()} />}
       <ImageBadge
         state={state}
         onAdd={() => input.current?.click()}
@@ -280,11 +292,12 @@ export function ComposerImages({
     <Box
       display="flex"
       flexDirection="column"
-      gap={gap}
+      gap="3"
       onPaste={onPaste}
       onDragOver={onDragOver}
       onDrop={onDrop}
     >
+      {header && <HeaderBand>{header}</HeaderBand>}
       {inset
         ? children(
             <>

@@ -27,6 +27,8 @@ const setViMode = async (page: Page, on: boolean) => {
 type Locator = ReturnType<Page["getByRole"]>
 
 const MESSAGE = "Message to the agent"
+// The composer card's dialog is named after its heading.
+const CARD = "Message"
 
 // Opens the design-working message box in the large editor.
 const openEditor = async (page: Page, width: number, height = 900) => {
@@ -38,9 +40,9 @@ const openEditor = async (page: Page, width: number, height = 900) => {
   const working = page.getByRole("status").filter({ hasText: "Working:" })
   await expect(working).toBeVisible()
   await expect(working).toBeHidden({ timeout: 45_000 })
-  await page.getByRole("button", nav("Note")).click()
+  await page.getByRole("button", nav("Add a note")).click()
   await page.getByRole("button", nav("Open the note in a large editor")).click()
-  const dialog = page.getByRole("dialog", nav(MESSAGE))
+  const dialog = page.getByRole("dialog", nav(CARD))
   await expect(dialog).toBeVisible()
   await expect(dialog.getByRole("textbox", nav(`${MESSAGE} text`))).toBeVisible()
   return dialog
@@ -63,7 +65,7 @@ const openWith = async (page: Page, text: string, caret: number) => {
   const working = page.getByRole("status").filter({ hasText: "Working:" })
   await expect(working).toBeVisible()
   await expect(working).toBeHidden({ timeout: 45_000 })
-  await page.getByRole("button", nav("Note")).click()
+  await page.getByRole("button", nav("Add a note")).click()
   const field = page.getByRole("textbox", nav("Message"))
   await expect(field).toBeEnabled({ timeout: 45_000 })
   // With vi on the field is the inline editor, which has no value to fill: type the text and walk the caret.
@@ -72,7 +74,7 @@ const openWith = async (page: Page, text: string, caret: number) => {
   await page.keyboard.press("ControlOrMeta+Home")
   for (let i = 0; i < caret; i++) await page.keyboard.press("ArrowRight")
   await page.keyboard.press("ControlOrMeta+g")
-  const dialog = page.getByRole("dialog", nav(MESSAGE))
+  const dialog = page.getByRole("dialog", nav(CARD))
   await expect(dialog.getByRole("textbox", nav(`${MESSAGE} text`))).toBeFocused()
   return { field, dialog }
 }
@@ -90,7 +92,7 @@ test.describe("124. Vi editor: open, close and submit", () => {
     await go(page, `#/agents/${idle.id}`)
     await messageBox(page).fill("sent from the editor")
     await composer(page).getByRole("button", nav("Open the note in a large editor")).click()
-    const dialog = page.getByRole("dialog", { name: /^Message to / })
+    const dialog = page.getByRole("dialog", nav(CARD))
     await expect(dialog.getByRole("textbox", { name: /text$/ })).toBeFocused()
     const sent = page.waitForRequest(
       (r) => r.method() === "POST" && r.url().includes("/v1/sessions/prompt"),
@@ -106,7 +108,7 @@ test.describe("124. Vi editor: open, close and submit", () => {
     await go(page, `#/agents/${working.id}`)
     await expect(page.getByRole("status").filter({ hasText: /^Working/ })).toBeVisible()
     await composer(page).getByRole("button", nav("Open the note in a large editor")).click()
-    const workingDialog = page.getByRole("dialog", { name: /^Message to / })
+    const workingDialog = page.getByRole("dialog", nav(CARD))
     await expect(workingDialog.getByRole("textbox", { name: /text$/ })).toBeFocused()
     const confirm = page.getByRole("alertdialog", nav("Interrupt the agent?"))
     await page.keyboard.press("Escape")
@@ -130,10 +132,12 @@ test.describe("123. Vi editor: layouts and touch bar", () => {
     const box = (await dialog.boundingBox())!
     expect(Math.abs(box.width - 860)).toBeLessThanOrEqual(TOLERANCE)
     expect(Math.abs(box.height - 680)).toBeLessThanOrEqual(TOLERANCE)
-    await expect(dialog.getByText(MESSAGE, { exact: true })).toBeVisible()
+    await expect(dialog.getByText("Message", { exact: true })).toBeVisible()
     await expect(dialog.getByText("Saved as you type")).toBeVisible()
     await expect(dialog.getByRole("button", nav("Done"))).toBeVisible()
-    await expect(dialog.getByRole("button")).toHaveCount(1)
+    // Done, the band's menu, attach and Send.
+    await expect(dialog.getByRole("button", nav("Composer menu"))).toBeVisible()
+    await expect(dialog.getByRole("button")).toHaveCount(4)
 
     const text = dialog.getByRole("status")
     await expect(text).toHaveText("INSERT")
@@ -157,12 +161,18 @@ test.describe("123. Vi editor: layouts and touch bar", () => {
       })
     const second = await phone.newPage()
     await second.goto(page.url())
-    await second.getByRole("button", nav("Note")).click()
+    await second.getByRole("button", nav("Add a note")).click()
     await second.getByRole("button", nav("Open the note in a large editor")).click()
-    const touched = second.getByRole("dialog", nav(MESSAGE))
-    await expect(touched.getByTestId("editor-bar")).toBeVisible()
+    const touched = second.getByRole("dialog", nav(CARD))
+    await expect(touched.getByRole("button", nav("Send"))).toBeVisible()
     expect((await touched.boundingBox())!.height).toBeLessThanOrEqual(680 + TOLERANCE)
     await phone.close()
+
+    // A phone shows the same editor as a full-height dialog with no grab handle.
+    await page.setViewportSize({ width: 370, height: 800 })
+    await expect(dialog.getByTestId("grab-handle")).toHaveCount(0)
+    await expect.poll(async () => (await dialog.boundingBox())!.y).toBeLessThan(70)
+    await page.setViewportSize({ width: 1280, height: 900 })
 
     await expectDoneCloses(page, dialog)
     await page.keyboard.press("ControlOrMeta+k")
@@ -292,9 +302,9 @@ test.describe("126. Vi editor: layers and focus", () => {
       })
     const second = await phone.newPage()
     await second.goto(page.url())
-    // The "ab" draft is shared across tabs, so the Note box is already open here.
+    // The "ab" draft is shared across tabs, so the note box is already open here.
     await second.getByRole("button", nav("Open the note in a large editor")).click()
-    const touched = second.getByRole("dialog", nav(MESSAGE))
+    const touched = second.getByRole("dialog", nav(CARD))
     const touchedEditable = touched.getByRole("textbox", nav(`${MESSAGE} text`))
     await expect(touchedEditable).toBeFocused()
     const seen = new Set<string>()
@@ -315,8 +325,13 @@ test.describe("126. Vi editor: layers and focus", () => {
     expect([...seen]).toEqual(expect.arrayContaining(["Done", "Esc"]))
     await expectFocusStays(second, touched, "Shift+Tab", 6)
     await touchedEditable.focus()
+    // The card's order is Done, the header band, the editor, Esc, then the bottom row.
+    // Shift+Tab from the editor leaves it for the band, and Tab comes back.
     await second.keyboard.press("Shift+Tab")
-    await expect(touched.getByRole("button", { name: "Done" })).toBeFocused()
+    await expect(touchedEditable).not.toBeFocused()
+    await expect
+      .poll(() => touched.evaluate((el) => el.contains(document.activeElement)))
+      .toBe(true)
     await second.keyboard.press("Tab")
     await expect(touchedEditable).toBeFocused()
     await phone.close()
@@ -364,7 +379,7 @@ test.describe("206. Inline vi box and big prompt box", () => {
       expect
         .poll(async () => Math.abs((await height()) - want), { message: `want ${want}` })
         .toBeLessThanOrEqual(TOLERANCE)
-    const dialog = page.getByRole("dialog", { name: /^Message to / })
+    const dialog = page.getByRole("dialog", nav(CARD))
     const dialogText = dialog.getByRole("textbox", { name: /text$/ })
     const dialogMode = dialog.getByTestId("vi-mode-text")
 
@@ -518,7 +533,7 @@ test.describe("206. Inline vi box and big prompt box", () => {
     const ring = () =>
       area.evaluate((el) => {
         for (let n = el.parentElement; n; n = n.parentElement)
-          if (getComputedStyle(n).boxShadow.includes("2px")) return true
+          if (getComputedStyle(n).boxShadow.includes("3px")) return true
         return false
       })
     await expect.poll(ring).toBe(true)
@@ -649,6 +664,29 @@ test.describe("207. Inline vi box in the Questions view", () => {
     await expect(note).not.toBeFocused()
     await expect(questions).toBeVisible()
     await expect(viewButton(/^Questions/)).toHaveAttribute("aria-pressed", "true")
+
+    // The plain editor (a form with no composer) keeps its touch bar: Esc, the mode pill and Done.
+    const phone = await page
+      .context()
+      .browser()!
+      .newContext({
+        ...touch,
+        ignoreHTTPSErrors: true,
+        viewport: { width: 1280, height: 900 },
+        storageState: await page.context().storageState(),
+      })
+    const touched = await phone.newPage()
+    await touched.goto(page.url())
+    const touchedQuestions = touched.getByRole("group", nav("Questions"))
+    // The note may already be open (the session is shared), and its button toggles.
+    const noteButton = touchedQuestions.getByRole("button", nav("Note on question 8b"))
+    if ((await noteButton.getAttribute("aria-pressed")) !== "true") await noteButton.click()
+    await touched.getByRole("button", nav("Open the note in a large editor")).click()
+    const plain = touched.getByRole("dialog")
+    await expect(plain.getByRole("button", nav("Esc"))).toBeVisible()
+    await expect(plain.getByTestId("vi-mode-pill")).toBeVisible()
+    await expect(plain.getByRole("button", nav("Done"))).toBeVisible()
+    await phone.close()
 
     // Part 2: a text question on a second fixture.
     await start("design-text", { autoAdvanceDelay: "1h" })

@@ -219,8 +219,10 @@ function Entry({ entry }: { entry: MenuEntry }) {
 }
 
 /** Portalled so a scrolling container (the sidebar) cannot clip the menu or its submenus. */
-function Panel({ entries }: { entries: MenuEntry[] }) {
-  const { open } = useMenuContext()
+function Panel({ entries, arrow }: { entries: MenuEntry[]; arrow?: boolean }) {
+  const { open, getPositionerProps } = useMenuContext()
+  // The side the panel opens on, after any flip; the triangle sits on the opposite edge, facing the button.
+  const side = (getPositionerProps() as Record<string, unknown>)["data-side"]
   return (
     <Portal>
       <ChakraMenu.Positioner>
@@ -243,7 +245,14 @@ function Panel({ entries }: { entries: MenuEntry[] }) {
           borderWidth="1px"
           borderColor="border"
           minW="280px"
+          css={{ "--arrow-size": "10px", "--arrow-background": "colors.surface.raised" }}
         >
+          {arrow && (
+            // No `data-part` override: Zag finds the arrow by `[data-part=arrow]` to place it on the button.
+            <ChakraMenu.Arrow data-arrow-edge={side === "top" ? "bottom" : "top"}>
+              <ChakraMenu.ArrowTip borderColor="border" />
+            </ChakraMenu.Arrow>
+          )}
           {entries.map((e, i) => (
             <Fragment key={"value" in e ? e.value : `sep-${i}`}>
               <Entry entry={e} />
@@ -277,6 +286,8 @@ export interface MenuProps {
   placement?: "bottom-end" | "bottom-start" | "top-end" | "top-start"
   /** Keeps the panel inside this element instead of the viewport (a narrow sidebar on a tablet). */
   boundary?: () => Element
+  /** Draws a pointer triangle toward the trigger (wide menus only; a phone menu is a dimmed sheet). */
+  arrow?: boolean
 }
 
 const SETTLE_MS = 2000
@@ -310,6 +321,7 @@ function WideMenu({
   closeSignal,
   placement = "bottom-end",
   boundary,
+  arrow,
 }: MenuProps) {
   const [open, setOpen] = useState(false)
   useReportOpen(open, onOpenChange)
@@ -334,7 +346,7 @@ function WideMenu({
       }}
     >
       <ChakraMenu.Trigger asChild>{trigger}</ChakraMenu.Trigger>
-      <Panel entries={items} />
+      <Panel entries={items} arrow={arrow} />
     </ChakraMenu.Root>
   )
 }

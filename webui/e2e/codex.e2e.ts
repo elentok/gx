@@ -108,7 +108,7 @@ test("117. Default harness setting", async ({ page, start }) => {
   await expect(await menu()).toContainText(new RegExp(`Worker.*Effort.*${fresh.effort}`))
   await closeMenu()
   await label(switched)
-  await expect(page.getByText("Claude Haiku 5.5", { exact: true })).toBeVisible()
+  await expect(page.getByText("Haiku", { exact: true })).toBeVisible()
   await expect(await menu()).toContainText("switched by hand")
 })
 

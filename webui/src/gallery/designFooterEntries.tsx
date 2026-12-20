@@ -59,16 +59,7 @@ const Click = ({ label, children }: { label: string; children: ReactNode }) => {
   return <div ref={root}>{children}</div>
 }
 
-function Footer({
-  answers,
-  open = false,
-  countdown = false,
-}: {
-  answers: number
-  open?: boolean
-  countdown?: boolean
-}) {
-  const [menuOpen, setMenuOpen] = useState(open)
+function Footer({ answers, countdown = false }: { answers: number; countdown?: boolean }) {
   const [deadline] = useState(() => new Date(Date.now() + 5000).toISOString())
   return (
     <Composer
@@ -76,7 +67,7 @@ function Footer({
       connected
       round={round}
       answers={answered(answers)}
-      autoMenu={{ open: menuOpen, setOpen: setMenuOpen }}
+      autoSwitches
     />
   )
 }
@@ -87,9 +78,9 @@ const footerCase = (
   label: string,
   device: Device,
   answers: number,
-  opts: { open?: boolean; countdown?: boolean; note?: boolean; width?: string } = {},
+  opts: { countdown?: boolean; note?: boolean; width?: string } = {},
 ) => {
-  const footer = <Footer answers={answers} open={opts.open} countdown={opts.countdown} />
+  const footer = <Footer answers={answers} countdown={opts.countdown} />
   return {
     label,
     node: (
@@ -105,7 +96,7 @@ const footerCase = (
               borderWidth="1px"
               borderColor="border"
             >
-              {opts.note ? <Click label="Note">{footer}</Click> : footer}
+              {opts.note ? <Click label="Add a note">{footer}</Click> : footer}
             </Box>
           </ConnectionContext.Provider>
         </WideContext.Provider>
@@ -217,7 +208,7 @@ export const designFooterEntries: GalleryEntry[] = [
       footerCase("design-phone-footer-empty", "phone", 0),
       footerCase("design-phone-footer-answered", "phone", 1),
       footerCase("design-phone-footer-note", "phone", 1, { note: true }),
-      footerCase("design-phone-footer-auto", "phone", 1, { open: true }),
+      footerCase("design-phone-footer-auto", "phone", 1),
       footerCase("design-phone-footer-countdown", "phone", 2, { countdown: true }),
       footerCase("design-phone-footer-320", "phone", 1, { width: "320px" }),
       footerCase("design-phone-footer-320-countdown", "phone", 2, {

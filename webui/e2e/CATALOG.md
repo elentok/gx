@@ -754,7 +754,7 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - then the session reports flow `design`.
 - **Shows the step and ticket, then follows the step report.**
 - **Auto-advance:**
-  - shows while working and idle;
+  - the switch sits in the composer's ⋯ menu and shows while working and idle;
   - off, then on starts the countdown and a fresh round follows;
   - then the Auto-queue row is enabled and off, flips on, the Branch step shows "Queuing <epic> in Ns" with Cancel
     auto-queue, and the epic is queued at the end;
@@ -1103,7 +1103,7 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     `bulk-actions`, after `gx server epics archive demo:bulk-merged`));
   - **24. Phone, Design page** (Send is dimmed until an answer exists and named "Send" on a phone; a swipe right on a
     question card, with one question too, leaves the sidebar closed and a swipe left moves to the next question; at
-    390px the footer is one row of Add, Note, Auto, Send with 44px Add and Note, the paperclip at the left, no separator
+    390px the footer is one row of the Add a note row, the composer menu and Send with a 44px row and Send, no separator
     and 12px above, none below; a visual viewport 300px shorter with the question box focused hides the title block
     and leaves the tabs with the ⋯ at the end of the View toggle's row, and restoring it brings the title back with
     the ⋯ ending its row; a chat page (second start, `workspaces`) has the same placement; the ⋯ menu shows Effort
@@ -1639,8 +1639,9 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
   - (scenario `context-window`, 1280 px: the badge on Agents and Design composers; "70K" after a usage line with
     no reload, the ring fill grows, a tone per level, the popover (click) reading "N of 130K smart zone"; a fresh
     session, a finished one, a `/compact` one, one with no transcript and a Codex one; a Queue agent's view has the
-    badge and its sidebar row does not; Note closed puts a borderless footer above the button row, Note open puts it in
-    the box; dark scheme; a stopped Design keeps the last count; no model in the Agents header. a NoChat Agents and
+    badge and its sidebar row does not; the closed Add a note row puts a borderless footer above the button row,
+    an open note box puts it in the box; dark scheme; a stopped Design keeps the last count; no model in the Agents
+    header. a NoChat Agents and
     Design session (the fixture `nochat` harness; the session list check ignores any other flow) shows the footer
     model, no badge and no `context_tokens`.)
   - Last step of 202, from `costPopoverSteps.ts` (the scenario also seeds the cost-popover sessions; 1280 px and
@@ -1855,7 +1856,8 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
   - idle Claude chat (button right after Add, the shared Sent messages rows, a pick leaves the session alone and focuses
     the Message box, the unsent text becomes the newest row);
   - idle Codex chat (a Claude `/` command keeps its text);
-  - Design session (History between Add and Note, the "Design · history-sent-slug" pill);
+  - Design session (History is a row of the composer's ⋯ menu, no History button,
+    the "Design · history-sent-slug" pill);
   - Epics page, Queue agent and Fix agent (no button, no `h` row, `h` opens nothing);
   - phone at 390 px (icon-only buttons, a 44 x 44 px button in the Design composer, the sheet at x 0, top 90 and 390
     wide on a 750 px tall viewport, a tap marks without restoring, Close, Restore).

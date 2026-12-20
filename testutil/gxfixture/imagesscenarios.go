@@ -17,6 +17,22 @@ import (
 	"github.com/elentok/gx/transcript"
 )
 
+// queuedImageID is the id of the one image a session's Next prompt holds.
+const queuedImageID = "0000a001"
+
+// saveQueuedImage saves the Next prompt's image into the session folder.
+func saveQueuedImage(sessionDir string) error {
+	onePx, err := base64.StdEncoding.DecodeString(imageseed.PNGBase64)
+	if err != nil {
+		return err
+	}
+	folder := filepath.Join(sessionDir, chat.ImagesDir)
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(folder, transcript.SavedImageName(1, queuedImageID, ".png")), onePx, 0o644)
+}
+
 // seedImages saves the images into the session's folder and appends the
 // transcript lines that reference them.
 func (f sessionSeeder) seedImages(id string, harness string) error {

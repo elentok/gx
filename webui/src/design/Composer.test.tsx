@@ -20,6 +20,8 @@ import { appRoutes } from "../routes"
 import { renderThemed } from "../ui/render"
 import { WriteError } from "../useWrite"
 import type { FetchChat } from "./chat"
+import { Composer } from "./Composer"
+import { ComposerMenu } from "./ComposerMenu"
 import type { PostAnswer, PostPrompt } from "./prompt"
 import { roundCards } from "./roundFixture"
 
@@ -206,20 +208,24 @@ function render(opts: {
 }
 
 const openNote = async () => {
-  fireEvent.click(await screen.findByLabelText("Note", { selector: "button" }))
+  fireEvent.click(await screen.findByLabelText("Add a note", { selector: "button" }))
   return (await screen.findByLabelText("Message")) as HTMLTextAreaElement
 }
 
-test("the footer line sits above the buttons with Note closed and inside the box with Note open", async () => {
+test("the header band sits above the buttons with Note closed and above the text inside the box with Note open", async () => {
   render({})
-  const buttons = (await screen.findByRole("button", { name: "Note" })).parentElement!
+  const buttons = (await screen.findByRole("button", { name: "Add a note" })).parentElement!
   const line = () => screen.getByTestId("footer-line")
-  expect(line().nextElementSibling).toBe(buttons)
+  expect(line().parentElement!.nextElementSibling).toBe(buttons)
   const box = await openNote()
   // TextBox wraps the textarea twice; the next parent is the prompt box's frame.
   const frame = box.parentElement!.parentElement!.parentElement!
   expect(frame.contains(line())).toBe(true)
   expect(frame.contains(buttons)).toBe(false)
+  expect(line().compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  const actions = within(screen.getByTestId("header-actions"))
+  expect(actions.getByRole("button", { name: "Open the note in a large editor" })).toBeTruthy()
+  expect(actions.getByRole("button", { name: "Composer menu" })).toBeTruthy()
 })
 
 test("a plain message posts its text with the last message id", async () => {
@@ -237,6 +243,44 @@ test("a plain message posts its text with the last message id", async () => {
     last_message: "m9",
   })
   await waitFor(() => expect(box.value).toBe(""))
+})
+
+test.each([true, false])(
+  "with wide %s plain Send is a 44px square with a 12px radius and the row has 14px above, 10px around",
+  async (wide) => {
+    render({ wide })
+    await openNote()
+    const send = screen.getByRole("button", { name: "Send" })
+    expect(send.getAttribute("data-send-slot")).toBe("square")
+    expect(getComputedStyle(send).borderRadius).toBe("12px")
+    expect(getComputedStyle(send).width).toBe("44px")
+    expect(getComputedStyle(send).height).toBe("44px")
+    const row = document.querySelector<HTMLElement>("[data-composer-row]")!
+    const s = getComputedStyle(row)
+    expect([s.paddingTop, s.paddingLeft, s.paddingRight, s.paddingBottom]).toEqual([
+      "14px",
+      "10px",
+      "10px",
+      "10px",
+    ])
+  },
+)
+
+test("the key hint sits beside Send on a wide screen with the Note open, names the key, and is absent on a phone", async () => {
+  vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel")
+  render({ wide: true })
+  expect(document.querySelector("[data-send-hint]")).toBeNull()
+  await openNote()
+  expect(document.querySelector("[data-send-hint]")?.textContent).toContain("⌘")
+  cleanup()
+  vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32")
+  render({ wide: true })
+  await openNote()
+  expect(document.querySelector("[data-send-hint]")?.textContent).toContain("Ctrl")
+  cleanup()
+  render({ wide: false })
+  await openNote()
+  expect(document.querySelector("[data-send-hint]")).toBeNull()
 })
 
 const DRAFT = "gx.draft.composer.s-a"
@@ -277,7 +321,7 @@ test("a refused Send and a stale refusal keep the stored draft", async () => {
 
 test("a draft from another tab updates the open box and opens a closed one", async () => {
   render({ post: vi.fn<PostPrompt>(async () => ok) })
-  expect(await screen.findByRole("button", { name: "Note" })).toBeTruthy()
+  expect(await screen.findByRole("button", { name: "Add a note" })).toBeTruthy()
   expect(screen.queryByLabelText("Message")).toBeNull()
   localStorage.setItem(DRAFT, "from tab two")
   window.dispatchEvent(new StorageEvent("storage", { key: DRAFT }))
@@ -286,6 +330,21 @@ test("a draft from another tab updates the open box and opens a closed one", asy
   localStorage.setItem(DRAFT, "edited elsewhere")
   window.dispatchEvent(new StorageEvent("storage", { key: DRAFT }))
   await waitFor(() => expect(box.value).toBe("edited elsewhere"))
+})
+
+test("the Composer form is the shared composer card", async () => {
+  render({ post: vi.fn<PostPrompt>(async () => ok) })
+  const form = await screen.findByRole("form", { name: "Composer" })
+  expect(form.hasAttribute("data-composer-card")).toBe(true)
+})
+
+test("the card has a 16px radius and a 760px cap; the note area has 12px side padding", async () => {
+  render({ post: vi.fn<PostPrompt>(async () => ok) })
+  await openNote()
+  const form = screen.getByRole("form", { name: "Composer" })
+  expect(form.getAttribute("data-card-radius")).toBe("16")
+  expect(form.getAttribute("data-card-max-width")).toBe("760")
+  expect(form.querySelector("[data-note-area]")?.getAttribute("data-pad-x")).toBe("12")
 })
 
 test("opening the composer focuses the Message textarea", async () => {
@@ -397,7 +456,7 @@ test("a held Next prompt shows the held label without the Auto-advance line; Sen
   expect(screen.queryByText(/Auto-advance will not start/)).toBeNull()
   const names = screen
     .getAllByRole("button")
-    .map((b) => b.textContent)
+    .map((b) => b.textContent || b.getAttribute("aria-label"))
     .filter((t) => ["Send now", "Edit", "Cancel"].includes(t ?? ""))
   expect(names).toEqual(["Send now", "Edit", "Cancel"])
   expect(screen.queryByRole("button", { name: "Send next" })).toBeNull()
@@ -444,7 +503,7 @@ const expand = () => screen.getByLabelText("Open the note in a large editor")
 
 test("with vi mode on the composer message is an editor, not a textarea", async () => {
   render({ vi: true })
-  fireEvent.click(await screen.findByRole("button", { name: "Note" }))
+  fireEvent.click(await screen.findByRole("button", { name: "Add a note" }))
   await expectViEditor("Message")
 })
 
@@ -456,7 +515,10 @@ test("the box is 3 rows and has the expand button; no round: Message to the agen
   const box = await openNote()
   expect(box.rows).toBe(3)
   fireEvent.click(expand())
-  expect(screen.getByRole("dialog").getAttribute("aria-label")).toBe("Message to the agent")
+  expect(screen.getByRole("dialog").getAttribute("aria-label")).toBe("Message")
+  // The card has the band, Add image and Send.
+  expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Add image" })).toBeTruthy()
+  expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Send" })).toBeTruthy()
   await typeInLargeEditor("Message to the agent", "from the modal")
   fireEvent.click(screen.getByText("Done"))
   expect(box.value).toBe("from the modal")
@@ -477,7 +539,7 @@ test("with a round the modal is Note on this round and its text goes in the Note
   expect(box.rows).toBe(3)
   // The round's text answer has its own expand button above the note's.
   fireEvent.click(screen.getAllByLabelText("Open the note in a large editor").at(-1)!)
-  expect(screen.getByRole("dialog").getAttribute("aria-label")).toBe("Note on this round")
+  expect(screen.getByRole("dialog").getAttribute("aria-label")).toBe("Message")
   await typeInLargeEditor("Note on this round", "round note")
   fireEvent.click(screen.getByText("Done"))
   expect(box.value).toBe("round note")
@@ -500,49 +562,48 @@ test("on a phone a note on a question alone enables Send", async () => {
   await waitFor(() => expect(send.disabled).toBe(false))
 })
 
-const autoButton = () => screen.findByRole("button", { name: /^Auto:/ })
+// The composer's ⋯ menu button; the Auto switches live in the menu it opens.
+const autoButton = () => screen.findByRole("button", { name: "Composer menu" })
 
-// The Auto button opens the popover that holds the switches.
 const openAuto = async () => {
   fireEvent.click(await autoButton())
-  return screen.findByRole("dialog", { name: "Auto" })
+  return screen.findByRole("menu")
 }
 
-test("one line: Add, Note, Auto, then Send; the note box above the bar", async () => {
+test("one line: the Add a note row, Auto, then Send; Add image only once the box is open", async () => {
   render({ post: vi.fn<PostPrompt>(async () => ok) })
   const auto = await autoButton()
-  const add = screen.getByRole("button", { name: "Add image" })
-  const note = screen.getByRole("button", { name: "Note" })
+  const note = screen.getByRole("button", { name: "Add a note" })
   const send = screen.getByRole("button", { name: "Send" })
   const follows = (a: Node, b: Node) =>
     !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
-  expect(follows(add, note)).toBe(true)
-  expect(follows(note, auto)).toBe(true)
-  expect(follows(auto, send)).toBe(true)
+  expect(screen.queryByRole("button", { name: "Note" })).toBeNull()
+  expect(screen.queryByRole("button", { name: "Add image" })).toBeNull()
+  expect(follows(auto, note)).toBe(true)
+  expect(follows(note, send)).toBe(true)
   const box = await openNote()
-  expect(follows(box, auto)).toBe(true)
+  expect(screen.getByRole("button", { name: "Add image" })).toBeTruthy()
+  expect(screen.queryByRole("button", { name: "Add a note" })).toBeNull()
+  expect(follows(auto, box)).toBe(true)
   const menu = await openAuto()
   const sw = within(menu).getByRole("switch", { name: /Auto-advance/ })
   expect(sw.getAttribute("aria-checked")).toBe("true")
 })
 
-test("on a phone the footer is one row: Add, Note, Auto, Send", async () => {
+test("on a phone the footer is one row: the note row, Send; Auto sits in the header band", async () => {
   render({ wide: false, chat: chatOf({ round: round() }) })
   const auto = await autoButton()
-  const add = screen.getByRole("button", { name: "Add image" })
-  const note = screen.getByRole("button", { name: "Note" })
+  const note = screen.getByRole("button", { name: "Add a note" })
   const send = screen.getByRole("button", { name: "Send" }) as HTMLButtonElement
-  const order = Array.from(add.parentElement!.children)
-  // Auto sits in a wrapper, so compare the row's direct children.
+  expect(screen.getByTestId("header-actions").contains(auto)).toBe(true)
+  const order = Array.from(note.parentElement!.children)
   const at = (b: HTMLElement) => order.findIndex((c) => c.contains(b))
-  const places = [add, note, auto, send].map(at)
+  const places = [note, send].map(at)
   expect(places).toEqual([...places].sort((a, b) => a - b))
-  expect(new Set(places).size).toBe(4)
-  for (const icon of [add, note]) {
-    expect(icon.querySelector("svg")).not.toBeNull()
-    expect(icon.textContent).toBe("")
-  }
-  expect(auto.textContent).toBe("AdvanceQueue")
+  expect(new Set(places).size).toBe(2)
+  expect(note.textContent).toBe("Add a note")
+  expect(auto.textContent).toBe("")
+  expect(auto.querySelector("svg")).not.toBeNull()
   expect(send.disabled).toBe(true)
   const s = within(await sheet())
   fireEvent.click(s.getByRole("button", { name: "Alpha" }))
@@ -554,28 +615,85 @@ test.each([false, true])(
   async (wide) => {
     render({ wide, chat: chatOf({ round: round() }) })
     await autoButton()
-    const style = getComputedStyle(screen.getByRole("form", { name: "Composer" }))
+    // The sticky strip around the card carries the page padding; the card draws the border.
+    const style = getComputedStyle(screen.getByRole("form", { name: "Composer" }).parentElement!)
     expect(style.paddingTop).toBe("var(--chakra-spacing-3)")
     expect(style.paddingBottom).not.toBe("8px")
     expect(style.borderTopWidth).not.toBe("1px")
-    expect(screen.getByRole("button", { name: "Add image" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Add a note" })).toBeTruthy()
   },
 )
 
-test("on a wide screen the round button stays Send answers with the long Auto names", async () => {
+test("on a wide screen the round button stays Send answers and the menu has the long Auto names", async () => {
   render({ wide: true, chat: chatOf({ round: round() }) })
-  expect((await autoButton()).textContent).toBe("Auto-advanceAuto-queue")
+  const menu = within(await openAuto())
+  expect(menu.getByRole("switch", { name: /^Auto-advance/ })).toBeTruthy()
+  expect(menu.getByRole("switch", { name: /^Auto-queue/ })).toBeTruthy()
   expect(screen.getByRole("button", { name: "Send answers" })).toBeTruthy()
 })
 
-test("on a wide screen Auto sits right after Note, not beside Send answers", async () => {
+test("on a wide screen the menu sits in the header band, not beside Send answers", async () => {
   render({ wide: true, chat: chatOf({ round: round() }) })
   const auto = await autoButton()
-  const note = screen.getByRole("button", { name: "Note" })
   const send = screen.getByRole("button", { name: "Send answers" })
-  expect(!!(note.compareDocumentPosition(auto) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true)
-  expect(note.nextElementSibling?.contains(auto)).toBe(true)
-  expect(auto.parentElement?.parentElement?.nextElementSibling).not.toBe(send)
+  expect(screen.getByTestId("header-actions").contains(auto)).toBe(true)
+  expect(auto.nextElementSibling).not.toBe(send)
+})
+
+test("the composer menu's name is its own, so More actions stays the header's", async () => {
+  render({})
+  expect((await autoButton()).getAttribute("aria-label")).toBe("Composer menu")
+  expect(screen.getAllByRole("button", { name: "More actions" })).toHaveLength(1)
+})
+
+test("the menu rows share one left edge and the switches sit at the right edge", async () => {
+  armHistory()
+  render({})
+  const menu = await openAuto()
+  const rows = [
+    within(menu).getByRole("menuitem", { name: "History" }),
+    ...within(menu).getAllByRole("switch"),
+  ]
+  expect(rows).toHaveLength(3)
+  expect(new Set(rows.map((r) => getComputedStyle(r).paddingInlineStart)).size).toBe(1)
+  for (const sw of within(menu).getAllByRole("switch")) {
+    expect(getComputedStyle(sw).justifyContent).toBe("space-between")
+  }
+  // The menu opens below its button here, so the triangle sits on the top edge.
+  const arrow = menu.parentElement?.querySelector("[data-part=arrow]")
+  expect(arrow?.getAttribute("data-arrow-edge")).toBe("top")
+})
+
+test.each([
+  [true, ["switch", "switch"]],
+  [false, []],
+])("the Composer lists the Auto switches only when autoSwitches is %s", async (on, roles) => {
+  const state = { snapshot: { sessions: [], vi_escape: "" }, connected: true }
+  const conn = {
+    getState: () => state,
+    subscribe: () => () => {},
+    onEvent: () => () => {},
+  } as unknown as Connection
+  renderThemed(
+    <ConnectionContext.Provider value={conn}>
+      <Composer session={{ ...session(), offers_history: true }} connected autoSwitches={on} />
+    </ConnectionContext.Provider>,
+  )
+  fireEvent.click(await autoButton())
+  const menu = within(await screen.findByRole("menu"))
+  expect(menu.getByRole("menuitem", { name: "History" })).toBeTruthy()
+  expect(menu.queryAllByRole("switch").map(() => "switch")).toEqual(roles)
+})
+
+test("a menu with no row renders no button; History alone lists History only", async () => {
+  const { container } = renderThemed(<ComposerMenu />)
+  expect(container.querySelector("button")).toBeNull()
+  cleanup()
+  renderThemed(<ComposerMenu history={() => {}} />)
+  fireEvent.click(screen.getByRole("button", { name: "Composer menu" }))
+  const menu = within(await screen.findByRole("menu"))
+  expect(menu.getAllByRole("menuitem").map((i) => i.textContent?.trim())).toEqual(["History"])
+  expect(menu.queryByRole("switch")).toBeNull()
 })
 
 test("Interrupt replaces Send while working, Continue replaces it after a run-end line", async () => {
@@ -586,6 +704,31 @@ test("Interrupt replaces Send while working, Continue replaces it after a run-en
   render({ chat: chatOf({ next: runEnd }), steps: stepsAt("spec") })
   await screen.findByRole("button", { name: /Continue/ })
   expect(screen.queryByRole("button", { name: "Send" })).toBeNull()
+})
+
+test("Working shows a strip with Stop; Continue is blue with an arrow", async () => {
+  render({ state: "working" })
+  const stop = await screen.findByRole("button", { name: "Interrupt" })
+  expect(stop.textContent).toBe("Stop")
+  expect(stop.closest('[data-mock-part="working-card"]')).toBeTruthy()
+  expect(screen.getByRole("form", { name: "Composer" }).contains(stop)).toBe(false)
+  cleanup()
+  render({ chat: chatOf({ next: runEnd }), steps: stepsAt("spec") })
+  const cont = await screen.findByRole("button", { name: /Continue/ })
+  expect(cont.getAttribute("data-tone")).toBe("running")
+  expect(cont.querySelector("svg")).toBeTruthy()
+  // A fixed-width pill, never stretched to the row's remaining width.
+  expect(cont.getAttribute("data-send-slot")).toBe("pill")
+  expect(cont.style.flex).not.toBe("1")
+  // The band itself carries the mock's session-header hook.
+  expect(
+    screen
+      .getByRole("form", { name: "Composer" })
+      .querySelector("[data-composer-band][data-mock-part='session-header']"),
+  ).toBeTruthy()
+  // The closed Design band has the expand icon, and it opens the note box.
+  fireEvent.click(screen.getByLabelText("Expand the message box"))
+  expect(await screen.findByRole("textbox", { name: "Message" })).toBeTruthy()
 })
 
 test("a Working session offers Interrupt in place of Send, posting the state token after a confirm", async () => {
@@ -624,9 +767,6 @@ test("the auto-advance switch shows on and off, idle or working, and posts a fli
     .spyOn(globalThis, "fetch")
     .mockResolvedValue(new Response(JSON.stringify(ok), { status: 200 }))
   render({ state: "working" })
-  expect((await autoButton()).getAttribute("aria-label")).toBe(
-    "Auto: Auto-advance on, Auto-queue off",
-  )
   const on = within(await openAuto()).getByRole("switch", {
     name: /Auto-advance on/,
   })
@@ -692,7 +832,7 @@ test("on the phone the countdown is a strip above the row with its own Cancel", 
     .mockResolvedValue(new Response(JSON.stringify(ok), { status: 200 }))
   render({ wide: false, auto: countdownAuto })
   const strip = (await screen.findByText(/Continuing in \d+s/)).parentElement as HTMLElement
-  const add = screen.getByRole("button", { name: "Add image" })
+  const add = screen.getByRole("button", { name: "Add a note" })
   expect(!!(strip.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true)
   fireEvent.click(within(strip).getByRole("button", { name: "Cancel" }))
   await waitFor(() => expect(postedTo(fetchSpy, "/v1/sessions/auto-advance/cancel").id).toBe("s-a"))
@@ -704,7 +844,7 @@ test("on the phone there is no strip without a countdown", async () => {
   await autoButton()
   expect(screen.queryByText(/Continuing in/)).toBeNull()
   // An empty wrapper in the footer column would still add a flex gap above the row.
-  const column = screen.getByRole("button", { name: "Add image" }).parentElement!.parentElement!
+  const column = screen.getByRole("button", { name: "Add a note" }).parentElement!.parentElement!
   const empties = Array.from(column.children).filter(
     (c) => c.childElementCount === 0 && c.textContent === "",
   )
@@ -715,29 +855,32 @@ test("on the phone there is no strip without a countdown", async () => {
 test("on a wide screen the countdown stays inline, after Note and before Send", async () => {
   render({ wide: true, auto: countdownAuto })
   const text = await screen.findByText(/Continuing in \d+s/)
-  const note = screen.getByRole("button", { name: "Note" })
+  const note = screen.getByRole("button", { name: "Add a note" })
   const send = screen.getByRole("button", { name: "Send" })
   expect(!!(note.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true)
   expect(!!(text.compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true)
 })
 
-test("the Note dot shows with an open note or text on the phone, and never on a wide screen", async () => {
-  render({ wide: false })
-  const note = await screen.findByRole("button", { name: "Note" })
-  expect(note.querySelector("[data-part=note-dot]")).toBeNull()
+test("the Add a note row opens the focused box with attach; an empty blur closes it again", async () => {
+  render({})
+  expect(screen.queryByRole("button", { name: "Add image" })).toBeNull()
   const box = await openNote()
-  expect(note.querySelector("[data-part=note-dot]")).not.toBeNull()
-  fireEvent.click(note)
-  expect(note.querySelector("[data-part=note-dot]")).toBeNull()
-  fireEvent.click(note)
-  expect(box.isConnected).toBe(false)
-  fireEvent.change(await screen.findByLabelText("Message"), { target: { value: "hi" } })
-  fireEvent.click(note)
-  expect(note.querySelector("[data-part=note-dot]")).not.toBeNull()
-  cleanup()
-  render({ wide: true })
-  fireEvent.click(await screen.findByRole("button", { name: "Note" }))
-  expect(document.querySelector("[data-part=note-dot]")).toBeNull()
+  expect(document.activeElement).toBe(box)
+  expect(screen.getByRole("button", { name: "Add image" })).toBeTruthy()
+  fireEvent.blur(box)
+  await waitFor(() => expect(screen.queryByLabelText("Message")).toBeNull())
+  expect(screen.getByRole("button", { name: "Add a note" })).toBeTruthy()
+  expect(screen.queryByRole("button", { name: "Add image" })).toBeNull()
+})
+
+test("a blur keeps the box open with text, and while focus moves to Add image", async () => {
+  render({})
+  const box = await openNote()
+  fireEvent.blur(box, { relatedTarget: screen.getByRole("button", { name: "Add image" }) })
+  expect(box.isConnected).toBe(true)
+  fireEvent.change(box, { target: { value: "hi" } })
+  fireEvent.blur(box)
+  expect(box.isConnected).toBe(true)
 })
 
 test("Auto-queue shows in the menu enabled and off, posts the flip, and has no Coming soon", async () => {
@@ -958,7 +1101,7 @@ test.each(["branch", "done"])(
       chat: chatOf({ next: runEndNoAction }),
       steps: stepsAt(step),
     })
-    await screen.findByRole("button", { name: "Note" })
+    await screen.findByRole("button", { name: "Add a note" })
     expect(screen.queryByRole("button", { name: /Continue/ })).toBeNull()
     expect((await screen.findAllByText(/Open implementation epic/)).length).toBeGreaterThan(0)
   },
@@ -1315,7 +1458,7 @@ test("the key in the large editor sends on a wide screen and does nothing on a n
     else {
       await new Promise((r) => setTimeout(r, 20))
       expect(post).not.toHaveBeenCalled()
-      expect(screen.getByRole("dialog", { name: "Message to the agent" })).toBeTruthy()
+      expect(screen.getByRole("dialog", { name: "Message" })).toBeTruthy()
     }
     cleanup()
   }
@@ -1345,7 +1488,7 @@ test("design page: the key does nothing when the main button is Interrupt", asyn
 test("design page: the key does nothing with the Note box closed", async () => {
   const post = vi.fn<PostPrompt>(async () => ok)
   render({ post })
-  await screen.findByRole("button", { name: "Note" })
+  await screen.findByRole("button", { name: "Add a note" })
   expect(screen.queryByLabelText("Message")).toBeNull()
   cmdEnter(document.body)
   await new Promise((r) => setTimeout(r, 20))
@@ -1541,28 +1684,29 @@ const armHistory = (text = "old msg") => {
   historyApi.pick.mockReset().mockResolvedValue({ text, images: [], notices: [] })
 }
 
-test("History sits between Add and Note; narrow it is an icon", async () => {
+const pickHistory = async () => {
+  await openAuto()
+  fireEvent.click(await screen.findByRole("menuitem", { name: "History" }))
+}
+
+test("History is a row of the composer menu, not a footer button", async () => {
   render({})
-  const history = await screen.findByRole("button", { name: "History" })
-  expect(history.textContent).toContain("History")
-  expect(history.nextElementSibling).toBe(screen.getByRole("button", { name: "Note" }))
-  cleanup()
-  render({ wide: false })
-  const phone = await screen.findByRole("button", { name: "History" })
-  expect(phone.textContent).toBe("")
-  expect(phone.getAttribute("title")).toBe("History")
+  expect(await screen.findByRole("button", { name: "Composer menu" })).toBeTruthy()
+  expect(screen.queryByRole("button", { name: "History" })).toBeNull()
+  within(await openAuto()).getByRole("menuitem", { name: "History" })
 })
 
-test("a session that is not a Design shows no History button", async () => {
-  render({ auto: { queue: true, offers_history: false } })
-  await screen.findByRole("button", { name: "Note" })
-  expect(screen.queryByRole("button", { name: "History" })).toBeNull()
+test("a session that does not offer History has no History row", async () => {
+  render({ auto: { offers_history: false } })
+  const menu = within(await openAuto())
+  expect(menu.queryByRole("menuitem", { name: "History" })).toBeNull()
+  expect(menu.getAllByRole("switch")).toHaveLength(2)
 })
 
 test("a pick opens a closed Note while Working, fills it and sends the unsent text", async () => {
   armHistory()
   render({ state: "working" })
-  fireEvent.click(await screen.findByRole("button", { name: "History" }))
+  await pickHistory()
   fireEvent.click(await screen.findByText("old msg"))
   const box = await screen.findByLabelText("Message")
   await waitFor(() => expect((box as HTMLTextAreaElement).value).toBe("old msg"))
@@ -1579,7 +1723,7 @@ test("a pick opens a closed Note while Working, fills it and sends the unsent te
 test("a pick focuses the Note of an idle session", async () => {
   armHistory()
   render({})
-  fireEvent.click(await screen.findByRole("button", { name: "History" }))
+  await pickHistory()
   fireEvent.click(await screen.findByText("old msg"))
   const box = await screen.findByLabelText("Message")
   await waitFor(() => expect(document.activeElement).toBe(box))
@@ -1626,7 +1770,7 @@ test("in a round a pick fills the round note and sends nothing", async () => {
   armHistory()
   const answer = vi.fn<PostAnswer>(async () => ok)
   render({ answer, chat: chatOf({ round: round() }) })
-  fireEvent.click(await screen.findByRole("button", { name: "History" }))
+  await pickHistory()
   fireEvent.click(await screen.findByText("old msg"))
   const box = await screen.findByLabelText("Message")
   await waitFor(() => expect((box as HTMLTextAreaElement).value).toBe("old msg"))

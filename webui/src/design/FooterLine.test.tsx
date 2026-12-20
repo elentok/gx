@@ -9,6 +9,7 @@ import type { SessionInfo, SessionUsage } from "../generated/server"
 import { renderThemed } from "../ui/render"
 import { modelName } from "../modelName"
 import { WideContext } from "../useWide"
+import { COST_COLOR } from "./CostPopover"
 import { FooterLine } from "./FooterLine"
 import { SwitchLine } from "./modelSwitch"
 import { OutdatedModel } from "./OutdatedModel"
@@ -52,15 +53,120 @@ const render = (s: SessionInfo, o: { wide?: boolean; ceiling?: number } = {}) =>
 const badge = () => screen.queryByRole("button", { name: "Context" })
 const fill = () => Number(screen.getByTestId("context-ring").getAttribute("data-fill"))
 
-test("shows the model and effort, with no badge before the first reply", () => {
+test("shows the model family and effort, with no badge before the first reply", () => {
   render(session())
-  expect(screen.getByText("Claude Opus 4.7 · high")).toBeTruthy()
+  expect(screen.getByTestId("header-model").textContent).toBe("Opus · high")
   expect(badge()).toBeNull()
+})
+
+test("the actions slot holds the buttons the caller passes, at the band's right end", () => {
+  renderThemed(
+    <FooterLine
+      session={session()}
+      actions={
+        <>
+          <button type="button">Expand</button>
+          <button type="button">Composer menu</button>
+        </>
+      }
+    />,
+  )
+  const slot = within(screen.getByTestId("header-actions"))
+  expect(slot.getAllByRole("button").map((b) => b.textContent)).toEqual(["Expand", "Composer menu"])
+  const model = screen.getByTestId("header-model")
+  expect(
+    model.compareDocumentPosition(slot.getByRole("button", { name: "Expand" })) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
 })
 
 test("a phone drops the effort", () => {
   render(session(), { wide: false })
-  expect(screen.getByText("Claude Opus 4.7")).toBeTruthy()
+  expect(screen.getByTestId("header-model").textContent).toBe("Opus")
+})
+
+test("the band reads model, context with a token count, then cost, with no percentage", () => {
+  render(
+    session({ context_tokens: 128_000, context_level: "green", usage: { estimated_cost: 1.5 } }),
+    { wide: false },
+  )
+  const band = screen.getByTestId("footer-line")
+  const model = screen.getByTestId("header-model")
+  const cost = screen.getByRole("button", { name: /Cost details/ })
+  expect(badge()!.textContent).toBe("128K")
+  expect(model.compareDocumentPosition(badge()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(badge()!.compareDocumentPosition(cost) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(band.textContent).toContain("≈$")
+  expect(band.textContent).not.toContain("%")
+})
+
+test("the cost trigger carries the mock hook and its tone, orange then red", () => {
+  const limits = { cost_orange_limit: 5, cost_red_limit: 15 }
+  render(session({ ...limits, usage: { estimated_cost: 6 } }))
+  const cost = screen.getByRole("button", { name: /Cost details/ })
+  expect(cost.getAttribute("data-mock-part")).toBe("cost-level")
+  expect(cost.getAttribute("data-tone")).toBe("orange")
+  cleanup()
+  render(session({ ...limits, usage: { estimated_cost: 16 } }))
+  expect(screen.getByRole("button", { name: /Cost details/ }).getAttribute("data-tone")).toBe("red")
+})
+
+test("with no usage the band shows only the model", () => {
+  render(session())
+  expect(screen.queryByRole("button", { name: /Cost details/ })).toBeNull()
+  expect(badge()).toBeNull()
+})
+
+test("only the model name shrinks; cost and context keep their size", () => {
+  render(
+    session({
+      model: "claude-opus-4-7-a-very-long-name",
+      context_tokens: 128_000,
+      context_level: "green",
+      usage: { estimated_cost: 1.5 },
+    }),
+  )
+  const style = getComputedStyle(screen.getByTestId("header-model"))
+  expect(style.textOverflow).toBe("ellipsis")
+  expect(style.minWidth).toBe("0")
+  // The name button is a flex box, so its own text carries the ellipsis.
+  const name = screen.getByTestId("model-name-button").firstElementChild!
+  expect(getComputedStyle(name).textOverflow).toBe("ellipsis")
+  expect(getComputedStyle(name).overflow).toBe("hidden")
+  for (const b of [badge()!, screen.getByRole("button", { name: /Cost details/ })]) {
+    expect(getComputedStyle(b.closest<HTMLElement>("div")!).flexShrink).toBe("0")
+  }
+})
+
+test("a Claude model shows its family only, with no harness word", () => {
+  render(session({ model: "claude-fable-5-2" }))
+  expect(screen.getByTestId("header-model").textContent).toBe("Fable · high")
+  expect(screen.queryByTestId("header-harness")).toBeNull()
+})
+
+test("a Claude ID modelName cannot prettify still shows its family", () => {
+  render(session({ model: "claude-sonnet-5-5-extended-context-preview-2026-long-name" }))
+  expect(screen.getByTestId("header-model").textContent).toBe("Sonnet · high")
+})
+
+test("orange and red cost resolve to different colours", () => {
+  expect(COST_COLOR.orange).not.toBe(COST_COLOR.red)
+  expect(system.token(`colors.${COST_COLOR.orange}`)).not.toBe(
+    system.token(`colors.${COST_COLOR.red}`),
+  )
+  expect(system.token(`colors.${COST_COLOR.orange}`)).toBe("#e07b39")
+  expect(system.token(`colors.${COST_COLOR.red}`)).toBe("#ff7066")
+})
+
+test("the harness is dim and apart from the regular-weight model name", () => {
+  render(session({ harness: "codex", model: "gpt-5" }))
+  expect(screen.getByTestId("header-harness").textContent).toBe("Codex ")
+  expect(getComputedStyle(screen.getByTestId("header-model")).fontWeight).toBe(
+    "var(--chakra-font-weights-normal)",
+  )
+  expect(screen.getByTestId("header-model").contains(screen.getByTestId("header-harness"))).toBe(
+    true,
+  )
 })
 
 test("the badge shows whole thousands and opens context details", async () => {
@@ -73,6 +179,28 @@ test("the badge shows whole thousands and opens context details", async () => {
   expect(details.textContent).not.toContain("headroom")
   expect(details.textContent).not.toContain("over smart zone")
   expect(details.textContent).not.toContain("Used")
+})
+
+const arrows = (dialog: HTMLElement) => dialog.querySelectorAll("[data-part='arrow']")
+
+test("the context popover has one arrow, and its trigger is a 32 px button", async () => {
+  render(session({ context_tokens: 70_400, context_level: "green" }))
+  expect(badge()!.style.height).toBe("32px")
+  expect(badge()!.style.paddingBlock).toBe("6px")
+  fireEvent.click(badge()!)
+  const details = await screen.findByRole("dialog", { name: "Context usage" })
+  expect(arrows(details)).toHaveLength(1)
+  expect(screen.queryByRole("dialog", { name: "Cost details" })).toBeNull()
+})
+
+test("the cost popover has one arrow, and its trigger is a 32 px button", async () => {
+  render(costed())
+  const trigger = screen.getByRole("button", { name: "Cost details" })
+  expect(trigger.style.height).toBe("32px")
+  expect(trigger.style.paddingBlock).toBe("6px")
+  await openCost()
+  expect(arrows(screen.getByRole("dialog", { name: "Cost details" }))).toHaveLength(1)
+  expect(screen.queryByRole("dialog", { name: "Context usage" })).toBeNull()
 })
 
 test("the popover reports usage above the smart zone with zero remaining", async () => {
@@ -497,14 +625,14 @@ test("no ceiling, no badge", () => {
 test("while a switch runs, the footer shows the target model and effort with a switching hint", () => {
   render(session({ switching_model: "claude-opus-4-8", switching_effort: "max" }))
   const footer = screen.getByTestId("footer-line")
-  expect(footer.textContent).toContain("Claude Opus 4.8 · max")
+  expect(footer.textContent).toContain("Opus · max")
   expect(footer.textContent).not.toContain("Opus 4.7")
   expect(screen.getByTestId("switching-hint").textContent).toContain("switching")
 })
 
 test("a switch back shows the old model with the hint", () => {
   render(session({ switching_model: "claude-opus-4-6", switching_back: true }))
-  expect(screen.getByTestId("footer-line").textContent).toContain("Claude Opus 4.6")
+  expect(screen.getByTestId("footer-line").textContent).toContain("Opus")
   expect(screen.getByTestId("switching-hint")).toBeTruthy()
 })
 

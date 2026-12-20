@@ -46,9 +46,15 @@ export const history = (page: Page, list: string) => {
   return {
     popup,
     rows: popup.getByRole("option"),
-    open: async () => {
-      // A restore's notice can cover the button.
-      await clickPastToasts(page, page.getByRole("button", nav("History")))
+    /** `fromMenu`: a Design or Chat session keeps History in the composer menu, not a button. */
+    open: async (fromMenu = false) => {
+      if (fromMenu) {
+        await page.getByRole("button", nav("Composer menu")).click()
+        await page.getByRole("menuitem", { name: /History/ }).click()
+      } else {
+        // A restore's notice can cover the button.
+        await clickPastToasts(page, page.getByRole("button", nav("History")))
+      }
       await expect(popup).toBeVisible()
     },
     close: async () => {

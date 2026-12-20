@@ -1,7 +1,7 @@
 import { appendFileSync } from "node:fs"
 import type { Page, Route } from "@playwright/test"
 import type { SessionInfo } from "../src/generated/server"
-import { expect, type Fixture, nav } from "./fixture"
+import { expect, type Fixture } from "./fixture"
 
 export const sessions = async (fixture: Fixture) =>
   JSON.parse(await fixture.cli("agents", "list", "--json")) as SessionInfo[]
@@ -143,12 +143,6 @@ export async function turnOnComposer(page: Page) {
 
 /** The Working card. */
 export const WORKING_CARD = "[data-mock-part='working-card']"
-
-/** Opens the composer's note unless it is already open: the Note button is a toggle. */
-export async function openNote(page: Page) {
-  const note = page.getByRole("button", nav("Note"))
-  if ((await note.getAttribute("aria-expanded")) === "false") await note.click()
-}
 
 /** The Questions and Chat switch a chat with an open card shows. */
 export const viewSwitch = (page: Page) => page.getByRole("group", { name: "View" })

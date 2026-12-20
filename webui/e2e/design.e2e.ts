@@ -133,16 +133,30 @@ test.describe("5. Start a design session and answer a round", () => {
   })
 })
 
-// The Auto button names each switch's state; the switches sit in the popover it opens.
-const autoButton = (page: Page, state: "on" | "off") =>
-  page.getByRole("button", { name: new RegExp(`^Auto: Auto-advance ${state}`) })
+// The switches sit in the composer menu, each named by its state.
+const composerMenu = (page: Page) => page.getByRole("button", nav("Composer menu"))
+const autoSwitch = (page: Page, name: string) =>
+  page.getByRole("menu").getByRole("switch", { name })
+const closeMenu = (page: Page) =>
+  expect(async () => {
+    await page.keyboard.press("Escape")
+    await expect(page.getByRole("menu")).toHaveCount(0, { timeout: 1_000 })
+  }).toPass({ timeout: 10_000 })
+/** Opens the menu, reads whether Auto-advance is in `state`, and closes the menu. */
+const autoIs = async (page: Page, state: "on" | "off") => {
+  await composerMenu(page).click()
+  const menu = page.getByRole("menu")
+  await expect(menu).toBeVisible()
+  const yes = await autoSwitch(page, `Auto-advance ${state}`).isVisible()
+  await closeMenu(page)
+  return yes
+}
+const expectAuto = (page: Page, state: "on" | "off") =>
+  expect.poll(() => autoIs(page, state)).toBe(true)
 const flipAuto = async (page: Page, from: "on" | "off") => {
-  await autoButton(page, from).click()
-  await page
-    .getByRole("dialog", nav("Auto"))
-    .getByRole("switch", { name: `Auto-advance ${from}` })
-    .click()
-  await page.keyboard.press("Escape")
+  await composerMenu(page).click()
+  await autoSwitch(page, `Auto-advance ${from}`).click()
+  await closeMenu(page)
 }
 
 test.describe("14. Working row", () => {
@@ -213,10 +227,13 @@ test.describe("12. The auto-advance switch", () => {
     const fixture = await start("design", { autoAdvanceDelay: "3s" })
     await openDesign(page)
     await page.getByRole("button", nav("Start design session")).click()
-    await expect(autoButton(page, "on")).toBeVisible()
+    await expectAuto(page, "on")
 
-    await flipAuto(page, "on")
-    await expect(autoButton(page, "off")).toBeVisible()
+    // The first press can land before the session settles, so press again until it holds.
+    await expect(async () => {
+      if (await autoIs(page, "on")) await flipAuto(page, "on")
+      await expect.poll(() => autoIs(page, "off"), { timeout: 2000 }).toBe(true)
+    }).toPass()
 
     const questions = page.getByRole("group", nav("Questions"))
     await questions.getByRole("button", { name: /SQLite/ }).click()
@@ -227,8 +244,8 @@ test.describe("12. The auto-advance switch", () => {
 
     // Under load the run-end update can land after the first press ("the session changed"), so press again.
     await expect(async () => {
-      if (await autoButton(page, "off").isVisible()) await flipAuto(page, "off")
-      await expect(autoButton(page, "on")).toBeVisible({ timeout: 2000 })
+      if (await autoIs(page, "off")) await flipAuto(page, "off")
+      await expect.poll(() => autoIs(page, "on"), { timeout: 2000 }).toBe(true)
     }).toPass()
     await expect(page.getByText(/Continuing in \ds/)).toBeVisible()
     await expect(page.getByRole("button", nav("Cancel"))).toBeVisible()
@@ -243,14 +260,20 @@ test.describe("12. The auto-advance switch", () => {
 
     // Auto-queue: the row is enabled and off; on, the Branch step starts "Queuing <epic> in Ns" and the epic is queued at its end.
     const queueName = (on: "on" | "off") => `Auto-queue ${on}`
-    const queueButton = (on: "on" | "off") =>
-      page.getByRole("button", { name: new RegExp(`^Auto: .*Auto-queue ${on}$`) })
-    await page.getByRole("button", { name: /^Auto:/ }).click()
-    const menu = page.getByRole("dialog", nav("Auto"))
-    await expect(menu.getByRole("switch", { name: queueName("off") })).toBeEnabled()
-    await menu.getByRole("switch", { name: queueName("off") }).click()
-    await page.keyboard.press("Escape")
-    await expect(queueButton("on")).toBeVisible()
+    await composerMenu(page).click()
+    await expect(autoSwitch(page, queueName("off"))).toBeEnabled()
+    // The triangle points at the button: its centre lies inside the button's span.
+    const button = await composerMenu(page).boundingBox()
+    const tip = await page.locator("[data-part=arrow]").boundingBox()
+    expect(button && tip).toBeTruthy()
+    const tipMid = tip!.x + tip!.width / 2
+    expect(tipMid).toBeGreaterThanOrEqual(button!.x)
+    expect(tipMid).toBeLessThanOrEqual(button!.x + button!.width)
+    await autoSwitch(page, queueName("off")).click()
+    await closeMenu(page)
+    await composerMenu(page).click()
+    await expect(autoSwitch(page, queueName("on"))).toBeVisible()
+    await closeMenu(page)
 
     await fixture.cli("tickets", "set", "demo:design-epic", "--design-step", "branch")
     await expect(page.getByText(/Queuing design-epic in \ds/)).toBeVisible()

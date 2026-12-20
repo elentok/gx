@@ -147,11 +147,8 @@ test.describe("74. Question sheet layout (+75)", () => {
     // Layout widths are what jsdom cannot see.
     await page.setViewportSize({ width: 744, height: 900 })
     await expect(send).toBeVisible()
-    // Auto stacks its two switches, one line each; Send is a single line.
-    const labels = [
-      [send, 1],
-      [composer.getByRole("button", { name: /^Auto:/ }), 2],
-    ] as const
+    // Send is a single line.
+    const labels = [[send, 1]] as const
     for (const [l, lines] of labels) {
       await expect(l).toBeVisible()
       const oneLine = await l.evaluate((el) => {
@@ -178,7 +175,7 @@ test.describe("74. Question sheet layout (+75)", () => {
     }
 
     // Send a round with a note, so the chat has a prompt (flow 75, merged here).
-    await page.getByRole("button", nav("Note")).click()
+    await page.getByRole("button", nav("Add a note")).click()
     await page.getByRole("textbox", nav("Message")).fill("prompt size probe")
     // Q8 is already answered by the passes above; answer Q8b.
     await dot8b.click()

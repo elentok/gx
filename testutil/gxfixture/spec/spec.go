@@ -164,6 +164,9 @@ type Scenario struct {
 	OpenDesigns []string
 	// AutoAdvanceOff lists the opened maps whose design session gets auto-advance off.
 	AutoAdvanceOff []string
+	// DesignSeeds adds transcript lines to an opened Design session, by map, once it settles. A
+	// usage control would end its run-end line, so a Design's reading comes from these lines.
+	DesignSeeds map[string]func(time.Time, bgtx.Paths) bgtx.Seed
 	// AdvanceSteps moves each map, by address, to a design step once its design
 	// session is open, as the agent does while it charts.
 	AdvanceSteps map[string]string
@@ -480,6 +483,10 @@ type SessionSpec struct {
 	Workspace string
 	// Link is the map address the finished session is marked a design session of.
 	Link string
+	// Next is a Next prompt stored on the session, as a Send next mid-turn leaves it.
+	Next string
+	// NextImage gives the Next prompt one saved image, the thumbnail of the queued strip.
+	NextImage bool
 	// Read clears the Unread the finished turn (or the crash) raised.
 	Read bool
 	// Actionable is the reason the session raises with `gx agent actionable`.
@@ -513,6 +520,10 @@ type SessionSpec struct {
 	Notices []string
 	// Flow is the flow written onto the settled session's meta, with FlowKey the project.
 	Flow string
+	// FixOf marks the settled session a Fix agent of this ticket address, which
+	// offers no History. Model is written onto its meta; it shows while the
+	// session has no reply of its own that names a model.
+	FixOf, Model string
 	// HostFilesChat appends the host-files scenario's link messages to the chat.
 	HostFilesChat bool
 	// HostFilesSecond runs the session in the host-files feature worktree and

@@ -207,18 +207,12 @@ test("Draft history popup", async ({ page, start }) => {
   await test.step("Chat composer: button after Add, Sent messages, restore", async () => {
     await go(page, `#/agents/${claude.id}`)
     await expect(messageBox(page)).toBeVisible()
-    const add = composer(page).getByRole("button", nav("Add image"))
-    await expect
-      .poll(async () => {
-        const [a, h] = [await box(add), await box(historyButton(page))]
-        if (!a || !h) return false
-        return h.x >= a.x + a.width && h.x - (a.x + a.width) < 24
-      })
-      .toBe(true)
+    // History is a row of the composer menu in the header band, not a button.
+    await expect(historyButton(page)).toHaveCount(0)
     await leaderH(page, "Sent messages")
 
     const popup = history(page, "Sent messages")
-    await popup.open()
+    await popup.open(true)
     await expect(popup.rows).toHaveCount(8)
     await expect(popup.rows.first()).toContainText("/history-command run it")
     await expect(rowOf(popup.popup, "History sent message with images").locator("svg")).toHaveCount(
@@ -227,15 +221,17 @@ test("Draft history popup", async ({ page, start }) => {
     await popup.close()
 
     await messageBox(page).fill("Unsent chat words")
-    await popup.open()
+    await popup.open(true)
     await rowOf(popup.popup, "History sent chat message").click()
     await expect(popup.popup).toHaveCount(0)
     await expect(messageBox(page)).toHaveValue("History sent chat message")
     await expect(messageBox(page)).toBeFocused()
-    await popup.open()
+    await popup.open(true)
     await expect(popup.rows.first()).toContainText("Unsent chat words")
     await rowOf(popup.popup, "History sent message with images").click()
-    await expect(page.getByText("2 of 10 images")).toBeVisible()
+    await expect(
+      composer(page).getByRole("button", { name: "2 images. Review images" }),
+    ).toBeVisible()
     // The session's own settings stay.
     const after = (await sessions(fx)).find((s) => s.id === claude.id)!
     expect([after.harness, after.name]).toEqual([claude.harness, claude.name])
@@ -245,28 +241,19 @@ test("Draft history popup", async ({ page, start }) => {
     await go(page, `#/agents/${codex.id}`)
     await expect(messageBox(page)).toBeVisible()
     const popup = history(page, "Sent messages")
-    await popup.open()
+    await popup.open(true)
     await rowOf(popup.popup, "/history-command run it").click()
     await expect(popup.popup).toHaveCount(0)
     await expect(messageBox(page)).toHaveValue("/history-command run it")
   })
 
-  await test.step("Design composer: button before Note, Design entries", async () => {
+  await test.step("Design composer: History in the menu, Design entries", async () => {
     await go(page, "#/d/demo:history-design")
-    const form = composer(page)
-    await expect(form).toBeVisible()
-    const add = form.getByRole("button", nav("Add image"))
-    const note = form.getByRole("button", nav("Note"))
-    await expect
-      .poll(async () => {
-        const [a, h, n] = [await box(add), await box(historyButton(page)), await box(note)]
-        if (!a || !h || !n) return false
-        return h.x >= a.x + a.width && n.x >= h.x + h.width
-      })
-      .toBe(true)
+    await expect(composer(page)).toBeVisible()
+    await expect(historyButton(page)).toHaveCount(0)
     await leaderH(page, "Sent messages")
     const popup = history(page, "Sent messages")
-    await popup.open()
+    await popup.open(true)
     await expect(rowOf(popup.popup, "History sent design message")).toContainText(
       "Design · history-sent-slug",
     )
@@ -293,16 +280,17 @@ test("Draft history popup", async ({ page, start }) => {
     await expect(historyButton(page)).toHaveText("")
     await go(page, "#/d/demo:history-design")
     await expect(composer(page)).toBeVisible()
-    await expect(historyButton(page)).toHaveText("")
+    const menuButton = page.getByRole("button", nav("Composer menu"))
+    await expect(menuButton).toHaveText("")
     await expect
       .poll(async () => {
-        const b = await box(historyButton(page))
+        const b = await box(menuButton)
         return b && [b.width, b.height]
       })
-      .toEqual([44, 44])
+      .toEqual([28, 28])
 
     const popup = history(page, "Sent messages")
-    await popup.open()
+    await popup.open(true)
     await expect
       .poll(async () => {
         const b = await box(popup.popup)
@@ -316,7 +304,7 @@ test("Draft history popup", async ({ page, start }) => {
         return b && [b.x, b.y, b.width]
       })
       .toEqual([0, 90, 390])
-    // The Design composer shows its text box only once a Note holds text, so a tap that restores nothing leaves it closed.
+    // The Design composer shows its text box only once a note holds text, so a tap that restores nothing leaves it closed.
     const text = composer(page).getByRole("textbox")
     await rowOf(popup.popup, "History sent plain C").click()
     await expect(rowOf(popup.popup, "History sent plain C")).toHaveAttribute(
@@ -326,7 +314,7 @@ test("Draft history popup", async ({ page, start }) => {
     await expect(text).toHaveCount(0)
     await popup.popup.getByRole("button", nav("Close")).click()
     await expect(popup.popup).toHaveCount(0)
-    await popup.open()
+    await popup.open(true)
     await rowOf(popup.popup, "History sent plain C").click()
     await popup.popup.getByRole("button", nav("Restore")).click()
     await expect(popup.popup).toHaveCount(0)

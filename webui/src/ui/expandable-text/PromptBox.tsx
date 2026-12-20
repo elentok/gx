@@ -10,6 +10,29 @@ import { isMac } from "../../platform"
 import { ModeText } from "./ModeText"
 import { TextBox, TextBoxEndSlot } from "../text-box/TextBox"
 
+/** A card's header band: model, usage and the right-hand icons, over a divider. */
+export function HeaderBand({ children }: { children: ReactNode }) {
+  return (
+    <Box
+      data-composer-band=""
+      data-mock-part="session-header"
+      minH="45px"
+      display="flex"
+      flexDirection="column"
+      justifyContent="center"
+      py="6px"
+      pl="10px"
+      pr="8px"
+      bg="color-mix(in srgb, {colors.text} 3%, transparent)"
+      borderTopRadius="16px"
+      borderBottomWidth="1px"
+      borderColor="hairline"
+    >
+      {children}
+    </Box>
+  )
+}
+
 /** Runs `submit` on Cmd/Ctrl+Enter; plain Enter stays a newline. */
 export function submitOnCmdEnter(e: KeyboardEvent<HTMLTextAreaElement>, submit: () => void) {
   if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey)) return
@@ -36,6 +59,8 @@ interface FieldProps {
   onSubmit?: () => void
   size?: "sm" | "md"
   radius?: string
+  /** The box draws no border or ring: an enclosing card draws them. */
+  bare?: boolean
   /** Overrides the box's background (default: the raised surface). */
   bg?: string
   /** Opt in to the command completion menu in the inline textarea. */
@@ -44,10 +69,14 @@ interface FieldProps {
   note?: { text: string; red?: boolean } | null
   /** A line inside the box, under the text and the note. */
   footer?: ReactNode
+  /** The band above the text. It gets the expand button to place; with a band the button leaves the text row. */
+  header?: (expand: ReactNode) => ReactNode
   /** An action row inside the box, below the footer. */
   actions?: ReactNode
   /** The `data-mock-part` name the mock check finds the frame by. */
   mockPart?: string
+  /** What the large editor shows as a card: a header band and a bottom row. Leave out for the plain editor. */
+  editorCard?: { headerBand: ReactNode; bottom: ReactNode }
 }
 
 /** The one prompt box: a textarea with an expand button that opens a large editor on the same text. The parent owns the text; there is no copy and no save step. */
@@ -83,7 +112,7 @@ function PromptFooter({
 }) {
   if (note === undefined && !children && !vi) return null
   return (
-    <Box px="3" pt="1" pb="1.5">
+    <Box px="3" pt="1" pb="1.5" w="full" data-note-area="" data-pad-x="12">
       {note !== undefined && (
         <Text
           fontSize="xs"
@@ -133,12 +162,15 @@ function Field({
   onSubmit,
   size,
   radius = "box",
+  bare,
   bg,
   menu,
   note,
   footer,
+  header,
   actions,
   mockPart,
+  editorCard,
 }: Omit<FieldProps, "completion"> & { menu?: EditorMenu }) {
   const big = useBigPrompt()
   const effectiveRows = big ? (rows ?? 2) * 2 : (rows ?? 2)
@@ -191,10 +223,11 @@ function Field({
   const expandButton = (
     <chakra.button
       type="button"
-      w="36px"
-      h="36px"
+      data-mock-part="expand-button"
+      w={header ? "28px" : "36px"}
+      h={header ? "28px" : "36px"}
       borderRadius="control"
-      bg={raised}
+      bg={header ? "transparent" : raised}
       color="text.muted"
       display="flex"
       alignItems="center"
@@ -231,14 +264,19 @@ function Field({
       display="flex"
       flexDirection="column"
       bg={raised}
-      borderRadius={radius}
-      boxShadow="inset 0 0 0 1px {colors.hairline}"
-      css={{
-        [`&:has(textarea[${PROMPT_BOX_ATTR}]:focus-visible), &:has(.cm-editor.cm-focused)`]: {
-          boxShadow: `${ringShadow} !important`,
-        },
-      }}
+      borderRadius={bare ? undefined : radius}
+      boxShadow={bare ? undefined : "inset 0 0 0 1px {colors.hairline}"}
+      css={
+        bare
+          ? undefined
+          : {
+              [`&:has(textarea[${PROMPT_BOX_ATTR}]:focus-visible), &:has(.cm-editor.cm-focused)`]: {
+                boxShadow: `${ringShadow} !important`,
+              },
+            }
+      }
     >
+      {header && <HeaderBand>{header(expandButton)}</HeaderBand>}
       {showEditor && Editor ? (
         <>
           {/* Focus inside `wrap` is carried to the textarea on a swap, so the button stays out. */}
@@ -266,7 +304,7 @@ function Field({
               viMode
             />
           </Box>
-          <TextBoxEndSlot prose>{expandButton}</TextBoxEndSlot>
+          {!header && <TextBoxEndSlot prose>{expandButton}</TextBoxEndSlot>}
         </>
       ) : (
         <TextBox
@@ -281,7 +319,7 @@ function Field({
           autoFocus={autoFocus && !swapped.current}
           rows={effectiveRows}
           resize="none"
-          endElement={expandButton}
+          endElement={header ? undefined : expandButton}
           placeholder={placeholder}
           disabled={disabled}
           value={value}
@@ -310,6 +348,9 @@ function Field({
           onClose={close}
           onSubmit={onSubmit}
           menu={menu}
+          variant={editorCard ? "composer" : "plain"}
+          headerBand={editorCard?.headerBand}
+          bottom={editorCard?.bottom}
         />
       )}
     </Box>

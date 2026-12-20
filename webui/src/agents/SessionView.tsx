@@ -58,7 +58,7 @@ function SessionHeader({
   const device = useDevice()
   const compact = keyboardOpen && device !== "desktop"
   return (
-    <Box as="header" data-mock-part="session-header" display={compact ? "none" : undefined}>
+    <Box as="header" data-mock-part="page-header" display={compact ? "none" : undefined}>
       <PageHeader
         title={s.name || s.id}
         inline={starred ? <StarMark /> : undefined}
