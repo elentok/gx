@@ -83,7 +83,9 @@ test.each<[LoginHold, string, string]>([
     expect(screen.queryByRole("img", { name: "Actionable" })).toBeNull()
 
     setSessions([free])
-    expect(await screen.findByText("gx is driving this session. Turn on to type here.")).toBeTruthy()
+    expect(
+      await screen.findByText("gx is driving this session. Turn on to type here."),
+    ).toBeTruthy()
     expect(header.getByText("Idle")).toBeTruthy()
     expect(screen.queryByText(line)).toBeNull()
   },

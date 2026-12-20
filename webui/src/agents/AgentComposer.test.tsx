@@ -251,7 +251,9 @@ test("the placeholder is neutral (iOS reads names as contact fields) and the car
   const field = box() as HTMLTextAreaElement
   expect(field.placeholder).toBe("Message")
   for (const text of [field.placeholder, field.name, "Message"]) expect(text).not.toMatch(/name/i)
-  expect(getComputedStyle(screen.getByRole("form", { name: "Composer" })).borderTopWidth).toBe("1px")
+  expect(getComputedStyle(screen.getByRole("form", { name: "Composer" })).borderTopWidth).toBe(
+    "1px",
+  )
 })
 
 test("Cmd or Ctrl+Enter sends like the Send button", async () => {

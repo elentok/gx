@@ -38,7 +38,13 @@ export function HeaderBand({ children }: { children: ReactNode }) {
 const growArea = `& textarea[${PROMPT_BOX_ATTR}]`
 /** The mock's composer text: 10px above and below a 24px line, 6px under the band. */
 const growCss = {
-  [growArea]: { marginTop: "6px", height: "44px", paddingTop: "10px", paddingBottom: "10px", lineHeight: "24px" },
+  [growArea]: {
+    marginTop: "6px",
+    height: "44px",
+    paddingTop: "10px",
+    paddingBottom: "10px",
+    lineHeight: "24px",
+  },
   [`${growArea}:focus, ${growArea}:not(:placeholder-shown)`]: { height: "112px" },
 }
 

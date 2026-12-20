@@ -193,7 +193,9 @@ export function AttachButton({
       tone="muted"
       aria-label="Add image"
       title={icon ? "Add image" : undefined}
-      {...(icon ? { w: "32px", minW: "32px", h: "44px", px: "0", justifyContent: "flex-start" } : {})}
+      {...(icon
+        ? { w: "32px", minW: "32px", h: "44px", px: "0", justifyContent: "flex-start" }
+        : {})}
       flex="none"
       onClick={onClick}
     >
