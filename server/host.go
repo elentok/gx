@@ -7,6 +7,7 @@ import (
 	"github.com/elentok/gx/server/epics"
 	"github.com/elentok/gx/server/merge"
 	"github.com/elentok/gx/server/queue"
+	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/schedules"
 	"github.com/elentok/gx/server/ticketops"
 	"github.com/elentok/gx/server/wire"
@@ -21,6 +22,7 @@ func (s *Server) mergeDeps() merge.Deps {
 		Writer: s.writer, Chat: s.chat, Registry: s.registry, Guards: s.guards, Settings: &s.settings,
 		Harness: s.harness, Sessions: s.sessions, BetweenArchives: betweenArchives(s),
 		SavedLoginHold: savedLoginHold(s),
+		StopForRebase:  func(t runs.TrackedRun) error { return s.budget.Stopper().StopForRebase(t) },
 	}
 }
 

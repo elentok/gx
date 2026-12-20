@@ -18,6 +18,9 @@ type Stop struct {
 	Kind        events.Kind
 	Reason      string
 	CloseReason string
+	// Release ends the stop with the ticket open again instead of paused: the
+	// session id is saved first, and no pause event is written.
+	Release bool
 }
 
 type stopMark struct {
@@ -84,6 +87,9 @@ func (s *Stopper) pause(t TrackedRun, stop Stop) error {
 		return err
 	}
 	r, closeErr := s.RunnerOf(t.Run)
+	if closeErr == nil && stop.Release {
+		recordSession(r, t)
+	}
 	if closeErr == nil {
 		closeErr = r.Stop(t.Session)
 	}
@@ -92,6 +98,9 @@ func (s *Stopper) pause(t TrackedRun, stop Stop) error {
 	}
 	if err := ticketlog.EndOpenRound(t.TicketPath, ticketlog.SourceGx, ticketlog.HowAuto, stop.CloseReason); err != nil {
 		closeErr = errors.Join(closeErr, err)
+	}
+	if stop.Release {
+		return errors.Join(closeErr, releaseClaim(t.TicketPath))
 	}
 	if t.Judge && !t.Watched && t.WaitingSince.IsZero() {
 		return closeErr

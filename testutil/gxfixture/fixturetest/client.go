@@ -35,6 +35,18 @@ func (r *Running) Snapshot(t *testing.T) wire.Snapshot {
 	return snap
 }
 
+// Epics is the epic list the server serves, as `gx server epics` reads it.
+func (r *Running) Epics(t *testing.T) wire.EpicList {
+	t.Helper()
+	ctx, cancel := readCtx()
+	defer cancel()
+	list, err := r.client().Reads.Epics(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return list
+}
+
 func (r *Running) History(t *testing.T, address string) wire.History {
 	t.Helper()
 	h, err := r.TryHistory(address)

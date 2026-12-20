@@ -153,6 +153,27 @@ func PushBranchForceWithLease(worktreePath, remote, branch string) error {
 	return err
 }
 
+// PushBranchForceWithLeaseAt force-pushes branch only while the remote branch
+// still sits at expectedTip, using --force-with-lease=<branch>:<expectedTip>.
+// Unlike the bare lease, it never trusts the local remote-tracking ref.
+func PushBranchForceWithLeaseAt(worktreePath, remote, branch, expectedTip string) error {
+	_, _, err := run.Exec(worktreePath, []string{"push", "--force-with-lease=" + branch + ":" + expectedTip, remote, branch})
+	return err
+}
+
+// RemoteBranchTip reads the tip of branch on remote with ls-remote, never from
+// the local remote-tracking ref. It is "" when the remote has no such branch.
+func RemoteBranchTip(repo, remote, branch string) (string, error) {
+	out, _, err := Run(repo, nil, "ls-remote", "--heads", remote, "refs/heads/"+branch)
+	if err != nil {
+		return "", err
+	}
+	if f := strings.Fields(out); len(f) > 0 {
+		return f[0], nil
+	}
+	return "", nil
+}
+
 // PushBranchForce force-pushes branch using --force and returns the combined output.
 func PushBranchForce(worktreePath, remote, branch string) (string, error) {
 	stdout, stderr, err := run.Exec(worktreePath, []string{"push", "--force", remote, branch})

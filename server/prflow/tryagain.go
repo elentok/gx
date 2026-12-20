@@ -24,6 +24,9 @@ func TryAgain(h CreateHost, req wire.QueueRequest) (wire.QueueResult, error) {
 		return queue.Refusal(wire.ReasonUnknownTicket, "no epic "+root.String()), nil
 	}
 	kind := schema.PauseReason(e.MergeBlockKind)
+	if e.RebaseState != "" {
+		return queue.Refusal(wire.ReasonNotPaused, root.String()+" is rebasing on main; try again after the rebase"), nil
+	}
 	if kind != schema.PauseCIFailing && kind != schema.PausePRTextFailed {
 		return queue.Refusal(wire.ReasonNotPaused, root.String()+" is not paused on CI or on its pull request text"), nil
 	}

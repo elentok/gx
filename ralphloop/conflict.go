@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"time"
 
 	"github.com/elentok/gx/claudeauth"
 	"github.com/elentok/gx/harness"
@@ -31,7 +32,7 @@ import (
 // conflictResolutionTimeoutMs bounds how long a conflict-resolution agent may
 // run before it's treated as stuck, so a hung resolution surfaces as a
 // distinct, actionable error instead of hanging the whole loop forever.
-const conflictResolutionTimeoutMs = 30 * 60 * 1000
+const conflictResolutionTimeoutMs = int(merge.ConflictResolutionTimeout / time.Millisecond)
 
 // cherryPickWithConflictResolution cherry-picks base..branch onto
 // p.FeatureWorktree. On a conflict, it launches a fresh pane in the feature

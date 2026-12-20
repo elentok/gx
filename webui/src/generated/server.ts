@@ -14,11 +14,13 @@ export * from './checkstatus';
 export * from './diffwire';
 export * from './epicslice';
 export * from './stopping';
+export * from './rebaseprogress';
 export * from './claudeusage';
 export * from './costwire';
 import type { Breakdown } from './costwire';
 import type { EpicSlice, Retro, SliceMembership } from './epicslice';
 import type { StoppingTicket } from './stopping';
+import type { RebaseProgress } from './rebaseprogress';
 import type { ViewDiff } from './diffwire';
 import type { MigrationFailure, MigrationProgress } from './migrationstate';
 import type { SessionSubagent } from './subagent';
@@ -1057,23 +1059,20 @@ export interface EpicDetail extends ViewDiff, SliceMembership, BackLink {
    */
   removed?: boolean;
   /**
-   * Stopping names the tickets still running on a removed epic, in ticket order;
-   * empty unless the epic is stopping.
+   * Stopping names the tickets still running on a removed epic, in ticket order; empty unless stopping.
    */
   stopping?: StoppingTicket[];
-  /**
-   * Queued is set when the epic holds a queue item. A Waiting epic that is not
-   * queued is not waiting for a slot.
-   */
-  queued: boolean;
+  rebase?: RebaseProgress; // nil unless a rebase onto main runs
+  old_base_tickets?: string[]; // tickets a rebase left on the old base
+  queued: boolean; // holds a queue item; a Waiting epic not queued waits for no slot
   /**
    * FollowUpActions is set on a Ready epic that is open and was never queued:
    * only then do Close and Move apply to its follow-ups.
    */
   follow_up_actions?: boolean;
+  reason?: string; // the rebase-on-main reason
   /**
-   * MergeBlockKind and MergeBlockReason describe why a Merge blocked epic's last
-   * merge paused.
+   * MergeBlockKind and MergeBlockReason: why a Merge blocked epic's last merge paused.
    */
   land_block_kind?: string;
   land_block_reason?: string;
@@ -2330,17 +2329,15 @@ export interface QueueResult {
    */
   trunk_conflict?: string;
   /**
-   * Reopened is the new address of a reopened follow-up.
+   * Reopened, Closed and Moved are a follow-up's new, archived and Backlog addresses.
    */
   reopened?: string;
-  /**
-   * Closed is the archived address of a closed follow-up.
-   */
   closed?: string;
-  /**
-   * Moved is the Backlog address of a follow-up moved out of a Ready epic.
-   */
   moved?: string;
+  /**
+   * RemoteCommits: the push-again preview, "<short sha> <subject>" each.
+   */
+  remote_commits?: string[];
   parked?: boolean;
   park_kind?: string;
   /**

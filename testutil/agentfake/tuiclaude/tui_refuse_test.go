@@ -53,6 +53,13 @@ func TestTUIClaude_RateLimitWorkerRefusesAgainWhileTheRefuseFileExists(t *testin
 	if n := prompts(); n != 3 {
 		t.Errorf("prompt log has %d lines, want 3", n)
 	}
+	recs, err := ReadPromptLog(promptLog)
+	if err != nil || len(recs) != 3 {
+		t.Fatalf("ReadPromptLog = %+v, %v; want 3 records", recs, err)
+	}
+	if want := (PromptRecord{Cwd: recs[0].Cwd, Text: "/gx-implement p:e/01", Session: "sess-1"}); recs[0] != want {
+		t.Errorf("first prompt = %+v, want %+v", recs[0], want)
+	}
 	b, _ := os.ReadFile(promptLog)
 	if got := strings.Count(string(b), `"text":"continue"`); got != 2 {
 		t.Errorf("continue logged %d times, want 2:\n%s", got, b)

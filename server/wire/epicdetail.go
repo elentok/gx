@@ -5,6 +5,7 @@ import (
 
 	"github.com/elentok/gx/server/wire/diffwire"
 	"github.com/elentok/gx/server/wire/epicslice"
+	"github.com/elentok/gx/server/wire/rebaseprogress"
 	"github.com/elentok/gx/server/wire/stopping"
 	"github.com/elentok/gx/server/wire/ticketwriting"
 )
@@ -153,17 +154,16 @@ type EpicDetail struct {
 	Queueable bool `json:"queueable"`
 	// Removed is set for an unmerged epic a Person took off the queue.
 	Removed bool `json:"removed,omitempty"`
-	// Stopping names the tickets still running on a removed epic, in ticket order;
-	// empty unless the epic is stopping.
-	Stopping []stopping.StoppingTicket `json:"stopping,omitempty"`
-	// Queued is set when the epic holds a queue item. A Waiting epic that is not
-	// queued is not waiting for a slot.
-	Queued bool `json:"queued"`
+	// Stopping names the tickets still running on a removed epic, in ticket order; empty unless stopping.
+	Stopping       []stopping.StoppingTicket      `json:"stopping,omitempty"`
+	Rebase         *rebaseprogress.RebaseProgress `json:"rebase,omitempty"`           // nil unless a rebase onto main runs
+	OldBaseTickets []string                       `json:"old_base_tickets,omitempty"` // tickets a rebase left on the old base
+	Queued         bool                           `json:"queued"`                     // holds a queue item; a Waiting epic not queued waits for no slot
 	// FollowUpActions is set on a Ready epic that is open and was never queued:
 	// only then do Close and Move apply to its follow-ups.
-	FollowUpActions bool `json:"follow_up_actions,omitempty"`
-	// MergeBlockKind and MergeBlockReason describe why a Merge blocked epic's last
-	// merge paused.
+	FollowUpActions bool   `json:"follow_up_actions,omitempty"`
+	Reason          string `json:"reason,omitempty"` // the rebase-on-main reason
+	// MergeBlockKind and MergeBlockReason: why a Merge blocked epic's last merge paused.
 	MergeBlockKind   string `json:"land_block_kind,omitempty"`
 	MergeBlockReason string `json:"land_block_reason,omitempty"`
 	// MergeBlockFiles is every file a dirty-trunk pause names; the reason caps its list.

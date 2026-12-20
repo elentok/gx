@@ -91,6 +91,14 @@ func TestFrontier_MapEpicHasNone(t *testing.T) {
 	assertNumbers(t, Frontier(epic), nil)
 }
 
+func TestFrontier_RebasingEpicHasNone(t *testing.T) {
+	t.Parallel()
+	for _, state := range []string{tickets.RebaseStateRebasing, tickets.RebaseStateFailed} {
+		epic := tickets.Epic{RebaseState: state, Tickets: []tickets.Ticket{{Number: 1, Status: "open"}}}
+		assertNumbers(t, Frontier(epic), nil)
+	}
+}
+
 func TestFrontier_BacklogHasNone(t *testing.T) {
 	t.Parallel()
 	epic := tickets.Epic{IsBacklog: true, Tickets: []tickets.Ticket{{Number: 1, Status: "open"}}}

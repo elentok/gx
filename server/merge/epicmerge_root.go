@@ -581,7 +581,7 @@ func (s *Merger) mergeRoot(project string, epics []tickets.Epic, one ralphloop.O
 		return mergeFailed(project, one.Epic, err)
 	}
 	needsRebase := fmt.Sprintf("needs rebase: %s onto %s; rebase it, then merge again", one.Epic, target)
-	if err := squashEpic(info.Repo, epics, one.Epic, target); err != nil {
+	if err := squashEpic(info.Repo, epics, one.Epic, target, s.projects.MergeLockDir); err != nil {
 		return mergeFailed(project, one.Epic, err)
 	}
 	out, err := s.mergeInto(info.Repo, worktrees, one.Epic, target)

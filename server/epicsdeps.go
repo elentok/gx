@@ -11,11 +11,14 @@ import (
 	"github.com/elentok/gx/server/epics/ticketdetail"
 	"github.com/elentok/gx/server/followuplist"
 	"github.com/elentok/gx/server/judges"
+	"github.com/elentok/gx/server/merge"
 	"github.com/elentok/gx/server/prflow"
 	"github.com/elentok/gx/server/queue"
+	"github.com/elentok/gx/server/sched/rebasenote"
 	"github.com/elentok/gx/server/sessions/chat"
 	"github.com/elentok/gx/server/wire"
 	wirelist "github.com/elentok/gx/server/wire/followuplist"
+	"github.com/elentok/gx/server/wire/rebaseprogress"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/ticketgit"
 )
@@ -86,6 +89,22 @@ func epicsDeps(s *Server) epics.Deps {
 		CapHeld:     func(root queue.RootRef, e tickets.Epic) (wire.Explanation, bool) { return s.explain.CapHeld(root, e) },
 		AutoFFMerge: func(project string, e tickets.Epic) bool { return s.merger.AutoFFMerge(project, e) },
 		Delivery:    func(project string) string { return s.merger.Delivery(project) },
+		RebaseProgress: func(root queue.RootRef) (rebaseprogress.RebaseProgress, bool) {
+			return merge.RebaseProgressOf(s.merger, root)
+		},
+		OldBaseTickets: func(root queue.RootRef, e tickets.Epic) []string {
+			dir, err := s.projects.Dir(root.Project)
+			if err != nil {
+				return nil
+			}
+			var ids []string
+			for _, t := range e.Tickets {
+				if rebasenote.HasOldBase(dir, tickets.Address{Project: root.Project, Epic: root.Epic, ID: t.DisplayNumber()}) {
+					ids = append(ids, t.DisplayNumber())
+				}
+			}
+			return ids
+		},
 		RepoOf: func(project string) string {
 			_, repo, _ := s.projects.Of(project)
 			return repo

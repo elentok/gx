@@ -424,10 +424,11 @@ func (t *tui) workerPrompt(text string) (string, WorkerConfig, bool) {
 	if ResolvingConflict(text) {
 		// Without a worker config the turn belongs to a scripted test (servertest),
 		// which decides what the resolver does.
-		if _, err := LoadWorkerConfig(t.pid.Cwd); err != nil {
+		cfg, err := LoadWorkerConfig(t.pid.Cwd)
+		if err != nil {
 			return "", WorkerConfig{}, false
 		}
-		return ResolveConflictAddress, WorkerConfig{}, true
+		return ResolveConflictAddress, cfg, true
 	}
 	fields := strings.Fields(text)
 	if len(fields) < 2 || !strings.HasPrefix(fields[0], "/") {

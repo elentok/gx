@@ -168,6 +168,8 @@ func summarizeEpic(root queue.RootRef, e tickets.Epic, delivery string, claimedA
 	if sum.State == wire.EpicStatePaused {
 		sum.Reason, sum.More = pausedEpicReason(e)
 		switch {
+		case e.RebaseState != "":
+			sum.Reason = rebaseReason(e)
 		case root.Mergeable() && EpicMergeBlocked(e):
 			sum.Reason, sum.Detail = wire.EpicReasonMergeBlocked, e.MergeBlockReason
 			sum.MergeBlocked, sum.MergeBlockKind = true, e.MergeBlockKind
@@ -184,6 +186,17 @@ func summarizeEpic(root queue.RootRef, e tickets.Epic, delivery string, claimedA
 		sum.Active = []wire.SummaryTicket{}
 	}
 	return sum
+}
+
+// rebaseReason is the reason text of e's rebase state; empty when no rebase is set.
+func rebaseReason(e tickets.Epic) string {
+	switch e.RebaseState {
+	case "":
+		return ""
+	case tickets.RebaseStateRebasing:
+		return tickets.RebaseReasonRebasing
+	}
+	return tickets.RebaseReasonFailed
 }
 
 // showsActive reports whether an epic in state lists its claimed tickets.
@@ -224,7 +237,7 @@ func pausedEpicReason(e tickets.Epic) (reason string, more int) {
 // A dirty-trunk block stops counting once e has a pull request: the person
 // merges that on GitHub, so the local merge the block offers must not run.
 func EpicMergeBlocked(e tickets.Epic) bool {
-	return StateOf(e) == StateDone && e.MergedAt.IsZero() && e.MergeBlockReason != "" && !prstate.IsBlockKind(e.MergeBlockKind) && !e.DirtyTrunkSuperseded()
+	return e.RebaseState == "" && StateOf(e) == StateDone && e.MergedAt.IsZero() && e.MergeBlockReason != "" && !prstate.IsBlockKind(e.MergeBlockKind) && !e.DirtyTrunkSuperseded()
 }
 
 // onlyMergeTicketsRemain reports whether every ticket is done or cancelled
@@ -253,6 +266,9 @@ func NoClaims(string) (time.Time, bool) { return time.Time{}, false }
 // EpicStateFor is the one place that decides an epic's state. Running needs a
 // claimed, non-paused ticket that has a server claim time.
 func EpicStateFor(root queue.RootRef, e tickets.Epic, delivery string, claimedAt func(string) (time.Time, bool)) wire.EpicState {
+	if e.RebaseState != "" {
+		return wire.EpicStatePaused
+	}
 	if root.Mergeable() && !EpicMergeBlocked(e) {
 		if st := prstate.Of(e, delivery); st != "" {
 			return st

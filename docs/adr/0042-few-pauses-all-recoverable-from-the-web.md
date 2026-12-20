@@ -19,3 +19,14 @@ and a button finishes the job after it. No pause needs a gx CLI command.
   `continue` tries pauses its ticket. gx cannot recover on its own, because the test request proves
   the login works and the tries are spent. The web Retry button ends the pause. The Login hold
   itself and the queue hold are not pauses.
+
+## Amendment: the rebase pause
+
+An epic with `rebase_state` set is Paused, as "Rebasing on main" or "Rebase on main failed". It
+is a way into an existing pause, not a new ticket pause kind: no ticket is paused, and the epic
+claims nothing while it lasts. While the rebase runs, gx owns the pause and ends it itself, so
+the epic has no Resume button. The rule: a pause that gx starts and ends itself needs no web
+button, if it always ends in success or turns into the failed pause, also after a server restart.
+When the rebase fails, gx cannot recover on its own, because a conflict the conflict agent cannot
+fix needs the Person to choose between a retry and the old code. The web "Try again" and "Resume
+without rebasing" buttons end the pause, so it stays recoverable from the web.

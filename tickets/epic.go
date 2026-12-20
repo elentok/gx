@@ -195,6 +195,8 @@ type Epic struct {
 	MergeBlockKind   string
 	MergeBlockReason string
 	MergeBlockFiles  []string // every file a dirty-trunk pause names; the reason text caps it
+	// RebaseState, RebaseReason and RebasePush are gx-written; empty means no rebase.
+	RebaseState, RebaseReason, RebasePush string
 	// TrunkFastForwardedAt is when "Stash, merge and restore" fast-forwarded the
 	// target. It is not MergedAt: the epic merges for good once its trunk-conflict
 	// ticket is done. TrunkConflictBackup and TrunkConflictFiles name the backup

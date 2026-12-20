@@ -12,8 +12,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/elentok/gx/tickets/schema"
 	sliceslist "github.com/elentok/gx/tickets/slices"
@@ -179,7 +177,7 @@ func loadTicketFile(ticketPath string, number int, identifier, title string, isM
 	ticket.Parent = IDToStringPtr(parsed.Parent)
 	ticket.Status = string(parsed.Status)
 	ticket.Body = schema.ParseBody(string(raw))
-	if heading := headingTitle(ticket.Body, identifier); heading != "" {
+	if heading := schema.HeadingTitle(ticket.Body, identifier); heading != "" {
 		ticket.Title = heading
 	}
 	ticket.ActualContextWindow = parsed.ActualContextWindow
@@ -228,7 +226,7 @@ func TicketTitle(ticketPath string) string {
 		return ""
 	}
 	_, identifier, title, _ := ParseTicketFilename(filepath.Base(ticketPath))
-	if heading := headingTitle(schema.ParseBody(string(raw)), identifier); heading != "" {
+	if heading := schema.HeadingTitle(schema.ParseBody(string(raw)), identifier); heading != "" {
 		return heading
 	}
 	return title
@@ -236,7 +234,7 @@ func TicketTitle(ticketPath string) string {
 
 // BodyTitle is the heading title of body for the ticket with identifier, "" when
 // it has none (the loader then falls back to the file name slug).
-func BodyTitle(body, identifier string) string { return headingTitle(body, identifier) }
+func BodyTitle(body, identifier string) string { return schema.HeadingTitle(body, identifier) }
 
 // ParseTicketFilename splits a "NN[suffix]-<slug>.md" filename into its
 // numeric sort key, full identifier, and a humanized title. The optional
@@ -254,47 +252,6 @@ func ParseTicketFilename(filename string) (number int, identifier, title string,
 	}
 	identifier = m[1] + m[2]
 	return number, identifier, humanizeSlug(m[3]), true
-}
-
-// headingTitle returns body's first `# ` heading, without a leading
-// "<identifier> — " prefix. It returns "" when there is no heading or the
-// heading is only the identifier, so the caller keeps the slug title — the
-// slug is lowercase and loses acronyms ("Os notifier"), the heading doesn't.
-// Lines inside code fences are skipped: a shell comment is not a heading.
-func headingTitle(body, identifier string) string {
-	inFence := false
-	for line := range strings.Lines(body) {
-		line = strings.TrimSpace(line)
-		if strings.HasPrefix(line, "```") || strings.HasPrefix(line, "~~~") {
-			inFence = !inFence
-			continue
-		}
-		if inFence || !strings.HasPrefix(line, "# ") {
-			continue
-		}
-		heading := strings.TrimSpace(line[2:])
-		if rest, ok := cutIDPrefix(heading, identifier); ok {
-			heading = strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(rest), "—–-:"))
-		}
-		return heading
-	}
-	return ""
-}
-
-// cutIDPrefix cuts identifier off the start of heading, ignoring leading
-// zeros on either side ("1 — X" on ticket 01). It only cuts at a word
-// boundary, so "07b split" on ticket 07 is not an id prefix.
-func cutIDPrefix(heading, identifier string) (rest string, ok bool) {
-	core := strings.TrimLeft(identifier, "0")
-	if core == "" {
-		return "", false
-	}
-	rest, ok = strings.CutPrefix(strings.TrimLeft(heading, "0"), core)
-	if !ok || rest == "" {
-		return rest, ok
-	}
-	r, _ := utf8.DecodeRuneInString(rest)
-	return rest, unicode.IsSpace(r) || strings.ContainsRune("—–-:", r)
 }
 
 func humanizeSlug(slug string) string {
@@ -343,6 +300,9 @@ type ticketMDYAML struct {
 	MergeBlockKind   string   `yaml:"land_block_kind"`
 	MergeBlockReason string   `yaml:"land_block_reason"`
 	MergeBlockFiles  []string `yaml:"land_block_files"`
+	RebaseState      string   `yaml:"rebase_state"`
+	RebaseReason     string   `yaml:"rebase_reason"`
+	RebasePush       string   `yaml:"rebase_push"`
 
 	TrunkFastForwardedAt *time.Time `yaml:"trunk_fast_forwarded_at"`
 	TrunkConflictBackup  string     `yaml:"trunk_conflict_backup"`
@@ -414,6 +374,7 @@ func loadEpicTicketMD(epic *Epic) error {
 	epic.MergeBlockKind = wire.MergeBlockKind
 	epic.MergeBlockReason = wire.MergeBlockReason
 	epic.MergeBlockFiles = wire.MergeBlockFiles
+	epic.RebaseState, epic.RebaseReason, epic.RebasePush = wire.RebaseState, wire.RebaseReason, wire.RebasePush
 	if wire.TrunkFastForwardedAt != nil {
 		epic.TrunkFastForwardedAt = *wire.TrunkFastForwardedAt
 	}

@@ -63,14 +63,14 @@ export interface Sessions {
   end: any /* time.Time */;
   dollars: number /* float64 */;
   count: number /* int */;
-  rows: Session[];
+  rows: SpendSession[];
 }
 /**
- * Session is one row: a session id (empty for the Unknown sessions row) with
+ * SpendSession is one row: a session id (empty for the Unknown sessions row) with
  * its name, link target (empty when none), Agent group, dollars in the bar and
  * latest record time (zero when no record has a time). The web does the sort.
  */
-export interface Session {
+export interface SpendSession {
   id: string;
   name: string;
   link: string;

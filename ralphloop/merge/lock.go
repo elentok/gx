@@ -17,6 +17,9 @@ const (
 	// still found and recovered.
 	mergeLockFile   = "land.lock"
 	mergeMarkerFile = "land.marker.json"
+	// rebaseMarkerFile is separate from mergeMarkerFile: that one is a ticket
+	// merge's conflict marker and ClearMerge, MergePreflight and recovery read it.
+	rebaseMarkerFile = "land-rebase"
 )
 
 // MergeLockDirIn is where an epic's merge lock and marker live: under

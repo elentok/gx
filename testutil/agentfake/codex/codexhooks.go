@@ -421,7 +421,8 @@ func (c *codexFake) taskError(message, info string) error {
 // fake that runs in a worktree carrying a worker config.
 func (c *codexFake) workerPrompt(text string) (string, agentfake.WorkerConfig, bool) {
 	if agentfake.ResolvingConflict(text) {
-		return agentfake.ResolveConflictAddress, agentfake.WorkerConfig{}, true
+		cfg, _ := agentfake.LoadWorkerConfig(c.cwd)
+		return agentfake.ResolveConflictAddress, cfg, true
 	}
 	fields := strings.Fields(text)
 	if len(fields) < 2 || !strings.HasPrefix(fields[0], "$gx-") || fields[0] == "$gx-investigate" {

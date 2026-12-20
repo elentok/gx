@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/elentok/gx/harness"
+	"github.com/elentok/gx/server/sched/rebasenote"
 	"github.com/elentok/gx/tickets"
 )
 
@@ -59,5 +60,6 @@ func (l *Launcher) applyLaunchNote(a tickets.Address, note string, codex bool, a
 func (l *Launcher) removeLaunchNote(a tickets.Address) {
 	if dir, err := l.Projects.Dir(a.Project); err == nil {
 		launchNoteFiles(dir, a).remove()
+		rebasenote.RemoveAll(dir, a)
 	}
 }

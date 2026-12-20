@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -37,6 +36,7 @@ import (
 	"github.com/elentok/gx/server/queue"
 	srvrecovery "github.com/elentok/gx/server/recovery"
 	"github.com/elentok/gx/server/runs"
+	"github.com/elentok/gx/server/sched/rebaseguard"
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/sessions/blockreport"
 	"github.com/elentok/gx/server/settings"
@@ -147,22 +147,6 @@ func (l *Launcher) evolveDirs(ticket tickets.Address) []string {
 	return dirs
 }
 
-// pnpmDirs is pnpm's home when the worktree at cwd uses pnpm, else nothing.
-// pnpm writes there during installs and runs, and claude asks about the dir on
-// every new session unless the launch adds it up front.
-// PNPM_HOME is read from the whole launch env (server env, then launchEnv), so
-// an empty row is not skipped past.
-func pnpmDirs(cwd string, serverEnv, launchEnv []string, home string) []string {
-	if !deps.UsesPnpm(cwd) {
-		return nil
-	}
-	pnpmHome := []string{"PNPM_HOME=" + harness.LookupEnv(slices.Concat(serverEnv, launchEnv), "PNPM_HOME")}
-	if d := deps.PnpmHome(pnpmHome, home, runtime.GOOS); d != "" {
-		return []string{d}
-	}
-	return nil
-}
-
 // agentEnv adds ticket and agent settings after the agent env variables.
 func agentEnv(vars []string, t tickets.Ticket, addr tickets.Address, agentKind agent.AgentKind) []string {
 	env := append(slices.Clone(vars), projects.AgentEnv+"="+string(agentKind))
@@ -178,6 +162,9 @@ func agentEnv(vars []string, t tickets.Ticket, addr tickets.Address, agentKind a
 // launch starts one's agent in cwd. Its Codex sandbox gets one.ScratchDir, the
 // project dir where the epic's tickets live.
 func (l *Launcher) launch(deps deps.Deps, ticket tickets.Address, one ralphloop.OneIteration, cwd string) (runs.Run, error) {
+	if err := rebaseguard.Check(l.Projects.Epics, ticket); err != nil {
+		return runs.Run{}, err
+	}
 	t, agentKind := one.Ticket, one.Agent
 	vars := l.Projects.LaunchVariablesLogged(ticket.Project)
 	// Every runner lookup uses the iteration label, not the ticket address.
@@ -311,7 +298,7 @@ func (l *Launcher) launch(deps deps.Deps, ticket tickets.Address, one ralphloop.
 
 // loopSpec is the launch of a loop agent: the launch options of its own, which
 // launch completes, and the skill command it is prompted with.
-func (l *Launcher) loopSpec(deps deps.Deps, ticket tickets.Address, one ralphloop.OneIteration, cwd string, vars []string) (agentrunner.StartOptions, string, error) {
+func (l *Launcher) loopSpec(d deps.Deps, ticket tickets.Address, one ralphloop.OneIteration, cwd string, vars []string) (agentrunner.StartOptions, string, error) {
 	t, agentKind := one.Ticket, one.Agent
 	var extraDirs []string
 	if t.Type == string(schema.TypeEvolve) {
@@ -320,7 +307,7 @@ func (l *Launcher) loopSpec(deps deps.Deps, ticket tickets.Address, one ralphloo
 	if agentKind == agent.AgentCodex {
 		extraDirs = append(extraDirs, l.Projects.CodexRoots(ticket.Project, vars...)...)
 	}
-	extraDirs = append(extraDirs, pnpmDirs(cwd, l.Projects.ServerEnv(), vars, deps.SessionHomes.Claude)...)
+	extraDirs = append(extraDirs, deps.PnpmDirs(cwd, l.Projects.ServerEnv(), vars, d.SessionHomes.Claude)...)
 	resumeID := one.ResumeSessionID
 	if agentKind == agent.AgentCodex && !l.CodexRolloutExists(cwd, resumeID) {
 		resumeID = ""
@@ -328,9 +315,10 @@ func (l *Launcher) loopSpec(deps deps.Deps, ticket tickets.Address, one ralphloo
 	agentsCfg := l.Projects.AgentsConfig(ticket.Project)
 	args := agentargs.AgentArgs(agentKind, cwd, one.ScratchDir, ticket.Epic, one.Model, one.Effort, agentsCfg.CodexPassEnvOn(), extraDirs...)
 	args = withContextNote(args, agentKind, t.Type)
-	args = harness.WritableDirectoryArgs(agentrunner.Kind(agentKind), args, agentsCfg.WritableDirectories, deps.SessionHomes.Claude, deps.SessionHomes.Codex, cwd)
+	args = harness.WritableDirectoryArgs(agentrunner.Kind(agentKind), args, agentsCfg.WritableDirectories, d.SessionHomes.Claude, d.SessionHomes.Codex, cwd)
 	prompt := srvrecovery.LaunchPrompt(agentKind, srvrecovery.LaunchSkill(t), ticket.String())
-	args, noteFile, err := l.applyLaunchNote(ticket, launchNote(t, cwd), agentKind == agent.AgentCodex, args)
+	note := strings.TrimSpace(launchNote(t, cwd) + "\n\n" + one.RebaseNote)
+	args, noteFile, err := l.applyLaunchNote(ticket, note, agentKind == agent.AgentCodex, args)
 	if err != nil {
 		return agentrunner.StartOptions{}, "", err
 	}

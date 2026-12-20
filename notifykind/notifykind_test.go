@@ -26,6 +26,19 @@ func TestCatalog_SeventeenUniqueLowercaseIDs(t *testing.T) {
 	}
 }
 
+func TestCatalog_EpicPausedHintCoversRebaseFailureAndRefusedPush(t *testing.T) {
+	want := "An epic is blocked from merging, its rebase on main failed, or its push was refused"
+	for _, k := range All() {
+		if k.ID == EpicPaused {
+			if k.Hint != want {
+				t.Errorf("hint = %q, want %q", k.Hint, want)
+			}
+			return
+		}
+	}
+	t.Errorf("no %s row", EpicPaused)
+}
+
 func TestCatalog_OnlyLongTicketIsUncheckedByDefault(t *testing.T) {
 	var unchecked []string
 	for _, k := range All() {

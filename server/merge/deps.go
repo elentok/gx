@@ -68,6 +68,8 @@ type Deps struct {
 	// SavedLoginHold reports whether addr's saved run is in a Login hold, which
 	// the reclaim will keep. It answers only before that reclaim.
 	SavedLoginHold func(addr tickets.Address) bool
+	// StopForRebase stops one run for a rebase (runs.Stopper.StopForRebase).
+	StopForRebase func(runs.TrackedRun) error
 }
 
 // New builds the wired Reconciler, Landing and Merger.

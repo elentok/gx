@@ -69,16 +69,97 @@ func conflictWork(cfg WorkerConfig, address string) error {
 	return finishTicket(cfg, address)
 }
 
+// BehaviourResolveFail, set in WorkerConfig.Behaviour under ResolveFailKey of a
+// branch, makes the merge-conflict agent leave that branch's conflict in place
+// and exit non-zero.
+const BehaviourResolveFail = "resolve-fail"
+
+// ResolveFailKey is the Behaviour key for the conflict on branch (the feature
+// branch, or a ticket's iteration branch).
+func ResolveFailKey(branch string) string { return ResolveConflictAddress + ":" + branch }
+
+// rebaseStopDir returns the rebase state directory of the current directory's
+// worktree, or "" when no rebase is stopped.
+func rebaseStopDir() string {
+	for _, name := range []string{"rebase-merge", "rebase-apply"} {
+		out, err := git(".", "rev-parse", "--git-path", name)
+		if err != nil {
+			continue
+		}
+		dir := strings.TrimSpace(out)
+		if _, err := os.Stat(dir); err == nil {
+			return dir
+		}
+	}
+	return ""
+}
+
 // ResolvingConflict reports whether text prompts the merge-conflict skill (with
-// the "/" or "$" prefix) while a cherry-pick is stopped in the current
-// directory. Any other state keeps the fake's ordinary handling of the prompt.
+// the "/" or "$" prefix) while a cherry-pick or rebase is stopped in the
+// current directory. Any other state keeps the fake's ordinary handling of the
+// prompt.
 func ResolvingConflict(text string) bool {
 	skill := strings.TrimLeft(strings.TrimSpace(text), "/$")
 	if skill != ConflictSkill {
 		return false
 	}
-	_, err := git(".", "rev-parse", "-q", "--verify", "CHERRY_PICK_HEAD")
-	return err == nil
+	if _, err := git(".", "rev-parse", "-q", "--verify", "CHERRY_PICK_HEAD"); err == nil {
+		return true
+	}
+	return rebaseStopDir() != ""
+}
+
+// stoppedBranch is the branch the current directory's stop is on: HEAD is
+// detached during a rebase, so that case reads the rebase's head-name.
+func stoppedBranch() string {
+	if out, err := git(".", "symbolic-ref", "-q", "--short", "HEAD"); err == nil {
+		return strings.TrimSpace(out)
+	}
+	if dir := rebaseStopDir(); dir != "" {
+		if raw, err := os.ReadFile(filepath.Join(dir, "head-name")); err == nil {
+			return strings.TrimPrefix(strings.TrimSpace(string(raw)), "refs/heads/")
+		}
+	}
+	return ""
+}
+
+// ResolveConflict is the merge-conflict agent's turn: it fails when cfg says so
+// for the stopped branch, else resolves a stopped rebase or cherry-pick.
+func ResolveConflict(cfg WorkerConfig) error {
+	if branch := stoppedBranch(); cfg.Behaviour[ResolveFailKey(branch)] == BehaviourResolveFail {
+		return fmt.Errorf("agentfake: told to leave the conflict on %s unresolved", branch)
+	}
+	if rebaseStopDir() != "" {
+		return resolveRebase()
+	}
+	return ResolveCherryPick()
+}
+
+// resolveRebase resolves each conflicted file and continues the rebase until it
+// is done.
+func resolveRebase() error {
+	for range 10 {
+		if rebaseStopDir() == "" {
+			return nil
+		}
+		files, err := git(".", "diff", "--name-only", "--diff-filter=U")
+		if err != nil {
+			return err
+		}
+		for f := range strings.FieldsSeq(files) {
+			if err := os.WriteFile(f, []byte("resolved\n"), 0o644); err != nil {
+				return err
+			}
+			if _, err := git(".", "add", f); err != nil {
+				return err
+			}
+		}
+		args := append(append([]string{"-c", "core.editor=true"}, gitIdentity...), "rebase", "--continue")
+		if _, err := git(".", args...); err != nil && rebaseStopDir() == "" {
+			return err
+		}
+	}
+	return fmt.Errorf("agentfake: rebase still stopped after 10 steps")
 }
 
 // ResolveCherryPick resolves each conflicted file and continues the cherry-pick

@@ -345,6 +345,7 @@ var Scenarios = map[string]scenario{
 	"pr-flow-ci-failing":          spec.PRFlowCIFailing(),
 	"pr-flow-merge-blocked":       spec.PRFlowMergeBlocked(),
 	"pr-flow-awaiting":            spec.PRFlowAwaiting(),
+	"rebase-on-main":              rebaseOnMain(),
 	"pr-flow-merge-project":       spec.PRFlowMergeProject(),
 	"answer-finished":             spec.AnswerFinished,
 	"keep-worktree":               spec.KeepWorktree,

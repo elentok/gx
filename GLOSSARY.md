@@ -167,7 +167,9 @@ carries a **Pause reason** that says why. Three levels:
   scheduling everything else, then waits and notifies, releasing its slot in the epic-level
   concurrency cap, rather than exiting. It shows the reason of its first Paused ticket (by ID) and
   "+N more". A merge-blocked epic shows "Paused: merge blocked". A **Deadlocked** epic shows
-  "Deadlocked" and means a dependency cycle only. A **Waiting** epic is never Paused. A person resumes the ticket, never the epic, and there is no manual
+  "Deadlocked" and means a dependency cycle only. A rebase is a pause kind too: while the epic's
+  `rebase_state` is set it is Paused, even with runnable work left, as "Rebasing on main" or
+  "Rebase on main failed", and nothing is claimed. A **Waiting** epic is never Paused. A person resumes the ticket, never the epic, and there is no manual
   epic pause.
 - The **queue** is Paused when no new ticket starts. See **Finish and pause**.
 
@@ -1031,6 +1033,12 @@ trunk**, a git error, a branch that still needs a rebase after the merge-ticket 
 a **Dirty trunk** the person chooses: set the clashing files aside and restore them, or commit or
 discard them first (`dirty-trunk`). A person fixes the cause and merges again.
 _Avoid_: merge failed, root paused (the server's internal name for the same event).
+
+**Rebase on main** — an impl-epic action that moves the feature branch and its ticket branches onto
+the current trunk tip while the epic runs. The epic is Paused ("Rebasing on main") for its
+duration. If it fails the epic stays Paused as "Rebase on main failed" until the person chooses
+"Try again" or "Resume without rebasing".
+_Avoid_: Merging (that is the end-of-epic **Merge ticket** flow).
 
 **Merging** — an epic state: every ticket is done or cancelled except an open or claimed **Merge
 ticket**, so an agent is rebasing the branch before the server merges it.

@@ -35,6 +35,9 @@ type FakeGH struct {
 	// origin only. It may fill State's PR merge commits: the state file is
 	// written again after it.
 	OriginSetup func(git Git, repo string) error
+	// RefusePushes names branches origin rejects pushes to. Pushes after seeding
+	// are logged either way (ghfake.ReadPushLog).
+	RefusePushes []string
 }
 
 // prCheck is a check of PR 412's head; status is "COMPLETED" or "IN_PROGRESS".

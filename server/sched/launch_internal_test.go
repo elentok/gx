@@ -14,6 +14,7 @@ import (
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/agent/agentargs"
+	"github.com/elentok/gx/ralphloop/deps"
 	"github.com/elentok/gx/server/broker"
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/runs"
@@ -57,7 +58,7 @@ func TestPnpmDirs_ReadsTheLaunchEnv(t *testing.T) {
 		{"row moves it", []string{"PNPM_HOME=/row"}, []string{"/row"}},
 		{"empty row", []string{"PNPM_HOME="}, []string{filepath.Join("/home/me", ".local", "share", "pnpm")}},
 	} {
-		got := pnpmDirs(cwd, server, tc.launch, "/home/me")
+		got := deps.PnpmDirs(cwd, server, tc.launch, "/home/me")
 		if runtime.GOOS == "darwin" && tc.name == "empty row" {
 			tc.want = []string{filepath.Join("/home/me", "Library", "pnpm")}
 		}

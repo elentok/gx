@@ -140,6 +140,12 @@ func RebaseOnto(dir, onto, from string) (string, error) {
 	return run.JoinOutput(stdout, stderr), err
 }
 
+// ConflictedFiles lists the unmerged files in dir, none when git fails.
+func ConflictedFiles(dir string) []string {
+	out, _, _ := run.Exec(dir, []string{"diff", "--name-only", "--diff-filter=U"})
+	return strings.Fields(out)
+}
+
 func isIndexLockBusyErr(err error, output string) bool {
 	if err == nil {
 		return false

@@ -51,7 +51,7 @@ var catalog = []Kind{
 	{OneOffResult, "One-off result", "The result of a succeeded one-off ticket", true},
 	{ConflictResolutionStarted, "Conflict resolution started", "A merge conflict got its own resolution ticket", true},
 	{EpicComplete, "Epic complete", "An epic finished or was merged", true},
-	{EpicPaused, "Epic paused", "An epic is blocked from merging", true},
+	{EpicPaused, "Epic paused", "An epic is blocked from merging, its rebase on main failed, or its push was refused", true},
 	{ProgressUpdate, "Progress update", "Progress while an epic runs", true},
 	{LongTicket, "Long ticket", "A ticket ran for many turns", false},
 	{BudgetAndUsage, "Budget and usage", "Soft and hard limit, extra usage and the daily summary", true},

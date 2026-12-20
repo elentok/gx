@@ -26,6 +26,8 @@ import (
 	"github.com/elentok/gx/server/queue"
 	srvrecovery "github.com/elentok/gx/server/recovery"
 	"github.com/elentok/gx/server/runs"
+	"github.com/elentok/gx/server/sched/rebaseguard"
+	"github.com/elentok/gx/server/sched/rebasenote"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/oneoff"
@@ -55,6 +57,10 @@ type claimed struct {
 func (l *Launcher) claim(root queue.RootRef, queued tickets.Address, t tickets.Ticket, repo string, agentKind agent.AgentKind, epics []tickets.Epic) (*claimed, error) {
 	ticket := tickets.Address{Project: queued.Project, Epic: queued.Epic, ID: t.Identifier}
 	ticketAddr := ticket.String()
+	// Before the claim clears an answered question: a refused ticket keeps its state.
+	if rebaseguard.Check(l.Projects.Epics, ticket) != nil {
+		return nil, nil
+	}
 	// The project dir, not the store root: the run log, merge lock and
 	// conflict-resolution tickets all live under <project>/<epic>.
 	dir, err := l.Projects.Dir(queued.Project)
@@ -74,6 +80,9 @@ func (l *Launcher) claim(root queue.RootRef, queued tickets.Address, t tickets.T
 		return nil, fmt.Errorf("base for %s: %w", ticketAddr, err)
 	}
 	answered := AnsweredSession(t)
+	if storeDir, derr := l.Projects.Dir(ticket.Project); answered == "" && derr == nil {
+		answered = rebasenote.Session(storeDir, ticket, t) // a rebase-stopped ticket resumes its recorded session
+	}
 	if err := ticketops.ClaimWithBase(t.Path, resolvedBase); err != nil {
 		return nil, fmt.Errorf("claim %s: %w", ticketAddr, err)
 	}
@@ -130,12 +139,11 @@ func (l *Launcher) WaitLaunches() { l.launching.Wait() }
 
 // handBackStopped gives a launch the server's stop cut off its claim back, as
 // reclaim does for an empty claim after a restart. Its worktree and agent are
-// already gone.
-func (l *Launcher) handBackStopped(ticket tickets.Address, ticketPath string) {
+// already gone. A launch the rebase guard refused is handed back the same way.
+func (l *Launcher) handBackStopped(ticket tickets.Address, ticketPath, reason string) {
 	if noLongerClaimedJudge(ticketPath) {
 		return
 	}
-	const reason = "server stopped during launch"
 	if err := ticketlog.StartOver(ticketPath, time.Now(), reason, ""); err != nil {
 		l.Log.Warn("hand back stopped launch", "ticket", ticket.String(), "err", err)
 		return
@@ -222,7 +230,11 @@ func (l *Launcher) launchClaimed(c *claimed) (launched bool, err error) {
 		dropReservation(l, ticketAddr, entry.StartedAt)
 		if ctx.Err() != nil {
 			// A stop is not a failure: nothing pauses and nothing is published.
-			l.handBackStopped(ticket, t.Path)
+			l.handBackStopped(ticket, t.Path, "server stopped during launch")
+			return false, nil
+		}
+		if errors.Is(err, rebaseguard.ErrRefused) {
+			l.handBackStopped(ticket, t.Path, "epic is rebasing")
 			return false, nil
 		}
 		// Handing the claim back would make the next tick retry the same failure
@@ -301,6 +313,20 @@ func (l *Launcher) prepareAndLaunch(
 		return runs.Run{}, ralphloop.IterationWorktree{}, err
 	}
 	prepared(wt)
+	storeDir, err := l.Projects.Dir(ticket.Project)
+	if err == nil {
+		// A judge's checkout is a fixed commit, never a WIP one.
+		var rl rebasenote.Launch
+		if rl, err = rebasenote.BeforeLaunch(storeDir, ticket, wt.Path, !isJudge(one.Ticket)); err == nil {
+			one.RebaseNote, one.ResumePrompt = rl.Texts(one.Ticket, one.ResumeSessionID != "")
+		}
+	}
+	if err != nil {
+		if derr := mode.Discard(deps, *one, wt); derr != nil {
+			err = errors.Join(err, fmt.Errorf("discard worktree: %w", derr))
+		}
+		return runs.Run{}, ralphloop.IterationWorktree{}, err
+	}
 	var run runs.Run
 	if isJudge(one.Ticket) {
 		// No Ref means no git, which saves no commit.
@@ -315,6 +341,7 @@ func (l *Launcher) prepareAndLaunch(
 		}
 		return runs.Run{}, ralphloop.IterationWorktree{}, err
 	}
+	rebasenote.Remove(storeDir, ticket)
 	return run, wt, nil
 }
 
@@ -628,7 +655,8 @@ type runContext struct {
 func (l *Launcher) settleRun(rc runContext, err error) {
 	deps, root, mode, one, wt, run, ticketAddr := rc.deps, rc.root, rc.mode, rc.one, rc.wt, rc.run, rc.ticketAddr
 	// Nothing ended: the run stays tracked as it is for the next server.
-	if errors.Is(err, supervise.ErrServerStopping) {
+	// A relaunch the rebase guard refused leaves the run as it is too: no pause.
+	if errors.Is(err, supervise.ErrServerStopping) || errors.Is(err, rebaseguard.ErrRefused) {
 		return
 	}
 	defer l.Guards.Kick()

@@ -9,6 +9,7 @@ import (
 	"github.com/elentok/gx/git/history"
 	"github.com/elentok/gx/ralphloop/notify"
 	"github.com/elentok/gx/server/broker"
+	harnesschoice "github.com/elentok/gx/server/harness"
 	"github.com/elentok/gx/server/index"
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/queue"
@@ -38,8 +39,11 @@ type Merger struct {
 	settings *settings.Holder
 	rec      *Reconciler
 	landing  *Landing
+	harness  *harnesschoice.Harness
 
 	savedLoginHold func(tickets.Address) bool
+
+	rebase rebaseState
 
 	mergeTargets mergeTargetCache
 	projectRepos projectRepoCache
@@ -51,8 +55,9 @@ func NewMerger(d Deps, rec *Reconciler, landing *Landing) *Merger {
 	return &Merger{
 		host: d.Host, log: d.Log, cfg: d.Dirs, idx: d.Idx, projects: d.Projects, queue: d.Queue,
 		oneOffs: d.OneOffs, events: d.Events, writer: d.Writer, chat: d.Chat, registry: d.Registry,
-		guards: d.Guards, settings: d.Settings, rec: rec, landing: landing,
+		guards: d.Guards, settings: d.Settings, rec: rec, landing: landing, harness: d.Harness,
 		mergeInto: history.MergeBranchInto, savedLoginHold: d.SavedLoginHold,
+		rebase: rebaseState{hooks: RebaseHooks{StopRun: d.StopForRebase}},
 	}
 }
 

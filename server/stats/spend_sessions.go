@@ -58,9 +58,9 @@ func (s *Stats) sessionsOfBar(out *statsspend.Spend, v *spendView, win *statsspe
 	sessions := &statsspend.Sessions{Start: start, End: end}
 	rolled := rollUp(v, harness, win.Harness, at, found)
 	s.nameRows(rolled)
-	sessions.Rows = make([]statsspend.Session, len(rolled))
+	sessions.Rows = make([]statsspend.SpendSession, len(rolled))
 	for i, r := range rolled {
-		sessions.Rows[i] = r.Session
+		sessions.Rows[i] = r.SpendSession
 		sessions.Dollars += r.Dollars
 	}
 	sort.Slice(sessions.Rows, func(i, j int) bool {
@@ -100,7 +100,7 @@ func (s *Stats) loadBar(win *statsspend.Window, at time.Time, req barRequest) (s
 // sessionRow is one session row and what its name resolver sees of it.
 // ref is nil for the unnamed "Unknown sessions" row.
 type sessionRow struct {
-	statsspend.Session
+	statsspend.SpendSession
 	ref *sessionRef
 }
 
@@ -120,7 +120,7 @@ func rollUp(v *spendView, harness, harnessName string, at time.Time, found []spe
 	}
 	rows := make([]sessionRow, 0, len(byRoot))
 	for root, acc := range byRoot {
-		row := sessionRow{Session: statsspend.Session{ID: root, Dollars: acc.dollars, Latest: acc.latest, Group: acc.group(), Steps: acc.stepList()}}
+		row := sessionRow{SpendSession: statsspend.SpendSession{ID: root, Dollars: acc.dollars, Latest: acc.latest, Group: acc.group(), Steps: acc.stepList()}}
 		if root == "" {
 			row.Name, row.Group = unknownSessions, harnessName
 		} else {

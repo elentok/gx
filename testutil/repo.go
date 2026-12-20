@@ -394,6 +394,12 @@ func MustGitExported(t *testing.T, dir string, args ...string) {
 
 func mustRun(t *testing.T, dir, name string, args ...string) {
 	t.Helper()
+	runOutput(t, dir, name, args...)
+}
+
+// runOutput runs a command and returns its combined output, failing the test on error.
+func runOutput(t *testing.T, dir, name string, args ...string) string {
+	t.Helper()
 	cmd := exec.Command(name, args...)
 	cmd.Dir = dir
 	cmd.Env = os.Environ()
@@ -401,4 +407,5 @@ func mustRun(t *testing.T, dir, name string, args ...string) {
 	if err != nil {
 		t.Fatalf("run %s %v in %s: %v\n%s", name, args, dir, err, out)
 	}
+	return string(out)
 }

@@ -341,6 +341,9 @@ func (s *Epics) epicListRow(project string, e tickets.Epic, qidx queueIndex) wir
 			row.Actions = append([]wire.CardAction{n.Action}, n.More...)
 		}
 		s.decoratePR(&row, root, e)
+		if r := rebaseReason(e); r != "" {
+			row.Reason = r
+		}
 		if w := removedWords(row.Removed, row.State); w != "" {
 			row.StatusWords = w
 		}

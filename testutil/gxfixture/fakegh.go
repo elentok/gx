@@ -56,9 +56,11 @@ func (f fakeGH) addOrigin(repo string, sc *spec.FakeGH) error {
 		}
 	}
 	if sc.MergedFile != "" {
-		return f.mergeOnOrigin(repo, sc.MergedFile)
+		if err := f.mergeOnOrigin(repo, sc.MergedFile); err != nil {
+			return err
+		}
 	}
-	return nil
+	return ghfake.InstallPushLog(f.origin(), sc.RefusePushes)
 }
 
 func (f fakeGH) writeState(sc *spec.FakeGH) error {

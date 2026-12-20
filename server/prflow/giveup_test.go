@@ -173,6 +173,25 @@ func TestTryAgain_RefusesAnEpicWithNeitherPause(t *testing.T) {
 	}
 }
 
+func TestTryAgain_RefusesARebasingEpicAndChangesNothing(t *testing.T) {
+	f := openRig(t, "")
+	fields := map[string]any{"land_block_kind": "ci-failing", "land_block_reason": "CI failing: build", "rebase_state": "rebasing", "rebase_reason": "Rebasing on main"}
+	if err := epicstamp.OverwriteEpicFields(f.EpicDir(), fields); err != nil {
+		t.Fatal(err)
+	}
+	f.Rescan(t)
+	if res := tryAgain(t, f); !res.Refused || res.Reason != wire.ReasonNotPaused {
+		t.Fatalf("result = %+v, want a not-paused refusal", res)
+	}
+	e := tickets.LoadEpicTicketMD(f.EpicDir())
+	if e.MergeBlockKind != "ci-failing" || e.RebaseState != "rebasing" || e.RebaseReason != "Rebasing on main" {
+		t.Errorf("fields = %q %q %q, want all untouched", e.MergeBlockKind, e.RebaseState, e.RebaseReason)
+	}
+	if n := len(entriesOf(t, f, prflow.KindTryAgainReset)); n != 0 {
+		t.Errorf("reset entries = %d, want none", n)
+	}
+}
+
 func TestTryAgain_PRTextFailedStartsANewPRTextTicket(t *testing.T) {
 	f := openRig(t, "")
 	if err := epicstamp.OverwriteEpicFields(f.EpicDir(), map[string]any{"land_block_kind": "pr-text-failed", "land_block_reason": "no Title:"}); err != nil {

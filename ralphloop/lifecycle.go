@@ -12,6 +12,7 @@ import (
 
 	"github.com/elentok/gx/ralphloop/agent/agentskill"
 	"github.com/elentok/gx/ralphloop/deps"
+	"github.com/elentok/gx/ralphloop/merge"
 	"github.com/elentok/gx/ralphloop/supervise"
 	"github.com/elentok/gx/ralphloop/supervise/startprompt"
 	"github.com/elentok/gx/ralphloop/ticketops"
@@ -122,6 +123,8 @@ type OneIteration struct {
 	// ResumePrompt replaces the skill prompt of a launch that resumes; a cold
 	// start keeps the skill prompt.
 	ResumePrompt string
+	// RebaseNote is extra launch-note text for a cold start after a rebase.
+	RebaseNote string
 	// Context cancels the launch's dependency install; nil means
 	// context.Background().
 	Context context.Context
@@ -336,7 +339,8 @@ func runnerName(d deps.Deps) string {
 // gives up and lets the caller pause the ticket. It outlasts a whole conflict
 // resolution (conflictResolutionTimeoutMs) by the lock holder, plus its own.
 // Time the holder spends in a Login hold does not count: a hold has no limit.
-const mergeDeferCap = 2*conflictResolutionTimeoutMs*time.Millisecond + 10*time.Minute
+// The value lives in ralphloop/merge so a rebase's lock wait shares it.
+const mergeDeferCap = merge.MergeDeferCap
 
 // WaitIterationFinished blocks until the agent in session s has really
 // finished its turn, the way the in-process loop does: a first idle/done is

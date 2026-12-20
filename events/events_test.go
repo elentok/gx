@@ -18,6 +18,25 @@ func TestValidate_KindRequiredOnFailureAndRecoveryEvents(t *testing.T) {
 	}
 }
 
+func TestRebaseEvents_AreNotKindRequired(t *testing.T) {
+	want := map[Type]string{
+		RebaseStarted: "rebase-started", RebaseStep: "rebase-step", RebaseConflict: "rebase-conflict",
+		RebaseTicketOldBase: "rebase-ticket-old-base", RebaseFinished: "rebase-finished",
+		RebaseFailed: "rebase-failed", RebasePushRefused: "rebase-push-refused", RebaseAbandoned: "rebase-abandoned",
+	}
+	for typ, code := range want {
+		if string(typ) != code {
+			t.Errorf("%q has code %q", code, typ)
+		}
+		if KindRequired(typ) {
+			t.Errorf("KindRequired(%q) = true", typ)
+		}
+		if err := Validate(typ, ""); err != nil {
+			t.Errorf("Validate(%q, \"\") = %v", typ, err)
+		}
+	}
+}
+
 func TestValidate_KindOptionalOnOtherEvents(t *testing.T) {
 	if err := Validate(IterationStarted, ""); err != nil {
 		t.Errorf("Validate(iteration-started, \"\") = %v", err)

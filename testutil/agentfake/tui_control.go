@@ -82,8 +82,8 @@ const (
 	// until that file exists: a registry that stays broken however often gx
 	// refreshes, until a test fixes it.
 	TUIUnknownUntilFileEnv = "GX_AGENTFAKE_TUI_UNKNOWN_UNTIL_FILE"
-	// TUIPromptLogEnv, a path, gets one JSON line {"cwd","text"} per prompt the
-	// session receives at idle.
+	// TUIPromptLogEnv, a path, gets one JSON line {"cwd","text","session"} per
+	// prompt the session receives at idle; ReadPromptLog reads it back.
 	TUIPromptLogEnv = "GX_AGENTFAKE_TUI_PROMPT_LOG"
 	// TUIRefuseFileEnv, a path, makes a rate-limited session refuse its next
 	// prompt again for as long as that file exists.

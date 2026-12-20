@@ -218,6 +218,17 @@ func (c *ServerChat) EpicPause(project string, override *ServerChatConfig, epic,
 	}
 }
 
+// RebaseFailed notifies that epic's rebase on main failed, with reason.
+func (c *ServerChat) RebaseFailed(project string, override *ServerChatConfig, epic, reason string) {
+	c.EpicPause(project, override, epic, "Rebase on main failed", reason)
+}
+
+// RebasePushRefused notifies that the push after epic's rebase was refused.
+// The epic resumes, so the text never calls it paused.
+func (c *ServerChat) RebasePushRefused(project string, override *ServerChatConfig, epic, reason string) {
+	c.EpicPause(project, override, epic, "Rebase on main: push refused", reason)
+}
+
 // FinishSink is the EventSink the server's finish path reports through for
 // one ticket. It forwards only what the server cannot see from the outcome: a
 // conflict resolution starting, and the resolution child pausing. The ticket's

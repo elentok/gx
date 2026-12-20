@@ -79,7 +79,7 @@ func rowSum(s *statsspend.Sessions) float64 {
 	return sum
 }
 
-func rowOf(t *testing.T, s *statsspend.Sessions, id string) statsspend.Session {
+func rowOf(t *testing.T, s *statsspend.Sessions, id string) statsspend.SpendSession {
 	t.Helper()
 	for _, r := range s.Rows {
 		if r.ID == id {
@@ -87,7 +87,7 @@ func rowOf(t *testing.T, s *statsspend.Sessions, id string) statsspend.Session {
 		}
 	}
 	t.Fatalf("no row %q in %+v", id, s.Rows)
-	return statsspend.Session{}
+	return statsspend.SpendSession{}
 }
 
 func TestSessionsRead_OneRowPerSessionWithSubagentsAndUnknownRolledUp(t *testing.T) {

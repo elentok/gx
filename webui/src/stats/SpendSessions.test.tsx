@@ -2,7 +2,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import { afterEach, expect, test, vi } from "vitest"
 import type { Device } from "../useWide"
 import type { Window } from "../generated/server"
-import type { Session, Sessions } from "../generated/statsspend"
+import type { SpendSession, Sessions } from "../generated/statsspend"
 import type { BarRef, FetchSessions, FetchSpend } from "./spend"
 import { gatewayWindow, renderSpend, spendOf, spendWindow } from "./spend.testutil"
 
@@ -22,7 +22,7 @@ const withBar = (over: Partial<Window> = {}) =>
     ...over,
   })
 
-const row = (over: Partial<Session> = {}): Session => ({
+const row = (over: Partial<SpendSession> = {}): SpendSession => ({
   id: "s1",
   name: "Fix the login",
   link: "#/t/gx:login/01",
@@ -33,7 +33,9 @@ const row = (over: Partial<Session> = {}): Session => ({
   ...over,
 })
 
-const sessionsOf = (rows: Session[] = [row(), row({ id: "", name: "", link: "", dollars: 5.4 })]) =>
+const sessionsOf = (
+  rows: SpendSession[] = [row(), row({ id: "", name: "", link: "", dollars: 5.4 })],
+) =>
   ({
     start: new Date(barAt).toISOString(),
     end: new Date(barAt + 15 * MIN).toISOString(),
@@ -189,7 +191,7 @@ test("the read passes the active group and step filters", async () => {
   expect(fetchSessions.mock.calls[0][0]).toMatchObject({ group: "Chat", stepKey: "implement" })
 })
 
-const open = async (rows: Session[], opts: Parameters<typeof show>[1] = {}) => {
+const open = async (rows: SpendSession[], opts: Parameters<typeof show>[1] = {}) => {
   const view = await show(withBar(), { ...opts, sessions: sessionsOf(rows) })
   fireEvent.click(view.bar)
   await screen.findAllByTestId("spend-session-row")

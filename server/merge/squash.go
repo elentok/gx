@@ -18,7 +18,7 @@ import (
 // starts, so it resolves conflicts once. dir is the feature worktree. A rebase
 // in progress there (a relaunched ticket) leaves the branch alone: moving it
 // makes `git rebase --continue` fail at its end.
-func squashForAgent(project string, o ralphloop.OneIteration, dir string, mergeTarget func() (string, error)) error {
+func squashForAgent(project string, o ralphloop.OneIteration, dir string, mergeTarget func() (string, error), lockDirOf func(string) (string, error)) error {
 	busy, err := history.RebaseInProgress(dir)
 	if err != nil || busy {
 		return err
@@ -35,7 +35,7 @@ func squashForAgent(project string, o ralphloop.OneIteration, dir string, mergeT
 	if err != nil {
 		return err
 	}
-	if err := squashEpic(info.Repo, epics, o.Epic, target); err != nil {
+	if err := squashEpic(info.Repo, epics, o.Epic, target, lockDirOf); err != nil {
 		return err
 	}
 	// A merge ticket a person added names no starting point yet. A pull
@@ -76,12 +76,21 @@ func startingPointNote(target, point string) string {
 // squashEpic squashes the epic's branch before the server moves target to it
 // (ADR 0055). An epic with a pull request keeps its commits. epics must come
 // from tickets.LoadResolved, which sets the names a squash saves tips under.
-func squashEpic(repo git.Repo, epics []tickets.Epic, name, target string) error {
+// While the epic has a rebase marker nothing is squashed: the rebase owns the
+// branch. lockDirOf maps an epic path to its merge lock dir.
+func squashEpic(repo git.Repo, epics []tickets.Epic, name, target string, lockDirOf func(string) (string, error)) error {
 	var epic *tickets.Epic
 	if i := slices.IndexFunc(epics, func(e tickets.Epic) bool { return e.Name == name }); i >= 0 {
 		epic = &epics[i]
-		// Read again: a pull request may be stamped after epics were loaded.
-		if tickets.LoadEpicAt(epic.Path).PRNumber != 0 {
+		lockDir, err := lockDirOf(epic.Path)
+		if err != nil {
+			return err
+		}
+		if rebasing, err := rlmerge.RebaseInProgress(lockDir); err != nil || rebasing {
+			return err
+		}
+		// Read again: a pull request or a rebase may be stamped after epics were loaded.
+		if fresh := tickets.LoadEpicAt(epic.Path); fresh.PRNumber != 0 || fresh.RebaseState != "" {
 			return nil
 		}
 	}

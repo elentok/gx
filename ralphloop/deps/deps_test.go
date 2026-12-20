@@ -321,6 +321,76 @@ func TestRebaseOntoOrAbort_ConflictNamesTheConflictingFiles(t *testing.T) {
 	}
 }
 
+// featureRebase builds the rebase of testutil's feature repo.
+func featureRebase(t *testing.T, conflict, wip bool) (FeatureRebase, testutil.FeatureRebaseRepo) {
+	t.Helper()
+	repo := testutil.NewFeatureRebaseRepo(t, conflict, wip)
+	return FeatureRebase{Dir: repo.Dir, OldBase: repo.Base, Trunk: repo.Trunk}, repo
+}
+
+func TestRebaseFeatureBranch_CleanKeepsCommitsAndUndoesTheWip(t *testing.T) {
+	t.Parallel()
+	r, _ := featureRebase(t, false, true)
+	if err := RebaseFeatureBranch(r); err != nil {
+		t.Fatal(err)
+	}
+	gitOut := func(args ...string) string { return testutil.GitOutput(t, r.Dir, args...) }
+	msg := gitOut("log", "-1", "--format=%B")
+	if !strings.Contains(msg, "Ralph-Loop-Ticket: 01") || strings.Contains(msg, "WIP") {
+		t.Errorf("tip = %q, want the feature commit with its ticket line", msg)
+	}
+	if got := gitOut("rev-parse", "HEAD~1"); got != r.Trunk {
+		t.Errorf("HEAD~1 = %s, want trunk %s", got, r.Trunk)
+	}
+	if _, err := os.Stat(filepath.Join(r.Dir, "wip.txt")); err != nil {
+		t.Errorf("wip.txt lost: %v", err)
+	}
+}
+
+func TestRebaseFeatureBranch_TipWithoutTheTrailerIsLeftAlone(t *testing.T) {
+	t.Parallel()
+	r, _ := featureRebase(t, false, false)
+	if err := RebaseFeatureBranch(r); err != nil {
+		t.Fatal(err)
+	}
+	if got := testutil.GitOutput(t, r.Dir, "log", "-1", "--format=%s"); got != "Add shared.txt on feature" {
+		t.Errorf("tip = %q, want the feature commit kept", got)
+	}
+}
+
+func TestRebaseFeatureBranch_ConflictResolvedByTheAgent(t *testing.T) {
+	t.Parallel()
+	r, _ := featureRebase(t, true, true)
+	r.Resolve = func() error { testutil.ResolveRebaseConflict(t, r.Dir); return nil }
+	if err := RebaseFeatureBranch(r); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(r.Dir, "shared.txt")); string(got) != "resolved\n" {
+		t.Errorf("shared.txt = %q, want the resolution", got)
+	}
+	if got := testutil.GitOutput(t, r.Dir, "log", "-1", "--format=%s"); got != "Add shared.txt on feature" {
+		t.Errorf("tip = %q, want the feature commit with the WIP undone", got)
+	}
+}
+
+func TestRebaseFeatureBranch_UnresolvedConflictAbortsTheRebase(t *testing.T) {
+	t.Parallel()
+	r, repo := featureRebase(t, true, true)
+	r.Resolve = func() error { return nil }
+	err := RebaseFeatureBranch(r)
+	if err == nil || !strings.Contains(err.Error(), "shared.txt") {
+		t.Fatalf("err = %v, want one naming shared.txt", err)
+	}
+	for _, d := range []string{"rebase-merge", "rebase-apply"} {
+		if _, statErr := os.Stat(filepath.Join(r.Dir, ".git", d)); statErr == nil {
+			t.Errorf(".git/%s left behind", d)
+		}
+	}
+	if got := testutil.GitOutput(t, r.Dir, "rev-parse", "HEAD"); got != repo.After {
+		t.Errorf("feature HEAD = %s, want the saved tip %s", got, repo.After)
+	}
+}
+
 func writeSetupConfig(t *testing.T, path, setup string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

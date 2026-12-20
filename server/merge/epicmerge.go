@@ -316,6 +316,8 @@ func epicMergeRefusal(root queue.RootRef, e tickets.Epic, repo string) *wire.Que
 	switch {
 	case !tickets.LoadEpicTicketMD(e.Path).MergedAt.IsZero():
 		r = queue.Refusal(wire.ReasonAlreadyMerged, root.String()+" is already merged")
+	case tickets.LoadEpicAt(e.Path).RebaseState != "":
+		r = queue.Refusal(wire.ReasonEpicNotOpen, root.String()+" is rebasing on main; merge after the rebase")
 	case slices.ContainsFunc(e.Tickets, func(t tickets.Ticket) bool { return pendingMerge(e, t) }):
 		r = queue.Refusal(wire.ReasonMergePending, root.String()+" already has a merge ticket pending")
 	case !schedule.AllDone(e):

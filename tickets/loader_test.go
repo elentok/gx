@@ -425,6 +425,26 @@ func TestLoad_PRFields(t *testing.T) {
 	}
 }
 
+func TestLoad_RebaseFields(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "with", "ticket.md"), "---\nstatus: open\nrebase_state: rebasing\nrebase_reason: Rebasing on main\nrebase_push: pending\n---\n# E\n")
+	writeFile(t, filepath.Join(dir, "without", "ticket.md"), "---\nstatus: open\n---\n# E\n")
+
+	epics, err := Load(dir)
+	if err != nil || len(epics) != 2 {
+		t.Fatalf("Load = %v, %v", epics, err)
+	}
+	for _, e := range epics {
+		want := [3]string{}
+		if e.Name == "with" {
+			want = [3]string{"rebasing", "Rebasing on main", "pending"}
+		}
+		if got := [3]string{e.RebaseState, e.RebaseReason, e.RebasePush}; got != want {
+			t.Errorf("%s: rebase fields = %q, want %q", e.Name, got, want)
+		}
+	}
+}
+
 func TestLoad_ReadyEpicFields(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "with", "ticket.md"), "---\nstatus: open\nready_follow_ups: true\nremovable_blockers: [one, two]\n---\n# E\n")

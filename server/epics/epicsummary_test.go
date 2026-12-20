@@ -69,16 +69,8 @@ func TestSummarizeEpic_StateOrderAndDetails(t *testing.T) {
 		wantKind   string
 		wantRepair bool
 	}{
-		{
-			name:      "awaiting merge beats everything",
-			epic:      tickets.Epic{Name: "epic", Tickets: []tickets.Ticket{summaryTicket("01", "done"), summaryTicket("02", "done")}},
-			wantState: wire.EpicStateAwaitingMerge, wantDone: 2,
-		},
-		{
-			name:      "completed but unmerged stays awaiting merge",
-			epic:      tickets.Epic{Name: "epic", CompletedAt: time.Unix(50, 0), Tickets: []tickets.Ticket{summaryTicket("01", "done")}},
-			wantState: wire.EpicStateAwaitingMerge, wantDone: 1,
-		},
+		{name: "awaiting merge beats everything", epic: tickets.Epic{Name: "epic", Tickets: []tickets.Ticket{summaryTicket("01", "done"), summaryTicket("02", "done")}}, wantState: wire.EpicStateAwaitingMerge, wantDone: 2},
+		{name: "completed but unmerged stays awaiting merge", epic: tickets.Epic{Name: "epic", CompletedAt: time.Unix(50, 0), Tickets: []tickets.Ticket{summaryTicket("01", "done")}}, wantState: wire.EpicStateAwaitingMerge, wantDone: 1},
 		{
 			name: "done, unmerged with a stored reason is merge-blocked",
 			epic: tickets.Epic{
@@ -87,16 +79,8 @@ func TestSummarizeEpic_StateOrderAndDetails(t *testing.T) {
 			},
 			wantState: wire.EpicStatePaused, wantDone: 1, wantReason: wire.EpicReasonMergeBlocked, wantDetail: "trunk dirty", wantKind: "dirty-trunk",
 		},
-		{
-			name:      "merged epic ignores a stale reason",
-			epic:      tickets.Epic{Name: "epic", MergedAt: time.Unix(60, 0), MergeBlockReason: "stale", Tickets: []tickets.Ticket{summaryTicket("01", "done")}},
-			wantState: wire.EpicStateFinished, wantDone: 1,
-		},
-		{
-			name:      "merged epic is finished",
-			epic:      tickets.Epic{Name: "epic", CompletedAt: time.Unix(50, 0), MergedAt: time.Unix(60, 0), Tickets: []tickets.Ticket{summaryTicket("01", "done")}},
-			wantState: wire.EpicStateFinished, wantDone: 1,
-		},
+		{name: "merged epic ignores a stale reason", epic: tickets.Epic{Name: "epic", MergedAt: time.Unix(60, 0), MergeBlockReason: "stale", Tickets: []tickets.Ticket{summaryTicket("01", "done")}}, wantState: wire.EpicStateFinished, wantDone: 1},
+		{name: "merged epic is finished", epic: tickets.Epic{Name: "epic", CompletedAt: time.Unix(50, 0), MergedAt: time.Unix(60, 0), Tickets: []tickets.Ticket{summaryTicket("01", "done")}}, wantState: wire.EpicStateFinished, wantDone: 1},
 		{
 			name: "running: claimed with a server claim time",
 			epic: tickets.Epic{Name: "epic", Tickets: []tickets.Ticket{
@@ -104,20 +88,10 @@ func TestSummarizeEpic_StateOrderAndDetails(t *testing.T) {
 			}},
 			wantState: wire.EpicStateRunning, wantDone: 1, wantActive: []string{"proj:epic/02"}, wantPaused: []string{"proj:epic/03"}, wantRepair: true,
 		},
-		{
-			name: "claimed without a claim time is runnable, so waiting",
-			epic: tickets.Epic{Name: "epic", Tickets: []tickets.Ticket{
-				summaryTicket("01", "claimed"), answerPausedTicket("03"),
-			}},
-			wantState: wire.EpicStateWaiting, wantPaused: []string{"proj:epic/03"},
-		},
-		{
-			name: "waiting: an open unblocked ticket",
-			epic: tickets.Epic{Name: "epic", Tickets: []tickets.Ticket{
-				summaryTicket("01", "done"), summaryTicket("04", "open"),
-			}},
-			wantState: wire.EpicStateWaiting, wantDone: 1,
-		},
+		{name: "claimed without a claim time is runnable, so waiting", epic: tickets.Epic{Name: "epic", Tickets: []tickets.Ticket{summaryTicket("01", "claimed"), answerPausedTicket("03")}}, wantState: wire.EpicStateWaiting, wantPaused: []string{"proj:epic/03"}},
+		{name: "waiting: an open unblocked ticket", epic: tickets.Epic{Name: "epic", Tickets: []tickets.Ticket{summaryTicket("01", "done"), summaryTicket("04", "open")}}, wantState: wire.EpicStateWaiting, wantDone: 1},
+		{name: "rebasing pauses a runnable epic", epic: tickets.Epic{Name: "epic", RebaseState: tickets.RebaseStateRebasing, Tickets: []tickets.Ticket{summaryTicket("01", "open")}}, wantState: wire.EpicStatePaused, wantReason: tickets.RebaseReasonRebasing},
+		{name: "failed rebase pauses a done epic", epic: tickets.Epic{Name: "epic", RebaseState: tickets.RebaseStateFailed, Tickets: []tickets.Ticket{summaryTicket("01", "done")}}, wantState: wire.EpicStatePaused, wantDone: 1, wantReason: tickets.RebaseReasonFailed},
 		{
 			name: "paused: nothing runnable, shows the first paused ticket's reason and the rest as more; a draft is not paused",
 			epic: tickets.Epic{Name: "epic", Tickets: []tickets.Ticket{
@@ -126,20 +100,11 @@ func TestSummarizeEpic_StateOrderAndDetails(t *testing.T) {
 			wantState: wire.EpicStatePaused, wantPaused: []string{"proj:epic/01", "proj:epic/03", "proj:epic/04"}, wantRepair: true,
 			wantReason: "the really long reason", wantMore: 1,
 		},
+		{name: "drafts only: paused with no reason", epic: tickets.Epic{Name: "epic", Tickets: []tickets.Ticket{summaryTicket("01", "draft"), summaryTicket("02", "draft")}}, wantState: wire.EpicStatePaused, wantPaused: []string{"proj:epic/01", "proj:epic/02"}},
 		{
-			name: "drafts only: paused with no reason",
-			epic: tickets.Epic{Name: "epic", Tickets: []tickets.Ticket{
-				summaryTicket("01", "draft"), summaryTicket("02", "draft"),
-			}},
-			wantState: wire.EpicStatePaused, wantPaused: []string{"proj:epic/01", "proj:epic/02"},
-		},
-		{
-			name: "deadlocked: only blocked tickets, the cycle is the detail",
-			epic: tickets.Epic{Name: "epic", Tickets: []tickets.Ticket{
-				summaryTicket("01", "open", "02"), summaryTicket("02", "open", "01"),
-			}},
-			wantState:  wire.EpicStatePaused,
-			wantReason: wire.EpicReasonDeadlock,
+			name:      "deadlocked: only blocked tickets, the cycle is the detail",
+			epic:      tickets.Epic{Name: "epic", Tickets: []tickets.Ticket{summaryTicket("01", "open", "02"), summaryTicket("02", "open", "01")}},
+			wantState: wire.EpicStatePaused, wantReason: wire.EpicReasonDeadlock,
 			wantDetail: "proj:epic/01 waits on proj:epic/02; proj:epic/02 waits on proj:epic/01",
 		},
 	}

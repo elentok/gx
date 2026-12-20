@@ -290,3 +290,24 @@ func TestOpen_RestartAfterCreateAdoptsAndNeverDuplicates(t *testing.T) {
 		t.Errorf("pr_number = %d", e.PRNumber)
 	}
 }
+
+func TestOpen_SkipsThePushWhileRebasePushIsSet(t *testing.T) {
+	f := openRig(t, goodText)
+	epicFile := filepath.Join(f.EpicDir(), "ticket.md")
+	if err := os.WriteFile(epicFile, []byte("---\nrebase_push: wait\n---\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out := open(t, f); out != prflow.OutcomeSkipped {
+		t.Fatalf("outcome = %s, want skipped", out)
+	}
+	untouched(t, f)
+	if err := os.WriteFile(epicFile, []byte("---\nstatus: open\n---\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out := open(t, f); out != prflow.OutcomeOpened {
+		t.Fatalf("outcome after clear = %s, want opened", out)
+	}
+	if n := len(f.Origin.Pushes()); n == 0 {
+		t.Error("no push after rebase_push cleared")
+	}
+}

@@ -39,6 +39,12 @@ func (s *Merger) RecoverMerges() {
 			continue
 		}
 		for _, e := range epics {
+			if rebased, err := recoverEpicRebase(s, dir, e.Path); err != nil {
+				s.log.Warn("recover rebase", "epic", e.Path, "err", err)
+				continue
+			} else if rebased {
+				continue
+			}
 			if err := s.recoverEpicMerge(dir, e.Path); err != nil {
 				s.log.Warn("recover merge", "epic", e.Path, "err", err)
 			}

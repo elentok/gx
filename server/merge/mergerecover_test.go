@@ -45,12 +45,12 @@ func restartAndSettle(t *testing.T, h *servertest.Harness, want string) (before 
 	return nil
 }
 
-func startCrashedMerge(t *testing.T) (h *servertest.Harness, store, repo, lockDir string) {
+func startCrashedMerge(t *testing.T, opts ...func(*server.Config)) (h *servertest.Harness, store, repo, lockDir string) {
 	t.Helper()
 	store, repo = t.TempDir(), testutil.TempRepo(t)
 	servertest.WriteTicket(t, store, "proj", "epic-a", "01", "first", "")
 	servertest.SetProjectRepo(t, store, "proj", repo)
-	h = servertest.StartWithStore(t, store)
+	h = servertest.StartWithStore(t, store, opts...)
 	// Down, so the lock is only seen by the server that restarts onto it.
 	if err := h.Stop(); err != nil {
 		t.Fatal(err)

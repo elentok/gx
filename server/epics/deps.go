@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/server/sessions/chat"
 	"github.com/elentok/gx/server/settings"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/rebaseprogress"
 	"github.com/elentok/gx/tickets"
 )
 
@@ -110,6 +111,10 @@ type Deps struct {
 	AutoFFMerge func(project string, e tickets.Epic) bool
 	// Delivery is the project's delivery ("merge" or "pr"), read live.
 	Delivery func(project string) string
+	// RebaseProgress is the live progress of root's rebase onto main; false when none runs.
+	RebaseProgress func(root queue.RootRef) (rebaseprogress.RebaseProgress, bool)
+	// OldBaseTickets lists the ids of e's tickets left on the old base by a rebase.
+	OldBaseTickets func(root queue.RootRef, e tickets.Epic) []string
 	// RepoOf is the project's repo path, "" for none. Nil means no project has
 	// a repo, so no Slice has a branch.
 	RepoOf func(project string) string

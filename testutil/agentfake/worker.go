@@ -261,7 +261,7 @@ func LoadWorkerConfig(dir string) (WorkerConfig, error) {
 // finishes, asks or fails.
 func WorkTicket(cfg WorkerConfig, address string) error {
 	if address == ResolveConflictAddress {
-		return ResolveCherryPick()
+		return ResolveConflict(cfg)
 	}
 	if cfg.Hold != "" {
 		if err := os.WriteFile(cfg.Hold+StartedSuffix, nil, 0o644); err != nil {

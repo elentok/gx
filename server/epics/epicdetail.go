@@ -169,6 +169,14 @@ func (s *Epics) decorateLive(d *wire.EpicDetail, root queue.RootRef, e tickets.E
 	d.Removed = e.MergedAt.IsZero() && s.Queue.Removed(root)
 	d.Queueable = queue.EpicQueueable(e, d.Queued, d.Removed)
 	d.Stopping = stoplist.Tickets(s.Queue, s.Runs, root, e)
+	if s.RebaseProgress != nil {
+		if p, ok := s.RebaseProgress(root); ok {
+			d.Rebase = &p
+		}
+	}
+	if s.OldBaseTickets != nil {
+		d.OldBaseTickets = s.OldBaseTickets(root, e)
+	}
 	if d.Queueable && d.SlicePlace != nil {
 		if first := s.Queue.SliceOrderOf(root.Project).MustQueueFirst(s.Queue.List(), root.Project, root.Epic); first != "" {
 			d.SlicePlace.QueueAfter = queue.RootRef{Project: root.Project, Epic: first}.String()
@@ -194,6 +202,7 @@ func (s *Epics) decorateLive(d *wire.EpicDetail, root queue.RootRef, e tickets.E
 	}
 	d.State = EpicStateFor(root, e, s.Delivery(root.Project), s.Runs.StartedAtOf)
 	d.Working = loopWorkingWord(wire.EpicListState(d.State), claimedPhase(e)) != ""
+	d.Reason = rebaseReason(e)
 	if EpicMergeBlocked(e) {
 		d.MergeBlockKind, d.MergeBlockReason, d.MergeBlockFiles = e.MergeBlockKind, e.MergeBlockReason, e.MergeBlockFiles
 		d.Actions = mergeBlockActions(e.MergeBlockKind)

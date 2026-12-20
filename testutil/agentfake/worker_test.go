@@ -286,3 +286,70 @@ func TestWorkTicket_HoldDelaysOnlyTheFinishAndTimesOut(t *testing.T) {
 		t.Errorf("gx log = %q, want a finished report after the timeout", got)
 	}
 }
+
+// stoppedRebase leaves the repo mid-rebase of feat onto a main that edits the
+// same file, and returns the feature branch name.
+func stoppedRebase(t *testing.T) string {
+	t.Helper()
+	WorkerEnv(t)
+	run := func(args ...string) error {
+		_, err := git(".", append(append([]string{}, gitIdentity...), args...)...)
+		return err
+	}
+	for _, args := range [][]string{{"checkout", "-q", "-b", "feat"}, {"commit", "-q", "--allow-empty", "-m", "base"}} {
+		if err := run(args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct{ branch, text string }{{"feat", "feature"}, {"main", "trunk"}} {
+		if err := run("checkout", "-q", c.branch); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile("clash.txt", []byte(c.text+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := run("add", "clash.txt"); err != nil {
+			t.Fatal(err)
+		}
+		if err := run("commit", "-q", "-m", c.text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := run("checkout", "-q", "feat"); err != nil {
+		t.Fatal(err)
+	}
+	if err := run("rebase", "main"); err == nil {
+		t.Fatal("rebase did not stop on a conflict")
+	}
+	return "feat"
+}
+
+func TestResolveConflict_ResolvesAStoppedRebase(t *testing.T) {
+	stoppedRebase(t)
+	if !ResolvingConflict("/" + ConflictSkill) {
+		t.Fatal("a stopped rebase is not seen as a conflict to resolve")
+	}
+	if err := ResolveConflict(WorkerConfig{}); err != nil {
+		t.Fatal(err)
+	}
+	if rebaseStopDir() != "" {
+		t.Error("the rebase is still stopped")
+	}
+	if out, err := git(".", "merge-base", "--is-ancestor", "main", "feat"); err != nil {
+		t.Errorf("feat is not on main after the rebase: %v\n%s", err, out)
+	}
+}
+
+func TestResolveConflict_FailsAndLeavesTheConflictWhenToldTo(t *testing.T) {
+	branch := stoppedRebase(t)
+	cfg := WorkerConfig{Behaviour: map[string]string{ResolveFailKey(branch): BehaviourResolveFail}}
+	if err := ResolveConflict(cfg); err == nil {
+		t.Fatal("the resolver succeeded, want a failure")
+	}
+	if rebaseStopDir() == "" {
+		t.Error("the rebase is no longer stopped")
+	}
+	if files, _ := git(".", "diff", "--name-only", "--diff-filter=U"); strings.TrimSpace(files) != "clash.txt" {
+		t.Errorf("conflicted files = %q, want clash.txt", files)
+	}
+}

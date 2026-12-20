@@ -60,7 +60,7 @@ func (s *Landing) IterationModeFor(addr tickets.Address, t tickets.Ticket) Itera
 		m := IterationMode{Feature: true, target: func() (string, error) { return s.host.MergeTarget(addr) }}
 		if typ == schema.TypeMerge {
 			m.squash = func(o ralphloop.OneIteration, dir string) error {
-				return squashForAgent(addr.Project, o, dir, m.target)
+				return squashForAgent(addr.Project, o, dir, m.target, s.projects.MergeLockDir)
 			}
 		}
 		return m

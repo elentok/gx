@@ -35,17 +35,17 @@ type Spend struct {
 // dollars, the session count and one row per session. The rows add up to
 // Dollars.
 type Sessions struct {
-	Start   time.Time `json:"start"`
-	End     time.Time `json:"end"`
-	Dollars float64   `json:"dollars"`
-	Count   int       `json:"count"`
-	Rows    []Session `json:"rows"`
+	Start   time.Time      `json:"start"`
+	End     time.Time      `json:"end"`
+	Dollars float64        `json:"dollars"`
+	Count   int            `json:"count"`
+	Rows    []SpendSession `json:"rows"`
 }
 
-// Session is one row: a session id (empty for the Unknown sessions row) with
+// SpendSession is one row: a session id (empty for the Unknown sessions row) with
 // its name, link target (empty when none), Agent group, dollars in the bar and
 // latest record time (zero when no record has a time). The web does the sort.
-type Session struct {
+type SpendSession struct {
 	ID      string        `json:"id"`
 	Name    string        `json:"name"`
 	Link    string        `json:"link"`

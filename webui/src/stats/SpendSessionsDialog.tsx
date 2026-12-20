@@ -1,7 +1,7 @@
 import { Box, chakra, Text } from "@chakra-ui/react"
 import { useEffect, useRef, useState } from "react"
 import type { Window } from "../generated/server"
-import type { Session, Sessions } from "../generated/statsspend"
+import type { SpendSession, Sessions } from "../generated/statsspend"
 import { Button } from "../ui/button/Button"
 import { chartColorVar } from "../ui/day-chart/DayChart"
 import { Modal } from "../ui/modal/Modal"
@@ -61,16 +61,16 @@ const SORTS: [Sort, string][] = [
 ]
 
 /** Latest record time in ms, or null for the zero time the server sends when no record has one. */
-const latestMs = (s: Session) => {
+const latestMs = (s: SpendSession) => {
   const t = Date.parse(s.latest)
   return Number.isNaN(t) || t <= 0 ? null : t
 }
 
-const nameOf = (s: Session) => (s.id === "" ? UNKNOWN : s.name || s.id)
+const nameOf = (s: SpendSession) => (s.id === "" ? UNKNOWN : s.name || s.id)
 
-const byDollars = (a: Session, b: Session) => b.dollars - a.dollars
+const byDollars = (a: SpendSession, b: SpendSession) => b.dollars - a.dollars
 
-const COMPARE: Record<Sort, (a: Session, b: Session) => number> = {
+const COMPARE: Record<Sort, (a: SpendSession, b: SpendSession) => number> = {
   dollars: byDollars,
   name: (a, b) => nameOf(a).localeCompare(nameOf(b)) || byDollars(a, b),
   latest: (a, b) => {
@@ -108,7 +108,7 @@ function Chip({
   )
 }
 
-function Row({ row, harness, phone }: { row: Session; harness: string; phone: boolean }) {
+function Row({ row, harness, phone }: { row: SpendSession; harness: string; phone: boolean }) {
   const [expanded, setExpanded] = useState(false)
   const unknown = row.id === ""
   const label = unknown ? harness : groupLabel(harness, row.group)

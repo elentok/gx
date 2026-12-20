@@ -5,11 +5,14 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/schema"
 )
 
 // epicStateValues parses wire/epiclist.go for every EpicState constant, so a
@@ -63,6 +66,36 @@ func TestEpicListState_EveryEpicStateHasItsOwn(t *testing.T) {
 		}
 		if got := epicListState(e, false, false, s); got != want {
 			t.Errorf("epicListState(%q) = %q, want %q", s, got, want)
+		}
+	}
+}
+
+func TestEpicListState_RebasePauseBeatsMergeAndPRBlocks(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []schema.PauseReason{schema.PauseCIFailing, schema.PausePRTextFailed, schema.PauseNeedsRebase} {
+		e := tickets.Epic{RebaseState: tickets.RebaseStateFailed, MergeBlockKind: string(kind), MergeBlockReason: "blocked", Tickets: []tickets.Ticket{{Status: string(schema.StatusDone)}}}
+		state := epicListState(e, false, false, wire.EpicStatePaused)
+		d, s := wire.EpicDetail{State: wire.EpicStatePaused}, &Epics{Deps: Deps{Delivery: func(string) string { return "pr" }}}
+		s.decoratePRDetail(&d, queue.RootRef{}, e)
+		if got := kinds(d.PRActions); state != wire.EpicListPaused || d.PRNotice != "" || slices.Contains(got, wire.CardActionTryAgain) {
+			t.Errorf("kind %s: state = %q, notice = %q, actions = %v, want paused with neither", kind, state, d.PRNotice, got)
+		}
+	}
+}
+
+func TestRebaseReason_ListRowAndDetail(t *testing.T) {
+	t.Parallel()
+	paused := tickets.Ticket{Status: string(schema.StatusOpen), PauseReason: schema.PauseSelfReported}
+	done := tickets.Ticket{Status: string(schema.StatusDone)}
+	s := New(fakeEpics())
+	for state, want := range map[string]string{tickets.RebaseStateRebasing: tickets.RebaseReasonRebasing, tickets.RebaseStateFailed: tickets.RebaseReasonFailed} {
+		for _, tix := range [][]tickets.Ticket{{done}, {done, paused}} {
+			e := tickets.Epic{Name: "epic", RebaseState: state, Tickets: tix}
+			d := wire.EpicDetail{}
+			s.decorateLive(&d, queue.RootRef{Project: "proj", Epic: "epic"}, e)
+			if got := s.epicListRow("proj", e, s.newQueueIndex()).Reason; got != want || d.Reason != want {
+				t.Errorf("%s with %d tickets: row %q, detail %q, want %q", state, len(tix), got, d.Reason, want)
+			}
 		}
 	}
 }

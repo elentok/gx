@@ -108,6 +108,18 @@ const (
 	// epic branch onto its base (a conflict): the rebase was aborted and the
 	// ticket launched on the old tip. Reason holds the rebase error.
 	EpicRebaseSkipped Type = "epic-rebase-skipped"
+	// The rebase-* events record an epic's rebase onto main. Ticket events name
+	// the ticket; rebase-failed and rebase-conflict put the failing step and
+	// the conflicting files in Reason. rebase-conflict is written at the start
+	// and at the end of the conflict agent, the end line carrying its Outcome.
+	RebaseStarted       Type = "rebase-started"
+	RebaseStep          Type = "rebase-step"
+	RebaseConflict      Type = "rebase-conflict"
+	RebaseTicketOldBase Type = "rebase-ticket-old-base"
+	RebaseFinished      Type = "rebase-finished"
+	RebaseFailed        Type = "rebase-failed"
+	RebasePushRefused   Type = "rebase-push-refused"
+	RebaseAbandoned     Type = "rebase-abandoned"
 	// SkillsRefreshed is gx reinstalling the skills after a launch ended with an
 	// unknown-skill error; Reason holds the refresh error, empty on success.
 	SkillsRefreshed Type = "skills-refreshed"
