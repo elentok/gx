@@ -55,6 +55,22 @@ test("on a phone the strip follows its container with no window resize", () => {
   expect(getComputedStyle(strip()).marginLeft).toBe("-48px")
 })
 
+test("on a phone the strip stops at a scrolling column, which would cut off its edges", () => {
+  renderThemed(
+    <WideContext.Provider value={false}>
+      <div style={{ overflowX: "auto", overflowY: "auto" }}>
+        <div>
+          <ComposerCard rootRef={() => {}}>x</ComposerCard>
+        </div>
+      </div>
+    </WideContext.Provider>,
+  )
+  const s = getComputedStyle(strip())
+  // The column and the parent share the mocked 16px gutter, so nothing is left to widen.
+  expect(s.marginLeft).toBe("0px")
+  expect(s.paddingInlineStart).toContain("- 16px")
+})
+
 test("on a phone the strip's width cap grows with its negative margins, so no gutter is left on the right", () => {
   renderThemed(
     <WideContext.Provider value={false}>

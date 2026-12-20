@@ -7,6 +7,16 @@ import { useWide } from "../useWide"
 const CARD_RADIUS = 16
 const CARD_MAX_WIDTH = "760px"
 const SIDE_INSET = "12px"
+type Edge = { left: number; right: number; clipLeft: number; clipRight: number }
+const sameEdge = (a: Edge, b: Edge) =>
+  a.left === b.left &&
+  a.right === b.right &&
+  a.clipLeft === b.clipLeft &&
+  a.clipRight === b.clipRight
+const sideInset = (side: "left" | "right", clip: number) => {
+  const inset = `max(${SIDE_INSET}, env(safe-area-inset-${side}))`
+  return clip ? `max(0px, calc(${inset} - ${clip}px))` : inset
+}
 const ringShadow = "0 0 0 3px color-mix(in srgb, {colors.tone.running.fg} 22%, transparent)"
 
 // The one sticky frame both the Design and the Chat composer render. The outer
@@ -32,7 +42,7 @@ export function ComposerCard({
   // The card never touches the screen edge: a gap under it keeps its rounded corners and the home indicator clear. The keyboard covers the indicator, so the gap goes while it is open on a phone or tablet.
   const compact = useKeyboardCompact()
   const strip = useRef<HTMLDivElement | null>(null)
-  const [edge, setEdge] = useState<{ left: number; right: number } | null>(null)
+  const [edge, setEdge] = useState<Edge | null>(null)
   // Pages have different gutters, so on a phone the strip is stretched to the screen edges and the inset counts from there.
   useLayoutEffect(() => {
     let parent = strip.current?.parentElement ?? null
@@ -40,11 +50,23 @@ export function ComposerCard({
     while (parent && getComputedStyle(parent).display === "contents") parent = parent.parentElement
     if (wide || !parent) return setEdge(null)
     const box = parent
+    // A scrolling column (the Design page's) cuts off whatever sticks out of it, so the strip stops at its edges.
+    let clip: Element | null = box
+    while (clip && ["visible", ""].includes(getComputedStyle(clip).overflowX))
+      clip = clip.parentElement
     const measure = () => {
       const r = box.getBoundingClientRect()
-      const left = Math.round(r.left)
-      const right = Math.round(document.documentElement.clientWidth - r.right)
-      setEdge((was) => (was?.left === left && was.right === right ? was : { left, right }))
+      const width = document.documentElement.clientWidth
+      const c = clip && clip !== document.documentElement ? clip.getBoundingClientRect() : null
+      const clipLeft = c ? Math.max(0, Math.round(c.left)) : 0
+      const clipRight = c ? Math.max(0, Math.round(width - c.right)) : 0
+      const next = {
+        left: Math.round(r.left) - clipLeft,
+        right: Math.round(width - r.right) - clipRight,
+        clipLeft,
+        clipRight,
+      }
+      setEdge((was) => (was && sameEdge(was, next) ? was : next))
     }
     measure()
     // The parent also changes size without a window resize (a sidebar toggle, say).
@@ -73,8 +95,9 @@ export function ComposerCard({
       flexDirection="column"
       gap="2"
       {...(edge ? { ml: `-${edge.left}px`, mr: `-${edge.right}px` } : {})}
-      ps={`max(${SIDE_INSET}, env(safe-area-inset-left))`}
-      pe={`max(${SIDE_INSET}, env(safe-area-inset-right))`}
+      // The inset counts from the screen edge, less whatever gutter the clipping column already keeps.
+      ps={sideInset("left", edge?.clipLeft ?? 0)}
+      pe={sideInset("right", edge?.clipRight ?? 0)}
     >
       {above && (
         // An empty slot (no card, no strip) must not add a gap of the column.
