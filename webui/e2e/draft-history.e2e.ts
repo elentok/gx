@@ -146,7 +146,7 @@ test("Draft history popup", async ({ page, start }) => {
     await popup.open()
     await rowOf(popup.popup, "History design draft with two images").click()
     await expect(popup.popup).toHaveCount(0)
-    await expect(page.getByText("2 of 10 images")).toBeVisible()
+    await expect(page.getByRole("button", { name: /^2 images?\b.*Review images/ })).toBeVisible()
     await expect(d.prompt).toHaveValue("History design draft with two images")
     await expect(d.prompt).toBeFocused()
     await expect
@@ -165,7 +165,7 @@ test("Draft history popup", async ({ page, start }) => {
     await stillMotion(page)
     await expect(d.prompt).toHaveValue("History design draft with two images")
     await expect(d.slug).toHaveValue("images-slug")
-    await expect(page.getByText("2 of 10 images")).toBeVisible()
+    await expect(page.getByRole("button", { name: /^2 images?\b.*Review images/ })).toBeVisible()
   })
 
   await test.step("Chat draft page: button, popup, rows, restore keeps the settings", async () => {
@@ -191,7 +191,7 @@ test("Draft history popup", async ({ page, start }) => {
     await popup.open()
     await expect(popup.rows.first()).toContainText("Brief of the history chat draft, edited")
     await rowOf(popup.popup, "History chat draft with an image").click()
-    await expect(page.getByText("1 of 10 images")).toBeVisible()
+    await expect(page.getByRole("button", { name: /^1 images?\b.*Review images/ })).toBeVisible()
     await expect(brief).toHaveValue("History chat draft with an image")
     // Harness, project and the rest stay the draft's own.
     await expect

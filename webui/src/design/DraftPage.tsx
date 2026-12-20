@@ -1,7 +1,7 @@
-import { Box, Flex, Spinner, Text } from "@chakra-ui/react"
+import { Box, Spinner, Text } from "@chakra-ui/react"
 import { TextBox } from "../ui/text-box/TextBox"
 import { DraftHeader } from "./DraftHeader"
-import { DraftFooter } from "./DraftFooter"
+import { DraftCard } from "./DraftCard"
 import { useDraftMenu } from "./useDraftMenu"
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from "react"
 import { useOnChange } from "../hooks"
@@ -28,8 +28,6 @@ import {
   type DraftsClient,
 } from "./drafts"
 import { removeDraftImage, uploadDraftImage } from "./draftImageApi"
-import { DraftImages } from "./DraftImages"
-import { imageFiles, useAttachIcon } from "./ComposerImages"
 import { DraftSlots, type DraftImages as DraftImagesState } from "./useDraftImages"
 import { useShell } from "../shell/ShellContext"
 import { projectsOf, useEpicList } from "../epics/list"
@@ -231,9 +229,6 @@ function DraftForm({
     imgs,
   } = autosave
   const { run, pending } = useDesignWrite()
-  const fileInput = useRef<HTMLInputElement>(null)
-  const attachButton = useRef<HTMLButtonElement>(null)
-  const attachIcon = useAttachIcon()
   const viMode = useViMode()
   const [viModeNow, setViModeNow] = useState<ViMode>("INSERT")
   // The mascot toggle leads this header, so the shell drops its floating one.
@@ -412,96 +407,67 @@ function DraftForm({
             onClose={history.hide}
           />
         )}
-        {viMode ? (
-          <Box
-            flex="1"
-            minH="0"
-            mx="0"
-            my="3"
-            display="flex"
-            flexDirection="column"
-            gap="1"
-            onPaste={(e) => {
-              const files = imageFiles(e.clipboardData?.files)
-              if (files.length === 0) return
-              e.preventDefault()
-              void imgs.addFiles(files)
-            }}
-          >
-            <Suspense fallback={<Spinner />}>
-              <CodeEditor
-                label="Prompt"
-                value={draft.idea}
-                onChange={(idea) => patch({ idea })}
-                placeholder={PLACEHOLDER}
-                selection={{ start: draft.idea.length, end: draft.idea.length }}
-                viMode
-                onModeChange={setViModeNow}
-                autoFocus={focusWanted}
-              />
-            </Suspense>
-            <ModeText mode={viModeNow} />
-          </Box>
-        ) : (
-          <TextBox
-            kind="prose"
-            look="bare"
-            page
-            label="Prompt"
-            hideLabel
-            name="design-idea"
-            flex="1"
-            minH="0"
-            mx="0"
-            my="3"
-            resize="none"
-            placeholder={PLACEHOLDER}
-            value={draft.idea}
-            onChange={(e) => patch({ idea: e.currentTarget.value })}
-            onPaste={(e) => {
-              const files = imageFiles(e.clipboardData?.files)
-              if (files.length === 0) return
-              e.preventDefault()
-              void imgs.addFiles(files)
-            }}
-          />
-        )}
-        <input
-          ref={fileInput}
-          type="file"
-          accept="image/*"
-          multiple
-          hidden
-          data-testid="image-input"
-          onChange={(e) => {
-            void imgs.addFiles(imageFiles(e.target.files))
-            e.target.value = ""
-          }}
-        />
-        <Box flexShrink="0">
-          <DraftImages state={imgs} />
-        </Box>
-        <Flex justify="end" flexShrink="0">
-          <DraftLaunchPicker
-            label="Design settings"
-            settings={launch}
-            projectHarness={projectHarness}
-            tree={trees.find((tree) => tree.project === draft.project)}
-            defaults={defaults}
-            tier="strongest"
-            onChange={(edit) => patch({ launch: { ...launch, ...edit } })}
-          />
-        </Flex>
-        <DraftFooter
-          canAttach={attachIcon}
-          startReason={reason}
-          startDisabled={pending || blocked || !!banner || !!gate}
-          note={gate && <ClaudeGateNote gate={gate} />}
-          pending={pending}
-          onAttach={() => fileInput.current?.click()}
-          attachRef={attachButton}
+        <DraftCard
+          imgs={imgs}
+          settings={
+            <DraftLaunchPicker
+              band
+              label="Design settings"
+              settings={launch}
+              projectHarness={projectHarness}
+              tree={trees.find((tree) => tree.project === draft.project)}
+              defaults={defaults}
+              tier="strongest"
+              onChange={(edit) => patch({ launch: { ...launch, ...edit } })}
+            />
+          }
           onRemove={draftMenu.remove}
-        />
+          start={{
+            reason,
+            disabled: pending || blocked || !!banner || !!gate,
+            pending,
+          }}
+          note={
+            (gate || viMode) && (
+              <Box display="flex" alignItems="center" gap="2">
+                {viMode && <ModeText mode={viModeNow} />}
+                {gate && <ClaudeGateNote gate={gate} />}
+              </Box>
+            )
+          }
+        >
+          {viMode ? (
+            <Box flex="1" minH="0" display="flex" flexDirection="column" gap="1">
+              <Suspense fallback={<Spinner />}>
+                <CodeEditor
+                  label="Prompt"
+                  value={draft.idea}
+                  onChange={(idea) => patch({ idea })}
+                  placeholder={PLACEHOLDER}
+                  selection={{ start: draft.idea.length, end: draft.idea.length }}
+                  viMode
+                  onModeChange={setViModeNow}
+                  autoFocus={focusWanted}
+                />
+              </Suspense>
+            </Box>
+          ) : (
+            <TextBox
+              kind="prose"
+              look="bare"
+              page
+              label="Prompt"
+              hideLabel
+              name="design-idea"
+              flex="1"
+              minH="0"
+              resize="none"
+              placeholder={PLACEHOLDER}
+              value={draft.idea}
+              onChange={(e) => patch({ idea: e.currentTarget.value })}
+            />
+          )}
+        </DraftCard>
       </Box>
     </DetailPage>
   )

@@ -1,5 +1,5 @@
 import { Box, chakra, Text } from "@chakra-ui/react"
-import { LuClock, LuEllipsis } from "react-icons/lu"
+import { LuClock, LuEllipsis, LuTrash2 } from "react-icons/lu"
 import { Button } from "../ui/button/Button"
 import { GxMenu, type MenuEntry } from "../ui/menu/Menu"
 
@@ -78,14 +78,17 @@ function SwitchRow({ s }: { s: AutoSwitch }) {
 
 /**
  * The composer's own ⋯ menu: History where the session offers it, the Auto switches on a Design page.
- * With no row to show it renders nothing. Remove draft joins later: add its entry here.
+ * With no row to show it renders nothing. A draft adds Remove draft.
  */
 export function ComposerMenu({
   history,
   switches = [],
+  onRemove,
 }: {
   history?: () => void
   switches?: AutoSwitch[]
+  /** Remove draft (drafts only); opens the registry's confirm. */
+  onRemove?: () => void
 }) {
   const items: MenuEntry[] = [
     ...(history
@@ -105,6 +108,19 @@ export function ComposerMenu({
       (s) =>
         ({ kind: "content", value: s.label, content: <SwitchRow s={s} /> }) satisfies MenuEntry,
     ),
+    ...(onRemove
+      ? [
+          {
+            value: "remove-draft",
+            label: (
+              <Box as="span" display="inline-flex" alignItems="center" gap="2">
+                <LuTrash2 aria-hidden /> Remove draft
+              </Box>
+            ),
+            onSelect: onRemove,
+          } satisfies MenuEntry,
+        ]
+      : []),
   ]
   if (items.length === 0) return null
   return (

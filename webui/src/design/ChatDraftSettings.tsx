@@ -153,6 +153,8 @@ type DraftLaunchPickerProps = {
   /** Omitted for Chat, which already stores its effective harness. */
   projectHarness?: Harness
   tier?: TierId
+  /** Sits in a card's header band: a quiet button with no pill border. */
+  band?: boolean
 }
 
 function launchChoices({
@@ -262,7 +264,7 @@ export function DraftLaunchPicker(props: DraftLaunchPickerProps) {
     <Popover.Root
       open={open}
       onOpenChange={(e) => setOpen(e.open)}
-      positioning={{ placement: "top-end", gutter: 8 }}
+      positioning={{ placement: props.band ? "bottom-start" : "top-end", gutter: 8 }}
       lazyMount
       unmountOnExit
     >
@@ -274,15 +276,20 @@ export function DraftLaunchPicker(props: DraftLaunchPickerProps) {
           alignItems="center"
           gap="1.5"
           h="32px"
-          px="2.5"
+          px={props.band ? "2" : "2.5"}
           minW="0"
           maxW="100%"
           fontSize="13px"
-          color="text"
-          bg="surface"
-          borderWidth="1px"
-          borderColor="hairline"
-          borderRadius="full"
+          color={props.band ? "text.dim" : "text"}
+          flexShrink={props.band ? "1" : undefined}
+          {...(props.band
+            ? { borderRadius: "8px", _hover: { bg: "surface" } }
+            : {
+                bg: "surface",
+                borderWidth: "1px",
+                borderColor: "hairline",
+                borderRadius: "full",
+              })}
         >
           <Text as="span" truncate>
             {summary}

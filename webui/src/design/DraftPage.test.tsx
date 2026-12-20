@@ -24,6 +24,14 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+/** Remove draft lives in the composer's menu now: open it and pick the row. */
+async function removeDraft() {
+  await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Composer menu" })))
+  await act(
+    async () => void fireEvent.click(await screen.findByRole("menuitem", { name: "Remove draft" })),
+  )
+}
+
 const ok: OpenDesign = async () => ({ refused: false }) as never
 const UNSAVED_KEY = "gx.newDesign.unsaved"
 
@@ -180,7 +188,7 @@ const startReason = () => {
 test("the page has its header, fields and footer, and no dialog", async () => {
   await mount(fakeDrafts())
   expect(screen.getByRole("heading", { name: "Untitled design" })).toBeTruthy()
-  for (const name of ["Rename", "Remove draft", "Start design"])
+  for (const name of ["Rename", "Composer menu", "Start design"])
     expect(screen.getByRole("button", { name })).toBeTruthy()
   expect(screen.getByRole("combobox", { name: "Project" })).toBeTruthy()
   expect(screen.getByRole("textbox", { name: "Epic slug" })).toBeTruthy()
@@ -260,11 +268,11 @@ test("an empty prompt or slug blocks Start with no reason text; a bad slug names
   expect(start().getAttribute("disabled")).toBeNull()
 })
 
-test("the footer holds only buttons: no reason text, Remove is an icon, Start does not wrap", async () => {
+test("Remove draft is in the composer menu, and Start does not wrap", async () => {
   await mount(fakeDrafts({ slug: "My Epic", idea: "y" }))
-  const remove = screen.getByRole("button", { name: "Remove draft" })
-  expect(remove.getAttribute("title")).toBe("Remove draft")
-  expect(remove.textContent).toBe("")
+  expect(screen.queryByRole("button", { name: "Remove draft" })).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "Composer menu" }))
+  expect(await screen.findByRole("menuitem", { name: "Remove draft" })).toBeTruthy()
   expect(getComputedStyle(start()).whiteSpace).toBe("nowrap")
 })
 
@@ -505,7 +513,7 @@ test("Add image opens the file picker, and a chosen file uploads at once with a 
   fireEvent.click(screen.getByRole("button", { name: "Add image" }))
   expect(click).toHaveBeenCalled()
   addImages(png())
-  await screen.findByText("1 of 10 images")
+  await screen.findByRole("button", { name: /^1 image\b.*Review images/ })
   expect(fake.client.uploadImage).toHaveBeenCalledWith("d1", expect.any(File))
 })
 
@@ -515,20 +523,18 @@ test("a pasted image uploads at once", async () => {
   fireEvent.paste(screen.getByRole("textbox", { name: "Prompt" }), {
     clipboardData: { files: [png()], types: ["Files"] },
   })
-  await screen.findByText("1 of 10 images")
+  await screen.findByRole("button", { name: /^1 image\b.*Review images/ })
   expect(fake.client.uploadImage).toHaveBeenCalledTimes(1)
 })
 
-test("a draft thumbnail opens the read-only viewer, with no Remove or Add", async () => {
+test("the image badge opens the viewer, and Close viewer closes it", async () => {
   await mount(fakeDrafts())
   addImages(png("a.png"), png("b.png"))
-  await screen.findByText("2 of 10 images")
-  await waitFor(() => expect(screen.getAllByRole("button", { name: "Open image" })).toHaveLength(2))
-  fireEvent.click(screen.getAllByRole("button", { name: "Open image" })[1])
+  const badge = await screen.findByRole("button", { name: /^2 images\b.*Review images/ })
+  await waitFor(() => expect(badge.getAttribute("aria-label")).toMatch(/Review images/))
+  fireEvent.click(badge)
   const dialog = screen.getByRole("dialog", { name: "Image" })
-  expect(within(dialog).getByText("Image 2 of 2")).toBeTruthy()
-  expect(within(dialog).queryByRole("button", { name: "Remove image" })).toBeNull()
-  expect(within(dialog).queryByRole("button", { name: "Add image" })).toBeNull()
+  expect(within(dialog).getByText("Image 1 of 2")).toBeTruthy()
   fireEvent.click(within(dialog).getByRole("button", { name: "Close viewer" }))
   expect(screen.queryByRole("dialog", { name: "Image" })).toBeNull()
 })
@@ -550,12 +556,21 @@ test("Start names a held upload and a failed one, and a refused file is never up
 
   vi.mocked(fake.client.uploadImage).mockClear()
   addImages(big())
-  await screen.findByText("Too large, max 20 MB")
+  await screen.findByText(/1 image failed/)
   expect(startReason()).toBe("Remove the failed image first")
   expect(startBlocked()).toBe(true)
   expect(fake.client.uploadImage).not.toHaveBeenCalled()
-  fireEvent.click(screen.getAllByRole("button", { name: "Remove image" }).at(-1)!)
-  expect(startBlocked()).toBe(false)
+  fireEvent.click(screen.getByRole("button", { name: /images?, one failed\. Review images/ }))
+  // The viewer opens at the first image; the failed one is the second.
+  fireEvent.click(screen.getByRole("button", { name: "Next image" }))
+  fireEvent.click(
+    within(screen.getByRole("dialog", { name: "Image" })).getByRole("button", {
+      name: "Remove image",
+    }),
+  )
+  // The viewer deletes what was removed when it closes.
+  fireEvent.click(screen.getByRole("button", { name: "Close viewer" }))
+  await waitFor(() => expect(startBlocked()).toBe(false))
 })
 
 test("a conflict shows the banner with its two ways out", async () => {
@@ -607,7 +622,7 @@ test("a slug changed elsewhere updates the field and raises no banner", async ()
 test("Remove on an empty draft deletes at once and goes to the Epics page", async () => {
   const fake = fakeDrafts()
   await mount(fake)
-  await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Remove draft" })))
+  await removeDraft()
   expect(screen.queryByText("Remove this draft and its images?")).toBeNull()
   expect(fake.client.remove).toHaveBeenCalledTimes(1)
   expect(fake.client.remove).toHaveBeenCalledWith("d1")
@@ -622,7 +637,7 @@ test.each([
   async (_n, over) => {
     const fake = fakeDrafts(over)
     await mount(fake)
-    fireEvent.click(screen.getByRole("button", { name: "Remove draft" }))
+    await removeDraft()
     const popover = await screen.findByRole("alertdialog")
     expect(screen.queryByText("Remove this draft and its images?")).toBeNull()
     expect(within(popover).queryByRole("button", { name: "Keep" })).toBeNull()
@@ -630,7 +645,7 @@ test.each([
     fireEvent.click(within(popover).getByRole("button", { name: /^Cancel/ }))
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
     expect(fake.client.remove).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole("button", { name: "Remove draft" }))
+    await removeDraft()
     const again = await screen.findByRole("alertdialog")
     await act(
       async () => void fireEvent.click(within(again).getByRole("button", { name: /^Remove/ })),
@@ -682,8 +697,8 @@ test("Remove on a draft with only an image asks first", async () => {
   const fake = fakeDrafts()
   await mount(fake)
   addImages(png())
-  await screen.findByText("1 of 10 images")
-  fireEvent.click(screen.getByRole("button", { name: "Remove draft" }))
+  await screen.findByRole("button", { name: /^1 image\b.*Review images/ })
+  await removeDraft()
   expect(await screen.findByRole("alertdialog")).toBeTruthy()
 })
 
@@ -787,9 +802,7 @@ describe("leaving the page", () => {
   test("unmounting after Remove or Start sends none", async () => {
     const removed = fakeDrafts()
     await mount(removed)
-    await act(
-      async () => void fireEvent.click(screen.getByRole("button", { name: "Remove draft" })),
-    )
+    await removeDraft()
     await leaveApp()
     expect(removed.client.removeIfEmpty).not.toHaveBeenCalled()
 
@@ -999,7 +1012,7 @@ describe("Claude cannot start", () => {
     expect(fake.client.remove).not.toHaveBeenCalled()
     const prompt = screen.getByRole("textbox", { name: "Prompt" }) as HTMLTextAreaElement
     expect(prompt.value).toBe("an idea")
-    expect(screen.getByText("1 of 10 images")).toBeTruthy()
+    expect(screen.getByRole("button", { name: /^1 image\b.*Review images/ })).toBeTruthy()
   })
 
   test.each([

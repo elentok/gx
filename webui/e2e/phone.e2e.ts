@@ -209,26 +209,29 @@ test("41. Phone, Design draft page", async ({ page, start }) => {
   await expect(page.getByRole("dialog")).toHaveCount(0)
   await expect(d.prompt).toBeFocused()
 
-  // The page stack matches the desktop order: header, project and slug bar, Prompt, then the footer.
+  // The page stack matches the desktop order: header, project and slug bar, then the composer card.
   const clip = page.getByRole("button", nav("Add image"))
   await expect(clip).toHaveCount(1)
   await expect(d.start).toBeVisible()
+  const card = page.getByRole("group", nav("Composer"))
   const [head, slugBox, promptBox, foot, rm, s, c] = [
     (await page.getByRole("heading", nav("Untitled design")).boundingBox())!,
     (await d.slug.boundingBox())!,
     (await d.prompt.boundingBox())!,
-    (await d.remove.locator("xpath=..").boundingBox())!,
-    (await d.remove.boundingBox())!,
+    (await card.boundingBox())!,
+    (await d.menu.boundingBox())!,
     (await d.start.boundingBox())!,
     (await clip.boundingBox())!,
   ]
   expect(head.y + head.height).toBeLessThanOrEqual(slugBox.y)
   expect(slugBox.y + slugBox.height).toBeLessThanOrEqual(promptBox.y)
-  expect(promptBox.y + promptBox.height).toBeLessThanOrEqual(foot.y)
+  expect(promptBox.y).toBeGreaterThanOrEqual(foot.y)
+  expect(promptBox.y + promptBox.height).toBeLessThanOrEqual(foot.y + foot.height)
 
-  // The footer is the paperclip, Remove, and Start design at its right edge, each at natural width.
-  expect(c.x + c.width).toBeLessThanOrEqual(rm.x)
-  expect(s.x + s.width).toBeCloseTo(foot.x + foot.width, 0)
+  // The menu sits in the card's header band; the bottom row is the paperclip and Start design at its right edge.
+  expect(rm.y + rm.height).toBeLessThanOrEqual(promptBox.y)
+  expect(c.x + c.width).toBeLessThanOrEqual(s.x)
+  expect(s.x + s.width).toBeLessThanOrEqual(foot.x + foot.width)
   // Natural width: the label plus the button's padding, far short of the stretched half the footer once gave it.
   const content = await d.start.evaluate((el) => {
     const range = document.createRange()
@@ -249,28 +252,14 @@ test("41. Phone, Design draft page", async ({ page, start }) => {
   await expect(page.getByText("Write a prompt first")).toHaveCount(0)
   expect((await d.start.boundingBox())!.width).toBeCloseTo(s.width, 0)
 
-  // At 375px Start design stays on one line and the footer holds only Attach, Remove and Start design.
+  // At 375px Start design stays on one line, inside the card.
   await expect(page.viewportSize()).toEqual({ width: 375, height: 812 })
   await expect
     .poll(async () => {
-      const [st, rem, att, row] = [
-        await d.start.boundingBox(),
-        await d.remove.boundingBox(),
-        await clip.boundingBox(),
-        await d.remove.locator("xpath=..").boundingBox(),
-      ]
-      return (
-        st!.height === 44 &&
-        st!.x + st!.width <= row!.x + row!.width + 1 &&
-        att!.x + att!.width <= rem!.x
-      )
+      const [st, row] = [await d.start.boundingBox(), await card.boundingBox()]
+      return st!.height === 44 && st!.x + st!.width <= row!.x + row!.width + 1
     })
     .toBe(true)
-  const footer = d.remove.locator("xpath=..")
-  await expect(footer.getByRole("button")).toHaveCount(3)
-  await expect(footer.getByRole("button")).toHaveText(["", "", "Start design"])
-  await expect(d.remove).toHaveText("")
-  await expect(d.remove).toHaveAccessibleName("Remove draft")
 
   // A blocked Start opens its reason (a name that is not a slug) as a tooltip.
   await d.prompt.fill("An idea for the tap.")
@@ -288,8 +277,8 @@ test("41. Phone, Design draft page", async ({ page, start }) => {
   const chooser = page.waitForEvent("filechooser")
   await clip.click()
   await (await chooser).setFiles({ name: "picked.png", mimeType: "image/png", buffer: PNG })
-  // The draft page keeps the thumbnail strip (no badge); the thumbnail is the first button in the strip, before its remove button.
-  const open = page.getByLabel("Images").getByRole("button").first()
+  // The card's bottom row shows the thumbnail with a count badge in place of the paperclip.
+  const open = page.getByRole("button", { name: /Review images/ })
   await expect(open).toBeVisible()
   await open.click()
   const closeViewer = page.getByRole("button", { name: "Close viewer" })
@@ -299,11 +288,14 @@ test("41. Phone, Design draft page", async ({ page, start }) => {
   await expect(page).toHaveURL(/#\/drafts\/[^/]+$/)
   expect(starts).toEqual([])
 
-  // At 744px (tablet) the paperclip is still before Remove.
+  // At 744px (tablet) the paperclip is still before Start design.
   await page.setViewportSize({ width: 744, height: 1000 })
-  await expect(d.remove).toBeVisible()
-  const [rm2, c2] = [(await d.remove.boundingBox())!, (await clip.boundingBox())!]
-  expect(c2.x + c2.width).toBeLessThanOrEqual(rm2.x)
+  await expect(d.start).toBeVisible()
+  const [st2, c2] = [
+    (await d.start.boundingBox())!,
+    (await page.getByRole("button", { name: /Review images/ }).boundingBox())!,
+  ]
+  expect(c2.x + c2.width).toBeLessThanOrEqual(st2.x)
 
   // The draft page's ⋯ ends its ring-less title row, right of History and the save icon.
   await expectMoreAtRowEnd(page, h1(page, "Untitled design"))

@@ -1,6 +1,7 @@
 import { Box } from "@chakra-ui/react"
 import { useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react"
 import { PROMPT_BOX_ATTR } from "../ui/expandable-text/look"
+import { useKeyboardOpen } from "../page/useKeyboardOpen"
 import { useWide } from "../useWide"
 
 const CARD_RADIUS = 16
@@ -25,6 +26,8 @@ export function ComposerCard({
   children: ReactNode
 }) {
   const wide = useWide()
+  // The card never touches the screen edge: a gap under it keeps its rounded corners and the home indicator clear. The keyboard covers the indicator, so the gap shrinks then.
+  const keyboardOpen = useKeyboardOpen()
   const strip = useRef<HTMLDivElement | null>(null)
   const [edge, setEdge] = useState<{ left: number; right: number } | null>(null)
   // Pages have different gutters, so on a phone the strip is stretched to the screen edges and the inset counts from there.
@@ -58,6 +61,7 @@ export function ComposerCard({
       bottom="0"
       bg="surface"
       pt="3"
+      pb={keyboardOpen ? "8px" : "calc(12px + env(safe-area-inset-bottom))"}
       display="flex"
       flexDirection="column"
       gap="2"

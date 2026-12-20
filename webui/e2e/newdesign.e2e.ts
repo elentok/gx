@@ -2,7 +2,7 @@ import { access } from "node:fs/promises"
 import type { Page } from "@playwright/test"
 import { chatOf, png } from "./agentsKit"
 import { designDraftHolds, draftPage } from "./draftKit"
-import { expect, nav, openEpics, section, sessionRows, test } from "./fixture"
+import { clickPastToasts, expect, nav, openEpics, section, sessionRows, test } from "./fixture"
 import { sidebarKit } from "./sidebarKit"
 
 const exists = (path: string) =>
@@ -27,7 +27,7 @@ test("26. New Design form", async ({ page, start }) => {
       .map((l) => l.split("\t")[0]!.trim())
   const idOf = (p: Page) => p.url().split("/drafts/")[1]!
   // The draft page keeps the thumbnail strip (no badge): its first button opens the viewer.
-  const open = page.getByLabel("Images", { exact: true }).getByRole("button", { name: /^Open/ })
+  const badge = page.getByRole("button", { name: /Review images/ })
 
   await page.setViewportSize({ width: 1280, height: 800 })
   await newDesign(page)
@@ -58,7 +58,7 @@ test("26. New Design form", async ({ page, start }) => {
     // Two images, a prompt and a slug.
     await d.prompt.fill("Ready to type now")
     await page.getByTestId("image-input").setInputFiles([png(0), png(1)])
-    await expect(open).toHaveCount(2)
+    await expect(badge).toHaveAccessibleName(/^2 images\b/)
     await d.slug.fill("pictured")
     await designDraftHolds(fixture, first, "Ready to type now")
     await expect.poll(() => fixture.cli("designs", "drafts", "list")).toContain("pictured")
@@ -66,7 +66,7 @@ test("26. New Design form", async ({ page, start }) => {
     // Looking at an image starts no design.
     const starts: string[] = []
     page.on("request", (r) => r.url().includes("/v1/designs/open") && starts.push(r.url()))
-    await open.first().click()
+    await badge.click()
     await page.getByRole("button", { name: "Close viewer" }).click()
     await expect(page.getByRole("button", { name: "Close viewer" })).toBeHidden()
     expect(starts).toEqual([])
@@ -107,10 +107,11 @@ test("26. New Design form", async ({ page, start }) => {
     await newDesign(page)
     await d.prompt.fill("To be removed")
     await page.getByTestId("image-input").setInputFiles([png(3)])
-    await expect(open).toHaveCount(1)
+    await expect(badge).toHaveAccessibleName(/^1 image\b/)
     const second = idOf(page)
     await expect.poll(() => exists(fixture.draftDir(second))).toBe(true)
     await designDraftHolds(fixture, second, "To be removed")
+    await clickPastToasts(page, d.menu, d.remove)
     await d.remove.click()
     await page
       .getByRole("alertdialog", { name: /^Remove / })

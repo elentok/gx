@@ -1,6 +1,6 @@
 import { Box, chakra, Spinner, Text } from "@chakra-ui/react"
 import { LuPencil } from "react-icons/lu"
-import { useEffect, useRef, useState, type ClipboardEvent } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useNavigate, useParams } from "react-router"
 import type { FetchWorktrees } from "../agents/newSession"
 import { ClaudeGateNote } from "../claude/ClaudeGateNote"
@@ -31,12 +31,10 @@ import { briefCommands, ChatDraftBrief } from "./ChatDraftBrief"
 import { realChatDrafts, type ChatDraftsClient } from "./chatDrafts"
 import type { FetchDefaults } from "./chatDraftDefaults"
 import { ChatDraftCrumb, DraftLaunchPicker, useLaunchDefaults, useTrees } from "./ChatDraftSettings"
-import { imageFiles } from "./ComposerImages"
 import { chatDraftImages } from "./draftImageApi"
-import { DraftImages } from "./DraftImages"
 import { DraftSlots, useDraftImages } from "./useDraftImages"
 import { DraftBanner } from "./DraftBanner"
-import { DraftFooter } from "./DraftFooter"
+import { DraftCard } from "./DraftCard"
 import { useDraftMenu } from "./useDraftMenu"
 import { SaveIndicator } from "./SaveIndicator"
 import { useChatDraftAutosave } from "./useChatDraftAutosave"
@@ -187,7 +185,6 @@ function ChatDraftForm({
   useClaimHeader()
 
   const formRef = useRef<HTMLDivElement>(null)
-  const fileInput = useRef<HTMLInputElement>(null)
   const titleInput = useRef<HTMLInputElement>(null)
   const focusBrief = () => formRef.current?.querySelector<HTMLElement>(PROMPT_BOX_SELECTOR)?.focus()
   // New chat draft opens this page asking for the brief's focus, and on an empty page it asks again.
@@ -231,13 +228,6 @@ function ChatDraftForm({
     // The started page replaces the draft, so Back goes to the page before it.
     void start((session) => navigate(agentPath(session), { replace: true, state: CREATING_STATE }))
   }
-  const pasted = (e: ClipboardEvent) => {
-    const files = imageFiles(e.clipboardData?.files)
-    if (files.length === 0) return
-    e.preventDefault()
-    void imgs.addFiles(files)
-  }
-
   return (
     <DetailPage fill title={{ kind: "Chat draft", name: facts.label }}>
       {/* Not a <form>: nothing is submitted, Start calls `startNow`. */}
@@ -292,22 +282,36 @@ function ChatDraftForm({
             onClose={history.hide}
           />
         )}
-        <Box
-          ref={setCard}
-          data-brief-card
-          position="relative"
-          flex="1"
-          minH="0"
-          mx="0"
-          my="3"
-          display="flex"
-          flexDirection="column"
-          bg="surface.raised"
-          borderWidth="1px"
-          borderColor="hairline"
-          borderRadius="box"
-          overflow="hidden"
-          onPaste={pasted}
+        <DraftCard
+          cardRef={setCard}
+          imgs={imgs}
+          settings={
+            <DraftLaunchPicker
+              band
+              label="Chat settings"
+              settings={settings}
+              tree={trees.find((p) => p.project === settings.project)}
+              defaults={defaults}
+              onChange={editSettings}
+            />
+          }
+          onRemove={draftMenu.remove}
+          start={{
+            label: "Start chat",
+            reason: startReason,
+            disabled: !!startBlocked,
+            pending: starting,
+            onStart: startNow,
+          }}
+          note={
+            (gate || viMode) && (
+              <Box display="flex" alignItems="center" gap="2">
+                {viMode && <ModeText mode={viModeNow} />}
+                {gate && <ClaudeGateNote gate={gate} />}
+              </Box>
+            )
+          }
+          error={startError || undefined}
         >
           <ChatDraftBrief
             viMode={viMode}
@@ -320,49 +324,7 @@ function ChatDraftForm({
             fetchCommands={fetchCommands}
             card={card}
           />
-          <Box flexShrink="0" px="0">
-            <DraftImages state={imgs} />
-          </Box>
-          <Box display="flex" alignItems="center" gap="2" px="3" py="2" flexShrink="0">
-            {viMode && <ModeText mode={viModeNow} />}
-            <Box flex="1" />
-            <DraftLaunchPicker
-              label="Chat settings"
-              settings={settings}
-              tree={trees.find((p) => p.project === settings.project)}
-              defaults={defaults}
-              onChange={editSettings}
-            />
-          </Box>
-        </Box>
-        <input
-          ref={fileInput}
-          type="file"
-          accept="image/*"
-          multiple
-          hidden
-          data-testid="image-input"
-          onChange={(e) => {
-            void imgs.addFiles(imageFiles(e.target.files))
-            e.target.value = ""
-          }}
-        />
-        {startError && (
-          <Box role="alert" pb="2" fontSize="sm" color="tone.error.fg" flexShrink="0">
-            <Text>{startError}</Text>
-          </Box>
-        )}
-        <DraftFooter
-          startLabel="Start chat"
-          canAttach
-          startReason={startReason}
-          startDisabled={startBlocked}
-          pending={starting}
-          onAttach={() => fileInput.current?.click()}
-          onRemove={draftMenu.remove}
-          onStart={startNow}
-          note={gate && <ClaudeGateNote gate={gate} />}
-        />
+        </DraftCard>
       </Box>
     </DetailPage>
   )

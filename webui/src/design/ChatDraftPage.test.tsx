@@ -13,6 +13,14 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+/** Remove draft lives in the composer's menu now: open it and pick the row. */
+async function removeDraft() {
+  await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Composer menu" })))
+  await act(
+    async () => void fireEvent.click(await screen.findByRole("menuitem", { name: "Remove draft" })),
+  )
+}
+
 const where = () => screen.getByTestId("where").textContent
 const typeBrief = (value: string) => fireEvent.change(brief(), { target: { value } })
 const wait = (ms: number) => act(async () => void vi.advanceTimersByTime(ms))
@@ -113,11 +121,11 @@ test("Cmd+Enter does nothing while Start is blocked, and a click on blocked Star
   expect(fake.start).not.toHaveBeenCalled()
 })
 
-test("the footer's Remove is an icon button named Remove draft, and Start does not wrap", async () => {
+test("Remove draft is in the composer menu, and Start does not wrap", async () => {
   await mount(fakeDrafts())
-  const remove = screen.getByRole("button", { name: "Remove draft" })
-  expect(remove.getAttribute("title")).toBe("Remove draft")
-  expect(remove.textContent).toBe("")
+  expect(screen.queryByRole("button", { name: "Remove draft" })).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "Composer menu" }))
+  expect(await screen.findByRole("menuitem", { name: "Remove draft" })).toBeTruthy()
   expect(getComputedStyle(startButton()).whiteSpace).toBe("nowrap")
 })
 
@@ -418,7 +426,7 @@ test("Add image opens the file picker, and a chosen file uploads to the draft", 
   await act(async () =>
     fireEvent.change(screen.getByTestId("image-input"), { target: { files: [png()] } }),
   )
-  await screen.findByText("1 of 10 images")
+  await screen.findByRole("button", { name: /^1 image\b.*Review images/ })
   expect(upload).toHaveBeenCalledWith("c1", expect.any(File))
   upload.mockRestore()
 })
@@ -460,7 +468,7 @@ test("an empty draft opens with the placeholder, a disabled Start and its blocke
   expect(startReason()).toBeNull()
   expect(control("Model").value).toBe("")
   // The draft has no brief and no images, so Remove asks nothing.
-  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Remove draft" })))
+  await removeDraft()
   expect(screen.queryByRole("alertdialog")).toBeNull()
   await waitFor(() => expect(where()).toBe("/epics This draft was removed."))
 })
@@ -526,13 +534,13 @@ test("a failed save shows Not saved and retries", async () => {
 test("Remove asks, then deletes the draft and goes to the Epics page with the note", async () => {
   const fake = fakeDrafts()
   await mount(fake)
-  fireEvent.click(screen.getByRole("button", { name: "Remove draft" }))
+  await removeDraft()
   const popover = await screen.findByRole("alertdialog")
   expect(fake.remove).not.toHaveBeenCalled()
   fireEvent.click(within(popover).getByRole("button", { name: /^Cancel/ }))
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
   expect(fake.remove).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByRole("button", { name: "Remove draft" }))
+  await removeDraft()
   const again = await screen.findByRole("alertdialog")
   await act(async () => fireEvent.click(within(again).getByRole("button", { name: /^Remove/ })))
   await waitFor(() => expect(fake.remove).toHaveBeenCalledWith("c1"))
@@ -542,7 +550,7 @@ test("Remove asks, then deletes the draft and goes to the Epics page with the no
 test("an empty chat draft removes with no confirm", async () => {
   const fake = fakeDrafts({ brief: "", images: [] })
   await mount(fake)
-  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Remove draft" })))
+  await removeDraft()
   expect(screen.queryByRole("alertdialog")).toBeNull()
   await waitFor(() => expect(fake.remove).toHaveBeenCalledWith("c1"))
 })
@@ -566,7 +574,7 @@ test("with workspaces the ⋯ lists Rename, Move to workspace, Remove, and Remov
 test("a chat draft with an image and no brief asks before Remove", async () => {
   const fake = fakeDrafts({ brief: "", images: ["img1"] })
   await mount(fake)
-  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Remove draft" })))
+  await removeDraft()
   expect(await screen.findByRole("alertdialog")).toBeTruthy()
   expect(fake.remove).not.toHaveBeenCalled()
 })
@@ -703,10 +711,12 @@ test("on a wide screen the settings are one pill too, and the paperclip is in th
   await openSettings()
   for (const name of ["Harness", "Model", "Effort"]) expect(control(name)).toBeTruthy()
   const attach = screen.getByRole("button", { name: "Add image" })
-  const footer = screen.getByRole("button", { name: "Start chat" }).parentElement
-  expect(footer?.contains(attach)).toBe(true)
-  expect(footer?.contains(control("Title"))).toBe(false)
-  expect(footer?.parentElement?.lastElementChild).toBe(footer)
+  // The settings button, the text, attach and Start all sit in one card; the title does not.
+  const card = screen.getByRole("group", { name: "Composer" })
+  expect(card.contains(attach)).toBe(true)
+  expect(card.contains(screen.getByRole("button", { name: "Start chat" }))).toBe(true)
+  expect(card.contains(screen.getByRole("button", { name: "Chat settings" }))).toBe(true)
+  expect(card.contains(control("Title"))).toBe(false)
 })
 
 test("on a phone one pill sums up the settings, and its sheet changes them", async () => {
@@ -811,7 +821,7 @@ describe("History", () => {
     expect((screen.getByRole("textbox", { name: "Title" }) as HTMLInputElement).value).toBe(
       "restored-name",
     )
-    expect(screen.getAllByRole("button", { name: "Remove image" })).toHaveLength(1)
+    expect(screen.getAllByRole("button", { name: /Review images/ })).toHaveLength(1)
     expect(screen.getByText("1 image missing")).toBeTruthy()
     expect(screen.queryByRole("button", { name: "Restore" })).toBeNull()
     expect(document.activeElement).toBe(brief())
@@ -873,7 +883,7 @@ describe("Claude cannot start", () => {
       expect(fake.start).not.toHaveBeenCalled()
       expect(fake.remove).not.toHaveBeenCalled()
       expect(brief().value).toBe("Split the auth work out.")
-      expect(screen.getByText("1 of 10 images")).toBeTruthy()
+      expect(screen.getByRole("button", { name: /^1 image\b.*Review images/ })).toBeTruthy()
     },
   )
 

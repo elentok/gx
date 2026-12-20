@@ -1,6 +1,6 @@
 import { Box, Flex, Spinner } from "@chakra-ui/react"
 import { useRef, type ReactNode } from "react"
-import { LuArrowUp, LuSend } from "react-icons/lu"
+import { LuArrowUp } from "react-icons/lu"
 import { ComposerMenu } from "../design/ComposerMenu"
 import { codexSkillHint } from "../design/chat"
 import { FooterLine } from "../design/FooterLine"
@@ -163,7 +163,7 @@ export function AgentComposer({
       {pending ? (
         <Spinner size="sm" />
       ) : working ? (
-        <LuSend size={18} aria-hidden="true" />
+        <LuArrowUp size={20} aria-hidden="true" />
       ) : (
         <LuArrowUp size={20} aria-hidden="true" />
       )}

@@ -29,7 +29,8 @@ import { goto, sidebarKit, stillMotion } from "./sidebarKit"
 const draftPage = (page: Page) => ({
   brief: page.getByRole("textbox", nav("Brief")),
   start: page.getByRole("button", nav("Start chat")),
-  remove: page.getByRole("button", nav("Remove draft")),
+  menu: page.getByRole("button", nav("Composer menu")),
+  remove: page.getByRole("menuitem", nav("Remove draft")),
   saveStatus: page.locator("[data-save-shown]"),
   error: page.getByRole("alert"),
 })
@@ -65,7 +66,7 @@ test("209. Chat draft page", async ({ page, start }) => {
   await goto(page, `#/chat-drafts/${claudeId}`)
   await expect(d.brief).toHaveValue("Brief of the Claude draft")
   await expect(d.start).toBeVisible()
-  await expect(d.remove).toBeVisible()
+  await expect(d.menu).toBeVisible()
   // The ⋯ is the far-right control of the title row, right of the Title field; its items are ChatDraftPage.test.tsx's.
   // The sidebar rows have their own ⋯ buttons; the page's comes last in the document.
   const more = page.getByRole("button", nav("More actions")).last()
@@ -179,11 +180,13 @@ test("209. Chat draft page", async ({ page, start }) => {
   await expect(d.start).toHaveAttribute("aria-disabled", "true")
   await expect(await startReason(page, d.start)).toHaveText("Uploading images...")
   await uploads.release("fail")
-  const failed = page.locator('[data-state="failed"]')
-  await expect(failed).toBeVisible()
+  const badge = page.getByRole("button", { name: /1 image, one failed\. Review images/ })
+  await expect(badge).toBeVisible()
   await expect(await startReason(page, d.start)).toHaveText("Remove or retry the failed images.")
-  await failed.getByRole("button", { name: /^Remove/ }).click()
-  await expect(failed).toHaveCount(0)
+  // Removal happens in the viewer and commits when it closes.
+  await badge.click()
+  await page.getByTestId("viewer-banner").getByRole("button", { name: "Remove" }).click()
+  await expect(badge).toHaveCount(0)
   await expect(d.start).not.toHaveAttribute("aria-disabled", "true")
 
   // A refused edit (a worktree name outside the project) stops Start: the draft stays and the reason shows.

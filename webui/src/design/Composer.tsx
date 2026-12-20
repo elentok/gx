@@ -36,7 +36,7 @@ import {
 import { codexSkillHint } from "./chat"
 import { ComposerCard } from "./ComposerCard"
 import { AttachButton, ComposerImages, useAttach } from "./ComposerImages"
-import { LuArrowRight, LuArrowUp, LuMaximize2, LuSend } from "react-icons/lu"
+import { LuArrowRight, LuArrowUp, LuMaximize2 } from "react-icons/lu"
 import { FooterLine } from "./FooterLine"
 import { ROW_PAD, SendHint, sendPill, sendPlain, sendSquare } from "./sendSlot"
 import { InterruptControl } from "./InterruptControl"
@@ -239,7 +239,7 @@ export function Composer({
         disabled={!nextEnabled || !images.canSend(text)}
         onClick={sendNextText}
       >
-        {pending ? <Spinner size="sm" /> : <LuSend size={18} aria-hidden="true" />}
+        {pending ? <Spinner size="sm" /> : <LuArrowUp size={20} aria-hidden="true" />}
       </Button>
     )
   ) : continueShown ? (
@@ -266,7 +266,7 @@ export function Composer({
         onClick={onSendRound}
       >
         {pending && <Spinner size="sm" />}
-        {wide ? "Send answers" : !pending && <LuSend size={18} aria-hidden="true" />}
+        {wide ? "Send answers" : !pending && <LuArrowUp size={20} aria-hidden="true" />}
       </Button>
       <SendPopover
         open={gapsOpen && unanswered.length > 0}

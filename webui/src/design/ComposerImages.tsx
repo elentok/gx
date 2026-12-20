@@ -213,7 +213,10 @@ export function ComposerImages({
   header,
   hideAttach = false,
   inputRef,
+  fill = false,
 }: {
+  /** A draft page: the text takes the card's spare height. */
+  fill?: boolean
   /** The band at the top of the card, above the text, with a divider under it. */
   header?: ReactNode
   /** The file input, for a second attach button (the expanded editor's) to click. */
@@ -293,19 +296,26 @@ export function ComposerImages({
       display="flex"
       flexDirection="column"
       gap="3"
+      {...(fill ? { flex: "1", minH: "0" } : {})}
       onPaste={onPaste}
       onDragOver={onDragOver}
       onDrop={onDrop}
     >
       {header && <HeaderBand>{header}</HeaderBand>}
-      {inset
-        ? children(
-            <>
-              {status}
-              {row}
-            </>,
-          )
-        : children}
+      {inset ? (
+        children(
+          <>
+            {status}
+            {row}
+          </>,
+        )
+      ) : fill ? (
+        <Box flex="1" minH="0" display="flex" flexDirection="column">
+          {children}
+        </Box>
+      ) : (
+        children
+      )}
       {footer}
       {phone && !inset && status}
       {!inset && row}

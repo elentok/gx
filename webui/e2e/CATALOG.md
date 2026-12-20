@@ -377,17 +377,17 @@ gets the fakes. The other helpers are `setBuildControl`, `clearBuildControl`, `a
 is, to `make.out`) and `setMakeMissing`. The printed CLI env also holds the scenario's `PATH`, `GX_RESTART_BINARY` and
 `VITEFAKE_CONTROL`.
 
-| `dev-build` control | Meaning |
-| ------------------- | ------- |
-| `make.exit` | absent: `make` holds. Present: `make` exits with the code in it. |
-| `make.out` | `make` prints the whole file, then every appended part while it runs, and all of it before it exits. |
-| `make.stubborn` | present at start: `make` starts a child that ignores SIGTERM and holds output (pid: `make.child`). |
-| `make.calls` | written by `make`: one line per start, `<pid> <cwd> <args>`. |
-| `bin/make` | renamed away by a flow: `make` is not found on the server's PATH. |
-| `go.target` | what `go list` prints (a flow may rewrite it, also empty or relative). |
-| `go.fail` | present: `go list` prints the file to stderr and exits 1. |
-| `go.hold` | present: `go list` waits until it is removed. |
-| `go.calls` | written by `go`: one line per start. |
+| `dev-build` control | Meaning                                                                                              |
+| ------------------- | ---------------------------------------------------------------------------------------------------- |
+| `make.exit`         | absent: `make` holds. Present: `make` exits with the code in it.                                     |
+| `make.out`          | `make` prints the whole file, then every appended part while it runs, and all of it before it exits. |
+| `make.stubborn`     | present at start: `make` starts a child that ignores SIGTERM and holds output (pid: `make.child`).   |
+| `make.calls`        | written by `make`: one line per start, `<pid> <cwd> <args>`.                                         |
+| `bin/make`          | renamed away by a flow: `make` is not found on the server's PATH.                                    |
+| `go.target`         | what `go list` prints (a flow may rewrite it, also empty or relative).                               |
+| `go.fail`           | present: `go list` prints the file to stderr and exits 1.                                            |
+| `go.hold`           | present: `go list` waits until it is removed.                                                        |
+| `go.calls`          | written by `go`: one line per start.                                                                 |
 
 The `host-files` scenario is demo with a
 checked-out main worktree, a second worktree (`feature`) holding `only-in-feature.md`, one Claude session whose chat
@@ -497,7 +497,7 @@ Each item gives the route, its page and the page's main labels.
   - Push section: switch "Notifications on this device" (`aria-checked`);
   - button "Send test push";
   - "On for “<login>”." under the switch, "Last push failed: ..." after a failed push. The Push
-  contact email row sits
+    contact email row sits
     in the same group;
   - saving it refreshes the switch. The web logins rows show a "Push on" chip and the login page a Push row with Remove.
     Desktop, Slack and Telegram each have their own section under Notifications
@@ -793,15 +793,15 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - reload on the same draft with no second row;
   - conflict (Load theirs, Keep mine, no "gone" banner);
   - the second context's sidebar following a slug and a row-menu Rename showing in the first page without a banner. The
-    image journey: a pasted PNG and an Add image file, the "2 of 10 images" line, Start's reasons, a held and a failed
+    image journey: a pasted PNG and an Add image file, the "2 images" badge, Start's reasons, a held and a failed
     upload, the viewer, Start refused with the images kept, a good Start that moves the files (`Images:` paths in the
     map ticket, draft folder gone, draft row gone, bare skill command) and the second context following it to the Design
     page;
   - the old draft URL landing on the Design page and an unknown id on the Epics page with "This draft was removed.";
-  - footer Remove (an `alertdialog` popover with Cancel and Remove when the draft has a prompt or images, no
+  - Remove from the composer menu (an `alertdialog` popover with Cancel and Remove when the draft has a prompt or images, no
     confirmation on an empty draft) with the second context following;
   - no image strip in the Design chat. History saves: the Design drafts popup on a new draft page shows the started
-    Design (text and slug) as its newest row, and a Remove of a non-empty draft from the footer, from the sidebar row
+    Design (text and slug) as its newest row, and a Remove of a non-empty draft from the composer menu, from the sidebar row
     menu (an `alertdialog` popover) and with Leader then `x` (a modal dialog, since a chord has no button to anchor on)
     each adds a row with that draft's text.
 - **27. Design a not-started Design.**
@@ -904,7 +904,7 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     confirms in an `alertdialog` popover, removing the open chat leaves its page);
   - a CLI rename reaches the sidebar through visibilitychange and pageshow with the stream blocked;
   - focus after a real menu closes ("+ New" then New workspace…, the switcher's New workspace…, New
-  chat focuses Title
+    chat focuses Title
     at 1280px and New workspace Title; at 390px New chat and New workspace leave the panel focused);
   - New design opens a draft page with the Prompt focused, pressing it again on the empty draft's page reuses that
     draft, and leaving an empty draft by navigating removes it;
@@ -918,7 +918,7 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     overflow at 1280px and 390px.
 - **Chords**
   - (scenario `workspaces`; split from Workspaces): the Leader key opens the Chord box at the bottom
-  right (chip ⌘E and
+    right (chip ⌘E and
     Meta+E on a Mac context, Ctrl+E and Ctrl+E elsewhere), keeps a Message box draft, opens nothing over the large
     editor sheet, the command palette or a modal;
   - Esc and an unknown key close it and change nothing, a mouse move leaves it open, Leader then c types no c, Esc on a
@@ -1000,7 +1000,7 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
 - **Every pause reason recovers.**
   - On `#/t/demo:paused-epic/08` the ⋯ holds Copy ID (copies `demo:paused-epic/08`) and Start over, no Cancel run;
   - Start over from the ⋯ anchors under the ⋯ and from the footer on the footer button, and its
-  confirm stays off until
+    confirm stays off until
     a reason is typed. Ends with a snapshot check (no `herdr_unavailable` or `herdr_text` key, no "herdr unavailable"
     text), then starts the `herdr-leftover-work` scenario: the "Session mismatch" pause names the removed herdr runner,
     offers Retry and Start over, and Retry ends it with the ticket running on PTY.
@@ -1014,7 +1014,7 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - a One-off's "Cancel run" and its confirm cancel the ticket.
 - **214. Answer page, history, note and Send**
   - (scenario `long-question`, declares 3 reloads): "Answer question" pushes `/answer/<address>` with
-  "← Ticket" and the
+    "← Ticket" and the
     heading;
   - the question shows once with its asker label, no Agent's notes and no bubbles;
   - the Send footer does not move when the body scrolls and the column is narrower than the viewport;
@@ -1073,7 +1073,7 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - the registry rows: Cmd/Ctrl+P on the Epic page lists the epic's Hold (not "Take off hold") above New design and the
     eight commands, ending with Toggle AFK, and on the Design page offers Stop and Hold;
   - a Cmd/Ctrl+K row's ⋯ offers Hold for an epic, Stop for a Design with one live session, and Rename,
-  Move to workspace
+    Move to workspace
     and Remove for a chat draft (Leader then `c` makes the draft, shown under "Chat drafts" with "Draft");
   - on a phone the sidebar slides in over the page, keeps the badge and lists the draft row, whose menu removes the last
     draft;
@@ -1093,12 +1093,11 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - Start over from the ticket ⋯ opens the bottom-placed dialog at 390x500 (visual viewport shortened, reason field
     tapped and focused) and the popover anchored on the ⋯ at 390x844;
   - **41. Phone, Design draft page** (New design opens the draft page with no dialog and the Prompt focused; at 375px
-    the stack is the header, the project and slug bar, the Prompt, then the footer, the same order as desktop; the
-    paperclip sits left of Remove and Start design at the right edge, each at natural width; with the prompt empty Start
-    is `aria-disabled` with no hint text and keeps its width; at 375px Start design is one line, the footer holds only
-    Attach, an icon-only Remove named "Remove draft" and Start design, and a blocked Start (a bad slug) shows its reason
+    the stack is the header, the project and slug bar, then the composer card (header band with the ⋯ menu, the Prompt,
+    a bottom row), the same order as desktop; the paperclip sits left of Start design at the right edge; with the prompt empty Start
+    is `aria-disabled` with no hint text and keeps its width; at 375px Start design is one line inside the card, and a blocked Start (a bad slug) shows its reason
     as a tooltip, opened by a tap; a file picked through the paperclip, its thumbnail click opens the viewer and returns
-    without starting a design; at 744px the paperclip is still before Remove; at 390px the ⋯ ends the title row of the
+    without starting a design; at 744px the image badge is still before Start design; at 390px the ⋯ ends the title row of the
     design draft page, then of a chat draft page (second start, `chat-draft`) and of an archived epic page (third start,
     `bulk-actions`, after `gx server epics archive demo:bulk-merged`));
   - **24. Phone, Design page** (Send is dimmed until an answer exists and named "Send" on a phone; a swipe right on a
@@ -1421,7 +1420,7 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
       strip held with Edit and Cancel and no Send now; after Restore it stays held until Send now.
   - **76.**
     - Scenario: `agents-promote`. The chat header's ⋯ menu offers "Move to workspace". After the send,
-    the Sent messages
+      the Sent messages
       popup shows the sent text as its newest row with the pill "Chat · <session name>". After the send steps: on a
       Claude and a Codex session with one message, type a draft and click Promote to Design. Pass: the fake agent
       receives `/gx-promote-to-design` (Codex: `$gx-promote-to-design`), the draft stays, no dialog opens. The button's
@@ -1700,7 +1699,7 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
   - a switch with a stale state token is refused and the countdown stays;
   - the footer's "Switch to Claude Fable 5.2" popover button switches and the countdown goes;
   - with auto-queue on and the map at `branch` (the scenario's `switch-design-impl` epic), "Queuing
-  switch-design in …"
+    switch-design in …"
     shows and a switch through the route (no popover or chord on a session already on the newest model) removes it. The
     "Countdown stopped" text is an OS banner, so the page cannot show it. Footer and popover (stories 17, 18, 25 to 31,
     41, 44, 45; the fixture sets the global tiers `agents.claude.model=fable` and `agents.codex.model=gpt-5.4-codex`,
