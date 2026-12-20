@@ -23,6 +23,7 @@ const BannerButton = chakra("button", {
     borderColor: "whiteAlpha.400",
     borderRadius: "full",
     cursor: "pointer",
+    fontWeight: "600",
   },
 })
 
@@ -30,7 +31,7 @@ export function ViewerTopBar({
   onClose,
   fileName,
   position,
-  readOnlyNote,
+  readOnly,
   atFit,
   onToggle,
   onRemove,
@@ -38,7 +39,8 @@ export function ViewerTopBar({
   onClose: () => void
   fileName?: string
   position: string
-  readOnlyNote: boolean
+  /** Adds "· read only" to the position line. */
+  readOnly: boolean
   atFit: boolean
   onToggle: () => void
   onRemove?: () => void
@@ -55,13 +57,9 @@ export function ViewerTopBar({
           </Text>
         )}
         <Text as="small" display="block" fontSize="xs" color="whiteAlpha.600">
-          {position}
+          <span>{position}</span>
+          {readOnly && " · read only"}
         </Text>
-        {readOnlyNote && (
-          <Text as="small" display="block" fontSize="xs" color="whiteAlpha.600">
-            read only
-          </Text>
-        )}
       </Box>
       <IconButton
         type="button"
@@ -78,7 +76,12 @@ export function ViewerTopBar({
         {atFit ? "Fit" : "100%"}
       </IconButton>
       {onRemove && (
-        <IconButton type="button" aria-label="Remove image" onClick={onRemove}>
+        <IconButton
+          type="button"
+          aria-label="Remove image"
+          data-mock-part="remove"
+          onClick={onRemove}
+        >
           <LuTrash2 size={20} />
         </IconButton>
       )}
@@ -113,7 +116,7 @@ export function ViewerBanner({
     >
       {status === "failed" ? (
         <>
-          <Text flex="1">Upload failed</Text>
+          <Text flex="1">Upload failed. This image is not sent yet.</Text>
           {onRetry && (
             <BannerButton type="button" onClick={onRetry}>
               Retry
@@ -207,7 +210,7 @@ export function ViewerFilmstrip<T extends SessionChatImage>({
       overflowX="auto"
       flexShrink="0"
       borderTopWidth="1px"
-      borderColor="whiteAlpha.200"
+      borderColor="rgba(255,255,255,0.12)"
       data-mock-part="filmstrip"
     >
       {images.map((image, i) => (
@@ -244,6 +247,7 @@ export function ViewerFilmstrip<T extends SessionChatImage>({
         <chakra.button
           type="button"
           aria-label="Add image"
+          data-mock-part="add-image"
           disabled={images.length >= MAX_IMAGES}
           w="52px"
           h="52px"
@@ -260,6 +264,30 @@ export function ViewerFilmstrip<T extends SessionChatImage>({
           +
         </chakra.button>
       )}
+    </Box>
+  )
+}
+
+/** The caption under the picture; the stage's bottom edge carries it. */
+export function ViewerHint() {
+  return (
+    <Box
+      position="absolute"
+      left="50%"
+      bottom="8px"
+      transform="translateX(-50%)"
+      w="max-content"
+      maxW="calc(100% - 24px)"
+      textAlign="center"
+      fontSize="xs"
+      bg="blackAlpha.700"
+      borderRadius="10px"
+      px="10px"
+      py="3px"
+      pointerEvents="none"
+      data-mock-part="viewer-hint"
+    >
+      Drag to pan · pinch or double-tap to zoom · ← → switch
     </Box>
   )
 }

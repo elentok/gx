@@ -445,7 +445,7 @@ test("editable shows trash and Add, read-only and queued hide them", () => {
   withStatus("ready", { edit: { onRemove: () => {}, onAdd: () => {} } })
   expect(screen.getByRole("button", { name: "Remove image" })).toBeTruthy()
   expect(screen.getByRole("button", { name: "Add image" })).toBeTruthy()
-  expect(screen.queryByText("read only")).toBeNull()
+  expect(screen.queryByText(/read only/)).toBeNull()
   cleanup()
   withStatus("failed", {
     mode: "readOnly",
@@ -455,10 +455,50 @@ test("editable shows trash and Add, read-only and queued hide them", () => {
   expect(screen.queryByRole("button", { name: "Add image" })).toBeNull()
   expect(screen.queryByRole("button", { name: "Remove" })).toBeNull()
   expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy()
-  expect(screen.queryByText("read only")).toBeNull()
+  expect(screen.getByText("Image 1 of 1").parentElement?.textContent).toBe(
+    "Image 1 of 1 · read only",
+  )
   cleanup()
   withStatus("ready", { mode: "queued" })
-  expect(screen.getByText("read only")).toBeTruthy()
+  expect(screen.getByText("Image 1 of 1").parentElement?.textContent).toBe(
+    "Image 1 of 1 · read only",
+  )
+})
+
+test("the top bar shows the file name above the position", () => {
+  renderThemed(
+    <ImageViewer
+      images={ids(3)}
+      source={session}
+      start={1}
+      onClose={() => {}}
+      mode="readOnly"
+      fileName={(img) => `${img.id}.png`}
+    />,
+  )
+  expect(screen.getByText("img-1.png")).toBeTruthy()
+  expect(screen.getByText("Image 2 of 3").parentElement?.textContent).toBe(
+    "Image 2 of 3 · read only",
+  )
+})
+
+test("the hint shows while editing a ready image, not read-only or failed", () => {
+  const hint = "Drag to pan · pinch or double-tap to zoom · ← → switch"
+  withStatus("ready", { edit: { onRemove: () => {} } })
+  expect(screen.getByText(hint)).toBeTruthy()
+  cleanup()
+  withStatus("failed", { edit: { onRemove: () => {} } })
+  expect(screen.queryByText(hint)).toBeNull()
+  expect(screen.getByText("Upload failed. This image is not sent yet.")).toBeTruthy()
+  cleanup()
+  withStatus("ready", { mode: "readOnly" })
+  expect(screen.queryByText(hint)).toBeNull()
+})
+
+test("the trash and Add tile carry their mock part names", () => {
+  withStatus("ready", { edit: { onRemove: () => {}, onAdd: () => {} } })
+  expect(screen.getByRole("button", { name: "Remove image" }).dataset.mockPart).toBe("remove")
+  expect(screen.getByRole("button", { name: "Add image" }).dataset.mockPart).toBe("add-image")
 })
 
 test("Delete removes nothing in read-only mode", () => {

@@ -14,6 +14,8 @@ export interface ComposerImage {
   message?: string
   /** False for a failed upload whose file this tab no longer has: remove only. */
   canRetry: boolean
+  /** The file's name, known only for an image this tab uploaded; the viewer shows it. */
+  name?: string
 }
 
 export interface ComposerImages {
@@ -51,6 +53,8 @@ export function useComposerImages(sessionId: string): ComposerImages {
   const [draft, update] = useImageDraft(sessionId)
   // Files and failures of uploads started by this tab only; never persisted.
   const local = useRef(new Map<string, { file: File; failed?: string }>())
+  // File names outlive the upload, so a ready image keeps its name in the viewer.
+  const names = useRef(new Map<string, string>())
   const count = useLatest(draft.length)
   const [, rerender] = useState(0)
   const touch = useCallback(() => rerender((n) => n + 1), [])
@@ -58,6 +62,7 @@ export function useComposerImages(sessionId: string): ComposerImages {
   const upload = useCallback(
     (key: string, file: File) => {
       local.current.set(key, { file })
+      if (file.name) names.current.set(key, file.name)
       touch()
       uploadSessionImage(sessionId, file).then(
         (id) => {
@@ -158,11 +163,19 @@ export function useComposerImages(sessionId: string): ComposerImages {
   const shown = draft.filter((e) => !pending.includes(e.key))
   const images: ComposerImage[] = shown.map((e) => {
     const mine = local.current.get(e.key)
+    const name = names.current.get(e.key)
     if (e.id)
-      return { key: e.key, state: "ready", url: sessionImageUrl(sessionId, e.id), canRetry: false }
-    if (mine && !mine.failed) return { key: e.key, state: "uploading", canRetry: false }
-    if (mine?.failed) return { key: e.key, state: "failed", message: mine.failed, canRetry: true }
-    return { key: e.key, state: "failed", message: MSG_CUT_OFF, canRetry: false }
+      return {
+        key: e.key,
+        state: "ready",
+        url: sessionImageUrl(sessionId, e.id),
+        canRetry: false,
+        name,
+      }
+    if (mine && !mine.failed) return { key: e.key, state: "uploading", canRetry: false, name }
+    if (mine?.failed)
+      return { key: e.key, state: "failed", message: mine.failed, canRetry: true, name }
+    return { key: e.key, state: "failed", message: MSG_CUT_OFF, canRetry: false, name }
   })
   // Refused thumbnails do not count as failed uploads: they never block a send.
   const failed = images.filter((i) => i.state === "failed").length

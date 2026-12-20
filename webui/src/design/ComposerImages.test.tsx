@@ -170,6 +170,12 @@ test("ready images show one 44px thumbnail with the count; the badge opens the v
   expect(document.activeElement).toBe(badge)
 })
 
+test("the viewer shows the name of the current image when the state knows it", () => {
+  render(state([{ ...ready("a"), name: "Settings screenshot.png" }, ready("b")]))
+  fireEvent.click(screen.getByRole("button", { name: "2 images. Review images" }))
+  expect(screen.getByText("Settings screenshot.png")).toBeTruthy()
+})
+
 test("an uploading image shows a spinner on the thumbnail", () => {
   render(state([ready("a"), { key: "b", state: "uploading", canRetry: false }]))
   expect(screen.getByLabelText("Uploading")).toBeTruthy()

@@ -141,6 +141,7 @@ function ImageBadge({
           images={items}
           source={(img) => img.url ?? ""}
           status={(img) => img.state}
+          fileName={(img) => img.name}
           start={0}
           onClose={() => setViewing(false)}
           mode="edit"

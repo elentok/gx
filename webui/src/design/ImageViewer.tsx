@@ -5,7 +5,14 @@ import { useLatest } from "../hooks"
 import { Modal } from "../ui/modal/Modal"
 import { useZoomPan } from "./useZoomPan"
 import { actualScale } from "./viewerGeometry"
-import { IconButton, ViewerBanner, ViewerFilmstrip, ViewerToast, ViewerTopBar } from "./ViewerParts"
+import {
+  IconButton,
+  ViewerBanner,
+  ViewerFilmstrip,
+  ViewerHint,
+  ViewerToast,
+  ViewerTopBar,
+} from "./ViewerParts"
 
 const KEY_ZOOM_STEP = 1.25
 export const UNDO_MS = 5000
@@ -33,7 +40,7 @@ export function ImageViewer<T extends SessionChatImage = SessionChatImage>({
   onCommitRemove?: (image: T) => void
   /** Per image; a failed one gets a red ring in the filmstrip. */
   status?: (image: T) => "ready" | "uploading" | "failed"
-  /** "readOnly" is sent history or a map; "queued" is a queued message's images and the top bar says so. Only "edit" can change images. */
+  /** "readOnly" is sent history or a map; "queued" is a queued message's images. Both say "read only" in the top bar. Only "edit" can change images. */
   mode: "edit" | "readOnly" | "queued"
   edit?: {
     /** Delete in the viewer: the caller hides the image now. */
@@ -149,6 +156,8 @@ export function ImageViewer<T extends SessionChatImage = SessionChatImage>({
       p="0"
       gap="0"
       position="relative"
+      outline="none"
+      _focusVisible={{ boxShadow: "none", outline: "none" }}
     >
       <Box
         ref={stageRef}
@@ -186,13 +195,14 @@ export function ImageViewer<T extends SessionChatImage = SessionChatImage>({
         ) : (
           <Box data-testid="viewer-image-placeholder" position="absolute" inset="4" bg="border" />
         )}
+        {mode === "edit" && imgStatus !== "failed" && imgStatus !== "uploading" && <ViewerHint />}
       </Box>
       <Box position="absolute" top="0" left="0" right="0" display="flex" flexDirection="column">
         <ViewerTopBar
           onClose={onClose}
           fileName={img ? fileName?.(img) : undefined}
           position={position}
-          readOnlyNote={mode === "queued"}
+          readOnly={mode !== "edit"}
           atFit={atFit}
           onToggle={toggleMiddle}
           onRemove={onRemove && remove}
@@ -214,7 +224,7 @@ export function ImageViewer<T extends SessionChatImage = SessionChatImage>({
           top="50%"
           transform="translateY(-50%)"
           borderRadius="full"
-          bg="blackAlpha.700"
+          bg="rgba(0,0,0,0.55)"
           fontSize="xl"
           onClick={() => step(index - 1)}
         >
@@ -230,7 +240,7 @@ export function ImageViewer<T extends SessionChatImage = SessionChatImage>({
           top="50%"
           transform="translateY(-50%)"
           borderRadius="full"
-          bg="blackAlpha.700"
+          bg="rgba(0,0,0,0.55)"
           fontSize="xl"
           onClick={() => step(index + 1)}
         >
