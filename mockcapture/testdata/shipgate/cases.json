@@ -9,7 +9,13 @@
     "commit": "b522db0cb",
     "flow": "hold",
     "hook_injected": null,
-    "expect": [{"part": "panel", "property": "box-x", "verdict": "diff"}]
+    "expect": [
+      {
+        "part": "panel",
+        "property": "box-x",
+        "verdict": "diff"
+      }
+    ]
   },
   {
     "id": "d2",
@@ -21,7 +27,13 @@
     "commit": "f14b3f6a5",
     "flow": "empty",
     "hook_injected": null,
-    "expect": [{"part": "page", "property": "part", "verdict": "missing"}]
+    "expect": [
+      {
+        "part": "page",
+        "property": "part",
+        "verdict": "missing"
+      }
+    ]
   },
   {
     "id": "d3",
@@ -33,8 +45,13 @@
     "commit": "f14b3f6a5",
     "flow": "dup",
     "hook_injected": null,
-    "expect": [],
-    "not_caught": "The reason labels have no matched hooks. The enclosing parts report font-weight 400 on both pages."
+    "expect": [
+      {
+        "part": "dialog",
+        "property": "button[1] font-weight",
+        "verdict": "diff"
+      }
+    ]
   },
   {
     "id": "d4",
@@ -46,8 +63,13 @@
     "commit": "d6e07018f",
     "flow": "dup",
     "hook_injected": null,
-    "expect": [],
-    "not_caught": "The space between the card and its follow-up list has no matching gap row. The hooked member boxes have the same heights, and their position differences also appear in d3."
+    "expect": [
+      {
+        "part": "page",
+        "property": "a[1] box-y",
+        "verdict": "diff"
+      }
+    ]
   },
   {
     "id": "p12b",
@@ -59,7 +81,13 @@
     "commit": "551785ec8",
     "flow": "slices",
     "hook_injected": null,
-    "expect": [{"part": "slices", "property": "box", "verdict": "diff"}]
+    "expect": [
+      {
+        "part": "slices",
+        "property": "box",
+        "verdict": "diff"
+      }
+    ]
   },
   {
     "id": "p74",
@@ -71,8 +99,18 @@
     "commit": "f14b3f6a5",
     "flow": "queued",
     "hook_injected": null,
-    "expect": [{"part": "page", "property": "text", "verdict": "diff"}],
-    "not_caught": "The extra heading is inside the list. The page has three direct children in both views, so its child-count row stays ok."
+    "expect": [
+      {
+        "part": "page",
+        "property": "text",
+        "verdict": "diff"
+      },
+      {
+        "part": "page",
+        "property": "a[4]/div[1]/span[4] text",
+        "verdict": "diff"
+      }
+    ]
   },
   {
     "id": "p84",
@@ -87,8 +125,18 @@
       "part": "page",
       "selector": "[data-page-container]:has(> [data-mock-part=header])"
     },
-    "expect": [{"part": "detail", "property": "text", "verdict": "diff"}],
-    "not_caught": "The back link has no matched hook. The missing paragraph is visible in detail/text, but detail has six direct children instead of five and page has three in both views, so neither count shows a removal."
+    "expect": [
+      {
+        "part": "detail",
+        "property": "text",
+        "verdict": "diff"
+      },
+      {
+        "part": "detail",
+        "property": "p[4] element",
+        "verdict": "missing"
+      }
+    ]
   },
   {
     "id": "p94a17",
@@ -100,8 +148,13 @@
     "commit": "22784fbe8",
     "flow": "detail",
     "hook_injected": null,
-    "expect": [],
-    "not_caught": "The hint paragraph has no matched hook and no hooked ancestor reports its color change."
+    "expect": [
+      {
+        "part": "detail",
+        "property": "p[5] color",
+        "verdict": "diff"
+      }
+    ]
   },
   {
     "id": "p94a20",
@@ -113,8 +166,13 @@
     "commit": "22784fbe8",
     "flow": "byproject",
     "hook_injected": null,
-    "expect": [],
-    "not_caught": "The waiting row's gavel has no matched hook. The row's color, fill and stroke are unchanged."
+    "expect": [
+      {
+        "part": "sidebar",
+        "property": "div[2]/a[1]/svg[1] color",
+        "verdict": "diff"
+      }
+    ]
   },
   {
     "id": "p94a28",
@@ -126,7 +184,13 @@
     "commit": "fc11e5e8e",
     "flow": "dup",
     "hook_injected": null,
-    "expect": [{"part": "ticket-picker", "property": "text", "verdict": "diff"}]
+    "expect": [
+      {
+        "part": "ticket-picker",
+        "property": "text",
+        "verdict": "diff"
+      }
+    ]
   },
   {
     "id": "p29",
@@ -139,8 +203,16 @@
     "flow": "low",
     "hook_injected": null,
     "expect": [
-      {"part": "panel", "property": "box-x", "verdict": "diff"},
-      {"part": "spend-row", "property": "child-count", "verdict": "diff"}
+      {
+        "part": "panel",
+        "property": "box-x",
+        "verdict": "diff"
+      },
+      {
+        "part": "spend-row",
+        "property": "child-count",
+        "verdict": "diff"
+      }
     ]
   },
   {
@@ -169,7 +241,11 @@
       "followups-ring"
     ],
     "expect": [
-      {"part": "followups-ring", "property": "stroke", "verdict": "diff"}
+      {
+        "part": "followups-ring",
+        "property": "stroke",
+        "verdict": "diff"
+      }
     ]
   },
   {
@@ -191,8 +267,16 @@
       "commits-list"
     ],
     "expect": [
-      {"part": "commits-list", "property": "background", "verdict": "diff"},
-      {"part": "commits-list", "property": "radius", "verdict": "diff"}
+      {
+        "part": "commits-list",
+        "property": "background",
+        "verdict": "diff"
+      },
+      {
+        "part": "commits-list",
+        "property": "radius",
+        "verdict": "diff"
+      }
     ]
   },
   {
@@ -211,10 +295,21 @@
       "reason"
     ],
     "expect": [
-      {"part": "reason", "property": "child-count", "verdict": "diff", "expected": "1", "actual": "0"}
+      {
+        "part": "reason",
+        "property": "child-count",
+        "verdict": "diff",
+        "expected": "1",
+        "actual": "0"
+      }
     ],
     "known_gap": [
-      {"part": "reason", "property": "font-family", "required": false, "reason": "The unhooked child's font family is not compared because the helper does not match unhooked children one by one."}
+      {
+        "part": "reason",
+        "property": "font-family",
+        "required": false,
+        "reason": "The unhooked child's font family is not compared because the helper does not match unhooked children one by one."
+      }
     ]
   },
   {
@@ -278,7 +373,11 @@
       "range"
     ],
     "expect": [
-      {"part": "range", "property": "box", "verdict": "diff"}
+      {
+        "part": "range",
+        "property": "box",
+        "verdict": "diff"
+      }
     ]
   },
   {

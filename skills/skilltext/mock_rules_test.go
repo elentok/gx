@@ -261,14 +261,8 @@ func TestMockGateVerifyAndPlannerText(t *testing.T) {
 }
 
 func TestMockCheckFixtureCheckPrecedesSteps(t *testing.T) {
-	for _, path := range []string{"gx-ui-check/MOCK-CHECK.md", verifyEpicMain} {
-		text := normalizeSpace(readFile(t, path))
-		for _, banned := range []string{"gx mock look", "look helper"} {
-			if strings.Contains(text, banned) {
-				t.Errorf("%s contains %q before the ship gate passes", path, banned)
-			}
-		}
-	}
+	// The ship gate (`gx brief go-test -run ShipGate ./mockcapture`) passes, so MOCK-CHECK may use the look helper.
+	checkAnchors(t, "gx-ui-check/MOCK-CHECK.md", "gx mock look <mock> --out <dir>", "pass helper <dir>/look.tsv")
 	text := readFile(t, "gx-ui-check/MOCK-CHECK.md")
 	fixture := strings.Index(text, "[ -d testutil/gxfixture ]")
 	steps := strings.Index(text, "\n## Steps")

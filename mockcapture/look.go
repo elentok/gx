@@ -41,6 +41,14 @@ type lookPart struct {
 type lookReading struct {
 	Status string            `json:"status"`
 	Values map[string]string `json:"values"`
+	Tree   []lookNode        `json:"tree"`
+}
+
+// lookNode is a visible descendant of a hooked part that has a look of its own.
+type lookNode struct {
+	Tag    string            `json:"tag"`
+	Values map[string]string `json:"values"`
+	Kids   []lookNode        `json:"kids"`
 }
 
 type lookPair struct {
@@ -197,10 +205,113 @@ func (r *lookReport) compare(state, part string, pair lookPair) error {
 			}
 			r.add(state, part, property.name, expected, actual, verdict)
 		}
+		r.compareNodes(state, part, "", pair.Mock.Tree, pair.Built.Tree)
 	default:
 		return fmt.Errorf("browser returned invalid built status %q for part %q", pair.Built.Status, part)
 	}
 	return nil
+}
+
+// compareNodes pairs the descendants of a matched part and writes a row for
+// each difference. Rows carry the hooked part's name; the property column holds
+// the path inside it ("div[1]/p[2] color"). Matching rows are not written.
+func (r *lookReport) compareNodes(state, part, prefix string, mock, built []lookNode) {
+	for _, pair := range pairNodes(mock, built) {
+		path := prefix + pair.path
+		switch {
+		case pair.built == nil:
+			r.add(state, part, path+" element", "present", "absent", "missing")
+		case pair.mock == nil:
+			r.add(state, part, path+" element", "absent", "present", "diff")
+		default:
+			for _, property := range lookProperties {
+				expected, mockOK := pair.mock.Values[property.name]
+				actual, builtOK := pair.built.Values[property.name]
+				if mockOK && builtOK && !property.equal(expected, actual) {
+					r.add(state, part, path+" "+property.name, expected, actual, "diff")
+				}
+			}
+			r.compareNodes(state, part, path+"/", pair.mock.Kids, pair.built.Kids)
+		}
+	}
+}
+
+type nodePair struct {
+	mock, built *lookNode
+	path        string
+}
+
+// pairNodes pairs two sibling lists. Nodes with the same tag and text are
+// anchors (longest common subsequence). Between anchors, nodes pair by tag in
+// order. Whatever is left over is missing from the build or extra in it.
+func pairNodes(mock, built []lookNode) []nodePair {
+	key := func(n lookNode) string { return n.Tag + "|" + n.Values["text"] }
+	lcs := make([][]int, len(mock)+1)
+	for i := range lcs {
+		lcs[i] = make([]int, len(built)+1)
+	}
+	for i := len(mock) - 1; i >= 0; i-- {
+		for j := len(built) - 1; j >= 0; j-- {
+			if key(mock[i]) == key(built[j]) {
+				lcs[i][j] = lcs[i+1][j+1] + 1
+			} else {
+				lcs[i][j] = max(lcs[i+1][j], lcs[i][j+1])
+			}
+		}
+	}
+	var out []nodePair
+	mockIndex, builtIndex := tagIndexes(mock), tagIndexes(built)
+	gap := func(m, b []int) {
+		j := 0
+		for _, i := range m {
+			k := j
+			for k < len(b) && built[b[k]].Tag != mock[i].Tag {
+				k++
+			}
+			if k == len(b) {
+				out = append(out, nodePair{mock: &mock[i], path: mockIndex[i]})
+				continue
+			}
+			for ; j < k; j++ {
+				out = append(out, nodePair{built: &built[b[j]], path: builtIndex[b[j]]})
+			}
+			out = append(out, nodePair{mock: &mock[i], built: &built[b[k]], path: mockIndex[i]})
+			j = k + 1
+		}
+		for ; j < len(b); j++ {
+			out = append(out, nodePair{built: &built[b[j]], path: builtIndex[b[j]]})
+		}
+	}
+	var gm, gb []int
+	i, j := 0, 0
+	for i < len(mock) || j < len(built) {
+		if i < len(mock) && j < len(built) && key(mock[i]) == key(built[j]) && lcs[i][j] == lcs[i+1][j+1]+1 {
+			gap(gm, gb)
+			gm, gb = nil, nil
+			out = append(out, nodePair{mock: &mock[i], built: &built[j], path: mockIndex[i]})
+			i++
+			j++
+		} else if j >= len(built) || (i < len(mock) && lcs[i+1][j] >= lcs[i][j+1]) {
+			gm = append(gm, i)
+			i++
+		} else {
+			gb = append(gb, j)
+			j++
+		}
+	}
+	gap(gm, gb)
+	return out
+}
+
+// tagIndexes names each node "tag[n]", n counting same-tag siblings from 1.
+func tagIndexes(nodes []lookNode) []string {
+	seen := make(map[string]int)
+	names := make([]string, len(nodes))
+	for i, n := range nodes {
+		seen[n.Tag]++
+		names[i] = fmt.Sprintf("%s[%d]", n.Tag, seen[n.Tag])
+	}
+	return names
 }
 
 var lookEscape = strings.NewReplacer("\\", "\\\\", "\t", "\\t", "\r\n", "\\n", "\r", "\\n", "\n", "\\n")

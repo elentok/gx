@@ -104,6 +104,14 @@ steps below cannot work. That is not a tool failure and not a question for a per
    `data-mock-height` when the section has one. Screenshot the built page at device scale factor 1,
    cropped to the selector. Never take a full page at retina scale. Save one crop per part and state,
    named `<state>-<part>-built.png`.
+   Then run the look helper on the built page, still open in the session:
+   `gx mock look <mock> --out <dir> -s <browser_session> --state <s>`, plus `--part <p>` for a part
+   check. It compares each hooked part and every visible child inside it, paired by tag and order,
+   with a 1px tolerance and exact colours and text. It prints each row outside tolerance and writes
+   `<dir>/look.tsv`. A row `<path> <property>` names the child (for example `p[5] color`), and a
+   `missing` or `extra` row means a child exists on one page only. Every printed row is a `fail`
+   difference, unless the mock is stale (see "What wins"). It reads no hover or focus look, no
+   clipped text and no picture content: keep the by-eye read below for those.
 7. File-read (Read) both PNGs and compare them side by side by eye. List each difference. A read that returns
    an empty result means the state is unchecked: do not infer the look from computed styles.
    A blank image (all one colour, or no picture came back) counts as an empty read: the state is
@@ -136,7 +144,9 @@ steps below cannot work. That is not a tool failure and not a question for a per
    line per state.
 9. Write the result lines to a file in your scratchpad directory:
    `<state>: pass <mock.png> <built.png> | <mock selector> | <built selector>`,
-   `<state>: fail <differences>` or `<state>: unchecked <reason>`. A `pass` lists the PNG paths you
+   `<state>: fail <differences>` or `<state>: unchecked <reason>`. A state whose helper run printed no row
+   outside tolerance may cite it instead of PNGs: `<state>: pass helper <dir>/look.tsv | <mock
+   selector> | <built selector>`. Otherwise a `pass` lists the PNG paths you
    viewed and the selector of each shot. For a part, both selectors name the same
    `data-mock-part`. For a whole-state check, the mock selector is the state selector
    and the built selector is the one you shot. Run
@@ -157,11 +167,10 @@ under `## Spec deviations` and finish without asking. It does not block `finishe
 - A later decision wins on behaviour.
 - A difference in wording inside a `data-mock-sample` element is not a failure. Compare its layout
   and style as usual.
-- Measure, do not judge by eye. For each part, record the mock's and the built page's box size,
-  padding, gap, font size and colour. Take the built numbers from the page (computed style and
-  bounding box of the part selector) and the mock's from its CSS or the `gx mock shot` PNG size. A
-  difference of more than 1px, or any different colour, label text style or icon, is a `fail`. Two
-  runs must give the same verdict for the same numbers.
+- Measure, do not judge by eye. `gx mock look` records the mock's and the built page's box size,
+  padding, gap, font size and colour for each part and each child inside it. A difference of more
+  than 1px, or any different colour, label text style or icon, is a `fail`. Two runs must give the
+  same verdict for the same numbers.
 - A stale mock is the one exception. If a later commit deliberately changed the layout (name the
   commit and its message in the result line), the difference is `fail` with `stale mock: <commit>`,
   so a person can approve it. Never match the mock by undoing a deliberate change.

@@ -109,3 +109,41 @@ func lookTestValues() map[string]string {
 		"child-count": "3", "text": "Open menu",
 	}
 }
+
+func TestPairNodes(t *testing.T) {
+	node := func(tag, text string, kids ...lookNode) lookNode {
+		return lookNode{Tag: tag, Values: map[string]string{"text": text}, Kids: kids}
+	}
+	describe := func(pairs []nodePair) string {
+		var out []string
+		for _, p := range pairs {
+			switch {
+			case p.built == nil:
+				out = append(out, "missing "+p.path)
+			case p.mock == nil:
+				out = append(out, "extra "+p.path)
+			default:
+				out = append(out, "pair "+p.path)
+			}
+		}
+		return strings.Join(out, ", ")
+	}
+	tests := []struct {
+		name        string
+		mock, built []lookNode
+		want        string
+	}{
+		{"same", []lookNode{node("p", "a"), node("p", "b")}, []lookNode{node("p", "a"), node("p", "b")}, "pair p[1], pair p[2]"},
+		{"changed text pairs by tag", []lookNode{node("p", "01")}, []lookNode{node("p", "1")}, "pair p[1]"},
+		{"extra heading", []lookNode{node("p", "a")}, []lookNode{node("h2", "x"), node("p", "a")}, "extra h2[1], pair p[1]"},
+		{"missing paragraph", []lookNode{node("p", "a"), node("p", "b")}, []lookNode{node("p", "a")}, "pair p[1], missing p[2]"},
+		{"different tag", []lookNode{node("span", "a")}, []lookNode{node("div", "a")}, "missing span[1], extra div[1]"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := describe(pairNodes(tt.mock, tt.built)); got != tt.want {
+				t.Errorf("pairs = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
