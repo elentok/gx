@@ -217,7 +217,7 @@ function ComposerEditorCard({
         gap="2"
         borderWidth="1px"
         borderColor="border"
-        borderRadius="12px"
+        borderRadius="box"
         overflow="hidden"
         bg="surface.raised"
       >
@@ -228,7 +228,7 @@ function ComposerEditorCard({
           display="flex"
           flexDirection="column"
           justifyContent="center"
-          bg="#1b212b"
+          bg="surface.band"
         >
           {headerBand}
         </Box>

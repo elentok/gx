@@ -34,7 +34,9 @@ skill passes, in prose:
 
 First match wins:
 
-1. The user or caller named the project.
+1. The user or caller named the project. A caller target of the form `project:epic` (it contains a
+   colon) is an epic address: take the part before the colon as the named project. If that is not a
+   registered project, apply the routing test. Unattended, never ask about this.
 2. The finding is about gx tooling (skills, ralph-loop, the server, tickets, the TUI) → `gx`. Decide
    with the [routing test](../gx-tracker-follow-ups.md#follow-ups): would this still exist if the epic you were working in had never
    been authored? If yes, it's tooling.

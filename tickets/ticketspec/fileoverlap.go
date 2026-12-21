@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -95,6 +96,7 @@ func FileOverlaps(epic tickets.Epic, focus map[string]string) []error {
 func TouchedFiles(body string) []string {
 	var files []string
 	// No top directories: they only make claims of directories, which don't count.
+	body = regexp.MustCompile(`(?i)[^\n]*\bread[ -]only\b[^\n]*`).ReplaceAllString(body, "")
 	for _, c := range ExtractClaims(body, nil) {
 		if c.InCommand || c.Section != "Where to look" && c.Section != "Test seams" {
 			continue

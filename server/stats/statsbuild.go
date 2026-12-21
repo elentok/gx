@@ -50,8 +50,8 @@ func newStats(win limits.StatsWindow) wire.Stats {
 		Launch: wire.StatsLaunch{
 			Days: make([]wire.StatsAmount, n), StepMedianMs: map[string]int64{},
 		},
-		WebPerformance: wire.NewStatsWebPerformance(),
-		MentalHealth:   wire.NewStatsMentalHealth(n),
+		WebPerformance: newStatsWebPerformance(),
+		MentalHealth:   newStatsMentalHealth(n),
 	}
 }
 

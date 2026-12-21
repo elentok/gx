@@ -36,7 +36,7 @@ options:
 ```
 ````
 
-Every question carries a `gx-question` block (the `gx tickets ask` YAML), after the `➡️` line and before `---`. The format is defined in [gx-tracker-questions.md](../gx-tracker-questions.md) "The question block".
+Every question carries a `gx-question` block (the `gx tickets ask` YAML), after the `➡️` line and before `---`. The format is defined in [gx-tracker-questions.md](../gx-tracker-questions.md) "The question block". The block has no key for the question text (no `question:`, `prompt:` or `title:`).
 
 - Pick the type from the question. A yes/no question ("Does...?", "Should...?") is `yes-no`. A "Which...?" or "What...?" question with real alternatives is `options`: list the real alternatives, with a short label each. An `options` block takes 2 to 6 options; with more candidates, keep the best 6 (or fewer) and name the rest in the question text, because a block with 7 or more options is unreadable and the question loses its buttons. Never use `yes-no` for a question that has more than two answers.
 - Word a `yes-no` question so that "Yes" is your recommended answer: ask "Should gx keep the wait until the task finishes?" rather than "Should gx release the wait early?" when you recommend against releasing. When your recommendation is the opposite of what the question asks as worded, do not use `yes-no`: use `type: options` with two labelled options (for example "Add a verify ticket" and "No verify ticket") and name the recommended option's id in `recommended`. Keep `yes-no` only when "Yes" is your recommendation and the question text matches the buttons. Never mix lettered options into a `yes-no` question; when the text lists lettered answers, use `options`.
@@ -57,6 +57,9 @@ In each round, mark the low-risk questions as decided and ask the rest. A questi
 - It changes no user story, no scope and not the Destination.
 - It is cheap to reverse.
 - It has one clear answer.
+- It sets no rule (when something is shown, what counts as X, a bound, a fallback). A default that sets a rule is not low-risk: ask it. A default that stays is wording or naming only.
+
+The "Decided unless you object" list holds at most 5 lines per round. Ask a sixth low-risk question as a card.
 
 When in doubt, ask. This applies to every grilling: map tickets, the spec's design questions and review findings.
 
@@ -167,6 +170,12 @@ Every fact a decision rests on needs a source: code, a captured screen or a prob
 - On a map, the probe ticket is a `research` or `prototype` map ticket that names the held question. Ask the question after the probe reports. If the current grilling closes before then, file the question as a `grilling` ticket blocked by the probe.
 - A grilling with no map (a plain chat) has no probe ticket to file. Find the fact with a sub-agent before you ask the question.
 
+## Options a ticket names
+
+- A round that grills a ticket offers every option the ticket names. Each card lists each one. When the Agent drops one, the card says in one line which option it dropped and why.
+- A drawback stated against an option, by the Agent or a research note, is a fact. Test it before it rules the option out: find the source, or hold the question and file a probe, as [Sourced facts](#sourced-facts) says.
+- An untested drawback is never a reason to drop an option. It goes on the card as a caveat on that option.
+
 ## Spending money or usage limit
 
 These rules apply to any request to spend money or usage limit, of any amount. Ask it as its own card. It is never a "decided unless you object" default.
@@ -231,4 +240,4 @@ On a skip, print the summary once, as the last text before the next round or the
 - Name what you closed: the ticket address and title, the spec-round ticket, or the findings section.
 - Give it no `❓ **Q` marker and no `gx-question` block, and do not write it as a `✅ ... Next:` line.
 - It is a record only. This skill defines no reply to it.
-- A correction that arrives in a later reply goes into the map's `## Decisions so far` (or the current grilling's Resolution). When it changes a closed map ticket's decision, follow the Amend operation in [gx-tracker-maps.md](../gx-tracker-maps.md) instead. Do not reopen the grilling. Once the spec exists, fix a wrong record by editing the spec.
+- A correction that arrives in a later reply goes into the map's `## Decisions so far` (or the current grilling's Resolution). When it, or a new grilling's answer, changes a closed map ticket's decision, the Close check in [gx-tracker-maps.md](../gx-tracker-maps.md) (the `Amends:` line) catches it instead. Do not reopen the grilling. Once the spec exists, fix a wrong record by editing the spec.

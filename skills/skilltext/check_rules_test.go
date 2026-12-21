@@ -54,6 +54,12 @@ func TestCheckRulesAnchors(t *testing.T) {
 		}},
 		{"to-tickets names fixture start", "gx-to-tickets/writer.md", []string{"`skills/gx-ui-check/FIXTURE.md`"}},
 		{"mock-check web build", "gx-ui-check/MOCK-CHECK.md", []string{"always run `gx brief web-build`"}},
+		{"route change in implement", "gx-implement/SKILL.md", []string{
+			"Changing or removing a route or URL pattern", "`rg` the old pattern", "handed to a named later ticket",
+		}},
+		{"route change in writer checks", "gx-to-tickets/writer-checks.md", []string{
+			"**Changed routes**", "a route or URL pattern", "never listed under \"Should pass unchanged\"",
+		}},
 		{"flake tickets", "gx-flake-tickets.md", []string{"`uptime`", "shared state", "`-run '^TestX$' -count=20`"}},
 		{"repeat-run forms", "gx-test-guidelines/SKILL.md", []string{
 			"## Repeat runs", "`-count=20`", "`--repeat 20`", "`--parallel M`", "at most 4", "`--repeat-each 20`", "new or rewritten flows", "shell loop",
@@ -125,7 +131,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 		}},
 		{"fix tickets claim lint on add", "gx-to-tickets/fix-tickets.md", []string{"`--allow-claim-misses`", "claim lint"}},
 		{"code-review per-area files, spec path and coverage", "gx-code-review/SKILL.md", []string{
-			"at most 32 KB and under 2000 lines", "several chunks", "`offset` and `limit`", "listed under `Not read:`", "`gx tickets epic design <epic address>`", "`Covered:", "Spec reviewed N of M code-changing tickets", "Covered: <addresses reviewed> of <R> code-changing tickets", "`<R>` is the ticket count of that range", "`<M>` is only the epic total", "split parents with no commit of their own", "split-parent list", "nested splits", "must be in a `Covered:` line", "`implement` tickets plus their fix children", "`gx tickets root`", "**deferred**, never **approved**",
+			"at most 32 KB and under 2000 lines", "several chunks", "`offset` and `limit`", "listed under `Not read:`", "`gx tickets epic design <epic address>`", "`Covered:", "Spec reviewed N of M code-changing tickets", "Covered: <addresses reviewed> of <R> code-changing tickets", "`<R>` is the ticket count of that range", "`<M>` is only the epic total", "split parents with no commit of their own", "split-parent list", "must be in a `Covered:` line", "`implement` tickets plus their fix children", "`gx tickets root`", "**deferred**, never **approved**",
 		}},
 		{"code-review range diffs", "gx-code-review/SKILL.md", []string{
 			"`range-<n>-<area>-<m>.diff`", "`late-tickets.md`", "each chunk of its own scope in full",
@@ -193,9 +199,36 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"code-review follow-up target", "gx-code-review/SKILL.md", []string{
 			"real project name", "[routing test](../gx-tracker-follow-ups.md#follow-ups)", "Never write the word `project`", "category unchanged", "Never replace them",
 		}},
+		{"code-review target is a project name", "gx-code-review/SKILL.md", []string{
+			"The target is only the project name: no colon, no epic part", "never\n  `gx:unified-composer-impl-2`", "An epic address is never a target",
+			"the project is the part before the\ncolon",
+		}},
+		{"code-review repo-root claims", "gx-code-review/SKILL.md", []string{
+			"each entry is the repo-root path, a colon, then one\n  symbol", "never a bare file name or a path cut at a\n  subdirectory",
+		}},
+		{"fix tickets repo-root claims", "gx-to-tickets/fix-tickets.md", []string{
+			"Each entry is the repo-root path, a colon, then one symbol", "never a bare file name or a path cut at a subdirectory",
+			"reads this guide before it writes the first body",
+		}},
+		{"follow-up epic address target", "gx-follow-up/SKILL.md", []string{
+			"`project:epic` (it contains a\n   colon) is an epic address", "take the part before the colon as the named project", "apply the routing test. Unattended, never ask",
+		}},
+		{"research worktree per researcher", "gx-research/SKILL.md", []string{
+			"## Worktree per researcher", "`research/<name>` with the same suffix", "fails with `already exists`", "never reuses, or force-removes",
+			"`git worktree remove <path>`", "The research branch stays", "never `--force` silently", "`git worktree list --porcelain` to the researcher's own path",
+		}},
 		{"code-review verification items", "gx-code-review/SKILL.md", []string{"\"Verification item N\""}},
 		{"code-review bug reachability", "gx-code-review/SKILL.md", []string{
 			"entry point", "call chain", "gates", "contradicting test", "`unverified`",
+		}},
+		{"code-review consultant body files", "gx-code-review/SKILL.md", []string{
+			"ready-to-file **body file**", "for each deferred group", "Pipe it in unchanged", "never retype or rewrite it",
+		}},
+		{"fix tickets body from consultant file", "gx-to-tickets/fix-tickets.md", []string{
+			"comes from the consultant's file", "pipe it in unchanged",
+		}},
+		{"split parent out of M", "gx-code-review/SKILL.md", []string{
+			"so does a split parent with no commit of its own", "is not in M or N and is never re-dispatched",
 		}},
 		{"tdd", "gx-tdd/SKILL.md", []string{"](../gx-failing-tests.md)"}},
 		{"verify", "gx-verify/SKILL.md", []string{
@@ -471,7 +504,7 @@ func TestCodeReviewNotReadLineAndNoReportReading(t *testing.T) {
 		"written as `file:func`", "never a line number or `line N`")
 	requirePhrases(t, "code-review step 5", sectionAfter(t, review, "## 5.", "## 6."),
 		"do not read the reviewer report files (no Read, no `cat`)",
-		"rewrite any `file:line` or `line N` into `file:func`", "holds no line numbers",
+		"Pipe it in unchanged", "never retype or rewrite it",
 		"Never hide them with `tail`, `head` or a `2>&1` pipe")
 	requirePhrases(t, "code-review step 7", sectionAfter(t, review, "## 7. Close out", "## 8."),
 		"without opening it (no Read, no `cat`)", "character for character", "Never reword, merge or summarize",

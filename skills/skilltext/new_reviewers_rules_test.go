@@ -77,6 +77,28 @@ func TestCodeReviewSpecBriefGivesSpecLines(t *testing.T) {
 	}
 }
 
+func TestCodeReviewBundleReadsUseTheReadTool(t *testing.T) {
+	text := normalizeSpace(readFile(t, "gx-code-review/SKILL.md"))
+	_, rest, ok := strings.Cut(text, "### Shared review file")
+	if !ok {
+		t.Fatal("gx-code-review has no Shared review file section")
+	}
+	shared, rest, ok := strings.Cut(rest, "**Quality subagents**")
+	if !ok {
+		t.Fatal("gx-code-review has no Quality subagents bullet list")
+	}
+	quality, spec, ok := strings.Cut(rest, "**Spec subagents**")
+	if !ok {
+		t.Fatal("gx-code-review has no Spec subagents bullet list")
+	}
+	const pointer = `read bundle files as "Reading the bundle" in rules.md says`
+	for name, section := range map[string]string{"Shared review file": shared, "Quality brief": quality, "Spec brief": spec} {
+		if !strings.Contains(section, pointer) {
+			t.Errorf("%s lacks %q", name, pointer)
+		}
+	}
+}
+
 // The severity scale lives once, in the Quality brief; each reviewer reports on it.
 func TestNewReviewersSeverityScale(t *testing.T) {
 	const scale = "severity is one of `critical`, `high` or `medium`"

@@ -181,3 +181,9 @@ func checkSplitLimit(t *testing.T, path, pattern string, want int) {
 		t.Errorf("%s says %dK, the ticketspec limit is %d", path, k, want)
 	}
 }
+
+func TestDesignViewChecklist(t *testing.T) {
+	for _, path := range []string{"gx-design/spec.md", "gx-design/review-rubric.md"} {
+		checkAnchors(t, path, "Escape", "focus", "isAnswered", "disabled")
+	}
+}

@@ -7,7 +7,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react"
-import { afterEach, expect, test, vi } from "vitest"
+import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { renderThemed } from "../ui/render"
 import { DeviceContext } from "../useWide"
 import { ComposerImages } from "./ComposerImages"
@@ -24,6 +24,18 @@ vi.mock("./sessionImages", () => ({
   deleteSessionImage: vi.fn(async () => ({})),
   sessionImageUrl: (s: string, id: string) => `/u/${s}/${id}`,
 }))
+
+// jsdom has no object URLs; each file gets its own blob URL.
+let blobs = 0
+const createObjectURL = vi.fn(() => `blob:local-${++blobs}`)
+const revokeObjectURL = vi.fn()
+beforeEach(() => {
+  blobs = 0
+  createObjectURL.mockClear()
+  revokeObjectURL.mockClear()
+  URL.createObjectURL = createObjectURL
+  URL.revokeObjectURL = revokeObjectURL
+})
 
 afterEach(cleanup)
 
@@ -358,4 +370,81 @@ test("unmounting inside the Undo window still removes the image", async () => {
   const view = await removeInViewer("v2")
   view.unmount()
   await waitFor(() => expect(deleteSessionImage).toHaveBeenCalledExactlyOnceWith("v2", "img-v"))
+})
+
+const badge = () => screen.getByRole("button", { name: /Review images/ })
+
+const badgePicture = () => getComputedStyle(badge()).backgroundImage
+
+async function addOne(id: string) {
+  localStorage.clear()
+  const view = renderThemed(<Harness id={id} />)
+  fireEvent.change(screen.getByTestId("image-input"), { target: { files: [realPng()] } })
+  await waitFor(() => expect(createObjectURL).toHaveBeenCalled())
+  return view
+}
+
+test("an uploading image shows its local picture on the badge and the viewer stage", async () => {
+  vi.mocked(uploadSessionImage)
+    .mockReset()
+    .mockReturnValue(new Promise(() => undefined))
+  await addOne("p1")
+  await waitFor(() => expect(badgePicture()).toContain("blob:local-1"))
+  fireEvent.click(badge())
+  const stage = await screen.findByTestId("viewer-stage")
+  expect(within(stage).getByRole("img").getAttribute("src")).toBe("blob:local-1")
+  expect(revokeObjectURL).not.toHaveBeenCalled()
+})
+
+test("a failed upload keeps its picture, a retry reuses one URL, and success swaps in the saved file", async () => {
+  vi.mocked(uploadSessionImage)
+    .mockReset()
+    .mockRejectedValueOnce(new Error("boom"))
+    .mockResolvedValueOnce("img-p2")
+  await addOne("p2")
+  await waitFor(() => expect(badgePicture()).toContain("blob:local-1"))
+  fireEvent.click(badge())
+  const stage = await screen.findByTestId("viewer-stage")
+  await waitFor(() =>
+    expect(within(stage).getByRole("img").getAttribute("src")).toBe("blob:local-1"),
+  )
+  fireEvent.click(await screen.findByRole("button", { name: "Retry" }))
+  await waitFor(() => expect(screen.getByLabelText("payload").textContent).toContain("img-p2"))
+  expect(createObjectURL).toHaveBeenCalledTimes(1)
+  expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith("blob:local-1")
+  expect(within(stage).getByRole("img").getAttribute("src")).toBe("/u/p2/img-p2")
+})
+
+test("removing an uploading image, clearing, and unmounting revoke the local URLs", async () => {
+  vi.mocked(uploadSessionImage)
+    .mockReset()
+    .mockReturnValue(new Promise(() => undefined))
+  localStorage.clear()
+  const { result, unmount } = renderHook(() => useComposerImages("p3"))
+  await act(() => result.current.addFiles([realPng(), realPng(), realPng()]))
+  expect(result.current.images.map((i) => i.url)).toEqual([
+    "blob:local-1",
+    "blob:local-2",
+    "blob:local-3",
+  ])
+  act(() => result.current.remove(result.current.images[0].key))
+  expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith("blob:local-1")
+  act(() => result.current.clear())
+  expect(revokeObjectURL).toHaveBeenCalledTimes(3)
+  await act(() => result.current.addFiles([realPng()]))
+  unmount()
+  expect(revokeObjectURL).toHaveBeenLastCalledWith("blob:local-4")
+})
+
+test("a cut-off failed image and a refused file have no picture", async () => {
+  localStorage.clear()
+  localStorage.setItem("gx.draft.images.p4", JSON.stringify([{ key: "k" }]))
+  const text = new File(["just text"], "n.png", { type: "image/png" })
+  const { result } = renderHook(() => useComposerImages("p4"))
+  await act(() => result.current.addFiles([text]))
+  expect(createObjectURL).not.toHaveBeenCalled()
+  expect(result.current.images.map((i) => [i.message, i.url, i.canRetry])).toEqual([
+    ["Upload cut off", undefined, false],
+    ["Not a supported image type", undefined, false],
+  ])
 })

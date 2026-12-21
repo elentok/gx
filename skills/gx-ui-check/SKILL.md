@@ -25,6 +25,18 @@ If `open` fails to launch, stop at once and follow "When only a person can answe
 [gx-local-tracker](../gx-local-tracker.md): run `gx tickets ask` naming the launch error. Never
 retry with the sandbox disabled on your own.
 
+### Hand-built Playwright scripts
+
+A script you write yourself (not `playwright-cli`) must fail fast. Pin its Playwright version to a
+cached Chromium (see `ms-playwright` in [gx-playwright-cli](../gx-playwright-cli/SKILL.md)).
+
+- Launch the browser first, with a short timeout (`launch({ timeout: 15000 })`). On failure print the
+  launch error and exit non-zero, before the fixture is used for anything else.
+- Wrap every step after the fixture starts in `try`/`finally`. The `finally` closes the browser and
+  stops the fixture, on every failure.
+- Run the script with a timeout shorter than the tool timeout. A script that hangs is stopped, and
+  the fixture is stopped by pid (`go run ./testutil/gxfixture stop <pid>`) before anything else.
+
 ## 1. Build and start a scenario
 
 Follow [FIXTURE.md](FIXTURE.md): build, start, and read the output fields the steps below use.
@@ -72,7 +84,12 @@ of that config whose `contextOptions.serviceWorkers` is `"allow"`:
   `--raw` goes before the verb and drops the status and code lines.
 - **Script files:** `run-code` has no `require` or `import`. Follow
   [Run a script file](../gx-playwright-cli/references/running-code.md#run-a-script-file).
-- **Routes use the hash:** the page is `$GXF_WEB_URL#/settings`, not `/settings`.
+- **Routes use the hash:** the page is `$GXF_WEB_URL#/settings`, not `/settings`. A Settings section is
+  `$GXF_WEB_URL#/settings/s/<slug>`, for example `#/settings/s/access`. Without the hash the page says
+  "404 page not found" or stays on "Loading page". Slugs (`config/registry/tree.go`): `project`, `agents`,
+  `models`, `execution-queue`, `budget`, `pull-requests`, `evolve-and-recovery`, `desktop`,
+  `notifications`, `slack`, `telegram`, `push`, `mental-health`, `access`, `keybindings`,
+  `display-and-development`, `server`, `ticket-store`, `disk-space`, `watchdogs`, `checks`.
 - **Framed refs carry a prefix:** a ref in an iframe is `f1e270`, not `e270`. Copy the ref exactly from
   the snapshot. A ref from an older snapshot fails with "Ref ... not found": take a new snapshot.
 - **Role locators:** when a CSS selector or ref fails, use `run-code` with

@@ -136,8 +136,25 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("spendstore: add step column: %w", err)
 	}
+	if _, err := db.Exec(coveringIndexes); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("spendstore: create covering indexes: %w", err)
+	}
 	return s, nil
 }
+
+// coveringIndexes answer the grouped reads (SumDays, SumWindow, SpentWindow)
+// from the index alone, with no lookup of each row in the table. They hold
+// step, so they run after the step column exists. The first two statements
+// drop the indexes of earlier builds, which lacked step; a new name keeps
+// CREATE INDEX IF NOT EXISTS from keeping them. One Exec is idempotent, so
+// every open and a racing second handle may run it.
+const coveringIndexes = `
+DROP INDEX IF EXISTS record_sum_day;
+DROP INDEX IF EXISTS record_sum_at;
+CREATE INDEX IF NOT EXISTS record_sum_day_step ON record(harness, day, project, grp, reason, step, input, output, cache_read, cache_write, dollars);
+CREATE INDEX IF NOT EXISTS record_sum_at_step ON record(harness, at, grp, step, input, output, cache_read, cache_write, dollars);
+`
 
 func (s *Store) addCwdColumn() error { return s.addColumn("cwd", "TEXT NOT NULL DEFAULT ''") }
 
@@ -190,10 +207,6 @@ CREATE TABLE IF NOT EXISTS record (
 CREATE INDEX IF NOT EXISTS record_at ON record(at);
 CREATE INDEX IF NOT EXISTS record_day ON record(day);
 CREATE INDEX IF NOT EXISTS record_root ON record(root);
--- Covering indexes: the grouped reads (SumDays, SumWindow, SpentWindow) are
--- answered from the index alone, with no lookup of each row in the table.
-CREATE INDEX IF NOT EXISTS record_sum_day ON record(harness, day, project, grp, reason, input, output, cache_read, cache_write, dollars);
-CREATE INDEX IF NOT EXISTS record_sum_at ON record(harness, at, grp, input, output, cache_read, cache_write, dollars);
 CREATE TABLE IF NOT EXISTS progress (
 	path   TEXT PRIMARY KEY,
 	size   INTEGER NOT NULL,
@@ -470,9 +483,10 @@ func (s *Store) UntimedDays() ([]string, error) {
 }
 
 // RewriteGroup sets the group of every record of root and returns how many
-// records changed. A second identical call returns 0.
+// records changed. A second identical call returns 0. Only an Other group has
+// a reason, so a record moved to another group loses it.
 func (s *Store) RewriteGroup(root, group string) (int64, error) {
-	res, err := s.db.Exec(`UPDATE record SET grp = ? WHERE root = ? AND grp <> ?`, group, root, group)
+	res, err := s.db.Exec(`UPDATE record SET grp = ?, reason = CASE WHEN ? = 'Other' THEN reason ELSE '' END WHERE root = ? AND grp <> ?`, group, group, root, group)
 	if err != nil {
 		return 0, err
 	}

@@ -34,7 +34,8 @@ type Breakdown struct {
 	CacheRead  Kind `json:"cache_read"`
 	CacheWrite Kind `json:"cache_write"`
 	Output     Kind `json:"output"`
-	// Write1hTokens are the cache-write tokens priced at the one-hour rate.
+	// Write1hTokens are the cache-write tokens priced at the one-hour rate. They
+	// are sent only when the write row mixes one-hour and other writes.
 	Write1hTokens int64 `json:"write_1h_tokens,omitempty"`
 	// LongPromptReplies counts replies priced at the long-prompt rate.
 	LongPromptReplies int `json:"long_prompt_replies,omitempty"`

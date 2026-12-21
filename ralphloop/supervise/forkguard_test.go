@@ -2,6 +2,7 @@ package supervise
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -62,7 +63,7 @@ func TestWaitForFinish_ForkGuard_InterruptsImplementOnceWithoutCompacting(t *tes
 		if got.R.Interrupts != 1 || len(prompts) != 1 {
 			t.Fatalf("type %q: interrupts=%d prompts=%q, want one of each", ticketType, got.R.Interrupts, prompts)
 		}
-		for _, want := range []string{"110000 tokens", "Do not compact", "child tickets", "Forking when the ticket outgrows budget", "gx-implement", "finish", "`gx check` is still allowed and required", "run it again", "only finishing steps", "10K of work or less", "in this session", "restore any temporary break", "too big to finish", "revert", "as a patch", "only when the ticket has no commit of its own and `git status` is clean", "--overrun", "2x", "expected_context_window"} {
+		for _, want := range []string{"110000 tokens", "Do not compact", "child tickets", "Forking when the ticket outgrows budget", "gx-implement", "finish", "`gx check` is still allowed and required", "run it again", "only finishing steps", "10K of work or less", "in this session", "restore any temporary break", "too big to finish", "revert", "as a patch", "only when the ticket has no commit of its own and `git status` is clean", "--overrun", "2x", "expected_context_window", "subagent", "cannot be resumed", "fresh subagent", "child ticket"} {
 			if !strings.Contains(prompts[0], want) {
 				t.Errorf("type %q: prompt %q lacks %q", ticketType, prompts[0], want)
 			}
@@ -665,6 +666,25 @@ func TestContextCap_PollIntervalKeepsAShorterOne(t *testing.T) {
 	p.ContextCap = new(ContextCapState)
 	if got := NewContextCap(p, verifyCapTestZone).PollInterval(time.Second); got != time.Second {
 		t.Errorf("PollInterval(1s) = %v, want 1s", got)
+	}
+}
+
+func TestContextCap_VerifyPromptNamesSubagents(t *testing.T) {
+	t.Parallel()
+	for _, ticketType := range []string{"verify", "implement"} {
+		p := boundGiveUpParams()
+		p.TicketData = tickets.Ticket{Identifier: "19", Type: ticketType}
+		p.ContextCap = new(ContextCapState)
+		c := NewContextCap(p, verifyCapTestZone)
+		got := fmt.Sprintf(c.prompt, c.limit)
+		for _, want := range []string{"subagent", "cannot be resumed", "fresh subagent", "child ticket"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("type %q: prompt %q lacks %q", ticketType, got, want)
+			}
+		}
+		if strings.Contains(got, "%!") {
+			t.Errorf("type %q: prompt has a format error: %q", ticketType, got)
+		}
 	}
 }
 

@@ -84,6 +84,7 @@ func recordUnit(body, unit, label, verdict, note, commit string) (string, error)
 		// "—" separates the key from the verdict, so a reason must not hold it.
 		e.Verdict += " " + strings.ReplaceAll(note, "—", "-")
 	}
+	body = closeUnclosedFence(body)
 	if err := ValidateVerifiedKeys(body, e.line()); err != nil {
 		return body, err
 	}

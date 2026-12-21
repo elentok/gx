@@ -100,3 +100,37 @@ func defaultModel(list []commandlist.Model, codex bool) (id, effort string) {
 	}
 	return "", ""
 }
+
+// SameModel reports whether two configured models are one, comparing a launch
+// value with a resolved id through list.
+func SameModel(list []modelrules.Entry, a, b string) bool {
+	if a == "" || b == "" {
+		return false
+	}
+	return a == b || ResolvedID(list, a) == ResolvedID(list, b)
+}
+
+// LatestFamily is the family of the latest model. latest may be an alias, so
+// it parses the resolved id of its list entry when there is one.
+func LatestFamily(list []modelrules.Entry, latest string) string {
+	id := latest
+	for _, e := range list {
+		if e.Value == latest && e.ID != "" {
+			id = e.ID
+			break
+		}
+	}
+	family, _, _ := modelrules.ParseID(id)
+	return family
+}
+
+// LatestEffort is the effort a switch to latest would run with.
+func LatestEffort(models *commandlist.ModelCache, harnessName, latest, current string) string {
+	all, _ := models.Models(harnessName)
+	for _, m := range all {
+		if m.Value == latest {
+			return modelrules.Effort(current, m.Efforts, harnessName == string(harness.Codex), m.DefaultEffort)
+		}
+	}
+	return ""
+}

@@ -594,6 +594,7 @@ func TestReviewBundle_WritesTheSharedRules(t *testing.T) {
 		"finished through its own finish gate", "Never use a raw `go test`",
 		"Open verify tickets own test gaps",
 		"If the write is refused, do not retry under another name", "`Not read: none`", "`Covered:",
+		"## Reading the bundle", "with the Read tool only", "(N lines omitted)",
 	} {
 		if !strings.Contains(string(data), want) {
 			t.Errorf("rules.md missing %q", want)
@@ -827,6 +828,8 @@ func TestExecute_TicketsReviewBundle_ListsCommitlessSplitParents(t *testing.T) {
 	ticket("61", "done", "implement", "60", true)
 	ticket("62", "done", "implement", "61", false)
 	ticket("70", "open", "implement", "02", false) // fix child of the code-review ticket
+	cmdtest.WriteEpicTicket(t, scratch, "epic", "10-t.md",
+		"---\nid: \"10\"\nstatus: done\ntype: implement\ncommitless: true\n---\n\n# Title 10\n\n## Spec deviations\n\n- parent deviation\n")
 	env := cmdtest.EnvFor(t)
 	for _, id := range []string{"epic/30", "proj:epic/40"} {
 		if _, stderr, err := git.Run(repo, env, "commit", "--allow-empty", "-m", "work\n\nRalph-Loop-Ticket: "+id); err != nil {
@@ -847,6 +850,37 @@ func TestExecute_TicketsReviewBundle_ListsCommitlessSplitParents(t *testing.T) {
 	want := "\n- proj:epic/10: proj:epic/11, proj:epic/12\n- proj:epic/60: proj:epic/61\n- proj:epic/61: proj:epic/62"
 	if section != want {
 		t.Errorf("split parent list = %q, want %q", section, want)
+	}
+
+	// Parents with no commit have no digest entry; the others keep theirs.
+	var digests strings.Builder
+	files, err := filepath.Glob(filepath.Join(out, "tickets-*.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		text, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		digests.Write(text)
+	}
+	all := digests.String()
+	for _, id := range []string{"10", "60", "61"} {
+		if strings.Contains(all, "## proj:epic/"+id+" ") {
+			t.Errorf("digests have an entry for split parent %s", id)
+		}
+	}
+	for _, id := range []string{"11", "20", "30", "40", "62"} {
+		if !strings.Contains(all, "## proj:epic/"+id+" ") {
+			t.Errorf("digests lack an entry for ticket %s", id)
+		}
+	}
+	if want := fmt.Sprintf("Code-changing tickets (M): %d\n", strings.Count(all, "## proj:epic/")); !strings.Contains(string(data), want) {
+		t.Errorf("index.md missing %q:\n%s", want, data)
+	}
+	if !strings.Contains(all, "proj:epic/10: - parent deviation\n") {
+		t.Errorf("last digest lost the split parent's deviation line:\n%s", all)
 	}
 }
 

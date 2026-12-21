@@ -4,6 +4,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"sync"
 
@@ -83,6 +85,40 @@ func changeWorktrees(dir string, args ...string) error {
 	return err
 }
 
+var branchHeldRe = regexp.MustCompile(`already (?:used by worktree|checked out) at '([^']+)'`)
+
+// addWorktreeHealing runs `git worktree add`. When git refuses because the
+// branch is registered to a worktree whose folder is already gone, it prunes
+// and retries once. A holder that still exists keeps git's original error.
+func addWorktreeHealing(dir string, args ...string) error {
+	err := changeWorktrees(dir, args...)
+	var re *run.RunError
+	if !errors.As(err, &re) {
+		return err
+	}
+	m := branchHeldRe.FindStringSubmatch(re.Stderr)
+	if m == nil {
+		return err
+	}
+	if _, statErr := os.Stat(m[1]); !errors.Is(statErr, os.ErrNotExist) {
+		return err
+	}
+	if pruneErr := changeWorktrees(dir, "prune"); pruneErr != nil {
+		return err
+	}
+	// git creates the -b branch before it fails on the stale holder, so the
+	// retry with -b would stop at "branch already exists". A pre-existing branch
+	// fails earlier with that message, so -B here only re-points the branch git
+	// just created, at the same ref.
+	retry := slices.Clone(args)
+	for i, a := range retry {
+		if a == "-b" {
+			retry[i] = "-B"
+		}
+	}
+	return changeWorktrees(dir, retry...)
+}
+
 // RemoveWorktree removes a worktree by name or path.
 func RemoveWorktree(repo Repo, name string, force bool) error {
 	args := []string{"remove"}
@@ -108,7 +144,7 @@ func AddWorktree(repo Repo, newName, newPath, fromRef string) error {
 	if fromRef != "" {
 		args = append(args, fromRef)
 	}
-	return markWorktreeExists(changeWorktrees(repo.Root, args...), newPath)
+	return markWorktreeExists(addWorktreeHealing(repo.Root, args...), newPath)
 }
 
 // WorktreeExistsError is a `git worktree add` that failed because the target
@@ -152,7 +188,7 @@ func AddWorktreeOnBranch(repo Repo, branch, newPath string) error {
 	if err := excludeWorktreeDir(repo); err != nil {
 		return err
 	}
-	return markWorktreeExists(changeWorktrees(repo.Root, "add", newPath, branch), newPath)
+	return markWorktreeExists(addWorktreeHealing(repo.Root, "add", newPath, branch), newPath)
 }
 
 // worktreeExcludeEntry computes the .git/info/exclude entry for repo's

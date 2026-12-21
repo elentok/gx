@@ -269,14 +269,5 @@ func RecordSwitch(meta *Meta, model, effort, tierModel string, list []modelrules
 	meta.SwitchUnconfirmed, meta.HandoffTier = true, false
 	meta.SwitchedAt = now
 	meta.Model, meta.Effort = model, effort
-	meta.SwitchedByHand = meta.Tier == "" || !sameModel(list, tierModel, model)
-}
-
-// sameModel reports whether two configured models are one, comparing a launch
-// value with a resolved id through list.
-func sameModel(list []modelrules.Entry, a, b string) bool {
-	if a == "" || b == "" {
-		return false
-	}
-	return a == b || modelrows.ResolvedID(list, a) == modelrows.ResolvedID(list, b)
+	meta.SwitchedByHand = meta.Tier == "" || !modelrows.SameModel(list, tierModel, model)
 }

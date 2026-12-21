@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 
@@ -25,9 +26,28 @@ type logLine struct{ test, text string }
 
 // Run prints the lines of a go test -json log, a vitest log or a `gx check`
 // test.log that contain text, each with its test name. logPath empty means the
-// log of the latest failed go-test run in the index. It exits 0 with matches, 1
-// with none and 2 when the log cannot be read.
-func Run(dataDir, logPath, text string, w io.Writer) int {
+// log of the latest failed go-test run in the index. With regex, text is an RE2
+// expression instead of literal text. It exits 0 with matches, 1 with none and 2
+// when the log cannot be read or the expression is invalid.
+func Run(dataDir, logPath, text string, regex bool, w io.Writer) int {
+	// find returns the byte range of the first match in a line.
+	find := func(s string) (int, int) {
+		i := strings.Index(s, text)
+		return i, i + len(text)
+	}
+	if regex {
+		re, err := regexp.Compile(text)
+		if err != nil {
+			return brief.CantRun(w, fmt.Sprintf("invalid regular expression %q: %v", text, err))
+		}
+		find = func(s string) (int, int) {
+			loc := re.FindStringIndex(s)
+			if loc == nil {
+				return -1, -1
+			}
+			return loc[0], loc[1]
+		}
+	}
 	if logPath == "" {
 		last, _, err := brief.LastIndexEntry(dataDir, func(e brief.IndexEntry) bool {
 			return e.Exit != 0 && e.Tool == (brief.GoTest{}).Name()
@@ -55,14 +75,15 @@ func Run(dataDir, logPath, text string, w io.Writer) int {
 
 	matches := 0
 	for _, l := range lines {
-		if !strings.Contains(l.text, text) {
+		from, to := find(l.text)
+		if from < 0 {
 			continue
 		}
 		matches++
 		if matches > maxMatches {
 			continue
 		}
-		l.text = cutAround(l.text, text)
+		l.text = cutAround(l.text, from, to)
 		if l.test != "" {
 			l.text = l.test + ": " + l.text
 		}
@@ -82,14 +103,14 @@ func Run(dataDir, logPath, text string, w io.Writer) int {
 }
 
 // cutAround cuts a line longer than maxLineChars to a window that shows the
-// first match of text, which a cut from the start could drop.
-func cutAround(line, text string) string {
+// first match, the bytes from to of line, which a cut from the start could drop.
+func cutAround(line string, from, to int) string {
 	r := []rune(line)
 	if len(r) <= maxLineChars {
 		return line
 	}
-	at := utf8.RuneCountInString(line[:strings.Index(line, text)])
-	n := utf8.RuneCountInString(text)
+	at := utf8.RuneCountInString(line[:from])
+	n := utf8.RuneCountInString(line[from:to])
 	if at+n < maxLineChars {
 		return string(r[:maxLineChars-1]) + "…"
 	}

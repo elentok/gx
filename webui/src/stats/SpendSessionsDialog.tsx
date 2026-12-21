@@ -97,7 +97,7 @@ function Chip({
       as="span"
       py="2px"
       px="9px"
-      borderRadius="999px"
+      borderRadius="full"
       fontSize="12px"
       color={`tone.${tone}.fg`}
       bg={`tone.${tone}.bg`}
@@ -248,7 +248,7 @@ export function SpendSessionsDialog({
       data-mock-part="session-dialog"
       data-fullscreen={phone || undefined}
       bg="surface.raised"
-      borderRadius={phone ? "0" : "10px"}
+      borderRadius={phone ? "0" : "control"}
       borderWidth={phone ? "0" : undefined}
       p="14px"
       w="full"
@@ -263,7 +263,7 @@ export function SpendSessionsDialog({
         <Text
           as="h4"
           m="0"
-          fontFamily="heading"
+          fontFamily="inherit"
           fontSize={phone ? "15px" : "17px"}
           fontWeight="600"
           minW="0"
@@ -283,7 +283,7 @@ export function SpendSessionsDialog({
           w="36px"
           h="36px"
           px="0"
-          borderRadius="6px"
+          borderRadius="control"
           justifyContent="center"
           flexShrink={0}
         >
@@ -343,7 +343,7 @@ export function SpendSessionsDialog({
                   fontSize="12px"
                   aria-pressed={sort === key}
                   onClick={() => setSort(key)}
-                  borderRadius="999px"
+                  borderRadius="full"
                   borderColor={sort === key ? "tone.running.fg" : "border"}
                   bg={sort === key ? "tone.running.bg" : "surface.raised"}
                 >

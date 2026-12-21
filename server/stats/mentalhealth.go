@@ -17,7 +17,7 @@ type RestRecords interface {
 // Break cancels its start record, so it is subtracted on the day of that
 // start, not the day of the drop.
 func buildMentalHealth(src RestRecords, win limits.StatsWindow) (wire.StatsMentalHealth, error) {
-	out := wire.NewStatsMentalHealth(len(win.Days))
+	out := newStatsMentalHealth(len(win.Days))
 	if src == nil || len(win.Days) == 0 {
 		return out, nil
 	}
@@ -51,4 +51,9 @@ func buildMentalHealth(src RestRecords, win limits.StatsWindow) (wire.StatsMenta
 		}
 	}
 	return out, nil
+}
+
+// newStatsMentalHealth is the empty section: n zeros per series, never null.
+func newStatsMentalHealth(n int) wire.StatsMentalHealth {
+	return wire.StatsMentalHealth{BreakStarts: make([]int, n), BreakUnlocks: make([]int, n), BedtimeUnlocks: make([]int, n)}
 }

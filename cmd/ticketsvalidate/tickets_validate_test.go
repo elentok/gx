@@ -50,6 +50,20 @@ func TestExecute_TicketsValidate_NoArgsIsUsageErrorNotPanic(t *testing.T) {
 	}
 }
 
+func TestExecute_TicketsValidate_UnclosedFenceNamesOpenerLine(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "04b-ticket.md")
+	cmdtest.WriteTicketFile(t, path, "---\nid: \"04b\"\nstatus: open\ntype: implement\n---\nBody.\n\n```text\nopen\n\n## Verified\n")
+
+	var stdout bytes.Buffer
+	d := testDeps(t, &stdout, bytes.NewBuffer(nil), nil)
+
+	err := execute(t, []string{"tickets", "validate", path}, d)
+	if err == nil || !strings.Contains(err.Error(), "line 3") {
+		t.Fatalf("err = %v, want an unclosed fence error naming the opener line", err)
+	}
+}
+
 func TestExecute_TicketsValidate_ValidNewFormat(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

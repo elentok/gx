@@ -84,7 +84,10 @@ func ParseAskDialog(rows []string) (d AskDialog, ok bool) {
 	}
 
 	bar, end, footed := askFrame(lines)
-	if bar < 0 || !d.readTabs(lines[bar]) {
+	if bar < 0 {
+		return d.parseTitled(lines)
+	}
+	if !d.readTabs(lines[bar]) {
 		return AskDialog{}, false
 	}
 
@@ -104,6 +107,41 @@ func ParseAskDialog(rows []string) (d AskDialog, ok bool) {
 	}
 	d.ID = d.id()
 	return d, true
+}
+
+const (
+	askTitlePrefix  = "Ask · "
+	askTitledFooter = "↑/↓ to navigate · Enter to select"
+)
+
+// parseTitled reads the single-question layout with no tab bar: a rule, an
+// "Ask · <title>" row, the question and the list, then the arrow footer. The
+// title becomes the one synthetic tab. Multi-question and review variants of
+// this layout are not known, so anything else stays unreadable.
+func (d *AskDialog) parseTitled(lines []string) (AskDialog, bool) {
+	end := len(lines) - 1
+	for ; end >= 0 && !strings.HasPrefix(lines[end], askTitledFooter); end-- {
+	}
+	if end < 0 || !strings.Contains(Normalize(lines[end:]...), "Esc to cancel") {
+		return AskDialog{}, false
+	}
+	title := -1
+	for i := end - 1; i > 0; i-- {
+		if above := prevText(lines, i); strings.HasPrefix(lines[i], askTitlePrefix) && above >= 0 && isRule(lines[above]) {
+			title = i
+			break
+		}
+	}
+	if title < 0 {
+		return AskDialog{}, false
+	}
+	body := lines[title+1 : end]
+	if !askListInView(body) || !d.readQuestion(body) || d.Cursor == "" {
+		return AskDialog{}, false
+	}
+	d.Tabs = []AskTab{{Label: strings.TrimSpace(strings.TrimPrefix(lines[title], askTitlePrefix))}}
+	d.ID = d.id()
+	return *d, true
 }
 
 // AskDialogText is the normalized text from the screen's lowest question tab bar

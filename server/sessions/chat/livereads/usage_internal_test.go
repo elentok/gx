@@ -281,7 +281,9 @@ func TestConversationUsageCostBreakdownPriceRule(t *testing.T) {
 		{"one model five-minute writes", []string{replyLine("a", sonnet, 10, 20, 30, 0, 40)}, nil, 3, 0.30, 3.75, 15, 0, 1},
 		{"zero-token kind has no price", []string{replyLine("a", sonnet, 10, 0, 30, 0, 40)}, nil, 3, -1, 3.75, 15, 0, 1},
 		{"two models", []string{replyLine("a", sonnet, 10, 20, 30, 0, 40)}, []string{replyLine("b", opus, 1, 1, 1, 0, 1)}, -1, -1, -1, -1, 0, 2},
-		{"all one-hour writes", []string{replyLine("a", sonnet, 10, 20, 30, 30, 40), replyLine("b", sonnet, 1, 1, 5, 5, 1)}, nil, 3, 0.30, 6, 15, 35, 1},
+		{"all one-hour writes", []string{replyLine("a", sonnet, 10, 20, 30, 30, 40), replyLine("b", sonnet, 1, 1, 5, 5, 1)}, nil, 3, 0.30, 6, 15, 0, 1},
+		{"all one-hour writes across two models", []string{replyLine("a", sonnet, 10, 20, 30, 30, 40)}, []string{replyLine("b", opus, 1, 1, 5, 5, 1)}, -1, -1, -1, -1, 0, 2},
+		{"only the subagent writes one-hour", []string{replyLine("a", sonnet, 10, 20, 30, 0, 40)}, []string{replyLine("b", opus, 1, 1, 5, 5, 1)}, -1, -1, -1, -1, 5, 2},
 		{"mixed writes", []string{replyLine("a", sonnet, 10, 20, 30, 10, 40)}, nil, 3, 0.30, -1, 15, 10, 1},
 		{"synthetic line adds no model", []string{replyLine("a", sonnet, 10, 20, 30, 0, 40), replyLine("b", "<synthetic>", 0, 0, 0, 0, 0)}, nil, 3, 0.30, 3.75, 15, 0, 1},
 	}

@@ -61,6 +61,12 @@ that drives it.
   - `## Out of scope`: one `- <gist>` line (why it is out of scope, or "forked to <kind> <name>"),
     appended to the map's Out of scope. Nothing goes to Decisions so far.
 
+  Before you resolve, find the closed decisions the answer changes. Search the closed Resolutions
+  (`gx tickets show <project:epic> --section Resolution`) and the map's Decisions so far for the
+  answer's topic. The file ends with one line, `Amends: <addr>[, <addr>]` naming each closed ticket
+  whose decision the answer changes, or `Amends: none`. This covers a new grilling that overturns an
+  older ticket, not only a later reply. Run **Amend** for each named ticket before you close.
+
   Under the epic lock it writes the Resolution, appends the line as `- [<title>](<addr>): <gist>`,
   and sets the ticket done and commitless. It refuses a done ticket: change a decision with
   **Amend**. To append a Decisions so far line with no ticket to close (a promoted or forked

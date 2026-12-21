@@ -1,7 +1,6 @@
 package stats
 
 import (
-	"path/filepath"
 	"sort"
 
 	"github.com/elentok/gx/server/limits"
@@ -10,31 +9,20 @@ import (
 	"github.com/elentok/gx/tokenledger"
 )
 
-// ClaudeUsage reads the persisted corrected Claude days, from..to inclusive.
-type ClaudeUsage interface {
-	Range(from, to string) ([]tokenledger.ClaudeDay, error)
-}
-
 func amountOf(b tokenledger.ClaudeBucket) claudeusage.Amount {
 	return claudeusage.Amount{Input: b.Input, CacheWrite: b.CacheWrite, CacheRead: b.CacheRead, Output: b.Output, Dollars: b.Dollars}
 }
 
 // buildClaudeUsage projects the persisted days onto the Stats window. Only
 // All projects (project "") includes unassigned usage.
-func buildClaudeUsage(src ClaudeUsage, win limits.StatsWindow, project string) (claudeusage.Usage, error) {
+func buildClaudeUsage(days []tokenledger.ClaudeDay, win limits.StatsWindow, project string) (claudeusage.Usage, error) {
 	out := claudeusage.Usage{Days: []claudeusage.Day{}}
 	if len(win.Days) == 0 {
 		return out, nil
 	}
 	byDay := map[string]tokenledger.ClaudeDay{}
-	if src != nil {
-		days, err := src.Range(win.Days[0].Format(limits.StatsDayLayout), win.Days[len(win.Days)-1].Format(limits.StatsDayLayout))
-		if err != nil {
-			return out, err
-		}
-		for _, d := range days {
-			byDay[d.Day] = d
-		}
+	for _, d := range days {
+		byDay[d.Day] = d
 	}
 	for _, label := range win.Labels() {
 		d, ok := byDay[label]
@@ -84,26 +72,10 @@ func claudeGroups(buckets []tokenledger.ClaudeBucket, project string) []claudeus
 	return out
 }
 
-// SpendClaude reads the Claude days from spend.db in the state dir.
-type SpendClaude struct{ StateDir string }
-
-// Range sums the stored records with one grouped query. A day's coverage is its
-// stored state, else observed when it holds records, else unavailable.
-func (c SpendClaude) Range(from, to string) ([]tokenledger.ClaudeDay, error) {
-	st, err := spendstore.Open(filepath.Join(c.StateDir, spendstore.FileName))
-	if err != nil {
-		return nil, err
-	}
-	defer st.Close()
-	sums, err := st.SumDays(spendstore.HarnessClaude, from, to)
-	if err != nil {
-		return nil, err
-	}
-	stored, err := st.Coverages(spendstore.HarnessClaude, from, to)
-	if err != nil {
-		return nil, err
-	}
-	cov := spendstore.ClaudeCoverage(stored, sums)
+// claudeDaysOf groups sums by day. Every day of cov is listed, also one with a
+// stored coverage row and no record. A day's coverage is its stored state, else
+// observed when it holds records, else unavailable.
+func claudeDaysOf(sums []spendstore.DaySum, cov map[string]string) []tokenledger.ClaudeDay {
 	at := map[string]int{}
 	var out []tokenledger.ClaudeDay
 	day := func(d string) int {
@@ -122,8 +94,8 @@ func (c SpendClaude) Range(from, to string) ([]tokenledger.ClaudeDay, error) {
 			Input: s.Input, CacheWrite: s.CacheWrite, CacheRead: s.CacheRead, Output: s.Output, Dollars: s.Dollars,
 		})
 	}
-	for d := range stored {
+	for d := range cov {
 		day(d)
 	}
-	return out, nil
+	return out
 }

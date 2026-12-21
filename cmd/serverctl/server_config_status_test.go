@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/elentok/gx/cmd/serverapi"
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/server"
+	"github.com/elentok/gx/server/lifecycle"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
 )
@@ -94,6 +96,48 @@ func TestServerStatus_BrokenConfigStillReportsTheError(t *testing.T) {
 	}
 	if !strings.HasPrefix(out.String(), "config error: config ") || !strings.Contains(out.String(), "\nrunning\n") {
 		t.Errorf("status = %q, want the config error on top", out.String())
+	}
+}
+
+func TestServerStatus_LockHeldNotAnswering_StartingOrStopping(t *testing.T) {
+	status := func(t *testing.T, marker bool, jsonOut bool) string {
+		dirs := config.DirsFrom(cmdtest.TempEnv(t))
+		stateDir, err := dirs.StateDir()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(stateDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		l, err := lifecycle.AcquireLock(filepath.Join(stateDir, lifecycle.LockFileName))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(l.Release)
+		if marker {
+			if err := lifecycle.WriteStopping(stateDir); err != nil {
+				t.Fatal(err)
+			}
+		}
+		c := apiclient.New(filepath.Join(t.TempDir(), "none.sock"))
+		var out bytes.Buffer
+		if err := runServerStatusWith(context.Background(), dirs, c, jsonOut, &out); err != nil {
+			t.Fatalf("status: %v", err)
+		}
+		return out.String()
+	}
+	pid := strconv.Itoa(os.Getpid())
+
+	if got := status(t, false, false); !strings.Contains(got, "starting (pid "+pid+"): indexing the ticket store") {
+		t.Errorf("no marker: %q, want starting", got)
+	}
+	got := status(t, true, false)
+	if !strings.Contains(got, "stopping (pid "+pid+"): shutting down, not answering") || strings.Contains(got, "indexing") {
+		t.Errorf("marker: %q, want stopping", got)
+	}
+	got = status(t, true, true)
+	if !strings.Contains(got, `"stopping": true`) || strings.Contains(got, `"starting"`) {
+		t.Errorf("marker json: %q, want stopping and no starting", got)
 	}
 }
 

@@ -88,9 +88,9 @@ func block(src string, start *regexp.Regexp, end func(string) bool) string {
 func indentOf(l string) int { return len(l) - len(strings.TrimLeft(l, " ")) }
 
 func makeTarget(src string) string {
-	return block(src, regexp.MustCompile(`^web-e2e:`), func(l string) bool {
-		return l != "" && !strings.HasPrefix(l, "\t")
-	})
+	end := func(l string) bool { return l != "" && !strings.HasPrefix(l, "\t") }
+	return strings.TrimSpace(block(src, regexp.MustCompile(`^web-e2e:`), end) + "\n" +
+		block(src, regexp.MustCompile(`^web-e2e-run:`), end))
 }
 
 func ciJob(src string) string {

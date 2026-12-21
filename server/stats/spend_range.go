@@ -30,7 +30,7 @@ func rangeBar(n int) time.Duration {
 // Codex result straight from the store, never the limit readings. A range the
 // page cannot draw comes back as Spend.Error with no windows.
 func (s *Stats) buildSpendRange(v *spendView, from, to string, now time.Time) (statsspend.Spend, error) {
-	out := statsspend.Spend{Windows: []statsspend.Window{}, Lines: []string{}, Coverage: []statsspend.DayCoverage{}, Groups: []string{}}
+	out := statsspend.Spend{Windows: []statsspend.Window{}, Lines: []statsspend.Line{}, Coverage: []statsspend.DayCoverage{}, Groups: []string{}}
 	v.fill(&out)
 	loc := now.Location()
 	today := now.Format(time.DateOnly)

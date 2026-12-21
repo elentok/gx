@@ -310,7 +310,7 @@ func fileProblems(c Claim, env LintEnv) []claimProblem {
 		if clash := caseClash(path); clash != "" {
 			return []claimProblem{{c.Text + ": differs only by case from existing " + clash, nil}}
 		}
-		return []claimProblem{{c.Text + ": no such file", created(c.File)}}
+		return []claimProblem{{claimpath.NoSuchFile(c.Text, c.File, env.Basenames), created(c.File)}}
 	}
 	if c.Kind == ClaimFileFunc && strings.HasSuffix(c.File, ".go") {
 		if _, _, ok := FindGoDecl(data, c.Func); !ok {

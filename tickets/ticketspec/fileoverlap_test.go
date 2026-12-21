@@ -1,6 +1,7 @@
 package ticketspec
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -79,6 +80,40 @@ func TestFileOverlaps(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestTouchedFiles_ReadOnlyLinesAreSkipped(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		body string
+		want []string
+	}{
+		{"read only", whereToLook("Card id, read only: `pkg/a.go`"), nil},
+		{"read-only, any case", whereToLook("Read-Only: `pkg/a.go`"), nil},
+		{"normal line", whereToLook("Edit `pkg/a.go`"), []string{"pkg/a.go"}},
+		{"both kinds of line", whereToLook("Read only: `pkg/a.go`\nEdit `pkg/a.go`"), []string{"pkg/a.go"}},
+		{"other path on a normal line", whereToLook("Read only: `pkg/a.go`\nEdit `pkg/b.go`"), []string{"pkg/b.go"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := TouchedFiles(tc.body); !slices.Equal(got, tc.want) {
+				t.Errorf("TouchedFiles = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestFileOverlaps_ReadOnlyMentionIsNoOverlap(t *testing.T) {
+	t.Parallel()
+	epic := tickets.Epic{Name: "e", Path: "/store/p/e", Tickets: []tickets.Ticket{
+		overlapTicket(1, "01", whereToLook("`pkg/a.go`")),
+		overlapTicket(2, "02", whereToLook("Read only: `pkg/a.go`")),
+	}}
+	if errs := FileOverlaps(epic, map[string]string{"01": "", "02": ""}); len(errs) != 0 {
+		t.Errorf("errs = %v, want none", errs)
 	}
 }
 

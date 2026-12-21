@@ -101,7 +101,7 @@ type webPerfBuilds struct {
 // buildWebPerfBuilds reads every loaded day for build order; values count only
 // inside the window.
 func buildWebPerfBuilds(loaded []*webperf.Day, win limits.StatsWindow, includeDev bool) webPerfBuilds {
-	empty := wire.NewStatsWebPerformance()
+	empty := newStatsWebPerformance()
 	out := webPerfBuilds{whySlow: empty.WhySlow, poorINP: empty.PoorINP}
 	rangeStart := win.Labels()[0]
 

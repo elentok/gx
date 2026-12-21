@@ -50,7 +50,14 @@ Never pipe `gx brief` or `gx check` into `tail`, `head` or `cut`, and never add 
 - Each run is its own isolated server and state. Start one per flow.
 - Resolve `gx tickets root` before any `cd`. It fails with "not inside a git repo" from `$TMPDIR`.
   Resolve it before you source the fixture env too: the env changes `HOME` and `XDG_*`, so `gx
-  tickets root` then points at the fixture's empty state.
+  tickets root` then points at the fixture's empty state. For the same reason `~` moves: after
+  `source fx.env`, a path under `~` (the installed skills folder) no longer reaches the real files.
+  Read the repo's own skill files from the worktree, or read the real files before sourcing. `gx
+  tickets` looks up the project name in the store that `HOME` and `XDG_*` name. With the fixture
+  env sourced that is the fixture's store, which has no `gx` project, so it fails with
+  `unknown-project: project "gx" is not a registered project`. The `cd` is not the cause: the git
+  root of the cwd only fills in a bare epic name. Run it from the worktree, with the fixture env
+  only when you mean the fixture's store.
 - The build takes about 2 minutes. Redirect the run's stdout to `fx.json` and wait for it with:
   `until [ -s fx.json ]; do sleep 2; done`. (Use the `--env` file the same way.) The file holds the
   cookie, password and TOTP secret, so read from it only the field you need.
@@ -140,7 +147,8 @@ The JSON line has these fields:
   worktree's, compare it with your own `pwd`; never kill one that names another worktree. `--env`
   exports it as `GXF_WORKTREE`. It is the checkout, not the demo repo.
 - `pid`: the fixture's own process id. `--env` exports it as `GXF_PID`. Stop the fixture with
-  `go run ./testutil/gxfixture stop <scenario|pid>` (see "Stop the fixture").
+  `go run ./testutil/gxfixture stop <scenario|pid>` (see "Stop the fixture"). A file you saved the
+  JSON line to holds JSON, so `kill $(cat file)` fails with "illegal pid": read its `pid` field.
 - `repo`: the fixture's demo repo (`<root>/repo`). `--env` exports it as `GXF_REPO`.
 - `log_file`: the server's combined stdout and stderr. A failed cleanup command shows up there as
   `disk cleanup command failed`, with the command's exit code and output tail. Read it when the UI
@@ -152,7 +160,7 @@ The JSON line has these fields:
 
 ## Stop the fixture
 
-Run `go run ./testutil/gxfixture stop <scenario|pid>` (the pid is `GXF_PID`), or stop the background
+Run `go run ./testutil/gxfixture stop <scenario|pid>` (the pid is `GXF_PID` or the JSON `pid` field, never a saved JSON file), or stop the background
 task. It sends SIGTERM, and the fixture shuts down the server and its agents and removes its state.
 `stop` only ends a fixture started from your own worktree and refuses a sibling's. Never use
 `pkill -f gxfixture`: it matches every worktree's fixture. Stop it even when the flow failed.

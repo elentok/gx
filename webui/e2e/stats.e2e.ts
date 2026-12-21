@@ -22,8 +22,14 @@ const LIMIT_CARDS = [
 ]
 
 async function tip(card: Locator, day: number): Promise<string> {
-  await card.locator(`[data-hit="${day}"]`).hover({ force: true })
-  return renderedText(card.getByRole("tooltip"))
+  // A chart re-render (range or project change) can detach the hovered node or delay the tooltip, so the
+  // whole hover is retried until the tooltip is visible.
+  const tooltip = card.getByRole("tooltip")
+  await expect(async () => {
+    await card.locator(`[data-hit="${day}"]`).hover({ force: true, timeout: 3_000 })
+    await expect(tooltip).toBeVisible({ timeout: 3_000 })
+  }).toPass({ timeout: 15_000 })
+  return renderedText(tooltip)
 }
 
 // The section heading has a tone too; only a chart card has a pin button.

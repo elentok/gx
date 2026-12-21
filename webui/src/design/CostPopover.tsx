@@ -123,27 +123,41 @@ function ByModel({ breakdown }: { breakdown: Breakdown }) {
   )
 }
 
+/** A bar of coloured segments; `share` is the grow percentage the caller already computed. */
+function SegmentBar({ segments }: { segments: { key: string; share: number; color: string }[] }) {
+  return (
+    <Flex h="2" gap="2px" overflow="hidden" borderRadius="full" bg="hairline">
+      {segments.map((s) => (
+        <Box key={s.key} bg={s.color} style={{ flex: `${s.share} 0 0` }} />
+      ))}
+    </Flex>
+  )
+}
+
+function Dot({ color }: { color: string }) {
+  return <Box w="2" h="2" borderRadius="full" bg={color} flexShrink={0} alignSelf="center" />
+}
+
 function MainAndSubagents({ breakdown }: { breakdown: Breakdown }) {
   const { main_dollars: main, subagent_dollars: sub } = breakdown
   // Grow factors that sum to 100, so the segments fill the bar whatever the amounts.
   const spent = main + sub || 1
-  const dot = (color: string) => (
-    <Box w="2" h="2" borderRadius="full" bg={color} flexShrink={0} alignSelf="center" />
-  )
   return (
     <Box>
       <Text {...heading}>Main agent and subagents</Text>
-      <Flex h="2" gap="2px" overflow="hidden" borderRadius="full" bg="hairline">
-        <Box bg="chart.blue" style={{ flex: `${(main / spent) * 100} 0 0` }} />
-        <Box bg="chart.pink" style={{ flex: `${(sub / spent) * 100} 0 0` }} />
-      </Flex>
+      <SegmentBar
+        segments={[
+          { key: "main", share: (main / spent) * 100, color: "chart.blue" },
+          { key: "sub", share: (sub / spent) * 100, color: "chart.pink" },
+        ]}
+      />
       <Flex justify="space-between" mt="1">
         <Flex gap="1.5">
-          {dot("chart.blue")}
+          <Dot color="chart.blue" />
           <Text>Main {formatCost(main)}</Text>
         </Flex>
         <Flex gap="1.5">
-          {dot("chart.pink")}
+          <Dot color="chart.pink" />
           <Text>Subagents {formatCost(sub)}</Text>
         </Flex>
       </Flex>
@@ -265,26 +279,17 @@ export function CostPopover({
                 <Text color="text.dim" mb="2">
                   {scopeLine(usage, breakdown)}
                 </Text>
-                <Flex h="2" gap="2px" overflow="hidden" borderRadius="full" bg="hairline">
-                  {rows.map((k) => (
-                    <Box
-                      key={k.key}
-                      bg={k.color}
-                      style={{ flex: `${(breakdown[k.key].dollars / spent) * 100} 0 0` }}
-                    />
-                  ))}
-                </Flex>
+                <SegmentBar
+                  segments={rows.map((k) => ({
+                    key: k.key,
+                    share: (breakdown[k.key].dollars / spent) * 100,
+                    color: k.color,
+                  }))}
+                />
                 <Box mt="2">
                   {rows.map((k) => (
                     <Flex key={k.key} align="baseline" gap="2" py="2px">
-                      <Box
-                        w="2"
-                        h="2"
-                        borderRadius="full"
-                        bg={k.color}
-                        flexShrink={0}
-                        alignSelf="center"
-                      />
+                      <Dot color={k.color} />
                       <Box flex="1" minW="0">
                         <Text>{k.label}</Text>
                         <Text color="text.dim">{detail(breakdown[k.key])}</Text>

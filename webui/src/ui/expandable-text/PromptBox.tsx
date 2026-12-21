@@ -26,7 +26,7 @@ export function HeaderBand({ children }: { children: ReactNode }) {
       fontSize="sm"
       bg="color-mix(in srgb, {colors.text} 3%, transparent)"
       // The card's 16px radius less its 1px border, so the tint never pokes past the corners.
-      borderTopRadius="15px"
+      borderTopRadius="box"
       borderBottomWidth="1px"
       borderColor="border"
     >

@@ -19,7 +19,7 @@ type Spend struct {
 	Steps   []Entry  `json:"steps"`
 	Windows []Window `json:"windows"`
 	// Lines say why a harness shows no window or only one.
-	Lines []string `json:"lines"`
+	Lines []Line `json:"lines"`
 	// Coverage is per local day, from the earliest shown window start to today.
 	Coverage []DayCoverage `json:"coverage"`
 	// Groups are every group that spent in a shown window, unfiltered.
@@ -72,6 +72,12 @@ const (
 type Entry struct {
 	Key   string `json:"key"`
 	Label string `json:"label"`
+}
+
+// Line is one explanatory line, filed under the harness whose Key it carries.
+type Line struct {
+	Harness string `json:"harness"`
+	Text    string `json:"text"`
 }
 
 // Window is one limit window: Claude 5-hour or weekly, Codex weekly or 5-hour.

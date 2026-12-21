@@ -92,6 +92,10 @@ A LONG, numbered list of user stories. Each user story should be in the format o
 
 This list of user stories should be extremely extensive and cover all aspects of the feature.
 
+Before you write or redraft, check each answer the Person gave in a `spec-round-` ticket against every drafted story and the bounds and rules those stories rest on. Rewrite a story the answer contradicts or makes impossible in the same edit. When the answer itself leaves two readings, return a design question.
+
+A story, a rule and a Verification entry state the rule as it stands. Add no note on what it was or what changed: no "(changed from ...)", "now", "no longer" or "was ..." about the spec. History lives in the closed map tickets.
+
 ## Implementation Decisions
 
 A list of implementation decisions that were made. This can include:
@@ -151,6 +155,15 @@ Each entry stands alone, because a verify part ticket copies only its own storie
 entry's surfaces and write its lists out inside the entry, even when this repeats another story. A
 group block is copied whole, so it may rely on its own lines. The one outside reference is a Mock
 states line, by its state name.
+
+**First-draft check.** After drafting and before you return, fix the draft in place:
+
+1. Search each entry for phrases that point elsewhere ("above", "below", "as in story N", "the same
+   fixture as", "see", "likewise"). Rewrite each hit so the entry names its surface, fixture, flows
+   and commands itself.
+2. Look up every fixture or gxfixture scenario named in any entry. One that does not exist goes under
+   the entry's new flows or scenarios to write, or is replaced by an existing one.
+3. Check that each flow-catalog flow number or name an entry cites exists in the catalog.
 
 A check that runs under load (while a test phase or a full check is running) must fit inside that
 load window. State the measured duration of one run, the measured duration of the window and the run

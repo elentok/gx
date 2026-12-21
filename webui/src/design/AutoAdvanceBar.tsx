@@ -49,7 +49,7 @@ function CountdownRow({
       pr="6px"
       borderWidth="1px"
       borderColor="tone.waiting.fg"
-      borderRadius="14px"
+      borderRadius="box"
       data-part="countdown-strip"
       data-mock-part="countdown-strip"
     >
@@ -62,7 +62,7 @@ function CountdownRow({
         disabled={disabled}
         h="36px"
         px="12px"
-        borderRadius="10px"
+        borderRadius="control"
         onClick={onCancel}
       >
         Cancel

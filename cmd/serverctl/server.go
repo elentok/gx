@@ -399,7 +399,9 @@ type StatusInfo struct {
 	WebFingerprint string `json:"web_fingerprint,omitempty"`
 	// Starting: a server holds the lock but does not answer yet. It builds the
 	// ticket index before it opens its socket.
-	Starting bool     `json:"starting,omitempty"`
+	Starting bool `json:"starting,omitempty"`
+	// Stopping: the lock holder is shutting down and does not answer.
+	Stopping bool     `json:"stopping,omitempty"`
 	Warnings []string `json:"warnings,omitempty"`
 	// Budget is today's spend and limits; nil when the server did not answer.
 	Budget *wire.BudgetStatus `json:"budget,omitempty"`
@@ -462,7 +464,12 @@ func runServerStatusWith(ctx context.Context, dirs config.Dirs, c *apiclient.Cli
 	if !info.Running {
 		if stateDir, serr := dirs.StateDir(); serr == nil {
 			if pid, held := server.LockHeldBy(stateDir); held {
-				info.Starting, info.Pid = true, pid
+				info.Pid = pid
+				if _, stopping := server.StoppingHeldBy(stateDir); stopping {
+					info.Stopping = true
+				} else {
+					info.Starting = true
+				}
 			}
 		}
 	}
@@ -477,6 +484,10 @@ func runServerStatusWith(ctx context.Context, dirs config.Dirs, c *apiclient.Cli
 		if _, err = fmt.Fprintln(w, "config error: "+info.ConfigError); err != nil {
 			return err
 		}
+	}
+	if info.Stopping {
+		_, werr := fmt.Fprintf(w, "stopping (pid %d): shutting down, not answering\n", info.Pid)
+		return werr
 	}
 	if info.Starting {
 		_, werr := fmt.Fprintf(w, "starting (pid %d): indexing the ticket store, not answering yet\n", info.Pid)

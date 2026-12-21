@@ -1,12 +1,14 @@
 package stats
 
 import (
+	"fmt"
 	"path/filepath"
 	"slices"
 	"sort"
 
 	"github.com/elentok/gx/server/limits"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/claudeusage"
 	"github.com/elentok/gx/spendstore"
 )
 
@@ -18,32 +20,59 @@ type harnessSums struct {
 	coverage map[string]string
 }
 
-// readTokenSpend reads the Tokens and Spend (est.) cards from spend.db.
-func (s *Stats) readTokenSpend(win limits.StatsWindow, project string) (wire.StatsTokenSpend, error) {
+// spendRead is one read of spend.db for a Stats request. The Tokens card and
+// the Claude usage block both build from it, so they cannot use different days.
+type spendRead struct {
+	from, to  string
+	byHarness map[string]harnessSums
+}
+
+// readSpend reads every harness's sums and coverage for the window's days.
+func readSpend(stateDir string, win limits.StatsWindow) (spendRead, error) {
 	labels := win.Labels()
 	if len(labels) == 0 {
-		return buildTokenSpend(labels, nil, project), nil
+		return spendRead{}, nil
 	}
-	st, err := spendstore.Open(filepath.Join(s.StateDir, spendstore.FileName))
+	st, err := spendstore.Open(filepath.Join(stateDir, spendstore.FileName))
 	if err != nil {
-		return wire.StatsTokenSpend{}, err
+		return spendRead{}, err
 	}
 	defer st.Close()
-	from, to := slices.Min(labels), slices.Max(labels)
-	in := map[string]harnessSums{}
+	out := spendRead{from: slices.Min(labels), to: slices.Max(labels), byHarness: map[string]harnessSums{}}
 	for _, h := range tokenSpendHarnesses {
 		var hs harnessSums
-		if hs.sums, err = st.SumDays(h, from, to); err != nil {
-			return wire.StatsTokenSpend{}, err
+		if hs.sums, err = st.SumDays(h, out.from, out.to); err != nil {
+			return spendRead{}, err
 		}
-		stored, err := st.Coverages(h, from, to)
+		stored, err := st.Coverages(h, out.from, out.to)
 		if err != nil {
-			return wire.StatsTokenSpend{}, err
+			return spendRead{}, err
 		}
 		hs.coverage = spendstore.ClaudeCoverage(stored, hs.sums)
-		in[h] = hs
+		out.byHarness[h] = hs
 	}
-	return buildTokenSpend(labels, in, project), nil
+	return out, nil
+}
+
+// readTokenSpend reads spend.db once and builds the Tokens and Spend (est.)
+// cards from it. The read is returned for the Claude usage block.
+func (s *Stats) readTokenSpend(win limits.StatsWindow, project string) (wire.StatsTokenSpend, spendRead, error) {
+	sp, err := readSpend(s.StateDir, win)
+	if err != nil {
+		return wire.StatsTokenSpend{}, spendRead{}, err
+	}
+	return buildTokenSpend(win.Labels(), sp.byHarness, project), sp, nil
+}
+
+// claudeUsage builds the Claude usage block from the stored Claude days. It
+// refuses a window whose span is not the one read.
+func (r spendRead) claudeUsage(win limits.StatsWindow, project string) (claudeusage.Usage, error) {
+	labels := win.Labels()
+	if len(labels) > 0 && (slices.Min(labels) != r.from || slices.Max(labels) != r.to) {
+		return claudeusage.Usage{}, fmt.Errorf("spend read %s..%s does not cover the window %s..%s", r.from, r.to, slices.Min(labels), slices.Max(labels))
+	}
+	hs := r.byHarness[spendstore.HarnessClaude]
+	return buildClaudeUsage(claudeDaysOf(hs.sums, hs.coverage), win, project)
 }
 
 // buildTokenSpend sums the records of the picked project (every record for All

@@ -271,7 +271,7 @@ func writeReviewBundle(outDir string, data reviewData) (reviewOutput, error) {
 		}
 		out.written = append(out.written, fmt.Sprintf("%s (%d bytes, %d lines)", c.file(), len(body), strings.Count(body, "\n")))
 	}
-	digests := reviewDigests(data.address, data.epic)
+	digests := reviewDigests(data.address, data.epic, data.trailer)
 	ranges := rangeFiles(data.changed, digests, data.trailer)
 	for i, d := range digests {
 		name := fmt.Sprintf("tickets-%d.md", i+1)

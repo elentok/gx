@@ -24,6 +24,12 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 }
 
+// jsdom has no object URLs; the composer makes one per uploaded file.
+if (typeof URL !== "undefined") {
+  URL.createObjectURL ??= () => "blob:test"
+  URL.revokeObjectURL ??= () => {}
+}
+
 // jsdom has no layout; CodeMirror measures with these.
 const emptyRects = () =>
   ({

@@ -22,6 +22,28 @@ var refusals = map[Reason]string{
 	ReasonNotStarrable: wire.ReasonWorkspaceNotStarrable,
 }
 
+// targetsRoute decodes a Req, runs do on the Store and writes the TargetsResult.
+// webOnly sets no socket handler, so the route has no CLI verb.
+func targetsRoute[Req any](get func() *Store, pattern string, webOnly bool, do func(*Store, Req) (wire.TargetsResult, error)) wire.Route {
+	h := func(w http.ResponseWriter, r *http.Request) {
+		var req Req
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		res, err := do(get(), req)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		wire.WriteJSON(w, res)
+	}
+	if webOnly {
+		return wire.Route{Pattern: pattern, Web: wire.WebWrite, WebHandler: h}
+	}
+	return wire.Route{Pattern: pattern, Web: wire.WebWrite, Handler: h}
+}
+
 // Routes lists the workspace endpoints. The getter is called per request, so a
 // route can be listed before its Store is built. Listed returns the workspaces
 // with their Needs-you counts filled in.
@@ -47,35 +69,12 @@ func Routes(get func() *Store, listed func() []wire.Workspace) []wire.Route {
 		}}
 	}
 	hold := func(pattern string, do func(*Store, wire.HoldRequest) (wire.TargetsResult, error)) wire.Route {
-		return wire.Route{Pattern: pattern, Web: wire.WebWrite, Handler: func(w http.ResponseWriter, r *http.Request) {
-			var req wire.HoldRequest
-			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-				http.Error(w, err.Error(), http.StatusBadRequest)
-				return
-			}
-			res, err := do(get(), req)
-			if err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
-				return
-			}
-			wire.WriteJSON(w, res)
-		}}
+		return targetsRoute(get, pattern, false, do)
 	}
-	// star is a web-only write: no socket handler, so no CLI verb.
 	star := func(pattern string, do func(*Store, []string) (wire.TargetsResult, error)) wire.Route {
-		return wire.Route{Pattern: pattern, Web: wire.WebWrite, WebHandler: func(w http.ResponseWriter, r *http.Request) {
-			var req wire.WorkspaceRequest
-			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-				http.Error(w, err.Error(), http.StatusBadRequest)
-				return
-			}
-			res, err := do(get(), req.Targets)
-			if err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
-				return
-			}
-			wire.WriteJSON(w, res)
-		}}
+		return targetsRoute(get, pattern, true, func(s *Store, r wire.WorkspaceRequest) (wire.TargetsResult, error) {
+			return do(s, r.Targets)
+		})
 	}
 	return []wire.Route{
 		star("POST /v1/workspaces/star", (*Store).StarTargets),
@@ -84,19 +83,9 @@ func Routes(get func() *Store, listed func() []wire.Workspace) []wire.Route {
 			return s.HoldEpics(r.Targets, r.Yes, r.DryRun)
 		}),
 		hold("POST /v1/workspaces/unhold", func(s *Store, r wire.HoldRequest) (wire.TargetsResult, error) { return s.UnholdEpics(r.Targets) }),
-		{Pattern: "POST /v1/workspaces/move", Web: wire.WebWrite, Handler: func(w http.ResponseWriter, r *http.Request) {
-			var req wire.WorkspaceRequest
-			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-				http.Error(w, err.Error(), http.StatusBadRequest)
-				return
-			}
-			res, err := get().MoveTargets(req.Targets, req.Name)
-			if err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
-				return
-			}
-			wire.WriteJSON(w, res)
-		}},
+		targetsRoute(get, "POST /v1/workspaces/move", false, func(s *Store, r wire.WorkspaceRequest) (wire.TargetsResult, error) {
+			return s.MoveTargets(r.Targets, r.Name)
+		}),
 		{Pattern: "GET /v1/workspaces", Web: wire.WebRead, Handler: func(w http.ResponseWriter, _ *http.Request) {
 			wire.WriteJSON(w, wire.WorkspaceList{Workspaces: listed()})
 		}},

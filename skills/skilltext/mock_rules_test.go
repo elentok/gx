@@ -125,7 +125,7 @@ func TestMockRulesAnchors(t *testing.T) {
 		{"to-spec", "gx-to-spec/SKILL.md", []string{
 			"**Mock states** list",
 			"`$(gx tickets root)/<map-slug>/mocks/<NN>-<slug>.html`",
-			"Each entry stands alone",
+			"Each entry stands alone", "First-draft check",
 		}},
 		{"design spec step", "gx-design/spec.md", []string{
 			"`<root>/<map-slug>/mocks/`",
@@ -137,7 +137,7 @@ func TestMockRulesAnchors(t *testing.T) {
 			"Mock states line",
 		}},
 		{"design rubric", "gx-design/review-rubric.md", []string{
-			"point elsewhere for its surfaces or lists",
+			"point elsewhere for its surfaces or lists", "names a fixture that does not exist",
 		}},
 		{"to-tickets writer", "gx-to-tickets/writer.md", []string{
 			"## Mock check",

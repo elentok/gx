@@ -174,8 +174,8 @@ func TestSpendRead_GatewayLineAndRowLine(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, l := range out.Lines {
-		if strings.Contains(l, "No limit readings yet for Claude") {
-			t.Errorf("gateway card shows, so no Claude line: %q", l)
+		if strings.Contains(l.Text, "No limit readings yet for Claude") {
+			t.Errorf("gateway card shows, so no Claude line: %q", l.Text)
 		}
 	}
 	if w := out.Windows[0]; len(w.Segments) != 1 || w.Percent != 30 {
@@ -190,7 +190,7 @@ func TestSpendRead_GatewayLineAndRowLine(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(out.Windows) != 0 || len(out.Lines) < 2 || out.Lines[0] != "No limit readings yet for Claude." || !strings.Contains(out.Lines[1], "gateway") {
+		if len(out.Windows) != 0 || len(out.Lines) < 2 || out.Lines[0] != (statsspend.Line{Harness: "claude", Text: "No limit readings yet for Claude."}) || out.Lines[1].Harness != "claude" || !strings.Contains(out.Lines[1].Text, "gateway") {
 			t.Errorf("%s: windows %d lines %q", name, len(out.Windows), out.Lines)
 		}
 	}

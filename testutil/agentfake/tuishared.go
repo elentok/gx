@@ -91,14 +91,24 @@ func TuiEvents(in io.Reader, ctl io.Reader) <-chan TuiEvent {
 
 // SendControlWhenReady writes c to the side-channel FIFO that ready reports,
 // waiting until ready says the fake has it open. A FIFO that merely exists has
-// no reader yet, and a write to it fails with ENXIO.
+// no reader yet, and a write to it fails with ENXIO. A resumed program removes
+// the stale ready marker and FIFO of its killed predecessor at start, so the
+// FIFO can vanish after ready said yes: a not-exist error waits for ready again.
 func SendControlWhenReady(ready func() (path string, ok bool), c Control) error {
+	var lastErr error
 	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(10 * time.Millisecond) {
 		path, ok := ready()
 		if ok {
-			return SendControl(path, c)
+			err := SendControl(path, c)
+			if !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+			lastErr = err
 		}
 		if time.Now().After(deadline) {
+			if lastErr != nil {
+				return fmt.Errorf("agentfake: %s never opened: %w", path, lastErr)
+			}
 			return fmt.Errorf("agentfake: %s never opened", path)
 		}
 	}

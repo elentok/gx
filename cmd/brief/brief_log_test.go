@@ -56,6 +56,24 @@ func TestBrief_LogGrepPrintsDecodedLinesWithTheirTest(t *testing.T) {
 	}
 }
 
+func TestBrief_LogGrepRegexpFlag(t *testing.T) {
+	t.Parallel()
+	repo, log := goLog(t, output("TestA", "    a_test.go:1: got xx\n"))
+
+	if out, code := runBriefCmd(t, repo, "log", "--grep", "got.*x", "-E", log); code != 0 || !strings.Contains(out, "got xx") {
+		t.Errorf("-E: exit = %d, out:\n%s", code, out)
+	}
+	if out, code := runBriefCmd(t, repo, "log", "--grep", "got.*x", log); code != 1 {
+		t.Errorf("literal: exit = %d, out:\n%s", code, out)
+	}
+	if out, code := runBriefCmd(t, repo, "log", "--grep", "(", "-E", log); code != 2 || !strings.Contains(out, `"("`) {
+		t.Errorf("invalid: exit = %d, out:\n%s", code, out)
+	}
+	if out, _ := runBriefCmd(t, repo, "log", "--help"); !strings.Contains(out, "literal") {
+		t.Errorf("help lacks %q:\n%s", "literal", out)
+	}
+}
+
 func TestBrief_LogGrepCapsMatchesAndLongLines(t *testing.T) {
 	t.Parallel()
 	events := []map[string]any{output("TestA", "hit "+strings.Repeat("x", 400)+"\n")}

@@ -12,8 +12,11 @@ To read one failure in full, run `gx brief failures <log> <test>`. It cannot par
 `guards.log`: pass the per-call brief log listed inside it.
 
 **A Go test:** run `gx brief sort-failure TestName ./pkg` (add `--base <target>` when the target
-is not the repo's trunk). It prints the open follow-ups that name the test, does both steps below
-and prints one verdict:
+is not the repo's trunk). The package is passed to `go test` as it is, relative to the run
+directory (`-C` changes it); `./pkg` and a full import path both work. The test is a name such
+as `TestX` or `TestX/sub`, with no package prefix. When zero tests ran it exits 1 and the line
+says why: no package matched, it did not build, the test only skipped, or no test matched the
+name. It prints the open follow-ups that name the test, does both steps below and prints one verdict:
 
 - `flake` or `flake on base`: a **flake**.
 - `slow`: no run failed, but the test took longer than the slow-test limit. It is too slow, not a

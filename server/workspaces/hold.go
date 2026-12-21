@@ -86,7 +86,7 @@ func (s *Store) holdTargetOf(addr string) (holdTarget, *wire.TargetResult) {
 		return refuse(wire.ReasonHoldUnknown, string(ReasonUnknownKey))
 	}
 	if err := s.joinable(addr); err != nil {
-		if err == ReasonNotJoinable {
+		if errors.Is(err, ReasonNotJoinable) {
 			return refuse(wire.ReasonHoldNotHoldable, "only a Design or an epic can be held")
 		}
 		return refuse(wire.ReasonHoldUnknown, err.Error())
@@ -106,13 +106,11 @@ func (s *Store) holdTargetOf(addr string) (holdTarget, *wire.TargetResult) {
 // without it that target is refused and the others still run. A dry run writes
 // nothing and answers fits with the sessions that would exit.
 func (s *Store) HoldEpics(targets []string, yes, dryRun bool) (wire.TargetsResult, error) {
-	res := wire.TargetsResult{Results: make([]wire.TargetResult, 0, len(targets))}
-	for _, addr := range targets {
-		r, err := s.holdOne(addr, yes, dryRun)
-		if err != nil {
-			return wire.TargetsResult{}, err
-		}
-		res.Results = append(res.Results, r)
+	res, err := eachTarget(targets, func(addr string) (wire.TargetResult, error) {
+		return s.holdOne(addr, yes, dryRun)
+	})
+	if err != nil {
+		return wire.TargetsResult{}, err
 	}
 	res.Held = s.HeldKeys()
 	return res, nil
@@ -183,21 +181,21 @@ func (s *Store) holdOne(addr string, yes, dryRun bool) (wire.TargetResult, error
 
 // UnholdEpics clears the hold on each Design or epic. It asks nothing and starts nothing.
 func (s *Store) UnholdEpics(targets []string) (wire.TargetsResult, error) {
-	res := wire.TargetsResult{Results: make([]wire.TargetResult, 0, len(targets))}
-	for _, addr := range targets {
+	res, err := eachTarget(targets, func(addr string) (wire.TargetResult, error) {
 		t, refused := s.holdTargetOf(addr)
 		if refused != nil {
-			res.Results = append(res.Results, *refused)
-			continue
+			return *refused, nil
 		}
 		if !s.IsHeld(t.key) {
-			res.Results = append(res.Results, wire.RefusedTarget(addr, wire.ReasonNotOnHold, "not on hold"))
-			continue
+			return wire.RefusedTarget(addr, wire.ReasonNotOnHold, "not on hold"), nil
 		}
 		if err := s.Unhold(t.key); err != nil {
-			return wire.TargetsResult{}, err
+			return wire.TargetResult{}, err
 		}
-		res.Results = append(res.Results, wire.TargetResult{Target: addr, Status: wire.TargetDone})
+		return wire.TargetResult{Target: addr, Status: wire.TargetDone}, nil
+	})
+	if err != nil {
+		return wire.TargetsResult{}, err
 	}
 	res.Held = s.HeldKeys()
 	return res, nil
@@ -214,25 +212,40 @@ func (s *Store) UnstarTargets(keys []string) (wire.TargetsResult, error) {
 }
 
 func (s *Store) starEach(keys []string, do func(string) error) (wire.TargetsResult, error) {
+	return eachTarget(keys, func(key string) (wire.TargetResult, error) {
+		return targetOutcome(key, do(key))
+	})
+}
+
+// eachTarget runs do for each key in order and collects the results. An error
+// from do aborts the request and no partial result comes back.
+func eachTarget(keys []string, do func(key string) (wire.TargetResult, error)) (wire.TargetsResult, error) {
 	res := wire.TargetsResult{Results: make([]wire.TargetResult, 0, len(keys))}
 	for _, key := range keys {
-		err := do(key)
-		var reason Reason
-		switch {
-		case err == nil:
-			res.Results = append(res.Results, wire.TargetResult{Target: key, Status: wire.TargetDone})
-		case errors.As(err, &reason):
-			res.Results = append(res.Results, wire.RefusedTarget(key, refusals[reason], reason.Error()))
-		default:
+		r, err := do(key)
+		if err != nil {
 			return wire.TargetsResult{}, err
 		}
+		res.Results = append(res.Results, r)
 	}
 	return res, nil
 }
 
+// targetOutcome turns nil into a done result and a Reason into a refused one;
+// any other error is returned.
+func targetOutcome(key string, err error) (wire.TargetResult, error) {
+	var reason Reason
+	switch {
+	case err == nil:
+		return wire.TargetResult{Target: key, Status: wire.TargetDone}, nil
+	case errors.As(err, &reason):
+		return wire.RefusedTarget(key, refusals[reason], reason.Error()), nil
+	}
+	return wire.TargetResult{}, err
+}
+
 // MoveTargets puts each key in the workspace on its own, in order.
 func (s *Store) MoveTargets(keys []string, workspace string) (wire.TargetsResult, error) {
-	res := wire.TargetsResult{Results: make([]wire.TargetResult, 0, len(keys))}
 	moved := map[DraftKind]bool{}
 	// A draft row carries its workspace, so a moved draft changes the rows.
 	defer func() {
@@ -243,19 +256,12 @@ func (s *Store) MoveTargets(keys []string, workspace string) (wire.TargetsResult
 			s.events.Publish(wire.EventChatDraftsChanged, "")
 		}
 	}()
-	for _, key := range keys {
+	return eachTarget(keys, func(key string) (wire.TargetResult, error) {
 		err := s.Join(key, workspace)
-		var reason Reason
-		switch {
-		case err == nil:
+		if err == nil {
 			kind, _ := ClassifyDraftKey(key)
 			moved[kind] = true
-			res.Results = append(res.Results, wire.TargetResult{Target: key, Status: wire.TargetDone})
-		case errors.As(err, &reason):
-			res.Results = append(res.Results, wire.RefusedTarget(key, refusals[reason], reason.Error()))
-		default:
-			return wire.TargetsResult{}, err
 		}
-	}
-	return res, nil
+		return targetOutcome(key, err)
+	})
 }

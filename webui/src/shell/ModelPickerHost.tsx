@@ -702,7 +702,7 @@ function PickerShell({
             bg="surface.raised"
             borderWidth="1px"
             borderColor="border"
-            borderRadius="14px"
+            borderRadius="box"
             boxShadow="lg"
             color="text"
             w="min(440px, calc(100vw - 16px))"
@@ -723,7 +723,7 @@ function PickerShell({
               display="flex"
               flexDirection="column"
               minH="0"
-              borderRadius="14px"
+              borderRadius="box"
               overflowY="auto"
             >
               {body}

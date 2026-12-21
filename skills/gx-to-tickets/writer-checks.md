@@ -34,6 +34,10 @@ Cite `file:func` next to each claim.
 - **Wiring**: name hidden registration points (route tables, allowlists, parity tests, the
   query-and-prop path of a page). For a new server route, point at `.ai/index.md` "Adding a server
   route".
+- **Changed routes**: when a ticket changes or removes a route or URL pattern, add a criterion that
+  names the `rg` of the old pattern. List every hit from the real `rg` output in "Where to look",
+  each fixed by this ticket or handed to a named sibling. A flow or test that uses the old pattern
+  is never listed under "Should pass unchanged".
 - **Migration numbers**: use the highest one in use, from the generated line or the code.
 
 ### Premises

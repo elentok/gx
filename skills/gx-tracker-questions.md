@@ -31,6 +31,14 @@ links:                 # optional, any type: buttons on the card
     url: https://example.com/mock.html
 ```
 
+- The block holds no key for the question text. `question:`, `prompt:` and `title:` make it fail to
+  parse. The text goes in the card above the block (the `❓ **Qn**` line, or the `## Question`
+  summary for `gx tickets ask`).
+- `text` takes only `type` and optional `links`, because it has no options:
+
+  ```gx-question
+  type: text
+  ```
 - `yes-no` has fixed labels "Yes" and "No". It takes optional one-line `yes:` and `no:` consequences.
   Each is a flat string. A nested map (`yes:` with a `consequence:` key under it) is not accepted:
 

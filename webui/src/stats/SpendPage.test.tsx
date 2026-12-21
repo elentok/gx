@@ -1,6 +1,6 @@
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, expect, test, vi } from "vitest"
-import type { Window } from "../generated/server"
+import type { Line, Window } from "../generated/server"
 import { limitLine } from "./SpendPage"
 import type { FetchSpend, Spend } from "./spend"
 import { byContent, gatewayWindow, renderSpend, spendOf, spendWindow } from "./spend.testutil"
@@ -14,7 +14,10 @@ const win = (harness: string, bar_minutes: number, over: Partial<Window> = {}): 
   spendWindow({ harness, limit_id: `${harness}-${bar_minutes}`, bar_minutes, ...over })
 
 const three = [win("Claude", 15), win("Claude", 60), win("Codex", 60)]
-const noCodex5h = "Codex has no 5-hour limit on this account, so only the weekly window shows."
+const noCodex5h: Line = {
+  harness: "codex",
+  text: "Codex has no 5-hour limit on this account, so only the weekly window shows.",
+}
 
 test("three windows show titles, bar sizes, totals and the limit line", async () => {
   renderSpend(async () => spendOf(three, { lines: [noCodex5h] }))
@@ -61,7 +64,7 @@ test("the phone limit line is the short one", async () => {
 
 test("a Codex weekly-only response prints the no 5-hour line and no 5-hour card", async () => {
   renderSpend(async () => spendOf(three, { lines: [noCodex5h] }))
-  await screen.findByText(noCodex5h)
+  await screen.findByText(noCodex5h.text)
   expect(screen.queryByText("Codex · 5-hour window")).toBeNull()
 })
 
@@ -73,10 +76,20 @@ test("a Codex 5-hour window gives its card and no such line", async () => {
 
 test("an empty harness shows its line and no card", async () => {
   renderSpend(async () =>
-    spendOf([win("Claude", 15)], { lines: ["No limit readings yet for Codex."] }),
+    spendOf([win("Claude", 15)], {
+      lines: [{ harness: "codex", text: "No limit readings yet for Codex." }],
+    }),
   )
   await screen.findByText("No limit readings yet for Codex.")
   expect(screen.queryByText(/^Codex ·/)).toBeNull()
+})
+
+test("a line files under its own harness even when its text names another harness", async () => {
+  const text = "No limit readings yet for Codex, unlike Claude."
+  renderSpend(async () => spendOf([], { lines: [{ harness: "codex", text }] }))
+  const line = await screen.findByText(text)
+  expect(within(screen.getByRole("region", { name: "Codex" })).queryByText(text)).toBe(line)
+  expect(within(screen.getByRole("region", { name: "Claude" })).queryByText(text)).toBeNull()
 })
 
 test("a 0% window reads Limit at 0% with no per-point part", () => {
@@ -227,7 +240,7 @@ const at1405 = () => {
   return d.toISOString()
 }
 
-const showGateway = async (w: Window, path = "/stats/spend", lines: string[] = []) => {
+const showGateway = async (w: Window, path = "/stats/spend", lines: Line[] = []) => {
   const fetchSpend = vi.fn<FetchSpend>(async () => spendOf([w], { lines }))
   const view = renderSpend(fetchSpend, "desktop", path)
   await screen.findByText(`Claude · ${w.gateway_period} gateway period`)
@@ -310,7 +323,7 @@ test("Previous steps the gateway limit in the URL with replaced history", async 
 
 test("a machine with a gateway limit that has no card shows its line and no card", async () => {
   const line = "The Claude gateway limit has no period."
-  renderSpend(async () => spendOf([], { lines: [line] }))
+  renderSpend(async () => spendOf([], { lines: [{ harness: "claude", text: line }] }))
   await screen.findByText(line)
   expect(screen.queryByText(/gateway period/)).toBeNull()
 })

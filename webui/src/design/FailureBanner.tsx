@@ -215,7 +215,7 @@ function FailureRow({
           borderColor="tone.deadlocked.fg"
           // The mock's red banner: a 10% tint, 14px corners, 14px text.
           bg="color-mix(in srgb, var(--chakra-colors-tone-paused-fg) 10%, transparent)"
-          borderRadius="14px"
+          borderRadius="box"
           fontSize="sm"
           flexDirection="column"
           gap="1.5"

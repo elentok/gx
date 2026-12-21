@@ -21,7 +21,7 @@ command. Tell it to read large files one at a time with Read, not a shell comman
 Set `--design-step grill-findings`, then run a `gx-grilling` session on the unchecked findings,
 resident in this same run. Each unchecked
 claim box adds its [claim card](claims.md#claim-cards); with no unchecked finding, the round holds only the
-claim cards. A fix that rests on a new fact adds it to the claim list as a new claim. Amend
+claim cards; check each claim box in the step that takes its reply, as the claim cards say. A fix that rests on a new fact adds it to the claim list as a new claim. Amend
 `docs/specs/<epic>.md` as each finding resolves, as [amend-spec.md](amend-spec.md) says.
 A finding with no objection to its "(default)"
 resolution is checked off after the person's next reply. Check each finding off with

@@ -30,6 +30,8 @@ case " $* " in
 	echo "$*" >"$STUB_DIR/go.args"
 	;;
 esac
+[[ -e "$STUB_DIR/webbuild.ended" ]] && touch "$STUB_DIR/$step.sawbuild"
+touch "$STUB_DIR/$step.started"
 if [[ $step == go && -n ${WAIT_FOR_E2E:-} ]]; then
 	for _ in $(seq 100); do
 		[[ -e "$STUB_DIR/e2e.started" ]] && break
@@ -75,7 +77,14 @@ web-test)
 	sleep 0.3
 	touch "$STUB_DIR/web.ended"
 	;;
-web-e2e)
+web-build)
+	echo "$*" >>"$STUB_DIR/make.calls"
+	sleep 0.3
+	touch "$STUB_DIR/webbuild.ended"
+	exit "${WEB_BUILD_EXIT:-0}"
+	;;
+web-e2e|web-e2e-run)
+	echo "$*" >>"$STUB_DIR/make.calls"
 	ls "$STUB_DIR" | grep '\.ended$' >"$STUB_DIR/e2e.saw" || true
 	touch "$STUB_DIR/e2e.started"
 	sleep 0.3
@@ -163,9 +172,53 @@ func TestTestSh_FailingE2EFailsRun(t *testing.T) {
 }
 
 func TestTestSh_E2EOffByDefault(t *testing.T) {
-	out, code, _ := runTestSh(t, "E2E_EXIT=1")
+	out, code, stubs := runTestSh(t, "E2E_EXIT=1")
 	if code != 0 || strings.Contains(out, "e2e") {
 		t.Errorf("e2e ran without GX_TEST_E2E (exit %d):\n%s", code, out)
+	}
+	if calls, _ := os.ReadFile(filepath.Join(stubs, "make.calls")); strings.Contains(string(calls), "web-build") {
+		t.Errorf("web-build ran without GX_TEST_E2E: %q", calls)
+	}
+}
+
+// A step that compiles Go while Vite rewrites webui/dist fails on the embed.
+func TestTestSh_WebBuildEndsBeforeEveryTestStep(t *testing.T) {
+	out, code, stubs := runTestSh(t, "GX_TEST_E2E=1")
+	if code != 0 {
+		t.Fatalf("exit %d:\n%s", code, out)
+	}
+	for _, step := range []string{"race", "go", "server"} {
+		if _, err := os.Stat(filepath.Join(stubs, step+".sawbuild")); err != nil {
+			t.Errorf("%s step started before the web build ended: %v", step, err)
+		}
+	}
+}
+
+func TestTestSh_E2EUsesTheBuildWithoutRebuilding(t *testing.T) {
+	out, code, stubs := runTestSh(t, "GX_TEST_E2E=1")
+	if code != 0 {
+		t.Fatalf("exit %d:\n%s", code, out)
+	}
+	b, err := os.ReadFile(filepath.Join(stubs, "make.calls"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var targets []string
+	for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		targets = append(targets, strings.Fields(l)[0])
+	}
+	if got, want := strings.Join(targets, ","), "web-build,web-e2e-run"; got != want {
+		t.Errorf("make targets = %q, want %q", got, want)
+	}
+}
+
+func TestTestSh_FailingWebBuildFailsRunBeforeTests(t *testing.T) {
+	out, code, stubs := runTestSh(t, "GX_TEST_E2E=1", "WEB_BUILD_EXIT=1")
+	if code == 0 {
+		t.Fatalf("want non-zero exit:\n%s", out)
+	}
+	if _, err := os.Stat(filepath.Join(stubs, "go.started")); err == nil {
+		t.Errorf("go step started after the web build failed:\n%s", out)
 	}
 }
 

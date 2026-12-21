@@ -49,18 +49,42 @@ func splitParentLines(address string, e tickets.Epic, trailers map[string][]stri
 	code := typedticket.CodeChangingTickets(e)
 	var lines []string
 	for _, p := range code {
-		if _, committed := trailers[p.Identifier]; !p.Commitless || committed {
-			continue
-		}
-		var children []string
-		for _, c := range code {
-			if c.Parent != nil && *c.Parent == p.Identifier {
-				children = append(children, fmt.Sprintf("%s/%s", address, c.Identifier))
+		if children := commitlessSplitChildren(code, p, trailers); len(children) > 0 {
+			addrs := make([]string, len(children))
+			for i, c := range children {
+				addrs[i] = fmt.Sprintf("%s/%s", address, c)
 			}
-		}
-		if len(children) > 0 {
-			lines = append(lines, fmt.Sprintf("- %s/%s: %s", address, p.Identifier, strings.Join(children, ", ")))
+			lines = append(lines, fmt.Sprintf("- %s/%s: %s", address, p.Identifier, strings.Join(addrs, ", ")))
 		}
 	}
 	return lines
+}
+
+// commitlessSplitChildren is the identifiers of p's direct code-changing
+// children when p is a split parent with no commit of its own, else nil.
+// splitParentLines and the digests both use it, so they cannot disagree.
+func commitlessSplitChildren(code []tickets.Ticket, p tickets.Ticket, trailers map[string][]string) []string {
+	if _, committed := trailers[p.Identifier]; !p.Commitless || committed {
+		return nil
+	}
+	var children []string
+	for _, c := range code {
+		if c.Parent != nil && *c.Parent == p.Identifier {
+			children = append(children, c.Identifier)
+		}
+	}
+	return children
+}
+
+// commitlessSplitParents is the identifiers of the split parents with no commit
+// of their own; they get no digest entry.
+func commitlessSplitParents(e tickets.Epic, trailers map[string][]string) map[string]bool {
+	code := typedticket.CodeChangingTickets(e)
+	parents := map[string]bool{}
+	for _, p := range code {
+		if len(commitlessSplitChildren(code, p, trailers)) > 0 {
+			parents[p.Identifier] = true
+		}
+	}
+	return parents
 }

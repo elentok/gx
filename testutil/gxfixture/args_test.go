@@ -35,6 +35,9 @@ func TestParseArgs(t *testing.T) {
 		{name: "no args", args: nil, want: opts{}},
 		{name: "stop by name", args: []string{"stop", "ready"}, want: opts{stop: "ready"}},
 		{name: "stop needs a target", args: []string{"stop"}, wantErr: "usage: gxfixture stop <name|pid>"},
+		{name: "env by pid", args: []string{"env", "123"}, want: opts{envOf: "123"}},
+		{name: "env needs a target", args: []string{"env"}, wantErr: "usage: gxfixture env <scenario|pid>"},
+		{name: "env rejects extra args", args: []string{"env", "1", "2"}, wantErr: "usage: gxfixture env <scenario|pid>"},
 		{name: "open by name", args: []string{"open", "ready"}, want: opts{open: "ready"}},
 		{name: "open with snapshot", args: []string{"open", "ready", "--snapshot"}, want: opts{open: "ready", snapshot: true}},
 		{name: "open with webkit", args: []string{"open", "ready", "--webkit"}, want: opts{open: "ready", webkit: true}},
@@ -94,7 +97,7 @@ func TestParseArgs(t *testing.T) {
 
 func TestUsage_ListsFlagsAndScenarios(t *testing.T) {
 	got := usage()
-	for _, want := range []string{"--fakecodex <binary>", "--config <dotted.key>=<json>", "--hold", "--help", "--web-build", "stop <scenario|pid>", "dirty-trunk", "--judge-usage <source>:<window>=<percent>", "judge-usage <scenario|pid> <value>..."} {
+	for _, want := range []string{"--fakecodex <binary>", "--config <dotted.key>=<json>", "--hold", "--help", "--web-build", "stop <scenario|pid>", "env <scenario|pid>", "env <pid>", "dirty-trunk", "--judge-usage <source>:<window>=<percent>", "judge-usage <scenario|pid> <value>..."} {
 		if !strings.Contains(got, want) {
 			t.Errorf("usage lacks %q:\n%s", want, got)
 		}

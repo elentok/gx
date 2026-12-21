@@ -57,7 +57,7 @@ func groupNamed(ts wire.StatsTokenSpend, name string) (wire.StatsCostGroup, bool
 
 func TestTokenSpend_AllProjectsSumsBothHarnessesByStoredGroup(t *testing.T) {
 	s, win := tokenSpendRig(t, 14)
-	ts, err := s.readTokenSpend(win, "")
+	ts, _, err := s.readTokenSpend(win, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func TestTokenSpend_AllProjectsSumsBothHarnessesByStoredGroup(t *testing.T) {
 
 func TestTokenSpend_ProjectPickGivesProjectTotalAndUnassigned(t *testing.T) {
 	s, win := tokenSpendRig(t, 14)
-	ts, err := s.readTokenSpend(win, "p")
+	ts, _, err := s.readTokenSpend(win, "p")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +105,7 @@ func TestTokenSpend_ProjectPickGivesProjectTotalAndUnassigned(t *testing.T) {
 
 func TestTokenSpend_CoverageMarksDays(t *testing.T) {
 	s, win := tokenSpendRig(t, 14)
-	ts, err := s.readTokenSpend(win, "")
+	ts, _, err := s.readTokenSpend(win, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,8 +124,8 @@ func TestTokenSpend_CoverageMarksDays(t *testing.T) {
 func TestTokenSpend_RangeChangesTheDays(t *testing.T) {
 	s, win14 := tokenSpendRig(t, 14)
 	_, win30 := tokenSpendRig(t, 30)
-	a, _ := s.readTokenSpend(win14, "")
-	b, _ := s.readTokenSpend(win30, "")
+	a, _, _ := s.readTokenSpend(win14, "")
+	b, _, _ := s.readTokenSpend(win30, "")
 	if len(a.Days) != len(win14.Labels()) || len(b.Days) != 30 {
 		t.Fatalf("days = %d, %d", len(a.Days), len(b.Days))
 	}

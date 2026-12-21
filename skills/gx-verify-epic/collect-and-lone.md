@@ -212,6 +212,12 @@ In both cases no new part repeats the same wording.
   in [gx-to-tickets](../gx-to-tickets/writer.md) (Mock file, States at width, Parts, Fixture
   scenario). Without it the implementing agent never opens the mock or a browser. For an unreachable
   state, the ticket lists the state and holds the work that makes it reachable.
+- A part's `load flake` note on a `pass` line is accepted as is. Do not rerun that test to check it.
+- **History note.** When the only fix for a finding is rewording the message of a commit already
+  merged, and no code, test or doc edit could settle it, write no inline fix, no fix ticket, no
+  follow-up and no next round. In the story's Table row (finding column) put the commit sha, the
+  facts the message lacks and the words `history note`. Repeat it in one line of the `### Summary`.
+  If any file edit could settle the finding, the normal path above applies.
 - The collect ticket never approves a mock difference. For each unapproved `fail` the gate block
   message names, run `gx tickets ask` (any round) so the Person decides on a question card.
 
@@ -219,10 +225,11 @@ In both cases no new part repeats the same wording.
 or touched code of other passed stories, within the round cap below. Only a fix round raises N.
 
 An unchanged blocker ([Blocked preconditions](SKILL.md#blocked-preconditions)) opens no round and no extra
-part. Its stories stay `unchecked`, with the reason in the table and in the `### Summary`.
+part. Its stories stay `unchecked`, with the reason in the table and in the `### Summary`. A
+`history note` finding is the same: no round.
 
-- Select the failed and unchecked stories (not the blocked ones, the `needs human` ones, nor the ones
-  accepted as `unchecked`) plus every passed story you expect a fix to touch, judged from the finding.
+- Select the failed and unchecked stories (not the blocked ones, the `needs human` ones, the
+  `history note` ones, nor the ones accepted as `unchecked`) plus every passed story you expect a fix to touch, judged from the finding.
   Add `finding` and one of `fix_ticket` or `fix_commit` to each entry in the selection file. A story
   with a fix ticket gives `fix_ticket`, an existing ticket in this epic. A story fixed inline gives
   `fix_commit`, the sha of the fix. A round may mix both. Run
@@ -236,6 +243,7 @@ part. Its stories stay `unchecked`, with the reason in the table and in the `###
 
 **Round cap.** From `Round: 3` on, a next round has limits:
 
+- `history note` findings never count toward the cap or the ask.
 - `Round: 3` or `Round: 4` with stories still failing: if every failing story has a clear fix ticket
   (a named cause and a concrete change, opened by this ticket now), open the next round without
   asking.

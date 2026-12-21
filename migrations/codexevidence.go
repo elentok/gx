@@ -12,17 +12,11 @@ import (
 	"github.com/elentok/gx/tokenledger"
 )
 
-// CodexEvidence maps the root thread id of each gx Codex session the projects
-// at roots record to its group. A session whose data names no group is left
-// out, so its rollout stays Other until later evidence shows up.
-func CodexEvidence(dirs config.Dirs, roots []string) (map[string]string, error) {
-	groups, _ := codexEvidence(dirs, roots)
-	return groups, nil
-}
-
-// CodexSpendEvidence is CodexEvidence plus the project half: the gx project of
-// each Codex session the projects at roots record, and the checkout lookup for
-// a rollout outside gx. It walks the projects once.
+// CodexSpendEvidence returns the map of the root thread id of each gx Codex
+// session the projects at roots record to its group, and the project evidence:
+// the gx project of each such session and the checkout lookup for a rollout
+// outside gx. It walks the projects once. A session whose data names no group
+// is left out, so its rollout stays Other until later evidence shows up.
 func CodexSpendEvidence(dirs config.Dirs, roots []string) (map[string]string, spendcollect.ProjectEvidence) {
 	groups, projects := codexEvidence(dirs, roots)
 	// A ticket store that cannot be read leaves the records without a step; the

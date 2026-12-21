@@ -44,6 +44,10 @@ func claudeBreakdown(main metrics.TranscriptFileUsage, subs []metrics.Transcript
 	}
 	sortModels(models)
 	single := len(models) == 1
+	// The one-hour line only explains a row that mixes two write prices.
+	if write1h >= kinds.CacheWrite.Tokens {
+		write1h = 0
+	}
 	return &costwire.Breakdown{
 		Input: claudeKind(kinds.Input, single), CacheRead: claudeKind(kinds.CacheRead, single),
 		CacheWrite: claudeKind(kinds.CacheWrite, single), Output: claudeKind(kinds.Output, single),

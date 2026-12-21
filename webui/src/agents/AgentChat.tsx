@@ -249,7 +249,7 @@ export function AgentChat({
               flex="1 1 auto"
               minH="0"
               p="2"
-              borderRadius="16px"
+              borderRadius="box"
               bg="surface.raised"
               boxShadow="inset 0 0 0 1px {colors.hairline}"
             >

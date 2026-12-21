@@ -105,7 +105,11 @@ func TestBuildClaudeUsage_ReadsTheSpendStore(t *testing.T) {
 	}
 	st.Close()
 
-	u, err := buildClaudeUsage(SpendClaude{StateDir: dir}, win, "")
+	sp, err := readSpend(dir, win)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := sp.claudeUsage(win, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,12 +126,24 @@ func TestBuildClaudeUsage_ReadsTheSpendStore(t *testing.T) {
 	if d := u.Days[0]; d.Coverage != "unavailable" || len(d.Groups) != 0 {
 		t.Errorf("day before the first record = %+v", d)
 	}
-	q, err := buildClaudeUsage(SpendClaude{StateDir: dir}, win, "q")
+	q, err := sp.claudeUsage(win, "q")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(q.Days[1].Groups) != 0 || q.Days[2].Groups[0].Dollars != 1 {
 		t.Errorf("project q = %+v", q.Days[1:3])
+	}
+}
+
+func TestSpendRead_RefusesAWindowWithADifferentSpan(t *testing.T) {
+	now := time.Date(2026, 12, 12, 9, 0, 0, 0, time.Local)
+	month := limits.NewStatsWindow(wire.StatsRangeMonth, now)
+	sp, err := readSpend(t.TempDir(), month)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sp.claudeUsage(limits.NewStatsWindow(7, now), ""); err == nil {
+		t.Error("a window of another span was served from this read")
 	}
 }
 

@@ -165,9 +165,11 @@ func TestBrief_SortFailureWithoutAVerdict(t *testing.T) {
 		{"new directory", []string{"-C", "new", "sort-failure", "TestStable"}, 0, "not on base: TestStable (branch 0/3 passed)\n"},
 		// The commit before main's tip has no sub/ at all.
 		{"base flag", []string{"sort-failure", "--base", "main~1", "TestStable", "./sub"}, 0, "not on base: "},
-		{"no such test", []string{"sort-failure", "TestNope", "./sub"}, 1, "brief: TestNope: zero tests ran on the branch\n"},
-		{"no such subtest", []string{"sort-failure", "TestStable/nope", "./sub"}, 1, "zero tests ran on the branch"},
-		{"no such package", []string{"sort-failure", "TestStable", "./nope"}, 1, "zero tests ran on the branch"},
+		{"no such test", []string{"sort-failure", "TestNope", "./sub"}, 1, "brief: TestNope: zero tests ran on the branch: no test matched the name \"TestNope\"; use a test or subtest name such as TestX or TestX/sub, without a package prefix\n"},
+		{"no such subtest", []string{"sort-failure", "TestStable/nope", "./sub"}, 1, "no test matched the name \"TestStable/nope\""},
+		{"no such package", []string{"sort-failure", "TestStable", "./nope"}, 1, "package \"./nope\" matched no package with test files; it is passed to go test relative to the run directory, so -C changes it"},
+		{"skipped test", []string{"sort-failure", "TestSkips", "./skip"}, 1, "TestSkips only skipped"},
+		{"build failure", []string{"sort-failure", "TestStable", "./broken"}, 1, "package \"./broken\" did not build"},
 		{"bad ref", []string{"sort-failure", "--base", "nope", "TestStable", "./sub"}, 2, "brief: no merge base of nope and HEAD"},
 		{"no test", []string{"sort-failure"}, 2, "brief: sort-failure takes a test name and at most one package"},
 		{"extra arg", []string{"sort-failure", "TestStable", "./sub", "./new"}, 2, "at most one package"},
@@ -177,6 +179,8 @@ func TestBrief_SortFailureWithoutAVerdict(t *testing.T) {
 			repo := sortRepo(t, stableTest, failingTest)
 			// The package is new on the branch.
 			testutil.WriteFile(t, repo, "new/n_test.go", failingTest)
+			testutil.WriteFile(t, repo, "skip/s_test.go", "package skip\n\nimport \"testing\"\n\nfunc TestSkips(t *testing.T) { t.Skip(\"no\") }\n")
+			testutil.WriteFile(t, repo, "broken/b_test.go", "package broken\n\nimport \"testing\"\n\nfunc TestStable(t *testing.T) { var x int = \"s\"; _ = x }\n")
 
 			out, code := runBriefCmd(t, repo, tc.args...)
 			if code != tc.code || !strings.Contains(out, tc.want) {

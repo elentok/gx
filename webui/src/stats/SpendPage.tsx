@@ -707,10 +707,10 @@ function SpendBody({
                 />
               ))}
             {spend.lines
-              .filter((line) => line.includes(name))
+              .filter((line) => line.harness === name.toLowerCase())
               .map((line) => (
-                <Text key={line} color="text.dim" gridColumn="1 / -1">
-                  {line}
+                <Text key={line.text} color="text.dim" gridColumn="1 / -1">
+                  {line.text}
                 </Text>
               ))}
           </Section>

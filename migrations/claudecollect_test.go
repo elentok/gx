@@ -6,9 +6,88 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/skills"
 	"github.com/elentok/gx/spendstore"
+	"github.com/elentok/gx/testutil"
+	"github.com/elentok/gx/tokenledger"
 	"github.com/elentok/gx/transcript"
 )
+
+func appendTurn(t *testing.T, path, turn string) {
+	t.Helper()
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString(turn); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+}
+
+func rootGroupOf(t *testing.T, s *spendstore.Store, root string) string {
+	t.Helper()
+	g, _, ok, err := s.RootGroup(root)
+	if err != nil || !ok {
+		t.Fatalf("root group of %s = %v, %v", root, ok, err)
+	}
+	return g
+}
+
+func TestClaudeCollect_LateEvidenceRewritesGroup(t *testing.T) {
+	env, _ := ledgerFixture(t)
+	collectOnce(t, env, false)
+	s := openSpend(t, env)
+	want := rootGroupOf(t, s, "q1")
+	if want == tokenledger.GroupOther {
+		t.Fatalf("fixture launch group is Other")
+	}
+	if got := rootGroupOf(t, s, "loose"); got != tokenledger.GroupOther {
+		t.Fatalf("loose group = %q, want Other before evidence", got)
+	}
+	testutil.WriteFile(t, env.Root, "queued/issues/02-b.md", "---\nid: \"02\"\nstatus: done\ntype: implement\nsession_ids: [loose]\n---\nBody.\n")
+	path := claudeTranscriptPath(t, env, "loose")
+	appendTurn(t, path, ledgerTurn("2026-01-02T18:00:00Z", 700, 7))
+	collectOnce(t, env, false)
+	if got := rootGroupOf(t, s, "loose"); got != want {
+		t.Fatalf("loose group = %q, want %q", got, want)
+	}
+	if r, ok, err := s.Get("req_2026-01-01T12:00:00Z_500/msg_2026-01-01T12:00:00Z_500"); err != nil || !ok || r.Group != want || r.Reason != "" {
+		t.Fatalf("old record = %+v, %v, %v; want group %q and no reason", r, ok, err, want)
+	}
+	if n, err := s.RewriteGroup("loose", want); err != nil || n != 0 {
+		t.Fatalf("rewrite = %d, %v; want every record of loose in %q", n, err, want)
+	}
+	appendTurn(t, path, ledgerTurn("2026-01-02T19:00:00Z", 800, 8))
+	collectOnce(t, env, false)
+	if got := rootGroupOf(t, s, "loose"); got != want {
+		t.Fatalf("loose group after repeat = %q, want %q", got, want)
+	}
+	if n, err := s.RewriteGroup("loose", want); err != nil || n != 0 {
+		t.Fatalf("repeat rewrite = %d, %v; want 0", n, err)
+	}
+}
+
+func TestClaudeCollect_LateEvidenceKeepsOtherGroups(t *testing.T) {
+	env, _ := ledgerFixture(t)
+	collectOnce(t, env, false)
+	s := openSpend(t, env)
+	if _, err := s.RewriteGroup("q1", "Moved"); err != nil {
+		t.Fatal(err)
+	}
+	appendTurn(t, claudeTranscriptPath(t, env, "q1"), ledgerTurn("2026-01-02T18:00:00Z", 3000, 30))
+	// An opening names a group, but only a launch rewrites a stored Other.
+	loose := claudeTranscriptPath(t, env, "loose")
+	opening := `{"type":"user",` + userLine(skills.JudgeSignature+"\nsubmit_result tool.") + "}\n"
+	appendTurn(t, loose, opening+ledgerTurn("2026-01-02T18:00:00Z", 700, 7))
+	collectOnce(t, env, false)
+	if got := rootGroupOf(t, s, "q1"); got != "Moved" {
+		t.Fatalf("q1 group = %q, want Moved", got)
+	}
+	if got := rootGroupOf(t, s, "loose"); got != tokenledger.GroupOther {
+		t.Fatalf("loose group = %q, want Other: an opening is not launch evidence", got)
+	}
+}
 
 func collectOnce(t *testing.T, env Env, full bool) ClaudeCollectResult {
 	t.Helper()

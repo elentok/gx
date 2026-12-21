@@ -114,9 +114,11 @@ func newFailures(d Deps) *cobra.Command {
 
 func newLog(d Deps) *cobra.Command {
 	var grep string
+	var regex bool
 	cmd := &cobra.Command{
 		Use:   "log --grep <text> [log]",
 		Short: "search the decoded output of a go test or vitest log",
+		Long:  "Print the lines that contain the --grep text. The text is literal, not a regex: add -E to read it as a Go RE2 regular expression.",
 		Args:  cobra.ArbitraryArgs,
 		RunE: func(c *cobra.Command, args []string) error {
 			if grep == "" {
@@ -133,13 +135,14 @@ func newLog(d Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if code := loggrep.Run(dataDir, logPath, grep, c.OutOrStdout()); code != brief.ExitPass {
+			if code := loggrep.Run(dataDir, logPath, grep, regex, c.OutOrStdout()); code != brief.ExitPass {
 				return &cmdbase.ExitError{Code: code}
 			}
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&grep, "grep", "", "print the lines that contain this text")
+	cmd.Flags().StringVar(&grep, "grep", "", "print the lines that contain this literal text (not a regex; see -E)")
+	cmd.Flags().BoolVarP(&regex, "regexp", "E", false, "treat the --grep value as a Go RE2 regular expression")
 	usageFlagErrors(cmd)
 	return cmd
 }

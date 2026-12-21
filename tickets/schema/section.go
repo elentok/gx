@@ -1,6 +1,89 @@
 package schema
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
+
+// fenceRun reads a code fence marker at the start of line (up to three spaces
+// of indent): the fence character, its length, and whether anything but
+// whitespace follows the run.
+func fenceRun(line string) (char byte, n int, hasInfo bool) {
+	s := strings.TrimLeft(line, " ")
+	if len(line)-len(s) > 3 || len(s) == 0 || (s[0] != '`' && s[0] != '~') {
+		return 0, 0, false
+	}
+	for n < len(s) && s[n] == s[0] {
+		n++
+	}
+	if n < 3 {
+		return 0, 0, false
+	}
+	rest := strings.TrimSpace(s[n:])
+	if s[0] == '`' && strings.Contains(rest, "`") {
+		return 0, 0, false
+	}
+	return s[0], n, rest != ""
+}
+
+// bodyLinesOutsideFences reports, for each line, whether it is plain body text:
+// neither a fence marker nor inside a fence. A fence closes on a line of the
+// same character, at least as long as the opener, with no info string
+// (CommonMark), so a longer fence may hold an inner ``` line. opener is the
+// 0-based index of the opener of a fence still open at the end, or -1.
+func bodyLinesOutsideFences(lines []string) (outside []bool, opener int) {
+	outside = make([]bool, len(lines))
+	opener = -1
+	var char byte
+	var width int
+	for i, line := range lines {
+		c, n, info := fenceRun(strings.TrimSuffix(line, "\n"))
+		switch {
+		case opener < 0 && n > 0:
+			opener, char, width = i, c, n
+		case opener >= 0 && n > 0 && c == char && n >= width && !info:
+			opener = -1
+		case opener < 0:
+			outside[i] = true
+		}
+	}
+	return outside, opener
+}
+
+// UnclosedFenceLine returns the 1-based line of a code fence opener that body
+// never closes, or 0 when the fences are balanced.
+func UnclosedFenceLine(body string) int {
+	_, opener := bodyLinesOutsideFences(strings.Split(body, "\n"))
+	return opener + 1
+}
+
+// ValidateFences errors when body ends inside a code fence, naming the opener.
+func ValidateFences(body string) error {
+	if line := UnclosedFenceLine(body); line > 0 {
+		return fmt.Errorf("unclosed code fence opened at body line %d", line)
+	}
+	return nil
+}
+
+// closeUnclosedFence inserts a closing fence line before the first "## "
+// heading after an unclosed opener, or at the end of body when none follows.
+// A balanced body comes back unchanged.
+func closeUnclosedFence(body string) string {
+	lines := strings.Split(body, "\n")
+	_, opener := bodyLinesOutsideFences(lines)
+	if opener < 0 {
+		return body
+	}
+	char, n, _ := fenceRun(lines[opener])
+	closer := strings.Repeat(string(char), n)
+	for i := opener + 1; i < len(lines); i++ {
+		if strings.HasPrefix(lines[i], "## ") {
+			out := append(append(append([]string{}, lines[:i]...), closer, ""), lines[i:]...)
+			return strings.Join(out, "\n")
+		}
+	}
+	return strings.TrimRight(body, "\n") + "\n" + closer + "\n"
+}
 
 // SetSection returns body with the "## heading" section's content replaced,
 // or appended as a new section when body has none. A section runs to the next
@@ -10,13 +93,9 @@ func SetSection(body, heading, content string) string {
 
 	lines := strings.SplitAfter(body, "\n")
 	start, end := -1, len(lines)
-	inFence := false
+	outside, _ := bodyLinesOutsideFences(lines)
 	for i, line := range lines {
-		if strings.HasPrefix(line, "```") {
-			inFence = !inFence
-			continue
-		}
-		if inFence || !strings.HasPrefix(line, "## ") {
+		if !outside[i] || !strings.HasPrefix(line, "## ") {
 			continue
 		}
 		if start >= 0 {

@@ -131,6 +131,7 @@ export const themeConfig = defineConfig({
         surface: {
           DEFAULT: { value: "#0a0d11" },
           raised: { value: "#141920" },
+          band: { value: "#1b212b" },
           hover: { value: "rgba(255, 255, 255, 0.03)" },
         },
         sidebar: {

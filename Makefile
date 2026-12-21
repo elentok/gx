@@ -1,4 +1,4 @@
-.PHONY: build web-build web-dev web-test web-lint web-e2e web-types install test test-docker-ubuntu run
+.PHONY: build web-build web-dev web-test web-lint web-e2e web-e2e-run web-types install test test-docker-ubuntu run
 
 GO_VERSION := 1.25.0
 
@@ -32,7 +32,10 @@ web-test:
 	$(GX) brief -C webui vitest $(if $(WEB_TEST_WORKERS),--maxWorkers=$(WEB_TEST_WORKERS))
 
 # Browser flows against fixture servers (webui/e2e/CATALOG.md); the gx binary embeds the built UI.
-web-e2e: web-build
+web-e2e: web-build web-e2e-run
+
+# web-e2e without the build: scripts/test.sh builds webui/dist once up front.
+web-e2e-run:
 	cd webui && pnpm exec playwright install chromium webkit
 	$(GX) brief -C webui playwright $(if $(ARGS),$(ARGS),--all)
 

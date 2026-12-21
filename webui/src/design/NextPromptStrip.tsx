@@ -64,7 +64,7 @@ export function NextPromptStrip({
   // With the keyboard open the strip is one line: the joined messages fold into a count.
   const oneRow = useKeyboardCompact()
   // The mock's .qb: 36px high, radius 10px, 8px side padding.
-  const qb = { h: "36px", minW: "36px", px: "2", borderRadius: "10px" } as const
+  const qb = { h: "36px", minW: "36px", px: "2", borderRadius: "control" } as const
   const edit = (
     <Button
       size="sm"
@@ -85,7 +85,7 @@ export function NextPromptStrip({
       borderStyle={held ? "solid" : "dashed"}
       borderColor={held ? "tone.waiting.fg" : "border"}
       bg={held ? "tone.waiting.bg" : "surface.raised"}
-      borderRadius={held ? "14px" : "16px"}
+      borderRadius="box"
       pl={held ? "2" : "3"}
       pr={held ? "1.5" : "3"}
       py={held ? "1.5" : "3"}
@@ -102,7 +102,7 @@ export function NextPromptStrip({
             flex="none"
             w={held ? "36px" : "44px"}
             h={held ? "36px" : "44px"}
-            borderRadius={held ? "10px" : "12px"}
+            borderRadius={held ? "control" : "box"}
             borderWidth="1px"
             borderColor="border"
             bg="surface.raised"

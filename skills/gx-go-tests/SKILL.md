@@ -1,6 +1,6 @@
 ---
 name: gx-go-tests
-description: Rules for writing Go tests that stay fast and stay green. Covers readiness waits, state files, process limits, cleanups, fault injection and wire fields. Use when writing, changing or reviewing a Go test, or when a Go test is flaky.
+description: Rules for writing Go tests that stay fast and stay green. Covers readiness waits, state files, process limits, cleanups, fault injection, wire fields and Go style (goroutine failures, messages, map order). Use when writing, changing or reviewing a Go test, or when a Go test is flaky.
 ---
 
 # Go tests
@@ -218,3 +218,42 @@ tool or the Go trap, and the general point stays in the guidelines.
 - **Fix:** debounce on the change that matters, such as the set of dirty files. In the test, state
   the wake-up the loop depends on, and trigger it with a test hook. Never depend on a platform
   file watcher for a ten-second wait in a unit test.
+
+## Fatal only on the test goroutine
+
+- **Why:** `t.Fatal` and `t.FailNow` called from another goroutine do not stop the test and may be
+  lost.
+- **Fix:** call them only from the test goroutine. Report from other goroutines with `t.Error` and a
+  return, or send the error on a channel. Prefer `t.Error` when later checks still mean something.
+
+## Failure message form
+
+- **Why:** a message with no function, input or both values sends the reader to the code.
+- **Fix:** write `Func(input) = got, want want`. Name table cases by what they show, never by index.
+  Compare with `cmp.Diff` or plain `if` checks, and add no assertion library.
+
+## Never compare error text or foreign bytes
+
+- **Why:** error strings, serialized bytes of a package you do not own, and `reflect.DeepEqual` on
+  errors change with that package's version.
+- **Fix:** compare with `errors.Is` or `errors.As`, a sentinel, or a typed field. Decode the foreign
+  bytes and compare the fields.
+
+## Map order is not stable
+
+- **Why:** iteration order over a map differs per run, so a test that depends on it flakes.
+- **Fix:** sort the keys or the result before the check, or compare as a set.
+
+## Parallel tests: no Setenv or Chdir
+
+- **Why:** `t.Setenv` and `t.Chdir` change process-wide state and panic in a test that called
+  `t.Parallel`. A goroutine that outlives the test runs against cleaned-up state.
+- **Fix:** pass the env value or dir in as an argument. Use `t.Context` for goroutines so they stop
+  before the cleanups run.
+
+## Straight-line tests
+
+- **Why:** a loop, branch or helper with logic inside a test needs its own test and hides which case
+  failed.
+- **Fix:** write setup, call, check in a straight line. Put variation in table rows, not in `if`
+  inside the body.

@@ -95,6 +95,9 @@ func run(args []string) (err error) {
 	if o.stop != "" {
 		return fixturectl.Stop(o.stop)
 	}
+	if o.envOf != "" {
+		return fixturectl.Env(o.envOf)
+	}
 	if o.open != "" {
 		return fixturectl.Open(o.open, o.snapshot, o.webkit)
 	}

@@ -342,7 +342,7 @@ function DoneFold({ tasks, now }: { tasks: SessionTask[]; now: number }) {
             bg="surface.raised"
             borderWidth="1px"
             borderColor="border"
-            borderRadius="14px"
+            borderRadius="box"
             boxShadow="0 8px 30px color-mix(in srgb, var(--chakra-colors-bg) 60%, transparent)"
             color="text"
             w="22rem"
@@ -499,7 +499,7 @@ function SessionWorkingCard({
       borderWidth="1px"
       borderColor={tone === "muted" ? "border" : `tone.${tone}.fg`}
       bg={TONE_BG[tone]}
-      borderRadius="14px"
+      borderRadius="box"
       display="flex"
       flexDirection="column"
       minH="0"
@@ -527,7 +527,7 @@ function SessionWorkingCard({
           gap="2"
           borderWidth="1px"
           borderColor="tone.waiting.fg"
-          borderRadius="12px"
+          borderRadius="box"
           bg="color-mix(in srgb, var(--chakra-colors-tone-waiting-fg) 14%, transparent)"
           ps="2.5"
           pe="1.5"

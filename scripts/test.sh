@@ -15,9 +15,10 @@
 #   go      every other package except ./server/...
 #   server  ./server/... (server and its subpackages)
 #   web     make web-test (install, tsc, vitest with 1 worker)
-#   e2e     make web-e2e (Playwright), started when race ends; only with
-#           GX_TEST_E2E=1, which `gx check --full` sets. `make test` (CI) leaves
-#           it off: CI runs web-e2e as its own job.
+#   e2e     make web-e2e-run (Playwright), started when race ends; only with
+#           GX_TEST_E2E=1, which `gx check --full` sets. That run first builds
+#           webui/dist once (make web-build) before every step. `make test` (CI)
+#           leaves it off: CI runs web-e2e as its own job.
 #   burst   the 240-process burst test, alone: it starts after every step above
 #           has ended, because its processes count against their process limit.
 #           The go step skips it.
@@ -96,6 +97,18 @@ run_step() {
 	echo "$status $((SECONDS - start))" >"$work/$name.status"
 }
 
+# Build webui/dist once, before any step: the Go embed (all:dist) fails when
+# Vite empties dist while a step compiles. The e2e step reuses this build.
+if [[ ${GX_TEST_E2E:-} == 1 ]]; then
+	run_step webbuild make web-build
+	read -r status _ <"$work/webbuild.status"
+	if [[ $status -ne 0 ]]; then
+		echo "web-build failed:" >&2
+		cat "$work/webbuild.log" >&2
+		exit 1
+	fi
+fi
+
 # The parallel steps are sized to about 8 cores together on 12: race gets one
 # (GOMAXPROCS=1), go up to four (two packages at the `gx brief go-test` cap of
 # GOMAXPROCS=2, see brief/gotest.go goTestProcs), server two and web one.
@@ -112,7 +125,7 @@ pids+=("$!")
 # servers. GOMAXPROCS caps its Go builds and servers.
 if [[ ${GX_TEST_E2E:-} == 1 ]]; then
 	wait "${pids[0]}" || true
-	run_step e2e env GOMAXPROCS=2 make web-e2e GX="$gx" &
+	run_step e2e env GOMAXPROCS=2 make web-e2e-run GX="$gx" &
 	pids+=("$!")
 fi
 for pid in "${pids[@]}"; do

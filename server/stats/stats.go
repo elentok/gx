@@ -44,7 +44,6 @@ type Deps struct {
 	WebPerf          WebPerf
 	Rest             RestRecords
 	Pins             *Pins
-	Claude           ClaudeUsage
 	// Readings and StateDir feed the Spend read: limit readings and spend.db.
 	Readings SpendReadings
 	StateDir string
@@ -113,11 +112,13 @@ func (s *Stats) read(w http.ResponseWriter, r *http.Request) {
 		Records: recs, IsDesign: s.MapEpics.OnMapEpic, Burn: s.Burns.BurnStats(win, now),
 		Spend: s.Burns.SpendStats(win, now),
 	})
-	if out.TokensSpend, err = s.readTokenSpend(win, project); err != nil {
+	var sp spendRead
+	if out.TokensSpend, sp, err = s.readTokenSpend(win, project); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if out.ClaudeUsage, err = buildClaudeUsage(s.Claude, win, project); err != nil {
+	// One spend.db read (about 150 ms at 90 days) feeds both cards.
+	if out.ClaudeUsage, err = sp.claudeUsage(win, project); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

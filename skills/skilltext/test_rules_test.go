@@ -67,6 +67,19 @@ func checkVerifyEpicAnchors(t *testing.T, wants ...string) {
 	}
 }
 
+func TestVerifyEpicMainKeepsAgentRules(t *testing.T) {
+	text := normalizeSpace(readFile(t, verifyEpicMain))
+	for _, anchor := range []string{
+		"`cat >>`",
+		"the server closes every other ticket, so do not ask a person",
+		"starts its own server with temporary state",
+	} {
+		if !strings.Contains(text, normalizeSpace(anchor)) {
+			t.Errorf("%s lacks %q", verifyEpicMain, anchor)
+		}
+	}
+}
+
 func TestVerifyEpicSplitMainHoldsNoCollectStep(t *testing.T) {
 	main := readFile(t, verifyEpicMain)
 	normalized := normalizeSpace(main)
@@ -219,6 +232,12 @@ func TestGoTestsSkill(t *testing.T) {
 		"`spawnguard`",
 		"`budgetguard`",
 		"`## Test budgets`",
+		"## Fatal only on the test goroutine",
+		"## Failure message form",
+		"## Never compare error text or foreign bytes",
+		"## Map order is not stable",
+		"## Parallel tests: no Setenv or Chdir",
+		"## Straight-line tests",
 	)
 }
 
@@ -300,6 +319,13 @@ func TestTestReviewSkill(t *testing.T) {
 		"**Share read-only fixtures:**",
 		"**Test the seed layer directly:**",
 		"**Package budgets only rise with a spec line:**",
+		"**Go style rules**",
+		"**Fatal only on the test goroutine:**",
+		"**Failure message form:**",
+		"**Never compare error text or foreign bytes:**",
+		"**Map order is not stable:**",
+		"**Parallel tests: no Setenv or Chdir:**",
+		"**Straight-line tests:**",
 		// Delete verdict.
 		"**Delete verdict:**",
 		"a change-detector test",

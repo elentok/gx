@@ -74,7 +74,7 @@ The turn that hands over a grilling ticket's checklist also ends with a card, as
 
 The `gx-question` block is YAML with a `type` key (`yes-no` or `options`; the denied probe round below uses `text`), never JSON and never
 free fields such as `id`, `question` or `recommendation`. The format is in
-[gx-tracker-questions.md](../gx-tracker-questions.md) "The question block". A block with unknown fields
+[gx-tracker-questions.md](../gx-tracker-questions.md) "The question block"; the block holds no question text key. A block with unknown fields
 does not parse and the question loses its buttons. In an `options` block, `recommended` must be the
 option's `id` exactly as written (for example `a`, not the label's letter `A`).
 

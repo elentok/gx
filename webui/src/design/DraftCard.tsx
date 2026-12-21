@@ -93,7 +93,7 @@ export function DraftCard({
       mx={wide ? "-3px" : undefined}
       display="flex"
       flexDirection="column"
-      borderRadius={`${CARD_RADIUS}px`}
+      borderRadius="box"
       bg="surface.raised"
       boxShadow="inset 0 0 0 1px {colors.hairline}"
       css={{

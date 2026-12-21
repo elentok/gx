@@ -45,7 +45,7 @@ const isCard = (r: EpicListRow) =>
 // The slot is as wide as a ring or draft icon, so chat names line up with the other rows.
 const dot = (
   <Box aria-hidden boxSize="26px" display="grid" placeItems="center" flex="none">
-    <Box boxSize="10px" borderRadius="full" bg="text.dim" />
+    <Box boxSize="control" borderRadius="full" bg="text.dim" />
   </Box>
 )
 

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 
@@ -170,6 +171,9 @@ func ParseQuestionBlock(block string) (Question, error) {
 	return q, nil
 }
 
+// unknownKeyRe reads the key out of yaml.v3's "field X not found" error.
+var unknownKeyRe = regexp.MustCompile(`field (\S+) not found in type`)
+
 // mapWhereStringExpected returns the top-level yes/no key that holds a map, or "".
 func mapWhereStringExpected(block string) string {
 	var raw map[string]any
@@ -193,6 +197,14 @@ func applyBlock(q *Question, block string, strict bool) error {
 	if err := dec.Decode(&b); err != nil {
 		if key := mapWhereStringExpected(block); key != "" {
 			return fmt.Errorf("invalid gx-question YAML: `%s` must be a string, not a map (write `%s: \"one line\"`, with no nested `consequence:` key): %w", key, key, err)
+		}
+		if m := unknownKeyRe.FindStringSubmatch(err.Error()); m != nil {
+			hint := "allowed: type, yes, no, options, recommended, links"
+			switch m[1] {
+			case "question", "prompt", "title":
+				hint = "the question text goes in the card above the block (the `❓ **Qn**` line, or the `## Question` summary), not inside it"
+			}
+			return fmt.Errorf("invalid gx-question YAML: `%s` is not a block key (%s)", m[1], hint)
 		}
 		return fmt.Errorf("invalid gx-question YAML: %w (a value holding `: ` or ` #` breaks it: wrap the label, consequence, yes and no values in double quotes)", err)
 	}

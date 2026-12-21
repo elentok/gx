@@ -266,6 +266,82 @@ func TestAddWorktreeOnBranch(t *testing.T) {
 	}
 }
 
+func TestAddWorktreeOnBranch_StaleRegistrationIsPrunedAndRetried(t *testing.T) {
+	t.Parallel()
+	repoDir := tempBareRepoLight(t)
+	repo, _ := git.FindRepo(repoDir)
+	firstPath := filepath.Join(repoDir, "feature")
+	if err := git.AddWorktree(*repo, "feature", firstPath, "main"); err != nil {
+		t.Fatalf("AddWorktree: %v", err)
+	}
+	if err := os.RemoveAll(firstPath); err != nil {
+		t.Fatal(err)
+	}
+
+	newPath := filepath.Join(repoDir, "feature-again")
+	if err := git.AddWorktreeOnBranch(*repo, "feature", newPath); err != nil {
+		t.Fatalf("AddWorktreeOnBranch: %v", err)
+	}
+	wts, err := git.ListWorktrees(*repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(wts) != 1 || wts[0].Path != newPath || wts[0].Branch != "feature" {
+		t.Errorf("worktrees = %+v, want only %s on feature", wts, newPath)
+	}
+}
+
+func TestAddWorktreeOnBranch_LiveWorktreeKeepsTheError(t *testing.T) {
+	t.Parallel()
+	repoDir := tempBareRepoLight(t)
+	repo, _ := git.FindRepo(repoDir)
+	livePath := filepath.Join(repoDir, "feature")
+	if err := git.AddWorktree(*repo, "feature", livePath, "main"); err != nil {
+		t.Fatalf("AddWorktree: %v", err)
+	}
+
+	err := git.AddWorktreeOnBranch(*repo, "feature", filepath.Join(repoDir, "second"))
+	if err == nil || !strings.Contains(err.Error(), "already") {
+		t.Fatalf("err = %v, want the already-used-by-worktree error", err)
+	}
+	wts, lerr := git.ListWorktrees(*repo)
+	if lerr != nil {
+		t.Fatal(lerr)
+	}
+	if len(wts) != 1 || wts[0].Path != livePath {
+		t.Errorf("worktrees = %+v, want the live one kept", wts)
+	}
+}
+
+func TestAddWorktree_StaleRegistrationIsPrunedAndRetried(t *testing.T) {
+	t.Parallel()
+	repoDir := tempBareRepoLight(t)
+	repo, _ := git.FindRepo(repoDir)
+	firstPath := filepath.Join(repoDir, "feature")
+	if err := git.AddWorktree(*repo, "feature", firstPath, "main"); err != nil {
+		t.Fatalf("AddWorktree: %v", err)
+	}
+	if err := os.RemoveAll(firstPath); err != nil {
+		t.Fatal(err)
+	}
+	// Delete the branch ref directly: git branch -D refuses a registered one.
+	if err := git.DeleteRef(repoDir, "refs/heads/feature"); err != nil {
+		t.Fatalf("DeleteRef: %v", err)
+	}
+
+	newPath := filepath.Join(repoDir, "feature-again")
+	if err := git.AddWorktree(*repo, "feature", newPath, "main"); err != nil {
+		t.Fatalf("AddWorktree: %v", err)
+	}
+	wts, err := git.ListWorktrees(*repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(wts) != 1 || wts[0].Path != newPath {
+		t.Errorf("worktrees = %+v, want only %s", wts, newPath)
+	}
+}
+
 func TestAddWorktree_standardRepo_underDotWorktrees(t *testing.T) {
 	t.Parallel()
 	repoDir := testutil.TempRepo(t)

@@ -836,7 +836,7 @@ func TestGxDesignClaimRules(t *testing.T) {
 	requirePhrases(t, "gx-design Claim cards", sectionAfter(t, claims, "## Claim cards", "## Scope answers"),
 		"at the end of the first question card's body", "recommendation line", "`gx-question` block",
 		"`**Not verified** (information, no answer needed)`", `"Accept these defaults?"`,
-		"nowhere else", "no `---` line", `"Decided unless you object" heading`, "With no not verified claim")
+		"nowhere else", "no `---` line", `"Decided unless you object" heading`, "With no not verified claim", "in the same step that takes the reply", "before the next claim round starts", "to match it first")
 	requirePhrases(t, "gx-design claim fix in the Design", sectionAfter(t, claims, "## Claim check", "## Claim cards"),
 		"a file the Design already changes", "no follow-up", "recorded in the Design's decisions")
 	requirePhrases(t, "gx-design ticket.md", collapseSpace(readFile(t, "gx-design/ticket.md")),
@@ -910,10 +910,12 @@ func TestAmendClosedDecision(t *testing.T) {
 	}
 
 	wayfinder := doc("gx-wayfinder/SKILL.md")
-	const link = "Amend operation in [gx-tracker-maps.md](../gx-tracker-maps.md)"
+	const link = "Close check in [gx-tracker-maps.md](../gx-tracker-maps.md)"
 	requirePhrases(t, "wayfinder Work through the map",
 		sectionAfter(t, wayfinder, "5. Add newly-surfaced", "The user may run unblocked tickets"),
-		"changes the decision of a closed ticket", link)
+		"changes a closed ticket's decision", link)
+	requirePhrases(t, "tracker Close", sectionAfter(t, maps, "- **Close**:", "- **Amend**"),
+		"Search the closed Resolutions", "`Amends: <addr>[, <addr>]`", "`Amends: none`", "Run **Amend** for each")
 
 	grilling := doc("gx-grilling/SKILL.md")
 	requirePhrases(t, "gx-grilling later correction",

@@ -50,6 +50,7 @@ every fact the map never decided:
   is still a fact that needs a real run, as the bullet above says.
 
 Also tell it:
+- After spec-round answers, follow gx-to-spec's answer check and its no-change-history rule before it redrafts.
 - When the design changes a name scheme or identifier, search the whole repo for every reader of
   the old name (code, skills, tests, fixtures, docs) and list each as a file and function.
 - When a command or verb starts to refuse an input, list its callers (skills, server, verbs) and
@@ -58,6 +59,12 @@ Also tell it:
   of that name class and list each hit.
 - Save the result in Code areas as a block named "Readers of the old name"; each reader the spec
   relies on is a claim in the Claim list.
+- When the design adds a view (a tab, a mode, a switch) or hides a part of a page, give each of
+  these a rule in the spec: Escape in each view and with each layer open (card, sheet, dialog);
+  where focus goes when a view opens, closes or switches, never into a hidden part; each count
+  shown in more than one place, naming the one existing rule it reuses (for example `isAnswered`);
+  what tells the Person why each button that can be disabled is off (a phone with the keyboard
+  open too). An item the map never decided is a design question with a suggested answer.
 - After a scope change, update the earlier ticket Resolutions and the mock scenario names that the
   change touches, so they agree.
 
@@ -111,4 +118,4 @@ spec step: report it as `spec` and leave `design_step` at `spec`. Run pass 1 as 
 says. A fix that changes a design decision is asked of the person now, before the review: a
 grilling round with the [claim cards](claims.md#claim-cards) of those fixes, recorded as one closed
 `grilling` map ticket with the slug prefix `claim-round-` plus a Decisions so far line, as the
-Close operation says. Check off the accepted boxes. Other fixes wait for the review round.
+Close operation says. Check off each box in the step that takes its reply, as [claim cards](claims.md#claim-cards) say. Other fixes wait for the review round.

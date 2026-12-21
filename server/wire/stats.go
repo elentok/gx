@@ -148,21 +148,6 @@ type StatsMentalHealth struct {
 	BedtimeUnlocks []int `json:"bedtime_unlocks"`
 }
 
-// NewStatsMentalHealth is the empty section: n zeros per series, never null.
-func NewStatsMentalHealth(n int) StatsMentalHealth {
-	return StatsMentalHealth{BreakStarts: make([]int, n), BreakUnlocks: make([]int, n), BedtimeUnlocks: make([]int, n)}
-}
-
-// NewStatsWebPerformance is the empty section: every list is empty, not nil,
-// so it encodes as [].
-func NewStatsWebPerformance() StatsWebPerformance {
-	return StatsWebPerformance{
-		HardLoads: []StatsWebPerfCard{}, RouteChanges: []StatsWebPerfCard{},
-		Trend: []StatsWebPerfTrend{}, SlowestRoutes: []StatsWebPerfRoute{},
-		WhySlow: []StatsWebPerfWhySlow{}, PoorINP: StatsWebPerfPoorINP{TopActions: []StatsWebPerfAction{}},
-	}
-}
-
 // StatsWebPerformance is the Web performance section. It is account-wide: the
 // project filter does not change it. Timings are milliseconds, CLS is unitless.
 // Nil values are absent (no samples, or no change to show).

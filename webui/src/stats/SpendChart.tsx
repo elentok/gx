@@ -1,5 +1,5 @@
 import { Box } from "@chakra-ui/react"
-import { useId, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import type { Window } from "../generated/server"
 import { chartColorVar } from "../ui/day-chart/DayChart"
 import { useDevice } from "../useWide"
@@ -16,6 +16,29 @@ import { slotRange, Tooltip } from "./SpendTooltip"
 import { ms } from "./spendWindow"
 
 const BOTTOM = 26
+/** The plot's rendered height on desktop, whatever the card width. */
+const DESKTOP_PLOT_PX = 210
+const DESKTOP_H = 250
+
+/** The viewBox height that renders the plot DESKTOP_PLOT_PX tall at this card width; unmeasured keeps the fixed height. */
+function desktopHeight(W: number, cardW: number) {
+  if (cardW <= 0) return DESKTOP_H
+  return Math.round((DESKTOP_PLOT_PX * W) / cardW) + TOP + BOTTOM
+}
+
+/** The element's content width, kept current by a ResizeObserver; 0 until measured. */
+function useWidth() {
+  const ref = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(0)
+  useEffect(() => {
+    const el = ref.current
+    if (!el || typeof ResizeObserver === "undefined") return
+    const observer = new ResizeObserver((entries) => setWidth(entries[0]?.contentRect.width ?? 0))
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+  return [ref, width] as const
+}
 
 /** The top of the dollar axis: the biggest slot, rounded up to an even step so the middle label is a round number. */
 function axisMax(totals: number[]) {
@@ -62,7 +85,8 @@ export function SpendChart({
   const phone = useDevice() === "phone"
   // The phone viewBox matches the card's width, so the plot keeps its height instead of shrinking.
   const W = phone ? 342 : 1044
-  const H = phone ? 193 : 250
+  const [ref, cardW] = useWidth()
+  const H = phone ? 193 : range ? 250 : desktopHeight(W, cardW)
   const LEFT = phone ? 38 : 48
   const RIGHT = range ? 12 : phone ? 36 : 44
   const daily = w.bar_minutes >= 1440
@@ -85,14 +109,24 @@ export function SpendChart({
   const x = (t: number) => LEFT + ((t - start) / (end - start)) * plotW
   const y = (d: number) => TOP + plotH - (d / max) * plotH
   const yPct = (p: number) => TOP + plotH - (Math.min(p, 100) / 100) * plotH
-  const geo: Geometry = { x, yPct, plotH, plotW, TOP, LEFT, W, phone }
   const showNow = now >= start && now < end
+  const geo: Geometry = {
+    x,
+    yPct,
+    plotH,
+    plotW,
+    TOP,
+    LEFT,
+    W,
+    phone,
+    nowX: showNow ? x(now) : undefined,
+  }
   const slot = hover === null ? null : slots[hover]
   const reading = slot ? percentAt(line, slot.to - 1) : undefined
 
   return (
     <Box mt="3">
-      <Box position="relative">
+      <Box position="relative" ref={ref}>
         <Svg
           viewBox={`0 0 ${W} ${H}`}
           width="100%"

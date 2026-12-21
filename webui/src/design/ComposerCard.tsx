@@ -122,7 +122,7 @@ export function ComposerCard({
         w="full"
         maxW={CARD_MAX_WIDTH}
         mx="auto"
-        borderRadius={`${CARD_RADIUS}px`}
+        borderRadius="box"
         bg="surface.raised"
         borderWidth="1px"
         borderColor="border"

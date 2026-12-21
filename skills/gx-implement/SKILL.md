@@ -418,6 +418,15 @@ tests for the old text.** Fix every match and run the tests that hit it. Stale l
 surface many tickets later in code-review. In gx, the rules for the flows are in the `gx-only-e2es`
 skill.
 
+**Renaming or removing a `data-mock-part` value or a test id (`data-testid`): `rg` the old value in
+`webui/e2e` and the `webui/src` tests before finishing.** Update every hit, load `gx-only-e2es` and
+`gx-playwright-tests` first, and run the flows that changed. Name those flows in the finish note.
+
+**Changing or removing a route or URL pattern: `rg` the old pattern in the web UI source, the unit
+tests (vitest and Go) and `webui/e2e` before finishing.** Fix every hit, or name it in the finish
+note as handed to a named later ticket. Run the tests and flows that hit it (load `gx-only-e2es`
+and `gx-playwright-tests` first for flows).
+
 **Bug fixes: confirm red on the old code first (mutation check).** Write the regression test, run
 it against the unfixed code, and see it fail for the bug's reason (not a harness failure or runner timeout; see [gx-tdd](../gx-tdd/SKILL.md)).
 Only then apply the fix and see it go green. A test that passes before the fix proves nothing:

@@ -9,8 +9,10 @@ Merge every small fix (about 10 changed lines or fewer, whether code, docs, skil
 with its neighbours in the same area into one ticket. Each ticket pays the full start-up context of a
 new session, which costs more than a few lines of change.
 
-Write each body from the consultant's verified facts. Do not re-run greps or `sed -n` reads to check
-them again. Fix agents pay for every wrong detail, so:
+Each body comes from the consultant's file (a body file per approved finding, in the template below):
+pipe it in unchanged and fix it, by editing the file, only where lint or validate names a defect. Do
+not re-run greps or `sed -n` reads to check the consultant's verified facts again. Fix agents pay for
+every wrong detail, so:
 
 - **Check each "Where to look" path against the diff before filing.** Open the file and confirm the
   symbol lives there, and that the fix goes through it (a fix named in `install_plan.go` may really
@@ -50,6 +52,10 @@ The behaviour the fix makes work.
 ## Where to look
 
 - Entry points: `file:func` ...
+
+Each entry is the repo-root path, a colon, then one symbol: no list of several symbols in one entry,
+never a bare file name or a path cut at a subdirectory (`gx tickets add` refuses it). The
+fix-ticket writer reads this guide before it writes the first body.
 
 ## Mock check
 

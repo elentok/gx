@@ -298,7 +298,7 @@ export function DraftLaunchPicker(props: DraftLaunchPickerProps) {
           color={props.band ? "text.dim" : "text"}
           flexShrink={props.band ? "1" : undefined}
           {...(props.band
-            ? { borderRadius: "8px", _hover: { bg: "surface" } }
+            ? { borderRadius: "control", _hover: { bg: "surface" } }
             : {
                 bg: "surface",
                 borderWidth: "1px",

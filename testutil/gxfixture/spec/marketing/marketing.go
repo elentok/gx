@@ -43,16 +43,16 @@ func Scenario(now time.Time) spec.Scenario {
 				}},
 			}},
 			{Project: web, Name: billing, Tickets: []spec.Ticket{
-				{ID: "01", Slug: "clarify-next-billing-date"},
-				{ID: "02", Slug: "improve-invoice-empty-state"},
+				{ID: "01", Slug: "clarify-next-billing-date", Opts: servertest.TicketOpts{Title: "Clarify the next billing date"}},
+				{ID: "02", Slug: "improve-invoice-empty-state", Opts: servertest.TicketOpts{Title: "Improve the invoice empty state"}},
 			}},
 			{Project: mobile, Name: push, Tickets: []spec.Ticket{
-				{ID: "01", Slug: "sync-rotated-push-tokens"},
-				{ID: "02", Slug: "retry-push-token-registration"},
+				{ID: "01", Slug: "sync-rotated-push-tokens", Opts: servertest.TicketOpts{Title: "Sync rotated push tokens"}},
+				{ID: "02", Slug: "retry-push-token-registration", Opts: servertest.TicketOpts{Title: "Retry push token registration"}},
 			}},
 			{Project: mobile, Name: offline, Tickets: []spec.Ticket{
-				{ID: "01", Slug: "cache-recent-content-offline"},
-				{ID: "02", Slug: "refresh-cached-content-on-reconnect"},
+				{ID: "01", Slug: "cache-recent-content-offline", Opts: servertest.TicketOpts{Title: "Cache recent content for offline use"}},
+				{ID: "02", Slug: "refresh-cached-content-on-reconnect", Opts: servertest.TicketOpts{Title: "Refresh cached content on reconnect"}},
 			}},
 			{Project: api, Name: policy, Tickets: []spec.Ticket{
 				{ID: "01", Slug: "document-request-limits-by-plan", Opts: servertest.TicketOpts{Title: "Document request limits by plan"}},

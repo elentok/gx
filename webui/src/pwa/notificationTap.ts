@@ -1,6 +1,9 @@
 import { TAP_MESSAGE } from "./workerCore"
 
-type TapRouter = { navigate: (to: string) => unknown }
+type TapRouter = {
+  navigate: (to: string) => unknown
+  state?: { location: { pathname: string } }
+}
 
 let router: TapRouter | null = null
 
@@ -10,6 +13,17 @@ export function setTapRouter(next: TapRouter | null): () => void {
   return () => {
     if (router === next) router = null
   }
+}
+
+export function pathnameOf(path: string): string {
+  return path.split(/[?#]/)[0]
+}
+
+// The route the page is on now, without query or hash. Falls back to the location hash when no
+// router is registered (login and setup screens).
+export function currentRoutePathname(): string {
+  if (router?.state) return pathnameOf(router.state.location.pathname)
+  return pathnameOf(window.location.hash.replace(/^#/, ""))
 }
 
 // A route path starts with one "/" and holds no scheme or backslash.

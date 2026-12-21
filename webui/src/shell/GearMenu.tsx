@@ -255,7 +255,7 @@ function MenuSwitch({ on }: { on: boolean }) {
       justifyContent={on ? "flex-end" : "flex-start"}
       transition="background 0.1s"
     >
-      <Box w="12px" h="12px" borderRadius="full" bg={on ? "surface" : "text.dim"} />
+      <Box w="box" h="box" borderRadius="full" bg={on ? "surface" : "text.dim"} />
     </Box>
   )
 }

@@ -53,7 +53,8 @@ export interface Breakdown {
   cache_write: Kind;
   output: Kind;
   /**
-   * Write1hTokens are the cache-write tokens priced at the one-hour rate.
+   * Write1hTokens are the cache-write tokens priced at the one-hour rate. They
+   * are sent only when the write row mixes one-hour and other writes.
    */
   write_1h_tokens?: number /* int64 */;
   /**

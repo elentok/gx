@@ -54,6 +54,42 @@ test.each(["//x", "https://x", "", undefined])("path %j gives no Open action", a
   expect(screen.queryByText("Open")).toBeNull()
 })
 
+const routeAt = (pathname: string) =>
+  setTapRouter({ navigate: vi.fn(), state: { location: { pathname } } })
+
+test("a toast for the open page shows nothing", () => {
+  const unset = routeAt("/agents/s1")
+  const send = setup()
+  send({ title: "Blocked: question", body: "b", path: "/agents/s1" })
+  expect(toaster.getVisibleToasts()).toHaveLength(0)
+  unset()
+})
+
+test("a toast for another page shows with Open", async () => {
+  const unset = routeAt("/agents/s1")
+  const send = setup()
+  send({ title: "Blocked: question", body: "b", path: "/agents/s2" })
+  expect(await screen.findByText("Open")).toBeTruthy()
+  unset()
+})
+
+test("the open page comparison ignores query and hash", () => {
+  const unset = routeAt("/d/x?view=chat")
+  const send = setup()
+  send({ title: "t", body: "b", path: "/d/x" })
+  expect(toaster.getVisibleToasts()).toHaveLength(0)
+  unset()
+})
+
+test("with no router the location hash is the open page", () => {
+  setTapRouter(null)
+  window.location.hash = "#/agents/s1?view=chat"
+  const send = setup()
+  send({ title: "t", body: "b", path: "/agents/s1" })
+  expect(toaster.getVisibleToasts()).toHaveLength(0)
+  window.location.hash = ""
+})
+
 test("an event with no title shows nothing", () => {
   const send = setup()
   send({ body: "b", path: "/" })

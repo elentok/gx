@@ -37,7 +37,7 @@ when step 5 below says so.
    scratchpad file with a `## Resolution` and a `## Decisions` section (`## Out of scope` instead
    when the answer rules the ticket out of scope), then run
    `gx tickets resolve <project:epic/NN> <file>`. That one command writes the Resolution, adds the
-   map line and closes the ticket. When the Resolution supersedes a Note in
+   map line and closes the ticket. Close's `Amends:` check comes first. When the Resolution supersedes a Note in
    `## Notes`, rewrite that Note in place.
    - Each map ticket Resolution ends with a claim list: each claim, its proof (a file, a command or
      a probe) and the commit it was read at. A claim is a statement about current code or behaviour

@@ -169,6 +169,41 @@ func TestAcquireLock_UnpaddedPidNamesTheHolder(t *testing.T) {
 	}
 }
 
+func TestStoppingHeldBy(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	if err := lifecycle.WriteStopping(dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, stopping := lifecycle.StoppingHeldBy(dir); stopping {
+		t.Fatal("marker without a lock holder must not read as stopping")
+	}
+	l, err := lifecycle.AcquireLock(filepath.Join(dir, lifecycle.LockFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Release()
+	if _, err := os.Stat(filepath.Join(dir, lifecycle.StoppingFileName)); !os.IsNotExist(err) {
+		t.Fatalf("AcquireLock must remove a stale marker, stat err = %v", err)
+	}
+	if _, stopping := lifecycle.StoppingHeldBy(dir); stopping {
+		t.Fatal("no marker: must not read as stopping")
+	}
+	if err := lifecycle.WriteStopping(dir); err != nil {
+		t.Fatal(err)
+	}
+	if pid, stopping := lifecycle.StoppingHeldBy(dir); !stopping || pid != os.Getpid() {
+		t.Fatalf("marker with the holder's pid: got %d %v", pid, stopping)
+	}
+	other := filepath.Join(dir, lifecycle.StoppingFileName)
+	if err := os.WriteFile(other, []byte("0000000001"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, stopping := lifecycle.StoppingHeldBy(dir); stopping {
+		t.Fatal("marker with another pid is stale")
+	}
+}
+
 func TestLockHeldBy(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

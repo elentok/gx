@@ -8,6 +8,19 @@ func TestGrillingHuhRewriteAddsNoClaim(t *testing.T) {
 		"The rewrite adds no fact", "compare the rewrite with the first card, claim by claim")
 }
 
+func TestSpecStoryConsistencyRules(t *testing.T) {
+	requirePhrases(t, "gx-to-spec", collapseSpace(readFile(t, "gx-to-spec/SKILL.md")),
+		"check each answer the Person gave in a `spec-round-` ticket against every drafted story",
+		"state the rule as it stands")
+	requirePhrases(t, "amend-spec", collapseSpace(readFile(t, "gx-design/amend-spec.md")),
+		"against every story", "Add no change-history note")
+	requirePhrases(t, "spec.md", collapseSpace(readFile(t, "gx-design/spec.md")),
+		"gx-to-spec's answer check and its no-change-history rule")
+	requirePhrases(t, "gx-grilling", collapseSpace(readFile(t, "gx-grilling/SKILL.md")),
+		"A default that sets a rule is not low-risk: ask it",
+		"holds at most 5 lines per round")
+}
+
 func TestGrillingPreSendChecklist(t *testing.T) {
 	text := collapseSpace(readFile(t, "gx-grilling/SKILL.md"))
 	requirePhrases(t, "gx-grilling pre-send checklist",

@@ -25,7 +25,7 @@ export function RefusalLine({
       mt="6px"
       px="10px"
       py="8px"
-      borderRadius="10px"
+      borderRadius="control"
       fontSize="sm"
       color="tone.paused.fg"
       bg="color-mix(in srgb, var(--chakra-colors-tone-paused-fg) 10%, transparent)"
@@ -39,7 +39,7 @@ export function RefusalLine({
           emphasis="ghost"
           h="32px"
           px="10px"
-          borderRadius="8px"
+          borderRadius="control"
           border="1px solid currentColor"
           disabled={retryDisabled}
           onClick={onRetry}

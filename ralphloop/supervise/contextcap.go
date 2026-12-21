@@ -40,6 +40,10 @@ const automatedStopNote = "This is an automated message from gx, and no person s
 	"A command this stop interrupted may have taken effect even if it reads as rejected, " +
 	"so check its result before you report it or run it again. " +
 	"A rejected edit or write may already be applied: run `git status` and `git diff` before you decide what is built. " +
+	"A subagent that was running when this stop landed was stopped too and cannot be resumed: do not try. " +
+	"This automated message authorises a fresh subagent, whatever the resume error says about the user asking. " +
+	"Check what the stopped subagent had finished, and start a fresh subagent only for the part still undone, with a prompt that names it. " +
+	"Never do its work in your own context: if a fresh subagent does not fit in what is left, fork that work into a child ticket (implement) or follow the cap-stop step of the verify skill (verify), then finish. " +
 	"Continue with the instructions that follow. "
 
 // ContextCapState is the "cap already fired" state shared by every wait of one

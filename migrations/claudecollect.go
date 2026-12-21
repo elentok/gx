@@ -9,6 +9,7 @@ import (
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/designstats"
 	"github.com/elentok/gx/ralphloop/metrics"
+	"github.com/elentok/gx/rootgroup"
 	"github.com/elentok/gx/spendcollect"
 	"github.com/elentok/gx/spendstore"
 	"github.com/elentok/gx/tickets/schema"
@@ -278,6 +279,9 @@ func upsertClaudeFiles(c ClaudeCollect, home string, spend *spendstore.Store, fi
 	if c.slices == nil {
 		c.slices = &sliceCache{}
 	}
+	if err := promoteOtherRoots(spend, attrsOf, rec.Responses); err != nil {
+		return nil, err
+	}
 	for _, r := range rec.Responses {
 		if r.Day == "" {
 			continue
@@ -391,6 +395,43 @@ func restepDesign(home string, spend *spendstore.Store, main, root string) error
 		}
 		return ""
 	})
+}
+
+// promoteOtherRoots moves a stored Other root to the group an exact launch now
+// names. Opening evidence and groups from other sources never move a root. The
+// attribution is built only when a root in responses is stored as Other.
+func promoteOtherRoots(spend *spendstore.Store, attrsOf func() ([]Attributions, error), responses []metrics.ClaudeResponse) error {
+	done := map[string]bool{}
+	for _, r := range responses {
+		if r.Day == "" || r.Lineage() != metrics.LineageRoot || done[r.Roots[0]] {
+			continue
+		}
+		root := r.Roots[0]
+		done[root] = true
+		g, _, ok, err := spend.RootGroup(root)
+		if err != nil {
+			return err
+		}
+		if !ok || g != tokenledger.GroupOther {
+			continue
+		}
+		attrs, err := attrsOf()
+		if err != nil {
+			return err
+		}
+		// A project that only knows the session as Other must not hide the project
+		// whose launch names it.
+		for _, a := range attrs {
+			at := a.Of(root)
+			if at.Source == rootgroup.SourceLaunch && at.Group != tokenledger.GroupOther {
+				if _, err := spend.RewriteGroup(root, at.Group); err != nil {
+					return err
+				}
+				break
+			}
+		}
+	}
+	return nil
 }
 
 // claudeGroupOf is the group, project and Other reason of a response: what the

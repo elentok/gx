@@ -78,7 +78,35 @@ func AcquireLock(path string) (*Lock, error) {
 		f.Close()
 		return nil, err
 	}
+	// A marker left by an earlier process is stale now that we hold the lock.
+	RemoveStopping(filepath.Dir(path))
 	return &Lock{f: f}, nil
+}
+
+// StoppingFileName is the marker a shutting-down server leaves in the state
+// dir, holding its pid like the lock file does.
+const StoppingFileName = "server.stopping"
+
+// WriteStopping marks this process as shutting down.
+func WriteStopping(stateDir string) error {
+	return os.WriteFile(filepath.Join(stateDir, StoppingFileName), fmt.Appendf(nil, "%0*d", LockPidWidth, os.Getpid()), 0o600)
+}
+
+// RemoveStopping deletes the shutdown marker.
+func RemoveStopping(stateDir string) { _ = os.Remove(filepath.Join(stateDir, StoppingFileName)) }
+
+// StoppingHeldBy reports the pid of a lock holder that is shutting down. A
+// marker naming another pid is stale and ignored.
+func StoppingHeldBy(stateDir string) (int, bool) {
+	pid, held := LockHeldBy(stateDir)
+	if !held {
+		return 0, false
+	}
+	markerPid, ok := readLockPid(filepath.Join(stateDir, StoppingFileName))
+	if !ok || markerPid != pid {
+		return 0, false
+	}
+	return pid, true
 }
 
 // readLockPid parses the pid in the lock file: a run of digits of any length,

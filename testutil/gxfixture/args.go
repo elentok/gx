@@ -22,6 +22,8 @@ type opts struct {
 	hold, shellEnv, hideCodex, help, webBuild, snapshot, webkit bool
 	// stop and open are the name or pid after that subcommand; empty without it.
 	stop, open string
+	// envOf is the name or pid of `env`, which prints a running fixture's export lines.
+	envOf string
 	// replaceQuestion is the name or pid of `replace-question`, and ticket its address.
 	replaceQuestion, ticket string
 	// add is `add-results <target> <n>` or `add-ready-epic <target> <project>`; nil without it.
@@ -45,7 +47,7 @@ type flagDef struct {
 var flagDefs = []flagDef{
 	{name: "--help", help: "print this text", on: func(o *opts) *bool { return &o.help }},
 	{name: "--hold", help: "freeze the workers until the hold file is deleted", on: func(o *opts) *bool { return &o.hold }},
-	{name: "--env", help: "print export lines instead of the JSON", on: func(o *opts) *bool { return &o.shellEnv }},
+	{name: "--env", help: "print export lines instead of the JSON; this starts a new fixture, so a running fixture's env comes from `env <pid>`", on: func(o *opts) *bool { return &o.shellEnv }},
 	{name: "--hide-codex", help: "take codex off PATH once the scenario is seeded", on: func(o *opts) *bool { return &o.hideCodex }},
 	{name: "--shape", arg: "<shape>", help: "pick the seeded state of a shaped scenario", value: func(o *opts) *string { return &o.shape }},
 	{name: "--now", arg: "<YYYY-MM-DD>", help: "the day the spend scenario treats as today", value: func(o *opts) *string { return &o.now }},
@@ -70,6 +72,7 @@ func usage() string {
 	var b strings.Builder
 	b.WriteString(`usage: gxfixture [flags] <scenario>
        gxfixture stop <scenario|pid>
+       gxfixture env <scenario|pid>  (prints the export lines of a running fixture; starts nothing)
        gxfixture open <scenario|pid> [--snapshot] [--webkit]  (--snapshot also prints the page snapshot; --webkit signs in WebKit and blocks service workers)
        gxfixture replace-question <scenario|pid> <project:epic/NN>
        gxfixture add-results <scenario|pid> <n>
@@ -95,6 +98,10 @@ func parseArgs(args []string) (opts, error) {
 	if len(args) > 0 && args[0] == "open" {
 		target, snapshot, webkit, err := fixturectl.ParseOpenArgs(args[1:])
 		return opts{open: target, snapshot: snapshot, webkit: webkit}, err
+	}
+	if len(args) > 0 && args[0] == "env" {
+		target, err := fixturectl.ParseEnvArgs(args[1:])
+		return opts{envOf: target}, err
 	}
 	if len(args) > 0 && args[0] == "stop" {
 		if len(args) != 2 {

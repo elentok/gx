@@ -362,7 +362,7 @@ func (s *Store) Unhold(key string) error {
 func (s *Store) Star(key string) error {
 	return s.write(func() error {
 		if err := s.joinable(key); err != nil {
-			if err == ReasonNotJoinable || err == ReasonFollowsEpic {
+			if errors.Is(err, ReasonNotJoinable) || errors.Is(err, ReasonFollowsEpic) {
 				return ReasonNotStarrable
 			}
 			return err

@@ -26,6 +26,16 @@ story. Read verify tickets only when you have a test gap to report. Then list wh
 one call, `gx tickets show <epic> --section Stories`. Read one verify ticket by its address only when
 that list does not settle it, and read it whole, never through `head`.
 
+## Reading the bundle
+
+Read every bundle file (the index, the deviations file, the ticket digests and the diff and range
+files) with the Read tool only. Use `offset` and `limit` for the rest when a read comes back cut.
+Never `cat`, `head`, `tail`, `sed`, `awk` or a script on a bundle file, and never join reads with `&&`
+or `;`. A read whose output shows an omitted-lines marker such as "(N lines omitted)", or any bundle
+file read through a shell command, leaves that file read only in part. It stays on the `Not read:`
+line until the rest is read in full with the Read tool. Never write "no findings" or `Not read: none`
+over a part you did not see in full.
+
 ## Report file rules
 
 Quality and Spec subagents write their report to the report path the prompt gives, with a file write
@@ -42,7 +52,7 @@ Quality and Spec subagents write their report to the report path the prompt give
 - Last lines of a Quality or Spec report: a line `Covered: <addresses reviewed> of <R> code-changing
   tickets` (Spec only) and a last line `Not read: none` or `Not read: <diff files, or none>`: a
   comma-separated list of the diff file names of each chunk of your scope you did not read in full (a
-  chunk read only in part is listed), with nothing else on that line. Put any explanation on a
+  chunk read only in part is listed, including a cut or shell-read one: see "Reading the bundle"), with nothing else on that line. Put any explanation on a
   separate `Read note:` line above it. Neither line is counted in the word cap.
 - Reply with the report path plus the `Not read:` line (and the `Covered:` line, for Spec), not the
   report.

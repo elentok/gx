@@ -227,3 +227,67 @@ test("a partial bar carries data-partial and no triangle", () => {
   expect(screen.getByTestId("spend-chart").querySelectorAll("[data-partial]")).toHaveLength(1)
   expect(screen.getByTestId("spend-chart").querySelector('[data-part="spend-spike"]')).toBeNull()
 })
+
+/** Runs `render` with a ResizeObserver that reports `width` as soon as it observes. */
+function withCardWidth(width: number, render: () => void) {
+  const original = globalThis.ResizeObserver
+  globalThis.ResizeObserver = class {
+    constructor(private cb: ResizeObserverCallback) {}
+    observe() {
+      this.cb([{ contentRect: { width } } as ResizeObserverEntry], this as never)
+    }
+    unobserve() {}
+    disconnect() {}
+  }
+  try {
+    render()
+  } finally {
+    globalThis.ResizeObserver = original
+  }
+}
+
+const viewBoxH = () =>
+  Number(screen.getByTestId("spend-chart").getAttribute("viewBox")?.split(" ")[3])
+
+test("the desktop plot renders about 210px tall at a measured card width; phone and range keep their height", () => {
+  const w = win("Claude", spent)
+  withCardWidth(750, () => renderThemed(<SpendChart w={w} now={inWindow} />))
+  const plotPx = ((viewBoxH() - 16 - 26) * 750) / 1044
+  expect(plotPx).toBeGreaterThan(205)
+  expect(plotPx).toBeLessThan(215)
+  cleanup()
+  renderThemed(<SpendChart w={w} now={inWindow} />)
+  expect(viewBoxH()).toBe(250)
+  cleanup()
+  withCardWidth(750, () => renderThemed(<SpendChart w={w} now={inWindow} range />))
+  expect(viewBoxH()).toBe(250)
+  cleanup()
+  withCardWidth(342, () =>
+    renderThemed(
+      <DeviceContext.Provider value="phone">
+        <SpendChart w={w} now={inWindow} />
+      </DeviceContext.Provider>,
+    ),
+  )
+  expect(screen.getByTestId("spend-chart").getAttribute("viewBox")).toBe("0 0 342 193")
+})
+
+test("the end label of a limit that stops at Now stays left of the Now marker; elsewhere it keeps its place", () => {
+  const labelAt = (endMin: number) => {
+    const segments = [
+      {
+        points: [{ at: new Date(t0).toISOString(), percent: 0 }],
+        end: new Date(t0 + endMin * MIN).toISOString(),
+      },
+    ]
+    renderThemed(<SpendChart w={{ ...win("Claude", spent), segments }} now={t0 + 150 * MIN} />)
+    const x = Number(screen.getByTestId("spend-limit-end-label").getAttribute("x"))
+    const dot = Number(screen.getByTestId("spend-limit-end").getAttribute("cx"))
+    cleanup()
+    return { x, dot }
+  }
+  const atNow = labelAt(150)
+  expect(atNow.x).toBeLessThanOrEqual(atNow.dot - 14)
+  const far = labelAt(60)
+  expect(far.x).toBe(far.dot - 8)
+})

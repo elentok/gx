@@ -65,10 +65,11 @@ stop and fix the ticket's frontmatter before doing anything else.
   section, they judge against the whole spec.
 - M comes from `index.md`: the number of code-changing tickets, which are the epic's `implement`
   tickets plus their fix children, cancelled ones excluded. Verify, investigate and merge tickets
-  never change code, so they stay out of M. Don't reuse a scope written into an older prompt or
-  ticket body.
+  never change code, so they stay out of M, and so does a split parent with no commit of its own.
+  Don't reuse a scope written into an older prompt or ticket body.
 - `index.md` also lists the **split parents with no commit of their own**: each such parent with
-  its direct code-changing children, or `none`. The Coverage rule in step 3 uses it.
+  its direct code-changing children, or `none`. They have no digest entry. The Coverage rule in
+  step 3 uses it.
 - The **known spec deviations** and the tickets filed after this code-review ticket (with their
   statuses) are in the bundle's `deviations.md`; read it once. The post-handoff tickets are follow-ups of the review,
   so the Spec axis must not flag them as scope creep. When the bundle is not at hand, collect the
@@ -120,7 +121,7 @@ reads the index first, then each chunk of its own scope in full, once. If a read
 it reads the rest with `offset` and `limit`; until then the chunk is read only in part. All reads
 come first and the report write comes last. A diff read after the write is listed under `Not read:`,
 or the reviewer rewrites the report after reading it. A chunk never opened is listed under
-`Not read:`, even when the reviewer looked at the digest or the live file instead.
+`Not read:`, even when the reviewer looked at the digest or the live file instead. Reviewers read bundle files as "Reading the bundle" in rules.md says.
 
 **Shared rules.** The bundle holds `rules.md`: the verify rule (verify a suspicion with one grep or
 one read before reporting it), the test rules (no `gx check` or suite run, no rerun of a listed test,
@@ -183,7 +184,7 @@ reports yourself".
   `Not read:`. End with the
   `Not read:` line as `rules.md` describes. Write this to your report file. Reply with the report
   path plus the `Not read:` line, not the report."
-- The `rules.md` path: "Read rules.md first and follow it."
+- The `rules.md` path: "Read rules.md first and follow it, and read bundle files as "Reading the bundle" in rules.md says."
 
 **Spec subagents** (one per ticket digest, whatever the configured skill list holds) each also get:
 
@@ -214,7 +215,7 @@ reports yourself".
   under `Not read:`. Under 400 words of findings, then the `Covered: <addresses reviewed> of <R> code-changing
   tickets` line and the `Not read:` line as `rules.md` describes. Write this to your report file.
   Reply with the report path plus the `Covered:` and `Not read:` lines, not the report."
-- The `rules.md` path: "Read rules.md first and follow it."
+- The `rules.md` path: "Read rules.md first and follow it, and read bundle files as "Reading the bundle" in rules.md says."
 
 A Spec subagent's range is its digest's range, so ranges never overlap. `<R>` is the ticket count of
 that range; `<M>` is only the epic total. With no digest (M is 0), run one Spec subagent with the spec
@@ -223,12 +224,10 @@ and the whole diff files. The Spec calls go in the same message as the quality c
 **Coverage.** After the results return, check each `Covered:` line. When a range is only partly
 covered, re-dispatch a Spec subagent for the tickets left out, with a new report path and the diff files of the same range, before triage; it follows the same wave rule. Never let a partial
 review read as a full one: step 7 records `Spec reviewed N of M code-changing tickets`, with N counted from the
-`Covered:` lines.
+`Covered:` lines. Only tickets with digest entries count.
 
-A parent on `index.md`'s split-parent list counts as covered, and is not re-dispatched, when every
-child listed for it is covered: in some `Covered:` line (any range, since children can fall in
-another digest) or by this same rule (nested splits). It counts toward N. A split parent that is not
-on the list has its own commit and must be in a `Covered:` line.
+A parent on `index.md`'s split-parent list is not in M or N and is never re-dispatched. A split
+parent that is not on the list has its own commit and must be in a `Covered:` line.
 
 After saving any report that came back as a reply, check that each report file exists and is not
 empty, in one shell call. Re-dispatch once a subagent that left neither a file nor a report in its
@@ -274,9 +273,21 @@ is not a path), one search per call. Ask it to:
   - **rejected** — dropped.
 - Give each approved and each deferred finding its location (file and symbol or hunk) and its
   suggested fix, so steps 5 to 7 need nothing from the reviewer reports.
+- Write one ready-to-file **body file** in the scratchpad (file write) for each approved finding, or
+  group naming the same fix, and for each deferred group. An approved body follows the fix-ticket
+  Body template in [fix-tickets.md](../gx-to-tickets/fix-tickets.md), with the reachability facts
+  inside; hold to its rules (paths checked against the diff, small fixes merged, no live-server Run
+  lines, a split at the 60K cap, "Verification item N" not "flow N") and use no line numbers. Give
+  each approved body its slug, an `--expected-context-window` estimate and the other approved
+  findings whose files it overlaps, so the lead can set `--blocked-by`. A deferred body has the
+  [gx-follow-up](../gx-follow-up/SKILL.md) step 3 shape: frontmatter `category: bug|idea`, `# title`,
+  Source (this epic and the code-review ticket address the lead passes in the brief), Problem,
+  Evidence, Suggested fix. An `unverified` bug's Problem starts with `unverified` and the check command.
 - Prove that each bug finding it approves can happen, and write under the finding: the entry point,
   the call chain to the faulty code (the entry point and every chain step written as `file:func`, a
-  symbol name, never a line number or `line N`), the gates on the way (checks, flags, state), and any existing
+  symbol name, never a line number or `line N`; each entry is the repo-root path, a colon, then one
+  symbol: no list of several symbols in one entry, never a bare file name or a path cut at a
+  subdirectory), the gates on the way (checks, flags, state), and any existing
   contradicting test (a test that shows the claim is wrong), or `none`. A bug whose reachability it
   cannot prove gets no fix ticket: it is **deferred** with category `bug`, labelled `unverified`, with
   the command that would check it. A confirmed security finding stays approved (next rule).
@@ -288,28 +299,32 @@ is not a path), one search per call. Ask it to:
   Verdict it **approved** or **deferred**, and name the spec or docs edit as the fix.
 - For each deferred finding, also give a target and a `category` (`bug` for a defect, else `idea`).
   The target is the real project name, taken from the epic address of the ticket under review
-  (the part before the colon). Use `gx` only when the finding passes the
+  (the part before the colon). The target is only the project name: no colon, no epic part. For a
+  ticket in epic `gx:unified-composer-impl-2` the target is `gx`, never
+  `gx:unified-composer-impl-2`. An epic address is never a target. Use `gx` only when the finding passes the
   [routing test](../gx-tracker-follow-ups.md#follow-ups) ("would this still exist if the epic had never been
   authored?": yes means gx tooling). Never write the word `project` as the target. Group deferred findings that name the same fix;
   a group counts as one problem, so it files as one follow-up.
 
-The consultant only advises: it is read-only except for its own file, at a scratchpad path you give
-it. It writes its result there with a file write (Write), under `###` or deeper headings, and replies
-with that path plus verdict lines (one per finding: id, verdict, short title), not the result. Its
+The consultant only advises: it is read-only except for its own files, at scratchpad paths you give
+it (the result file and the body files). It writes its result there with a file write (Write), under `###` or deeper headings, and replies
+with that path plus verdict lines (one per finding: id, verdict, short title, and the body file path
+for approved and deferred ones, with the slug, estimate and overlaps for approved ones), not the
+result; the result file lists the same. Its
 refused-write fallback is in `rules.md` ("Reply with the whole result as text"). Save such a reply unchanged to the consultant path with a file
-write (Write). That file is the input to steps 5 to 7.
+write (Write); a refused body write likewise means it replies with the bodies as text, and you save
+them unchanged with a file write. The result file is the input to steps 5 to 7.
 
 ## 5. Turn approved findings into tickets
 
 Read the consultant file and work from it alone: do not read the reviewer report files (no Read, no
 `cat`). File the findings the consultant approved into the current epic, as children of this ticket. Read and
 follow [fix-tickets.md](../gx-to-tickets/fix-tickets.md). Do not run the `gx-to-tickets` skill.
-Copy each bug's reachability facts from the consultant file into its fix ticket: the entry point, call
-chain, gates and contradicting test. When copying, rewrite any `file:line` or `line N` into
-`file:func`; a fix ticket body holds no line numbers. Read the lint warnings that `gx tickets add`
-prints and fix the body. Never hide them with `tail`, `head` or a `2>&1` pipe.
-For an item of a spec's Verification list, write "Verification item N", not "flow N": `lint-claims` reads
-"flow N" as an e2e flow number.
+The consultant wrote each body file, reachability facts included. Pipe it in unchanged
+(`gx tickets add ... --body - < <file>`) and never retype or rewrite it. Set `--blocked-by` from the
+consultant's overlap hints, then run `gx tickets validate <addr>` after each add. Read the lint
+warnings that `gx tickets add` prints; fix a body only where lint or validate names a defect, by
+editing the file. Never hide them with `tail`, `head` or a `2>&1` pipe.
 
 If the consultant approved zero findings, skip this step entirely; there's nothing to publish.
 
@@ -318,10 +333,13 @@ If the consultant approved zero findings, skip this step entirely; there's nothi
 For each deferred group in the consultant file, call the `gx-follow-up` skill, `unattended`, passing the consultant's target
 and category unchanged, and the group as the finding. For an `unverified` bug, the finding says that the
 follow-up's `## Problem` starts with `unverified` and the check command. Never replace them with another project (not
-`gx`, not this epic's project). If the target is not a registered project, leave it out so
+`gx`, not this epic's project). If the target holds a colon, the project is the part before the
+colon: use that part as the target and file normally. If the target is not a registered project, leave it out so
 `gx-follow-up` applies its own routing test. Its Source names this epic and this code-review ticket's
 address. Its normal dedupe applies, so a group may be appended to an existing follow-up or dropped
-against an archived one. Note the address it reports for each group.
+against an archived one. Note the address it reports for each group. Give `gx-follow-up` the
+consultant's body file path with the target and category, and do not retype the body. If the
+follow-up dedupes into an existing one, the body file is the text of the "seen again" entry.
 
 If the consultant deferred zero findings, skip this step.
 

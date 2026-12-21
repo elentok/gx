@@ -60,3 +60,31 @@ func TestLintClaims_WebuiRootFileWinsOverWebui(t *testing.T) {
 		t.Fatalf("misses = %v, want the root file read, so a webui heading misses", got)
 	}
 }
+
+func TestLintClaims_Suggest(t *testing.T) {
+	root := t.TempDir()
+	writeWebuiFile(t, root, "webui/src/agents/FailureBanner.tsx", "")
+	writeWebuiFile(t, root, "webui/src/a/Twin.tsx", "")
+	writeWebuiFile(t, root, "webui/src/b/Twin.tsx", "")
+	env := NewLintEnv(root, nil)
+	for _, c := range []struct{ name, body, want string }{
+		{"short path names the full path", "See `agents/FailureBanner.tsx`.", "no such file; did you mean webui/src/agents/FailureBanner.tsx"},
+		{"file:func lists both", "See `Twin.tsx:Twin`.", "did you mean webui/src/a/Twin.tsx, webui/src/b/Twin.tsx"},
+	} {
+		got := ClaimMisses(c.body, env)
+		if len(got) != 1 || !strings.Contains(got[0], c.want) {
+			t.Errorf("%s: misses = %v, want %q", c.name, got, c.want)
+		}
+	}
+	got := ClaimMisses("See `agents/Gone.tsx`.", env)
+	if len(got) != 1 || !strings.Contains(got[0], "no such file") || strings.Contains(got[0], "did you mean") {
+		t.Errorf("no match: misses = %v", got)
+	}
+	if got := ClaimMisses("See `webui/src/agents/FailureBanner.tsx`.", env); len(got) != 0 {
+		t.Errorf("full path: misses = %v", got)
+	}
+	entry := LintEntry{Name: "01", Type: "implement", Body: "## What to build\n\nAdd a new `agents/FailureBanner.tsx` file.\n"}
+	if r := LintClaims([]LintEntry{entry}, nil, env); len(r.Misses) != 0 || len(r.Planned) != 1 {
+		t.Errorf("creation word: misses = %v, planned = %v", r.Misses, r.Planned)
+	}
+}

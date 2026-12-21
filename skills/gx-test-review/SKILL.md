@@ -57,6 +57,16 @@ List the files in the diff. A test file is one named `*_test.go`, `*.test.ts`, `
   - **Share read-only fixtures:**
   - **Test the seed layer directly:**
   - **Package budgets only rise with a spec line:**
+- **Go style rules** (a new or changed `*_test.go` test that breaks one; name it, quote the rule
+  heading):
+  - **Fatal only on the test goroutine:** `t.Fatal` or `t.FailNow` in another goroutine.
+  - **Failure message form:** a message with no function or input, or a case named by index.
+  - **Never compare error text or foreign bytes:** error strings, foreign serialized bytes or
+    `reflect.DeepEqual` on errors.
+  - **Map order is not stable:** a check that depends on map iteration order.
+  - **Parallel tests: no Setenv or Chdir:** `t.Setenv` or `t.Chdir` in a parallel test, or a goroutine
+    that outlives the test.
+  - **Straight-line tests:** a loop, branch or helper with logic inside the test body.
 - **Delete verdict:** say "delete" for a new test that is one of: a change-detector test, a
   duplicate of a named existing test (name it), a seed-only test (it only checks that the seed ran),
   or a test of a scenario nobody uses. Never give it to an incident regression test, a security

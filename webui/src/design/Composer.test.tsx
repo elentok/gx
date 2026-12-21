@@ -255,7 +255,7 @@ test.each([true, false])(
     expect(send.getAttribute("data-emphasis")).toBe("main")
     expect(getComputedStyle(send).width).toBe("44px")
     expect(getComputedStyle(send).height).toBe("44px")
-    expect(getComputedStyle(send).borderRadius).toBe("12px")
+    expect(getComputedStyle(send).borderRadius).toBe("var(--chakra-radii-box)")
     const row = document.querySelector<HTMLElement>("[data-composer-row]")!
     const s = getComputedStyle(row)
     expect([s.paddingTop, s.paddingLeft, s.paddingRight, s.paddingBottom]).toEqual([

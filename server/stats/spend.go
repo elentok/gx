@@ -112,7 +112,7 @@ func pickWindow(cur limits.SpendLimit, step *int64, past []limits.SpendLimit) (w
 // window totals only. stepValues holds "<limit id>@<window start>" values: that
 // limit shows the named past window instead of its current one.
 func (s *Stats) buildSpend(v *spendView, stepValues []string, now time.Time) (out statsspend.Spend, err error) {
-	out = statsspend.Spend{Windows: []statsspend.Window{}, Lines: []string{}, Coverage: []statsspend.DayCoverage{}, Groups: []string{}}
+	out = statsspend.Spend{Windows: []statsspend.Window{}, Lines: []statsspend.Line{}, Coverage: []statsspend.DayCoverage{}, Groups: []string{}}
 	v.fill(&out)
 	steps, err := parseSteps(stepValues)
 	if err != nil {
@@ -143,10 +143,10 @@ func (s *Stats) buildSpend(v *spendView, stepValues []string, now time.Time) (ou
 	first := now
 	for _, h := range harnesses {
 		if h.Line != "" {
-			out.Lines = append(out.Lines, h.Line)
+			out.Lines = append(out.Lines, statsspend.Line{Harness: h.Key, Text: h.Line})
 		}
 		if h.Reason != "" {
-			out.Lines = append(out.Lines, h.Reason)
+			out.Lines = append(out.Lines, statsspend.Line{Harness: h.Key, Text: h.Reason})
 		}
 		firstSpend, err := firstSpendTime(st, h.Key, now)
 		if err != nil {

@@ -488,7 +488,7 @@ test.each([false, true])(
     expect(getComputedStyle(part("Add image")).width).toBe("32px")
     expect(getComputedStyle(part("Send")).height).toBe("44px")
     expect(getComputedStyle(part("Send")).width).toBe("44px")
-    expect(getComputedStyle(part("Send")).borderRadius).toBe("12px")
+    expect(getComputedStyle(part("Send")).borderRadius).toBe("var(--chakra-radii-box)")
     expect(part("Send").getAttribute("data-send-slot")).toBe("square")
     expect(part("Send").getAttribute("data-emphasis")).toBe("main")
     cleanup()
@@ -496,7 +496,7 @@ test.each([false, true])(
     // Stop sits in the working card, the mock's 32px outlined pill.
     expect(getComputedStyle(part("Stop")).height).toBe("32px")
     expect(getComputedStyle(part("Send next")).height).toBe("44px")
-    expect(getComputedStyle(part("Send next")).borderRadius).toBe("12px")
+    expect(getComputedStyle(part("Send next")).borderRadius).toBe("var(--chakra-radii-box)")
     expect(part("Stop").getAttribute("data-send-slot")).toBe("pill")
     expect(part("Send next").getAttribute("data-send-slot")).toBe("square")
     expect(getComputedStyle(part("Send next")).width).toBe("44px")

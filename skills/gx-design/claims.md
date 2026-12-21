@@ -60,8 +60,11 @@ Steps 4a and 6c each run one pass, in this order:
 
 Each unchecked box of `## Claim list` is its own question card, never a default: the claim, the proof
 it had, what the checker found, the applied fix, and a request to accept the fix
-(`type: yes-no`, `recommended: yes`). On "Yes", check the box. On another answer, change the spec and
-the `Fix:` line to match it, then check the box.
+(`type: yes-no`, `recommended: yes`). Check the box in the same step that takes the reply, with
+`gx tickets section <project:epic> "Claim list" -`: on "Yes", check it. On another answer, change
+the spec and the `Fix:` line to match it first, then check the box. Do this before the next card,
+before the next claim round starts, before any subagent dispatch and before the run-end line, or
+detection asks the same card again. A box the Person has not answered stays unchecked.
 
 In the same round, list the claims marked not verified at the end of the first question card's body:
 after that card's own text, and before its recommendation line and its `gx-question` block. Give the

@@ -4,6 +4,16 @@ import { clockOf } from "./spendWindow"
 
 const AMBER = "var(--chakra-colors-tone-waiting-fg)"
 
+const LABEL_W = 30
+const NOW_CLEAR = 14
+
+/** Right edge of the end label: beside the dot, or left of the Now line and its text when they would collide. */
+function labelX(endX: number, nowX: number | undefined) {
+  const right = endX - 8
+  if (nowX === undefined || nowX < right - LABEL_W - 4 || nowX > endX + 12) return right
+  return Math.min(right, nowX - NOW_CLEAR)
+}
+
 /** Reset-early lines, the gap mark, the limit polylines, the end dot and its percent label. */
 export function LimitLayer({ geo, line }: { geo: Geometry; line: LimitLine }) {
   const { x, yPct, TOP, plotH, phone } = geo
@@ -58,7 +68,8 @@ export function LimitLayer({ geo, line }: { geo: Geometry; line: LimitLine }) {
                   fill="var(--chakra-colors-text)"
                 />
                 <SvgText
-                  x={x(last[0]) - 8}
+                  data-testid="spend-limit-end-label"
+                  x={labelX(x(last[0]), geo.nowX)}
                   y={yPct(last[1]) - 8}
                   fontSize="13"
                   fontWeight="600"

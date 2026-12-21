@@ -169,6 +169,10 @@ explore ticket's acceptance criteria. The implement ticket then runs one flow at
 touch `webui/e2e/*.e2e.ts`, add the line "Load `gx-only-e2es` and `gx-playwright-tests` before
 editing a flow" to its body.
 
+A ticket that renames or removes a `data-mock-part` value or `data-testid` lists the e2e specs using
+the old value (from `rg` in `webui/e2e`, not memory) and scopes them in. Never list their flows under
+"Should pass unchanged".
+
 An explore ticket stays `type: implement`. **Never publish a `type: research` ticket into an epic this
 skill produces.** A loop-driven epic contains work ralph-loop claims and closes; `research` is a
 diagnosis or a decision handed to a *person* to plan, which is why `gx-investigate` files one as

@@ -95,7 +95,7 @@ function ImageBadge({
         w="44px"
         h="44px"
         p="0"
-        borderRadius="12px"
+        borderRadius="box"
         bg="surface.raised"
         borderWidth="1px"
         // A failure shows on the badge only; the frame stays the card's line colour.
@@ -114,7 +114,7 @@ function ImageBadge({
           <Box
             position="absolute"
             inset="0"
-            borderRadius="12px"
+            borderRadius="box"
             bg="blackAlpha.600"
             display="flex"
             alignItems="center"
@@ -129,7 +129,7 @@ function ImageBadge({
           right="-6px"
           bottom="-6px"
           px="6px"
-          borderRadius="10px"
+          borderRadius="control"
           bg={failed ? "tone.deadlocked.fg" : "tone.running.fg"}
           color={failed ? "white" : "black"}
           fontSize="xs"

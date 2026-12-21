@@ -16,4 +16,6 @@ export type Geometry = {
   LEFT: number
   W: number
   phone: boolean
+  /** x of the Now line; undefined when Now is outside the window. */
+  nowX?: number
 }

@@ -1,10 +1,43 @@
 package dialogkeys
 
 import (
+	"os"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/elentok/gx/agentrunner/claudeui"
+	"github.com/elentok/gx/server/wire"
 )
+
+// The titled single-question screen has no tab bar; its card answers by the
+// same rows as the tabbed layout: pick row 2, or type into the last row.
+func TestDialogKeysTitledSingle(t *testing.T) {
+	t.Parallel()
+	raw, err := os.ReadFile("../../../../agentrunner/claudeui/testdata/ask-title-single.screen.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, ok := claudeui.ParseAskDialog(strings.Split(string(raw), "\n"))
+	if !ok {
+		t.Fatal("the titled screen is not read")
+	}
+	if len(d.Tabs) != 1 {
+		t.Errorf("tabs = %d, want 1 (no review step)", len(d.Tabs))
+	}
+
+	picks, text, err := dialogPicks(d, wire.SessionAnswer{Choice: "2"})
+	if err != nil || !slices.Equal(picks, []int{1}) || text != "" {
+		t.Errorf("pick 2 = %v %q %v, want [1]", picks, text, err)
+	}
+	picks, text, err = dialogPicks(d, wire.SessionAnswer{Choice: "other", Text: "wait a day"})
+	if err != nil || !slices.Equal(picks, []int{3}) || text != "wait a day" {
+		t.Errorf("other = %v %q %v, want [3] with the text", picks, text, err)
+	}
+	if got := rowOf(d); got != 0 {
+		t.Errorf("cursor row = %d, want 0", got)
+	}
+}
 
 func TestDirDialogOpen(t *testing.T) {
 	t.Parallel()

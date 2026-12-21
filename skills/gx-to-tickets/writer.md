@@ -170,6 +170,11 @@ For every seam file, state what the agent cannot guess:
   the project and file, so a `^` anchor finds no tests. Check it with
   `gx brief -C webui playwright <file> <flow numbers>`. With a Playwright file, tell the agent to
   load `gx-playwright-tests` (for gx's own rules, point at the `.ai/index.md` Testing section).
+- **Playwright npm package**: when the agent writes its own browser script (not `playwright-cli`),
+  run `ls ~/Library/Caches/ms-playwright`. Name the exact version whose Chromium build is cached,
+  and say to add it pinned: `pnpm add -D playwright@<version>`, no range. With no matching build,
+  say so and name the project's own package script for the one Chromium download. Never write a
+  bare `pnpm add -D playwright` or "one-time install" as if the cache were ready.
 - **New Playwright flows**: read the spec's `New e2e flows: N` line first. Count the new flows
   across all the epic's tickets (a flow split only for the 45 s limit counts). A ticket asks for
   one only while the count stays within N. When N is 0, the line is missing or the count would pass

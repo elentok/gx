@@ -57,6 +57,8 @@ To hand-run a command that needs a server, use a fixture server:
 3. Wait for the file to fill, then `source` it and run `go run . <cmd>` in the same shell.
 4. Stop the fixture with `go run ./testutil/gxfixture stop "$GXF_PID"`.
 
+For a fixture that already runs, get its env with `go run ./testutil/gxfixture env <pid>`, never `--env` again.
+
 Never run a server command that acts on the live server (restart, stop, start, queue or any other
 server write). The OS service manager is shared, so leave out service commands (install, start,
 stop, restart) even with the fixture env; tests cover them. Scenarios and exported variables are in

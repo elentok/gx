@@ -566,8 +566,7 @@ func New(cfg Config) (*Server, error) {
 	s.stats = stats.New(stats.Deps{
 		TicketStore: cfg.TicketStore, ConversationsDir: cfg.ConversationsDir,
 		Tokens: s.tokens, Burns: s.limits, MapEpics: tokenHost{s}, WebPerf: s.webPerf,
-		Rest: s.rest.Records(), Pins: s.statsPins, Claude: claudeStatsStore(cfg),
-		Readings: s.limits, StateDir: cfg.StateDir,
+		Rest: s.rest.Records(), Pins: s.statsPins, Readings: s.limits, StateDir: cfg.StateDir,
 		Home: config.DirsFrom(cfg.Env).Getenv("HOME"), CodexDir: config.DirsFrom(cfg.Env).CodexHome(),
 	})
 	s.tips = tips.New(tips.Deps{
@@ -852,8 +851,21 @@ func (s *Server) Serve(ctx context.Context) error {
 	go watchSnapshotBuild(freshCtx, s.cfg.SnapshotBuild, s.events)
 	s.health.FileStartIncident(time.Now())
 	var err error
+	// Both paths below start the shutdown: mark it so status and server.log
+	// tell it from a start-up that is still indexing.
+	recordShutdown := func(step string) {
+		s.log.Info("shutdown step", "step", step)
+		notifyShutdownRecorder(step)
+	}
+	beginShutdown := func() {
+		s.log.Info("server stopping")
+		if werr := lifecycle.WriteStopping(s.cfg.StateDir); werr != nil {
+			s.log.Warn("writing the stopping marker failed", "err", werr)
+		}
+	}
 	select {
 	case <-ctx.Done():
+		beginShutdown()
 		s.disks.Stop()   // a manual clean in flight would otherwise hold Shutdown
 		s.events.Close() // open streams would otherwise hold Shutdown
 		err = shutdown()
@@ -864,6 +876,7 @@ func (s *Server) Serve(ctx context.Context) error {
 		if errors.Is(err, http.ErrServerClosed) {
 			err = nil
 		}
+		beginShutdown()
 		_ = shutdown()
 	}
 	if err := s.vite.Close(); err != nil {
@@ -939,6 +952,7 @@ func (s *Server) Serve(ctx context.Context) error {
 	s.log.Info("server stopped")
 	_ = s.logf.Close()
 	recordShutdown("lock-release")
+	lifecycle.RemoveStopping(s.cfg.StateDir)
 	s.lock.Release()
 	if err != nil {
 		return fmt.Errorf("serve: %w", err)
@@ -960,7 +974,7 @@ func SetShutdownRecorder(rec func(step string)) {
 	shutdownRecorder.Store(&rec)
 }
 
-func recordShutdown(step string) {
+func notifyShutdownRecorder(step string) {
 	if rec := shutdownRecorder.Load(); rec != nil {
 		(*rec)(step)
 	}

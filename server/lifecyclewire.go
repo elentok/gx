@@ -16,6 +16,9 @@ func LogPath(stateDir string) string { return lifecycle.LogPath(stateDir) }
 // LockHeldBy reports the pid of a live server that holds the state-dir lock.
 func LockHeldBy(stateDir string) (int, bool) { return lifecycle.LockHeldBy(stateDir) }
 
+// StoppingHeldBy reports the pid of a lock holder that is shutting down.
+func StoppingHeldBy(stateDir string) (int, bool) { return lifecycle.StoppingHeldBy(stateDir) }
+
 // Rescan rescans the store now, as a ping or the watch would, once the
 // migrations have ended: a rescan reads nothing until then.
 func (s *Server) Rescan() { s.startup.Rescan() }

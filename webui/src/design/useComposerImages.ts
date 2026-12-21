@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { useImageDraft } from "../drafts"
 import { useLatest } from "../hooks"
 import { checkImages } from "./imageLimits"
@@ -9,7 +9,10 @@ export const MSG_CUT_OFF = "Upload cut off"
 export interface ComposerImage {
   key: string
   state: "ready" | "uploading" | "failed"
-  /** Ready images only: the saved file, also what a thumbnail restored from the draft shows. */
+  /**
+   * The picture: the saved file for a ready image (also what a thumbnail restored from the draft shows), or
+   * an object URL of the local file for an upload running or failed in this tab. None for a cut-off or refused one.
+   */
   url?: string
   message?: string
   /** False for a failed upload whose file this tab no longer has: remove only. */
@@ -52,7 +55,18 @@ export interface ComposerImages {
 export function useComposerImages(sessionId: string): ComposerImages {
   const [draft, update] = useImageDraft(sessionId)
   // Files and failures of uploads started by this tab only; never persisted.
-  const local = useRef(new Map<string, { file: File; failed?: string }>())
+  // `url` is the object URL of the file, made once per entry so the preview stays put across renders.
+  const local = useRef(new Map<string, { file: File; url: string; failed?: string }>())
+  const dropLocal = useCallback((key: string) => {
+    const entry = local.current.get(key)
+    if (entry) URL.revokeObjectURL(entry.url)
+    local.current.delete(key)
+  }, [])
+  const dropAllLocal = useCallback(() => {
+    for (const { url } of local.current.values()) URL.revokeObjectURL(url)
+    local.current.clear()
+  }, [])
+  useEffect(() => dropAllLocal, [dropAllLocal])
   // File names outlive the upload, so a ready image keeps its name in the viewer.
   const names = useRef(new Map<string, string>())
   const count = useLatest(draft.length)
@@ -61,7 +75,9 @@ export function useComposerImages(sessionId: string): ComposerImages {
 
   const upload = useCallback(
     (key: string, file: File) => {
-      local.current.set(key, { file })
+      // A retry passes the same file to the same key: keep its URL.
+      const url = local.current.get(key)?.url ?? URL.createObjectURL(file)
+      local.current.set(key, { file, url })
       if (file.name) names.current.set(key, file.name)
       touch()
       uploadSessionImage(sessionId, file).then(
@@ -71,7 +87,7 @@ export function useComposerImages(sessionId: string): ComposerImages {
             void deleteSessionImage(sessionId, id).catch(() => undefined)
             return
           }
-          local.current.delete(key)
+          dropLocal(key)
           update((cur) => cur.map((e) => (e.key === key ? { ...e, id } : e)))
           touch()
         },
@@ -79,13 +95,14 @@ export function useComposerImages(sessionId: string): ComposerImages {
           if (!local.current.has(key)) return
           local.current.set(key, {
             file,
+            url,
             failed: err instanceof Error ? err.message : "Upload failed",
           })
           touch()
         },
       )
     },
-    [sessionId, update, touch],
+    [sessionId, update, touch, dropLocal],
   )
 
   const [error, setError] = useState("")
@@ -126,30 +143,30 @@ export function useComposerImages(sessionId: string): ComposerImages {
       setPending((cur) => cur.filter((k) => k !== key))
       const entry = draft.find((e) => e.key === key)
       setRefused((cur) => cur.filter((r) => r.key !== key))
-      local.current.delete(key)
+      dropLocal(key)
       update((cur) => cur.filter((e) => e.key !== key))
       touch()
       if (entry?.id) void deleteSessionImage(sessionId, entry.id).catch(() => undefined)
     },
-    [draft, sessionId, update, touch],
+    [draft, sessionId, update, touch, dropLocal],
   )
 
   // After a send the server owns the files: drop the draft without deleting them.
   const clear = useCallback(() => {
-    local.current.clear()
+    dropAllLocal()
     setRefused([])
     update(() => [])
     touch()
-  }, [update, touch])
+  }, [update, touch, dropAllLocal])
 
   const replace = useCallback(
     (ids: string[]) => {
-      local.current.clear()
+      dropAllLocal()
       setRefused([])
       update(() => ids.map((id) => ({ key: crypto.randomUUID(), id })))
       touch()
     },
-    [update, touch],
+    [update, touch, dropAllLocal],
   )
 
   const append = useCallback(
@@ -172,9 +189,17 @@ export function useComposerImages(sessionId: string): ComposerImages {
         canRetry: false,
         name,
       }
-    if (mine && !mine.failed) return { key: e.key, state: "uploading", canRetry: false, name }
+    if (mine && !mine.failed)
+      return { key: e.key, state: "uploading", url: mine.url, canRetry: false, name }
     if (mine?.failed)
-      return { key: e.key, state: "failed", message: mine.failed, canRetry: true, name }
+      return {
+        key: e.key,
+        state: "failed",
+        url: mine.url,
+        message: mine.failed,
+        canRetry: true,
+        name,
+      }
     return { key: e.key, state: "failed", message: MSG_CUT_OFF, canRetry: false, name }
   })
   // Refused thumbnails do not count as failed uploads: they never block a send.

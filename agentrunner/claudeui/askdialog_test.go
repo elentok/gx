@@ -3,6 +3,7 @@ package claudeui
 import (
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -490,6 +491,64 @@ func TestParseAskDialogIDIgnoresPreviewAndNote(t *testing.T) {
 		require.Equal(t, a.ID, parse(name).ID)
 	}
 	require.NotEqual(t, a.ID, parse("preview-multi-q2").ID)
+}
+
+func TestParseAskDialogTitledSingle(t *testing.T) {
+	base := screenRows(t, "ask-title-single.screen.txt")
+	// moved puts the ❯ on the row that starts with prefix.
+	moved := func(prefix string) []string {
+		rows := slices.Clone(base)
+		for i, r := range rows {
+			switch {
+			case strings.HasPrefix(r, "  ❯ "):
+				rows[i] = "    " + r[len("  ❯ "):]
+			case strings.HasPrefix(r, prefix):
+				rows[i] = "  ❯ " + r[len("    "):]
+			}
+		}
+		return rows
+	}
+
+	d, ok := ParseAskDialog(base)
+	require.True(t, ok)
+	require.Equal(t, "The full `make test` failed twice, each time on a different timing flake. Both tests pass when run alone, and the whole `nativerunner` package passes alone with `-race`. Release v0.59.4 anyway?", d.Question)
+	require.Equal(t, []AskTab{{Label: "Release"}}, d.Tabs)
+	require.Equal(t, 4, len(d.Options))
+	require.Equal(t, "Release anyway (Recommended)", d.Options[0].Label)
+	require.Equal(t, "Run make test once more", d.Options[1].Label)
+	require.Equal(t, "Another ~15 min. A third failure would make the load flakes more likely.", d.Options[1].Description)
+	require.Equal(t, AskOption{Label: "Type something else", Other: true}, d.Options[3])
+	require.Equal(t, AskCursorOption, d.Cursor)
+	require.Equal(t, 0, d.CursorIndex)
+	require.False(t, d.Multi)
+	require.True(t, d.Preview == nil)
+
+	second, ok := ParseAskDialog(moved("    2. "))
+	require.True(t, ok)
+	require.Equal(t, 1, second.CursorIndex)
+	require.Equal(t, d.ID, second.ID)
+	other, ok := ParseAskDialog(moved("    4. "))
+	require.True(t, ok)
+	require.Equal(t, 3, other.CursorIndex)
+	require.Equal(t, d.ID, other.ID)
+
+	drop := func(match func(string) bool) []string {
+		return slices.DeleteFunc(slices.Clone(base), match)
+	}
+	for name, rows := range map[string][]string{
+		"no cursor row": drop(func(r string) bool { return strings.HasPrefix(r, "  ❯ ") }),
+		"scroll marker": append(slices.Clone(base[:5]), append([]string{"  ↓ more"}, base[5:]...)...),
+		"unknown footer": append(slices.Clone(base[:len(base)-1]),
+			"  ↑/↓ to navigate · Enter to select"),
+		"no options": drop(func(r string) bool {
+			return slices.ContainsFunc([]string{"1. ", "2. ", "3. ", "4. "}, func(n string) bool { return strings.Contains(r, n) })
+		}),
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, ok := ParseAskDialog(rows)
+			require.False(t, ok)
+		})
+	}
 }
 
 func TestReadDialogAskUserQuestionNotApprovable(t *testing.T) {

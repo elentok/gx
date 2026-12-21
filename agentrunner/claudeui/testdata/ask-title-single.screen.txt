@@ -1,0 +1,13 @@
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Release
+
+  │ The full `make test` failed twice, each time on a different timing flake. Both tests pass when run alone, and the whole `nativerunner` package passes alone with `-race`. Release v0.59.4 anyway?
+  ❯ 1. Release anyway (Recommended)
+       Write the changelog, commit, then tag and push v0.59.4. The failing tests passed alone, and the changes since v0.59.3 don't touch those areas as far as I can tell.
+    2. Run make test once more
+       Another ~15 min. A third failure would make the load flakes more likely.
+    3. Stop and fix the flakes
+       Don't release. I'll look at why these tests are timing-sensitive under parallel load.
+    4. Type something else
+
+  ↑/↓ to navigate · Enter to select · Esc to cancel

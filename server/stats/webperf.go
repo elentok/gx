@@ -133,7 +133,7 @@ func dayLabels(first time.Time, offset, n int) []string {
 func buildWebPerformance(src WebPerf, win limits.StatsWindow, includeDev bool) (wire.StatsWebPerformance, error) {
 	n := len(win.Days)
 	days := win.Labels()
-	out := wire.NewStatsWebPerformance()
+	out := newStatsWebPerformance()
 	if src == nil {
 		return out, nil
 	}
@@ -211,4 +211,14 @@ func buildWebPerformance(src WebPerf, win limits.StatsWindow, includeDev bool) (
 	b := buildWebPerfBuilds(loaded, win, includeDev)
 	out.BuildStrip, out.WhySlow, out.PoorINP = b.strip, b.whySlow, b.poorINP
 	return out, nil
+}
+
+// newStatsWebPerformance is the empty section: every list is empty, not nil,
+// so it encodes as [].
+func newStatsWebPerformance() wire.StatsWebPerformance {
+	return wire.StatsWebPerformance{
+		HardLoads: []wire.StatsWebPerfCard{}, RouteChanges: []wire.StatsWebPerfCard{},
+		Trend: []wire.StatsWebPerfTrend{}, SlowestRoutes: []wire.StatsWebPerfRoute{},
+		WhySlow: []wire.StatsWebPerfWhySlow{}, PoorINP: wire.StatsWebPerfPoorINP{TopActions: []wire.StatsWebPerfAction{}},
+	}
 }

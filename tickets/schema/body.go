@@ -20,9 +20,11 @@ type bodySection struct {
 // exactly when neither is modified.
 func splitBodySections(body string) (preamble string, sections []bodySection) {
 	lines := strings.Split(body, "\n")
+	outside, _ := bodyLinesOutsideFences(lines)
+	isHeading := func(i int) bool { return outside[i] && strings.HasPrefix(lines[i], "## ") }
 	first := -1
-	for i, line := range lines {
-		if strings.HasPrefix(line, "## ") {
+	for i := range lines {
+		if isHeading(i) {
 			first = i
 			break
 		}
@@ -35,7 +37,7 @@ func splitBodySections(body string) (preamble string, sections []bodySection) {
 	for i < len(lines) {
 		heading := lines[i]
 		j := i + 1
-		for j < len(lines) && !strings.HasPrefix(lines[j], "## ") {
+		for j < len(lines) && !isHeading(j) {
 			j++
 		}
 		sections = append(sections, bodySection{heading: heading, content: strings.Join(lines[i+1:j], "\n")})

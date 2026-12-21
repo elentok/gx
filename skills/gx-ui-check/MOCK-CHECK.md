@@ -58,7 +58,10 @@ steps below cannot work. That is not a tool failure and not a question for a per
    A New Design mock with several drafts (several-drafts, naming, switcher-open) uses the `drafts`
    scenario, which seeds three drafts: do not script the UI to create them.
    That includes its build step: always run `gx brief web-build` before the fixture starts. Sign in
-   once with `go run ./testutil/gxfixture open <scenario|pid>` (SKILL.md section 2).
+   once with `go run ./testutil/gxfixture open <scenario|pid>` (SKILL.md section 2). Do it before the
+   first `gx mock shot`. The error "is not open, please run open first" means run that command, not
+   rebuild the env or start another fixture. The env of a running fixture comes from
+   `go run ./testutil/gxfixture env <pid>`, never from `--env` again.
    Any edit under the webui sources after the build needs `gx brief web-build` again and a fresh
    shot of the built page before you write the result line: `mockcheck` refuses a `pass` when the
    build is older than the sources.

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"unicode/utf8"
 
@@ -35,6 +36,13 @@ func runTicketsValidate(path string, allowFileOverlap bool, w, stderr io.Writer)
 	ticket, err := schema.ParseTicket(path)
 	if err != nil {
 		return err
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	if err := schema.ValidateFences(schema.ParseBody(string(raw))); err != nil {
+		return fmt.Errorf("%s: %w", ticketref.TicketLabel(path), err)
 	}
 	if projectDir, ok := projectDirOfTicket(path); ok {
 		if err := tickets.ValidateProject(projectDir); err != nil {

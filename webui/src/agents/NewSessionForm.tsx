@@ -77,7 +77,7 @@ function PromptField({
       display="flex"
       flexDirection="column"
       minH="240px"
-      borderRadius="16px"
+      borderRadius="box"
       bg="surface.raised"
       boxShadow="inset 0 0 0 1px {colors.hairline}"
     >

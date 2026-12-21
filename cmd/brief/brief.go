@@ -131,7 +131,8 @@ that only broke the slow limit.
 
 log --grep <text> [log] decodes a go-test log, a vitest log or a gx check
 test.log into plain lines and prints those that contain the text, each with its
-test name, up to 50. A vitest log gives the lines of its failures only. Without
+test name, up to 50. The text is literal, not a regex: add -E (--regexp) to read
+it as a Go RE2 regular expression, and an invalid one exits 2. A vitest log gives the lines of its failures only. Without
 a log path it reads the latest failed go-test run. Exit 0 with matches, 1 with
 none, 2 when the log cannot be read.
 

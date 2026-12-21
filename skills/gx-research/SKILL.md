@@ -16,6 +16,7 @@ Put these in its brief:
 - When the research is for a map ticket, say so, and do not tell the worker to skip the push.
 - The [Denied probe](#denied-probe) rules for the subagent.
 - The [Probe commands](#probe-commands) rules, and the earlier findings file (its branch and repo-relative path) when you know one that probed the same thing, so the researcher reads its `Probe commands` section before building a setup. A caller that ran its own commands for the findings records them too.
+- Its own worktree path and branch: a directory under the scratchpad named after the research name or ticket id, and `research/<name>` with the same suffix. No two researchers in one session share either. See [Worktree per researcher](#worktree-per-researcher).
 - Never `killall`, and never `pkill` without `-P`: a kill by name can end the person's own processes, and `gx agent guard-bash` refuses it. Save the PID of a probe you start and kill only that.
 
 When the researcher's reply holds the findings text and a path instead of a written file, save that reply to the path with a file write (Write), unchanged: no trimming, rewording, summarizing or reordering. Then do what the researcher could not:
@@ -48,6 +49,12 @@ A research run that ran commands or its own scripts to get a fact (a live probe,
 - The branch is pushed, so remove secrets and personal data, and paste no large raw output into this section.
 - Write the section before any cleanup deletes the scripts or the setup.
 - A command that was denied and never ran is not listed as run: see [Denied probe](#denied-probe).
+
+## Worktree per researcher
+
+- If `git worktree add` fails with `already exists`, the caller picks a new suffix. It never reuses, or force-removes, a worktree it did not make.
+- The researcher, when done and after writing the `Probe commands` section, runs `git worktree remove <path>`. The research branch stays. Uncommitted changes that belong to the findings are committed to the research branch first. Probe leftovers only: say so in the report; never `--force` silently.
+- To inspect worktrees, filter `git worktree list --porcelain` to the researcher's own path; never print the whole list.
 
 ## Denied probe
 
