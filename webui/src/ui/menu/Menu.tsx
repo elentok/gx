@@ -245,7 +245,7 @@ function Panel({ entries, arrow }: { entries: MenuEntry[]; arrow?: boolean }) {
           borderWidth="1px"
           borderColor="border"
           minW="280px"
-          css={{ "--arrow-size": "10px", "--arrow-background": "colors.surface.raised" }}
+          css={{ "--arrow-size": "10px", "--arrow-background": "var(--chakra-colors-surface-raised)" }}
         >
           {arrow && (
             // No `data-part` override: Zag finds the arrow by `[data-part=arrow]` to place it on the button.
