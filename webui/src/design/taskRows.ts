@@ -32,6 +32,21 @@ export function taskCounts(tasks: readonly SessionTask[]): TaskCounts {
   return c
 }
 
+/**
+ * A failed task that a later task has since succeeded after: the agent moved on, so the failure
+ * no longer asks for attention. Stopped tasks never count as failures.
+ */
+export function isRecoveredFailure(t: SessionTask, tasks: readonly SessionTask[]): boolean {
+  if (taskMark(t) !== "failed") return false
+  const at = Date.parse(t.started_at)
+  return tasks.some((o) => taskMark(o) === "done" && Date.parse(o.started_at) > at)
+}
+
+/** How many failed tasks still need attention: those no later task has recovered from. */
+export function openFailures(tasks: readonly SessionTask[]): number {
+  return tasks.filter((t) => taskMark(t) === "failed" && !isRecoveredFailure(t, tasks)).length
+}
+
 /** "41s", "5m 12s", "1h 05m": the seconds drop out once an hour has passed. */
 export function formatElapsed(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000))
@@ -81,6 +96,9 @@ export function tokenText(n: number): string {
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`
 
+/** A running shell that wrote nothing for this long says so. */
+const SILENT_AFTER_MS = 60_000
+
 const LAST_LINE_MAX = 80
 
 function lastLineText(line: string): string {
@@ -103,6 +121,10 @@ export function taskDetails(
     if (!running && exit) parts.push(exit)
     if (size) parts.push(size)
     if (running && t.last_line) parts.push(lastLineText(t.last_line))
+    if (running && t.last_event_at) {
+      const quiet = now - Date.parse(t.last_event_at)
+      if (quiet >= SILENT_AFTER_MS) parts.push(`no output for ${formatElapsed(quiet)}`)
+    }
   } else if (t.kind === "call") {
     if (!running && exit) parts.push(exit)
   } else if (t.kind === "monitor") {

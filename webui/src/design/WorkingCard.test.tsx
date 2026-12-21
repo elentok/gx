@@ -110,6 +110,18 @@ test("the border is blue while working, red when a task failed, and a killed tas
   expect(tone([task({}), task({ finished: true, outcome: "failure" })])).toBe("paused")
 })
 
+test("a failure stops turning the card red once a later task succeeded, and folds into done", () => {
+  const failed = task({ label: "a", started_at: at(0), finished: true, outcome: "failure" })
+  const later = task({ label: "b", started_at: at(5), finished: true, outcome: "success" })
+  const { unmount } = renderThemed(<WorkingCard tasks={[failed, later]} working={{}} />)
+  expect(card().getAttribute("data-tone")).toBe("running")
+  unmount()
+  // A success that came before the failure does not recover it.
+  const earlier = task({ label: "c", started_at: at(-5), finished: true, outcome: "success" })
+  renderThemed(<WorkingCard tasks={[earlier, failed]} working={{}} />)
+  expect(card().getAttribute("data-tone")).toBe("paused")
+})
+
 test("a failed task with nothing running shows the red dot, not Tasks alone", () => {
   renderThemed(<WorkingCard tasks={[task({ finished: true, outcome: "failure" })]} />)
   expect(within(card() as HTMLElement).getByRole("img", { name: "failed" })).toBeTruthy()
@@ -416,6 +428,10 @@ test("details lines per kind", () => {
     "4.2 KB output · last: ✓ 214 tests passed",
   )
   expect(d({ output_bytes: 0 })).toBe("0 B output")
+  // A running shell quiet for a minute or more says so; a finished one does not.
+  expect(d({ output_bytes: 10, last_event_at: at(3) })).toBe("10 B output · no output for 1m 02s")
+  expect(d({ output_bytes: 10, last_event_at: at(30) })).toBe("10 B output")
+  expect(d({ finished: true, output_bytes: 10, last_event_at: at(3) })).toBe("10 B output")
   expect(d({})).toBeUndefined()
   expect(d({ finished: true, exit_code: 0, output_bytes: 1100 })).toBe("exit 0 · 1.1 KB output")
   expect(d({ finished: true, exit_code: 0 })).toBe("exit 0")

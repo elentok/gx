@@ -112,6 +112,11 @@ func (c *Chat) withShellOutputs(records []transcript.TaskRecord) []transcript.Ta
 		usable: func(o ShellOutput) bool { return !o.MTime.IsZero() },
 		merge: func(r *transcript.TaskRecord, o ShellOutput) {
 			r.OutputBytes, r.LastLine = o.Size, o.LastLine
+			// For a shell, "last event" is its newest output write; a silent running
+			// shell shows how long it has been quiet.
+			if o.Size > 0 {
+				r.LastEventAt = o.MTime
+			}
 			if r.ExitCode == nil {
 				r.ExitCode = o.ExitCode
 			}

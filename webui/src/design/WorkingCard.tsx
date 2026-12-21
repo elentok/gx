@@ -11,6 +11,8 @@ import { TaskCommand } from "./TaskCommandBlock"
 import {
   elapsedText,
   formatElapsed,
+  isRecoveredFailure,
+  openFailures,
   orderRows,
   taskCounts,
   taskDetails,
@@ -423,7 +425,7 @@ function SessionWorkingCard({
       // The fold still works when storage is unavailable.
     }
   }
-  const failed = counts.failed > 0
+  const failed = openFailures(tasks) > 0
   const active = !!working || anyRunning
   // Amber wins over red: the person's answer comes before a failed task.
   const tone = waiting ? "waiting" : failed ? "paused" : active ? "running" : "muted"
@@ -452,7 +454,8 @@ function SessionWorkingCard({
     </Button>
   )
   // Running, failed and stopped tasks list on their own; the rest fold into "N done".
-  const isFolded = (t: SessionTask) => ["done", "finished"].includes(taskMark(t))
+  const isFolded = (t: SessionTask) =>
+    ["done", "finished"].includes(taskMark(t)) || isRecoveredFailure(t, tasks)
   const rowList = orderRows(withKeys(tasks, taskKey))
   const attention = rowList.filter((r) => !isFolded(r.item))
   const folded = rowList.filter((r) => isFolded(r.item)).map((r) => r.item)
