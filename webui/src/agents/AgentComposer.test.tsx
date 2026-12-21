@@ -88,11 +88,10 @@ test("the Composer form is the shared composer card", () => {
   expect(form.hasAttribute("data-composer-card")).toBe(true)
 })
 
-test("the card has a 16px radius and a 760px cap; the note area has 12px side padding", () => {
+test("the card has a 16px radius; the note area has 12px side padding", () => {
   render({ reason: "Why it is off" })
   const form = screen.getByRole("form", { name: "Composer" })
   expect(form.getAttribute("data-card-radius")).toBe("16")
-  expect(form.getAttribute("data-card-max-width")).toBe("760")
   expect(form.querySelector("[data-note-area]")?.getAttribute("data-pad-x")).toBe("12")
 })
 

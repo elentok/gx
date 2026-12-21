@@ -5,7 +5,6 @@ import { useKeyboardCompact } from "../page/useKeyboardOpen"
 import { useWide } from "../useWide"
 
 const CARD_RADIUS = 16
-const CARD_MAX_WIDTH = "760px"
 const SIDE_INSET = "12px"
 type Edge = { left: number; right: number; clipLeft: number; clipRight: number }
 const sameEdge = (a: Edge, b: Edge) =>
@@ -103,8 +102,6 @@ export function ComposerCard({
         // An empty slot (no card, no strip) must not add a gap of the column.
         <Box
           w="full"
-          maxW={CARD_MAX_WIDTH}
-          mx="auto"
           css={{ "&:has(> :only-child:empty)": { display: "none" } }}
         >
           {above}
@@ -115,13 +112,10 @@ export function ComposerCard({
         aria-label="Composer"
         data-composer-card=""
         data-card-radius={CARD_RADIUS}
-        data-card-max-width="760"
         data-mock-part={mockPart}
         display={hideBox ? "none" : "flex"}
         flexDirection="column"
         w="full"
-        maxW={CARD_MAX_WIDTH}
-        mx="auto"
         borderRadius="box"
         bg="surface.raised"
         borderWidth="1px"

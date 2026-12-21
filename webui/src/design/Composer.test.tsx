@@ -339,12 +339,11 @@ test("the Composer form is the shared composer card", async () => {
   expect(form.hasAttribute("data-composer-card")).toBe(true)
 })
 
-test("the card has a 16px radius, a 1px border and a 760px cap; no empty note row", async () => {
+test("the card has a 16px radius, a 1px border; no empty note row", async () => {
   render({ post: vi.fn<PostPrompt>(async () => ok) })
   await openNote()
   const form = screen.getByRole("form", { name: "Composer" })
   expect(form.getAttribute("data-card-radius")).toBe("16")
-  expect(form.getAttribute("data-card-max-width")).toBe("760")
   expect(getComputedStyle(form).borderTopWidth).toBe("1px")
   // The mock has no helper row under the text until there is something to say.
   expect(form.querySelector("[data-note-area]")).toBeNull()
