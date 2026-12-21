@@ -1,8 +1,12 @@
 package mockcheck
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -144,4 +148,39 @@ func checkLook(path, state, part string) (viewed, problems []string) {
 		return nil, problems
 	}
 	return []string{fmt.Sprintf("%s: %s ok (%d rows, %d parts)", state, path, rowCount, len(parts))}, nil
+}
+
+// lookFile is the name of the helper report an agent may leave next to its PNGs.
+const lookFile = "look.tsv"
+
+// checkLookBeside refuses a PNG pass when a look.tsv sits in the directory of
+// a cited PNG and holds a non-ok row for state. It returns "" when no
+// look.tsv exists there or the state's rows are all ok. Rows of other states
+// never block.
+func checkLookBeside(pngs []string, state string) string {
+	var seen []string
+	for _, png := range pngs {
+		dir := filepath.Dir(png)
+		if slices.Contains(seen, dir) {
+			continue
+		}
+		seen = append(seen, dir)
+		path := filepath.Join(dir, lookFile)
+		data, err := os.ReadFile(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return fmt.Sprintf("state %q: cannot read %s next to the PNGs: %v", state, path, err)
+		}
+		for i, line := range strings.Split(string(data), "\n") {
+			fields := strings.Split(line, "\t")
+			if len(fields) != 6 || unescapeLook.Replace(fields[0]) != state || fields[5] == "ok" {
+				continue
+			}
+			return fmt.Sprintf("pass refused for state %q: %s row %d is %q (%s); fix it or record fail: %s",
+				state, path, i+1, fields[5], fields[2], line)
+		}
+	}
+	return ""
 }

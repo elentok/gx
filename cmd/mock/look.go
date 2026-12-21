@@ -13,7 +13,10 @@ func newLook(d Deps) *cobra.Command {
 		Use:   "look <mock.html> --out <dir> [-s <session>] [--state <name>]... [--part <name>]...",
 		Short: "compare a stored mock's parts with the open page",
 		Long: `Compare the open page in a playwright-cli session with a stored mock. Write
-look.tsv into <dir> and print the rows outside tolerance. The mock opens in a
+look.tsv into <dir> and print the rows outside tolerance. Each part prints its
+8 worst rows (missing or extra, then colour, font and text, then size and
+spacing, then position) and a count of the rest; --rows prints every row.
+look.tsv always holds all of them. The mock opens in a
 second tab. With no --state, compare every state. With --part alone, compare
 the states that hold the selected parts.
 
@@ -39,6 +42,7 @@ hidden or duplicated part in the mock exits non-zero after writing the other row
 	cmd.Flags().StringVarP(&session, "session", "s", "", "open playwright-cli session (default: the default one)")
 	cmd.Flags().StringArrayVar(&req.States, "state", nil, "compare only this state (repeatable)")
 	cmd.Flags().StringArrayVar(&req.Parts, "part", nil, "compare only this part (repeatable)")
+	cmd.Flags().BoolVar(&req.Rows, "rows", false, "print every row outside tolerance, not each part's worst 8")
 	_ = cmd.MarkFlagRequired("out") // the flag is defined above
 	return cmd
 }

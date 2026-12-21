@@ -190,7 +190,14 @@ func assertShipGateFindings(t *testing.T, rows []shipGateRow, findings []shipGat
 			return row.finding.Part == want.Part && row.finding.Property == want.Property
 		})
 		if i < 0 {
-			t.Errorf("look.tsv has no row for %s/%s, want %s", want.Part, want.Property, want.Verdict)
+			var near []string
+			for _, row := range rows {
+				if row.finding.Verdict != "ok" {
+					near = append(near, row.finding.Part+"/"+row.finding.Property)
+				}
+			}
+			t.Errorf("look.tsv has no row for %s/%s, want %s; rows outside tolerance: %q",
+				want.Part, want.Property, want.Verdict, near)
 			continue
 		}
 		row := rows[i]
@@ -310,7 +317,7 @@ func shipGateLook(t *testing.T, b Browser, state, mock, snapshot string, width, 
 		t.Fatal(err)
 	}
 	out := t.TempDir()
-	if err := Look(b, LookRequest{File: mock, Out: out, States: []string{state}}, io.Discard); err != nil {
+	if err := Look(b, LookRequest{ShootRequest: ShootRequest{File: mock, Out: out, States: []string{state}}}, io.Discard); err != nil {
 		t.Fatalf("look at %s: %v", mock, err)
 	}
 	path := filepath.Join(out, "look.tsv")

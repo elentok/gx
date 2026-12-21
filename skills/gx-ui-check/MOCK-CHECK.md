@@ -105,12 +105,17 @@ steps below cannot work. That is not a tool failure and not a question for a per
    cropped to the selector. Never take a full page at retina scale. Save one crop per part and state,
    named `<state>-<part>-built.png`.
    Then run the look helper on the built page, still open in the session:
-   `gx mock look <mock> --out <dir> -s <browser_session> --state <s>`, plus `--part <p>` for a part
-   check. It compares each hooked part and every visible child inside it, paired by tag and order,
-   with a 1px tolerance and exact colours and text. It prints each row outside tolerance and writes
-   `<dir>/look.tsv`. A row `<path> <property>` names the child (for example `p[5] color`), and a
-   `missing` or `extra` row means a child exists on one page only. Every printed row is a `fail`
-   difference, unless the mock is stale (see "What wins"). It reads no hover or focus look, no
+   `gx mock look <mock> --out <dir> -s <browser_session> --state <s> --part <p>`, with one `--part`
+   for each part the ticket lists. It compares each hooked part and every visible child inside it
+   (a nested hooked part counts once, as its own part), paired by tag and order, with a 1px
+   tolerance and exact colours and text. It waits for animations to finish on both pages. It
+   writes every row to `<dir>/look.tsv` and prints each part's 8 worst rows (missing or extra
+   first, then colour, font and text, then size and spacing, then position) and a count of the
+   rest. Add `--rows` to print them all. A row `<path> <property>` names the child (for example
+   `p[5] color`). A `missing` row, or a `diff` row with `absent` and `present`, means a child
+   exists on one page only. Every row outside tolerance in `look.tsv` is a `fail` difference,
+   printed or not, unless the mock is stale (see "What wins"). A PNG `pass` is refused while a
+   `look.tsv` beside its PNGs holds a non-ok row for that state. It reads no hover or focus look, no
    clipped text and no picture content: keep the by-eye read below for those.
 7. File-read (Read) both PNGs and compare them side by side by eye. List each difference. A read that returns
    an empty result means the state is unchecked: do not infer the look from computed styles.

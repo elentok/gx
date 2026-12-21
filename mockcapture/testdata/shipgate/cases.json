@@ -168,8 +168,8 @@
     "hook_injected": null,
     "expect": [
       {
-        "part": "sidebar",
-        "property": "div[2]/a[1]/svg[1] color",
+        "part": "judge-3-follow-ups-waiti",
+        "property": "div[1]/a[1]/svg[1] color",
         "verdict": "diff"
       }
     ]

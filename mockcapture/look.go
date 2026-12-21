@@ -21,8 +21,12 @@ import (
 //go:embed look.js
 var lookScript string
 
-// LookRequest selects which states and parts to compare.
-type LookRequest = ShootRequest
+// LookRequest selects which states and parts to compare. Rows prints every
+// row outside tolerance; without it each part shows its worst few.
+type LookRequest struct {
+	ShootRequest
+	Rows bool
+}
 
 type lookJob struct {
 	URL     string            `json:"url"`
@@ -56,11 +60,17 @@ type lookPair struct {
 	Built lookReading `json:"built"`
 }
 
+// lookRow is one row outside tolerance.
+type lookRow struct {
+	state, part, property, verdict, line string
+}
+
 type lookReport struct {
-	rows, differences strings.Builder
-	emptyStates       []string
-	counts            map[string]int
-	matched           int
+	rows        strings.Builder
+	differences []lookRow
+	emptyStates []string
+	counts      map[string]int
+	matched     int
 }
 
 // Look compares a mock with the built page in an open browser session.
@@ -89,7 +99,7 @@ func Look(b Browser, req LookRequest, w io.Writer) error {
 	var problems []error
 	for _, state := range states {
 		fmt.Fprintf(&report.rows, "\tstate\t%s\t%s\n", lookEscape.Replace(state.Name), coverage)
-		bad, err := lookState(b, req, state, wantedParts(state, req, states), &report)
+		bad, err := lookState(b, req, state, wantedParts(state, req.ShootRequest, states), &report)
 		if err != nil {
 			return fmt.Errorf("state %q: %w", state.Name, err)
 		}
@@ -102,7 +112,7 @@ func Look(b Browser, req LookRequest, w io.Writer) error {
 	if err := os.WriteFile(path, []byte(report.rows.String()), 0o644); err != nil {
 		return err
 	}
-	_, err = io.WriteString(w, report.output(path))
+	_, err = io.WriteString(w, report.output(path, req.Rows))
 	return errors.Join(append(problems, err)...)
 }
 
@@ -323,15 +333,79 @@ func (r *lookReport) add(state, part, property, expected, actual, verdict string
 	}, "\t") + "\n"
 	r.rows.WriteString(line)
 	if verdict != "ok" {
-		r.differences.WriteString(line)
+		r.differences = append(r.differences, lookRow{state, part, property, verdict, line})
 	}
 	r.counts[verdict]++
 }
 
-func (r *lookReport) output(path string) string {
+// lookShown is how many rows a part prints without --rows.
+const lookShown = 8
+
+// lookRank orders rows by how much they matter: a missing or extra element,
+// then colour, font and text, then size, spacing and shape, then position.
+func lookRank(row lookRow) int {
+	name := row.property[strings.LastIndexByte(row.property, ' ')+1:]
+	switch {
+	case row.verdict == "missing" || name == "element" || name == "part":
+		return 0
+	case name == "box-x" || name == "box-y":
+		return 3
+	}
+	switch name {
+	case "text", "color", "background", "fill", "stroke", "font-family", "font-size", "font-weight":
+		return 1
+	}
+	return 2
+}
+
+// lookKinds counts rows by rank, in words.
+func lookKinds(rows []lookRow) string {
+	names := []string{"missing or extra", "colour, font or text", "size, spacing or shape", "position"}
+	counts := make([]int, len(names))
+	for _, row := range rows {
+		counts[lookRank(row)]++
+	}
+	var parts []string
+	for i, n := range counts {
+		if n > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", n, names[i]))
+		}
+	}
+	return strings.Join(parts, ", ")
+}
+
+// output lists the rows outside tolerance. look.tsv always holds every row.
+// Without all, each part prints its lookShown worst rows and a count of the rest.
+func (r *lookReport) output(path string, all bool) string {
 	var out strings.Builder
 	fmt.Fprintln(&out, path)
-	out.WriteString(r.differences.String())
+	if all {
+		for _, row := range r.differences {
+			out.WriteString(row.line)
+		}
+	} else {
+		type key struct{ state, part string }
+		var order []key
+		groups := make(map[key][]lookRow)
+		for _, row := range r.differences {
+			k := key{row.state, row.part}
+			if _, seen := groups[k]; !seen {
+				order = append(order, k)
+			}
+			groups[k] = append(groups[k], row)
+		}
+		for _, k := range order {
+			rows := groups[k]
+			slices.SortStableFunc(rows, func(a, b lookRow) int { return lookRank(a) - lookRank(b) })
+			for _, row := range rows[:min(len(rows), lookShown)] {
+				out.WriteString(row.line)
+			}
+			if rest := rows[min(len(rows), lookShown):]; len(rest) > 0 {
+				fmt.Fprintf(&out, "%s %s: %d more rows in %s (%s); --rows prints them\n",
+					lookEscape.Replace(k.state), lookEscape.Replace(k.part), len(rest), filepath.Base(path), lookKinds(rest))
+			}
+		}
+	}
 	for _, state := range r.emptyStates {
 		fmt.Fprintf(&out, "state %q: no data-mock-part elements\n", state)
 	}

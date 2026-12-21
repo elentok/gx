@@ -31,6 +31,8 @@ async page => {
       for (const child of parent.children) {
         const tag = child.localName;
         if (skipped.has(tag)) continue;
+        // A part that is compared on its own is not compared again as a child.
+        if (names.includes(child.getAttribute('data-mock-part'))) continue;
         const style = getComputedStyle(child);
         if (style.display === 'none' || style.visibility !== 'visible') continue;
         const box = child.getBoundingClientRect();
@@ -118,6 +120,19 @@ async page => {
     });
   }
 
+  // Measure the settled page, as capture.js does: a popover that scales in is
+  // about 1.3% smaller while it opens, and every box would read wrong.
+  const settle = async () => {
+    await document.fonts.ready;
+    await Promise.all(document.getAnimations()
+      // A scroll-driven animation has its own timeline and never finishes on its own.
+      .filter(a => a.playState === 'running' && a.timeline === document.timeline &&
+        a.effect?.getComputedTiming().endTime !== Infinity)
+      .map(a => a.finished.catch(() => {})));
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+  };
+
+  await page.evaluate(settle);
   const built = await page.evaluate(extract, { names, section: null });
   const mock = await page.context().newPage();
   try {
@@ -128,7 +143,7 @@ async page => {
     }));
     await mock.setViewportSize({ width: job.width, height: job.height });
     await mock.goto(job.url);
-    await mock.evaluate(async () => { await document.fonts.ready; });
+    await mock.evaluate(settle);
     const expected = await mock.evaluate(extract, { names, section: job.section });
     return {
       parts: Object.fromEntries(names.map((name, index) =>

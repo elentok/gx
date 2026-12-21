@@ -2,6 +2,7 @@ package mockcapture
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -54,7 +55,7 @@ func TestLook_TolerancesAndRows(t *testing.T) {
 				reply, err := json.Marshal(map[string]any{"isError": false, "result": string(result)})
 				return reply, nil, err
 			}}
-			if err := Look(b, LookRequest{File: file, Out: dir}, io.Discard); err != nil {
+			if err := Look(b, LookRequest{ShootRequest: ShootRequest{File: file, Out: dir}}, io.Discard); err != nil {
 				t.Fatalf("Look returned an error: %v", err)
 			}
 			data, err := os.ReadFile(filepath.Join(dir, "look.tsv"))
@@ -145,5 +146,35 @@ func TestPairNodes(t *testing.T) {
 				t.Errorf("pairs = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestLookOutputCapsRowsPerPart(t *testing.T) {
+	var report lookReport
+	report.counts = map[string]int{}
+	for i := 0; i < 12; i++ {
+		report.add("s", "page", fmt.Sprintf("a[%d] box-y", i), "1px", "2px", "diff")
+	}
+	report.add("s", "page", "p[1] color", "red", "blue", "diff")
+	report.add("s", "page", "p[2] element", "present", "absent", "missing")
+	report.add("s", "other", "color", "red", "blue", "diff")
+
+	capped := report.output("/x/look.tsv", false)
+	lines := strings.Split(strings.TrimSpace(capped), "\n")
+	// path, 8 page rows, 1 more-line, 1 other row, 1 total line
+	if len(lines) != 12 {
+		t.Fatalf("capped output has %d lines:\n%s", len(lines), capped)
+	}
+	if !strings.Contains(lines[1], "p[2] element") || !strings.Contains(lines[2], "p[1] color") {
+		t.Errorf("worst rows are not first:\n%s", capped)
+	}
+	if !strings.Contains(capped, "s page: 6 more rows in look.tsv (6 position)") {
+		t.Errorf("missing the count of hidden rows:\n%s", capped)
+	}
+	if all := report.output("/x/look.tsv", true); strings.Count(all, "\tdiff\n")+strings.Count(all, "\tmissing\n") != 15 {
+		t.Errorf("--rows output dropped rows:\n%s", all)
+	}
+	if got := strings.Count(report.rows.String(), "\n"); got != 15 {
+		t.Errorf("look.tsv rows = %d, want all 15", got)
 	}
 }

@@ -118,6 +118,9 @@ func validateLine(line string) (viewed, problems []string) {
 		if helper {
 			return checkLook(paths[1], state, lastPart(mockSel))
 		}
+		if p := checkLookBeside(paths, state); p != "" {
+			return nil, []string{p}
+		}
 		for _, p := range paths {
 			info, err := CheckPNG(p)
 			if err != nil {

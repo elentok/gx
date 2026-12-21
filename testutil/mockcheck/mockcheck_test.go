@@ -261,3 +261,60 @@ func TestValidateHelperReportsOtherPartsWithMalformedRow(t *testing.T) {
 		t.Fatalf("want the malformed row and the other part's missing row, got %v", problems)
 	}
 }
+
+func TestValidatePNGPassChecksLookBeside(t *testing.T) {
+	const header = "# gx-mock-look 2"
+	okRow := "down\tp\ttext\ta\ta\tok"
+	diffRow := "down\tp\ttext\ta\tb\tdiff"
+	otherDiff := "up\tp\ttext\ta\tb\tdiff"
+	cases := []struct {
+		name  string
+		look  []string // nil: no look.tsv
+		wants []string
+	}{
+		{"clean look", []string{header, okRow}, nil},
+		{"diff row same state", []string{header, okRow, diffRow}, []string{`state "down"`, "look.tsv", "row 3", diffRow}},
+		{"diff row other state", []string{header, okRow, otherDiff}, nil},
+		{"no look.tsv", nil, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			mock, built := filepath.Join(dir, "mock.png"), filepath.Join(dir, "built.png")
+			for _, p := range []string{mock, built} {
+				if err := os.Rename(writePNG(t, "x.png"), p); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.look != nil {
+				if err := os.WriteFile(filepath.Join(dir, "look.tsv"), []byte(strings.Join(tc.look, "\n")+"\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			problems, _ := Validate("down: pass " + mock + " " + built + " | " + partSel + " | " + partSel)
+			if len(tc.wants) == 0 {
+				if len(problems) != 0 {
+					t.Fatalf("Validate = %v, want no problems", problems)
+				}
+				return
+			}
+			if len(problems) != 1 {
+				t.Fatalf("Validate = %v, want one problem", problems)
+			}
+			for _, w := range tc.wants {
+				if !strings.Contains(problems[0], w) {
+					t.Errorf("problem %q lacks %q", problems[0], w)
+				}
+			}
+		})
+	}
+}
+
+func TestValidateHelperPassIgnoresLookBeside(t *testing.T) {
+	// A helper pass reads its own rows file only, never a look.tsv by the PNGs.
+	rows := writeLook(t, "# gx-mock-look 2", "down\tp\ttext\ta\ta\tok", "down\tp\tchild-count\t1\t1\tok", "\tstate\tdown\tfiltered")
+	problems, _ := Validate("down: pass helper " + rows + " | " + partSel + " | " + partSel)
+	if len(problems) != 0 {
+		t.Fatalf("Validate = %v, want no problems", problems)
+	}
+}
