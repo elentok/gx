@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.61.4 - 2026-12-21
+
+### Changes
+
+- The sidebar gear menu is now a "Sort & group" menu with an On top switch, Group by and Sort options.
+- Follow-up rows now sit at the bottom of the sidebar.
+- Working cards now use the standard font for all their text.
+
+### Fixes
+
+- The workspace selector title no longer shows "Needs you".
+- Fixed the phone menu layout and the switch knob in the new menu.
+
 ## v0.61.3 - 2026-12-21
 
 ### Changes
