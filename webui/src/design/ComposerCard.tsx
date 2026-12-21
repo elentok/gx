@@ -94,9 +94,9 @@ export function ComposerCard({
       flexDirection="column"
       gap="2"
       {...(edge ? { ml: `-${edge.left}px`, mr: `-${edge.right}px` } : {})}
-      // The inset counts from the screen edge, less whatever gutter the clipping column already keeps.
-      ps={sideInset("left", edge?.clipLeft ?? 0)}
-      pe={sideInset("right", edge?.clipRight ?? 0)}
+      // The inset counts from the screen edge, less whatever gutter the clipping column already keeps. A wide screen has no rounded corner to clear, so the card lines up with the conversation column.
+      ps={wide ? "0" : sideInset("left", edge?.clipLeft ?? 0)}
+      pe={wide ? "0" : sideInset("right", edge?.clipRight ?? 0)}
     >
       {above && (
         // An empty slot (no card, no strip) must not add a gap of the column.
