@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.61.3 - 2026-12-21
+
+### Changes
+
+- The chat Questions view is flatter. The raised card is gone, and the model line now sits next to Submit.
+- The chat header subtitle now shows the project, session directory (as `~`) and ticket. It wraps on small screens.
+- Chat and Design drafts now share the same editor look and vi mode tag.
+- Chat and Design page headers now have a separator line, and the working card header uses the standard font.
+
 ## v0.61.2 - 2026-12-21
 
 ### Changes
