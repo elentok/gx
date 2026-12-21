@@ -137,8 +137,8 @@ function LeadRow({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   )
 }
 
-/** The mock's card label: 12px mono at weight 500, like a command line. */
-const MONO_LABEL = { fontFamily: "mono", fontSize: "xs", fontWeight: "500" } as const
+/** The card label: 12px standard font at weight 500. */
+const LABEL = { fontSize: "xs", fontWeight: "500" } as const
 
 function RunningLead({
   icon,
@@ -151,7 +151,7 @@ function RunningLead({
 }) {
   return (
     <LeadRow icon={icon}>
-      <Text as="span" {...ELLIPSIS} {...MONO_LABEL}>
+      <Text as="span" {...ELLIPSIS} {...LABEL}>
         {running.length === 1 ? running[0]!.label : `${running.length} running`}
       </Text>
       <Text
@@ -487,7 +487,7 @@ function SessionWorkingCard({
     </Box>
   ) : (
     <LeadRow icon={icon}>
-      <Text as="span" {...ELLIPSIS} {...MONO_LABEL}>
+      <Text as="span" {...ELLIPSIS} {...LABEL}>
         {working ? "Working" : "Tasks"}
       </Text>
     </LeadRow>
