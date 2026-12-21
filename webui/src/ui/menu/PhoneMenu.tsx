@@ -38,6 +38,7 @@ type Node = { row: Row } | { separator: string } | { content: ReactNode; key: st
 
 interface Place {
   left: number
+  width: number
   maxHeight: number
   top?: number
   bottom?: number
@@ -45,12 +46,15 @@ interface Place {
 
 /** Below the button when it fits, else above (or the roomier side); the right edge sits on the button's, kept inside the screen. */
 function place(rect: DOMRect, height: number): Place {
-  const left = Math.min(Math.max(rect.right - WIDTH, INSET), window.innerWidth - WIDTH - INSET)
+  // At least as wide as the button, never wider than the screen.
+  const width = Math.min(Math.max(WIDTH, rect.width), window.innerWidth - 2 * INSET)
+  const left = Math.min(Math.max(rect.right - width, INSET), window.innerWidth - width - INSET)
   const below = window.innerHeight - rect.bottom - GAP - INSET
   const above = rect.top - GAP - INSET
-  if (height <= below || below >= above) return { left, top: rect.bottom + GAP, maxHeight: below }
+  if (height <= below || below >= above)
+    return { left, width, top: rect.bottom + GAP, maxHeight: below }
   // Anchored by its bottom edge, so a submenu swap grows upward and the panel keeps its place.
-  return { left, bottom: window.innerHeight - rect.top + GAP, maxHeight: above }
+  return { left, width, bottom: window.innerHeight - rect.top + GAP, maxHeight: above }
 }
 
 /** The phone menu: an anchored popover over a light dim, with submenus swapped into the same panel. */
@@ -252,6 +256,7 @@ export function PhoneMenu({ trigger, items, onClosed, onOpenChange, closeSignal 
               onClick={(e) => e.stopPropagation()}
               position="absolute"
               w={`${WIDTH}px`}
+              maxW="calc(100vw - 16px)"
               p="1"
               overflowY="auto"
               bg="surface.raised"
@@ -309,9 +314,27 @@ export function PhoneMenu({ trigger, items, onClosed, onOpenChange, closeSignal 
                     _highlighted={{ bg: "surface" }}
                     _active={{ bg: "surface" }}
                   >
-                    <Text as="span">{r.label}</Text>
+                    <Text
+                      as="span"
+                      {...(r.inlineHint
+                        ? {
+                            minW: "0",
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                          }
+                        : {})}
+                    >
+                      {r.label}
+                    </Text>
                     {(r.disabled && r.disabledReason ? r.disabledReason : r.hint) && (
-                      <Text as="span" fontSize="xs" fontWeight="400" color="text.muted">
+                      <Text
+                        as="span"
+                        fontSize="xs"
+                        fontWeight="400"
+                        color="text.muted"
+                        {...(r.inlineHint ? { flex: "none", whiteSpace: "nowrap" } : {})}
+                      >
                         {r.disabled && r.disabledReason ? r.disabledReason : r.hint}
                       </Text>
                     )}

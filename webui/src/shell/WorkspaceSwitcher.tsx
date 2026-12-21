@@ -91,7 +91,6 @@ export function WorkspaceSwitcher({
   onNew: () => void
   onManage: () => void
 }) {
-  const activeNeeds = workspaces.find((w) => w.name === active)?.needs_you
   return (
     <Box px="2" pb="2" display="flex" alignItems="center" gap="1">
       <Box flex="1" minW="0">
@@ -146,25 +145,7 @@ export function WorkspaceSwitcher({
               <Box as="span" overflow="hidden" textOverflow="ellipsis" whiteSpace="nowrap">
                 {active}
               </Box>
-              {activeNeeds ? (
-                <Box
-                  as="span"
-                  ml="auto"
-                  flex="none"
-                  color="tone.waiting.fg"
-                  fontSize="12px"
-                  fontWeight="500"
-                >
-                  {activeNeeds} needs you
-                </Box>
-              ) : null}
-              <Box
-                as="span"
-                ml={activeNeeds ? undefined : "auto"}
-                flex="none"
-                color="text.dim"
-                aria-hidden
-              >
+              <Box as="span" ml="auto" flex="none" color="text.dim" aria-hidden>
                 ▾
               </Box>
             </chakra.button>
