@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/brief"
+	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/ralphloop/notify"
 	"github.com/elentok/gx/server/epics"
 	"github.com/elentok/gx/server/ticketwrite"
@@ -112,6 +113,7 @@ func (r rootRoutes) snapshot(w http.ResponseWriter, _ *http.Request) {
 	snap.ViEscape = web.WebViEscape
 	snap.LeaderKeyMac = web.WebLeaderKeyMac
 	snap.LeaderKey = web.WebLeaderKey
+	snap.Home = config.DirsFrom(s.cfg.Env).Getenv("HOME")
 	snap.Dev = devHost{s}.devStatus()
 	snap.Workspaces, snap.NeedsYouTotal = s.workspacesWithNeedsYou()
 	snap.Held = s.workspaces.HeldKeys()

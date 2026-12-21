@@ -33,7 +33,7 @@ const PLACEHOLDER = "Message"
 
 installAgentsPageHooks()
 
-test("the header names the session, status, dir and ticket, with no model", async () => {
+test("the header names the session, dir and ticket in its subtitle, with no model and no meta line", async () => {
   render(
     [session("s-1", "p", { name: "one", dir: "/work/one", ticket: "gx:m/01" })],
     "/agents/s-1",
@@ -41,9 +41,10 @@ test("the header names the session, status, dir and ticket, with no model", asyn
     chatOf(chat()),
   )
   const header = within((await screen.findByRole("heading", { name: /one/ })).closest("header")!)
-  expect(header.getByText("Idle")).toBeTruthy()
-  expect(header.getByText("/work/one")).toBeTruthy()
-  expect(header.getByText("gx:m/01")).toBeTruthy()
+  expect(header.getByTestId("page-header-subtitle").textContent).toBe(
+    "Chat · p · /work/one · gx:m/01",
+  )
+  expect(header.queryByTestId("page-header-meta")).toBeNull()
   expect(header.queryByText("Claude CLI default")).toBeNull()
   cleanup()
   render(
@@ -71,7 +72,6 @@ test.each<[LoginHold, string, string]>([
     const { setSessions } = render([held], "/agents/s-1", true, chatOf(chat()))
     const header = within((await screen.findByRole("heading", { name: /one/ })).closest("header")!)
 
-    expect(header.getByText(label)).toBeTruthy()
     expect(header.getByRole("img", { name: label }).textContent).toBe("⏸")
     expect(await screen.findByText(line, { selector: ":not(header *)" })).toBeTruthy()
     expect(screen.queryByText("gx is driving this session. Turn on to type here.")).toBeNull()
@@ -86,7 +86,6 @@ test.each<[LoginHold, string, string]>([
     expect(
       await screen.findByText("gx is driving this session. Turn on to type here."),
     ).toBeTruthy()
-    expect(header.getByText("Idle")).toBeTruthy()
     expect(screen.queryByText(line)).toBeNull()
   },
 )
@@ -115,7 +114,7 @@ test("a hold keeps a turned-on composer off with no new button, until it ends", 
 test("the header subtitle says Chat before the project", async () => {
   render([session("s-1", "proj", { name: "one" })], "/agents/s-1", true, chatOf(chat()))
   await screen.findByRole("heading", { name: /one/ })
-  expect(screen.getByTestId("page-header-subtitle").textContent).toBe("Chat · proj")
+  expect(screen.getByTestId("page-header-subtitle").textContent).toBe("Chat · proj · /x")
 })
 
 test("an old Triage session keeps its Triage label on its Agents page and has no triage page link", async () => {

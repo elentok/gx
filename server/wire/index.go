@@ -115,6 +115,9 @@ type Snapshot struct {
 	// the handler. Empty means chords are off.
 	LeaderKeyMac string `json:"leader_key_mac,omitempty"`
 	LeaderKey    string `json:"leader_key,omitempty"`
+	// Home is the server's home directory, so the web UI can show it as "~";
+	// filled in by the handler. Empty when unknown.
+	Home string `json:"home,omitempty"`
 	// Dev is the Dev mode block; filled in by the handler.
 	Dev DevStatus `json:"dev"`
 	// Workspaces are the ordered workspaces; filled in by the handler.

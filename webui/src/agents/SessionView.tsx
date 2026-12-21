@@ -20,13 +20,13 @@ import { designHref } from "../hrefs"
 import { useDevice, useWide } from "../useWide"
 import { useKeyboardOpen } from "../page/useKeyboardOpen"
 import { Button } from "../ui/button/Button"
-import { Chip } from "../ui/chip/Chip"
 import { Modal } from "../ui/modal/Modal"
 import { PageHeader } from "../page/PageHeader"
 import { AgentChat } from "./AgentChat"
 import { AgentComposer } from "./AgentComposer"
 import { focusPrompt, useFocusRequest } from "./promptFocus"
-import { loginHoldLine, stateLabel, statusMark } from "./rules"
+import { tildePath } from "./homePath"
+import { loginHoldLine, stateLabel } from "./rules"
 import { StatusMark } from "./SessionGlyphs"
 import { SessionActions } from "./SessionActions"
 import { useAgentChatView } from "./useAgentChatView"
@@ -51,45 +51,28 @@ function SessionHeader({
   const actions = (
     <SessionActions session={s} onRemoved={() => navigate("/agents")} promote={promote} />
   )
-  const { tone } = statusMark(s)
+  const home = useSnapshotField((snap) => snap.home)
   const map = designOf(s)
   const wide = useWide()
   // With the keyboard up the header would take the height the chat needs; it returns when the keyboard closes.
   const keyboardOpen = useKeyboardOpen()
   const device = useDevice()
   const compact = keyboardOpen && device !== "desktop"
+  const parts = ["Chat", s.project, ...(wide ? [] : [stateLabel(s)]), tildePath(s.dir, home)]
+  const subtitle = (s.ticket ? [...parts, s.ticket] : parts).join(" · ")
   return (
     <Box as="header" data-mock-part="page-header" display={compact ? "none" : undefined}>
       <PageHeader
         title={s.name || s.id}
         inline={starred ? <StarMark /> : undefined}
-        subtitle={wide ? `Chat · ${s.project}` : `Chat · ${s.project} · ${stateLabel(s)}`}
+        subtitle={subtitle}
+        wrapSubtitle
         actions={
           <>
             <StatusMark session={s} />
             {map && <DesignLink map={map} />}
             {actions}
           </>
-        }
-        metaFlush={!wide}
-        meta={
-          <Box display="flex" alignItems="center" flexWrap="wrap" gap="2">
-            {wide && (
-              <Chip tone={tone} fontSize="12.5px" outlined={false}>
-                {stateLabel(s)}
-              </Chip>
-            )}
-            {wide && (
-              <Text as="span" fontSize="sm" color="text.dim">
-                {s.dir}
-              </Text>
-            )}
-            {wide && s.ticket && (
-              <Text as="span" fontSize="sm" color="text.dim">
-                {s.ticket}
-              </Text>
-            )}
-          </Box>
         }
       />
     </Box>

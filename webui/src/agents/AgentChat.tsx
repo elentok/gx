@@ -125,9 +125,12 @@ function CardSheet({
         mt="-1"
         display="flex"
         gap="2"
-        justifyContent="flex-end"
-        flexWrap="wrap"
+        alignItems="center"
       >
+        {/* Left of the buttons on the same row; it shrinks first on a phone. */}
+        <Box flex="1 1 0" minW="0" overflow="hidden" mr="auto">
+          <FooterLine session={session} />
+        </Box>
         {/* The sheet hides the Blocked banner, which is a Queue agent's other way to its screen. */}
         {((claude && error) || queuePermission) && (
           <Button emphasis="ghost" tone="muted" onClick={onScreen}>
@@ -239,21 +242,8 @@ export function AgentChat({
         )}
         {questions ? (
           open && (
-            // The sheet takes the editor's place in the composer card: the header band stays and the Chat tab goes back.
-            <Box
-              data-questions-view=""
-              data-composer-card=""
-              display="flex"
-              flexDirection="column"
-              gap="3"
-              flex="1 1 auto"
-              minH="0"
-              p="2"
-              borderRadius="box"
-              bg="surface.raised"
-              boxShadow="inset 0 0 0 1px {colors.hairline}"
-            >
-              <FooterLine session={session} />
+            // No card of its own; the marker tells Esc that the Questions view is open.
+            <Box data-questions-view="" display="contents">
               <Box data-mock-part="switch" flex="none">
                 {viewSwitch}
               </Box>

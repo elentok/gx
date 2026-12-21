@@ -173,7 +173,7 @@ test("a Queue agent's permission card has no Dismiss and no note, and sends the 
   )
 })
 
-test("an approval's sheet sits in one card with the Chat tab, and Approve and Deny are the only choices", async () => {
+test("an approval's sheet sits with the Chat tab, and Approve and Deny are the only choices", async () => {
   const card = sourceCard("permission")
   card.questions[0].options = [
     { id: "allow", label: "Approve" },
@@ -181,7 +181,7 @@ test("an approval's sheet sits in one card with the Chat tab, and Approve and De
   ]
   render(session({ queue: true }), chat({ questions: [card] }))
   await screen.findByText(/Pick one\?/)
-  const box = document.querySelector("[data-composer-card]") as HTMLElement
+  const box = document.querySelector("[data-questions-view]") as HTMLElement
   expect(within(box).getByRole("group", { name: "Questions" })).toBeTruthy()
   expect(within(box).getByRole("button", { name: "Chat" })).toBeTruthy()
   expect(within(box).getAllByRole("button", { name: /^(Approve|Deny)/ })).toHaveLength(2)

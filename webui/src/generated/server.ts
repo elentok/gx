@@ -2070,6 +2070,11 @@ export interface Snapshot {
   leader_key_mac?: string;
   leader_key?: string;
   /**
+   * Home is the server's home directory, so the web UI can show it as "~";
+   * filled in by the handler. Empty when unknown.
+   */
+  home?: string;
+  /**
    * Dev is the Dev mode block; filled in by the handler.
    */
   dev: DevStatus;
