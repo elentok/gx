@@ -157,7 +157,14 @@ under `## Spec deviations` and finish without asking. It does not block `finishe
 - A later decision wins on behaviour.
 - A difference in wording inside a `data-mock-sample` element is not a failure. Compare its layout
   and style as usual.
-- Pixel-perfect is not a goal. Report differences a person would notice.
+- Measure, do not judge by eye. For each part, record the mock's and the built page's box size,
+  padding, gap, font size and colour. Take the built numbers from the page (computed style and
+  bounding box of the part selector) and the mock's from its CSS or the `gx mock shot` PNG size. A
+  difference of more than 1px, or any different colour, label text style or icon, is a `fail`. Two
+  runs must give the same verdict for the same numbers.
+- A stale mock is the one exception. If a later commit deliberately changed the layout (name the
+  commit and its message in the result line), the difference is `fail` with `stale mock: <commit>`,
+  so a person can approve it. Never match the mock by undoing a deliberate change.
 
 ## Phone states
 

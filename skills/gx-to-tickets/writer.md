@@ -124,7 +124,11 @@ in one that blocks it.
 
 ### Styling facts
 
-- `<part>`, or a state with no parts: colours, casing, placement, tokens from the mock HTML
+- `<part>`, or a state with no parts: colours, casing, placement, tokens from the mock HTML, and
+  the numbers: width, height, padding, gap, font size, radius, row labels (short or full name) and
+  icons (a check mark, a tag). Read each from the mock's CSS (`rg -o '.{0,80}PATTERN.{0,80}' <mock>`),
+  never from a screenshot. "Colours and placement" alone is not enough: the implementer copies these
+  numbers.
 
 A part with a `data-mock-sample` element says its text is a sample, not final, never matched or asserted.
 

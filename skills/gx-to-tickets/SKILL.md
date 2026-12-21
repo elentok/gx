@@ -208,7 +208,7 @@ gxfixture scenario for every mock state; if none exists, add an implement ticket
 block every ticket that checks it. List a state only in the ticket that builds what makes it visible,
 with its fixture or seed work in that ticket or one that blocks it. Read "Fixture-unrenderable states" in `webui/e2e/CATALOG.md`: never
 list a fixture-unrenderable state in `## Mock check`. The ticket's writer adds `### Styling facts`
-there ([writer.md](writer.md)), not the plan.
+there ([writer.md](writer.md)), not the plan. Parts: [mock-parts.md](mock-parts.md).
 
 Write the plan file (YAML) in the scratchpad:
 

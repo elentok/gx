@@ -54,6 +54,7 @@ var requiredFiles = []string{
 	"gx-to-tickets/verify-planning.md",
 	"gx-to-tickets/fix-tickets.md",
 	"gx-to-tickets/retry-and-resume.md",
+	"gx-to-tickets/mock-parts.md",
 	"gx-to-tickets/splitting.md",
 	"gx-tdd/SKILL.md",
 	"gx-tdd/tests.md",

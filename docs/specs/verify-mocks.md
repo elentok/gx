@@ -40,7 +40,7 @@ under `## Spec deviations`. The verify step does the same for the whole page, on
 at a time. A look difference there is a finding and gets a fix ticket like any other finding.
 
 The rule is the one epic-page-redesign2 set: the mock wins on look (layout, spacing, sizes, colours,
-type), and later decisions win on behaviour. Pixel-perfect is not a goal.
+type), and later decisions win on behaviour. Sizes, spacing and colours are measured and compared in numbers (1px tolerance), not judged by eye.
 
 ## User Stories
 
