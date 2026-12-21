@@ -91,7 +91,7 @@ test("a live session's header holds no model", async () => {
     actions: { open: async () => ({}), fetchChat: async () => ({}) as never },
   })
   await screen.findByRole("heading", { name: "gx" })
-  expect(screen.getByTestId("page-header-meta").textContent).not.toContain("Opus")
+  expect(screen.queryByTestId("page-header-meta")?.textContent ?? "").not.toContain("Opus")
   expect(screen.getByTestId("page-header-subtitle").textContent).not.toContain("Opus")
 })
 

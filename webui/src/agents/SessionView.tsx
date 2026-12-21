@@ -67,6 +67,7 @@ function SessionHeader({
         inline={starred ? <StarMark /> : undefined}
         subtitle={subtitle}
         wrapSubtitle
+        separator
         actions={
           <>
             <StatusMark session={s} />

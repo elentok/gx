@@ -105,6 +105,14 @@ test("no subtitle, no meta renders no empty rows", () => {
   expect(queryByTestId("page-header-actions")).toBeNull()
 })
 
+test("separator draws a hairline without a meta bar, and not twice with one", () => {
+  const a = render(<PageHeader title="t" separator />)
+  expect(a.getByTestId("page-header-separator")).toBeTruthy()
+  a.unmount()
+  const b = render(<PageHeader title="t" separator meta="m" />)
+  expect(b.queryByTestId("page-header-separator")).toBeNull()
+})
+
 afterEach(() => vi.restoreAllMocks())
 
 test.each([

@@ -30,7 +30,10 @@ const implSlices = (retro?: Slices[number]["retro"]): Slices => [
   { address: "gx:a-impl", exists: true, archived: false, retro },
 ]
 
-const metaText = async () => (await screen.findByTestId("page-header-meta")).textContent
+const metaText = async () => {
+  await screen.findByTestId("page-header-separator")
+  return screen.queryByTestId("page-header-meta")?.textContent ?? ""
+}
 const agentBlock = async () =>
   within((await screen.findByText("Agent")).parentElement as HTMLElement)
 

@@ -16,6 +16,7 @@ export function PageHeader({
   inline,
   meta,
   metaFlush,
+  separator,
   wrapSubtitle,
   children,
 }: {
@@ -32,6 +33,8 @@ export function PageHeader({
   meta?: ReactNode
   /** Drops the room under the hairline, for a meta bar that has nothing to show. */
   metaFlush?: boolean
+  /** A hairline under the header when there is no meta bar (the meta bar draws its own). */
+  separator?: boolean
   /** Lets a long subtitle wrap instead of being cut off. */
   wrapSubtitle?: boolean
   children?: ReactNode
@@ -134,6 +137,13 @@ export function PageHeader({
         >
           {meta}
         </Box>
+      ) : separator ? (
+        <Box
+          data-testid="page-header-separator"
+          mt="10px"
+          borderTopWidth="1px"
+          borderColor="hairline"
+        />
       ) : null}
       {children}
     </Box>

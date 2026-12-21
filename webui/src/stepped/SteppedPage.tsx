@@ -311,17 +311,20 @@ export function SteppedPage({
               </>
             )
           }
+          separator
           meta={
-            <Box
-              display="flex"
-              flexWrap="wrap"
-              alignItems="center"
-              columnGap="3"
-              rowGap="1"
-              fontSize="12px"
-            >
-              {!wide && strip}
-            </Box>
+            !wide && strip ? (
+              <Box
+                display="flex"
+                flexWrap="wrap"
+                alignItems="center"
+                columnGap="3"
+                rowGap="1"
+                fontSize="12px"
+              >
+                {strip}
+              </Box>
+            ) : undefined
           }
           actions={
             <>
