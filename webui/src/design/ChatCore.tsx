@@ -20,6 +20,7 @@ import { sessionImageUrl } from "./sessionImages"
 import { LinkedText } from "../files/LinkedText"
 import { Markdown } from "../markdown/Markdown"
 import { useFollowScroll } from "../useFollowScroll"
+import { useBionicReading } from "../bionicReading"
 
 // The part of the chat both the Design page and the Agents page show: the scrolling messages and the working row.
 
@@ -157,6 +158,7 @@ function Entry({
   showTools: boolean
   sessionId: string
 }) {
+  const bionic = useBionicReading()
   if (m.kind === "compacted") return <Separator>Context compacted</Separator>
   if (m.kind === "interrupted") return <Separator>Turn interrupted</Separator>
   if (m.kind === "tools") {
@@ -184,7 +186,7 @@ function Entry({
         {hasImages && <ChatImageGrid images={images} sessionId={sessionId} />}
         {m.text && (
           <Box as="span" data-mock-part="chat-text" whiteSpace="pre-wrap">
-            <LinkedText>{m.text}</LinkedText>
+            <LinkedText bionic={bionic}>{m.text}</LinkedText>
           </Box>
         )}
       </Box>
@@ -192,7 +194,11 @@ function Entry({
   }
   if (m.kind === "output") return <CommandOutput text={m.text} />
   if (!m.text) return null
-  return <Markdown fontSize="base">{m.text}</Markdown>
+  return (
+    <Markdown fontSize="base" bionic={bionic}>
+      {m.text}
+    </Markdown>
+  )
 }
 
 // A run of tool calls, folded: the count in the summary, one line per call (shell commands, files) when opened.

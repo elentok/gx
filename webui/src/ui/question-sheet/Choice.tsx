@@ -1,5 +1,6 @@
 import { Box, chakra, Text } from "@chakra-ui/react"
 import { useId } from "react"
+import { BionicText } from "../../bionic/BionicText"
 import { Markdown } from "../../markdown/Markdown"
 
 export function Choice({
@@ -10,6 +11,7 @@ export function Choice({
   on,
   recommended,
   radius = "control",
+  bionic = false,
   onClick,
 }: {
   label: string
@@ -22,6 +24,8 @@ export function Choice({
   recommended: boolean
   /** A preview question's rows are as round as the sheet. */
   radius?: "control" | "box"
+  /** Bolds the start of each word of the label and the consequence. The caller decides; Choice reads no preference. */
+  bionic?: boolean
   onClick: () => void
 }) {
   const dim = on ? "surface" : "text.dim"
@@ -59,7 +63,7 @@ export function Choice({
     >
       <Box display="flex" alignItems="center" gap="2">
         {letter && <Text as="span">{letter}</Text>}
-        <Markdown inline flex="1" fontSize="base" id={`${uid}-label`}>
+        <Markdown inline bionic={bionic} flex="1" fontSize="base" id={`${uid}-label`}>
           {label}
         </Markdown>
         {id && (
@@ -80,7 +84,7 @@ export function Choice({
       </Box>
       {consequence && (
         <Text as="span" id={`${uid}-consequence`} fontSize="sm" fontWeight="normal" color={dim}>
-          {consequence}
+          <BionicText on={bionic}>{consequence}</BionicText>
         </Text>
       )}
     </chakra.button>

@@ -85,7 +85,7 @@ function setup(
   fireEvent.click(screen.getByRole("button", { name: "Menu" }))
 }
 
-test("lists AFK, Vi mode, Sort, Restart server and More settings in order, then the version, with no limits", async () => {
+test("lists AFK, Vi mode, Bionic reading, Sort, Restart server and More settings in order, then the version, with no limits", async () => {
   setup({ build: "v1.2.3" }, { activeWorkspace: research })
   await screen.findByRole("menuitemcheckbox", { name: "AFK" })
   const items = [...screen.getByRole("menu").querySelectorAll('[role^="menuitem"]')].map((el) =>
@@ -94,6 +94,7 @@ test("lists AFK, Vi mode, Sort, Restart server and More settings in order, then 
   expect(items).toEqual([
     "AFK",
     "Vi mode",
+    "Bionic reading",
     "Sort & group · research›",
     "Restart server",
     "More settings...",
@@ -186,6 +187,17 @@ test("the Vi mode item flips this browser's setting", async () => {
   expect(localStorage.getItem("gx.vi-mode")).toBe("on")
 })
 
+test("the Bionic reading item sits under Vi mode, flips this browser's setting and keeps the menu open", async () => {
+  setup({})
+  const item = await screen.findByRole("menuitemcheckbox", { name: "Bionic reading" })
+  expect(menuItems()?.slice(0, 3)).toEqual(["AFK", "Vi mode", "Bionic reading"])
+  expect(item.getAttribute("aria-checked")).toBe("false")
+  fireEvent.click(item)
+  await waitFor(() => expect(item.getAttribute("aria-checked")).toBe("true"))
+  expect(localStorage.getItem("gx.bionic-reading")).toBe("on")
+  expect(screen.getByRole("menu")).toBeTruthy()
+})
+
 const menuItems = () =>
   [...screen.getByRole("menu").querySelectorAll('[role^="menuitem"]')].map((el) =>
     el.textContent?.replace(/\s+/g, " ").trim(),
@@ -195,7 +207,7 @@ test("with a Dev checkout the Dev mode row sits under Vi mode, follows the Dev s
   const postDevFrontend = vi.fn().mockResolvedValue(undefined)
   setup({ dev: { state: "running", has_checkout: true } }, { postDevFrontend })
   const row = await screen.findByRole("menuitemcheckbox", { name: "Dev mode" })
-  expect(menuItems()?.slice(0, 3)).toEqual(["AFK", "Vi mode", "Dev mode"])
+  expect(menuItems()?.slice(0, 4)).toEqual(["AFK", "Vi mode", "Bionic reading", "Dev mode"])
   expect(row.getAttribute("aria-checked")).toBe("true")
   fireEvent.click(row)
   await waitFor(() => expect(postDevFrontend).toHaveBeenCalledWith(false))
@@ -205,7 +217,7 @@ test("on a phone the Dev mode row keeps its place and the same drawn switch as V
   setViMode(true)
   setup({ dev: { state: "running", has_checkout: true } }, {}, () => {}, true, {}, "phone")
   const row = await screen.findByRole("menuitemcheckbox", { name: "Dev mode" })
-  expect(menuItems()?.slice(0, 3)).toEqual(["AFK", "Vi mode", "Dev mode"])
+  expect(menuItems()?.slice(0, 4)).toEqual(["AFK", "Vi mode", "Bionic reading", "Dev mode"])
   const drawn = (el: Element) => [...el.querySelectorAll("[aria-hidden]")].map((n) => n.outerHTML)
   const vi = screen.getByRole("menuitemcheckbox", { name: "Vi mode" })
   expect(drawn(row).length).toBeGreaterThan(0)

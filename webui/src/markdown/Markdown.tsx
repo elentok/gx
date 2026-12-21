@@ -2,18 +2,22 @@ import { Box, type BoxProps } from "@chakra-ui/react"
 import { memo, type ReactNode, useMemo } from "react"
 import ReactMarkdown, { type Components, defaultUrlTransform } from "react-markdown"
 import remarkGfm from "remark-gfm"
+import { BionicText } from "../bionic/BionicText"
+import { rehypeBionic } from "../bionic/rehypeBionic"
 import { ticketHref } from "../hrefs"
 import { FileLink } from "../files/FileLink"
 import { useFileLinks, useFileLinksOn, useFoundFile } from "../files/FileLinkContext"
 import { MermaidDiagram } from "../files/MermaidDiagram"
 import { detectPaths } from "../files/paths"
 import { rawUrl } from "../files/rawUrl"
-import { remarkFileCandidates } from "../files/remarkCandidates"
+import { FILE_CANDIDATE, remarkFileCandidates } from "../files/remarkCandidates"
 
 const inlineElements = ["strong", "em", "del", "code", "a", "span"]
 
 const remarkPlugins = [remarkGfm]
 const remarkPluginsWithFiles = [remarkGfm, remarkFileCandidates]
+const rehypePlugins = [rehypeBionic]
+const noRehypePlugins: never[] = []
 
 const hasScheme = /^[a-z][a-z0-9+.-]*:/i
 
@@ -110,14 +114,20 @@ function ViewerLinkTarget({ href, children }: { href: string; children?: ReactNo
 function Candidate({
   path,
   line,
+  bionic = false,
   children,
 }: {
   path: string
   line?: number
+  bionic?: boolean
   children?: ReactNode
 }) {
   const found = useFoundFile(path)
-  if (!found?.path) return <>{children}</>
+  if (!found?.path) {
+    // A file-candidate span holds one text child (set by `remarkFileCandidates`); any other child stays plain on purpose.
+    if (typeof children === "string") return <BionicText on={bionic}>{children}</BionicText>
+    return <>{children}</>
+  }
   return (
     <FileLink path={found.path} line={line}>
       {children}
@@ -126,8 +136,8 @@ function Candidate({
 }
 
 function candidateProps(props: object) {
-  const p = props as { "data-file-candidate"?: string; "data-line"?: string }
-  const path = p["data-file-candidate"]
+  const p = props as { [FILE_CANDIDATE.attr]?: string; "data-line"?: string }
+  const path = p[FILE_CANDIDATE.attr]
   if (!path) return null
   return { path, line: p["data-line"] ? Number(p["data-line"]) : undefined }
 }
@@ -140,6 +150,7 @@ function buildComponents(
   card: boolean,
   onDiagramSettled: (() => void) | undefined,
   plainTicketLinks: boolean,
+  bionic: boolean,
 ): Components {
   const components: Components = {
     a: function MarkdownLink({ href, children }) {
@@ -180,7 +191,11 @@ function buildComponents(
     components.span = function MarkdownSpan({ node: _node, children, ...rest }) {
       const c = candidateProps(rest)
       if (!c) return <span {...rest}>{children}</span>
-      return <Candidate {...c}>{children}</Candidate>
+      return (
+        <Candidate {...c} bionic={bionic}>
+          {children}
+        </Candidate>
+      )
     }
     components.code = function MarkdownCode({ node: _node, children, ...rest }) {
       if (onDiagramSettled && mermaidFence.test(rest.className ?? "")) {
@@ -224,6 +239,7 @@ export const Markdown = memo(function Markdown({
   onDiagramSettled,
   card,
   plainTicketLinks,
+  bionic,
   ...box
 }: {
   children: string
@@ -236,12 +252,14 @@ export const Markdown = memo(function Markdown({
   onDiagramSettled?: () => void
   /** A hover card body: relative images show their alt text. */
   card?: boolean
+  /** Bolds the start of each word in the prose. Passed by the caller: this component never reads the preference. */
+  bionic?: boolean
 } & BoxProps) {
   // Not useFileLinks(): its value changes with every verdict batch and would re-parse every message.
   const files = useFileLinksOn()
   const components = useMemo(
-    () => buildComponents(epic, files, !!card, onDiagramSettled, !!plainTicketLinks),
-    [epic, files, card, onDiagramSettled, plainTicketLinks],
+    () => buildComponents(epic, files, !!card, onDiagramSettled, !!plainTicketLinks, !!bionic),
+    [epic, files, card, onDiagramSettled, plainTicketLinks, bionic],
   )
   return (
     <Box
@@ -297,6 +315,7 @@ export const Markdown = memo(function Markdown({
     >
       <ReactMarkdown
         remarkPlugins={files ? remarkPluginsWithFiles : remarkPlugins}
+        rehypePlugins={bionic ? rehypePlugins : noRehypePlugins}
         components={components}
         urlTransform={keepTicketAddresses}
         allowedElements={inline ? inlineElements : undefined}

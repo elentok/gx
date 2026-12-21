@@ -10,10 +10,13 @@ type MdNode = {
 // Links, code blocks and definitions keep their own text: a link target is checked by the `a` component.
 const SKIP = new Set(["link", "linkReference", "code", "definition", "html"])
 
+/** The marker on a candidate node: `prop` is the hast property, `attr` the DOM attribute React sees. */
+export const FILE_CANDIDATE = { attr: "data-file-candidate", prop: "dataFileCandidate" } as const
+
 function candidateNode(text: string, path: string, line?: number): MdNode {
   return {
     type: "fileCandidate",
-    data: { hName: "span", hProperties: { dataFileCandidate: path, dataLine: line } },
+    data: { hName: "span", hProperties: { [FILE_CANDIDATE.prop]: path, dataLine: line } },
     children: [{ type: "text", value: text }],
   }
 }
@@ -29,7 +32,7 @@ function walk(node: MdNode) {
       if (hit) {
         child.data = {
           ...child.data,
-          hProperties: { dataFileCandidate: hit.path, dataLine: hit.line },
+          hProperties: { [FILE_CANDIDATE.prop]: hit.path, dataLine: hit.line },
         }
       }
       out.push(child)

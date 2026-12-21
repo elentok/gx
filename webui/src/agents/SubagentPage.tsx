@@ -1,5 +1,7 @@
 import { Box, Link, Text } from "@chakra-ui/react"
 import { Fragment, useContext, useEffect, useState, type ReactNode } from "react"
+import { BionicText } from "../bionic/BionicText"
+import { useBionicReading } from "../bionicReading"
 import { ChatMessages } from "../design/ChatCore"
 import { WorkingRow } from "../design/WorkingRow"
 import { formatElapsed, tokenText } from "../design/taskRows"
@@ -144,6 +146,7 @@ export function SubagentPage({
   const running = sub?.status === SubagentStatusRunning
   const now = useNow(running)
   const origin = useContext(SubagentOriginContext)
+  const bionic = useBionicReading()
   if (!sub) return null
   // An archived parent shares the reason "compressed" with a compressed child; the server's
   // archived flag tells them apart. A plain gone parent has no title, a child's file holds one.
@@ -181,7 +184,11 @@ export function SubagentPage({
       <Text fontSize="xs" color="text.faint" mb="0.5">
         Prompt from the parent agent
       </Text>
-      {sub.prompt ? sub.prompt : <Text color="text.dim">Prompt not readable</Text>}
+      {sub.prompt ? (
+        <BionicText on={bionic}>{sub.prompt}</BionicText>
+      ) : (
+        <Text color="text.dim">Prompt not readable</Text>
+      )}
     </Box>
   )
   const result =
@@ -199,7 +206,7 @@ export function SubagentPage({
           <Text fontSize="xs" color="tone.done.fg">
             Result handed back to the parent
           </Text>
-          {sub.result}
+          <BionicText on={bionic}>{sub.result}</BionicText>
         </Box>
       ) : (
         <Box
@@ -214,7 +221,7 @@ export function SubagentPage({
           <Text fontSize="xs" color="text.faint">
             Last message of the stopped subagent
           </Text>
-          {sub.result}
+          <BionicText on={bionic}>{sub.result}</BionicText>
         </Box>
       )
     ) : null

@@ -9,6 +9,7 @@ import type {
   SessionInfo,
   SessionRoundCard,
 } from "../generated/server"
+import { setBionicReading } from "../bionicReading"
 import { appRoutes } from "../routes"
 import { renderThemed } from "../ui/render"
 import type { FetchChat } from "./chat"
@@ -163,6 +164,44 @@ test("each entry kind renders", async () => {
   expect(screen.queryByText(/tool call/)).toBeNull()
   expect(screen.getByText("Context compacted")).toBeTruthy()
   expect(screen.getByText("Earlier messages hidden")).toBeTruthy()
+})
+
+test("bionic reading bolds replies and prompts, leaves the rest plain, and flips live", async () => {
+  renderChat(
+    [session()],
+    okChat(
+      chatOf([
+        msg({ text: "Hello wonderful world" }),
+        msg({ role: "person", kind: "prompt", text: "please continue working" }),
+        msg({ role: "person", kind: "command", text: "/gx-design" }),
+        subagentTools("Explore"),
+        msg({ kind: "output", text: "output words here" }),
+        msg({ kind: "compacted" }),
+        msg({ kind: "interrupted" }),
+      ]),
+    ),
+  )
+  await screen.findByRole("link", { name: "Find auth ↗" })
+  const text = () => document.body.textContent
+  const off = text()
+  const offHtml = document.body.innerHTML
+  const spans = (el: Element) => el.querySelectorAll("[data-bionic]").length
+  expect(spans(document.body)).toBe(0)
+
+  act(() => setBionicReading(true))
+  const [prompt, command] = document.querySelectorAll('[data-mock-part="chat-text"]')
+  expect(spans(document.querySelector("p")!)).toBeGreaterThan(0)
+  expect(spans(prompt!)).toBeGreaterThan(0)
+  expect(spans(command!)).toBeGreaterThan(0)
+  expect(spans(screen.getByRole("link", { name: "Find auth ↗" }).parentElement!)).toBe(0)
+  expect(spans(screen.getByTestId("command-output"))).toBe(0)
+  expect(spans(screen.getByText("Context compacted"))).toBe(0)
+  expect(spans(screen.getByText("Turn interrupted"))).toBe(0)
+  expect(text()).toBe(off)
+  expect(document.body.querySelector("strong, b")).toBeNull()
+
+  act(() => setBionicReading(false))
+  expect(document.body.innerHTML).toBe(offHtml)
 })
 
 test("an interrupted message renders as a Turn interrupted separator", async () => {

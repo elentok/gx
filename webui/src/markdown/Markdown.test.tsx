@@ -2,6 +2,7 @@ import { act } from "@testing-library/react"
 import { useState } from "react"
 import { describe, expect, it } from "vitest"
 import { FileLinkProvider } from "../files/FileLinkContext"
+import { LinkedText } from "../files/LinkedText"
 import type { FileResolver } from "../files/resolve"
 import { stubResolver } from "../files/stubResolver.testutil"
 import { viewerHref } from "../files/viewerUrl"
@@ -100,6 +101,102 @@ it("renders its h2 headings smaller when asked", () => {
   const h2 = container.querySelector("h2")
   expect(h2?.textContent).toBe("Title")
   expect(h2?.parentElement?.getAttribute("data-small-headings")).toBe("")
+})
+
+describe("bionic text", () => {
+  const md = [
+    "# Heading words",
+    "",
+    "Some *italic words* and ~~struck words~~ and [link words](https://example.com/x) here.",
+    "",
+    "**strong words** and `inline words`",
+    "",
+    "- list words",
+    "",
+    "| table words |",
+    "| --- |",
+    "| cell words |",
+    "",
+    "```",
+    "block words",
+    "```",
+    "",
+    "![image words](pic.png)",
+  ].join("\n")
+  const spansIn = (c: HTMLElement, sel: string) =>
+    Array.from(c.querySelectorAll(`${sel} [data-bionic]`))
+
+  it("renders the same output when the prop is absent or false", () => {
+    const off = renderThemed(<Markdown>{md}</Markdown>).container.innerHTML
+    const no = renderThemed(<Markdown bionic={false}>{md}</Markdown>).container.innerHTML
+    expect(no).toBe(off)
+    expect(off).not.toContain("data-bionic")
+  })
+
+  it("bolds word starts in prose, lists, tables, em, del and links, and keeps the text", () => {
+    const off = renderThemed(<Markdown>{md}</Markdown>).container
+    const { container } = renderThemed(<Markdown bionic>{md}</Markdown>)
+    expect(container.textContent).toBe(off.textContent)
+    for (const sel of ["p", "li", "td", "th", "em", "del", "a"]) {
+      expect(spansIn(container, sel).length, sel).toBeGreaterThan(0)
+    }
+    expect(container.querySelector("[data-bionic]")?.tagName).toBe("SPAN")
+    expect(container.querySelector("[data-bionic]")?.getAttribute("style")).toContain(
+      "font-weight: 600",
+    )
+    expect(container.querySelectorAll("b").length).toBe(0)
+    expect(container.querySelectorAll("strong").length).toBe(1)
+  })
+
+  it("gives a Markdown span and a LinkedText span the same inline weight", () => {
+    const md = renderThemed(<Markdown bionic>{"hello world"}</Markdown>).container
+    const linked = renderThemed(<LinkedText bionic>{"hello world"}</LinkedText>).container
+    const weight = (c: HTMLElement) =>
+      c.querySelector<HTMLElement>("[data-bionic]")?.style.fontWeight
+    expect(weight(md)).toBe("600")
+    expect(weight(linked)).toBe(weight(md))
+  })
+
+  it("leaves code, headings, strong and image alt text plain", () => {
+    const { container } = renderThemed(<Markdown bionic>{md}</Markdown>)
+    for (const sel of ["h1", "pre", "code", "strong"]) {
+      expect(spansIn(container, sel), sel).toHaveLength(0)
+    }
+    expect(container.querySelector("img")?.getAttribute("alt")).toBe("image words")
+    expect(container.querySelector("a")?.getAttribute("href")).toBe("https://example.com/x")
+  })
+
+  it("shows the split spans in an inline render", () => {
+    const { container } = renderThemed(
+      <Markdown inline bionic>
+        {"plain *italic words*"}
+      </Markdown>,
+    )
+    expect(container.querySelectorAll("[data-bionic]").length).toBeGreaterThan(1)
+    expect(container.textContent).toBe("plain italic words")
+  })
+
+  it("keeps a found path plain and linked, and splits and/or and a missing path", async () => {
+    const { resolver } = stubResolver(["src/a.ts"])
+    const text = "See src/a.ts and and/or nope/x.ts here"
+    const off = renderThemed(
+      <FileLinkProvider resolver={resolver}>
+        <Markdown>{text}</Markdown>
+      </FileLinkProvider>,
+    ).container
+    const { container } = renderThemed(
+      <FileLinkProvider resolver={resolver}>
+        <Markdown bionic>{text}</Markdown>
+      </FileLinkProvider>,
+    )
+    await act(async () => {})
+    expect(container.textContent).toBe(off.textContent)
+    const link = container.querySelector("a")
+    expect(link?.textContent).toBe("src/a.ts")
+    expect(link?.querySelector("[data-bionic]")).toBeNull()
+    const bold = Array.from(container.querySelectorAll("[data-bionic]")).map((s) => s.textContent)
+    expect(bold).toContain("no")
+  })
 })
 
 describe("file links", () => {

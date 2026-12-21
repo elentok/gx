@@ -1,5 +1,7 @@
 import { Box, chakra, Text } from "@chakra-ui/react"
 import { useState } from "react"
+import { BionicText } from "../../bionic/BionicText"
+import { useBionicReading } from "../../bionicReading"
 import { NoteBox } from "../../design/NoteBox"
 import { Markdown } from "../../markdown/Markdown"
 import { Button } from "../button/Button"
@@ -38,6 +40,7 @@ export function Question({
   /** Set on an Option preview card: declines the whole call so the person can talk about it first. */
   onChatAbout?: () => void
 }) {
+  const bionic = useBionicReading()
   const huh = mode === "round"
   const notes = mode !== "plain"
   const [noteOpen, setNoteOpen] = useState(!!answer.note)
@@ -65,6 +68,7 @@ export function Question({
         id={lettered && !preview ? c.id : undefined}
         consequence={preview ? c.description : c.consequence}
         radius={preview ? "box" : undefined}
+        bionic={bionic && lettered}
         on={on}
         recommended={card.recommended === c.id}
         onClick={() => {
@@ -113,7 +117,11 @@ export function Question({
         fontSize={big ? "title" : "subtitle"}
         fontWeight="600"
       >{`${nameOf(card)} - ${card.title}`}</Markdown>
-      {card.body && <Markdown fontSize={big ? "lg" : "md"}>{card.body}</Markdown>}
+      {card.body && (
+        <Markdown bionic={bionic} fontSize={big ? "lg" : "md"}>
+          {card.body}
+        </Markdown>
+      )}
       {card.links && card.links.length > 0 && (
         <Box display="flex" flexWrap="wrap" gap="2">
           {card.links.map((l) => (
@@ -139,7 +147,7 @@ export function Question({
         <>
           {card.note && (
             <Text fontSize="xs" color="text.dim">
-              {card.note}
+              <BionicText on={bionic}>{card.note}</BionicText>
             </Text>
           )}
           <PromptBox

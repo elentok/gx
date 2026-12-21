@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react"
 import { MemoryRouter, useLocation } from "react-router"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
+import { setBionicReading } from "../bionicReading"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import type { FollowUpList, FollowUpResult, FollowUpRow } from "../generated/followuplist"
 import { renderThemed } from "../ui/render"
@@ -119,6 +120,7 @@ afterEach(() => {
   cleanup()
   vi.useRealTimers()
   sessionStorage.clear()
+  setBionicReading(false)
 })
 
 test("groups show in order with counts and an empty group is hidden", async () => {
@@ -191,6 +193,15 @@ test("the asking detail shows the question, its consequences and a disabled Send
     d.getByText("A note, or an answer other than the recommended one, starts a new judge."),
   ).toBeTruthy()
   expect(d.getByRole<HTMLButtonElement>("button", { name: "Send answer" }).disabled).toBe(true)
+})
+
+test("with the bionic switch on, the asking detail's option labels are split", async () => {
+  setBionicReading(true)
+  renderPage(async () => everything())
+  await advance(0)
+  const first = within(detail()).getAllByRole("button", { pressed: false })[0]
+  expect(first.querySelector("[data-bionic]")).toBeTruthy()
+  expect(first.textContent).toContain("Yes")
 })
 
 test.each([

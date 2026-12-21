@@ -24,6 +24,7 @@ import { showToast } from "../ui/toaster"
 import { postDevFrontend as defaultPostDevFrontend, useDev } from "../dev"
 import { DevDetails } from "../dev/DevPopover"
 import { DEV_LOOK } from "../dev/DevPill"
+import { setBionicReading, useBionicReading } from "../bionicReading"
 import { setViMode, useViMode } from "../vimode"
 import { postWorkspace } from "../workspaces/postWorkspace"
 import { viewOfWorkspace } from "../workspaces/sidebarModel"
@@ -107,6 +108,7 @@ export function GearMenu({
   const { cert } = useCert()
   const afk = snapshot?.afk ?? false
   const viMode = useViMode()
+  const bionicReading = useBionicReading()
   const devOn = dev.state !== "off"
   const toggle = (label: string, value: string, on: boolean, flip: () => void): MenuEntry => ({
     kind: "checkbox",
@@ -171,6 +173,9 @@ export function GearMenu({
         items={[
           toggle("AFK", "afk", afk, () => toggleAfk(afk)),
           toggle("Vi mode", "vimode", viMode, () => setViMode(!viMode)),
+          toggle("Bionic reading", "bionic-reading", bionicReading, () =>
+            setBionicReading(!bionicReading),
+          ),
           ...(dev.has_checkout
             ? [toggle("Dev mode", "devmode", devOn, () => guarded(postDevFrontend(!devOn)))]
             : []),

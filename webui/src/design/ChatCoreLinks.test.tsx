@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { AgentChat } from "../agents/AgentChat"
 import { useAgentChatView } from "../agents/useAgentChatView"
 import { FileLinkProvider } from "../files/FileLinkContext"
+import { LinkedText } from "../files/LinkedText"
 import type { ResolveBase } from "../files/resolve"
 import { stubResolver } from "../files/stubResolver.testutil"
 import type { SessionInfo } from "../generated/server"
@@ -63,6 +64,46 @@ function GrowingPage({
     </FileLinkProvider>
   )
 }
+
+describe("bionic LinkedText", () => {
+  const text = "look at server/files/handler.go and and/or nope/x.go now"
+
+  it("renders the same output when the prop is absent or false", async () => {
+    const { resolver } = stubResolver(["server/files/handler.go"])
+    const html = (el: React.ReactElement) => {
+      const { container } = renderThemed(
+        <FileLinkProvider resolver={resolver}>{el}</FileLinkProvider>,
+      )
+      return container.innerHTML
+    }
+    expect(html(<LinkedText bionic={false}>{text}</LinkedText>)).toBe(
+      html(<LinkedText>{text}</LinkedText>),
+    )
+  })
+
+  it("splits the text between links, keeps found paths plain, and keeps the text", async () => {
+    const { resolver } = stubResolver(["server/files/handler.go"])
+    const { container } = renderThemed(
+      <FileLinkProvider resolver={resolver}>
+        <LinkedText bionic>{text}</LinkedText>
+      </FileLinkProvider>,
+    )
+    await settle()
+    expect(container.textContent).toBe(text)
+    const link = container.querySelector("a")
+    expect(link?.textContent).toBe("server/files/handler.go")
+    expect(link?.querySelector("[data-bionic]")).toBeNull()
+    const bold = Array.from(container.querySelectorAll("[data-bionic]")).map((s) => s.textContent)
+    expect(bold).toContain("lo")
+    expect(bold).toContain("no")
+  })
+
+  it("splits text with no path hits", () => {
+    const { container } = renderThemed(<LinkedText bionic>{"just words"}</LinkedText>)
+    expect(container.textContent).toBe("just words")
+    expect(container.querySelectorAll("[data-bionic]")).toHaveLength(2)
+  })
+})
 
 describe("file links in the chat", () => {
   it("links found paths in text, tool lines, prompts and commands, and nothing in output", async () => {

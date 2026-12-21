@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { useState } from "react"
 import { afterEach, describe, expect, test, vi } from "vitest"
+import { setBionicReading } from "../bionicReading"
 import type { SessionRoundCard } from "../generated/server"
 import { NO_SIDEBAR_SWIPE_ATTR } from "../shell/useSidebarSwipe"
 import { typeInLargeEditor } from "../ui/expandable-text/testing"
@@ -35,6 +36,19 @@ test("an options row shows letter, label, muted id and the consequence line", ()
   const rows = screen.getAllByRole("button", { pressed: false })
   expect(rows[0].textContent).toBe("AFirstalphaShips today")
   expect(rows[1].textContent).toBe("BSecondbeta")
+})
+
+test("with the bionic switch on, the sheet's option rows are split", () => {
+  setBionicReading(true)
+  renderThemed(
+    <QuestionSheet
+      round={[card({ kind: "options", options: [{ id: "alpha", label: "First one" }] })]}
+      answers={{}}
+      onAnswers={() => {}}
+    />,
+  )
+  expect(document.querySelector("[data-answer] [data-bionic]")).toBeTruthy()
+  setBionicReading(false)
 })
 
 test("yes-no buttons read Yes and No with the consequence under them", () => {

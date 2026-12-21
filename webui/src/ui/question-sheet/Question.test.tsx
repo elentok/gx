@@ -1,5 +1,6 @@
-import { act, cleanup, fireEvent, screen, within } from "@testing-library/react"
-import { afterEach, expect, test, vi } from "vitest"
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { afterEach, describe, expect, test, vi } from "vitest"
+import { setBionicReading } from "../../bionicReading"
 import { FileLinkProvider } from "../../files/FileLinkContext"
 import { stubResolver } from "../../files/stubResolver.testutil"
 import { renderThemed as render } from "../render"
@@ -173,4 +174,92 @@ test("Huh? shows only when the card is a printed round", () => {
   cleanup()
   show(options(), { mode: "notes" })
   expect(screen.queryByRole("button", { name: "Huh?" })).toBeNull()
+})
+
+describe("bionic reading", () => {
+  const card = (extra: Partial<QuestionCard> = {}) =>
+    options({
+      title: "Pick one",
+      context: "Context line",
+      body: "Body words here",
+      options: [
+        { id: "a", label: "Alpha word", consequence: "Ships today" },
+        { id: "b", label: "Beta" },
+      ],
+      ...extra,
+    })
+  const bold = (el: Element) => el.querySelectorAll("[data-bionic]").length
+  const withSwitch = (on: boolean, c: QuestionCard, props = {}) => {
+    setBionicReading(on)
+    return render(
+      <Question card={c} answer={{}} onChange={vi.fn()} onPicked={vi.fn()} {...props} />,
+    ).container
+  }
+  afterEach(() => setBionicReading(false))
+
+  test("with the switch on, the body, option labels and descriptions are split; the rest stays plain", async () => {
+    const c = withSwitch(true, card({ links: [{ label: "Mock words", url: "https://x.y/z" }] }))
+    await waitFor(() => expect(c.querySelector("p [data-bionic]")).toBeTruthy())
+    expect(c.querySelector("p [data-bionic]")?.closest("p")?.textContent).toBe("Body words here")
+    const alpha = c.querySelector("[data-answer]") as HTMLElement
+    // The name comes from the label element; it holds the full label text. (jsdom spaces the spans of a computed name.)
+    const label = document.getElementById(alpha.getAttribute("aria-labelledby") as string)
+    expect(label?.textContent).toBe("Alpha word")
+    expect(alpha.querySelector("[id$=-label] [data-bionic]")).toBeTruthy()
+    expect(alpha.querySelector("[id$=-consequence] [data-bionic]")).toBeTruthy()
+    expect(bold(screen.getByRole("button", { name: "Huh?" }))).toBe(0)
+    expect(bold(screen.getByText("Context line"))).toBe(0)
+    expect(bold(screen.getByText(/Pick one/))).toBe(0)
+    expect(bold(screen.getByRole("link", { name: /Mock words/ }))).toBe(0)
+    expect(bold(screen.getByRole("button", { name: /Note on question/ }))).toBe(0)
+  })
+
+  test("textContent is the same on and off, and with it off nothing is split", () => {
+    const off = withSwitch(false, card()).textContent
+    expect(bold(document.body)).toBe(0)
+    cleanup()
+    expect(withSwitch(true, card()).textContent).toBe(off)
+  })
+
+  test("a yes-no card's Yes and No rows stay plain", () => {
+    withSwitch(true, { label: "1", title: "Go?", kind: "yes-no", yes: "Go ahead", no: "Stop here" })
+    for (const row of screen.getAllByRole("button", { pressed: false })) expect(bold(row)).toBe(0)
+  })
+
+  test("the note line of a free-text card is split", () => {
+    withSwitch(true, { label: "1", title: "Say", kind: "text", note: "Some note words" })
+    const note = document.querySelector("[data-bionic]")?.parentElement
+    expect(note?.textContent).toBe("Some note words")
+  })
+
+  test("the preview pane stays plain", () => {
+    withSwitch(
+      true,
+      card({ options: [{ id: "a", label: "Alpha", preview: "Preview words here" }] }),
+    )
+    expect(bold(screen.getByRole("region", { name: "Option preview" }))).toBe(0)
+  })
+
+  test("a found path in a body and an option label stays plain and linked; the rest is split", async () => {
+    setBionicReading(true)
+    const { resolver } = stubResolver(["a/b.go", "a/o.go"])
+    render(
+      <FileLinkProvider resolver={resolver}>
+        <Question
+          card={card({
+            body: "See a/b.go now",
+            options: [{ id: "a", label: "Use a/o.go and/or more" }],
+          })}
+          answer={{}}
+          onChange={vi.fn()}
+          onPicked={vi.fn()}
+        />
+      </FileLinkProvider>,
+    )
+    await act(async () => {})
+    const links = screen.getAllByRole("link")
+    expect(links.map((l) => l.textContent)).toEqual(["a/b.go", "a/o.go"])
+    for (const l of links) expect(bold(l)).toBe(0)
+    expect(bold(screen.getAllByRole("button")[0])).toBeGreaterThan(0)
+  })
 })

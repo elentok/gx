@@ -2,6 +2,7 @@ import { act, cleanup, screen } from "@testing-library/react"
 import type { ReactElement } from "react"
 import { afterEach, expect, test, vi } from "vitest"
 import type { SessionChatResponse, SessionInfo, SessionSubagent } from "../generated/server"
+import { setBionicReading } from "../bionicReading"
 import { SubagentOriginContext } from "../subagentOrigin"
 import { renderThemed } from "../ui/render"
 import { SubagentMissing, SubagentPage } from "./SubagentPage"
@@ -342,4 +343,17 @@ test("An unknown session's message never reads no such subagent", () => {
   renderThemed(<SubagentMissing sessionId="s-x" message="no session s-x" />)
   expect(screen.getByText("no session s-x")).toBeTruthy()
   expect(screen.queryByText(/no such subagent/)).toBeNull()
+})
+
+test("with bionic reading on, the prompt and the result box get bold word starts", () => {
+  setBionicReading(true)
+  try {
+    show(chat({ status: "done", prompt: "Find the entry point", result: "Entry point is main.go" }))
+    for (const part of ["subagent-prompt", "subagent-result"]) {
+      const box = document.querySelector(`[data-part="${part}"]`)
+      expect(box?.querySelectorAll("[data-bionic]").length).toBeGreaterThan(0)
+    }
+  } finally {
+    setBionicReading(false)
+  }
 })

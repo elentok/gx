@@ -2,11 +2,12 @@ package mockcapture
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elentok/gx/testutil"
 )
 
 func TestReadStamp(t *testing.T) {
@@ -20,15 +21,6 @@ func TestReadStamp(t *testing.T) {
 }
 
 func TestSaveStamp(t *testing.T) {
-	git := func(dir string, args ...string) {
-		t.Helper()
-		cmd := exec.Command("git", args...)
-		cmd.Dir = dir
-		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, out)
-		}
-	}
 	write := func(path string, at time.Time) {
 		t.Helper()
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -50,11 +42,9 @@ func TestSaveStamp(t *testing.T) {
 		}
 	})
 
-	root := t.TempDir()
-	git(root, "init", "-q")
+	root := testutil.TempRepo(t)
 	write(filepath.Join(root, "webui/src/a.ts"), now.Add(-time.Hour))
-	git(root, "add", ".")
-	git(root, "commit", "-q", "-m", "one")
+	testutil.CommitAll(t, root, "one")
 
 	t.Run("fresh build is stamped", func(t *testing.T) {
 		write(filepath.Join(root, "webui/dist/index.html"), now)
