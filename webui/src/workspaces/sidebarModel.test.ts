@@ -956,12 +956,12 @@ describe("sort and group view", () => {
     ])
   })
 
-  it("Needs you rows come before Starred rows, then the rest", () => {
+  it("Needs you + Starred come first, then Needs you, then Starred, then the rest", () => {
     const rows = [
       row("p:a", { name: "a" }),
       row("p:s", { name: "b", starred: true }),
-      row("p:n", { name: "z", section: SectionNeedsYou }),
-      row("p:ns", { name: "y", section: SectionNeedsYou, starred: true }),
+      row("p:n", { name: "c", section: SectionNeedsYou }),
+      row("p:ns", { name: "z", section: SectionNeedsYou, starred: true }),
     ]
     const v = view({ needs_you_on_top: true, starred_on_top: true })
     expect(keys(build(v, rows).rows)).toEqual(["p:ns", "p:n", "p:s", "p:a"])

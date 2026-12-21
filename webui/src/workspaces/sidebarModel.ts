@@ -425,14 +425,17 @@ interface Sortable<T> {
 }
 
 /**
- * Rows go by group (when grouped), then by the on-top switches (Needs you before Starred), then
- * by the sort. Array.sort is stable, so ties keep server order. Nested lists pass grouped=false.
+ * Rows go by group (when grouped), then by the on-top switches (Needs you + Starred, Needs you,
+ * Starred, the rest), then by the sort. Array.sort is stable, so ties keep server order. Nested lists pass grouped=false.
  */
 function sortBy<T>(view: WorkspaceView, entries: Sortable<T>[], grouped = true): T[] {
   const byName = (a: Sortable<T>, b: Sortable<T>) =>
     a.name.toLowerCase().localeCompare(b.name.toLowerCase())
-  const onTop = (e: Sortable<T>) =>
-    view.needs_you_on_top && e.needsYou ? 0 : view.starred_on_top && e.starred ? 1 : 2
+  const onTop = (e: Sortable<T>) => {
+    const needs = view.needs_you_on_top && e.needsYou
+    const star = view.starred_on_top && e.starred
+    return needs && star ? 0 : needs ? 1 : star ? 2 : 3
+  }
   const byGroup = (a: Sortable<T>, b: Sortable<T>) => {
     if (!grouped) return 0
     if (view.group === WorkspaceGroupProject)
