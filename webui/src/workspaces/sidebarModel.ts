@@ -276,7 +276,7 @@ function judgeRows(list: FollowUpList | undefined, byProject: boolean): JudgeRow
 const lower = (s: string) => s.toLowerCase()
 
 /**
- * The By project sort's groups in order: each project's judge rows, then its epics. A project with
+ * The By project sort's groups in order: each project's epics, then its judge rows. A project with
  * judge rows and no other row still has a group.
  */
 export function projectGroups({ rows, judges }: Pick<Sidebar, "rows" | "judges">) {

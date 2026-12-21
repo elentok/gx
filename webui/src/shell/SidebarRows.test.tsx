@@ -967,7 +967,7 @@ test("By project: headers name projects, line 2 is the status alone, judge rows 
   expect(headerOf(busy)).toBeNull()
 })
 
-test("By status: headers name statuses, line 2 is the project alone, judge rows sit above the groups", async () => {
+test("By status: headers name statuses, line 2 is the project alone, judge rows sit below the groups under their own header", async () => {
   sortSetup("status")
   const blog = await body().findByRole("link", { name: /Blog/ })
   expect(textOf(blog)).toBe("Blogp")
@@ -980,7 +980,7 @@ test("By status: headers name statuses, line 2 is the project alone, judge rows 
   expect(headerOf(loner)).not.toBeNull()
   const queued = body().getByRole("link", { name: /1 follow-up waiting for blog/ })
   expect(textOf(queued)!.endsWith("1 failed·Queued·p")).toBe(true)
-  expect(headerOf(queued)).toBeNull()
+  expect(headerOf(queued)).toBe("Follow-ups")
   fireEvent.click(body().getByRole("button", { name: "On hold (2)" }))
   const busy = body().getByRole("link", { name: /Busy/ })
   expect(textOf(busy)).toBe("BusyHeld·q")

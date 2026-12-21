@@ -823,15 +823,14 @@ export function SidebarRows({
         projectGroups(model).map((g) => (
           <Fragment key={g.group}>
             <GroupHeader title={g.group} />
-            <JudgeRows judges={g.judges} />
             {g.rows.map((r) => (
               <Fragment key={r.key}>{renderRow(r)}</Fragment>
             ))}
+            <JudgeRows judges={g.judges} />
           </Fragment>
         ))
       ) : (
         <>
-          <JudgeRows judges={model.judges} />
           {model.rows.map((r, i) => (
             <Fragment key={r.key}>
               {r.group !== undefined && r.group !== model.rows[i - 1]?.group && (
@@ -840,6 +839,11 @@ export function SidebarRows({
               {renderRow(r)}
             </Fragment>
           ))}
+          {/* Under a status header they would read as part of the last group. */}
+          {model.judges.length > 0 && model.rows.some((r) => r.group !== undefined) && (
+            <GroupHeader title="Follow-ups" />
+          )}
+          <JudgeRows judges={model.judges} />
         </>
       )}
       {model.held.length > 0 && (
