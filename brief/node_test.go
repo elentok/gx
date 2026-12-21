@@ -94,3 +94,11 @@ TypeError: shell?.closeSliding is not a function
 		t.Errorf("report = %q", s)
 	}
 }
+
+func TestVitestMaxWorkers(t *testing.T) {
+	for cores, want := range map[int]int{1: 1, 4: 1, 8: 2, 12: 3, 64: 3} {
+		if got := VitestMaxWorkers(cores); got != want {
+			t.Errorf("VitestMaxWorkers(%d) = %d, want %d", cores, got, want)
+		}
+	}
+}

@@ -3,9 +3,12 @@ package brief
 import (
 	"os"
 	"path/filepath"
+	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/elentok/gx/brief"
 	"github.com/elentok/gx/cmd/cmdtest"
 	"github.com/elentok/gx/testutil"
 )
@@ -107,12 +110,12 @@ func TestBrief_NodeForcedArgs(t *testing.T) {
 	if !strings.HasPrefix(out, "brief: --reporter replaced with json\nPASS") {
 		t.Errorf("out:\n%s", out)
 	}
-	if got := strings.Join(recorded(t, vrec)[1:], " "); got != "run --reporter=json -t foo" {
+	if got := strings.Join(recorded(t, vrec)[1:], " "); got != "run --reporter=json "+vitestCap+" -t foo" {
 		t.Errorf("vitest args = %q", got)
 	}
 
 	runBriefCmd(t, repo, "vitest", "related", "src/a.ts", "src/b.ts")
-	if got := strings.Join(recorded(t, vrec)[1:], " "); got != "related --run --reporter=json src/a.ts src/b.ts" {
+	if got := strings.Join(recorded(t, vrec)[1:], " "); got != "related --run --reporter=json "+vitestCap+" src/a.ts src/b.ts" {
 		t.Errorf("vitest related args = %q", got)
 	}
 
@@ -129,7 +132,7 @@ func TestBrief_VitestWatchFalseReachesVitest(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d, out:\n%s", code, out)
 	}
-	if got := strings.Join(recorded(t, rec)[1:], " "); got != "run --reporter=json --watch=false" {
+	if got := strings.Join(recorded(t, rec)[1:], " "); got != "run --reporter=json "+vitestCap+" --watch=false" {
 		t.Errorf("vitest args = %q", got)
 	}
 }
@@ -439,5 +442,17 @@ func TestBrief_NodeUnparsedFailureFallsBackToRawHead(t *testing.T) {
 		if code != 1 || !strings.HasPrefix(out, "FAIL "+tool+": exit 1 in ") || !strings.Contains(lastLine(out), "-"+tool+".log") {
 			t.Errorf("%s: exit %d, out:\n%s", tool, code, out)
 		}
+	}
+}
+
+// vitestCap is the worker cap brief adds when the caller sets none.
+var vitestCap = "--maxWorkers=" + strconv.Itoa(brief.VitestMaxWorkers(runtime.NumCPU()))
+
+func TestBrief_VitestKeepsCallerMaxWorkers(t *testing.T) {
+	repo := testutil.TempRepo(t)
+	rec := nodeStub(t, repo, "vitest", "vitest-pass.json", 0)
+	runBriefCmd(t, repo, "vitest", "--maxWorkers=1")
+	if got := strings.Join(recorded(t, rec)[1:], " "); got != "run --reporter=json --maxWorkers=1" {
+		t.Errorf("vitest args = %q", got)
 	}
 }

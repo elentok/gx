@@ -10,7 +10,9 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -230,7 +232,18 @@ func (Vitest) Plan(_ []string, dir string, args []string) (Invocation, error) {
 			rest = rest[1:]
 		}
 	}
+	if _, set := stripFlag(rest, true, "maxWorkers"); !set {
+		argv = append(argv, "--maxWorkers="+strconv.Itoa(VitestMaxWorkers(runtime.NumCPU())))
+	}
 	return Invocation{Bin: bin, Argv: append(argv, rest...), Note: note}, nil
+}
+
+// VitestMaxWorkers is the default worker cap. Every worker loads its own test
+// environment (jsdom is about 150 MB), and several worktrees run vitest at
+// once, so vitest's default of cores - 1 workers per run exhausts memory. A
+// caller's own --maxWorkers wins.
+func VitestMaxWorkers(cores int) int {
+	return max(1, min(3, cores/4))
 }
 
 // Parse reads the test count and the failing tests from the JSON report, which
