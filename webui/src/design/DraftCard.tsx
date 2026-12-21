@@ -1,8 +1,7 @@
 import { Box } from "@chakra-ui/react"
-import { useRef, useState, type ReactNode, type Ref } from "react"
+import { useState, type ReactNode, type Ref } from "react"
 import { PROMPT_BOX_ATTR } from "../ui/expandable-text/look"
 import { ComposerImages } from "./ComposerImages"
-import { ComposerMenu } from "./ComposerMenu"
 import { StartButton } from "./StartButton"
 import type { ComposerImages as ComposerState } from "./useComposerImages"
 import type { DraftImages } from "./useDraftImages"
@@ -52,7 +51,6 @@ export function DraftCard({
   cardRef,
   imgs,
   settings,
-  onRemove,
   start,
   note,
   error,
@@ -65,8 +63,6 @@ export function DraftCard({
   imgs: DraftImages
   /** The launch picker, rendered in the band. */
   settings: ReactNode
-  /** Remove draft, in the menu; its confirm opens on the menu button. */
-  onRemove: (anchor: HTMLElement | null) => void
   start: {
     label?: string
     reason?: string
@@ -81,14 +77,9 @@ export function DraftCard({
   children: ReactNode
 }) {
   const state = useDraftComposerImages(imgs)
-  const root = useRef<HTMLDivElement | null>(null)
   return (
     <Box
-      ref={(el: HTMLDivElement | null) => {
-        root.current = el
-        if (typeof cardRef === "function") cardRef(el)
-        else if (cardRef) cardRef.current = el
-      }}
+      ref={cardRef}
       role="group"
       aria-label="Composer"
       data-composer-card=""
@@ -118,15 +109,6 @@ export function DraftCard({
         header={
           <Box display="flex" alignItems="center" gap="1" minW="0">
             {settings}
-            <Box flex="1" />
-            <ComposerMenu
-              onRemove={() =>
-                onRemove(
-                  root.current?.querySelector<HTMLElement>("button[aria-label='Composer menu']") ??
-                    null,
-                )
-              }
-            />
           </Box>
         }
         footer={

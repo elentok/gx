@@ -214,12 +214,11 @@ test("41. Phone, Design draft page", async ({ page, start }) => {
   await expect(clip).toHaveCount(1)
   await expect(d.start).toBeVisible()
   const card = page.getByRole("group", nav("Composer"))
-  const [head, slugBox, promptBox, foot, rm, s, c] = [
+  const [head, slugBox, promptBox, foot, s, c] = [
     (await page.getByRole("heading", nav("Untitled design")).boundingBox())!,
     (await d.slug.boundingBox())!,
     (await d.prompt.boundingBox())!,
     (await card.boundingBox())!,
-    (await d.menu.boundingBox())!,
     (await d.start.boundingBox())!,
     (await clip.boundingBox())!,
   ]
@@ -228,8 +227,7 @@ test("41. Phone, Design draft page", async ({ page, start }) => {
   expect(promptBox.y).toBeGreaterThanOrEqual(foot.y)
   expect(promptBox.y + promptBox.height).toBeLessThanOrEqual(foot.y + foot.height)
 
-  // The menu sits in the card's header band; the bottom row is the paperclip and Start design at its right edge.
-  expect(rm.y + rm.height).toBeLessThanOrEqual(promptBox.y)
+  // The bottom row is the paperclip and Start design at its right edge.
   expect(c.x + c.width).toBeLessThanOrEqual(s.x)
   expect(s.x + s.width).toBeLessThanOrEqual(foot.x + foot.width)
   // Natural width: the label plus the button's padding, far short of the stretched half the footer once gave it.

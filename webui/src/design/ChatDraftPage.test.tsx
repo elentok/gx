@@ -13,11 +13,11 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-/** Remove draft lives in the composer's menu now: open it and pick the row. */
+/** Remove draft lives in the header's More actions menu: open it and pick Remove. */
 async function removeDraft() {
-  await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Composer menu" })))
+  await act(async () => void fireEvent.click(screen.getByRole("button", { name: "More actions" })))
   await act(
-    async () => void fireEvent.click(await screen.findByRole("menuitem", { name: "Remove draft" })),
+    async () => void fireEvent.click(await screen.findByRole("menuitem", { name: "Remove" })),
   )
 }
 
@@ -121,11 +121,9 @@ test("Cmd+Enter does nothing while Start is blocked, and a click on blocked Star
   expect(fake.start).not.toHaveBeenCalled()
 })
 
-test("Remove draft is in the composer menu, and Start does not wrap", async () => {
+test("the composer card has no menu, and Start does not wrap", async () => {
   await mount(fakeDrafts())
-  expect(screen.queryByRole("button", { name: "Remove draft" })).toBeNull()
-  fireEvent.click(screen.getByRole("button", { name: "Composer menu" }))
-  expect(await screen.findByRole("menuitem", { name: "Remove draft" })).toBeTruthy()
+  expect(screen.queryByRole("button", { name: "Composer menu" })).toBeNull()
   expect(getComputedStyle(startButton()).whiteSpace).toBe("nowrap")
 })
 

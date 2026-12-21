@@ -24,11 +24,11 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-/** Remove draft lives in the composer's menu now: open it and pick the row. */
+/** Remove draft lives in the header's More actions menu: open it and pick Remove. */
 async function removeDraft() {
-  await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Composer menu" })))
+  await act(async () => void fireEvent.click(screen.getByRole("button", { name: "More actions" })))
   await act(
-    async () => void fireEvent.click(await screen.findByRole("menuitem", { name: "Remove draft" })),
+    async () => void fireEvent.click(await screen.findByRole("menuitem", { name: "Remove" })),
   )
 }
 
@@ -188,7 +188,7 @@ const startReason = () => {
 test("the page has its header, fields and footer, and no dialog", async () => {
   await mount(fakeDrafts())
   expect(screen.getByRole("heading", { name: "Untitled design" })).toBeTruthy()
-  for (const name of ["Rename", "Composer menu", "Start design"])
+  for (const name of ["Rename", "More actions", "Start design"])
     expect(screen.getByRole("button", { name })).toBeTruthy()
   expect(screen.getByRole("combobox", { name: "Project" })).toBeTruthy()
   expect(screen.getByRole("textbox", { name: "Epic slug" })).toBeTruthy()
@@ -268,11 +268,9 @@ test("an empty prompt or slug blocks Start with no reason text; a bad slug names
   expect(start().getAttribute("disabled")).toBeNull()
 })
 
-test("Remove draft is in the composer menu, and Start does not wrap", async () => {
+test("the composer card has no menu, and Start does not wrap", async () => {
   await mount(fakeDrafts({ slug: "My Epic", idea: "y" }))
-  expect(screen.queryByRole("button", { name: "Remove draft" })).toBeNull()
-  fireEvent.click(screen.getByRole("button", { name: "Composer menu" }))
-  expect(await screen.findByRole("menuitem", { name: "Remove draft" })).toBeTruthy()
+  expect(screen.queryByRole("button", { name: "Composer menu" })).toBeNull()
   expect(getComputedStyle(start()).whiteSpace).toBe("nowrap")
 })
 

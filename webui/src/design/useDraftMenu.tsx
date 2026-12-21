@@ -22,8 +22,8 @@ interface Options {
 }
 
 /**
- * The ⋯ menu of a draft page and its Remove action, both from the registry. The footer's Remove
- * button confirms on itself; a chord, which has no button, confirms as a modal.
+ * The ⋯ menu of a draft page, from the registry. Its Remove confirms on the menu button; the chord,
+ * which has no button, confirms as a modal.
  */
 export function useDraftMenu({ kind, id, name, empty, deleteNow, onRemoved }: Options) {
   const conn = useConnectionContext()
@@ -46,7 +46,7 @@ export function useDraftMenu({ kind, id, name, empty, deleteNow, onRemoved }: Op
       return { kind: "deleted" }
     },
   }
-  const { groups, get } = useEntityActions(
+  const { groups } = useEntityActions(
     entity,
     workspaces,
     {
@@ -60,11 +60,10 @@ export function useDraftMenu({ kind, id, name, empty, deleteNow, onRemoved }: Op
       onRemoved,
     },
   )
-  const remove = (anchor: HTMLElement | null = null) => get("remove")?.run(anchor)
   const menu: ReactNode = (
     <span ref={wrap} style={{ display: "contents" }}>
       <GxMenu trigger={<MoreActionsButton />} items={menuGroups(groups)} />
     </span>
   )
-  return { menu, remove, mark: entity.starred ? <StarMark /> : undefined }
+  return { menu, mark: entity.starred ? <StarMark /> : undefined }
 }

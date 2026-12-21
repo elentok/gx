@@ -425,7 +425,6 @@ function DraftForm({
               onChange={(edit) => patch({ launch: { ...launch, ...edit } })}
             />
           }
-          onRemove={draftMenu.remove}
           start={{
             reason,
             disabled: pending || blocked || !!banner || !!gate,

@@ -29,8 +29,6 @@ import { goto, sidebarKit, stillMotion } from "./sidebarKit"
 const draftPage = (page: Page) => ({
   brief: page.getByRole("textbox", nav("Brief")),
   start: page.getByRole("button", nav("Start chat")),
-  menu: page.getByRole("button", nav("Composer menu")),
-  remove: page.getByRole("menuitem", nav("Remove draft")),
   saveStatus: page.locator("[data-save-shown]"),
   error: page.getByRole("alert"),
 })
@@ -66,7 +64,6 @@ test("209. Chat draft page", async ({ page, start }) => {
   await goto(page, `#/chat-drafts/${claudeId}`)
   await expect(d.brief).toHaveValue("Brief of the Claude draft")
   await expect(d.start).toBeVisible()
-  await expect(d.menu).toBeVisible()
   // The ⋯ is the far-right control of the title row, right of the Title field; its items are ChatDraftPage.test.tsx's.
   // The sidebar rows have their own ⋯ buttons; the page's comes last in the document.
   const more = page.getByRole("button", nav("More actions")).last()

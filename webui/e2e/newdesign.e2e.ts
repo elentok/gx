@@ -111,7 +111,7 @@ test("26. New Design form", async ({ page, start }) => {
     const second = idOf(page)
     await expect.poll(() => exists(fixture.draftDir(second))).toBe(true)
     await designDraftHolds(fixture, second, "To be removed")
-    await clickPastToasts(page, d.menu, d.remove)
+    await clickPastToasts(page, d.more, d.remove)
     await d.remove.click()
     await page
       .getByRole("alertdialog", { name: /^Remove / })

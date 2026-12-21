@@ -295,7 +295,6 @@ function ChatDraftForm({
               onChange={editSettings}
             />
           }
-          onRemove={draftMenu.remove}
           start={{
             label: "Start chat",
             reason: startReason,

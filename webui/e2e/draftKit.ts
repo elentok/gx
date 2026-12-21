@@ -7,9 +7,9 @@ export const draftPage = (page: Page) => ({
   project: page.getByRole("combobox", nav("Project")),
   rename: page.getByRole("button", nav("Rename")),
   start: page.getByRole("button", nav("Start design")),
-  /** The card's menu button; "Remove draft" is one of its items. */
-  menu: page.getByRole("button", nav("Composer menu")),
-  remove: page.getByRole("menuitem", nav("Remove draft")),
+  /** The header's ⋯ (the page's comes last; the sidebar rows have their own); Remove is one of its items. */
+  more: page.getByRole("button", nav("More actions")).last(),
+  remove: page.getByRole("menuitem", nav("Remove")),
   /** The save icon's slot: always rendered, empty while idle. */
   saveStatus: page.locator("[data-save-shown]"),
 })
