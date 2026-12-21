@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.62.0 - 2026-12-22
+
+### Features
+
+- Turn on "Bionic reading" in the sidebar menu to bold the start of each word in chat text and question cards. It is saved per browser.
+- Run `/gx-small-task <idea>` in any chat to handle a small change without a Design. It makes a worktree, builds, checks, then merges or opens a PR.
+- New `gx worktrees add` command makes a worktree and branch from the CLI. `gx agents link-worktree` links a chat to a worktree, so its Worktree diff shows that folder.
+
+### Changes
+
+- The composer's Auto switches now appear as menu switch items.
+- The retry prompt now has clearer wording when the paused session cannot simply continue.
+- Removing a merged chat worktree now checks for a live chat first.
+
+### Fixes
+
+- The Working card no longer stays red after a failure has recovered.
+- Cancelling during the post-login check now answers correctly.
+- A Codex folder-access dialog is now re-answered.
+- Plus smaller fixes to slice arrows, sibling merges, and CLI and test tooling.
+
 ## v0.61.5 - 2026-12-21
 
 ### Changes
