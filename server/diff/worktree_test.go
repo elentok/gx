@@ -253,3 +253,65 @@ func TestWorktreeTargetLabel(t *testing.T) {
 		}
 	}
 }
+
+func link(t *testing.T, h *servertest.Harness, req wire.SessionLinkWorktreeRequest) wire.SessionResult {
+	t.Helper()
+	res, err := h.Client.Sessions.LinkWorktree(context.Background(), req)
+	if err != nil {
+		t.Fatalf("LinkWorktree(%+v): %v", req, err)
+	}
+	return res
+}
+
+func TestLinkWorktree(t *testing.T) {
+	t.Parallel()
+	h, repo, wt, base := worktreeRepo(t, "feature")
+	id := chatIn(t, h, repo, "")
+	fix := chatIn(t, h, repo, project)
+
+	for name, tc := range map[string]struct {
+		req    wire.SessionLinkWorktreeRequest
+		reason string
+	}{
+		"unknown":       {wire.SessionLinkWorktreeRequest{ID: "nope", Path: wt}, wire.ReasonSessionUnknown},
+		"queue":         {wire.SessionLinkWorktreeRequest{ID: "queue-1", Path: wt}, wire.ReasonSessionQueue},
+		"not plain":     {wire.SessionLinkWorktreeRequest{ID: fix, Path: wt}, wire.ReasonSessionNotPlain},
+		"other folder":  {wire.SessionLinkWorktreeRequest{ID: id, Path: t.TempDir()}, wire.ReasonSessionNotWorktree},
+		"relative path": {wire.SessionLinkWorktreeRequest{ID: id, Path: "feature"}, wire.ReasonSessionNotWorktree},
+	} {
+		if res := link(t, h, tc.req); !res.Refused || res.Reason != tc.reason {
+			t.Errorf("%s: result = %+v, want refused %s", name, res, tc.reason)
+		}
+	}
+
+	if res := link(t, h, wire.SessionLinkWorktreeRequest{ID: id, Path: wt}); res.Refused || res.Session.LinkedWorktree != wt {
+		t.Fatalf("link = %+v, want linked_worktree %s", res, wt)
+	}
+	got := worktree(t, h, "chat:"+id)
+	assertSnapshot(t, h, got, base, wt)
+
+	// A second link replaces the first; a link to the start folder is allowed.
+	if res := link(t, h, wire.SessionLinkWorktreeRequest{ID: id, Path: repo}); res.Refused || res.Session.LinkedWorktree != repo {
+		t.Fatalf("relink = %+v, want linked_worktree %s", res, repo)
+	}
+	if got := worktree(t, h, "chat:"+id); got.HeadSHA != base {
+		t.Errorf("head after relink = %s, want the start folder's %s", got.HeadSHA, base)
+	}
+
+	// Once the linked folder is removed the diff has no worktree; it does not fall back to the start folder.
+	link(t, h, wire.SessionLinkWorktreeRequest{ID: id, Path: wt})
+	if err := os.RemoveAll(wt); err != nil {
+		t.Fatal(err)
+	}
+	if got := worktree(t, h, "chat:"+id); got.Reason != diffwire.DiffNoWorktree {
+		t.Errorf("after worktree remove: %+v, want reason %s", got, diffwire.DiffNoWorktree)
+	}
+
+	res := link(t, h, wire.SessionLinkWorktreeRequest{ID: id, Clear: true})
+	if res.Refused || res.Session.LinkedWorktree != "" {
+		t.Fatalf("clear = %+v, want no link", res)
+	}
+	if got := worktree(t, h, "chat:"+id); got.Reason != "" {
+		t.Errorf("after clear: reason %q, want the start folder's diff", got.Reason)
+	}
+}

@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/server/broker"
+	"github.com/elentok/gx/server/chatdrafts/draftworktree"
 	"github.com/elentok/gx/server/drafthistory"
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/sessions"
@@ -48,7 +49,7 @@ type Deps struct {
 	// Manager.AddSessionWorktree behind draftworktree.AddUnused, as fields so
 	// sessions need not be built in tests.
 	CreateChat  func(sessions.WebCreateSessionRequest) (wire.SessionResult, error)
-	AddWorktree func(project, name string) (path, refusal string)
+	AddWorktree draftworktree.AddFunc
 	// ClaudeStartRefusal is Manager.ClaudeStartRefusal.
 	ClaudeStartRefusal func(harness string) (wire.SessionResult, bool)
 	// RemoveWorktree is draftworktree.Remove: it removes a worktree AddWorktree

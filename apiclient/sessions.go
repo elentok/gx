@@ -232,6 +232,14 @@ func (s *Sessions) Rename(ctx context.Context, req wire.SessionRenameRequest) (w
 	return res, err
 }
 
+// LinkWorktree links a plain chat to a worktree, or clears the link. A refusal
+// is a result (Refused set), not an error.
+func (s *Sessions) LinkWorktree(ctx context.Context, req wire.SessionLinkWorktreeRequest) (wire.SessionResult, error) {
+	var res wire.SessionResult
+	err := s.t.post(ctx, "/v1/sessions/link-worktree", req, &res)
+	return res, err
+}
+
 // Switch relaunches an Idle session's conversation with a new model and effort.
 // A refusal is a result (Refused set), not an error.
 func (s *Sessions) Switch(ctx context.Context, req wire.SessionSwitchRequest) (wire.SessionResult, error) {

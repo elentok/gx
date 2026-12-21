@@ -33,7 +33,10 @@ var Cleanup = scenario{
 	// asks at the /gx-cleanup confirm instead of finishing, so the Answer card
 	// has a question to show.
 	Behaviour: map[string]string{project + ":one-offs/01": agentfake.BehaviourAsk},
-	GitSetup:  cleanupGit,
+	// Chat makes the fake serve a plain chat, which stays live until stopped. The
+	// scenario seeds none: a test starts one in a worktree.
+	Chat:     true,
+	GitSetup: cleanupGit,
 }
 
 // oldCommit commits file on a new branch from main with an old committer

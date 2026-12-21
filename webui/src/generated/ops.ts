@@ -1769,3 +1769,25 @@ export const ReasonWebResetFailed = "web-reset-failed";
  * ReasonWebAuthenticatorResetFailed refuses a CLI authenticator reset when it could not be saved.
  */
 export const ReasonWebAuthenticatorResetFailed = "web-authenticator-reset-failed";
+
+//////////
+// source: worktrees.go
+
+/**
+ * WorktreeAddRequest is the body of POST /v1/worktrees/add behind `gx worktrees
+ * add`. Name is used as given for both the folder and the branch.
+ */
+export interface WorktreeAddRequest {
+  project: string;
+  name: string;
+}
+/**
+ * WorktreeAddResult is the payload of POST /v1/worktrees/add: the new folder's
+ * path, or a refusal. A taken name refuses with wire.ReasonSessionWorktreeExists.
+ */
+export interface WorktreeAddResult {
+  path?: string;
+  refused?: boolean;
+  reason?: string;
+  message?: string;
+}

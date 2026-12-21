@@ -640,7 +640,7 @@ func New(cfg Config) (*Server, error) {
 			if err != nil || res.Refused {
 				return diff.SessionRef{}, false
 			}
-			ref := diff.SessionRef{Dir: meta.Dir, Name: meta.Name, NoDiff: meta.HasNoShowDiff()}
+			ref := diff.SessionRef{Dir: meta.Dir, Name: meta.Name, NoDiff: meta.HasNoShowDiff(), LinkedWorktree: meta.LinkedWorktree}
 			if strings.HasPrefix(id, queue.AgentIDPrefix) {
 				ref.RunTicket = meta.RunTicket
 			}

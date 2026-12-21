@@ -3,6 +3,7 @@ package git
 import (
 	"fmt"
 	"github.com/elentok/gx/git/internal/run"
+	"os"
 	"path/filepath"
 	"strings"
 )
@@ -25,4 +26,27 @@ func GitDirs(dir string) (gitDir, commonDir string, err error) {
 		commonDir = filepath.Join(dir, commonDir)
 	}
 	return gitDir, filepath.Clean(commonDir), nil
+}
+
+// SameRepo reports whether dir is a live checkout sharing repo's object store.
+func SameRepo(repo, dir string) bool {
+	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
+		return false
+	}
+	_, want, err := GitDirs(repo)
+	if err != nil {
+		return false
+	}
+	_, got, err := GitDirs(dir)
+	if err != nil {
+		return false
+	}
+	return realPath(want) == realPath(got)
+}
+
+func realPath(p string) string {
+	if r, err := filepath.EvalSymlinks(p); err == nil {
+		return r
+	}
+	return p
 }

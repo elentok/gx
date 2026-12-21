@@ -293,6 +293,78 @@ func TestCleanupWrite_UnmergedWorktreeWithALiveSessionIsRefused(t *testing.T) {
 	}
 }
 
+func startCleanupWithChats(t *testing.T, repo string) *servertest.Harness {
+	t.Helper()
+	store := t.TempDir()
+	if err := servertest.WriteEpic(store, "proj", ""); err != nil {
+		t.Fatal(err)
+	}
+	servertest.SetProjectRepo(t, store, "proj", repo)
+	return servertest.StartWithStore(t, store, servertest.WithTestHolder())
+}
+
+func startChat(t *testing.T, h *servertest.Harness, dir string) string {
+	t.Helper()
+	res, err := h.Client.Sessions.Create(context.Background(), wire.CreateSessionRequest{Project: "proj", Dir: dir, Harness: string(agentfake.HarnessKind)})
+	if err != nil || res.Session == nil {
+		t.Fatalf("create = %+v, %v", res, err)
+	}
+	return res.Session.ID
+}
+
+func removeMerged(t *testing.T, h *servertest.Harness) ops.CleanupWriteResult {
+	t.Helper()
+	res, err := h.Client.Reads.RemoveCleanupWorktree(context.Background(), ops.CleanupWriteRequest{Project: "proj", Branch: "feature-x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
+}
+
+func TestCleanupWrite_MergedWorktreeWithALiveChatIsRefusedUntilItStops(t *testing.T) {
+	repo, wt := testutil.TempRepoWithLinkedWorktree(t, "feature-x")
+	h := startCleanupWithChats(t, repo)
+	id := startChat(t, h, wt)
+
+	if got := removeMerged(t, h); !got.Refused || got.Reason != ops.ReasonCleanupLive {
+		t.Fatalf("res = %+v", got)
+	}
+	if _, err := os.Stat(wt); err != nil {
+		t.Errorf("worktree gone: %v", err)
+	}
+	if !strings.Contains(branches(t, repo), "feature-x") {
+		t.Errorf("branch deleted")
+	}
+	if got := actionsByBranch(t, h)["feature-x"]; got != "" {
+		t.Errorf("live-chat row action = %q, want none", got)
+	}
+
+	if _, err := h.Client.Sessions.Stop(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
+	if !testutil.Poll(30*time.Second, 100*time.Millisecond, func() bool {
+		return actionsByBranch(t, h)["feature-x"] == ops.CleanupActionMergedRemove
+	}) {
+		t.Fatal("the remove action never came back after the chat stopped")
+	}
+	if got := removeMerged(t, h); got.Refused {
+		t.Fatalf("res = %+v", got)
+	}
+}
+
+func TestCleanupWrite_MergedWorktreeWithAChatRunningElsewhereIsRemoved(t *testing.T) {
+	repo, wt := testutil.TempRepoWithLinkedWorktree(t, "feature-x")
+	h := startCleanupWithChats(t, repo)
+	startChat(t, h, repo)
+
+	if got := removeMerged(t, h); got.Refused {
+		t.Fatalf("res = %+v", got)
+	}
+	if _, err := os.Stat(wt); !os.IsNotExist(err) {
+		t.Errorf("worktree folder still there: %v", err)
+	}
+}
+
 func TestCleanupRead_ChangesNothing(t *testing.T) {
 	repo, wt := testutil.TempRepoWithLinkedWorktree(t, "feature-x")
 	h := startCleanup(t, repo)

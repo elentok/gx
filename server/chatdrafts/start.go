@@ -75,9 +75,9 @@ func (c *ChatDrafts) StartWithEdit(id string, edit *ops.ChatDraftEdit) (out ops.
 	dir := d.Dir
 	made := "" // the worktree this Start made, never saved on the draft
 	if d.Folder == ops.ChatDraftFolderWorktree {
-		path, refusal := c.AddWorktree(d.Project, d.Worktree)
-		if refusal != "" {
-			return c.startFailed(d, "", wire.ReasonSessionBadRequest, refusal)
+		path, reason, message := c.AddWorktree(d.Project, d.Worktree)
+		if reason != "" {
+			return c.startFailed(d, "", reason, message)
 		}
 		dir, made = path, path
 		if HookArmed(c.ForkHookDir, HookStartFail) {
@@ -96,6 +96,7 @@ func (c *ChatDrafts) StartWithEdit(id string, edit *ops.ChatDraftEdit) (out ops.
 	res, err := c.CreateChat(sessions.WebCreateSessionRequest{
 		Project: d.Project, Dir: dir, Name: d.Name, Prompt: d.Brief, ImagePaths: images,
 		Harness: d.Harness, Model: d.Model, Effort: d.Effort, Workspace: ws,
+		MadeWorktree: made != "",
 	})
 	switch {
 	case err != nil:

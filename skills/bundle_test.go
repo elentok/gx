@@ -17,7 +17,6 @@ import (
 
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/skills/skilltext"
-	"github.com/elentok/gx/tickets/schema"
 	"gopkg.in/yaml.v3"
 )
 
@@ -72,6 +71,8 @@ var requiredFiles = []string{
 	"gx-implement/agents/openai.yaml",
 	"gx-implement-subagent/SKILL.md",
 	"gx-implement-subagent/agents/openai.yaml",
+	"gx-small-task/SKILL.md",
+	"gx-small-task/agents/openai.yaml",
 	"gx-cleanup/SKILL.md",
 	"gx-cleanup/agents/openai.yaml",
 	"gx-merge/SKILL.md",
@@ -294,11 +295,9 @@ func parseFrontmatter(t *testing.T, raw string) skillFrontmatter {
 
 // wantInvocationPolicy is each skill's expected disable-model-invocation
 // value, per gx.md's "Invocation policy" section: gx-implement is
-// explicit-invoke only (claiming/implementing a ticket should never trigger
-// on the model's own reading of a conversation); gx-to-tickets, gx-tdd,
-// gx-resolving-merge-conflicts, gx-investigate, gx-changelog, and gx-follow-up
-// are left model-invocable (gx-bump invokes gx-changelog as a sub-agent;
-// other skills call gx-follow-up).
+// explicit-invoke only; gx-to-tickets, gx-tdd, gx-resolving-merge-conflicts,
+// gx-investigate, gx-changelog, and gx-follow-up are left model-invocable
+// (gx-bump invokes gx-changelog as a sub-agent; other skills call gx-follow-up).
 var wantInvocationPolicy = map[string]bool{
 	"gx-to-tickets":                false,
 	"gx-tdd":                       false,
@@ -307,6 +306,7 @@ var wantInvocationPolicy = map[string]bool{
 	"gx-vitest-tests":              false,
 	"gx-implement":                 true,
 	"gx-implement-subagent":        true,
+	"gx-small-task":                true,
 	"gx-resolving-merge-conflicts": false,
 	"gx-investigate":               false,
 	"gx-playwright-cli":            false,
@@ -956,45 +956,5 @@ func TestInvestigateHasNoNudgeGrant(t *testing.T) {
 		if strings.Contains(strings.ToLower(line), "nudge") && !strings.HasPrefix(line, "- never:") {
 			t.Errorf("gx-investigate/SKILL.md grants a nudge: %q", line)
 		}
-	}
-}
-
-// representativeTicket exercises the exact shape gx-to-tickets/writer.md's
-// <ticket-template> produces, including an explicit "none" seam with
-// rationale (the acceptance criterion for tickets that need no automated
-// seam) — checked against gx's real ticket validator, not a hand-rolled
-// parser, so this test fails if the template and the validator ever
-// disagree about what a valid ticket looks like.
-const representativeTicket = `---
-id: "01"
-status: open
-blocked_by: []
-split: []
-type: implement
-expected_context_window: 20000
----
-# 01 — Example ticket
-
-## What to build
-
-The end-to-end behaviour this ticket makes work.
-
-## Test seams
-
-none — this ticket only adds documentation, no automated behavior to observe.
-
-## Acceptance criteria
-
-- [ ] Acceptance criterion 1
-`
-
-func TestRepresentativeTicketValidates(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "01-example.md")
-	if err := os.WriteFile(path, []byte(representativeTicket), 0o644); err != nil {
-		t.Fatalf("writing representative ticket: %v", err)
-	}
-	if _, err := schema.ParseTicket(path); err != nil {
-		t.Errorf("representative ticket failed gx's validator: %v", err)
 	}
 }

@@ -12,6 +12,9 @@ import (
 	"time"
 
 	"github.com/elentok/gx/cleanupscan"
+	"github.com/elentok/gx/server/sessions"
+	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/tickets"
@@ -139,6 +142,55 @@ func TestKeepCleanupScenario_MergingTheEpicRemovesALeftoverIterationWorktree(t *
 	}
 	r.Gx(t, "server", "epics", "merge", "demo:keep-epic")
 	r.waitWorktreeGone(t, path, "after the epic merge")
+	r.Stop(t)
+}
+
+// mergedWtAction is the report's action for the merged-wt row.
+func (r *running) mergedWtAction(t *testing.T) string {
+	t.Helper()
+	var rep ops.CleanupReport
+	r.Web(t).Get(t, "/v1/cleanup?project="+project, &rep)
+	for _, w := range rep.Worktrees {
+		if w.Branch == "merged-wt" {
+			return w.Action
+		}
+	}
+	t.Fatalf("no merged-wt row in %+v", rep.Worktrees)
+	return ""
+}
+
+// Large: a live chat in a real worktree could be lost to the merged remove, which needs the real server, git and a chat process.
+func TestCleanupScenario_MergedWorktreeWithALiveChatCannotBeRemovedUntilItStops(t *testing.T) {
+	t.Parallel()
+	r := start(t, "cleanup")
+	wt := filepath.Join(r.Repo(), ".worktrees", "merged-wt")
+	var created wire.SessionResult
+	r.Web(t).PostInto(t, "/v1/sessions/create", wire.CreateSessionRequest{Project: project, Dir: wt}, &created)
+	if created.Refused || created.Session == nil || created.Session.ID == "" {
+		t.Fatalf("create chat: %+v", created)
+	}
+	if got := r.mergedWtAction(t); got != "" {
+		t.Errorf("action with a live chat = %q, want none", got)
+	}
+	body := ops.CleanupWriteRequest{Project: project, Branch: "merged-wt"}
+	if data, ok := r.Web(t).Try(t, "/v1/cleanup/remove-worktree", body); ok || !strings.Contains(data, ops.ReasonCleanupLive) {
+		t.Fatalf("remove with a live chat = %s, want refusal %s", data, ops.ReasonCleanupLive)
+	}
+	// The web stop wants the row's state token, which the snapshot's row gives.
+	for _, s := range r.Snapshot(t).Sessions {
+		if s.ID == created.Session.ID {
+			r.Web(t).Post(t, "/v1/sessions/stop", wire.SessionTargetsRequest{Targets: []wire.SessionTarget{{ID: s.ID, State: sessions.SessionRowToken(s)}}})
+		}
+	}
+	if !testutil.Poll(30*time.Second, 200*time.Millisecond, func() bool {
+		return r.mergedWtAction(t) == ops.CleanupActionMergedRemove
+	}) {
+		t.Fatalf("action after the chat stopped = %q, want %q", r.mergedWtAction(t), ops.CleanupActionMergedRemove)
+	}
+	r.Web(t).Post(t, "/v1/cleanup/remove-worktree", body)
+	if r.worktreeListed(t, wt) {
+		t.Errorf("worktree still listed after the remove:\n%s", r.worktrees(t))
+	}
 	r.Stop(t)
 }
 

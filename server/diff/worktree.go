@@ -3,8 +3,6 @@ package diff
 import (
 	"cmp"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/elentok/gx/git"
@@ -28,6 +26,8 @@ type SessionRef struct {
 	// RunTicket is the address of the ticket a Queue agent is running; empty
 	// for every other chat.
 	RunTicket string
+	// LinkedWorktree is the folder a person linked to the chat; it replaces Dir.
+	LinkedWorktree string
 }
 
 // Worktree serves GET /v1/diff/worktree?project=&target=<kind>:<id>.
@@ -45,7 +45,7 @@ func (d *Diff) Worktree(w http.ResponseWriter, r *http.Request) {
 	}
 	targetLabel := d.targetLabel(kind, id)
 	tg, reason := d.resolveTarget(project, repo, kind, id)
-	if reason == "" && !sameRepo(repo, tg.dir) {
+	if reason == "" && !git.SameRepo(repo, tg.dir) {
 		reason = diffwire.DiffNoWorktree
 	}
 	if reason != "" {
@@ -99,7 +99,9 @@ func (d *Diff) resolveTarget(project, repo, kind, id string) (target, string) {
 		case ref.NoDiff:
 			return target{}, diffwire.DiffNoDiff
 		}
-		return target{dir: ref.Dir}, ""
+		// A linked worktree replaces the start folder; once it is gone the diff
+		// has no worktree (Worktree and Comments check the folder with SameRepo).
+		return target{dir: cmp.Or(ref.LinkedWorktree, ref.Dir)}, ""
 	case "design":
 		p, err := d.DesignWorktree(project, id)
 		if err != nil || p == "" {
@@ -138,7 +140,7 @@ func (d *Diff) ticketTarget(project, repo, address string, needRun bool) (target
 	if base, ok := d.Run(addr.String()); ok && base != "" {
 		return target{dir: dir, base: base, baseName: cmp.Or(blocker, addr.Epic)}, ""
 	}
-	if needRun || !sameRepo(repo, dir) {
+	if needRun || !git.SameRepo(repo, dir) {
 		return none, diffwire.DiffNoWorktree
 	}
 	if blockerBranch != "" {
@@ -186,30 +188,6 @@ func stackedOn(project string, epics []tickets.Epic, epic tickets.Epic, tk ticke
 }
 
 func short(sha string) string { return sha[:min(7, len(sha))] }
-
-// sameRepo reports whether dir is a live checkout sharing repo's object store,
-// where the snapshot objects would be found.
-func sameRepo(repo, dir string) bool {
-	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
-		return false
-	}
-	_, want, err := git.GitDirs(repo)
-	if err != nil {
-		return false
-	}
-	_, got, err := git.GitDirs(dir)
-	if err != nil {
-		return false
-	}
-	return realPath(want) == realPath(got)
-}
-
-func realPath(p string) string {
-	if r, err := filepath.EvalSymlinks(p); err == nil {
-		return r
-	}
-	return p
-}
 
 // currentBranch is dir's branch, or "" on a detached HEAD: git prints "HEAD" or
 // the lookup fails.

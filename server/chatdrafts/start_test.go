@@ -1,6 +1,7 @@
 package chatdrafts
 
 import (
+	"cmp"
 	"errors"
 	"io"
 	"log/slog"
@@ -76,6 +77,7 @@ type startRig struct {
 	chats     atomic.Int32
 	worktrees atomic.Int32
 	wtRefusal string
+	wtReason  string
 	stateDir  string
 	// removed lists the paths RemoveWorktree was called with; keep and removeErr
 	// set what it answers.
@@ -103,12 +105,12 @@ func newStartRig(t *testing.T) *startRig {
 			r.reqMu.Unlock()
 			return r.createRes()
 		},
-		AddWorktree: func(project, name string) (string, string) {
+		AddWorktree: func(project, name string) (string, string, string) {
 			r.worktrees.Add(1)
 			if r.wtRefusal != "" {
-				return "", r.wtRefusal
+				return "", cmp.Or(r.wtReason, wire.ReasonSessionBadRequest), r.wtRefusal
 			}
-			return "/wt/" + name, ""
+			return "/wt/" + name, "", ""
 		},
 		RemoveWorktree: func(project, name, path string) (bool, error) {
 			r.removeMu.Lock()
@@ -339,10 +341,10 @@ func TestStart_AnOldRecordWithAWorktreePathLoadsAndMakesANewWorktree(t *testing.
 func TestStart_WorktreeFailureKeepsTheDraftAndMakesNoChat(t *testing.T) {
 	t.Parallel()
 	r := newStartRig(t)
-	r.wtRefusal = "branch exists"
+	r.wtRefusal, r.wtReason = "branch exists", wire.ReasonSessionWorktreeExists
 	d := r.draft(t, ops.ChatDraft{Folder: ops.ChatDraftFolderWorktree, Worktree: "wt"})
 	res, _ := r.c.Start(d.ID)
-	if !res.Refused || res.Message != "branch exists" {
+	if !res.Refused || res.Message != "branch exists" || res.Reason != wire.ReasonSessionWorktreeExists {
 		t.Fatalf("start = %+v", res)
 	}
 	got, err := r.c.store.Get(d.ID)

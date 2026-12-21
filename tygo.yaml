@@ -201,6 +201,7 @@ packages:
       - sliceorder.go
       - statspins.go
       - webinfo.go
+      - worktrees.go
     type_mappings:
       time.Time: "string"
       json.RawMessage: "unknown"

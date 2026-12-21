@@ -26,6 +26,7 @@ const (
 	ReasonSessionNameTaken      = "name-taken"
 	ReasonSessionQueue          = "queue-session"
 	ReasonSessionNotPlain       = "not-plain-session"
+	ReasonSessionNotWorktree    = "not-a-worktree"
 	// ReasonSessionFirstPromptPending refuses Send next while gx still holds the first prompt.
 	ReasonSessionFirstPromptPending = "first-prompt-pending"
 	// ReasonSessionNextSlash refuses a join with a Next prompt when either text is a slash command.
@@ -36,10 +37,10 @@ const (
 	ReasonSessionNoCard = "no-card"
 	// ReasonSessionBadName is ops.AddRefusedBadName, so the public contract has one value.
 	ReasonSessionBadName = "bad-name"
-	// ReasonSessionCodexV1 refuses a Codex Design whose writer or own model is a
-	// v1 multi-agent model: gx would read its writers' state wrong. The result
-	// names the Role and the Model.
+	// ReasonSessionCodexV1 refuses a Codex Design whose writer or own model is a v1 multi-agent model; the result names the Role and the Model.
 	ReasonSessionCodexV1 = "codex-v1-model"
+	// ReasonSessionWorktreeExists refuses a taken worktree name (folder or branch); only that, as the skill retries on it.
+	ReasonSessionWorktreeExists = "worktree-exists"
 )
 
 // SessionResult.Role of a ReasonSessionCodexV1 refusal.
@@ -62,6 +63,13 @@ type SessionSwitchRequest struct {
 type SessionRenameRequest struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+}
+
+// SessionLinkWorktreeRequest is the body of POST /v1/sessions/link-worktree.
+type SessionLinkWorktreeRequest struct {
+	ID    string `json:"id"`
+	Path  string `json:"path,omitempty"`
+	Clear bool   `json:"clear,omitempty"`
 }
 
 // SessionNoticeRequest is the body of POST /v1/sessions/dismiss-notice.
@@ -95,8 +103,7 @@ type AutoAdvanceRequest struct {
 	Off   bool   `json:"off,omitempty"`
 }
 
-// AutoQueueRequest is the body of POST /v1/sessions/auto-queue. State is the
-// web's session state token.
+// AutoQueueRequest is the body of POST /v1/sessions/auto-queue; State is the web token.
 type AutoQueueRequest struct {
 	ID    string `json:"id"`
 	State string `json:"state,omitempty"`
@@ -139,17 +146,14 @@ const (
 	SubagentCallNoRecord = "no_record"
 )
 
-// SessionChatImage is one image of a chat message. ID names the saved image
-// the serve route returns; Placeholder is set instead when the file is outside
-// the session's images folder or gone.
+// SessionChatImage is one image of a chat message. ID names the saved image the
+// serve route returns; Placeholder is set when the file is outside the images folder or gone.
 type SessionChatImage struct {
 	ID          string `json:"id,omitempty"`
 	Placeholder bool   `json:"placeholder,omitempty"`
 }
 
-// SessionTranscriptResponse locates a session's conversation file. Harness
-// and ConversationID are the session's own, so they are set even when Found is
-// false.
+// SessionTranscriptResponse locates a session's conversation file. Harness and ConversationID are set even when Found is false.
 type SessionTranscriptResponse struct {
 	Harness        string `json:"harness"`
 	ConversationID string `json:"conversation_id"`
@@ -159,10 +163,9 @@ type SessionTranscriptResponse struct {
 
 // SessionChatResponse is the visible messages of a session's newest
 // conversation. ConversationID changes after a /clear. Unsupported marks a
-// session of a harness that has no chat; its Messages stay empty. Truncated
-// says earlier messages were cut to fit maxChatMessages. Questions holds the
-// cards the person has not answered, among them a Grilling round the agent
-// ended its last turn with; Next is the run-end line of that turn.
+// harness with no chat; its Messages stay empty. Truncated says earlier messages
+// were cut to fit maxChatMessages. Questions holds the cards the person has not
+// answered, among them a Grilling round; Next is the run-end line of that turn.
 type SessionChatResponse struct {
 	ConversationID string               `json:"conversation_id"`
 	Messages       []SessionChatMessage `json:"messages"`
@@ -187,8 +190,7 @@ type SessionChatResponse struct {
 	// Archived marks a Codex conversation whose rollout is a .jsonl.zst: the
 	// messages stay empty until the archive route decodes it.
 	Archived bool `json:"archived,omitempty"`
-	// Subagent is the header of the page a read with subagent= answers; absent
-	// without it. Messages, Current and Others then belong to the subagent.
+	// Subagent is the page header of a read with subagent=; Messages, Current and Others then belong to it.
 	Subagent *subagent.SessionSubagent `json:"subagent,omitempty"`
 }
 

@@ -114,8 +114,8 @@ func postCheckout(t *testing.T, f rigs.DesignsFixture, script string) string {
 func refusedStart(t *testing.T, f rigs.DesignsFixture, id string) string {
 	t.Helper()
 	res := post(t, f, "start", ops.ChatDraftReadRequest{ID: id})
-	if !res.Refused || res.Started != "" || res.Reason != wire.ReasonSessionBadRequest {
-		t.Fatalf("start = %+v, want a bad-request refusal", res)
+	if !res.Refused || res.Started != "" || res.Reason != wire.ReasonSessionWorktreeExists {
+		t.Fatalf("start = %+v, want a %s refusal", res, wire.ReasonSessionWorktreeExists)
 	}
 	if got := post(t, f, "read", ops.ChatDraftReadRequest{ID: id}).Draft; got == nil || got.StartError != res.Message {
 		t.Fatalf("draft = %+v, want %q saved", got, res.Message)

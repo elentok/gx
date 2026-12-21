@@ -33,13 +33,13 @@ type WebCreateSessionRequest struct {
 	// tier's. Effort needs a Model.
 	Model  string `json:"model,omitempty"`
 	Effort string `json:"effort,omitempty"`
-	// ImagePaths are server-side image files pasted before the prompt. Never
-	// read from a request body.
-	ImagePaths []string `json:"-"`
+	// ImagePaths (server-side image files pasted before the prompt) and
+	// MadeWorktree (a Dir gx made for this chat) are never read from a body.
+	ImagePaths   []string `json:"-"`
+	MadeWorktree bool     `json:"-"`
 }
 
-// SessionCreateWeb is sessionCreateWrite for the web mux. A body with any
-// other field is refused, not dropped.
+// SessionCreateWeb is sessionCreateWrite for the web mux; unknown body fields are refused.
 func (mg *Manager) SessionCreateWeb(w http.ResponseWriter, r *http.Request) {
 	var req WebCreateSessionRequest
 	dec := json.NewDecoder(r.Body)
@@ -57,8 +57,7 @@ func (mg *Manager) SessionCreateWeb(w http.ResponseWriter, r *http.Request) {
 	wire.WriteJSON(w, res)
 }
 
-// CheckProjectDir returns a refusal when project is not configured or a
-// non-empty dir is neither its root nor one of its worktrees; nil means ok.
+// CheckProjectDir refuses an unconfigured project or a dir that is not its root or a worktree; nil means ok.
 func (mg *Manager) CheckProjectDir(project, dir string) (*wire.SessionResult, error) {
 	list, err := mg.projects.ListWorktrees()
 	if err != nil {
@@ -97,13 +96,14 @@ func (mg *Manager) CreateWebSession(req WebCreateSessionRequest) (wire.SessionRe
 		return *refusal, nil
 	}
 	res, err := mg.CreateSession(wire.CreateSessionRequest{
-		Project:  req.Project,
-		Dir:      req.Dir,
-		Worktree: req.Worktree,
-		Name:     req.Name,
-		Prompt:   prompt,
-		Tier:     req.Tier,
-		Harness:  req.Harness,
+		Project:      req.Project,
+		Dir:          req.Dir,
+		Worktree:     req.Worktree,
+		Name:         req.Name,
+		Prompt:       prompt,
+		Tier:         req.Tier,
+		Harness:      req.Harness,
+		MadeWorktree: req.MadeWorktree,
 	}, SessionCtx{Model: req.Model, Effort: req.Effort, ImagePaths: req.ImagePaths, webChat: true})
 	if err == nil && res.Session != nil && req.Workspace != "" && mg.workspaces != nil {
 		// An unknown name is refused by SetMember and the chat stays in Default.

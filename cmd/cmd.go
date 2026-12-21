@@ -30,6 +30,7 @@ import (
 	skillscmd "github.com/elentok/gx/cmd/skills"
 	"github.com/elentok/gx/cmd/term"
 	"github.com/elentok/gx/cmd/tui"
+	"github.com/elentok/gx/cmd/worktreeadd"
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/logger"
@@ -268,7 +269,7 @@ Run without a command to open the status UI.`,
 		agentcmd.NewDesigns(d.agentDeps()),
 		claudecmd.New(d.claudeDeps()),
 		codexcmd.New(d.codexDeps()),
-		tui.NewWorktrees(d.tuiDeps(), gitops.WorktreeCommands(d.gitopsDeps())...),
+		tui.NewWorktrees(d.tuiDeps(), append(gitops.WorktreeCommands(d.gitopsDeps()), worktreeadd.New(d.Env))...),
 		gitops.NewPush(d.gitopsDeps()),
 		tui.NewStatus(d.tuiDeps()),
 		tui.NewLog(d.tuiDeps()),

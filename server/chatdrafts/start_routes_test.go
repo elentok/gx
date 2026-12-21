@@ -46,6 +46,9 @@ func TestChatDraftStart_SourceFolderRunsInTheSourcesDir(t *testing.T) {
 	if dir, _ := meta["dir"].(string); !sameDir(dir, src.Dir) {
 		t.Errorf("dir = %v, want %s", meta["dir"], src.Dir)
 	}
+	if meta["made_worktree"] == true {
+		t.Errorf("made_worktree = true for a source folder, want unmarked")
+	}
 	if meta["model"] != "opus" || meta["effort"] != "high" || meta["first_prompt"] != "do the thing" || meta["name"] != "child" {
 		t.Errorf("meta = %+v", meta)
 	}
@@ -101,6 +104,9 @@ func TestChatDraftStart_WorktreeFolderRunsInANewWorktree(t *testing.T) {
 	})
 	if !found {
 		t.Errorf("worktrees = %+v, missing %s", all, dir)
+	}
+	if meta["made_worktree"] != true {
+		t.Errorf("made_worktree = %v, want true", meta["made_worktree"])
 	}
 }
 

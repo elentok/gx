@@ -2624,6 +2624,7 @@ export const ReasonSessionNotDesign = "not-design-session";
 export const ReasonSessionNameTaken = "name-taken";
 export const ReasonSessionQueue = "queue-session";
 export const ReasonSessionNotPlain = "not-plain-session";
+export const ReasonSessionNotWorktree = "not-a-worktree";
 /**
  * ReasonSessionFirstPromptPending refuses Send next while gx still holds the first prompt.
  */
@@ -2645,15 +2646,17 @@ export const ReasonSessionNoCard = "no-card";
  */
 export const ReasonSessionBadName = "bad-name";
 /**
- * ReasonSessionCodexV1 refuses a Codex Design whose writer or own model is a
- * v1 multi-agent model: gx would read its writers' state wrong. The result
- * names the Role and the Model.
+ * ReasonSessionCodexV1 refuses a Codex Design whose writer or own model is a v1 multi-agent model; the result names the Role and the Model.
  */
 export const ReasonSessionCodexV1 = "codex-v1-model";
 /**
+ * ReasonSessionWorktreeExists refuses a taken worktree name (folder or branch); only that, as the skill retries on it.
+ */
+export const ReasonSessionWorktreeExists = "worktree-exists";
+/**
  * Refusal reasons of the interactive-session writes.
  */
-export type ReasonSession = typeof ReasonSessionBadRequest | typeof ReasonSessionUnknownHarness | typeof ReasonSessionHarnessMissing | typeof ReasonSessionUnknown | typeof ReasonSessionLive | typeof ReasonSessionNotLive | typeof ReasonSessionNotIdle | typeof ReasonSessionNoAction | typeof ReasonSessionDirGone | typeof ReasonSessionNoResume | typeof ReasonSessionNotDesign | typeof ReasonSessionNameTaken | typeof ReasonSessionQueue | typeof ReasonSessionNotPlain | typeof ReasonSessionFirstPromptPending | typeof ReasonSessionNextSlash | typeof ReasonSessionNotDeliveryCard | typeof ReasonSessionNoCard | typeof ReasonSessionBadName | typeof ReasonSessionCodexV1;
+export type ReasonSession = typeof ReasonSessionBadRequest | typeof ReasonSessionUnknownHarness | typeof ReasonSessionHarnessMissing | typeof ReasonSessionUnknown | typeof ReasonSessionLive | typeof ReasonSessionNotLive | typeof ReasonSessionNotIdle | typeof ReasonSessionNoAction | typeof ReasonSessionDirGone | typeof ReasonSessionNoResume | typeof ReasonSessionNotDesign | typeof ReasonSessionNameTaken | typeof ReasonSessionQueue | typeof ReasonSessionNotPlain | typeof ReasonSessionNotWorktree | typeof ReasonSessionFirstPromptPending | typeof ReasonSessionNextSlash | typeof ReasonSessionNotDeliveryCard | typeof ReasonSessionNoCard | typeof ReasonSessionBadName | typeof ReasonSessionCodexV1 | typeof ReasonSessionWorktreeExists;
 export const CodexRoleWorker = "worker";
 export const CodexRoleDesign = "design";
 /**
@@ -2677,6 +2680,14 @@ export interface SessionSwitchRequest {
 export interface SessionRenameRequest {
   id: string;
   name: string;
+}
+/**
+ * SessionLinkWorktreeRequest is the body of POST /v1/sessions/link-worktree.
+ */
+export interface SessionLinkWorktreeRequest {
+  id: string;
+  path?: string;
+  clear?: boolean;
 }
 /**
  * SessionNoticeRequest is the body of POST /v1/sessions/dismiss-notice.
@@ -2712,8 +2723,7 @@ export interface AutoAdvanceRequest {
   off?: boolean;
 }
 /**
- * AutoQueueRequest is the body of POST /v1/sessions/auto-queue. State is the
- * web's session state token.
+ * AutoQueueRequest is the body of POST /v1/sessions/auto-queue; State is the web token.
  */
 export interface AutoQueueRequest {
   id: string;
@@ -2765,18 +2775,15 @@ export const SubagentCallNoRecord = "no_record";
  */
 export type SubagentCall = typeof SubagentCallRunning | typeof SubagentCallFinished | typeof SubagentCallNoRecord;
 /**
- * SessionChatImage is one image of a chat message. ID names the saved image
- * the serve route returns; Placeholder is set instead when the file is outside
- * the session's images folder or gone.
+ * SessionChatImage is one image of a chat message. ID names the saved image the
+ * serve route returns; Placeholder is set when the file is outside the images folder or gone.
  */
 export interface SessionChatImage {
   id?: string;
   placeholder?: boolean;
 }
 /**
- * SessionTranscriptResponse locates a session's conversation file. Harness
- * and ConversationID are the session's own, so they are set even when Found is
- * false.
+ * SessionTranscriptResponse locates a session's conversation file. Harness and ConversationID are set even when Found is false.
  */
 export interface SessionTranscriptResponse {
   harness: string;
@@ -2787,10 +2794,9 @@ export interface SessionTranscriptResponse {
 /**
  * SessionChatResponse is the visible messages of a session's newest
  * conversation. ConversationID changes after a /clear. Unsupported marks a
- * session of a harness that has no chat; its Messages stay empty. Truncated
- * says earlier messages were cut to fit maxChatMessages. Questions holds the
- * cards the person has not answered, among them a Grilling round the agent
- * ended its last turn with; Next is the run-end line of that turn.
+ * harness with no chat; its Messages stay empty. Truncated says earlier messages
+ * were cut to fit maxChatMessages. Questions holds the cards the person has not
+ * answered, among them a Grilling round; Next is the run-end line of that turn.
  */
 export interface SessionChatResponse {
   conversation_id: string;
@@ -2829,8 +2835,7 @@ export interface SessionChatResponse {
    */
   archived?: boolean;
   /**
-   * Subagent is the header of the page a read with subagent= answers; absent
-   * without it. Messages, Current and Others then belong to the subagent.
+   * Subagent is the page header of a read with subagent=; Messages, Current and Others then belong to it.
    */
   subagent?: SessionSubagent;
 }
@@ -3407,16 +3412,15 @@ export interface ModelAlias {
   latest?: string;
 }
 /**
- * SessionModelsResponse is the model list of a session's harness, in the
- * harness's order. Refreshing is true while a background read is still running.
+ * SessionModelsResponse is the model list of a session's harness, in its order.
+ * Refreshing is true while a background read is still running.
  */
 export interface SessionModelsResponse {
   models: SessionModelRow[];
   aliases: ModelAlias[];
   refreshing: boolean;
   /**
-   * DefaultModel is the resolved id of the model a launch with no model runs
-   * (Claude's "default" row, Codex's isDefault row); empty when unknown.
+   * DefaultModel is the resolved id a launch with no model runs; empty when unknown.
    */
   default_model: string;
   /**
@@ -3425,8 +3429,7 @@ export interface SessionModelsResponse {
   default_effort: string;
 }
 /**
- * SessionInfo is an interactive session on the wire: everything the Agents
- * tab shows.
+ * SessionInfo is an interactive session on the wire: all the Agents tab shows.
  */
 export interface SessionInfo {
   id: string;
@@ -3444,15 +3447,13 @@ export interface SessionInfo {
    */
   design?: boolean;
   /**
-   * Flow is the Flow the session runs ("design" or "triage"); empty for a
-   * plain session. FlowKey is the identity it runs on: a Design's map
-   * address, a Triage's project name.
+   * Flow is the Flow the session runs ("design" or "triage"); empty for a plain session.
+   * FlowKey is the identity it runs on: a Design's map address, a Triage's project name.
    */
   flow?: string;
   flow_key?: string;
   /**
-   * FixOf marks a Fix agent: the address of the ticket it fixes, or the bare
-   * project name for a failed migration.
+   * FixOf marks a Fix agent: the ticket address it fixes, or the bare project name for a failed migration.
    */
   fix_of?: string;
   /**
@@ -3473,6 +3474,14 @@ export interface SessionInfo {
    * session with a Flow and a builder session are never marked.
    */
   show_diff_dir?: boolean;
+  /**
+   * OwnWorktree is the chat's own worktree folder: set for a plain chat gx made a worktree for.
+   */
+  own_worktree?: string;
+  /**
+   * LinkedWorktree is the worktree folder a person linked to the chat.
+   */
+  linked_worktree?: string;
   /**
    * WaitingLabel is the Queue row's check-lock label (see checkWaitingLabel).
    */

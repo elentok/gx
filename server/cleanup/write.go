@@ -158,6 +158,15 @@ func (c *Cleanup) actLocked(root, branch string, withWorktree bool) (ops.Cleanup
 	case row.DeleteMode == cleanupscan.DeleteNone:
 		return refuse(ops.ReasonCleanupNotMerged, "the branch is no longer proven merged"), nil
 	}
+	if withWorktree {
+		live, err := c.liveSessionIn(row.Path)
+		if err != nil {
+			return ops.CleanupWriteResult{}, err
+		}
+		if live != "" {
+			return refuse(ops.ReasonCleanupLive, "session "+live+" is live in the worktree"), nil
+		}
+	}
 	repo, err := git.FindRepo(root)
 	if err != nil {
 		return ops.CleanupWriteResult{}, err

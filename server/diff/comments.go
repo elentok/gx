@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/server/diffcomments"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/diffwire"
@@ -74,7 +75,7 @@ func (d *Diff) commentLabel(project, repo string, t commentTarget) string {
 	case "epic", "refs":
 		return t.id
 	}
-	if tg, reason := d.resolveTarget(project, repo, t.kind, t.id); reason == "" && sameRepo(repo, tg.dir) {
+	if tg, reason := d.resolveTarget(project, repo, t.kind, t.id); reason == "" && git.SameRepo(repo, tg.dir) {
 		if branch := currentBranch(tg.dir); branch != "" {
 			return branch
 		}

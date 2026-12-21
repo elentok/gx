@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/brief"
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/ralphloop/notify"
+	"github.com/elentok/gx/server/chatdrafts/draftworktree"
 	"github.com/elentok/gx/server/epics"
 	"github.com/elentok/gx/server/ticketwrite"
 	"github.com/elentok/gx/server/webauth"
@@ -39,6 +40,8 @@ func (r rootRoutes) routes() []wire.Route {
 		{Pattern: "POST /v1/restart", Handler: r.restartWrite, Web: wire.WebWrite},
 		{Pattern: "POST /v1/notify/send", Handler: r.notifySend},
 		{Pattern: "POST /v1/notify/test", Handler: r.notifyTest},
+		// Socket only: the worktree-add skill runs on the socket, so no web variant.
+		{Pattern: "POST /v1/worktrees/add", Handler: draftworktree.Handler(func() draftworktree.AddFunc { return addWorktree(r.s) })},
 	}
 }
 

@@ -561,7 +561,29 @@ func (w *Web) Post(t *testing.T, path string, body any) {
 // Try posts once and reports whether the server took the write; data is the response.
 func (w *Web) Try(t *testing.T, path string, body any) (data string, ok bool) {
 	t.Helper()
-	raw, _ := json.Marshal(body)
+	status, raw := w.post(t, path, body)
+	var out struct {
+		Refused bool `json:"refused"`
+	}
+	err := json.Unmarshal(raw, &out)
+	return fmt.Sprintf("%d: %s", status, raw), err == nil && status == http.StatusOK && !out.Refused
+}
+
+// PostInto sends a write like Try and decodes the response body into into. It fails on a non-200 status or a body that does not decode.
+func (w *Web) PostInto(t *testing.T, path string, body, into any) {
+	t.Helper()
+	status, raw := w.post(t, path, body)
+	if status != http.StatusOK {
+		t.Fatalf("POST %s: %d: %s", path, status, raw)
+	}
+	if err := json.Unmarshal(raw, into); err != nil {
+		t.Fatalf("POST %s: decode %s: %v", path, raw, err)
+	}
+}
+
+func (w *Web) post(t *testing.T, path string, body any) (status int, raw []byte) {
+	t.Helper()
+	raw, _ = json.Marshal(body)
 	req, err := http.NewRequest(http.MethodPost, w.origin+path, strings.NewReader(string(raw)))
 	if err != nil {
 		t.Fatal(err)
@@ -574,11 +596,7 @@ func (w *Web) Try(t *testing.T, path string, body any) (data string, ok bool) {
 	}
 	defer resp.Body.Close()
 	raw, _ = io.ReadAll(resp.Body)
-	var out struct {
-		Refused bool `json:"refused"`
-	}
-	err = json.Unmarshal(raw, &out)
-	return fmt.Sprintf("%d: %s", resp.StatusCode, raw), err == nil && resp.StatusCode == http.StatusOK && !out.Refused
+	return resp.StatusCode, raw
 }
 
 // WaitSnapshot polls the snapshot over web until ok, and returns that snapshot.

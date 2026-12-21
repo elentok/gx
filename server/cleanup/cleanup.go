@@ -190,6 +190,8 @@ func worktreeAction(wt cleanupscan.WorktreeScan, live bool) string {
 	switch {
 	case wt.Branch == "":
 		return ""
+	case wt.Path != "" && live:
+		return ""
 	case wt.DeleteMode != cleanupscan.DeleteNone && wt.Path == "":
 		return ops.CleanupActionMergedDelete
 	case wt.DeleteMode != cleanupscan.DeleteNone:
