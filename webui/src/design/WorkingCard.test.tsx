@@ -437,7 +437,7 @@ test("details lines per kind", () => {
   ).toBeUndefined()
 })
 
-test("only a label that is the command itself is set in the code font", () => {
+test("row labels use the standard font, even when the label is the command itself", () => {
   expanded()
   renderThemed(
     <WorkingCard
@@ -448,7 +448,7 @@ test("only a label that is the command itself is set in the code font", () => {
     />,
   )
   const font = (label: string) => getComputedStyle(screen.getByTitle(label)).fontFamily
-  expect(font("make test")).toContain("mono")
+  expect(font("make test")).not.toContain("mono")
   expect(font("Read the glossary")).not.toContain("mono")
 })
 

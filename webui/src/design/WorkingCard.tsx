@@ -157,7 +157,6 @@ function RunningLead({
       <Text
         as="span"
         fontSize="xs"
-        fontFamily="mono"
         color="text.dim"
         whiteSpace="nowrap"
         css={{ fontVariantNumeric: "tabular-nums" }}
@@ -208,8 +207,6 @@ function TaskRow({
   const details = subagent ? undefined : taskDetails(task, now)
   const blockCommand = task.kind === "shell" || task.kind === "call" ? task.command : undefined
   const expandable = !!details || !!blockCommand
-  // With no description, the server sends the start of the command as the label.
-  const labelIsCode = !!task.command?.startsWith(task.label)
   const line = (
     <>
       <KindIcon task={task} />
@@ -217,12 +214,7 @@ function TaskRow({
         {subagent ? (
           <SubagentName task={task} sessionId={sessionId} />
         ) : (
-          <Text
-            as="span"
-            {...ELLIPSIS}
-            fontFamily={labelIsCode ? "mono" : undefined}
-            title={task.label}
-          >
+          <Text as="span" {...ELLIPSIS} title={task.label}>
             {task.label}
           </Text>
         )}
