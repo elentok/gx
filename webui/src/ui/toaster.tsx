@@ -28,7 +28,7 @@ export interface ToastSpec {
   id?: string
   /** Stays until the close button or code removes it. */
   persistent?: boolean
-  /** Buttons under the text; each click also dismisses the toast. */
+  /** Buttons under the text, then a Dismiss button; each click also dismisses the toast. */
   actions?: { label: string; onClick: () => void }[]
   /** A raised card with an amber left edge instead of a filled alert; the close button stays. */
   card?: boolean
@@ -110,10 +110,14 @@ function renderToast(toast: ToastOf) {
                 {a.label}
               </Button>
             ))}
+            <Button size="sm" emphasis="ghost" tone="muted" onClick={() => toaster.dismiss(toast.id)}>
+              Dismiss
+            </Button>
           </Box>
         )}
       </Box>
-      <Toast.CloseTrigger />
+      {/* A toast with buttons has a Dismiss button, so the tiny x would repeat it. */}
+      {!actions && <Toast.CloseTrigger />}
     </Toast.Root>
   )
 }

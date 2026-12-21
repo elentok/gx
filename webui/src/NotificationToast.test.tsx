@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, screen } from "@testing-library/react"
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
 import { afterEach, expect, test, vi } from "vitest"
 import { ConnectionContext, type Connection, type EventListener } from "./connection"
 import { NotificationToast } from "./NotificationToast"
@@ -64,4 +64,11 @@ test("another event type shows nothing", () => {
   const send = setup()
   send({ title: "t" }, "ticket")
   expect(toaster.getVisibleToasts()).toHaveLength(0)
+})
+
+test("a toast with Open has a Dismiss button that closes it", async () => {
+  const send = setup()
+  send({ title: "Ticket paused", body: "b", path: "/t/p:e/01" })
+  fireEvent.click(await screen.findByText("Dismiss"))
+  await waitFor(() => expect(screen.queryByText("Ticket paused")).toBeNull())
 })
