@@ -372,6 +372,26 @@ test("unmounting inside the Undo window still removes the image", async () => {
   await waitFor(() => expect(deleteSessionImage).toHaveBeenCalledExactlyOnceWith("v2", "img-v"))
 })
 
+test.each(["phone", "tablet", "desktop"] as const)(
+  "on a %s a flexible spacer sits right before the send slot, so Send stays on the right",
+  (device) => {
+    renderThemed(
+      <DeviceContext.Provider value={device}>
+        <ComposerImages
+          state={state([])}
+          phone={device === "phone"}
+          send={<button type="button">Send</button>}
+        >
+          <textarea aria-label="Message" />
+        </ComposerImages>
+      </DeviceContext.Provider>,
+    )
+    const spacer = screen.getByRole("button", { name: "Send" }).previousElementSibling
+    expect(spacer).toBeTruthy()
+    expect(getComputedStyle(spacer!).flexGrow).toBe("1")
+  },
+)
+
 const badge = () => screen.getByRole("button", { name: /Review images/ })
 
 const badgePicture = () => getComputedStyle(badge()).backgroundImage

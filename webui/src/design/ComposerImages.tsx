@@ -297,7 +297,8 @@ export function ComposerImages({
         }}
       />
       {afterAdd}
-      {(!phone || inset) && <Box flex="1">{!inset && status}</Box>}
+      {/* The spacer is always there: it is what pushes the send slot to the right edge. */}
+      <Box flex="1">{!phone && !inset && status}</Box>
       {send}
     </Box>
   )
@@ -334,6 +335,23 @@ export function ComposerImages({
         </Box>
       )}
       {!inset && row}
+    </Box>
+  )
+}
+
+/** The large editor's bottom row: attach on the left, the send slot pinned right. */
+export function EditorBottomRow({
+  onAttach,
+  children,
+}: {
+  onAttach: () => void
+  children: ReactNode
+}) {
+  return (
+    <Box display="flex" alignItems="center" gap="2" {...ROW_PAD}>
+      <AttachButton onClick={onAttach} />
+      <Box flex="1" />
+      {children}
     </Box>
   )
 }

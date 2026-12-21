@@ -5,8 +5,8 @@ import { ComposerMenu } from "../design/ComposerMenu"
 import { codexSkillHint } from "../design/chat"
 import { FooterLine } from "../design/FooterLine"
 import { ComposerCard } from "../design/ComposerCard"
-import { AttachButton, ComposerImages, useAttach } from "../design/ComposerImages"
-import { ROW_PAD, SendHint, sendPlain, sendSquare, STOP_PILL } from "../design/sendSlot"
+import { ComposerImages, EditorBottomRow, useAttach } from "../design/ComposerImages"
+import { SendHint, sendPlain, sendSquare, STOP_PILL } from "../design/sendSlot"
 import { InterruptControl } from "../design/InterruptControl"
 import { NextPromptStrip } from "../design/NextPromptStrip"
 import { MovedNote } from "../design/MovedNote"
@@ -240,13 +240,7 @@ export function AgentComposer({
               actions={<ComposerMenu history={session.offers_history ? history.open : undefined} />}
             />
           ),
-          bottom: (
-            <Flex align="center" gap="2" {...ROW_PAD}>
-              <AttachButton onClick={attach.open} />
-              <Box flex="1" />
-              {sendButton}
-            </Flex>
-          ),
+          bottom: <EditorBottomRow onAttach={attach.open}>{sendButton}</EditorBottomRow>,
         }}
         actions={actions && <Box data-testid="phone-send-row">{actions}</Box>}
         completion={{

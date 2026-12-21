@@ -36,12 +36,12 @@ import {
 } from "./open"
 import { codexSkillHint } from "./chat"
 import { ComposerCard } from "./ComposerCard"
-import { AttachButton, ComposerImages, useAttach } from "./ComposerImages"
+import { ComposerImages, EditorBottomRow, useAttach } from "./ComposerImages"
 import { LuArrowRight, LuArrowUp, LuMaximize2 } from "react-icons/lu"
 import { RefusalLine } from "./RefusalLine"
 import { refusalText } from "../useWrite"
 import { FooterLine } from "./FooterLine"
-import { ROW_PAD, SendHint, sendPill, sendPlain, sendSquare, STOP_PILL } from "./sendSlot"
+import { SendHint, sendPill, sendPlain, sendSquare, STOP_PILL } from "./sendSlot"
 import { InterruptControl } from "./InterruptControl"
 import { WorkingCard } from "./WorkingCard"
 import type { WorkingStep } from "./WorkingRow"
@@ -528,13 +528,7 @@ export function Composer({
               header={band}
               editorCard={{
                 headerBand: <FooterLine session={session} actions={composerMenu} />,
-                bottom: (
-                  <Flex align="center" gap="2" {...ROW_PAD}>
-                    <AttachButton onClick={attach.open} />
-                    <Box flex="1" />
-                    {mainButton}
-                  </Flex>
-                ),
+                bottom: <EditorBottomRow onAttach={attach.open}>{mainButton}</EditorBottomRow>,
               }}
               completion={{
                 target: { sessionId: session.id },
