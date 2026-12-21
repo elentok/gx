@@ -53,6 +53,7 @@ export function DraftCard({
   settings,
   start,
   note,
+  mode,
   error,
   wide,
   children,
@@ -72,6 +73,8 @@ export function DraftCard({
   }
   /** Shown above the bottom row (the Claude login note). */
   note?: ReactNode
+  /** The vi mode tag, in the bottom row after Attach. */
+  mode?: ReactNode
   /** The refused start, a red line in the card. */
   error?: string
   children: ReactNode
@@ -121,6 +124,7 @@ export function DraftCard({
             )}
           </>
         }
+        mode={mode}
         send={<StartButton {...start} />}
       >
         <Box flex="1" minH="0" display="flex" flexDirection="column">

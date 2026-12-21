@@ -430,17 +430,11 @@ function DraftForm({
             disabled: pending || blocked || !!banner || !!gate,
             pending,
           }}
-          note={
-            (gate || viMode) && (
-              <Box display="flex" alignItems="center" gap="2">
-                {viMode && <ModeText mode={viModeNow} />}
-                {gate && <ClaudeGateNote gate={gate} />}
-              </Box>
-            )
-          }
+          note={gate && <ClaudeGateNote gate={gate} />}
+          mode={viMode && <ModeText mode={viModeNow} badge />}
         >
           {viMode ? (
-            <Box flex="1" minH="0" display="flex" flexDirection="column" gap="1">
+            <Box flex="1" minH="0" display="flex" flexDirection="column" gap="1" p="2">
               <Suspense fallback={<Spinner />}>
                 <CodeEditor
                   label="Prompt"
@@ -449,6 +443,7 @@ function DraftForm({
                   placeholder={PLACEHOLDER}
                   selection={{ start: draft.idea.length, end: draft.idea.length }}
                   viMode
+                  bare
                   onModeChange={setViModeNow}
                   autoFocus={focusWanted}
                 />

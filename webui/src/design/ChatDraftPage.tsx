@@ -302,14 +302,8 @@ function ChatDraftForm({
             pending: starting,
             onStart: startNow,
           }}
-          note={
-            (gate || viMode) && (
-              <Box display="flex" alignItems="center" gap="2">
-                {viMode && <ModeText mode={viModeNow} />}
-                {gate && <ClaudeGateNote gate={gate} />}
-              </Box>
-            )
-          }
+          note={gate && <ClaudeGateNote gate={gate} />}
+          mode={viMode && <ModeText mode={viModeNow} badge />}
           error={startError || undefined}
         >
           <ChatDraftBrief
