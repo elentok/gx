@@ -1,5 +1,30 @@
 # Changelog
 
+## v0.61.0 - 2026-12-21
+
+### Breaking
+
+- An agent can no longer finish a ticket while its mock states are unsettled, and a fork link must settle inherited mock states. Record each state with `gx tickets mock add` or hand it over.
+
+### Features
+
+- Chat and Design now share one composer card with a model, context and cost header, a menu for rare actions, and a large Send button that is easy to tap on a phone.
+- Every image opens in one full-screen viewer with Fit and 100% zoom, pinch and pan, a filmstrip and Undo for removing. The composer shows one thumbnail with a count badge.
+- Chat and Design share one working card with a labelled Stop pill. Banners, countdown and queued messages sit in one fixed stack above the composer.
+- One model switcher now works on Chat and Design, so a Design session can change its model. Drafts get a launch picker and a full-page card.
+- The server can move a running epic onto the latest main. It saves each agent's edits, rebases, and lets agents continue in their old sessions. A failed rebase restores every branch.
+
+### Changes
+
+- Toasts that have actions now show a Dismiss button instead of an x. A push is skipped while a visible web tab already shows the same toast.
+- The draft composer menu no longer has a redundant Remove draft item.
+
+### Fixes
+
+- The phone composer keeps Send pinned to the right, and the chat log stays in view with the keyboard open.
+- The design draft form no longer clips the sides of the card.
+- Plus smaller fixes to the Questions view, the image viewer and long catalog lines.
+
 ## v0.60.1 - 2026-12-19
 
 ### Features
