@@ -363,6 +363,14 @@ later ticket runs the look check.
   justifies "When only a person can answer", and then you ask about that failure.
 - Fix each look difference. A difference kept on purpose needs an approval through
   `gx tickets ask`; gx matches approvals to the `fail` note lines.
+- **A state you cannot settle in this ticket is a fork, not a question.** This covers a fixture too
+  thin to reach the state (for example one model and no effort levels, so the parts that need more
+  never render) and look fixes that outgrow your budget. Commit what is green, then
+  [fork](#forking-when-the-ticket-outgrows-budget) and finish without asking. gx copies the
+  unsettled states into the child. The child's body lists the fixture change first (it makes the
+  unreachable states reachable), then each look fix from your `fail` notes, then the re-run of the
+  check. Never ask "accept the fails, or add a richer fixture?": approving a `fail` is only for a
+  difference kept on purpose, and a partial check on a thin fixture is not a pass.
 - Not the gx repo (no `testutil/gxfixture`)? The fixture-based check cannot run, and that is not a
   question for a person. Follow "Projects without the gx fixture" in MOCK-CHECK.md (drive the
   project's dev server), report each state `skipped: no gx fixture` plus what you saw, and finish.
