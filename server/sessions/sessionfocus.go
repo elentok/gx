@@ -16,6 +16,8 @@ type FocusReports struct {
 	// overlap the stream it replaces.
 	streams map[string]int
 	reports map[string]wire.FocusReport
+	// visible is each web tab's visibility, from its tab-level reports.
+	visible map[string]bool
 	// seqs is each client's last applied report number. It outlives the
 	// client's streams, so a late report cannot win after a reconnect.
 	seqs map[string]int64
@@ -29,7 +31,7 @@ type FocusReports struct {
 }
 
 func NewFocusReports() *FocusReports {
-	return &FocusReports{streams: map[string]int{}, reports: map[string]wire.FocusReport{}, seqs: map[string]int64{}}
+	return &FocusReports{streams: map[string]int{}, reports: map[string]wire.FocusReport{}, visible: map[string]bool{}, seqs: map[string]int64{}}
 }
 
 func (f *FocusReports) Connect(client string) {
@@ -47,6 +49,7 @@ func (f *FocusReports) Disconnect(client string) {
 	}
 	delete(f.streams, client)
 	delete(f.reports, client)
+	delete(f.visible, client)
 	gone := f.OnGone
 	f.mu.Unlock()
 	if gone != nil {
@@ -82,6 +85,12 @@ func (f *FocusReports) report(r wire.FocusReport) reportOutcome {
 			return reportStale
 		}
 		f.seqs[r.Client] = r.Seq
+	}
+	if r.Tab {
+		if r.Web {
+			f.visible[r.Client] = r.Focused
+		}
+		return reportApplied
 	}
 	f.reports[r.Client] = r
 	// Web reports never move the click target.
@@ -135,6 +144,25 @@ func (f *FocusReports) WebOnScreen(session string) bool {
 	return f.anyFocused(session, true)
 }
 
+// SetTabVisible records a connected web tab's visibility, as its tab-level report does. For tests of
+// code that reads AnyWebVisible.
+func (f *FocusReports) SetTabVisible(client string, visible bool) {
+	f.Connect(client)
+	f.report(wire.FocusReport{Client: client, Focused: visible, Tab: true, Web: true})
+}
+
+// AnyWebVisible reports whether any connected web tab is visible, on any page.
+func (f *FocusReports) AnyWebVisible() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for client, v := range f.visible {
+		if v && f.streams[client] > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 func (f *FocusReports) anyFocused(session string, webOnly bool) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -177,6 +205,9 @@ func (p *PageWatches) reportFocus(req wire.FocusReport) (wire.SessionResult, err
 	mg := p.mg
 	if req.Client == "" {
 		return Refusal(wire.ReasonSessionBadRequest, "a focus report needs a client"), nil
+	}
+	if req.Tab {
+		req.Session, req.Card = "", false
 	}
 	if req.Session != "" {
 		if _, _, res, err := mg.SessionDir(req.Session); res.Refused || err != nil {

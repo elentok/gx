@@ -5,6 +5,7 @@ import { Outlet } from "react-router"
 import { ClaudeStrip } from "../claude/ClaudeStrip"
 import { SignInHost } from "../claude/SignInHost"
 import { useConnectionContext, useConnectionState } from "../connection"
+import { useTabVisibleReport } from "../design/focus"
 import type { FetchEpicList } from "../epics/list"
 import { DiskStrips } from "../page/DiskStrips"
 import { SpendStrips } from "../usage/SpendStrips"
@@ -154,6 +155,7 @@ export function AppShell({
   } | null>(null)
   const open = choice?.device === device ? choice.open : docked
   const conn = useConnectionContext()
+  useTabVisibleReport(conn, useConnectionState(conn).streams)
   const { active, resolved, setActive } = useActiveWorkspace(conn, fetchEpicList)
   const [headers, setHeaders] = useState(0)
   const claimHeader = useCallback(() => {

@@ -48,7 +48,9 @@ export function installAgentsPageHooks() {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (_url: string, init: { body: string }) => {
-        focusPosts.push(JSON.parse(init.body))
+        // The shell's tab-level visibility report is not a page's focus report.
+        const body = JSON.parse(init.body)
+        if (!body.tab) focusPosts.push(body)
         return new Response("{}")
       }),
     )

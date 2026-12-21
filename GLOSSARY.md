@@ -1342,7 +1342,7 @@ can send every kind; only Session alert and Design question play a sound.
 **Push** — a Web Push notification the server sends to a subscribed device, even with the web app
 closed, with the Banner's text. It is a Channel with a kind list and can send every kind. It has a
 server-wide switch beside the contact email, plus the per-device switch. Not gated by AFK mode; only
-the open-on-screen rule skips it. Distinct from **Chat** and **Banner**.
+the open-on-screen rule skips it, and so does a visible web tab while the Web toast channel would show the same kind (the push would repeat the toast). Distinct from **Chat** and **Banner**.
 
 **AFK mode** — a person-set, machine-wide state in which interactive session events also go to
 **Chat**, for a person away from the machine. It adds a surface; it never silences banners.

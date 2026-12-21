@@ -260,6 +260,9 @@ type FocusReport struct {
 	Card bool `json:"card,omitempty"`
 	// Seq grows within one client; an older web report is ignored.
 	Seq int64 `json:"seq,omitempty"`
+	// Tab marks a tab-level report: only Focused counts, as the tab's visibility. Session and Card are ignored.
+	// The page-level reports of the agent and design pages come and go, so they cannot say whether the tab is open.
+	Tab bool `json:"tab,omitempty"`
 	// Web marks a web tab's report. Only the web mux sets it, never the body.
 	Web bool `json:"-"`
 }

@@ -317,6 +317,35 @@ func TestPushChannel_ARouterPushIsOnePushWhateverTheProjectOverrideSays(t *testi
 	}
 }
 
+func TestPushChannel_SkippedWhileAVisibleTabShowsTheToast(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		toast   settings.NotifyChannel
+		visible bool
+		want    int
+	}{
+		{"visible tab and toast on for the kind", defaultOn(), true, 0},
+		{"no visible tab", defaultOn(), false, 1},
+		{"toast switch off", settings.NotifyChannel{}, true, 1},
+		{"toast kind unchecked", settings.NotifyChannel{Enabled: true, Kinds: []string{}}, true, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			log := &pushLog{}
+			s, _, _ := pushServer(t, noonClock, func(c *Config) {
+				c.SessionPush = log
+				c.Settings.NotifyChannels = settings.NotifyChannels{Push: defaultOn(), WebToast: tc.toast}
+			})
+			s.focus.SetTabVisible("web-1", tc.visible)
+			s.chat.NotifyOutcomes("hello")
+			if got := log.all(); len(got) != tc.want {
+				t.Errorf("pushes = %+v, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestPushChannel_SwitchOffSendsNothing(t *testing.T) {
 	t.Parallel()
 	s, log := recordedPushServer(t, settings.NotifyChannel{})

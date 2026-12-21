@@ -20,6 +20,21 @@ const visible = () => document.visibilityState === "visible"
 // the count is the tab's, not one hook's: a leaving page's report must stay older than the next page's.
 let seq = 0
 
+// Reports whether the tab is visible, on any page, so the server skips a push the open tab's toast already shows.
+// Only the shell mounts this, once. It shares the report counter with useFocusReport.
+export function useTabVisibleReport(conn: Connection, streams: number, post: PostFocus = postFocus) {
+  const [focused, setFocused] = useState(visible)
+  useEffect(() => {
+    const on = () => setFocused(visible())
+    document.addEventListener("visibilitychange", on)
+    return () => document.removeEventListener("visibilitychange", on)
+  }, [])
+  useEffect(() => {
+    if (streams === 0) return
+    void post({ client: conn.clientId, focused, tab: true, seq: ++seq }).catch(() => {})
+  }, [conn, post, focused, streams])
+}
+
 // Reports the tab's focus (its visibility), the session on screen and whether its working card shows, again
 // on every change. A new event stream also reports again: the server forgets a client when its stream closes.
 export function useFocusReport(
