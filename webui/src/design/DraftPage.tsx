@@ -369,7 +369,9 @@ function DraftForm({
         minH="0"
         display="flex"
         flexDirection="column"
-        overflow="hidden"
+        // Clip only vertically: the card reaches 3px past the sides (`wide`), and a full clip cut its corners and border.
+        overflowY="clip"
+        overflowX="visible"
       >
         <DraftHeader
           label={label}
