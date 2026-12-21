@@ -44,7 +44,11 @@ afterEach(() => {
   window.location.hash = ""
 })
 
-const research: Workspace = { name: "research", sort: "activity" } as Workspace
+const research = {
+  name: "research",
+  members: 0,
+  view: { needs_you_on_top: false, starred_on_top: true, group: "project", sort: "activity" },
+} as Workspace
 
 function setup(
   snapshot: Record<string, unknown> = {},
@@ -90,7 +94,7 @@ test("lists AFK, Vi mode, Sort, Restart server and More settings in order, then 
   expect(items).toEqual([
     "AFK",
     "Vi mode",
-    "Sort · research›",
+    "Sort & group · research›",
     "Restart server",
     "More settings...",
     "Cleanup",
@@ -148,7 +152,7 @@ test("one divider separates AFK, Vi mode and Sort from Restart server and More s
   const menu = screen.getByRole("menu")
   const separators = menu.querySelectorAll('[role="separator"]')
   expect(separators).toHaveLength(2)
-  const sort = screen.getByRole("menuitem", { name: /Sort · research/ })
+  const sort = screen.getByRole("menuitem", { name: /Sort & group · research/ })
   const restart = screen.getByRole("menuitem", { name: "Restart server" })
   expect(
     sort.compareDocumentPosition(separators[0]) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -223,45 +227,78 @@ test("without a Dev checkout there is no Dev mode row", async () => {
   expect(screen.queryByRole("menuitemcheckbox", { name: "Dev mode" })).toBeNull()
 })
 
-test("Sort is disabled until the active workspace resolves", async () => {
+test("Sort & group is disabled until the active workspace resolves", async () => {
   setup()
-  const sort = await screen.findByRole("menuitem", { name: "Sort" })
+  const sort = await screen.findByRole("menuitem", { name: "Sort & group" })
   expect(sort.getAttribute("aria-disabled")).toBe("true")
 })
 
-test("the Sort submenu offers three radios with the stored value checked, and a pick posts it for the active workspace", async () => {
-  const postSort = vi.fn(async () => {})
-  setup({}, { activeWorkspace: research, postSort })
-  fireEvent.click(await screen.findByRole("menuitem", { name: /Sort · research/ }))
+test("the submenu has On top switches, Group by and Sort radios showing the stored view, and each pick posts the whole view", async () => {
+  const postView = vi.fn(async () => {})
+  setup({}, { activeWorkspace: research, postView })
+  fireEvent.click(await screen.findByRole("menuitem", { name: /Sort & group · research/ }))
+  for (const heading of ["On top", "Group by", "Sort"]) {
+    expect((await screen.findAllByText(heading)).length).toBeGreaterThan(0)
+  }
+  expect(screen.queryByText(/Needs you first/)).toBeNull()
+  const switches = await screen.findAllByRole("menuitemcheckbox")
+  const onTop = switches.filter((r) => ["Needs you", "Starred"].includes(r.textContent ?? ""))
+  expect(onTop.map((r) => [r.textContent, r.getAttribute("aria-checked")])).toEqual([
+    ["Needs you", "false"],
+    ["Starred", "true"],
+  ])
   const radios = await screen.findAllByRole("menuitemradio")
   expect(radios.map((r) => [r.textContent, r.getAttribute("aria-checked")])).toEqual([
-    ["Needs you first, then by name", "false"],
-    ["By last activity, newest first", "true"],
-    ["Alphabetically by name", "false"],
-    ["By project, then by name", "false"],
-    ["By status, then by name", "false"],
+    ["Project", "true"],
+    ["Status", "false"],
+    ["No grouping", "false"],
+    ["Name", "false"],
+    ["Last activity", "true"],
   ])
-  fireEvent.click(radios[2])
-  await waitFor(() => expect(postSort).toHaveBeenCalledWith("research", "name"))
+  fireEvent.click(radios[3])
+  await waitFor(() =>
+    expect(postView).toHaveBeenLastCalledWith("research", {
+      needs_you_on_top: false,
+      starred_on_top: true,
+      group: "project",
+      sort: "name",
+    }),
+  )
 })
 
-test("a refused sort write shows the toast and the radio stays on the stored value", async () => {
-  const postSort = vi.fn(async () => {
+test("flipping an On top switch posts the whole view and keeps the menu open", async () => {
+  const postView = vi.fn(async () => {})
+  setup({}, { activeWorkspace: research, postView })
+  fireEvent.click(await screen.findByRole("menuitem", { name: /Sort & group · research/ }))
+  fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Needs you" }))
+  await waitFor(() =>
+    expect(postView).toHaveBeenLastCalledWith("research", {
+      needs_you_on_top: true,
+      starred_on_top: true,
+      group: "project",
+      sort: "activity",
+    }),
+  )
+  expect(screen.queryAllByRole("menu").length).toBeGreaterThan(0)
+})
+
+test("a refused view write shows the toast and the radio stays on the stored value", async () => {
+  const postView = vi.fn(async () => {
     throw new WriteError("no such workspace")
   })
-  setup({}, { activeWorkspace: research, postSort })
-  fireEvent.click(await screen.findByRole("menuitem", { name: /Sort · research/ }))
-  fireEvent.click((await screen.findAllByRole("menuitemradio"))[0])
+  setup({}, { activeWorkspace: research, postView })
+  fireEvent.click(await screen.findByRole("menuitem", { name: /Sort & group · research/ }))
+  fireEvent.click((await screen.findAllByRole("menuitemradio"))[3])
   await waitFor(() =>
     expect(showToast).toHaveBeenCalledWith({ type: "error", title: "no such workspace" }),
   )
   await waitFor(() => expect(screen.queryByRole("menu")).toBeNull())
   fireEvent.click(screen.getByRole("button", { name: "Menu" }))
-  fireEvent.click(await screen.findByRole("menuitem", { name: /Sort · research/ }))
+  fireEvent.click(await screen.findByRole("menuitem", { name: /Sort & group · research/ }))
   const checked = (await screen.findAllByRole("menuitemradio")).filter(
     (r) => r.getAttribute("aria-checked") === "true",
   )
-  expect(checked.map((r) => r.textContent)).toEqual(["By last activity, newest first"])
+  expect(checked.map((r) => r.textContent)).toEqual(["Project", "Last activity"])
 })
 
 test("More settings... opens Settings and closes a sliding sidebar", async () => {

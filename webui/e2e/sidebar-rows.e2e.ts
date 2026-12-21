@@ -9,6 +9,15 @@ import {
   watchOutsideSidebar,
 } from "./sidebarKit"
 
+// Old single-sort names, as the view flags that give the same sidebar.
+const VIEW_FLAGS: Record<string, string[]> = {
+  "needs-you": ["--needs-you=true", "--starred=false", "--group", "none", "--sort", "name"],
+  name: ["--needs-you=false", "--starred=false", "--group", "none", "--sort", "name"],
+  activity: ["--needs-you=false", "--starred=false", "--group", "none", "--sort", "activity"],
+  project: ["--needs-you=false", "--starred=false", "--group", "project", "--sort", "name"],
+  status: ["--needs-you=false", "--starred=false", "--group", "status", "--sort", "name"],
+}
+
 // The sidebar rows over the `workspaces` scenario: focus ring, expand and collapse, Alt numbers, keyboard moves and tree
 // rows; split from the Workspaces flow so each stays inside its time limit.
 test("Sidebar rows", async ({ page, start }) => {
@@ -499,11 +508,11 @@ test("Sidebar rows", async ({ page, start }) => {
     expect(titles.length).toBeGreaterThan(10)
     expect(titles.filter((t) => t.includes(":"))).toEqual([])
 
-    // The sort pass: By project and By status move the status or the project out of line 2; By name restores both.
+    // The sort pass: Group by project and by status move the status or the project out of line 2; no grouping restores both.
     const header = (name: string) =>
       part(name).locator("xpath=preceding-sibling::li[@data-part='group-header'][1]")
     const sort = (by: string) =>
-      projectNames.cli("server", "workspaces", "sort", "Default workspace", by)
+      projectNames.cli("server", "workspaces", "view", "Default workspace", ...VIEW_FLAGS[by]!)
     const twoLine = [
       "row-gx-ready-follow-ups",
       "row-blog-ready-follow-ups",

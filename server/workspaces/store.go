@@ -39,17 +39,19 @@ const (
 	ReasonNotStarrable Reason = "only a Design, an epic or a chat can be Starred"
 )
 
-// ReasonBadSort is a variable because it names the values in wire.Sorts.
-var ReasonBadSort = Reason("the sort must be one of " + wire.SortsPhrase())
+// ReasonBadView is a variable because it names the values of wire.WorkspaceGroups and wire.Sorts.
+var ReasonBadView = Reason("the group must be " + strings.Join(wire.WorkspaceGroups, ", ") + " and the sort " + strings.Join(wire.Sorts, " or "))
 
 func (r Reason) Error() string { return string(r) }
 
 type state struct {
 	Order   []string          `json:"order"`
 	Members map[string]string `json:"members"`
-	// Sorts maps a workspace to its non-default Sort; absent means the default.
+	// Sorts is the legacy single sort per workspace, read only until a view is saved.
 	Sorts map[string]string `json:"sorts,omitempty"`
-	Held  []string          `json:"held"`
+	// Views maps a workspace to its saved view; absent means the legacy Sort, else the default.
+	Views map[string]wire.WorkspaceView `json:"views,omitempty"`
+	Held  []string                      `json:"held"`
 	// Starred lists the starred keys; a file without it loads as nothing Starred.
 	Starred []string `json:"starred,omitempty"`
 }
@@ -59,51 +61,73 @@ func (s state) clone() state {
 		Order:   slices.Clone(s.Order),
 		Members: maps.Clone(s.Members),
 		Sorts:   maps.Clone(s.Sorts),
+		Views:   maps.Clone(s.Views),
 		Held:    slices.Clone(s.Held),
 		Starred: slices.Clone(s.Starred),
 	}
 }
 
-func validSort(v string) bool {
-	return slices.Contains(wire.Sorts, v)
+// validView reports whether the group and sort of a view are known values.
+func validView(v wire.WorkspaceView) bool {
+	return slices.Contains(wire.WorkspaceGroups, v.Group) && slices.Contains(wire.Sorts, v.Sort)
 }
 
-// sortOf reads a workspace's Sort; a missing entry or an unknown value is the default.
-func (s *Store) sortOf(canonical string) string {
-	if v := s.st.Sorts[canonical]; validSort(v) {
+// migrateLegacySort maps an old single Sort value to a view; ok is false for an unknown value.
+func migrateLegacySort(v string) (wire.WorkspaceView, bool) {
+	view := wire.WorkspaceView{Group: wire.WorkspaceGroupNone, Sort: wire.SortName}
+	switch v {
+	case "needs-you":
+		view.NeedsYouOnTop = true
+	case "name":
+	case "activity":
+		view.Sort = wire.SortActivity
+	case "project":
+		view.Group = wire.WorkspaceGroupProject
+	case "status":
+		view.Group = wire.WorkspaceGroupStatus
+	default:
+		return wire.WorkspaceView{}, false
+	}
+	return view, true
+}
+
+// viewOf reads a workspace's view: the saved one, else the migrated legacy Sort, else the default.
+func (s *Store) viewOf(canonical string) wire.WorkspaceView {
+	if v, ok := s.st.Views[canonical]; ok && validView(v) {
 		return v
 	}
-	return wire.SortDefault
+	if v, ok := migrateLegacySort(s.st.Sorts[canonical]); ok {
+		return v
+	}
+	return wire.DefaultWorkspaceView
 }
 
-// Sort returns a workspace's Sort, the default when none is set.
-func (s *Store) Sort(name string) string {
+// View returns a workspace's view, the default when none is saved.
+func (s *Store) View(name string) wire.WorkspaceView {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if i := s.index(name); i >= 0 {
-		return s.sortOf(s.st.Order[i])
+		return s.viewOf(s.st.Order[i])
 	}
-	return wire.SortDefault
+	return wire.DefaultWorkspaceView
 }
 
-// SetSort sets a workspace's Sort; the default value clears the entry.
-func (s *Store) SetSort(name, value string) error {
+// SetView saves a workspace's view and drops its legacy Sort.
+func (s *Store) SetView(name string, view wire.WorkspaceView) error {
 	return s.write(func() error {
 		i := s.index(name)
 		switch {
 		case i < 0:
 			return ReasonUnknown
-		case !validSort(value):
-			return ReasonBadSort
+		case !validView(view):
+			return ReasonBadView
 		}
 		canonical := s.st.Order[i]
 		delete(s.st.Sorts, canonical)
-		if value != wire.SortDefault {
-			if s.st.Sorts == nil {
-				s.st.Sorts = map[string]string{}
-			}
-			s.st.Sorts[canonical] = value
+		if s.st.Views == nil {
+			s.st.Views = map[string]wire.WorkspaceView{}
 		}
+		s.st.Views[canonical] = view
 		return nil
 	})
 }
@@ -184,7 +208,7 @@ func (s *Store) Listed() []wire.Workspace {
 	}
 	out := make([]wire.Workspace, 0, len(s.st.Order))
 	for _, n := range s.st.Order {
-		out = append(out, wire.Workspace{Name: n, Default: n == DefaultName, Members: counts[n], Sort: s.sortOf(n)})
+		out = append(out, wire.Workspace{Name: n, Default: n == DefaultName, Members: counts[n], View: s.viewOf(n)})
 	}
 	return out
 }
@@ -262,6 +286,10 @@ func (s *Store) Rename(from, to string) error {
 			delete(s.st.Sorts, old)
 			s.st.Sorts[to] = v
 		}
+		if v, ok := s.st.Views[old]; ok {
+			delete(s.st.Views, old)
+			s.st.Views[to] = v
+		}
 		return nil
 	})
 }
@@ -284,6 +312,7 @@ func (s *Store) Delete(name string) error {
 			}
 		}
 		delete(s.st.Sorts, old)
+		delete(s.st.Views, old)
 		return nil
 	})
 }

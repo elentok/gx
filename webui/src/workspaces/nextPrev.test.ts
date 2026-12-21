@@ -10,7 +10,7 @@ import {
   type SessionPlacement,
 } from "../generated/server"
 import { session } from "../agents/agentsTestKit"
-import { agentNavId, buildSidebar, rowNavId, type Sidebar } from "./sidebarModel"
+import { agentNavId, buildSidebar, rowNavId, viewOfWorkspace, type Sidebar } from "./sidebarModel"
 import { nextPrev, type NextPrevInput } from "./nextPrev"
 
 const row = (address: string, over: Partial<EpicListRow> = {}): EpicListRow =>
@@ -40,7 +40,7 @@ const place = (
 // Sorted by name, so the model order is the order written here.
 const model = buildSidebar({
   workspace: "Default",
-  sort: "name",
+  view: viewOfWorkspace({ sort: "name" }),
   rows: [
     row("p:a-design", {
       name: "a",

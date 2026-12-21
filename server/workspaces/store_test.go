@@ -71,8 +71,8 @@ func TestRefusals(t *testing.T) {
 		{"rename to blank", func() error { return s.Rename("Bugs", " ") }, ReasonBlankName},
 		{"delete unknown", func() error { return s.Delete("Nope") }, ReasonUnknown},
 		{"member of unknown", func() error { return s.SetMember("p:a", "Nope") }, ReasonUnknown},
-		{"sort unknown value", func() error { return s.SetSort("Bugs", "random") }, ReasonBadSort},
-		{"sort unknown workspace", func() error { return s.SetSort("Nope", wire.SortName) }, ReasonUnknown},
+		{"view unknown group", func() error { return s.SetView("Bugs", wire.WorkspaceView{Group: "random", Sort: wire.SortName}) }, ReasonBadView},
+		{"view unknown workspace", func() error { return s.SetView("Nope", wire.DefaultWorkspaceView) }, ReasonUnknown},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -86,21 +86,23 @@ func TestRefusals(t *testing.T) {
 	}
 }
 
-func TestSetSort_TakesAndNamesEveryListedValue(t *testing.T) {
+func TestSetView_TakesEveryListedValueAndNamesThemInTheRefusal(t *testing.T) {
 	s := open(t, t.TempDir(), broker.New(0))
-	if len(wire.Sorts) != 5 {
-		t.Fatalf("wire.Sorts = %v, want five values", wire.Sorts)
+	refusal := s.SetView(DefaultName, wire.WorkspaceView{Group: "random", Sort: "random"})
+	if !errors.Is(refusal, ReasonBadView) {
+		t.Fatalf("err = %v, want %q", refusal, ReasonBadView)
 	}
-	refusal := s.SetSort(DefaultName, "random")
-	if !errors.Is(refusal, ReasonBadSort) {
-		t.Fatalf("err = %v, want %q", refusal, ReasonBadSort)
-	}
-	for _, v := range wire.Sorts {
-		if err := s.SetSort(DefaultName, v); err != nil || s.Sort(DefaultName) != v {
-			t.Errorf("SetSort(%q) = %v, sort = %q", v, err, s.Sort(DefaultName))
-		}
+	for _, v := range append(slices.Clone(wire.WorkspaceGroups), wire.Sorts...) {
 		if !strings.Contains(refusal.Error(), v) {
 			t.Errorf("refusal %q does not name %q", refusal, v)
+		}
+	}
+	for _, g := range wire.WorkspaceGroups {
+		for _, so := range wire.Sorts {
+			want := wire.WorkspaceView{StarredOnTop: true, Group: g, Sort: so}
+			if err := s.SetView(DefaultName, want); err != nil || s.View(DefaultName) != want {
+				t.Errorf("SetView(%+v) = %v, view = %+v", want, err, s.View(DefaultName))
+			}
 		}
 	}
 }
@@ -354,16 +356,16 @@ func TestPersistence(t *testing.T) {
 	}
 }
 
-func listedSort(s *Store, name string) string {
+func listedView(s *Store, name string) wire.WorkspaceView {
 	for _, w := range s.Listed() {
 		if w.Name == name {
-			return w.Sort
+			return w.View
 		}
 	}
-	return "missing"
+	return wire.WorkspaceView{}
 }
 
-func TestSort(t *testing.T) {
+func TestView(t *testing.T) {
 	dir := t.TempDir()
 	b := broker.New(0)
 	s := open(t, dir, b)
@@ -372,55 +374,41 @@ func TestSort(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if s.Sort("A") != wire.SortNeedsYou || listedSort(s, "A") != wire.SortNeedsYou {
+	def := wire.DefaultWorkspaceView
+	if s.View("A") != def || listedView(s, "A") != def {
 		t.Fatal("a new workspace should read the default")
 	}
 
 	seq := b.CurrentSeq()
-	if err := s.SetSort("a", wire.SortActivity); err != nil {
+	v := wire.WorkspaceView{StarredOnTop: true, Group: wire.WorkspaceGroupProject, Sort: wire.SortActivity}
+	if err := s.SetView("a", v); err != nil {
 		t.Fatal(err)
 	}
 	if b.CurrentSeq() != seq+1 {
 		t.Fatalf("seq after set = %d, want %d", b.CurrentSeq(), seq+1)
 	}
-	if s.Sort("A") != wire.SortActivity || listedSort(s, "A") != wire.SortActivity {
+	if s.View("A") != v || listedView(s, "A") != v {
 		t.Fatal("set value not read")
 	}
-	if s.Sort("B") != wire.SortNeedsYou {
+	if s.View("B") != def {
 		t.Fatal("another workspace changed")
 	}
-	if err := s.SetSort("A", wire.SortActivity); err != nil || b.CurrentSeq() != seq+1 {
+	if err := s.SetView("A", v); err != nil || b.CurrentSeq() != seq+1 {
 		t.Fatalf("no-op set err=%v seq=%d", err, b.CurrentSeq())
 	}
-
-	if err := s.SetSort("B", "bogus"); !errors.Is(err, ReasonBadSort) || s.Sort("B") != wire.SortNeedsYou || b.CurrentSeq() != seq+1 {
+	if err := s.SetView("B", wire.WorkspaceView{Group: "bogus", Sort: wire.SortName}); !errors.Is(err, ReasonBadView) || s.View("B") != def || b.CurrentSeq() != seq+1 {
 		t.Fatalf("refusal stored or published: %v", err)
 	}
 
-	r := open(t, dir, broker.New(0))
-	if r.Sort("A") != wire.SortActivity {
-		t.Fatal("sort lost on reopen")
+	if r := open(t, dir, broker.New(0)); r.View("A") != v {
+		t.Fatal("view lost on reopen")
 	}
 
 	if err := s.Rename("A", "C"); err != nil {
 		t.Fatal(err)
 	}
-	if s.Sort("C") != wire.SortActivity || s.Sort("A") != wire.SortNeedsYou {
-		t.Fatal("rename did not move the sort")
-	}
-	if err := s.SetSort("C", wire.SortNeedsYou); err != nil {
-		t.Fatal(err)
-	}
-	data, err := os.ReadFile(filepath.Join(dir, fileName))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(data), `"C"`) && strings.Contains(string(data), `"sorts"`) {
-		t.Fatalf("default value left an entry: %s", data)
-	}
-
-	if err := s.SetSort("C", wire.SortName); err != nil {
-		t.Fatal(err)
+	if s.View("C") != v || s.View("A") != def {
+		t.Fatal("rename did not move the view")
 	}
 	if err := s.Delete("C"); err != nil {
 		t.Fatal(err)
@@ -428,27 +416,47 @@ func TestSort(t *testing.T) {
 	if err := s.Create("C"); err != nil {
 		t.Fatal(err)
 	}
-	if s.Sort("C") != wire.SortNeedsYou {
-		t.Fatal("delete kept the sort")
+	if s.View("C") != def {
+		t.Fatal("delete kept the view")
 	}
 }
 
-func TestSortFromFile(t *testing.T) {
+func TestViewFromFile_MigratesLegacySorts(t *testing.T) {
 	dir := t.TempDir()
-	old := `{"order":["Default workspace","A"],"members":{},"held":null}`
-	if err := os.WriteFile(filepath.Join(dir, fileName), []byte(old), 0o644); err != nil {
-		t.Fatal(err)
+	write := func(body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, fileName), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if s := open(t, dir, broker.New(0)); s.Sort("A") != wire.SortNeedsYou {
+	write(`{"order":["Default workspace","A"],"members":{},"held":null}`)
+	if s := open(t, dir, broker.New(0)); s.View("A") != wire.DefaultWorkspaceView {
 		t.Fatal("file without sorts should read the default")
 	}
-	bad := `{"order":["Default workspace","A"],"members":{},"sorts":{"A":"weird"}}`
-	if err := os.WriteFile(filepath.Join(dir, fileName), []byte(bad), 0o644); err != nil {
+	view := func(needsYou bool, group, sort string) wire.WorkspaceView {
+		return wire.WorkspaceView{NeedsYouOnTop: needsYou, Group: group, Sort: sort}
+	}
+	for legacy, want := range map[string]wire.WorkspaceView{
+		"needs-you": view(true, wire.WorkspaceGroupNone, wire.SortName),
+		"name":      view(false, wire.WorkspaceGroupNone, wire.SortName),
+		"activity":  view(false, wire.WorkspaceGroupNone, wire.SortActivity),
+		"project":   view(false, wire.WorkspaceGroupProject, wire.SortName),
+		"status":    view(false, wire.WorkspaceGroupStatus, wire.SortName),
+		"weird":     wire.DefaultWorkspaceView,
+	} {
+		write(`{"order":["Default workspace","A"],"members":{},"sorts":{"A":"` + legacy + `"}}`)
+		if got := open(t, dir, broker.New(0)).View("A"); got != want {
+			t.Errorf("legacy %q reads %+v, want %+v", legacy, got, want)
+		}
+	}
+	// A saved view wins over, and replaces, the legacy value.
+	write(`{"order":["Default workspace","A"],"members":{},"sorts":{"A":"status"}}`)
+	s := open(t, dir, broker.New(0))
+	if err := s.SetView("A", view(true, wire.WorkspaceGroupNone, wire.SortActivity)); err != nil {
 		t.Fatal(err)
 	}
-	s := open(t, dir, broker.New(0))
-	if s.Sort("A") != wire.SortNeedsYou || listedSort(s, "A") != wire.SortNeedsYou {
-		t.Fatal("unknown value should read the default")
+	if got := open(t, dir, broker.New(0)).View("A"); got != view(true, wire.WorkspaceGroupNone, wire.SortActivity) {
+		t.Errorf("after save view = %+v", got)
 	}
 }
 

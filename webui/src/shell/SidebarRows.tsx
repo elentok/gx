@@ -16,6 +16,7 @@ import {
   projectGroups,
   rowItemKind,
   rowNavId,
+  viewOfWorkspace,
   type SidebarAgent,
   type SidebarRow,
   type SidebarStatus,
@@ -778,7 +779,7 @@ export function useSidebarModel(
   const { list } = useEpicList(fetcher, conn)
   const snapshot = useConnectionState(conn).snapshot
   if (!list?.epics) return undefined
-  const sort = snapshot?.workspaces?.find((w) => w.name === active)?.sort
+  const view = viewOfWorkspace(snapshot?.workspaces?.find((w) => w.name === active))
   return buildSidebar({
     rows: list.epics,
     sessions: snapshot?.sessions ?? [],
@@ -786,7 +787,7 @@ export function useSidebarModel(
     drafts: snapshot?.design_drafts,
     chatDrafts: snapshot?.chat_drafts,
     workspace: active,
-    sort,
+    view,
     followUps: followUps ?? undefined,
   })
 }
