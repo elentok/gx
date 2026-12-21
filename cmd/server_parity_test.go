@@ -84,7 +84,7 @@ var routeVerbs = map[string]string{
 	"POST /v1/workspaces/reorder":               "server workspaces reorder",
 	"POST /v1/workspaces/move":                  "server workspaces move",
 	"POST /v1/workspaces/remove":                "server workspaces remove",
-	"POST /v1/workspaces/sort":                  "server workspaces sort",
+	"POST /v1/workspaces/view":                  "server workspaces view",
 	"POST /v1/workspaces/hold":                  "server hold",
 	"POST /v1/epics/archive":                    "server epics archive",
 	"POST /v1/epics/unarchive":                  "server epics unarchive",
