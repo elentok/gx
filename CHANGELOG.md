@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.61.1 - 2026-12-21
+
+### Changes
+
+- The web composer now uses the full width of the conversation on wide screens and lines up with the conversation padding.
+
 ## v0.61.0 - 2026-12-21
 
 ### Breaking
