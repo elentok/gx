@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 //go:embed capture.js
@@ -83,6 +84,10 @@ func Save(b Browser, req SaveRequest, w io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", req.List, err)
 	}
+	stamp, err := saveStamp(b.Dir, time.Now())
+	if err != nil {
+		return err
+	}
 	var sections strings.Builder
 	sample := false
 	for _, s := range states {
@@ -97,7 +102,7 @@ func Save(b Browser, req SaveRequest, w io.Writer) error {
 	if sample {
 		note = "<p>Sample text, not final</p>\n"
 	}
-	page := "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Mock</title>\n</head>\n<body>\n" +
+	page := "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Mock</title>\n" + stamp + "</head>\n<body>\n" +
 		note + sections.String() + "</body>\n</html>\n"
 	if err := writeChecked(b, req, page, w); err != nil {
 		return err

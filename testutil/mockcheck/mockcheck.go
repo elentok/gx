@@ -18,10 +18,17 @@ import (
 // the built index.html is missing, or a file under webuiDir/src is strictly
 // newer than it. It returns "" when the build is fresh.
 func StaleBuild(webuiDir string) string {
-	const rebuild = "run `gx brief web-build`, then shoot the built page again"
+	if reason := StaleBuildReason(webuiDir); reason != "" {
+		return reason + ": run `gx brief web-build`, then shoot the built page again"
+	}
+	return ""
+}
+
+// StaleBuildReason is StaleBuild without the advice on what to do next.
+func StaleBuildReason(webuiDir string) string {
 	built, err := os.Stat(filepath.Join(webuiDir, "dist", "index.html"))
 	if err != nil {
-		return "web build missing (" + filepath.Join(webuiDir, "dist", "index.html") + "): " + rebuild
+		return "web build missing (" + filepath.Join(webuiDir, "dist", "index.html") + ")"
 	}
 	var newest string
 	var newestTime time.Time
@@ -35,7 +42,7 @@ func StaleBuild(webuiDir string) string {
 		return nil
 	})
 	if newestTime.After(built.ModTime()) {
-		return "web build is older than " + newest + ": " + rebuild
+		return "web build is older than " + newest
 	}
 	return ""
 }

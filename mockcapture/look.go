@@ -86,6 +86,11 @@ func Look(b Browser, req LookRequest, w io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", req.File, err)
 	}
+	if stamp := readStamp(src); stamp != "" {
+		fmt.Fprintf(w, "mock saved from %s\n", stamp)
+	} else {
+		fmt.Fprintln(w, "mock has no save stamp: it does not say which build it was saved from")
+	}
 	states, err = choose(states, req.States, req.Parts)
 	if err != nil {
 		return err
