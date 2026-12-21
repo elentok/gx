@@ -98,6 +98,7 @@ One shared model picker and one shared button that opens it, used everywhere a m
 ### Shared picker
 
 - One popover component serves every surface. It opens above or below its button on desktop and on phone alike. There is no bottom sheet.
+- The popover's maximum height is the visual viewport height minus 16 px, read from `window.visualViewport` and updated on its `resize` event (the pattern of `useMenuRoom` in `webui/src/ui/command-menu/useMenuRoom.ts`), never from `dvh`. The list and form scroll inside the popover; the stepper and the Cancel and Switch buttons stay reachable by scrolling. Whether this holds with a real on-screen keyboard is not verified; it needs one check on a real iPhone.
 - From top to bottom it holds:
   - the filter field "Filter models…";
   - sessions only: the "newer model" banner with "Use it", and under it the dim tier-settings line when it applies;
@@ -240,7 +241,7 @@ Flow numbers refer to the web e2e flow catalog. Scenario names are gxfixture sce
 
 **Phone and keyboard (stories 5, 6, 44 to 50).**
 - Flows: 205 at 390 px on `model-switch` is added to the same flow's phone steps; the Mock states below hold the look.
-- Checks: vitest covers that no key hint renders, that the filter is focused on desktop and not on a phone, and the arrow, Enter and Escape rules including Escape with the confirm over the picker.
+- Checks: vitest covers that no key hint renders, that the filter is focused on desktop and not on a phone, that the popover's maximum height follows a mocked `visualViewport.height` minus 16 px, and the arrow, Enter and Escape rules including Escape with the confirm over the picker.
 - New flows or scenarios: the phone steps are part of the updated flow 205; no new flow.
 
 **Codex pick dialog and worker dialog (stories 51, 52).**
