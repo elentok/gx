@@ -431,7 +431,10 @@ test("205. Model switch", async ({ page, start }) => {
   // The same with the auto-queue countdown: the session is on the newest model now, so no
   // footer popover or chord offers a switch, and the route does it.
   await page.getByRole("button", nav("Composer menu")).click()
-  await page.getByRole("menu").getByRole("switch", { name: "Auto-queue off" }).click()
+  await page
+    .getByRole("menu")
+    .getByRole("menuitemcheckbox", { name: /^Auto-queue/, checked: false })
+    .click()
   await page.keyboard.press("Escape")
   await fixture.cli("tickets", "set", "demo:switch-design", "--design-step", "branch")
   const queuing = page.getByText(/Queuing switch-design in \d+s/)

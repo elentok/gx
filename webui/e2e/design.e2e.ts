@@ -133,10 +133,12 @@ test.describe("5. Start a design session and answer a round", () => {
   })
 })
 
-// The switches sit in the composer menu, each named by its state.
+// The switches sit in the composer menu as checkbox items; the state is their checked state.
 const composerMenu = (page: Page) => page.getByRole("button", nav("Composer menu"))
-const autoSwitch = (page: Page, name: string) =>
-  page.getByRole("menu").getByRole("switch", { name })
+const autoSwitch = (page: Page, label: string, state: "on" | "off") =>
+  page
+    .getByRole("menu")
+    .getByRole("menuitemcheckbox", { name: new RegExp(`^${label}`), checked: state === "on" })
 const closeMenu = (page: Page) =>
   expect(async () => {
     await page.keyboard.press("Escape")
@@ -147,7 +149,7 @@ const autoIs = async (page: Page, state: "on" | "off") => {
   await composerMenu(page).click()
   const menu = page.getByRole("menu")
   await expect(menu).toBeVisible()
-  const yes = await autoSwitch(page, `Auto-advance ${state}`).isVisible()
+  const yes = await autoSwitch(page, "Auto-advance", state).isVisible()
   await closeMenu(page)
   return yes
 }
@@ -155,7 +157,7 @@ const expectAuto = (page: Page, state: "on" | "off") =>
   expect.poll(() => autoIs(page, state)).toBe(true)
 const flipAuto = async (page: Page, from: "on" | "off") => {
   await composerMenu(page).click()
-  await autoSwitch(page, `Auto-advance ${from}`).click()
+  await autoSwitch(page, "Auto-advance", from).click()
   await closeMenu(page)
 }
 
@@ -262,9 +264,9 @@ test.describe("12. The auto-advance switch", () => {
     await expect(ring(page)).toBeVisible()
 
     // Auto-queue: the row is enabled and off; on, the Branch step starts "Queuing <epic> in Ns" and the epic is queued at its end.
-    const queueName = (on: "on" | "off") => `Auto-queue ${on}`
+    const queue = (on: "on" | "off") => autoSwitch(page, "Auto-queue", on)
     await composerMenu(page).click()
-    await expect(autoSwitch(page, queueName("off"))).toBeEnabled()
+    await expect(queue("off")).toBeEnabled()
     // The triangle points at the button: its centre lies inside the button's span.
     // The working card has its own arrow, so read the menu's. Zag places it a frame after the menu opens.
     await expect(async () => {
@@ -275,10 +277,10 @@ test.describe("12. The auto-advance switch", () => {
       expect(tipMid).toBeGreaterThanOrEqual(button!.x)
       expect(tipMid).toBeLessThanOrEqual(button!.x + button!.width)
     }).toPass({ timeout: 5_000 })
-    await autoSwitch(page, queueName("off")).click()
+    await queue("off").click()
     await closeMenu(page)
     await composerMenu(page).click()
-    await expect(autoSwitch(page, queueName("on"))).toBeVisible()
+    await expect(queue("on")).toBeVisible()
     await closeMenu(page)
 
     await fixture.cli("tickets", "set", "demo:design-epic", "--design-step", "branch")

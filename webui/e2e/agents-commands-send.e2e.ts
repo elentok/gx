@@ -270,7 +270,10 @@ test("154. Commands in a design session, Continue with the countdown off", async
   const design = await designOf(fixture, "demo:design-auto")
   await go(page, "#/d/demo:design-auto")
   await page.getByRole("button", nav("Composer menu")).click()
-  await page.getByRole("menu").getByRole("switch", { name: "Auto-advance on" }).click()
+  await page
+    .getByRole("menu")
+    .getByRole("menuitemcheckbox", { name: /^Auto-advance/, checked: true })
+    .click()
   await expect.poll(async () => (await designInfo(fixture, design.id)).auto_advance).toBe(false)
   await page.keyboard.press("Escape")
   await endRun(fixture, design.id)

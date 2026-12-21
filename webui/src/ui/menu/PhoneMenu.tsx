@@ -13,6 +13,7 @@ import {
 } from "react"
 import { useOnCloseSignal } from "../closeSignal"
 import type { MenuEntry, MenuProps, SubmenuItem } from "./Menu"
+import { MenuSwitch } from "./MenuSwitch"
 import { useReportOpen } from "./useReportOpen"
 
 const WIDTH = 280
@@ -25,6 +26,7 @@ interface Row {
   label: ReactNode
   hint?: ReactNode
   inlineHint?: boolean
+  indicator?: "switch"
   disabled?: boolean
   disabledReason?: string
   danger?: boolean
@@ -300,7 +302,7 @@ export function PhoneMenu({ trigger, items, onClosed, onOpenChange, closeSignal 
                     title={r.disabled ? r.disabledReason : undefined}
                     cursor={r.disabled ? "not-allowed" : "pointer"}
                     color={r.disabled ? "text.muted" : r.danger ? "tone.paused.fg" : "text"}
-                    {...(r.inlineHint
+                    {...(r.inlineHint || r.indicator === "switch"
                       ? {
                           flexDirection: "row",
                           alignItems: "center",
@@ -314,39 +316,55 @@ export function PhoneMenu({ trigger, items, onClosed, onOpenChange, closeSignal 
                     _highlighted={{ bg: "surface" }}
                     _active={{ bg: "surface" }}
                   >
-                    <Text
-                      as="span"
-                      {...(r.inlineHint
-                        ? {
-                            minW: "0",
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                            whiteSpace: "nowrap",
-                          }
-                        : {})}
-                    >
-                      {r.label}
-                    </Text>
-                    {(r.disabled && r.disabledReason ? r.disabledReason : r.hint) && (
-                      <Text
-                        as="span"
-                        fontSize="xs"
-                        fontWeight="400"
-                        color="text.muted"
-                        {...(r.inlineHint ? { flex: "none", whiteSpace: "nowrap" } : {})}
-                      >
-                        {r.disabled && r.disabledReason ? r.disabledReason : r.hint}
-                      </Text>
-                    )}
-                    {r.chevron && (
-                      <Text as="span" aria-hidden position="absolute" right="4">
-                        ›
-                      </Text>
-                    )}
-                    {r.checked && !r.inlineHint && (
-                      <Text as="span" aria-hidden position="absolute" right="4">
-                        ✓
-                      </Text>
+                    {r.indicator === "switch" ? (
+                      <>
+                        <Box display="flex" flexDirection="column" alignItems="flex-start" minW="0">
+                          <Text as="span">{r.label}</Text>
+                          {(r.disabled && r.disabledReason ? r.disabledReason : r.hint) && (
+                            <Text as="span" fontSize="xs" fontWeight="400" color="text.muted">
+                              {r.disabled && r.disabledReason ? r.disabledReason : r.hint}
+                            </Text>
+                          )}
+                        </Box>
+                        <MenuSwitch on={!!r.checked} />
+                      </>
+                    ) : (
+                      <>
+                        <Text
+                          as="span"
+                          {...(r.inlineHint
+                            ? {
+                                minW: "0",
+                                overflow: "hidden",
+                                textOverflow: "ellipsis",
+                                whiteSpace: "nowrap",
+                              }
+                            : {})}
+                        >
+                          {r.label}
+                        </Text>
+                        {(r.disabled && r.disabledReason ? r.disabledReason : r.hint) && (
+                          <Text
+                            as="span"
+                            fontSize="xs"
+                            fontWeight="400"
+                            color="text.muted"
+                            {...(r.inlineHint ? { flex: "none", whiteSpace: "nowrap" } : {})}
+                          >
+                            {r.disabled && r.disabledReason ? r.disabledReason : r.hint}
+                          </Text>
+                        )}
+                        {r.chevron && (
+                          <Text as="span" aria-hidden position="absolute" right="4">
+                            ›
+                          </Text>
+                        )}
+                        {r.checked && !r.inlineHint && (
+                          <Text as="span" aria-hidden position="absolute" right="4">
+                            ✓
+                          </Text>
+                        )}
+                      </>
                     )}
                   </chakra.button>
                 )

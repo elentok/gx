@@ -589,7 +589,7 @@ test("one line: the Add a note row, Auto, then Send; Add image only once the box
   expect(screen.queryByRole("button", { name: "Add a note" })).toBeNull()
   expect(follows(auto, box)).toBe(true)
   const menu = await openAuto()
-  const sw = within(menu).getByRole("switch", { name: /Auto-advance/ })
+  const sw = within(menu).getByRole("menuitemcheckbox", { name: /Auto-advance/ })
   expect(sw.getAttribute("aria-checked")).toBe("true")
 })
 
@@ -630,8 +630,8 @@ test.each([false, true])(
 test("on a wide screen the round button stays Send answers and the menu has the long Auto names", async () => {
   render({ wide: true, chat: chatOf({ round: round() }) })
   const menu = within(await openAuto())
-  expect(menu.getByRole("switch", { name: /^Auto-advance/ })).toBeTruthy()
-  expect(menu.getByRole("switch", { name: /^Auto-queue/ })).toBeTruthy()
+  expect(menu.getByRole("menuitemcheckbox", { name: /^Auto-advance/ })).toBeTruthy()
+  expect(menu.getByRole("menuitemcheckbox", { name: /^Auto-queue/ })).toBeTruthy()
   expect(screen.getByRole("button", { name: "Send answers" })).toBeTruthy()
 })
 
@@ -655,11 +655,11 @@ test("the menu rows share one left edge and the switches sit at the right edge",
   const menu = await openAuto()
   const rows = [
     within(menu).getByRole("menuitem", { name: "History" }),
-    ...within(menu).getAllByRole("switch"),
+    ...within(menu).getAllByRole("menuitemcheckbox"),
   ]
   expect(rows).toHaveLength(3)
   expect(new Set(rows.map((r) => getComputedStyle(r).paddingInlineStart)).size).toBe(1)
-  for (const sw of within(menu).getAllByRole("switch")) {
+  for (const sw of within(menu).getAllByRole("menuitemcheckbox")) {
     expect(getComputedStyle(sw).justifyContent).toBe("space-between")
   }
   // The menu opens below its button here, so the triangle sits on the top edge.
@@ -668,7 +668,7 @@ test("the menu rows share one left edge and the switches sit at the right edge",
 })
 
 test.each([
-  [true, ["switch", "switch"]],
+  [true, ["checkbox", "checkbox"]],
   [false, []],
 ])("the Composer lists the Auto switches only when autoSwitches is %s", async (on, roles) => {
   const state = { snapshot: { sessions: [], vi_escape: "" }, connected: true }
@@ -685,7 +685,7 @@ test.each([
   fireEvent.click(await autoButton())
   const menu = within(await screen.findByRole("menu"))
   expect(menu.getByRole("menuitem", { name: "History" })).toBeTruthy()
-  expect(menu.queryAllByRole("switch").map(() => "switch")).toEqual(roles)
+  expect(menu.queryAllByRole("menuitemcheckbox").map(() => "checkbox")).toEqual(roles)
 })
 
 test("a menu with no row renders no button; History alone lists History only", async () => {
@@ -696,7 +696,7 @@ test("a menu with no row renders no button; History alone lists History only", a
   fireEvent.click(screen.getByRole("button", { name: "Composer menu" }))
   const menu = within(await screen.findByRole("menu"))
   expect(menu.getAllByRole("menuitem").map((i) => i.textContent?.trim())).toEqual(["History"])
-  expect(menu.queryByRole("switch")).toBeNull()
+  expect(menu.queryByRole("menuitemcheckbox")).toBeNull()
 })
 
 test("Interrupt replaces Send while working, Continue replaces it after a run-end line", async () => {
@@ -770,8 +770,8 @@ test("the auto-advance switch shows on and off, idle or working, and posts a fli
     .spyOn(globalThis, "fetch")
     .mockResolvedValue(new Response(JSON.stringify(ok), { status: 200 }))
   render({ state: "working" })
-  const on = within(await openAuto()).getByRole("switch", {
-    name: /Auto-advance on/,
+  const on = within(await openAuto()).getByRole("menuitemcheckbox", {
+    name: /Auto-advance/,
   })
   expect(on.getAttribute("aria-checked")).toBe("true")
   fireEvent.click(on)
@@ -792,8 +792,8 @@ test("the auto-advance switch shows on and off, idle or working, and posts a fli
     .spyOn(globalThis, "fetch")
     .mockResolvedValue(new Response(JSON.stringify(ok), { status: 200 }))
   render({ auto: { auto_advance: false } })
-  const off = within(await openAuto()).getByRole("switch", {
-    name: /Auto-advance off/,
+  const off = within(await openAuto()).getByRole("menuitemcheckbox", {
+    name: /Auto-advance/,
   })
   expect(off.getAttribute("aria-checked")).toBe("false")
   fireEvent.click(off)
@@ -903,9 +903,9 @@ test("Auto-queue shows in the menu enabled and off, posts the flip, and has no C
     .mockResolvedValue(new Response(JSON.stringify(ok), { status: 200 }))
   render({})
   const menu = within(await openAuto())
-  const queue = menu.getByRole("switch", { name: "Auto-queue off" })
+  const queue = menu.getByRole("menuitemcheckbox", { name: /^Auto-queue/ })
   expect(queue.getAttribute("aria-checked")).toBe("false")
-  expect((queue as HTMLButtonElement).disabled).toBe(false)
+  expect(queue.getAttribute("aria-disabled")).not.toBe("true")
   expect(document.body.textContent).not.toContain("Coming soon")
   fireEvent.click(queue)
   await waitFor(() =>
@@ -922,8 +922,8 @@ test("Auto-queue reads the session's real state and posts the flip off", async (
     .spyOn(globalThis, "fetch")
     .mockResolvedValue(new Response(JSON.stringify(ok), { status: 200 }))
   render({ auto: { auto_queue: true } })
-  const queue = within(await openAuto()).getByRole("switch", {
-    name: "Auto-queue on",
+  const queue = within(await openAuto()).getByRole("menuitemcheckbox", {
+    name: /^Auto-queue/,
   })
   expect(queue.getAttribute("aria-checked")).toBe("true")
   fireEvent.click(queue)
@@ -1773,7 +1773,7 @@ test("a session that does not offer History has no History row", async () => {
   render({ auto: { offers_history: false } })
   const menu = within(await openAuto())
   expect(menu.queryByRole("menuitem", { name: "History" })).toBeNull()
-  expect(menu.getAllByRole("switch")).toHaveLength(2)
+  expect(menu.getAllByRole("menuitemcheckbox")).toHaveLength(2)
 })
 
 test("a pick opens a closed Note while Working, fills it and sends the unsent text", async () => {

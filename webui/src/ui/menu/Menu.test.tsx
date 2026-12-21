@@ -311,6 +311,33 @@ describe("GxMenu", () => {
     await waitFor(() => expect(radio).toHaveBeenCalledWith("y"))
   })
 
+  it("draws a switch indicator with the hint under the label, and the item carries the state", async () => {
+    const change = vi.fn()
+    const items: MenuEntry[] = [
+      {
+        kind: "checkbox",
+        value: "s",
+        label: "Auto-advance",
+        hint: "Moves on by itself",
+        indicator: "switch",
+        checked: true,
+        onCheckedChange: change,
+        closeOnSelect: false,
+      },
+    ]
+    const r = renderThemed(<GxMenu trigger={trigger} items={items} />)
+    await open(r)
+    const item = r.getByRole("menuitemcheckbox", { name: /Auto-advance/ })
+    expect(item.getAttribute("aria-checked")).toBe("true")
+    expect(item.textContent).toContain("Moves on by itself")
+    const sw = item.querySelector("[data-part=menu-switch]")
+    expect(sw?.getAttribute("aria-hidden")).toBe("true")
+    expect(item.lastElementChild).toBe(sw)
+    fireEvent.click(item)
+    await waitFor(() => expect(change).toHaveBeenCalledWith(false))
+    expect(r.queryByRole("menu")).toBeTruthy()
+  })
+
   it("closes when the external signal changes", async () => {
     const r = renderThemed(<SignalHost />)
     await open(r)

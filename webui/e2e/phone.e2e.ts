@@ -454,7 +454,7 @@ test("24. Phone, Design page", async ({ page, start }) => {
   await expect(page.getByRole("button", nav("Composer menu"))).toHaveText("")
   await expect(page.getByRole("button", nav("Add image"))).toHaveCount(0)
 
-  // The footer is one row at 390px: the Add a note row and Send, with a 44px row and Send. The menu is a 28px icon in the band above.
+  // The footer is one row at 390px: the Add a note row and Send, with a 44px row and Send. The menu is a 32px icon in the band above.
   await page.setViewportSize({ width: 390, height: 844 })
   const note = page.getByRole("button", nav("Add a note"))
   const auto = page.getByRole("button", nav("Composer menu"))
@@ -466,7 +466,7 @@ test("24. Phone, Design page", async ({ page, start }) => {
       const b = await auto.boundingBox()
       return b && [b.width, b.height]
     })
-    .toEqual([28, 28])
+    .toEqual([32, 32])
   // The footer reflows on the next frame, so read both boxes together until they share one row.
   let boxes: { x: number; y: number; width: number; height: number }[] = []
   await expect
@@ -490,10 +490,10 @@ test("24. Phone, Design page", async ({ page, start }) => {
   await expect(cardStrip).toHaveCSS("border-top-width", "0px")
   await expect(cardStrip).toHaveCSS("padding-top", "12px")
   await expect(cardStrip).toHaveCSS("padding-bottom", "12px")
-  // The card sits 12px in from each screen side (more under a safe-area inset) and is capped at 760px.
-  await expect(footer).toHaveCSS("border-top-left-radius", "16px")
+  // The card sits 16px in from the left screen side (more under a safe-area inset), has a 12px radius and is capped at 760px.
+  await expect(footer).toHaveCSS("border-top-left-radius", "12px")
   const viewport = page.viewportSize()!
-  expect(footerBox.x).toBe(12)
+  expect(footerBox.x).toBe(16)
   expect(viewport.width - (footerBox.x + footerBox.width)).toBeGreaterThanOrEqual(12)
   expect(footerBox.width).toBeLessThanOrEqual(760)
   // The band is a lighter strip on the card, 45px tall.
@@ -549,8 +549,9 @@ test("24. Phone, Design page", async ({ page, start }) => {
   // Auto-queue: the menu shows "Queue" and flips; the countdown strip sits above the footer with a 36px+ Cancel.
   await auto.click()
   const menu = page.getByRole("menu")
-  await expect(menu.getByRole("switch", { name: "Auto-queue off" })).toBeEnabled()
-  await menu.getByRole("switch", { name: "Auto-queue off" }).click()
+  const queue = menu.getByRole("menuitemcheckbox", { name: /^Auto-queue/, checked: false })
+  await expect(queue).toBeEnabled()
+  await queue.click()
   await page.keyboard.press("Escape")
   await fixture.cli("tickets", "set", "demo:design-epic", "--design-step", "branch")
   const strip = page.locator('[data-part="countdown-strip"]')

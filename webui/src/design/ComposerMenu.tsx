@@ -1,34 +1,7 @@
-import { Box, chakra, Text } from "@chakra-ui/react"
+import { Box } from "@chakra-ui/react"
 import { LuClock, LuEllipsis } from "react-icons/lu"
 import { Button } from "../ui/button/Button"
 import { GxMenu, type MenuEntry } from "../ui/menu/Menu"
-
-// A switch's look: a track with a knob, amber when on.
-function Track({ on }: { on: boolean }) {
-  const [w, h, knob] = [36, 20, 16]
-  const pad = (h - knob) / 2
-  return (
-    <Box
-      aria-hidden
-      w={`${w}px`}
-      h={`${h}px`}
-      borderRadius="full"
-      bg={on ? "tone.waiting.fg" : "border"}
-      position="relative"
-      flexShrink={0}
-    >
-      <Box
-        position="absolute"
-        top={`${pad}px`}
-        left={`${on ? w - knob - pad : pad}px`}
-        w={`${knob}px`}
-        h={`${knob}px`}
-        borderRadius="full"
-        bg={on ? "surface" : "text.dim"}
-      />
-    </Box>
-  )
-}
 
 export type AutoSwitch = {
   label: string
@@ -36,44 +9,6 @@ export type AutoSwitch = {
   on: boolean
   disabled?: boolean
   onFlip?: () => void
-}
-
-// A switch row: label and description at the left edge every row shares, the switch at the right edge.
-function SwitchRow({ s }: { s: AutoSwitch }) {
-  return (
-    <chakra.button
-      type="button"
-      role="switch"
-      aria-checked={s.on}
-      aria-label={`${s.label} ${s.on ? "on" : "off"}`}
-      data-part="menu-switch"
-      disabled={s.disabled}
-      onClick={s.onFlip}
-      display="flex"
-      alignItems="center"
-      justifyContent="space-between"
-      gap="3"
-      w="full"
-      minH="48px"
-      ps="3"
-      pe="3"
-      py="2"
-      textAlign="left"
-      cursor="pointer"
-      _hover={{ bg: "surface" }}
-      _disabled={{ opacity: 0.5, cursor: "default", pointerEvents: "none" }}
-    >
-      <Box>
-        <Text fontWeight="600" fontSize="15px">
-          {s.label}
-        </Text>
-        <Text fontSize="xs" color="text.muted">
-          {s.description}
-        </Text>
-      </Box>
-      <Track on={s.on} />
-    </chakra.button>
-  )
 }
 
 /**
@@ -106,7 +41,17 @@ export function ComposerMenu({
       : []),
     ...switches.map(
       (s) =>
-        ({ kind: "content", value: s.label, content: <SwitchRow s={s} /> }) satisfies MenuEntry,
+        ({
+          kind: "checkbox",
+          value: s.label,
+          label: s.label,
+          hint: s.description,
+          checked: s.on,
+          disabled: s.disabled,
+          indicator: "switch",
+          closeOnSelect: false,
+          onCheckedChange: () => s.onFlip?.(),
+        }) satisfies MenuEntry,
     ),
     ...(onCancel
       ? [{ value: "cancel", label: "Cancel", onSelect: onCancel } satisfies MenuEntry]

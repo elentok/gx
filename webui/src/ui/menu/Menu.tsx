@@ -4,6 +4,7 @@ import { useWide } from "../../useWide"
 import { useCloseSignal, useOnCloseSignal } from "../closeSignal"
 import { lastInput } from "../inputModality"
 import { focusTopDialog } from "../modal/layers"
+import { MenuSwitch } from "./MenuSwitch"
 import { PhoneMenu } from "./PhoneMenu"
 import { useReportOpen } from "./useReportOpen"
 
@@ -36,6 +37,8 @@ export interface CheckboxItem extends ItemBase {
   checked: boolean
   onCheckedChange: (checked: boolean) => void
   closeOnSelect?: boolean
+  /** "switch" draws a switch at the right edge; label and `hint` stack at the left. */
+  indicator?: "switch"
 }
 
 export interface RadioGroupItem {
@@ -134,11 +137,22 @@ function Entry({ entry }: { entry: MenuEntry }) {
           closeOnSelect={entry.closeOnSelect}
           disabled={entry.disabled}
           title={entry.disabled ? entry.disabledReason : undefined}
-          {...rowLayout(entry.inlineHint)}
+          {...(entry.indicator === "switch" ? rowLayout(true) : rowLayout(entry.inlineHint))}
           {...itemStyle}
         >
-          <Label item={entry} />
-          {!entry.inlineHint && <ChakraMenu.ItemIndicator />}
+          {entry.indicator === "switch" ? (
+            <>
+              <Box display="flex" flexDirection="column" alignItems="flex-start" minW="0">
+                <Label item={entry} />
+              </Box>
+              <MenuSwitch on={entry.checked} />
+            </>
+          ) : (
+            <>
+              <Label item={entry} />
+              {!entry.inlineHint && <ChakraMenu.ItemIndicator />}
+            </>
+          )}
         </ChakraMenu.CheckboxItem>
       )
     case "radio-group":
@@ -245,7 +259,10 @@ function Panel({ entries, arrow }: { entries: MenuEntry[]; arrow?: boolean }) {
           borderWidth="1px"
           borderColor="border"
           minW="280px"
-          css={{ "--arrow-size": "10px", "--arrow-background": "var(--chakra-colors-surface-raised)" }}
+          css={{
+            "--arrow-size": "10px",
+            "--arrow-background": "var(--chakra-colors-surface-raised)",
+          }}
         >
           {arrow && (
             // No `data-part` override: Zag finds the arrow by `[data-part=arrow]` to place it on the button.

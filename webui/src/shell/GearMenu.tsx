@@ -114,8 +114,7 @@ export function GearMenu({
     label,
     checked: on,
     closeOnSelect: false,
-    hint: <MenuSwitch on={on} />,
-    inlineHint: true,
+    indicator: "switch",
     onCheckedChange: flip,
   })
   const sort = sortAndGroup(activeWorkspace, postView, toggle)
@@ -290,25 +289,4 @@ function sortAndGroup(
       },
     ],
   }
-}
-
-// A drawn switch: the menu item carries the checkbox role and state, so this is decoration only.
-function MenuSwitch({ on }: { on: boolean }) {
-  return (
-    <Box
-      aria-hidden
-      w="32px"
-      h="18px"
-      p="2px"
-      borderRadius="full"
-      borderWidth="1px"
-      borderColor={on ? "tone.waiting.fg" : "border"}
-      bg={on ? "tone.waiting.fg" : "surface"}
-      display="flex"
-      justifyContent={on ? "flex-end" : "flex-start"}
-      transition="background 0.1s"
-    >
-      <Box w="14px" h="14px" borderRadius="full" bg={on ? "surface" : "text.dim"} />
-    </Box>
-  )
 }
