@@ -105,6 +105,8 @@ function setup({
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
+      // The shell reports the tab's visibility; these tests count only the writes.
+      if (/\/sessions\/focus/.test(String(url))) return new Response("{}", { status: 200 })
       if (!/\/v1\/(workspaces|sessions|designs\/drafts|agents\/drafts)\//.test(String(url)))
         return new Response(JSON.stringify({ epics: [...rows, ...extraRows], follow_ups: [] }), {
           status: 200,

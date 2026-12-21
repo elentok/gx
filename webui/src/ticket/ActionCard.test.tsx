@@ -132,7 +132,7 @@ const repair = (
 // The shell's limits tray and follow-ups button read on their own; keep that out of the mock the tests assert on.
 function stubFetch(mock: ReturnType<typeof vi.fn>) {
   vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
-    url.startsWith("/v1/usage/") || url === "/v1/epics"
+    url.startsWith("/v1/usage/") || url === "/v1/epics" || url === "/v1/sessions/focus"
       ? Promise.resolve(new Response("", { status: 500 }))
       : mock(url, init),
   )

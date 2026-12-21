@@ -105,6 +105,10 @@ func (p *pushAdapter) Send(n notify.PushNote) {
 	if !channelAllows(p.s, notify.ChannelPush, n.Kind, n.System) || pushContact(p.s) == "" {
 		return
 	}
+	// A visible tab shows the toast, so the push would only repeat it.
+	if p.s.focus != nil && p.s.focus.AnyWebVisible() && channelAllows(p.s, notify.ChannelWebToast, n.Kind, n.System) {
+		return
+	}
 	tag := n.Tag
 	if tag == "" {
 		tag = n.Target.Tag(n.Kind)

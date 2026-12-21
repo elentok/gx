@@ -66,6 +66,8 @@ function setup(
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
+      // The shell reports the tab's visibility; these tests count only the bulk writes.
+      if (/\/sessions\/focus/.test(String(url))) return new Response("{}", { status: 200 })
       const route = /\/v1\/sessions\/(\w+)/.exec(String(url))?.[1]
       if (!route)
         return new Response(JSON.stringify({ epics: [blog], follow_ups: [] }), { status: 200 })

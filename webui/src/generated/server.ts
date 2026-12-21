@@ -2908,6 +2908,11 @@ export interface FocusReport {
    * Seq grows within one client; an older web report is ignored.
    */
   seq?: number /* int64 */;
+  /**
+   * Tab marks a tab-level report: only Focused counts, as the tab's visibility. Session and Card are ignored.
+   * The page-level reports of the agent and design pages come and go, so they cannot say whether the tab is open.
+   */
+  tab?: boolean;
 }
 /**
  * ReasonSessionReadOnly refuses input to a Queue agent: its loop owns it. Only
