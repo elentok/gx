@@ -758,8 +758,11 @@ test("the notes are closed on every open and list the fallbacks, Codex and the d
   expect(pop.getByText(/claude-x.*row was used|row was used/)).toBeTruthy()
   expect(pop.getByText("Child threads are not counted.")).toBeTruthy()
   expect(pop.getByText("Prices read 2026-01-01.")).toBeTruthy()
-  fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" })
-  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Cost details" })).toBeNull())
+  // The popover attaches its Escape listener a tick after it opens, so press again on each retry.
+  await waitFor(() => {
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" })
+    expect(screen.queryByRole("dialog", { name: "Cost details" })).toBeNull()
+  })
   const again = await openCost()
   expect(disclosure(again).getAttribute("aria-expanded")).toBe("false")
   expect(again.queryByText("Prices read 2026-01-01.")).toBeNull()
