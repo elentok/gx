@@ -102,10 +102,20 @@ func waitClaimReopened(t *testing.T, ticketPath string) {
 func assertEmptyClaimReopened(t *testing.T, repo, wtPath, ticketPath string) {
 	t.Helper()
 	waitClaimReopened(t, ticketPath)
-	if _, err := os.Stat(wtPath); !os.IsNotExist(err) {
+	// The owed relaunch claims the ticket again and recreates the same worktree
+	// and branch, so once it has started the removal can't be observed.
+	projectDir := filepath.Dir(filepath.Dir(filepath.Dir(ticketPath)))
+	relaunched := func() bool {
+		logged, _, _ := runlog.ReadEvents(projectDir, "epic-a")
+		reopened := slices.IndexFunc(logged, func(ev runlog.Event) bool { return ev.Type == string(events.ClaimReopened) })
+		return reopened >= 0 && slices.ContainsFunc(logged[reopened:], func(ev runlog.Event) bool {
+			return ev.Type == string(events.IterationStarted)
+		})
+	}
+	if _, err := os.Stat(wtPath); !os.IsNotExist(err) && !relaunched() {
 		t.Errorf("worktree still there: %v", err)
 	}
-	if _, err := git.RevParse(repo, "ralph-loop/epic-a-item-01"); err == nil {
+	if _, err := git.RevParse(repo, "ralph-loop/epic-a-item-01"); err == nil && !relaunched() {
 		t.Error("iteration branch still there")
 	}
 }
