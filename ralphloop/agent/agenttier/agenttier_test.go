@@ -36,7 +36,7 @@ func TestResolveTier(t *testing.T) {
 			if model != tc.wantModel || effort != tc.wantEffort {
 				t.Fatalf("ResolveTier = %q, %q; want %q, %q", model, effort, tc.wantModel, tc.wantEffort)
 			}
-			args := agentargs.AgentArgs(tc.agent, notARepo, "scratch", "epic", model, effort, false)
+			args := agentargs.AgentArgs(agentargs.LaunchOptions{Kind: tc.agent, Cwd: notARepo, ScratchDir: "scratch", EpicName: "epic", Model: model, Effort: effort})
 			if !slices.Equal(args[len(args)-len(tc.wantFlagTail):], tc.wantFlagTail) {
 				t.Errorf("args = %v, want tail %v", args, tc.wantFlagTail)
 			}
@@ -49,7 +49,7 @@ func TestResolveTier(t *testing.T) {
 		if model != "" || effort != "" {
 			t.Fatalf("ResolveTier = %q, %q; want empty", model, effort)
 		}
-		args := agentargs.AgentArgs(agent.AgentClaude, notARepo, "scratch", "epic", model, effort, false)
+		args := agentargs.AgentArgs(agentargs.LaunchOptions{Kind: agent.AgentClaude, Cwd: notARepo, ScratchDir: "scratch", EpicName: "epic", Model: model, Effort: effort})
 		if slices.Contains(args, "--model") || slices.Contains(args, "--effort") {
 			t.Errorf("args = %v, want no model or effort flag", args)
 		}

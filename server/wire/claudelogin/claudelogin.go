@@ -31,6 +31,7 @@ const (
 const (
 	ReasonSignInChecking = "sign-in-checking"
 	ReasonSignInNone     = "no-sign-in"
+	ReasonSignInSaved    = "sign-in-saved"
 )
 
 // ClaudeSignInState is where a Claude sign-in stands.

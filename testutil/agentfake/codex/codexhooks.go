@@ -30,6 +30,9 @@ const (
 	// The two dialogs of a folder Codex does not trust yet.
 	CodexFolderAccessEnv = "GX_AGENTFAKE_CODEX_FOLDER_ACCESS"
 	CodexTrustFolderEnv  = "GX_AGENTFAKE_CODEX_TRUST_FOLDER"
+	// CodexFolderAccessDropKeysEnv is how many keys the Folder access dialog
+	// loses before it takes one.
+	CodexFolderAccessDropKeysEnv = "GX_AGENTFAKE_CODEX_FOLDER_ACCESS_DROP_KEYS"
 
 	CodexFolderAccessDialog = "Folder access\r\n› 1. Open restricted\r\n  2. Back to Agent Command Center"
 	CodexTrustFolderDialog  = "Folder access\r\nTrust this folder? Press Enter to continue"

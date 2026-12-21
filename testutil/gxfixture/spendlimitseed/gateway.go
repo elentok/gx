@@ -7,6 +7,7 @@ import (
 	"github.com/elentok/gx/server/limits/spendlimit"
 	wire "github.com/elentok/gx/server/wire/spendlimit"
 	"github.com/elentok/gx/testutil/gxfixture/limitseed"
+	"github.com/elentok/gx/tokenledger"
 )
 
 // GatewayShapes are the gateway-period shapes of the spend-limit scenario:
@@ -269,4 +270,33 @@ func init() {
 		return limitseed.Seed{Claude: limitseed.SpendPageClaudeSeed(now), Codex: limitseed.CodexSeed(now)}
 	}
 	gateways["gateway-codex"] = codex
+
+	for _, name := range []string{"gateway-early-reset", "gateway-last-sample-before-reset", "gateway-moved-reset-late-sample"} {
+		s := gateways[name]
+		s.records = groups.records
+		gateways[name] = s
+	}
+	for name, reset := range map[string]time.Time{"gateway-reset-31st": reset31st, "gateway-dst-month": resetDST} {
+		s := gateways[name]
+		s.records = fixedSpan(reset)
+		gateways[name] = s
+	}
+}
+
+// fixedSpan seeds Claude turns on fixed UTC dates around the monthly period that
+// ends at reset: one a month before it starts, one inside and one after the reset.
+func fixedSpan(reset time.Time) func(time.Time) limitseed.Seed {
+	start := spendlimit.PeriodStart(wire.SpendPeriodMonthly, reset)
+	const cwd = "/work/fixture"
+	return func(time.Time) limitseed.Seed {
+		var turns []limitseed.ClaudeTurn
+		for i, at := range []time.Time{start.AddDate(0, 0, -15), start.AddDate(0, 0, 15), reset.AddDate(0, 0, 10)} {
+			turns = append(turns, limitseed.ClaudeTurn{
+				At: at.Add(12 * time.Hour), ID: fmt.Sprintf("span%d", i), Model: "claude-sonnet-4-5",
+				Input: 900, CacheWrite: 6_000, CacheRead: 30_000, Output: 800,
+			})
+		}
+		tr := limitseed.ClaudeTranscript{Session: "seed-span", Cwd: cwd, OpeningCwd: cwd, Project: limitseed.Project, Group: tokenledger.GroupOther, Turns: turns}
+		return limitseed.Seed{Claude: &limitseed.ClaudeUsage{Transcripts: []limitseed.ClaudeTranscript{tr}}}
+	}
 }

@@ -10,6 +10,8 @@ disable-model-invocation: false
 
 # gx Follow-up
 
+Follow the [Shell rules](../gx-shell-rules.md).
+
 The one route for filing a follow-up, for a person and for every skill. The format (sections,
 `category`, `draft` + `research`, routing) lives in [gx-tracker-follow-ups.md](../gx-tracker-follow-ups.md)
 "Follow-ups"; read it there, don't restate it here. This skill owns the procedure.

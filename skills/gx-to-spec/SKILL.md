@@ -94,6 +94,8 @@ This list of user stories should be extremely extensive and cover all aspects of
 
 Before you write or redraft, check each answer the Person gave in a `spec-round-` ticket against every drafted story and the bounds and rules those stories rest on. Rewrite a story the answer contradicts or makes impossible in the same edit. When the answer itself leaves two readings, return a design question.
 
+Check two kinds of fact before a story relies on them (also when you rewrite or add stories). A measured number (a duration, count, size or cost): re-measure it now, or cite a source made fresh in this session, with its name and date. A number you cannot check is written "not measured", no story or scope line rests on it, and it becomes a design question or a probe. A named Person step or UI action (a button, menu item, CLI verb, TUI key or web page action): find it in today's code, and record its file and function in Code areas as a claim. If it does not exist, the story says it adds that step as new work, or the step is dropped.
+
 A story, a rule and a Verification entry state the rule as it stands. Add no note on what it was or what changed: no "(changed from ...)", "now", "no longer" or "was ..." about the spec. History lives in the closed map tickets.
 
 ## Implementation Decisions

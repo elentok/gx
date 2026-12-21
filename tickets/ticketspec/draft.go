@@ -181,20 +181,20 @@ type WriterParts struct {
 	StylingFacts string
 }
 
-// subsection returns the text under the line heading in a "## section" of body.
-// Such a line inside a code fence is text, not the heading.
-func subsection(body, section, heading string) string {
+// splitHeading splits section content at the line heading; a heading inside a
+// code fence is text. found is false when the heading line is not there.
+func splitHeading(content, heading string) (before, after string, found bool) {
 	fenced := false
-	lines := strings.Split(schema.Section(body, section), "\n")
+	lines := strings.Split(content, "\n")
 	for i, line := range lines {
 		switch trimmed := strings.TrimSpace(line); {
 		case strings.HasPrefix(trimmed, "```"):
 			fenced = !fenced
 		case !fenced && trimmed == heading:
-			return strings.TrimSpace(strings.Join(lines[i+1:], "\n"))
+			return strings.TrimSpace(strings.Join(lines[:i], "\n")), strings.TrimSpace(strings.Join(lines[i+1:], "\n")), true
 		}
 	}
-	return ""
+	return "", "", false
 }
 
 // RenderDraftBody writes the body of t. The command owns the header, Test
@@ -279,13 +279,17 @@ func RenderDraftBody(t DraftTicket, scenario string, parts WriterParts) string {
 }
 
 // ParseWriterParts returns the writer parts of an earlier body, with the marker
-// counted as unwritten.
-func ParseWriterParts(body string) WriterParts {
+// counted as unwritten. ParseWriterFileParts reads a writer file: a section with
+// no line heading at all is read whole as the writer's text.
+func ParseWriterParts(body string) WriterParts     { return parseParts(body, false) }
+func ParseWriterFileParts(file string) WriterParts { return parseParts(file, true) }
+
+func parseParts(body string, wholeWithoutHeading bool) WriterParts {
 	var parts WriterParts
 	for section, p := range writerPartTable {
 		text := schema.Section(body, section)
-		if p.heading != "" {
-			text = subsection(body, section, p.heading)
+		if _, after, found := splitHeading(text, p.heading); p.heading != "" && (found || !wholeWithoutHeading) {
+			text = after
 		}
 		if p.marker && text == DraftMarker {
 			text = ""

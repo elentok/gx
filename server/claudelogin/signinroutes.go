@@ -70,6 +70,8 @@ func answerSignIn(l *Login, w http.ResponseWriter, err error) {
 		res.Reason = loginwire.ReasonSignInNone
 	case errors.Is(err, ErrSignInChecking):
 		res.Reason = loginwire.ReasonSignInChecking
+	case errors.Is(err, ErrSignInSaved):
+		res.Reason = loginwire.ReasonSignInSaved
 	case errors.Is(err, ErrSignInKeychainLocked):
 		res.Reason = loginwire.ReasonClaudeKeychainLocked
 	default:

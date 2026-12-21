@@ -93,12 +93,19 @@ type publishContext struct {
 }
 
 // loadPublishContext reads the manifest and its progress file. split is true when
-// the publish writes Slice epics.
-func loadPublishContext(manifestPath string, record *publishRecord, keys []string, opts publishOptions, split bool) (*publishContext, error) {
+// the publish writes Slice epics. ranks maps a manifest `slice` number to its
+// Slice in publish order, which the Design's list sets: the entries are
+// renumbered by it once, here. Nil keeps the manifest numbers.
+func loadPublishContext(manifestPath string, record *publishRecord, keys []string, opts publishOptions, split bool, ranks map[int]int) (*publishContext, error) {
 	publishContextLoads++
 	entries, err := ticketspec.LoadBodies(manifestPath)
 	if err != nil {
 		return nil, err
+	}
+	for i, e := range entries {
+		if r, ok := ranks[e.Slice]; ok {
+			entries[i].Slice = r
+		}
 	}
 	progress, err := ticketspec.ReadProgress(manifestPath)
 	if err != nil {
@@ -253,21 +260,6 @@ type planScope struct {
 	Slice int
 	// Earlier are the rows of the Slices before this one, by slug.
 	Earlier map[string]publishedTicket
-	// Ranks maps a manifest `slice` number to its Slice in publish order, which
-	// the Design's list sets. Nil keeps the manifest numbers.
-	Ranks map[int]int
-}
-
-// rank renumbers entries read from the manifest into publish order.
-func (s planScope) rank(entries []ticketspec.ManifestEntry) {
-	if s.Ranks == nil {
-		return
-	}
-	for i, e := range entries {
-		if r, ok := s.Ranks[e.Slice]; ok {
-			entries[i].Slice = r
-		}
-	}
 }
 
 func (s planScope) holds(e ticketspec.ManifestEntry) bool { return s.Slice == 0 || e.Slice == s.Slice }
@@ -283,12 +275,9 @@ func planPublish(epicPath, commit string, ctx *publishContext, opts publishOptio
 		return addr
 	}
 	manifestPath, record := ctx.ManifestPath, ctx.Record
-	// A copy, since ctx is shared by every plan and the ranks must apply once.
-	all := slices.Clone(ctx.Entries)
-	scope.rank(all)
 	others := map[string]bool{}
 	var entries, otherEntries []ticketspec.ManifestEntry
-	for _, e := range all {
+	for _, e := range ctx.Entries {
 		if scope.holds(e) {
 			entries = append(entries, e)
 		} else {
@@ -333,7 +322,7 @@ func planPublish(epicPath, commit string, ctx *publishContext, opts publishOptio
 	}
 	skip := groups.done()
 	maps.Copy(skip, others)
-	m, err := ticketspec.CheckEntries(manifestPath, all, epicIDs, skip)
+	m, err := ticketspec.CheckEntries(manifestPath, ctx.Entries, epicIDs, skip)
 	if err != nil {
 		return nil, err
 	}

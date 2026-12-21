@@ -90,11 +90,20 @@ func (s rgScan) lacksPath() bool {
 }
 
 // peekShortH sets sawShortH for a word the walk consumed as another flag's
-// value. rg's `-h` check has always read such a word as a flag.
+// value. rg's `-h` check has always read such a word as a flag; no other flag
+// in it counts, and it stops at the first value flag like shortCluster.
 func (s *rgScan) peekShortH(word string) {
 	word = cmdrules.Unquote(word)
-	if strings.HasPrefix(word, "-") && !strings.HasPrefix(word, "--") {
-		s.shortCluster(word)
+	if !strings.HasPrefix(word, "-") || strings.HasPrefix(word, "--") {
+		return
+	}
+	for j := 1; j < len(word); j++ {
+		if word[j] == 'h' {
+			s.sawShortH = true
+		}
+		if strings.IndexByte(rgValueFlags, word[j]) >= 0 {
+			return
+		}
 	}
 }
 

@@ -350,10 +350,15 @@ test("Diff page", async ({ page, start }) => {
     client: document.documentElement.clientWidth,
   }))
   expect(widths.scroll).toBeLessThanOrEqual(widths.client)
-  // The range chip sits at the header's left edge, as in the mock, not centred on its own row.
-  const headBox = await page.getByTestId("diff-header").boundingBox()
+  // The range chip sits on its own row, left-aligned with the title, not centred. In the shell the
+  // mascot toggle leads PageHeader's row, so the title column (and the chip) starts after it, not
+  // at the header's own left edge.
+  const titleBox = await page
+    .getByTestId("diff-header")
+    .getByRole("heading", { name: "Diff" })
+    .boundingBox()
   const chipBox = await chipOf(page).boundingBox()
-  expect(chipBox!.x - headBox!.x).toBeLessThanOrEqual(1)
+  expect(Math.abs(chipBox!.x - titleBox!.x)).toBeLessThanOrEqual(1)
 
   // At a short phone window each tab scrolls on its own and the document never does.
   await page.setViewportSize({ width: 390, height: 300 })

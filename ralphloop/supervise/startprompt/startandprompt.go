@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/agentrunner/claudeui"
 	"github.com/elentok/gx/events"
+	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/ralphloop/deps"
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/ralphloop/supervise"
@@ -216,7 +217,7 @@ func withSkillHint(err error, prompt string, refreshed bool) error {
 // withDoctorHint points a missing-capability error at the command that
 // diagnoses it; any other error, nil included, passes through unchanged.
 func withDoctorHint(err error) error {
-	if errors.Is(err, agentrunner.ErrMissingCapability) {
+	if errors.Is(err, agentrunner.ErrMissingCapability) && !strings.Contains(err.Error(), harness.FolderAccessBlock) {
 		return fmt.Errorf("%w (run `gx claude doctor`)", err)
 	}
 	return err

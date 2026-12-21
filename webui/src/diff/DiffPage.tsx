@@ -515,8 +515,9 @@ function FilesBrowser({
       matches={matches}
       ticketLabel={ticketLabel}
       current={current}
+      mode="jump"
       onJump={jump}
-      hints={phone}
+      footer={phone ? <DiffHintBar mode="list" testId="comment-list-hints" /> : undefined}
     />
   )
   if (phone) {
@@ -911,7 +912,7 @@ export function DiffPage({
           flexDirection="column"
           gap="3"
         >
-          {comments.length > 0 && <CommentList comments={comments} matches={[]} current={-1} />}
+          {comments.length > 0 && <CommentList mode="readonly" comments={comments} matches={[]} />}
           <Box>{copyButton}</Box>
         </Box>
       )}

@@ -608,6 +608,13 @@ describe("the dialog closes without a message", () => {
     await press("Cancel sign-in")
     expect(screen.queryByRole("dialog")).toBeNull()
   })
+
+  test("when the cancel is refused with sign-in-saved the dialog stays open", async () => {
+    const { api } = await openAtLink()
+    api.cancel.mockResolvedValue({ refused: true, reason: "sign-in-saved" })
+    await press("Cancel sign-in")
+    expect(screen.queryByRole("dialog")).not.toBeNull()
+  })
 })
 
 test("after a gx restart the reconnect shows why it failed, and Start again works", async () => {

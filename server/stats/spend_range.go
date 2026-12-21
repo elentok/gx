@@ -55,6 +55,10 @@ func (s *Stats) buildSpendRange(v *spendView, from, to string, now time.Time) (s
 	end, _ := time.ParseInLocation(time.DateOnly, to, loc)
 	end = end.AddDate(0, 0, 1)
 	endsToday := to == today
+	mode := barRecordTime
+	if unit == 24*time.Hour {
+		mode = barDaySum
+	}
 
 	st, err := spendstore.Open(filepath.Join(s.StateDir, spendstore.FileName))
 	if err != nil {
@@ -75,7 +79,7 @@ func (s *Stats) buildSpendRange(v *spendView, from, to string, now time.Time) (s
 			Harness: h.name, Start: start, End: end, Open: true, Now: endsToday,
 			BarMinutes: int(unit / time.Minute), Bars: []statsspend.Bar{}, Segments: []statsspend.Segment{}, Outages: []statsspend.Outage{}, ResetEarly: []time.Time{},
 		}
-		all, err := fillRangeBars(&win, st, h.key, unit, now, endsToday, false, v)
+		all, err := fillRangeBars(&win, st, h.key, unit, now, mode, v)
 		if err != nil {
 			return out, err
 		}
@@ -105,15 +109,28 @@ func (s *Stats) buildSpendRange(v *spendView, from, to string, now time.Time) (s
 	return out, nil
 }
 
-// fillRangeBars sums one harness into bars. Daily bars of a whole-day range use
-// the record's local day, which holds records without a time; shorter bars use
-// the record time. An exact window (a gateway period, which starts and ends at
-// its reset time) counts records by time only, inside [Start, End), and its
-// first and last bars are partial when the window cuts them.
-// A window ending now stops at the bar that holds now, and that bar is partial.
+// barMode says how fillRangeBars counts records into bars.
+type barMode int
+
+const (
+	// barDaySum is a custom range with daily bars. It uses the record's local
+	// day, which holds records without a time.
+	barDaySum barMode = iota
+	// barRecordTime is a custom range with shorter bars: it uses the record time.
+	barRecordTime
+	// barExact is a gateway period, which starts and ends at its reset time. It
+	// counts records by time only, inside [Start, End), and its first and last
+	// bars are partial when the window cuts them.
+	barExact
+)
+
+// fillRangeBars sums one harness into bars, counted by mode.
+// A window with Now set ends today: it stops at the bar that holds now, and
+// that bar is partial.
 // It returns the harness's spend over every group, which group does not filter.
-func fillRangeBars(win *statsspend.Window, st *spendstore.Store, harness string, unit time.Duration, now time.Time, endsToday, exact bool, v *spendView) (float64, error) {
+func fillRangeBars(win *statsspend.Window, st *spendstore.Store, harness string, unit time.Duration, now time.Time, mode barMode, v *spendView) (float64, error) {
 	var all float64
+	endsToday := win.Now
 	defer markSpikes(win)
 	index := map[string]*statsspend.Bar{}
 	at := win.Start
@@ -131,7 +148,7 @@ func fillRangeBars(win *statsspend.Window, st *spendstore.Store, harness string,
 		if endsToday && at.After(now) {
 			break
 		}
-		cut := exact && (at.Before(win.Start) || next.After(win.End))
+		cut := mode == barExact && (at.Before(win.Start) || next.After(win.End))
 		win.Bars = append(win.Bars, statsspend.Bar{At: at, Groups: map[string]float64{}, Partial: cut || endsToday && now.Before(next)})
 		at = next
 	}
@@ -146,7 +163,7 @@ func fillRangeBars(win *statsspend.Window, st *spendstore.Store, harness string,
 		bar.Dollars += dollars
 		bar.Groups[key] += dollars
 	}
-	if unit == 24*time.Hour && !exact {
+	if mode == barDaySum {
 		for i := range win.Bars {
 			index[win.Bars[i].At.Format(time.DateOnly)] = &win.Bars[i]
 		}

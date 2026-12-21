@@ -100,21 +100,16 @@ test("a 0% window reads Limit at 0% with no per-point part", () => {
 })
 
 test("a past window with no reading says so and drops the per-point figure", () => {
-  const past = win("Claude", 15, { has_next: true, no_reading: true, show_dollars: false })
+  const past = win("Claude", 15, { next_start: 5000, no_reading: true, show_dollars: false })
   expect(limitLine(past, Date.now())).toBe("No limit reading")
-  expect(limitLine(win("Claude", 15, { has_next: true }), Date.now())).toBe(
+  expect(limitLine(win("Claude", 15, { next_start: 5000 }), Date.now())).toBe(
     "Limit at 40% · $0.31 per limit point",
   )
 })
 
 test("Previous, Next and Current step one limit in the URL beside group", async () => {
-  const current = win("Claude", 15, { has_previous: true, previous_start: 1000 })
-  const older = win("Claude", 15, {
-    has_previous: false,
-    has_next: true,
-    next_start: 5000,
-    no_reading: true,
-  })
+  const current = win("Claude", 15, { previous_start: 1000 })
+  const older = win("Claude", 15, { next_start: 5000, no_reading: true })
   const fetchSpend = vi.fn<FetchSpend>(async (_group, steps = []) =>
     spendOf(steps.length > 0 ? [older, win("Codex", 60)] : [current, win("Codex", 60)]),
   )
@@ -243,17 +238,17 @@ const at1405 = () => {
 const showGateway = async (w: Window, path = "/stats/spend", lines: Line[] = []) => {
   const fetchSpend = vi.fn<FetchSpend>(async () => spendOf([w], { lines }))
   const view = renderSpend(fetchSpend, "desktop", path)
-  await screen.findByText(`Claude · ${w.gateway_period} gateway period`)
+  await screen.findByText(`Claude · ${w.gateway?.period} gateway period`)
   return { ...view, fetchSpend }
 }
 
 test.each(["monthly", "weekly", "daily"])("a %s gateway period gets its title", async (period) => {
-  await showGateway(gatewayWindow({ gateway_period: period }))
+  await showGateway(gatewayWindow({}, { period }))
   expect(screen.queryByText(/No limit readings yet/)).toBeNull()
 })
 
 test("the gateway head shows the amount, sample time, gx total, share, bars and limit line", async () => {
-  await showGateway(gatewayWindow({ sample_at: at1405() }))
+  await showGateway(gatewayWindow({}, { sample_at: at1405() }))
   expect(screen.getByText(byContent("$215.13 of $250.00 at 14:05"))).toBeTruthy()
   expect(screen.getByText("gx counted $201.40 · 94%")).toBeTruthy()
   expect(screen.getByText(/^Daily bars · /)).toBeTruthy()
@@ -262,36 +257,36 @@ test("the gateway head shows the amount, sample time, gx total, share, bars and 
 
 test("an older sample shows a date instead of the time", async () => {
   const old = new Date(Date.now() - 3 * 86_400_000)
-  await showGateway(gatewayWindow({ sample_at: old.toISOString() }))
+  await showGateway(gatewayWindow({}, { sample_at: old.toISOString() }))
   const date = old.toLocaleDateString("en-US", { month: "short", day: "numeric" })
   expect(screen.getByText(byContent(`$215.13 of $250.00 on ${date}`))).toBeTruthy()
 })
 
 test("the head shows the span end, not the later sample time", async () => {
   const end = new Date(Date.now() - 3 * 86_400_000)
-  await showGateway(gatewayWindow({ sample_at: at1405(), span_end: end.toISOString() }))
+  await showGateway(gatewayWindow({}, { sample_at: at1405(), span_end: end.toISOString() }))
   const date = end.toLocaleDateString("en-US", { month: "short", day: "numeric" })
   expect(screen.getByText(byContent(`$215.13 of $250.00 on ${date}`))).toBeTruthy()
 })
 
 test("an early reset says so, a gap says at least", async () => {
-  await showGateway(gatewayWindow({ gateway_early: true, at_least: true }))
+  await showGateway(gatewayWindow({ at_least: true }, { early: true }))
   expect(
     screen.getByText("gx counted at least $201.40 · at least about 94% since early reset"),
   ).toBeTruthy()
 })
 
 test.each([
-  ["a zero gateway amount", { gateway_used: 0, has_share: false }],
-  ["a non-dollar symbol", { gateway_symbol: "€", has_share: false }],
-])("%s drops the share and keeps each currency", async (_name, over) => {
-  await showGateway(gatewayWindow(over))
+  ["a zero gateway amount", { used: 0, has_share: false }],
+  ["a non-dollar symbol", { symbol: "€", has_share: false }],
+])("%s drops the share and keeps each currency", async (_name, head) => {
+  await showGateway(gatewayWindow({}, head))
   expect(screen.getByText("gx counted $201.40")).toBeTruthy()
   expect(screen.queryByText(/%\s*$/, { selector: "p" })).toBeNull()
 })
 
 test("a period with no reading shows gx's total and No limit reading, no gateway amount", async () => {
-  await showGateway(gatewayWindow({ no_gateway_reading: true, has_share: false, no_reading: true }))
+  await showGateway(gatewayWindow({ no_reading: true }, { no_reading: true, has_share: false }))
   expect(screen.getByText("gx counted $201.40")).toBeTruthy()
   expect(screen.getAllByText("No limit reading").length).toBeGreaterThan(0)
   expect(screen.queryByText(/of \$250\.00/)).toBeNull()
@@ -304,7 +299,7 @@ test("a picked group is named while the head keeps every group", async () => {
 })
 
 test("an ended gateway period says No open period yet and still offers Previous", async () => {
-  await showGateway(gatewayWindow({ open: false, has_previous: true, previous_start: 900 }))
+  await showGateway(gatewayWindow({ open: false, previous_start: 900 }))
   expect(screen.getByText("No open period yet")).toBeTruthy()
   expect((screen.getByRole("button", { name: "Previous" }) as HTMLButtonElement).disabled).toBe(
     false,
@@ -312,9 +307,7 @@ test("an ended gateway period says No open period yet and still offers Previous"
 })
 
 test("Previous steps the gateway limit in the URL with replaced history", async () => {
-  const { router, fetchSpend } = await showGateway(
-    gatewayWindow({ has_previous: true, previous_start: 900 }),
-  )
+  const { router, fetchSpend } = await showGateway(gatewayWindow({ previous_start: 900 }))
   fireEvent.click(screen.getByRole("button", { name: "Previous" }))
   await waitFor(() => expect(router.state.location.search).toBe("?step=gateway%40900"))
   expect(router.state.historyAction).toBe("REPLACE")

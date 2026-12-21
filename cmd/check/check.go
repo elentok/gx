@@ -31,7 +31,7 @@ type Deps struct {
 // New builds the `check` command.
 func New(d Deps) *cobra.Command {
 	var staged, full, affected, auto, requireQuiet, testsOnRed bool
-	var since, kinds string
+	var since, kinds, lockStamp string
 	cmd := &cobra.Command{
 		Use:   "check [--auto | --staged | --since <ref> [--affected] | --full] [--kind <list>] [--tests-on-red-guards]",
 		Short: "run the project's format, lint, typecheck and test checks",
@@ -109,9 +109,11 @@ recorded. A repo that is not registered is not such a failure.
 ` + selfbuild.Help,
 		Args: cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
-			return runCheck(c, d, check.Options{TestsOnRedGuards: testsOnRed}, staged, full, affected, auto, requireQuiet, since, kinds)
+			return runCheck(c, d, check.Options{TestsOnRedGuards: testsOnRed, OnLockWait: check.LockStamp(lockStamp)}, staged, full, affected, auto, requireQuiet, since, kinds)
 		},
 	}
+	cmd.Flags().StringVar(&lockStamp, "lock-stamp", "", "write the check lock wait state to this file (used by the scheduler)")
+	_ = cmd.Flags().MarkHidden("lock-stamp")
 	cmd.Flags().BoolVar(&staged, "staged", false, "check the staged files")
 	cmd.Flags().StringVar(&since, "since", "", "check the files changed in <ref>...HEAD")
 	cmd.Flags().BoolVar(&full, "full", false, "run the full command on every tracked file")

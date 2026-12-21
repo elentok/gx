@@ -1,3 +1,5 @@
+Follow the [Shell rules](../gx-shell-rules.md); a sub-agent prompt carries their short block.
+
 ## 1. Read the round and the inputs
 
 
@@ -24,6 +26,8 @@ the epic's other tickets stand in for the spec.
   from step 3 and the CLI or server checks it implies.
 - The Mock states list is part of the Verification section. Read it with the stories, and check its
   lines like a part does (step 4). Without `testutil/gxfixture` (step 2), skip the list.
+- A lone ticket's fixture CLI checks use `$GXF_GX` (SKILL.md step 2), never the `gx` on PATH, and
+  never cite a test you did not run in this session.
 - If the epic has no web, CLI or server change, close the ticket now (step 7, clean round).
 - Note the spec's `## Out of Scope` section. A lone ticket without one in its own ticket copies it
   from the spec when it opens a collect ticket (step 6).
@@ -199,6 +203,14 @@ In both cases no new part repeats the same wording.
 - Any edit after the green `gx check` (a test, a doc comment, a story test) needs another `gx check`
   before its commit, because the finish gate wants a passing run of the final tree. A `--kind` run
   does not count.
+- **Visual inline fix.** A Mock row `fail`, or any finding only a look at the page can judge, is fixed
+  inline only if this ticket then re-shoots that Mock state at its width, compares it to the mock, and
+  the row becomes `pass` (or an approved `fail`) with that fresh shot. Without that re-shot (state
+  unreachable, no browser, cap reached), revert the inline edit and open a fix ticket with a
+  `## Mock check` section; the row stays unsettled.
+- A row fixed inline but not re-compared is `unchecked` (never `pass`, never "fail, fixed inline" as a
+  final state), with "needs re-check in round N+1" in its row. It opens Round N+1 with a part that
+  re-shoots it, within the round cap.
 - Never ask a person to accept an unchecked inline fix. If `gx check` still fails after the fix, sort
   the failure with [the failing-tests rule](../gx-failing-tests.md). If the fix cannot be made green,
   revert it and open a fix ticket for the finding.
@@ -207,6 +219,10 @@ In both cases no new part repeats the same wording.
 - A finding outside the epic's scope goes to gx-follow-up ([gx-follow-up](../gx-follow-up/SKILL.md),
   unattended), not to a fix ticket. Judge it against the `## Out of Scope` section in your own
   ticket: a finding that section covers is out of scope. The table names each follow-up.
+- A part's finding of wrong behaviour outside any story (every story passed) is decided like any
+  finding: fix it in the epic if in scope, gx-follow-up if not. If neither applies, state why. Name
+  the fix ticket, follow-up, inline commit or reason in its table row and in the Summary. It never
+  ends only in prose.
 - A fix ticket for a finding about look or layout (a difference from the mock) must carry a
   `## Mock check` section: the mock path plus the width to check, in the format of `## Mock check`
   in [gx-to-tickets](../gx-to-tickets/writer.md) (Mock file, States at width, Parts, Fixture
@@ -261,9 +277,10 @@ the stories still failing or needing a recheck. End your turn. Do not report `fi
 [--type verify] [--blocked-by <ids>] --expected-context-window <tokens> --body -`.
 `<tokens>` is full tokens (`57000`), never K (`57`); values under 1000 are rejected.
 
-- For each `verify-parts` YAML draft, use its `slug`, `type`, `expected_context_window` and any
-  `blocked_by` IDs with `gx tickets add`. Pass the draft's `body` to `--body` and use your ticket as
-  `--parent`.
+- Run `verify-parts` with `--out-dir <dir>` (a new directory). Each stdout line is a part: `slug`,
+  `type`, `expected_context_window`, `blocked_by` and the body file path. Use them with
+  `gx tickets add`, pass the body file to `--body` and use your ticket as `--parent`. Never split
+  the YAML by hand.
 - `add --body` refuses an `implement` ticket that names the same file in `## Where to look` or
   `## Test seams` as another open `implement` ticket it is not chained to. Add the `--blocked-by`
   edge. Pass `--allow-file-overlap` only for overlaps that cannot conflict, such as separate rows of
@@ -298,18 +315,21 @@ exception in the body format. Use the round and blockers from the cap-stop or fi
 - Write a `### Summary` under `## Table` before you report. Keep it short: what you ran (lone), the
   result per story, what you did about findings (inline commit, tickets and
   follow-ups opened, or none), the stories left to a person (`needs human`), and anything you
-  skipped.
+  skipped. While any table row (story or Mock) is `unchecked` or unsettled, the Summary and the
+  `finished` report never say "every story passes", "all passing" or the like. They list those rows by
+  name and say which round re-checks them.
 - **Round cap ask** (step 6): ask as the round cap says. Skip the `finished` reports below.
 - **Cap-stop solo failure** (step 6): open all other work first, then run `gx tickets ask` last, with
   the same steps as the round cap ask.
 - **Clean round**: every Mock row is `pass` or an approved `fail` (gx refuses a clean `finished`
   otherwise), every story passes and every finding was fixed inline with a passing rerun that
-  touched no other passed story's code, or sent to gx-follow-up. Blocked and `needs human` stories do
+  touched no other passed story's code, sent to gx-follow-up, or has a stated reason. Blocked and `needs human` stories do
   not stop a clean round. Report
   `gx tickets set <addr> --iteration-status finished --commitless true`, unless this ticket made the
   inline fix.
 - **Inline fix or tickets opened**: if you fixed inline, run `gx check` and then commit, in the step
-  6 order. Report `finished` in a later tool call, without `--commitless` only if you committed.
+  6 order. Report `finished` in a later tool call, without `--commitless` only if you committed. An
+  inline fix with an un-rechecked visual row follows the table rule above, not a clean round.
 
 Before you report `finished`, append your entry to `## Iteration summaries`
 ([format](../gx-local-tracker.md#iteration-summaries), inlined here so you need not look it up):

@@ -15,8 +15,9 @@ var (
 	// trailing (xN) or file:line may follow.
 	wholeFailureRE = regexp.MustCompile(`^(package|build) failed( |$)`)
 	// headingRE splits a test heading into its name, repeat count and file:line.
-	headingRE    = regexp.MustCompile(`^(.*?)(?: \(x(\d+)\))?(?: (\S+\.\w+:\d+))?$`)
-	failedWordRE = regexp.MustCompile(`(?mi)^FAIL\b|\b[1-9]\d* failed\b`)
+	headingRE      = regexp.MustCompile(`^(.*?)(?: \(x(\d+)\))?(?: (\S+\.\w+:\d+))?$`)
+	briefLogLineRE = regexp.MustCompile(`^/\S*-(go-test|vitest|playwright)\.log$`) // path line after each brief call
+	failedWordRE   = regexp.MustCompile(`(?mi)^FAIL\b|\b[1-9]\d* failed\b`)
 )
 
 // IsCheckLog reports whether data is a `gx check` test.log: the run of several
@@ -43,8 +44,18 @@ func ScanCheckLog(data []byte, visit func(test, line string)) []Unit {
 	var units []Unit
 	inFail := false
 	location, tool := "", ""
+	sectionStart := 0
 	for line := range strings.Lines(string(data)) {
 		line = strings.TrimRight(line, "\r\n")
+		if briefLogLineRE.MatchString(line) {
+			for i := sectionStart; i < len(units); i++ {
+				units[i].LogPath = line
+			}
+			sectionStart = len(units)
+			inFail, location = false, ""
+			visit("", line)
+			continue
+		}
 		if m := slowLineRE.FindStringSubmatch(line); m != nil {
 			units = append(units, Unit{Location: "slow limit", Name: m[1], Kind: KindTest})
 			visit(units[len(units)-1].String(), line)

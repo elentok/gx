@@ -41,6 +41,8 @@ type outcome struct {
 	// mergeDeferred is set by mergeOne when the merge lock was held or a human's
 	// conflict marker is pending.
 	mergeDeferred bool
+	// holder names who made it wait, when known.
+	holder string
 }
 
 // mergeDeferRetryInterval is how long the worker waits before retrying a merge
@@ -49,6 +51,28 @@ var mergeDeferRetryInterval = 2 * time.Second
 
 // errMergeDeferred means a merge must wait: a human's conflict is pending.
 var errMergeDeferred = errors.New("merge deferred")
+
+// mergeDeferredError is errMergeDeferred that names the ticket whose resolver
+// owns the feature worktree.
+type mergeDeferredError struct{ holder string }
+
+func (e *mergeDeferredError) Error() string {
+	return "merge deferred: the conflict resolver of ticket " + e.holder + " owns the cherry-pick"
+}
+
+func (e *mergeDeferredError) Is(target error) bool { return target == errMergeDeferred }
+
+// mergeLockHolder names who holds the epic's merge lock, "" when nobody does.
+func mergeLockHolder(d deps.Deps, p iterationParams) string {
+	dir, err := mergeLockDirFor(d, p.ScratchDir, p.FeatureBranch)
+	if err != nil {
+		return ""
+	}
+	if owner, err := merge.ReadMergeLock(dir); err == nil && owner != nil {
+		return owner.Describe()
+	}
+	return ""
+}
 
 // loginHeldMergeLocks holds the merge lock dirs whose holder is in a Login
 // hold. In memory is enough: only a run of this process holds for the login,
@@ -169,10 +193,8 @@ func (lp mergeQueueParams) iterationParamsFor(job mergeJob) iterationParams {
 // there is one.
 func logMergeDeferred(d deps.Deps, p iterationParams) {
 	reason := "merge lock held or conflict pending"
-	if dir, err := mergeLockDirFor(d, p.ScratchDir, p.FeatureBranch); err == nil {
-		if owner, err := merge.ReadMergeLock(dir); err == nil && owner != nil {
-			reason = "merge lock held by " + owner.Describe()
-		}
+	if owner := mergeLockHolder(d, p); owner != "" {
+		reason = "merge lock held by " + owner
 	}
 	p.logTicketEventReason(string(events.MergeDeferred), "", "", "", reason)
 }
@@ -195,7 +217,7 @@ func mergeOne(d deps.Deps, lp mergeQueueParams, job mergeJob) outcome {
 	head, _ := d.RevParse(p.FeatureWorktree, "HEAD")
 	if err := merge.AcquireMergeLockAt(lockDir, p.FeatureBranch, job.ticket.Identifier, head); err != nil {
 		if errors.Is(err, merge.ErrMergeLocked) {
-			return outcome{ticket: job.ticket, mergeDeferred: true}
+			return outcome{ticket: job.ticket, mergeDeferred: true, holder: mergeLockHolder(d, p)}
 		}
 		return outcome{ticket: job.ticket, err: fmt.Errorf("taking merge lock: %w", err)}
 	}
@@ -208,7 +230,11 @@ func mergeOne(d deps.Deps, lp mergeQueueParams, job mergeJob) outcome {
 	mergedSHA, err := mergeCherryPick(d, p, job.base, job.branch, job.sessionID, job.pane)
 	if err != nil {
 		if errors.Is(err, errMergeDeferred) {
-			return outcome{ticket: job.ticket, mergeDeferred: true}
+			o := outcome{ticket: job.ticket, mergeDeferred: true}
+			if de, ok := errors.AsType[*mergeDeferredError](err); ok {
+				o.holder = de.holder
+			}
+			return o
 		}
 		if errors.Is(err, errConflictResolutionUnresolved) {
 			// Already paused paused (repair) on the conflict-resolution child

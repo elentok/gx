@@ -139,7 +139,7 @@ func TestClaudeLoginHoldKeepsAQueueAgentUntilTheLoginWorks(t *testing.T) {
 		goos                         string
 	}{
 		{"blocking", apiSaveRefused, "invalid_request", claudefake.APISaveRefuse, claudelogin.StateLoggedOut, "darwin"},
-		{"unclear", rigs.APIError401, "authentication_error", claudefake.APIRefresh401, claudelogin.StateUnclear, "darwin"},
+		{"unclear", rigs.APIError401, "authentication_error", claudefake.APIRefresh401, claudelogin.StateUnclear, "linux"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

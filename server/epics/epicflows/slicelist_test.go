@@ -50,6 +50,42 @@ func TestEpicDetail_SliceList(t *testing.T) {
 	}
 }
 
+func TestEpicDetail_SliceArrowsNeedPublishedSlices(t *testing.T) {
+	t.Parallel()
+	const designMD = "---\nstatus: open\nkind: map\ndesign_step: create-tickets\nslices:\n" +
+		"  - {epic: a, branch: a, title: A}\n" +
+		"  - {epic: b, branch: b, title: B}\n" +
+		"  - {epic: c, branch: c, title: C}\n" +
+		"  - {epic: d, branch: d, title: D}\n---\n"
+	open := map[string]string{"01-a.md": rigs.IssueMD("01", "open", "", "A")}
+	for name, unpublished := range map[string]string{
+		"draft":   "---\nstatus: draft\n---\n",
+		"missing": "",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h, base := rigs.StartEpicDetail(t, func(store string) {
+				rigs.WriteEpicFiles(t, store, "design", designMD, nil)
+				for _, n := range []string{"a", "b", "c"} {
+					rigs.WriteEpicFiles(t, store, n, "---\nstatus: open\n---\n", open)
+				}
+				if unpublished != "" {
+					rigs.WriteEpicFiles(t, store, "d", unpublished, open)
+				}
+			})
+			_, d, body := getEpicDetail(t, h, base, "proj:design")
+			if len(d.Slices) != 4 {
+				t.Fatalf("%d slices, want 4 (%s)", len(d.Slices), body)
+			}
+			for i, s := range d.Slices {
+				if s.Arrows || s.UpLive || s.DownLive {
+					t.Errorf("row %d (%s): arrows/up/down %v/%v/%v, want none", i+1, s.Address, s.Arrows, s.UpLive, s.DownLive)
+				}
+			}
+		})
+	}
+}
+
 func TestEpicDetail_SliceArrows(t *testing.T) {
 	t.Parallel()
 	const designMD = "---\nstatus: open\nkind: map\ndesign_step: create-tickets\nslices:\n" +

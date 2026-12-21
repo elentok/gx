@@ -26,6 +26,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/spendlimitseed"
 	"github.com/elentok/gx/testutil/gxfixture/storeseed"
 	"github.com/elentok/gx/testutil/gxfixture/usageseed"
+	"github.com/elentok/gx/testutil/pathshadow"
 )
 
 // removeAll retries while a stopped process finishes writing into dir. Go
@@ -188,7 +189,7 @@ func (f *fixture) applyScenarioEnv(o opts, sc scenario) (err error) {
 	if name := sc.HiddenCommand; name != "" {
 		// The last PATH wins over isolatedEnv's.
 		f.env = append(f.env, "PATH="+filepath.Join(f.root, "bin")+string(os.PathListSeparator)+
-			envvarsseed.HidePathNames(hostPathWithoutCodex(f.root), filepath.Join(f.root, "hostbin-no"+name), name))
+			pathshadow.HidePathNames(hostPathWithoutCodex(f.root), filepath.Join(f.root, "hostbin-no"+name), name))
 	}
 	return nil
 }

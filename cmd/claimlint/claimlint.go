@@ -69,7 +69,7 @@ func LintEpic(commands *Commands, co Checkout, epicPath, manifestPath string, ex
 
 	env := ticketspec.NewLintEnv(co.Root, commands.Check).WithArchive(filepath.Dir(epicPath))
 	report := ticketspec.LintClaims(entries, existing, env)
-	PrintReport(w, co.Commit, commands.JudgedBy(), report)
+	PrintReport(w, co, commands.JudgedBy(), report)
 	return report, nil
 }
 
@@ -128,8 +128,8 @@ func flagDefined(c *cobra.Command, name string) bool {
 	return false
 }
 
-func PrintReport(w io.Writer, commit, judgedBy string, r ticketspec.LintReport) {
-	fmt.Fprintf(w, "lint-claims: checked the current checkout's working tree at %s\n", commit)
+func PrintReport(w io.Writer, co Checkout, judgedBy string, r ticketspec.LintReport) {
+	fmt.Fprintf(w, "lint-claims: checked %s (working tree) at %s\n", co.Root, co.Commit)
 	if judgedBy != "" {
 		fmt.Fprintln(w, judgedBy)
 	}

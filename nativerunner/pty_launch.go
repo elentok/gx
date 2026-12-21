@@ -485,21 +485,19 @@ func (l ptyLauncher) holderCallErr(ss *ptySession, dir string, err error) error 
 	return fmt.Errorf("%w (%v)", exitErr, err)
 }
 
-func (l ptyLauncher) startupScreen(ss *ptySession) (string, error) {
-	rows, scrolled, err := ss.holder.Screen(holder.StartupScrollback)
-	if err != nil {
-		return "", err
-	}
-	return claudeui.ScreenText(scrolled, rows), nil
-}
-
 // noPidFileErr reports a claude that never wrote its pid status file: either
 // it is too old to write one, or it sits on a screen gx can't answer, which
 // the error carries for the doctor hint.
 func (l ptyLauncher) noPidFileErr(ss *ptySession, waited time.Duration) error {
-	text, err := l.startupScreen(ss)
+	rows, scrolled, err := ss.holder.Screen(holder.StartupScrollback)
 	if err != nil {
-		text = fmt.Sprintf("(unreadable: %v)", err)
+		return fmt.Errorf("%w: no pid status file within %v; screen: (unreadable: %v)",
+			agentrunner.ErrMissingCapability, waited, err)
+	}
+	text := claudeui.ScreenText(scrolled, rows)
+	if h, herr := harness.Lookup(harness.Codex); herr == nil && ss.folder.Holds(h.StartupScreen(scrolled, rows)) {
+		return fmt.Errorf("%w: %s: no pid status file within %v; screen: %s",
+			agentrunner.ErrMissingCapability, harness.FolderAccessBlock, waited, text)
 	}
 	return fmt.Errorf("%w: no pid status file within %v; screen: %s",
 		agentrunner.ErrMissingCapability, waited, text)

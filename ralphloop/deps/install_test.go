@@ -541,17 +541,18 @@ func TestPnpmHome(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name      string
-		env       []string
+		value     string
 		home, os_ string
 		want      string
 	}{
-		{"env wins", []string{"A=1", "PNPM_HOME=/x/pnpm"}, "/h", "darwin", "/x/pnpm"},
-		{"darwin default", nil, "/h", "darwin", "/h/Library/pnpm"},
-		{"linux default", nil, "/h", "linux", "/h/.local/share/pnpm"},
-		{"unknown home", nil, "", "darwin", ""},
+		{"value wins", "/x/pnpm", "/h", "darwin", "/x/pnpm"},
+		{"empty value falls back", "", "/h", "darwin", "/h/Library/pnpm"},
+		{"darwin default", "", "/h", "darwin", "/h/Library/pnpm"},
+		{"linux default", "", "/h", "linux", "/h/.local/share/pnpm"},
+		{"unknown home", "", "", "darwin", ""},
 	}
 	for _, c := range cases {
-		if got := PnpmHome(c.env, c.home, c.os_); got != c.want {
+		if got := PnpmHome(c.value, c.home, c.os_); got != c.want {
 			t.Errorf("%s: PnpmHome() = %q, want %q", c.name, got, c.want)
 		}
 	}

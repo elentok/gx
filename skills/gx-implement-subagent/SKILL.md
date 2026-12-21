@@ -12,7 +12,8 @@ criteria and fits one implementer. For tracker tickets, point the user to `gx-im
 1. **Brief.** Give one fresh subagent the outcome, acceptance criteria, known entry points,
    workspace, and required checks. Start with an empty conversation when the tool supports it.
    Include a short summary of the chat decisions the subagent needs. Let it trace the code and
-   keep tool output focused. Use an isolated worktree when concurrent edits could overlap. If
+   keep tool output focused. Paste the short block of [gx-shell-rules.md](../gx-shell-rules.md)
+   into the brief. Use an isolated worktree when concurrent edits could overlap. If
    delegation is unavailable, report the blocker.
 2. **Implement.** The subagent owns the edit and verification. It runs the smallest checks that
    cover the acceptance criteria and any checks the repo requires. It reports the changed files,

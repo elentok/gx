@@ -123,6 +123,41 @@ test("a refused checks save creates no Schedule", async () => {
   expect(onClose).not.toHaveBeenCalled()
 })
 
+test("a refused Verify tests setting still reads the list again and keeps the dialog open", async () => {
+  const { answer, saveSetting, onSaved, onClose } = open()
+  saveSetting.mockResolvedValue({ refused: true, reason: "Settings are locked" })
+  answer("Verify tests", "Affected")
+  save()
+  expect((await screen.findByRole("alert")).textContent).toContain("Settings are locked")
+  expect(onSaved).toHaveBeenCalledTimes(1)
+  expect(onClose).not.toHaveBeenCalled()
+})
+
+test("a refused Schedule create still reads the list again and keeps the dialog open", async () => {
+  const { answer, createSchedule, onSaved, onClose } = open()
+  createSchedule.mockResolvedValue({ refused: true, reason: "Schedules are locked" } as never)
+  answer("Daily full run", "Yes")
+  save()
+  expect((await screen.findByRole("alert")).textContent).toContain("Schedules are locked")
+  expect(onSaved).toHaveBeenCalledTimes(1)
+  expect(onClose).not.toHaveBeenCalled()
+})
+
+test("a Schedule create that throws still reads the list again and keeps the dialog open", async () => {
+  const { answer, createSchedule, onSaved, onClose } = open()
+  createSchedule.mockRejectedValue(new WriteError("scheduler is down"))
+  answer("Daily full run", "Yes")
+  save()
+  expect((await screen.findByRole("alert")).textContent).toContain("scheduler is down")
+  expect(onSaved).toHaveBeenCalledTimes(1)
+  expect(onClose).not.toHaveBeenCalled()
+})
+
+test("the Daily full run note names the time the Schedule runs at", () => {
+  open()
+  expect(screen.getByText("Runs every test each day at 02:00.")).toBeTruthy()
+})
+
 test("a project with a Daily full check Schedule is not asked for one and gets no note", () => {
   open({ has_daily_check: true })
   expect(screen.queryByRole("radiogroup", { name: "Daily full run" })).toBeNull()
@@ -217,7 +252,8 @@ test("Save sends the rows to the repo and reports back", async () => {
     target: "repo",
     checks: { lint: false, test: { full: "make test" } },
   })
-  expect(onSaved).toHaveBeenCalled()
+  expect(onSaved).toHaveBeenCalledTimes(1)
+  expect(onClose).toHaveBeenCalledTimes(1)
 })
 
 test("Keep gx defaults saves {} to the chosen target", async () => {

@@ -122,7 +122,7 @@ func TestExecute_TicketsAdd_BlockedByRefusals(t *testing.T) {
 			epic := filepath.Join(dir, "e")
 
 			d, _ := blockedByDeps(dir, "---\nblocked_by: [\""+tt.ref+"\"]\n---\n# New\n")
-			err := execute([]string{"tickets", "add", epic, "--slug", "new", "--body", "-"}, d)
+			err := execute([]string{"tickets", "add", epic, "--slug", "new", "--body", "-", "--allow-claim-misses"}, d)
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("error = %v, want it to contain %q", err, tt.want)
 			}

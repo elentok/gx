@@ -111,8 +111,13 @@ func TestJudgeRun_ResearchAndSplitDirectivesSaveTheirTickets(t *testing.T) {
 func TestJudgeRun_ARefusedSubmitIsFollowedByASavedResult(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "judge", nil, "--shape", "run")
-	address := r.fileFollowUp(t, judgeseed.Demo, "alpha", "close fixed")
-	r.hookJudge(t, address+" "+judgeplay.HookRefuse)
+	// A Judge reads the hook file as it starts, and starts as soon as its
+	// follow-up is filed. So the hook names the next id before it is filed.
+	next := judgeseed.Demo + ":follow-ups/1003"
+	r.hookJudge(t, next+" "+judgeplay.HookRefuse)
+	if address := r.fileFollowUp(t, judgeseed.Demo, "alpha", "close fixed"); address != next {
+		t.Fatalf("filed %s, the hook names %s", address, next)
+	}
 
 	if got := r.waitResult(t, "alpha"); got.Outcome != followuplist.FollowUpOutcomeFixed {
 		t.Errorf("outcome = %q, want fixed", got.Outcome)

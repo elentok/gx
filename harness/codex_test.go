@@ -37,6 +37,39 @@ func TestFolderAccess_OpensRestrictedOnce(t *testing.T) {
 	}
 }
 
+func TestFolderAccess_RepeatsAStillVisibleDialogSpacedAndCapped(t *testing.T) {
+	t.Parallel()
+	now := time.Unix(1000, 0)
+	f := harness.FolderAccess{OpenRestricted: true, Now: func() time.Time { return now }}
+	sent := 0
+	for _, step := range []struct {
+		advance time.Duration
+		screen  string
+		want    string
+	}{
+		{0, folderAccessScreen, "\r"},
+		{harness.FolderAccessRepeat - 1, folderAccessScreen, ""},
+		{1, folderAccessScreen, "\r"},
+		{harness.FolderAccessRepeat, "› ready", ""},
+		{harness.FolderAccessRepeat, folderAccessScreen, "\r"},
+		{harness.FolderAccessRepeat, folderAccessScreen, "\r"},
+		{harness.FolderAccessRepeat, folderAccessScreen, "\r"},
+		{harness.FolderAccessRepeat, folderAccessScreen, ""},
+	} {
+		now = now.Add(step.advance)
+		got, err := folderScreen(t, &f, step.screen)
+		if err != nil || got.Key != step.want {
+			t.Errorf("after %v on %q = %+v, %v; want key %q", step.advance, step.screen, got, err, step.want)
+		}
+		if got.Key != "" {
+			sent++
+		}
+	}
+	if sent != harness.FolderAccessMaxEnters {
+		t.Errorf("sent %d Enters, want %d", sent, harness.FolderAccessMaxEnters)
+	}
+}
+
 func TestFolderAccess_RefusesATrustDialog(t *testing.T) {
 	t.Parallel()
 	for _, text := range []string{

@@ -4,7 +4,8 @@ import type { SettingChange, SettingsEntry } from "../generated/server"
 import { useWrite } from "../useWrite"
 import { useDevice } from "../useWide"
 import { removeChange, setChange } from "./settingsApi"
-import { dropSent, serverText, TextControl, writeErrorText, type WriteSetting } from "./SettingsRow"
+import { TextControl } from "./controls"
+import { dropSent, serverText, writeErrorText, type WriteSetting } from "./SettingsRow"
 
 // The registry lists the key without a tier first; the table reads weakest to strongest. A tier not named here sorts last.
 const TIER_ORDER = ["light", "standard", "strongest", "judge"]

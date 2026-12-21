@@ -1,10 +1,9 @@
 package brief
 
 import (
-	"os"
-	"os/exec"
-	"path/filepath"
 	"strings"
+
+	"github.com/elentok/gx/brief/pathenv"
 )
 
 // envOrEmpty returns env as a non-nil slice: a nil Cmd.Env would inherit the
@@ -35,21 +34,4 @@ func withDefaults(env, defaults []string) []string {
 }
 
 // LookPath is exec.LookPath against the PATH entry of env.
-func LookPath(env []string, file string) (string, error) {
-	pathEnv := ""
-	for _, kv := range env {
-		if v, ok := strings.CutPrefix(kv, "PATH="); ok {
-			pathEnv = v
-		}
-	}
-	for _, dir := range filepath.SplitList(pathEnv) {
-		if dir == "" {
-			continue
-		}
-		candidate := filepath.Join(dir, file)
-		if info, err := os.Stat(candidate); err == nil && !info.IsDir() && info.Mode()&0o111 != 0 {
-			return candidate, nil
-		}
-	}
-	return "", &exec.Error{Name: file, Err: exec.ErrNotFound}
-}
+func LookPath(env []string, file string) (string, error) { return pathenv.LookPath(env, file) }

@@ -36,20 +36,12 @@ func (f WriterFile) Dropped(mockStates bool) []string {
 	drop := func(format string, a ...any) {
 		out = append(out, "writer file: "+fmt.Sprintf(format, a...))
 	}
-	// firstUnread is the first line of text ahead of the line heading.
-	firstUnread := func(text, heading string) string {
-		for line := range strings.SplitSeq(text, "\n") {
-			if line = strings.TrimSpace(line); line != "" {
-				if line == heading {
-					return ""
-				}
-				return line
-			}
-		}
-		return ""
+	firstLine := func(text string) string {
+		line, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
+		return strings.TrimSpace(line)
 	}
 	preamble, sections := schema.SplitSections(f.Content)
-	if line := firstUnread(preamble, ""); line != "" {
+	if line := firstLine(preamble); line != "" {
 		drop("`%s` stands before the first writer part", line)
 	}
 	seen := map[string]bool{}
@@ -63,8 +55,9 @@ func (f WriterFile) Dropped(mockStates bool) []string {
 		case s.Name == "Mock check" && !mockStates && strings.TrimSpace(s.Content) != "":
 			drop("`## Mock check`: the ticket has no mock states")
 		case part.heading != "":
-			if line := firstUnread(s.Content, part.heading); line != "" {
-				drop("`%s` in `## %s` is not under `%s`", line, s.Name, part.heading)
+			before, _, found := splitHeading(s.Content, part.heading)
+			if line := firstLine(before); found && line != "" {
+				drop("`%s` in `## %s` is not under `%s`; move it under the heading, or delete the heading to use the whole section", line, s.Name, part.heading)
 			}
 		}
 		seen[s.Name] = true

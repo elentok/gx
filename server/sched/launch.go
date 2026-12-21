@@ -44,7 +44,6 @@ import (
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
-	"github.com/elentok/gx/tickets/ticketlog"
 )
 
 // LaunchHost is what the launcher needs from the server: the base derivation
@@ -313,7 +312,10 @@ func (l *Launcher) loopSpec(d deps.Deps, ticket tickets.Address, one ralphloop.O
 		resumeID = ""
 	}
 	agentsCfg := l.Projects.AgentsConfig(ticket.Project)
-	args := agentargs.AgentArgs(agentKind, cwd, one.ScratchDir, ticket.Epic, one.Model, one.Effort, agentsCfg.CodexPassEnvOn(), extraDirs...)
+	args := agentargs.AgentArgs(agentargs.LaunchOptions{
+		Kind: agentKind, Cwd: cwd, ScratchDir: one.ScratchDir, EpicName: ticket.Epic,
+		Model: one.Model, Effort: one.Effort, CodexPassEnv: agentsCfg.CodexPassEnvOn(), ExtraDirs: extraDirs,
+	})
 	args = withContextNote(args, agentKind, t.Type)
 	args = harness.WritableDirectoryArgs(agentrunner.Kind(agentKind), args, agentsCfg.WritableDirectories, d.SessionHomes.Claude, d.SessionHomes.Codex, cwd)
 	prompt := srvrecovery.LaunchPrompt(agentKind, srvrecovery.LaunchSkill(t), ticket.String())
@@ -363,21 +365,6 @@ func (l *Launcher) CodexRolloutExists(cwd, id string) bool {
 	}
 	ok, err := codexsession.VerifyIdentityIn(home, cwd, id)
 	return err == nil && ok
-}
-
-// AnsweredSession is the last agent session of a ticket whose latest question
-// has an answer, "" for any other ticket. Call it before the claim: claiming
-// clears the answered state.
-func AnsweredSession(t tickets.Ticket) string {
-	st, err := schema.ParseTicket(t.Path)
-	if err != nil || len(st.SessionIDs) == 0 {
-		return ""
-	}
-	evs, err := ticketlog.ReadLog(t.Path)
-	if err != nil || !ticketlog.Answered(st.Status, evs) {
-		return ""
-	}
-	return st.SessionIDs[len(st.SessionIDs)-1]
 }
 
 // LogEvent appends ev to ticket's run log, best effort.

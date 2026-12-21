@@ -105,40 +105,17 @@ type Window struct {
 	ShowDollars bool    `json:"show_dollars"`
 	Dollars     float64 `json:"dollars"`
 
-	// HasPrevious and HasNext say whether a step back or forward from this
-	// window lands on a window. Previous is off at the first spend day, Next on
-	// the current window.
-	HasPrevious bool `json:"has_previous"`
-	HasNext     bool `json:"has_next"`
 	// PreviousStart and NextStart are the start (unix seconds) of the windows
-	// a step lands on: the value of a step "<limit id>@<start>". 0 when none.
+	// a step lands on: the value of a step "<limit id>@<start>". 0 means no
+	// step: Previous is off at the first spend day, Next on the current window.
 	PreviousStart int64 `json:"previous_start"`
 	NextStart     int64 `json:"next_start"`
 	// NoReading marks a past window with no limit reading: no line and no
 	// Dollars.
 	NoReading bool `json:"no_reading"`
 
-	// Gateway periods only. Gateway is the flag; the rest are the stored
-	// limit's numbers (Used, Limit and SampleAt only on the current period).
-	Gateway       bool      `json:"gateway,omitempty"`
-	GatewayUsed   float64   `json:"gateway_used,omitempty"`
-	GatewayLimit  float64   `json:"gateway_limit,omitempty"`
-	GatewaySymbol string    `json:"gateway_symbol,omitempty"`
-	GatewayPeriod string    `json:"gateway_period,omitempty"`
-	SampleAt      time.Time `json:"sample_at,omitzero"`
-	// NoGatewayReading marks a period with no sample: no amount, no share.
-	NoGatewayReading bool `json:"no_gateway_reading,omitempty"`
-	// The share span is [SpanStart, SpanEnd). GxTotal is the Claude spend of
-	// every Agent group over it, whatever Group says. GatewayEarly says an
-	// early reset moved SpanStart (the share is "about"). AtLeast marks a
-	// coverage gap inside the span. HasShare is false when no share can be
-	// told; Share is a whole percent of GxTotal over GatewayUsed.
-	SpanStart    time.Time `json:"span_start,omitzero"`
-	SpanEnd      time.Time `json:"span_end,omitzero"`
-	GxTotal      float64   `json:"gx_total,omitempty"`
-	GatewayEarly bool      `json:"gateway_early,omitempty"`
-	HasShare     bool      `json:"has_share,omitempty"`
-	Share        int       `json:"share,omitempty"`
+	// Gateway is set on gateway periods only (current and past).
+	Gateway *GatewayHead `json:"gateway,omitempty"`
 
 	// Custom range results only. BarMinutes is 15, 60 or 1440. Now is set when
 	// the range ends today. AtLeast marks a total with a coverage gap, and
@@ -151,6 +128,28 @@ type Window struct {
 	// UsualBar is the median of the filtered, non-empty, non-partial bars. 0
 	// when the window has too few bars to judge spikes.
 	UsualBar float64 `json:"usual_bar,omitempty"`
+}
+
+// GatewayHead is the gateway part of a Window: the stored limit's numbers
+// (Used, Limit and SampleAt only on the current period) and the share.
+type GatewayHead struct {
+	Symbol   string    `json:"symbol,omitempty"`
+	Period   string    `json:"period,omitempty"`
+	Used     float64   `json:"used,omitempty"`
+	Limit    float64   `json:"limit,omitempty"`
+	SampleAt time.Time `json:"sample_at,omitzero"`
+	// NoReading marks a period with no sample: no amount, no share.
+	NoReading bool `json:"no_reading,omitempty"`
+	// The share span is [SpanStart, SpanEnd). Total is the Claude spend of
+	// every Agent group over it, whatever Group says. Early says an early
+	// reset moved SpanStart (the share is "about"). HasShare is false when no
+	// share can be told; Share is a whole percent of Total over Used.
+	SpanStart time.Time `json:"span_start,omitzero"`
+	SpanEnd   time.Time `json:"span_end,omitzero"`
+	Total     float64   `json:"total,omitempty"`
+	Early     bool      `json:"early,omitempty"`
+	HasShare  bool      `json:"has_share,omitempty"`
+	Share     int       `json:"share,omitempty"`
 }
 
 // Bar is the filtered spend of one clock-aligned slot starting at At. The

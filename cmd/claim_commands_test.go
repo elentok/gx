@@ -25,7 +25,7 @@ func checkoutClaims(t *testing.T, claims string) (repo, project string) {
 }
 
 func TestLintClaims_CheckoutCommandTree(t *testing.T) {
-	const header = "lint-claims: checked the current checkout's working tree at "
+	const header = "lint-claims: checked "
 	const byBuild = "lint-claims: quoted gx commands judged by the checkout's build"
 	const byRunning = "lint-claims: quoted gx commands judged by the running gx: "
 	lint := func(t *testing.T, del *selfbuild.Delegation, repo string) (lines []string, out string) {

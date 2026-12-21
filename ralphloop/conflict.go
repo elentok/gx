@@ -96,9 +96,9 @@ func cherryPickWithConflictResolution(d deps.Deps, p iterationParams, base, bran
 			return merge.MergeResult{}, "", err
 		}
 		if claimed {
-			// The sentinel is dropped: this merge goes on to pick again.
-			_ = pauseConflictResolutionChildRepair(p, child.Path, child.Identifier, worktree.ConflictLabel(child.Identifier),
-				"the resolver is gone with the cherry-pick still in progress; gx aborted it and picks again")
+			if err := cancelReplacedChild(child.Path); err != nil {
+				return merge.MergeResult{}, "", fmt.Errorf("cancelling replaced conflict child %s: %w", child.Identifier, err)
+			}
 		}
 	}
 
@@ -184,6 +184,15 @@ func abortStalePick(d deps.Deps, p iterationParams) error {
 	}
 	if marker != nil {
 		return errMergeDeferred
+	}
+	// Another ticket's claimed conflict child may own the pick: aborting would
+	// kill its sequencer state. Wait for that ticket's own merge to settle it.
+	holder, err := siblingConflictHolder(p)
+	if err != nil {
+		return err
+	}
+	if holder != "" {
+		return &mergeDeferredError{holder: holder}
 	}
 	// Only gx's own debris is lossless to abort: a pick of some iteration
 	// branch's commit. Anything else is a person's work in progress.
@@ -398,6 +407,30 @@ func conflictChildren(p iterationParams) ([]tickets.Ticket, error) {
 	return children, nil
 }
 
+// siblingConflictHolder is the parent ticket of a claimed conflict-resolution
+// child of another ticket in the epic: its resolver owns the feature worktree's
+// pick. holder is empty when there is none.
+func siblingConflictHolder(p iterationParams) (holder string, err error) {
+	epics, err := tickets.Load(p.ScratchDir)
+	if err != nil {
+		return "", fmt.Errorf("loading epics to find sibling conflict-resolution children: %w", err)
+	}
+	for _, epic := range epics {
+		if epic.Name != p.FeatureBranch {
+			continue
+		}
+		for _, t := range epic.Tickets {
+			if t.Type != string(schema.TypeConflictResolution) || t.Parent == nil || *t.Parent == p.Ticket.Identifier {
+				continue
+			}
+			if strings.EqualFold(strings.TrimSpace(t.Status), string(schema.StatusClaimed)) {
+				return *t.Parent, nil
+			}
+		}
+	}
+	return "", nil
+}
+
 // findConflictResolutionChildTicket is p.Ticket's newest still-claimed
 // conflict-resolution child: the one that owns the latest pick.
 func findConflictResolutionChildTicket(p iterationParams) (child tickets.Ticket, found bool, err error) {
@@ -511,6 +544,14 @@ func reattachLiveConflictResolver(d deps.Deps, p iterationParams, live agentrunn
 	return sessionID, nil
 }
 
+// cancelReplacedChild cancels a conflict child whose resolver is gone and whose
+// stale pick gx aborted: the next pick forks a new child, so this one is a
+// finished record, not something to repair.
+func cancelReplacedChild(childPath string) error {
+	return ticketops.CancelWithResolution(childPath,
+		"gx replaced this conflict-resolution ticket with a new one: its resolver was gone and its cherry-pick was still in progress, so gx aborted the pick and picked again.")
+}
+
 // cancelChildOnStop cancels the conflict child of a resolver whose run was
 // stopped, once its pick is aborted: a claimed child with no pick would read as a
 // resolution to accept at the next finish, and a Retry of the parent forks a new one.
@@ -562,7 +603,7 @@ func startConflictResolver(d deps.Deps, p iterationParams, label, resumeID, prom
 		Cwd:             p.FeatureWorktree,
 		Kind:            agentrunner.Kind(p.Agent),
 		ResumeSessionID: resumeID,
-		Args:            harness.WritableDirectoryArgs(agentrunner.Kind(p.Agent), agentargs.AgentArgs(p.Agent, p.FeatureWorktree, p.ScratchDir, p.FeatureBranch, p.Model, p.Effort, p.CodexPassEnv, codexRoots...), p.WritableDirectories, d.SessionHomes.Claude, d.SessionHomes.Codex, p.FeatureWorktree),
+		Args:            harness.WritableDirectoryArgs(agentrunner.Kind(p.Agent), agentargs.AgentArgs(agentargs.LaunchOptions{Kind: p.Agent, Cwd: p.FeatureWorktree, ScratchDir: p.ScratchDir, EpicName: p.FeatureBranch, Model: p.Model, Effort: p.Effort, CodexPassEnv: p.CodexPassEnv, ExtraDirs: codexRoots}), p.WritableDirectories, d.SessionHomes.Claude, d.SessionHomes.Codex, p.FeatureWorktree),
 	}, prompt, startprompt.Hooks{
 		OnFail: func(attempt int, kind events.Kind, err error) {
 			p.logLaunchFailed(label, attempt, kind, err)

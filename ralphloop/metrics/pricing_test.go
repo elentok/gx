@@ -4,8 +4,13 @@ import (
 	"math"
 	"testing"
 
+	"github.com/elentok/gx/costfigures"
 	"github.com/elentok/gx/transcript"
 )
+
+func rates(input, cacheRead, write5m, write1h, output float64) costfigures.KindRates {
+	return costfigures.KindRates{Input: input, CacheRead: cacheRead, CacheWrite5m: write5m, CacheWrite1h: write1h, Output: output}
+}
 
 // A million tokens of every kind would put every Haiku 5.5 case over its
 // long-prompt limit, so each case prices a thousand of each.
@@ -94,21 +99,21 @@ func TestTurnCostKinds_AddUpAndExposeTheFacts(t *testing.T) {
 	cases := []struct {
 		name     string
 		u        transcript.Usage
-		rates    KindRates
+		rates    costfigures.KindRates
 		write1h  int
 		long     bool
 		fallback bool
 		row      string
 	}{
-		{"exact row", oneOfEach("claude-opus-4-5"), KindRates{5, 0.50, 6.25, 10, 25}, 0, false, false, "claude-opus-4-5"},
-		{"dated id", oneOfEach("claude-sonnet-4-20250514"), KindRates{3, 0.30, 3.75, 6, 15}, 0, false, false, "claude-sonnet-4"},
+		{"exact row", oneOfEach("claude-opus-4-5"), rates(5, 0.50, 6.25, 10, 25), 0, false, false, "claude-opus-4-5"},
+		{"dated id", oneOfEach("claude-sonnet-4-20250514"), rates(3, 0.30, 3.75, 6, 15), 0, false, false, "claude-sonnet-4"},
 		{"one-hour writes", transcript.Usage{Model: "claude-opus-5-5", CacheCreationInputTokens: 4000, CacheCreation1hInputTokens: 3000},
-			KindRates{4, 0.20, 5, 8, 20}, 3000, false, false, "claude-opus-5-5"},
+			rates(4, 0.20, 5, 8, 20), 3000, false, false, "claude-opus-5-5"},
 		{"haiku over the limit", transcript.Usage{Model: "claude-haiku-5-5", InputTokens: 100001, OutputTokens: 5},
-			KindRates{0.50, 0.05, 0.625, 1, 2.50}, 0, true, false, "claude-haiku-5-5"},
-		{"no tier word", oneOfEach("claude-nova-1"), KindRates{2, 0.10, 2.50, 4, 10}, 0, false, true, "claude-sonnet-5-5"},
-		{"tier without the version", oneOfEach("claude-opus-4-9"), KindRates{4, 0.20, 5, 8, 20}, 0, false, true, "claude-opus-5-5"},
-		{"empty name", oneOfEach(""), KindRates{2, 0.10, 2.50, 4, 10}, 0, false, true, "claude-sonnet-5-5"},
+			rates(0.50, 0.05, 0.625, 1, 2.50), 0, true, false, "claude-haiku-5-5"},
+		{"no tier word", oneOfEach("claude-nova-1"), rates(2, 0.10, 2.50, 4, 10), 0, false, true, "claude-sonnet-5-5"},
+		{"tier without the version", oneOfEach("claude-opus-4-9"), rates(4, 0.20, 5, 8, 20), 0, false, true, "claude-opus-5-5"},
+		{"empty name", oneOfEach(""), rates(2, 0.10, 2.50, 4, 10), 0, false, true, "claude-sonnet-5-5"},
 	}
 	for _, tc := range cases {
 		got := TurnCostKinds(tc.u)
@@ -132,7 +137,7 @@ func TestTurnCostKinds_AddUpAndExposeTheFacts(t *testing.T) {
 func TestTurnCostKinds_EachKindIsItsOwnTokensTimesItsRate(t *testing.T) {
 	u := transcript.Usage{Model: "claude-opus-5-5", InputTokens: 1000, CacheReadInputTokens: 2000,
 		CacheCreationInputTokens: 4000, CacheCreation1hInputTokens: 3000, OutputTokens: 5000}
-	want := KindCosts{Input: 1000 * 4 / 1e6, CacheRead: 2000 * 0.20 / 1e6, CacheWrite: (1000*5 + 3000*8) / 1e6, Output: 5000 * 20 / 1e6}
+	want := costfigures.KindCosts{Input: 1000 * 4 / 1e6, CacheRead: 2000 * 0.20 / 1e6, CacheWrite: (1000*5 + 3000*8) / 1e6, Output: 5000 * 20 / 1e6}
 	got := TurnCostKinds(u).Costs
 	for name, pair := range map[string][2]float64{"input": {got.Input, want.Input}, "read": {got.CacheRead, want.CacheRead},
 		"write": {got.CacheWrite, want.CacheWrite}, "output": {got.Output, want.Output}} {

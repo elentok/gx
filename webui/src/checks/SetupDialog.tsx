@@ -1,6 +1,6 @@
 import { Box, chakra, Text } from "@chakra-ui/react"
 import { useState, type ReactNode } from "react"
-import type { ScheduleCreateRequest } from "../generated/server"
+import { DAILY_FULL_CHECK_TIME, dailyFullCheckRequest } from "../schedules/form"
 import { postCreate, type PostCreate } from "../schedules/schedules"
 import { postSettings, setChange, type PostSettings } from "../settings/settingsApi"
 import { refusalText, useWrite } from "../useWrite"
@@ -183,14 +183,16 @@ export function SetupDialog({
   const [daily, setDaily] = useState("no")
 
   // Checks first: a refused save creates nothing else. Each later step runs only when asked.
+  // Once the checks are saved the page's list is stale, so it reads again even if a later step fails.
   const submit = (body: ReturnType<typeof configOf>) =>
     run(
       async () => {
         const saved = await save({ project: project.project, target, checks: body })
         if (saved.refused) return saved
+        onSaved()
         if (verify !== (project.affected_verify || "full")) {
           const set = await saveSetting(project.project, [setChange("affected-verify", verify)])
-          if (set.refused) return { ...set, message: set.reason }
+          if (set.refused) return set
         }
         if (daily === "yes" && !project.has_daily_check) {
           const made = await createSchedule(dailyFullCheckRequest(project.project))
@@ -203,10 +205,7 @@ export function SetupDialog({
           type: "success",
           title: savedMessage(target, project.trunk),
         }),
-        onDone: () => {
-          onSaved()
-          onClose()
-        },
+        onDone: onClose,
       },
     )
 
@@ -272,7 +271,7 @@ export function SetupDialog({
             { value: "yes", label: "Yes" },
             { value: "no", label: "No" },
           ]}
-          note="Runs every test each day at 02:00."
+          note={`Runs every test each day at ${DAILY_FULL_CHECK_TIME}.`}
         />
       )}
       <Box role="radiogroup" aria-label="Save to" display="grid" gap="2">
@@ -348,20 +347,6 @@ export function SetupDialog({
     </Modal>
   )
 }
-
-const DAILY_FULL_CHECK_DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"]
-
-const dailyFullCheckRequest = (project: string): ScheduleCreateRequest => ({
-  name: "Daily full check",
-  action: "daily-full-check",
-  prompt: "",
-  days: DAILY_FULL_CHECK_DAYS,
-  times: ["02:00"],
-  project,
-  harness: "",
-  tier: "",
-  late_limit_hours: 2,
-})
 
 /** One question with a few radio answers and an optional one-line note. */
 function Choice({

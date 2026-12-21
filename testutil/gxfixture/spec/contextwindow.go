@@ -34,16 +34,22 @@ func CostPopoverScenario() scenario {
 		Chat:         true,
 		DesignSteps:  map[string]string{},
 		ProjectExtra: map[string]string{},
-		Sessions: []sessionSpec{
-			{Project: project, Prompt: "hello", Read: true, Key: CostPopoverKey, BgSeed: oneModelSeed},
-			{Project: project, Prompt: "hello", Read: true, BgSeed: threeModelSeed},
-			{Project: project, Harness: "codex", Prompt: "hello", Read: true, BgSeed: codexSeed},
-			// No prompt: the fake writes a token-count event after every turn.
-			{Project: project, Harness: "codex"},
-		},
+		Sessions:     costSessions(),
 	}
 	addNoChatAgents(&sc)
 	return sc
+}
+
+// costSessions returns the four cost sessions both the cost popover and the
+// context-window scenarios seed. It returns a new slice on every call.
+func costSessions() []sessionSpec {
+	return []sessionSpec{
+		{Project: project, Prompt: "hello", Read: true, Key: CostPopoverKey, BgSeed: oneModelSeed},
+		{Project: project, Prompt: "hello", Read: true, BgSeed: threeModelSeed},
+		{Project: project, Harness: "codex", Prompt: "hello", Read: true, BgSeed: codexSeed},
+		// No prompt: the fake writes a token-count event after every turn.
+		{Project: project, Harness: "codex"},
+	}
 }
 
 func oneModelSeed(now time.Time, _ bgtx.Paths) bgtx.Seed {
@@ -120,7 +126,7 @@ func ContextWindowScenario() scenario {
 		},
 	}
 	// The cost popover steps of the same flow read these sessions.
-	sc.Sessions = append(sc.Sessions, CostPopoverScenario().Sessions[:4]...)
+	sc.Sessions = append(sc.Sessions, costSessions()...)
 	addQueueAgent(&sc)
 	addDesignAgents(&sc)
 	addNoChatAgents(&sc)

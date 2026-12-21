@@ -12,14 +12,14 @@ import (
 	"github.com/elentok/gx/syshealth"
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/claudeenv"
-	"github.com/elentok/gx/testutil/gxfixture/envvarsseed"
 	"github.com/elentok/gx/testutil/gxfixture/serverenv"
+	"github.com/elentok/gx/testutil/pathshadow"
 )
 
 // hostPathWithoutCodex is the caller's PATH with a real codex hidden, so a fixture
 // without --fakecodex looks like a host without Codex.
 func hostPathWithoutCodex(root string) string {
-	return envvarsseed.HidePathNames(os.Getenv("PATH"), filepath.Join(root, "hostbin"), "codex")
+	return pathshadow.HidePathNames(os.Getenv("PATH"), filepath.Join(root, "hostbin"), "codex")
 }
 
 // isolatedEnv is the process environment with every variable that could reach

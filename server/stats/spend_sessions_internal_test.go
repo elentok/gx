@@ -211,7 +211,7 @@ func TestSessionsRead_ExactWindowCountsOnlyRecordsInsideThePeriod(t *testing.T) 
 	}
 	var w statsspend.Window
 	for _, c := range out.Windows {
-		if c.Gateway {
+		if c.Gateway != nil {
 			w = c
 		}
 	}

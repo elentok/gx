@@ -32,6 +32,7 @@ import (
 	"github.com/elentok/gx/syshealth"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/agentfake"
+	"github.com/elentok/gx/testutil/bindir"
 	"github.com/elentok/gx/testutil/gxfixture/output"
 )
 
@@ -95,8 +96,8 @@ func prepareBinaries() (func(), error) {
 	cleanup := func() {}
 	shared := dir != ""
 	if shared {
-		if !filepath.IsAbs(dir) {
-			return nil, fmt.Errorf("GX_TEST_FIXTURE_BIN_DIR must be an absolute path: %q", dir)
+		if err := bindir.CheckBinDir(dir, "gx", "gxfixture", "claude", "codex", "gh", "security"); err != nil {
+			return nil, err
 		}
 	} else {
 		var err error
@@ -112,15 +113,6 @@ func prepareBinaries() (func(), error) {
 	FakeSecurityBin = filepath.Join(dir, "security")
 	// The output names match the layout produced by scripts/test.sh.
 	if shared {
-		for _, path := range []string{GxBin, FixtureBin, FakeBin, FakeCodexBin, FakeGHBin, FakeSecurityBin} {
-			info, err := os.Stat(path)
-			if err != nil {
-				return nil, fmt.Errorf("GX_TEST_FIXTURE_BIN_DIR: %w", err)
-			}
-			if !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
-				return nil, fmt.Errorf("GX_TEST_FIXTURE_BIN_DIR: %q is not an executable file", path)
-			}
-		}
 		return cleanup, nil
 	}
 	for out, pkg := range map[string]string{

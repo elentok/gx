@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -284,6 +285,7 @@ func runCodex() (int, error) {
 
 		argPrompt: opts.prompt,
 	}
+	c.dropKeys, _ = strconv.Atoi(os.Getenv(CodexFolderAccessDropKeysEnv))
 	c.box.Marker = codexMarker
 	c.box.Hung = agentfake.HangThisLaunch(os.Getenv(agentfake.TUIHangLaunchesEnv))
 	if err := c.openRollout(home, opts.resume != ""); err != nil {
@@ -315,6 +317,8 @@ type codexFake struct {
 	// fake's own control channel, for work that runs off the input loop.
 	dialogs []string
 	ctlPath string
+	// dropKeys is how many keys the Folder access dialog still loses.
+	dropKeys int
 	// onKey, when set, takes the next key instead of the input box.
 	onKey func(key byte) error
 	// argPrompt is the positional argument, "" once it has been submitted.
@@ -459,6 +463,11 @@ func (c *codexFake) run(in io.Reader, ctl io.Reader) (int, error) {
 				return 0, err
 			}
 		case len(c.dialogs) > 0:
+			// Real Codex loses a key sent before it reads input.
+			if c.dialogs[0] == CodexFolderAccessDialog && c.dropKeys > 0 {
+				c.dropKeys--
+				continue
+			}
 			// Real Codex's daemon dialog rests on Cancel, which exits: only 1 passes.
 			if c.dialogs[0] == CodexDaemonDialog {
 				if ev.Key != '1' {

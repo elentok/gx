@@ -19,7 +19,27 @@ usage() {
 # A pid can be reused, so a process is ours only if its start time matches too.
 # `env`, because Homebrew bash can segfault on macOS when it restores the locale
 # after an `LC_ALL=C cmd` prefix in a forked subshell.
-started_at() { env LC_ALL=C TZ=UTC ps -o lstart= -p "$1" 2>/dev/null || true; }
+# An empty answer for a live pid means ps failed (it can under load), so retry.
+# An empty answer for a dead pid is "gone" and comes back at once.
+started_at() {
+	local out i
+	for ((i = 0; i < 5; i++)); do
+		out=$(env LC_ALL=C TZ=UTC ps -o lstart= -p "$1" 2>/dev/null || true)
+		if [[ -n $out ]] || ! kill -0 "$1" 2>/dev/null; then
+			printf '%s' "$out"
+			return 0
+		fi
+		sleep 0.1
+	done
+}
+
+# Gone: the pid is dead, or it now has another start time (reused).
+is_gone() {
+	local now
+	kill -0 "$1" 2>/dev/null || return 0
+	now=$(started_at "$1")
+	[[ -n $now && $now != "$2" ]]
+}
 
 start() {
 	local root workdir real_home real_codex real_claude sock pid started
@@ -84,6 +104,11 @@ start() {
 	pid=$!
 	started=$(started_at "$pid")
 	printf '%s\n%s\n' "$pid" "$started" >"$dir/server.pid"
+	if [[ -z $started ]] && kill -0 "$pid" 2>/dev/null; then
+		kill "$pid" 2>/dev/null || true
+		rm -f "$dir/server.pid"
+		die "cannot read the start time of the server (pid $pid)"
+	fi
 
 	for ((i = 0; i < 300; i++)); do
 		[[ -e $sock ]] && break
@@ -109,13 +134,13 @@ stop_server() {
 	local pid started
 	[[ -f $dir/server.pid ]] || return 0
 	{ read -r pid && IFS= read -r started; } <"$dir/server.pid" || die "cannot read $dir/server.pid"
-	if [[ -n $started && $(started_at "$pid") == "$started" ]]; then
+	if [[ -n $started ]] && ! is_gone "$pid" "$started"; then
 		kill "$pid" 2>/dev/null || true
 		for ((i = 0; i < 300; i++)); do
-			[[ $(started_at "$pid") == "$started" ]] || break
+			is_gone "$pid" "$started" && break
 			sleep 0.1
 		done
-		[[ $(started_at "$pid") != "$started" ]] || die "the server (pid $pid) is still running"
+		is_gone "$pid" "$started" || die "the server (pid $pid) is still running"
 	fi
 	rm -f "$dir/server.pid"
 }

@@ -3,9 +3,9 @@
 Compare a built page with the stored mock it came from. gx-implement and gx-verify-epic follow these
 steps. The browser commands come from [gx-playwright-cli](../gx-playwright-cli/SKILL.md).
 
-Change files with a file edit (Edit) or file write (Write) only, never `sed -i`, `cat >`, `cat >>` or a heredoc. Write the file first, then use it (for section text, write a file and pipe it with `gx tickets section ... -`). Run one command per call, because a blocked call runs nothing.
+Follow the [Shell rules](../gx-shell-rules.md). For section text, write a file and pipe it with `gx tickets section ... -`. A mock-check sub-agent prompt carries their short block.
 
-Never pipe `gx brief` or `gx check` into `tail`, `head` or `cut`, and never add a stderr redirect plus pipe after them. Run the command alone: it already prints the failing names, the first assertion and the log path, and the exit code stays visible. Read the log path it prints if you need more. Do not fall back to a raw package-runner or raw `go test` run: use the matching `gx brief` verb (`gx brief -C webui vitest <paths>`, `gx brief go-test`).
+Never pipe `gx brief` or `gx check` into `tail`, `head` or `cut`. Do not fall back to a raw package-runner or raw `go test` run: use the matching `gx brief` verb (`gx brief -C webui vitest <paths>`, `gx brief go-test`).
 
 ## Projects without the gx fixture
 

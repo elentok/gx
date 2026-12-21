@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -15,7 +16,23 @@ import (
 const timingGo = `#!/usr/bin/env bash
 case " $* " in *" -count=1 "*) ;; *) exit 0 ;; esac
 side=$(cat side)
-echo "$side $(pgrep -f "$TIMING_SCRIPT" | wc -l | tr -d ' ')" >>"$TIMING_LOG"
+# Counted with ps, not pgrep: macOS pgrep skips its own ancestors, so it never
+# counts the running script. With ps the script always matches, so a count of 0
+# is a failed sample: retry, then log "err". The run under load is the third call; its loops start with &
+# and may show up late, so wait for the extra processes too.
+want=1
+if [[ -n ${TIMING_WANT_EXTRA:-} && -f $TIMING_LOG && $(wc -l <"$TIMING_LOG") -ge 2 ]]; then
+  first=$(head -1 "$TIMING_LOG" | cut -d' ' -f2)
+  [[ $first =~ ^[0-9]+$ ]] && want=$((first + TIMING_WANT_EXTRA))
+fi
+count=0
+for _ in $(seq 50); do
+  count=$(ps -axo command | grep -F -- "$TIMING_SCRIPT" | grep -vE '^(/[^ ]*/)?grep ' | wc -l | tr -d ' ')
+  [[ $count -ge $want ]] && break
+  sleep 0.1
+done
+[[ $count -ge 1 ]] || count=err
+echo "$side $count" >>"$TIMING_LOG"
 n=$(grep -c "^$side " "$TIMING_LOG")
 `
 
@@ -25,10 +42,17 @@ type timingRun struct {
 	code              int
 }
 
-// runTiming runs a copy of the script (its own path, so pgrep sees only this
+// runTiming runs a copy of the script (its own path, so ps sees only this
 // test's processes) in a repo whose base commit and working tree differ in the
 // "side" file.
 func runTiming(t *testing.T, goBody string, args ...string) timingRun {
+	t.Helper()
+	return runTimingFlakyPs(t, 0, goBody, args...)
+}
+
+// runTimingFlakyPs is runTiming with a ps that prints nothing and exits 1
+// for its first emptyCalls calls.
+func runTimingFlakyPs(t *testing.T, emptyCalls int, goBody string, args ...string) timingRun {
 	t.Helper()
 	repo := t.TempDir()
 	gitIn(t, repo, "init", "-q", "-b", "main")
@@ -48,6 +72,22 @@ func runTiming(t *testing.T, goBody string, args ...string) timingRun {
 		t.Fatal(err)
 	}
 	log := filepath.Join(bin, "calls")
+	if emptyCalls > 0 {
+		realPs, err := exec.LookPath("ps")
+		if err != nil {
+			t.Fatal(err)
+		}
+		counter := filepath.Join(bin, "ps-empty")
+		writeFile(t, counter, strconv.Itoa(emptyCalls))
+		writeExe(t, filepath.Join(bin, "ps"), `#!/bin/bash
+n=$(cat "`+counter+`")
+if [ "$n" -gt 0 ]; then
+  echo $((n - 1)) >"`+counter+`"
+  exit 1
+fi
+exec "`+realPs+`" "$@"
+`)
+	}
 
 	cmd := exec.Command("bash", append([]string{script, "./pkg", "main"}, args...)...)
 	cmd.Dir = repo
@@ -56,6 +96,9 @@ func runTiming(t *testing.T, goBody string, args ...string) timingRun {
 		"TMPDIR="+t.TempDir(),
 		"TIMING_SCRIPT="+script,
 		"TIMING_LOG="+log)
+	if i := slices.Index(args, "--load"); i >= 0 && i+1 < len(args) && args[i+1] != "0" {
+		cmd.Env = append(cmd.Env, "TIMING_WANT_EXTRA="+args[i+1])
+	}
 	out, err := cmd.CombinedOutput()
 	run := timingRun{repo: repo, script: script, out: string(out)}
 	var exitErr *exec.ExitError
@@ -130,8 +173,15 @@ func TestTiming_InterleavesRunsAndPrintsMedians(t *testing.T) {
 }
 
 func TestTiming_LoadRunStartsAndStopsItsOwnLoops(t *testing.T) {
-	run := runTiming(t, "exit 0\n", "--runs", "1", "--load", "2")
+	assertLoadRun(t, runTiming(t, "exit 0\n", "--runs", "1", "--load", "2"))
+}
 
+func TestTiming_LoadRunSurvivesAnEmptyProcessSample(t *testing.T) {
+	assertLoadRun(t, runTimingFlakyPs(t, 3, "exit 0\n", "--runs", "1", "--load", "2"))
+}
+
+func assertLoadRun(t *testing.T, run timingRun) {
+	t.Helper()
 	if run.code != 0 {
 		t.Fatalf("exit %d:\n%s", run.code, run.out)
 	}
@@ -142,7 +192,7 @@ func TestTiming_LoadRunStartsAndStopsItsOwnLoops(t *testing.T) {
 		_, s, _ := strings.Cut(call, " ")
 		n, err := strconv.Atoi(s)
 		if err != nil {
-			t.Fatalf("call %q: %v", call, err)
+			t.Fatalf("call %q: the process sample failed (ps found nothing): %v", call, err)
 		}
 		return n
 	}

@@ -58,7 +58,7 @@ async function expectFitsNarrowViewport(page: Page, panel: Locator) {
   await openLimitsPanel(page)
 }
 
-test("242. Refresh failures", async ({ page, start }) => {
+test("272. Refresh failures", async ({ page, start }) => {
   // One reading runs into its timeout.
   test.setTimeout(90_000)
   const fixture = await start("limits-timed", { shape: "fail-claude" })
@@ -103,6 +103,8 @@ test("242. Refresh failures", async ({ page, start }) => {
   await page.keyboard.press("Escape")
   await expect(panel).toBeHidden()
   await page.setViewportSize({ width: 320, height: 700 })
+  // No wait for the tray to hide: the sidebar choice made at 280 px is still open for the phone device,
+  // so it may stay open. openLimitsPanel waits for a sliding sidebar to settle before it clicks.
   const scrollWidth = () => page.evaluate(() => document.documentElement.scrollWidth)
   const before = await scrollWidth()
   await openLimitsPanel(page)

@@ -4,7 +4,7 @@ import { Button } from "../ui/button/Button"
 import { Chip } from "../ui/chip/Chip"
 import { EnvRowText, NEW, RestartNote, rowStyle, splitEntry } from "./EnvEditor"
 import { EnvEntryForm, useEnvDraft } from "./EnvEntryForm"
-import type { ControlProps } from "./SettingsRow"
+import type { ControlProps } from "./controls"
 
 export type EnvRowKind = "global" | "overrides" | "project"
 

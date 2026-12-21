@@ -37,11 +37,12 @@ test("2. Epic looks right", async ({ page, start, context }) => {
   await expect(page.getByTestId("stats-line")).toHaveText("Not queued · $0.00 · 0s agent time")
   // mixed-epic has no summary, so the header draws no description line.
   await expect(page.getByTestId("page-header-line")).toHaveCount(0)
-  // The ⋯ menu holds Move to workspace, Hold, Archive and Copy ID, and the copy is <project>:<name>.
+  // The ⋯ menu holds Move to workspace, Star, Hold, Archive and Copy ID, and the copy is <project>:<name>.
   await page.getByTestId("page-header-actions").getByRole("button", nav("More actions")).click()
   const menu = page.getByRole("menu", nav("More actions"))
   await expect(menu.getByRole("menuitem")).toHaveText([
     /^Move to workspace/,
+    "Star",
     "Hold",
     "Archive",
     "Copy ID",
@@ -607,7 +608,7 @@ test("6. Queue an epic, and outside changes show up", async ({ page, start }) =>
 
 // Borderline keep: the one fact only this flow checks is that the picker's add and remove write
 // `blocked_by` in the ticket file, a CLI change reaches the page, and a hand-edited stale ref shows an error chip.
-test("213. Waiting epic", async ({ page, start }) => {
+test("276. Waiting epic", async ({ page, start }) => {
   const fixture = await start("epic-waiting", { shape: "cycle-refusal" })
   const waiting = "notification-alignment-impl"
   const queued = "notification-alignment-queued-impl"

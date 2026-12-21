@@ -15,6 +15,7 @@ Put these in its brief:
 - The edit-only rule and the sentence "If the write is refused, do not retry under another name and do not write through the shell. Reply with the whole findings text and the repo-relative path you meant to use."
 - When the research is for a map ticket, say so, and do not tell the worker to skip the push.
 - The [Denied probe](#denied-probe) rules for the subagent.
+- The short block of [gx-shell-rules.md](../gx-shell-rules.md), pasted as is.
 - The [Probe commands](#probe-commands) rules, and the earlier findings file (its branch and repo-relative path) when you know one that probed the same thing, so the researcher reads its `Probe commands` section before building a setup. A caller that ran its own commands for the findings records them too.
 - Its own worktree path and branch: a directory under the scratchpad named after the research name or ticket id, and `research/<name>` with the same suffix. No two researchers in one session share either. See [Worktree per researcher](#worktree-per-researcher).
 - Never `killall`, and never `pkill` without `-P`: a kill by name can end the person's own processes, and `gx agent guard-bash` refuses it. Save the PID of a probe you start and kill only that.

@@ -6,6 +6,8 @@ import (
 	"os"
 	"slices"
 	"strings"
+
+	"github.com/elentok/gx/brief/namesel"
 )
 
 // Failures prints every failure of one brief log, untrimmed. An empty logPath
@@ -62,27 +64,30 @@ func Failures(dataDir, logPath, test string, byFile bool, w io.Writer) int {
 		return ExitPass
 	}
 	if test != "" {
-		// The qualified name wins; else the short name, in every package that has
-		// it; else a parent name, whose failures are the ones under it.
-		forms := []func(Unit) bool{
-			func(u Unit) bool { return u.String() == test },
-			func(u Unit) bool { return u.Name == test },
-			func(u Unit) bool {
-				return strings.HasPrefix(u.Name, test+"/") || strings.HasPrefix(u.String(), test+"/")
-			},
+		items := make([]namesel.Item, len(failures))
+		for i, u := range failures {
+			items[i] = namesel.Item{Location: u.Location, Name: u.Name, Qualified: u.String()}
 		}
+		idx, ambiguous := namesel.Select(items, test)
 		var found []Unit
-		for _, form := range forms {
-			if found = slices.DeleteFunc(slices.Clone(failures), func(u Unit) bool { return !form(u) }); len(found) > 0 {
-				break
-			}
+		for _, i := range idx {
+			found = append(found, failures[i])
 		}
-		if len(found) == 0 {
-			code := CantRun(w, fmt.Sprintf("no failure named %q in %s", test, logPath))
-			listNames(w, failures)
+		if len(found) == 0 || ambiguous { // list the matches, or every name
+			msg := fmt.Sprintf("no failure named %q in %s", test, logPath)
+			if ambiguous {
+				msg = fmt.Sprintf("%q matches several failures in %s", test, logPath)
+			} else {
+				found = failures
+			}
+			code := CantRun(w, msg)
+			listNames(w, found)
 			return code
 		}
 		failures = found
+		if toolName == "check" {
+			failures = withFullText(failures)
+		}
 	}
 	if byFile {
 		for _, f := range countByFile(toolName, failures) {
@@ -106,6 +111,28 @@ func Failures(dataDir, logPath, test string, byFile bool, w io.Writer) int {
 	}
 	fmt.Fprintln(w, logPath)
 	return ExitFail
+}
+
+// withFullText takes each failure's untrimmed text from its per-tool brief log, if it still exists.
+func withFullText(failures []Unit) []Unit {
+	out := slices.Clone(failures)
+	for i, u := range out {
+		tool, ok := ToolByName(u.Tool)
+		data, err := os.ReadFile(u.LogPath)
+		if !ok || err != nil {
+			continue
+		}
+		o := tool.Parse(data, ExitFail)
+		stripANSI(&o)
+		for _, f := range o.Failures {
+			if f.Location == u.Location && f.Name == u.Name && f.Kind == u.Kind {
+				f.Tool, f.Count, f.HeadLoc = u.Tool, u.Count, u.HeadLoc
+				out[i] = f
+				break
+			}
+		}
+	}
+	return out
 }
 
 // listNames prints the distinct qualified names of failures, at most 20.

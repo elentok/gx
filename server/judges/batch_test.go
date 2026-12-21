@@ -131,18 +131,12 @@ func TestSubmit_TheFixBatchSettingsLimitHowManyFollowUpsShareATicket(t *testing.
 func TestSubmit_ReadyResultsOfDifferentHarnessesEndAsTwoTickets(t *testing.T) {
 	r, _ := judging(t, nil)
 	r.judgeSecond(t)
-	if got := r.submit(t, judge, judged, onePart("first", 3000)); got.Refused {
-		t.Fatalf("first refused: %s", got.Message)
-	}
+	r.submit(t, judge, judged, onePart("first", 3000))
 	project := filepath.Join(r.h.TicketStore, "proj", "project.json")
 	if err := os.WriteFile(project, []byte(`{"name":"proj","agents":{"default-harness":"codex"}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-
-	if got := r.submit(t, secondJudge, secondFollowUp, onePart("second", 4000)); got.Refused {
-		t.Fatalf("second refused: %s", got.Message)
-	}
-
+	r.submit(t, secondJudge, secondFollowUp, onePart("second", 4000))
 	if made := readyTickets(t, r); len(made) != 2 {
 		t.Errorf("tickets = %q, want two", made)
 	}

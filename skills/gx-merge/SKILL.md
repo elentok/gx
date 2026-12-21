@@ -143,6 +143,7 @@ stop's files, however small the conflict is. Its prompt says:
 - This also overrides "Always resolve": when a hunk can't be resolved without inventing behaviour,
   do not force it. Report it back.
 - Report in a few lines.
+- Paste the short block of [gx-shell-rules.md](../gx-shell-rules.md) into the prompt.
 
 Then run `git rebase --continue` yourself. The next stop gets another new subagent.
 
@@ -163,10 +164,17 @@ test failures and flake fixes, format, lint and typecheck failures, a regenerate
 a person picked in an answer. The sections below say what each fix is. Each fix subagent gets:
 
 - the failing output
+- the short block of [gx-shell-rules.md](../gx-shell-rules.md), pasted as is
 - the commit subject for its kind, to commit on the rebased branch
 - the "When to ask" rules and "Never weaken, skip or delete an assertion to get green"
 - the text of the section below for its failure kind (Guard failure, Format, lint or typecheck
   failure, Test failure with "Fixing a failing test", Regenerate command, as they apply)
+- the commit rule: it commits only after the checks it ran for the fix exited green. It runs each
+  check as its own call and reads the result, never joins a check and `git commit` with `;`, never
+  pipes a check through `tail`, and runs `git add` and `git commit` as separate calls. On red it
+  does not commit and reports the output back
+- the rename rule: for a many-file mechanical rename it uses `gopls rename` (`-w` applies it, see
+  [gx-gopls](../gx-gopls/SKILL.md)) or one Edit per file, never `perl -pi`, `sed -i` or a script
 
 A fix subagent never asks. It reports a "When to ask" case back, and you stop with that reason. It
 also reports what you have to log, such as a changed test expectation or a regenerate command it ran.
@@ -218,10 +226,16 @@ and the fixer commit.
 
 ### Test failure: flaky-test triage
 
-Launch a triage subagent in `worktree_path` with the failing tests and their
-output. It sorts each failing test with
-[the failing-tests rule](../gx-failing-tests.md) and returns one verdict per
-test, with the rerun results and the evidence.
+Run `gx tickets follow-up search <test name>` for each failing test. Launch a
+triage subagent in `worktree_path` with the failing tests, their output and the
+open follow-ups found (addresses and titles). It sorts each failing test with
+[the failing-tests rule](../gx-failing-tests.md). That verdict is final: no more
+repeat runs (`-count`, `--repeat`), no root-cause work (no `-overlay`, no
+bisecting). It returns at once with one verdict per test: the verdict line as
+printed, with its pass counts (for example `branch 3/3 passed`), the evidence
+log and the open follow-ups it printed. Three runs can miss a branch that made a
+flaky test fail more often. That is accepted. The parent does not repeat the
+triage runs after the verdict.
 
 - **Branch fault** — fix it under "Fixing a failing test" below.
 - **Pre-existing failure** — not the branch's. Keep the rebased branch and
@@ -232,7 +246,7 @@ test, with the rerun results and the evidence.
   "Fixing a failing test". Otherwise continue with the remaining checks and
   file one follow-up per flaky test through
   [gx-follow-up](../gx-follow-up/SKILL.md) (it dedupes): the finding is the
-  test, its rerun results and output; Source names the branch and, in ticket
+  test, its verdict's pass counts (such as `branch 3/3 passed`) and output; Source names the branch and, in ticket
   mode, `<addr>`; pass `unattended` and `category: bug`. Note the address it
   returns for each.
   After a flake fix, once [all checks pass](#all-checks-pass), find its follow-up with
@@ -274,8 +288,13 @@ A fix is **test-only** when every file changed since that commit is a Go test fi
 `_test.go`) or a Markdown file, and at least one is a Go test file. Count and confirm it the same
 way.
 
+A fix is **package-scoped** when every file changed since that commit is a Go file (test or not),
+confirmed with `git diff --name-only <commit> HEAD`, and the earlier full run's failures were all in
+the changed packages or in packages that import them. Testdata, fixtures, web files and any other
+non-Go file keep the full rerun.
+
 Any other fix reruns all checks from the start with `gx check --since <target>`. That includes
-testdata and fixture files, helper Go files without the test suffix, and web test files.
+testdata and fixture files, and web test files.
 
 After a Markdown-only fix, run these and nothing else:
 
@@ -309,6 +328,20 @@ After a test-only fix, run these and nothing else:
    `gx check --since <target> --kind <kinds>`.
 
 A failure in these reruns takes the same Step 4 failure path, and the next fix is judged again.
+
+After a package-scoped fix, run these and nothing else:
+
+1. `gx check --since <target> --kind guards,format,lint,typecheck` (commit a format rewrite as in
+   the test-only case).
+2. `gx brief go-test` on each changed package, whole, plus each in-repo package that imports one of
+   them. A non-test fix can break an importer.
+3. **The tests that failed**, through `gx brief`.
+4. **Anything not yet passed:** as in the Markdown-only step 4.
+
+Run the full `gx check --since <target>` at most once more, at the end, and only when the earlier
+full run was red outside the changed packages and their importers. The parent does not repeat a
+rerun that a fix subagent already ran on the same commit. It accepts the subagent's report of those
+results.
 
 ### When to ask
 
@@ -344,7 +377,7 @@ follows the steps under "Guard failure".
 
 All checks pass when each check passed, either in an earlier run of this rebase or in a rerun. An
 earlier pass counts only when the later fixes were
-[Markdown-only or test-only](#rerun-after-a-fix-commit). Continue to Step 5.
+[Markdown-only, test-only or package-scoped](#rerun-after-a-fix-commit). Continue to Step 5.
 
 ## Step 5: finish
 

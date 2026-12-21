@@ -155,6 +155,8 @@ Rules every gx skill follows when it names a model or launches a sub-agent:
   model alias or ID in a skill.
 - **Effort.** The output is `model` or `model effort`. Pass the first word as `model` and the
   second word, if present, as `reasoning_effort`.
+- **Shell rules.** Every skill and sub-agent follows [gx-shell-rules.md](gx-shell-rules.md). Paste its
+  short block into every sub-agent prompt.
 - **On empty output, leave out the `model` field** and the `reasoning_effort` field.
 - **On Codex**, if the spawn call has no model or effort field, the subagent runs on the session model
   and effort, and the step goes on.

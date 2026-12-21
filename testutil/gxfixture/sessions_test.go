@@ -15,6 +15,7 @@ import (
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/gxfixture/output"
+	"github.com/elentok/gx/testutil/gxfixture/spec"
 )
 
 func TestIdleWithGrillingRound_WaitsForTheOpeningReply(t *testing.T) {
@@ -69,21 +70,62 @@ func TestSeedWaves_GroupsByParent(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(waves, [][]int{{0, 1, 2}}) {
 		t.Fatalf("no parents: waves = %v, err = %v; want one wave [0 1 2]", waves, err)
 	}
-	forked := []sessionSpec{{Key: "a"}, {Key: "b", ForkOf: "a"}, {Key: "c"}, {Key: "d", ForkOf: "b"}}
-	waves, err = settleWaves(forked)
+	chained := []sessionSpec{{Key: "a"}, {Key: "b", SettleAfter: "a"}, {Key: "c"}, {Key: "d", SettleAfter: "b"}}
+	waves, err = settleWaves(chained)
 	if err != nil || !reflect.DeepEqual(waves, [][]int{{0, 2}, {1}, {3}}) {
-		t.Fatalf("forks: waves = %v, err = %v; want [[0 2] [1] [3]]", waves, err)
+		t.Fatalf("chain: waves = %v, err = %v; want [[0 2] [1] [3]]", waves, err)
 	}
 }
 
 func TestSeedWaves_MissingParentIsAnError(t *testing.T) {
 	for name, list := range map[string][]sessionSpec{
-		"unknown parent": {{Key: "a", ForkOf: "zzz"}},
-		"later parent":   {{Key: "a", ForkOf: "b"}, {Key: "b"}},
+		"unknown parent": {{Key: "a", SettleAfter: "zzz"}},
+		"later parent":   {{Key: "a", SettleAfter: "b"}, {Key: "b"}},
 	} {
-		if _, err := settleWaves(list); err == nil || !strings.Contains(err.Error(), "forks") {
-			t.Errorf("%s: err = %v; want a forks error", name, err)
+		if _, err := settleWaves(list); err == nil || !strings.Contains(err.Error(), "settles after") {
+			t.Errorf("%s: err = %v; want a settles after error", name, err)
 		}
+	}
+}
+
+func TestSeedSkip_DropsSessionsSettlingAfterASkippedOne(t *testing.T) {
+	list := []sessionSpec{
+		{Key: "claude"},
+		{Key: "codex", Harness: "codex"},
+		{Key: "dep", SettleAfter: "codex"},
+		{Key: "depdep", SettleAfter: "dep"},
+		{Key: "other", SettleAfter: "claude"},
+	}
+	keys := func(l []sessionSpec) []string {
+		var out []string
+		for _, s := range l {
+			out = append(out, s.Key)
+		}
+		return out
+	}
+	if got, want := keys(skipUnavailable(list, false)), []string{"claude", "other"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("codex off: kept %v, want %v", got, want)
+	}
+	if got := skipUnavailable(list, true); len(got) != len(list) {
+		t.Errorf("codex on: kept %v, want all", keys(got))
+	}
+	waves, err := settleWaves(skipUnavailable(list, false))
+	if err != nil {
+		t.Errorf("settleWaves after the skip: %v", err)
+	}
+	if want := [][]int{{0}, {1}}; !reflect.DeepEqual(waves, want) {
+		t.Errorf("waves = %v, want %v", waves, want)
+	}
+}
+
+func TestSeedWaves_ExitedShapeSettlesCodexAfterClaude(t *testing.T) {
+	sc, ok := spec.BgProgressScenario("exited")
+	if !ok {
+		t.Fatal("no exited shape")
+	}
+	waves, err := settleWaves(sc.Sessions)
+	if err != nil || !reflect.DeepEqual(waves, [][]int{{0}, {1}}) {
+		t.Fatalf("waves = %v, err = %v; want [[0] [1]]", waves, err)
 	}
 }
 

@@ -260,7 +260,7 @@ func TestMockGateVerifyAndPlannerText(t *testing.T) {
 	}
 }
 
-func TestMockCheckOmitsLookHelper(t *testing.T) {
+func TestMockCheckFixtureCheckPrecedesSteps(t *testing.T) {
 	for _, path := range []string{"gx-ui-check/MOCK-CHECK.md", verifyEpicMain} {
 		text := normalizeSpace(readFile(t, path))
 		for _, banned := range []string{"gx mock look", "look helper"} {
@@ -269,9 +269,6 @@ func TestMockCheckOmitsLookHelper(t *testing.T) {
 			}
 		}
 	}
-}
-
-func TestMockCheckFixtureCheckPrecedesSteps(t *testing.T) {
 	text := readFile(t, "gx-ui-check/MOCK-CHECK.md")
 	fixture := strings.Index(text, "[ -d testutil/gxfixture ]")
 	steps := strings.Index(text, "\n## Steps")
@@ -282,6 +279,16 @@ func TestMockCheckFixtureCheckPrecedesSteps(t *testing.T) {
 	if n := strings.Count(text, "[ -d testutil/gxfixture ]"); n != 1 {
 		t.Errorf("gx-ui-check/MOCK-CHECK.md: %d no-fixture sections, want 1", n)
 	}
+}
+
+// A look finding fixed inline is re-shot in the same ticket, or it is not fixed inline.
+func TestVerifyCollectInlineVisualFix(t *testing.T) {
+	checkAnchors(t, "gx-verify-epic/collect-and-lone.md",
+		"**Visual inline fix.**", "re-shoots that Mock state at its width", "revert the inline edit and open a fix ticket",
+		"`unchecked` (never `pass`, never \"fail, fixed inline\" as a final state)", "needs re-check in round N+1",
+		"opens Round N+1 with a part that re-shoots it, within the round cap",
+		"never say \"every story passes\", \"all passing\"", "list those rows by name",
+		"follows the table rule above, not a clean round")
 }
 
 func TestPrototypeLogicHasNoStoreStep(t *testing.T) {

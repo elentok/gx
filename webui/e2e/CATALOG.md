@@ -48,10 +48,15 @@ card on the Spend page:
 - `gateway-past-reset-no-reading`: the weekly reset passed a day ago and no reading came since.
 - `gateway-limit-raised`: the limit went from $50 to $100 inside the period, no early reset.
 - `gateway-early-reset`: used drops with the reset time unchanged, so one "Reset early" mark.
+  - Seeds Claude records, as `gateway-groups` does.
 - `gateway-last-sample-before-reset`: the previous weekly period's last sample is days before its reset.
+  - Seeds Claude records, as `gateway-groups` does.
 - `gateway-moved-reset-late-sample`: the reset moved later, and a sample of the old period came after the new start.
+  - Seeds Claude records, as `gateway-groups` does.
 - `gateway-reset-31st`: monthly reset on 2026-03-31 UTC (a fixed past date); the period is Feb 28 to Mar 31.
+  - Seeds Claude records on fixed UTC dates before, inside and after the period.
 - `gateway-dst-month`: monthly reset on 2026-11-01 UTC (a fixed past date); the period is Oct 1 to Nov 1, 744 hours.
+  - Seeds Claude records on fixed UTC dates before, inside and after the period.
 - `gateway-period-no-reset`: a stored limit with a period and no reset time, so no card.
 - `gateway-reset-no-period`: a stored limit with a reset time and no period, so no card.
 - `gateway-no-limit`: the `Spend (UTC):` text and no stored limit, so no card.
@@ -633,7 +638,7 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
 - **6. Queue an epic, and outside changes show up:**
   - Queue button disabled while `/v1/queue/add` runs, then the card moves to Implementing;
   - changes made outside the page appear.
-- **213. Waiting epic:**
+- **276. Waiting epic:**
   - `epic-waiting` (`cycle-refusal`). Cards read "Waiting on <blocker>" in Implementing and Ready to queue and keep it
     when Queue moves one;
   - no blocker item in the card menu;
@@ -692,7 +697,7 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
 
 ### `judge-board.e2e.ts`
 
-- **245. Judge board: sidebar, Epics and One-offs**
+- **273. Judge board: sidebar, Epics and One-offs**
   - shape `board`. The sidebar judge rows in order (failed, judging, the
     waiting row); the Epics page card says "2 questions · 1 failed" with a "Follow-ups" button and shows no judge,
     and the expanded "Finished" list holds the research one-off and no judge; the sidebar Queued row and the
@@ -1164,7 +1169,7 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
 
 ### `limits-failures.e2e.ts`
 
-- **242. Refresh failures**
+- **272. Refresh failures**
   - scenario `limits-timed`, three starts. Shape `fail-claude`: a Claude press leaves its row at a red
     `failed · 2m ago` with the old numbers and an enabled icon, while Codex reads `just now` in green;
   - reopened at 280px, the panel is inside the viewport, "Claude limits" stays one line high beside that read time and
@@ -1185,7 +1190,7 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
 
 ## Stats, health, disk and checks (`stats`, `health`, `disk`, `checks`)
 
-- **`stats.e2e.ts`:** **260. Stats section switcher: URLs, shared params and phone** (scenario `limit-burn`, one
+- **`stats.e2e.ts`:** **268. Stats section switcher: URLs, shared params and phone** (scenario `limit-burn`, one
   declared reload; pins and the one-request rule are in vitest)
   - 1100 px: sidebar with the nine entries and the current one marked, no Spend header button; each entry opens
     `#/stats/<slug>` and its section; `#/stats` lands on throughput; an unknown slug ends on throughput and Back leaves
@@ -1235,7 +1240,7 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
 
 ## Rest screen (`rest`)
 
-- **`rest.e2e.ts`:** **206. Rest screen, Break (R1) (+127)** (127's steps are merged in)
+- **`rest.e2e.ts`:** **277. Rest screen, Break (R1) (+127)** (127's steps are merged in)
   - (shape `break`: the Rest screen shows an `mm:ss` countdown and a second page of the same server shows the same
     message; at 900px the mascot, message, sub-message, label, time, rule note and "Unlock anyway" are in order and the
     app behind is inert, at 375px the same order with a smaller mascot; "Unlock anyway" opens the input with its hint, a
@@ -1380,7 +1385,7 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
 - **`migration.e2e.ts`:** **169. Migrating state holds scheduling**;
   - **173. Failed start and Migration block.**
   - 169's banner reads "Migrating tickets: <project> (1 of <m> projects), step 1 of <k>" while held.
-- **`dev-build.e2e.ts`** (scenario `dev-build`): **223. Dev build card** (the card's place and checkout path, 390 px,
+- **`dev-build.e2e.ts`** (scenario `dev-build`): **271. Dev build card** (the card's place and checkout path, 390 px,
   Build during a held restart check and after a failed one, a bad config, Dev mode on, no card on `no-checkout`);
   - **224. Dev build runs** (two pages follow one build through close, reload and a failing dry run; a second start
     answers `build-running`; "Show output" opens a 180px box at the newest line, which follows appended lines, keeps its
@@ -1441,11 +1446,11 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     row and one line with no `timestamp`. The Design session holds a tool run with a finished subagent as the first
     entry of yesterday, and a tool run with nothing to show as the only entry of today; the subagent page has timed
     lines.
-- **`agents-composer.e2e.ts`:** **76. Send and draft (and Promote to Design; a `/cost` holding U+1BCA0 runs once)**;
-  - **78. Send refused**;
+- **`agents-composer.e2e.ts`:** **269. Send and draft (and Promote to Design; a `/cost` holding U+1BCA0 runs once)**;
+  - **270. Send refused**;
   - **93. Shared draft (+189, +194)** (the merged 189 and 194 steps run in it;
     the second page, the Agents page of the Design session, picks Chat and turns the composer on first).
-  - **265. Next prompt**
+  - **275. Next prompt**
     - Scenario: `next-prompt` (a Working chat and a Working Design session, each held until the flow cues it). On the
       Working chat at 900 px: the placeholder says the text sends when the agent is idle; Send next shows the amber
       strip and empties the box; a second one joins it (divider, "Added to your Next prompt. One turn will run.");
@@ -1906,7 +1911,7 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
   - `GXF_GLOBAL` globally and `GXF_PROJECT` on `web-app`. A Claude queue ticket (`build-claude`), a Claude chat and
     the merge-conflict agent (`clash-claude`) each log both variables in the fixture's env launch log.
 
-- **263. Starred rows** (`starred-rows.e2e.ts`; scenario `workspaces`)
+- **274. Starred rows** (`starred-rows.e2e.ts`; scenario `workspaces`)
   - Later steps of the same flow: the Jump palette lists Starred first, in order, once; each page (Design, Map, epic,
     chat, drafts) shows the small star and offers Unstar; unstarred pages show no star; the multi-select bar offers no
     Star; an archived epic shows no star; a started Design draft and a started chat draft stay Starred; a chat turned

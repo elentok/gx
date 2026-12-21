@@ -763,7 +763,20 @@ func mergeBuilt(d deps.Deps, p iterationParams, built *builtAwaitingMergeError) 
 	case r.err != nil:
 		return r.err
 	case r.mergeDeferred:
-		return errors.New("merge deferred: merge lock held")
+		holder := r.holder
+		if holder == "" {
+			holder = "another ticket"
+		}
+		reason := "merge waited too long: " + holder + " holds the feature worktree." +
+			"\nThe iteration branch " + built.job.branch +
+			" is intact. Merge it again with `gx server tickets merge`."
+		_, err := ticketops.PauseTicket(p.Sink, ticketops.PauseRequest{
+			ScratchDir: p.ScratchDir, EpicName: p.FeatureBranch, Ticket: p.Ticket.Identifier, Path: p.Ticket.Path,
+			Type: events.Paused, Kind: events.MergeConflict, Reason: reason,
+			Repair: schema.FaultState{Label: worktree.IterationLabel(p.FeatureBranch, p.Ticket.Identifier), Branch: built.job.branch, Worktree: built.job.path},
+			Event:  p.agentEvent(built.job.pane, built.job.sessionID, built.job.path),
+		})
+		return err
 	case r.pausedOnChild:
 		// The child's own pause says why it failed; the parent would otherwise
 		// stay claimed with nobody told. Its iteration branch is durable, so a

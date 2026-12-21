@@ -30,6 +30,7 @@ import { MenuSlot } from "../ui/Star"
 import { ChatDraftIcon, DraftIcon } from "./SidebarRows"
 import { epicRow, jumpText, Menu, type ListRowData, type ListSection } from "../nav/JumpMenu"
 import { useWide } from "../useWide"
+import { groupStarred } from "./groupStarred"
 import {
   cardStatus,
   draftStatus,
@@ -305,27 +306,7 @@ export function buildPalette({
       ],
     },
   ]
-  if (starredIn.size === 0) return sections
-
-  const order = [workspace, ...workspaces.map((w) => w.name).filter((n) => n !== workspace)]
-  const rank = (ws: string) => {
-    const i = order.indexOf(ws)
-    return i < 0 ? order.length : i
-  }
-  const starred = sections
-    .flatMap((s, si) => s.rows.map((r, ri) => ({ r, si, ri })))
-    .filter(({ r }) => starredIn.has(r.key))
-    .sort(
-      (a, b) =>
-        rank(starredIn.get(a.r.key) ?? "") - rank(starredIn.get(b.r.key) ?? "") ||
-        a.si - b.si ||
-        a.ri - b.ri,
-    )
-    .map(({ r }) => r)
-  return [
-    { key: "starred", title: "Starred", rows: starred },
-    ...sections.map((s) => ({ ...s, rows: s.rows.filter((r) => !starredIn.has(r.key)) })),
-  ]
+  return groupStarred(sections, starredIn, workspace, workspaces)
 }
 
 /** Cmd/Ctrl+K on every page, in text fields too. A popover on tablet and desktop, a full screen on a phone. */

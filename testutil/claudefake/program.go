@@ -44,6 +44,11 @@ func RunClaude(args []string, stdin io.Reader, stdout, stderr io.Writer) (code i
 		fmt.Fprintln(stdout, unsetStatus)
 		return 0, true
 	}
+	if state.StatusHang {
+		if state, err = releaseStatus(state); err != nil {
+			return fail(err), true
+		}
+	}
 	if !state.LoggedIn {
 		code = 1
 	}
@@ -121,6 +126,16 @@ func release() (string, error) {
 		}
 	}
 	return api, nil
+}
+
+// releaseStatus waits while the state says StatusHang, and returns the state after.
+func releaseStatus(state State) (State, error) {
+	for end := time.Now().Add(hangFor); state.StatusHang && time.Now().Before(end); time.Sleep(hangPoll) {
+		if err := locked(os.Getenv(DirEnv), func(s *State) error { state = *s; return nil }); err != nil {
+			return state, err
+		}
+	}
+	return state, nil
 }
 
 // testRequest prints the stream-json of one `claude -p` run.

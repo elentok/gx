@@ -1,6 +1,8 @@
 package limits
 
 import (
+	"cmp"
+	"slices"
 	"time"
 
 	"github.com/elentok/gx/server/limits/spendlimit"
@@ -183,14 +185,20 @@ func (g Gateway) rawSamples() []spendlimit.Sample {
 func newGatewayReadings(g Gateway) *gatewayReadings {
 	raw := g.rawSamples()
 	r := &gatewayReadings{raw: raw}
-	for start := 0; start < len(raw); {
+	// Group by reset time, whatever order the samples arrived in, so a late
+	// sample of an old period stays in that period.
+	byReset := slices.Clone(raw)
+	slices.SortStableFunc(byReset, func(a, b spendlimit.Sample) int { return cmp.Compare(a.ResetsAt, b.ResetsAt) })
+	for start := 0; start < len(byReset); {
 		end := start + 1
-		for end < len(raw) && abs64(raw[end].ResetsAt-raw[end-1].ResetsAt) <= limitResetMergeSeconds {
+		for end < len(byReset) && abs64(byReset[end].ResetsAt-byReset[end-1].ResetsAt) <= limitResetMergeSeconds {
 			end++
 		}
-		newest := raw[end-1]
+		group := byReset[start:end]
+		slices.SortStableFunc(group, func(a, b spendlimit.Sample) int { return cmp.Compare(a.ReceivedAt, b.ReceivedAt) })
+		newest := group[len(group)-1]
 		r.periods = append(r.periods, gatewayPeriod{reset: newest.ResetsAt, period: newest.Period, symbol: newest.Symbol})
-		for _, s := range raw[start:end] {
+		for _, s := range group {
 			if s.Symbol == newest.Symbol {
 				r.samples = append(r.samples, wire.LimitSample{LimitID: wire.LimitIDClaudeGateway,
 					UsedPercentage: s.Used / newest.Limit * 100, ResetsAt: s.ResetsAt, ReceivedAt: s.ReceivedAt})

@@ -844,7 +844,7 @@ func TestGxDesignClaimRules(t *testing.T) {
 	requirePhrases(t, "gx-design claim check", sectionAfter(t, claims, "## Claim check", "## Claim cards"),
 		"`## Claim list`", "`gx agent model worker`",
 		"`claim check pass 1`", "`claim check pass 2`", "`claim_check_1`", "`claim_check_2`",
-		"`<root>/<map-slug>/claim-check/pass-1.md`", "`pass-2.md`", "[claim-check.md](claim-check.md)")
+		"`<root>/<map-slug>/claim-check/pass-1.md`", "`pass-2.md`", "[claim-check.md](claim-check.md)", "values stored per source", "one sample per source")
 	if _, err := os.Stat("gx-design/claim-check.md"); err != nil {
 		t.Errorf("claim-check.md link does not resolve: %v", err)
 	}

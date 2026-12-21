@@ -73,7 +73,7 @@ func (d Deps) publishTickets(epicArg, manifestPath string, opts publishOptions, 
 		}
 		defer unlock()
 	}
-	design, targets, err := publishTargets(projectDir, project, name, manifestPath)
+	design, targets, ranks, err := publishTargets(projectDir, project, name, manifestPath)
 	if err != nil {
 		return nil, err
 	}
@@ -120,7 +120,7 @@ func (d Deps) publishTickets(epicArg, manifestPath string, opts publishOptions, 
 	commands := claimlint.NewCommands(d.CommandTree(), d.Env, d.Delegation, cwd)
 	defer commands.Close()
 	split := slices.ContainsFunc(targets, func(t publishTarget) bool { return t.Slice > 0 })
-	pctx, err := loadPublishContext(manifestPath, record, keys, opts, split)
+	pctx, err := loadPublishContext(manifestPath, record, keys, opts, split, ranks)
 	if err != nil {
 		return nil, err
 	}
@@ -130,7 +130,7 @@ func (d Deps) publishTickets(epicArg, manifestPath string, opts publishOptions, 
 		t := targets[i]
 		return func(epic tickets.Epic) (*publishPlan, error) {
 			env := ticketspec.NewLintEnv(co.Root, commands.Check).WithArchive(projectDir)
-			scope := planScope{Design: design, Slice: t.Slice, Ranks: t.Ranks, Earlier: map[string]publishedTicket{}}
+			scope := planScope{Design: design, Slice: t.Slice, Earlier: map[string]publishedTicket{}}
 			for _, p := range plans[:i] {
 				// A Slice that failed to plan is already an error.
 				if p == nil {

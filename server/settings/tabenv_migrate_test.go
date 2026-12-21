@@ -40,6 +40,38 @@ func countLog(t *testing.T, stateDir, needle string) int {
 	return strings.Count(string(log), needle)
 }
 
+func TestReload_SkippedTabEnvLogsOnceWhileTheListIsUnchanged(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.json")
+	servertest.WriteConfig(t, path, store, map[string]any{
+		"server": map[string]any{"tab-env": []string{"A=1", "NOEQ"}},
+	})
+	// The atomic write needs the directory: without it the entry stays in the file.
+	if err := os.Chmod(dir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+
+	h := servertest.StartWithStore(t, store, servertest.WithConfigFile(path))
+	reload(t, h)
+	afterFirst := countLog(t, h.StateDir, `"entry":"NOEQ"`)
+	reload(t, h)
+	if n := countLog(t, h.StateDir, `"entry":"NOEQ"`); n != afterFirst {
+		t.Errorf("an unchanged list logged again: %d lines, want %d", n, afterFirst)
+	}
+
+	changed := `{"server":{"tab-env":["A=1","OTHER"]}}`
+	if err := os.WriteFile(path, []byte(changed), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	reload(t, h)
+	if n := countLog(t, h.StateDir, `"entry":"OTHER"`); n != 1 {
+		t.Errorf("log lines for OTHER = %d, want 1", n)
+	}
+}
+
 func TestStartupAndReload_MigrateTabEnvIntoAgentsEnv(t *testing.T) {
 	t.Parallel()
 	store := t.TempDir()

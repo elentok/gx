@@ -1,5 +1,6 @@
 import { expect, test } from "vitest"
 import {
+  dailyFullCheckRequest,
   harnessOptions,
   tierOptions,
   isDirty,
@@ -12,6 +13,20 @@ import {
   toggleDay,
   validate,
 } from "./form"
+
+test("the Daily full check request runs every day at 02:00 with a 2 hour late limit", () => {
+  expect(dailyFullCheckRequest("demo")).toEqual({
+    name: "Daily full check",
+    action: "daily-full-check",
+    prompt: "",
+    days: ["sun", "mon", "tue", "wed", "thu", "fri", "sat"],
+    times: ["02:00"],
+    project: "demo",
+    harness: "",
+    tier: "",
+    late_limit_hours: 2,
+  })
+})
 
 const filled = () => ({ ...newForm(), name: "Morning", prompt: "Summarise" })
 

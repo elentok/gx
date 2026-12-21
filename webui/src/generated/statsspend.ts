@@ -143,15 +143,9 @@ export interface Window {
   show_dollars: boolean;
   dollars: number /* float64 */;
   /**
-   * HasPrevious and HasNext say whether a step back or forward from this
-   * window lands on a window. Previous is off at the first spend day, Next on
-   * the current window.
-   */
-  has_previous: boolean;
-  has_next: boolean;
-  /**
    * PreviousStart and NextStart are the start (unix seconds) of the windows
-   * a step lands on: the value of a step "<limit id>@<start>". 0 when none.
+   * a step lands on: the value of a step "<limit id>@<start>". 0 means no
+   * step: Previous is off at the first spend day, Next on the current window.
    */
   previous_start: number /* int64 */;
   next_start: number /* int64 */;
@@ -161,32 +155,9 @@ export interface Window {
    */
   no_reading: boolean;
   /**
-   * Gateway periods only. Gateway is the flag; the rest are the stored
-   * limit's numbers (Used, Limit and SampleAt only on the current period).
+   * Gateway is set on gateway periods only (current and past).
    */
-  gateway?: boolean;
-  gateway_used?: number /* float64 */;
-  gateway_limit?: number /* float64 */;
-  gateway_symbol?: string;
-  gateway_period?: string;
-  sample_at?: any /* time.Time */;
-  /**
-   * NoGatewayReading marks a period with no sample: no amount, no share.
-   */
-  no_gateway_reading?: boolean;
-  /**
-   * The share span is [SpanStart, SpanEnd). GxTotal is the Claude spend of
-   * every Agent group over it, whatever Group says. GatewayEarly says an
-   * early reset moved SpanStart (the share is "about"). AtLeast marks a
-   * coverage gap inside the span. HasShare is false when no share can be
-   * told; Share is a whole percent of GxTotal over GatewayUsed.
-   */
-  span_start?: any /* time.Time */;
-  span_end?: any /* time.Time */;
-  gx_total?: number /* float64 */;
-  gateway_early?: boolean;
-  has_share?: boolean;
-  share?: number /* int */;
+  gateway?: GatewayHead;
   /**
    * Custom range results only. BarMinutes is 15, 60 or 1440. Now is set when
    * the range ends today. AtLeast marks a total with a coverage gap, and
@@ -201,6 +172,33 @@ export interface Window {
    * when the window has too few bars to judge spikes.
    */
   usual_bar?: number /* float64 */;
+}
+/**
+ * GatewayHead is the gateway part of a Window: the stored limit's numbers
+ * (Used, Limit and SampleAt only on the current period) and the share.
+ */
+export interface GatewayHead {
+  symbol?: string;
+  period?: string;
+  used?: number /* float64 */;
+  limit?: number /* float64 */;
+  sample_at?: any /* time.Time */;
+  /**
+   * NoReading marks a period with no sample: no amount, no share.
+   */
+  no_reading?: boolean;
+  /**
+   * The share span is [SpanStart, SpanEnd). Total is the Claude spend of
+   * every Agent group over it, whatever Group says. Early says an early
+   * reset moved SpanStart (the share is "about"). HasShare is false when no
+   * share can be told; Share is a whole percent of Total over Used.
+   */
+  span_start?: any /* time.Time */;
+  span_end?: any /* time.Time */;
+  total?: number /* float64 */;
+  early?: boolean;
+  has_share?: boolean;
+  share?: number /* int */;
 }
 /**
  * Bar is the filtered spend of one clock-aligned slot starting at At. The

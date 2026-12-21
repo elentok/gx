@@ -65,6 +65,12 @@ Also tell it:
   shown in more than one place, naming the one existing rule it reuses (for example `isAnswered`);
   what tells the Person why each button that can be disabled is off (a phone with the keyboard
   open too). An item the map never decided is a design question with a suggested answer.
+- Each measured number a story or scope line relies on is re-measured now, or cited from a source
+  made fresh in this session (name and date). Otherwise it is "not measured", and no story or scope
+  decision rests on it.
+- Each named Person step or UI action (button, menu item, CLI verb, TUI key, web page action) exists
+  in today's code, recorded in Code areas as a claim with file and function. Otherwise a story adds
+  it as new work, or the step is dropped.
 - After a scope change, update the earlier ticket Resolutions and the mock scenario names that the
   change touches, so they agree.
 

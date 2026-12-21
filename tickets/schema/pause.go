@@ -51,6 +51,11 @@ const (
 	PausePRTrunkUpdate      PauseReason = "pr-trunk-update"
 )
 
+// RetryPromptBackgroundTask replaces the zero-commit retry prompt when the live
+// agent waits on a background task.
+const RetryPromptBackgroundTask = "A person reviewed your finish and wants you to continue. " +
+	"Keep waiting for your background task. When it completes, commit your work and finish."
+
 // RetryPrompts is what a live agent receives when a person retries one of the
 // pauses whose agent is still running. The retry route prompts instead of
 // relaunching for exactly these kinds, and a late finish adopts exactly these

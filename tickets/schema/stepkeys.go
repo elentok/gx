@@ -33,6 +33,18 @@ var SliceStepKeys = []string{
 	KeyVerifyFixes, KeyMerge, KeyConflictResolution, KeyCIFix,
 }
 
+// PartStepKeys is the step key of each implementation part.
+var PartStepKeys = map[ImplPart]string{
+	PartImplementation:     KeyImplementation,
+	PartCodeReview:         KeyCodeReview,
+	PartCodeReviewFixes:    KeyCodeReviewFixes,
+	PartVerify:             KeyVerify,
+	PartVerifyFixes:        KeyVerifyFixes,
+	PartMerge:              KeyMerge,
+	PartConflictResolution: KeyConflictResolution,
+	PartCIFix:              KeyCIFix,
+}
+
 var stepLabels = map[string]string{
 	KeyChart: "Charting", KeyTickets: "Tickets by type", KeySpec: "Spec",
 	KeySpecGrilling: "Spec grilling", KeyClaimCheck: "Claim check", KeyReview: "Spec review",
@@ -47,14 +59,15 @@ var stepLabels = map[string]string{
 func StepLabel(key string) string { return stepLabels[key] }
 
 // IsStepLabel reports whether name is the label of a step.
-func IsStepLabel(name string) bool {
+func IsStepLabel(name string) bool { return stepLabelSet[name] }
+
+var stepLabelSet = func() map[string]bool {
+	set := make(map[string]bool, len(stepLabels))
 	for _, l := range stepLabels {
-		if l == name {
-			return true
-		}
+		set[l] = true
 	}
-	return false
-}
+	return set
+}()
 
 // StepKeyOfReported maps a value `gx agent step` reports to its step key. The
 // plain Design group (branch, done, unknown values) has no key: ok is false.

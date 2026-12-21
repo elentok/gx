@@ -24,7 +24,7 @@ import { sidebarKit } from "./sidebarKit"
 
 const countOf = (text: string, part: string) => text.split(part).length - 1
 
-test("76. Send and draft", async ({ page, start }) => {
+test("269. Send and draft", async ({ page, start }) => {
   const fixture = await start("agents-promote")
   const idle = (await sessions(fixture))[0]
   await page.setViewportSize({ width: 1280, height: 800 })
@@ -100,7 +100,7 @@ test("76. Send and draft", async ({ page, start }) => {
     .toBe(1)
 })
 
-test("78. Send refused", async ({ page, start }) => {
+test("270. Send refused", async ({ page, start }) => {
   const fixture = await start("agents")
   const idle = (await sessions(fixture))[0]
   await page.setViewportSize({ width: 1280, height: 800 })
@@ -196,7 +196,7 @@ async function sendNext(page: Page, text: string) {
   await composer(page).getByRole("button", { name: "Send next", exact: true }).click()
 }
 
-test("265. Next prompt", async ({ page, start }) => {
+test("275. Next prompt", async ({ page, start }) => {
   const fixture = await start("next-prompt")
   const all = await sessions(fixture)
   const chat = all.find((s) => !s.design && s.status.state === "working")!

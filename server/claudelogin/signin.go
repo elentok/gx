@@ -60,6 +60,9 @@ var (
 	ErrNoSignIn = errors.New("no Claude sign-in is open")
 	// ErrSignInChecking means a code is already being checked.
 	ErrSignInChecking = errors.New("a Claude sign-in code is already being checked")
+	// ErrSignInSaved means the new login is saved and only being checked: too
+	// late to cancel.
+	ErrSignInSaved = errors.New("the Claude sign-in is already saved")
 	// ErrSignInKeychainLocked means a code could not be saved.
 	ErrSignInKeychainLocked = errors.New("the keychain is locked")
 )
@@ -406,6 +409,12 @@ func (s *signIns) SubmitCode(code string) (err error) {
 func (s *signIns) Cancel() error {
 	run := s.end(SignInCancelled, "", anySignIn)
 	if run == nil {
+		// The process is gone and the new login is saved: a sign-in is still open.
+		saved := false
+		s.change(func() { saved = s.open() && s.run.exited && s.run.State == SignInChecking })
+		if saved {
+			return ErrSignInSaved
+		}
 		return ErrNoSignIn
 	}
 	<-run.reaped

@@ -2,7 +2,7 @@ import { Box, Text } from "@chakra-ui/react"
 import { useRef, useState, type ReactNode } from "react"
 import { Button } from "../ui/button/Button"
 import { TextBox } from "../ui/text-box/TextBox"
-import type { ControlProps } from "./SettingsRow"
+import type { ControlProps } from "./controls"
 
 type Save = ControlProps["save"]
 

@@ -239,6 +239,28 @@ func TestVerifyBodies_PerStoryScenarios(t *testing.T) {
 	}
 }
 
+func TestVerifyBodies_NoneScenarioLeftOutOfLine(t *testing.T) {
+	t.Parallel()
+	plan := VerifyPlan{Scenario: "none", Stories: []PlanStory{
+		{Story: "1", Scenarios: []string{"a"}},
+		{Story: "2"},
+	}}
+	entries := []VerifyEntry{
+		{Role: RolePart, Slug: "verify-part-1", Type: "verify", Stories: []string{"1", "2"}},
+		{Role: RolePart, Slug: "verify-part-2", Type: "verify", Stories: []string{"2"}},
+	}
+	ts, err := BuildVerifyTicketBodies(plan, entries, groupedSpec, "docs/specs/x.md", 1, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(ts[0].Body, "Fixture scenario: a\n") {
+		t.Errorf("mixed part lacks %q:\n%s", "Fixture scenario: a", ts[0].Body)
+	}
+	if !strings.Contains(ts[1].Body, "Fixture scenario: none\n") {
+		t.Errorf("all-none part lacks %q:\n%s", "Fixture scenario: none", ts[1].Body)
+	}
+}
+
 func TestVerifyPlan_DropFixtureItemsClearsStoryScenarios(t *testing.T) {
 	t.Parallel()
 	plan := VerifyPlan{Scenario: "mixed", Stories: []PlanStory{

@@ -55,15 +55,24 @@ func claudeFingerprint(home string) string {
 	return sum()
 }
 
-// codexFingerprint covers the rollouts and every input of their attribution:
-// the live groups, the ticket files (session ids), project files, gx session
-// metas and conversation records.
-func codexFingerprint(codexHome string, dirs config.Dirs, ticketStore string, groups map[string]string) string {
+// codexRolloutFingerprint is the rollout part of the Codex collection's inputs:
+// the rollouts under sessions and archived_sessions of the Codex home. It
+// changes whenever a live rollout grows.
+func codexRolloutFingerprint(codexHome string) string {
 	f, sum := newFingerprint()
 	rollout := func(p string) bool { return strings.HasSuffix(p, ".jsonl") || strings.HasSuffix(p, ".jsonl.zst") }
 	for _, d := range []string{"sessions", "archived_sessions"} {
 		f.walk(filepath.Join(codexHome, d), rollout)
 	}
+	return sum()
+}
+
+// codexEvidenceFingerprint is the attribution part of the Codex collection's
+// inputs: the live groups, the ticket files (session ids), project files, gx
+// session metas and conversation records. It does not change when a rollout
+// grows.
+func codexEvidenceFingerprint(dirs config.Dirs, ticketStore string, groups map[string]string) string {
+	f, sum := newFingerprint()
 	if ticketStore != "" {
 		f.walk(ticketStore, func(p string) bool {
 			return strings.HasSuffix(p, ".md") || filepath.Base(p) == "project.json"

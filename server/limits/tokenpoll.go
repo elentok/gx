@@ -81,7 +81,12 @@ type tokenPoller struct {
 	recovered bool
 	// claudeFP and codexFP are the fingerprints of the last collection that
 	// succeeded. An equal fingerprint skips that collection. Empty means none ran.
-	claudeFP, codexFP string
+	claudeFP, rolloutFP string
+	// evidenceFP keys the cached Codex evidence: groups and projects. Empty
+	// means none is cached, so the next tick builds it.
+	evidenceFP string
+	groupsEv   map[string]string
+	projectsEv spendcollect.ProjectEvidence
 	// evidence and collectClaudeFn replace the real calls in tests.
 	evidence        func(config.Dirs, []string) (map[string]string, spendcollect.ProjectEvidence)
 	collectClaudeFn func(migrations.ClaudeCollect) (migrations.ClaudeCollectResult, error)
@@ -241,18 +246,20 @@ func collectCodex(l *Limits, groups map[string]string) {
 		return
 	}
 	// An idle tick stats the rollouts and the attribution inputs and stops. The
-	// fingerprint is taken before the work, so a change during it is seen next tick.
+	// fingerprints are taken before the work, so a change during it is seen next
+	// tick. A grown rollout alone reuses the cached evidence and skips the rewrites.
 	p := &l.tokenPoll
-	fp := codexFingerprint(home, config.DirsFrom(l.env), l.cfg.TicketStore, groups)
+	dirs := config.DirsFrom(l.env)
+	rfp := codexRolloutFingerprint(home)
+	efp := codexEvidenceFingerprint(dirs, l.cfg.TicketStore, groups)
 	p.mu.Lock()
-	same := p.codexFP == fp
+	rolloutChanged := p.rolloutFP != rfp
+	evidenceChanged := p.evidenceFP != efp
 	evidence := p.evidence
+	merged, projects := p.groupsEv, p.projectsEv
 	p.mu.Unlock()
-	if same {
+	if !rolloutChanged && !evidenceChanged {
 		return
-	}
-	if evidence == nil {
-		evidence = migrations.CodexSpendEvidence
 	}
 	st, err := spendstore.Open(filepath.Join(l.cfg.StateDir, spendstore.FileName))
 	if err != nil {
@@ -260,41 +267,46 @@ func collectCodex(l *Limits, groups map[string]string) {
 		return
 	}
 	defer st.Close()
-	// Live groups win: they are the session's launch as it runs now.
-	merged := map[string]string{}
-	var projects spendcollect.ProjectEvidence
-	if l.cfg.TicketStore != "" {
-		roots, err := tickets.ProjectDirs(l.cfg.TicketStore)
-		if err != nil {
-			l.log.Error("list projects for codex evidence", "err", err)
-		} else {
-			merged, projects = evidence(config.DirsFrom(l.env), roots)
+	if evidenceChanged {
+		if evidence == nil {
+			evidence = migrations.CodexSpendEvidence
 		}
+		merged, projects = map[string]string{}, spendcollect.ProjectEvidence{}
+		if l.cfg.TicketStore != "" {
+			roots, err := tickets.ProjectDirs(l.cfg.TicketStore)
+			if err != nil {
+				l.log.Error("list projects for codex evidence", "err", err)
+				return // the next tick retries
+			}
+			merged, projects = evidence(dirs, roots)
+		}
+		// Live groups win: they are the session's launch as it runs now.
+		maps.Copy(merged, groups)
 	}
-	maps.Copy(merged, groups)
-	groups = merged
-	if err := spendcollect.FillCodex(home, st, time.Local, groups, projects); err != nil {
+	if err := spendcollect.FillCodex(home, st, time.Local, merged, projects); err != nil {
 		l.log.Error("collect codex usage", "err", err)
 		return
 	}
-	failed := false
-	if err := spendcollect.RewriteCodexGroups(st, groups); err != nil {
-		l.log.Error("rewrite codex groups", "err", err)
-		failed = true
-	}
-	if err := spendcollect.RewriteCodexProjects(st, projects); err != nil {
-		l.log.Error("rewrite codex projects", "err", err)
-		failed = true
-	}
-	if err := spendcollect.RewriteCodexSteps(st, projects); err != nil {
-		l.log.Error("rewrite codex steps", "err", err)
-		failed = true
-	}
-	if failed {
-		return // the next tick retries
+	if evidenceChanged {
+		failed := false
+		if err := spendcollect.RewriteCodexGroups(st, merged); err != nil {
+			l.log.Error("rewrite codex groups", "err", err)
+			failed = true
+		}
+		if err := spendcollect.RewriteCodexProjects(st, projects); err != nil {
+			l.log.Error("rewrite codex projects", "err", err)
+			failed = true
+		}
+		if err := spendcollect.RewriteCodexSteps(st, projects); err != nil {
+			l.log.Error("rewrite codex steps", "err", err)
+			failed = true
+		}
+		if failed {
+			return // the next tick retries
+		}
 	}
 	p.mu.Lock()
-	p.codexFP = fp
+	p.rolloutFP, p.evidenceFP, p.groupsEv, p.projectsEv = rfp, efp, merged, projects
 	p.mu.Unlock()
 }
 

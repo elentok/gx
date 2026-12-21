@@ -430,16 +430,13 @@ func UsesPnpm(path string) bool {
 	return false
 }
 
-// PnpmHome is the directory pnpm keeps its store and global bins in: PNPM_HOME
-// from env (KEY=VALUE entries) when set, else pnpm's per-OS default under
-// home. "" when neither is known.
-func PnpmHome(env []string, home, goos string) string {
-	for _, kv := range slices.Backward(env) {
-		if v, ok := strings.CutPrefix(kv, "PNPM_HOME="); ok && v != "" {
-			return v
-		}
-	}
+// PnpmHome is the directory pnpm keeps its store and global bins in: the looked-up
+// PNPM_HOME value when non-empty, else pnpm's per-OS default under home. "" when
+// neither is known.
+func PnpmHome(value, home, goos string) string {
 	switch {
+	case value != "":
+		return value
 	case home == "":
 		return ""
 	case goos == "darwin":

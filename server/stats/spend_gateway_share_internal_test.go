@@ -50,11 +50,12 @@ func TestSpendRead_GatewayShareIsTotalOverUsedUpToTheSample(t *testing.T) {
 	recv := at(3, 10, 11, 0)
 	s := shareRig(t, []spendlimit.Sample{weekly(recv, 80)}, claudeDays(7, 10, "Design", 10))
 	w := gwWindow(t, s, "", nil, at(3, 10, 12, 0))
-	if w.GatewayUsed != 80 || w.GxTotal != 40 || !w.HasShare || w.Share != 50 || w.GatewayEarly || w.AtLeast {
-		t.Fatalf("got used=%v total=%v share=%v/%v early=%v atLeast=%v", w.GatewayUsed, w.GxTotal, w.HasShare, w.Share, w.GatewayEarly, w.AtLeast)
+	h := w.Gateway
+	if h.Used != 80 || h.Total != 40 || !h.HasShare || h.Share != 50 || h.Early || w.AtLeast {
+		t.Fatalf("got used=%v total=%v share=%v/%v early=%v atLeast=%v", h.Used, h.Total, h.HasShare, h.Share, h.Early, w.AtLeast)
 	}
-	if !w.SpanStart.Equal(utc(3, 7, 3)) || !w.SpanEnd.Equal(recv) {
-		t.Errorf("span %v to %v", w.SpanStart, w.SpanEnd)
+	if !h.SpanStart.Equal(utc(3, 7, 3)) || !h.SpanEnd.Equal(recv) {
+		t.Errorf("span %v to %v", h.SpanStart, h.SpanEnd)
 	}
 }
 
@@ -63,8 +64,9 @@ func TestSpendRead_GatewayEarlyResetStartsTheSpanAtTheLastSampleBeforeTheDrop(t 
 	s := shareRig(t, samples, claudeDays(7, 10, "Design", 10))
 	w := gwWindow(t, s, "", nil, at(3, 10, 12, 0))
 	// 3/8 06:00 is before the span; 3/9 and 3/10 count.
-	if !w.GatewayEarly || !w.SpanStart.Equal(at(3, 8, 10, 0)) || w.GxTotal != 20 || w.Share != 100 || !w.HasShare {
-		t.Fatalf("got early=%v start=%v total=%v share=%d", w.GatewayEarly, w.SpanStart, w.GxTotal, w.Share)
+	h := w.Gateway
+	if !h.Early || !h.SpanStart.Equal(at(3, 8, 10, 0)) || h.Total != 20 || h.Share != 100 || !h.HasShare {
+		t.Fatalf("got early=%v start=%v total=%v share=%d", h.Early, h.SpanStart, h.Total, h.Share)
 	}
 }
 
@@ -74,8 +76,8 @@ func TestSpendRead_GatewayEarlyResetSpanNeverStartsBeforeThePeriod(t *testing.T)
 	prev := gwSample(spendwire.SpendPeriodWeekly, utc(3, 7, 3), at(3, 6, 10, 0), 90)
 	samples := []spendlimit.Sample{prev, weekly(at(3, 8, 10, 0), 5)}
 	w := gwWindow(t, shareRig(t, samples, claudeDays(6, 8, "Design", 10)), "", nil, at(3, 8, 12, 0))
-	if w.GatewayEarly || !w.SpanStart.Equal(utc(3, 7, 3)) {
-		t.Fatalf("early=%v start=%v", w.GatewayEarly, w.SpanStart)
+	if w.Gateway.Early || !w.Gateway.SpanStart.Equal(utc(3, 7, 3)) {
+		t.Fatalf("early=%v start=%v", w.Gateway.Early, w.Gateway.SpanStart)
 	}
 }
 
@@ -85,8 +87,8 @@ func TestSpendRead_GatewayEarlyResetSpanStartIsClampedToThePeriodStart(t *testin
 	early := weekly(at(3, 6, 10, 0), 90)
 	samples := []spendlimit.Sample{early, weekly(at(3, 8, 10, 0), 5)}
 	w := gwWindow(t, shareRig(t, samples, claudeDays(6, 8, "Design", 10)), "", nil, at(3, 8, 12, 0))
-	if !w.GatewayEarly || !w.SpanStart.Equal(utc(3, 7, 3)) {
-		t.Fatalf("early=%v start=%v", w.GatewayEarly, w.SpanStart)
+	if !w.Gateway.Early || !w.Gateway.SpanStart.Equal(utc(3, 7, 3)) {
+		t.Fatalf("early=%v start=%v", w.Gateway.Early, w.Gateway.SpanStart)
 	}
 }
 
@@ -94,8 +96,8 @@ func TestSpendRead_GatewayLastSampleWellBeforeTheResetEndsTheSpanAtTheSample(t *
 	recv := at(3, 10, 11, 0)
 	s := shareRig(t, []spendlimit.Sample{weekly(recv, 40)}, claudeDays(7, 12, "Design", 10))
 	w := gwWindow(t, s, "", nil, at(3, 20, 0, 0)) // long past the reset
-	if !w.SpanEnd.Equal(recv) || w.GxTotal != 40 || w.Share != 100 {
-		t.Fatalf("end=%v total=%v share=%d", w.SpanEnd, w.GxTotal, w.Share)
+	if h := w.Gateway; !h.SpanEnd.Equal(recv) || h.Total != 40 || h.Share != 100 {
+		t.Fatalf("end=%v total=%v share=%d", h.SpanEnd, h.Total, h.Share)
 	}
 }
 
@@ -107,8 +109,8 @@ func TestSpendRead_GatewayMovedResetThatCutThePeriodEndsTheSpanAtTheNextStart(t 
 	s := shareRig(t, []spendlimit.Sample{a, b}, claudeDays(7, 12, "Design", 10))
 	step := wire.LimitIDClaudeGateway + "@" + strconv.FormatInt(utc(3, 7, 3).Unix(), 10)
 	w := gwWindow(t, s, "", []string{step}, at(3, 15, 0, 0))
-	if !w.End.Equal(utc(3, 11, 3)) || !w.SpanEnd.Equal(utc(3, 11, 3)) || w.GxTotal != 40 || w.GatewayUsed != 40 {
-		t.Fatalf("end=%v spanEnd=%v total=%v used=%v", w.End, w.SpanEnd, w.GxTotal, w.GatewayUsed)
+	if h := w.Gateway; !w.End.Equal(utc(3, 11, 3)) || !h.SpanEnd.Equal(utc(3, 11, 3)) || h.Total != 40 || h.Used != 40 {
+		t.Fatalf("end=%v spanEnd=%v total=%v used=%v", w.End, h.SpanEnd, h.Total, h.Used)
 	}
 }
 
@@ -119,8 +121,8 @@ func TestSpendRead_GatewayMixedSymbolsUseOnlyTheNewestSymbol(t *testing.T) {
 	samples := []spendlimit.Sample{eur, weekly(at(3, 9, 10, 0), 50), weekly(at(3, 10, 11, 0), 60)}
 	s := shareRig(t, samples, claudeDays(7, 10, "Design", 10))
 	w := gwWindow(t, s, "", nil, at(3, 10, 12, 0))
-	if w.GatewayEarly || w.GatewayUsed != 60 || !w.SpanStart.Equal(utc(3, 7, 3)) || w.Share != 67 {
-		t.Fatalf("early=%v used=%v start=%v share=%d", w.GatewayEarly, w.GatewayUsed, w.SpanStart, w.Share)
+	if h := w.Gateway; h.Early || h.Used != 60 || !h.SpanStart.Equal(utc(3, 7, 3)) || h.Share != 67 {
+		t.Fatalf("early=%v used=%v start=%v share=%d", h.Early, h.Used, h.SpanStart, h.Share)
 	}
 }
 
@@ -128,8 +130,8 @@ func TestSpendRead_GatewayCoverageGapInsideTheSpanIsAtLeast(t *testing.T) {
 	records := append(claudeDays(7, 8, "Design", 10), claudeDays(10, 10, "Design", 10)...) // 3/9 missing
 	s := shareRig(t, []spendlimit.Sample{weekly(at(3, 10, 11, 0), 60)}, records)
 	w := gwWindow(t, s, "", nil, at(3, 10, 12, 0))
-	if !w.AtLeast || !w.HasShare || w.Share != 50 {
-		t.Fatalf("atLeast=%v share=%d/%v", w.AtLeast, w.Share, w.HasShare)
+	if !w.AtLeast || !w.Gateway.HasShare || w.Gateway.Share != 50 {
+		t.Fatalf("atLeast=%v share=%d/%v", w.AtLeast, w.Gateway.Share, w.Gateway.HasShare)
 	}
 }
 
@@ -138,16 +140,16 @@ func TestSpendRead_GatewayCoverageGapOutsideTheSpanIsNotAtLeast(t *testing.T) {
 	samples := []spendlimit.Sample{weekly(at(3, 9, 10, 0), 60), weekly(at(3, 9, 11, 0), 10), weekly(at(3, 10, 11, 0), 20)}
 	s := shareRig(t, samples, claudeDays(9, 10, "Design", 10))
 	w := gwWindow(t, s, "", nil, at(3, 10, 12, 0))
-	if w.AtLeast || !w.GatewayEarly {
-		t.Fatalf("atLeast=%v early=%v", w.AtLeast, w.GatewayEarly)
+	if w.AtLeast || !w.Gateway.Early {
+		t.Fatalf("atLeast=%v early=%v", w.AtLeast, w.Gateway.Early)
 	}
 }
 
 func TestSpendRead_GatewayUsedZeroHasNoShare(t *testing.T) {
 	s := shareRig(t, []spendlimit.Sample{weekly(at(3, 10, 11, 0), 0)}, claudeDays(7, 10, "Design", 10))
 	w := gwWindow(t, s, "", nil, at(3, 10, 12, 0))
-	if w.HasShare || w.GxTotal != 40 || w.NoGatewayReading {
-		t.Fatalf("share=%v total=%v noReading=%v", w.HasShare, w.GxTotal, w.NoGatewayReading)
+	if h := w.Gateway; h.HasShare || h.Total != 40 || h.NoReading {
+		t.Fatalf("share=%v total=%v noReading=%v", h.HasShare, h.Total, h.NoReading)
 	}
 }
 
@@ -159,8 +161,8 @@ func TestSpendRead_GatewayPeriodWithNoReadingHasTheWholePeriodTotalAndNoShare(t 
 	s := gatewayRig(t, g, claudeDays(7, 20, "Design", 10)...)
 	step := wire.LimitIDClaudeGateway + "@" + strconv.FormatInt(utc(3, 7, 3).Unix(), 10)
 	w := gwWindow(t, s, "", []string{step}, at(3, 15, 0, 0))
-	if !w.NoGatewayReading || w.HasShare || w.GxTotal != 70 || !w.SpanEnd.Equal(utc(3, 14, 3)) {
-		t.Fatalf("noReading=%v share=%v total=%v end=%v", w.NoGatewayReading, w.HasShare, w.GxTotal, w.SpanEnd)
+	if h := w.Gateway; !h.NoReading || h.HasShare || h.Total != 70 || !h.SpanEnd.Equal(utc(3, 14, 3)) {
+		t.Fatalf("noReading=%v share=%v total=%v end=%v", h.NoReading, h.HasShare, h.Total, h.SpanEnd)
 	}
 }
 
@@ -168,8 +170,8 @@ func TestSpendRead_GatewayNonDollarSymbolHasNoShareAndOwnCurrencies(t *testing.T
 	sample := weekly(at(3, 10, 11, 0), 80)
 	sample.Symbol = "€"
 	w := gwWindow(t, shareRig(t, []spendlimit.Sample{sample}, claudeDays(7, 10, "Design", 10)), "", nil, at(3, 10, 12, 0))
-	if w.HasShare || w.GatewaySymbol != "€" || w.GatewayUsed != 80 || w.GxTotal != 40 {
-		t.Fatalf("share=%v symbol=%q used=%v total=%v", w.HasShare, w.GatewaySymbol, w.GatewayUsed, w.GxTotal)
+	if h := w.Gateway; h.HasShare || h.Symbol != "€" || h.Used != 80 || h.Total != 40 {
+		t.Fatalf("share=%v symbol=%q used=%v total=%v", h.HasShare, h.Symbol, h.Used, h.Total)
 	}
 }
 
@@ -177,8 +179,8 @@ func TestSpendRead_GatewayGroupPickerFiltersBarsButNotTheShareTotal(t *testing.T
 	records := append(claudeDays(7, 10, "Design", 10), claudeDays(7, 10, "Queue", 5)...)
 	s := shareRig(t, []spendlimit.Sample{weekly(at(3, 10, 11, 0), 120)}, records)
 	w := gwWindow(t, s, "Queue", nil, at(3, 10, 12, 0))
-	if w.Total != 20 || w.GxTotal != 60 || w.Share != 50 {
-		t.Fatalf("bars total=%v gx total=%v share=%d", w.Total, w.GxTotal, w.Share)
+	if w.Total != 20 || w.Gateway.Total != 60 || w.Gateway.Share != 50 {
+		t.Fatalf("bars total=%v gx total=%v share=%d", w.Total, w.Gateway.Total, w.Gateway.Share)
 	}
 }
 
@@ -195,8 +197,8 @@ func TestSpendRead_GatewayMonthlyOnThe31stStepsToTheSamePeriods(t *testing.T) {
 		t.Fatalf("previous start %d", cur.PreviousStart)
 	}
 	w := gwWindow(t, s, "", []string{wire.LimitIDClaudeGateway + "@" + strconv.FormatInt(cur.PreviousStart, 10)}, now)
-	if w.GatewayUsed != 30 || w.GxTotal != 15 || w.Share != 50 {
-		t.Fatalf("used=%v total=%v share=%d", w.GatewayUsed, w.GxTotal, w.Share)
+	if h := w.Gateway; h.Used != 30 || h.Total != 15 || h.Share != 50 {
+		t.Fatalf("used=%v total=%v share=%d", h.Used, h.Total, h.Share)
 	}
 }
 
@@ -215,8 +217,8 @@ func TestSpendRead_GatewayPastPeriodKeepsItsOwnPeriodSymbolAndBar(t *testing.T) 
 			prev := gwWindow(t, s, "", nil, now).PreviousStart
 			w := gwWindow(t, s, "", []string{wire.LimitIDClaudeGateway + "@" + strconv.FormatInt(prev, 10)}, now)
 			wantShare := c.past == "$"
-			if w.NoGatewayReading || w.GatewayUsed != 30 || w.GatewaySymbol != c.past || w.GatewayPeriod != "monthly" || w.BarMinutes != 1440 || w.GxTotal != 15 || w.HasShare != wantShare || (wantShare && w.Share != 50) {
-				t.Fatalf("got used=%v symbol=%q period=%q bar=%d total=%v hasShare=%v share=%d", w.GatewayUsed, w.GatewaySymbol, w.GatewayPeriod, w.BarMinutes, w.GxTotal, w.HasShare, w.Share)
+			if h := w.Gateway; h.NoReading || h.Used != 30 || h.Symbol != c.past || h.Period != "monthly" || w.BarMinutes != 1440 || h.Total != 15 || h.HasShare != wantShare || (wantShare && h.Share != 50) {
+				t.Fatalf("got used=%v symbol=%q period=%q bar=%d total=%v hasShare=%v share=%d", h.Used, h.Symbol, h.Period, w.BarMinutes, h.Total, h.HasShare, h.Share)
 			}
 		})
 	}
@@ -239,7 +241,7 @@ func TestSpendRead_GatewayShareInADSTMonthCountsRecordsByTime(t *testing.T) {
 		gwRecord{spendstore.HarnessClaude, "Design", utc(3, 20, 1), 99}, // after the sample
 	)
 	var w statsspend.Window = gwWindow(t, s, "", nil, time.Date(2026, 3, 20, 12, 0, 0, 0, ny))
-	if w.GxTotal != 20 || w.Share != 40 {
-		t.Fatalf("total=%v share=%d", w.GxTotal, w.Share)
+	if w.Gateway.Total != 20 || w.Gateway.Share != 40 {
+		t.Fatalf("total=%v share=%d", w.Gateway.Total, w.Gateway.Share)
 	}
 }

@@ -1,6 +1,9 @@
 package metrics
 
-import "github.com/elentok/gx/transcript"
+import (
+	"github.com/elentok/gx/costfigures"
+	"github.com/elentok/gx/transcript"
+)
 
 // TranscriptFileUsage accounts for one file, excluding adjacent subagent files.
 // Callers can follow each file independently, including while the parent is idle.
@@ -11,8 +14,8 @@ type TranscriptFileUsage struct {
 	Cost                                  float64
 	// The cost split, from the same pass as Cost. Models is shared with the
 	// kept snapshot: merge into new slices, never edit it.
-	Kinds       CostKinds
-	Models      []ModelUsage
+	Kinds       costfigures.CostKinds
+	Models      []costfigures.ModelUsage
 	Write1h     int64
 	LongReplies int
 }
@@ -52,7 +55,7 @@ func (s *usageState) Snapshot() TranscriptFileUsage {
 
 func (s *usageState) reduce() TranscriptFileUsage {
 	var result TranscriptFileUsage
-	models := map[string]*ModelUsage{}
+	models := map[string]*costfigures.ModelUsage{}
 	for line := range s.All() {
 		if line.IsCompactBoundary() {
 			result.Compactions++

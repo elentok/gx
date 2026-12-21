@@ -18,6 +18,21 @@ func TestStepLabels(t *testing.T) {
 	if len(DesignStepKeys) != 8 || len(SliceStepKeys) != 8 {
 		t.Errorf("got %d design and %d slice keys, want 8 each", len(DesignStepKeys), len(SliceStepKeys))
 	}
+	for key := range stepLabels {
+		if !IsStepLabel(StepLabel(key)) {
+			t.Errorf("IsStepLabel(%q) = false, want true", StepLabel(key))
+		}
+	}
+	for _, name := range []string{"Queue", "Other"} {
+		if IsStepLabel(name) {
+			t.Errorf("IsStepLabel(%q) = true, want false", name)
+		}
+	}
+	for part := PartImplementation; part <= PartCIFix; part++ {
+		if got := PartStepKeys[part]; got != SliceStepKeys[part] {
+			t.Errorf("PartStepKeys[%d] = %q, want %q", part, got, SliceStepKeys[part])
+		}
+	}
 }
 
 func TestStepKeyOfReported(t *testing.T) {

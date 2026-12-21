@@ -8,6 +8,7 @@ import (
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/epicslice"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/schema"
 )
 
 // runningListStates are the list states of an epic gx is still working on.
@@ -72,6 +73,14 @@ func fillArrows(d *wire.EpicDetail, repo string, design tickets.Epic, byName map
 	gone := map[string]bool{}
 	for _, e := range archived {
 		gone[e.Name] = true
+	}
+	// The reorder write refuses a Design with a draft or missing Slice, so no
+	// row offers a move then.
+	for _, entry := range design.Slices {
+		e, live := byName[entry.Epic]
+		if live && e.Status == string(schema.StatusDraft) || !live && !gone[entry.Epic] {
+			return
+		}
 	}
 	started := make([]bool, len(design.Slices))
 	last := -1

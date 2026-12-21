@@ -8,13 +8,14 @@ output to a subagent as [Skill conventions](../gx-local-tracker.md#skill-convent
 
 Dispatch a design-review subagent (model from `gx agent model strongest`) against the
 spec. Its brief gives the absolute path of [review-rubric.md](review-rubric.md) and tells it to
-review with that rubric; you do not read the rubric yourself. It writes the findings as a
+review with that rubric; you do not read the rubric yourself. Paste the short block of
+[gx-shell-rules.md](../gx-shell-rules.md) into every design-review and claim-check brief. It writes the findings as a
 markdown checklist (`- [ ] …`) to `design-review-1.md` (new) in your scratchpad directory, then pipes that file into
 `gx tickets section <project:epic> "Review findings" -`. Write `- [x] No findings` if there are none. Then set `--design-step review`.
 Name its commands in the brief: `gx tickets show <project:epic>` for the map,
 `gx tickets show <project:epic> --section Resolution` for the ticket resolutions and that section
 command. Tell it to read large files one at a time with Read, not a shell command. Add the
-[review file rule](#review-file-rule) to the brief.
+[review file rule](#review-file-rule) and the [live database rule](#live-database-rule) to the brief.
 
 ## Step 6: grill the findings
 
@@ -58,7 +59,8 @@ scratchpad directory, then pipes that file into `gx tickets section <project:epi
 "Re-review findings" -`. It may write `- [x] No findings`.
 Name its commands in the brief: `gx tickets show <project:epic>` for the map (it holds the first
 checklist) and that section command. Tell it to read large files one at a time with Read, not a
-shell command. Add the [review file rule](#review-file-rule) to the brief.
+shell command. Add the [review file rule](#review-file-rule) and the
+[live database rule](#live-database-rule) to the brief.
 
 ## Step 6b: grill the re-review findings
 
@@ -75,6 +77,13 @@ Every review fix is in, so check the claims they
 added or changed: report the step as `grill-findings`, leave `design_step` as it is, and run
 pass 2 as [claims.md](claims.md) says. Its wrong claims are unchecked boxes, so detection then matches
 step 6 for one more round before create-tickets. There are never more than two passes.
+
+## Live database rule
+
+Each design-review brief (steps 5 and 6a) also says: "Never open a live `.db` file: the sandbox
+refuses it. `cp` it to your scratchpad directory first, with its `-wal` and `-shm` files if they
+exist, and open the copy with `sqlite3 -readonly <copy>`. Copy once per run and reuse the copy: a
+large DB costs disk and time."
 
 ## Review file rule
 

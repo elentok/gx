@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/elentok/gx/costfigures"
 	"github.com/elentok/gx/transcript"
 )
 
@@ -134,38 +135,8 @@ func lookupPrice(model string) (row modelPrice, fallback bool) {
 	return newest, true
 }
 
-// KindRates is the USD per million tokens applied to each token kind.
-// CacheWrite1h is zero where a provider has no one-hour write price.
-type KindRates struct {
-	Input, CacheRead, CacheWrite5m, CacheWrite1h, Output float64
-}
-
-// KindCosts is a reply's USD cost split by token kind.
-type KindCosts struct {
-	Input, CacheRead, CacheWrite, Output float64
-}
-
-// Total is the reply's cost: the sum of its kinds.
-func (k KindCosts) Total() float64 {
-	return k.Input + k.CacheRead + k.CacheWrite + k.Output
-}
-
-// ReplyCost is one priced reply: its cost per kind and the facts it was priced by.
-type ReplyCost struct {
-	Costs KindCosts
-	Rates KindRates
-	// Write1hTokens are the cache-write tokens priced at the one-hour rate.
-	Write1hTokens int
-	// LongPrompt is set when the long-prompt row priced the reply.
-	LongPrompt bool
-	// Fallback is set when the price table has no row for the model's own version.
-	Fallback bool
-	// Row names the model whose row priced the reply.
-	Row string
-}
-
 // TurnCostKinds prices one assistant turn per token kind, by its own model.
-func TurnCostKinds(u transcript.Usage) ReplyCost {
+func TurnCostKinds(u transcript.Usage) costfigures.ReplyCost {
 	const perMTok = 1_000_000.0
 	row := priceForModel(u.Model)
 	p := row.pricing
@@ -176,15 +147,15 @@ func TurnCostKinds(u transcript.Usage) ReplyCost {
 	// Whatever the split does not call a 1-hour write is a 5-minute one, which
 	// covers old lines that have no split at all.
 	write5m := u.CacheCreationInputTokens - u.CacheCreation1hInputTokens
-	return ReplyCost{
-		Costs: KindCosts{
+	return costfigures.ReplyCost{
+		Costs: costfigures.KindCosts{
 			Input:     float64(u.InputTokens) * p.input / perMTok,
 			CacheRead: float64(u.CacheReadInputTokens) * p.cacheRead / perMTok,
 			CacheWrite: (float64(write5m)*p.cacheWrite5m +
 				float64(u.CacheCreation1hInputTokens)*p.cacheWrite1h) / perMTok,
 			Output: float64(u.OutputTokens) * p.output / perMTok,
 		},
-		Rates: KindRates{Input: p.input, CacheRead: p.cacheRead, CacheWrite5m: p.cacheWrite5m,
+		Rates: costfigures.KindRates{Input: p.input, CacheRead: p.cacheRead, CacheWrite5m: p.cacheWrite5m,
 			CacheWrite1h: p.cacheWrite1h, Output: p.output},
 		Write1hTokens: u.CacheCreation1hInputTokens,
 		LongPrompt:    long,

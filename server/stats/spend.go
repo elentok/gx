@@ -168,35 +168,25 @@ func (s *Stats) buildSpend(v *spendView, stepValues []string, now time.Time) (ou
 				}
 			}
 			win := statsspend.Window{
-				HasPrevious: previous != 0, HasNext: next != 0, PreviousStart: previous, NextStart: next, NoReading: l.NoReading,
+				PreviousStart: previous, NextStart: next, NoReading: l.NoReading,
 				Harness: h.Name, LimitID: l.ID, Start: l.Start, End: l.End, Open: l.Open, Percent: l.Percent,
 				Bars: []statsspend.Bar{}, Segments: []statsspend.Segment{}, Outages: []statsspend.Outage{}, ResetEarly: []time.Time{},
 				GapMark: l.GapMark, ShowDollars: l.ShowDollars, Dollars: l.Dollars,
 				// Set for a closed window too: the page names its card by the bar size.
 				BarMinutes: int(l.Bar / time.Minute),
 			}
-			if g := l.Gateway; g != nil {
-				win.Gateway, win.GatewayUsed, win.GatewayLimit, win.GatewaySymbol, win.GatewayPeriod = true, g.Used, g.Limit, g.Symbol, string(g.Period)
-				win.SampleAt = g.SampleAt
-				// Period bounds are UTC; the bars follow the local calendar day.
-				win.Start, win.End = l.Start.In(now.Location()), l.End.In(now.Location())
-				if err := fillShare(&win, g, st, h.Key, total); err != nil {
+			if l.Gateway != nil {
+				if err := fillGatewayWindow(&win, l, cur, st, h.Key, total, now, v); err != nil {
 					return out, err
 				}
+			} else if l.Open {
+				spent, err := st.SpentWindow(h.Key, l.Start, l.End)
+				if err != nil {
+					return out, err
+				}
+				fillBars(&win, l.Bar, now, h.Key, spent, v)
 			}
 			if l.Open {
-				if l.Gateway != nil {
-					win.Now = l.Start.Equal(cur.Start)
-					if _, err := fillRangeBars(&win, st, h.Key, l.Bar, now, win.Now, true, v); err != nil {
-						return out, err
-					}
-				} else {
-					spent, err := st.SpentWindow(h.Key, l.Start, l.End)
-					if err != nil {
-						return out, err
-					}
-					fillBars(&win, l.Bar, now, h.Key, spent, v)
-				}
 				copyLine(&win, l)
 				if l.Start.Before(first) {
 					first = l.Start
@@ -217,13 +207,33 @@ func (s *Stats) buildSpend(v *spendView, stepValues []string, now time.Time) (ou
 	return out, nil
 }
 
+// fillGatewayWindow fills a gateway period window: the head, the share, then
+// for an open window the bars. Period bounds are UTC; the window and its bars
+// follow the local calendar day. A window is Now when it is the current period
+// (cur), and its bars then end at the bar that holds now.
+func fillGatewayWindow(win *statsspend.Window, l, cur limits.SpendLimit, st *spendstore.Store, harness string, total func(harness string, from, to time.Time) (float64, error), now time.Time, v *spendView) error {
+	g := l.Gateway
+	win.Gateway = &statsspend.GatewayHead{Used: g.Used, Limit: g.Limit, Symbol: g.Symbol, Period: string(g.Period), SampleAt: g.SampleAt}
+	win.Start, win.End = l.Start.In(now.Location()), l.End.In(now.Location())
+	if err := fillShare(win, g, st, harness, total); err != nil {
+		return err
+	}
+	if !l.Open {
+		return nil
+	}
+	win.Now = l.Start.Equal(cur.Start)
+	_, err := fillRangeBars(win, st, harness, l.Bar, now, barExact, v)
+	return err
+}
+
 // fillShare sets the gateway head numbers. The total counts every Agent group:
 // the group picker filters bars only.
 func fillShare(win *statsspend.Window, g *limits.GatewayInfo, st *spendstore.Store, harness string, total func(harness string, from, to time.Time) (float64, error)) error {
-	win.NoGatewayReading = !g.HasReading
-	win.SpanStart, win.SpanEnd, win.GatewayEarly = g.SpanStart, g.SpanEnd, g.EarlyReset
+	head := win.Gateway
+	head.NoReading = !g.HasReading
+	head.SpanStart, head.SpanEnd, head.Early = g.SpanStart, g.SpanEnd, g.EarlyReset
 	var err error
-	if win.GxTotal, err = total(harness, g.SpanStart, g.SpanEnd); err != nil {
+	if head.Total, err = total(harness, g.SpanStart, g.SpanEnd); err != nil {
 		return err
 	}
 	loc := win.Start.Location()
@@ -236,8 +246,8 @@ func fillShare(win *statsspend.Window, g *limits.GatewayInfo, st *spendstore.Sto
 		win.AtLeast = win.AtLeast || c.Claude != spendstore.CoverageObserved
 	}
 	if g.HasReading && g.Used > 0 && g.Symbol == "$" {
-		win.HasShare = true
-		win.Share = int(math.Round(win.GxTotal / g.Used * 100))
+		head.HasShare = true
+		head.Share = int(math.Round(head.Total / g.Used * 100))
 	}
 	return nil
 }

@@ -76,7 +76,7 @@ func (c BodyChecker) Check(e ManifestEntry) BodyReport {
 			r.Empty = append(r.Empty, fmt.Sprintf("## %s is empty", section))
 		}
 	}
-	if schema.HasSection(e.Body, "Mock check") && subsection(e.Body, "Mock check", stylingFactsHeading) == "" {
+	if _, styling, _ := splitHeading(schema.Section(e.Body, "Mock check"), stylingFactsHeading); schema.HasSection(e.Body, "Mock check") && styling == "" {
 		r.Empty = append(r.Empty, "## Mock check: "+stylingFactsHeading+" is missing or empty")
 	}
 

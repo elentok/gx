@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/epicslice"
 	"github.com/elentok/gx/server/wire/followuplist"
@@ -49,7 +50,7 @@ func TestMarketingWeeklyGatewaySpend(t *testing.T) {
 	r := start(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
-	spend, err := r.client.Reads.StatsSpend(ctx, "", "", "", nil, "", "")
+	spend, err := r.client.Reads.StatsSpend(ctx, "", "", "", nil, "", "", apiclient.SessionsBar{})
 	if err != nil {
 		t.Fatalf("read marketing Spend: %v", err)
 	}
@@ -57,12 +58,12 @@ func TestMarketingWeeklyGatewaySpend(t *testing.T) {
 		t.Fatalf("marketing Spend has no windows, want a weekly Claude gateway window (lines: %v)", spend.Lines)
 	}
 	window := spend.Windows[0]
-	if !window.Gateway || !window.Open || window.Harness != "Claude" ||
-		window.GatewayPeriod != string(spendlimit.SpendPeriodWeekly) || window.GatewaySymbol != "$" ||
-		window.GatewayUsed != 20 || window.GatewayLimit != 50 || window.Percent != 40 || window.BarMinutes != 60 {
-		t.Fatalf("marketing Spend first window: gateway=%t open=%t harness=%q period=%q spend=%s%.2f of %s%.2f percent=%g bar minutes=%d; want open Claude weekly gateway, $20.00 of $50.00, 40%% and hourly bars",
-			window.Gateway, window.Open, window.Harness, window.GatewayPeriod, window.GatewaySymbol, window.GatewayUsed,
-			window.GatewaySymbol, window.GatewayLimit, window.Percent, window.BarMinutes)
+	gw := window.Gateway
+	if gw == nil || !window.Open || window.Harness != "Claude" ||
+		gw.Period != string(spendlimit.SpendPeriodWeekly) || gw.Symbol != "$" ||
+		gw.Used != 20 || gw.Limit != 50 || window.Percent != 40 || window.BarMinutes != 60 {
+		t.Fatalf("marketing Spend first window: gateway=%+v open=%t harness=%q percent=%g bar minutes=%d; want open Claude weekly gateway, $20.00 of $50.00, 40%% and hourly bars",
+			gw, window.Open, window.Harness, window.Percent, window.BarMinutes)
 	}
 	totals := make(map[string]float64)
 	for _, bar := range window.Bars {
@@ -92,9 +93,9 @@ func TestMarketingWeeklyGatewaySpend(t *testing.T) {
 		t.Fatal("marketing Spend limit line has no points, want hourly samples")
 	}
 	last := points[len(points)-1]
-	if !last.At.Equal(window.SampleAt) || last.Percent != 40 || next.Before(now) || segment.End.Before(now.Truncate(time.Second)) {
+	if !last.At.Equal(gw.SampleAt) || last.Percent != 40 || next.Before(now) || segment.End.Before(now.Truncate(time.Second)) {
 		t.Errorf("marketing Spend last limit point = %+v, sample time = %s, line end = %s, want a current 40%% sample and line through %s",
-			last, window.SampleAt, segment.End, now)
+			last, gw.SampleAt, segment.End, now)
 	}
 
 	for _, day := range spend.Coverage {

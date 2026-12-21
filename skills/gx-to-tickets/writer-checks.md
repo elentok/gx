@@ -46,10 +46,23 @@ State no fact nobody ran:
 
 - **Named flows and tests**: for a criterion that says a flow or test passes, name the flow number or
   test name. Run it on the base and see it pass.
+- **Known failing flows**: for a criterion that says every flow or test passes, or needs data only a
+  green run leaves (such as per-flow times), first run `gx tickets follow-up search --project <project>
+  <flow number and title>` and read the follow-up titles in your input. Word it "no new failures beyond
+  <flow number: its follow-up, ...>", or write "no known failing flows found by <search>". For
+  green-run data, name the fallback in the criterion: when the run fails, copy the figures from the
+  run that exists, list the failing flows with their follow-ups in the commit message, write the data
+  gap under `## Spec deviations`, and close without asking. Never write "otherwise ask again". A
+  failure outside the list is filed as a follow-up.
 - **Reused setups run**: for a reused test setup or fixture, run it once for the behaviour the ticket
   needs (e.g. the spend is really recorded). Reading it is not enough. Only when running is
   impractical, write `seam not verified: <why>; check: <command>` on that bullet. `lint-claims`
   warns on that label.
+- **Fixture rows exercised**: a ticket whose main work is a fixture, seeder or fake state lists one
+  acceptance step per seeded row or state. Each step is a Go test assertion, a vitest case or a
+  Playwright flow step that checks the value that makes the row what it is (its Waiting status or
+  label) and fails when the seed is wrong. Starting the fixture does not count. This also covers fake
+  host values (a per-core load) and stamped times such as `updated_at`.
 - **`unverified` label**: label a premise you could not run. Every `unverified` or `not verified`
   label is followed, on the same bullet, by the exact command that checks the claim.
 - **Removing an assertion**: propose it only after you found the root cause. State what it probes and
@@ -65,5 +78,9 @@ State no fact nobody ran:
     [timing-knob list](../../.ai/fixture-knobs.md#8-timing-knobs));
   - the estimated duration against the slow-test limit (`.gx/config.json`, under `checks`: `test.limits.slow`);
   - over the limit (count each fixture start), a planned split saying which steps go in which test.
+
+  A ticket that asks for an e2e flow counts its fixture starts against the 60 s flow limit (about 6
+  starts). When the scope needs more, the ticket says so and cuts scope or plans a split into flows
+  before it is published; a split flow counts in the spec's approved new-flow count.
 
   A knob that does not exist is new work of the ticket.

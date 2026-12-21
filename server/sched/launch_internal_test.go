@@ -178,7 +178,7 @@ func TestDropReservation_PublishesOnlyWhenItRemovedTheRun(t *testing.T) {
 
 func TestWithContextNote_HooksOnlyClaudeImplementLaunches(t *testing.T) {
 	t.Parallel()
-	base := agentargs.AgentArgs(agent.AgentClaude, t.TempDir(), "scratch", "epic", "", "", false)
+	base := agentargs.AgentArgs(agentargs.LaunchOptions{Kind: agent.AgentClaude, Cwd: t.TempDir(), ScratchDir: "scratch", EpicName: "epic"})
 	for _, tc := range []struct {
 		ticketType string
 		want       bool
@@ -205,7 +205,7 @@ func TestWithContextNote_HooksOnlyClaudeImplementLaunches(t *testing.T) {
 
 func TestWithContextNote_KeepsTheLeanSettingsForEveryQueuedKind(t *testing.T) {
 	t.Parallel()
-	base := agentargs.AgentArgs(agent.AgentClaude, t.TempDir(), "scratch", "epic", "", "", false)
+	base := agentargs.AgentArgs(agentargs.LaunchOptions{Kind: agent.AgentClaude, Cwd: t.TempDir(), ScratchDir: "scratch", EpicName: "epic"})
 	for _, kind := range []string{"", "implement", "code-review", "merge", "evolve", "investigate", "verify", "conflict-resolution"} {
 		args := withContextNote(slices.Clone(base), agent.AgentClaude, kind)
 		at := slices.Index(args, "--settings")

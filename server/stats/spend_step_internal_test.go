@@ -61,7 +61,7 @@ func gwOf(t *testing.T, s *Stats, v *spendView) (statsspend.Spend, statsspend.Wi
 		t.Fatal(err)
 	}
 	for _, w := range out.Windows {
-		if w.Gateway {
+		if w.Gateway != nil {
 			return out, w
 		}
 	}
@@ -135,8 +135,8 @@ func TestSpendRead_StepFilterChangesBarsOnly(t *testing.T) {
 		if w.Total != c.want || barSum(w) != c.want {
 			t.Errorf("%+v: total %v, bars %v", c, w.Total, barSum(w))
 		}
-		if w.GxTotal != allW.GxTotal || w.Share != allW.Share || w.HasShare != allW.HasShare || w.GxTotal != 127 {
-			t.Errorf("%+v: head totals changed: %v %v", c, w.GxTotal, w.Share)
+		if *w.Gateway != *allW.Gateway || w.Gateway.Total != 127 {
+			t.Errorf("%+v: head totals changed: %v %v", c, w.Gateway.Total, w.Gateway.Share)
 		}
 		if !reflect.DeepEqual(out.Entries, all.Entries) || !reflect.DeepEqual(out.Groups, all.Groups) {
 			t.Errorf("%+v: entries or groups changed", c)
@@ -207,6 +207,19 @@ func TestSpendRead_GroupSplitListsStepsWithLabels(t *testing.T) {
 	}
 	if got["old-queue"] != "Queue, no step" || got["merge"] != "Merge" || len(got) != 7 {
 		t.Errorf("steps = %v", got)
+	}
+}
+
+func TestStepEntry_OldQueueGroups(t *testing.T) {
+	for _, g := range []string{"Queue", "Queue implement", "Queue verify", "Queue CI fix", "Queue PR text", "Code review", "Merge"} {
+		if key, label := stepEntry("claude", g, spendstore.StepOld); key != "old-queue" || label != "Queue, no step" {
+			t.Errorf("stepEntry(%q, StepOld) = %q, %q", g, key, label)
+		}
+	}
+	for _, g := range []string{"Design", "Chat"} {
+		if key, _ := stepEntry("claude", g, spendstore.StepOld); key == "old-queue" {
+			t.Errorf("stepEntry(%q, StepOld) = old-queue, want not", g)
+		}
 	}
 }
 

@@ -16,8 +16,7 @@ func PnpmDirs(cwd string, serverEnv, launchEnv []string, home string) []string {
 	if !UsesPnpm(cwd) {
 		return nil
 	}
-	pnpmHome := []string{"PNPM_HOME=" + harness.LookupEnv(slices.Concat(serverEnv, launchEnv), "PNPM_HOME")}
-	if d := PnpmHome(pnpmHome, home, runtime.GOOS); d != "" {
+	if d := PnpmHome(harness.LookupEnv(slices.Concat(serverEnv, launchEnv), "PNPM_HOME"), home, runtime.GOOS); d != "" {
 		return []string{d}
 	}
 	return nil

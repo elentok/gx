@@ -39,7 +39,7 @@ async function restPeriod(fixture: { cli: (...args: string[]) => Promise<string>
 }
 
 // Kept: a second page of one server shows and clears the same screen over SSE, with real layout at 900px and 375px.
-test("206. Rest screen, Break (R1) (+127)", async ({ page, start }) => {
+test("277. Rest screen, Break (R1) (+127)", async ({ page, start }) => {
   const fixture = await start("rest", { shape: "break" })
   await expect(restDialog(page)).toBeVisible()
   await expect(part(page, "time")).toHaveText(/^\d\d:\d\d$/)

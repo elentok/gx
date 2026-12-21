@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/elentok/gx/codexsession"
+	"github.com/elentok/gx/costfigures"
 	"github.com/elentok/gx/ralphloop/metrics"
 	"github.com/elentok/gx/server/wire/costwire"
 )
@@ -16,7 +17,7 @@ func claudeBreakdown(main metrics.TranscriptFileUsage, subs []metrics.Transcript
 	write1h := main.Write1h
 	long := main.LongReplies
 	byName := map[string]*costwire.Model{}
-	addModels := func(models []metrics.ModelUsage, role string) {
+	addModels := func(models []costfigures.ModelUsage, role string) {
 		for _, m := range models {
 			e := byName[m.Name]
 			if e == nil {
@@ -66,9 +67,7 @@ func codexCostBreakdown(u codexsession.ContextUsage) *costwire.Breakdown {
 	}
 	sortModels(models)
 	single := len(models) == 1
-	kind := func(k codexsession.KindFigure) costwire.Kind {
-		return priceKind(k.Tokens, k.Dollars, k.Rate, k.Set, k.Mixed, single)
-	}
+	kind := func(k costfigures.KindUsage) costwire.Kind { return claudeKind(k, single) }
 	return &costwire.Breakdown{
 		Input: kind(f.Input), CacheRead: kind(f.CacheRead),
 		CacheWrite: kind(f.CacheWrite), Output: kind(f.Output),
@@ -77,7 +76,7 @@ func codexCostBreakdown(u codexsession.ContextUsage) *costwire.Breakdown {
 	}
 }
 
-func claudeKind(k metrics.KindUsage, singleModel bool) costwire.Kind {
+func claudeKind(k costfigures.KindUsage, singleModel bool) costwire.Kind {
 	return priceKind(k.Tokens, k.Dollars, k.Rate.Rate, k.Rate.Set, k.Rate.Mixed, singleModel)
 }
 

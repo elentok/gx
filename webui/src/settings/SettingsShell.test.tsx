@@ -230,6 +230,43 @@ describe("SettingsShellView", () => {
     expect(getByRole("navigation")).toBeTruthy()
   })
 
+  it("marks only the group holding an env-list setting as the settings card", () => {
+    const rows = [
+      entry({
+        key: "agents.env",
+        path: ["agents", "env"],
+        type: "env-list",
+        section: "Agents",
+        group: "Environment",
+        description: "Variables.",
+      }),
+      entry({
+        key: "agents.other",
+        path: ["agents", "other"],
+        section: "Agents",
+        group: "Other",
+        description: "Other.",
+      }),
+    ]
+    const { container } = renderThemed(
+      <MemoryRouter initialEntries={["/settings"]}>
+        <SettingsShellView
+          entries={rows}
+          categories={treeFromEntries(rows)}
+          projects={[]}
+          section="Agents"
+          totpOn
+          onSignOut={() => {}}
+          onWrite={async () => ({})}
+        />
+      </MemoryRouter>,
+    )
+    const cards = container.querySelectorAll('[data-mock-part="settings-card"]')
+    expect(cards).toHaveLength(1)
+    expect(cards[0]?.textContent).toContain("Environment")
+    expect(cards[0]?.textContent).not.toContain("Other")
+  })
+
   it("builds the sidebar from the response: a section the web never named shows up", () => {
     const { getByRole } = renderShell("Scratch pad")
     const link = getByRole("link", { name: /^Scratch pad/ })

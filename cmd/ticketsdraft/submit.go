@@ -124,7 +124,7 @@ func mergeParts(manifest, slug string, file ticketspec.WriterFile) (mockStates b
 	if !ok {
 		return false, fmt.Errorf("%s: no saved render data for this draft; run `gx tickets draft` again", slug)
 	}
-	body := ticketspec.RenderDraftBody(t, data.Scenario, ticketspec.ParseWriterParts(file.Content))
+	body := ticketspec.RenderDraftBody(t, data.Scenario, ticketspec.ParseWriterFileParts(file.Content))
 	return len(t.MockStates) > 0, os.WriteFile(filepath.Join(filepath.Dir(manifest), t.BodyFileName()), []byte(body), 0o644)
 }
 

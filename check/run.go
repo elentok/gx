@@ -56,10 +56,14 @@ type Options struct {
 	StateDir string
 	// Wait receives the line printed while a full run waits for the check lock;
 	// nil prints none.
-	Wait  io.Writer
-	Mode  Mode
-	Since string   // the ref for ModeSince
-	Kinds []string // empty means all
+	Wait io.Writer
+	// OnLockWait is called with true when the check lock is found held, and
+	// with false and the waited time once it is taken; nil is ignored. It is
+	// not called when no lock is taken.
+	OnLockWait func(waiting bool, waited time.Duration)
+	Mode       Mode
+	Since      string   // the ref for ModeSince
+	Kinds      []string // empty means all
 	// TestsOnRedGuards runs test although guards failed; the run still fails.
 	TestsOnRedGuards bool
 	// ArgLimit overrides DefaultArgLimit; a test sets it small to force batches.
@@ -196,8 +200,15 @@ func Run(opts Options) (Result, error) {
 		if full {
 			mode = LockExclusive
 		}
-		if lock, err = AcquireFullLock(opts.StateDir, root, mode, opts.Wait); err != nil {
+		var onBusy func()
+		if opts.OnLockWait != nil {
+			onBusy = func() { opts.OnLockWait(true, 0) }
+		}
+		if lock, err = acquireFullLock(opts.StateDir, root, mode, opts.Wait, onBusy); err != nil {
 			return Result{}, err
+		}
+		if opts.OnLockWait != nil {
+			opts.OnLockWait(false, lock.Waited)
 		}
 		defer lock.Release()
 	}

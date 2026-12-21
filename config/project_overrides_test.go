@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/elentok/gx/config/registry"
 )
@@ -17,6 +18,57 @@ func writeProjectJSON(t *testing.T, body string) string {
 		t.Fatal(err)
 	}
 	return dir
+}
+
+func TestReadProjectFile_SeesAnEditAndADeletionAtTheNextCall(t *testing.T) {
+	dir := writeProjectJSON(t, `{"max-agents": 1}`)
+	path := filepath.Join(dir, ProjectFileName)
+	first, err := ReadProjectFile(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := ReadProjectFile(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.MaxAgents == nil || again.MaxAgents == first.MaxAgents {
+		t.Fatalf("calls share a pointer: %p %p", first.MaxAgents, again.MaxAgents)
+	}
+
+	// Same size, new mtime.
+	if err := os.WriteFile(path, []byte(`{"max-agents": 2}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	later := time.Now().Add(time.Hour)
+	if err := os.Chtimes(path, later, later); err != nil {
+		t.Fatal(err)
+	}
+	if pf, err := ReadProjectFile(dir); err != nil || pf.MaxAgents == nil || *pf.MaxAgents != 2 {
+		t.Fatalf("after an edit of the same size: %+v, %v", pf, err)
+	}
+
+	// Different size.
+	if err := os.WriteFile(path, []byte(`{"max-agents": 30}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if pf, err := ReadProjectFile(dir); err != nil || pf.MaxAgents == nil || *pf.MaxAgents != 30 {
+		t.Fatalf("after an edit of another size: %+v, %v", pf, err)
+	}
+
+	// Malformed: the error names the path, and the next good file loads.
+	if err := os.WriteFile(path, []byte(`{"bogus": 1}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadProjectFile(dir); err == nil || !strings.Contains(err.Error(), path) {
+		t.Fatalf("malformed: want an error naming %s, got %v", path, err)
+	}
+
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadProjectFile(dir); !os.IsNotExist(err) {
+		t.Fatalf("deleted file: got %v, want not-exist", err)
+	}
 }
 
 func TestReadProjectFile_RejectsNonWhitelistedKeysByName(t *testing.T) {

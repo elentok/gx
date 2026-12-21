@@ -5,17 +5,76 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/git/history"
+	"github.com/elentok/gx/ralphloop/deps"
 	"github.com/elentok/gx/ralphloop/internal/fakes"
 	"github.com/elentok/gx/ralphloop/internal/fixture"
 	"github.com/elentok/gx/ralphloop/merge"
 	"github.com/elentok/gx/tickets/schema"
 )
+
+// siblingPickFixture is a merge of ticket 03 where a pick is in progress and,
+// when siblingClaimed, ticket 01's conflict child is claimed. aborts counts
+// AbortCherryPick calls.
+func siblingPickFixture(t *testing.T, siblingClaimed bool) (d deps.Deps, p iterationParams, aborts *int) {
+	t.Helper()
+	d, _, _ = fakes.FakeDeps()
+	d.MergeLockStateDir = t.TempDir()
+	p = conflictParams(t, t.TempDir())
+	issuesDir := filepath.Join(p.ScratchDir, "main", "issues")
+	if err := os.MkdirAll(issuesDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	status := "done"
+	if siblingClaimed {
+		status = "claimed"
+	}
+	for name, body := range map[string]string{
+		"01-a.md":                    "---\nid: \"01\"\nstatus: claimed\ntype: implement\n---\n# A\n",
+		"03-c.md":                    "---\nid: \"03\"\nstatus: claimed\ntype: implement\n---\n# C\n",
+		"01a-conflict-resolution.md": "---\nid: \"01a\"\nstatus: " + status + "\ntype: conflict-resolution\nparent: \"01\"\n---\n# R\n",
+	} {
+		if err := os.WriteFile(filepath.Join(issuesDir, name), []byte(body), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	aborts = new(int)
+	d.CherryPickInProgress = func(string) (bool, error) { return true, nil }
+	d.AbortCherryPick = func(string) error { *aborts++; return nil }
+	return d, p, aborts
+}
+
+func TestCherryPick_SiblingResolverKeepsItsPick(t *testing.T) {
+	t.Parallel()
+	d, p, aborts := siblingPickFixture(t, true)
+
+	_, _, err := cherryPickWithConflictResolution(d, p, "base", "branch", "", "")
+
+	if !errors.Is(err, errMergeDeferred) || err == nil || !strings.Contains(err.Error(), "01") {
+		t.Errorf("err = %v, want a deferral naming ticket 01", err)
+	}
+	if *aborts != 0 {
+		t.Errorf("AbortCherryPick called %d times, want 0", *aborts)
+	}
+}
+
+func TestCherryPick_StalePickWithoutSiblingChildIsAborted(t *testing.T) {
+	t.Parallel()
+	d, p, aborts := siblingPickFixture(t, false)
+	d.CherryPickInProgress = func(string) (bool, error) { return *aborts == 0, nil }
+
+	_, _, _ = cherryPickWithConflictResolution(d, p, "base", "branch", "", "")
+
+	if *aborts != 1 {
+		t.Errorf("AbortCherryPick called %d times, want 1", *aborts)
+	}
+}
 
 // TestSettleClaimedConflictChild covers a merge that finds the parent's
 // conflict child still claimed: the child is settled before any new pick, and a
@@ -28,6 +87,7 @@ func TestSettleClaimedConflictChild(t *testing.T) {
 		marker              string // merge marker's pre-pick HEAD
 		live, conflicted    bool
 		childStatus         schema.Status
+		wantOldChild        schema.Status // the replaced child's status after a new pick
 		trailers            map[string]string
 		dirty, unrelated    bool
 		wantStart           string // "" for a paused child
@@ -44,8 +104,8 @@ func TestSettleClaimedConflictChild(t *testing.T) {
 		"not a descendant":            {recorded: "pre", unrelated: true},
 		"foreign trailer":             {recorded: "pre", trailers: map[string]string{"other/03": "a"}},
 		"dirty tree":                  {recorded: "pre", live: true, dirty: true},
-		"gone resolver mid-pick":      {conflicted: true, wantNewPick: true},
-		"earlier child's agent stays": {childStatus: schema.StatusPaused, live: true, wantNewPick: true, wantStaleAgentEnded: true},
+		"gone resolver mid-pick":      {conflicted: true, wantNewPick: true, wantOldChild: schema.StatusCancelled},
+		"earlier child's agent stays": {childStatus: schema.StatusPaused, live: true, wantNewPick: true, wantStaleAgentEnded: true, wantOldChild: schema.StatusPaused},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -120,8 +180,13 @@ func TestSettleClaimedConflictChild(t *testing.T) {
 				if err != nil || !picked || !slices.Equal(started, []string{"conflict-03b"}) {
 					t.Fatalf("err = %v, picked = %v, started %v; want a new pick resolved by conflict-03b", err, picked, started)
 				}
-				if child.Status != schema.StatusPaused {
-					t.Errorf("old child status = %q, want paused", child.Status)
+				if want := tc.wantOldChild; child.Status != want {
+					t.Errorf("old child status = %q, want %q", child.Status, want)
+				}
+				if tc.wantOldChild == schema.StatusCancelled {
+					if body, err := os.ReadFile(childPath); err != nil || !strings.Contains(string(body), "## Resolution") || !strings.Contains(string(body), "gx replaced") {
+						t.Errorf("replaced child body = %q, err = %v; want a Resolution saying gx replaced it", body, err)
+					}
 				}
 				return
 			}

@@ -4,7 +4,7 @@ import type { ReactElement } from "react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { system } from "../ui/theme"
 import { AppToaster } from "../ui/toaster"
-import type { SessionInfo, SessionUsage } from "../generated/server"
+import type { SessionInfo } from "../generated/server"
 import { renderThemed } from "../ui/render"
 import { modelName } from "../modelName"
 import { WideContext } from "../useWide"
@@ -25,10 +25,7 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
-// usage is partial here: the wire type still requires a legacy field until the wire drops it.
-type SessionOver = Omit<Partial<SessionInfo>, "usage"> & { usage?: Partial<SessionUsage> }
-
-const session = (over: SessionOver = {}): SessionInfo =>
+const session = (over: Partial<SessionInfo> = {}): SessionInfo =>
   ({
     id: "s-a",
     harness: "claude",

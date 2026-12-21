@@ -31,9 +31,14 @@ func TestApplyAgentsEnv(t *testing.T) {
 		t.Fatal("GX_ name saved")
 	}
 
-	changes, _ := normaliseChanges([]Change{set(`[]`, "agents", "env")})
+	changes, _ := normaliseChanges(reg, []Change{set(`[]`, "agents", "env")})
 	if !changes[0].Remove {
 		t.Fatalf("empty list is not a removal: %+v", changes[0])
+	}
+	for _, raw := range []string{``, `"x"`, `{}`, `[1]`} {
+		if _, err := Apply(reg, ScopeGlobal, doc, []Change{set(raw, "agents", "env")}); err == nil {
+			t.Errorf("non-list value %q saved", raw)
+		}
 	}
 	if _, err := Apply(reg, ScopeGlobal, doc, []Change{set(`null`, "agents", "env")}); err == nil {
 		t.Fatal("null saved")

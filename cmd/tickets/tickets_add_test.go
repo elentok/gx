@@ -2,6 +2,7 @@ package tickets
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -87,14 +88,8 @@ func TestRunTicketsAdd_FlatSibling(t *testing.T) {
 		t.Fatalf("address %q resolves to %q, want %q", stdout.String(), got, wantPath)
 	}
 	ticket, err := schema.ParseTicket(wantPath)
-	if err != nil {
-		t.Fatalf("stub ticket failed validation: %v", err)
-	}
-	if ticket.ID != "04" {
-		t.Errorf("stub ticket id = %q, want %q", ticket.ID, "04")
-	}
-	if ticket.Type != schema.TypeImplement {
-		t.Errorf("stub ticket type = %q, want %q", ticket.Type, schema.TypeImplement)
+	if err != nil || ticket.ID != "04" || ticket.Type != schema.TypeImplement {
+		t.Errorf("stub ticket = %+v, err %v; want id 04, type implement", ticket, err)
 	}
 }
 
@@ -108,11 +103,8 @@ func TestRunTicketsAddBody_NewEpicWritesTicketMD(t *testing.T) {
 	}
 
 	raw, err := os.ReadFile(filepath.Join(epicPath, "ticket.md"))
-	if err != nil {
-		t.Fatalf("epic ticket.md: %v", err)
-	}
 	if want := "---\nstatus: open\n---\n\n# new-epic\n"; string(raw) != want {
-		t.Errorf("epic ticket.md = %q, want %q", raw, want)
+		t.Errorf("epic ticket.md = %q (err %v), want %q", raw, err, want)
 	}
 	if _, err := schema.ParseTicket(cmdtest.AddedPath(t, epicPath, stdout.String())); err != nil {
 		t.Errorf("added ticket: %v", err)
@@ -169,21 +161,39 @@ func TestExecute_TicketsAddBody_UnfinishedDiffRoundTrip(t *testing.T) {
 	}
 }
 
-func TestTicketsAddBody_ClaimLintSkipNote(t *testing.T) {
-	t.Parallel()
-	const body = "# X\n\n## What to build\n\nSee `docs/nowhere.md`.\n"
-	var stderr bytes.Buffer
-	var stdout bytes.Buffer
-	epicPath := filepath.Join(t.TempDir(), "widget-epic")
-	d := testDeps(t, &stdout, &stderr, func() (string, error) { return t.TempDir(), nil })
-	d.CommandTree = func() *cobra.Command { return &cobra.Command{Use: "gx"} }
-
-	err := execute(t, []string{"tickets", "add", epicPath, "--slug", "new-thing", "--body", body}, d)
-	if err != nil {
-		t.Fatalf("add outside the project: %v", err)
-	}
-	if !strings.Contains(stderr.String(), "claim lint skipped") || strings.Contains(stdout.String(), "claim lint") {
-		t.Errorf("stderr = %q, stdout = %q; want the skip note on stderr only", stderr.String(), stdout.String())
+func TestTicketsAddBody_ClaimLintCheckout(t *testing.T) {
+	const body = "# X\n\n## What to build\n\nSee `docs/new.md`.\n"
+	for _, c := range []struct {
+		name, branch, cwd, flag, wantErr, wantStderr string
+	}{
+		{name: "cwd in a worktree of the project", branch: "other", cwd: "wt", wantStderr: "lint-claims: checked {wt} "},
+		{name: "outside, epic branch worktree", branch: "epic", cwd: "out", wantStderr: "lint-claims: checked {wt} "},
+		{name: "no checkout refuses", branch: "other", cwd: "out", wantErr: "run this command from {repo} or a worktree"},
+		{name: "no checkout, allowed", branch: "other", cwd: "out", flag: "--allow-claim-misses", wantStderr: "claim lint did not run"},
+		{name: "a real miss refuses", branch: "other", cwd: "repo", wantErr: "checkout lacks"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			store := cmdtest.IsolateTicketStore(t)
+			repo, wt := testutil.TempRepoWithLinkedWorktree(t, c.branch)
+			project := cmdtest.AddProject(t, store, "mine", repo)
+			testutil.EnsureEpicTicketMD(t, filepath.Join(project, "epic"))
+			wt, _ = filepath.EvalSymlinks(wt)
+			testutil.WriteFile(t, filepath.Join(wt, "docs"), "new.md", "x\n")
+			testutil.CommitAll(t, wt, "doc")
+			cwd := map[string]string{"wt": wt, "repo": repo, "out": t.TempDir()}[c.cwd]
+			var stderr bytes.Buffer
+			d := testDeps(t, bytes.NewBuffer(nil), &stderr, func() (string, error) { return cwd, nil })
+			d.CommandTree = func() *cobra.Command { return &cobra.Command{Use: "gx"} }
+			args := []string{"tickets", "add", "mine:epic", "--slug", "new-thing", "--body", body}
+			err := execute(t, append(args, cmp.Or(c.flag, "--")), d)
+			swap := strings.NewReplacer("{wt}", wt, "{repo}", repo)
+			if wantErr := swap.Replace(c.wantErr); (err != nil) != (wantErr != "") || err != nil && !strings.Contains(err.Error(), wantErr) {
+				t.Errorf("err = %v, want one containing %q", err, wantErr)
+			}
+			if want := swap.Replace(c.wantStderr); !strings.Contains(stderr.String(), want) {
+				t.Errorf("stderr = %q, want %q", stderr.String(), want)
+			}
+		})
 	}
 }
 
@@ -334,24 +344,15 @@ func TestRunTicketsAddBody_StampsCreatedAndOriginalAddress(t *testing.T) {
 
 func TestRunTicketsAdd_EmptySlugFails(t *testing.T) {
 	t.Parallel()
-	scratchDir := t.TempDir()
-	epicPath := filepath.Join(scratchDir, "widget-epic")
+	epicPath := filepath.Join(t.TempDir(), "widget-epic")
 	issuesDir := filepath.Join(epicPath, "issues")
-	if err := os.MkdirAll(issuesDir, 0755); err != nil {
-		t.Fatalf("mkdir issues: %v", err)
-	}
+	testutil.Mkdir(t, issuesDir)
 
 	var stdout bytes.Buffer
 	err := runTicketsAdd(testDeps(t, nil, nil, nil), epicPath, "", "", &stdout)
-	if err == nil {
-		t.Fatal("runTicketsAdd with empty slug: want error, got nil")
-	}
 	entries, readErr := os.ReadDir(issuesDir)
-	if readErr != nil {
-		t.Fatalf("read issues dir: %v", readErr)
-	}
-	if len(entries) != 0 {
-		t.Fatalf("issues dir = %v, want empty (no stub written on validation failure)", entries)
+	if err == nil || readErr != nil || len(entries) != 0 {
+		t.Fatalf("err = %v, issues = %v (%v); want an error and no stub written", err, entries, readErr)
 	}
 }
 

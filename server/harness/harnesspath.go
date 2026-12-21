@@ -2,11 +2,10 @@ package harness
 
 import (
 	"fmt"
-	"slices"
-	"strings"
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/brief"
+	"github.com/elentok/gx/brief/pathenv"
 	"github.com/elentok/gx/config"
 	agentharness "github.com/elentok/gx/harness"
 )
@@ -36,9 +35,8 @@ func (h *Harness) MissingProgramIn(memo *PathMemo, kind, project string) (progra
 	lookPath, pathKey := h.cfg.LookPath, ""
 	if h.projects != nil {
 		vars := h.projects.LaunchVariables(project)
-		if i := slices.IndexFunc(vars, func(kv string) bool { return strings.HasPrefix(kv, "PATH=") }); i >= 0 {
-			lookPath, pathKey = DefaultLookPath(vars), vars[i]
-		}
+		lookPath = pathenv.LookPathIn(vars, lookPath)
+		pathKey, _ = pathenv.PathRow(vars)
 	}
 	return program, memo.missing(program, pathKey, lookPath)
 }

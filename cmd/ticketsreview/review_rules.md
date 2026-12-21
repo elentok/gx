@@ -26,6 +26,11 @@ story. Read verify tickets only when you have a test gap to report. Then list wh
 one call, `gx tickets show <epic> --section Stories`. Read one verify ticket by its address only when
 that list does not settle it, and read it whole, never through `head`.
 
+Empty output with exit 0 means no ticket in the epic has a Stories section. It is not an error: do not
+retry it with another form. Then list the epic's tickets with `gx tickets show <epic>` and read each
+open verify ticket whole by its full address to see what it covers. If none covers the story, report
+the test gap.
+
 ## Reading the bundle
 
 Read every bundle file (the index, the deviations file, the ticket digests and the diff and range

@@ -2,9 +2,36 @@ package schema
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
+
+func TestParseStoryUnits(t *testing.T) {
+	for _, tc := range []struct {
+		in      string
+		want    []UnitRange
+		wantErr string
+	}{
+		{in: "1-3,5", want: []UnitRange{{"1-3", 1, 3}, {"5", 5, 5}}},
+		{in: "7", want: []UnitRange{{"7", 7, 7}}},
+		{in: "3-1", wantErr: `"3-1"`},
+		{in: "0", wantErr: `"0"`},
+		{in: "a", wantErr: `"a"`},
+		{in: "1,,2", wantErr: `""`},
+	} {
+		got, err := ParseStoryUnits(tc.in)
+		if tc.wantErr != "" {
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("ParseStoryUnits(%q) error = %v, want %q", tc.in, err, tc.wantErr)
+			}
+			continue
+		}
+		if err != nil || !slices.Equal(got, tc.want) {
+			t.Errorf("ParseStoryUnits(%q) = %v, %v; want %v", tc.in, got, err, tc.want)
+		}
+	}
+}
 
 func TestRecordResultVerified(t *testing.T) {
 	const mock = "Mock states: open"

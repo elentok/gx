@@ -1,10 +1,8 @@
-package ralphloop
+package waittest
 
 import (
 	"cmp"
 	"errors"
-	"github.com/elentok/gx/ralphloop/internal/fakes"
-	"github.com/elentok/gx/ralphloop/supervise"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,9 +11,12 @@ import (
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/events"
+	"github.com/elentok/gx/ralphloop"
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/deps"
+	"github.com/elentok/gx/ralphloop/internal/fakes"
 	"github.com/elentok/gx/ralphloop/runlog"
+	"github.com/elentok/gx/ralphloop/supervise"
 	"github.com/elentok/gx/testutil/runnerfake"
 )
 
@@ -39,7 +40,7 @@ var rateLimitClock = time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 
 // rateLimitFixture is an idle, rate-limited agent with a finished report (so the
 // stall nudge cannot fire) on a fake clock that Sleep advances.
-func rateLimitFixture(t *testing.T, limit func(r *runnerfake.Runner), onPrompt func(r *runnerfake.Runner, n int)) (deps.Deps, *runnerfake.Runner, OneIteration, *[]time.Duration, *[]bool) {
+func rateLimitFixture(t *testing.T, limit func(r *runnerfake.Runner), onPrompt func(r *runnerfake.Runner, n int)) (deps.Deps, *runnerfake.Runner, ralphloop.OneIteration, *[]time.Duration, *[]bool) {
 	t.Helper()
 	d, r, one, sleeps := stallNudgeFixture(t, "finished", 2*time.Minute)
 	*sleeps = nil
@@ -56,7 +57,7 @@ func rateLimitFixture(t *testing.T, limit func(r *runnerfake.Runner), onPrompt f
 	return d, r, one, sleeps, &holds
 }
 
-func eventsOfType(t *testing.T, one OneIteration, typ events.Type) int {
+func eventsOfType(t *testing.T, one ralphloop.OneIteration, typ events.Type) int {
 	t.Helper()
 	evs, _, err := runlog.ReadEvents(one.ScratchDir, one.Epic)
 	if err != nil {
@@ -188,7 +189,7 @@ func TestWaitIterationFinished_RateLimitUnknownResetPollsWhileLimitedAgain(t *te
 
 // codexBlockedLimitFixture is a blocked Codex agent on pty with a quota limit
 // that resets in a minute; onReset runs once the hold has slept past buffer.
-func codexBlockedLimitFixture(t *testing.T, buffer time.Duration, onReset func(r *runnerfake.Runner)) (deps.Deps, *runnerfake.Runner, OneIteration, *[]time.Duration) {
+func codexBlockedLimitFixture(t *testing.T, buffer time.Duration, onReset func(r *runnerfake.Runner)) (deps.Deps, *runnerfake.Runner, ralphloop.OneIteration, *[]time.Duration) {
 	t.Helper()
 	d, r, one, sleeps, _ := rateLimitFixture(t, func(r *runnerfake.Runner) {
 		r.SetState("iter-01", agentrunner.StateBlocked, "Approve command?")

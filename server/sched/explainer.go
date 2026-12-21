@@ -18,6 +18,7 @@ import (
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/runs"
+	"github.com/elentok/gx/server/sched/answered"
 	"github.com/elentok/gx/server/settings"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/claudelogin"
@@ -139,7 +140,15 @@ func (x *Explainer) ClaimHoldIn(memo *harnesschoice.PathMemo, project string, t 
 			return Hold{Verdict: verdict}, true
 		}
 	}
-	if AnsweredSession(t) == "" {
+	// Asked at most once, and only when a hold that needs it is reached.
+	var known, noSession bool
+	unanswered := func() bool {
+		if !known {
+			noSession, known = answered.Session(t) == "", true
+		}
+		return noSession
+	}
+	if unanswered() {
 		if v, held := x.Limits.SpendHold(agent, time.Now()); held {
 			return Hold{Verdict: v}, true
 		}
@@ -147,7 +156,7 @@ func (x *Explainer) ClaimHoldIn(memo *harnesschoice.PathMemo, project string, t 
 	if limited, held := x.Registry.RateLimitHeld(string(agent)); held {
 		return Hold{Verdict: RateLimitVerdict(limited.RateLimitReset)}, true
 	}
-	if AnsweredSession(t) == "" {
+	if unanswered() {
 		if v, held := x.Limits.UsageGate(agent, time.Now()); held {
 			return Hold{Verdict: v}, true
 		}

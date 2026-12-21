@@ -16,6 +16,9 @@ subagent that amends it the same.
   or added rule against every story, and rewrite each story it contradicts.
 - Add no change-history note ("changed from ...", "now", "no longer", "was ..."). State the rule as it
   stands. After each edit, re-read for such notes and remove them. Tell every amending subagent the same.
+- For each rewritten or added story, apply gx-to-spec's two fact checks: a measured number is
+  re-measured now or cited from a fresh source (else "not measured"), and a named Person step or UI
+  action exists in today's code as a claim (else the story adds it, or it is dropped).
 - When the spec has a `Source:` line, update it so it covers every map ticket the spec now rests on.
 
 When the ticket you resolved is a `prototype` ticket filed by step 6's mock rule, also update the

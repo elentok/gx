@@ -34,10 +34,11 @@ export const LoginHoldError = "login-error";
 export type LoginHold = typeof LoginHoldLoggedOut | typeof LoginHoldKeychainLocked | typeof LoginHoldError;
 export const ReasonSignInChecking = "sign-in-checking";
 export const ReasonSignInNone = "no-sign-in";
+export const ReasonSignInSaved = "sign-in-saved";
 /**
  * Refusal reasons of the web sign-in routes, beside ReasonClaudeKeychainLocked.
  */
-export type ReasonSignIn = typeof ReasonSignInChecking | typeof ReasonSignInNone;
+export type ReasonSignIn = typeof ReasonSignInChecking | typeof ReasonSignInNone | typeof ReasonSignInSaved;
 /**
  * ClaudeSignInState is where a Claude sign-in stands.
  */

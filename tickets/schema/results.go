@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -201,4 +202,30 @@ func MockRowVerdict(allowed []string, got []MockPartResult) (verdict, note strin
 // the unit of state, replacing the earlier ones.
 func RecordMockRow(body, state, label, verdict, note, commit string) (string, error) {
 	return recordUnit(body, MockStatesKey(state), label, verdict, oneLine(note), commit)
+}
+
+// UnitRange is one item of a story-units list: a number (From == To) or a range.
+type UnitRange struct {
+	Text     string // the item as written
+	From, To int
+}
+
+// ParseStoryUnits parses a comma list of positive numbers and ascending
+// ranges, such as "1-10,13". One bad item refuses the whole list.
+func ParseStoryUnits(s string) ([]UnitRange, error) {
+	var out []UnitRange
+	for raw := range strings.SplitSeq(s, ",") {
+		item := strings.TrimSpace(raw)
+		lo, hi, isRange := strings.Cut(item, "-")
+		from, err := strconv.Atoi(lo)
+		to := from
+		if err == nil && isRange {
+			to, err = strconv.Atoi(hi)
+		}
+		if err != nil || from < 1 || to < from {
+			return nil, fmt.Errorf("bad --units item %q: want a positive number or an ascending range like 1-10", item)
+		}
+		out = append(out, UnitRange{Text: item, From: from, To: to})
+	}
+	return out, nil
 }

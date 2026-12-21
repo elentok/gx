@@ -360,6 +360,27 @@ func TestReadMigratedForServerWritesAndKeepsASymlink(t *testing.T) {
 	}
 }
 
+func TestReadMigratedWritesThroughASymlink(t *testing.T) {
+	dir := t.TempDir()
+	real := filepath.Join(dir, "real.json")
+	link := filepath.Join(dir, "config.json")
+	if err := os.WriteFile(real, []byte(`{}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadMigrated(link); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Lstat(link); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Errorf("config.json is no longer a symlink: %v %v", fi, err)
+	}
+	if string(mustRead(t, real)) == `{}` {
+		t.Error("the link target was not upgraded")
+	}
+}
+
 func TestReadMigratedForServerCheckoutBuildLeavesTheFile(t *testing.T) {
 	checkoutBuild = "1"
 	t.Cleanup(func() { checkoutBuild = "" })

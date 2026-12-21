@@ -143,25 +143,20 @@ func MigrateTabEnv(data []byte) (out []byte, skipped []agentenv.Skipped, changed
 // written: the server.tab-env move is applied to the returned bytes only, and
 // the server writes it (ReadMigratedForServer).
 func ReadMigrated(path string) ([]byte, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	out, changed := MigrateNotificationKinds(data)
-	if changed && !bytes.Equal(out, data) && checkoutBuild == "" {
-		_ = fsutil.WriteFileAtomic(path, out) // not fatal, see above
-	}
-	if !changed {
-		out = data
-	}
-	out, _, _ = MigrateTabEnv(out)
-	return out, nil
+	out, _, err := readMigrated(path, false)
+	return out, err
 }
 
 // ReadMigratedForServer is ReadMigrated for the server process: it writes both
 // migrations and returns the skipped server.tab-env entries for its log. A
 // failed write is not fatal. A checkout build never writes.
 func ReadMigratedForServer(path string) ([]byte, []agentenv.Skipped, error) {
+	return readMigrated(path, true)
+}
+
+// readMigrated returns the migrated bytes. writeTabEnv says whether the
+// server.tab-env move is written too, or only applied to the returned bytes.
+func readMigrated(path string, writeTabEnv bool) ([]byte, []agentenv.Skipped, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, nil, err
@@ -170,13 +165,23 @@ func ReadMigratedForServer(path string) ([]byte, []agentenv.Skipped, error) {
 	if !changed {
 		out = data
 	}
+	toWrite := out
 	out, skipped, _ := MigrateTabEnv(out)
-	if !bytes.Equal(out, data) && checkoutBuild == "" {
-		target := path
-		if resolved, err := filepath.EvalSymlinks(path); err == nil {
-			target = resolved
-		}
-		_ = fsutil.WriteFileAtomic(target, out) // not fatal, see above
+	if writeTabEnv {
+		toWrite = out
+	}
+	if !bytes.Equal(toWrite, data) && checkoutBuild == "" {
+		writeThroughSymlink(path, toWrite)
 	}
 	return out, skipped, nil
+}
+
+// writeThroughSymlink writes to the symlink's target, so the link survives.
+// A failed write is not fatal: the next load tries again.
+func writeThroughSymlink(path string, data []byte) {
+	target := path
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		target = resolved
+	}
+	_ = fsutil.WriteFileAtomic(target, data)
 }

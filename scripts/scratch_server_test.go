@@ -9,6 +9,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/elentok/gx/testutil"
 )
@@ -250,6 +251,73 @@ func TestScratchServer_StopEndsOnlyItsServer(t *testing.T) {
 	if got, err := syscall.Wait4(bystander.Process.Pid, &status, syscall.WNOHANG, nil); err != nil || got != 0 {
 		t.Errorf("bystander wait = %d, %v; want it still running", got, err)
 	}
+}
+
+// failingPs puts a fake ps first on PATH. While the returned counter file holds
+// a positive number, each call decrements it and fails with no output.
+func (r *scratchRig) failingPs(t *testing.T, failures int) string {
+	t.Helper()
+	bin := t.TempDir()
+	counter := filepath.Join(bin, "counter")
+	writeFile(t, counter, strconv.Itoa(failures))
+	writeExe(t, filepath.Join(bin, "ps"), `#!/bin/bash
+n=$(cat "`+counter+`")
+if [ "$n" -gt 0 ]; then
+  echo $((n - 1)) >"`+counter+`"
+  exit 1
+fi
+exec /bin/ps "$@"
+`)
+	for i, e := range r.env {
+		if path, ok := strings.CutPrefix(e, "PATH="); ok {
+			r.env[i] = "PATH=" + bin + ":" + path
+		}
+	}
+	return counter
+}
+
+// waitDead polls briefly: a stopped server may linger until it is reaped.
+func waitDead(pid int) bool {
+	return testutil.Poll(5*time.Second, 50*time.Millisecond, func() bool { return !alive(pid) })
+}
+
+func TestScratchServer_StopSurvivesAFailingPs(t *testing.T) {
+	t.Parallel()
+	t.Run("ps fails during stop", func(t *testing.T) {
+		t.Parallel()
+		r := newScratchRig(t)
+		counter := r.failingPs(t, 0)
+		dir := filepath.Join(shortDir(t), "s")
+		r.start(t, dir)
+		pid := r.serverPID(t)
+
+		writeFile(t, counter, "2")
+		if _, stderr, code := r.run(t, "stop", dir); code != 0 {
+			t.Fatalf("stop = exit %d\n%s", code, stderr)
+		}
+		if !waitDead(pid) {
+			t.Errorf("server %d still runs after stop", pid)
+		}
+	})
+	t.Run("ps fails during start", func(t *testing.T) {
+		t.Parallel()
+		r := newScratchRig(t)
+		r.failingPs(t, 1)
+		dir := filepath.Join(shortDir(t), "s")
+		r.start(t, dir)
+		pid := r.serverPID(t)
+
+		lines := strings.Split(readFile(t, filepath.Join(dir, "server.pid")), "\n")
+		if len(lines) < 2 || lines[1] == "" {
+			t.Errorf("server.pid = %q, want a recorded start time", lines)
+		}
+		if _, stderr, code := r.run(t, "stop", dir); code != 0 {
+			t.Fatalf("stop = exit %d\n%s", code, stderr)
+		}
+		if !waitDead(pid) {
+			t.Errorf("server %d still runs after stop", pid)
+		}
+	})
 }
 
 func TestScratchServer_Refusals(t *testing.T) {

@@ -4,7 +4,7 @@ import { Button } from "../ui/button/Button"
 import { Chip } from "../ui/chip/Chip"
 import { withKeys } from "../uniqueKeys"
 import { EnvEntryForm, useEnvDraft } from "./EnvEntryForm"
-import type { ControlProps } from "./SettingsRow"
+import type { ControlProps } from "./controls"
 
 export const rowStyle = {
   display: "flex",

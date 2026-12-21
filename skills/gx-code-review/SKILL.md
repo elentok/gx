@@ -133,7 +133,8 @@ When you ran any test yourself before the launch, each subagent prompt names the
 and the log path (the last line of the `gx brief` output). When you ran none, the prompt says
 nothing about your own runs.
 
-Every subagent prompt also carries the rg rule: "Give `rg` an explicit path, as in `rg PATTERN .` or
+Every subagent prompt also carries the short block of [gx-shell-rules.md](../gx-shell-rules.md), pasted
+as is, and the rg rule: "Give `rg` an explicit path, as in `rg PATTERN .` or
 `rg PATTERN path/to/dir`. A `-g`/`--glob` or `--type` flag is not a path. Run one search per call, so
 a refusal does not drop other commands."
 

@@ -7,6 +7,7 @@ import (
 	"github.com/elentok/gx/server/wire/statsspend"
 	"github.com/elentok/gx/spendstore"
 	"github.com/elentok/gx/tickets/schema"
+	"github.com/elentok/gx/tokenledger"
 )
 
 // Keys of step entries that come from old or outside records. Filter values
@@ -22,8 +23,17 @@ const (
 // oldQueueGroups are the groups of records written before steps existed that
 // the Queue family stood for.
 var oldQueueGroups = map[string]bool{
-	"Queue": true, "Queue implement": true, "Queue verify": true, "Queue CI fix": true,
-	"Queue PR text": true, "Code review": true, "Merge": true,
+	tokenledger.GroupQueue: true, tokenledger.GroupQueueImplement: true, tokenledger.GroupQueueVerify: true,
+	tokenledger.GroupQueueCIFix: true, tokenledger.GroupQueuePRText: true, tokenledger.GroupCodeReview: true,
+	tokenledger.GroupMerge: true,
+}
+
+// outsideLabel names the records the Codex harness wrote outside gx.
+const outsideLabel = "Outside gx"
+
+// isOutsideGx reports whether a record is Codex work outside gx.
+func isOutsideGx(harness, group string) bool {
+	return harness == spendstore.HarnessCodex && group == tokenledger.GroupOther
 }
 
 // spendView is how one read splits and filters records. It collects the entry
@@ -47,8 +57,8 @@ func newSpendView(split, group, stepKey string) *spendView {
 // stepEntry is the step key and label of a record.
 func stepEntry(harness, group, step string) (key, label string) {
 	switch {
-	case harness == spendstore.HarnessCodex && group == "Other":
-		return keyOutside, "Outside gx"
+	case isOutsideGx(harness, group):
+		return keyOutside, outsideLabel
 	case step == spendstore.StepOld:
 		switch {
 		case oldQueueGroups[group]:
@@ -76,8 +86,8 @@ func (v *spendView) add(harness, group, step string) (key string, keep bool) {
 	v.steps[skey] = slabel
 	label := group
 	key = group
-	if harness == spendstore.HarnessCodex && group == "Other" {
-		label = "Outside gx"
+	if isOutsideGx(harness, group) {
+		label = outsideLabel
 	}
 	if v.split == statsspend.SplitStep {
 		key, label = skey, slabel

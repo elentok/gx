@@ -66,6 +66,33 @@ func TestGoCacheRootsUsesGoDefaults(t *testing.T) {
 	}
 }
 
+func TestCodexRootsPrepareCheckLockFiles(t *testing.T) {
+	t.Parallel()
+	home, state, store := t.TempDir(), t.TempDir(), t.TempDir()
+	set := &settings.Holder{}
+	set.Store(&settings.Settings{})
+	registry := NewRegistry(func() Env {
+		return Env{TicketStore: store, Env: []string{"HOME=" + home}}
+	}, nil, nil, set, nil, nil, nil)
+	roots := registry.CodexRoots("proj", "XDG_STATE_HOME="+state)
+	gxState := filepath.Join(state, "gx")
+	for _, name := range []string{"check-full.lock", "check-full.intent.lock"} {
+		if _, err := os.Stat(filepath.Join(gxState, name)); err != nil {
+			t.Errorf("%s was not prepared: %v", name, err)
+		}
+	}
+	resolved, err := filepath.EvalSymlinks(filepath.Join(gxState, "check-waiting"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(roots, filepath.Join(gxState, "check-waiting")) && !slices.Contains(roots, resolved) {
+		t.Errorf("roots %v missing the check-waiting dir", roots)
+	}
+	if slices.Contains(roots, gxState) {
+		t.Errorf("roots %v grant the whole state dir", roots)
+	}
+}
+
 func TestCodexRootsPrepareGoCacheLockForLaunchEnvironment(t *testing.T) {
 	t.Parallel()
 	home, state, store := t.TempDir(), t.TempDir(), t.TempDir()

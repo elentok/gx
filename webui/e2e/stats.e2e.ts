@@ -646,7 +646,7 @@ test("184. Live token ledger (and 182. Stats limit burn, phone)", async ({ page,
 // Merged here from stats-sections.e2e.ts. A separate flow because the ledger flow alone is near the slow-test limit.
 // URLs, the browser's Back after a replaced route, shared params and the phone dropdown; pins and the one-request
 // rule are in StatsPins.test.tsx and StatsPage.test.tsx.
-test("260. Stats section switcher: URLs, shared params and phone", async ({ page, start }) => {
+test("268. Stats section switcher: URLs, shared params and phone", async ({ page, start }) => {
   await start("limit-burn", { reloads: 1 })
   await page.setViewportSize({ width: 1100, height: 900 })
   const sidebar = page.getByRole("navigation", nav("Sections"))

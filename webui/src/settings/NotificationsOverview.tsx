@@ -4,7 +4,8 @@ import type { NotificationChannel, NotificationKind, SettingsEntry } from "../ge
 import { Chip } from "../ui/chip/Chip"
 import { useDevice } from "../useWide"
 import { useWrite } from "../useWrite"
-import { BoolControl, writeErrorText, type WriteSetting } from "./SettingsRow"
+import { BoolControl } from "./controls"
+import { writeErrorText, type WriteSetting } from "./SettingsRow"
 import { channelOn, currentValue } from "./channelOn"
 import { setChange } from "./settingsApi"
 

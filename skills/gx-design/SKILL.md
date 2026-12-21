@@ -9,6 +9,8 @@ disable-model-invocation: true
 
 # gx Design
 
+Follow the [Shell rules](../gx-shell-rules.md).
+
 `/gx-design <epic>` drives one epic from idea to a handed-off implementation epic. The tracker is
 always gx's local tracker, and the destination is always a spec: this skill never implements or
 touches code. `<epic>` is `<project:epic>`, or a bare epic slug in the current project. A ticket

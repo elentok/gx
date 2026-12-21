@@ -50,7 +50,7 @@ async function expectEnded(page: Page) {
 
 // Needs the real routes, events and fake `make` behind the dialog and a browser's layout at phone width;
 // RestartDialog.test.tsx covers each card rule alone.
-test("223. Dev build card", async ({ page, start }) => {
+test("271. Dev build card", async ({ page, start }) => {
   const fixture = await start("dev-build")
 
   await test.step("the card sits under the check text and above the buttons", async () => {

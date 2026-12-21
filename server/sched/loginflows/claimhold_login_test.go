@@ -19,6 +19,7 @@ import (
 	harnesschoice "github.com/elentok/gx/server/harness"
 	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/sched"
+	"github.com/elentok/gx/server/sched/answered"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire"
@@ -59,7 +60,7 @@ func answeredTicket(t *testing.T) tickets.Ticket {
 		}
 	}
 	ticket := tickets.Ticket{Path: path}
-	if sched.AnsweredSession(ticket) == "" {
+	if answered.Session(ticket) == "" {
 		t.Fatal("the ticket does not read as answered")
 	}
 	return ticket

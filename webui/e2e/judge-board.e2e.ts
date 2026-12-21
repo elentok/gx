@@ -14,7 +14,7 @@ const goto = async (page: Page, hash: string, url: RegExp, heading: string) => {
 const readyEpic = (page: Page) => page.locator('[data-mock-part="ready-epic"]')
 
 // Unique fact: the 46 px judge row frame, the badge colour compare and the live CLI changes.
-test("245. Judge board: sidebar, Epics and One-offs", async ({ page, start }) => {
+test("273. Judge board: sidebar, Epics and One-offs", async ({ page, start }) => {
   const fixture = await start("judge", { shape: "board" })
   await goto(page, "#/epics", /\/epics/, "Epics")
   const sidebar = page.getByRole("complementary", { name: "Sidebar" })

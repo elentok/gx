@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/elentok/gx/events"
+	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/repair"
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
@@ -125,6 +126,35 @@ func TestWebResume_ZeroCommitWithALiveAgentPromptsAndKeepsThePause(t *testing.T)
 	}
 	if tk, err := schema.ParseTicket(e.Ticket); err != nil || tk.PausedClass() != schema.PauseClassAnswer {
 		t.Errorf("ticket = %+v, %v; want still asking", tk, err)
+	}
+}
+
+func TestWebResume_ZeroCommitWithALiveBackgroundTaskSendsTheWaitPromptAndLogsIt(t *testing.T) {
+	t.Parallel()
+	e := startAnswerEnv(t, nil)
+	state := pauseEnvZeroCommit(t, e)
+	e.Fake.SetBackgroundTask(answerLabel, true)
+
+	resumeResult(t, webResume(t, e.H, wire.RepairRequest{State: state}))
+
+	if got := e.Fake.Prompts(answerLabel); len(got) != 1 || got[0] != schema.RetryPromptBackgroundTask {
+		t.Errorf("prompts = %q; want [%q]", got, schema.RetryPromptBackgroundTask)
+	}
+	if strings.Contains(schema.RetryPromptBackgroundTask, "--commitless") {
+		t.Errorf("wait prompt mentions --commitless: %q", schema.RetryPromptBackgroundTask)
+	}
+	evs, _, err := runlog.ReadEvents(filepath.Join(e.H.TicketStore, "proj"), "epic-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var logged []string
+	for _, ev := range evs {
+		if ev.Type == string(events.PausePrompted) {
+			logged = append(logged, ev.Text)
+		}
+	}
+	if len(logged) != 1 || logged[0] != schema.RetryPromptBackgroundTask {
+		t.Errorf("pause-prompted texts = %q; want [%q]", logged, schema.RetryPromptBackgroundTask)
 	}
 }
 

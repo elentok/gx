@@ -137,13 +137,12 @@ func TestClaudeLoginRestartStopsAHeldMergeConflictAgentThatRunsOutOfRetries(t *t
 	g.waitPrompted(t, queueLabel)
 	rigs.ReportFinished(t, g.f, "01")
 	g.r.Finish(queueLabel)
-	// The stale child stays paused, so the new agent works on a new one.
+	// gx cancels the stale child, so the new agent works on a new one.
 	const next = "conflict-01b"
 	g.waitPrompted(t, next)
 	rigs.ResolveClash(t, g.turn(next))
 	g.r.Finish(next)
-	// Not root-completed: the stale child stays paused for repair. The branch is
-	// deleted last by a merge.
+	// The branch is deleted last by a merge.
 	servertest.WaitState(t, rigs.DetectWait, "01 to be merged", func() (bool, string) {
 		branches := g.f.Git(t, "branch", "--list", "ralph-loop/*")
 		return strings.TrimSpace(branches) == "", branches

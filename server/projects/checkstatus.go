@@ -2,7 +2,6 @@ package projects
 
 import (
 	"errors"
-	"slices"
 
 	"github.com/elentok/gx/check"
 	"github.com/elentok/gx/config"
@@ -39,13 +38,16 @@ func (c *Checks) Status(project string) (checkstatus.ChecksStatus, error) {
 			return st, err
 		}
 	}
+	daily := c.dailyCheckProjects()
 	for _, dir := range dirs {
-		st.Projects = append(st.Projects, c.Project(dir))
+		st.Projects = append(st.Projects, c.Project(dir, daily))
 	}
 	return st, nil
 }
 
-func (c *Checks) Project(dir string) checkstatus.ProjectChecks {
+// Project answers for the project in dir; daily is the set of projects with a
+// Daily full check Schedule.
+func (c *Checks) Project(dir string, daily map[string]bool) checkstatus.ProjectChecks {
 	name := tickets.ProjectName(dir)
 	pf, err := config.ReadProjectFile(dir)
 	pc := checkstatus.ProjectChecks{Project: name, SaveTargets: []string{wire.SaveTargetRepo, wire.SaveTargetProjectJSON}, Kinds: []checkstatus.KindCheck{}}
@@ -91,19 +93,24 @@ func (c *Checks) Project(dir string) checkstatus.ProjectChecks {
 	if v, err := check.EffectiveAffectedVerify(root, pf); err == nil && v != "" {
 		pc.AffectedVerify = v
 	}
-	pc.HasDailyCheck = c.hasDailyCheck(name)
+	pc.HasDailyCheck = daily[name]
 	return pc
 }
 
-// hasDailyCheck reports whether the project has a Daily full check Schedule.
-func (c *Checks) hasDailyCheck(project string) bool {
+// dailyCheckProjects lists the Schedules once and returns the projects with a
+// Daily full check Schedule. A list error gives an empty set.
+func (c *Checks) dailyCheckProjects() map[string]bool {
+	set := map[string]bool{}
 	items, err := schedrec.NewStore(c.cfg().TicketStore).List()
 	if err != nil {
-		return false
+		return set
 	}
-	return slices.ContainsFunc(items, func(it schedrec.Item) bool {
-		return it.Project == project && it.Action.Normalized() == schedrec.ActionDailyFullCheck
-	})
+	for _, it := range items {
+		if it.Action.Normalized() == schedrec.ActionDailyFullCheck {
+			set[it.Project] = true
+		}
+	}
+	return set
 }
 
 // loadChecks reads the repo checks in root, else the project.json checks key.

@@ -86,10 +86,11 @@ type Manager struct {
 	Watches *sessionWatches
 	Logs    *agentlogs.AgentLogs // prunes the agent logs
 	Maps    *MapEpics            // answers for the map epic of an address
-	// OnSessionGone is told the id of a session that exited or was removed; nil is a no-op.
-	OnSessionGone func(id string, removed bool)
-	Conv          *convrecord.Recorder  // keeps the sessions' conversations on the record
-	Blocks        *blockreport.Reporter // reports a block that no card answers
+	// OnSessionGone is told the id of a session that exited or was removed;
+	// OnSessionRemoved, after it, only of a removed one. Nil is a no-op.
+	OnSessionGone, OnSessionRemoved func(id string)
+	Conv                            *convrecord.Recorder  // keeps the sessions' conversations on the record
+	Blocks                          *blockreport.Reporter // reports a block that no card answers
 	// prompter is the prompt, turn and auto-advance side the watch loop calls.
 	prompter Prompter
 	// designs is the design cleanup the remove path calls back.

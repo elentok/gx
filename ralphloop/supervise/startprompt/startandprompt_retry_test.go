@@ -11,6 +11,7 @@ import (
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/agentrunner/claudeui"
 	"github.com/elentok/gx/events"
+	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/ralphloop/internal/fakes"
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/ralphloop/worktree"
@@ -430,6 +431,19 @@ func TestStartAndPrompt_MissingCapabilityOnStart_FailsIterationErrorWithDoctorHi
 		if !strings.Contains(res.err.Error(), want) {
 			t.Errorf("error %q lacks %q", res.err, want)
 		}
+	}
+}
+
+func TestStartAndPrompt_FolderAccessBlock_CarriesNoDoctorHint(t *testing.T) {
+	t.Parallel()
+	d, _, _ := fakes.FakeDeps()
+	r := fakes.FakeRunner(d)
+	r.SetStartErr(launchLabel, fmt.Errorf("%w: %s: no pid status file", agentrunner.ErrMissingCapability, harness.FolderAccessBlock))
+
+	_, err := StartAndPrompt(context.Background(), r, agentrunner.StartOptions{Label: launchLabel, NoAdopt: true}, "/go", Hooks{})
+
+	if !errors.Is(err, agentrunner.ErrMissingCapability) || strings.Contains(err.Error(), "gx claude doctor") {
+		t.Errorf("StartAndPrompt = %v, want ErrMissingCapability without the doctor hint", err)
 	}
 }
 

@@ -1645,7 +1645,7 @@ test("comment-list is read-only without onJump: no buttons or links, Enter does 
   const c = savedComment() as never
   const { renderThemed } = await import("../ui/render")
   renderThemed(
-    createElement(CommentList, { comments: [c], matches: [{ kind: "pending" }], current: 0 }),
+    createElement(CommentList, { mode: "readonly", comments: [c], matches: [{ kind: "pending" }] }),
   )
   const list = screen.getByTestId("comment-list")
   expect(list.getAttribute("role")).toBe("list")

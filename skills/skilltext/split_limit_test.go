@@ -157,14 +157,29 @@ func TestToTicketsSeamReach(t *testing.T) {
 	}
 }
 
-// Each split limit lives in two places: the skill text and the Go constant.
-// These tests keep them equal.
-func TestToTicketsSplitLimit(t *testing.T) {
-	checkSplitLimit(t, "gx-to-tickets/SKILL.md", `more than (\d+)K tokens`, ticketspec.SplitLimitTokens)
+func TestToTicketsFixtureTicketRowSteps(t *testing.T) {
+	text := normalizeSpace(readFile(t, "gx-to-tickets/writer-checks.md"))
+	const anchor = "**Fixture rows exercised**"
+	if n := strings.Count(text, anchor); n != 1 {
+		t.Fatalf("gx-to-tickets/writer-checks.md has %d %s rules, want 1", n, anchor)
+	}
+	rule := text[strings.Index(text, anchor):]
+	for _, want := range []string{"seeded row", "`updated_at`"} {
+		if !strings.Contains(rule, want) {
+			t.Errorf("the fixture rows rule lacks %q", want)
+		}
+	}
 }
 
-func TestVerifyEpicSplitLimit(t *testing.T) {
-	checkSplitLimit(t, verifyEpicPartBody, `at most (\d+)K tokens`, ticketspec.VerifySplitLimitTokens)
+// Each split limit lives in two places: the skill text and the Go constant.
+// This test keeps them equal.
+func TestSplitLimits(t *testing.T) {
+	t.Run("to-tickets", func(t *testing.T) {
+		checkSplitLimit(t, "gx-to-tickets/SKILL.md", `more than (\d+)K tokens`, ticketspec.SplitLimitTokens)
+	})
+	t.Run("verify-epic", func(t *testing.T) {
+		checkSplitLimit(t, verifyEpicPartBody, `at most (\d+)K tokens`, ticketspec.VerifySplitLimitTokens)
+	})
 }
 
 func checkSplitLimit(t *testing.T, path, pattern string, want int) {

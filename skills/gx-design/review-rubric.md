@@ -7,6 +7,9 @@ Review the spec against the map it came from and its own template, not in the ab
 - Read the map's `## Claim list` when it has one. Does the design rest on a claim that is missing
   from it or weak (not verified, or wrong with a fix the spec does not follow)? Each one is a
   finding. Do not check a verified claim again.
+- Does a story or scope line rely on a measured number with no fresh source (name and date) and no
+  re-measure? Each one is a finding. So is a named Person step or UI action with no claim in the
+  Claim list naming its file and function, unless a story adds it as new work.
 - Does every user story trace back to the map's Destination and Decisions so far?
 - Is each user story testable?
 - Does every user story have an entry in the spec's `## Verification` section? A story with no

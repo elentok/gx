@@ -4,6 +4,8 @@ A ticket writer reads this file and [writer-checks.md](writer-checks.md), and no
 gx-to-tickets. Read writer-checks.md before you write a body. Whoever writes a body (a writer
 subagent, the main session) follows both. Code-review fix tickets have their own file.
 
+Follow the [Shell rules](../gx-shell-rules.md); a prompt that starts a writer pastes their short block.
+
 The implementing agent starts cold and runs unattended. A wrong detail costs it several runs, so
 check each claim against the code.
 
@@ -19,7 +21,23 @@ For each of your tickets:
 2. Write `draft-parts-<slug>.md` next to it, in one go, with these template parts only:
    `## What to build`, `## Acceptance criteria`, `### Details` under `## Test seams` and under
    `## Where to look` (what the rules below ask for) and, with a Mock check, `### Styling facts`
-   under `## Mock check`, one line per part.
+   under `## Mock check`, one line per part. Shape:
+
+   ```markdown
+   ## What to build
+   ...
+   ## Test seams
+   ### Details
+   - Seam 1: ...
+   ## Where to look
+   ### Details
+   - ...
+   ## Mock check
+   ### Styling facts
+   - ...
+   ## Acceptance criteria
+   - [ ] ...
+   ```
 3. Hand it in from the repo checkout: `gx tickets draft submit <project:epic> <slug>` (a run with no
    Design adds `--manifest <file>`).
 4. Fix each problem it prints in that file and submit again, until it prints `written`.

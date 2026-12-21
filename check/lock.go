@@ -75,10 +75,16 @@ var waitSeq atomic.Int64
 // and keeps a waiting file in stateDir for readers. root is the worktree the
 // run checks, recorded in the waiting file.
 func AcquireFullLock(stateDir, root string, mode LockMode, wait io.Writer) (*FullLock, error) {
+	return acquireFullLock(stateDir, root, mode, wait, nil)
+}
+
+// acquireFullLock is AcquireFullLock with onBusy, called once when the first
+// try finds a lock held.
+func acquireFullLock(stateDir, root string, mode LockMode, wait io.Writer, onBusy func()) (*FullLock, error) {
 	if err := os.MkdirAll(filepath.Join(stateDir, checkWaitingDir), 0o755); err != nil {
 		return nil, err
 	}
-	w := &waiter{stateDir: stateDir, root: root, wait: wait}
+	w := &waiter{stateDir: stateDir, root: root, wait: wait, onBusy: onBusy}
 	defer w.done()
 
 	intent, err := w.flock(checkIntentName, syscall.LOCK_EX)
@@ -110,11 +116,12 @@ type waiter struct {
 	wait           io.Writer
 	start          time.Time
 	file           string
+	onBusy         func()
 }
 
 // flock opens name in the state dir and locks it with its own descriptor.
 func (w *waiter) flock(name string, how int) (*os.File, error) {
-	f, err := os.OpenFile(filepath.Join(w.stateDir, name), os.O_CREATE|os.O_RDWR, 0o644)
+	f, err := openLockFile(filepath.Join(w.stateDir, name))
 	if err != nil {
 		return nil, err
 	}
@@ -130,6 +137,36 @@ func (w *waiter) flock(name string, how int) (*os.File, error) {
 	}
 	return f, nil
 }
+
+// openLockFile opens a lock file read-only: flock needs no write access, and a
+// sandboxed session may only open the files the server created for it. A
+// missing file is created.
+func openLockFile(path string) (*os.File, error) {
+	f, err := os.Open(path)
+	if os.IsNotExist(err) {
+		return os.OpenFile(path, os.O_CREATE|os.O_RDONLY, 0o600)
+	}
+	return f, err
+}
+
+// EnsureFullLockFiles creates the lock files and the waiting dir in stateDir
+// before a sandboxed run may need them.
+func EnsureFullLockFiles(stateDir string) error {
+	if err := os.MkdirAll(filepath.Join(stateDir, checkWaitingDir), 0o755); err != nil {
+		return err
+	}
+	for _, name := range []string{checkLockName, checkIntentName} {
+		f, err := openLockFile(filepath.Join(stateDir, name))
+		if err != nil {
+			return err
+		}
+		f.Close()
+	}
+	return nil
+}
+
+// WaitingDir is the dir a waiting run writes its waiting file to.
+func WaitingDir(stateDir string) string { return filepath.Join(stateDir, checkWaitingDir) }
 
 // begin starts the wait display once.
 func (w *waiter) begin() error {
@@ -152,6 +189,9 @@ func (w *waiter) begin() error {
 		return err
 	}
 	w.file = path
+	if w.onBusy != nil {
+		w.onBusy()
+	}
 	return nil
 }
 

@@ -89,11 +89,95 @@ func TestTokenPoll_ChangedRolloutIsCollectedAgain(t *testing.T) {
 
 	writeRollout(t, path, rollout("x", "", 100, 50, 40))
 	poll.PollTokensAt(pollDay1)
-	if ev, _ := spy.counts(); ev != 2 {
-		t.Fatalf("evidence builds = %d, want 2 after the rollout grew", ev)
+	if ev, _ := spy.counts(); ev != 1 {
+		t.Fatalf("evidence builds = %d, want 1 after the rollout grew", ev)
 	}
 	if n, _ := spendStore(t, f.h.StateDir).Count(); n != 3 {
 		t.Fatalf("records = %d, want 3", n)
+	}
+}
+
+func touchTicketFile(t *testing.T, f *tokenFixture) {
+	t.Helper()
+	for _, p := range storeFiles(t, f.store) {
+		if strings.HasSuffix(p, ".md") && strings.Contains(p, "epic-a") {
+			body, err := os.ReadFile(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(p, append(body, "\n\nnote\n"...), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			return
+		}
+	}
+	t.Fatal("no ticket file in the store")
+}
+
+func TestTokenPoll_GrownRolloutKeepsTheCachedEvidenceAndSkipsTheRewrites(t *testing.T) {
+	t.Parallel()
+	f := newTokenFixture(t, "epic-a")
+	l := f.h.Server.Limits()
+	var mu sync.Mutex
+	builds := 0
+	l.SetCodexEvidence(func(d config.Dirs, roots []string) (map[string]string, spendcollect.ProjectEvidence) {
+		mu.Lock()
+		builds++
+		mu.Unlock()
+		return map[string]string{"x": "grp-a", "y": "grp-b"}, spendcollect.ProjectEvidence{Roots: map[string]string{"x": "proj-a", "y": "proj-b"}}
+	})
+	px := filepath.Join(f.h.Env("HOME"), ".codex", "sessions", "2026", "10", "06", "rollout-x.jsonl")
+	py := filepath.Join(f.h.Env("HOME"), ".codex", "sessions", "2026", "10", "06", "rollout-y.jsonl")
+	writeRollout(t, px, rollout("x", "", 100))
+	l.PollTokensAt(pollDay1)
+
+	// A stored record's project is changed behind the poll's back; a rewrite would restore it.
+	st := spendStore(t, f.h.StateDir)
+	if _, err := st.RewriteProject("x", "edited"); err != nil {
+		t.Fatal(err)
+	}
+	writeRollout(t, py, rollout("y", "", 70))
+	l.PollTokensAt(pollDay1)
+
+	mu.Lock()
+	n := builds
+	mu.Unlock()
+	if n != 1 {
+		t.Fatalf("evidence builds = %d, want 1", n)
+	}
+	if g, p, ok, err := st.RootGroup("y"); err != nil || !ok || g != "grp-b" || p != "proj-b" {
+		t.Fatalf("new rollout group %q project %q ok %v err %v, want grp-b and proj-b", g, p, ok, err)
+	}
+	if _, p, ok, err := st.RootGroup("x"); err != nil || !ok || p != "edited" {
+		t.Fatalf("stored record project %q ok %v err %v, want it left alone", p, ok, err)
+	}
+}
+
+func TestTokenPoll_FailedRewriteRetriesTheEvidenceNextTick(t *testing.T) {
+	t.Parallel()
+	f := newTokenFixture(t, "epic-a")
+	var spy collectSpy
+	spy.install(f)
+	path := filepath.Join(f.h.Env("HOME"), ".codex", "sessions", "2026", "10", "06", "rollout-x.jsonl")
+	writeRollout(t, path, rollout("x", "", 100))
+	poll := f.h.Server.Limits()
+	poll.PollTokensAt(pollDay1)
+
+	// The evidence input changes while the project list cannot be read.
+	touchTicketFile(t, f)
+	if err := os.Chmod(f.store, 0); err != nil {
+		t.Fatal(err)
+	}
+	poll.PollTokensAt(pollDay1)
+	if err := os.Chmod(f.store, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if ev, _ := spy.counts(); ev != 1 {
+		t.Fatalf("evidence builds = %d after the failed tick, want 1", ev)
+	}
+	poll.PollTokensAt(pollDay1)
+	if ev, _ := spy.counts(); ev != 2 {
+		t.Fatalf("evidence builds = %d after the retry, want 2", ev)
 	}
 }
 

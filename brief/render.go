@@ -68,6 +68,7 @@ type Unit struct {
 	Tool    string
 	Count   int
 	HeadLoc string
+	LogPath string // per-tool brief log the check log names after the unit's section
 	Detail
 }
 

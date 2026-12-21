@@ -16,6 +16,13 @@ func (s oneStore) Dir(project string) (string, error) { return filepath.Join(str
 
 func (s oneStore) ProjectFile(string) (config.ProjectFile, error) { return config.ProjectFile{}, nil }
 
+func TestFixBatch_MapsTheWorkLimit(t *testing.T) {
+	fb := func(string) config.FixBatchConfig { return config.FixBatchConfig{MaxFollowUps: 3, MaxWorkTokens: 1234} }
+	if got := (&publisher{d: Deps{FixBatch: fb}}).fixBatch("proj").MaxWork; got != 1234 {
+		t.Errorf("MaxWork = %d, want 1234", got)
+	}
+}
+
 // What reaches the disk after a lookup's first read stays unseen, which is how
 // the test knows nothing was read again.
 func TestLookup_ReadsAProjectAndItsArchiveOnce(t *testing.T) {

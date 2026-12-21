@@ -9,7 +9,13 @@ export async function openLimitsPanel(page: Page) {
   // A viewport resize can collapse the sidebar between the check and the click, so the whole step retries.
   await expect(async () => {
     await tray.or(show).first().waitFor({ timeout: 5_000 })
-    if (await show.isVisible()) await show.click({ timeout: 5_000 })
+    if (await show.isVisible()) {
+      // The button shows while the sidebar still slides shut, and its logo covers the button until it is gone.
+      const aside = page.locator('aside[aria-label="Sidebar"]')
+      await expect(aside).toHaveAttribute("data-open", "false", { timeout: 5_000 })
+      await expect(aside).toBeHidden({ timeout: 5_000 })
+      await show.click({ timeout: 5_000 })
+    }
     await tray.click({ timeout: 5_000 })
   }).toPass({ timeout: 30_000 })
   const popover = page.getByRole("dialog", nav("Usage limits"))

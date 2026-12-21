@@ -523,6 +523,11 @@ func (s *Scheduler) claimInRoot(
 			return nil, nil
 		}
 		ticketAddr := tickets.Address{Project: addr.Project, Epic: addr.Epic, ID: t.Identifier}.String()
+		resolved := resolve(tickets.Address{Project: addr.Project, Epic: addr.Epic, ID: t.Identifier}, t)
+		// The hold comes first: a held ticket must not cost a file hash each pass.
+		if _, held := s.Explain.ClaimHoldIn(memo, addr.Project, t, resolved.ResolvedHarness); held {
+			return nil, nil
+		}
 		// A missed watch event can leave the index behind the file; claiming
 		// on that view could schedule the wrong thing, so wait for the index.
 		onDisk, err := index.FileSum(t.Path)
@@ -534,10 +539,6 @@ func (s *Scheduler) claimInRoot(
 			return nil, nil
 		}
 		s.Guards.Refused.Set(ticketAddr, false)
-		resolved := resolve(tickets.Address{Project: addr.Project, Epic: addr.Epic, ID: t.Identifier}, t)
-		if _, held := s.Explain.ClaimHoldIn(memo, addr.Project, t, resolved.ResolvedHarness); held {
-			return nil, nil
-		}
 		return &pendingClaim{commit: func() (*claimed, error) {
 			if !s.Queue.Admits(ticketAddr) {
 				return nil, nil

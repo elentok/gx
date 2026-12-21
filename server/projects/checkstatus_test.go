@@ -75,6 +75,32 @@ func TestChecksStatus_HasDailyCheckFollowsTheProjectsSchedules(t *testing.T) {
 	}
 }
 
+func TestChecksStatus_HasDailyCheckIsPerProjectWhenAllAreListed(t *testing.T) {
+	t.Parallel()
+	h, _ := checksFixture(t, "")
+	if err := servertest.WriteEpic(h.TicketStore, "other", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := servertest.WriteProjectRepo(h.TicketStore, "other", testutil.TempRepo(t), ""); err != nil {
+		t.Fatal(err)
+	}
+	sc := schedrec.Schedule{Name: "daily", Action: schedrec.ActionDailyFullCheck, Days: []time.Weekday{time.Monday}, Times: []string{"02:00"}}
+	if _, err := schedrec.NewStore(h.TicketStore).Create("demo", sc); err != nil {
+		t.Fatal(err)
+	}
+	st, err := h.Client.Admin.ChecksStatus(context.Background(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, p := range st.Projects {
+		got[p.Project] = p.HasDailyCheck
+	}
+	if !got["demo"] || got["other"] || got[projects.ScratchProject] {
+		t.Errorf("HasDailyCheck per project = %v, want only demo", got)
+	}
+}
+
 func checkKind(t *testing.T, p checkstatus.ProjectChecks, kind string) checkstatus.KindCheck {
 	t.Helper()
 	for _, k := range p.Kinds {

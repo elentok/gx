@@ -123,6 +123,7 @@ func (sc *Scheduler) startShell(s schedrec.Schedule, k Key, rec ShellRun, load f
 	command := s.Prompt
 	if daily {
 		command = dailyCommand(s, out)
+		lim.stamp = out + ".lock"
 	}
 	sc.limitMu.Lock()
 	if sc.limits == nil {
@@ -203,6 +204,26 @@ type runLimit struct {
 	daily bool
 	// noSlot marks a Daily run on an unchanged trunk: it does not hold the slot.
 	noSlot bool
+	// stamp is the lock-wait stamp file of a Daily run: its gx check child
+	// writes it, as the lock is taken below the scheduler's shell. stampApplied
+	// records that the wait was moved into started. limitMu guards both.
+	stamp        string
+	stampApplied bool
+}
+
+// applyStamp reads the stamp: a wait in progress holds the limit, a finished
+// one moves started forward by the time waited, once. A missing or unparsable
+// stamp changes nothing.
+func (l *runLimit) applyStamp() {
+	waiting, held, waited := check.ReadLockStamp(l.stamp)
+	switch {
+	case waiting:
+		l.waitSince = l.started
+	case held:
+		l.waitSince = time.Time{}
+		l.started = l.started.Add(waited)
+		l.stampApplied = true
+	}
 }
 
 func runLimitOf(s schedrec.Schedule) time.Duration {
@@ -219,6 +240,9 @@ func (sc *Scheduler) killOverdue(now time.Time) {
 	sc.limitMu.Lock()
 	defer sc.limitMu.Unlock()
 	for _, l := range sc.limits {
+		if l.stamp != "" && !l.stampApplied {
+			l.applyStamp()
+		}
 		if l.waitSince.IsZero() && now.Sub(l.started) >= l.limit && l.timedOut.CompareAndSwap(false, true) {
 			l.cancel()
 		}

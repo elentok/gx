@@ -359,7 +359,7 @@ func TestServerStatsSpend_JSONStepReturnsThePreviousWindow(t *testing.T) {
 		t.Fatalf("--step %s: %v", step, err)
 	}
 	w := got.Windows[0]
-	if w.LimitID != wire.LimitIDClaude5h || w.End.Unix() != at(-3*time.Hour) || !w.HasNext || w.BarMinutes != 15 || w.NoReading {
+	if w.LimitID != wire.LimitIDClaude5h || w.End.Unix() != at(-3*time.Hour) || w.NextStart == 0 || w.BarMinutes != 15 || w.NoReading {
 		t.Errorf("--step %s returned %+v, want the finished window with a next one", step, w)
 	}
 	if _, err := run("--step", wire.LimitIDClaude5h+"@1"); err == nil || !strings.Contains(err.Error(), "window") {

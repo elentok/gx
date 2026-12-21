@@ -855,7 +855,8 @@ export const test = base.extend<{
     // testInfo.status does not show a failure of the checks below yet, so they set this themselves.
     let failed = testInfo.status !== testInfo.expectedStatus
     try {
-      if (!started) return
+      // A flow that already failed may have left the page mid-navigation: its count would be a second, misleading error.
+      if (!started || failed) return
       expect(loads, "no reload count: the page left its origin").not.toBeNull()
       expect(
         Number(loads),

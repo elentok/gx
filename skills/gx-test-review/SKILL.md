@@ -57,6 +57,7 @@ List the files in the diff. A test file is one named `*_test.go`, `*.test.ts`, `
   - **Share read-only fixtures:**
   - **Test the seed layer directly:**
   - **Package budgets only rise with a spec line:**
+  - **Tests never retry themselves:** a retry loop, or a skip on failure, inside the test body.
 - **Go style rules** (a new or changed `*_test.go` test that breaks one; name it, quote the rule
   heading):
   - **Fatal only on the test goroutine:** `t.Fatal` or `t.FailNow` in another goroutine.

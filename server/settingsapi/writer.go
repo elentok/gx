@@ -77,7 +77,7 @@ func (w *Writer) Write(t Target, changes []Change) (Result, error) {
 			return Result{}, err
 		}
 	}
-	changes, notices := normaliseChanges(changes)
+	changes, notices := normaliseChanges(w.Registry, changes)
 	out, err := Apply(w.Registry, scope, doc, changes)
 	if err != nil {
 		return Result{}, err

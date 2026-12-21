@@ -105,7 +105,7 @@ func TestSpendRead_GatewayBarSizeFollowsThePeriod(t *testing.T) {
 		t.Run(string(c.period), func(t *testing.T) {
 			g := limits.Gateway{Limit: gwStored(gwSample(c.period, c.reset, utc(3, 10, 11), 30))}
 			w := gwWindow(t, gatewayRig(t, g), "", nil, now)
-			if w.BarMinutes != c.bar || !w.Gateway || !w.End.Equal(c.reset) || !w.Open || !w.Now || w.GatewayUsed != 30 || w.GatewayLimit != 100 || w.GatewaySymbol != "$" || w.GatewayPeriod != string(c.period) {
+			if w.BarMinutes != c.bar || w.Gateway == nil || !w.End.Equal(c.reset) || !w.Open || !w.Now || w.Gateway.Used != 30 || w.Gateway.Limit != 100 || w.Gateway.Symbol != "$" || w.Gateway.Period != string(c.period) {
 				t.Fatalf("got %+v", w)
 			}
 		})
@@ -134,8 +134,8 @@ func TestSpendRead_GatewayMonthlyBarsAreLocalCalendarDaysInADSTMonth(t *testing.
 	)
 	now := time.Date(2026, 3, 20, 12, 0, 0, 0, ny)
 	w := gwWindow(t, s, "", []string{wire.LimitIDClaudeGateway + "@" + strconv.FormatInt(utc(2, 1, 0).Unix(), 10)}, now)
-	if w.Now || w.HasNext != true || w.NextStart != utc(3, 1, 0).Unix() {
-		t.Fatalf("past window: now=%v next=%v/%d", w.Now, w.HasNext, w.NextStart)
+	if w.Now || w.NextStart != utc(3, 1, 0).Unix() {
+		t.Fatalf("past window: now=%v next=%d", w.Now, w.NextStart)
 	}
 	// Local Jan 31 19:00 EST to Feb 28 19:00 EST: 29 calendar days.
 	if len(w.Bars) != 29 || w.BarMinutes != 1440 {

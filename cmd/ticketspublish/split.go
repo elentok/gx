@@ -21,8 +21,6 @@ type publishTarget struct {
 	Slice int
 	// Planned is set for a Slice the manifest names.
 	Planned *plannedSlice
-	// Ranks maps a manifest `slice` number to its Slice in publish order.
-	Ranks map[int]int
 }
 
 // plannedSlice is what a Design's publish records about one of its Slices.
@@ -35,17 +33,19 @@ type plannedSlice struct {
 }
 
 // publishTargets are the epics a publish into name writes, in order: the Slices
-// the manifest plans, else name alone. design is the Design of name.
-func publishTargets(projectDir, project, name, manifestPath string) (design string, _ []publishTarget, _ error) {
+// the manifest plans, else name alone. design is the Design of name. ranks maps
+// a manifest `slice` number to its Slice in publish order; nil when the manifest
+// plans no Slices.
+func publishTargets(projectDir, project, name, manifestPath string) (design string, _ []publishTarget, ranks map[int]int, _ error) {
 	design, drafts := ticketspec.DesignDrafts(projectDir, name)
 	plain := []publishTarget{{Name: name}}
 	// A manifest that cannot be read is left to the plan to report.
 	m, err := ticketspec.LoadManifest(manifestPath)
 	if err != nil || !slices.ContainsFunc(m.Slices, func(s ticketspec.SliceRecord) bool { return s.Epic != "" }) {
-		return design, plain, nil
+		return design, plain, nil, nil
 	}
 	if drafts == "" || name != designslices.FirstEpic(design) || !sameFile(manifestPath, drafts) {
-		return "", nil, fmt.Errorf("%s plans the Slices of a Design: publish it from the Design's drafts folder as %s:<design>-impl", manifestPath, project)
+		return "", nil, nil, fmt.Errorf("%s plans the Slices of a Design: publish it from the Design's drafts folder as %s:<design>-impl", manifestPath, project)
 	}
 
 	designPath := filepath.Join(projectDir, design)
@@ -55,27 +55,27 @@ func publishTargets(projectDir, project, name, manifestPath string) (design stri
 	split := len(m.Slices) > 1
 	for i, s := range m.Slices {
 		if s.Epic == "" {
-			return "", nil, fmt.Errorf("manifest %s: Slice %d has no epic name", manifestPath, i+1)
+			return "", nil, nil, fmt.Errorf("manifest %s: Slice %d has no epic name", manifestPath, i+1)
 		}
 	}
 	// The Slices the Design lists fill their manifest positions in list order, so
 	// a reorder holds; the others keep their position. ranks maps a manifest
 	// `slice` number to its place in that order.
 	order := listOrder(m.Slices, md.Slices)
-	ranks := map[int]int{}
+	ranks = map[int]int{}
 	var targets []publishTarget
 	for j, i := range order {
 		s := m.Slices[i]
 		ranks[i+1] = j + 1
 		p := &plannedSlice{DesignPath: designPath, Design: of, Pos: j,
 			Entry: designslices.Entry{Epic: s.Epic, Branch: designslices.BranchFor(design, of.Branch, s.Epic)}}
-		t := publishTarget{Name: s.Epic, Planned: p, Ranks: ranks}
+		t := publishTarget{Name: s.Epic, Planned: p}
 		if split {
 			t.Slice = j + 1
 			p.Entry.Coverage = s.Coverage
 			p.Entry.Needs = needsOf(m.Slices, i)
 			if !slices.ContainsFunc(m.Entries, func(e ticketspec.ManifestEntry) bool { return e.Slice == i+1 }) {
-				return "", nil, fmt.Errorf("manifest %s: Slice %d has no ticket", manifestPath, i+1)
+				return "", nil, nil, fmt.Errorf("manifest %s: Slice %d has no ticket", manifestPath, i+1)
 			}
 		}
 		targets = append(targets, t)
@@ -83,11 +83,11 @@ func publishTargets(projectDir, project, name, manifestPath string) (design stri
 	if split {
 		for _, e := range m.Entries {
 			if e.Slice == 0 {
-				return "", nil, fmt.Errorf("manifest %s: %s: a ticket of a split needs a slice", manifestPath, e.Slug)
+				return "", nil, nil, fmt.Errorf("manifest %s: %s: a ticket of a split needs a slice", manifestPath, e.Slug)
 			}
 		}
 	}
-	return design, targets, nil
+	return design, targets, ranks, nil
 }
 
 // listOrder is the manifest indexes in publish order: the records the list

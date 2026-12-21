@@ -1268,7 +1268,10 @@ test("the stash button posts to its route with the state token", async () => {
     fireEvent.click(await screen.findByRole("button", { name: "Stash, merge and restore" }))
     // The shell's limits tray and follow-ups button also read through this mock.
     const stashCall = () =>
-      fetchMock.mock.calls.find(([url]) => url !== "/v1/usage/summary" && url !== "/v1/epics" && url !== "/v1/sessions/focus")
+      fetchMock.mock.calls.find(
+        ([url]) =>
+          url !== "/v1/usage/summary" && url !== "/v1/epics" && url !== "/v1/sessions/focus",
+      )
     await waitFor(() => expect(stashCall()).toBeTruthy())
     const [path, init] = stashCall()!
     expect(path).toBe("/v1/epics/stash-merge")
@@ -1534,6 +1537,19 @@ test("a Starred epic shows the title mark with no button role and Unstar; an uns
   render("/e/gx:blog-impl", [row("blog-impl", { workspace: "Work" })], "loop", {
     workspaces: spaces,
   })
+  await screen.findByRole("heading", { level: 1 })
+  expect(screen.queryByTestId("title-star")).toBeNull()
+})
+
+test("a Slice page reads the star from its Design's joined card; an unstarred card shows none", async () => {
+  const joined = (starred?: boolean) => [
+    row("blog", { addresses: ["gx:blog", "gx:blog-impl-slice"], workspace: "Work", starred }),
+  ]
+  render("/e/gx:blog-impl-slice", joined(true), "loop", { workspaces: spaces })
+  await screen.findByTestId("title-star")
+  expect(await menuLabels()).toContain("Unstar")
+  cleanup()
+  render("/e/gx:blog-impl-slice", joined(), "loop", { workspaces: spaces })
   await screen.findByRole("heading", { level: 1 })
   expect(screen.queryByTestId("title-star")).toBeNull()
 })

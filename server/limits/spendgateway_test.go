@@ -135,3 +135,29 @@ func TestGatewayPast_PercentOfNewestLimitAndWalkClampsOnce(t *testing.T) {
 		t.Fatalf("points %v, reset early %v", pct, ws[0].ResetEarly)
 	}
 }
+
+func TestNewGatewayReadings_LateOldSampleStaysInItsPeriod(t *testing.T) {
+	p := spendwire.SpendPeriodWeekly
+	oldReset, curReset := day(2026, 3, 10, 0), day(2026, 3, 17, 0)
+	g := Gateway{
+		Samples: []spendlimit.Sample{
+			gsmp(20, 50, "$", p, oldReset, day(2026, 3, 5, 0)),
+			gsmp(40, 50, "$", p, oldReset, day(2026, 3, 7, 0)),
+			gsmp(3, 50, "$", p, curReset, day(2026, 3, 8, 0)),
+			gsmp(45, 50, "$", p, oldReset, day(2026, 3, 9, 0)),
+		},
+		Limit: storedOf(gsmp(6, 50, "$", p, curReset, day(2026, 3, 10, 0))),
+	}
+	r := newGatewayReadings(g)
+	if len(r.periods) != 2 || r.periods[0].reset != oldReset.Unix() || r.periods[1].reset != curReset.Unix() {
+		t.Fatalf("periods %+v", r.periods)
+	}
+	var resets []int64
+	for _, s := range r.samples {
+		resets = append(resets, s.ResetsAt)
+	}
+	want := []int64{oldReset.Unix(), oldReset.Unix(), oldReset.Unix(), curReset.Unix(), curReset.Unix()}
+	if !slices.Equal(resets, want) {
+		t.Fatalf("sample resets %v, want %v", resets, want)
+	}
+}

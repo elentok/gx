@@ -72,12 +72,17 @@ func (m members) clearHold(key string) {
 }
 
 // dropSessionMember forgets a chat's workspace when its session exits or is
-// removed. Only a removal clears the star: an Exited chat stays in the sidebar.
-func (m members) dropSessionMember(id string, removed bool) {
+// removed.
+func (m members) dropSessionMember(id string) {
 	if err := m.s.workspaces.Remove(id); err != nil {
 		slog.Warn("drop session workspace member", "session", id, "err", err)
 	}
-	if removed && m.s.workspaces.IsStarred(id) {
+}
+
+// clearSessionStar unstars a removed chat. Exit does not call it: an Exited
+// chat stays in the sidebar and keeps its star.
+func (m members) clearSessionStar(id string) {
+	if m.s.workspaces.IsStarred(id) {
 		if err := m.s.workspaces.ClearStar(id); err != nil {
 			slog.Warn("clear chat star", "session", id, "err", err)
 		}

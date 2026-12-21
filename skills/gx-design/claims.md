@@ -12,6 +12,10 @@ store, with `<root>` from `gx tickets root`. Update the list with
 "earlier decision" citations, "because" clauses and statements about what a gx verb does are claims
 too, and belong in the list when the design rests on them.
 
+For any field a decision filters, groups or splits on, the claim states the values stored per source,
+with one sample per source (read from the writer code or stored data). A claim that only names the
+schema is not enough. A source whose values were not read leaves it `not verified`.
+
 Before asking for review, verify every claim the spec rests on: none stays `not verified` where a
 grep or a read of the code can settle it. A claim that truly needs a real run keeps the path below.
 

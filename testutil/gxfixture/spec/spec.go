@@ -473,9 +473,9 @@ type SessionSpec struct {
 	Prompt  string
 	// Name is the session's name; empty leaves the server's own.
 	Name string
-	// ForkOf is the Key of an earlier session this one forks from; it settles in a later
-	// wave than that session. Sessions that name no parent settle together.
-	ForkOf string
+	// SettleAfter is the Key of an earlier session this one settles after: it settles in a
+	// later wave than that session. Sessions that name none settle together.
+	SettleAfter string
 	// Dir is the directory the session runs in, with RootToken for the fixture root;
 	// empty runs it in the project repo.
 	Dir string

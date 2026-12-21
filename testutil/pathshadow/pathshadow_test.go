@@ -1,4 +1,4 @@
-package envvarsseed
+package pathshadow
 
 import (
 	"os"

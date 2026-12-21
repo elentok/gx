@@ -2,12 +2,7 @@ import { cleanup, createEvent, fireEvent, screen, waitFor, within } from "@testi
 import { describe, expect, test, vi } from "vitest"
 import { FOCUS_PROMPT_STATE } from "./promptFocus"
 import { clearCommandListCache } from "../commands/useCommandList"
-import type {
-  SessionChatResponse,
-  SessionInfo,
-  SessionRoundCard,
-  SessionUsage,
-} from "../generated/server"
+import type { SessionChatResponse, SessionInfo, SessionRoundCard } from "../generated/server"
 import { roundCards } from "../design/roundFixture"
 import {
   accepted,
@@ -730,7 +725,7 @@ test("Codex /clear hides the old conversation before Codex reports the new conve
     [
       session("s-1", "p", {
         harness: "codex",
-        usage: { estimated_cost: 0.08 } as SessionUsage,
+        usage: { estimated_cost: 0.08 },
       }),
     ],
     "/agents/s-1",

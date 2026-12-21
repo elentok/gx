@@ -21,6 +21,13 @@ write is your pass file.
      (a Resolution line of a closed ticket matches it); a "because" clause (a source shows the cause,
      and data that contradicts it makes the claim wrong); a statement about what a gx verb does
      (`gx <verb> --help` says it).
+   - A claim about a filtered field is `verified` only when you opened the code that writes the field
+     for every source and found the values the claim lists. A schema alone is `not verified`. A
+     listed value the writer code contradicts is `wrong`.
+   - Never open a live `.db` file: the sandbox refuses it. `cp` it to your scratchpad directory
+     (with its `-wal` and `-shm` files, if they exist) and open the copy with `sqlite3 -readonly
+     <copy>`. This copy is the one allowed write besides the pass file. It costs disk and time on a
+     large DB, so copy once per run and reuse it.
    - `verified`: the source shows all of what the claim says.
    - `wrong`: the source shows otherwise, in any part.
    - `not verified`: you cannot settle it this way.

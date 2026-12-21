@@ -25,6 +25,21 @@ export const ACTIONS: { value: ScheduleAction; label: string }[] = [
 export const DAILY_FULL_CHECK_TEXT =
   "Runs the full check of the project every day and files a ticket for each failure."
 
+export const DAILY_FULL_CHECK_TIME = "02:00"
+
+/** The Schedule the checks Setup dialog creates: every day, no text, the default harness and tier. */
+export const dailyFullCheckRequest = (project: string): ScheduleCreateRequest => ({
+  name: "Daily full check",
+  action: "daily-full-check",
+  prompt: "",
+  days: ["sun", "mon", "tue", "wed", "thu", "fri", "sat"],
+  times: [DAILY_FULL_CHECK_TIME],
+  project,
+  harness: "",
+  tier: "",
+  late_limit_hours: 2,
+})
+
 /** Agent prompt and Shell command carry text (the prompt or the command). */
 export const actionHasText = (a: ScheduleAction) => a === "agent-prompt" || a === "shell"
 

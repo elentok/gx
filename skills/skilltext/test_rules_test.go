@@ -319,6 +319,7 @@ func TestTestReviewSkill(t *testing.T) {
 		"**Share read-only fixtures:**",
 		"**Test the seed layer directly:**",
 		"**Package budgets only rise with a spec line:**",
+		"**Tests never retry themselves:**",
 		"**Go style rules**",
 		"**Fatal only on the test goroutine:**",
 		"**Failure message form:**",
@@ -501,6 +502,8 @@ func TestNewE2eFlowsApprovalRule(t *testing.T) {
 	checkAnchors(t, "gx-to-spec/SKILL.md", "## New e2e flows", "New e2e flows: N", "N=0")
 	checkAnchors(t, "gx-implement/SKILL.md", "## New e2e flows", "`maxFlows` unchanged", "45 s", "raises the cap by 0")
 	checkAnchors(t, gxOnlySkill, "## New e2e flows", "`maxFlows` unchanged", "45 s", "raises the cap by 0")
+	checkAnchors(t, gxOnlySkill, "## Flow time budget", "60 s", "6 fixture starts", "--repeat-each 3 --workers 1")
+	checkAnchors(t, "gx-to-tickets/writer-checks.md", "60 s", "fixture starts")
 	checkAnchors(t, "gx-to-tickets/writer.md", "New e2e flows: N", "extend", "describe title", "Never ask to raise `maxFlows`")
 }
 

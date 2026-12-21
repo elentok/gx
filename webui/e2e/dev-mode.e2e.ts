@@ -38,11 +38,15 @@ const devKey = async (fixture: Fixture) =>
 const setDev = (fixture: Fixture, on: boolean) =>
   fixture.cli("server", "settings-set", "--set", `server.web.dev-frontend=${on}`)
 
-/** Closes the menu if open and waits until it is gone, so openMenu never sees the closing one. */
-async function reopenMenu(page: Page) {
+/** Closes the menu if open and waits until it is gone, so the next click never meets the closing one. */
+async function closeMenu(page: Page) {
   // Escape does nothing while focus is outside the menu; the trigger toggles it.
   if (await menu(page).isVisible()) await menuButton(page).click()
   await expect(menu(page)).toBeHidden()
+}
+
+async function reopenMenu(page: Page) {
+  await closeMenu(page)
   await openMenu(page)
 }
 
@@ -107,6 +111,8 @@ test("Dev mode (menu flip, status journey, settings row, PWA)", async ({ page, s
   expect(await devKey(fixture)).toBe(false)
 
   // Settings row: the switch turns Dev mode back on with no confirm dialog.
+  // The checkbox row above leaves the menu open, and it would intercept the switch click.
+  await closeMenu(page)
   await go(page, "#/settings/s/display-and-development")
   await page.getByRole("switch", { name: "Dev mode" }).click()
   await expect(page.getByRole("dialog")).toHaveCount(0)

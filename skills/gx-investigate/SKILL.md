@@ -11,6 +11,8 @@ description:
 
 # gx Investigate
 
+Follow the [Shell rules](../gx-shell-rules.md).
+
 Diagnose a gx/ralph-loop bug report by reading the state it actually left behind, rather than
 re-deriving behavior from source alone.
 

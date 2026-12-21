@@ -52,6 +52,15 @@ Rules when you do add a flow:
 - The guard counts only the approved N in the spec's `New e2e flows: N` line. Edits of N on the
   branch count for nothing.
 
+## Flow time budget
+
+- A flow has a 60 s Playwright limit (`timeout: 60_000` in the e2e config). Each fixture start takes
+  several seconds: plan at most about 6 fixture starts per flow.
+- Run `gx brief -C webui playwright <file> <flow numbers> --repeat-each 3 --workers 1` early, right
+  after the first green run. Two flows in parallel can push one over the limit, so judge with
+  `--workers 1`.
+- A scope that does not fit goes to a split or a cut. Do not raise the timeout.
+
 ## Before the first browser run
 
 After you write or edit a flow, run `gx brief go-test ./playwrightguard` before any browser run.

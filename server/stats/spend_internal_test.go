@@ -292,9 +292,6 @@ func TestSpendRead_FillsOnlyThePickedPastWindow(t *testing.T) {
 func TestSpendRead_StepShowsThePreviousWindow(t *testing.T) {
 	s := spendRig(t)
 	cur := getSpend(t, s, "").Windows[0]
-	if cur.HasNext || !cur.HasPrevious {
-		t.Errorf("current window: has_next %v has_previous %v, want false and true", cur.HasNext, cur.HasPrevious)
-	}
 	if want := cur.Start.Add(-5 * time.Hour).Unix(); cur.PreviousStart != want || cur.NextStart != 0 {
 		t.Errorf("current window: previous_start %d next_start %d, want %d and 0", cur.PreviousStart, cur.NextStart, want)
 	}
@@ -303,10 +300,10 @@ func TestSpendRead_StepShowsThePreviousWindow(t *testing.T) {
 		t.Errorf("previous window %v..%v with %d bars of %d minutes", prev.Start, prev.End, len(prev.Bars), prev.BarMinutes)
 	}
 	// c5 (32, Design) is the only record before the current window and inside this one.
-	if prev.Total != 32 || barSum(prev) != 32 || prev.NoReading || !prev.HasNext || !prev.HasPrevious {
-		t.Errorf("total %v, bar sum %v, no_reading %v, has_next %v, has_previous %v", prev.Total, barSum(prev), prev.NoReading, prev.HasNext, prev.HasPrevious)
+	if prev.Total != 32 || barSum(prev) != 32 || prev.NoReading || prev.NextStart == 0 || prev.PreviousStart == 0 {
+		t.Errorf("total %v, bar sum %v, no_reading %v, next_start %d, previous_start %d", prev.Total, barSum(prev), prev.NoReading, prev.NextStart, prev.PreviousStart)
 	}
-	if prev.NextStart != cur.Start.Unix() || (prev.HasPrevious && prev.PreviousStart != prev.Start.Add(-5*time.Hour).Unix()) {
+	if prev.NextStart != cur.Start.Unix() || (prev.PreviousStart != 0 && prev.PreviousStart != prev.Start.Add(-5*time.Hour).Unix()) {
 		t.Errorf("previous window: next_start %d previous_start %d", prev.NextStart, prev.PreviousStart)
 	}
 	if !prev.ShowDollars || prev.Dollars != 1.6 || len(prev.Segments) != 1 || len(prev.ResetEarly) != 0 {
@@ -333,14 +330,14 @@ func TestSpendRead_StepBackToTheFirstSpendDay(t *testing.T) {
 	s := spendRig(t)
 	cur := getSpend(t, s, "").Windows[0]
 	w := getSpend(t, s, stepQuery(cur, 5*time.Hour)).Windows[0]
-	for steps := 0; w.HasPrevious; steps++ {
+	for steps := 0; w.PreviousStart != 0; steps++ {
 		if steps > 20 {
 			t.Fatal("never reached the first spend day")
 		}
 		w = getSpend(t, s, stepQuery(w, 5*time.Hour)).Windows[0]
 	}
-	if !w.NoReading || w.ShowDollars || w.Dollars != 0 || len(w.Segments) != 0 || len(w.Bars) < 20 || !w.HasNext {
-		t.Errorf("first window: no_reading %v, dollars %v, segments %d, bars %d, has_next %v", w.NoReading, w.Dollars, len(w.Segments), len(w.Bars), w.HasNext)
+	if !w.NoReading || w.ShowDollars || w.Dollars != 0 || len(w.Segments) != 0 || len(w.Bars) < 20 || w.NextStart == 0 {
+		t.Errorf("first window: no_reading %v, dollars %v, segments %d, bars %d, next_start %d", w.NoReading, w.Dollars, len(w.Segments), len(w.Bars), w.NextStart)
 	}
 	y, m, d := time.Now().Add(-4 * time.Hour).Date() // the day of record c5
 	if first := time.Date(y, m, d, 0, 0, 0, 0, time.Local); !w.End.After(first) {

@@ -78,7 +78,7 @@ func TestAgentArgs_ModelAndEffort(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got := AgentArgs(tc.agent, notARepo, "scratch", "epic", tc.model, tc.effort, false)
+			got := AgentArgs(LaunchOptions{Kind: tc.agent, Cwd: notARepo, ScratchDir: "scratch", EpicName: "epic", Model: tc.model, Effort: tc.effort})
 			if !slices.Equal(got, tc.want) {
 				t.Errorf("AgentArgs() = %v, want %v", got, tc.want)
 			}
@@ -88,7 +88,7 @@ func TestAgentArgs_ModelAndEffort(t *testing.T) {
 
 func TestAgentArgs_QueuedLaunchStartsLean(t *testing.T) {
 	t.Parallel()
-	args := AgentArgs(agent.AgentClaude, notARepo, "scratch", "epic", "", "", false)
+	args := AgentArgs(LaunchOptions{Kind: agent.AgentClaude, Cwd: notARepo, ScratchDir: "scratch", EpicName: "epic"})
 	launchtest.AssertLeanSettings(t, args)
 	denied := launchtest.AssertQueuedDenials(t, args)
 	for _, tool := range []string{"AskUserQuestion", "EnterPlanMode", "ExitPlanMode"} {
@@ -101,7 +101,7 @@ func TestAgentArgs_QueuedLaunchStartsLean(t *testing.T) {
 
 func TestAgentArgs_LeanSettingsSurviveBothRunners(t *testing.T) {
 	t.Parallel()
-	base := AgentArgs(agent.AgentClaude, notARepo, "scratch", "epic", "", "", false)
+	base := AgentArgs(LaunchOptions{Kind: agent.AgentClaude, Cwd: notARepo, ScratchDir: "scratch", EpicName: "epic"})
 	t.Run("headless", func(t *testing.T) {
 		launchtest.AssertLeanSettings(t, base)
 	})
@@ -122,11 +122,29 @@ func TestAgentArgs_LeanSettingsSurviveBothRunners(t *testing.T) {
 	})
 }
 
+func TestAgentArgs_CodexPassEnvAndExtraDirsReachTheArgs(t *testing.T) {
+	t.Parallel()
+	opts := LaunchOptions{Kind: agent.AgentCodex, Cwd: notARepo, ScratchDir: "scratch", EpicName: "epic"}
+	off := AgentArgs(opts)
+	opts.CodexPassEnv = true
+	if slices.Equal(off, AgentArgs(opts)) {
+		t.Errorf("args with CodexPassEnv = %v, want them to differ from without", off)
+	}
+	opts.ExtraDirs = []string{"/extra/dir"}
+	want := harness.CodexArgs(harness.CodexArgsInput{
+		WritableRoots: harness.CodexWritableRoots(notARepo, "scratch", filepath.Join("scratch", "epic"), "/extra/dir"),
+		PassEnv:       true,
+	})
+	if got := AgentArgs(opts); !slices.Equal(got, want) {
+		t.Errorf("AgentArgs() = %v, want %v", got, want)
+	}
+}
+
 // Every Queue agent launch (conflict and doctor agents included) keeps the
 // Codex question guard and never turns the question tool on.
 func TestAgentArgs_CodexKeepsTheQuestionGuard(t *testing.T) {
 	t.Parallel()
-	args := AgentArgs(agent.AgentCodex, notARepo, "scratch", "epic", "", "", false)
+	args := AgentArgs(LaunchOptions{Kind: agent.AgentCodex, Cwd: notARepo, ScratchDir: "scratch", EpicName: "epic"})
 	if slices.Contains(args, harness.CodexQuestionToolFlag) {
 		t.Errorf("args = %v, want no question tool flag", args)
 	}

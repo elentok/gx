@@ -2,7 +2,6 @@ package ticketsflow
 
 import (
 	"bytes"
-	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -41,7 +40,7 @@ type verifyPartDraft struct {
 }
 
 func newTicketsVerifyPartsCmd(d Deps) *cobra.Command {
-	var planPath, selectionPath string
+	var planPath, selectionPath, outDir string
 	var round int
 	var capStop bool
 	c := &cobra.Command{
@@ -50,9 +49,12 @@ func newTicketsVerifyPartsCmd(d Deps) *cobra.Command {
 		Long: `Pass --selection with a YAML stories list. Give each entry a story number
 in its story field. gx takes the scenario, counts, groups, and mock states
 from the Slice's retained round-one plan. --plan accepts a full plan with
-those fields supplied directly, including for a lone epic. gx reads the repo
-spec for the Design or lone epic, then tries spec.md in the epic's tracker
-directory. The selected stories need structured Verification entries.
+those fields supplied directly, including for a lone epic. gx uses the first
+spec that exists: (1) docs/specs in the cwd for the Design (or the epic when it
+has no Design); (2) spec.md in the Design's tracker directory, for a Slice;
+(3) spec.md in the epic's tracker directory; (4) the same docs/specs file in
+any other worktree of the repository. The selected stories need structured
+Verification entries.
 
 For a fix round, add finding and exactly one of fix_ticket or fix_commit to each
 story and give the next round number. A fix_ticket can be a local ID or an
@@ -63,7 +65,14 @@ For a cap stop, omit these fields, pass --cap-stop, and give the current round.
 
 The output is a YAML list. For each draft, use its slug, type, expected_context_window,
 and blocked_by with gx tickets add. Give the collect or lone ticket as --parent
-and pass the draft's body to --body.`,
+and pass the draft's body to --body.
+
+With --out-dir <dir>, gx creates the directory and writes one body-only file
+per draft (<slug>.md) plus index.yaml (slug, type, expected_context_window,
+blocked_by, body_file). Stdout then has one line per part: slug, type,
+expected_context_window, blocked_by (comma list, or - for none) and the body
+file path. Pass that file to --body. It refuses, writing nothing, when a file
+of the same name already exists in the directory.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			if (planPath == "") == (selectionPath == "") {
@@ -76,17 +85,18 @@ and pass the draft's body to --body.`,
 			if err != nil {
 				return err
 			}
-			return runVerifyParts(d, cwd, args[0], planPath, selectionPath, round, capStop, c.OutOrStdout())
+			return runVerifyParts(d, cwd, args[0], planPath, selectionPath, outDir, round, capStop, c.OutOrStdout())
 		},
 	}
 	c.Flags().StringVar(&planPath, "plan", "", "full YAML plan for the selected stories")
 	c.Flags().StringVar(&selectionPath, "selection", "", "YAML story selection from the retained round-one plan")
 	c.Flags().IntVar(&round, "round", 0, "round number to write in each part")
+	c.Flags().StringVar(&outDir, "out-dir", "", "write one body file per part plus index.yaml into this directory")
 	c.Flags().BoolVar(&capStop, "cap-stop", false, "write parts for unchecked stories in the current round")
 	return c
 }
 
-func runVerifyParts(d Deps, cwd, epicArg, planPath, selectionPath string, round int, capStop bool, w io.Writer) error {
+func runVerifyParts(d Deps, cwd, epicArg, planPath, selectionPath, outDir string, round int, capStop bool, w io.Writer) error {
 	target, err := resolveVerifyTarget(d, cwd, epicArg)
 	if err != nil {
 		return err
@@ -147,25 +157,10 @@ func runVerifyParts(d Deps, cwd, epicArg, planPath, selectionPath string, round 
 		}
 		drafts = append(drafts, draft)
 	}
+	if outDir != "" {
+		return writeVerifyPartFiles(outDir, drafts, w)
+	}
 	return yaml.NewEncoder(w).Encode(drafts)
-}
-
-func readFollowOnSpec(cwd string, target verifyTarget) ([]byte, string, error) {
-	epic := target.epic
-	if epic == "" || epic == "." || epic == ".." || strings.ContainsAny(epic, "/:\\") {
-		return nil, "", fmt.Errorf("invalid epic name %q", epic)
-	}
-	repoPath := ticketspec.SpecPath(cmp.Or(target.design, epic))
-	spec, err := os.ReadFile(filepath.Join(cwd, repoPath))
-	if !errors.Is(err, os.ErrNotExist) {
-		return spec, repoPath, err
-	}
-	trackerPath := filepath.Join(target.projectDir, epic, "spec.md")
-	spec, err = os.ReadFile(trackerPath)
-	if err != nil {
-		return nil, "", fmt.Errorf("read verify spec (tried %s and %s): %w", repoPath, trackerPath, err)
-	}
-	return spec, trackerPath, nil
 }
 
 func readVerifyPartsYAML(path string, out any) error {

@@ -38,7 +38,7 @@ func parseSize(s string) (int64, error) {
 
 // Apply returns the new file bytes, or a *Refusal and no bytes.
 func Apply(reg *registry.Registry, scope Scope, doc []byte, changes []Change) ([]byte, error) {
-	changes, _ = normaliseChanges(changes)
+	changes, _ = normaliseChanges(reg, changes)
 	for _, c := range changes {
 		if err := checkChange(reg, scope, doc, c); err != nil {
 			return nil, err
@@ -69,24 +69,22 @@ func Apply(reg *registry.Registry, scope Scope, doc []byte, changes []Change) ([
 	return out, nil
 }
 
-const (
-	agentRunnerKey = "agent-runner"
-	agentsEnvKey   = "agents.env"
-)
+const agentRunnerKey = "agent-runner"
 
 // normaliseChanges stores a removed agent-runner value (herdr) as auto, and
-// turns a write of an empty agents.env list into a removal. It returns the
-// warning when it changed a value, and never edits the caller's slice.
-func normaliseChanges(changes []Change) ([]Change, []string) {
+// turns a write of an empty env list (registry.TypeEnvList) into a removal. It
+// returns the warning when it changed a value, and never edits the caller's slice.
+func normaliseChanges(reg *registry.Registry, changes []Change) ([]Change, []string) {
 	var notices []string
 	out := append([]Change(nil), changes...)
 	for i, c := range out {
 		if c.Remove {
 			continue
 		}
-		if c.Key.String() == agentsEnvKey {
-			var list []string
-			if json.Unmarshal(c.Value, &list) == nil && c.Value[0] == '[' && len(list) == 0 {
+		if e, ok := reg.Lookup(c.Key); ok && e.Type == registry.TypeEnvList {
+			// a pointer tells a JSON null (nil) from an empty array
+			var list *[]string
+			if json.Unmarshal(c.Value, &list) == nil && list != nil && len(*list) == 0 {
 				out[i] = Change{Key: c.Key, Remove: true}
 			}
 			continue

@@ -40,6 +40,8 @@ type State struct {
 	KeychainExit int `json:"keychainExit"`
 	// StatusFails makes `auth status` print text that is not JSON.
 	StatusFails bool `json:"statusFails"`
+	// StatusHang holds `auth status` until the state clears it.
+	StatusHang bool `json:"statusHang,omitempty"`
 	// API is how the test request and the interactive turns end; empty means APIOK.
 	API string `json:"api"`
 	// AgentFail lists the tickets whose agents' turns fail; see SetAgentFail.

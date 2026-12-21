@@ -222,11 +222,11 @@ func TestSpendRange_GatewayCutEdgeBarsAreNeverMarkedAndStayOutOfTheBaseline(t *t
 	}
 	var w statsspend.Window
 	for _, c := range out.Windows {
-		if c.Gateway {
+		if c.Gateway != nil {
 			w = c
 		}
 	}
-	if !w.Gateway {
+	if w.Gateway == nil {
 		t.Fatal("no gateway window")
 	}
 	var spikes []float64

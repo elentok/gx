@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/elentok/gx/codexsession"
+	"github.com/elentok/gx/costfigures"
 	"github.com/elentok/gx/tickets/schema"
 )
 
@@ -94,25 +95,8 @@ func CodexRequestCost(r codexsession.Request) float64 {
 // CodexPricesRead is the date the Codex price rows were read.
 func CodexPricesRead() string { return codexPricesReadDate }
 
-// CodexRequestPrice is CodexRequestCostKinds in the type the usage follower of
-// codexsession takes.
-func CodexRequestPrice(r codexsession.Request) codexsession.RequestCost {
-	c := CodexRequestCostKinds(r)
-	cost := codexsession.RequestCost{
-		Input:      codexsession.KindPrice{Dollars: c.Costs.Input, Rate: c.Rates.Input},
-		CacheRead:  codexsession.KindPrice{Dollars: c.Costs.CacheRead, Rate: c.Rates.CacheRead},
-		CacheWrite: codexsession.KindPrice{Dollars: c.Costs.CacheWrite, Rate: c.Rates.CacheWrite5m},
-		Output:     codexsession.KindPrice{Dollars: c.Costs.Output, Rate: c.Rates.Output},
-		Long:       c.LongPrompt,
-	}
-	if c.Fallback {
-		cost.Row = c.Row
-	}
-	return cost
-}
-
 // CodexRequestCostKinds prices one Codex request per token kind.
-func CodexRequestCostKinds(r codexsession.Request) ReplyCost {
+func CodexRequestCostKinds(r codexsession.Request) costfigures.ReplyCost {
 	const perMTok = 1_000_000.0
 	price, fallback := codexPriceFor(r.Model)
 	rate := price.normal
@@ -123,14 +107,14 @@ func CodexRequestCostKinds(r codexsession.Request) ReplyCost {
 	write := rate.input * codexCacheWriteFactor
 	// Codex input includes the cached and written tokens.
 	uncached := max(r.Input-r.Cached-r.Written, 0)
-	return ReplyCost{
-		Costs: KindCosts{
+	return costfigures.ReplyCost{
+		Costs: costfigures.KindCosts{
 			Input:      float64(uncached) * rate.input / perMTok,
 			CacheRead:  float64(r.Cached) * rate.cached / perMTok,
 			CacheWrite: float64(r.Written) * write / perMTok,
 			Output:     float64(r.Output) * rate.output / perMTok,
 		},
-		Rates:      KindRates{Input: rate.input, CacheRead: rate.cached, CacheWrite5m: write, Output: rate.output},
+		Rates:      costfigures.KindRates{Input: rate.input, CacheRead: rate.cached, CacheWrite5m: write, Output: rate.output},
 		LongPrompt: long,
 		Fallback:   fallback,
 		Row:        price.model,

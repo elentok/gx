@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/testutil/bindir"
 )
 
 // The servertest harness runs this test binary as its session holder;
@@ -33,16 +34,8 @@ var gxBinDir string
 // builds it once), or builds gx once into a temp dir the cleanup removes.
 func prepareGxBin() (func(), error) {
 	if dir := os.Getenv("GX_TEST_FIXTURE_BIN_DIR"); dir != "" {
-		if !filepath.IsAbs(dir) {
-			return nil, fmt.Errorf("GX_TEST_FIXTURE_BIN_DIR must be an absolute path: %q", dir)
-		}
-		gx := filepath.Join(dir, "gx")
-		info, err := os.Stat(gx)
-		if err != nil {
-			return nil, fmt.Errorf("GX_TEST_FIXTURE_BIN_DIR: %w", err)
-		}
-		if !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
-			return nil, fmt.Errorf("GX_TEST_FIXTURE_BIN_DIR: %q is not an executable file", gx)
+		if err := bindir.CheckBinDir(dir, "gx"); err != nil {
+			return nil, err
 		}
 		gxBinDir = dir
 		return func() {}, nil

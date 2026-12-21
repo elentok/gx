@@ -296,18 +296,47 @@ type FolderAccess struct {
 	// OpenRestricted opens the folder restricted, and refuses a trust dialog:
 	// its Enter saves the repository as trusted.
 	OpenRestricted bool
-	opened         bool
+	// Now is the clock; nil reads the wall clock.
+	Now       func() time.Time
+	sent      int
+	lastEnter time.Time
+}
+
+// FolderAccessRepeat spaces the Enters of one restricted dialog, so Codex
+// can read input after a dropped one.
+const FolderAccessRepeat = 500 * time.Millisecond
+
+// FolderAccessMaxEnters caps the Enters sent at one restricted dialog.
+const FolderAccessMaxEnters = 5
+
+// FolderAccessBlock names a launch held at the Folder access dialog. A reader
+// that sees it knows `gx claude doctor` is no help.
+const FolderAccessBlock = "codex is held at the Folder access dialog (Open restricted)"
+
+// Holds reports whether s is the restricted dialog that this launch answers,
+// still up.
+func (f *FolderAccess) Holds(s Startup) bool {
+	return f.OpenRestricted && s.Dialog == RestrictedDialog
 }
 
 // Answer is the part of s that gx types for this launch.
 func (f *FolderAccess) Answer(s Startup) (Startup, error) {
 	switch {
 	case s.Dialog == RestrictedDialog:
-		// Once: a repeat would land in the prompt after the dialog closed.
-		if !f.OpenRestricted || f.opened {
+		// The dialog is matched on the visible rows only, so a repeat cannot
+		// land in the prompt after the dialog closed.
+		if !f.OpenRestricted || f.sent >= FolderAccessMaxEnters {
 			return Startup{}, nil
 		}
-		f.opened = true
+		now := time.Now
+		if f.Now != nil {
+			now = f.Now
+		}
+		if f.sent > 0 && now().Sub(f.lastEnter) < FolderAccessRepeat {
+			return Startup{}, nil
+		}
+		f.sent++
+		f.lastEnter = now()
 	case s.Dialog == TrustDialog && f.OpenRestricted:
 		return Startup{}, errors.New("codex asks to trust the folder; gx does not answer, because that saves the repository as trusted")
 	}

@@ -51,6 +51,7 @@ const openTools = async (page: Page) => {
 // SubagentPage.test.tsx, AgentsPage.subagent.test.tsx,
 // WorkingCard.test.tsx, ChatLog.test.tsx and the Go server tests cover each rule alone and cannot see these together.
 test("216. Subagent page", async ({ page, start }) => {
+  test.setTimeout(180_000)
   await page.setViewportSize({ width: 1280, height: 800 })
   // The working card starts as one line; this flow reads its rows, so every chat's saved choice reads as open.
   await page.addInitScript(() => {

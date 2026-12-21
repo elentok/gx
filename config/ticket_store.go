@@ -3,7 +3,6 @@ package config
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 
@@ -134,7 +133,7 @@ const VCSNone = "none"
 func ReadProjectFile(projectDir string) (ProjectFile, error) {
 	path := filepath.Join(projectDir, ProjectFileName)
 	var pf ProjectFile
-	data, err := os.ReadFile(path)
+	data, err := readProjectBytes(path)
 	if err != nil {
 		return pf, err
 	}

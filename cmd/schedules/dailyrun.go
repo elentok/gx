@@ -49,7 +49,7 @@ func newDailyRun(d Deps) *cobra.Command {
 					return check.LoadSetup(tree, func() (json.RawMessage, error) { return nil, nil })
 				},
 				Check: func(ctx context.Context, tree string) (int, error) {
-					chk := exec.CommandContext(ctx, self, "check", "--full")
+					chk := exec.CommandContext(ctx, self, checkArgs(output)...)
 					chk.Dir, chk.Env, chk.Stdout, chk.Stderr = tree, d.Env.Env, out, out
 					chk.Cancel = func() error { return chk.Process.Signal(syscall.SIGTERM) }
 					chk.WaitDelay = 30 * time.Second
@@ -67,6 +67,17 @@ func newDailyRun(d Deps) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&output, "output", "", "link to this run's output, stored with a green run")
 	return cmd
+}
+
+// checkArgs is the child's `gx check` argv. The lock stamp sits beside the
+// run's output, where the scheduler reads it to leave the lock wait out of the
+// run limit.
+func checkArgs(output string) []string {
+	args := []string{"check", "--full"}
+	if output != "" {
+		args = append(args, "--lock-stamp", output+".lock")
+	}
+	return args
 }
 
 // exitCodeOf turns a finished command's error into its exit code; an error

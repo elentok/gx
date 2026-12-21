@@ -1,8 +1,7 @@
 import { Box } from "@chakra-ui/react"
-import { forwardRef } from "react"
+import { forwardRef, type ReactNode } from "react"
 import type { DiffComment } from "../generated/diffwire"
 import type { CommentMatch } from "./commentMatch"
-import { DiffHintBar } from "./DiffHintBar"
 
 export const NOT_IN_DIFF_TEXT = "Not in this diff"
 
@@ -16,15 +15,16 @@ function Item({
   match,
   ticketLabel,
   current,
+  jumping,
   onJump,
 }: {
   comment: DiffComment
   match: CommentMatch
   ticketLabel: string | undefined
   current: boolean
+  jumping: boolean
   onJump: (() => void) | undefined
 }) {
-  const jumping = onJump !== undefined
   return (
     <Box
       as="li"
@@ -67,24 +67,27 @@ function Item({
   )
 }
 
+type CommentListProps = {
+  comments: readonly DiffComment[]
+  matches: readonly CommentMatch[]
+  /** Ticket label of a Comment, shown on an Epic range. */
+  ticketLabel?: (c: DiffComment) => string | undefined
+  /** Drawn under the list, e.g. the list hints on the phone (the wide layout shows them in the card). */
+  footer?: ReactNode
+} & (
+  | { mode: "readonly"; onJump?: never; current?: never }
+  | { mode: "jump"; onJump: (index: number) => void; current: number }
+)
+
 /**
- * The Comment list (the `comment-list` part). With `onJump` unset it is read-only: its items are
- * plain list rows that nothing activates.
+ * The Comment list (the `comment-list` part). In `readonly` mode its items are plain list rows
+ * that nothing activates.
  */
-export const CommentList = forwardRef<
-  HTMLUListElement,
-  {
-    comments: readonly DiffComment[]
-    matches: readonly CommentMatch[]
-    /** Ticket label of a Comment, shown on an Epic range. */
-    ticketLabel?: (c: DiffComment) => string | undefined
-    current: number
-    onJump?: (index: number) => void
-    /** Draw the list hints under the list (the phone); the wide layout shows them in the card. */
-    hints?: boolean
-  }
->(function CommentList({ comments, matches, ticketLabel, current, onJump, hints = true }, ref) {
-  const jumping = onJump !== undefined
+export const CommentList = forwardRef<HTMLUListElement, CommentListProps>(function CommentList(
+  { comments, matches, ticketLabel, current, onJump, footer, mode },
+  ref,
+) {
+  const jumping = mode === "jump"
   return (
     <Box
       data-mock-part="comment-list"
@@ -125,11 +128,12 @@ export const CommentList = forwardRef<
             match={matches[i] ?? { kind: "pending" }}
             ticketLabel={ticketLabel?.(c)}
             current={jumping && i === current}
+            jumping={jumping}
             onJump={onJump && (() => onJump(i))}
           />
         ))}
       </Box>
-      {jumping && hints && <DiffHintBar mode="list" testId="comment-list-hints" />}
+      {footer}
     </Box>
   )
 })

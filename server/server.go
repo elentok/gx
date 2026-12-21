@@ -621,11 +621,12 @@ func New(cfg Config) (*Server, error) {
 	s.diffComments = diffcomments.Open(cfg.StateDir)
 	s.archive = newArchive(s)
 	s.sessions.Maps.OnDesignStart = members{s}.clearHold
-	s.sessions.OnSessionGone = func(id string, removed bool) {
-		members{s}.dropSessionMember(id, removed)
+	s.sessions.OnSessionGone = func(id string) {
+		members{s}.dropSessionMember(id)
 		sessprompt.ForgetSession(s.prompt, id)
 		s.webAttach.Forget(id)
 	}
+	s.sessions.OnSessionRemoved = members{s}.clearSessionStar
 	s.designs.GiveSessions(s.sessions)
 	s.diff = diff.New(diff.Deps{
 		TicketStore: cfg.TicketStore, Epics: s.projects.EpicsWithArchived,

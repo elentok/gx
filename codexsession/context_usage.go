@@ -1,6 +1,10 @@
 package codexsession
 
-import "encoding/json"
+import (
+	"encoding/json"
+
+	"github.com/elentok/gx/costfigures"
+)
 
 // TokenBreakdown is Codex's reported usage. Cached input and cache writes are
 // subsets of input, and reasoning is a subset of output. Never add them twice.
@@ -48,7 +52,7 @@ func ReadContextUsage(path string) (ContextUsage, error) {
 // usageState builds a ContextUsage one rollout line at a time.
 type usageState struct {
 	result       ContextUsage
-	priceRequest func(Request) RequestCost
+	priceRequest func(Request) costfigures.ReplyCost
 	requests     requestCounter
 	// previous is the signature of the last request reading.
 	previous string
@@ -81,7 +85,7 @@ func (s *usageState) add(line usageLine) {
 		}
 		if r, grew := s.requests.advance(info.Total, prompt); grew {
 			cost := s.priceRequest(r)
-			s.result.EstimatedCost += cost.Total()
+			s.result.EstimatedCost += cost.Costs.Total()
 			s.result.Cost.add(r, cost)
 		}
 	}

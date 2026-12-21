@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/config"
+	"github.com/elentok/gx/config/agentenv"
 	"github.com/elentok/gx/osnotify"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/storecommit"
@@ -70,6 +71,9 @@ type Holder struct {
 	// the latest web save's reload, which the watcher must not reload again.
 	// Both guarded by mu.
 	lastRead, webSaved []byte
+	// loggedSkipped is the skipped server.tab-env list the last reload logged,
+	// so an unchanged file does not log it again. Guarded by mu.
+	loggedSkipped []agentenv.Skipped
 }
 
 // ownWrite reports whether data is what a web save just wrote and reloaded.

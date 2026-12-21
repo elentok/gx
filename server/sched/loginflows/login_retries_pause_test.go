@@ -170,16 +170,29 @@ func TestClaudeLoginHoldPausesTheParentOfAMergeConflictAgentAfterThreeFailedTrie
 		t.Fatalf("retry: %+v, %v", res, err)
 	}
 
-	// Not root-completed: the stale child stays paused for repair. The branch is
-	// deleted last by a merge.
-	servertest.WaitState(t, rigs.DetectWait, "01 to be merged", func() (bool, string) {
-		branches := ff.Git(t, "branch", "--list", "ralph-loop/*")
-		return strings.TrimSpace(branches) == "", branches
-	})
+	// gx cancels the stale child, so the epic can complete.
+	servertest.WaitForEvent(ctx, t, evs, wire.EventRootCompleted, "")
 	ff.AssertMerged(t, "01")
 	if n := resolvers.Load(); n != 2 {
 		t.Fatalf("merge-conflict agents = %d, want a new one after Retry", n)
 	}
+	first := servertest.ReadFile(t, conflictChildFile(t, ff.Issues, "01a"))
+	if !strings.Contains(first, "status: cancelled") || !strings.Contains(first, "## Resolution") || !strings.Contains(first, "gx replaced") {
+		t.Errorf("first conflict child is not cancelled with a replaced note:\n%s", first)
+	}
+	if second := servertest.ReadFile(t, conflictChildFile(t, ff.Issues, "01b")); !strings.Contains(second, "status: done") {
+		t.Errorf("second conflict child is not done:\n%s", second)
+	}
+}
+
+// conflictChildFile is the conflict-resolution ticket file with the given id.
+func conflictChildFile(t *testing.T, dir, id string) string {
+	t.Helper()
+	paths, err := filepath.Glob(filepath.Join(dir, id+"-*.md"))
+	if err != nil || len(paths) != 1 {
+		t.Fatalf("conflict child %s files = %v (%v), want one", id, paths, err)
+	}
+	return paths[0]
 }
 
 // ticketFiles is the epic's tickets, without the logs written beside them.

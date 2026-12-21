@@ -1,6 +1,6 @@
 import { createMemoryRouter, RouterProvider } from "react-router"
 import { ConnectionContext } from "../connection"
-import type { Window } from "../generated/server"
+import type { GatewayHead, Window } from "../generated/server"
 import { appRoutes } from "../routes"
 import { renderThemed } from "../ui/render"
 import { type Device, DeviceContext } from "../useWide"
@@ -26,8 +26,6 @@ export const spendWindow = (over: Partial<Window> = {}): Window => ({
   reset_early: [],
   show_dollars: true,
   dollars: 0.31,
-  has_previous: false,
-  has_next: false,
   previous_start: 0,
   next_start: 0,
   no_reading: false,
@@ -35,7 +33,10 @@ export const spendWindow = (over: Partial<Window> = {}): Window => ({
 })
 
 /** A current monthly gateway period with a reading; `over` replaces any field. */
-export const gatewayWindow = (over: Partial<Window> = {}): Window =>
+export const gatewayWindow = (
+  over: Partial<Window> = {},
+  head: Partial<GatewayHead> = {},
+): Window =>
   spendWindow({
     limit_id: "gateway",
     start: hoursFromNow(-24 * 18),
@@ -46,15 +47,17 @@ export const gatewayWindow = (over: Partial<Window> = {}): Window =>
     bar_minutes: 1440,
     show_dollars: false,
     dollars: 0,
-    gateway: true,
-    gateway_period: "monthly",
-    gateway_used: 215.13,
-    gateway_limit: 250,
-    gateway_symbol: "$",
-    sample_at: new Date().toISOString(),
-    gx_total: 201.4,
-    has_share: true,
-    share: 94,
+    gateway: {
+      period: "monthly",
+      used: 215.13,
+      limit: 250,
+      symbol: "$",
+      sample_at: new Date().toISOString(),
+      total: 201.4,
+      has_share: true,
+      share: 94,
+      ...head,
+    },
     ...over,
   })
 

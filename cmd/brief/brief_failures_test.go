@@ -2,6 +2,7 @@ package brief
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -234,6 +235,68 @@ func TestBrief_FailuresFindsACheckLogTestByItsShortOrQualifiedName(t *testing.T)
 	}
 	if out, code = runBriefCmd(t, t.TempDir(), "failures", manyLog, "TestNope"); code != 2 || !strings.Contains(out, "and 2 more") || strings.Contains(out, "TestMany21") {
 		t.Errorf("many names: exit = %d, out:\n%s", code, out)
+	}
+}
+
+func TestBrief_FailuresAcceptsTheNameFormsGxCheckPrints(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	log := filepath.Join(dir, "forms.log")
+	testutil.WriteFile(t, dir, "forms.log", "FAIL go-test: 3 failed in 1s\n"+
+		"example.com/m/server\n  TestRepeat (x3) a_test.go:9\n        a_test.go:9: again\n  TestX\n        a_test.go:1: x\n"+
+		"example.com/m/other\n  TestOtherThing\n        b_test.go:2: other\n")
+	cases := []struct{ name, test, want string }{
+		{"heading suffix", "TestRepeat (x3) a_test.go:9", "again"},
+		{"count only", "TestRepeat (x3)", "again"},
+		{"package last element", "server.TestX", "a_test.go:1: x"},
+		{"unique prefix", "TestOth", "b_test.go:2: other"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			out, code := runBriefCmd(t, t.TempDir(), "failures", log, tc.test)
+			if code != 1 || !strings.Contains(out, "1 failed") || !strings.Contains(out, tc.want) {
+				t.Errorf("exit = %d, want one failure with %q:\n%s", code, tc.want, out)
+			}
+		})
+	}
+	out, code := runBriefCmd(t, t.TempDir(), "failures", log, "Test")
+	if code != 2 || !strings.Contains(out, "example.com/m/server.TestX") || !strings.Contains(out, "example.com/m/other.TestOtherThing") {
+		t.Errorf("ambiguous prefix: exit = %d, out:\n%s", code, out)
+	}
+}
+
+func TestBrief_FailuresReadsTheFullPerToolLogOfACheckLogFailure(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	testutil.WriteFile(t, dir, "go.mod", "module example.com/tiny\n\ngo 1.21\n")
+	testutil.WriteFile(t, dir, "a_test.go", "package tiny\n\nimport \"testing\"\n\n"+
+		"func TestBig(t *testing.T) {\n\tfor i := 0; i < 40; i++ {\n\t\tt.Errorf(\"detail line %d\", i)\n\t}\n}\n")
+	runOut, _ := runBriefCmd(t, dir, "go-test", "./...")
+	full := lastLine(runOut)
+
+	check := "FAIL go-test: 1 failed in 1s\nexample.com/tiny\n  TestBig a_test.go:7\n"
+	for i := range 31 {
+		check += fmt.Sprintf("        a_test.go:7: detail line %d\n", i)
+	}
+	check += "        [9 more lines cut, search the log: " + full + "]\n" + full + "\n"
+	testutil.WriteFile(t, dir, "check.log", check)
+	checkLog := filepath.Join(dir, "check.log")
+
+	out, code := runBriefCmd(t, dir, "failures", checkLog, "TestBig")
+	if code != 1 || strings.Contains(out, "lines cut") || !strings.Contains(out, "detail line 39") {
+		t.Errorf("want the untrimmed text: exit = %d:\n%s", code, out)
+	}
+	if !strings.Contains(out, "re-run only the failing tests") {
+		t.Errorf("rerun line lost:\n%s", out)
+	}
+
+	if err := os.Remove(full); err != nil {
+		t.Fatal(err)
+	}
+	out, code = runBriefCmd(t, dir, "failures", checkLog, "TestBig")
+	if code != 1 || !strings.Contains(out, "9 more lines cut") || strings.Contains(out, "detail line 39") {
+		t.Errorf("want the trimmed fallback: exit = %d:\n%s", code, out)
 	}
 }
 

@@ -462,6 +462,8 @@ export function useEpicActions(
   onChanged: () => void,
   /** Registry ids the calling page never lists. */
   pageHidden: string[] = [],
+  /** The joined card this page is the second address of: only its star (and the workspace Unstar needs) is read. */
+  joinedCard?: EpicListRow,
 ) {
   const { workspaces } = useWorkspaces(useConnectionContext())
   const navigate = useNavigate()
@@ -475,9 +477,10 @@ export function useEpicActions(
         key: address,
         name: slugOf(address),
         surface: "page",
-        workspace: card?.workspace,
+        // Unstar is offered to a workspace member only, so a starred joined card lends its workspace.
+        workspace: card ? card.workspace : joinedCard?.starred ? joinedCard.workspace : undefined,
         held: card?.section === SectionOnHold,
-        starred: card?.starred,
+        starred: (card ?? joinedCard)?.starred,
         holdRefusal: card ? card.hold_refusal : detail.queued ? HoldQueuedText : undefined,
         prUrl: prLink,
         archived: !!detail.archived_at,
@@ -700,7 +703,9 @@ function EpicPageBody({
   useEffect(() => {
     if (unread) void postEpicMarkSeen(address).catch(() => {})
   }, [unread, address])
-  const page = useEpicActions(address, detail, card, refetch)
+  // A Starred Design's star lives on the Design key, so its Slice page reads only the star from the joined card.
+  const starred = (card ?? joinedCard)?.starred
+  const page = useEpicActions(address, detail, card, refetch, [], joinedCard)
 
   return (
     <FileLinkProvider base={{ project: address.split(":")[0] }}>
@@ -715,7 +720,7 @@ function EpicPageBody({
           <PageHeader
             title={name}
             icon={<PageIcon kind="epic" />}
-            inline={!readOnly && card?.starred ? <StarMark /> : undefined}
+            inline={!readOnly && starred ? <StarMark /> : undefined}
             subtitle={
               <>
                 <StatsLine detail={detail} now={now} designLive={designLive} />

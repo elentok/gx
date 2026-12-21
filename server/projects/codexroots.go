@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 
+	"github.com/elentok/gx/check"
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/gocachegate"
 	"github.com/elentok/gx/harness"
@@ -31,6 +32,13 @@ func (p *Registry) CodexRoots(fromProject string, envOverrides ...string) []stri
 	if stateDir, err := dirs.StateDir(); err == nil {
 		if err := gocachegate.EnsureLock(stateDir); err != nil && p.log != nil {
 			p.log.Warn("prepare Go build cache lock for Codex", "err", err)
+		}
+		if err := check.EnsureFullLockFiles(stateDir); err != nil {
+			if p.log != nil {
+				p.log.Warn("prepare check lock files for Codex", "err", err)
+			}
+		} else {
+			roots = append(roots, check.WaitingDir(stateDir))
 		}
 	}
 	roots = append(roots, goCacheRoots(dirs)...)

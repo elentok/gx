@@ -22,6 +22,7 @@ import { channelOn } from "./channelOn"
 import { CountChip, Group, GroupBlock, SearchBox } from "./parts"
 import { DEV_FRONTEND_KEY } from "../dev"
 import { DevFrontendRow } from "./DevFrontendRow"
+import { isCardGroup } from "./controls"
 import { SettingsRow, type WriteSetting } from "./SettingsRow"
 import { ChecksEditor } from "./ChecksEditor"
 import { ModelsTable } from "./ModelsTable"
@@ -473,11 +474,7 @@ function SectionRows({
             changed={g.entries.filter(isChanged).length}
             dimmed={channel !== undefined && !channelOn(entries, channel)}
             part={
-              channel
-                ? "channel-settings"
-                : g.entries.some((e) => e.key === "agents.env")
-                  ? "settings-card"
-                  : undefined
+              channel ? "channel-settings" : isCardGroup(g.entries) ? "settings-card" : undefined
             }
           >
             {g.table ? (

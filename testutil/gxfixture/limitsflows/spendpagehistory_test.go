@@ -16,7 +16,7 @@ func stepBack(t *testing.T, r *running, id string) []statsspend.Window {
 	t.Helper()
 	w := window(t, r.spend(t), id)
 	out := []statsspend.Window{w}
-	for w.HasPrevious && len(out) < 200 {
+	for w.PreviousStart != 0 && len(out) < 200 {
 		w = window(t, r.spend(t, "--step", stepArg(id, w.PreviousStart)), id)
 		out = append(out, w)
 	}
@@ -33,8 +33,8 @@ func TestSpendPageHistory_Claude5hStepsBackThroughTheCutWindow(t *testing.T) {
 	if len(ws) < 4 {
 		t.Fatalf("got %d windows stepping back, want the current one, B, A and older ones", len(ws))
 	}
-	if ws[0].HasNext || !ws[0].HasPrevious {
-		t.Errorf("current window has_next=%v has_previous=%v, want false and true", ws[0].HasNext, ws[0].HasPrevious)
+	if ws[0].NextStart != 0 || ws[0].PreviousStart == 0 {
+		t.Errorf("current window next_start=%d previous_start=%d, want 0 and non-zero", ws[0].NextStart, ws[0].PreviousStart)
 	}
 
 	var cut *statsspend.Window
@@ -60,8 +60,8 @@ func TestSpendPageHistory_Claude5hStepsBackThroughTheCutWindow(t *testing.T) {
 
 	// Next from the cut window comes back to the one it was reached from.
 	back := window(t, r.spend(t, "--step", stepArg(id, cut.Start.Unix())), id)
-	if !back.Start.Equal(cut.Start) || !back.HasNext {
-		t.Errorf("step to %v gave start %v has_next=%v", cut.Start, back.Start, back.HasNext)
+	if !back.Start.Equal(cut.Start) || back.NextStart == 0 {
+		t.Errorf("step to %v gave start %v next_start=%d", cut.Start, back.Start, back.NextStart)
 	}
 	if w := window(t, r.spend(t, "--step", stepArg(id, cut.NextStart)), id); w.Start.Unix() != cut.NextStart {
 		t.Errorf("next_start %d reached start %v", cut.NextStart, w.Start)
@@ -69,8 +69,8 @@ func TestSpendPageHistory_Claude5hStepsBackThroughTheCutWindow(t *testing.T) {
 
 	// The oldest windows are back-to-back with no reading.
 	last := ws[len(ws)-1]
-	if !last.NoReading || last.HasPrevious {
-		t.Errorf("oldest window no_reading=%v has_previous=%v, want true and false", last.NoReading, last.HasPrevious)
+	if !last.NoReading || last.PreviousStart != 0 {
+		t.Errorf("oldest window no_reading=%v previous_start=%d, want true and 0", last.NoReading, last.PreviousStart)
 	}
 	for _, w := range ws {
 		if w.NoReading && w.ShowDollars {
@@ -85,11 +85,11 @@ func TestSpendPageHistory_Claude5hStepsBackThroughTheCutWindow(t *testing.T) {
 	if len(wk) < 2 {
 		t.Fatalf("got %d claude weekly windows, want the current one and older ones", len(wk))
 	}
-	if first := wk[1]; first.Total <= 0 || !first.HasNext {
-		t.Errorf("older weekly window total=%v has_next=%v, want the spend of its days and a Next", first.Total, first.HasNext)
+	if first := wk[1]; first.Total <= 0 || first.NextStart == 0 {
+		t.Errorf("older weekly window total=%v next_start=%d, want the spend of its days and a Next", first.Total, first.NextStart)
 	}
-	if oldest := wk[len(wk)-1]; oldest.HasPrevious || !oldest.NoReading {
-		t.Errorf("oldest weekly window has_previous=%v no_reading=%v, want false and true", oldest.HasPrevious, oldest.NoReading)
+	if oldest := wk[len(wk)-1]; oldest.PreviousStart != 0 || !oldest.NoReading {
+		t.Errorf("oldest weekly window previous_start=%d no_reading=%v, want 0 and true", oldest.PreviousStart, oldest.NoReading)
 	}
 }
 

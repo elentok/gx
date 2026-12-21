@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -49,7 +50,10 @@ func (h *Holder) reloadLocked() (wire.ReloadResult, func()) {
 		return refuseReload(wire.ReasonReloadUnavailable, "this server has no config file to reload"), nil
 	}
 	data, skipped, err := config.ReadMigratedForServer(h.opts.ConfigPath)
-	logSkippedTabEnv(h.opts.Log, skipped)
+	if !slices.Equal(skipped, h.loggedSkipped) {
+		logSkippedTabEnv(h.opts.Log, skipped)
+	}
+	h.loggedSkipped = skipped
 	if errors.Is(err, fs.ErrNotExist) {
 		return refuseReload(wire.ReasonConfigMissing, "config file "+h.opts.ConfigPath+" does not exist; settings unchanged"), nil
 	}

@@ -23,16 +23,25 @@ const claudeGuardSettings = `{"syncClaudeAiSkills":false,"disableClaudeAiConnect
 const loopDisallowedTools = agentrunner.LoopDisallowedTools + ",CronCreate,CronDelete,CronList,RemoteTrigger,EnterWorktree,ExitWorktree" +
 	",ReportFindings,ListAgents,Agent(Plan),Agent(claude-code-guide),Agent(statusline-setup)"
 
-// AgentArgs is the launch argument list for agent. codexPassEnv is for Codex alone. cwd is the agent's
-// worktree; extraDirs are further writable dirs for a Codex sandbox. Claude
-// ignores both.
-func AgentArgs(kind agent.AgentKind, cwd, scratchDir, epicName, model, effort string, codexPassEnv bool, extraDirs ...string) []string {
-	if kind == agent.AgentCodex {
-		extra := append([]string{scratchDir, filepath.Join(scratchDir, epicName)}, extraDirs...)
+// LaunchOptions is the input of AgentArgs. CodexPassEnv is for Codex alone. Cwd
+// is the agent's worktree; ExtraDirs are further writable dirs for a Codex
+// sandbox. Claude ignores all three.
+type LaunchOptions struct {
+	Kind                                     agent.AgentKind
+	Cwd, ScratchDir, EpicName, Model, Effort string
+	CodexPassEnv                             bool
+	ExtraDirs                                []string
+}
+
+// AgentArgs is the launch argument list for opts.Kind.
+func AgentArgs(opts LaunchOptions) []string {
+	model, effort := opts.Model, opts.Effort
+	if opts.Kind == agent.AgentCodex {
+		extra := append([]string{opts.ScratchDir, filepath.Join(opts.ScratchDir, opts.EpicName)}, opts.ExtraDirs...)
 		return harness.CodexArgs(harness.CodexArgsInput{
 			Model: model, Effort: effort,
-			WritableRoots: harness.CodexWritableRoots(cwd, extra...),
-			PassEnv:       codexPassEnv,
+			WritableRoots: harness.CodexWritableRoots(opts.Cwd, extra...),
+			PassEnv:       opts.CodexPassEnv,
 		})
 	}
 	args := []string{

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/codexsession"
+	"github.com/elentok/gx/costfigures"
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/internal/fixture"
 )
@@ -104,24 +105,24 @@ func TestCodexRequestCostKinds_AddUpAndExposeTheFacts(t *testing.T) {
 	tests := []struct {
 		name     string
 		request  codexsession.Request
-		costs    KindCosts
-		rates    KindRates
+		costs    costfigures.KindCosts
+		rates    costfigures.KindRates
 		long     bool
 		fallback bool
 		row      string
 	}{
 		{"normal", codexsession.Request{Model: "gpt-6.1-sol", Input: 1_000_000, Output: 100_000},
-			KindCosts{Input: 2, Output: 1}, KindRates{Input: 2, CacheRead: 0.10, CacheWrite5m: 2.50, Output: 10}, false, false, "gpt-6.1-sol"},
+			costfigures.KindCosts{Input: 2, Output: 1}, costfigures.KindRates{Input: 2, CacheRead: 0.10, CacheWrite5m: 2.50, Output: 10}, false, false, "gpt-6.1-sol"},
 		{"cached and written", codexsession.Request{Model: "gpt-6.1-sol", Input: 1_000_000, Cached: 100_000, Written: 300_000},
-			KindCosts{Input: 1.2, CacheRead: 0.01, CacheWrite: 0.75}, KindRates{Input: 2, CacheRead: 0.10, CacheWrite5m: 2.50, Output: 10}, false, false, "gpt-6.1-sol"},
+			costfigures.KindCosts{Input: 1.2, CacheRead: 0.01, CacheWrite: 0.75}, costfigures.KindRates{Input: 2, CacheRead: 0.10, CacheWrite5m: 2.50, Output: 10}, false, false, "gpt-6.1-sol"},
 		{"long prompt", codexsession.Request{Model: "gpt-6.1-sol", Prompt: 300_000, Input: 1_000_000, Written: 1_000_000},
-			KindCosts{CacheWrite: 5}, KindRates{Input: 4, CacheRead: 0.20, CacheWrite5m: 5, Output: 15}, true, false, "gpt-6.1-sol"},
+			costfigures.KindCosts{CacheWrite: 5}, costfigures.KindRates{Input: 4, CacheRead: 0.20, CacheWrite5m: 5, Output: 15}, true, false, "gpt-6.1-sol"},
 		{"cached and written above input", codexsession.Request{Model: "gpt-6.1-sol", Input: 100_000, Cached: 1_000_000},
-			KindCosts{CacheRead: 0.10}, KindRates{Input: 2, CacheRead: 0.10, CacheWrite5m: 2.50, Output: 10}, false, false, "gpt-6.1-sol"},
+			costfigures.KindCosts{CacheRead: 0.10}, costfigures.KindRates{Input: 2, CacheRead: 0.10, CacheWrite5m: 2.50, Output: 10}, false, false, "gpt-6.1-sol"},
 		{"unknown version", codexsession.Request{Model: "gpt-7-astra", Input: 1_000_000},
-			KindCosts{Input: 8}, KindRates{Input: 8, CacheRead: 0.40, CacheWrite5m: 10, Output: 40}, false, true, "gpt-6.2-astra"},
+			costfigures.KindCosts{Input: 8}, costfigures.KindRates{Input: 8, CacheRead: 0.40, CacheWrite5m: 10, Output: 40}, false, true, "gpt-6.2-astra"},
 		{"no model", codexsession.Request{Input: 1_000_000},
-			KindCosts{Input: 2}, KindRates{Input: 2, CacheRead: 0.10, CacheWrite5m: 2.50, Output: 10}, false, true, "gpt-6.2-sol"},
+			costfigures.KindCosts{Input: 2}, costfigures.KindRates{Input: 2, CacheRead: 0.10, CacheWrite5m: 2.50, Output: 10}, false, true, "gpt-6.2-sol"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

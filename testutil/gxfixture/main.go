@@ -376,8 +376,20 @@ var (
 
 // waitListening dials the unix socket until something accepts, the server
 // exits, ctx ends or readyLimit passes.
-func waitListening(ctx context.Context, socket string, exited <-chan error) error {
-	deadline := time.Now().Add(readyLimit)
+// sleepOrDone waits step, or returns early with the server's exit error or
+// ctx's error.
+func sleepOrDone(ctx context.Context, exited <-chan error, step time.Duration) error {
+	select {
+	case err := <-exited:
+		return fmt.Errorf("server exited before it answered: %v", err)
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(step):
+		return nil
+	}
+}
+
+func waitListening(ctx context.Context, socket string, exited <-chan error, deadline time.Time) error {
 	for time.Now().Before(deadline) {
 		select {
 		case err := <-exited:
@@ -390,12 +402,8 @@ func waitListening(ctx context.Context, socket string, exited <-chan error) erro
 			_ = conn.Close()
 			return nil
 		}
-		select {
-		case err := <-exited:
-			return fmt.Errorf("server exited before it answered: %v", err)
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(readyStep):
+		if err := sleepOrDone(ctx, exited, readyStep); err != nil {
+			return err
 		}
 	}
 	return fmt.Errorf("server did not answer within %s", readyLimit)
@@ -406,11 +414,11 @@ func waitListening(ctx context.Context, socket string, exited <-chan error) erro
 // that read is retried briefly.
 func (f *fixture) waitReady(ctx context.Context, exited <-chan error) (webURL, setupCode string, err error) {
 	sock := server.SocketPath(f.stateD)
-	if err := waitListening(ctx, sock, exited); err != nil {
+	deadline := time.Now().Add(readyLimit)
+	if err := waitListening(ctx, sock, exited, deadline); err != nil {
 		return "", "", err
 	}
 	cl := apiclient.New(sock)
-	deadline := time.Now().Add(readyLimit)
 	for time.Now().Before(deadline) {
 		if h, herr := cl.Handshake(ctx); herr == nil && h.WebURL != "" {
 			if wi, werr := cl.Web.Info(ctx); werr == nil && !wi.Refused && wi.SetupCode != "" {
@@ -421,12 +429,8 @@ func (f *fixture) waitReady(ctx context.Context, exited <-chan error) (webURL, s
 				return strings.TrimSuffix(plain, "/"), wi.SetupCode, nil
 			}
 		}
-		select {
-		case err := <-exited:
-			return "", "", fmt.Errorf("server exited before it answered: %v", err)
-		case <-ctx.Done():
-			return "", "", ctx.Err()
-		case <-time.After(readyStep):
+		if err := sleepOrDone(ctx, exited, readyStep); err != nil {
+			return "", "", err
 		}
 	}
 	return "", "", fmt.Errorf("server gave no web URL and Setup code within %s", readyLimit)

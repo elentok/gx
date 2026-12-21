@@ -65,7 +65,10 @@ Before the first edit:
    command only when you need it.
 2. Write the seams down ([gx-tdd](../gx-tdd/SKILL.md)) and, from them, **list the files you will
    touch**. Skipping this turns a plan into a sequence of rediscoveries.
-3. Read exactly those files, once each.
+3. Every new test needs a red run on the old code before the change is written (or committed). On a
+   ticket with Test seams a `Red-first: no:` reason must start with `premise rejected`, `interrupted`
+   or `test-only`; gx refuses any other at `summary add`. Detail: [red run](#other-notes).
+4. Read exactly those files, once each.
 
 If the ticket has an `expected_context_window` field, check your file list against it before
 editing - budgets come from the ticket's prose and routinely undercount (one 40K/two-file estimate
@@ -99,13 +102,10 @@ Then, while working:
 - **Delegate any survey wider than ~3 files** to a subagent - you keep the conclusion, not the file
   dumps. After starting it, wait as
   [Skill conventions](../gx-local-tracker.md#skill-conventions) says.
-- **Change any file with a file edit (Edit) or file write (Write), never a shell command** (python/sed heredocs, `cat >`,
-  `cat >>`, `sed -i`). This covers scratch files and ticket bodies too: write the file first, then
-  use it. The guard hook rejects these calls, and a batched call may be half-applied by then. A
-  heredoc that hangs is invisible; a file edit that fails says why.
-- **Never run a command that can read stdin**: give `rg`/`grep` an explicit path (`rg foo .`),
-  never a bare `cat`. Stdin never closes here, so it hangs forever. In a shell loop that reads
-  files, redirect with `</dev/null`.
+- **Follow the [Shell rules](../gx-shell-rules.md)**: change files with Edit or Write (scratch files
+  and ticket bodies too), never pipe `gx brief`/`gx check`, give `rg` a path. A batched refused call
+  may be half-applied. Never run a bare `cat` or any command that reads stdin; in a shell loop that
+  reads files, redirect with `</dev/null`.
 - **A WIP commit before a long background run is allowed.** The finishing commit still needs
   `gx check` first.
 - **Classifier "no verdict" error: retry the same command once.** If it fails again, report the
@@ -443,7 +443,9 @@ with Test seams the reason must start with `premise rejected`, `interrupted` or 
 the red run for the rest: any other partial red is refused, not recorded. In a Go project, once the change is already written,
 `gx brief go-test --against <target> -run '^TestX$' ./pkg` (`HEAD` while it is uncommitted) runs your
 changed tests on the old code: exit 1 is the red run, if the output shows a failed assertion and not a
-build failure. Exit 2 is no verdict, for example when zero tests ran. Do not revert code by hand. The one exception is the temporary
+build failure. When it is only a build failure (the change adds symbols), write the test first against
+a stub (signature only, wrong or empty result) so an assertion fails, run it red, then write the real
+code. Exit 2 is no verdict, for example when zero tests ran. Do not revert or hand-break committed code. The one exception is the temporary
 break in the red run of a test-only flow ([E2e work](#e2e-work-one-order)).
 
 **Run the neighbours before `finished`.** Run the test packages that import the changed package, or

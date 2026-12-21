@@ -14,6 +14,7 @@ import {
   ClaudeSignInStateLocked,
   ClaudeSignInStateStarting,
   ClaudeSignInStateSuccess,
+  ReasonSignInSaved,
   type ClaudeSignIn,
   type ClaudeSignInResult,
 } from "../generated/claudelogin"
@@ -96,8 +97,16 @@ export function SignInDialog({ api, onClose }: { api: SignInApi; onClose: () => 
   }, [api, ask, watch])
   const connection = useConnectionContext()
   useRefetchOnEvents(connection, read)
-  // Any answer closes, "no-sign-in" included.
-  const cancel = () => api.cancel().then(onClose, (e: unknown) => setProblem(errorText(e)))
+  // Any answer closes, "no-sign-in" included, except "sign-in-saved": the login is saved and
+  // still being checked, so the dialog keeps watching until success.
+  const cancel = () =>
+    api.cancel().then(
+      (res) => {
+        if (res.refused && res.reason === ReasonSignInSaved) return
+        onClose()
+      },
+      (e: unknown) => setProblem(errorText(e)),
+    )
   const startAgain = useCallback(() => {
     watched.current = undefined
     setSignIn(undefined)

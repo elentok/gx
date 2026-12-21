@@ -73,7 +73,7 @@ func BuildVerifyTicketBodies(plan VerifyPlan, entries []VerifyEntry, spec, specP
 				own = []string{plan.Scenario}
 			}
 			for _, name := range own {
-				if name = strings.TrimSpace(name); name != "" && !slices.Contains(names, name) {
+				if name = strings.TrimSpace(name); name != "" && name != "none" && !slices.Contains(names, name) {
 					names = append(names, name)
 				}
 			}

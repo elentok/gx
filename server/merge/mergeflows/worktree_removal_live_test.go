@@ -30,7 +30,7 @@ func (f *schedFixture) sessionIn(ctx context.Context, t *testing.T, dir string) 
 	return res.Session.ID
 }
 
-// Large: a live session could lose its worktree, or an exited one could keep it forever, which needs a real session in a real worktree.
+// Large: a live session could lose its worktree through the merge (it must be kept and logged), and the settled removal must remove it once the session has exited, which needs a real session in a real worktree.
 func TestWorktreeRemoval_LiveSessionKeepsTheWorktreeUntilItStops(t *testing.T) {
 	t.Parallel()
 	f := newLiveWorkFixture(t)

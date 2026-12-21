@@ -32,7 +32,7 @@ const HARNESSES = ["Claude", "Codex"]
 
 const titleOf = (w: Window) =>
   w.gateway
-    ? `${w.harness} · ${w.gateway_period} gateway period`
+    ? `${w.harness} · ${w.gateway.period} gateway period`
     : `${w.harness} · ${windowLength(w)} window`
 
 const cardPart = (w: Window) =>
@@ -56,21 +56,23 @@ function sampleWhen(at: string | undefined, now: number): string {
 
 /** "gx counted $201.40 · 94%": the share is dropped when it cannot be told. */
 function gxCountedLine(w: Window): string {
-  const total = `${w.at_least ? "at least " : ""}${exactMoney(w.gx_total ?? 0)}`
-  if (!w.has_share) return `gx counted ${total}`
-  const pct = `${w.at_least ? "at least " : ""}${w.gateway_early ? "about " : ""}${w.share ?? 0}%`
-  return `gx counted ${total} · ${pct}${w.gateway_early ? " since early reset" : ""}`
+  const g = w.gateway
+  const total = `${w.at_least ? "at least " : ""}${exactMoney(g?.total ?? 0)}`
+  if (!g?.has_share) return `gx counted ${total}`
+  const pct = `${w.at_least ? "at least " : ""}${g.early ? "about " : ""}${g.share ?? 0}%`
+  return `gx counted ${total} · ${pct}${g.early ? " since early reset" : ""}`
 }
 
 function GatewayHead({ w }: { w: Window }) {
   const now = Date.now()
+  const g = w.gateway
   return (
     <Box mb="1">
-      {!w.no_gateway_reading && (
+      {!g?.no_reading && (
         <Text fontSize="30px" fontWeight="600" lineHeight="1.2">
-          {gatewayMoney(w.gateway_symbol, w.gateway_used ?? 0)}
+          {gatewayMoney(g?.symbol, g?.used ?? 0)}
           <Text as="span" fontSize="13px" fontWeight="400" color="text.dim">
-            {` of ${gatewayMoney(w.gateway_symbol, w.gateway_limit ?? 0)}${sampleWhen(w.span_end ?? w.sample_at, now)}`}
+            {` of ${gatewayMoney(g?.symbol, g?.limit ?? 0)}${sampleWhen(g?.span_end ?? g?.sample_at, now)}`}
           </Text>
         </Text>
       )}
@@ -89,7 +91,7 @@ function gatewayCountdown(secs: number): string {
 
 /** `short` is the phone line: the big amount above it already says "at least", and it must fit one row. */
 export function limitLine(w: Window, now: number, atLeast = false, short = false): string {
-  if (w.no_reading || w.no_gateway_reading) return "No limit reading"
+  if (w.no_reading || w.gateway?.no_reading) return "No limit reading"
   const head = `Limit at ${Math.round(w.percent)}%`
   if (w.percent <= 0) return head
   const secs = Math.max(0, Math.round((new Date(w.end as string).getTime() - now) / 1000))
@@ -99,9 +101,10 @@ export function limitLine(w: Window, now: number, atLeast = false, short = false
       : ` · ${atLeast ? "at least " : ""}${exactMoney(w.dollars)} per limit point`
     : ""
   // A past window (it has a next one) already reset.
-  const resets = w.has_next
-    ? ""
-    : ` · resets in ${w.gateway ? gatewayCountdown(secs) : formatDuration(secs)}`
+  const resets =
+    w.next_start !== 0
+      ? ""
+      : ` · resets in ${w.gateway ? gatewayCountdown(secs) : formatDuration(secs)}`
   return `${head}${resets}${perPoint}`
 }
 
@@ -120,7 +123,7 @@ function StepButtons({
       <Button
         emphasis="secondary"
         size="sm"
-        disabled={!w.has_previous}
+        disabled={w.previous_start === 0}
         onClick={() => onStep(w.limit_id, w.previous_start)}
       >
         Previous
@@ -128,7 +131,7 @@ function StepButtons({
       <Button
         emphasis="secondary"
         size="sm"
-        disabled={!w.has_next}
+        disabled={w.next_start === 0}
         onClick={() => onStep(w.limit_id, w.next_start)}
       >
         Next
@@ -136,7 +139,7 @@ function StepButtons({
       <Button
         emphasis="ghost"
         size="sm"
-        disabled={!w.has_next}
+        disabled={w.next_start === 0}
         onClick={() => onStep(w.limit_id, null)}
       >
         Current
@@ -454,7 +457,7 @@ function WindowCard({
             ? "The next gateway period starts when the gateway limit resets"
             : notOpenLine(w)}
         </Text>
-        {(w.has_previous || w.has_next) && <StepButtons w={w} onStep={onStep} />}
+        {(w.previous_start !== 0 || w.next_start !== 0) && <StepButtons w={w} onStep={onStep} />}
       </Card>
     )
   }

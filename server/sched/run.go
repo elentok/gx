@@ -26,6 +26,7 @@ import (
 	"github.com/elentok/gx/server/queue"
 	srvrecovery "github.com/elentok/gx/server/recovery"
 	"github.com/elentok/gx/server/runs"
+	answeredpkg "github.com/elentok/gx/server/sched/answered"
 	"github.com/elentok/gx/server/sched/rebaseguard"
 	"github.com/elentok/gx/server/sched/rebasenote"
 	"github.com/elentok/gx/server/wire"
@@ -79,7 +80,7 @@ func (l *Launcher) claim(root queue.RootRef, queued tickets.Address, t tickets.T
 	if err != nil {
 		return nil, fmt.Errorf("base for %s: %w", ticketAddr, err)
 	}
-	answered := AnsweredSession(t)
+	answered := answeredpkg.Session(t)
 	if storeDir, derr := l.Projects.Dir(ticket.Project); answered == "" && derr == nil {
 		answered = rebasenote.Session(storeDir, ticket, t) // a rebase-stopped ticket resumes its recorded session
 	}

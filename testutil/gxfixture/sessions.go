@@ -40,18 +40,11 @@ func sessionsOf(f *fixture) sessionSeeder { return sessionSeeder{f} }
 
 // seedSessions creates the scenario's sessions one at a time, in list order so
 // the session list keeps it, then settles them in waves: all at once, except a
-// fork, which settles after the wave of its parent. A scenario of two dozen
-// sessions waits out one session's start-up, not twenty-four.
+// session with a SettleAfter, which settles after the wave of that session. A
+// scenario of two dozen sessions waits out one session's start-up, not
+// twenty-four.
 func (f sessionSeeder) seedSessions(sc scenario) error {
-	var specs []sessionSpec
-	for _, s := range sc.Sessions {
-		// A Codex session cannot start while codex is off PATH, which is the
-		// state the missing-harness flows need.
-		if s.Harness == "codex" && !f.codex {
-			continue
-		}
-		specs = append(specs, s)
-	}
+	specs := skipUnavailable(sc.Sessions, f.codex)
 	waves, err := settleWaves(specs)
 	if err != nil {
 		return err
@@ -80,18 +73,36 @@ func (f sessionSeeder) seedSessions(sc scenario) error {
 	return f.seedDeadSessions(sc)
 }
 
+// skipUnavailable drops the sessions that cannot start: a Codex session while
+// codex is off PATH (the state the missing-harness flows need), and any session
+// that settles after a dropped one, transitively.
+func skipUnavailable(sc []sessionSpec, codex bool) []sessionSpec {
+	var out []sessionSpec
+	dropped := map[string]bool{}
+	for _, s := range sc {
+		if (s.Harness == "codex" && !codex) || (s.SettleAfter != "" && dropped[s.SettleAfter]) {
+			if s.Key != "" {
+				dropped[s.Key] = true
+			}
+			continue
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
 // settleWaves groups session indexes into settle waves, each in list order. A
-// session with no ForkOf is in wave 0; a fork is one wave after its parent. The
-// parent must be an earlier session in the list, else the error names it
-// (a Codex session skipped for a missing codex is not in the list).
+// session with no SettleAfter is in wave 0; any other is one wave after the
+// session it names. That session must be an earlier one in the list, else the
+// error names it.
 func settleWaves(sessions []sessionSpec) ([][]int, error) {
 	depth := make([]int, len(sessions))
 	var waves [][]int
 	for i, s := range sessions {
-		if s.ForkOf != "" {
-			p := slices.IndexFunc(sessions[:i], func(o sessionSpec) bool { return o.Key == s.ForkOf })
+		if s.SettleAfter != "" {
+			p := slices.IndexFunc(sessions[:i], func(o sessionSpec) bool { return o.Key == s.SettleAfter })
 			if p < 0 {
-				return nil, fmt.Errorf("session in %s forks %q, which is not an earlier seeded session", s.Project, s.ForkOf)
+				return nil, fmt.Errorf("session in %s settles after %q, which is not an earlier seeded session", s.Project, s.SettleAfter)
 			}
 			depth[i] = depth[p] + 1
 		}

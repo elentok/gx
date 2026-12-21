@@ -31,6 +31,7 @@ async function expandCard(scope: Page | Locator) {
 // order, marks, formats, tick, details and command alone and cannot see those. The group lifecycle is a server
 // rule, asserted by the Go tests of the assembler and readers.
 test("208. Task list", async ({ page, start }) => {
+  test.setTimeout(180_000)
   // Claude shape: the same list on the Design page and the Agents page.
   const fixture = await start("bg-progress", { shape: "claude" })
   const claude = (await sessions(fixture)).find((s) => s.harness !== "codex")!
@@ -98,6 +99,29 @@ test("208. Task list", async ({ page, start }) => {
   // Only the running subagent's file grows (bgtx agentID); the card's new call shows that the chat reloaded.
   // Twice: an event from the page's own load can carry the first call even with no watch.
   const surveyor = fixture.transcripts.claude.replace(/\.jsonl$/, "/subagents/agent-a5c0de01.jsonl")
+  // Each append makes the page reload its data (chat, snapshot, epics, ...), and a retry can land late.
+  // The tick check below counts requests, so it starts only after they have all finished and gone quiet.
+  // The page also posts its queued web-performance samples 10s after the last one (webPerf.ts IDLE_MS),
+  // and the reloads above queue some, so quiet means longer than that.
+  let inFlight = 0
+  let lastRequestAt = Date.now()
+  const touch = () => {
+    lastRequestAt = Date.now()
+  }
+  const done = (r: { url(): string }) => {
+    if (r.url().includes("/v1/")) {
+      inFlight--
+      touch()
+    }
+  }
+  page.on("request", (r) => {
+    if (r.url().includes("/v1/")) {
+      inFlight++
+      touch()
+    }
+  })
+  page.on("requestfinished", done)
+  page.on("requestfailed", done)
   for (const command of ["echo still-surveying", "echo surveying-more"]) {
     appendSubagentCall(surveyor, command)
     await expect(rowOf(page, "Survey the sessions code")).toContainText(command)
@@ -112,15 +136,21 @@ test("208. Task list", async ({ page, start }) => {
     await expect.poll(() => cell.textContent()).not.toBe(before)
   }
   const cell = elapsed(page, "Survey the sessions code")
-  let requests = 0
-  page.on("request", (r) => {
-    if (r.url().includes("/v1/")) requests++
-  })
+  await expect
+    .poll(() => inFlight === 0 && Date.now() - lastRequestAt > 12_000, { timeout: 80_000 })
+    .toBe(true)
+  const requests: string[] = []
+  const count = (r: { method(): string; url(): string }) => {
+    if (r.url().includes("/v1/"))
+      requests.push(`${r.method()} ${r.url()} +${Date.now() - lastRequestAt}ms`)
+  }
+  page.on("request", count)
   const t0 = await cell.textContent()
   await expect.poll(() => cell.textContent()).not.toBe(t0)
   const t1 = await cell.textContent()
   await expect.poll(() => cell.textContent()).not.toBe(t1)
-  expect(requests).toBe(0)
+  page.off("request", count)
+  expect(requests, "requests during two elapsed ticks").toEqual([])
 
   // 390px, the long command open, on both pages.
   await page.setViewportSize({ width: 390, height: 844 })

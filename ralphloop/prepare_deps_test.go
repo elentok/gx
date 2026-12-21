@@ -3,6 +3,7 @@ package ralphloop
 import (
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -185,6 +186,11 @@ func prepareDepsFixture(t *testing.T) (deps.Deps, *installRecorder, OneIteration
 		Ticket: tickets.Ticket{Identifier: "01"},
 	}
 	return d, rec, o
+}
+
+var epicPrepares = map[string]func(deps.Deps, OneIteration) error{
+	"iteration": func(d deps.Deps, o OneIteration) error { _, err := PrepareIteration(d, o); return err },
+	"feature":   func(d deps.Deps, o OneIteration) error { _, err := PrepareFeature(d, o); return err },
 }
 
 func TestPrepareIteration_InstallsOnlyInTheIterationWorktree(t *testing.T) {
@@ -416,13 +422,10 @@ func TestResume_NeverInstalls(t *testing.T) {
 }
 
 func TestPrepare_ReturnsTheInstallErrorUnwrapped(t *testing.T) {
-	prepares := map[string]func(deps.Deps, OneIteration) error{
-		"iteration": func(d deps.Deps, o OneIteration) error { _, err := PrepareIteration(d, o); return err },
-		"feature":   func(d deps.Deps, o OneIteration) error { _, err := PrepareFeature(d, o); return err },
-		"commitless": func(d deps.Deps, o OneIteration) error {
-			_, err := PrepareCommitless(d, o, "", "main")
-			return err
-		},
+	prepares := maps.Clone(epicPrepares)
+	prepares["commitless"] = func(d deps.Deps, o OneIteration) error {
+		_, err := PrepareCommitless(d, o, "", "main")
+		return err
 	}
 	for name, prepare := range prepares {
 		t.Run(name, func(t *testing.T) {
@@ -452,10 +455,7 @@ func TestPrepareIteration_LogsDepsInstalled(t *testing.T) {
 }
 
 func TestPrepare_RebasesAnExistingEpicBranchOntoTheBaseOnFirstAttach(t *testing.T) {
-	for name, prepare := range map[string]func(deps.Deps, OneIteration) error{
-		"iteration": func(d deps.Deps, o OneIteration) error { _, err := PrepareIteration(d, o); return err },
-		"feature":   func(d deps.Deps, o OneIteration) error { _, err := PrepareFeature(d, o); return err },
-	} {
+	for name, prepare := range epicPrepares {
 		t.Run(name, func(t *testing.T) {
 			d, _, o := prepareDepsFixture(t)
 			gitIn(t, o.RepoDir, "branch", o.Epic)
@@ -491,10 +491,7 @@ func TestPrepareFeature_LaunchesOnTheOldTipWhenTheFirstRunRebaseConflicts(t *tes
 }
 
 func TestPrepare_LeavesTheEpicBranchAloneOnceTheEpicHasRun(t *testing.T) {
-	for name, prepare := range map[string]func(deps.Deps, OneIteration) error{
-		"iteration": func(d deps.Deps, o OneIteration) error { _, err := PrepareIteration(d, o); return err },
-		"feature":   func(d deps.Deps, o OneIteration) error { _, err := PrepareFeature(d, o); return err },
-	} {
+	for name, prepare := range epicPrepares {
 		t.Run(name, func(t *testing.T) {
 			d, _, o := prepareDepsFixture(t)
 			gitIn(t, o.RepoDir, "branch", o.Epic)

@@ -8,7 +8,7 @@ import { frameButton, goto, sidebarKit, stillMotion } from "./sidebarKit"
 // hover and on a touch screen, Alt, the Chord box and its Leader key, a second machine following the star over the event
 // stream, and the star surviving a server restart. How a row renders is SidebarRows.test.tsx.
 // Part 2 steps (palette, page, carry-over, Archive) are added below the named steps.
-test("263. Starred rows", async ({ page, start, browser }) => {
+test("274. Starred rows", async ({ page, start, browser }) => {
   test.setTimeout(150_000)
   const fx = await start("workspaces", { reloads: 1 })
   await stillMotion(page)
@@ -481,13 +481,17 @@ test("263. Starred rows", async ({ page, start, browser }) => {
   })
 
   await test.step("a Design with a Slice epic stars the epic too; Unstar clears both", async () => {
-    // The Slice epic has no card or sidebar row here (the lists show the Design), and its page reads the star from a card.
+    // The Slice epic has no card or sidebar row (the lists show the Design); its page reads the star
+    // from the Design's joined card, and its menu's Unstar clears the Design's star.
     await goto(page, "#/epics")
     await expect(cardOf("ws-design").getByTestId("row-star")).toBeVisible()
     await expect(starOf(row("ws-design"))).toBeVisible()
-    await rowMenu("ws-design").click()
-    await menuFocused()
+    await goto(page, "#/e/demo:ws-design-impl")
+    await expect(titleStar).toBeVisible()
+    await page.getByTestId("page-header-actions").getByRole("button", nav("More actions")).click()
     await page.getByRole("menuitem", nav("Unstar")).click()
+    await expect(titleStar).toHaveCount(0)
+    await goto(page, "#/epics")
     await expect(starOf(row("ws-design"))).toHaveCount(0)
     await expect(cardOf("ws-design").getByTestId("row-star")).toHaveCount(0)
   })

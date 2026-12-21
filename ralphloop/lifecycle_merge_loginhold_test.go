@@ -3,6 +3,7 @@ package ralphloop
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/elentok/gx/ralphloop/merge"
 	"github.com/elentok/gx/ralphloop/worktree"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/schema"
 )
 
 // loggedOutLogin blocks until release; with reported set, only after a report.
@@ -127,7 +129,7 @@ func TestMergeBuilt_LoginHoldOfTheLockHolderDoesNotUseUpTheDeferCap(t *testing.T
 
 func TestMergeBuilt_HeldMergeLockUsesUpTheDeferCapOnlyWhileTheLoginWorks(t *testing.T) {
 	t.Parallel()
-	d, p, built, _ := serverMergeFixture(t)
+	d, p, built, ticketPath := serverMergeFixture(t)
 	lockDir, err := mergeLockDirFor(d, p.ScratchDir, p.FeatureBranch)
 	if err != nil {
 		t.Fatal(err)
@@ -144,11 +146,57 @@ func TestMergeBuilt_HeldMergeLockUsesUpTheDeferCapOnlyWhileTheLoginWorks(t *test
 		}
 	}
 
-	err = mergeBuilt(d, p, built)
-	if err == nil || err.Error() != "merge deferred: merge lock held" {
-		t.Errorf("mergeBuilt() error = %v, want the deferred merge", err)
+	if err = mergeBuilt(d, p, built); err != nil {
+		t.Errorf("mergeBuilt() error = %v, want the waiting ticket paused", err)
 	}
 	if want := 2 * capRetries; retries != want {
 		t.Errorf("retries = %d, want %d", retries, want)
 	}
+	assertCapPause(t, ticketPath, "99", built.job.branch)
+}
+
+// assertCapPause checks the ticket is paused as a merge conflict, naming holder
+// and saying its iteration branch is intact.
+func assertCapPause(t *testing.T, ticketPath, holder, branch string) {
+	t.Helper()
+	raw, err := os.ReadFile(ticketPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fakes.AssertRawPaused(t, string(raw), schema.PauseClassRepair, schema.PauseMergeConflict)
+	for _, want := range []string{holder, branch + " is intact", "gx server tickets merge"} {
+		if !strings.Contains(string(raw), want) {
+			t.Errorf("ticket lacks %q:\n%s", want, raw)
+		}
+	}
+}
+
+func TestMergeBuilt_SiblingResolverUsesUpTheDeferCapAndPausesNamingItsParent(t *testing.T) {
+	t.Parallel()
+	d, p, built, ticketPath := serverMergeFixture(t)
+	issues := filepath.Dir(ticketPath)
+	for name, body := range map[string]string{
+		"02-b.md":                    "---\nid: \"02\"\nstatus: claimed\ntype: implement\n---\n# B\n",
+		"02a-conflict-resolution.md": "---\nid: \"02a\"\nstatus: claimed\ntype: conflict-resolution\nparent: \"02\"\n---\n# R\n",
+	} {
+		if err := os.WriteFile(filepath.Join(issues, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d.CherryPickInProgress = func(string) (bool, error) { return true, nil }
+	aborted := false
+	d.AbortCherryPick = func(string) error { aborted = true; return nil }
+	capRetries, retries := int(mergeDeferCap/mergeDeferRetryInterval), 0
+	d.Sleep = func(time.Duration) { retries++ }
+
+	if err := mergeBuilt(d, p, built); err != nil {
+		t.Errorf("mergeBuilt() error = %v, want the waiting ticket paused", err)
+	}
+	if retries != capRetries {
+		t.Errorf("retries = %d, want %d", retries, capRetries)
+	}
+	if aborted {
+		t.Error("the sibling's pick was aborted")
+	}
+	assertCapPause(t, ticketPath, "02 holds the feature worktree", built.job.branch)
 }

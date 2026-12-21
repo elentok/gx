@@ -14,7 +14,7 @@ import { shellEntries } from "./shellEntries"
 import { textBoxEntries } from "./textBoxEntries"
 import { webPerformanceFull, webPerformanceLow } from "./webPerformanceData"
 import { WebPerformance, type PerfTab } from "../stats/WebPerformance"
-import type { SessionUsage, StatsWebPerformance } from "../generated/server"
+import type { StatsWebPerformance } from "../generated/server"
 import { ConnectionContext, type Connection } from "../connection"
 import { PrototypeSwitcher } from "../dev/PrototypeSwitcher"
 import { DraftImages } from "../design/DraftImages"
@@ -665,16 +665,14 @@ export const galleryEntries: GalleryEntry[] = [
             tokens={70_000}
             level="green"
             ceiling={200_000}
-            usage={
-              {
-                input_tokens: 5_000,
-                cache_read_tokens: 60_000,
-                cache_creation_tokens: 5_000,
-                compactions: 2,
-                first_context: 24_000,
-                peak_context: 115_000,
-              } as SessionUsage
-            }
+            usage={{
+              input_tokens: 5_000,
+              cache_read_tokens: 60_000,
+              cache_creation_tokens: 5_000,
+              compactions: 2,
+              first_context: 24_000,
+              peak_context: 115_000,
+            }}
           />
         ),
       },

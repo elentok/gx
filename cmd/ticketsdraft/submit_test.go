@@ -652,6 +652,19 @@ func TestDraftSubmit_RefusesTextThatWouldBeDropped(t *testing.T) {
 	}
 }
 
+func TestDraftSubmit_AcceptsSectionWithoutDetailsHeading(t *testing.T) {
+	d, _, manifest := submitSetup(t)
+	loose := strings.NewReplacer("### Details\n\n", "").Replace(writerFile)
+	writeParts(t, manifest, "alpha", loose)
+
+	out, _, err := submitOut(t, d, manifest, "alpha")
+	if err != nil {
+		t.Fatalf("submit: %v\n%s", err, out)
+	}
+	requireContains(t, out, "written")
+	requireContains(t, draftBody(t, manifest, "alpha"), "### Details\n\n- Seam 1: the alpha command.", "### Details\n\n- Start at `cmd/sym.go`.")
+}
+
 func TestDraftSubmit_NamesTheWriterFileItExpected(t *testing.T) {
 	d, _, manifest := submitSetup(t)
 
