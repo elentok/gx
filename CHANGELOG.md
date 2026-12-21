@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.61.5 - 2026-12-21
+
+### Changes
+
+- Starred "Needs you" rows now sort above unstarred ones in the sidebar.
+
+### Fixes
+
+- Design Continue prompts now type the project-qualified map address.
+
 ## v0.61.4 - 2026-12-21
 
 ### Changes
