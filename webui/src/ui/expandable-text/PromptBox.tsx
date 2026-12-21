@@ -92,6 +92,8 @@ interface FieldProps {
   mockPart?: string
   /** What the large editor shows as a card: a header band and a bottom row. Leave out for the plain editor. */
   editorCard?: { headerBand: ReactNode; bottom: ReactNode }
+  /** The composer shows the vi mode in its own button row: the box reports the mode here (`null` when there is no inline editor) and leaves its footer row out. */
+  onMode?: (mode: ViMode | null) => void
   /** A composer card's text: one 44px line while empty and blurred, 112px once focused or filled. */
   grow?: boolean
 }
@@ -189,6 +191,7 @@ function Field({
   mockPart,
   editorCard,
   grow,
+  onMode: reportMode,
 }: Omit<FieldProps, "completion"> & { menu?: EditorMenu }) {
   const big = useBigPrompt()
   const effectiveRows = big ? (rows ?? 2) * 2 : (rows ?? 2)
@@ -205,6 +208,11 @@ function Field({
     onMode?.(mode)
     return () => onMode?.(null)
   }, [onMode, showEditor, selection, mode])
+  useEffect(() => {
+    if (!reportMode || !wantEditor || !showEditor) return
+    reportMode(mode)
+    return () => reportMode(null)
+  }, [reportMode, wantEditor, showEditor, mode])
   const { wrap, editorSel, carry, swapped, read } = useSwapCarry(showEditor, area)
   const open = () => setSelection(read().sel)
   const editorHandle = useRef<CodeEditorHandle>(null)
@@ -353,7 +361,7 @@ function Field({
           onKeyDown={onKeyDown}
         />
       )}
-      <PromptFooter vi={wantEditor} mode={mode} disabled={disabled} note={note}>
+      <PromptFooter vi={wantEditor && !reportMode} mode={mode} disabled={disabled} note={note}>
         {footer}
       </PromptFooter>
       {actions}

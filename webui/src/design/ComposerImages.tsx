@@ -214,6 +214,7 @@ export function ComposerImages({
   children,
   send,
   afterAdd,
+  mode,
   phone = false,
   footer,
   header,
@@ -237,6 +238,8 @@ export function ComposerImages({
   send: ReactNode
   /** Sits right next to Add, before the status line. */
   afterAdd?: ReactNode
+  /** The vi mode tag, after Add and before the status line. */
+  mode?: ReactNode
   phone?: boolean
 }) {
   const ownInput = useRef<HTMLInputElement>(null)
@@ -297,6 +300,7 @@ export function ComposerImages({
         }}
       />
       {afterAdd}
+      {mode}
       {/* The spacer is always there: it is what pushes the send slot to the right edge. */}
       <Box flex="1">{!phone && !inset && status}</Box>
       {send}

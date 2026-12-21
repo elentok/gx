@@ -36,6 +36,8 @@ import {
 } from "./open"
 import { codexSkillHint } from "./chat"
 import { ComposerCard } from "./ComposerCard"
+import { ModeText } from "../ui/expandable-text/ModeText"
+import type { ViMode } from "../ui/expandable-text/types"
 import { ComposerImages, EditorBottomRow, useAttach } from "./ComposerImages"
 import { LuArrowRight, LuArrowUp, LuMaximize2 } from "react-icons/lu"
 import { RefusalLine } from "./RefusalLine"
@@ -128,6 +130,8 @@ export function Composer({
   const wide = useWide()
   const [gapsOpen, setGapsOpen] = useState(false)
   const sendRef = useRef<HTMLButtonElement>(null)
+  // The vi mode the prompt box reports; null while there is no inline editor.
+  const [viMode, setViMode] = useState<ViMode | null>(null)
   const [text, setText] = useComposerDraft(session.id)
   // Shared text is never hidden behind a closed Note: it opens on load and on every change (another tab).
   const images = useComposerImages(session.id)
@@ -453,6 +457,7 @@ export function Composer({
         }
         hideAttach={!open}
         inputRef={attach.inputRef}
+        mode={viMode && <ModeText mode={viMode} badge />}
         afterAdd={
           !open && (
             <Button
@@ -525,6 +530,7 @@ export function Composer({
               }}
               onSubmit={onSubmit}
               note={hint ? { text: hint } : undefined}
+              onMode={setViMode}
               header={band}
               editorCard={{
                 headerBand: <FooterLine session={session} actions={composerMenu} />,

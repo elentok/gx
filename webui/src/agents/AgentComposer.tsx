@@ -1,10 +1,12 @@
 import { Box, Flex, Spinner } from "@chakra-ui/react"
-import { useRef, type ComponentProps, type ReactNode } from "react"
+import { useRef, useState, type ComponentProps, type ReactNode } from "react"
 import { LuArrowUp } from "react-icons/lu"
 import { ComposerMenu } from "../design/ComposerMenu"
 import { codexSkillHint } from "../design/chat"
 import { FooterLine } from "../design/FooterLine"
 import { ComposerCard } from "../design/ComposerCard"
+import { ModeText } from "../ui/expandable-text/ModeText"
+import type { ViMode } from "../ui/expandable-text/types"
 import { ComposerImages, EditorBottomRow, useAttach } from "../design/ComposerImages"
 import { SendHint, sendPlain, sendSquare, STOP_PILL } from "../design/sendSlot"
 import { InterruptControl } from "../design/InterruptControl"
@@ -87,6 +89,8 @@ export function AgentComposer({
   const [text, setText] = useComposerDraft(session.id)
   const images = useComposerImages(session.id)
   const attach = useAttach()
+  // The vi mode the prompt box reports; null while there is no inline editor.
+  const [viMode, setViMode] = useState<ViMode | null>(null)
   const { send, sendNext, write, enabled, nextEnabled, pending, refusal, error } = usePromptSend({
     session,
     lastMessage,
@@ -222,6 +226,7 @@ export function AgentComposer({
         onChange={edit}
         onSubmit={onSubmit}
         note={line ?? undefined}
+        onMode={setViMode}
         header={(expand) => (
           <FooterLine
             session={session}
@@ -302,7 +307,12 @@ export function AgentComposer({
           history={session.offers_history ? history.open : undefined}
         />
       ) : (
-        <ComposerImages state={images} inputRef={attach.inputRef} send={sendSlot}>
+        <ComposerImages
+          state={images}
+          inputRef={attach.inputRef}
+          send={sendSlot}
+          mode={viMode && <ModeText mode={viMode} badge />}
+        >
           {insetActions ? prompt : prompt()}
         </ComposerImages>
       )}

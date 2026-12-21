@@ -8,7 +8,16 @@ const MODE_TONE: Record<ViMode, Tone> = { INSERT: "done", NORMAL: "running", VIS
 export const keepFocus = (e: { preventDefault: () => void }) => e.preventDefault()
 
 /** The vi mode as text. The one polite live region of the editor; its text changes only when the mode does. */
-export function ModeText({ mode, pill }: { mode: ViMode; pill?: boolean }) {
+export function ModeText({
+  mode,
+  pill,
+  badge,
+}: {
+  mode: ViMode
+  pill?: boolean
+  /** A small tinted tag for a composer's button row. */
+  badge?: boolean
+}) {
   const tone = MODE_TONE[mode]
   return (
     <Box
@@ -21,6 +30,13 @@ export function ModeText({ mode, pill }: { mode: ViMode; pill?: boolean }) {
       fontSize="sm"
       fontWeight="600"
       color={`tone.${tone}.fg`}
+      {...(badge && {
+        px: "2",
+        py: "0.5",
+        fontSize: "xs",
+        borderRadius: "control",
+        bg: `color-mix(in srgb, {colors.tone.${tone}.fg} 14%, transparent)`,
+      })}
       {...(pill && {
         display: "flex",
         alignItems: "center",
